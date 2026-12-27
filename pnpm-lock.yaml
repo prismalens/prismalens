@@ -135,8 +135,8 @@ importers:
         specifier: 0.109.0
         version: 0.109.0(@anthropic-ai/sdk@0.133.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.1(zod@4.6.7))(@modelcontextprotocol/server@2.5.0)
       '@agentclientprotocol/codex-acp':
-        specifier: 2.12.1
-        version: 2.12.1(@modelcontextprotocol/server@2.5.0)
+        specifier: 2.17.0
+        version: 2.17.0(@modelcontextprotocol/server@2.5.0)
       '@agentclientprotocol/sdk':
         specifier: 2.15.0
         version: 2.15.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)
@@ -1173,8 +1173,8 @@ packages:
     engines: {node: '>=22'}
     hasBin: true
 
-  '@agentclientprotocol/codex-acp@2.12.1':
-    resolution: {integrity: sha512-4RGVK+bI2T7kkcfzj4hkmCtX1bVmoXB1nR2IXmzX9KVCXUY6cj9clHkyuGQBuIs2swr9Tf0AdWcY+5fQaYHpZQ==}
+  '@agentclientprotocol/codex-acp@2.17.0':
+    resolution: {integrity: sha512-7Xnm2t5fqT2pU3TIzHA1Mck4mZj6yBHO+N0I0JssANxXnmAYG18YSG09BwoY055tFdTAJ+3GHi1RcxO4c1lREA==}
     hasBin: true
 
   '@agentclientprotocol/sdk@2.15.0':
@@ -1188,15 +1188,6 @@ packages:
 
   '@agentclientprotocol/sdk@2.8.0':
     resolution: {integrity: sha512-EjsvoRX8nEH2z3PAVI2ILsVXAefVcSlLPeXGjlQoFgkJE71F2J0Fj7N6oL/k7SnP0vY+9hmONPFz/K2zalnTiw==}
-    peerDependencies:
-      '@modelcontextprotocol/server': ^2.4.0
-      zod: ^3.25.76 || ^4.0.0
-    peerDependenciesMeta:
-      '@modelcontextprotocol/server':
-        optional: true
-
-  '@agentclientprotocol/sdk@2.9.1':
-    resolution: {integrity: sha512-8iJdxGa3SunLfzqLLb3RfQFmr4hnmWeAyeAK6MbkJiXJbrRlMRgKsVnDl/7Hu48yu/30gAlytNDzh5W77rv5SA==}
     peerDependencies:
       '@modelcontextprotocol/server': ^2.4.0
       zod: ^3.25.76 || ^4.0.0
@@ -2603,8 +2594,8 @@ packages:
     resolution: {integrity: sha512-hAX0pT/73190NLqBPPWSdBVGtbY6VOhWYK3qqHqtXQ1gK7kS2yz4+ivsN07hpJ6I3aeMtKP6J6npsEKOAzuTLA==}
     engines: {node: '>=20.0'}
 
-  '@openai/codex@0.172.0':
-    resolution: {integrity: sha512-yHf/6wbw4Zvha2M2ylDhDrU9FgfKLYgV6xSzSjlz3gxQNsiVLkXo+fPGwBqvP0A5geLtZs9wAbq+1v7+ZVWJ0g==}
+  '@openai/codex@0.179.0':
+    resolution: {integrity: sha512-lLH1ba5CW1xIqlyMLUttVB/zL+TZ+z+2BpBIJ0aczOooIhiNA+XgDpPiG9PMh4XwKAxFBwl5bPeyoiICYVRtgA==}
     engines: {node: '>=16'}
     hasBin: true
 
@@ -9678,10 +9669,10 @@ snapshots:
       - '@modelcontextprotocol/sdk'
       - '@modelcontextprotocol/server'
 
-  '@agentclientprotocol/codex-acp@2.12.1(@modelcontextprotocol/server@2.5.0)':
+  '@agentclientprotocol/codex-acp@2.17.0(@modelcontextprotocol/server@2.5.0)':
     dependencies:
-      '@agentclientprotocol/sdk': 2.9.1(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)
-      '@openai/codex': 0.172.0
+      '@agentclientprotocol/sdk': 2.15.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)
+      '@openai/codex': 0.179.0
       cross-spawn: 7.1.2
       diff: 9.0.0
       open: 11.0.4
@@ -9697,12 +9688,6 @@ snapshots:
       '@modelcontextprotocol/server': 2.5.0
 
   '@agentclientprotocol/sdk@2.8.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)':
-    dependencies:
-      zod: 4.6.7
-    optionalDependencies:
-      '@modelcontextprotocol/server': 2.5.0
-
-  '@agentclientprotocol/sdk@2.9.1(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)':
     dependencies:
       zod: 4.6.7
     optionalDependencies:
@@ -11165,7 +11150,7 @@ snapshots:
 
   '@oozcitak/util@10.0.0': {}
 
-  '@openai/codex@0.172.0': {}
+  '@openai/codex@0.179.0': {}
 
   '@opentelemetry/api@1.9.1': {}
 
