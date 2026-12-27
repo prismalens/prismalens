@@ -19,6 +19,7 @@ import {
 	type PullRequest,
 } from "@prismalens/wire";
 import { z } from "zod";
+import * as clock from "../../../host/clock.js";
 import {
 	type AskedCall,
 	defineHarnessTool,
@@ -114,7 +115,7 @@ export interface WatchesData {
 		runId: string,
 		delaySeconds: number,
 		reason: string,
-	): Promise<{ at: string } | { error: string; silent?: true }>;
+	): Promise<{ at: string } | { error: string }>;
 	link(
 		runId: string,
 		url: string,
@@ -163,15 +164,20 @@ export function watchTools(data: WatchesData): HarnessTool[] {
 			...registered("pl_wakeup_schedule"),
 			serves: ANYWHERE,
 			input: z.object({
-				delaySeconds: z.number().int().min(60).max(86_400),
+				delaySeconds: z
+					.number()
+					.int()
+					.min(1)
+					.refine(
+						(s) => !Number.isNaN(new Date(clock.now() + s * 1000).getTime()),
+						"That time is past the last date there is.",
+					),
 				reason: z.string().trim().min(1).max(500),
 			}),
 			run: async ({ delaySeconds, reason }, ctx) => {
 				const r = await data.wakeup(ctx.runId, delaySeconds, reason);
 				if ("error" in r)
-					return r.silent
-						? fail("disabled", r.error, "Ask the user to keep this running.")
-						: fail("run_ended", r.error, "Finish without a wake.");
+					return fail("run_ended", r.error, "Finish without a wake.");
 				return { value: { scheduled: r.at } };
 			},
 		}),
@@ -303,7 +309,7 @@ export function watchTools(data: WatchesData): HarnessTool[] {
 				events: z.array(z.enum(PR_EVENT_GROUPS)).min(1).max(7).optional(),
 				filter: PrSubscriptionFilterSchema.optional(),
 				delivery: z.enum(PR_DELIVERY_MODES).optional(),
-				batchMinutes: z.number().int().min(2).max(120).optional(),
+				batchMinutes: z.number().int().min(1).optional(),
 				once: z.boolean().optional(),
 			}),
 			run: async (input, ctx) =>

@@ -168,7 +168,7 @@ export const UsageLimitsSchema = /* @__PURE__ */ lazySchema(() =>
 export type UsageLimits = z.infer<typeof UsageLimitsSchema>;
 
 /** Dollars per million tokens, as the provider's API price list gives them. */
-const PerMillion = z.number().nonnegative().max(1_000_000);
+const PerMillion = z.number().nonnegative();
 
 /**
  * The person's API price for a model the agent reports no cost for (#1180).

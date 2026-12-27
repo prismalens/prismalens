@@ -13,7 +13,6 @@ import {
 	MessageContextShape,
 	QuoteSchema,
 } from "./composer.js";
-import { CRON_LIMIT_RANGES } from "./cron-values.js";
 import { GitStateSchema } from "./git-state.js";
 import { FailureModeSchema, NextTrySchema } from "./provider-failure.js";
 import { ThreadRowPrSchema } from "./pull-request.js";
@@ -549,27 +548,10 @@ export const ThreadSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 		settleAfterDays: z.number().int().min(1).max(90),
 		/** Where a new local repo's threads start working; absent is a new worktree (#1024). */
 		newThreadsWorkIn: WorkInSchema.optional(),
-		/** A thread's cron limits (#1334 L10); an absent one is `CRON_LIMIT_DEFAULTS`. */
+		/** A thread's cron settings (#1334 L10); an absent one is `CRON_DEFAULTS`. */
 		cron: z
 			.object({
-				jobs: z
-					.number()
-					.int()
-					.min(CRON_LIMIT_RANGES.jobs.min)
-					.max(CRON_LIMIT_RANGES.jobs.max)
-					.optional(),
-				minGapMinutes: z
-					.number()
-					.int()
-					.min(CRON_LIMIT_RANGES.minGapMinutes.min)
-					.max(CRON_LIMIT_RANGES.minGapMinutes.max)
-					.optional(),
-				expiresDays: z
-					.number()
-					.int()
-					.min(CRON_LIMIT_RANGES.expiresDays.min)
-					.max(CRON_LIMIT_RANGES.expiresDays.max)
-					.optional(),
+				expiresDays: z.number().int().min(1).optional(),
 			})
 			.optional(),
 	}),

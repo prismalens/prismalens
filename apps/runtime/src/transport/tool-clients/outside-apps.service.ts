@@ -420,7 +420,6 @@ export class OutsideAppsService implements OnApplicationShutdown {
 			await this.clients.turnOffUnused();
 			await dropExpired(this.prisma);
 			await this.clients.pruneEvents();
-			await this.admission.prune();
 		} catch (e) {
 			logger.warn("Could not tidy connected apps", e);
 		}

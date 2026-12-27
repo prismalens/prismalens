@@ -15,13 +15,13 @@ export const RecurrenceSchema = /* @__PURE__ */ lazySchema(() =>
 	z.discriminatedUnion("type", [
 		z.object({
 			type: z.literal("cron"),
-			expr: z.string().trim().min(9).max(120),
+			expr: z.string().trim().min(1),
 			/** IANA name; the host's own zone unless the operator picked another. */
 			timezone: z.string().min(1).max(64),
 		}),
 		z.object({
 			type: z.literal("interval"),
-			everyMinutes: z.number().int().min(15).max(10_080),
+			everyMinutes: z.number().int().min(1),
 			anchorAt: DateStringSchema,
 		}),
 	]),
@@ -110,10 +110,10 @@ export type ScheduleSubject = z.infer<typeof ScheduleSubjectSchema>;
 /** A saved composer (#1020): the subject, the text, the agent chips, plus when it runs. */
 export const ScheduleInputSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		name: z.string().trim().min(1).max(120),
+		name: z.string().trim().min(1),
 		/** Null: a schedule with no code. */
 		repositoryId: z.string().uuid().nullable().default(null),
-		brief: z.string().trim().min(1).max(4000),
+		brief: z.string().trim().min(1),
 		recurrence: RecurrenceSchema,
 		harness: z.enum(HARNESS_IDS),
 		/** Null: the harness's external login, kept when Settings' defaults change (#1398). */
@@ -125,7 +125,7 @@ export const ScheduleInputSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Null: the level a thread the person starts would take. */
 		accessLevel: AccessLevelSchema.nullable().default(null),
 		missedPolicy: MissedPolicySchema,
-		catchUpMinutes: z.number().int().min(15).max(1440),
+		catchUpMinutes: z.number().int().min(0),
 	}),
 );
 export type ScheduleInput = z.infer<typeof ScheduleInputSchema>;

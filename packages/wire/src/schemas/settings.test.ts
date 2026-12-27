@@ -184,7 +184,7 @@ describe("HarnessStatusSchema", () => {
 });
 
 describe("agent runtime settings (#907)", () => {
-	it("takes runtime fields, null clears, and refuses a bad env name or too many arguments", () => {
+	it("takes runtime fields, null clears, takes a 33rd argument, and refuses a bad env name", () => {
 		const ok = UpdateHarnessSettingsSchema.parse({
 			hiddenModels: { "claude-code": ["opus"] },
 			modelOrder: { codex: null },
@@ -200,7 +200,7 @@ describe("agent runtime settings (#907)", () => {
 			UpdateHarnessSettingsSchema.safeParse({
 				localAgent: { command: "/x", args: Array.from({ length: 33 }, () => "a") },
 			}).success,
-		).toBe(false);
+		).toBe(true);
 		expect(UpdateHarnessSettingsSchema.safeParse({ binaryPaths: { codex: "  " } }).success).toBe(false);
 	});
 

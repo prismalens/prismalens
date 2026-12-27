@@ -26,7 +26,7 @@ export interface CronData {
 		| { id: string; name: string; next: string }
 		| {
 				error: string;
-				code: "limit_reached" | "invalid_input" | "disabled";
+				code: "invalid_input";
 				next: string;
 		  }
 	>;

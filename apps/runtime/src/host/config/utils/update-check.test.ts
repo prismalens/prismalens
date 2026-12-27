@@ -60,7 +60,7 @@ describe("fetchLatestVersion", () => {
 		expect(requested.at(-1)).toBe("https://api.github.com/repos/prismalens/prismalens/releases?per_page=10");
 	});
 
-	it("pages past ten newer non-nightly releases to the newest ready nightly, and gives up after five pages", async () => {
+	it("pages past ten newer non-nightly releases to the newest ready nightly, however far back it is", async () => {
 		const ready = (tag: string) => ({ tag_name: tag, draft: false, assets: [{ name: "SHA256SUMS" }] });
 		const stables = (page: number, count = 10) => Array.from({ length: count }, (_, i) => ready(`v1.${page}.${count - i}`));
 		const pagedFetch = (pages: unknown[][]) =>
@@ -72,10 +72,7 @@ describe("fetchLatestVersion", () => {
 
 		expect(await lookupLatestVersion(pagedFetch([stables(1), [...stables(2, 9), nightly]]), "nightly", true)).toEqual({ version: "0.5.6-nightly.20261117.12" });
 		expect(await lookupLatestVersion(pagedFetch([1, 2, 3, 4].map((p) => stables(p)).concat([[...stables(5, 9), nightly]])), "nightly", true)).toEqual({ version: "0.5.6-nightly.20261117.12" });
-		expect(await lookupLatestVersion(pagedFetch([1, 2, 3, 4, 5].map((p) => stables(p)).concat([[nightly]])), "nightly", true)).toEqual({
-			version: null,
-			reason: "none of GitHub's newest 50 releases is a nightly release with its downloads attached",
-		});
+		expect(await lookupLatestVersion(pagedFetch([1, 2, 3, 4, 5, 6, 7].map((p) => stables(p)).concat([[nightly]])), "nightly", true)).toEqual({ version: "0.5.6-nightly.20261117.12" });
 	});
 
 	it("reports the number of releases it read when the list runs out", async () => {

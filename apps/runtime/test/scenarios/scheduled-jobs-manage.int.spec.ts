@@ -36,20 +36,6 @@ async function idle(): Promise<string> {
 	return made.id;
 }
 
-/** Runs `work` with the jobs-per-thread limit at `jobs`. */
-async function withLimit(jobs: number, work: () => Promise<void>) {
-	const { setting } = await pl.prisma();
-	const before = await setting.findUnique({ where: { key: "threads.list" } });
-	const value = JSON.stringify({ settleAfterDays: 7, cron: { jobs } });
-	await setting.upsert({ where: { key: "threads.list" }, create: { key: "threads.list", value }, update: { value } });
-	try {
-		await work();
-	} finally {
-		if (before) await setting.update({ where: { key: "threads.list" }, data: { value: before.value } });
-		else await setting.delete({ where: { key: "threads.list" } });
-	}
-}
-
 const create = { schedule: "0 * * * *", prompt: "Check memory", name: "memory" };
 
 describe("PATCH a job", () => {
@@ -80,7 +66,6 @@ describe("PATCH a job", () => {
 
 	it.each([
 		["invalid", "every single day"],
-		["too frequent", "* * * * *"],
 	])("refuses an %s schedule with 400 and changes nothing", async (_why, schedule) => {
 		const id = await idle();
 		const job = await kit.job(id, "kept");
@@ -94,9 +79,9 @@ describe("PATCH a job", () => {
 });
 
 describe("POST a job", () => {
-	it("is the user's own, and works after 7 silent days though the agent's tool is still refused", async () => {
+	it("is the user's own, and after 30 silent days the agent's tool makes one too", async () => {
 		const id = await idle();
-		await (await pl.prisma()).thread.update({ where: { id }, data: { lastPersonMessageAt: new Date(Date.now() - 8 * DAY) } });
+		await (await pl.prisma()).thread.update({ where: { id }, data: { lastPersonMessageAt: new Date(Date.now() - 30 * DAY) } });
 
 		const made = await kit.call<CronJob>("POST", `/threads/${id}/cron`, create);
 
@@ -104,7 +89,8 @@ describe("POST a job", () => {
 		expect(made.next).toBe(hour(1).toISOString());
 		expect(await kit.jobs(id)).toEqual([made]);
 		const answer = await (await toolClient(pl, id))("pl_cron_create", create);
-		expect([answer.isError, answer.value.error, answer.value.message]).toEqual([true, "disabled", "The user has not written in this thread for 7 days."]);
+		expect(answer.isError).toBe(false);
+		expect((await kit.jobs(id)).map((j) => j.createdBy)).toEqual(["user", "agent"]);
 	});
 
 	it("refuses a settled thread with 409", async () => {
@@ -117,19 +103,6 @@ describe("POST a job", () => {
 		expect(await (await pl.prisma()).cronJob.count({ where: { threadId: id } })).toBe(0);
 	});
 
-	it("refuses past the limit with 409 and the limit's message, while Run now still works there", async () => {
-		const id = await kit.finished();
-		const job = await kit.job(id, "only");
-		await withLimit(1, async () => {
-			expect(await refusal(await kit.send("POST", `/threads/${id}/cron`, create))).toEqual({
-				status: 409,
-				code: "CONFLICT",
-				message: "This thread already has 1 schedule, its limit.",
-			});
-			expect((await kit.send("POST", `/threads/${id}/cron/${job.id}/run`)).status).toBe(200);
-		});
-		expect((await kit.jobs(id)).map((j) => j.id)).toEqual([job.id]);
-	});
 });
 
 describe("Run now", () => {
