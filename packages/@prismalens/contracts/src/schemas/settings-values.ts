@@ -52,24 +52,15 @@ export function customModelsOf(
 	return (list ?? []).map((m) => (typeof m === "string" ? { id: m } : m));
 }
 
-const SMALL_MODEL = /\b(haiku|mini|nano|flash|lite|small)\b/i;
-
-/** The agent's smallest listed model, by name; null when it lists none. */
-export function smallestModel(
-	models: readonly { id: string; name: string }[],
-): string | null {
-	return models.find((m) => SMALL_MODEL.test(`${m.id} ${m.name}`))?.id ?? null;
-}
-
 /** The title model to suggest: only from the agent's own list; the bundled catalogue is a placeholder. */
 export function titleModelOf(models: ChoosableModels): string | null {
-	return smallestModel(choosableModels(models));
+	return choosableModels(models).find((m) => m.naming)?.id ?? null;
 }
 
 type ChoosableModels = {
 	source: "harness" | "catalogue";
 	state?: "unknown" | "empty" | "stale" | "confirmed";
-	entries: readonly { id: string; name: string }[];
+	entries: readonly { id: string; name: string; naming?: boolean }[];
 };
 
 /** The rows a model may be picked from unasked: the agent's own list, unless a config edit made it stale. */

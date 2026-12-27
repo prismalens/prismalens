@@ -22,6 +22,7 @@ import {
 	instanceVersionRefusal,
 	type ModelCatalogue,
 	modelMakerId,
+	namingModelId,
 	pickModelCatalogue,
 	preferredModel,
 } from "@prismalens/config/harness";
@@ -472,6 +473,11 @@ export class HarnessModelsService {
 		const offered = this.offered.get(key);
 		const vendor = HARNESS_REGISTRY[id].vendor;
 		if (!offered) return undefined;
+		const namingId = namingModelId(
+			catalogue,
+			id,
+			offered.models.map((m) => m.id),
+		);
 		return {
 			source: "harness",
 			state: offered.stale
@@ -488,6 +494,7 @@ export class HarnessModelsService {
 					status: note.known ? note.entry.status : null,
 					training: note.known && note.entry.training === true,
 					maker: modelMakerId(catalogue, id, m.id, vendor),
+					...(m.id === namingId ? { naming: true } : {}),
 				};
 			}),
 		};

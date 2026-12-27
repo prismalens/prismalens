@@ -53,7 +53,7 @@ export interface ModelRailProps {
 	/** Named while the agent list loads: a thread's recorded agent and model, or the default's last name. */
 	known?: { agent: string; model?: string | null } | "default";
 	onPick: (harness: HarnessStatus, model: string) => void;
-	/** What the control reads while no model is picked, such as "Smallest". */
+	/** What the control reads while no model is picked, such as "None". No row is ticked then. */
 	emptyName?: string;
 }
 
@@ -296,13 +296,16 @@ export function useModelRail({
 		favourites,
 	]);
 	// With none picked, the row ticked is the one the chip names: what the agent runs, else its first (#907).
+	const unset = !model && !!emptyName;
 	const current =
+		!unset &&
 		harness &&
 		(model && !isFoldedId(harness, model)
 			? model
 			: (defaultModel(harness, models[harness.id as HarnessId])?.id ?? model));
-	const shown =
-		!model && emptyName ? emptyName : shownName(prefs, harness, model, current);
+	const shown = unset
+		? emptyName
+		: shownName(prefs, harness, model, current || undefined);
 	const early =
 		(isLoading || (prefs.failed && !harness)) && !harness?.agentInstance
 			? knownChip(known === "default" ? null : known)
@@ -371,7 +374,7 @@ export function useModelRail({
 			: shownId === STARRED
 				? "No starred models"
 				: "No match",
-		value: harness ? pickId(harness, current ?? "") : "",
+		value: harness && !unset ? pickId(harness, current || "") : "",
 		pick: (id: string) => {
 			const [hid, ...rest] = id.split("::");
 			const h = onList.find((x) => x.id === hid);

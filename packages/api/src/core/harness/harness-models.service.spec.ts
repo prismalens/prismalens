@@ -63,6 +63,19 @@ describe("HarnessModelsService (#639)", () => {
 		expect(models.entries).toEqual([{ id: "x/offered", name: "Offered", status: null, training: false, maker: "x" }]);
 	});
 
+	it("marks the entry of the agent's list that the catalogue names for thread names", () => {
+		dropIn({
+			version: 1,
+			updatedAt: "2999-01-01T00:00:00Z",
+			harnesses: { "claude-code": { models: [{ id: "claude-tiny-2", name: "Tiny 2", status: "current", naming: true }] } },
+		});
+		service.remember("claude-code", [{ id: "default", name: "Default" }, { id: "tiny", name: "Tiny" }]);
+		expect(service.modelsFor("claude-code").entries.map((m) => [m.id, m.naming])).toEqual([
+			["default", undefined],
+			["tiny", true],
+		]);
+	});
+
 	it("an agent that lists no models is empty, never the bundled catalogue", () => {
 		service.remember("opencode", [{ id: "x/offered", name: "Offered" }]);
 		service.remember("opencode", []);

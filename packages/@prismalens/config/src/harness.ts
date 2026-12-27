@@ -97,6 +97,7 @@ export {
 	type ModelCatalogue,
 	type ModelEntry,
 	modelMakerId,
+	namingModelId,
 	parseModelCatalogue,
 	pickModelCatalogue,
 } from "./providers/model-catalogue.js";
