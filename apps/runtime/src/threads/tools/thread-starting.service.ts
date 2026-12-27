@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { HARNESS_IDS } from "@prismalens/wire/config/harness";
-import type { sanitizeUntrustedLine } from "../../agents/engine/index.js";
+import { sanitizeUntrustedLine } from "../../agents/engine/index.js";
 import {
 	type Failure,
 	fail,
