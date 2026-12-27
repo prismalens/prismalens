@@ -1055,6 +1055,16 @@
 					"batch": "${{ runner.temp }}/batch.json"
 				},
 				"env": null
+			},
+			{
+				"uses": "./.github/actions/report-failure",
+				"with": {
+					"title": "OpenCode 2.x permission levels failing",
+					"labels": "bug",
+					"ok": "${{ needs.opencode-levels.result == 'success' }}",
+					"body": "A supported OpenCode 2.x release no longer holds a permission level: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n\nThe job log names the release and the level. This issue closes itself on the next green run.\n"
+				},
+				"env": null
 			}
 		]
 	},
