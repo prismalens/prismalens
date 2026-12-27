@@ -4,7 +4,6 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { BadRequestException } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { GitSpawnError } from "../../agents/harness/git-spawn.js";
 import {
@@ -13,6 +12,7 @@ import {
 	RepoSourceService,
 	remoteFailure,
 } from "../../agents/harness/repo-source.service.js";
+import { HttpError } from "../../shared/utils/http-error.js";
 import { Logger } from "../../host/logger/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { GitCredentialService } from "../../integrations/api/git-credential.service.js";
@@ -174,8 +174,9 @@ describe("RepositoriesService.addSource", () => {
 			.addSource({ source })
 			.catch((e: unknown) => e);
 
-		expect(failure).toBeInstanceOf(BadRequestException);
-		expect((failure as BadRequestException).message).toBe(message);
+		expect(failure).toBeInstanceOf(HttpError);
+		expect((failure as HttpError).status).toBe(400);
+		expect((failure as HttpError).message).toBe(message);
 		expect(mockTx.repository.create).not.toHaveBeenCalled();
 	});
 

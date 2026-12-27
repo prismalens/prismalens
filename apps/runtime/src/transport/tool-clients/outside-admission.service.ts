@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { createHash, randomUUID } from "node:crypto";
-import { HttpException, Injectable } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { ACCESS_LEVELS, type AccessLevel } from "@prismalens/agent-host";
 import {
@@ -19,6 +19,7 @@ import { HarnessService } from "../../agents/harness/harness.service.js";
 import { date, now, sleep } from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import { readPreview } from "../../host/previews/preview-state.js";
+import { HttpError } from "../../shared/utils/http-error.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	APP_GONE,
@@ -641,7 +642,7 @@ function refusalOf(error: unknown): Admitted | NotAdmitted | null {
 				: { code: "refused", message: error.message };
 	if (error instanceof FollowUpRefused)
 		return { code: "refused", message: error.message };
-	if (error instanceof HttpException && error.getStatus() < 500)
+	if (error instanceof HttpError && error.status < 500)
 		return { code: "refused", message: error.message };
 	return null;
 }

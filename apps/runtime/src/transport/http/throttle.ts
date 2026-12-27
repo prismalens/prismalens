@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { HttpException } from "@nestjs/common";
 import { ThrottlerStorageService } from "@nestjs/throttler";
 import type { RequestHandler } from "express";
+import { HttpError } from "../../shared/utils/http-error.js";
 import type { ThrottleRule } from "./route.js";
 
 const WINDOWS = [
@@ -43,7 +43,10 @@ export function createThrottle(
 			);
 			if (hit.isBlocked) {
 				res.setHeader(`Retry-After-${name}`, hit.timeToBlockExpire);
-				throw new HttpException("ThrottlerException: Too Many Requests", 429);
+				throw new HttpError(429, {
+					statusCode: 429,
+					message: "ThrottlerException: Too Many Requests",
+				});
 			}
 			res.setHeader(`X-RateLimit-Limit-${name}`, limit);
 			res.setHeader(

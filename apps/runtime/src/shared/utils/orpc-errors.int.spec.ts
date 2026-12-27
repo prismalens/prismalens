@@ -4,9 +4,9 @@
 import { inspect } from "node:util";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { HttpException } from "@nestjs/common";
 import { implement, ORPCError, onError, os } from "@orpc/server";
 import express from "express";
+import { HttpError } from "./http-error.js";
 import { Logger } from "../../host/logger/index.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -99,7 +99,7 @@ const handlers: Record<keyof typeof contract, () => unknown> = {
 		throw new ORPCError("NOT_FOUND", { message: "no such thread" });
 	},
 	teapot: () => {
-		throw new HttpException("short and stout", 418);
+		throw new HttpError(418, "short and stout");
 	},
 };
 

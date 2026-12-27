@@ -135,7 +135,7 @@ describe("the access each route declares", () => {
 			);
 			return guard.admit(change, {} as never).then(
 				() => "allowed",
-				(e: { getStatus(): number; getResponse(): { message: string } }) => `${e.getStatus()} ${e.getResponse().message}`,
+				(e: { status: number; body: { message: string } }) => `${e.status} ${e.body.message}`,
 			);
 		};
 		expect([

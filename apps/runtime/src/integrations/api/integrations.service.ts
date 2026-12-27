@@ -2,9 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	BadRequestException,
 	Injectable,
-	NotFoundException,
 	type OnModuleDestroy,
 	type OnModuleInit,
 } from "@nestjs/common";
@@ -36,6 +34,7 @@ import {
 	integrationKindFor,
 	TelemetryService,
 } from "../../host/telemetry/telemetry.service.js";
+import { HttpError } from "../../shared/utils/http-error.js";
 import type { Connection, Integration } from "../../store/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
@@ -101,7 +100,7 @@ function normalizedConfig(
 ): Record<string, string> | undefined {
 	if (templateId !== "git-host-token" || !config) return config;
 	const host = normalizeGitHost(config.host ?? "");
-	if (!host) throw new BadRequestException(GIT_HOST_RULE);
+	if (!host) throw new HttpError(400, GIT_HOST_RULE);
 	return { ...config, host };
 }
 
@@ -241,7 +240,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
 	async createIntegration(dto: CreateIntegrationDto): Promise<Integration> {
 		const template = getTemplate(dto.templateId);
 		if (!template) {
-			throw new NotFoundException(`Template '${dto.templateId}' not found`);
+			throw new HttpError(404, `Template '${dto.templateId}' not found`);
 		}
 
 		const clientIdEnc = dto.clientId
@@ -258,7 +257,8 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
 				where: { templateId: dto.templateId },
 			});
 			if (existingForTemplate) {
-				throw new BadRequestException(
+				throw new HttpError(
+					400,
 					`A ${template.name} integration already exists. Add connections to it instead.`,
 				);
 			}
@@ -269,7 +269,8 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
 			where: { templateId: dto.templateId, label: dto.label },
 		});
 		if (existingLabel) {
-			throw new BadRequestException(
+			throw new HttpError(
+				400,
 				`An integration named "${dto.label}" already exists for this provider`,
 			);
 		}
@@ -357,7 +358,8 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
 	} {
 		const vault = this.credentialsService.getVault();
 		if (!integration.clientIdEnc || !integration.clientSecretEnc) {
-			throw new BadRequestException(
+			throw new HttpError(
+				400,
 				"Integration does not have OAuth credentials configured",
 			);
 		}
@@ -374,7 +376,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
 	async createConnection(dto: CreateConnectionDto): Promise<Connection> {
 		const integration = await this.findIntegrationById(dto.integrationId);
 		if (!integration) {
-			throw new NotFoundException("Integration not found");
+			throw new HttpError(404, "Integration not found");
 		}
 
 		// Enforce unique label per integration
@@ -382,7 +384,8 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
 			where: { integrationId: dto.integrationId, label: dto.label },
 		});
 		if (existing) {
-			throw new BadRequestException(
+			throw new HttpError(
+				400,
 				`A connection named "${dto.label}" already exists for this integration`,
 			);
 		}
@@ -533,7 +536,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
 	async testConnection(id: string): Promise<TestConnectionResult> {
 		const connection = await this.findConnectionById(id);
 		if (!connection) {
-			throw new NotFoundException("Connection not found");
+			throw new HttpError(404, "Connection not found");
 		}
 		if (isLegacyTemplateId(connection.integration.templateId))
 			return {
@@ -781,7 +784,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
 	): Promise<Connection> {
 		const connection = await this.findConnectionById(connectionId);
 		if (!connection) {
-			throw new NotFoundException("Connection not found");
+			throw new HttpError(404, "Connection not found");
 		}
 
 		const existingConfig = connection.connectionConfigEnc
