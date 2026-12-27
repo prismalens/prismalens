@@ -1,0 +1,61 @@
+name: Render cost (scratch)
+on:
+  push:
+    branches: ["scratch/web-zustand"]
+permissions:
+  contents: read
+concurrency:
+  group: scratch-web-zustand
+  cancel-in-progress: true
+jobs:
+  cost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [streams, hands]
+        include:
+          - part: streams
+            grep: "a\\. |b\\. "
+          - part: hands
+            grep: "c\\. |d\\. "
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: pnpm exec playwright test render-cost --project=chromium --workers=1 --retries=0 --repeat-each=1 --reporter=list --grep "${{ matrix.grep }}"
+        shell: bash
+        working-directory: apps/web
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: render-cost-${{ matrix.part }}
+          path: apps/web/test-results
+          if-no-files-found: ignore
+  units:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck --continue
+      - if: always()
+        run: pnpm exec vitest run
+        working-directory: apps/web
+      - if: always()
+        run: git fetch -q --unshallow origin && git fetch -q origin main:refs/remotes/origin/main && pnpm --filter @prismalens/frontend lint:look
+      - if: always()
+        run: pnpm exec biome check apps/web --diagnostic-level=error
