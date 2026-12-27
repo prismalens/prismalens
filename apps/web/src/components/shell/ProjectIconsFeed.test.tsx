@@ -9,6 +9,7 @@ import type { ProjectFaces } from "@/components/shell/RowLines";
 import { allRepositoriesOptions } from "@/lib/api/hooks/use-repositories-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { renderWithApp } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import { ProjectIconsFeed } from "./ProjectIconsFeed";
 
 const repositoriesQueryKey = allRepositoriesOptions(new QueryClient()).queryKey;
@@ -17,16 +18,13 @@ const hostImagesQueryKey = orpc.sources.hostImages.queryOptions({
 }).queryKey;
 
 async function waitForSettled(queryClient: QueryClient) {
-	await vi.waitFor(() => {
+	await waitForUi(() => {
 		expect(queryClient.getQueryState(repositoriesQueryKey)?.status).toBe(
 			"success",
 		);
 		expect(queryClient.getQueryState(hostImagesQueryKey)?.status).toBe(
 			"success",
 		);
-	});
-	await act(async () => {
-		await new Promise((resolve) => setTimeout(resolve, 0));
 	});
 }
 
@@ -107,7 +105,7 @@ describe("ProjectIconsFeed", () => {
 			act(async () => {
 				await new Promise((resolve) => setTimeout(resolve, 50));
 			});
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(app.queryClient.getQueryState(repositoriesQueryKey)?.status).toBe(
 				"error",
 			);
@@ -140,7 +138,7 @@ describe("ProjectIconsFeed", () => {
 				"sources.hostImages": { enabled: true },
 			},
 		});
-		await vi.waitFor(() =>
+		await waitForUi(() =>
 			expect(app.calls.filter((c) => c === "repositories.list")).toHaveLength(
 				2,
 			),
@@ -149,7 +147,7 @@ describe("ProjectIconsFeed", () => {
 		expect(onIcons).not.toHaveBeenCalled();
 
 		await act(async () => release());
-		await vi.waitFor(() => expect(onIcons).toHaveBeenCalled());
+		await waitForUi(() => expect(onIcons).toHaveBeenCalled());
 		expect(onIcons.mock.calls).toEqual([
 			[
 				new Map<string, object>([

@@ -5,7 +5,7 @@
 import type { AgentLimits } from "@prismalens/wire";
 import type { ReactNode } from "react";
 import { act } from "react";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { type ApiMap, type ApiRequest, renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
 import { UsageView } from "./UsageView";
@@ -28,6 +28,10 @@ vi.mock("@tanstack/react-router", async (original) => ({
 		</a>
 	),
 }));
+
+afterEach(() => {
+	vi.restoreAllMocks();
+});
 
 const none = {
 	turns: 0,
@@ -303,6 +307,9 @@ it("keeps Limits open when its last row goes, and stops offering it once left", 
 });
 
 it("the line under the report claims no missing cost for an agent whose turns are priced", async () => {
+	// happy-dom lays nothing out, and the chart warns when it measures no size.
+	for (const side of ["clientWidth", "clientHeight"] as const)
+		vi.spyOn(HTMLElement.prototype, side, "get").mockReturnValue(300);
 	const model = (agent: string, estimate: number | null) => ({
 		...none,
 		turns: 1,
