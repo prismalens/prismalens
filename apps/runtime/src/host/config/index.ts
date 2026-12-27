@@ -169,6 +169,7 @@ export {
 	updateActionText,
 	upgradeCommand,
 } from "./utils/install-channel.js";
+export { withoutLogFields } from "./utils/log-line.js";
 export {
 	NODE_PATCH_FLOORS,
 	nodeVersionProblem,

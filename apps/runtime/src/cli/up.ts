@@ -220,6 +220,7 @@ export default defineCommand({
 				portInUseLine(
 					bind.port,
 					holder.kind === "different-instance" && holder.instanceId !== null,
+					process.env.PRISMALENS_SERVICE === "1",
 				),
 			);
 			process.exit(1);

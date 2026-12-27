@@ -10,7 +10,7 @@ import { NestFactory } from "@nestjs/core";
 import { LIVE_CURSOR_HEADER } from "@prismalens/wire";
 import compression from "compression";
 import type { NextFunction, Request, Response } from "express";
-import { completePendingRestore } from "../cli/upgrade-trial.js";
+import { clearKept, completePendingRestore } from "../cli/upgrade-trial.js";
 import { InstanceIdentity } from "../host/access/instance-identity.js";
 import {
 	buildPairingUrl,
@@ -38,7 +38,10 @@ import {
 	API_GLOBAL_PREFIX_EXCLUDE,
 	API_ROUTE_OPTIONS,
 } from "../shared/constants/routes.js";
-import { isEaddrinuseError } from "../shared/utils/listen-error.js";
+import {
+	isEaddrinuseError,
+	portTakenText,
+} from "../shared/utils/listen-error.js";
 import { resolveServiceVersion } from "../shared/utils/service-version.js";
 import { MigrationError, runMigrations } from "../store/migrator/index.js";
 import { PrismaService } from "../store/prisma/prisma.service.js";
@@ -209,11 +212,23 @@ async function bootstrap() {
 
 	// Building the services starts agents, schedules, recovery and cleanup, so an update commits first.
 	const version = resolveServiceVersion();
+	let updated = false;
 	try {
-		await activateUpdate(home, version, backupFile);
+		updated = await activateUpdate(home, version, backupFile);
 	} catch (error) {
 		await exitWithError(logger, `Startup failed: ${errorMessage(error)}`);
 	}
+	// The reason goes last: `pl upgrade` quotes the last error a version printed.
+	const failStart = (reason: string) =>
+		exitWithError(
+			logger,
+			...(updated
+				? [
+						`PrismaLens ${version} is installed and your data is kept, but it couldn't start. Fix the problem below, then start it again.`,
+					]
+				: []),
+			reason,
+		);
 
 	const nestStart = performance.now();
 	const app = await NestFactory.create(AppModule, {
@@ -227,7 +242,7 @@ async function bootstrap() {
 		forceCloseConnections: true,
 		...API_ROUTE_OPTIONS,
 	}).catch((error: unknown) =>
-		exitWithError(logger, `Startup failed: ${errorMessage(error)}`),
+		failStart(`Startup failed: ${errorMessage(error)}`),
 	);
 
 	const configService = app.get(ConfigService);
@@ -240,8 +255,7 @@ async function bootstrap() {
 	// Refused before anything reads it: a wildcard with credentials is a
 	// vulnerability, not a configuration.
 	if (corsOrigins?.trim() === "*") {
-		await exitWithError(
-			logger,
+		await failStart(
 			'PRISMALENS_CORS_ORIGIN="*" is not allowed with credentials. ' +
 				'Use specific origins like "https://example.com,https://app.example.com"',
 		);
@@ -402,13 +416,18 @@ async function bootstrap() {
 	try {
 		await app.listen(port, host);
 	} catch (error: unknown) {
-		if (isEaddrinuseError(error)) {
-			await exitWithError(
-				logger,
-				`Port ${port} on ${host} is already in use. Specify a different port with --port or PRISMALENS_PORT.`,
-			);
-		}
-		throw error;
+		await failStart(
+			isEaddrinuseError(error)
+				? portTakenText(port, host)
+				: `Startup failed: ${errorMessage(error)}`,
+		);
+	}
+	try {
+		clearKept(home, version);
+	} catch (error) {
+		logger.warn(
+			`Couldn't update the last update's record: ${errorMessage(error)}`,
+		);
 	}
 
 	const control = process.env.PRISMALENS_DESKTOP_SMOKE_CONTROL;

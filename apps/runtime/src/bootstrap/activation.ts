@@ -55,16 +55,18 @@ async function readEveryTable(): Promise<void> {
 
 /**
  * Commits `version` to the home, or throws with the database from before this start's migration back
- * in place. `backupFile` is that migration's backup, null when it changed nothing.
+ * in place. `backupFile` is that migration's backup, null when it changed nothing. True when this
+ * start updated the home, so a later failure can say that the update stays.
  */
 export async function activateUpdate(
 	home: string,
 	version: string,
 	backupFile: string | null,
-): Promise<void> {
+): Promise<boolean> {
+	let committed: boolean;
 	try {
 		if (backupFile || pendingUpdate(home, version)) await readEveryTable();
-		commitUpdate(home, version);
+		committed = commitUpdate(home, version);
 	} catch (error) {
 		await prisma.$disconnect();
 		if (backupFile) await restore(backupFile);
@@ -75,6 +77,7 @@ export async function activateUpdate(
 	} catch {
 		// The home is committed; a launcher that waits only waits longer.
 	}
+	return committed || backupFile !== null;
 }
 
 /** The backup is the database again, so it goes: a service that keeps failing would leave one per start. */

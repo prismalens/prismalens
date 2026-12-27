@@ -198,7 +198,7 @@ function broken(archive) {
 	);
 	const main = join(app, "dist/src/bootstrap/main.js");
 	const patched = readFileSync(main, "utf8").replace(
-		"await activateUpdate(home, version, backupFile);",
+		"updated = await activateUpdate(home, version, backupFile);",
 		'throw new Error("this release cannot read the database");',
 	);
 	check(

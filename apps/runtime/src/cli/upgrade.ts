@@ -46,6 +46,7 @@ import {
 	awaitTrial,
 	completePendingRestore,
 	finish,
+	keptText,
 	readTrial,
 	settleTrial,
 	switchInstallerRuntime,
@@ -434,7 +435,11 @@ export async function settleUpgradeTrial(input: {
 }): Promise<boolean> {
 	const { deps, receiptPath, rerunCommand, log } = input;
 	const outcome = await settleTrial(deps);
-	if (outcome.result === "committed" && !outcome.reason) return true;
+	if (outcome.result === "committed") {
+		if (!outcome.reason) return true;
+		log.error(keptText(deps.trial.to, outcome.reason, "pl service restart"));
+		return false;
+	}
 	const restored = outcome.restored !== false;
 	log.error(
 		outcome.result === "rolled-back"
@@ -459,7 +464,7 @@ export default defineCommand({
 	meta: {
 		name: "upgrade",
 		description:
-			"Upgrade PrismaLens the way it was installed (npm, installer, Homebrew or Scoop). A background service runs the new version on trial and is rolled back, database included, if it doesn't come up",
+			"Upgrade PrismaLens the way it was installed (npm, installer, Homebrew or Scoop). If a background service's new version can't open your data, the old version and its data come back",
 	},
 	args: {
 		version: {
@@ -478,7 +483,7 @@ export default defineCommand({
 		"trial-seconds": {
 			type: "string",
 			description:
-				"With a background service: how long the new version has to come up before it is rolled back (default 120)",
+				"With a background service: how long to wait for the new version to answer (default 120)",
 		},
 	},
 	async run({ args, cmd }) {

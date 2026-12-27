@@ -31,6 +31,7 @@ import {
 	STAGED_RESTORE_FILE,
 	UPDATE_PATHS,
 	WorkspaceLockedError,
+	withoutLogFields,
 } from "../host/config/index.js";
 import { instanceUrl } from "./instance-check.js";
 
@@ -67,6 +68,7 @@ export interface Outcome {
 	result: "committed" | "rolled-back" | "restored-only";
 	/** False when stopping the failed trial failed, so no snapshot was restored yet. */
 	restored?: boolean;
+	/** On `committed`: why the version wasn't answering when it was judged. */
 	reason?: string;
 	at: string;
 	/** On the new version's own commit: the `startedAt` of the update it commits. */
@@ -177,11 +179,12 @@ export function updateCommitted(workspace: string, startedAt: string): boolean {
 /**
  * `version` goes on from here: its writes make the snapshot out of date. The outcome's rename is the
  * commit; the snapshot then moves away whole, so an older `pl upgrade` can't restore it either.
- * The version the update came from commits nothing, and closes the trial.
+ * The version the update came from commits nothing, and closes the trial. True when it committed.
  */
-export function commitUpdate(workspace: string, version: string): void {
+export function commitUpdate(workspace: string, version: string): boolean {
 	const update = pendingUpdate(workspace, version);
-	if (update && update.from !== version)
+	const commits = update !== null && update.from !== version;
+	if (commits)
 		writeOutcome(workspace, {
 			from: update.from,
 			to: update.to,
@@ -190,7 +193,7 @@ export function commitUpdate(workspace: string, version: string): void {
 			at: new Date().toISOString(),
 		});
 	const dir = join(workspace, SNAPSHOT_DIR);
-	if (!existsSync(dir)) return;
+	if (!existsSync(dir)) return commits;
 	const aside = `${dir}.done`;
 	try {
 		rmSync(aside, { recursive: true, force: true });
@@ -200,6 +203,44 @@ export function commitUpdate(workspace: string, version: string): void {
 		// Without its record nothing restores what is left.
 		dropRecord(dir);
 	}
+	return commits;
+}
+
+/** What a person reads when a version that committed isn't answering; `command` starts it again. */
+export function keptText(
+	version: string,
+	reason: string,
+	command: string,
+): string {
+	return `${version} is installed and your data is kept, but it isn't answering: ${reason}. Once that is fixed, run: ${command}`;
+}
+
+/** Keeps why a version that committed isn't answering, for `pl service status`. */
+export function recordKept(
+	workspace: string,
+	update: PendingUpdate,
+	reason: string,
+): Outcome {
+	const outcome: Outcome = {
+		from: update.from,
+		to: update.to,
+		result: "committed",
+		startedAt: update.startedAt,
+		restored: false,
+		reason,
+		at: new Date().toISOString(),
+	};
+	writeOutcome(workspace, outcome);
+	return outcome;
+}
+
+/** `version` answers now, so the reason it didn't is over. */
+export function clearKept(workspace: string, version: string): void {
+	const outcome = readOutcome(workspace);
+	if (outcome?.result !== "committed" || outcome.to !== version) return;
+	if (!outcome.reason) return;
+	const { reason: _, restored: __, ...running } = outcome;
+	writeOutcome(workspace, running);
 }
 
 /**
@@ -323,19 +364,24 @@ export async function fetchInstance(
 /** How much of the log's end is read for its last lines: rollback never waits on a large log (#776 review). */
 const LOG_TAIL_BYTES = 64 * 1024;
 
-/** The last `maxLines` non-empty lines of `logPath`, read from at most its last 64 KiB. */
-export function readLastLogLines(logPath: string, maxLines = 20): string[] {
+/** The last `maxLines` non-empty lines of `logPath` past byte `from`, read from at most its last 64 KiB. */
+export function readLastLogLines(
+	logPath: string,
+	maxLines = 20,
+	from = 0,
+): string[] {
 	let fd: number | undefined;
 	try {
 		if (!existsSync(logPath)) return [];
 		const size = statSync(logPath).size;
-		const length = Math.min(size, LOG_TAIL_BYTES);
+		// A log shorter than `from` was started over.
+		const length = Math.min(size - (from > size ? 0 : from), LOG_TAIL_BYTES);
 		const buffer = Buffer.alloc(length);
 		fd = openSync(logPath, "r");
 		readSync(fd, buffer, 0, length, size - length);
 		const lines = buffer.toString("utf8").split("\n");
 		// A cut first line is partial, so it is dropped.
-		if (length < size) lines.shift();
+		if (length === LOG_TAIL_BYTES && length < size) lines.shift();
 		return lines.filter((line) => line.length > 0).slice(-maxLines);
 	} catch {
 		return [];
@@ -344,7 +390,8 @@ export function readLastLogLines(logPath: string, maxLines = 20): string[] {
 	}
 }
 
-const ERROR_LINE = /\b(error|fatal|exception|failed|cannot|E[A-Z]{3,})\b/i;
+const ERROR_WORD = /\b(error|fatal|exception|failed|cannot)\b/i;
+const ERROR_CODE = /\bE[A-Z]{3,}\b/;
 
 /**
  * Pairing links and tokens a trial prints to its console; the reason is stored and shown later (#673).
@@ -359,9 +406,13 @@ export function redactSecrets(line: string): string {
 
 /**
  * The one line that says why a trial died: the last error-looking line of its
- * console, else the last line, with secrets redacted. JSON log lines give their msg.
+ * console, else the last line, with secrets redacted, and without a log record's level and
+ * fields. `errorsOnly` gives null instead of that last line.
  */
-export function failureLine(lines: string[]): string | null {
+export function failureLine(
+	lines: string[],
+	errorsOnly = false,
+): string | null {
 	const texts = lines
 		.map((raw) => {
 			const line = stripVTControlCharacters(raw).trim();
@@ -379,8 +430,12 @@ export function failureLine(lines: string[]): string | null {
 		})
 		.filter((line) => line.length > 0);
 	const pick =
-		[...texts].reverse().find((line) => ERROR_LINE.test(line)) ?? texts.at(-1);
-	return pick === undefined ? null : redactSecrets(pick);
+		[...texts]
+			.reverse()
+			.find((line) => ERROR_WORD.test(line) || ERROR_CODE.test(line)) ??
+		(errorsOnly ? undefined : texts.at(-1));
+	if (pick === undefined) return null;
+	return redactSecrets(withoutLogFields(pick.replace(/^\[error\]\s+/i, "")));
 }
 
 export interface AwaitTrialInput {
@@ -453,18 +508,7 @@ export async function settleTrial(deps: TrialDeps): Promise<Outcome> {
 		return outcome;
 	}
 	const committed = () => updateCommitted(workspace, trial.startedAt);
-	const kept = (): Outcome => {
-		const outcome: Outcome = {
-			...pick(trial),
-			result: "committed",
-			startedAt: trial.startedAt,
-			restored: false,
-			reason: verdict.reason,
-			at: at(),
-		};
-		writeOutcome(workspace, outcome);
-		return outcome;
-	};
+	const kept = () => recordKept(workspace, trial, verdict.reason);
 	if (committed()) return kept();
 	const unstopped = (): Outcome => {
 		if (committed()) return kept();

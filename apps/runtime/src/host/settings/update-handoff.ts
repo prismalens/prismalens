@@ -17,6 +17,7 @@ import {
 	lstatSync,
 	openSync,
 	readFileSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { basename, join, sep } from "node:path";
@@ -24,7 +25,13 @@ import { pathToFileURL } from "node:url";
 import { killProcessTree } from "@prismalens/agent-host";
 import { spawnProgram } from "@prismalens/agent-host/spawn";
 import { Agent, fetch } from "undici";
-import { updateCommitted } from "../../cli/upgrade-trial.js";
+import {
+	failureLine,
+	keptText,
+	readLastLogLines,
+	recordKept,
+	updateCommitted,
+} from "../../cli/upgrade-trial.js";
 import {
 	completePendingRestore,
 	stageRestore,
@@ -340,6 +347,13 @@ export async function runHandoff(
 		console.warn(`Could not rotate ${cfg.logPath}: ${errorText(error)}`);
 	}
 
+	// A service writes to its own log; only what the new version adds from here counts.
+	const log =
+		cfg.mode === "terminal"
+			? cfg.logPath
+			: join(cfg.workspaceDir, "logs", "service.log");
+	const logStart = statSync(log, { throwIfNoEntry: false })?.size ?? 0;
+
 	let child: ReturnType<HandoffDeps["launch"]> | null = null;
 	let launchError: string | null = null;
 	if (cfg.mode === "terminal") {
@@ -368,11 +382,15 @@ export async function runHandoff(
 			return done;
 		}
 		if (child?.exited()) {
-			reason = `${cfg.to} exited before it was ready; see ${cfg.logPath}`;
+			reason = `${cfg.to} exited before it was ready`;
 			break;
 		}
 		await deps.sleep(1_000);
 	}
+	const exited = child?.exited() ?? false;
+	const line = failureLine(readLastLogLines(log, 20, logStart), !exited);
+	if (line) reason = `${reason}: ${line}`;
+	if (line || exited) reason = `${reason} (full log: ${log})`;
 
 	const settle = (...notes: (string | null)[]): HandoffResult => {
 		const failed: HandoffResult = {
@@ -385,9 +403,35 @@ export async function runHandoff(
 		writeResult(cfg.workspaceDir, failed);
 		return failed;
 	};
+	/** The new version stays: says so with the reason, here and to `pl service status`. */
+	const keep = (...notes: string[]): HandoffResult => {
+		const why = [reason, ...notes].join("; ");
+		try {
+			recordKept(
+				cfg.workspaceDir,
+				{ from: cfg.from, to: cfg.to, startedAt: String(cfg.startedAt) },
+				why,
+			);
+		} catch (error) {
+			console.warn(`Could not record why: ${errorText(error)}`);
+		}
+		const kept: HandoffResult = {
+			from: cfg.from,
+			to: cfg.to,
+			result: "failed",
+			reason: keptText(
+				cfg.to,
+				why,
+				cfg.mode === "terminal" ? "pl up" : "pl service restart",
+			),
+			at: at(),
+		};
+		writeResult(cfg.workspaceDir, kept);
+		return kept;
+	};
 	const leftInPlace = `the database and ${cfg.to} were left in place`;
 	// One that exited is started once more below: nothing else starts a terminal copy.
-	if (hasCommitted(cfg) && !child?.exited()) return settle(leftInPlace);
+	if (hasCommitted(cfg) && !child?.exited()) return keep();
 	child?.kill("SIGTERM");
 	const stopFailed = await manage(cfg, deps, "stop");
 	if (stopFailed) return settle(stopFailed, leftInPlace);
@@ -395,19 +439,18 @@ export async function runHandoff(
 	if ("heldBy" in claim) return settle(claim.heldBy, leftInPlace);
 
 	const rollback = await rollBack(cfg, settle).finally(claim.release);
-	const failed = settle(...rollback.notes);
+	const record = (...notes: string[]) =>
+		rollback.kept ? keep(...notes) : settle(...rollback.notes, ...notes);
+	const failed = record();
 	if (cfg.mode !== "terminal") {
 		const startFailed = await manage(cfg, deps, "start");
-		return startFailed ? settle(...rollback.notes, startFailed) : failed;
+		return startFailed ? record(startFailed) : failed;
 	}
 	try {
 		deps.launch(join(cfg.runtimeRoot, rollback.start), cfg);
 		return failed;
 	} catch (err) {
-		return settle(
-			...rollback.notes,
-			`could not restart ${rollback.start}: ${errorText(err)}`,
-		);
+		return record(`could not restart ${rollback.start}: ${errorText(err)}`);
 	}
 }
 
@@ -432,12 +475,8 @@ export async function startHandoff(
 async function rollBack(
 	cfg: HandoffConfig,
 	settle: (...notes: string[]) => void,
-): Promise<{ start: string; notes: (string | null)[] }> {
-	if (hasCommitted(cfg))
-		return {
-			start: cfg.to,
-			notes: [`the database and ${cfg.to} were left in place`],
-		};
+): Promise<{ start: string; notes: (string | null)[]; kept?: true }> {
+	if (hasCommitted(cfg)) return { start: cfg.to, notes: [], kept: true };
 	const databaseFile = join(cfg.workspaceDir, DATABASE_FILE);
 	let backup: string | null;
 	try {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { personEnv } from "prismalens/host/config";
+import { personEnv, withoutLogFields } from "prismalens/host/config";
 import type { WorkspaceLockState } from "prismalens/host/config";
 import { createServer } from "node:net";
 import { describe, expect, it } from "vitest";
@@ -19,7 +19,6 @@ import {
 	refusalIcon,
 	serviceStartCommands,
 	stopDialog,
-	withoutLogFields,
 } from "./supervisor.js";
 
 describe("supervisor", () => {
