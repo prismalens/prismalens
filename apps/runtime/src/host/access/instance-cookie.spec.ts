@@ -51,6 +51,7 @@ function whoami(operator: Operator | null, reason?: "revoked") {
 				? { operator }
 				: { operator: null, ...(reason ? { reason } : {}) },
 		),
+		holdsKey: () => true,
 	} as unknown as OperatorResolver;
 	const controller = new OperatorController(resolver, identity);
 	return (req: Request) =>

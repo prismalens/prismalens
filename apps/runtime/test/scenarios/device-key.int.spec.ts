@@ -93,6 +93,20 @@ describe("A device's key goes with every action", () => {
 		expect(await threadIds()).toEqual(before);
 	});
 
+	it("Given a paired browser with and without its key, When it asks who it is, Then each is told which", async () => {
+		const asked = async (headers: Record<string, string>) =>
+			(
+				(await (await call("GET", "/operator/whoami", headers)).json()) as {
+					deviceKey?: string;
+				}
+			).deviceKey;
+		expect([
+			await asked({ ...device }),
+			await asked({ cookie }),
+			await asked({}),
+		]).toEqual(["held", "missing", undefined]);
+	});
+
 	it("Given only the token as a Bearer, When it starts a thread, Then it is refused and no thread is added", async () => {
 		const token = decodeURIComponent(cookie.slice(cookie.indexOf("=") + 1));
 		const before = await threadIds();
