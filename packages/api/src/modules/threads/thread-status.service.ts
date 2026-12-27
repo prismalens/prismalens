@@ -58,6 +58,19 @@ export interface StatusRow {
 }
 
 /**
+ * When a thread's queued or running turn started: taken by a run, else queued.
+ * Null for a job that ended or is held for later.
+ */
+export function turnStartOf(
+	job: { status: string; runAt: Date; claimedAt: Date | null },
+	now: Date,
+): Date | null {
+	if (job.status !== "pending" && job.status !== "running") return null;
+	const start = job.claimedAt ?? job.runAt;
+	return start <= now ? start : null;
+}
+
+/**
  * Each thread's one status (#1101 category 2), read in batches for the list: its open
  * asks (a durable tool ask counts after its run ends), its provider stop, and what it
  * waits on (a thread, a PR watch, an agent wake, a cron).
@@ -84,7 +97,7 @@ export class ThreadStatusService {
 		now = clock.date(),
 	): Promise<Map<string, ThreadStatusInfo>> {
 		const ids = rows.map((r) => r.id);
-		const [askKinds, stops, hosts, waiting, pickups, failing, cut] =
+		const [askKinds, stops, hosts, waiting, pickups, failing, cut, turns] =
 			await Promise.all([
 				this.askKinds(rows),
 				this.stops(ids),
@@ -93,6 +106,7 @@ export class ThreadStatusService {
 				this.pickups(rows, now),
 				this.failingChecks(ids),
 				this.cutTurns(rows),
+				this.turnStarts(rows, now),
 			]);
 		const out = new Map<string, ThreadStatusInfo>();
 		for (const r of rows)
@@ -107,7 +121,13 @@ export class ThreadStatusService {
 						paused: !!r.autoPause,
 						host: hosts.host.get(r.id) ?? null,
 						interrupted: cut.get(r.id) ?? null,
-						lastEventAt: r.lastActivityAt,
+						// The activity of the turn before says nothing about this one.
+						lastEventAt: new Date(
+							Math.max(
+								r.lastActivityAt.getTime(),
+								turns.get(r.id)?.getTime() ?? 0,
+							),
+						),
 						waitingOn: waiting.get(r.id) ?? null,
 						stopped:
 							r.status === "cancelled" || r.lastTurnOutcome === "stopped",
@@ -155,6 +175,29 @@ export class ThreadStatusService {
 			const stoppedBy = there.has(by.id) ? by : { ...by, gone: true };
 			statuses.set(id, { status: "stopped", stoppedBy });
 		}
+	}
+
+	private async turnStarts(
+		rows: StatusRow[],
+		now: Date,
+	): Promise<Map<string, Date>> {
+		const live = rows.filter((r) => isWorkflowLive(r.status)).map((r) => r.id);
+		if (!live.length) return new Map();
+		const jobs = await this.prisma.job.findMany({
+			where: { threadId: { in: live } },
+			select: {
+				threadId: true,
+				status: true,
+				runAt: true,
+				claimedAt: true,
+			},
+		});
+		return new Map(
+			jobs.flatMap((j) => {
+				const start = turnStartOf(j, now);
+				return start ? [[j.threadId, start] as const] : [];
+			}),
+		);
 	}
 
 	/**
