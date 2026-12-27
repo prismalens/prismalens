@@ -67,6 +67,7 @@ import {
 	tally,
 	writeRefusal,
 } from "./common.js";
+import { dropReplaced, workflowRunOf } from "./github-replaced.js";
 
 const GITHUB_FAILED = new Set([
 	"failure",
@@ -384,11 +385,30 @@ function githubRun(raw: unknown, sha: string): PrCheckRun {
 					? (str(obj(o.output).title) ?? undefined)
 					: undefined,
 			rerunnable: actions && completed,
-			group: actions
-				? /\/actions\/runs\/(\d+)\//.exec(url ?? "")?.[1]
-				: idOf(obj(o.check_suite).id),
+			group: actions ? workflowRunOf(url) : idOf(obj(o.check_suite).id),
 		},
 	);
+}
+
+/** The tally of the runs that still count; with no answer on workflows, every run does. */
+async function currentRuns(
+	req: AuthenticatedRequestFn,
+	base: string,
+	sha: string,
+	cache: EtagCache,
+	all: PrCheckRun[],
+): Promise<ChecksRead> {
+	const current = await dropReplaced(
+		all,
+		(r) => ({
+			name: r.name,
+			id: Number(r.id),
+			// Only an Actions run has a re-run group that is a workflow run.
+			workflowRun: workflowRunOf(r.url) && r.group,
+		}),
+		{ req, base, sha, cache },
+	).catch(() => all);
+	return tally(current);
 }
 
 /** Every check run on a head, a page of 100 at a time, until the total or a short page (#1176 D2). */
@@ -413,10 +433,13 @@ async function githubCheckRuns(
 			}),
 		);
 		all.push(...got.runs);
-		if (all.length >= got.total) return tally(all);
+		if (all.length >= got.total) return currentRuns(req, base, sha, cache, all);
 		if (got.runs.length < 100) break;
 	}
-	return { ...tally(all), complete: false };
+	return {
+		...(await currentRuns(req, base, sha, cache, all)),
+		complete: false,
+	};
 }
 
 async function githubChecks(
