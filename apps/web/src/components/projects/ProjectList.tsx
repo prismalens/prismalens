@@ -235,7 +235,7 @@ const LoadingRows = () => (
 	<div role="status" aria-label="Loading" className="-mx-2 grid gap-0.5">
 		{[46, 30, 38, 52, 34, 42].map((w) => (
 			<div key={w} className="flex h-14 items-center gap-3 px-2">
-				<Skeleton className="size-9 rounded-[9px]" />
+				<Skeleton className="size-5 rounded-[5px]" />
 				<span className="grid flex-1 gap-2">
 					<Skeleton className="h-3" style={{ width: `${w * 0.6}%` }} />
 					<Skeleton className="h-2.5" style={{ width: `${w}%` }} />
