@@ -184,7 +184,7 @@ describe("Stop holds what the thread scheduled", () => {
 	it("a Stop whose hold cannot be written fails and leaves every schedule as it was; the next one holds them", async () => {
 		const { id } = await kit.held();
 		const s = await seeded(id);
-		const prisma = await pl.prisma();
+		const { prisma } = await import("../../src/store/index.js");
 		const rows = async () => [
 			await kit.jobRow(s.live.id),
 			await kit.jobRow(s.paused.id),

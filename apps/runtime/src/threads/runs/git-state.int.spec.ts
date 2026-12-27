@@ -9,7 +9,11 @@ import { rmSync } from "../../host/config/held-files.js";
 import { ThreadContextSchema } from "@prismalens/wire";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ThreadContextService } from "../thread-context.service.js";
-import { forgetGitState, readGitState } from "./git-state.js";
+import {
+	forgetGitState,
+	readGitState,
+	workspaceGitState,
+} from "./git-state.js";
 import { setRemoteHead } from "./remote-heads.js";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -38,8 +42,43 @@ describe("git state", () => {
 	};
 
 	afterEach(() => {
+		vi.useRealTimers();
 		forgetGitState();
 		for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+	});
+
+	it("answers a workspace from one read for 15 seconds, and reads again after or once forgotten", async () => {
+		vi.useFakeTimers({ toFake: ["Date"], now: 1_000_000 });
+		const dir = repo();
+		const ws = {
+			layout: "single" as const,
+			cwd: dir,
+			repos: [
+				{
+					name: "repo",
+					dir,
+					sourceKind: "folder" as const,
+					url: dir,
+					subPath: null,
+					connectionId: null,
+					head: git(dir, "rev-parse", "HEAD"),
+					branch: "main",
+				},
+			],
+		};
+		const first = workspaceGitState(ws);
+		expect(workspaceGitState(ws)).toBe(first);
+		expect(await first).toBeNull();
+		vi.setSystemTime(1_014_999);
+		expect(workspaceGitState(ws)).toBe(first);
+		vi.setSystemTime(1_015_000);
+		const second = workspaceGitState(ws);
+		expect(second).not.toBe(first);
+		expect(await second).toBeNull();
+		forgetGitState();
+		const third = workspaceGitState(ws);
+		expect(third).not.toBe(second);
+		expect(await third).toBeNull();
 	});
 
 	it("a cached remote reading of a different branch says nothing about this one", async () => {

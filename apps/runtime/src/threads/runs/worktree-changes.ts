@@ -22,6 +22,7 @@ import {
 	type WorktreeFile,
 	type WorktreeRepoChanges,
 } from "@prismalens/wire";
+import { LRUCache } from "lru-cache";
 import { copyIndex } from "../../agents/harness/copy-index.js";
 import { gitEnv } from "../../agents/harness/git-env.js";
 import {
@@ -286,7 +287,6 @@ async function scratchRepo(objects: string, config: string): Promise<string> {
 interface Scratch {
 	gitDir: Promise<string>;
 	turn: Promise<unknown>;
-	used: number;
 	memo: Memo;
 }
 
@@ -302,7 +302,11 @@ interface Memo {
 }
 type RepoRead = Extract<WorktreeRepoChanges, { state: "ok" }>;
 const SCRATCH_MAX = 16;
-const scratches = new Map<string, Scratch>();
+// The least recently used goes first; leaving the cache for any reason removes its dir.
+const scratches = new LRUCache<string, Scratch>({
+	max: SCRATCH_MAX,
+	dispose: (s) => void removeScratch(s),
+});
 // Kept dirs outlive a read; they go with the process.
 const made = new Set<string>();
 process.once("exit", () => {
@@ -314,10 +318,7 @@ process.once("exit", () => {
 		}
 });
 
-async function dropScratch(key: string): Promise<void> {
-	const s = scratches.get(key);
-	if (!s) return;
-	scratches.delete(key);
+async function removeScratch(s: Scratch): Promise<void> {
 	await s.turn.catch(() => {});
 	const dir = await s.gitDir.catch(() => null);
 	if (!dir) return;
@@ -339,22 +340,14 @@ async function withScratch<T>(
 	if (!s) {
 		// The same workspace at another head is a superseded commit: its index goes.
 		for (const k of Array.from(scratches.keys()))
-			if (k.startsWith(`${root}\0`)) void dropScratch(k);
-		if (scratches.size >= SCRATCH_MAX) {
-			const oldest = Array.from(scratches.entries()).sort(
-				(a, b) => a[1].used - b[1].used,
-			)[0];
-			if (oldest) void dropScratch(oldest[0]);
-		}
+			if (k.startsWith(`${root}\0`)) scratches.delete(k);
 		s = {
 			gitDir: scratchRepo(objects, config),
 			turn: Promise.resolve(),
-			used: clock.now(),
 			memo: {},
 		};
 		scratches.set(key, s);
 	}
-	s.used = clock.now();
 	const mine = s;
 	const run = mine.turn.then(async () => {
 		const dir = await mine.gitDir;
@@ -370,7 +363,7 @@ async function withScratch<T>(
 		return await run;
 	} catch (e) {
 		// A failed read leaves no index to trust: the next read starts over.
-		if (scratches.get(key) === mine) void dropScratch(key);
+		if (scratches.peek(key) === mine) scratches.delete(key);
 		throw e;
 	}
 }
