@@ -48,7 +48,11 @@ import {
 	PrToneSchema,
 } from "./pull-request.js";
 import { AgentCommandsSchema } from "./references.js";
-import { RunCredentialSchema, WorkInSchema } from "./repository.js";
+import {
+	RunCredentialSchema,
+	WorkInSchema,
+	WorktreeBaseSchema,
+} from "./repository.js";
 import { RevertChangesResultSchema, RunComparisonSchema } from "./run-views.js";
 import { AccessLevelSchema, AgentModeIdSchema } from "./settings.js";
 import {
@@ -198,6 +202,8 @@ export const RunWorkspaceRepoSchema = /* @__PURE__ */ lazySchema(() =>
 			.optional(),
 		/** The source's branch the run's copy was cut from; absent on a run from before or a pinned follow-up. */
 		from: z.string().optional(),
+		/** Where its worktree started; absent for a URL, a run from before or a pinned follow-up. */
+		base: WorktreeBaseSchema.optional(),
 		/** Which credential cloned it (#673); absent on a run from before. */
 		credential: RunCredentialSchema.optional(),
 		/** The project's repository it is, in a thread that opened several. */
