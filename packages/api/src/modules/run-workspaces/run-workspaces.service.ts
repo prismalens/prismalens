@@ -8,6 +8,7 @@ import {
 	type OnModuleDestroy,
 	type OnModuleInit,
 } from "@nestjs/common";
+import { personEnv } from "@prismalens/agent-host";
 import { windowsProgram } from "@prismalens/agent-host/path-lookup";
 import { ensureAppDataDir, getAppDataDir } from "@prismalens/config";
 import {
@@ -645,6 +646,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 					: ["xdg-open", [target]];
 		try {
 			const child = spawn(cmd, args, {
+				env: personEnv(),
 				windowsHide: true,
 				detached: true,
 				stdio: "ignore",

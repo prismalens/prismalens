@@ -17,6 +17,7 @@
 
 import { z } from "zod";
 
+export { personEnv, setOwnEnv } from "@prismalens/agent-host";
 export * from "./agent-compat.js";
 export {
 	type ComponentId,
