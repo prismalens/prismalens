@@ -4,7 +4,7 @@
 // The native smoke installs and uninstalls the app, so where PrismaLens is already installed it
 // exits before it copies, removes, installs or launches anything (#1239).
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -133,7 +133,10 @@ describe("smoke-native.mjs on a Windows account with no Uninstall key", () => {
 			FAKE_NO_UNINSTALL_KEY: "1",
 		});
 		const installer = join(dir, "PrismaLens.exe");
-		const smokeDir = readdirSync(dir).find((n) => n.startsWith("pl-native-"));
+		// The script's scratch folder is its run root, gone by now: match its name.
+		const foreign = new RegExp(
+			`^/D=${RegExp.escape(join(dir, "prismalens-test-"))}[A-Za-z0-9]{6}${RegExp.escape(join("/", "foreign"))}$`,
+		);
 		expect(outcome).toStrictEqual({
 			status: 1,
 			error: "preload: stopped at the first change",
@@ -142,11 +145,7 @@ describe("smoke-native.mjs on a Windows account with no Uninstall key", () => {
 				powershellCall(
 					`$v = (Get-Item '${installer}').VersionInfo; "$($v.ProductVersion)|$($v.FileVersion)|$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart).$($v.FilePrivatePart)"`,
 				),
-				[
-					"spawnSync",
-					installer,
-					["/S", `/D=${join(dir, String(smokeDir), "foreign")}`],
-				],
+				["spawnSync", installer, ["/S", expect.stringMatching(foreign)]],
 			],
 		});
 	});

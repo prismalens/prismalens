@@ -712,8 +712,10 @@ describe("a stored set this version can't read", () => {
 		await breakStoredSet();
 		vi.resetModules();
 		const fresh = await import("./agent-setup.service.js");
+		// The service loaded above logs through the logger loaded with it.
+		const { Logger: FreshLogger } = await import("../../host/logger/index.js");
 		const spies = (["debug", "info", "warn", "error"] as const).map((level) =>
-			vi.spyOn(Logger.prototype, level).mockImplementation(() => {}),
+			vi.spyOn(FreshLogger.prototype, level).mockImplementation(() => {}),
 		);
 		try {
 			const first = new fresh.AgentSetupService(...deps);

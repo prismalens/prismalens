@@ -95,7 +95,8 @@ describe("fetchLatestVersion", () => {
 			version: null,
 			reason: "GitHub didn't answer within 3 s",
 		});
-	});
+		// Waits out the real 3 s deadline.
+	}, 10_000);
 
 	it("picks a stable release once it overtakes the newest nightly", async () => {
 		expect(await fetchLatestVersion(releases([{ tag_name: "v0.5.6", draft: false, assets: [{ name: "SHA256SUMS" }] }, { tag_name: "v0.5.6-nightly.20261117.12", draft: false, assets: [{ name: "SHA256SUMS" }] }]), "nightly")).toBe("0.5.6");
