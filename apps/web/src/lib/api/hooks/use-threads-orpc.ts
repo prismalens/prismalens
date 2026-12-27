@@ -22,6 +22,7 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useMemo, useReducer } from "react";
+import { pruneKept } from "@/lib/ask-kept";
 import { useTabVisible } from "@/lib/attention/use-attention";
 import { type AnyHost, hostOf, hostSession, useHost } from "@/lib/host/session";
 import type { OwnError } from "@/lib/save-errors";
@@ -235,6 +236,13 @@ export function useThreadAsks(enabled = true) {
 export function useThreadAskState(enabled = true) {
 	const { data } = useThreadAsks(enabled);
 	const answered = useAnsweredHere();
+	const host = useHost();
+	useEffect(() => {
+		if (!data) return;
+		// An answer on its way may still be refused, so its request counts as waiting.
+		const open = [...data.asks.map((a) => a.ask), ...answered];
+		pruneKept(host, new Set(open.map((a) => a.askId)));
+	}, [host, data, answered]);
 	return useMemo(() => {
 		const asks = new Map<string, ThreadAsks["asks"]>();
 		const answeredIds = new Set(answered.map((a) => a.askId));

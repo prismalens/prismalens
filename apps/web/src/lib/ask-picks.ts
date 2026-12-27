@@ -3,6 +3,7 @@
 
 import { useSyncExternalStore } from "react";
 import { type AnyHost, perHost, useHost } from "@/lib/host/session";
+import { keep, readKept } from "./ask-kept";
 
 const NONE: readonly string[] = [];
 const store = perHost(() => {
@@ -25,15 +26,21 @@ export const setAskPicks = (
 ) => {
 	const { picks, heard } = store(host);
 	picks.set(askId, ids);
+	keep(host, askId, { picks: ids });
 	for (const f of heard) f();
 };
 
-export const askPicks = (host: AnyHost, askId: string) =>
-	store(host).picks.get(askId) ?? NONE;
+export const askPicks = (host: AnyHost, askId: string): readonly string[] => {
+	const { picks } = store(host);
+	const now = picks.get(askId) ?? readKept(host, askId)?.picks ?? NONE;
+	picks.set(askId, now);
+	return now;
+};
 
 /** What is ticked on a request, the same wherever that request is drawn. */
 export function useAskPicks(askId: string | undefined): readonly string[] {
-	const { picks, hear } = store(useHost());
-	const now = () => (askId ? picks.get(askId) : undefined) ?? NONE;
+	const host = useHost();
+	const { hear } = store(host);
+	const now = () => (askId ? askPicks(host, askId) : NONE);
 	return useSyncExternalStore(hear, now, () => NONE);
 }

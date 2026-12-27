@@ -20,6 +20,7 @@ import {
 } from "@tanstack/react-query";
 import { useRef } from "react";
 import { setAskError } from "@/lib/ask-errors";
+import { dropKept } from "@/lib/ask-kept";
 import { resolved } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { useHost } from "@/lib/host/session";
@@ -157,7 +158,8 @@ export function useSendThreadMessage() {
 /** The operator's Approve or Deny for the agent's ask (#673 w21): 409 once it no longer waits. */
 /** An answer leaves every list at once: the row, the count and the thread (#1101 cat 8 item 3). */
 export function useAnswerAsk() {
-	const { orpc } = useHost();
+	const host = useHost();
+	const { orpc } = host;
 	const client = useQueryClient();
 	const asksKey = orpc.threads.asks.queryKey({ input: {} });
 	return useMutation({
@@ -179,6 +181,9 @@ export function useAnswerAsk() {
 		onError: (e, { askId }, ctx) => {
 			setAskError(client, askId, getErrorMessage(e));
 			if (ctx?.before) client.setQueryData(asksKey, ctx.before);
+		},
+		onSuccess: (_, { askId }) => {
+			dropKept(host, askId);
 		},
 		onSettled: () => client.invalidateQueries({ queryKey: orpc.threads.key() }),
 	});

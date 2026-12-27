@@ -20,10 +20,8 @@ import {
 } from "@/components/thread/composer/quote";
 import { useQuoteTarget } from "@/components/thread/composer/quote-target";
 import { useRepository } from "@/lib/api/hooks/use-repositories-orpc";
-import { useAnswerAsk, useThread } from "@/lib/api/hooks/use-thread-runs-orpc";
+import { useThread } from "@/lib/api/hooks/use-thread-runs-orpc";
 import { askSubject } from "@/lib/ask-lines";
-import { askPicks } from "@/lib/ask-picks";
-import { useHost } from "@/lib/host/session";
 import { lazyPart } from "@/lib/lazy";
 import { DOCK_ORDER, type LaneSlots, type SlotContext } from "./types";
 
@@ -77,18 +75,6 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 	const agent =
 		harnesses.find((h) => h.id === inv?.harness)?.label ?? "The agent";
 	const asks = ctx.asks.filter(docksHere);
-	const answer = useAnswerAsk();
-	// The oldest docked ask, when it is one question that takes typed words: Send answers it.
-	const host = useHost();
-	const typed = [...asks].sort((a, b) =>
-		a.openedAt.localeCompare(b.openedAt),
-	)[0];
-	const typedQ =
-		typed?.kind === "question" &&
-		typed.questions?.length === 1 &&
-		typed.questions[0]?.allowOther
-			? typed.questions[0]
-			: null;
 	const onQuote = useCallback(
 		(q: QuoteChip) => {
 			if (threadId) sendQuote(threadId, q);
@@ -153,30 +139,6 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 	);
 	if (!threadId) return {};
 	return {
-		interceptor:
-			typed && typedQ && ctx.live
-				? async (env) => {
-						const text = env.text.trim();
-						if (!text) return null;
-						await answer.mutateAsync({
-							id: threadId,
-							askId: typed.askId,
-							answer: {
-								kind: "question",
-								answers: {
-									[typedQ.id]: {
-										// What is ticked in the dock goes with the typed words.
-										options: typedQ.multiSelect
-											? [...askPicks(host, typed.askId)]
-											: [],
-										other: text,
-									},
-								},
-							},
-						});
-						return { result: "sent" };
-					}
-				: null,
 		dock: [
 			asks.length
 				? {
