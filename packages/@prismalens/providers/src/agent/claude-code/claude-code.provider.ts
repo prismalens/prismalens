@@ -188,6 +188,10 @@ export const claudeCode = defineAgent({
 					: `Claude Code runs in ${bypass}, or ${edits} where your settings turn it off.`;
 			},
 		},
+		outsideApp: {
+			add: "claude mcp add --scope user --transport http {name} {url}",
+			signIn: "claude mcp login {name}",
+		},
 		loginHint: "`claude auth login`, or `ANTHROPIC_API_KEY` in env",
 		signInArgs: ["auth", "login"],
 		signOutArgs: ["auth", "logout"],

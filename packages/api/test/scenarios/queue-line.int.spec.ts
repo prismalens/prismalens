@@ -556,6 +556,8 @@ describe("who sent a waiting message before the others", () => {
 		await gets([key], [[key]]);
 
 		expect(prompted(key)).toBe(`[From Alpha, another thread, not the user. The user sent it now]\ncheck ${key}`);
+		// The record is written after the agent has the prompt.
+		await eventually(() => nowByOf(t.id, key), (said) => said.length > 0, "the message in the record", 10_000);
 		expect(await nowByOf(t.id, key)).toEqual([["person", null]]);
 	});
 
@@ -579,6 +581,8 @@ describe("who sent a waiting message before the others", () => {
 		await gets([key], [[key]]);
 
 		expect(prompted(key)).toBe(`[From Alpha, another thread, not the user. It was sent now, ahead of others]\ncheck ${key}`);
+		// The record is written after the agent has the prompt.
+		await eventually(() => nowByOf(t.id, key), (said) => said.length > 0, "the message in the record", 10_000);
 		expect(await nowByOf(t.id, key)).toEqual([["thread", alpha]]);
 	});
 

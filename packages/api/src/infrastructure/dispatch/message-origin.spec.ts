@@ -3,13 +3,25 @@
 
 import type { ThreadJobData, MessagePart } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
-import { batchOf, jobMessage, openingOrigin } from "./message-origin.js";
+import { batchOf, jobMessage, openingOrigin, pressedByPerson } from "./message-origin.js";
 import { CONTINUE_TEXT } from "./restart-recovery.js";
 
 type Resume = NonNullable<ThreadJobData["resume"]>;
 const resume = (more: Partial<Resume>) => ({ text: "hi", ...more }) as Resume;
 const data = (more: Partial<ThreadJobData>) =>
 	more as ThreadJobData;
+
+describe("pressedByPerson", () => {
+	const turn = { id: "t2", retries: 0 };
+	it.each([
+		["the turn a Resume ran again as it was", { turn, pressedTurn: "t2" }, true],
+		["a later turn that carries the earlier mark", { turn, pressedTurn: "t1" }, false],
+		["a job with neither", {}, false],
+		["a Retry now", { resume: resume({ cause: "retry" }) }, true],
+	])("reads %s", (_, job, pressed) => {
+		expect(pressedByPerson(data(job))).toBe(pressed);
+	});
+});
 
 describe("jobMessage", () => {
 	it("takes the recorded sender, whatever the text says", () => {

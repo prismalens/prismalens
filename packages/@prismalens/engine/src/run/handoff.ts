@@ -13,6 +13,7 @@ import {
 import { RESULT_PREVIEW_CHARS } from "../adapter/acp-adapter.js";
 import type { ReopenPath } from "../runner/acp-client.js";
 import { fenceUntrusted, sanitizeUntrustedBlock } from "./fence.js";
+import { sentWords } from "./origin.js";
 
 /** About 16k tokens: the budgeted part of a handoff, after what is always carried. */
 export const HANDOFF_BUDGET_CHARS = 64_000;
@@ -247,8 +248,13 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 		.flatMap(eachPart);
 	// PrismaLens's own notes (a restart, a limit's resume, a wake, a skip) are not the user's words (#981).
 	const messages = said.filter((m) => authorOf(m) === "you");
-	const restarts = said.filter((m) => m.via?.restart);
-	const notes = said.filter((m) => authorOf(m) !== "you" && !m.via?.restart);
+	// An app's message sent again after a restart is still the app's, so it stays fenced.
+	const restarts = said.filter((m) => m.via?.restart && authorOf(m) !== "app");
+	const fromApps = said.filter((m) => authorOf(m) === "app");
+	const notes = said.filter(
+		(m) =>
+			(authorOf(m) === "thread" || authorOf(m) === "system") && !m.via?.restart,
+	);
 	const asks = new Map<string, string>();
 	const denials: string[] = [];
 	for (const e of input.events) {
@@ -328,11 +334,20 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 	);
 	const otherOut = take(otherHeading, otherPieces);
 	const sections = [failedOut, turnsOut, otherOut];
-	const budgeted = sections.flatMap((x) => (x.text ? [x.text] : []));
+	// Never trimmed, like the user's own, but inside the fence: an app is not the user.
+	const budgeted = [
+		...(fromApps.length
+			? [
+					`## Messages from apps the user connected, oldest first\n${fromApps.map((m) => sentWords(originOf(m), m.text)).join("\n\n")}`,
+				]
+			: []),
+		...sections.flatMap((x) => (x.text ? [x.text] : [])),
+	];
 
 	const carried = list([
 		...(since === undefined ? ["the conversation"] : []),
 		...(messages.length ? [plural(messages.length, "message")] : []),
+		...(fromApps.length ? [plural(fromApps.length, "app message")] : []),
 		...(denials.length ? [plural(denials.length, "denial")] : []),
 		...(turnsOut.carried ? [plural(turnsOut.carried, "agent turn")] : []),
 		...(failedOut.carried ? [plural(failedOut.carried, "failed call")] : []),
@@ -401,7 +416,9 @@ export function renderTranscript(events: readonly CanonicalEvent[]): string {
 		if (e.kind === "operator_message")
 			for (const m of eachPart(e))
 				out.push(
-					`## ${{ you: "User", thread: `Message from ${originOf(m).name ?? "another thread"}`, system: "PrismaLens" }[authorOf(m)]}\n${m.text}`,
+					authorOf(m) === "app"
+						? `## Message from an app\n${sentWords(originOf(m), m.text)}`
+						: `## ${{ you: "User", thread: `Message from ${originOf(m).name ?? "another thread"}`, system: "PrismaLens" }[authorOf(m) as "you" | "thread" | "system"]}\n${m.text}`,
 				);
 		else if (e.kind === "agent_step") {
 			if (e.text.trim()) out.push(`## Agent\n${e.text}`);

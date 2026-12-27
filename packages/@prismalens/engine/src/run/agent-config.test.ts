@@ -4,7 +4,7 @@
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { memoryFs } from "./__fixtures__/memory-fs.js";
-import { configFingerprint, foundMcpNames, readOnDisk } from "./agent-config.js";
+import { configFingerprint, entriesAt, foundMcpNames, readOnDisk } from "./agent-config.js";
 
 const home = resolve("/home/user");
 const repo = resolve(home, "src", "app");
@@ -275,5 +275,99 @@ describe("readMcpSource (#1180 §3.3)", () => {
 			transport: "http", command: null, args: [], url: "https://u:p@w/x?k=1", env: [], headers: ["Authorization"],
 		});
 		expect(readMcpSource("claude-code", env, r(".mcp.json"), "docs", fs)).toBeNull();
+	});
+});
+
+describe("entriesAt", () => {
+	const OURS = "http://localhost:6474/mcp";
+	const user = h(".claude.json");
+	const claude = (servers: Record<string, unknown>) =>
+		memoryFs({ [user]: JSON.stringify({ mcpServers: servers }) });
+	const byName = (found: ReturnType<typeof entriesAt>) => [...found].sort((a, b) => a.name.localeCompare(b.name));
+	const found = (name: string, url: string, shared = false) => ({ name, url, shared });
+
+	it.each([
+		["127.0.0.1 for localhost", OURS, "http://127.0.0.1:6474/mcp"],
+		["[::1] for localhost", OURS, "http://[::1]:6474/mcp"],
+		["localhost for 127.0.0.1", "http://127.0.0.1:6474/mcp", "http://localhost:6474/mcp"],
+		["[::1] for 127.0.0.1", "http://127.0.0.1:6474/mcp", "http://[::1]:6474/mcp"],
+		["a query", OURS, "http://localhost:6474/mcp?key=1"],
+		["a trailing slash", OURS, "http://localhost:6474/mcp/"],
+		["https's default port, unwritten", "https://localhost:443/mcp", "https://127.0.0.1/mcp"],
+	])("matches %s, giving the address as written", (_name, address, url) => {
+		expect(entriesAt("claude-code", env, null, [address], claude({ a: { type: "http", url } }))).toEqual([found("a", url)]);
+	});
+
+	it.each([
+		["another port", { url: "http://localhost:6475/mcp" }],
+		["a longer last segment", { url: "http://localhost:6474/mcp2" }],
+		["a path under it", { url: "http://localhost:6474/mcp/x" }],
+		["a run's own tools on the same port", { url: "http://localhost:6474/api/mcp/runs/r1" }],
+		["a relayed server on the same port", { url: "http://localhost:6474/api/mcp/runs/r1/servers/s1" }],
+		["another host", { url: "http://evil.test:6474/mcp" }],
+		["the address only inside a query", { url: "http://evil.test/?u=http://localhost:6474/mcp" }],
+		["a command server", { command: "node", args: [OURS] }],
+		["a malformed address", { url: "localhost:6474/mcp" }],
+	])("does not match %s, beside one that does", (_name, def) => {
+		const fs = claude({ ours: { url: OURS }, not: def });
+		expect(entriesAt("claude-code", env, null, [OURS], fs)).toEqual([found("ours", OURS)]);
+	});
+
+	it("reads Claude Code's user, local project and .mcp.json scopes", () => {
+		const fs = memoryFs({
+			[user]: JSON.stringify({
+				mcpServers: { u: { url: `${OURS}?u` } },
+				projects: { [repo]: { mcpServers: { p: { url: `${OURS}?p` } } } },
+			}),
+			[r(".mcp.json")]: JSON.stringify({ mcpServers: { m: { url: `${OURS}?m` } } }),
+		});
+		expect(byName(entriesAt("claude-code", env, repo, [OURS], fs))).toEqual([
+			found("m", `${OURS}?m`),
+			found("p", `${OURS}?p`),
+			found("u", `${OURS}?u`),
+		]);
+	});
+
+	it("reads Codex's user and project files and CODEX_CONFIG", () => {
+		const fs = memoryFs({
+			[h(".codex", "config.toml")]: `[mcp_servers.u]\nurl = "${OURS}?u"\n`,
+			[r(".codex", "config.toml")]: `[mcp_servers.p]\nurl = "${OURS}?p"\n`,
+		});
+		const held = { ...env, CODEX_CONFIG: JSON.stringify({ mcp_servers: { c: { url: `${OURS}?c` } } }) };
+		expect(byName(entriesAt("codex", held, repo, [OURS], fs))).toEqual([
+			found("c", `${OURS}?c`),
+			found("p", `${OURS}?p`),
+			found("u", `${OURS}?u`),
+		]);
+	});
+
+	it.each([
+		["a different address", { url: "http://other.test/mcp" }],
+		["a command", { command: "node" }],
+	])("says a name is shared when another file gives it %s", (_name, def) => {
+		const fs = memoryFs({
+			[user]: JSON.stringify({ mcpServers: { a: { url: OURS } } }),
+			[r(".mcp.json")]: JSON.stringify({ mcpServers: { a: def } }),
+		});
+		expect(entriesAt("claude-code", env, repo, [OURS], fs)).toEqual([found("a", OURS, true)]);
+	});
+
+	it.each([
+		["is also PrismaLens's", { url: "http://127.0.0.1:6474/mcp" }, [found("a", "http://127.0.0.1:6474/mcp"), found("a", OURS)]],
+		["carries neither an address nor a command", { enabled: true }, [found("a", OURS)]],
+	])("does not say a name is shared when its other definition %s", (_name, def, expected) => {
+		const fs = memoryFs({
+			[user]: JSON.stringify({ mcpServers: { a: { url: OURS } } }),
+			[r(".mcp.json")]: JSON.stringify({ mcpServers: { a: def } }),
+		});
+		const got = entriesAt("claude-code", env, repo, [OURS], fs);
+		expect([...got].sort((x, y) => x.url.localeCompare(y.url))).toEqual(expected);
+	});
+
+	it("skips a broken config file without throwing and still reads the others", () => {
+		const broken = memoryFs({ [user]: "{not json", [r(".mcp.json")]: "[" });
+		expect(entriesAt("claude-code", env, repo, [OURS], broken)).toEqual([]);
+		const fs = memoryFs({ [user]: "{not json", [r(".mcp.json")]: JSON.stringify({ mcpServers: { m: { url: OURS } } }) });
+		expect(entriesAt("claude-code", env, repo, [OURS], fs)).toEqual([found("m", OURS)]);
 	});
 });

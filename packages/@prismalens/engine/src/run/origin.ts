@@ -71,6 +71,8 @@ function senderOf(origin: MessageOrigin): string {
 				: "a pull request update";
 		case "wake":
 			return "a wake you scheduled";
+		case "app":
+			return `${name || "an app"}, an app the user connected to direct their threads`;
 		case "system":
 			return "PrismaLens";
 	}
@@ -104,9 +106,18 @@ function headed(
 	const header =
 		origin.kind === "person"
 			? `[From ${senderOf(origin)}${now}]`
-			: `[From ${senderOf(origin)}, not the user${now}]`;
+			: origin.kind === "app"
+				? `[From ${senderOf(origin)}. It can't approve anything for the user${now}]`
+				: `[From ${senderOf(origin)}, not the user${now}]`;
 	return `${header}\n${text}`;
 }
+
+/** `text` with every line marked as quoted, so none of them reads as a heading. */
+const quoted = (text: string) => `> ${text.replace(/\r\n?|\n/g, "\n> ")}`;
+
+/** Another sender's message as a note holds it: who sent it, as the live prompt says it, then its words, quoted. */
+export const sentWords = (origin: MessageOrigin, text: string) =>
+	headed(origin, quoted(text));
 
 /** A file's mark in a prompt's text: it takes no place in the parts the text was joined from. */
 const MARK = /^\ue001[0-9a-f-]{36}\ue002/i;
@@ -148,12 +159,15 @@ export type Said = Pick<
 };
 
 /**
- * The slash command a message is, or null. Another thread's message never is one: it would
- * run in this session without the line that says who sent it.
+ * The slash command a message is, or null. Another thread's or an app's message never is one:
+ * it would run in this session without the line that says who sent it.
  */
 export function commandOf(said: Said): string | null {
 	const kind = said.origin?.kind;
-	return kind === "thread" || kind === "child" || (said.parts?.length ?? 0) > 1
+	return kind === "thread" ||
+		kind === "child" ||
+		kind === "app" ||
+		(said.parts?.length ?? 0) > 1
 		? null
 		: commandLine(said.text);
 }

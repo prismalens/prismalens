@@ -211,6 +211,20 @@ describe("railItems", () => {
 		]);
 	});
 
+	it("starts a turn with a connected app's message", () => {
+		const items = railItems(
+			[
+				["main:1", "app", null, "Fix it", "2026-11-12T10:00:00", null],
+				["main:2", "agent", null, "Done", "2026-11-12T10:01:00", null],
+			],
+			false,
+			now,
+		);
+		expect(items).toEqual([
+			{ id: "main:1", kind: "turn", title: "Fix it", body: "Done" },
+		]);
+	});
+
 	it("draws a run of one break as one dash, and gives a turn with no reply its state", () => {
 		const items = railItems(
 			[

@@ -69,7 +69,7 @@ import {
 /**
  * Thread, Agent Execution, and Tool Execution schemas
  */
-import { ThreadStopShape } from "./thread-stops.js";
+import { StoppedBySchema, ThreadStopShape } from "./thread-stops.js";
 import {
 	ProposalSchema,
 	ProposalStateSchema,
@@ -424,10 +424,11 @@ export const INBOUND_SOURCES = [
 	"wake",
 ] as const;
 export type InboundSource = (typeof INBOUND_SOURCES)[number];
-/** Who can send a thread a message: a person, an inbound source, or PrismaLens itself (#1334 L12). */
+/** Who can send a thread a message: a person, an inbound source, an app a person connected, or PrismaLens itself (#1334 L12). */
 export const MESSAGE_ORIGINS = [
 	"person",
 	...INBOUND_SOURCES,
+	"app",
 	"system",
 ] as const;
 export type MessageOriginKind = (typeof MESSAGE_ORIGINS)[number];
@@ -435,7 +436,7 @@ export type MessageOriginKind = (typeof MESSAGE_ORIGINS)[number];
 export const MessageOriginSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		kind: z.enum(MESSAGE_ORIGINS),
-		/** The sending thread, cron job, schedule, wake or approval. */
+		/** The sending thread, cron job, schedule, wake, approval or connected app. */
 		id: z.string().min(1).max(200).optional(),
 		name: z.string().max(200).optional(),
 		/** The sender's path in the app. */
@@ -453,7 +454,7 @@ export type MessagePart = z.infer<typeof MessagePartSchema>;
 /** waiting: kept for the agent's next turn; delivered: the agent took it; failed: it never will be. */
 export const INBOUND_STATES = ["waiting", "delivered", "failed"] as const;
 export type InboundState = (typeof INBOUND_STATES)[number];
-/** Why a message waits or failed when no provider stop says it: the thread runs, ended, was stopped or settled, or would not reopen, or the message was removed. */
+/** Why a message waits or failed when no provider stop says it: the thread runs, ended, was stopped or settled, would not reopen, runs above the sender's level, or the message was removed. */
 export const INBOUND_CAUSES = [
 	"busy",
 	"ended",
@@ -461,6 +462,7 @@ export const INBOUND_CAUSES = [
 	"settled",
 	"refused",
 	"removed",
+	"above_limit",
 ] as const;
 export type InboundCause = (typeof INBOUND_CAUSES)[number];
 
@@ -1061,6 +1063,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 				.optional(),
 			/** The agent answered the prompt with an error no provider rule names (#1334 L3-03). */
 			refused: z.literal(true).optional(),
+			/** The end of a turn an app or another thread stopped; absent when it was the user. */
+			stoppedBy: StoppedBySchema.optional(),
 		}),
 		z.object({
 			/**
@@ -1271,7 +1275,15 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			/** PrismaLens's own notice that threads this one started stopped without finishing; never their results. */
 			kind: z.literal("threads_stopped"),
 			...StreamBaseShape,
-			stops: z.array(z.object(ThreadStopShape)).min(1),
+			stops: z
+				.array(
+					z.object({
+						...ThreadStopShape,
+						/** With `user_stop` only. */
+						stoppedBy: StoppedBySchema.optional(),
+					}),
+				)
+				.min(1),
 		}),
 		z.object({
 			/** The agent proposed a change; nothing changes until the user applies it. */
@@ -1924,6 +1936,8 @@ export const ThreadJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 				.optional(),
 			priority: z.enum(["low", "normal", "high", "critical"]).optional(),
 			context: z.record(z.string(), z.unknown()).optional(),
+			/** The turn a person's Resume ran again as it was; tied to its id so a later turn isn't theirs by it. */
+			pressedTurn: z.string().optional(),
 			/** A side question (#1101 sheet §2): no PrismaLens tools, the strictest level, every ask refused. */
 			toolFree: z.boolean().optional(),
 			/** Who started the thread (#1020), for vendors' terms and who a message is from; never what the run may do. */
@@ -1939,6 +1953,8 @@ export const ThreadJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 			opensWith: z.string().uuid().optional(),
 			/** With `fromQueue`: the queued message a refused turn had, handed over again before the next one. */
 			again: z.string().uuid().optional(),
+			/** The connected app whose turn this one continues by itself, when its words are not the app's. */
+			app: z.string().optional(),
 			chat: z
 				.object({
 					text: z.string().max(MESSAGE_TEXT_MAX),
@@ -2021,6 +2037,8 @@ export const ThreadJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 						status: WorkflowStatusSchema,
 						completedAt: z.string().nullable(),
 						error: z.string().nullable(),
+						/** The row's stored `stoppedBy`, as it was. */
+						stoppedBy: z.string().nullable().optional(),
 					}),
 				})
 				.optional(),

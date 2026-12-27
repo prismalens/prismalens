@@ -1,0 +1,40 @@
+{
+	"description": "A finished run whose next message that says `reaches its limit` stops at a usage limit; the resume after the reset is answered.",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.99.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"say": "Ready for the next step."
+			}
+		]
+	],
+	"followUpWhen": [
+		{
+			"match": "The usage limit has reset",
+			"steps": [
+				{
+					"say": "Picked up after the reset."
+				}
+			]
+		},
+		{
+			"match": "reaches its limit",
+			"steps": [
+				{
+					"error": {
+						"code": -32603,
+						"message": "You've hit your session limit. Upgrade for more usage."
+					}
+				}
+			]
+		}
+	],
+	"followUp": [
+		{
+			"say": "Noted."
+		}
+	]
+}

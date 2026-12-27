@@ -53,6 +53,28 @@ export function openingOrigin(data: ThreadJobData): MessageOrigin {
 	return { kind: "person" };
 }
 
+/** The connected app whose message a job carries or continues, or null. */
+export function appOf(data: ThreadJobData): string | null {
+	const said = data.resume
+		? jobMessage(data.resume)
+		: { origin: openingOrigin(data) };
+	const origins = [
+		said.origin,
+		...("parts" in said ? (said.parts ?? []) : []).map((p) => p.origin),
+	];
+	return origins.find((o) => o.kind === "app")?.id ?? data.app ?? null;
+}
+
+/** The person pressed Resume or Retry now: the turn is theirs, whoever's message it goes on with. */
+export const pressedByPerson = ({
+	resume,
+	turn,
+	pressedTurn,
+}: ThreadJobData): boolean =>
+	resume?.restart?.by === "operator" ||
+	resume?.cause === "retry" ||
+	(!!turn && pressedTurn === turn.id);
+
 /** Messages as one, a blank line between them, each with its own sender; `mixed` is who a batch of several kinds is from. */
 export function batchOf(
 	parts: readonly MessagePart[],
