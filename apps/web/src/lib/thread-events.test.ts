@@ -486,6 +486,35 @@ describe("deriveTranscript: handoff record", () => {
 		expect(items[0]?.key).toBe("inbound-m_pr");
 	});
 
+	it("shows the words a person refused with where the ask was answered", () => {
+		const ev = (seq: number, body: object) => ({
+			runId: RUN_ID,
+			branchId: "main",
+			path: [],
+			label: null,
+			seq,
+			ts: "2026-11-17T10:00:00.000Z",
+			...body,
+		});
+		const items = deriveTranscript([
+			ev(1, { kind: "permission_ask", askId: "a1" }),
+			ev(2, {
+				kind: "permission_answer",
+				askId: "a1",
+				outcome: "denied",
+				reason: "use pnpm",
+			}),
+		] as unknown as CanonicalEvent[]);
+		expect(items.filter((i) => i.kind === "level")).toEqual([
+			{
+				kind: "level",
+				key: expect.any(String),
+				outcome: "denied",
+				text: "Declined: use pnpm",
+			},
+		]);
+	});
+
 	it("says what a settle ended in one quiet line, without the advice meant for the agent", () => {
 		const items = deriveTranscript([
 			{

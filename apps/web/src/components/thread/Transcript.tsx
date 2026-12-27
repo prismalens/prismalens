@@ -1577,7 +1577,9 @@ const TranscriptRow = memo(function TranscriptRow({
 					data-testid={
 						item.outcome === "mode_kept"
 							? "transcript-mode-kept"
-							: "transcript-unattended"
+							: item.outcome === "denied"
+								? "transcript-declined"
+								: "transcript-unattended"
 					}
 				>
 					{item.text}

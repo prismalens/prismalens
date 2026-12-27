@@ -504,11 +504,11 @@ export type TranscriptItem =
 	| { kind: "line"; key: string; text: string }
 	/** A question you answered, collapsed to your choice and what happens next (#1101). */
 	| { kind: "choice"; key: string; choice: string }
-	/** An ask the run's level answered: allowed, or a mode switch refused (#673 w21). */
+	/** An ask the run's level answered (#673 w21), or a person's no with their words. */
 	| {
 			kind: "level";
 			key: string;
-			outcome: "allowed" | "mode_kept" | "unattended";
+			outcome: "allowed" | "mode_kept" | "unattended" | "denied";
 			text: string;
 	  }
 	| {
@@ -1673,6 +1673,16 @@ export function deriveTranscript(
 				items.push({ kind: "ask", key, askId: event.askId });
 				break;
 			case "permission_answer": {
+				// The agent gets these words in PrismaLens's own message, so the receipt shows them.
+				if (event.reason) {
+					closeGroup();
+					items.push({
+						kind: "level",
+						key,
+						outcome: "denied",
+						text: `Declined: ${event.reason}`,
+					});
+				}
 				if (asks.has(event.askId)) {
 					asks.set(event.askId, false);
 					break;
