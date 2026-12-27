@@ -303,6 +303,7 @@ jobs:
       # From here the user's home, its data folders and OS temp are empty sentinel folders (fslayout1 §2.3).
       # Short: Chrome's SingletonSocket under the run root's temp must fit a 108-byte Unix socket path.
       - name: Point the home and temp at the sentinel
+        id: sentinel
         run: node scripts/home-sentinel.mjs env "$RUNNER_TEMP/hs" >> "$GITHUB_ENV"
 
       # Coverage floors (#58): cli and database `test` already pass --coverage; the api's are
@@ -365,7 +366,7 @@ jobs:
 
       # Anything a test left outside its harness home fails here; a seeded escape in each root must too.
       - name: Home sentinel
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.sentinel.outcome == 'success' }}
         run: node scripts/home-sentinel.mjs prove "$RUNNER_TEMP/hs"
 
       # The PR's added lines no test runs, in the job summary and inline on the diff; never fails.
@@ -681,6 +682,7 @@ jobs:
         run: pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo
 
       - name: Point the home and temp at the sentinel
+        id: sentinel
         run: node scripts/home-sentinel.mjs env "$env:RUNNER_TEMP\home-sentinel" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
       # The release gate's shortcut and desktop-smoke steps are Windows-only tests, skipped in `lint`.
@@ -713,7 +715,7 @@ jobs:
           try { Invoke-Pester scripts/install -Output Detailed -CI } finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
 
       - name: Home sentinel
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.sentinel.outcome == 'success' }}
         run: node scripts/home-sentinel.mjs prove "$env:RUNNER_TEMP\home-sentinel"
 
   lint:
@@ -780,13 +782,14 @@ jobs:
 
       # Short: Chrome's SingletonSocket under the run root's temp must fit a 108-byte Unix socket path.
       - name: Point the home and temp at the sentinel
+        id: sentinel
         run: node scripts/home-sentinel.mjs env "$RUNNER_TEMP/hs" >> "$GITHUB_ENV"
 
       - name: Script tests
         run: node scripts/run-root.mjs node --test --test-timeout=300000 'scripts/**/*.test.mjs'
 
       - name: Home sentinel
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.sentinel.outcome == 'success' }}
         run: node scripts/home-sentinel.mjs prove "$RUNNER_TEMP/hs"
 
   # Playwright (e2e-browser.yml, called here so `CI gate` can wait on it): only when the app or the UI changed.
