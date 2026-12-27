@@ -336,7 +336,7 @@ describe("a message's quotes and references have no count or length limit", () =
 		);
 		const prisma = await pl.prisma();
 		const titles = Array.from({ length: 21 }, (_, i) => `ref-${String(i + 1).padStart(2, "0")}`);
-		const references = [];
+		const references: { kind: "thread"; id: string; label: string }[] = [];
 		for (const title of titles) {
 			const row = await prisma.thread.create({ data: { title, status: "completed" } });
 			references.push({ kind: "thread", id: row.id, label: title });
