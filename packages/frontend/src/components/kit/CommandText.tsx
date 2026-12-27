@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { type Paint, shellLang, usePaint } from "@/lib/highlight";
 import { useMode } from "@/lib/providers/theme-provider";
-import { cn } from "@/lib/utils";
 
 /** `-n prod` and `--since 2h`: a flag and its short value, never split across lines. */
 export function commandPairs(text: string): { at: number; text: string }[] {
@@ -71,14 +70,21 @@ export function CommandText({
 	to?: number;
 }) {
 	const paint = usePaint(text, lang ? { lang } : {}, useMode());
-	return commandPairs(text.slice(from, to)).map((p) => (
-		<span
-			key={p.at}
-			className={cn(
-				/\S\s\S/.test(p.text) && "inline-block max-w-full whitespace-pre-wrap",
-			)}
-		>
-			{painted(text, paint, from + p.at, from + p.at + p.text.length)}
-		</span>
-	));
+	// Only a pair needs an element; the rest runs together, so a very long command draws fast.
+	const out: ReactNode[] = [];
+	let at = from;
+	for (const p of commandPairs(text.slice(from, to))) {
+		if (!/\S\s\S/.test(p.text)) continue;
+		const start = from + p.at;
+		const stop = start + p.text.length;
+		out.push(
+			<Fragment key={at}>{painted(text, paint, at, start)}</Fragment>,
+			<span key={start} className="inline-block max-w-full whitespace-pre-wrap">
+				{painted(text, paint, start, stop)}
+			</span>,
+		);
+		at = stop;
+	}
+	out.push(<Fragment key={at}>{painted(text, paint, at, to)}</Fragment>);
+	return out;
 }

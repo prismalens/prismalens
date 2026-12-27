@@ -60,7 +60,14 @@ export function RowAsk({
 					showWord={false}
 				/>
 				<span className="min-w-0 flex-1">
-					{ask.source.kind === "subagent" ? <AskWho ask={ask} /> : "Asks"}
+					{ask.source.kind === "subagent" ? (
+						<span className="flex min-w-0 gap-1">
+							<AskWho ask={ask} />
+							{" asks"}
+						</span>
+					) : (
+						"Asks"
+					)}
 				</span>
 				{count > 1 && <span data-testid="row-ask-count">1 of {count}</span>}
 				<time className="tabular-nums">{waitedFor(ask.openedAt, now)}</time>
