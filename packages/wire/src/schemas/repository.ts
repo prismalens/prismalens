@@ -8,9 +8,6 @@ import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
 import { DateStringSchema } from "./common.js";
 import {
-	PROJECT_SCRIPT_COMMAND_MAX,
-	PROJECT_SCRIPT_NAME_MAX,
-	PROJECT_SCRIPTS_MAX,
 	SCRIPT_MOMENTS,
 } from "./project-script-values.js";
 import { ScriptFolderSchema } from "./run-workspace.js";
@@ -309,16 +306,14 @@ export const SetRepositoryCredentialSchema = /* @__PURE__ */ lazySchema(() =>
 /** A script the project stores (#1176): run by a person's press, and by itself at its moments. */
 export const ProjectScriptInputSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		name: z.string().trim().min(1).max(PROJECT_SCRIPT_NAME_MAX),
+		name: z.string().trim().min(1),
 		command: z
 			.string()
 			.min(1)
-			.max(PROJECT_SCRIPT_COMMAND_MAX)
 			.refine(runnableCommand, "One line, with no control characters"),
 		/** On Windows in place of `command`. */
 		windows: z
 			.string()
-			.max(PROJECT_SCRIPT_COMMAND_MAX)
 			.refine(runnableCommand, "One line, with no control characters")
 			.optional(),
 		folder: ScriptFolderSchema.optional(),
@@ -338,7 +333,7 @@ export const UpdateProjectScriptSchema = /* @__PURE__ */ lazySchema(() =>
 		id: z.string().uuid(),
 		scriptId: ScriptIdSchema,
 		/** Its new place among the project's own scripts, from 0; those at one moment run in this order. */
-		to: z.number().int().min(0).max(PROJECT_SCRIPTS_MAX).optional(),
+		to: z.number().int().min(0).optional(),
 	}),
 );
 export const RemoveProjectScriptSchema = /* @__PURE__ */ lazySchema(() =>

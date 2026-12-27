@@ -116,7 +116,7 @@ export function browserTools(data: BrowserData): HarnessTool[] {
 			...registered("pl_browser_navigate"),
 			input: z.object({
 				tab: TAB,
-				to: z.string().trim().min(1).max(4_000),
+				to: z.string().trim().min(1),
 				show: SHOW,
 			}),
 			run: (i, ctx) =>
@@ -162,10 +162,10 @@ export function browserTools(data: BrowserData): HarnessTool[] {
 					"hover",
 					"scroll",
 				]),
-				text: z.string().max(4_000).optional(),
+				text: z.string().optional(),
 				submit: z.boolean().optional(),
 				key: z.string().trim().min(1).max(40).optional(),
-				values: z.array(z.string().max(500)).max(20).optional(),
+				values: z.array(z.string()).optional(),
 				direction: z.enum(["up", "down"]).optional(),
 			}),
 			run: (input, ctx) => {
@@ -196,7 +196,7 @@ export function browserTools(data: BrowserData): HarnessTool[] {
 					.enum(["list", "open", "switch", "show", "close"])
 					.default("list"),
 				tab: TAB,
-				url: z.string().trim().min(1).max(4_000).optional(),
+				url: z.string().trim().min(1).optional(),
 				show: SHOW,
 			}),
 			run: (i, ctx) =>

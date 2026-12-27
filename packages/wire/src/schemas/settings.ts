@@ -443,19 +443,19 @@ export const CustomModelSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 const CustomModelsSchema = /* @__PURE__ */ lazySchema(() =>
-	z.array(z.union([ModelIdSchema, CustomModelSchema])).max(50),
+	z.array(z.union([ModelIdSchema, CustomModelSchema])),
 );
 const PathSchema = /* @__PURE__ */ lazySchema(() =>
 	z.string().trim().min(1).max(1024),
 );
 const ModelListSchema = /* @__PURE__ */ lazySchema(() =>
-	z.array(ModelIdSchema).max(500),
+	z.array(ModelIdSchema),
 );
 /** The one local ACP agent: a command and its arguments, no shell (#907). */
 export const LocalAgentSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		command: PathSchema,
-		args: z.array(z.string().max(1024)).max(32),
+		args: z.array(z.string()),
 	}),
 );
 export type LocalAgent = z.infer<typeof LocalAgentSchema>;
@@ -616,7 +616,7 @@ export const UpdateHarnessSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 				.partialRecord(z.enum(HARNESS_IDS), ModelIdSchema.nullable())
 				.optional(),
 			/** Replaces the whole list. */
-			favourites: z.array(FavouriteModelSchema).max(100).optional(),
+			favourites: z.array(FavouriteModelSchema).optional(),
 			/** Merges per harness; `null` goes back to the harness's own default. */
 			efforts: z
 				.partialRecord(z.enum(HARNESS_IDS), EffortValueSchema.nullable())
@@ -656,7 +656,7 @@ export const UpdateHarnessSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 			env: z
 				.partialRecord(
 					z.enum(HARNESS_IDS),
-					z.record(EnvNameSchema, z.string().max(8192).nullable()),
+					z.record(EnvNameSchema, z.string().nullable()),
 				)
 				.optional(),
 			/** Each merges per agent; `false` takes it out. */

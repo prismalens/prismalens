@@ -13,7 +13,6 @@ import {
 	isSavedCommand,
 	type MomentScripts,
 	type OsCommands,
-	PROJECT_SCRIPTS_MAX,
 	type ProjectScript,
 	type ProjectScriptInput,
 	ProjectScriptInputSchema,
@@ -151,8 +150,7 @@ function readStored(metadata: string | null | undefined): Stored[] {
 			const id = (s as { id?: unknown } | null)?.id;
 			const { data } = ProjectScriptInputSchema.safeParse(s);
 			return data && typeof id === "string" ? [{ ...data, id }] : [];
-		})
-		.slice(0, PROJECT_SCRIPTS_MAX);
+		});
 }
 
 const WINDOWS = process.platform === "win32";
@@ -281,12 +279,10 @@ export function writeScripts(now: Kept, edit: ScriptEdit): Kept | null {
 					windows: script.windows ?? script.command,
 				}),
 			};
-		if (list.length >= PROJECT_SCRIPTS_MAX) return null;
 		// First, where the saved command ran.
 		return save([{ id: randomUUID(), ...script }, ...list], command(id, NONE));
 	}
 	if (edit.op === "add") {
-		if (list.length >= PROJECT_SCRIPTS_MAX) return null;
 		const { op: _, ...script } = edit;
 		return save([...list, { id: randomUUID(), ...script }]);
 	}
