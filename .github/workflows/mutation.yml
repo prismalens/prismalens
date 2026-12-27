@@ -36,6 +36,7 @@ jobs:
           - package: "prismalens"
             shard: "auth"
             mutate: "src/host/auth/**/*.ts,!src/**/*.test.ts,!src/**/*.spec.ts"
+          - package: "prismalens"
             shard: "guards, dispatch 1"
             mutate: "src/transport/middlewares/host-allowlist.middleware.ts,src/host/access/auth.guard.ts,src/host/access/owner.ts,src/threads/dispatch/in-process-runner.ts,src/threads/dispatch/checkout-status.ts,src/threads/dispatch/event-bus.ts,src/threads/dispatch/restart-recovery.ts"
           - package: "prismalens"

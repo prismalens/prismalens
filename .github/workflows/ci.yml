@@ -320,6 +320,13 @@ jobs:
           fi
           node scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter='!prismalens' $AFFECTED
 
+      # tools/registry is not a workspace package, so turbo never reaches its tests.
+      - name: Test the registry kernel
+        if: matrix.part == 'packages'
+        run: >-
+          pnpm --filter @prismalens/wire exec vitest run --coverage --root ../../tools/registry
+          --config "$GITHUB_WORKSPACE/tools/registry/vitest.config.ts"
+
       - name: Test the api's shard
         if: matrix.part != 'packages'
         env:
@@ -560,7 +567,7 @@ jobs:
       fail-fast: false
       matrix:
         # node:22 is gone: the published package declares `engines.node` (>=24.15.0)
-        # because @prismalens/api and @prismalens/database (both now INSIDE the
+        # because the runtime and the Prisma client (both INSIDE the
         # tarball) require it. `npm install --engine-strict` would refuse on 22,
         # which is the intended behaviour, not a cell worth running.
         image: ["node:24-slim"]

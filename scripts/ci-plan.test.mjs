@@ -1292,6 +1292,22 @@ test("the ownership proof runs for the desktop app's closure, the CLI and the in
 		assert.equal(planFor([file]).ownership, false, file);
 });
 
+test("each of the desktop's start and update paths in the runtime turns the ownership proof on", () => {
+	for (const file of [
+		"apps/runtime/bin/prismalens.ts",
+		"apps/runtime/package.json",
+		"apps/runtime/src/cli/up.ts",
+		"apps/runtime/src/bootstrap/main.ts",
+		"apps/runtime/src/host/config/index.ts",
+		"apps/runtime/src/host/config/held-files.ts",
+		"apps/runtime/src/host/config/utils/update-install.ts",
+		"apps/runtime/src/host/auth/device-cookie.ts",
+		"apps/runtime/src/host/settings/update-handoff.ts",
+		"apps/runtime/src/host/settings/update.service.ts",
+	])
+		assert.equal(planFor([file]).ownership, true, file);
+});
+
 test("a PR changing only data the app reads, such as the model catalogue, runs no ownership proof; one more code file does", () => {
 	const data = [
 		"packages/wire/src/config/acp-registry.json",

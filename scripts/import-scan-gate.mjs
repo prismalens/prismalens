@@ -271,7 +271,7 @@ function call({ port, path, cookie, body }) {
  */
 function bootApi({ env, logFile }) {
 	const fd = openSync(logFile, "w");
-	const child = spawn(process.execPath, ["dist/src/main.js"], {
+	const child = spawn(process.execPath, ["dist/src/bootstrap/main.js"], {
 		cwd: API,
 		env,
 		stdio: ["ignore", fd, fd],
@@ -387,7 +387,7 @@ async function attach(pid, out) {
 async function main(env) {
 	if (process.platform !== "linux") die("the strace gate runs on Linux only");
 	const { control } = parseArgs(process.argv.slice(2));
-	if (!existsSync(join(API, "dist/src/main.js")))
+	if (!existsSync(join(API, "dist/src/bootstrap/main.js")))
 		die(
 			"no built API at apps/runtime/dist: run `pnpm turbo run build --filter=prismalens...` first",
 		);

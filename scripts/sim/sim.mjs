@@ -389,7 +389,12 @@ async function bootDev(env, pids, foreground, apiOnly = false) {
 	const workspace = full.PRISMALENS_HOME;
 	mkdirSync(workspace, { recursive: true });
 	const lines = [
-		["api", process.execPath, ["dist/src/main.js"], join(ROOT, "apps/runtime")],
+		[
+			"api",
+			process.execPath,
+			["dist/src/bootstrap/main.js"],
+			join(ROOT, "apps/runtime"),
+		],
 		// Vite straight from node: through pnpm and a PATH shim, a tree kill missed it.
 		[
 			"ui",
