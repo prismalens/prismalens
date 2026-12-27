@@ -20,12 +20,6 @@ beforeAll(async () => {
 	// Copilot takes no message while it works, so sending one now stops its turn.
 	installFakeAgent(join(pl.workspace, "harness-bin"), { binaries: ["copilot"], session: "success", stateDir: pl.fakeState, mcp: true });
 	await pl.boot();
-	const value = JSON.stringify({ agentsStartThreads: "allow", children: 20, perTree: 50, turnsPerDay: 10_000, pairPerDay: 1_000 });
-	await (await pl.prisma()).setting.upsert({
-		where: { key: "threads.tree" },
-		create: { key: "threads.tree", value },
-		update: { value },
-	});
 }, 120_000);
 
 afterAll(async () => {
@@ -376,6 +370,7 @@ describe("a message that no longer goes when the run it waited for ends", { time
 describe("while the line still holds something", () => {
 	it("no finish is recorded; then it happens once", async () => {
 		const starter = await idle();
+		await (await pl.prisma()).thread.update({ where: { id: starter }, data: { accessLevel: "full-access" } });
 		const [first, next] = [word(), word()];
 		const started = await call(starter, "pl_thread_start", {
 			title: "Check the pool",
@@ -545,7 +540,21 @@ describe("what a sending agent is told when its Send now stops nothing", () => {
 		const t = await held();
 		const b = word();
 
-		const answer = await (await agent(t.id, "supervised"))(`now ${b}`, "steer");
+		const asked = await (await agent(t.id, "supervised"))(`now ${b}`, "steer");
+		expect(asked.status).toBe("pending_approval");
+		const db = await pl.prisma();
+		const row = await db.pendingAction.findFirstOrThrow({ where: { tool: "pl_thread_send", state: "pending" } });
+		await pl.api(`${threadPath(row.callerId)}/asks/${row.askId}`, {
+			method: "POST",
+			body: { askId: row.askId, answer: { kind: "permission", decision: "approve" } },
+		});
+		const done = await eventually(
+			() => db.pendingAction.findUniqueOrThrow({ where: { id: row.id } }),
+			(a) => a.state === "done",
+			"the approved message to be sent",
+			20_000,
+		);
+		const answer = JSON.parse(done.result as string) as { link: string; note?: string };
 		await quiet();
 
 		expect(answer.note).toBe(

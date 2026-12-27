@@ -183,15 +183,13 @@ describe("pl_project_add in a thread", () => {
 	});
 });
 
-it("pl_propose_action takes no project_add change: it is invalid_input, and no card", async () => {
+it("pl_propose_action takes no project_add or setting change: each is invalid_input, and no card", async () => {
 	const source = join(pl.workspace, "proposed");
 	mkdirSync(source);
 	const out = await call(caller, "pl_propose_action", { change: { kind: "project_add", source }, why: WHY });
 	expect([out.isError, out.value.error]).toEqual([true, "invalid_input"]);
 	expect(await cards()).toEqual([]);
 	const setting = await call(caller, "pl_propose_action", { change: { kind: "setting", key: "children", value: 3 }, why: WHY });
-	expect(setting.isError).toBe(false);
-	expect(await cards()).toEqual([
-		{ id: expect.any(String), kind: "setting", change: { kind: "setting", key: "children", value: 3 }, why: WHY, state: "open" },
-	]);
+	expect([setting.isError, setting.value.error]).toEqual([true, "invalid_input"]);
+	expect(await cards()).toEqual([]);
 });

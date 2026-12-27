@@ -167,8 +167,6 @@ describe("Stop holds what the thread scheduled", () => {
 	it("another thread's pl_thread_stop does the same", async () => {
 		const { id } = await kit.held();
 		const caller = await kit.finished();
-		const value = JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 10, pairPerDay: 20 });
-		await (await pl.prisma()).setting.upsert({ where: { key: "threads.tree" }, create: { key: "threads.tree", value }, update: { value } });
 		// Linked threads can read each other.
 		await (await pl.prisma()).thread.update({ where: { id }, data: { parentId: caller, rootId: caller, depth: 1 } });
 		const s = await seeded(id);

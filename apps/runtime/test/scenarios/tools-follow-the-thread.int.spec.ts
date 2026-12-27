@@ -27,6 +27,8 @@ type Seeded = {
 	id: string;
 	other?: string;
 	file?: string;
+	/** A thread with a person's one message, for pl_thread_rewind to edit. */
+	edit?: string;
 	commandId?: string;
 	cite?: { threadId: string; key: string };
 	/** The linked pull request the thread carries, for pl_pr_finish. */
@@ -83,7 +85,8 @@ beforeAll(async () => {
 
 	const p1 = await thread(project, "What does the cart do?");
 	const p2 = await thread(project, "And how is it restarted?", "pods: 3\n");
-	runs.set("project", { id: p2.id, other: p1.id, file: p2.file });
+	const edit = async () => (await thread(project, "What does the cart do?")).id;
+	runs.set("project", { id: p2.id, other: p1.id, file: p2.file, edit: await edit() });
 
 	// Every subject reads its run's own files (#1024), a no-subject thread included.
 	const none = await thread({ kind: "none" }, "hi", "nothing yet\n");
@@ -112,7 +115,7 @@ beforeAll(async () => {
 		30_000,
 	);
 	const check = detail.ticks.find((t) => t.run)?.run?.id as string;
-	runs.set("schedule", { id: check, other: p1.id });
+	runs.set("schedule", { id: check, other: p1.id, edit: await edit() });
 
 	// pl_citation_read answers only for a message the user cited into the thread (#1195): each run sends one.
 	for (const run of runs.values()) {
@@ -155,7 +158,7 @@ function inputFor(tool: string, run: Seeded) {
 			return { title: "Restarting the cart service" };
 		case "pl_artifact_publish":
 			return { title: "Cart", html: "<p>cart</p>" };
-		// Ask each time opens a card for the start; a thread nobody started has no `starter` (2cc93e1ad).
+		// A thread nobody started has no `starter` (2cc93e1ad).
 		case "pl_thread_start":
 			return { title: "Check the cart", brief: "Find why the cart fails and return the cause.", requestId: "cov-start" };
 		case "pl_thread_send":
@@ -167,7 +170,7 @@ function inputFor(tool: string, run: Seeded) {
 		case "pl_thread_stop":
 			return { threads: ["starter"], reason: "coverage", requestId: "cov-stop" };
 		case "pl_propose_action":
-			return { change: { kind: "setting", key: "children", value: 3 }, why: "coverage" };
+			return { change: { kind: "schedule", name: "Cart check", brief: "Check the cart", cron: "0 9 * * *" }, why: "coverage" };
 		case "pl_project_add":
 			return { source: pl.workspace, why: "coverage" };
 		case "pl_ask_user":
@@ -212,9 +215,9 @@ function inputFor(tool: string, run: Seeded) {
 			return { id: "none" };
 		case "pl_citation_read":
 			return run.cite ?? {};
-		// An earlier thread this one can read; a no-subject thread reads none, so it asks for its `starter`.
+		// A thread this one can read; a no-subject thread reads none, so it asks for its `starter`.
 		case "pl_thread_rewind":
-			return { id: run.other ?? "starter", text: "Check the cart pods instead.", requestId: "cov-rewind" };
+			return { id: run.edit ?? "starter", text: "Check the cart pods instead.", requestId: "cov-rewind" };
 		case "pl_thread_batch":
 			return { action: "archive", threads: [run.other ?? "starter"], reason: "Tidy up", requestId: "cov-batch" };
 		case "pl_secret_request":
@@ -224,7 +227,7 @@ function inputFor(tool: string, run: Seeded) {
 	}
 }
 
-/** The card an edit of a person's only message opens: nothing in the worktree changed since it (#1193). */
+/** What an edit of a person's only message is bound to: nothing in the worktree changed since it (#1193). */
 const REWIND_CARD = [
 	"Folds 1 turn.",
 	"Sets back: none.",
@@ -235,7 +238,7 @@ const REWIND_CARD = [
 ].join("\n");
 
 /**
- * What pl_thread_rewind answers each subject: a card on an earlier thread a person wrote in;
+ * What pl_thread_rewind answers each subject: an edit of a thread a person wrote in;
  * a refusal for a thread nobody messaged, and for a thread nobody started.
  */
 const REWIND = {
@@ -325,9 +328,9 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 				}),
 				pl_catalog: "ok",
 				pl_thread_list: "ok",
-				// No thread started this one, and it started none.
+				// No thread started this one; it has just started one itself.
 				pl_thread_stop: "invalid_input",
-				pl_thread_wait: "invalid_input",
+				pl_thread_wait: "ok",
 				...(subject !== "schedule" && { pl_attachment_read: "ok" }),
 			});
 			expect(answers.pl_thread_rewind).toBe(REWIND[subject].answer);
@@ -336,7 +339,8 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 			const asked = await prisma.pendingAction.findMany({
 				where: { callerId: run.id, tool: "pl_thread_rewind" },
 			});
-			expect(asked.map((a) => (JSON.parse(a.args) as { card: string }).card)).toEqual(REWIND[subject].cards);
+			const bound = asked.map((a) => (JSON.parse(a.args) as { asked: { pins: { bound: string } } }).asked.pins.bound);
+			expect(bound.map((b) => (JSON.parse(b) as { card: string }).card)).toEqual(REWIND[subject].cards);
 		},
 	);
 });
