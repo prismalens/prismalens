@@ -349,7 +349,12 @@ export class ThreadQueue {
 		if (!live && row.pausedAt && sender !== "person") return true;
 		if (!on) {
 			// The person's Stop: held only once another thread writes, so wakes and Resume see no hold.
-			if (live || row.pausedCause !== "stop" || (sender !== "thread" && sender !== "child")) return false;
+			if (
+				live ||
+				row.pausedCause !== "stop" ||
+				(sender !== "thread" && sender !== "child")
+			)
+				return false;
 			await holdLine(tx, threadId, { kind: "person" }, "stop");
 			return true;
 		}
@@ -1377,7 +1382,11 @@ export class ThreadQueue {
 		since?: Date,
 		tx: QueueTx = this.prisma,
 	): Promise<boolean> {
-		const lifted = await this.unpause(tx, threadId, since ? { pausedAt: since } : {});
+		const lifted = await this.unpause(
+			tx,
+			threadId,
+			since ? { pausedAt: since } : {},
+		);
 		if (!since) await this.forgetStop(tx, threadId);
 		return lifted;
 	}
