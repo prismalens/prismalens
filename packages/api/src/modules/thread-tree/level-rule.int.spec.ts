@@ -615,6 +615,19 @@ describe("the card", () => {
 		expect((await prisma.pendingAction.findFirstOrThrow()).state).toBe("expired");
 	});
 
+	it("an approval stored with its action and no doing still says what was decided", async () => {
+		const id = await thread("supervised");
+		const { call } = await run(id, direct);
+		await call("pl_pr_finish", MERGE);
+		const row = await prisma.pendingAction.findFirstOrThrow();
+		const { input, asked } = JSON.parse(row.args) as { input: unknown; asked: { title: string } };
+		const old = { title: asked.title, action: FACTS.merge };
+		await prisma.pendingAction.updateMany({ data: { state: "approved", decidedAt: new Date(), args: JSON.stringify({ input, asked: old }) } });
+		start();
+		await actions.resume();
+		expect(about).toEqual(["merging PR #7"]);
+	});
+
 	it("an allowed call cut off by a restart runs once at boot", async () => {
 		const id = await thread("supervised");
 		const { call } = await run(id, direct);
