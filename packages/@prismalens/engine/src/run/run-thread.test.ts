@@ -46,6 +46,7 @@ import {
 	type PermissionPolicy,
 } from "./permission.js";
 import { COMMAND_LEAD } from "./prompt.js";
+import { readJsonl } from "./__fixtures__/read-jsonl.js";
 
 const autoApprovePolicy: PermissionPolicy = (req) => {
 	const allow = optionOf(req, "allow");
@@ -4397,10 +4398,8 @@ describe("OpenCode 2.x holds the permission level", () => {
 			promptTimeoutMs: 10_000,
 			...extra,
 		};
-		const jsonl = (path: string) =>
-			existsSync(path)
-				? readFileSync(path, "utf8").trim().split("\n").map((l) => JSON.parse(l))
-				: [];
+		// biome-ignore lint/suspicious/noExplicitAny: each log has its own shape
+		const jsonl = (path: string) => (existsSync(path) ? readJsonl<any>(path) : []);
 		return {
 			o,
 			state,
