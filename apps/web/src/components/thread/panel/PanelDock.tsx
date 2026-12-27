@@ -26,6 +26,7 @@ import {
 } from "react";
 import { KitPopover } from "@/components/kit/Popover";
 import { ROW } from "@/components/kit/row";
+import { Text } from "@/components/kit/Text";
 import { Hint } from "@/components/shared/Hint";
 import { Press } from "@/components/shared/Press";
 import { cn } from "@/lib/utils";
@@ -150,9 +151,15 @@ function Tab({ api }: IDockviewPanelHeaderProps) {
 				{f.icon}
 			</span>
 			{named ? (
-				<span className={cn("min-w-0 truncate", tab.temporary && "italic")}>
+				<Text
+					overflow="truncate"
+					className={cn(
+						"pointer-coarse:whitespace-nowrap",
+						tab.temporary && "italic",
+					)}
+				>
 					{f.name}
-				</span>
+				</Text>
 			) : null}
 			<span className="sr-only">{named ? f.state : words}</span>
 			{f.unseen && (
