@@ -9,7 +9,6 @@ import {
 	useEffect,
 	useRef,
 	useState,
-	useSyncExternalStore,
 } from "react";
 import { keyText } from "@/components/kit/menu-entries";
 import { Surface } from "@/components/kit/Surface";
@@ -21,8 +20,6 @@ import { Button } from "@/components/ui/button";
 import { useAppCommand } from "@/lib/app-commands";
 import { confirmed } from "@/lib/feedback";
 import { bindingOf } from "@/lib/shortcuts";
-import { terminalStore } from "@/lib/terminal/store";
-import { openStates } from "./open-state";
 import { PanelDock } from "./PanelDock";
 import { type OpenRow, PanelEmpty, PanelPlus } from "./PanelOpen";
 import type { PaneCtx } from "./pane.actions";
@@ -39,8 +36,6 @@ export interface ThreadPanelProps {
 	panel: Panel;
 	facts: FaceFacts;
 	tools: readonly PaneTool[];
-	/** Lines the thread's diff adds and removes. */
-	totals: { added: number; removed: number } | null;
 	onOpenTool: (id: PaneTool["id"]) => void;
 	body: (tab: DockTab) => ReactNode;
 	phone: boolean;
@@ -52,15 +47,10 @@ export interface ThreadPanelProps {
 
 /** The thread's right panel: its tabs and splits, `+`, the empty page and what the keys do. */
 export function ThreadPanel(props: ThreadPanelProps) {
-	const { panel, facts, tools, totals, phone } = props;
+	const { panel, facts, tools, phone } = props;
 	const { dock, view, placeOf } = panel;
 	const width = useRightPanelWidth();
 	const [plus, setPlus] = useState(false);
-	const shells = useSyncExternalStore(
-		terminalStore.subscribe,
-		terminalStore.get,
-		terminalStore.get,
-	).tabs.filter((t) => t.exitCode === undefined);
 	const face = (tab: DockTab) => faceOf(tab, placeOf(tab).search, facts);
 
 	// Each tab opens the panel at its own width: the diff and a split wide, the rest narrow, until the person
@@ -110,12 +100,10 @@ export function ThreadPanel(props: ThreadPanelProps) {
 	useAppCommand("previousTab", () => step(-1), view.tabs.length > 1);
 	useAppCommand("paneAll", () => setPlus(true));
 
-	const states = openStates({ totals, facts, shells: shells.length });
 	const rows: OpenRow[] = tools.map(({ id, label, action, unavailable }) => ({
 		id,
 		name: label,
 		action,
-		...(states[id] ? { state: states[id] } : {}),
 		...(unavailable ? { unavailable } : {}),
 		run: () => props.onOpenTool(id),
 	}));

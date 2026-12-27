@@ -4,9 +4,9 @@
 - toolbar "Open a tab":
   - button "Browser"
   - button "Terminal Only on the host" [disabled]
-  - button /Changes \d+ lines added, \d+ removed/
+  - button "Changes"
   - button "Files"
-  - button "Pull requests 1 failing"
-  - button "Sub-agents 1 working"
+  - button "Pull requests"
+  - button "Sub-agents"
 - status
 - alert

@@ -12,7 +12,7 @@ const ROWS = [
 	"app.paneSubagents",
 ] as const;
 
-/** The panel's `+`: a click opens the types with their state, a right-click these rows. */
+/** The panel's `+`: a click or a right-click lists the types. */
 export const paneOpen = defineSurface({
 	id: "pane.open",
 	object: "app",
