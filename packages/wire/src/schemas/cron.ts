@@ -14,6 +14,7 @@ import {
 	MissedPolicySchema,
 	RecurrenceSchema,
 	ScheduleAccessSchema,
+	ScheduleFaultSchema,
 	ScheduleSchema,
 } from "./schedule.js";
 
@@ -73,6 +74,7 @@ export const ThreadScheduleSchema = /* @__PURE__ */ lazySchema(() =>
 		title: z.string().nullable(),
 		repositoryId: z.string().nullable(),
 		repositoryName: z.string().nullable(),
+		fault: ScheduleFaultSchema.nullable(),
 	}),
 );
 export type ThreadSchedule = z.infer<typeof ThreadScheduleSchema>;

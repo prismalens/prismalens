@@ -23,12 +23,13 @@ const env = await vi.hoisted(async () => {
 	return { root };
 });
 
-const folderRead = vi.hoisted(() => ({ busy: false }));
+const folderRead = vi.hoisted(() => ({ busy: false, paths: [] as string[] }));
 vi.mock("../../threads/dispatch/folder-lock.js", async (orig) => {
 	const real = await orig<typeof import("../../threads/dispatch/folder-lock.js")>();
 	return {
 		...real,
 		canonical: (...args: Parameters<typeof real.canonical>) => {
+			folderRead.paths.push(args[0]);
 			if (folderRead.busy) throw new real.CanonicalBusy();
 			return real.canonical(...args);
 		},
@@ -429,6 +430,7 @@ describe("SchedulesService (#979)", () => {
 					title: "Watch the deploy",
 					repositoryId: checkoutId,
 					repositoryName: "org/checkout",
+					fault: null,
 				},
 				{
 					job: { ...listedJob(settled.jobId), createdAt: "2026-06-01T08:00:01.000Z" },
@@ -437,6 +439,7 @@ describe("SchedulesService (#979)", () => {
 					title: "Old notes",
 					repositoryId: null,
 					repositoryName: null,
+					fault: null,
 				},
 			]);
 		});
@@ -746,6 +749,57 @@ describe("SchedulesService (#979)", () => {
 			}
 		});
 
+		it("skips a due time while the project's folder is gone, leaves the switch on, and sends once it is back", async () => {
+			const { url, repo } = await folderProject();
+			const s = scheduler();
+			const fault = async () => (await s.list()).schedules.map((x) => x.fault);
+			try {
+				const created = await s.create(input({ repositoryId: repo.id }), "host", new Date("2026-07-07T08:00:00Z"));
+				expect(await fault()).toEqual([null]);
+				rmSync(url, { recursive: true, force: true });
+				expect(await fault()).toEqual([{ kind: "folder_missing" }]);
+
+				await s.evaluate(new Date("2026-07-07T09:00:05Z"));
+
+				expect((await ticks(created.id)).map((t) => t.outcome)).toEqual(["skipped_folder_missing"]);
+				expect(await prisma.schedule.findUniqueOrThrow({ where: { id: created.id } })).toMatchObject({
+					enabled: true,
+					pausedReason: null,
+					nextRunAt: new Date("2026-07-08T09:00:00Z"),
+				});
+				await expect(s.runNow(created.id, "host", new Date("2026-07-07T10:00:00Z"))).rejects.toMatchObject({
+					code: "CONFLICT",
+					message: "The project's folder is not there, so nothing was sent.",
+				});
+				expect(await prisma.thread.count({ where: { scheduleId: created.id } })).toBe(0);
+
+				mkdirSync(url);
+				expect(await fault()).toEqual([null]);
+				await s.evaluate(new Date("2026-07-08T09:00:05Z"));
+
+				expect((await ticks(created.id)).map((t) => t.outcome)).toEqual(["skipped_folder_missing", "started"]);
+				expect(await prisma.thread.count({ where: { scheduleId: created.id } })).toBe(1);
+			} finally {
+				rmSync(url, { recursive: true, force: true });
+			}
+		});
+
+		it("reads a folder once for a list, however many schedules are on it", async () => {
+			const { url, repo } = await folderProject();
+			const s = scheduler();
+			try {
+				for (const name of ["one", "two"])
+					await s.create(input({ name, repositoryId: repo.id }), "host", new Date("2026-07-07T08:00:00Z"));
+				folderRead.paths.length = 0;
+
+				await s.list();
+
+				expect(folderRead.paths).toEqual([url]);
+			} finally {
+				rmSync(url, { recursive: true, force: true });
+			}
+		});
+
 		it("does not pause a project schedule when the folder read is merely busy (#1020)", async () => {
 			const base = realpathSync.native(mkdtempSync(join(tmpdir(), "pl-sched-busy-")));
 			const real = join(base, "shop");
@@ -756,6 +810,7 @@ describe("SchedulesService (#979)", () => {
 			folderRead.busy = true;
 			try {
 				await s.evaluate(new Date("2026-07-09T09:00:05Z"));
+				expect((await s.list()).schedules.map((x) => x.fault)).toEqual([null]);
 			} finally {
 				folderRead.busy = false;
 				rmSync(base, { recursive: true, force: true });
@@ -1567,25 +1622,50 @@ describe("SchedulesService (#979)", () => {
 			}
 		});
 
-		it.each([
-			["marked missing by a scan", true],
-			["deleted from disk, no scan since", false],
-		])("a saved repository %s pauses the schedule before any run starts", async (_how, scanned) => {
+		it("a saved repository marked missing by a scan pauses the schedule before any run starts", async () => {
 			const p = await grouped(["a", "b"]);
 			try {
 				const s = await made(p.id);
 				const [, b] = p.members;
 				rmSync(b?.path as string, { recursive: true, force: true });
-				if (scanned)
-					await prisma.repository.update({
-						where: { id: p.id },
-						data: { members: { update: { where: { id: b?.id }, data: { missingAt: new Date() } } } },
-					});
+				await prisma.repository.update({
+					where: { id: p.id },
+					data: { members: { update: { where: { id: b?.id }, data: { missingAt: new Date() } } } },
+				});
 				const at = new Date(Date.now() + 2 * 86_400_000);
 				await prisma.schedule.update({ where: { id: s.id }, data: { nextRunAt: at } });
 				await scheduler().evaluate(at);
 				expect((await ticks(s.id)).map((t) => t.outcome)).toEqual(["skipped_bindings_changed"]);
 				expect((await prisma.schedule.findUniqueOrThrow({ where: { id: s.id } })).enabled).toBe(false);
+				expect(await prisma.thread.count()).toBe(0);
+				expect(started).toEqual([]);
+			} finally {
+				rmSync(p.top, { recursive: true, force: true });
+			}
+		});
+
+		it.each([
+			["a saved repository deleted from disk, no scan since", false],
+			["the project's whole folder gone, its repositories marked missing", true],
+		])("%s skips the due time and leaves the schedule on", async (_how, whole) => {
+			const p = await grouped(["a", "b"]);
+			try {
+				const s = await made(p.id);
+				const [, b] = p.members;
+				rmSync(whole ? p.top : (b?.path as string), { recursive: true, force: true });
+				if (whole)
+					await prisma.repository.update({
+						where: { id: p.id },
+						data: { members: { updateMany: { where: {}, data: { missingAt: new Date() } } } },
+					});
+				const at = new Date(Date.now() + 2 * 86_400_000);
+				await prisma.schedule.update({ where: { id: s.id }, data: { nextRunAt: at } });
+				await scheduler().evaluate(at);
+				expect((await ticks(s.id)).map((t) => t.outcome)).toEqual(["skipped_folder_missing"]);
+				expect(await prisma.schedule.findUniqueOrThrow({ where: { id: s.id } })).toMatchObject({
+					enabled: true,
+					pausedReason: null,
+				});
 				expect(await prisma.thread.count()).toBe(0);
 				expect(started).toEqual([]);
 			} finally {

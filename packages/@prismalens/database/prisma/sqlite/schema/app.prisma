@@ -849,7 +849,7 @@ model ScheduleTick {
   scheduleId      String
   scheduledFor    DateTime
   decidedAt       DateTime @default(now())
-  /// started | late_started | run_now | skipped_overlap | skipped_agent_not_ready | skipped_bindings_changed | missed_asleep | missed_off | missed_late | expired_host_busy
+  /// started | late_started | run_now | skipped_overlap | skipped_agent_not_ready | skipped_bindings_changed | skipped_folder_missing | missed_asleep | missed_off | missed_late | expired_host_busy
   outcome         String
   reason          String?
   missedCount     Int      @default(0)
