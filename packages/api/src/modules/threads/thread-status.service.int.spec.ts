@@ -637,3 +637,36 @@ describe("ThreadStatusService (#1101)", () => {
 		});
 	});
 });
+
+describe("a new turn is not quiet from the turn before", () => {
+	const min = (n: number) => new Date(Date.parse("2026-03-01T12:00:00Z") - n * 60_000);
+	const now = min(0);
+	const quietFor13 = { status: "working", quietSince: min(13).toISOString() };
+
+	/** A live thread whose last event is `last` minutes old, with its turn's job. */
+	async function read(last: number, job: { status: string; runAt: Date; claimedAt: Date | null }) {
+		const status = job.status === "running" ? "running" : "pending";
+		const id = await createThread("next turn", status);
+		const prisma = await pl.prisma();
+		await prisma.job.create({ data: { investigationId: id, payload: "{}", ...job } });
+		const service = pl.resolve<ThreadStatusService>(ThreadStatusService)!;
+		const rows = [{ id, status, awaitingApprovalAt: null, autoPause: null, lastActivityAt: min(last) }];
+		return (await service.statuses(rows, now)).get(id);
+	}
+
+	it("a message just queued, or a turn just taken after a long wait, counts from that", async () => {
+		expect(await read(13, { status: "pending", runAt: min(0), claimedAt: null })).toEqual({ status: "working" });
+		expect(await read(30, { status: "running", runAt: min(20), claimedAt: min(1) })).toEqual({ status: "working" });
+	});
+
+	it("a turn with nothing for 13 min since it started is quiet for 13 min", async () => {
+		expect(await read(40, { status: "pending", runAt: min(13), claimedAt: null })).toEqual(quietFor13);
+		expect(await read(40, { status: "running", runAt: min(20), claimedAt: min(13) })).toEqual(quietFor13);
+		expect(await read(13, { status: "running", runAt: min(40), claimedAt: min(30) })).toEqual(quietFor13);
+	});
+
+	it("a job held for a later time, or one that already ended, does not move the count", async () => {
+		expect(await read(13, { status: "pending", runAt: min(-60), claimedAt: null })).toEqual(quietFor13);
+		expect(await read(13, { status: "succeeded", runAt: min(0), claimedAt: min(0) })).toEqual(quietFor13);
+	});
+});
