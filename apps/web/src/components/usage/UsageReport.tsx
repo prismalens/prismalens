@@ -5,6 +5,7 @@ import type { UsageBucket, UsageModel, UsageSummary } from "@prismalens/wire";
 import { CircleSlash } from "lucide-react";
 import { useState } from "react";
 import { fact } from "@/components/kit/fact";
+import { Help } from "@/components/kit/Help";
 import { Hint } from "@/components/shared/Hint";
 import { Segmented } from "@/components/shared/Segmented";
 import { Empty } from "@/components/shared/State";
@@ -26,6 +27,7 @@ import {
 	costTotal,
 	countOf,
 	formatCost,
+	formatCostTotal,
 	formatEstimate,
 	formatShare,
 	formatTokens,
@@ -35,12 +37,12 @@ import {
 
 type Breakdown = "model" | "day";
 const rowKey = (m: UsageModel) => JSON.stringify([m.agent, m.model]);
-const ESTIMATE = "Estimate, from what the agents reported";
+const REPORTED = "As the agents reported it";
 const listPrices = (from: string | undefined) =>
 	`Estimated at list prices${from ? ` from ${formatDate(from)}` : ""}, not a bill`;
 
 const KEY =
-	"inline-flex items-baseline gap-1.5 text-body text-text-2 tabular-nums";
+	"inline-flex items-baseline gap-1.5 whitespace-nowrap text-body text-text-2 tabular-nums";
 
 function Headline({
 	summary,
@@ -57,7 +59,7 @@ function Headline({
 		? "Reported costs plus the API estimate"
 		: cost.estimate !== null
 			? listPrices(summary.pricesFrom)
-			: ESTIMATE;
+			: REPORTED;
 	return (
 		<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
 			<Hint label={measure === "cost" ? costHint : "Tokens in range"}>
@@ -68,31 +70,40 @@ function Headline({
 				>
 					{measure === "tokens"
 						? formatTokens(tokens.total)
-						: total === null
-							? formatCost(null)
-							: formatEstimate(total, cost.currency)}
+						: formatCostTotal(cost)}
 				</span>
 			</Hint>
-			{measure === "cost" && both && (
-				<Hint label={ESTIMATE}>
-					<span className={KEY} data-testid="usage-reported" {...fact("cost")}>
-						<CostSwatch of="reported" />
-						{formatCost(cost.amount, cost.currency)} reported
-					</span>
-				</Hint>
-			)}
-			{measure === "cost" && cost.estimate !== null && (
-				<Hint label={listPrices(summary.pricesFrom)}>
-					<span
-						className={KEY}
-						data-testid="usage-api-estimate"
-						{...fact("cost")}
-					>
-						<CostSwatch of="estimated" />
-						{both && `${formatEstimate(cost.estimate, cost.currency)} `}
-						API estimate
-					</span>
-				</Hint>
+			{measure === "cost" && total !== null && (
+				<span className="inline-flex flex-wrap items-center gap-x-3">
+					{cost.amount !== null && (
+						<span
+							className={KEY}
+							data-testid="usage-reported"
+							{...fact("cost")}
+						>
+							<CostSwatch of="reported" />
+							{both && `${formatCost(cost.amount, cost.currency)} `}
+							reported
+						</span>
+					)}
+					{cost.estimate !== null && (
+						<span className="inline-flex items-center">
+							<span
+								className={KEY}
+								data-testid="usage-api-estimate"
+								{...fact("cost")}
+							>
+								<CostSwatch of="estimated" />
+								{both && `${formatEstimate(cost.estimate, cost.currency)} `}
+								API estimate
+							</span>
+							<Help
+								about="the API estimate"
+								text={listPrices(summary.pricesFrom)}
+							/>
+						</span>
+					)}
+				</span>
 			)}
 			<span className="text-body text-text-2">
 				{measure === "tokens" ? "tokens · " : ""}
@@ -116,6 +127,35 @@ function Headline({
 				</Hint>
 			)}
 		</div>
+	);
+}
+
+/** A row's one combined cost, with the swatch of each source in it. */
+function RowCost({
+	cost,
+	pricesFrom,
+}: {
+	cost: UsageBucket["cost"];
+	pricesFrom: string | undefined;
+}) {
+	if (costTotal(cost) === null) return formatCost(null);
+	const hint =
+		cost.estimate === null
+			? REPORTED
+			: cost.amount === null
+				? listPrices(pricesFrom)
+				: `${formatCost(cost.amount, cost.currency)} reported, ${formatEstimate(cost.estimate, cost.currency)} API estimate`;
+	return (
+		<Hint label={hint}>
+			<span
+				className="inline-flex items-center gap-1 whitespace-nowrap"
+				data-testid="usage-row-cost"
+			>
+				{cost.amount !== null && <CostSwatch of="reported" />}
+				{cost.estimate !== null && <CostSwatch of="estimated" />}
+				<span className="ml-0.5">{formatCostTotal(cost)}</span>
+			</span>
+		</Hint>
 	);
 }
 
@@ -156,15 +196,7 @@ function TokenCells({
 			<TableCell className={num}>{formatTokens(bucket.tokens.total)}</TableCell>
 			<TableCell className={num}>{formatShare(part)}</TableCell>
 			<TableCell className={num} {...fact("cost")}>
-				{(bucket.cost.amount !== null || bucket.cost.estimate === null) &&
-					formatCost(bucket.cost.amount, bucket.cost.currency)}
-				{bucket.cost.estimate !== null && (
-					<Hint label={listPrices(pricesFrom)}>
-						<span className="block" data-testid="usage-row-estimate">
-							{formatEstimate(bucket.cost.estimate, bucket.cost.currency)}
-						</span>
-					</Hint>
-				)}
+				<RowCost cost={bucket.cost} pricesFrom={pricesFrom} />
 			</TableCell>
 		</>
 	);
@@ -204,7 +236,7 @@ function BreakdownTable({
 					)}
 					<TableHead className={head}>Tokens</TableHead>
 					<TableHead className={head}>Share</TableHead>
-					<TableHead className={head}>Cost, estimate</TableHead>
+					<TableHead className={head}>Cost</TableHead>
 				</TableRow>
 			</TableHeader>
 			<TableBody>
@@ -288,7 +320,7 @@ export function UsageReport({
 				label={
 					measure === "tokens"
 						? `Tokens per ${summary.step}`
-						: `Estimated cost per ${summary.step}`
+						: `Cost per ${summary.step}`
 				}
 			/>
 			<section className="grid min-w-0 gap-2">
@@ -315,6 +347,7 @@ export function UsageReport({
 			</section>
 			<ModelCard
 				model={open}
+				measure={measure}
 				step={summary.step}
 				onClose={() => setOpenKey(null)}
 			/>

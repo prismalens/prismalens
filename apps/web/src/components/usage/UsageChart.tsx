@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import {
 	bucketLabel,
 	formatCost,
+	formatCostTotal,
 	formatEstimate,
 	formatTokens,
 } from "./usage-math";
@@ -30,6 +31,8 @@ interface Point {
 	/** Tokens, or what the agents reported as cost. */
 	value: number;
 	estimate: number;
+	/** The day's combined cost, where two sources make it up. */
+	total?: string;
 	lines: { text: string; of?: CostSource }[];
 }
 
@@ -45,7 +48,7 @@ export function CostSwatch({ of }: { of: CostSource }) {
 				"size-2.5 shrink-0 self-center rounded-[2px]",
 				of === "reported"
 					? "bg-accent"
-					: "border border-accent bg-[repeating-linear-gradient(135deg,var(--accent)_0_1.5px,transparent_1.5px_4px)]",
+					: "bg-[repeating-linear-gradient(135deg,var(--accent)_0_1.25px,var(--accent-tint)_1.25px_3px)]",
 			)}
 		/>
 	);
@@ -93,6 +96,10 @@ export function UsageChart({
 			measure === "tokens"
 				? [{ text: `${formatTokens(d.tokens.total)} tokens` }]
 				: costLines(d),
+		total:
+			measure === "cost" && d.cost.amount !== null && d.cost.estimate !== null
+				? formatCostTotal(d.cost)
+				: undefined,
 	}));
 	const currency = days[0]?.cost.currency ?? "USD";
 	return (
@@ -142,7 +149,17 @@ export function UsageChart({
 							if (!active || !p) return null;
 							return (
 								<div className="floating rounded-control px-2.5 py-1.5 text-meta">
-									<div className="text-text-2">{p.label}</div>
+									<div className="flex justify-between gap-4 text-text-2">
+										{p.label}
+										{p.total && (
+											<span
+												className="font-medium text-text-1 tabular-nums"
+												{...fact("cost")}
+											>
+												{p.total}
+											</span>
+										)}
+									</div>
 									{p.lines.map((l) => (
 										<div
 											key={l.text}
@@ -167,7 +184,6 @@ export function UsageChart({
 						<Bar
 							dataKey="estimate"
 							fill={`url(#${hatch})`}
-							stroke="var(--accent)"
 							maxBarSize={24}
 							isAnimationActive={false}
 						/>

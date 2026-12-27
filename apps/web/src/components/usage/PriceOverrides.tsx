@@ -36,7 +36,7 @@ export function priceLine(p: ModelPrice): string {
 
 const num = (v: string): number | undefined => {
 	if (v.trim() === "") return undefined;
-	const n = Number(v);
+	const n = Number(v.trim().replace(/^\$\s*/, ""));
 	return Number.isFinite(n) && n >= 0 ? n : undefined;
 };
 

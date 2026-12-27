@@ -97,6 +97,12 @@ const estimated = model(
 	"codex",
 	bucket(520_000, 140_000, 0, 0, null, 120, 120, 2.44),
 );
+/** Some of its turns reported a cost, the rest are estimated. */
+const mixed = model(
+	"claude-opus-5-5",
+	"claude-code",
+	bucket(310_000, 96_000, 1_420_000, 210_000, 9.75, 88, 12, 1.32),
+);
 
 function sum(models: UsageModel[]): UsageBucket {
 	const t = models.reduce(
@@ -162,7 +168,7 @@ const WITH_DATA = summary([sonnet, opus], ["cursor"]);
 const WITH_UNPRICED = summary([sonnet, opus, unpriced]);
 const PRICES_FROM = "2026-12-12T12:00:00.000Z";
 const WITH_ESTIMATE = {
-	...summary([sonnet, opus, estimated]),
+	...summary([sonnet, mixed, estimated]),
 	pricesFrom: PRICES_FROM,
 };
 const ONLY_ESTIMATE = { ...summary([estimated]), pricesFrom: PRICES_FROM };

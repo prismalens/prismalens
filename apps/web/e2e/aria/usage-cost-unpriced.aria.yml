@@ -10,8 +10,8 @@
   - tab "Cost" [selected]
   - tab "Limits"
 - tabpanel "Cost":
-  - text: /≈ \$\d+\.\d+ \d+ threads \d+ turns unpriced/
-  - figure "Estimated cost per day":
+  - text: /\$\d+\.\d+ reported \d+ threads \d+ turns unpriced/
+  - figure "Cost per day":
     - application: /Nov 5 Nov 6 Nov 7 Nov 8 Nov 9 Nov \d+ Nov \d+ Nov \d+ \$\d+\.\d+ \$\d+\.\d+ \$\d+\.\d+ \$\d+\.\d+ \$\d+\.\d+/
   - heading "Breakdown" [level=3]
   - group "Break down by":
@@ -19,11 +19,11 @@
     - button "Day"
   - table:
     - rowgroup:
-      - row "Model Tokens Share Cost, estimate":
+      - row "Model Tokens Share Cost":
         - columnheader "Model"
         - columnheader "Tokens"
         - columnheader "Share"
-        - columnheader "Cost, estimate"
+        - columnheader "Cost"
     - rowgroup:
       - row /claude-sonnet-5-5 Claude Code [\d,.]+[bkmBKM]+ \d+% \$\d+\.\d+/:
         - cell "claude-sonnet-5-5 Claude Code":
@@ -44,5 +44,5 @@
         - cell "0%"
         - cell "Unpriced"
 - list:
-  - listitem: Codex No cost or limits
+  - listitem: Codex Reports no cost or limits
   - listitem: Cursor (legacy) Tokens only

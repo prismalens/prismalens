@@ -59,10 +59,23 @@ export function formatCost(amount: number | null, currency = "USD"): string {
 	return money.format(amount);
 }
 
-/** What agents reported plus the estimate of the turns they didn't; null when there is neither. */
+/**
+ * What agents reported plus the estimate of the turns they didn't; null when there is neither.
+ * Both are rounded first, so the two figures shown add up to the total shown.
+ */
 export function costTotal(cost: UsageBucket["cost"]): number | null {
-	if (cost.amount === null && cost.estimate === null) return null;
-	return (cost.amount ?? 0) + (cost.estimate ?? 0);
+	const { amount, estimate } = cost;
+	if (amount === null || estimate === null) return amount ?? estimate;
+	if (amount < 0.01 || estimate < 0.01) return amount + estimate;
+	return (Math.round(amount * 100) + Math.round(estimate * 100)) / 100;
+}
+
+/** The combined cost as shown: `≈` only when an estimate is part of it. */
+export function formatCostTotal(cost: UsageBucket["cost"]): string {
+	const total = costTotal(cost);
+	return total !== null && cost.estimate !== null
+		? formatEstimate(total, cost.currency)
+		: formatCost(total, cost.currency);
 }
 
 /** `≈ $2.44`: a cost worked out from list prices, or a total holding one. */
@@ -206,7 +219,7 @@ export function agentGap(id: string): string | null {
 	if (has.length === 0) return "Tokens only";
 	const missing = (["cost", "limits"] as const).filter((r) => !has.includes(r));
 	if (missing.length === 0) return null;
-	return `No ${missing.join(" or ")}`;
+	return `Reports no ${missing.join(" or ")}`;
 }
 
 /** A reset in the app's clock, local zone: `17:54` today, `Thu 17:54` this week, else with the date. */

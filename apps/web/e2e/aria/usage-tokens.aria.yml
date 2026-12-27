@@ -19,7 +19,7 @@
     - button "Day"
   - table:
     - rowgroup:
-      - row "Model Input Output Cache read Cache write Tokens Share Cost, estimate":
+      - row "Model Input Output Cache read Cache write Tokens Share Cost":
         - columnheader "Model"
         - columnheader "Input"
         - columnheader "Output"
@@ -27,7 +27,7 @@
         - columnheader "Cache write"
         - columnheader "Tokens"
         - columnheader "Share"
-        - columnheader "Cost, estimate"
+        - columnheader "Cost"
     - rowgroup:
       - row /claude-sonnet-5-5 Claude Code [\d,.]+[bkmBKM]+ [\d,.]+[bkmBKM]+ [\d,.]+[bkmBKM]+ [\d,.]+[bkmBKM]+ [\d,.]+[bkmBKM]+ \d+% \$\d+\.\d+/:
         - cell "claude-sonnet-5-5 Claude Code":
@@ -50,5 +50,5 @@
         - cell /\d+%/
         - cell /\$\d+\.\d+/
 - list:
-  - listitem: Codex No cost or limits
+  - listitem: Codex Reports no cost or limits
   - listitem: Cursor (legacy) Nothing reported

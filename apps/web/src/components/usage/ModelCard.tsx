@@ -14,7 +14,12 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { PriceForm, SaveFailed, useAddPrice } from "./PriceOverrides";
-import { UsageChart } from "./UsageChart";
+import {
+	type CostSource,
+	CostSwatch,
+	UsageChart,
+	type UsageMeasure,
+} from "./UsageChart";
 import {
 	agentName,
 	cacheHitRate,
@@ -33,14 +38,19 @@ function Fact({
 	label,
 	value,
 	id,
+	of,
 }: {
 	label: string;
 	value: string;
 	id?: FactId;
+	of?: CostSource;
 }) {
 	return (
 		<div className="flex min-w-0 items-baseline justify-between gap-3 py-2 relative after:absolute after:inset-x-0 after:top-0 after:h-px after:bg-hairline first:after:hidden">
-			<dt className="text-body text-text-2">{label}</dt>
+			<dt className="flex items-center gap-1.5 text-body text-text-2">
+				{of && <CostSwatch of={of} />}
+				{label}
+			</dt>
 			<dd
 				className="text-body font-medium text-text-1 tabular-nums"
 				{...fact(id)}
@@ -55,13 +65,17 @@ function Fact({
 export function ModelCardBody({
 	model,
 	step,
+	measure = "tokens",
 }: {
 	model: UsageModel;
 	step: "hour" | "day";
+	/** The tab it opened from; a model with no cost at all charts its tokens. */
+	measure?: UsageMeasure;
 }) {
 	const { tokens, cost } = model;
 	const hit = cacheHitRate(tokens);
 	const costless = costlessTurns(cost);
+	const charted = costTotal(cost) === null ? "tokens" : measure;
 	const perMillion = costPerMillion(costTotal(cost), tokens.total);
 	return (
 		<div className="grid min-w-0 gap-4" data-testid="usage-model-card">
@@ -69,7 +83,8 @@ export function ModelCardBody({
 				{(cost.amount !== null || cost.estimate === null) && (
 					<Fact
 						id="cost"
-						label="Cost, estimate"
+						label={cost.amount === null ? "Cost" : "Reported cost"}
+						of={cost.amount === null ? undefined : "reported"}
 						value={formatCost(cost.amount, cost.currency)}
 					/>
 				)}
@@ -77,6 +92,7 @@ export function ModelCardBody({
 					<Fact
 						id="cost"
 						label="API estimate"
+						of="estimated"
 						value={formatEstimate(cost.estimate, cost.currency)}
 					/>
 				)}
@@ -107,21 +123,33 @@ export function ModelCardBody({
 				</p>
 			)}
 			{cost.unpricedTurns > 0 && model.agent && (
-				<SetPrice agent={model.agent} model={model.model} />
+				<SetPrice
+					agent={model.agent}
+					model={model.model}
+					offer={cost.estimatedTurns > 0 ? "Change price" : "Set a price"}
+				/>
 			)}
 			<UsageChart
 				days={model.days}
 				step={step}
-				measure="tokens"
+				measure={charted}
 				height={120}
-				label={`Tokens over time for ${modelName(model.model)}`}
+				label={`${charted === "cost" ? "Cost" : "Tokens"} over time for ${modelName(model.model)}`}
 			/>
 		</div>
 	);
 }
 
 /** An unpriced model's offer of a price, prefilled with its agent and model (#1180). */
-function SetPrice({ agent, model }: { agent: string; model: string }) {
+function SetPrice({
+	agent,
+	model,
+	offer,
+}: {
+	agent: string;
+	model: string;
+	offer: string;
+}) {
 	const [open, setOpen] = useState(false);
 	const { add, blocked, failed, saveError, retry } = useAddPrice();
 	if (!open)
@@ -132,7 +160,7 @@ function SetPrice({ agent, model }: { agent: string; model: string }) {
 				onClick={() => setOpen(true)}
 				data-testid="price-offer"
 			>
-				Set a price
+				{offer}
 			</Button>
 		);
 	return (
@@ -154,10 +182,12 @@ function SetPrice({ agent, model }: { agent: string; model: string }) {
 export function ModelCard({
 	model,
 	step,
+	measure,
 	onClose,
 }: {
 	model: UsageModel | null;
 	step: "hour" | "day";
+	measure: UsageMeasure;
 	onClose: () => void;
 }) {
 	return (
@@ -180,7 +210,7 @@ export function ModelCard({
 								{countOf(model.turns, "turn")}.
 							</DialogDescription>
 						</DialogHeader>
-						<ModelCardBody model={model} step={step} />
+						<ModelCardBody model={model} step={step} measure={measure} />
 					</>
 				)}
 			</DialogContent>

@@ -1,5 +1,5 @@
 - 'heading "Usage: a model''s card" [level=2]'
-- term: Cost, estimate
+- term: Reported cost
 - definition: /\$\d+\.\d+/
 - term: Per million tokens
 - definition: /\$\d+\.\d+/
