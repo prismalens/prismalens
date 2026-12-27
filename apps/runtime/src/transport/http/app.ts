@@ -37,7 +37,7 @@ async function procedures(
 	router: unknown,
 	keys: string[] = [],
 ): Promise<{ keys: string[]; procedure: AnyProcedure }[]> {
-	const { default: found } = await unlazy(router as never);
+	const { default: found } = await unlazy(router);
 	if (isProcedure(found)) return [{ keys, procedure: found }];
 	const all = await Promise.all(
 		Object.entries(found as object).map(([key, child]) =>
