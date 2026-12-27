@@ -2,6 +2,9 @@
 - text: PrismaLens
 - heading "Device revoked" [level=1]
 - paragraph: This device was revoked on the machine running PrismaLens. Ask for a new pairing link.
+- text: Paste a pairing link
+- textbox "Paste a pairing link"
+- button "Pair" [disabled]
 - heading "Get a new one" [level=2]
 - text: On the machine running PrismaLens, open Settings, Devices, and press Create a link. Or run
 - code: pl pair --tailscale

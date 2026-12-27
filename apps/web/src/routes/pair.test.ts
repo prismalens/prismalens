@@ -13,6 +13,7 @@ describe("PairView revocation copy (f6)", () => {
 				token: "",
 				operatorReason: "revoked",
 				redeem: { isError: false, error: null },
+				onPaste: () => undefined,
 			}),
 		);
 
@@ -28,6 +29,7 @@ describe("PairView revocation copy (f6)", () => {
 				token: "",
 				operatorReason: null,
 				redeem: { isError: false, error: null },
+				onPaste: () => undefined,
 			}),
 		);
 

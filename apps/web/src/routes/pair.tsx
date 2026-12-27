@@ -6,22 +6,25 @@
  * fragment, so it never reaches a server log. The page reads it, drops it
  * from the address bar and redeems it at once: no
  * form, no click. The device's name is the link's label, else its model, else
- * its browser. What is left on screen is only what went wrong, and the two
- * ways to get a new link.
+ * its browser. What is left on screen is only what went wrong, a field for a
+ * link that could not be opened here, and the two ways to get a new one.
  */
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { PrismaLensMark } from "@/components/icons/prismalens-mark";
 import { MutationError } from "@/components/shared/MutationError";
 import { RingTick } from "@/components/shared/RingTick";
 import { Row } from "@/components/shared/Row";
 import { TitleBarStrip } from "@/components/TitleBarStrip";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { operatorQueryOptions, useOperator } from "@/hooks/use-operator";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { pairingName } from "@/lib/device-name";
 import { useHost } from "@/lib/host/session";
+import { linkToken, pastedToken } from "@/lib/pairing-link";
 import { ownError } from "@/lib/save-errors";
 import { storeTerminalKey, terminalKey } from "@/lib/terminal/key";
 
@@ -98,8 +101,20 @@ function PairPage() {
 		})();
 	}, [token, operator.isPending, operator.managesPairing, navigate, redeem]);
 
+	const pair = (pasted: string) => {
+		// The same link can be tried again, after a failure that wasn't the link's.
+		attempted.current = null;
+		redeem.reset();
+		setToken(pasted);
+	};
+
 	return (
-		<PairView token={token} operatorReason={operator.reason} redeem={redeem} />
+		<PairView
+			token={token}
+			operatorReason={operator.reason}
+			redeem={redeem}
+			onPaste={pair}
+		/>
 	);
 }
 
@@ -123,10 +138,12 @@ export function PairView({
 	token,
 	operatorReason,
 	redeem,
+	onPaste,
 }: {
 	token: string | null;
 	operatorReason?: string | null;
 	redeem: { isError: boolean; error: Error | null | undefined };
+	onPaste: (token: string) => void;
 }) {
 	if (token === null) return null;
 
@@ -138,6 +155,7 @@ export function PairView({
 						This device was revoked on the machine running PrismaLens. Ask for a
 						new pairing link.
 					</p>
+					<PasteALink onToken={onPaste} />
 					<GetANewOne />
 				</Shell>
 			);
@@ -147,6 +165,7 @@ export function PairView({
 				<p className="mt-2 text-body text-text-2">
 					This page opens a pairing link, and none came with it.
 				</p>
+				<PasteALink onToken={onPaste} />
 				<GetANewOne />
 			</Shell>
 		);
@@ -163,6 +182,7 @@ export function PairView({
 				) : (
 					<MutationError error={redeem.error} className="mt-3" />
 				)}
+				<PasteALink onToken={onPaste} />
 				<GetANewOne />
 			</Shell>
 		);
@@ -175,6 +195,64 @@ export function PairView({
 				Pairing
 			</p>
 		</Shell>
+	);
+}
+
+/** Where a link can't be opened, such as an app on an iPhone's Home Screen, it is pasted. */
+function PasteALink({ onToken }: { onToken: (token: string) => void }) {
+	const id = useId();
+	const [text, setText] = useState("");
+	const [wrong, setWrong] = useState(false);
+	const submit = (e: FormEvent) => {
+		e.preventDefault();
+		const token = pastedToken(text);
+		if (token) onToken(token);
+		else setWrong(true);
+	};
+	return (
+		<form className="mt-6" onSubmit={submit} data-testid="pair-paste">
+			<label htmlFor={id} className="text-body font-medium text-text-1">
+				Paste a pairing link
+			</label>
+			<div className="mt-2 flex items-center gap-2">
+				<Input
+					id={id}
+					className="min-w-0 flex-1"
+					value={text}
+					onChange={(e) => {
+						setText(e.target.value);
+						setWrong(false);
+					}}
+					onPaste={(e) => {
+						const token = linkToken(e.clipboardData.getData("text"));
+						if (!token) return;
+						e.preventDefault();
+						onToken(token);
+					}}
+					autoComplete="off"
+					autoCorrect="off"
+					autoCapitalize="none"
+					spellCheck={false}
+					enterKeyHint="go"
+					aria-invalid={wrong || undefined}
+					aria-describedby={wrong ? `${id}-wrong` : undefined}
+					data-testid="pair-paste-input"
+				/>
+				<Button type="submit" disabled={!text.trim()}>
+					Pair
+				</Button>
+			</div>
+			{wrong && (
+				<p
+					id={`${id}-wrong`}
+					role="alert"
+					className="mt-2 text-meta text-danger"
+					data-testid="pair-paste-wrong"
+				>
+					That isn't a pairing link.
+				</p>
+			)}
+		</form>
 	);
 }
 
