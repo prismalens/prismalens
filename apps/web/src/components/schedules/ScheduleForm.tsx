@@ -85,7 +85,8 @@ export interface SchedulePrefill {
 
 /** A schedule that messages one thread, as its thread lists it. */
 export interface ThreadSchedule {
-	threadId: string;
+	/** Null: the thread is gone, and saving keeps it that way unless one is picked. */
+	threadId: string | null;
 	job: CronJob;
 }
 

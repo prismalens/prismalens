@@ -12,7 +12,7 @@ import { resolved } from "@/lib/feedback";
 import { useHost } from "@/lib/host/session";
 
 /** A schedule action's failure, shared by the list and the page: a retry from either clears it. */
-export const scheduleKey = (id: string, act: "enabled" | "run") =>
+export const scheduleKey = (id: string, act: "enabled" | "run" | "move") =>
 	`schedule:${id}:${act}`;
 
 /** Every device reads the same schedules; the `schedules` live topic refreshes them (#979). */
