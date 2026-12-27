@@ -372,7 +372,6 @@
 			"includes": [
 				"apps/runtime/src/**/*.ts",
 				"!apps/runtime/src/cli/**",
-				"!apps/runtime/src/version.ts",
 				"packages/{agent-adapters,agent-host,wire}/src/**/*.ts",
 				"!**/*.spec.ts",
 				"!**/*.test.ts",

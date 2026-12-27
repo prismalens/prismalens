@@ -21,7 +21,7 @@ vi.mock("node:child_process", async (original) => ({
 	...(await original<typeof import("node:child_process")>()),
 	spawnSync: h.spawnSync,
 }));
-vi.mock("../version.js", () => ({ cliVersion: () => "0.5.1" }));
+vi.mock("./version.js", () => ({ cliVersion: () => "0.5.1" }));
 vi.mock("../host/config/index.js", async (original) => ({
 	...(await original<typeof import("../host/config/index.js")>()),
 	installChannel: () => "homebrew",

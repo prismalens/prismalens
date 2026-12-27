@@ -68,7 +68,7 @@
  *
  * The repo's manifest at `apps/runtime/package.json` is NEVER mutated: the
  * rewritten manifest is materialised in a throwaway staging directory
- * (`packages/cli/.pack-staging`) that `npm pack` runs against. This tarball is
+ * (`apps/runtime/.pack-staging`) that `npm pack` runs against. This tarball is
  * never published: the standalone archives and the desktop app are built from it,
  * and npm gets the launcher (scripts/pack-launcher.mjs, #717).
  */
