@@ -17,6 +17,26 @@ import {
 
 const host = new QueryClient();
 
+describe("a command read whole", () => {
+	it("needs the ask that wants to run it, and never sits under another pane", () => {
+		expect(panelSearchOf({ panel: "command", command: "a1" })).toEqual({
+			panel: "command",
+			command: "a1",
+		});
+		expect(panelSearchOf({ panel: "command" })).toEqual({});
+		expect(panelSearchOf({ panel: "changes", split: "command" })).toEqual({
+			panel: "changes",
+		});
+	});
+
+	it("is a tab only while it is the shown pane", () => {
+		const with_ = (command: boolean) =>
+			panelTabs({ kind: null, changes: false, browser: false, command });
+		expect(with_(true)).toEqual([{ id: "command", label: "Command" }]);
+		expect(with_(false)).toEqual([]);
+	});
+});
+
 describe("panelTabs (#1024)", () => {
 	it.each([
 		[

@@ -13,6 +13,28 @@ import { RowAsk } from "./RowAskCard";
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+vi.mock("@tanstack/react-router", async (actual) => ({
+	...(await actual<object>()),
+	Link: ({
+		to,
+		params,
+		search,
+		children,
+		...rest
+	}: {
+		to: string;
+		params: { id: string };
+		search: Record<string, string>;
+		children: ReactNode;
+	}) => (
+		<a
+			{...rest}
+			href={`${to.replace("$id", params.id)}?${new URLSearchParams(search)}`}
+		>
+			{children}
+		</a>
+	),
+}));
 vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children?: ReactNode }) => children,
 }));
@@ -84,7 +106,7 @@ describe("RowAsk, the ask card", () => {
 	const text = (id: string) =>
 		host.querySelector(`[data-testid="${id}"]`)?.textContent;
 
-	it("folds a long command, so Approve and Decline stay in view", async () => {
+	it("keeps a long command's two ends, and opens it whole in its thread", async () => {
 		const long = Array.from({ length: 30 }, (_, i) => `echo step ${i}`).join(
 			"\n",
 		);
@@ -95,15 +117,12 @@ describe("RowAsk, the ask card", () => {
 				onHost: true,
 			} as unknown as RowAskState,
 		});
-		const fold = host.querySelector('[data-testid="ask-fold"]');
-		expect(fold?.getAttribute("data-open")).toBe("false");
-		expect(fold?.querySelector("code")?.textContent).toBe(long);
-		const outside = [...host.querySelectorAll("button")].filter(
-			(b) => !fold?.contains(b),
+		expect(text("row-ask-subject")).toBe(
+			"echo step 0\necho step 1\necho step 2Read all 30 linesecho step 28\necho step 29",
 		);
-		expect(outside.map((b) => b.textContent)).toEqual(
-			expect.arrayContaining(["Approve", "Decline"]),
-		);
+		expect(
+			host.querySelector('[data-testid="ask-read-all"]')?.getAttribute("href"),
+		).toBe(`/threads/${ask.threadId}?panel=command&command=${ask.askId}`);
 	});
 
 	it("heads the card with the agent's own reason, over the exact command", async () => {

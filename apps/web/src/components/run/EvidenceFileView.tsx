@@ -10,7 +10,13 @@ import {
 import DiffsWorker from "@pierre/diffs/worker/worker.js?worker";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft } from "lucide-react";
-import { type CSSProperties, useEffect, useMemo, useRef } from "react";
+import {
+	type ComponentProps,
+	type CSSProperties,
+	useEffect,
+	useMemo,
+	useRef,
+} from "react";
 import { Block } from "@/components/kit/Block";
 import { Loading, Problem } from "@/components/shared/State";
 import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";
@@ -49,6 +55,30 @@ export const CODE_STYLE = {
 	"--diffs-dark-bg": "var(--surface-1)",
 	"--diffs-bg-selection-override": "oklch(from var(--accent) l c h / 0.16)",
 } as CSSProperties;
+
+/** Where code scrolls: named, and it takes focus so the keyboard can scroll it. */
+export function CodeRegion({
+	label,
+	className,
+	...rest
+}: { label: string; "data-first"?: number; "data-testid"?: string } & Pick<
+	ComponentProps<"section">,
+	"className" | "children"
+>) {
+	return (
+		<section
+			// biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must take focus to scroll by keyboard.
+			tabIndex={0}
+			aria-label={label}
+			className={cn(
+				"min-h-0 flex-1 outline-none focus-visible:shadow-[0_0_0_2px_var(--accent)]",
+				className,
+			)}
+			style={CODE_STYLE}
+			{...rest}
+		/>
+	);
+}
 
 /**
  * A file the run read, read-only at the commit it recorded, drawn by
@@ -278,12 +308,9 @@ function Code({
 				shadow
 				linesText={(a, b) => fileLines(contents, a, b)}
 			>
-				<section
-					// biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must take focus to scroll by keyboard.
-					tabIndex={0}
-					aria-label={`${file.path} at ${sha7}, read-only`}
-					className="flex min-h-0 flex-1 flex-col outline-none focus-visible:shadow-[0_0_0_2px_var(--accent)]"
-					style={CODE_STYLE}
+				<CodeRegion
+					label={`${file.path} at ${sha7}, read-only`}
+					className="flex flex-col"
 					data-testid="evidence-file-code"
 					data-first={range?.start}
 				>
@@ -301,7 +328,7 @@ function Code({
 							preferredHighlighter: "shiki-js",
 						}}
 					/>
-				</section>
+				</CodeRegion>
 			</Block>
 		</WorkerPoolContextProvider>
 	);

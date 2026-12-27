@@ -40,6 +40,7 @@ describe("PANEL_TABS", () => {
 			changes: "changes",
 			files: "files",
 			file: "files keyed",
+			command: "command keyed",
 			browser: "browser",
 			terminal: "terminal",
 			"pull-requests": "pull-requests",
@@ -62,6 +63,11 @@ describe("PANEL_TABS", () => {
 });
 
 const ROUND_TRIPS = [
+	[
+		{ type: "command", key: "a1" },
+		{ panel: "command", command: "a1" },
+		[{ type: "command", key: "a1" }],
+	],
 	[
 		{ type: "pull-request", key: "p1" },
 		{ panel: "pull-requests", section: "pull-requests:p1" },

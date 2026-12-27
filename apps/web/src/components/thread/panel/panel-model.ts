@@ -13,6 +13,7 @@ export const PANEL_IDS = [
 	"changes",
 	"files",
 	"browser",
+	"command",
 	"new",
 ] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
@@ -30,6 +31,7 @@ export const PANE_VIEW: Readonly<
 	changes: { wide: true, tile: true },
 	files: { wide: false, tile: true },
 	browser: { wide: false, tile: true },
+	command: { wide: true, tile: false },
 	new: { wide: false, tile: false },
 };
 
@@ -74,6 +76,8 @@ export interface PanelSearch {
 	turn?: number;
 	view?: "diff" | "file";
 	split?: PanelId;
+	/** The Command pane's command: the ask that wants to run it. */
+	command?: string;
 	/** Open find with this query: a palette hit lands with find at it (#1101 cat 13). */
 	find?: string;
 	/** The details box, which the page opens and then drops from the address. */
@@ -117,17 +121,24 @@ function withoutDetails(
 export function panelSearchOf(raw: Record<string, unknown>): PanelSearch {
 	const search = withoutDetails(panelLink(raw));
 	const box = boxSection(search.box);
-	const panel = PANEL_IDS.find((p) => p === search.panel);
+	const command =
+		search.panel === "command" && typeof search.command === "string"
+			? search.command
+			: "";
+	const panel = PANEL_IDS.find(
+		(p) => p === search.panel && (p !== "command" || !!command),
+	);
 	const line = Number(search.line);
 	const turn = search.turn === undefined ? Number.NaN : Number(search.turn);
 	const scope = DIFF_SCOPES.find((s) => s === search.scope);
-	const split = PANEL_IDS.find((p) => p === search.split);
+	const split = PANEL_IDS.find((p) => p === search.split && p !== "command");
 	return {
 		// The router lays this over the raw address, so a name nothing draws is cleared in words.
 		...(raw.panel === undefined
 			? {}
 			: { panel: undefined, section: undefined, split: undefined }),
 		...(panel ? { panel } : {}),
+		...(command ? { command } : {}),
 		...(typeof search.section === "string" && search.section
 			? { section: search.section }
 			: {}),
@@ -174,6 +185,8 @@ export function panelTabs(o: {
 	changes: boolean;
 	browser: boolean;
 	files?: boolean;
+	/** A command read whole, while it is the shown pane. */
+	command?: boolean;
 	/** The New tab page, while it is the shown pane. */
 	newTab?: boolean;
 }): PanelTab[] {
@@ -189,6 +202,7 @@ export function panelTabs(o: {
 		...(o.changes ? [{ id: "changes" as const, label: "Changes" }] : []),
 		...(o.files ? [{ id: "files" as const, label: "Files" }] : []),
 		...(o.browser ? [{ id: "browser" as const, label: "Browser" }] : []),
+		...(o.command ? [{ id: "command" as const, label: "Command" }] : []),
 		...(o.newTab ? [NEW_TAB] : []),
 	];
 }
@@ -207,7 +221,7 @@ export function rememberTab(
 	threadId: string,
 	tab: PanelId,
 ): void {
-	if (tab === "new") return;
+	if (tab === "new" || tab === "command") return;
 	try {
 		localStorage.setItem(hostSession(host).key(LAST_KEY + threadId), tab);
 	} catch {}

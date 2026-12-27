@@ -15,7 +15,7 @@ import {
 	type HarnessId,
 } from "@prismalens/wire/config/harness";
 import { QueryClientContext } from "@tanstack/react-query";
-import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronLeft, FolderGit2, Layers, TriangleAlert } from "lucide-react";
 import {
 	type ReactNode,
@@ -313,6 +313,11 @@ const KindTab = lazyPart(
 	<Loading />,
 	{ now: true },
 );
+const CommandPane = lazyPart(
+	() => import("./panel/CommandPane").then((m) => m.CommandPane),
+	<Loading />,
+	{ now: true },
+);
 const FilesPane = lazyPart(
 	() => import("@/components/thread/panel/FilesPane").then((m) => m.FilesPane),
 	<Loading />,
@@ -593,6 +598,7 @@ export function ThreadPage({ id }: { id: string }) {
 							panel: undefined,
 							section: undefined,
 							path: undefined,
+							command: undefined,
 							line: undefined,
 							scope: undefined,
 							turn: undefined,
@@ -612,6 +618,7 @@ export function ThreadPage({ id }: { id: string }) {
 				panel: undefined,
 				section: undefined,
 				path: undefined,
+				command: undefined,
 				line: undefined,
 				scope: undefined,
 				turn: undefined,
@@ -1192,6 +1199,7 @@ export function ThreadPage({ id }: { id: string }) {
 				panes.layout.opened.includes("files") ||
 				(!!workspace && (search.panel === "files" || search.split === "files")),
 			browser: browserOpened || panes.layout.opened.includes("browser"),
+			command: search.panel === "command",
 			newTab: search.panel === "new",
 		}),
 		panes.layout,
@@ -1402,6 +1410,7 @@ export function ThreadPage({ id }: { id: string }) {
 					panel: tab ?? undefined,
 					split: splitTab?.id,
 					path: viewing ? search.path : undefined,
+					command: search.command,
 				}),
 		tools: panes.tools,
 		kind: baseTabs.some((t) => t.id === "kind"),
@@ -1500,6 +1509,15 @@ export function ThreadPage({ id }: { id: string }) {
 					/>
 				) : null}
 			</FilesPane>
+		) : at === "command" && search.command ? (
+			<CommandPane
+				key={search.command}
+				threadId={id}
+				askId={search.command}
+				asks={openAsks}
+				events={run.events}
+				onClose={closePanel}
+			/>
 		) : at === "browser" ? (
 			<ThreadBrowser threadId={id} />
 		) : at === "sub-agents" ? (

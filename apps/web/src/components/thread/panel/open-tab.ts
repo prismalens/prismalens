@@ -22,10 +22,12 @@ const PULL = "pull-requests:";
 
 /** The tabs a panel state shows, the top one first. */
 export function tabsOf(search: PanelSearch): TabRef[] {
-	const { panel, split, section, path } = search;
+	const { panel, split, section, path, command } = search;
 	const top = ((): TabRef | null => {
 		if (!panel || panel === "new") return null;
 		if (panel === "files" && path) return { type: "file", key: path };
+		if (panel === "command")
+			return command ? { type: "command", key: command } : null;
 		const agent = subagentOf(search);
 		if (agent) return { type: "sub-agent", key: agent };
 		if (panel === "pull-requests" && section?.startsWith(PULL))
@@ -93,7 +95,8 @@ export function useTabHost(host: {
 				const can =
 					pane === "kind"
 						? h.kind
-						: h.tools.some((t) => t.id === pane && !t.unavailable);
+						: pane === "command" ||
+							h.tools.some((t) => t.id === pane && !t.unavailable);
 				if (!can) return false;
 				if (pane === "terminal") {
 					h.openPane(pane);

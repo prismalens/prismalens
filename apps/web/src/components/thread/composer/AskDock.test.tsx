@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { CanonicalEvent, PendingAsk } from "@prismalens/wire";
-import { act } from "react";
+import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -13,6 +13,29 @@ import { decisionCopy } from "./decided.actions";
 const mockAnswerMutate = vi.fn();
 const mockSecretMutate = vi.fn();
 let mockOnHost = false;
+
+vi.mock("@tanstack/react-router", async (actual) => ({
+	...(await actual<object>()),
+	Link: ({
+		to,
+		params,
+		search,
+		children,
+		...rest
+	}: {
+		to: string;
+		params: { id: string };
+		search: Record<string, string>;
+		children: ReactNode;
+	}) => (
+		<a
+			{...rest}
+			href={`${to.replace("$id", params.id)}?${new URLSearchParams(search)}`}
+		>
+			{children}
+		</a>
+	),
+}));
 
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ managesPairing: mockOnHost }),
@@ -356,48 +379,51 @@ describe("AskDock (#1024)", () => {
 		},
 	);
 
-	it("folds a long command and a long title, whole behind Show all, with the buttons outside both", async () => {
+	it("keeps a long command's two ends in view, and opens it whole beside the thread", async () => {
 		const long = Array.from({ length: 30 }, (_, i) => `echo step ${i}`).join(
 			"\n",
 		);
 		const ask = command("ask-1", "2026-11-11T10:00:00.000Z");
 		await dock({
 			...ask,
-			title: `Run ${long}`,
+			title: long,
 			permission: { ...ask.permission, command: long } as never,
 		});
-		const folds = [...container.querySelectorAll('[data-testid="ask-fold"]')];
-		expect(folds.map((f) => f.getAttribute("data-open"))).toEqual([
-			"false",
-			"false",
-		]);
-		const [title, body] = folds as [HTMLElement, HTMLElement];
-		expect(title.contains(q("ask-dock-title"))).toBe(true);
-		expect(body.contains(q("ask-dock-subject"))).toBe(true);
-		expect(q("ask-dock-subject").textContent).toBe(long);
-		expect(folds.some((f) => f.contains(q("ask-dock-allow")))).toBe(false);
-
-		const toggle = body.querySelector<HTMLElement>("button");
-		expect(toggle?.textContent).toBe("Show all");
-		await act(async () => toggle?.click());
-		expect(body.getAttribute("data-open")).toBe("true");
-		expect(title.getAttribute("data-open")).toBe("false");
-		expect(toggle?.textContent).toBe("Hide");
-		await act(async () => toggle?.click());
-		expect(body.getAttribute("data-open")).toBe("false");
+		expect(q("ask-dock-title")).toBeNull();
+		expect(q("ask-dock-subject").textContent).toBe(
+			"echo step 0\necho step 1\necho step 2Read all 30 linesecho step 28\necho step 29",
+		);
+		expect(q("ask-read-all").getAttribute("href")).toBe(
+			`/threads/${THREAD}?panel=command&command=ask-1`,
+		);
 	});
 
-	it("draws a command of 75,000 characters to its last line, and says no character count", async () => {
+	it("folds a long title, whole behind Show all, with the buttons outside it", async () => {
+		const ask = command("ask-1", "2026-11-11T10:00:00.000Z");
+		await dock({ ...ask, title: "Run the release ".repeat(60).trim() });
+		const fold = q("ask-fold");
+		expect(fold.contains(q("ask-dock-title"))).toBe(true);
+		expect(fold.contains(q("ask-dock-allow"))).toBe(false);
+		const toggle = fold.querySelector<HTMLElement>("button");
+		expect(toggle?.textContent).toBe("Show all");
+		await act(async () => toggle?.click());
+		expect(fold.getAttribute("data-open")).toBe("true");
+		expect(toggle?.textContent).toBe("Hide");
+		await act(async () => toggle?.click());
+		expect(fold.getAttribute("data-open")).toBe("false");
+	});
+
+	it("names a command of 75,000 characters by its real line count, and says no character count", async () => {
 		const long = `${"echo part\n".repeat(7_500)}echo last`;
 		const ask = command("ask-1", "2026-11-11T10:00:00.000Z");
 		await dock({
 			...ask,
 			permission: { ...ask.permission, command: long } as never,
 		});
-		expect(q("ask-dock-subject").textContent).toBe(long);
-		expect(q("ask-dock").textContent?.replace(long, "")).not.toMatch(
-			/character/,
+		expect(q("ask-dock-subject").textContent).toBe(
+			"echo part\necho part\necho partRead all 7501 linesecho part\necho last",
 		);
+		expect(q("ask-dock").textContent).not.toMatch(/character/);
 	});
 
 	it("draws a short command whole, with no fold", async () => {

@@ -35,6 +35,7 @@ import type {
 	FindState,
 	ThreadFind,
 } from "@/components/thread/find/use-thread-find";
+import { CommandPane } from "@/components/thread/panel/CommandPane";
 import { RunDock } from "@/components/thread/RunDock";
 import { ContextMeter } from "@/components/thread/session/ContextMeter";
 import type { GallerySection } from "./gallery";
@@ -234,6 +235,32 @@ const ask = (over: Partial<PendingAsk>): PendingAsk => ({
 	...over,
 });
 
+const SCRIPT = [
+	"python3 - <<'PY'",
+	"import csv, pathlib",
+	"rows = list(csv.DictReader(open('orders.csv')))",
+	...Array.from(
+		{ length: 24 },
+		(_, i) => `total_${i} = sum(float(r['line_${i}']) for r in rows)`,
+	),
+	"pathlib.Path('totals.txt').write_text(str(total_0))",
+	"PY",
+].join("\n");
+const LONG_COMMAND = ask({
+	// Its "Read all" link carries the id, and the snapshot holds the link.
+	askId: "00000000-0000-4000-8000-0000000000a1",
+	kind: "permission",
+	title: SCRIPT,
+	permission: {
+		toolKind: "execute",
+		command: SCRIPT,
+		options: [
+			{ optionId: "a", name: "Allow", kind: "allow_once" },
+			{ optionId: "d", name: "Deny", kind: "reject_once" },
+		],
+		says: "Add up every order line and save the total",
+	},
+});
 const QUESTION = ask({
 	questions: [
 		{
@@ -971,6 +998,31 @@ export const composerGallery: GallerySection[] = [
 						agent="Codex"
 					/>
 				</Box>
+			</div>
+		),
+	},
+	{
+		id: "ask-command-long",
+		title: "A long command keeps its two ends",
+		render: () => (
+			<div className="max-w-[760px]">
+				<Box>
+					<AskDock asks={[LONG_COMMAND]} threadId={THREAD} agent="Codex" />
+				</Box>
+			</div>
+		),
+	},
+	{
+		id: "ask-command-whole",
+		title: "A long command, whole, in the right panel",
+		render: () => (
+			<div className="flex h-[420px] max-w-[560px] flex-col rounded-pool bg-surface-1">
+				<CommandPane
+					threadId={THREAD}
+					askId={LONG_COMMAND.askId}
+					asks={[LONG_COMMAND]}
+					events={[]}
+				/>
 			</div>
 		),
 	},

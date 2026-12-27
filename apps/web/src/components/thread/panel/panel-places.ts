@@ -32,6 +32,8 @@ export const PANEL_PLACES: { readonly [Id in PanelTabId]: PanelPlace } = {
 		pane: "sub-agents",
 		placeOf: (sessionId) => ({ section: `sub-agent:${sessionId}` }),
 	},
+	// The ask that wants to run it
+	command: { pane: "command", placeOf: (command) => ({ command }) },
 	kind: { pane: "kind" },
 };
 const PANEL_TAB_IDS = Object.keys(PANEL_PLACES) as PanelTabId[];
