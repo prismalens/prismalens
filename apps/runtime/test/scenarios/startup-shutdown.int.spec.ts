@@ -177,6 +177,79 @@ it("a stop closes the port, then the database, and gives the home's lock back la
 	expect(app.errors()).toEqual([]);
 });
 
+it("every service has started before the port opens, and has stopped, in its turn, before the database closes", async () => {
+	const app = await start("order");
+	await app.serves();
+	app.stop();
+
+	expect(await app.exited()).toEqual(STOPPED);
+	expect(notes()).toEqual([
+		"RuntimeLifecycleService.onModuleInit",
+		"DispatchService.onModuleInit",
+		"InboxService.onModuleInit",
+		"SessionLifecycleService.onModuleInit",
+		"AgentInstallService.onModuleInit",
+		"ImagesService.onModuleInit",
+		"IntegrationsService.onModuleInit",
+		"TokenRefreshProcessor.onModuleInit",
+		"UpdateService.onModuleInit",
+		"ToolAsksService.onModuleInit",
+		"RunWorkspacesService.onModuleInit",
+		"CronService.onModuleInit",
+		"RemoteBranchesService.onModuleInit",
+		"PullRequestsService.onModuleInit",
+		"ThreadLifecycleService.onModuleInit",
+		"PrSubscriptionsService.onModuleInit",
+		"ThreadBatchService.onModuleInit",
+		"TreeGateway.onModuleInit",
+		"ThreadTools.onModuleInit",
+		"PreviewsService.onApplicationBootstrap",
+		"TelemetryService.onApplicationBootstrap",
+		"RuntimeLifecycleService.onApplicationBootstrap",
+		"HarnessService.onApplicationBootstrap",
+		"PriceRefreshService.onApplicationBootstrap",
+		"HarnessRefreshService.onApplicationBootstrap",
+		"DraftsService.onApplicationBootstrap",
+		"ThreadCommandsService.onApplicationBootstrap",
+		"SchedulesService.onApplicationBootstrap",
+		"ProposalsService.onApplicationBootstrap",
+		"ThreadTreeService.onApplicationBootstrap",
+		"BrowserHostService.onApplicationBootstrap",
+		"PushService.onApplicationBootstrap",
+		"AttentionService.onApplicationBootstrap",
+		{ port: "open", running: [] },
+		{ port: "closed" },
+		"BrowserHostService.onModuleDestroy",
+		"DesktopBrowser.onModuleDestroy",
+		"ThreadTreeService.onModuleDestroy",
+		"ThreadBatchService.onModuleDestroy",
+		"ThreadContextService.onModuleDestroy",
+		"PrSubscriptionsService.onModuleDestroy",
+		"ThreadLifecycleService.onModuleDestroy",
+		"RemoteBranchesService.onModuleDestroy",
+		"SchedulesService.onModuleDestroy",
+		"CronService.onModuleDestroy",
+		"RunWorkspacesService.onModuleDestroy",
+		"StreamRelayService.onModuleDestroy",
+		"ThreadCommandsService.onModuleDestroy",
+		"DraftsService.onModuleDestroy",
+		"UpdateService.onModuleDestroy",
+		"TokenRefreshProcessor.onModuleDestroy",
+		"IntegrationsService.onModuleDestroy",
+		"HarnessRefreshService.onModuleDestroy",
+		"PriceRefreshService.onModuleDestroy",
+		"TelemetryService.onModuleDestroy",
+		"AttentionService.beforeApplicationShutdown",
+		"DispatchService.beforeApplicationShutdown",
+		"RuntimeLifecycleService.beforeApplicationShutdown",
+		"PushService.onApplicationShutdown",
+		"OutsideAppsService.onApplicationShutdown",
+		"TerminalService.onApplicationShutdown",
+		{ database: "closing", locked: true, answers: false, running: [] },
+		{ database: "closed", locked: true },
+	]);
+});
+
 it("a stop ends an open stream at once, waits for a held write, and leaves the running turn for the next start", async () => {
 	const app = await start();
 	await app.serves();
