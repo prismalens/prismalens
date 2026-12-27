@@ -29,13 +29,13 @@ import {
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { windowsSpawnPlan } from "../apps/runtime/dist/src/cli/windows-spawn.js";
 import {
 	installOwnerEntry,
 	isOlder,
 	readWorkspaceLock,
 	resolveWindowsPowerShell,
 } from "../apps/runtime/dist/src/host/config/index.js";
-import { windowsSpawnPlan } from "../packages/cli/dist/src/cli/windows-spawn.js";
 import { checkUpgrade } from "./install/check-upgrade.mjs";
 import {
 	appCask,
