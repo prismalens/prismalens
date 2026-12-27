@@ -86,7 +86,7 @@ try {
 	const p0 = await pairing.newPage();
 	await p0.goto("/");
 	const pair = execSync(
-		"pnpm --silent --filter prismalens dev pair --operator",
+		"pnpm --silent --filter prismalens cli pair --operator",
 		{ encoding: "utf8", env: process.env },
 	);
 	const token = pair.match(/\/pair#([^\s#]+)/)?.[1];

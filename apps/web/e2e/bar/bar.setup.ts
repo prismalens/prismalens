@@ -20,7 +20,7 @@ setup("pair the bar checks' browser with the sim", async ({ browser }) => {
 	const context = await browser.newContext({ baseURL: sim.url });
 	const page = await context.newPage();
 	const out = execSync(
-		"pnpm --silent --filter prismalens dev pair --operator",
+		"pnpm --silent --filter prismalens cli pair --operator",
 		{
 			encoding: "utf8",
 			cwd: resolve(import.meta.dirname, "../../../.."),

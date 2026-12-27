@@ -69,7 +69,7 @@ type Api = <T = unknown>(
 /** Pairs as the host's own browser does: an operator link from `pl pair --operator`. */
 async function connect(url: string): Promise<Api> {
 	const out = execSync(
-		"pnpm --silent --filter prismalens dev pair --operator",
+		"pnpm --silent --filter prismalens cli pair --operator",
 		{
 			encoding: "utf8",
 			env: process.env,
