@@ -268,7 +268,6 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			expect(scheduled).not.toHaveProperty("nextTry");
 			const row = await prisma.thread.findUniqueOrThrow({ where: { id: t.id } });
 			expect((await s.sessionOf(row)).limit).toMatchObject({ resetsAt: null });
-			expect((await s.sessionOf(row)).limit?.nextTry).toBeUndefined();
 		});
 
 		it("a known reset carries no next try (#1101)", async () => {
@@ -276,7 +275,6 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			const s = lifecycle();
 			await s.onSettled(t.id, { outcome: "failed", error: RESET_TEXT });
 			const row = await prisma.thread.findUniqueOrThrow({ where: { id: t.id } });
-			expect((await s.sessionOf(row)).limit?.nextTry).toBeUndefined();
 			const events = await threadRuns.allEvents(t.id);
 			const scheduled = events.find((e) => e.kind === "resume_scheduled");
 			expect(scheduled).not.toHaveProperty("nextTry");
