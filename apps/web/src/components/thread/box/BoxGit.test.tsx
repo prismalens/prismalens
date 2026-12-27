@@ -62,18 +62,33 @@ const contextOf = (w: Work) =>
 		},
 	}) as unknown as ThreadContext;
 
+/** A thread on several repositories, in the order given. */
+const severalOf = (works: Record<string, Work>) => {
+	const one = Object.entries(works).map(([name, w]) => {
+		const context = contextOf(w);
+		return { ...context.workspace?.repos[0], name };
+	});
+	const context = contextOf({ dirty: false, ahead: 0, gitHost: null });
+	return {
+		...context,
+		workspace: { ...context.workspace, layout: "multi", repos: one },
+	} as ThreadContext;
+};
+
 function Card({
 	w,
 	looked,
 	live,
+	context = contextOf(w),
 }: {
 	w: Work;
 	looked: boolean;
 	live: boolean;
+	context?: ThreadContext;
 }) {
 	const card = useDetailsCard({
 		threadId: "t1",
-		context: contextOf(w),
+		context,
 		workspace: null,
 		pulls: { pullRequests: [], statusEnabled: looked },
 		terminal: false,
@@ -170,6 +185,57 @@ describe("the box's Git button", () => {
 		expect(host.querySelector('[data-testid="dialog"]')?.textContent).toBe(
 			"commit",
 		);
+	});
+
+	it("offers Publish in the menu for a branch with no remote", async () => {
+		const host = await show({ dirty: false, ahead: null, gitHost: null });
+		expect((await menuItems(host)).map((i) => i.textContent)).toContain(
+			"Publish",
+		);
+	});
+
+	it("ticks the repository its steps are about, through a choice and a reorder", async () => {
+		const A: Work = { dirty: true, ahead: 2, gitHost: "github" };
+		const B: Work = { dirty: true, ahead: 0, gitHost: null };
+		const host = await show(A);
+		const draw = (works: Record<string, Work>) =>
+			act(async () => {
+				root?.render(
+					<Card w={A} looked live={false} context={severalOf(works)} />,
+				);
+			});
+		const names = async () =>
+			(await menuItems(host)).filter((i) =>
+				["A", "B"].includes(i.textContent ?? ""),
+			);
+		const ticks = (items: HTMLElement[]) =>
+			items.map((i) => [i.textContent, !!i.querySelector('[aria-label="On"]')]);
+		const shut = () =>
+			act(async () => {
+				document.activeElement?.dispatchEvent(
+					new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+				);
+			});
+
+		await draw({ A, B });
+		const first = await names();
+		expect(ticks(first)).toEqual([
+			["A", true],
+			["B", false],
+		]);
+		await act(async () => first[1]?.click());
+
+		expect(ticks(await names())).toEqual([
+			["A", false],
+			["B", true],
+		]);
+		await shut();
+
+		await draw({ B, A });
+		expect(ticks(await names())).toEqual([
+			["B", true],
+			["A", false],
+		]);
 	});
 
 	it("names no step while a turn runs, and the menu's steps wait", async () => {
