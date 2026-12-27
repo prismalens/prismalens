@@ -139,25 +139,65 @@ describe("Disconnect", () => {
 });
 
 describe("calls open at once", () => {
-	it("are 20 for one sign-in: one more is 429 while another app is served, and a place is free again when one ends", async () => {
-		const a = await connected(here);
-		const other = await connected(here, { name: "Other" });
+	/** A tool that counts its runs and keeps those begun while `keep` is on. */
+	function kept(name: string) {
 		const gives: (() => void)[] = [];
-		let hold = true;
-		addTool("many", "read", async () => {
-			if (hold) await new Promise<void>((done) => gives.push(done));
+		const tool = { gives, ran: 0, keep: true };
+		addTool(name, "read", async () => {
+			tool.ran++;
+			if (tool.keep) await new Promise<void>((done) => gives.push(done));
 			return {};
 		});
-		const open = Array.from({ length: 20 }, () => toolCall(here, a.access, "many"));
-		await vi.waitFor(() => expect(gives).toHaveLength(20), { timeout: 10_000 });
-		hold = false;
-		const over = await toolCall(here, a.access, "many");
-		expect([over.status, over.json.error]).toEqual([429, "slow_down"]);
+		return tool;
+	}
+
+	const twenty = async (access: string, tool: ReturnType<typeof kept>, name: string) => {
+		const calls = Array.from({ length: 20 }, () => toolCall(here, access, name));
+		await vi.waitFor(() => expect(tool.gives).toHaveLength(20), { timeout: 10_000 });
+		tool.keep = false;
+		return calls;
+	};
+
+	it("run 20 for one sign-in: one more waits its turn and runs when one ends, while another app is served", async () => {
+		const a = await connected(here);
+		const other = await connected(here, { name: "Other" });
+		const tool = kept("many");
+		const open = await twenty(a.access, tool, "many");
+		let answered = false;
+		const over = toolCall(here, a.access, "many").finally(() => {
+			answered = true;
+		});
 		expect((await toolCall(here, other.access, "many")).status).toBe(200);
-		gives[0]?.();
-		await Promise.race(open);
+		expect([answered, tool.ran]).toEqual([false, 21]);
+		tool.gives[0]?.();
+		expect((await over).status).toBe(200);
+		expect(tool.ran).toBe(22);
+		for (const give of tool.gives) give();
+		expect((await Promise.all(open)).map((r) => r.status)).toEqual(Array(20).fill(200));
+	});
+
+	it("answer 401 to one still waiting its turn when the sign-in ends, and never run it", async () => {
+		const a = await connected(here);
+		const tool = kept("many");
+		const open = await twenty(a.access, tool, "many");
+		const over = toolCall(here, a.access, "many");
+		await new Promise((done) => setTimeout(done, 500));
+		await disconnect(a.rowId);
+		expect((await over).status).toBe(401);
+		expect(tool.ran).toBe(20);
+		expect((await Promise.all(open)).map((r) => r.status)).toEqual(Array(20).fill(401));
+		for (const give of tool.gives) give();
+	});
+
+	it("do not count a wait: 20 held waits leave room for another call", async () => {
+		const a = await connected(here);
+		const waits = kept("pl_thread_wait");
+		const open = await twenty(a.access, waits, "pl_thread_wait");
+		const tool = kept("many");
+		tool.keep = false;
 		expect((await toolCall(here, a.access, "many")).status).toBe(200);
-		for (const give of gives) give();
+		expect(tool.ran).toBe(1);
+		for (const give of waits.gives) give();
 		expect((await Promise.all(open)).map((r) => r.status)).toEqual(Array(20).fill(200));
 	});
 });

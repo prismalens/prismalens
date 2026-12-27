@@ -16,7 +16,7 @@ import { PATHS, SCOPE, type SignInServer } from "./sign-in-server.js";
 const logger = new Logger({ context: "ToolClientDoor" });
 
 const REGISTRATIONS_PER_MINUTE = 20;
-/** Calls one sign-in may have open at once: a wait holds one for up to 50 seconds. */
+/** Calls of one sign-in answered at once; the next ones queue. A wait only listens, so it takes no place. */
 export const OPEN_CALLS_MAX = 20;
 const FORM_BYTES = 16 * 1024;
 const CALL_BYTES = 1024 * 1024;
@@ -47,6 +47,15 @@ export interface DoorOptions {
 	call(app: AppCall, request: Request): Promise<Response>;
 }
 
+interface OpenCall {
+	signInId: string;
+	cut: AbortController;
+	/** Holds one of the sign-in's places. */
+	placed: boolean;
+	/** Set while it queues. */
+	start?: () => void;
+}
+
 interface Answer {
 	status: number;
 	headers: Headers;
@@ -58,8 +67,8 @@ export class OutsideDoor {
 	private readonly registrations = new MinuteLimit(REGISTRATIONS_PER_MINUTE);
 	/** A connection keeps the program that opened it, so one look is enough. */
 	private readonly insides = new WeakMap<Socket, Promise<boolean>>();
-	/** Calls being answered, to end them with their sign-in. */
-	private readonly open = new Set<{ signInId: string; cut: AbortController }>();
+	/** Calls being answered or queued, oldest first, to end them with their sign-in. */
+	private readonly open = new Set<OpenCall>();
 	private readonly host: string;
 
 	constructor(private readonly o: DoorOptions) {
@@ -148,31 +157,53 @@ export class OutsideDoor {
 				"inside_agent",
 				"This runs inside a PrismaLens thread. Use the prismalens tools you already have.",
 			);
-		// Nothing between this count and the call joining it waits, so calls that arrive together can't all pass.
-		if (this.openOf(holder.signInId) >= OPEN_CALLS_MAX)
-			return deny(
-				res,
-				429,
-				"slow_down",
-				`At most ${OPEN_CALLS_MAX} calls may be open at once.`,
-			);
 		const cut = new AbortController();
-		const one = { signInId: holder.signInId, cut };
+		const one: OpenCall = { signInId: holder.signInId, cut, placed: false };
+		const request = webRequest(req, raw, res, cut);
 		this.open.add(one);
 		try {
-			const answer = await this.answer(app, webRequest(req, raw, res, cut));
+			if (!onlyWaits(raw)) await this.place(one);
+			const answer = cut.signal.aborted
+				? null
+				: await this.answer(app, request);
 			// Asked again with nothing after it that waits, so no answer leaves for an app that is off.
 			const still = answer && (await this.o.app(holder.signInId));
 			if (!still || cut.signal.aborted) return this.askToSignIn(res, true);
 			send(res, answer);
 		} finally {
 			this.open.delete(one);
+			if (one.placed) this.next(one.signInId);
 		}
 	}
 
-	private openOf(signInId: string): number {
+	/** Resolves when the call may run, or when it is ended first. */
+	private async place(one: OpenCall): Promise<void> {
+		// Nothing between this count and the place being taken waits, so calls that arrive together can't all pass.
+		if (this.placedOf(one.signInId) < OPEN_CALLS_MAX) {
+			one.placed = true;
+			return;
+		}
+		await new Promise<void>((resolve) => {
+			one.start = resolve;
+			one.cut.signal.addEventListener("abort", () => resolve(), { once: true });
+		});
+	}
+
+	/** Gives a freed place to the call that has queued longest. */
+	private next(signInId: string): void {
+		for (const one of this.open)
+			if (one.signInId === signInId && one.start && !one.cut.signal.aborted) {
+				one.placed = true;
+				one.start();
+				one.start = undefined;
+				return;
+			}
+	}
+
+	private placedOf(signInId: string): number {
 		let n = 0;
-		for (const one of this.open) if (one.signInId === signInId) n++;
+		for (const one of this.open)
+			if (one.signInId === signInId && one.placed) n++;
 		return n;
 	}
 
@@ -235,6 +266,21 @@ function isDirect(headers: IncomingHttpHeaders, host: string): boolean {
 const statusOf = (error: unknown): unknown =>
 	(error as { status?: unknown } | null)?.status;
 
+/** Whether every message in the body calls `pl_thread_wait`. */
+function onlyWaits(raw: Buffer): boolean {
+	const body = parsed(raw);
+	const messages = (Array.isArray(body) ? body : [body]) as ({
+		method?: unknown;
+		params?: { name?: unknown };
+	} | null)[];
+	return (
+		messages.length > 0 &&
+		messages.every(
+			(m) => m?.method === "tools/call" && m.params?.name === "pl_thread_wait",
+		)
+	);
+}
+
 function parsed(raw: Buffer): unknown {
 	try {
 		return JSON.parse(raw.toString("utf8"));
@@ -243,7 +289,6 @@ function parsed(raw: Buffer): unknown {
 	}
 }
 
-/** Null: longer than `max`. */
 /** How many times over its limit a body may be and still be read to its end. */
 const DROPPED_MAX = 8;
 
