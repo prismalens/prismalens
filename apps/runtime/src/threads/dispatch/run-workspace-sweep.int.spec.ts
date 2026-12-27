@@ -104,7 +104,12 @@ describe("sweepRunWorkspaces (#743)", () => {
 			`require('node:fs').appendFileSync(${JSON.stringify(pidFile)}, process.pid + ' '); setInterval(() => {}, 1000);`,
 		);
 		const command = `"${process.execPath}" "${hang}"`;
-		const settings = { ...DEFAULT_RUN_WORKSPACE_SETTINGS, teardown: { posix: command, windows: command } };
+		// The default rule keeps a workspace until its thread is resolved, so no teardown would run.
+		const settings = {
+			...DEFAULT_RUN_WORKSPACE_SETTINGS,
+			retention: { kind: "always-remove" } as const,
+			teardown: { posix: command, windows: command },
+		};
 		const quit = new AbortController();
 		setRunWorkspaceSource({
 			global: () => settings,
