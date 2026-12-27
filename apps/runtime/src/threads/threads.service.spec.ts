@@ -501,7 +501,7 @@ describe("ThreadsService (#1020)", () => {
 		const rows = await service().list({ repositoryId: REPO, limit: 10 });
 		expect(prisma.thread.findMany).toHaveBeenCalledWith(
 			expect.objectContaining({
-				where: { scheduleId: null, repositoryId: REPO },
+				where: { deleteAt: null, scheduleId: null, repositoryId: REPO },
 				take: 10,
 			}),
 		);

@@ -238,16 +238,21 @@ export class OutsideAdmission {
 			select: {
 				id: true,
 				title: true,
-				wakes: { where: { state: "pending" }, select: { kind: true } },
+				// What a Stop holds wakes nothing until the person resumes it.
+				wakes: {
+					where: { state: "pending", stoppedAt: null },
+					select: { kind: true },
+				},
 				cronJobs: {
 					where: {
+						stoppedAt: null,
 						OR: [{ nextAt: { not: null } }, { pendingSince: { not: null } }],
 					},
 					select: { id: true },
 				},
 				treeWaits: { select: { targetId: true } },
 				prSubscriptions: {
-					where: { state: { in: [...LIVE_SUB_STATES] } },
+					where: { state: { in: [...LIVE_SUB_STATES] }, stoppedAt: null },
 					select: { id: true },
 				},
 			},

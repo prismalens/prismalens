@@ -1,0 +1,23 @@
+{
+	"description": "The first turn holds until released and then the provider refuses it, and refuses the same message each time it is sent again.",
+	"agent": { "name": "opencode", "version": "1.18.30-fake" },
+	"turns": [
+		[
+			{ "waitForRelease": true },
+			{
+				"error": {
+					"code": -32603,
+					"message": "Provider refused request (400): bad message"
+				}
+			}
+		]
+	],
+	"followUp": [
+		{
+			"error": {
+				"code": -32603,
+				"message": "Provider refused request (400): bad message"
+			}
+		}
+	]
+}

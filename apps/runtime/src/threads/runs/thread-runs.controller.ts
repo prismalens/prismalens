@@ -12,6 +12,7 @@ import {
 import type { Router } from "@orpc/server";
 import type {
 	AnswerAskResult,
+	JobMessageContext,
 	LiveTurn,
 	RunChoice,
 	SendThreadMessageResult,
@@ -68,6 +69,7 @@ import {
 	DispatchService,
 	FollowUpRefused,
 	type FollowUpSession,
+	THREAD_DELETED,
 } from "../dispatch/dispatch.service.js";
 import { fromPerson } from "../dispatch/message-origin.js";
 import type { ItemWords } from "../queue/thread-queue.js";
@@ -908,9 +910,36 @@ export class ThreadRunsController {
 						input.id,
 						input.messageId,
 						{ kind: "person" },
+						input.keepWork,
 					);
 					if (!sent) throw errors.ALREADY_DELIVERED();
 					return { state: "next" as const };
+				},
+			),
+
+			// POST /threads/:id/messages/:messageId/again - Send one the agent may not have read (#1334).
+			sendMessageAgain: implement(threadRunsContract.sendMessageAgain).handler(
+				async ({ input, context, errors }) => {
+					requireOperate(context.request);
+					await this.mustExist(input.id);
+					const messageId = await this.dispatchService.sendAgain(
+						input.id,
+						input.messageId,
+					);
+					if (!messageId) throw errors.ALREADY_SETTLED();
+					await this.threadRunsService.personSpoke(input.id);
+					return { messageId };
+				},
+			),
+
+			// POST /threads/:id/messages/:messageId/dismiss - Take that one off the list (#1334).
+			dismissMessage: implement(threadRunsContract.dismissMessage).handler(
+				async ({ input, context, errors }) => {
+					requireOperate(context.request);
+					await this.mustExist(input.id);
+					if (!(await this.dispatchService.dismiss(input.id, input.messageId)))
+						throw errors.ALREADY_SETTLED();
+					return { state: "dismissed" as const };
 				},
 			),
 
@@ -923,6 +952,8 @@ export class ThreadRunsController {
 							message: `Thread ${input.id} not found`,
 						});
 					}
+					if (thread.deleteAt)
+						throw new ORPCError("CONFLICT", { message: THREAD_DELETED });
 					const refuse = () =>
 						new ORPCError("CONFLICT", {
 							message: "The run ended before your message reached it.",
@@ -1024,7 +1055,13 @@ export class ThreadRunsController {
 							message: "It is already running again.",
 						});
 					// Only a message with quotes or references passes one on.
-					const withContext = messageContext ? [messageContext] : [];
+					const withContext: [JobMessageContext?, { keepWork: true }?] =
+						input.keepWork
+							? [messageContext ?? undefined, { keepWork: true }]
+							: messageContext
+								? [messageContext]
+								: [];
+					// The kind rides with every send, retries included: the turn that receives it checks it.
 					const send = () =>
 						this.dispatchService
 							.sendMessage(

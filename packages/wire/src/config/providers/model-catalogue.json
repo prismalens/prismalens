@@ -4,6 +4,10 @@
 	"source": "https://models.dev/api.json",
 	"harnesses": {
 		"opencode": {
+			"naming": [
+				"opencode/deepseek-v4.1-flash-free",
+				"opencode/hy4-flash-free"
+			],
 			"models": [
 				{
 					"id": "opencode/amazon-ergo-1.0",
@@ -176,7 +180,6 @@
 					"id": "opencode/deepseek-v4.1-flash-free",
 					"name": "DeepSeek V4.1 Flash 1214 Free",
 					"status": "current",
-					"training": true,
 					"maker": "deepseek"
 				},
 				{
@@ -559,7 +562,6 @@
 					"id": "opencode/hy4-flash-free",
 					"name": "Hy4 flash Free",
 					"status": "current",
-					"training": true,
 					"maker": "tencent"
 				},
 				{
@@ -985,6 +987,7 @@
 			]
 		},
 		"claude-code": {
+			"naming": ["claude-haiku-5-5"],
 			"models": [
 				{
 					"id": "claude-fable-5",
@@ -1085,6 +1088,7 @@
 			]
 		},
 		"codex": {
+			"naming": ["gpt-6-luna"],
 			"models": [
 				{
 					"id": "gpt-5.1",

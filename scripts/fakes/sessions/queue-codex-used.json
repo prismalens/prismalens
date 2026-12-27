@@ -1,0 +1,66 @@
+{
+	"description": "Codex finishes a model request after what was sent, and says nothing new while the test decides.",
+	"agent": {
+		"name": "codex-acp",
+		"version": "2.12.1-fake"
+	},
+	"modes": {
+		"currentModeId": "read-only",
+		"availableModes": [
+			{
+				"id": "read-only",
+				"name": "read-only"
+			},
+			{
+				"id": "workspace-write",
+				"name": "workspace-write"
+			},
+			{
+				"id": "agent",
+				"name": "agent"
+			},
+			{
+				"id": "agent-full-access",
+				"name": "agent-full-access"
+			}
+		]
+	},
+	"turns": [
+		[
+			{
+				"update": {
+					"sessionUpdate": "tool_call",
+					"toolCallId": "call_1",
+					"title": "run",
+					"kind": "execute",
+					"status": "in_progress",
+					"rawInput": {
+						"command": "sleep 30"
+					}
+				}
+			},
+			{
+				"waitForRelease": true
+			},
+			{
+				"update": {
+					"sessionUpdate": "usage_update",
+					"used": 1200,
+					"size": 200000
+				}
+			},
+			{
+				"delayMs": 60000,
+				"cancellable": true
+			},
+			{
+				"say": "Done."
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "Answered."
+		}
+	]
+}
