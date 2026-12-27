@@ -66,15 +66,15 @@ async function hasGit(dir: string, b: Budget): Promise<boolean> {
 	}
 }
 
-/** True when `dir` or a folder above it holds a `.git`, so a pick here adds as a Repo. */
-async function inRepo(dir: string, b: Budget): Promise<boolean> {
+/** `dir` or the nearest folder above it that holds a `.git`, so a pick here adds as a Repo. */
+async function repoRoot(dir: string, b: Budget): Promise<string | null> {
 	for (let at = dir, n = 0; n < 64; n++) {
-		if (await hasGit(at, b)) return true;
+		if (await hasGit(at, b)) return at;
 		const up = dirname(at);
-		if (up === at) return false;
+		if (up === at) return null;
 		at = up;
 	}
-	return false;
+	return null;
 }
 
 function failed(path: string, e: unknown): BrowseFoldersResult {
@@ -133,7 +133,7 @@ export async function browseFolders(
 	const b: Budget = { deadline: clock.now() + (opts.readMs ?? FOLDER_READ_MS) };
 	const entries: FolderEntry[] = [];
 	let truncated = false;
-	let git = false;
+	let root: string | null = null;
 	let dir: Dir | undefined;
 	try {
 		const st = await timed(() => lstat(path), b);
@@ -164,7 +164,7 @@ export async function browseFolders(
 		}
 		try {
 			for (const e of entries) e.git = await hasGit(e.path, b);
-			git = await inRepo(path, b);
+			root = await repoRoot(path, b);
 		} catch {
 			truncated = true;
 		}
@@ -196,7 +196,8 @@ export async function browseFolders(
 		ok: true,
 		path,
 		parent: parent === path ? null : parent,
-		git,
+		git: !!root,
+		...(root && root !== path ? { root } : {}),
 		entries,
 		truncated,
 	};

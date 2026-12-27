@@ -29,6 +29,7 @@ export function MenuRow({
 	const why = e.disabled && e.why;
 	return (
 		<>
+			{e.mark}
 			{e.icon && (
 				<e.icon
 					aria-hidden
