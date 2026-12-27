@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	MIGRATIONS_DIR_ENV,
-	migrationDirCandidates,
 	readShippedMigrations,
 	resolveMigrationsDir,
 } from "./migration-source.js";
@@ -32,11 +31,14 @@ afterEach(() => {
 });
 
 describe("resolveMigrationsDir", () => {
-	it("finds the SQL that ships with the package, without a workspace root", () => {
-		// The same relative walk works from src/ and from dist/src/ because
-		// `rootDir: "."` makes dist mirror the package root.
+	it("finds the lineage in its own folder when run from source", () => {
 		const dir = resolveMigrationsDir();
-		expect(dir).toBe(migrationDirCandidates()[0]);
+		expect(dir).toBe(
+			resolve(
+				import.meta.dirname,
+				"../../../../../packages/@prismalens/database/prisma/sqlite/schema",
+			),
+		);
 		expect(readShippedMigrations(dir).map((m) => m.name)).toContain(
 			"20261212000000_baseline_060",
 		);
