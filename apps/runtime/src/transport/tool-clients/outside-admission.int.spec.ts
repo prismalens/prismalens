@@ -18,7 +18,7 @@ import {
 } from "vitest";
 import { DispatchService } from "../../threads/dispatch/dispatch.service.js";
 import { ThreadRunsService } from "../../threads/runs/thread-runs.service.js";
-import { OutsideAdmission } from "./outside-admission.service.js";
+import { OutsideAppsService } from "./outside-apps.service.js";
 import {
 	activityOf,
 	asNew,
@@ -348,19 +348,19 @@ describe("a thread's stored level", () => {
 	);
 });
 
-describe("finished requests past their age", () => {
-	it("keeps the newest of an app and a thread that is still there, which is what its limit reaches by", async () => {
+describe("a finished request", () => {
+	it("still answers for its key 31 days later", async () => {
 		const threadId = await restingThread();
-		await sendAs(app, threadId, {}, randomUUID());
-		const request = await prisma.toolClientRequest.findFirstOrThrow({ where: { targetId: threadId } });
-		const long = new Date(0);
-		await prisma.toolClientRequest.update({ where: { id: request.id }, data: { createdAt: long, finishedAt: long } });
-		await prisma.toolClientRequest.create({
-			data: { ...request, id: randomUUID(), key: randomUUID(), createdAt: new Date(1), finishedAt: long },
-		});
+		const key = randomUUID();
+		await sendAs(app, threadId, {}, key);
+		const first = await prisma.toolClientRequest.findFirstOrThrow({ where: { key } });
+		const long = new Date(Date.now() - 31 * 86_400_000);
+		await prisma.toolClientRequest.update({ where: { id: first.id }, data: { createdAt: long, finishedAt: long } });
+		await prisma.toolClientRequest.create({ data: { ...first, id: randomUUID(), key: randomUUID() } });
 		await prisma.thread.update({ where: { id: threadId }, data: { status: "completed" } });
-		await resolved<OutsideAdmission>(OutsideAdmission).prune();
-		const left = await prisma.toolClientRequest.findMany({ where: { targetId: threadId }, select: { createdAt: true } });
-		expect(left).toEqual([{ createdAt: new Date(1) }]);
+		const apps = resolved<OutsideAppsService>(OutsideAppsService) as unknown as { tidy(): Promise<void> };
+		await apps.tidy();
+		await sendAs(app, threadId, {}, key);
+		expect((await prisma.toolClientRequest.findFirstOrThrow({ where: { key } })).id).toBe(first.id);
 	});
 });

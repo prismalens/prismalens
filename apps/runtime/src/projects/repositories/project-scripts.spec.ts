@@ -5,9 +5,6 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-	PROJECT_SCRIPT_COMMAND_MAX,
-	PROJECT_SCRIPT_NAME_MAX,
-	PROJECT_SCRIPTS_MAX,
 } from "@prismalens/wire";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -108,15 +105,13 @@ const write = (metadata: string, edit: Parameters<typeof writeScripts>[1]) => {
 };
 
 describe("stored scripts validation and metadata merge (#1176)", () => {
-	it("skips invalid entries: name limits, command limits, empty and control characters", () => {
+	it("skips invalid entries: empty, with control characters or without a text id", () => {
 		const metadata = JSON.stringify({
 			otherKey: "preserved",
 			scripts: [
 				{ id: "s1", name: "valid", command: "pnpm test" },
 				{ id: "s2", name: "", command: "pnpm test" },
-				{ id: "s3", name: "a".repeat(PROJECT_SCRIPT_NAME_MAX + 1), command: "pnpm test" },
 				{ id: "s4", name: "valid2", command: "" },
-				{ id: "s5", name: "valid3", command: "a".repeat(PROJECT_SCRIPT_COMMAND_MAX + 1) },
 				{ id: "s6", name: "has-newline", command: "echo 1\necho 2" },
 				{ id: "s7", name: "has-control", command: "echo \u0007" },
 				{ id: 123, name: "bad-id", command: "pnpm test" },
@@ -146,18 +141,17 @@ describe("stored scripts validation and metadata merge (#1176)", () => {
 			expect(storedScripts({ metadata })).toEqual([]);
 	});
 
-	it("caps stored scripts to PROJECT_SCRIPTS_MAX (50)", () => {
+	it("reads every stored script, past 50 and however long", () => {
 		const many = Array.from({ length: 60 }, (_, i) => ({
 			id: `s-${i}`,
-			name: `script-${i}`,
-			command: `echo ${i}`,
+			name: "n".repeat(200),
+			command: "c".repeat(10_000),
 		}));
 		const scripts = storedScripts({
 			metadata: JSON.stringify({ scripts: many }),
 		});
-		expect(scripts).toHaveLength(PROJECT_SCRIPTS_MAX);
-		expect(scripts[0]?.name).toBe("script-0");
-		expect(scripts[49]?.name).toBe("script-49");
+		expect(scripts.map((s) => s.id)).toEqual(many.map((s) => s.id));
+		expect(scripts[59]?.command).toBe("c".repeat(10_000));
 	});
 
 	it("writeScripts adds a script, generating id, preserving other metadata keys", () => {
@@ -463,10 +457,10 @@ describe("editing the saved commands", () => {
 		]);
 	});
 
-	it("refuses to make a script of it on a full list, and still takes a text change", () => {
+	it("makes a script of it past 50, and adds one more", () => {
 		const full = {
 			metadata: json({
-				scripts: Array.from({ length: PROJECT_SCRIPTS_MAX }, (_, i) => ({
+				scripts: Array.from({ length: 50 }, (_, i) => ({
 					id: `s${i}`,
 					name: "n",
 					command: "c",
@@ -475,7 +469,10 @@ describe("editing the saved commands", () => {
 			overrides: null,
 		};
 
-		expect(writeScripts(full, { ...setup, name: "Install" })).toBeNull();
+		const made = writeScripts(full, { ...setup, name: "Install" });
+		expect(JSON.parse(made?.metadata ?? "").scripts).toHaveLength(51);
+		const added = writeScripts(full, { op: "add", name: "build", command: "pnpm build" });
+		expect(JSON.parse(added?.metadata ?? "").scripts).toHaveLength(51);
 		expect(JSON.parse(writeScripts(full, setup)?.overrides ?? "")).toEqual({
 			setup: { posix: "pnpm i", windows: "pnpm i" },
 		});
