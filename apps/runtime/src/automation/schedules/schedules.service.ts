@@ -14,7 +14,6 @@ import {
 import {
 	AccessLevelSchema,
 	type AllowedAsk,
-	type BuiltInJob,
 	type CanonicalEvent,
 	isWorkflowLive,
 	LIVE_WORKFLOW_STATUSES,
