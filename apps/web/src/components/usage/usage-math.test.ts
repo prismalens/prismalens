@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+	agentGap,
 	agentName,
 	bucketLabel,
 	cacheHitRate,
@@ -11,6 +12,7 @@ import {
 	costTotal,
 	countOf,
 	formatCost,
+	formatCostTotal,
 	formatEstimate,
 	formatShare,
 	formatTokens,
@@ -66,6 +68,37 @@ describe("usage-math", () => {
 		expect(costTotal({ ...cost, amount: null, estimate: null })).toBeNull();
 		expect(costTotal({ ...cost, amount: 0, estimate: null })).toBe(0);
 		expect(costlessTurns(cost)).toBe(2);
+	});
+
+	it("costTotal rounds each to a cent before adding when both are at least a cent, and adds a smaller one as it is", () => {
+		const of = (amount: number | null, estimate: number | null) => ({
+			amount,
+			estimate,
+			currency: "USD",
+			unpricedTurns: 0,
+			estimatedTurns: 0,
+		});
+		expect(costTotal(of(28.174, 2.444))).toBe(30.61);
+		expect(costTotal(of(0.004, 2.444))).toBe(0.004 + 2.444);
+		expect(costTotal(of(2.444, 0.004))).toBe(2.444 + 0.004);
+	});
+
+	it("formatCostTotal reads Unpriced with neither, and marks ≈ only with an estimate", () => {
+		const of = (amount: number | null, estimate: number | null) => ({
+			amount,
+			estimate,
+			currency: "USD",
+			unpricedTurns: 0,
+			estimatedTurns: 0,
+		});
+		expect(formatCostTotal(of(null, null))).toBe("Unpriced");
+		expect(formatCostTotal(of(4, null))).toBe("$4.00");
+		expect(formatCostTotal(of(4, 2))).toBe("≈ $6.00");
+		expect(formatCostTotal(of(null, 6))).toBe("≈ $6.00");
+	});
+
+	it("agentGap says Codex reports no cost or limits", () => {
+		expect(agentGap("codex")).toBe("Reports no cost or limits");
 	});
 
 	it("share and formatShare compute and format proportions", () => {

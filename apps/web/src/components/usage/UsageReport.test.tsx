@@ -10,6 +10,7 @@ import { formatDate } from "@/lib/format-time";
 import { renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
 import { UsageReport } from "./UsageReport";
+import { bucketLabel } from "./usage-math";
 
 vi.mock("@/lib/api/orpc-client", () => ({
 	orpc: {
@@ -95,24 +96,42 @@ const find = (testId: string) =>
 	document.body.querySelector(`[data-testid="${testId}"]`);
 const text = (testId: string) => find(testId)?.textContent;
 
+const tipOf = async (el: Element | null | undefined) => {
+	const target = el as HTMLElement;
+	await act(async () => target.focus());
+	const tip = document.body.querySelector('[role="tooltip"]')?.textContent;
+	await act(async () => target.blur());
+	return tip;
+};
+const sources = (el: Element | null | undefined) =>
+	[...(el?.querySelectorAll("[data-cost-source]") ?? [])].map((swatch) =>
+		swatch.getAttribute("data-cost-source"),
+	);
+const about = () =>
+	document.body.querySelector<HTMLButtonElement>(
+		'button[aria-label="About the api estimate"]',
+	);
+const withModel = (model: string, b: UsageBucket): UsageSummary => ({
+	...summary([]),
+	models: [{ ...b, model, agent: "opencode", days: [] }],
+});
+
 describe("UsageReport's model card (#1180)", () => {
-	const withModel = (model: string, b: UsageBucket): UsageSummary => ({
-		...summary([]),
-		models: [{ ...b, model, agent: "opencode", days: [] }],
-	});
 	const figures = () =>
 		[...(card()?.querySelectorAll("dl > div") ?? [])]
 			.slice(0, -6)
-			.map((row) => row.textContent);
+			.map((row) => [row.textContent, sources(row)]);
+	const chartName = () =>
+		card()?.querySelector("figure")?.getAttribute("aria-label");
 
-	it("shows the model's costs, per million on both kinds, as the newest summary has them, and closes once the row is gone", async () => {
+	it("shows the model's costs by source with their swatches, per million on both, as the newest summary has them, and closes once the row is gone", async () => {
 		const app = await renderWithApp(
 			view(withModel("m", priced({ amount: 4 }, 2_000_000))),
 		);
 		await open();
 		expect(figures()).toEqual([
-			"Cost, estimate$4.00",
-			"Per million tokens$2.00",
+			["Reported cost$4.00", ["reported"]],
+			["Per million tokens$2.00", []],
 		]);
 		await app.rerender(
 			view(
@@ -123,8 +142,8 @@ describe("UsageReport's model card (#1180)", () => {
 			),
 		);
 		expect(figures()).toEqual([
-			"API estimate≈ $12.34",
-			"Per million tokens≈ $6.17",
+			["API estimate≈ $12.34", ["estimated"]],
+			["Per million tokens≈ $6.17", []],
 		]);
 		await app.rerender(
 			view(
@@ -135,12 +154,45 @@ describe("UsageReport's model card (#1180)", () => {
 			),
 		);
 		expect(figures()).toEqual([
-			"Cost, estimate$4.00",
-			"API estimate≈ $2.00",
-			"Per million tokens≈ $3.00",
+			["Reported cost$4.00", ["reported"]],
+			["API estimate≈ $2.00", ["estimated"]],
+			["Per million tokens≈ $3.00", []],
+		]);
+		await app.rerender(view(withModel("m", priced({}))));
+		expect(figures()).toEqual([
+			["CostUnpriced", []],
+			["Per million tokensUnpriced", []],
 		]);
 		await app.rerender(view(withModel("other", priced({ amount: 1 }))));
 		expect(card()).toBeNull();
+		await app.unmount();
+	});
+
+	it.each([
+		["cost", { amount: 4 }, "Cost over time for m"],
+		["tokens", { amount: 4 }, "Tokens over time for m"],
+		["cost", {}, "Tokens over time for m"],
+		["tokens", {}, "Tokens over time for m"],
+	] as const)(
+		"opened from the %s tab with cost %o, names its chart %s",
+		async (measure, cost, name) => {
+			const app = await renderWithApp(
+				view(withModel("m", priced(cost)), measure),
+			);
+			await open();
+			expect(chartName()).toBe(name);
+			await app.unmount();
+		},
+	);
+
+	it.each([
+		[{ estimate: 2, estimatedTurns: 1, unpricedTurns: 2 }, "Change price"],
+		[{ amount: 4, unpricedTurns: 1, estimatedTurns: 0 }, "Set a price"],
+		[{ unpricedTurns: 1, estimatedTurns: 0 }, "Set a price"],
+	])("with cost %o, the price button says %s", async (cost, words) => {
+		const app = await renderWithApp(view(withModel("m", priced(cost))));
+		await open();
+		expect(text("price-offer")).toBe(words);
 		await app.unmount();
 	});
 });
@@ -153,49 +205,46 @@ describe("UsageReport's estimate", () => {
 		],
 		[undefined, "Estimated at list prices, not a bill"],
 	])(
-		"says on the total and on the row that prices read at %s are list prices, not a bill",
+		"says on an all-estimated total, its row and the button beside the key, not on the key, that prices read at %s are list prices",
 		async (pricesFrom, words) => {
 			const s = summary([{ model: "m", estimate: 2.44 }]);
 			const app = await renderWithApp(
 				view({ ...s, totals: bucket(2.44), pricesFrom }, "cost"),
 			);
-			const tipOf = async (testId: string) => {
-				const el = document.body.querySelector<HTMLElement>(
-					`[data-testid="${testId}"]`,
-				);
-				await act(async () => el?.focus());
-				const tip =
-					document.body.querySelector('[role="tooltip"]')?.textContent;
-				await act(async () => el?.blur());
-				return [el?.textContent, tip];
-			};
-			expect(await tipOf("usage-headline")).toEqual(["≈ $2.44", words]);
-			expect(await tipOf("usage-api-estimate")).toEqual([
-				"API estimate",
-				words,
-			]);
-			expect(await tipOf("usage-row-estimate")).toEqual(["≈ $2.44", words]);
+			expect(text("usage-headline")).toBe("≈ $2.44");
+			expect(await tipOf(find("usage-headline"))).toBe(words);
+			expect(text("usage-row-cost")).toBe("≈ $2.44");
+			expect(await tipOf(find("usage-row-cost"))).toBe(words);
+			expect(text("usage-api-estimate")).toBe("API estimate");
+			expect(await tipOf(find("usage-api-estimate"))).toBeUndefined();
+			const popover = () =>
+				document.body.querySelector('[data-float="pop"]')?.textContent;
+			await waitForUi(() =>
+				expect(about()?.getAttribute("aria-haspopup")).toBe("dialog"),
+			);
+			expect(popover()).toBeUndefined();
+			await act(async () => about()?.click());
+			await waitForUi(() => expect(popover()).toBe(words));
 			await app.unmount();
 		},
 	);
 
-	it("adds reported and estimated into the headline, names each beside it, and counts only the turns with neither", async () => {
-		const at = (cost: Cost) =>
-			view({ ...summary([]), totals: priced(cost) }, "cost");
+	it("adds reported and estimated into the headline with ≈ only for an estimate, names each beside it, and counts only the turns with neither", async () => {
+		const at = (cost: Cost, measure: "tokens" | "cost" = "cost") =>
+			view({ ...summary([]), totals: priced(cost) }, measure);
 		const shown = () => [
 			text("usage-headline"),
 			text("usage-reported"),
 			text("usage-api-estimate"),
 			text("usage-unpriced"),
 		];
-		const app = await renderWithApp(
-			at({
-				amount: 28.17,
-				estimate: 2.44,
-				unpricedTurns: 5,
-				estimatedTurns: 3,
-			}),
-		);
+		const mixed = {
+			amount: 28.17,
+			estimate: 2.44,
+			unpricedTurns: 5,
+			estimatedTurns: 3,
+		};
+		const app = await renderWithApp(at(mixed));
 		expect(shown()).toEqual([
 			"≈ $30.61",
 			"$28.17 reported",
@@ -205,7 +254,8 @@ describe("UsageReport's estimate", () => {
 		await app.rerender(
 			at({ amount: 1.5, unpricedTurns: 0, estimatedTurns: 0 }),
 		);
-		expect(shown()).toEqual(["≈ $1.50", undefined, undefined, undefined]);
+		expect(shown()).toEqual(["$1.50", "reported", undefined, undefined]);
+		expect(about()).toBeNull();
 		await app.rerender(
 			at({ estimate: 2.44, unpricedTurns: 3, estimatedTurns: 3 }),
 		);
@@ -217,54 +267,61 @@ describe("UsageReport's estimate", () => {
 			undefined,
 			"1 turn unpriced",
 		]);
+		await app.rerender(at(mixed, "tokens"));
+		expect(shown()).toEqual(["15", undefined, undefined, undefined]);
 		await app.unmount();
 	});
 });
 
 describe("UsageReport's breakdown", () => {
-	it("shares out the combined cost and shows each kind a row has", async () => {
+	it("shows one combined cost a row under Cost, with its share, a swatch for each source, reported first, and a hint naming them", async () => {
 		const row = (model: string, cost: Cost) => ({
 			...priced(cost),
 			model,
 			agent: "opencode",
 			days: [],
 		});
-		const cells = () =>
-			[
-				...document.body.querySelectorAll(
-					'[data-testid="usage-breakdown-model"] tbody tr',
-				),
-			].map((tr) =>
-				[...tr.querySelectorAll("td")].slice(2).map((td) => td.textContent),
-			);
 		const app = await renderWithApp(
 			view(
 				{
 					...summary([]),
-					totals: priced({ amount: 1, estimate: 7, estimatedTurns: 2 }),
+					totals: priced({ amount: 3, estimate: 5, estimatedTurns: 2 }),
 					models: [
 						row("both", { amount: 1, estimate: 1, estimatedTurns: 1 }),
-						row("estimated", { estimate: 6, estimatedTurns: 1 }),
+						row("reported", { amount: 2 }),
+						row("estimated", { estimate: 4, estimatedTurns: 1 }),
+						row("neither", {}),
 					],
 				},
 				"cost",
 			),
 		);
-		expect(cells()).toEqual([
-			["25%", "$1.00≈ $1.00"],
-			["75%", "≈ $6.00"],
-		]);
-		await app.rerender(
-			view(
-				{
-					...summary([]),
-					totals: priced({ estimate: 6, estimatedTurns: 1 }),
-					models: [row("estimated", { estimate: 6, estimatedTurns: 1 })],
-				},
-				"cost",
+		const table = find("usage-breakdown-model");
+		const rows = [...(table?.querySelectorAll("tbody tr") ?? [])];
+		const cost = (i: number) => rows[i]?.querySelectorAll("td")[3];
+		const figure = (i: number) =>
+			cost(i)?.querySelector('[data-testid="usage-row-cost"]');
+		expect(
+			[...(table?.querySelectorAll("thead th") ?? [])].map(
+				(th) => th.textContent,
 			),
+		).toEqual(["Model", "Tokens", "Share", "Cost"]);
+		expect(
+			rows.map((tr, i) => [
+				tr.querySelectorAll("td")[2]?.textContent,
+				cost(i)?.textContent,
+				sources(cost(i)),
+			]),
+		).toEqual([
+			["25%", "≈ $2.00", ["reported", "estimated"]],
+			["25%", "$2.00", ["reported"]],
+			["50%", "≈ $4.00", ["estimated"]],
+			["0%", "Unpriced", []],
+		]);
+		expect(await tipOf(figure(0))).toBe(
+			"$1.00 reported, ≈ $1.00 API estimate",
 		);
-		expect(cells()).toEqual([["100%", "≈ $6.00"]]);
+		expect(await tipOf(figure(1))).toBe("As the agents reported it");
 		await app.unmount();
 	});
 });
@@ -309,7 +366,18 @@ describe("UsageReport's cost chart", () => {
 		await app.unmount();
 	});
 
-	it("lists in a day's tooltip only the costs it has, each with its swatch", async () => {
+	it.each([
+		["day", "Cost per day"],
+		["hour", "Cost per hour"],
+	] as const)("labels a chart by the %s as %s", async (step, name) => {
+		const app = await renderWithApp(view({ ...summary([]), step }, "cost"));
+		expect(
+			document.body.querySelector("figure")?.getAttribute("aria-label"),
+		).toBe(name);
+		await app.unmount();
+	});
+
+	it("lists in a day's tooltip only the costs it has, each with its swatch, and the day's total beside the date when it has both", async () => {
 		const app = await renderWithApp(
 			chart([
 				day("2026-11-20", { amount: 5, estimate: 0.4, estimatedTurns: 1 }),
@@ -334,8 +402,15 @@ describe("UsageReport's cost chart", () => {
 						.querySelector("[data-cost-source]")
 						?.getAttribute("data-cost-source") ?? null,
 				]);
-		const shows = (expected: (string | null)[][]) =>
-			waitForUi(() => expect(lines()).toEqual(expected));
+		const head = () =>
+			document.body.querySelector(
+				".recharts-tooltip-wrapper .floating > div",
+			)?.textContent;
+		const date = (d: string) => bucketLabel(d, "day");
+		const shows = (first: string, expected: (string | null)[][]) =>
+			waitForUi(() =>
+				expect([head(), lines()]).toEqual([first, expected]),
+			);
 		const next = () =>
 			act(async () => {
 				surface?.dispatchEvent(
@@ -343,16 +418,16 @@ describe("UsageReport's cost chart", () => {
 				);
 			});
 		await act(async () => surface?.focus());
-		await shows([
+		await shows(`${date("2026-11-20")}≈ $5.40`, [
 			["$5.00 reported", "reported"],
 			["≈ $0.40 API estimate", "estimated"],
 		]);
 		await next();
-		await shows([["Nothing reported", null]]);
+		await shows(date("2026-11-21"), [["Nothing reported", null]]);
 		await next();
-		await shows([["$3.00 reported", "reported"]]);
+		await shows(date("2026-11-22"), [["$3.00 reported", "reported"]]);
 		await next();
-		await shows([["≈ $2.00 API estimate", "estimated"]]);
+		await shows(date("2026-11-23"), [["≈ $2.00 API estimate", "estimated"]]);
 		await app.unmount();
 	});
 });
