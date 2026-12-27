@@ -21,12 +21,7 @@ import {
 	Wallet,
 } from "lucide-react";
 import { type CSSProperties, useState } from "react";
-import {
-	MARK_SIZE,
-	type MarkSize,
-	PROJECT_LETTER,
-	SIGN_SIZE,
-} from "@/components/shared/mark-size";
+import { SIGN_SIZE, type SignSize } from "@/components/shared/mark-size";
 import { cn } from "@/lib/utils";
 
 export const SIGN_ICON: Record<SignIcon, LucideIcon> = {
@@ -67,7 +62,7 @@ export type MarkProps = {
 	iconUrl?: string | null;
 	/** What was chosen for it; without one it is its logo, else its letter on a plain tile. */
 	sign?: ProjectSign | null;
-	size: MarkSize;
+	size: SignSize;
 	/** Its folder can't be reached. A logo is never faded. */
 	dim?: boolean;
 };
@@ -85,11 +80,10 @@ export function ProjectMarkView({
 	// A picture the person chose is theirs, so "Images from the git host" doesn't hide it.
 	const show =
 		(images || sign?.kind === "picture") && !!iconUrl && failed !== iconUrl;
-	const { icon, emoji } = SIGN_SIZE[size];
+	const { box: tile, icon, emoji } = SIGN_SIZE[size];
 	const box = cn(
 		"flex shrink-0 select-none items-center justify-center overflow-hidden leading-none",
-		MARK_SIZE[size],
-		PROJECT_LETTER[size],
+		tile,
 	);
 	if (show)
 		return (

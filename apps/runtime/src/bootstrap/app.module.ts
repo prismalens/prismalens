@@ -41,7 +41,13 @@ function staticModule(): DynamicModule[] {
 	return [
 		ServeStaticModule.forRoot({
 			rootPath,
-			exclude: ["/api", "/api/*path", "/orpc/*path", "/health"],
+			exclude: [
+				"/api",
+				"/api/*path",
+				"/orpc/*path",
+				"/health",
+				"/health/*path",
+			],
 			// Bundle files are named by their hash: a revisit on a slow link asks for none of them.
 			serveStaticOptions: {
 				setHeaders: (res, path) => {

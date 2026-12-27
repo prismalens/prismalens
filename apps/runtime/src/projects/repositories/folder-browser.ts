@@ -77,6 +77,14 @@ async function repoRoot(dir: string, b: Budget): Promise<string | null> {
 	return null;
 }
 
+/** A folder above `path` is a link; without one, the disk only spells the same folder differently. */
+async function throughLink(path: string, b: Budget): Promise<boolean> {
+	for (let at = dirname(path); at !== dirname(at); at = dirname(at)) {
+		if ((await timed(() => lstat(at), b)).isSymbolicLink()) return true;
+	}
+	return false;
+}
+
 function failed(path: string, e: unknown): BrowseFoldersResult {
 	if (e instanceof ReadTimeout) return { ok: false, path, error: "timeout" };
 	if (e instanceof Busy) return { ok: false, path, error: "busy" };
@@ -125,7 +133,7 @@ export async function browseFolders(
 				: typed;
 	if (!isAbsolute(expanded))
 		return { ok: false, path: typed, error: "not-absolute" };
-	const path = resolve(expanded);
+	let path = resolve(expanded);
 	if (outstanding >= (opts.maxReads ?? MAX_READS))
 		return { ok: false, path, error: "busy" };
 	outstanding++;
@@ -141,7 +149,10 @@ export async function browseFolders(
 			return { ok: false, path, error: "not-folder" };
 		// A linked parent would list somewhere else under this name (#1020).
 		const real = await timed(() => realpath(path), b);
-		if (!sameAsDisk(path, real)) return { ok: false, path, error: "link" };
+		if (!sameAsDisk(path, real)) {
+			if (await throughLink(path, b)) return { ok: false, path, error: "link" };
+			path = real;
+		}
 		const open = await timed(async () => {
 			dir = await opendir(path);
 			return dir;

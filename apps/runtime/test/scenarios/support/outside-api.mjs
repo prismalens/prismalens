@@ -46,4 +46,4 @@ process.on("message", async (message) => {
 	}
 });
 
-await built("main.js");
+await built("bootstrap/main.js");

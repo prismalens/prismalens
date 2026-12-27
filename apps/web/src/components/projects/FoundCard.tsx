@@ -222,7 +222,7 @@ export function FoundCard({
 										: { kind: "letter", tone: f?.sign?.tone ?? tone }
 								}
 								images={false}
-								size="title"
+								size="list"
 							/>
 						)}
 					</span>

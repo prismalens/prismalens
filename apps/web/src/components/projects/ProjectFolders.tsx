@@ -264,6 +264,7 @@ function FolderRow({
 	const remote = f.place?.remote;
 	const reading = !f.place || f.place.state === "unknown";
 	const barred = !lost && !quiet && access ? ACCESS_WORD[access.state] : null;
+	const signIn = !!barred && access?.state === "signed-out" && host;
 	const word = lost
 		? LOST[lost].word
 		: quiet
@@ -308,7 +309,10 @@ function FolderRow({
 		<>
 			<Surface id="projectFolder.row" ctx={ctx}>
 				<div
-					className="flex min-h-14 items-center gap-3 py-1.5 pr-3 pl-3.5 hover:bg-row-hover"
+					className={cn(
+						"flex min-h-14 items-center gap-3 py-1.5 pr-3 pl-3.5 hover:bg-row-hover",
+						signIn && "max-md:flex-wrap",
+					)}
 					data-testid="project-repository"
 				>
 					<Hint
@@ -401,8 +405,11 @@ function FolderRow({
 					{lost && edit && local && (
 						<FindFolder id={p.id} memberId={m?.id} name={f.name} />
 					)}
-					{barred && access?.state === "signed-out" && host && (
-						<SignIn access={access} onEnd={onAccess} />
+					{signIn && access && (
+						// Where the command itself shows, a phone's row has no room for it beside the name.
+						<span className="flex min-w-0 max-md:order-last max-md:basis-full max-md:pl-8">
+							<SignIn access={access} onEnd={onAccess} />
+						</span>
 					)}
 					{quiet && !lost && edit && m && (
 						<Button

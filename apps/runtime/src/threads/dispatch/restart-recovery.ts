@@ -41,7 +41,7 @@ export function notResumedReason(i: RecoveryInput): string | null {
 		return `PrismaLens stopped again during each of the last ${RESTART_ATTEMPT_CAP} resumes of this run, so it stopped trying.`;
 	const off = i.now.getTime() - i.lastActivityAt.getTime();
 	if (off > RESUME_WITHIN_MS)
-		return `PrismaLens was off for ${span(off)}, and a run resumes on its own only within a day of stopping. What it was checking may have moved on.`;
+		return `PrismaLens was off for ${span(off)}; a run resumes only within a day.`;
 	if (i.preflight) return i.preflight;
 	return null;
 }

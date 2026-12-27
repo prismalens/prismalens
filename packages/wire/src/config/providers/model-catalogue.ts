@@ -5,8 +5,8 @@
  * The model catalogue (#639): which model ids prismalens knows per harness, as
  * data, with no fetch: a bundled file ships with every
  * release, an operator's copy may replace it, `updatedAt` inside the file
- * decides which one wins, and an invalid file keeps the last good one. There
- * is no network fetch: a self-hosted install never calls our repo at runtime.
+ * decides which one wins, and an invalid file keeps the last good one. Only its
+ * prices are refreshed at runtime (the runtime's `usage/price-refresh.service.ts`).
  *
  * The catalogue annotates, it never rejects: a model id it does not know is
  * passed through as typed, and a harness's own list (ACP `configOptions`,
@@ -28,6 +28,15 @@ const ModelEntrySchema = /* @__PURE__ */ lazySchema(() =>
 		training: z.boolean().optional(),
 		/** Its maker's models.dev id (`modelMaker`). */
 		maker: z.string().min(1).optional(),
+		/** USD per million tokens on the catalogue's date, behind the Usage estimate. */
+		price: z
+			.object({
+				input: z.number().nonnegative(),
+				output: z.number().nonnegative(),
+				cacheRead: z.number().nonnegative().optional(),
+				cacheWrite: z.number().nonnegative().optional(),
+			})
+			.optional(),
 	}),
 );
 export type ModelEntry = z.infer<typeof ModelEntrySchema>;

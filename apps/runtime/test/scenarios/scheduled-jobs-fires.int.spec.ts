@@ -42,8 +42,8 @@ describe("A fire's record", () => {
 		const id = await kit.finished();
 		const early = new Date(Date.now() - 2000);
 		const late = new Date(Date.now() - 1000);
-		const a = await kit.job(id, "shrink", { nextAt: early });
-		const b = await kit.job(id, "rates", { nextAt: late });
+		const a = await kit.job(id, "shrink", { nextAt: early, createdAt: early });
+		const b = await kit.job(id, "rates", { nextAt: late, createdAt: late });
 
 		await kit.beat(id);
 

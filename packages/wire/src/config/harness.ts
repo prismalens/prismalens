@@ -118,3 +118,10 @@ export {
 	providerFacts,
 	providerName,
 } from "./providers/model-makers.js";
+export {
+	type ListPrice,
+	type ListPrices,
+	listPriceOf,
+	listPricesOf,
+	MODELS_DEV_URL,
+} from "./providers/models-dev.js";

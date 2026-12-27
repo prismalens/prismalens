@@ -21,10 +21,13 @@ beforeEach(() => {
 		return { id: "t", dismiss: () => {}, update: () => {} };
 	});
 });
-afterEach(() => {
-	release();
-	for (const tab of terminalStore.get().tabs) terminalStore.closeTab(tab.id);
-});
+// The probe is still mounted here and reads the store.
+afterEach(() =>
+	act(() => {
+		release();
+		for (const tab of terminalStore.get().tabs) terminalStore.closeTab(tab.id);
+	}),
+);
 
 async function open({
 	host = true,

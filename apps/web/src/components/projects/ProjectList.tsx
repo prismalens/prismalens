@@ -306,7 +306,7 @@ export function ProjectRow({
 						sign={p.sign}
 						images={images}
 						dim={!!lost}
-						size="title"
+						size="list"
 					/>
 					<span className="flex min-w-0 flex-1 flex-col gap-0.5">
 						<Hint label={p.fullName} meta={pathOf(p)}>

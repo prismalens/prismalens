@@ -161,6 +161,24 @@ describe("ProjectMarkView", () => {
 	});
 });
 
+describe("a project's sign stands larger than other marks", () => {
+	it.each([
+		["import", ["size-8"]],
+		["list", ["size-9"]],
+		["head", ["size-12", "max-md:size-8"]],
+	] as const)("%s", async (size, boxes) => {
+		await act(async () => {
+			root.render(
+				<ProjectMarkView name="acme/api" images={false} size={size} />,
+			);
+		});
+		const mark = container.querySelector('[data-testid="project-mark"]');
+		expect(
+			[...(mark?.classList ?? [])].filter((c) => /(^|:)size-/.test(c)),
+		).toEqual(boxes);
+	});
+});
+
 describe("a project's sign", () => {
 	const mark = () =>
 		container.querySelector<HTMLElement>('[data-testid="project-mark"]');
