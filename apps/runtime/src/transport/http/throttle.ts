@@ -3,6 +3,7 @@
 
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { type RateLimitInfo, rateLimit } from "express-rate-limit";
+import * as clock from "../../host/clock.js";
 import { HttpError } from "../../shared/utils/http-error.js";
 import type { ThrottleRule } from "./route.js";
 
@@ -26,7 +27,7 @@ export const threadStreams: ThrottleRule = (req, window) =>
 		: `thread-stream ${client(req.ip)}`;
 
 const inSeconds = (at: Date | undefined) =>
-	Math.max(1, Math.ceil(((at?.getTime() ?? 0) - Date.now()) / 1000));
+	Math.max(1, Math.ceil(((at?.getTime() ?? 0) - clock.now()) / 1000));
 
 /** What counts a route's requests in each window, and names the window's state in its headers. */
 export function throttle(
