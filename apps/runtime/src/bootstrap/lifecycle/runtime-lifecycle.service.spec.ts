@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	HEARTBEAT_MS,
@@ -9,6 +9,8 @@ import {
 	type LifecycleRecord,
 	RuntimeLifecycleService,
 } from "./runtime-lifecycle.service.js";
+
+afterEach(() => vi.useRealTimers());
 
 const T0 = Date.parse("2026-10-28T08:52:00Z");
 const min = 60_000;
@@ -271,5 +273,30 @@ describe("RuntimeLifecycleService", () => {
 		const { timer } = svc as unknown as { timer: NodeJS.Timeout };
 		expect(timer.hasRef()).toBe(false);
 		await svc.beforeApplicationShutdown();
+	});
+
+	it("a stop waits for the heartbeat in flight, then no more come and the record says it stopped cleanly", async () => {
+		vi.useFakeTimers();
+		const prisma = fakePrisma();
+		const c = clocks();
+		const svc = new RuntimeLifecycleService(prisma as unknown as PrismaService, c.wall, c.mono);
+		const order: string[] = [];
+		let handled!: () => void;
+		svc.onWake(() => new Promise<void>((done) => (handled = done)));
+		await svc.onModuleInit();
+		c.sleep(60 * min);
+		await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
+
+		const stopped = svc.beforeApplicationShutdown().then(() => order.push("stopped"));
+		await vi.advanceTimersByTimeAsync(0);
+		order.push("wake handled");
+		handled();
+		await stopped;
+
+		expect(order).toEqual(["wake handled", "stopped"]);
+		const writes = prisma.setting.upsert.mock.calls.length;
+		await vi.advanceTimersByTimeAsync(3 * HEARTBEAT_MS);
+		expect(prisma.setting.upsert).toHaveBeenCalledTimes(writes);
+		expect(prisma.stored().stoppedAt).toBe(c.wall().toISOString());
 	});
 });

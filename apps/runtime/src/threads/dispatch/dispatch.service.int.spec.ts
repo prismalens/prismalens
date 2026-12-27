@@ -1741,6 +1741,29 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		await service.beforeApplicationShutdown();
 	});
 
+	it("a stop waits for the check of held recoveries in flight, and dispatch stays held after it", async () => {
+		const { service } = recovering();
+		let checked!: (ok: boolean) => void;
+		vi.spyOn(service as unknown as { checkRecoveries(): Promise<boolean> }, "checkRecoveries")
+			.mockResolvedValueOnce(false)
+			.mockReturnValueOnce(new Promise((done) => (checked = done)));
+		const timers = [vi.spyOn(globalThis, "setInterval"), vi.spyOn(globalThis, "setTimeout")];
+		await service.onModuleInit();
+		const recheck = timers.flatMap((t) => t.mock.calls as [() => void, number][]).find(([, ms]) => ms === 10_000)?.[0];
+		for (const timer of timers) timer.mockRestore();
+		recheck?.();
+		const order: string[] = [];
+
+		const stopped = service.beforeApplicationShutdown().then(() => order.push("stopped"));
+		await new Promise((r) => setTimeout(r, 20));
+		order.push("checked");
+		checked(true);
+		await stopped;
+
+		expect(order).toEqual(["checked", "stopped"]);
+		expect(service["dispatcher"]["held"]).toBe(true);
+	});
+
 	it("a refusal that could be neither written nor parked is tried again before dispatch is let go (OBJ-013)", async () => {
 		const row = await thread({ status: "pending", liveTurn: "answer", endReason: "interrupted" });
 		await job(row.id, { resume: recoveryOf(1) }, "pending");
