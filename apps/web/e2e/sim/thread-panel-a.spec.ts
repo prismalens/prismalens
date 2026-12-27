@@ -977,17 +977,17 @@ test.describe
 			const listed = box.locator('[data-block="subagents"] [data-subagent]');
 			// No turn runs, so the stored running one reads as cancelled.
 			await expect(listed).toHaveCount(4);
-			expect(
-				await listed.evaluateAll((els) =>
-					els.map((e) => e.getAttribute("data-subagent")),
-				),
-			).toEqual(["cancelled", "failed", "completed", "completed"]);
-			await expect(listed).toContainText([
-				"Search the logs",
-				"Read the schema",
-				"List the indexes",
-				"readiness check",
-			]);
+			// They start at the same instant, so their order is not claimed.
+			for (const [title, state] of [
+				["Search the logs", "cancelled"],
+				["Read the schema", "failed"],
+				["List the indexes", "completed"],
+				["readiness check", "completed"],
+			] as const)
+				await expect(listed.filter({ hasText: title })).toHaveAttribute(
+					"data-subagent",
+					state,
+				);
 			await expect(box.locator(`a[href="/threads/${fixChild}"]`)).toHaveCount(
 				0,
 			);
