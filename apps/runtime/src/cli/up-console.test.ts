@@ -543,6 +543,12 @@ describe("portInUseLine", () => {
 			"Port 3170 is in use. Start on another port with --port.",
 		);
 	});
+
+	it("tells the service, which takes no --port, how to move", () => {
+		const move = "or move the service with: pl service install --port <number>";
+		expect(portInUseLine(3170, true, true)).toBe(`Port 3170 is in use by another PrismaLens. Stop it, ${move}`);
+		expect(portInUseLine(3170, false, true)).toBe(`Port 3170 is in use. Stop what uses it, ${move}`);
+	});
 });
 
 describe("lanBindHost", () => {

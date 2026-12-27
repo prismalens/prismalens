@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller } from "@nestjs/common";
-import { Implement, implement } from "@orpc/nest";
+import { Injectable } from "@nestjs/common";
 import { prSubscriptionsContract } from "@prismalens/wire";
 import { requireOperate } from "../host/access/owner.js";
+import { implement } from "../shared/utils/implement.js";
+import { Contract } from "../transport/http/route.js";
 import { PrSubscriptionsService } from "./pr-subscriptions/pr-subscriptions.service.js";
 
 /** A thread's PR subscriptions (#1179): what the panel lists, starts, cancels and retries. */
-@Controller()
+@Injectable()
 export class PrSubscriptionsController {
 	constructor(private readonly subscriptions: PrSubscriptionsService) {}
 
-	@Implement(prSubscriptionsContract)
+	@Contract()
 	routes() {
 		return {
 			// GET /threads/:id/pr-subscriptions

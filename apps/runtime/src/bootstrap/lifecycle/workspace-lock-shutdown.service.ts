@@ -8,6 +8,7 @@ import {
 	restartExitCode,
 } from "../../host/config/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { HttpServerHost } from "../../transport/http/server-host.js";
 
 /**
  * Releases the workspace lock as the last step of an ordinary shutdown
@@ -30,9 +31,15 @@ import { PrismaService } from "../../store/prisma/prisma.service.js";
 export class WorkspaceLockShutdownService implements OnApplicationShutdown {
 	private readonly logger = new Logger(WorkspaceLockShutdownService.name);
 
-	constructor(private readonly prisma: PrismaService) {}
+	constructor(
+		private readonly prisma: PrismaService,
+		private readonly http: HttpServerHost,
+	) {}
 
 	async onApplicationShutdown(signal?: string): Promise<void> {
+		// The root module's shutdown hooks run first: HTTP closes after every final write
+		// (`beforeApplicationShutdown`) and before the database disconnects.
+		await this.http.close();
 		await this.prisma.onApplicationShutdown();
 		// Before Nest re-raises: otherwise the re-raised signal looks like a
 		// second stop request and the forced-exit path would pre-empt the

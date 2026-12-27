@@ -169,6 +169,7 @@ export {
 	updateActionText,
 	upgradeCommand,
 } from "./utils/install-channel.js";
+export { withoutLogFields } from "./utils/log-line.js";
 export {
 	NODE_PATCH_FLOORS,
 	nodeVersionProblem,
@@ -261,6 +262,7 @@ export {
 	disarmForcedExit,
 	LAUNCHER_STOP_MESSAGE,
 	LEGACY_LOCK_FILE,
+	markWorkspaceStarted,
 	readLockFileState,
 	readWorkspaceLock,
 	readWorkspaceLockState,

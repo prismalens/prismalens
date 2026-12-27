@@ -9,7 +9,7 @@ import {
 	type OnModuleInit,
 	Optional,
 } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import {
 	DEFAULT_SETTLE_AFTER_DAYS,
 	isWorkflowTerminal,

@@ -11,11 +11,10 @@
  * the strings written to the response.
  */
 
-import type { ExecutionContext } from "@nestjs/common";
-import { Reflector } from "@nestjs/core";
-import { ThrottlerGuard, ThrottlerStorageService } from "@nestjs/throttler";
+import { ThrottlerStorageService } from "@nestjs/throttler";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Response } from "express";
+import type { Request, Response } from "express";
+import { createThrottle, threadStreams } from "../../transport/http/throttle.js";
 import {
 	InProcessEventBus,
 	type RelayMessage,
@@ -29,22 +28,14 @@ const ID = "11111111-1111-4111-8111-111111111111";
 it("limits reconnects to one thread without exhausting another thread's stream quota", async () => {
 	const storage = new ThrottlerStorageService();
 	try {
-		const guard = new ThrottlerGuard(
-			{ throttlers: [{ name: "medium", ttl: 60_000, limit: 1 }] },
-			storage,
-			new Reflector(),
-		);
-		await guard.onModuleInit();
-		const connect = (id: string) => {
-			const context = {
-				getClass: () => ThreadStreamController,
-				getHandler: () => ThreadStreamController.prototype.stream,
-				switchToHttp: () => ({
-					getRequest: () => ({ ip: "127.0.0.1", params: { id } }),
-					getResponse: () => ({ header: vi.fn() }),
-				}),
-			} as unknown as ExecutionContext;
-			return guard.canActivate(context);
+		const limit = createThrottle(storage, [{ name: "medium", ttl: 60_000, limit: 1 }])(threadStreams);
+		const connect = async (id: string) => {
+			await limit(
+				{ ip: "127.0.0.1", params: { id } } as unknown as Request,
+				{ setHeader: vi.fn() } as unknown as Response,
+				() => {},
+			);
+			return true;
 		};
 		await expect(connect(ID)).resolves.toBe(true);
 		await expect(connect(ID)).rejects.toMatchObject({ status: 429 });

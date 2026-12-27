@@ -47,6 +47,10 @@ export function HintTip({
 					sideOffset={6}
 					onOpenAutoFocus={(e) => e.preventDefault()}
 					onCloseAutoFocus={(e) => e.preventDefault()}
+					// It mounts while the focus that opened it still bubbles; the trigger's own blur closes it.
+					onFocusOutside={(e) => {
+						if (anchor.current?.contains(e.target as Node)) e.preventDefault();
+					}}
 					onEscapeKeyDown={(e) => {
 						claimEscape(e);
 						onEscape();

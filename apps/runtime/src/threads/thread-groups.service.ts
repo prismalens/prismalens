@@ -3,7 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import {
 	type AssignThreadsInput,
 	type CreateThreadGroupInput,

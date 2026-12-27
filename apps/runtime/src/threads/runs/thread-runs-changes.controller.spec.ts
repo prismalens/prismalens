@@ -10,7 +10,6 @@ import { composerStubs, telemetryStub } from "../../../test/factories/index.js";
 import { HarnessService } from "../../agents/harness/harness.service.js";
 import { SessionLifecycleService } from "../../automation/wakes/session-lifecycle.service.js";
 import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
-import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
 import { DispatchService } from "../dispatch/dispatch.service.js";
 import { AttachmentsService } from "./attachments.service.js";
 import { ThreadRunsController } from "./thread-runs.controller.js";
@@ -56,8 +55,6 @@ describe("ThreadRunsController.getChanges (#1020)", () => {
 				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
 			],
 		})
-			.overrideGuard(MutationThrottleGuard)
-			.useValue({ canActivate: () => true })
 			.compile();
 		controller = module.get(ThreadRunsController);
 	});
