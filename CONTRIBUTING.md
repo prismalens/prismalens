@@ -6,7 +6,7 @@ prismalens is open source (Apache-2.0) and **not accepting outside code contribu
 
 Node 24 (`.nvmrc`) and pnpm through `corepack enable`. The commands every change runs are in [AGENTS.md](AGENTS.md#commands). Beyond them:
 
-- `pnpm setup:worktree` makes a fresh clone or worktree ready: install, Prisma client, registry, build. It is safe to rerun, and a worktree on the same commit restores the build from the shared turbo cache. For UI work beside a dev host already running from another checkout, `--host <that checkout>` skips the build when both have the same API.
+- `pnpm setup:worktree` makes a fresh clone or worktree ready: install, Prisma client, registry, build. Safe to rerun; the same commit restores the build from turbo's cache. `--host <checkout>` skips it on a matching API.
 - `pnpm db:init && pnpm dev` runs the API and UI locally. In dev the browser pairs itself on its first request (`PRISMALENS_DEV_PAIR=off` to pair by hand). A fresh database starts empty: `db:init` only applies migrations.
 - `pnpm dev:desktop` runs the Electron app against the dev server, with hot reload.
 - A source checkout uses its own dev home, `~/.prismalens-dev/<checkout>-<hash>`; `PRISMALENS_HOME` moves it.
