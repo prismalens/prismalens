@@ -17,7 +17,7 @@ import { short, threadKit } from "./support/thread-kit.js";
 vi.setConfig({ testTimeout: 60_000 }); // three turns of a real agent process (#1154)
 
 const pl = new ScenarioApp();
-const { thread, call } = threadKit(pl);
+const { project, thread, set, call } = threadKit(pl);
 
 beforeAll(async () => {
 	await pl.boot();
@@ -65,7 +65,10 @@ describe("A stop approved after the run went on to the next message", () => {
 			body: { subject: { kind: "none" }, text: `Look at the pool fake-session:queue-held ${a}`, harness: "opencode" },
 		});
 		await got(a);
-		const me = await thread("Caller", { status: "running", accessLevel: "supervised" });
+		// A thread asks to stop only one it can read: one of its own project.
+		const repositoryId = await project("shared");
+		await set(id, { repositoryId });
+		const me = await thread("Caller", { status: "running", accessLevel: "supervised", repositoryId });
 		const asked = await call(me, "pl_thread_stop", { requestId: `stop-${randomUUID()}`, threads: [id] });
 		expect(asked.value).toMatchObject({ status: "pending_approval" });
 		const jobOf = async () => (await pl.prisma()).job.findUniqueOrThrow({ where: { threadId: id } });
