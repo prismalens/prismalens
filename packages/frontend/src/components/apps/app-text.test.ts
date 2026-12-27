@@ -88,10 +88,12 @@ describe("an activity line", () => {
 			eventLine(event({})),
 			eventLine(event({ what: "sent", count: 3 })),
 			eventLine(event({ what: "denied", reason: "view_only", count: 2 })),
+			eventLine(event({ what: "denied", reason: "some_projects" })),
 		]).toEqual([
 			"Read",
 			"Sent a message, 3 times",
 			"Refused: it can only read, 2 times",
+			"Refused: it isn't allowed all projects",
 		]);
 	});
 

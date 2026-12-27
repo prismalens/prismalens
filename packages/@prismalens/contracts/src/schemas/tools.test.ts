@@ -55,7 +55,9 @@ describe("tool registry guard tests (#1125)", () => {
 			pl_thread_start: "start",
 			pl_thread_send: "send",
 			pl_thread_stop: "stop",
+			pl_project_add: "add_project",
 		});
+		expect(PL_TOOLS.pl_project_add.access).toBe("record");
 	});
 
 	it("only reads and PrismaLens's own records are quiet: a tool that acts for the person or asks them never is", () => {

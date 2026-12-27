@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { BadRequestException } from "@nestjs/common";
+import { sanitizeUntrustedLine } from "@prismalens/engine";
+import { type Failure, fail } from "@prismalens/integrations/harness";
+import {
+	NoSuchFolder,
+	ProjectExists,
+} from "../repositories/repositories.service.js";
+import { shownFullName } from "../repositories/serialize-repository.js";
+
+export const projectName = (project: Parameters<typeof shownFullName>[0]) =>
+	sanitizeUntrustedLine(shownFullName(project));
+
+/** What an agent is told when a project can't be added; null for a fault of ours. */
+export function projectFailure(error: unknown): Failure | null {
+	if (error instanceof ProjectExists)
+		return fail(
+			"refused",
+			`That is already the project "${projectName(error.project)}" (id ${error.project.id}).`,
+			"Nothing to add: use that project.",
+		);
+	if (error instanceof NoSuchFolder)
+		return fail(
+			"not_found",
+			`There is no folder at ${sanitizeUntrustedLine(error.folder)} on this computer.`,
+			"Check the path, or ask the user for it, then call again with the full path of a folder that exists.",
+		);
+	if (error instanceof BadRequestException)
+		return fail(
+			"refused",
+			sanitizeUntrustedLine(error.message),
+			"Check the folder path or git address and call again. For a private repository, the user signs in to the git host or adds its token in PrismaLens's Settings first.",
+		);
+	return null;
+}

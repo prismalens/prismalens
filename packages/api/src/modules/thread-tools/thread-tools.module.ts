@@ -6,10 +6,12 @@ import { HarnessModule } from "../../core/harness/harness.module.js";
 import { PrismaModule } from "../../core/prisma/prisma.module.js";
 import { GatewayModule } from "../gateway/gateway.module.js";
 import { InvestigationsModule } from "../investigations/investigations.module.js";
+import { RepositoriesModule } from "../repositories/repositories.module.js";
 import { ThreadTreeModule } from "../thread-tree/thread-tree.module.js";
 import { ThreadsModule } from "../threads/threads.module.js";
 import { UsageModule } from "../usage/usage.module.js";
 import { InsideCallers } from "./inside-callers.service.js";
+import { ProjectAdding } from "./project-adding.service.js";
 import { ThreadCatalog } from "./thread-catalog.service.js";
 import { ThreadFacts } from "./thread-facts.service.js";
 import { ThreadListing } from "./thread-listing.service.js";
@@ -26,6 +28,7 @@ import { ThreadWaits } from "./thread-waits.service.js";
 		GatewayModule,
 		HarnessModule,
 		InvestigationsModule,
+		RepositoriesModule,
 		ThreadsModule,
 		ThreadTreeModule,
 		UsageModule,
@@ -39,6 +42,7 @@ import { ThreadWaits } from "./thread-waits.service.js";
 		ThreadWaits,
 		ThreadStarting,
 		ThreadStopping,
+		ProjectAdding,
 		ThreadTools,
 	],
 	exports: [ThreadTools],

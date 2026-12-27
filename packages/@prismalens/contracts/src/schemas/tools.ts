@@ -29,8 +29,9 @@ export type ToolAccess = "read" | "record" | "ask" | "act";
  */
 export type ActRule = "level" | "setting" | "agent";
 
-/** What a connected app must be let do for a tool to run; merging, deleting and settings have none. */
-export type OutsideAction = "read" | "start" | "send" | "stop" | "organize";
+/** What a connected app must be let do for a tool to run; merging and deleting have none. */
+export type OutsideAction =
+	"read" | "start" | "send" | "stop" | "organize" | "add_project";
 
 /** What a tool is about, for its icon. A closed set: a new kind is a new icon in the UI. */
 
@@ -85,7 +86,7 @@ export const defineTool = <const N extends PlToolName>(
 ): ToolDef<N> => ({ ...def, ...PL_TOOL_FACES[def.name] }) as ToolDef<N>;
 
 const CATALOG =
-	"Projects, agents with their models, efforts and permission levels, how many more threads may run now, and each agent's usage limit and when it resets. `agent` gives that agent's full model list and token use.";
+	"Which projects there are, agents with their models, efforts and permission levels, how many more threads may run now, and each agent's usage limit and when it resets. `agent` gives that agent's full model list and token use.";
 const LIST =
 	"One line per thread: id, title, status, since when and why, branch, pull request and link, newest activity first. A thread that waits for an approval or an answer has that status, not `working`, and is running too. `query` looks in titles, then in messages. The result's `set` names every match, also those not shown: pass it to pl_thread_stop to stop those you started in one call.";
 const READ =
@@ -174,9 +175,25 @@ export const PL_TOOL_DEFS = [
 		access: "record",
 		title: "Propose a change to the user",
 		describe: withRules(
-			"Put a card in front of the user for one change PrismaLens makes for them: an agent-started threads setting, a scheduled prompt on this thread's project, or adding a project. Use it when the change needs the user's say. Nothing changes until they click Apply; the card shows `why`. Asynchronous: do not poll or ask again.",
-			"changes you can make in your own workspace, or anything outside PrismaLens.",
+			"Put a card in front of the user for one change PrismaLens makes for them: an agent-started threads setting, or a scheduled prompt on this thread's project. Use it when the change needs the user's say. Nothing changes until they click Apply; the card shows `why`. Asynchronous: do not poll or ask again.",
+			"adding a project: use pl_project_add. Not for changes you can make in your own workspace, or anything outside PrismaLens.",
 		),
+	}),
+	defineTool({
+		name: "pl_project_add",
+		access: "record",
+		title: "Add a project",
+		describe: withRules(
+			"Add a project to PrismaLens from a folder on this computer or a git address. Use it when the user wants a folder or a repository as a project. `source` is the folder's full path or the address. A card asks the user, and the project is added when they click Apply; `why` shows on it. Asynchronous: do not poll or ask again.",
+			"seeing which projects there are: use pl_catalog.",
+		),
+		outside: {
+			action: "add_project",
+			describe: withRules(
+				"Add a project to the user's PrismaLens from a folder on their computer or a git address, so threads can be started in it. Use it when the user wants a folder or a repository as a project. `source` is the folder's full path or the address. It needs a connection allowed all projects. It answers with the project's id for pl_thread_start. `requestId` is your key: a retry with it adds nothing twice.",
+				"seeing which projects there are: use pl_catalog.",
+			),
+		},
 	}),
 	defineTool({
 		name: "pl_run_status",
@@ -254,13 +271,13 @@ export const PL_TOOL_DEFS = [
 		access: "read",
 		title: "What you can start",
 		describe: withRules(
-			`${CATALOG} It shows this thread's project. Use it before a start that names an agent or model you haven't seen.`,
+			`${CATALOG} It lists every project. Use it to see the projects and before a start that names an agent or model you haven't seen.`,
 			"threads that exist: use pl_thread_list.",
 		),
 		outside: {
 			action: "read",
 			describe: withRules(
-				`${CATALOG} Use it before a start that names a project, agent or model you haven't seen.`,
+				`${CATALOG} Use it to see the projects and before a start that names a project, agent or model you haven't seen.`,
 				"threads that exist: use pl_thread_list.",
 			),
 		},

@@ -12,14 +12,20 @@ import {
 	ThreadTreeSettingsSchema,
 } from "@prismalens/contracts";
 import type { Proposal as ProposalRow } from "@prismalens/database";
+import type { Failure } from "@prismalens/integrations/harness";
 import * as clock from "../../core/clock.js";
 import { isRemotePath } from "../../core/harness/remote-path.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { RepositoriesService } from "../repositories/repositories.service.js";
+import {
+	NoSuchFolder,
+	ProjectExists,
+	RepositoriesService,
+} from "../repositories/repositories.service.js";
 import {
 	ScheduleError,
 	SchedulesService,
 } from "../schedules/schedules.service.js";
+import { projectFailure } from "../thread-tools/project-failures.js";
 import { TreeIo } from "./tree-io.service.js";
 import { TreeSettings } from "./tree-settings.service.js";
 
@@ -78,7 +84,7 @@ export class ProposalsService implements OnApplicationBootstrap {
 		threadId: string,
 		change: ProposalChange,
 		why: string,
-	): Promise<Proposal | { error: string; invalid?: true }> {
+	): Promise<Proposal | { error: string; invalid?: true; failure?: Failure }> {
 		if (change.kind === "setting") {
 			const next = {
 				...(await this.settings.get()),
@@ -94,6 +100,28 @@ export class ProposalsService implements OnApplicationBootstrap {
 		// The user never chose an agent's share: opening it would hand their Windows sign-in to its host.
 		if (change.kind === "project_add" && isRemotePath(change.source))
 			return { error: AGENT_SHARE, invalid: true };
+		if (change.kind === "project_add") {
+			// Said now, not on the card's click, which the agent doesn't hear of.
+			try {
+				await this.repositories.addNewSource(
+					{ source: change.source },
+					{ write: false },
+				);
+			} catch (e) {
+				const failure = projectFailure(e);
+				if (!failure) throw e;
+				return { error: (e as Error).message, failure };
+			}
+			// The same call made again gets the card already open.
+			const same = await this.prisma.proposal.findFirst({
+				where: {
+					threadId,
+					state: "open",
+					change: JSON.stringify(change),
+				},
+			});
+			if (same) return proposalView(same);
+		}
 		const open = await this.prisma.proposal.count({
 			where: { threadId, state: "open" },
 		});
@@ -234,10 +262,18 @@ export class ProposalsService implements OnApplicationBootstrap {
 			case "project_add": {
 				if (isRemotePath(change.source))
 					throw new ORPCError("BAD_REQUEST", { message: AGENT_SHARE });
-				const repo = await this.repositories.addSource({
-					source: change.source,
-				});
-				return `Added project ${repo.id}.`;
+				try {
+					const { repository } = await this.repositories.addNewSource({
+						source: change.source,
+					});
+					return `Added project ${repository?.id}.`;
+				} catch (e) {
+					if (e instanceof ProjectExists)
+						return `Already the project ${e.project.id}.`;
+					if (e instanceof NoSuchFolder)
+						throw new ORPCError("BAD_REQUEST", { message: e.message });
+					throw e;
+				}
 			}
 			case "schedule": {
 				const thread = await this.prisma.investigation.findUniqueOrThrow({

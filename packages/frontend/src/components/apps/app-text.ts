@@ -77,6 +77,7 @@ const WHY: Partial<Record<string, string>> = {
 	inside_agent: "an agent PrismaLens started was using it",
 	view_only: "it can only read",
 	above_level: "above its highest permission",
+	some_projects: "it isn't allowed all projects",
 	not_found: "no thread it can reach",
 	limit_reached: "too many threads",
 	too_many_calls: "too many calls",

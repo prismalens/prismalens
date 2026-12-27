@@ -163,7 +163,7 @@ export const ThreadLinksSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type ThreadLinks = z.infer<typeof ThreadLinksSchema>;
 
-/** What `pl_propose_action` may propose; the user's click applies it through the normal API. */
+/** What a proposal card may hold; the user's click applies it through the normal API. */
 export const PROPOSAL_KINDS = ["setting", "schedule", "project_add"] as const;
 export const ProposalKindSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(PROPOSAL_KINDS),
@@ -178,9 +178,9 @@ export const THREAD_TREE_RANGES = {
 	pairPerDay: { min: 2, max: 1000 },
 } as const;
 
-/** One change per kind, validated before the card is shown. */
-export const ProposalChangeSchema = /* @__PURE__ */ lazySchema(() =>
-	z.discriminatedUnion("kind", [
+/** What an agent proposes through `pl_propose_action`; a project goes through `pl_project_add`. */
+const agentProposals = () =>
+	[
 		z
 			.object({
 				kind: z.literal("setting"),
@@ -216,6 +216,15 @@ export const ProposalChangeSchema = /* @__PURE__ */ lazySchema(() =>
 			cron: z.string().trim().min(9).max(100),
 			timezone: z.string().trim().min(1).max(64).default("UTC"),
 		}),
+	] as const;
+
+export const AgentProposalChangeSchema = /* @__PURE__ */ lazySchema(() =>
+	z.discriminatedUnion("kind", [...agentProposals()]),
+);
+
+export const ProposalChangeSchema = /* @__PURE__ */ lazySchema(() =>
+	z.discriminatedUnion("kind", [
+		...agentProposals(),
 		z.object({
 			kind: z.literal("project_add"),
 			/** A folder path or a git URL, as the Add a project dialog takes it. */

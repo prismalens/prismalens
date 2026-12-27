@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import {
 	BadRequestException,
@@ -65,6 +66,25 @@ const LIVE = [...LIVE_WORKFLOW_STATUSES] as string[];
 
 export type { Repository };
 
+interface Added {
+	/** Null: only checked. */
+	repository: Repository | null;
+	/** Why git couldn't read it; it was saved all the same. */
+	syncError: string | null;
+}
+
+export class ProjectExists extends Error {
+	constructor(readonly project: Repository) {
+		super("That is already a project.");
+	}
+}
+
+export class NoSuchFolder extends Error {
+	constructor(readonly folder: string) {
+		super(`No folder at ${folder}.`);
+	}
+}
+
 interface SyncFields {
 	syncBranch: string | null;
 	syncHead: string | null;
@@ -97,21 +117,43 @@ export class RepositoriesService {
 	) {}
 
 	async addSource(input: AddRepositorySourceInput): Promise<Repository> {
+		return (await this.add(input)).repository as Repository;
+	}
+
+	/**
+	 * The dialog's add, for an agent: it answers for a folder that isn't there or a project that
+	 * already is, where the dialog saves over them. `write: false` only checks.
+	 */
+	addNewSource(input: AddRepositorySourceInput, { write = true } = {}) {
+		return this.add(input, { write });
+	}
+
+	private async add(
+		input: AddRepositorySourceInput,
+		onlyNew?: { write: boolean },
+	): Promise<Added> {
 		let classified: ReturnType<typeof classifySource>;
 		try {
 			classified = classifySource(input.source);
 		} catch (err) {
 			throw new BadRequestException((err as Error).message);
 		}
-		const register = () => this.registerSource(input, classified);
+		const register = () => this.registerSource(input, classified, onlyNew);
 		return classified.kind === "url" ? registeringMirror(register) : register();
 	}
 
 	private async registerSource(
 		input: AddRepositorySourceInput,
 		classified: ReturnType<typeof classifySource>,
-	): Promise<Repository> {
+		onlyNew?: { write: boolean },
+	): Promise<Added> {
 		let { kind, source } = classified;
+		if (
+			onlyNew &&
+			kind === "folder" &&
+			!(await stat(source).catch(() => null))?.isDirectory()
+		)
+			throw new NoSuchFolder(source);
 		// A folder is saved as the disk names it, so an alias is the same project (#1020).
 		if (kind === "folder")
 			try {
@@ -129,6 +171,15 @@ export class RepositoriesService {
 						where: { url: source },
 					})
 				: null;
+
+		// Before the address is tried: one that is a project is that, reachable or not now.
+		if (
+			onlyNew &&
+			existing &&
+			!existing.removedAt &&
+			existing.subPath === subPath
+		)
+			throw new ProjectExists(existing);
 
 		let sync: SyncFields;
 		let plain = false;
@@ -183,6 +234,9 @@ export class RepositoriesService {
 				const sameRoot = await tx.repository.findFirst({
 					where: { url: source, subPath: own },
 				});
+				if (onlyNew && sameRoot && !sameRoot.removedAt)
+					throw new ProjectExists(sameRoot);
+				if (onlyNew && !onlyNew.write) return null;
 				const name = displayNameFor(kind, source);
 				const repo = sameRoot
 					? await tx.repository.update({
@@ -195,10 +249,11 @@ export class RepositoriesService {
 				return repo;
 			},
 		);
-		this.logger.log(
-			`Project repository → ${kind} ${repoLabel(source)}${sync.syncError ? ` (git: ${sync.syncError})` : ""}`,
-		);
-		return repository;
+		if (repository)
+			this.logger.log(
+				`Project repository → ${kind} ${repoLabel(source)}${sync.syncError ? ` (git: ${sync.syncError})` : ""}`,
+			);
+		return { repository, syncError: sync.syncError };
 	}
 
 	/** Start git here (#1020): a plain folder project becomes a Repo once its first commit lands. */
