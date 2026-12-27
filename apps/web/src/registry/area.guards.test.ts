@@ -50,7 +50,7 @@ describe("area guards", () => {
 				[
 					area("schedules", [
 						"apps/web/src/components/schedules/gone.tsx",
-						"apps/runtime/src/modules/schedules",
+						"apps/runtime/src/automation/schedules",
 					]),
 				],
 				[],

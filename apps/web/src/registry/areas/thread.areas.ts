@@ -13,14 +13,9 @@ export const thread = define.area({
 		"apps/web/src/components/run-workspace",
 		"apps/web/src/components/run",
 		"apps/web/src/components/ai",
-		"apps/runtime/src/modules/threads",
-		"apps/runtime/src/modules/thread-runs",
-		"apps/runtime/src/modules/thread-tree",
-		"apps/runtime/src/modules/wakes",
-		"apps/runtime/src/modules/asks",
-		"apps/runtime/src/modules/run-workspaces",
-		"apps/runtime/src/modules/references",
-		"apps/runtime/src/modules/images",
+		"apps/runtime/src/threads",
+		"apps/runtime/src/automation/wakes",
+		"apps/runtime/src/projects/run-workspaces",
 	],
 	data: [
 		"threads.feed",
@@ -71,7 +66,7 @@ export const composer = define.area({
 	label: "The composer: drafts, chips, the agent and model picker",
 	roots: [
 		"apps/web/src/components/thread/composer",
-		"apps/runtime/src/modules/composer",
+		"apps/runtime/src/threads/composer",
 	],
 	data: [
 		"src/lib/api/hooks/use-drafts-orpc.ts#useServerDraft",
@@ -209,7 +204,7 @@ export const browser = define.area({
 		"apps/web/src/lib/guest-slots.ts",
 		"apps/web/src/components/thread/panel/browser.actions.ts",
 		"apps/web/src/components/thread/panel/browser.surface.ts",
-		"apps/runtime/src/modules/browser",
+		"apps/runtime/src/host/browser",
 	],
 	data: [
 		"browser.status",
@@ -282,7 +277,7 @@ export const terminal = define.area({
 	label: "The terminal panel",
 	roots: [
 		"apps/web/src/components/terminal",
-		"apps/runtime/src/modules/terminal",
+		"apps/runtime/src/transport/terminal",
 	],
 	data: [
 		"terminal.availability",

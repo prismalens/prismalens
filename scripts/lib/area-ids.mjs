@@ -11,7 +11,7 @@ export const CORE = "core";
 
 /** An e2e test file, repo-relative: the Linux runners' journeys and features. */
 export const SPEC =
-	/^packages\/frontend\/e2e\/(?:journeys\/[^/]+\.spec\.ts|features\/[^/]+\.feature)$/;
+	/^apps\/web\/e2e\/(?:journeys\/[^/]+\.spec\.ts|features\/[^/]+\.feature)$/;
 
 /** @param {string} id */
 export const parentOf = (id) =>

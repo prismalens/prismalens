@@ -9,8 +9,8 @@ export const schedules = define.area({
 	roots: [
 		"apps/web/src/routes/_authenticated/schedules",
 		"apps/web/src/components/schedules",
-		"apps/runtime/src/modules/schedules",
-		"apps/runtime/src/modules/cron",
+		"apps/runtime/src/automation/schedules",
+		"apps/runtime/src/automation/cron",
 	],
 	data: [
 		"schedules.list",

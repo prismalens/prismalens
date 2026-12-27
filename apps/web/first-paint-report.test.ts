@@ -21,14 +21,14 @@ describe("notAtFirstPaint", () => {
 	it("matches code-host sources, barrels and entry points with forward or back slashes", () => {
 		const forbidden = [
 			"packages/wire/src/providers/code-host/github/github.provider.ts",
-			"packages/@prismalens/providers/dist/code-host/gitlab/gitlab.provider.js",
+			"packages/wire/dist/providers/code-host/gitlab/gitlab.provider.js",
 			"packages/wire/src/providers/code-hosts.ts",
-			"packages/@prismalens/providers/dist/code-hosts.js",
+			"packages/wire/dist/providers/code-hosts.js",
 			"packages/wire/src/providers/registry.code-host.gen.ts",
-			"packages/@prismalens/providers/dist/registry.code-host.gen.js",
-			"C:\\repo\\packages\\@prismalens\\providers\\dist\\code-host\\bitbucket\\bitbucket.provider.js",
-			"C:\\repo\\packages\\@prismalens\\providers\\src\\code-hosts.ts",
-			"C:\\repo\\packages\\@prismalens\\providers\\dist\\registry.code-host.gen.js",
+			"packages/wire/dist/providers/registry.code-host.gen.js",
+			"C:\\repo\\packages\\wire\\dist\\providers\\code-host\\bitbucket\\bitbucket.provider.js",
+			"C:\\repo\\packages\\wire\\src\\providers\\code-hosts.ts",
+			"C:\\repo\\packages\\wire\\dist\\providers\\registry.code-host.gen.js",
 		];
 		expect(notAtFirstPaint(forbidden)).toEqual(
 			[...forbidden].sort().map((id) => `${id}: ${REASON}`),
@@ -39,18 +39,18 @@ describe("notAtFirstPaint", () => {
 		expect(
 			notAtFirstPaint([
 				"packages/wire/src/providers/agents.ts",
-				"packages/@prismalens/providers/dist/agents.js",
+				"packages/wire/dist/providers/agents.js",
 				"packages/wire/src/providers/registry.agent.gen.ts",
-				"packages/@prismalens/providers/dist/registry.agent.gen.js",
-				"C:\\repo\\packages\\@prismalens\\providers\\dist\\agents.js",
-				"C:\\repo\\packages\\@prismalens\\providers\\dist\\registry.agent.gen.js",
+				"packages/wire/dist/providers/registry.agent.gen.js",
+				"C:\\repo\\packages\\wire\\dist\\providers\\agents.js",
+				"C:\\repo\\packages\\wire\\dist\\providers\\registry.agent.gen.js",
 			]),
 		).toEqual([]);
 	});
 
 	it("deduplicates repeated module ids and returns sorted entries", () => {
-		const b = "packages/@prismalens/providers/dist/registry.code-host.gen.js";
-		const a = "packages/@prismalens/providers/dist/code-hosts.js";
+		const b = "packages/wire/dist/providers/registry.code-host.gen.js";
+		const a = "packages/wire/dist/providers/code-hosts.js";
 		expect(notAtFirstPaint([b, a, b])).toEqual([
 			`${a}: ${REASON}`,
 			`${b}: ${REASON}`,
