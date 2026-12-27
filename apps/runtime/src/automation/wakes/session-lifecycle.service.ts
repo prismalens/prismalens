@@ -3,13 +3,6 @@
 
 import { randomUUID } from "node:crypto";
 import {
-	forwardRef,
-	Inject,
-	Injectable,
-	type OnModuleInit,
-	Optional,
-} from "@nestjs/common";
-import {
 	type BlockedMode,
 	type CanonicalEvent,
 	COLD_RESUME_TOKENS,
@@ -30,15 +23,15 @@ import {
 	parseReset,
 	retryDelayMs,
 } from "../../agents/engine/index.js";
-import { HarnessService } from "../../agents/harness/harness.service.js";
+import type { HarnessService } from "../../agents/harness/harness.service.js";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import type { Prisma } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	AppGone,
 	CheckoutGone,
-	DispatchService,
+	type DispatchService,
 	FollowUpRefused,
 	type FollowUpSession,
 } from "../../threads/dispatch/dispatch.service.js";
@@ -48,10 +41,10 @@ import {
 } from "../../threads/dispatch/message-origin.js";
 import {
 	followUpBlockedReason,
-	ThreadRunsService,
+	type ThreadRunsService,
 } from "../../threads/runs/thread-runs.service.js";
 import { raisesApp } from "../../threads/tree/app-reach.js";
-import { InboxService, wakeMessage, wakeSource } from "./inbox.service.js";
+import { type InboxService, wakeMessage, wakeSource } from "./inbox.service.js";
 import {
 	type AgentSessionFacts,
 	compactCommandOf,
@@ -69,7 +62,7 @@ import {
 	usedOf,
 } from "./session.js";
 import { dropWake, isBuilt, turnEnded } from "./stop-pause.js";
-import { type Wake, WakesService } from "./wakes.service.js";
+import type { Wake, WakesService } from "./wakes.service.js";
 
 /** Due wakes are read this many at a time. */
 const DUE_PAGE = 50;
@@ -124,8 +117,7 @@ type ThreadRow = {
  * evidenced, and the cold-session choices reach the follow-up. Wakes fire from
  * the schedules loop's 30 s pass.
  */
-@Injectable()
-export class SessionLifecycleService implements OnModuleInit {
+export class SessionLifecycleService {
 	private readonly logger = new Logger(SessionLifecycleService.name);
 	/** Injectable for tests: an agent that qualifies for idle compaction exists in none of today's rows. */
 	facts: (harness: string | null) => AgentSessionFacts | null = registryFacts;
@@ -136,9 +128,8 @@ export class SessionLifecycleService implements OnModuleInit {
 		private readonly wakes: WakesService,
 		private readonly dispatch: DispatchService,
 		private readonly harness: HarnessService,
-		@Inject(forwardRef(() => ThreadRunsService))
 		private readonly threadRuns: ThreadRunsService,
-		@Optional() private readonly inbox?: InboxService,
+		private readonly inbox?: InboxService,
 	) {}
 
 	onModuleInit(): void {

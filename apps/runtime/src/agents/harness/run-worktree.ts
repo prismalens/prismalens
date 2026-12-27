@@ -49,7 +49,7 @@ const logger = new Logger("RunWorktree");
 export const WORKTREE_PREFIX = "pl-";
 const LOCK_PREFIX = "prismalens run ";
 
-/** Where the settings come from and where decisions go; the Nest service sets it at boot. */
+/** Where the settings come from and where decisions go; RunWorkspacesService sets it at boot. */
 export interface RunWorkspaceSource {
 	global(): RunWorkspaceSettings;
 	/** A project's own values, by its id. */

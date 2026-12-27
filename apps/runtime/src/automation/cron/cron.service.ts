@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	Injectable,
-	type OnModuleDestroy,
-	type OnModuleInit,
-	Optional,
-} from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import {
 	CRON_DEFAULTS,
@@ -30,7 +24,7 @@ import type {
 	CronFire as CronFireRow,
 	CronJob as CronJobRow,
 } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { LIVE_SUB_STATES } from "../../threads/pr-subscriptions/ends.js";
 import { isSettled } from "../../threads/settled.js";
 import {
@@ -38,9 +32,9 @@ import {
 	type Recurrence,
 	recurrenceError,
 } from "../schedules/recurrence.js";
-import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
+import type { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { OPEN_FIRES } from "../wakes/stop-pause.js";
-import { type Wake, WakesService } from "../wakes/wakes.service.js";
+import type { Wake, WakesService } from "../wakes/wakes.service.js";
 
 const DAY_MS = 24 * 60 * 60_000;
 /** The last millisecond of the year 9999, the latest the database stores. */
@@ -185,8 +179,7 @@ function nextBatch(pending: readonly CronJobRow[]): readonly CronJobRow[] {
  * once sent; a slash command rides alone, since an agent runs one only as a whole message.
  * A job is cleared only once its wake is done.
  */
-@Injectable()
-export class CronService implements OnModuleInit, OnModuleDestroy {
+export class CronService {
 	private readonly logger = new Logger({ context: "Cron" });
 	private timer: ReturnType<typeof setInterval> | undefined;
 	private boot: ReturnType<typeof setTimeout> | undefined;
@@ -195,7 +188,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly wakes: WakesService,
-		@Optional() private readonly sessions?: SessionLifecycleService,
+		private readonly sessions?: SessionLifecycleService,
 	) {}
 
 	onModuleInit(): void {

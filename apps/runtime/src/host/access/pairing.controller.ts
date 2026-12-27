@@ -9,12 +9,11 @@
  * mint another device or revoke one (the non-escalation rule).
  */
 
-import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { type PushHealth, pairingContract } from "@prismalens/wire";
 import type { Request } from "express";
 import { implement } from "../../shared/utils/implement.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { contract, type HttpFace } from "../../transport/http/route.js";
 import { writes } from "../../transport/http/throttle.js";
 import { issueTerminalKey } from "../../transport/terminal/terminal-key-issue.js";
@@ -32,10 +31,9 @@ import * as clock from "../clock.js";
 import { Logger } from "../logger/index.js";
 import { pushHealth } from "../push/push.service.js";
 import { deviceCookieHeader } from "./device-cookie.js";
-import { InstanceIdentity } from "./instance-identity.js";
+import type { InstanceIdentity } from "./instance-identity.js";
 import { requireOwner } from "./owner.js";
 
-@Injectable()
 export class PairingController {
 	static readonly http: HttpFace<PairingController> = {
 		routes: { manage: contract },
@@ -139,7 +137,6 @@ function deviceOut(
  * The public half, on its own controller because `open` holds for every route
  * of one.
  */
-@Injectable()
 export class PairingRedeemController {
 	static readonly http: HttpFace<PairingRedeemController> = {
 		open: true,

@@ -3,7 +3,6 @@
 
 import { execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { Injectable } from "@nestjs/common";
 /**
  * The agent's own account and update lines for Settings → Agents (#1180): Sign out,
  * Change account and Update, each staged in the user's terminal, and the newer npm
@@ -38,7 +37,7 @@ import {
 } from "../../host/config/index.js";
 import { Logger } from "../../host/logger/index.js";
 import { updateChecksOn } from "../../host/settings/update.service.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 
 const RELEASES_KEY = "AGENT_RELEASES";
 const EXEC_TIMEOUT_MS = 5_000;
@@ -61,7 +60,6 @@ export interface CommandSettings
 	envNames?: Partial<Record<HarnessId, string[]>>;
 }
 
-@Injectable()
 export class AgentUpdatesService {
 	private readonly logger = new Logger(AgentUpdatesService.name);
 	private prefixes: Promise<{
@@ -70,7 +68,7 @@ export class AgentUpdatesService {
 	}> | null = null;
 	private refreshing: Promise<void> | null = null;
 
-	// Fields rather than constructor parameters: Nest would try to inject them. Tests set them.
+	// Tests set these.
 	platform: NodeJS.Platform = process.platform;
 	env: NodeJS.ProcessEnv = process.env;
 	fetchImpl: typeof fetch = fetch;

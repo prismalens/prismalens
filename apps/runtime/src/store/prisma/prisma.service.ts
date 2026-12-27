@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { liveChanges } from "../../transport/live/live-changes.js";
-import { Prisma, prisma } from "../index.js";
+import { type Prisma, prisma } from "../index.js";
 
 /** Every write is noted for the live change stream after it succeeds, a transaction's after it commits (walk f27). */
 const all = prisma.$extends({
@@ -81,7 +80,6 @@ export async function writeMany(
 	return written;
 }
 
-@Injectable()
 export class PrismaService {
 	// Expose the prisma instance methods
 	get $connect() {

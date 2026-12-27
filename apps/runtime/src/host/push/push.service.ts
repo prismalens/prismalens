@@ -9,11 +9,6 @@
 
 import { randomUUID } from "node:crypto";
 import {
-	Injectable,
-	type OnApplicationBootstrap,
-	type OnApplicationShutdown,
-} from "@nestjs/common";
-import {
 	ATTENTION_PREFS_KEY,
 	DEFAULT_NOTIFY_PREFS,
 	LIVE_WORKFLOW_STATUSES,
@@ -25,7 +20,7 @@ import {
 	THREAD_NOTICES,
 } from "@prismalens/wire";
 import * as webpush from "web-push";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import * as clock from "../clock.js";
 import { getOrCreateVapidKeys } from "../config/index.js";
 import { Logger } from "../logger/index.js";
@@ -60,10 +55,7 @@ export function pushHealth(sub: Subscription): PushHealth {
 	};
 }
 
-@Injectable()
-export class PushService
-	implements OnApplicationBootstrap, OnApplicationShutdown
-{
+export class PushService {
 	private readonly logger = new Logger(PushService.name);
 	private keys: { publicKey: string; privateKey: string } | null = null;
 	private timer: NodeJS.Timeout | undefined;

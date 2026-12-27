@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, Optional } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { integrationsContract, sourcesContract } from "@prismalens/wire";
 import type {
@@ -15,27 +14,26 @@ import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import { implement } from "../../shared/utils/implement.js";
 import type { Connection, Integration } from "../../store/index.js";
-import { ImagesService } from "../../threads/images/images.service.js";
+import type { ImagesService } from "../../threads/images/images.service.js";
 import { contract, type HttpFace } from "../../transport/http/route.js";
 import {
 	type AuthTemplate,
 	getTemplate,
 	isLegacyTemplateId,
 } from "../index.js";
-import { GitCredentialService } from "./git-credential.service.js";
+import type { GitCredentialService } from "./git-credential.service.js";
 import {
 	HostListingError,
-	HostRepositoriesService,
+	type HostRepositoriesService,
 } from "./host-repositories.service.js";
 import type { ConnectionWithIntegration } from "./integrations.service.js";
-import { IntegrationsService } from "./integrations.service.js";
+import type { IntegrationsService } from "./integrations.service.js";
 import { shownError } from "./source-query.js";
-import { SourcesService } from "./sources.service.js";
+import type { SourcesService } from "./sources.service.js";
 
 /** Git host credentials are instance-wide: only the owner sets them. */
 const CREDENTIALS_OWNER_ONLY =
 	"Only the owner can change git host credentials.";
-@Injectable()
 export class IntegrationsController {
 	static readonly http: HttpFace<IntegrationsController> = {
 		routes: {
@@ -55,9 +53,9 @@ export class IntegrationsController {
 	constructor(
 		private readonly integrationsService: IntegrationsService,
 		private readonly gitCredentials: GitCredentialService,
-		@Optional() private readonly sources?: SourcesService,
-		@Optional() private readonly hostRepositories?: HostRepositoriesService,
-		@Optional() private readonly images?: ImagesService,
+		private readonly sources?: SourcesService,
+		private readonly hostRepositories?: HostRepositoriesService,
+		private readonly images?: ImagesService,
 	) {}
 
 	private sourcesOrThrow(): SourcesService {

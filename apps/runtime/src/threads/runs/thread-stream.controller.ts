@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, Optional } from "@nestjs/common";
 import { parseCursor, STREAM_BEAT_MS } from "@prismalens/wire";
 import type { Response } from "express";
 import * as clock from "../../host/clock.js";
@@ -10,10 +9,10 @@ import { type HttpFace, plain } from "../../transport/http/route.js";
 import { threadStreams } from "../../transport/http/throttle.js";
 import { uuid } from "../../transport/http/uuid.js";
 import { BoundedSseWriter } from "./sse-writer.js";
-import { StreamRelayService } from "./stream-relay.service.js";
-import { ThreadRunsService } from "./thread-runs.service.js";
+import type { StreamRelayService } from "./stream-relay.service.js";
+import type { ThreadRunsService } from "./thread-runs.service.js";
 import { ResumableStream } from "./thread-window/resumable-stream.js";
-import { ThreadWindowService } from "./thread-window/thread-window.service.js";
+import type { ThreadWindowService } from "./thread-window/thread-window.service.js";
 
 /**
  * SSE endpoint for real-time thread stream events.
@@ -23,15 +22,11 @@ import { ThreadWindowService } from "./thread-window/thread-window.service.js";
  * that the topic ended. For an UNKNOWN topic the response is ended with no marker at
  * all; see the relay's topic state model and the `onUnknown` wiring below.
  *
- * Written against the raw response rather than Nest's `@Sse()` on purpose: `@Sse()` wraps
- * an Observable and gives the handler no access to `res.write`'s return value, so there
- * is no way to notice a client that stopped draining. Every frame goes through
- * {@link BoundedSseWriter}, which does. The wire format is byte-identical to what
- * `@Sse()` produced for a `{ data }` message (`data: <json>\n\n`), so clients are
- * unaffected.
+ * Written against the raw response: `res.write`'s return value is the only sign of a client
+ * that stopped draining. Every frame goes through {@link BoundedSseWriter}, which reads it,
+ * as `data: <json>\n\n`.
  */
 // The path sits under the API's prefix; clients build it with `threadPath()` from thread-paths.
-@Injectable()
 export class ThreadStreamController {
 	static readonly http: HttpFace<ThreadStreamController> = {
 		throttle: threadStreams,
@@ -50,8 +45,8 @@ export class ThreadStreamController {
 
 	constructor(
 		private readonly streamRelay: StreamRelayService,
-		@Optional() private readonly threadRuns?: ThreadRunsService,
-		@Optional() private readonly window?: ThreadWindowService,
+		private readonly threadRuns?: ThreadRunsService,
+		private readonly window?: ThreadWindowService,
 	) {}
 
 	stream(

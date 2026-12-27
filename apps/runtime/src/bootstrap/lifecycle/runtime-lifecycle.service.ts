@@ -2,12 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { performance } from "node:perf_hooks";
-import {
-	type BeforeApplicationShutdown,
-	Injectable,
-	type OnApplicationBootstrap,
-	type OnModuleInit,
-} from "@nestjs/common";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { wait } from "../../agents/engine/wait.js";
@@ -57,10 +51,7 @@ export interface Woke {
  * whether it stopped cleanly, and which recent windows it was off or asleep.
  * Auto-resume (#981) and scheduled tasks (#979) both read it.
  */
-@Injectable()
-export class RuntimeLifecycleService
-	implements OnModuleInit, OnApplicationBootstrap, BeforeApplicationShutdown
-{
+export class RuntimeLifecycleService {
 	private readonly logger = new Logger(RuntimeLifecycleService.name);
 	private readonly restartHandlers: ((r: Restarted) => unknown)[] = [];
 	private readonly wakeHandlers: ((w: Woke) => unknown)[] = [];

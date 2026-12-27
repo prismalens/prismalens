@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, Optional } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { settingsContract } from "@prismalens/wire";
 import type { HarnessId } from "@prismalens/wire/config/harness";
 import {
 	AgentSetupError,
-	AgentSetupService,
+	type AgentSetupService,
 } from "../../agents/harness/agent-setup.service.js";
 import {
-	HarnessService,
+	type HarnessService,
 	HarnessSettingsError,
 } from "../../agents/harness/harness.service.js";
-import { HarnessRefreshService } from "../../agents/harness/harness-refresh.service.js";
+import type { HarnessRefreshService } from "../../agents/harness/harness-refresh.service.js";
 import {
 	editorCommand,
 	launch,
@@ -24,13 +23,12 @@ import { requireHostOwner } from "../access/host.js";
 import { isOwner, requireOwner } from "../access/owner.js";
 import { getAppDataDir } from "../config/index.js";
 import { Logger } from "../logger/index.js";
-import { PreviewsService } from "../previews/previews.service.js";
-import { TelemetryService } from "../telemetry/telemetry.service.js";
-import { DiagnosticsService } from "./diagnostics.service.js";
-import { ActiveRunsError, SettingsService } from "./settings.service.js";
-import { UpdateRefused, UpdateService } from "./update.service.js";
+import type { PreviewsService } from "../previews/previews.service.js";
+import type { TelemetryService } from "../telemetry/telemetry.service.js";
+import type { DiagnosticsService } from "./diagnostics.service.js";
+import { ActiveRunsError, type SettingsService } from "./settings.service.js";
+import { UpdateRefused, type UpdateService } from "./update.service.js";
 
-@Injectable()
 export class SettingsController {
 	static readonly http: HttpFace<SettingsController> = {
 		routes: {
@@ -51,7 +49,7 @@ export class SettingsController {
 		private readonly diagnosticsService: DiagnosticsService,
 		private readonly refresh: HarnessRefreshService,
 		private readonly agentSetup: AgentSetupService,
-		@Optional() private readonly previews?: PreviewsService,
+		private readonly previews?: PreviewsService,
 	) {}
 
 	/** Settings → About (#717), with the update verdict for this caller (#724) */

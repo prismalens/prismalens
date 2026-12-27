@@ -9,7 +9,6 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
-import { Injectable } from "@nestjs/common";
 import { personEnv } from "@prismalens/agent-host";
 import {
 	HARNESS_IDS,
@@ -34,9 +33,9 @@ import {
 import { z } from "zod";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
-import { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
+import type { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
 import type { Prisma } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	allOnDisk,
 	bindFiles,
@@ -53,8 +52,8 @@ import {
 	sharedServerName,
 	valueNamesOf,
 } from "../engine/index.js";
-import { HarnessService } from "./harness.service.js";
-import { HarnessModelsService } from "./harness-models.service.js";
+import type { HarnessService } from "./harness.service.js";
+import type { HarnessModelsService } from "./harness-models.service.js";
 
 import { SHARED_SERVERS_KEY, StoredServersSchema } from "./shared-servers.js";
 
@@ -107,7 +106,6 @@ function deliveredIds(
 		.sort();
 }
 
-@Injectable()
 export class AgentSetupService {
 	constructor(
 		private readonly prisma: PrismaService,

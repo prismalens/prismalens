@@ -12,13 +12,6 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
-import {
-	Inject,
-	Injectable,
-	type OnModuleDestroy,
-	type OnModuleInit,
-	Optional,
-} from "@nestjs/common";
 import type {
 	About,
 	QuitCheck,
@@ -27,12 +20,11 @@ import type {
 	UpdateInstallStatus,
 	UpdatePrefs,
 } from "@prismalens/wire";
-import { AgentInstallService } from "../../agents/harness/agent-install.service.js";
+import type { AgentInstallService } from "../../agents/harness/agent-install.service.js";
 import type { ManagedAgentsService } from "../../agents/harness/managed-agents.service.js";
-import { MANAGED_AGENTS } from "../../agents/harness/managed-agents.token.js";
-import { AdmissionService } from "../../bootstrap/lifecycle/admission.service.js";
+import type { AdmissionService } from "../../bootstrap/lifecycle/admission.service.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import * as clock from "../clock.js";
 import { rm } from "../config/held-files.js";
 import {
@@ -62,7 +54,7 @@ import {
 	writeUpdateChannel,
 } from "../config/index.js";
 import { Logger } from "../logger/index.js";
-import { AboutService, resolveLogDir } from "./about.service.js";
+import { type AboutService, resolveLogDir } from "./about.service.js";
 import {
 	type HandoffConfig,
 	RESULT_FILE,
@@ -136,8 +128,7 @@ export async function updateChecksOn(
 	return checksOnFor(await updatePrefs(prisma), env);
 }
 
-@Injectable()
-export class UpdateService implements OnModuleInit, OnModuleDestroy {
+export class UpdateService {
 	private readonly logger = new Logger(UpdateService.name);
 	private readonly version = resolveServiceVersion();
 	private status: Omit<UpdateInstallStatus, "draining" | "upgradeCommand"> = {
@@ -151,13 +142,13 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 	private cutting = false;
 	private timer: NodeJS.Timeout | undefined;
 
-	// Fields rather than constructor parameters: Nest would try to inject them. Tests set them.
+	// Tests set these.
 	env: NodeJS.ProcessEnv = process.env;
 	platform: NodeJS.Platform = process.platform;
 	fetchImpl: typeof fetch = fetch;
 	now: () => number = clock.now;
 	spawnImpl: typeof spawn = spawn;
-	/** Starts Nest's ordinary shutdown; the lock hook then exits with the restart code. */
+	/** Starts the ordinary shutdown; the lock hook then exits with the restart code. */
 	shutdown: () => void = () => {
 		clock.setTimeout(() => process.emit("SIGTERM", "SIGTERM"), 500).unref();
 	};
@@ -170,9 +161,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		private readonly prisma: PrismaService,
 		private readonly about: AboutService,
 		private readonly admission: AdmissionService,
-		@Optional() private readonly agents?: AgentInstallService,
-		@Optional()
-		@Inject(MANAGED_AGENTS)
+		private readonly agents?: AgentInstallService,
 		private readonly managed?: ManagedAgentsService,
 	) {}
 

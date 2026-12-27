@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import type { Request } from "express";
 import { deviceCookieName } from "../auth/index.js";
 import {
@@ -13,7 +12,6 @@ import {
 } from "../config/index.js";
 
 /** This instance's id from `<home>/home.json` (#763), and the names derived from it. */
-@Injectable()
 export class InstanceIdentity {
 	private instance?: HomeMarker;
 

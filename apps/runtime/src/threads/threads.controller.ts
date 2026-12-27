@@ -1,36 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, Optional } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { threadsContract } from "@prismalens/wire";
 import type { Request } from "express";
-import { ThreadNamerService } from "../agents/harness/thread-namer.service.js";
-import { CronService } from "../automation/cron/cron.service.js";
+import type { ThreadNamerService } from "../agents/harness/thread-namer.service.js";
+import type { CronService } from "../automation/cron/cron.service.js";
 import { isOwner, requireOperate, requireOwner } from "../host/access/owner.js";
 import { OPERATE_SCOPE } from "../host/auth/index.js";
 import { implement } from "../shared/utils/implement.js";
 import { contract, type HttpFace } from "../transport/http/route.js";
 import { sharedRead } from "../transport/live/shared-read.js";
-import { ThreadCommandsService } from "./commands/thread-commands.service.js";
-import { CronMessagesService } from "./cron-messages.service.js";
+import type { ThreadCommandsService } from "./commands/thread-commands.service.js";
+import type { CronMessagesService } from "./cron-messages.service.js";
 import { FollowUpRefused } from "./dispatch/dispatch.service.js";
-import { FixThreadsService } from "./fix-threads.service.js";
-import { GitActionsService } from "./git-actions.service.js";
-import { IssueLinksService } from "./issue-links.service.js";
-import { LinksService } from "./links.service.js";
-import { PrFeedService } from "./pr-feed.service.js";
-import { PullRequestsService } from "./pull-requests.service.js";
-import { RewindService } from "./rewind.service.js";
-import { AttachmentsService } from "./runs/attachments.service.js";
-import { ThreadSearchService } from "./runs/thread-window/thread-search.service.js";
-import { ThreadBatchService } from "./thread-batch.service.js";
-import { ThreadContextService } from "./thread-context.service.js";
-import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
-import { ThreadMenuService } from "./thread-menu.service.js";
-import { ThreadRootsService } from "./thread-roots.service.js";
-import { ThreadStatusService } from "./thread-status.service.js";
-import { ThreadsService } from "./threads.service.js";
+import type { FixThreadsService } from "./fix-threads.service.js";
+import type { GitActionsService } from "./git-actions.service.js";
+import type { IssueLinksService } from "./issue-links.service.js";
+import type { LinksService } from "./links.service.js";
+import type { PrFeedService } from "./pr-feed.service.js";
+import type { PullRequestsService } from "./pull-requests.service.js";
+import type { RewindService } from "./rewind.service.js";
+import type { AttachmentsService } from "./runs/attachments.service.js";
+import type { ThreadSearchService } from "./runs/thread-window/thread-search.service.js";
+import type { ThreadBatchService } from "./thread-batch.service.js";
+import type { ThreadContextService } from "./thread-context.service.js";
+import type { ThreadLifecycleService } from "./thread-lifecycle.service.js";
+import type { ThreadMenuService } from "./thread-menu.service.js";
+import type { ThreadRootsService } from "./thread-roots.service.js";
+import type { ThreadStatusService } from "./thread-status.service.js";
+import type { ThreadsService } from "./threads.service.js";
 
 /** The device may start, continue and stop runs: the host's session, or a device paired to. */
 function canOperate(request: unknown): boolean {
@@ -39,7 +38,6 @@ function canOperate(request: unknown): boolean {
 	);
 }
 
-@Injectable()
 export class ThreadsController {
 	static readonly http: HttpFace<ThreadsController> = {
 		routes: { routes: contract },
@@ -54,18 +52,18 @@ export class ThreadsController {
 		private readonly feed: PrFeedService,
 		private readonly cronJobs: CronService,
 		private readonly lifecycle: ThreadLifecycleService,
-		@Optional() private readonly finder?: ThreadSearchService,
-		@Optional() private readonly menu?: ThreadMenuService,
-		@Optional() private readonly status?: ThreadStatusService,
-		@Optional() private readonly namer?: ThreadNamerService,
-		@Optional() private readonly fixes?: FixThreadsService,
-		@Optional() private readonly rewinds?: RewindService,
-		@Optional() private readonly gitActions?: GitActionsService,
-		@Optional() private readonly roots?: ThreadRootsService,
-		@Optional() private readonly cronSent?: CronMessagesService,
-		@Optional() private readonly commands?: ThreadCommandsService,
-		@Optional() private readonly batches?: ThreadBatchService,
-		@Optional() private readonly issueLinks?: IssueLinksService,
+		private readonly finder?: ThreadSearchService,
+		private readonly menu?: ThreadMenuService,
+		private readonly status?: ThreadStatusService,
+		private readonly namer?: ThreadNamerService,
+		private readonly fixes?: FixThreadsService,
+		private readonly rewinds?: RewindService,
+		private readonly gitActions?: GitActionsService,
+		private readonly roots?: ThreadRootsService,
+		private readonly cronSent?: CronMessagesService,
+		private readonly commands?: ThreadCommandsService,
+		private readonly batches?: ThreadBatchService,
+		private readonly issueLinks?: IssueLinksService,
 	) {}
 
 	private need<T>(service: T | undefined): T {

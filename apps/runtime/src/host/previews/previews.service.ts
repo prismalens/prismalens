@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, type OnApplicationBootstrap } from "@nestjs/common";
 import type { Preview } from "@prismalens/wire";
 import { type PreviewId, previews } from "@prismalens/wire/config/previews";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { liveChanges } from "../../transport/live/live-changes.js";
 import { Logger } from "../logger/index.js";
 import { type PreviewState, previewKey, readPreview } from "./preview-state.js";
@@ -36,8 +35,7 @@ export class PreviewError extends Error {
  * Whether each preview is on: the one answer routes, agent tools, background work and
  * screens follow. A switch that can't be read counts as off.
  */
-@Injectable()
-export class PreviewsService implements OnApplicationBootstrap {
+export class PreviewsService {
 	private readonly followers = new Map<string, PreviewFollower[]>();
 	/** Absent until known: a quit between "off" and `stop` may have left work behind. */
 	private readonly work = new Map<string, "running" | "stopped">();

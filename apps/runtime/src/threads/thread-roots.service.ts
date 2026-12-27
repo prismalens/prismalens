@@ -2,17 +2,16 @@
 // Copyright 2026 Sumit Patel
 
 /** What a person can do when a thread's repositories did not open, or its worktrees were deleted. */
-import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import {
 	type RunWorkspaceRepo,
 	ThreadJobDataSchema,
 	type ThreadRoots,
 } from "@prismalens/wire";
-import { PrismaService } from "../store/prisma/prisma.service.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
 import { busyReason } from "./dispatch/checkout-lease.js";
 import {
-	DispatchService,
+	type DispatchService,
 	FollowUpRefused,
 } from "./dispatch/dispatch.service.js";
 import {
@@ -49,7 +48,6 @@ const ROW = {
 	roots: { orderBy: { position: "asc" } },
 } as const;
 
-@Injectable()
 export class ThreadRootsService {
 	constructor(
 		private readonly prisma: PrismaService,

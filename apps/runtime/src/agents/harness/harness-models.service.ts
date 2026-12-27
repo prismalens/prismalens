@@ -10,7 +10,6 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Injectable } from "@nestjs/common";
 import {
 	type AccountStop,
 	annotateModel,
@@ -115,7 +114,6 @@ export type ChecksSnapshot = z.infer<typeof ChecksSnapshotSchema>;
 const differs = (kept: string | null, now: string | null) =>
 	kept !== null && now !== null && kept !== now;
 
-@Injectable()
 export class HarnessModelsService {
 	private readonly logger = new Logger(HarnessModelsService.name);
 	/** Keyed by instance key (#1398): an isolated instance's id, else the harness id. */

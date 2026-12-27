@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import type { ScheduleMessage, ScheduleMessagePage } from "@prismalens/wire";
 import type { CronWakeJob } from "../automation/cron/cron.service.js";
 import { OPEN_FIRES } from "../automation/wakes/stop-pause.js";
-import { WakesService } from "../automation/wakes/wakes.service.js";
-import { PrismaService } from "../store/prisma/prisma.service.js";
+import type { WakesService } from "../automation/wakes/wakes.service.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
 import type { Projection } from "./runs/thread-window/projection.js";
-import { ThreadWindowService } from "./runs/thread-window/thread-window.service.js";
+import type { ThreadWindowService } from "./runs/thread-window/thread-window.service.js";
 
 const REPLY_CHARS = 200;
 
@@ -48,7 +47,6 @@ function replyAt(p: Projection, from: number): number | null {
 	return reply;
 }
 
-@Injectable()
 export class CronMessagesService {
 	constructor(
 		private readonly prisma: PrismaService,

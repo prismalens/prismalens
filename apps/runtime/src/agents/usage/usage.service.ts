@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Inject, Injectable, Optional } from "@nestjs/common";
 import {
 	type AgentLimits,
 	LIMIT_WINDOWS,
@@ -19,10 +18,9 @@ import {
 	type HarnessId,
 } from "@prismalens/wire/config/harness";
 import * as clock from "../../host/clock.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { HarnessService } from "../harness/harness.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { HarnessService } from "../harness/harness.service.js";
 import {
-	LIMIT_SOURCE,
 	type LimitReadEntry,
 	type LimitSource,
 	readLimitReads,
@@ -56,7 +54,6 @@ const QUOTA_EVENTS = 1_000;
 const SEP = "\u0000";
 
 /** The Usage view's numbers, from the turns agents reported into PrismaLens's own record (#1101 cat 17). */
-@Injectable()
 export class UsageService {
 	/** One read per agent at a time; a second ask while one runs gets its answer. */
 	private readonly reading = new Map<HarnessId, Promise<AgentLimits>>();
@@ -65,9 +62,7 @@ export class UsageService {
 
 	constructor(
 		private readonly prisma: PrismaService,
-		@Optional() private readonly harness?: HarnessService,
-		@Optional()
-		@Inject(LIMIT_SOURCE)
+		private readonly harness?: HarnessService,
 		private readonly limitSource?: LimitSource,
 	) {}
 

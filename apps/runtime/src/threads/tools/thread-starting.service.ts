@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { HARNESS_IDS } from "@prismalens/wire/config/harness";
-import { sanitizeUntrustedLine } from "../../agents/engine/index.js";
+import type { sanitizeUntrustedLine } from "../../agents/engine/index.js";
 import {
 	type Failure,
 	fail,
@@ -19,7 +18,7 @@ import type {
 	ThreadCaller,
 } from "./caller.js";
 import { said } from "./said.js";
-import { ThreadFacts, titleOf } from "./thread-facts.service.js";
+import { type ThreadFacts, titleOf } from "./thread-facts.service.js";
 
 export interface StartInput {
 	text: string;
@@ -104,7 +103,6 @@ function refusal(no: NotAdmitted, thread?: string): Failure {
 }
 
 /** `pl_thread_start` and `pl_thread_send` as a connected app gets them. */
-@Injectable()
 export class ThreadStarting {
 	constructor(private readonly facts: ThreadFacts) {}
 

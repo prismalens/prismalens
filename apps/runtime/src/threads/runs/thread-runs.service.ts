@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { EventEmitter } from "node:events";
-import { forwardRef, Inject, Injectable, Optional } from "@nestjs/common";
 import type {
 	CanonicalEvent,
 	HelperPlace,
@@ -36,12 +35,12 @@ import { Logger } from "../../host/logger/index.js";
 import { owePush, pushOwedBy } from "../../host/push/push-outbox.js";
 import {
 	ResetInProgressError,
-	SettingsService,
+	type SettingsService,
 } from "../../host/settings/settings.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { Prisma, type Thread } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { ThreadCommandsService } from "../commands/thread-commands.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { ThreadCommandsService } from "../commands/thread-commands.service.js";
 import { turnIdOf } from "../dispatch/job-store.js";
 import { recordChangesBase } from "../dispatch/thread-worktrees.js";
 import { instantTitle } from "../thread-titles.js";
@@ -94,14 +93,13 @@ function isBusyWrite(err: unknown): boolean {
 	);
 }
 
-@Injectable()
 export class ThreadRunsService {
 	private readonly logger = new Logger(ThreadRunsService.name);
 
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly settingsService: SettingsService,
-		@Optional() private readonly commands?: ThreadCommandsService,
+		private readonly commands?: ThreadCommandsService,
 	) {}
 
 	/**

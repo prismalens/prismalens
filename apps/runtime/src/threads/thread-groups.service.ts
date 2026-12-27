@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import {
 	type AssignThreadsInput,
@@ -23,7 +22,10 @@ import {
 import { stopThreadScripts } from "../agents/harness/thread-scripts.js";
 import * as clock from "../host/clock.js";
 import { Prisma, type ThreadGroup } from "../store/index.js";
-import { PrismaService, writeMany } from "../store/prisma/prisma.service.js";
+import {
+	type PrismaService,
+	writeMany,
+} from "../store/prisma/prisma.service.js";
 import { OUTSTANDING } from "./outstanding.js";
 import { isSettled } from "./settled.js";
 import {
@@ -36,9 +38,9 @@ import {
 import {
 	inBatches,
 	sectionThreads,
-	ThreadStatusService,
+	type ThreadStatusService,
 } from "./thread-status.service.js";
-import { LISTED, ThreadsService } from "./threads.service.js";
+import { LISTED, type ThreadsService } from "./threads.service.js";
 
 /** How long an action can be undone, and how many are kept; both are gone after a restart. */
 const UNDO_MS = 10 * 60_000;
@@ -223,7 +225,6 @@ function insideOf(groups: readonly ThreadGroup[], id: string): Set<string> {
  * Groups of threads and the order a person gives a list. A group has no owner, agent or status.
  * Every write is one short transaction, which the single SQLite connection runs alone.
  */
-@Injectable()
 export class ThreadGroupsService {
 	private readonly actions = new Map<string, Action>();
 	private notes: Note[] = [];

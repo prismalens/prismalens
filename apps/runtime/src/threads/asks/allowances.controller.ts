@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { allowancesContract } from "@prismalens/wire";
 import { implement } from "../../shared/utils/implement.js";
 import { contract, type HttpFace } from "../../transport/http/route.js";
-import { AllowancesService } from "./allowances.service.js";
+import type { AllowancesService } from "./allowances.service.js";
 
-@Injectable()
 export class AllowancesController {
 	static readonly http: HttpFace<AllowancesController> = {
 		routes: { routes: contract },

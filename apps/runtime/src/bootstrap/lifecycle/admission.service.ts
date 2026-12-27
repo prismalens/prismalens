@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 
 interface DispatchHandle {
 	drain(on: boolean): void;
@@ -13,7 +12,6 @@ interface DispatchHandle {
  * manual starts, wakes and schedules still queue their jobs, and the
  * loop claims none until admission is restored or the next process boots.
  */
-@Injectable()
 export class AdmissionService {
 	private dispatch: DispatchHandle | null = null;
 	private drainingNow = false;

@@ -6,26 +6,18 @@
  * models.dev in the background, at start and while the app runs. A download that fails or holds
  * no price changes nothing and is tried again an hour later.
  */
-import {
-	Injectable,
-	type OnApplicationBootstrap,
-	type OnModuleDestroy,
-} from "@nestjs/common";
 import { listPricesOf, MODELS_DEV_URL } from "@prismalens/wire/config/harness";
 import * as clock from "../../host/clock.js";
 import { updateCheckDisabledBy } from "../../host/config/index.js";
 import { Logger } from "../../host/logger/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { readPriceList, storePriceList, withPrices } from "./price-list.js";
 
 const TICK_MS = 60 * 60_000;
 const STALE_MS = 24 * 60 * 60_000;
 const DOWNLOAD_TIMEOUT_MS = 60_000;
 
-@Injectable()
-export class PriceRefreshService
-	implements OnApplicationBootstrap, OnModuleDestroy
-{
+export class PriceRefreshService {
 	private readonly logger = new Logger(PriceRefreshService.name);
 	private timer: ReturnType<typeof clock.setInterval> | null = null;
 	private running: Promise<void> | null = null;

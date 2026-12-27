@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { settingsContract, usageContract } from "@prismalens/wire";
 import { implement } from "../../shared/utils/implement.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { contract, type HttpFace } from "../../transport/http/route.js";
 import {
 	readPersonSettings,
@@ -12,10 +11,9 @@ import {
 	writePersonSettings,
 	writeShortcuts,
 } from "./shortcuts.js";
-import { UsageService } from "./usage.service.js";
+import type { UsageService } from "./usage.service.js";
 
 /** The Usage view (#1101 cat 17), and the keyboard remaps Settings keeps (cat 18). */
-@Injectable()
 export class UsageController {
 	static readonly http: HttpFace<UsageController> = {
 		routes: {

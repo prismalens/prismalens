@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { repositoriesContract } from "@prismalens/wire";
 import type { ProjectScriptInput, Repository } from "@prismalens/wire/schemas";
@@ -22,8 +21,8 @@ import {
 	systemDialogDeps,
 } from "./native-folder-dialog.js";
 import { projectScripts } from "./project-scripts.js";
-import { RepositoriesService } from "./repositories.service.js";
-import { RepositoryIconService } from "./repository-icon.service.js";
+import type { RepositoriesService } from "./repositories.service.js";
+import type { RepositoryIconService } from "./repository-icon.service.js";
 import { serializeRepository } from "./serialize-repository.js";
 
 const scriptOf = ({
@@ -45,7 +44,6 @@ const SCRIPTS_OWNER = "Only the owner adds project scripts.";
 const SOURCE_VIEW_ONLY =
 	"This device can view and answer, not change projects.";
 
-@Injectable()
 export class RepositoriesController {
 	static readonly http: HttpFace<RepositoriesController> = {
 		routes: {

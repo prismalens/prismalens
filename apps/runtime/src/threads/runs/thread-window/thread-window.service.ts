@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { setImmediate as yieldToLoop } from "node:timers/promises";
-import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import {
 	type CanonicalEvent,
@@ -19,8 +18,8 @@ import {
 } from "@prismalens/wire";
 import { Logger } from "../../../host/logger/index.js";
 import { safeParseJsonObject } from "../../../shared/utils/json-utils.js";
-import { PrismaService } from "../../../store/prisma/prisma.service.js";
-import { AsksService } from "../../asks/asks.service.js";
+import type { PrismaService } from "../../../store/prisma/prisma.service.js";
+import type { AsksService } from "../../asks/asks.service.js";
 import { withPictureSizes } from "../picture-size.js";
 import { cutForPage } from "./cut.js";
 import {
@@ -81,7 +80,6 @@ export class StaleGeneration extends ORPCError<"CONFLICT", { gen: number }> {
  * record, cached by `(generation, revision)` and extended by the rows past its
  * revision, serves pages, the rail's index and the thread-wide state.
  */
-@Injectable()
 export class ThreadWindowService {
 	private readonly logger = new Logger(ThreadWindowService.name);
 	private readonly cache = new Map<string, Cached>();

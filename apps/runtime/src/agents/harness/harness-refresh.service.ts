@@ -6,12 +6,6 @@
  * installed agent that is on, then read the limits of those whose read may run unasked. Only agents whose check runs isolated are
  * launched (R1); the others keep their last check and its date.
  */
-import {
-	Inject,
-	Injectable,
-	type OnApplicationBootstrap,
-	type OnModuleDestroy,
-} from "@nestjs/common";
 import type { HarnessId } from "@prismalens/wire/config/harness";
 import type { HarnessProbeResult } from "@prismalens/wire/schemas";
 import * as clock from "../../host/clock.js";
@@ -40,23 +34,18 @@ export interface RefreshPort {
 	readsInBackground(id: HarnessId): boolean;
 }
 
-export const REFRESH_PORT = Symbol("REFRESH_PORT");
-
 /** A background pass or Check all launches only these. */
 export const checksInBackground = (id: HarnessId): boolean =>
 	checkIsolationOf(id) !== null;
 
-@Injectable()
-export class HarnessRefreshService
-	implements OnApplicationBootstrap, OnModuleDestroy
-{
+export class HarnessRefreshService {
 	private timer: ReturnType<typeof clock.setInterval> | null = null;
 	private running: Promise<void> | null = null;
 	/** A pass and Check all take turns, so no agent is checked twice at once. */
 	private turn: Promise<unknown> = Promise.resolve();
 	private lastPassAt: number | null = null;
 
-	constructor(@Inject(REFRESH_PORT) private readonly port: RefreshPort) {}
+	constructor(private readonly port: RefreshPort) {}
 
 	onApplicationBootstrap(): void {
 		if (process.env.NODE_ENV === "test") return;

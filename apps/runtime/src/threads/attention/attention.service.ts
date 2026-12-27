@@ -7,11 +7,6 @@
  * thread to and the per-device presence leases that silence a watched thread.
  */
 import {
-	type BeforeApplicationShutdown,
-	Injectable,
-	type OnApplicationBootstrap,
-} from "@nestjs/common";
-import {
 	ATTENTION_PREFS_KEY,
 	type AttentionEvent,
 	type AttentionEvents,
@@ -42,12 +37,12 @@ import {
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import type { Prisma } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { liveChanges } from "../../transport/live/live-changes.js";
 import { stepText } from "../../transport/live/step-text.js";
-import { ThreadWindowService } from "../runs/thread-window/thread-window.service.js";
+import type { ThreadWindowService } from "../runs/thread-window/thread-window.service.js";
 import { SIDE_QUESTION } from "../side-question.js";
-import { ThreadStatusService } from "../thread-status.service.js";
+import type { ThreadStatusService } from "../thread-status.service.js";
 import { attentionKindOf, mayNotify, staleKinds } from "./attention-rules.js";
 import { DELIVERY_LIMIT, DeliveryDesk } from "./delivery.js";
 import { PRESENCE_TTL_MS, PresenceLeases } from "./presence.js";
@@ -120,10 +115,7 @@ export function triggered(row: {
 	return !!t && t !== "manual";
 }
 
-@Injectable()
-export class AttentionService
-	implements OnApplicationBootstrap, BeforeApplicationShutdown
-{
+export class AttentionService {
 	private readonly logger = new Logger(AttentionService.name);
 	readonly presence = new PresenceLeases();
 	private readonly desk = new DeliveryDesk();

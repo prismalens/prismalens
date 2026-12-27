@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { browserContract } from "@prismalens/wire";
 import type { Request } from "express";
 import { implement } from "../../shared/utils/implement.js";
 import { contract, type HttpFace } from "../../transport/http/route.js";
-import { OperatorResolver } from "../access/operator.resolver.js";
+import type { OperatorResolver } from "../access/operator.resolver.js";
 import { isOwner, requireOwner } from "../access/owner.js";
 import { ACCESS_SCOPE } from "../auth/index.js";
 import * as clock from "../clock.js";
-import { BrowserError, BrowserHostService } from "./browser-host.service.js";
+import {
+	BrowserError,
+	type BrowserHostService,
+} from "./browser-host.service.js";
 
 /** Frames can show what the user is signed in to: only the owner watches, types or decides (#1061). */
 const OWNER_ONLY = "Only the host can watch the browser.";
@@ -27,7 +29,6 @@ async function mapped<T>(work: () => Promise<T>): Promise<T> {
 	}
 }
 
-@Injectable()
 export class BrowserController {
 	static readonly http: HttpFace<BrowserController> = {
 		routes: { routes: contract },

@@ -3,13 +3,6 @@
 
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import {
-	BeforeApplicationShutdown,
-	Inject,
-	Injectable,
-	OnModuleInit,
-	Optional,
-} from "@nestjs/common";
 import type {
 	AskAnswer,
 	CanonicalEvent,
@@ -78,35 +71,35 @@ import {
 } from "../../agents/engine/index.js";
 import { wait } from "../../agents/engine/wait.js";
 import { missingInstance } from "../../agents/harness/agent-instance.service.js";
-import { AgentSetupService } from "../../agents/harness/agent-setup.service.js";
-import { HarnessService } from "../../agents/harness/harness.service.js";
-import { RepoSourceService } from "../../agents/harness/repo-source.service.js";
-import { ThreadNamerService } from "../../agents/harness/thread-namer.service.js";
-import { AdmissionService } from "../../bootstrap/lifecycle/admission.service.js";
-import { RuntimeLifecycleService } from "../../bootstrap/lifecycle/runtime-lifecycle.service.js";
+import type { AgentSetupService } from "../../agents/harness/agent-setup.service.js";
+import type { HarnessService } from "../../agents/harness/harness.service.js";
+import type { RepoSourceService } from "../../agents/harness/repo-source.service.js";
+import type { ThreadNamerService } from "../../agents/harness/thread-namer.service.js";
+import type { AdmissionService } from "../../bootstrap/lifecycle/admission.service.js";
+import type { RuntimeLifecycleService } from "../../bootstrap/lifecycle/runtime-lifecycle.service.js";
 import * as clock from "../../host/clock.js";
 import { getConfig } from "../../host/config/index.js";
 import { THREAD_DEFAULTS } from "../../host/config/thread-run.js";
 import { Logger } from "../../host/logger/index.js";
 import { readPreview } from "../../host/previews/preview-state.js";
 import {
-	TelemetryService,
+	type TelemetryService,
 	triggerFor,
 } from "../../host/telemetry/telemetry.service.js";
-import { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
+import type { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
 import {
-	GitCredentialService,
+	type GitCredentialService,
 	pickOf,
 } from "../../integrations/api/git-credential.service.js";
 import { shownFullName } from "../../projects/repositories/serialize-repository.js";
 import {
 	interruptedRunIds,
-	RunWorkspacesService,
+	type RunWorkspacesService,
 } from "../../projects/run-workspaces/run-workspaces.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import type { Prisma, QueueItem, Thread } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { GatewayService } from "../../transport/gateway/gateway.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { GatewayService } from "../../transport/gateway/gateway.service.js";
 import {
 	handedView,
 	lineView,
@@ -128,7 +121,7 @@ import {
 	type ItemWords,
 	KEPT_ASK,
 	QUEUE_PREVIEW,
-	ThreadQueue,
+	type ThreadQueue,
 	UNDO_TAKE_BACK_MS,
 } from "../queue/thread-queue.js";
 import { agentCommandsKey } from "../references/references.service.js";
@@ -145,8 +138,8 @@ import {
 import { forkSource } from "../runs/fork-source.js";
 import { runScope, runScopeKey, sharesAdmission } from "../runs/run-scope.js";
 import { markStop } from "../runs/stopped-by.js";
-import { StreamRelayService } from "../runs/stream-relay.service.js";
-import { ThreadRunsService } from "../runs/thread-runs.service.js";
+import type { StreamRelayService } from "../runs/stream-relay.service.js";
+import type { ThreadRunsService } from "../runs/thread-runs.service.js";
 import { endedNote } from "../settled.js";
 import {
 	busyReason,
@@ -162,7 +155,6 @@ import {
 	type RunOutcome,
 } from "./dispatcher.js";
 import {
-	EVENT_BUS,
 	type EventBus,
 	type MessageState,
 	type RunAskRequest,
@@ -744,10 +736,7 @@ type ThreadMessageListener = (
 /** `turn`: the one that runs, or earlier messages. `cut_in`: a turn another agent's Send now started. */
 export type LineWait = "paused" | "question" | "next_step" | "cut_in" | "turn";
 
-@Injectable()
-export class DispatchService
-	implements OnModuleInit, BeforeApplicationShutdown
-{
+export class DispatchService {
 	private readonly logger = new Logger(DispatchService.name);
 	private readonly store: PrismaJobStore;
 	private readonly dispatcher: Dispatcher;
@@ -809,7 +798,7 @@ export class DispatchService
 	}
 
 	constructor(
-		@Inject(EVENT_BUS) private readonly bus: EventBus,
+		private readonly bus: EventBus,
 		private readonly streamRelay: StreamRelayService,
 		private readonly threadRunsService: ThreadRunsService,
 		private readonly harnessService: HarnessService,
@@ -817,14 +806,14 @@ export class DispatchService
 		private readonly prisma: PrismaService,
 		private readonly gitCredentials: GitCredentialService,
 		private readonly telemetry: TelemetryService,
-		@Optional() private readonly gateway?: GatewayService,
-		@Optional() private readonly runWorkspaces?: RunWorkspacesService,
-		@Optional() private readonly lifecycle?: RuntimeLifecycleService,
-		@Optional() admission?: AdmissionService,
-		@Optional() private readonly credentials?: CredentialsService,
-		@Optional() private readonly threadNamer?: ThreadNamerService,
-		@Optional() private readonly agentSetup?: AgentSetupService,
-		@Optional() private readonly queue?: ThreadQueue,
+		private readonly gateway?: GatewayService,
+		private readonly runWorkspaces?: RunWorkspacesService,
+		private readonly lifecycle?: RuntimeLifecycleService,
+		admission?: AdmissionService,
+		private readonly credentials?: CredentialsService,
+		private readonly threadNamer?: ThreadNamerService,
+		private readonly agentSetup?: AgentSetupService,
+		private readonly queue?: ThreadQueue,
 	) {
 		// The store takes the delegate structurally (narrowed to the calls it
 		// makes), so it stays testable without a database. `PrismaService` forwards

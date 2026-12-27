@@ -4,7 +4,6 @@
 import { readFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { Injectable, Optional } from "@nestjs/common";
 import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
 import {
 	AccessLevelSchema,
@@ -23,7 +22,7 @@ import {
 } from "../../agents/engine/index.js";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
-import { PreviewsService } from "../../host/previews/previews.service.js";
+import type { PreviewsService } from "../../host/previews/previews.service.js";
 import {
 	type AskedCall,
 	autoAllowed,
@@ -40,12 +39,12 @@ import {
 	type ToolOutcome,
 } from "../../integrations/harness/index.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { Citations } from "../../threads/references/citations.js";
 import { attachmentsDir } from "../../threads/runs/attachments.service.js";
 import { workspaceBranches } from "../../threads/runs/remote-heads.js";
 import { setAgentTitle } from "../../threads/thread-titles.js";
-import { HttpServerHost } from "../http/server-host.js";
+import type { HttpServerHost } from "../http/server-host.js";
 import { jsonMcpHandler } from "./json-mcp-handler.js";
 import { bearerOf, RunTokens } from "./run-tokens.js";
 import {
@@ -175,7 +174,6 @@ export interface GatewayLinks {
 	watches?: () => WatchesData;
 }
 
-@Injectable()
 export class GatewayService {
 	private readonly tokens = new RunTokens();
 	private treePort: TreePort | undefined;
@@ -212,7 +210,7 @@ export class GatewayService {
 		private readonly prisma: PrismaService,
 		private readonly http: HttpServerHost,
 		private readonly links: GatewayLinks = {},
-		@Optional() private readonly previews?: PreviewsService,
+		private readonly previews?: PreviewsService,
 	) {
 		this.tools = gatewayTools(this.data);
 	}

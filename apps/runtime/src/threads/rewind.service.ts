@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { Inject, Injectable } from "@nestjs/common";
 import {
 	authorOf,
 	type CanonicalEvent,
@@ -27,26 +26,25 @@ import {
 	RunWorkspaceSchema,
 	ThreadJobDataSchema,
 } from "@prismalens/wire";
-import { HarnessService } from "../agents/harness/harness.service.js";
+import type { HarnessService } from "../agents/harness/harness.service.js";
 import * as clock from "../host/clock.js";
 import { Logger } from "../host/logger/index.js";
 import type { Prisma } from "../store/index.js";
-import { PrismaService } from "../store/prisma/prisma.service.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
 import {
-	DispatchService,
+	type DispatchService,
 	FollowUpRefused,
 } from "./dispatch/dispatch.service.js";
 import {
-	EVENT_BUS,
 	type EventBus,
 	type RelayMessage,
 	runEventsTopic,
 } from "./dispatch/event-bus.js";
 import { fromPerson } from "./dispatch/message-origin.js";
-import { ReferencesService } from "./references/references.service.js";
-import { AttachmentsService } from "./runs/attachments.service.js";
+import type { ReferencesService } from "./references/references.service.js";
+import type { AttachmentsService } from "./runs/attachments.service.js";
 import { forkSource } from "./runs/fork-source.js";
-import { ThreadRunsService } from "./runs/thread-runs.service.js";
+import type { ThreadRunsService } from "./runs/thread-runs.service.js";
 import {
 	interruptedWritten,
 	markOp,
@@ -123,7 +121,6 @@ const UNKNOWN_SENT =
  * deleted), the agent's files go back with a full backup first, the user's edits stay, the
  * sessions past the cut are cleared, and the whole rewind can be undone.
  */
-@Injectable()
 export class RewindService {
 	constructor(
 		private readonly prisma: PrismaService,
@@ -131,7 +128,7 @@ export class RewindService {
 		private readonly threadRuns: ThreadRunsService,
 		private readonly harness: HarnessService,
 		private readonly attachments: AttachmentsService,
-		@Inject(EVENT_BUS) private readonly bus: EventBus,
+		private readonly bus: EventBus,
 		private readonly references: ReferencesService,
 	) {
 		dispatch.onBoot(() => this.markInterrupted());

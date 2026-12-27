@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { AccessLevelSchema } from "@prismalens/wire";
 import { date } from "../../host/clock.js";
 import {
@@ -9,16 +8,16 @@ import {
 	fail,
 	type ToolOutcome,
 } from "../../integrations/harness/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import type { OnceCall, ThreadCaller } from "../../threads/tools/caller.js";
 import { projectsOf, type Refusal } from "./grant.js";
 import {
-	OutsideAdmission,
+	type OutsideAdmission,
 	type Request,
 	requestOf,
 } from "./outside-admission.service.js";
 import type { AppCall } from "./outside-door.js";
-import { record, ToolClientsService } from "./tool-clients.service.js";
+import { record, type ToolClientsService } from "./tool-clients.service.js";
 
 const REFUSED: Record<Refusal, Failure> = {
 	off: fail(
@@ -56,7 +55,6 @@ interface Kept {
 }
 
 /** A connected app as the thread tools ask about it: every answer is read from its grant as it is now. */
-@Injectable()
 export class OutsideCallers {
 	/** Acts of this process under way: a request sent twice at once waits for the first. */
 	private readonly open = new Map<

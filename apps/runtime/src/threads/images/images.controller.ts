@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import type { Response } from "express";
 import { type HttpFace, plain } from "../../transport/http/route.js";
-import { ImagesService } from "./images.service.js";
+import type { ImagesService } from "./images.service.js";
 
 /** `GET /images/{key}`: a raw route, so `<img>` can load it (#1024 E). */
-@Injectable()
 export class ImagesController {
 	static readonly http: HttpFace<ImagesController> = {
 		routes: {

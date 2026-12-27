@@ -14,8 +14,8 @@ import type { JobAttachment } from "@prismalens/wire";
  * weighted round-robin, no per-key policy in the claim query. `priority` orders
  * the claim and does not partition it.
  *
- * Nest is deliberately absent from this file: the loop is plain TypeScript over
- * injected collaborators so its concurrency behaviour can be tested directly.
+ * The loop is plain TypeScript over the collaborators it is given, so its
+ * concurrency behaviour can be tested directly.
  */
 
 import { randomUUID } from "node:crypto";
