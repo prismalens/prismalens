@@ -205,6 +205,31 @@
 			"match": "^pino: \\[oRPC\\] (oRPC Error: )",
 			"why": "the oRPC specs make handlers throw",
 			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[ToolClients\\] Every connected app must sign in again$",
+			"why": "a connected-apps spec breaks the stored sign-in keys on purpose, to show every app is asked to sign in again",
+			"ref": "#1837"
+		},
+		{
+			"match": "^pino: \\[OutsideAdmission\\] Could not cancel a queued turn$",
+			"why": "outside-thread-turns.int.spec refuses the write with a trigger, and fails a read, to show the turn stays queued and a later pass takes it back",
+			"ref": "#1837"
+		},
+		{
+			"match": "^pino: \\[OutsideApps\\] Another program holds the port outside apps use$",
+			"why": "the outside-apps specs hold the port on purpose",
+			"ref": "#1837"
+		},
+		{
+			"match": "^pino: \\[Previews\\] Preview connected-apps (is off: its switch can't be read|did not start or stop cleanly|did not start)$",
+			"why": "the previews and connected-apps specs drive these failure paths on purpose",
+			"ref": "#1837"
+		},
+		{
+			"match": "^pino: \\[ThreadProcessor\\] Job failed: Connected apps can't use Claude Code on ",
+			"why": "a spec starts an app's turn on a plan key whose terms forbid it, to show the run is refused",
+			"ref": "#1837"
 		}
 	]
 }
