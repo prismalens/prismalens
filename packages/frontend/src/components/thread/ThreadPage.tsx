@@ -905,20 +905,12 @@ export function ThreadPage({ id }: { id: string }) {
 		],
 	);
 	const decided = useMemo(() => decidedForYou(run.events), [run.events]);
-	const agentSaid = useMemo(() => {
-		for (let i = run.events.length - 1; i >= 0; i--) {
-			const e = run.events[i];
-			if (e?.kind === "agent_step" && e.text.trim()) return e.text.trim();
-		}
-		return undefined;
-	}, [run.events]);
 	const slots = usePageSlots({
 		page: "thread",
 		threadId: inv?.id ?? null,
 		live: run.isActive,
 		asks: openAsks,
 		decided,
-		agentSaid,
 		draft,
 		send: sendWith,
 	});

@@ -6,6 +6,7 @@ import type { PrFinishInput } from "@prismalens/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "./__fixtures__/fake-db.js";
 import { PullRequestsService } from "./pull-requests.service.js";
+import { ThreadWatchesService } from "./thread-watches.service.js";
 
 vi.setConfig({ testTimeout: 5_000 });
 afterEach(() => vi.useRealTimers());
@@ -239,7 +240,7 @@ async function setup(
 			...patch,
 		});
 	};
-	return { svc, db, finish, settledAt, saveDetail };
+	return { svc, db, finish, settledAt, saveDetail, prId: row.id };
 }
 
 describe("PullRequestsService.finish: merge on GitHub", () => {
@@ -416,6 +417,16 @@ describe("PullRequestsService.finish: merge on GitHub", () => {
 			expect(host.puts()).toHaveLength(1);
 		},
 	);
+
+	it("after a failed read and the host's recovery, asking reads again so the approved merge runs", async () => {
+		const host = scriptedHost({ pull: pullAt() });
+		const { svc, finish, saveDetail, prId } = await setup(host);
+		saveDetail({ stale: true, complete: false });
+		const watches = new ThreadWatchesService({} as never, svc, {} as never, {} as never, {} as never);
+		await watches.toFinish(RUN, { prId, headSha: SHA, baseRef: "trunk", account: "octocat", method: "squash", action: "merge", confirmKey: KEY });
+		await expect(finish()).resolves.toEqual({ state: "confirmed" });
+		expect(host.puts()).toHaveLength(1);
+	});
 
 	it("a signed-out host (no credential) is a denial and sends nothing", async () => {
 		const host = scriptedHost({ pull: pullAt() });

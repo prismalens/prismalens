@@ -38,6 +38,7 @@ function legacyAsk(
 		permission: {
 			toolKind: e.toolKind,
 			...(e.why ? { why: e.why } : {}),
+			...(e.says ? { says: e.says } : {}),
 			...(e.detail ? { command: e.detail } : {}),
 			...(e.input ? { input: e.input } : {}),
 			options: e.options ?? [],

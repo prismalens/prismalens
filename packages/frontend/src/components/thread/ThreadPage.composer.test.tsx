@@ -828,11 +828,9 @@ describe("typing while an ask is on the page", () => {
 		waits();
 		docked();
 		await render();
-		expect(q("ask-dock-words")).toBeNull();
+		expect(q("ask-dock-deny")?.textContent).toBe("Decline");
 		await write("use pnpm");
-		expect(q("ask-dock-words")?.textContent).toBe(
-			"Decline also sends your words, as the next message.",
-		);
+		expect(q("ask-dock-deny")?.textContent).toBe("Decline with reason");
 		await act(async () => q("ask-dock-deny")?.click());
 
 		expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
@@ -849,9 +847,7 @@ describe("typing while an ask is on the page", () => {
 		docked();
 		await render();
 		await write("wait for the review");
-		expect(q("ask-dock-words")?.textContent).toBe(
-			"Decline sends your words as the reason.",
-		);
+		expect(q("ask-dock-deny")?.textContent).toBe("Decline with reason");
 		await act(async () => {
 			window.dispatchEvent(
 				new KeyboardEvent("keydown", {

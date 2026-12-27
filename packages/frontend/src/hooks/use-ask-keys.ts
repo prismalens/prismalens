@@ -19,13 +19,12 @@ export function useAskKeys(
 		const onKey = (e: KeyboardEvent) => {
 			if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
 			// `code` holds on layouts where Alt+Y types a character.
-			if (e.code === "KeyY") {
-				e.preventDefault();
-				ref.current.approve();
-			} else if (e.code === "KeyN") {
-				e.preventDefault();
-				ref.current.decline();
-			}
+			if (e.code !== "KeyY" && e.code !== "KeyN") return;
+			e.preventDefault();
+			// A key held down answers the ask it was pressed for, not the next one.
+			if (e.repeat) return;
+			if (e.code === "KeyY") ref.current.approve();
+			else ref.current.decline();
 		};
 		return listenKeys(onKey);
 	}, [enabled]);

@@ -106,7 +106,6 @@ export function RowAskPop({
 }) {
 	useSheetEscape(phone, onClose);
 	const t = node.thread;
-	const text = t.latestText?.trim();
 	const body = (
 		<>
 			<p className="flex items-start gap-1.5 pb-1.5 text-meta text-text-2">
@@ -125,11 +124,9 @@ export function RowAskPop({
 				key={entry.ask.askId}
 				state={ask}
 				ended={entry.ended}
-				accessLevel={entry.accessLevel}
 				now={now}
 				count={count}
 				openHref={onOpen}
-				said={t.harness && text ? { agent: t.harness, text } : null}
 			/>
 		</>
 	);

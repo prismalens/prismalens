@@ -1,107 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AccessLevel } from "@prismalens/config/harness";
-import {
-	ACCESS_LEVEL_LABEL,
-	agentName,
-	type PendingAsk,
-} from "@prismalens/contracts";
 import { useState } from "react";
-import { AgentMark } from "@/components/agent/AgentMark";
-import { CommandText } from "@/components/kit/CommandText";
 import { fact } from "@/components/kit/fact";
 import { OptionMark } from "@/components/kit/OptionMark";
 import { Status } from "@/components/kit/Status";
-import { AskActionCard } from "@/components/shared/AskActionCard";
-import { AskFold } from "@/components/shared/AskFold";
-import { Hint } from "@/components/shared/Hint";
+import { AskAnswers } from "@/components/shared/AskAnswers";
+import { AskCommand, AskHeading, AskWho } from "@/components/shared/AskCommand";
 import { Button } from "@/components/ui/button";
-import {
-	alwaysLine,
-	askSubject,
-	exactInput,
-	reasonHint,
-	titleIsCommand,
-	waitedFor,
-	whyAsked,
-} from "@/lib/ask-lines";
+import { alwaysLine, askSubject, reasonHint, waitedFor } from "@/lib/ask-lines";
 import { askRefusal } from "@/lib/ask-refusal";
 import { cn } from "@/lib/utils";
 import { Kbd, type RowAskState } from "./RowAsk";
 
-const focusOnMount = (el: HTMLInputElement | null) => el?.focus();
+const KEYS = { approve: "Y", decline: "N" };
 
-/** The rule that made it ask, with the thread's mode: inside the sentence when it names it, else after it. */
-function AskRule({
-	ask,
-	level,
-}: {
-	ask: PendingAsk;
-	level: AccessLevel | null;
-}) {
-	const rule = whyAsked(ask, level);
-	const mode = level && ACCESS_LEVEL_LABEL[level];
-	const at = mode ? rule.indexOf(mode) : -1;
-	const word = mode && (
-		<span className="text-text-2" data-testid="row-ask-mode">
-			{mode}
-		</span>
-	);
-	return (
-		<p className="text-meta text-text-3" data-testid="row-ask-why">
-			{mode && at >= 0 ? (
-				<>
-					{rule.slice(0, at)}
-					{word}
-					{rule.slice(at + mode.length)}
-				</>
-			) : (
-				<>
-					{word ? rule.replace(/\.$/, "") : rule}
-					{word && <> · {word}</>}
-				</>
-			)}
-		</p>
-	);
-}
+const focusOnMount = (el: HTMLInputElement | null) => el?.focus();
 
 /**
  * A waiting ask in the card beside its row (sheet §1; #1101 category 8 item 2): the
- * exact command or path, Approve and Decline, Always and Deny with reason under ⋯.
- * Its keys live in the row (Y, N, 1 to 9) and in the hints, never on the buttons.
+ * agent's reason, the exact command or path, and the answers.
+ * Its keys (Y, N, 1 to 9) live in the row; an answer's hint names its own.
  */
 export function RowAsk({
 	state,
 	ended,
-	accessLevel,
 	now,
 	count,
 	openHref,
-	said,
 }: {
 	state: RowAskState;
 	ended: boolean;
-	accessLevel: AccessLevel | null;
 	now: number;
 	/** Asks this thread holds; the card shows the oldest. */
 	count: number;
 	openHref: () => void;
-	/** The agent's latest message, shown under its own name so it never reads as our reason. */
-	said?: { agent: string; text: string } | null;
 }) {
 	const { ask } = state;
 	const [reason, setReason] = useState<string | null>(null);
 	const [typed, setTyped] = useState("");
 	if (!ask) return null;
 	const subject = askSubject(ask);
-	const action =
-		!ended && !(ask.requiresHost && !state.onHost)
-			? ask.permission?.action
-			: undefined;
-	const always = alwaysLine(ask);
-	const who =
-		ask.source.kind === "subagent" ? `${ask.source.title} asks` : "Asks";
+	const covers = alwaysLine(ask);
 	return (
 		<div
 			className="flex flex-col gap-2"
@@ -119,71 +59,32 @@ export function RowAsk({
 					kind={ask.kind === "question" ? "question" : "approval"}
 					showWord={false}
 				/>
-				<span className="min-w-0 flex-1 truncate">{who}</span>
+				<span className="min-w-0 flex-1">
+					{ask.source.kind === "subagent" ? (
+						<span className="flex min-w-0 gap-1">
+							<AskWho ask={ask} />
+							{" asks"}
+						</span>
+					) : (
+						"Asks"
+					)}
+				</span>
 				{count > 1 && <span data-testid="row-ask-count">1 of {count}</span>}
 				<time className="tabular-nums">{waitedFor(ask.openedAt, now)}</time>
 			</p>
-			{action ? (
-				<AskActionCard
-					action={action}
-					threadId={ask.threadId}
-					why={whyAsked(ask, accessLevel)}
-					input={exactInput(ask)}
-					busy={state.busy}
-					wide={26}
-					keys={{ approve: "Y", decline: "N" }}
-					onApprove={state.approve}
-					onDecline={() => state.decline()}
-					testIds={{ approve: "row-ask-approve", decline: "row-ask-decline" }}
-				/>
-			) : titleIsCommand(ask) ? null : (
-				<AskFold
-					text={ask.title}
-					wide={38}
-					// The question starts where its answers start.
-					className={state.question && "pl-5.5"}
-				>
-					<p
-						data-testid="row-ask-title"
-						className="text-body font-medium text-pretty text-text-1 [overflow-wrap:anywhere]"
-					>
-						{ask.title}
-					</p>
-				</AskFold>
+			<AskHeading
+				ask={ask}
+				wide={38}
+				// The question starts where its answers start.
+				className={state.question && "pl-5.5"}
+				testId="row-ask-title"
+			/>
+			{subject && (
+				<div className="min-w-0" {...fact("cause")}>
+					<AskCommand ask={ask} wide={34} testId="row-ask-subject" />
+				</div>
 			)}
-			{!action && subject && (
-				<AskFold text={subject} wide={34}>
-					<code
-						className="block whitespace-pre-wrap [overflow-wrap:anywhere] rounded-control bg-surface-3 px-2 py-1 font-mono text-meta text-text-1"
-						data-testid="row-ask-subject"
-						{...fact("cause")}
-					>
-						<CommandText text={subject} />
-					</code>
-				</AskFold>
-			)}
-			{!ended && !action && ask.kind === "permission" && (
-				// Why it asked, on the card itself (#1101 cat 8 item 6).
-				<>
-					{said && (
-						<p
-							dir="auto"
-							className="flex items-start gap-1.5 text-meta text-text-2"
-							data-testid="row-ask-said"
-						>
-							<span className="flex h-lh shrink-0 items-center">
-								<AgentMark id={said.agent} className="size-3.5" />
-							</span>
-							<span className="line-clamp-3 min-w-0 [overflow-wrap:anywhere]">
-								<span className="font-medium">{agentName(said.agent)}:</span>{" "}
-								{said.text}
-							</span>
-						</p>
-					)}
-					<AskRule ask={ask} level={accessLevel} />
-				</>
-			)}
-			{action ? null : ended ? (
+			{ended ? (
 				<p className="text-meta text-text-2" data-testid="row-ask-ended">
 					Ended
 				</p>
@@ -220,34 +121,23 @@ export function RowAsk({
 					</form>
 				) : (
 					<div className="flex flex-wrap items-center gap-1.5">
-						<Hint label="Approve" keys={["Y"]}>
-							<Button
-								size="sm"
-								variant="primary"
-								disabled={state.busy}
-								onClick={state.approve}
-								aria-keyshortcuts="Y"
-								data-testid="row-ask-approve"
-							>
-								Approve
-								<Kbd>Y</Kbd>
-							</Button>
-						</Hint>
-						<Hint label="Decline" keys={["N"]}>
-							<Button
-								size="sm"
-								variant="secondary"
-								disabled={state.busy}
-								onClick={() => state.decline()}
-								aria-keyshortcuts="N"
-								data-testid="row-ask-decline"
-							>
-								Decline
-								<Kbd>N</Kbd>
-							</Button>
-						</Hint>
+						<AskAnswers
+							busy={state.busy}
+							keys={KEYS}
+							decline={{
+								label: "Decline",
+								run: () => state.decline(),
+								testId: "row-ask-decline",
+							}}
+							approve={{ run: state.approve, testId: "row-ask-approve" }}
+							always={
+								covers
+									? { covers, run: state.always, testId: "row-ask-always" }
+									: undefined
+							}
+						/>
 						<span aria-hidden className="basis-full" />
-						{/* Always and a reason are one step away, never in a menu (#1101 cat 8 item 2). */}
+						{/* A reason is one step away, never in a menu (#1101 cat 8 item 2). */}
 						<Button
 							size="sm"
 							variant="text"
@@ -258,26 +148,6 @@ export function RowAsk({
 						>
 							Decline with a reason
 						</Button>
-						{always && (
-							<>
-								<Button
-									size="sm"
-									variant="text"
-									disabled={state.busy}
-									aria-describedby="row-ask-scope"
-									onClick={state.always}
-									data-testid="row-ask-always"
-								>
-									Always allow
-								</Button>
-								<p
-									id="row-ask-scope"
-									className="m-0 basis-full text-meta text-text-3"
-								>
-									{always}
-								</p>
-							</>
-						)}
 					</div>
 				)
 			) : state.question ? (

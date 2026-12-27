@@ -495,6 +495,45 @@ describe("a request's text on its ask", () => {
 	});
 });
 
+describe("an ask's reason", () => {
+	const askId = "66666666-6666-4666-8666-666666666666";
+	const says = (context: typeof ctx, call: object) => {
+		const event = new AcpAdapter(context).permissionAsk(askId, call, null);
+		return event.kind === "permission_ask" ? event.says : event.kind;
+	};
+
+	it("is read from the announced call when the request names only its id", () => {
+		const adapter = new AcpAdapter(ctx);
+		adapter.events({
+			sessionUpdate: "tool_call",
+			toolCallId: "c9",
+			title: "List the files",
+			kind: "execute",
+			rawInput: { command: "ls", reason: "List files" },
+		});
+		expect(adapter.permissionAsk(askId, { toolCallId: "c9" }, null)).toMatchObject({ says: "List files" });
+	});
+
+	it("is read from an input wrapped in a JSON string", () => {
+		expect(says(ctx, { rawInput: { input: '{"command":"ls","reason":"List files"}' } })).toBe("List files");
+	});
+
+	it("is absent for an MCP tool, whose description is an argument", () => {
+		expect(says(ctx, { title: "mcp__github__create_issue", rawInput: { path: "a", description: "The body" } })).toBe(undefined);
+	});
+
+	it("is absent when the request names no command or path", () => {
+		expect(says(ctx, { title: "create_issue", rawInput: { description: "The body" } })).toBe(undefined);
+	});
+
+	it("is scrubbed of a secret before it is cut", () => {
+		const secret = "s3cr3t-token-0123456789";
+		const reason = `${"a".repeat(490)} ${secret}`;
+		const got = says({ ...ctx, outputSecrets: [secret] }, { rawInput: { command: "ls", reason } });
+		expect(String(got)).not.toContain(secret.slice(0, 8));
+	});
+});
+
 describe("an ask's identity for Always allow (#1020, CP4 OBJ-011)", () => {
 	it("is the policy's hash of what the request would do, absent when the request names nothing", () => {
 		const adapter = new AcpAdapter(ctx);
