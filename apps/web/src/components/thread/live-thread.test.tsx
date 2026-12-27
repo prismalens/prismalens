@@ -31,7 +31,7 @@ vi.mock("@/components/thread/useThreadRun", () => ({
 }));
 vi.mock("@/components/agent/agent-choice", () => {
 	const choice = { harnesses: [] };
-	return { modelName: () => undefined, useAgentChoice: () => choice };
+	return { modelNamer: () => (id: string) => id, useAgentChoice: () => choice };
 });
 vi.mock("@/lib/api/hooks/use-open-thread-asks", () => {
 	const none = { openAsks: [], answeredHere: new Map() };
