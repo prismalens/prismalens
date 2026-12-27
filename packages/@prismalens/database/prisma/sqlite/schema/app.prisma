@@ -865,6 +865,7 @@ model ThreadMessage {
   state       String    @default("queued") // queued | moved (it is a queue item) | delivered | withdrawn
   requestId   String // the sender's idempotency key; a result's is its child's end
   stoppedBy   String? // a stop notice's JSON StoppedBy, as it was when the thread stopped
+  behindApps  String? // JSON ToolClient ids behind the words when they were sent; null in a row older than this
   createdAt   DateTime  @default(now())
   deliveredAt DateTime?
 

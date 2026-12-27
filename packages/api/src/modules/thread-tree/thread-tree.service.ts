@@ -66,7 +66,7 @@ import { isGrouped, ROOTS_PROJECT } from "../threads/thread-roots.js";
 import { ThreadStatusService } from "../threads/thread-status.service.js";
 import { actionReason, ThreadsService } from "../threads/threads.service.js";
 import { InboxService } from "../wakes/inbox.service.js";
-import { raisesApp } from "./app-reach.js";
+import { appsBehind, raisesApp } from "./app-reach.js";
 import { changedLines, type MessageChangedEvent } from "./message-changes.js";
 import {
 	PendingActionsService,
@@ -476,7 +476,8 @@ export class ThreadTreeService
 			fromId: callerId,
 			rootId: caller ? this.chainOf(caller) : callerId,
 		};
-		return (await raisesApp(this.prisma, from, target.id))
+		const behindApps = await appsBehind(this.prisma, from);
+		return (await raisesApp(this.prisma, { ...from, behindApps }, target.id))
 			? ABOVE_APP(target)
 			: null;
 	}
@@ -1065,14 +1066,12 @@ export class ThreadTreeService
 				`No thread "${args.to}" that this thread can read.`,
 				"Pass a link from pl_thread_list, or `starter`.",
 			);
-		const [s, above] = await Promise.all([
+		const from = { fromId: callerId, rootId: this.chainOf(self) };
+		const [s, behindApps] = await Promise.all([
 			this.settings.get(),
-			raisesApp(
-				this.prisma,
-				{ fromId: callerId, rootId: this.chainOf(self) },
-				to.id,
-			),
+			appsBehind(this.prisma, from),
 		]);
+		const above = await raisesApp(this.prisma, { ...from, behindApps }, to.id);
 		// Counted and written in one transaction, so two sends at a cap admit only one.
 		const wrote = await this.prisma.$transaction(async (tx) => {
 			const seen = await tx.threadMessage.findUnique({
@@ -1105,8 +1104,8 @@ export class ThreadTreeService
 			const held = pair >= s.pairPerDay;
 			const message = await tx.threadMessage.create({
 				data: {
-					rootId: this.chainOf(self),
-					fromId: callerId,
+					...from,
+					behindApps,
 					toId: to.id,
 					type: "message",
 					text: args.text,
