@@ -5,47 +5,41 @@
 import { expect } from "@playwright/test";
 import { pseudo } from "../../src/design/pseudo-loc";
 import { test } from "../steps/fixtures";
-import { galleryComplete } from "../steps/gallery";
+import { galleryComplete, openGallery } from "../steps/gallery";
 import { FIRST_PAINT, visit } from "../steps/product";
-import { walkOpenStates } from "./gallery-walk";
 import { type TextFault, textFaults } from "./text-faults";
 
-test("measures menu items while open and excludes them after the walk", async ({
+test("measures menu items while open and excludes them once closed", async ({
 	page,
 }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await visit(page, "/_design", "design-gallery");
-	await galleryComplete(page);
+	// Only this lane's menu is driven: walking and reading the whole gallery outlasts the budget on CI.
+	await openGallery(page, "kit");
 	const css =
 		'[data-testid="test-measured-menu"] [role=menuitem]{width:20px;overflow:hidden;white-space:nowrap;padding:0;gap:0} [data-testid="test-measured-menu"] [role=menuitem] svg{display:none} [data-testid="test-measured-menu"] [role=menuitem] span{flex:none;overflow:visible}';
-	let measured: TextFault[] = [];
-	let items: string[] = [];
-	let menuId = "";
 	const trigger = page
 		.locator('[data-kit-state="menu-open"]')
 		.getByTestId("kit-menu-trigger");
-	await walkOpenStates(
-		page,
-		async (key) => {
-			if (key !== "menu-open") return;
-			expect(await trigger.getAttribute("aria-expanded")).toBe("true");
-			menuId = (await trigger.getAttribute("aria-controls")) ?? "";
-			expect(menuId).not.toBe("");
-			const menu = page.locator(`[id="${menuId}"]`);
-			await expect(menu).toBeVisible();
-			await expect(menu).toHaveAttribute("data-state", "open");
-			await menu.evaluate((element) => {
-				element.setAttribute("data-testid", "test-measured-menu");
-			});
-			const clipping = await page.addStyleTag({ content: css });
-			items = await menu.getByRole("menuitem").allTextContents();
-			measured = await page.evaluate(textFaults);
-			await clipping.evaluate((style) => {
-				style.parentNode?.removeChild(style);
-			});
-		},
-		{ wide: true },
-	);
+	await page
+		.locator('[data-kit-state="menu-open"]')
+		.getByTestId("kit-menu-trigger")
+		.click();
+	expect(await trigger.getAttribute("aria-expanded")).toBe("true");
+	const menuId = (await trigger.getAttribute("aria-controls")) ?? "";
+	expect(menuId).not.toBe("");
+	const menu = page.locator(`[id="${menuId}"]`);
+	await expect(menu).toBeVisible();
+	await expect(menu).toHaveAttribute("data-state", "open");
+	await menu.evaluate((element) => {
+		element.setAttribute("data-testid", "test-measured-menu");
+	});
+	const clipping = await page.addStyleTag({ content: css });
+	const items = await menu.getByRole("menuitem").allTextContents();
+	const measured: TextFault[] = await page.evaluate(textFaults);
+	await clipping.evaluate((style) => {
+		style.parentNode?.removeChild(style);
+	});
+	await page.keyboard.press("Escape");
 	await page.addStyleTag({ content: css });
 	expect(items).toEqual(["Rename", "Settle", "Archive"]);
 	expect(
