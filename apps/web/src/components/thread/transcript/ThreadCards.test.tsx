@@ -202,7 +202,9 @@ describe("ThreadMessageCard (#1101 cat 10)", () => {
 			);
 		});
 		const card = container.querySelector('[data-testid="tree-message"]');
-		expect(card?.textContent).toContain("From db");
+		expect(
+			card?.querySelector("div > div > span:nth-child(2)")?.textContent,
+		).toBe("db");
 	});
 });
 
