@@ -242,7 +242,7 @@ test.describe("the details box", () => {
 		await page.getByTestId("details-button").click();
 		await expect(
 			page.getByTestId("details-card").getByTestId("details-open-with"),
-		).toHaveAccessibleName("Open with");
+		).toHaveAccessibleName("Open in");
 	});
 
 	test("the keyboard reaches a detached branch, whose hint says its whole origin and commit", async ({
