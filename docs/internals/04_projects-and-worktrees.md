@@ -15,8 +15,6 @@ A project is a folder the user added: usually a git repository, sometimes a plai
 
 **Branch names are always valid.** They are `pl/<...>` or the set prefix, through a slug.
 
-**Changes follow the agent's base.** An agent may move its worktree to a newer or another base, so Changes is measured from the commit the thread's own commits sit on, not the one it started at. The HEAD reflog says which commits were made there; remote refs can't, since a pushed or merged thread branch looks like anyone's. Without a reflog it is the merge base with the start commit.
-
 **Borrowing the user's checkout.** PrismaLens itself only reads it, with writes refused in code. One live run holds a checkout at a time, through a lease. A thread never switches between the two.
 
 **A project's settings sit over the app's.** Each value inherits alone, so an app change reaches every project without its own; an empty value is a choice. Only the owner edits them, because setup and teardown run on the host.
