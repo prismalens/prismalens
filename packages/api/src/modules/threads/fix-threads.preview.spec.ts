@@ -41,7 +41,7 @@ function setupService(opts: {
 				value: JSON.stringify({ prStatus: opts.prStatus ?? true, rerunChecks: true }),
 			},
 		],
-		investigations: [
+		threadRuns: [
 			{
 				id: RUN_ID,
 				repositoryId: "repo-1",
@@ -55,11 +55,11 @@ function setupService(opts: {
 		repositories,
 	});
 
-	// Add repository.findUnique and investigation.findMany mocks
+	// Add repository.findUnique and thread.findMany mocks
 	(db.repository as any).findUnique = async ({ where }: any) => {
 		return repositories.find((r) => r.id === where.id) ?? null;
 	};
-	(db.investigation as any).findMany = async () => [];
+	(db.thread as any).findMany = async () => [];
 
 	// Add a dummy job finding mock if not present
 	(db as any).job = {
@@ -301,7 +301,7 @@ describe("FixThreadsService", () => {
 	});
 
 	it("coverage handles admitted, covered, stale unadmitted, and failed fix threads", async () => {
-		const prRow = { id: PR_ID, url: PR_URL, investigationId: RUN_ID };
+		const prRow = { id: PR_ID, url: PR_URL, threadId: RUN_ID };
 		const admittedChild = {
 			id: "child-admitted",
 			title: "Admitted Fix",
@@ -314,7 +314,6 @@ describe("FixThreadsService", () => {
 			})}`,
 			createdAt: new Date(),
 			completedAt: null,
-			incidentId: null,
 			scheduleId: null,
 		};
 		const failedChild = {
@@ -329,7 +328,6 @@ describe("FixThreadsService", () => {
 			})}`,
 			createdAt: new Date(),
 			completedAt: new Date(),
-			incidentId: null,
 			scheduleId: null,
 		};
 		const staleChild = {
@@ -344,17 +342,16 @@ describe("FixThreadsService", () => {
 			})}`,
 			createdAt: new Date(Date.now() - 100_000), // > 60s
 			completedAt: null,
-			incidentId: null,
 			scheduleId: null,
 		};
 
 		const { service, db } = setupService();
 		(db.pullRequest as any).findMany = async () => [prRow];
-		(db.investigation as any).findMany = async () => [admittedChild, failedChild, staleChild];
+		(db.thread as any).findMany = async () => [admittedChild, failedChild, staleChild];
 		(db as any).job = {
 			findUnique: async ({ where }: any) => {
-				if (where.investigationId === "child-admitted" || where.investigationId === "child-failed")
-					return { id: `job-${where.investigationId}` };
+				if (where.threadId === "child-admitted" || where.threadId === "child-failed")
+					return { id: `job-${where.threadId}` };
 				return null;
 			},
 		};

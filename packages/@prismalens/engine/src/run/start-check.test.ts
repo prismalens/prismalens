@@ -104,6 +104,13 @@ const within = (parent: string, child: string) => {
 };
 
 describe("checkStart passes", () => {
+	it.runIf(process.platform === "win32")("unsets OPENCODE_DB however Windows spells it", async () => {
+		const t = setup({ opencode_db: "person.db" });
+		expect(await checkStart(t.check, t.run)).toBeNull();
+		const serve = t.entries().find((e) => e.at === "serve") as Entry;
+		expect(serve.env?.OPENCODE_DB).toBeNull();
+	});
+
 	it("returns null for a server that holds the level, with XDG homes inside dir, OPENCODE_DB unset, a password, and the server gone", async () => {
 		const t = setup();
 		expect(await checkStart(t.check, t.run)).toBeNull();

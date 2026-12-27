@@ -122,7 +122,7 @@ export async function rewindFixture(
 		`${threadPath(idOf(sim.thread("huge.diff", 1)))}`,
 	).catch(() => null);
 	if (!seed?.repositoryId) return "the diff-turns seed has no project";
-	const { investigationId: id } = await apiPost<{ investigationId: string }>(
+	const { threadId: id } = await apiPost<{ threadId: string }>(
 		page,
 		"/threads",
 		{

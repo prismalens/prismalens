@@ -23,9 +23,8 @@ afterAll(async () => {
 
 async function createThread(title = "test thread", status = "completed", over: Record<string, unknown> = {}): Promise<string> {
 	const prisma = await pl.prisma();
-	const row = await prisma.investigation.create({
+	const row = await prisma.thread.create({
 		data: {
-			kind: "chat",
 			status,
 			title,
 			lastTurnOutcome: "answered",
@@ -114,7 +113,7 @@ describe("ThreadStatusService (#1101)", () => {
 		const prNumber = 1234;
 		const pr = await prisma.pullRequest.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				host: "github",
 				url: `https://github.com/acme/repo/pull/${prNumber}`,
 				repo: "acme/repo",
@@ -128,7 +127,7 @@ describe("ThreadStatusService (#1101)", () => {
 
 		await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "user",
@@ -165,10 +164,10 @@ describe("ThreadStatusService (#1101)", () => {
 		const merged = await createThread("merged pr with failing checks", "completed");
 		const checks = JSON.stringify({ state: "failing", total: 3, failed: 1, pending: 0 });
 		const passing = JSON.stringify({ state: "passing", total: 3, failed: 0, pending: 0 });
-		const pr = (investigationId: string, number: number, state: string, createdAt: Date, prChecks = checks) =>
+		const pr = (threadId: string, number: number, state: string, createdAt: Date, prChecks = checks) =>
 			prisma.pullRequest.create({
 				data: {
-					investigationId,
+					threadId,
 					host: "github",
 					url: `https://github.com/acme/repo/pull/${number}`,
 					repo: "acme/repo",
@@ -201,7 +200,7 @@ describe("ThreadStatusService (#1101)", () => {
 		const now = new Date();
 		const pr = await prisma.pullRequest.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				host: "github",
 				url: "https://github.com/acme/repo/pull/1236",
 				repo: "acme/repo",
@@ -213,7 +212,7 @@ describe("ThreadStatusService (#1101)", () => {
 		});
 		await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -249,7 +248,7 @@ describe("ThreadStatusService (#1101)", () => {
 		const now = new Date();
 		const pr = await prisma.pullRequest.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				host: "github",
 				url: "https://github.com/acme/repo/pull/1235",
 				repo: "acme/repo",
@@ -261,7 +260,7 @@ describe("ThreadStatusService (#1101)", () => {
 		});
 		await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -292,7 +291,7 @@ describe("ThreadStatusService (#1101)", () => {
 
 		await prisma.threadWake.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				kind: "agent",
 				at: wakeAt,
 				reason: "periodic check",
@@ -328,7 +327,7 @@ describe("ThreadStatusService (#1101)", () => {
 
 		await prisma.cronJob.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				name: "test-cron",
 				prompt: "run every 30 mins",
 				schedule: "*/30 * * * *",
@@ -364,7 +363,7 @@ describe("ThreadStatusService (#1101)", () => {
 
 		await prisma.threadWake.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				kind: "limit",
 				at: now,
 				reason: "rate limit reached",
@@ -396,19 +395,19 @@ describe("ThreadStatusService (#1101)", () => {
 		const [gone, kept] = [await createThread("deleted mid-read", "failed"), await createThread("kept", "failed")];
 		for (const id of [gone, kept])
 			await prisma.threadWake.create({
-				data: { investigationId: id, kind: "limit", at: now, reason: "rate limit reached", state: "pending", payload: JSON.stringify({ mode: "rate_limited" }) },
+				data: { threadId: id, kind: "limit", at: now, reason: "rate limit reached", state: "pending", payload: JSON.stringify({ mode: "rate_limited" }) },
 			});
 		// Prisma reads a nested relation with a second query; a delete between the two returns it as null.
 		const wakes = prisma.threadWake;
 		const read = wakes.findMany.bind(wakes);
 		let limitReads = 0;
-		const spy = vi.spyOn(wakes, "findMany").mockImplementation((async (args: Parameters<typeof read>[0] & { where?: { kind?: unknown; investigationId?: { in?: string[] } } }) => {
+		const spy = vi.spyOn(wakes, "findMany").mockImplementation((async (args: Parameters<typeof read>[0] & { where?: { kind?: unknown; threadId?: { in?: string[] } } }) => {
 			const rows = (await read(args)) as Record<string, unknown>[];
 			// A background scan reads the limit wakes too; only this test's own read is the one to cut.
-			if (args?.where?.kind !== "limit" || args.where.investigationId?.in?.join() !== [gone, kept].join()) return rows;
+			if (args?.where?.kind !== "limit" || args.where.threadId?.in?.join() !== [gone, kept].join()) return rows;
 			limitReads += 1;
-			await prisma.investigation.delete({ where: { id: gone } });
-			return rows.map((r) => (r.investigationId === gone && "investigation" in r ? { ...r, investigation: null } : r));
+			await prisma.thread.delete({ where: { id: gone } });
+			return rows.map((r) => (r.threadId === gone && "thread" in r ? { ...r, thread: null } : r));
 		}) as never);
 		try {
 			const service = pl.resolve<ThreadStatusService>(ThreadStatusService)!;
@@ -430,7 +429,7 @@ describe("ThreadStatusService (#1101)", () => {
 
 		await prisma.threadWake.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				kind: "limit",
 				at: now,
 				reason: "key rejected",
@@ -506,9 +505,9 @@ describe("ThreadStatusService (#1101)", () => {
 				awaitingApprovalAt: new Date(),
 			});
 			const askId = randomUUID();
-			await prisma.investigationEvent.create({
+			await prisma.threadEvent.create({
 				data: {
-					investigationId: threadId,
+					threadId: threadId,
 					seq: 1,
 					branchId: "run",
 					event: JSON.stringify({

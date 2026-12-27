@@ -120,7 +120,7 @@ export const categories = defineClosed(
 			title: "Sub-agents, threads that start threads, and messages",
 			area: "Transcript",
 			reference: "04-subagents",
-			shots: ["webhook-thread"],
+			shots: [],
 		},
 		"11": {
 			title: "Context",
@@ -186,7 +186,7 @@ export const categories = defineClosed(
 			title: "Terminal, browser and files panes",
 			area: "Limits, settings and the rest",
 			reference: "08-diff-and-files",
-			shots: ["incident-panel"],
+			shots: [],
 		},
 		"22": {
 			title: "Scheduled tasks",

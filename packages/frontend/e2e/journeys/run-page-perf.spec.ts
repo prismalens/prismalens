@@ -9,10 +9,10 @@ import { test } from "../steps/fixtures";
 import {
 	deliverLive,
 	hideQueryDevtools,
-	INVESTIGATION_ID,
 	installStreamDouble,
 	RUN_ID,
 	serveChat,
+	THREAD_ID,
 	WINDOW_GEN,
 } from "./live-stream-fixtures";
 import { settled } from "./settled";
@@ -26,7 +26,7 @@ test.skip(
 	"manual probe: set PRISMALENS_E2E_PERF=1",
 );
 
-const PAGE = threadPath(INVESTIGATION_ID);
+const PAGE = threadPath(THREAD_ID);
 const stream = `/api${PAGE}/stream`;
 const live = () => ({
 	status: "running",
@@ -236,10 +236,10 @@ test.describe("run page perf probe (#874)", () => {
 
 		const [call, result] = longRun(1, 276, Date.now() - 1_000);
 		if (!call || !result) throw new Error("Missing tool call or result");
-		await deliverLive(page, INVESTIGATION_ID, call);
+		await deliverLive(page, THREAD_ID, call);
 		await page.waitForTimeout(500);
 		t = await mark(page);
-		await deliverLive(page, INVESTIGATION_ID, result);
+		await deliverLive(page, THREAD_ID, result);
 		await page.waitForTimeout(500);
 		report("live.oneToolResult", await measure(page, t));
 	});
@@ -254,11 +254,11 @@ test.describe("run page perf probe (#874)", () => {
 		page.on("request", (r) => {
 			const url = new URL(r.url());
 			if (
-				url.pathname === `/api${threadPath(INVESTIGATION_ID)}/window` &&
+				url.pathname === `/api${threadPath(THREAD_ID)}/window` &&
 				!url.searchParams.get("cursor")
 			)
 				firstPages.push(url.search);
-			if (url.pathname === `/api${threadPath(INVESTIGATION_ID)}`)
+			if (url.pathname === `/api${threadPath(THREAD_ID)}`)
 				rowReads.push(url.search);
 		});
 		await open(page, 250);

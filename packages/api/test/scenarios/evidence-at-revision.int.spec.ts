@@ -17,7 +17,7 @@ beforeAll(async () => {
 		method: "POST",
 		body: { source: pl.localRepo("books") },
 	});
-	const { investigationId } = await pl.api<{ investigationId: string }>("/threads", {
+	const { threadId } = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: {
 			subject: { kind: "project", repositoryId: project.id },
@@ -25,12 +25,12 @@ beforeAll(async () => {
 		},
 	});
 	const done = await eventually(
-		() => pl.api<{ status: string; workspace?: { repos: { head: string }[] } | null }>(`${threadPath(investigationId)}`),
+		() => pl.api<{ status: string; workspace?: { repos: { head: string }[] } | null }>(`${threadPath(threadId)}`),
 		(i) => !["pending", "running"].includes(i.status),
 		"the run to finish",
 		30_000,
 	);
-	runId = investigationId;
+	runId = threadId;
 	head = done.workspace?.repos[0]?.head ?? "";
 }, 90_000);
 afterAll(async () => {

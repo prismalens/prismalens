@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { orpc } from "@/lib/api/orpc-client";
 import { randomId } from "@/lib/random-id";
+import { ownError } from "@/lib/save-errors";
 import { pullThread } from "@/lib/thread-pull";
 import { cn } from "@/lib/utils";
 
@@ -86,14 +87,17 @@ const ReplyForm = forwardRef<
 		if (!body || sending || drafts.get(slot) !== draft) return;
 		keep({ ...draft, sending: true, failed: undefined });
 		try {
-			const r = await orpc.threads.prReviewReply.call({
-				id: threadId,
-				prId,
-				threadId: thread.id,
-				body,
-				clientKey: draft.key,
-				...(account ? { account } : {}),
-			});
+			const r = await ownError(
+				"The line under the reply",
+				orpc.threads.prReviewReply.call({
+					id: threadId,
+					prId,
+					threadId: thread.id,
+					body,
+					clientKey: draft.key,
+					...(account ? { account } : {}),
+				}),
+			);
 			if (r.ok) {
 				keep();
 				onPosted(r.thread);

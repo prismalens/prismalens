@@ -250,7 +250,7 @@ async function main(a) {
 			return JSON.parse(text || "null");
 		};
 		const startThread = async (title) => {
-			const { investigationId: id } = await api("/threads", {
+			const { threadId: id } = await api("/threads", {
 				method: "POST",
 				body: { subject: { kind: "none" }, text: title },
 			});

@@ -28,6 +28,7 @@ import { copyPending } from "@/lib/clipboard";
 import { desktopBridge } from "@/lib/desktop";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { Markdown, type MarkdownComponents } from "@/lib/markdown-render";
+import { tellSaveError } from "@/lib/save-errors";
 import { CommandLine } from "../AboutSettings";
 import {
 	blockedWords,
@@ -60,6 +61,7 @@ export function useDesktopUpdate(about?: About) {
 	const channel = about?.updateChannel?.current;
 	const queryKey = ["desktop-update", channel];
 	const action = useMutation({
+		meta: { ownError: "The Updates row says it failed" },
 		mutationFn: async (command: "check" | "restart") =>
 			invoke?.(command) ?? null,
 		onSuccess(next) {
@@ -139,7 +141,9 @@ export function useDesktopUpdate(about?: About) {
 				<>
 					{failed && !checking && (
 						<p role="status" className="text-body text-text-2 wrap-anywhere">
-							{state.reason ?? "Check your connection and try again."}
+							{action.error
+								? getErrorMessage(action.error)
+								: (state.reason ?? "Check your connection and try again.")}
 						</p>
 					)}
 					{ready && (
@@ -265,6 +269,9 @@ function useLiveRunCount(enabled: boolean): number | undefined {
 		.filter((t) => isWorkflowLive(t.status)).length;
 }
 
+/** Any Install that is taken, of any version, ends the last one's refusal. */
+const INSTALL = "update:install";
+
 const WORKING = new Set<UpdateInstallStatus["phase"]>([
 	"downloading",
 	"verifying",
@@ -302,7 +309,9 @@ export function UpdateAvailable({
 	const latest = about.update.latest;
 	const idleFor = about.update.install?.idleFor;
 	const install = useMutation({
-		...orpc.settings.update.install.mutationOptions(),
+		...orpc.settings.update.install.mutationOptions({
+			meta: { ownError: "The line under Install", saves: INSTALL },
+		}),
 		onSuccess: (next) => {
 			if (next.phase !== "idle") setStarted(true);
 		},
@@ -312,6 +321,8 @@ export function UpdateAvailable({
 			await queryClient.refetchQueries({ queryKey: aboutKey() });
 			const fresh = queryClient.getQueryData<About>(aboutKey());
 			if ((fresh?.update.install?.liveTurns ?? 0) > 0) setChoosing(true);
+			// The offer went, and this panel with it.
+			if (!fresh?.update.available) void tellSaveError(error, INSTALL);
 		},
 	});
 	// A held install starts on the server's tick, so watch it as closely as one started here,
@@ -322,7 +333,9 @@ export function UpdateAvailable({
 		if (held) setWatching(true);
 	}, [held]);
 	const cancelHeld = useMutation({
-		...orpc.settings.update.cancelHeld.mutationOptions(),
+		...orpc.settings.update.cancelHeld.mutationOptions({
+			meta: { ownError: "The line beside Cancel" },
+		}),
 		onSuccess: async () => {
 			setWatching(false);
 			await queryClient.invalidateQueries({ queryKey: aboutKey() });
@@ -474,7 +487,7 @@ export function UpdateAvailable({
 					role="alert"
 					data-testid="about-install-error"
 				>
-					{status.data?.error ?? getErrorMessage(install.error)}
+					{install.error ? getErrorMessage(install.error) : status.data?.error}
 				</p>
 			)}
 			{about.update.notes && (

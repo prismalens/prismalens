@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-// Fails when a word of the removed incident and alert features appears outside the
+// Fails when a word of the removed incident, alert and investigation features appears outside the
 // allowed paths. The baseline holds the lines still to be renamed; it only shrinks.
 
 import { spawnSync } from "node:child_process";
@@ -19,7 +19,7 @@ const WORDS = [
 	String.raw`\b(an|the|new|test|firing) alert\b`,
 	String.raw`\balerts\b(?=[ ,]*(and|,)? ?incidents)`,
 	String.raw`/api/(alerts|events|webhooks|incidents)\b`,
-	"[\"'`]/(events|incidents)\\b",
+	"[\"'`]/incidents\\b",
 	String.raw`EventList(Panel|View)?\b`,
 	String.raw`attention\.away`,
 	"/attention/away",
@@ -27,11 +27,20 @@ const WORDS = [
 	String.raw`service[- ]checks?\b`,
 	String.raw`\bserviceId\b`,
 	String.raw`\bServiceTier`,
+	String.raw`\bincidentId\b`,
+	"auto_(critical|tier)|alert_threshold|re_trigger",
+	"hypothes[ie]s",
+	"(webhook-thread|incident-panel)",
+	"investigation",
+	"root_?cause",
+	"when_?asks",
+	String.raw`\brunbook(s|Id)?["']?: `,
+	"finding_ready",
 ].join("|");
 
 const BASELINE = "scripts/removed-words.baseline.json";
 
-/** Paths where the words are history, or what a test proves gone. */
+/** Paths where the words are history. */
 const ALLOWED = [
 	// History and third-party text.
 	"packages/@prismalens/database/prisma/sqlite/schema/**/migration.sql",
@@ -48,25 +57,40 @@ const ALLOWED = [
 	// The check itself.
 	"scripts/check-removed-words*",
 	BASELINE,
-	// Assert that a retired route, tool or field is gone.
-	"scripts/packed-smoke.sh",
-	"packages/api/src/modules/gateway/gateway.service.int.spec.ts",
-	"packages/api/src/modules/openapi/thread-route-wire.spec.ts",
-	"packages/api/src/modules/threads/threads.feed.spec.ts",
-	"packages/api/src/modules/schedules/schedules.service.int.spec.ts",
-	"packages/api/src/infrastructure/dispatch/investigation-run.ts",
-	"packages/api/src/infrastructure/dispatch/investigation-run-lifecycle.spec.ts",
-	"packages/frontend/e2e/journeys/first-use.spec.ts",
-	"packages/frontend/e2e/journeys/fresh-workspace.ts",
-	"packages/frontend/src/components/shell/ThreadSearch.test.tsx",
-	// An agent's own Alertmanager commands, and transcripts recorded before the removal.
-	"packages/@prismalens/engine/src/launch/policy.ts",
-	"packages/@prismalens/engine/src/adapter/acp-adapter.test.ts",
-	"packages/frontend/src/lib/run-asks.test.ts",
-	"packages/frontend/src/lib/investigation-events.test.ts",
-	"packages/frontend/src/lib/__fixtures__/**",
-	"scripts/fakes/sessions/**",
 ];
+
+/** Single lines that must stay: the word is not the product's. */
+const ALLOWED_LINES = [
+	// A token of the person's own is never passed on.
+	["packages/@prismalens/engine/src/launch/policy.ts", /ALERTMANAGER_TOKEN/],
+	[
+		"packages/api/src/core/harness/harness.service.spec.ts",
+		/ALERTMANAGER_TOKEN/,
+	],
+	// What a published release said, and the longest migration path one shipped.
+	["scripts/release-notes.test.mjs", /Investigation and run views/],
+	[
+		"scripts/check-artifact.test.mjs",
+		/20261007135949_investigation_kind_agent_mode/,
+	],
+	// The ARIA alert role and the alert dialog.
+	["*", /\balert dialog\b/],
+	["*", /(as|in|without) an alert (with its message|and retries|when submit)/],
+];
+
+const WORD = new RegExp(WORDS, "i");
+
+/** The line without its allowed matches: another removed word on it still counts. */
+const stillUses = (file, text) =>
+	WORD.test(
+		ALLOWED_LINES.reduce(
+			(rest, [at, line]) =>
+				at === "*" || at === file
+					? rest.replace(new RegExp(line.source, "g"), "")
+					: rest,
+			text,
+		),
+	);
 
 /** Matching lines per tracked file under `root`. */
 export function removedWords(root) {
@@ -74,7 +98,7 @@ export function removedWords(root) {
 		"git",
 		[
 			"grep",
-			"-c",
+			"-n",
 			"-z",
 			"-I",
 			"-i",
@@ -91,8 +115,8 @@ export function removedWords(root) {
 		throw new Error(`git grep failed: ${found.stderr || found.error}`);
 	const counts = {};
 	for (const line of found.stdout.split("\n").filter(Boolean)) {
-		const [file, count] = line.split("\0");
-		counts[file] = Number(count);
+		const [file, , text] = line.split("\0");
+		if (stillUses(file, text ?? "")) counts[file] = (counts[file] ?? 0) + 1;
 	}
 	return counts;
 }

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { PullRequest } from "@prismalens/contracts";
-import { autoAllowed, executeTool, resultValue, runView, servedTo } from "@prismalens/integrations/harness";
+import { autoAllowed, executeTool, resultValue, runView } from "@prismalens/integrations/harness";
 import { describe, expect, it, vi } from "vitest";
 import { type WatchesData, watchTools } from "./watches.js";
 
@@ -122,20 +122,6 @@ describe("the wake and PR tools (#1024 spec B)", () => {
 		expect(data.subscriptions).toHaveBeenCalledWith("run-1");
 	});
 
-	it("offers the wake and subscribe tools to an attended run and withholds them from an unattended one", () => {
-		const all = watchTools({} as WatchesData);
-		const names = (attended: boolean) => servedTo(all, { attended }).map((t) => t.name);
-		expect(names(true)).toEqual(expect.arrayContaining(["pl_wakeup_schedule", "pl_pr_subscribe"]));
-		expect(names(false)).not.toContain("pl_wakeup_schedule");
-		expect(names(false)).not.toContain("pl_pr_subscribe");
-	});
-
-	it("offers pl_pr_link, pl_pr_unsubscribe and pl_pr_subscriptions to an unattended run", () => {
-		const names = servedTo(watchTools({} as WatchesData), { attended: false }).map((t) => t.name);
-		expect(names).toEqual(
-			expect.arrayContaining(["pl_pr_link", "pl_pr_unsubscribe", "pl_pr_subscriptions"]),
-		);
-	});
 });
 
 describe("the pull request tools (#1176)", () => {
@@ -244,14 +230,6 @@ describe("the pull request tools (#1176)", () => {
 		});
 		expect(r.isError).toBe(true);
 		expect(r.body).toEqual(unavailable);
-	});
-
-	it("offers pl_pr_update and pl_pr_finish to an attended run and withholds them from an unattended one", () => {
-		const all = watchTools({} as WatchesData);
-		const names = (attended: boolean) => servedTo(all, { attended }).map((t) => t.name);
-		expect(names(true)).toEqual(expect.arrayContaining(["pl_pr_update", "pl_pr_finish"]));
-		expect(names(false)).not.toContain("pl_pr_update");
-		expect(names(false)).not.toContain("pl_pr_finish");
 	});
 
 	it("leaves pl_pr_update to the agent's own prompt, and allows the calls PrismaLens asks about itself, so one call is one card", () => {

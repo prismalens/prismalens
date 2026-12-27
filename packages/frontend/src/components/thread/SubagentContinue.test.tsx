@@ -15,7 +15,7 @@ import type { SubagentView } from "@/lib/subagents";
 import { type ApiMap, renderWithApp } from "@/test/render";
 import { SubagentPane } from "./SubagentPane";
 
-vi.mock("@/components/investigation/Transcript", () => ({
+vi.mock("@/components/thread/Transcript", () => ({
 	Transcript: () => null,
 }));
 
@@ -71,7 +71,7 @@ async function open(
 	});
 	await renderWithApp(<RouterProvider router={router} />, {
 		api: {
-			"investigations.subagentEvents": { events: [], capped: false },
+			"threadRuns.subagentEvents": { events: [], capped: false },
 			...api,
 		},
 	});
@@ -103,7 +103,7 @@ describe("a sub-agent's Continue as thread", () => {
 		const router = await open("completed", {
 			"threads.continueSubagent": ({ params, body }) => {
 				asked.push({ params, sent: Object.keys(body ?? {}) });
-				return { investigationId: NEW_ID };
+				return { threadId: NEW_ID };
 			},
 		});
 
@@ -139,7 +139,7 @@ describe("a sub-agent's Continue as thread", () => {
 		await click(q("subagent-continue"));
 
 		expect(asked).toHaveLength(1);
-		await act(async () => answer({ investigationId: NEW_ID }));
+		await act(async () => answer({ threadId: NEW_ID }));
 		await vi.waitFor(() =>
 			expect(router.state.location.pathname).toBe(`/threads/${NEW_ID}`),
 		);
@@ -175,7 +175,7 @@ describe("a sub-agent pane's one error line", () => {
 	} as const;
 	const CANCEL = {
 		testId: "subagent-cancel",
-		route: "investigations.cancelSubagent",
+		route: "threadRuns.cancelSubagent",
 		message: "The agent already stopped",
 	} as const;
 	const alerts = () =>

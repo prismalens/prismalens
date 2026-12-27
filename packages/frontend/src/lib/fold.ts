@@ -4,7 +4,7 @@
 import { EVENT_FOLD, type FoldClass } from "@prismalens/contracts";
 import { defineClosed } from "@prismalens/registry";
 import { formatClock, formatDayClock } from "./format-time";
-import type { OperatorState, TranscriptItem } from "./investigation-events";
+import type { OperatorState, TranscriptItem } from "./thread-events";
 
 /** How one transcript item kind folds (#1101 category 12 item 6). */
 export interface FoldView {
@@ -44,7 +44,7 @@ const VIEWS: Record<TranscriptItem["kind"], FoldView> = {
 		class: "own",
 		why: "Your message: folds past about 6 lines. The note PrismaLens sends on Resume is work: one restart line until opened.",
 	},
-	end: { class: "read", why: "How the run ended: report, stop or limit." },
+	end: { class: "read", why: "How the run ended: a stop or a limit." },
 	empty: { class: "read", why: "Nothing yet." },
 	node: {
 		class: "read",
@@ -122,7 +122,6 @@ export const META_STATE = defineClosed(
 	"metaState",
 	[
 		"started",
-		"resumed",
 		"asked",
 		"queued",
 		"sent_now",
@@ -132,7 +131,6 @@ export const META_STATE = defineClosed(
 	] as const satisfies readonly OperatorState[],
 	{
 		started: "hover",
-		resumed: "hover",
 		asked: "hover",
 		queued: "shown",
 		sent_now: "hover",

@@ -11,7 +11,7 @@ import { ThreadNamerService } from "./thread-namer.service.js";
 
 function createService() {
 	const prisma = {
-		investigation: {
+		thread: {
 			findUnique: vi.fn(async () => ({
 				title: "Instant Title" as string | null,
 				harness: "claude-code" as string | null,
@@ -19,7 +19,7 @@ function createService() {
 			})),
 			updateMany: vi.fn(async () => ({ count: 1 })),
 		},
-		investigationEvent: {
+		threadEvent: {
 			findMany: vi.fn(async () => [] as Array<{ event: string }>),
 		},
 		job: {
@@ -69,7 +69,7 @@ describe("ThreadNamerService (#1101)", () => {
 			"Investigate checkout failures",
 		);
 		expect(outcome).toBe("named");
-		expect(prisma.investigation.updateMany).toHaveBeenCalledWith({
+		expect(prisma.thread.updateMany).toHaveBeenCalledWith({
 			where: {
 				id: "run-1",
 				title: "Instant Title",
@@ -84,7 +84,7 @@ describe("ThreadNamerService (#1101)", () => {
 
 	it("keeps the title when rename wins with row titleSetBy user, never calling name", async () => {
 		const { svc, prisma } = createService();
-		prisma.investigation.findUnique.mockResolvedValue({
+		prisma.thread.findUnique.mockResolvedValue({
 			title: "User Custom Title",
 			harness: "claude-code",
 			titleSetBy: "user",
@@ -109,7 +109,7 @@ describe("ThreadNamerService (#1101)", () => {
 			"Investigate checkout failures",
 		);
 		expect(outcome).toBe("failed");
-		expect(prisma.investigation.updateMany).not.toHaveBeenCalled();
+		expect(prisma.thread.updateMany).not.toHaveBeenCalled();
 	});
 
 	// Deliberately changed by e1c1235096: data.titleSetBy is "generated"; forced where has OR [{titleSetBy:null},{titleSetBy:{not:"user"}}]
@@ -126,13 +126,13 @@ describe("ThreadNamerService (#1101)", () => {
 		expect(outcome).toBe("off");
 		expect(svc.name).not.toHaveBeenCalled();
 
-		prisma.investigationEvent.findMany.mockResolvedValue([
+		prisma.threadEvent.findMany.mockResolvedValue([
 			{ event: JSON.stringify({ text: "Operator initial message" }) },
 		]);
 		const regenOutcome = await svc.regenerate("run-1");
 		expect(regenOutcome).toBe("named");
 		expect(svc.name).toHaveBeenCalled();
-		expect(prisma.investigation.updateMany).toHaveBeenCalledWith({
+		expect(prisma.thread.updateMany).toHaveBeenCalledWith({
 			where: {
 				id: "run-1",
 				title: "Instant Title",
@@ -147,7 +147,7 @@ describe("ThreadNamerService (#1101)", () => {
 
 	it("regenerate on a row with titleSetBy user returns kept and never calls name", async () => {
 		const { svc, prisma } = createService();
-		prisma.investigation.findUnique.mockResolvedValue({
+		prisma.thread.findUnique.mockResolvedValue({
 			title: "User Custom Title",
 			harness: "claude-code",
 			titleSetBy: "user",
@@ -159,7 +159,7 @@ describe("ThreadNamerService (#1101)", () => {
 
 	it("names a legacy Cursor thread on an explicit regenerate, never in the background", async () => {
 		const { svc, prisma } = createService();
-		prisma.investigation.findUnique.mockResolvedValue({
+		prisma.thread.findUnique.mockResolvedValue({
 			title: "Instant Title",
 			harness: "cursor",
 			titleSetBy: null,
@@ -169,7 +169,7 @@ describe("ThreadNamerService (#1101)", () => {
 
 		expect(await svc.regenerate("run-1")).toBe("named");
 		expect(svc.name).toHaveBeenCalledWith("cursor", expect.objectContaining({ model: "claude-haiku-4" }));
-		expect(prisma.investigation.updateMany).toHaveBeenCalledWith(
+		expect(prisma.thread.updateMany).toHaveBeenCalledWith(
 			expect.objectContaining({ data: { title: "Generated Title", titleSetBy: "generated" } }),
 		);
 	});
@@ -229,7 +229,7 @@ describe("ThreadNamerService (#1101)", () => {
 
 	it("ignores a follow-up's job and falls back to the thread's title", async () => {
 		const { svc, prisma } = createService();
-		prisma.investigation.findUnique.mockResolvedValue({
+		prisma.thread.findUnique.mockResolvedValue({
 			title: "Checkout 5xx spike",
 			harness: "claude-code",
 			titleSetBy: null,
@@ -252,13 +252,13 @@ describe("ThreadNamerService edges (#1101)", () => {
 
 	it("regenerate returns no-model for a run with no agent or an unknown one, never calling name", async () => {
 		const { svc, prisma } = createService();
-		prisma.investigation.findUnique.mockResolvedValueOnce({
+		prisma.thread.findUnique.mockResolvedValueOnce({
 			title: "Instant Title",
 			harness: null,
 			titleSetBy: null,
 		});
 		expect(await svc.regenerate("run-1")).toBe("no-model");
-		prisma.investigation.findUnique.mockResolvedValueOnce({
+		prisma.thread.findUnique.mockResolvedValueOnce({
 			title: "Instant Title",
 			harness: "not-an-agent",
 			titleSetBy: null,
@@ -269,12 +269,12 @@ describe("ThreadNamerService edges (#1101)", () => {
 
 	it("regenerate returns empty when nothing started the thread and it has no title", async () => {
 		const { svc, prisma } = createService();
-		prisma.investigation.findUnique.mockResolvedValueOnce({
+		prisma.thread.findUnique.mockResolvedValueOnce({
 			title: null,
 			harness: "claude-code",
 			titleSetBy: null,
 		});
-		prisma.investigationEvent.findMany.mockResolvedValue([
+		prisma.threadEvent.findMany.mockResolvedValue([
 			{ event: JSON.stringify({ text: 42 }) },
 		]);
 		prisma.job.findUnique.mockResolvedValue({ payload: "not json" });
@@ -302,10 +302,10 @@ describe("ThreadNamerService edges (#1101)", () => {
 		const { svc, prisma } = createService();
 		svc.name = vi.fn(async () => ({ text: "   ", model: "claude-haiku-4" })) as never;
 		expect(await svc.nameOnce("run-1", "claude-code", "Fix the pool")).toBe("empty");
-		expect(prisma.investigation.updateMany).not.toHaveBeenCalled();
+		expect(prisma.thread.updateMany).not.toHaveBeenCalled();
 
 		svc.name = vi.fn(async () => ({ text: "Generated Title", model: "claude-haiku-4" })) as never;
-		prisma.investigation.updateMany.mockResolvedValueOnce({ count: 0 });
+		prisma.thread.updateMany.mockResolvedValueOnce({ count: 0 });
 		expect(await svc.nameOnce("run-1", "claude-code", "Fix the pool")).toBe("kept");
 	});
 
@@ -321,7 +321,7 @@ describe("ThreadNamerService edges (#1101)", () => {
 		release({ text: "Generated Title", model: "claude-haiku-4" });
 		expect(await first).toBe("named");
 
-		prisma.investigation.findUnique.mockResolvedValueOnce(null as never);
+		prisma.thread.findUnique.mockResolvedValueOnce(null as never);
 		expect(await svc.nameOnce("run-2", "claude-code", "Fix the pool")).toBe("kept");
 		expect(svc.name).toHaveBeenCalledTimes(1);
 	});

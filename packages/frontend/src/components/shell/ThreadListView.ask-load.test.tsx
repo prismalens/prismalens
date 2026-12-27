@@ -24,7 +24,7 @@ vi.mock("@/components/shell/ThreadMenu", () => ({
 	ThreadContextMenu: ({ children }: { children?: ReactNode }) => children,
 	ThreadMenu: () => null,
 }));
-vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
+vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 	useAnswerAsk: () => ({ mutate: vi.fn(), isPending: false }),
 	useAnsweredHere: () => [],
 }));
@@ -49,7 +49,6 @@ const row = (
 		id,
 		title: `Thread ${id}`,
 		status: status === "failed" ? "failed" : "completed",
-		kind: "chat",
 		createdAt: ago(200),
 		lastActivityAt: ago(min),
 		lastVisitedAt: ago(min),

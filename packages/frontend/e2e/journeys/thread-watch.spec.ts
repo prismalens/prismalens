@@ -55,13 +55,14 @@ test.describe("#1020 S2 — watch a thread work", () => {
 		await expect(page.getByTestId("dock-ask")).toBeVisible();
 		await expect(page.getByTestId("transcript-ask-ref")).toBeVisible();
 
-		// The panel is shut until opened; it opens on Details, with no Suspects on a chat.
+		// The panel is shut until opened; it opens on the thread's first tab, with no Details or Suspects on a chat.
 		await expect(page.getByTestId("thread-panel")).toHaveCount(0);
 		await page.getByTestId("panel-toggle").click();
-		await expect(page.getByRole("tab", { name: "Details" })).toHaveAttribute(
+		await expect(page.getByRole("tab", { name: "Changes" })).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
+		await expect(page.getByRole("tab", { name: "Details" })).toHaveCount(0);
 		await expect(page.getByRole("tab", { name: "Suspects" })).toHaveCount(0);
 		await page.getByTestId("panel-toggle").click();
 		await expect(page.getByTestId("thread-panel")).toHaveCount(0);

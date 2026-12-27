@@ -97,7 +97,7 @@ export function SettleDialog({
 		// The open dialog holds what it showed; it is read once per Settle.
 		refetchOnWindowFocus: false,
 	});
-	const settle = useSettleThread();
+	const settle = useSettleThread("The Settle dialog or its Undo toast");
 	const running = preview.data?.running ?? 0;
 	// The promise, not mutate's callbacks: those are dropped once the dialog unmounts (#1101 category 20).
 	const confirm = () => {

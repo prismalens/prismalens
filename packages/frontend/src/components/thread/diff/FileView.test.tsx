@@ -24,7 +24,7 @@ vi.mock("@/hooks/use-toast", () => ({
 }));
 vi.mock("@/lib/api/orpc-client", () => ({
 	orpc: {
-		investigations: {
+		threadRuns: {
 			getChangesFile: {
 				queryOptions: ({ input }: { input: { commit: string } }) => ({
 					queryKey: ["file", input.commit],

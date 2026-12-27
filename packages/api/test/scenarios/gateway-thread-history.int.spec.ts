@@ -40,8 +40,8 @@ async function project(name: string): Promise<string> {
 
 async function chat(repositoryId: string, title: string, status = "completed", model: string | null = "opus") {
 	return (
-		await (await pl.prisma()).investigation.create({
-			data: { kind: "chat", status, title, repositoryId, harness: "claude-code", model },
+		await (await pl.prisma()).thread.create({
+			data: { status, title, repositoryId, harness: "claude-code", model },
 		})
 	).id;
 }
@@ -60,9 +60,9 @@ async function steps(threadId: string, rows: Step[]): Promise<void> {
 	const db = await pl.prisma();
 	for (const s of rows) {
 		const branchId = s.branchId ?? MAIN;
-		await db.investigationEvent.create({
+		await db.threadEvent.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				seq: s.seq,
 				branchId,
 				foldedBy: s.foldedBy ?? null,
@@ -135,44 +135,13 @@ describe("pl_thread_read answers", () => {
 		expect(out.value).not.toHaveProperty("page");
 	});
 
-	it("Given a completed thread stored as a report before reports were retired, Then it reads as a chat with its last reply as the answer", async () => {
+	it("Given a finished thread, Then a sibling in its project gets a page of its steps", async () => {
 		const reader = await chat(shared, "Reader", "running");
-		const done = await chat(shared, "Saved report");
-		await (await pl.prisma()).investigation.update({ where: { id: done }, data: { kind: "report" } });
-		await steps(done, [{ seq: 1, text: "Retries hold the pool's connections." }]);
-		const out = await read(reader, { threadId: done });
-		expect(out.value).toMatchObject({
-			kind: "chat",
-			answer: { seq: 1, text: "Retries hold the pool's connections." },
-		});
-	});
-
-	it.each([
-		["a fenced report after prose", 'The pool ran dry.\n\n```json\n{"summary":"pool saturated","rootCause":"retries"}\n```', "The pool ran dry."],
-		["a cut-off report after prose", 'The pool ran dry.\n\n```json\n{"summary":"pool satu', "The pool ran dry."],
-		["only a bare report", '{"summary":"pool saturated","rootCause":"retries"}', null],
-		["a fenced report between prose", 'Before.\n\n```json\n{"summary":"pool saturated","rootCause":"retries"}\n```\n\nAfter.', "Before."],
-		["a cut-off report with its fields reordered", 'Answer.\n```json\n{"rootCause":null,"summary":"pool satu', "Answer."],
-		["a report with its fields reordered", 'The pool ran dry.\n{"rootCause":null,"summary":"pool saturated"}', "The pool ran dry."],
-	])("Given a saved report thread whose last reply is %s, Then the answer keeps only the prose, never the report", async (_name, text, prose) => {
-		const reader = await chat(shared, "Reader", "running");
-		const done = await chat(shared, "Saved report");
-		await (await pl.prisma()).investigation.update({ where: { id: done }, data: { kind: "report" } });
-		await steps(done, [{ seq: 1, text }]);
-		const out = await read(reader, { threadId: done });
-		expect(out.isError).toBe(false);
-		expect(out.value).toHaveProperty("answer");
-		expect(out.value.answer?.text ?? null).toBe(prose);
-	});
-
-	it("Given a saved report thread, Then a sibling that is not linked gets no page of its steps", async () => {
-		const reader = await chat(shared, "Reader", "running");
-		const done = await chat(shared, "Saved report");
-		await (await pl.prisma()).investigation.update({ where: { id: done }, data: { kind: "report" } });
+		const done = await chat(shared, "Finished");
 		await steps(done, [{ seq: 1, text: "A step." }]);
 		const out = await read(reader, { threadId: done, limit: 2 });
 		expect(out.isError).toBe(false);
-		expect(out.value).not.toHaveProperty("page");
+		expect(out.value.page).toEqual({ steps: [{ seq: 1, text: "A step." }], nextSeq: null });
 	});
 
 	it("Given the final agent_step only called a tool, Then the answer is null, not an earlier step's text", async () => {
@@ -202,7 +171,7 @@ describe("pl_thread_read answers", () => {
 		const reader = await chat(shared, "Reader", "running");
 		const done = await chat(shared, "Incomplete transcript");
 		await steps(done, [{ seq: 1, text: "Earlier turn" }]);
-		await (await pl.prisma()).investigation.update({ where: { id: done }, data: { eventsLost: 2 } });
+		await (await pl.prisma()).thread.update({ where: { id: done }, data: { eventsLost: 2 } });
 		const out = await read(reader, { threadId: done });
 		expect(out.value).toMatchObject({ answer: null, eventsLost: 2 });
 	});
@@ -316,8 +285,8 @@ describe("pl_thread_list query", () => {
 	it("A literal search signals an incomplete scan after 500 wildcard candidates", async () => {
 		const repositoryId = await project("bounded");
 		const caller = await chat(repositoryId, "Caller", "running");
-		await (await pl.prisma()).investigation.createMany({
-			data: Array.from({ length: 501 }, (_, i) => ({ repositoryId, title: `Build ${i}`, kind: "chat", status: "completed" })),
+		await (await pl.prisma()).thread.createMany({
+			data: Array.from({ length: 501 }, (_, i) => ({ repositoryId, title: `Build ${i}`, status: "completed" })),
 		});
 		const out = await list(caller, { query: "Build_" });
 		expect(out.value).toEqual({ threads: [], incomplete: true });

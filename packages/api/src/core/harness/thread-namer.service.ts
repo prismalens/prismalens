@@ -57,7 +57,7 @@ export class ThreadNamerService {
 	 * message event, else the job's brief, else its title.
 	 */
 	async regenerate(runId: string): Promise<NameOutcome> {
-		const row = await this.prisma.investigation.findUnique({
+		const row = await this.prisma.thread.findUnique({
 			where: { id: runId },
 			select: {
 				title: true,
@@ -76,10 +76,10 @@ export class ThreadNamerService {
 	}
 
 	private async firstMessage(runId: string): Promise<string | null> {
-		const events = await this.prisma.investigationEvent.findMany({
+		const events = await this.prisma.threadEvent.findMany({
 			where: {
 				foldedBy: null,
-				investigationId: runId,
+				threadId: runId,
 				event: { contains: '"operator_message"' },
 			},
 			orderBy: { ordinal: "asc" },
@@ -94,7 +94,7 @@ export class ThreadNamerService {
 	/** A follow-up's job replaces the first one, so only a payload without `resume` counts. */
 	private async jobText(runId: string): Promise<string | null> {
 		const job = await this.prisma.job.findUnique({
-			where: { investigationId: runId },
+			where: { threadId: runId },
 			select: { payload: true },
 		});
 		return textOf(job?.payload, (raw) => {
@@ -130,7 +130,7 @@ export class ThreadNamerService {
 			if (!force && settings.enabled === false) return "off";
 			const model = this.modelFor(agent, { ...settings, enabled: true });
 			if (!model) return "no-model";
-			const row = await this.prisma.investigation.findUnique({
+			const row = await this.prisma.thread.findUnique({
 				where: { id: runId },
 				select: {
 					title: true,

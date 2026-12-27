@@ -12,11 +12,6 @@ import type { LocalDefault } from "./settings.js";
 export const ACP_REFUSAL =
 	/^(?:failed to start: )?((?:Unsupported ACP protocol version (-?\d+)|Missing or malformed ACP protocol version); expected (\d+))$/;
 
-/** Settings → Agent → Unattended turn limit, in minutes; 15 when unset (#1334). */
-export const UNATTENDED_TURN_MINUTES = [5, 15, 30, 60, 120, 240, 480] as const;
-export type UnattendedTurnMinutes = (typeof UNATTENDED_TURN_MINUTES)[number];
-export const UNATTENDED_TURN_DEFAULT_MINUTES: UnattendedTurnMinutes = 15;
-
 /** Where a run's level came from, for the default row's tag. */
 export type AxisSource = "settings" | "agent" | "prismalens";
 
@@ -24,20 +19,12 @@ type AxisSettings<K extends string, V> = Partial<
 	Record<K, Partial<Record<HarnessId, V>> | undefined>
 >;
 
-/**
- * An unattended run has nobody to answer an ask: the agent runs its Auto mode and
- * PrismaLens refuses whatever it still asks, as headless agent runs do (#818 w5-29).
- */
-export const AUTO_START_ACCESS_LEVEL: AccessLevel = "auto";
-
-/** An unattended run: Auto. A run you start: Settings, then the agent's own default, then PrismaLens's. */
+/** A run's level: Settings, then the agent's own default, then PrismaLens's. */
 export function effectiveAccess(
 	s: AxisSettings<"accessLevels", AccessLevel>,
 	harness: HarnessId,
 	local: LocalDefault["permission"] | undefined,
-	autoStart = false,
 ): { level: AccessLevel; from: AxisSource } {
-	if (autoStart) return { level: AUTO_START_ACCESS_LEVEL, from: "prismalens" };
 	const set = s.accessLevels?.[harness];
 	if (set) return { level: set, from: "settings" };
 	if (local?.level) return { level: local.level, from: "agent" };

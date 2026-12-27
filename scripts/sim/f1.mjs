@@ -430,7 +430,7 @@ async function caseF(/** @type {SimInfo} */ sim, /** @type {string} */ out) {
 		body: { resumeAfterRestart: false },
 	});
 	// Supervised: a sim's default level may let the fake agent's write through unasked.
-	const { investigationId: id } = await call("/threads", {
+	const { threadId: id } = await call("/threads", {
 		method: "POST",
 		body: {
 			subject: { kind: "none" },

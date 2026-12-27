@@ -5,7 +5,7 @@ import type { AccessLevel } from "@prismalens/config/harness";
 import {
 	ACCESS_LEVEL_LABEL,
 	type HelperPlace,
-	type InvestigationContext,
+	type ThreadRunContext,
 } from "@prismalens/contracts/schemas";
 import {
 	fenceUntrusted,
@@ -15,7 +15,7 @@ import {
 
 /** What the agent can reach, one line each. */
 function renderSurfaces(
-	context: InvestigationContext,
+	context: ThreadRunContext,
 	/** Names a fence that lists the folders instead, so no project-supplied name sits outside it. */
 	reposIn?: string,
 ): string[] {
@@ -53,29 +53,8 @@ function renderSurfaces(
 	return surfaces;
 }
 
-/**
- * A chat run's first turn (#673): the surfaces and the untrusted-data guard,
- * then the person's message. No method and no report ask.
- */
-export function buildChatPrompt(
-	context: InvestigationContext,
-	text: string,
-	options: InvestigationPromptOptions = {},
-): string {
-	if (context.mode === "project-chat")
-		return buildThreadPrompt(context, text, options);
-	return `You are helping an engineer look into how their system behaves. Answer their message below; this is a conversation, not a report. Your job here is to answer, not to change the system.
-
-SURFACES
-${renderSurfaces(context).join("\n")}${toolsBlock(options)}
-
-${UNTRUSTED_DATA_CHAT_GUARD}
-
-${text}`;
-}
-
 /** The PrismaLens tools paragraph, ahead of the message so the message is read last (#1020). */
-function toolsBlock(options: InvestigationPromptOptions): string {
+function toolsBlock(options: ThreadPromptOptions): string {
 	const tools = options.tools?.trim();
 	return tools
 		? `
@@ -99,10 +78,10 @@ const ANSWER_FIRST =
  * assistant that may change files within the level the user picked. Nothing is
  * gathered first.
  */
-function buildThreadPrompt(
-	context: InvestigationContext,
+export function buildChatPrompt(
+	context: ThreadRunContext,
 	text: string,
-	options: InvestigationPromptOptions,
+	options: ThreadPromptOptions = {},
 ): string {
 	const t = context.thread;
 	const where =
@@ -141,7 +120,7 @@ ${text}`;
 }
 
 /** The thread's project name and its folders: user-chosen names, so fenced as data (#1020). */
-function renderThreadSubject(context: InvestigationContext): string {
+function renderThreadSubject(context: ThreadRunContext): string {
 	const t = context.thread;
 	const repos = context.workspace?.repos ?? [];
 	const lines = [
@@ -193,7 +172,7 @@ function accessLine(level: AccessLevel, modeName: string): string {
 	return `Permission: ${ACCESS_LEVEL_LABEL[level]} (${modeName}, the agent's own mode). Stay in this mode; a mode switch is refused. ${RULE_DENIAL}`;
 }
 
-export interface InvestigationPromptOptions {
+export interface ThreadPromptOptions {
 	modeName?: string;
 	noNetwork?: boolean;
 	level?: AccessLevel;

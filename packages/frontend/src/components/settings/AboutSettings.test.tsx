@@ -911,6 +911,18 @@ describe("AboutSettings desktop update", () => {
 		expect(container.textContent).not.toContain(reason);
 	});
 
+	it("says why the desktop app refused the check", async () => {
+		vi.stubGlobal("reportError", vi.fn());
+		update.mockImplementation(async (action) => {
+			if (action === "status") return { phase: "idle", channel: "stable" };
+			throw new Error("The updater is locked by another copy.");
+		});
+		await render();
+		await press("Download update");
+		await shows("The updater is locked by another copy.");
+		expect(container.textContent).not.toContain("Check your connection");
+	});
+
 	it("shows a cached check failure only until the bridge finds a release", async () => {
 		about.current = {
 			...desktopAbout,

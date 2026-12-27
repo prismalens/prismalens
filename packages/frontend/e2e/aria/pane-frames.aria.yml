@@ -1,7 +1,7 @@
 - 'heading "The panel frame: one pane, a view in its place, two tiled, loading" [level=2]'
-- text: "One pane: its name as the title, New tab beside Close"
+- text: "One pane: its name as the title, + beside Close"
 - heading "Changes" [level=2]
-- button "New tab"
+- button "Open a tab"
 - button "Close panel"
 - region "Changes":
   - paragraph: The diff
@@ -24,7 +24,7 @@
     - paragraph: $ pnpm test
 - text: A pane while it loads
 - tablist "Panes":
-  - tab "Details"
+  - tab "Pull requests"
   - tab "Files" [selected]
 - button "Close panel"
 - tabpanel "Files":

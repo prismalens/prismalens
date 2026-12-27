@@ -22,9 +22,9 @@ async function citingThread(page: Page): Promise<string> {
 		},
 	});
 	expect(r.ok(), await r.text()).toBe(true);
-	const { investigationId } = (await r.json()) as { investigationId: string };
-	await idle(page, investigationId);
-	return investigationId;
+	const { threadId } = (await r.json()) as { threadId: string };
+	await idle(page, threadId);
+	return threadId;
 }
 
 /** The first agent message of a thread with words, as a citation names it (#1195). */

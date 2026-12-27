@@ -9,7 +9,7 @@ import {
 	INTERRUPT_CAUSES,
 	ResumeCutSchema,
 	SessionOpeningSchema,
-} from "./investigation.js";
+} from "./thread-run.js";
 import { EventKeySchema, parseCursor, QueryFlagSchema, searchableText } from "./thread-window.js";
 import {
 	compareKeys,

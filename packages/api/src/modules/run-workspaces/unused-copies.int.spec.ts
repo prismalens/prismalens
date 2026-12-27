@@ -147,7 +147,7 @@ describe("while git is still looking at an unused copy", () => {
 							]
 						: [],
 			},
-			investigation: none,
+			thread: none,
 			repository: none,
 			withRemoved: { repository: none },
 		} as unknown as PrismaService);

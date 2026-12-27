@@ -33,7 +33,7 @@ async function setPrefs(threads: "off" | "always") {
 }
 
 async function ask() {
-	const { investigationId: threadId } = await pl.api<{investigationId: string}>("/threads", {
+	const { threadId: threadId } = await pl.api<{threadId: string}>("/threads", {
 		method: "POST", body: { subject: {kind:"none"}, text: "Check the checkout fake-session:ask", accessLevel: "supervised" },
 	});
 	const event = await eventually(async () => {

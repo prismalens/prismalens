@@ -53,7 +53,7 @@ beforeEach(() => {
 		},
 		service: { findUnique: vi.fn(async () => null) },
 		repository: { findMany: vi.fn(async () => []) },
-		investigation: {
+		thread: {
 			findMany: vi.fn(async () => []),
 			findUnique: vi.fn(async () => null),
 		},

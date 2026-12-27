@@ -20,12 +20,11 @@ const finished = (run?: { status: string } | null) =>
 	!!run && !["pending", "running"].includes(run.status);
 
 describe("Walk #979: scheduled checks run end to end", () => {
-	it("Given a project with a repository, When host creates a schedule and runs it now, Then the run reaches a terminal status with scheduled triggerType and unattended job", async () => {
+	it("Given a project with a repository, When host creates a schedule and runs it now, Then the run reaches a terminal status with scheduled triggerType and a job marked as a schedule's", async () => {
 		const project = await pl.projectWithRepo("books");
 
 		const input: ScheduleInput = {
 			name: "Books health check",
-			runbook: null,
 			brief: "Check books API health and recent commit log",
 			recurrence: {
 				type: "cron",
@@ -39,7 +38,6 @@ describe("Walk #979: scheduled checks run end to end", () => {
 			catchUpMinutes: 60,
 			repositoryId: project.id,
 			accessLevel: null,
-			whenAsks: "decide",
 		};
 
 		const schedule = await pl.api<Schedule>("/schedules", {
@@ -65,16 +63,16 @@ describe("Walk #979: scheduled checks run end to end", () => {
 		expect(runNowTick?.run?.status).toBe("completed");
 
 		const runId = runNowTick!.run!.id;
-		const investigation = await pl.investigation(runId);
-		expect(investigation.triggerType).toBe("scheduled");
+		const thread = await pl.thread(runId);
+		expect(thread.triggerType).toBe("scheduled");
 
 		const { prisma } = await import("@prismalens/database");
-		const job = await prisma.job.findUnique({ where: { investigationId: runId } });
+		const job = await prisma.job.findUnique({ where: { threadId: runId } });
 		expect(job).not.toBeNull();
 		const payload = JSON.parse(job!.payload);
-		expect(payload.unattended).toBe(true);
+		expect(payload.startedBy).toBe("schedule");
 
-		const row = await prisma.investigation.findUniqueOrThrow({ where: { id: runId } });
+		const row = await prisma.thread.findUniqueOrThrow({ where: { id: runId } });
 		expect(row.overlay).toBeNull();
 	}, 60_000);
 

@@ -14,8 +14,8 @@ type Handler = (args: { input: unknown; context: { request: unknown } }) => Prom
 const device = (scopes: string[]) => ({
 	operator: { device: { id: "dev-1", scopes } },
 });
-const PHONE = device(["investigate:read", "investigate:operate"]);
-const HOST = device(["investigate:read", "investigate:operate", ACCESS_SCOPE]);
+const PHONE = device(["threads:read", "threads:operate"]);
+const HOST = device(["threads:read", "threads:operate", ACCESS_SCOPE]);
 
 function handlers(service: Partial<SchedulesService>) {
 	const routes = new SchedulesController(service as SchedulesService).routes() as unknown as Record<
@@ -84,7 +84,6 @@ function state(over: Partial<Parameters<typeof decide>[0]> = {}) {
 		catchUpMinutes: 360,
 		repositoryId: null,
 		accessLevel: null,
-		whenAsks: "decide" as const,
 		...over,
 	};
 }

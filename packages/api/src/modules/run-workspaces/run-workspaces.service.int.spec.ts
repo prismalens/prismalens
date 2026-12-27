@@ -58,7 +58,7 @@ describe("RunWorkspacesService.sweep", () => {
 			service: { findUnique: async () => null },
 			repository: { findMany: async () => [] },
 			threadRoot: { findMany: async () => [] },
-			investigation: {
+			thread: {
 				updateMany: async () => ({ count: 0 }),
 				findMany: async ({ where }: { where: { status?: unknown } }) => {
 					if (where.status) return [{ id: "live" }];
@@ -119,10 +119,10 @@ describe("RunWorkspacesService.sweep", () => {
 			service: { findUnique: async () => null },
 			repository: { findMany: async () => [] },
 			threadRoot: { findMany: async () => [] },
-			investigation: {
+			thread: {
 				updateMany: async () => ({ count: 0 }),
-				findMany: async ({ where }: { where: { status?: unknown; incident?: unknown } }) =>
-					where.incident && !where.status ? [{ id: "kept" }] : [],
+				// Stored, and neither live nor interrupted: only the saved override can keep it.
+				findMany: async ({ where }: { where: { id?: unknown } }) => (where.id ? [{ id: "kept" }] : []),
 				findUnique: async ({ where }: { where: { id: string } }) => ({
 					id: where.id,
 					status: "completed",
@@ -165,7 +165,7 @@ describe("RunWorkspacesService: a folder kept only for loose files", () => {
 			},
 			repository: { findMany: async () => [] },
 			threadRoot: { findMany: async () => [] },
-			investigation: {
+			thread: {
 				updateMany: async () => ({ count: 0 }),
 				findMany: async ({ where }: { where: { status?: unknown } }) =>
 					where.status ? [] : [{ id: "loose", title: "Notes" }],
@@ -186,7 +186,6 @@ describe("RunWorkspacesService: a folder kept only for loose files", () => {
 			expect((await service.disk()).workspaces).toMatchObject([
 				{ ...row, runId: "loose", title: "Notes", bytes: 4, live: false },
 			]);
-			expect(await service.listKept()).toEqual([]);
 
 			expect(await service.remove("loose", dir)).toEqual({ removed: true, reason: "removed-by-user" });
 			expect(existsSync(dir)).toBe(false);
@@ -210,7 +209,7 @@ describe("RunWorkspacesService: the scratch folder of a thread with no repositor
 			},
 			repository: { findMany: async () => [] },
 			threadRoot: { findMany: async () => [] },
-			investigation: {
+			thread: {
 				updateMany: async () => ({ count: 0 }),
 				findMany: async ({ where }: { where: { status?: { in: string[] } } }) =>
 					!where.status || where.status.in.includes(status) ? [{ id: "scratch", title: "Notes" }] : [],
@@ -256,7 +255,7 @@ describe("RunWorkspacesService.record", () => {
 			service: { findUnique: async () => null },
 			repository: { findMany: async () => [] },
 			threadRoot: { findMany: async () => [] },
-			investigation: {
+			thread: {
 				findMany: async () => [],
 				findUnique: async () => ({ ...thread, status: "completed", endReason: null }),
 				updateMany: async ({ data }: { data: { keptWorktrees: string } }) => {

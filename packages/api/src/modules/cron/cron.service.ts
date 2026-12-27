@@ -174,7 +174,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		// Counted and written in one transaction, so two creates at the limit admit only one.
 		return this.prisma.$transaction(async (tx) => {
 			const count = await tx.cronJob.count({
-				where: { investigationId: threadId },
+				where: { threadId: threadId },
 			});
 			if (count >= limits.jobs)
 				return {
@@ -196,7 +196,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 				};
 			const row = await tx.cronJob.create({
 				data: {
-					investigationId: threadId,
+					threadId: threadId,
 					name: input.name ?? input.prompt.slice(0, 40),
 					schedule: input.schedule.trim(),
 					prompt: input.prompt,
@@ -213,7 +213,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 
 	async list(threadId: string): Promise<CronJob[]> {
 		const rows = await this.prisma.cronJob.findMany({
-			where: { investigationId: threadId },
+			where: { threadId: threadId },
 			orderBy: { createdAt: "asc" },
 		});
 		return rows.map(cronView);
@@ -221,7 +221,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 
 	async remove(threadId: string, jobId: string): Promise<boolean> {
 		const { count } = await this.prisma.cronJob.deleteMany({
-			where: { id: jobId, investigationId: threadId },
+			where: { id: jobId, threadId: threadId },
 		});
 		if (count) await this.sync(threadId, clock.date());
 		return count > 0;
@@ -256,19 +256,19 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 	private async pass(now: Date): Promise<void> {
 		const waiting = await this.prisma.cronJob.findMany({
 			where: { nextAt: { lte: now }, pendingSince: { not: null } },
-			select: { investigationId: true },
-			distinct: ["investigationId"],
+			select: { threadId: true },
+			distinct: ["threadId"],
 		});
 		// First, or a time that comes due as its last message ends counts as skipped.
-		for (const { investigationId } of waiting)
+		for (const { threadId } of waiting)
 			await this.clearCarried(
-				await this.wakes.latest(investigationId, "cron"),
+				await this.wakes.latest(threadId, "cron"),
 				this.prisma,
 			);
 		const due = await this.prisma.cronJob.findMany({
 			where: { nextAt: { lte: now } },
 			include: {
-				investigation: {
+				thread: {
 					select: {
 						settledAt: true,
 						lastActivityAt: true,
@@ -280,16 +280,16 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		const threads = new Set<string>();
 		for (const job of due) {
 			// A settled thread's jobs wait for its teardown, or for Undo.
-			if (isSettled(job.investigation)) continue;
+			if (isSettled(job.thread)) continue;
 			await this.fire(job, now);
-			threads.add(job.investigationId);
+			threads.add(job.threadId);
 		}
 		const pending = await this.prisma.cronJob.findMany({
 			where: { OR: [{ pendingSince: { not: null } }, { nextAt: null }] },
-			select: { investigationId: true },
-			distinct: ["investigationId"],
+			select: { threadId: true },
+			distinct: ["threadId"],
 		});
-		for (const p of pending) threads.add(p.investigationId);
+		for (const p of pending) threads.add(p.threadId);
 		for (const id of threads)
 			await this.sync(id, now).catch((e: unknown) =>
 				this.logger.warn(`Cron for ${id} waits: ${String(e)}`),
@@ -331,13 +331,13 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 			await this.clearCarried(wake, tx);
 			// A one-shot or expired job is gone once its last fire was delivered.
 			await tx.cronJob.deleteMany({
-				where: { investigationId: threadId, nextAt: null, pendingSince: null },
+				where: { threadId: threadId, nextAt: null, pendingSince: null },
 			});
 			if (wake?.state === "pending" && wake.payload.sentTo !== undefined)
 				return;
 			// Jobs due in one pass share their `pendingSince`.
 			const pending = await tx.cronJob.findMany({
-				where: { investigationId: threadId, pendingSince: { not: null } },
+				where: { threadId: threadId, pendingSince: { not: null } },
 				orderBy: [{ pendingSince: "asc" }, { createdAt: "asc" }, { id: "asc" }],
 			});
 			const jobs = nextBatch(pending);

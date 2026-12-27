@@ -14,13 +14,10 @@ import {
 const row = (over: Partial<ThreadRow> = {}): ThreadRow =>
 	({
 		id: "t1",
-		incidentId: null,
 		scheduleId: null,
 		status: "completed",
-		kind: "chat",
 		title: "Retry logic cleanup",
 		error: null,
-		rootCause: null,
 		awaitingApprovalAt: null,
 		unseen: false,
 		latestText: null,

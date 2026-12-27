@@ -26,7 +26,7 @@ import {
 	withCodexAppServer,
 } from "./codex-app-server.js";
 import { removeRunDir } from "./harness-doctor.js";
-import { prepareRunEnv } from "./investigate.js";
+import { prepareRunEnv } from "./run-thread.js";
 
 export const CODEX_LOADOUT_BUDGET_MS = 15_000;
 

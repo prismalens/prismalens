@@ -76,7 +76,7 @@ describe("checkoutWorktrees reads a few folders at a time", () => {
 
 		const db = {
 			repository: { findUnique: async () => ({ plain: true, url: resolve("/code/notes") }) },
-			investigation: { findMany: async () => [] },
+			thread: { findMany: async () => [] },
 			checkoutLease: { findMany: async () => [] },
 		};
 		const busy = outcome(folderBusy(db as never, "repo-1"));

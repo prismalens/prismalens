@@ -67,8 +67,8 @@ export async function recordWatchEvent(
 	for (let attempt = 0; ; attempt++) {
 		try {
 			const event = await prisma.$transaction(async (tx) => {
-				const { _max } = await tx.investigationEvent.aggregate({
-					where: { investigationId: threadId },
+				const { _max } = await tx.threadEvent.aggregate({
+					where: { threadId: threadId },
 					_max: { seq: true },
 				});
 				const event = {
@@ -80,9 +80,9 @@ export async function recordWatchEvent(
 					label: null,
 					ts: (createdAt ?? clock.date()).toISOString(),
 				} as unknown as CanonicalEvent;
-				await tx.investigationEvent.create({
+				await tx.threadEvent.create({
 					data: {
-						investigationId: threadId,
+						threadId: threadId,
 						seq: event.seq,
 						branchId: WATCHES_BRANCH,
 						event: JSON.stringify(event),

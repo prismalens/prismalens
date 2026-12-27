@@ -82,8 +82,8 @@ test("a thread a crash cut off reopens its session once the old agent is gone, a
 		},
 	});
 	expect(started.status(), await started.text()).toBe(200);
-	const { investigationId: id } = (await started.json()) as {
-		investigationId: string;
+	const { threadId: id } = (await started.json()) as {
+		threadId: string;
 	};
 	await expect
 		.poll(
@@ -109,7 +109,7 @@ test("a thread a crash cut off reopens its session once the old agent is gone, a
 	expect(newPid).not.toBe(oldPid);
 	expect(alive(oldPid)).toBe(false);
 
-	// Recovery waits 30 s for the alert catch-up (restart-recovery.ts), then reopens the session.
+	// Recovery waits 30 s (restart-recovery.ts), then reopens the session.
 	await expect
 		.poll(
 			async () => {
@@ -189,8 +189,7 @@ async function threadAt(page: Page, text: string, access?: string) {
 		},
 	});
 	expect(started.status(), await started.text()).toBe(200);
-	return ((await started.json()) as { investigationId: string })
-		.investigationId;
+	return ((await started.json()) as { threadId: string }).threadId;
 }
 
 test("a crash between output and commit leaves the committed prefix and Interrupted; Resume pressed twice continues the turn once", async ({
@@ -395,8 +394,8 @@ test("a project thread's uncommitted files and its commit are still in its folde
 			},
 		});
 		expect(started.status(), await started.text()).toBe(200);
-		const { investigationId: id } = (await started.json()) as {
-			investigationId: string;
+		const { threadId: id } = (await started.json()) as {
+			threadId: string;
 		};
 		await expect
 			.poll(

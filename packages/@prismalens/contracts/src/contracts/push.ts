@@ -10,12 +10,7 @@ import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
 import { oc } from "./access.js";
 
-export const PUSH_KINDS = [
-	"finding_ready",
-	"run_failed",
-	"ask_waiting",
-	"ask_refused",
-] as const;
+export const PUSH_KINDS = ["run_failed", "ask_waiting", "ask_refused"] as const;
 export type PushKind = (typeof PUSH_KINDS)[number];
 
 /** All a push payload ever holds. */
@@ -23,7 +18,7 @@ export const PushPayloadSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string(),
 		kind: z.enum([...PUSH_KINDS, "test"]),
-		investigationId: z.string().optional(),
+		threadId: z.string().optional(),
 		askId: z.string().optional(),
 	}),
 );
@@ -128,14 +123,14 @@ export const pushContract = {
 		.input(z.object({ id: z.string() }))
 		.output(z.object({ title: z.string(), body: z.string(), url: z.string() })),
 
-	/** GET /push/asks/{investigationId}/{askId} */
+	/** GET /push/asks/{threadId}/{askId} */
 	askState: oc
 		.route({
 			method: "GET",
-			path: "/push/asks/{investigationId}/{askId}",
+			path: "/push/asks/{threadId}/{askId}",
 			summary: "Where the ask a link names stands now",
 			tags: ["push"],
 		})
-		.input(z.object({ investigationId: z.string(), askId: z.string() }))
+		.input(z.object({ threadId: z.string(), askId: z.string() }))
 		.output(AskStateSchema),
 };

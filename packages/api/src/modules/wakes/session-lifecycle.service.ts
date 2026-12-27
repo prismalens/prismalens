@@ -26,6 +26,7 @@ import {
 	type ThreadSession,
 	usageWindowState,
 } from "@prismalens/contracts";
+import type { Prisma } from "@prismalens/database";
 import type { OutgoingMessage, SteerLine } from "@prismalens/engine";
 import { classifyFailure, parseReset, retryDelayMs } from "@prismalens/engine";
 import * as clock from "../../core/clock.js";
@@ -43,8 +44,8 @@ import {
 } from "../../infrastructure/dispatch/message-origin.js";
 import {
 	followUpBlockedReason,
-	InvestigationsService,
-} from "../investigations/investigations.service.js";
+	ThreadRunsService,
+} from "../thread-runs/thread-runs.service.js";
 import { InboxService, wakeMessage, wakeSource } from "./inbox.service.js";
 import {
 	type AgentSessionFacts,
@@ -77,7 +78,6 @@ export const BOOT_ID = randomUUID();
 const THREAD_FIELDS = {
 	id: true,
 	status: true,
-	kind: true,
 	harness: true,
 	agentInstance: true,
 	model: true,
@@ -93,12 +93,11 @@ const THREAD_FIELDS = {
 	settledAt: true,
 	teardownAt: true,
 	autoPause: true,
-} as const;
+} as const satisfies Prisma.ThreadSelect;
 
 type ThreadRow = {
 	id: string;
 	status: string;
-	kind: string;
 	harness: string | null;
 	agentInstance: string | null;
 	model: string | null;
@@ -134,8 +133,8 @@ export class SessionLifecycleService implements OnModuleInit {
 		private readonly wakes: WakesService,
 		private readonly dispatch: DispatchService,
 		private readonly harness: HarnessService,
-		@Inject(forwardRef(() => InvestigationsService))
-		private readonly investigations: InvestigationsService,
+		@Inject(forwardRef(() => ThreadRunsService))
+		private readonly threadRuns: ThreadRunsService,
 		@Optional() private readonly inbox?: InboxService,
 	) {}
 
@@ -175,7 +174,7 @@ export class SessionLifecycleService implements OnModuleInit {
 		if (outcome.outcome === "succeeded") await this.noteAccount(row, null);
 		await this.wakes.cancelKind(id, "limit");
 		await this.wakes.retireStopped(id);
-		await this.prisma.investigation.updateMany({
+		await this.prisma.thread.updateMany({
 			where: { id },
 			data: {
 				limitResetsAt: null,
@@ -189,9 +188,9 @@ export class SessionLifecycleService implements OnModuleInit {
 
 	/** When the agent process that ran the thread's last turn opened, with the account it holds. */
 	private async openedAt(id: string): Promise<Date | null> {
-		const row = await this.prisma.investigationEvent.findFirst({
+		const row = await this.prisma.threadEvent.findFirst({
 			where: {
-				investigationId: id,
+				threadId: id,
 				event: { contains: '"kind":"session_opened"' },
 			},
 			orderBy: { seq: "desc" },
@@ -232,10 +231,10 @@ export class SessionLifecycleService implements OnModuleInit {
 		id: string,
 		error: string,
 	): Promise<RunFailure | null> {
-		const last = await this.prisma.investigationEvent.findFirst({
+		const last = await this.prisma.threadEvent.findFirst({
 			where: {
 				foldedBy: null,
-				investigationId: id,
+				threadId: id,
 				event: { contains: '"kind":"error"' },
 			},
 			orderBy: { seq: "desc" },
@@ -260,9 +259,9 @@ export class SessionLifecycleService implements OnModuleInit {
 	 */
 	private async reportedReset(id: string, now: Date): Promise<Date | null> {
 		// Folded rows count: a rewind hides conversation, not the account's usage window (#1193).
-		const last = await this.prisma.investigationEvent.findFirst({
+		const last = await this.prisma.threadEvent.findFirst({
 			where: {
-				investigationId: id,
+				threadId: id,
 				event: { contains: '"kind":"agent_quota"' },
 			},
 			orderBy: { seq: "desc" },
@@ -306,7 +305,7 @@ export class SessionLifecycleService implements OnModuleInit {
 		const at = gaveUp
 			? null
 			: new Date(now.getTime() + retryDelayMs(failure, next));
-		await this.prisma.investigation.updateMany({
+		await this.prisma.thread.updateMany({
 			where: { id: row.id },
 			data: {
 				limitResetsAt: null,
@@ -372,7 +371,7 @@ export class SessionLifecycleService implements OnModuleInit {
 		failure: RunFailure,
 	): Promise<void> {
 		const now = this.now();
-		await this.prisma.investigation.updateMany({
+		await this.prisma.thread.updateMany({
 			where: { id: row.id },
 			data: {
 				limitResetsAt: null,
@@ -449,7 +448,7 @@ export class SessionLifecycleService implements OnModuleInit {
 			!!prev.doneAt &&
 			now.getTime() - prev.doneAt.getTime() < RETRY_LINK_MS;
 		const attempts = linked && prev ? prev.attempts + 1 : 1;
-		await this.prisma.investigation.updateMany({
+		await this.prisma.thread.updateMany({
 			where: { id: row.id },
 			data: {
 				limitResetsAt: resetsAt,
@@ -544,7 +543,7 @@ export class SessionLifecycleService implements OnModuleInit {
 
 	private async fire(due: Wake, now: Date): Promise<void> {
 		let wake = due;
-		const row = await this.thread(wake.investigationId);
+		const row = await this.thread(wake.threadId);
 		if (!row) {
 			await this.wakes.finish(wake.id, "cancelled", undefined, this.now());
 			return;
@@ -605,7 +604,6 @@ export class SessionLifecycleService implements OnModuleInit {
 					wakeMessage(wake),
 					"queue",
 					[],
-					undefined,
 					wake.id,
 				);
 				if (state === "queued" || state === "sent")
@@ -618,7 +616,7 @@ export class SessionLifecycleService implements OnModuleInit {
 		}
 		if (await this.endIfOff(wake, row)) return;
 		if (await this.joined(wake, row)) return;
-		await this.resume(wake, row, now, wakeMessage(wake), "chat", {}, "wake");
+		await this.resume(wake, row, now, wakeMessage(wake), {}, "wake");
 	}
 
 	/** An idle thread whose line is held or holds something: the wake waits in it too. */
@@ -628,7 +626,7 @@ export class SessionLifecycleService implements OnModuleInit {
 
 	/** The person removed its message: that is the end of it, and what sends on a schedule goes on with its next time. */
 	private async endRemoved(wake: Wake): Promise<void> {
-		const recorded = await this.inbox?.failed(wake.investigationId, wake.id, {
+		const recorded = await this.inbox?.failed(wake.threadId, wake.id, {
 			cause: "removed",
 		});
 		// Still pending, the next pass records it.
@@ -677,7 +675,6 @@ export class SessionLifecycleService implements OnModuleInit {
 						wakeMessage(fresh),
 						"queue",
 						[],
-						undefined,
 						wake.id,
 						undefined,
 						fresh.payload.resume === false ? { waitForRun: true } : {},
@@ -697,7 +694,7 @@ export class SessionLifecycleService implements OnModuleInit {
 			}
 			if (seen === "queued" || (await this.endIfOff(fresh, row))) return;
 			if (await this.joined(fresh, row)) return;
-			await this.resume(fresh, row, at, wakeMessage(fresh), "chat", {}, "wake");
+			await this.resume(fresh, row, at, wakeMessage(fresh), {}, "wake");
 		});
 	}
 
@@ -758,7 +755,7 @@ export class SessionLifecycleService implements OnModuleInit {
 			typeof wake.payload.message === "string"
 				? wake.payload.message
 				: undefined;
-		const events = await this.investigations.allEvents(row.id);
+		const events = await this.threadRuns.allEvents(row.id);
 		// The queue knows what the limit cut; a thread from before it has only its transcript.
 		const cut = await this.dispatch.cutByLimit(row.id);
 		const recorded = cut ? null : interruptedTurn(events);
@@ -785,7 +782,7 @@ export class SessionLifecycleService implements OnModuleInit {
 				},
 				this.now(),
 			);
-			await this.prisma.investigation.updateMany({
+			await this.prisma.thread.updateMany({
 				where: { id: row.id },
 				data: { limitResetsAt: null, endReason: null },
 			});
@@ -811,7 +808,6 @@ export class SessionLifecycleService implements OnModuleInit {
 			unread ? "" : resumeNoteFor(mode),
 			waiting,
 		);
-		const kind = "chat" as const;
 		// Unattended, a large context is compacted only by the agent's own command; never started fresh.
 		const command = compactCommandOf(this.facts(row.harness));
 		const session: FollowUpSession = {
@@ -831,7 +827,6 @@ export class SessionLifecycleService implements OnModuleInit {
 			row,
 			now,
 			said,
-			kind,
 			session,
 			asked ? "retry" : "limit_reset",
 			cut ?? undefined,
@@ -879,7 +874,6 @@ export class SessionLifecycleService implements OnModuleInit {
 			row,
 			now,
 			fromSystem(`/${command}`),
-			"chat",
 			{ compact: { command, only: true } },
 			"idle_compact",
 		);
@@ -919,7 +913,6 @@ export class SessionLifecycleService implements OnModuleInit {
 		row: ThreadRow,
 		now: Date,
 		said: OutgoingMessage,
-		kind: "chat",
 		session: FollowUpSession,
 		reason: "limit_reset" | "retry" | "idle_compact" | "wake",
 		/** The message `said` sends again: its files and quotes go with it. */
@@ -936,12 +929,10 @@ export class SessionLifecycleService implements OnModuleInit {
 		}
 		try {
 			// The admission ends the wake in its own transaction: nothing after it can admit twice.
-			await this.dispatch.resumeInvestigation(
+			await this.dispatch.resumeThread(
 				row.id,
 				said,
 				"queue",
-				kind,
-				// A note stands before the text, so an inline file's place in it no longer holds.
 				(cut?.attachments ?? []).map(({ at: _at, ...file }) => file),
 				{},
 				cut?.context,
@@ -1039,11 +1030,10 @@ export class SessionLifecycleService implements OnModuleInit {
 			throw new FollowUpRefused(
 				`${this.facts(row.harness)?.label ?? "This agent"} has no compact command.`,
 			);
-		return this.dispatch.resumeInvestigation(
+		return this.dispatch.resumeThread(
 			id,
 			fromPerson(`/${command}`),
 			"queue",
-			"chat",
 			[],
 			{},
 			undefined,
@@ -1064,7 +1054,7 @@ export class SessionLifecycleService implements OnModuleInit {
 		on: boolean,
 		message?: string | null,
 	): Promise<void> {
-		await this.prisma.investigation.updateMany({
+		await this.prisma.thread.updateMany({
 			where: { id },
 			data: { autoResume: on },
 		});
@@ -1080,10 +1070,10 @@ export class SessionLifecycleService implements OnModuleInit {
 		row: ThreadRow & { harness: string | null },
 	): Promise<ThreadSession> {
 		const settings = await this.harness.getSettings();
-		const compacted = await this.prisma.investigationEvent.findFirst({
+		const compacted = await this.prisma.threadEvent.findFirst({
 			where: {
 				foldedBy: null,
-				investigationId: row.id,
+				threadId: row.id,
 				event: { contains: '"kind":"compaction"' },
 				AND: { event: { contains: '"phase":"completed"' } },
 			},
@@ -1115,7 +1105,7 @@ export class SessionLifecycleService implements OnModuleInit {
 	async wakeSeen(threadId: string, wakeId: string): Promise<WakeSeen> {
 		if (await this.dispatch.removedFromLine(wakeId)) return "removed";
 		const job = await this.prisma.job.findUnique({
-			where: { investigationId: threadId },
+			where: { threadId: threadId },
 			select: { status: true, payload: true },
 		});
 		const carried = new Set<string>();
@@ -1137,14 +1127,14 @@ export class SessionLifecycleService implements OnModuleInit {
 			}
 		}
 		return seenAs(
-			await this.investigations.allEvents(threadId, SEEN_KINDS),
+			await this.threadRuns.allEvents(threadId, SEEN_KINDS),
 			wakeId,
 			carried,
 		);
 	}
 
 	thread(id: string): Promise<ThreadRow | null> {
-		return this.prisma.investigation.findUnique({
+		return this.prisma.thread.findUnique({
 			where: { id },
 			select: THREAD_FIELDS,
 		});
@@ -1155,9 +1145,9 @@ export class SessionLifecycleService implements OnModuleInit {
 		id: string,
 		events: Array<Record<string, unknown>>,
 	): Promise<void> {
-		const seq = (await this.investigations.lastEventSeq(id)) + 1;
+		const seq = (await this.threadRuns.lastEventSeq(id)) + 1;
 		const ts = this.now().toISOString();
-		await this.investigations.appendEvents(
+		await this.threadRuns.appendEvents(
 			id,
 			events.map(
 				(e, i) =>

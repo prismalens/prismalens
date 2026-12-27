@@ -32,8 +32,8 @@ test("on a phone, a long command and a long title leave Approve and Decline on s
 		},
 	});
 	expect(res.status(), await res.text()).toBe(200);
-	const { investigationId: id } = (await res.json()) as {
-		investigationId: string;
+	const { threadId: id } = (await res.json()) as {
+		threadId: string;
 	};
 	await visit(page, threadPath(id));
 

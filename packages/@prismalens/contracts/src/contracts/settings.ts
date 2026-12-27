@@ -41,7 +41,7 @@ import {
 } from "../schemas/thread-context.js";
 /**
  * Settings route contracts
- * LLM configuration, investigation policies, and danger zone operations
+ * LLM configuration, thread policies, and danger zone operations
  */
 import { HOST_BROWSER_ONLY, oc } from "./access.js";
 

@@ -107,7 +107,7 @@ afterEach(async () => {
 
 describe("NewThread's first message (#1100)", () => {
 	it("reports the send as soon as the server accepted it, while the new page is still opening", async () => {
-		startThread.mockResolvedValue({ investigationId: "run-1" });
+		startThread.mockResolvedValue({ threadId: "run-1" });
 		navigate.mockReturnValue(new Promise(() => {}));
 		await act(async () =>
 			root.render(<NewThread subject={{ kind: "none" }} branch={null} />),
@@ -156,7 +156,7 @@ describe("NewThread names the agent it shows (#1215)", () => {
 
 	it("starts a thread on the chip's agent with its access level when the user picked none", async () => {
 		agent.effective = codex;
-		startThread.mockResolvedValue({ investigationId: "run-1" });
+		startThread.mockResolvedValue({ threadId: "run-1" });
 		await act(async () =>
 			root.render(<NewThread subject={{ kind: "none" }} branch={null} />),
 		);
@@ -209,7 +209,7 @@ describe("NewThread on an isolated instance", () => {
 	};
 
 	it("shows and sends the picked instance's supervised default, not the external login's full-access", async () => {
-		startThread.mockResolvedValue({ investigationId: "run-1" });
+		startThread.mockResolvedValue({ threadId: "run-1" });
 		await pickWork();
 		expect.soft(shownAccess).toBe("supervised");
 		await act(async () => {
@@ -230,7 +230,7 @@ describe("NewThread on an isolated instance", () => {
 	});
 
 	it("shows and sends the picked instance's auto-edits default", async () => {
-		startThread.mockResolvedValue({ investigationId: "run-1" });
+		startThread.mockResolvedValue({ threadId: "run-1" });
 		await pickWork("auto-edits");
 		expect(shownAccess).toBe("auto-edits");
 		// The sign-in picker restores focus on close, which would dismiss the next menu.
@@ -304,7 +304,7 @@ describe("NewThread on an isolated Claude Code login's model", () => {
 	});
 
 	it("names the model the person picked over the login's env model", async () => {
-		startThread.mockResolvedValue({ investigationId: "run-1" });
+		startThread.mockResolvedValue({ threadId: "run-1" });
 		await draw();
 		await act(async () => choose?.({ harnessId: "claude-code", model: D.id }));
 		expect(shownModel()).toBe(D.name);

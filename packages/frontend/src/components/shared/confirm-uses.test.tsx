@@ -19,7 +19,6 @@ import { BrowserSettings } from "@/components/settings/BrowserSettings";
 import { DangerZoneSettings } from "@/components/settings/DangerZoneSettings";
 import { DevicesTab } from "@/components/settings/DevicesTab";
 import { GitHostsSettings } from "@/components/settings/GitHostsSettings";
-import { UnattendedGithubRow } from "@/components/settings/HarnessSettings";
 import { PermissionsSettings } from "@/components/settings/PermissionsSettings";
 import { PreviewsSettings } from "@/components/settings/PreviewsSettings";
 import { SharedSetSettings } from "@/components/settings/SharedSetSettings";
@@ -322,7 +321,7 @@ const USES: Use[] = [
 		mount: () => <KeptWorkspaces runId="run-1" />,
 		api: {
 			"runWorkspaces.listForRun": j(
-				'{"canEdit":true,"workspaces":[{"dir":"/w/a","serviceId":null,"method":"worktree","keptAt":"2026-01-01T00:00:00Z","reason":"changed"}]}',
+				'{"canEdit":true,"workspaces":[{"dir":"/w/a","method":"worktree","keptAt":"2026-01-01T00:00:00Z","reason":"changed"}]}',
 			),
 		},
 		route: "runWorkspaces.remove",
@@ -407,15 +406,6 @@ const USES: Use[] = [
 		route: "pairing.manage.revokeDevice",
 		sends: { id: "dev-1" },
 		opener: () => tid("device-revoke"),
-	},
-	{
-		name: "settings/HarnessSettings UnattendedGithubRow",
-		file: "components/settings/HarnessSettings.tsx",
-		mount: () => <UnattendedGithubRow />,
-		api: settingsApi,
-		route: "settings.harnesses.updateSettings",
-		sends: { unattendedGithub: true },
-		opener: () => tid("harness-unattended-github"),
 	},
 	{
 		name: "settings/SharedSetSettings",
@@ -547,7 +537,7 @@ const USES: Use[] = [
 		mount: rewind({ mode: "restore", op: "op-1" }),
 		api: {
 			"threads.rewindRestorePreview": restorePreview,
-			"investigations.getChangesPatch": {
+			"threadRuns.getChangesPatch": {
 				state: "ok",
 				patch: "",
 				at: "absent",

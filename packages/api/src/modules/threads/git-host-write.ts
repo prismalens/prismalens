@@ -26,7 +26,7 @@ import {
 	remoteGitEnv,
 	spawnGit,
 } from "../../core/harness/git-spawn.js";
-import { setRemoteHead } from "../investigations/remote-heads.js";
+import { setRemoteHead } from "../thread-runs/remote-heads.js";
 import {
 	HostWriteError,
 	obj,

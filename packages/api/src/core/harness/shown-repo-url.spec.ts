@@ -67,7 +67,7 @@ describe("shownRepoName and shownText (#938)", () => {
 	});
 
 	it("every address in a pre-#938 note is shown without its credential", () => {
-		const note = `Investigating a snapshot of URL https://x:${SENTINEL}@github.com/acme/api at main abc. Not included: URL git@github.com:acme/web.git?token=${SENTINEL} (clone failed); folder /srv/code/x.`;
+		const note = `Reading a snapshot of URL https://x:${SENTINEL}@github.com/acme/api at main abc. Not included: URL git@github.com:acme/web.git?token=${SENTINEL} (clone failed); folder /srv/code/x.`;
 		const shown = shownText(note);
 		expect(shown).not.toContain(SENTINEL);
 		expect(shown).toContain("URL https://github.com/acme/api at main");
@@ -105,7 +105,7 @@ describe("round 3 (#938)", () => {
 	});
 
 	it("a folder path in a note is kept byte for byte", () => {
-		const note = "Investigating a snapshot of folder /srv/code/u@host:api?draft at main abc.";
+		const note = "Reading a snapshot of folder /srv/code/u@host:api?draft at main abc.";
 		expect(shownText(note)).toBe(note);
 	});
 

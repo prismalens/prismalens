@@ -7,7 +7,7 @@ import { trayStatus } from "./tray.js";
 const owned = { ready: true, owned: true, baseUrl: "http://127.0.0.1:6473", connection: null };
 
 describe("trayStatus (#908)", () => {
-	it("leads with the server, not the investigation count", () => {
+	it("leads with the server, not the thread count", () => {
 		expect(trayStatus(owned, 0)).toEqual({
 			lines: ["Server running on port 6473"],
 			tooltip: "PrismaLens: Server running on port 6473",

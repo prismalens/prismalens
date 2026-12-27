@@ -115,8 +115,8 @@ describe("classifyFailure", () => {
 			expected: null,
 		},
 		{
-			name: "investigation produced no evidence -> null",
-			text: "investigation produced no evidence",
+			name: "thread produced no evidence -> null",
+			text: "thread produced no evidence",
 			expected: null,
 		},
 	];

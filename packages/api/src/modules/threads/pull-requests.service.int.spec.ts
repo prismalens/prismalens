@@ -12,7 +12,7 @@ import {
 	PullRequestSchema,
 } from "@prismalens/contracts";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { remoteHeadOf } from "../investigations/remote-heads.js";
+import { remoteHeadOf } from "../thread-runs/remote-heads.js";
 import { OffOriginError } from "../integrations/source-request.js";
 import { LOG_UNAVAILABLE } from "./pr-hosts.js";
 import { fakeDb } from "./__fixtures__/fake-db.js";
@@ -81,7 +81,7 @@ function setup(
 				metadata: JSON.stringify({ credentialConnectionId: "conn-1" }),
 			},
 		],
-		investigations: [
+		threadRuns: [
 			{
 				id: RUN,
 				workspace: opts.workspace ? JSON.stringify(opts.workspace) : null,
@@ -112,8 +112,8 @@ function setup(
 	};
 	const host = fakeHost(opts.routes ?? recorded());
 	const appended: CanonicalEvent[] = [];
- Object.assign(db.investigationEvent,{findFirst:async({where}:{where:{event:{contains:string}}})=>appended.find(e=>e.kind==="pull_request_linked" && e.prId===where.event.contains)??null});
-	const investigations = {
+ Object.assign(db.threadEvent,{findFirst:async({where}:{where:{event:{contains:string}}})=>appended.find(e=>e.kind==="pull_request_linked" && e.prId===where.event.contains)??null});
+	const threadRuns = {
 		onEventsAppended: vi.fn(),
 		lastEventSeq: vi.fn(async () => 41),
 		appendEvents: vi.fn(async (_id: string, events: CanonicalEvent[]) => {
@@ -135,10 +135,10 @@ function setup(
 	const svc = new PullRequestsService(
 		db as never,
 		credentials as never,
-		investigations as never,
+		threadRuns as never,
 		opts.fetch ?? host.impl,
 	);
-	return { db, host, svc, appended, investigations, credentials };
+	return { db, host, svc, appended, threadRuns, credentials };
 }
 
 const branchWorkspace = (branch: string) => ({
@@ -161,14 +161,14 @@ const branchWorkspace = (branch: string) => ({
 
 describe("PullRequestsService (#1024 decision 2)", () => {
 	it("registers for stored events on start", () => {
-		const { svc, investigations } = setup();
+		const { svc, threadRuns } = setup();
 		svc.onModuleInit();
-		expect(investigations.onEventsAppended).toHaveBeenCalledTimes(1);
+		expect(threadRuns.onEventsAppended).toHaveBeenCalledTimes(1);
 	});
 
 	it("repairs a missing thread event once when retrying a saved link",async()=>{
- const {svc,investigations,appended,db}=setup({prStatus:false});
- investigations.appendEvents.mockRejectedValueOnce(new Error("interrupted"));
+ const {svc,threadRuns,appended,db}=setup({prStatus:false});
+ threadRuns.appendEvents.mockRejectedValueOnce(new Error("interrupted"));
  await expect(svc.linkFromUser(RUN,PR_URL)).rejects.toThrow("interrupted");
  expect(db.prs).toHaveLength(1);
  await svc.linkFromUser(RUN,PR_URL);
@@ -227,7 +227,7 @@ describe("PullRequestsService (#1024 decision 2)", () => {
 			},
 		]);
 		expect(db.prs).toHaveLength(1);
-		const run = await db.investigation.findUnique({ where: { id: RUN } });
+		const run = await db.thread.findUnique({ where: { id: RUN } });
 		expect(JSON.parse(String(run?.agentPlan))).toEqual([
 			{ content: "Open a PR", status: "completed" },
 		]);
@@ -484,7 +484,7 @@ describe("PullRequestsService (#1024 decision 2)", () => {
 		for (let i = 1; i <= total; i++)
 			await db.pullRequest.create({
 				data: {
-					investigationId: RUN,
+					threadId: RUN,
 					repositoryId: "repo-cli",
 					host: "github",
 					repo: "cli/cli",
@@ -509,7 +509,7 @@ describe("PullRequestsService (#1024 decision 2)", () => {
 		for (const [i, state] of states.entries())
 			await db.pullRequest.create({
 				data: {
-					investigationId: RUN,
+					threadId: RUN,
 					repositoryId: "repo-cli",
 					host: "github",
 					repo: "cli/cli",
@@ -545,7 +545,7 @@ describe("PullRequestsService (#1024 decision 2)", () => {
 
 		const prRow = await db.pullRequest.create({
 			data: {
-				investigationId: RUN,
+				threadId: RUN,
 				repositoryId: "repo-cli",
 				host: "github",
 				repo: "cli/cli",
@@ -661,7 +661,7 @@ describe("PullRequestsService (#1024 decision 2)", () => {
 
 		const prRow = await db.pullRequest.create({
 			data: {
-				investigationId: RUN,
+				threadId: RUN,
 				repositoryId: "repo-cli",
 				host: "github",
 				repo: "cli/cli",
@@ -855,7 +855,7 @@ describe("PullRequestsService edges", () => {
 		});
 		const seeded = await db.pullRequest.create({
 			data: {
-				investigationId: RUN,
+				threadId: RUN,
 				repositoryId: "repo-bb",
 				host: "other",
 				repo: "t/r",
@@ -886,7 +886,7 @@ describe("PullRequestsService edges", () => {
 				entries: Array(101).fill({ content: "x", status: "pending" }),
 			},
 		]);
-		const run = await db.investigation.findUnique({ where: { id: RUN } });
+		const run = await db.thread.findUnique({ where: { id: RUN } });
 		expect(run?.agentPlan).toBeNull();
 		await svc.readAgentEvents(RUN, [step(PR_URL)]);
 		await svc.list(RUN);
@@ -896,7 +896,7 @@ describe("PullRequestsService edges", () => {
 	it("reads a stored row whose fields are not what it expects as unknown", () => {
 		const view = pullRequestView({
 			id: "x",
-			investigationId: RUN,
+			threadId: RUN,
 			repositoryId: null,
 			host: "weird",
 			repo: "a/b",
@@ -922,7 +922,7 @@ describe("PullRequestsService edges", () => {
 	it("serves host avatars only through the image proxy, and drops what it won't serve (#1024)", () => {
 		const row = {
 			id: "x",
-			investigationId: RUN,
+			threadId: RUN,
 			repositoryId: null,
 			host: "github",
 			repo: "a/b",
@@ -1196,8 +1196,8 @@ describe("threadBranches", () => {
 			routes: { ...recorded(), [`${GH}/pulls`]: { body: [OWN_OPEN] } },
 		});
 		if (opts.thread) {
-			const find = t.db.investigation.findUnique;
-			Object.assign(t.db.investigation, {
+			const find = t.db.thread.findUnique;
+			Object.assign(t.db.thread, {
 				findUnique: async (args: Parameters<typeof find>[0]) => ({ ...(await find(args)), ...opts.thread }),
 			});
 		}
@@ -1266,7 +1266,7 @@ describe("replyReview", () => {
 
 		const prRow = await db.pullRequest.create({
 			data: {
-				investigationId: RUN,
+				threadId: RUN,
 				repositoryId: "repo-cli",
 				host: "github",
 				repo: "cli/cli",
@@ -1372,7 +1372,7 @@ describe("replyReview", () => {
 
 		const prRow = await db.pullRequest.create({
 			data: {
-				investigationId: RUN,
+				threadId: RUN,
 				repositoryId: "repo-cli",
 				host: "github",
 				repo: "cli/cli",
@@ -1414,7 +1414,7 @@ describe("replyReview", () => {
 
 		const prRow = await db.pullRequest.create({
 			data: {
-				investigationId: RUN,
+				threadId: RUN,
 				repositoryId: "repo-cli",
 				host: "github",
 				repo: "cli/cli",
@@ -1472,7 +1472,7 @@ describe("replyReview", () => {
 
 		const prRow = await db.pullRequest.create({
 			data: {
-				investigationId: RUN,
+				threadId: RUN,
 				repositoryId: "repo-cli",
 				host: "github",
 				repo: "cli/cli",
@@ -1517,7 +1517,7 @@ describe("replyReview", () => {
 
 		const prRow = await db.pullRequest.create({
 			data: {
-				investigationId: RUN,
+				threadId: RUN,
 				repositoryId: "repo-cli",
 				host: "github",
 				repo: "unknown/other",
@@ -1613,7 +1613,7 @@ describe("replyReview", () => {
 
 		const prRow = await db.pullRequest.create({
 			data: {
-				investigationId: RUN,
+				threadId: RUN,
 				repositoryId: "repo-cli",
 				host: "github",
 				repo: "cli/cli",
@@ -1704,7 +1704,7 @@ describe("replyReview", () => {
 
 		const prRow = await db.pullRequest.create({
 			data: {
-				investigationId: RUN,
+				threadId: RUN,
 				repositoryId: "repo-cli",
 				host: "github",
 				repo: "cli/cli",
@@ -1784,7 +1784,7 @@ describe("checkLogFull and log reads", () => {
 
 		const prRow = await db.pullRequest.create({
 			data: {
-				investigationId: RUN,
+				threadId: RUN,
 				repositoryId: "repo-cli",
 				host: "github",
 				repo: "cli/cli",
@@ -1825,7 +1825,7 @@ describe("checkLogFull and log reads", () => {
 
 		const prRow = await db.pullRequest.create({
 			data: {
-				investigationId: RUN,
+				threadId: RUN,
 				repositoryId: "repo-cli",
 				host: "github",
 				repo: "cli/cli",
@@ -1871,7 +1871,7 @@ describe("checkLogFull and log reads", () => {
 
 		const prRow = await db.pullRequest.create({
 			data: {
-				investigationId: RUN,
+				threadId: RUN,
 				repositoryId: "repo-cli",
 				host: "github",
 				repo: "cli/cli",
@@ -1918,7 +1918,7 @@ describe("checkLogFull and log reads", () => {
 
 		const prRow = await db.pullRequest.create({
 			data: {
-				investigationId: RUN,
+				threadId: RUN,
 				repositoryId: "repo-cli",
 				host: "github",
 				repo: "cli/cli",
@@ -1979,7 +1979,7 @@ describe("readShared", () => {
 
 		await db.pullRequest.create({
 			data: {
-				investigationId: RUN,
+				threadId: RUN,
 				repositoryId: "repo-cli",
 				host: "github",
 				repo: "cli/cli",
@@ -2023,7 +2023,7 @@ describe("readShared", () => {
 
 		await db.pullRequest.create({
 			data: {
-				investigationId: RUN,
+				threadId: RUN,
 				repositoryId: "repo-cli",
 				host: "github",
 				repo: "cli/cli",
@@ -2093,7 +2093,7 @@ describe("pullRequestView detailView", () => {
 	it("omits author, reviewers, and checkRuns when detail has none", () => {
 		const view = pullRequestView({
 			id: "view-empty-detail",
-			investigationId: RUN,
+			threadId: RUN,
 			repositoryId: null,
 			host: "github",
 			repo: "cli/cli",
@@ -2122,7 +2122,7 @@ describe("pullRequestView detailView", () => {
 describe("D3 log storage and rerun ledger", () => {
 	it("does not store credential refusals, and re-reads a stored noAccess or host row", async () => {
 		const prRow = {
-			investigationId: RUN,
+			threadId: RUN,
 			repositoryId: "repo-cli",
 			host: "github",
 			repo: "cli/cli",
@@ -2200,7 +2200,7 @@ describe("D3 log storage and rerun ledger", () => {
 
 	it("survives concurrent poll while an entry is sending, and never POSTs while an entry is sending", async () => {
 		const prRow = {
-			investigationId: RUN,
+			threadId: RUN,
 			repositoryId: "repo-cli",
 			host: "github",
 			repo: "cli/cli",
@@ -2304,7 +2304,7 @@ describe("D3 log storage and rerun ledger", () => {
 		// PR detail has reruns entry with 'ok', but checkRuns does NOT have the old job (it was replaced)
 		const row = await db.pullRequest.create({
 			data: {
-				investigationId: RUN,
+				threadId: RUN,
 				repositoryId: "repo-cli",
 				host: "github",
 				repo: "cli/cli",
@@ -2377,7 +2377,7 @@ describe("shared reads, viewer changes and review writes", () => {
 	const INV2 = "22222222-2222-4222-8222-222222222222";
 	const VIEWER = "viewer-1";
 	const row = (extra: Record<string, unknown> = {}) => ({
-		investigationId: RUN,
+		threadId: RUN,
 		repositoryId: "repo-cli",
 		host: "github",
 		repo: "cli/cli",
@@ -2445,7 +2445,7 @@ describe("shared reads, viewer changes and review writes", () => {
 		const unread = await db.pullRequest.create({ data: row() });
 		const known = await db.pullRequest.create({
 			data: row({
-				investigationId: INV2,
+				threadId: INV2,
 				detail: JSON.stringify({ account: VIEWER }),
 			}),
 		});
@@ -2575,7 +2575,7 @@ describe("shared reads, viewer changes and review writes", () => {
 		]);
 	});
 
-	it("replyReview with one client key, account, URL and conversation posts once across two investigations linking the pull request", async () => {
+	it("replyReview with one client key, account, URL and conversation posts once across two threads linking the pull request", async () => {
 		const host = fakeHost({
 			...recorded(),
 			"/user": { body: { login: VIEWER } },
@@ -2606,7 +2606,7 @@ describe("shared reads, viewer changes and review writes", () => {
 		const detail = JSON.stringify({ account: VIEWER, reviewThreads: [thread()] });
 		const first = await db.pullRequest.create({ data: row({ detail }) });
 		const second = await db.pullRequest.create({
-			data: row({ investigationId: INV2, detail }),
+			data: row({ threadId: INV2, detail }),
 		});
 		const input = { threadId: "thread-1", account: VIEWER, body: "Done", clientKey: "same-client-key" };
 
@@ -2649,7 +2649,7 @@ describe("the card for finishing a pull request", () => {
 	const stored = (db: ReturnType<typeof fakeDb>) =>
 		db.pullRequest.create({
 			data: {
-				investigationId: RUN,
+				threadId: RUN,
 				url: PR_URL,
 				host: "github",
 				title: "Stored title",

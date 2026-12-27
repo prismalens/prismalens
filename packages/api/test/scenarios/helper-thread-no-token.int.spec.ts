@@ -21,7 +21,7 @@ let secretId: string;
 let pageStream: Stream;
 let secretStream: Stream;
 /** Both threads' jobs as they were queued: an answer replaces a thread's job with its own. */
-let queued: { investigationId: string | null; payload: string }[];
+let queued: { threadId: string | null; payload: string }[];
 
 interface Stream {
 	status: number;
@@ -92,22 +92,22 @@ async function pairPhone(): Promise<string> {
 
 /** A helper thread as the empty Scheduled prompts page starts one. */
 async function helper(text: string): Promise<string> {
-	const started = await pl.api<{ investigationId: string }>("/threads", {
+	const started = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: { subject: { kind: "none" }, text, place: "schedules" },
 	});
-	return started.investigationId;
+	return started.threadId;
 }
 
 const jobs = async () =>
 	(await pl.prisma()).job.findMany({
-		where: { investigationId: { in: [pageId, secretId] } },
-		select: { investigationId: true, payload: true },
+		where: { threadId: { in: [pageId, secretId] } },
+		select: { threadId: true, payload: true },
 	});
 
 const ended = (id: string) =>
 	eventually(
-		() => pl.investigation(id),
+		() => pl.thread(id),
 		(i) => !["pending", "running"].includes(i.status),
 		"the helper's run to finish",
 		30_000,
@@ -185,14 +185,14 @@ describe("A helper thread started from the empty Scheduled prompts page (#1020, 
 
 	it("Then the jobs the runs were queued with hold the page, not the token, and neither does the job that answered", async () => {
 		const ids = [pageId, secretId].sort();
-		expect(queued.map((j) => j.investigationId).sort()).toEqual(ids);
+		expect(queued.map((j) => j.threadId).sort()).toEqual(ids);
 		expect(queued.map((j) => j.payload.includes('"place":"schedules"'))).toEqual([true, true]);
 		expect(JSON.stringify(queued)).not.toContain(token);
 		const now = await jobs();
-		expect(now.map((j) => j.investigationId).sort()).toEqual(ids);
-		expect(now.find((j) => j.investigationId === secretId)?.payload).toContain("BOOKS_API_TOKEN");
+		expect(now.map((j) => j.threadId).sort()).toEqual(ids);
+		expect(now.find((j) => j.threadId === secretId)?.payload).toContain("BOOKS_API_TOKEN");
 		expect(JSON.stringify(now)).not.toContain(token);
-		const rows = await (await pl.prisma()).investigation.findMany({ where: { id: { in: ids } } });
+		const rows = await (await pl.prisma()).thread.findMany({ where: { id: { in: ids } } });
 		expect(rows.map((r) => r.helperPlace)).toEqual(["schedules", "schedules"]);
 	});
 });

@@ -73,14 +73,14 @@ describe("joiner-only text is no title (review of #1040)", () => {
 		expect(agentTitle(`${zwj} ${zwj} ${zwj}`)).toMatchObject({ error: expect.any(String) });
 		expect(agentTitle(`Fix ${zwj} the ${zwnj} page`)).toEqual({ title: "Fix the page" });
 		expect(agentTitle(`Fix ${zwj} ${zwnj} page`)).toMatchObject({ error: expect.any(String) });
-		const db = { investigation: { updateMany: vi.fn() } };
+		const db = { thread: { updateMany: vi.fn() } };
 		await expect(renameThread(db as never, "t1", zwj)).rejects.toMatchObject({ code: "BAD_REQUEST" });
-		expect(db.investigation.updateMany).not.toHaveBeenCalled();
+		expect(db.thread.updateMany).not.toHaveBeenCalled();
 	});
 });
 
 const prisma = () => ({
-	investigation: {
+	thread: {
 		updateMany: vi.fn(async () => ({ count: 1 })),
 		findUnique: vi.fn(async () => ({ title: "Named by hand" })),
 	},
@@ -118,7 +118,7 @@ describe("setAgentTitle and renameThread (#1020)", () => {
 			title: "Retry loop in checkout",
 			kept: false,
 		});
-		expect(db.investigation.updateMany).toHaveBeenCalledWith({
+		expect(db.thread.updateMany).toHaveBeenCalledWith({
 			where: { id: "run-1", OR: [{ titleSetBy: null }, { titleSetBy: { not: "user" } }] },
 			data: { title: "Retry loop in checkout", titleSetBy: "agent" },
 		});
@@ -126,7 +126,7 @@ describe("setAgentTitle and renameThread (#1020)", () => {
 
 	it("leaves a thread the user named, and says what it is called", async () => {
 		const db = prisma();
-		db.investigation.updateMany.mockResolvedValue({ count: 0 });
+		db.thread.updateMany.mockResolvedValue({ count: 0 });
 		expect(await setAgentTitle(db as never, "run-1", "Retry loop in checkout")).toEqual({
 			title: "Named by hand",
 			kept: true,
@@ -139,11 +139,11 @@ describe("setAgentTitle and renameThread (#1020)", () => {
 			id: "t-1",
 			title: "Checkout retries",
 		});
-		expect(db.investigation.updateMany).toHaveBeenCalledWith({
+		expect(db.thread.updateMany).toHaveBeenCalledWith({
 			where: { id: "t-1" },
 			data: { title: "Checkout retries", titleSetBy: "user" },
 		});
-		db.investigation.updateMany.mockResolvedValue({ count: 0 });
+		db.thread.updateMany.mockResolvedValue({ count: 0 });
 		await expect(renameThread(db as never, "nope", "x")).rejects.toMatchObject({
 			code: "NOT_FOUND",
 		});
@@ -255,7 +255,7 @@ describe("setGeneratedTitle (#1101)", () => {
 	// Deliberately changed by e1c1235096: data.titleSetBy is "generated"
 	it("unforced write needs titleSetBy null and title equal to expected, returning false if rename landed meanwhile", async () => {
 		const db = {
-			investigation: {
+			thread: {
 				updateMany: vi.fn(async () => ({ count: 1 })),
 			},
 		};
@@ -264,7 +264,7 @@ describe("setGeneratedTitle (#1101)", () => {
 			force: false,
 		});
 		expect(success).toBe(true);
-		expect(db.investigation.updateMany).toHaveBeenCalledWith({
+		expect(db.thread.updateMany).toHaveBeenCalledWith({
 			where: {
 				id: "run-1",
 				title: "Instant Title",
@@ -276,7 +276,7 @@ describe("setGeneratedTitle (#1101)", () => {
 			},
 		});
 
-		db.investigation.updateMany.mockResolvedValue({ count: 0 });
+		db.thread.updateMany.mockResolvedValue({ count: 0 });
 		const failed = await setGeneratedTitle(db as never, "run-1", "Generated Title", {
 			title: "Instant Title",
 			force: false,
@@ -287,7 +287,7 @@ describe("setGeneratedTitle (#1101)", () => {
 	// Deliberately changed by e1c1235096: data.titleSetBy is "generated"; forced where has OR [{titleSetBy:null},{titleSetBy:{not:"user"}}]
 	it("forced write ignores titleSetBy but still needs the expected title", async () => {
 		const db = {
-			investigation: {
+			thread: {
 				updateMany: vi.fn(async () => ({ count: 1 })),
 			},
 		};
@@ -296,7 +296,7 @@ describe("setGeneratedTitle (#1101)", () => {
 			force: true,
 		});
 		expect(success).toBe(true);
-		expect(db.investigation.updateMany).toHaveBeenCalledWith({
+		expect(db.thread.updateMany).toHaveBeenCalledWith({
 			where: {
 				id: "run-1",
 				title: "User Title",
@@ -308,7 +308,7 @@ describe("setGeneratedTitle (#1101)", () => {
 			},
 		});
 
-		db.investigation.updateMany.mockResolvedValue({ count: 0 });
+		db.thread.updateMany.mockResolvedValue({ count: 0 });
 		const failed = await setGeneratedTitle(db as never, "run-1", "Forced Title", {
 			title: "Old Title",
 			force: true,
@@ -348,7 +348,7 @@ describe("title precedence, length and filler rules (#1101)", () => {
 
 		return {
 			row,
-			investigation: {
+			thread: {
 				updateMany: vi.fn(async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
 					if (matchArm(where)) {
 						if (typeof data.title === "string") row.title = data.title;

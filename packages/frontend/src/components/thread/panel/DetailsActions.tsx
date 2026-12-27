@@ -17,6 +17,7 @@ import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
 import { orpc } from "@/lib/api/orpc-client";
 import { failedWith, resolved } from "@/lib/feedback";
+import { ownError } from "@/lib/save-errors";
 import { cn } from "@/lib/utils";
 import type { DetailsCtx, EditorChoice } from "./details.actions";
 import type { GitAction } from "./git-action";
@@ -141,10 +142,13 @@ export function useOpenWith(
 			saves.current = saves.current
 				.then(() =>
 					// The cache as it is when the save goes out, so a setting changed meanwhile is kept.
-					orpc.settings.threadContext.update.call({
-						...(queryClient.getQueryData(key) ?? settings),
-						editor: e,
-					}),
+					ownError(
+						"Its own toast names what failed",
+						orpc.settings.threadContext.update.call({
+							...(queryClient.getQueryData(key) ?? settings),
+							editor: e,
+						}),
+					),
 				)
 				.then((next) => {
 					queryClient.setQueryData(key, next);

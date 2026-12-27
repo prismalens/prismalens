@@ -6,14 +6,14 @@ import type { CanonicalEvent, PushKind } from "@prismalens/contracts";
 /** A notification owed; written by the caller's transaction, sent by PushService (#859). */
 export interface OwedPush {
 	kind: PushKind;
-	investigationId: string;
+	threadId: string;
 	askId?: string;
 }
 
 export interface OutboxWriter {
 	pushOutbox: {
 		create(args: {
-			data: { kind: string; investigationId: string; askId?: string };
+			data: { kind: string; threadId: string; askId?: string };
 		}): Promise<unknown>;
 	};
 }
@@ -22,7 +22,7 @@ export async function owePush(tx: OutboxWriter, owed: OwedPush): Promise<void> {
 	await tx.pushOutbox.create({
 		data: {
 			kind: owed.kind,
-			investigationId: owed.investigationId,
+			threadId: owed.threadId,
 			...(owed.askId ? { askId: owed.askId } : {}),
 		},
 	});
@@ -30,17 +30,17 @@ export async function owePush(tx: OutboxWriter, owed: OwedPush): Promise<void> {
 
 /** The push an appended event owes: an ask now waiting, or one an unattended run refused. */
 export function pushOwedBy(
-	investigationId: string,
+	threadId: string,
 	event: CanonicalEvent,
 ): OwedPush | null {
 	if (event.kind === "permission_ask")
-		return { kind: "ask_waiting", investigationId, askId: event.askId };
+		return { kind: "ask_waiting", threadId, askId: event.askId };
 	if (event.kind === "ask_opened")
-		return { kind: "ask_waiting", investigationId, askId: event.ask.askId };
+		return { kind: "ask_waiting", threadId, askId: event.ask.askId };
 	if (
 		(event.kind === "permission_answer" || event.kind === "ask_closed") &&
 		event.outcome === "unattended"
 	)
-		return { kind: "ask_refused", investigationId, askId: event.askId };
+		return { kind: "ask_refused", threadId, askId: event.askId };
 	return null;
 }

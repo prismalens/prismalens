@@ -82,7 +82,13 @@ export async function checkStart(
 			XDG_STATE_HOME: join(run.dir, "state"),
 			OPENCODE_PASSWORD: password,
 		};
-		delete env.OPENCODE_DB;
+		// Windows reads an environment name in any case.
+		for (const name of Object.keys(env))
+			if (
+				(process.platform === "win32" ? name.toUpperCase() : name) ===
+				"OPENCODE_DB"
+			)
+				delete env[name];
 		stop.signal.throwIfAborted();
 		const server = spawnAgent({
 			command: run.command,

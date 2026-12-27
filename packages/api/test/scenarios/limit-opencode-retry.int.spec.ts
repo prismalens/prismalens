@@ -30,7 +30,7 @@ describe("OpenCode's own retry wait becomes a scheduled resume", () => {
 		const asked = Date.now();
 		const id = await pl.startChat("BooksSlow fake-session:limit-opencode-retry", "auto");
 		const run = await eventually(
-			() => pl.investigation(id),
+			() => pl.thread(id),
 			(i) => !["pending", "running"].includes(i.status),
 			"the turn to end on the retry wait",
 			30_000,

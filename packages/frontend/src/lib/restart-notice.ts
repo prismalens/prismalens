@@ -46,7 +46,7 @@ export interface RestartNoticeView {
 	skipped: string | null;
 	/** The first run that could not resume, for the action. */
 	open: {
-		investigationId: string;
+		threadId: string;
 		label: string;
 	} | null;
 }
@@ -75,7 +75,7 @@ export function restartNoticeView(
 		open:
 			first && name
 				? {
-						investigationId: first.investigationId,
+						threadId: first.threadId,
 						label: `Open ${name}`,
 					}
 				: null,

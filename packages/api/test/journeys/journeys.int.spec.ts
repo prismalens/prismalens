@@ -26,7 +26,7 @@ describe("Core journeys on the in-process target", () => {
 			async () => {
 				await journey.run(target, {
 					log: () => {},
-					investigations: [],
+					threadRuns: [],
 				});
 			},
 			180_000,

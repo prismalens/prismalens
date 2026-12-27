@@ -28,6 +28,7 @@ import {
 	type PickerRail,
 	type PickerRailItem,
 } from "./Picker";
+import { ROW_HEIGHT, ROW_SEARCH } from "./row";
 import { TileRail } from "./TileRail";
 
 /** Past this many rows the picker gets a search field. */
@@ -179,7 +180,7 @@ export function PickerList({
 								?.focus();
 						}}
 						placeholder={searchPlaceholder ?? `Search ${label.toLowerCase()}`}
-						className="h-8 w-full bg-transparent px-2 text-body text-text-1 outline-none placeholder:text-text-3"
+						className={ROW_SEARCH}
 						data-testid="picker-search"
 					/>
 					<div className="-mx-1 my-1 h-px bg-hairline" />
@@ -375,7 +376,7 @@ function Row({
 	const roomy = useMediaQuery("(min-width: 640px)");
 	// cmdk's item sets its own pointer handlers, so the hint hangs on a span that fills the row.
 	const body = (
-		<span className="flex h-full min-w-0 flex-1 items-center gap-2 pl-2">
+		<span className="flex min-w-0 flex-1 items-center gap-2 pl-2">
 			<OptionIcon option={option} />
 			<span className="min-w-0 flex-1 truncate">{option.name}</span>
 			{option.warn && (
@@ -402,7 +403,10 @@ function Row({
 			onSelect={onPick}
 			data-on={on || undefined}
 			data-testid={option.testId ?? `picker-option-${option.id}`}
-			className="flex h-8 cursor-default items-stretch gap-1 rounded-control pr-2 text-body text-text-1 select-none data-[selected=true]:bg-surface-3 [&_svg]:text-text-2"
+			className={cn(
+				ROW_HEIGHT,
+				"flex cursor-default items-stretch gap-1 rounded-control pr-2 text-body text-text-1 select-none data-[selected=true]:bg-surface-3 [&_svg]:text-text-2",
+			)}
 		>
 			{option.description ? (
 				<Hint label={option.description} side={roomy ? "right" : "top"}>

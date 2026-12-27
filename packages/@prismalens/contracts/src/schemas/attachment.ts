@@ -4,7 +4,7 @@
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
 import { DateStringSchema } from "./common.js";
-import { AttachmentRefSchema } from "./investigation.js";
+import { AttachmentRefSchema } from "./thread-run.js";
 
 export const AttachmentSchema = /* @__PURE__ */ lazySchema(() =>
 	AttachmentRefSchema.extend({

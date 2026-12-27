@@ -17,7 +17,6 @@ export interface ThreadSummary {
 	title: string | null;
 	/** What a message's `to` takes, and what the user is shown. */
 	link: string;
-	kind: string;
 	status: string;
 	startedAt: string | null;
 	finishedAt: string | null;
@@ -40,7 +39,6 @@ export interface ThreadView {
 	answer?: ThreadAnswer | null;
 	eventsLost?: number;
 	id: string;
-	kind: string;
 	status: string;
 	/** The last agent-step texts of an unfinished thread, oldest first. */
 	steps: string[];
@@ -49,7 +47,7 @@ export interface ThreadView {
 	page?: { steps: { seq: number; text: string }[]; nextSeq: number | null };
 }
 
-/** Threads are investigations and chats; a run reads only its project's. */
+/** Threads are threads and chats; a run reads only its project's. */
 export interface ThreadsData {
 	list(q: {
 		runId: string;

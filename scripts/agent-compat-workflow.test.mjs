@@ -95,7 +95,7 @@ test("a dry run neither pushes the manifest nor files issues", () => {
 		filing.map((step) => step.if),
 		[
 			`\${{ !inputs.dry-run && (github.event_name == 'workflow_run' || inputs.file-issues) }}`,
-			`\${{ !inputs.dry-run && (github.event_name == 'workflow_run' || inputs.file-issues) }}`,
+			`\${{ !cancelled() && !inputs.dry-run && (github.event_name == 'workflow_run' || inputs.file-issues) }}`,
 		],
 	);
 });

@@ -66,9 +66,8 @@ async function world(pin: string, url = GITHUB) {
 			metadata: JSON.stringify({ credentialConnectionId: pin }),
 		},
 	});
-	const thread = await prisma.investigation.create({
+	const thread = await prisma.thread.create({
 		data: {
-			kind: "chat",
 			status: "completed",
 			repositoryId: project.id,
 			workspace: JSON.stringify({

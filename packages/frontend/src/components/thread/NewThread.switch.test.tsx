@@ -18,10 +18,10 @@ let box: Pick<
 	"top" | "onSend" | "onChoice" | "choice" | "slash"
 > | null = null;
 const forkThread = vi.fn(async (_: Record<string, unknown>) => ({
-	investigationId: "t2",
+	threadId: "t2",
 }));
 const startThread = vi.fn(async (_: Record<string, unknown>) => ({
-	investigationId: "t1",
+	threadId: "t1",
 }));
 
 vi.mock("./Composer", () => ({

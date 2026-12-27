@@ -76,14 +76,14 @@ To inspect the adapters tarball, run `pnpm --filter @prismalens/agent-adapters p
 
 ## Gate side checks and the upgrade chain
 
-`pnpm gate:side-checks [--tarball <path>] [--only <checks>] [--no-skip]` scripts the walk's side checks against a tarball, or packs the built CLI when none is given: telemetry and its off switches, the update notice, the workspace lock, reset racing an investigation, the Host allowlist when pairing, and `pl upgrade` through a local registry; on Linux also the trial rollback under `pl service`.
+`pnpm gate:side-checks [--tarball <path>] [--only <checks>] [--no-skip]` scripts the walk's side checks against a tarball, or packs the built CLI when none is given: telemetry and its off switches, the update notice, the workspace lock, reset racing a thread, the Host allowlist when pairing, and `pl upgrade` through a local registry; on Linux also the trial rollback under `pl service`.
 
 - Each check runs in its own throwaway HOME, workspace and port, with an agent-free PATH and the fake ACP agent; PostHog and GitHub requests go to a local stub.
 - CI passes `--no-skip`, so a SKIP fails.
 - `rollback` is N/A off Linux, because the trial runs under systemd, and skipped on Linux without a systemd user manager or when a `prismalens.service` exists.
 - `Gate side checks` in `proofs.yml` runs on three OSes nightly; a qualifying PR (release, packaging, `full-ci`) runs Linux only (#1292, #1412).
 
-`pnpm gate:upgrade-chain <dir-with-tarball>` is the chain behind the release's `upgrade-chain`. It runs a local registry that proxies npm and carries the tarball, installs the oldest stable release from 0.6.0 on, and upgrades it release by release to the tarball with each release's own `pl upgrade`, booting after every hop and checking that an incident written by the oldest release survives. The oldest also upgrades straight to the tarball. 0.6.0, with no predecessor, is cold-installed, then switches channels. A later candidate with none, or a 0.5.x draft, fails; 0.5.x tarballs run as 0.6.0.
+`pnpm gate:upgrade-chain <dir-with-tarball>` is the chain behind the release's `upgrade-chain`. It runs a local registry that proxies npm and carries the tarball, installs the oldest stable release from 0.6.0 on, and upgrades it release by release to the tarball with each release's own `pl upgrade`, booting after every hop and checking that a record written by the oldest release survives. The oldest also upgrades straight to the tarball. 0.6.0, with no predecessor, is cold-installed, then switches channels. A later candidate with none, or a 0.5.x draft, fails; 0.5.x tarballs run as 0.6.0.
 
 `Standalone CLI` runs one fresh pass of `scripts/install/smoke-installer.sh` or `.ps1` per target; until 0.6.0 is public no older archive is passed.
 

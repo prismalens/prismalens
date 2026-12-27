@@ -42,6 +42,7 @@ import {
 	sendQuote,
 	sendReference,
 } from "./composer/quote";
+import { useShownTabs } from "./panel/open-tab";
 import { useDetailsCard } from "./panel/use-details-card";
 import { ThreadPage } from "./ThreadPage";
 
@@ -131,11 +132,9 @@ vi.mock("@/lib/person-settings", async (importOriginal) => ({
 	writePersonSetting: (key: string, value: string) =>
 		localStorage.setItem(key, value),
 }));
-vi.mock("@/components/investigation/Transcript", async (importOriginal) => {
+vi.mock("@/components/thread/Transcript", async (importOriginal) => {
 	const actual =
-		await importOriginal<
-			typeof import("@/components/investigation/Transcript")
-		>();
+		await importOriginal<typeof import("@/components/thread/Transcript")>();
 	return {
 		...actual,
 		Transcript: (props: Parameters<typeof actual.Transcript>[0]) => {
@@ -168,7 +167,7 @@ vi.mock("./slots", () => ({
 
 const sendMessage = vi.fn().mockResolvedValue(true);
 const forkThread = vi.hoisted(() =>
-	vi.fn().mockResolvedValue({ investigationId: "inv-fork" }),
+	vi.fn().mockResolvedValue({ threadId: "inv-fork" }),
 );
 const navigate = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 /** The URL's search, the side panel's tab actions, and the layout updates the page made. */
@@ -176,17 +175,18 @@ const panelState = vi.hoisted(() => ({
 	search: {} as Record<string, unknown>,
 	paneCtx: null as null | ((p: string) => { closeTab: () => void }),
 	layouts: [] as ((l: { closed: string[]; split: string | null }) => unknown)[],
+	/** The pane this thread keeps tiled under its shown one. */
+	split: null as string | null,
 	/** What the page handed the browser mark, and the sub-agents the thread stored. */
 	showBrowser: null as null | (() => void),
 	subagents: undefined as undefined | Array<Record<string, unknown>>,
 	startedBy: undefined as Record<string, unknown> | undefined,
 }));
 const invState = vi.hoisted(() => ({
-	investigation: {
+	thread: {
 		id: "inv-1",
-		title: "Thread Investigation",
+		title: "Checkout thread",
 		status: "running" as const,
-		kind: "chat",
 		harness: "claude-code",
 		model: "base-model",
 		effort: null,
@@ -211,16 +211,13 @@ const invState = vi.hoisted(() => ({
 	asks: [],
 	ended: false,
 	resumable: false,
-	continuable: false,
 	resumeBlockedReason: null as string | null,
 	stop: vi.fn(),
 }));
 
-vi.mock("@/components/investigation/useInvestigationRun", async (original) => ({
-	...(await original<
-		typeof import("@/components/investigation/useInvestigationRun")
-	>()),
-	useInvestigationRun: () => ({
+vi.mock("@/components/thread/useThreadRun", async (original) => ({
+	...(await original<typeof import("@/components/thread/useThreadRun")>()),
+	useThreadRun: () => ({
 		...invState,
 		sendMessage,
 	}),
@@ -258,7 +255,7 @@ vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
 }));
 
 // 3d891b694: the header reads who answered from the answer calls.
-vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
+vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 	useAnsweredHere: () => [],
 	useAnswerAsk: () => ({
 		mutate: (sent: unknown) => {
@@ -269,7 +266,7 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	}),
 	useAnswerSecret: () => ({ mutate: vi.fn(), isPending: false }),
 	useCompactThread: () => ({ mutate: vi.fn(), isPending: false }),
-	useResumeInvestigation: () => ({
+	useResumeThread: () => ({
 		mutate: vi.fn(),
 		isPending: false,
 	}),
@@ -288,8 +285,6 @@ vi.mock("@/hooks/use-operator", async (importOriginal) => ({
 vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
 	useRepository: () => ({ data: null }),
 }));
-
-// The header reads an alert's thread as its incident (#1101).
 
 vi.mock("@/components/shell/ThreadMenu", () => ({ ThreadMenu: () => null }));
 
@@ -427,11 +422,11 @@ vi.mock("./RewindDialog", () => ({
 }));
 
 // The parent line reads the thread tree; it sits outside the transcript since #1101.
-vi.mock("@/components/investigation/transcript/ChildCards", () => ({
+vi.mock("@/components/thread/transcript/ChildCards", () => ({
 	ParentBar: () => null,
 }));
 
-vi.mock("@/components/investigation/RunDock", () => ({
+vi.mock("@/components/thread/RunDock", () => ({
 	RunDock: () => <div data-testid="run-dock" />,
 }));
 
@@ -466,7 +461,7 @@ vi.mock("./panel/use-thread-panes", () => ({
 	useThreadPanes: () => ({
 		tools: [],
 		layout: {
-			split: null,
+			split: panelState.split,
 			ratio: 0.5,
 			opened: [],
 			closed: [],
@@ -490,8 +485,9 @@ vi.mock("./panel/HostBrowserPane", () => ({
 	HostBrowserPane: () => <div data-testid="browser-pane" />,
 }));
 
-vi.mock("./panel/ThreadTab", () => ({
-	ThreadTab: () => null,
+vi.mock("./panel/ListTabs", () => ({
+	PullRequestsTab: () => null,
+	SubagentsTab: () => null,
 }));
 vi.mock("@/components/schedules/schedule-templates", () => ({
 	AddScheduleFromThread: () => null,
@@ -559,7 +555,7 @@ const said = (seq: number, text: string) =>
 		delivered: true,
 	}) as CanonicalEvent;
 
-const base = { ...invState.investigation };
+const base = { ...invState.thread };
 
 beforeAll(async () => {
 	await import("./Composer");
@@ -581,10 +577,11 @@ beforeEach(() => {
 	delete (invState as { openAsks?: unknown }).openAsks;
 	panelState.subagents = undefined;
 	panelState.startedBy = undefined;
+	panelState.split = null;
 	sendMessage.mockClear();
 	invState.events = [];
 	invState.isActive = true;
-	invState.investigation = { ...base };
+	invState.thread = { ...base };
 	delete (invState as { window?: unknown }).window;
 	container = document.createElement("div");
 	document.body.appendChild(container);
@@ -610,7 +607,7 @@ async function render() {
 
 function finished(over: Record<string, unknown> = {}) {
 	invState.isActive = false;
-	invState.investigation = {
+	invState.thread = {
 		...base,
 		status: "completed",
 		completedAt: "2026-10-11T16:10:00.000Z",
@@ -1012,6 +1009,26 @@ describe("typing while an ask is on the page", () => {
 	});
 });
 
+describe("a draft the server refuses", () => {
+	it("says why under the box, once, and keeps the words", async () => {
+		const why = "This device can view and answer, not change this.";
+		h.saveDraft.mockRejectedValueOnce(
+			Object.assign(new Error(why), { code: "FORBIDDEN", status: 403 }),
+		);
+		await render();
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		expect(q("composer-draft-refused")).toBe(null);
+		await typeIn(field, "carry on");
+		await waitForUi(() =>
+			expect(q("composer-draft-refused")?.textContent).toBe(why),
+		);
+
+		expect(container.textContent?.split(why)).toHaveLength(2);
+		expect(q("composer-input")?.textContent).toBe("carry on");
+	});
+});
+
 describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 	it("on a finished thread is unlocked, and a Full access pick goes with the next send as accessLevel full-access", async () => {
 		finished();
@@ -1038,7 +1055,7 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 			{ to?: object; fields?: object },
 		];
 		expect(text).toBe("fix it");
-		// useInvestigationRun spreads `to` and `fields` into the message body.
+		// useThreadRun spreads `to` and `fields` into the message body.
 		const { draftScope: _scope, ...sent } = {
 			...options.to,
 			...options.fields,
@@ -1065,7 +1082,7 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 	)(
 		"on a finished %s thread sends a pick of %s and reads %s",
 		async (agent, level, name, modes) => {
-			const own = invState.investigation;
+			const own = invState.thread;
 			h.agents = [
 				{
 					id: agent,
@@ -1080,8 +1097,8 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 			];
 			try {
 				finished();
-				invState.investigation = {
-					...invState.investigation,
+				invState.thread = {
+					...invState.thread,
 					harness: agent,
 					accessLevel: level === "auto-edits" ? "supervised" : "auto-edits",
 				};
@@ -1106,7 +1123,7 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 				expect({ ...options.to, ...options.fields }.accessLevel).toBe(level);
 			} finally {
 				h.agents = [];
-				invState.investigation = own;
+				invState.thread = own;
 			}
 		},
 	);
@@ -1152,12 +1169,12 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 		);
 	});
 
-	it("on a finished alert thread shows Settings' non-default Auto-accept edits level rather than the alert's Auto level", async () => {
+	it("on a finished thread a schedule started, shows the thread's own Auto level, as on a person's", async () => {
 		h.accessLevels = { "claude-code": "auto-edits" };
-		finished({ triggerType: "auto_critical", accessLevel: "auto" });
+		finished({ triggerType: "scheduled", accessLevel: "auto" });
 		await render();
 		expect(q("access-chip")?.getAttribute("aria-label")).toBe(
-			"Permission: Auto-accept edits",
+			"Permission: Auto",
 		);
 	});
 });
@@ -1518,7 +1535,7 @@ describe("thread Git actions from a cached feed row", () => {
 	it("loads detached conflicts, retries a failed import without repeating Git, and restores the phone panel on Close", async () => {
 		finished();
 		viewport(390);
-		panelState.search = { panel: "thread" };
+		panelState.search = { panel: "sub-agents" };
 		h.git = {
 			state: "conflict",
 			op: "rebase",
@@ -1593,7 +1610,7 @@ describe("thread Git actions from a cached feed row", () => {
 		async ({ width, open }) => {
 			finished();
 			viewport(width);
-			panelState.search = { panel: "thread" };
+			panelState.search = { panel: "sub-agents" };
 			h.runGit.mockResolvedValue({
 				message: "Resolve conflicts",
 				conflicts: ["current.txt"],
@@ -1633,8 +1650,94 @@ describe("thread Git actions from a cached feed row", () => {
 	);
 });
 
+const SUB = {
+	sessionId: "sub-1",
+	parentSessionId: null,
+	title: "Check the docs",
+	state: "running",
+	startedAt: "2026-10-11T16:00:00.000Z",
+	endedAt: null,
+};
+
+/** Goes where the page's last navigation leads. */
+async function follow() {
+	panelState.search = navigate.mock.calls
+		.at(-1)?.[0]
+		?.search(panelState.search);
+	await render();
+}
+
+/** The address without the keys a navigation clears. */
+const address = () =>
+	Object.fromEntries(
+		Object.entries(panelState.search).filter(([, v]) => v !== undefined),
+	);
+
+it("a sub-agent opened from the transcript is named in the address, and another destination replaces it", async () => {
+	panelState.search = { panel: "changes" };
+	panelState.subagents = [SUB];
+	await render();
+	await act(async () => h.openSubagent?.("sub-1"));
+	await follow();
+	expect(address()).toEqual({
+		panel: "sub-agents",
+		section: "sub-agent:sub-1",
+	});
+	expect(q("subagent-pane")).not.toBeNull();
+	panelState.search = {
+		panel: "pull-requests",
+		section: "pull-requests:pr-1",
+	};
+	await render();
+	expect(q("subagent-pane")).toBeNull();
+	expect(q("thread-panel")?.dataset.tab).toBe("pull-requests");
+});
+
+it("an address that names a sub-agent shows it and stays as it is", async () => {
+	panelState.search = { panel: "sub-agents", section: "sub-agent:sub-1" };
+	panelState.subagents = [SUB];
+	navigate.mockClear();
+	await render();
+	expect(q("subagent-pane")).not.toBeNull();
+	expect(navigate).not.toHaveBeenCalled();
+});
+
+it("Open a tab opens a closed panel", async () => {
+	panelState.search = {};
+	await render();
+	expect(q("panel-shell")?.dataset.open).toBe("false");
+	navigate.mockClear();
+	await act(async () => {
+		expect(runAppCommand("paneAll")).toBe(true);
+	});
+	await follow();
+	expect(q("panel-shell")?.dataset.open).toBe("true");
+});
+
+it("what the panel shows includes the pane the thread keeps tiled, and the list in place of an unknown pull request", async () => {
+	const shown = { current: [] as unknown };
+	const Reader = () => {
+		shown.current = useShownTabs("inv-1");
+		return null;
+	};
+	const reader = document.createElement("div");
+	const second = createRoot(reader);
+	await act(async () => second.render(<Reader />));
+	panelState.search = { panel: "pull-requests", section: "pull-requests:gone" };
+	await render();
+	expect(shown.current).toEqual([{ type: "pull-requests" }]);
+	panelState.split = "sub-agents";
+	panelState.search = { panel: "sub-agents", split: "pull-requests" };
+	await render();
+	expect(shown.current).toEqual([
+		{ type: "sub-agents" },
+		{ type: "pull-requests" },
+	]);
+	await act(async () => second.unmount());
+});
+
 it("Show browser while a sub-agent's view fills the panel replaces that view", async () => {
-	panelState.search = { panel: "thread" };
+	panelState.search = { panel: "sub-agents" };
 	panelState.subagents = [
 		{
 			sessionId: "sub-1",
@@ -1647,15 +1750,12 @@ it("Show browser while a sub-agent's view fills the panel replaces that view", a
 	];
 	await render();
 	await act(async () => h.openSubagent?.("sub-1"));
+	await follow();
 	expect(
 		q("thread-panel")?.querySelector('[data-testid="subagent-pane"]'),
 	).not.toBeNull();
 	await act(async () => panelState.showBrowser?.());
-	expect(q("subagent-pane")).toBeNull();
-	panelState.search = navigate.mock.calls
-		.at(-1)?.[0]
-		?.search(panelState.search);
-	await render();
+	await follow();
 	await act(async () => {
 		await vi.dynamicImportSettled();
 	});

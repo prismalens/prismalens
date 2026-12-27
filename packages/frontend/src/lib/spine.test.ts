@@ -3,7 +3,7 @@
 
 import { type CanonicalEvent, CanonicalEventSchema, HARNESS_DATA_NOTE } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
-import { deriveTranscript } from "./investigation-events";
+import { deriveTranscript } from "./thread-events";
 import {
 	gatewayNode,
 	matchGateway,
@@ -64,7 +64,7 @@ describe("outcomeLine (#1020)", () => {
 
 	it("skips the data note every result leads with, and shows no raw JSON", () => {
 		const lines = (...l: string[]) => l.join(String.fromCharCode(10));
-		expect(outcomeLine({ output: lines(HARNESS_DATA_NOTE, "No incident") })).toBe("No incident");
+		expect(outcomeLine({ output: lines(HARNESS_DATA_NOTE, "No thread") })).toBe("No thread");
 		expect(outcomeLine({ output: lines(HARNESS_DATA_NOTE, "{", '  "title": "x"', "}") })).toBeNull();
 		expect(outcomeLine({ output: lines(HARNESS_DATA_NOTE, "[]"), isError: true })).toBe("Failed");
 		expect(outcomeLine({ output: HARNESS_DATA_NOTE })).toBeNull();
@@ -229,7 +229,7 @@ describe("turnFolds (#1020)", () => {
 			...opening(77),
 			said("second", 77),
 			...work("b", 80),
-			{ kind: "error", message: "investigation cancelled", ts: at(85) },
+			{ kind: "error", message: "thread cancelled", ts: at(85) },
 		].map((step, n) =>
 			CanonicalEventSchema.parse({
 				runId: "11111111-1111-4111-8111-111111111111",
@@ -240,7 +240,7 @@ describe("turnFolds (#1020)", () => {
 			}),
 		);
 		const items = deriveTranscript(events, {
-			run: { kind: "chat", status: "cancelled", live: false, error: null, endReason: null, completedAt: at(85), lastTurnOutcome: "stopped" },
+			run: { status: "cancelled", live: false, error: null, endReason: null, completedAt: at(85), lastTurnOutcome: "stopped" },
 		});
 		expect(turnFolds(items, false).map((f) => f.seconds)).toEqual([42, 8]);
 	});

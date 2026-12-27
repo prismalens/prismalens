@@ -25,7 +25,7 @@ import { isDeepStrictEqual } from "node:util";
 import { versionOf } from "@prismalens/agent-host";
 import type { AccessLevel } from "@prismalens/config/harness";
 import type { CanonicalEvent } from "@prismalens/contracts/schemas";
-import { runInvestigation } from "../src/run/investigate.js";
+import { runThread } from "../src/run/run-thread.js";
 
 const [binary, only] = process.argv.slice(2);
 if (!binary) {
@@ -128,7 +128,6 @@ interface Scenario {
 	/** The person's own settings allow every tool unasked. */
 	lifted?: true;
 	refuseCommands?: true;
-	unattended?: true;
 	want: Omit<Seen, "error"> & { error: RegExp | null };
 }
 
@@ -168,17 +167,6 @@ const SCENARIOS: Record<string, Scenario> = {
 			asked: ["execute", "edit", "sub execute", "execute"],
 			files: [],
 			edited: true,
-			subagents: ["cancelled"],
-			error: null,
-		},
-	},
-	unattended: {
-		level: "supervised",
-		unattended: true,
-		want: {
-			asked: [],
-			files: [],
-			edited: false,
 			subagents: ["cancelled"],
 			error: null,
 		},
@@ -250,20 +238,19 @@ async function play(name: string, s: Scenario): Promise<string | null> {
 		let sessionId: string | undefined;
 		const run = async (
 			n: number,
-			said: Pick<Parameters<typeof runInvestigation>[0], "brief" | "resume">,
+			said: Pick<Parameters<typeof runThread>[0], "brief" | "resume">,
 		) => {
 			const runDir = join(dir, `run-${n}`);
 			mkdirSync(runDir);
-			for await (const event of runInvestigation({
+			for await (const event of runThread({
 				...said,
 				runId: randomUUID(),
 				harness: "opencode",
-				context: { mode: "project-chat", thread: { subject: "none" } },
+				context: { thread: { subject: "none" } },
 				cwd: repo,
 				runDir,
 				hostEnv,
 				accessLevel: s.level,
-				...(s.unattended ? { unattended: true } : {}),
 				launch: {
 					command: binary as string,
 					args: [],

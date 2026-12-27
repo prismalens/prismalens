@@ -8,14 +8,18 @@ import type {
 	PrReviewThread,
 	ThreadLink,
 } from "@prismalens/contracts";
+import { QueryClient } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { onCompose } from "@/lib/compose";
+import { saveErrors } from "@/lib/save-errors";
+import { feedbackScreen } from "@/test/feedback-screen";
 import {
 	type ApiRequest,
 	type RenderedApp,
 	renderWithApp,
 } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import { SendTurn } from "../send-turn";
 import { PrView } from "./PrView";
 import type { PullRequestView } from "./PullRequests";
@@ -507,6 +511,86 @@ describe("PrView Ask appends to the draft (PRVIEW write)", () => {
 		expect(onAppend.mock.calls).toEqual([[checkFixMessage(checkPr, run, log)]]);
 		expect(send).not.toHaveBeenCalled();
 		expect(drafted).toEqual([]);
+	});
+
+	it("a closed review row whose Resolve failed says why once, and still does open", async () => {
+		vi.stubGlobal("reportError", vi.fn());
+		app = await renderWithApp(
+			<PrView
+				pr={{
+					...reviewPr,
+					account: "someone",
+					reviewThreads: reviewPr.reviewThreads?.map((t) => ({
+						...t,
+						canResolve: true,
+					})),
+				}}
+				own
+				threadId="thread-1"
+				initialTab="reviews"
+			/>,
+			{
+				api: {
+					"threads.prReviewResolve": () => {
+						throw new Error("The host refused it.");
+					},
+				},
+			},
+		);
+		container = app.container;
+		const said = () =>
+			[...container.querySelectorAll('[role="alert"]')].map(
+				(e) => e.textContent,
+			);
+		const press = (el: Element | null | undefined) =>
+			act(async () => (el as HTMLElement).click());
+		const toggle = () =>
+			container.querySelector('[data-testid="pr-review-toggle"]');
+		await press(toggle());
+		await press(
+			[...container.querySelectorAll("button")].find(
+				(b) => b.textContent === "Resolve",
+			),
+		);
+		const line = "Could not confirm the change: The host refused it.";
+		await waitForUi(() => expect(said()).toEqual([line]));
+		await press(toggle());
+		expect(toggle()?.getAttribute("aria-expanded")).toBe("false");
+		expect(said()).toEqual([line]);
+		await press(toggle());
+		expect(toggle()?.getAttribute("aria-expanded")).toBe("true");
+		expect(
+			container.querySelector('[data-testid="pr-fix-review"]'),
+		).not.toBeNull();
+		expect(said()).toEqual([line]);
+	});
+
+	it("a refused refresh says why in the header, once", async () => {
+		vi.stubGlobal("reportError", vi.fn());
+		const screen = feedbackScreen();
+		app = await renderWithApp(<PrView pr={checkPr} own threadId="thread-1" />, {
+			queryClient: new QueryClient({ mutationCache: saveErrors() }),
+			api: {
+				"threads.refreshPullRequests": () => {
+					throw new Error("The host refused it.");
+				},
+			},
+		});
+		container = app.container;
+		const said = () =>
+			container.querySelector('[data-testid="pr-refreshed"]')?.textContent;
+		expect(said()).not.toContain("Refresh failed");
+		await act(async () =>
+			[...container.querySelectorAll("button")]
+				.find((b) =>
+					/^Refresh/.test(b.getAttribute("aria-label") ?? b.textContent ?? ""),
+				)
+				?.click(),
+		);
+		await waitForUi(() =>
+			expect(said()).toMatch(/^Refresh failed.* · The host refused it\.$/),
+		);
+		expect(screen.shown()).toBeNull();
 	});
 
 	it("a double click on a check's Ask appends once", async () => {

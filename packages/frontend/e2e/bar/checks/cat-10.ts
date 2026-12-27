@@ -281,7 +281,7 @@ export default defineChecks([
 				(await eventsOf(page, id)).filter((e) => e.kind === "thread_rewound");
 			/** A thread on the target's project, so it can read it, whose fake agent calls pl_thread_rewind. */
 			const caller = async (target: Fixture) => {
-				const { investigationId } = await apiPost<{ investigationId: string }>(
+				const { threadId } = await apiPost<{ threadId: string }>(
 					page,
 					"/threads",
 					{
@@ -291,7 +291,7 @@ export default defineChecks([
 						harness: "claude-code",
 					},
 				);
-				return investigationId;
+				return threadId;
 			};
 			const askOf = async (threadId: string) => {
 				for (let i = 0; i < 40; i++) {

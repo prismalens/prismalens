@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type AccessLevel, HARNESS_REGISTRY } from "@prismalens/config/harness";
 import { afterEach, describe, expect, it } from "vitest";
-import { runInvestigation } from "./investigate.js";
+import { runThread } from "./run-thread.js";
 import { optionOf } from "./permission.js";
 
 const FAKE = join(
@@ -47,9 +47,9 @@ async function turn(
 	const runDir = tmp("run");
 	const person: string[] = [];
 	const kinds: string[] = [];
-	for await (const event of runInvestigation({
+	for await (const event of runThread({
 		runId: "11111111-1111-4111-8111-111111111111",
-		context: { mode: "project-chat", thread: { subject: "none" } },
+		context: { thread: { subject: "none" } },
 		harness,
 		descriptor: {
 			...HARNESS_REGISTRY[harness],

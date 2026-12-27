@@ -64,14 +64,14 @@ describe("ThreadSidePanel (#1024)", () => {
 	it("renders a tablist with both tabs, aria-selected on the shown one, and a press calls onTab with its id", async () => {
 		const onTab = vi.fn();
 		const tabs: PanelTab[] = [
-			{ id: "thread", label: "Details" },
+			{ id: "pull-requests", label: "Pull requests" },
 			{ id: "changes", label: "Changes" },
 		];
 		await act(async () => {
 			root.render(
 				<ThreadSidePanel
 					tabs={tabs}
-					tab="thread"
+					tab="pull-requests"
 					onTab={onTab}
 					onClose={vi.fn()}
 					content={<div>Thread content</div>}
@@ -95,12 +95,12 @@ describe("ThreadSidePanel (#1024)", () => {
 	});
 
 	it("renders no role tablist and an h2 with that tab's label when given one tab", async () => {
-		const tabs: PanelTab[] = [{ id: "thread", label: "Details" }];
+		const tabs: PanelTab[] = [{ id: "pull-requests", label: "Pull requests" }];
 		await act(async () => {
 			root.render(
 				<ThreadSidePanel
 					tabs={tabs}
-					tab="thread"
+					tab="pull-requests"
 					onTab={vi.fn()}
 					onClose={vi.fn()}
 					content={<div>Thread content</div>}
@@ -109,20 +109,68 @@ describe("ThreadSidePanel (#1024)", () => {
 		});
 		expect(container.querySelector('[role="tablist"]')).toBeNull();
 		const h2 = container.querySelector("h2");
-		expect(h2?.textContent).toBe("Details");
+		expect(h2?.textContent).toBe("Pull requests");
+	});
+
+	it("offers a tab's menu on the heading when it is the only one", async () => {
+		const closeTab = vi.fn();
+		const ctx: PaneCtx = {
+			show: vi.fn(),
+			tile: vi.fn(),
+			close: vi.fn(),
+			closeTab,
+			closeOthers: vi.fn(),
+			move: vi.fn(),
+			widen: vi.fn(),
+			link: "/threads/t1?panel=sub-agents",
+			facts: { is: { shown: true } },
+		};
+		await act(async () => {
+			root.render(
+				<TooltipProvider>
+					<ThreadSidePanel
+						tabs={[{ id: "sub-agents", label: "Sub-agents" }]}
+						tab="sub-agents"
+						onTab={vi.fn()}
+						onClose={vi.fn()}
+						paneCtx={() => ctx}
+						content={<div>Agents</div>}
+					/>
+				</TooltipProvider>,
+			);
+		});
+		await act(async () => {
+			container.querySelector("h2")?.dispatchEvent(
+				new MouseEvent("contextmenu", {
+					bubbles: true,
+					cancelable: true,
+					clientX: 10,
+					clientY: 10,
+				}),
+			);
+		});
+		const item = await vi.waitFor(() => {
+			const found = [
+				...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+			].find((el) => el.textContent?.trim() === "Close");
+			if (!found) throw new Error("no Close row");
+			return found;
+		});
+		await act(async () => item.click());
+		expect(closeTab).toHaveBeenCalledTimes(1);
 	});
 
 	it("calls onClose when Escape key is pressed", async () => {
 		const onClose = vi.fn();
 		const tabs: PanelTab[] = [
-			{ id: "thread", label: "Details" },
+			{ id: "pull-requests", label: "Pull requests" },
 			{ id: "changes", label: "Changes" },
 		];
 		await act(async () => {
 			root.render(
 				<ThreadSidePanel
 					tabs={tabs}
-					tab="thread"
+					tab="pull-requests"
 					onTab={vi.fn()}
 					onClose={onClose}
 					content={<div>Thread content</div>}
@@ -141,7 +189,7 @@ describe("ThreadSidePanel (#1024)", () => {
 	it("shows a flagged count of 2 after the Report tab's label", async () => {
 		const tabs: PanelTab[] = [
 			{ id: "kind", label: "Report", flagged: 2 },
-			{ id: "thread", label: "Details" },
+			{ id: "pull-requests", label: "Pull requests" },
 		];
 		await act(async () => {
 			root.render(
@@ -181,9 +229,11 @@ describe("ThreadSidePanel (#1024)", () => {
 		const onClose = vi.fn();
 
 		try {
-			const oneTab: PanelTab[] = [{ id: "thread", label: "Details" }];
+			const oneTab: PanelTab[] = [
+				{ id: "pull-requests", label: "Pull requests" },
+			];
 			const twoTabs: PanelTab[] = [
-				{ id: "thread", label: "Details" },
+				{ id: "pull-requests", label: "Pull requests" },
 				{ id: "changes", label: "Changes" },
 			];
 
@@ -255,11 +305,11 @@ describe("ThreadSidePanel (#1024)", () => {
 				move: vi.fn(),
 				widen: vi.fn(),
 				link: `/threads/t1?pane=${id}`,
-				facts: { is: { shown: id === "thread", others: true } },
+				facts: { is: { shown: id === "pull-requests", others: true } },
 			};
 		};
 		const tabs: PanelTab[] = [
-			{ id: "thread", label: "Details" },
+			{ id: "pull-requests", label: "Pull requests" },
 			{ id: "changes", label: "Changes" },
 		];
 		await act(async () => {
@@ -267,7 +317,7 @@ describe("ThreadSidePanel (#1024)", () => {
 				<TooltipProvider>
 					<ThreadSidePanel
 						tabs={tabs}
-						tab="thread"
+						tab="pull-requests"
 						onTab={vi.fn()}
 						onClose={vi.fn()}
 						paneCtx={paneCtx}

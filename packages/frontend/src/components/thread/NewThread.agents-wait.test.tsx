@@ -19,7 +19,7 @@ import { loadEditorKit } from "./composer/editor/load-kit";
 import { getEditor, settleEditor } from "./composer/editor/test-helpers";
 import { NewThread } from "./NewThread";
 
-const startThread = vi.fn(async () => ({ investigationId: "t1" }));
+const startThread = vi.fn(async () => ({ threadId: "t1" }));
 const claude = {
 	id: "claude-code",
 	label: "Claude Code",

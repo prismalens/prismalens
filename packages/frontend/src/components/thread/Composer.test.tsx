@@ -23,6 +23,7 @@ import {
 } from "vitest";
 import { ratingNotice } from "@/lib/agent-rating";
 import type { SendEnvelope } from "@/lib/composer-send";
+import { waitForUi } from "@/test/wait-for-ui";
 import { Composer, type ComposerProps } from "./Composer";
 import { QUEUE_HINT, STEER_HINT } from "./composer/chips";
 import { loadEditorKit } from "./composer/editor/load-kit";
@@ -87,6 +88,7 @@ vi.mock("@/lib/api/hooks/use-references-orpc", async (importOriginal) => {
 
 let mockServerDraft: unknown = null;
 let mockServerDraftPending = false;
+let mockSaveDraft: () => Promise<unknown>;
 vi.mock("@/lib/api/hooks/use-drafts-orpc", async (importOriginal) => {
 	const actual =
 		await importOriginal<typeof import("@/lib/api/hooks/use-drafts-orpc")>();
@@ -98,7 +100,7 @@ vi.mock("@/lib/api/hooks/use-drafts-orpc", async (importOriginal) => {
 			isPending: mockServerDraftPending,
 		}),
 		useSaveDraft: () => ({
-			mutateAsync: vi.fn(async () => ({ rev: 1, generation: 0 })),
+			mutateAsync: () => mockSaveDraft(),
 		}),
 	};
 });
@@ -113,6 +115,7 @@ let root: Root;
 beforeEach(() => {
 	mockServerDraft = null;
 	mockServerDraftPending = false;
+	mockSaveDraft = async () => ({ rev: 1, generation: 0 });
 	localStorage.clear();
 	mockReferenceSearch.mockReturnValue({
 		data: undefined,
@@ -286,6 +289,26 @@ describe("the one composer (#1020)", () => {
 		expect(getText(again)).toBe("again");
 	});
 
+	it("says why a draft was refused, and once when sending is refused for the same reason", async () => {
+		const why = "This device can view and answer, not change this.";
+		mockSaveDraft = async () => {
+			throw Object.assign(new Error(why), { status: 403 });
+		};
+		await render({
+			scope: "thread:view-only",
+			onSend: async () => {
+				throw new Error(why);
+			},
+		});
+		await type("rename it");
+		await waitForUi(() =>
+			expect(q("composer-draft-refused")?.textContent).toBe(why),
+		);
+		await act(async () => (q("composer-send") as HTMLButtonElement).click());
+		expect(q("composer-refusal")?.textContent).toBe(why);
+		expect((container.textContent ?? "").split(why).length - 1).toBe(1);
+	});
+
 	it("a refused message keeps its words and files under the reason, and Send again sends them", async () => {
 		const why =
 			"PrismaLens can't tell whether Claude from before the restart has stopped. If it hasn't, both would change the same files and one could undo the other's work. Send again to go ahead.";
@@ -325,14 +348,14 @@ describe("the one composer (#1020)", () => {
 	});
 
 	it("shows a top row, and a / menu of app actions that Enter runs", async () => {
-		const investigate = vi.fn();
+		const repeat = vi.fn();
 		const note = vi.fn();
 		const onSend = vi.fn();
 		await render({
 			onSend,
 			top: <div data-testid="top-row">subject</div>,
 			slash: [
-				{ id: "investigate", label: "Investigate", run: investigate },
+				{ id: "repeat", label: "Repeat…", run: repeat },
 				{ id: "note", label: "Note", run: note },
 			],
 		});
@@ -343,13 +366,11 @@ describe("the one composer (#1020)", () => {
 		const group = q("composer-menu-group");
 		expect(group?.getAttribute("data-group")).toBe("Commands");
 		expect(
-			container.querySelector('[data-ref="command:investigate"]'),
+			container.querySelector('[data-ref="command:repeat"]'),
 		).not.toBeNull();
 		expect(container.querySelector('[data-ref="command:note"]')).not.toBeNull();
 		const box = await type("/no");
-		expect(
-			container.querySelector('[data-ref="command:investigate"]'),
-		).toBeNull();
+		expect(container.querySelector('[data-ref="command:repeat"]')).toBeNull();
 		expect(container.querySelector('[data-ref="command:note"]')).not.toBeNull();
 		await act(async () => {
 			box.dispatchEvent(
@@ -387,8 +408,8 @@ describe("the one composer (#1020)", () => {
 		expect(getText(inputEl1 as HTMLElement)).toBe("check the pool\n");
 	});
 
-	it("runs the typed report action while retaining the quote and arguments", async () => {
-		const report = vi.fn();
+	it("runs the typed repeat action while retaining the quote and arguments", async () => {
+		const repeat = vi.fn();
 		const quote: Quote = {
 			source: {
 				threadId: "11111111-1111-4111-8111-111111111111",
@@ -396,7 +417,7 @@ describe("the one composer (#1020)", () => {
 			},
 			text: "the quoted slice",
 		};
-		await render({ slash: [{ id: "report", label: "Report", run: report }] });
+		await render({ slash: [{ id: "repeat", label: "Repeat…", run: repeat }] });
 		const box = q("composer-input") as HTMLElement;
 		await act(async () => {
 			getEditor(box).commands.setContent({
@@ -405,7 +426,7 @@ describe("the one composer (#1020)", () => {
 					{
 						type: "paragraph",
 						content: [
-							{ type: "text", text: "/report Inspect latency " },
+							{ type: "text", text: "/repeat Inspect latency " },
 							{ type: "chip", attrs: { chip: "quote", quote, cut: false } },
 						],
 					},
@@ -417,7 +438,7 @@ describe("the one composer (#1020)", () => {
 				new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
 			),
 		);
-		expect(report).toHaveBeenCalledOnce();
+		expect(repeat).toHaveBeenCalledOnce();
 		expect(getText(box)).toBe("Inspect latency > the quoted slice");
 		expect(
 			docParts(getJSON(box) as unknown as Parameters<typeof docParts>[0])

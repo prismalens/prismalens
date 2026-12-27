@@ -293,7 +293,7 @@ jobs:
           batch: ${{ runner.temp }}/batch.json
 
       - uses: ./.github/actions/report-failure
-        if: ${{ !inputs.dry-run && (github.event_name == 'workflow_run' || inputs.file-issues) }}
+        if: ${{ !cancelled() && !inputs.dry-run && (github.event_name == 'workflow_run' || inputs.file-issues) }}
         with:
           title: "OpenCode 2.x permission levels failing"
           labels: bug
