@@ -144,7 +144,19 @@ export function PickerList({
 	const searchable =
 		always || !!onQuery || !!rail || options.length >= SEARCH_FROM;
 	const toList = () => focusHome(root.current);
-	const activeRow = options.find((o) => itemValue(o) === highlighted);
+	const local = !rail?.search && !onQuery;
+	const hits = local
+		? options.filter((o) =>
+				matches([o.name, o.group ?? "", ...(o.keywords ?? [])], query),
+			)
+		: options;
+	// The SDK reports no first highlight when controlled, so the first shown row is named here.
+	const shown = [
+		...hits.map(itemValue),
+		...(actions ?? []).map((o) => `action:${o.id}`),
+	];
+	const active = shown.includes(highlighted) ? highlighted : (shown[0] ?? "");
+	const activeRow = options.find((o) => itemValue(o) === active);
 	const control = liftable(activeRow?.trailing) ? activeRow.trailing : null;
 	// Unstarring the last Starred row removes the focused control: focus goes back to the search.
 	useEffect(() => {
@@ -157,12 +169,7 @@ export function PickerList({
 		const el = root.current;
 		if (autoFocus && el && !el.contains(document.activeElement)) focusHome(el);
 	}, [autoFocus]);
-	const local = !rail?.search && !onQuery;
-	const none = local
-		? !options.some((o) =>
-				matches([o.name, o.group ?? "", ...(o.keywords ?? [])], query),
-			)
-		: options.length === 0;
+	const none = hits.length === 0;
 	const Group = searchable ? CommandGroup : ListboxGroup;
 	const GroupLabel = searchable ? CommandGroupLabel : ListboxGroupLabel;
 	const rows = (
@@ -177,7 +184,7 @@ export function PickerList({
 								key={`${g}:${o.id}`}
 								option={o}
 								searchable={searchable}
-								highlighted={itemValue(o) === highlighted}
+								highlighted={itemValue(o) === active}
 								on={!o.run && values.includes(o.id)}
 								onPick={() => pick(o)}
 								controlFocused={controlFocus && o === activeRow}
@@ -193,7 +200,7 @@ export function PickerList({
 							key={`action:${o.id}`}
 							option={o}
 							searchable={searchable}
-							highlighted={`action:${o.id}` === highlighted}
+							highlighted={`action:${o.id}` === active}
 							on={false}
 							onPick={() => pick(o)}
 							always
@@ -257,11 +264,12 @@ export function PickerList({
 			key={rail?.value}
 			{...shell}
 			loop
-			value={highlighted || null}
+			value={active || null}
 			onValueChange={(v) => setHighlighted(v ?? "")}
 			query={query}
 			onQueryChange={(q) => {
 				setQuery(q);
+				setHighlighted("");
 				onQuery?.(q);
 			}}
 			filter={
@@ -307,7 +315,7 @@ export function PickerList({
 				activation="manual"
 				aria-label={label}
 				// Never selected, so every Enter, Space or click reports, the current row's too.
-				value={null}
+				value={null as string | null}
 				onValueChange={(v) => {
 					const o =
 						options.find((x) => itemValue(x) === v) ??
