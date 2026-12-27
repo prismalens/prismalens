@@ -87,6 +87,29 @@ export class SchedulesController {
 					return mapped(() => this.schedules.runNow(input.id, device));
 				},
 			),
+			moveThreadSchedule: implement(
+				schedulesContract.moveThreadSchedule,
+			).handler(async ({ input, context }) => {
+				writer(context.request);
+				return mapped(() =>
+					this.schedules.moveThreadSchedule(input.jobId, input.threadId),
+				);
+			}),
+			updateThreadSchedule: implement(
+				schedulesContract.updateThreadSchedule,
+			).handler(async ({ input, context }) => {
+				writer(context.request);
+				const { jobId, ...changes } = input;
+				return mapped(() =>
+					this.schedules.updateThreadSchedule(jobId, changes),
+				);
+			}),
+			removeThreadSchedule: implement(
+				schedulesContract.removeThreadSchedule,
+			).handler(async ({ input, context }) => {
+				writer(context.request);
+				return mapped(() => this.schedules.removeThreadSchedule(input.jobId));
+			}),
 			remove: implement(schedulesContract.remove).handler(
 				async ({ input, context }) => {
 					const device = writer(context.request);
