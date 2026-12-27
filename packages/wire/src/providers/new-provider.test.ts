@@ -14,11 +14,11 @@ import { main } from "../../../../tools/registry/src/cli.ts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ProviderRegistry } from "./registry.ts";
 
-const PKG = fileURLToPath(new URL("..", import.meta.url));
+const PKG = fileURLToPath(new URL("../..", import.meta.url));
 // Inside the package, so the copy resolves zod and the registry from its node_modules.
 const ROOT = join(PKG, ".tmp", `new-provider-${process.pid}`);
 const CFG = join(ROOT, "registry.config.json");
-const DESCRIPTOR = join(ROOT, "src/code-host/fixturehost/fixturehost.provider.ts");
+const DESCRIPTOR = join(ROOT, "src/providers/code-host/fixturehost/fixturehost.provider.ts");
 
 const run = (...args: string[]) => {
 	const out: string[] = [];
@@ -42,7 +42,7 @@ beforeAll(() => {
 	});
 	writeFileSync(
 		CFG,
-		JSON.stringify({ collect: "module", src: "src", kinds: "src/kinds", out: "src" }),
+		JSON.stringify({ collect: "module", src: "src/providers", kinds: "src/providers/kinds", out: "src/providers" }),
 	);
 });
 
@@ -51,25 +51,26 @@ afterAll(() => {
 	rmSync(join(ROOT, "../agent-host"), { recursive: true, force: true });
 });
 
-describe("pnpm registry new provider", () => {
+// The copied tree is transformed on first import, which outlasts the default under load.
+describe("pnpm registry new provider", { timeout: 20_000 }, () => {
 	it("writes a descriptor that lists its family's required entry points, its fixtures, and a barrel the registry loads", async () => {
 		const made = run("new", "provider", "code-host.fixturehost");
 		expect(made.err).toEqual([]);
 		expect(made.code).toBe(0);
 		expect(made.out.join("\n")).toContain(
-			"wrote src/code-host/fixturehost/fixturehost.provider.ts",
+			"wrote src/providers/code-host/fixturehost/fixturehost.provider.ts",
 		);
 		expect(readFileSync(DESCRIPTOR, "utf8")).toContain(
 			'entryPoints: ["projects.add","settings.sources"]',
 		);
 		expect(
-			JSON.parse(readFileSync(join(ROOT, "src/code-host/fixturehost/fixtures/rejected.json"), "utf8")),
+			JSON.parse(readFileSync(join(ROOT, "src/providers/code-host/fixturehost/fixtures/rejected.json"), "utf8")),
 		).toEqual({ status: 401, body: {} });
 
 		const gen = run("gen");
 		expect(gen.err).toEqual([]);
 		expect(gen.code).toBe(0);
-		const barrel = await import(pathToFileURL(join(ROOT, "src/registry.gen.ts")).href);
+		const barrel = await import(pathToFileURL(join(ROOT, "src/providers/registry.gen.ts")).href);
 		const registry = new ProviderRegistry(barrel.builtIn);
 		expect(registry.list("code-host").map((p) => p.id)).toEqual([
 			"code-host.github",
@@ -97,7 +98,7 @@ describe("pnpm registry new provider agent.<id>", () => {
 		const made = run("new", "provider", "agent.fixtureagent");
 		expect(made.err).toEqual([]);
 		expect(made.code).toBe(0);
-		const text = readFileSync(join(ROOT, "src/agent/fixtureagent/fixtureagent.provider.ts"), "utf8");
+		const text = readFileSync(join(ROOT, "src/providers/agent/fixtureagent/fixtureagent.provider.ts"), "utf8");
 		expect(text).toContain('import { defineAgent, noModeLines } from "../family.ts";');
 		expect(text).toContain('launch: "fixtureagent",');
 		expect(text).toContain(

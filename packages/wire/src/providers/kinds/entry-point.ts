@@ -26,7 +26,7 @@ export const entryPoint = defineKind({
 	guards: [entryPointShape],
 	define: defineEntryPoint,
 	scaffold: {
-		dir: "src",
+		dir: "src/providers",
 		imports: ['import { defineEntryPoint } from "./descriptor.ts";'],
 		entry: `export const {{name}} = defineEntryPoint({
 	id: "{{id}}",

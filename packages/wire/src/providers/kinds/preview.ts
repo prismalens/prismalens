@@ -61,8 +61,8 @@ export const preview = defineKind({
 	mayBeEmpty: "Every preview leaves once it is finished or dropped.",
 	define: definePreview,
 	scaffold: {
-		dir: "src/previews",
-		file: "src/previews/{{id}}.preview.ts",
+		dir: "src/providers/previews",
+		file: "src/providers/previews/{{id}}.preview.ts",
 		imports: ['import { definePreview } from "../preview.ts";'],
 		entry: `export const {{name}} = definePreview({
 	id: "{{id}}",

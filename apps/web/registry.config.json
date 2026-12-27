@@ -16,6 +16,7 @@
 	"label": "registry-approved",
 	"protected": [
 		"tools/registry/",
+		"packages/wire/src/registry/",
 		"apps/web/src/registry/kinds/",
 		"apps/web/src/registry/guards.ts",
 		"apps/web/src/registry/define.ts",
