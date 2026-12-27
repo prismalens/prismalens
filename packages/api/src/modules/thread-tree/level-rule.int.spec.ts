@@ -185,7 +185,8 @@ function start() {
 		addPromptNote: () => {},
 		requestCancel: async () => holders,
 		cancelOrphanedRun: async () => {},
-		holdLine: async () => {},
+		holdLine: async (id: string) => ({ turn: `legacy-${id}` }),
+		isTurn: async () => true,
 		restoreFollowUp: async () => false,
 		sendMessage: (_id: string, { text, origin }: { text: string; origin: { about?: string } }) => {
 			heard.push(text);

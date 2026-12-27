@@ -14,10 +14,8 @@ import {
 } from "@prismalens/integrations/harness";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
-import {
-	DispatchService,
-	turnIdOf,
-} from "../../infrastructure/dispatch/dispatch.service.js";
+import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
+import { rootOf } from "../../infrastructure/dispatch/job-store.js";
 import { stopThread } from "../thread-runs/stop-thread.js";
 import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
 import { PendingActionsService } from "../thread-tree/pending-actions.service.js";
@@ -212,18 +210,18 @@ export class ThreadStopping {
 		return `${shortId(r.id)} ${titleOf(r)} ${caller.link(threadLink(r))}`;
 	}
 
-	/** The turn each thread runs now, by thread. */
+	/** What a stop of each thread means now, by thread. */
 	private async turns(
 		rows: readonly { id: string }[],
 	): Promise<Record<string, string>> {
 		const jobs = await this.prisma.job.findMany({
 			where: { threadId: { in: rows.map((r) => r.id) } },
-			select: { threadId: true, payload: true },
+			select: { threadId: true, payload: true, root: true },
 		});
-		const of = new Map(
-			jobs.map((j) => [j.threadId, turnIdOf(j.payload, j.threadId)]),
+		const of = new Map(jobs.map((j) => [j.threadId, j]));
+		return Object.fromEntries(
+			rows.map((r) => [r.id, rootOf(of.get(r.id), r.id)]),
 		);
-		return Object.fromEntries(rows.map((r) => [r.id, of.get(r.id) ?? "none"]));
 	}
 
 	/** Stops the turns in `bound`, or those that run now once `bind` kept them. */
@@ -271,8 +269,15 @@ export class ThreadStopping {
 				});
 				continue;
 			}
-			// A turn that began after the call was allowed is not the one that was meant.
-			if ((await this.turns([row]))[row.id] !== turns[row.id]) {
+			const heard = await stopThread(
+				this.threadRuns,
+				this.dispatch,
+				row,
+				by,
+				// A thread that came to life since the call was allowed was not meant at all.
+				turns[row.id] ?? "",
+			);
+			if (!heard.asked && heard.missed) {
 				lines.push({
 					outcome: "skipped",
 					thread,
@@ -280,17 +285,13 @@ export class ThreadStopping {
 				});
 				continue;
 			}
-			const heard = await stopThread(this.threadRuns, this.dispatch, row, by);
 			await caller.noteStopped?.(row.id);
 			await this.actions.cancelFor(row.id);
 			done.push(row.id);
 			if (heard.asked) asked.push(row);
 			else lines.push({ outcome: "stopped", thread });
 		}
-		const slow = await this.stillLive(
-			asked.map((r) => r.id),
-			ctx.signal,
-		);
+		const slow = await this.stillLive(asked, turns, ctx.signal);
 		for (const r of asked)
 			lines.push({
 				outcome: slow.has(r.id) ? "stopping" : "stopped",
@@ -331,11 +332,13 @@ export class ThreadStopping {
 		return null;
 	}
 
-	/** The threads still running after a short wait for their turns to end. */
+	/** The threads whose stopped turn still runs after a short wait for it to end. */
 	private async stillLive(
-		ids: string[],
+		asked: ThreadRow[],
+		stopped: Record<string, string>,
 		signal: AbortSignal,
 	): Promise<ReadonlySet<string>> {
+		const ids = asked.map((r) => r.id);
 		const until = clock.now() + CONFIRM_MS;
 		for (;;) {
 			const rows = ids.length
@@ -344,7 +347,10 @@ export class ThreadStopping {
 						select: { id: true, status: true },
 					})
 				: [];
-			const live = rows.filter((r) => isWorkflowLive(r.status));
+			const now = await this.turns(rows);
+			const live = rows.filter(
+				(r) => isWorkflowLive(r.status) && now[r.id] === stopped[r.id],
+			);
 			if (!live.length || clock.now() >= until || signal.aborted)
 				return new Set(live.map((r) => r.id));
 			await clock.sleep(CONFIRM_EVERY_MS);

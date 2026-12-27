@@ -34,6 +34,7 @@ import type {
 	RestartSummary,
 	ResumeCause,
 	RunChoice,
+	StoppedBy,
 	ThreadJobData,
 	ThreadLine,
 	ThreadMessageChange,
@@ -116,6 +117,7 @@ import {
 	runScopeKey,
 	sharesAdmission,
 } from "../../modules/thread-runs/run-scope.js";
+import { markStop } from "../../modules/thread-runs/stopped-by.js";
 import { StreamRelayService } from "../../modules/thread-runs/stream-relay.service.js";
 import { ThreadRunsService } from "../../modules/thread-runs/thread-runs.service.js";
 import { endedNote } from "../../modules/threads/settled.js";
@@ -139,6 +141,7 @@ import {
 	type EventBus,
 	type MessageState,
 	type RunAskRequest,
+	type RunCancelRequest,
 	type RunInterruptRequest,
 	type RunMessageRequest,
 	type RunQueueRequest,
@@ -199,8 +202,10 @@ import {
 	type JobDelegate,
 	type JobFields,
 	PrismaJobStore,
+	rootOf,
 	SCHEDULED_KIND,
 	STILL_FINISHING,
+	turnIdOf,
 } from "./job-store.js";
 import {
 	APP_TURN_CUT,
@@ -407,16 +412,7 @@ const STALE_CUT =
 	"That turn is no longer the one to resume. Reload the thread.";
 const RESUMING_CUT = "This turn is already resuming.";
 
-/** The turn a job's payload runs; a payload from before turn ids gets one fixed per run (#1334 L3). */
-export function turnIdOf(payload: string, id: string): string {
-	try {
-		const turn = (JSON.parse(payload) as { turn?: { id?: unknown } }).turn;
-		if (typeof turn?.id === "string") return turn.id;
-	} catch {
-		// An unreadable payload is a legacy one.
-	}
-	return `legacy-${id}`;
-}
+export { turnIdOf };
 
 /** The cut turn a continuation's job came from, else its own turn. */
 function fromTurnOf(payload: string): string | null {
@@ -2885,22 +2881,41 @@ export class DispatchService
 	}
 
 	/**
-	 * A Stop: what waits in the thread's line stays until Continue. `jobsEnded`: it ended the thread's
-	 * schedules too, so what those left waiting goes. With the preview off an empty line isn't held.
+	 * A Stop of `root`, or of whatever runs: null when the thread is at another message by now. What
+	 * waits in its line stays until Continue, and what its schedules left there goes. With the preview
+	 * off an empty line isn't held. A run that has the job is marked as stopped.
 	 */
 	async holdLine(
 		id: string,
 		by: MessageOrigin,
-		jobsEnded = false,
-	): Promise<void> {
+		stop: { by: StoppedBy | null; root?: string },
+	): Promise<{ turn: string } | null> {
 		const queue = this.queue;
-		if (!queue) return;
-		const on = await this.usesLine();
-		await this.prisma.$transaction(async (tx) => {
-			if (jobsEnded) await queue.takeBackJobs(tx, [id]);
-			if (on || (await queue.waits(id, tx)))
-				await queue.pause(id, by, "stop", tx);
+		const on = !!queue && (await this.usesLine());
+		return this.prisma.$transaction(async (tx) => {
+			const job = await tx.job.findUnique({
+				where: { threadId: id },
+				select: { payload: true, root: true, status: true },
+			});
+			if (stop.root !== undefined && rootOf(job, id) !== stop.root) return null;
+			if (queue) {
+				await queue.takeBackJobs(tx, [id]);
+				if (on || (await queue.waits(id, tx)))
+					await queue.pause(id, by, "stop", tx);
+			}
+			// With the check, so no message the run takes on next is the one marked.
+			if (job?.status === "running") await markStop(tx, id, stop.by);
+			return { turn: turnIdOf(job?.payload ?? "", id) };
 		});
+	}
+
+	/** Whether the thread's job is still the one of that turn. */
+	async isTurn(id: string, turn: string): Promise<boolean> {
+		const job = await this.prisma.job.findUnique({
+			where: { threadId: id },
+			select: { payload: true },
+		});
+		return turnIdOf(job?.payload ?? "", id) === turn;
 	}
 
 	/** Continue: lifts the hold, or only the one of `since`, and starts an idle thread's line. False when that hold is gone. */
@@ -3307,10 +3322,11 @@ export class DispatchService
 	 * Ask a running thread to stop. Returns how many receivers took the request: 0 means nobody
 	 * holds the run or will ever write its terminal state, so the caller must.
 	 */
-	async requestCancel(threadId: string): Promise<number> {
-		const receivers = this.bus.publish(runCancelTopic(threadId), {
-			kind: "cancel",
-		});
+	async requestCancel(threadId: string, turn?: string): Promise<number> {
+		const receivers = this.bus.publish<RunCancelRequest>(
+			runCancelTopic(threadId),
+			{ kind: "cancel", ...(turn === undefined ? {} : { turn }) },
+		);
 		this.logger.log(
 			`Published cancel for thread ${threadId} (${receivers} receiver(s))`,
 		);
@@ -4933,9 +4949,9 @@ export class DispatchService
 	 * race — the caller then falls through to {@link requestCancel} and the live run owns
 	 * the terminal write.
 	 */
-	async cancelPendingJob(threadId: string): Promise<boolean> {
+	async cancelPendingJob(threadId: string, turn?: string): Promise<boolean> {
 		try {
-			const cancelled = await this.store.cancelIfPending(threadId);
+			const cancelled = await this.store.cancelIfPending(threadId, turn);
 			if (cancelled) {
 				this.logger.log(`Cancelled unclaimed thread job for ${threadId}`);
 			}
@@ -4954,9 +4970,9 @@ export class DispatchService
 	 * restart, when the boot-time sweep marks it failed rather than the cancellation the
 	 * user asked for. Returns whether a running row was cancelled.
 	 */
-	async cancelOrphanedRun(threadId: string): Promise<boolean> {
+	async cancelOrphanedRun(threadId: string, turn?: string): Promise<boolean> {
 		try {
-			const cancelled = await this.store.cancelOrphanedRun(threadId);
+			const cancelled = await this.store.cancelOrphanedRun(threadId, turn);
 			if (cancelled) {
 				this.logger.log(`Cancelled the orphaned thread job for ${threadId}`);
 			}

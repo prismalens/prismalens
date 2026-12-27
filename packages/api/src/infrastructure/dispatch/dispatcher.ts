@@ -31,6 +31,7 @@ import {
 	type MessageState,
 	type RelayMessage,
 	type RunAskRequest,
+	type RunCancelRequest,
 	type RunInterruptRequest,
 	type RunMessageRequest,
 	type RunQueueRequest,
@@ -44,7 +45,12 @@ import {
 	runQueueTopic,
 	runSubagentTopic,
 } from "./event-bus.js";
-import type { ClaimedJob, JobFields, JobStore } from "./job-store.js";
+import {
+	type ClaimedJob,
+	type JobFields,
+	type JobStore,
+	turnIdOf,
+} from "./job-store.js";
 
 /** What a run reports back when it ends. */
 export interface RunOutcome {
@@ -361,8 +367,12 @@ export class Dispatcher {
 		// Cancel is out-of-band: the API publishes on the run's cancel topic and this
 		// subscription forwards it to the run. The subscriber count IS the answer to
 		// "did anyone hear it" — with no retention, zero receivers means nobody will act.
-		const cancelSub = this.bus.subscribe(runCancelTopic(job.threadId), () =>
-			running.cancel(),
+		const cancelSub = this.bus.subscribe<RunCancelRequest>(
+			runCancelTopic(job.threadId),
+			({ turn }) => {
+				if (!turn || turn === turnIdOf(job.payload, job.threadId))
+					running.cancel();
+			},
 		);
 		// The agent the run actually resolved at start replaces the one counted at the claim.
 		const agentSub = this.bus.subscribe<string>(
