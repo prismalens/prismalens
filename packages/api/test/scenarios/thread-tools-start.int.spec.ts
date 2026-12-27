@@ -283,6 +283,14 @@ describe("What an app hears of a turn that was cut", () => {
 
 it("A run inside PrismaLens still starts and messages threads with its own fields, not the app's", async () => {
 	const me = await thread("Caller", { repositoryId: shared, status: "running" });
+	await (await pl.prisma()).setting.create({
+		data: { key: "threads.tree", value: JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 10, pairPerDay: 20 }) },
+	});
+	const own = await call(me, "pl_thread_start", { brief: "Fix the retry loop in the checkout.", title: START.title, requestId: "inside-start" });
+	expect(own.value).toMatchObject({ status: "started", access: "supervised" });
+	const child = await thread("Child", { repositoryId: shared, parentId: me, status: "running" });
+	const told = await call(me, "pl_thread_send", { to: child, text: "Hello.", requestId: "inside-send" });
+	expect(told.value).toMatchObject({ status: "queued", link: `/threads/${child}` });
 	const started = await call(me, "pl_thread_start", { ...START });
 	expect(started.value).toMatchObject({ error: "invalid_input", message: expect.stringContaining("brief: ") });
 	const sent = await call(me, "pl_thread_send", { thread: me, text: "Hello.", requestId: KEY });

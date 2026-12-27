@@ -68,9 +68,8 @@ describe("plLabel on the tools that name threads", () => {
 	});
 
 	it("a stop recorded under the tool's former name still says which thread", () => {
-		expect(plLabel("pl_thread_cancel", { id: "starter" }, "done")).toBe(
-			plLabel("pl_thread_stop", { threads: ["starter"] }, "done"),
-		);
+		expect(plLabel("pl_thread_cancel", { id: "starter" }, "done")).toBe("Stopped its starter");
+		expect(plLabel("pl_thread_stop", { threads: ["starter"] }, "done")).toBe("Stopped its starter");
 	});
 });
 

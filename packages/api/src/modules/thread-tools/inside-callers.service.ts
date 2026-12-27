@@ -27,7 +27,10 @@ const ANSWERS_KEPT = 500;
 
 interface Answered {
 	args: string;
-	outcome: Promise<ToolOutcome>;
+	/** What the act bound itself to, which a retry of one that threw keeps. */
+	bound: string | null;
+	/** Absent after one that threw: it did not answer, so a retry runs it. */
+	outcome?: Promise<ToolOutcome>;
 }
 
 /** The caller a run is: its project, the threads linked to it, and its thread's level. */
@@ -147,17 +150,20 @@ export class InsideCallers {
 		const key = `${runId}:${call.tool}:${call.requestId}`;
 		const args = JSON.stringify(call.args);
 		const seen = this.answered.get(key);
-		if (seen)
-			return seen.args === args
-				? seen.outcome
-				: requestIdConflict(call.requestId);
+		if (seen && seen.args !== args) return requestIdConflict(call.requestId);
+		if (seen?.outcome) return seen.outcome;
 		// Nothing outlives this process here: a restart ends the turn that would repeat the call.
-		const outcome = act(async () => {}, null);
-		if (this.answered.size >= ANSWERS_KEPT)
+		const entry: Answered = seen ?? { args, bound: null };
+		if (!seen && this.answered.size >= ANSWERS_KEPT)
 			this.answered.delete(this.answered.keys().next().value as string);
-		this.answered.set(key, { args, outcome });
-		// One that threw did not answer, so a retry runs it.
-		outcome.catch(() => this.answered.delete(key));
+		this.answered.set(key, entry);
+		const outcome = act(async (bound) => {
+			entry.bound = bound;
+		}, entry.bound);
+		entry.outcome = outcome;
+		outcome.catch(() => {
+			entry.outcome = undefined;
+		});
 		return outcome;
 	}
 }
