@@ -263,7 +263,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			await s.onSettled(t.id, { outcome: "failed", error: "You've hit your session limit. Upgrade for more usage." });
 			const events = await threadRuns.allEvents(t.id);
 			const scheduled = events.find((e) => e.kind === "resume_scheduled");
-			expect(scheduled).toMatchObject({ attempt: 1 });
+			expect(scheduled).toMatchObject({ attempt: 1, noReset: true });
 			expect(scheduled).not.toHaveProperty("maxAttempts");
 			expect(scheduled).not.toHaveProperty("nextTry");
 			const row = await prisma.thread.findUniqueOrThrow({ where: { id: t.id } });
@@ -278,7 +278,9 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			const row = await prisma.thread.findUniqueOrThrow({ where: { id: t.id } });
 			expect((await s.sessionOf(row)).limit?.nextTry).toBeUndefined();
 			const events = await threadRuns.allEvents(t.id);
-			expect(events.find((e) => e.kind === "resume_scheduled")).not.toHaveProperty("nextTry");
+			const scheduled = events.find((e) => e.kind === "resume_scheduled");
+			expect(scheduled).not.toHaveProperty("nextTry");
+			expect(scheduled).not.toHaveProperty("noReset");
 		});
 
 		it("a later transient error never schedules from an older limit's stored text, and clears the stale limit", async () => {
@@ -301,6 +303,23 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 				payload: { mode: "rate_limited" },
 			});
 			expect(wake?.at).toEqual(new Date(now.getTime() + 20_000));
+			const scheduled = (await threadRuns.allEvents(t.id)).find((e) => e.kind === "resume_scheduled");
+			expect(scheduled).not.toHaveProperty("noReset");
+		});
+
+		it("a backoff the provider named no time for says its time is only the next try", async () => {
+			const t = await thread({ error: "Rate limit exceeded" });
+			await say(t.id, [{ kind: "error", message: "Rate limit exceeded", failure: { mode: "rate_limited", attempt: 5 } }]);
+			const s = lifecycle();
+			await s.onSettled(t.id, { outcome: "failed", error: "Rate limit exceeded" });
+			const scheduled = (await threadRuns.allEvents(t.id)).find((e) => e.kind === "resume_scheduled");
+			expect(scheduled).toMatchObject({
+				at: new Date(s.now().getTime() + 240_000).toISOString(),
+				wakeKind: "limit",
+				attempt: 6,
+				mode: "rate_limited",
+				noReset: true,
+			});
 		});
 
 		it("with no time, retries every 30 minutes and is still trying after the twelfth", async () => {

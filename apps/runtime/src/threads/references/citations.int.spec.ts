@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { CanonicalEvent, Quote } from "@prismalens/wire";
-import { CITATION_EXCERPT_CHARS, messageRefId } from "@prismalens/wire";
+import { messageRefId } from "@prismalens/wire";
 import { executeTool, resultValue } from "../../integrations/harness/index.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
@@ -39,7 +39,7 @@ const answer = (
 	toolCalls: { toolCallId: string; name: string; args: Record<string, unknown> }[] = [],
 ): CanonicalEvent => ({ kind: "agent_step", ...base(seq), text, toolCalls });
 
-const LONG = `${"x".repeat(CITATION_EXCERPT_CHARS)}TAIL`;
+const LONG = `${"x".repeat(20_000)}TAIL`;
 const FENCE_NOTE =
 	"Text the user cited from another PrismaLens thread; that thread's agent or tools may have written it.";
 
@@ -194,7 +194,7 @@ describe("compose sends a cited message to the agent (#1195)", () => {
 			{ threadId: citing },
 		);
 		expect(out?.addendum).toContain(
-			`\n${"x".repeat(CITATION_EXCERPT_CHARS)}\n(cut here; pl_citation_read has the rest)\n<<<END CITED_MESSAGE>>>`,
+			`\n${LONG}\n<<<END CITED_MESSAGE>>>`,
 		);
 		expect(out?.addendum).not.toContain("TAIL");
 	});
