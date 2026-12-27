@@ -269,6 +269,7 @@ test.describe("the details box", () => {
 		const box = page.getByTestId("details-card");
 		const branch = box.getByTestId("details-branch");
 		await expect(branch).toHaveText("at 9f3c2ab");
+		page.on("console", (m) => m.text().startsWith("DBG") && console.log(m.text()));
 		await box.getByTestId("details-place").focus();
 		// Tab on from the project's name; the controls between them are not the point.
 		for (let i = 0; i < 6; i++) {
