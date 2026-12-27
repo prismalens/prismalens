@@ -12,7 +12,7 @@ import { useState } from "react";
 import { ToolMark } from "@/components/icons/tool-marks";
 import { ContextMenu, Menu } from "@/components/kit/Menu";
 import { Read } from "@/components/kit/Read";
-import { Hint } from "@/components/shared/Hint";
+import { Text } from "@/components/kit/Text";
 import { MutationError } from "@/components/shared/MutationError";
 import { Press } from "@/components/shared/Press";
 import { SettingGroup } from "@/components/shared/SettingRow";
@@ -216,16 +216,16 @@ function ScriptRow({
 					<span className="flex min-w-0 items-center gap-x-1.5 text-meta text-text-3 max-md:flex-wrap">
 						{when && (
 							<span
-								className="shrink-0 text-text-2"
+								className="min-w-0 break-words text-text-2 md:shrink-0"
 								data-testid="project-script-when"
 							>
 								{when}
 							</span>
 						)}
 						{folder && <span className={cn("min-w-10", WRAP)}>{folder}</span>}
-						<Hint label={command}>
-							<code className={cn("min-w-10 font-mono", WRAP)}>{command}</code>
-						</Hint>
+						<code className="flex min-w-10 font-mono">
+							<Text overflow="truncate">{command}</Text>
+						</code>
 					</span>
 				</span>
 				{s.inherited && (
