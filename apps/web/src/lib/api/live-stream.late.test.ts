@@ -3,11 +3,10 @@
 
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { applyChange, forgetStreamCursor } from "./live-stream";
-import { orpc } from "./orpc-client";
-import { noteReadCursor } from "./read-cursor";
+import { applyChange } from "./live-stream";
+import { homeReads, orpc } from "./orpc-client";
 
-beforeEach(forgetStreamCursor);
+beforeEach(homeReads.forget);
 
 /** A list read whose response carries `cursor`, answered when the test says. */
 function heldRead(qc: QueryClient, id: string, cursor: string) {
@@ -20,7 +19,7 @@ function heldRead(qc: QueryClient, id: string, cursor: string) {
 		calls++;
 		if (calls === 1) {
 			await gate;
-			noteReadCursor(cursor);
+			homeReads.noteReadCursor(cursor);
 		}
 		return [{ id, calls }];
 	});

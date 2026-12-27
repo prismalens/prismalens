@@ -50,7 +50,7 @@ export const queryClient: QueryClient = new QueryClient({
 			throwOnError: (error, query) =>
 				error instanceof ConnectionError &&
 				query.state.data === undefined &&
-				!hasConnected() &&
+				!hasConnected(queryClient) &&
 				queryClient.getQueryData(operatorQueryOptions().queryKey) === undefined,
 		},
 	},

@@ -7,6 +7,7 @@ import type {
 	ThreadRoots,
 } from "@prismalens/wire";
 import { interruptedAt, interruptedLabel } from "@prismalens/wire";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
@@ -201,6 +202,7 @@ export function DiskDock({
  * The composer keeps its draft; Retry now tries the stream at once.
  */
 export function ConnectionDock({ fixedAsOf }: { fixedAsOf?: number } = {}) {
+	const queryClient = useQueryClient();
 	const status = useStreamStatus();
 	const now = useNow(1_000);
 	const asOf = fixedAsOf ?? (now === null ? null : reconnectAsOf(status, now));
@@ -224,7 +226,10 @@ export function ConnectionDock({ fixedAsOf }: { fixedAsOf?: number } = {}) {
 				title="Your draft is kept."
 				detail={`As of ${formatClock(asOf)}`}
 				actions={
-					<StripAction onClick={reconnectNow} testId="connection-dock-retry">
+					<StripAction
+						onClick={() => reconnectNow(queryClient)}
+						testId="connection-dock-retry"
+					>
 						Retry now
 					</StripAction>
 				}

@@ -50,6 +50,8 @@ export interface LiveChannel {
  * context and Tailscale is often plain HTTP. Without BroadcastChannel each tab leads itself.
  */
 export function joinLiveChannel(opts: {
+	/** Added to the channel's name: each host elects its own leader. Home's is empty. */
+	scope?: string;
 	/** Holds the stream until `signal` aborts. */
 	lead(signal: AbortSignal): void;
 	/** A message the leader relayed. */
@@ -66,7 +68,7 @@ export function joinLiveChannel(opts: {
 		opts.lead(own.signal);
 		return { relay: () => {}, retry: opts.retry, stop: () => own.abort() };
 	}
-	const bc = new BroadcastChannel(CHANNEL);
+	const bc = new BroadcastChannel(CHANNEL + (opts.scope ?? ""));
 	const tabId = randomId();
 	let mine: Token | null = null;
 	let leading: AbortController | null = null;
@@ -75,6 +77,7 @@ export function joinLiveChannel(opts: {
 	const post = (m: Msg) => bc.postMessage(m);
 
 	const role = (r: "leader" | "follower") => {
+		if (opts.scope) return;
 		(globalThis as { __plLiveRole?: string }).__plLiveRole = r;
 	};
 	// A hidden tab's timers can fire a minute late: late means throttled, so wait one fresh window.

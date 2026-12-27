@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,6 +20,7 @@ export function ConnectionWordPopover({
 	word: Word;
 	trigger: ReactNode;
 }) {
+	const queryClient = useQueryClient();
 	return (
 		<Popover defaultOpen>
 			<PopoverTrigger asChild>{trigger}</PopoverTrigger>
@@ -32,7 +34,7 @@ export function ConnectionWordPopover({
 					<Button
 						variant="secondary"
 						className="min-h-11 self-start"
-						onClick={reconnectNow}
+						onClick={() => reconnectNow(queryClient)}
 					>
 						Retry now
 					</Button>

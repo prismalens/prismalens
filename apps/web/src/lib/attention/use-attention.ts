@@ -152,7 +152,7 @@ export function useReadAdvance(
 			)
 				.then((r) => {
 					// The change stream's hint re-reads the list, now or in its first connect's replay.
-					if (r.advanced && !hintComing())
+					if (r.advanced && !hintComing(queryClient))
 						void queryClient.invalidateQueries({
 							queryKey: orpc.attention.events.key(),
 						});
