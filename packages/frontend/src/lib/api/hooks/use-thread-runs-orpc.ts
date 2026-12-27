@@ -4,7 +4,11 @@
 "use client";
 
 import type { HarnessId } from "@prismalens/config/harness";
-import type { ThreadAsks, ThreadRunQuery } from "@prismalens/contracts";
+import type {
+	AskAnswer,
+	ThreadAsks,
+	ThreadRunQuery,
+} from "@prismalens/contracts";
 /**
  * Thread hooks using oRPC client
  *
@@ -20,6 +24,7 @@ import {
 } from "@tanstack/react-query";
 import { useRef } from "react";
 import { setAskError } from "@/lib/ask-errors";
+import { dropKept } from "@/lib/ask-kept";
 import { resolved } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { resumeFailed, resumeKey } from "@/lib/restart";
@@ -171,6 +176,7 @@ export function useAnswerAsk() {
 			setAskError(askId, getErrorMessage(e));
 			if (ctx?.before) client.setQueryData(asksKey, ctx.before);
 		},
+		onSuccess: (_, { askId }) => dropKept(askId),
 		onSettled: () => client.invalidateQueries({ queryKey: orpc.threads.key() }),
 	});
 }
@@ -181,6 +187,7 @@ const ANSWERED_HERE_MS = 60_000;
 export interface AnsweredHere {
 	threadId: string;
 	askId: string;
+	answer?: AskAnswer;
 }
 
 /**
@@ -193,7 +200,9 @@ export function useAnsweredHere(): readonly AnsweredHere[] {
 		select: (m) => ({
 			status: m.state.status,
 			at: m.state.submittedAt,
-			vars: m.state.variables as { id?: string; askId?: string } | undefined,
+			vars: m.state.variables as
+				| { id?: string; askId?: string; answer?: AskAnswer }
+				| undefined,
 		}),
 	});
 	const now = Date.now();
@@ -202,7 +211,13 @@ export function useAnsweredHere(): readonly AnsweredHere[] {
 		m.vars?.id &&
 		m.vars.askId &&
 		now - m.at < ANSWERED_HERE_MS
-			? [{ threadId: m.vars.id, askId: m.vars.askId }]
+			? [
+					{
+						threadId: m.vars.id,
+						askId: m.vars.askId,
+						...(m.vars.answer ? { answer: m.vars.answer } : {}),
+					},
+				]
 			: [],
 	);
 	// One array per set of asks, so a list built from it re-sorts only when it changes.

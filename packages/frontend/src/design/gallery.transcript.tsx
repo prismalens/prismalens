@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** Tool rows, child threads and context (#1101 cat 9-11): their states from fixtures. */
+import type { Allowance } from "@prismalens/contracts";
 import {
 	type CanonicalEvent,
 	callWork,
@@ -13,6 +14,7 @@ import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
 import { ArtifactCard } from "@/components/run/ArtifactCard";
 import type { RunStep } from "@/components/run/run-steps";
 import { StepCard } from "@/components/run/StepCard";
+import { AlwaysLine } from "@/components/thread/AlwaysLine";
 import { CitedInLine } from "@/components/thread/composer/citations";
 import { SubagentNode } from "@/components/thread/SubagentNode";
 import { SubagentPane } from "@/components/thread/SubagentPane";
@@ -743,11 +745,6 @@ const RESUME_CAUSES = [
 		cause: "skip",
 	},
 	{
-		id: "note-action-refused",
-		title: "PrismaLens wrote: action_refused",
-		cause: "action_refused",
-	},
-	{
 		id: "note-subagents-done",
 		title: "PrismaLens wrote: subagents_done",
 		cause: "subagents_done",
@@ -1122,6 +1119,28 @@ const shot = (
 	</Stage>
 );
 
+const allowed = (n: number, over: Partial<Allowance>): Allowance => ({
+	id: fixtureId(`always-${n}`),
+	kind: "command",
+	rule: "npm test",
+	label: "npm test",
+	place: { kind: "project", id: fixtureId("p"), name: "demo-shop" },
+	everywhere: false,
+	at: "2026-11-13T09:40:00Z",
+	...over,
+});
+
+const ALWAYS = [
+	allowed(1, {}),
+	allowed(2, {
+		kind: "exact",
+		label:
+			'node scripts/import-orders.mjs --from 2026-01-01 --to 2026-03-31 --region eu-central --dry-run | grep "skipped" | sort | uniq -c',
+		place: { kind: "thread", id: fixtureId("t"), name: "Orders import" },
+	}),
+	allowed(3, { kind: "site", label: "docs.stripe.com", everywhere: true }),
+];
+
 const GRID = "grid gap-4 md:grid-cols-2";
 
 const artifact = (html: string) => ({
@@ -1158,6 +1177,17 @@ export const transcriptGallery: GallerySection[] = [
 					onToggle={() => {}}
 				/>
 			</ol>
+		),
+	},
+	{
+		id: "always-lines",
+		title: "What Always allow holds: a project, a thread, every project",
+		render: () => (
+			<ul className="flex list-none flex-col gap-2 p-0">
+				{ALWAYS.map((a) => (
+					<AlwaysLine key={a.id} allowed={a} />
+				))}
+			</ul>
 		),
 	},
 	{
@@ -1807,7 +1837,8 @@ export const transcriptGallery: GallerySection[] = [
 
 	{
 		id: "question-outcomes",
-		title: "What became of a question: chosen, Other, superseded, not answered",
+		title:
+			"What became of a question: chosen, own words, skipped, superseded, not answered",
 		render: () => (
 			<div className={GRID}>
 				{shot({ id: "question-chosen", title: "You chose an option" }, [
@@ -1821,7 +1852,15 @@ export const transcriptGallery: GallerySection[] = [
 					{
 						kind: "choice",
 						key: "c2",
-						choice: "Other: use the replica in eu-west-1",
+						choice: "use the replica in eu-west-1",
+						own: true,
+					},
+				])}
+				{shot({ id: "question-skipped", title: "You skipped it" }, [
+					{
+						kind: "line",
+						key: "sk",
+						text: "You skipped: Which region first?",
 					},
 				])}
 				{shot({ id: "question-superseded", title: "Replaced by an edit" }, [

@@ -10,7 +10,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { FileText } from "lucide-react";
 import type { ReactNode } from "react";
-import { Clamp, estimateLines } from "@/components/kit/Clamp";
+import { Clamp } from "@/components/kit/Clamp";
 import { Hint } from "@/components/shared/Hint";
 import {
 	useCitedTurn,
@@ -18,6 +18,7 @@ import {
 } from "@/components/thread/composer/citations";
 import { chipView } from "@/components/thread/composer/editor/chip-kinds";
 import { chipData, fileChipData, placeReferences } from "@/lib/copy-chip";
+import { estimateLines } from "@/lib/estimate-lines";
 import { sizeWord } from "@/lib/evidence-files";
 import { OWN_LINES } from "@/lib/fold";
 import type { MessageSender } from "@/lib/sender";

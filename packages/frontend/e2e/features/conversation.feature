@@ -41,19 +41,19 @@ Feature: Messages and permissions
 
     Scenario: An ask waits for you: Approve
       Given a thread waits for approval
-      Then the transcript says "Asked for approval" where it was asked, and the card holds the answer
+      Then the card holds the ask, and the transcript does not repeat it
       And the card names "Write pl-ask-probe.txt"
       When I click "Allow once"
       Then the card reads "You approved it"
       And the ask leaves the dock
       And the thread completes
 
-    Scenario: An ask waits for you: Deny
+    Scenario: An ask waits for you: Decline
       Given a thread waits for approval
-      Then the transcript says "Asked for approval" where it was asked, and the card holds the answer
+      Then the card holds the ask, and the transcript does not repeat it
       And the card names "Write pl-ask-probe.txt"
-      When I click "Deny"
-      Then the card reads "You denied it"
+      When I click "Decline"
+      Then the card reads "You declined it"
       And the ask leaves the dock
       And the thread completes
 

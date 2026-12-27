@@ -196,7 +196,7 @@ test("B2: picking an editor opens the folder there; only the owner's pick become
 	await api(page, "/settings/thread-context", { method: "PUT", data: before });
 });
 
-test("B3: Add script stores a custom script before the detected ones, and Run stages it", async ({
+test("B3: Add script stores a custom script before the detected ones, and one press runs it", async ({
 	page,
 }) => {
 	await openThread(page, "kind");
@@ -219,10 +219,11 @@ test("B3: Add script stores a custom script before the detected ones, and Run st
 		.getByTestId("script-row")
 		.filter({ hasText: "pnpm db:seed" });
 	await expect(row).toHaveAttribute("data-runner", "custom");
-	await row.getByTestId("run-in-terminal").click();
-	await expect(page.locator("[data-testid=terminal-draft] input")).toHaveValue(
-		"pnpm db:seed",
-	);
+	const play = row.getByTestId("script-play");
+	await play.click();
+	// Its folder has no such script, so it ends at once, in a tab named after it.
+	await expect(page.getByRole("tab", { name: "seed" })).toBeVisible();
+	await expect(play).toHaveAttribute("data-is", "idle");
 	await shot(page, "03", "script-added");
 });
 
@@ -327,13 +328,14 @@ test("B6: a commit on the detached worktree shows its tip and offers a branch th
 	);
 	expect(branch.length).toBeLessThanOrEqual(50);
 	await openThread(page);
-	await expect(page.getByTestId("details-detached").first()).toHaveText(
-		`Run copy of main at ${repo?.tip?.slice(0, 7)}`,
+	await expect(page.getByTestId("details-branch").first()).toHaveText(
+		`at ${repo?.tip?.slice(0, 7)}`,
 	);
-	const action = page.getByTestId("details-git-action").first();
+	const action = page.getByTestId("details-git").first();
 	await expect(action).toHaveAttribute("data-action", "branchAndPush");
 	await expect(action).toHaveText("Create branch");
 	await action.click();
+	await page.getByTestId("menu-branchAndPush").click();
 	const dialog = page.getByRole("dialog");
 	await expect(dialog.getByLabel("Branch name")).toHaveValue(branch);
 	await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();

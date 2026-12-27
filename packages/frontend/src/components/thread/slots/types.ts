@@ -14,12 +14,12 @@ export interface SlotContext {
 	/** The run on screen; null before it starts. */
 	threadId: string | null;
 	live: boolean;
+	/** The details box is on screen with the Context row, so the meter below the message box is not. */
+	contextInBox?: boolean;
 	/** Open asks from the durable ask record, whether or not the run is live. */
 	asks: PendingAsk[];
 	/** Calls the run's mode approved or blocked without asking, newest first (#1101). */
 	decided?: AutoDecision[];
-	/** The agent's last words in the transcript, so a dock never repeats them (#1101). */
-	agentSaid?: string;
 	/** The waiting messages' heading says what holds them and offers Continue. */
 	lineHeld?: boolean;
 	/** What holds the thread's line, also when no message waits. */
@@ -42,12 +42,19 @@ export interface DockItem {
 	strip?: true;
 }
 
+/** The box's empty line while words go somewhere other than a message. */
+export interface Typing {
+	hint: string;
+}
+
 /** What one lane puts in a page's slots this render; absent or null shows nothing. */
 export interface LaneSlots {
 	dock?: (DockItem | null)[];
 	composerFooter?: ReactNode;
 	banner?: ReactNode;
 	interceptor?: SendInterceptor | null;
+	/** What typed words do while a card takes them; the box says it. */
+	typing?: Typing | null;
 }
 
 /** Each lane's slot file exports one hook of this shape; it may hold state. */

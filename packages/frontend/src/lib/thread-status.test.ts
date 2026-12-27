@@ -18,8 +18,29 @@ it.each<ThreadStatusInfo>([
 	{ status: "blocked", host: "disk_full" },
 	{ status: "limited", mode: "usage_limit" },
 ])("keeps $status when a leftover permission or question arrives", (info) => {
-	expect(statusWithAsks("run", info, [], [{ askId: "ask", kind: "permission" }])).toEqual(info);
-	expect(statusWithAsks("run", info, [], [{ askId: "ask", kind: "question" }])).toEqual(info);
+	const openedAt = "2026-11-12T10:00:00.000Z";
+	const later = "2026-11-12T10:00:01.000Z";
+	expect(statusWithAsks("run", info, [], [{ askId: "ask", kind: "permission", openedAt }], undefined, later)).toEqual(info);
+	expect(statusWithAsks("run", info, [], [{ askId: "ask", kind: "question", openedAt }], undefined, later)).toEqual(info);
+});
+
+it("waits on an ask that opened after the list last read its thread, whatever that read said", () => {
+	const read = "2026-11-12T10:00:00.000Z";
+	const ask = { askId: "ask", kind: "permission" as const, openedAt: "2026-11-12T10:00:05.000Z" };
+	expect(statusWithAsks("run", { status: "done" }, [], [ask], undefined, read)).toEqual({ status: "approval" });
+});
+
+describe("statusWithAsks after this device answered an ask", () => {
+	const answered = [{ threadId: "run", askId: "first" }];
+
+	it("works again while the server still names the answered ask", () => {
+		expect(statusWithAsks("run", { status: "approval" }, answered, [], "first")).toEqual({ status: "working" });
+	});
+
+	it("keeps asking when the server names a new ask the list has not brought yet", () => {
+		expect(statusWithAsks("run", { status: "approval" }, answered, [], "second")).toEqual({ status: "approval" });
+		expect(statusWithAsks("run", { status: "question" }, answered, [], "second")).toEqual({ status: "question" });
+	});
 });
 
 describe("waitingLine (#1101 category 2)", () => {

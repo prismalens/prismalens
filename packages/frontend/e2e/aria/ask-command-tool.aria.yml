@@ -1,0 +1,7 @@
+- text: A PrismaLens tool's call
+- region "Codex asks":
+  - paragraph: "Merge PR #7"
+  - button "Fold for now"
+  - code: "{\"action\":\"merge\",\"method\":\"squash\",\"baseRef\":\"main\"}"
+  - button "Decline"
+  - button "Approve"

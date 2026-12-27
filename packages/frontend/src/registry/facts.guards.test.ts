@@ -8,7 +8,14 @@ import {
 	refsResolve,
 } from "@prismalens/registry";
 import { describe, expect, it } from "vitest";
-import { factsData, factsTests, factsWhy, factsWords, owedProblems } from "./guards";
+import {
+	factsData,
+	factsTests,
+	factsWhy,
+	factsWords,
+	owedProblems,
+	partsAnswered,
+} from "./guards";
 import { fingerprint, type OwedRow, owedRowProblems, parseOwed } from "./owed";
 import manifestText from "./registry.manifest.json?raw";
 
@@ -152,6 +159,38 @@ describe("the four fact fields on surface, area and block entries", () => {
 	it("parses owed rows, skipping comments", () => {
 		expect(parseOwed("# kind\tid\tprint\tfields\nsurface\tthread.row\tabc\tdata,why\n")).toEqual([
 			{ kind: "surface", id: "thread.row", print: "abc", fields: new Set(["data", "why"]) },
+		]);
+	});
+});
+
+describe("the parts of a surface", () => {
+	const reach = {
+		hover: "Its whole name",
+		press: "Opens it",
+		menu: "Open, Copy",
+		drag: "Nothing: it is a control",
+		keys: "Tab, Enter",
+		touch: "Tap",
+	};
+	const check = (parts: Record<string, unknown>) =>
+		partsAnswered.check(ctx([surface("new.card", { parts })]));
+
+	it("pass when each state is drawn and each way in is answered", () => {
+		expect(check({ name: { states: { on: "help" }, reach } })).toEqual([]);
+	});
+
+	it("fail on a state with no case, a way in with no answer, a bare Nothing and a part with no state", () => {
+		const { touch: _touch, ...untouched } = reach;
+		expect(
+			check({
+				name: { states: { on: "never-drawn" }, reach: untouched },
+				mark: { states: {}, reach: { ...reach, drag: "Nothing." } },
+			}),
+		).toEqual([
+			'surface "new.card" part "name" state "on" names "never-drawn", which the gallery does not draw',
+			'surface "new.card" part "name" does not say what touch does',
+			'surface "new.card" part "mark" has no state',
+			'surface "new.card" part "mark" says drag does nothing, without why',
 		]);
 	});
 });

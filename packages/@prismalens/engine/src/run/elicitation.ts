@@ -2,17 +2,20 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * ACP form elicitation ↔ PendingAsk (#1024). A form whose fields are all 2..4-option
- * selects is a `question` ask; another flat primitive form is an `input` ask; any
- * other form is declined, since nobody could answer it faithfully.
+ * ACP form elicitation ↔ PendingAsk (#1024). A form whose fields are all selects is a
+ * `question` ask; another flat primitive form is an `input` ask; any other form is
+ * declined, since nobody could answer it faithfully.
  */
 import {
+	ASK_OPTIONS_MAX,
 	type AskAnswer,
 	type AskQuestion,
 	type ElicitField,
 	type ElicitForm,
 	ElicitFormSchema,
+	isOwnAnswerOption,
 } from "@prismalens/contracts/schemas";
+import type { HeldOutcome } from "./permission.js";
 
 /** The `elicitation/create` params PrismaLens reads; url mode is not declared (#1024). */
 export interface ElicitationParams {
@@ -36,7 +39,37 @@ interface SelectOption {
 	preview?: string;
 }
 
+/** The text field an agent adds beside a question's choices for an answer in the person's own words. */
+interface OwnAnswer {
+	key: string;
+	/** The choice that stands for "see my words", sent with them where the agent has one. */
+	option?: string;
+}
+
 const CUSTOM_SUFFIX = "_custom";
+/** codex-acp's option beside a note field (USER_INPUT_OTHER_OPTION). */
+const CODEX_OWN_ANSWER = "None of the above";
+
+const codexMeta = (field: Record<string, unknown>) =>
+	(field._meta as { codex?: { questionId?: unknown } } | undefined)?.codex;
+
+/** Each question's own-answer field, by the question's key. */
+function ownAnswers(params: ElicitationParams): Map<string, OwnAnswer> {
+	const props = params.requestedSchema?.properties ?? {};
+	const found = new Map<string, OwnAnswer>();
+	for (const [key, field] of Object.entries(props)) {
+		if (field?.type !== "string" || field.oneOf || field.enum) continue;
+		const codex = codexMeta(field)?.questionId;
+		if (typeof codex === "string" && props[codex])
+			found.set(codex, { key, option: CODEX_OWN_ANSWER });
+		else if (
+			key.endsWith(CUSTOM_SUFFIX) &&
+			props[key.slice(0, -CUSTOM_SUFFIX.length)]
+		)
+			found.set(key.slice(0, -CUSTOM_SUFFIX.length), { key });
+	}
+	return found;
+}
 
 function str(v: unknown): string | undefined {
 	return typeof v === "string" && v.trim() ? v : undefined;
@@ -113,27 +146,41 @@ function selects(params: ElicitationParams) {
 		options: SelectOption[];
 		field: Record<string, unknown>;
 	}[] = [];
-	const customs = new Set<string>();
+	const own = ownAnswers(params);
+	const ownKeys = new Set([...own.values()].map((o) => o.key));
 	for (const [key, field] of Object.entries(props)) {
+		if (ownKeys.has(key)) continue;
 		const s = select(field);
-		if (s) fields.push({ key, ...s, field });
-		else if (
-			field.type === "string" &&
-			key.endsWith(CUSTOM_SUFFIX) &&
-			props[key.slice(0, -CUSTOM_SUFFIX.length)]
-		)
-			customs.add(key.slice(0, -CUSTOM_SUFFIX.length));
-		else return null;
+		if (!s) return null;
+		// Beside a field for the person's own words, a choice called "Other" says nothing.
+		const real = own.has(key)
+			? s.options.filter(
+					(o) =>
+						o.value !== own.get(key)?.option && !isOwnAnswerOption(o.label),
+				)
+			: s.options;
+		fields.push({
+			key,
+			multi: s.multi,
+			options: real.length ? real : s.options,
+			field,
+		});
 	}
-	return { fields, customs };
+	return { fields, own };
 }
+
+/** The question a field asks: codex-acp puts it in the title, the others in the description. */
+const promptOf = (field: Record<string, unknown>): string | undefined =>
+	codexMeta(field)
+		? (str(field.title) ?? str(field.description))
+		: str(field.description);
 
 /** What PrismaLens asks the user for an elicitation; null declines it. */
 export function elicitationAsk(
 	params: ElicitationParams,
 ): ElicitationAsk | null {
 	if (params.mode !== undefined && params.mode !== "form") return null;
-	const title = str(params.message) ?? "The agent has a question";
+	const message = str(params.message) ?? "The agent has a question";
 	// An agent's `required` that is not a list of names declines the form, never throws.
 	const requiredList: unknown = params.requestedSchema?.required;
 	if (
@@ -150,33 +197,42 @@ export function elicitationAsk(
 		s &&
 		s.fields.length >= 1 &&
 		s.fields.length <= 4 &&
-		s.fields.every((f) => f.options.length >= 2 && f.options.length <= 4)
+		s.fields.every(
+			(f) => f.options.length >= 1 && f.options.length <= ASK_OPTIONS_MAX,
+		)
 	) {
 		const single = s.fields.length === 1;
+		const questions = s.fields.map((f) => {
+			const codex = !!codexMeta(f.field);
+			const header = str(codex ? f.field.description : f.field.title)?.slice(
+				0,
+				40,
+			);
+			// An agent's own question can come under a message that says only "Questions".
+			const asked =
+				s.own.has(f.key) || codex || !single ? promptOf(f.field) : undefined;
+			return {
+				id: f.key.slice(0, 100),
+				prompt: asked ?? (single ? message : (str(f.field.title) ?? message)),
+				...(header ? { header } : {}),
+				multiSelect: f.multi,
+				allowOther: s.own.has(f.key),
+				// codex-acp lists every question as required and still takes one left open.
+				required: required.has(f.key) && !codex,
+				options: f.options.map((o) => ({
+					id: o.value.slice(0, 100),
+					label: o.label.slice(0, 200),
+					...(o.description
+						? { description: o.description.slice(0, 1000) }
+						: {}),
+					...(o.preview ? { preview: o.preview } : {}),
+				})),
+			};
+		});
 		return {
 			kind: "question",
-			title,
-			questions: s.fields.map((f) => {
-				const header = str(f.field.title)?.slice(0, 40);
-				return {
-					id: f.key.slice(0, 100),
-					prompt: single
-						? title
-						: (str(f.field.description) ?? str(f.field.title) ?? title),
-					...(header ? { header } : {}),
-					multiSelect: f.multi,
-					allowOther: s.customs.has(f.key),
-					required: required.has(f.key),
-					options: f.options.map((o) => ({
-						id: o.value.slice(0, 100),
-						label: o.label.slice(0, 200),
-						...(o.description
-							? { description: o.description.slice(0, 1000) }
-							: {}),
-						...(o.preview ? { preview: o.preview } : {}),
-					})),
-				};
-			}),
+			title: single || s.own.size ? (questions[0]?.prompt ?? message) : message,
+			questions,
 		};
 	}
 	const form = ElicitFormSchema.safeParse({
@@ -188,18 +244,20 @@ export function elicitationAsk(
 	});
 	if (!form.success || Object.keys(form.data.properties).length === 0)
 		return null;
-	return { kind: "input", title, schema: form.data };
+	return { kind: "input", title: message, schema: form.data };
 }
 
-/** The `accept` content for an answer; null when the answer does not fit the ask, so it is declined. */
+/** The `accept` content for an answer to `form`; null when the answer does not fit the ask, so it is declined. */
 export function elicitationContent(
 	ask: ElicitationAsk,
 	answer: AskAnswer,
+	form: ElicitationParams = {},
 ): Record<string, string | number | boolean | string[]> | null {
 	if (ask.kind === "question" && answer.kind === "question") {
 		const byId = new Map(ask.questions.map((q) => [q.id, q]));
 		if (Object.keys(answer.answers).some((id) => !byId.has(id))) return null;
 		const content: Record<string, string | string[]> = {};
+		const own = ownAnswers(form);
 		for (const q of ask.questions) {
 			const a = answer.answers[q.id];
 			if (!a) {
@@ -213,7 +271,13 @@ export function elicitationContent(
 			if (a.options.length === 0 && !a.other) return null;
 			if (q.multiSelect) content[q.id] = [...a.options];
 			else if (a.options[0]) content[q.id] = a.options[0];
-			if (a.other) content[`${q.id}${CUSTOM_SUFFIX}`] = a.other;
+			if (a.other) {
+				const { key, option } = own.get(q.id) ?? {
+					key: `${q.id}${CUSTOM_SUFFIX}`,
+				};
+				if (option && !content[q.id]) content[q.id] = option;
+				content[key] = a.other;
+			}
 		}
 		return content;
 	}
@@ -233,6 +297,29 @@ export function elicitationContent(
 		return content;
 	}
 	return null;
+}
+
+/**
+ * What the agent hears. An agent's own question left unanswered goes back as an answer with
+ * nothing in it: OpenCode ends the turn on a decline. A tool server's form stays declined.
+ */
+export function elicitationReply(
+	ask: ElicitationAsk,
+	closed: HeldOutcome,
+	form: ElicitationParams,
+): { action: "accept" | "decline" | "cancel"; content?: object } {
+	if (closed.outcome === "stopped" || closed.outcome === "restarted")
+		return { action: "cancel" };
+	if ("answer" in closed && closed.outcome === "answered") {
+		const content = elicitationContent(ask, closed.answer, form);
+		if (content) return { action: "accept", content };
+	}
+	const leftOpen =
+		closed.outcome !== "unattended" &&
+		ask.kind === "question" &&
+		ask.questions.some((q) => q.allowOther) &&
+		!ask.questions.some((q) => q.required);
+	return leftOpen ? { action: "accept", content: {} } : { action: "decline" };
 }
 
 /** What settles an elicitation: a decline, or an answer the whole form takes (#1024). */

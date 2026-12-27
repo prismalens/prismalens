@@ -1,24 +1,13 @@
 - text: Create PR
 - region "Details":
-  - region "Workspace":
-    - heading "Workspace" [level=3]
-    - button "Choose what shows"
-    - button "Open in Files"
+  - region "Project":
+    - note: orders
+    - button "Create PR, and more Git steps"
+    - button "Open in VS Code"
     - button "Open with"
-    - button "Move Workspace"
     - text: acme/orders
-  - region "Code":
-    - heading "Code" [level=3]
-    - button "More Git actions"
-    - button "Move Code"
-    - text: fix/orders-index
-    - 'button "Push: Nothing to push" [disabled]'
-    - text: No changes
-    - 'button "Commit: Nothing to commit" [disabled]'
-    - text: No pull request
-    - button "Create PR"
-  - region "Agents":
-    - heading "Agents" [level=3]
-    - button "Move Agents"
-    - text: No context yet No usage yet No plan limits No schedule No sub-agents
+    - note "fix/orders-index. Its own worktree"
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
   - status

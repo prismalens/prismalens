@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** Longer than this, a pair may wrap: a narrow card must never cut a command off. */
-const PAIR_MAX = 28;
+import type { ReactNode } from "react";
+import { type Paint, shellLang, usePaint } from "@/lib/highlight";
+import { useMode } from "@/lib/providers/theme-provider";
+import { cn } from "@/lib/utils";
 
 /** `-n prod` and `--since 2h`: a flag and its short value, never split across lines. */
 export function commandPairs(text: string): { at: number; text: string }[] {
@@ -24,18 +26,59 @@ export function commandPairs(text: string): { at: number; text: string }[] {
 	return out;
 }
 
+/** `text` from one place to another, in the colours that fall there. */
+export function painted(
+	text: string,
+	paint: readonly Paint[] | null,
+	from = 0,
+	to = text.length,
+): ReactNode {
+	if (!paint) return text.slice(from, to);
+	const out: ReactNode[] = [];
+	let at = from;
+	for (const p of paint) {
+		if (p.to <= at) continue;
+		if (p.from >= to) break;
+		const start = Math.max(p.from, at);
+		if (start > at) out.push(text.slice(at, start));
+		const stop = Math.min(p.to, to);
+		out.push(
+			<span key={start} style={{ color: p.color }}>
+				{text.slice(start, stop)}
+			</span>,
+		);
+		at = stop;
+	}
+	if (at < to) out.push(text.slice(at, to));
+	return out;
+}
+
 /**
- * A shell command that wraps only at spaces between flag-value pairs (#1101); it copies
- * as written, since each pair keeps its own space.
+ * A command in its language's colours, wherever one is shown. Colour is all that arrives late, so
+ * nothing moves. It wraps between flag-value pairs (#1101) and copies as written.
  */
-export function CommandText({ text }: { text: string }) {
-	return commandPairs(text).map((p) =>
-		/\S\s\S/.test(p.text) && p.text.length <= PAIR_MAX ? (
-			<span key={p.at} className="whitespace-nowrap">
-				{p.text}
-			</span>
-		) : (
-			p.text
-		),
-	);
+export function CommandText({
+	text,
+	lang = shellLang(text),
+	from = 0,
+	to = text.length,
+}: {
+	text: string;
+	/** Null leaves it plain: a path, or a call that is no command. */
+	lang?: string | null;
+	/** Only this part of it, coloured as it is in the whole. */
+	from?: number;
+	to?: number;
+}) {
+	const paint = usePaint(text, lang ? { lang } : {}, useMode());
+	return commandPairs(text.slice(from, to)).map((p) => (
+		<span
+			key={p.at}
+			className={cn(
+				/\S\s\S/.test(p.text) && "inline-block max-w-full whitespace-pre-wrap",
+			)}
+		>
+			{painted(text, paint, from + p.at, from + p.at + p.text.length)}
+		</span>
+	));
 }

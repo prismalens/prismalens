@@ -6,7 +6,7 @@ import type { MenuEntry } from "@/components/kit/Menu";
 import { entryOf, runAction } from "@/components/kit/registry";
 import type { DetailsCtx } from "./details.actions";
 import "./details.actions";
-import "./details.surface";
+import "../box/details.surface";
 
 type Row = Exclude<MenuEntry, { separator: true }>;
 const row = (e: MenuEntry | null): Row | null =>

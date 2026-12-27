@@ -47,8 +47,9 @@ import { ThreadPage } from "./ThreadPage";
 
 vi.mock("./panel/use-details-card", { spy: true });
 
-/** The page's transcript edit and its rewind dialog's handback, as the page wired them. */
 import type { ThreadPanelProps } from "./panel/ThreadPanel";
+/** The page's transcript edit and its rewind dialog's handback, as the page wired them. */
+import type { Typing } from "./slots/types";
 import type { MessageEditing } from "./use-message-edit";
 
 const rewindState = vi.hoisted(() => ({
@@ -163,6 +164,7 @@ const slotState = vi.hoisted(() => ({
 		composerFooter: null as ReactNode,
 		banner: null as ReactNode,
 		interceptors: [] as SendInterceptor[],
+		typing: null as Typing | null,
 	},
 }));
 
@@ -268,6 +270,9 @@ vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
 }));
 
 // 3d891b694: the header reads who answered from the answer calls.
+vi.mock("@/lib/api/hooks/use-allowances-orpc", () => ({
+	useAllowances: () => ({ data: undefined }),
+}));
 vi.mock("@/lib/api/hooks/use-previews-orpc", () => ({
 	usePreview: () => h.previewOn,
 }));
@@ -726,6 +731,42 @@ it("shows a listed permission before its transcript event and drops it on a tran
 	expect(status()).toBe("working");
 });
 
+it("names what you approved, and no model, in the line an answered ask leaves", async () => {
+	const askId = "00000000-0000-4000-8000-0000000000c1";
+	finished();
+	h.realTranscript = true;
+	Object.assign(invState, {
+		asks: [
+			{
+				askId,
+				title: "git log",
+				detail: "git log",
+				input: null,
+				server: null,
+				at: "2026-10-11T16:01:00.000Z",
+				clamped: false,
+				state: "approved",
+			},
+		],
+	});
+	invState.events = [
+		{
+			kind: "permission_ask",
+			askId,
+			title: "git log",
+			toolKind: "execute",
+			options: [],
+			runId: "inv-1",
+			branchId: "run",
+			path: [],
+			seq: 1,
+			ts: "2026-10-11T16:01:00.000Z",
+		} as unknown as CanonicalEvent,
+	];
+	await render();
+	expect(q("transcript-ask")?.textContent).toBe("You approved git log");
+});
+
 describe("typing while an ask is on the page", () => {
 	const ASK = "00000000-0000-4000-8000-0000000000b1";
 	const waits = (
@@ -1011,23 +1052,28 @@ describe("typing while an ask is on the page", () => {
 		answer: { kind: "permission", decision: "deny", reason },
 	});
 
-	it("the card's Decline takes the words in the box with it, and empties the box", async () => {
-		waits();
-		docked();
-		await render();
-		expect(q("ask-dock-words")).toBeNull();
-		await write("use pnpm");
-		expect(q("ask-dock-words")?.textContent).toBe(
-			"Decline also sends your words, as the next message.",
-		);
-		await act(async () => q("ask-dock-deny")?.click());
+	it.each([
+		["off", false],
+		["on", true],
+	])(
+		"the card's Decline takes the words in the box with it, and empties the box, with the queue's preview %s",
+		async (_state, on) => {
+			h.previewOn = on;
+			waits();
+			docked();
+			await render();
+			expect(q("ask-dock-deny")?.textContent).toBe("Decline");
+			await write("use pnpm");
+			expect(q("ask-dock-deny")?.textContent).toBe("Decline with reason");
+			await act(async () => q("ask-dock-deny")?.click());
 
-		expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
-			declined("use pnpm"),
-		]);
-		expect(sendMessage).not.toHaveBeenCalled();
-		expect(box()).toBe("");
-	});
+			expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
+				declined("use pnpm"),
+			]);
+			expect(sendMessage).not.toHaveBeenCalled();
+			expect(box()).toBe("");
+		},
+	);
 
 	it("Alt+N takes the words with it too, and a PrismaLens tool hears them as the reason", async () => {
 		waits({
@@ -1036,9 +1082,7 @@ describe("typing while an ask is on the page", () => {
 		docked();
 		await render();
 		await write("wait for the review");
-		expect(q("ask-dock-words")?.textContent).toBe(
-			"Decline sends your words as the reason.",
-		);
+		expect(q("ask-dock-deny")?.textContent).toBe("Decline with reason");
 		await act(async () => {
 			window.dispatchEvent(
 				new KeyboardEvent("keydown", {
@@ -1054,6 +1098,67 @@ describe("typing while an ask is on the page", () => {
 		]);
 		expect(box()).toBe("");
 	});
+
+	it.each([
+		["while the agent is live has no Send of its own", false],
+		["after the run ended names its Send for the answer", true],
+	])(
+		"with the queue's preview on, a box holding a question's own answer %s, and never offers the queue",
+		async (_case, ended) => {
+			h.previewOn = true;
+			const askId = `own-answer-${ended}`;
+			if (ended) finished();
+			// A PrismaLens tool's ask still takes its answer once the run has ended.
+			waits({
+				kind: "question",
+				source: { kind: "tool", tool: "pl_ask_user", requestId: askId },
+			});
+			Object.assign(
+				(invState as unknown as { openAsks: PendingAsk[] }).openAsks[0] ?? {},
+				{
+					askId,
+					questions: [
+						{
+							id: "q0",
+							prompt: "npm test",
+							multiSelect: false,
+							allowOther: true,
+							options: [{ id: "a", label: "Unit" }],
+						},
+					],
+				},
+			);
+			docked();
+			// What the composer's slot hands the page while the question on screen takes words.
+			slotState.slots.typing = { hint: "Type your own answer" };
+			onTestFinished(() => {
+				slotState.slots.typing = null;
+			});
+			await render();
+			expect(
+				q("composer-input")
+					?.querySelector("[data-placeholder]")
+					?.getAttribute("data-placeholder"),
+			).toBe("Type your own answer");
+			await write("the replica");
+			expect(q("composer-send")?.getAttribute("aria-label") ?? null).toBe(
+				ended ? "Send answer" : null,
+			);
+			expect(q("composer-note")?.textContent ?? "").toBe("");
+			await act(async () => q("ask-dock-submit")?.click());
+			expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
+				{
+					id: "inv-1",
+					askId,
+					answer: {
+						kind: "question",
+						answers: { q0: { options: [], other: "the replica" } },
+					},
+				},
+			]);
+			expect(sendMessage).not.toHaveBeenCalled();
+		},
+	);
 
 	it("keeps the words when the card's Decline does not go through", async () => {
 		h.answer.mockRejectedValue(new Error("offline"));
@@ -1133,7 +1238,7 @@ describe("typing while an ask is on the page", () => {
 				getEditor(q("composer-input") as HTMLElement).getJSON();
 			const before = draft();
 			expect(JSON.stringify(before)).toContain('"type":"chip"');
-			expect(q("ask-dock-words")).toBeNull();
+			expect(q("ask-dock-deny")?.textContent).toBe("Decline");
 			await act(async () => q("ask-dock-deny")?.click());
 
 			expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
@@ -1152,7 +1257,7 @@ describe("typing while an ask is on the page", () => {
 		docked();
 		await render();
 		await write("/btw what is left");
-		expect(q("ask-dock-words")).toBeNull();
+		expect(q("ask-dock-deny")?.textContent).toBe("Decline");
 		await act(async () => q("ask-dock-deny")?.click());
 
 		expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
@@ -1166,24 +1271,20 @@ describe("typing while an ask is on the page", () => {
 	});
 
 	it.each([
-		["an agent's ask", undefined, "Type to decline and send a message"],
+		["an agent's ask", undefined],
 		[
 			"a PrismaLens tool's ask",
 			{ kind: "tool", tool: "pl_pr_finish", requestId: "merge-1" } as const,
-			"Type to decline with a reason",
 		],
-	])(
-		"the empty box says what typing does to %s",
-		async (_name, source, hint) => {
-			waits(source ? { source } : {});
-			await render();
-			expect(
-				q("composer-input")
-					?.querySelector("[data-placeholder]")
-					?.getAttribute("data-placeholder"),
-			).toBe(hint);
-		},
-	);
+	])("the empty box says what typing does to %s", async (_name, source) => {
+		waits(source ? { source } : {});
+		await render();
+		expect(
+			q("composer-input")
+				?.querySelector("[data-placeholder]")
+				?.getAttribute("data-placeholder"),
+		).toBe("Type to decline with a reason");
+	});
 
 	it("keeps the words in the box when the decline failed for another reason", async () => {
 		h.answer.mockRejectedValue(new Error("offline"));

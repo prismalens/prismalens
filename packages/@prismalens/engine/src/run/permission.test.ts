@@ -476,6 +476,36 @@ describe("levelPolicy", () => {
 		signal: new AbortController().signal,
 	};
 
+	it("an allowed operation runs with no card and names the allowance that answered", async () => {
+		const card = vi.fn();
+		const policy = levelPolicy(
+			"supervised",
+			{ policy: card },
+			{
+				allowed: {
+					cwd: "/work",
+					now: () => [{ id: "r7", kind: "command", rule: "pnpm test" }],
+				},
+			},
+		);
+		const run = (command: string) =>
+			policy(
+				{
+					toolCall: { kind: "execute", title: "Bash", rawInput: { command } },
+					options: [{ optionId: "once", kind: "allow_once" }],
+				},
+				{ ...ctx },
+			);
+		expect(await run("pnpm test")).toEqual({
+			allow: true,
+			optionId: "once",
+			outcome: "allowed",
+			allowanceId: "r7",
+		});
+		await run("pnpm build");
+		expect(card).toHaveBeenCalledTimes(1);
+	});
+
 	const levels = [
 		"supervised",
 		"auto-edits",
@@ -1140,17 +1170,43 @@ describe("AskChannel answers (#1024)", () => {
 		channel.close();
 	});
 
-	it("a deny with a reason returns the reason for the host to queue", async () => {
+	it.each([
+		["one refusal", options, "once"],
+		["a standing refusal", [{ optionId: "reject", kind: "reject_always" }], "always"],
+	] as const)("a deny's reason goes to the run with %s", async (_case, offered, scope) => {
 		const channel = createAskChannel({ timeoutMs: 5000 });
 		const p = channel.policy(
-			{ options },
+			{ options: [...offered] },
+			{ askId: "a", signal: new AbortController().signal },
+		);
+		expect(channel.answer("a", { ...DENY, scope, reason: "use staging" })).toEqual({
+			outcome: "denied",
+		});
+		expect(await p).toEqual({
+			allow: false,
+			optionId: "reject",
+			outcome: "denied",
+			why: "you denied it",
+			reason: "use staging",
+		});
+	});
+
+	it("a deny's reason for a sub-agent's ask goes back to the host to queue", async () => {
+		const channel = createAskChannel({ timeoutMs: 5000 });
+		const p = channel.policy(
+			{ options, sessionId: "child-1" },
 			{ askId: "a", signal: new AbortController().signal },
 		);
 		expect(channel.answer("a", { ...DENY, reason: "use staging" })).toEqual({
 			outcome: "denied",
 			reason: "use staging",
 		});
-		expect(await p).toMatchObject({ allow: false, optionId: "reject" });
+		expect(await p).toEqual({
+			allow: false,
+			optionId: "reject",
+			outcome: "denied",
+			why: "you denied it",
+		});
 	});
 
 	it("a held question settles on an answer it accepts, and refuses one it does not", async () => {

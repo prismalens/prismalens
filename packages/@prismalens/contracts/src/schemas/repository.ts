@@ -276,7 +276,7 @@ export const SetRepositoryCredentialSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 
-/** A script the project stores (#1176): one line a terminal stages, never run without the user's Enter. */
+/** A script the project stores (#1176): one line, run in a terminal by a person's press and never by an agent. */
 export const ProjectScriptInputSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		name: z.string().trim().min(1).max(PROJECT_SCRIPT_NAME_MAX),

@@ -75,7 +75,7 @@ import { ProjectSettingsService } from "../repositories/project-settings.service
 import { shownFullName } from "../repositories/serialize-repository.js";
 import { AttachmentsService } from "../thread-runs/attachments.service.js";
 import { workspaceCommits } from "../thread-runs/branch-commits.js";
-import { workspaceGitState } from "../thread-runs/git-state.js";
+import { newsOf, workspaceGitState } from "../thread-runs/git-state.js";
 import { workspaceBranches } from "../thread-runs/remote-heads.js";
 import { threadSubject } from "../thread-runs/run-scope.js";
 import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
@@ -266,6 +266,8 @@ export const LISTED = {
 	deleteAt: null,
 	OR: [{ role: null }, { role: { not: SIDE_QUESTION } }],
 };
+
+type WaitingAsk = { askId: string; kind: AskKind; title: string };
 
 @Injectable()
 export class ThreadsService {
@@ -887,11 +889,15 @@ export class ThreadsService {
 						RunWorkspaceSchema.safeParse(safeParseJsonObject(t.row.workspace))
 							.data ?? null;
 					const live = t.section !== "settled" && !t.row.archivedAt;
-					const [branches, git, commits] = await Promise.all([
+					const [branches, state, commits] = await Promise.all([
 						workspaceBranches(ws, { folder: live }),
 						live ? workspaceGitState(ws) : null,
 						live ? workspaceCommits(ws) : null,
 					]);
+					const git =
+						state?.state === "gone"
+							? newsOf(state, await this.pullRequests.stored(t.id))
+							: state;
 					const branch = branches.find((b) => b !== null) ?? null;
 					return [t.id, { branch, git, commits }] as const;
 				}),
@@ -1189,10 +1195,8 @@ export class ThreadsService {
 	}
 
 	/** Each thread's newest waiting ask, from its ask events, legacy and new (#1024). */
-	private async waitingAsks(
-		ids: string[],
-	): Promise<Map<string, { kind: AskKind; title: string }>> {
-		const out = new Map<string, { kind: AskKind; title: string }>();
+	private async waitingAsks(ids: string[]): Promise<Map<string, WaitingAsk>> {
+		const out = new Map<string, WaitingAsk>();
 		if (ids.length === 0) return out;
 		const rows = await this.prisma.threadEvent.findMany({
 			where: {
@@ -1216,7 +1220,12 @@ export class ThreadsService {
 		}
 		for (const [id, events] of byThread) {
 			const newest = pendingAsks(id, events).at(-1);
-			if (newest) out.set(id, { kind: newest.kind, title: newest.title });
+			if (newest)
+				out.set(id, {
+					askId: newest.askId,
+					kind: newest.kind,
+					title: newest.title,
+				});
 		}
 		return out;
 	}

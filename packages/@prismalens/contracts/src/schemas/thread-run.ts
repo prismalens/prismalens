@@ -13,6 +13,7 @@ import {
 	ASK_CLOSED_OUTCOMES,
 	ASK_WHYS,
 	AskAnswerSchema,
+	AskFactsShape,
 	AskPermissionOptionSchema,
 	AskSourceSchema,
 	PERMISSION_ASK_OUTCOMES,
@@ -1346,6 +1347,7 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			options: z.array(AskPermissionOptionSchema).max(8).optional(),
 			/** Why the run asked instead of answering by its level (#1193). */
 			why: z.enum(ASK_WHYS).optional(),
+			...AskFactsShape,
 			/** Who asked: absent is the main agent; a sub-agent's ask names its session (#1025). */
 			source: AskSourceSchema.optional(),
 		}),
@@ -1373,6 +1375,10 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			...StreamBaseShape,
 			askId: z.string().uuid(),
 			outcome: z.enum(PERMISSION_ASK_OUTCOMES),
+			/** The person's words for a no, as they typed them. */
+			reason: z.string().optional(),
+			/** The Always allow that answered it, by its id in Settings. */
+			allowanceId: z.string().optional(),
 			/** On an ask the level answered, which never showed a card: what it was. */
 			title: z.string().optional(),
 			toolKind: z.string().nullable().optional(),

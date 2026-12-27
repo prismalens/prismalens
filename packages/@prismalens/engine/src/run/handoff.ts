@@ -265,7 +265,9 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 		if (e.kind === "permission_ask")
 			asks.set(e.askId, e.detail ? `${e.title} (${e.detail})` : e.title);
 		else if (e.kind === "permission_answer" && e.outcome === "denied")
-			denials.push(asks.get(e.askId) ?? e.title ?? "a tool call");
+			denials.push(
+				`${asks.get(e.askId) ?? e.title ?? "a tool call"}${e.reason ? `. Their reason: "${e.reason}"` : ""}`,
+			);
 	}
 	const calls = callsOf(events).reverse();
 	const failedCalls = calls.filter((c) => c.result && !c.result.ok);

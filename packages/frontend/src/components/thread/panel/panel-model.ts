@@ -12,13 +12,14 @@ export const PANEL_IDS = [
 	"files",
 	"browser",
 	"page",
+	"command",
 	"new",
 ] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
 
 /** The diff widens the panel when it shows (#1101 category 16); the rest keep the person's width. */
 export const paneWide = (id: PanelId): boolean =>
-	id === "changes" || id === "page";
+	id === "changes" || id === "page" || id === "command";
 
 /** Which diff the Changes tab shows (#1101 category 16); `all` when the URL names none. */
 export const DIFF_SCOPES = ["all", "turn", "uncommitted", "outside"] as const;
@@ -45,11 +46,15 @@ export interface PanelSearch {
 	split?: PanelId;
 	/** The Page tab's page: its publishing event's `branch:seq`, never the gateway's reusable id. */
 	page?: string;
+	/** The Command tab's command: the ask that wants to run it. */
+	command?: string;
 	/** Open find with this query: a palette hit lands with find at it (#1101 cat 13). */
 	find?: string;
 	/** The details box, which the page opens and then drops from the address. */
 	box?: BoxSection;
 }
+
+const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
 const boxSection = (id: unknown) => BOX_SECTIONS.find((s) => s === id);
 
@@ -109,6 +114,9 @@ export function panelSearchOf(raw: Record<string, unknown>): PanelSearch {
 		search.page.length <= 300 &&
 		parseEventKey(search.page)
 			? { page: search.page }
+			: {}),
+		...(typeof search.command === "string" && UUID.test(search.command)
+			? { command: search.command }
 			: {}),
 		...(typeof search.find === "string" && search.find
 			? { find: search.find.slice(0, 200) }

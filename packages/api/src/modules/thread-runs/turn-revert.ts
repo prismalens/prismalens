@@ -1,13 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	AskAction,
-	RevertChangesResult,
-	RunWorkspace,
-} from "@prismalens/contracts";
+import type { RevertChangesResult, RunWorkspace } from "@prismalens/contracts";
 import { worktreeRoots } from "../../core/harness/run-worktree.js";
-import { askChanges } from "../asks/ask-changes.js";
 import type { SubscriptionAnswer } from "../gateway/tools/watches.js";
 import { readScopedChanges, revertChanges } from "./worktree-scopes.js";
 import { openStore, turnSnapshots } from "./worktree-snapshots.js";
@@ -50,12 +45,12 @@ export async function completedTurn(
 	return { active, repo: repo.name, ...match };
 }
 
-/** A turn as the Changes panel counts it, and the files its undo would put back. */
-export async function undoFacts(
+/** A turn's number in the Changes panel, which counts the turns that changed files. */
+export async function turnPlace(
 	id: string,
 	ws: RunWorkspace,
 	turn: number,
-): Promise<Omit<Extract<AskAction, { kind: "undo_turn" }>, "kind">> {
+): Promise<number | undefined> {
 	const { repos } = await readScopedChanges(
 		ws,
 		"turn",
@@ -63,25 +58,9 @@ export async function undoFacts(
 		{ runId: id, running: true, canWrite: false },
 		{ patch: "none" },
 	);
-	const read = repos.flatMap((r) => (r.state === "ok" ? [r] : []));
-	if (!read.length) return {};
-	const first = repos[0]?.state === "ok" ? repos[0].scoped?.turns : undefined;
-	const place = first?.findIndex((t) => t.seq === turn) ?? -1;
-	const files = read.flatMap((r) => {
-		// A link or an oversized file is in no snapshot, so an undo leaves it as it is.
-		const kept = new Set(r.scoped?.skipped);
-		const prefix = repos.length > 1 ? `${r.repo}/` : "";
-		return r.files
-			.filter((f) => !kept.has(f.path))
-			.map((f) => ({ ...f, path: prefix + f.path }));
-	});
-	return {
-		...(place < 0 ? {} : { turn: place + 1 }),
-		changes: askChanges(files, {
-			whole: read.length === repos.length,
-			counted: true,
-		}),
-	};
+	const turns = repos[0]?.state === "ok" ? repos[0].scoped?.turns : undefined;
+	const place = turns?.findIndex((t) => t.seq === turn) ?? -1;
+	return place < 0 ? undefined : place + 1;
 }
 
 /** The newest completed turn in the thread's store that `wanted` takes. */

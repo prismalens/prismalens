@@ -21,26 +21,27 @@ it("asks for the place you left, and for the first unseen event if that is gone"
 	expect(threadLanding("left")).toEqual({ at: "main:3" });
 });
 
-const window_ = (source: string, keys: string[]) =>
-	({ source, items: keys.map((key) => ({ key })) }) as unknown as ThreadWindow;
+const window_ = (source: string, landing: string | null) =>
+	({ source, landing }) as unknown as ThreadWindow;
 
 it.each([
-	["until the server answers", "snapshot", ["main:1"], place],
-	["once the server's page holds it", "server", ["main:1", "main:7"], place],
-	["never when the server's page lacks it", "server", ["main:1"], null],
-])("keeps the place %s", async (_case, source, keys, kept) => {
+	["until the server answers", "snapshot", null, place],
+	["once the server opens there", "server", "main:7", place],
+	["never when the server opens elsewhere", "server", "main:1", null],
+	["never when the server opens at the end", "server", null, null],
+])("keeps the place %s", async (_case, source, landing, kept) => {
 	const { result } = await renderHookWithApp(() =>
-		useKeptPlace(place, window_(source, keys)),
+		useKeptPlace(place, window_(source, landing)),
 	);
 	expect(result.current).toEqual(kept);
 });
 
-it("still keeps it when a later page no longer holds it", async () => {
-	let win = window_("server", ["main:7"]);
+it("still keeps it when the window opens again elsewhere", async () => {
+	let win = window_("server", "main:7");
 	const { result, rerender } = await renderHookWithApp(() =>
 		useKeptPlace(place, win),
 	);
-	win = window_("server", ["main:90"]);
+	win = window_("server", "main:90");
 	await rerender();
 	expect(result.current).toEqual(place);
 });

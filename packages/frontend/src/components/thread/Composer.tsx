@@ -124,6 +124,7 @@ import { randomId } from "@/lib/random-id";
 import { textProblem } from "@/lib/send-problems";
 import { matches as matchesShortcut } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
+import { useAskTab } from "./composer/ask-tab";
 import {
 	ComposerMenu,
 	groupHits,
@@ -137,7 +138,12 @@ import {
 } from "./composer/ContextControl";
 import { ConflictLine } from "./composer/chips";
 import { menuResult } from "./composer/commands";
-import { DockLeadProvider, dockLead, leadVariant } from "./composer/dock-lead";
+import {
+	type AskDockState,
+	DockLeadProvider,
+	dockLead,
+	leadVariant,
+} from "./composer/dock-lead";
 import {
 	draftFileBytes,
 	dropFile,
@@ -241,6 +247,8 @@ export interface ComposerEditing extends MessageDoc {
 
 /** After the box empties, a second Ctrl+Enter this soon was meant for the message that just left. */
 const EMPTY_GUARD_MS = 1000;
+/** A key pressed this lately: the person is in the middle of a message. */
+const WRITING_MS = 3_000;
 
 export interface ComposerProps {
 	state: ComposerState;
@@ -733,7 +741,36 @@ export function Composer({
 				: null),
 	};
 	const [askWaiting, setAskWaiting] = useState(false);
-	const lead = dockLead(askWaiting, hasText);
+	const [askDock, setAskDock] = useState<AskDockState | null>(null);
+	const askShown = !!askDock?.fold;
+	// Pressed or focused since the ask came. It stays so when focus moves on, or the ask's own
+	// buttons would shift under the pointer.
+	const [boxUsed, setBoxUsed] = useState(false);
+	const askHeld = !!askDock?.held;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: each ask's coming and going starts anew, an answered one's moment aside.
+	useEffect(() => {
+		if (!askHeld) setBoxUsed(false);
+	}, [askShown, askHeld]);
+	const wordsSeen = useRef(doc);
+	useEffect(() => {
+		if (wordsSeen.current === doc) return;
+		wordsSeen.current = doc;
+		// Sending empties the box: only new words ask for the card's room.
+		if (askHeld && !isEmptyDoc(doc)) askDock?.fold?.();
+	}, [doc, askHeld, askDock]);
+	const onBoxUse = (e: { type: string; target: EventTarget }) => {
+		// Focus comes here by itself as a card is answered; that is no use of the box.
+		if (askHeld && e.type === "focus") return;
+		if ((e.target as Element).closest('[data-testid="composer-editor"]'))
+			setBoxUsed(true);
+	};
+	const toAsk = useAskTab(root);
+	// The message draft set aside while the box holds the own answer to a question.
+	const [aside, setAside] = useState<ComposerDoc | null>(null);
+	const answering = aside !== null;
+	const ownKey = askDock?.own?.key;
+	const pressedAt = useRef(0);
+	const lead = dockLead(askWaiting, hasText && !answering);
 	const keptFiles = parts.files.flatMap((f, i) => {
 		const got = !f.refusal && files.get(f.key);
 		return got
@@ -1008,10 +1045,19 @@ export function Composer({
 	const [draftKey, setDraftKey] = useState<string | null>(null);
 	const draftKeyNow = useRef(draftKey);
 	draftKeyNow.current = draftKey;
-	const content = useMemo(() => ({ doc, draftKey }), [doc, draftKey]);
+	// What is kept as the draft is always the message: an answer never overwrites it.
+	const draftDoc = aside ?? doc;
+	const content = useMemo(
+		() => ({ doc: draftDoc, draftKey }),
+		[draftDoc, draftKey],
+	);
+	const draftFiles = useMemo(
+		() => (aside ? docParts(aside).files : parts.files),
+		[aside, parts.files],
+	);
 	const pendingFiles = useMemo(
 		() =>
-			parts.files
+			draftFiles
 				.filter((f) => !f.refusal)
 				.map((f) => ({
 					key: f.key,
@@ -1020,7 +1066,7 @@ export function Composer({
 					...(f.id ? { id: f.id } : {}),
 					...(f.pasted ? { pasted: f.pasted } : {}),
 				})),
-		[parts.files],
+		[draftFiles],
 	);
 	const loadFiles = (list: PendingFile[]) => {
 		if (!scope || !list.length) return;
@@ -1052,11 +1098,12 @@ export function Composer({
 			// A restored draft keeps the seed the box opened with, such as an "Ask in a new thread" quote.
 			const opened = seeded.current;
 			seeded.current = null;
+			if (answering) setAside(c.doc);
 			// Letters typed while the draft loaded land after it, in order (#1101 bar 7.16).
 			const early = draft.loaded ? "" : typedText(docNow.current);
 			const typed = early.trim() !== "";
 			// An empty draft adds nothing: the box stays as it is, and so does an Enter that waits on it.
-			if (!(typed && !opened && isEmptyDoc(c.doc)))
+			if (!answering && !(typed && !opened && isEmptyDoc(c.doc)))
 				setContent(
 					withSeed(typed ? appendText(c.doc, early) : c.doc, opened),
 					typed,
@@ -1081,6 +1128,59 @@ export function Composer({
 	const setContentNow = useRef(setContent);
 	setContentNow.current = setContent;
 	const boxReady = !scope || draft.loaded;
+	const onKey = useRef<string | undefined>(undefined);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the question on screen and the box running empty decide; the rest is read as it is then.
+	useLayoutEffect(() => {
+		if (!boxReady) return;
+		const read = (next: ComposerDoc) => {
+			setContentNow.current(next, !!editorNow.current?.isFocused);
+			// Not typed: an answered card keeps its place.
+			wordsSeen.current = docNow.current;
+		};
+		const own = askDock?.own;
+		const was = onKey.current;
+		onKey.current = ownKey;
+		if (!own) {
+			if (aside) {
+				read(aside);
+				setAside(null);
+			}
+			return;
+		}
+		if (aside) {
+			if (was !== ownKey) read(textDoc(own.words()));
+			return;
+		}
+		// Letters on their way into a message stay one, until the box is empty or the card is used.
+		const writing =
+			!!editorNow.current?.isFocused &&
+			Date.now() - pressedAt.current < WRITING_MS;
+		const came = was === undefined;
+		if (!isEmptyDoc(docNow.current) && (came ? writing : was === ownKey))
+			return;
+		setAside(docNow.current);
+		read(textDoc(own.words()));
+	}, [ownKey, boxReady, isEmptyDoc(doc)]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: only what is typed.
+	useEffect(() => {
+		const own = askDock?.own;
+		if (!aside || !own || onKey.current !== ownKey) return;
+		if (!hasChips && !command && !parts.files.length) {
+			const words = docText(docNow.current);
+			if (words !== own.words()) own.onWords(words);
+			return;
+		}
+		// An answer is words alone: with a file, a quote or a command the box is a message again.
+		own.onWords("");
+		setAside(null);
+		if (isEmptyDoc(aside)) return;
+		const added = docNow.current.content;
+		// A command runs only from the start of a message.
+		const content = command
+			? [...added, ...aside.content]
+			: [...aside.content, ...added];
+		setContentNow.current({ ...aside, content }, true);
+	}, [doc]);
 	useEffect(() => {
 		const due = (outside ?? []).filter((x) => x.id > taken.current);
 		const last = due.at(-1);
@@ -1531,6 +1631,12 @@ export function Composer({
 	// The warning the person chose to run past: another agent's, or a changed one, asks again.
 	const accepted = useRef<string | null>(null);
 	const submit = async (now: boolean, acceptRating = false, to = onSend) => {
+		if (answering) {
+			const app = /^\/([\w:.-]+)(?:\s+([\s\S]*))?$/.exec(parts.text);
+			if (app && runApp(app[1] as string, (app[2] ?? "").trim())) return;
+			if (hasText) askDock?.own?.onSend();
+			return;
+		}
 		if (rating?.broken && (rating.fixed || !acceptRating)) return;
 		if (sendable && waits) {
 			if (sendNeeds?.failed) return;
@@ -1752,6 +1858,7 @@ export function Composer({
 	};
 
 	keys.current = (v, e) => {
+		pressedAt.current = Date.now();
 		const composing = composerKeyOf(e, v.composing).isComposing;
 		if (composing) return false;
 		if (menuOpen && trigger) {
@@ -1788,6 +1895,8 @@ export function Composer({
 			cyclePermission();
 			return true;
 		}
+		if (e.key === "Tab" && !e.shiftKey && !mod && !e.altKey && toAsk())
+			return true;
 		if ((e.key === "Backspace" || e.key === "Delete") && !mod && !e.altKey)
 			if (editorKit().chipDeleteKey(v, e.key)) return true;
 		const chosen = editorKit().selectedChip(v.state);
@@ -1840,10 +1949,15 @@ export function Composer({
 		const key = composerKeyAction(
 			composerKeyOf(e, v.composing),
 			keyMode,
-			live && !stopping,
+			// An open ask is what Escape puts away; only the Stop button ends the turn then.
+			live && !stopping && !askDock,
 		);
 		if (!key) return false;
 		e.stopPropagation();
+		if (key === "blur" && askDock?.fold) {
+			askDock.fold();
+			return true;
+		}
 		if (key === "stop") onStop?.();
 		else if (key === "blur") v.dom.blur();
 		else sendKey(key === "now", e.repeat);
@@ -1962,10 +2076,17 @@ export function Composer({
 
 	const face = line?.face ?? "send";
 	const FaceIcon = SEND_FACE[face].icon;
-	const sendName = face === "send" ? sendLabel : SEND_FACE[face].label;
-	const stopOnly = live && !filled;
+	const sendName = answering
+		? "Send answer"
+		: face === "send"
+			? sendLabel
+			: SEND_FACE[face].label;
+	// The card's own buttons take the typed words, so the box has no second one that sends them.
+	const declines =
+		askShown && (answering || (!!askDock?.takes && !!declineWithWords));
+	const stopOnly = live && (!filled || declines);
 	const stop = live && onStop && (
-		<Hint label="Stop" keys={["Esc"]} side="top">
+		<Hint label="Stop" keys={askDock ? undefined : ["Esc"]} side="top">
 			<PromptInputButton
 				aria-label="Stop"
 				disabled={stopping}
@@ -2156,16 +2277,21 @@ export function Composer({
 			</div>
 		);
 	const docked = !!dock;
+	// On a narrow screen the unused box is one line, so the conversation keeps its room.
+	const folded = askShown && !filled && !boxUsed;
 	return (
 		<DockLeadProvider
 			lead={lead}
+			empty={isEmptyDoc(doc)}
 			setAskWaiting={setAskWaiting}
+			setAskDock={setAskDock}
 			declineWithWords={declineWithWords}
 		>
 			<div
 				ref={root}
 				className="flex flex-col gap-1"
 				data-testid="thread-composer"
+				data-box={folded ? "folded" : docked ? "docked" : undefined}
 			>
 				{above}
 				{(top || branch) && (
@@ -2246,7 +2372,13 @@ export function Composer({
 						)}
 						<PromptInput
 							data-live={live ? "" : undefined}
-							className="[&>[data-slot=input-group]]:bg-transparent"
+							onFocus={onBoxUse}
+							onPointerDown={onBoxUse}
+							className={cn(
+								"[&>[data-slot=input-group]]:bg-transparent",
+								// The words and Send share one line, so the conversation keeps some room.
+								"one-line:[&>[data-slot=input-group]]:flex-row one-line:[&>[data-slot=input-group]]:items-center one-line:[&>[data-slot=input-group]]:py-1",
+							)}
 							onSubmit={() => void submit(false)}
 						>
 							<PromptInputBody>
@@ -2256,12 +2388,19 @@ export function Composer({
 									</span>
 								)}
 								{/* The stand-in's height before the editor draws its first frame, so the chips don't jump. */}
-								{field("min-h-13.5 w-full min-w-0 px-3 pt-2.5")}
+								{field(
+									cn(
+										"min-h-13.5 w-full min-w-0 px-3 pt-2.5",
+										"one-line:max-h-16 one-line:min-h-0 one-line:overflow-y-auto one-line:pt-0",
+										// Ghost text on one line too; the line still fills a finger's 44px.
+										"one-line:[&_.ProseMirror]:py-3 one-line:[&_.is-editor-empty]:overflow-hidden one-line:[&_.is-editor-empty]:whitespace-nowrap",
+									),
+								)}
 							</PromptInputBody>
-							<PromptInputFooter className="-ml-1.5">
+							<PromptInputFooter className="-ml-1.5 one-line:mt-0 one-line:w-auto one-line:p-0">
 								{/* One row on a phone: Effort and Permission shrink to their icons, Send stays put (#1020). */}
 								<PromptInputTools
-									className="min-w-0 flex-1 flex-wrap gap-0.5 gap-y-1 max-sm:flex-nowrap max-sm:overflow-hidden [&>*]:shrink-0"
+									className="min-w-0 flex-1 flex-wrap gap-0.5 gap-y-1 max-sm:flex-nowrap max-sm:overflow-hidden one-line:hidden [&>*]:shrink-0"
 									data-testid="composer-chips"
 								>
 									{!noFiles && (
@@ -2383,7 +2522,9 @@ export function Composer({
 						)}
 					</p>
 				)}
-				{footer}
+				{footer && (
+					<div className="contents short:one-line:hidden">{footer}</div>
+				)}
 				{undeliverable && (
 					<p
 						className="px-3 text-meta text-danger"

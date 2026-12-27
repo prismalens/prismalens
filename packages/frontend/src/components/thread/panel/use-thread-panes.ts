@@ -56,6 +56,8 @@ export function useThreadPanes(o: {
 }): {
 	tools: PaneTool[];
 	open: (id: PanelTabId, from?: OpenAsk["from"]) => void;
+	/** Known to open a terminal here; false until the host has answered. */
+	canTerminal: boolean;
 } {
 	const { subject, workspace, folder, show } = o;
 	const terminal = useTerminalAvailability();
@@ -96,5 +98,9 @@ export function useThreadPanes(o: {
 	useAppCommand("paneFiles", () => open("files", "key"), can("files"));
 	useAppCommand("paneBrowser", () => open("browser", "key"));
 	useAppCommand("paneKind", () => open("kind", "key"), !!subject);
-	return { tools, open };
+	return {
+		tools,
+		open,
+		canTerminal: !!terminal?.available,
+	};
 }

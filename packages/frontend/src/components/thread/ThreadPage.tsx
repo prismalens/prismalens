@@ -86,11 +86,8 @@ import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { useOperator } from "@/hooks/use-operator";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { toast } from "@/hooks/use-toast";
-import {
-	knownAccessLevel,
-	levelSandbox,
-	sandboxLine,
-} from "@/lib/access-levels";
+import { knownAccessLevel } from "@/lib/access-levels";
+import { useAllowances } from "@/lib/api/hooks/use-allowances-orpc";
 import { browserLinks } from "@/lib/api/hooks/use-browser-orpc";
 import { useOpenThreadAsks } from "@/lib/api/hooks/use-open-thread-asks";
 import { usePreview } from "@/lib/api/hooks/use-previews-orpc";
@@ -100,6 +97,7 @@ import { useThreadContext } from "@/lib/api/hooks/use-thread-context-orpc";
 import { usePanelPullRequests } from "@/lib/api/hooks/use-thread-pull-requests";
 import {
 	useAnswerAsk,
+	useAnsweredHere,
 	useHandoffPreview,
 	useResumeThread,
 	useSendMessageAgain,
@@ -118,7 +116,7 @@ import {
 } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { useAppCommand } from "@/lib/app-commands";
-import { declineHint } from "@/lib/ask-lines";
+import { DECLINE_HINT } from "@/lib/ask-lines";
 import { askRefusal } from "@/lib/ask-refusal";
 import { uploadThreadAttachment } from "@/lib/attachments";
 import { useOpeningRead, useReadAdvance } from "@/lib/attention/use-attention";
@@ -150,10 +148,11 @@ import {
 	threadView,
 } from "@/lib/reading-place";
 import { RETRY_WORDS } from "@/lib/retry-words";
-import { openAsksOf } from "@/lib/run-asks";
+import { openAsksOf, withAlways, withAnswers } from "@/lib/run-asks";
 import { fileFromParam, fileParam, touchedFiles } from "@/lib/run-panel";
 import { settledWhy } from "@/lib/settled-words";
 import { deriveSubagents } from "@/lib/subagents";
+import { terminalStore } from "@/lib/terminal/store";
 import { useThreadTerminalPlace } from "@/lib/terminal/thread-place";
 import { deriveTranscript, firstToGo, onceEach } from "@/lib/thread-events";
 import { threadLogin } from "@/lib/thread-login";
@@ -165,9 +164,12 @@ import {
 	statusWithAsks,
 } from "@/lib/thread-status";
 import { ThreadWindowEvents } from "@/lib/thread-window/window-events-context";
+import { cn } from "@/lib/utils";
 import { askAside, btwQuestion, onPrimeAside } from "./aside-bus";
 import { BrowserMark } from "./BrowserMark";
 import { BoxStandIn } from "./box/BoxStandIn";
+import { useBoxPrefs } from "./box/box-prefs";
+import { awaitsContext } from "./box/box-readings";
 import type { DetailsBoxProps } from "./box/DetailsBox";
 import { DetailsButton } from "./box/DetailsButton";
 import type { ComposerLine, ComposerState } from "./Composer";
@@ -183,7 +185,9 @@ import type { GitStateCtx } from "./git/git-state.actions";
 import { useGitAction } from "./git/use-git-action";
 import { useOpenBox } from "./open-box";
 import { notOpenedLine, openingLine } from "./opening";
+import { OVER_ROOM, OverLine } from "./over/OverLine";
 import { ParentLink } from "./ParentLink";
+import { CommandPane } from "./panel/CommandPane";
 import { type TabRef, useTabHost } from "./panel/open-tab";
 import { PagePane, pageAt } from "./panel/PagePane";
 import { PanelStack } from "./panel/PanelStack";
@@ -567,6 +571,12 @@ export function ThreadPage({ id }: { id: string }) {
 				.reverse(),
 		[items],
 	);
+	const lastMessageAt =
+		items
+			.flatMap((i) =>
+				i.kind === "operator" && !i.senders && !i.restart ? [i.at] : [],
+			)
+			.at(-1) ?? null;
 	const subagents = useMemo(
 		() => deriveSubagents(run.events, { ended: !run.isActive }),
 		[run.events, run.isActive],
@@ -622,6 +632,12 @@ export function ThreadPage({ id }: { id: string }) {
 		setOpenSteps,
 		!!linked,
 	);
+	const sentAnswers = useAnsweredHere();
+	const { data: allowed } = useAllowances();
+	const answeredAsks = useMemo(
+		() => withAlways(withAnswers(run.asks, sentAnswers), allowed),
+		[run.asks, sentAnswers, allowed],
+	);
 	const steps = useMemo(
 		() => ({
 			all: run.steps,
@@ -629,7 +645,7 @@ export function ThreadPage({ id }: { id: string }) {
 			onToggle: toggleStep,
 			highlight: jumps.highlight,
 			flagged: new Set<number>(),
-			asks: run.asks,
+			asks: answeredAsks,
 			fileOf: fileOfStep,
 			onOpenFile: (s: RunStep) => {
 				const f = fileOfStep(s);
@@ -638,7 +654,7 @@ export function ThreadPage({ id }: { id: string }) {
 		}),
 		[
 			run.steps,
-			run.asks,
+			answeredAsks,
 			jumps.highlight,
 			openSteps,
 			toggleStep,
@@ -888,13 +904,6 @@ export function ThreadPage({ id }: { id: string }) {
 		],
 	);
 	const decided = useMemo(() => decidedForYou(run.events), [run.events]);
-	const agentSaid = useMemo(() => {
-		for (let i = run.events.length - 1; i >= 0; i--) {
-			const e = run.events[i];
-			if (e?.kind === "agent_step" && e.text.trim()) return e.text.trim();
-		}
-		return undefined;
-	}, [run.events]);
 	const handed = useMemo(
 		() =>
 			new Set(
@@ -959,7 +968,23 @@ export function ThreadPage({ id }: { id: string }) {
 		if (m.messageId) waited.add(m.messageId);
 	const lineHeld = !!run.linePaused && run.queued.some((m) => !m.passesHold);
 	const scheduled = useScheduledItems(id);
+	// Too narrow to dock the box beside the transcript: the header's button opens it instead.
+	const [areaW, setAreaW] = useState(0);
+	const areaRef = useCallback((el: HTMLDivElement | null) => {
+		if (!el || typeof ResizeObserver === "undefined") return;
+		new ResizeObserver(([e]) => setAreaW(e.contentRect.width)).observe(el);
+	}, []);
+	const wide = areaW === 0 || dockFor(areaW) === "docked";
+	const boxShown = !phone && wide;
+	const oneMessage = recallable.length <= 1 && !win?.hasBefore;
+	const firstTurn = oneMessage && (run.isActive || !inv?.startedAt);
+	const { shows: boxShows } = useBoxPrefs();
+	const agent = inv?.harness ?? context.data?.agent.harness ?? null;
 	const slots = usePageSlots({
+		contextInBox:
+			boxShown &&
+			boxShows("context") &&
+			(!!inv?.usage?.size || awaitsContext(agent, firstTurn)),
 		lineHeld,
 		linePaused: run.linePaused,
 		page: "thread",
@@ -967,7 +992,6 @@ export function ThreadPage({ id }: { id: string }) {
 		live: run.isActive,
 		asks: openAsks,
 		decided,
-		agentSaid,
 		draft,
 		send: sendWith,
 	});
@@ -1258,13 +1282,6 @@ export function ThreadPage({ id }: { id: string }) {
 	useEffect(() => {
 		if (diffLanding && inv && !drawsDiff) markFirstContent();
 	}, [diffLanding, inv, drawsDiff]);
-	// Too narrow to dock the box beside the transcript: the header's button opens it instead.
-	const [areaW, setAreaW] = useState(0);
-	const areaRef = useCallback((el: HTMLDivElement | null) => {
-		if (!el || typeof ResizeObserver === "undefined") return;
-		new ResizeObserver(([e]) => setAreaW(e.contentRect.width)).observe(el);
-	}, []);
-	const wide = areaW === 0 || dockFor(areaW) === "docked";
 	const startLinks = useThreadLinks(id, run.isActive);
 	useLinksFollowSubagents(
 		id,
@@ -1324,7 +1341,6 @@ export function ThreadPage({ id }: { id: string }) {
 		openTerminal: () => panes.open("terminal"),
 	});
 	// The box holds the PR on wide screens; the header carries it when the box gives way.
-	const boxShown = !phone && wide;
 	const box = useOpenBox({
 		asked: search.box,
 		docked: boxShown,
@@ -1356,9 +1372,7 @@ export function ThreadPage({ id }: { id: string }) {
 	// A long first turn near the window counts too: the next send may need room.
 	const meterShown =
 		!!inv?.usage &&
-		(recallable.length > 1 ||
-			!!win?.hasBefore ||
-			(!!inv.usage.size && inv.usage.used * 2 >= inv.usage.size));
+		(!oneMessage || (!!inv.usage.size && inv.usage.used * 2 >= inv.usage.size));
 	const counted = (context.data?.workspace?.repos ?? []).filter(
 		(r) => r.additions !== null && r.deletions !== null,
 	);
@@ -1375,16 +1389,22 @@ export function ThreadPage({ id }: { id: string }) {
 		failed: context.isError,
 		onRetry: () => void context.refetch(),
 		card,
-		project: repo.data?.fullName ?? null,
-		source: workspace?.repos[0]?.url ?? null,
-		agent: inv?.harness,
-		harness: inv?.harness ? boxHarness : undefined,
+		project: repo.data
+			? {
+					id: repo.data.id,
+					name: repo.data.fullName,
+					iconUrl: repo.data.iconUrl ?? null,
+					plain: repo.data.plain,
+				}
+			: context.data?.kind === "project"
+				? context.data.project
+				: null,
+		lastMessageAt,
+		agent,
 		usage: inv?.usage,
 		autoAt,
-		meter: meterShown,
-		session: inv?.session,
-		access: knownAccessLevel(inv?.accessLevel),
-		toolConnections: win?.state?.toolConnections,
+		first: firstTurn,
+		terminal: panes.canTerminal ? terminalStore : null,
 		...(workspace ? { onOpenDiff: () => openPanel({ panel: "changes" }) } : {}),
 		onOpenPr: (prId) =>
 			openPanel({ panel: "thread", section: `pull-requests:${prId}` }),
@@ -1492,6 +1512,18 @@ export function ThreadPage({ id }: { id: string }) {
 						events={run.events}
 						gen={win && win.store.gen >= 0 ? win.store.gen : undefined}
 						onClose={() => panel.dock.close([tab.id])}
+					/>
+				) : null;
+			case "command":
+				return tab.key ? (
+					<CommandPane
+						key={tab.key}
+						threadId={id}
+						askId={tab.key}
+						asks={openAsks}
+						events={run.events}
+						inProject={!!inv.repositoryId}
+						onClose={closePanel}
 					/>
 				) : null;
 			case "pull-requests":
@@ -1759,7 +1791,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const header = (
 		<header
 			data-title-row
-			className="flex min-h-(--header-h) shrink-0 items-center gap-2 bg-surface-1 py-1.5 pr-3 pl-2 max-sm:gap-1 max-sm:pr-1 max-sm:pl-1"
+			className="flex min-h-(--header-h) shrink-0 items-center gap-2 bg-surface-1 py-1.5 pr-3 pl-2 max-sm:gap-1 max-sm:pr-1 max-sm:pl-1 short:py-0"
 		>
 			<Button variant="ghost" size="icon-lg" aria-label={back.label} asChild>
 				<Link to={back.to} search={back.search}>
@@ -1791,9 +1823,10 @@ export function ThreadPage({ id }: { id: string }) {
 				</Hint>
 			)}
 			{phone && statusKind && (
-				// The phone keeps the kit's short word beside the icon; colour never stands alone.
+				// The phone keeps the kit's short word beside the icon; colour never stands alone. At 200% zoom
+				// the title takes its room: the thread below shows the same state.
 				<span
-					className="flex min-h-11 shrink-0 items-center px-1 text-meta"
+					className="flex min-h-11 shrink-0 items-center px-1 text-meta max-[280px]:sr-only"
 					data-testid="thread-state"
 				>
 					<Status
@@ -2074,9 +2107,10 @@ export function ThreadPage({ id }: { id: string }) {
 			}
 		: null;
 	keepsWork.current = joins;
-	const words = declinable
-		? null
-		: moment && (effects?.joins ?? sendWords(moment, agentLabel));
+	const words =
+		declinable || slots.typing
+			? null
+			: moment && (effects?.joins ?? sendWords(moment, agentLabel));
 	const nextUp = operates ? firstToGo(run.queued) : undefined;
 	faceNow.current = words ? "queue" : "send";
 	const boxLine: ComposerLine = {
@@ -2402,7 +2436,10 @@ export function ThreadPage({ id }: { id: string }) {
 					}}
 				/>
 			)}
-			<div className="@container relative min-h-0 flex-1" ref={transcriptBox}>
+			<div
+				className={cn("@container relative min-h-0 flex-1", OVER_ROOM)}
+				ref={transcriptBox}
+			>
 				<FaultBoundary place="transcript">
 					{win?.index && settled && (
 						<TranscriptRail
@@ -2432,6 +2469,7 @@ export function ThreadPage({ id }: { id: string }) {
 								items={shownItems}
 								cwd={workspace?.cwd}
 								agent={[agentLabel, inv.model].filter(Boolean).join(", ")}
+								runName={title}
 								briefBy={briefBy}
 								briefFrom={briefFrom}
 								steps={steps}
@@ -2464,6 +2502,17 @@ export function ThreadPage({ id }: { id: string }) {
 							{run.isActive ? "Starting the agent" : "Nothing yet"}
 						</p>
 					)}
+				</FaultBoundary>
+				<FaultBoundary place="panel">
+					<OverLine
+						threadId={id}
+						live={run.isActive}
+						agent={inv?.harness}
+						plan={context.data?.plan}
+						pulls={card.pulls}
+						toolConnections={win?.state?.toolConnections}
+						onOpenPr={boxProps.onOpenPr}
+					/>
 				</FaultBoundary>
 			</div>
 			<div className="shrink-0 pt-2 pr-4 pb-3 pl-(--lane-pl) max-md:pb-[calc(0.75rem+var(--kb-inset,0px))]">
@@ -2516,8 +2565,7 @@ export function ThreadPage({ id }: { id: string }) {
 								return declineWith(declinable.askId, env, now);
 							return onSend(env, now);
 						}}
-						// With the queue on, typed words are a message, whichever button answers the ask.
-						onDeclineAsk={queueOn ? undefined : declineWith}
+						onDeclineAsk={declineWith}
 						scope={`thread:${inv.id}`}
 						recallable={recallable}
 						onStop={() => run.stop()}
@@ -2533,11 +2581,12 @@ export function ThreadPage({ id }: { id: string }) {
 						resuming={resume.isPending}
 						placeholder={
 							declinable
-								? declineHint(declinable)
-								: run.isActive
-									? "Message the agent"
-									: // A send that forks says so on its button; the box always reads Reply.
-										"Reply"
+								? DECLINE_HINT
+								: (slots.typing?.hint ??
+									(run.isActive
+										? "Message the agent"
+										: // A send that forks says so on its button; the box always reads Reply.
+											"Reply"))
 						}
 						sendLabel={startsFresh ? "Send to a new thread" : undefined}
 						choice={{

@@ -25,9 +25,32 @@ export function leadVariant(
 	return lead === role ? "primary" : "secondary";
 }
 
+/** The dock holds an ask; `fold` puts its card away, and is absent once it is. */
+export interface AskDockState {
+	fold?: () => void;
+	/** The card is an answered one keeping its place: words typed in the box take it. */
+	held?: boolean;
+	/** Decline takes the words typed in the box. */
+	takes?: boolean;
+	/** The box holds the own answer to the card's question, and a draft waits aside. */
+	own?: OwnAnswer;
+}
+
+export interface OwnAnswer {
+	/** Another question, or words changed from the card: the box then reads them again. */
+	key: string;
+	words: () => string;
+	onWords: (words: string) => void;
+	/** The card's own Next or Send. */
+	onSend: () => void;
+}
+
 interface DockLeadState {
 	lead: DockLead;
+	/** Nothing is typed or attached: a digit then picks an answer, not a letter. */
+	empty?: boolean;
 	setAskWaiting: (waiting: boolean) => void;
+	setAskDock?: (dock: AskDockState | null) => void;
 	/** Declines an ask with the words in the box; null when the box holds none it can take. */
 	declineWithWords?: ((askId: string) => void) | null;
 }
@@ -36,7 +59,9 @@ const DockLeadContext = createContext<DockLeadState | null>(null);
 
 export function DockLeadProvider({
 	lead,
+	empty = false,
 	setAskWaiting,
+	setAskDock,
 	declineWithWords,
 	children,
 }: DockLeadState & { children: ReactNode }) {
@@ -46,12 +71,14 @@ export function DockLeadProvider({
 	const value = useMemo(
 		() => ({
 			lead,
+			empty,
 			setAskWaiting,
+			setAskDock,
 			declineWithWords: words
 				? (askId: string) => latest.current?.(askId)
 				: null,
 		}),
-		[lead, setAskWaiting, words],
+		[lead, empty, setAskWaiting, setAskDock, words],
 	);
 	return (
 		<DockLeadContext.Provider value={value}>
@@ -69,6 +96,50 @@ export function useDockVariant(role: DockLead): "primary" | "secondary" {
 /** Set while the box holds words a Decline takes with it. */
 export function useDeclineWithWords(): ((askId: string) => void) | null {
 	return useContext(DockLeadContext)?.declineWithWords ?? null;
+}
+
+/** Whether the message box around this is empty; false outside one. */
+export const useBoxEmpty = (): boolean =>
+	useContext(DockLeadContext)?.empty ?? false;
+
+/** The box gives its room to an ask's card while one is drawn, and folds it on Escape. */
+export function useAskDock(
+	shown: boolean,
+	fold: () => void,
+	{
+		held = false,
+		takes = false,
+		own = null,
+	}: { held?: boolean; takes?: boolean; own?: OwnAnswer | null } = {},
+): void {
+	const setAskDock = useContext(DockLeadContext)?.setAskDock;
+	const latest = useRef(fold);
+	latest.current = fold;
+	const ownNow = useRef(own);
+	if (own) ownNow.current = own;
+	const key = own?.key;
+	useLayoutEffect(() => {
+		setAskDock?.(
+			shown
+				? {
+						fold: () => latest.current(),
+						held,
+						takes,
+						...(key
+							? {
+									own: {
+										key,
+										words: () => ownNow.current?.words() ?? "",
+										onWords: (w) => ownNow.current?.onWords(w),
+										onSend: () => ownNow.current?.onSend(),
+									},
+								}
+							: {}),
+					}
+				: {},
+		);
+		return () => setAskDock?.(null);
+	}, [shown, held, takes, key, setAskDock]);
 }
 
 /** An ask card that takes an answer marks the dock as waiting while it is shown. */

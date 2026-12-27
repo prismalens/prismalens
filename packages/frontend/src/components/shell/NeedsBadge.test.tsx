@@ -92,7 +92,6 @@ const permission = (threadId: string): RowAskEntry => ({
 		source: { kind: "agent" },
 	} as unknown as PendingAsk,
 	ended: false,
-	accessLevel: null,
 });
 
 let container: HTMLDivElement;
@@ -252,20 +251,21 @@ describe("the Needs you badge (#1247 D25)", () => {
 			root.render(inApp(createElement(NeedsBadge, { testId: "badge" }))),
 		);
 
-	it("shows one number for all of it, marked for an answer first, and nothing when nothing waits", async () => {
+	it("counts only the threads that wait for an answer, marks the rest without a number, and is gone when nothing needs you", async () => {
 		listed = threadList(
 			[unit(thread("i", "interrupted")), unit(thread("q", "question"))],
 			9,
 		);
 		await draw();
-		expect(badge().textContent).toBe("9");
+		expect(badge().textContent).toBe("1");
 		expect(badge().getAttribute("aria-label")).toBe(
 			"1 to answer, 8 need a look",
 		);
 		expect(badge().dataset.asks).toBe("true");
 		listed = threadList([unit(thread("i", "interrupted"))], 12);
 		await draw();
-		expect(badge().textContent).toBe("9+");
+		expect(badge().textContent).toBe("");
+		expect(badge().getAttribute("aria-label")).toBe("12 need a look");
 		expect(badge().dataset.asks).toBeUndefined();
 		listed = threadList([]);
 		await draw();

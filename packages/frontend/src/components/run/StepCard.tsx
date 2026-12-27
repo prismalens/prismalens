@@ -151,6 +151,7 @@ export function StepCard({
 			: null;
 	// A finished edit's own reply only says it worked; its lines say what it did.
 	const quiet = !!change && (step.ok === true || running);
+	const output = step.output?.trim() ? step.output : null;
 	return (
 		<Surface
 			id="tool.row"
@@ -253,6 +254,14 @@ export function StepCard({
 						)
 					)}
 					<span className="flex-1" />
+					{ask?.state === "approved" && !ask.always && !open && (
+						<span
+							className="shrink-0 text-meta text-text-3"
+							data-testid="step-approved"
+						>
+							You approved
+						</span>
+					)}
 					{exit !== null && (
 						<Hint label={`Exit code ${exit}`}>
 							<span
@@ -320,9 +329,9 @@ export function StepCard({
 						) : step.input ? (
 							<InputView text={step.input} />
 						) : null}
-						{quiet ? null : step.output && !refused ? (
+						{quiet ? null : output && !refused ? (
 							<OutputView
-								text={step.output}
+								text={output}
 								path={node === "read" ? (step.path ?? undefined) : undefined}
 								failed={step.ok === false}
 								cut={step.cut}
@@ -352,7 +361,7 @@ export function StepCard({
 						{rest && <RestOf load={rest} />}
 					</div>
 				)}
-				{ask && (
+				{ask && (open || ask.state !== "approved") && (
 					<p
 						className="pl-[22px] text-meta text-text-2"
 						data-testid="step-ask"

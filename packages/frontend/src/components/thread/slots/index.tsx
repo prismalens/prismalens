@@ -7,7 +7,7 @@ import { useAppSlots } from "./slots.app";
 import { useComposerSlots } from "./slots.composer";
 import { useContextSlots } from "./slots.context";
 import { usePanelSlots } from "./slots.panel";
-import type { DockItem, LaneSlots, SlotContext } from "./types";
+import type { DockItem, LaneSlots, SlotContext, Typing } from "./types";
 
 export type { SlotContext } from "./types";
 
@@ -19,6 +19,7 @@ export interface PageSlots {
 	composerFooter: ReactNode;
 	banner: ReactNode;
 	interceptors: SendInterceptor[];
+	typing: Typing | null;
 }
 
 /** Merges the lanes' slots; the dock stacks by `order`, then lane order. */
@@ -57,6 +58,7 @@ export function mergeSlots(lanes: readonly LaneSlots[]): PageSlots {
 		composerFooter: all("composerFooter"),
 		banner: all("banner"),
 		interceptors: lanes.flatMap((l) => (l.interceptor ? [l.interceptor] : [])),
+		typing: lanes.find((l) => l.typing)?.typing ?? null,
 	};
 }
 

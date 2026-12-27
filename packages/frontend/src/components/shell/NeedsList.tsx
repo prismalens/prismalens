@@ -14,6 +14,7 @@ import {
 import { StatusMark } from "@/components/shell/ThreadStatus";
 import { useCurrentThread } from "@/hooks/use-current-thread";
 import { useNow } from "@/hooks/use-now";
+import { askLine } from "@/lib/ask-lines";
 import type { ListNode } from "@/lib/thread-list";
 import { isAskStatus } from "@/lib/thread-status";
 
@@ -85,6 +86,7 @@ export function NeedsList({
 									// The open thread answers in its own message box, once.
 									entry={currentId === n.id ? undefined : waiting[0]}
 									askId={waiting[0]?.ask.askId ?? null}
+									asking={askLine(waiting[0]?.ask)}
 									askCount={waiting.length}
 									answering={answering === n.id}
 									onAnswering={onAnswering}

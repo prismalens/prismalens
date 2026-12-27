@@ -379,10 +379,8 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 		it("names the last completed turn before anyone is asked, and refuses one that is not there", async () => {
 			await runningThird();
 			const watches = service("running");
-			const files = [{ path: "a.txt", additions: 1, deletions: 1 }];
-			const changes = { total: 1, additions: 1, deletions: 1, files };
-			expect(await watches.toUndo(runId)).toEqual({ turn: 2, action: { kind: "undo_turn", seq: 2, turn: 2, changes } });
-			expect(await watches.toUndo(runId, 1)).toEqual({ turn: 1, action: { kind: "undo_turn", seq: 1, turn: 1, changes } });
+			expect(await watches.toUndo(runId)).toEqual({ turn: 2, action: { kind: "undo_turn", turn: 2 } });
+			expect(await watches.toUndo(runId, 1)).toEqual({ turn: 1, action: { kind: "undo_turn", turn: 1 } });
 			expect(await watches.toUndo(runId, 99)).toMatchObject({ error: "not_found" });
 			expect(read("a.txt")).toBe(A2);
 			expect(await finishRevert(runId, RUNNING)).toBeUndefined();
@@ -392,46 +390,14 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 			await turn(5, () => write("a.txt", A1));
 			await turn(41, () => {
 				write("a.txt", A2);
-				writeFileSync(join(root, "logo.bin"), Buffer.from([0, 1, 2, 0]));
 			});
 			await snapshotTurn(ws, runId, "start", 60, sig);
 			activeTurns.set(runId, { ws, turnId: 60 });
 			write("later.txt", USER);
 			expect(await service("running").toUndo(runId)).toEqual({
 				turn: 41,
-				action: {
-					kind: "undo_turn",
-					seq: 41,
-					turn: 2,
-					changes: { total: 2, additions: 1, deletions: 1, files: [{ path: "a.txt", additions: 1, deletions: 1 }, { path: "logo.bin" }] },
-				},
+				action: { kind: "undo_turn", turn: 2 },
 			});
-		});
-
-		it("names each file's repository when the thread has two, and leaves the totals out when one can't be read", async () => {
-			const second = join(loc, `pl-${runId}-two`);
-			mkdirSync(second, { recursive: true });
-			const inSecond = (...args: string[]) => execFileSync("git", ["-c", "user.email=t@t.local", "-c", "user.name=T", ...args], { cwd: second, encoding: "utf8" }).trim();
-			inSecond("init", "-q", "-b", "main");
-			writeFileSync(join(second, "b.txt"), A0);
-			inSecond("add", "-A");
-			inSecond("commit", "-q", "-m", "init");
-			const [first] = ws.repos;
-			ws.repos.push({ ...(first as (typeof ws.repos)[number]), name: "two", dir: second, url: second, head: inSecond("rev-parse", "HEAD") });
-			await turn(1, () => {
-				write("a.txt", A1);
-				writeFileSync(join(second, "b.txt"), A1);
-			});
-			await snapshotTurn(ws, runId, "start", 2, sig);
-			activeTurns.set(runId, { ws, turnId: 2 });
-			const watches = service("running");
-			const a = { path: "repo/a.txt", additions: 1, deletions: 1 };
-			expect(await watches.toUndo(runId)).toEqual({
-				turn: 1,
-				action: { kind: "undo_turn", seq: 1, turn: 1, changes: { total: 2, additions: 2, deletions: 2, files: [a, { ...a, path: "two/b.txt" }] } },
-			});
-			rmSync(second, { recursive: true, force: true, maxRetries: 5 });
-			expect(await watches.toUndo(runId)).toEqual({ turn: 1, action: { kind: "undo_turn", seq: 1, turn: 1, changes: { files: [a] } } });
 		});
 
 		it("runs at once when the turn has ended: the file is back and the thread shows the undo", async () => {

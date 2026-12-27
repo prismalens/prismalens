@@ -11,7 +11,8 @@ import { useEffect, useSyncExternalStore } from "react";
  * The terminal's tabs and staged commands, outside React so "Run in terminal"
  * anywhere in the app can reach the panel the layout mounts (#931, #973).
  * A staged command sits in the panel's own line until the user presses Enter;
- * nothing reaches the shell before that.
+ * nothing reaches the shell before that. A project's script is the one exception: the person's
+ * press on it is the confirmation, and no agent can make that press.
  */
 export interface TerminalTab {
 	id: number;
@@ -23,7 +24,17 @@ export interface TerminalTab {
 	place?: TerminalPlace;
 	/** Something was typed, pasted or run in it, so it stays when the page moves to another folder. */
 	used?: boolean;
+	/** The script a person's press runs in it, named by `scriptKey`. */
+	script?: string;
+	/** That script's line, until its socket takes it: the shell starts with it and ends when it does. */
+	starting?: string;
 }
+
+/** One script in one thread, whose folder it runs in. */
+export const scriptKey = (
+	threadId: string,
+	s: { id?: string | undefined; runner?: string; name: string },
+) => `${threadId}:${s.id ?? `${s.runner}:${s.name}`}`;
 
 export type TerminalPlace =
 	/** `folder` tells a thread's worktree from the one it had before; `soon` while it is being made. */
@@ -275,6 +286,32 @@ export function createTerminalStore() {
 			openListeners.forEach((l) => {
 				l();
 			});
+		},
+		/** The tab a script still runs in. */
+		scriptTab(key: string): TerminalTab | undefined {
+			return state.tabs.find(
+				(t) => t.script === key && t.exitCode === undefined,
+			);
+		},
+		/** A person's press on a script: runs it in a tab of its own, or shows the one it already runs in. */
+		runScript(key: string, name: string, command: string) {
+			if (!runnableCommand(command)) return;
+			const running = store.scriptTab(key);
+			if (running) store.activate(running.id);
+			else
+				patch(store.newTab(), {
+					title: name,
+					script: key,
+					starting: command,
+					used: true,
+				});
+			store.requestOpen();
+		},
+		/** The tab's socket answers: a script waiting for it starts, once. */
+		connected(id: number) {
+			const line = state.tabs.find((t) => t.id === id)?.starting;
+			if (line && senders.get(id)?.({ t: "run", d: line }))
+				patch(id, { starting: undefined });
 		},
 		attachSender(id: number, send: Sender) {
 			senders.set(id, send);

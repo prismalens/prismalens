@@ -17,7 +17,7 @@ Each criterion is five tests. Do every test in the running app, on every surface
 1. **Constant shape**
    - a. Open six unlike items in turn: the header, message box and each surface's top edge stay.
    - b. Answer, settle or fail one: its row keeps its height and slots, and the rows beside it stay while the pointer is there.
-   - c. No absent fact has a row, and nothing shown moves through a busy turn.
+   - c. An absent fact is a dim "No …"; the details box omits it.
    - d. At three seconds a request, switch items: what was on screen stays, and what is missing is a grey bar.
    - e. At 390 px, all rows of one list or box have one height.
 2. **What needs me**

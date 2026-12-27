@@ -47,7 +47,14 @@ for (const theme of ["dark", "light"]) {
 		await expect(radio).toHaveCSS("border-top-color", text2);
 		await expect(checkbox).toHaveCSS("border-top-color", text2);
 		await option("Production").click();
-		await option("Unit tests").click();
+		// Picking Production goes on to the next question, which drops a press in its first moment.
+		const unit = option("Unit tests");
+		await expect(async () => {
+			await unit.click();
+			await expect(unit).toHaveAttribute("aria-pressed", "true", {
+				timeout: 500,
+			});
+		}).toPass({ timeout: 10_000 });
 		await expect(radio).toHaveCSS("border-top-color", accent);
 		await expect(checkbox).toHaveCSS("border-top-color", accent);
 	});

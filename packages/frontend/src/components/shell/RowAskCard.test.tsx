@@ -13,6 +13,29 @@ import { RowAsk } from "./RowAskCard";
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+vi.mock("@tanstack/react-router", async (actual) => ({
+	...(await actual<object>()),
+	Link: ({
+		to,
+		params,
+		search,
+		children,
+		...rest
+	}: {
+		to: string;
+		params: { id: string };
+		search: object;
+		children: ReactNode;
+	}) => (
+		<a
+			{...rest}
+			href={`${to.replace("$id", params.id)}?${new URLSearchParams(Object.entries(search))}`}
+		>
+			{children}
+		</a>
+	),
+}));
+
 vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children?: ReactNode }) => children,
 }));
@@ -52,7 +75,6 @@ describe("RowAsk, the ask card", () => {
 						decline,
 					} as unknown as RowAskState,
 					ended: false,
-					accessLevel: null,
 					now: Date.parse("2026-11-12T12:00:00.000Z"),
 					count: 1,
 					openHref: () => {},
@@ -75,7 +97,6 @@ describe("RowAsk, the ask card", () => {
 				createElement(RowAsk, {
 					state: { ask, busy: false, onHost: true } as unknown as RowAskState,
 					ended: false,
-					accessLevel: "supervised",
 					now: Date.parse("2026-11-12T12:00:00.000Z"),
 					count: 1,
 					openHref: () => {},
@@ -86,7 +107,7 @@ describe("RowAsk, the ask card", () => {
 	const text = (id: string) =>
 		host.querySelector(`[data-testid="${id}"]`)?.textContent;
 
-	it("folds a long command, so Approve and Decline stay in view", async () => {
+	it("keeps a long command's two ends, and opens it whole in its thread", async () => {
 		const long = Array.from({ length: 30 }, (_, i) => `echo step ${i}`).join(
 			"\n",
 		);
@@ -97,115 +118,61 @@ describe("RowAsk, the ask card", () => {
 				onHost: true,
 			} as unknown as RowAskState,
 		});
-		const fold = host.querySelector('[data-testid="ask-fold"]');
-		expect(fold?.getAttribute("data-open")).toBe("false");
-		expect(fold?.querySelector("code")?.textContent).toBe(long);
-		const outside = [...host.querySelectorAll("button")].filter(
-			(b) => !fold?.contains(b),
+		expect(text("row-ask-subject")).toBe(
+			"echo step 0\necho step 1\necho step 2Read all 30 linesecho step 28\necho step 29",
 		);
-		expect(outside.map((b) => b.textContent)).toEqual(
-			expect.arrayContaining(["ApproveY", "DeclineN"]),
-		);
+		expect(
+			host.querySelector('[data-testid="ask-read-all"]')?.getAttribute("href"),
+		).toBe(`/threads/${ask.threadId}?panel=command&command=${ask.askId}`);
 	});
 
 	it.each([
-		["an agent's ask", { kind: "agent" }, "Goes as the next message"],
+		["an agent's ask", { kind: "agent" }],
 		[
 			"a PrismaLens tool's ask",
 			{ kind: "tool", tool: "pl_thread_cancel", requestId: "r-1" },
-			"Reason",
 		],
-	])(
-		"the reason field says how the words of %s reach it",
-		async (_name, source, hint) => {
-			await card({
-				state: {
-					ask: { ...ask, source },
-					busy: false,
-					onHost: true,
-				} as unknown as RowAskState,
-			});
-			await act(async () => {
-				host
-					.querySelector<HTMLButtonElement>(
-						'[data-testid="row-ask-deny-reason"]',
-					)
-					?.click();
-			});
-			expect(
-				host
-					.querySelector('[data-testid="row-ask-reason"]')
-					?.getAttribute("placeholder"),
-			).toBe(hint);
-		},
-	);
-
-	it("draws an ask that names its action as the thread's own card does, and answers it from there", async () => {
-		const approve = vi.fn();
-		const decline = vi.fn();
-		await act(async () =>
-			root.render(
-				createElement(RowAsk, {
-					state: {
-						ask: {
-							...ask,
-							permission: {
-								toolKind: "other",
-								options: [],
-								action: { kind: "undo_turn", turn: 3 },
-							},
-						} as PendingAsk,
-						busy: false,
-						onHost: true,
-						approve,
-						decline,
-					} as unknown as RowAskState,
-					ended: false,
-					accessLevel: "supervised",
-					now: Date.parse("2026-11-12T12:00:00.000Z"),
-					count: 1,
-					openHref: () => {},
-				}),
-			),
-		);
-		const q = (id: string) =>
-			host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-		expect(q("ask-action-title")?.textContent).toBe("Turn 3");
-		expect(q("row-ask-why")).toBeNull();
-		expect(host.textContent).not.toContain("Run the migration");
-		expect(q("row-ask-approve")?.textContent).toBe("Undo turn");
-		await act(async () => q("row-ask-approve")?.click());
-		expect(approve).toHaveBeenCalledTimes(1);
-		await act(async () => q("row-ask-decline")?.click());
-		expect(decline.mock.calls).toEqual([[]]);
-	});
-
-	it("holds an action's exact input behind its mark, not the detail that sums it up", async () => {
+	])("the field for %s asks for a reason", async (_name, source) => {
 		await card({
 			state: {
-				ask: {
-					...ask,
-					detail: "Undo turn 3",
-					permission: {
-						toolKind: "act",
-						options: [],
-						input: '{"turn":3}',
-						action: { kind: "undo_turn", turn: 3 },
-					},
-				} as PendingAsk,
+				ask: { ...ask, source },
 				busy: false,
 				onHost: true,
 			} as unknown as RowAskState,
 		});
 		await act(async () => {
 			host
-				.querySelector<HTMLElement>('[data-testid="ask-action-why"]')
+				.querySelector<HTMLButtonElement>('[data-testid="row-ask-deny-reason"]')
 				?.click();
-			await vi.dynamicImportSettled();
 		});
 		expect(
-			document.querySelector('[data-testid="ask-action-input"]')?.textContent,
-		).toBe('{"turn":3}');
+			host
+				.querySelector('[data-testid="row-ask-reason"]')
+				?.getAttribute("placeholder"),
+		).toBe("Reason");
+	});
+
+	it("heads a command with the agent's own reason, and says nothing of its own", async () => {
+		await card({
+			state: {
+				ask: {
+					...ask,
+					title: "git push",
+					permission: {
+						toolKind: "execute",
+						options: [],
+						command: "git push",
+						why: "auto_passed_on",
+						says: "Publish the fix",
+					},
+				} as PendingAsk,
+				busy: false,
+				onHost: true,
+			} as unknown as RowAskState,
+		});
+		expect(text("row-ask-title")).toBe("Publish the fix");
+		expect(text("row-ask-subject")).toBe("git push");
+		expect(host.textContent).not.toContain("Asked because");
 	});
 
 	it("shows a command once when the title only repeats it, and keeps a title that says more", async () => {
@@ -237,38 +204,6 @@ describe("RowAsk, the ask card", () => {
 		expect(titles()).toEqual(["Update the staging database"]);
 		expect(text("row-ask-subject")).toBe("pnpm db:migrate --env staging");
 	});
-
-	it("says our rule and the thread's mode beside the agent's message, which carries the agent's name", async () => {
-		const passedOn = {
-			...ask,
-			permission: { why: "unattended", options: [] },
-		} as unknown as PendingAsk;
-		await card({
-			state: {
-				ask: passedOn,
-				busy: false,
-				onHost: true,
-			} as unknown as RowAskState,
-			accessLevel: "auto",
-			said: { agent: "claude-code", text: "Clears the stuck connections." },
-		});
-		expect(text("row-ask-why")).toBe(
-			"Asked because this run had nobody watching, so it waits for you · Auto",
-		);
-		expect(text("row-ask-mode")).toBe("Auto");
-		expect(text("row-ask-said")).toBe(
-			"Claude Code: Clears the stuck connections.",
-		);
-	});
-
-	it("says our rule and the thread's mode when the agent left no message", async () => {
-		await card({});
-		expect(text("row-ask-why")).toBe(
-			"Asked because this thread runs in Ask always.",
-		);
-		expect(text("row-ask-mode")).toBe("Ask always");
-		expect(host.querySelector('[data-testid="row-ask-said"]')).toBeNull();
-	});
 });
 
 describe("Always allow in the sidebar card", () => {
@@ -279,11 +214,17 @@ describe("Always allow in the sidebar card", () => {
 	const standing = { optionId: "s", name: "Always", kind: "allow_always" };
 
 	it.each([
-		["no allow_always", false, once],
-		["an allow_always", true, [...once, standing]],
+		["no allow_always", false, once, undefined],
+		["an allow_always", true, [...once, standing], undefined],
+		[
+			"no allow_always but a rule PrismaLens holds",
+			true,
+			once,
+			{ kind: "command", rule: "npm test", label: "npm test" },
+		],
 	])(
 		"with %s among the options, shows the button: %s",
-		async (_case, shown, options) => {
+		async (_case, shown, options, allow) => {
 			await act(async () =>
 				root.render(
 					createElement(RowAsk, {
@@ -294,6 +235,7 @@ describe("Always allow in the sidebar card", () => {
 									toolKind: "execute",
 									command: "npm test",
 									options,
+									allow,
 								},
 							},
 							busy: false,
@@ -301,7 +243,6 @@ describe("Always allow in the sidebar card", () => {
 							decline: vi.fn(),
 						} as unknown as RowAskState,
 						ended: false,
-						accessLevel: null,
 						now: Date.parse("2026-11-12T12:00:00.000Z"),
 						count: 1,
 						openHref: () => {},
@@ -317,4 +258,112 @@ describe("Always allow in the sidebar card", () => {
 			expect(host.textContent?.includes("Always")).toBe(shown);
 		},
 	);
+});
+
+describe("who asks and the answer keys in the sidebar card", () => {
+	const draw = (
+		source: PendingAsk["source"],
+		project: string | null = null,
+		always?: (everywhere: boolean) => void,
+	) =>
+		act(async () =>
+			root.render(
+				createElement(RowAsk, {
+					state: {
+						ask: {
+							...ask,
+							source,
+							permission: {
+								toolKind: "execute",
+								command: "npm test",
+								options: [{ optionId: "a", name: "Allow", kind: "allow_once" }],
+								allow: { kind: "exact", rule: "npm test", label: "npm test" },
+							},
+						},
+						busy: false,
+						onHost: true,
+						always,
+					} as unknown as RowAskState,
+					ended: false,
+					now: Date.parse("2026-11-12T12:00:00.000Z"),
+					count: 1,
+					openHref: () => {},
+					project,
+				}),
+			),
+		);
+	const answers = () => [
+		...host.querySelectorAll<HTMLElement>("[data-ask-answers] button"),
+	];
+
+	it.each([
+		["own", false],
+		["every", true],
+	])(
+		"the menu's %s pick answers always with everywhere %s",
+		async (pick, everywhere) => {
+			const always = vi.fn();
+			await draw({ kind: "agent" }, "shop", always);
+			await act(async () => {
+				host
+					.querySelector('[data-testid="row-ask-always-where"]')
+					?.dispatchEvent(
+						new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
+					);
+			});
+			await act(async () =>
+				document
+					.querySelector<HTMLElement>(
+						`[data-testid="row-ask-always-where-${pick}"]`,
+					)
+					?.click(),
+			);
+			expect(always.mock.calls).toEqual([[everywhere]]);
+		},
+	);
+
+	it("orders Decline, Always allow, Approve, and shows no key cap even with Alt held", async () => {
+		await draw({ kind: "agent" });
+		await act(async () => {
+			document.body.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Alt", bubbles: true }),
+			);
+		});
+		expect(
+			answers().map((b) => b.getAttribute("aria-label") ?? b.textContent),
+		).toEqual(["Decline", "Always allow", "Where to always allow", "Approve"]);
+		expect(answers().map((b) => b.getAttribute("aria-keyshortcuts"))).toEqual([
+			"N",
+			null,
+			null,
+			"Y",
+		]);
+		expect(host.querySelector('[data-testid="ask-key"]')).toBeNull();
+	});
+
+	it.each([
+		["a project", "shop", "This exact command in this project"],
+		["no project", null, "This exact command in this thread"],
+	])(
+		"Always allow in %s describes what it covers",
+		async (_case, project, covers) => {
+			await draw({ kind: "agent" }, project);
+			expect(
+				host
+					.querySelector('[data-testid="row-ask-always"]')
+					?.getAttribute("aria-description"),
+			).toBe(covers);
+		},
+	);
+
+	it("names a sub-agent that asks, linking to it, and nothing for the thread's own agent", async () => {
+		const who = () => host.querySelector('[data-testid="ask-who"]');
+		await draw({ kind: "agent" });
+		expect(who()).toBeNull();
+		await draw({ kind: "subagent", title: "Explore", sessionId: "sub-7" });
+		expect(who()?.textContent).toBe("Explore");
+		expect(who()?.getAttribute("href")).toBe(
+			`/threads/${ask.threadId}?panel=thread&section=sub-agent%3Asub-7`,
+		);
+	});
 });

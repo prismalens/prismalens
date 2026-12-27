@@ -772,6 +772,9 @@ export class DispatchService
 		everyTurn: boolean;
 	}[] = [];
 
+	/** What stands always allowed for a thread; set by the module that holds it. */
+	allowances?: NonNullable<RunPorts["allowances"]>;
+
 	/** Recomposes a message's quote and reference text; set by the module that owns references. */
 	composeContext?: (
 		input: Pick<JobMessageContext, "quotes" | "references">,
@@ -1093,6 +1096,7 @@ export class DispatchService
 				}
 				return out;
 			},
+			allowances: async (id) => (await this.allowances?.(id)) ?? (() => []),
 			newerRun: async (id) => {
 				const self = await this.prisma.thread.findUnique({
 					where: { id },

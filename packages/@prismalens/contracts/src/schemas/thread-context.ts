@@ -26,7 +26,7 @@ export const ProjectScriptSchema = /* @__PURE__ */ lazySchema(() =>
 		/** A stored script's id; detected ones have none. */
 		id: z.string().optional(),
 		name: z.string(),
-		/** What a terminal would run, e.g. `pnpm run test`; nothing runs it without a click. */
+		/** What a terminal would run, e.g. `pnpm run test`; nothing runs it without a person's press. */
 		command: z.string(),
 	}),
 );

@@ -106,7 +106,7 @@ describe("the managing pages' column", () => {
 		list.asks = 1;
 		const early = await column("/settings");
 		expect(list.more).toHaveBeenCalledTimes(1);
-		expect(early.needs()?.textContent).toContain("3");
+		expect(early.needs()?.textContent).toBe("1");
 		expect(early.needs()?.tagName).toBe("SPAN");
 		expect(early.needs()?.getAttribute("aria-label")).toBe(
 			"1 to answer, 2 need a look",

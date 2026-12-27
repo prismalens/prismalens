@@ -272,6 +272,98 @@ describe("composer dock lead (#1345)", () => {
 		expect(primaryControls(box)).toEqual(["composer-send"]);
 	});
 
+	const live = async (over: Partial<ComposerProps> = {}) => {
+		const onStop = vi.fn();
+		await renderComposer({
+			state: "live",
+			onStop,
+			dock: (
+				<AskDock
+					asks={[PERMISSION_ASK]}
+					threadId={THREAD}
+					agent="Claude Code"
+				/>
+			),
+			...over,
+		});
+		return onStop;
+	};
+	const pressEscape = () =>
+		act(async () => {
+			getEditor(q("composer-input") as HTMLElement).view.dom.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: "Escape",
+					bubbles: true,
+					cancelable: true,
+				}),
+			);
+		});
+
+	it("folds the ask's card on Escape and keeps what is typed, and never stops the turn while the ask waits", async () => {
+		const onStop = await live();
+		await typeFeedback("Not on a Friday");
+		await pressEscape();
+		expect(q("ask-dock-allow")).toBeNull();
+		expect(q("composer-input")?.textContent).toBe("Not on a Friday");
+		await pressEscape();
+		expect(onStop).not.toHaveBeenCalled();
+		expect(q("ask-dock-hidden")).not.toBeNull();
+	});
+
+	it("stops the turn on Escape once no ask waits", async () => {
+		const onStop = await live({ dock: undefined });
+		await pressEscape();
+		expect(onStop).toHaveBeenCalledTimes(1);
+	});
+
+	it("gives typed words one sender: Decline takes them, and the box keeps Stop alone", async () => {
+		await live({ onDeclineAsk: vi.fn() });
+		await typeFeedback("Not on a Friday");
+		expect(q("ask-dock-deny")?.textContent).toBe("Decline with reason");
+		expect(q("ask-dock-deny")?.getAttribute("data-variant")).toBe("primary");
+		expect(q("composer-send")).toBeNull();
+		expect(q("composer-stop")).not.toBeNull();
+	});
+
+	const release = vi.fn();
+	const answered = () => {
+		release.mockClear();
+		return live({
+			dock: (
+				<AskDock
+					asks={[]}
+					held={{
+						ask: PERMISSION_ASK,
+						answer: {
+							kind: "permission",
+							decision: "approve",
+							scope: "once",
+						},
+						release,
+					}}
+					threadId={THREAD}
+					agent="Claude Code"
+				/>
+			),
+		});
+	};
+
+	it("gives an answered card's room to the first words typed, and keeps it when the box empties", async () => {
+		await answered();
+		await typeFeedback("");
+		expect(release).not.toHaveBeenCalled();
+		await typeFeedback("And then");
+		expect(release).toHaveBeenCalledTimes(1);
+		expect(q("composer-input")?.textContent).toBe("And then");
+	});
+
+	it("puts an answered card away on Escape without stopping the turn", async () => {
+		const onStop = await answered();
+		await pressEscape();
+		expect(release).toHaveBeenCalledTimes(1);
+		expect(onStop).not.toHaveBeenCalled();
+	});
+
 	it("keeps Send primary when no ask is docked", async () => {
 		await renderComposer();
 		const box = q("composer-box") as HTMLElement;
@@ -337,7 +429,7 @@ describe("composer dock lead (#1345)", () => {
 		expect(primaryControls(box)).toEqual(["composer-send"]);
 	});
 
-	it("makes Send in the card primary when a multi-question ask is docked and the composer is empty", async () => {
+	it("makes Send in the card primary when a multi-question ask is on its last question and the composer is empty", async () => {
 		await renderComposer({
 			dock: (
 				<AskDock
@@ -348,6 +440,11 @@ describe("composer dock lead (#1345)", () => {
 			),
 		});
 		const box = q("composer-box") as HTMLElement;
+		expect(q("ask-dock-submit")).toBeNull();
+		expect(q("ask-dock-next")?.getAttribute("data-variant")).toBe("secondary");
+		expect(q("composer-send")?.getAttribute("data-variant")).toBe("secondary");
+		expect(primaryControls(box)).toEqual([]);
+		await act(async () => q("ask-dock-option")?.click());
 		expect(q("ask-dock-submit")?.getAttribute("data-variant")).toBe("primary");
 		expect(q("composer-send")?.getAttribute("data-variant")).toBe("secondary");
 		expect(primaryControls(box)).toEqual(["ask-dock-submit"]);

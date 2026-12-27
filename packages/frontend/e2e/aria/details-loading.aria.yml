@@ -1,13 +1,3 @@
-- text: "Loading: each row's place held"
+- text: "Loading: the project's name, and no more than it can keep"
 - region "Details":
-  - region "Workspace":
-    - heading "Workspace" [level=3]
-    - button "Choose what shows"
-    - button "Move Workspace"
-  - region "Code":
-    - heading "Code" [level=3]
-    - button "Move Code"
-  - region "Agents":
-    - heading "Agents" [level=3]
-    - button "Move Agents"
-  - status
+  - note: orders

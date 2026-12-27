@@ -11,6 +11,7 @@ import { join } from "node:path";
 import {
 	GIT_CONFLICT_FILES_MAX,
 	type GitState,
+	type PullRequest,
 	type RunWorkspace,
 } from "@prismalens/contracts";
 import * as clock from "../../core/clock.js";
@@ -149,6 +150,21 @@ async function remoteOf(dir: string, gitDir: string): Promise<GitState | null> {
 	return ahead > 0 && behind > 0
 		? { state: "rewritten", branch, remote: short(remote), ahead, behind }
 		: null;
+}
+
+/**
+ * A branch that went away with its own merged pull request is that merge's end, not news. One that
+ * still reads open is not asked about yet: a host closes a pull request whose branch is gone.
+ */
+export function newsOf(
+	git: GitState | null,
+	prs: readonly Pick<PullRequest, "headRef" | "state">[],
+): GitState | null {
+	if (git?.state !== "gone") return git;
+	const own = prs.filter((p) => p.headRef === git.branch);
+	return own.some((p) => p.state !== "closed" && p.state !== "unknown")
+		? null
+		: git;
 }
 
 /** One repo's state; a conflict outranks the remote's. Null when clean or unreadable. */

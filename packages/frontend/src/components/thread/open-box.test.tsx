@@ -27,7 +27,7 @@ function Page({
 	asked?: "workspace" | "scheduled";
 	docked?: boolean;
 	rows?: boolean;
-	/** The schedule row's own read is still out. */
+	/** One of the box's first reads is still out. */
 	reading?: boolean;
 }) {
 	out.current = useOpenBox({ asked, docked, onLanded });
@@ -36,14 +36,14 @@ function Page({
 			<p id="words">Words a person copies</p>
 			<input data-testid="message" />
 			{rows && (
-				<section data-testid="details-card">
-					<div data-testid="details-place">Folder</div>
-					{reading ? (
-						<div data-wait="schedule" />
-					) : (
-						<button type="button" data-testid="details-schedule">
-							Schedule
-						</button>
+				<section data-testid="details-card" aria-busy={reading || undefined}>
+					{!reading && (
+						<>
+							<div data-testid="details-place">Folder</div>
+							<button type="button" data-testid="details-schedule">
+								Schedule
+							</button>
+						</>
 					)}
 				</section>
 			)}

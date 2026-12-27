@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Copy, MessageSquarePlus, PanelRightOpen } from "lucide-react";
+import {
+	Copy,
+	MessageSquarePlus,
+	PanelRightOpen,
+	RotateCw,
+} from "lucide-react";
 import {
 	defineAction,
 	defineObject,
@@ -17,11 +22,16 @@ export interface SubagentCtx {
 	onOpen?: () => void;
 	/** Opens a new thread that holds its work. */
 	onContinue?: () => Promise<void>;
-	facts: Facts<"openable">;
+	/** Asks the thread's agent to try a failed one again. */
+	onRetry?: () => void;
+	facts: Facts<"openable" | "retryable">;
 }
 
 /** The subagent object: the context its actions run with and the states they test. */
-export const subagentObject = defineObject<SubagentCtx, "openable">("subagent");
+export const subagentObject = defineObject<
+	SubagentCtx,
+	"openable" | "retryable"
+>("subagent");
 
 export const subagentOpen = defineAction({
 	id: "subagent.open",
@@ -29,6 +39,15 @@ export const subagentOpen = defineAction({
 	icon: PanelRightOpen,
 	when: (f) => !!f.is?.openable,
 	run: (c) => c.onOpen?.(),
+});
+
+export const subagentRetry = defineAction({
+	id: "subagent.retry",
+	executor: "agent",
+	label: "Ask the agent to retry",
+	icon: RotateCw,
+	when: (f) => !!f.is?.retryable,
+	run: (c) => c.onRetry?.(),
 });
 
 export const subagentCopyTitle = defineAction({

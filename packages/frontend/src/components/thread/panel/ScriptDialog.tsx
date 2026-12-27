@@ -36,8 +36,8 @@ export function scriptErrors(
 }
 
 /**
- * Add or edit one of a project's stored scripts (#1176). It is staged in a terminal and
- * run by the user's Enter, so the dialog asks for nothing about when it runs.
+ * Add or edit one of a project's stored scripts (#1176). Only a person's press runs it, in a
+ * terminal, so the dialog asks for nothing about when it runs.
  */
 export function ScriptDialog({
 	projectId,
@@ -71,8 +71,8 @@ export function ScriptDialog({
 			title={script ? "Edit script" : "Add script"}
 			description={
 				<>
-					It goes to the terminal; you press Enter to run it. Worktree setup is
-					in the{" "}
+					One press runs it in a terminal, in the thread's folder. Worktree
+					setup is in the{" "}
 					<Link
 						to="/settings"
 						search={{ tab: "runs" }}

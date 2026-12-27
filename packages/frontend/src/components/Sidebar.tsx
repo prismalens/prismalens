@@ -35,6 +35,7 @@ import { ListSearch } from "@/components/shell/ListSearch";
 import { NeedsBadge } from "@/components/shell/NeedsBadge";
 import { NewThreadIn } from "@/components/shell/NewThreadIn";
 import { SearchHost, useOpenSearch } from "@/components/shell/SearchHost";
+import { StripAsk } from "@/components/shell/StripAsk";
 import {
 	ListLoading,
 	ThreadList,
@@ -607,7 +608,11 @@ function PhoneStrip({
 					</div>
 				</SheetContent>
 			</Sheet>
-			{signedIn ? <ConnectionWord /> : <span className="flex-1" />}
+			{signedIn ? (
+				<ConnectionWord connected={(word) => <StripAsk>{word}</StripAsk>} />
+			) : (
+				<span className="flex-1" />
+			)}
 			{signedIn && (
 				<NeedsBadge
 					testId="strip-waiting"

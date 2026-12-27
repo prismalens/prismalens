@@ -24,6 +24,7 @@ import { TOOL_LINE, ToolLineChevron } from "@/components/kit/ToolLine";
 import { Ring } from "@/components/shared/Ring";
 import { HOLD_PLACE } from "@/components/thread/session/TurnInput";
 import type { ReadingPlace } from "@/lib/reading-place";
+import type { AskRecord } from "@/lib/run-asks";
 import type { TranscriptItem } from "@/lib/thread-events";
 import type { Connection } from "@/lib/thread-window/use-thread-window";
 import type { EdgeState } from "@/lib/thread-window/window-store";
@@ -41,6 +42,8 @@ export interface TranscriptRowNode {
 	keep?: boolean;
 	/** A row of work: the next one sits right under it. */
 	work?: boolean;
+	/** The answers this row says, so the next one joins it. */
+	receipts?: readonly AskRecord[];
 	/** A message to the agent: the work above isn't its own, and it stood this far from it while it waited. */
 	message?: boolean;
 }
@@ -701,7 +704,7 @@ export function WindowedTranscript({
 					data-testid="transcript"
 					data-level={level}
 					data-copy-markdown
-					className="pb-3 [&>ol]:m-0 [&>ol]:list-none [&>ol]:p-0"
+					className="pb-[max(0.75rem,var(--over-h,0px))] [&>ol]:m-0 [&>ol]:list-none [&>ol]:p-0"
 				>
 					<Virtualizer
 						ref={v}
@@ -744,7 +747,9 @@ export function WindowedTranscript({
 							className={cn(
 								"m-0 list-none pt-3 pr-4 pl-(--lane-pl)",
 								// A new row is measured a frame before the list scrolls to it: held to the edge, this doesn't jolt.
-								!away && !win.hasAfter && "sticky bottom-3 bg-canvas",
+								!away &&
+									!win.hasAfter &&
+									"sticky bottom-[max(0.75rem,var(--over-h,0px))] bg-canvas",
 							)}
 							data-testid="transcript-tail"
 						>
@@ -778,7 +783,7 @@ export function WindowedTranscript({
 			)}
 			{(away || win.hasAfter) && (
 				// On a band that fades the text out under it: the button never sits on words (#1101).
-				<div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-14 items-end justify-center bg-linear-to-t from-canvas from-45% to-transparent pb-2">
+				<div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-[calc(3.5rem+var(--over-h,0px))] items-end justify-center bg-linear-to-t from-canvas from-45% to-transparent pb-[calc(0.5rem+var(--over-h,0px))]">
 					<button
 						type="button"
 						onClick={(event) => {

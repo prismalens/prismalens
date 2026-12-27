@@ -1,29 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AccessLevel } from "@prismalens/config/harness";
 import type {
 	AskAnswer,
 	AskQuestion,
 	ElicitField,
 	PendingAsk,
 } from "@prismalens/contracts";
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import {
+	ChevronDown,
+	ChevronLeft,
+	ChevronRight,
+	CircleSlash,
+} from "lucide-react";
 import {
 	type FormEvent,
 	type ReactNode,
+	type RefObject,
 	useEffect,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
-import { CommandText } from "@/components/kit/CommandText";
-import { fact } from "@/components/kit/fact";
 import { Mark } from "@/components/kit/Mark";
 import { markLook, reachOf } from "@/components/kit/marks";
 import { OptionMark } from "@/components/kit/OptionMark";
-import { Status } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
-import { AskActionCard } from "@/components/shared/AskActionCard";
+import { AskAnswers } from "@/components/shared/AskAnswers";
+import {
+	ASK_ANSWERS,
+	AskCommand,
+	AskHeading,
+	AskWho,
+} from "@/components/shared/AskCommand";
 import { AskFold } from "@/components/shared/AskFold";
 import { Hint } from "@/components/shared/Hint";
 import { Kbd } from "@/components/shell/RowAsk";
@@ -44,32 +54,48 @@ import {
 } from "@/lib/api/hooks/use-thread-runs-orpc";
 import { useAskError } from "@/lib/ask-errors";
 import {
-	alwaysLine,
+	askForm,
+	dropWords,
+	give,
+	givenTo,
+	goOn,
+	goTo,
+	isGiven,
+	ownAnswerTo,
+	useAskForm,
+} from "@/lib/ask-form";
+import { keep, readKept } from "@/lib/ask-kept";
+import {
+	allowanceAnchor,
+	alwaysAnswer,
+	alwaysOffer,
+	askHeading,
 	askSubject,
-	declineWords,
-	exactInput,
+	declineLabel,
 	onceOffered,
-	titleIsCommand,
-	whyAsked,
+	skippable,
 } from "@/lib/ask-lines";
-import { setAskPicks, useAskPicks } from "@/lib/ask-picks";
+import { askPicks, setAskPicks, useAskPicks } from "@/lib/ask-picks";
 import { askRefusal } from "@/lib/ask-refusal";
 import { formatClock, formatDateTimeUtc } from "@/lib/format-time";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { takesKeys } from "@/lib/takes-keys";
-import { toolTitle } from "@/lib/tool-title";
 import { cn } from "@/lib/utils";
 import type { AutoDecision } from "./decided";
 import {
+	useAskDock,
 	useAskWaiting,
+	useBoxEmpty,
 	useDeclineWithWords,
 	useDockVariant,
 } from "./dock-lead";
+import { chosenWords, type HeldAsk } from "./held-ask";
 
 export { type AutoDecision, decidedForYou, docksHere } from "./decided";
 
 const DECIDED_WHY: Record<AutoDecision["why"], string> = {
-	mode: "Approved without asking: the thread's mode or a rule allows it",
+	mode: "Approved without asking: the thread's mode allows it",
+	rule: "Approved without asking: you always allow it",
 	"mode-kept": "Blocked: the thread stays in its mode",
 	unattended: "Blocked: nobody was watching this run",
 };
@@ -93,22 +119,22 @@ export function DecidedList({
 	if (!decided.length) return null;
 	const approved = decided.filter((d) => d.outcome === "approved").length;
 	const blocked = decided.length - approved;
+	const ruled = new Set(decided.flatMap((d) => d.allowanceId ?? []));
+	const [rule] = ruled.size === 1 ? ruled : [];
 	const counts = [
-		{ state: "approved", n: approved, word: `${approved} approved` },
+		{ state: "approved", n: approved, word: `${approved} approved for you` },
 		{ state: "blocked", n: blocked, word: `${blocked} blocked` },
 	].filter((c) => c.n > 0);
-	const summary = `Decided for you: ${counts.map((c) => c.word).join(", ")}`;
 	return (
 		<section
 			aria-label="Decided for you"
 			className="flex min-w-0 flex-col gap-0.5"
 			data-testid="decided"
 		>
-			<Hint label={summary} side="top">
+			<div className="flex flex-wrap items-center gap-x-1.5">
 				<button
 					type="button"
 					aria-expanded={open}
-					aria-label={summary}
 					onClick={() => setOpen((o) => !o)}
 					className="inline-flex min-h-6 w-fit items-center gap-2 rounded-control px-1 text-meta text-text-3 outline-none hover:bg-surface-3 hover:text-text-2 focus-visible:ring-2 focus-visible:ring-accent"
 					data-testid="decided-toggle"
@@ -126,7 +152,7 @@ export function DecidedList({
 									aria-hidden
 									className={cn("size-3.5 stroke-[1.75]", look.className)}
 								/>
-								{c.n}
+								{c.word}
 							</span>
 						);
 					})}
@@ -135,7 +161,18 @@ export function DecidedList({
 						className={cn("size-3 transition-transform", open && "rotate-180")}
 					/>
 				</button>
-			</Hint>
+				{ruled.size > 0 && (
+					<Link
+						to="/settings"
+						search={{ tab: "permissions" }}
+						hash={rule && allowanceAnchor(rule)}
+						className="inline-flex min-h-6 items-center rounded-control px-1 text-meta text-accent outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent touch:min-h-11"
+						data-testid="decided-rules"
+					>
+						Always allowed
+					</Link>
+				)}
+			</div>
 			{open && (
 				<ul className="flex min-w-0 flex-col" data-testid="decided-list">
 					{decided.slice(0, DECIDED_SHOWN).map((d) => {
@@ -159,9 +196,23 @@ export function DecidedList({
 									{d.toolKind && (
 										<Mark id="reach" state={reach.state} word={reach.word} />
 									)}
-									<span className="min-w-0 flex-1 truncate font-mono text-text-2">
-										{d.title}
-									</span>
+									{d.allowanceId ? (
+										<Hint label="Open this rule in Settings">
+											<Link
+												to="/settings"
+												search={{ tab: "permissions" }}
+												hash={allowanceAnchor(d.allowanceId)}
+												className="min-w-0 flex-1 truncate rounded-sm font-mono text-accent outline-none focus-visible:ring-2 focus-visible:ring-accent"
+												data-testid="decided-rule"
+											>
+												{d.title}
+											</Link>
+										</Hint>
+									) : (
+										<span className="min-w-0 flex-1 truncate font-mono text-text-2">
+											{d.title}
+										</span>
+									)}
 									<Hint label={formatDateTimeUtc(d.at)}>
 										<time
 											className="shrink-0 text-text-3 tabular-nums"
@@ -186,14 +237,6 @@ const who = (a: PendingAsk, agent: string) =>
 const field =
 	"h-8 w-full rounded-control bg-surface-4 px-2.5 text-body text-text-1 outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
 
-const flat = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
-
-/** True when the transcript's last agent words already end with the ask's question. */
-export function echoes(said: string | undefined, title: string): boolean {
-	const q = flat(title);
-	return !!said && q.length > 0 && flat(said).endsWith(q);
-}
-
 /** What a folded dock holds: "1 approval waits", "2 requests wait". */
 function waitingWords(list: readonly PendingAsk[]): string {
 	const one = list.every((a) => a.kind === "permission")
@@ -204,41 +247,80 @@ function waitingWords(list: readonly PendingAsk[]): string {
 	return list.length === 1 ? `1 ${one} waits` : `${list.length} ${one}s wait`;
 }
 
+/** A press or a key that lands as a card takes another's place was meant for the one before. */
+const SWAP_MS = 400;
+
+/** Beside the card's own controls: one, or a pager with it. */
+const CORNER_ROOM = "pr-10 max-md:pr-14";
+/** Its first line level with the taller fold arrow of a phone. */
+const HEADING_LINE = "max-md:pt-2";
+
+/** What was chosen, where the answered card's buttons were. */
+function Chosen({ held: { ask, answer } }: { held: HeldAsk }) {
+	const no =
+		answer.kind === "decline" ||
+		(answer.kind === "permission" && answer.decision === "deny");
+	const look =
+		answer.kind === "permission"
+			? markLook("outcome", no ? "denied" : "approved")
+			: no
+				? { icon: CircleSlash, className: "text-text-3" }
+				: markLook("answer", "delivered");
+	return (
+		<p
+			role="status"
+			className="absolute right-2 bottom-1.5 flex h-7 items-center gap-1.5 bg-surface-2 pl-2 text-body text-text-1 touch:h-10"
+			data-testid="ask-dock-chosen"
+		>
+			<look.icon
+				aria-hidden
+				className={cn("size-4 shrink-0 stroke-[1.75]", look.className)}
+			/>
+			{chosenWords(ask, answer)}
+		</p>
+	);
+}
+
 /**
  * The agent's open asks, docked at the box (#1024): one card at a time, oldest first,
  * paged "1 of 3". Esc hides the cards and returns to the draft; nothing is answered.
  */
 export function AskDock({
 	asks,
+	held = null,
 	threadId,
 	agent,
+	project = null,
 	focusAskId,
 	ended = false,
-	accessLevel = null,
 	onHost: onHostFixed,
-	said,
+	onShown,
 }: {
-	/** The agent's last words: a question it already asked in them is not shown twice. */
-	said?: string;
+	/** The ask on screen, null while folded: words typed in the box answer that one. */
+	onShown?: (askId: string | null) => void;
 	/** The run is not live: only a PrismaLens tool's ask still takes an answer (#1101 cat 8 item 5). */
 	ended?: boolean;
-	/** The thread's mode, shown on the card (#1101 cat 8 item 7). */
-	accessLevel?: AccessLevel | null;
 	asks: readonly PendingAsk[];
+	/** The ask answered last, keeping its place dimmed while none is open. */
+	held?: HeldAsk | null;
 	threadId: string;
 	agent: string;
+	/** The thread's project by name, where an always counts. */
+	project?: string | null;
 	/** `?ask=<id>`: the card a link or push landed on. */
 	focusAskId?: string | null;
-	/** A run PrismaLens started: only the host answers its asks. */
 	/** Fixtures only: whether this browser is the host, in place of asking the API. */
 	onHost?: boolean;
 }) {
-	const list = [...asks].sort((a, b) => a.openedAt.localeCompare(b.openedAt));
+	const list = held
+		? [held.ask]
+		: [...asks].sort((a, b) => a.openedAt.localeCompare(b.openedAt));
 	// The host's own session may answer an ask only it can; any other browser is pointed there.
 	const operator = useOperator();
 	const onHost = onHostFixed ?? operator.managesPairing;
 	const [at, setAt] = useState(0);
 	const [hidden, setHidden] = useState(false);
+	const sendQuestion = useRef<(() => void) | null>(null);
 	const focusAt = focusAskId
 		? list.findIndex((a) => a.askId === focusAskId)
 		: -1;
@@ -252,32 +334,65 @@ export function AskDock({
 	// An answered card leaves with its focused button: focus goes to the next card itself, never
 	// its first button, so a second Enter answers nothing; with none left, to the message box.
 	const inside = useRef(false);
-	const shown = hidden ? null : ask?.askId;
+	const shown = hidden ? null : (ask?.askId ?? null);
+	const open = held ? null : shown;
+	const [armed, setArmed] = useState(shown);
+	const ready = armed === shown;
+	useEffect(() => {
+		const t = setTimeout(() => setArmed(shown), SWAP_MS);
+		return () => clearTimeout(t);
+	}, [shown]);
+	const fold = () => setHidden(true);
+	const page = (n: number) => {
+		setAt(n);
+		setArmed(list[n]?.askId ?? null);
+	};
+	const inert = ended && ask?.source.kind !== "tool";
+	const refusal = ask && askRefusal(ask, onHost);
+	const form = useAskForm(ask?.askId);
+	const ownQ =
+		ask && !held && !inert && !refusal ? ownAnswerTo(ask, form.step) : null;
+	useAskDock(shown !== null, held ? held.release : fold, {
+		held: !!held,
+		takes: ask?.kind === "permission",
+		own: ask &&
+			ownQ && {
+				key: `${ask.askId} ${ownQ.id} ${form.reads}`,
+				words: () => givenTo(ask, ownQ).other,
+				onWords: (other) => {
+					give(ask.askId, ownQ.id, { other });
+					// One pick and words of your own never stand together.
+					if (!other.trim() || ownQ.multiSelect) return;
+					if (ask.questions?.length === 1) setAskPicks(ask.askId, []);
+					else give(ask.askId, ownQ.id, { options: [] });
+				},
+				onSend: () => sendQuestion.current?.(),
+			},
+	});
+	const tellShown = useRef(onShown);
+	tellShown.current = onShown;
+	useEffect(() => {
+		// Until then, words sent from the box are a message, as they were when typed.
+		tellShown.current?.(ready ? open : null);
+	}, [open, ready]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: it runs as each card leaves.
 	useEffect(
 		() => () => {
 			if (!inside.current || matchMedia("(pointer: coarse)").matches) return;
 			setTimeout(() => {
-				if (document.activeElement !== document.body) return;
+				const at = document.activeElement;
+				if (at !== document.body && !at?.closest("[inert]")) return;
 				document
 					.querySelector<HTMLElement>(
-						'[data-testid="ask-dock"], [data-testid="thread-page"] .ProseMirror[contenteditable="true"]',
+						'[data-testid="ask-dock"]:not([inert]), [data-testid="thread-page"] .ProseMirror[contenteditable="true"]',
 					)
 					?.focus({ preventScroll: true });
 			});
 		},
-		[shown],
+		[open],
 	);
 	if (!ask) return null;
-	const refusal = askRefusal(ask, onHost);
 	const subject = askSubject(ask);
-	const reach =
-		ask.kind === "permission" && ask.permission?.toolKind
-			? reachOf(ask.permission.toolKind)
-			: null;
-	const inert = ended && ask.source.kind !== "tool";
-	// Its own card says what it would do, so the title, the raw input and the rule give way to it.
-	const action = inert ? undefined : ask.permission?.action;
 	const corner = (
 		<span className="flex shrink-0 items-center gap-0.5 text-meta text-text-3">
 			{list.length > 1 && (
@@ -287,7 +402,7 @@ export function AskDock({
 						size="icon-sm"
 						aria-label="Previous ask"
 						disabled={i === 0}
-						onClick={() => setAt(i - 1)}
+						onClick={() => page(i - 1)}
 					>
 						<ChevronLeft />
 					</Button>
@@ -299,7 +414,7 @@ export function AskDock({
 						size="icon-sm"
 						aria-label="Next ask"
 						disabled={i === list.length - 1}
-						onClick={() => setAt(i + 1)}
+						onClick={() => page(i + 1)}
 					>
 						<ChevronRight />
 					</Button>
@@ -310,7 +425,7 @@ export function AskDock({
 					variant="ghost"
 					size="icon-sm"
 					aria-label="Fold for now"
-					onClick={() => setHidden(true)}
+					onClick={fold}
 					data-testid="ask-dock-reply"
 				>
 					<ChevronDown />
@@ -318,30 +433,14 @@ export function AskDock({
 			</Hint>
 		</span>
 	);
-	// The exact command or path, whole: never an Approve without it (#1101 cat 8 item 2).
+	const heading = askHeading(ask);
+	const prompts = ask.questions?.map((q) => q.prompt) ?? [];
+	// Titled by one of its own questions: each then carries its heading along.
+	const slides = !inert && prompts.length > 1 && prompts.includes(ask.title);
+	// The exact command or path: never an Approve without it (#1101 cat 8 item 2).
 	const what = subject && (
-		<div className="flex w-full min-w-0 items-start gap-2">
-			{reach && (
-				<Mark
-					id="reach"
-					state={reach.state}
-					word={reach.word}
-					className="mt-1.5 h-4 items-center"
-					testId="ask-dock-reach"
-				/>
-			)}
-			<AskFold key={ask.askId} text={subject} wide={64} className="flex-1">
-				<code
-					className="block min-w-0 rounded-control bg-surface-3 px-2.5 py-1.5 font-mono text-meta whitespace-pre-wrap [overflow-wrap:anywhere] text-text-1"
-					data-testid="ask-dock-subject"
-					{...fact("cause")}
-				>
-					<CommandText text={subject} />
-				</code>
-			</AskFold>
-		</div>
+		<AskCommand key={ask.askId} ask={ask} wide={68} testId="ask-dock-subject" />
 	);
-	const bare = titleIsCommand(ask);
 	if (hidden)
 		return (
 			<div
@@ -354,11 +453,23 @@ export function AskDock({
 				</Button>
 			</div>
 		);
-	return (
-		// biome-ignore lint/a11y/noStaticElementInteractions: Esc anywhere in the card returns to the draft.
+	const card = (
+		// The buttons' 44px press areas reach past the last row: the padding holds them, so a card
+		// that fits never scrolls.
 		<section
 			aria-label={`${who(ask, agent)} asks`}
-			className="flex flex-col gap-1.5 rounded-control outline-none focus-visible:ring-2 focus-visible:ring-accent max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11 max-md:[&_input]:h-11"
+			inert={!!held}
+			aria-disabled={!ready || undefined}
+			onClickCapture={(e) => {
+				if (ready) return;
+				e.preventDefault();
+				e.stopPropagation();
+			}}
+			className={cn(
+				"flex max-h-[50dvh] flex-col gap-1.5 overflow-x-hidden overflow-y-auto rounded-control px-2 py-1.5 outline-none short:max-h-[48dvh] focus-visible:ring-2 focus-visible:ring-accent max-md:[&_button:not([data-small])]:min-h-11 max-md:[&_button:not([data-small])]:min-w-11 max-md:[&_input]:h-11",
+				held &&
+					"opacity-50 transition-opacity [&_[data-ask-answers]]:invisible",
+			)}
 			data-testid="ask-dock"
 			data-kind={ask.kind}
 			data-ask-id={ask.askId}
@@ -374,66 +485,27 @@ export function AskDock({
 				// A popover of the card takes its own Escape first.
 				if (e.key === "Escape" && !e.defaultPrevented) {
 					e.stopPropagation();
-					setHidden(true);
+					fold();
 				}
 			}}
 		>
-			{action ? (
-				ask.source.kind === "subagent" && (
-					<p className="text-meta text-text-3" data-testid="ask-dock-who">
-						{who(ask, agent)}
-					</p>
-				)
-			) : (
-				<>
-					{/* The ask is the box's top line (#1105): its words, then ?, the pager and hide. */}
-					{bare && ask.source.kind === "subagent" && (
-						<p className="text-meta text-text-3" data-testid="ask-dock-who">
-							{who(ask, agent)}
-						</p>
+			<AskWho ask={ask} />
+			{!slides && (
+				<header className="flex items-start gap-2">
+					{heading ? (
+						<AskHeading
+							ask={ask}
+							wide={84}
+							className={HEADING_LINE}
+							testId="ask-dock-title"
+						/>
+					) : (
+						what
 					)}
-					<header className="flex items-start gap-2">
-						{bare ? (
-							what
-						) : (
-							<AskFold
-								key={ask.askId}
-								text={ask.title}
-								wide={84}
-								className="flex-1"
-							>
-								<p
-									className="min-w-0 pt-0.5 text-body text-text-1 [overflow-wrap:anywhere]"
-									data-testid="ask-dock-title"
-								>
-									{ask.source.kind === "subagent" && (
-										<span className="text-text-3" data-testid="ask-dock-who">
-											{who(ask, agent)} ·{" "}
-										</span>
-									)}
-									{echoes(said, toolTitle(ask.title)) ? (
-										<>
-											<Status kind="question" />
-											<span className="sr-only">: {toolTitle(ask.title)}</span>
-										</>
-									) : (
-										toolTitle(ask.title)
-									)}
-								</p>
-							</AskFold>
-						)}
-						{corner}
-					</header>
-					{!bare && what}
-					{!inert && ask.kind === "permission" && (
-						// Why it asked and what Always keeps, in view, not behind a hover (#1101 cat 8 item 6).
-						<p className="text-meta text-text-3" data-testid="ask-dock-why">
-							{whyAsked(ask, accessLevel)}
-							{alwaysLine(ask) ? ` ${alwaysLine(ask)}` : ""}
-						</p>
-					)}
-				</>
+					{corner}
+				</header>
 			)}
+			{heading && what}
 			{inert ? (
 				<p className="text-meta text-text-2" data-testid="ask-dock-ended">
 					Ended with its run; nothing to answer
@@ -454,13 +526,21 @@ export function AskDock({
 						key={ask.askId}
 						ask={ask}
 						threadId={threadId}
-						locked={!!refusal}
-						corner={corner}
-						why={whyAsked(ask, accessLevel)}
+						locked={!!refusal || !!held}
+						ready={ready}
+						project={project}
+						corner={slides ? corner : undefined}
+						sendRef={sendQuestion}
 					/>
 				</>
 			)}
 		</section>
+	);
+	return (
+		<div className="relative -mx-2 -my-1.5">
+			{card}
+			{held && <Chosen held={held} />}
+		</div>
 	);
 }
 
@@ -473,15 +553,19 @@ function AskBody({
 	ask,
 	threadId,
 	locked = false,
+	ready,
+	project,
 	corner,
-	why,
+	sendRef,
 }: {
 	ask: PendingAsk;
 	threadId: string;
+	project: string | null;
+	corner?: ReactNode;
+	sendRef: RefObject<(() => void) | null>;
 	locked?: boolean;
-	/** The dock's pager and fold, for a card that draws its own heading. */
-	corner: ReactNode;
-	why: string;
+	/** False in the card's first moment in another's place: its keys do nothing yet. */
+	ready: boolean;
 }) {
 	const answer = useAnswerAsk();
 	const secret = useAnswerSecret();
@@ -500,23 +584,26 @@ function AskBody({
 			<Approval
 				ask={ask}
 				busy={busy}
+				ready={ready}
 				onAnswer={send}
-				corner={corner}
-				why={why}
+				project={project}
 			/>
 		);
 	else if (ask.kind === "question" && ask.questions)
 		body = (
 			<Questions
-				askId={ask.askId}
-				questions={ask.questions}
+				ask={ask}
+				corner={corner}
+				sendRef={sendRef}
 				busy={busy}
+				ready={ready}
 				onAnswer={send}
 			/>
 		);
 	else if (ask.kind === "input" && ask.input)
 		body = (
 			<InputForm
+				askId={ask.askId}
 				fields={ask.input.schema.properties}
 				required={ask.input.schema.required ?? []}
 				busy={busy}
@@ -536,24 +623,9 @@ function AskBody({
 				}}
 			/>
 		);
-	const skip =
-		ask.kind !== "secret" && ask.kind !== "permission" ? (
-			<Button
-				variant="text"
-				size="sm"
-				disabled={busy}
-				onClick={() => send({ kind: "decline" })}
-				data-testid="ask-dock-decline"
-			>
-				Skip
-			</Button>
-		) : null;
 	return (
 		<>
-			<div className="flex flex-wrap items-end justify-between gap-x-2 gap-y-1.5">
-				<div className="min-w-0 flex-1">{body}</div>
-				{skip}
-			</div>
+			{body}
 			{error && (
 				<p className="text-meta text-danger" role="alert">
 					{error}
@@ -563,18 +635,20 @@ function AskBody({
 	);
 }
 
+const KEYS = { approve: "Alt+Y", decline: "Alt+N" };
+
 function Approval({
 	ask,
 	busy,
+	ready,
 	onAnswer,
-	corner,
-	why,
+	project,
 }: {
 	ask: PendingAsk;
 	busy: boolean;
+	ready: boolean;
 	onAnswer: (a: AskAnswer) => void;
-	corner: ReactNode;
-	why: string;
+	project: string | null;
 }) {
 	const plan = ask.permission?.variant === "plan";
 	const once = onceOffered(ask);
@@ -583,278 +657,349 @@ function Approval({
 		: undefined;
 	const withWords = useDeclineWithWords();
 	const words = busy ? null : withWords;
+	const no = plan ? "Keep planning" : declineLabel(!!words);
 	const decline = () =>
 		words
 			? words(ask.askId)
 			: onAnswer({ kind: "permission", decision: "deny" });
-	const wordsLine = words && (
-		<p
-			className="basis-full text-meta text-text-3"
-			data-testid="ask-dock-words"
-		>
-			{declineWords(ask)}
-		</p>
-	);
-	useAskKeys(!busy, { approve: () => approve?.(), decline });
-	const always = alwaysLine(ask);
+	useAskKeys(!busy, {
+		approve: () => ready && approve?.(),
+		decline: () => ready && decline(),
+	});
 	const variant = useDockVariant("ask");
-	const action = ask.permission?.action;
-	if (action)
-		return (
-			<>
-				<AskActionCard
-					action={action}
-					threadId={ask.threadId}
-					why={why}
-					wide={70}
-					input={exactInput(ask)}
-					busy={busy}
-					variant={variant}
-					keys={{ approve: "Alt+Y", decline: "Alt+N" }}
-					corner={corner}
-					onApprove={approve}
-					onDecline={decline}
-					testIds={{ approve: "ask-dock-allow", decline: "ask-dock-deny" }}
-				/>
-				{wordsLine}
-			</>
-		);
+	const offer = alwaysOffer(ask, !!project);
 	return (
-		<div className="flex flex-wrap items-center gap-1.5">
-			{once && (
-				<Button
-					variant={variant}
-					disabled={busy}
-					onClick={() =>
-						onAnswer({ kind: "permission", decision: "approve", scope: "once" })
+		<div className={cn("flex", ASK_ANSWERS)}>
+			<AskAnswers
+				busy={busy}
+				keys={KEYS}
+				decline={{
+					label: no,
+					run: decline,
+					testId: "ask-dock-deny",
+					leads: !!words,
+				}}
+				always={
+					offer && {
+						...offer,
+						run: (everywhere) => onAnswer(alwaysAnswer(everywhere)),
+						testId: "ask-dock-always",
 					}
-					aria-keyshortcuts="Alt+Y"
-					data-testid="ask-dock-allow"
-				>
-					Approve <Kbd>Alt Y</Kbd>
-				</Button>
-			)}
-			{always && (
-				<Hint label={always}>
-					<Button
-						variant="secondary"
-						disabled={busy}
-						onClick={() =>
-							onAnswer({
-								kind: "permission",
-								decision: "approve",
-								scope: "always",
-							})
-						}
-						data-testid="ask-dock-always"
-					>
-						Always allow
-					</Button>
-				</Hint>
-			)}
-			<Button
-				variant="secondary"
-				disabled={busy}
-				onClick={decline}
-				aria-keyshortcuts="Alt+N"
-				data-testid="ask-dock-deny"
-			>
-				{plan ? "Keep planning" : "Decline"} <Kbd>Alt N</Kbd>
-			</Button>
-			{wordsLine}
+				}
+				approve={
+					approve && {
+						variant,
+						run: approve,
+						testId: "ask-dock-allow",
+					}
+				}
+			/>
 		</div>
 	);
 }
 
-type Picks = Record<string, { options: string[]; other: string | null }>;
-
 function Questions({
-	askId,
-	questions,
+	ask,
+	corner,
 	busy,
+	ready,
+	sendRef,
 	onAnswer,
 }: {
-	askId: string;
-	questions: AskQuestion[];
+	ask: PendingAsk;
+	/** The card's own controls, where the questions carry its heading. */
+	corner?: ReactNode;
 	busy: boolean;
+	ready: boolean;
+	/** What Enter in the message box presses. */
+	sendRef: RefObject<(() => void) | null>;
 	onAnswer: (a: AskAnswer) => void;
 }) {
-	const variant = useDockVariant("ask");
-	const [own, setPicks] = useState<Picks>({});
-	// A lone question shares its ticks with the list's rows, so one request never holds two answers.
-	const shared = useAskPicks(askId);
-	const lone = questions.length === 1 ? questions[0] : undefined;
-	const picks: Picks = lone
-		? {
-				[lone.id]: { options: [...shared], other: own[lone.id]?.other ?? null },
-			}
-		: own;
-	const toggle = (q: AskQuestion, id: string) => {
-		if (lone)
-			return setAskPicks(
-				askId,
-				shared.includes(id) ? shared.filter((o) => o !== id) : [...shared, id],
-			);
-		setPicks((p) => {
-			const now = p[q.id] ?? { options: [], other: null };
-			const options = q.multiSelect
-				? now.options.includes(id)
-					? now.options.filter((o) => o !== id)
-					: [...now.options, id]
-				: [id];
-			return {
-				...p,
-				[q.id]: { options, other: q.multiSelect ? now.other : null },
-			};
+	const { askId, title } = ask;
+	const questions = ask.questions ?? [];
+	const skips = skippable(ask);
+	const lead = useDockVariant("ask");
+	const boxEmpty = useBoxEmpty();
+	const form = useAskForm(askId);
+	useAskPicks(askId);
+	const lone = questions.length === 1;
+	const step = Math.min(form.step, questions.length - 1);
+	const now = questions[step];
+	const last = step === questions.length - 1;
+	const track = useRef<HTMLDivElement>(null);
+	// A press or key that lands as a question takes another's place was meant for the one before.
+	const moved = useRef(Number.NEGATIVE_INFINITY);
+	const settled = () => performance.now() - moved.current > SWAP_MS;
+	const drawn = useRef<number | null>(null);
+	useLayoutEffect(() => {
+		const first = drawn.current === null;
+		if (drawn.current === step) return;
+		drawn.current = step;
+		const t = track.current;
+		if (!first) moved.current = performance.now();
+		if (!t) return;
+		if (!first && t.contains(document.activeElement))
+			(t.children[step] as HTMLElement | undefined)?.focus({
+				preventScroll: true,
+			});
+		t.scrollTo?.({
+			left: step * t.clientWidth,
+			behavior: first ? "instant" : "auto",
 		});
+	}, [step]);
+	// A swipe goes to the question it stops on.
+	const rest = useRef<ReturnType<typeof setTimeout>>(undefined);
+	useEffect(() => () => clearTimeout(rest.current), []);
+	const onScroll = () => {
+		clearTimeout(rest.current);
+		rest.current = setTimeout(() => {
+			const t = track.current;
+			if (!t?.clientWidth) return;
+			const on = Math.round(t.scrollLeft / t.clientWidth);
+			if (on === askForm(askId).step) return;
+			drawn.current = on;
+			moved.current = performance.now();
+			goTo(askId, on);
+		}, 100);
 	};
 	const single = singlePick(questions);
-	const submit = (p: Picks) =>
-		onAnswer({
-			kind: "question",
-			answers: Object.fromEntries(
-				questions.map((q) => {
-					const a = p[q.id] ?? { options: [], other: null };
-					return [
-						q.id,
-						{
-							options: a.options,
-							...(a.other?.trim() ? { other: a.other.trim() } : {}),
-						},
-					];
-				}),
-			),
-		});
-	const ready = questions.every(
-		(q) =>
-			!q.required ||
-			(picks[q.id]?.options.length ?? 0) > 0 ||
-			!!picks[q.id]?.other?.trim(),
-	);
-	// Keys 1 to 9 pick the first question's options while focus is not in a text field.
+	const send = (answer: AskAnswer | null) => {
+		if (!answer) return;
+		onAnswer(answer);
+	};
+	const pick = (q: AskQuestion, id: string) => {
+		if (lone) {
+			const has = askPicks(askId).includes(id);
+			const kept = q.multiSelect ? askPicks(askId) : [];
+			setAskPicks(askId, has ? kept.filter((o) => o !== id) : [...kept, id]);
+			if (!single) return;
+			setAskPicks(askId, [id]);
+			dropWords(askId, q.id);
+			return send(goOn(ask));
+		}
+		if (q.multiSelect) {
+			const { options } = givenTo(ask, q);
+			return give(askId, q.id, {
+				options: options.includes(id)
+					? options.filter((o) => o !== id)
+					: [...options, id],
+			});
+		}
+		dropWords(askId, q.id);
+		give(askId, q.id, { options: [id] });
+		if (!last) goOn(ask);
+	};
+	const said = !!now && isGiven(givenTo(ask, now, form));
+	const next = () => {
+		if (busy || !ready || !settled()) return;
+		send(goOn(ask));
+	};
+	useLayoutEffect(() => {
+		sendRef.current = next;
+	});
+	const typed = now && !!givenTo(ask, now, form).other.trim();
+	// Keys 1 to 9 pick from the question on screen, from the empty message box too: a key on show works
+	// from where the person is. In any other field, or a box with words, a digit is text.
 	useEffect(() => {
-		const q = questions[0];
-		if (!q) return;
+		if (!now) return;
 		const onKey = (e: KeyboardEvent) => {
-			if (takesKeys(e.target)) return;
+			if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+			const inBox =
+				boxEmpty &&
+				!!(e.target as Element).closest?.('[data-testid="composer-editor"]');
+			if (takesKeys(e.target) && !inBox) return;
 			// Enter on another thread's row opens that thread.
 			const elsewhere = (e.target as Element).closest?.(
 				"a:not([aria-current]),button,[role=dialog]",
 			);
-			if (
-				e.key === "Enter" &&
-				lone &&
-				!single &&
-				shared.length > 0 &&
-				!busy &&
-				!elsewhere
-			) {
+			if (e.key === "Enter" && said && !busy && !elsewhere) {
 				e.preventDefault();
-				submit(picks);
+				if (!e.repeat) next();
 				return;
 			}
 			const n = Number(e.key);
-			const opt = Number.isInteger(n) && n >= 1 ? q.options[n - 1] : undefined;
+			const opt =
+				Number.isInteger(n) && n >= 1 ? now.options[n - 1] : undefined;
 			if (!opt || busy) return;
 			e.preventDefault();
-			if (single) submit({ [q.id]: { options: [opt.id], other: null } });
-			else toggle(q, opt.id);
+			if (ready && !e.repeat && settled()) pick(now, opt.id);
 		};
 		return listenKeys(onKey, { target: document });
 	});
 	return (
-		<div className="flex flex-col gap-1.5">
-			{questions.map((q) => (
-				<fieldset
-					key={q.id}
-					className="flex flex-col gap-0.5"
-					data-testid="ask-dock-question"
-				>
-					{questions.length > 1 && (
-						<legend className="text-meta text-text-2">
-							<AskFold text={q.prompt} wide={84}>
-								{q.prompt}
-							</AskFold>
-						</legend>
-					)}
-					{q.options.map((o, n) => {
-						const on = picks[q.id]?.options.includes(o.id) ?? false;
-						return (
-							<button
-								key={o.id}
-								type="button"
-								disabled={busy}
-								aria-pressed={on}
-								onClick={() =>
-									single
-										? submit({ [q.id]: { options: [o.id], other: null } })
-										: toggle(q, o.id)
-								}
-								aria-keyshortcuts={n < 9 ? String(n + 1) : undefined}
+		<div
+			className="relative flex flex-col gap-1.5"
+			onClickCapture={(e) => {
+				if (settled()) return;
+				e.preventDefault();
+				e.stopPropagation();
+			}}
+		>
+			{corner && (
+				<div className="absolute top-0 right-0 z-10 bg-surface-2">{corner}</div>
+			)}
+			{/* Side by side, so all are as tall as the tallest and going between them moves nothing. */}
+			<div
+				ref={track}
+				onScroll={lone ? undefined : onScroll}
+				className={cn(
+					"flex",
+					!lone &&
+						"snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] motion-safe:scroll-smooth",
+				)}
+				data-testid="ask-dock-track"
+			>
+				{questions.map((q, at) => (
+					<fieldset
+						key={q.id}
+						className="flex w-full min-w-0 shrink-0 snap-start snap-always flex-col gap-0.5 outline-none"
+						inert={at !== step}
+						tabIndex={-1}
+						aria-label={q.prompt}
+						data-testid={
+							at === step ? "ask-dock-question" : "ask-dock-question-kept"
+						}
+					>
+						{corner ? (
+							<AskHeading
+								ask={ask}
+								text={q.prompt}
+								wide={84}
 								className={cn(
-									"flex min-h-7 items-center gap-2 rounded-control px-1.5 py-0.5 text-left text-body text-text-1 hover:bg-surface-4 active:bg-surface-4",
-									on && "bg-surface-4",
+									"mb-1 min-h-7 flex-none max-md:min-h-11",
+									CORNER_ROOM,
+									HEADING_LINE,
 								)}
-								data-testid="ask-dock-option"
-							>
-								<OptionMark on={on} many={q.multiSelect ?? false} />
-								<span className={cn(!o.description && "flex-1")}>
-									{o.label}
-								</span>
-								{!o.description && questions.length === 1 && n < 9 && (
-									<Kbd className="max-md:hidden">{String(n + 1)}</Kbd>
-								)}
-								{o.description && (
-									<span className="min-w-0 truncate text-meta text-text-3">
-										{o.description}
+								testId={at === step ? "ask-dock-title" : "ask-dock-title-kept"}
+							/>
+						) : (
+							!lone &&
+							q.prompt !== title && (
+								<legend className="text-meta text-text-2">
+									<AskFold text={q.prompt} wide={84}>
+										{q.prompt}
+									</AskFold>
+								</legend>
+							)
+						)}
+						{q.options.map((o, n) => {
+							const on = givenTo(ask, q, form).options.includes(o.id);
+							return (
+								<button
+									key={o.id}
+									type="button"
+									disabled={busy}
+									aria-pressed={on}
+									onClick={() => pick(q, o.id)}
+									aria-keyshortcuts={n < 9 ? String(n + 1) : undefined}
+									className={cn(
+										"flex min-h-7 items-center gap-2 rounded-control px-1.5 py-0.5 text-left text-body text-text-1 hover:bg-surface-4 active:bg-surface-4",
+										on && "bg-surface-4",
+									)}
+									data-testid="ask-dock-option"
+								>
+									<OptionMark on={on} many={q.multiSelect ?? false} />
+									<span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+										{o.label}{" "}
+										{o.description && (
+											<span className="ml-1 text-meta text-text-3">
+												{o.description}
+											</span>
+										)}
 									</span>
-								)}
-							</button>
-						);
-					})}
-					{/* A typed answer goes in the box itself; Send answers this question (#1105). */}
-					{q.allowOther && questions.length > 1 && (
-						<input
-							aria-label="Other"
-							placeholder="Other"
-							className={field}
-							value={picks[q.id]?.other ?? ""}
-							onChange={(e) =>
-								setPicks((p) => ({
-									...p,
-									[q.id]: {
-										options: q.multiSelect ? (p[q.id]?.options ?? []) : [],
-										other: e.target.value,
-									},
-								}))
-							}
-							data-testid="ask-dock-other"
-						/>
-					)}
-				</fieldset>
-			))}
-			{!single ||
-			(questions.length > 1 && questions.some((q) => q.allowOther)) ? (
-				<Button
-					variant={variant}
-					className="self-end"
-					disabled={busy || !ready}
-					onClick={() => submit(picks)}
-					data-testid="ask-dock-submit"
-				>
-					Send
-				</Button>
-			) : null}
+									{n < 9 && (
+										<Kbd className="max-md:hidden">{String(n + 1)}</Kbd>
+									)}
+								</button>
+							);
+						})}
+					</fieldset>
+				))}
+			</div>
+			<div
+				className={cn(
+					"flex items-center justify-end gap-1.5 empty:hidden",
+					ASK_ANSWERS,
+				)}
+				data-ask-answers
+			>
+				{!lone && (
+					<span
+						className="text-meta text-text-3 tabular-nums"
+						aria-live="polite"
+						data-testid="ask-dock-step"
+					>
+						{step + 1} of {questions.length}
+					</span>
+				)}
+				{skips && (
+					<Skip busy={busy} onSkip={() => onAnswer({ kind: "decline" })}>
+						{lone ? "Skip" : "Skip all"}
+					</Skip>
+				)}
+				{!lone && (
+					<Button
+						variant="secondary"
+						size="sm"
+						className={cn("ml-auto", step === 0 && "invisible")}
+						disabled={busy}
+						onClick={() => goTo(askId, step - 1)}
+						data-small=""
+						data-testid="ask-dock-back"
+					>
+						Back
+					</Button>
+				)}
+				{(!single || now?.allowOther) && (
+					<Button
+						variant={typed ? "primary" : last ? lead : "secondary"}
+						size="sm"
+						className={cn(!lone && "min-w-12")}
+						disabled={busy || (lone && !said)}
+						onClick={next}
+						data-small=""
+						data-testid={last ? "ask-dock-submit" : "ask-dock-next"}
+					>
+						{last ? "Send" : "Next"}
+					</Button>
+				)}
+			</div>
 		</div>
 	);
 }
 
+/** The way past an ask without an answer: Skip where the agent goes on without one, else Decline. */
+function Skip({
+	busy,
+	onSkip,
+	children,
+}: {
+	busy: boolean;
+	onSkip: () => void;
+	children: string;
+}) {
+	return (
+		<Button
+			variant="text"
+			size="sm"
+			disabled={busy}
+			onClick={onSkip}
+			data-small=""
+			data-testid="ask-dock-decline"
+		>
+			{children}
+		</Button>
+	);
+}
+
 function InputForm({
+	askId,
 	fields,
 	required,
 	busy,
 	onAnswer,
 }: {
+	askId: string;
 	fields: Record<string, ElicitField>;
 	required: string[];
 	busy: boolean;
@@ -863,19 +1008,24 @@ function InputForm({
 	const variant = useDockVariant("ask");
 	const [values, setValues] = useState<
 		Record<string, string | number | boolean>
-	>(() =>
-		Object.fromEntries(
-			Object.entries(fields).flatMap(([k, f]) =>
-				f.default !== undefined ? [[k, f.default]] : [],
+	>(
+		() =>
+			readKept(askId)?.values ??
+			Object.fromEntries(
+				Object.entries(fields).flatMap(([k, f]) =>
+					f.default !== undefined ? [[k, f.default]] : [],
+				),
 			),
-		),
 	);
 	const onSubmit = (e: FormEvent) => {
 		e.preventDefault();
 		onAnswer({ kind: "input", values });
 	};
-	const set = (k: string, v: string | number | boolean) =>
-		setValues((p) => ({ ...p, [k]: v }));
+	const set = (k: string, v: string | number | boolean) => {
+		const next = { ...values, [k]: v };
+		setValues(next);
+		keep(askId, { values: next });
+	};
 	return (
 		<form
 			className="flex flex-col gap-2"
@@ -927,14 +1077,23 @@ function InputForm({
 					)}
 				</label>
 			))}
-			<Button
-				type="submit"
-				variant={variant}
-				className="self-start"
-				disabled={busy}
+			<div
+				className={cn("flex items-center justify-end gap-1.5", ASK_ANSWERS)}
+				data-ask-answers
 			>
-				Answer
-			</Button>
+				<Skip busy={busy} onSkip={() => onAnswer({ kind: "decline" })}>
+					{required.length ? "Decline" : "Skip"}
+				</Skip>
+				<Button
+					type="submit"
+					variant={variant}
+					size="sm"
+					disabled={busy}
+					data-small=""
+				>
+					Answer
+				</Button>
+			</div>
 		</form>
 	);
 }

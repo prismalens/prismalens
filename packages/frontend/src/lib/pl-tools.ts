@@ -6,6 +6,7 @@
  * the arguments as one plain line, and the PrismaLens half of a turn's summary.
  */
 import {
+	type CanonicalEvent,
 	humanizeTool,
 	isPlServerName,
 	type PlToolName,
@@ -65,6 +66,24 @@ export function plToolOf(call: string): string | null {
 export function isQuietCall(call: string): boolean {
 	const tool = plToolOf(call);
 	return !!tool && plToolFace(tool)?.quiet === true;
+}
+
+/** The agent's mode let the call through, and PrismaLens then asked the person: they decided it. */
+export function askedOf(
+	call: { title?: string; ts: string },
+	events: readonly CanonicalEvent[],
+): boolean {
+	const tool = plToolOf(call.title ?? "");
+	return (
+		!!tool &&
+		events.some(
+			(e) =>
+				e.kind === "ask_opened" &&
+				e.ask.source.kind === "tool" &&
+				e.ask.source.tool === tool &&
+				e.ask.openedAt >= call.ts,
+		)
+	);
 }
 
 /** The subject each row names after its verb; the verbs are the registry's (#1125). */

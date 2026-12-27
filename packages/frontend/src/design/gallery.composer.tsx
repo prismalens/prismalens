@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	type AskAction,
 	type ChipAttrs,
 	type ComposerDoc,
 	type ComposerInline,
@@ -17,7 +16,6 @@ import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import type { ComponentProps, ReactNode } from "react";
 import { PromptInputSubmit } from "@/components/ai/prompt-input";
 import { SurfaceMore } from "@/components/kit/Surface";
-import { AskActionCard } from "@/components/shared/AskActionCard";
 import { AskDock } from "@/components/thread/composer/AskDock";
 import { ComposerMenu } from "@/components/thread/composer/ComposerMenu";
 import {
@@ -38,6 +36,7 @@ import type {
 	FindState,
 	ThreadFind,
 } from "@/components/thread/find/use-thread-find";
+import { CommandPane } from "@/components/thread/panel/CommandPane";
 import { RunDock } from "@/components/thread/RunDock";
 import { ContextMeter } from "@/components/thread/session/ContextMeter";
 import { UnsureList } from "@/components/thread/UnsureList";
@@ -269,6 +268,103 @@ const APPROVAL = ask({
 		identity: "h1",
 	},
 });
+const SCRIPT = [
+	"python3 - <<'PY'",
+	"import csv, pathlib",
+	"rows = list(csv.DictReader(open('orders.csv')))",
+	...Array.from(
+		{ length: 24 },
+		(_, i) => `total_${i} = sum(float(r['line_${i}']) for r in rows)`,
+	),
+	"pathlib.Path('totals.txt').write_text(str(total_0))",
+	"PY",
+].join("\n");
+const ONCE: NonNullable<PendingAsk["permission"]>["options"] = [
+	{ optionId: "a", name: "Allow", kind: "allow_once" },
+	{ optionId: "d", name: "Deny", kind: "reject_once" },
+];
+const COMMANDS: { id: string; title: string; ask: PendingAsk }[] = [
+	{
+		id: "ask-command-short",
+		title: "A command under the agent's reason, and what Always covers",
+		ask: ask({
+			kind: "permission",
+			title: "pnpm test cart",
+			permission: {
+				toolKind: "execute",
+				command: "pnpm test cart",
+				options: ONCE,
+				says: "Run the cart tests",
+				allow: { kind: "command", rule: "pnpm test", label: "pnpm test" },
+			},
+		}),
+	},
+	{
+		id: "ask-command-long",
+		title: "A long command keeps its two ends",
+		ask: ask({
+			// Its "Read all" link carries the id, and the snapshot holds the link.
+			askId: "00000000-0000-4000-8000-0000000000a1",
+			kind: "permission",
+			title: SCRIPT,
+			permission: {
+				toolKind: "execute",
+				command: SCRIPT,
+				options: ONCE,
+				says: "Add up every order line and save the total",
+				allow: { kind: "exact", rule: "h", label: SCRIPT.slice(0, 199) },
+			},
+		}),
+	},
+	{
+		id: "ask-command-push",
+		title: "A push with no reason: the command alone",
+		ask: ask({
+			kind: "permission",
+			title: "git push origin HEAD:main",
+			permission: {
+				toolKind: "execute",
+				command: "git push origin HEAD:main",
+				options: ONCE,
+				allow: {
+					kind: "exact",
+					rule: "h",
+					label: "git push origin HEAD:main",
+				},
+			},
+		}),
+	},
+	{
+		id: "ask-command-subagent",
+		title: "A sub-agent asks: its name opens its own work",
+		ask: ask({
+			kind: "permission",
+			title: "pnpm test cart",
+			source: { kind: "subagent", sessionId: "ses_1", title: "Cart tests" },
+			permission: {
+				toolKind: "execute",
+				command: "pnpm test cart",
+				options: ONCE,
+				says: "Run the cart tests",
+				allow: { kind: "command", rule: "pnpm test", label: "pnpm test" },
+			},
+		}),
+	},
+	{
+		id: "ask-command-tool",
+		title: "A PrismaLens tool's call",
+		ask: ask({
+			kind: "permission",
+			title: "Merge PR #7",
+			source: { kind: "tool", tool: "pl_pr_finish", requestId: THREAD },
+			permission: {
+				toolKind: "act",
+				options: [],
+				input: '{"action":"merge","method":"squash","baseRef":"main"}',
+			},
+		}),
+	},
+];
 /** Raw MCP tool ids the agent names its asks by: the dock reads them as words (#1105). */
 const MCP_OTHER = ask({
 	kind: "permission",
@@ -321,146 +417,6 @@ const SECRET = ask({
 	source: { kind: "tool", tool: "pl_secret_request", requestId: "r" },
 	title: "GRAFANA_TOKEN: to read the dashboards",
 });
-const SHOP = {
-	host: "github",
-	repository: "acme/shop",
-	repositoryUrl: "https://github.com/acme/shop",
-	head: "fix/cart-totals",
-	base: "main",
-	commits: 4,
-	changes: {
-		total: 3,
-		additions: 42,
-		deletions: 8,
-		files: [
-			{ path: "src/cart.ts", additions: 30, deletions: 6 },
-			{ path: "src/totals.ts", additions: 8, deletions: 2 },
-			{ path: "src/totals.test.ts", additions: 4, deletions: 0 },
-		],
-	},
-} as const;
-const SHOP_PR = {
-	...SHOP,
-	number: 7,
-	url: "https://github.com/acme/shop/pull/7",
-	title: "Round cart totals per line",
-	reviews: [{ login: "ana", state: "approved" as const }],
-};
-const GREEN = { total: 12, failed: 0, running: 0, passed: 12, failing: [] };
-
-/** What each approval that names its action draws; the last ones leave out what the host never said. */
-const ACTIONS: { id: string; title: string; action: unknown }[] = [
-	{
-		id: "ask-action-merge",
-		title: "Merge",
-		action: { kind: "merge", method: "squash", ...SHOP_PR, checks: GREEN },
-	},
-	{
-		id: "ask-action-merge-failing",
-		title: "Merge while checks fail",
-		action: {
-			kind: "merge",
-			method: "squash",
-			...SHOP_PR,
-			checks: {
-				total: 12,
-				failed: 2,
-				running: 0,
-				passed: 10,
-				failing: ["build", "unit tests"],
-			},
-		},
-	},
-	{
-		id: "ask-action-auto-merge-on",
-		title: "Merge when checks pass",
-		action: {
-			kind: "auto_merge_on",
-			method: "squash",
-			...SHOP_PR,
-			checks: { total: 12, failed: 0, running: 3, passed: 9, failing: [] },
-		},
-	},
-	{
-		id: "ask-action-auto-merge-off",
-		title: "Turn off auto-merge",
-		action: { kind: "auto_merge_off", ...SHOP_PR, checks: GREEN },
-	},
-	{
-		id: "ask-action-mark-ready",
-		title: "Mark ready for review",
-		action: { kind: "mark_ready", ...SHOP_PR, checks: GREEN },
-	},
-	{
-		id: "ask-action-open",
-		title: "Open a pull request",
-		action: { kind: "open_pr", ...SHOP, title: "Round cart totals per line" },
-	},
-	{ id: "ask-action-push", title: "Push", action: { kind: "push", ...SHOP } },
-	{
-		id: "ask-action-undo",
-		title: "Undo a turn",
-		action: {
-			kind: "undo_turn",
-			turn: 3,
-			changes: {
-				total: 2,
-				files: [
-					{ path: "src/cart.ts", additions: 12, deletions: 3 },
-					{ path: "src/totals.ts", additions: 5, deletions: 1 },
-				],
-			},
-		},
-	},
-	{
-		id: "ask-action-undo-many",
-		title: "Undo a turn that changed many files",
-		action: {
-			kind: "undo_turn",
-			turn: 3,
-			changes: { ...SHOP.changes, total: 60 },
-		},
-	},
-	{
-		id: "ask-action-bare",
-		title: "A host that said little: only what is known",
-		action: {
-			kind: "merge",
-			method: "merge",
-			host: "gitlab",
-			repository: "acme/shop",
-			number: 7,
-			url: "https://gitlab.com/acme/shop/-/merge_requests/7",
-			base: "main",
-		},
-	},
-	{
-		id: "ask-action-long",
-		title: "Long names",
-		action: {
-			kind: "merge",
-			method: "rebase",
-			...SHOP_PR,
-			title:
-				"Round cart totals per line so a discount of a third never adds up to a cent more than the order",
-			head: "fix/cart-totals-round-per-line-before-the-discount-applies",
-			checks: GREEN,
-		},
-	},
-];
-const actionAsk = (action: unknown): PendingAsk =>
-	ask({
-		kind: "permission",
-		title: "Finish the pull request",
-		source: { kind: "tool", tool: "pl_pr_finish", requestId: THREAD },
-		permission: {
-			toolKind: "other",
-			options: [],
-			identity: "action",
-			action: action as NonNullable<PendingAsk["permission"]>["action"],
-		},
-	});
-
 const HOST = ask({
 	...APPROVAL,
 	askId: crypto.randomUUID(),
@@ -616,6 +572,33 @@ const MULTI = ask({
 		},
 	],
 });
+const [ENV, CHECKS, SIZE] = MULTI.questions ?? [];
+const TWO = ask({
+	askId: "7e2b5f4d-0a6c-4183-9d39-4f5e6071829a",
+	title: "Which checks should run after the change?",
+	openedAt: ASK_AT,
+	questions: [CHECKS, SIZE].flatMap((q) => q ?? []),
+});
+const FOUR = ask({
+	askId: "8f3c6a5e-1b7d-4294-8e4a-5a6f718293ab",
+	title: "Before I change the pool, four questions",
+	openedAt: ASK_AT,
+	questions: [
+		...[ENV, CHECKS, SIZE].flatMap((q) => q ?? []),
+		{
+			id: "when",
+			header: "When",
+			prompt: "When may it go out?",
+			multiSelect: false,
+			allowOther: false,
+			options: [
+				{ id: "now", label: "Now" },
+				{ id: "night", label: "Tonight, after 22:00" },
+				{ id: "review", label: "After a review" },
+			],
+		},
+	],
+});
 const ENDED = ask({
 	askId: "5c0f3d2b-8e4a-4f69-8b17-2d3c4e5f6071",
 	openedAt: ASK_AT,
@@ -761,9 +744,19 @@ const composerStates: GallerySection[] = [
 	},
 	{
 		id: "composer-asks-more",
-		title: "Asks at the box: three questions, ended with its run, already said",
+		title: "Asks at the box: several questions, ended with its run",
 		render: () => (
 			<div className="grid max-w-[760px] gap-3">
+				<Stage id="ask-questions-two" caption="Two questions">
+					<Box>
+						<AskDock asks={[TWO]} threadId={THREAD} agent="Codex" />
+					</Box>
+				</Stage>
+				<Stage id="ask-questions-four" caption="Four questions">
+					<Box>
+						<AskDock asks={[FOUR]} threadId={THREAD} agent="Codex" />
+					</Box>
+				</Stage>
 				<Stage
 					id="ask-questions"
 					caption="Three questions: one pick, several, or other"
@@ -775,19 +768,6 @@ const composerStates: GallerySection[] = [
 				<Stage id="ask-ended" caption="Its run ended: nothing to answer">
 					<Box>
 						<AskDock asks={[ENDED]} threadId={THREAD} agent="Codex" ended />
-					</Box>
-				</Stage>
-				<Stage
-					id="ask-said"
-					caption="The agent's last words already ask it: the mark, not the words again"
-				>
-					<Box>
-						<AskDock
-							asks={[ENDED]}
-							threadId={THREAD}
-							agent="Codex"
-							said="Prod and staging both show the rise. Which environment should I check?"
-						/>
 					</Box>
 				</Stage>
 			</div>
@@ -1322,36 +1302,37 @@ export const composerGallery: GallerySection[] = [
 		),
 	},
 	{
-		id: "ask-actions",
-		title: "Approvals that name their action",
+		id: "ask-commands",
+		title: "An agent's commands",
 		render: () => (
 			<div className="grid max-w-[760px] gap-3">
-				{ACTIONS.map((a) => (
-					<Stage key={a.id} id={a.id} caption={a.title}>
+				{COMMANDS.map((c) => (
+					<Stage key={c.id} id={c.id} caption={c.title}>
 						<Box>
 							<AskDock
-								asks={[actionAsk(a.action)]}
+								asks={[c.ask]}
 								threadId={THREAD}
 								agent="Codex"
-								accessLevel="supervised"
+								project="acme/shop"
 							/>
 						</Box>
 					</Stage>
 				))}
-				<Stage id="ask-action-row" caption="Beside a sidebar row">
-					<div className="floating w-[320px] max-w-full rounded-pool p-3">
-						<AskActionCard
-							action={ACTIONS[0]?.action as AskAction}
-							threadId={THREAD}
-							wide={26}
-							busy={false}
-							keys={{ approve: "Y", decline: "N" }}
-							onApprove={noop}
-							onDecline={noop}
-							testIds={{ approve: "row-yes", decline: "row-no" }}
-						/>
-					</div>
-				</Stage>
+			</div>
+		),
+	},
+	{
+		id: "ask-command-whole",
+		title: "A long command, whole, in the right panel",
+		render: () => (
+			<div className="flex h-[420px] max-w-[560px] flex-col rounded-pool bg-surface-1">
+				<CommandPane
+					threadId={THREAD}
+					askId={COMMANDS[1]?.ask.askId ?? ""}
+					asks={COMMANDS.map((c) => c.ask)}
+					events={[]}
+					inProject
+				/>
 			</div>
 		),
 	},

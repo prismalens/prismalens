@@ -23,6 +23,8 @@ import type {
 } from "@prismalens/contracts";
 import {
 	AccessLevelSchema,
+	ASK_REFUSAL,
+	type AskAnswer,
 	EMPTY_MESSAGE,
 	hasMessage,
 	placeAttachments,
@@ -90,6 +92,7 @@ export function shownWorkspace(ws: RunWorkspace | null): RunWorkspace | null {
 }
 
 import * as clock from "../../core/clock.js";
+import { AllowancesService } from "../asks/allowances.service.js";
 import {
 	agentSessionsOf,
 	inheritedLevel,
@@ -141,6 +144,7 @@ export class ThreadRunsController {
 		@Optional() private readonly toolAsks?: ToolAsksService,
 		@Optional() private readonly window?: ThreadWindowService,
 		@Optional() private readonly finder?: ThreadSearchService,
+		@Optional() private readonly allowances?: AllowancesService,
 	) {
 		// A refused message sent again carries the text its quotes and references add (#1334 L3-03).
 		dispatchService.composeContext = (input, threadId) =>
@@ -155,6 +159,35 @@ export class ThreadRunsController {
 		if (!this.window || !this.finder)
 			throw new ORPCError("NOT_IMPLEMENTED", { message: "No thread window" });
 		return { window: this.window, finder: this.finder };
+	}
+
+	/**
+	 * An agent hears "yes" once and PrismaLens keeps the always, so taking it back in Settings
+	 * ends it. Kept before the answer goes out: the agent's next call may come at once.
+	 */
+	private async standingYes(
+		threadId: string,
+		askId: string,
+		answer: AskAnswer,
+	) {
+		if (
+			answer.kind !== "permission" ||
+			answer.scope !== "always" ||
+			answer.decision !== "approve"
+		)
+			return null;
+		const ask = (await this.asks.get(askId))?.ask;
+		const permission = ask?.threadId === threadId ? ask.permission : undefined;
+		if (!permission?.allow || !this.allowances) return null;
+		if (!permission.options.some((o) => o.kind === "allow_once")) return null;
+		const { everywhere, ...once } = { ...answer, scope: "once" as const };
+		return {
+			answer: once,
+			undo: await this.allowances.add(
+				{ threadId, askId, allow: permission.allow },
+				everywhere,
+			),
+		};
 	}
 
 	/** A queued message is the session's to change: a schedule's only on the host (#1024). */
@@ -617,13 +650,16 @@ export class ThreadRunsController {
 							message: "Always allow is for a schedule's runs.",
 						});
 					const host = isOwner(request);
+					const standing = rememberForSchedule
+						? null
+						: await this.standingYes(input.id, input.askId, answer);
 					const closed = await this.asks
 						.answer(
 							input.id,
 							input.askId,
 							rememberForSchedule && answer.kind === "permission"
 								? { ...answer, scope: "once" }
-								: answer,
+								: (standing?.answer ?? answer),
 							{
 								host,
 								via: "device",
@@ -637,7 +673,8 @@ export class ThreadRunsController {
 									: {}),
 							},
 						)
-						.catch((e: unknown) => {
+						.catch(async (e: unknown) => {
+							await standing?.undo();
 							if (e instanceof AskForbidden)
 								throw new ORPCError("FORBIDDEN", { message: e.message });
 							if (e instanceof AskInvalid)

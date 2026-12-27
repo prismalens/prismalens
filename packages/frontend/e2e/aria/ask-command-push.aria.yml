@@ -1,0 +1,7 @@
+- text: "A push with no reason: the command alone"
+- region "Codex asks":
+  - code: git push origin HEAD:main
+  - button "Fold for now"
+  - button "Decline"
+  - button "Always allow"
+  - button "Approve"

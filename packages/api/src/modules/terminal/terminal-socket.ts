@@ -6,11 +6,12 @@ import type { Duplex } from "node:stream";
 import {
 	runnableCommand,
 	TERMINAL_SOCKET_PATH,
+	type TerminalClientFrame,
 	TerminalClientFrameSchema,
 } from "@prismalens/contracts";
-import { type WebSocket, WebSocketServer } from "ws";
+import { type RawData, type WebSocket, WebSocketServer } from "ws";
 import * as clock from "../../core/clock.js";
-import type { PtyFactory } from "./pty.js";
+import { type PtyFactory, scriptArgs } from "./pty.js";
 import type { GateDevice, TerminalGate } from "./terminal-gate.js";
 
 export interface TerminalSocketOptions {
@@ -36,6 +37,9 @@ export interface TerminalSocketOptions {
 }
 
 const INPUT_LIMIT = 64 * 1024;
+
+/** The browser sends the line as it connects; one that never does gives its slot back. */
+const SCRIPT_WAIT_MS = 10_000;
 
 /**
  * The terminal socket (#931). The upgrade never reaches Express, so its host
@@ -95,12 +99,34 @@ export class TerminalSocketServer {
 					project: url.searchParams.get("project"),
 				})
 				.catch(() => null);
-			this.wss.handleUpgrade(req, socket, head, (ws) =>
-				this.start(ws, factory, req, deviceId, url, cwd ?? null),
-			);
+			this.wss.handleUpgrade(req, socket, head, (ws) => {
+				const start = (script?: string) =>
+					this.start(ws, factory, req, deviceId, url, cwd ?? null, script);
+				if (url.searchParams.has("script")) this.awaitScript(ws, start);
+				else start();
+			});
 		} finally {
 			this.pending--;
 		}
+	}
+
+	/** A script's shell starts with its line, the socket's first frame; it holds a slot meanwhile. */
+	private awaitScript(ws: WebSocket, start: (script: string) => void) {
+		this.live.add(ws);
+		const late = clock.setTimeout(() => ws.terminate(), SCRIPT_WAIT_MS);
+		const gone = () => {
+			clock.clearTimeout(late);
+			this.live.delete(ws);
+		};
+		ws.once("close", gone);
+		ws.on("error", () => ws.terminate());
+		ws.once("message", (raw, isBinary) => {
+			clock.clearTimeout(late);
+			const frame = isBinary ? null : clientFrame(raw);
+			if (frame?.t !== "run" || !runnableCommand(frame.d))
+				return ws.terminate();
+			start(frame.d);
+		});
 	}
 
 	private start(
@@ -110,12 +136,14 @@ export class TerminalSocketServer {
 		deviceId: string,
 		url: URL,
 		cwd: string | null,
+		script?: string,
 	) {
 		const high = this.options.highWater ?? 1024 * 1024;
 		const low = this.options.lowWater ?? 256 * 1024;
 		const shell = this.options.shell();
 		const pty = factory({
 			...shell,
+			...(script ? { args: scriptArgs(shell, script) } : {}),
 			...(cwd ? { cwd } : {}),
 			cols: clamp(url.searchParams.get("cols"), 2, 1000, 80),
 			rows: clamp(url.searchParams.get("rows"), 1, 500, 24),
@@ -175,14 +203,8 @@ export class TerminalSocketServer {
 		});
 		ws.on("message", (raw, isBinary) => {
 			if (isBinary || ended) return;
-			let frame: ReturnType<typeof TerminalClientFrameSchema.safeParse>;
-			try {
-				frame = TerminalClientFrameSchema.safeParse(JSON.parse(String(raw)));
-			} catch {
-				return;
-			}
-			if (!frame.success) return;
-			const f = frame.data;
+			const f = clientFrame(raw);
+			if (!f) return;
 			if (f.t === "in") guarded(() => pty.write(f.d));
 			else if (f.t === "run") {
 				if (runnableCommand(f.d)) guarded(() => pty.write(`${f.d}\r`));
@@ -198,6 +220,16 @@ export class TerminalSocketServer {
 		});
 		ws.on("close", end);
 		ws.on("error", end);
+	}
+}
+
+function clientFrame(raw: RawData): TerminalClientFrame | null {
+	try {
+		return (
+			TerminalClientFrameSchema.safeParse(JSON.parse(String(raw))).data ?? null
+		);
+	} catch {
+		return null;
 	}
 }
 

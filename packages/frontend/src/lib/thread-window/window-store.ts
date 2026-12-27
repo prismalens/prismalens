@@ -426,7 +426,10 @@ export class ThreadWindowStore {
 	/** Committed events and acks: the only thing that moves the cursor. */
 	applyCommit(frame: CommitFrame): void {
 		if (frame.gen !== this.gen) return;
-		for (const { ordinal, event } of frame.events) this.take(event, ordinal);
+		for (const { ordinal, event } of frame.events) {
+			this.take(event, ordinal);
+			this.droppedLive.delete(eventKey(event));
+		}
 		for (const [key, ordinal] of frame.acks) {
 			this.droppedLive.delete(key);
 			this.stored(key, ordinal);

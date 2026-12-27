@@ -4,9 +4,10 @@
 import { shortTime } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
-import { Clamp, estimateLines } from "@/components/kit/Clamp";
+import { Clamp } from "@/components/kit/Clamp";
 import { Mark } from "@/components/kit/Mark";
 import { markLook } from "@/components/kit/marks";
+import { estimateLines } from "@/lib/estimate-lines";
 import { THREAD_LINES } from "@/lib/fold";
 import { cn } from "@/lib/utils";
 import { AppName } from "./Author";

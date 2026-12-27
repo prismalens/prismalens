@@ -6,6 +6,7 @@ import type { ThreadContext } from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { terminalStore } from "@/lib/terminal/store";
 import { KindTab } from "./KindTab";
 
 type ProjectContext = Extract<ThreadContext, { kind: "project" }>;
@@ -51,10 +52,8 @@ vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children: ReactNode }) => children,
 }));
 
-vi.mock("@/components/terminal/RunInTerminal", () => ({
-	RunInTerminal: ({ command }: { command: string }) => (
-		<span data-testid="run-terminal">{command}</span>
-	),
+vi.mock("@/lib/terminal/use-terminal-availability", () => ({
+	useTerminalAvailability: () => ({ available: true }),
 }));
 
 (
@@ -107,6 +106,33 @@ describe("KindTab (#1024)", () => {
 		expect(el).not.toBeNull();
 		expect(el?.querySelector("p")?.textContent).toBe("Project settings");
 		expect(container.textContent).toContain("pnpm build");
+	});
+
+	it("runs a declared script at one press; a second shows the same terminal", async () => {
+		const leave = terminalStore.registerHost();
+		const context: ProjectContext = {
+			...baseContext,
+			kind: "project",
+			project: { id: "proj-1", name: "Webapp" },
+			scripts: [{ runner: "pnpm", name: "build", command: "pnpm build" }],
+		};
+		await act(async () => root.render(<KindTab context={context} />));
+		const play = () =>
+			container.querySelector<HTMLElement>('[data-testid="script-play"]');
+		expect(play()?.getAttribute("aria-label")).toBe(
+			"Run build in a new terminal",
+		);
+		await act(async () => play()?.click());
+		expect(play()?.getAttribute("aria-label")).toBe(
+			"build runs. Open its terminal",
+		);
+		await act(async () => play()?.click());
+		const { tabs } = terminalStore.get();
+		expect(tabs.map((t) => [t.title, t.script])).toEqual([
+			["build", "th-1:pnpm:build"],
+		]);
+		terminalStore.closeTab(tabs[0].id);
+		leave();
 	});
 
 	it("renders stored scripts with edit and remove buttons for machine owner", async () => {

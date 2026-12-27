@@ -325,10 +325,11 @@ Given("a thread waits for approval", async ({ page, unique }) => {
 	await openConversation(page);
 });
 Then(
-	'the transcript says "Asked for approval" where it was asked, and the card holds the answer',
+	"the card holds the ask, and the transcript does not repeat it",
 	async ({ page }) => {
 		await expect(page.getByTestId("ask-dock")).toBeVisible();
-		await expect(page.getByTestId("transcript-ask-ref")).toContainText(
+		await expect(page.getByTestId("ask-dock-allow")).toBeVisible();
+		await expect(page.getByTestId("transcript")).not.toContainText(
 			"Asked for approval",
 		);
 	},
@@ -344,7 +345,7 @@ Then(
 );
 
 When(
-	/^(?:I click|clicking) "(Allow once|Deny)"(?: on the ask card)?$/,
+	/^(?:I click|clicking) "(Allow once|Decline)"(?: on the ask card)?$/,
 	async ({ page }, action: string) => {
 		const testId = action === "Allow once" ? "ask-dock-allow" : "ask-dock-deny";
 		await page.getByTestId(testId).click();
@@ -352,7 +353,7 @@ When(
 );
 
 Then(
-	/^(?:the )?(?:ask )?card reads "(You approved it|You denied it)"$/,
+	/^(?:the )?(?:ask )?card reads "(You approved it|You declined it)"$/,
 	async ({ page }, text: string) => {
 		const line = page.getByTestId("step-ask");
 		// The run may end while this reads, folding its turn and then its tool group: open

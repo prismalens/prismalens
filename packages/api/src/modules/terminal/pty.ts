@@ -95,6 +95,22 @@ export function defaultShell(
 	return { file: shell, args: ["-l"], cwd };
 }
 
+/**
+ * The same shell with one script as all it does: it ends when the script does, also by Ctrl+C.
+ * PowerShell would answer 1 for any failure, so its script's own code is named; an interactive
+ * plain `sh` outlives a script ended by Ctrl+C, and reads no start file worth it.
+ */
+export function scriptArgs(
+	shell: { file: string; args: string[] },
+	command: string,
+	platform: NodeJS.Platform = process.platform,
+): string[] {
+	if (platform === "win32")
+		return [...shell.args, "-Command", `${command}\nexit $LASTEXITCODE`];
+	const rc = /(^|\/)(da)?sh$/.test(shell.file) ? [] : ["-i"];
+	return [...shell.args, ...rc, "-c", command];
+}
+
 /** The API's environment minus PrismaLens's own secrets and the agent mark. */
 export function shellEnv(
 	env: NodeJS.ProcessEnv = process.env,

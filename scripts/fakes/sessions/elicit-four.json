@@ -1,0 +1,69 @@
+{
+	"description": "Waits for a release, asks four questions in one form, the second taking words of your own, and says the answer back (e2e/journeys/ask-questions.spec.ts).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.99.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"say": "Reading the alert.\n\n"
+			},
+			{
+				"waitForRelease": true
+			},
+			{
+				"elicit": {
+					"message": "Four questions before I go on",
+					"requestedSchema": {
+						"type": "object",
+						"properties": {
+							"question_0": {
+								"type": "string",
+								"title": "Env",
+								"description": "Which environment is slow?",
+								"oneOf": [
+									{ "const": "staging", "title": "Staging" },
+									{ "const": "prod", "title": "Production" }
+								]
+							},
+							"question_1": {
+								"type": "string",
+								"title": "Window",
+								"description": "How far back should I look?",
+								"oneOf": [
+									{ "const": "1h", "title": "One hour" },
+									{ "const": "24h", "title": "One day" }
+								]
+							},
+							"question_1_custom": {
+								"type": "string",
+								"title": "Other"
+							},
+							"question_2": {
+								"type": "array",
+								"title": "Checks",
+								"description": "Which checks should run after the change?",
+								"items": {
+									"anyOf": [
+										{ "const": "unit", "title": "Unit tests" },
+										{ "const": "lint", "title": "Lint" }
+									]
+								}
+							},
+							"question_3": {
+								"type": "string",
+								"title": "When",
+								"description": "When may it go out?",
+								"oneOf": [
+									{ "const": "now", "title": "Now" },
+									{ "const": "tonight", "title": "Tonight" }
+								]
+							}
+						}
+					}
+				}
+			}
+		]
+	]
+}

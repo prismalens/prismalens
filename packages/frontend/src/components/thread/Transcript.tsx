@@ -128,6 +128,8 @@ import { type ChangedFile, reviewTurn } from "@/lib/turn-review";
 import { type TurnSummary, turnSummary } from "@/lib/turn-summary";
 import { cn } from "@/lib/utils";
 import { stopReasons } from "@/registry/closed/stop-reason";
+import { AlwaysLine } from "./AlwaysLine";
+import { AskReceipts, isAnswered } from "./AskReceipt";
 import { FailMark } from "./FailMark";
 import { FoldLine } from "./FoldLine";
 import { FoldProvider, useFold, useFoldState } from "./fold-state";
@@ -153,13 +155,7 @@ import {
 	type TranscriptWindow,
 	WindowedTranscript,
 } from "./WindowedTranscript";
-import {
-	AskLine,
-	type GroupSteps,
-	type RowSteps,
-	TIGHT,
-	WorkRow,
-} from "./WorkRow";
+import { type GroupSteps, type RowSteps, TIGHT, WorkRow } from "./WorkRow";
 
 export { unfence } from "@/components/run/run-steps";
 
@@ -303,7 +299,8 @@ function useSegments(
 		const silent = (it: TranscriptItem) => {
 			if (it.kind !== "ask") return false;
 			const ask = asks?.find((a) => a.askId === it.askId);
-			return !ask || ask.step !== undefined;
+			// A no keeps its own line, with your words; a yes shows on the work it let run.
+			return !ask || (ask.step !== undefined && ask.state !== "denied");
 		};
 		const next = new Map<string, SegmentRow>();
 		for (const seg of workSegments(items, silent)) {
@@ -388,6 +385,8 @@ export const Transcript = memo(function Transcript({
 	cwd?: string | null;
 	agent: string;
 	steps?: TranscriptSteps;
+	/** `Run 2`, in the brief's line. */
+	runName?: string;
 	/** Who wrote the first message: you, or PrismaLens when it started the thread itself. */
 	briefBy?: string;
 	/** The starter thread's id: its name on the first prompt links there (#1101 cat 10.2). */
@@ -762,6 +761,8 @@ export const Transcript = memo(function Transcript({
 				node: <TimeBreak label={pause} at={stamp ?? ""} />,
 			});
 		if (noted.has(i)) return;
+		// The refused act's own line already says what happened.
+		if (item.kind === "operator" && item.system === "action_refused") return;
 		const seg = segAt.get(i);
 		const group = seg?.group;
 		const has = (set: ReadonlySet<number> | undefined) =>
@@ -808,6 +809,47 @@ export const Transcript = memo(function Transcript({
 				),
 			});
 		const shown = !turnHidden.has(i) && !runHidden.has(i);
+		const asked =
+			item.kind === "ask"
+				? steps?.asks?.find((a) => a.askId === item.askId)
+				: undefined;
+		if (asked?.always) {
+			push(i, {
+				key: `always-${asked.askId}`,
+				at,
+				node: <AlwaysLine allowed={asked.always} />,
+			});
+			return;
+		}
+		if (isAnswered(asked)) {
+			const work = segments.find((s) => s.members.includes(i));
+			// The row of the work it let run says so itself, while that row is in view.
+			const said = work?.members.some(
+				(m) =>
+					items[m]?.kind !== "ask" && !turnHidden.has(m) && !runHidden.has(m),
+			);
+			if (said) return;
+			const last = rows.at(-1);
+			const before = last?.receipts ?? [];
+			const receipts = [...before, asked];
+			if (before.length) rows.pop();
+			if (before.length) rowItem.pop();
+			push(i, {
+				key: `ask-${receipts[0]?.askId}`,
+				at: before.length ? (last?.at ?? at) : at,
+				receipts,
+				node: <AskReceipts asks={receipts} steps={steps?.all} cwd={cwd} />,
+			});
+			return;
+		}
+		// Your no has its own line, which names what never ran.
+		const [no] = group?.asks ?? [];
+		const declined =
+			seg?.items.length === 1 &&
+			group?.asks.length === 1 &&
+			no?.state === "denied" &&
+			items.some((it) => it.kind === "ask" && it.askId === no.askId);
+		if (shown && declined) return;
 		if (shown && seg)
 			push(i, {
 				work: true,
@@ -1233,6 +1275,7 @@ function foldCounts(
 	const own: RunStep[] = [];
 	const pl: string[] = [];
 	const agents: string[] = [];
+	const approved = new Set<string>();
 	let failed = 0;
 	let why: string | null = null;
 	for (const i of hidden) {
@@ -1245,6 +1288,7 @@ function foldCounts(
 		if (!g) failed += it.failed;
 		g?.own.forEach((s, j) => {
 			const ask = g.asks[j];
+			if (ask?.state === "approved") approved.add(s.callId);
 			// A refused call never ran: the work it was part of doesn't claim it.
 			const refused = !!ask && refusedVerb(ask.state) !== null;
 			if (s.pl) pl.push(s.pl.name);
@@ -1254,7 +1298,7 @@ function foldCounts(
 			why = s.output ? failLine(s.output) : why;
 		});
 	}
-	return { did: didOf(own, agents), pl, failed, why };
+	return { did: didOf(own, agents, approved), pl, failed, why };
 }
 
 function TurnToggle({
@@ -1586,7 +1630,8 @@ const TranscriptRow = memo(function TranscriptRow({
 				>
 					<CircleCheck aria-hidden className="mt-0.5 size-3.5 shrink-0" />
 					<span className="[overflow-wrap:anywhere]">
-						You chose <span className="text-text-1">{item.choice}</span>
+						{item.own ? "You answered" : "You chose"}{" "}
+						<span className="text-text-1">{item.choice}</span>
 					</span>
 				</li>
 			);
@@ -1638,8 +1683,8 @@ const TranscriptRow = memo(function TranscriptRow({
 		case "thinking":
 			return null;
 		case "ask": {
-			// The dock is the one place to answer; where it was asked, a line points there (#1101 cat 8).
-			if (ask?.state === "waiting" && runId) return <AskLine ask={ask} />;
+			// While it waits its card says it.
+			if (ask?.state === "waiting" && runId) return null;
 			// An ask no step carries keeps its own line where it was (#820).
 			if (!ask || ask.step !== undefined) return null;
 			const end = askEnd(ask);
@@ -1653,8 +1698,11 @@ const TranscriptRow = memo(function TranscriptRow({
 					data-testid="transcript-ask"
 					data-state={ask.state}
 				>
-					{askWho(ask, agent)} asked to run {shortPath(askTitle(ask), cwd)}:{" "}
-					{end.charAt(0).toLowerCase() + end.slice(1)}
+					{askWho(ask, agent)} asked to run{" "}
+					<span className="inline-block max-w-full truncate align-bottom">
+						{shortPath(askTitle(ask), cwd)}
+					</span>
+					: {end.charAt(0).toLowerCase() + end.slice(1)}
 				</li>
 			);
 		}

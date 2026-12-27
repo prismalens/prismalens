@@ -20,7 +20,7 @@ A UI change keeps every capability below reachable without a shortcut, at most t
 | See every thread | Sidebar Threads group; on the rail, the Threads sheet | 1 |
 | Filter threads by who started them, status or project | Filter on the Threads heading | 1 |
 | Rename, stop or settle a thread, and undo a settle | Sidebar row on hover, then its button | 2 |
-| See what waits for approval | Sidebar Needs you; phone strip "N waiting" | 1 |
+| See what waits for approval | Sidebar Needs you; phone bar: the count, and the newest ask | 1 |
 | Schedules | Settings, Triggers (New schedule there) | 2 |
 | Settle quiet threads after some days; the editor files open in | Settings, General | 2 |
 | Cold conversations and resume after a limit | Settings, Agents | 2 |

@@ -8,7 +8,7 @@
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
-import { AskActionSchema } from "./ask-action.js";
+import { ASK_OPTIONS_MAX } from "./asks-values.js";
 
 /**
  * How a legacy permission ask ended (#673 w21): the operator answered, nobody
@@ -111,6 +111,25 @@ export const ASK_WHYS = [
 ] as const;
 export type AskWhy = (typeof ASK_WHYS)[number];
 
+/** What "Always allow" on an agent's ask covers, by PrismaLens's own rules. */
+export const AskAllowanceSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/** Every command that starts so, this exact command, edits to a file, a tool, or a site. */
+		kind: z.enum(["command", "exact", "file", "tool", "site"]),
+		rule: z.string().min(1).max(4000),
+		/** The rule as a person reads it. */
+		label: z.string().min(1).max(200),
+	}),
+);
+export type AskAllowance = z.infer<typeof AskAllowanceSchema>;
+
+/** What an agent's call carries beside itself. */
+export const AskFactsShape = {
+	/** The agent's own reason for the call, when it gave one. */
+	says: z.string().max(500).optional(),
+	allow: AskAllowanceSchema.optional(),
+};
+
 export const AskPermissionSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		toolKind: z.string().nullable(),
@@ -119,8 +138,7 @@ export const AskPermissionSchema = /* @__PURE__ */ lazySchema(() =>
 		/** A mode-switch ask out of plan mode: "Plan ready: Approve / Keep planning". */
 		variant: z.literal("plan").optional(),
 		command: z.string().optional(),
-		/** What the call would do, for a PrismaLens tool the thread's level asks about. */
-		action: AskActionSchema.optional(),
+		...AskFactsShape,
 		/** The call's input as JSON when it names no command or path. */
 		input: z.string().optional(),
 		/** What Always allow will match, shown on its button. */
@@ -133,6 +151,11 @@ export const AskPermissionSchema = /* @__PURE__ */ lazySchema(() =>
 		identity: z.string().optional(),
 	}),
 );
+/** The facts an agent's ask carries beside its call. */
+export type AskFacts = Pick<
+	z.infer<typeof AskPermissionSchema>,
+	keyof typeof AskFactsShape
+>;
 export type AskPermission = z.infer<typeof AskPermissionSchema>;
 
 export const AskQuestionOptionSchema = /* @__PURE__ */ lazySchema(() =>
@@ -155,7 +178,7 @@ export const AskQuestionSchema = /* @__PURE__ */ lazySchema(() =>
 		allowOther: z.boolean(),
 		/** The form requires an answer to it; absent on an ask from before #1024. */
 		required: z.boolean().optional(),
-		options: z.array(AskQuestionOptionSchema).min(2).max(4),
+		options: z.array(AskQuestionOptionSchema).min(1).max(ASK_OPTIONS_MAX),
 	}),
 );
 export type AskQuestion = z.infer<typeof AskQuestionSchema>;
@@ -239,6 +262,8 @@ export const AskAnswerSchema = /* @__PURE__ */ lazySchema(() =>
 			decision: z.enum(["approve", "deny"]),
 			/** `tree` only answers a `source.kind = "tool"` ask, and needs the host. */
 			scope: z.enum(["once", "always", "tree"]).optional(),
+			/** With `always`: in every project and thread, not only the ask's own. */
+			everywhere: z.boolean().optional(),
 			/** Queued to the session as a message straight after the rejection. */
 			reason: z.string().trim().min(1).max(2000).optional(),
 		}),
@@ -247,7 +272,7 @@ export const AskAnswerSchema = /* @__PURE__ */ lazySchema(() =>
 			answers: z.record(
 				z.string().min(1).max(100),
 				z.object({
-					options: z.array(z.string().min(1).max(100)).max(4),
+					options: z.array(z.string().min(1).max(100)).max(ASK_OPTIONS_MAX),
 					other: z.string().trim().max(2000).optional(),
 				}),
 			),

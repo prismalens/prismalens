@@ -1,150 +1,94 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { prHostTerms } from "@prismalens/contracts";
 import { ChevronDown } from "lucide-react";
 import { Menu, type MenuEntry } from "@/components/kit/Menu";
 import { entryOf, surfaceEntries } from "@/components/kit/registry";
-import { Hint } from "@/components/shared/Hint";
-import type { DetailsCtx } from "../panel/details.actions";
+import { cn } from "@/lib/utils";
 import type { GitAction } from "../panel/git-action";
-import { BoxAct } from "./BoxRow";
+import type { useDetailsCard } from "../panel/use-details-card";
+import { SMALL } from "./BoxRow";
 
-type GitRow = "branch" | "changes" | "pr";
-
-/** Which steps each row can carry, the most pressing first: a step stands where its fact is. */
-const STEPS: Record<GitRow, readonly GitAction[]> = {
-	branch: [
-		"restoreBranch",
-		"compare",
-		"reread",
-		"branchAndPush",
-		"publish",
-		"push",
-	],
-	changes: ["commit"],
-	pr: ["resolveConflicts", "fixChecks", "markReady", "createPr"],
-};
-/** The row's word where the action's own is longer than the row has room for. */
-const SHORT: Partial<Record<GitAction, string>> = {
-	fixChecks: "Fix",
+/** The button's word for a step that waits; a step without one is rare, so the menu holds it. */
+const WORD: Partial<Record<GitAction, string>> = {
+	commit: "Commit",
+	push: "Push",
+	createPr: "Create PR",
+	markReady: "Mark ready",
+	branchAndPush: "Create branch",
+	fixChecks: "Fix checks",
 	resolveConflicts: "Resolve",
 	restoreBranch: "Restore",
-	reread: "Re-read",
-	branchAndPush: "Create branch",
-};
-/** The step a row waits for while there is nothing to do, and why. */
-const IDLE: Record<GitRow, (c: DetailsCtx) => readonly [string, string]> = {
-	branch: () => ["Push", "Nothing to push"],
-	changes: () => ["Commit", "Nothing to commit"],
-	pr: (c) => [
-		`Create ${prHostTerms(c.host).short}`,
-		"No commits to open one from",
-	],
+	compare: "Compare",
 };
 const RED: ReadonlySet<GitAction> = new Set(["fixChecks", "resolveConflicts"]);
-
-/** The one Git step a row offers now; its word stays, dimmed, while there is none. */
-export function GitStep({
-	row,
-	ctx,
-	primary,
-	idle = true,
-}: {
-	row: GitRow;
-	ctx: DetailsCtx;
-	/** The step that comes next for the whole thread: the only one in the accent colour. */
-	primary: GitAction | null;
-	/** Keep the row's word when there is no step. */
-	idle?: boolean;
-}) {
-	// A worktree stuck in a Git state has its fix on the message box; the row doesn't say it twice.
-	const id = ctx.git
-		? row === "changes"
-			? STEPS.changes.find((s) => ctx.facts.is?.[s])
-			: undefined
-		: (STEPS[row].find((s) => ctx.facts.is?.[s]) ??
-			(row === "branch" && !ctx.branch && ctx.facts.is?.createBranch
-				? "createBranch"
-				: undefined));
-	const entry = id ? entryOf(`details.${id}`, ctx) : null;
-	if (!id || !entry) {
-		if (!idle || ctx.git) return null;
-		const [label, why] = IDLE[row](ctx);
-		return <BoxAct label={label} hint={why} off />;
-	}
-	return (
-		<BoxAct
-			label={SHORT[id] ?? entry.label}
-			hint={entry.disabled ? (entry.why ?? "Not now") : entry.label}
-			off={!!entry.disabled}
-			tone={RED.has(id) ? "danger" : id === primary ? "accent" : "quiet"}
-			onSelect={entry.onSelect}
-			testId="details-git-action"
-			action={id}
-		/>
-	);
-}
-
+/** On the open button and the pull request themselves. */
 const NOT_GIT = new Set(["openFolder", "openTerminal", "viewPr"]);
 
-/** Every Git step open to the thread now, behind the Code label's chevron. */
-export function MoreGit({ ctx }: { ctx: DetailsCtx }) {
-	const entries = surfaceEntries("thread.details", "context", ctx).filter(
-		(e: MenuEntry) => "separator" in e || !NOT_GIT.has(e.id),
+/**
+ * The thread's one Git button: it names the step that comes next and opens every step, that one
+ * first. While the agent works none can run, so it says Git and the menu says why.
+ */
+export function GitButton({
+	card,
+	live,
+}: {
+	card: ReturnType<typeof useDetailsCard>;
+	live: boolean;
+}) {
+	const { ctx, primary, repos } = card;
+
+	const next =
+		primary && WORD[primary] && !live
+			? entryOf(`details.${primary}`, ctx)
+			: null;
+	const word = next && !next.disabled && primary ? WORD[primary] : undefined;
+	const all = surfaceEntries("thread.details", "context", ctx).filter(
+		(e) => "separator" in e || !NOT_GIT.has(e.id),
 	);
-	const none = !entries.some((e) => !("separator" in e));
-	const button = (
-		<button
-			type="button"
-			aria-label="More Git actions"
-			aria-disabled={none || undefined}
-			data-testid="details-more-git"
-			className="flex size-6 shrink-0 items-center justify-center rounded-control text-text-3 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset aria-disabled:opacity-50 aria-disabled:hover:bg-transparent data-[state=open]:bg-surface-3 touch:size-9"
-		>
-			<ChevronDown aria-hidden className="size-3.5" />
-		</button>
-	);
-	if (none) return <Hint label="No Git actions here">{button}</Hint>;
+	const steps = all.filter((e) => !("separator" in e));
+	if (!steps.length) return null;
+	const entries: MenuEntry[] = [
+		...steps.filter((e) => e.id === primary),
+		...steps.filter((e) => e.id !== primary),
+		// The steps are about one repository, so a thread with several says which.
+		...(repos.length > 1
+			? [
+					{ id: "sep-repo", separator: true } as const,
+					...repos.map((name) => ({
+						id: `repo-${name}`,
+						label: name,
+						checked: name === card.repo?.name,
+						onSelect: () => card.selectRepo(name),
+					})),
+				]
+			: []),
+	];
 	return (
 		<Menu
-			label="More Git actions"
+			label="Git"
 			align="end"
 			entries={entries}
-			trigger={button}
-		/>
-	);
-}
-
-/** Which of the thread's repositories the Git rows are about. */
-export function RepoPick({
-	repos,
-	current,
-	onPick,
-}: {
-	repos: readonly string[];
-	current: string | undefined;
-	onPick: (name: string) => void;
-}) {
-	return (
-		<Menu
-			label="Git repository"
-			align="end"
-			entries={repos.map((name) => ({
-				id: `repo-${name}`,
-				label: name,
-				checked: name === current,
-				onSelect: () => onPick(name),
-			}))}
 			trigger={
 				<button
 					type="button"
-					aria-label={`Git repository: ${current ?? "none"}`}
-					data-testid="details-repo"
-					className="flex h-6 min-w-0 items-center gap-1 rounded-control px-1.5 text-meta text-text-2 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset data-[state=open]:bg-surface-3 touch:h-9"
+					aria-label={word ? `${word}, and more Git steps` : "Git steps"}
+					data-testid="details-git"
+					data-action={word && primary ? primary : undefined}
+					data-part="git"
+					data-is={word && primary ? "step" : "menu"}
+					className={cn(
+						SMALL,
+						"gap-0.5 px-1.5 font-medium",
+						word && primary
+							? RED.has(primary)
+								? "text-danger"
+								: "text-accent"
+							: "text-text-3 hover:text-text-1",
+					)}
 				>
-					<span className="truncate">{current}</span>
-					<ChevronDown aria-hidden className="size-3 shrink-0" />
+					{word ?? "Git"}
+					<ChevronDown aria-hidden className="size-3" />
 				</button>
 			}
 		/>

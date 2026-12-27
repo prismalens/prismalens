@@ -4,11 +4,13 @@
 import type { PendingAsk } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
 import {
-	alwaysLine,
+	alwaysAnswer,
+	alwaysOffer,
+	askHeading,
+	askLang,
+	askLine,
 	askSubject,
-	exactInput,
 	waitedFor,
-	whyAsked,
 } from "./ask-lines.js";
 
 const makeAsk = (over: Partial<PendingAsk> = {}): PendingAsk => ({
@@ -55,6 +57,15 @@ describe("ask-lines (#1101 category 8)", () => {
 		expect(askSubject(askEmpty)).toBe(null);
 	});
 
+	it.each([
+		["pnpm test\n  --run shop", "pnpm test --run shop"],
+		["set -e\nexport A=1", "set -e export A=1"],
+	])("askLine puts a command on one line: %j", (command, line) => {
+		expect(
+			askLine(makeAsk({ permission: { command, options: [], toolKind: null } })),
+		).toBe(line);
+	});
+
 	it("askSubject gives an MCP tool's whole input, not only the path or command in it", () => {
 		const input = '{"path": "a.txt", "content": "hello"}';
 		const permission = { command: "a.txt", input, options: [], toolKind: null };
@@ -71,121 +82,100 @@ describe("ask-lines (#1101 category 8)", () => {
 		).toBe("Check the pool");
 	});
 
-	it("exactInput gives an MCP tool's whole input, not only the command in it", () => {
-		const input = '{"command": "ls", "cwd": "/srv"}';
-		expect(exactInput(makeAsk({ permission: { command: "ls", input, options: [], toolKind: null } }))).toBe(input);
-		expect(exactInput(makeAsk({ permission: { command: "ls", options: [], toolKind: null } }))).toBe("ls");
+	it.each([
+		["the agent's reason", { says: "Seed the shop", command: "make seed" }, "make seed", "Seed the shop"],
+		["a title that says more than the command", { command: "make seed" }, "Seed the shop", "Seed the shop"],
+		["nothing where the title is the command", { command: "make seed" }, "`make seed`", null],
+		["nothing where the title is the tool's name", { command: "make seed" }, "Bash", null],
+		["the title of a call with no command", { input: "{}" }, "Merge PR #7", "Merge PR #7"],
+	])("askHeading is %s", (_name, permission, title, heading) => {
+		expect(askHeading(makeAsk({ title, permission: { options: [], toolKind: null, ...permission } }))).toEqual(heading);
 	});
 
-	it("whyAsked", () => {
-		// Tool ask
-		const toolAsk = makeAsk({ source: { kind: "tool", tool: "test-tool", requestId: "r1" } });
-		expect(whyAsked(toolAsk, null)).toBe("PrismaLens tools always ask the host first.");
+	it.each([
+		["a shell command", { command: "git status" }, "bash"],
+		["a PowerShell command", { command: "Get-ChildItem $env:TEMP" }, "ps1"],
+		["an object sent as input", { input: '{"flag": true}' }, "json"],
+		["a list sent as input", { input: "[1, 2]" }, "json"],
+		["a path", { input: "src/pool.ts" }, null],
+		["nothing to approve", {}, null],
+	])("askLang of %s", (_name, permission, lang) => {
+		expect(
+			askLang(makeAsk({ permission: { options: [], toolKind: null, ...permission } })),
+		).toBe(lang);
+	});
 
-		// A tool that follows the thread's level
-		const levelAsk = (why: "level" | "not_an_edit" | "auto_passed_on") =>
-			makeAsk({
-				source: { kind: "tool", tool: "pl_pr_finish", requestId: "r1" },
-				permission: { why, options: [], toolKind: "act" },
+	const once = { optionId: "a", name: "Allow", kind: "allow_once" as const };
+	const agentAsk = (permission: object) =>
+		makeAsk({ permission: { options: [once], toolKind: null, ...permission } });
+
+	it.each([
+		["a project", true, "project"],
+		["no project", false, "thread"],
+	] as const)(
+		"alwaysOffer in %s names what PrismaLens would hold, and its own place",
+		(_case, inProject, place) => {
+			const covers = (kind: string, label: string) =>
+				alwaysOffer(agentAsk({ allow: { kind, rule: "r", label } }), inProject);
+			const where = `in this ${place}`;
+			expect(covers("command", "pnpm test")).toEqual({
+				covers: `Every pnpm test command ${where}`,
+				place,
 			});
-		expect(whyAsked(levelAsk("level"), "supervised")).toBe("Asked because this thread runs in Ask always.");
-		// No stored level asks as Ask always does.
-		expect(whyAsked(levelAsk("level"), null)).toBe("Asked because this thread runs in Ask always.");
-		expect(whyAsked(levelAsk("not_an_edit"), "auto-edits")).toBe("Asked because Auto-accept edits runs only file edits by itself.");
-		expect(whyAsked(levelAsk("auto_passed_on"), "auto")).toBe("Asked because Auto's review left this action to you.");
+			expect(covers("exact", "git push")).toEqual({
+				covers: `This exact command ${where}`,
+				place,
+			});
+			expect(covers("file", "cart.ts")).toEqual({
+				covers: `Edits to cart.ts ${where}`,
+				place,
+			});
+			expect(covers("tool", "search_pages")).toEqual({
+				covers: `Every search_pages call ${where}`,
+				place,
+			});
+			expect(covers("site", "docs.example.com")).toEqual({
+				covers: `Every read from docs.example.com ${where}`,
+				place,
+			});
+		},
+	);
 
-		// Question ask
-		const questionAsk = makeAsk({ kind: "question" });
-		expect(whyAsked(questionAsk, null)).toBe("The agent asked you directly; no mode skips a question.");
-
-		// Plan variant permission
-		const planAsk = makeAsk({
-			kind: "permission",
-			permission: {
-				variant: "plan",
-				options: [],
-				toolKind: null,
-			},
-		});
-		expect(whyAsked(planAsk, null)).toBe("The agent finished planning and waits for your go.");
-
-		// AccessLevel provided
-		const askWithLevel = makeAsk();
-		expect(whyAsked(askWithLevel, "supervised")).toBe("Asked because this thread runs in Ask always.");
-
-		// No AccessLevel
-		expect(whyAsked(askWithLevel, null)).toBe("Asked because the agent's own mode asks first.");
+	it("alwaysOffer offers nothing for a plan, or a yes nobody can hold", () => {
+		const allow = { kind: "exact" as const, rule: "h", label: "git commit" };
+		expect(alwaysOffer(makeAsk(), true)).toBeNull();
+		expect(alwaysOffer(agentAsk({ variant: "plan", allow }), true)).toBeNull();
+		expect(alwaysOffer(agentAsk({}), true)).toBeNull();
 	});
 
-	it("whyAsked says Auto's review left the action to the person, at Auto and when the level is unknown", () => {
-		const passedOn = makeAsk({
-			kind: "permission",
-			permission: { toolKind: "execute", options: [], why: "auto_passed_on" },
-		});
-		expect(whyAsked(passedOn, "auto")).toBe("Asked because Auto's review left this action to you.");
-		expect(whyAsked(passedOn, null)).toBe("Asked because Auto's review left this action to you.");
+	it("alwaysOffer leaves a yes PrismaLens cannot hold to the agent, with no place to choose", () => {
+		const always = { optionId: "b", name: "Always", kind: "allow_always" as const };
+		const allow = { kind: "exact" as const, rule: "h", label: "git commit" };
+		for (const permission of [{}, { allow }])
+			expect(
+				alwaysOffer(
+					makeAsk({ permission: { options: [always], toolKind: null, ...permission } }),
+					true,
+				),
+			).toEqual({ covers: "What the agent finds alike" });
 	});
 
-	// 3d891b694: an agent's ask offers Always only when the agent offered allow_always;
-	// PrismaLens's own tool asks still remember by identity.
-	it("alwaysLine", () => {
-		// No identity or plan variant -> null
-		const noIdAsk = makeAsk();
-		expect(alwaysLine(noIdAsk)).toBe(null);
-
-		const planAsk = makeAsk({
-			permission: {
-				identity: "id-123",
-				variant: "plan",
-				options: [],
-				toolKind: null,
-			},
+	it("alwaysOffer names a PrismaLens tool's own rule, with no place to choose", () => {
+		const source = { kind: "tool" as const, tool: "pl_cron_create", requestId: "r1" };
+		const permission = { identity: "id-123", options: [], toolKind: null };
+		expect(alwaysOffer(makeAsk({ source, permission: { ...permission, pattern: "git *" } }), true)).toEqual({
+			covers: "git * in this thread",
 		});
-		expect(alwaysLine(planAsk)).toBe(null);
-
-		// An agent's ask with an identity but no allow_always on offer -> null
-		const noOfferAsk = makeAsk({
-			permission: { identity: "id-123", options: [], toolKind: null },
+		expect(alwaysOffer(makeAsk({ source, permission }), true)).toEqual({
+			covers: "This exact action in this thread",
 		});
-		expect(alwaysLine(noOfferAsk)).toBe(null);
+	});
 
-		// An agent's ask whose agent offered allow_always
-		const offeredAsk = makeAsk({
-			permission: {
-				options: [
-					{ optionId: "allow", name: "Allow", kind: "allow_once" },
-					{ optionId: "always", name: "Always", kind: "allow_always" },
-				],
-				toolKind: null,
-			},
-		});
-		expect(alwaysLine(offeredAsk)).toBe(
-			"Always allow lets the agent decide which future requests your approval covers in this session.",
-		);
-
-		const tool = { kind: "tool" as const, tool: "pl_cron_create", requestId: "r1" };
-		// A tool's ask with a pattern
-		const patternAsk = makeAsk({
-			source: tool,
-			permission: {
-				identity: "id-123",
-				pattern: "git *",
-				options: [],
-				toolKind: null,
-			},
-		});
-		expect(alwaysLine(patternAsk)).toBe("Always allows git * in this thread from now on.");
-
-		// A tool's ask without a pattern (exact action)
-		const exactAsk = makeAsk({
-			source: tool,
-			permission: {
-				identity: "id-123",
-				options: [],
-				toolKind: null,
-			},
-		});
-		expect(alwaysLine(exactAsk)).toBe("Always allows this exact action in this thread from now on.");
+	it.each([
+		[false, { kind: "permission", decision: "approve", scope: "always" }],
+		[true, { kind: "permission", decision: "approve", scope: "always", everywhere: true }],
+	])("alwaysAnswer(%s) carries everywhere only when true", (everywhere, answer) => {
+		expect(alwaysAnswer(everywhere)).toStrictEqual(answer);
 	});
 
 	// b03f1e07d: an ask's wait reads in the kit's one relative format.

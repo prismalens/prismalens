@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { type ReactNode, useState } from "react";
-import { estimateLines } from "@/components/kit/Clamp";
+import { estimateLines } from "@/lib/estimate-lines";
 import { cn } from "@/lib/utils";
 
 /** Characters one line of an ask holds on a phone. */

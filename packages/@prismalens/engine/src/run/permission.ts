@@ -15,6 +15,7 @@ import {
  * the operator's Approve or Deny, and nobody answering denies it.
  */
 import * as clock from "../clock.js";
+import { type Standing, standingFor } from "./allowance.js";
 import {
 	fileChangeInside,
 	namesCredential,
@@ -51,12 +52,16 @@ export type PermissionDecision =
 			optionId: string;
 			outcome: "approved" | "allowed";
 			warn?: string;
+			/** The standing allowance that answered it. */
+			allowanceId?: string;
 	  }
 	| {
 			allow: false;
 			optionId?: string;
 			why: string;
 			outcome: Exclude<PermissionAskOutcome, "approved" | "allowed">;
+			/** The person's own words, which the run hands the agent with the refusal. */
+			reason?: string;
 	  };
 
 /** One ask: `askId` names it in the conversation; `signal` aborts when the turn is cancelled. */
@@ -152,6 +157,7 @@ function allowed(
 	req: PermissionRequest,
 	ctx: AskContext,
 	card: PermissionPolicy,
+	allowanceId?: string,
 ): PermissionDecision | Promise<PermissionDecision> {
 	// Once-only first, so an approval never becomes a standing rule in the agent.
 	const allow = optionOf(req, "allow");
@@ -159,7 +165,12 @@ function allowed(
 		ctx.why = "no_allow_option";
 		return card(req, ctx);
 	}
-	return { allow: true, optionId: allow.optionId, outcome: "allowed" };
+	return {
+		allow: true,
+		optionId: allow.optionId,
+		outcome: "allowed",
+		...(allowanceId ? { allowanceId } : {}),
+	};
 }
 
 /** An ask a person answered "Always allow" on: its kind and the operation's identity. */
@@ -373,6 +384,12 @@ export function levelVerdict(
 	}
 }
 
+/** What stands always allowed, read at each ask so one taken back stops counting at once. */
+export interface Allowed {
+	cwd: string;
+	now(): readonly Standing[];
+}
+
 /** The kinds of call an agent never makes below Full access without an ask or the level's leave. */
 const ACTS = new Set(["execute", "edit", "delete", "move", "fetch"]);
 
@@ -384,9 +401,11 @@ export function neededAsk(
 	state: LevelState,
 	call: NonNullable<PermissionRequest["toolCall"]>,
 	remembered?: readonly RememberedAsk[],
+	standing?: Allowed,
 ): boolean {
 	return (
 		ACTS.has(call.kind ?? "") &&
+		!(standing && standingFor(call, standing.cwd, standing.now())) &&
 		!isRemembered({ options: [], toolCall: call }, remembered) &&
 		levelVerdict(state, call).verdict !== "allow"
 	);
@@ -409,6 +428,8 @@ export function levelPolicy(
 		folder?: () => ThreadFolder;
 		/** Asks a person allowed always on this schedule; matched on kind and title exactly (#1020). */
 		remembered?: readonly RememberedAsk[];
+		/** What a person allowed always in this project or thread; never for a run nobody watches. */
+		allowed?: Allowed;
 	} = {},
 ): PermissionPolicy {
 	const card = channel.policy;
@@ -418,6 +439,10 @@ export function levelPolicy(
 		if (isGatewayToolCall(req, opts.gateway)) return allowed(req, ctx, card);
 		// Only the exact operation a person allowed; anything else goes on to the card below.
 		if (isRemembered(req, opts.remembered)) return allowed(req, ctx, card);
+		const standing = opts.allowed
+			? standingFor(req.toolCall, opts.allowed.cwd, opts.allowed.now())
+			: undefined;
+		if (standing) return allowed(req, ctx, card, standing.id);
 		const answer = levelVerdict(
 			{
 				level,
@@ -439,7 +464,7 @@ export interface PendingAsk {
 	expiresAt: Date;
 }
 
-/** How an answered ask ended, and a deny's reason, which the host queues to the session. */
+/** How an answered ask ended, and a deny's reason when the run does not hand it over itself. */
 export interface AskResult {
 	outcome: "approved" | "denied" | "answered" | "declined";
 	reason?: string;
@@ -566,6 +591,25 @@ export function createAskChannel(
 		});
 	};
 
+	/** A sub-agent's session takes no message, so its reason goes back to the host to queue. */
+	const refuse = (
+		entry: {
+			req: PermissionRequest;
+			settle: (d: PermissionDecision) => void;
+		},
+		refusal: PermissionDecision,
+		reason: string | undefined,
+	): AskResult => {
+		const handed = !!reason && !entry.req.sessionId;
+		entry.settle(
+			handed ? ({ ...refusal, reason } as PermissionDecision) : refusal,
+		);
+		return {
+			outcome: "denied",
+			...(reason && !handed ? { reason } : {}),
+		};
+	};
+
 	return {
 		policy,
 		answer(askId, answer) {
@@ -596,16 +640,16 @@ export function createAskChannel(
 					(o) => o.kind === "reject_always",
 				);
 				if (!reject) return "invalid";
-				entry.settle({
-					allow: false,
-					optionId: reject.optionId,
-					outcome: "denied",
-					why: "you denied it",
-				});
-				return {
-					outcome: "denied",
-					...(answer.reason ? { reason: answer.reason } : {}),
-				};
+				return refuse(
+					entry,
+					{
+						allow: false,
+						optionId: reject.optionId,
+						outcome: "denied",
+						why: "you denied it",
+					},
+					answer.reason,
+				);
 			}
 			const always = entry.req.options.find((o) => o.kind === "allow_always");
 			if (
@@ -620,21 +664,22 @@ export function createAskChannel(
 				? ((answer.scope === "always" ? always : undefined) ??
 					optionOf(entry.req, "allow"))
 				: undefined;
-			entry.settle(
-				allow
-					? { allow: true, optionId: allow.optionId, outcome: "approved" }
-					: deny(
-							entry.req,
-							"denied",
-							approve ? "the agent offered no allow option" : "you denied it",
-						),
-			);
-			return allow
-				? { outcome: "approved" }
-				: {
-						outcome: "denied",
-						...(!approve && answer.reason ? { reason: answer.reason } : {}),
-					};
+			if (!allow)
+				return refuse(
+					entry,
+					deny(
+						entry.req,
+						"denied",
+						approve ? "the agent offered no allow option" : "you denied it",
+					),
+					approve ? undefined : answer.reason,
+				);
+			entry.settle({
+				allow: true,
+				optionId: allow.optionId,
+				outcome: "approved",
+			});
+			return { outcome: "approved" };
 		},
 		hold(askId, ask, ctx) {
 			if (closed) return Promise.resolve({ outcome: "stopped" });

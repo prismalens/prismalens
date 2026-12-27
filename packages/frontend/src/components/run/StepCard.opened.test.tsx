@@ -211,6 +211,12 @@ describe("an opened call with no text", () => {
 	});
 	it.each([
 		["that finished", { ok: true }, undefined, "No text came back."],
+		[
+			"that finished with blank lines alone",
+			{ ok: true, output: "\n  \n" },
+			undefined,
+			"No text came back.",
+		],
 		["that was denied", { ok: null }, ask("denied"), "It never ran."],
 		[
 			"awaiting an answer",
@@ -219,7 +225,7 @@ describe("an opened call with no text", () => {
 			"Waiting for your answer.",
 		],
 	])("says so for one %s", (_case, over, asked, words) => {
-		const step = { ...plain, ...over, output: null };
+		const step = { ...plain, output: null, ...over };
 		expect(draw(step, true, asked).text("step-output")).toBe(words);
 	});
 });

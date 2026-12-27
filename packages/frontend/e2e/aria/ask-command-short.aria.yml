@@ -1,0 +1,8 @@
+- text: A command under the agent's reason, and what Always covers
+- region "Codex asks":
+  - paragraph: Run the cart tests
+  - button "Fold for now"
+  - code: pnpm test cart
+  - button "Decline"
+  - button "Always allow"
+  - button "Approve"
