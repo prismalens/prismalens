@@ -162,8 +162,8 @@ export function ThreadTitleOptions() {
 				>
 					<ModelChip
 						harness={harness}
-						model={chosen ?? ""}
-						emptyName={small ? "Smallest" : "None"}
+						model={chosen ?? small ?? ""}
+						emptyName={small ? undefined : "None"}
 						side="bottom"
 						disabled={busy || !on}
 						onPick={(h, model) =>
