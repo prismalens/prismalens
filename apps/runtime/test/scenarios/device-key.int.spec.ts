@@ -154,7 +154,7 @@ describe("A device's key goes with every action", () => {
 			"PUT",
 			"/settings/update",
 			{ cookie },
-			{ autoInstall: "off", checkForUpdates: false },
+			{ autoInstall: "idle", checkForUpdates: false },
 		);
 		expect.soft(await refusal(res)).toEqual(KEY_ASKED);
 		expect(await stored()).toBeNull();
