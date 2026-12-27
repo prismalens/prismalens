@@ -341,6 +341,9 @@ importers:
       jsonc-parser:
         specifier: 3.3.1
         version: 3.3.1
+      lru-cache:
+        specifier: ^11.5.4
+        version: 11.5.4
       npm-install-checks:
         specifier: 9.0.0
         version: 9.0.0
