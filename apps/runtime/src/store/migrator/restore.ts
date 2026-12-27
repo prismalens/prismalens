@@ -109,7 +109,9 @@ async function finishRestore(databaseFile: string): Promise<boolean> {
 	// `H/data/prismalens.db`: the lock belongs to the home, two levels up.
 	const home = dirname(dirname(databaseFile));
 	const held = readWorkspaceLock(home)?.pid === process.pid;
-	const release = held ? null : acquireWorkspaceLock(home, { port: 0 });
+	const release = held
+		? null
+		: acquireWorkspaceLock(home, { port: 0, starting: true });
 	try {
 		// The process that had the lock may have finished it.
 		if (!(await statIfPresent(stagedRestore(databaseFile)))) return false;

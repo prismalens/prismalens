@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import { needsNewerClient } from "@prismalens/agent-host";
 import type {
 	AgentInstallJob,

@@ -2,22 +2,19 @@
 // Copyright 2026 Sumit Patel
 
 import { inspect } from "node:util";
-import {
-	Controller,
-	HttpException,
-	type INestApplication,
-	Module,
-} from "@nestjs/common";
-import { NestFactory } from "@nestjs/core";
-import { Implement, ORPCModule } from "@orpc/nest";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { HttpException } from "@nestjs/common";
 import { implement, ORPCError, onError, os } from "@orpc/server";
-import { experimental_RethrowHandlerPlugin as RethrowHandlerPlugin } from "@orpc/server/plugins";
+import express from "express";
 import { Logger } from "../../host/logger/index.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { logOrpcError, orpcErrorLine } from "./orpc-errors.js";
+import { answerError } from "../../transport/http/errors.js";
+import { serveProcedure, toExpressPath } from "../../transport/http/procedure.js";
+import { orpcErrorLine } from "./orpc-errors.js";
 
-vi.setConfig({ testTimeout: 5_000 }); // boots one small Nest app; 3x its slowest test is under the 5 s floor (#1154)
+vi.setConfig({ testTimeout: 5_000 }); // serves one small app; 3x its slowest test is under the 5 s floor (#1154)
 
 const SECRET = "sk-live-9f8e7d6c5b4a-hunter2";
 
@@ -106,64 +103,39 @@ const handlers: Record<keyof typeof contract, () => unknown> = {
 	},
 };
 
-@Controller()
-class RefusingController {}
-
-for (const name of Object.keys(contract) as (keyof typeof contract)[]) {
-	const method = function (this: RefusingController) {
-		return implement(contract[name]).handler(() => handlers[name]() as never);
-	};
-	Object.defineProperty(RefusingController.prototype, name, {
-		value: method,
-		writable: true,
-		configurable: true,
-	});
-	Implement(contract[name])(
-		RefusingController.prototype,
-		name,
-		Object.getOwnPropertyDescriptor(RefusingController.prototype, name)!,
-	);
-}
-
 /** The error and procedure the interceptor was last given, for `orpcErrorLine`. */
 let lastRefusal: [Error, Parameters<typeof orpcErrorLine>[1]] | undefined;
 
-@Module({
-	imports: [
-		ORPCModule.forRoot({
-			interceptors: [
+function refusingApp() {
+	const app = express();
+	for (const name of Object.keys(contract) as (keyof typeof contract)[]) {
+		const procedure = implement(contract[name]).handler(() => handlers[name]() as never);
+		app.get(
+			`/api${toExpressPath(contract[name]["~orpc"].route.path as `/${string}`)}`,
+			serveProcedure(procedure, [
 				onError((error, options) => {
 					lastRefusal = [error as Error, options.procedure];
 				}),
-				onError(logOrpcError),
-			],
-			// No handler here reads the request the app puts on the context.
-			context: {} as never,
-			// As app.module.ts: Nest's filters answer what is not an ORPCError.
-			plugins: [
-				new RethrowHandlerPlugin({
-					filter: (error) => !(error instanceof ORPCError),
-				}),
-			],
-		}),
-	],
-	controllers: [RefusingController],
-})
-class RefusingModule {}
+			]),
+		);
+	}
+	app.use(answerError);
+	return app;
+}
 
-let app: INestApplication;
+let server: Server;
 let url: string;
 const logged: { level: string; context: string | undefined; args: unknown[] }[] = [];
 
 beforeAll(async () => {
-	app = await NestFactory.create(RefusingModule, { logger: false });
-	app.setGlobalPrefix("api");
-	await app.listen(0, "127.0.0.1");
-	url = await app.getUrl();
+	server = createServer(refusingApp());
+	await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+	url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 
 afterAll(async () => {
-	await app.close();
+	server.closeAllConnections();
+	await new Promise((done) => server.close(done));
 });
 
 beforeEach(() => {
@@ -186,7 +158,9 @@ async function call(path: string): Promise<number> {
 
 /** The one record a refused answer logs: an "oRPC" error whose message is the line. */
 function expectOneLine(line: string): void {
-	expect(logged.map((r) => [r.level, r.context, r.args[0]])).toEqual([
+	// What is not an ORPCError is also logged by the app's error answer.
+	const orpc = logged.filter((r) => r.context !== "ExceptionsHandler");
+	expect(orpc.map((r) => [r.level, r.context, r.args[0]])).toEqual([
 		["error", "oRPC", line],
 	]);
 	expect(inspect(logged, { depth: Infinity, showHidden: true })).not.toContain(

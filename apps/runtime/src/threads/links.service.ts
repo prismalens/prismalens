@@ -8,7 +8,7 @@
 import { realpath, stat } from "node:fs/promises";
 import { basename, isAbsolute, relative, resolve, sep } from "node:path";
 import { Injectable, Optional } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import type { LinkCandidate, LinkTarget, RunWorkspace } from "@prismalens/wire";
 import { CanonicalEventSchema, RunWorkspaceSchema } from "@prismalens/wire";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";

@@ -3,13 +3,9 @@
 
 /** POST /threads/:id/messages (#743). Mocked service + dispatch. */
 
-import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
-import type { ExecutionContext } from "@nestjs/common";
-import { GUARDS_METADATA } from "@nestjs/common/constants.js";
-import { Reflector } from "@nestjs/core";
 import { Test, type TestingModule } from "@nestjs/testing";
-import { ThrottlerException, ThrottlerStorageService } from "@nestjs/throttler";
-import { ORPCError } from "@orpc/nest";
+import { ThrottlerStorageService } from "@nestjs/throttler";
+import { ORPCError } from "@orpc/server";
 import { DispatchService } from "../dispatch/dispatch.service.js";
 import { ThreadRunsController } from "./thread-runs.controller.js";
 import { ThreadRunsService } from "./thread-runs.service.js";
@@ -22,6 +18,9 @@ import { onFakeTime } from "../../../test/support/fake-time.js";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Request, Response } from "express";
+import { throttleOf } from "../../transport/http/route.js";
+import { createThrottle, writes } from "../../transport/http/throttle.js";
 
 const mockThreadRunsService = {
 	findById: vi.fn(),
@@ -81,8 +80,6 @@ describe("ThreadRunsController.message (#743)", () => {
 				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
 			],
 		})
-			.overrideGuard(MutationThrottleGuard)
-			.useValue({ canActivate: () => true })
 			.compile();
 		controller = module.get(ThreadRunsController);
 	});
@@ -352,8 +349,6 @@ describe("messages on a live row (#673 w59, T15, OBJ-004)", () => {
 				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
 			],
 		})
-			.overrideGuard(MutationThrottleGuard)
-			.useValue({ canActivate: () => true })
 			.compile();
 		controller = module.get(ThreadRunsController);
 	});
@@ -399,8 +394,6 @@ describe("ThreadRunsController.handoff (#849)", () => {
 				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
 			],
 		})
-			.overrideGuard(MutationThrottleGuard)
-			.useValue({ canActivate: () => true })
 			.compile();
 		controller = module.get(ThreadRunsController);
 	});
@@ -465,45 +458,40 @@ describe("ThreadRunsController.handoff (#849)", () => {
 });
 
 describe("ThreadRunsController rate limit", () => {
-	function contextFor(method: string, path: string): ExecutionContext {
-		return {
-			switchToHttp: () => ({
-				getRequest: () => ({ method, path, ip: "127.0.0.1", headers: {} }),
-				getResponse: () => ({ header: () => undefined }),
-			}),
-			getClass: () => ThreadRunsController,
-			getHandler: () => ThreadRunsController.prototype.threadRuns,
-		} as unknown as ExecutionContext;
+	/** One write a minute, answering whether the request got through. */
+	function limitAllowingOne(): (method: string, path: string) => Promise<boolean> {
+		const limit = createThrottle(new ThrottlerStorageService(), [{ name: "default", ttl: 60_000, limit: 1 }])(writes);
+		return async (method, path) => {
+			let passed = false;
+			await limit(
+				{ method, path, ip: "127.0.0.1", headers: {} } as unknown as Request,
+				{ setHeader: () => {} } as unknown as Response,
+				() => {
+					passed = true;
+				},
+			);
+			return passed;
+		};
 	}
 
-	async function guardAllowingOne(): Promise<MutationThrottleGuard> {
-		const guard = new MutationThrottleGuard(
-			{ throttlers: [{ name: "default", ttl: 60_000, limit: 1 }] },
-			new ThrottlerStorageService(),
-			new Reflector(),
-		);
-		await guard.onModuleInit();
-		return guard;
-	}
-
-	it("is guarded by the mutation throttle", () => {
-		expect(Reflect.getMetadata(GUARDS_METADATA, ThreadRunsController)).toEqual([MutationThrottleGuard]);
+	it("is limited as writes are", () => {
+		expect(throttleOf(ThreadRunsController, ThreadRunsController.prototype.threadRuns)).toBe(writes);
 	});
 
 	it("never throttles reading a run", async () => {
-		const guard = await guardAllowingOne();
+		const send = limitAllowingOne();
 		for (const path of ["/api/threads/inv-1", "/api/threads/inv-1/status", "/api/threads/inv-1/events"]) {
 			for (let i = 0; i < 5; i++) {
-				await expect(guard.canActivate(contextFor("GET", path))).resolves.toBe(true);
+				await expect(send("GET", path)).resolves.toBe(true);
 			}
 		}
 	});
 
 	it("throttles starting and steering a run", async () => {
-		const guard = await guardAllowingOne();
+		const send = limitAllowingOne();
 		for (const path of ["/api/thread-records", "/api/threads/inv-1/messages"]) {
-			await expect(guard.canActivate(contextFor("POST", path))).resolves.toBe(true);
-			await expect(guard.canActivate(contextFor("POST", path))).rejects.toBeInstanceOf(ThrottlerException);
+			await expect(send("POST", path)).resolves.toBe(true);
+			await expect(send("POST", path)).rejects.toMatchObject({ status: 429 });
 		}
 	});
 });

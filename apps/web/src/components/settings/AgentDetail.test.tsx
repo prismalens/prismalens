@@ -17,6 +17,7 @@ import {
 import type React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { quote } from "shell-quote";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentDetail, parseArgs } from "./AgentDetail";
 import { instanceState } from "./AgentInstances";
@@ -386,66 +387,6 @@ describe("AgentDetail custom models (#673 w57, moved here by #907)", () => {
 			container.querySelector('[data-testid="custom-model-error"]')
 				?.textContent,
 		).toBe("gw-a is already in the list.");
-	});
-
-	it("clicking remove opens dialog and cancel sends nothing", async () => {
-		await act(async () => {
-			root.render(<AgentDetail id="claude-code" />);
-		});
-
-		const removeButton = container.querySelector(
-			'[data-testid="custom-model-remove"]',
-		) as HTMLButtonElement | null;
-		expect(removeButton).not.toBeNull();
-
-		await act(async () => {
-			removeButton?.click();
-		});
-
-		const dialog = document.body.querySelector('[data-float="dialog"]');
-		expect(dialog).not.toBeNull();
-		expect(dialog?.textContent).toContain("Remove this custom model?");
-
-		const cancelButton = Array.from(
-			document.body.querySelectorAll("button"),
-		).find((b) => b.textContent?.trim() === "Cancel");
-		expect(cancelButton).toBeDefined();
-
-		await act(async () => {
-			cancelButton?.click();
-		});
-
-		expect(mutateAsyncSpy).not.toHaveBeenCalled();
-		expect(mutateSpy).not.toHaveBeenCalled();
-	});
-
-	it("clicking remove and confirming calls mutateAsync with model removed", async () => {
-		await act(async () => {
-			root.render(<AgentDetail id="claude-code" />);
-		});
-
-		const removeButton = container.querySelector(
-			'[data-testid="custom-model-remove"]',
-		) as HTMLButtonElement | null;
-		expect(removeButton).not.toBeNull();
-
-		await act(async () => {
-			removeButton?.click();
-		});
-
-		const confirmButton = Array.from(
-			document.body.querySelectorAll("button"),
-		).find((b) => b.textContent?.trim() === "Remove");
-		expect(confirmButton).toBeDefined();
-
-		await act(async () => {
-			confirmButton?.click();
-		});
-
-		expect(mutateAsyncSpy).toHaveBeenCalledTimes(1);
-		expect(mutateAsyncSpy).toHaveBeenCalledWith({
-			customModels: { "claude-code": [] },
-		});
 	});
 });
 
@@ -871,17 +812,29 @@ describe("AgentDetail runtime and environment (#907)", () => {
 });
 
 describe("parseArgs", () => {
-	it("splits quoted arguments and refuses shell operators", () => {
+	it("splits quoted arguments and keeps operators and globs as text", () => {
 		expect(parseArgs('--acp --name "my agent" $HOME')).toEqual([
 			"--acp",
 			"--name",
 			"my agent",
 			"$HOME",
 		]);
-		expect(parseArgs("--acp | tee x")).toBe(
-			"Arguments can't hold shell operators.",
-		);
+		expect(parseArgs("--filter=a|b x && y >out #tag src/*.ts 'c;d'")).toEqual([
+			"--filter=a|b",
+			"x",
+			"&&",
+			"y",
+			">out",
+			"#tag",
+			"src/*.ts",
+			"c;d",
+		]);
 		expect(parseArgs("")).toEqual([]);
+	});
+
+	it("reads back what the field shows for a saved argument", () => {
+		const args = ["a|b", "*.ts", "#x", "my agent", "$HOME"];
+		expect(parseArgs(quote(args))).toEqual(args);
 	});
 });
 

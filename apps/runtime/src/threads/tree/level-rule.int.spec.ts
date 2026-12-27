@@ -201,7 +201,7 @@ function start() {
 	actions = new PendingActionsService(prisma, io, asks);
 	tree = new ThreadTreeService(prisma, {} as never, dispatch as never, threadRuns as never, actions, io);
 	const http = {
-		httpAdapter: { getHttpServer: () => ({ address: () => ({ address: "127.0.0.1", family: "IPv4", port: 3001 }) }) },
+		server: { address: () => ({ address: "127.0.0.1", family: "IPv4", port: 3001 }) },
 	};
 	gateway = new GatewayService(prisma, http as never, modules as never);
 	const proposals = new ProposalsService(prisma, io, {} as never, {} as never);
@@ -659,7 +659,7 @@ describe("without PrismaLens's approvals", () => {
 	it.each(ASKING)("nothing that needs one runs at %s", async (level) => {
 		const bare = new GatewayService(
 			prisma,
-			{ httpAdapter: { getHttpServer: () => ({ address: () => ({ address: "127.0.0.1", family: "IPv4", port: 3001 }) }) } } as never,
+			{ server: { address: () => ({ address: "127.0.0.1", family: "IPv4", port: 3001 }) } } as never,
 			modules as never,
 		);
 		gateway = bare;

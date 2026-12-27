@@ -496,6 +496,15 @@ describe("a repository", () => {
 		expect(text(app, "branch")).toBe("at 9f3c2ab");
 	});
 
+	it("on no branch, with no known origin, names no branch and its commit only", async () => {
+		const app = await show(
+			contextOf([repo({ branch: null, detached: true, tip: "9f3c2ab1" })]),
+		);
+		expect(row(app, "branch")?.getAttribute("aria-label")).toBe(
+			"On no branch, at 9f3c2ab. Its own worktree",
+		);
+	});
+
 	it("beside others has a line with its name, and past five the rest wait behind a count", async () => {
 		const many = [1, 2, 3, 4, 5, 6, 7].map((n) =>
 			repo({ name: `repo-${n}`, gitRepo: `acme/repo-${n}` }),
@@ -540,6 +549,41 @@ describe("a pull request", () => {
 		await settle();
 		await press(document.querySelector('[data-testid="details-pr-open"]'));
 		expect(opened.pr.mock.calls).toEqual([["pr-8"]]);
+	});
+
+	/** The words of the card a press on the chip opens: the title, then the facts. */
+	const card = async (app: RenderedApp) => {
+		await press(chip(app));
+		await settle();
+		return [
+			...document.querySelectorAll(
+				'[role="dialog"][aria-label^="Pull request"] [data-behaviour="text-fit"]',
+			),
+		].map((line) => line.textContent);
+	};
+
+	it("says its title, and under it its number, failing check and check tally", async () => {
+		const app = await show(
+			contextOf([repo({ dirty: false })], { pullRequests: [failing] }),
+		);
+		expect(await card(app)).toEqual([
+			"Change 8",
+			"PR #8 · unit tests failed · 2 of 3 checks passing · 1 failing",
+		]);
+	});
+
+	it("that a reviewer sent back says Changes requested", async () => {
+		const app = await show(
+			contextOf([repo({ dirty: false })], {
+				pullRequests: [
+					pr(7, { tone: "attention", review: "changes_requested" }),
+				],
+			}),
+		);
+		expect(chip(app)?.getAttribute("aria-label")).toBe(
+			"PR #7, Changes requested",
+		);
+		expect(await card(app)).toEqual(["Change 7", "PR #7 · Changes requested"]);
 	});
 
 	it("leads with the newest open one and counts the others of its repository", async () => {
@@ -806,6 +850,25 @@ it("gives a linked schedule one row that opens the schedule, and lists no runs",
 	).toHaveLength(1);
 	expect(text(app, "schedule")).toBe("Morning check· Every dayno next run");
 	expect(row(app, "schedule")?.getAttribute("href")).toBe("/schedules/sch-1");
+});
+
+it("says a linked cron schedule's repeat in words", async () => {
+	const app = await show(
+		contextOf([repo()], {
+			kind: "schedule",
+			schedule: {
+				id: "sch-1",
+				name: "Morning check",
+				recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
+				nextRunAt: null,
+				lastRuns: [],
+			},
+		}),
+	);
+	await settle();
+	expect(text(app, "schedule")).toBe(
+		"Morning check· At 09:00 AM, Monday through Fridayno next run",
+	);
 });
 
 it("says a timer the person or a Stop paused is paused, not when it would run", async () => {

@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller, UseGuards } from "@nestjs/common";
-import { Implement, implement, ORPCError } from "@orpc/nest";
+import { Injectable } from "@nestjs/common";
+import { ORPCError } from "@orpc/server";
 import { allowancesContract } from "@prismalens/wire";
-import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
+import { implement } from "../../shared/utils/implement.js";
+import { Contract, Throttled } from "../../transport/http/route.js";
+import { writes } from "../../transport/http/throttle.js";
 import { AllowancesService } from "./allowances.service.js";
 
-@UseGuards(MutationThrottleGuard)
-@Controller()
+@Throttled(writes)
+@Injectable()
 export class AllowancesController {
 	constructor(private readonly allowances: AllowancesService) {}
 
-	@Implement(allowancesContract)
+	@Contract()
 	routes() {
 		return {
 			list: implement(allowancesContract.list).handler(() =>
