@@ -19,10 +19,7 @@ import { HarnessService } from "./harness.service.js";
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 870 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
 const prisma = new PrismaService();
-const credentials = new CredentialsService({
-	get: (key: string) =>
-		key === "PRISMALENS_ENCRYPTION_KEY" ? "ab".repeat(32) : undefined,
-} as ConstructorParameters<typeof CredentialsService>[0]);
+const credentials = new CredentialsService("ab".repeat(32));
 const service = new HarnessService(prisma, undefined, undefined, credentials);
 const openCodeRefusal = "OpenCode 1.18.5 isolated instances need the tested 1.19 release.";
 const openCodePluginWarning = "Readiness check for opencode failed: OpenCode 1.18.5 has no switch for its plugins";

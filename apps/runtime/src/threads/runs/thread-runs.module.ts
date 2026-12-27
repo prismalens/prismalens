@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { forwardRef, Module } from "@nestjs/common";
-import { ConfigModule } from "@nestjs/config";
 import { HarnessModule } from "../../agents/harness/harness.module.js";
 import { SettingsModule } from "../../host/settings/settings.module.js";
 import { IntegrationsModule } from "../../integrations/api/integrations.module.js";
@@ -24,7 +23,6 @@ import { ToolAsksService } from "./tool-asks.service.js";
 
 @Module({
 	imports: [
-		ConfigModule,
 		HarnessModule,
 		SettingsModule,
 		IntegrationsModule,

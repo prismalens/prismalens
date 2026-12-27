@@ -2,14 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 import { Module } from "@nestjs/common";
-import { ConfigModule } from "@nestjs/config";
 import { EventEmitterModule } from "@nestjs/event-emitter";
 import { UsageModule } from "../agents/usage/usage.module.js";
 import { SchedulesModule } from "../automation/schedules/schedules.module.js";
 import { WakesModule } from "../automation/wakes/wakes.module.js";
 import { AuthModule } from "../host/access/index.js";
 import { BrowserModule } from "../host/browser/browser.module.js";
-import { getConfig } from "../host/config/index.js";
 import { LoggerModule } from "../host/logger/integrations/nestjs/index.js";
 // Core modules
 import { PreviewsModule } from "../host/previews/previews.module.js";
@@ -41,12 +39,6 @@ import { RuntimeLifecycleModule } from "./lifecycle/runtime-lifecycle.module.js"
 
 @Module({
 	imports: [
-		// Configuration
-		ConfigModule.forRoot({
-			ignoreEnvFile: true,
-			load: [getConfig],
-		}),
-
 		// Logger Module - wide events logging with tail sampling
 		LoggerModule.forRoot({
 			service: {

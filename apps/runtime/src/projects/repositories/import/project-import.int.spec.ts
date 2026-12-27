@@ -37,7 +37,6 @@ vi.mock("node:child_process", async (orig) => {
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { ConfigService } from "@nestjs/config";
 import { ACCESS_SCOPE, OPERATOR_SCOPES, OPERATE_SCOPE, READ_SCOPE } from "../../../host/auth/index.js";
 import { telemetryStub } from "../../../../test/factories/index.js";
 import { Logger } from "../../../host/logger/index.js";
@@ -84,7 +83,7 @@ beforeAll(async () => {
 	await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 	prisma = new PrismaService();
 	await prisma.$connect();
-	const creds = new CredentialsService(new ConfigService({ PRISMALENS_ENCRYPTION_KEY: "0123456789abcdef".repeat(4) }));
+	const creds = new CredentialsService("0123456789abcdef".repeat(4));
 	const telemetry = telemetryStub();
 	const integrations = new IntegrationsService(prisma, creds, telemetry);
 	integrations.onModuleInit();

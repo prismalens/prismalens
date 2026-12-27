@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { Global, Module } from "@nestjs/common";
-import { ConfigModule } from "@nestjs/config";
 import { AuthGuard } from "./auth.guard.js";
 import { InstanceController } from "./instance.controller.js";
 import { InstanceIdentity } from "./instance-identity.js";
@@ -15,7 +14,6 @@ import {
 
 @Global()
 @Module({
-	imports: [ConfigModule],
 	controllers: [
 		InstanceController,
 		OperatorController,

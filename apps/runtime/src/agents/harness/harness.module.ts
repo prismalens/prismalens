@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { Module } from "@nestjs/common";
-import { ConfigModule } from "@nestjs/config";
 import { ModuleRef } from "@nestjs/core";
 import { homePaths } from "../../host/config/index.js";
 import { updateChecksOn } from "../../host/settings/update.service.js";
@@ -24,7 +23,7 @@ import { RepoSourceService } from "./repo-source.service.js";
 import { ThreadNamerService } from "./thread-namer.service.js";
 
 @Module({
-	imports: [PrismaModule, ConfigModule],
+	imports: [PrismaModule],
 	controllers: [ManagedAgentsController],
 	providers: [
 		ManagedAgentsService,

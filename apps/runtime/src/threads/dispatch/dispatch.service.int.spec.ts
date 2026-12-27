@@ -880,12 +880,11 @@ describe("ports: refused and applied writes (T5, OBJ-010 a)", () => {
 
 	it("snapshotWith returns the repository's pinned credential when another saved token comes first", async () => {
 		const { ports, service } = realDispatch();
-		const {ConfigService}=await import("@nestjs/config");
 		const {CredentialsService}=await import("../../integrations/api/crypto/credentials.service.js");
 		const {GitCredentialService}=await import("../../integrations/api/git-credential.service.js");
 		const {IntegrationsService}=await import("../../integrations/api/integrations.service.js");
 		const {telemetryStub}=await import("../../../test/factories/index.js");
-		const creds=new CredentialsService(new ConfigService({PRISMALENS_ENCRYPTION_KEY:"0123456789abcdef".repeat(4)}));
+		const creds=new CredentialsService("0123456789abcdef".repeat(4));
 		const gitCredentials = new GitCredentialService(prisma,creds,new IntegrationsService(prisma,creds,telemetryStub()));
 		const integration = await prisma.integration.create({data:{templateId:"git-host-token",label:"Git host token"}});
 		for(const id of ["first","pinned-conn-id"]) await prisma.connection.create({data:{

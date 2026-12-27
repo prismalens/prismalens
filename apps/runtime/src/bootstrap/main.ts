@@ -4,7 +4,6 @@
 import "./home-creator.js";
 import * as fs from "node:fs";
 import { join } from "node:path";
-import { ConfigService } from "@nestjs/config";
 import { LIVE_CURSOR_HEADER } from "@prismalens/wire";
 import compression from "compression";
 import cors from "cors";
@@ -203,10 +202,12 @@ const start = Effect.gen(function* () {
 		abortOnError: false,
 	});
 
-	const configService = app.get(ConfigService);
-
-	const publicUrl = configService.get<string>("PRISMALENS_PUBLIC_URL");
-	const corsOrigins = configService.get<string>("PRISMALENS_CORS_ORIGIN");
+	const {
+		PRISMALENS_PUBLIC_URL: publicUrl,
+		PRISMALENS_CORS_ORIGIN: corsOrigins,
+		PRISMALENS_ALLOWED_HOSTS: allowedHosts,
+		PRISMALENS_DOMAIN: domain,
+	} = getConfig();
 
 	// Refused before anything reads it: a wildcard with credentials is a
 	// vulnerability, not a configuration.
@@ -219,9 +220,9 @@ const start = Effect.gen(function* () {
 	// Host/Origin allowlist, the DNS-rebinding defence: see the middleware for the rules.
 	const { hostnames: allowedHostnames, disabled: hostCheckDisabled } =
 		resolveAllowedHostnames({
-			allowedHosts: configService.get<string>("PRISMALENS_ALLOWED_HOSTS"),
+			allowedHosts,
 			publicUrl,
-			domain: configService.get<string>("PRISMALENS_DOMAIN"),
+			domain,
 			corsOrigins,
 		});
 
