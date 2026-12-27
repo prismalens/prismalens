@@ -13,6 +13,7 @@ import { CronMessagesService } from "./cron-messages.service.js";
 import { FixThreadsService } from "./fix-threads.service.js";
 import { GitActionsService } from "./git-actions.service.js";
 import { ImagesModule } from "./images/images.module.js";
+import { IssueLinksService } from "./issue-links.service.js";
 import { LinksService } from "./links.service.js";
 import { PrFeedService } from "./pr-feed.service.js";
 import { PrSubscriptionsService } from "./pr-subscriptions/pr-subscriptions.service.js";
@@ -58,6 +59,7 @@ import { ThreadsService } from "./threads.service.js";
 		GitActionsService,
 		ThreadsService,
 		PullRequestsService,
+		IssueLinksService,
 		ThreadContextService,
 		LinksService,
 		ThreadWatchesService,

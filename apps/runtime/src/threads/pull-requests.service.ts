@@ -194,7 +194,7 @@ export function inRepoOf(
 	);
 }
 
-interface Remote extends KnownRemote {
+export interface Remote extends KnownRemote {
 	ref: GitRepoRef;
 	/** The repository inside the project, when the project's own folder is not it. */
 	member?: { id: string; path: string };
@@ -989,6 +989,12 @@ export class PullRequestsService implements OnModuleInit {
 				...(this.fetchImpl ? { fetchImpl: this.fetchImpl } : {}),
 			},
 		);
+	}
+
+	/** Whether a request to this remote carries a sign-in. */
+	async signedIn(remote: Remote): Promise<boolean> {
+		const credential = await this.credentialFor(remote);
+		return !!credential?.authorization(`https://${remote.host}/`, "bearer");
 	}
 
 	private async credentialFor(remote: Remote) {

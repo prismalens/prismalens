@@ -19,6 +19,7 @@ const TOPIC_BY_MODEL: Readonly<Record<string, LiveTopic>> = {
 	ThreadEvent: "threads",
 	QueueItem: "threads",
 	PullRequest: "threads",
+	IssueLink: "threads",
 	ThreadGroup: "threads",
 	// What a thread holds between turns: its details list both.
 	CronJob: "threads",
