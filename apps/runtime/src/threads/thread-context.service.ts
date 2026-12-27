@@ -41,7 +41,7 @@ import { liveChanges } from "../transport/live/live-changes.js";
 import { HeadWatch } from "./head-watch.js";
 import { destinationOf, remoteOf } from "./pr-url.js";
 import { PullRequestsService } from "./pull-requests.service.js";
-import { workspaceGitState } from "./runs/git-state.js";
+import { newsOf, workspaceGitState } from "./runs/git-state.js";
 import { gitDirOf, workspaceBranches } from "./runs/remote-heads.js";
 import { runScope, threadSubject } from "./runs/run-scope.js";
 import { shownWorkspace } from "./runs/thread-runs.controller.js";
@@ -238,7 +238,7 @@ export class ThreadContextService implements OnModuleDestroy {
 			machine: { hostName: hostname(), os: osName(), isHost, isOwner: isHost },
 			agent: { harness, model: run.model, effort: run.effort },
 			workspace,
-			git,
+			git: newsOf(git, pullRequests),
 			lineage,
 			plan: AgentPlanSchema.safeParse(parseJson(run.agentPlan)).data ?? null,
 			pullRequests,
