@@ -7,6 +7,7 @@ import { ChevronLeft, Lock, Pencil, Play } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { modelName } from "@/components/agent/agent-choice";
+import { fact } from "@/components/kit/fact";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
 import { BackMark, PageTop } from "@/components/settings/PageTop";
 import { SettingGroup } from "@/components/shared/SettingRow";
@@ -14,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useAllRepositories } from "@/lib/api/hooks";
 import { useHarnesses } from "@/lib/api/hooks/use-settings-orpc";
+import { useRead } from "@/lib/api/read";
 import { scheduleWhen } from "@/lib/format-time";
 import { HostOnlyNote } from "./HostOnlyNote";
 import { ProjectName } from "./ProjectName";
@@ -171,7 +173,9 @@ export function SchedulePage({
 }
 
 function Facts({ s }: { s: Scheduled }) {
-	const { data } = useHarnesses();
+	const harnesses = useRead("Agents", useHarnesses());
+	// Until they are read, the id and stored model stand for their names.
+	const data = harnesses.status === "ready" ? harnesses.data : undefined;
 	const projects = useAllRepositories();
 	const agent = data?.harnesses.find((h) => h.id === s.agent?.harness);
 	const icon = projects.data?.data.find((p) => p.id === s.project.id)?.iconUrl;
@@ -200,7 +204,7 @@ function Facts({ s }: { s: Scheduled }) {
 			)}
 			{s.agent && (
 				<Fact term="Runs with">
-					<span className="flex items-start gap-1.5">
+					<span className="flex items-start gap-1.5" {...fact("model")}>
 						<span className="mt-0.75 flex shrink-0">
 							<AgentMark id={s.agent.harness} className="size-3.5" />
 						</span>
