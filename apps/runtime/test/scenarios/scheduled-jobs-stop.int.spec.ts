@@ -181,6 +181,33 @@ describe("Stop holds what the thread scheduled", () => {
 		await assertStopped(s, from);
 	});
 
+	it("a Stop whose hold cannot be written fails and leaves every schedule as it was; the next one holds them", async () => {
+		const { id } = await kit.held();
+		const s = await seeded(id);
+		const prisma = await pl.prisma();
+		const rows = async () => [
+			await kit.jobRow(s.live.id),
+			await kit.jobRow(s.paused.id),
+			await subRow(s.sub.id),
+			await wakeRow(s.wake.id),
+		];
+		const before = await rows();
+		await prisma.$executeRawUnsafe(
+			"CREATE TRIGGER refuse_hold BEFORE UPDATE OF stoppedAt ON pr_subscriptions BEGIN SELECT RAISE(ABORT, 'write refused'); END",
+		);
+		try {
+			const refused = await kit.send("POST", `${threadPath(id)}/cancel`, {});
+			expect(refused.status).toBe(500);
+			expect(await rows()).toEqual(before);
+		} finally {
+			await prisma.$executeRawUnsafe("DROP TRIGGER refuse_hold");
+		}
+
+		const from = Date.now();
+		await kit.stop(id);
+		await assertStopped(s, from);
+	});
+
 	it("nothing held starts a turn after three due times, a restart or the person's message; what is made after the Stop runs", async () => {
 		const { id } = await kit.held();
 		const job = await kit.job(id, "held job", { nextAt: hour(1) });
