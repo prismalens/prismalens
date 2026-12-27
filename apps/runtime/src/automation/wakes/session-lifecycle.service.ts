@@ -327,6 +327,8 @@ export class SessionLifecycleService {
 				wakeKind: "limit",
 				attempt: next,
 				mode: failure.mode,
+				// Without a retry-after, `at` is the backoff's guess.
+				...(failure.retryAfterSeconds === undefined ? { noReset: true } : {}),
 			});
 		await this.say(row.id, events);
 	}
@@ -469,6 +471,7 @@ export class SessionLifecycleService {
 				at: at.toISOString(),
 				wakeKind: "limit",
 				attempt: attempts,
+				...(resetsAt ? {} : { noReset: true }),
 			});
 		await this.say(row.id, events);
 	}

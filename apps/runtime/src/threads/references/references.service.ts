@@ -12,7 +12,6 @@ import {
 	type Quote,
 	quoteMarkdown,
 	REFERENCE_KINDS,
-	REFERENCE_SNAPSHOTS_MAX_CHARS,
 	type ReferenceKind,
 	type ReferenceRef,
 	type ReferenceResolution,
@@ -284,7 +283,7 @@ export class ReferencesService {
 
 	/**
 	 * What a message carries for the agent (#1024): each quote as a Markdown blockquote
-	 * with its source line, then each reference's snapshot, within 20,000 characters.
+	 * with its source line, then each reference's snapshot.
 	 */
 	async compose(
 		input: { quotes?: Quote[]; references?: ReferenceRef[] },
@@ -316,22 +315,13 @@ export class ReferencesService {
 			references.filter((r) => r.kind !== "message"),
 			run,
 		);
-		let budget = REFERENCE_SNAPSHOTS_MAX_CHARS;
 		const lines: string[] = [...unavailable];
 		for (const s of snaps) {
 			const tool = s.readTool ? ` For more, call ${s.readTool}.` : "";
 			const scope = s.outOfScope
 				? " (outside this run's scope: this snapshot only)"
 				: "";
-			const line = `- ${s.ref.kind} "${s.ref.label}"${scope}:\n${s.text}${tool}`;
-			if (line.length > budget) {
-				lines.push(
-					`- ${s.ref.kind} "${s.ref.label}": left out, the message's references passed 20,000 characters.`,
-				);
-				continue;
-			}
-			budget -= line.length;
-			lines.push(line);
+			lines.push(`- ${s.ref.kind} "${s.ref.label}"${scope}:\n${s.text}${tool}`);
 		}
 		if (lines.length) parts.push(`Referenced:\n${lines.join("\n")}`);
 		await this.use(references.filter((r) => r.kind !== "command")).catch(
@@ -368,7 +358,12 @@ export class ReferencesService {
 			: null;
 		return {
 			quote: msg ? { ...q, source: { ...q.source, turn: msg.turn } } : q,
-			text: citationBlock(msg ?? { threadId: q.source.threadId }, q.text),
+			text: [
+				citationBlock(msg ?? { threadId: q.source.threadId }, q.text),
+				q.comment,
+			]
+				.filter(Boolean)
+				.join("\n"),
 		};
 	}
 

@@ -14,8 +14,6 @@ import {
 	docText,
 	draftDoc,
 	isEmptyDoc,
-	MAX_QUOTES_PER_MESSAGE,
-	MAX_REFERENCES_PER_MESSAGE,
 	type PutDraftInput,
 	type ServedAttachment,
 	scopeThreadId,
@@ -68,8 +66,8 @@ function flattened(body: DraftBody): DraftBody {
 		...body,
 		version: 2,
 		text: docText(body.doc),
-		quotes: parts.quotes.slice(0, MAX_QUOTES_PER_MESSAGE),
-		references: parts.references.slice(0, MAX_REFERENCES_PER_MESSAGE),
+		quotes: parts.quotes,
+		references: parts.references,
 	};
 }
 

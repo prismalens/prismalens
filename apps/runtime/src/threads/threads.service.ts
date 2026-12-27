@@ -33,7 +33,6 @@ import {
 	FAILURE_NEEDS_MS,
 	FailureModeSchema,
 	isWorkflowTerminal,
-	MESSAGE_ADDENDUM_MAX_CHARS,
 	type PendingAsk,
 	pendingAsks,
 	placeAttachments,
@@ -393,11 +392,6 @@ export class ThreadsService {
 		const addendum = tree?.carry
 			? [composed?.addendum, tree.carry].filter(Boolean).join("\n\n")
 			: undefined;
-		if (addendum && addendum.length > MESSAGE_ADDENDUM_MAX_CHARS)
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"The quotes and references leave no room for the carried context; remove some and try again.",
-			});
 		const context = addendum ? { ...composed, addendum } : composed;
 
 		const source = { ...ids, helperPlace: helperPlace ?? null };
@@ -1153,7 +1147,6 @@ export class ThreadsService {
 				gaveUp?: unknown;
 				blocked?: unknown;
 				noTime?: unknown;
-				maxAttempts?: unknown;
 			} = {};
 			try {
 				payload = JSON.parse(r.payload ?? "{}") as typeof payload;

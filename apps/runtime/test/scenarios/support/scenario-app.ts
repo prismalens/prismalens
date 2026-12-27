@@ -24,10 +24,8 @@ const SYSTEM_TMP = TMP_VARS.map((k) => process.env[k]);
 
 type ServiceClass<T> = abstract new (...args: never[]) => T;
 
-const found = <T>(
-	services: RunningServices,
-	type: ServiceClass<T>,
-): T | undefined => {
+const found = <T>(services: RunningServices, type: unknown): T | undefined => {
+	if (typeof type !== "function") return undefined;
 	const built: unknown[] = Object.values(services);
 	return built.find((one): one is T => one instanceof type);
 };
@@ -36,7 +34,7 @@ const found = <T>(
 const lookup = (services: RunningServices) => ({
 	services,
 	get<T>(type: ServiceClass<T>): T {
-		const service = found(services, type);
+		const service = found<T>(services, type);
 		if (!service) throw new Error(`PrismaLens builds no ${type.name}`);
 		return service;
 	},
@@ -341,8 +339,10 @@ export class ScenarioApp {
 	}
 
 	/** A service of the running app by its class, or undefined when the app builds none. */
-	resolve<T>(type: ServiceClass<T>): T | undefined {
-		return found(this.running(), type);
+	resolve<T>(type: ServiceClass<T>): T | undefined;
+	resolve<T>(type: unknown): T | undefined;
+	resolve<T>(type: unknown): T | undefined {
+		return found<T>(this.running(), type);
 	}
 
 	/** A GET as this paired device, answered raw: for a stream or an error body. */

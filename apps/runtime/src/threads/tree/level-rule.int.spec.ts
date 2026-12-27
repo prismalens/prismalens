@@ -147,8 +147,13 @@ const ASKING: readonly AccessLevel[] = ["supervised", "auto-edits", "auto"];
 /** Opening a pull request is the one act Auto runs by itself. */
 const RUNS_AT_AUTO: ReadonlySet<string> = new Set(["pl_pr_create"]);
 
+const uncalled = async (): Promise<never> => {
+	throw new Error("no call here reaches it");
+};
 /** What the gateway asks per call: only the pull request and undo actions are here. */
-const links = { watches: () => watches };
+const links = {
+	watches: () => ({ ...watches, wakeup: uncalled, link: uncalled, subscribe: uncalled, unsubscribe: uncalled, subscriptions: uncalled }),
+};
 
 let prisma: InstanceType<typeof PrismaService>;
 let gateway: InstanceType<typeof GatewayService>;

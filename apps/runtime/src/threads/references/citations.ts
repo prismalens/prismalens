@@ -5,7 +5,6 @@ import {
 	authorOf,
 	type CanonicalEvent,
 	CanonicalEventSchema,
-	CITATION_EXCERPT_CHARS,
 	type Citation,
 	messageRefId,
 	parseEventKey,
@@ -109,11 +108,7 @@ export function citationBlock(
 	text: string,
 ): string {
 	const readable = Boolean(c.key && c.turn);
-	const body = sanitizeUntrustedBlock(
-		readable && text.length > CITATION_EXCERPT_CHARS
-			? `${text.slice(0, CITATION_EXCERPT_CHARS)}\n(cut here; pl_citation_read has the rest)`
-			: text,
-	);
+	const body = sanitizeUntrustedBlock(text);
 	return [
 		readable
 			? `Cited from thread ${c.threadId}, message ${c.key}, turn ${c.turn}. For that turn's tool calls, edits, files and pull requests, call pl_citation_read with threadId "${c.threadId}" and key "${c.key}".`

@@ -712,7 +712,7 @@ describe("a stored set this version can't read", () => {
 		await breakStoredSet();
 		vi.resetModules();
 		const fresh = await import("./agent-setup.service.js");
-		const spies = (["log", "warn", "error", "debug", "verbose"] as const).map((level) =>
+		const spies = (["debug", "info", "warn", "error"] as const).map((level) =>
 			vi.spyOn(Logger.prototype, level).mockImplementation(() => {}),
 		);
 		try {
