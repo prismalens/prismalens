@@ -252,7 +252,10 @@ function Commands({ threadId }: { threadId: string }) {
 								{newest.command}
 							</span>
 							{all.length > 1 && (
-								<span className="shrink-0 text-text-3 @max-[36rem]:hidden">
+								<span
+									aria-hidden
+									className="shrink-0 text-text-3 @max-[36rem]:hidden"
+								>
 									+{all.length - 1}
 								</span>
 							)}
@@ -372,7 +375,9 @@ function Plan({ plan }: { plan: NonNullable<ThreadContext["plan"]> }) {
 				</div>
 			}
 		>
-			<Count>{`${done}/${plan.length}`}</Count>
+			<span aria-hidden>
+				<Count>{`${done}/${plan.length}`}</Count>
+			</span>
 		</Chip>
 	);
 }
@@ -404,7 +409,7 @@ function Tools({ agent }: { agent: string | null | undefined }) {
 				<Unplug aria-hidden className="size-3.5 shrink-0 text-warn" />
 				<span className="truncate @max-[36rem]:hidden">
 					Tools not connected
-				</span>
+				</span>{" "}
 				<span className="font-medium text-accent">Reconnect</span>
 			</Press>
 		</Hint>
