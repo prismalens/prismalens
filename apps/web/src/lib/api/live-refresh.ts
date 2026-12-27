@@ -10,7 +10,7 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { HOME, hostOf, perHost } from "@/lib/host/session";
+import { HOME, hostOf, perHost, useHost } from "@/lib/host/session";
 import { orpc } from "./orpc-client";
 
 /** Lists re-read on this interval only while the change stream is down (walk f27). */
@@ -62,7 +62,7 @@ export function reconnectNow(queryClient: QueryClient): void {
 }
 
 function useLive<T>(read: (status: StreamStatus) => T, onServer: () => T): T {
-	const at = live(useQueryClient());
+	const at = live(useHost());
 	const subscribe = useCallback(
 		(l: () => void) => {
 			at.listeners.add(l);
