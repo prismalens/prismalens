@@ -1561,6 +1561,7 @@ export class DispatchService
 				}, RECHECK_MS)
 				.unref();
 		}
+		this.harnessService.onConcurrencySet(() => void this.dispatcher.tick());
 		this.dispatcher.start();
 		if (process.env.PRISMALENS_DESKTOP_SMOKE_CONTROL)
 			performance.mark("dispatch-started");
