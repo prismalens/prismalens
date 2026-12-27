@@ -19,25 +19,14 @@ const hit = (over: Partial<ReferenceHit>): ReferenceHit => ({
 });
 
 describe("menuResult (#1024)", () => {
-	it("drops an unoffered server report action and labels the offered page action /report", () => {
-		const data: ReferenceSearchResult = {
-			hits: [hit({ ref: { kind: "command", id: "report", label: "/report" } })],
-			truncated: false,
-			unavailable: [],
-		};
-		expect(menuResult(data, { trigger: "/", query: "" }, [])?.hits).toEqual([]);
-		const offered = menuResult(undefined, { trigger: "/", query: "" }, [{ id: "report", label: "Report" }]);
-		expect(offered?.hits.map((h) => h.ref.label)).toEqual(["/report"]);
-	});
-
-	it("lists the page's investigate action first, drops unoffered server app page actions, and keeps agent hits", () => {
+	it("lists the page's action first, drops the server's own copy of it, and keeps agent hits", () => {
 		const local: LocalCommand[] = [
-			{ id: "investigate", label: "Investigate", detail: "A run." },
+			{ id: "repeat", label: "Repeat…", detail: "Run it on a schedule" },
 		];
 		const data: ReferenceSearchResult = {
 			hits: [
 				hit({
-					ref: { kind: "command", id: "ask", label: "/ask" },
+					ref: { kind: "command", id: "repeat", label: "/repeat" },
 					source: "app",
 					group: "Commands",
 				}),
@@ -53,7 +42,7 @@ describe("menuResult (#1024)", () => {
 
 		const result = menuResult(data, { trigger: "/", query: "" }, local);
 		expect(result?.hits.map((h) => h.ref.id)).toEqual([
-			"investigate",
+			"repeat",
 			"agent:review",
 		]);
 	});
@@ -77,10 +66,10 @@ describe("menu secondaries (sheet §0.3, #1101)", () => {
 
 	it("shows a page action with no detail by its name alone, never its label again", () => {
 		const result = menuResult(undefined, { trigger: "/", query: "" }, [
-			{ id: "investigate", label: "Investigate" },
+			{ id: "repeat", label: "Repeat…" },
 		]);
 		expect(result?.hits).toHaveLength(1);
-		expect(result?.hits[0]?.ref.label).toBe("/investigate");
+		expect(result?.hits[0]?.ref.label).toBe("/repeat");
 		expect(result?.hits[0]?.detail).toBeUndefined();
 	});
 });

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import type { CanonicalEvent } from "./investigation.js";
+import type { CanonicalEvent } from "./thread-run.js";
 import { deliveryEnvelope, timesTurn } from "./transcript-fold.js";
 
 const MERGE = "mcp__prismalens__pl_merge_pr";

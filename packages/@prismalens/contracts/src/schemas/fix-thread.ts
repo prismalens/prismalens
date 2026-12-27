@@ -7,10 +7,10 @@
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
-import { MESSAGE_TEXT_MAX } from "./investigation-values.js";
 import { UnlinkPullRequestSchema } from "./pull-request.js";
 import { AccessLevelSchema } from "./settings.js";
 import { StartThreadResponseSchema } from "./thread.js";
+import { MESSAGE_TEXT_MAX } from "./thread-run-values.js";
 import { ThreadLinkSchema } from "./thread-tree.js";
 import { FIX_BATCH_MAX } from "./thread-tree-values.js";
 

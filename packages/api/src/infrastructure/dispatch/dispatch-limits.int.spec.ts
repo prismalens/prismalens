@@ -16,7 +16,7 @@ import { DispatchService } from "./dispatch.service.js";
 import { Dispatcher, type JobRunner, type RunOutcome } from "./dispatcher.js";
 import { EVENT_BUS, type EventBus } from "./event-bus.js";
 import { type ClaimedJob, type JobDelegate, PrismaJobStore } from "./job-store.js";
-import { runDirFor } from "./investigation-run.js";
+import { runDirFor } from "./thread-run.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 7_000 }); // 3x the slowest, at least 5 s (#1154)
@@ -45,12 +45,6 @@ beforeEach(async () => {
 	await pl.seedFakeAdapters();
 });
 
-it("stores report as the default thread kind", async () => {
-	const prisma = await pl.prisma();
-	const thread = await prisma.investigation.create({ data: {} });
-	expect((await prisma.investigation.findUniqueOrThrow({ where: { id: thread.id } })).kind).toBe("report");
-});
-
 interface Concurrency {
 	total?: number | null;
 	perAgent?: Record<string, number | null>;
@@ -73,14 +67,14 @@ async function loop(concurrency = 1, opts: { beforeStart?: () => Promise<unknown
 	const started: string[] = [];
 	const live = new Map<string, (outcome: RunOutcome) => void>();
 	const runner: JobRunner = (job: ClaimedJob, sink) => {
-		started.push(job.investigationId);
+		started.push(job.threadId);
 		// The app's own runner, for a job whose agent the run itself has to pick.
-		if (opts.real?.includes(job.investigationId)) return dispatch["dispatcher"]["runner"](job, sink);
+		if (opts.real?.includes(job.threadId)) return dispatch["dispatcher"]["runner"](job, sink);
 		let resolve!: (o: RunOutcome) => void;
 		const done = new Promise<RunOutcome>((r) => {
 			resolve = r;
 		});
-		live.set(job.investigationId, resolve);
+		live.set(job.threadId, resolve);
 		return {
 			done,
 			cancel: () => {},
@@ -101,7 +95,7 @@ async function loop(concurrency = 1, opts: { beforeStart?: () => Promise<unknown
 	});
 	const add = async (name: string, harness?: string, kind = "thread-run", priority = 3) => {
 		await store.enqueue({
-			investigationId: name,
+			threadId: name,
 			kind,
 			priority,
 			payload: JSON.stringify({ threadId: name, ...(harness ? { harness } : {}) }),
@@ -113,12 +107,12 @@ async function loop(concurrency = 1, opts: { beforeStart?: () => Promise<unknown
 	const finish = (name: string) => live.get(name)!({ outcome: "succeeded" });
 	const pending = async () => (await prisma.job.count({ where: { status: "pending" } }));
 	/** A follow-up job as admission stores it: no top-level `harness`, only `resume`. */
-	const followUp = async (investigationId: string, to?: { harness: string }) => {
+	const followUp = async (threadId: string, to?: { harness: string }) => {
 		await store.enqueue({
-			investigationId,
+			threadId,
 			priority: 3,
 			payload: JSON.stringify({
-				threadId: investigationId,
+				threadId: threadId,
 				resume: {
 					text: "still there?",
 					mode: "queue",
@@ -134,10 +128,9 @@ async function loop(concurrency = 1, opts: { beforeStart?: () => Promise<unknown
 /** A finished chat thread on `harness`, to send a follow-up to. */
 async function finishedThread(harness: string) {
 	const id = randomUUID();
-	await (await pl.prisma()).investigation.create({
+	await (await pl.prisma()).thread.create({
 		data: {
 			id,
-			kind: "chat",
 			status: "completed",
 			harness,
 			title: "follow-up",
@@ -148,26 +141,24 @@ async function finishedThread(harness: string) {
 	return id;
 }
 
-/** A pending investigation queued by a schedule: its job names no agent. */
+/** A pending thread queued by a schedule: its job names no agent. */
 async function queuedRun(title: string) {
 	const id = randomUUID();
 	const prisma = await pl.prisma();
-	await prisma.investigation.create({
-		data: { id, kind: "chat", status: "pending", title },
+	await prisma.thread.create({
+		data: { id, status: "pending", title },
 	});
-	await pl.resolve<DispatchService>(DispatchService)!.addInvestigationJob({
+	await pl.resolve<DispatchService>(DispatchService)!.addThreadJob({
 		threadId: id,
 		origin: { kind: "system" },
 		startedBy: "schedule",
 		// The fake agent holds the turn until a release names text in its prompt.
-		kind: "chat",
 		chat: { text: title },
 	});
-	const job = await prisma.job.findUniqueOrThrow({ where: { investigationId: id } });
+	const job = await prisma.job.findUniqueOrThrow({ where: { threadId: id } });
 	const payload = JSON.parse(job.payload) as Record<string, unknown>;
 	expect(payload.harness).toBeUndefined();
 	expect(payload.threadId).toBe(id);
-	expect(payload).not.toHaveProperty("investigationId");
 	return id;
 }
 
@@ -317,7 +308,7 @@ describe("runs at once (#1334 L10)", () => {
 		real.push(id);
 		next = "codex";
 		await l.dispatcher.tick();
-		const settled = () => prisma.job.findUniqueOrThrow({ where: { investigationId: id } });
+		const settled = () => prisma.job.findUniqueOrThrow({ where: { threadId: id } });
 		await vi.waitFor(async () => expect((await settled()).status).toMatch(/^(succeeded|failed|cancelled)$/), {
 			timeout: 15_000,
 			interval: 100,
@@ -325,7 +316,7 @@ describe("runs at once (#1334 L10)", () => {
 
 		expect((await pl.resolve<HarnessService>(HarnessService)!.getSettings()).harness).toBe("codex");
 		expect(l.started).toEqual(["live-codex", id]);
-		expect((await prisma.investigation.findUniqueOrThrow({ where: { id } })).harness).toBe("claude-code");
+		expect((await prisma.thread.findUniqueOrThrow({ where: { id } })).harness).toBe("claude-code");
 		expect((await settled()).status).toBe("succeeded");
 		await l.dispatcher.stop();
 	}, 25_000);
@@ -358,7 +349,7 @@ describe("runs at once (#1334 L10)", () => {
 		try {
 			await l.dispatcher.tick();
 			await vi.waitFor(
-				async () => expect((await prisma.investigation.findUniqueOrThrow({ where: { id } })).harness).toBe("codex"),
+				async () => expect((await prisma.thread.findUniqueOrThrow({ where: { id } })).harness).toBe("codex"),
 				{ timeout: 15_000, interval: 100 },
 			);
 
@@ -372,7 +363,7 @@ describe("runs at once (#1334 L10)", () => {
 
 			releaseRun(title, pl.fakeState);
 			await vi.waitFor(() => expect(l.started).toEqual([id, "named"]), { timeout: 15_000, interval: 100 });
-			expect((await prisma.job.findUniqueOrThrow({ where: { investigationId: id } })).status).toBe("succeeded");
+			expect((await prisma.job.findUniqueOrThrow({ where: { threadId: id } })).status).toBe("succeeded");
 		} finally {
 			await l.dispatcher.stop();
 		}
@@ -429,7 +420,7 @@ describe("runs at once (#1334 L10)", () => {
 		await l.dispatcher.tick();
 
 		await pl.api(`${threadPath(thread)}/messages`, { method: "POST", body: { text: "still there?", mode: "queue" } });
-		const job = await (await pl.prisma()).job.findUniqueOrThrow({ where: { investigationId: thread } });
+		const job = await (await pl.prisma()).job.findUniqueOrThrow({ where: { threadId: thread } });
 		const payload = JSON.parse(job.payload) as { harness?: string; resume?: { to?: { harness?: string } } };
 		expect([payload.harness, payload.resume?.to?.harness]).toEqual([undefined, "codex"]);
 		await l.dispatcher.tick();
@@ -463,11 +454,11 @@ describe("runs at once (#1334 L10)", () => {
 		const l = await loop(DISPATCH_CONCURRENCY_DEFAULT);
 		await l.queue(["codex-1", "codex-2"], "codex");
 		await l.queue(["claude-1", "claude-2"], "claude-code");
-		const investigation = (await pl.prisma()).investigation;
-		const findMany = investigation.findMany.bind(investigation);
+		const thread = (await pl.prisma()).thread;
+		const findMany = thread.findMany.bind(thread);
 		const failed: unknown[] = [];
-		// The app's background sweeps read investigations too, so only the thread-agent read fails.
-		const read = vi.spyOn(investigation, "findMany").mockImplementation(((args: { select?: object }) => {
+		// The app's background sweeps read threads too, so only the thread-agent read fails.
+		const read = vi.spyOn(thread, "findMany").mockImplementation(((args: { select?: object }) => {
 			if (failed.length || !isDeepStrictEqual(args?.select, { id: true, harness: true })) return findMany(args as never);
 			failed.push(args);
 			return Promise.reject(new Error("thread agents unreadable"));

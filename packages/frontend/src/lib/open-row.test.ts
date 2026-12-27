@@ -13,7 +13,6 @@ const row = (id: string, hour: string, over: Partial<ThreadRow> = {}) =>
 		id,
 		title: id,
 		status: "completed",
-		kind: "chat",
 		createdAt: "2026-11-12T01:00:00.000Z",
 		updatedAt: "2026-11-12T01:00:00.000Z",
 		lastActivityAt: `2026-11-12T${hour}:00:00.000Z`,

@@ -32,7 +32,7 @@ import {
 	turnCutOf,
 	type WaitingOn,
 } from "@prismalens/contracts";
-import type { Investigation, Prisma } from "@prismalens/database";
+import type { Prisma, Thread } from "@prismalens/database";
 import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
@@ -175,25 +175,25 @@ export class ThreadStatusService {
 	}
 
 	private async askEvents(ids: string[]) {
-		const rows = await this.prisma.investigationEvent.findMany({
+		const rows = await this.prisma.threadEvent.findMany({
 			where: {
 				foldedBy: null,
-				investigationId: { in: ids },
+				threadId: { in: ids },
 				OR: [
 					{ event: { contains: '"kind":"permission_' } },
 					{ event: { contains: '"kind":"ask_' } },
 				],
 			},
 			orderBy: { seq: "asc" },
-			select: { investigationId: true, event: true },
+			select: { threadId: true, event: true },
 		});
 		const byThread = new Map<string, CanonicalEvent[]>();
 		for (const r of rows) {
 			const parsed = CanonicalEventSchema.safeParse(JSON.parse(r.event));
 			if (!parsed.success) continue;
-			const list = byThread.get(r.investigationId) ?? [];
+			const list = byThread.get(r.threadId) ?? [];
 			list.push(parsed.data);
-			byThread.set(r.investigationId, list);
+			byThread.set(r.threadId, list);
 		}
 		return byThread;
 	}
@@ -204,7 +204,7 @@ export class ThreadStatusService {
 	): Promise<{ host: Map<string, HostStop> }> {
 		const failed = rows.filter((r) => r.status === "failed").map((r) => r.id);
 		if (!failed.length) return { host: new Map() };
-		const found = await this.prisma.investigation.findMany({
+		const found = await this.prisma.thread.findMany({
 			where: { id: { in: failed }, endReason: { in: [...HOST_STOPS] } },
 			select: { id: true, endReason: true },
 		});
@@ -224,7 +224,7 @@ export class ThreadStatusService {
 			.filter((r) => !isWorkflowLive(r.status))
 			.map((r) => r.id);
 		if (!ended.length) return new Map();
-		const found = await this.prisma.investigation.findMany({
+		const found = await this.prisma.thread.findMany({
 			where: { id: { in: ended }, cutTurnId: { not: null } },
 			select: {
 				id: true,
@@ -254,17 +254,17 @@ export class ThreadStatusService {
 		// The status filter is in this one query: a nested select is a second read, null once the thread is deleted.
 		const rows = await this.prisma.threadWake.findMany({
 			where: {
-				investigationId: { in: ids },
+				threadId: { in: ids },
 				kind: "limit",
-				investigation: { status: { in: [...TERMINAL_WORKFLOW_STATUSES] } },
+				thread: { status: { in: [...TERMINAL_WORKFLOW_STATUSES] } },
 			},
 			orderBy: { createdAt: "desc" },
-			select: { investigationId: true, state: true, payload: true },
+			select: { threadId: true, state: true, payload: true },
 		});
 		const seen = new Set<string>();
 		for (const r of rows) {
-			if (seen.has(r.investigationId)) continue;
-			seen.add(r.investigationId);
+			if (seen.has(r.threadId)) continue;
+			seen.add(r.threadId);
 			let payload: { mode?: unknown; gaveUp?: unknown; blocked?: unknown } = {};
 			try {
 				payload = JSON.parse(r.payload ?? "{}") as typeof payload;
@@ -275,7 +275,7 @@ export class ThreadStatusService {
 			if (r.state !== "pending" && !(r.state === "skipped" && stopped))
 				continue;
 			const mode = FailureModeSchema.safeParse(payload.mode);
-			out.set(r.investigationId, {
+			out.set(r.threadId, {
 				// Retries that gave up no longer resume by themselves: Blocked, as the dock says (#1101 cat 2).
 				blocked:
 					payload.blocked === true ||
@@ -294,10 +294,10 @@ export class ThreadStatusService {
 		const out = new Map<string, { number: number | null }>();
 		if (!ids.length) return out;
 		const rows = await this.prisma.pullRequest.findMany({
-			where: { investigationId: { in: ids } },
+			where: { threadId: { in: ids } },
 			orderBy: { createdAt: "desc" },
 			select: {
-				investigationId: true,
+				threadId: true,
 				number: true,
 				state: true,
 				checks: true,
@@ -305,13 +305,13 @@ export class ThreadStatusService {
 		});
 		const seen = new Set<string>();
 		for (const r of rows) {
-			if (seen.has(r.investigationId)) continue;
-			seen.add(r.investigationId);
+			if (seen.has(r.threadId)) continue;
+			seen.add(r.threadId);
 			const checks = PrChecksSchema.safeParse(
 				safeParseJsonObject(r.checks),
 			).data;
 			if (r.state === "open" && checks?.state === "failing")
-				out.set(r.investigationId, { number: r.number });
+				out.set(r.threadId, { number: r.number });
 		}
 		return out;
 	}
@@ -327,17 +327,17 @@ export class ThreadStatusService {
 			// A subscription a person or the agent made; an automatic one is not a wait (#1179).
 			this.prisma.prSubscription.findMany({
 				where: {
-					investigationId: { in: ids },
+					threadId: { in: ids },
 					state: "active",
 					createdBy: { not: "auto" },
 					OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
 				},
 				orderBy: { createdAt: "asc" },
-				select: { investigationId: true, prId: true, legacyUntil: true },
+				select: { threadId: true, prId: true, legacyUntil: true },
 			}),
 			this.prisma.threadWake.findMany({
 				where: {
-					investigationId: { in: ids },
+					threadId: { in: ids },
 					kind: "agent",
 					state: "pending",
 				},
@@ -345,7 +345,7 @@ export class ThreadStatusService {
 			}),
 			this.prisma.cronJob.findMany({
 				where: {
-					investigationId: { in: ids },
+					threadId: { in: ids },
 					OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
 				},
 				orderBy: { nextAt: "asc" },
@@ -357,7 +357,7 @@ export class ThreadStatusService {
 		});
 		const prNumber = new Map(prs.map((p) => [p.id, p.number]));
 		for (const id of ids) {
-			const watch = watches.find((w) => w.investigationId === id);
+			const watch = watches.find((w) => w.threadId === id);
 			if (watch) {
 				out.set(id, {
 					kind: "pr",
@@ -372,12 +372,12 @@ export class ThreadStatusService {
 				});
 				continue;
 			}
-			const wake = wakes.find((w) => w.investigationId === id);
+			const wake = wakes.find((w) => w.threadId === id);
 			if (wake) {
 				out.set(id, { kind: "wake", at: wake.at.toISOString() });
 				continue;
 			}
-			const cron = crons.find((c) => c.investigationId === id);
+			const cron = crons.find((c) => c.threadId === id);
 			if (cron)
 				out.set(id, {
 					kind: "cron",
@@ -390,7 +390,7 @@ export class ThreadStatusService {
 
 	/** Each named thread's status, for surfaces outside the list (#1101 category 2). */
 	async byIds(ids: string[], now = clock.date()) {
-		const rows = await this.prisma.investigation.findMany({
+		const rows = await this.prisma.thread.findMany({
 			where: { id: { in: ids } },
 			select: {
 				id: true,
@@ -468,7 +468,7 @@ export class ThreadStatusService {
 			}),
 		);
 		const found = ids.size
-			? await this.prisma.investigation.findMany({
+			? await this.prisma.thread.findMany({
 					where: { id: { in: [...ids] } },
 					select: { id: true, title: true },
 				})
@@ -479,7 +479,7 @@ export class ThreadStatusService {
 	/** Every open ask across threads, oldest first, for the list's rows (#1101 category 8). */
 	async openAsks(): Promise<ThreadAsks> {
 		const [live, tool] = await Promise.all([
-			this.prisma.investigation.findMany({
+			this.prisma.thread.findMany({
 				where: { awaitingApprovalAt: { not: null }, archivedAt: null },
 				select: { id: true, status: true },
 			}),
@@ -492,7 +492,7 @@ export class ThreadStatusService {
 			...live.filter((r) => isWorkflowLive(r.status)).map((r) => r.id),
 			...tool.map((t) => t.threadId),
 		]);
-		const threads = await this.prisma.investigation.findMany({
+		const threads = await this.prisma.thread.findMany({
 			where: { id: { in: [...ids] } },
 			select: { id: true, status: true, accessLevel: true },
 		});
@@ -521,7 +521,7 @@ export class ThreadStatusService {
 		const listed = new Set(out.map((a) => a.ask.threadId));
 		const since = new Date(clock.now() - ENDED_ASK_MS);
 		const endedRuns = (
-			await this.prisma.investigation.findMany({
+			await this.prisma.thread.findMany({
 				where: {
 					archivedAt: null,
 					settledAt: null,
@@ -562,7 +562,7 @@ export class ThreadStatusService {
 
 /** What a thread's section is read from: its own row. */
 export type SectionRow = Pick<
-	Investigation,
+	Thread,
 	| "id"
 	| "status"
 	| "createdAt"
@@ -590,16 +590,16 @@ export async function readSettleAfterDays(
 	return typeof v === "number" && v >= 1 ? v : DEFAULT_SETTLE_AFTER_DAYS;
 }
 
-export const settledByOf = (r: Pick<Investigation, "settledBy">) =>
+export const settledByOf = (r: Pick<Thread, "settledBy">) =>
 	SettledBySchema.safeParse(safeParseJsonObject(r.settledBy)).data;
 
-export const settleEndsOf = (r: Pick<Investigation, "settleEnds">) =>
+export const settleEndsOf = (r: Pick<Thread, "settleEnds">) =>
 	SettleEndsSchema.safeParse(safeParseJsonObject(r.settleEnds)).data;
 
 /** Why this thread is settled; `quietAt` is its last activity when quiet days alone settled it. */
 function settledInfo(
 	r: Pick<
-		Investigation,
+		Thread,
 		| "settledAt"
 		| "lastActivityAt"
 		| "updatedAt"
@@ -670,7 +670,7 @@ export interface SectionedThread<T> {
 
 /** Each thread with its status and section: the one reading behind the feed, a group's counts and its order. */
 export async function sectionThreads<T extends SectionRow>(
-	prisma: Pick<PrismaService, "investigation" | "investigationEvent">,
+	prisma: Pick<PrismaService, "thread" | "threadEvent">,
 	status: ThreadStatusService | undefined,
 	all: readonly T[],
 	now: Date,
@@ -678,13 +678,13 @@ export async function sectionThreads<T extends SectionRow>(
 ): Promise<SectionedThread<T>[]> {
 	const out: SectionedThread<T>[] = [];
 	for (const rows of inBatches(all)) {
-		const lastEvents = await prisma.investigationEvent.groupBy({
-			by: ["investigationId"],
-			where: { investigationId: { in: rows.map((r) => r.id) } },
+		const lastEvents = await prisma.threadEvent.groupBy({
+			by: ["threadId"],
+			where: { threadId: { in: rows.map((r) => r.id) } },
 			_max: { createdAt: true },
 		});
 		const lastEventAt = new Map(
-			lastEvents.map((e) => [e.investigationId, e._max.createdAt]),
+			lastEvents.map((e) => [e.threadId, e._max.createdAt]),
 		);
 		const active = rows.map((row) => ({
 			...row,
@@ -717,11 +717,11 @@ export async function sectionThreads<T extends SectionRow>(
 
 /** Of these quiet threads, the ones that still owe work, in one query (#1334 L2). */
 async function holdingWork(
-	prisma: Pick<PrismaService, "investigation">,
+	prisma: Pick<PrismaService, "thread">,
 	rows: { id: string }[],
 ): Promise<Set<string>> {
 	if (!rows.length) return new Set();
-	const held = await prisma.investigation.findMany({
+	const held = await prisma.thread.findMany({
 		where: { id: { in: rows.map((r) => r.id) }, OR: OUTSTANDING },
 		select: { id: true },
 	});

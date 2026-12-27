@@ -32,9 +32,9 @@ import {
 	TextSearch,
 	Wrench,
 } from "lucide-react";
+import { mcpTool } from "./command-text";
 import { foldClassOf } from "./fold";
 import { formatElapsed } from "./format-time";
-import { mcpTool } from "./report-view";
 
 export type NodeKind =
 	| "command"

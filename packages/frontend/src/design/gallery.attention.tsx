@@ -2,8 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { DEFAULT_NOTIFY_PREFS, type PendingAsk } from "@prismalens/contracts";
-import { unseenLabel } from "@/components/investigation/unseen.surface";
-import { UnseenDivider } from "@/components/investigation/WindowedTranscript";
 import { NotifyChoicesView } from "@/components/settings/NotifyChoices";
 import { NeedsList } from "@/components/shell/NeedsList";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
@@ -11,6 +9,8 @@ import {
 	type AutoDecision,
 	DecidedList,
 } from "@/components/thread/composer/AskDock";
+import { unseenLabel } from "@/components/thread/unseen.surface";
+import { UnseenDivider } from "@/components/thread/WindowedTranscript";
 import {
 	Toast,
 	ToastDescription,

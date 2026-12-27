@@ -210,10 +210,9 @@ async function main(): Promise<void> {
 		seedId("long-thread", `started:${i}`),
 	);
 	await clearSeed(prisma, [longId, rootId, ...started]);
-	await prisma.investigation.create({
+	await prisma.thread.create({
 		data: {
 			id: longId,
-			kind: "chat",
 			status: "completed",
 			lastTurnOutcome: "answered",
 			title: `Long thread (${ITEMS.toLocaleString("en")} items)`,
@@ -226,9 +225,9 @@ async function main(): Promise<void> {
 	});
 	const events = longThreadEvents(longId, now - DAY);
 	for (let i = 0; i < events.length; i += 500)
-		await prisma.investigationEvent.createMany({
+		await prisma.threadEvent.createMany({
 			data: events.slice(i, i + 500).map((e) => ({
-				investigationId: longId,
+				threadId: longId,
 				seq: e.seq,
 				branchId: e.branchId,
 				event: JSON.stringify(e),
@@ -236,10 +235,9 @@ async function main(): Promise<void> {
 		});
 
 	const states = ["completed", "running", "failed", "completed", "cancelled"];
-	await prisma.investigation.create({
+	await prisma.thread.create({
 		data: {
 			id: rootId,
-			kind: "chat",
 			status: "completed",
 			lastTurnOutcome: "answered",
 			title: "Starter: checkout 502s",
@@ -250,10 +248,9 @@ async function main(): Promise<void> {
 	for (let i = 1; i < STARTED; i++) {
 		const id = started[i] as string;
 		const status = states[i % states.length] as string;
-		await prisma.investigation.create({
+		await prisma.thread.create({
 			data: {
 				id,
-				kind: "chat",
 				status,
 				...(status === "completed" ? { lastTurnOutcome: "answered" } : {}),
 				title: `Started ${i}: ${words(4, i)}`,
@@ -265,9 +262,9 @@ async function main(): Promise<void> {
 			},
 		});
 		const runId = randomUUID();
-		await prisma.investigationEvent.createMany({
+		await prisma.threadEvent.createMany({
 			data: [0, 1].map((seq) => ({
-				investigationId: id,
+				threadId: id,
 				seq,
 				branchId: "main",
 				event: JSON.stringify(

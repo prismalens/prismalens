@@ -13,10 +13,10 @@ import {
 } from "@prismalens/contracts";
 import type { RunStep } from "@/components/run/run-steps";
 import { foldClassOf } from "./fold";
-import type { ToolTally, TranscriptItem } from "./investigation-events";
-import { sayTally } from "./investigation-events";
 import { plSummary } from "./pl-tools";
 import { workedLabel } from "./spine";
+import type { ToolTally, TranscriptItem } from "./thread-events";
+import { sayTally } from "./thread-events";
 
 /** Work that joins its neighbours into one line. */
 const JOINS = new Set<TranscriptItem["kind"]>([

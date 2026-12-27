@@ -1,15 +1,9 @@
-- heading "Your message in each delivery state, a starter's brief, clamps and a time break" [level=2]
+- heading "Your message in each delivery state, a starter's message, clamps and a time break" [level=2]
 - text: "Delivery: started"
 - log:
   - list:
     - listitem:
-      - text: /You, \d+:\d+, brief for this run/
-      - paragraph: Check whether the orders index still exists.
-- text: "Delivery: resumed"
-- log:
-  - list:
-    - listitem:
-      - text: /You, \d+:\d+, continued the run/
+      - text: /You, \d+:\d+, sent/
       - paragraph: Check whether the orders index still exists.
 - text: "Delivery: asked"
 - log:
@@ -54,11 +48,11 @@
     - listitem:
       - text: /You, \d+:\d+ waiting for the limit/
       - paragraph: Check whether the orders index still exists.
-- text: A brief another thread wrote, its name linked
+- text: A message another thread wrote, its name linked
 - log:
   - list:
     - listitem:
-      - text: /\d+:\d+, brief for Run 2/
+      - text: /\d+:\d+, sent/
       - link "Pool size review":
         - /url: /threads/22222222-2222-4222-8222-222222222222
       - paragraph: Check whether the orders index still exists.

@@ -8,9 +8,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CanonicalEvent, JobMessageContext } from "@prismalens/contracts/schemas";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type QueuePort, runInvestigation, type SteerLine } from "./investigate.js";
+import { type QueuePort, runThread, type SteerLine } from "./run-thread.js";
 
-type Options = Parameters<typeof runInvestigation>[0];
+type Options = Parameters<typeof runThread>[0];
 type End = Parameters<QueuePort["ended"]>[1];
 
 const FAKE = join(dirname(fileURLToPath(import.meta.url)), "__fixtures__", "fake-acp-harness.mjs");
@@ -73,7 +73,7 @@ type Harness = ReturnType<typeof harness>;
 
 async function run(q: Harness, extra: Partial<Options> = {}, env: Record<string, string> = {}, mode = "resume") {
 	const events: CanonicalEvent[] = [];
-	for await (const event of runInvestigation({
+	for await (const event of runThread({
 		runId: "11111111-1111-4111-8111-111111111111",
 		context: { thread: { subject: "none" } },
 		harness: "opencode",
@@ -88,7 +88,6 @@ async function run(q: Harness, extra: Partial<Options> = {}, env: Record<string,
 		env: { ...process.env, FAKE_MODES: "build=Build", FAKE_ACP_MODE: mode, FAKE_RECORD_METHODS: q.methods, ...env },
 		initTimeoutMs: 10_000,
 		promptTimeoutMs: 10_000,
-		kind: "chat",
 		brief: "hello",
 		queue: q.port,
 		...extra,
@@ -327,7 +326,7 @@ describe("how a turn ends", () => {
 
 		expect(q.ends).toEqual([{ ids: [A], end: { sent: true, outcome: "stopped" } }]);
 		expect(q.log.filter((c) => (c as unknown[])[0] === "claim")).toEqual([["claim", A, 0]]);
-		expect(events.at(-1)).toMatchObject({ kind: "error", message: "investigation cancelled" });
+		expect(events.at(-1)).toMatchObject({ kind: "error", message: "thread cancelled" });
 	}, 30_000);
 
 	it("stops only the running turn on an interrupt naming it, and claims the next", async () => {

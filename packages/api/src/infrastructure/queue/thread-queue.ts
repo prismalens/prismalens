@@ -141,12 +141,12 @@ export async function holdLine(
 ): Promise<void> {
 	const takesOver = by.kind === "person" && cause === "stop";
 	const held = takesOver
-		? await tx.investigation.findUnique({
+		? await tx.thread.findUnique({
 				where: { id: threadId },
 				select: { pausedAt: true },
 			})
 		: null;
-	await tx.investigation.updateMany({
+	await tx.thread.updateMany({
 		where: { id: threadId, ...(takesOver ? {} : { pausedAt: null }) },
 		data: {
 			pausedAt: after(held?.pausedAt, now),
@@ -157,7 +157,7 @@ export async function holdLine(
 	});
 	// In every state: one handed over or taken back can still return to the line.
 	await tx.queueItem.updateMany({
-		where: { investigationId: threadId, passesHold: true },
+		where: { threadId: threadId, passesHold: true },
 		data: { passesHold: false },
 	});
 }
@@ -173,7 +173,7 @@ export async function usesPass(
 ): Promise<boolean> {
 	const pass = passOf(sender);
 	if (!pass) return false;
-	const { count } = await tx.investigation.updateMany({
+	const { count } = await tx.thread.updateMany({
 		where: { id: threadId, pausedAt: { not: null }, pausedPass: pass },
 		data: { pausedPass: null },
 	});
@@ -250,7 +250,7 @@ export class ThreadQueue {
 		const row = await tx.queueItem.create({
 			data: {
 				id: item.id ?? randomUUID(),
-				investigationId: item.threadId,
+				threadId: item.threadId,
 				kind,
 				senderKind: sender.kind,
 				senderId: sender.id ?? null,
@@ -290,7 +290,7 @@ export class ThreadQueue {
 		sender: MessageOriginKind,
 	): Promise<boolean> {
 		if (await this.waits(threadId, tx)) return true;
-		const row = await tx.investigation.findUnique({
+		const row = await tx.thread.findUnique({
 			where: { id: threadId },
 			select: { status: true, pausedAt: true },
 		});
@@ -301,7 +301,7 @@ export class ThreadQueue {
 		if (live) return true;
 		// The last run said it ended while its job still closes: nothing can start yet, so the message waits.
 		return !!(await tx.job.count({
-			where: { investigationId: threadId, status: "running" },
+			where: { threadId: threadId, status: "running" },
 		}));
 	}
 
@@ -309,14 +309,14 @@ export class ThreadQueue {
 	async waits(threadId: string, tx: QueueTx = this.prisma): Promise<boolean> {
 		return (
 			(await tx.queueItem.count({
-				where: { investigationId: threadId, state: "waiting" },
+				where: { threadId: threadId, state: "waiting" },
 			})) > 0
 		);
 	}
 
 	/** Threads whose line could go on: no run holds them, something waits that no hold stops, and nobody put them away. */
 	async idleWithItems(): Promise<string[]> {
-		const rows = await this.prisma.investigation.findMany({
+		const rows = await this.prisma.thread.findMany({
 			where: {
 				// A pending one may be between two runs; whoever starts it looks at its job.
 				status: { not: "running" },
@@ -348,7 +348,7 @@ export class ThreadQueue {
 		tx: QueueTx = this.prisma,
 	): Promise<QueueItem[]> {
 		const rows = await tx.queueItem.findMany({
-			where: { investigationId: threadId, state: "waiting", kind: "message" },
+			where: { threadId: threadId, state: "waiting", kind: "message" },
 		});
 		return rows.sort(queueOrder);
 	}
@@ -363,7 +363,7 @@ export class ThreadQueue {
 		threadId: string,
 		opts: { running: boolean; pastHold?: boolean },
 	): Promise<QueueItem | null> {
-		const thread = await tx.investigation.findFirst({
+		const thread = await tx.thread.findFirst({
 			where: { id: threadId, archivedAt: null, deleteAt: null },
 			select: { pausedAt: true },
 		});
@@ -402,7 +402,7 @@ export class ThreadQueue {
 	/** When a message is handed over: later than the thread's hand-overs before it. */
 	private async handOverAt(tx: QueueTx, threadId: string): Promise<Date> {
 		const last = await tx.queueAttempt.findFirst({
-			where: { item: { investigationId: threadId } },
+			where: { item: { threadId: threadId } },
 			orderBy: { handedOverAt: "desc" },
 			select: { handedOverAt: true },
 		});
@@ -412,7 +412,7 @@ export class ThreadQueue {
 	private async lastWasCutIn(tx: QueueTx, threadId: string): Promise<boolean> {
 		const last = await tx.queueAttempt.findFirst({
 			where: {
-				item: { investigationId: threadId },
+				item: { threadId: threadId },
 				OR: [{ endCause: null }, { endCause: { not: "not_sent" } }],
 			},
 			orderBy: { handedOverAt: "desc" },
@@ -438,7 +438,7 @@ export class ThreadQueue {
 	/** Whether the turn that runs now was started by an agent's Send now: no other agent's stops it. */
 	async inAgentCutIn(threadId: string, tx: QueueTx): Promise<boolean> {
 		const open = await tx.queueAttempt.findMany({
-			where: { item: { investigationId: threadId }, turnEndedAt: null },
+			where: { item: { threadId: threadId }, turnEndedAt: null },
 			select: { item: { select: { nowOrder: true, nowBy: true } } },
 		});
 		return open.some((a) => cutInByAgent(a.item));
@@ -451,7 +451,7 @@ export class ThreadQueue {
 	): Promise<QueueItem | null> {
 		return tx.queueItem.findFirst({
 			where: {
-				investigationId: threadId,
+				threadId: threadId,
 				state: "handed_over",
 				attempts: { some: { endCause: LIMIT_CUT, turnEndedAt: null } },
 			},
@@ -537,7 +537,7 @@ export class ThreadQueue {
 		return this.prisma.$transaction(async (tx) => {
 			const item = await tx.queueItem.findFirst({
 				where: { id: itemId, state: "handed_over" },
-				select: { investigationId: true },
+				select: { threadId: true },
 			});
 			if (!item) return false;
 			await this.closeOpen(tx, { itemId });
@@ -545,7 +545,7 @@ export class ThreadQueue {
 				data: {
 					itemId,
 					...turn,
-					handedOverAt: await this.handOverAt(tx, item.investigationId),
+					handedOverAt: await this.handOverAt(tx, item.threadId),
 				},
 			});
 			return true;
@@ -555,14 +555,14 @@ export class ThreadQueue {
 	/** A rewind or a limit nobody will resume: the cut message isn't sent again. */
 	async dropCut(tx: QueueTx, threadId: string): Promise<void> {
 		await this.closeOpen(tx, {
-			item: { investigationId: threadId },
+			item: { threadId: threadId },
 			endCause: LIMIT_CUT,
 		});
 	}
 
 	/** The thread, which runs nothing, starts something new: no cut of an earlier turn is open any more. */
 	async dropOpen(tx: QueueTx, threadId: string): Promise<void> {
-		await this.closeOpen(tx, { item: { investigationId: threadId } });
+		await this.closeOpen(tx, { item: { threadId: threadId } });
 	}
 
 	/** Start-up: a cut on an idle thread that no limit is left to resume is dropped. */
@@ -570,20 +570,20 @@ export class ThreadQueue {
 		const cut = await this.prisma.queueItem.findMany({
 			where: {
 				attempts: { some: { endCause: LIMIT_CUT, turnEndedAt: null } },
-				investigation: { status: { notIn: [...LIVE_WORKFLOW_STATUSES] } },
+				thread: { status: { notIn: [...LIVE_WORKFLOW_STATUSES] } },
 			},
-			select: { investigationId: true },
-			distinct: ["investigationId"],
+			select: { threadId: true },
+			distinct: ["threadId"],
 		});
-		for (const { investigationId } of cut) {
+		for (const { threadId } of cut) {
 			const wake = await this.prisma.threadWake.findFirst({
-				where: { investigationId, kind: "limit" },
+				where: { threadId, kind: "limit" },
 				orderBy: { createdAt: "desc" },
 				select: { state: true },
 			});
 			// Skipped is Blocked or given up: Retry now still resumes it.
 			if (wake?.state !== "pending" && wake?.state !== "skipped")
-				await this.dropCut(this.prisma, investigationId);
+				await this.dropCut(this.prisma, threadId);
 		}
 	}
 
@@ -708,7 +708,7 @@ export class ThreadQueue {
 	/** New text for a waiting message PrismaLens wrote itself, which nobody edits. */
 	async rewrite(threadId: string, id: string, text: string): Promise<boolean> {
 		return this.prisma.$transaction(async (tx) => {
-			const where = { id, investigationId: threadId, state: "waiting" };
+			const where = { id, threadId: threadId, state: "waiting" };
 			const item = await tx.queueItem.findFirst({ where });
 			if (!item || EDITABLE.includes(item.senderKind as MessageOriginKind))
 				return false;
@@ -736,7 +736,7 @@ export class ThreadQueue {
 		return this.prisma.$transaction(async (tx) => {
 			const item = await tx.queueItem.findUnique({ where: { id } });
 			if (
-				item?.investigationId !== threadId ||
+				item?.threadId !== threadId ||
 				item.state !== "waiting" ||
 				!EDITABLE.includes(item.senderKind as MessageOriginKind)
 			)
@@ -756,7 +756,7 @@ export class ThreadQueue {
 		const jobs: MessageOriginKind[] = ["schedule", "wake", "pr"];
 		const rows = await tx.queueItem.findMany({
 			where: {
-				investigationId: { in: threadIds },
+				threadId: { in: threadIds },
 				state: "waiting",
 				senderKind: { in: jobs },
 			},
@@ -794,7 +794,7 @@ export class ThreadQueue {
 		return this.prisma.$transaction(async (tx) => {
 			const item = await tx.queueItem.findUnique({ where: { id } });
 			if (
-				item?.investigationId !== threadId ||
+				item?.threadId !== threadId ||
 				item.state !== "waiting" ||
 				item.editId !== null ||
 				!mayActOn(by, item)
@@ -819,7 +819,7 @@ export class ThreadQueue {
 
 	private async nowBy(tx: QueueTx, threadId: string, by: MessageOrigin) {
 		const last = await tx.queueItem.aggregate({
-			where: { investigationId: threadId },
+			where: { threadId: threadId },
 			_max: { nowOrder: true },
 		});
 		return {
@@ -852,7 +852,7 @@ export class ThreadQueue {
 		threadId: string,
 		tx: QueueTx = this.prisma,
 	): Promise<QueuePause | null> {
-		const row = await tx.investigation.findUnique({
+		const row = await tx.thread.findUnique({
 			where: { id: threadId },
 			select: { pausedAt: true, pausedBy: true, pausedCause: true },
 		});
@@ -879,9 +879,9 @@ export class ThreadQueue {
 	private async unpause(
 		tx: QueueTx,
 		threadId: string,
-		only: Prisma.InvestigationWhereInput = {},
+		only: Prisma.ThreadWhereInput = {},
 	): Promise<boolean> {
-		const { count } = await tx.investigation.updateMany({
+		const { count } = await tx.thread.updateMany({
 			where: { AND: [{ id: threadId, pausedAt: { not: null } }, only] },
 			data: {
 				pausedAt: null,
@@ -901,10 +901,9 @@ export class ThreadQueue {
 	): Promise<boolean> {
 		const row = await tx.queueItem.findUnique({
 			where: { id },
-			select: { state: true, investigationId: true },
+			select: { state: true, threadId: true },
 		});
-		if (!row || (opts.threadId && row.investigationId !== opts.threadId))
-			return false;
+		if (!row || (opts.threadId && row.threadId !== opts.threadId)) return false;
 		const from = row.state as MessageState;
 		const to = moveMessage(from, move);
 		if (!to) return false;

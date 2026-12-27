@@ -9,9 +9,9 @@ import { fileURLToPath } from "node:url";
 import type { CanonicalEvent } from "@prismalens/contracts/schemas";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RESTART_NOTE } from "./handoff.js";
-import { createSteerChannel, runInvestigation } from "./investigate.js";
+import { createSteerChannel, runThread } from "./run-thread.js";
 
-type Options = Parameters<typeof runInvestigation>[0];
+type Options = Parameters<typeof runThread>[0];
 
 const FAKE = join(dirname(fileURLToPath(import.meta.url)), "__fixtures__", "fake-acp-harness.mjs");
 const LINE_ID = "22222222-2222-4222-8222-222222222222";
@@ -31,7 +31,7 @@ afterEach(() => {
 async function run(mode: string, extra: Partial<Options>, env: Record<string, string> = {}) {
 	const runDir = tmp("run");
 	const events: CanonicalEvent[] = [];
-	for await (const event of runInvestigation({
+	for await (const event of runThread({
 		runId: "11111111-1111-4111-8111-111111111111",
 		context: { thread: { subject: "none" } },
 		harness: "opencode",
@@ -46,7 +46,6 @@ async function run(mode: string, extra: Partial<Options>, env: Record<string, st
 		env: { ...process.env, FAKE_MODES: "build=Build", FAKE_ACP_MODE: mode, ...env },
 		initTimeoutMs: 10_000,
 		promptTimeoutMs: 10_000,
-		kind: "chat",
 		brief: "hello",
 		...extra,
 	}))
@@ -85,7 +84,7 @@ describe("a message whose turn never went out", () => {
 			{ text: "hello", id: undefined, delivered: true },
 			{ text: "second message", id: LINE_ID, delivered: false },
 		]);
-		expect(events.at(-1)).toMatchObject({ kind: "error", message: "investigation cancelled" });
+		expect(events.at(-1)).toMatchObject({ kind: "error", message: "thread cancelled" });
 	}, 30_000);
 
 	it("a queued line reads delivered once, with its receipt, when its turn went out", async () => {
@@ -220,7 +219,7 @@ describe("Stop while the agent starts", () => {
 		expect(received().at(-1)).toBe(method);
 		// Closing the agent may take its own exit grace; the 20 s init timeout must not be waited out.
 		expect(Date.now() - stoppedAt).toBeLessThan(12_000);
-		expect(events.at(-1)).toMatchObject({ kind: "error", message: "investigation cancelled" });
+		expect(events.at(-1)).toMatchObject({ kind: "error", message: "thread cancelled" });
 		expect(messages(events)).toEqual([{ text: "hello", id: undefined, delivered: false }]);
 	}, 40_000);
 });

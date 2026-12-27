@@ -46,9 +46,8 @@ async function seed(groupId: string | null, rows: Row[]): Promise<Ids> {
 	const prisma = await pl.prisma();
 	const ids: Ids = {};
 	for (const [title, minute, place, over] of rows) {
-		const row = await prisma.investigation.create({
+		const row = await prisma.thread.create({
 			data: {
-				kind: "chat",
 				status: "completed",
 				title,
 				lastTurnOutcome: "answered",
@@ -78,7 +77,7 @@ async function order(list: string): Promise<string[]> {
 
 async function rowsOf(ids: Ids) {
 	const prisma = await pl.prisma();
-	return prisma.investigation.findMany({ where: { id: { in: Object.values(ids) } }, orderBy: { id: "asc" } });
+	return prisma.thread.findMany({ where: { id: { in: Object.values(ids) } }, orderBy: { id: "asc" } });
 }
 
 async function places(ids: Ids): Promise<Record<string, number | null>> {
@@ -406,7 +405,7 @@ describe("Counts on a group", () => {
 		}
 		if (facts.wake)
 			await prisma.threadWake.create({
-				data: { investigationId: id, kind: "limit", at: at(minute), reason: "limit", state: "pending", payload: "{}", ...facts.wake },
+				data: { threadId: id, kind: "limit", at: at(minute), reason: "limit", state: "pending", payload: "{}", ...facts.wake },
 			});
 		return id;
 	}
@@ -468,9 +467,8 @@ describe("Counts on a group", () => {
 		const g = await group("Busy");
 		await threadIn(g, "OldQuestion", 1, { askKind: "question" });
 		const prisma = await pl.prisma();
-		await prisma.investigation.createMany({
+		await prisma.thread.createMany({
 			data: Array.from({ length: 520 }, (_, i) => ({
-				kind: "chat",
 				status: "completed",
 				title: `Filler ${i}`,
 				lastTurnOutcome: "answered",
@@ -497,13 +495,13 @@ describe("Starting a thread in a group", () => {
 	}, 60_000);
 
 	const start = (body: Partial<StartThreadInput> & { attemptId: string }) =>
-		pl.api<{ investigationId: string; groupId?: string | null }>("/threads", {
+		pl.api<{ threadId: string; groupId?: string | null }>("/threads", {
 			method: "POST",
 			body: { subject: { kind: "none" }, text: "hello", accessLevel: "supervised", ...body },
 		});
 
 	const placeOf = async (id: string) =>
-		(await pl.prisma()).investigation.findUniqueOrThrow({ where: { id }, select: { groupId: true, listPosition: true } });
+		(await pl.prisma()).thread.findUniqueOrThrow({ where: { id }, select: { groupId: true, listPosition: true } });
 
 	it("A thread started in a group answers that group and lists in it unplaced", async () => {
 		const g = await group("Starting");
@@ -511,7 +509,7 @@ describe("Starting a thread in a group", () => {
 		const started = await start({ attemptId: randomUUID(), groupId: g });
 
 		expect(started.groupId).toBe(g);
-		expect(await placeOf(started.investigationId)).toEqual({ groupId: g, listPosition: null });
+		expect(await placeOf(started.threadId)).toEqual({ groupId: g, listPosition: null });
 		expect((await info(g))?.threads).toBe(1);
 	});
 
@@ -523,7 +521,7 @@ describe("Starting a thread in a group", () => {
 		const started = await start({ attemptId: randomUUID(), groupId: gone });
 
 		expect(started.groupId).toBeNull();
-		expect(await placeOf(started.investigationId)).toEqual({ groupId: null, listPosition: null });
+		expect(await placeOf(started.threadId)).toEqual({ groupId: null, listPosition: null });
 		expect((await info(other))?.threads).toBe(0);
 	});
 
@@ -537,13 +535,13 @@ describe("Starting a thread in a group", () => {
 
 		const first = await start({ attemptId, groupId: gone });
 		const retry = await start({ attemptId, groupId: target });
-		expect([first.groupId, retry.investigationId, retry.groupId]).toEqual([null, first.investigationId, null]);
-		expect((await prisma.investigation.findUniqueOrThrow({ where: { id: first.investigationId } })).groupId).toBeNull();
+		expect([first.groupId, retry.threadId, retry.groupId]).toEqual([null, first.threadId, null]);
+		expect((await prisma.thread.findUniqueOrThrow({ where: { id: first.threadId } })).groupId).toBeNull();
 
-		await assign([first.investigationId], moved);
+		await assign([first.threadId], moved);
 		const again = await start({ attemptId, groupId: target });
-		expect([again.investigationId, again.groupId]).toEqual([first.investigationId, moved]);
-		expect((await prisma.investigation.findUniqueOrThrow({ where: { id: first.investigationId } })).groupId).toBe(moved);
+		expect([again.threadId, again.groupId]).toEqual([first.threadId, moved]);
+		expect((await prisma.thread.findUniqueOrThrow({ where: { id: first.threadId } })).groupId).toBe(moved);
 	});
 });
 
@@ -555,9 +553,9 @@ describe("A thread continued from a sub-agent", () => {
 			{ kind: "subagent", sessionId, phase: "started", title: "Helper", task: "Find the cause", state: "running" },
 			{ kind: "subagent", sessionId, phase: "state", state: "completed" },
 		];
-		await prisma.investigationEvent.createMany({
+		await prisma.threadEvent.createMany({
 			data: events.map((e, seq) => ({
-				investigationId: id,
+				threadId: id,
 				seq,
 				branchId: "run",
 				createdAt: at(1),
@@ -565,7 +563,7 @@ describe("A thread continued from a sub-agent", () => {
 			})),
 		});
 		await prisma.subagentSession.create({
-			data: { investigationId: id, sessionId, title: "Helper", task: "Find the cause", state: "completed", endedAt: at(1) },
+			data: { threadId: id, sessionId, title: "Helper", task: "Find the cause", state: "completed", endedAt: at(1) },
 		});
 	}
 
@@ -576,7 +574,7 @@ describe("A thread continued from a sub-agent", () => {
 		await subagentIn(t.A!, "helper-1");
 		const before = await rowsOf(t);
 
-		const { investigationId: id } = await pl.api<{ investigationId: string }>(`/threads/${t.A}/subagents/helper-1/continue`, { method: "POST" });
+		const { threadId: id } = await pl.api<{ threadId: string }>(`/threads/${t.A}/subagents/helper-1/continue`, { method: "POST" });
 
 		const opened = { Helper: id };
 		expect((await rowsOf(opened)).map((r) => [r.parentId, r.groupId, r.listPosition, r.pinPosition])).toEqual([[t.A, null, null, null]]);

@@ -59,14 +59,14 @@ beforeAll(async () => {
 	git("add", ".");
 	git("commit", "-q", "-m", "init");
 	const link = { repositoryId: (await pl.api<{ id: string }>("/repositories/source", { method: "POST", body: { source: repo } })).id };
-	const started = await pl.api<{ investigationId: string }>("/threads", {
+	const started = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: {
 			subject: { kind: "project", repositoryId: link.repositoryId },
 			text: "fake-session:pr Fix the alias command",
 		},
 	});
-	thread = started.investigationId;
+	thread = started.threadId;
 	await eventually(
 		() => pl.api<{ status: string }>(`${threadPath(thread)}`),
 		(i) => !["pending", "running", "queued"].includes(i.status),
@@ -84,12 +84,12 @@ describe("Thread context and pull requests (#1024, surface D)", () => {
 	it("Given the agent named a PR, When the run ends, Then it is linked but the host was not called", async () => {
 		expect(hostCalls).toEqual([]);
 		const prisma = await pl.prisma();
-		const rows = await prisma.pullRequest.findMany({ where: { investigationId: thread } });
+		const rows = await prisma.pullRequest.findMany({ where: { threadId: thread } });
 		// The PR on an unknown repository is never stored.
 		expect(rows.map((r) => [r.url, r.source])).toEqual([[PR_URL, "agent"]]);
 		const events = (
-			await prisma.investigationEvent.findMany({
-				where: { investigationId: thread },
+			await prisma.threadEvent.findMany({
+				where: { threadId: thread },
 				orderBy: { seq: "asc" },
 			})
 		).map((e) => JSON.parse(e.event) as CanonicalEvent);

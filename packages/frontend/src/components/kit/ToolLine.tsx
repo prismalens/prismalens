@@ -125,7 +125,7 @@ export function ToolLine({
 
 /**
  * Consecutive actions folded into one line: "Ran 4 commands, read 3 files".
- * The summary comes from the caller (lib/investigation-events `summarizeTools`).
+ * The summary comes from the caller (lib/thread-events `summarizeTools`).
  */
 export function ToolGroup({
 	summary,

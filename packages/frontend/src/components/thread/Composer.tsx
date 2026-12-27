@@ -85,7 +85,6 @@ import {
 import { levelHeld, levelsOffered } from "@/lib/access-levels";
 import { agentFacts as factsOf } from "@/lib/agent-facts";
 import { ratingNotice } from "@/lib/agent-rating";
-import { useCompactThread } from "@/lib/api/hooks/use-investigations-orpc";
 import {
 	useComposerClient,
 	useHitStatuses,
@@ -93,6 +92,7 @@ import {
 	useReferenceUse,
 	useResolveLinks,
 } from "@/lib/api/hooks/use-references-orpc";
+import { useCompactThread } from "@/lib/api/hooks/use-thread-runs-orpc";
 import {
 	attachRefusal,
 	downscaleImage,
@@ -100,9 +100,9 @@ import {
 } from "@/lib/attachments";
 import { takeComposeText } from "@/lib/compose-pending";
 import {
+	type ComposerMode,
 	composerKeyAction,
 	composerKeyOf,
-	type ComposerMode as KeyMode,
 	plainBoxSend,
 	talksToSession,
 } from "@/lib/composer-keys";
@@ -214,59 +214,6 @@ export interface SlashCommand {
 	run: (args: string | null) => void;
 }
 
-/** What Send does when the box can do more than one thing, shown above the box. */
-export interface ComposerMode {
-	id: string;
-	label: string;
-	/** Back to the box's first way to send; absent when this is it. */
-	onClear?: () => void;
-}
-
-/** One thing the box's Send can do: Ask, Investigate, Note, Continue Run 2, Message. */
-export interface ComposerAction {
-	id: string;
-	label: string;
-	/** One line: what happens and where the result goes. */
-	detail: string;
-	/** Send does nothing on an empty box. */
-	needsText: boolean;
-}
-
-/**
- * A box with several actions shows the current one above it and offers the rest
- * under `/` (#1020); with one action, the placeholder says what Send does.
- */
-export function actionProps(
-	actions: ComposerAction[],
-	value: string,
-	onAction: (id: string) => void,
-): Pick<ComposerProps, "mode" | "slash" | "emptySend" | "sendLabel"> {
-	const current = actions.find((a) => a.id === value) ?? actions[0];
-	const first = actions[0];
-	if (!current || !first) return {};
-	const base = {
-		emptySend: !current.needsText,
-		sendLabel: current.label,
-	};
-	if (actions.length < 2) return base;
-	return {
-		...base,
-		mode: {
-			id: current.id,
-			label: current.label,
-			...(current.id !== first.id ? { onClear: () => onAction(first.id) } : {}),
-		},
-		slash: actions
-			.filter((a) => a.id !== current.id)
-			.map((a) => ({
-				id: a.id,
-				label: a.label,
-				detail: a.detail,
-				run: () => onAction(a.id),
-			})),
-	};
-}
-
 export interface ComposerProps {
 	state: ComposerState;
 	onSend: (
@@ -320,8 +267,6 @@ export interface ComposerProps {
 	tools?: ReactNode;
 	/** What `/` offers; the text typed after it narrows the list. */
 	slash?: SlashCommand[];
-	/** What Send does now, when the box can do more than one thing. */
-	mode?: ComposerMode;
 	/** The text, when the page keeps it (a draft survives a remount). */
 	text?: string;
 	onText?: (text: string) => void;
@@ -342,11 +287,11 @@ export interface ComposerProps {
 	/** The message goes to no agent (a note): no agent chips. */
 	agentless?: boolean;
 	noRun?: boolean;
-	/** Send works on an empty box (an investigation's brief is optional). */
+	/** Send works on an empty box (a thread's brief is optional). */
 	emptySend?: boolean;
 	sendLabel?: string;
 	/** The run cannot take a message: one way on instead of the box, with the server's reason. */
-	ended?: { onNewRun: () => void; onRecheck?: () => void; reason?: string };
+	ended?: { onNewRun: () => void; reason?: string };
 	/** A line under the box that leaves it usable. */
 	notice?: string;
 	/** Send waits, e.g. on a handoff preview. */
@@ -598,7 +543,6 @@ export function Composer({
 	autoFocus,
 	top,
 	slash,
-	mode,
 	text: keptText,
 	onText,
 	outside,
@@ -730,7 +674,7 @@ export function Composer({
 	const resolve = useResolveLinks(client);
 	const use = useReferenceUse(client);
 	const live = state === "live";
-	const keyMode: KeyMode = live
+	const keyMode: ComposerMode = live
 		? "live"
 		: state === "interrupted"
 			? "resume"
@@ -2005,15 +1949,6 @@ export function Composer({
 						{ended.reason ??
 							"This run kept no agent session, so it can't continue. Start a new run."}
 					</span>
-					{ended.onRecheck && (
-						<Button
-							variant="secondary"
-							onClick={ended.onRecheck}
-							data-testid="composer-recheck"
-						>
-							Investigate again
-						</Button>
-					)}
 					<Button
 						variant="secondary"
 						onClick={ended.onNewRun}
@@ -2045,29 +1980,9 @@ export function Composer({
 				data-testid="thread-composer"
 			>
 				{above}
-				{(top || branch || mode) && (
+				{(top || branch) && (
 					<div className="flex min-w-0 flex-wrap items-center gap-1.5">
 						{top}
-						{mode && (
-							<span
-								className="inline-flex h-7 items-center gap-1 rounded-control bg-surface-3 pr-1 pl-2 text-meta font-medium text-text-1"
-								data-testid="composer-mode"
-								data-mode={mode.id}
-							>
-								{mode.label}
-								{mode.onClear && (
-									<button
-										type="button"
-										aria-label={`Clear ${mode.label}`}
-										onClick={mode.onClear}
-										className="rounded-[4px] p-0.5 text-text-3 hover:bg-surface-4 hover:text-text-1"
-										data-testid="composer-mode-clear"
-									>
-										<X className="size-3" />
-									</button>
-								)}
-							</span>
-						)}
 						{branch && (
 							<span
 								className="inline-flex h-7 min-w-0 items-center gap-1 px-1.5 text-meta text-text-3"
@@ -2381,7 +2296,7 @@ function EditorStandIn({
 	placeholder: string;
 	autoFocus?: boolean;
 	onDoc: (doc: ComposerDoc) => void;
-	keyMode: KeyMode;
+	keyMode: ComposerMode;
 	onSendKey: (now: boolean) => void;
 	onFocusChange: (focused: boolean) => void;
 	/** A key, a press or text in the box: the editor starts. */

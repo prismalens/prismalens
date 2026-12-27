@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { FollowUpKind, JobAttachment } from "@prismalens/contracts";
+import type { JobAttachment } from "@prismalens/contracts";
 
 /**
- * The dispatch loop: one process runs every investigation
+ * The dispatch loop: one process runs every thread
  * in-process, so this loop needs no poll timer, no heartbeat, and no reclaim
  * sweep — there is exactly one writer and it never goes silent without the
  * whole process going down with it. `tick()` runs on `start()`, after every
@@ -70,7 +70,6 @@ export interface RunningJob {
 		said: OutgoingMessage,
 		mode: "queue" | "now",
 		attachments?: JobAttachment[],
-		kind?: FollowUpKind,
 		id?: string,
 		context?: JobMessageContext,
 	): MessageState;
@@ -174,8 +173,8 @@ export class Dispatcher {
 	}
 
 	/** The end of the thread's running turn, or null with none running. */
-	turn(investigationId: string): Promise<void> | null {
-		return this.turns.get(investigationId) ?? null;
+	turn(threadId: string): Promise<void> | null {
+		return this.turns.get(threadId) ?? null;
 	}
 
 	get working(): number {
@@ -317,7 +316,7 @@ export class Dispatcher {
 	private startJob(job: ClaimedJob): void {
 		this.options.onClaim?.(job);
 
-		const eventsTopic = runEventsTopic(job.investigationId);
+		const eventsTopic = runEventsTopic(job.threadId);
 		const sink: RunSink = {
 			onEvent: (event) => {
 				this.bus.publish<RelayMessage>(eventsTopic, { kind: "event", event });
@@ -349,54 +348,47 @@ export class Dispatcher {
 			() => {},
 			() => {},
 		);
-		this.turns.set(job.investigationId, turn);
-		this.options.onTurn?.(job.investigationId);
+		this.turns.set(job.threadId, turn);
+		this.options.onTurn?.(job.threadId);
 
 		// Cancel is out-of-band: the API publishes on the run's cancel topic and this
 		// subscription forwards it to the run. The subscriber count IS the answer to
 		// "did anyone hear it" — with no retention, zero receivers means nobody will act.
-		const cancelSub = this.bus.subscribe(
-			runCancelTopic(job.investigationId),
-			() => running.cancel(),
+		const cancelSub = this.bus.subscribe(runCancelTopic(job.threadId), () =>
+			running.cancel(),
 		);
 		// The agent the run actually resolved at start replaces the one counted at the claim.
 		const agentSub = this.bus.subscribe<string>(
-			runAgentTopic(job.investigationId),
+			runAgentTopic(job.threadId),
 			(agent) => {
 				if (this.inFlight.has(job.id)) this.agents.set(job.id, agent);
 			},
 		);
 		const messageSub = this.bus.subscribe<RunMessageRequest>(
-			runMessageTopic(job.investigationId),
+			runMessageTopic(job.threadId),
 			(m) =>
 				m.reply(
-					running.message?.(
-						m.said,
-						m.mode,
-						m.attachments,
-						m.kind,
-						m.id,
-						m.context,
-					) ?? null,
+					running.message?.(m.said, m.mode, m.attachments, m.id, m.context) ??
+						null,
 				),
 		);
 		const askSub = this.bus.subscribe<RunAskRequest>(
-			runAskTopic(job.investigationId),
+			runAskTopic(job.threadId),
 			(a) => a.reply(running.answer?.(a.askId, a.answer) ?? null),
 		);
 		const subagentSub = this.bus.subscribe<RunSubagentRequest>(
-			runSubagentTopic(job.investigationId),
+			runSubagentTopic(job.threadId),
 			(r) => r.reply(running.cancelSubagent?.(r.sessionId) ?? null),
 		);
 		const interruptSub = this.bus.subscribe<RunInterruptRequest>(
-			runInterruptTopic(job.investigationId),
+			runInterruptTopic(job.threadId),
 			(i) => {
 				const state = running.interrupt?.(i.turnId);
 				if (state) i.reply(state);
 			},
 		);
 		const queueSub = this.bus.subscribe<RunQueueRequest>(
-			runQueueTopic(job.investigationId),
+			runQueueTopic(job.threadId),
 			(q) => q.reply(running.change?.(q.messageId, q.text) ?? null),
 		);
 
@@ -444,8 +436,8 @@ export class Dispatcher {
 				queueSub.unsubscribe();
 				interruptSub.unsubscribe();
 				this.inFlight.delete(job.id);
-				if (this.turns.get(job.investigationId) === turn)
-					this.turns.delete(job.investigationId);
+				if (this.turns.get(job.threadId) === turn)
+					this.turns.delete(job.threadId);
 				this.agents.delete(job.id);
 				// A freed slot is worth claiming into immediately rather than waiting for
 				// the next enqueue — but not from inside this callback's stack.

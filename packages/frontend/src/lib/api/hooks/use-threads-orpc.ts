@@ -27,8 +27,8 @@ import type { OwnError } from "@/lib/save-errors";
 import { statusWithAsks } from "@/lib/thread-status";
 import { hintComing, refresh, useLiveRefreshInterval } from "../live-refresh";
 import { orpc } from "../orpc-client";
-import { useAnsweredHere } from "./use-investigations-orpc";
 import { harnessKeys } from "./use-settings-orpc";
+import { useAnsweredHere } from "./use-thread-runs-orpc";
 
 export type ThreadFeedInput = Partial<ThreadFeedQuery>;
 
@@ -84,7 +84,7 @@ export function useThreadRootActions() {
 	const settled = () =>
 		Promise.all([
 			queryClient.invalidateQueries({ queryKey: threadKeys.all() }),
-			queryClient.invalidateQueries({ queryKey: orpc.investigations.key() }),
+			queryClient.invalidateQueries({ queryKey: orpc.threadRuns.key() }),
 		]);
 	return {
 		startAgain: useMutation({
@@ -143,7 +143,7 @@ export function useThreadFeed(input: ThreadFeedInput, enabled = true) {
 	});
 }
 
-/** When quiet threads with no incident settle on their own. */
+/** When quiet threads settle on their own. */
 export function useThreadSettings() {
 	return useQuery(orpc.threads.getSettings.queryOptions({ input: {} }));
 }

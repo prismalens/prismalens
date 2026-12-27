@@ -130,6 +130,6 @@ export const netProviderDrop = define.condition({
 	status: "active",
 	stage: {
 		run: "node scripts/fakes/failure-case.mjs provider-drop --url {url} --stamp net.provider-drop",
-		live: "the thread the provider-drop alert opens, retried in place",
+		live: "the thread the provider-drop case opens, retried in place",
 	},
 });

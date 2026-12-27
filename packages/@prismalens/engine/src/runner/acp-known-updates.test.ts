@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { isKnownUpdate } from "./acp-client.js";
 
 describe("isKnownUpdate (#1262)", () => {
-	// SDK 2.8 added cursor_update; investigate.test.ts covers what a run does with it.
+	// SDK 2.8 added cursor_update; run-thread.test.ts covers what a run does with it.
 	it("classifies cursor_update as known", () => {
 		expect(isKnownUpdate("cursor_update")).toBe(true);
 	});

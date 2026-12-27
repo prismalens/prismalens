@@ -47,7 +47,7 @@ export class TerminalService implements OnApplicationShutdown {
 	}): Promise<string | null> {
 		let dir: string | null = null;
 		if (place.thread) {
-			const run = await this.prisma.investigation.findUnique({
+			const run = await this.prisma.thread.findUnique({
 				where: { id: place.thread },
 				select: { workspace: true },
 			});

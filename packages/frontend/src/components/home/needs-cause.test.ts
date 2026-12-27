@@ -15,7 +15,6 @@ function node(
 		id: "t-1",
 		title: "Thread",
 		status: "completed",
-		kind: "chat",
 		origin: "local",
 		schemaVersion: 1,
 		createdAt: "2026-11-12T10:00:00.000Z",

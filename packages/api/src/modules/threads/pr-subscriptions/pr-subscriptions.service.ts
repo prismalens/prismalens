@@ -47,7 +47,7 @@ import {
 	type EventBus,
 } from "../../../infrastructure/dispatch/event-bus.js";
 import { safeParseJsonObject } from "../../../shared/utils/json-utils.js";
-import { InvestigationsService } from "../../investigations/investigations.service.js";
+import { ThreadRunsService } from "../../thread-runs/thread-runs.service.js";
 import { InboxService } from "../../wakes/inbox.service.js";
 import {
 	BOOT_ID,
@@ -121,10 +121,10 @@ type ThreadFacts = {
 	workspace: string | null;
 	status: string;
 };
-type LiveSub = PrSubscription & { investigation: ThreadFacts };
+type LiveSub = PrSubscription & { thread: ThreadFacts };
 
 const LIVE_SUB_INCLUDE = {
-	investigation: {
+	thread: {
 		select: {
 			settledAt: true,
 			lastActivityAt: true,
@@ -228,15 +228,13 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		private readonly wakes: WakesService,
 		private readonly sessions: SessionLifecycleService,
 		private readonly dispatch: DispatchService,
-		private readonly investigations: InvestigationsService,
+		private readonly threadRuns: ThreadRunsService,
 		@Inject(EVENT_BUS) private readonly bus: EventBus,
 		@Optional() private readonly inbox?: InboxService,
 	) {}
 
 	onModuleInit(): void {
-		this.investigations.onEventsAppended((id, events) =>
-			this.onEvents(id, events),
-		);
+		this.threadRuns.onEventsAppended((id, events) => this.onEvents(id, events));
 		this.timer = clock.setInterval(() => {
 			void this.tick().catch((e) =>
 				this.logger.warn(`A PR subscription pass failed: ${String(e)}`),
@@ -296,16 +294,16 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		const [d, s] = await Promise.all([
 			this.prisma.prDelivery.findMany({
 				where: { state: { in: ["queued", "bundled"] } },
-				select: { investigationId: true },
-				distinct: ["investigationId"],
+				select: { threadId: true },
+				distinct: ["threadId"],
 			}),
 			this.prisma.prSubscription.findMany({
 				where: { state: { in: [...LIVE_SUB_STATES] } },
-				select: { investigationId: true },
-				distinct: ["investigationId"],
+				select: { threadId: true },
+				distinct: ["threadId"],
 			}),
 		]);
-		return [...new Set([...d, ...s].map((r) => r.investigationId))];
+		return [...new Set([...d, ...s].map((r) => r.threadId))];
 	}
 
 	/**
@@ -317,15 +315,15 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 			where: {
 				subscriptions: NEVER_FOLLOWED,
 				state: { notIn: ["merged", "closed"] },
-				investigation: { teardownAt: null },
+				thread: { teardownAt: null },
 			},
 			select: {
 				id: true,
 				url: true,
 				repo: true,
 				source: true,
-				investigationId: true,
-				investigation: {
+				threadId: true,
+				thread: {
 					select: { settledAt: true, lastActivityAt: true, updatedAt: true },
 				},
 			},
@@ -333,15 +331,15 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		const out: Array<{ id: string; url: string }> = [];
 		const branches = new Map<string, ThreadBranch[]>();
 		for (const r of rows) {
-			if (isSettled(r.investigation)) continue;
+			if (isSettled(r.thread)) continue;
 			if (r.source === "branch") {
 				out.push(r);
 				continue;
 			}
-			let b = branches.get(r.investigationId);
+			let b = branches.get(r.threadId);
 			if (!b) {
-				b = await this.prs.threadBranches(r.investigationId).catch(() => []);
-				branches.set(r.investigationId, b);
+				b = await this.prs.threadBranches(r.threadId).catch(() => []);
+				branches.set(r.threadId, b);
 			}
 			if (b.some((x) => inRepoOf(x, r))) out.push(r);
 		}
@@ -358,7 +356,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 
 	/** Inside a settle's Undo window a thread takes no events (D13). */
 	private takes(s: LiveSub): boolean {
-		return !(isSettled(s.investigation) && s.investigation.teardownAt);
+		return !(isSettled(s.thread) && s.thread.teardownAt);
 	}
 
 	/**
@@ -391,13 +389,13 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		if (!pr) return "skipped";
 		const before = await this.liveSubs(url);
 		if (head && read.headRef) {
-			const threads = new Set(before.map((s) => s.investigationId));
+			const threads = new Set(before.map((s) => s.threadId));
 			for (const id of fresh) {
 				const row = await this.prisma.pullRequest.findUnique({
 					where: { id },
-					select: { investigationId: true },
+					select: { threadId: true },
 				});
-				if (row) threads.add(row.investigationId);
+				if (row) threads.add(row.threadId);
 			}
 			for (const id of threads)
 				await this.prs
@@ -483,10 +481,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 			const subs = [...before, ...autos];
 			for (const s of subs)
 				if (live.has(s.id) && this.takes(s))
-					byThread.set(s.investigationId, [
-						...(byThread.get(s.investigationId) ?? []),
-						s,
-					]);
+					byThread.set(s.threadId, [...(byThread.get(s.threadId) ?? []), s]);
 			// Events outer, in order: `PrDelivery.id` order is event order (D5).
 			for (const e of derived.events) {
 				const payload: EventPayload = {
@@ -511,12 +506,12 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 					}
 					if (!matching.length) continue;
 					const key = {
-						investigationId: thread,
+						threadId: thread,
 						url,
 						dedupeKey: e.dedupeKey,
 					};
 					const exists = await tx.prDelivery.findUnique({
-						where: { investigationId_url_dedupeKey: key },
+						where: { threadId_url_dedupeKey: key },
 						select: { id: true },
 					});
 					if (exists) continue;
@@ -619,7 +614,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		});
 		for (const { sub } of tripped) {
 			const name = await this.prName(sub.prId);
-			await this.say(sub.investigationId, {
+			await this.say(sub.threadId, {
 				kind: "auto_paused",
 				reason: "loop_guard",
 				prId: sub.prId,
@@ -717,12 +712,12 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		if (!shas.length) return out;
 		const threads = new Map<string, string[]>();
 		for (const s of subs)
-			if (!threads.has(s.investigationId))
+			if (!threads.has(s.threadId))
 				threads.set(
-					s.investigationId,
+					s.threadId,
 					(
 						RunWorkspaceSchema.safeParse(
-							safeParseJsonObject(s.investigation.workspace),
+							safeParseJsonObject(s.thread.workspace),
 						).data?.repos ?? []
 					).map((r) => r.dir),
 				);
@@ -736,8 +731,8 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 	private async ownPrs(
 		fresh: string[],
 		read: { state: string; headRef: string | null; headRepo: string | null },
-	): Promise<{ id: string; url: string; investigationId: string }[]> {
-		const out: { id: string; url: string; investigationId: string }[] = [];
+	): Promise<{ id: string; url: string; threadId: string }[]> {
+		const out: { id: string; url: string; threadId: string }[] = [];
 		if (read.state === "merged" || read.state === "closed") return out;
 		for (const prId of fresh) {
 			const row = await this.prisma.pullRequest.findUnique({
@@ -746,7 +741,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 					id: true,
 					url: true,
 					source: true,
-					investigationId: true,
+					threadId: true,
 					repo: true,
 				},
 			});
@@ -755,7 +750,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 				row.source === "branch" ||
 				(read.headRef !== null &&
 					read.headRepo?.toLowerCase() === row.repo.toLowerCase() &&
-					(await this.prs.threadBranches(row.investigationId)).some(
+					(await this.prs.threadBranches(row.threadId)).some(
 						(b) => b.branch === read.headRef && inRepoOf(b, row),
 					));
 			if (own) out.push(row);
@@ -766,7 +761,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 	/** Asks again who may start: the person can stop watching while the host is read. */
 	private async autoSubscribe(
 		tx: Prisma.TransactionClient,
-		own: { id: string; url: string; investigationId: string }[],
+		own: { id: string; url: string; threadId: string }[],
 		now: Date,
 	): Promise<LiveSub[]> {
 		if (!own.length) return [];
@@ -786,7 +781,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 			out.push(
 				await tx.prSubscription.create({
 					data: {
-						investigationId: row.investigationId,
+						threadId: row.threadId,
 						prId: row.id,
 						url: row.url,
 						createdBy: "auto",
@@ -824,7 +819,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 				if (!ended.length) return;
 				const d = await tx.prDelivery.create({
 					data: {
-						investigationId: s.investigationId,
+						threadId: s.threadId,
 						url: s.url,
 						dedupeKey: `legacy-watch:${s.id}`,
 						kind: "legacy",
@@ -845,12 +840,11 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		const subs = await this.prisma.prSubscription.findMany({
 			where: { state: { in: [...LIVE_SUB_STATES] }, legacyUntil: null },
 			include: {
-				investigation: { select: { lastActivityAt: true, updatedAt: true } },
+				thread: { select: { lastActivityAt: true, updatedAt: true } },
 			},
 		});
 		for (const s of subs) {
-			const active =
-				s.investigation.lastActivityAt ?? s.investigation.updatedAt;
+			const active = s.thread.lastActivityAt ?? s.thread.updatedAt;
 			if (
 				Math.max(active.getTime(), s.since.getTime()) + IDLE_MS >
 				now.getTime()
@@ -865,7 +859,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 	// ---- Bundles -------------------------------------------------------------
 
 	private async threadRow(id: string) {
-		return this.prisma.investigation.findUnique({
+		return this.prisma.thread.findUnique({
 			where: { id },
 			select: {
 				status: true,
@@ -918,7 +912,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		superseded: DeliveryRow[];
 	}> {
 		const prRows = await this.prisma.pullRequest.findMany({
-			where: { investigationId: threadId },
+			where: { threadId: threadId },
 		});
 		const byUrl = new Map(prRows.map((p) => [p.url, p]));
 		const groups = new Map<string, DeliveryRow[]>();
@@ -1011,7 +1005,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 				unsent = open;
 			}
 			const queued = await this.deliveryRows({
-				investigationId: threadId,
+				threadId: threadId,
 				state: "queued",
 				members: { some: { state: "member" } },
 			});
@@ -1036,13 +1030,13 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 			if (legacyWake) await this.legacyWakeDelivery(threadId, legacyWake);
 			const joined = unsent
 				? await this.deliveryRows({
-						investigationId: threadId,
+						threadId: threadId,
 						state: { in: ["queued", "bundled"] },
 						OR: [{ wakeId: unsent.id }, { state: "queued" }],
 						members: { some: { state: "member" } },
 					})
 				: await this.deliveryRows({
-						investigationId: threadId,
+						threadId: threadId,
 						state: "queued",
 						members: { some: { state: "member" } },
 					});
@@ -1129,7 +1123,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 			.map((b) => b.prId)
 			.filter((x): x is string => typeof x === "string");
 		const subs = await this.prisma.prSubscription.findMany({
-			where: { investigationId: threadId, state: { in: [...LIVE_SUB_STATES] } },
+			where: { threadId: threadId, state: { in: [...LIVE_SUB_STATES] } },
 		});
 		const members = subs.filter(
 			(s) => s.createdBy !== "agent" && prIds.includes(s.prId),
@@ -1140,8 +1134,8 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		if (!first) return;
 		const exists = await this.prisma.prDelivery.findUnique({
 			where: {
-				investigationId_url_dedupeKey: {
-					investigationId: threadId,
+				threadId_url_dedupeKey: {
+					threadId: threadId,
 					url: first.url,
 					dedupeKey: `legacy-wake:${wake.id}`,
 				},
@@ -1150,7 +1144,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		if (exists) return;
 		const d = await this.prisma.prDelivery.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				url: first.url,
 				dedupeKey: `legacy-wake:${wake.id}`,
 				kind: "legacy",
@@ -1171,7 +1165,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 	async rebuild(threadId: string): Promise<void> {
 		const cut = await this.prisma.prDelivery.findMany({
 			where: {
-				investigationId: threadId,
+				threadId: threadId,
 				state: "bundled",
 				members: { none: { state: "member" } },
 			},
@@ -1203,7 +1197,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 				const seen = await this.sessions.wakeSeen(threadId, wakeId);
 				if (seen === "delivered") continue;
 				const remaining = await this.deliveryRows({
-					investigationId: threadId,
+					threadId: threadId,
 					state: "bundled",
 					wakeId,
 					members: { some: { state: "member" } },
@@ -1260,7 +1254,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 	 */
 	async reconcile(threadId: string, now: Date = this.now()): Promise<void> {
 		const bundled = await this.deliveryRows({
-			investigationId: threadId,
+			threadId: threadId,
 			state: "bundled",
 		});
 		if (!bundled.length) return;
@@ -1334,9 +1328,9 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	private async received(threadId: string, wakeId: string): Promise<boolean> {
-		const row = await this.prisma.investigationEvent.findFirst({
+		const row = await this.prisma.threadEvent.findFirst({
 			where: {
-				investigationId: threadId,
+				threadId: threadId,
 				AND: [
 					{ event: { contains: '"kind":"message_received"' } },
 					{ event: { contains: wakeId } },
@@ -1366,7 +1360,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		now: Date,
 	): Promise<void> {
 		const rows = await this.deliveryRows({
-			investigationId: threadId,
+			threadId: threadId,
 			state: "bundled",
 			wakeId: { in: wakeIds },
 		});
@@ -1431,12 +1425,12 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 			});
 			if (NOTICE_REASONS.has(reason) && withdrawn === 0) {
 				const key = {
-					investigationId: s.investigationId,
+					threadId: s.threadId,
 					url: s.url,
 					dedupeKey: `end:${s.id}`,
 				};
 				const exists = await this.prisma.prDelivery.findUnique({
-					where: { investigationId_url_dedupeKey: key },
+					where: { threadId_url_dedupeKey: key },
 				});
 				if (!exists) {
 					const d = await this.prisma.prDelivery.create({
@@ -1500,7 +1494,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		});
 		const spec = specOf(s);
 		const host = PrHostSchema.safeParse(pr?.host).data;
-		await this.say(s.investigationId, {
+		await this.say(s.threadId, {
 			kind: "pr_subscription",
 			subscriptionId: s.id,
 			prId: s.prId,
@@ -1552,7 +1546,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		const ok = await this.baseline(pr.url);
 		const sub = await this.prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy,
@@ -1574,7 +1568,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 
 	private async requirePr(threadId: string, prId: string) {
 		const pr = await this.prisma.pullRequest.findFirst({
-			where: { id: prId, investigationId: threadId },
+			where: { id: prId, threadId: threadId },
 		});
 		if (!pr)
 			throw new ORPCError("NOT_FOUND", {
@@ -1591,7 +1585,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		const { prStatus } = await readThreadContextSettings(this.prisma);
 		const subs = await this.prisma.prSubscription.findMany({
 			where: {
-				investigationId: threadId,
+				threadId: threadId,
 				...(prId ? { prId } : {}),
 				OR: [
 					{ state: { in: [...LIVE_SUB_STATES] } },
@@ -1626,13 +1620,13 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		let sub: PrSubscription;
 		if (fromId) {
 			const src = await this.prisma.prSubscription.findFirst({
-				where: { id: fromId, investigationId: threadId, prId },
+				where: { id: fromId, threadId: threadId, prId },
 			});
 			if (!src)
 				throw new ORPCError("NOT_FOUND", { message: "No such subscription." });
 			const same = await this.prisma.prSubscription.findFirst({
 				where: {
-					investigationId: threadId,
+					threadId: threadId,
 					prId,
 					createdBy: src.createdBy,
 					state: { in: [...LIVE_SUB_STATES] },
@@ -1656,7 +1650,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 			}
 			const existing = await this.prisma.prSubscription.findFirst({
 				where: {
-					investigationId: threadId,
+					threadId: threadId,
 					prId,
 					createdBy: "user",
 					state: { in: [...LIVE_SUB_STATES] },
@@ -1682,7 +1676,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		subscriptionId: string,
 	): Promise<PrSubscriptionView> {
 		const s = await this.prisma.prSubscription.findFirst({
-			where: { id: subscriptionId, investigationId: threadId },
+			where: { id: subscriptionId, threadId: threadId },
 		});
 		if (!s)
 			throw new ORPCError("NOT_FOUND", { message: "No such subscription." });
@@ -1701,8 +1695,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 	/** `POST /threads/{id}/pr-subscriptions/retry`: parked deliveries go out again (D21). */
 	async retry(threadId: string): Promise<{ released: number }> {
 		await this.requireThread(threadId);
-		const released =
-			await this.investigations.releaseParkedPrDeliveries(threadId);
+		const released = await this.threadRuns.releaseParkedPrDeliveries(threadId);
 		if (released) await this.bundle(threadId).catch(() => undefined);
 		return { released };
 	}
@@ -1713,7 +1706,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		if (!(await readThreadContextSettings(this.prisma)).prStatus)
 			return { polled: 0 };
 		const urls = await this.prisma.prSubscription.findMany({
-			where: { investigationId: threadId, state: { in: [...LIVE_SUB_STATES] } },
+			where: { threadId: threadId, state: { in: [...LIVE_SUB_STATES] } },
 			select: { url: true },
 			distinct: ["url"],
 		});
@@ -1791,7 +1784,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 				.reduce((a, b) => Math.max(a, b), 0);
 			return {
 				id: s.id,
-				threadId: s.investigationId,
+				threadId: s.threadId,
 				prId: s.prId,
 				pr: pr ? `${pr.repo}#${pr.number}` : s.prId,
 				url: s.url,
@@ -1845,9 +1838,9 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 
 	/** The thread's newest turn error, its plain line. */
 	private async lastErrorLine(threadId: string): Promise<string | null> {
-		const row = await this.prisma.investigationEvent.findFirst({
+		const row = await this.prisma.threadEvent.findFirst({
 			where: {
-				investigationId: threadId,
+				threadId: threadId,
 				event: { contains: '"kind":"error"' },
 			},
 			orderBy: { seq: "desc" },
@@ -1862,7 +1855,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 	/** Each linked PR as one watch for the panel's compact line; null when nothing follows it. */
 	async watches(threadId: string): Promise<Map<string, PrWatch>> {
 		const subs = await this.prisma.prSubscription.findMany({
-			where: { investigationId: threadId },
+			where: { threadId: threadId },
 			orderBy: { createdAt: "desc" },
 		});
 		const views = await this.views(threadId, subs);
@@ -1908,7 +1901,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 			endSubscriptions(
 				tx,
 				{
-					investigationId: threadId,
+					threadId: threadId,
 					prId,
 					createdBy: { in: ["user", "auto"] },
 				},
@@ -2019,7 +2012,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 			};
 		}
 		const mine = await this.prisma.prSubscription.findMany({
-			where: { investigationId: threadId },
+			where: { threadId: threadId },
 		});
 		const existing = mine.find(
 			(s) => s.prId === pr.id && s.createdBy === "agent" && live(s.state),
@@ -2141,7 +2134,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		}
 		const subs = await this.prisma.prSubscription.findMany({
 			where: {
-				investigationId: threadId,
+				threadId: threadId,
 				state: { in: [...LIVE_SUB_STATES] },
 				...(input.subscription ? { id: input.subscription } : {}),
 				...(prId ? { prId } : {}),
@@ -2195,7 +2188,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 	async forTool(threadId: string): Promise<ToolAnswer> {
 		const subs = await this.prisma.prSubscription.findMany({
 			where: {
-				investigationId: threadId,
+				threadId: threadId,
 				OR: [
 					{ state: { in: [...LIVE_SUB_STATES] } },
 					{

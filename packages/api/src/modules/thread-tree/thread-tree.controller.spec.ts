@@ -9,8 +9,8 @@ import { ThreadTreeController } from "./thread-tree.controller.js";
 type Handler = (args: { input: unknown; context: { request: unknown } }) => Promise<unknown>;
 
 const device = (scopes: string[]) => ({ operator: { device: { id: "dev-1", scopes } } });
-const PHONE = device(["investigate:read", "investigate:operate"]);
-const HOST = device(["investigate:read", "investigate:operate", ACCESS_SCOPE]);
+const PHONE = device(["threads:read", "threads:operate"]);
+const HOST = device(["threads:read", "threads:operate", ACCESS_SCOPE]);
 /** A run's bearer never reaches the API with an operator session. */
 const BEARER = {};
 

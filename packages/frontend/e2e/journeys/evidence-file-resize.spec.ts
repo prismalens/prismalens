@@ -10,9 +10,9 @@ import { DIFF_THEMES } from "../../src/components/thread/diff/diff-themes";
 import { test } from "../steps/fixtures";
 import {
 	hideQueryDevtools,
-	INVESTIGATION_ID,
 	RUN_ID,
 	serveChat,
+	THREAD_ID,
 } from "./live-stream-fixtures";
 
 const SHA = "a".repeat(40);
@@ -141,7 +141,7 @@ async function openReadThread(page: Page, contents = buildContent()) {
 		localStorage.setItem("pl.transcriptView", "full"),
 	);
 	await serveChat(page, makeTwoReadEvents(), () => ({ workspace }));
-	const api = `/api${threadPath(INVESTIGATION_ID)}`;
+	const api = `/api${threadPath(THREAD_ID)}`;
 	await page.route(
 		(url) => url.pathname === `${api}/changes`,
 		(route) =>
@@ -177,7 +177,7 @@ async function openReadThread(page: Page, contents = buildContent()) {
 		(url) => url.pathname === `${api}/changes/file`,
 		(route) => route.fulfill({ json: { state: "ok", contents } }),
 	);
-	await page.goto(threadPath(INVESTIGATION_ID));
+	await page.goto(threadPath(THREAD_ID));
 }
 
 async function expectPooledPalette(

@@ -3,12 +3,12 @@
 
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { RunStep } from "@/components/run/run-steps";
 import {
 	itemEventKey,
 	type TranscriptWindow,
-} from "@/components/investigation/WindowedTranscript";
-import type { RunStep } from "@/components/run/run-steps";
-import type { TranscriptItem } from "@/lib/investigation-events";
+} from "@/components/thread/WindowedTranscript";
+import type { TranscriptItem } from "@/lib/thread-events";
 import type { ThreadWindow } from "@/lib/thread-window/use-thread-window";
 
 function callsOf(e: CanonicalEvent): string[] {

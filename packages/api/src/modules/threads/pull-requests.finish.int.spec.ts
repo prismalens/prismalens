@@ -155,7 +155,7 @@ async function setup(
 				metadata: JSON.stringify({ credentialConnectionId: "conn-1" }),
 			},
 		],
-		investigations: [
+		threadRuns: [
 			{
 				id: RUN,
 				workspace: null,
@@ -184,7 +184,7 @@ async function setup(
 						: undefined,
 		})),
 	};
-	const investigations = {
+	const threadRuns = {
 		onEventsAppended: vi.fn(),
 		lastEventSeq: vi.fn(async () => 41),
 		appendEvents: vi.fn(async () => ({ inserted: 1, duplicates: 0 })),
@@ -192,11 +192,11 @@ async function setup(
 	const svc = new PullRequestsService(
 		db as never,
 		credentials as never,
-		investigations as never,
+		threadRuns as never,
 		host.impl,
 	);
 	const base = {
-		investigationId: RUN,
+		threadId: RUN,
 		repositoryId: "repo-cli",
 		host: "github",
 		repo: "cli/cli",
@@ -226,7 +226,7 @@ async function setup(
 			...over,
 		});
 	const settledAt = async () => {
-		const found = await db.investigation.findUnique({ where: { id: RUN } });
+		const found = await db.thread.findUnique({ where: { id: RUN } });
 		return (found as { settledAt?: Date | null } | null)?.settledAt ?? null;
 	};
 	const saveDetail = (patch: Record<string, unknown>) => {
@@ -467,7 +467,7 @@ describe("PullRequestsService.finish: settling the owning thread", () => {
 		await expect(finish()).resolves.toEqual({ state: "confirmed" });
 		expect(await settledAt()).toEqual(at);
 		expect(
-			await db.investigation.findUnique({ where: { id: RUN } }),
+			await db.thread.findUnique({ where: { id: RUN } }),
 		).toMatchObject({ settledBy: '{"by":"merge","pr":14927}', settleEnds: null });
 	});
 
@@ -495,7 +495,7 @@ describe("PullRequestsService.finish: settling the owning thread", () => {
 		});
 		await expect(finish()).resolves.toEqual({ state: "confirmed" });
 		expect(
-			await db.investigation.findUnique({ where: { id: RUN } }),
+			await db.thread.findUnique({ where: { id: RUN } }),
 		).toMatchObject({ settledBy: '{"by":"merge","pr":14927}' });
 	});
 
@@ -531,14 +531,14 @@ describe("PullRequestsService.finish: settling the owning thread", () => {
 	it.each([
 		{
 			why: "a pending wake",
-			wakes: [{ id: "w1", investigationId: RUN, state: "pending" }],
+			wakes: [{ id: "w1", threadId: RUN, state: "pending" }],
 		},
 		{
 			why: "a cron with a fire to come",
 			cronJobs: [
 				{
 					id: "c1",
-					investigationId: RUN,
+					threadId: RUN,
 					nextAt: new Date("2026-12-20T00:00:00.000Z"),
 					pendingSince: null,
 				},
@@ -549,7 +549,7 @@ describe("PullRequestsService.finish: settling the owning thread", () => {
 			cronJobs: [
 				{
 					id: "c2",
-					investigationId: RUN,
+					threadId: RUN,
 					nextAt: null,
 					pendingSince: new Date("2026-12-19T09:00:00.000Z"),
 				},
@@ -557,7 +557,7 @@ describe("PullRequestsService.finish: settling the owning thread", () => {
 		},
 		{
 			why: "a message waiting in its line",
-			queueItems: [{ id: "q1", investigationId: RUN, state: "waiting" }],
+			queueItems: [{ id: "q1", threadId: RUN, state: "waiting" }],
 		},
 	])(
 		"a confirmed merge of the only open PR leaves the thread unsettled while it has $why",
@@ -581,7 +581,7 @@ describe("PullRequestsService.finish: settling the owning thread", () => {
 		const { finish, settledAt } = await setup(host, {
 			openedHere: true,
 			cronJobs: [
-				{ id: "c3", investigationId: RUN, nextAt: null, pendingSince: null },
+				{ id: "c3", threadId: RUN, nextAt: null, pendingSince: null },
 			],
 		});
 		await expect(finish()).resolves.toEqual({ state: "confirmed" });

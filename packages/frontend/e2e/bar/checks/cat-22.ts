@@ -13,7 +13,6 @@ async function withSchedule<T>(
 	const created = await page.request.post("/api/schedules", {
 		data: {
 			name,
-			runbook: null,
 			brief: "Check the checkout",
 			recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
 			harness: "opencode",

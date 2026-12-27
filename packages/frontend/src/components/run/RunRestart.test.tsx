@@ -7,12 +7,12 @@ import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Transcript } from "@/components/investigation/Transcript";
+import { Transcript } from "@/components/thread/Transcript";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { sendFeedbackTo } from "@/lib/feedback";
 import { formatClock, formatDayClock } from "@/lib/format-time";
-import { deriveTranscript } from "@/lib/investigation-events";
 import { resumeFailed } from "@/lib/restart";
+import { deriveTranscript } from "@/lib/thread-events";
 
 const toast = vi.fn();
 
@@ -61,7 +61,7 @@ function restartMessage(
 		path: [],
 		seq: 2,
 		label: null,
-		text: "PrismaLens stopped and started again. Continue the investigation.",
+		text: "PrismaLens stopped and started again. Continue the thread.",
 		delivered: true,
 		mode: "queue",
 		ts: resumedAt,
@@ -124,7 +124,7 @@ describe("a message PrismaLens wrote after a restart (#981)", () => {
 		);
 		expect(restartLine()?.getAttribute("aria-expanded")).toBe("false");
 		// Folded means not built: the note's words are not in the page until opened.
-		expect(container.textContent).not.toContain("Continue the investigation");
+		expect(container.textContent).not.toContain("Continue the thread");
 		expect(container.querySelector('[role="separator"]')).toBeNull();
 		expect(operatorMessage()).toBeNull();
 		expect(restartRow()?.textContent).not.toContain("You");
@@ -164,7 +164,6 @@ const interrupted = {
 	endReason: "interrupted",
 	error: NOT_RESUMED,
 	completedAt: MONDAY,
-	continuable: true,
 	id: RUN_ID,
 };
 

@@ -40,7 +40,7 @@ function harness(opts: { prs?: PullRequest[] } = {}) {
 		events: [] as { event: string }[],
 	};
 	const prisma = {
-		investigation: {
+		thread: {
 			findUnique: vi.fn(async () => ({
 				id: THREAD,
 				createdAt: spoke.createdAt,
@@ -51,7 +51,7 @@ function harness(opts: { prs?: PullRequest[] } = {}) {
 				return { count: 1 };
 			}),
 		},
-		investigationEvent: {
+		threadEvent: {
 			findMany: vi.fn(async () => spoke.events),
 		},
 		threadWake: {
@@ -65,7 +65,7 @@ function harness(opts: { prs?: PullRequest[] } = {}) {
 			try {
 				return await fn({
 					threadWake: prisma.threadWake,
-					investigationEvent: {
+					threadEvent: {
 						aggregate: async () => ({ _max: { seq: events.length - 1 } }),
 						create: async ({ data }: { data: { event: string } }) =>
 							events.push(JSON.parse(data.event)),

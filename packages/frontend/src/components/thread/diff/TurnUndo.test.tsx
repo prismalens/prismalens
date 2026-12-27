@@ -58,8 +58,8 @@ const changes: WorktreeChanges = {
 const undoTurn = async (answer: RevertChangesResult) => {
 	const app = await renderWithApp(<TurnUndo runId="run-1" turnId={4} />, {
 		api: {
-			"investigations.getChanges": changes,
-			"investigations.revertChanges": answer,
+			"threadRuns.getChanges": changes,
+			"threadRuns.revertChanges": answer,
 		},
 	});
 	await vi.waitFor(() =>
@@ -150,8 +150,8 @@ it.each([
 		let calls = 0;
 		const app = await renderWithApp(<TurnUndo runId="run-1" turnId={4} />, {
 			api: {
-				"investigations.getChanges": changes,
-				"investigations.revertChanges": () => {
+				"threadRuns.getChanges": changes,
+				"threadRuns.revertChanges": () => {
 					calls += 1;
 					if (calls > 1)
 						return { state: "done", revertId: "r1", paths: ["a.txt"] };
@@ -185,7 +185,7 @@ describe("TurnUndo with no end snapshot", () => {
 	it("says the end of the turn was not saved and offers no undo", async () => {
 		const app = await renderWithApp(<TurnUndo runId="run-1" turnId={4} />, {
 			api: {
-				"investigations.getChanges": {
+				"threadRuns.getChanges": {
 					repos: [
 						{ state: "unavailable", repo: "repo", reason: "no-snapshot" },
 					],
@@ -206,7 +206,7 @@ describe("TurnUndo with no end snapshot", () => {
 			<TurnUndo runId="run-1" turnId={4} repo="alpha" />,
 			{
 				api: {
-					"investigations.getChanges": {
+					"threadRuns.getChanges": {
 						repos: [
 							{ ...ok, repo: "alpha" },
 							{ state: "unavailable", repo: "beta", reason: "no-snapshot" },
@@ -235,9 +235,8 @@ describe("TurnUndo on a turn that was undone", () => {
 		const sent: unknown[] = [];
 		const app = await renderWithApp(<TurnUndo runId="run-1" turnId={4} />, {
 			api: {
-				"investigations.getChanges": () =>
-					sent.length ? changes : undone("77"),
-				"investigations.revertChanges": ({ body }: { body: unknown }) => {
+				"threadRuns.getChanges": () => (sent.length ? changes : undone("77")),
+				"threadRuns.revertChanges": ({ body }: { body: unknown }) => {
 					sent.push(body);
 					return {
 						state: "done",
@@ -276,7 +275,7 @@ describe("TurnUndo on a turn that was undone", () => {
 			<TurnUndo runId="run-1" turnId={4} repo="beta" />,
 			{
 				api: {
-					"investigations.getChanges": {
+					"threadRuns.getChanges": {
 						repos: [
 							{ ...first, repo: "alpha" },
 							{ ...other, repo: "beta" },

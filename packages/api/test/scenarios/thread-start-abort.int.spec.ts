@@ -55,7 +55,7 @@ function gatedAgent(name: string, version: string) {
 
 async function counts() {
 	const db = await pl.prisma();
-	return { investigations: await db.investigation.count(), jobs: await db.job.count() };
+	return { threadRuns: await db.thread.count(), jobs: await db.job.count() };
 }
 
 /** Point opencode at a new, gated binary: the settings write starts a probe that ensureReady will join, held at the gate. */
@@ -178,11 +178,11 @@ it("POST /threads retried with the same attemptId after its admitted response wa
 	const input = { ...body("retry after lost response"), attemptId: randomUUID() };
 	const abort = new AbortController();
 	const real = threads.start.bind(threads);
-	let admitted: { investigationId: string; jobId: string } | undefined;
+	let admitted: { threadId: string; jobId: string } | undefined;
 	// The answer is held until the server has seen the cancel, so the client can never receive it.
 	const start = vi.spyOn(threads, "start").mockImplementationOnce(async (...args) => {
 		const result = await real(...args);
-		admitted = { investigationId: result.investigationId, jobId: result.jobId };
+		admitted = { threadId: result.threadId, jobId: result.jobId };
 		abort.abort();
 		const signal = args[2];
 		if (!signal) throw new Error("Missing request signal");
@@ -191,12 +191,12 @@ it("POST /threads retried with the same attemptId after its admitted response wa
 	});
 	try {
 		await expect(pl.fetchAs("POST", "/threads", input, abort.signal)).rejects.toMatchObject({ name: "AbortError" });
-		const after = { investigations: before.investigations + 1, jobs: before.jobs + 1 };
+		const after = { threadRuns: before.threadRuns + 1, jobs: before.jobs + 1 };
 		expect(await counts()).toEqual(after);
 
-		const retried = await pl.api<{ investigationId: string; jobId: string }>("/threads", { method: "POST", body: input });
+		const retried = await pl.api<{ threadId: string; jobId: string }>("/threads", { method: "POST", body: input });
 
-		expect({ investigationId: retried.investigationId, jobId: retried.jobId }).toEqual(admitted);
+		expect({ threadId: retried.threadId, jobId: retried.jobId }).toEqual(admitted);
 		expect(await counts()).toEqual(after);
 	} finally {
 		start.mockRestore();

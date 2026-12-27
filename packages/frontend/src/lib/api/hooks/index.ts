@@ -15,16 +15,6 @@ export {
 	useDeleteConnection,
 	useTestConnection,
 } from "./use-integrations-orpc";
-// Investigation hooks
-export {
-	investigationKeys,
-	useCancelInvestigation,
-	useInvestigation,
-	useInvestigationStatus,
-	useInvestigations,
-	useRestartSummary,
-	useResumeInvestigation,
-} from "./use-investigations-orpc";
 // Repository hooks
 export {
 	repositoryKeys,
@@ -35,7 +25,6 @@ export {
 	useRepository,
 	useSetRepositoryCredential,
 } from "./use-repositories-orpc";
-
 // Settings hooks
 export {
 	harnessKeys,
@@ -45,10 +34,20 @@ export {
 	useFactoryReset,
 	useHarnesses,
 	useHarnessSettings,
-	useInvestigationReadiness,
 	useRemoveAgentInstance,
 	useResetData,
+	useThreadReadiness,
 	useUpdateHarnessSettings,
 } from "./use-settings-orpc";
 // Setup hooks
 export { setupKeys, useSetupStatus } from "./use-setup-orpc";
+// Thread hooks
+export {
+	threadRunKeys,
+	useCancelThread,
+	useRestartSummary,
+	useResumeThread,
+	useThread,
+	useThreadRuns,
+	useThreadStatus,
+} from "./use-thread-runs-orpc";

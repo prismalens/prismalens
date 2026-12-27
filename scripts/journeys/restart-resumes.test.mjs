@@ -85,8 +85,8 @@ const cutRun = (
 			phase = "cut";
 		},
 		api: async (/** @type {string} */ path) => {
-			if (path === "/threads") return { investigationId: "run" };
-			if (path === "/restart") return { resumed: [{ investigationId: "run" }] };
+			if (path === "/threads") return { threadId: "run" };
+			if (path === "/restart") return { resumed: [{ threadId: "run" }] };
 			if (path.startsWith("/threads/run/events")) {
 				const page = events();
 				if (phase === "cut") phase = "resumed";
@@ -103,7 +103,7 @@ const cutRun = (
 };
 
 const run = (/** @type {any} */ target) =>
-	restartResumes.run(target, { log() {}, investigations: [] });
+	restartResumes.run(target, { log() {}, threadRuns: [] });
 
 const answer = { kind: "agent_step", seq: 10, text: "Finished", toolCalls: [] };
 const done = { kind: "branch_done", seq: 11 };

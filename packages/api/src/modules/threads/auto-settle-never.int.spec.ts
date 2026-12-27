@@ -27,17 +27,16 @@ afterAll(async () => {
 
 beforeEach(async () => {
 	const prisma = await pl.prisma();
-	await prisma.investigation.deleteMany();
+	await prisma.thread.deleteMany();
 	await prisma.setting.deleteMany({ where: { key: "threads.list" } });
 });
 
 /** A finished chat thread, last active `days` ago. */
 async function thread(title: string, days = 8, over: Record<string, unknown> = {}) {
 	const at = new Date(Date.now() - days * DAY);
-	const row = await (await pl.prisma()).investigation.create({
+	const row = await (await pl.prisma()).thread.create({
 		data: {
 			id: randomUUID(),
-			kind: "chat",
 			status: "completed",
 			harness: "claude-code",
 			title,
@@ -66,15 +65,15 @@ async function sections(): Promise<Record<string, string>> {
 
 const rowOf = async (id: string) => (await feed()).units.flatMap((u) => u.threads).find((t) => t.id === id);
 
-const row = async (id: string) => (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id } });
+const row = async (id: string) => (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
 
 const cronNames = async (id: string) =>
-	(await (await pl.prisma()).cronJob.findMany({ where: { investigationId: id } })).map((c) => c.name);
+	(await (await pl.prisma()).cronJob.findMany({ where: { threadId: id } })).map((c) => c.name);
 
 /** A cron row with nothing left to fire: it makes a thread a settle candidate without being work. */
 async function retiredCron(threadId: string) {
 	await (await pl.prisma()).cronJob.create({
-		data: { investigationId: threadId, name: "spent", schedule: "0 * * * *", prompt: "done", recurring: false, nextAt: null },
+		data: { threadId: threadId, name: "spent", schedule: "0 * * * *", prompt: "done", recurring: false, nextAt: null },
 	});
 }
 
@@ -119,13 +118,13 @@ describe("the feed's section for a quiet thread (#1334 L2)", () => {
 
 		const wake = await thread("pending wake");
 		await prisma.threadWake.create({
-			data: { investigationId: wake, kind: "agent", at: later, reason: "later", payload: "{}" },
+			data: { threadId: wake, kind: "agent", at: later, reason: "later", payload: "{}" },
 		});
 
 		const cron = async (title: string, nextAt: Date | null, pendingSince: Date | null) => {
 			const id = await thread(title);
 			await prisma.cronJob.create({
-				data: { investigationId: id, name: title, schedule: "0 0 * * *", prompt: "p", recurring: false, nextAt, pendingSince },
+				data: { threadId: id, name: title, schedule: "0 0 * * *", prompt: "p", recurring: false, nextAt, pendingSince },
 			});
 		};
 		await cron("cron with a next fire", later, null);
@@ -136,10 +135,10 @@ describe("the feed's section for a quiet thread (#1334 L2)", () => {
 			const id = await thread(`subscription ${state}`);
 			const url = `https://github.com/acme/shop/pull/${state.length}${state.charCodeAt(0)}`;
 			const pr = await prisma.pullRequest.create({
-				data: { investigationId: id, host: "github", url, repo: "acme/shop", number: state.charCodeAt(0), title: state, source: "branch", state: "open", headSha: "c1" },
+				data: { threadId: id, host: "github", url, repo: "acme/shop", number: state.charCodeAt(0), title: state, source: "branch", state: "open", headSha: "c1" },
 			});
 			await prisma.prSubscription.create({
-				data: { investigationId: id, prId: pr.id, url, createdBy: "user", state, spec: "{}", since: new Date() },
+				data: { threadId: id, prId: pr.id, url, createdBy: "user", state, spec: "{}", since: new Date() },
 			});
 		}
 
@@ -183,10 +182,10 @@ describe("the feed's section for a quiet thread (#1334 L2)", () => {
 		const prisma = await pl.prisma();
 		const later = new Date(Date.now() + DAY);
 		await prisma.cronJob.create({
-			data: { investigationId: id, name: "scheduled", schedule: "0 * * * *", prompt: "run later", recurring: false, nextAt: later },
+			data: { threadId: id, name: "scheduled", schedule: "0 * * * *", prompt: "run later", recurring: false, nextAt: later },
 		});
 		const wake = await prisma.threadWake.create({
-			data: { investigationId: id, kind: "agent", at: later, reason: "later", payload: "{}" },
+			data: { threadId: id, kind: "agent", at: later, reason: "later", payload: "{}" },
 		});
 
 		const { undoUntil } = await pl.api<SettleResponse>(`/threads/${id}/settle`, { method: "POST", body: { settled: true } });
@@ -229,7 +228,7 @@ describe("the quiet auto-settle pass (#1334 L2)", () => {
 		const transaction = prisma.$transaction.bind(prisma) as (...args: unknown[]) => Promise<unknown>;
 		let flips = 0;
 		const spy = vi.spyOn(prisma, "$transaction").mockImplementationOnce((async (...args: unknown[]) => {
-			await prisma.investigation.update({ where: { id }, data: { autoSettle: "never" } });
+			await prisma.thread.update({ where: { id }, data: { autoSettle: "never" } });
 			flips += 1;
 			return transaction(...args);
 		}) as never);

@@ -20,7 +20,7 @@ async function start(page: Page, title: string, session: string) {
 		},
 	});
 	expect(res.status(), await res.text()).toBe(200);
-	return ((await res.json()) as { investigationId: string }).investigationId;
+	return ((await res.json()) as { threadId: string }).threadId;
 }
 
 const completed = (page: Page, id: string) =>

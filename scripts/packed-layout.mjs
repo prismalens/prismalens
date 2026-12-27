@@ -5,7 +5,7 @@
 /**
  * A fresh packed home contains exactly the declared layout and nothing is written outside it.
  * Boots the installed tarball with the user's home and data folders pointed at an empty
- * sentinel, runs a manual investigation on a linked case and a chat, then restarts over a 9 MB service.log.
+ * sentinel, runs a manual thread on a linked case and a chat, then restarts over a 9 MB service.log.
  *
  * Usage: packed-layout.mjs <dir-with-tarball>   (PRISMALENS_TARBALL overrides)
  * Env: PACKED_INTAKE_AGENT=fake (CI) runs the scripted agent; "live" (default) runs the
@@ -16,8 +16,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sentinelEnv } from "./home-sentinel.mjs";
-import { startLinkedReport, waitForRun } from "./journeys/case-to-report.mjs";
 import { scriptedSession } from "./journeys/lib.mjs";
+import { startScheduledRun, waitForRun } from "./journeys/scheduled-run.mjs";
 import {
 	findTarball,
 	openPackedTarget,
@@ -40,7 +40,7 @@ const log = (/** @type {string} */ message) =>
 	console.log(`[packed-layout] ${message}`);
 
 async function chat(/** @type {import("./journeys/types.mjs").Target} */ app) {
-	const { investigationId: id } = await app.api("/threads", {
+	const { threadId: id } = await app.api("/threads", {
 		method: "POST",
 		body: {
 			subject: { kind: "none" },
@@ -85,7 +85,7 @@ async function main(
 	assertHomeMarker(home, marker);
 	log("OK   home.json is exact on first boot");
 
-	const report = await startLinkedReport(app, PROJECT);
+	const report = await startScheduledRun(app, PROJECT);
 	await completed(app, report.id);
 	const id = await chat(app);
 

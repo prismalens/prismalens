@@ -170,7 +170,7 @@ describe("a refused save shows the server's reason once", () => {
 				/>
 			),
 			api: {
-				"investigations.subagentEvents": { events: [], capped: false },
+				"threadRuns.subagentEvents": { events: [], capped: false },
 				"threads.continueSubagent": refuse,
 			},
 			press: (o: Awaited<ReturnType<typeof open>>) =>

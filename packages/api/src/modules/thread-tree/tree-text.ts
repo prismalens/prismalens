@@ -22,13 +22,13 @@ export function threadLink(row: {
 
 /** A thread's message as its receiver's agent gets it: from the thread that sent it, a child when the receiver started it. */
 export async function treeMessageText(
-	prisma: Pick<PrismaService, "investigation">,
+	prisma: Pick<PrismaService, "thread">,
 	m: { fromId: string; toId: string; text: string; type?: string },
 ): Promise<OutgoingMessage> {
 	// A stop notice is PrismaLens's own line, not the stopped thread's words.
 	if (m.type === "notice")
 		return { text: `[PrismaLens] ${m.text}`, origin: { kind: "system" } };
-	const from = await prisma.investigation.findUnique({
+	const from = await prisma.thread.findUnique({
 		where: { id: m.fromId },
 		select: {
 			id: true,

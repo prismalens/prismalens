@@ -3,10 +3,10 @@
 
 import { describe, expect, it } from "vitest";
 import {
-	InvestigationContextSchema,
-	InvestigationJobDataSchema,
+	ThreadRunContextSchema,
+	ThreadJobDataSchema,
 	threadChatContext,
-} from "./investigation.js";
+} from "./thread-run.js";
 import { AddRepositorySourceSchema } from "./repository.js";
 import {
 	ForkThreadSchema,
@@ -20,20 +20,19 @@ const REPO = "11111111-1111-4111-8111-111111111111";
 describe("threads on a project or nothing (#1020)", () => {
 	it("a coding chat's context has no alert and needs none", () => {
 		const built = threadChatContext({ subject: "project", name: "shop" });
-		expect(InvestigationContextSchema.parse(built)).toMatchObject({
+		expect(ThreadRunContextSchema.parse(built)).toMatchObject({
 			thread: { subject: "project", name: "shop" },
 		});
 	});
 
 	it("refuses a context with no thread", () => {
-		expect(InvestigationContextSchema.safeParse({}).success).toBe(false);
+		expect(ThreadRunContextSchema.safeParse({}).success).toBe(false);
 	});
 
 	it("a job carries the thread's frozen subject", () => {
-		const job = InvestigationJobDataSchema.parse({
+		const job = ThreadJobDataSchema.parse({
 			threadId: "inv",
 			thread: { subject: "project", repositoryId: REPO, name: "shop", repos: [] },
-			kind: "chat",
 			chat: { text: "hi" },
 		});
 		expect(job.thread?.subject).toBe("project");

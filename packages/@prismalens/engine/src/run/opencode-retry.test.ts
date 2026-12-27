@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CanonicalEvent } from "@prismalens/contracts/schemas";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type RunInvestigationOptions, runInvestigation } from "./investigate.js";
+import { type RunThreadOptions, runThread } from "./run-thread.js";
 
 const FAKE = fileURLToPath(
 	new URL("../../../../../scripts/fakes/fake-acp-agent.mjs", import.meta.url),
@@ -64,7 +64,7 @@ const answersLater = [{ delayMs: 1_500 }, { say: "The pool is saturated." }];
 
 async function run(
 	steps: unknown[],
-	extra: Partial<RunInvestigationOptions> = {},
+	extra: Partial<RunThreadOptions> = {},
 ) {
 	const dir = tmp("script");
 	const script = join(dir, "script.json");
@@ -72,7 +72,7 @@ async function run(
 	const runDir = tmp("run");
 	const events: CanonicalEvent[] = [];
 	const started = Date.now();
-	for await (const event of runInvestigation({
+	for await (const event of runThread({
 		runId: "11111111-1111-4111-8111-111111111111",
 		context: { thread: { subject: "none" } },
 		harness: "opencode",
@@ -222,7 +222,7 @@ describe("OpenCode waiting on its provider", () => {
 		});
 		clearTimeout(timer);
 		expect(got.errors).toEqual([
-			{ message: "investigation cancelled", mode: null, retryAfterSeconds: null, retryAt: null, raw: null },
+			{ message: "thread cancelled", mode: null, retryAfterSeconds: null, retryAt: null, raw: null },
 		]);
 	}, 30_000);
 });

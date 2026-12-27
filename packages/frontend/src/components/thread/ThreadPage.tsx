@@ -47,21 +47,6 @@ import {
 } from "@/components/agent/agent-choice";
 import { sentChoices } from "@/components/agent/run-choices";
 import { useThreadFollow } from "@/components/attention/thread-follow";
-import { Transcript } from "@/components/investigation/Transcript";
-import {
-	RewindRowsProvider,
-	rewindRowsOf,
-} from "@/components/investigation/transcript/nodes.rewind";
-import { hasTranscriptNode } from "@/components/investigation/transcript/registry";
-import { unseenLabel } from "@/components/investigation/unseen.surface";
-import {
-	isConflict,
-	useInvestigationRun,
-} from "@/components/investigation/useInvestigationRun";
-import {
-	itemEventKey,
-	type TranscriptWindow,
-} from "@/components/investigation/WindowedTranscript";
 import { BlockThread } from "@/components/kit/blocks";
 import { DetailsCard, DetailsDock } from "@/components/kit/DetailsCard";
 import { dockFor } from "@/components/kit/details";
@@ -94,6 +79,18 @@ import type {
 } from "@/components/shell/thread.actions";
 import { docksHere } from "@/components/thread/composer/decided";
 import type { EvidenceFiles } from "@/components/thread/panel/FilesPane";
+import { Transcript } from "@/components/thread/Transcript";
+import {
+	RewindRowsProvider,
+	rewindRowsOf,
+} from "@/components/thread/transcript/nodes.rewind";
+import { hasTranscriptNode } from "@/components/thread/transcript/registry";
+import { unseenLabel } from "@/components/thread/unseen.surface";
+import { isConflict, useThreadRun } from "@/components/thread/useThreadRun";
+import {
+	itemEventKey,
+	type TranscriptWindow,
+} from "@/components/thread/WindowedTranscript";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listenKeys } from "@/hooks/use-global-shortcuts";
@@ -103,15 +100,15 @@ import { usePageTitle } from "@/hooks/use-page-title";
 import { toast } from "@/hooks/use-toast";
 import { knownAccessLevel } from "@/lib/access-levels";
 import { browserLinks } from "@/lib/api/hooks/use-browser-orpc";
-import {
-	useAnswerAsk,
-	useHandoffPreview,
-	useResumeInvestigation,
-} from "@/lib/api/hooks/use-investigations-orpc";
 import { useOpenThreadAsks } from "@/lib/api/hooks/use-open-thread-asks";
 import { useRepository } from "@/lib/api/hooks/use-repositories-orpc";
 import { useThreadContext } from "@/lib/api/hooks/use-thread-context-orpc";
 import { usePanelPullRequests } from "@/lib/api/hooks/use-thread-pull-requests";
+import {
+	useAnswerAsk,
+	useHandoffPreview,
+	useResumeThread,
+} from "@/lib/api/hooks/use-thread-runs-orpc";
 import {
 	useLinksFollowSubagents,
 	useThreadLinks,
@@ -147,7 +144,6 @@ import {
 } from "@/lib/first-paint";
 import { formatClock, formatDayClock } from "@/lib/format-time";
 import { getErrorMessage } from "@/lib/get-error-message";
-import { deriveTranscript } from "@/lib/investigation-events";
 import { lazyPart, useAfterFirstContent, useAfterFirstPaint } from "@/lib/lazy";
 import {
 	keepThreadView,
@@ -159,6 +155,7 @@ import { fileFromParam, fileParam, touchedFiles } from "@/lib/run-panel";
 import { settledWhy } from "@/lib/settled-words";
 import { deriveSubagents } from "@/lib/subagents";
 import { useThreadTerminalPlace } from "@/lib/terminal/thread-place";
+import { deriveTranscript } from "@/lib/thread-events";
 import { threadLogin } from "@/lib/thread-login";
 import { onPullThread } from "@/lib/thread-pull";
 import { runStatusInfo, statusOf, statusWithAsks } from "@/lib/thread-status";
@@ -263,7 +260,7 @@ const FollowButton = lazyPart(
 	// A header control on screen: the soon lane, not behind every later part on a slow link (#1101 bar 4.7).
 );
 const RunDock = lazyPart(() =>
-	import("@/components/investigation/RunDock").then((m) => m.RunDock),
+	import("@/components/thread/RunDock").then((m) => m.RunDock),
 );
 const AsideHost = lazyPart(() => import("./aside").then((m) => m.AsideHost));
 /** How long the header waits for the list's status before it shows the run's own. */
@@ -414,7 +411,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const [linked] = useState(itemFromHash);
 	const [saved] = useState(() => (linked ? null : threadView(id).place));
 	// With no link, the thread opens at its first unseen event (#1101 category 3).
-	const run = useInvestigationRun(id, {
+	const run = useThreadRun(id, {
 		windowed: landing,
 	});
 	const openingRead = useOpeningRead(id);
@@ -423,7 +420,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const win = run.window;
 	const leftAt = useKeptPlace(saved, win);
 	const { harnesses, instances, effective } = useAgentChoice();
-	const resume = useResumeInvestigation("inline");
+	const resume = useResumeThread("inline");
 	const [resumeError, setResumeError] = useState<string | null>(null);
 	const [settling, setSettling] = useState(false);
 	// A phone's header keeps the title and folds its controls into ⋯ (#1101 category 5).
@@ -473,7 +470,7 @@ export function ThreadPage({ id }: { id: string }) {
 			}),
 		[id, addToBox],
 	);
-	const inv = run.investigation;
+	const inv = run.thread;
 	// The rail and the panel's contents render after the transcript paints, in slices (#1101 category 12).
 	const settled = useAfterFirstPaint(!run.isLoading && !!inv);
 	// Settle's dialog part loads before it is asked for: a slow link adds a round trip.
@@ -544,8 +541,6 @@ export function ThreadPage({ id }: { id: string }) {
 							error: inv.error,
 							startedAt: inv.startedAt,
 							completedAt: inv.completedAt,
-							kind: inv.kind,
-							continuable: false,
 							lastTurnOutcome: inv.lastTurnOutcome,
 							accessLevel: inv.accessLevel,
 							endReason: inv.endReason,
@@ -710,7 +705,6 @@ export function ThreadPage({ id }: { id: string }) {
 	const sendWith = useCallback(
 		async (text: string, fields: { model?: string; harness?: HarnessId }) => {
 			const taken = await sendMessage(text, "queue", {
-				kind: "chat",
 				to: fields,
 			});
 			if (taken && fields.harness)
@@ -1032,7 +1026,7 @@ export function ThreadPage({ id }: { id: string }) {
 				});
 				await navigate({
 					to: "/threads/$id",
-					params: { id: forked.investigationId },
+					params: { id: forked.threadId },
 				});
 				return;
 			}
@@ -1041,7 +1035,6 @@ export function ThreadPage({ id }: { id: string }) {
 			);
 			const taken = await sendMessage(env.text, now ? "now" : "queue", {
 				attachments,
-				kind: "chat",
 				fields: {
 					...messageFields(env),
 					...(retryFirst && env.attachmentsAt?.length
@@ -1090,8 +1083,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const retry = useCallback(() => {
 		setRetrying(true);
 		setResumeError(null);
-		const unsent =
-			inv?.kind === "chat" ? undeliveredFirstMessage(run.events) : undefined;
+		const unsent = undeliveredFirstMessage(run.events);
 		const env: SendEnvelope = {
 			text: unsent?.text ?? RETRY_NOTE,
 			...retryAttachments(unsent?.attachments),
@@ -1103,7 +1095,7 @@ export function ThreadPage({ id }: { id: string }) {
 		)
 			.catch((error) => setResumeError(getErrorMessage(error)))
 			.finally(() => setRetrying(false));
-	}, [forward, interceptors, inv?.kind, run.events]);
+	}, [forward, interceptors, run.events]);
 	const threadPath = `/threads/${id}`;
 	const showBrowser = useCallback(() => {
 		setBrowserOpened(true);
@@ -1991,7 +1983,7 @@ export function ThreadPage({ id }: { id: string }) {
 		!inv.endReason &&
 		!inv.cut;
 	// The turn's failed end line, even with events (a PR's status) after it; a chat's
-	// error end reads "stale", as a message's own end does (investigation-events).
+	// error end reads "stale", as a message's own end does (thread-events).
 	// The disk dock names its cause, so the transcript keeps only when it stopped (#1101 cat 23).
 	const diskEnd =
 		!run.isActive &&
@@ -2230,8 +2222,6 @@ export function ThreadPage({ id }: { id: string }) {
 								items={shownItems}
 								cwd={workspace?.cwd}
 								agent={[agentLabel, inv.model].filter(Boolean).join(", ")}
-								runName={title}
-								chat={inv.kind === "chat"}
 								briefBy={briefBy}
 								briefFrom={briefFrom}
 								steps={steps}

@@ -40,7 +40,7 @@ describe("RepositoriesService.addSource", () => {
 			update: vi.fn(),
 			updateMany: vi.fn(),
 		},
-		investigation: { findMany: vi.fn() },
+		thread: { findMany: vi.fn() },
 		$transaction: vi.fn(),
 		// Adding a source reads removed projects too, so it can bring one back.
 		get withRemoved() {
@@ -130,7 +130,7 @@ describe("RepositoriesService.addSource", () => {
 		mockPrisma.$transaction.mockImplementation(
 			async (fn: (tx: typeof mockPrisma) => unknown) => fn(mockPrisma),
 		);
-		mockPrisma.investigation.findMany.mockResolvedValue([
+		mockPrisma.thread.findMany.mockResolvedValue([
 			{ repository: { url: "/code/shop" } },
 		]);
 		await expect(service.startGit("repo-1")).rejects.toThrow(
@@ -273,7 +273,7 @@ describe("RepositoriesService.addSource", () => {
 			url: "/code/notes",
 		});
 		mockPrisma.$transaction.mockImplementationOnce(async (fn: (tx: unknown) => unknown) =>
-			fn({ investigation: { findMany: live } }),
+			fn({ thread: { findMany: live } }),
 		);
 		await expect(service.startGit("repo-1")).rejects.toThrow(
 			"A thread is already working in this folder.",

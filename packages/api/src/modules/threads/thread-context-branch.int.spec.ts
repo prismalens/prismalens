@@ -37,7 +37,6 @@ async function branches(layout: "in_place" | "single", dir: string) {
 		id: RUN,
 		title: "A thread",
 		status: "completed",
-		kind: "chat",
 		harness: "claude-code",
 		model: "opus",
 		effort: null,
@@ -57,11 +56,11 @@ async function branches(layout: "in_place" | "single", dir: string) {
 		service: null,
 	};
 	const prisma = {
-		investigation: {
+		thread: {
 			findUnique: async () => row,
 			findMany: async () => [],
 		},
-		investigationEvent: {
+		threadEvent: {
 			findFirst: async () => null,
 			findMany: async () => [],
 		},

@@ -126,7 +126,7 @@ export function useThreadFind(
 				const hits: [string, number][] = [];
 				let first: SearchEvents | null = null;
 				for (;;) {
-					const page: SearchEvents = await client.investigations.searchEvents(
+					const page: SearchEvents = await client.threadRuns.searchEvents(
 						{
 							id: threadId,
 							q: query,

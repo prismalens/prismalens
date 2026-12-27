@@ -48,7 +48,7 @@ export interface TouchedFile {
 	file: FileAt;
 }
 
-/** Every file the run's steps named or the report cited, once, by its strongest mark. */
+/** Every file the run's steps named, once, by its strongest mark. */
 export function touchedFiles(
 	steps: readonly RunStep[],
 	ws: RunWorkspace | null | undefined,

@@ -25,7 +25,7 @@ it("two isolated instances of one agent launch with their own config home", asyn
 	expect(a.home).not.toBe(b.home);
 	const project = await pl.projectWithRepo("instance-environment");
 	async function run(instance?: string) {
-		const schedule = await pl.api<{ id: string }>("/schedules", { method: "POST", body: { name: `Environment ${instance ?? "external"}`, runbook: null, brief: "Check environment fake-session:instance-env", recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" }, harness: "claude-code", ...(instance ? { agentInstance: instance } : {}), model: null, effort: null, missedPolicy: "run_once", catchUpMinutes: 60, repositoryId: project.id, accessLevel: null, report: true } });
+		const schedule = await pl.api<{ id: string }>("/schedules", { method: "POST", body: { name: `Environment ${instance ?? "external"}`, brief: "Check environment fake-session:instance-env", recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" }, harness: "claude-code", ...(instance ? { agentInstance: instance } : {}), model: null, effort: null, missedPolicy: "run_once", catchUpMinutes: 60, repositoryId: project.id, accessLevel: null, report: true } });
 		const tick = await pl.api<{ outcome: string }>(`/schedules/${schedule.id}/run`, { method: "POST" });
 		expect(tick.outcome).toBe("run_now");
 		const detail = await eventually(() => pl.api<{ ticks: Array<{ outcome: string; run: { id: string; status: string } | null }> }>(`/schedules/${schedule.id}`), (d) => d.ticks.some((t) => t.outcome === "run_now" && t.run?.status === "completed"), "environment run", 30_000);
@@ -57,8 +57,8 @@ it("run defaults use the selected instance's configuration", async () => {
 	const dispatch = app.get(DispatchService);
 	expect((await dispatch.resolveHarness({ harness: "claude-code" })).accessLevel).toBe("full-access");
 	expect((await dispatch.resolveHarness({ harness: "claude-code", agentInstance: instance.id })).accessLevel).toBe("supervised");
-	const run = await pl.api<{ investigationId: string }>("/threads", { method: "POST", body: { subject: { kind: "none" }, text: "Explicit access", harness: "claude-code", agentInstance: instance.id, accessLevel: "auto-edits" } });
-	const detail = await eventually(() => pl.api<{ status: string; accessLevel: string }>(`${threadPath(run.investigationId)}`), (r) => r.status === "completed", "explicit access", 20_000);
+	const run = await pl.api<{ threadId: string }>("/threads", { method: "POST", body: { subject: { kind: "none" }, text: "Explicit access", harness: "claude-code", agentInstance: instance.id, accessLevel: "auto-edits" } });
+	const detail = await eventually(() => pl.api<{ status: string; accessLevel: string }>(`${threadPath(run.threadId)}`), (r) => r.status === "completed", "explicit access", 20_000);
 	expect(detail.accessLevel).toBe("auto-edits");
 });
 
@@ -107,7 +107,7 @@ it("isolated Claude runs and checks inherit the host endpoint, remove host crede
 		};
 		const run = async (agentInstance?: string) => {
 			resetTrace();
-			const started = await pl.api<{ investigationId: string }>("/threads", {
+			const started = await pl.api<{ threadId: string }>("/threads", {
 				method: "POST",
 				body: {
 					subject: { kind: "none" },
@@ -117,7 +117,7 @@ it("isolated Claude runs and checks inherit the host endpoint, remove host crede
 				},
 			});
 			await eventually(
-				() => pl.investigation(started.investigationId),
+				() => pl.thread(started.threadId),
 				(result) => result.status === "completed",
 				"credential test run",
 				20_000,
@@ -205,7 +205,7 @@ it("launches the scripted OpenCode ACP agent with instance data, inherited confi
 			method: "POST",
 			body: { harness: "opencode", label: "OpenCode environment" },
 		});
-		const started = await pl.api<{ investigationId: string }>("/threads", {
+		const started = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: {
 				subject: { kind: "none" },
@@ -215,7 +215,7 @@ it("launches the scripted OpenCode ACP agent with instance data, inherited confi
 			},
 		});
 		const run = await eventually(
-			() => pl.investigation(started.investigationId),
+			() => pl.thread(started.threadId),
 			(result) => result.status === "completed",
 			"OpenCode credential test run",
 			20_000,

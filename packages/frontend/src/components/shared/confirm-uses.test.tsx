@@ -537,7 +537,7 @@ const USES: Use[] = [
 		mount: rewind({ mode: "restore", op: "op-1" }),
 		api: {
 			"threads.rewindRestorePreview": restorePreview,
-			"investigations.getChangesPatch": {
+			"threadRuns.getChangesPatch": {
 				state: "ok",
 				patch: "",
 				at: "absent",

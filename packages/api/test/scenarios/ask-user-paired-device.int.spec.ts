@@ -58,7 +58,7 @@ const said = async (threadId: string) =>
 
 const completed = (threadId: string) =>
 	eventually(
-		async () => (await pl.investigation(threadId)).status,
+		async () => (await pl.thread(threadId)).status,
 		(s) => s === "completed",
 		"the turn ends",
 		60_000,
@@ -110,7 +110,7 @@ describe("A paired device answers pl_ask_user (#1365)", () => {
 			60_000,
 		);
 		const askId = await ask(target);
-		expect((await pl.investigation(target)).status).toBe("running");
+		expect((await pl.thread(target)).status).toBe("running");
 
 		expect(PROMPT.length).toBeGreaterThan(500);
 		const pending = (await pendingFor(target)).find((a) => a.askId === askId);

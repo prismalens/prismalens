@@ -3,14 +3,14 @@
 
 import { Module } from "@nestjs/common";
 import { PrismaModule } from "../../core/prisma/prisma.module.js";
-import { InvestigationsModule } from "../investigations/investigations.module.js";
+import { ThreadRunsModule } from "../thread-runs/thread-runs.module.js";
 import { ThreadsModule } from "../threads/threads.module.js";
 import { AttentionController } from "./attention.controller.js";
 import { AttentionService } from "./attention.service.js";
 
 /** Read state, presence, the away view and what notifies (#1101 categories 3 and 4). */
 @Module({
-	imports: [PrismaModule, InvestigationsModule, ThreadsModule],
+	imports: [PrismaModule, ThreadRunsModule, ThreadsModule],
 	controllers: [AttentionController],
 	providers: [AttentionService],
 	exports: [AttentionService],

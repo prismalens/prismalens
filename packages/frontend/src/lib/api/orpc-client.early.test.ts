@@ -23,7 +23,7 @@ const fetchMock = vi.fn(async () => answer("ep1.30", "network"));
 /** The path the client asks for this read: the HTML's early response is keyed by it. */
 async function pathOf(): Promise<string> {
 	await new QueryClient().fetchQuery(
-		orpc.investigations.get.queryOptions({ input: { id: "x" } }),
+		orpc.threadRuns.get.queryOptions({ input: { id: "x" } }),
 	);
 	const [input] = fetchMock.mock.calls.at(-1) as unknown as [RequestInfo | URL];
 	const url = new URL(input instanceof Request ? input.url : String(input));
@@ -34,7 +34,7 @@ async function pathOf(): Promise<string> {
 async function readThrough(qc: QueryClient) {
 	const observer = new QueryObserver(
 		qc,
-		orpc.investigations.get.queryOptions({ input: { id: "x" } }),
+		orpc.threadRuns.get.queryOptions({ input: { id: "x" } }),
 	);
 	const stop = observer.subscribe(() => {});
 	await vi.waitFor(() => expect(observer.getCurrentResult().isSuccess).toBe(true));

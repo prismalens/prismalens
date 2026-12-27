@@ -5,8 +5,8 @@
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { TranscriptItem } from "@/lib/investigation-events";
 import type { SubagentView } from "@/lib/subagents";
+import type { TranscriptItem } from "@/lib/thread-events";
 import {
 	type ApiMap,
 	type ApiRequest,
@@ -24,9 +24,9 @@ const state = vi.hoisted(() => ({
 }));
 
 const api: ApiMap = {
-	"investigations.getChanges": { repos: [] },
-	"investigations.subagentEvents": { events: [], capped: false },
-	"investigations.cancelSubagent": ({ params }: ApiRequest) => {
+	"threadRuns.getChanges": { repos: [] },
+	"threadRuns.subagentEvents": { events: [], capped: false },
+	"threadRuns.cancelSubagent": ({ params }: ApiRequest) => {
 		state.cancelled.push(params);
 		if (state.refuse)
 			throw new Error("The agent does not let this sub-agent stop");
@@ -40,7 +40,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
 	useNavigate: () => vi.fn(),
 }));
 // The pane's steps render through the thread's own transcript; here, its prose is enough.
-vi.mock("@/components/investigation/Transcript", () => ({
+vi.mock("@/components/thread/Transcript", () => ({
 	Transcript: ({ items }: { items: TranscriptItem[] }) => (
 		<ol data-testid="pane-transcript">
 			{items.map((i) =>

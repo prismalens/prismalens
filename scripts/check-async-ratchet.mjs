@@ -65,6 +65,17 @@ export function ratchet({ allowlist, flagged, base, fix }) {
 	return errors;
 }
 
+/** `base` under the names its files have now, from `git diff --name-status`: a moved file is no new entry. */
+export function renamed(base, nameStatus) {
+	const to = new Map(
+		[...nameStatus.matchAll(/^R\d+\t([^\t\r\n]+)\t([^\t\r\n]+)/gm)].map((m) => [
+			m[1],
+			m[2],
+		]),
+	);
+	return base.map((f) => to.get(f) ?? f);
+}
+
 /** Files each rule flags across the scope, ignoring both allowlists. */
 function flaggedNow(lists) {
 	const cfg = join(ROOT, `.async-ratchet-${process.pid}.biome.json`);
@@ -126,7 +137,18 @@ function baseLists() {
 		);
 		return undefined;
 	}
-	return readLists(biome);
+	const moves = git(
+		"diff",
+		"-M",
+		"-l0",
+		"--diff-filter=R",
+		"--name-status",
+		base,
+	);
+	const lists = readLists(biome);
+	return Object.fromEntries(
+		Object.keys(RULES).map((k) => [k, renamed(lists[k], moves)]),
+	);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -2,7 +2,7 @@
 	"//": "WARN and ERROR records a stack's API may log during an E2E test (packages/frontend/e2e/server-warnings.ts, #1372).",
 	"allow": [
 		{
-			"match": "^pino: \\[DispatchService\\] Failed 1 investigation\\(s\\) left running by a previous process: [0-9a-f-]{36}$",
+			"match": "^pino: \\[DispatchService\\] Failed 1 thread\\(s\\) left running by a previous process: [0-9a-f-]{36}$",
 			"why": "the restart-reopen journey kills its stack's API mid-turn on purpose, and boot ends the cut job before it resumes the run",
 			"ref": "#1334"
 		},
@@ -12,12 +12,12 @@
 			"ref": "#1334"
 		},
 		{
-			"match": "^pino: \\[InvestigationProcessor\\] Turn start snapshot failed: AbortError: This operation was aborted$",
+			"match": "^pino: \\[ThreadProcessor\\] Turn start snapshot failed: AbortError: This operation was aborted$",
 			"why": "a basic journey stops a turn while its start snapshot is still running, and the stop aborts the snapshot (macOS built)",
 			"ref": "#1392"
 		},
 		{
-			"match": "^pino: \\[InvestigationProcessor\\] Turn (start|end) snapshot failed: GitSpawnError: git --no-replace-objects failed \\(exit 128\\)$",
+			"match": "^pino: \\[ThreadProcessor\\] Turn (start|end) snapshot failed: GitSpawnError: git --no-replace-objects failed \\(exit 128\\)$",
 			"why": "seen only on macOS basic journeys: git exits 128 during a turn snapshot, cause unconfirmed",
 			"ref": "#1392"
 		},
@@ -32,7 +32,7 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^pino: \\[(AttentionService|InvestigationProcessor)\\] (Attention scan failed|Could not record what the agent saw): PrismaClientKnownRequestError: (Invalid `prisma\\.\\w+\\.\\w+\\(\\)` invocation: )?Transaction API error: Unable to start a transaction in the given time\\.$",
+			"match": "^pino: \\[(AttentionService|ThreadProcessor)\\] (Attention scan failed|Could not record what the agent saw): PrismaClientKnownRequestError: (Invalid `prisma\\.\\w+\\.\\w+\\(\\)` invocation: )?Transaction API error: Unable to start a transaction in the given time\\.$",
 			"why": "SQLite write contention under a parallel run: a background write could not start its transaction in time (Windows basic journeys: attention scan, the agent's seen-context record)",
 			"ref": "#1392"
 		},
@@ -42,7 +42,7 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^pino: \\[(InvestigationProcessor\\] (No comparison recorded for repo: This operation was aborted|Failed to keep the harness session id)|InvestigationsService\\] Status write \"cancelled\" for investigation \\S+ skipped \\(missing, cancelled, or stop asked for\\))$",
+			"match": "^pino: \\[(ThreadProcessor\\] (No comparison recorded for repo: This operation was aborted|Failed to keep the harness session id)|ThreadRunsService\\] Status write \"cancelled\" for thread \\S+ skipped \\(missing, cancelled, or stop asked for\\))$",
 			"why": "the workspace reset cancels a running thread, and the cancel cuts its comparison and session write short (reset 1/2)",
 			"ref": "#1392"
 		},
@@ -57,17 +57,17 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^pino: \\[(PrismaInvestigationStore\\] Durable event flush failed for \\d+ event\\(s\\) of investigation \\S+, kept for the next flush: Invalid `prisma\\.investigationEvent\\.create\\(\\)` invocation: Null constraint violation on the fields: \\(`ordinal`\\)|DispatchService\\] Job \\S+ finished but its claim was already gone; the terminal write was refused)$",
-			"why": "a workspace reset deletes an investigation whose buffered events have not flushed yet: the reset waits for live jobs and runs in flight, but not for the event store's buffer, so the late flush finds no investigation (reset 1/2)",
+			"match": "^pino: \\[(PrismaThreadStore\\] Durable event flush failed for \\d+ event\\(s\\) of thread \\S+, kept for the next flush: Invalid `prisma\\.threadEvent\\.create\\(\\)` invocation: Null constraint violation on the fields: \\(`ordinal`\\)|DispatchService\\] Job \\S+ finished but its claim was already gone; the terminal write was refused)$",
+			"why": "a workspace reset deletes a thread whose buffered events have not flushed yet: the reset waits for live jobs and runs in flight, but not for the event store's buffer, so the late flush finds no thread (reset 1/2)",
 			"ref": "#1392"
 		},
 		{
-			"match": "^pino: \\[InvestigationsService\\] Result write for investigation \\S+ skipped \\(row not live, stop asked for, or report already written\\)$",
-			"why": "the E2E fixture cancels every run a test leaves live (steps/fixtures.ts); C10's investigation is cancelled while it writes its result, so the write is skipped (shard 3/8)",
+			"match": "^pino: \\[ThreadRunsService\\] Result write for thread \\S+ skipped \\(row not live, stop asked for, or report already written\\)$",
+			"why": "the E2E fixture cancels every run a test leaves live (steps/fixtures.ts); C10's thread is cancelled while it writes its result, so the write is skipped (shard 3/8)",
 			"ref": "#1392"
 		},
 		{
-			"match": "^pino: \\[InvestigationStreamController\\] Resumable stream for (\\S+) failed: Thread \\1 not found$",
+			"match": "^pino: \\[ThreadStreamController\\] Resumable stream for (\\S+) failed: Thread \\1 not found$",
 			"why": "the E2E fixture removes a test's rows while its page is still open, and the page's live stream reconnects to a thread that is gone (run-base, shard 6/8)",
 			"ref": "#1392"
 		}

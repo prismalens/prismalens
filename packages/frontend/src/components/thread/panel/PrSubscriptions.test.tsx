@@ -9,8 +9,8 @@ import {
 } from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { InboundRowView } from "@/components/investigation/transcript/InboundRow";
-import { PrSubscriptionNode } from "@/components/investigation/transcript/PrSubscriptionNode";
+import { InboundRowView } from "@/components/thread/transcript/InboundRow";
+import { PrSubscriptionNode } from "@/components/thread/transcript/PrSubscriptionNode";
 import { type RenderedApp, renderWithApp } from "@/test/render";
 import { PrSubscriptions } from "./PrSubscriptions";
 

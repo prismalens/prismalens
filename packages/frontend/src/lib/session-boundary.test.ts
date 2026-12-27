@@ -3,8 +3,8 @@
 
 import type { CanonicalEvent, SessionOpening } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
-import { itemEventKey } from "@/components/investigation/WindowedTranscript";
-import { deriveTranscript } from "./investigation-events";
+import { itemEventKey } from "@/components/thread/WindowedTranscript";
+import { deriveTranscript } from "./thread-events";
 import { sessionLine, sessionNotice } from "./session-boundary";
 
 const names = {

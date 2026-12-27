@@ -20,15 +20,15 @@ async function createCompletedThread(
 		},
 	});
 	expect(res.status(), await res.text()).toBe(200);
-	const { investigationId } = (await res.json()) as {
-		investigationId: string;
+	const { threadId } = (await res.json()) as {
+		threadId: string;
 	};
 	await waitFor(async () => {
-		const r = await page.request.get(`/api${threadPath(investigationId)}`);
+		const r = await page.request.get(`/api${threadPath(threadId)}`);
 		const body = (await r.json()) as { status: string };
 		return body.status === "completed" ? body : undefined;
 	}, "initial thread to complete");
-	return investigationId;
+	return threadId;
 }
 
 async function routeCutThread(

@@ -50,7 +50,7 @@ vi.mock("web-push", () => {
 });
 
 const { PrismaService } = await import("../../core/prisma/prisma.service.js");
-const { InvestigationsService } = await import("../investigations/investigations.service.js");
+const { ThreadRunsService } = await import("../thread-runs/thread-runs.service.js");
 const { PushService } = await import("./push.service.js");
 const { createPairingLink, prismaPairingStore, redeemPairingLink } = await import("@prismalens/auth");
 
@@ -58,12 +58,12 @@ const THREAD_TEXT = "checkout-db disk full on prod-eu";
 
 describe("PushService", () => {
 	let prisma: InstanceType<typeof PrismaService>;
-	let investigations: InstanceType<typeof InvestigationsService>;
+	let threadRuns: InstanceType<typeof ThreadRunsService>;
 	let deviceId: string;
 
-	async function run(status = "running", kind = "report") {
-		return prisma.investigation.create({
-			data: { status, kind, title: THREAD_TEXT },
+	async function run(status = "running") {
+		return prisma.thread.create({
+			data: { status, title: THREAD_TEXT },
 		});
 	}
 
@@ -102,7 +102,7 @@ describe("PushService", () => {
 		await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 		prisma = new PrismaService();
 		await prisma.$connect();
-		investigations = new InvestigationsService(prisma, {} as never);
+		threadRuns = new ThreadRunsService(prisma, {} as never);
 		const store = prismaPairingStore(prisma);
 		const link = await createPairingLink(store, { label: "phone" });
 		deviceId = (await redeemPairingLink(store, { token: link.token, name: "phone" })).device.id;
@@ -138,68 +138,60 @@ describe("PushService", () => {
 
 	it("writes a run_failed outbox row with the failure, and none when the write is refused", async () => {
 		const failing = await run();
-		await investigations.updateStatusInternal(failing.id, "failed", undefined, "boom");
-		expect(await prisma.pushOutbox.findMany({ where: { investigationId: failing.id } })).toMatchObject([
+		await threadRuns.updateStatusInternal(failing.id, "failed", undefined, "boom");
+		expect(await prisma.pushOutbox.findMany({ where: { threadId: failing.id } })).toMatchObject([
 			{ kind: "run_failed", deliveredAt: null },
 		]);
 
 		const cancelled = await run("cancelled");
-		expect(await investigations.updateStatusInternal(cancelled.id, "failed")).toBeNull();
-		expect(await prisma.pushOutbox.count({ where: { investigationId: cancelled.id } })).toBe(0);
+		expect(await threadRuns.updateStatusInternal(cancelled.id, "failed")).toBeNull();
+		expect(await prisma.pushOutbox.count({ where: { threadId: cancelled.id } })).toBe(0);
 	});
 
 	it("owes one push for a failure, however often the failed write repeats", async () => {
 		const inv = await run();
-		await investigations.updateStatusInternal(inv.id, "failed", undefined, "first");
-		await investigations.updateStatusInternal(inv.id, "failed", undefined, "again");
-		expect(await prisma.pushOutbox.count({ where: { investigationId: inv.id } })).toBe(1);
+		await threadRuns.updateStatusInternal(inv.id, "failed", undefined, "first");
+		await threadRuns.updateStatusInternal(inv.id, "failed", undefined, "again");
+		expect(await prisma.pushOutbox.count({ where: { threadId: inv.id } })).toBe(1);
 	});
 
 	it("keeps a row pending while a push service errors, and settles it once the send lands", async () => {
 		const push = new PushService(prisma);
 		await subscribe(push);
 		const inv = await run();
-		await investigations.updateStatusInternal(inv.id, "failed");
+		await threadRuns.updateStatusInternal(inv.id, "failed");
 		sent.fail = { statusCode: 503 };
 		await push.flush();
-		const pending = await prisma.pushOutbox.findFirstOrThrow({ where: { investigationId: inv.id } });
+		const pending = await prisma.pushOutbox.findFirstOrThrow({ where: { threadId: inv.id } });
 		expect(pending).toMatchObject({ deliveredAt: null, attempts: 1 });
 
 		sent.fail = null;
 		await prisma.pushOutbox.update({ where: { id: pending.id }, data: { createdAt: new Date(Date.now() - 60_000) } });
 		await push.flush();
 		expect(sent.calls).toHaveLength(1);
-		expect((await prisma.pushOutbox.findFirstOrThrow({ where: { investigationId: inv.id } })).deliveredAt).not.toBeNull();
+		expect((await prisma.pushOutbox.findFirstOrThrow({ where: { threadId: inv.id } })).deliveredAt).not.toBeNull();
 	});
 
-	it("writes finding_ready with a completed report, and none for a chat's answer", async () => {
-		const inv = await run();
-		await investigations.writeResultWithRelations(inv.id, {
-			status: "completed",
-			summary: "s",
-		} as never);
-		expect(await prisma.pushOutbox.findMany({ where: { investigationId: inv.id } })).toMatchObject([
-			{ kind: "finding_ready" },
-		]);
+	it("owes no push for a completed run, and run_failed for a failed one", async () => {
+		const done = await run();
+		await threadRuns.writeResultWithRelations(done.id, { status: "completed", summary: "s" } as never);
+		expect(await prisma.pushOutbox.count({ where: { threadId: done.id } })).toBe(0);
 
-		const chat = await run("running", "chat");
-		await investigations.writeResultWithRelations(chat.id, {
-			status: "completed",
-			summary: "s",
-		} as never);
-		expect(await prisma.pushOutbox.count({ where: { investigationId: chat.id } })).toBe(0);
+		const failed = await run();
+		await threadRuns.writeResultWithRelations(failed.id, { status: "failed", error: "agent crashed" } as never);
+		expect(await prisma.pushOutbox.findMany({ where: { threadId: failed.id } })).toMatchObject([{ kind: "run_failed" }]);
 	});
 
 	it("owes a push per waiting ask and per refused one; a duplicate event's transaction rolls its outbox row back", async () => {
 		const inv = await run();
 		const askId = randomUUID();
 		const refused = randomUUID();
-		await investigations.appendEvents(inv.id, [askEvent(askId, 1), answerEvent(refused, 2, "unattended")]);
-		const replay = await investigations.appendEvents(inv.id, [askEvent(askId, 1)]);
+		await threadRuns.appendEvents(inv.id, [askEvent(askId, 1), answerEvent(refused, 2, "unattended")]);
+		const replay = await threadRuns.appendEvents(inv.id, [askEvent(askId, 1)]);
 
 		expect(replay.duplicates).toBe(1);
 		const rows = await prisma.pushOutbox.findMany({
-			where: { investigationId: inv.id },
+			where: { threadId: inv.id },
 			orderBy: { createdAt: "asc" },
 		});
 		expect(rows.map((r) => [r.kind, r.askId])).toEqual([
@@ -212,16 +204,16 @@ describe("PushService", () => {
 		const push = new PushService(prisma);
 		await subscribe(push);
 		const first = await run();
-		await investigations.updateStatusInternal(first.id, "failed");
+		await threadRuns.updateStatusInternal(first.id, "failed");
 		const second = await run();
-		await investigations.updateStatusInternal(second.id, "failed");
-		const gone = await prisma.pushOutbox.findFirstOrThrow({ where: { investigationId: first.id } });
+		await threadRuns.updateStatusInternal(second.id, "failed");
+		const gone = await prisma.pushOutbox.findFirstOrThrow({ where: { threadId: first.id } });
 		// The thread is deleted mid-send, and its outbox row goes with it.
 		sent.during = async (payload) => {
 			if (JSON.parse(payload).id === gone.id) await prisma.pushOutbox.delete({ where: { id: gone.id } });
 		};
 		await expect(push.flush()).resolves.toBe(1);
-		const kept = await prisma.pushOutbox.findFirstOrThrow({ where: { investigationId: second.id } });
+		const kept = await prisma.pushOutbox.findFirstOrThrow({ where: { threadId: second.id } });
 		expect([sent.calls.length, kept.attempts, kept.deliveredAt === null]).toEqual([2, 1, false]);
 	});
 
@@ -229,14 +221,14 @@ describe("PushService", () => {
 		const before = new PushService(prisma);
 		await subscribe(before);
 		const inv = await run();
-		await investigations.updateStatusInternal(inv.id, "failed", undefined, "boom");
+		await threadRuns.updateStatusInternal(inv.id, "failed", undefined, "boom");
 		// The process died before its tick: a new service boots.
 		const after = new PushService(prisma);
 		await after.onApplicationBootstrap();
 		after.onApplicationShutdown();
 
 		expect(sent.calls).toHaveLength(1);
-		expect((await prisma.pushOutbox.findFirstOrThrow({ where: { investigationId: inv.id } })).deliveredAt).not.toBeNull();
+		expect((await prisma.pushOutbox.findFirstOrThrow({ where: { threadId: inv.id } })).deliveredAt).not.toBeNull();
 		await after.flush();
 		expect(sent.calls).toHaveLength(1);
 		expect((await prisma.pushSubscription.findFirstOrThrow()).lastDeliveryAt).not.toBeNull();
@@ -247,15 +239,15 @@ describe("PushService", () => {
 		await subscribe(push);
 		const inv = await run();
 		const askId = randomUUID();
-		await investigations.appendEvents(inv.id, [askEvent(askId, 1)]);
+		await threadRuns.appendEvents(inv.id, [askEvent(askId, 1)]);
 		await push.flush();
 
 		const [call] = sent.calls;
 		expect(call?.payload).not.toContain(THREAD_TEXT);
 		expect(call?.payload).not.toContain("rm -rf");
 		const payload = JSON.parse(call?.payload ?? "{}");
-		expect(Object.keys(payload).sort()).toEqual(["askId", "id", "investigationId", "kind"]);
-		expect(payload).toMatchObject({ kind: "ask_waiting", investigationId: inv.id, askId });
+		expect(Object.keys(payload).sort()).toEqual(["askId", "id", "kind", "threadId"]);
+		expect(payload).toMatchObject({ kind: "ask_waiting", threadId: inv.id, askId });
 		// The words come from this instance when the device asks, with fixed privacy-safe copy.
 		const words = await push.notification(payload.id);
 		expect(words.title).toBe("PrismaLens");
@@ -266,13 +258,13 @@ describe("PushService", () => {
 	});
 
 	it.each([
-		["finding_ready", null, ""],
+		["run_failed", null, ""],
 		["ask_waiting", "ask + next", "?ask=ask%20%2B%20next"],
 	])("links a plain run's %s push to its thread", async (kind, askId, suffix) => {
 		const push = new PushService(prisma);
-		const inv = await prisma.investigation.create({ data: { status: "running" } });
+		const inv = await prisma.thread.create({ data: { status: "running" } });
 		const row = await prisma.pushOutbox.create({
-			data: { kind, investigationId: inv.id, askId },
+			data: { kind, threadId: inv.id, askId },
 		});
 		expect((await push.notification(row.id)).url).toBe(
 			`/threads/${inv.id}${suffix}`,
@@ -282,7 +274,6 @@ describe("PushService", () => {
 	it.each([
 		["ask_waiting", "A thread needs your answer."],
 		["ask_refused", "A thread needs approval."],
-		["finding_ready", "A thread finished."],
 		["run_failed", "A thread failed."],
 	] as const)(
 		"words %s for a run with fixed privacy-safe copy and links its thread and any ask",
@@ -293,10 +284,10 @@ describe("PushService", () => {
 			if (askId) {
 				const event =
 					kind === "ask_waiting" ? askEvent(askId, 1) : answerEvent(askId, 1, "unattended");
-				await investigations.appendEvents(inv.id, [event]);
+				await threadRuns.appendEvents(inv.id, [event]);
 			}
 			const row = await prisma.pushOutbox.create({
-				data: { kind, investigationId: inv.id, askId },
+				data: { kind, threadId: inv.id, askId },
 			});
 			const words = await push.notification(row.id);
 			expect(words).toMatchObject({
@@ -314,14 +305,13 @@ describe("PushService", () => {
 	it.each([
 		["ask_waiting", randomUUID(), "A thread needs your answer."],
 		["ask_refused", randomUUID(), "A thread needs approval."],
-		["finding_ready", null, "A thread finished."],
 		["run_failed", null, "A thread failed."],
 	] as const)(
 		"words %s for a run that was deleted with fixed copy and root url",
 		async (kind, askId, expectedBody) => {
 			const push = new PushService(prisma);
 			const row = await prisma.pushOutbox.create({
-				data: { kind, investigationId: randomUUID(), askId },
+				data: { kind, threadId: randomUUID(), askId },
 			});
 			expect(await push.notification(row.id)).toMatchObject({
 				title: "PrismaLens",
@@ -342,11 +332,11 @@ describe("PushService", () => {
 				bindingsHash: "h",
 			},
 		});
-		const inv = await prisma.investigation.create({
+		const inv = await prisma.thread.create({
 			data: { scheduleId: schedule.id, status: "running", title: "Disk pressure sweep" },
 		});
-		await investigations.updateStatusInternal(inv.id, "failed");
-		const row = await prisma.pushOutbox.findFirstOrThrow({ where: { investigationId: inv.id } });
+		await threadRuns.updateStatusInternal(inv.id, "failed");
+		const row = await prisma.pushOutbox.findFirstOrThrow({ where: { threadId: inv.id } });
 		const words = await push.notification(row.id);
 		expect(words).toMatchObject({
 			title: "PrismaLens",
@@ -370,10 +360,10 @@ describe("PushService", () => {
 
 		sent.fail = null;
 		const inv = await run();
-		await investigations.updateStatusInternal(inv.id, "failed");
+		await threadRuns.updateStatusInternal(inv.id, "failed");
 		await push.flush();
 		expect(sent.calls).toHaveLength(0);
-		expect((await prisma.pushOutbox.findFirstOrThrow({ where: { investigationId: inv.id } })).deliveredAt).not.toBeNull();
+		expect((await prisma.pushOutbox.findFirstOrThrow({ where: { threadId: inv.id } })).deliveredAt).not.toBeNull();
 
 		// Turning push on again clears it.
 		expect((await subscribe(push)).state).toBe("active");
@@ -383,7 +373,7 @@ describe("PushService", () => {
 		const push = new PushService(prisma);
 		const inv = await run();
 		const [answered, timedOut, refused, waiting, stopped] = Array.from({ length: 5 }, () => randomUUID());
-		await investigations.appendEvents(inv.id, [
+		await threadRuns.appendEvents(inv.id, [
 			askEvent(answered, 1),
 			answerEvent(answered, 2, "approved"),
 			askEvent(timedOut, 3),
@@ -403,7 +393,7 @@ describe("PushService", () => {
 		expect(await state(randomUUID())).toBe("unknown");
 		expect((await push.askState(inv.id, refused)).title).toBe("rm -rf /var/lib/postgres");
 
-		await prisma.investigation.update({ where: { id: inv.id }, data: { status: "completed" } });
+		await prisma.thread.update({ where: { id: inv.id }, data: { status: "completed" } });
 		expect(await state(waiting)).toBe("run_ended");
 	});
 
@@ -418,10 +408,10 @@ describe("PushService", () => {
 		});
 
 		const inv = await run();
-		await investigations.updateStatusInternal(inv.id, "failed", undefined, "boom");
+		await threadRuns.updateStatusInternal(inv.id, "failed", undefined, "boom");
 		await push.flush();
 		expect(sent.calls).toHaveLength(0);
-		expect((await prisma.pushOutbox.findFirstOrThrow({ where: { investigationId: inv.id } })).deliveredAt).not.toBeNull();
+		expect((await prisma.pushOutbox.findFirstOrThrow({ where: { threadId: inv.id } })).deliveredAt).not.toBeNull();
 
 		// Re-enabling threads must not replay already-settled rows.
 		await setAttentionPrefs({
@@ -456,10 +446,10 @@ describe("PushService", () => {
 		});
 
 		const inv = await run();
-		await investigations.updateStatusInternal(inv.id, "failed", undefined, "boom");
+		await threadRuns.updateStatusInternal(inv.id, "failed", undefined, "boom");
 		await push.flush();
 		expect(sent.calls).toHaveLength(0);
-		expect((await prisma.pushOutbox.findFirstOrThrow({ where: { investigationId: inv.id } })).deliveredAt).not.toBeNull();
+		expect((await prisma.pushOutbox.findFirstOrThrow({ where: { threadId: inv.id } })).deliveredAt).not.toBeNull();
 
 		await setAttentionPrefs({
 			mode: "notifications",
@@ -482,17 +472,17 @@ describe("PushService", () => {
 		});
 
 		const askInv = await run();
-		await investigations.appendEvents(askInv.id, [askEvent(randomUUID(), 1)]);
+		await threadRuns.appendEvents(askInv.id, [askEvent(randomUUID(), 1)]);
 		const failInv = await run();
-		await investigations.updateStatusInternal(failInv.id, "failed", undefined, "boom");
+		await threadRuns.updateStatusInternal(failInv.id, "failed", undefined, "boom");
 		await push.flush();
 
 		expect(sent.calls).toHaveLength(1);
 		expect(JSON.parse(sent.calls[0]?.payload ?? "{}")).toMatchObject({
 			kind: "run_failed",
-			investigationId: failInv.id,
+			threadId: failInv.id,
 		});
-		expect((await prisma.pushOutbox.findFirstOrThrow({ where: { investigationId: askInv.id } })).deliveredAt).not.toBeNull();
+		expect((await prisma.pushOutbox.findFirstOrThrow({ where: { threadId: askInv.id } })).deliveredAt).not.toBeNull();
 
 		await setAttentionPrefs({
 			mode: "notifications",

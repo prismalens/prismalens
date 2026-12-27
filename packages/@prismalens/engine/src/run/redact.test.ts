@@ -18,9 +18,9 @@ const echoed = (text: string) =>
 		toolCalls: [{ toolCallId: "c1", name: "shell", args: { command: `echo ${TOKEN}` } }],
 	}) as unknown as CanonicalEvent;
 
-vi.mock("./investigate.js", () => ({
+vi.mock("./run-thread.js", () => ({
 	isCancelledError: () => false,
-	async *runInvestigation() {
+	async *runThread() {
 		yield echoed(`token is ${TOKEN} and bearer ${BEARER}`);
 	},
 }));
@@ -61,7 +61,6 @@ describe("the run's own credentials never reach its events (#1020, CP4 OBJ-015)"
 				runId: "11111111-1111-4111-8111-111111111111",
 				gateway: { token: BEARER },
 				hostEnv: { GH_TOKEN: TOKEN },
-				kind: "chat",
 			} as never,
 			{
 				sink,

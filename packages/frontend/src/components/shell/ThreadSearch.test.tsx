@@ -14,9 +14,9 @@ const h = vi.hoisted(() => ({
 	navigate: vi.fn(),
 	repoArgs: [] as Array<Record<string, unknown>>,
 	threads: [
-		{ id: "t1", title: "Why the pool", kind: "chat" },
-		{ id: "t2", title: "Checkout down", kind: "report" },
-	] as Array<{ id: string; title: string; kind: string }>,
+		{ id: "t1", title: "Why the pool" },
+		{ id: "t2", title: "Checkout down" },
+	] as Array<{ id: string; title: string }>,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -366,7 +366,7 @@ describe("the palette's type tabs and keys (#1101 category 19)", () => {
 });
 
 describe("the palette's type tabs on a fresh workspace (#1239)", () => {
-	it("hides Incidents until one exists, and Tab walks the rendered tabs only", async () => {
+	it("Tab walks the rendered tabs only", async () => {
 		const { ThreadSearch } = await import("./SearchHost");
 		await act(async () =>
 			root.render(<ThreadSearch open onOpenChange={() => {}} />),

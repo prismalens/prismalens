@@ -42,7 +42,7 @@ export const Route = createFileRoute("/_authenticated/threads/$id")({
 				() => {},
 			);
 		void context.queryClient.prefetchQuery(
-			orpc.investigations.get.queryOptions({ input: { id: params.id } }),
+			orpc.threadRuns.get.queryOptions({ input: { id: params.id } }),
 		);
 		prefetchWindow(params.id, threadLanding(params.id));
 		if (deps.changes)

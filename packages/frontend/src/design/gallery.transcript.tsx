@@ -9,17 +9,6 @@ import {
 	type SessionOpening,
 } from "@prismalens/contracts";
 import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
-import { Transcript } from "@/components/investigation/Transcript";
-import { TurnEnd, TurnVerdict } from "@/components/investigation/TurnEnd";
-import { CompactionDivider } from "@/components/investigation/transcript/CompactionDivider";
-import { InboundRowView } from "@/components/investigation/transcript/InboundRow";
-import { TranscriptNode } from "@/components/investigation/transcript/registry";
-import {
-	ThreadMessageCard,
-	ThreadStartedCard,
-	ThreadsStoppedCard,
-} from "@/components/investigation/transcript/ThreadCards";
-import { RemoteFoldToggle } from "@/components/investigation/WindowedTranscript";
 import { ArtifactCard } from "@/components/run/ArtifactCard";
 import type { RunStep } from "@/components/run/run-steps";
 import { StepCard } from "@/components/run/StepCard";
@@ -30,17 +19,28 @@ import {
 	ContextMeter,
 	ContextTable,
 } from "@/components/thread/session/ContextMeter";
+import { Transcript } from "@/components/thread/Transcript";
+import { TurnEnd, TurnVerdict } from "@/components/thread/TurnEnd";
+import { CompactionDivider } from "@/components/thread/transcript/CompactionDivider";
+import { InboundRowView } from "@/components/thread/transcript/InboundRow";
+import { TranscriptNode } from "@/components/thread/transcript/registry";
+import {
+	ThreadMessageCard,
+	ThreadStartedCard,
+	ThreadsStoppedCard,
+} from "@/components/thread/transcript/ThreadCards";
+import { RemoteFoldToggle } from "@/components/thread/WindowedTranscript";
 import { agentName } from "@/components/usage/usage-math";
 import { contextBreakdown } from "@/lib/context-breakdown";
 import { handoffRecord } from "@/lib/handoff-line";
 import type { InboundRow } from "@/lib/inbound-rows";
+import { sessionLine } from "@/lib/session-boundary";
+import type { SubagentView } from "@/lib/subagents";
 import {
 	sessionConfigLine,
 	type TranscriptItem,
 	type TurnInputRef,
-} from "@/lib/investigation-events";
-import { sessionLine } from "@/lib/session-boundary";
-import type { SubagentView } from "@/lib/subagents";
+} from "@/lib/thread-events";
 import { turnSummary } from "@/lib/turn-summary";
 import { cn } from "@/lib/utils";
 import type { GallerySection } from "./gallery";
@@ -543,11 +543,6 @@ const OPERATOR_STATES = [
 		id: "message-started",
 		title: "Delivery: started",
 		state: "started",
-	},
-	{
-		id: "message-resumed",
-		title: "Delivery: resumed",
-		state: "resumed",
 	},
 	{
 		id: "message-asked",
@@ -1443,18 +1438,6 @@ export const transcriptGallery: GallerySection[] = [
 					)}
 					{shot(
 						{
-							id: "run-end-failed-hint",
-							title: "Failed, with what the box can do next",
-						},
-						[
-							end("hint", {
-								error: "Segmentation fault in worker 3",
-								hint: "Send a message to try again.",
-							}),
-						],
-					)}
-					{shot(
-						{
 							id: "run-end-blocked",
 							title: "The header's Blocked word on the last end",
 						},
@@ -1521,20 +1504,16 @@ export const transcriptGallery: GallerySection[] = [
 	{
 		id: "operator-states",
 		title:
-			"Your message in each delivery state, a starter's brief, clamps and a time break",
+			"Your message in each delivery state, a starter's message, clamps and a time break",
 		render: () => (
 			<div className={GRID}>
 				{OPERATOR_STATES.map(({ state, ...stage }) =>
-					shot(
-						stage,
-						[
-							op(state === "queued" ? "queued-1" : state, {
-								state,
-								mode: state === "sent_now" ? "now" : "queue",
-							}),
-						],
-						{ chat: state !== "started" },
-					),
+					shot(stage, [
+						op(state === "queued" ? "queued-1" : state, {
+							state,
+							mode: state === "sent_now" ? "now" : "queue",
+						}),
+					]),
 				)}
 				{shot(
 					{ id: "message-waiting-limit", title: "Queued behind a usage limit" },
@@ -1543,13 +1522,12 @@ export const transcriptGallery: GallerySection[] = [
 				{shot(
 					{
 						id: "message-brief-from-thread",
-						title: "A brief another thread wrote, its name linked",
+						title: "A message another thread wrote, its name linked",
 					},
 					[op("brief", { state: "started" })],
 					{
 						briefBy: "Pool size review",
 						briefFrom: "22222222-2222-4222-8222-222222222222",
-						runName: "Run 2",
 					},
 				)}
 				{shot(
@@ -2081,34 +2059,6 @@ export const transcriptGallery: GallerySection[] = [
 						/>
 					</ul>
 				</Stage>
-			</div>
-		),
-	},
-	{
-		id: "prose-draft",
-		title: "A report draft under the agent's words, and its lines",
-		render: () => (
-			<div className={GRID}>
-				{shot(
-					{
-						id: "prose-report-draft",
-						title: "The draft as the agent wrote it, folded",
-					},
-					[
-						{
-							kind: "prose",
-							key: "draft",
-							text: "Here is the report.",
-							draft:
-								'{"title":"Dropped index slows /orders","summary":"Migration 0041 dropped orders_created_at."}',
-						},
-					],
-					{ h: "h-[160px]" },
-				)}
-				{shot({ id: "report-draft-lines", title: "Drafted, and cut off" }, [
-					{ kind: "line", key: "rd-1", text: "Report drafted" },
-					{ kind: "line", key: "rd-2", text: "Report draft cut off" },
-				])}
 			</div>
 		),
 	},

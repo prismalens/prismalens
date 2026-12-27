@@ -10,11 +10,11 @@ import {
 } from "@tanstack/react-router";
 import { act, type ReactNode } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { Transcript } from "@/components/investigation/Transcript";
 import { deriveSteps } from "@/components/run/run-steps";
+import { Transcript } from "@/components/thread/Transcript";
 import { runAppCommand } from "@/lib/app-commands";
-import { deriveTranscript } from "@/lib/investigation-events";
 import type { SubagentView } from "@/lib/subagents";
+import { deriveTranscript } from "@/lib/thread-events";
 import { renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
 import { SubagentPane } from "./SubagentPane";
@@ -152,7 +152,7 @@ async function draw(shown = events, stored?: CanonicalEvent[]) {
 		{
 			api: {
 				...(stored && {
-					"investigations.subagentEvents": { events: stored, capped: false },
+					"threadRuns.subagentEvents": { events: stored, capped: false },
 				}),
 				"threads.resolveLinks": {
 					targets: [{ type: "url", href: "https://example.com/pool" }],

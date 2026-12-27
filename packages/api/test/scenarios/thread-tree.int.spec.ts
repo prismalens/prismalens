@@ -23,8 +23,8 @@ const pl = new ScenarioApp({ mcp: true });
 const finished = (s: string) => ["completed", "failed", "cancelled"].includes(s);
 
 async function eventsOf(id: string): Promise<CanonicalEvent[]> {
-	const rows = await (await pl.prisma()).investigationEvent.findMany({
-		where: { investigationId: id },
+	const rows = await (await pl.prisma()).threadEvent.findMany({
+		where: { threadId: id },
 		orderBy: [{ seq: "asc" }, { branchId: "asc" }],
 	});
 	return rows.map((r) => JSON.parse(r.event) as CanonicalEvent);
@@ -46,11 +46,11 @@ const heard = async (id: string) =>
 async function reportsTo(id: string) {
 	const db = await pl.prisma();
 	const run = { id: true, status: true, error: true, lastTurnOutcome: true, cutCause: true, stopRequestedAt: true } as const;
-	const job = (of: string) => db.job.findUnique({ where: { investigationId: of }, select: { status: true, attempts: true, lastError: true } });
-	const started = await db.investigation.findMany({ where: { parentId: id }, select: run });
+	const job = (of: string) => db.job.findUnique({ where: { threadId: of }, select: { status: true, attempts: true, lastError: true } });
+	const started = await db.thread.findMany({ where: { parentId: id }, select: run });
 	return {
 		heard: await heard(id),
-		starter: { ...(await db.investigation.findUnique({ where: { id }, select: run })), job: await job(id) },
+		starter: { ...(await db.thread.findUnique({ where: { id }, select: run })), job: await job(id) },
 		messages: await db.threadMessage.findMany({ where: { toId: id }, select: { id: true, fromId: true, state: true, createdAt: true, deliveredAt: true } }),
 		started: await Promise.all(
 			started.map(async (t) => ({ ...t, job: await job(t.id), said: (await eventsOf(t.id)).flatMap((e) => (e.kind === "agent_step" ? [e.text] : [])) })),
@@ -63,11 +63,11 @@ let root = "";
 beforeAll(async () => {
 	await pl.boot();
 	await setTree("allow");
-	const started = await pl.api<{ investigationId: string }>("/threads", {
+	const started = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: { subject: { kind: "none" }, text: "fake-session:tree-parent Why is the db pool exhausted?" },
 	});
-	root = started.investigationId;
+	root = started.threadId;
 	// Both started threads report back, and the starter reopens for each message.
 	await eventually(
 		() => reportsTo(root),
@@ -157,7 +157,7 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 	it("Then the started threads inherit the starter's no-subject, and a linked thread's tools reach its links", async () => {
 		const links = await pl.api<ThreadLinks>(`/threads/${root}/links`);
 		const child = links.started[0]?.id as string;
-		const row = await (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id: child } });
+		const row = await (await pl.prisma()).thread.findUniqueOrThrow({ where: { id: child } });
 		expect(row).toMatchObject({ parentId: root, rootId: root, depth: 1, role: null, repositoryId: null });
 		const g = await pl.gateway();
 		const view = runView(servedTo(g.tools, { subject: "none", tree: true }), { search: true });
@@ -187,13 +187,13 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 
 	it("Given two threads messaging in a loop, Then the pair cap holds the rest unread, wakes nothing, and both show it", async () => {
 		await setTree("allow", 4);
-		const { investigationId: looper } = await pl.api<{ investigationId: string }>("/threads", {
+		const { threadId: looper } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: { subject: { kind: "none" }, text: "fake-session:message-loop Check the cache" },
 		});
 		const db = await pl.prisma();
 		const peer = await eventually(
-			() => db.investigation.findFirst({ where: { parentId: looper } }),
+			() => db.thread.findFirst({ where: { parentId: looper } }),
 			(p) => !!p,
 			"the peer to start",
 			30_000,
@@ -214,7 +214,7 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 		expect(await eventually(() => directions(first?.toId as string), (d) => d.includes("received"), "the receiver's held notice", 10_000)).toContain("received");
 		// Nothing more is delivered once both have gone quiet.
 		await eventually(
-			async () => [(await pl.investigation(looper)).status, (await pl.investigation(peer?.id as string)).status],
+			async () => [(await pl.thread(looper)).status, (await pl.thread(peer?.id as string)).status],
 			(s) => s.every(finished),
 			"both to go quiet",
 			60_000,
@@ -239,7 +239,7 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 		expect(pl.resolve(ASKS_PORT)).toBeDefined();
 		await setTree("ask");
 		const hold = `tree-ask-${randomUUID()}`;
-		const { investigationId: asker } = await pl.api<{ investigationId: string }>("/threads", {
+		const { threadId: asker } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: { subject: { kind: "none" }, text: `fake-session:tree-ask ${hold}` },
 		});
@@ -277,7 +277,7 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 			30_000,
 		);
 		const made = JSON.parse(done.result as string).id as string;
-		expect((await db.investigation.findUniqueOrThrow({ where: { id: made } })).parentId).toBe(asker);
+		expect((await db.thread.findUniqueOrThrow({ where: { id: made } })).parentId).toBe(asker);
 		// The ended caller is reopened with the outcome.
 		await eventually(
 			() => eventsOf(asker),
@@ -299,7 +299,7 @@ describe("A report its receiver's turn ended without reading", () => {
 	it("Given a starter whose turn fails with a report queued, Then the starter is reopened and reads that report once", async () => {
 		await setTree("allow");
 		const hold = `unread-${randomUUID()}`;
-		const { investigationId: starter } = await pl.api<{ investigationId: string }>("/threads", {
+		const { threadId: starter } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: { subject: { kind: "none" }, text: `fake-session:report-unread ${hold}` },
 		});
@@ -311,8 +311,8 @@ describe("A report its receiver's turn ended without reading", () => {
 			60_000,
 		);
 		const reporter = (
-			await db.investigation.create({
-				data: { kind: "chat", status: "completed", title: "Check the queue", harness: "claude-code", lastTurnOutcome: "answered", parentId: starter },
+			await db.thread.create({
+				data: { status: "completed", title: "Check the queue", harness: "claude-code", lastTurnOutcome: "answered", parentId: starter },
 			})
 		).id;
 		const call = await toolClient(pl, reporter);
@@ -351,8 +351,8 @@ describe("Two calls that arrive together at one below a cap", () => {
 
 	async function thread(title: string, data: { parentId?: string; status?: string } = {}) {
 		return (
-			await (await pl.prisma()).investigation.create({
-				data: { kind: "chat", status: "completed", title, harness: "claude-code", lastTurnOutcome: "answered", ...data },
+			await (await pl.prisma()).thread.create({
+				data: { status: "completed", title, harness: "claude-code", lastTurnOutcome: "answered", ...data },
 			})
 		).id;
 	}
@@ -373,7 +373,7 @@ describe("Two calls that arrive together at one below a cap", () => {
 	async function usedToday() {
 		const db = await pl.prisma();
 		const since = new Date(Date.now() - 24 * 60 * 60_000);
-		const starts = await db.investigation.count({
+		const starts = await db.thread.count({
 			where: { parentId: { not: null }, createdAt: { gte: since }, OR: [{ role: null }, { role: { notIn: ["fork", "side_question"] } }] },
 		});
 		const messages = await db.threadMessage.count({ where: { createdAt: { gte: since }, state: { not: "held" }, type: "message" } });
@@ -418,8 +418,8 @@ describe("Two calls that arrive together at one below a cap", () => {
 	/** A started thread holds the start's title, its first letter raised, and its job the brief after the line naming its starter. */
 	async function expectStarted(id: string, parentId: string, title: string) {
 		const db = await pl.prisma();
-		expect(await db.investigation.findUniqueOrThrow({ where: { id }, select: { title: true, parentId: true } })).toEqual({ title, parentId });
-		const job = JSON.parse((await db.job.findUniqueOrThrow({ where: { investigationId: id } })).payload) as { chat: { text: string } };
+		expect(await db.thread.findUniqueOrThrow({ where: { id }, select: { title: true, parentId: true } })).toEqual({ title, parentId });
+		const job = JSON.parse((await db.job.findUniqueOrThrow({ where: { threadId: id } })).payload) as { chat: { text: string } };
 		expect(job.chat.text.split("\n\n")[1]).toBe("Check the cache settings for this service.");
 	}
 
@@ -453,7 +453,7 @@ describe("Two calls that arrive together at one below a cap", () => {
 		const limit = await oneTurnLeft();
 		// The overlap, made certain: the start, already past its cap check, reads its subject and goes on to
 		// write its thread only once the send has answered (or after 2 s, when the send waits for the start).
-		const delegate = (await pl.prisma()).investigation;
+		const delegate = (await pl.prisma()).thread;
 		const { findUniqueOrThrow } = delegate;
 		let release = () => {};
 		const sent = new Promise<void>((resolve) => {
@@ -488,7 +488,7 @@ describe("Two calls that arrive together at one below a cap", () => {
 		expect(answers[0]?.isError).toBe(true);
 		expect(await stored(from)).toEqual([asStored(a, "day-send", "queued")]);
 		// Only its two receivers: the refused start left no thread behind.
-		expect(await (await pl.prisma()).investigation.count({ where: { parentId: from } })).toBe(2);
+		expect(await (await pl.prisma()).thread.count({ where: { parentId: from } })).toBe(2);
 		expect(await usedToday()).toBe(limit);
 	});
 
@@ -545,7 +545,7 @@ describe("Two calls that arrive together at one below a cap", () => {
 				next: "Wait for one to finish or cancel one; the cap is Settings → Agent-started threads → At once per starter.",
 			},
 		]);
-		expect(await (await pl.prisma()).investigation.count({ where: { parentId: from } })).toBe(2);
+		expect(await (await pl.prisma()).thread.count({ where: { parentId: from } })).toBe(2);
 		await expectStarted(admitted[0]?.value.id as string, from, answers[0]?.isError ? "Child-2" : "Child-1");
 	});
 });
@@ -556,7 +556,7 @@ describe("Reading a thread's sub-agents a page at a time", () => {
 	const pad = (i: number) => `p${String(i).padStart(2, "0")}`;
 
 	const row = (sessionId: string, at: number, parentSessionId: string | null) => ({
-		investigationId: root,
+		threadId: root,
 		sessionId,
 		parentSessionId,
 		title: sessionId,

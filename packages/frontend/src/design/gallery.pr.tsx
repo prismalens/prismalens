@@ -12,7 +12,6 @@ import {
 	prHostTerms,
 	type Schedule,
 } from "@prismalens/contracts";
-import { PrStatusNode } from "@/components/investigation/transcript/PrStatusNode";
 import { ListGrid } from "@/components/kit/ListCard";
 import { ScheduleRow } from "@/components/schedules/SchedulesSection";
 import { Problem } from "@/components/shared/State";
@@ -36,6 +35,7 @@ import {
 } from "@/components/thread/panel/PullRequests";
 import { checkFixMessage } from "@/components/thread/panel/pr-fix";
 import { ThreadPrChip } from "@/components/thread/ThreadPrChip";
+import { PrStatusNode } from "@/components/thread/transcript/PrStatusNode";
 import type { GallerySection } from "./gallery";
 import { fixtureId } from "./gallery";
 
@@ -169,7 +169,6 @@ const schedule = (p: Partial<Schedule>): Schedule => ({
 	id: "s1",
 	name: "Watch checkout",
 	repositoryId: null,
-	runbook: null,
 	brief: "Check checkout's errors and deploys.",
 	recurrence: { type: "interval", everyMinutes: 120, anchorAt: at(-600) },
 	harness: "claude-code",

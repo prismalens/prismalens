@@ -65,7 +65,6 @@ export type MenuThread = Pick<
 	| "id"
 	| "title"
 	| "status"
-	| "scheduleId"
 	| "repositoryId"
 	| "settledAt"
 	| "pinnedAt"
@@ -74,17 +73,6 @@ export type MenuThread = Pick<
 	Partial<
 		Pick<ThreadRow, "section" | "state" | "waitingAsk" | "awaitingApprovalAt">
 	>;
-
-/** Why an item cannot run now, or null when it can. */
-export function disabledWhy(
-	t: MenuThread,
-	item: "fork" | "archive",
-): string | null {
-	if (item === "fork") return null;
-	return isWorkflowLive(t.status) && !t.archivedAt
-		? "Stop the run first"
-		: null;
-}
 
 /** What Settle ends, before it runs (#1101 category 2): "Ends 2 watches, 1 schedule and 3 worktrees". */
 export function settlePreviewLine(p: SettlePreview): string {
@@ -107,7 +95,7 @@ export async function allEvents(id: string): Promise<CanonicalEvent[]> {
 	const out: CanonicalEvent[] = [];
 	let cursor: number | undefined;
 	for (let n = 0; n < 50; n++) {
-		const page = await client.investigations.getEvents({
+		const page = await client.threadRuns.getEvents({
 			id,
 			limit: 200,
 			...(cursor !== undefined ? { cursor } : {}),

@@ -19,9 +19,7 @@ const OVER =
 /** A read of the threads, or of the open one, that has not answered yet. */
 const threadsAwaited = (q: Query) =>
 	q.state.status === "pending" &&
-	/^\[\["(threads","feed|investigations","get)"\]/.test(
-		JSON.stringify(q.queryKey),
-	);
+	/^\[\["(threads","feed|threads","get)"\]/.test(JSON.stringify(q.queryKey));
 
 /**
  * One pill over every page while the change stream is down (#1101 category 12), or while the

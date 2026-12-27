@@ -7,7 +7,7 @@
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
-import { SUBAGENT_STATES } from "./investigation-values.js";
+import { SUBAGENT_STATES } from "./thread-run-values.js";
 import { ThreadStatusSchema } from "./thread-status.js";
 import {
 	FIX_BATCH_MAX,

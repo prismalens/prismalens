@@ -198,7 +198,7 @@ test("a frontend-only change turns on the browser suite and the build the sim sp
 });
 
 test("an engine change turns on the browser suite and the intake, and not the agent legs", () => {
-	const p = planFor(["packages/@prismalens/engine/src/run/investigate.ts"]);
+	const p = planFor(["packages/@prismalens/engine/src/run/run-thread.ts"]);
 	assert.deepEqual(p.affected.sort(), [
 		"@prismalens/api",
 		"@prismalens/engine",
@@ -244,8 +244,8 @@ test("the files #1529 - surface terminal failures and unanswered chat turns chan
 		files: [
 			"packages/@prismalens/agent-host/src/registry/agents/codex.ts",
 			"packages/@prismalens/agent-host/src/registry/facts.ts",
-			"packages/@prismalens/engine/src/run/investigate.test.ts",
-			"packages/@prismalens/engine/src/run/investigate.ts",
+			"packages/@prismalens/engine/src/run/run-thread.test.ts",
+			"packages/@prismalens/engine/src/run/run-thread.ts",
 			"packages/@prismalens/engine/src/runner/acp-client-protocol.test.ts",
 			"packages/@prismalens/engine/src/runner/acp-client.ts",
 		],
@@ -305,7 +305,7 @@ test("a test file inside the qualification surface, the engine's run code and an
 				"packages/@prismalens/agent-host/src/registry/agents/codex.test.ts",
 			),
 			legsFor("packages/@prismalens/agent-host/src/registry/facts.test.ts"),
-			legsFor("packages/@prismalens/engine/src/run/investigate.ts"),
+			legsFor("packages/@prismalens/engine/src/run/run-thread.ts"),
 			legsFor("packages/frontend/src/a.ts", ["@prismalens/frontend"]),
 		].map(([agents]) => agents),
 		[false, false, false, false, false, false, false],

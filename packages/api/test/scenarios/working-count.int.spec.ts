@@ -27,7 +27,7 @@ async function personThread(
 	text: string,
 	accessLevel?: "supervised",
 ): Promise<string> {
-	const started = await pl.api<{ investigationId: string }>("/threads", {
+	const started = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: {
 			subject: { kind: "none" },
@@ -35,7 +35,7 @@ async function personThread(
 			...(accessLevel ? { accessLevel } : {}),
 		},
 	});
-	return started.investigationId;
+	return started.threadId;
 }
 
 const eventsOf = async (id: string): Promise<CanonicalEvent[]> =>

@@ -58,7 +58,7 @@ const app = async (ask: PendingAsk, answerAsk: () => unknown) => {
 				scopes: ["admin:access"],
 				reason: null,
 			}),
-			"investigations.answerAsk": answerAsk,
+			"threadRuns.answerAsk": answerAsk,
 		},
 	});
 	await vi.waitFor(() => expect(q("ask-dock-allow")).not.toBeNull());

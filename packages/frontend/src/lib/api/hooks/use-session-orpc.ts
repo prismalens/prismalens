@@ -11,15 +11,15 @@ export const compactKey = (id: string) => `compact:${id}`;
 export function useCompactSession(id: string) {
 	const queryClient = useQueryClient();
 	return useMutation({
-		mutationKey: ["investigations.compact", id],
+		mutationKey: ["threadRuns.compact", id],
 		meta: { saves: compactKey(id) },
 		mutationFn: (instructions?: string) =>
-			orpc.investigations.compact.call({
+			orpc.threadRuns.compact.call({
 				id,
 				...(instructions?.trim() ? { instructions: instructions.trim() } : {}),
 			}),
 		onSuccess: () =>
-			queryClient.invalidateQueries({ queryKey: orpc.investigations.key() }),
+			queryClient.invalidateQueries({ queryKey: orpc.threadRuns.key() }),
 	});
 }
 
@@ -27,10 +27,10 @@ export function useCompactSession(id: string) {
 export function useRetryNow(id: string) {
 	const queryClient = useQueryClient();
 	return useMutation({
-		mutationKey: ["investigations.retryNow", id],
-		mutationFn: () => orpc.investigations.retryNow.call({ id }),
+		mutationKey: ["threadRuns.retryNow", id],
+		mutationFn: () => orpc.threadRuns.retryNow.call({ id }),
 		onSuccess: () =>
-			queryClient.invalidateQueries({ queryKey: orpc.investigations.key() }),
+			queryClient.invalidateQueries({ queryKey: orpc.threadRuns.key() }),
 	});
 }
 
@@ -38,10 +38,10 @@ export function useRetryNow(id: string) {
 export function useSetAutoResume(id: string) {
 	const queryClient = useQueryClient();
 	return useMutation({
-		mutationKey: ["investigations.setAutoResume", id],
+		mutationKey: ["threadRuns.setAutoResume", id],
 		mutationFn: (input: { on: boolean; message?: string | null }) =>
-			orpc.investigations.setAutoResume.call({ id, ...input }),
+			orpc.threadRuns.setAutoResume.call({ id, ...input }),
 		onSuccess: () =>
-			queryClient.invalidateQueries({ queryKey: orpc.investigations.key() }),
+			queryClient.invalidateQueries({ queryKey: orpc.threadRuns.key() }),
 	});
 }

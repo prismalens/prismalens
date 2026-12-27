@@ -18,10 +18,7 @@ export const toolRow = defineSurface({
 	},
 	states: { default: "pl-row", phone: "pl-row" },
 	marks: ["status"],
-	data: [
-		"investigations.eventFull",
-		"src/components/run/run-steps.ts#deriveSteps",
-	],
+	data: ["threadRuns.eventFull", "src/components/run/run-steps.ts#deriveSteps"],
 	words: {
 		status: ["working", "failed", "waiting"],
 		conditions: ["huge.log"],
@@ -46,8 +43,8 @@ export const toolGroup = defineSurface({
 	states: { default: "pl-row", phone: "pl-row" },
 	marks: ["status"],
 	data: [
-		"investigations.openWindow",
-		"investigations.windowPage",
+		"threadRuns.openWindow",
+		"threadRuns.windowPage",
 		"src/components/run/run-steps.ts#deriveSteps",
 	],
 	words: {},
@@ -56,7 +53,7 @@ export const toolGroup = defineSurface({
 		issue: 1101,
 	},
 	tests: [
-		"src/components/investigation/Transcript.test.tsx",
+		"src/components/thread/Transcript.test.tsx",
 		"e2e/journeys/thread-watch.spec.ts",
 	],
 });

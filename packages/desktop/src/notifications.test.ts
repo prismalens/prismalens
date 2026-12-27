@@ -4,8 +4,8 @@
 import { EventEmitter } from "node:events";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-	type InvestigationStatus,
-	type InvestigationSummary,
+	type ThreadRunStatus,
+	type ThreadRunSummary,
 	createNotifier,
 	holdUntilClicked,
 	oneAtATime,
@@ -40,7 +40,7 @@ describe("notifications", () => {
 	});
 	describe("runningCount", () => {
 		it("counts pending and running, not finished or cancelled", () => {
-			const at = (status: InvestigationStatus, id: string): InvestigationSummary => ({ id, summary: null, status });
+			const at = (status: ThreadRunStatus, id: string): ThreadRunSummary => ({ id, summary: null, status });
 			expect(
 				runningCount([at("pending", "a"), at("running", "b"), at("completed", "c"), at("failed", "d"), at("cancelled", "e")]),
 			).toBe(2);

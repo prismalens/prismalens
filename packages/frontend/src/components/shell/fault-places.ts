@@ -77,9 +77,7 @@ export const faultPlaces = defineClosed(
 
 /** The route's place: a thread's own page reads "this thread", any other page "this page". */
 export function faultPlaceOf(pathname: string): FaultPlace {
-	return /^\/(threads|investigations)\/[^/]+/.test(pathname)
-		? "thread"
-		: "page";
+	return /^\/(threads|threads)\/[^/]+/.test(pathname) ? "thread" : "page";
 }
 
 /** The technical detail behind Details, as one block to copy into a report. */

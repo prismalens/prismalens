@@ -6,7 +6,7 @@
  * title and description, the gateway the access level, and the UI every label and kind.
  */
 import type { PreviewId } from "@prismalens/config/previews";
-import { ARTIFACT_HTML_CHARS, plToolName } from "./investigation-values.js";
+import { ARTIFACT_HTML_CHARS, plToolName } from "./thread-run-values.js";
 import {
 	humanizeTool,
 	PL_TOOL_FACES,
@@ -224,7 +224,7 @@ export const PL_TOOL_DEFS = [
 		access: "read",
 		title: "Threads on this project",
 		describe: withRules(
-			"Earlier investigations and chats (threads) on this run's project, newest first: id, link, title, kind, status, start and finish time, agent and model, and a one-line summary when finished. Excludes this run. Pass `query` to search titles within that scope. Narrow the query if `incomplete` is true (over 500 candidates for a literal % or _). `startedBy: me` lists the threads this one started, `starter` the thread that started it. Use it to see what was already tried, or to find a thread to message; read one with pl_thread_read.",
+			"Earlier threads and chats (threads) on this run's project, newest first: id, link, title, kind, status, start and finish time, agent and model, and a one-line summary when finished. Excludes this run. Pass `query` to search titles within that scope. Narrow the query if `incomplete` is true (over 500 candidates for a literal % or _). `startedBy: me` lists the threads this one started, `starter` the thread that started it. Use it to see what was already tried, or to find a thread to message; read one with pl_thread_read.",
 			"this run itself.",
 		),
 	}),

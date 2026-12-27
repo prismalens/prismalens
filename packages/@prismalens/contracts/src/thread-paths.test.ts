@@ -8,9 +8,9 @@ import { THREAD_RECORDS_PATH, threadPath } from "./thread-paths.js";
 it("matches the mounted thread-record contract and script mirror", () => {
 	expect(THREAD_RECORDS_PATH).toBe("/thread-records");
 	expect(threadPath("abc")).toBe("/threads/abc");
-	expect(THREAD_RECORDS_PATH).toBe(contract.investigations.list["~orpc"].route.path);
+	expect(THREAD_RECORDS_PATH).toBe(contract.threadRuns.list["~orpc"].route.path);
 	expect(threadPath("abc")).toBe(
-		contract.investigations.get["~orpc"].route.path?.replace("{id}", "abc"),
+		contract.threadRuns.get["~orpc"].route.path?.replace("{id}", "abc"),
 	);
 	expect(mirror.THREAD_RECORDS_PATH).toBe(THREAD_RECORDS_PATH);
 	expect(mirror.threadPath("abc")).toBe(threadPath("abc"));

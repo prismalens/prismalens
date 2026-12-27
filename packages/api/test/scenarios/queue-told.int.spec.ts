@@ -57,7 +57,7 @@ const promptWith = (key: string) =>
 const quiet = () => new Promise((r) => setTimeout(r, 2_000));
 const becomes = (id: string, status: string) =>
 	eventually(
-		async () => (await (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id } })).status,
+		async () => (await (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } })).status,
 		(s) => s === status,
 		`thread ${id} to be ${status}`,
 		20_000,
@@ -85,11 +85,11 @@ const post = (id: string, text: string) =>
 	pl.api<{ messageId?: string }>(`${threadPath(id)}/messages`, { method: "POST", body: { text, mode: "queue" } });
 
 async function started(text: string, extra: Record<string, unknown> = {}) {
-	const { investigationId } = await pl.api<{ investigationId: string }>("/threads", {
+	const { threadId } = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: { subject: { kind: "none" }, text, harness: "opencode", ...extra },
 	});
-	return investigationId;
+	return threadId;
 }
 
 /** A working thread T, and an idle thread A whose agent has sent T one message that waits. */
@@ -163,7 +163,7 @@ describe("both threads get the event", () => {
 		const job = word();
 		const db = await pl.prisma();
 		await db.cronJob.create({
-			data: { investigationId: t.to, name: "nightly", prompt: `look again ${job}`, schedule: "0 * * * *", recurring: true, nextAt: new Date(Date.now() - 1_000) },
+			data: { threadId: t.to, name: "nightly", prompt: `look again ${job}`, schedule: "0 * * * *", recurring: true, nextAt: new Date(Date.now() - 1_000) },
 		});
 		await eventually(
 			async () => (await pl.api<Line>(`${threadPath(t.to)}/line`)).messages.some((m) => m.text.includes(job)),
@@ -185,7 +185,7 @@ describe("the sender's agent", () => {
 	it("is not woken, is told once at its next turn what the message now says, and not again", async () => {
 		const t = await sentAndWaiting();
 		// The other session's title and prompts are its own: only this sender must not be woken.
-		const { acpSessionId } = await (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id: t.from } });
+		const { acpSessionId } = await (await pl.prisma()).thread.findUniqueOrThrow({ where: { id: t.from } });
 		const mine = () => prompts().filter((p) => p.includes(acpSessionId as string)).length;
 		const before = mine();
 		expect(before).toBe(1);

@@ -13,12 +13,12 @@ import {
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { defaultModel } from "@/components/agent/agent-choice";
-import { linkStates } from "@/components/investigation/transcript/link-states";
-import { isConflict } from "@/components/investigation/useInvestigationRun";
 import { type FactId, fact } from "@/components/kit/fact";
 import { Status } from "@/components/kit/Status";
 import { Hint } from "@/components/shared/Hint";
 import { Loading, Problem } from "@/components/shared/State";
+import { linkStates } from "@/components/thread/transcript/link-states";
+import { isConflict } from "@/components/thread/useThreadRun";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -293,7 +293,7 @@ export function FixThreadDialog({
 					onClose();
 					void navigate({
 						to: "/threads/$id",
-						params: { id: r.investigationId },
+						params: { id: r.threadId },
 					});
 				},
 				onError: (e) => {

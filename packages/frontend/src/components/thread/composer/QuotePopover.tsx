@@ -44,7 +44,7 @@ function readSelection(threadId: string): Selected | null {
 }
 
 /**
- * The two actions over a selection in the transcript, report or a tool's output
+ * The two actions over a selection in the transcript or a tool's output
  * (#1024): Quote puts a chip in the box, Ask in a new thread opens New thread with it.
  * Ctrl/Cmd+L quotes too.
  */

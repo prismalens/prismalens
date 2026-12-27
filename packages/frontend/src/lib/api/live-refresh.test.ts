@@ -23,7 +23,7 @@ describe("live refresh and query invalidation (#1181)", () => {
 		const firstPromise = new Promise<void>((r) => {
 			resolveFirst = r;
 		});
-		const key = orpc.investigations.list.key();
+		const key = orpc.threadRuns.list.key();
 
 		const queryFn = vi.fn().mockImplementation(async () => {
 			fetchCount++;
@@ -45,7 +45,7 @@ describe("live refresh and query invalidation (#1181)", () => {
 		expect(query?.state.fetchStatus).toBe("fetching");
 
 		// Hint lands while in flight
-		invalidateTopics(queryClient, ["investigations"]);
+		invalidateTopics(queryClient, ["threadRuns"]);
 
 		// Fetch was not cancelled
 		expect(fetchCount).toBe(1);
@@ -174,12 +174,12 @@ describe("live refresh and query invalidation (#1181)", () => {
 		expect(queryClient.getQueryState(keyThreads)?.isInvalidated).toBe(true);
 	});
 
-	it("scope: hint threads/investigations scoped to ['a'] skips get({id:'b'}) and getStatus({id:'b'}) but refreshes get({id:'a'}) and non-per-thread queries", () => {
+	it("scope: hint threads/thread-runs scoped to ['a'] skips get({id:'b'}) and getStatus({id:'b'}) but refreshes get({id:'a'}) and non-per-thread queries", () => {
 		const queryClient = new QueryClient();
-		const keyGetA = orpc.investigations.get.key({ input: { id: "a" } });
-		const keyGetB = orpc.investigations.get.key({ input: { id: "b" } });
-		const keyStatusB = orpc.investigations.getStatus.key({ input: { id: "b" } });
-		const keyList = orpc.investigations.list.key();
+		const keyGetA = orpc.threadRuns.get.key({ input: { id: "a" } });
+		const keyGetB = orpc.threadRuns.get.key({ input: { id: "b" } });
+		const keyStatusB = orpc.threadRuns.getStatus.key({ input: { id: "b" } });
+		const keyList = orpc.threadRuns.list.key();
 		const keyThreads = orpc.threads.key();
 
 		queryClient.setQueryData(keyGetA, { id: "a" });
@@ -188,7 +188,7 @@ describe("live refresh and query invalidation (#1181)", () => {
 		queryClient.setQueryData(keyList, []);
 		queryClient.setQueryData(keyThreads, []);
 
-		invalidateTopics(queryClient, ["investigations", "threads"], ["a"]);
+		invalidateTopics(queryClient, ["threadRuns", "threads"], ["a"]);
 
 		expect(queryClient.getQueryState(keyGetB)?.isInvalidated).toBe(false);
 		expect(queryClient.getQueryState(keyStatusB)?.isInvalidated).toBe(false);
@@ -197,8 +197,8 @@ describe("live refresh and query invalidation (#1181)", () => {
 		expect(queryClient.getQueryState(keyThreads)?.isInvalidated).toBe(true);
 	});
 
-	it("the investigations and threads topics also re-read a thread's PR subscriptions and its thread tree (#1179)", () => {
-		const reread = (topic: "investigations" | "threads") => {
+	it("the threads and threads topics also re-read a thread's PR subscriptions and its thread tree (#1179)", () => {
+		const reread = (topic: "threadRuns" | "threads") => {
 			const queryClient = new QueryClient();
 			const subs = orpc.prSubscriptions.list.key({ input: { id: "a" } });
 			const tree = orpc.threadTree.key();
@@ -210,14 +210,14 @@ describe("live refresh and query invalidation (#1181)", () => {
 				queryClient.getQueryState(tree)?.isInvalidated,
 			];
 		};
-		expect(reread("investigations")).toEqual([true, true]);
+		expect(reread("threadRuns")).toEqual([true, true]);
 		expect(reread("threads")).toEqual([true, true]);
 	});
 
 	it("applyActivity patches feed rows newer only, leaves dataUpdatedAt unchanged, never fetches, skips invalidated query, patches get session.lastActivityAt, and re-applies after non-manual fetch returns older data", async () => {
 		const queryClient = new QueryClient();
 		const feedKey = orpc.threads.feed.key();
-		const getKey = orpc.investigations.get.key({ input: { id: "t1" } });
+		const getKey = orpc.threadRuns.get.key({ input: { id: "t1" } });
 
 		const initialFeed = {
 			pageParams: [undefined],
@@ -280,7 +280,7 @@ describe("live refresh and query invalidation (#1181)", () => {
 			beforeDataUpdatedAt,
 		);
 
-		// 4. Patches investigations.get session.lastActivityAt
+		// 4. Patches threadRuns.get session.lastActivityAt
 		const getAfter = queryClient.getQueryData<{
 			id: string;
 			session?: { lastActivityAt: string };
@@ -390,9 +390,9 @@ describe("live refresh and query invalidation (#1181)", () => {
 
 	it("applyChange handles detail, sequence ordering, beat cursor, replay after beat, and reset", () => {
 		const queryClient = new QueryClient();
-		const getAKey = orpc.investigations.get.key({ input: { id: "a" } });
-		const getBKey = orpc.investigations.get.key({ input: { id: "b" } });
-		const listKey = orpc.investigations.list.key();
+		const getAKey = orpc.threadRuns.get.key({ input: { id: "a" } });
+		const getBKey = orpc.threadRuns.get.key({ input: { id: "b" } });
+		const listKey = orpc.threadRuns.list.key();
 		const schedulesKey = orpc.schedules.key();
 
 		queryClient.setQueryData(getAKey, { id: "a" });
@@ -400,7 +400,7 @@ describe("live refresh and query invalidation (#1181)", () => {
 		queryClient.setQueryData(listKey, []);
 		queryClient.setQueryData(schedulesKey, []);
 
-		// detail:["a"] refreshes only get({id:"a"}) and investigations.list
+		// detail:["a"] refreshes only get({id:"a"}) and threadRuns.list
 		applyChange(queryClient, {
 			cursor: "ep1.1",
 			topics: [],
@@ -558,15 +558,15 @@ describe("reconnectAsOf", () => {
 	});
 });
 
-describe("change hints and immutable investigation queries (#874)", () => {
+describe("change hints and immutable thread queries (#874)", () => {
 	const id = "d0111111-1111-4111-8111-111111111111";
 
 	function seedQueries(queryClient: QueryClient) {
-		const getKey = orpc.investigations.get.key({ input: { id } });
-		const getStatusKey = orpc.investigations.getStatus.key({ input: { id } });
-		const listKey = orpc.investigations.list.key({ input: {} });
-		const getEventsKey = orpc.investigations.getEvents.key({ input: { id } });
-		const getBlobKey = orpc.investigations.getBlob.key({
+		const getKey = orpc.threadRuns.get.key({ input: { id } });
+		const getStatusKey = orpc.threadRuns.getStatus.key({ input: { id } });
+		const listKey = orpc.threadRuns.list.key({ input: {} });
+		const getEventsKey = orpc.threadRuns.getEvents.key({ input: { id } });
+		const getBlobKey = orpc.threadRuns.getBlob.key({
 			input: { id, sha: "a".repeat(40), path: "src/a.ts" },
 		});
 		const schedulesListKey = orpc.schedules.list.key({ input: {} });
@@ -588,12 +588,12 @@ describe("change hints and immutable investigation queries (#874)", () => {
 		};
 	}
 
-	it("invalidates mutable investigation and schedule queries on investigations topic", () => {
+	it("invalidates mutable thread and schedule queries on threads topic", () => {
 		const queryClient = new QueryClient();
 		const { getKey, getStatusKey, listKey, schedulesListKey } =
 			seedQueries(queryClient);
 
-		invalidateTopics(queryClient, ["investigations"]);
+		invalidateTopics(queryClient, ["threadRuns"]);
 
 		expect(queryClient.getQueryState(getKey)?.isInvalidated).toBe(true);
 		expect(queryClient.getQueryState(getStatusKey)?.isInvalidated).toBe(true);
@@ -603,19 +603,19 @@ describe("change hints and immutable investigation queries (#874)", () => {
 		);
 	});
 
-	it("does not invalidate getEvents and getBlob queries on investigations topic", () => {
+	it("does not invalidate getEvents and getBlob queries on threads topic", () => {
 		const queryClient = new QueryClient();
 		const { getEventsKey, getBlobKey } = seedQueries(queryClient);
 
-		invalidateTopics(queryClient, ["investigations"]);
+		invalidateTopics(queryClient, ["threadRuns"]);
 
 		expect(queryClient.getQueryState(getEventsKey)?.isInvalidated).toBe(false);
 		expect(queryClient.getQueryState(getBlobKey)?.isInvalidated).toBe(false);
 	});
 
-	it("does not refetch an active getEvents observer on investigations topic", async () => {
+	it("does not refetch an active getEvents observer on threads topic", async () => {
 		const queryClient = new QueryClient();
-		const getEventsKey = orpc.investigations.getEvents.key({ input: { id } });
+		const getEventsKey = orpc.threadRuns.getEvents.key({ input: { id } });
 		const queryFn = vi.fn().mockResolvedValue([]);
 		const observer = new QueryObserver(queryClient, {
 			queryKey: getEventsKey,
@@ -629,7 +629,7 @@ describe("change hints and immutable investigation queries (#874)", () => {
 			expect(queryFn).toHaveBeenCalledTimes(1);
 		});
 
-		invalidateTopics(queryClient, ["investigations"]);
+		invalidateTopics(queryClient, ["threadRuns"]);
 
 		expect(queryFn).toHaveBeenCalledTimes(1);
 		expect(queryClient.getQueryState(getEventsKey)?.isInvalidated).toBe(false);

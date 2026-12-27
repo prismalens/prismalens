@@ -100,7 +100,7 @@ afterAll(async () => {
 
 describe("A thread works in the user's own checkout (#1024)", () => {
 	it("Given a local git project, When a person starts a thread in This checkout, Then the agent writes in the checkout itself", async () => {
-		const started = await pl.api<{ investigationId: string }>("/threads", {
+		const started = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: {
 				subject: { kind: "project", repositoryId: projectId },
@@ -108,7 +108,7 @@ describe("A thread works in the user's own checkout (#1024)", () => {
 				workIn: "checkout",
 			},
 		});
-		threadId = started.investigationId;
+		threadId = started.threadId;
 		await eventually(
 			async () => existsSync(join(checkout, "pl-in-place.txt")),
 			Boolean,
@@ -132,7 +132,7 @@ describe("A thread works in the user's own checkout (#1024)", () => {
 		expect(message).toContain("409");
 		expect(message).toContain("already working in this checkout");
 
-		const other = await pl.api<{ investigationId: string }>("/threads", {
+		const other = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: {
 				subject: { kind: "project", repositoryId: projectId },
@@ -140,10 +140,10 @@ describe("A thread works in the user's own checkout (#1024)", () => {
 				workIn: "worktree",
 			},
 		});
-		await settled(other.investigationId);
+		await settled(other.threadId);
 		const prisma = await pl.prisma();
-		const row = await prisma.investigation.findUniqueOrThrow({
-			where: { id: other.investigationId },
+		const row = await prisma.thread.findUniqueOrThrow({
+			where: { id: other.threadId },
 		});
 		expect(JSON.parse(row.workspace ?? "{}").layout).toBe("single");
 	}, SLOW_RUN_TEST_MS);
@@ -152,13 +152,13 @@ describe("A thread works in the user's own checkout (#1024)", () => {
 		releaseRun(HOLD, pl.fakeState);
 		expect((await settled(threadId)).status).toBe("completed");
 		const prisma = await pl.prisma();
-		const row = await prisma.investigation.findUniqueOrThrow({ where: { id: threadId } });
+		const row = await prisma.thread.findUniqueOrThrow({ where: { id: threadId } });
 		const ws = JSON.parse(row.workspace ?? "{}");
 		expect(ws.layout).toBe("in_place");
 		// Its agent has exited, so the run's end gives the checkout back: settleRun frees the lease
 		// after the status reads completed, and an admission in between frees it itself (#1154).
 		await eventually(
-			() => prisma.checkoutLease.count({ where: { investigationId: threadId } }),
+			() => prisma.checkoutLease.count({ where: { threadId: threadId } }),
 			(n) => n === 0,
 			"the run's checkout lease to go",
 			LEASE_GONE_MS,

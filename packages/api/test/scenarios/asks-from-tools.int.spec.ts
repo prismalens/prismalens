@@ -72,7 +72,7 @@ describe("Walk: the agent asks the user through PrismaLens's own tools (#1024 sp
 		});
 		// The tool returned at once: the run finished while the question still waits.
 		await eventually(
-			async () => (await pl.investigation(runId)).status,
+			async () => (await pl.thread(runId)).status,
 			(s) => s === "completed",
 			"the first turn ends without waiting",
 			60_000,
@@ -110,7 +110,7 @@ describe("Walk: the agent asks the user through PrismaLens's own tools (#1024 sp
 		});
 		expect(wrong.status).toBe(400);
 		await eventually(
-			async () => (await pl.investigation(runId)).status,
+			async () => (await pl.thread(runId)).status,
 			(s) => s === "completed",
 			"the first turn ends",
 			60_000,
@@ -156,7 +156,7 @@ describe("Walk: the agent asks the user through PrismaLens's own tools (#1024 sp
 		const done = await openAsk(answered, "question");
 		for (const id of [asking, vaulted, answered])
 			await eventually(
-				async () => (await pl.investigation(id)).status,
+				async () => (await pl.thread(id)).status,
 				(s) => s === "completed",
 				"the first turn ends",
 				60_000,
@@ -165,7 +165,7 @@ describe("Walk: the agent asks the user through PrismaLens's own tools (#1024 sp
 		expect((await pl.fetchAs("POST", `/threads/${answered}/asks/${done?.askId}`, reply)).status).toBe(200);
 		await eventually(() => heardBy(answered), (n) => n === 1, "the agent hears the answer", 60_000);
 		await eventually(
-			async () => (await pl.investigation(answered)).status,
+			async () => (await pl.thread(answered)).status,
 			(s) => s === "completed",
 			"the answered turn ends",
 			60_000,
@@ -173,7 +173,7 @@ describe("Walk: the agent asks the user through PrismaLens's own tools (#1024 sp
 
 		// A second delivery would continue the thread through its job: the row is the durable seam.
 		const jobOf = async () => {
-			const job = await (await pl.prisma()).job.findUnique({ where: { investigationId: answered } });
+			const job = await (await pl.prisma()).job.findUnique({ where: { threadId: answered } });
 			return job && { status: job.status, payload: job.payload, runAt: job.runAt.toISOString() };
 		};
 		const jobBefore = await jobOf();
@@ -195,9 +195,9 @@ describe("Walk: the agent asks the user through PrismaLens's own tools (#1024 sp
 			[question?.askId, true],
 			[secret?.askId, true],
 		]);
-		expect((await pl.investigation(asking)).status).toBe("completed");
+		expect((await pl.thread(asking)).status).toBe("completed");
 		expect(await jobOf()).toEqual(jobBefore);
-		expect((await pl.investigation(answered)).status).toBe("completed");
+		expect((await pl.thread(answered)).status).toBe("completed");
 		expect(await heardBy(answered)).toBe(1);
 	}, 240_000);
 });

@@ -25,7 +25,7 @@ function heldRead(qc: QueryClient, id: string, cursor: string) {
 		return [{ id, calls }];
 	});
 	const observer = new QueryObserver(qc, {
-		queryKey: orpc.investigations.get.key({ input: { id } }),
+		queryKey: orpc.threadRuns.get.key({ input: { id } }),
 		queryFn,
 	});
 	const stop = observer.subscribe(() => {});

@@ -348,7 +348,7 @@ async function update(
 						running = next;
 					},
 				},
-				{ investigations: [], log: console.log },
+				{ threadRuns: [], log: console.log },
 			);
 			writeFileSync(journey.finish, "");
 		}

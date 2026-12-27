@@ -121,7 +121,7 @@ describe("the reference schedule set over 13 days (#1334 L10)", () => {
 		await pl.api("/repositories/source", { method: "POST", body: { source: repo } });
 
 		await replay.begin();
-		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+		const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: { subject: { kind: "none" }, text: "Run the organizer" },
 		});
@@ -181,7 +181,7 @@ describe("the reference schedule set over 13 days (#1334 L10)", () => {
 		const seconds = Math.round((performance.now() - began) / 1000);
 		const states = await prisma.threadWake.groupBy({
 			by: ["kind", "state"],
-			where: { investigationId: id },
+			where: { threadId: id },
 			_count: true,
 		});
 		const count = (kind: string, state: string) =>
@@ -193,18 +193,18 @@ describe("the reference schedule set over 13 days (#1334 L10)", () => {
 		expect(refusals).toEqual([]);
 		expect(wakeTimes.map(({ actual }) => actual)).toEqual(wakeTimes.map(({ expected }) => expected));
 		expect([retimes, host.applied.length]).toEqual([ONE_SHOTS, 564]);
-		const row = await prisma.investigation.findUniqueOrThrow({ where: { id } });
+		const row = await prisma.thread.findUniqueOrThrow({ where: { id } });
 		expect(row.autoPause).toBeNull();
 		expect(
-			await prisma.investigationEvent.count({
-				where: { investigationId: id, event: { contains: '"kind":"auto_paused"' } },
+			await prisma.threadEvent.count({
+				where: { threadId: id, event: { contains: '"kind":"auto_paused"' } },
 			}),
 		).toBe(0);
 
 		// Each cron's fires reached the agent, one per matching minute.
 		const said = (
-			await prisma.investigationEvent.findMany({
-				where: { investigationId: id, event: { contains: '"kind":"operator_message"' } },
+			await prisma.threadEvent.findMany({
+				where: { threadId: id, event: { contains: '"kind":"operator_message"' } },
 				select: { event: true },
 			})
 		).flatMap((e) => partsOf(JSON.parse(e.event)));
@@ -216,7 +216,7 @@ describe("the reference schedule set over 13 days (#1334 L10)", () => {
 			fires((t) => t.getMinutes() === 0 && t.getHours() % 5 === 0),
 		]);
 		expect([count("cron", "pending"), count("cron", "skipped")]).toEqual([0, 0]);
-		const jobs = await prisma.cronJob.findMany({ where: { investigationId: id }, orderBy: { createdAt: "asc" } });
+		const jobs = await prisma.cronJob.findMany({ where: { threadId: id }, orderBy: { createdAt: "asc" } });
 		expect(jobs.map((j) => [j.prompt, j.skipped])).toEqual(CRONS.map(([, prompt]) => [prompt, 0]));
 
 		// Every one-shot was accepted; a re-time replaces the pending one, and the last one fired.
@@ -226,13 +226,13 @@ describe("the reference schedule set over 13 days (#1334 L10)", () => {
 			0,
 		]);
 		const last = await prisma.threadWake.findFirstOrThrow({
-			where: { investigationId: id, kind: "agent", reason: { endsWith: `re-time ${ONE_SHOTS}` } },
+			where: { threadId: id, kind: "agent", reason: { endsWith: `re-time ${ONE_SHOTS}` } },
 		});
 		expect(last.state).toBe("done");
 
 		// Every PR update the host made was delivered once, and nothing is left waiting.
 		const deliveries = await prisma.prDelivery.findMany({
-			where: { investigationId: id },
+			where: { threadId: id },
 			select: { dedupeKey: true, state: true },
 			orderBy: { dedupeKey: "asc" },
 		});

@@ -49,7 +49,6 @@ async function followUp(
 	const res = await page.request.post(`/api${path}/messages`, {
 		data: {
 			mode: "queue",
-			kind: "chat",
 			text,
 			...(harness ? { harness } : {}),
 		},

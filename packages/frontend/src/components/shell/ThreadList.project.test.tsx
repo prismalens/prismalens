@@ -21,7 +21,6 @@ const SHOP = "00000000-0000-4000-8000-00000000000a";
 const thread = (id: string, repositoryId: string | null, over = {}) => ({
 	id,
 	status: "running",
-	kind: "chat",
 	title: `Thread ${id}`,
 	subject: repositoryId ? "project" : "none",
 	repositoryId,

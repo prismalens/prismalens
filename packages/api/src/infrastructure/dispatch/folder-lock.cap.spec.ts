@@ -96,7 +96,7 @@ describe("canonical paths on stalled storage are capped (#1020, CP3 r3 OBJ-010)"
 			await giveUp(canonical(at(`f${i}`), 5), 5);
 		const db = {
 			repository: { findUnique: vi.fn(async () => ({ plain: true, url: at("notes") })) },
-			investigation: { findMany: vi.fn(async () => []) },
+			thread: { findMany: vi.fn(async () => []) },
 		};
 		expect(await giveUp(folderBusy(db as never, "repo-1"), CANONICAL_WAIT_MS)).toBe(true);
 	});
@@ -104,7 +104,7 @@ describe("canonical paths on stalled storage are capped (#1020, CP3 r3 OBJ-010)"
 	it("bounds the fan-out over live runs: too many to check is busy, checked one at a time", async () => {
 		fsMock.realpath.mockImplementation(async (p: string) => p);
 		const many = Array.from({ length: 40 }, (_, i) => ({ repository: { url: at(`r${i}`) } }));
-		const db = { investigation: { findMany: vi.fn(async () => many) } };
+		const db = { thread: { findMany: vi.fn(async () => many) } };
 		expect(await liveIn(db as never, at("notes"))).toBe(true);
 		const few = [{ repository: { url: at("other") } }];
 		let peak = 0;
@@ -112,7 +112,7 @@ describe("canonical paths on stalled storage are capped (#1020, CP3 r3 OBJ-010)"
 			peak = Math.max(peak, pendingCanonical());
 			return p;
 		});
-		expect(await liveIn({ investigation: { findMany: vi.fn(async () => few) } } as never, at("notes"))).toBe(false);
+		expect(await liveIn({ thread: { findMany: vi.fn(async () => few) } } as never, at("notes"))).toBe(false);
 		expect(peak).toBe(1);
 	});
 });

@@ -411,7 +411,7 @@ describe("TelemetryService (#602)", () => {
 		);
 	});
 
-	it("reports one terminal state per investigation, as a bucket and a class", async () => {
+	it("reports one terminal state per thread, as a bucket and a class", async () => {
 		const { service, optIn, sent, propsOf } = setup();
 		await optIn();
 		const startedAt = new Date(Date.now() - 3 * 60_000);
@@ -873,9 +873,6 @@ describe("buckets and classes", () => {
 		expect(triggerFor("manual")).toBe("manual");
 		expect(triggerFor("scheduled")).toBe("other");
 		expect(triggerFor(null)).toBe("other");
-		// A chat run says so, whatever started it (#673).
-		expect(triggerFor("manual", "chat")).toBe("chat");
-		expect(triggerFor("manual", "investigation")).toBe("manual");
 	});
 
 	it("reduces an integration template to its vendor", () => {

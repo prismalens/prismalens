@@ -158,7 +158,7 @@ describe("buildHandoff: what is always carried", () => {
 	});
 
 	describe("handoff carried and omitted phrases", () => {
-		it("carries no report or calls when budget is 0 and reports omitted calls and turns (handoff-L1)", () => {
+		it("carries no calls when budget is 0 and reports omitted calls and turns (handoff-L1)", () => {
 			const testEvents = [
 				said(1, "hello"),
 				...call(2, "c1", true),
@@ -533,7 +533,7 @@ const cutsOf = (text: string, original: string) =>
 		};
 	});
 
-describe("buildHandoff: whole when the budget allows (no report)", () => {
+describe("buildHandoff: whole when the budget allows", () => {
 	it("carries a fact only a successful result holds and one past character 1,500 of a reply, cuts nothing and omits nothing", () => {
 		const h = hand([
 			said(1, "why is it slow?"),
@@ -739,7 +739,7 @@ describe("buildHandoff: carried and omitted count what the note holds", () => {
 	});
 });
 
-describe("buildHandoff: a plain chat never speaks of alerts, investigations or reports", () => {
+describe("buildHandoff: a plain chat never speaks of alerts or reports", () => {
 	const chat = [
 		said(1, "rename the flag"),
 		reply(2, "renamed"),
@@ -758,13 +758,12 @@ describe("buildHandoff: a plain chat never speaks of alerts, investigations or r
 	])("$name: note, transcript, carried and omitted", ({ o }) => {
 		const h = hand(chat, o);
 		const spoken = [own(h.text), own(h.transcript), h.carried, h.omitted ?? ""];
-		expect(spoken.join("\n").match(/.*(alert|investigation|report).*/gi)).toBeNull();
+		expect(spoken.join("\n").match(/.*(alert|report).*/gi)).toBeNull();
 	});
 
-	it("opens as taking over a thread and has no report section", () => {
+	it("opens as taking over a thread", () => {
 		const h = hand(chat);
 		expect(h.text).toContain("You are taking over a thread that Codex started.");
-		expect(h.text).not.toContain("## The report");
 	});
 
 });

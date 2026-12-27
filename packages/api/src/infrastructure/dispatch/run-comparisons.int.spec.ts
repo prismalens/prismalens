@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RunWorkspace } from "@prismalens/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { comparisonsFor } from "./investigation-run.js";
+import { comparisonsFor } from "./thread-run.js";
 
 vi.setConfig({ testTimeout: 6_000 }); // slowest test 1994 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
