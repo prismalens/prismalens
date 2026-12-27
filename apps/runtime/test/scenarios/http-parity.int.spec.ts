@@ -403,8 +403,6 @@ describe("who may call", () => {
 				data: {
 					issues: [
 						{
-							expected: "string",
-							code: "invalid_type",
 							path: ["token"],
 							message: "Invalid input: expected string, received undefined",
 						},
