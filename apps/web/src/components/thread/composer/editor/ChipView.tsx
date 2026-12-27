@@ -161,14 +161,6 @@ export function ChipView({ node, selected, editor, getPos }: NodeViewProps) {
 								{a.tone}
 							</span>
 						)}
-						{a.chip === "quote" && a.cut && (
-							<span
-								className="shrink-0 text-text-2"
-								data-testid="composer-quote-cut"
-							>
-								cut to 4,000 characters
-							</span>
-						)}
 						{a.chip === "file" && !a.pasted && !refusal && (
 							<span className="shrink-0 text-text-2">
 								{typeOf(a.name, a.type)}, {sizeWord(a.size)}

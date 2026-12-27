@@ -509,7 +509,7 @@ describe("stopNodeLine", () => {
 				{
 					kind: "resume_scheduled",
 					attempt: 2,
-					maxAttempts: 5,
+					noReset: true,
 					at: "2026-11-11T15:45:00.000Z",
 				} as CanonicalEvent,
 				clock,
@@ -520,11 +520,28 @@ describe("stopNodeLine", () => {
 				{
 					kind: "resume_scheduled",
 					attempt: 40,
+					noReset: true,
 					at: "2026-11-11T08:37:00.000Z",
 				} as CanonicalEvent,
 				clock,
 			),
 		).toBe("Next try 08:37 (try 40)");
+	});
+
+	it.each([
+		["our next try", { noReset: true }, "Next try 15:45", "Next try 15:45"],
+		["an old record's next try", { nextTry: true }, "Next try 15:45", "Next try 15:45"],
+		["a time the provider named", {}, "Resumes at 15:45", "Resumes 15:45"],
+		["a named time on a later try", { attempt: 3 }, "Resumes at 15:45", "Resumes 15:45"],
+	])("words %s", (_case, extra, line, mark) => {
+		const ev = {
+			kind: "resume_scheduled",
+			wakeKind: "limit",
+			at: "2026-11-11T15:45:00.000Z",
+			...extra,
+		} as CanonicalEvent;
+		expect(stopNodeLine(ev, clock)).toBe(line);
+		expect(stopMarkName(ev, clock)).toBe(mark);
 	});
 
 	it("says a passed try was made and never that retrying stopped, the turn's last one included", () => {

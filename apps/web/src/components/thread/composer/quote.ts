@@ -6,27 +6,23 @@ import type { HarnessId } from "@prismalens/wire/config/harness";
 import { type AnyHost, hostSession } from "@/lib/host/session";
 import { randomId } from "@/lib/random-id";
 
-/** A quote is cut here (#1024); the chip says so. */
-export const QUOTE_CAP_CHARS = 4000;
-
 export interface QuoteChip {
 	key: string;
 	quote: Quote;
 	cut: boolean;
 }
 
-/** A selection as a quote, cut to the cap. */
+/** A selection as a quote, whole. */
 export function quoteOf(
 	text: string,
 	source: Quote["source"],
 ): QuoteChip | null {
 	const clean = text.replace(/\r\n/g, "\n").trim();
 	if (!clean) return null;
-	const cut = clean.length > QUOTE_CAP_CHARS;
 	return {
 		key: randomId(),
-		quote: { source, text: cut ? clean.slice(0, QUOTE_CAP_CHARS) : clean },
-		cut,
+		quote: { source, text: clean },
+		cut: false,
 	};
 }
 

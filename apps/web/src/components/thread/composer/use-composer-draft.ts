@@ -8,8 +8,6 @@ import {
 	docParts,
 	docText,
 	draftDoc,
-	MAX_QUOTES_PER_MESSAGE,
-	MAX_REFERENCES_PER_MESSAGE,
 	sameDoc,
 } from "@prismalens/wire";
 import type { QueryClient } from "@tanstack/react-query";
@@ -56,8 +54,8 @@ function bodyOf(c: DraftContent) {
 		draftKey: c.draftKey ?? null,
 		// The uploads the box's file chips hold, so another device can fetch them (#1101).
 		attachments: parts.files.flatMap((f) => (f.id && !f.refusal ? [f.id] : [])),
-		quotes: parts.quotes.slice(0, MAX_QUOTES_PER_MESSAGE),
-		references: parts.references.slice(0, MAX_REFERENCES_PER_MESSAGE),
+		quotes: parts.quotes,
+		references: parts.references,
 		choice: {},
 	};
 }

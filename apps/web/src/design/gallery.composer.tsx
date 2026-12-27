@@ -154,7 +154,7 @@ const FILES: ComposerInline[] = [
 			source: { threadId: THREAD, kind: "transcript" },
 			text: "The pool hit its cap at 10:02",
 		},
-		cut: true,
+		cut: false,
 	}),
 ];
 

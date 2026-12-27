@@ -38,12 +38,10 @@ export const SEND_FIELDS = {
 	}),
 	quotes: defineSendField({
 		label: "Quotes",
-		tooBig: "Too many quotes on one message.",
 		fix: "Remove a quote, then send.",
 	}),
 	references: defineSendField({
 		label: "References",
-		tooBig: "Too many references on one message.",
 		fix: "Remove a reference chip, then send.",
 	}),
 	harness: AGENT_CHOICE,

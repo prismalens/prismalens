@@ -211,8 +211,8 @@ export function stopMarkName(
 				? "Stopped trying"
 				: !e.at
 					? null
-					: e.attempt && e.attempt > 1
-						? `Next try ${clock(e.at)}, try ${e.attempt}`
+					: isNextTry(e)
+						? `Next try ${clock(e.at)}${e.attempt && e.attempt > 1 ? `, try ${e.attempt}` : ""}`
 						: `Resumes ${clock(e.at)}`;
 		case "resumed":
 			return e.reason === "limit_reset"
@@ -230,6 +230,11 @@ export function stopMarkName(
 /** A waiting retry whose try time has come: it has run, so it no longer waits. */
 export const retryPassed = (e: { at: string }, now: number) =>
 	Date.parse(e.at) <= now;
+
+/** A resume time that is only our next try; old events say it with `nextTry`. */
+export const isNextTry = (e: object) =>
+	("noReset" in e && e.noReset === true) ||
+	("nextTry" in e && Boolean(e.nextTry));
 
 /** A provider retry's counter, "Retry 3": the line leads with it so it reads at a glance. */
 export function retryCount(e: { attempt: number }): string {
@@ -267,8 +272,8 @@ export function stopNodeLine(
 		}
 		case "resume_scheduled": {
 			if (e.gaveUp || !e.at) return "Stopped trying to resume";
-			return e.attempt && e.attempt > 1
-				? `Next try ${clock(e.at)} (try ${e.attempt})`
+			return isNextTry(e)
+				? `Next try ${clock(e.at)}${e.attempt && e.attempt > 1 ? ` (try ${e.attempt})` : ""}`
 				: `Resumes at ${clock(e.at)}`;
 		}
 		case "resumed":

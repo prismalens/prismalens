@@ -853,6 +853,7 @@ const STOP_NODES: { id: string; title: string; event: CanonicalEvent }[] = [
 			wakeKind: "limit",
 			mode: "rate_limited",
 			attempt: 2,
+			noReset: true,
 		},
 	},
 	{
