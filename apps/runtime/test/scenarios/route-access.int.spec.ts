@@ -277,10 +277,15 @@ describe("a device paired to view and answer", () => {
 		expect(status).toBe(403);
 	});
 
-	it("saves the person's two reading choices, and is refused any other key", async () => {
+	it("saves the person's reading choices, and is refused any other key", async () => {
 		const kept = async () => JSON.parse((await send(viewer, ["GET", "/settings/person"])).text);
 		// Pinned by name: a key added here is one that every paired device may change.
-		const values = { "pl.panelWidth": "480", "pl.transcriptView": "focus" };
+		const values = {
+			"pl.detailsBox": '{"order":[],"hidden":["schedules"]}',
+			"pl.panelWidth": "480",
+			"pl.temporaryTabs": "off",
+			"pl.transcriptView": "focus",
+		};
 		const { PERSON_SETTING_KEYS } = await import("@prismalens/wire");
 		expect([...PERSON_SETTING_KEYS].sort()).toEqual(Object.keys(values));
 
