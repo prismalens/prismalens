@@ -2348,6 +2348,7 @@ export class DispatchService
 				if (session.retry) await this.queue?.endFailedHold(tx, id);
 				if (person && !session.fromQueue && !session.again)
 					await this.queue?.endEmptyHold(tx, id);
+				await this.queue?.forgetStop(tx, id);
 				if (session.wakeId) {
 					const taken = await tx.threadWake.updateMany({
 						where: { id: session.wakeId, state: "pending" },
@@ -3080,6 +3081,7 @@ export class DispatchService
 				await queue.takeBackJobs(tx, [id]);
 				if (on || (await queue.waits(id, tx)))
 					await queue.pause(id, by, "stop", tx);
+				else if (!stop.by) await queue.markStopped(tx, id);
 			}
 			// With the check, so no message the run takes on next is the one marked.
 			if (job?.status === "running") await markStop(tx, id, stop.by);
@@ -3094,6 +3096,11 @@ export class DispatchService
 			select: { payload: true },
 		});
 		return turnIdOf(job?.payload ?? "", id) === turn;
+	}
+
+	/** Whether the person stopped the thread and nothing of theirs has started it since. */
+	async stoppedByPerson(id: string): Promise<boolean> {
+		return !!(await this.queue?.stoppedByPerson(id));
 	}
 
 	/** Continue: lifts the hold, or only the one of `since`, and starts an idle thread's line. False when that hold is gone. */

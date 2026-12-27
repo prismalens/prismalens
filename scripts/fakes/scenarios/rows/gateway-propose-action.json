@@ -26,11 +26,12 @@
 						"name": "$gw:pl_propose_action",
 						"arguments": {
 							"change": {
-								"kind": "setting",
-								"key": "children",
-								"value": 3
+								"kind": "schedule",
+								"name": "Check the pool",
+								"brief": "Check the database pool for exhaustion.",
+								"cron": "0 9 * * 1"
 							},
-							"why": "Three at once is enough here."
+							"why": "The pool ran out twice this week."
 						}
 					}
 				]

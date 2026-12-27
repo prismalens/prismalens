@@ -3,71 +3,9 @@
 
 import { define } from "@/registry/define";
 
-/** How many threads one thread's agent may run at once (#1101 cat 10). */
-export const perStarter = define.setting({
-	id: "organizer.perStarter",
-	page: "organizer",
-	anchor: "agent-threads-children-row",
-	label: "At once per starter",
-	sentence: "How many threads one thread's agent may run at once.",
-	also: "organizer limit started",
-	description: "How many threads one thread's agent may have running at once.",
-	default: { value: 4 },
-	scope: "server",
-	store: { kind: "settings", key: "threads.tree", path: "children" },
-	sensitivity: "read",
-});
-
-/** How many agent-started threads may run at once, checked in one lane across start chains. */
-export const atOnce = define.setting({
-	id: "organizer.atOnce",
-	page: "organizer",
-	anchor: "agent-threads-perTree-row",
-	label: "At once in total",
-	sentence: "How many agent-started threads may run at once.",
-	also: "organizer limit",
-	description:
-		"How many agent-started threads may run at once, across all start chains.",
-	default: { value: 10 },
-	scope: "server",
-	store: { kind: "settings", key: "threads.tree", path: "perTree" },
-	sensitivity: "read",
-});
-
-export const perDay = define.setting({
-	id: "organizer.perDay",
-	page: "organizer",
-	anchor: "agent-threads-turnsPerDay-row",
-	label: "A day",
-	sentence: "Thread starts and messages agents send in 24 hours.",
-	also: "organizer limit daily cap turns",
-	description:
-		"Thread starts plus messages agents send to threads, counted over 24 hours. Past it agents are refused until the count falls.",
-	default: { value: 1000 },
-	scope: "server",
-	store: { kind: "settings", key: "threads.tree", path: "turnsPerDay" },
-	sensitivity: "read",
-});
-
-/** Past it, messages between two threads are held unread and wake neither. */
-export const pairPerDay = define.setting({
-	id: "organizer.pairPerDay",
-	page: "organizer",
-	anchor: "agent-threads-pairPerDay-row",
-	label: "Messages per pair",
-	sentence: "Messages between two threads in 24 hours before they stay unread.",
-	also: "organizer limit loop pair cap",
-	description:
-		"Messages between one pair of threads in 24 hours. Past it they are held unread and wake neither thread.",
-	default: { value: 200 },
-	scope: "server",
-	store: { kind: "settings", key: "threads.tree", path: "pairPerDay" },
-	sensitivity: "read",
-});
-
 export const cronExpiry = define.setting({
-	id: "organizer.cronExpiry",
-	page: "organizer",
+	id: "agent.cronExpiry",
+	page: "agent",
 	label: "An agent's schedules last",
 	sentence: "Days before a schedule an agent made switches off.",
 	also: "cron expiry expires days schedule",

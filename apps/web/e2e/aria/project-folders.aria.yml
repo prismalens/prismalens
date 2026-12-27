@@ -1,0 +1,18 @@
+- 'heading "Folders: equal names, no commits, never pushed, one gone, one left out, a scan cut short" [level=2]'
+- heading "Folders" [level=3]
+- button "Add repository"
+- text: shop/api main /home/sam/code/northwind/shop/api
+- 'button "Open in Files: shop/api"'
+- button "Open shop/api in"
+- button "Folder actions"
+- text: billing/api No commits yet /home/sam/code/northwind/billing/api
+- 'button "Open in Files: billing/api"'
+- button "Open billing/api in"
+- button "Folder actions"
+- text: mobile Not found /home/sam/code/northwind/mobile
+- 'button "Find folder: mobile"'
+- button "Folder actions"
+- text: fork Left out /home/sam/code/northwind/vendor/fork
+- button "Put back fork"
+- button "Folder actions"
+- paragraph: Some folders could not be read, so this list may be short.

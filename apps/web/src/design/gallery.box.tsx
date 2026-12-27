@@ -79,15 +79,7 @@ const links = (p: Partial<ThreadLinks> = {}): ThreadLinks => ({
 	startedBy: null,
 	started: [],
 	subagents: [],
-	allowance: null,
 	chainId: "box",
-	limits: {
-		agentsStartThreads: "ask",
-		perStarter: 4,
-		total: 10,
-		turnsPerDay: 200,
-		pairPerDay: 20,
-	},
 	...p,
 });
 

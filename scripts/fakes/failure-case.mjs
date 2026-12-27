@@ -10,7 +10,6 @@
 // `--stamp <condition>` plays every case named, waits for each thread to show its state, and
 // writes the condition's stamp (cases, reached) through conditions/stamp.mjs:
 //   node scripts/fakes/failure-case.mjs api-key-rejected not-signed-in --url <base> --stamp login.expired
-import { threadPath } from "../lib/thread-paths.mjs";
 import {
 	ACTIVE,
 	connect,
@@ -47,8 +46,6 @@ export const FAILURE_CASES = {
 		"Provider connection dropped mid-turn: retried in place, the turn finishes",
 	"live-stuck": "A stalled turn: Working, quiet for N min",
 	"not-signed-in": "The agent is not signed in: the thread stops and says so",
-	"message-loop":
-		"Two threads message each other in a loop: the pair cap stops it with a notice",
 	"limit-with-child-reports":
 		"Limit mid-turn after starting three children: stays Limited while their reports arrive, each waiting; Retry now delivers each once, in order",
 	runaway:
@@ -63,7 +60,7 @@ export const FAILURE_CASES = {
 		"Leaves a wake, a cron and a running process: settling the thread ends all three",
 };
 
-/** The statuses a stamped case's thread may end in; message-loop is read from its messages. */
+/** The statuses a stamped case's thread may end in. */
 const EXPECT = {
 	"limit-mid-turn": ["limited"],
 	"limit-codex": ["limited"],
@@ -87,7 +84,7 @@ const LIVE_CASES = new Set(["live-stuck"]);
 /** What a judge does for a case beyond firing it. */
 const CASE_NOTES = {
 	"limit-with-child-reports":
-		"Needs the fake agents from --install (they take the gateway). If Settings > Agent > Agents start threads is Ask, approve the three starts; the children report 4, 7 and 10 s later. Retry now then delivers the three reports and the run finishes with its report.",
+		"Needs the fake agents from --install (they take the gateway). Unless the thread is at Full access, approve the three starts and each report; the children report 4, 7 and 10 s later. Retry now then delivers the three reports and the run finishes with its report.",
 };
 
 function arg(name) {
@@ -128,93 +125,35 @@ async function main() {
 		.slice(2)
 		.filter((a, i, all) => a in FAILURE_CASES && !all[i - 1]?.startsWith("--"));
 	// A case with no expected state would always read as not reached: refuse it before firing.
-	const unstampable = cases.filter(
-		(c) => c !== "message-loop" && !(c in EXPECT),
-	);
+	const unstampable = cases.filter((c) => !(c in EXPECT));
 	if (unstampable.length)
 		throw new Error(
-			`--stamp needs an expected state for each case; ${unstampable.join(", ")} has none. Stampable: message-loop, ${Object.keys(EXPECT).join(", ")}.`,
+			`--stamp needs an expected state for each case; ${unstampable.join(", ")} has none. Stampable: ${Object.keys(EXPECT).join(", ")}.`,
 		);
 	const { api } = await connect(url);
 	const seen = [];
 	for (const c of cases) seen.push(await observe(api, c));
-	const loop = seen.find((o) => o.case === "message-loop");
-	const observed = loop
-		? { messages: loop.messages, pairCapAt: loop.pairCapAt, held: loop.held }
-		: {
-				cases: seen.length,
-				reached: seen.filter((o) => o.reached).length,
-				...(seen.some((o) => o.retryAfterS !== undefined)
-					? {
-							retryAfterS: seen.find((o) => o.retryAfterS !== undefined)
-								?.retryAfterS,
-						}
-					: {}),
-			};
+	const observed = {
+		cases: seen.length,
+		reached: seen.filter((o) => o.reached).length,
+		...(seen.some((o) => o.retryAfterS !== undefined)
+			? {
+					retryAfterS: seen.find((o) => o.retryAfterS !== undefined)
+						?.retryAfterS,
+				}
+			: {}),
+	};
 	console.log(JSON.stringify(seen, null, 2));
-	// The sim sheet links the loop's thread from this line, as it does every other case's.
-	if (loop) console.log(`the message loop runs in thread ${loop.threadId}`);
 	writeStamp({
 		condition: stamp,
-		simulator: loop ? "fake.message-loop" : "fake.failure-case",
+		simulator: "fake.failure-case",
 		observed,
 		detail: { cases: seen },
 	});
 }
 
-/**
- * The message loop runs in a thread the agent starts, so it plays as a chat thread; each
- * thread start it asks for is approved, as the user would, until the pair cap holds a message.
- */
-async function loopCase(api) {
-	// The default pair cap is 200 (#1334 L10); 20 keeps the hold inside the poll window.
-	const tree = await api("/threads/tree-settings");
-	await api("/threads/tree-settings", {
-		method: "PUT",
-		body: { ...tree, pairPerDay: 20 },
-	});
-	const id = await startThread(
-		api,
-		"message-loop",
-		"Check the cache with a peer",
-	);
-	let evs = [];
-	for (let i = 0; i < 360; i++) {
-		const { asks } = await api("/threads/asks");
-		for (const { ask, ended } of asks)
-			if (!ended && ask.kind === "permission")
-				await api(`${threadPath(ask.threadId)}/asks/${ask.askId}`, {
-					method: "POST",
-					body: { askId: ask.askId, decision: "approve" },
-					ok: [404, 409],
-				});
-		// The held message shows on whichever side sent it: read both threads.
-		const own = (await events(api, id)).filter(
-			(e) => e.kind === "thread_message",
-		);
-		const peer = own.find((e) => e.peerId)?.peerId;
-		const theirs = peer
-			? (await events(api, peer)).filter((e) => e.kind === "thread_message")
-			: [];
-		evs = [...own, ...theirs.filter((e) => e.direction === "sent")].sort(
-			(x, y) => Date.parse(x.ts) - Date.parse(y.ts),
-		);
-		if (evs.some((e) => e.held)) break;
-		await sleep(1000);
-	}
-	const cap = evs.findIndex((e) => e.held);
-	return {
-		case: "message-loop",
-		threadId: id,
-		messages: evs.length,
-		pairCapAt: cap,
-		held: cap > -1,
-	};
-}
-
 /** Fires one case and waits for its thread to show what the case promises. */
 async function observe(api, name) {
-	if (name === "message-loop") return loopCase(api);
 	const id = await startThread(api, name, `Simulated ${name}`);
 	const live = LIVE_CASES.has(name);
 	// A live case is read while it runs; the rest once the run has ended.

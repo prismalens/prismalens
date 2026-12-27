@@ -17,14 +17,14 @@ import {
 
 /**
  * What a tool may do. `read`: PrismaLens's own records. `record`: append to this run's
- * own record, or a message to a thread it can read, nothing outside it. `ask`: open an ask the user answers, nothing else.
+ * own record, nothing outside it. `ask`: open an ask the user answers, nothing else.
  * `act`: change something beyond the run, behind PrismaLens's own approval (#1024 spec F).
  */
 export type ToolAccess = "read" | "record" | "ask" | "act";
 
 /**
  * Who allows an `act` call. `level`: PrismaLens asks first, unless the thread is at Full access.
- * `setting`: a switch in Settings, as for agent-started threads and the browser.
+ * `setting`: a switch in Settings, as for the browser.
  * `agent`: only the agent's own prompt, in agents that have one.
  */
 export type ActRule = "level" | "setting" | "agent";
@@ -174,7 +174,7 @@ export const PL_TOOL_DEFS = [
 		access: "record",
 		title: "Propose a change to the user",
 		describe: withRules(
-			"Put a card in front of the user for one change PrismaLens makes for them: an agent-started threads setting, or a scheduled prompt on this thread's project. Use it when the change needs the user's say. Nothing changes until they click Apply; the card shows `why`. Asynchronous: do not poll or ask again.",
+			"Put a card in front of the user for one change PrismaLens makes for them: a scheduled prompt on this thread's project. Use it when the change needs the user's say. Nothing changes until they click Apply; the card shows `why`. Asynchronous: do not poll or ask again.",
 			"adding a project: use pl_project_add. Not for changes you can make in your own workspace, or anything outside PrismaLens.",
 		),
 	}),
@@ -208,7 +208,7 @@ export const PL_TOOL_DEFS = [
 	defineTool({
 		name: "pl_thread_start",
 		access: "act",
-		rule: "setting",
+		rule: "level",
 		title: "Start a thread",
 		describe: withRules(
 			"Start a full thread for one line of work, such as one suspect service, with its own workspace and session; it runs beside this one, not under it. Use it when parallel work saves time. The brief is its only context: give the goal, the files, the command that must pass, and whether it should report back to you with pl_thread_send; a finish sends nothing by itself. If it stops without finishing (stopped, interrupted, failed, refused by its provider or usage-limited), PrismaLens tells you in one line, never its results. Every pl_thread_* result ends with a line on what changed in the threads you started. Name agent, model and effort if they should differ from yours; access is never broader than yours. Asynchronous: it may answer `pending_approval` until the user approves on PrismaLens's card; do not poll. Returns the new thread's link. `requestId` is your key: a retry with it never starts a second thread.",
@@ -224,10 +224,11 @@ export const PL_TOOL_DEFS = [
 	}),
 	defineTool({
 		name: "pl_thread_send",
-		access: "record",
+		access: "act",
+		rule: "level",
 		title: "Message a thread",
 		describe: withRules(
-			"Send plain text to a thread you can read: `to` is its link or id, or `starter` for the thread that started yours. Use it to report back when a brief asks, or for what changes the receiver's work; never acknowledge. Asynchronous: it reaches a running thread at its next pause and reopens an idle one; a settled thread keeps it unread, and the result says which. Do not poll for a reply. `steer` stops what the receiver does now and goes first; use it only when that work is wrong or no longer needed. The result says when it waits in line instead. Past the daily cap between two threads (200 by default; the user can change it), messages stay unread. `requestId` is your key: a retry with it is not sent twice.",
+			"Send plain text to a thread you can read: `to` is its link or id, or `starter` for the thread that started yours. Use it to report back when a brief asks, or for what changes the receiver's work; never acknowledge. Asynchronous: it reaches a running thread at its next pause and reopens an idle one; a settled thread keeps it unread, and the result says which. Unless `to` is your starter, it may answer `pending_approval`: then the user is asked first. Do not poll for a reply. `steer` stops what the receiver does now and goes first; use it only when that work is wrong or no longer needed. The result says when it waits in line instead. `requestId` is your key: a retry with it is not sent twice.",
 			"status updates, or threads you cannot read.",
 		),
 		outside: {
@@ -241,7 +242,7 @@ export const PL_TOOL_DEFS = [
 	defineTool({
 		name: "pl_thread_rewind",
 		access: "act",
-		rule: "setting",
+		rule: "level",
 		title: "Edit a thread's message",
 		describe: withRules(
 			"Edit one of a stopped thread's sent messages and run it again: the turns after it fold away, the files its agent changed since go back, and the user's own edits stay. Use it to redo a thread's step differently. `back` counts sent messages from the newest (1 is the last). Asynchronous: it may answer `pending_approval`; do not poll. `requestId` is your key.",

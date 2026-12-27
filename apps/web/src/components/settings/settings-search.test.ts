@@ -51,7 +51,6 @@ describe("settings search, read from the registry", () => {
 	it("lists every registered setting, the moved sub-agent rows included, and the keys", () => {
 		const anchors = settingRows().map((r) => r.anchor);
 		expect(anchors).toContain("harness-subagents-stop-row");
-		expect(anchors).toContain("agent-threads-pairPerDay-row");
 		expect(anchors).toContain("shortcut-app.search");
 		expect(settingRows().filter((r) => r.tab !== "shortcuts")).toHaveLength(allSettings().length);
 	});

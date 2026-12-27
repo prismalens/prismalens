@@ -15,14 +15,9 @@ const choice: { effective: { id: string; label: string } | null } = {
 	effective: null,
 };
 
-// The tree rows have their own tests; here they read the defaults.
 // Each section has its own tests; this page's tests read only the page (#1180).
 vi.mock("./SharedSetOffer", () => ({ SharedSetOffer: () => null }));
 vi.mock("./SharedSetSettings", () => ({ SharedSetSettings: () => null }));
-vi.mock("@/lib/api/hooks/use-app-settings-orpc", () => ({
-	useTreeSettings: () => ({ data: undefined }),
-	useUpdateTreeSettings: () => ({ mutate: vi.fn(), isPending: false }),
-}));
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ managesPairing: true }),
 }));
@@ -147,7 +142,6 @@ async function choose(row: string, value: string) {
 	await act(async () => option?.click());
 }
 
-// cea3a5938 moved sub-agent settings off the agent-started threads page into Agents → Sub-agents.
 describe("Agents → Sub-agents: the agent's in-session helpers, not threads (#1024, #1101)", () => {
 	it("lists both limits in the Sub-agents group, each on Agent's default with 1 to 8", async () => {
 		await act(async () => root.render(<SubagentsGroup />));

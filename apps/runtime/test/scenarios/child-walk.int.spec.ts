@@ -23,16 +23,10 @@ async function eventsOf(id: string): Promise<CanonicalEvent[]> {
 
 beforeAll(async () => {
 	await pl.boot();
-	const value = JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 10 });
-	await (await pl.prisma()).setting.upsert({
-		where: { key: "threads.tree" },
-		create: { key: "threads.tree", value },
-		update: { value },
-	});
 	root = (
 		await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
-			body: { subject: { kind: "none" }, text: "fake-session:child-walk Why do checkouts 502?" },
+			body: { subject: { kind: "none" }, text: "fake-session:child-walk Why do checkouts 502?", accessLevel: "full-access" },
 		})
 	).threadId;
 	// The starter ends its turn, then reopens when the started thread reports back.

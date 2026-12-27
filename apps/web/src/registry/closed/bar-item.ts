@@ -108,7 +108,6 @@ export const barItems = defineClosed(
 		"10.2",
 		"10.3",
 		"10.4",
-		"10.5",
 		"10.6",
 		"11.1",
 		"11.2",
@@ -619,15 +618,10 @@ export const barItems = defineClosed(
 			mark: "checked",
 			text: "A message reaches a running thread at its next pause and reopens an idle one; a settled thread keeps it unread. The sender sees which happened. Nothing is sent or woken just because one thread started another. A steer delivers now and cancels the receiver's step, for an agent as for the user.",
 		},
-		"10.5": {
-			category: "10",
-			mark: "checked",
-			text: "Starting obeys Settings: ask, allow or never; the at-once caps; the daily budget. A message loop stops at the pair cap with a visible notice.",
-		},
 		"10.6": {
 			category: "10",
 			mark: "checked",
-			text: "An agent can rewind a thread it can read through `pl_thread_rewind`. It runs under 'Agents may start threads': ask shows the bound preview on a card, allow runs at once, and never refuses with what to do. A running thread is refused until stopped, and a changed thread refuses the approval as stale.",
+			text: "An agent can rewind a thread it can read through `pl_thread_rewind`. It follows the thread's permission level: Full access runs at once, any other level shows the bound preview on a card. A running thread is refused until stopped, and a changed thread refuses the approval as stale.",
 		},
 		"11.1": {
 			category: "11",
@@ -897,7 +891,7 @@ export const barItems = defineClosed(
 		"18.2": {
 			category: "18",
 			mark: "static",
-			text: "Pages:\n   - Models: a default per use (new thread, organizer, delegate);\n   - Permissions: the ladder with one-line meanings, a per-agent default;\n   - Agent-started threads: may start, at once per starter, at once in total, a day, messages per pair;\n   - Agents, Appearance, Notifications;\n   - Keyboard shortcuts: list, search, remap and reset.",
+			text: "Pages:\n   - Models: a default per use (new thread, organizer, delegate);\n   - Permissions: the ladder with one-line meanings, a per-agent default;\n   - Agents, Appearance, Notifications;\n   - Keyboard shortcuts: list, search, remap and reset.",
 		},
 		"18.3": {
 			category: "18",

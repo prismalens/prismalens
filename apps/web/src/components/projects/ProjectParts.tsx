@@ -112,7 +112,11 @@ export function SourceLine({ p, shown }: { p: Repository; shown: string }) {
 				</span>
 			) : (
 				where && (
-					<span className={p.repositories ? "shrink-0" : WRAP}>{where}</span>
+					<span
+						className={p.repositories ? "shrink-0" : "min-w-0 wrap-anywhere"}
+					>
+						{where}
+					</span>
 				)
 			)}
 			{(lost || !where || p.repositories) && (
@@ -122,6 +126,8 @@ export function SourceLine({ p, shown }: { p: Repository; shown: string }) {
 						"text-text-3",
 						p.repositories && !lost && "max-md:hidden",
 					)}
+					// The row's own hint shows the whole path.
+					data-full-text=""
 				>
 					{pathOf(p)}
 				</span>

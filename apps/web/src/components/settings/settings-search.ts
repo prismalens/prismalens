@@ -32,7 +32,6 @@ const PAGE_WORDS: Record<SettingsTab, string> = {
 	triggers: "triggers",
 	models: "models",
 	permissions: "permissions",
-	organizer: "organizer limits",
 	agent: "agents",
 	appearance: "appearance",
 	notifications: "notifications",

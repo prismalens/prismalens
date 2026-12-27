@@ -1,7 +1,7 @@
 - 'heading "Settings rows: changed with Reset, host-only" [level=2]'
-- heading "Agent-started threads" [level=3]
-- text: Messages per pair
+- heading "Runs" [level=3]
+- text: Runs at once
 - button "Reset"
 - button "4"
-- text: A day Only the computer running PrismaLens can change this.
-- button /\d+/ [disabled]
+- text: When you stop a turn Only the computer running PrismaLens can change this.
+- button "Stop them too" [disabled]
