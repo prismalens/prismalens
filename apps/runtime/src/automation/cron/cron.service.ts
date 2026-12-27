@@ -57,7 +57,7 @@ type Tx = Pick<
 
 export type CronRefusal = {
 	error: string;
-	code: "invalid_input";
+	code: "invalid_input" | "disabled";
 	next: string;
 };
 
