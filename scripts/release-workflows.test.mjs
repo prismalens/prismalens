@@ -809,7 +809,7 @@ test("the packages' unit tests are skipped only when the plan's `packages` is fa
 	// Any other value reaches the gated turbo run, its last line.
 	assert.equal(
 		step.run.trim().split("\n").at(-1),
-		"node scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter='!@prismalens/api' $AFFECTED",
+		"node scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter='!prismalens' $AFFECTED",
 	);
 	assert.match(step.run, /^if \[ "\$PACKAGES" = "false" \]; then/);
 });
@@ -3591,8 +3591,8 @@ export const staleFacts = (facts, at) => Object.entries(facts).filter(([, f]) =>
 		[
 			"#!/usr/bin/env bash",
 			'[ "$*" = "--filter prismalens... build" ] || { echo "unexpected: pnpm $*" >&2; exit 2; }',
-			"mkdir -p packages/@prismalens/config/dist/providers",
-			"cp fixture/harness.js packages/@prismalens/config/dist/providers/harness.js",
+			"mkdir -p packages/wire/dist/config/providers",
+			"cp fixture/harness.js packages/wire/dist/config/providers/harness.js",
 			"",
 		].join("\n"),
 	);

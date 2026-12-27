@@ -19,10 +19,10 @@ import {
 	runDiagnostics,
 	type VersionRun,
 } from "../host/config/index.js";
-import { cliVersion } from "../version.js";
 import { reportOrphans } from "./clean.js";
 import { assertKnownFlags } from "./flags.js";
 import { HOME_FLAG } from "./home-flag.js";
+import { cliVersion } from "./version.js";
 import { windowsSpawnPlan } from "./windows-spawn.js";
 
 export { NODE_PATCH_FLOORS, nodeVersionProblem } from "../host/config/index.js";

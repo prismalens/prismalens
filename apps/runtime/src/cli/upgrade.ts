@@ -27,7 +27,6 @@ import {
 	type UpdateChannel,
 	type UpdateOwner,
 } from "../host/config/index.js";
-import { cliVersion } from "../version.js";
 import { assertKnownFlags } from "./flags.js";
 import { brewLeftVersion } from "./homebrew.js";
 import { lockBase } from "./instance-check.js";
@@ -54,6 +53,7 @@ import {
 	type TrialDeps,
 	takeSnapshot,
 } from "./upgrade-trial.js";
+import { cliVersion } from "./version.js";
 import { windowsSpawnPlan } from "./windows-spawn.js";
 
 type Config = typeof import("../host/config/index.js");

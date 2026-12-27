@@ -17,7 +17,6 @@ import { pathToFileURL } from "node:url";
 import { defineCommand } from "citty";
 import consola from "consola";
 import { homePaths, isNightlyBuild } from "../host/config/index.js";
-import { cliVersion } from "../version.js";
 import { HOME_FLAG } from "./home-flag.js";
 import { lockBase, probeInstance } from "./instance-check.js";
 import { packageRoot } from "./package-root.js";
@@ -53,6 +52,7 @@ import {
 } from "./up-console.js";
 import { updateNotice } from "./update-notice.js";
 import { completePendingRestore } from "./upgrade-trial.js";
+import { cliVersion } from "./version.js";
 
 /** The ready line names a nightly build, so a pasted terminal shows which one ran (#1024). */
 export function readyLine(version: string, url: string): string {

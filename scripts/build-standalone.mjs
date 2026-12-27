@@ -72,12 +72,12 @@ function resolveTarball(argTarball) {
 		}
 		return abs;
 	}
-	const tarballTxt = join(REPO_ROOT, "packages/cli/dist-pack/tarball.txt");
+	const tarballTxt = join(REPO_ROOT, "apps/runtime/dist-pack/tarball.txt");
 	if (existsSync(tarballTxt)) {
 		const p = readFileSync(tarballTxt, "utf8").trim();
 		if (existsSync(p)) return p;
 	}
-	const distPack = join(REPO_ROOT, "packages/cli/dist-pack");
+	const distPack = join(REPO_ROOT, "apps/runtime/dist-pack");
 	if (existsSync(distPack)) {
 		const f = readdirSync(distPack).find((e) => e.endsWith(".tgz"));
 		if (f) return join(distPack, f);

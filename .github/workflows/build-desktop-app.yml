@@ -305,7 +305,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $version = (Get-Content packages\desktop\package.json -Raw | ConvertFrom-Json).version
+          $version = (Get-Content apps\desktop\package.json -Raw | ConvertFrom-Json).version
           $dir = "$env:RUNNER_TEMP\app-base"
           New-Item -ItemType Directory $dir -Force | Out-Null
           $zip = Copy-Item "$env:GITHUB_WORKSPACE\${{ steps.zip.outputs.name }}" $dir -PassThru

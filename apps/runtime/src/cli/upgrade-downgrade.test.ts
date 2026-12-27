@@ -36,7 +36,7 @@ vi.mock("node:child_process", async (original) => ({
 	...(await original<typeof import("node:child_process")>()),
 	spawnSync: h.spawnSync,
 }));
-vi.mock("../version.js", () => ({ cliVersion: () => h.current }));
+vi.mock("./version.js", () => ({ cliVersion: () => h.current }));
 // The machine's own service, workspace and install channel must not decide these cases.
 vi.mock("../host/config/index.js", async (original) => ({
 	...(await original<typeof import("../host/config/index.js")>()),

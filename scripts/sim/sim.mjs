@@ -321,7 +321,7 @@ async function bootPacked(env, pids, foreground) {
 			"--rebuild packs anew, but PRISMALENS_TARBALL names an exact tarball: drop one of them.",
 		);
 	if (flag("--rebuild"))
-		rmSync(join(ROOT, "packages/cli/dist-pack"), {
+		rmSync(join(ROOT, "apps/runtime/dist-pack"), {
 			recursive: true,
 			force: true,
 		});

@@ -192,7 +192,7 @@ jobs:
           if ($roots.Count -ne 1) { throw "Expected one standalone archive root, found $($roots.Count)" }
           $pkgDir = $roots[0].FullName
 
-          $tgz = Get-ChildItem -Path "$env:GITHUB_WORKSPACE\packages\cli\dist-pack\*.tgz" | Select-Object -First 1
+          $tgz = Get-ChildItem -Path "$env:GITHUB_WORKSPACE\apps\runtime\dist-pack\*.tgz" | Select-Object -First 1
           $pkgJson = tar -xzOf $tgz.FullName package/package.json | ConvertFrom-Json
           $pkgVersion = $pkgJson.version
 
@@ -261,7 +261,7 @@ jobs:
         if: runner.os == 'Windows' && !contains(inputs.version, '-')
         shell: pwsh
         run: |
-          $version = (Get-Content "$env:GITHUB_WORKSPACE\packages\cli\package.json" -Raw | ConvertFrom-Json).version
+          $version = (Get-Content "$env:GITHUB_WORKSPACE\apps\runtime\package.json" -Raw | ConvertFrom-Json).version
           & pwsh -NoProfile -File scripts/install/smoke-installer.ps1 -NewDir "$env:GITHUB_WORKSPACE\dist\standalone" -NewVersion $version
           exit $LASTEXITCODE
 
