@@ -8,7 +8,6 @@ import type {
 } from "@prismalens/wire";
 import { prHostTerms } from "@prismalens/wire";
 import {
-	Copy,
 	Eye,
 	EyeOff,
 	ListChecks,
@@ -17,22 +16,23 @@ import {
 	Unplug,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { ContextMenu, type MenuEntry } from "@/components/kit/Menu";
 import { KitPopover } from "@/components/kit/Popover";
+import { Surface } from "@/components/kit/Surface";
 import { Text } from "@/components/kit/Text";
 import { Hint } from "@/components/shared/Hint";
+import { Press } from "@/components/shared/Press";
 import { Problem } from "@/components/shared/State";
 import { Count, Stay } from "@/components/shared/Stay";
 import { useNow } from "@/hooks/use-now";
 import { agentFacts } from "@/lib/agent-facts";
 import { useThreadCommands } from "@/lib/api/hooks/use-scheduled-orpc";
 import { useWatchPullRequest } from "@/lib/api/hooks/use-thread-pull-requests";
-import { copyText } from "@/lib/clipboard";
 import { lazyPart } from "@/lib/lazy";
 import { ageWord } from "@/lib/thread-status";
 import { cn } from "@/lib/utils";
 import { BoxAct, SMALL } from "../box/BoxRow";
 import { PullIcon } from "../box/PullIcon";
+import type { DetailsCtx } from "../panel/details.actions";
 import { type PullRequestView, watching } from "../panel/PullRequests";
 import { PlanSection } from "../panel/ThreadSections";
 import { useAgentRequest } from "../send-turn";
@@ -44,7 +44,7 @@ const Confirm = lazyPart(() =>
 );
 
 const CHIP =
-	"floating pointer-events-auto flex h-6 min-w-0 items-center gap-1 rounded-full px-2 text-meta text-text-2 tabular-nums outline-none hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-accent touch:h-9";
+	"floating pointer-events-auto flex h-6 min-w-0 items-center gap-1 rounded-full px-2 text-meta text-text-2 tabular-nums hover:bg-surface-3 touch:h-9";
 
 const RECONNECT =
 	"PrismaLens's tools did not connect in your last turn. Check that you can use them now, then carry on.";
@@ -87,7 +87,17 @@ export function OverLine(p: OverLineProps) {
 	);
 }
 
-/** One chip: its press opens all it stands for, and so does the first word of its menu. */
+/** A chip has no folder or branch of its own; its menu reads only `over`. */
+const NO_PLACE: Omit<DetailsCtx, "facts" | "over"> = {
+	branch: null,
+	host: "other",
+	ask: () => {},
+	openPr: () => {},
+	openFolder: () => {},
+	openTerminal: () => {},
+};
+
+/** One chip: its press opens all it stands for, and so does the first row of its menu. */
 function Chip({
 	id,
 	is,
@@ -95,15 +105,15 @@ function Chip({
 	tint = "text-text-3",
 	says,
 	label,
-	show,
-	entries,
+	copy,
+	unwatchAll,
 	open,
 	onOpenChange,
 	children,
 	className,
 	content,
 }: {
-	id: string;
+	id: "commands" | "watches" | "plan";
 	is: string;
 	icon: LucideIcon;
 	tint?: string;
@@ -111,8 +121,9 @@ function Chip({
 	says: string;
 	/** The pop-up's name. */
 	label: string;
-	show: string;
-	entries: MenuEntry[];
+	/** What its menu copies. */
+	copy?: string;
+	unwatchAll?: () => void;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	/** What the chip shows beside its icon. */
@@ -122,17 +133,17 @@ function Chip({
 	content: ReactNode;
 }) {
 	return (
-		<ContextMenu
-			label={label}
-			entries={[
-				{
-					id: "over-show",
-					label: show,
-					icon: Icon,
-					onSelect: () => onOpenChange(true),
+		<Surface
+			id="thread.over"
+			ctx={{
+				...NO_PLACE,
+				over: {
+					show: () => onOpenChange(true),
+					...(copy !== undefined && { copy }),
+					...(unwatchAll && { unwatchAll }),
 				},
-				...entries,
-			]}
+				facts: { is: { [id]: true, copies: copy !== undefined } },
+			}}
 		>
 			<span className={cn("flex min-w-0", className)}>
 				<KitPopover
@@ -143,8 +154,7 @@ function Chip({
 					open={open}
 					onOpenChange={onOpenChange}
 					trigger={
-						<button
-							type="button"
+						<Press
 							aria-label={says}
 							className={cn(CHIP, className)}
 							data-testid={`over-${id}`}
@@ -153,13 +163,13 @@ function Chip({
 						>
 							<Icon aria-hidden className={cn("size-3.5 shrink-0", tint)} />
 							{children}
-						</button>
+						</Press>
 					}
 				>
 					{content}
 				</KitPopover>
 			</span>
-		</ContextMenu>
+		</Surface>
 	);
 }
 
@@ -180,8 +190,6 @@ function Commands({ threadId }: { threadId: string }) {
 					icon={SquareTerminal}
 					says="Running commands didn't load"
 					label="Running commands"
-					show="Show commands"
-					entries={[]}
 					open={open}
 					onOpenChange={setOpen}
 					content={
@@ -204,15 +212,7 @@ function Commands({ threadId }: { threadId: string }) {
 							icon={SquareTerminal}
 							says={`${all.length} running ${all.length === 1 ? "command" : "commands"}. Newest: ${newest.command}`}
 							label="Running commands"
-							show="Show commands"
-							entries={[
-								{
-									id: "over-copy",
-									label: "Copy the newest",
-									icon: Copy,
-									onSelect: () => void copyText(newest.command),
-								},
-							]}
+							copy={newest.command}
 							open={open}
 							onOpenChange={setOpen}
 							className="w-full"
@@ -300,30 +300,21 @@ function Watches({ threadId, pulls, onOpenPr }: OverLineProps) {
 				tint="text-accent"
 				says={`${watched.length} watched. This thread may start again by itself`}
 				label="Watched pull requests"
-				show="Show watches"
-				entries={[
-					{
-						id: "over-unwatch",
-						label: "Stop watching all",
-						icon: EyeOff,
-						onSelect: () => {
-							for (const x of watched) watch.set(x.id, false);
-						},
-					},
-				]}
+				unwatchAll={() => {
+					for (const x of watched) watch.set(x.id, false);
+				}}
 				open={open}
 				onOpenChange={setOpen}
 				content={
 					<ul className="m-0 flex list-none flex-col p-1.5">
 						{prs.map((x) => (
 							<li key={x.id} className="flex min-w-0 items-center gap-1">
-								<button
-									type="button"
+								<Press
 									onClick={() => {
 										setOpen(false);
 										onOpenPr(x.id);
 									}}
-									className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-left text-body text-text-2 outline-none hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset touch:h-11"
+									className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-left text-body text-text-2 hover:bg-row-hover focus-visible:ring-inset touch:h-11"
 								>
 									<PullIcon pr={x} />
 									<span className="shrink-0 tabular-nums">
@@ -331,9 +322,8 @@ function Watches({ threadId, pulls, onOpenPr }: OverLineProps) {
 										{x.number}
 									</span>
 									<Text overflow="truncate">{x.title ?? ""}</Text>
-								</button>
-								<button
-									type="button"
+								</Press>
+								<Press
 									aria-pressed={on(x)}
 									aria-label={`Watch ${prHostTerms(x.host).numberPrefix}${x.number}`}
 									onClick={() => watch.set(x.id, !on(x))}
@@ -349,7 +339,7 @@ function Watches({ threadId, pulls, onOpenPr }: OverLineProps) {
 									) : (
 										<EyeOff aria-hidden className="size-3.5" />
 									)}
-								</button>
+								</Press>
 							</li>
 						))}
 					</ul>
@@ -371,23 +361,9 @@ function Plan({ plan }: { plan: NonNullable<ThreadContext["plan"]> }) {
 			icon={ListChecks}
 			says={`Plan, ${done} of ${plan.length} done`}
 			label="Plan"
-			show="Show plan"
-			entries={[
-				{
-					id: "over-copy-plan",
-					label: "Copy plan",
-					icon: Copy,
-					onSelect: () =>
-						void copyText(
-							plan
-								.map(
-									(e) =>
-										`- [${e.status === "completed" ? "x" : " "}] ${e.content}`,
-								)
-								.join("\n"),
-						),
-				},
-			]}
+			copy={plan
+				.map((e) => `- [${e.status === "completed" ? "x" : " "}] ${e.content}`)
+				.join("\n")}
 			open={open}
 			onOpenChange={setOpen}
 			content={
@@ -412,8 +388,7 @@ function Tools({ agent }: { agent: string | null | undefined }) {
 			meta="Reconnect starts a turn, which connects them again"
 			side="top"
 		>
-			<button
-				type="button"
+			<Press
 				aria-label="Tools not connected. Reconnect"
 				aria-disabled={sending || undefined}
 				onClick={() => {
@@ -431,7 +406,7 @@ function Tools({ agent }: { agent: string | null | undefined }) {
 					Tools not connected
 				</span>
 				<span className="font-medium text-accent">Reconnect</span>
-			</button>
+			</Press>
 		</Hint>
 	);
 }

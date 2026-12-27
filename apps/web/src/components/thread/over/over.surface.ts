@@ -16,7 +16,16 @@ export const threadOver = defineSurface({
 	id: "thread.over",
 	object: "details",
 	label: "What goes on beside the conversation",
-	menus: {},
+	menus: {
+		context: [
+			"details.showCommands",
+			"details.copyCommand",
+			"details.showWatches",
+			"details.unwatchAll",
+			"details.showPlan",
+			"details.copyPlan",
+		],
+	},
 	states: {
 		default: "over-all",
 		phone: "over-all",

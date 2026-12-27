@@ -40,6 +40,11 @@ type DetailsState =
 	| "folder"
 	| "terminal"
 	| "notOwner"
+	/** Which chip over the message box a menu is for, and that it has words to copy. */
+	| "commands"
+	| "watches"
+	| "plan"
+	| "copies"
 	| `has.${EditorId}`;
 
 export type DialogAction =
@@ -80,6 +85,8 @@ export interface DetailsCtx {
 		read?: "loading" | "failed";
 	};
 	openIn?: (e: EditorChoice) => void;
+	/** One chip over the message box: `copy` is the newest command, or the plan as a list. */
+	over?: { show: () => void; copy?: string; unwatchAll?: () => void };
 	facts: Facts<DetailsState>;
 }
 

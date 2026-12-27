@@ -9,6 +9,7 @@ import { focusable } from "@/components/kit/Menu";
 import { Text } from "@/components/kit/Text";
 import { GLYPH, GLYPH_COL } from "@/components/shared/glyph";
 import { Hint } from "@/components/shared/Hint";
+import { Press } from "@/components/shared/Press";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
@@ -120,15 +121,14 @@ export function BoxRow({
 			{body}
 		</Link>
 	) : onOpen ? (
-		<button
-			type="button"
+		<Press
 			className={cn(LINE, PRESS)}
 			aria-expanded={open}
 			onClick={onOpen}
 			{...data}
 		>
 			{body}
-		</button>
+		</Press>
 	) : (
 		<div
 			// Its hint may be the only place a cut name shows whole, so the keyboard reaches it.
@@ -165,7 +165,7 @@ export function BoxRow({
 
 /** A small control on a row: 24 px, and a finger's 36 on touch. */
 export const SMALL =
-	"flex h-6 shrink-0 items-center justify-center rounded-control text-meta outline-none hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset data-[state=open]:bg-surface-3 touch:h-9";
+	"flex h-6 shrink-0 items-center justify-center rounded-control text-meta hover:bg-surface-3 focus-visible:ring-inset data-[state=open]:bg-surface-3 touch:h-9";
 
 /** The rows past a list's room, with the state among them that presses most. */
 export function BoxMore({
@@ -182,21 +182,20 @@ export function BoxMore({
 	onOpen: () => void;
 }) {
 	return (
-		<button
-			type="button"
+		<Press
 			aria-label={`${count} more ${what}`}
 			onClick={onOpen}
 			data-testid={`details-${id}`}
-			className="flex h-7 w-full items-center justify-between rounded-control px-2 pl-8 text-left text-meta text-text-3 outline-none hover:bg-row-hover hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset touch:h-11"
+			className="flex h-7 w-full items-center justify-between rounded-control px-2 pl-8 text-left text-meta text-text-3 hover:bg-row-hover hover:text-text-1 focus-visible:ring-inset touch:h-11"
 		>
 			{count} more
 			{mark}
-		</button>
+		</Press>
 	);
 }
 
 const ACT =
-	"flex h-6 shrink-0 items-center rounded-control px-2 font-medium text-meta outline-none hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset aria-disabled:cursor-default aria-disabled:text-text-3 aria-disabled:opacity-60 aria-disabled:hover:bg-transparent touch:h-9";
+	"flex h-6 shrink-0 items-center rounded-control px-2 font-medium text-meta hover:bg-surface-3 focus-visible:ring-inset aria-disabled:cursor-default aria-disabled:text-text-3 aria-disabled:opacity-60 aria-disabled:hover:bg-transparent touch:h-9";
 const ACT_TONE = {
 	accent: "text-accent",
 	danger: "text-danger",
@@ -225,8 +224,7 @@ export function BoxAct({
 }) {
 	return (
 		<Hint label={hint} side="left">
-			<button
-				type="button"
+			<Press
 				aria-disabled={off || undefined}
 				aria-label={hint.startsWith(label) ? hint : `${label}: ${hint}`}
 				onClick={off ? undefined : onSelect}
@@ -235,7 +233,7 @@ export function BoxAct({
 				data-action={action}
 			>
 				{label}
-			</button>
+			</Press>
 		</Hint>
 	);
 }
