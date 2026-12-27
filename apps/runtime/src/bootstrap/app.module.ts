@@ -20,13 +20,19 @@ import { AppController } from "./app.controller.js";
 
 /**
  * Where the built SPA lives. `pl up` sets PRISMALENS_STATIC_DIR explicitly; the
- * fallback is the packaged layout, `<@prismalens/api>/public`, reached from the
- * compiled `dist/src/app.module.js`.
+ * fallback is the packaged layout, `public/` at the package root, reached from
+ * the compiled `dist/src/bootstrap/app.module.js`.
  */
 function staticRoot(): string {
 	if (process.env.PRISMALENS_STATIC_DIR)
 		return process.env.PRISMALENS_STATIC_DIR;
-	return resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "public");
+	return resolve(
+		dirname(fileURLToPath(import.meta.url)),
+		"..",
+		"..",
+		"..",
+		"public",
+	);
 }
 
 function staticModule(): DynamicModule[] {
