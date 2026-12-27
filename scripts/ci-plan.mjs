@@ -111,7 +111,10 @@ const ENGINE = /^apps\/runtime\/src\/agents\/engine\//;
 /** What the install-ownership proof exercises; the desktop app depends on the whole runtime. */
 const OWNERSHIP_INPUTS = [
 	/^apps\/desktop\//,
-	/^apps\/runtime\/(src\/(cli|host\/config)\/|bin\/|package\.json$)/,
+	/^apps\/runtime\/(bin\/|package\.json$)/,
+	// The desktop's start and update code: what it imports, spawns and hands an update to.
+	/^apps\/runtime\/src\/(cli|bootstrap|host\/(config|auth))\//,
+	/^apps\/runtime\/src\/host\/settings\/update[^/]*\.ts$/,
 	/^packages\/wire\/(src\/(providers|config)\/|package\.json$)/,
 ];
 
