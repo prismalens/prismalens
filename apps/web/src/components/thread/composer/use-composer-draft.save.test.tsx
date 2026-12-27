@@ -229,10 +229,10 @@ describe("saving a draft (#1024)", () => {
 
 		await close();
 		app = await renderWithApp(<Reopened scope={box} />);
-		expect([app.container.textContent, readJournal(host, box)?.refused]).toEqual([
-			"ab",
-			true,
-		]);
+		expect([
+			app.container.textContent,
+			readJournal(host, box)?.refused,
+		]).toEqual(["ab", true]);
 		await wait(DRAFT_DEBOUNCE_MS);
 		expect(saves.map((s) => s.text)).toEqual(["a", "ab"]);
 		await act(async () => saves[1]?.done({ rev: 1, generation: 0 }));

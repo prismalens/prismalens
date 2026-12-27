@@ -26,10 +26,7 @@ const KEPT = 50;
 const kept = perHost(() => new Map<string, ThreadView>());
 
 /** Kept while the app is open; a reload starts afresh. */
-export function threadView(
-	host: AnyHost,
-	id: string | undefined,
-): ThreadView {
+export function threadView(host: AnyHost, id: string | undefined): ThreadView {
 	return (id && kept(host).get(id)) || EMPTY;
 }
 

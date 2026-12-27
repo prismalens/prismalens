@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type AnyHost, hostSession } from "@/lib/host/session";
 import type { ThreadContextKind } from "@prismalens/wire";
+import { type AnyHost, hostSession } from "@/lib/host/session";
 import { panelLink } from "./panel-places";
 
 /** The panes as the URL names them (#1024); none open shows the details card (sheet §3). */
@@ -237,17 +237,18 @@ export function rememberLayout(
 	layout: PaneLayout,
 ): void {
 	try {
-		localStorage.setItem(hostSession(host).key(LAYOUT_KEY + threadId), JSON.stringify(layout));
+		localStorage.setItem(
+			hostSession(host).key(LAYOUT_KEY + threadId),
+			JSON.stringify(layout),
+		);
 	} catch {}
 }
 
-export function rememberedLayout(
-	host: AnyHost,
-	threadId: string,
-): PaneLayout {
+export function rememberedLayout(host: AnyHost, threadId: string): PaneLayout {
 	try {
 		const raw = JSON.parse(
-			localStorage.getItem(hostSession(host).key(LAYOUT_KEY + threadId)) ?? "null",
+			localStorage.getItem(hostSession(host).key(LAYOUT_KEY + threadId)) ??
+				"null",
 		) as Partial<PaneLayout> | null;
 		if (!raw || typeof raw !== "object") return DEFAULT_LAYOUT;
 		const ids = (v: unknown) =>

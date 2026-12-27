@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type AnyHost, perHost, useHost } from "@/lib/host/session";
 import {
 	type RefObject,
 	useCallback,
@@ -12,6 +11,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
+import { type AnyHost, perHost, useHost } from "@/lib/host/session";
 import {
 	type Held,
 	type HeldLayout,

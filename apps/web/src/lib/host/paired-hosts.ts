@@ -4,7 +4,12 @@
 import { createReadCursor } from "@/lib/api/read-cursor";
 import { createHostApi } from "./host-api";
 import { createHostQueryClient } from "./query-client";
-import { claimClient, HOME, type HostAddress, type HostSession } from "./session";
+import {
+	claimClient,
+	HOME,
+	type HostAddress,
+	type HostSession,
+} from "./session";
 
 const open = new Map<string, { session: HostSession; end: AbortController }>();
 

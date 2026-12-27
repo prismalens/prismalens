@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { useHost } from "@/lib/host/session";
 import type {
 	ComposerScope,
 	HelperPlace,
@@ -50,6 +49,7 @@ import {
 	type SendEnvelope,
 	uploadEach,
 } from "@/lib/composer-send";
+import { useHost } from "@/lib/host/session";
 import { rememberSubject } from "@/lib/last-subject";
 import { randomId } from "@/lib/random-id";
 import { useTerminalPlace } from "@/lib/terminal/store";

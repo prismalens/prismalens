@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
 	BROWSER_VIEWPORT_LIMITS,
 	BrowserResizeInputSchema,
 	type BrowserStatus,
 	type BrowserTab,
 } from "@prismalens/wire";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -84,9 +84,7 @@ beforeEach(() => {
 	const page = createRoot(container);
 	root = {
 		render: (ui) =>
-			page.render(
-				createElement(QueryClientProvider, { client: host }, ui),
-			),
+			page.render(createElement(QueryClientProvider, { client: host }, ui)),
 		unmount: () => page.unmount(),
 	};
 	mockControlMutate.mockClear();

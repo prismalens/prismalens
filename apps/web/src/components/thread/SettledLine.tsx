@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { useHost } from "@/lib/host/session";
 import { ORPCError } from "@orpc/client";
 import type { SettledInfo } from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
@@ -14,6 +13,7 @@ import { userMovedThreads } from "@/hooks/use-list-hold";
 import { useNow } from "@/hooks/use-now";
 import { useSettleThread } from "@/lib/api/hooks/use-threads-orpc";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { useHost } from "@/lib/host/session";
 import { settledEnds, settledWhy, settlerName } from "@/lib/settled-words";
 
 /** Why, in words; a thread that settled it opens from its name while it exists. */

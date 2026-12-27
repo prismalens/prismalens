@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { useHost } from "@/lib/host/session";
 import {
 	BROWSER_VIEWPORT_LIMITS,
 	type BrowserInput,
@@ -51,6 +50,7 @@ import {
 } from "@/lib/api/hooks/use-browser-orpc";
 import { desktopBridge, LEAVE_HINT } from "@/lib/desktop";
 import { showGuest, useGuests } from "@/lib/guest-slots";
+import { useHost } from "@/lib/host/session";
 import { isMac } from "@/lib/shortcuts";
 import type { BrowserTabCtx } from "./browser.actions";
 import { PaneUnavailable } from "./PaneBodies";

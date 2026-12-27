@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { useHost } from "@/lib/host/session";
 import type {
 	AskAnswer,
 	AskQuestion,
@@ -57,6 +56,7 @@ import { setAskPicks, useAskPicks } from "@/lib/ask-picks";
 import { askRefusal } from "@/lib/ask-refusal";
 import { formatClock, formatDateTimeUtc } from "@/lib/format-time";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { useHost } from "@/lib/host/session";
 import { takesKeys } from "@/lib/takes-keys";
 import { toolTitle } from "@/lib/tool-title";
 import { cn } from "@/lib/utils";

@@ -5,9 +5,9 @@ import { createORPCClient } from "@orpc/client";
 import type { ContractRouterClient } from "@orpc/contract";
 import { OpenAPILink } from "@orpc/openapi-client/fetch";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import type { Contract } from "@prismalens/contracts";
+import type { Contract } from "@prismalens/wire";
 // Routes and methods only, no schemas: a page bundles just the schemas it validates (#1101 category 12).
-import routes from "@prismalens/contracts/contract.min.json";
+import routes from "@prismalens/wire/contract.min.json";
 import { LIVE_CURSOR_HEADER, type ReadCursor } from "@/lib/api/read-cursor";
 import { afterFirstPaint, takeEarly } from "@/lib/first-paint";
 

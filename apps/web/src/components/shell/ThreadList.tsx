@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { useHost } from "@/lib/host/session";
 import type { ThreadRow, ThreadUnit } from "@prismalens/wire";
 import { useMutationState } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "@tanstack/react-router";
@@ -41,6 +40,7 @@ import {
 } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { setNeedsCount } from "@/lib/attention/needs-count";
+import { useHost } from "@/lib/host/session";
 import { lazyPart } from "@/lib/lazy";
 import { setListProject, useListProject } from "@/lib/list-project";
 import { useKeptRow, withKeptRow } from "@/lib/open-row";

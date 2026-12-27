@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AnyHost } from "@/lib/host/session";
 import { useRef } from "react";
+import type { AnyHost } from "@/lib/host/session";
 import { type ReadingPlace, threadView } from "@/lib/reading-place";
 import type { ThreadWindow } from "@/lib/thread-window/use-thread-window";
 

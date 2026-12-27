@@ -4,7 +4,9 @@
 import type { HostApi } from "@/lib/host/host-api";
 import { type AnyHost, hostSession, perHost } from "@/lib/host/session";
 
-type Opened = Awaited<ReturnType<HostApi["client"]["threadRuns"]["openWindow"]>>;
+type Opened = Awaited<
+	ReturnType<HostApi["client"]["threadRuns"]["openWindow"]>
+>;
 interface Landing {
 	at?: string;
 	position?: string;

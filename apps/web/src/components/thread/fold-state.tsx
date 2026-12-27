@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { useHost } from "@/lib/host/session";
 import {
 	createContext,
 	useCallback,
@@ -10,6 +9,7 @@ import {
 	useMemo,
 	useState,
 } from "react";
+import { useHost } from "@/lib/host/session";
 import { keepThreadView, threadView } from "@/lib/reading-place";
 import type { TranscriptView } from "@/lib/transcript-view";
 

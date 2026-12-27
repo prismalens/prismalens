@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type AnyHost, hostSession } from "@/lib/host/session";
 import {
 	ATTACHMENT_IMAGE_MAX_BYTES,
 	ATTACHMENT_MAX_BYTES,
@@ -10,6 +9,7 @@ import {
 	attachmentKind,
 	MAX_ATTACHMENTS_PER_MESSAGE,
 } from "@prismalens/wire";
+import { type AnyHost, hostSession } from "@/lib/host/session";
 import { ownError } from "@/lib/save-errors";
 import { uploadProblem } from "./send-problems";
 

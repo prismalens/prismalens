@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { perHost, useHost } from "@/lib/host/session";
 import type { AskAnswer, PendingAsk } from "@prismalens/wire";
 import type { AccessLevel } from "@prismalens/wire/config/harness";
 import { useEffect, useState } from "react";
@@ -13,6 +12,7 @@ import {
 } from "@/lib/api/hooks/use-thread-runs-orpc";
 import { useAskError } from "@/lib/ask-errors";
 import { setAskPicks, useAskPicks } from "@/lib/ask-picks";
+import { perHost, useHost } from "@/lib/host/session";
 import { cn } from "@/lib/utils";
 
 export interface RowAskEntry {

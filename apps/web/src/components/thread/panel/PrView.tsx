@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { perHost, useHost } from "@/lib/host/session";
 import {
 	capitalTerm,
 	type FixItem,
@@ -46,6 +45,7 @@ import { useThreadLinks } from "@/lib/api/hooks/use-thread-tree-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { compose } from "@/lib/compose";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { perHost, useHost } from "@/lib/host/session";
 import { lazyPart } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
 import { SendTurn, useAgentRequest } from "../send-turn";
