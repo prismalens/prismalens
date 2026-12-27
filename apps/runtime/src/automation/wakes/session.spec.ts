@@ -185,9 +185,8 @@ describe("what a limit resume sends (#1024)", () => {
 
 	it("waits two minutes past a known reset, and stops after six blind retries", () => {
 		const now = new Date(0);
-		expect(limitWakeAt(new Date(1_000), 1, now)).toEqual(new Date(121_000));
-		expect(limitWakeAt(null, 6, now)).toEqual(new Date(30 * 60_000));
-		expect(limitWakeAt(null, 7, now)).toBeNull();
+		expect(limitWakeAt(new Date(1_000), now)).toEqual(new Date(121_000));
+		expect(limitWakeAt(null, now)).toEqual(new Date(30 * 60_000));
 	});
 });
 

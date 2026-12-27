@@ -100,7 +100,7 @@ async function operatorMessage(id: string, seq: number, at: Date, messageId: str
 }
 
 describe("pl_wakeup_schedule (#1334 L10)", () => {
-	it("accepts 14 wakes in a day, keeping only the last one pending", async () => {
+	it("accepts 14 wakes in a day and keeps every one pending", async () => {
 		const id = await thread({ lastPersonMessageAt: ago(1) });
 
 		const answers: unknown[][] = [];
@@ -109,11 +109,14 @@ describe("pl_wakeup_schedule (#1334 L10)", () => {
 			answers.push([r.isError, r.body.replacedEarlier]);
 		}
 
-		expect(answers).toEqual([[false, false], ...Array.from({ length: 13 }, () => [false, true])]);
+		expect(answers).toEqual(Array.from({ length: 14 }, () => [false, undefined]));
 		const pending = await (await pl.prisma()).threadWake.findMany({
 			where: { threadId: id, kind: "agent", state: "pending" },
+			orderBy: { createdAt: "asc" },
 		});
-		expect(pending.map((w) => w.reason)).toEqual(["The wake you scheduled (pl_wakeup_schedule) is due: re-time 14"]);
+		expect(pending.map((w) => w.reason)).toEqual(
+			Array.from({ length: 14 }, (_, i) => `The wake you scheduled (pl_wakeup_schedule) is due: re-time ${i + 1}`),
+		);
 	});
 
 	it("refuses as disabled once the person last wrote more than 7 days ago, as does pl_cron_create", async () => {

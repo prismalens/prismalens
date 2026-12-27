@@ -3794,7 +3794,7 @@ describe("a turn with no clock (#1334)", () => {
 		expect(new Date(ask.expiresAt).getTime()).toBeGreaterThanOrEqual(before + 600_000);
 	});
 
-	it("questionTimeoutMs null holds a question with no window (0), and absent keeps thirty minutes", async () => {
+	it("a question has no window (0), whether questionTimeoutMs is null or absent", async () => {
 		const windows: number[] = [];
 		const elicit = (_id: string, _ask: unknown, ctx: { timeoutMs: number }) => {
 			windows.push(ctx.timeoutMs);
@@ -3803,7 +3803,7 @@ describe("a turn with no clock (#1334)", () => {
 		await collect("elicit", { elicit, questionTimeoutMs: null });
 		await collect("elicit", { elicit });
 		expect(windows[0]).toBe(0);
-		expect(windows[1]).toBe(30 * 60_000);
+		expect(windows[1]).toBe(0);
 	});
 
 	it("questionTimeoutMs null under a wall clock is bounded: what the kill leaves less the margin, never the no-window 0", async () => {
