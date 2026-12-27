@@ -9,6 +9,13 @@ import type { RepositoryIconService } from "./repository-icon.service.js";
 import { RepositoriesController } from "./repositories.controller.js";
 import type { RepositoriesService } from "./repositories.service.js";
 
+// The row's folder is a network share: reading where it stands would reach the network.
+vi.mock("./project-place.js", () => ({
+	placeOf: async () => ({ state: "away", branch: null }),
+	remoteName: () => undefined,
+	forgetPlace: () => {},
+}));
+
 const REPO_ID = "11111111-1111-4111-8111-111111111111";
 const SHARE = "\\\\host\\share\\repo";
 const VIEW_ONLY = "This device can view and answer, not change projects.";
@@ -86,6 +93,7 @@ const serialized = {
 	metadata: null,
 	credential: CREDENTIAL,
 	iconSource: "monogram",
+	place: { state: "away", branch: null },
 };
 
 function setup() {

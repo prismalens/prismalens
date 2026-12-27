@@ -23,7 +23,7 @@ const WORD: Partial<Record<GitAction, string>> = {
 };
 const RED: ReadonlySet<GitAction> = new Set(["fixChecks", "resolveConflicts"]);
 /** On the open button and the pull request themselves. */
-const NOT_GIT = new Set(["openFolder", "openTerminal", "viewPr"]);
+const NOT_GIT = new Set(["openFolder", "openIn", "openTerminal", "viewPr"]);
 
 /**
  * The thread's one Git button: it names the step that comes next and opens every step, that one

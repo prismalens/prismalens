@@ -108,6 +108,7 @@ function SettingsPage() {
 			title={LABEL.get(tab) ?? "Settings"}
 			intro={INTRO[tab]}
 			wide={tab === "usage"}
+			lane={tab === "projects"}
 		>
 			{/* Only the validated `true` opens Add project; the router's merge can keep a raw `add=0`. */}
 			{open === "waiting" ? (

@@ -129,6 +129,10 @@ const slotState = vi.hoisted(() => ({
 
 // The box reads the thread's own routes; DetailsBox.test.tsx covers it.
 vi.mock("./box/DetailsBox", () => ({ DetailsBox: () => null }));
+// The card reads the computer's apps; no folder opens from these cases.
+vi.mock("@/components/shared/use-folder-opener", () => ({
+	useFolderOpener: () => undefined,
+}));
 vi.mock("./box/DetailsButton", () => ({ DetailsButton: () => null }));
 // The header's parent crumb reads the thread tree, outside what these tests cover.
 vi.mock("./ParentLink", () => ({ ParentLink: () => null }));
@@ -470,7 +474,7 @@ let root: Root;
 beforeAll(async () => {
 	await import("./Composer");
 	await import("./panel/ThreadPanel");
-	await import("./panel/DetailsActions");
+	await import("@/components/shared/OpenFolder");
 });
 
 beforeEach(() => {

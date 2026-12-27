@@ -3,6 +3,7 @@
 
 import type {
 	GitCredentialDisplay,
+	ProjectPlace,
 	Repository,
 } from "@prismalens/contracts/schemas";
 import type { Repository as PrismaRepository } from "@prismalens/database";
@@ -12,6 +13,9 @@ import {
 	UNSHOWN_REPO,
 } from "../../core/harness/git-credential.js";
 import { displayNameFor } from "../../core/harness/repo-source.service.js";
+import { isGrouped } from "../threads/thread-roots.js";
+import { placeOf, remoteName } from "./project-place.js";
+import { signView } from "./project-sign.js";
 import type { IconView } from "./repository-icon.service.js";
 
 /** A legacy row's fullName was derived from its address and may hold the same credential (#938). */
@@ -28,13 +32,36 @@ export function shownFullName(
 	}
 }
 
+/** Where its code is; a git URL has no folder here, so its address says it. */
+export async function placeFor(
+	repo: Pick<PrismaRepository, "sourceKind" | "url" | "syncBranch">,
+): Promise<ProjectPlace> {
+	if (repo.sourceKind === "folder") return placeOf(repo.url);
+	const remote = remoteName(repo.url);
+	return {
+		state: "here",
+		branch: repo.syncBranch,
+		...(remote ? { remote } : {}),
+	};
+}
+
 /** A row with the credential its next git call would use, worked out at read time (#673). */
 export async function serializeRepository(
-	repo: PrismaRepository,
+	{
+		members,
+		...repo
+	}: PrismaRepository & {
+		members?: { path: string; ignored: boolean }[];
+	},
 	credentialFor: (repo: PrismaRepository) => Promise<GitCredentialDisplay>,
 	iconFor?: (repo: PrismaRepository) => IconView,
 ): Promise<Repository> {
 	const url = shownRepoUrl(repo.sourceKind, repo.url);
+	const icon = iconFor?.(repo);
+	const several =
+		members && isGrouped({ ...repo, members })
+			? members.filter((m) => !m.ignored).length
+			: undefined;
 	const {
 		iconKey: _key,
 		iconCheckedAt: _checked,
@@ -46,7 +73,10 @@ export async function serializeRepository(
 	} = repo;
 	return {
 		...row,
-		...(iconFor ? iconFor(repo) : {}),
+		...(icon ? { ...icon, iconUrl: undefined } : {}),
+		...signView({ ...repo, fullName: shownFullName(repo, url) }, icon?.iconUrl),
+		place: await placeFor(repo),
+		...(several ? { repositories: several } : {}),
 		...(missingAt ? { missing: true } : {}),
 		url,
 		fullName: shownFullName(repo, url),

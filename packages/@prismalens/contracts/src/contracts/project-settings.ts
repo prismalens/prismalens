@@ -7,13 +7,16 @@ import {
 	AddProjectMemberSchema,
 	LocateProjectSchema,
 	MemberBranchesSchema,
+	OpenProjectFolderSchema,
 	ProjectMemberParamSchema,
 	ProjectSettingsSchema,
 	RemoveProjectMemberSchema,
 	RenameProjectSchema,
+	SetProjectSignSchema,
 	UpdateProjectMemberSchema,
 	UpdateProjectSettingsSchema,
 } from "../schemas/project-settings.js";
+import { ProjectSignSchema } from "../schemas/project-sign.js";
 /** A project's settings, the repositories in its folder, and where that folder is. */
 import { HOST_BROWSER_ONLY, oc } from "./access.js";
 
@@ -129,15 +132,30 @@ export const projectSettingsContract = {
 		.input(RenameProjectSchema)
 		.output(z.object({ name: z.string() })),
 
+	setSign: oc
+		.route({
+			method: "PUT",
+			path: "/repositories/{id}/sign",
+			summary:
+				"Choose a project's sign: its logo, letter, an icon, an emoji or a picture",
+			tags,
+		})
+		.meta({
+			access: "operate",
+			refusal: "This device can view and answer, not change projects.",
+		})
+		.input(SetProjectSignSchema)
+		.output(ProjectSignSchema),
+
 	openFolder: oc
 		.route({
 			method: "POST",
 			path: "/repositories/{id}/open",
 			summary:
-				"Open a project's folder in this computer's file manager. Host only",
+				"Open one of a project's folders in an app or the file manager here. Host only",
 			tags,
 		})
 		.meta(HOST_BROWSER_ONLY)
-		.input(IdParamSchema)
+		.input(OpenProjectFolderSchema)
 		.output(z.object({ opened: z.boolean() })),
 };

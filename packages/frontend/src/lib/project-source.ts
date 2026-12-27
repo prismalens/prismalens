@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	BrowseFoldersResult,
-	FolderEntry,
-	ProjectKind,
-} from "@prismalens/contracts";
-import { Folder, FolderGit2, Globe, type LucideIcon } from "lucide-react";
+import type { BrowseFoldersResult, FolderEntry } from "@prismalens/contracts";
 
 /** The server's own test is `classifySource`; this only picks what the dialog shows. */
 const URL_LIKE = /^(https?:\/\/|ssh:\/\/|git:\/\/|[\w.-]+@[\w.-]+:)/;
@@ -15,17 +10,6 @@ const URL_LIKE = /^(https?:\/\/|ssh:\/\/|git:\/\/|[\w.-]+@[\w.-]+:)/;
 export const PROJECT_SETTINGS_ANCHOR = "project-settings";
 
 export const isGitUrl = (s: string) => URL_LIKE.test(s.trim());
-
-export const KIND_WORD: Record<ProjectKind, string> = {
-	folder: "Folder",
-	repo: "Repo",
-	remote: "Remote repo",
-};
-export const KIND_ICON: Record<ProjectKind, LucideIcon> = {
-	folder: Folder,
-	repo: FolderGit2,
-	remote: Globe,
-};
 
 /** A typed path as the folder to list and the start of the name being typed in it. */
 export function splitTyped(typed: string): {
@@ -53,20 +37,6 @@ export function shownEntries(
 	);
 }
 
-/** What the typed source would add as, or null before there is anything to tell. */
-export function typedKind(
-	typed: string,
-	listing: BrowseFoldersResult | undefined,
-	prefix: string,
-): ProjectKind | null {
-	if (isGitUrl(typed)) return "remote";
-	if (!listing?.ok || !typed.trim()) return null;
-	if (!prefix) return listing.git ? "repo" : "folder";
-	const exact = listing.entries.find((e) => e.name === prefix);
-	if (!exact) return null;
-	return exact.git || listing.git ? "repo" : "folder";
-}
-
 export const BROWSE_ERROR: Record<
 	Extract<BrowseFoldersResult, { ok: false }>["error"],
 	string
@@ -79,27 +49,6 @@ export const BROWSE_ERROR: Record<
 	link: "Goes through a link",
 	busy: "Folder reads busy",
 };
-
-const RECENT_KEY = "pl.recentProjects";
-const RECENT_MAX = 5;
-
-export function recentSources(): string[] {
-	try {
-		const v: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
-		return Array.isArray(v)
-			? v.filter((s): s is string => typeof s === "string").slice(0, RECENT_MAX)
-			: [];
-	} catch {
-		return [];
-	}
-}
-
-export function rememberSource(source: string): void {
-	try {
-		const next = [source, ...recentSources().filter((s) => s !== source)];
-		localStorage.setItem(RECENT_KEY, JSON.stringify(next.slice(0, RECENT_MAX)));
-	} catch {}
-}
 
 /** A trailing separator is for listing; the source saved is the folder itself. */
 export function sourceOf(typed: string): string {

@@ -201,7 +201,9 @@ function FilesGroup() {
 	const update = useUpdateThreadContextSettings();
 	const { managesPairing: host } = useOperator();
 	const value = settings.data?.editor ?? "system";
-	const listed = editors.data?.editors ?? [];
+	const listed = (editors.data?.editors ?? []).filter(
+		(e) => e.kind === "editor",
+	);
 	// A saved editor that left PATH stays listed, so the choice never vanishes.
 	const missing = value !== "system" && !listed.some((e) => e.id === value);
 	return (

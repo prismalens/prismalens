@@ -39,7 +39,8 @@ export const scriptKey = (
 export type TerminalPlace =
 	/** `folder` tells a thread's worktree from the one it had before; `soon` while it is being made. */
 	| { thread: string; folder?: string; soon?: boolean }
-	| { project: string; moved?: boolean };
+	/** `member` is one of its repositories. */
+	| { project: string; member?: string | undefined; moved?: boolean };
 
 function samePlace(
 	a: TerminalPlace | undefined,
@@ -51,6 +52,7 @@ function samePlace(
 			"project" in a &&
 			"project" in b &&
 			a.project === b.project &&
+			a.member === b.member &&
 			!a.moved === !b.moved
 		);
 	if (a.folder && a.folder === b.folder) return true;
@@ -219,14 +221,15 @@ export function createTerminalStore() {
 			if (state.tabs.some((t) => t.id === id && !t.used))
 				patch(id, { used: true });
 		},
-		/** Shows a running tab that started in this project's folder, or opens one there. */
-		openProject(project: string) {
+		/** Shows a running tab that started in this project's folder, or its repository's, or opens one there. */
+		openProject(project: string, member?: string) {
+			const place = { project, ...(member ? { member } : {}) };
 			const tab = state.tabs.find(
-				(t) => t.exitCode === undefined && samePlace(t.place, { project }),
+				(t) => t.exitCode === undefined && samePlace(t.place, place),
 			);
 			const id = tab?.id ?? store.newTab();
 			// Asked for by name, so another page never replaces it as unused.
-			patch(id, { place: { project }, used: true });
+			patch(id, { place, used: true });
 			store.activate(id);
 			store.requestOpen();
 		},
@@ -238,7 +241,7 @@ export function createTerminalStore() {
 					t.place &&
 					"project" in t.place &&
 					t.place.project === project
-						? { ...t, place: { project, moved: true }, used: true }
+						? { ...t, place: { ...t.place, moved: true }, used: true }
 						: t,
 				),
 			});

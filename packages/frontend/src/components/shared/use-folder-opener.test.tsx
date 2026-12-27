@@ -5,11 +5,11 @@
 import { QueryClient } from "@tanstack/react-query";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sendFeedbackTo } from "@/lib/feedback";
 import { type RenderedApp, renderWithApp } from "@/test/render";
-import { DetailsFolder, useOpenWith } from "./DetailsActions";
-import "./details.actions";
-import "../box/details.surface";
-import type { DetailsCtx, EditorChoice } from "./details.actions";
+import type { AppChoice, FolderOpener } from "./folder-opener";
+import { OpenFolder } from "./OpenFolder";
+import { type OpensFolder, useFolderOpener } from "./use-folder-opener";
 
 const h = vi.hoisted(() => ({
 	update: vi.fn(),
@@ -42,44 +42,36 @@ vi.mock("@/lib/api/orpc-client", () => ({
 	},
 }));
 
-vi.mock("@/hooks/use-toast", () => ({ toast: vi.fn() }));
-
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
-const baseCtx: DetailsCtx = {
-	branch: "fix/a",
-	host: "github",
-	ask: vi.fn(),
-	openPr: vi.fn(),
-	openFolder: vi.fn(),
-	openTerminal: vi.fn(),
-	facts: { is: { folder: true } },
-};
-
 function Harness({
-	open,
+	at,
 	result,
 }: {
-	open: (e?: EditorChoice) => void;
-	result: { current: DetailsCtx };
+	at: OpensFolder | null;
+	result: { current: FolderOpener | undefined };
 }) {
-	result.current = useOpenWith(baseCtx, { os: "linux", owner: true, open });
+	result.current = useFolderOpener(at);
 	return null;
 }
 
-function mount(open: (e?: EditorChoice) => void) {
-	const result = { current: undefined as unknown as DetailsCtx };
+function mount(
+	open: (app?: AppChoice) => void,
+	over: Partial<OpensFolder> | null = {},
+) {
+	const result = { current: undefined as FolderOpener | undefined };
 	const client = new QueryClient({
 		defaultOptions: { queries: { retry: false } },
 	});
+	const at = over && { os: "linux" as const, owner: true, open, ...over };
 	let app: RenderedApp | undefined;
 	return {
 		result,
 		client,
 		render: async () => {
-			const ui = <Harness open={open} result={result} />;
+			const ui = <Harness at={at} result={result} />;
 			if (app) await app.rerender(ui);
 			else app = await renderWithApp(ui, { queryClient: client });
 		},
@@ -106,14 +98,15 @@ beforeEach(() => {
 	h.update.mockReset();
 	h.editors.mockReset().mockResolvedValue({
 		editors: [
-			{ id: "vscode", label: "VS Code" },
-			{ id: "cursor", label: "Cursor" },
+			{ id: "vscode", label: "VS Code", kind: "editor" },
+			{ id: "cursor", label: "Cursor", kind: "editor" },
+			{ id: "git-bash", label: "Git Bash", kind: "terminal" },
 		],
 	});
 	h.settings.mockReset().mockResolvedValue({ editor: "system", keep: 1 });
 });
 
-describe("useOpenWith default saves (#1176)", () => {
+describe("useFolderOpener default saves (#1176)", () => {
 	it("lets the latest pick win when an earlier save fails while a later one is queued", async () => {
 		const first = defer();
 		const second = defer();
@@ -127,15 +120,15 @@ describe("useOpenWith default saves (#1176)", () => {
 		await settle();
 
 		await act(async () => {
-			result.current.openIn?.("vscode");
-			result.current.openIn?.("cursor");
+			result.current?.openIn("vscode");
+			result.current?.openIn("cursor");
 		});
 		await act(async () => {
 			first.reject(new Error("save failed"));
 		});
 		// Back to the saved default while the Cursor save is still queued or in flight.
 		await act(async () => {
-			result.current.openIn?.("system");
+			result.current?.openIn("system");
 		});
 		await act(async () => {
 			second.resolve({ editor: "cursor", keep: 1 });
@@ -150,7 +143,7 @@ describe("useOpenWith default saves (#1176)", () => {
 	});
 });
 
-describe("useOpenWith saves read the cache (#1176)", () => {
+describe("useFolderOpener saves read the cache (#1176)", () => {
 	it("sends the settings as the cache holds them when the save goes out", async () => {
 		const first = defer();
 		h.update
@@ -161,8 +154,8 @@ describe("useOpenWith saves read the cache (#1176)", () => {
 		await settle();
 
 		await act(async () => {
-			result.current.openIn?.("vscode");
-			result.current.openIn?.("cursor");
+			result.current?.openIn("vscode");
+			result.current?.openIn("cursor");
 		});
 		await act(async () => {
 			first.resolve({ editor: "vscode", keep: 2 });
@@ -180,7 +173,7 @@ describe("useOpenWith saves read the cache (#1176)", () => {
 		await settle();
 
 		await act(async () => {
-			result.current.openIn?.("vscode");
+			result.current?.openIn("vscode");
 		});
 		await settle();
 		// Another tab sets Cursor; the refreshed default reaches this one.
@@ -189,7 +182,7 @@ describe("useOpenWith saves read the cache (#1176)", () => {
 		});
 		await settle();
 		await act(async () => {
-			result.current.openIn?.("vscode");
+			result.current?.openIn("vscode");
 		});
 		await settle();
 
@@ -200,51 +193,162 @@ describe("useOpenWith saves read the cache (#1176)", () => {
 	});
 });
 
-describe("useOpenWith folder button (#1176)", () => {
+describe("useFolderOpener's Open folder (#1176)", () => {
 	it("lets the host pick its saved default while a read is pending", async () => {
 		h.settings.mockReturnValue(new Promise(() => {}));
-		const open = vi.fn<(e?: EditorChoice) => void>();
+		const open = vi.fn<(app?: AppChoice) => void>();
 		const { result, render } = mount(open);
 		await render();
-		result.current.openFolder();
-		expect(open).toHaveBeenCalledWith();
+		result.current?.open();
+		expect(open).toHaveBeenCalledExactlyOnceWith(undefined);
 	});
 
 	it("lets the host pick its saved default when a read failed, not the file manager", async () => {
 		h.settings.mockRejectedValue(new Error("no settings"));
-		const open = vi.fn<(e?: EditorChoice) => void>();
+		const open = vi.fn<(app?: AppChoice) => void>();
 		const { result, render } = mount(open);
 		await render();
 		await settle();
-		result.current.openFolder();
-		expect(open).toHaveBeenCalledWith();
+		result.current?.open();
+		expect(open).toHaveBeenCalledExactlyOnceWith(undefined);
 	});
 
 	it("falls back to the file manager once both reads finish and the saved editor is gone", async () => {
 		h.settings.mockResolvedValue({ editor: "zed" });
-		const open = vi.fn<(e?: EditorChoice) => void>();
+		const open = vi.fn<(app?: AppChoice) => void>();
 		const { result, render } = mount(open);
 		await render();
 		await settle();
-		result.current.openFolder();
+		result.current?.open();
 		expect(open).toHaveBeenCalledWith("system");
 	});
 });
 
-describe("the folder split names no provisional default (#1176)", () => {
+describe("useFolderOpener's apps and picks", () => {
+	const saves = () => h.update.mock.calls.map(([body]) => body.editor);
+	const ready = async (
+		over: Partial<OpensFolder> = {},
+		saved: Record<string, unknown> = { editor: "system", keep: 1 },
+	) => {
+		h.settings.mockResolvedValue(saved);
+		h.update.mockImplementation(async (body) => body);
+		const open = vi.fn<(app?: AppChoice) => void>();
+		const m = mount(open, over);
+		await m.render();
+		await settle();
+		return { ...m, open };
+	};
+	const pick = async (
+		m: { result: { current: FolderOpener | undefined } },
+		app: AppChoice,
+	) => {
+		await act(async () => {
+			m.result.current?.openIn(app);
+		});
+		await settle();
+	};
+
+	it("gives nothing, and reads nothing, where the folder can't open here", async () => {
+		const m = mount(vi.fn(), null);
+		await m.render();
+		await settle();
+		expect(m.result.current).toBeUndefined();
+		expect(h.editors).not.toHaveBeenCalled();
+		expect(h.settings).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["windows", "File Explorer"],
+		["macos", "Finder"],
+		["linux", "Files"],
+		["other", "Files"],
+	] as const)(
+		"lists the apps found on %s, then the file manager as %s",
+		async (os, files) => {
+			const m = await ready({ os });
+			expect(m.result.current?.apps).toEqual([
+				{ id: "vscode", label: "VS Code" },
+				{ id: "cursor", label: "Cursor" },
+				{ id: "git-bash", label: "Git Bash" },
+				{ id: "system", label: files },
+			]);
+		},
+	);
+
+	it("passes on the terminal, and that this is not the owner", async () => {
+		const terminal = vi.fn();
+		const m = await ready({ terminal, owner: false });
+		expect(m.result.current?.terminal).toBe(terminal);
+		expect(m.result.current?.owner).toBe(false);
+	});
+
+	it("opens the saved editor from Open folder", async () => {
+		const m = await ready({}, { editor: "cursor", keep: 1 });
+		expect(m.result.current?.current).toBe("cursor");
+		m.result.current?.open();
+		expect(m.open).toHaveBeenCalledExactlyOnceWith("cursor");
+	});
+
+	it("opens an owner's editor and saves it as the default", async () => {
+		const m = await ready();
+		await pick(m, "vscode");
+		expect(m.open).toHaveBeenCalledExactlyOnceWith("vscode");
+		expect(h.update.mock.calls.map(([body]) => body)).toEqual([
+			{ editor: "vscode", keep: 1 },
+		]);
+		expect(m.result.current?.current).toBe("vscode");
+	});
+
+	it("saves the file manager as the default when an owner picks it", async () => {
+		const m = await ready({}, { editor: "vscode", keep: 1 });
+		await pick(m, "system");
+		expect(m.open).toHaveBeenCalledExactlyOnceWith("system");
+		expect(saves()).toEqual(["system"]);
+	});
+
+	it("opens a terminal app and never makes it the default", async () => {
+		const m = await ready({}, { editor: "vscode", keep: 1 });
+		await pick(m, "git-bash");
+		expect(m.open).toHaveBeenCalledExactlyOnceWith("git-bash");
+		expect(saves()).toEqual([]);
+		expect(m.result.current?.current).toBe("vscode");
+	});
+
+	it("opens another device's pick without saving it", async () => {
+		const m = await ready({ owner: false });
+		await pick(m, "vscode");
+		expect(m.open).toHaveBeenCalledExactlyOnceWith("vscode");
+		expect(saves()).toEqual([]);
+	});
+
+	it("keeps the saved default and says so when the save fails", async () => {
+		const said: string[] = [];
+		sendFeedbackTo(({ onOpenChange: _, ...t }) => {
+			said.push(String(t.title));
+			return { id: "t", dismiss: () => {}, update: () => {} };
+		});
+		const m = await ready();
+		h.update.mockRejectedValue(new Error("disk full"));
+		await pick(m, "vscode");
+		expect(m.result.current?.current).toBe("system");
+		expect(said).toEqual(["The default did not change"]);
+		// The failed pick is dropped, so it can be made again.
+		await pick(m, "vscode");
+		expect(saves()).toEqual(["vscode", "vscode"]);
+	});
+});
+
+describe("the folder button names no provisional default (#1176)", () => {
 	const folderButton = (c: HTMLElement) =>
 		c.querySelector<HTMLButtonElement>('[data-testid="details-open-folder"]');
 
+	function Split() {
+		const folder = useFolderOpener({ os: "linux", owner: true, open: vi.fn() });
+		return folder ? <OpenFolder folder={folder} /> : null;
+	}
+
 	async function renderSplit() {
-		const { container } = await renderWithApp(
-			<DetailsFolder
-				ctx={{
-					...baseCtx,
-					facts: { is: { folder: true, terminal: true } },
-					opener: { os: "linux", owner: true, open: vi.fn() },
-				}}
-			/>,
-		);
+		const { container } = await renderWithApp(<Split />);
 		return container;
 	}
 
@@ -287,7 +391,7 @@ describe("the folder split names no provisional default (#1176)", () => {
 		expect(folderButton(container)?.hasAttribute("data-read")).toBe(false);
 	});
 
-	it("opens the list of openers while the editors are still read", async () => {
+	it("opens the list of apps while the saved default is still read", async () => {
 		h.settings.mockReturnValue(new Promise(() => {}));
 		const container = await renderSplit();
 		const button = container.querySelector<HTMLButtonElement>(

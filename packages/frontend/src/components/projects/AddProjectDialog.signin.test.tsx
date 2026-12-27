@@ -28,6 +28,13 @@ vi.mock("@/lib/api/hooks/use-app-settings-orpc", () => ({
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ managesPairing: true }),
 }));
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => () => {} }));
+vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
+	useAllRepositories: () => ({ data: undefined }),
+}));
+vi.mock("@/lib/api/hooks/use-project-import", () => ({
+	useImportAvailability: () => ({ data: undefined }),
+}));
 vi.mock("@tanstack/react-query", () => ({
 	useQuery: () => ({ data: undefined }),
 	useQueryClient: () => ({ invalidateQueries: vi.fn() }),
@@ -74,6 +81,17 @@ afterEach(async () => {
 	container.remove();
 });
 
+/** A tile picks on its way down, so the press starts there. */
+const press = (testId: string) =>
+	act(async () => {
+		const el = document.body.querySelector<HTMLButtonElement>(
+			`[data-testid="${testId}"]`,
+		);
+		if (!el) throw new Error(`no ${testId}`);
+		el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+		el.click();
+	});
+
 const signedOutGithub = (): GitHostView => ({
 	host: "github.com",
 	access: { state: "signed-out", cli: "gh", fix: "Sign in with gh." },
@@ -86,19 +104,20 @@ const signedOutGithub = (): GitHostView => ({
 });
 
 describe("AddProjectDialog (signed-out github.com, cli gh, no terminal)", () => {
-	it("offers Connect GitHub for a token beside the copyable gh command", async () => {
+	it("offers a token beside the copyable gh command once GitHub's tile is picked", async () => {
 		mockGitHosts = [signedOutGithub()];
 		await act(async () => {
 			root.render(
 				<AddProjectDialog open onOpenChange={vi.fn()} onChoose={vi.fn()} />,
 			);
 		});
+		await press("add-project-row-github");
 		const copy = document.body.querySelector('[data-testid="sign-in-gh-copy"]');
 		expect(copy?.textContent).toContain("gh auth login --hostname github.com");
 		const connect = document.body.querySelector<HTMLButtonElement>(
 			'[data-testid="add-project-connect-github"]',
 		);
-		expect(connect?.getAttribute("aria-label")).toBe("Connect GitHub");
+		expect(connect?.textContent).toBe("Use a token");
 		await act(async () => connect?.click());
 		expect(
 			document.body.querySelector('[data-testid="connect-dialog"]')
@@ -125,23 +144,19 @@ const byText = (tag: string, text: string) =>
 		(e) => e.textContent === text,
 	);
 
+/** Pastes the URL, presses Add, and comes back with the answer the add gave. */
 async function pasteGitlab(error: string | null) {
 	mockGitHosts = [signedOutGitlabNoCli()];
-	await act(async () => {
-		root.render(
-			<AddProjectDialog
-				open
-				onOpenChange={vi.fn()}
-				onChoose={vi.fn()}
-				error={error}
-			/>,
-		);
-	});
-	await act(async () => {
-		document.body
-			.querySelector<HTMLButtonElement>('[data-testid="add-project-row-url"]')
-			?.click();
-	});
+	const view = (answer: string | null) => (
+		<AddProjectDialog
+			open
+			onOpenChange={vi.fn()}
+			onChoose={vi.fn()}
+			error={answer}
+		/>
+	);
+	await act(async () => root.render(view(null)));
+	await press("add-project-row-url");
 	const input = document.body.querySelector<HTMLInputElement>(
 		'[data-testid="add-project-url"]',
 	);
@@ -152,27 +167,24 @@ async function pasteGitlab(error: string | null) {
 		)?.set?.call(input, GITLAB_URL);
 		input?.dispatchEvent(new Event("input", { bubbles: true }));
 	});
+	await press("add-project-submit");
+	await act(async () => root.render(view(error)));
 	return input;
 }
 
 describe("AddProjectDialog (pasted GitLab URL, signed out, no glab)", () => {
-	it("offers no token or install action while the add has no error", async () => {
+	it("offers no sign-in while the add has no error", async () => {
 		await pasteGitlab(null);
-		expect(byText("button", "Add GitLab token")).toBeUndefined();
-		expect(byText("a", "Install glab")).toBeUndefined();
+		expect(byText("button", "Sign in to GitLab")).toBeUndefined();
 	});
 
-	it("offers Add GitLab token and Install glab by the error, and the token dialog keeps the URL", async () => {
-		const input = await pasteGitlab("Authentication failed for gitlab.com");
+	it("offers a sign-in beside the error, and the token dialog keeps the URL", async () => {
+		const input = await pasteGitlab("No credential for gitlab.com");
 		expect(
 			document.body.querySelector('[data-testid="add-project-error"]')
 				?.textContent,
-		).toBe("Authentication failed for gitlab.com");
-		const install = byText("a", "Install glab") as HTMLAnchorElement;
-		expect(install.getAttribute("href")).toBe(
-			"https://docs.gitlab.com/cli/#install-the-cli",
-		);
-		await act(async () => byText("button", "Add GitLab token")?.click());
+		).toBe("Signed out of GitLab");
+		await act(async () => byText("button", "Sign in to GitLab")?.click());
 		expect(mockDialogHost).toBe("gitlab.com");
 		expect(
 			document.body.querySelector('[data-testid="connect-dialog"]')

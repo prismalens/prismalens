@@ -29,7 +29,24 @@ vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ managesPairing: true }),
 }));
 vi.mock("@tanstack/react-query", () => ({
-	useQuery: () => ({ data: undefined }),
+	// The folder that is typed reads as a repository, so Add can take it.
+	useQuery: () => ({
+		data: {
+			ok: true,
+			path: "/work/project",
+			parent: "/work",
+			git: true,
+			entries: [],
+			truncated: false,
+		},
+	}),
+}));
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => () => {} }));
+vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
+	useAllRepositories: () => ({ data: undefined }),
+}));
+vi.mock("@/lib/api/hooks/use-project-import", () => ({
+	useImportAvailability: () => ({ data: undefined }),
 }));
 vi.mock("@/lib/desktop", () => ({
 	desktopBridge: () => null,
@@ -70,7 +87,7 @@ describe("the Add project dialog's layout", () => {
 		expect(dialog().className).not.toContain(DIALOG_WIDTH.sm);
 	});
 
-	it("scrolls only its body: the panel clips, the title and the footer sit outside the body, the close button last", async () => {
+	it("keeps the title, the tiles and the footer outside the body, the close button last", async () => {
 		await act(async () =>
 			root.render(
 				<AddProjectDialog open onOpenChange={vi.fn()} onChoose={vi.fn()} />,
@@ -80,15 +97,36 @@ describe("the Add project dialog's layout", () => {
 			'[data-testid="add-project-body"]',
 		) as HTMLElement;
 		expect(body.parentElement).toBe(dialog());
-		expect(body.className).toContain("overflow-y-auto");
-		expect(body.className).toContain("min-h-0");
-		expect(dialog().className).toContain("overflow-hidden");
-		expect(dialog().className).not.toContain("overflow-y-auto");
-		expect(
-			Array.from(dialog().children, (c) =>
-				c === body ? "body" : c.tagName.toLowerCase(),
+		const tiles = dialog().querySelector('[data-testid="add-project-from"]');
+		const submit = dialog().querySelector(
+			'[data-testid="add-project-submit"]',
+		) as HTMLButtonElement;
+		expect(body.contains(tiles)).toBe(false);
+		expect(body.contains(submit)).toBe(false);
+		expect(dialog().lastElementChild?.tagName).toBe("BUTTON");
+	});
+
+	it("keeps Add outside the body, tied to the form, with its shortcut beside the word", async () => {
+		await act(async () =>
+			root.render(
+				<AddProjectDialog open onOpenChange={vi.fn()} onChoose={vi.fn()} />,
 			),
-		).toEqual(["h2", "body", "div", "button"]);
+		);
+		const submit = dialog().querySelector(
+			'[data-testid="add-project-submit"]',
+		) as HTMLButtonElement;
+		expect(submit.getAttribute("form")).toBe("add-project-form");
+		expect(submit.textContent?.startsWith("Add project")).toBe(true);
+		const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+		expect(submit.getAttribute("aria-keyshortcuts")).toBe(
+			mac ? "Meta+Enter" : "Control+Enter",
+		);
+		expect(submit.querySelector("kbd")?.textContent).toBe(
+			mac ? "Cmd Enter" : "Ctrl Enter",
+		);
+		expect(submit.querySelector("kbd")?.getAttribute("aria-hidden")).toBe(
+			"true",
+		);
 	});
 });
 

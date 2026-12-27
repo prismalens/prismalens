@@ -27,12 +27,12 @@ interface Named {
 }
 
 /** The subject menu's order: the last-used project first, so picking it again is one click. A stale value is ignored. */
-export function subjectMenu(
-	projects: Named[],
+export function subjectMenu<T extends Named>(
+	projects: T[],
 	last: string | null,
 ): {
 	first: { value: string; name: string } | null;
-	projects: Named[];
+	projects: T[];
 } {
 	const hit = projects.find((p) => `project:${p.id}` === last);
 	if (!hit) return { first: null, projects };

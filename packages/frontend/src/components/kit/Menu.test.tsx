@@ -673,3 +673,147 @@ describe("Menu and ContextMenu", () => {
 		).toBe("P");
 	});
 });
+
+describe("a menu row with items", () => {
+	let container: HTMLDivElement;
+	let root: Root;
+	const picked = vi.fn();
+	const self = vi.fn();
+
+	beforeEach(async () => {
+		picked.mockReset();
+		self.mockReset();
+		container = document.createElement("div");
+		document.body.appendChild(container);
+		root = createRoot(container);
+		await act(async () => {
+			root.render(
+				<Menu
+					label="Row actions"
+					trigger={<button type="button">More</button>}
+					entries={[
+						{
+							id: "openIn",
+							label: "Open in",
+							onSelect: self,
+							items: ["a", "b"].map((id) => ({
+								id: `openIn.${id}`,
+								label: id.toUpperCase(),
+								onSelect: () => picked(id),
+							})),
+						},
+						{ id: "copy", label: "Copy", onSelect: () => {} },
+					]}
+				/>,
+			);
+		});
+		await act(async () => {
+			const trigger = container.querySelector("button");
+			trigger?.focus();
+			if (trigger) openDropdownMenu(trigger);
+		});
+	});
+
+	afterEach(async () => {
+		await act(async () => root.unmount());
+		container.remove();
+		document.body.innerHTML = "";
+	});
+
+	const at = (id: string) =>
+		document.body.querySelector<HTMLElement>(`[data-testid="menu-${id}"]`);
+	const menus = () => document.body.querySelectorAll('[role="menu"]').length;
+	const later = () =>
+		act(async () => {
+			await new Promise((r) => setTimeout(r, 150));
+		});
+	const key = async (el: Element | null, name: string) => {
+		await act(async () => {
+			el?.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: name,
+					bubbles: true,
+					cancelable: true,
+				}),
+			);
+		});
+		await later();
+	};
+	const openSub = async (name = "ArrowRight") => {
+		await act(async () => at("openIn")?.focus());
+		await key(at("openIn"), name);
+	};
+
+	it.each(["Enter", "ArrowRight"])(
+		"opens its submenu on %s, on the first choice",
+		async (name) => {
+			expect(at("openIn.a")).toBeNull();
+			await openSub(name);
+			expect(menus()).toBe(2);
+			expect(document.activeElement).toBe(at("openIn.a"));
+			expect(self).not.toHaveBeenCalled();
+		},
+	);
+
+	it("opens its submenu under the mouse", async () => {
+		await act(async () => {
+			at("openIn")?.dispatchEvent(
+				new PointerEvent("pointermove", {
+					bubbles: true,
+					pointerType: "mouse",
+				}),
+			);
+		});
+		await later();
+		expect(menus()).toBe(2);
+		expect(at("openIn.b")?.textContent).toBe("B");
+	});
+
+	it("returns to its row on Left, the menu still open", async () => {
+		await openSub();
+		await key(at("openIn.a"), "ArrowLeft");
+		expect(menus()).toBe(1);
+		expect(document.activeElement).toBe(at("openIn"));
+	});
+
+	it.each(["Escape", "Tab"])(
+		"closes all of it on %s from a choice, focus back on the trigger",
+		async (name) => {
+			await openSub();
+			await key(at("openIn.a"), name);
+			expect(menus()).toBe(0);
+			expect(document.activeElement).toBe(container.querySelector("button"));
+		},
+	);
+
+	it("runs a pick and closes all of it", async () => {
+		await openSub();
+		await act(async () => at("openIn.b")?.click());
+		await later();
+		expect(picked.mock.calls).toEqual([["b"]]);
+		expect(self).not.toHaveBeenCalled();
+		expect(menus()).toBe(0);
+	});
+
+	it("is listed by commandEntries as its choices under its name", () => {
+		const run = () => {};
+		const listed = commandEntries([
+			{
+				id: "openIn",
+				label: "Open in",
+				onSelect: run,
+				items: [
+					{ id: "openIn.vscode", label: "VS Code", onSelect: run },
+					{ id: "sep", separator: true },
+					{ id: "openIn.system", label: "Files", onSelect: run },
+				],
+			},
+			{ id: "copy", label: "Copy", onSelect: run },
+		]);
+		expect(listed.map((e) => [e.id, e.label])).toEqual([
+			["openIn.vscode", "Open in VS Code"],
+			["openIn.system", "Open in Files"],
+			["copy", "Copy"],
+		]);
+	});
+});

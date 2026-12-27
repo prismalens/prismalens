@@ -80,9 +80,13 @@ export class ProjectSettingsController {
 				requireOperate(context.request, VIEW_ONLY);
 				return this.service.rename(input.id, input.name);
 			}),
+			setSign: implement(c.setSign).handler(({ input, context }) => {
+				requireOperate(context.request, VIEW_ONLY);
+				return this.service.setSign(input.id, input.sign);
+			}),
 			openFolder: implement(c.openFolder).handler(({ input, context }) => {
 				requireHostOwner(context.request);
-				return this.service.openFolder(input.id);
+				return this.service.openFolder(input);
 			}),
 		};
 	}

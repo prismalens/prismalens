@@ -4,9 +4,11 @@
 
 import type {
 	ProjectKind,
+	ProjectMember,
 	ProjectOverride,
 	ProjectSettings,
 	ProjectValues,
+	Repository,
 } from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -15,6 +17,10 @@ import { ProjectSettingsSection } from "./ProjectSettings";
 
 vi.mock("@tanstack/react-router", () => ({
 	Link: ({ children }: { children?: ReactNode }) => <a href="/">{children}</a>,
+	useNavigate: () => () => {},
+}));
+vi.mock("@/components/settings/SourceDisplaySettings", () => ({
+	PrDefaults: () => null,
 }));
 
 const ID = "00000000-0000-4000-8000-000000000001";
@@ -93,10 +99,17 @@ async function idle(client: { isFetching(): number }) {
 	}
 }
 
+const projectOf = (kind: ProjectKind) =>
+	({
+		id: ID,
+		sourceKind: kind === "remote" ? "url" : "folder",
+		plain: kind === "folder",
+	}) as Repository;
+
 async function open(over: Partial<Server> = {}, kind: ProjectKind = "repo") {
 	const server = fresh(over);
 	const app = await renderWithApp(
-		<ProjectSettingsSection id={ID} kind={kind} />,
+		<ProjectSettingsSection project={projectOf(kind)} />,
 		{
 			api: {
 				"projectSettings.get": () => view(server),
@@ -122,6 +135,11 @@ async function open(over: Partial<Server> = {}, kind: ProjectKind = "repo") {
 					entries: [],
 					truncated: false,
 				}),
+				"operator.whoami": {
+					via: "local",
+					scopes: ["admin:access"],
+					reason: null,
+				},
 			},
 		},
 	);
@@ -151,8 +169,6 @@ async function open(over: Partial<Server> = {}, kind: ProjectKind = "repo") {
 		app.container.querySelector<T>(sel);
 	const byId = (id: string) => q(`[data-testid="${id}"]`);
 	const row = (key: string) => byId(`project-setting-${key}`);
-	const origin = (key: string) =>
-		row(key)?.querySelector('[data-testid="setting-origin"]')?.textContent;
 	const input = (label: string) =>
 		q<HTMLInputElement>(`[aria-label="${label}"]`) as HTMLInputElement;
 	const click = async (el: Element | null | undefined) => {
@@ -163,16 +179,33 @@ async function open(over: Partial<Server> = {}, kind: ProjectKind = "repo") {
 		Array.from(row(key)?.querySelectorAll("button") ?? []).find(
 			(b) => b.textContent === name,
 		);
-	const type = async (label: string, value: string) => {
-		const el = input(label);
+	const setValue = (el: Element, value: string) => {
 		const proto =
 			el instanceof HTMLTextAreaElement
 				? HTMLTextAreaElement.prototype
 				: HTMLInputElement.prototype;
+		Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(el, value);
+		el.dispatchEvent(new Event("input", { bubbles: true }));
+	};
+	const type = async (label: string, value: string) => {
+		const el = input(label);
 		await act(async () => {
-			Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(el, value);
-			el.dispatchEvent(new Event("input", { bubbles: true }));
+			el.focus();
+			setValue(el, value);
 		});
+	};
+	const enter = async (label: string) => {
+		await act(async () => {
+			input(label).dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+			);
+		});
+	};
+	const focus = async (label: string) => {
+		await act(async () => input(label).focus());
+	};
+	const leave = async (label: string) => {
+		await act(async () => input(label).blur());
 	};
 	const pick = async (label: string, option: string) => {
 		const mouse = { bubbles: true, button: 0, pointerType: "mouse" };
@@ -200,22 +233,20 @@ async function open(over: Partial<Server> = {}, kind: ProjectKind = "repo") {
 		});
 		await settled();
 	};
-	await until(() =>
-		expect(byId("project-worktrees")?.querySelector("h3")?.textContent).toBe(
-			"Worktrees",
-		),
-	);
+	await until(() => expect(byId("project-settings")).not.toBeNull());
 	await settled();
 	return {
 		...app,
 		server,
 		byId,
 		row,
-		origin,
 		input,
 		click,
 		button,
 		type,
+		enter,
+		focus,
+		leave,
 		pick,
 		settled,
 		reread,
@@ -224,36 +255,36 @@ async function open(over: Partial<Server> = {}, kind: ProjectKind = "repo") {
 
 const KEYS = [
 	"workIn",
-	"location",
 	"branchPrefix",
-	"setup",
-	"teardown",
+	"location",
 	"copyIn",
 	"submodules",
+	"setup",
+	"teardown",
 ];
 
-describe("where a project's value comes from", () => {
-	it('says "From app" and offers no Reset on a value with no override', async () => {
+const SETUP = "Setup command on macOS and Linux";
+const TEARDOWN = "Teardown command on macOS and Linux";
+
+describe("which values are the project's own", () => {
+	it("offers no Reset on a value with no override", async () => {
 		const p = await open();
-		expect(p.origin("branchPrefix")).toBe("From app");
+		expect(p.input("Branch prefix").value).toBe("app");
 		expect(p.byId("project-setting-branchPrefix-reset")).toBeNull();
 	});
 
-	it("names the app's value and offers Reset on an overridden one", async () => {
+	it("offers Reset on an overridden one, and shows the project's value", async () => {
 		const p = await open({ override: { branchPrefix: "feat" } });
-		expect(p.origin("branchPrefix")).toBe("Project override. App: app");
+		expect(p.input("Branch prefix").value).toBe("feat");
 		expect(p.byId("project-setting-branchPrefix-reset")?.textContent).toBe(
 			"Reset",
 		);
 	});
 
-	it("counts an empty setup as an override and still names the app's command", async () => {
+	it("counts an empty setup as an override", async () => {
 		const p = await open({ override: { setup: {} } });
-		expect(p.origin("setup")).toBe(
-			"Project override. App: macOS and Linux: pnpm install",
-		);
 		expect(p.byId("project-setting-setup-reset")?.textContent).toBe("Reset");
-		expect(p.input("Setup command on macOS and Linux").value).toBe("");
+		expect(p.input(SETUP).value).toBe("");
 	});
 });
 
@@ -266,37 +297,80 @@ describe("changing a project's settings", () => {
 		await p.click(p.byId("project-setting-setup-reset"));
 		await p.settled();
 		expect(p.server.patches).toStrictEqual([{ revision: 7, reset: ["setup"] }]);
-		expect(p.origin("setup")).toBe("From app");
-		expect(p.origin("branchPrefix")).toBe("Project override. App: app");
+		expect(p.input(SETUP).value).toBe("pnpm install");
+		expect(p.byId("project-setting-setup-reset")).toBeNull();
+		expect(p.byId("project-setting-branchPrefix-reset")).not.toBeNull();
 	});
 
-	it("sends a typed branch prefix only on Save, with that key only", async () => {
+	it("shows no Save or Discard while a prefix is typed, and sends nothing before it is left", async () => {
 		const p = await open();
 		await p.type("Branch prefix", "feat");
 		await p.settled();
 		expect(p.server.patches).toStrictEqual([]);
-		await p.click(p.byId("project-setting-branchPrefix-save"));
+		expect(p.button("branchPrefix", "Save")).toBeUndefined();
+		expect(p.button("branchPrefix", "Discard")).toBeUndefined();
+	});
+
+	it.each(["left", "entered"] as const)(
+		"saves a typed branch prefix once it is %s, with that key only",
+		async (how) => {
+			const p = await open();
+			await p.type("Branch prefix", "feat");
+			if (how === "left") await p.leave("Branch prefix");
+			else await p.enter("Branch prefix");
+			await p.settled();
+			expect(p.server.patches).toStrictEqual([
+				{ revision: 3, set: { branchPrefix: "feat" } },
+			]);
+			expect(p.input("Branch prefix").value).toBe("feat");
+		},
+	);
+
+	it("turns a space in a branch prefix into a dash", async () => {
+		const p = await open();
+		await p.type("Branch prefix", "my fix");
+		await p.enter("Branch prefix");
 		await p.settled();
 		expect(p.server.patches).toStrictEqual([
-			{ revision: 3, set: { branchPrefix: "feat" } },
+			{ revision: 3, set: { branchPrefix: "my-fix" } },
 		]);
-		expect(p.input("Branch prefix").value).toBe("feat");
-		expect(p.byId("project-setting-branchPrefix-save")).toBeNull();
 	});
 
-	it("restores the saved value on Discard and sends nothing", async () => {
+	it("sends nothing when what was typed is what is saved", async () => {
 		const p = await open();
-		await p.type("Branch prefix", "feat");
-		await p.click(p.button("branchPrefix", "Discard"));
+		await p.type("Branch prefix", "appx");
+		await p.type("Branch prefix", "app");
+		await p.leave("Branch prefix");
 		await p.settled();
-		expect(p.input("Branch prefix").value).toBe("app");
-		expect(p.button("branchPrefix", "Save")).toBeUndefined();
 		expect(p.server.patches).toStrictEqual([]);
 	});
 
-	it('saves "New threads work in" as picked, with that key only', async () => {
+	it("resets the override when the value typed is the app's own", async () => {
+		const p = await open({ override: { branchPrefix: "feat" } });
+		await p.type("Branch prefix", "app");
+		await p.enter("Branch prefix");
+		await p.settled();
+		expect(p.server.patches).toStrictEqual([
+			{ revision: 3, reset: ["branchPrefix"] },
+		]);
+	});
+
+	it("saves a command when focus leaves its row, not when it moves between its two fields", async () => {
 		const p = await open();
-		await p.pick("New threads work in", "My checkout");
+		await p.type(SETUP, "make");
+		await p.focus("Setup command on Windows");
+		await p.settled();
+		expect(p.server.patches).toStrictEqual([]);
+		await p.focus("Branch prefix");
+		await p.settled();
+		expect(p.server.patches).toStrictEqual([
+			{ revision: 3, set: { setup: { posix: "make" } } },
+		]);
+	});
+
+	it('saves "Work in" as picked, with that key only', async () => {
+		const p = await open();
+		await p.pick("Work in", "My checkout");
 		await p.settled();
 		expect(p.server.patches).toStrictEqual([
 			{ revision: 3, set: { workIn: "checkout" } },
@@ -305,14 +379,14 @@ describe("changing a project's settings", () => {
 
 	it("saves Submodules as picked, with that key only", async () => {
 		const p = await open();
-		await p.pick("Submodules", "Recursive");
+		await p.pick("Submodules", "All");
 		await p.settled();
 		expect(p.server.patches).toStrictEqual([
 			{ revision: 3, set: { submodules: "recursive" } },
 		]);
 	});
 
-	it("keeps the typed text on a 409, shows the message, re-reads, and saves with the new revision", async () => {
+	it("keeps the typed text on a 409, shows the message, re-reads, and Save sends the new revision", async () => {
 		const p = await open();
 		await p.type("Branch prefix", "feat");
 		p.server.conflict = "These settings changed. Check them and save again.";
@@ -320,7 +394,7 @@ describe("changing a project's settings", () => {
 		const gets = () =>
 			p.calls.filter((c) => c === "projectSettings.get").length;
 		const before = gets();
-		await p.click(p.byId("project-setting-branchPrefix-save"));
+		await p.enter("Branch prefix");
 		await until(() => expect(gets()).toBe(before + 1));
 		await p.settled();
 		expect(p.input("Branch prefix").value).toBe("feat");
@@ -333,6 +407,22 @@ describe("changing a project's settings", () => {
 			{ revision: 3, set: { branchPrefix: "feat" } },
 			{ revision: 9, set: { branchPrefix: "feat" } },
 		]);
+		expect(p.button("branchPrefix", "Save")).toBeUndefined();
+	});
+
+	it("restores the saved value on Discard after a refusal, and sends nothing more", async () => {
+		const p = await open();
+		await p.type("Branch prefix", "feat");
+		p.server.conflict = "These settings changed.";
+		await p.enter("Branch prefix");
+		await p.settled();
+		await p.click(p.button("branchPrefix", "Discard"));
+		await p.settled();
+		expect(p.input("Branch prefix").value).toBe("app");
+		expect(p.button("branchPrefix", "Save")).toBeUndefined();
+		expect(p.server.patches).toStrictEqual([
+			{ revision: 3, set: { branchPrefix: "feat" } },
+		]);
 	});
 
 	it("saves a draft on the revision it was typed against, though a re-read brought a newer one", async () => {
@@ -341,56 +431,83 @@ describe("changing a project's settings", () => {
 		p.server.revision = 5;
 		p.server.app = { ...APP, setup: { posix: "npm ci" } };
 		await p.reread();
-		await p.click(p.byId("project-setting-branchPrefix-save"));
+		await p.enter("Branch prefix");
 		await p.settled();
 		expect(p.server.patches).toStrictEqual([
 			{ revision: 3, set: { branchPrefix: "feat" } },
 		]);
 	});
 
-	it.each([
-		["Submodules", "submodules", "Recursive", { submodules: "recursive" }],
-		["New threads work in", "workIn", "My checkout", { workIn: "checkout" }],
-	] as const)(
-		"keeps a %s pick refused as stale, and Save sends it on the new revision",
-		async (label, key, option, set) => {
-			const p = await open();
-			p.server.conflict = "These settings changed. Check them and save again.";
-			p.server.revision = 9;
-			await p.pick(label, option);
-			await p.settled();
-			const shown = p.row(key)?.querySelector('[role="combobox"]')?.textContent;
-			await p.click(p.byId(`project-setting-${key}-save`));
-			await p.settled();
-			expect([shown, p.server.patches]).toStrictEqual([
-				option,
-				[
-					{ revision: 3, set },
-					{ revision: 9, set },
-				],
-			]);
-		},
-	);
+	it("keeps a Submodules pick refused as stale, and Save sends it on the new revision", async () => {
+		const p = await open();
+		p.server.conflict = "These settings changed. Check them and save again.";
+		p.server.revision = 9;
+		await p.pick("Submodules", "All");
+		await p.settled();
+		const shown = p
+			.row("submodules")
+			?.querySelector('[role="combobox"]')?.textContent;
+		await p.click(p.byId("project-setting-submodules-save"));
+		await p.settled();
+		expect([shown, p.server.patches]).toStrictEqual([
+			"All",
+			[
+				{ revision: 3, set: { submodules: "recursive" } },
+				{ revision: 9, set: { submodules: "recursive" } },
+			],
+		]);
+	});
 
-	it("offers no Browse for a location while one is saving", async () => {
+	it("says why a Work in pick was refused, shows the saved value, and picking again sends the new revision", async () => {
+		const p = await open();
+		p.server.conflict = "These settings changed. Check them and save again.";
+		p.server.revision = 9;
+		await p.pick("Work in", "My checkout");
+		await p.settled();
+		expect(p.row("workIn")?.querySelector('[role="alert"]')?.textContent).toBe(
+			"These settings changed. Check them and save again.",
+		);
+		expect(
+			p.row("workIn")?.querySelector('[role="combobox"]')?.textContent,
+		).toBe("New worktree");
+		await p.pick("Work in", "My checkout");
+		await p.settled();
+		expect(p.server.patches).toStrictEqual([
+			{ revision: 3, set: { workIn: "checkout" } },
+			{ revision: 9, set: { workIn: "checkout" } },
+		]);
+	});
+
+	it("saves a folder picked for new worktrees, and offers no other while it saves", async () => {
 		let release = () => {};
 		const p = await open({ hold: new Promise<void>((r) => (release = r)) });
-		await p.type("Location", "/a");
-		await p.click(p.byId("project-setting-location-save"));
+		const browse = () => p.byId("project-location-browse") as HTMLButtonElement;
+		await p.click(browse());
+		const at = (id: string) =>
+			document.body.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+		await until(() => expect(at("add-project-source")?.tagName).toBe("INPUT"));
+		await act(async () => {
+			const el = at("add-project-source") as HTMLInputElement;
+			Object.getOwnPropertyDescriptor(
+				HTMLInputElement.prototype,
+				"value",
+			)?.set?.call(el, "/a");
+			el.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		await p.click(at("add-project-submit"));
 		await until(() => expect(p.server.patches).toHaveLength(1));
-		const whileSaving = (p.byId("project-location-browse") as HTMLButtonElement)
-			.disabled;
+		const whileSaving = browse().disabled;
 		release();
 		await p.settled();
-		expect([
-			whileSaving,
-			(p.byId("project-location-browse") as HTMLButtonElement).disabled,
-		]).toEqual([true, false]);
+		expect([whileSaving, browse().disabled]).toEqual([true, false]);
+		expect(p.server.patches).toStrictEqual([
+			{ revision: 3, set: { location: "/a" } },
+		]);
 	});
 
 	it("shows a changed app value on an inherited row, keeps an override's value and keeps a draft", async () => {
 		const p = await open({ override: { setup: { posix: "make" } } });
-		await p.type("Teardown command on macOS and Linux", "make clean");
+		await p.type(TEARDOWN, "make clean");
 		p.server.app = {
 			...APP,
 			branchPrefix: "next",
@@ -399,108 +516,130 @@ describe("changing a project's settings", () => {
 		};
 		await p.reread();
 		expect(p.input("Branch prefix").value).toBe("next");
-		expect(p.input("Setup command on macOS and Linux").value).toBe("make");
-		expect(p.origin("setup")).toBe(
-			"Project override. App: macOS and Linux: npm ci",
-		);
-		expect(p.input("Teardown command on macOS and Linux").value).toBe(
-			"make clean",
-		);
+		expect(p.input(SETUP).value).toBe("make");
+		expect(p.input(TEARDOWN).value).toBe("make clean");
 		expect(p.server.patches).toStrictEqual([]);
 	});
 });
 
+describe("the files copied into a new worktree", () => {
+	const chips = (p: Awaited<ReturnType<typeof open>>) =>
+		Array.from(
+			p.row("copyIn")?.querySelectorAll('[data-testid="copy-in"]') ?? [],
+			(c) => c.textContent,
+		);
+
+	it("shows a chip for each, and adds the typed one on Enter", async () => {
+		const p = await open({ override: { copyIn: [".env"] } });
+		expect(chips(p)).toEqual([".env"]);
+		await p.type("Add a file to copy", " .env.local ");
+		await p.enter("Add a file to copy");
+		await p.settled();
+		expect(p.server.patches).toStrictEqual([
+			{ revision: 3, set: { copyIn: [".env", ".env.local"] } },
+		]);
+		expect(chips(p)).toEqual([".env", ".env.local"]);
+		expect(p.input("Add a file to copy").value).toBe("");
+	});
+
+	it("does not add a file twice", async () => {
+		const p = await open({ override: { copyIn: [".env"] } });
+		await p.type("Add a file to copy", ".env");
+		await p.enter("Add a file to copy");
+		await p.settled();
+		expect(p.server.patches).toStrictEqual([]);
+		expect(chips(p)).toEqual([".env"]);
+	});
+
+	it("takes one out by its own button", async () => {
+		const p = await open({ override: { copyIn: [".env", ".npmrc"] } });
+		await p.click(p.input("Don't copy .env"));
+		await p.settled();
+		expect(p.server.patches).toStrictEqual([
+			{ revision: 3, set: { copyIn: [".npmrc"] } },
+		]);
+		expect(chips(p)).toEqual([".npmrc"]);
+	});
+});
+
 describe("which settings a project has", () => {
-	it('splits a repository\'s rows into "New threads" and "Worktrees"', async () => {
+	const shown = (p: Awaited<ReturnType<typeof open>>) =>
+		KEYS.filter((k) => p.row(k));
+
+	it('shows a repository every row, in one panel called "New threads"', async () => {
 		const p = await open();
-		const group = (id: string) => [
-			p.byId(id)?.querySelector("h3")?.textContent,
-			KEYS.filter((k) =>
-				p.byId(id)?.querySelector(`[data-testid="project-setting-${k}"]`),
-			),
-		];
-		expect(group("project-new-threads")).toEqual(["New threads", ["workIn"]]);
-		expect(group("project-worktrees")).toEqual(["Worktrees", KEYS.slice(1)]);
+		expect(p.byId("project-settings")?.querySelector("h3")?.textContent).toBe(
+			"New threads",
+		);
+		expect(p.byId("project-settings")?.id).toBe("project-settings");
+		expect(
+			Array.from(
+				p.container.querySelectorAll('[data-testid^="project-setting-"]'),
+				(e) => e.getAttribute("data-testid"),
+			).filter((id) => KEYS.some((k) => id === `project-setting-${k}`)),
+		).toEqual(KEYS.map((k) => `project-setting-${k}`));
 	});
 
-	it('shows a repository every row, including "Files to copy in" and "New threads work in"', async () => {
-		const p = await open();
-		expect(KEYS.filter((k) => p.row(k))).toEqual(KEYS);
-	});
-
-	it('hides "Files to copy in" and "New threads work in" for a git URL', async () => {
+	it('hides "Files copied in" and "Work in" for a git URL', async () => {
 		const p = await open({}, "remote");
-		expect(KEYS.filter((k) => p.row(k))).toEqual([
-			"location",
+		expect(shown(p)).toEqual([
 			"branchPrefix",
+			"location",
+			"submodules",
 			"setup",
 			"teardown",
-			"submodules",
 		]);
 	});
 
-	it("shows a plain folder with repositories in it its worktree settings", async () => {
+	const api: ProjectMember = {
+		id: "00000000-0000-4000-8000-000000000002",
+		path: "/work/shop/api",
+		relative: "api",
+		added: false,
+		ignored: false,
+		missing: false,
+		destination: "api",
+		override: {},
+	};
+
+	it("shows a plain folder with repositories in it every row", async () => {
 		const app = await renderWithApp(
-			<ProjectSettingsSection id={ID} kind="folder" />,
+			<ProjectSettingsSection project={projectOf("folder")} />,
 			{
 				api: {
-					"projectSettings.get": {
-						...view(fresh()),
-						members: [
-							{
-								id: "00000000-0000-4000-8000-000000000002",
-								path: "/work/shop/api",
-								relative: "api",
-								added: false,
-								ignored: false,
-								missing: false,
-								destination: "api",
-								override: {},
-							},
-						],
-					},
+					"projectSettings.get": { ...view(fresh()), members: [api] },
 				},
 			},
 		);
 		await until(() =>
 			expect(
-				app.container.querySelector('[data-testid="project-worktrees"] h3')
-					?.textContent,
-			).toBe("Worktrees"),
+				app.container.querySelector('[data-testid="project-settings"]'),
+			).not.toBeNull(),
 		);
 		expect(
 			KEYS.filter((k) =>
 				app.container.querySelector(`[data-testid="project-setting-${k}"]`),
 			),
 		).toEqual(KEYS);
-		expect(app.container.textContent).not.toContain(
-			"Threads work in this folder itself",
-		);
 	});
 
-	it('shows a plain folder no setting rows, only why, under "New threads"', async () => {
+	it("shows a plain folder without repositories nothing", async () => {
 		const app = await renderWithApp(
-			<ProjectSettingsSection id={ID} kind="folder" />,
+			<ProjectSettingsSection project={projectOf("folder")} />,
 			{ api: { "projectSettings.get": view(fresh()) } },
 		);
 		await until(() => expect(app.queryClient.isFetching()).toBe(0));
-		expect(app.container.querySelector("h3")?.textContent).toBe("New threads");
-		expect(app.container.querySelector("p")?.textContent).toBe(
-			"Threads work in this folder itself, so it has no worktree settings.",
-		);
-		expect(
-			app.container.querySelectorAll(
-				'[data-testid^="project-setting-"], input, textarea, button',
-			),
-		).toHaveLength(0);
+		await idle(app.queryClient);
+		expect(app.calls).toContain("projectSettings.get");
+		expect(app.container.innerHTML).toBe("");
 	});
 
 	it("disables every control, offers no Reset, Save or Browse and says why to a non-owner", async () => {
 		const p = await open({
 			canEdit: false,
-			override: { branchPrefix: "feat", workIn: "checkout" },
+			override: { branchPrefix: "feat", workIn: "checkout", copyIn: [".env"] },
 		});
-		expect(p.byId("project-worktrees")?.querySelector("p")?.textContent).toBe(
+		expect(p.byId("project-settings")?.querySelector("p")?.textContent).toBe(
 			"Only the owner can change these: setup and teardown run commands on the host.",
 		);
 		const controls = Array.from(
@@ -511,16 +650,16 @@ describe("which settings a project has", () => {
 		expect(
 			controls.map((c) => [c.getAttribute("aria-label"), c.disabled]),
 		).toEqual([
-			["New threads work in", true],
-			["Location", true],
+			["Work in", true],
 			["Branch prefix", true],
+			["Add a file to copy", true],
+			["Submodules", true],
 			["Setup command on macOS and Linux", true],
 			["Setup command on Windows", true],
 			["Teardown command on macOS and Linux", true],
 			["Teardown command on Windows", true],
-			["Files to copy in", true],
-			["Submodules", true],
 		]);
+		expect(p.input("Don't copy .env").disabled).toBe(true);
 		expect(
 			Array.from(p.container.querySelectorAll("button"))
 				.map((b) => b.textContent)
