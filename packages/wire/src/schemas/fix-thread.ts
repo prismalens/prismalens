@@ -12,7 +12,6 @@ import { AccessLevelSchema } from "./settings.js";
 import { StartThreadResponseSchema } from "./thread.js";
 import { ThreadLinkSchema } from "./thread-tree.js";
 
-
 export const FixItemSchema = /* @__PURE__ */ lazySchema(() =>
 	z.discriminatedUnion("kind", [
 		z.object({ kind: z.literal("check"), runId: z.string().min(1).max(100) }),
@@ -85,15 +84,13 @@ export const FixPreviewSchema = /* @__PURE__ */ lazySchema(() =>
 		/** What Start will fix: the requested items no admitted fix thread covers yet. */
 		items: z.array(FixPreviewItemSchema),
 		/** Requested items an admitted fix thread on this head already covers, newest link. */
-		covered: z
-			.array(
-				z.object({
-					ident: z.string().max(300),
-					label: z.string().max(200),
-					link: ThreadLinkSchema,
-				}),
-			)
-			,
+		covered: z.array(
+			z.object({
+				ident: z.string().max(300),
+				label: z.string().max(200),
+				link: ThreadLinkSchema,
+			}),
+		),
 		/** Fix threads on this head that failed: they cover nothing, so Start opens another. */
 		failed: z.array(ThreadLinkSchema).default([]),
 		text: z.string().nullable(),

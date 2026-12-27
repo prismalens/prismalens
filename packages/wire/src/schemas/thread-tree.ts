@@ -60,8 +60,7 @@ export const FixRefSchema = /* @__PURE__ */ lazySchema(() =>
 					ident: z.string().max(512),
 				}),
 			)
-			.min(1)
-			,
+			.min(1),
 	}),
 );
 export type FixRef = z.infer<typeof FixRefSchema>;

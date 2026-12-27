@@ -31,4 +31,3 @@ export type ThreadMessageOutcome = (typeof THREAD_MESSAGE_OUTCOMES)[number];
 
 /** How a thread came to be started from another (#1176): an agent's start, a person's fork, side question or fix. */
 export const STARTED_BY_VIAS = ["agent", "fork", "side", "fix"] as const;
-

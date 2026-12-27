@@ -80,8 +80,10 @@ import { RepoSourceService } from "../../agents/harness/repo-source.service.js";
 import { ThreadNamerService } from "../../agents/harness/thread-namer.service.js";
 import { AdmissionService } from "../../bootstrap/lifecycle/admission.service.js";
 import { RuntimeLifecycleService } from "../../bootstrap/lifecycle/runtime-lifecycle.service.js";
+import * as clock from "../../host/clock.js";
 import { getConfig } from "../../host/config/index.js";
 import { THREAD_DEFAULTS } from "../../host/config/thread-run.js";
+import { readPreview } from "../../host/previews/preview-state.js";
 import {
 	TelemetryService,
 	triggerFor,
@@ -100,6 +102,30 @@ import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import type { Prisma, QueueItem, Thread } from "../../store/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { GatewayService } from "../../transport/gateway/gateway.service.js";
+import {
+	handedView,
+	lineView,
+	unreadView,
+	unsureView,
+} from "../queue/line-view.js";
+import {
+	extrasOf,
+	type ItemExtras,
+	type ItemOpening,
+	lineOf,
+	midTurnFit,
+	originOf,
+	type PromptNote,
+	runQueue,
+} from "../queue/run-queue.js";
+import {
+	type EditRefusal,
+	type ItemWords,
+	KEPT_ASK,
+	QUEUE_PREVIEW,
+	ThreadQueue,
+	UNDO_TAKE_BACK_MS,
+} from "../queue/thread-queue.js";
 import { agentCommandsKey } from "../references/references.service.js";
 import { attachmentsDir } from "../runs/attachments.service.js";
 import type { InternalThreadResultDto } from "../runs/dto/index.js";
@@ -151,46 +177,6 @@ import {
 } from "./event-bus.js";
 import { FOLDER_BUSY, FOLDER_TX, folderBusy } from "./folder-lock.js";
 import {
-	appOf,
-	batchOf,
-	fromSystem,
-	jobMessage,
-	labelOf,
-	type OpeningJob,
-	openingOrigin,
-	pressedByPerson,
-	senderOf,
-} from "./message-origin.js";
-
-/** Settings → Agent → "Questions from agents wait for", in minutes (#1024). */
-
-import * as clock from "../../host/clock.js";
-import { readPreview } from "../../host/previews/preview-state.js";
-import {
-	handedView,
-	lineView,
-	unreadView,
-	unsureView,
-} from "../queue/line-view.js";
-import {
-	extrasOf,
-	type ItemExtras,
-	type ItemOpening,
-	lineOf,
-	midTurnFit,
-	originOf,
-	type PromptNote,
-	runQueue,
-} from "../queue/run-queue.js";
-import {
-	type EditRefusal,
-	type ItemWords,
-	KEPT_ASK,
-	QUEUE_PREVIEW,
-	ThreadQueue,
-	UNDO_TAKE_BACK_MS,
-} from "../queue/thread-queue.js";
-import {
 	type Containment,
 	containPrevious,
 	machineRestarted,
@@ -208,6 +194,17 @@ import {
 	STILL_FINISHING,
 	turnIdOf,
 } from "./job-store.js";
+import {
+	appOf,
+	batchOf,
+	fromSystem,
+	jobMessage,
+	labelOf,
+	type OpeningJob,
+	openingOrigin,
+	pressedByPerson,
+	senderOf,
+} from "./message-origin.js";
 import {
 	APP_TURN_CUT,
 	BOOT_LOOP_MS,

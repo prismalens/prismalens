@@ -206,18 +206,17 @@ export type ComposerInline = z.infer<typeof InlineNodeSchema>;
  * JSON, so a draft loads into the editor without a conversion step.
  */
 export const ComposerDocSchema = /* @__PURE__ */ lazySchema(() =>
-	z
-		.object({
-			type: z.literal("doc"),
-			content: z
-				.array(
-					z.object({
-						type: z.literal("paragraph"),
-						content: z.array(InlineNodeSchema).optional(),
-					}),
-				)
-				.min(1),
-		}),
+	z.object({
+		type: z.literal("doc"),
+		content: z
+			.array(
+				z.object({
+					type: z.literal("paragraph"),
+					content: z.array(InlineNodeSchema).optional(),
+				}),
+			)
+			.min(1),
+	}),
 );
 export type ComposerDoc = z.infer<typeof ComposerDocSchema>;
 

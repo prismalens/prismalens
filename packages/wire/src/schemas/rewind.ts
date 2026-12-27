@@ -13,10 +13,7 @@ import {
 	RewindKeptSchema,
 	RewindPathSchema,
 } from "./thread-run.js";
-import {
-	KEEP_WHYS,
-	REWIND_PATHS_MAX,
-} from "./thread-run-values.js";
+import { KEEP_WHYS, REWIND_PATHS_MAX } from "./thread-run-values.js";
 
 export const RewindPreviewInputSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({

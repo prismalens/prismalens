@@ -109,18 +109,12 @@ const REQUEST_ID = z
 	.max(100)
 	.describe("Your own key for this call.");
 /** Passed on as written; only an empty one is refused. */
-const TEXT = z
-	.string()
-	.refine((t) => !!t.trim(), "Write something.");
+const TEXT = z.string().refine((t) => !!t.trim(), "Write something.");
 
 /** From outside only: a run starts and messages threads with `ThreadStartInput` and `ThreadSendInput`. */
 const StartInput = z.object({
 	text: TEXT.describe("The task."),
-	title: z
-		.string()
-		.trim()
-		.min(1)
-		.describe("3 to 7 words, or the user's own."),
+	title: z.string().trim().min(1).describe("3 to 7 words, or the user's own."),
 	project: z
 		.string()
 		.trim()

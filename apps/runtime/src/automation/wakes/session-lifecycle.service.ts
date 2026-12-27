@@ -71,7 +71,6 @@ import {
 import { dropWake, isBuilt, turnEnded } from "./stop-pause.js";
 import { type Wake, WakesService } from "./wakes.service.js";
 
-/** A wake whose resume keeps being refused (a busy folder, a held checkout) gives up after this long. */
 /** Due wakes are read this many at a time. */
 const DUE_PAGE = 50;
 /** A no-time limit that comes back within this long of its wake's resume counts as the next attempt. */

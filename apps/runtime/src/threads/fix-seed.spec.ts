@@ -448,6 +448,7 @@ describe("fix-seed", () => {
 			expect(checkIdent({ name: "plain-check" })).toBe("status::plain-check");
 		});
 	});
+});
 
 describe("a fix batch", () => {
 	it("takes a sixth item and more", () => {

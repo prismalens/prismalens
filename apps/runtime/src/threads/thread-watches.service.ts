@@ -204,9 +204,7 @@ export class ThreadWatchesService implements WatchesData {
 		runId: string,
 		delaySeconds: number,
 		reason: string,
-	): Promise<
-		{ at: string } | { error: string; silent?: true }
-	> {
+	): Promise<{ at: string } | { error: string; silent?: true }> {
 		// No daily quota (#1334 L10): a wake chain stops only when no person writes for 7 days.
 		const spoke = await lastPersonMessageAt(this.prisma, runId);
 		if (!spoke) return { error: "This run is gone." };

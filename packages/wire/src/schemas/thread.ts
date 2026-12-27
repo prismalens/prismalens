@@ -27,10 +27,7 @@ import {
 	RunChoiceSchema,
 	ThreadRecordSchema,
 } from "./thread-run.js";
-import {
-	EMPTY_MESSAGE,
-	hasMessage,
-} from "./thread-run-values.js";
+import { EMPTY_MESSAGE, hasMessage } from "./thread-run-values.js";
 import {
 	SettledBySchema,
 	SettleEndsSchema,

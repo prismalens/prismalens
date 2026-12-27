@@ -114,9 +114,7 @@ export interface WatchesData {
 		runId: string,
 		delaySeconds: number,
 		reason: string,
-	): Promise<
-		{ at: string } | { error: string; silent?: true }
-	>;
+	): Promise<{ at: string } | { error: string; silent?: true }>;
 	link(
 		runId: string,
 		url: string,

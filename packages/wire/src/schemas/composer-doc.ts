@@ -5,13 +5,13 @@
  * Pure reads of the composer's editor document (#1101): its readable text, what a send
  * carries, the legacy-draft conversion, and the whole-document comparison a conflict uses.
  */
-import {
-	type ChipAttrs,
-	type ComposerDoc,
-	type ComposerInline,
-	type DraftBody,
-	type Quote,
-	type ReferenceRef,
+import type {
+	ChipAttrs,
+	ComposerDoc,
+	ComposerInline,
+	DraftBody,
+	Quote,
+	ReferenceRef,
 } from "./composer.js";
 import { chipText } from "./composer-values.js";
 
@@ -56,10 +56,7 @@ export function legacyDoc(body: {
 	const head = [
 		...chips,
 		...(first?.content
-			? [
-					{ type: "text" as const, text: " " },
-					...first.content,
-				]
+			? [{ type: "text" as const, text: " " }, ...first.content]
 			: []),
 	];
 	return {

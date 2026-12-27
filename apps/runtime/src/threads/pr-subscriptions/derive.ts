@@ -16,7 +16,6 @@ import {
 import { z } from "zod";
 import { WATCH_WORDS, watchMet } from "../watch-events.js";
 
-/** Ids kept per source, and the floor below which every id counts as seen. */
 const CHECKS_DONE_MAX = 5;
 /** A merge also emits `closed`; one this close to a `merged` is the same end (Q9). */
 const MERGE_CLOSE_MS = 10_000;
@@ -170,7 +169,6 @@ export interface EventPayload {
 	checks?: { state: "passing" | "failing"; failed: number; total: number };
 	threadUrl?: string;
 	title?: string;
-	/** Bot-authored, or agent-posted by a trusted account (D8); set at fan-out. */
 	/** A legacy watch's or feed's own lines (D20, D22). */
 	lines?: string[];
 }

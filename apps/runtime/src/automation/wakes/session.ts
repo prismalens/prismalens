@@ -42,7 +42,7 @@ export function resumeNoteFor(mode: unknown): string {
 const NOTES = [LIMIT_RESET_NOTE, PROVIDER_BACK_NOTE, UNBLOCKED_NOTE];
 /** A limit wake fires this long after the reset the agent named. */
 export const RESET_GRACE_MS = 2 * 60_000;
-/** With no reset time, a limit wake retries this often, this many times. */
+/** With no reset time, a limit wake retries this often. */
 export const NO_TIME_RETRY_MS = 30 * 60_000;
 /** An unknown cache is treated as cold after this long idle, for the resume prompt only. */
 export const UNKNOWN_IDLE_MS = 60 * 60_000;

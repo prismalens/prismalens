@@ -59,10 +59,7 @@ export class ThreadListing {
 				);
 			return this.page(caller, set, kept.ids, Number(from), input.limit, []);
 		}
-		const rows = await this.facts.rows(
-			caller,
-			await this.scope(caller, input),
-		);
+		const rows = await this.facts.rows(caller, await this.scope(caller, input));
 		const facts = await this.facts.of(rows);
 		const wanted = facts.filter(
 			(f) => !input.status || input.status.includes(f.info.status),

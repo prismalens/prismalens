@@ -1264,8 +1264,9 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 					continue;
 				}
 				const wait =
-					RESEND_BACKOFF_MS[Math.min(d.resends, RESEND_BACKOFF_MS.length - 1)] ??
-					0;
+					RESEND_BACKOFF_MS[
+						Math.min(d.resends, RESEND_BACKOFF_MS.length - 1)
+					] ?? 0;
 				await this.prisma.prDelivery.updateMany({
 					where: still,
 					data: {
@@ -1958,7 +1959,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		const existing = mine.find(
 			(s) => s.prId === pr.id && s.createdBy === "agent" && live(s.state),
 		);
-				let sub: PrSubscription;
+		let sub: PrSubscription;
 		let startsAt: "now" | "first successful read" = "now";
 		if (existing) {
 			sub = await this.prisma.prSubscription.update({
