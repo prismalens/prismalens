@@ -29,39 +29,43 @@ export const limits = (
 	...over,
 });
 
-export const client = (over: Partial<ToolClient> = {}): ToolClient => ({
-	id: "app-1",
-	name: "Lab Notebook",
-	kind: "other",
-	address: "local",
-	state: "connected",
-	offReason: null,
-	offAt: null,
-	limits: limits(),
-	through: "localhost:6474",
-	allowedAt: "2026-10-12T10:00:00Z",
-	lastUsedAt: null,
-	running: 0,
-	...over,
-});
+export function client(over: Partial<ToolClient> = {}): ToolClient {
+	return {
+		id: "app-1",
+		name: "Lab Notebook",
+		kind: "other",
+		address: "local",
+		state: "connected",
+		offReason: null,
+		offAt: null,
+		limits: limits(),
+		through: "localhost:6474",
+		allowedAt: "2026-10-12T10:00:00Z",
+		lastUsedAt: null,
+		running: 0,
+		...over,
+	};
+}
 
-export const request = (
+export function request(
 	over: Partial<ToolClientRequest> = {},
-): ToolClientRequest => ({
-	id: "req-1",
-	name: "Field Kit",
-	kind: "other",
-	state: "asking",
-	clientId: null,
-	limits: limits(),
-	through: "localhost:6474",
-	returnsTo: "localhost",
-	needsCode: false,
-	nameInUse: false,
-	askedAt: "2026-10-12T10:00:00Z",
-	expiresAt: "2026-10-12T10:05:00Z",
-	...over,
-});
+): ToolClientRequest {
+	return {
+		id: "req-1",
+		name: "Field Kit",
+		kind: "other",
+		state: "asking",
+		clientId: null,
+		limits: limits(),
+		through: "localhost:6474",
+		returnsTo: "localhost",
+		needsCode: false,
+		nameInUse: false,
+		askedAt: "2026-10-12T10:00:00Z",
+		expiresAt: "2026-10-12T10:05:00Z",
+		...over,
+	};
+}
 
 export const appList = (
 	over: Partial<ToolClientList> = {},

@@ -54,7 +54,7 @@ function AppRow({
 					to="/settings"
 					search={{ tab: "apps", app: app.id }}
 					className={cn(
-						"block truncate outline-none",
+						"block wrap-anywhere outline-none",
 						below
 							? "rounded-sm focus-visible:outline-2 focus-visible:outline-focus"
 							: "after:absolute after:inset-0 after:rounded-control focus-visible:after:outline-2 focus-visible:after:outline-focus",

@@ -2,12 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 /** What a connected app may do: read or work, how far without asking, and where. */
-import { ACCESS_LEVELS, type AccessLevel } from "@prismalens/wire/config/harness";
 import {
 	ACCESS_LEVEL_LABEL,
 	ACCESS_LEVEL_LINE,
 	type ToolClientLimits,
 } from "@prismalens/wire";
+import { ACCESS_LEVELS, type AccessLevel } from "@prismalens/wire/config/harness";
 import { ChevronDown } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { KitPopover } from "@/components/kit/Popover";
@@ -244,9 +244,9 @@ export function LimitGrid({
 	const cell = (label: string, control: ReactNode) => (
 		<div
 			className={cn(
-				"flex min-h-8 min-w-0 items-center justify-between gap-3 [&>button]:-mr-2",
+				"flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-x-3 [&>button]:-mr-2",
 				!stacked &&
-					"sm:flex-col sm:items-start sm:justify-start sm:gap-0.5 sm:[&>button]:mr-0 sm:[&>button]:-ml-2",
+					"sm:flex-col sm:flex-nowrap sm:items-start sm:justify-start sm:gap-0.5 sm:[&>button]:mr-0 sm:[&>button]:-ml-2",
 			)}
 		>
 			<span className="shrink-0 text-meta text-text-3">{label}</span>
@@ -310,6 +310,7 @@ export function LimitRows({ value, onChange, list, disabled }: LimitsProps) {
 			<SettingRow
 				label="Highest permission"
 				testId="app-limit-level"
+				wholeDescription
 				description={
 					<>
 						{value.scope === "view"
