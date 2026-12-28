@@ -14,6 +14,7 @@ import {
 import { ChevronDown } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { KitPopover } from "@/components/kit/Popover";
+import { Press } from "@/components/shared/Press";
 import { SettingRow } from "@/components/shared/SettingRow";
 import { Loading, Problem } from "@/components/shared/State";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -160,11 +161,10 @@ function ProjectsPicker({
 				if (!open) setSearch("");
 			}}
 			trigger={
-				<button
-					type="button"
+				<Press
 					disabled={disabled}
 					aria-label={`Projects: ${text}`}
-					className="inline-flex h-7 w-fit max-w-full min-w-0 items-center gap-1.5 rounded-control px-2 text-body font-medium text-text-2 outline-none transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:bg-surface-3 data-[state=open]:text-text-1"
+					className="inline-flex h-7 w-fit max-w-full min-w-0 items-center gap-1.5 rounded-control px-2 text-body font-medium text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1 disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:bg-surface-3 data-[state=open]:text-text-1"
 					data-testid="app-projects"
 				>
 					<span className="min-w-0 truncate">{text}</span>
@@ -172,7 +172,7 @@ function ProjectsPicker({
 						aria-hidden
 						className="size-3.5 shrink-0 stroke-[1.75] text-text-3"
 					/>
-				</button>
+				</Press>
 			}
 		>
 			<div className="p-1" data-testid="app-projects-list">
