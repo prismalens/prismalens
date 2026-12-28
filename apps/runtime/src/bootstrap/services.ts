@@ -6,7 +6,7 @@ import { Logger } from "../host/logger/index.js";
 import { closeDatabase, openDatabase } from "../store/index.js";
 import { HttpServerHost, newServer } from "../transport/http/server-host.js";
 import { buildControllers } from "./wiring/controllers.js";
-import { startServices, stopsOf } from "./wiring/order.js";
+import { running } from "./wiring/order.js";
 import { buildServices, type Services } from "./wiring/services.js";
 
 const openedDatabase = Effect.suspend(() => {
@@ -39,18 +39,10 @@ const startedServices = Effect.uninterruptible(
 			async (): Promise<RunningServices> => {
 				const built = buildServices(new HttpServerHost(await newServer()));
 				// Before any start: dispatch composes a held message through a controller's hook.
-				const controllers = buildControllers(built);
-				await startServices(built);
-				return { ...built, controllers };
+				return { ...built, controllers: buildControllers(built) };
 			},
 		);
-		// A scope closes in reverse, and a stop that fails keeps none of the rest from running.
-		for (const stop of stopsOf(services).reverse())
-			yield* Effect.addFinalizer(() =>
-				Effect.promise(async () => {
-					await stop();
-				}),
-			);
+		yield* running(services);
 		return services;
 	}),
 );
