@@ -583,9 +583,7 @@ const realDeps: HandoffDeps = {
 		if (!unit) return `${path} is missing or damaged`;
 		if (unit.token !== cfg.serviceToken)
 			return `${path} now names another service, so it was left alone`;
-		return action === "stop"
-			? pauseTask(unit, path)
-			: startTask(unit, path);
+		return action === "stop" ? pauseTask(unit, path) : startTask(unit, path);
 	},
 };
 

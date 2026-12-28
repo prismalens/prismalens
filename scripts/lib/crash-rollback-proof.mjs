@@ -745,7 +745,9 @@ async function runCase(c) {
 	// The old version answers until it hands over, so an uncut update is over only once it is judged.
 	if (!c.traps.length && !command) {
 		await until(`the handoff has judged ${to}`, () => judged() === to);
-		say(`${c.id}: ${readFileSync(join(home, "state/update/result.json"), "utf8")}`);
+		say(
+			`${c.id}: ${readFileSync(join(home, "state/update/result.json"), "utf8")}`,
+		);
 	}
 	const last = c.traps.at(-1);
 	const id = last?.id ?? last;
