@@ -58,6 +58,9 @@ const fakeGitHub = (async (input: string | URL | Request, init?: RequestInit) =>
 	const method = init?.method ?? "GET";
 	const json = (body: unknown, status = 200) =>
 		new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+	// GitHub's reads over GraphQL are POSTs too: only a mutation writes.
+	const graphql = url.pathname === "/graphql" && String(init?.body).startsWith('{"query":"query');
+	if (graphql) return json({}, 404);
 	if (method !== "GET") {
 		writes.push({ method, path: url.pathname, body: JSON.parse(String(init?.body ?? "null")) });
 		return json({ html_url: PR_URL, number: 7 }, 201);
@@ -125,16 +128,24 @@ type Level = "supervised" | "auto-edits" | "auto";
 /** A thread in the checkout whose agent plays `steps`. */
 async function start(harness: "claude-code" | "opencode", accessLevel: Level, steps: unknown[]) {
 	await pl.api("/settings/harness", { method: "PATCH", body: { harness } });
-	const { threadId } = await pl.api<{ threadId: string }>("/threads", {
-		method: "POST",
-		body: {
-			subject: { kind: "project", repositoryId: projectId },
-			workIn: "checkout",
-			accessLevel,
-			text: `fake-session:from-prompt pl-steps:${Buffer.from(JSON.stringify(steps)).toString("base64url")}`,
-		},
-	});
-	return threadId;
+	const body = {
+		subject: { kind: "project", repositoryId: projectId },
+		workIn: "checkout",
+		accessLevel,
+		text: `fake-session:from-prompt pl-steps:${Buffer.from(JSON.stringify(steps)).toString("base64url")}`,
+	};
+	// The turn that tells the last thread its card was denied may still hold the checkout.
+	const started = await eventually(
+		() =>
+			pl.api<{ threadId: string }>("/threads", { method: "POST", body }).catch((e: Error) => {
+				if (!e.message.includes("already working in this checkout")) throw e;
+				return null;
+			}),
+		(t) => t !== null,
+		"the checkout to take a thread",
+		20_000,
+	);
+	return (started as { threadId: string }).threadId;
 }
 
 const shell = (command: string) => [
@@ -178,6 +189,8 @@ beforeAll(async () => {
 	git("commit", "-q", "-m", "init");
 	git("remote", "add", "origin", "https://github.com/acme/shop.git");
 	git("checkout", "-q", "-b", "feat");
+	// A `git push` the shell ran by mistake would go nowhere, not to the real host.
+	git("config", "url.file:///nowhere/.pushInsteadOf", "https://github.com/");
 	sha = git("rev-parse", "HEAD");
 	projectId = (
 		await pl.api<{ id: string }>("/repositories/source", { method: "POST", body: { source: checkout } })
