@@ -287,6 +287,7 @@ vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 	}),
 	useAnswerSecret: () => ({ mutate: vi.fn(), isPending: false }),
 	useCompactThread: () => ({ mutate: vi.fn(), isPending: false }),
+	useDismissMessage: () => ({ mutate: vi.fn(), isPending: false }),
 	useResumeThread: () => ({
 		mutate: vi.fn(),
 		isPending: false,
@@ -453,6 +454,7 @@ vi.mock("./git/GitOutcome", async (importOriginal) => {
 
 vi.mock("@/lib/api/hooks/use-thread-pull-requests", () => ({
 	usePanelPullRequests: () => ({ data: undefined, watch: () => undefined }),
+	useWatchPullRequest: () => ({ set: vi.fn(), wants: () => undefined }),
 }));
 
 vi.mock("@/hooks/use-page-title", () => ({
@@ -744,6 +746,42 @@ it("shows a listed permission before its transcript event and drops it on a tran
 	];
 	await render();
 	expect(status()).toBe("working");
+});
+
+it("names what you approved, and no model, in the line an answered ask leaves", async () => {
+	const askId = "00000000-0000-4000-8000-0000000000c1";
+	finished();
+	h.realTranscript = true;
+	Object.assign(invState, {
+		asks: [
+			{
+				askId,
+				title: "git log",
+				detail: "git log",
+				input: null,
+				server: null,
+				at: "2026-10-11T16:01:00.000Z",
+				clamped: false,
+				state: "approved",
+			},
+		],
+	});
+	invState.events = [
+		{
+			kind: "permission_ask",
+			askId,
+			title: "git log",
+			toolKind: "execute",
+			options: [],
+			runId: "inv-1",
+			branchId: "run",
+			path: [],
+			seq: 1,
+			ts: "2026-10-11T16:01:00.000Z",
+		} as unknown as CanonicalEvent,
+	];
+	await render();
+	expect(q("transcript-ask")?.textContent).toBe("You approved git log");
 });
 
 describe("typing while an ask is on the page", () => {

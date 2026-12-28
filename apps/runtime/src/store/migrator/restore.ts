@@ -8,8 +8,15 @@
  */
 
 import type { Stats } from "node:fs";
-import { chmod, copyFile, open, stat } from "node:fs/promises";
-import { dirname } from "node:path";
+import {
+	chmod,
+	copyFile,
+	open,
+	readFile,
+	stat,
+	writeFile,
+} from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import Database from "better-sqlite3";
 import { rename, rm } from "../../host/config/held-files.js";
 import {
@@ -20,6 +27,9 @@ import {
 /** Present while a restore was committed and hasn't finished. */
 export const stagedRestore = (databaseFile: string): string =>
 	`${databaseFile}.restore`;
+/** Names the backup of a migration that no start has read the database after yet. */
+const unprovenRecord = (databaseFile: string): string =>
+	`${databaseFile}.unproven`;
 const HELD_TIMEOUT_MS = 5_000;
 
 /** Null only when there is no such file; any other failure to read it is thrown. */
@@ -44,6 +54,49 @@ async function fsyncPath(path: string, flags: "r" | "r+"): Promise<void> {
 /** Makes a rename durable. Windows can't open a folder to sync it. */
 export async function fsyncFolderOf(file: string): Promise<void> {
 	if (process.platform !== "win32") await fsyncPath(dirname(file), "r");
+}
+
+/** Written before the migration commits, so a start cut short after it still knows the way back. */
+export async function recordUnproven(
+	databaseFile: string,
+	backupFile: string,
+): Promise<void> {
+	const record = unprovenRecord(databaseFile);
+	await writeFile(`${record}.tmp`, basename(backupFile));
+	await fsyncPath(`${record}.tmp`, "r+");
+	await rename(`${record}.tmp`, record);
+	await fsyncFolderOf(record);
+}
+
+/**
+ * The backup from before a migration that ended in `latest` and that no start has proven, or null.
+ * A record of any other migration is out of date: that migration never committed, or was undone.
+ */
+export async function unprovenBackup(
+	databaseFile: string,
+	latest: string | undefined,
+): Promise<string | null> {
+	const name = await readFile(unprovenRecord(databaseFile), "utf8").catch(
+		(error: NodeJS.ErrnoException) => {
+			if (error.code === "ENOENT") return null;
+			throw error;
+		},
+	);
+	if (name === null) return null;
+	const backupFile = join(dirname(databaseFile), "backups", name);
+	if (
+		latest &&
+		name.includes(`-${latest}.`) &&
+		(await statIfPresent(backupFile))
+	)
+		return backupFile;
+	await forgetUnproven(databaseFile);
+	return null;
+}
+
+/** This version read the migrated database: from here on it is the one to keep. */
+export async function forgetUnproven(databaseFile: string): Promise<void> {
+	await rm(unprovenRecord(databaseFile), { force: true });
 }
 
 /** Commits to restoring `backupFile`; until this resolves, the database is untouched and stays in use. */

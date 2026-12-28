@@ -550,6 +550,85 @@ export default defineCommand({
 			process.exit(1);
 		}
 
+		// A background service on this workspace is stopped for the upgrade and started again after (#732).
+		const kind = config.serviceManagerKind();
+		const uid = process.getuid?.() ?? 0;
+		const viaService = kind !== null && service !== null;
+		const foreign =
+			viaService &&
+			kind === "schtasks" &&
+			foreignService(config, service.unitPath);
+		const startService = async () =>
+			!viaService || (await runAction(kind, "start", service.unitPath, uid));
+		const trialMs = Number(args["trial-seconds"] ?? 120) * 1000;
+		if (!(trialMs > 0)) {
+			consola.error("--trial-seconds takes a positive number.");
+			process.exit(1);
+		}
+		const serves = (version: string) =>
+			awaitTrial({
+				base: lockBase(service as { host?: string; port: number }),
+				instanceId: config.readHomeMarker(workspace)?.instanceId ?? "",
+				version,
+				deadlineMs: trialMs,
+				logPath: join(workspace, "logs", "service.log"),
+				serviceProbe: viaService ? () => serviceFailed(kind, uid) : undefined,
+			});
+		const settle = (trial: Trial) =>
+			settleUpgradeTrial({
+				deps: {
+					workspace,
+					trial,
+					check: () => serves(trial.to),
+					stop: async () => {
+						if (
+							!(await runAction(
+								kind as "systemd",
+								"stop",
+								service?.unitPath ?? "",
+								uid,
+							))
+						)
+							return false;
+						const free = () =>
+							config.readWorkspaceLockState(workspace).kind !== "held";
+						await lockReleased(free);
+						return free();
+					},
+					// Rolled back only once the previous version serves this home again.
+					start: async (version) =>
+						(await startService()) && (await serves(version)).ok,
+					switchBack: switchBackFor(config, trial),
+				},
+				receiptPath: join(config.installerDataDir(), "receipt"),
+				rerunCommand: config.upgradeCommand(
+					"installer",
+					process.platform,
+					trial.from,
+				),
+				log: consola,
+			});
+		// Before any version is looked up: the copy that runs this may be the one that failed.
+		if (viaService && !foreign && !args.check) {
+			if (completePendingRestore(workspace)) {
+				consola.warn(
+					"Finished restoring the database from an interrupted rollback.",
+				);
+			}
+			const leftover = readTrial(workspace);
+			if (leftover) {
+				consola.warn(
+					`An upgrade from ${leftover.from} to ${leftover.to} didn't finish; checking it first.`,
+				);
+				await startService();
+				if (!(await settle(leftover))) process.exit(1);
+				consola.info(
+					"That upgrade is now settled. Run pl upgrade again to continue.",
+				);
+				return;
+			}
+		}
+
 		let target: string;
 		if (pinned) {
 			const downgrade = isOlder(pinned, current) && allowDowngrade();
@@ -667,14 +746,6 @@ export default defineCommand({
 			return;
 		}
 
-		// A background service on this workspace is stopped for the upgrade and started again after (#732).
-		const kind = config.serviceManagerKind();
-		const uid = process.getuid?.() ?? 0;
-		const viaService = kind !== null && service !== null;
-		const foreign =
-			viaService &&
-			kind === "schtasks" &&
-			foreignService(config, service.unitPath);
 		if (foreign) {
 			// The service file is the account's: it may run another copy, which this upgrade doesn't change.
 			consola.error(
@@ -682,74 +753,7 @@ export default defineCommand({
 			);
 			process.exit(1);
 		}
-		const startService = async () =>
-			!viaService || (await runAction(kind, "start", service.unitPath, uid));
-		const trialMs = Number(args["trial-seconds"] ?? 120) * 1000;
-		if (!(trialMs > 0)) {
-			consola.error("--trial-seconds takes a positive number.");
-			process.exit(1);
-		}
-		const serves = (version: string) =>
-			awaitTrial({
-				base: lockBase(service as { host?: string; port: number }),
-				instanceId: config.readHomeMarker(workspace)?.instanceId ?? "",
-				version,
-				deadlineMs: trialMs,
-				logPath: join(workspace, "logs", "service.log"),
-				serviceProbe: viaService ? () => serviceFailed(kind, uid) : undefined,
-			});
-		const settle = (trial: Trial) =>
-			settleUpgradeTrial({
-				deps: {
-					workspace,
-					trial,
-					check: () => serves(trial.to),
-					stop: async () => {
-						if (
-							!(await runAction(
-								kind as "systemd",
-								"stop",
-								service?.unitPath ?? "",
-								uid,
-							))
-						)
-							return false;
-						const free = () =>
-							config.readWorkspaceLockState(workspace).kind !== "held";
-						await lockReleased(free);
-						return free();
-					},
-					// Rolled back only once the previous version serves this home again.
-					start: async (version) =>
-						(await startService()) && (await serves(version)).ok,
-					switchBack: switchBackFor(config, trial),
-				},
-				receiptPath: join(config.installerDataDir(), "receipt"),
-				rerunCommand: config.upgradeCommand(
-					"installer",
-					process.platform,
-					trial.from,
-				),
-				log: consola,
-			});
 		if (viaService) {
-			if (completePendingRestore(workspace)) {
-				consola.warn(
-					"Finished restoring the database from an interrupted rollback.",
-				);
-			}
-			const leftover = readTrial(workspace);
-			if (leftover) {
-				consola.warn(
-					`An upgrade from ${leftover.from} to ${leftover.to} didn't finish; checking it first.`,
-				);
-				await startService();
-				if (!(await settle(leftover))) process.exit(1);
-				consola.info(
-					"That upgrade is now settled. Run pl upgrade again to continue.",
-				);
-				return;
-			}
 			consola.start("Stopping the background service for the upgrade…");
 			if (!(await runAction(kind, "stop", service.unitPath, uid)))
 				process.exit(1);

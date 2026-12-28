@@ -3,7 +3,7 @@
 
 "use client";
 
-import type { ThreadAsks, ThreadRunQuery } from "@prismalens/wire";
+import type { AskAnswer, ThreadAsks, ThreadRunQuery } from "@prismalens/wire";
 import type { HarnessId } from "@prismalens/wire/config/harness";
 /**
  * Thread hooks using oRPC client
@@ -89,7 +89,8 @@ export function useThreadStatus(
 }
 
 /**
- * Cancel a thread
+ * Stop a thread. With `rootRequestId` it stops only that message; a 409 then means that one is over and
+ * nothing was touched, so any refusal reads the thread again and what runs now gets its own Stop.
  */
 export function useCancelThread() {
 	const { orpc } = useHost();
@@ -100,6 +101,12 @@ export function useCancelThread() {
 		onSuccess: (thread) => {
 			queryClient.invalidateQueries({ queryKey: threadRunKeys.lists() });
 			queryClient.setQueryData(threadRunKeys.detail(thread.id), thread);
+		},
+		onError: (_error, { id }) => {
+			queryClient.invalidateQueries({ queryKey: threadRunKeys.detail(id) });
+			queryClient.invalidateQueries({ queryKey: threadRunKeys.lists() });
+			// A started thread's card stops it by what these links say.
+			queryClient.invalidateQueries({ queryKey: orpc.threadTree.links.key() });
 		},
 	});
 }
@@ -195,6 +202,7 @@ const ANSWERED_HERE_MS = 60_000;
 export interface AnsweredHere {
 	threadId: string;
 	askId: string;
+	answer?: AskAnswer;
 }
 
 /**
@@ -208,7 +216,9 @@ export function useAnsweredHere(): readonly AnsweredHere[] {
 		select: (m) => ({
 			status: m.state.status,
 			at: m.state.submittedAt,
-			vars: m.state.variables as { id?: string; askId?: string } | undefined,
+			vars: m.state.variables as
+				| { id?: string; askId?: string; answer?: AskAnswer }
+				| undefined,
 		}),
 	});
 	const now = Date.now();
@@ -217,7 +227,13 @@ export function useAnsweredHere(): readonly AnsweredHere[] {
 		m.vars?.id &&
 		m.vars.askId &&
 		now - m.at < ANSWERED_HERE_MS
-			? [{ threadId: m.vars.id, askId: m.vars.askId }]
+			? [
+					{
+						threadId: m.vars.id,
+						askId: m.vars.askId,
+						...(m.vars.answer ? { answer: m.vars.answer } : {}),
+					},
+				]
 			: [],
 	);
 	// One array per set of asks, so a list built from it re-sorts only when it changes.

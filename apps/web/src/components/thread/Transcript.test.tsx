@@ -111,6 +111,217 @@ describe("Transcript asks (#820)", () => {
 		);
 	});
 
+	it("names a long script by its start, never by its whole text", async () => {
+		const script = Array.from({ length: 60 }, (_, i) => `console.log(${i});`);
+		await show(
+			<Transcript
+				items={[item]}
+				agent="Claude Code"
+				steps={steps([
+					{
+						...ask,
+						title: `node -e "\n${script.join("\n")}\n"`,
+						state: "denied",
+					},
+				])}
+			/>,
+		);
+		expect(
+			container.querySelector('[data-testid="transcript-ask"]')?.textContent,
+		).toBe(`You declined ${`node -e " ${script.join(" ")} "`.slice(0, 200)}`);
+	});
+
+	const call = (n: number) => ({
+		n,
+		callId: `c${n}`,
+		title: `make ${n}`,
+		command: `make ${n}`,
+		kind: "command" as const,
+		shell: true,
+		verb: "Ran",
+		ok: true,
+		unfinished: false,
+		output: "done",
+		at: ask.at,
+		took: null,
+		input: null,
+		work: {
+			call: {
+				id: `c${n}`,
+				did: "ran" as const,
+				open: false,
+				verb: "read" as const,
+				path: null,
+				label: null,
+				same: null,
+				named: true,
+			},
+		},
+	});
+	/** One finished turn whose calls you were each asked about. */
+	const turn = (states: AskRecord[]) => {
+		const items = [
+			{
+				kind: "operator",
+				key: "main-1",
+				text: "Go",
+				mode: "queue",
+				state: "delivered",
+				at: ask.at,
+				seq: 1,
+				attachments: [],
+			},
+			...states.flatMap((a, i) => [
+				{
+					kind: "tools",
+					key: `tools-${i}`,
+					count: 1,
+					summary: "Ran 1 command",
+					failed: 0,
+					running: 0,
+					rows: [],
+					callIds: [`c${i + 1}`],
+				},
+				{ kind: "ask", key: `ask-${i}`, askId: a.askId },
+			]),
+			{ kind: "prose", key: "end", text: "All done.", at: ask.at },
+		] as unknown as TranscriptItem[];
+		return (
+			<Transcript
+				items={items}
+				agent="Claude Code"
+				foldTurns={{ live: false }}
+				steps={{
+					...steps(states),
+					all: states.map((_, i) => call(i + 1)) as never,
+				}}
+			/>
+		);
+	};
+	const answered = (n: number, over: Partial<AskRecord>): AskRecord => ({
+		...ask,
+		askId: `ask-${n}`,
+		title: `make ${n}`,
+		step: n,
+		state: "approved",
+		...over,
+	});
+	const lines = () =>
+		Array.from(
+			container.querySelectorAll('[data-testid="transcript-ask"]'),
+			(l) => l.textContent,
+		);
+
+	it("leaves a receipt for each answer where its turn is folded, and counts what they cover once", async () => {
+		await show(
+			turn([
+				answered(1, {}),
+				answered(2, { state: "denied", reason: "Use staging." }),
+				answered(3, { state: "denied" }),
+			]),
+		);
+		expect(lines()).toEqual([
+			"You approved make 1",
+			"Declined: Use staging. make 2",
+			"You declined make 3",
+		]);
+		expect(
+			container.querySelector('[data-testid="turn-fold"]')?.textContent,
+		).toBe("Worked");
+	});
+
+	it("shows one Declined line for a command you declined with words", async () => {
+		const ev = (seq: number, body: object) => ({
+			runId: "r1",
+			branchId: "main",
+			path: [],
+			label: null,
+			seq,
+			ts: ask.at,
+			...body,
+		});
+		const items = deriveTranscript([
+			ev(1, { kind: "permission_ask", askId: "ask-1" }),
+			ev(2, {
+				kind: "permission_answer",
+				askId: "ask-1",
+				outcome: "denied",
+				reason: "use pnpm",
+			}),
+		] as unknown as CanonicalEvent[]);
+		const no = answered(1, { state: "denied", reason: "use pnpm" });
+		await show(
+			<Transcript items={items} agent="Claude Code" steps={steps([no])} />,
+		);
+		expect(lines()).toEqual(["Declined: use pnpm make 1"]);
+		expect(container.textContent?.match(/Declined/g)).toEqual(["Declined"]);
+	});
+
+	it("says a long run of approvals as one count that opens to each", async () => {
+		await show(turn([1, 2, 3, 4].map((n) => answered(n, {}))));
+		const toggle = container.querySelector<HTMLElement>(
+			'[data-testid="ask-receipts-toggle"]',
+		);
+		expect(toggle?.textContent).toBe("You approved 4 actions");
+		expect(lines()).toEqual([]);
+		await act(async () => toggle?.click());
+		expect(lines()).toEqual([1, 2, 3, 4].map((n) => `You approved make ${n}`));
+	});
+
+	const held = (everywhere: boolean) => ({
+		id: "w1",
+		kind: "command" as const,
+		rule: "make 1",
+		label: "make 1",
+		place: { kind: "project" as const, id: "p1", name: "ada/shop" },
+		everywhere,
+		at: ask.at,
+	});
+	const alwaysLines = () =>
+		Array.from(
+			container.querySelectorAll('[data-testid="always-line"]'),
+			(l) => l.textContent,
+		);
+	const said = () =>
+		(container.textContent?.match(/You approved( \d+)?/g) ?? []).join("|");
+
+	it.each([
+		["folded", { live: false }],
+		["open", undefined],
+	])(
+		"an Always allow's line stands on its own with the turn's work %s, and gives way to You approved once taken back",
+		async (_case, foldTurns) => {
+			const draw = (states: AskRecord[]) => {
+				const el = turn(states);
+				return show(<Transcript {...el.props} foldTurns={foldTurns} />);
+			};
+			await draw([answered(1, { always: held(false) })]);
+			expect(alwaysLines()).toEqual([
+				"Always allowed in this project: Every make 1 command",
+			]);
+			expect(said()).toBe("");
+			await draw([answered(1, {})]);
+			expect(alwaysLines()).toEqual([]);
+			expect(said()).toBe("You approved");
+		},
+	);
+
+	// One row for two calls counts the approvals it speaks for; a folded one is a line each.
+	it.each([
+		["folded", { live: false }, "You approved"],
+		["open", undefined, "You approved 1"],
+	])(
+		"an ordinary approval beside an Always allow still says You approved, the work %s",
+		async (_case, foldTurns, note) => {
+			const el = turn([answered(1, { always: held(true) }), answered(2, {})]);
+			await show(<Transcript {...el.props} foldTurns={foldTurns} />);
+			expect(alwaysLines()).toEqual([
+				"Always allowed in every project: Every make 1 command",
+			]);
+			expect(said()).toBe(note);
+		},
+	);
+
 	it("leaves the line to the step when a step carries the ask", async () => {
 		await show(
 			<Transcript
@@ -159,7 +370,7 @@ describe("Transcript level lines (#673 w21)", () => {
 });
 
 describe("a step you denied (#673 w8-18)", () => {
-	it("reads Denied by you, not Failed", async () => {
+	it("reads Declined by you, not Failed", async () => {
 		const denied: AskRecord = {
 			askId: "a1",
 			title: "docker ps",
@@ -216,7 +427,7 @@ describe("a step you denied (#673 w8-18)", () => {
 		expect(container.querySelector('[data-testid="tools-expand"]')).toBeNull();
 		expect(
 			container.querySelector('[data-testid="step-verb"]')?.textContent,
-		).toBe("Denied by you");
+		).toBe("Declined by you");
 		expect(container.querySelector('[data-testid="tools-failed"]')).toBeNull();
 	});
 });

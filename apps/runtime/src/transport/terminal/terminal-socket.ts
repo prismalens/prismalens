@@ -11,6 +11,7 @@ import {
 } from "@prismalens/wire";
 import { type RawData, type WebSocket, WebSocketServer } from "ws";
 import { onThreadTerminal } from "../../agents/harness/thread-scripts.js";
+import { deviceConnections } from "../../host/access/device-connections.js";
 import * as clock from "../../host/clock.js";
 import { type PtyFactory, scriptArgs } from "./pty.js";
 import type { GateDevice, TerminalGate } from "./terminal-gate.js";
@@ -109,6 +110,10 @@ export class TerminalSocketServer {
 				.catch(() => (url.searchParams.has("script") ? "missing" : null));
 			if (cwd === "missing") return refuse(socket, 404);
 			this.wss.handleUpgrade(req, socket, head, (ws) => {
+				ws.once(
+					"close",
+					deviceConnections.hold(deviceId, () => ws.terminate()),
+				);
 				const start = (script?: string) =>
 					this.start(ws, factory, req, deviceId, url, cwd ?? null, script);
 				if (url.searchParams.has("script")) this.awaitScript(ws, start);

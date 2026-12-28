@@ -192,17 +192,21 @@ When("I type {string} and press Enter", async ({ page }, text: string) => {
 Then(
 	'my message shows as "You" with "Delivered at the next pause", and the agent answers it after its current step',
 	async ({ page, release }) => {
-		const mine = page.getByTestId("transcript-operator").last();
-		await expect(mine).toContainText("You");
-		await expect(mine.getByTestId("transcript-delivery")).toHaveText(
-			/waits for the next pause/i,
-		);
+		// It stands once, at the conversation's end, until the agent takes it (#1853).
+		const waiting = page.getByTestId("waiting-row");
+		await expect(waiting).toHaveCount(1);
+		await expect(waiting.getByTestId("waiting-why")).toContainText("Goes next");
+		const text = await waiting.locator("p").first().innerText();
+		const mine = page
+			.getByTestId("transcript-operator")
+			.filter({ hasText: text });
+		await expect(mine).toHaveCount(0);
 		release(chat(page).title);
 		// Delivered, then answered once the agent replies (#1020); the reply can land first.
+		await expect(mine).toContainText("You");
 		await expect(mine.getByTestId("transcript-delivery")).toHaveText(
 			/delivered at the next pause|answered/i,
 		);
-		const text = await mine.locator("p").first().innerText();
 		await expect(
 			page
 				.getByTestId("transcript-prose")
@@ -325,10 +329,11 @@ Given("a thread waits for approval", async ({ page, unique }) => {
 	await openConversation(page);
 });
 Then(
-	'the transcript says "Asked for approval" where it was asked, and the card holds the answer',
+	"the card holds the ask, and the transcript does not repeat it",
 	async ({ page }) => {
 		await expect(page.getByTestId("ask-dock")).toBeVisible();
-		await expect(page.getByTestId("transcript-ask-ref")).toContainText(
+		await expect(page.getByTestId("ask-dock-allow")).toBeVisible();
+		await expect(page.getByTestId("transcript")).not.toContainText(
 			"Asked for approval",
 		);
 	},
@@ -352,7 +357,7 @@ When(
 );
 
 Then(
-	/^(?:the )?(?:ask )?card reads "(You approved it|You denied it)"$/,
+	/^(?:the )?(?:ask )?card reads "(You approved it|You declined it)"$/,
 	async ({ page }, text: string) => {
 		const line = page.getByTestId("step-ask");
 		// The run may end while this reads, folding its turn and then its tool group: open
@@ -361,10 +366,16 @@ Then(
 			'[data-testid="turn-fold"][aria-expanded="false"], [data-testid="turn-fold-remote"]:not([disabled]), [data-testid="transcript-tools"][data-folded] [data-testid="tools-expand"]:not([disabled])',
 		);
 		const expectedState = text === "You approved it" ? "approved" : "denied";
+		// A closed approved step only notes it: the answer's whole line is inside.
+		const noted = page
+			.getByTestId("step")
+			.filter({ has: page.getByTestId("step-approved") })
+			.getByTestId("step-toggle");
 		await expect(async () => {
 			// Each click changes what is still folded, so take the first one anew.
 			while (await folded.count())
 				await folded.first().click({ timeout: 1000 });
+			if (await noted.count()) await noted.first().click({ timeout: 1000 });
 			await expect(line).toHaveAttribute("data-state", expectedState, {
 				timeout: 1000,
 			});

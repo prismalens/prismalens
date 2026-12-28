@@ -43,7 +43,7 @@ export function threadRunsController({
 }: ThreadRunsControllerSeams): ThreadRunsController {
 	return new ThreadRunsController(
 		threadRuns as Deps[0],
-		dispatch as Deps[1],
+		{ rootNow: async () => null, ...dispatch } as unknown as Deps[1],
 		telemetryStub(),
 		attachments as Deps[3],
 		harness as Deps[4],

@@ -1,0 +1,8 @@
+{
+	"description": "Plays the steps the prompt itself carries, so a test drives one session through a table of calls.",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.85.1-fake"
+	},
+	"turns": [[{ "fromPrompt": true }]]
+}

@@ -521,12 +521,13 @@ export type TranscriptItem =
 	| { kind: "ask"; key: string; askId: string }
 	| { kind: "line"; key: string; text: string }
 	/** A question you answered, collapsed to your choice and what happens next (#1101). */
-	| { kind: "choice"; key: string; choice: string }
-	/** An ask the run's level answered (#673 w21), or a person's no with their words. */
+	/** `own`: the person wrote some of it themselves. */
+	| { kind: "choice"; key: string; choice: string; own?: true }
+	/** An ask the run's level answered: allowed, or a mode switch refused (#673 w21). */
 	| {
 			kind: "level";
 			key: string;
-			outcome: "allowed" | "mode_kept" | "unattended" | "denied";
+			outcome: "allowed" | "mode_kept" | "unattended";
 			text: string;
 	  }
 	| {
@@ -994,20 +995,21 @@ function transcriptPath(runId?: string): string {
 }
 
 /** A stopped run's standing line: when, and after how long (walk f26). */
-/** "us-east-2", or "eu-west-1, Other: later" across a question's parts; null for any other ask. */
+/** What the person picked and wrote, across a question's parts; null for any other ask. */
 function chosenWords(
 	ask: PendingAsk,
 	answer: Extract<CanonicalEvent, { kind: "ask_closed" }>["answer"],
-): string | null {
+): { choice: string; own: boolean } | null {
 	if (ask.kind !== "question" || answer?.kind !== "question") return null;
 	const words = (ask.questions ?? []).flatMap((q) => {
 		const a = answer.answers[q.id];
 		const picked = (a?.options ?? []).map(
 			(id) => q.options.find((o) => o.id === id)?.label ?? id,
 		);
-		return a?.other ? [...picked, `Other: ${a.other}`] : picked;
+		return a?.other ? [...picked, a.other] : picked;
 	});
-	return words.length ? words.join(", ") : null;
+	const own = Object.values(answer.answers).some((a) => a.other);
+	return words.length ? { choice: words.join(", "), own } : null;
 }
 
 /**
@@ -1818,12 +1820,22 @@ export function deriveTranscript(
 					});
 					break;
 				}
+				if (event.outcome === "declined" && ask) {
+					closeGroup();
+					items.push({
+						kind: "line",
+						key,
+						text: `You ${ask.kind === "question" ? "skipped" : "declined"}: ${ask.title}`,
+					});
+					break;
+				}
 				if (event.outcome !== "answered" || !choice) break;
 				closeGroup();
 				items.push({
 					kind: "choice",
 					key,
-					choice,
+					choice: choice.choice,
+					...(choice.own ? { own: true as const } : {}),
 				});
 				break;
 			}
@@ -1833,16 +1845,6 @@ export function deriveTranscript(
 				items.push({ kind: "ask", key, askId: event.askId });
 				break;
 			case "permission_answer": {
-				// The agent gets these words in PrismaLens's own message, so the receipt shows them.
-				if (event.reason) {
-					closeGroup();
-					items.push({
-						kind: "level",
-						key,
-						outcome: "denied",
-						text: `Declined: ${event.reason}`,
-					});
-				}
 				if (asks.has(event.askId)) {
 					asks.set(event.askId, false);
 					break;

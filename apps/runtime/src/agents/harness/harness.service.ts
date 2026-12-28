@@ -727,6 +727,8 @@ export class HarnessService {
 	private readonly removed = new Set<string>();
 	/** HARNESS_CHECKS writes, one at a time; each writes the maps as they are then. */
 	private persisting: Promise<void> = Promise.resolve();
+	/** Set at the stop: a check still running then has no database left to read or save to. */
+	private stopped = false;
 	private readonly removedLocalAgents = new Removed<LocalAgent>();
 	private settingsWrites: Promise<void> = Promise.resolve();
 	private readonly concurrencyListeners: (() => void)[] = [];
@@ -750,6 +752,12 @@ export class HarnessService {
 	onApplicationBootstrap(): void {
 		if (process.env.NODE_ENV === "test") return;
 		void this.restoreChecks().then(() => this.sweep());
+	}
+
+	/** Last before the database closes: what was checked so far is saved. */
+	async onApplicationShutdown(): Promise<void> {
+		this.stopped = true;
+		await this.persisting;
 	}
 
 	/** At boot: each installed agent that is on and whose check runs isolated (#1180 R1). */
@@ -866,6 +874,7 @@ export class HarnessService {
 
 	/** Writes the kept checks; queued, so the last write holds the current maps. */
 	private persistChecks(): Promise<void> {
+		if (this.stopped) return this.persisting;
 		this.persisting = this.persisting.then(async () => {
 			const value = JSON.stringify(this.models.snapshot());
 			await this.prisma.setting
@@ -1527,6 +1536,7 @@ export class HarnessService {
 		} catch (err) {
 			if (opts.requireIsolation && err instanceof MissingOwnAdapter)
 				return null;
+			if (this.stopped) return null;
 			this.logger.warn(
 				`Readiness check for ${id} failed: ${(err as Error).message}`,
 			);

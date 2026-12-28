@@ -50,6 +50,7 @@ import type {
 	DispatchService,
 	LineWait,
 } from "../dispatch/dispatch.service.js";
+import { rootsNow } from "../dispatch/job-store.js";
 import { fromSystem } from "../dispatch/message-origin.js";
 import type { PromptNote } from "../queue/run-queue.js";
 import type { RewindService } from "../rewind.service.js";
@@ -609,6 +610,12 @@ export class ThreadTreeService {
 			select: ROW,
 		});
 		const subagents = await this.subagentLinks(row);
+		const roots = await rootsNow(
+			this.prisma,
+			started.flatMap((r) =>
+				(LIVE as string[]).includes(r.status) ? [r.id] : [],
+			),
+		);
 		const chainId = this.chainOf(row);
 		// The list's status set, so an asking or limited thread never reads Done (#1101 cat 2).
 		const status = await this.statuses
@@ -638,6 +645,7 @@ export class ThreadTreeService {
 						via: startedVia(m),
 						...(fix ? { fix } : {}),
 						endedAt: m.completedAt?.toISOString() ?? null,
+						rootRequestId: roots.get(m.id) ?? null,
 					};
 				}),
 			),

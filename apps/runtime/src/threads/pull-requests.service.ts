@@ -905,12 +905,14 @@ export class PullRequestsService {
 		return row ? this.view(row) : null;
 	}
 
-	/** Reads one pull request from its host now; a host that fails leaves it stale. */
+	/** Reads one pull request from its host now, or as stored with "Follow pull requests" off; a host that fails leaves it stale. */
 	async reread(threadId: string, prId: string): Promise<PullRequest | null> {
 		const row = await this.prisma.pullRequest.findFirst({
 			where: { id: prId, threadId: threadId },
 		});
 		if (!row) return null;
+		if (!(await readThreadContextSettings(this.prisma)).prStatus)
+			return this.view(row);
 		const [read] = await this.refreshRows([row], true);
 		return this.view(read ?? row);
 	}

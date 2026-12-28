@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { readdirSync } from "node:fs";
 import { defineConfig } from "vitest/config";
 import { stalledFiles } from "../../scripts/lib/stalled-files-reporter.mjs";
 
@@ -42,6 +43,21 @@ const COMPOSER_SEAM_THRESHOLD = {
 	functions: 75,
 	lines: 80,
 };
+
+/** The former CLI package's floor, held over its directory. */
+const CLI_FLOOR = {
+	statements: 26,
+	branches: 17,
+	functions: 48,
+	lines: 26,
+};
+
+/** One entry per file, so one well-covered module cannot mask a thin one. */
+const MIGRATOR_FLOORS = Object.fromEntries(
+	readdirSync(new URL("./src/store/migrator/", import.meta.url))
+		.filter((f) => f !== "index.ts" && !f.endsWith(".test.ts"))
+		.map((f) => [`src/store/migrator/${f}`, NEW_CODE_THRESHOLD]),
+);
 
 export default defineConfig({
 	plugins: [
@@ -89,6 +105,26 @@ export default defineConfig({
 					setupFiles: ["../../vitest.home.setup.mts"],
 				},
 			},
+			// Tests beside the developer scripts and the Prisma config.
+			{
+				extends: true,
+				test: {
+					name: "scripts",
+					include: ["scripts/engine/**/*.test.ts"],
+					setupFiles: ["../../vitest.home.setup.mts"],
+				},
+			},
+			{
+				extends: true,
+				test: {
+					name: "db-scripts",
+					include: ["scripts/db/**/*.test.ts", "prisma.config.test.ts"],
+					setupFiles: ["../../vitest.home.setup.mts"],
+					// Cold-start migrations under CPU oversubscription blew the defaults (#550, #548).
+					hookTimeout: 120_000,
+					testTimeout: 20_000,
+				},
+			},
 			{
 				extends: true,
 				test: {
@@ -116,6 +152,9 @@ export default defineConfig({
 			],
 			thresholds: {
 				...PACKAGE_FLOOR,
+				...MIGRATOR_FLOORS,
+				"src/cli/**": CLI_FLOOR,
+				"src/cli/update-notice.ts": NEW_CODE_THRESHOLD,
 				// #1101 categories 3 and 4: attention rules and presence leases
 				"src/threads/attention/attention-rules.ts": NEW_CODE_THRESHOLD,
 				"src/threads/attention/presence.ts": NEW_CODE_THRESHOLD,
