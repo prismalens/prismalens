@@ -13,7 +13,11 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Scope from "effect/Scope";
 import type { Express, NextFunction, Request, Response } from "express";
-import { clearKept, completePendingRestore } from "../cli/upgrade-trial.js";
+import {
+	clearKept,
+	completePendingRestore,
+	finishInstallerSwitch,
+} from "../cli/upgrade-trial.js";
 import {
 	buildPairingUrl,
 	createPairingLink,
@@ -27,6 +31,8 @@ import {
 	disarmForcedExit,
 	ensureAppDataDir,
 	getConfig,
+	installChannel,
+	installerDataDir,
 	LAUNCHER_STOP_MESSAGE,
 	releaseWorkspaceLock,
 	requestStop,
@@ -147,7 +153,7 @@ const start = Effect.gen(function* () {
 					}`,
 				);
 			}
-			return migration.backupFile;
+			return migration.unprovenBackup;
 		} catch (error) {
 			throw new StartRefused(
 				error instanceof MigrationError
@@ -191,6 +197,14 @@ const start = Effect.gen(function* () {
 	// Building the services starts agents, schedules, recovery and cleanup, so an update commits first.
 	const version = resolveServiceVersion();
 	updated = yield* step(() => activateUpdate(home, version, backupFile));
+	if (installChannel() === "installer")
+		try {
+			finishInstallerSwitch({ dataDir: installerDataDir(), version });
+		} catch (error) {
+			logger.warn(
+				`Couldn't finish switching pl to ${version}: ${errorMessage(error)}`,
+			);
+		}
 
 	const servicesStart = performance.now();
 	const services = yield* openServices;

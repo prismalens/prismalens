@@ -48,6 +48,7 @@ import {
 	SendThreadMessageSchema,
 	SetAutoResumeSchema,
 	SetChangesBaseSchema,
+	StopRequestSchema,
 	SUBAGENT_EVENTS_MAX,
 	SubagentEventsInputSchema,
 	ThreadEventsPageSchema,
@@ -206,7 +207,8 @@ export const threadRunsContract = {
 		.output(SearchEventsSchema),
 
 	/**
-	 * Cancel a thread
+	 * Cancel a thread; with `rootRequestId`, only while it is at that message, else a 409
+	 * whose `disposition` is `superseded` or `settled` and nothing was touched.
 	 * POST /threads/:id/cancel
 	 */
 	cancel: oc
@@ -217,7 +219,7 @@ export const threadRunsContract = {
 			tags: ["threadRuns"],
 		})
 		.meta({ access: "operate" })
-		.input(IdParamSchema)
+		.input(IdParamSchema.merge(StopRequestSchema))
 		.output(ThreadRecordSchema),
 
 	/**

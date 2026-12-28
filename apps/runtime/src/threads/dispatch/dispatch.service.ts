@@ -188,6 +188,7 @@ import {
 	type JobFields,
 	PrismaJobStore,
 	rootOf,
+	rootsNow,
 	SCHEDULED_KIND,
 	STILL_FINISHING,
 	turnIdOf,
@@ -2421,6 +2422,7 @@ export class DispatchService {
 					threadId: id,
 					payload: JSON.stringify(app ? { ...data, app } : data),
 					priority: PRIORITY_ORDER.normal ?? 3,
+					...(session.retry ? { continues: true } : {}),
 				});
 				if (session.messageId && startsRun(asSaid.said, session))
 					await this.recordStart(tx, id, jobId, session.messageId, {
@@ -3082,6 +3084,11 @@ export class DispatchService {
 			if (job?.status === "running") await markStop(tx, id, stop.by);
 			return { turn: turnIdOf(job?.payload ?? "", id) };
 		});
+	}
+
+	/** The message a Stop of this thread means now; null before its first job. */
+	async rootNow(id: string): Promise<string | null> {
+		return (await rootsNow(this.prisma, [id])).get(id) ?? null;
 	}
 
 	/** Whether the thread's job is still the one of that turn. */
@@ -4075,6 +4082,7 @@ export class DispatchService {
 					? prev.priority
 					: (PRIORITY_ORDER[data.priority ?? "normal"] ?? 3),
 				runAt,
+				continues: true,
 				...(scheduled ? { kind: SCHEDULED_KIND } : {}),
 			});
 			return true;

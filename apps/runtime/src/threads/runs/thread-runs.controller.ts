@@ -25,6 +25,7 @@ import {
 	RunUsageSchema,
 	type RunWorkspace,
 	RunWorkspaceSchema,
+	type StopDisposition,
 	threadRunsContract,
 	toAskAnswer,
 	turnCutOf,
@@ -128,6 +129,15 @@ import {
 	revertChanges,
 	type ScopeContext,
 } from "./worktree-scopes.js";
+
+/** A Stop that named a message whose turn is over: nothing was touched. */
+const alreadyFinished = (
+	disposition: Extract<StopDisposition, "superseded" | "settled">,
+) =>
+	new ORPCError("CONFLICT", {
+		message: "That message has already finished.",
+		data: { disposition },
+	});
 
 /** Statuses a run cannot be cancelled from — it has already stopped. */
 const TERMINAL_STATUSES: ReadonlySet<string> = new Set([
@@ -532,6 +542,7 @@ export class ThreadRunsController {
 					// Reject cancel for a run that already reached a terminal state — there
 					// is nothing to stop, and a stale cancel must not resurrect/relabel it.
 					if (TERMINAL_STATUSES.has(thread.status)) {
+						if (input.rootRequestId) throw alreadyFinished("settled");
 						throw new ORPCError("CONFLICT", {
 							message: `Thread ${input.id} is already ${thread.status}`,
 						});
@@ -541,13 +552,19 @@ export class ThreadRunsController {
 						this.dispatchService,
 						thread,
 						null,
+						input.rootRequestId,
 					);
+					if (!stopped.asked && stopped.missed)
+						throw alreadyFinished("superseded");
 					// Refused or put back: the row ended on its own meanwhile; say what it is now (#804 OBJ-025).
-					return this.serializeThread(
+					const now =
 						(!stopped.asked && stopped.row) ||
-							(await this.threadRunsService.findById(input.id)) ||
-							thread,
-					);
+						(await this.threadRunsService.findById(input.id)) ||
+						thread;
+					return {
+						...(await this.serializeThread(now)),
+						rootRequestId: await this.stopNames(now),
+					};
 				},
 			),
 
@@ -1379,6 +1396,7 @@ export class ThreadRunsController {
 			});
 		return {
 			...(await this.serializeThread(now)),
+			rootRequestId: await this.stopNames(now),
 			session: await this.sessions.sessionOf(now),
 		};
 	}
@@ -1403,6 +1421,13 @@ export class ThreadRunsController {
 			resumable: reason === null,
 			resumeBlockedReason: reason,
 		};
+	}
+
+	/** What the page's Stop sends back, so a late press never reaches the next message. */
+	private async stopNames(thread: Thread): Promise<string | null> {
+		return TERMINAL_STATUSES.has(thread.status)
+			? null
+			: this.dispatchService.rootNow(thread.id);
 	}
 
 	private async serializeThread(thread: Thread) {
@@ -1456,6 +1481,7 @@ export class ThreadRunsController {
 		const agentMode = base.agentMode ?? null;
 		return {
 			...base,
+			rootRequestId: await this.stopNames(thread),
 			session: await this.sessions.sessionOf(thread),
 			agentMode,
 			agentModeName: this.harnessService.modeName(

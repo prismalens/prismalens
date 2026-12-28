@@ -26,6 +26,7 @@ import { killProcessTree } from "@prismalens/agent-host";
 import { spawnProgram } from "@prismalens/agent-host/spawn";
 import { Agent, fetch } from "undici";
 import {
+	durableWrite,
 	failureLine,
 	keptText,
 	readLastLogLines,
@@ -135,12 +136,14 @@ export function switchWrappers(
 		const runtime = (version: string) =>
 			`${sep}${join(basename(runtimeRoot), version)}${sep}`;
 		const next = body.split(runtime(from)).join(runtime(to));
-		if (next !== body) writeFileSync(path, next, { mode: 0o755 });
+		// Whole at every moment: a wrapper cut short would leave no `pl` to start either version.
+		if (next !== body) durableWrite(binDir, name, next, 0o755);
 	}
 	const receipt = join(dataDir, "receipt");
 	if (existsSync(receipt)) {
-		writeFileSync(
-			receipt,
+		durableWrite(
+			dataDir,
+			"receipt",
 			readFileSync(receipt, "utf8").replace(/^version=.*$/m, `version=${to}`),
 		);
 	}

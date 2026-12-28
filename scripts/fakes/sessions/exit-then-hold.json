@@ -1,0 +1,22 @@
+{
+	"description": "Waits to be released, then its process exits mid-turn; continued, it holds until cancelled.",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.85.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"waitForRelease": true
+			},
+			{
+				"exit": 1
+			}
+		]
+	],
+	"followUp": [
+		{
+			"waitForCancel": true
+		}
+	]
+}
