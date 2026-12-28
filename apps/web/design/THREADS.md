@@ -3,7 +3,8 @@
 Adds to [GUIDELINES.md](GUIDELINES.md).
 
 ## Sidebar
-- Two lines, one set of slots, 50 px; a phone may use another height, the same for every row. First: status, title, time. Second: project, pull request, agent.
+- Two lines, one set of slots, 54 px. First: status, title, time. Second: project, pull request, agent.
+- Read rows show the agent on hover or focus, touch always.
 - A group is a loose set of threads with no owner; any joins or leaves. A row shows only its own thread's state. Who started a thread never nests, sinks or marks a row.
 - Only a group and Settled have a heading; a group's rows share one edge. A folded group shows one mark, its most pressing thread's.
 - Pinned threads come first, a pin under their status mark; others show it on hover or focus. On touch, the menu pins.
@@ -19,7 +20,7 @@ Adds to [GUIDELINES.md](GUIDELINES.md).
 - An empty block is left out; the rest keep one order: design matrix `boxBlocks` (rule 25).
 
 ## Panel
-- Closed until opened, and never a home for facts: there is no Details or Project tab. `+` offers every tab type. Each sub-agent, pull request, file and page opens as its own tab.
+- Closed until opened, never a home for facts: there is no Details or Project tab. `+` offers every tab type. Each sub-agent, pull request, file and page opens as its own tab.
 
 ## Requests
 - A row says that it waits, never what it asks. Rest on it for 350 ms, or press Space, to open its request beside it; it stays 300 ms after you leave. Its first 400 ms ignore presses and keys.
