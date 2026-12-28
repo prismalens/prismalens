@@ -163,11 +163,18 @@ describe("both threads get the event", () => {
 		await db.cronJob.create({
 			data: { threadId: t.to, name: "nightly", prompt: `look again ${job}`, schedule: "0 * * * *", recurring: true, nextAt: new Date(Date.now() - 1_000) },
 		});
+		const { CronService } = await import("../../src/automation/cron/cron.service.js");
+		const cron = pl.resolve(CronService);
+		if (!cron) throw new Error("the app provides no CronService");
+		// A pass already running makes `tick` a no-op, so each look asks for one.
 		await eventually(
-			async () => (await pl.api<Line>(`${threadPath(t.to)}/line`)).messages.some((m) => m.text.includes(job)),
+			async () => {
+				await cron.tick();
+				return (await pl.api<Line>(`${threadPath(t.to)}/line`)).messages.some((m) => m.text.includes(job));
+			},
 			(there) => there,
 			"the schedule's message to wait",
-			75_000,
+			20_000,
 		);
 		const { messageId } = await found(t.to, job);
 
