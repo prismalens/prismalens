@@ -33,6 +33,7 @@ const PAGE_WORDS: Record<SettingsTab, string> = {
 	models: "models",
 	permissions: "permissions",
 	agent: "agents",
+	apps: "connected apps",
 	appearance: "appearance",
 	notifications: "notifications",
 	shortcuts: "keyboard shortcuts",

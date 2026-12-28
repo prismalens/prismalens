@@ -12,6 +12,7 @@ import {
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithApp } from "@/test/render";
+import { api } from "@/test/tool-clients";
 import { PagesColumn } from "./PagesColumn";
 
 const list = vi.hoisted(() => ({
@@ -72,7 +73,9 @@ async function column(url: string) {
 		),
 		history: createMemoryHistory({ initialEntries: [url] }),
 	});
-	const app = await renderWithApp(<RouterProvider router={router} />);
+	const app = await renderWithApp(<RouterProvider router={router} />, {
+		api: api(),
+	});
 	await act(async () => {
 		await router.load();
 	});
@@ -103,7 +106,7 @@ describe("the managing pages' column", () => {
 		list.asks = 1;
 		const early = await column("/settings");
 		expect(list.more).toHaveBeenCalledTimes(1);
-		expect(early.needs()?.textContent).toContain("3");
+		expect(early.needs()?.textContent).toBe("1");
 		expect(early.needs()?.tagName).toBe("SPAN");
 		expect(early.needs()?.getAttribute("aria-label")).toBe(
 			"1 to answer, 2 need a look",

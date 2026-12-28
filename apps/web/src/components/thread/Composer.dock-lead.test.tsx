@@ -272,6 +272,40 @@ describe("composer dock lead (#1345)", () => {
 		expect(primaryControls(box)).toEqual(["composer-send"]);
 	});
 
+	const release = vi.fn();
+	const answered = () => {
+		release.mockClear();
+		return renderComposer({
+			state: "live",
+			onStop: vi.fn(),
+			dock: (
+				<AskDock
+					asks={[]}
+					held={{
+						ask: PERMISSION_ASK,
+						answer: {
+							kind: "permission",
+							decision: "approve",
+							scope: "once",
+						},
+						release,
+					}}
+					threadId={THREAD}
+					agent="Claude Code"
+				/>
+			),
+		});
+	};
+
+	it("gives an answered card's room to the first words typed, and keeps it when the box empties", async () => {
+		await answered();
+		await typeFeedback("");
+		expect(release).not.toHaveBeenCalled();
+		await typeFeedback("And then");
+		expect(release).toHaveBeenCalledTimes(1);
+		expect(q("composer-input")?.textContent).toBe("And then");
+	});
+
 	it("keeps Send primary when no ask is docked", async () => {
 		await renderComposer();
 		const box = q("composer-box") as HTMLElement;

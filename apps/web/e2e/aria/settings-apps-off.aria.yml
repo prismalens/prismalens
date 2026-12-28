@@ -1,0 +1,24 @@
+- 'heading "Connected apps: an app disconnected, two threads left behind" [level=2]'
+- heading "Laptop helper" [level=2]
+- paragraph: /Disconnected Oct \d+, \d+/
+- button "Connect again"
+- button "Remove"
+- status:
+  - text: 1 thread is still running
+  - button "Stop it"
+- status:
+  - link "Update the refund docs":
+    - /url: /threads/t-1
+  - text: Could not be stopped
+  - link "Watch the release checks":
+    - /url: /threads/t-2
+  - text: Stopped, but a timer can start it again
+- heading "Name and limits" [level=3]
+- text: Name
+- textbox "Name": Laptop helper
+- text: Threads
+- combobox "Threads": Read only
+- text: Highest permission Not used while it can only read.
+- combobox "Highest permission" [disabled]: Auto
+- text: Projects
+- 'button "Projects: acme/checkout-api"'

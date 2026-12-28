@@ -111,7 +111,7 @@ test.describe("a thread's own run waiting on a permission ask", () => {
 		});
 		await expect(page.getByTestId("ask-dock")).toBeVisible();
 		await expect(card).toHaveCount(0);
-		await expect(wrap.getByTestId("row-ask-elsewhere")).toHaveCount(0);
+		await expect(wrap.getByTestId("row-ask-answered")).toHaveCount(0);
 		await expect(row).not.toBeFocused();
 		await page.keyboard.press("n");
 		const pending = await waitForAsk(page, threadId);
@@ -164,7 +164,7 @@ test.describe("a thread's own run waiting on a permission ask", () => {
 			const mentions: string[] = [];
 			const observer = new MutationObserver(() => {
 				for (const note of document.querySelectorAll(
-					'[data-testid="row-ask-elsewhere"]',
+					'[data-testid="row-ask-answered"]',
 				)) {
 					const wrap = note.closest('[data-testid="thread-row-wrap"]');
 					if (wrap?.querySelector(`[data-id="${id}"]`))

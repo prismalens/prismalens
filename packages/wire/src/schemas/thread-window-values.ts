@@ -24,9 +24,14 @@ export function toolConnectionOf(event: CanonicalEvent) {
 
 // ---- identity and position ----
 
+/** The key a stored row carries, from its columns. */
+export function rowKey(branchId: string, seq: number): string {
+	return `${branchId}:${seq}`;
+}
+
 /** An event's identity: `branch:seq`. */
 export function eventKey(e: CanonicalEvent): string {
-	return `${e.branchId}:${e.seq}`;
+	return rowKey(e.branchId, e.seq);
 }
 
 /** A key's `(seq, branchId)`; the branch is everything before the last colon. */

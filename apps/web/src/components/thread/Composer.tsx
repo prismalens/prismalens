@@ -123,6 +123,7 @@ import type { MessageDoc } from "@/lib/message-doc";
 import { randomId } from "@/lib/random-id";
 import { matches as matchesShortcut } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
+import { useAskTab } from "./composer/ask-tab";
 import {
 	ComposerMenu,
 	groupHits,
@@ -738,6 +739,7 @@ export function Composer({
 	};
 	const [askWaiting, setAskWaiting] = useState(false);
 	const lead = dockLead(askWaiting, hasText);
+	const toAsk = useAskTab(root);
 	const keptFiles = parts.files.flatMap((f, i) => {
 		const got = !f.refusal && files.get(f.key);
 		return got
@@ -1793,6 +1795,8 @@ export function Composer({
 			cyclePermission();
 			return true;
 		}
+		if (e.key === "Tab" && !e.shiftKey && !mod && !e.altKey && toAsk())
+			return true;
 		if ((e.key === "Backspace" || e.key === "Delete") && !mod && !e.altKey)
 			if (editorKit().chipDeleteKey(v, e.key)) return true;
 		const chosen = editorKit().selectedChip(v.state);
@@ -2161,6 +2165,7 @@ export function Composer({
 		<DockLeadProvider
 			lead={lead}
 			setAskWaiting={setAskWaiting}
+			empty={isEmptyDoc(doc)}
 			declineWithWords={declineWithWords}
 		>
 			<div

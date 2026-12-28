@@ -11,7 +11,15 @@ import {
 	RouterProvider,
 } from "@tanstack/react-router";
 import { act, type ReactNode, useState } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+	vi,
+} from "vitest";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
 import { PHONE } from "@/hooks/use-media-query";
 import { setListSearch } from "@/lib/list-search";
@@ -22,6 +30,7 @@ import { waitForUi } from "@/test/wait-for-ui";
 import { ThreadListView, type ThreadListViewProps } from "./ThreadListView";
 
 const answer = vi.hoisted(() => vi.fn());
+const answeredHere = vi.hoisted(() => ({ now: [] as object[] }));
 const pin = vi.hoisted(() =>
 	vi.fn(async (_: { id: string; on: boolean }) => {}),
 );
@@ -38,7 +47,7 @@ vi.mock("@/components/shell/ThreadMenu", () => ({
 }));
 vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 	useAnswerAsk: () => ({ mutate: answer, isPending: false }),
-	useAnsweredHere: () => [],
+	useAnsweredHere: () => answeredHere.now,
 }));
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ via: "token", managesPairing: true }),
@@ -363,6 +372,59 @@ describe("a row", () => {
 		expect(answer).not.toHaveBeenCalled();
 	});
 
+	it.each(["row-why", "row-asks"])(
+		"opens its answer card from a press on %s, and stays out of its thread",
+		async (part) => {
+			const { router } = await draw({
+				model: listOf(row("a", "approval", 2)),
+				asks: asksFor("a"),
+			});
+			await press(q(part));
+			await until(() => expect(q("row-ask-approve")).not.toBeNull());
+			expect(router.state.location.pathname).toBe("/");
+			expect(document.activeElement?.getAttribute("data-id")).toBe("a");
+			await armed();
+			await key("y");
+			expect(answer.mock.calls.map((c) => c[0].askId)).toEqual(["ask-a"]);
+		},
+	);
+
+	it("says what it asks while it waits, open or not, on one line, and nothing more otherwise", async () => {
+		const asking = (id: string, over: object): [string, RowAskEntry[]] => [
+			id,
+			[{ ...permission(id), ask: { ...permission(id).ask, ...over } }],
+		];
+		await draw({
+			model: listOf(
+				row("a", "approval", 1),
+				row("b", "question", 2),
+				row("c", "approval", 3, {
+					waitingAsk: { askId: "c1", kind: "permission", title: "Push it" },
+				}),
+				row("d", "done", 4),
+			),
+			asks: new Map([
+				asking("a", {
+					title: "Runs a script",
+					permission: { options: [], command: "pnpm test\n  --run  shop" },
+				}),
+				asking("b", { kind: "question", title: "Which region?" }),
+				// Its run was stopped: the ask is over, though the list still holds it.
+				["d", [{ ...permission("d"), ended: true }]],
+			]),
+			currentId: "a",
+		});
+		const asks = (id: string) =>
+			document.querySelector(`[data-row="${id}"] [data-testid="row-asks"]`)
+				?.textContent;
+		expect(["a", "b", "c", "d"].map(asks)).toEqual([
+			"pnpm test --run shop",
+			"Which region?",
+			"Push it",
+			undefined,
+		]);
+	});
+
 	it("opens its thread on a click and no ask card", async () => {
 		const { router } = await draw({
 			model: listOf(row("a", "approval", 2)),
@@ -377,13 +439,47 @@ describe("a row", () => {
 		const model = listOf(row("a", "approval", 2));
 		const { again } = await draw({ model, asks: asksFor("a") });
 		await again({ model, asks: asksFor("a"), currentId: "a" });
-		expect(q("row-ask-elsewhere")).toBeNull();
+		expect(q("row-ask-answered")).toBeNull();
 		await again({ model, asks: new Map(), currentId: "a" });
-		expect(q("row-ask-elsewhere")?.textContent).toBe(
+		expect(q("row-ask-answered")?.textContent).toBe(
 			"Answered on another device",
 		);
 	});
 });
+
+it("a new ask the feed names first replaces who answered the last one", async () => {
+	const asking = (askId: string) =>
+		listOf(
+			row("n", "approval", 2, {
+				waitingAsk: { askId, kind: "permission", title: "Push" },
+			}),
+		);
+	const { again } = await draw({ model: asking("ask-n"), asks: asksFor("n") });
+	await again({ model: listOf(row("n", "working", 2)), asks: new Map() });
+	expect(q("row-ask-answered")).not.toBeNull();
+	await again({ model: asking("ask-next"), asks: new Map() });
+	expect(q("row-ask-answered")).toBeNull();
+});
+
+it.each([
+	[{ kind: "permission", decision: "approve", scope: "once" }, "Approved"],
+	[{ kind: "permission", decision: "deny" }, "Declined"],
+	[{ kind: "decline" }, "Skipped"],
+	[{ kind: "question", answers: {} }, "Answered"],
+])(
+	"says what the person's own answer was, %j, once the ask is gone",
+	async (given, word) => {
+		const model = listOf(row("a", "approval", 2));
+		const { again } = await draw({ model, asks: asksFor("a") });
+		expect(q("row-ask-answered")).toBeNull();
+		answeredHere.now = [{ askId: "ask-a", answer: given }];
+		onTestFinished(() => {
+			answeredHere.now = [];
+		});
+		await again({ model: listOf(row("a", "working", 2)), asks: new Map() });
+		expect(q("row-ask-answered")?.textContent).toBe(word);
+	},
+);
 
 /** A row's mark, its words' strength and its one time. */
 const look = (id: string) => {
@@ -481,7 +577,7 @@ describe("how a row reads", () => {
 		expect(look("limit").time).toBe("in 2h");
 	});
 
-	it("shows a pinned thread's pin, who started it unless an agent did, and its agent, and prints no question", async () => {
+	it("shows a pinned thread's pin, who started it unless an agent did, and its agent, and none of its last words", async () => {
 		const model = listOf(
 			row("a", "question", 1, {
 				harness: "codex",
@@ -821,6 +917,43 @@ describe("a phone's ask sheet", () => {
 			"ask-a",
 			"ask-second",
 		]);
+	});
+
+	/** A finger's or a mouse's press, which a script's click() is not. */
+	const tap = (el: HTMLElement | null) =>
+		act(async () => {
+			el?.dispatchEvent(
+				new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
+			);
+		});
+
+	it("opens from a tap on the waiting row, which stays where it is, and Open thread goes there", async () => {
+		const { router } = await draw({ model: a, asks: asksFor("a") });
+		await tap(q("thread-row"));
+		await until(() => expect(q("row-ask-approve")).not.toBeNull());
+		expect(router.state.location.pathname).toBe("/");
+		await press(q("row-ask-open"));
+		expect(router.state.location.pathname).toBe("/threads/a");
+		expect(q("row-ask-card")).toBeNull();
+	});
+
+	it("shows what waits alone, not the agent's words from an earlier turn", async () => {
+		const earlier = "`git status` was approved and ran.";
+		await draw({
+			model: listOf(
+				row("a", "approval", 2, { harness: "opencode", latestText: earlier }),
+			),
+			asks: asksFor("a"),
+		});
+		await tap(q("thread-row"));
+		await until(() => expect(q("row-ask-approve")).not.toBeNull());
+		expect(q("row-ask-card")?.textContent).not.toContain(earlier);
+	});
+
+	it("leaves a tap on a row that waits for nothing to open its thread", async () => {
+		const { router } = await draw({ model: listOf(row("b", "done", 2)) });
+		await tap(q("thread-row"));
+		expect(router.state.location.pathname).toBe("/threads/b");
 	});
 
 	it("closes alone on Escape: the drawer around it never hears the key", async () => {
