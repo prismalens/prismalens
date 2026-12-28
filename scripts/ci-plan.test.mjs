@@ -441,6 +441,8 @@ test("a change to packaging, the gate scripts or the workflows that run the proo
 		"scripts/lib/service-proof.mjs",
 		"scripts/lib/update-rollback-proof.mjs",
 		"scripts/predecessor-upgrade-proof.mjs",
+		"scripts/lib/crash-rollback-proof.mjs",
+		"scripts/lib/crash-trap.c",
 	])
 		assert.equal(planFor([file]).full, true, file);
 	// proofs.yml also runs the agent legs, so editing it runs those too.
