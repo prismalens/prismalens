@@ -297,11 +297,6 @@
 			"ref": "#1334"
 		},
 		{
-			"match": "^pino: \\[HarnessService\\] Readiness check for \\S+ failed: PrismaLens has stopped, so its database is closed$",
-			"why": "a spec ends while a readiness check still runs; the closed database refuses its late read, as meant",
-			"ref": "#1334"
-		},
-		{
 			"match": "^pino: \\[AgentUpdatesService\\] Could not store agent releases: Error: PrismaLens has stopped, so its database is closed$",
 			"why": "a scenario stops PrismaLens while a release check runs; the check runs again after the next start",
 			"ref": "#1334"

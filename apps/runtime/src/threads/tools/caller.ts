@@ -67,6 +67,7 @@ export type NotAdmitted =
 				| "not_found"
 				| "view_only"
 				| "above_level"
+				| "some_projects"
 				| "busy"
 				| "settled"
 				| "request_id_conflict";

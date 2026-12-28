@@ -10,14 +10,20 @@ import {
 import { shownFullName } from "../../projects/repositories/serialize-repository.js";
 import { HttpError } from "../../shared/utils/http-error.js";
 
-const projectName = (project: Parameters<typeof shownFullName>[0]) =>
+export const projectName = (project: Parameters<typeof shownFullName>[0]) =>
 	sanitizeUntrustedLine(shownFullName(project));
 
-/** What an agent is told when a project can't be added; null for a fault of ours. */
-export function projectFailure(error: unknown): Failure | null {
+/**
+ * What an agent is told when a project can't be added; null for a fault of ours. `code` is what
+ * a refusal of its source is called: an app is told `refused`, a thread `invalid_input`.
+ */
+export function projectFailure(
+	error: unknown,
+	code: "invalid_input" | "refused" = "invalid_input",
+): Failure | null {
 	if (error instanceof ProjectExists)
 		return fail(
-			"invalid_input",
+			code,
 			`That is already the project "${projectName(error.project)}" (id ${error.project.id}).`,
 			"Nothing to add: use that project.",
 		);
@@ -29,7 +35,7 @@ export function projectFailure(error: unknown): Failure | null {
 		);
 	if (error instanceof HttpError && error.status === 400)
 		return fail(
-			"invalid_input",
+			code,
 			sanitizeUntrustedLine(error.message),
 			"Check the folder path or git address and call again. For a private repository, the user signs in to the git host or adds its token in PrismaLens's Settings first.",
 		);

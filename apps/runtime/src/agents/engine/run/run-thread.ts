@@ -157,7 +157,7 @@ import {
 import { permissionServer, SessionRules } from "./session-rules.js";
 import type { RunShared } from "./shared-set.js";
 import { checkStart, type StartRefusal } from "./start-check.js";
-import { sessionFolder, threadFolder } from "./thread-folder.js";
+import { ownRepos, sessionFolder, threadFolder } from "./thread-folder.js";
 
 const authenticateOf = (
 	row: Parameters<typeof authenticateMethod>[0],
@@ -1493,6 +1493,7 @@ async function* sessionRun(
 					folder: threadFolder(
 						opts.cwd,
 						(session.takesDirectories && opts.roots?.cwd) || opts.cwd,
+						ownRepos(opts.roots),
 					),
 				};
 	};
@@ -2851,7 +2852,8 @@ async function* sessionRun(
 						return yield* ended({
 							error: "The agent stopped without an answer",
 						});
-					if (attempt > 1 && retried)
+					// A cancelled try says nothing about the provider: it is not recorded as gone through.
+					if (attempt > 1 && retried && end.stop !== "cancelled")
 						yield adapter.providerRetry(
 							retried,
 							attempt,

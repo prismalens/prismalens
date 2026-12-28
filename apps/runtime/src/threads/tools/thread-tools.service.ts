@@ -11,6 +11,7 @@ import type { ThreadTreeService } from "../tree/thread-tree.service.js";
 import type { ThreadCaller } from "./caller.js";
 import type { InsideCallers } from "./inside-callers.service.js";
 import { Kept, type ThreadSet } from "./kept.js";
+import type { ProjectAdding } from "./project-adding.service.js";
 import type { ThreadBatching } from "./thread-batching.service.js";
 import type { ThreadCatalog } from "./thread-catalog.service.js";
 import type { ThreadListing } from "./thread-listing.service.js";
@@ -35,6 +36,7 @@ export class ThreadTools {
 		starting: ThreadStarting,
 		stopping: ThreadStopping,
 		batching: ThreadBatching,
+		projects: ProjectAdding,
 	) {
 		this.answers = {
 			run: (runId) => callers.of(runId),
@@ -52,6 +54,7 @@ export class ThreadTools {
 			stopCard: (caller, input) => stopping.card(caller, this.sets, input),
 			batch: (caller, input, ctx) => batching.run(caller, input, ctx),
 			batchCard: (caller, input) => batching.card(caller, input),
+			addProject: (caller, input) => projects.add(caller, input),
 		};
 	}
 

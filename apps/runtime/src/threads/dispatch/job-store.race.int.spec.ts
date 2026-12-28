@@ -152,6 +152,26 @@ describe("what a stop of a thread means", () => {
 		expect(await now()).toBe("turn-second");
 	});
 
+	it("stays the message a resume goes on with, though its turn is a new one", async () => {
+		await store().enqueue(ask("first"));
+		await store().claim("loop", 1, later());
+		await store().cancelOrphanedRun(threadId);
+		await store().enqueue({ ...ask("resumed"), continues: true });
+		expect(await now()).toBe("turn-first");
+
+		await store().claim("loop", 1, later());
+		await at("message-2");
+		await store().cancelOrphanedRun(threadId);
+		await store().enqueue({ ...ask("resumed-again"), continues: true });
+		expect(await now()).toBe("message-2");
+	});
+
+	it("is the queued message a job was started for", async () => {
+		const job = ask("first");
+		await store().enqueue({ ...job, payload: JSON.stringify({ ...JSON.parse(job.payload), opensWith: "message-1" }) });
+		expect(await now()).toBe("message-1");
+	});
+
 	it("cancels a job only while it is still that turn's", async () => {
 		await store().enqueue(ask("second"));
 		expect(await store().cancelIfPending(threadId, "turn-first")).toBe(false);

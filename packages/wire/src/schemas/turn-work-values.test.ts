@@ -208,6 +208,39 @@ describe("a refused call never ran", () => {
 	);
 });
 
+describe("approved commands, which have a line of their own", () => {
+	it("are not counted when every command was approved, and the rest of the turn is", () => {
+		const calls = [run("1"), run("2"), edit("3", "a.ts")];
+		expect(
+			turnDid(calls, new Map(), new Set(), new Set(["1", "2"])),
+		).toEqual({ ...none, edited: 1, names: ["a.ts"] });
+		expect(
+			turnDid(calls.slice(0, 2), new Map(), new Set(), new Set(["1", "2"])),
+		).toBeNull();
+	});
+
+	it("are all counted when one command ran without being asked about", () => {
+		expect(
+			turnDid([run("1"), run("2")], new Map(), new Set(), new Set(["1"])),
+		).toEqual({ ...none, ran: 2 });
+	});
+
+	it("are named by the ask a yes closes", () => {
+		expect(
+			workOf({
+				runId: "r",
+				branchId: "main",
+				path: [],
+				seq: 1,
+				ts: "",
+				kind: "permission_answer",
+				askId: "ask-1",
+				outcome: "approved",
+			}),
+		).toEqual({ calls: [], approved: "ask-1" });
+	});
+});
+
 describe("fixed: failures that a later try of the same call made good", () => {
 	const fixedOf = (tries: [ReturnType<typeof call>, boolean][]) =>
 		turnDid(
