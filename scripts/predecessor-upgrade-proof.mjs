@@ -69,9 +69,10 @@ function says(out, text) {
 	check(out.includes(text), `no "${text}" in:\n${tail(out)}`);
 }
 
+// PowerShell 7's module path breaks the Windows PowerShell the installer runs in (#965).
 const cleanEnv = Object.fromEntries(
 	Object.entries(process.env).filter(
-		([k]) => !/^(npm_|PRISMALENS_)/i.test(k),
+		([k]) => !/^(npm_|PRISMALENS_|PSModulePath$)/i.test(k),
 	),
 );
 const QUIET = {
@@ -221,7 +222,8 @@ const ROWS = {
 		fullName: "made-up/shop",
 		url: "https://example.invalid/shop",
 	},
-	threads: {
+	// 0.5 keeps its threads in this table.
+	investigations: {
 		id: "made-up-thread",
 		title: "Fix the basket",
 		status: "completed",
