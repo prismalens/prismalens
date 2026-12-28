@@ -57,7 +57,7 @@ const SCAN: ProjectImportScan = {
 			cutShort: false,
 		},
 	],
-	dropped: { otherDrives: 0, notInTime: 0, overLimit: 0 },
+	dropped: { otherDrives: 0, notInTime: 0 },
 };
 
 const scanState: {

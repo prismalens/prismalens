@@ -153,7 +153,6 @@ import { notOpenedLine, openingLine } from "./opening";
 import { OVER_ROOM } from "./over/room";
 import { ParentLink } from "./ParentLink";
 import { LiveCommand, LiveFiles, LiveSubagent } from "./panel/live-panes";
-import { useTabHost } from "./panel/open-tab";
 import { PanelStack } from "./panel/PanelStack";
 import type { PullRequestView } from "./panel/PullRequests";
 import type { DockTab } from "./panel/panel-layout";
@@ -916,14 +915,6 @@ function ThreadView({ id }: { id: string }) {
 				return t ? { type: t.type, ...(t.key ? { key: t.key } : {}) } : [];
 			})
 		: [];
-	useTabHost({
-		threadId: id,
-		shown: shownTabs,
-		tools: panes.tools,
-		kind: !!subject,
-		show: openPanel,
-		openPane: panes.open,
-	});
 	const panelWidth = useRightPanelWidth();
 	useAppCommand(
 		"panelExpand",

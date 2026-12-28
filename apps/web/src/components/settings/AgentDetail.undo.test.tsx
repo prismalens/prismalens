@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Confirmation } from "@/lib/feedback";
 import { type ApiRequest, renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
-import { ModelsSection, RuntimeFields } from "./AgentDetail";
+import { ModelsSection } from "./AgentDetail";
 
 const toasts = vi.hoisted((): Confirmation[] => []);
 vi.mock("@/lib/feedback", async (original) => ({
@@ -107,25 +107,5 @@ describe("removals that offer Undo", () => {
 				customModels: { "claude-code": ["gw-a", options, "gw-c"] },
 			}),
 		);
-	});
-
-	it("removes the local agent at once, and Undo saves its command and arguments again", async () => {
-		const local = { command: "/bin/acp", args: ["--acp", "a|b"] };
-		const on = agent({ id: "local", label: "Local agent" });
-		const sent = await show(<RuntimeFields id={"local" as never} />, on, {
-			localAgent: local,
-		});
-		await press(() =>
-			[...document.querySelectorAll("button")].find(
-				(b) => b.textContent === "Remove local agent",
-			),
-		);
-		await waitForUi(() =>
-			expect(toasts[0]?.what).toBe("Removed the local agent"),
-		);
-		expect(dialog()).toBeNull();
-		expect(sent).toEqual([{ localAgent: null }]);
-		await undo();
-		await waitForUi(() => expect(sent[1]).toEqual({ localAgent: local }));
 	});
 });

@@ -138,23 +138,15 @@ export type PrSubPause = (typeof PR_SUB_PAUSES)[number];
 export const LOGIN_RE = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,38})(?:\[bot\])?$/;
 export const PR_AGENT_MARKER = "_Posted by an agent via PrismaLens";
 
-/** Limits a subscription keeps (#1179). */
+/** How a subscription bundles and resends (#1179). */
 export const PR_SUB = {
-	/** Active subscriptions per thread. */
-	perThread: 10,
 	/** PRs and detailed items per bundle; the rest wait or are listed by id. */
 	bundlePrs: 10,
 	bundleItems: 20,
-	/** Deliveries in a row of only quiet items that end a subscription. */
-	quietCap: 5,
-	/** Resends before a delivery parks, and their backoff. */
+	/** Backoff before each resend; the last one repeats. */
 	resendMinutes: [2, 10, 30] as readonly number[],
-	/** An agent's re-subscribe after these ends waits this long. */
-	lockoutMs: 24 * 60 * 60_000,
 	/** A batch's default wait. */
 	batchMinutes: 10,
-	/** Ended rows the panel lists. */
-	listEndedMs: 7 * 24 * 60 * 60_000,
 } as const;
 
 /** Plain words for a kind, outside the fence and in the UI. */

@@ -13,6 +13,7 @@ import {
 	bindRun,
 	keptWorkspaces,
 	releaseWorktreesIn,
+	removalsReported,
 	removeKeptWorkspace,
 	runIdOf,
 	runWorktreeDir,
@@ -94,6 +95,67 @@ describe("sweepRunWorkspaces (#743)", () => {
 			setRunWorkspaceSource(null);
 		}
 	}
+
+	it("a teardown that never ends holds only its own workspace, until PrismaLens quits", async () => {
+		const pidFile = join(dir, "teardown.pid");
+		const hang = join(dir, "hang.cjs");
+		writeFileSync(
+			hang,
+			`require('node:fs').appendFileSync(${JSON.stringify(pidFile)}, process.pid + ' '); setInterval(() => {}, 1000);`,
+		);
+		const command = `"${process.execPath}" "${hang}"`;
+		// The default rule keeps a workspace until its thread is resolved, so no teardown would run.
+		const settings = {
+			...DEFAULT_RUN_WORKSPACE_SETTINGS,
+			retention: { kind: "always-remove" } as const,
+			teardown: { posix: command, windows: command },
+		};
+		const quit = new AbortController();
+		setRunWorkspaceSource({
+			global: () => settings,
+			override: () => undefined,
+			locations: () => [],
+			record: () => {},
+			signal: quit.signal,
+		});
+		try {
+			const repo = join(dir, "repo");
+			const git = (args: string[], cwd: string) =>
+				execFileSync("git", ["-c", "user.email=t@t.local", "-c", "user.name=T", ...args], { cwd }).toString().trim();
+			git(["init", "-q", "-b", "main", repo], dir);
+			git(["commit", "-q", "--allow-empty", "-m", "init"], repo);
+			const head = git(["rev-parse", "HEAD"], repo);
+			await bindRun("run-hung", {});
+			const dest = runWorktreeDir("run-hung");
+			await addRunWorktree(repo, dest, head, "run-hung");
+
+			// Settle, then what boot and every later hour run.
+			await releaseSettledWorkspace("run-hung");
+			await sweepRunWorkspaces();
+			await sweepRunWorkspaces();
+			await vi.waitFor(() => expect(existsSync(pidFile)).toBe(true), { timeout: 20_000 });
+			const pids = readFileSync(pidFile, "utf8").trim().split(" ").map(Number);
+			expect(pids).toHaveLength(1);
+
+			// A follow-up waits for its own folder, and Stop ends the wait.
+			const stop = new AbortController();
+			const next = addRunWorktree(repo, dest, head, "run-hung", stop.signal);
+			stop.abort(new Error("stopped by the person"));
+			await expect(next).rejects.toThrow("stopped by the person");
+
+			quit.abort();
+			await removalsReported();
+			await vi.waitFor(
+				() => expect(() => process.kill(pids[0] as number, 0)).toThrow("ESRCH"),
+				{ timeout: 20_000 },
+			);
+			expect(existsSync(dest)).toBe(true);
+		} finally {
+			quit.abort();
+			unbindRun("run-hung");
+			setRunWorkspaceSource(null);
+		}
+	}, 60_000);
 
 	it("calls branchesKept once while the folder still exists, then releases it", async () => {
 		await withWorktree("run-kept", async (dest) => {

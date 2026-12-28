@@ -94,15 +94,10 @@ describe("pickRoots", () => {
 		]);
 	});
 
-	it("past 32 repositories the rest are skipped by name", () => {
+	it("opens every one of 34 repositories", () => {
 		const asked = names(34).map((_, i) => ({ memberId: `m${i + 1}` }));
 		const picked = pickRoots(project(34), asked);
-		expect(picked.filter((r) => !r.skipped)).toHaveLength(32);
-		const reason = "a thread opens at most 32 repositories";
-		expect(picked.filter((r) => r.skipped).map((r) => r.skipped)).toEqual([
-			{ repo: "r33", reason },
-			{ repo: "r34", reason },
-		]);
+		expect(picked.map((r) => [r.memberId, r.skipped])).toEqual(asked.map((a) => [a.memberId, null]));
 	});
 });
 

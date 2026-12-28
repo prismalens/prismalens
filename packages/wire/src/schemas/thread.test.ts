@@ -154,6 +154,11 @@ describe("retrying a first message", () => {
 		});
 		expect(
 			ForkThreadSchema.safeParse({ id: REPO, mode: "fork", text: "" }).error?.issues.map((i) => [i.path, i.message]),
-		).toEqual([[["text"], "Enter a message of up to 4000 characters."]]);
+		).toEqual([[["text"], "Enter a message."]]);
+	});
+
+	it("ForkThreadSchema takes a first message of any length", () => {
+		const text = "x".repeat(100_000);
+		expect(ForkThreadSchema.parse({ id: REPO, mode: "fork", text }).text).toBe(text);
 	});
 });

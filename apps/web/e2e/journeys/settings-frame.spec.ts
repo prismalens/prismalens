@@ -31,7 +31,7 @@ test.describe("#523 — the settings frame", () => {
 		for (const [tab, label] of [
 			["general", "General"],
 			["projects", "Projects"],
-			["triggers", "Triggers"],
+			["triggers", "Schedules"],
 			["agent", "Agents"],
 			["models", "Models"],
 			["appearance", "Appearance"],

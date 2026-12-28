@@ -30,9 +30,9 @@ describe("settings search, read from the registry", () => {
 		expect(searchSettings("model")[0]?.name).toBe("New thread");
 	});
 
-	it("needs every word of a multi-word query, and finds Triggers for 'triggers cron'", () => {
+	it("needs every word of a multi-word query, and finds Schedules by its old word in 'triggers cron'", () => {
 		expect(searchSettings("triggers cron").map((r) => r.name)).toEqual([
-			"Triggers",
+			"Schedules",
 		]);
 		expect(searchSettings("triggers nonexistingwordxyz")).toEqual([]);
 	});

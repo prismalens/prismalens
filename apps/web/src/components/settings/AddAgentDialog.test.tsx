@@ -121,6 +121,7 @@ vi.mock("@/lib/api/hooks", () => ({
 		isLoading: false,
 	}),
 	useHarnessSettings: () => ({ data: settings, isLoading: false }),
+	useRestoreLocalAgent: () => ({ mutate: vi.fn() }),
 	useUpdateHarnessSettings: () => ({
 		mutate: updateMutate,
 		mutateAsync,

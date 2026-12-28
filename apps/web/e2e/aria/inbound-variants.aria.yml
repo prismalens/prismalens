@@ -16,7 +16,7 @@
     - text: "/Your schedule · Merged into the \\d+:\\d+ AM run 9:\\d+ AM Nightly: check the replica lag\\./"
 - text: A wake, rate limited and retrying
 - list:
-  - listitem: /Waiting Wake-up · Waiting for the limit 9:\d+ AM look at the deploy again\. Rate limited · try 2 of 5 at 9:\d+ AM/
+  - listitem: /Waiting Wake-up · Waiting for the limit 9:\d+ AM look at the deploy again\. Rate limited · try 2 at 9:\d+ AM/
 - text: Went through on its second try
 - list:
   - listitem:

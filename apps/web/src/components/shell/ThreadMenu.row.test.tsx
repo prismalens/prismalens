@@ -6,7 +6,6 @@ import type { ThreadRow } from "@prismalens/wire";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAdmission } from "@/components/kit/admission";
 import { runAction, surfaceEntries } from "@/components/kit/registry";
@@ -111,12 +110,12 @@ function Probe({ t }: { t: MenuThread }) {
 	return null;
 }
 
-const ids = async (t: MenuThread) => {
+const ids = async (t: MenuThread, client = new QueryClient()) => {
 	await act(async () =>
 		root.render(
 			createElement(
 				QueryClientProvider,
-				{ client: new QueryClient() },
+				{ client },
 				createElement(Probe, { t }),
 			),
 		),
@@ -330,22 +329,28 @@ describe("archiving from a row's menu", () => {
 			kept = useKeptRow()?.id;
 			return null;
 		};
-		const shownRow = () => {
-			renderToStaticMarkup(createElement(Kept));
-			return kept;
-		};
-		openRow.stands({ id: "t-1", section: "active" } as ThreadRow);
-		openRow.settled("t-1");
-		await ids(thread());
+		const client = new QueryClient();
+		const list = createRoot(document.createElement("div"));
+		await act(async () =>
+			list.render(
+				createElement(QueryClientProvider, { client }, createElement(Kept)),
+			),
+		);
+		act(() => {
+			openRow.stands(client, { id: "t-1", section: "active" } as ThreadRow);
+			openRow.settled(client, "t-1");
+		});
+		await ids(thread(), client);
 		archives.answer = () => Promise.reject(new Error("No connection"));
 		await act(async () => ctx.toggleArchive());
 		expect(archives.calls).toEqual([true]);
-		expect(shownRow()).toBe("t-1");
+		expect(kept).toBe("t-1");
 
 		archives.answer = () => Promise.resolve({});
 		await act(async () => ctx.toggleArchive());
 		expect(archives.calls).toEqual([true, true]);
-		expect(shownRow()).toBeUndefined();
+		expect(kept).toBeUndefined();
+		await act(async () => list.unmount());
 	});
 
 	it("says once that it was not archived when the archive itself fails after Undo", async () => {

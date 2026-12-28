@@ -49,7 +49,7 @@ import { ResponseActions } from "@/components/kit/ResponseActionsPart";
 import { Status, type StatusKind } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
 import { TOOL_LINE, ToolLineChevron, WRAPS } from "@/components/kit/ToolLine";
-import { ArtifactCard } from "@/components/run/ArtifactCard";
+import { ArtifactCard } from "@/components/run/artifact-lazy";
 import type { RunStep } from "@/components/run/run-steps";
 import { failLine } from "@/components/run/StepCard";
 import { Hint } from "@/components/shared/Hint";

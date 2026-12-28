@@ -30,16 +30,8 @@ const gone = (id: string) => `Agent instance ${id} does not exist. Choose anothe
 const inUse = (label: string, users: string, many = false) =>
 	`${label} is in use by ${users}. Stop or change ${many ? "them" : "it"}, then remove the login again.`;
 
-// The settings contract shares one 10-a-second throttle; a 429 waits out the window.
-async function created(label: string, tries = 3): Promise<{ id: string; home: string }> {
-	try {
-		return await pl.api<{ id: string; home: string }>("/settings/agent-instances", { method: "POST", body: { harness: "claude-code", label } });
-	} catch (e) {
-		if (tries <= 1 || !String(e).includes("→ 429")) throw e;
-		await new Promise((r) => setTimeout(r, 1_100));
-		return created(label, tries - 1);
-	}
-}
+const created = (label: string) =>
+	pl.api<{ id: string; home: string }>("/settings/agent-instances", { method: "POST", body: { harness: "claude-code", label } });
 async function login(label: string) {
 	const made = await created(label);
 	const folder = dirname(made.home);

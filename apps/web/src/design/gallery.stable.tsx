@@ -1,22 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	ProjectImportScan,
-	Schedule,
-	ScheduleTick,
-	ThreadStatusInfo,
-} from "@prismalens/wire";
-import { ListGrid } from "@/components/kit/ListCard";
+import type { CronJob, ProjectImportScan, Schedule } from "@prismalens/wire";
 import { ImportList } from "@/components/projects/ImportProjects";
 import { HostOnlyNote } from "@/components/schedules/HostOnlyNote";
-import {
-	Facts,
-	LatestNote,
-	ScheduleHeader,
-	TickRow,
-} from "@/components/schedules/ScheduleParts";
-import { ScheduleRow } from "@/components/schedules/SchedulesSection";
+import { SchedulesList } from "@/components/schedules/SchedulesSection";
+import { SentDays } from "@/components/schedules/SentHistory";
+import { ofSchedule, ofThreadSchedule } from "@/components/schedules/scheduled";
 import { Empty } from "@/components/shared/State";
 import { WelcomeFrame } from "@/components/welcome/Welcome";
 import { PairView } from "@/routes/pair";
@@ -85,136 +75,10 @@ const TIMED_OUT: ProjectImportScan = {
 			cutShort: true,
 		},
 	],
-	dropped: { otherDrives: 2, notInTime: 2, overLimit: 0 },
+	dropped: { otherDrives: 2, notInTime: 2 },
 } as unknown as ProjectImportScan;
 
 // --- Schedules ------------------------------------------------------------
-
-const run = (
-	p: Partial<NonNullable<ScheduleTick["run"]>>,
-): NonNullable<ScheduleTick["run"]> => ({
-	id: "r-fixture",
-	status: "completed",
-	summary: null,
-	error: null,
-	startedAt: at(-40),
-	completedAt: at(-35),
-	unseen: false,
-	limit: null,
-	...p,
-});
-
-const tick = (
-	id: string,
-	minutesAgo: number,
-	p: Partial<ScheduleTick>,
-): ScheduleTick => ({
-	id,
-	scheduledFor: at(-minutesAgo),
-	decidedAt: at(-minutesAgo),
-	outcome: "started",
-	reason: null,
-	missedCount: 0,
-	missedOverflow: false,
-	run: run({ id: `r-${id}`, startedAt: at(-minutesAgo) }),
-	...p,
-});
-
-/** Every outcome a slot can have, newest first, as the schedule page lists them. */
-const EVERY_TICK: [ScheduleTick, ThreadStatusInfo?][] = [
-	[
-		tick("running", 2, {
-			run: run({ id: "r1", status: "running", completedAt: null }),
-		}),
-	],
-	[
-		tick("pending", 5, {
-			outcome: "run_now",
-			run: run({
-				id: "r2",
-				status: "pending",
-				startedAt: null,
-				completedAt: null,
-			}),
-		}),
-	],
-	[
-		tick("asks", 8, {
-			run: run({ id: "r3", status: "running", completedAt: null }),
-		}),
-		{ status: "approval" } as ThreadStatusInfo,
-	],
-	[
-		tick("done", 120, {
-			run: run({
-				id: "r4",
-				summary: "Two flaky tests in checkout; opened a fix.",
-				unseen: true,
-			}),
-		}),
-	],
-	[tick("done-quiet", 240, { run: run({ id: "r5", summary: null }) })],
-	[
-		tick("failed", 360, {
-			run: run({
-				id: "r6",
-				status: "failed",
-				summary: null,
-				error: "The agent exited with code 1",
-			}),
-		}),
-	],
-	[
-		tick("limited", 480, {
-			run: run({
-				id: "r7",
-				status: "failed",
-				summary: null,
-				error: "Usage limit reached",
-				limit: { resetsAt: at(90) },
-			}),
-		}),
-		{ status: "limited", mode: "usage_limit" } as ThreadStatusInfo,
-	],
-	[
-		tick("stopped", 600, {
-			run: run({ id: "r8", status: "cancelled", summary: null }),
-		}),
-	],
-	[
-		tick("late", 720, {
-			outcome: "late_started",
-			reason: "asleep",
-			decidedAt: at(-700),
-			run: run({ id: "r9" }),
-		}),
-	],
-	[tick("missed-asleep", 840, { outcome: "missed_asleep", run: null })],
-	[
-		tick("missed-off", 960, {
-			outcome: "missed_off",
-			missedCount: 3,
-			run: null,
-		}),
-	],
-	[
-		tick("missed-late", 1080, {
-			outcome: "missed_late",
-			missedOverflow: true,
-			run: null,
-		}),
-	],
-	[tick("overlap", 1200, { outcome: "skipped_overlap", run: null })],
-	[
-		tick("not-ready", 1320, {
-			outcome: "skipped_agent_not_ready",
-			reason: "Claude Code needs a sign-in",
-			run: null,
-		}),
-	],
-	[tick("bindings", 1440, { outcome: "skipped_bindings_changed", run: null })],
-	[tick("busy", 1560, { outcome: "expired_host_busy", run: null })],
-];
 
 const schedule = (p: Partial<Schedule>): Schedule => ({
 	id: "s-fixture",
@@ -236,9 +100,9 @@ const schedule = (p: Partial<Schedule>): Schedule => ({
 	enabled: true,
 	pausedReason: null,
 	nextRunAt: at(300),
-	lastTick: EVERY_TICK[3][0],
+	lastTick: null,
 	liveRunId: null,
-	unreadRuns: 0,
+	waitsFor: null,
 	revision: 1,
 	createdAt: at(-6000),
 	updatedAt: at(-60),
@@ -252,22 +116,102 @@ const MANY_SCHEDULES = Array.from({ length: 15 }, (_, i) =>
 			i === 0
 				? "Weekly review of every open pull request across the checkout, billing and identity services before the Monday planning meeting"
 				: `Schedule ${i + 1}`,
-		lastTick: EVERY_TICK[i % EVERY_TICK.length][0],
 		enabled: i % 5 !== 4,
-		unreadRuns: i % 3,
 	}),
 );
 
-const headerCtx = (editable: boolean) => ({
-	href: "/schedules/s1",
-	open: noop,
-	runNow: noop,
-	setEnabled: noop,
-	edit: noop,
-	duplicate: noop,
-	remove: noop,
-	facts: { is: { enabled: true, editable, busy: false, page: true } },
-});
+const inThread = (p: Partial<CronJob>, title = "Fix the checkout timeout") =>
+	ofThreadSchedule({
+		threadId: "t1",
+		title,
+		repositoryId: null,
+		repositoryName: null,
+		description: "Every day at 17:00",
+		job: {
+			id: "j1",
+			name: "Write the daily summary",
+			schedule: "0 17 * * *",
+			recurrence: { type: "cron", expr: "0 17 * * *", timezone: "UTC" },
+			missedPolicy: "run_once",
+			prompt: "Sum up what changed in this thread today, in five lines.",
+			recurring: true,
+			createdBy: "user",
+			skipIfBusy: false,
+			paused: null,
+			next: at(400),
+			expires: null,
+			pending: false,
+			lastFiredAt: null,
+			skipped: 0,
+			createdAt: at(-6000),
+			...p,
+		},
+	});
+
+const STATES = [
+	ofSchedule(schedule({ id: "p0", name: "Dependency check" })),
+	ofSchedule(
+		schedule({
+			id: "p1",
+			name: "Look for slow queries",
+			waitsFor: {
+				threadId: "t2",
+				title: "Look for slow queries",
+				failed: true,
+			},
+		}),
+	),
+	ofSchedule(
+		schedule({
+			id: "p2",
+			name: "Check the payment test",
+			enabled: false,
+			nextRunAt: null,
+			pausedReason:
+				"The project's folder is not where it was saved. Save the schedule again to confirm.",
+		}),
+	),
+	ofSchedule(
+		schedule({
+			id: "p3",
+			name: "Tidy the notes",
+			enabled: false,
+			nextRunAt: null,
+		}),
+	),
+	inThread({}),
+	inThread({ id: "j2", name: "Watch the error rate", pending: true }),
+	inThread({
+		id: "j3",
+		name: "Ask for a review",
+		paused: "stopped",
+		next: null,
+	}),
+	inThread({
+		id: "j4",
+		name: "Remind me to merge",
+		recurring: false,
+		recurrence: { type: "once", at: at(-300) },
+		next: null,
+		lastFiredAt: at(-300),
+	}),
+	inThread({ id: "j5", name: "Read the log", recurrence: null, next: null }),
+];
+
+const SENT = [
+	["Checkout errors are down to 3; all from one old client.", -60],
+	[null, -180],
+	[
+		"The payment test failed twice in ten runs: the clock in the fixture is read before the mocked one is installed, so line 48 compares two different days.",
+		-2000,
+	],
+].map(([reply, m], i) => ({
+	threadId: `t${i}`,
+	title: `Morning look at checkout errors ${i + 1}`,
+	key: null,
+	at: at(m as number),
+	reply: reply as string | null,
+}));
 
 export const stableGallery: GallerySection[] = [
 	{
@@ -345,116 +289,29 @@ export const stableGallery: GallerySection[] = [
 		render: () => (
 			<div className="grid gap-3">
 				<HostOnlyNote />
-				<ListGrid label="Schedules">
-					<ScheduleRow schedule={schedule({})} canEdit={false} />
-				</ListGrid>
+				<SchedulesList list={[ofSchedule(schedule({}))]} canEdit={false} />
 			</div>
 		),
 	},
 	{
-		id: "schedules-paused",
-		title: "Schedules: paused by hand, and paused by PrismaLens with why",
-		render: () => (
-			<ListGrid label="Schedules">
-				<ScheduleRow
-					schedule={schedule({ id: "p1", enabled: false })}
-					canEdit
-				/>
-				<ScheduleRow
-					schedule={schedule({
-						id: "p2",
-						enabled: false,
-						pausedReason: "Paused: its repositories or notes changed",
-						lastTick: EVERY_TICK[14][0],
-					})}
-					canEdit
-				/>
-			</ListGrid>
-		),
+		id: "schedules-states",
+		title: "Schedules: every state a row can be in",
+		render: () => <SchedulesList list={STATES} canEdit />,
 	},
 	{
 		id: "schedules-many",
-		title: "Schedules: 15, one long name, every last result",
+		title: "Schedules: 15, one long name, with search",
 		render: () => (
-			<ListGrid label="Schedules">
-				{MANY_SCHEDULES.map((s) => (
-					<ScheduleRow key={s.id} schedule={s} canEdit />
-				))}
-			</ListGrid>
+			<SchedulesList list={MANY_SCHEDULES.map(ofSchedule)} canEdit />
 		),
 	},
 	{
-		id: "schedule-facts",
-		title: "Schedule page facts: Runs, When, Agent, If missed",
+		id: "schedule-sent",
+		title: "Schedule history: replies in one thread, and threads it started",
 		render: () => (
-			<div className="@container grid gap-3">
-				<Facts schedule={schedule({})} />
-				<Facts
-					schedule={schedule({
-						enabled: false,
-						missedPolicy: "skip",
-						subject: "none",
-						repositoryName: null,
-						model: null,
-					})}
-				/>
-			</div>
-		),
-	},
-	{
-		id: "schedule-latest-note",
-		title: "Schedule page: the last run failed, and ran late after sleep",
-		render: () => (
-			<div className="grid gap-3">
-				<LatestNote
-					tick={EVERY_TICK[5][0]}
-					schedule={schedule({})}
-					canEdit
-					onRun={noop}
-				/>
-				<LatestNote
-					tick={EVERY_TICK[8][0]}
-					schedule={schedule({})}
-					canEdit
-					onRun={noop}
-				/>
-			</div>
-		),
-	},
-	{
-		id: "schedule-header",
-		title: "Schedule page header: may edit, a run in flight, and view only",
-		render: () => (
-			<div className="grid gap-3">
-				<ScheduleHeader
-					name="Nightly dependency audit"
-					ctx={headerCtx(true)}
-					canEdit
-					running={false}
-				/>
-				<ScheduleHeader
-					name="A schedule whose name runs far past the width of the header row it sits in"
-					ctx={headerCtx(true)}
-					canEdit
-					running
-				/>
-				<ScheduleHeader
-					name="Nightly dependency audit"
-					ctx={headerCtx(false)}
-					canEdit={false}
-					running={false}
-				/>
-			</div>
-		),
-	},
-	{
-		id: "schedule-ticks",
-		title: "Schedule page runs: every slot outcome",
-		render: () => (
-			<div className="@container flex flex-col">
-				{EVERY_TICK.map(([t, info]) => (
-					<TickRow key={t.id} tick={t} info={info} />
-				))}
+			<div className="grid gap-6">
+				<SentDays messages={SENT} opened={false} />
+				<SentDays messages={SENT} opened />
 			</div>
 		),
 	},

@@ -7,7 +7,6 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { resetConfig } from "../../host/config/index.js";
-import { DISPATCH_CONCURRENCY_DEFAULT } from "@prismalens/wire";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { installFakeAgent, loadSession, releaseRun } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
 import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
@@ -165,19 +164,18 @@ async function queuedRun(title: string) {
 const names = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}-${i + 1}`);
 
 describe("runs at once (#1334 L10)", () => {
-	it("with default settings and 6 pending jobs, exactly 5 run at once, and a finished run lets the sixth start", async () => {
+	it("with nothing set, a sixth run and every later one starts at once", async () => {
+		await store({ harness: "claude-code" });
 		const l = await loop();
-		await l.queue(names("job", 6), "claude-code");
+		await l.queue(names("job", 12), "claude-code");
+		const app = pl.resolve<DispatchService>(DispatchService)!;
+		expect((await app.dispatchLimits()).total).toBe(Number.POSITIVE_INFINITY);
 
 		await l.dispatcher.tick();
-		await l.dispatcher.tick();
-		expect(l.started).toEqual(["job-1", "job-2", "job-3", "job-4", "job-5"]);
-		expect(l.dispatcher.running).toBe(5);
-		expect(await l.pending()).toBe(1);
 
-		l.finish("job-1");
-		await vi.waitFor(() => expect(l.started).toEqual(["job-1", "job-2", "job-3", "job-4", "job-5", "job-6"]));
-		expect(l.dispatcher.running).toBe(5);
+		expect(l.started).toEqual(names("job", 12));
+		expect(l.dispatcher.running).toBe(12);
+		expect(await l.pending()).toBe(0);
 		await l.dispatcher.stop();
 	});
 
@@ -194,7 +192,8 @@ describe("runs at once (#1334 L10)", () => {
 		expect(await stored()).toEqual({ total: 8, perAgent: { codex: 3 } });
 		await patch({ total: null });
 		expect(await stored()).toEqual({ perAgent: { codex: 3 } });
-		await expect(patch({ total: 101 })).rejects.toThrow(/→ 400/);
+		expect((await patch({ total: 500 })).concurrency).toEqual({ total: 500, perAgent: { codex: 3 } });
+		await patch({ total: null });
 		await expect(patch({ perAgent: { codex: 0 } })).rejects.toThrow(/→ 400/);
 		expect(await stored()).toEqual({ perAgent: { codex: 3 } });
 	});
@@ -369,6 +368,42 @@ describe("runs at once (#1334 L10)", () => {
 		}
 	}, 25_000);
 
+	it("a raised total starts the thread that waited behind it, while the first still runs", async () => {
+		const held = join(pl.workspace, "held-raise.json");
+		const turn = [{ waitForRelease: true }, ...loadSession("success").turns![0]!];
+		writeFileSync(held, JSON.stringify({ ...loadSession("codex"), turns: [turn] }));
+		installFakeAgent(join(pl.workspace, "harness-bin"), {
+			binaries: ["codex-acp", "codex"],
+			session: held,
+			stateDir: pl.fakeState,
+		});
+		await store({ harness: "codex", concurrency: { total: 1 } });
+		const prisma = await pl.prisma();
+		const app = pl.resolve<DispatchService>(DispatchService)!["dispatcher"];
+		const jobs = async (ids: string[]) => {
+			const rows = await prisma.job.findMany({ where: { threadId: { in: ids } }, select: { threadId: true, status: true } });
+			return ids.map((id) => rows.find((r) => r.threadId === id)?.status);
+		};
+		app.start();
+		try {
+			const first = await queuedRun("raise one");
+			await vi.waitFor(async () => expect(await jobs([first])).toEqual(["running"]), { timeout: 15_000, interval: 100 });
+			const second = await queuedRun("raise two");
+			await app.tick();
+			expect(await jobs([first, second])).toEqual(["running", "pending"]);
+
+			await store({ concurrency: { total: 2 } });
+
+			await vi.waitFor(async () => expect(await jobs([first, second])).toEqual(["running", "running"]), {
+				timeout: 15_000,
+				interval: 100,
+			});
+		} finally {
+			releaseRun("raise ", pl.fakeState);
+			await app.stop();
+		}
+	}, 40_000);
+
 	it("PRISMALENS_HARNESS decides every job's agent, whatever the job names", async () => {
 		await store({ concurrency: { perAgent: { "claude-code": 1 } } });
 		process.env.PRISMALENS_HARNESS = "claude-code";
@@ -451,7 +486,7 @@ describe("runs at once (#1334 L10)", () => {
 
 	it("a failed thread-agent read defers claims until the configured limits can be applied", async () => {
 		await store({ concurrency: { total: 2, perAgent: { codex: 1 } } });
-		const l = await loop(DISPATCH_CONCURRENCY_DEFAULT);
+		const l = await loop();
 		await l.queue(["codex-1", "codex-2"], "codex");
 		await l.queue(["claude-1", "claude-2"], "claude-code");
 		const thread = (await pl.prisma()).thread;
@@ -481,8 +516,7 @@ describe("runs at once (#1334 L10)", () => {
 	it("a pass whose harness settings cannot be read still starts only PRISMALENS_DISPATCH_CONCURRENCY jobs", async () => {
 		process.env.PRISMALENS_DISPATCH_CONCURRENCY = "2";
 		resetConfig();
-		// Production's fallback cap, so an unreadable pass behaves as the app's loop does.
-		const l = await loop(DISPATCH_CONCURRENCY_DEFAULT);
+		const l = await loop();
 		await l.queue(names("env", 5), "codex");
 		const unreadable = vi
 			.spyOn(pl.resolve<HarnessService>(HarnessService)!, "getSettings")
@@ -494,6 +528,24 @@ describe("runs at once (#1334 L10)", () => {
 
 		expect(read).toBeGreaterThan(0);
 		expect(l.started).toEqual(["env-1", "env-2"]);
+		await l.dispatcher.stop();
+	});
+
+	it("a pass that cannot read a set total waits instead of running without it", async () => {
+		await store({ concurrency: { total: 1 } });
+		const l = await loop();
+		await l.queue(names("kept", 3), "codex");
+		const unreadable = vi
+			.spyOn(pl.resolve<HarnessService>(HarnessService)!, "getSettings")
+			.mockRejectedValue(new Error("settings unreadable"));
+
+		await l.dispatcher.tick();
+		unreadable.mockRestore();
+		expect(l.started).toEqual([]);
+		expect(await l.pending()).toBe(3);
+
+		await l.dispatcher.tick();
+		expect(l.started).toEqual(["kept-1"]);
 		await l.dispatcher.stop();
 	});
 });

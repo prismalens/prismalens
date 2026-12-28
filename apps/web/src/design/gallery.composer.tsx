@@ -159,7 +159,7 @@ const FILES: ComposerInline[] = [
 			source: { threadId: THREAD, kind: "transcript" },
 			text: "The pool hit its cap at 10:02",
 		},
-		cut: true,
+		cut: false,
 	}),
 ];
 
@@ -221,7 +221,6 @@ function ChipLine({
 			value={{
 				files: GALLERY_FILES,
 				pasteAsText: noop,
-				pasteRefusal: () => null,
 			}}
 		>
 			<EditorContent editor={editor} />
@@ -1069,7 +1068,7 @@ export const composerGallery: GallerySection[] = [
 							remove: noop,
 							text: "Pasted text",
 							expand: noop,
-							facts: { is: { folded: true, overLimit: false } },
+							facts: { is: { folded: true } },
 						}}
 						open
 						align="start"

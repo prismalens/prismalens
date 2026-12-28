@@ -13,9 +13,7 @@ type ProjectContext = Extract<ThreadContext, { kind: "project" }>;
 const { removeSpy } = vi.hoisted(() => ({ removeSpy: vi.fn() }));
 
 vi.mock("@/lib/api/hooks/use-project-scripts", () => ({
-	useEditProjectScript: vi.fn(() => ({
-		mutateAsync: removeSpy,
-	})),
+	useRemoveProjectScript: () => removeSpy,
 }));
 
 vi.mock("./ScriptDialog", () => ({
@@ -304,14 +302,9 @@ describe("KindTab (#1024)", () => {
 			removeOpenBtn?.click();
 		});
 
-		const confirm = document.querySelector('[data-testid="script-remove"]');
-		expect(confirm?.textContent).toContain("Remove unit tests?");
-		await act(async () => {
-			document
-				.querySelector<HTMLButtonElement>('[data-testid="script-remove-ok"]')
-				?.click();
-		});
-
-		expect(removeSpy).toHaveBeenCalledWith({ op: "remove", scriptId: "s-1" });
+		expect(document.querySelector("[role=alertdialog]")).toBeNull();
+		expect(removeSpy.mock.calls).toEqual([
+			[{ id: "s-1", name: "unit tests", command: "pnpm test:unit" }],
+		]);
 	});
 });

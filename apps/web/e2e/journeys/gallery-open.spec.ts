@@ -13,6 +13,8 @@ import { type TextFault, textFaults } from "./text-faults";
 test("measures menu items while open and excludes them after the walk", async ({
 	page,
 }) => {
+	// It opens every state of the gallery: 114 s measured on a CI runner, more on a slow one.
+	test.setTimeout(240_000);
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await visit(page, "/_design", "design-gallery");
 	await galleryComplete(page);

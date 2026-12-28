@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it, vi } from "vitest";
+import { CronCreateInputSchema } from "@prismalens/wire";
 import { CronService } from "./cron.service.js";
 
 interface MemCronJob {
@@ -221,120 +222,41 @@ function harness(now: Date = new Date("2026-11-11T12:00:00.000Z")) {
 }
 
 describe("CronService (#1024 surface F)", () => {
-	it("refuses a schedule under 5 minutes and accepts one 30 minutes apart", async () => {
+	it("an agent's recurring job expires 30 days after it is made, or after the days in Settings", async () => {
 		const h = harness();
-		const tight = await h.svc.create(h.THREAD, {
-			schedule: "*/4 * * * *",
-			prompt: "Check deployment status",
-			recurring: true,
-		}, h.now);
-		expect(tight).toEqual({
-			error: "Times must be at least 5 minutes apart.",
-			code: "invalid_input",
-			next: "Pass five cron fields in the host's time zone, at least 5 minutes apart.",
-		});
-		const halfHour = await h.svc.create(h.THREAD, {
-			schedule: "*/30 * * * *",
-			prompt: "Check deployment status",
-			recurring: true,
-		}, h.now);
-		expect(halfHour).toMatchObject({ name: "Check deployment status" });
-		expect("id" in halfHour && halfHour.id).toBe("job-1");
-	});
-
-	it("refuses job 51 with limit_reached, and a recurring job expires 30 days after it is created", async () => {
-		const h = harness();
-		expect(await h.svc.limits()).toEqual({ jobs: 50, minGapMinutes: 5, expiresDays: 30 });
-		// 49 rows already stored: computing 50 schedules would overrun the small tier's second.
-		for (let i = 1; i <= 49; i++)
-			await h.prisma.cronJob.create({
-				data: {
-					threadId: h.THREAD,
-					name: `Task ${i}`,
-					schedule: "0 4 * * *",
-					prompt: `Task ${i}`,
-					recurring: true,
-					nextAt: h.now,
-					expiresAt: null,
-				},
-			});
-		const fiftieth = await h.svc.create(h.THREAD, {
-			schedule: "0 4 * * *",
-			prompt: "Task 50",
-			recurring: true,
-		}, h.now);
-		if (!("id" in fiftieth)) throw new Error(`job 50 was refused: ${fiftieth.error}`);
-		expect(h.jobs.get(fiftieth.id)?.expiresAt?.toISOString()).toBe(
-			new Date(h.now.getTime() + 30 * 24 * 60 * 60_000).toISOString(),
-		);
-		const fiftyFirst = await h.svc.create(h.THREAD, {
-			schedule: "0 10 * * *",
-			prompt: "Task 51",
-			recurring: true,
-		}, h.now);
-		expect(fiftyFirst).toEqual({
-			error: "This thread already has 50 schedules, its limit.",
-			code: "limit_reached",
-			next: "Delete one with `pl_cron_delete`.",
-		});
-		expect(h.jobs.size).toBe(50);
-	});
-
-	it("applies changed cron settings on the next create", async () => {
-		const h = harness();
-		const make = (schedule: string, prompt: string, recurring = true) =>
-			h.svc.create(h.THREAD, { schedule, prompt, recurring }, h.now);
 		const lived = (id: string) => h.jobs.get(id)?.expiresAt?.toISOString();
 		const after = (days: number) => new Date(h.now.getTime() + days * 24 * 60 * 60_000).toISOString();
-		const before = await make("*/5 * * * *", "Defaults");
-		if (!("id" in before)) throw new Error(`the first job was refused: ${before.error}`);
-		expect(lived(before.id)).toBe(after(30));
-
-		h.settings.value = JSON.stringify({
-			settleAfterDays: 7,
-			cron: { jobs: 3, minGapMinutes: 10, expiresDays: 2 },
-		});
-
-		expect(await make("*/5 * * * *", "Too close")).toEqual({
-			error: "Times must be at least 10 minutes apart.",
-			code: "invalid_input",
-			next: "Pass five cron fields in the host's time zone, at least 10 minutes apart.",
-		});
-		const kept = await make("0 4 * * *", "Kept");
-		if (!("id" in kept)) throw new Error(`the second job was refused: ${kept.error}`);
-		expect(lived(kept.id)).toBe(after(2));
-		expect(await make("0 5 * * *", "Third", false)).toMatchObject({ name: "Third" });
-		expect(await make("0 6 * * *", "Fourth")).toEqual({
-			error: "This thread already has 3 schedules, its limit.",
-			code: "limit_reached",
-			next: "Delete one with `pl_cron_delete`.",
-		});
+		const make = () => h.svc.create(h.THREAD, { schedule: "0 4 * * *", prompt: "Check", recurring: true }, h.now);
+		const first = await make();
+		h.settings.value = JSON.stringify({ settleAfterDays: 7, cron: { expiresDays: 2 } });
+		const second = await make();
+		if (!("id" in first && "id" in second)) throw new Error("A job was refused");
+		expect([lived(first.id), lived(second.id)]).toEqual([after(30), after(2)]);
 	});
 
-	it("refuses with disabled when last non-wake operator_message is 8 days old", async () => {
-		const t0 = new Date("2026-11-11T12:00:00.000Z");
-		const h = harness(t0);
-		const thread = h.threads.get(h.THREAD)!;
-		thread.createdAt = new Date(t0.getTime() - 10 * 24 * 60 * 60_000);
-		h.events.push({
-			threadId: h.THREAD,
-			seq: 1,
-			event: JSON.stringify({
-				kind: "operator_message",
-				ts: new Date(t0.getTime() - 8 * 24 * 60 * 60_000).toISOString(),
-			}),
-		});
+	it("takes a job that fires every minute", async () => {
+		const h = harness();
+		const made = await h.svc.create(h.THREAD, { schedule: "* * * * *", prompt: "Watch", recurring: true }, h.now);
+		expect(made).toEqual({ id: "job-1", name: "Watch", next: "2026-11-11T12:01:00.000Z" });
+	});
 
-		const res = await h.svc.create(
-			h.THREAD,
-			{ schedule: "0 14 * * *", prompt: "Status check", recurring: true },
-			t0,
-		);
-		expect(res).toEqual({
-			error: "The user has not written in this thread for 7 days.",
-			code: "disabled",
-			next: "Ask the user to keep this running.",
-		});
+	it("takes the 51st job, with a 200 character name and a 10,000 character prompt kept whole", async () => {
+		const h = harness();
+		for (let i = 1; i <= 50; i++)
+			await h.prisma.cronJob.create({
+				data: { threadId: h.THREAD, name: `Task ${i}`, schedule: "0 4 * * *", prompt: "p", recurring: true, nextAt: h.now, expiresAt: null },
+			});
+		const input = CronCreateInputSchema.parse({ schedule: "0 4 * * *", name: "n".repeat(200), prompt: "p".repeat(10_000) });
+		expect(await h.svc.create(h.THREAD, input, h.now)).toMatchObject({ id: "job-51" });
+		expect([h.jobs.get("job-51")?.name, h.jobs.get("job-51")?.prompt]).toEqual(["n".repeat(200), "p".repeat(10_000)]);
+	});
+
+	it("takes a job from an agent whose person last wrote 30 days ago", async () => {
+		const h = harness();
+		const thread = h.threads.get(h.THREAD)!;
+		thread.lastPersonMessageAt = new Date(h.now.getTime() - 30 * 24 * 60 * 60_000);
+		const made = await h.svc.create(h.THREAD, { schedule: "0 14 * * *", prompt: "Status", recurring: true }, h.now);
+		expect(made).toMatchObject({ id: "job-1", name: "Status" });
 	});
 
 	it("two jobs on the same schedule both become pending in one tick and ride one cron wake with units 2", async () => {

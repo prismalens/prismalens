@@ -443,19 +443,19 @@ export const CustomModelSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 const CustomModelsSchema = /* @__PURE__ */ lazySchema(() =>
-	z.array(z.union([ModelIdSchema, CustomModelSchema])).max(50),
+	z.array(z.union([ModelIdSchema, CustomModelSchema])),
 );
 const PathSchema = /* @__PURE__ */ lazySchema(() =>
 	z.string().trim().min(1).max(1024),
 );
 const ModelListSchema = /* @__PURE__ */ lazySchema(() =>
-	z.array(ModelIdSchema).max(500),
+	z.array(ModelIdSchema),
 );
 /** The one local ACP agent: a command and its arguments, no shell (#907). */
 export const LocalAgentSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		command: PathSchema,
-		args: z.array(z.string().max(1024)).max(32),
+		args: z.array(z.string()),
 	}),
 );
 export type LocalAgent = z.infer<typeof LocalAgentSchema>;
@@ -515,14 +515,8 @@ export const RefreshMinutesSchema = z.union([
 	z.literal(60),
 ]);
 
-/** Runs at once when nothing is set (#1334 L10); `PRISMALENS_DISPATCH_CONCURRENCY` wins over the setting. */
-export const DISPATCH_CONCURRENCY_DEFAULT = 5;
-export const DISPATCH_CONCURRENCY_RANGE = { min: 1, max: 100 } as const;
-const RunsAtOnceSchema = z
-	.number()
-	.int()
-	.min(DISPATCH_CONCURRENCY_RANGE.min)
-	.max(DISPATCH_CONCURRENCY_RANGE.max);
+/** A person's own number of runs at once; with none set there is no cap. `PRISMALENS_DISPATCH_CONCURRENCY` wins. */
+const RunsAtOnceSchema = z.number().int().min(1);
 /** Settings → Agents → Runs at once: a total, and a lower cap per agent where set. */
 export const DispatchConcurrencySchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -594,7 +588,7 @@ export const HarnessSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 		subagentConcurrency: SubagentLimitSchema.optional(),
 		/** When the user stops a turn: its running sub-agents stop too, or finish; absent is stop. */
 		subagentsOnStop: SubagentsOnStopSchema.optional(),
-		/** Runs at once, in total and per agent (#1334 L10); absent total is `DISPATCH_CONCURRENCY_DEFAULT`. */
+		/** Runs at once, in total and per agent (#1334 L10); absent total is no cap. */
 		concurrency: DispatchConcurrencySchema.optional(),
 		/** When the user edits a sent message: keep the agent's session up to it, or replay; absent is fork (#1193). */
 		rewindSession: z.enum(["fork", "replay"]).optional(),
@@ -616,7 +610,7 @@ export const UpdateHarnessSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 				.partialRecord(z.enum(HARNESS_IDS), ModelIdSchema.nullable())
 				.optional(),
 			/** Replaces the whole list. */
-			favourites: z.array(FavouriteModelSchema).max(100).optional(),
+			favourites: z.array(FavouriteModelSchema).optional(),
 			/** Merges per harness; `null` goes back to the harness's own default. */
 			efforts: z
 				.partialRecord(z.enum(HARNESS_IDS), EffortValueSchema.nullable())
@@ -656,7 +650,7 @@ export const UpdateHarnessSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 			env: z
 				.partialRecord(
 					z.enum(HARNESS_IDS),
-					z.record(EnvNameSchema, z.string().max(8192).nullable()),
+					z.record(EnvNameSchema, z.string().nullable()),
 				)
 				.optional(),
 			/** Each merges per agent; `false` takes it out. */

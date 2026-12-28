@@ -269,7 +269,13 @@ export function Palette({
 					testId: "thread-search-project",
 				}),
 			),
-		...(q || tab === "schedules" ? (schedules.data?.schedules ?? []) : [])
+		...(q || tab === "schedules"
+			? [
+					...(schedules.data?.schedules ?? []),
+					...(schedules.data?.inThreads ?? []).map((s) => s.job),
+				]
+			: []
+		)
 			.filter((s) => named(s.name))
 			.slice(0, 8)
 			.map(
@@ -426,7 +432,7 @@ export function Palette({
 				placeholder={
 					actionsFor
 						? `Actions for ${actionsFor.title ?? "thread"}`
-						: "Search threads, messages, triggers"
+						: "Search threads, messages, schedules"
 				}
 				data-testid="thread-search-input"
 			/>

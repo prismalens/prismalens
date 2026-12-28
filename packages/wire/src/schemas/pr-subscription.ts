@@ -97,7 +97,7 @@ export const PrSubscriptionSpecSchema = /* @__PURE__ */ lazySchema(() =>
 				.default([...PR_EVENT_GROUPS]),
 			filter: PrSubscriptionFilterSchema,
 			delivery: z.enum(PR_DELIVERY_MODES).default("wake"),
-			batchMinutes: z.number().int().min(2).max(120).optional(),
+			batchMinutes: z.number().int().min(1).optional(),
 			once: z.boolean().default(false),
 		})
 		.strict()

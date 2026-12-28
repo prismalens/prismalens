@@ -13,7 +13,7 @@ const built = (path) =>
 const { OutsideAdmission } = await built(
 	"transport/tool-clients/outside-admission.service.js",
 );
-const { PrismaService } = await built("store/prisma/prisma.service.js");
+const { prisma } = await built("store/index.js");
 const { AdmissionService } = await built(
 	"bootstrap/lifecycle/admission.service.js",
 );
@@ -21,13 +21,14 @@ const { AdmissionService } = await built(
 let app;
 const create = NestFactory.createApplicationContext.bind(NestFactory);
 NestFactory.createApplicationContext = async (...args) => {
-	app = await create(...args);
+	// Before the modules start, as their boot reads the switch.
 	const key = "preview.connected-apps";
-	await app.get(PrismaService).setting.upsert({
+	await prisma.setting.upsert({
 		where: { key },
 		create: { key, value: "true", type: "boolean", category: "previews" },
 		update: { value: "true" },
 	});
+	app = await create(...args);
 	return app;
 };
 

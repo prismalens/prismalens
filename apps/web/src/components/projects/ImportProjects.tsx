@@ -711,9 +711,6 @@ function Notes({ data }: { data: ProjectImportScan }) {
 		...(data.dropped.notInTime
 			? [`${data.dropped.notInTime} not checked in time`]
 			: []),
-		...(data.dropped.overLimit
-			? [`${data.dropped.overLimit} older not shown`]
-			: []),
 	];
 	return (
 		<ul

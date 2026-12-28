@@ -167,7 +167,7 @@ describe("Fire history", () => {
 		return Array.from({ length: count }, (_, i) => at(i).toISOString());
 	}
 
-	it("keeps the last 100 of a job and pages them once each, newest first", async () => {
+	it("keeps every fire of a job past 100 and pages them once each, newest first", async () => {
 		const id = await kit.finished();
 		const due = new Date(Date.now() - 1000);
 		const job = await kit.job(id, "full", { nextAt: due });
@@ -186,8 +186,8 @@ describe("Fire history", () => {
 			cursor = page.nextCursor;
 		} while (cursor && pages.length < 5);
 
-		expect(pages.map((p) => p.fires.length)).toEqual([40, 40, 20]);
-		expect(pages.flatMap((p) => p.fires.map((f) => f.dueAt))).toEqual([due.toISOString(), ...times.slice(1).reverse()]);
+		expect(pages.map((p) => p.fires.length)).toEqual([40, 40, 21]);
+		expect(pages.flatMap((p) => p.fires.map((f) => f.dueAt))).toEqual([due.toISOString(), ...times.reverse()]);
 		expect((await kit.fires(id, other.id)).length).toBe(1);
 	});
 

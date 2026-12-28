@@ -253,18 +253,20 @@ describe("a message already handed over", () => {
 		expect([status, code]).toEqual([409, "ALREADY_DELIVERED"]);
 	});
 
-	it("the 21st waiting message is refused in words", async () => {
+	it("takes a 21st waiting message and sends the line in the order stored", async () => {
 		const t = await held();
 		// Stored through the service: twenty requests in a row would meet the rate limit first.
 		const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
 		const dispatch = pl.resolve<InstanceType<typeof DispatchService>>(DispatchService) as InstanceType<typeof DispatchService>;
-		for (let n = 1; n <= 20; n++) await dispatch.sendMessage(t.id, { text: `number ${n}`, origin: { kind: "person" } }, "queue");
+		const keys = Array.from({ length: 21 }, () => word());
+		for (const key of keys.slice(0, 20))
+			await dispatch.sendMessage(t.id, { text: `number ${key}`, origin: { kind: "person" } }, "queue");
 
-		const [status, , message] = await answered("POST", `${threadPath(t.id)}/messages`, { text: "one more", mode: "queue" });
+		await say(t.id, `number ${keys[20]}`);
 
-		expect([status, message]).toEqual([409, "20 messages already wait in this thread"]);
-		expect(await waiting(t.id)).toHaveLength(20);
-		await stop(t.id);
+		expect(await waiting(t.id)).toEqual(keys.map((k) => `number ${k}`));
+		release(t.key, ...keys);
+		await gets(keys, keys.map((k) => [k]));
 	});
 });
 

@@ -7,7 +7,7 @@
           - button "Running git log -n 5 -- db/"
           - 'button /1 failed: psql: error: connection refused \(\d+\)\. Show it/'
           - text: /5 steps done \d+[hmsp]+ [\d,.]+[bkmBKM]+/
-    - listitem: /Retry 3\/5 · Rate limited · tried \d+:\d+/
+    - listitem: /Retry 3 · Rate limited · tried \d+:\d+/
 - list:
   - listitem:
     - button "Read db/schema.sql"
@@ -22,4 +22,4 @@
       - img "Running"
       - text: ""
 - list:
-  - listitem: /Retry 4\/5 · went through at \d+:\d+/
+  - listitem: /Retry 4 · went through at \d+:\d+/

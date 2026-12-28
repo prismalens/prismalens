@@ -42,6 +42,7 @@ import {
 	keptWorkspaces,
 	type RecordedRemoval,
 	readKept,
+	removalsReported,
 	removeKeptWorkspace,
 	runIdOf,
 	setRunWorkspaceSource,
@@ -162,6 +163,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 					]),
 				),
 			settled: () => this.settled(),
+			signal: this.quitting.signal,
 		});
 		this.timer = clock.setInterval(() => void this.sweep(), HOUR_MS);
 		this.timer.unref();
@@ -171,6 +173,8 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	async onModuleDestroy(): Promise<void> {
 		if (this.timer) clock.clearInterval(this.timer);
 		this.quitting.abort();
+		// The aborted scripts' process trees are gone once their removals settle.
+		await removalsReported();
 		await this.retaining;
 		await this.writing;
 	}
