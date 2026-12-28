@@ -108,6 +108,21 @@ const waiting = async (id: string) => {
 const queue = (id: string, text: string) =>
 	pl.api(`${threadPath(id)}/messages`, { method: "POST", body: { text, mode: "queue" } });
 
+/** What the page's Stop button is shown for. */
+const shown = async (id: string) =>
+	(await pl.api<{ rootRequestId: string | null }>(threadPath(id))).rootRequestId;
+/** The button pressed for `rootRequestId`, whatever runs by now. */
+async function press(id: string, rootRequestId: string | null) {
+	const res = await pl.fetchAs("POST", `${threadPath(id)}/cancel`, { rootRequestId });
+	const { message, data } = (await res.json()) as { message?: string; data?: unknown };
+	return { status: res.status, message, data };
+}
+const finished = (disposition: string) => ({
+	status: 409,
+	message: "That message has already finished.",
+	data: { disposition },
+});
+
 /** A thread tool's Stop of `child`, held between being allowed and landing until `meanwhile` is over. */
 async function lateStop(child: string, meanwhile: () => Promise<unknown>) {
 	const me = await thread("Caller", { status: "running" });
@@ -258,5 +273,93 @@ describe("Stop and the next message", () => {
 		await over(id, "completed");
 		expect(prompts(next)).toHaveLength(1);
 		expect(cancelled(key)).toBe(false);
+	});
+});
+
+describe("The Stop button names the message it was shown for", () => {
+	it("Given a queued message starts before a late press lands, Then the press answers already finished, the new message keeps running and its own Stop is there and works", async () => {
+		const key = word();
+		const next = word();
+		const id = await start("stop-retry-next", key);
+		await prompted(key, 2);
+		await queue(id, `Then the next ${next}`);
+		const first = await shown(id);
+		release(key);
+		await prompted(next, 1);
+
+		expect(await press(id, first)).toEqual(finished("superseded"));
+
+		expect((await row(id)).status).toBe("running");
+		expect((await row(id)).stopRequestedAt).toBeNull();
+		expect(await waiting(id)).toEqual({ cause: null, texts: [] });
+		expect(cancelled(next)).toBe(false);
+		const second = await shown(id);
+		expect(second).toBe((await job(id)).root);
+		expect(second).not.toBe(first);
+
+		expect((await press(id, second)).status).toBe(200);
+		await over(id, "cancelled");
+		expect(cancelled(next)).toBe(true);
+	});
+
+	it("Given the button of try 1, When it is pressed during the retry, Then the retry is stopped: it is the same message", async () => {
+		const key = word();
+		const id = await start("stop-retry", key);
+		await prompted(key, 1);
+		const first = await shown(id);
+		release(key);
+		await prompted(key, 2);
+
+		expect((await press(id, first)).status).toBe(200);
+
+		await over(id, "cancelled");
+		expect(tries(key)).toEqual([false, true]);
+		expect(cancelled(key)).toBe(true);
+	});
+
+	it("Given the agent exited and PrismaLens took the message up again, When the button from before is pressed, Then it stops that message", async () => {
+		const key = word();
+		const id = await start("exit-then-hold", key);
+		await prompted(key, 1);
+		const first = await shown(id);
+		const turn = (await job(id)).payload;
+		release(key);
+		await prompted(key, 2);
+		expect((await job(id)).payload).not.toBe(turn);
+
+		expect((await press(id, first)).status).toBe(200);
+
+		await over(id, "cancelled");
+		expect(prompts(key)).toHaveLength(2);
+		expect(jsonl<{ sessionId: string }>("cancels.jsonl").map((c) => c.sessionId)).toContain(prompts(key)[1]?.sessionId);
+	});
+
+	it("Given the message ended and nothing runs, When its button is pressed, Then it answers already finished and the thread stays completed", async () => {
+		const key = word();
+		const id = await start("stop-retry-next", key);
+		await prompted(key, 2);
+		const first = await shown(id);
+		release(key);
+		await over(id, "completed");
+
+		expect(await press(id, first)).toEqual(finished("settled"));
+
+		expect((await row(id)).status).toBe("completed");
+		expect(await shown(id)).toBeNull();
+	});
+
+	it("Given a Stop that names no message, When a later message runs, Then it stops that one", async () => {
+		const key = word();
+		const next = word();
+		const id = await start("stop-retry-next", key);
+		await prompted(key, 2);
+		await queue(id, `Then the next ${next}`);
+		release(key);
+		await prompted(next, 1);
+
+		await stop(id);
+
+		await over(id, "cancelled");
+		expect(cancelled(next)).toBe(true);
 	});
 });
