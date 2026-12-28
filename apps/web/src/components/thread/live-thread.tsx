@@ -5,6 +5,7 @@ import {
 	type CanonicalEvent,
 	HOST_STOPS,
 	type PendingAsk,
+	type StoppedBy,
 	type ThreadState,
 } from "@prismalens/wire";
 import {
@@ -28,6 +29,7 @@ import {
 	useThreadRun,
 } from "@/components/thread/useThreadRun";
 import { useOpenThreadAsks } from "@/lib/api/hooks/use-open-thread-asks";
+import { useThreadStatuses } from "@/lib/api/hooks/use-threads-orpc";
 import { formatClock } from "@/lib/format-time";
 import { useHost } from "@/lib/host/session";
 import { type ReadingPlace, threadView } from "@/lib/reading-place";
@@ -82,7 +84,8 @@ export function LiveThreadProvider({
 		return { linked, saved: linked ? null : threadView(host, id).place };
 	});
 	const run = useThreadRun(id, { windowed: landing });
-	const items = useItems(run);
+	const statuses = useThreadStatuses([id]);
+	const items = useItems(run, statuses.data?.statuses[id]?.stoppedBy);
 	const page = usePageOf(id, run, items);
 	const { events } = run;
 	const windowed = !!run.window;
@@ -100,7 +103,7 @@ export function LiveThreadProvider({
 	);
 }
 
-function useItems(run: LiveThreadRun) {
+function useItems(run: LiveThreadRun, stoppedBy: StoppedBy | undefined) {
 	const { harnesses } = useAgentChoice();
 	const inv = run.thread;
 	const win = run.window;
@@ -128,6 +131,7 @@ function useItems(run: LiveThreadRun) {
 							status: inv.status,
 							live: run.isActive,
 							stopRequested: run.stopRequested,
+							...(stoppedBy ? { stoppedBy } : {}),
 							error: inv.error,
 							startedAt: inv.startedAt,
 							completedAt: inv.completedAt,
@@ -144,6 +148,7 @@ function useItems(run: LiveThreadRun) {
 			run.pending,
 			run.isActive,
 			run.stopRequested,
+			stoppedBy,
 			win?.context,
 			win?.hasAfter,
 			inv,
