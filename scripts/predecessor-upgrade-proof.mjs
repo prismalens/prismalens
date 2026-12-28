@@ -11,8 +11,11 @@
  *   npm          npm's 0.5.11: its `pl upgrade` puts itself back; the install by hand is refused.
  *   self-update  (Linux) the installer's 0.5.11: its `pl upgrade` succeeds without a service.
  *   service      (Linux, a throwaway CI account) 0.5.11 judges the trial and rolls it back.
+ *   custom       a 0.6 home in PRISMALENS_HOME, updated by the steps in the activation design,
+ *                beside a 0.5 home in the default place. Needs `pnpm build` in this checkout.
  */
 import { spawn } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
 import {
 	chmodSync,
 	copyFileSync,
@@ -29,7 +32,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { spawnSync } from "cross-spawn";
 import {
@@ -492,10 +495,228 @@ async function serviceFlow(mirror) {
 	}
 }
 
+// ---------------------------------------------------------------------------
+// The custom home
+// ---------------------------------------------------------------------------
+
+const SCHEMA = join(ROOT, "packages/@prismalens/database/prisma/sqlite/schema");
+const fromRoot = (path) => import(pathToFileURL(join(ROOT, path)).href);
+
+/** A 0.6 home as the combined build left it: its migrations, made-up work and keys. */
+async function combinedHome(home, folder) {
+	const names = Object.keys(
+		JSON.parse(
+			readFileSync(
+				join(
+					ROOT,
+					"apps/runtime/test/scenarios/fixtures/combined-build-migrations.json",
+				),
+				"utf8",
+			),
+		),
+	);
+	const migrationsDir = join(work, "combined-migrations");
+	for (const name of names)
+		cpSync(join(SCHEMA, name), join(migrationsDir, name), { recursive: true });
+	for (const d of [join(home, "data"), join(home, "secrets"), folder])
+		mkdirSync(d, { recursive: true });
+	writeFileSync(
+		join(home, "home.json"),
+		JSON.stringify({
+			format: 1,
+			instanceId: randomUUID(),
+			port: 6773,
+			createdBy: "combined-build",
+			createdAt: new Date().toISOString(),
+		}),
+	);
+	writeFileSync(
+		join(home, "secrets", "encryption.key"),
+		randomBytes(32).toString("hex"),
+		{ mode: 0o600 },
+	);
+	const databaseFile = join(home, "data", "prismalens.db");
+	const { runMigrations } = await fromRoot(
+		"apps/runtime/dist/src/store/migrator/runner.js",
+	);
+	await runMigrations({ databaseFile, migrationsDir });
+	const { fillHome } = await fromRoot(
+		"apps/runtime/test/scenarios/support/used-home.ts",
+	);
+	const db = new DatabaseSync(databaseFile);
+	try {
+		fillHome(db, folder);
+	} finally {
+		db.close();
+	}
+	return names.length;
+}
+
+/** The person's own words and choices; a serving app may stamp other columns. */
+const THEIRS = {
+	settings:
+		"SELECT key, value FROM settings WHERE key LIKE 'made-up.%' ORDER BY key",
+	projects:
+		"SELECT id, fullName, url, removedAt FROM repositories ORDER BY id",
+	threads:
+		"SELECT id, title, status, parentId, repositoryId, groupId, pinnedAt, settledAt FROM threads ORDER BY id",
+	events: "SELECT id, threadId, seq, event FROM thread_events ORDER BY id",
+	messages:
+		"SELECT id, fromId, toId, text, state FROM thread_messages ORDER BY id",
+	sent: "SELECT id, threadId, text, state FROM queue_items ORDER BY id",
+	schedules:
+		"SELECT id, name, repositoryId, brief, recurrence, enabled FROM schedules ORDER BY id",
+};
+
+function theirs(home) {
+	const copy = mkdtempSync(join(work, "read-"));
+	const data = join(home, "data");
+	for (const f of readdirSync(data))
+		if (/^prismalens\.db(-wal|-shm)?$/.test(f))
+			copyFileSync(join(data, f), join(copy, f));
+	const db = new DatabaseSync(join(copy, "prismalens.db"));
+	try {
+		const read = (sql) =>
+			db
+				.prepare(sql)
+				.all()
+				.map((r) => ({ ...r }));
+		return {
+			rows: Object.fromEntries(
+				Object.entries(THEIRS).map(([k, sql]) => [k, read(sql)]),
+			),
+			migrations: read("SELECT count(*) AS n FROM _prisma_migrations")[0].n,
+		};
+	} finally {
+		db.close();
+	}
+}
+
+/** The activation design's check of the backup, run by the old version's own node. */
+const CHECK =
+	"const {DatabaseSync}=require('node:sqlite');const d=new DatabaseSync(process.argv[1]);for(const q of ['PRAGMA integrity_check','SELECT count(*) AS threads FROM threads','SELECT count(*) AS migrations FROM _prisma_migrations'])console.log(d.prepare(q).get())";
+
+async function customFlow(mirror) {
+	const p = person("custom");
+	await legacyHome(p.defaultHome);
+	installOld(p.env);
+	const install = WIN
+		? join(p.env.LOCALAPPDATA, "prismalens")
+		: join(p.env.XDG_DATA_HOME, "prismalens");
+	const pl = wrapperPl(
+		WIN ? join(install, "bin") : join(p.home, ".local", "bin"),
+	);
+	equal(version(pl, p.env), OLD, "the installed predecessor");
+	const untouched = inventory(p.defaultHome);
+
+	const home = join(p.dir, "my data", "PrismaLens home");
+	const backup = join(p.dir, "PrismaLens before 0.6.0");
+	const migrations = await combinedHome(home, join(p.dir, "made up project"));
+	const seeded = theirs(home);
+	equal(
+		Object.values(seeded.rows).map((r) => r.length),
+		[2, 2, 2, 3, 1, 1, 1],
+		"made-up rows",
+	);
+	const env = { ...p.env, PRISMALENS_HOME: home };
+
+	// 1. Stopped.
+	check(
+		!existsSync(join(home, "run", "prismalens.lock")),
+		"the home is in use",
+	);
+	// 2. Back up the whole home.
+	if (WIN) {
+		const r = sh(
+			"robocopy",
+			[home, backup, "/E", "/XJ", "/R:1", "/W:1"],
+			env,
+		);
+		check(r.code < 8, `robocopy exited ${r.code}: ${tail(r.out)}`);
+	} else cpSync(home, backup, { recursive: true });
+	// 3. Check the backup on a second copy of its database.
+	const second = mkdtempSync(join(p.dir, "pl-check-"));
+	for (const f of readdirSync(join(backup, "data")))
+		if (f.startsWith("prismalens.db"))
+			copyFileSync(join(backup, "data", f), join(second, f));
+	const node = join(
+		install,
+		"runtime",
+		OLD,
+		"node",
+		...(WIN ? ["node.exe"] : ["bin", "node"]),
+	);
+	const checked = must(
+		node,
+		["-e", CHECK, join(second, "prismalens.db")],
+		env,
+	);
+	says(checked, "integrity_check: 'ok'");
+	says(checked, "threads: 2 ");
+	says(checked, `migrations: ${migrations} `);
+	check(existsSync(join(backup, "home.json")), "no home.json in the backup");
+	check(
+		existsSync(join(backup, "secrets", "encryption.key")),
+		"no key in the backup",
+	);
+	// 4. Install, still stopped. prismalens.io serves this checkout's script on release day.
+	const installEnv = { ...env, PRISMALENS_RELEASE_BASE_URL: mirror.baseUrl };
+	const out = WIN
+		? must(
+				"powershell",
+				[
+					"-NoProfile",
+					"-ExecutionPolicy",
+					"Bypass",
+					"-File",
+					join(ROOT, "scripts/install/install.ps1"),
+					"-Version",
+					NEW,
+				],
+				installEnv,
+			)
+		: must(
+				"sh",
+				[join(ROOT, "scripts/install/install.sh"), "--version", NEW],
+				installEnv,
+			);
+	console.log(out);
+	check(existsSync(join(install, "runtime", OLD)), `${OLD}'s runtime is gone`);
+	equal(theirs(home), seeded, "the custom home after the install");
+	// 5. Start once in a terminal.
+	equal(version(pl, env), NEW, "pl --version");
+	const server = await up(pl, env, 3204);
+	check(server.code === null, `pl up exited ${server.code}: ${server.out}`);
+	try {
+		equal((await server.instance()).version, NEW, "the running version");
+	} finally {
+		await server.stop();
+	}
+	const after = theirs(home);
+	equal(after.rows, seeded.rows, "the made-up rows");
+	equal(
+		after.migrations,
+		readdirSync(SCHEMA, { withFileTypes: true }).filter((e) => e.isDirectory())
+			.length,
+		"migrations applied",
+	);
+	check(existsSync(join(home, "logs")), "no logs in the custom home");
+	equal(inventory(p.defaultHome), untouched, "the default 0.5 home");
+	equal(
+		readdirSync(p.home).filter((n) => n.startsWith(".prismalens")),
+		[".prismalens"],
+		"homes beside the default",
+	);
+	ok(
+		`custom: ${NEW} runs on ${home} with every row, and the 0.5 home is byte for byte as it was`,
+	);
+}
+
 const FLOWS = {
 	npm: npmFlow,
 	"self-update": selfUpdateFlow,
 	service: serviceFlow,
+	custom: customFlow,
 };
 
 const [dir, ...flows] = process.argv.slice(2);
