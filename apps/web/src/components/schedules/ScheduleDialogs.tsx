@@ -30,7 +30,11 @@ export function ScheduleDialogs({
 				open
 				onOpenChange={onOpenChange}
 				title={`Delete ${s.name}?`}
-				description="The messages it sent stay in the thread. It sends no more."
+				description={
+					s.thread
+						? "The messages it sent stay in the thread. It sends no more."
+						: "It sends no more."
+				}
 				confirmLabel="Delete"
 				onConfirm={async () => {
 					await remove();

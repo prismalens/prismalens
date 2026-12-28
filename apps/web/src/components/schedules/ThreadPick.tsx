@@ -48,21 +48,33 @@ export function ThreadPick({
 	fault,
 	faultId,
 	icons,
+	link,
 }: {
 	/** The picked thread's row; absent while it loads or none is picked. */
 	value: { id: string; row?: ThreadRow } | null;
 	onPick: (t: ThreadRow) => void;
-	/** Leaves for "a new thread each time". */
-	onNew: () => void;
+	/** Leaves for "a new thread each time"; absent where that is not offered. */
+	onNew?: () => void;
 	fault?: string;
 	faultId: string;
+	/** Reads as a link in a sentence, with these classes, and not as a picker. */
+	link?: string;
 	icons: ReadonlyMap<string, string | null | undefined>;
 }) {
 	const [open, setOpen] = useState(false);
 	const phone = useMediaQuery(PHONE);
 	const { statusFor } = useThreadAskState();
 	const row = value?.row;
-	const trigger = (
+	const trigger = link ? (
+		<Press
+			type="button"
+			className={link}
+			onClick={phone ? () => setOpen(true) : undefined}
+			data-testid="schedule-thread"
+		>
+			Pick a thread
+		</Press>
+	) : (
 		<Press
 			type="button"
 			aria-label={row ? `Thread: ${titleOf(row)}` : "Pick a thread"}
@@ -95,10 +107,13 @@ export function ThreadPick({
 				onPick(t);
 				setOpen(false);
 			}}
-			onNew={() => {
-				setOpen(false);
-				onNew();
-			}}
+			onNew={
+				onNew &&
+				(() => {
+					setOpen(false);
+					onNew();
+				})
+			}
 		/>
 	);
 	if (phone)
@@ -152,7 +167,7 @@ function ThreadList({
 }: {
 	picked: string | null;
 	onPick: (t: ThreadRow) => void;
-	onNew: () => void;
+	onNew?: () => void;
 	icons: ReadonlyMap<string, string | null | undefined>;
 }) {
 	const [query, setQuery] = useState("");
@@ -195,9 +210,11 @@ function ThreadList({
 							Clear search
 						</Button>
 					)}
-					<Button variant="text" onClick={onNew}>
-						Use a new thread each time
-					</Button>
+					{onNew && (
+						<Button variant="text" onClick={onNew}>
+							Use a new thread each time
+						</Button>
+					)}
 				</div>
 			</div>
 		);

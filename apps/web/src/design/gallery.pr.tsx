@@ -184,6 +184,7 @@ const schedule = (p: Partial<Schedule>): Schedule => ({
 	shape: "interval",
 	enabled: true,
 	pausedReason: null,
+	fault: null,
 	nextRunAt: at(80),
 	lastTick: {
 		id: "k1",

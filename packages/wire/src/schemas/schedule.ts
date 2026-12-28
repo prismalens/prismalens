@@ -9,6 +9,7 @@ import { HARNESS_IDS } from "../config/harness.js";
 import { lazySchema } from "../lazy-schema.js";
 import { AgentInstanceIdSchema } from "./agent-instance.js";
 import { DateStringSchema } from "./common.js";
+import { dayHasZone, historyQuery } from "./history.js";
 import { AccessLevelSchema } from "./settings.js";
 
 export const RecurrenceSchema = /* @__PURE__ */ lazySchema(() =>
@@ -47,6 +48,7 @@ export const TICK_OUTCOMES = [
 	"skipped_overlap",
 	"skipped_agent_not_ready",
 	"skipped_bindings_changed",
+	"skipped_folder_missing",
 	"missed_asleep",
 	"missed_off",
 	"missed_late",
@@ -141,6 +143,12 @@ export const ScheduleWaitSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type ScheduleWait = z.infer<typeof ScheduleWaitSchema>;
 
+/** Why a schedule can't send though its switch is on: the schedule's own, never its thread's. */
+export const ScheduleFaultSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ kind: z.enum(["folder_missing", "thread_gone"]) }),
+);
+export type ScheduleFault = z.infer<typeof ScheduleFaultSchema>;
+
 export const ScheduleSchema = /* @__PURE__ */ lazySchema(() =>
 	ScheduleInputSchema.extend({
 		id: z.string(),
@@ -153,6 +161,7 @@ export const ScheduleSchema = /* @__PURE__ */ lazySchema(() =>
 		shape: RecurrenceShapeSchema,
 		enabled: z.boolean(),
 		pausedReason: z.string().nullable(),
+		fault: ScheduleFaultSchema.nullable(),
 		nextRunAt: DateStringSchema.nullable(),
 		lastTick: ScheduleTickSchema.nullable(),
 		/** The run still going, if any; a tick due meanwhile is skipped. */
@@ -188,6 +197,13 @@ export const ScheduleDetailQuerySchema = /* @__PURE__ */ lazySchema(() =>
 		id: z.string(),
 		cursor: z.string().optional(),
 		limit: z.coerce.number().int().min(1).max(100).default(30),
+	}),
+);
+
+/** `GET /schedules/{id}/messages`. */
+export const ListScheduleMessagesSchema = /* @__PURE__ */ lazySchema(() =>
+	ScheduleDetailQuerySchema.extend(historyQuery()).refine(dayHasZone, {
+		message: "A day needs its time zone.",
 	}),
 );
 

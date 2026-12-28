@@ -11,16 +11,19 @@ import { fact } from "@/components/kit/fact";
 import { ContextMenu } from "@/components/kit/Menu";
 import { surfaceEntries } from "@/components/kit/registry";
 import { Text } from "@/components/kit/Text";
+import { FindFolder } from "@/components/projects/ProjectList";
 import { Hint } from "@/components/shared/Hint";
 import { Press } from "@/components/shared/Press";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { useAllRepositories } from "@/lib/api/hooks";
 import { useHarnesses } from "@/lib/api/hooks/use-settings-orpc";
 import { useRead } from "@/lib/api/read";
 import { cn } from "@/lib/utils";
 import { shortProject } from "./ProjectName";
 import { whenText } from "./schedule-time";
 import type { Scheduled } from "./scheduled";
+import { ThreadPick } from "./ThreadPick";
 import { useScheduleActs } from "./use-schedule-acts";
 
 const LINK = "min-h-0! font-medium text-accent hover:underline";
@@ -225,12 +228,22 @@ export function ScheduleNote({
 	if (s.state === "stuck")
 		return (
 			<Line mark={<TriangleAlert aria-hidden className="text-warn" />}>
-				Can't send. {s.stuck}{" "}
-				{canEdit && (
-					<Press type="button" className={LINK} onClick={onEdit}>
-						Edit
-					</Press>
-				)}
+				{s.fault ? "Can't send: " : "Can't send. "}
+				{s.stuck}{" "}
+				{canEdit &&
+					(s.fault === "folder_missing" && s.project.id ? (
+						<FindFolder
+							id={s.project.id}
+							name={shortProject(s.project.name ?? "")}
+							link={LINK}
+						/>
+					) : s.fault === "thread_gone" && !s.past ? (
+						<PickThread s={s} />
+					) : (
+						<Press type="button" className={LINK} onClick={onEdit}>
+							Edit
+						</Press>
+					))}
 			</Line>
 		);
 	if (s.state === "held")
@@ -257,6 +270,22 @@ export function ScheduleNote({
 			</Line>
 		);
 	return null;
+}
+
+/** Puts a schedule whose thread was deleted on the one picked. */
+function PickThread({ s }: { s: Scheduled }) {
+	const acts = useScheduleActs(s);
+	const projects = useAllRepositories();
+	const icons = new Map(projects.data?.data.map((p) => [p.id, p.iconUrl]));
+	return (
+		<ThreadPick
+			value={null}
+			link={LINK}
+			onPick={(t) => acts.move(t.id)}
+			faultId={`schedule-pick-${s.id}`}
+			icons={icons}
+		/>
+	);
 }
 
 function Line({ mark, children }: { mark?: ReactNode; children: ReactNode }) {

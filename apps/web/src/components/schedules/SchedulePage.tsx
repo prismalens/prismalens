@@ -73,7 +73,7 @@ export function SchedulePage({
 				busy: acts.busy || stuck,
 				page: true,
 				over: s.state === "sent",
-				inThread: s.thread !== null,
+				inThread: s.of.kind === "thread",
 			},
 		},
 	};
@@ -154,9 +154,12 @@ export function SchedulePage({
 					<ScheduleNote s={s} canEdit={canEdit} onEdit={ctx.edit} />
 					<Facts s={s} />
 				</div>
-				<SettingGroup title="History" className="mt-0!">
-					<SentHistory id={s.id} threadId={s.thread?.id ?? null} />
-				</SettingGroup>
+				{/* A deleted thread's messages went with it. */}
+				{(s.of.kind === "new" || s.thread) && (
+					<SettingGroup title="History" className="mt-0!">
+						<SentHistory id={s.id} threadId={s.thread?.id ?? null} />
+					</SettingGroup>
+				)}
 			</div>
 			{asked && (
 				<ScheduleDialogs

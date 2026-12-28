@@ -49,10 +49,15 @@ const message = (threadId: string, over: object = {}) => ({
 	reply: null,
 	...over,
 });
-const page = (messages: object[], nextCursor: string | null = null) => ({
-	messages,
-	nextCursor,
-});
+const page = (
+	messages: object[],
+	nextCursor: string | null = null,
+	older: {
+		total: number;
+		days: { day: string; count: number }[];
+	} | null = null,
+) => ({ messages, nextCursor, older });
+const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** Draws the history on a fake API that records what each read asks. */
 async function show(threadId: string | null, answer: (n: number) => object) {
@@ -94,10 +99,10 @@ const settled = (check: () => void) => waitForUi(check);
 
 describe("the messages a schedule sent", () => {
 	it.each([
-		["that starts new threads", null, { id: "s1", limit: "10" }],
-		["in a thread", "t1", { id: "t1", jobId: "j1", limit: "10" }],
+		["that starts new threads", null, { id: "s1", limit: "10", tz }],
+		["in a thread", "t1", { id: "t1", jobId: "j1", limit: "10", tz }],
 	])(
-		"of a schedule %s are read ten at a time from its own list",
+		"of a schedule %s are read ten at a time from its own list, in the viewer's zone",
 		async (_, threadId, first) => {
 			const app = await show(threadId, () => page([message("t1")]));
 			await settled(() => expect(q("schedule-sent")).not.toBeNull());
@@ -108,27 +113,69 @@ describe("the messages a schedule sent", () => {
 		},
 	);
 
+	const long = page([message("a", { reply: "New" })], "c1", {
+		total: 23,
+		days: [
+			{ day: "2026-11-04", count: 2 },
+			{ day: "2026-11-02", count: 21 },
+		],
+	});
+
+	it("say what is left of a day and each older day in one line with its count", async () => {
+		await show(null, () => long);
+		await settled(() => expect(q("schedule-sent")).not.toBeNull());
+		expect(
+			Array.from(document.querySelectorAll("section"), (s) => [
+				s.querySelector("h3")?.textContent,
+				s.querySelector('[data-testid="schedule-sent-rest"]')?.textContent,
+			]),
+		).toEqual([
+			["Today", "2 earlier"],
+			["Mon 2 Nov", "21 messages"],
+		]);
+	});
+
 	it.each([
-		["that starts new threads", null, { id: "s1", limit: "10" }],
-		["in a thread", "t1", { id: "t1", jobId: "j1", limit: "10" }],
-	])(
-		"Show older of a schedule %s asks with the next cursor, adds the rows and then goes",
-		async (_, threadId, first) => {
-			const app = await show(threadId, (n) =>
-				n === 1
-					? page([message("a", { reply: "First" })], "c1")
-					: page([
-							message("b", { reply: "Second", at: at(2026, 11, 3, 8, 0) }),
-						]),
-			);
-			await settled(() => expect(button("Show older")).toBeDefined());
-			await press("Show older");
-			await settled(() => expect(rows()).toHaveLength(2));
-			expect(rows().map((r) => r[1])).toEqual(["/threads/a", "/threads/b"]);
-			expect(app.asked).toEqual([first, { ...first, cursor: "c1" }]);
-			expect(button("Show older")).toBeUndefined();
-		},
-	);
+		[
+			"the rest of a day from where the first page stopped",
+			"2 earlier",
+			{ day: "2026-11-04", cursor: "c1" },
+		],
+		["a whole day from its start", "21 messages", { day: "2026-11-02" }],
+	])("open %s", async (_, words, query) => {
+		const app = await show("t1", (n) =>
+			n === 1
+				? long
+				: page([message("b", { reply: "Old", at: at(2026, 11, 2, 8, 0) })]),
+		);
+		await settled(() => expect(button(words)).toBeDefined());
+		await press(words);
+		await settled(() => expect(rows()).toHaveLength(2));
+		expect(app.asked.at(-1)).toEqual({
+			id: "t1",
+			jobId: "j1",
+			limit: "100",
+			tz,
+			...query,
+		});
+		expect(button(words)).toBeUndefined();
+	});
+
+	it("keep the rows when a day fails to open, and Retry reads it again", async () => {
+		await show(null, (n) => {
+			if (n === 1) return long;
+			if (n === 2) throw new Error("The host said no.");
+			return page([message("b", { at: at(2026, 11, 2, 8, 0) })]);
+		});
+		await settled(() => expect(button("21 messages")).toBeDefined());
+		await press("21 messages");
+		await settled(() => expect(q("state-problem")).not.toBeNull());
+		expect(q("state-problem")?.textContent).toBe("The host said no.Retry");
+		expect(rows().map((r) => r[1])).toEqual(["/threads/a"]);
+		await press("Retry");
+		await settled(() => expect(rows()).toHaveLength(2));
+		expect(q("state-problem")).toBeNull();
+	});
 
 	it("are grouped by day, newest first, with the year once it is another year", async () => {
 		await show("t1", () =>
@@ -211,21 +258,4 @@ describe("the messages a schedule sent", () => {
 			expect(q("state-problem")).toBeNull();
 		},
 	);
-
-	it("keep the rows when an older page fails, and Retry reads that page again", async () => {
-		const app = await show(null, (n) => {
-			if (n === 1) return page([message("a")], "c1");
-			if (n === 2) throw new Error("The host said no.");
-			return page([message("b", { at: at(2026, 11, 3, 8, 0) })]);
-		});
-		await settled(() => expect(button("Show older")).toBeDefined());
-		await press("Show older");
-		await settled(() => expect(q("state-problem")).not.toBeNull());
-		expect(q("state-problem")?.textContent).toBe("The host said no.Retry");
-		expect(rows().map((r) => r[1])).toEqual(["/threads/a"]);
-		await press("Retry");
-		await settled(() => expect(rows()).toHaveLength(2));
-		expect(q("state-problem")).toBeNull();
-		expect(app.asked.at(-1)).toEqual({ id: "s1", limit: "10", cursor: "c1" });
-	});
 });

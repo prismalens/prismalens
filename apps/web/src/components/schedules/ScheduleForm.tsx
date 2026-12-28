@@ -85,7 +85,8 @@ export interface SchedulePrefill {
 
 /** A schedule that messages one thread, as its thread lists it. */
 export interface ThreadSchedule {
-	threadId: string;
+	/** Null: the thread is gone, and saving keeps it that way unless one is picked. */
+	threadId: string | null;
 	job: CronJob;
 }
 
@@ -275,7 +276,10 @@ function Body(props: ScheduleFormProps) {
 
 	const text = d.message.trim();
 	const threadFault =
-		d.to === "thread" && !d.threadId ? "Pick the thread to send it to." : null;
+		// One whose thread is gone can be saved without picking another.
+		d.to === "thread" && !d.threadId && editingThread?.threadId !== null
+			? "Pick the thread to send it to."
+			: null;
 	const missing = [
 		threadFault,
 		!text && "Write the message.",
@@ -650,6 +654,8 @@ interface Saved {
 interface Place {
 	id: string;
 	threadId: string | null;
+	/** A thread's schedule whose thread is gone: removed by its own id. */
+	gone?: boolean;
 }
 
 function useSaveDraft({
@@ -691,10 +697,12 @@ function useSaveDraft({
 			: inThread.update.mutateAsync({ id: threadId, jobId: id, paused: true });
 	const clearLeft = async () => {
 		for (let at = left.current[0]; at; at = left.current[0]) {
-			const { id, threadId } = at;
-			await (threadId === null
-				? remove.mutateAsync({ id })
-				: inThread.remove.mutateAsync({ id: threadId, jobId: id })
+			const { id, threadId, gone } = at;
+			await (gone
+				? inThread.removeOwn.mutateAsync({ jobId: id })
+				: threadId === null
+					? remove.mutateAsync({ id })
+					: inThread.remove.mutateAsync({ id: threadId, jobId: id })
 			).catch((e: unknown) => {
 				if ((e as { code?: string }).code !== "NOT_FOUND") throw e;
 			});
@@ -719,16 +727,16 @@ function useSaveDraft({
 			await clearLeft();
 			return;
 		}
+		const gone = !!editingThread && editingThread.threadId === null;
 		if (
 			editingThread &&
 			d.to === "thread" &&
-			d.threadId === editingThread.threadId
+			(gone || d.threadId === editingThread.threadId)
 		) {
 			left.current = left.current.filter(
 				(at) => at.id !== editingThread.job.id,
 			);
-			await inThread.update.mutateAsync({
-				id: editingThread.threadId,
+			const change = {
 				jobId: editingThread.job.id,
 				prompt: s.text,
 				name: s.name,
@@ -737,14 +745,32 @@ function useSaveDraft({
 				...(s.timesChanged || !editingThread.job.recurrence
 					? { recurrence: s.recurrence }
 					: {}),
-			});
+			};
+			if (editingThread.threadId !== null)
+				await inThread.update.mutateAsync({
+					id: editingThread.threadId,
+					...change,
+				});
+			else {
+				// The new time first: a thread can't take a schedule whose time has passed.
+				await inThread.updateOwn.mutateAsync(change);
+				if (d.threadId)
+					await inThread.move.mutateAsync({
+						jobId: change.jobId,
+						threadId: d.threadId,
+					});
+			}
 			await clearLeft();
 			return;
 		}
 		const old: Place | null = editing
 			? { id: editing.id, threadId: null }
 			: editingThread
-				? { id: editingThread.job.id, threadId: editingThread.threadId }
+				? {
+						id: editingThread.job.id,
+						threadId: editingThread.threadId,
+						gone,
+					}
 				: null;
 		if (old) {
 			const off = editing ? !editing.enabled : !!editingThread?.job.paused;

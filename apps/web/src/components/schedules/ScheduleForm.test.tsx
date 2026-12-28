@@ -22,7 +22,13 @@ import {
 } from "vitest";
 import { pickerList } from "@/components/kit/Picker";
 import { loadEditorKit } from "@/components/thread/composer/editor/load-kit";
-import { Toast, ToastProvider, ToastViewport } from "@/components/ui/toast";
+import {
+	Toast,
+	ToastAction,
+	ToastProvider,
+	ToastViewport,
+} from "@/components/ui/toast";
+import { ToastActionPart } from "@/components/ui/toast-action";
 import type { RepositoriesFailure } from "@/lib/api/hooks/use-repositories-orpc";
 import { nameFrom } from "./NameField";
 import { ScheduleForm, type ScheduleFormProps } from "./ScheduleForm";
@@ -44,6 +50,9 @@ const remove = vi.fn();
 const enable = vi.fn();
 const createCron = vi.fn();
 const updateCron = vi.fn();
+const updateOwn = vi.fn();
+const moveOwn = vi.fn();
+const removeOwn = vi.fn();
 const deleteCron = vi.fn();
 const notices = vi.fn();
 const navigate = vi.fn();
@@ -160,6 +169,9 @@ vi.mock("@/lib/api/hooks/use-scheduled-orpc", () => ({
 		create: { mutateAsync: createCron },
 		update: { mutateAsync: updateCron },
 		remove: { mutateAsync: deleteCron },
+		updateOwn: { mutateAsync: updateOwn },
+		move: { mutateAsync: moveOwn },
+		removeOwn: { mutateAsync: removeOwn },
 	}),
 }));
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
@@ -328,6 +340,9 @@ beforeEach(() => {
 	enable.mockReset().mockResolvedValue({});
 	createCron.mockReset().mockResolvedValue({ id: "job-new" });
 	updateCron.mockReset().mockResolvedValue({});
+	updateOwn.mockReset().mockResolvedValue({});
+	moveOwn.mockReset().mockResolvedValue({});
+	removeOwn.mockReset().mockResolvedValue({});
 	deleteCron.mockReset().mockResolvedValue({});
 	notices.mockReset();
 	navigate.mockReset();
@@ -807,6 +822,23 @@ describe("where it is sent", () => {
 		expect(createCron).not.toHaveBeenCalled();
 		expect(deleteCron).not.toHaveBeenCalled();
 		expect(notices).not.toHaveBeenCalled();
+	});
+
+	it("saves a schedule whose thread is gone by its own id, with no thread picked", async () => {
+		await render({ editingThread: { threadId: null, job: job() } as never });
+		await typeIn(q("composer-input"), " now");
+		await save();
+		expect(updateOwn.mock.calls.map(([c]) => c)).toEqual([
+			{
+				jobId: "job-1",
+				prompt: "Ping the thread now",
+				name: "Ping",
+				skipIfBusy: true,
+				missedPolicy: "skip",
+			},
+		]);
+		for (const call of [updateCron, createCron, moveOwn, removeOwn])
+			expect(call).not.toHaveBeenCalled();
 	});
 
 	it("sends a thread schedule's times once they change", async () => {
@@ -1297,7 +1329,9 @@ describe("saving, closing and notices", () => {
 			await act(async () =>
 				root.render(
 					<ToastProvider>
-						<Toast open>{added.action}</Toast>
+						<ToastActionPart.Provider value={ToastAction}>
+							<Toast open>{added.action}</Toast>
+						</ToastActionPart.Provider>
 						<ToastViewport />
 					</ToastProvider>,
 				),

@@ -398,10 +398,13 @@ export function FindFolder({
 	id,
 	memberId,
 	name,
+	link,
 }: {
 	id: string;
 	memberId?: string;
 	name: string;
+	/** As a link in a sentence, with these classes. */
+	link?: string;
 }) {
 	const locate = useLocateProject();
 	return (
@@ -409,6 +412,7 @@ export function FindFolder({
 			folderOnly
 			size="sm"
 			icon={false}
+			link={link}
 			label="Find folder"
 			ariaLabel={`Find folder: ${name}`}
 			disabled={locate.isPending}

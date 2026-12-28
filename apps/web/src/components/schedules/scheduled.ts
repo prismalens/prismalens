@@ -24,6 +24,10 @@ export interface Scheduled {
 	state: "on" | "off" | "held" | "stuck" | "sent";
 	/** Why it can't send, while `stuck`. */
 	stuck: string | null;
+	/** What the row can put right itself; the stored switch stays as it is meanwhile. */
+	fault: "folder_missing" | "thread_gone" | null;
+	/** Its one time has passed: a thread can't take it before it has a new one. */
+	past: boolean;
 	/** How often, in words. */
 	when: string;
 	next: string | null;
@@ -60,7 +64,12 @@ const cadence = (
 export function ofSchedule(s: Schedule): Scheduled {
 	const once = s.recurrence.type === "once";
 	const sent = once && s.enabled && !s.nextRunAt;
-	const stuck = s.enabled ? null : s.pausedReason;
+	const fault = s.fault?.kind ?? null;
+	const stuck = fault
+		? "its project folder is gone."
+		: s.enabled
+			? null
+			: s.pausedReason;
 	const run = s.lastTick?.run;
 	return {
 		id: s.id,
@@ -70,6 +79,8 @@ export function ofSchedule(s: Schedule): Scheduled {
 		thread: null,
 		state: stuck ? "stuck" : sent ? "sent" : s.enabled ? "on" : "off",
 		stuck,
+		fault,
+		past: false,
 		when: cadence(s.recurrence, s.nextRunAt, s.description),
 		next: s.nextRunAt,
 		waits:
@@ -93,8 +104,16 @@ export function ofSchedule(s: Schedule): Scheduled {
 export function ofThreadSchedule(s: ThreadSchedule): Scheduled {
 	const { job } = s;
 	const sent = !job.recurring && !job.next && !job.pending && !job.paused;
-	const thread = { id: s.threadId, title: titled(s.title) };
-	const stuck = job.recurrence ? null : "Its saved times can't be read.";
+	const thread = s.threadId ? { id: s.threadId, title: titled(s.title) } : null;
+	const fault = s.fault?.kind ?? null;
+	const past =
+		job.recurrence?.type === "once" &&
+		Date.parse(job.recurrence.at) <= Date.now();
+	const stuck = fault
+		? "its thread was deleted."
+		: job.recurrence
+			? null
+			: "Its saved times can't be read.";
 	return {
 		id: job.id,
 		name: job.name,
@@ -111,13 +130,16 @@ export function ofThreadSchedule(s: ThreadSchedule): Scheduled {
 						? "off"
 						: "on",
 		stuck,
+		fault,
+		past,
 		when: cadence(job.recurrence, job.next, s.description),
 		next: job.next,
-		waits: job.pending
-			? { threadId: thread.id, title: thread.title, failed: false }
-			: null,
+		waits:
+			job.pending && thread
+				? { threadId: thread.id, title: thread.title, failed: false }
+				: null,
 		sent:
-			sent && job.lastFiredAt
+			sent && job.lastFiredAt && thread
 				? { threadId: thread.id, at: job.lastFiredAt }
 				: null,
 		agent: null,

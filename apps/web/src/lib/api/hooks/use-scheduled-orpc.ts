@@ -96,6 +96,7 @@ export function useThreadCommands(threadId: string) {
 export function useThreadSchedules(failed?: {
 	update?: (e: Error) => void;
 	run?: (e: Error) => void;
+	move?: (e: Error) => void;
 }) {
 	const { orpc } = useHost();
 	const queryClient = useQueryClient();
@@ -133,5 +134,25 @@ export function useThreadSchedules(failed?: {
 				onSettled,
 			}),
 		),
+		// The same by the schedule's own id, for one whose thread is gone.
+		updateOwn: useMutation(
+			orpc.schedules.updateThreadSchedule.mutationOptions({
+				meta: dialog,
+				onSettled,
+			}),
+		),
+		removeOwn: useMutation(
+			orpc.schedules.removeThreadSchedule.mutationOptions({
+				meta: { ownError: "The Delete dialog shows it" },
+				onSettled,
+			}),
+		),
+		move: useMutation({
+			...orpc.schedules.moveThreadSchedule.mutationOptions({
+				meta: failed?.move ? toast : dialog,
+			}),
+			onError: failed?.move,
+			onSettled,
+		}),
 	};
 }

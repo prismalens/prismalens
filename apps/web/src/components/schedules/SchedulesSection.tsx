@@ -15,7 +15,6 @@ import { Input } from "@/components/ui/input";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useAllRepositories } from "@/lib/api/hooks";
 import { useSchedules } from "@/lib/api/hooks/use-schedules-orpc";
-import { useRead } from "@/lib/api/read";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { cn } from "@/lib/utils";
 import { ProjectName } from "./ProjectName";
@@ -95,12 +94,10 @@ export function SchedulesList({
 	list: Scheduled[];
 	canEdit: boolean;
 }) {
-	const projects = useRead("Projects", useAllRepositories());
+	const projects = useAllRepositories();
 	// A project with no icon read yet shows its letter.
 	const icons = new Map(
-		projects.status === "ready"
-			? projects.data.data.map((p) => [p.id, p.iconUrl] as const)
-			: [],
+		projects.data?.data.map((p) => [p.id, p.iconUrl] as const),
 	);
 	const [query, setQuery] = useState("");
 	const [shut, setShut] = useState<readonly string[]>([]);

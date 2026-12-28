@@ -19,6 +19,7 @@ import { TileTabs } from "@/components/kit/Tabs";
 import { Text } from "@/components/kit/Text";
 import { GitLogin } from "@/components/settings/GitLogin";
 import { SourceConnectDialog } from "@/components/settings/SourceConnectDialog";
+import { Press } from "@/components/shared/Press";
 import { Loading, Problem } from "@/components/shared/State";
 import { Kbd } from "@/components/shell/RowAsk";
 import { Button } from "@/components/ui/button";
@@ -661,8 +662,11 @@ export function BrowseButton({
 	error = null,
 	size,
 	icon = true,
+	link,
 }: {
 	size?: "sm";
+	/** Reads as a link in a sentence, with these classes, and not as a button. */
+	link?: string;
 	/** False where the row beside it already draws a folder. */
 	icon?: boolean;
 	/** A promise keeps the dialog and its pick open until it resolves; a rejection shows `error` there. */
@@ -679,18 +683,31 @@ export function BrowseButton({
 	const [open, setOpen] = useState(false);
 	return (
 		<>
-			<Button
-				type="button"
-				variant="secondary"
-				size={size}
-				aria-label={ariaLabel}
-				disabled={disabled}
-				onClick={() => setOpen(true)}
-				data-testid={testId}
-			>
-				{icon && <FolderOpen />}
-				{label}
-			</Button>
+			{link ? (
+				<Press
+					type="button"
+					className={link}
+					aria-label={ariaLabel}
+					disabled={disabled}
+					onClick={() => setOpen(true)}
+					data-testid={testId}
+				>
+					{label}
+				</Press>
+			) : (
+				<Button
+					type="button"
+					variant="secondary"
+					size={size}
+					aria-label={ariaLabel}
+					disabled={disabled}
+					onClick={() => setOpen(true)}
+					data-testid={testId}
+				>
+					{icon && <FolderOpen />}
+					{label}
+				</Button>
+			)}
 			{open && (
 				<AddProjectDialog
 					open

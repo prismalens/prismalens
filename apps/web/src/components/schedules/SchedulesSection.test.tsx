@@ -45,6 +45,9 @@ vi.mock("@/lib/api/orpc-client", () => {
 					}),
 				},
 				setEnabled: mutation("schedules.setEnabled"),
+				moveThreadSchedule: mutation("schedules.moveThreadSchedule"),
+				updateThreadSchedule: mutation("schedules.updateThreadSchedule"),
+				removeThreadSchedule: mutation("schedules.removeThreadSchedule"),
 				runNow: mutation("schedules.runNow"),
 				remove: mutation("schedules.remove"),
 				restore: mutation("schedules.restore"),
@@ -82,6 +85,20 @@ vi.mock("@/components/shared/ProjectMark", () => ({
 }));
 vi.mock("@/components/thread/HelperThread", () => ({
 	HelperThread: () => <div data-testid="helper-thread" />,
+}));
+vi.mock("@/components/projects/ProjectList", () => ({
+	FindFolder: ({ id, name }: { id: string; name: string }) => (
+		<button type="button" data-testid="find-folder" data-project={id}>
+			Find folder: {name}
+		</button>
+	),
+}));
+vi.mock("@/components/schedules/ThreadPick", () => ({
+	ThreadPick: ({ onPick }: { onPick: (t: { id: string }) => void }) => (
+		<button type="button" onClick={() => onPick({ id: "t9" })}>
+			Pick a thread
+		</button>
+	),
 }));
 vi.mock("@/components/schedules/schedule-templates", () => ({
 	ScheduleTemplates: () => <div data-testid="schedule-templates" />,
@@ -398,6 +415,79 @@ describe("a schedule that can't send", () => {
 	});
 });
 
+describe("a schedule whose project folder is gone", () => {
+	it.each([
+		["on", true],
+		["off", false],
+	])(
+		"says so, offers Find folder for that project, and can't be switched though %s",
+		async (_, enabled) => {
+			await draw([
+				schedule("s1", "Nightly", {
+					...web,
+					enabled,
+					fault: { kind: "folder_missing" },
+				}),
+			]);
+			const find = document.querySelector('[data-testid="find-folder"]');
+			expect(find?.parentElement?.textContent).toBe(
+				"Can't send: its project folder is gone. Find folder: web",
+			);
+			expect(find?.getAttribute("data-project")).toBe("p1");
+			const toggle = labelled("Nightly on");
+			expect(toggle?.getAttribute("aria-checked")).toBe("false");
+			expect((toggle as HTMLButtonElement).disabled).toBe(true);
+			expect(h.call).not.toHaveBeenCalled();
+		},
+	);
+});
+
+describe("a schedule whose thread was deleted", () => {
+	const gone = (job: object = {}) =>
+		inThread("j1", "Watch", job, {
+			threadId: null,
+			title: null,
+			fault: { kind: "thread_gone" },
+		});
+
+	it("says so, can't be run or switched, and goes on the picked thread", async () => {
+		await draw([], [gone()]);
+		const pick = button("Pick a thread");
+		expect(pick.closest("p")?.textContent).toBe(
+			"Can't send: its thread was deleted. Pick a thread",
+		);
+		const toggle = labelled("Watch on");
+		expect(toggle.getAttribute("aria-checked")).toBe("false");
+		expect((toggle as HTMLButtonElement).disabled).toBe(true);
+		expect((labelled("Run Watch now") as HTMLButtonElement).disabled).toBe(
+			true,
+		);
+		await press(pick);
+		expect(h.call.mock.calls).toEqual([
+			["schedules.moveThreadSchedule", { jobId: "j1", threadId: "t9" }],
+		]);
+	});
+
+	it("offers Edit instead once its one time has passed", async () => {
+		await draw(
+			[],
+			[
+				gone({
+					recurring: false,
+					recurrence: { type: "once", at: AT },
+					next: null,
+				}),
+			],
+		);
+		const edit = button("Edit");
+		expect(edit.closest("p")?.textContent).toBe(
+			"Can't send: its thread was deleted. Edit",
+		);
+		await press(edit);
+		expect(one('[data-testid="form"]').textContent).toBe("thread:j1");
+	});
+});
+
 describe("finished one-time schedules", () => {
 	const once = { type: "once", at: AT };
 
@@ -661,6 +751,23 @@ describe("a row's menu", () => {
 		expect(h.call).toHaveBeenCalledTimes(0);
 		await press(button("Delete", asked()));
 		await called(["threads.deleteCron", { id: "thread-of-j1", jobId: "j1" }]);
+	});
+
+	it("deletes one whose thread is gone by its own id, only after asking", async () => {
+		const gone = {
+			threadId: null,
+			title: null,
+			fault: { kind: "thread_gone" },
+		};
+		await draw([], [inThread("j1", "Watch", {}, gone)]);
+		await rightClick("Watch");
+		await press(item("Delete schedule"));
+		const asked = one('[role="alertdialog"]');
+		expect(asked.textContent).toContain("It sends no more.");
+		expect(asked.textContent).not.toContain("stay in the thread");
+		expect(h.call).toHaveBeenCalledTimes(0);
+		await press(button("Delete", asked));
+		await called(["schedules.removeThreadSchedule", { jobId: "j1" }]);
 	});
 });
 
