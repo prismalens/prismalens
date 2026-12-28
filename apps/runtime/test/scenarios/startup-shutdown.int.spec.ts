@@ -4,7 +4,7 @@
 /** How the built API takes its home and gives it back, as real processes on one home, one after another. */
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { type AddressInfo, createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -331,6 +331,24 @@ it("a start whose port is taken closes what it built, then exits 1 with that rea
 	}
 	expect(notes().map((n) => n.database)).toEqual(["closing", "closed"]);
 	expect(lastRun()).toBe("stopped cleanly");
+	expect(existsSync(LOCK)).toBe(false);
+});
+
+it("a start over https whose certificate is missing exits 1 naming both files, before anything is built", async () => {
+	const [key, cert] = [join(pl.workspace, "tls.key"), join(pl.workspace, "tls.crt")];
+	writeFileSync(key, "synthetic");
+	vi.stubEnv("PRISMALENS_PROTOCOL", "https");
+	vi.stubEnv("PRISMALENS_SSL_KEY", key);
+	vi.stubEnv("PRISMALENS_SSL_CERT", cert);
+	try {
+		const app = await start();
+
+		expect(await app.exited()).toEqual([1, null]);
+		expect(app.errors()).toEqual([`SSL Key or Cert file not found. Key: ${key}, Cert: ${cert}`]);
+	} finally {
+		vi.unstubAllEnvs();
+	}
+	expect(notes()).toEqual([]);
 	expect(existsSync(LOCK)).toBe(false);
 });
 

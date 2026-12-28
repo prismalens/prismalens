@@ -114,7 +114,6 @@ export async function bootOwnerApp(): Promise<void> {
 
 export async function closeOwnerApp(): Promise<void> {
 	added.splice(0);
-	await prisma.$disconnect();
 	await pl.dispose();
 }
 
