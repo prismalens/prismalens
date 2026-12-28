@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { SCHEDULE_VIEW_ONLY, schedulesContract } from "@prismalens/wire";
 import type { Request } from "express";
 import { mayOperate, requireOperate } from "../../host/access/owner.js";
 import { implement } from "../../shared/utils/implement.js";
-import { Contract } from "../../transport/http/route.js";
-import { ScheduleError, SchedulesService } from "./schedules.service.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
+import { ScheduleError, type SchedulesService } from "./schedules.service.js";
 
 /** Every device reads; one that may start threads writes. Answers its id. */
 const writer = (request: Request): string | null => {
@@ -26,11 +25,13 @@ async function mapped<T>(work: () => Promise<T>): Promise<T> {
 	}
 }
 
-@Injectable()
 export class SchedulesController {
+	static readonly http: HttpFace<SchedulesController> = {
+		routes: { routes: contract },
+	};
+
 	constructor(private readonly schedules: SchedulesService) {}
 
-	@Contract()
 	routes() {
 		const access = (request: Request) => ({
 			canEdit: mayOperate(request),

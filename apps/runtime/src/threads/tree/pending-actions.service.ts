@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { Inject, Injectable, Optional } from "@nestjs/common";
 import {
 	type AskAnswer,
 	type AskPermission,
@@ -18,20 +17,19 @@ import {
 	type ToolOutcome,
 } from "../../integrations/harness/index.js";
 import type { PendingAction, Prisma } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import type {
 	AskUserCall,
 	LevelArgs,
 } from "../../transport/gateway/gateway.service.js";
 import {
-	ASKS_PORT,
 	AskConflict,
 	type AsksPort,
 	type ClosedAsk,
 } from "../asks/asks.contract.js";
 import { withShared } from "../thread-gate.js";
 import { PutOff } from "./put-off.js";
-import { type Delivery, isDuplicate, TreeIo } from "./tree-io.service.js";
+import { type Delivery, isDuplicate, type TreeIo } from "./tree-io.service.js";
 
 /** What one `act` tool does once allowed; `check` runs before it, whether or not the user was asked. */
 export interface ActExecutor {
@@ -107,7 +105,6 @@ export const requestIdConflict = (requestId: string) =>
  * once; the row is durable, so execution and delivery survive a restart. An approval
  * still waiting closes on restart and the row expires (#1365).
  */
-@Injectable()
 export class PendingActionsService {
 	private readonly executors = new Map<string, ActExecutor>();
 	private readonly listening = new Map<string, () => void>();
@@ -122,7 +119,7 @@ export class PendingActionsService {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly io: TreeIo,
-		@Optional() @Inject(ASKS_PORT) private readonly asks?: AsksPort,
+		private readonly asks?: AsksPort,
 	) {}
 
 	register(tool: string, executor: ActExecutor): void {

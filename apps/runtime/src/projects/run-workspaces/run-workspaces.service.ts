@@ -3,14 +3,6 @@
 
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import {
-	Inject,
-	Injectable,
-	Logger,
-	type OnModuleDestroy,
-	type OnModuleInit,
-	Optional,
-} from "@nestjs/common";
 import { personEnv } from "@prismalens/agent-host";
 import { windowsProgram } from "@prismalens/agent-host/path-lookup";
 import {
@@ -50,9 +42,10 @@ import {
 } from "../../agents/harness/run-worktree.js";
 import * as clock from "../../host/clock.js";
 import { ensureAppDataDir, getAppDataDir } from "../../host/config/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { Logger } from "../../host/logger/index.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { sameCheckout } from "../../threads/dispatch/checkout-lease.js";
-import { EVENT_BUS, type EventBus } from "../../threads/dispatch/event-bus.js";
+import type { EventBus } from "../../threads/dispatch/event-bus.js";
 import { scriptRunBody } from "../../threads/dispatch/script-runs.js";
 import { recordBranches } from "../../threads/dispatch/thread-worktrees.js";
 import { readThreadContextSettings } from "../../threads/thread-context-settings.js";
@@ -108,8 +101,7 @@ export class RunWorkspaceNotFoundError extends Error {}
  * memory for the run path and the sweeps, which read them synchronously. Sweeps at boot
  * (from dispatch, once these are loaded) and hourly.
  */
-@Injectable()
-export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
+export class RunWorkspacesService {
 	private readonly logger = new Logger(RunWorkspacesService.name);
 	private global: RunWorkspaceSettings = DEFAULT_RUN_WORKSPACE_SETTINGS;
 	private serviceOverrides = new Map<string, RunWorkspaceOverride>();
@@ -134,7 +126,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 
 	constructor(
 		private readonly prisma: PrismaService,
-		@Optional() @Inject(EVENT_BUS) private readonly bus?: EventBus,
+		private readonly bus?: EventBus,
 	) {}
 
 	onModuleInit(): Promise<void> {

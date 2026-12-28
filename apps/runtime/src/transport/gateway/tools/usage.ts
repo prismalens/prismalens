@@ -11,9 +11,6 @@ import {
 } from "../../../integrations/harness/index.js";
 import { ANYWHERE } from "./serves.js";
 
-/** The usage module's UsageService, reached at call time like the cron jobs. */
-export const USAGE_READ = Symbol("USAGE_READ");
-
 export interface UsageData {
 	limits(): Promise<UsageLimits>;
 	summary(query: UsageQuery): Promise<UsageSummary>;

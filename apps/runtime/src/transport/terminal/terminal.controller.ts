@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, Logger } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { terminalContract } from "@prismalens/wire";
 import type { Request } from "express";
@@ -10,14 +9,18 @@ import {
 	PairingError,
 	prismaPairingStore,
 } from "../../host/auth/index.js";
+import { Logger } from "../../host/logger/index.js";
 import { implement } from "../../shared/utils/implement.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { Contract } from "../http/route.js";
-import { TerminalService } from "./terminal.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import { contract, type HttpFace } from "../http/route.js";
+import type { TerminalService } from "./terminal.service.js";
 import { issueTerminalKey } from "./terminal-key-issue.js";
 
-@Injectable()
 export class TerminalController {
+	static readonly http: HttpFace<TerminalController> = {
+		routes: { terminalRoutes: contract },
+	};
+
 	private readonly logger = new Logger(TerminalController.name);
 
 	constructor(
@@ -25,7 +28,6 @@ export class TerminalController {
 		private readonly prisma: PrismaService,
 	) {}
 
-	@Contract()
 	terminalRoutes() {
 		return {
 			availability: implement(terminalContract.availability).handler(

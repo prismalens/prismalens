@@ -15,7 +15,7 @@ beforeEach(() => pl.boot(), 60_000);
 
 afterAll(() => pl.dispose());
 
-// A pass held past the stop, standing in for the real one, proves the stop waits: the hold ends early only if the database starts closing.
+// A pass held past the stop, standing in for the real one, proves the stop waits: the hold ends early only if the database closes.
 // App code loads after boot sets the scenario workspace, so each loop imports its service late.
 const LOOPS = [
 	{
@@ -46,21 +46,18 @@ const LOOPS = [
 
 describe("Stopping PrismaLens waits for its server loops", () => {
 	it.each(LOOPS)(
-		"Given $name in flight, When PrismaLens stops, Then the pass ends before the database starts closing",
+		"Given $name in flight, When PrismaLens stops, Then the pass ends before the database closes",
 		async ({ load, step, start }) => {
 			const service = pl.resolve<Record<string, Pass>>(await load());
-			const prisma = await pl.prisma();
+			const { observeSqliteCalls } = await import("../../src/store/index.js");
 			const order: string[] = [];
-			let closing!: () => void;
+			let unobserve = () => {};
 			const closed = new Promise<void>((r) => {
-				closing = r;
-			});
-			const close = prisma.onApplicationShutdown.bind(prisma);
-			vi.spyOn(prisma, "onApplicationShutdown").mockImplementation(() => {
-				// The workspace lock's shutdown closes it too; the first close is the one that counts.
-				if (!order.includes("database closing")) order.push("database closing");
-				closing();
-				return close();
+				unobserve = observeSqliteCalls((kind) => {
+					if (kind !== "dispose") return;
+					order.push("database closed");
+					r();
+				});
 			});
 			let entered!: () => void;
 			const inFlight = new Promise<void>((r) => {
@@ -76,8 +73,9 @@ describe("Stopping PrismaLens waits for its server loops", () => {
 			await inFlight;
 			await pl.stop();
 			await pass;
+			unobserve();
 
-			expect(order).toEqual(["pass ends", "database closing"]);
+			expect(order).toEqual(["pass ends", "database closed"]);
 		},
 	);
 });

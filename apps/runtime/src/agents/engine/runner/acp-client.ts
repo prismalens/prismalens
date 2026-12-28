@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { createInterface } from "node:readline";
+import { createInterface, type Interface } from "node:readline";
 import type {
 	InitializeResponse,
 	LoadSessionResponse,
@@ -23,6 +23,13 @@ import type {
 	RunFailure,
 	TurnUsage,
 } from "@prismalens/wire/schemas";
+import * as Cause from "effect/Cause";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as Queue from "effect/Queue";
+import * as Scope from "effect/Scope";
 import type { AcpUpdate } from "../adapter/acp-adapter.js";
 /**
  * ACP session over stdio (Agent Client Protocol v1, JSON-RPC). One session per
@@ -32,7 +39,6 @@ import type { AcpUpdate } from "../adapter/acp-adapter.js";
  * policy, which may wait on the operator (#673 w21). The child is
  * spawned as a child by the process launcher.
  */
-import * as clock from "../clock.js";
 import { createProcessLauncher } from "../launch/process.js";
 import type {
 	HarnessChild,
@@ -58,6 +64,7 @@ import {
 import { classifyFailure, errorFacts } from "../run/provider-failure.js";
 import { turnUsageOf } from "../run/usage.js";
 import { usageLimitText } from "../run/usage-limit.js";
+import { wait } from "../wait.js";
 import {
 	AcpTimeoutError,
 	classifyReopenFailure,
@@ -452,16 +459,31 @@ export const CLOSE_EXIT_MS = 3_000;
  */
 export const CANCEL_GRACE_MS = 10_000;
 
-/** True when `p` settles within `ms`; false once `ms` passes first. */
-function settlesWithin(p: Promise<void>, ms: number): Promise<boolean> {
-	return new Promise((done) => {
-		const timer = clock.setTimeout(() => done(false), ms);
-		void p.then(() => {
-			clock.clearTimeout(timer);
-			done(true);
-		});
-	});
+/** Throws what a close could not release: the one failure as it is, several as one error. */
+function allReleased(exit: Exit.Exit<void>): void {
+	if (Exit.isSuccess(exit)) return;
+	const failures = exit.cause.reasons.flatMap((reason) =>
+		Cause.isDieReason(reason) ? [reason.defect] : [],
+	);
+	throw failures.length > 1
+		? new AggregateError(
+				failures,
+				failures
+					.map((f) => (f instanceof Error ? f.message : String(f)))
+					.join("; "),
+			)
+		: Cause.squash(exit.cause);
 }
+
+/** A refused setup request answers with its error, so setup can go on without it; a Stop still ends it. */
+const orRefusal = (
+	request: Effect.Effect<unknown, Error>,
+): Effect.Effect<unknown, Error> =>
+	Effect.catch(
+		request,
+		(e): Effect.Effect<unknown, Error> =>
+			e instanceof OpenStopped ? Effect.fail(e) : Effect.succeed(e),
+	);
 
 function nodeErrorCode(err: Error): string {
 	return (err as NodeJS.ErrnoException).code ?? "";
@@ -845,27 +867,50 @@ export type PromptPart =
 			size?: number;
 	  };
 
-const NOT_A_REQUEST = -1;
+type TurnEndItem = Extract<AcpStreamItem, { kind: "done" | "error" }>;
+
 const STOPPED_SETUP = "cancelled while the session was being set up";
 
 export class AcpSession {
 	private readonly launcher: HarnessLauncher;
 	private readonly ownsLauncher: boolean;
 	private child: HarnessChild | null = null;
-	/** Settles once a child the OS started (it has a pid) has exited. */
-	private gone: Promise<void> | null = null;
+	private readonly exited = Deferred.makeUnsafe<void>();
+	/** Why nothing more is answered: the agent's exit or the close, whichever came first. */
+	private readonly over = Deferred.makeUnsafe<never, Error>();
+	/** A Stop outside a turn, which ends every wait of the setup. */
+	private readonly setupStopped = Deferred.makeUnsafe<never, OpenStopped>();
+	/** The open turn was told to end, and its grace runs. */
+	private turnStopped = Deferred.makeUnsafe<void>();
 	private currentSessionId: string | null = null;
 	private loading = false;
 	private loadRequestId = -1;
 	private nextId = 1;
 	private readonly pending = new Map<
 		number,
-		{ resolve: (r: unknown) => void; reject: (e: Error) => void }
+		Deferred.Deferred<unknown, Error>
 	>();
-	private queue: AcpStreamItem[] = [];
-	private wake: (() => void) | null = null;
+	private readonly items = Effect.runSync(
+		Queue.unbounded<AcpStreamItem, Cause.Done>(),
+	);
 	private closed = false;
-	private closing?: Promise<void>;
+	private readonly closeAsked = Deferred.makeUnsafe<void>();
+	/** What the session started, released last first. */
+	private readonly scope = Scope.makeUnsafe();
+	/** Holds the scope until a close is asked, and ends once all of it is released. */
+	private readonly owner: Fiber.Fiber<void> = Effect.runFork(
+		Scope.use(
+			Effect.gen({ self: this }, function* () {
+				yield* Effect.addFinalizer(() => Effect.asVoid(Queue.end(this.items)));
+				yield* Deferred.await(this.closeAsked);
+				for (const ask of this.asks) ask.abort();
+			}),
+			this.scope,
+		),
+	);
+	private readonly released = Effect.runPromise(Fiber.await(this.owner)).then(
+		allReleased,
+	);
 	/** Stop was asked: no further setup request is sent. */
 	private stopped = false;
 	/** The turn that runs, or ran last, was told to stop. */
@@ -937,7 +982,6 @@ export class AcpSession {
 	private ending = false;
 	/** What the open turn ends as, whatever the agent answers once it is cancelled. */
 	private turnFailure: { message: string; failure: RunFailure } | null = null;
-	private cancelTimer: ReturnType<typeof setTimeout> | null = null;
 	/** The user messages a reload replayed, each joined from its chunks (#1168). */
 	readonly replayedPrompts: string[] = [];
 	private lastReplayed: { messageId: string | null } | null = null;
@@ -954,14 +998,29 @@ export class AcpSession {
 	authStatusKind: string | null = null;
 	/** The account the last push named, as a limit read keys it: its email, else its label (#1180). */
 	authAccount: string | null = null;
-	private authStatusSeen: (() => void) | null = null;
+	private readonly authStatusSeen = Deferred.makeUnsafe<void>();
 
 	constructor(private readonly config: AcpSessionConfig) {
 		this.launcher = config.launcher ?? createProcessLauncher();
 		this.ownsLauncher = config.launcher === undefined;
+		// A forced close has no caller waiting on it yet; each one that comes still sees the failure.
+		this.released.catch(() => {});
 	}
 
 	async open(): Promise<void> {
+		try {
+			await Effect.runPromise(Scope.provide(this.setup(), this.scope));
+			// A Stop can land between the last answer and here.
+			if (this.stopped) throw new OpenStopped(STOPPED_SETUP);
+		} catch (err) {
+			// The caller learns why at once, and its own close waits for this one.
+			const closing = this.close();
+			if (err instanceof AcpVersionRefused) await closing;
+			throw err;
+		}
+	}
+
+	private spawn(): HarnessChild {
 		const { config } = this;
 		const child = this.launcher.spawn(config.command, config.args, {
 			cwd: config.cwd,
@@ -973,9 +1032,15 @@ export class AcpSession {
 			...(config.limits ? { limits: config.limits } : {}),
 		});
 		this.child = child;
-		if (child.pid !== undefined)
-			this.gone = new Promise((done) => child.on("close", () => done()));
-		config.onSpawn?.(child.pid);
+		child.on("close", () => {
+			Deferred.doneUnsafe(this.exited, Effect.void);
+		});
+		return child;
+	}
+
+	/** Reads what the agent writes. Its error listeners stay for good: a pipe can fail after the close. */
+	private listen(child: HarnessChild): Interface {
+		const { config } = this;
 		// setEncoding keeps a multibyte character split across two chunks intact.
 		child.stderr.setEncoding("utf8");
 		child.stderr.on("data", (chunk: string) => {
@@ -1014,7 +1079,16 @@ export class AcpSession {
 				// died. Give `close` a moment to win with the exit code and stderr;
 				// if it never comes, this still reports.
 				if (name === "stdin" && PIPE_GONE.has(nodeErrorCode(err))) {
-					clock.setTimeout(report, PIPE_DEATH_GRACE_MS).unref();
+					Effect.runFork(
+						Effect.forkIn(
+							Effect.andThen(
+								wait(PIPE_DEATH_GRACE_MS, true),
+								Effect.sync(report),
+							),
+							this.scope,
+							{ startImmediately: true },
+						),
+					);
 					return;
 				}
 				report();
@@ -1039,179 +1113,225 @@ export class AcpSession {
 			if (this.closed) return;
 			this.fail(`harness stdout failed (${err.message})`);
 		});
+		return lines;
+	}
 
-		const init = (await this.request(
-			"initialize",
-			{
-				protocolVersion: CLIENT_PROTOCOL_VERSION,
-				clientCapabilities: {
-					fs: { readTextFile: false, writeTextFile: false },
-					// ACP RFD "Session Compaction": the agent reports its compactions as `compaction_update` (#1024).
-					// Without `boolean`, an agent may leave its on/off options out.
-					session: {
-						replayComplete: {},
-						compaction: {},
-						configOptions: { boolean: {} },
+	/** Ends the agent, and waits a bounded time for it to exit. */
+	private endAgent(child: HarnessChild): Effect.Effect<void> {
+		const exits = Effect.raceFirst(
+			Effect.as(Deferred.await(this.exited), true),
+			Effect.as(wait(CLOSE_EXIT_MS), false),
+		);
+		return Effect.gen(function* () {
+			if (!child.killed) child.kill();
+			// An agent can hold its session until it exits (deepagents locks the thread), so a session/load
+			// straight after this would fail against the old process (#1180). With no pid, none started.
+			if (child.pid === undefined || (yield* exits)) return;
+			child.kill("SIGKILL");
+			yield* exits;
+		});
+	}
+
+	private setup(): Effect.Effect<void, Error, Scope.Scope> {
+		const { config } = this;
+		return Effect.gen({ self: this }, function* () {
+			if (this.stopped)
+				return yield* Effect.fail(new OpenStopped(STOPPED_SETUP));
+			if (this.ownsLauncher)
+				yield* Effect.addFinalizer(() =>
+					Effect.promise(() => this.launcher.destroy()),
+				);
+			let lines: Interface | null = null;
+			const child = yield* Effect.acquireRelease(
+				Effect.sync(() => this.spawn()),
+				(spawned) =>
+					Effect.ensuring(
+						this.endAgent(spawned),
+						Effect.sync(() => lines?.close()),
+					),
+			);
+			lines = this.listen(child);
+			config.onSpawn?.(child.pid);
+			const init = (yield* this.ask(
+				"initialize",
+				{
+					protocolVersion: CLIENT_PROTOCOL_VERSION,
+					clientCapabilities: {
+						fs: { readTextFile: false, writeTextFile: false },
+						// ACP RFD "Session Compaction": the agent reports its compactions as `compaction_update` (#1024).
+						// Without `boolean`, an agent may leave its on/off options out.
+						session: {
+							replayComplete: {},
+							compaction: {},
+							configOptions: { boolean: {} },
+						},
+						// ACP's unstable Subagent Sessions RFD; claude-agent-acp strips a child's words without the meta (#1025).
+						subagents: {},
+						_meta: {
+							"subagent-transcript": true,
+							...(config.backgroundSubagents
+								? { [`${OPENCODE_CHILD}-updates`]: true }
+								: {}),
+							...(config.terminalOutputDelta
+								? { terminal_output_delta: true }
+								: {}),
+							...(config.sessionFailure
+								? {
+										jetbrains: {
+											air: { version: 1, capabilities: ["sessionFailure"] },
+										},
+									}
+								: {}),
+						},
+						// Form mode only: an agent-supplied URL needs its own trust ruling (#1024).
+						...(config.elicit ? { elicitation: { form: {} } } : {}),
 					},
-					// ACP's unstable Subagent Sessions RFD; claude-agent-acp strips a child's words without the meta (#1025).
-					subagents: {},
-					_meta: {
-						"subagent-transcript": true,
-						...(config.backgroundSubagents
-							? { [`${OPENCODE_CHILD}-updates`]: true }
-							: {}),
-						...(config.terminalOutputDelta
-							? { terminal_output_delta: true }
-							: {}),
-						...(config.sessionFailure
-							? {
-									jetbrains: {
-										air: { version: 1, capabilities: ["sessionFailure"] },
-									},
-								}
-							: {}),
-					},
-					// Form mode only: an agent-supplied URL needs its own trust ruling (#1024).
-					...(config.elicit ? { elicitation: { form: {} } } : {}),
 				},
-			},
-			config.initTimeoutMs ?? DEFAULT_INIT_TIMEOUT_MS,
-		)) as InitializeResponse | null;
-		const versionError = acpVersionError(init?.protocolVersion);
-		if (versionError) {
-			await this.close();
-			const version = init?.agentInfo?.version;
-			throw new AcpVersionRefused(
-				versionError,
-				typeof version === "string" ? version : undefined,
-			);
-		}
-		this.agent = (init?.agentInfo ?? {}) as AcpAgentInfo;
-		this.authMethods = Array.isArray(init?.authMethods)
-			? (init.authMethods as AcpAuthMethod[])
-			: [];
-		this.loadSession =
-			init?.agentCapabilities?.loadSession === true ||
-			init?.agentCapabilities?.sessionCapabilities?.resume != null;
-		this.takesImages =
-			init?.agentCapabilities?.promptCapabilities?.image === true;
-		this.takesSteers =
-			(init?._meta?.steering as { supported?: unknown } | undefined)
-				?.supported === true;
-		this.joins = !this.takesSteers && config.promptsJoin === true;
-		this.pushesAuthStatus =
-			init?.agentCapabilities?._meta?.authStatus !== undefined;
-		this.takesDirectories =
-			init?.agentCapabilities?.sessionCapabilities?.additionalDirectories !=
-			null;
-		const method = config.authenticate;
-		if (
-			method &&
-			(method.unlisted ||
-				this.authMethods.some((m) => m.id === method.methodId))
-		)
-			await this.request(
-				"authenticate",
-				{ methodId: method.methodId },
 				config.initTimeoutMs ?? DEFAULT_INIT_TIMEOUT_MS,
-			).catch((e: unknown) => {
-				// Any refused authenticate is a failed sign-in: signed out, Cursor 2026.11.22 answers
-				// -32602, not -32000. Rewrapped as auth_required, the run reads as signed out (#1235).
-				if (!(e instanceof AcpRpcError)) throw e;
-				throw new AcpRpcError(
-					`Authentication required: ${method.methodId} refused (${e.message})`,
-					-32000,
-					e.data,
-					e.raw,
-				);
-			});
-		const roots = this.takesDirectories && config.roots;
-		const meta = await this.duringSetup(config.sessionMeta);
-		const params = {
-			...(roots
-				? { cwd: roots.cwd, additionalDirectories: roots.additional }
-				: { cwd: config.cwd }),
-			mcpServers:
-				config.mcpServers?.(init?.agentCapabilities?.mcpCapabilities) ?? [],
-			...(meta ? { _meta: meta } : {}),
-		};
-		const started = Date.now();
-		if (config.resume?.fork) {
-			if (config.resume.sessionId)
-				throw new Error("a fork never reopens a saved session");
-			if (await this.openFork(init, params, config.resume.fork)) return;
-		} else if (config.resume) {
-			const path = reopenPath(
-				this.agent,
-				init?.agentCapabilities,
-				!!config.resume.fresh,
-				!!config.resume.needReplay,
-			);
-			const name = `${this.agent.name ?? config.command} ${this.agent.version ?? ""}`;
-			if (!path) {
-				const broken = this.agent.name && BROKEN_LOAD[this.agent.name];
-				throw new Error(
-					broken
-						? `${name} cannot reopen a session: its session/load answers before the history (${broken})`
-						: `${name} does not support session/load or session/resume`,
+			)) as InitializeResponse | null;
+			const versionError = acpVersionError(init?.protocolVersion);
+			if (versionError) {
+				const version = init?.agentInfo?.version;
+				return yield* Effect.fail(
+					new AcpVersionRefused(
+						versionError,
+						typeof version === "string" ? version : undefined,
+					),
 				);
 			}
-			this.reopen = path;
-			if (path === "fresh")
-				this.reopenFailed =
-					this.agent.name && BROKEN_LOAD[this.agent.name]
-						? `${name.trim()} can't reload a session reliably`
-						: `${name.trim()} can't reload a session with its history`;
-		}
-		if (config.resume?.sessionId && this.reopen !== "fresh") {
-			for (const id of (await config.resume.known?.()) ?? [])
-				this.history.add(`tool:${id}`);
-			this.loading = true;
-			this.loadRequestId = this.nextId;
-			this.currentSessionId = config.resume.sessionId;
-			const loaded = (await this.request(
-				this.reopen === "resume" ? SESSION_RESUME : SESSION_LOAD,
-				{ sessionId: config.resume.sessionId, ...params },
-				config.initTimeoutMs ?? DEFAULT_INIT_TIMEOUT_MS,
+			this.agent = (init?.agentInfo ?? {}) as AcpAgentInfo;
+			this.authMethods = Array.isArray(init?.authMethods)
+				? (init.authMethods as AcpAuthMethod[])
+				: [];
+			this.loadSession =
+				init?.agentCapabilities?.loadSession === true ||
+				init?.agentCapabilities?.sessionCapabilities?.resume != null;
+			this.takesImages =
+				init?.agentCapabilities?.promptCapabilities?.image === true;
+			this.takesSteers =
+				(init?._meta?.steering as { supported?: unknown } | undefined)
+					?.supported === true;
+			this.joins = !this.takesSteers && config.promptsJoin === true;
+			this.pushesAuthStatus =
+				init?.agentCapabilities?._meta?.authStatus !== undefined;
+			this.takesDirectories =
+				init?.agentCapabilities?.sessionCapabilities?.additionalDirectories !=
+				null;
+			const method = config.authenticate;
+			if (
+				method &&
+				(method.unlisted ||
+					this.authMethods.some((m) => m.id === method.methodId))
 			)
-				.catch((e: unknown) => {
-					if (e instanceof OpenStopped) throw e;
-					// Only a session the agent no longer has is replaced; anything else fails with its reason.
-					const refusal = classifyReopenFailure(e);
-					this.reopenFailed = refusal.said;
-					if (refusal.kind === "missing" && config.resume?.fresh) {
-						this.lost = refusal.said;
-						return FELL_BACK;
-					}
-					throw new ReopenRefused(refusal);
-				})
-				.finally(() => {
-					this.loading = false;
-					this.reopenMs = Date.now() - started;
-				})) as Partial<LoadSessionResponse> | typeof FELL_BACK | null;
-			if (loaded !== FELL_BACK) {
-				this.legacy = legacyModels(loaded);
-				this.takeOptions(loaded?.configOptions);
-				this.modes = offeredModes(loaded);
-				return;
+				yield* this.ask(
+					"authenticate",
+					{ methodId: method.methodId },
+					config.initTimeoutMs ?? DEFAULT_INIT_TIMEOUT_MS,
+				).pipe(
+					// Any refused authenticate is a failed sign-in: signed out, Cursor 2026.11.22 answers
+					// -32602, not -32000. Rewrapped as auth_required, the run reads as signed out (#1235).
+					Effect.mapError((e) =>
+						e instanceof AcpRpcError
+							? new AcpRpcError(
+									`Authentication required: ${method.methodId} refused (${e.message})`,
+									-32000,
+									e.data,
+									e.raw,
+								)
+							: e,
+					),
+				);
+			const roots = this.takesDirectories && config.roots;
+			const meta = yield* this.duringSetup(config.sessionMeta);
+			const params = {
+				...(roots
+					? { cwd: roots.cwd, additionalDirectories: roots.additional }
+					: { cwd: config.cwd }),
+				mcpServers:
+					config.mcpServers?.(init?.agentCapabilities?.mcpCapabilities) ?? [],
+				...(meta ? { _meta: meta } : {}),
+			};
+			const started = Date.now();
+			if (config.resume?.fork) {
+				if (config.resume.sessionId)
+					throw new Error("a fork never reopens a saved session");
+				if (yield* this.openFork(init, params, config.resume.fork)) return;
+			} else if (config.resume) {
+				const path = reopenPath(
+					this.agent,
+					init?.agentCapabilities,
+					!!config.resume.fresh,
+					!!config.resume.needReplay,
+				);
+				const name = `${this.agent.name ?? config.command} ${this.agent.version ?? ""}`;
+				if (!path) {
+					const broken = this.agent.name && BROKEN_LOAD[this.agent.name];
+					throw new Error(
+						broken
+							? `${name} cannot reopen a session: its session/load answers before the history (${broken})`
+							: `${name} does not support session/load or session/resume`,
+					);
+				}
+				this.reopen = path;
+				if (path === "fresh")
+					this.reopenFailed =
+						this.agent.name && BROKEN_LOAD[this.agent.name]
+							? `${name.trim()} can't reload a session reliably`
+							: `${name.trim()} can't reload a session with its history`;
 			}
-			this.reopen = "fresh";
-			this.replayed = 0;
-			this.history.clear();
-			this.replayedPrompts.length = 0;
-		}
-		const session = (await this.request(
-			"session/new",
-			params,
-			config.initTimeoutMs ?? DEFAULT_INIT_TIMEOUT_MS,
-		)) as Partial<NewSessionResponse> | null;
-		if (!session?.sessionId)
-			throw new Error("ACP session/new returned no sessionId");
-		if (this.reopen === "fresh") this.reopenMs = Date.now() - started;
-		this.currentSessionId = session.sessionId;
-		this.legacy = legacyModels(session);
-		this.takeOptions(session.configOptions);
-		this.modes = offeredModes(session);
+			if (config.resume?.sessionId && this.reopen !== "fresh") {
+				const known = yield* this.duringSetup(config.resume.known?.());
+				for (const id of known ?? []) this.history.add(`tool:${id}`);
+				this.loading = true;
+				this.loadRequestId = this.nextId;
+				this.currentSessionId = config.resume.sessionId;
+				const loaded = (yield* this.ask(
+					this.reopen === "resume" ? SESSION_RESUME : SESSION_LOAD,
+					{ sessionId: config.resume.sessionId, ...params },
+					config.initTimeoutMs ?? DEFAULT_INIT_TIMEOUT_MS,
+				).pipe(
+					Effect.catch((e): Effect.Effect<unknown, Error> => {
+						if (e instanceof OpenStopped) return Effect.fail(e);
+						// Only a session the agent no longer has is replaced; anything else fails with its reason.
+						const refusal = classifyReopenFailure(e);
+						this.reopenFailed = refusal.said;
+						if (refusal.kind === "missing" && config.resume?.fresh) {
+							this.lost = refusal.said;
+							return Effect.succeed(FELL_BACK);
+						}
+						return Effect.fail(new ReopenRefused(refusal));
+					}),
+					Effect.ensuring(
+						Effect.sync(() => {
+							this.loading = false;
+							this.reopenMs = Date.now() - started;
+						}),
+					),
+				)) as Partial<LoadSessionResponse> | typeof FELL_BACK | null;
+				if (loaded !== FELL_BACK) {
+					this.legacy = legacyModels(loaded);
+					this.takeOptions(loaded?.configOptions);
+					this.modes = offeredModes(loaded);
+					return;
+				}
+				this.reopen = "fresh";
+				this.replayed = 0;
+				this.history.clear();
+				this.replayedPrompts.length = 0;
+			}
+			const session = (yield* this.ask(
+				"session/new",
+				params,
+				config.initTimeoutMs ?? DEFAULT_INIT_TIMEOUT_MS,
+			)) as Partial<NewSessionResponse> | null;
+			if (!session?.sessionId)
+				throw new Error("ACP session/new returned no sessionId");
+			if (this.reopen === "fresh") this.reopenMs = Date.now() - started;
+			this.currentSessionId = session.sessionId;
+			this.legacy = legacyModels(session);
+			this.takeOptions(session.configOptions);
+			this.modes = offeredModes(session);
+		});
 	}
 
 	/**
@@ -1220,92 +1340,87 @@ export class AcpSession {
 	 * and text; any refusal, timeout or mismatch leaves `reopen` at `fresh` with the reason.
 	 * Never loads or resumes `fork.from`.
 	 */
-	private async openFork(
+	private openFork(
 		init: InitializeResponse | null,
 		params: Record<string, unknown>,
 		fork: NonNullable<NonNullable<AcpSessionConfig["resume"]>["fork"]>,
-	): Promise<boolean> {
-		const timeout = this.config.initTimeoutMs ?? DEFAULT_INIT_TIMEOUT_MS;
-		const started = Date.now();
-		const fail = (why: string) => {
-			this.reopen = "fresh";
-			this.reopenFailed = why;
-			this.loading = false;
-			this.replayed = 0;
-			this.history.clear();
-			this.replayedPrompts.length = 0;
-			this.lastAgentReplayed = null;
-			this.currentSessionId = null;
-			return false;
-		};
-		const caps = init?.agentCapabilities?.sessionCapabilities as
-			| Record<string, unknown>
-			| null
-			| undefined;
-		if (caps?.fork == null) return fail("the agent offers no session fork");
-		if (this.agent.version !== fork.adapter)
-			return fail(
-				`adapter ${this.agent.version ?? "unknown"} is not the checked ${fork.adapter}`,
-			);
-		const meta = (params._meta ?? {}) as Record<string, unknown>;
-		let forked: string;
-		try {
-			const answer = (await this.request(
-				"session/fork",
-				{
-					...params,
-					sessionId: fork.from,
-					_meta: {
-						...meta,
-						jetbrains: {
-							air: { fork: { version: 1, messageId: fork.messageId } },
+	): Effect.Effect<boolean, Error> {
+		return Effect.gen({ self: this }, function* () {
+			const timeout = this.config.initTimeoutMs ?? DEFAULT_INIT_TIMEOUT_MS;
+			const started = Date.now();
+			const fail = (why: string) => {
+				this.reopen = "fresh";
+				this.reopenFailed = why;
+				this.loading = false;
+				this.replayed = 0;
+				this.history.clear();
+				this.replayedPrompts.length = 0;
+				this.lastAgentReplayed = null;
+				this.currentSessionId = null;
+				return false;
+			};
+			const caps = init?.agentCapabilities?.sessionCapabilities as
+				| Record<string, unknown>
+				| null
+				| undefined;
+			if (caps?.fork == null) return fail("the agent offers no session fork");
+			if (this.agent.version !== fork.adapter)
+				return fail(
+					`adapter ${this.agent.version ?? "unknown"} is not the checked ${fork.adapter}`,
+				);
+			const meta = (params._meta ?? {}) as Record<string, unknown>;
+			const answer = yield* orRefusal(
+				this.ask(
+					"session/fork",
+					{
+						...params,
+						sessionId: fork.from,
+						_meta: {
+							...meta,
+							jetbrains: {
+								air: { fork: { version: 1, messageId: fork.messageId } },
+							},
 						},
 					},
-				},
-				timeout,
-			)) as { sessionId?: unknown } | null;
-			if (typeof answer?.sessionId !== "string" || !answer.sessionId)
+					timeout,
+				),
+			);
+			if (answer instanceof Error)
+				return fail(`the fork failed: ${answer.message}`);
+			const forked = (answer as { sessionId?: unknown } | null)?.sessionId;
+			if (typeof forked !== "string" || !forked)
 				return fail("the fork returned no session");
-			forked = answer.sessionId;
-		} catch (e) {
-			if (e instanceof OpenStopped) throw e;
-			return fail(
-				`the fork failed: ${e instanceof Error ? e.message : String(e)}`,
+			this.reopen = "fork";
+			this.loading = true;
+			this.loadRequestId = this.nextId;
+			this.currentSessionId = forked;
+			const reply = yield* orRefusal(
+				this.ask(SESSION_LOAD, { ...params, sessionId: forked }, timeout),
+			).pipe(
+				Effect.ensuring(
+					Effect.sync(() => {
+						this.loading = false;
+						this.reopenMs = Date.now() - started;
+					}),
+				),
 			);
-		}
-		this.reopen = "fork";
-		this.loading = true;
-		this.loadRequestId = this.nextId;
-		this.currentSessionId = forked;
-		let loaded: Partial<LoadSessionResponse> | null;
-		try {
-			loaded = (await this.request(
-				SESSION_LOAD,
-				{ ...params, sessionId: forked },
-				timeout,
-			)) as Partial<LoadSessionResponse> | null;
-		} catch (e) {
-			if (e instanceof OpenStopped) throw e;
-			return fail(
-				`the fork did not load: ${e instanceof Error ? e.message : String(e)}`,
-			);
-		} finally {
-			this.loading = false;
-			this.reopenMs = Date.now() - started;
-		}
-		const last = this.lastAgentReplayed;
-		if (!last?.messageId || last.messageId !== fork.messageId)
-			return fail("the fork did not end on the edited message's turn");
-		if (this.replayedPrompts.length !== fork.tail.prompts)
-			return fail(
-				`the fork holds ${this.replayedPrompts.length} prompts, not ${fork.tail.prompts}`,
-			);
-		if (last.text.trim() !== fork.tail.text.trim())
-			return fail("the fork's last message is not the one recorded");
-		this.legacy = legacyModels(loaded);
-		this.takeOptions(loaded?.configOptions);
-		this.modes = offeredModes(loaded);
-		return true;
+			if (reply instanceof Error)
+				return fail(`the fork did not load: ${reply.message}`);
+			const loaded = reply as Partial<LoadSessionResponse> | null;
+			const last = this.lastAgentReplayed;
+			if (!last?.messageId || last.messageId !== fork.messageId)
+				return fail("the fork did not end on the edited message's turn");
+			if (this.replayedPrompts.length !== fork.tail.prompts)
+				return fail(
+					`the fork holds ${this.replayedPrompts.length} prompts, not ${fork.tail.prompts}`,
+				);
+			if (last.text.trim() !== fork.tail.text.trim())
+				return fail("the fork's last message is not the one recorded");
+			this.legacy = legacyModels(loaded);
+			this.takeOptions(loaded?.configOptions);
+			this.modes = offeredModes(loaded);
+			return true;
+		});
 	}
 
 	/** Joins a reload's replayed user message chunks, one entry per message. */
@@ -1549,101 +1664,134 @@ export class AcpSession {
 			yield { kind: "error", message: "ACP session closed", unsent: true };
 			return;
 		}
-		let turnDone = false;
+		if (this.stopped && !this.prompted) {
+			yield { kind: "error", message: STOPPED_SETUP, unsent: true };
+			return;
+		}
 		this.prompted = true;
 		this.turnOpen = true;
 		this.ending = false;
 		this.cancelled = false;
 		this.turnFailure = null;
+		this.turnStopped = Deferred.makeUnsafe<void>();
 		// Whatever ended before this prompt is answered by it: one note per result, even to a silent turn.
 		this.resultAfter = null;
-		this.request(
+		const answered = this.ask(
 			"session/prompt",
 			{ sessionId: this.currentSessionId, prompt },
 			this.config.promptTimeoutMs,
-		)
-			.finally(() => this.joinedOver())
-			.then((res) => {
-				if (this.turnFailure) {
-					this.push({ kind: "error", ...this.turnFailure });
-					return;
-				}
-				const stopReason = (res as { stopReason?: string } | null)?.stopReason;
-				this.drift("session/prompt", "stopReason", stopReason);
-				if (this.config.sessionFailure && stopReason !== "cancelled") {
-					const message = terminalFailure(res);
-					if (message) {
-						const failure = classifyFailure(message);
-						this.push({
-							kind: "error",
-							message,
-							...(failure ? { failure } : {}),
-						});
-						return;
-					}
-				}
-				const usage = turnUsageOf(res);
-				this.push({
-					kind: "done",
-					stopReason: stopReason ?? "end_turn",
-					...(usage ? { usage } : {}),
-				});
-			})
-			.catch((err: unknown) => {
-				if (this.turnFailure) {
-					this.push({ kind: "error", ...this.turnFailure });
-					return;
-				}
-				const message = err instanceof Error ? err.message : String(err);
-				const said =
-					(err instanceof AcpRpcError
-						? usageLimitText(message, err.data)
-						: null) ?? message;
-				// Classified on the provider's status, type and code first, its words last (#1101).
-				const failure =
-					err instanceof AcpRpcError
-						? classifyFailure(
-								`${said} ${err.data ?? ""}`,
-								errorFacts(message, err.raw, err.code),
-							)
-						: null;
-				// An RPC error no provider rule names is the provider refusing this message (#1334 L3-03);
-				// auth_required and a cancelled request stay on their own routes.
-				const refused =
-					err instanceof AcpRpcError &&
-					!failure &&
-					err.code !== -32000 &&
-					err.code !== -32800;
-				// Every reader past here knows a sign-in by its words, so the code's meaning goes into them.
-				const signedOut =
-					err instanceof AcpRpcError &&
-					!failure &&
-					err.code === -32000 &&
-					!/authentication required|auth_required/i.test(said);
-				this.push({
-					kind: "error",
-					message: signedOut ? `Authentication required: ${said}` : said,
-					...(failure ? { failure } : {}),
-					...(refused ? { refused: true as const } : {}),
-				});
-			})
-			.finally(() => {
-				this.turnOpen = false;
-				this.clearCancelTimer();
-				this.toolCalls.clear();
-			});
+		).pipe(
+			Effect.exit,
+			Effect.tap(this.joinedOver()),
+			Effect.flatten,
+			Effect.map((res) => this.turnAnswered(res)),
+			Effect.catchCause((cause) =>
+				Effect.sync(() => this.turnRefused(Cause.squash(cause))),
+			),
+		);
+		// A stopped turn the agent does not end is ended here, and the session with it.
+		const forced = Deferred.await(this.turnStopped).pipe(
+			Effect.andThen(wait(CANCEL_GRACE_MS, true)),
+			Effect.andThen(
+				Effect.sync(
+					(): TurnEndItem =>
+						this.turnFailure
+							? { kind: "error", ...this.turnFailure, forced: true }
+							: { kind: "done", stopReason: "cancelled", forced: true },
+				),
+			),
+		);
+		const turn = Effect.raceFirst(answered, forced).pipe(
+			Effect.andThen((end) =>
+				Effect.sync(() => {
+					this.turnOpen = false;
+					this.toolCalls.clear();
+					this.push(end);
+					if (end.forced) void this.close();
+				}),
+			),
+		);
+		// Uninterruptible, so a close lets the turn say how it ended before the stream does.
+		Effect.runFork(
+			Effect.forkIn(turn, this.scope, {
+				startImmediately: true,
+				uninterruptible: true,
+			}),
+		);
 		onSent?.();
-		while (!turnDone) {
-			while (this.queue.length > 0) {
-				const item = this.queue.shift() as AcpStreamItem;
-				if (item.kind === "done" || item.kind === "error") turnDone = true;
-				yield item;
-				if (turnDone) return;
-			}
-			await new Promise<void>((r) => {
-				this.wake = r;
-			});
+		for (;;) {
+			const item = await this.nextItem();
+			yield item;
+			if (item.kind === "done" || item.kind === "error") return;
 		}
+	}
+
+	/** The next item of the stream, waiting for one; an error once the session is closed and all is read. */
+	private nextItem(): Promise<AcpStreamItem> {
+		return Effect.runPromise(
+			Effect.catch(
+				Queue.take(this.items),
+				(): Effect.Effect<AcpStreamItem> =>
+					Effect.succeed({
+						kind: "error",
+						message: this.exitMessage ?? "ACP session closed",
+					}),
+			),
+		);
+	}
+
+	private turnAnswered(res: unknown): TurnEndItem {
+		if (this.turnFailure) return { kind: "error", ...this.turnFailure };
+		const stopReason = (res as { stopReason?: string } | null)?.stopReason;
+		this.drift("session/prompt", "stopReason", stopReason);
+		if (this.config.sessionFailure && stopReason !== "cancelled") {
+			const message = terminalFailure(res);
+			if (message) {
+				const failure = classifyFailure(message);
+				return { kind: "error", message, ...(failure ? { failure } : {}) };
+			}
+		}
+		const usage = turnUsageOf(res);
+		return {
+			kind: "done",
+			stopReason: stopReason ?? "end_turn",
+			...(usage ? { usage } : {}),
+		};
+	}
+
+	private turnRefused(err: unknown): TurnEndItem {
+		if (this.turnFailure) return { kind: "error", ...this.turnFailure };
+		const message = err instanceof Error ? err.message : String(err);
+		const said =
+			(err instanceof AcpRpcError ? usageLimitText(message, err.data) : null) ??
+			message;
+		// Classified on the provider's status, type and code first, its words last (#1101).
+		const failure =
+			err instanceof AcpRpcError
+				? classifyFailure(
+						`${said} ${err.data ?? ""}`,
+						errorFacts(message, err.raw, err.code),
+					)
+				: null;
+		// An RPC error no provider rule names is the provider refusing this message (#1334 L3-03);
+		// auth_required and a cancelled request stay on their own routes.
+		const refused =
+			err instanceof AcpRpcError &&
+			!failure &&
+			err.code !== -32000 &&
+			err.code !== -32800;
+		// Every reader past here knows a sign-in by its words, so the code's meaning goes into them.
+		const signedOut =
+			err instanceof AcpRpcError &&
+			!failure &&
+			err.code === -32000 &&
+			!/authentication required|auth_required/i.test(said);
+		return {
+			kind: "error",
+			message: signedOut ? `Authentication required: ${said}` : said,
+			...(failure ? { failure } : {}),
+			...(refused ? { refused: true as const } : {}),
+		};
 	}
 
 	/**
@@ -1684,17 +1832,19 @@ export class AcpSession {
 	 * One that came just as the turn ended runs on by itself, and one that came just as it was
 	 * stopped starts the work again: the turn is over once each is answered.
 	 */
-	private async joinedOver(): Promise<void> {
-		this.ending = true;
-		while (this.joined.size) {
-			if (this.cancelled)
-				this.send({
-					jsonrpc: "2.0",
-					method: "session/cancel",
-					params: { sessionId: this.currentSessionId },
-				});
-			await Promise.all(this.joined);
-		}
+	private joinedOver(): Effect.Effect<void> {
+		return Effect.gen({ self: this }, function* () {
+			this.ending = true;
+			while (this.joined.size) {
+				if (this.cancelled)
+					this.send({
+						jsonrpc: "2.0",
+						method: "session/cancel",
+						params: { sessionId: this.currentSessionId },
+					});
+				yield* Effect.promise(() => Promise.all(this.joined));
+			}
+		});
 	}
 
 	/** The turn that runs, or ran last, was told to stop: by a Stop, a Send now or a provider's refusal. */
@@ -1739,25 +1889,22 @@ export class AcpSession {
 		this.following = true;
 		try {
 			for (;;) {
-				while (this.queue.length > 0) {
-					const item = this.queue.shift() as AcpStreamItem;
-					yield item;
-					if (item.kind === "done" || item.kind === "error") return;
+				if (Queue.sizeUnsafe(this.items) === 0) {
+					if (this.exitMessage || this.closed) {
+						yield {
+							kind: "error",
+							message: this.exitMessage ?? "ACP session closed",
+						};
+						return;
+					}
+					if (over()) {
+						yield { kind: "done", stopReason: "end_turn" };
+						return;
+					}
 				}
-				if (this.exitMessage || this.closed) {
-					yield {
-						kind: "error",
-						message: this.exitMessage ?? "ACP session closed",
-					};
-					return;
-				}
-				if (over()) {
-					yield { kind: "done", stopReason: "end_turn" };
-					return;
-				}
-				await new Promise<void>((r) => {
-					this.wake = r;
-				});
+				const item = await this.nextItem();
+				yield item;
+				if (item.kind === "done" || item.kind === "error") return;
 			}
 		} finally {
 			this.following = false;
@@ -1787,14 +1934,15 @@ export class AcpSession {
 		this.stopped = true;
 		if (!this.turnOpen) {
 			// A setup request the agent never answers would otherwise hold Stop until the init timeout.
-			const waiting = [...this.pending.values()];
-			this.pending.clear();
-			for (const p of waiting) p.reject(new OpenStopped(STOPPED_SETUP));
+			Deferred.doneUnsafe(
+				this.setupStopped,
+				Effect.fail(new OpenStopped(STOPPED_SETUP)),
+			);
 			return;
 		}
 		// The person's Stop outranks a failure still on its way.
 		this.turnFailure = null;
-		this.closeUnlessAnswered();
+		Deferred.doneUnsafe(this.turnStopped, Effect.void);
 	}
 
 	/** Cancels the open turn and ends it with this provider stop, for an agent that would wait it out unsaid. */
@@ -1802,33 +1950,12 @@ export class AcpSession {
 		if (!this.turnOpen || this.stopped || this.turnFailure) return;
 		this.turnFailure = { message, failure };
 		this.cancel();
-		this.closeUnlessAnswered();
+		Deferred.doneUnsafe(this.turnStopped, Effect.void);
 	}
 
 	/** The open turn is already ending as a provider stop. */
 	get failing(): boolean {
 		return this.turnOpen && !!this.turnFailure;
-	}
-
-	private closeUnlessAnswered(): void {
-		if (this.cancelTimer) return;
-		this.cancelTimer = clock.setTimeout(() => {
-			this.cancelTimer = null;
-			if (!this.turnOpen || this.closed) return;
-			this.turnOpen = false;
-			this.push(
-				this.turnFailure
-					? { kind: "error", ...this.turnFailure, forced: true }
-					: { kind: "done", stopReason: "cancelled", forced: true },
-			);
-			void this.close();
-		}, CANCEL_GRACE_MS);
-		this.cancelTimer.unref?.();
-	}
-
-	private clearCancelTimer(): void {
-		if (this.cancelTimer) clock.clearTimeout(this.cancelTimer);
-		this.cancelTimer = null;
 	}
 
 	/**
@@ -1935,33 +2062,15 @@ export class AcpSession {
 			: undefined;
 	}
 
+	/** Every caller waits for the one release, however far it is. */
 	close(): Promise<void> {
-		if (!this.closing) {
-			this.closed = true;
-			this.closing = Promise.resolve().then(() => this.teardown());
-		}
-		return this.closing;
-	}
-
-	private async teardown() {
-		this.clearCancelTimer();
-		for (const ask of this.asks) ask.abort();
-		for (const p of this.pending.values())
-			p.reject(new Error("ACP session closing"));
-		this.pending.clear();
-		const child = this.child;
-		if (child && !child.killed) child.kill();
-		// An agent can hold its session until it exits (deepagents locks the thread), so a
-		// session/load straight after this would fail against the old process (#1180).
-		if (
-			child &&
-			this.gone &&
-			!(await settlesWithin(this.gone, CLOSE_EXIT_MS))
-		) {
-			child.kill("SIGKILL");
-			await settlesWithin(this.gone, CLOSE_EXIT_MS);
-		}
-		if (this.ownsLauncher) await this.launcher.destroy();
+		this.closed = true;
+		Deferred.doneUnsafe(
+			this.over,
+			Effect.fail(new Error("ACP session closing")),
+		);
+		Deferred.doneUnsafe(this.closeAsked, Effect.void);
+		return this.released;
 	}
 
 	/** Queue an item from outside the agent into the turn's stream, in arrival order (#848). */
@@ -1980,9 +2089,9 @@ export class AcpSession {
 	}
 
 	private push(item: AcpStreamItem): void {
-		this.queue.push(item);
-		this.wake?.();
-		this.wake = null;
+		Queue.offerUnsafe(this.items, item);
+		// The reader takes it now, not on the scheduler's next round.
+		Queue.flushUnsafe(this.items);
 	}
 
 	/** Reports `value` once per session when it is a string the SDK does not know. */
@@ -2005,8 +2114,7 @@ export class AcpSession {
 	private fail(message: string): void {
 		if (this.exitMessage) return;
 		this.exitMessage = message;
-		for (const p of this.pending.values()) p.reject(new Error(message));
-		this.pending.clear();
+		Deferred.doneUnsafe(this.over, Effect.fail(new Error(message)));
 		// An agent that exits on the cancel still ends the turn as the stop that cancelled it.
 		this.push({
 			kind: "error",
@@ -2020,7 +2128,7 @@ export class AcpSession {
 		this.config.onWire?.("out", line);
 		// No `writable` pre-check: it stays true until Node notices the peer is
 		// gone, so it never prevented a write to a dead pipe — it only hid the
-		// race. The stdin `error` handler installed in open() is what makes a
+		// race. The stdin `error` handler installed in listen() is what makes a
 		// failed write safe, and it reports the dead harness rather than
 		// throwing. Writing to an already-destroyed stream lands there too.
 		this.child?.stdin.write(`${line}\n`);
@@ -2031,45 +2139,60 @@ export class AcpSession {
 		params: Record<string, unknown>,
 		timeoutMs: number | undefined,
 	): Promise<unknown> {
-		if (this.stopped && !this.turnOpen)
-			return Promise.reject(new OpenStopped(STOPPED_SETUP));
-		return new Promise<unknown>((resolve, reject) => {
+		return Effect.runPromise(this.ask(method, params, timeoutMs));
+	}
+
+	/** Sends a request at once and waits for its answer, up to `timeoutMs` when there is one. */
+	private ask(
+		method: string,
+		params: Record<string, unknown>,
+		timeoutMs: number | undefined,
+	): Effect.Effect<unknown, Error> {
+		return Effect.gen({ self: this }, function* () {
+			if (this.stopped && !this.turnOpen)
+				return yield* Effect.fail(new OpenStopped(STOPPED_SETUP));
 			const id = this.nextId++;
-			const timer =
+			const answer = Deferred.makeUnsafe<unknown, Error>();
+			this.pending.set(id, answer);
+			this.send({ jsonrpc: "2.0", id, method, params });
+			const late =
 				timeoutMs === undefined
-					? undefined
-					: clock.setTimeout(() => {
-							if (this.pending.delete(id))
-								reject(
+					? Effect.never
+					: Effect.andThen(
+							wait(timeoutMs),
+							Effect.failSync(
+								() =>
 									new AcpTimeoutError(
 										`ACP ${method} timed out after ${timeoutMs}ms`,
 									),
-								);
-						}, timeoutMs);
-			this.pending.set(id, {
-				resolve: (r) => {
-					clock.clearTimeout(timer);
-					resolve(r);
-				},
-				reject: (e) => {
-					clock.clearTimeout(timer);
-					reject(e);
-				},
-			});
-			this.send({ jsonrpc: "2.0", id, method, params });
+							),
+						);
+			return yield* this.untilOver(
+				Effect.raceFirst(Deferred.await(answer), late),
+			).pipe(Effect.ensuring(Effect.sync(() => this.pending.delete(id))));
 		});
 	}
 
-	/** `work`, given up as a setup request is: when Stop, a close or the agent's exit rejects what is pending. */
-	private duringSetup<T>(work: T | Promise<T>): Promise<T> {
-		if (this.stopped) return Promise.reject(new OpenStopped(STOPPED_SETUP));
-		return new Promise<T>((resolve, reject) => {
-			// No request has this id, so the agent answers none under it.
-			this.pending.set(NOT_A_REQUEST, { resolve: () => {}, reject });
-			Promise.resolve(work)
-				.then(resolve, reject)
-				.finally(() => this.pending.delete(NOT_A_REQUEST));
-		});
+	/** `work`, given up when the agent exits, the session closes or, outside a turn, a Stop comes. */
+	private untilOver<T>(work: Effect.Effect<T, Error>): Effect.Effect<T, Error> {
+		return Effect.raceFirst(work, Deferred.await(this.over)).pipe(
+			Effect.raceFirst(
+				this.turnOpen ? Effect.never : Deferred.await(this.setupStopped),
+			),
+			Effect.exit,
+			// What the agent wrote in one chunk with the answer is read before anything goes on from it.
+			Effect.tap(Effect.promise(() => Promise.resolve())),
+			Effect.flatten,
+		);
+	}
+
+	private duringSetup<T>(work: T | Promise<T>): Effect.Effect<T, Error> {
+		return this.untilOver(
+			Effect.tryPromise({
+				try: () => Promise.resolve(work),
+				catch: (e) => e as Error,
+			}),
+		);
 	}
 
 	private onLine(raw: string): void {
@@ -2087,19 +2210,21 @@ export class AcpSession {
 		} else if (msg.id !== undefined) {
 			// Updates after the load answer are live unless their id is history, even in the same stdout chunk.
 			if (msg.id === this.loadRequestId) this.loading = false;
-			const p = this.pending.get(msg.id);
-			if (!p) return;
-			this.pending.delete(msg.id);
-			if (msg.error)
-				p.reject(
-					new AcpRpcError(
-						jsonRpcErrorText(msg.error),
-						msg.error.code,
-						jsonRpcErrorData(msg.error),
-						msg.error.data,
-					),
-				);
-			else p.resolve(msg.result);
+			const answer = this.pending.get(msg.id);
+			if (!answer) return;
+			Deferred.doneUnsafe(
+				answer,
+				msg.error
+					? Effect.fail(
+							new AcpRpcError(
+								jsonRpcErrorText(msg.error),
+								msg.error.code,
+								jsonRpcErrorData(msg.error),
+								msg.error.data,
+							),
+						)
+					: Effect.succeed(msg.result),
+			);
 		} else if (msg.method === "session/update") {
 			const update = msg.params?.update;
 			const fields =
@@ -2182,7 +2307,7 @@ export class AcpSession {
 							? status.label
 							: null;
 				this.authAccount = status.kind === "none" ? null : named;
-				this.authStatusSeen?.();
+				Deferred.doneUnsafe(this.authStatusSeen, Effect.void);
 			}
 		} else if (msg.method?.replace(/^_/, "") === OPENCODE_CHILD_UPDATE) {
 			this.onOpencodeChild(msg.params);
@@ -2192,18 +2317,16 @@ export class AcpSession {
 	}
 
 	/** The agent's sign-in kind once it has pushed one, waiting up to `ms`; null if it pushes nothing. */
-	authStatus(ms: number): Promise<string | null> {
-		if (this.authStatusKind !== null || !this.pushesAuthStatus)
-			return Promise.resolve(this.authStatusKind);
-		return new Promise((resolve) => {
-			const done = () => {
-				clock.clearTimeout(timer);
-				this.authStatusSeen = null;
-				resolve(this.authStatusKind);
-			};
-			const timer = clock.setTimeout(done, ms);
-			this.authStatusSeen = done;
-		});
+	async authStatus(ms: number): Promise<string | null> {
+		if (this.authStatusKind === null && this.pushesAuthStatus)
+			await Effect.runPromise(
+				Effect.raceAllFirst([
+					Deferred.await(this.authStatusSeen),
+					Effect.exit(Deferred.await(this.over)),
+					wait(ms),
+				]),
+			);
+		return this.authStatusKind;
 	}
 
 	/** The harness may change its own mode; `setMode` skips only a mode it knows is current (#778). */

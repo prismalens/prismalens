@@ -5,12 +5,6 @@ import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import {
-	Injectable,
-	Logger,
-	type OnApplicationBootstrap,
-	Optional,
-} from "@nestjs/common";
-import {
 	hostNameReaches,
 	instanceSideEnv,
 	isolationContext,
@@ -92,10 +86,11 @@ import {
 	listHarnessStatus,
 	resolveHarnessSelection,
 } from "../../host/config/index.js";
-import { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
+import { Logger } from "../../host/logger/index.js";
+import type { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
 import { redactAddress } from "../../integrations/api/source-query.js";
 import { Removed } from "../../shared/utils/removed.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	CheckNotIsolatedError,
 	localDefault,
@@ -103,7 +98,7 @@ import {
 } from "../engine/index.js";
 import { accountStopsOf, hostKeyOf, sharedStop } from "./account-stops.js";
 import { modelConfigPaths } from "./agent-config.js";
-import { AgentInstallService } from "./agent-install.service.js";
+import type { AgentInstallService } from "./agent-install.service.js";
 import {
 	type AgentInstanceRow,
 	AgentInstanceService,
@@ -119,7 +114,7 @@ import {
 	launchVerdict,
 	replacementNotice,
 } from "./agent-readiness.js";
-import { AgentUpdatesService } from "./agent-updates.service.js";
+import type { AgentUpdatesService } from "./agent-updates.service.js";
 import { useAgentProgram } from "./agent-use.js";
 import {
 	ChecksSnapshotSchema,
@@ -700,8 +695,7 @@ type LaunchSettings = HarnessSettings & {
 	unavailable?: HarnessSelectionInput["unavailable"];
 };
 
-@Injectable()
-export class HarnessService implements OnApplicationBootstrap {
+export class HarnessService {
 	private readonly logger = new Logger(HarnessService.name);
 	/** A sweep must not join an unrestricted check, so both can be active at once. */
 	/** By login, the last model check queued: each restores the model it found, so two never overlap. */
@@ -744,13 +738,12 @@ export class HarnessService implements OnApplicationBootstrap {
 		private readonly probe: HarnessProbeService = new HarnessProbeService(
 			models,
 		),
-		@Optional() private readonly credentials?: CredentialsService,
-		@Optional() private readonly updates?: AgentUpdatesService,
-		@Optional()
+		private readonly credentials?: CredentialsService,
+		private readonly updates?: AgentUpdatesService,
 		private readonly instances: AgentInstanceService = new AgentInstanceService(
 			prisma,
 		),
-		@Optional() private readonly installs?: AgentInstallService,
+		private readonly installs?: AgentInstallService,
 	) {}
 
 	/** Check each installed agent once, in the background, so the picker is right on first open. */

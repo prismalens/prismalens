@@ -3,14 +3,6 @@
 
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
-import {
-	BadRequestException,
-	ConflictException,
-	Injectable,
-	InternalServerErrorException,
-	Logger,
-	NotFoundException,
-} from "@nestjs/common";
 import { repairWorktrees } from "@prismalens/agent-host";
 import {
 	type OpenProjectFolder,
@@ -28,11 +20,13 @@ import {
 	type FolderCheck,
 	NoHeadError,
 	PlainFolderError,
-	RepoSourceService,
+	type RepoSourceService,
 } from "../../agents/harness/repo-source.service.js";
 import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
+import { HttpError } from "../../shared/utils/http-error.js";
 import type { Prisma, ProjectMember, Repository } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	CanonicalBusy,
 	canonical,
@@ -41,7 +35,7 @@ import {
 	readMemberOverride,
 	readProjectOverride,
 } from "../run-workspaces/project-overrides.js";
-import { RunWorkspacesService } from "../run-workspaces/run-workspaces.service.js";
+import type { RunWorkspacesService } from "../run-workspaces/run-workspaces.service.js";
 import {
 	below,
 	destinationFor,
@@ -95,7 +89,6 @@ function edited<T extends object>(
 /** How long one scan spends checking the folders of the repositories it already has. */
 const MEMBERS_MS = 3000;
 
-@Injectable()
 export class ProjectSettingsService {
 	private readonly logger = new Logger(ProjectSettingsService.name);
 	private readonly scans = new Map<string, Promise<View>>();
@@ -248,18 +241,21 @@ export class ProjectSettingsService {
 	async addMember(id: string, path: string): Promise<View> {
 		const project = await this.project(id);
 		if (project.sourceKind !== "folder")
-			throw new BadRequestException(
+			throw new HttpError(
+				400,
 				"A project from a git URL is that one repository.",
 			);
 		const found = await this.repositoryAt(path);
 		if (below(found.path, project.url))
-			throw new BadRequestException(
+			throw new HttpError(
+				400,
 				`${found.path} holds this project's own folder.`,
 			);
 		await this.change(id, null, async (tx, now) => {
 			const same = now.members.find((m) => m.gitDir === found.gitDir);
 			if (same && !same.ignored)
-				throw new ConflictException(
+				throw new HttpError(
+					409,
 					`This repository is already here, at ${same.path}.`,
 				);
 			if (same) {
@@ -295,7 +291,8 @@ export class ProjectSettingsService {
 		await this.change(id, revision, async (tx, project) => {
 			const member = memberOf(project, memberId);
 			if (!member.added && !member.missingAt)
-				throw new BadRequestException(
+				throw new HttpError(
+					400,
 					"This repository is in the project's folder. Ignore it instead.",
 				);
 			await tx.projectMember.delete({ where: { id: memberId } });
@@ -320,13 +317,14 @@ export class ProjectSettingsService {
 		const found = await this.repositoryAt(path);
 		await this.change(id, null, async (tx, project) => {
 			if (memberOf(project, memberId).path !== old)
-				throw new ConflictException(STALE);
+				throw new HttpError(409, STALE);
 			const same = project.members.find(
 				(m) => m.id !== memberId && m.gitDir === found.gitDir,
 			);
 			// A scan may have found the moved folder first; the one with the history keeps its place.
 			if (same && (same.added || same.ignored || same.overrides))
-				throw new ConflictException(
+				throw new HttpError(
+					409,
 					`This repository is already here, at ${same.path}.`,
 				);
 			if (same) await tx.projectMember.delete({ where: { id: same.id } });
@@ -344,12 +342,13 @@ export class ProjectSettingsService {
 	private async locateProject(id: string, path: string): Promise<void> {
 		const project = await this.project(id);
 		if (project.sourceKind !== "folder")
-			throw new BadRequestException("A git URL has no folder to locate.");
+			throw new HttpError(400, "A git URL has no folder to locate.");
 		await stillMissing(project.url);
 		const real = await named(path);
 		const check = await this.check(real);
 		if (!check && !project.plain)
-			throw new BadRequestException(
+			throw new HttpError(
+				400,
 				`${real} has no git, and this project is a repository. Choose its repository.`,
 			);
 		const url = check?.root ?? real;
@@ -359,7 +358,8 @@ export class ProjectSettingsService {
 			select: { fullName: true },
 		});
 		if (other)
-			throw new ConflictException(
+			throw new HttpError(
+				409,
 				`${real} is already the project ${other.fullName}.`,
 			);
 		const moved: { id: string; path: string; gitDir: string | null }[] = [];
@@ -375,7 +375,7 @@ export class ProjectSettingsService {
 			});
 		}
 		await this.change(id, null, async (tx, now) => {
-			if (now.url !== project.url) throw new ConflictException(STALE);
+			if (now.url !== project.url) throw new HttpError(409, STALE);
 			for (const m of moved)
 				await tx.projectMember.updateMany({
 					where: { id: m.id },
@@ -401,13 +401,14 @@ export class ProjectSettingsService {
 		if (!check) return;
 		await this.repairWorktrees(url, { from: project.url, to: url }).catch(
 			(e: Error) => {
-				throw new InternalServerErrorException(
+				throw new HttpError(
+					500,
 					`The project now uses ${url}, but its worktrees could not be repaired: ${e.message.replace(/\s+/g, " ").replace(/[. ]+$/, "")}. PrismaLens tries again each time it reads the project's folder.`,
 				);
 			},
 		);
 		forgetPlace(url);
-		this.logger.log(`Located project ${id}`);
+		this.logger.info(`Located project ${id}`);
 	}
 
 	/** A moved repository's worktrees still point at its old folder until git rewrites their links. */
@@ -432,7 +433,7 @@ export class ProjectSettingsService {
 			select: { id: true },
 		});
 		if (other && project.connectionId)
-			throw new ConflictException("Another project has this name.");
+			throw new HttpError(409, "Another project has this name.");
 		await this.prisma.repository.update({
 			where: { id },
 			data: { fullName: name },
@@ -442,7 +443,8 @@ export class ProjectSettingsService {
 
 	async setSign(id: string, choice: SignChoice): Promise<ProjectSign> {
 		if (choice.kind === "picture" && !pictureOf(choice.picture))
-			throw new BadRequestException(
+			throw new HttpError(
+				400,
 				"That picture could not be read. Use a PNG, JPEG or WebP.",
 			);
 		for (let attempt = 0; attempt < 5; attempt++) {
@@ -461,9 +463,7 @@ export class ProjectSettingsService {
 					this.icons.view(project).iconUrl,
 				).sign;
 		}
-		throw new ConflictException(
-			"This project changed while saving. Try again.",
-		);
+		throw new HttpError(409, "This project changed while saving. Try again.");
 	}
 
 	async openFolder({
@@ -473,15 +473,14 @@ export class ProjectSettingsService {
 	}: OpenProjectFolder): Promise<{ opened: boolean }> {
 		const project = await this.project(id);
 		const member = project.members.find((m) => m.id === memberId);
-		if (memberId && !member)
-			throw new NotFoundException("Repository not found");
+		if (memberId && !member) throw new HttpError(404, "Repository not found");
 		if (project.sourceKind !== "folder")
-			throw new BadRequestException("A git URL has no folder to open.");
+			throw new HttpError(400, "A git URL has no folder to open.");
 		const folder =
 			member?.path ??
 			(project.subPath ? join(project.url, project.subPath) : project.url);
 		if (!(await isFolder(folder)))
-			throw new NotFoundException(`${folder} is not there.`);
+			throw new HttpError(404, `${folder} is not there.`);
 		const { opened } = await this.workspaces.openAt(folder, { editor });
 		return { opened };
 	}
@@ -491,7 +490,7 @@ export class ProjectSettingsService {
 			where: { id },
 			include: { members: { orderBy: { position: "asc" } } },
 		});
-		if (!row || row.removedAt) throw new NotFoundException("Project not found");
+		if (!row || row.removedAt) throw new HttpError(404, "Project not found");
 		return row;
 	}
 
@@ -515,8 +514,8 @@ export class ProjectSettingsService {
 				include: { members: true },
 			});
 			if (!project || project.removedAt)
-				throw new NotFoundException("Project not found");
-			if (!count) throw new ConflictException(STALE);
+				throw new HttpError(404, "Project not found");
+			if (!count) throw new HttpError(409, STALE);
 			await work(tx, project);
 		});
 		await this.workspaces.refreshProject(id);
@@ -592,7 +591,7 @@ export class ProjectSettingsService {
 			if (e instanceof PlainFolderError) return null;
 			if (e instanceof NoHeadError)
 				return { root: e.root, prefix: e.prefix, branch: null, head: "" };
-			throw new BadRequestException((e as Error).message);
+			throw new HttpError(400, (e as Error).message);
 		}
 	}
 
@@ -602,15 +601,14 @@ export class ProjectSettingsService {
 		const real = await named(path);
 		const check = await this.check(real);
 		if (!check)
-			throw new BadRequestException(
+			throw new HttpError(
+				400,
 				`${real} has no git. Choose a repository's folder.`,
 			);
 		const root = await named(check.root);
 		const folder = await gitFolder(root);
 		if (folder.kind === "unknown")
-			throw new BadRequestException(
-				`Couldn't read ${root} just now. Try again.`,
-			);
+			throw new HttpError(400, `Couldn't read ${root} just now. Try again.`);
 		return {
 			path: root,
 			gitDir: "gitDir" in folder ? folder.gitDir : join(root, ".git"),
@@ -620,7 +618,7 @@ export class ProjectSettingsService {
 
 function memberOf(project: Project, id: string): ProjectMember {
 	const member = project.members.find((m) => m.id === id);
-	if (!member) throw new NotFoundException("Repository not found");
+	if (!member) throw new HttpError(404, "Repository not found");
 	return member;
 }
 
@@ -642,8 +640,7 @@ async function keptSubPath(
 
 /** Locate only replaces a folder that is gone: live threads may work in one that is there. */
 async function stillMissing(path: string): Promise<void> {
-	if (await isFolder(path))
-		throw new BadRequestException(`${path} is still there.`);
+	if (await isFolder(path)) throw new HttpError(400, `${path} is still there.`);
 }
 
 /** The folder as the disk names it, so an alias is the same one. */
@@ -652,9 +649,9 @@ async function named(path: string): Promise<string> {
 	try {
 		real = await canonical(path);
 	} catch (e) {
-		if (e instanceof CanonicalBusy) throw new BadRequestException(e.message);
+		if (e instanceof CanonicalBusy) throw new HttpError(400, e.message);
 		throw e;
 	}
-	if (!real) throw new BadRequestException(`No such folder: ${path}`);
+	if (!real) throw new HttpError(400, `No such folder: ${path}`);
 	return real;
 }

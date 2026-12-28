@@ -10,7 +10,7 @@ import type {
 } from "@prismalens/wire";
 /**
  * What one thread run needs from the API, as functions, so the run is
- * testable without NestJS. Wired in dispatch.service.ts.
+ * testable without the services. Wired in dispatch.service.ts.
  */
 import type {
 	AccessLevel,

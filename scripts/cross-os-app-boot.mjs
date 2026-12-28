@@ -24,8 +24,8 @@
  *   1. `better-sqlite3` is a native addon. Whether its prebuilt binding
  *      resolves from a GLOBAL install on macOS-arm64 and windows-x64 is a
  *      per-platform question that a Linux container cannot answer.
- *   2. Nest's static SPA fallback (`ServeStaticModule` + the `exclude` list in
- *      `apps/runtime/src/bootstrap/app.module.ts`) is single-origin serving with no
+ *   2. The static SPA fallback (`NOT_THE_PAGE` in
+ *      `apps/runtime/src/transport/http/static.ts`) is single-origin serving with no
  *      proxy. If that path-exclusion contract regresses, either the page 404s
  *      or the catch-all shadows `/api` — and a shadowed API looks like a
  *      working app right up until someone clicks something.
@@ -563,9 +563,9 @@ if (!healthy) {
 }
 ok("/health 200");
 
-// Route paths are the product's published HTTP contract; the Nest log text this
-// used to count is not (PR #394). An unregistered path answers the JSON 404
-// asserted below, so a module missing from `AppModule` reports itself by name.
+// Route paths are the product's published HTTP contract; log text is
+// not (PR #394). An unregistered path answers the JSON 404 asserted below, so a
+// controller missing from the build list reports itself by name.
 const BOOT_ROUTES = [
 	"/api/thread-records",
 	"/api/repositories",

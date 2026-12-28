@@ -22,10 +22,7 @@ describe("Legacy GitHub App upgrade path (§1.5.3, D9, S15)", () => {
 		// preview() probes the machine's git helper; keep it off this host's config (macOS osxkeychain blocks on CI).
 		vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
 		vi.stubEnv("GIT_CONFIG_GLOBAL", devNull);
-		const mockConfigService = {
-			get: vi.fn().mockReturnValue("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
-		};
-		credentialsService = new CredentialsService(mockConfigService as any);
+		credentialsService = new CredentialsService("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
 
 		mockPrisma = {
 			connection: {

@@ -6,12 +6,13 @@ import {
 	killProcessTree,
 	spawnAgent,
 } from "@prismalens/agent-host";
+import * as Effect from "effect/Effect";
 /**
  * Launches the harness child through `@prismalens/agent-host` (#916): the env is the
  * launch plan's, the spawn `spawnAgent`'s, the kill `killProcessTree`'s. This file adds
  * the run's wall clock and the reaping of every live harness on the way out.
  */
-import * as clock from "../clock.js";
+import { wait } from "../wait.js";
 import type {
 	HarnessChild,
 	HarnessLauncher,
@@ -45,8 +46,8 @@ export function wrapWithTreeKill<
 }
 
 /**
- * Arms a SIGKILL timer for `limits.wallClockMs`, cleared when the child closes on
- * its own; when it fires it flips `timedOut` so the runner reports a deadline kill,
+ * SIGKILLs the child after `limits.wallClockMs`, unless it closes before that on
+ * its own; when it does it flips `timedOut` so the runner reports a deadline kill,
  * not an early exit.
  */
 export function withWallClock(
@@ -59,12 +60,17 @@ export function withWallClock(
 	};
 	proc.timedOut = false;
 	if (limits?.wallClockMs && limits.wallClockMs > 0) {
-		const timer = clock.setTimeout(() => {
-			proc.timedOut = true;
-			proc.kill("SIGKILL");
-		}, limits.wallClockMs);
-		timer.unref(); // a pending deadline must not keep the event loop alive
-		child.on("close", () => clock.clearTimeout(timer));
+		const closed = Effect.callback<void>((resume) => {
+			child.on("close", () => resume(Effect.void));
+		});
+		const late = Effect.andThen(
+			wait(limits.wallClockMs, true),
+			Effect.sync(() => {
+				proc.timedOut = true;
+				proc.kill("SIGKILL");
+			}),
+		);
+		Effect.runFork(Effect.raceFirst(closed, late));
 	}
 	return proc;
 }

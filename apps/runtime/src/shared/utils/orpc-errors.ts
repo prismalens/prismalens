@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { HttpException } from "@nestjs/common";
 import type { AnyProcedure } from "@orpc/server";
 import { ORPCError, ValidationError } from "@orpc/server";
 import { z } from "zod";
 import { Logger } from "../../host/logger/index.js";
+import { HttpError } from "./http-error.js";
 
 const orpcLogger = new Logger({ context: "oRPC" });
 
@@ -126,7 +126,7 @@ export function logOrpcError(
 	{ procedure }: { procedure: AnyProcedure },
 ): void {
 	if (error instanceof ORPCError && error.status < 500) return;
-	if (error instanceof HttpException && error.getStatus() < 500) return;
+	if (error instanceof HttpError && error.status < 500) return;
 	const thrown = error instanceof Error ? error : new Error(String(error));
 	orpcLogger.error(
 		orpcErrorLine(thrown, procedure),

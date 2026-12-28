@@ -7,13 +7,12 @@
  */
 import { realpath, stat } from "node:fs/promises";
 import { basename, isAbsolute, relative, resolve, sep } from "node:path";
-import { Injectable, Optional } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import type { LinkCandidate, LinkTarget, RunWorkspace } from "@prismalens/wire";
 import { CanonicalEventSchema, RunWorkspaceSchema } from "@prismalens/wire";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
-import { PrismaService } from "../store/prisma/prisma.service.js";
-import { ImagesService } from "./images/images.service.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
+import type { ImagesService } from "./images/images.service.js";
 import { imageFor, pullRequestView } from "./pull-requests.service.js";
 import { readWorktreeChanges } from "./runs/worktree-changes.js";
 
@@ -75,11 +74,10 @@ async function within(root: string, path: string): Promise<string | null> {
 	return rel.split(sep).join("/");
 }
 
-@Injectable()
 export class LinksService {
 	constructor(
 		private readonly prisma: PrismaService,
-		@Optional() private readonly images?: ImagesService,
+		private readonly images?: ImagesService,
 	) {}
 
 	async resolve(
