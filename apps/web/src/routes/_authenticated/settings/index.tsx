@@ -24,6 +24,7 @@ import {
 	useOpenPage,
 } from "@/components/settings/use-hidden-pages";
 import { useLeave } from "@/components/settings/use-leave";
+import { useWaits, WaitsMark } from "@/components/settings/use-waits";
 import { Pool, Row } from "@/components/shared/Row";
 import { SettingGroup } from "@/components/shared/SettingRow";
 import { Loading } from "@/components/shared/State";
@@ -37,6 +38,7 @@ export const Route = createFileRoute("/_authenticated/settings/")({
 /** What a page is for, behind the ? beside its heading. */
 const INTRO: Partial<Record<SettingsTab, string>> = {
 	projects: "Where your code lives.",
+	apps: "Apps that read and start your threads, such as Claude Code in a terminal. They connect over MCP.",
 	triggers: "Messages sent by themselves, at the times you pick.",
 	models: "The agent and model each kind of thread starts on.",
 	permissions: "What an agent may do before it asks you.",
@@ -62,6 +64,7 @@ function SettingsPage() {
 		tab: asked,
 		agent,
 		add,
+		app,
 	} = useSearch({
 		from: "/_authenticated/settings",
 	});
@@ -107,7 +110,7 @@ function SettingsPage() {
 			{open === "waiting" ? (
 				<Loading rows={3} />
 			) : (
-				<Page agent={agent} add={add === true} />
+				<Page agent={agent} add={add === true} app={app} />
 			)}
 		</SettingsFrame>
 	);
@@ -117,6 +120,7 @@ function SettingsPage() {
 function SectionList({ query }: { query: string }) {
 	const leave = useLeave();
 	const hidden = useHiddenPages();
+	const waits = useWaits();
 	return (
 		<div
 			className="h-full overflow-y-auto bg-canvas px-4 pb-12"
@@ -152,7 +156,12 @@ function SectionList({ query }: { query: string }) {
 												{label}
 											</Link>
 										}
-										trailing={<ChevronRight className="size-4 text-text-3" />}
+										trailing={
+											<>
+												<WaitsMark count={waits(tab)} />
+												<ChevronRight className="size-4 text-text-3" />
+											</>
+										}
 									/>
 								))}
 							</Pool>

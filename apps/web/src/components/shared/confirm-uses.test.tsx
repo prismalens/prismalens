@@ -5,6 +5,7 @@
 import { resolveSpec, type ThreadContext } from "@prismalens/wire";
 import { act, type ReactNode, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { ConnectedApps } from "@/components/apps/ConnectedApps";
 import { RemoveProject } from "@/components/projects/RemoveProject";
 import { KeptWorkspaces } from "@/components/run/KeptWorkspaces";
 import {
@@ -31,6 +32,7 @@ import type { RewindTarget } from "@/components/thread/use-rewind";
 import { useThreadJobs } from "@/lib/api/hooks/use-scheduled-orpc";
 import { Route as ScheduleRoute } from "@/routes/_authenticated/schedules/$id";
 import { type ApiMap, type ApiRequest, renderWithApp } from "@/test/render";
+import { api, appList, client } from "@/test/tool-clients";
 
 vi.mock("@tanstack/react-router", () => ({
 	createFileRoute: () => (options: object) => ({
@@ -281,6 +283,23 @@ function Jobs() {
 }
 
 const USES: Use[] = [
+	{
+		name: "apps/AppDetail disconnect",
+		file: "components/apps/AppDetail.tsx",
+		mount: () => <ConnectedApps app="app-1" />,
+		api: api({
+			"toolClients.manage.list": appList({
+				clients: [client({ running: 2 })],
+			}),
+		}),
+		route: "toolClients.manage.disconnect",
+		result: {
+			client: client({ state: "off", offReason: "disconnected" }),
+			threads: [],
+		},
+		sends: { id: "app-1", stopRunning: false },
+		opener: () => tid("app-disconnect"),
+	},
 	{
 		name: "thread/box/BoxSchedules",
 		file: "components/thread/box/BoxSchedules.tsx",

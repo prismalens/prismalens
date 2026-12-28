@@ -49,6 +49,9 @@ vi.mock("@/hooks/use-media-query", () => ({
 	PHONE: "phone",
 	useMediaQuery: () => false,
 }));
+vi.mock("@/lib/api/hooks/use-tool-clients-orpc", () => ({
+	useAppsWaiting: () => 0,
+}));
 vi.mock("./SettingsSearch", () => ({
 	useSettingsQuery: () => search.query,
 	SettingsSearchBox: () => null,
@@ -66,7 +69,10 @@ vi.mock("@/lib/api/hooks/use-previews-orpc", async (real) => ({
 
 describe("the Settings page list", () => {
 	it("puts every page under one plain heading, in this order", async () => {
-		previews.data = [{ id: "groups", on: false }];
+		previews.data = [
+			{ id: "groups", on: false },
+			{ id: "connected-apps", on: true },
+		];
 		const container = document.createElement("div");
 		const root = createRoot(container);
 		await act(async () => root.render(<SectionList />));
@@ -86,7 +92,10 @@ describe("the Settings page list", () => {
 					"Devices",
 				],
 			],
-			["Agents and limits", ["Agents", "Models", "Permissions"]],
+			[
+				"Agents and limits",
+				["Agents", "Models", "Permissions", "Connected apps"],
+			],
 			[
 				"Projects and Git",
 				[
@@ -101,6 +110,24 @@ describe("the Settings page list", () => {
 			["Usage and about", ["Usage", "Usage data", "Previews", "About"]],
 		]);
 		expect(SETTINGS_NAV.flatMap((g) => g.pages)).toEqual(SETTINGS_SECTIONS);
+		await act(async () => root.unmount());
+		previews.data = [];
+	});
+
+	it.each([
+		["off", [{ id: "connected-apps", on: false }]],
+		["not said yet", undefined],
+	])("leaves Connected apps out while its preview is %s", async (_, data) => {
+		previews.data = data;
+		const container = document.createElement("div");
+		const root = createRoot(container);
+		await act(async () => root.render(<SectionList current="general" />));
+		expect(
+			[...container.querySelectorAll("a")].map((a) => a.textContent),
+		).not.toContain("Connected apps");
+		expect(
+			container.querySelector('[data-testid="settings-nav-apps"]'),
+		).toBeNull();
 		await act(async () => root.unmount());
 		previews.data = [];
 	});

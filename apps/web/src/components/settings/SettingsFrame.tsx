@@ -17,6 +17,7 @@ import {
 } from "./SettingsSearch";
 import { type SettingsTab, shownNav } from "./settings-sections";
 import { useHiddenPages } from "./use-hidden-pages";
+import { useWaits, WaitsMark } from "./use-waits";
 
 /** One Settings page: its heading, then its rows, or what the search found. */
 export function SettingsFrame({
@@ -129,6 +130,7 @@ function SavedMark() {
 /** Every Settings page, flat under plain headings, beside whichever managing page is open. */
 export function SectionList({ current }: { current?: SettingsTab }) {
 	const query = useSettingsQuery();
+	const waits = useWaits();
 	// Results stand where the page was, so no page is the open one.
 	const open = query ? undefined : current;
 	const hidden = useHiddenPages();
@@ -162,6 +164,7 @@ export function SectionList({ current }: { current?: SettingsTab }) {
 							)}
 						>
 							<span className="truncate">{label}</span>
+							<WaitsMark count={waits(tab)} />
 						</Link>
 					))}
 				</section>

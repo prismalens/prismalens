@@ -24,15 +24,25 @@ import type { MessageSender } from "@/lib/sender";
 import type { AttachmentView } from "@/lib/thread-events";
 import { cn } from "@/lib/utils";
 import { useFold } from "../fold-state";
+import { AppName } from "./Author";
 
 /** A person's message bubble, the same box while it waits and once the agent has it. */
 export const OWN_BUBBLE =
 	"group/msg relative flex max-w-(--own-w) flex-col gap-0.5 self-end rounded-pool px-3 py-2 text-read";
 
-/** Who wrote the words below it: your own part of a batch says "You". */
+/** Who wrote the words below it: a connected app links to its page; your own part of a batch says "You". */
 export function SenderName({ sender }: { sender: MessageSender }) {
 	if (sender.you) return <>You</>;
-	return <>From {sender.name}</>;
+	return (
+		<>
+			From{" "}
+			{sender.app ? (
+				<AppName id={sender.app} name={sender.name} />
+			) : (
+				sender.name
+			)}
+		</>
+	);
 }
 
 /** Your message past about 6 lines shows them and Show more (`FOLD.operator`, #1101 cat 12). */

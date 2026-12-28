@@ -130,7 +130,9 @@ async function show(events: CanonicalEvent[]) {
 			nodes: () => true,
 		},
 	);
-	const drawn = await renderWithApp(<Transcript items={items} agent="Codex" />);
+	const drawn = await renderWithApp(<Transcript items={items} agent="Codex" />, {
+		api: { "previews.list": [] },
+	});
 	drawn.acknowledgeUnmocked();
 	await waitForUi(() => expect(drawn.queryClient.isFetching()).toBe(0));
 	const all = (id: string) => [

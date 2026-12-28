@@ -47,6 +47,7 @@ async function renderAbout(
 		queryClient,
 		api: {
 			"previews.list": [],
+			"operator.whoami": { via: "device", scopes: ["admin:access"] },
 			"settings.harnesses.getSettings": { canEditRuntime: false },
 			"settings.about.get": {
 				workspaceDir: "/data/workspace",
