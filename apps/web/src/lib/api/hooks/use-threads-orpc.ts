@@ -297,6 +297,19 @@ export const threadMenuMutations = {
 			// Not awaited: a caller's Undo would wait for the whole list to load.
 			onSettled: () => void refreshSettled(queryClient),
 		}),
+	resumeLine: (queryClient: QueryClient) =>
+		new MutationObserver(queryClient, {
+			...hostOf(queryClient).orpc.threads.resumeScheduled.mutationOptions({
+				meta: { ownError: "The menu shows its own toast" },
+			}),
+			onSettled: () =>
+				Promise.all([
+					refreshThreads(queryClient),
+					queryClient.invalidateQueries({
+						queryKey: hostOf(queryClient).orpc.threadRuns.line.key(),
+					}),
+				]),
+		}),
 	nameAgain: (queryClient: QueryClient) =>
 		new MutationObserver(queryClient, {
 			...hostOf(queryClient).orpc.threads.regenerateTitle.mutationOptions({

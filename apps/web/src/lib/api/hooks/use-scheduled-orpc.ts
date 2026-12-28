@@ -8,19 +8,18 @@ import { stoppedLine } from "../../stopped-items";
 import { useLiveRefreshInterval } from "../live-refresh";
 import { scheduleKey } from "./use-schedules-orpc";
 
-/** What will start a turn on the thread by itself, and Resume for what a Stop paused; null reads nothing. */
-export function useScheduledItems(threadId: string | null) {
+/**
+ * Continue for what a Stop held on the thread: its waiting messages, jobs, wakes and pull request
+ * updates. `since` names the hold that was on screen, so a late press never releases a newer one.
+ */
+export function useResumeLine(threadId: string, ownError?: string) {
 	const { orpc } = useHost();
 	const queryClient = useQueryClient();
-	const id = threadId ?? "";
-	const { data } = useQuery({
-		...orpc.threads.scheduled.queryOptions({ input: { id } }),
-		enabled: !!threadId,
-	});
-	const resume = useMutation({
+	return useMutation({
 		mutationFn: (hold?: { since: string }) =>
-			orpc.threads.resumeScheduled.call({ id, ...hold }),
-		meta: { ownError: "The paused schedules dock shows it" },
+			orpc.threads.resumeScheduled.call({ id: threadId, ...hold }),
+		meta: { ownError },
+		// Pending until the line is read again, so a second press finds nothing to do.
 		onSettled: () =>
 			Promise.all([
 				queryClient.invalidateQueries({ queryKey: orpc.threads.key() }),
@@ -30,6 +29,17 @@ export function useScheduledItems(threadId: string | null) {
 				}),
 			]),
 	});
+}
+
+/** What will start a turn on the thread by itself, and Resume for what a Stop paused; null reads nothing. */
+export function useScheduledItems(threadId: string | null) {
+	const { orpc } = useHost();
+	const id = threadId ?? "";
+	const { data } = useQuery({
+		...orpc.threads.scheduled.queryOptions({ input: { id } }),
+		enabled: !!threadId,
+	});
+	const resume = useResumeLine(id, "The paused schedules dock shows it");
 	const items = data?.items ?? [];
 	return { items, stopped: stoppedLine(items), resume };
 }

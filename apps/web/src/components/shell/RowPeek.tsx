@@ -12,6 +12,7 @@ import { rowTitle, StatusMark } from "@/components/shell/ThreadStatus";
 import { PR_TONE_WORD } from "@/components/thread/panel/PullRequests";
 import type { ListNode } from "@/lib/thread-list";
 import {
+	heldLine,
 	isAskStatus,
 	needsYouNow,
 	shownStatus,
@@ -63,14 +64,17 @@ export function Peek({
 	const merged = ended("merged");
 	const closed = ended("closed");
 	const more = (t.pr?.count ?? 0) - listed.length;
-	const why = statusReason(t, node.info, now);
+	const held = heldLine(t);
+	const why = shows === "paused" ? held : statusReason(t, node.info, now);
 	const last = t.latestText?.trim();
 	// An ask is answered in its own card. A stop with no fix of its own offers its failing PR's.
 	const fix =
-		needsYouNow(t, node.info) && !isAskStatus(node.info.status)
-			? (fixActionId(node.info.status, causeOf(node)) ??
-				(t.pr?.tone === "failing" ? "needs.fixChecks" : null))
-			: null;
+		shows === "paused"
+			? "needs.resumeLine"
+			: needsYouNow(t, node.info) && !isAskStatus(node.info.status)
+				? (fixActionId(node.info.status, causeOf(node)) ??
+					(t.pr?.tone === "failing" ? "needs.fixChecks" : null))
+				: null;
 	const facts = [
 		t.model ?? (t.harness && agentName(t.harness)),
 		t.branch,
@@ -102,6 +106,11 @@ export function Peek({
 					{...fact("cause")}
 				>
 					{why}
+				</p>
+			)}
+			{held && held !== why && (
+				<p className="text-meta text-text-2" data-testid="peek-held">
+					{held}
 				</p>
 			)}
 			{last && last !== why && !namesOnlyPr(t) && (

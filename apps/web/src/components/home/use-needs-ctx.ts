@@ -6,7 +6,9 @@ import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { NeedsCtx } from "@/components/home/needs.actions";
 import { causeOf, stopOf } from "@/components/home/needs-cause";
+import { useOperator } from "@/hooks/use-operator";
 import { agentFacts } from "@/lib/agent-facts";
+import { useResumeLine } from "@/lib/api/hooks/use-scheduled-orpc";
 import { useRetryNow } from "@/lib/api/hooks/use-session-orpc";
 import { useHarnesses } from "@/lib/api/hooks/use-settings-orpc";
 import { useResumeThread } from "@/lib/api/hooks/use-thread-runs-orpc";
@@ -18,6 +20,7 @@ import { accountLink } from "@/lib/provider-stop";
 import { stopCause } from "@/lib/stop-causes";
 import type { ListNode } from "@/lib/thread-list";
 import { threadLogin } from "@/lib/thread-login";
+import { heldLine } from "@/lib/thread-status";
 
 /** The context a card's registered fix actions run with. */
 export function useNeedsCtx(node: ListNode): NeedsCtx {
@@ -38,6 +41,8 @@ export function useNeedsCtx(node: ListNode): NeedsCtx {
 			failedWith(e, { key: `message:${node.id}`, what: "Message not sent" }),
 	});
 	const t = node.thread;
+	const line = useResumeLine(node.id);
+	const { operates } = useOperator();
 	const cause = causeOf(node);
 	// A sign_in cut of a switch names the login it switched to; otherwise the thread's own.
 	const login = (cause === "sign_in" && node.info.login) || {
@@ -83,15 +88,18 @@ export function useNeedsCtx(node: ListNode): NeedsCtx {
 			const turnId = node.info.turnId;
 			if (turnId) resume.mutate({ id: node.id, turnId });
 		},
+		resumeLine: () => line.mutate(undefined),
 		facts: {
 			is: {
 				key: view?.fix === "needs.updateKey",
 				credit: !!url && view?.fix === "needs.addCredit",
 				cap: !!url && view?.fix === "needs.raiseCap",
 				// A message sent stays sent: the row leaves this state once its agent starts.
+				held: operates && !!heldLine(t),
 				busy:
 					retry.isPending ||
 					resume.isPending ||
+					line.isPending ||
 					tell.isPending ||
 					tell.isSuccess,
 				sent: tell.isPending || tell.isSuccess,

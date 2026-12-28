@@ -22,6 +22,7 @@ import {
 	Pencil,
 	Pin,
 	PinOff,
+	Play,
 	RefreshCw,
 	RotateCcw,
 	Search,
@@ -36,6 +37,8 @@ import {
 
 /** A thread, from a sidebar row, its page header or a palette result. */
 export interface ThreadCtx {
+	/** Sends on the messages a pause holds. */
+	resumeLine?: () => void;
 	id: string;
 	rename: () => void;
 	nameAgain: () => void;
@@ -76,6 +79,8 @@ export interface ThreadPageControls {
 
 /** `live`: a run is going. */
 export type ThreadState =
+	/** Messages wait behind a pause this device may lift. */
+	| "held"
 	| "pinned"
 	| "archived"
 	| "live"
@@ -350,4 +355,12 @@ export const threadProjectSettings = defineAction({
 	icon: Settings2,
 	when: (f) => !!f.is?.inProject,
 	run: (c) => c.projectSettings?.(),
+});
+
+export const threadResumeLine = defineAction({
+	id: "thread.resumeLine",
+	label: "Continue",
+	icon: Play,
+	when: (f) => !!f.is?.held,
+	run: (c) => c.resumeLine?.(),
 });

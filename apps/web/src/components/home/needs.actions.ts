@@ -40,6 +40,8 @@ export interface NeedsCtx {
 	checksOn: number | null;
 	/** Picks up a run PrismaLens's restart cut off. */
 	resume: () => void;
+	/** Sends on the messages a pause holds. */
+	resumeLine: () => void;
 	facts: Facts<NeedsState>;
 }
 
@@ -49,6 +51,7 @@ export interface NeedsCtx {
  * `failed`: its run failed; `checks`: its PR's checks did; `sent`: a message to its agent went out.
  */
 export type NeedsState =
+	| "held"
 	| "key"
 	| "credit"
 	| "cap"
@@ -149,4 +152,14 @@ export const needsResume = defineAction({
 	when: (f) => !!f.is?.interrupted,
 	disabled: (f) => !!f.is?.busy,
 	run: (c) => c.resume(),
+});
+
+export const needsResumeLine = defineAction({
+	id: "needs.resumeLine",
+	placement: "form",
+	label: "Continue",
+	icon: Play,
+	when: (f) => !!f.is?.held,
+	disabled: (f) => !!f.is?.busy,
+	run: (c) => c.resumeLine(),
 });

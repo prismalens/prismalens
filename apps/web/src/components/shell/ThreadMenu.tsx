@@ -36,7 +36,7 @@ import { PROJECT_SETTINGS_ANCHOR } from "@/lib/project-source";
 import { senderName } from "@/lib/sender";
 import { settleEndsLine } from "@/lib/settle-holds";
 import { threadLink } from "@/lib/thread-rows";
-import { rowSettleable, rowSettled } from "@/lib/thread-status";
+import { heldLine, rowSettleable, rowSettled } from "@/lib/thread-status";
 import { pinThread } from "./pin-thread";
 import type {
 	PageState,
@@ -71,7 +71,10 @@ export type MenuThread = Pick<
 	| "archivedAt"
 > &
 	Partial<
-		Pick<ThreadRow, "section" | "state" | "waitingAsk" | "awaitingApprovalAt">
+		Pick<
+			ThreadRow,
+			"section" | "state" | "waitingAsk" | "awaitingApprovalAt" | "line"
+		>
 	>;
 
 /** What Settle ends, before it runs (#1101 category 2): "Ends 2 watches, 1 schedule and 3 worktrees". */
@@ -310,6 +313,18 @@ export function useThreadCtx(
 			primeAside(thread.id);
 			void navigate(threadLink(thread));
 		}),
+		resumeLine: done(() => {
+			void threadMenuMutations
+				.resumeLine(queryClient)
+				.mutate({ id: thread.id })
+				.catch((e: unknown) =>
+					toast({
+						title: "Not continued",
+						description: getErrorMessage(e),
+						variant: "destructive",
+					}),
+				);
+		}),
 		schedule: done(() =>
 			setScheduling({
 				id: thread.id,
@@ -335,6 +350,7 @@ export function useThreadCtx(
 					!!onSettle && row && !rowSettleable(thread) && !rowSettled(thread),
 				settled: rowSettled(thread),
 				naming,
+				held: operator.operates && !!heldLine(thread),
 				inProject: !!thread.repositoryId,
 				canSchedule: operator.managesPairing,
 				scheduleLoading: operator.isPending,

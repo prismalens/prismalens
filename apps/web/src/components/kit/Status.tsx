@@ -11,6 +11,7 @@ import {
 	CirclePause,
 	CircleStop,
 	Clock3,
+	Hand,
 	Hourglass,
 	type LucideIcon,
 	ShieldAlert,
@@ -34,6 +35,7 @@ export type StatusKind =
 	| "working"
 	| "waiting"
 	| "stopped"
+	| "paused"
 	| "done"
 	| "settled"
 	| "idle";
@@ -145,6 +147,15 @@ export const STATUS_DEFS: Readonly<Record<StatusKind, StatusDef>> = {
 		text: "text-text-2",
 		Icon: CircleStop,
 		urgency: 5,
+	},
+	// Messages wait behind a stop, usually the person's own: quiet, and never counted as needing them.
+	paused: {
+		word: "Stopped",
+		icon: "text-text-3",
+		text: "text-text-2",
+		Icon: Hand,
+		urgency: 5,
+		fix: "needs.resumeLine",
 	},
 	done: {
 		word: "Done",
