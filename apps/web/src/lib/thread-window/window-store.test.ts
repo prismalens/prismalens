@@ -420,6 +420,30 @@ describe("ThreadWindowStore", () => {
 		expect(store.unsaved).toBe(1);
 	});
 
+	it("A live row a reconnect dropped, then saved past the page the reader jumped to, is not counted as unsaved.", () => {
+		const store = new ThreadWindowStore();
+		const page = makePage(1, [{ key: "main:1", ordinal: 1, event: operatorMessage(1, "one") }], {
+			lo: "main:1",
+			hi: "main:1",
+			hasBefore: false,
+			hasAfter: false,
+		});
+		store.applyOpen(makeOpen(1, page));
+		store.applyLive(1, operatorMessage(2, "two"));
+		store.dropLive();
+		store.applyPage({ ...page, hasAfter: true }, "replace");
+
+		store.applyCommit({
+			gen: 1,
+			through: 2,
+			events: [{ ordinal: 2, event: operatorMessage(2, "two") }],
+			acks: [],
+		});
+		store.applyDone({ gen: 1, through: 2, lost: 0 });
+
+		expect(store.unsaved).toBe(0);
+	});
+
 	it("Frames whose gen differs from the store's are ignored: version is unchanged.", () => {
 		const store = new ThreadWindowStore();
 		const page = makePage(
