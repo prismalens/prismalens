@@ -126,9 +126,7 @@ function npmPl(prefix) {
 		"prismalens",
 	);
 	return (args) => {
-		const { bin } = JSON.parse(
-			readFileSync(join(dir, "package.json"), "utf8"),
-		);
+		const { bin } = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
 		return {
 			command: process.execPath,
 			args: [join(dir, bin.pl), ...args],
@@ -449,7 +447,10 @@ async function selfUpdateFlow(mirror) {
 
 /** 0.5.11 as a systemd service judges the trial: the one path with an outside judge. */
 async function serviceFlow(mirror) {
-	check(process.env.CI && !WIN, "the service flow needs a throwaway CI account");
+	check(
+		process.env.CI && !WIN,
+		"the service flow needs a throwaway CI account",
+	);
 	const home = join(homedir(), ".prismalens");
 	const bin = join(homedir(), ".local", "bin");
 	check(!existsSync(home), `${home} exists; not a throwaway account`);
@@ -479,15 +480,9 @@ async function serviceFlow(mirror) {
 		const upgraded = run(pl, ["upgrade", "--version", NEW], env);
 		console.log(upgraded.out);
 		equal(upgraded.code, 1, `${OLD}'s pl upgrade exit code`);
-		says(
-			upgraded.out,
-			`${NEW} didn't come up (${NEW} exited during the trial`,
-		);
+		says(upgraded.out, `${NEW} didn't come up (${NEW} exited during the trial`);
 		says(upgraded.out, "PRISMALENS_WORKSPACE_DIR is retired in 0.6.0");
-		says(
-			upgraded.out,
-			`The database is restored and ${OLD} runs again.`,
-		);
+		says(upgraded.out, `The database is restored and ${OLD} runs again.`);
 		equal(await health(), OLD, "the service's version after the rollback");
 		equal(version(pl, env), OLD, "pl --version after the rollback");
 		equal(legacyRows(home), SEEDED, "rows after the rollback");
@@ -558,8 +553,7 @@ async function combinedHome(home, folder) {
 const THEIRS = {
 	settings:
 		"SELECT key, value FROM settings WHERE key LIKE 'made-up.%' ORDER BY key",
-	projects:
-		"SELECT id, fullName, url, removedAt FROM repositories ORDER BY id",
+	projects: "SELECT id, fullName, url, removedAt FROM repositories ORDER BY id",
 	threads:
 		"SELECT id, title, status, parentId, repositoryId, groupId, pinnedAt, settledAt FROM threads ORDER BY id",
 	events: "SELECT id, threadId, seq, event FROM thread_events ORDER BY id",
@@ -629,11 +623,7 @@ async function customFlow(mirror) {
 	);
 	// 2. Back up the whole home.
 	if (WIN) {
-		const r = sh(
-			"robocopy",
-			[home, backup, "/E", "/XJ", "/R:1", "/W:1"],
-			env,
-		);
+		const r = sh("robocopy", [home, backup, "/E", "/XJ", "/R:1", "/W:1"], env);
 		check(r.code < 8, `robocopy exited ${r.code}: ${tail(r.out)}`);
 	} else cpSync(home, backup, { recursive: true });
 	// 3. Check the backup on a second copy of its database.
@@ -648,11 +638,7 @@ async function customFlow(mirror) {
 		"node",
 		...(WIN ? ["node.exe"] : ["bin", "node"]),
 	);
-	const checked = must(
-		node,
-		["-e", CHECK, join(second, "prismalens.db")],
-		env,
-	);
+	const checked = must(node, ["-e", CHECK, join(second, "prismalens.db")], env);
 	says(checked, "integrity_check: 'ok'");
 	says(checked, "threads: 2 ");
 	says(checked, `migrations: ${migrations} `);
@@ -759,6 +745,8 @@ try {
 	registry?.stop();
 }
 console.log(
-	failed ? `[predecessor] ${failed} failed, kept ${work}` : "[predecessor] ALL OK",
+	failed
+		? `[predecessor] ${failed} failed, kept ${work}`
+		: "[predecessor] ALL OK",
 );
 process.exit(failed ? 1 : 0);
