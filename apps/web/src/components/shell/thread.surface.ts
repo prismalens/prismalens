@@ -61,6 +61,17 @@ export const threadRow = defineSurface({
 		"changeRequest",
 		"commits",
 	],
+	data: ["threads.feed", "src/components/shell/ThreadMenu.tsx#useThreadCtx"],
+	words: {},
+	why: {
+		line: "A sidebar row's ⋯ and right-click hold the same thread actions, Continue among them while its messages are held.",
+		issue: 1334,
+	},
+	tests: [
+		"src/components/shell/ThreadMenu.row.test.tsx",
+		"src/components/shell/paused-row.test.tsx",
+		"src/registry/bar-static.test.ts",
+	],
 });
 
 /** The thread page's header ⋯: a phone folds the header's own controls in first, then the row's full set with the same keys (sheet §2, #1101 bar 20.1). */

@@ -329,6 +329,7 @@ export function useThreadCtx(
 		schedule: done(() =>
 			setScheduling({
 				id: thread.id,
+				title: thread.title ?? null,
 				repositoryId: thread.repositoryId ?? null,
 				from: scheduleFrom,
 			}),

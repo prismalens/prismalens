@@ -1937,7 +1937,7 @@ describe("a thread's message that was never read", () => {
 		);
 		expect(items.map((i) => [i.kind, i.key])).toEqual([
 			["inbound", "inbound-m-1"],
-			["end", "main-3"],
+			["divider", "interrupted-at"],
 			["prose", "main-4"],
 		]);
 	});

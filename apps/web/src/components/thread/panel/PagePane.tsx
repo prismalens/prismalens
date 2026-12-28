@@ -33,9 +33,7 @@ function usePageAt(o: {
 }) {
 	const { orpc } = useHost();
 	const loaded = o.events.find(
-		(e) =>
-			e.kind === "artifact_published" &&
-			eventKey(e) === o.pageKey,
+		(e) => e.kind === "artifact_published" && eventKey(e) === o.pageKey,
 	);
 	const query = useQuery({
 		...orpc.threadRuns.eventFull.queryOptions({

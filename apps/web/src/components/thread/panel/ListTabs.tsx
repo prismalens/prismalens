@@ -11,7 +11,7 @@ import { PullRequestList, type PullRequestView } from "./PullRequests";
 import { PanelSection, StartedSection, startedHeading } from "./ThreadSections";
 import { startedCount } from "./thread-details";
 
-const PR_ORDER: Record<PullRequestView["tone"], number> = {
+const PR_ORDER: Partial<Record<PullRequestView["tone"], number>> = {
 	failing: 0,
 	attention: 1,
 	ready: 2,
@@ -45,7 +45,7 @@ export function PullRequestsTab({
 	return (
 		<PanelStack>
 			<PullRequestList
-				prs={[...prs].sort((a, b) => PR_ORDER[a.tone] - PR_ORDER[b.tone])}
+				prs={[...prs].sort((a, b) => (PR_ORDER[a.tone] ?? 9) - (PR_ORDER[b.tone] ?? 9))}
 				onOpen={onOpen}
 			/>
 		</PanelStack>
