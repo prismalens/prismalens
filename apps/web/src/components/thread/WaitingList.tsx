@@ -34,7 +34,7 @@ import {
 } from "@/lib/thread-events";
 import { capital } from "@/lib/transcript-work";
 import { cn } from "@/lib/utils";
-import { queuedCtx } from "./message.actions";
+import { queuedCtx } from "./message-ctx";
 import { OperatorBody, OWN_BUBBLE, OwnClamp } from "./transcript/MessageBody";
 import { MessageMeta, useMessageMeta } from "./transcript/MessageMeta";
 import { SenderFrame } from "./transcript/SenderFrame";
@@ -440,7 +440,7 @@ function WaitingRow({
 	editor?: ReactNode;
 	onSave?: () => void;
 	onFocusLost: () => void;
-	ctx: { pending: boolean } & Omit<Parameters<typeof queuedCtx>[1], never>;
+	ctx: { pending: boolean } & Parameters<typeof queuedCtx>[1];
 }) {
 	const { pending, ...run } = does;
 	const self = useRef<HTMLLIElement>(null);
@@ -605,10 +605,10 @@ function WaitingRow({
 									"aria-label": e.label,
 									// Still hoverable and focusable when off, so it can say why.
 									"aria-disabled": !!e.disabled || undefined,
-									"data-testid": `queued-${e.id}`,
+									"data-testid": e.id.replace(".", "-"),
 									onClick: e.onSelect,
 								};
-								if (place && e.id === "edit")
+								if (place && e.id === "queued.edit")
 									return (
 										<Button key={e.id} size="sm" variant="secondary" {...press}>
 											{e.label}
@@ -618,7 +618,7 @@ function WaitingRow({
 									<Hint
 										key={e.id}
 										label={e.why ? `${e.label}: ${e.why}` : e.label}
-										{...(first && e.id === "sendNow"
+										{...(first && e.id === "queued.sendNow"
 											? {
 													meta: "With an empty box",
 													keys: [nowKey(), "Enter"],

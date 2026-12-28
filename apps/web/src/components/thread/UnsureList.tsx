@@ -19,7 +19,7 @@ import { getErrorMessage } from "@/lib/get-error-message";
 import { SENDER } from "@/lib/line-words";
 import type { UnsureRow } from "@/lib/thread-events";
 import { cn } from "@/lib/utils";
-import { unsureCtx } from "./message.actions";
+import { unsureCtx } from "./message-ctx";
 
 /**
  * The messages the agent may not have read (#1334), before the ones that wait: what each says, why
@@ -152,16 +152,17 @@ function Row({
 			{!viewOnly && (
 				<span className="ml-auto flex shrink-0 items-center gap-1">
 					{surfaceEntries("message.unsure", "more", ctx).map((e) =>
-						"separator" in e || (resent && e.id === "sendAgain") ? null : (
+						"separator" in e ||
+						(resent && e.id === "unsure.sendAgain") ? null : (
 							<Button
 								key={e.id}
 								size="sm"
-								variant={e.id === "dismiss" ? "ghost" : "secondary"}
+								variant={e.id === "unsure.dismiss" ? "ghost" : "secondary"}
 								className="touch:h-11"
 								// Never `disabled`: that would drop the focus of whoever just pressed it.
 								aria-disabled={!!e.disabled || undefined}
 								onClick={e.onSelect}
-								data-testid={`unsure-${e.id}`}
+								data-testid={e.id.replace(".", "-")}
 							>
 								{e.label}
 							</Button>

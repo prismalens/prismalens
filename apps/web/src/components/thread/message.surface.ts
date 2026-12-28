@@ -46,20 +46,19 @@ export const messageSurface = defineSurface({
 /** A message that waits, at the end of the conversation: Send now, Edit and Remove. */
 export const queuedSurface = defineSurface({
 	id: "message.queued",
-	object: "queued",
 	label: "Queued message actions",
 	menus: {
 		context: [
-			"queued.sendNow",
-			"queued.edit",
-			"queued.cancelEdit",
-			"queued.remove",
+			"message.queued.sendNow",
+			"message.queued.edit",
+			"message.queued.cancelEdit",
+			"message.queued.remove",
 		],
 		more: [
-			"queued.sendNow",
-			"queued.edit",
-			"queued.cancelEdit",
-			"queued.remove",
+			"message.queued.sendNow",
+			"message.queued.edit",
+			"message.queued.cancelEdit",
+			"message.queued.remove",
 		],
 	},
 	states: { default: "composer-waiting", phone: "composer-waiting" },
@@ -93,11 +92,18 @@ export const queuedSurface = defineSurface({
 /** A message the agent may not have read, above the ones that wait: Send again and Dismiss, or Send now for one its agent kept. */
 export const unsureSurface = defineSurface({
 	id: "message.unsure",
-	object: "unsure",
 	label: "Actions for a message that may not have been read",
 	menus: {
-		context: ["unsure.sendAgain", "unsure.sendNow", "unsure.dismiss"],
-		more: ["unsure.sendAgain", "unsure.sendNow", "unsure.dismiss"],
+		context: [
+			"message.unsure.sendAgain",
+			"message.unsure.sendNow",
+			"message.unsure.dismiss",
+		],
+		more: [
+			"message.unsure.sendAgain",
+			"message.unsure.sendNow",
+			"message.unsure.dismiss",
+		],
 	},
 	states: { default: "composer-waiting", phone: "composer-waiting" },
 	marks: ["delivery"],
