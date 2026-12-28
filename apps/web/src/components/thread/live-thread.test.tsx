@@ -37,6 +37,10 @@ vi.mock("@/lib/api/hooks/use-open-thread-asks", () => {
 	const none = { openAsks: [], answeredHere: new Map() };
 	return { useOpenThreadAsks: () => none };
 });
+vi.mock("@/lib/api/hooks/use-threads-orpc", () => {
+	const none = { data: undefined };
+	return { useThreadStatuses: () => none };
+});
 
 import { LiveThreadProvider, useLiveThread, usePageRun } from "./live-thread";
 
@@ -107,6 +111,31 @@ describe("LiveThreadProvider", () => {
 
 		expect(drawn).toEqual({ page: 2, live: [1, 2] });
 		expect(box.textContent).toBe("second|first");
+	});
+});
+
+describe("a message joining the line", () => {
+	const waiting = (ids: string[]) =>
+		act(() => {
+			live.run = {
+				...FIXED,
+				events: EVENTS,
+				queued: ids.map((id) => ({ key: id, messageId: id, text: id })),
+			};
+			root.render(<LiveThreadProvider id="x">{PAGE}</LiveThreadProvider>);
+		});
+	const EVENTS = [said(1, "go")];
+
+	it("redraws the transcript, and the page only when the line stops being empty", () => {
+		waiting([]);
+		const empty = drawn.page;
+		waiting(["m-1"]);
+		const one = drawn.page;
+		waiting(["m-1", "m-2"]);
+
+		expect([one - empty, drawn.page - one, drawn.live.length]).toEqual([
+			1, 0, 3,
+		]);
 	});
 });
 

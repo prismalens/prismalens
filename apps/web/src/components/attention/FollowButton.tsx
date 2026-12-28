@@ -43,7 +43,7 @@ export function FollowButton({
 						type="button"
 						aria-label={label}
 						className={cn(
-							"flex size-7 shrink-0 items-center justify-center rounded-control bg-surface-2 transition-colors duration-(--dur-instant) hover:bg-surface-3",
+							"flex size-7 shrink-0 items-center justify-center rounded-control transition-colors duration-(--dur-instant) hover:bg-surface-3",
 							follow === "watch" ? "text-accent" : "text-text-2",
 						)}
 						data-testid="thread-follow"

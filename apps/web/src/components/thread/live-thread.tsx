@@ -5,6 +5,7 @@ import {
 	type CanonicalEvent,
 	HOST_STOPS,
 	type PendingAsk,
+	type StoppedBy,
 	type ThreadState,
 } from "@prismalens/wire";
 import {
@@ -28,11 +29,16 @@ import {
 	useThreadRun,
 } from "@/components/thread/useThreadRun";
 import { useOpenThreadAsks } from "@/lib/api/hooks/use-open-thread-asks";
+import { useThreadStatuses } from "@/lib/api/hooks/use-threads-orpc";
 import { formatClock } from "@/lib/format-time";
 import { useHost } from "@/lib/host/session";
 import { type ReadingPlace, threadView } from "@/lib/reading-place";
 import { deriveSubagents, type SubagentView } from "@/lib/subagents";
-import { deriveTranscript, type TranscriptItem } from "@/lib/thread-events";
+import {
+	deriveTranscript,
+	firstToGo,
+	type TranscriptItem,
+} from "@/lib/thread-events";
 import { ThreadWindowEvents } from "@/lib/thread-window/window-events-context";
 import { useShared } from "@/lib/use-shared";
 import { itemFromHash, threadLanding } from "./thread-landing";
@@ -78,7 +84,8 @@ export function LiveThreadProvider({
 		return { linked, saved: linked ? null : threadView(host, id).place };
 	});
 	const run = useThreadRun(id, { windowed: landing });
-	const items = useItems(run);
+	const statuses = useThreadStatuses([id]);
+	const items = useItems(run, statuses.data?.statuses[id]?.stoppedBy);
 	const page = usePageOf(id, run, items);
 	const { events } = run;
 	const windowed = !!run.window;
@@ -96,7 +103,7 @@ export function LiveThreadProvider({
 	);
 }
 
-function useItems(run: LiveThreadRun) {
+function useItems(run: LiveThreadRun, stoppedBy: StoppedBy | undefined) {
 	const { harnesses } = useAgentChoice();
 	const inv = run.thread;
 	const win = run.window;
@@ -124,6 +131,7 @@ function useItems(run: LiveThreadRun) {
 							status: inv.status,
 							live: run.isActive,
 							stopRequested: run.stopRequested,
+							...(stoppedBy ? { stoppedBy } : {}),
 							error: inv.error,
 							startedAt: inv.startedAt,
 							completedAt: inv.completedAt,
@@ -140,6 +148,7 @@ function useItems(run: LiveThreadRun) {
 			run.pending,
 			run.isActive,
 			run.stopRequested,
+			stoppedBy,
 			win?.context,
 			win?.hasAfter,
 			inv,
@@ -222,8 +231,21 @@ export interface PageFields
 		| "stop"
 		| "sendMessage"
 		| "asks"
-		| "queued"
 	> {
+	/** What the box and the failed dock take from the line; a message joining it moves none of this. */
+	line: {
+		awaiting: boolean;
+		waiting: boolean;
+		held: boolean;
+		paused: LiveThreadRun["linePaused"];
+		retrySends: LiveThreadRun["retrySends"];
+		/** On a failed turn, how many messages Retry lets go on. */
+		retryCount: number;
+		takesNow: boolean;
+		takesPictures: boolean;
+		/** What Ctrl+Enter sends from an empty box. */
+		next: { messageId: string; keepsWork: boolean } | null;
+	};
 	/** The open asks, before the ones this page was told wait no longer. */
 	listedAsks: PendingAsk[];
 	answeredHere: ReturnType<typeof useOpenThreadAsks>["answeredHere"];
@@ -263,7 +285,26 @@ function usePageOf(
 		win?.delta,
 	);
 	const listedAsks = useShared(listed);
-	const queued = useShared(run.queued);
+	const first = firstToGo(run.queued);
+	const line = useShared({
+		awaiting: run.awaiting,
+		waiting: run.queued.length > 0,
+		held: !!run.linePaused && run.queued.some((m) => !m.passesHold),
+		paused: run.linePaused,
+		retrySends: run.retrySends,
+		retryCount:
+			thread && failedTurnOf(thread, isActive)
+				? run.queued.filter((m) => !m.editId).length
+				: 0,
+		takesNow: run.takesNow,
+		takesPictures: run.takesPictures,
+		next: first?.messageId
+			? {
+					messageId: first.messageId,
+					keepsWork: !!first.now && first.now !== "stops",
+				}
+			: null,
+	});
 	const decided = useShared(useMemo(() => decidedForYou(events), [events]));
 	const subagents = useShared(
 		useMemo(
@@ -277,7 +318,10 @@ function usePageOf(
 	);
 	// Up in an empty box recalls the thread's own messages too, on a restored thread (#1101 row 13).
 	const recallable = useShared(
-		useMemo(() => sent.map((i) => i.text).reverse(), [sent]),
+		useMemo(
+			() => sent.flatMap((i) => (i.senders ? [] : [i.text])).reverse(),
+			[sent],
+		),
 	);
 	const lastMessageAt =
 		sent.findLast((i) => !i.system && !i.restart)?.at ?? null;
@@ -303,7 +347,7 @@ function usePageOf(
 		stop: run.stop,
 		sendMessage: run.sendMessage,
 		asks: run.asks,
-		queued,
+		line,
 		listedAsks,
 		answeredHere,
 		decided,

@@ -41,6 +41,7 @@ import { withAlways, withAnswers } from "@/lib/run-asks";
 import type { TranscriptItem } from "@/lib/thread-events";
 import { openNewThread, quoteOf, setItemJumper } from "./composer/quote";
 import type { FindView } from "./find/find-highlight";
+import { type QueuePage, useLiveQueue } from "./live-queue";
 import { failedTurnOf, useLiveThread } from "./live-thread";
 import { useKeptPlace } from "./thread-landing";
 import type { RewindTarget } from "./use-rewind";
@@ -93,6 +94,8 @@ export const LiveTranscript = memo(function LiveTranscript({
 	rewind,
 	onOpenFile,
 	onOpenSubagent,
+	queue,
+	again,
 }: {
 	ref: Ref<TranscriptJumps>;
 	threadId: string;
@@ -120,6 +123,9 @@ export const LiveTranscript = memo(function LiveTranscript({
 	rewind: (target: RewindTarget) => void;
 	onOpenFile: (file: FileAt) => void;
 	onOpenSubagent: (sessionId: string) => void;
+	queue: QueuePage;
+	/** Sends a message the agent may not have read once more; absent on a device that may only watch. */
+	again?: (messageId: string) => void;
 }) {
 	const host = useHost();
 	const { run, items, opened } = useLiveThread();
@@ -264,6 +270,7 @@ export const LiveTranscript = memo(function LiveTranscript({
 			keepPlace,
 		],
 	);
+	const line = useLiveQueue(id, run, items, queue);
 	if (!inv) return null;
 
 	// Fork from a response: New thread opens with that response quoted, sent as a child (sheet §2).
@@ -278,11 +285,12 @@ export const LiveTranscript = memo(function LiveTranscript({
 		});
 	};
 	// The live line is always last; only it takes the status's quiet time.
-	const tail = items.at(-1);
+	const above = line.items;
+	const last = above.at(-1);
 	// A start the status already calls quiet reads Quiet, as the header does.
 	const quietStart =
-		tail?.kind === "line" &&
-		tail.key === "starting" &&
+		last?.kind === "line" &&
+		last.key === "starting" &&
 		!opening &&
 		statusRead?.status === "working" &&
 		statusRead.quietSince
@@ -290,7 +298,7 @@ export const LiveTranscript = memo(function LiveTranscript({
 			: null;
 	const kept: TranscriptItem[] = quietStart
 		? [
-				...items.slice(0, -1),
+				...above.slice(0, -1),
 				{
 					kind: "thinking",
 					key: "thinking",
@@ -298,18 +306,18 @@ export const LiveTranscript = memo(function LiveTranscript({
 					quiet: quietStart,
 				},
 			]
-		: tail?.kind === "thinking" && statusRead
+		: last?.kind === "thinking" && statusRead
 			? [
-					...items.slice(0, -1),
+					...above.slice(0, -1),
 					{
-						...tail,
+						...last,
 						quiet:
 							statusRead.status === "working"
 								? (statusRead.quietSince ?? null)
 								: null,
 					},
 				]
-			: items;
+			: above;
 	const first = kept.findIndex((i) => i.kind === "operator");
 	const named: TranscriptItem[] = [
 		...kept.slice(0, first + 1),
@@ -369,7 +377,7 @@ export const LiveTranscript = memo(function LiveTranscript({
 					text="Couldn't open this thread"
 					onRetry={() => void win.reopen()}
 				/>
-			) : shownItems.length ? (
+			) : shownItems.length || line.tail ? (
 				<RewindRowsProvider
 					value={{ threadId: id, ...rewindRows, open: rewind }}
 				>
@@ -385,6 +393,9 @@ export const LiveTranscript = memo(function LiveTranscript({
 						onOpenSubagent={onOpenSubagent}
 						links={links}
 						window={transcriptWindow}
+						tail={line.tail}
+						waited={line.waited}
+						{...(line.waits ? { waits: line.waits } : {})}
 						onFork={forkFrom}
 						status={status}
 						edit={{
@@ -394,6 +405,8 @@ export const LiveTranscript = memo(function LiveTranscript({
 									? "queued"
 									: null,
 							send: (seq, text) => rewind({ mode: "edit", seq, text }),
+							sentAgain: run.sentAgain,
+							...(again ? { again } : {}),
 						}}
 					/>
 				</RewindRowsProvider>
