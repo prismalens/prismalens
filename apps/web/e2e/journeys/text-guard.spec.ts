@@ -76,7 +76,8 @@ test("no gallery state cuts words off past the ratchet", async ({
 		process.platform !== "linux",
 		"the ratchet is measured on Linux fonts",
 	);
-	test.setTimeout(240_000);
+	// Five passes: about 1.5 min alone on CI, over 4 beside three busy workers (#1867).
+	test.setTimeout(480_000);
 	page.setDefaultTimeout(8_000);
 	// The gallery's running timers count from fixed dates, so on the real clock they gain digits and cut more.
 	await page.clock.setFixedTime(new Date("2026-12-16T12:00:00Z"));
