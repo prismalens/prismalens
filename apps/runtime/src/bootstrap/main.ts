@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import "./home-creator.js";
-import * as fs from "node:fs";
+import { access, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { LIVE_CURSOR_HEADER } from "@prismalens/wire";
 import compression from "compression";
@@ -169,7 +169,13 @@ const start = Effect.gen(function* () {
 			throw new StartRefused([
 				"PRISMALENS_PROTOCOL is https but PRISMALENS_SSL_KEY or PRISMALENS_SSL_CERT is missing.",
 			]);
-		if (!fs.existsSync(keyPath) || !fs.existsSync(certPath))
+		const found = yield* step(() =>
+			Promise.all([access(keyPath), access(certPath)]).then(
+				() => true,
+				() => false,
+			),
+		);
+		if (!found)
 			throw new StartRefused([
 				`SSL Key or Cert file not found. Key: ${keyPath}, Cert: ${certPath}`,
 			]);
@@ -334,14 +340,14 @@ const start = Effect.gen(function* () {
 	const control = process.env.PRISMALENS_DESKTOP_SMOKE_CONTROL;
 	if (control && process.env.PRISMALENS_RUN_MODE === "electron") {
 		const [worker] = performance.getEntriesByName("dispatch-started");
-		fs.writeFileSync(
-			join(control, `boot-${process.pid}.json`),
-			JSON.stringify({
-				pid: process.pid,
-				migrationMs,
-				servicesMs: performance.now() - servicesStart,
-				workerReadyAt: worker && performance.timeOrigin + worker.startTime,
-			}),
+		const boot = JSON.stringify({
+			pid: process.pid,
+			migrationMs,
+			servicesMs: performance.now() - servicesStart,
+			workerReadyAt: worker && performance.timeOrigin + worker.startTime,
+		});
+		yield* step(() =>
+			writeFile(join(control, `boot-${process.pid}.json`), boot),
 		);
 	}
 
