@@ -797,7 +797,7 @@ jobs:
             echo "::group::attempt $n"
             code=0
             # Not through pnpm exec, which turns every failure into exit 1.
-            timeout 4m node_modules/.bin/tsx scripts/acp-admission.ts opencode "$GITHUB_WORKSPACE" || code=$?
+            timeout 4m node_modules/.bin/tsx scripts/engine/acp-admission.ts opencode "$GITHUB_WORKSPACE" || code=$?
             echo "::endgroup::"
             case "$code" in
               0) passed=$((passed + 1)); echo "attempt $n: admitted" >> "$GITHUB_STEP_SUMMARY" ;;

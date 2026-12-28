@@ -803,18 +803,15 @@ await assertRefusalGate({
 	// package's own node_modules rather than the repo's, which is not present
 	// here at all. The assertion sequence over the verdict is shared (#551).
 	resolveExpected: async () => {
-		const { resolveHarnessSelection } = await import(
-			pathToFileURL(
-				join(
-					pkgDir,
-					"node_modules",
-					"@prismalens",
-					"config",
-					"dist",
-					"harness-selection.js",
-				),
-			)
-		);
+		// `workflow_dispatch` can install a version from before its config moved into the app.
+		const gate = [
+			"dist/src/host/config/harness-selection.js",
+			"node_modules/@prismalens/config/dist/harness-selection.js",
+		]
+			.map((file) => join(pkgDir, file))
+			.find((file) => existsSync(file));
+		if (!gate) die(`no harness-selection.js under ${pkgDir}`);
+		const { resolveHarnessSelection } = await import(pathToFileURL(gate));
 		return resolveHarnessSelection({
 			envHarness: process.env.PRISMALENS_HARNESS,
 		});

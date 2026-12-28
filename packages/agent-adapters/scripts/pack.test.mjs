@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { test } from "node:test";
 import { NATIVE_COPIES, packAdapters, SDK, stage } from "./pack.mjs";
 
@@ -47,6 +47,15 @@ test("the staged manifest is publishable and bundles every pin", () => {
 	assert.deepEqual(staged.bundleDependencies, [SDK]);
 	assert.deepEqual(staged.dependencies, { [SDK]: "1.0.0" });
 	assert.equal(staged.publishConfig.access, "public");
+});
+
+test("the published manifest points at this package's folder in the repository", () => {
+	const root = join(import.meta.dirname, "..", "..", "..");
+	const folder = relative(root, join(import.meta.dirname, ".."));
+	assert.equal(
+		stage({ dependencies: {} }).repository.directory,
+		folder.replaceAll("\\", "/"),
+	);
 });
 
 test("the packed tarball carries the bundles, the SDK flat, no native copy, and every licence text", () => {

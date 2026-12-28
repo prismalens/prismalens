@@ -581,7 +581,7 @@
 			},
 			{
 				"run": "pnpm pack --pack-destination \"$RUNNER_TEMP\"\nnpm publish \"$RUNNER_TEMP\"/prismalens-agent-host-*.tgz --access public --provenance",
-				"cwd": "packages/@prismalens/agent-host",
+				"cwd": "packages/agent-host",
 				"env": null
 			}
 		]

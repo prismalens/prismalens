@@ -781,6 +781,36 @@ test("CI gate accepts skipped api floors, clock-ahead run and proofs only when t
 	}
 });
 
+test("every step runs in a folder, and runs a script, that this repository holds", () => {
+	const missing = [];
+	let scripts = 0;
+	for (const file of readdirSync(".github/workflows").filter((f) =>
+		f.endsWith(".yml"),
+	))
+		for (const job of Object.values(workflow(file)?.jobs ?? {}))
+			for (const step of job.steps ?? []) {
+				const dir = step["working-directory"] ?? "";
+				// Another checkout, or a folder the job makes.
+				if (dir && !/^(apps|packages|tools)\//.test(dir)) continue;
+				if (dir && !existsSync(dir)) missing.push(`${file}: ${dir}`);
+				let cwd = dir;
+				for (const line of (step.run ?? "").split("\n")) {
+					cwd = line.match(/^\s*cd ((?:apps|packages)\/\S+)$/)?.[1] ?? cwd;
+					// `pnpm --filter … exec` runs in the package it names.
+					if (line.includes("--filter")) continue;
+					for (const [, script] of line.matchAll(
+						/(?:node|tsx|bash|sh) ((?:apps|packages|tools|scripts)\/\S+\.(?:mjs|ts|sh))/g,
+					)) {
+						scripts++;
+						if (!existsSync(join(cwd, script)))
+							missing.push(`${file}: ${join(cwd, script)}`);
+					}
+				}
+			}
+	assert.ok(scripts > 50, `the search found only ${scripts} scripts`);
+	assert.deepEqual(missing, []);
+});
+
 const ciStep = (job, name) =>
 	workflow("ci.yml").jobs[job].steps.find((s) => s.name === name);
 

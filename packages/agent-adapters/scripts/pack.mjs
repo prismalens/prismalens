@@ -57,7 +57,7 @@ export function stage(manifest) {
 		repository: {
 			type: "git",
 			url: "git+https://github.com/prismalens/prismalens.git",
-			directory: "packages/@prismalens/agent-adapters",
+			directory: "packages/agent-adapters",
 		},
 		publishConfig: { access: "public" },
 	};
