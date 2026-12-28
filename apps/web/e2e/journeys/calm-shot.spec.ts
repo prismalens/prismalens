@@ -157,7 +157,7 @@ test("WEBSHOT calm", async ({ page, baseURL, agents }) => {
 			await shot("sidebar");
 			for (const [name, path] of [
 				["settings", width === 390 ? "/settings" : "/settings?tab=general"],
-				["projects", "/projects"],
+				["projects", "/settings?tab=projects"],
 				["schedules", "/schedules"],
 				["usage", "/settings?tab=usage"],
 			] as const) {
