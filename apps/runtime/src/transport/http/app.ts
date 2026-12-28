@@ -7,7 +7,11 @@
  */
 import { type AnyProcedure, isProcedure, unlazy } from "@orpc/server";
 import type { RouteMeta } from "@prismalens/wire";
-import express, { type Express, type RequestHandler } from "express";
+import express, {
+	type Express,
+	type Request,
+	type RequestHandler,
+} from "express";
 import type { AuthGuard } from "../../host/access/auth.guard.js";
 import { deviceConnections } from "../../host/access/device-connections.js";
 import { type HandlerRoute, routeOf } from "../../host/access/route-access.js";
@@ -133,7 +137,7 @@ export async function serveHttp(
 	for (const route of await httpRoutes(controllers)) {
 		const admit: RequestHandler = async (req, res, next) => {
 			await guard.admit(route, req);
-			const device = req.operator?.device.id;
+			const device = (req as Request).operator?.device.id;
 			if (device && !res.destroyed)
 				res.once(
 					"close",
