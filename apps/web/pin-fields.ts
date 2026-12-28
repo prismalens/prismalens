@@ -14,7 +14,7 @@ const CI_ONLY = [
 ];
 
 const AGENT_PIN =
-	/[\\/]providers[\\/](?:src|dist)[\\/]agent[\\/][^\\/]+[\\/]pin\.json$/;
+	/[\\/](?:src|dist)[\\/]providers[\\/]agent[\\/][^\\/]+[\\/]pin\.json$/;
 
 /** Keeps an agent pin's CI-only fields out of the bundle; its descriptor loads before first paint (#1125). */
 export function pinFields(): Plugin {

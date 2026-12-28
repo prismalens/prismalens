@@ -133,7 +133,7 @@ export function firstPaintReport(dist: string): Plugin[] {
 					const c = byName.get(f);
 					return c?.type === "chunk"
 						? c.moduleIds.map((id) =>
-								id.replace(/^.*?[\\/](?=packages[\\/])/, ""),
+								id.replace(/^.*?[\\/](?=(?:apps|packages)[\\/])/, ""),
 							)
 						: [];
 				});

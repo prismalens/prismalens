@@ -3390,19 +3390,19 @@ describe("a project or no-subject thread (#1020)", () => {
 		const sub = { ...thread, repos: [{ ...thread.repos[0], subPath: "packages/api" }] };
 		const ports = fakePorts({
 			snapshotWith: cloneAs(async (_ref: unknown, dest: string) => {
-				mkdirSync(join(dest, "apps", "runtime"), { recursive: true });
+				mkdirSync(join(dest, "packages", "api"), { recursive: true });
 				return { path: dest, head: "abc123def456789", branch: "main" as const };
 			}),
 		});
 		const ws = await resolveWorkspace(data({ thread: sub as never }), ports);
-		expect(ws.cwd).toBe(join(runWorktreeDir("inv-thread"), "apps", "runtime"));
+		expect(ws.cwd).toBe(join(runWorktreeDir("inv-thread"), "packages", "api"));
 
 		const outside = mkdtempSync(join(os.tmpdir(), "pl-sub-out-"));
 		const linked = fakePorts({
 			snapshotWith: cloneAs(async (_ref: unknown, dest: string) => {
 				mkdirSync(join(dest, "packages"), { recursive: true });
 				mkdirSync(join(dest, "real"), { recursive: true });
-				symlinkSync(join(dest, "real"), join(dest, "apps", "runtime"), process.platform === "win32" ? "junction" : "dir");
+				symlinkSync(join(dest, "real"), join(dest, "packages", "api"), process.platform === "win32" ? "junction" : "dir");
 				return { path: dest, head: "abc123def456789", branch: "main" as const };
 			}),
 		});
