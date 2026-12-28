@@ -18,6 +18,7 @@ import {
 	RunFailureSchema,
 	type WakeKind,
 } from "@prismalens/wire";
+import * as Effect from "effect/Effect";
 import type { OutgoingMessage } from "../../agents/engine/index.js";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
@@ -102,14 +103,14 @@ export class InboxService {
 		private readonly relay?: StreamRelayService,
 	) {}
 
-	onModuleInit(): void {
+	readonly lifetime = Effect.sync(() => {
 		this.threadRuns.onEventsAppended(async (id, events) => {
 			await this.markDelivered(id, events);
 			// Not left to its wake, which a Stop or a settle may end first.
 			if (events.some((e) => SAYS_REMOVED.has(e.kind)))
 				await this.closeRemoved(id);
 		});
-	}
+	});
 
 	/**
 	 * The provider stop an ended thread is under: a usage limit or retry waiting on its

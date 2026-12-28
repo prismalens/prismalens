@@ -27,6 +27,8 @@ import {
 	ACCESS_LEVELS,
 	type AccessLevel,
 } from "@prismalens/wire/config/harness";
+import * as Effect from "effect/Effect";
+import { every } from "../../agents/engine/wait.js";
 import { storedUseDefault } from "../../agents/harness/harness.service.js";
 import type { InboxService } from "../../automation/wakes/inbox.service.js";
 import * as clock from "../../host/clock.js";
@@ -291,8 +293,6 @@ const LINE_WAITS: Record<LineWait, string> = {
 };
 
 export class ThreadTreeService {
-	private timer: ReturnType<typeof setInterval> | undefined;
-	private ticking: Promise<void> | null = null;
 	private readonly putOff = new PutOff();
 	/** Refused or failed reopens per message; past REOPEN_TRIES it waits for a running receiver. */
 	private readonly refused = new Map<string, number>();
@@ -515,37 +515,25 @@ export class ThreadTreeService {
 		};
 	}
 
-	onApplicationBootstrap(): void {
+	readonly lifetime = Effect.gen({ self: this }, function* () {
 		void this.actions
 			.resume()
 			.catch((e) => logger.warn(`Resuming pending actions failed: ${e}`));
-		this.timer = clock.setInterval(() => void this.tick(), TICK_MS);
-		this.timer.unref?.();
-	}
-
-	/** The database closes after this, so a tick in flight ends first. */
-	async onModuleDestroy(): Promise<void> {
-		clock.clearInterval(this.timer);
-		this.actions.stop();
-		await this.ticking;
-	}
+		yield* every(
+			TICK_MS,
+			() => this.tick(),
+			(e) => logger.warn(`Thread tick failed: ${(e as Error).message}`),
+		);
+		yield* Effect.addFinalizer(() => Effect.sync(() => this.actions.stop()));
+	});
 
 	/** One pass: cancelled callers, every queued delivery, then approved actions. */
-	tick(): Promise<void> {
-		this.ticking ??= (async () => {
-			try {
-				await this.sweepCancelled();
-				await this.sweepStops();
-				await this.sweepWaits();
-				await this.drain();
-				await this.actions.deliverOutcomes();
-			} catch (e) {
-				logger.warn(`Thread tick failed: ${(e as Error).message}`);
-			}
-		})().finally(() => {
-			this.ticking = null;
-		});
-		return this.ticking;
+	async tick(): Promise<void> {
+		await this.sweepCancelled();
+		await this.sweepStops();
+		await this.sweepWaits();
+		await this.drain();
+		await this.actions.deliverOutcomes();
 	}
 
 	private row(id: string): Promise<Row | null> {

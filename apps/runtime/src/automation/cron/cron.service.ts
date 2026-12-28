@@ -21,6 +21,7 @@ import {
 	type UpdateCronJob,
 } from "@prismalens/wire";
 import { commandOf } from "../../agents/engine/index.js";
+import { every } from "../../agents/engine/wait.js";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import type {
@@ -309,9 +310,6 @@ function nextBatch(pending: readonly CronJobRow[]): readonly CronJobRow[] {
  */
 export class CronService {
 	private readonly logger = new Logger({ context: "Cron" });
-	private timer: ReturnType<typeof setInterval> | undefined;
-	private boot: ReturnType<typeof setTimeout> | undefined;
-	private ticking: Promise<void> | null = null;
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -319,24 +317,13 @@ export class CronService {
 		private readonly sessions?: SessionLifecycleService,
 	) {}
 
-	onModuleInit(): void {
-		// The first pass at boot turns fires missed while PrismaLens was off into one each.
-		const run = () =>
-			void this.tick().catch((e) =>
-				this.logger.warn(`A cron pass failed: ${String(e)}`),
-			);
-		this.boot = clock.setTimeout(run, 1_000);
-		this.boot.unref?.();
-		this.timer = clock.setInterval(run, CRON_EVERY_MS);
-		this.timer.unref?.();
-	}
-
-	/** The database closes after this, so a pass in flight ends first. */
-	async onModuleDestroy(): Promise<void> {
-		clock.clearTimeout(this.boot);
-		clock.clearInterval(this.timer);
-		await this.ticking?.catch(() => undefined);
-	}
+	/** The first pass, a second after the start, turns fires missed while PrismaLens was off into one each. */
+	readonly lifetime = every(
+		CRON_EVERY_MS,
+		() => this.tick(),
+		(e) => this.logger.warn(`A cron pass failed: ${String(e)}`),
+		{ first: 1_000 },
+	);
 
 	async create(
 		threadId: string,
@@ -796,11 +783,7 @@ export class CronService {
 
 	/** One pass: due jobs fire, then each thread's cron wake is brought up to date. */
 	async tick(now: Date = clock.date()): Promise<void> {
-		if (this.ticking) return;
-		this.ticking = this.pass(now).finally(() => {
-			this.ticking = null;
-		});
-		await this.ticking;
+		await this.pass(now);
 	}
 
 	/** A wake that is over clears the jobs it carried, and says how their fires ended. */

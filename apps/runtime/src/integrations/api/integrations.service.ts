@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import * as Effect from "effect/Effect";
 import {
 	GIT_HOST_RULE,
 	GitCredential,
@@ -110,14 +111,11 @@ export class IntegrationsService {
 		private readonly telemetry: TelemetryService,
 	) {}
 
-	onModuleInit(): void {
-		this.initAuthManager();
-	}
-
 	/** A provider that replaced a refresh token refuses the old one, so the new one is stored before the database closes. */
-	async onModuleDestroy(): Promise<void> {
-		await this.authManager.stop();
-	}
+	readonly lifetime = Effect.acquireRelease(
+		Effect.sync(() => this.initAuthManager()),
+		() => Effect.promise(() => this.authManager.stop()),
+	);
 
 	private initAuthManager(): void {
 		if (this.authManagerInitialized) return;

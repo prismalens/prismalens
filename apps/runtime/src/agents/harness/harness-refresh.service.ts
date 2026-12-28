@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { HarnessId } from "@prismalens/wire/config/harness";
+import type { HarnessProbeResult } from "@prismalens/wire/schemas";
+import * as Effect from "effect/Effect";
 /**
  * Background refresh and Check all (#1180 §1.4): every `Check every` minutes, check each
  * installed agent that is on, then read the limits of those whose read may run unasked. Only agents whose check runs isolated are
  * launched (R1); the others keep their last check and its date.
  */
-import type { HarnessId } from "@prismalens/wire/config/harness";
-import type { HarnessProbeResult } from "@prismalens/wire/schemas";
+import * as Semaphore from "effect/Semaphore";
 import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import { checkIsolationOf } from "../engine/index.js";
+import { every } from "../engine/wait.js";
 import { readsInBackground } from "../usage/limit-reads.js";
 import type { UsageService } from "../usage/usage.service.js";
 import type { HarnessService } from "./harness.service.js";
@@ -39,62 +43,48 @@ export const checksInBackground = (id: HarnessId): boolean =>
 	checkIsolationOf(id) !== null;
 
 export class HarnessRefreshService {
-	private timer: ReturnType<typeof clock.setInterval> | null = null;
-	private running: Promise<void> | null = null;
 	/** A pass and Check all take turns, so no agent is checked twice at once. */
-	private turn: Promise<unknown> = Promise.resolve();
+	private readonly logger = new Logger({ context: "HarnessRefresh" });
+	private readonly turn = Semaphore.makeUnsafe(1);
 	private lastPassAt: number | null = null;
 
 	constructor(private readonly port: RefreshPort) {}
 
-	onApplicationBootstrap(): void {
-		if (process.env.NODE_ENV === "test") return;
-		this.start();
-	}
-
-	onModuleDestroy(): void {
-		this.stop();
-	}
-
-	/** Ticks each minute; a pass starts once `Check every` has passed since the last one began. */
-	start(): void {
-		if (this.timer) return;
+	/**
+	 * Looks each minute whether `Check every` has passed since the last pass began. A stop doesn't
+	 * wait for a check: an agent can take long to answer, and the harness service keeps what it said.
+	 */
+	readonly lifetime = Effect.suspend(() => {
+		if (process.env.NODE_ENV === "test") return Effect.void;
 		this.lastPassAt = clock.now();
-		this.timer = clock.setInterval(() => void this.tick(), TICK_MS);
-		this.timer.unref?.();
-	}
-
-	stop(): void {
-		if (this.timer) clock.clearInterval(this.timer);
-		this.timer = null;
-	}
+		return every(
+			TICK_MS,
+			() => this.tick(),
+			(e) => this.logger.debug(`An agent check pass failed: ${String(e)}`),
+			{ letGo: true },
+		);
+	});
 
 	async tick(): Promise<void> {
-		if (this.running) return;
 		const minutes = await this.port
 			.minutes()
 			.catch(() => REFRESH_DEFAULT_MINUTES);
 		if (minutes === 0) return;
 		const since = clock.now() - (this.lastPassAt ?? 0);
 		if (since < minutes * 60_000) return;
-		await this.pass().catch(() => undefined);
+		await this.pass();
 	}
 
-	/** One pass: checks, then limit reads. Never two at once. */
+	/** One pass: checks, then limit reads. */
 	pass(): Promise<void> {
-		if (this.running) return this.running;
 		this.lastPassAt = clock.now();
-		const work = this.inTurn(async () => {
+		return this.inTurn(async () => {
 			const ids = await this.port.targets();
 			await this.checkEach(ids);
 			for (const id of ids)
 				if (this.port.safeCheck(id) && this.port.readsInBackground(id))
 					await this.port.readLimits(id).catch(() => undefined);
-		}).finally(() => {
-			this.running = null;
 		});
-		this.running = work;
-		return work;
 	}
 
 	/** Check all: one at a time in the start order; an agent with no safe check is not started. */
@@ -102,10 +92,8 @@ export class HarnessRefreshService {
 		return this.inTurn(async () => this.checkEach(await this.port.targets()));
 	}
 
-	private inTurn<T>(fn: () => Promise<T>): Promise<T> {
-		const run = this.turn.then(fn, fn);
-		this.turn = run.catch(() => undefined);
-		return run;
+	private inTurn<T>(work: () => Promise<T>): Promise<T> {
+		return Effect.runPromise(this.turn.withPermit(Effect.promise(work)));
 	}
 
 	private async checkEach(ids: HarnessId[]): Promise<HarnessProbeResult[]> {

@@ -17,6 +17,7 @@ import {
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { lutimes } from "node:fs/promises";
 import { join } from "node:path";
+import * as Effect from "effect/Effect";
 import * as clock from "../../host/clock.js";
 import { homeTree } from "../../host/config/index.js";
 import { Logger } from "../../host/logger/index.js";
@@ -58,9 +59,7 @@ export class ImagesService {
 
 	constructor(private readonly prisma: PrismaService) {}
 
-	async onModuleInit(): Promise<void> {
-		await this.load();
-	}
+	readonly lifetime = Effect.promise(() => this.load());
 
 	/** Reads the signing key (made once per workspace) and the setting. */
 	async load(): Promise<void> {

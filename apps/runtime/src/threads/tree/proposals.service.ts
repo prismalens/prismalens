@@ -8,6 +8,7 @@ import {
 	ProposalChangeSchema,
 } from "@prismalens/wire";
 import { HARNESS_IDS } from "@prismalens/wire/config/harness";
+import * as Effect from "effect/Effect";
 import { isRemotePath } from "../../agents/harness/remote-path.js";
 import {
 	ScheduleError,
@@ -66,7 +67,9 @@ export class ProposalsService {
 	) {}
 
 	/** At boot no change is running, so a card still `applying` was cut off: it is settled as unconfirmed. */
-	async onApplicationBootstrap(): Promise<void> {
+	readonly lifetime = Effect.promise(() => this.dismissStuck());
+
+	private async dismissStuck(): Promise<void> {
 		const stuck = await this.prisma.proposal.findMany({
 			where: { state: "applying" },
 		});

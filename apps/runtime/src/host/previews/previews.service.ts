@@ -3,6 +3,7 @@
 
 import type { Preview } from "@prismalens/wire";
 import { type PreviewId, previews } from "@prismalens/wire/config/previews";
+import * as Effect from "effect/Effect";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { liveChanges } from "../../transport/live/live-changes.js";
 import { Logger } from "../logger/index.js";
@@ -54,15 +55,13 @@ export class PreviewsService {
 		return (await this.state(id)) === "on";
 	}
 
-	/** Runs `follower` while the preview is on. Call it before the app has started, from a constructor or `onModuleInit`. */
+	/** Runs `follower` while the preview is on. Call it before the app has started, from a constructor or an earlier service's start. */
 	follow(id: PreviewId, follower: PreviewFollower): void {
 		this.followers.set(id, [...(this.followers.get(id) ?? []), follower]);
 	}
 
 	/** PrismaLens itself starts whether or not a preview can. */
-	async onApplicationBootstrap(): Promise<void> {
-		await this.reconcile();
-	}
+	readonly lifetime = Effect.promise(() => this.reconcile());
 
 	/** Starts and stops followers to match the switches, after the settings changed under them. */
 	async reconcile(): Promise<void> {

@@ -19,7 +19,9 @@ import {
 	type PushPayload,
 	THREAD_NOTICES,
 } from "@prismalens/wire";
+import * as Effect from "effect/Effect";
 import * as webpush from "web-push";
+import { every } from "../../agents/engine/wait.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import * as clock from "../clock.js";
 import { getOrCreateVapidKeys } from "../config/index.js";
@@ -58,8 +60,6 @@ export function pushHealth(sub: Subscription): PushHealth {
 export class PushService {
 	private readonly logger = new Logger(PushService.name);
 	private keys: { publicKey: string; privateKey: string } | null = null;
-	private timer: NodeJS.Timeout | undefined;
-	private flushing: Promise<number> | null = null;
 
 	constructor(private readonly prisma: PrismaService) {}
 
@@ -72,31 +72,21 @@ export class PushService {
 		return this.keys;
 	}
 
-	async onApplicationBootstrap(): Promise<void> {
-		await this.flush().catch((error: unknown) =>
-			this.logger.warn(`Boot push reconciliation failed: ${String(error)}`),
-		);
-		this.timer = clock.setInterval(() => {
+	readonly lifetime = Effect.andThen(
+		Effect.promise(() =>
 			this.flush().catch((error: unknown) =>
-				this.logger.warn(`Push send failed: ${String(error)}`),
-			);
-		}, TICK_MS);
-		this.timer.unref();
-	}
-
-	onApplicationShutdown(): void {
-		clock.clearInterval(this.timer);
-	}
+				this.logger.warn(`Boot push reconciliation failed: ${String(error)}`),
+			),
+		),
+		every(
+			TICK_MS,
+			(stopping) => this.flush(stopping),
+			(error) => this.logger.warn(`Push send failed: ${String(error)}`),
+		),
+	);
 
 	/** Send every undelivered row once to every live subscription; resolves to the rows settled. */
-	flush(): Promise<number> {
-		this.flushing ??= this.drain().finally(() => {
-			this.flushing = null;
-		});
-		return this.flushing;
-	}
-
-	private async drain(): Promise<number> {
+	async flush(stopping?: AbortSignal): Promise<number> {
 		const rows = await this.prisma.pushOutbox.findMany({
 			where: { deliveredAt: null },
 			orderBy: { createdAt: "asc" },
@@ -127,6 +117,7 @@ export class PushService {
 		const gone = new Set<string>();
 		let settled = 0;
 		for (const row of due) {
+			if (stopping?.aborted) return settled;
 			const payload: PushPayload = {
 				id: row.id,
 				kind: row.kind as PushKind,

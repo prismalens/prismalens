@@ -12,7 +12,7 @@ import type { PrismaService } from "../../store/prisma/prisma.service.js";
  * one caller ever writes it, since dispatch runs inside this one process.
  *
  * An API restart abandons any `running` row — nothing reclaims or reruns it.
- * `DispatchService.onModuleInit` calls {@link JobStore.failRunning} before the
+ * `DispatchService` calls {@link JobStore.failRunning} before the
  * loop starts, so an interrupted run is marked failed, never silently retried.
  */
 

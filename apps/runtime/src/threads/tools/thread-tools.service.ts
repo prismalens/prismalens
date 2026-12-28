@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import * as Effect from "effect/Effect";
 import type { HarnessTool } from "../../integrations/harness/index.js";
 import type { GatewayService } from "../../transport/gateway/gateway.service.js";
 import {
@@ -59,12 +60,12 @@ export class ThreadTools {
 	}
 
 	/** The gateway and the tree are built first and depend on neither this nor its services. */
-	onModuleInit(): void {
+	readonly lifetime = Effect.sync(() => {
 		this.gateway.bindThreads(this.answers);
 		this.tree.canRead = (runId, threadId) =>
 			this.callers.canRead(runId, threadId);
 		this.tree.sweepWaits = () => this.waits.sweep();
-	}
+	});
 
 	/** The thread tools as one connected app gets them. */
 	outside(caller: ThreadCaller): HarnessTool[] {

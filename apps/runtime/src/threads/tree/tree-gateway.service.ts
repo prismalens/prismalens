@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import * as Effect from "effect/Effect";
 import { fail, isFailure } from "../../integrations/harness/index.js";
 import type {
 	GatewayService,
@@ -38,7 +39,7 @@ export class TreeGateway {
 		return links?.chainId ?? null;
 	}
 
-	onModuleInit(): void {
+	readonly lifetime = Effect.sync(() => {
 		// The tree registers its own for a start and an edit, which a restart must not run twice.
 		for (const tool of this.gateway.tools)
 			if (tool.rule === "level" && !OWN_EXECUTOR.has(tool.name))
@@ -126,5 +127,5 @@ export class TreeGateway {
 				},
 			},
 		});
-	}
+	});
 }

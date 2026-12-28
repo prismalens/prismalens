@@ -29,7 +29,9 @@ import {
 	resolveSpec,
 	subscriptionSummary,
 } from "@prismalens/wire";
+import * as Effect from "effect/Effect";
 import { sanitizeUntrustedLine } from "../../agents/engine/index.js";
+import { every } from "../../agents/engine/wait.js";
 import type { InboxService } from "../../automation/wakes/inbox.service.js";
 import {
 	BOOT_ID,
@@ -203,8 +205,6 @@ const parseJson = (raw: string | null): unknown => {
  */
 export class PrSubscriptionsService {
 	private readonly logger = new Logger({ context: "PrSubscriptions" });
-	private timer: ReturnType<typeof setInterval> | undefined;
-	private ticking = false;
 	/** Origins refusing for a while, until epoch ms (D2). */
 	private readonly cooling = new Map<string, number>();
 	now: () => Date = () => clock.date();
@@ -220,53 +220,50 @@ export class PrSubscriptionsService {
 		private readonly inbox?: InboxService,
 	) {}
 
-	onModuleInit(): void {
-		this.threadRuns.onEventsAppended((id, events) => this.onEvents(id, events));
-		this.timer = clock.setInterval(() => {
-			void this.tick().catch((e) =>
-				this.logger.warn(`A PR subscription pass failed: ${String(e)}`),
-			);
-		}, PR_WATCH_EVERY_MS);
-		this.timer.unref?.();
-	}
-
-	onModuleDestroy(): void {
-		if (this.timer) clock.clearInterval(this.timer);
-	}
+	readonly lifetime = Effect.andThen(
+		Effect.sync(() =>
+			this.threadRuns.onEventsAppended((id, events) =>
+				this.onEvents(id, events),
+			),
+		),
+		every(
+			PR_WATCH_EVERY_MS,
+			(stopping) => this.tick(this.now(), stopping),
+			(e) => this.logger.warn(`A PR subscription pass failed: ${String(e)}`),
+		),
+	);
 
 	// ---- The tick ------------------------------------------------------------
 
 	/** One pass: automatic subscriptions, one read per due URL, then each thread's delivery. */
-	async tick(now: Date = this.now()): Promise<void> {
-		if (this.ticking) return;
-		this.ticking = true;
-		try {
-			const { prStatus } = await readThreadContextSettings(this.prisma);
-			if (prStatus) {
-				const candidates = await this.candidates();
-				const subs = await this.prisma.prSubscription.findMany({
-					where: { state: { in: [...LIVE_SUB_STATES] } },
-					select: { url: true },
-					distinct: ["url"],
-				});
-				const urls = new Map<string, string[]>();
-				for (const s of subs) urls.set(s.url, []);
-				for (const c of candidates)
-					urls.set(c.url, [...(urls.get(c.url) ?? []), c.id]);
-				for (const [url, fresh] of urls)
-					await this.pollUrl(url, fresh, now).catch((e: unknown) =>
-						this.logger.warn(`PR events for ${url} failed: ${String(e)}`),
-					);
-				await this.legacySweep(now);
-			}
-			for (const id of await this.busyThreads())
-				await this.deliver(id, now).catch((e: unknown) =>
-					this.logger.warn(`PR events for ${id} wait: ${String(e)}`),
+	async tick(now: Date = this.now(), stopping?: AbortSignal): Promise<void> {
+		const { prStatus } = await readThreadContextSettings(this.prisma);
+		if (prStatus) {
+			const candidates = await this.candidates();
+			const subs = await this.prisma.prSubscription.findMany({
+				where: { state: { in: [...LIVE_SUB_STATES] } },
+				select: { url: true },
+				distinct: ["url"],
+			});
+			const urls = new Map<string, string[]>();
+			for (const s of subs) urls.set(s.url, []);
+			for (const c of candidates)
+				urls.set(c.url, [...(urls.get(c.url) ?? []), c.id]);
+			for (const [url, fresh] of urls) {
+				if (stopping?.aborted) return;
+				await this.pollUrl(url, fresh, now).catch((e: unknown) =>
+					this.logger.warn(`PR events for ${url} failed: ${String(e)}`),
 				);
-			await this.announce();
-		} finally {
-			this.ticking = false;
+			}
+			await this.legacySweep(now);
 		}
+		for (const id of await this.busyThreads()) {
+			if (stopping?.aborted) return;
+			await this.deliver(id, now).catch((e: unknown) =>
+				this.logger.warn(`PR events for ${id} wait: ${String(e)}`),
+			);
+		}
+		await this.announce();
 	}
 
 	/** Rebuild, bundle and reconcile one thread's deliveries. */

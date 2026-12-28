@@ -8,6 +8,7 @@ import {
 	type AskQuestion,
 	SECRET_ENV_NAME,
 } from "@prismalens/wire";
+import * as Effect from "effect/Effect";
 import type { OutgoingMessage } from "../../agents/engine/index.js";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
@@ -90,7 +91,7 @@ export class ToolAsksService {
 		private readonly credentials: CredentialsService,
 	) {}
 
-	onModuleInit(): void {
+	readonly lifetime = Effect.sync(() => {
 		this.dispatch.onRunSettled(async (id, result) => {
 			this.settlementRevision++;
 			const blocked = [...this.pendingFiles].filter(
@@ -100,7 +101,7 @@ export class ToolAsksService {
 			else this.pendingFiles.delete(id);
 			for (const [thread] of blocked) await this.resumeWithFiles(thread);
 		});
-	}
+	});
 
 	private async resumeWithFiles(threadId: string): Promise<void> {
 		const state = this.pendingFiles.get(threadId);

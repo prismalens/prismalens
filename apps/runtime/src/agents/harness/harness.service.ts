@@ -63,6 +63,7 @@ import {
 	ThreadTitleSettingsSchema,
 	type UseDefault,
 } from "@prismalens/wire/schemas";
+import * as Effect from "effect/Effect";
 import * as clock from "../../host/clock.js";
 import {
 	type AgentSource,
@@ -748,17 +749,19 @@ export class HarnessService {
 		private readonly installs?: AgentInstallService,
 	) {}
 
+	/** Open around everything that starts an agent, so what was checked so far is saved last. */
+	readonly lifetime = Effect.addFinalizer(() =>
+		Effect.promise(async () => {
+			this.stopped = true;
+			await this.persisting;
+		}),
+	);
+
 	/** Check each installed agent once, in the background, so the picker is right on first open. */
-	onApplicationBootstrap(): void {
+	readonly firstChecks = Effect.sync(() => {
 		if (process.env.NODE_ENV === "test") return;
 		void this.restoreChecks().then(() => this.sweep());
-	}
-
-	/** Last before the database closes: what was checked so far is saved. */
-	async onApplicationShutdown(): Promise<void> {
-		this.stopped = true;
-		await this.persisting;
-	}
+	});
 
 	/** At boot: each installed agent that is on and whose check runs isolated (#1180 R1). */
 	async sweep(): Promise<void> {

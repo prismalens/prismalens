@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { randomUUID } from "node:crypto";
+import type {
+	TELEMETRY_EVENTS,
+	TelemetrySettings,
+	UpdateTelemetrySettings,
+} from "@prismalens/wire";
+import { HARNESS_IDS } from "@prismalens/wire/config/harness";
+import * as Effect from "effect/Effect";
+import { z } from "zod";
 /**
  * Product telemetry: off until the user chooses on (the Inbox row or Settings),
  * and off by env whatever the choice. The CLI never prompts; `pl up` says how to choose.
@@ -27,14 +36,7 @@
  * `$geoip_*` to every server-side event at ingest — plus `$lib`/`$lib_version`
  * and `$process_person_profile: false`.
  */
-import { randomUUID } from "node:crypto";
-import type {
-	TELEMETRY_EVENTS,
-	TelemetrySettings,
-	UpdateTelemetrySettings,
-} from "@prismalens/wire";
-import { HARNESS_IDS } from "@prismalens/wire/config/harness";
-import { z } from "zod";
+import { every } from "../../agents/engine/wait.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import * as clock from "../clock.js";
@@ -312,8 +314,6 @@ export class TelemetryService {
 		payload: Record<string, unknown>;
 	}> = [];
 
-	private activeInterval?: NodeJS.Timeout;
-
 	/**
 	 * Every read-modify-write of the row, and every send decision, runs here in
 	 * call order, so a marker write never restores a stale `choice` and nothing
@@ -329,23 +329,19 @@ export class TelemetryService {
 		private readonly version: string = resolveServiceVersion(),
 	) {}
 
-	async onApplicationBootstrap(): Promise<void> {
-		await this.ensureRow().catch((e: unknown) =>
-			this.logger.debug(`telemetry row skipped: ${String(e)}`),
-		);
-		await this.checkInstallActive();
-		this.activeInterval = clock.setInterval(() => {
-			void this.checkInstallActive();
-		}, 60 * 60_000);
-		this.activeInterval.unref();
-	}
-
-	onModuleDestroy(): void {
-		if (this.activeInterval) {
-			clock.clearInterval(this.activeInterval);
-			this.activeInterval = undefined;
-		}
-	}
+	readonly lifetime = Effect.andThen(
+		Effect.promise(async () => {
+			await this.ensureRow().catch((e: unknown) =>
+				this.logger.debug(`telemetry row skipped: ${String(e)}`),
+			);
+			await this.checkInstallActive();
+		}),
+		every(
+			60 * 60_000,
+			() => this.checkInstallActive(),
+			(e) => this.logger.debug(`telemetry skipped: ${String(e)}`),
+		),
+	);
 
 	/** A fresh install gets a row with no answer yet; an existing row is left as it is. */
 	private ensureRow(): Promise<void> {

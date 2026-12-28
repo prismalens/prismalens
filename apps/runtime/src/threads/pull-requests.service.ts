@@ -41,6 +41,7 @@ import {
 	prTone,
 	RunWorkspaceSchema,
 } from "@prismalens/wire";
+import * as Effect from "effect/Effect";
 import { LRUCache } from "lru-cache";
 import { GitFailure } from "../agents/harness/git-failure.js";
 import * as clock from "../host/clock.js";
@@ -343,14 +344,14 @@ export class PullRequestsService {
 		return pullRequestView(row, imageFor(this.images));
 	}
 
-	onModuleInit(): void {
+	readonly lifetime = Effect.sync(() => {
 		this.dispatch?.onRunSettled(async (id) => {
 			await this.settleMerged(id);
 		});
 		this.threadRuns.onEventsAppended((id, events) =>
 			this.readAgentEvents(id, events),
 		);
-	}
+	});
 
 	/** The agent's text names PRs, and its plan replaces the stored one; neither calls a host. */
 	async readAgentEvents(

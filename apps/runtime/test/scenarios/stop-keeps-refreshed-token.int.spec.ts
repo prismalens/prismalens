@@ -101,7 +101,7 @@ describe("Stopping PrismaLens keeps a token its provider just replaced", () => {
 			});
 		});
 
-		const sweep = processor.runSweep();
+		const sweep = processor.process();
 		await inFlight;
 		const stopped = pl.stop();
 		await Promise.race([closed, sleep(2_000)]);

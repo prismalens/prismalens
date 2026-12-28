@@ -15,6 +15,7 @@ import {
 	signToneFor,
 	WorkInSchema,
 } from "@prismalens/wire";
+import * as Effect from "effect/Effect";
 import {
 	type GitCredential,
 	repoLabel,
@@ -143,7 +144,9 @@ export class RepositoriesService {
 	) {}
 
 	/** A project from before signs had a tone takes one now, so it never changes with its name. */
-	async onModuleInit(): Promise<void> {
+	readonly lifetime = Effect.promise(() => this.giveTones());
+
+	private async giveTones(): Promise<void> {
 		const rows = await this.prisma.repository.findMany({
 			select: { id: true, fullName: true, overrides: true },
 			orderBy: { createdAt: "asc" },

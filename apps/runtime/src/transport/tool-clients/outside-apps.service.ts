@@ -2,8 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import type { IncomingMessage, ServerResponse } from "node:http";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Scope from "effect/Scope";
 import { z } from "zod";
-import * as clock from "../../host/clock.js";
+import { every } from "../../agents/engine/wait.js";
 import { Logger } from "../../host/logger/index.js";
 import type { PreviewsService } from "../../host/previews/previews.service.js";
 import {
@@ -23,10 +26,7 @@ import type { HttpServerHost } from "../http/server-host.js";
 import { liveChanges } from "../live/live-changes.js";
 import { type CallerHost, isInsideAgent } from "./caller.js";
 import { callerHost } from "./caller-host.js";
-import {
-	type LoopbackListener,
-	listenOnLoopback,
-} from "./loopback-listener.js";
+import { listenOnLoopback } from "./loopback-listener.js";
 import type { OutsideAdmission } from "./outside-admission.service.js";
 import type { OutsideCallers } from "./outside-callers.service.js";
 import { type AppCall, OutsideDoor } from "./outside-door.js";
@@ -70,8 +70,8 @@ export class OutsideAppsService {
 	readonly requests = new SignInRequests(() => liveChanges.noteTopic("apps"));
 	private readonly servers = new Map<SignInAddress, SignInServer>();
 	private doors: OutsideDoor[] = [];
-	private listeners: LoopbackListener[] = [];
-	private timer: ReturnType<typeof clock.setInterval> | null = null;
+	/** The ports it listens on and the hourly tidying, while they are open. */
+	private opened = Scope.makeUnsafe("parallel");
 	private now: OutsideState = "off";
 	private endedApplied = false;
 	private readonly caller: CallerHost = callerHost();
@@ -137,9 +137,9 @@ export class OutsideAppsService {
 		return this.previews.isOn("connected-apps");
 	}
 
-	async onApplicationShutdown(): Promise<void> {
-		await this.close();
-	}
+	readonly lifetime = Effect.addFinalizer(() =>
+		Effect.promise(() => this.close()),
+	);
 
 	/**
 	 * Opens the ports, or tries again after `port_taken`. `httpsOrigin` is the address other devices
@@ -163,8 +163,16 @@ export class OutsideAppsService {
 			return this.now;
 		}
 		await this.tidy();
-		this.timer = clock.setInterval(() => void this.tidy(), TIDY_MS);
-		this.timer.unref?.();
+		await Effect.runPromise(
+			Scope.provide(
+				every(
+					TIDY_MS,
+					() => this.tidy(),
+					(e) => logger.warn("Could not tidy connected apps", e),
+				),
+				this.opened,
+			),
+		);
 		return this.now;
 	}
 
@@ -175,15 +183,17 @@ export class OutsideAppsService {
 
 	/** Keeps the ports named, so an agent started while they reopen still leaves them out. */
 	private async shut(): Promise<void> {
-		if (this.timer) clock.clearInterval(this.timer);
-		this.timer = null;
-		const open = this.listeners;
-		this.listeners = [];
-		this.servers.clear();
-		this.doors = [];
 		this.requests.clear();
 		this.now = "off";
-		await Promise.all(open.map((l) => l.close()));
+		await this.closePorts();
+	}
+
+	private async closePorts(): Promise<void> {
+		const { opened } = this;
+		this.opened = Scope.makeUnsafe("parallel");
+		this.servers.clear();
+		this.doors = [];
+		await Effect.runPromise(Scope.close(opened, Exit.void));
 	}
 
 	/** The sign-in server of an address, for the pages the app itself serves. */
@@ -269,13 +279,15 @@ export class OutsideAppsService {
 			});
 			const listener = await listenOnLoopback(port, door.handle);
 			if (!listener) {
-				await Promise.all(this.listeners.map((l) => l.close()));
-				this.listeners = [];
-				this.servers.clear();
-				this.doors = [];
+				await this.closePorts();
 				return false;
 			}
-			this.listeners.push(listener);
+			await Effect.runPromise(
+				Scope.addFinalizer(
+					this.opened,
+					Effect.promise(() => listener.close()),
+				),
+			);
 			this.servers.set(address, signIn);
 			this.doors.push(door);
 		}

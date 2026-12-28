@@ -58,9 +58,8 @@ import {
 	resolveHarnessModel,
 } from "@prismalens/wire/config/harness";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
-import * as Scope from "effect/Scope";
+import type * as Scope from "effect/Scope";
 import {
 	type AskResult,
 	classifyFailure,
@@ -743,8 +742,6 @@ export class DispatchService {
 	private readonly store: PrismaJobStore;
 	private readonly dispatcher: Dispatcher;
 	private readonly turnListeners: ((threadId: string) => void)[] = [];
-	/** What boot left to try again; closing it ends the waits and lets a try under way finish. */
-	private readonly retries = Scope.makeUnsafe();
 	/** Lines another module adds to a thread's next follow-up prompt, such as its started threads' status. */
 	private readonly messageListeners: ThreadMessageListener[] = [];
 	private readonly promptNotes: {
@@ -1464,7 +1461,14 @@ export class DispatchService {
 		return next;
 	}
 
-	async onModuleInit(): Promise<void> {
+	/** Stopping runs writes their ends, so it finishes before the database closes. */
+	readonly lifetime = Effect.gen({ self: this }, function* () {
+		yield* Effect.addFinalizer(() => Effect.promise(() => this.stopRuns()));
+		const scope = yield* Effect.scope;
+		yield* Effect.promise(() => this.start(scope));
+	});
+
+	private async start(scope: Scope.Scope): Promise<void> {
 		sweepSecretFiles();
 		for (const hook of this.bootHooks)
 			await hook().catch((e) =>
@@ -1511,7 +1515,7 @@ export class DispatchService {
 		// After every boot write: a lease frees its checkout once its run ended and its agent is proven gone (#1024).
 		// One that fails is tried again each minute, so a checkout is never left busy for good.
 		if (!(await this.releaseEndedLeases(boot)))
-			this.retry(LEASE_RETRY_MS, () => this.releaseEndedLeases(null));
+			this.retry(scope, LEASE_RETRY_MS, () => this.releaseEndedLeases(null));
 		// The boot sweep applies each workspace's own retention rule, so the settings load first.
 		await this.runWorkspaces?.ready();
 		try {
@@ -1551,6 +1555,7 @@ export class DispatchService {
 		if (!checked && boot) {
 			this.dispatcher.hold();
 			this.retry(
+				scope,
 				RECHECK_MS,
 				() => this.checkRecoveries(boot),
 				() => this.dispatcher.unhold(),
@@ -1567,6 +1572,7 @@ export class DispatchService {
 
 	/** Tries `work` every `ms` until it answers true, then does `after`; a throw is a no. A stop lets a try end, and skips `after`. */
 	private retry(
+		scope: Scope.Scope,
 		ms: number,
 		work: () => Promise<boolean>,
 		after = () => {},
@@ -1583,13 +1589,11 @@ export class DispatchService {
 			while (!(yield* Effect.uninterruptible(Effect.promise(tryOnce))));
 			after();
 		});
-		Fiber.runIn(Effect.runFork(tries), this.retries);
+		Fiber.runIn(Effect.runFork(tries), scope);
 	}
 
-	/** Stopping runs writes their ends, so it finishes before the database closes. */
-	async beforeApplicationShutdown(): Promise<void> {
+	private async stopRuns(): Promise<void> {
 		await this.dispatcher.stop();
-		await Effect.runPromise(Scope.close(this.retries, Exit.void));
 		// Aborting a run only asks the harness to stop; its own process group
 		// never saw the terminal's signal, so kill it before the API exits.
 		reapLiveHarnesses();

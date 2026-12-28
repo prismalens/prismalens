@@ -3,6 +3,8 @@
 
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
+import * as Effect from "effect/Effect";
+import { wait } from "../agents/engine/wait.js";
 import * as clock from "../host/clock.js";
 import { gitDirOf } from "./runs/remote-heads.js";
 
@@ -41,7 +43,7 @@ async function headsOf(dirs: readonly string[]): Promise<string> {
  */
 export class HeadWatch {
 	private readonly shown = new Map<string, Watched>();
-	private timer: ReturnType<typeof clock.setInterval> | undefined;
+	private looking = false;
 
 	constructor(private readonly moved: (thread: string) => void) {}
 
@@ -65,13 +67,21 @@ export class HeadWatch {
 		});
 		if (this.shown.size > MOST)
 			this.shown.delete(this.shown.keys().next().value as string);
-		this.timer ??= clock.setInterval(() => this.look(), LOOK_MS);
-		this.timer.unref();
+		if (this.looking) return;
+		this.looking = true;
+		Effect.runFork(this.looks);
 	}
 
+	/** Ends itself once no thread is shown. */
+	private readonly looks = Effect.gen({ self: this }, function* () {
+		while (this.shown.size) {
+			yield* wait(LOOK_MS, true);
+			this.look();
+		}
+		this.looking = false;
+	});
+
 	stop(): void {
-		clock.clearInterval(this.timer);
-		this.timer = undefined;
 		this.shown.clear();
 	}
 
@@ -81,7 +91,6 @@ export class HeadWatch {
 			// An unplugged drive can hold a read for many seconds: one at a time.
 			else if (!w.looking) void this.check(thread, w);
 		}
-		if (!this.shown.size) this.stop();
 	}
 
 	private async check(thread: string, w: Watched): Promise<void> {

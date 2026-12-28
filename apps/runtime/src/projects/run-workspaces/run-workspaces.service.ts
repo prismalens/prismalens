@@ -20,7 +20,9 @@ import {
 	type WorkspaceRemoval,
 	WorkspaceRemovalSchema,
 } from "@prismalens/wire";
+import * as Effect from "effect/Effect";
 import { z } from "zod";
+import { every } from "../../agents/engine/wait.js";
 import {
 	defaultMirrorRoot,
 	setMirrorLocations,
@@ -40,7 +42,6 @@ import {
 	setRunWorkspaceSource,
 	sweepRunWorktrees,
 } from "../../agents/harness/run-worktree.js";
-import * as clock from "../../host/clock.js";
 import { ensureAppDataDir, getAppDataDir } from "../../host/config/index.js";
 import { Logger } from "../../host/logger/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
@@ -116,8 +117,6 @@ export class RunWorkspacesService {
 		previous: [],
 	};
 	private loaded: Promise<void> | null = null;
-	private timer: NodeJS.Timeout | null = null;
-	private sweeping: Promise<void> | null = null;
 	private retaining: Promise<number> | null = null;
 	private readonly quitting = new AbortController();
 	private pending: RecordedRemoval[] = [];
@@ -129,7 +128,29 @@ export class RunWorkspacesService {
 		private readonly bus?: EventBus,
 	) {}
 
-	onModuleInit(): Promise<void> {
+	readonly lifetime = Effect.gen({ self: this }, function* () {
+		yield* Effect.promise(() => this.start());
+		yield* Effect.addFinalizer(() =>
+			Effect.promise(async () => {
+				// The aborted scripts' process trees are gone once their removals settle.
+				await removalsReported();
+				await this.retaining;
+				await this.writing;
+			}),
+		);
+		yield* every(
+			HOUR_MS,
+			() => this.sweep(),
+			(e) =>
+				this.logger.warn(
+					`Could not sweep run workspaces: ${(e as Error).message}`,
+				),
+		);
+		// Added last, so a sweep under way hears of the stop before it is waited for.
+		yield* Effect.addFinalizer(() => Effect.sync(() => this.quitting.abort()));
+	});
+
+	private start(): Promise<void> {
 		setRunWorkspaceSource({
 			global: () => this.global,
 			override: (id) => this.overrideOf(id),
@@ -157,18 +178,7 @@ export class RunWorkspacesService {
 			settled: () => this.settled(),
 			signal: this.quitting.signal,
 		});
-		this.timer = clock.setInterval(() => void this.sweep(), HOUR_MS);
-		this.timer.unref();
 		return this.ready();
-	}
-
-	async onModuleDestroy(): Promise<void> {
-		if (this.timer) clock.clearInterval(this.timer);
-		this.quitting.abort();
-		// The aborted scripts' process trees are gone once their removals settle.
-		await removalsReported();
-		await this.retaining;
-		await this.writing;
 	}
 
 	async clean(mode: "automatic" | "manual" | "inspect") {
@@ -318,32 +328,21 @@ export class RunWorkspacesService {
 	}
 
 	/** The hourly sweep; a live run's workspace is never touched, and two sweeps never overlap. */
-	sweep(): Promise<void> {
-		this.sweeping ??= (async () => {
-			try {
-				await this.retainFiles();
-				await this.ready();
-				const liveIds = await this.liveIds();
-				const interrupted = await interruptedRunIds(this.prisma);
-				await sweepRunWorktrees({
-					hasRun: async (id) =>
-						!!(await this.prisma.thread.findUnique({
-							where: { id },
-							select: { id: true },
-						})),
-					isLive: (id) => liveIds.has(id),
-					isInterrupted: (id) => interrupted.has(id),
-				});
-				await this.sweepCopies();
-			} catch (e) {
-				this.logger.warn(
-					`Could not sweep run workspaces: ${(e as Error).message}`,
-				);
-			} finally {
-				this.sweeping = null;
-			}
-		})();
-		return this.sweeping;
+	async sweep(): Promise<void> {
+		await this.retainFiles();
+		await this.ready();
+		const liveIds = await this.liveIds();
+		const interrupted = await interruptedRunIds(this.prisma);
+		await sweepRunWorktrees({
+			hasRun: async (id) =>
+				!!(await this.prisma.thread.findUnique({
+					where: { id },
+					select: { id: true },
+				})),
+			isLive: (id) => liveIds.has(id),
+			isInterrupted: (id) => interrupted.has(id),
+		});
+		await this.sweepCopies();
 	}
 
 	async getGlobal(): Promise<Omit<RunWorkspaceGlobal, "canEdit">> {

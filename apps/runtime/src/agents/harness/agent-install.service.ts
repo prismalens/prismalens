@@ -18,6 +18,7 @@ import {
 	HARNESS_REGISTRY,
 	type HarnessId,
 } from "@prismalens/wire/config/harness";
+import * as Effect from "effect/Effect";
 import { z } from "zod";
 import * as clock from "../../host/clock.js";
 import {
@@ -579,61 +580,13 @@ export class AgentInstallService {
 		}
 	}
 
-	async onModuleInit() {
-		await this.sweep().catch((error: unknown) =>
+	readonly lifetime = Effect.promise(() =>
+		this.sweep().catch((error: unknown) =>
 			new Logger(AgentInstallService.name).warn(
 				`Could not sweep agent copies: ${String(error)}`,
 			),
-		);
-	}
-
-	refresh() {
-		this.refreshing ??= this.checkChannels().finally(() => {
-			this.refreshing = undefined;
-		});
-		return this.refreshing;
-	}
-
-	private async checkChannels() {
-		const { channels } = this.options;
-		if (
-			!channels ||
-			clock.now() < this.nextRefresh ||
-			!(await channels.refresh())
-		)
-			return;
-		this.nextRefresh = clock.now() + 3_600_000;
-		await Promise.allSettled(
-			components.map(async (component) => {
-				const state = await readState(this.paths.agentBin(component));
-				// The app ships an adapter, so its releases count from that one.
-				const active = state?.active ?? shippedAdapterVersion(component);
-				// From the older copy, so a rollback still finds what it can update to.
-				const from =
-					active && state?.previous && isNewer(active, state.previous)
-						? state.previous
-						: active;
-				if (from) {
-					const versions = await channels.newer(component, from);
-					this.newer.set(component, versions);
-					if (versions[0]) this.latest.set(component, versions[0]);
-					else this.latest.delete(component);
-					return;
-				}
-				const offer = await channels.newest(component);
-				if (offer) this.latest.set(component, offer.version);
-				else this.latest.delete(component);
-			}),
-		);
-	}
-
-	async compatibility() {
-		return this.options.channels?.compatibility() ?? bundledAgentCompat;
-	}
-
-	launchCopies() {
-		return readLaunchCopies(this.paths, this.entryCache);
-	}
+		),
+	);
 
 	/** An agent's program and adapter, as `versions` reads each. */
 	async halves(agent: HarnessId) {

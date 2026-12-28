@@ -5,7 +5,10 @@ import { stat } from "node:fs/promises";
 import { ORPCError } from "@orpc/server";
 import { hostNameReaches, personEnv } from "@prismalens/agent-host";
 import { type RunningCommand, RunWorkspaceSchema } from "@prismalens/wire";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import { prismalensLaunchPolicy } from "../../agents/engine/index.js";
+import { wait } from "../../agents/engine/wait.js";
 import type { HarnessService } from "../../agents/harness/harness.service.js";
 import {
 	holdWorkspace,
@@ -52,12 +55,12 @@ interface Watched {
 export class ThreadCommandsService {
 	private readonly logger = new Logger({ context: "ThreadCommands" });
 	private readonly watched = new Map<string, Watched>();
+	/** Looks at the watched commands; it ends itself once none is left. */
+	private looks: Fiber.Fiber<void> | null = null;
 	/** Commands being ended now: the watch leaves them alone. */
 	private readonly ending = new Map<string, Promise<boolean>>();
 	/** Commands ended with their thread's turn: one that could not be killed still wakes nobody. */
 	private readonly quiet = new Set<string>();
-	private timer: ReturnType<typeof setInterval> | undefined;
-	private looking: Promise<void> | null = null;
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -66,7 +69,14 @@ export class ThreadCommandsService {
 	) {}
 
 	/** What ran on through a restart is watched again; what ended meanwhile is read from its file. */
-	async onApplicationBootstrap(): Promise<void> {
+	readonly lifetime = Effect.andThen(
+		Effect.promise(() => this.watchLeftRunning()),
+		Effect.addFinalizer(() =>
+			this.looks ? Fiber.interrupt(this.looks) : Effect.void,
+		),
+	);
+
+	private async watchLeftRunning(): Promise<void> {
 		const rows = await this.prisma.threadCommand.findMany({
 			where: { state: "running" },
 		});
@@ -76,12 +86,6 @@ export class ThreadCommandsService {
 			const running = await isRunning(dir, true).catch(() => true);
 			if (!running) await this.ended(row.id, WHILE_OFF);
 		}
-	}
-
-	async onModuleDestroy(): Promise<void> {
-		clock.clearInterval(this.timer);
-		this.timer = undefined;
-		await this.looking?.catch(() => undefined);
 	}
 
 	/** The folder a thread's commands run in, or null when it has none; `start` makes a scratch folder again. */
@@ -235,26 +239,25 @@ export class ThreadCommandsService {
 		const threadId = row.threadId;
 		holdWorkspace(threadId, row.id);
 		this.watched.set(row.id, { threadId, dir: commandDir(threadId, row.id) });
-		if (this.timer) return;
-		this.timer = clock.setInterval(
-			() =>
-				void this.look().catch((e) =>
-					this.logger.warn("Could not look at the running commands", e),
+		this.looks ??= Effect.runFork(this.looking);
+	}
+
+	private readonly looking = Effect.gen({ self: this }, function* () {
+		while (this.watched.size) {
+			yield* wait(WATCH_MS, true);
+			yield* Effect.uninterruptible(
+				Effect.promise(() =>
+					this.look().catch((e) =>
+						this.logger.warn("Could not look at the running commands", e),
+					),
 				),
-			WATCH_MS,
-		);
-		this.timer.unref?.();
-	}
+			);
+		}
+		this.looks = null;
+	});
 
-	/** One pass over what runs; a call during a pass shares it. */
-	private look(): Promise<void> {
-		this.looking ??= this.lookOnce().finally(() => {
-			this.looking = null;
-		});
-		return this.looking;
-	}
-
-	private async lookOnce(): Promise<void> {
+	/** One pass over what runs. */
+	private async look(): Promise<void> {
 		if (!this.watched.size) return;
 		const rows = await this.prisma.threadCommand.findMany({
 			where: { id: { in: [...this.watched.keys()] } },
@@ -326,10 +329,6 @@ export class ThreadCommandsService {
 		this.watched.delete(id);
 		this.quiet.delete(id);
 		releaseWorkspaceHold(threadId, id);
-		if (!this.watched.size) {
-			clock.clearInterval(this.timer);
-			this.timer = undefined;
-		}
 		try {
 			await clearCommandFiles(dir);
 		} catch (e) {

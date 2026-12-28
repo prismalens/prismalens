@@ -3,6 +3,8 @@
 
 import { EventEmitter } from "node:events";
 import type { CanonicalEvent } from "@prismalens/wire";
+import * as Effect from "effect/Effect";
+import { every } from "../../agents/engine/wait.js";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import {
@@ -123,23 +125,24 @@ export class StreamRelayService {
 	private readonly cleanupTimers = new Map<string, NodeJS.Timeout>();
 	/** Deferred terminal-outcome timers for subscribers with nothing live to attach to. */
 	private readonly terminalTimers = new Set<NodeJS.Timeout>();
-	private readonly sweepInterval: NodeJS.Timeout;
 	/** Live EventBus subscriptions, one per attached run. */
 	private readonly attached = new Map<string, () => void>();
 
 	constructor(private readonly bus: EventBus) {
 		// Intentionally unlimited — each SSE client adds 2 listeners
 		this.emitter.setMaxListeners(0);
-
-		// Periodic sweep for stale active buffers
-		this.sweepInterval = clock.setInterval(
-			() => this.sweepStaleBuffers(),
-			SWEEP_INTERVAL_MS,
-		);
 	}
 
-	onModuleDestroy() {
-		clock.clearInterval(this.sweepInterval);
+	readonly lifetime = Effect.andThen(
+		Effect.addFinalizer(() => Effect.sync(() => this.clear())),
+		every(
+			SWEEP_INTERVAL_MS,
+			async () => this.sweepStaleBuffers(),
+			(e) => this.logger.warn(`A stream sweep failed: ${String(e)}`),
+		),
+	);
+
+	private clear(): void {
 		for (const detach of this.attached.values()) detach();
 		this.attached.clear();
 		this.emitter.removeAllListeners();

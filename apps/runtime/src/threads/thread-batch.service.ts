@@ -16,6 +16,11 @@ import {
 	type UndoableBatches,
 	type UndoThreadBatchResult,
 } from "@prismalens/wire";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
+import { every, wait } from "../agents/engine/wait.js";
 import { stopThreadScripts } from "../agents/harness/thread-scripts.js";
 import * as clock from "../host/clock.js";
 import { Logger } from "../host/logger/index.js";
@@ -101,9 +106,9 @@ const dateOf = (s: string | null | undefined) => (s ? new Date(s) : null);
  */
 export class ThreadBatchService {
 	private readonly logger = new Logger({ context: "ThreadBatch" });
-	private readonly timers = new Set<ReturnType<typeof setTimeout>>();
-	private every: ReturnType<typeof setInterval> | undefined;
-	private purging: Promise<void> | null = null;
+	/** The ends of Undo windows still to come. */
+	private readonly undoing = Scope.makeUnsafe();
+	private readonly purging = Semaphore.makeUnsafe(1);
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -113,18 +118,16 @@ export class ThreadBatchService {
 		private readonly dispatch: DispatchService,
 	) {}
 
-	onModuleInit(): void {
-		// A restart inside an Undo window leaves its threads due here.
-		this.purgeIn(1_000);
-		this.every = clock.setInterval(() => this.purgeIn(0), PURGE_EVERY_MS);
-		this.every.unref?.();
-	}
-
-	async onModuleDestroy(): Promise<void> {
-		clock.clearInterval(this.every);
-		for (const t of this.timers) clock.clearTimeout(t);
-		await this.purging?.catch(() => undefined);
-	}
+	/** The first pass, a second after the start, is for threads a restart left due inside an Undo window. */
+	readonly lifetime = Effect.andThen(
+		Effect.addFinalizer(() => Scope.close(this.undoing, Exit.void)),
+		every(
+			PURGE_EVERY_MS,
+			() => this.purgeDue(),
+			(e) => this.purgeFailed(e),
+			{ first: 1_000 },
+		),
+	);
 
 	// ---------- count ----------
 
@@ -511,7 +514,18 @@ export class ThreadBatchService {
 			"It was already deleted.",
 		);
 		liveChanges.noteTopic("schedules");
-		this.purgeIn(SETTLE_UNDO_MS + PURGE_GRACE_MS);
+		Effect.runFork(
+			wait(SETTLE_UNDO_MS + PURGE_GRACE_MS, true).pipe(
+				Effect.andThen(
+					Effect.uninterruptible(
+						Effect.promise(() =>
+							this.purgeDue().catch((e) => this.purgeFailed(e)),
+						),
+					),
+				),
+				Effect.forkIn(this.undoing),
+			),
+		);
 		return undoUntil;
 	}
 
@@ -663,28 +677,22 @@ export class ThreadBatchService {
 
 	// ---------- the end of a delete ----------
 
-	private purgeIn(ms: number): void {
-		const timer = clock.setTimeout(() => {
-			this.timers.delete(timer);
-			const due = new Date(clock.now() - PURGE_GRACE_MS);
-			void this.purge(due).catch((e: unknown) =>
-				this.logger.warn(`Removing deleted threads failed: ${String(e)}`),
-			);
-		}, ms);
-		timer.unref?.();
-		this.timers.add(timer);
+	private purgeDue(): Promise<void> {
+		return this.purge(new Date(clock.now() - PURGE_GRACE_MS));
+	}
+
+	private purgeFailed(e: unknown): void {
+		this.logger.warn(`Removing deleted threads failed: ${String(e)}`);
 	}
 
 	/** Removes threads whose Undo deadline passed. One that cannot end yet stays due for the next pass. */
-	async purge(now: Date = clock.date()): Promise<void> {
-		if (this.purging) return this.purging;
-		this.purging = this.purgeDue(now).finally(() => {
-			this.purging = null;
-		});
-		return this.purging;
+	purge(now: Date = clock.date()): Promise<void> {
+		return Effect.runPromise(
+			this.purging.withPermit(Effect.promise(() => this.removeDue(now))),
+		);
 	}
 
-	private async purgeDue(now: Date): Promise<void> {
+	private async removeDue(now: Date): Promise<void> {
 		await this.prisma.threadBatch.deleteMany({
 			where: { createdAt: { lt: new Date(now.getTime() - KEEP_BATCHES_MS) } },
 		});

@@ -5,6 +5,7 @@ import { stat } from "node:fs/promises";
 import type { Server } from "node:http";
 import { join } from "node:path";
 import { RunWorkspaceSchema } from "@prismalens/wire";
+import * as Effect from "effect/Effect";
 import type { Request } from "express";
 import type { OperatorResolver } from "../../host/access/operator.resolver.js";
 import { getOrCreateAuthSecret } from "../../host/config/index.js";
@@ -125,7 +126,7 @@ export class TerminalService {
 		});
 	}
 
-	onApplicationShutdown(): void {
-		this.sockets?.closeAll();
-	}
+	readonly lifetime = Effect.addFinalizer(() =>
+		Effect.sync(() => this.sockets?.closeAll()),
+	);
 }

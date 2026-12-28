@@ -17,6 +17,7 @@ import {
 	usageWindowState,
 } from "@prismalens/wire";
 import { HARNESS_IDS } from "@prismalens/wire/config/harness";
+import * as Effect from "effect/Effect";
 import type { OutgoingMessage, SteerLine } from "../../agents/engine/index.js";
 import {
 	classifyFailure,
@@ -132,7 +133,7 @@ export class SessionLifecycleService {
 		private readonly inbox?: InboxService,
 	) {}
 
-	onModuleInit(): void {
+	readonly lifetime = Effect.sync(() => {
 		this.dispatch.providerStopped = (id) => this.limited(id);
 		this.dispatch.onRunSettled(async (id, outcome) => {
 			await this.onSettled(id, outcome);
@@ -141,7 +142,7 @@ export class SessionLifecycleService {
 				failed: outcome.outcome === "failed",
 			});
 		});
-	}
+	});
 
 	/** A run's job settled: a usage limit schedules its resume; any other end retires a pending one. */
 	async onSettled(

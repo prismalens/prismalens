@@ -20,6 +20,7 @@ import type {
 	UpdateInstallStatus,
 	UpdatePrefs,
 } from "@prismalens/wire";
+import { every } from "../../agents/engine/wait.js";
 import type { AgentInstallService } from "../../agents/harness/agent-install.service.js";
 import type { ManagedAgentsService } from "../../agents/harness/managed-agents.service.js";
 import type { AdmissionService } from "../../bootstrap/lifecycle/admission.service.js";
@@ -140,7 +141,6 @@ export class UpdateService {
 	/** Install when idle, chosen on About; held in memory, so a restart drops it. */
 	private idleFor: string | null = null;
 	private cutting = false;
-	private timer: NodeJS.Timeout | undefined;
 
 	// Tests set these.
 	env: NodeJS.ProcessEnv = process.env;
@@ -165,17 +165,13 @@ export class UpdateService {
 		private readonly managed?: ManagedAgentsService,
 	) {}
 
-	onModuleInit(): void {
-		this.timer = clock.setInterval(
-			() => void this.autoInstallTick(),
-			AUTO_CHECK_MS,
-		);
-		this.timer.unref();
-	}
-
-	onModuleDestroy(): void {
-		clock.clearInterval(this.timer);
-	}
+	/** An install can take minutes, so a stop doesn't wait for one under way. */
+	readonly lifetime = every(
+		AUTO_CHECK_MS,
+		() => this.autoInstallTick(),
+		(e) => this.logger.warn(`An update check failed: ${String(e)}`),
+		{ letGo: true },
+	);
 
 	async prefs(): Promise<StoredPrefs> {
 		return updatePrefs(this.prisma);

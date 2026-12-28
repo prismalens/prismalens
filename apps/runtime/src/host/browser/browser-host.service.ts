@@ -15,6 +15,7 @@ import {
 	type BrowserStreamEvent,
 	type BrowserTab,
 } from "@prismalens/wire";
+import * as Effect from "effect/Effect";
 import type { BrowserContext, CDPSession, Page } from "playwright-core";
 import { fail, type ToolOutcome } from "../../integrations/harness/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
@@ -328,11 +329,21 @@ export class BrowserHostService {
 		return { desktop: (await this.desktop?.clear()) ?? false, web: true };
 	}
 
-	async onModuleDestroy(): Promise<void> {
-		clock.clearTimeout(this.idle);
-		for (const tab of this.tabs.values()) tab.abort.abort();
-		await this.engine?.context.close().catch(() => {});
-	}
+	readonly lifetime = Effect.gen({ self: this }, function* () {
+		// A turn may come back to a tab an earlier one left open, so it counts from its start.
+		if (this.desktop?.present)
+			this.runs?.onTurn((threadId) => {
+				for (const tab of this.tabs.values())
+					if (tab.threadId === threadId && tab.owner === "agent") this.use(tab);
+			});
+		yield* Effect.addFinalizer(() =>
+			Effect.promise(async () => {
+				clock.clearTimeout(this.idle);
+				for (const tab of this.tabs.values()) tab.abort.abort();
+				await this.engine?.context.close().catch(() => {});
+			}),
+		);
+	});
 
 	// Tabs -------------------------------------------------------------------
 
@@ -511,15 +522,6 @@ export class BrowserHostService {
 		await going.catch(() => {});
 		tab.loads--;
 		this.emit(tab, { kind: "tab", tab: this.view(tab) });
-	}
-
-	/** A turn may come back to a tab an earlier one left open, so it counts from its start. */
-	onApplicationBootstrap(): void {
-		if (!this.desktop?.present) return;
-		this.runs?.onTurn((threadId) => {
-			for (const tab of this.tabs.values())
-				if (tab.threadId === threadId && tab.owner === "agent") this.use(tab);
-		});
 	}
 
 	/** The agent's turn uses the tab until it ends: the desktop keeps it painting and its window alive. */

@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * One payload per kind of thread for the right panel (#1024 decision 1). Reads
- * only what PrismaLens stored and the run's own workspace; it never calls a git host.
- */
 import { access } from "node:fs/promises";
 import { hostname } from "node:os";
 import { join } from "node:path";
@@ -19,6 +15,11 @@ import {
 	RunWorkspaceSchema,
 	SessionOpeningSchema,
 } from "@prismalens/wire";
+/**
+ * One payload per kind of thread for the right panel (#1024 decision 1). Reads
+ * only what PrismaLens stored and the run's own workspace; it never calls a git host.
+ */
+import * as Effect from "effect/Effect";
 import { repoPath, urlHost } from "../agents/harness/git-credential.js";
 import { GIT_PROBE_TIMEOUT_MS, spawnGit } from "../agents/harness/git-spawn.js";
 import {
@@ -177,9 +178,9 @@ export class ThreadContextService {
 		private readonly workspaces: RunWorkspacesService,
 	) {}
 
-	onModuleDestroy(): void {
-		this.heads.stop();
-	}
+	readonly lifetime = Effect.addFinalizer(() =>
+		Effect.sync(() => this.heads.stop()),
+	);
 
 	async inboundOriginal(id: string, messageId: string) {
 		const message = await this.prisma.threadMessage.findFirst({

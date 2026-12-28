@@ -10,6 +10,7 @@ import {
 	type DesktopBrowserEvent,
 	DesktopBrowserEventSchema,
 } from "@prismalens/wire/config/desktop-browser";
+import * as Effect from "effect/Effect";
 import type { Browser, Page } from "playwright-core";
 import { type WebSocket, WebSocketServer } from "ws";
 import * as clock from "../clock.js";
@@ -94,10 +95,12 @@ export class DesktopBrowser {
 		this.channel?.send({ type: "hello" });
 	}
 
-	onModuleDestroy(): void {
-		this.off?.();
-		for (const tab of [...this.held.values()]) tab.gone();
-	}
+	readonly lifetime = Effect.addFinalizer(() =>
+		Effect.sync(() => {
+			this.off?.();
+			for (const tab of [...this.held.values()]) tab.gone();
+		}),
+	);
 
 	/** The desktop app started this backend, whatever its window does now. */
 	get present(): boolean {

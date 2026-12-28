@@ -3,8 +3,7 @@
 
 import { performance } from "node:perf_hooks";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
-import { wait } from "../../agents/engine/wait.js";
+import { every } from "../../agents/engine/wait.js";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
@@ -59,7 +58,6 @@ export class RuntimeLifecycleService {
 	private gaps: Gap[] = [];
 	private startedAt = new Date(0);
 	private last = { wall: 0, mono: 0 };
-	private beats: Fiber.Fiber<never> | null = null;
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -89,7 +87,19 @@ export class RuntimeLifecycleService {
 		);
 	}
 
-	async onModuleInit(): Promise<void> {
+	/** Every beat runs to its end, then the clean-stop stamp: a later beat would say again that this process runs. */
+	readonly lifetime = Effect.gen({ self: this }, function* () {
+		yield* Effect.promise(() => this.start());
+		yield* Effect.addFinalizer(() => Effect.promise(() => this.stamp()));
+		if (this.heartbeat)
+			yield* every(
+				HEARTBEAT_MS,
+				() => this.beat(),
+				(e) => this.logger.warn(`A heartbeat failed: ${String(e)}`),
+			);
+	});
+
+	private async start(): Promise<void> {
 		const booted = this.now();
 		const prev = await this.read();
 		const previous = prev
@@ -113,25 +123,15 @@ export class RuntimeLifecycleService {
 		this.last = { wall: booted.getTime(), mono: this.monotonic() };
 		// Awaited, so a crash in the first minute leaves this boot's time, not the last run's.
 		await this.write(null);
-		if (this.heartbeat) this.beats = Effect.runFork(this.beating);
 	}
 
-	/** Every beat runs to its end, so a stop waits for the one under way. */
-	private readonly beating = Effect.forever(
-		Effect.andThen(
-			wait(HEARTBEAT_MS, true),
-			Effect.uninterruptible(Effect.promise(() => this.beat())),
-		),
-	);
+	/** Tells everything that waits for a restart, once all of it has started. */
+	readonly announced = Effect.promise(async () => {
+		if (this.restarted)
+			await this.publish(this.restartHandlers, this.restarted, "restart");
+	});
 
-	async onApplicationBootstrap(): Promise<void> {
-		if (!this.restarted) return;
-		await this.publish(this.restartHandlers, this.restarted, "restart");
-	}
-
-	/** The clean-stop stamp, after the last beat, which would say again that this process runs. */
-	async beforeApplicationShutdown(): Promise<void> {
-		if (this.beats) await Effect.runPromise(Fiber.interrupt(this.beats));
+	private async stamp(): Promise<void> {
 		const at = this.now();
 		this.last = { wall: at.getTime(), mono: this.monotonic() };
 		await this.write(at);

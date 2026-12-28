@@ -22,6 +22,9 @@ import {
 	automaticRunNotice,
 	type HarnessId,
 } from "@prismalens/wire/config/harness";
+import * as Effect from "effect/Effect";
+import * as Semaphore from "effect/Semaphore";
+import { every } from "../../agents/engine/wait.js";
 import { missingInstance } from "../../agents/harness/agent-instance.service.js";
 import type { HarnessService } from "../../agents/harness/harness.service.js";
 import type { RuntimeLifecycleService } from "../../bootstrap/lifecycle/runtime-lifecycle.service.js";
@@ -207,9 +210,8 @@ const shapeOf = (r: Recurrence) =>
 
 export class SchedulesService {
 	private readonly logger = new Logger(SchedulesService.name);
-	private timer: NodeJS.Timeout | null = null;
-	/** One evaluation at a time; the interval, writes and Run now all queue here (adversary OBJ-006). */
-	private chain: Promise<unknown> = Promise.resolve();
+	/** One evaluation at a time: the loop, writes and Run now take turns. */
+	private readonly turn = Semaphore.makeUnsafe(1);
 	private readonly removed = new Removed<Deleted>();
 
 	constructor(
@@ -221,31 +223,31 @@ export class SchedulesService {
 		private readonly cron?: CronService,
 	) {}
 
-	onApplicationBootstrap(): void {
-		this.timer = clock.setInterval(() => void this.kick(), LOOP_MS);
-		this.timer.unref();
-		void this.kick();
-	}
-
 	/** The database closes after this, so an evaluation in flight ends first. */
-	async onModuleDestroy(): Promise<void> {
-		if (this.timer) clock.clearInterval(this.timer);
-		await this.chain;
-	}
+	readonly lifetime = Effect.andThen(
+		Effect.addFinalizer(() => Effect.asVoid(this.turn.take(1))),
+		every(
+			LOOP_MS,
+			() => this.kick(),
+			(e) => this.failed(e),
+			{ first: 0 },
+		),
+	);
 
 	/** Queue one evaluation; resolves when it ran. */
 	kick(now?: Date): Promise<void> {
-		const run = this.chain.then(() => this.evaluate(now ?? clock.date()));
-		this.chain = run.catch((error) =>
-			this.logger.error("Schedule evaluation failed", error as Error),
+		return this.serial(() => this.evaluate(now ?? clock.date())).then(
+			() => undefined,
+			(e) => this.failed(e),
 		);
-		return this.chain.then(() => undefined);
+	}
+
+	private failed(error: unknown): void {
+		this.logger.error("Schedule evaluation failed", error as Error);
 	}
 
 	private serial<T>(work: () => Promise<T>): Promise<T> {
-		const run = this.chain.then(work);
-		this.chain = run.catch(() => undefined);
-		return run;
+		return Effect.runPromise(this.turn.withPermit(Effect.promise(work)));
 	}
 
 	async evaluate(now: Date): Promise<void> {

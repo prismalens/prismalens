@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Attention (#1101 categories 3 and 4). Watches every thread's status and records
- * the moves the operator would want to hear about; keeps where they have read each
- * thread to and the per-device presence leases that silence a watched thread.
- */
 import {
 	ATTENTION_PREFS_KEY,
 	type AttentionEvent,
@@ -34,6 +29,14 @@ import {
 	ThreadStatusSchema,
 	threadNoticeBody,
 } from "@prismalens/wire";
+import * as Effect from "effect/Effect";
+import * as Queue from "effect/Queue";
+/**
+ * Attention (#1101 categories 3 and 4). Watches every thread's status and records
+ * the moves the operator would want to hear about; keeps where they have read each
+ * thread to and the per-device presence leases that silence a watched thread.
+ */
+import { wait } from "../../agents/engine/wait.js";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import type { Prisma } from "../../store/index.js";
@@ -55,6 +58,8 @@ const RECENT_MS = 15 * 60_000;
 const FRESH_MS = 2 * 60_000;
 /** Time-based moves (a limit's reset, a wake) are caught on this tick. */
 const TICK_MS = 20_000;
+/** Hints this close together become one scan. */
+const GATHER_MS = 300;
 /** No visible tab for this long starts a new "away". */
 export const AWAY_GAP_MS = 15 * 60_000;
 const STILL_GOING: ThreadStatus[] = [
@@ -205,11 +210,8 @@ export class AttentionService {
 		const target = this.desk.target(scope);
 		return { notice, active, body, ...(target ? { target } : {}) };
 	}
-	private readonly stop = new AbortController();
-	private timer: NodeJS.Timeout | undefined;
-	private scanning: Promise<number> | null = null;
-	private again = false;
-	private debounce: NodeJS.Timeout | undefined;
+	/** A reason to scan; those that come while one waits or runs share the next scan. */
+	private readonly hints = Effect.runSync(Queue.sliding<void>(1));
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -217,32 +219,37 @@ export class AttentionService {
 		private readonly window: ThreadWindowService,
 	) {}
 
-	onApplicationBootstrap(): void {
+	/** Scans on each change hint, and every `TICK_MS` without one; the database closes after a scan under way. */
+	readonly lifetime = Effect.gen({ self: this }, function* () {
 		this.window.registerPosition("unread", (id, p) =>
 			this.firstUnseen(id, p).then((u) => u.key),
 		);
-		void this.follow();
 		void this.settleCovered(null, clock.date()).then(
 			(n) => n && liveChanges.noteTopic("attention"),
 			() => undefined,
 		);
-		this.timer = clock.setInterval(() => this.soon(), TICK_MS);
-		this.timer.unref();
+		const scan = Effect.promise(() =>
+			this.scan().catch((error: unknown) =>
+				this.logger.warn(`Attention scan failed: ${String(error)}`),
+			),
+		);
 		this.soon();
-	}
-
-	/** The database closes after this, so a scan in flight ends first. */
-	async beforeApplicationShutdown(): Promise<void> {
-		this.stop.abort();
-		clock.clearInterval(this.timer);
-		clock.clearTimeout(this.debounce);
-		await this.scanning?.catch(() => undefined);
-	}
+		yield* Effect.raceFirst(Queue.take(this.hints), wait(TICK_MS, true)).pipe(
+			Effect.andThen(wait(GATHER_MS, true)),
+			Effect.andThen(Queue.clear(this.hints)),
+			Effect.andThen(Effect.uninterruptible(scan)),
+			Effect.forever,
+			Effect.forkScoped({ startImmediately: true }),
+		);
+		yield* Effect.promise((stopping) => this.follow(stopping)).pipe(
+			Effect.forkScoped({ startImmediately: true }),
+		);
+	});
 
 	/** Re-scan on each change hint for runs and their events. */
-	private async follow(): Promise<void> {
+	private async follow(stopping: AbortSignal): Promise<void> {
 		try {
-			for await (const change of liveChanges.subscribe(this.stop.signal))
+			for await (const change of liveChanges.subscribe(stopping))
 				if (
 					"reset" in change ||
 					change.topics.includes("threadRuns") ||
@@ -256,34 +263,11 @@ export class AttentionService {
 	}
 
 	private soon(): void {
-		if (this.stop.signal.aborted) return;
-		clock.clearTimeout(this.debounce);
-		this.debounce = clock.setTimeout(() => {
-			void this.scan().catch((error: unknown) =>
-				this.logger.warn(`Attention scan failed: ${String(error)}`),
-			);
-		}, 300);
-		this.debounce.unref?.();
-	}
-
-	/** One scan at a time; a hint during a scan runs one more after it. */
-	scan(now = clock.date()): Promise<number> {
-		if (this.scanning) {
-			this.again = true;
-			return this.scanning;
-		}
-		this.scanning = this.scanOnce(now).finally(() => {
-			this.scanning = null;
-			if (this.again) {
-				this.again = false;
-				this.soon();
-			}
-		});
-		return this.scanning;
+		Queue.offerUnsafe(this.hints, undefined);
 	}
 
 	/** Compares each candidate thread's status with the last one seen; returns events recorded. */
-	private async scanOnce(now: Date): Promise<number> {
+	async scan(now = clock.date()): Promise<number> {
 		const since = new Date(now.getTime() - RECENT_MS);
 		const asked = await this.prisma.toolAsk.findMany({
 			where: { status: "open" },
