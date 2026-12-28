@@ -4,9 +4,11 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { readOutcome } from "../cli/upgrade-trial.js";
 import { undoneUpdateLines } from "./undone-update.js";
+
+vi.setConfig({ testTimeout: 5_000 });
 
 let home: string;
 beforeAll(() => {

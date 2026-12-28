@@ -17,6 +17,7 @@ it("exports all update paths relative to the home", () => {
   result: join("state", "update", "result.json"),
   outcome: join("state", "update", "outcome.json"),
   trial: join("state", "update", "trial"),
+  ran: join("state", "update", "ran.json"),
  });
 });
 
