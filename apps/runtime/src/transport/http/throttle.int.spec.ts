@@ -4,8 +4,10 @@
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import express, { type ErrorRequestHandler } from "express";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { threadStreams, throttle } from "./throttle.js";
+
+vi.setConfig({ testTimeout: 5_000 });
 
 it("limits reconnects to one thread without exhausting another thread's stream quota", async () => {
 	const app = express();

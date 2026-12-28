@@ -199,6 +199,7 @@ it("every service has started before the port opens, and has stopped, in its tur
 		"RemoteBranchesService.onModuleInit",
 		"PullRequestsService.onModuleInit",
 		"ThreadLifecycleService.onModuleInit",
+		"RepositoriesService.onModuleInit",
 		"PrSubscriptionsService.onModuleInit",
 		"ThreadBatchService.onModuleInit",
 		"TreeGateway.onModuleInit",
