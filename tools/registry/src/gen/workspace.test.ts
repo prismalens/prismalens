@@ -27,9 +27,9 @@ describe("boundaryProblems", () => {
 		root = mkdtempSync(join(tmpdir(), "registry-ws-"));
 		put("apps/web/src/a.tsx", 'import { x } from "@prismalens/providers/server";\n');
 		put("apps/web/src/ok.tsx", 'import { x } from "@prismalens/wire/providers";\n');
-		put("packages/agent-host/src/b.ts", 'const r = await import("./index.ts");\n');
-		put("packages/wire/src/providers/c.ts", 'export * from "prismalens/bootstrap/main";\n');
-		put("packages/wire/src/providers/node_modules/d.ts", 'import "prismalens/bootstrap/main";\n');
+		put("packages/agent-host/src/b.ts", 'const r = await import("@prismalens/registry/gen");\n');
+		put("packages/wire/src/providers/c.ts", 'export * from "@prismalens/api";\n');
+		put("packages/wire/src/providers/node_modules/d.ts", 'import "@prismalens/api";\n');
 		expect(boundaryProblems(root, BOUNDARIES)).toEqual([
 			"[workspace/boundary] apps/web/src/a.tsx imports @prismalens/providers/server. Fix: screens read providers from the API.",
 			"[workspace/boundary] packages/agent-host/src/b.ts imports @prismalens/registry/gen. Fix: agent-host stays a leaf.",

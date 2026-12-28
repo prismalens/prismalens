@@ -19,6 +19,7 @@ import { Prisma, prisma } from "../store/index.js";
 import {
 	completePendingRestore,
 	defaultDatabaseFile,
+	forgetUnproven,
 	stageRestore,
 } from "../store/migrator/index.js";
 
@@ -56,8 +57,8 @@ async function readEveryTable(): Promise<void> {
 }
 
 /**
- * Commits `version` to the home, or throws with the database from before this start's migration back
- * in place. `backupFile` is that migration's backup, null when it changed nothing. True when this
+ * Commits `version` to the home, or throws with the database from before its migration back in
+ * place. `backupFile` is that migration's backup, null once a start has read what it made. True when this
  * start updated the home, so a later failure can say that the update stays.
  */
 export async function activateUpdate(
@@ -68,6 +69,8 @@ export async function activateUpdate(
 	let committed: boolean;
 	try {
 		if (backupFile || pendingUpdate(home, version)) await readEveryTable();
+		// Before the commit: past it people write here, and nothing may go back to the backup.
+		if (backupFile) await forgetUnproven(defaultDatabaseFile());
 		committed = commitUpdate(home, version);
 	} catch (error) {
 		await prisma.$disconnect();

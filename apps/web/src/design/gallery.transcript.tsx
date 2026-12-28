@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { Allowance } from "@prismalens/wire";
+import type { Allowance, StoppedBy } from "@prismalens/wire";
 /** Tool rows, child threads and context (#1101 cat 9-11): their states from fixtures. */
 import {
 	type CanonicalEvent,
@@ -37,6 +37,7 @@ import { contextBreakdown } from "@/lib/context-breakdown";
 import { handoffRecord } from "@/lib/handoff-line";
 import type { InboundRow } from "@/lib/inbound-rows";
 import { sessionLine } from "@/lib/session-boundary";
+import { stoppedWords } from "@/lib/stopped-by";
 import type { SubagentView } from "@/lib/subagents";
 import {
 	sessionConfigLine,
@@ -463,6 +464,12 @@ const end = (
 	at: "2026-11-05T14:02:00Z",
 	...p,
 });
+
+const STOPPERS: StoppedBy[] = [
+	{ by: "app", id: "app-claude", name: "Claude Code" },
+	{ by: "thread", id: fixtureId("t-1"), title: "Fix the flaky test" },
+	{ by: "thread", id: fixtureId("t-2"), title: null, gone: true },
+];
 
 /** One raw error per failure `failureWords` names, then none and one it does not know; the stage reads its error from `title`. */
 const FAILURES: { id: string; key: string; title: string | null }[] = [
@@ -1500,6 +1507,20 @@ export const transcriptGallery: GallerySection[] = [
 						}),
 					])}
 					{shot(
+						{
+							id: "run-end-stopped-by",
+							title: "Stopped by an app, a thread, and a thread since deleted",
+						},
+						STOPPERS.map((by, i) =>
+							end(`stopped-by-${i}`, {
+								tone: "stale",
+								text: `${stoppedWords(by)} at 14:02`,
+								stoppedBy: by,
+								at: null,
+							}),
+						),
+					)}
+					{shot(
 						{ id: "run-end-provider-stop", title: "A provider stop's end" },
 						[
 							end("provider-stop", {
@@ -1807,7 +1828,8 @@ export const transcriptGallery: GallerySection[] = [
 
 	{
 		id: "question-outcomes",
-		title: "What became of a question: chosen, Other, superseded, not answered",
+		title:
+			"What became of a question: chosen, own words, skipped, superseded, not answered",
 		render: () => (
 			<div className={GRID}>
 				{shot({ id: "question-chosen", title: "You chose an option" }, [
@@ -1821,7 +1843,15 @@ export const transcriptGallery: GallerySection[] = [
 					{
 						kind: "choice",
 						key: "c2",
-						choice: "Other: use the replica in eu-west-1",
+						choice: "use the replica in eu-west-1",
+						own: true,
+					},
+				])}
+				{shot({ id: "question-skipped", title: "You skipped it" }, [
+					{
+						kind: "line",
+						key: "sk",
+						text: "You skipped: Which region first?",
 					},
 				])}
 				{shot({ id: "question-superseded", title: "Replaced by an edit" }, [

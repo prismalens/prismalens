@@ -5,11 +5,17 @@
 // First, and bare so it stays first: it names the workspace before anything reads the config.
 import "./support/scenario-app.js";
 import { execFileSync } from "node:child_process";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { RunWorkspace, RunWorkspaceSettings } from "@prismalens/wire";
+import type {
+	RunWorkspace,
+	RunWorkspaceSettings,
+	ThreadBatchCount,
+	ThreadBatchResult,
+} from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { ThreadBatchService } from "../../src/threads/thread-batch.service.js";
 import { ThreadLifecycleService } from "../../src/threads/thread-lifecycle.service.js";
 import {
 	asNew,
@@ -50,21 +56,27 @@ beforeEach(() => asNew(app));
 
 type Workspaces = { settings: RunWorkspaceSettings };
 
-/** One teardown pass after every Undo window, removing each clean worktree it ends. */
-async function teardown(): Promise<void> {
+/** Runs `pass` with "Always remove" chosen, which removes each clean worktree the pass ends. */
+async function removing(pass: () => Promise<void>): Promise<void> {
 	const path = "/settings/run-workspace";
 	const { settings } = await pl.api<Workspaces>(path);
 	const put = (body: RunWorkspaceSettings) =>
 		pl.api(path, { method: "PUT", body });
 	await put({ ...settings, retention: { kind: "always-remove" } });
 	try {
-		await resolved<ThreadLifecycleService>(ThreadLifecycleService).teardownDue(
-			new Date(Date.now() + 86_400_000),
-		);
+		await pass();
 	} finally {
 		await put(settings);
 	}
 }
+
+/** One teardown pass after every Undo window. */
+const teardown = () =>
+	removing(() =>
+		resolved<ThreadLifecycleService>(ThreadLifecycleService).teardownDue(
+			new Date(Date.now() + 86_400_000),
+		),
+	);
 
 /** A project whose commits are all on a remote, so a settled thread's clean worktree may be removed. */
 async function pushedProject(name: string): Promise<string> {
@@ -133,6 +145,50 @@ describe("a thread in a worktree", () => {
 		await teardown();
 		expect(existsSync(kept.dir)).toBe(true);
 		expect(promptsWith("Once more")).toHaveLength(1);
+	});
+
+	it("that is deleted without being settled loses its clean worktree after Undo's window, and one with unsaved work keeps it", async () => {
+		const projectId = await pushedProject("purged");
+		const clean = await threadInWorktree(projectId);
+		const changed = await threadInWorktree(projectId);
+		const unsaved = join(changed.dir, "unsaved.txt");
+		writeFileSync(unsaved, "mine");
+		const { batchId } = await pl.api<ThreadBatchCount>("/threads/batch/count", {
+			method: "POST",
+			body: { action: "delete", ids: [clean.id, changed.id] },
+		});
+		const { undoUntil } = await pl.api<ThreadBatchResult>(
+			`/threads/batch/${batchId}/apply`,
+			{ method: "POST", body: {} },
+		);
+		const deadline = Date.parse(undoUntil ?? "");
+		const purge = (at: number) =>
+			removing(() =>
+				resolved<ThreadBatchService>(ThreadBatchService).purge(new Date(at)),
+			);
+		const left = async () => ({
+			threads: await prisma.thread.count({
+				where: { id: { in: [clean.id, changed.id] } },
+			}),
+			clean: existsSync(clean.dir),
+			unsaved: existsSync(unsaved),
+			checkout: existsSync(join(pl.workspace, "repo-purged", ".git")),
+		});
+
+		await purge(deadline - 1);
+		expect(await left()).toEqual({
+			threads: 2,
+			clean: true,
+			unsaved: true,
+			checkout: true,
+		});
+		await purge(deadline + 1);
+		expect(await left()).toEqual({
+			threads: 0,
+			clean: false,
+			unsaved: true,
+			checkout: true,
+		});
 	});
 
 	it("that was deleted refuses a message in the words the person gets, leaving nothing", async () => {

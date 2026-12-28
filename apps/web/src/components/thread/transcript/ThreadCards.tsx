@@ -22,6 +22,7 @@ import { useThreadLinks } from "@/lib/api/hooks/use-thread-tree-orpc";
 import { formatClock } from "@/lib/format-time";
 import { cn } from "@/lib/utils";
 import { stopReasons } from "@/registry/closed/stop-reason";
+import { Stopper } from "./Author";
 import { linkStates } from "./link-states";
 import { SenderFrame } from "./SenderFrame";
 import { SteeredLine } from "./SteerLine";
@@ -50,9 +51,7 @@ export function ThreadStartedCard({ event }: { event: Ev<"thread_started"> }) {
 	const navigate = useNavigate();
 	const cancel = useCancelThread();
 	const links = useThreadLinks(event.runId);
-	const started: Linked | undefined = links.data?.started.find(
-		(l) => l.id === event.childId,
-	);
+	const started = links.data?.started.find((l) => l.id === event.childId);
 	const mark = markLook("startedBy");
 	return (
 		<Surface
@@ -61,7 +60,11 @@ export function ThreadStartedCard({ event }: { event: Ev<"thread_started"> }) {
 				href: `${window.location.origin}/threads/${event.childId}`,
 				open: () =>
 					void navigate({ to: "/threads/$id", params: { id: event.childId } }),
-				stop: () => cancel.mutate({ id: event.childId }),
+				stop: () =>
+					cancel.mutate({
+						id: event.childId,
+						rootRequestId: started?.rootRequestId ?? undefined,
+					}),
 				facts: { is: { running: started?.state === "running" } },
 			}}
 		>
@@ -121,7 +124,14 @@ export function ThreadsStoppedCard({
 						<ThreadLink id={s.threadId}>
 							{s.title?.trim() || "A thread"}
 						</ThreadLink>
-						{` stopped: ${stopReasons.get(s.reason).how}`}
+						{s.stoppedBy ? (
+							<>
+								{" stopped: stopped by "}
+								<Stopper by={s.stoppedBy} />
+							</>
+						) : (
+							` stopped: ${stopReasons.get(s.reason).how}`
+						)}
 					</span>
 				))}
 			</span>

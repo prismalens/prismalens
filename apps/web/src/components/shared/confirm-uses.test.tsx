@@ -5,6 +5,7 @@
 import { resolveSpec, type ThreadContext } from "@prismalens/wire";
 import { act, type ReactNode, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { ConnectedApps } from "@/components/apps/ConnectedApps";
 import { RemoveProject } from "@/components/projects/RemoveProject";
 import { KeptWorkspaces } from "@/components/run/KeptWorkspaces";
 import {
@@ -19,6 +20,7 @@ import { DangerZoneSettings } from "@/components/settings/DangerZoneSettings";
 import { DevicesTab } from "@/components/settings/DevicesTab";
 import { GitHostsSettings } from "@/components/settings/GitHostsSettings";
 import { PreviewsSettings } from "@/components/settings/PreviewsSettings";
+import { DeleteThreadDialog } from "@/components/shell/DeleteThreadDialog";
 import { SettleDialog } from "@/components/shell/SettleDialog";
 import { ScheduleRows } from "@/components/thread/box/BoxSchedules";
 import { useKeptRows } from "@/components/thread/box/turn-rows";
@@ -31,6 +33,7 @@ import type { RewindTarget } from "@/components/thread/use-rewind";
 import { useThreadJobs } from "@/lib/api/hooks/use-scheduled-orpc";
 import { Route as ScheduleRoute } from "@/routes/_authenticated/schedules/$id";
 import { type ApiMap, type ApiRequest, renderWithApp } from "@/test/render";
+import { api, appList, client } from "@/test/tool-clients";
 
 vi.mock("@tanstack/react-router", () => ({
 	createFileRoute: () => (options: object) => ({
@@ -282,6 +285,23 @@ function Jobs() {
 
 const USES: Use[] = [
 	{
+		name: "apps/AppDetail disconnect",
+		file: "components/apps/AppDetail.tsx",
+		mount: () => <ConnectedApps app="app-1" />,
+		api: api({
+			"toolClients.manage.list": appList({
+				clients: [client({ running: 2 })],
+			}),
+		}),
+		route: "toolClients.manage.disconnect",
+		result: {
+			client: client({ state: "off", offReason: "disconnected" }),
+			threads: [],
+		},
+		sends: { id: "app-1", stopRunning: false },
+		opener: () => tid("app-disconnect"),
+	},
+	{
 		name: "thread/box/BoxSchedules",
 		file: "components/thread/box/BoxSchedules.tsx",
 		mount: () => <Jobs />,
@@ -529,6 +549,34 @@ const USES: Use[] = [
 		route: "threads.settle",
 		result: { ids: ["t-1"], previous: [], undoUntil: null, ended: null },
 		sends: { id: "t-1", settled: true, stopRunning: true },
+		opener: opens,
+	},
+	{
+		name: "shell/DeleteThreadDialog",
+		file: "components/shell/DeleteThreadDialog.tsx",
+		mount: () => (
+			<Opener>
+				{(open, set) =>
+					open && (
+						<DeleteThreadDialog
+							thread={{ id: "t-1", title: "T" }}
+							onClose={() => set(false)}
+						/>
+					)
+				}
+			</Opener>
+		),
+		api: {
+			"threads.countBatch": j(
+				'{"batchId":"11111111-1111-4111-8111-111111111111","action":"delete","threads":1,"sideQuestions":0,"waiting":0,"editing":0,"running":0,"runningThreads":[],"subagents":0,"worktrees":[]}',
+			),
+			"schedules.list": { canEdit: true, schedules: [], inThreads: [] },
+		},
+		route: "threads.applyBatch",
+		result: j(
+			'{"batchId":"11111111-1111-4111-8111-111111111111","action":"delete","outcomes":[{"id":"t-1","title":"T","outcome":"done"}],"done":1,"undoUntil":null}',
+		),
+		sends: { batchId: "11111111-1111-4111-8111-111111111111" },
 		opener: opens,
 	},
 	{

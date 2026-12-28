@@ -7,8 +7,13 @@
  */
 import { type AnyProcedure, isProcedure, unlazy } from "@orpc/server";
 import type { RouteMeta } from "@prismalens/wire";
-import express, { type Express, type RequestHandler } from "express";
+import express, {
+	type Express,
+	type Request,
+	type RequestHandler,
+} from "express";
 import type { AuthGuard } from "../../host/access/auth.guard.js";
+import { deviceConnections } from "../../host/access/device-connections.js";
 import { type HandlerRoute, routeOf } from "../../host/access/route-access.js";
 import { API_GLOBAL_PREFIX } from "../../shared/constants/routes.js";
 import type { OutsideAppsService } from "../tool-clients/outside-apps.service.js";
@@ -130,8 +135,14 @@ export async function serveHttp(
 	// Not a route: a route's own 404 would tell a build with outside apps off from an unknown path.
 	app.use(outsideApps.page);
 	for (const route of await httpRoutes(controllers)) {
-		const admit: RequestHandler = async (req, _res, next) => {
+		const admit: RequestHandler = async (req, res, next) => {
 			await guard.admit(route, req);
+			const device = (req as Request).operator?.device.id;
+			if (device && !res.destroyed)
+				res.once(
+					"close",
+					deviceConnections.hold(device, () => res.destroy(), res),
+				);
 			next();
 		};
 		const path = route.root

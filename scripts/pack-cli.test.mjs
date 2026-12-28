@@ -7,12 +7,19 @@
 
 import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
 	nativeCopyOffenders,
+	PINNED,
 	resolveBuildSha,
 	resolvePublishTag,
 	tarEntries,
@@ -204,3 +211,30 @@ for (const [tar, end] of [
 		assert.deepEqual(tarEntries(paths.join(end) + end), paths);
 	});
 }
+
+test("the runtime, the root override, the pack and the app lock pin one better-sqlite3", () => {
+	const read = (path) =>
+		JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+	const version = read("../apps/runtime/package.json").dependencies[
+		"better-sqlite3"
+	];
+	const lock = read("../apps/runtime/npm-shrinkwrap.json").packages;
+	assert.match(version, /^\d+\.\d+\.\d+$/);
+	assert.deepEqual(
+		{
+			override:
+				read("../package.json").pnpm.overrides[
+					"@prisma/adapter-better-sqlite3>better-sqlite3"
+				],
+			pack: PINNED["better-sqlite3"],
+			lockRoot: lock[""].dependencies["better-sqlite3"],
+			lockInstalled: lock["node_modules/better-sqlite3"].version,
+		},
+		{
+			override: version,
+			pack: version,
+			lockRoot: version,
+			lockInstalled: version,
+		},
+	);
+});

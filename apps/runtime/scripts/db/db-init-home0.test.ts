@@ -18,9 +18,9 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
-const DB_PKG_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const REPO_ROOT = resolve(DB_PKG_DIR, "../../..");
-const DB_INIT = join(DB_PKG_DIR, "scripts", "db-init.ts");
+const DB_PKG_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const REPO_ROOT = resolve(DB_PKG_DIR, "../..");
+const DB_INIT = join(DB_PKG_DIR, "scripts", "db", "db-init.ts");
 const PRISMA_BIN = createRequire(import.meta.url).resolve(
 	"prisma/build/index.js",
 );

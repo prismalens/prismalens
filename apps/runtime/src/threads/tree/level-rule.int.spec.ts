@@ -181,6 +181,7 @@ function start() {
 		requestCancel: async () => holders,
 		cancelOrphanedRun: async () => {},
 		holdLine: async (id: string) => ({ turn: `legacy-${id}` }),
+		rootNow: async () => null,
 		isTurn: async () => true,
 		restoreFollowUp: async () => false,
 		sendMessage: (_id: string, { text, origin }: { text: string; origin: { about?: string } }) => {

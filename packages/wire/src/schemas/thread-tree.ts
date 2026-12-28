@@ -13,6 +13,7 @@ import {
 	STARTED_BY_VIAS,
 	THREAD_MESSAGE_OUTCOMES,
 } from "./thread-tree-values.js";
+import { RootRequestIdSchema } from "./turn-stop.js";
 
 /** A message's stored type: plain `message` now; older rows carry a typed kind or a finished thread's `result`. */
 export const ThreadMessageKindSchema = /* @__PURE__ */ lazySchema(() =>
@@ -131,7 +132,12 @@ export const ThreadLinksSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Null for a thread a person started. */
 		startedBy: ThreadLinkSchema.extend({ via: StartedByViaSchema }).nullable(),
 		/** Every thread started from it, oldest first: agent starts, forks, side questions and fix threads. */
-		started: z.array(ThreadLinkSchema),
+		started: z.array(
+			ThreadLinkSchema.extend({
+				/** The message a Stop of it names now, as on the thread; null when nothing runs. */
+				rootRequestId: RootRequestIdSchema.nullable().optional(),
+			}),
+		),
 		/** Its newest 200 sub-agents, plus every running one with its ancestors, oldest first. */
 		subagents: z.array(SubagentSummarySchema).optional(),
 		/** Every sub-agent stored, listed above or not. */

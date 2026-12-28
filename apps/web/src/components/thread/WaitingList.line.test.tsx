@@ -18,6 +18,7 @@ import { orpc } from "@/lib/api/orpc-client";
 import { lineMessages, type WaitingMessage } from "@/lib/thread-events";
 import { loadThreadSchemas } from "@/lib/thread-schemas-load";
 import { type ApiMap, renderHookWithApp, renderWithApp } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import { useThreadRun } from "./useThreadRun";
 import { WaitingList } from "./WaitingList";
 
@@ -190,8 +191,8 @@ describe("the thread's stored line", () => {
 			() => useThreadRun(ID, { windowed: {} }),
 			{ api: api() },
 		);
-		await vi.waitFor(() => expect(result.current.ended).toBe(true));
-		await vi.waitFor(() =>
+		await waitForUi(() => expect(result.current.ended).toBe(true));
+		await waitForUi(() =>
 			expect(texts(result.current.queued)).toEqual(["first", "second"]),
 		);
 	});
@@ -201,7 +202,7 @@ describe("the thread's stored line", () => {
 			() => useThreadRun(ID, { windowed: {} }),
 			{ api: api() },
 		);
-		await vi.waitFor(() => expect(result.current.isActive).toBe(true));
+		await waitForUi(() => expect(result.current.isActive).toBe(true));
 		await act(async () => {
 			await result.current.sendMessage("first", "queue");
 		});
@@ -214,7 +215,7 @@ describe("the thread's stored line", () => {
 			});
 		});
 
-		await vi.waitFor(() =>
+		await waitForUi(() =>
 			expect(result.current.queued.map((m) => m.why)).toEqual([
 				"Behind 1 other",
 			]),
@@ -249,7 +250,7 @@ describe("Send now in the list", () => {
 
 		await act(async () => second.click());
 
-		await vi.waitFor(() =>
+		await waitForUi(() =>
 			expect(sentNow).toEqual([{ id: ID, messageId: SECOND }]),
 		);
 	});
@@ -494,7 +495,7 @@ describe("the waiting rows", () => {
 
 		await app.rerender(listed([row(1), row(3)]));
 
-		await vi.waitFor(() =>
+		await waitForUi(() =>
 			expect(document.activeElement).toBe(all("waiting-row")[0]),
 		);
 	});
@@ -517,9 +518,7 @@ describe("the waiting rows", () => {
 
 		await settle();
 		await click(one("queued-remove"));
-		await vi.waitFor(() =>
-			expect(asked).toEqual([{ id: ID, messageId: "m2" }]),
-		);
+		await waitForUi(() => expect(asked).toEqual([{ id: ID, messageId: "m2" }]));
 	});
 });
 

@@ -50,8 +50,17 @@ const plural = (n: number, one: string, many = `${one}s`) =>
 /** Why a folder the person chose stays: PrismaLens never touches it. */
 export const OWN_FOLDER = "Your own folder: left as it is";
 const NOTHING_ENDED: Ended = { wakes: 0, watches: 0 };
-const isDue = (r: { teardownAt: Date | null }, now: Date) =>
-	r.teardownAt !== null && r.teardownAt <= now;
+
+type Deadline = "due" | "deleted";
+type Deadlines = Parameters<typeof isSettled>[0] & {
+	teardownAt: Date | null;
+	deleteAt: Date | null;
+};
+/** Whether the deadline a thread is ended for has passed and still stands. */
+const PASSED: Record<Deadline, (r: Deadlines, now: Date) => boolean> = {
+	due: (r, now) => r.teardownAt !== null && r.teardownAt <= now && isSettled(r),
+	deleted: (r, now) => r.deleteAt !== null && r.deleteAt <= now,
+};
 
 /**
  * The thread lifecycle (#1024 surface F): what settling a block would end, the
@@ -243,20 +252,25 @@ export class ThreadLifecycleService {
 		return (await this.end(ids, "due", now)) ?? NOTHING_ENDED;
 	}
 
+	/** As `endThread`, for a thread whose delete can no longer be undone, settled or not. */
+	async endDeleted(id: string, now: Date): Promise<void> {
+		await this.end([id], "deleted", now);
+	}
+
 	/**
 	 * Checks in the transaction that ends the jobs, so nothing lands between: `idle` ends nothing when any
-	 * thread no longer matches what picked it, `due` leaves out a thread reopened since.
+	 * thread no longer matches what picked it, `due` and `deleted` leave out one brought back since.
 	 */
 	private async end(
 		ids: readonly string[],
-		only: { idle: Prisma.ThreadWhereInput } | "due",
+		only: { idle: Prisma.ThreadWhereInput } | Deadline,
 		now: Date = clock.date(),
 	): Promise<Ended | null> {
 		let list = [...ids];
 		if (!list.length) return NOTHING_ENDED;
 		const ended = await this.prisma.$transaction(async (tx) => {
 			if (
-				only !== "due" &&
+				typeof only !== "string" &&
 				(await tx.thread.count({
 					where: { AND: [only.idle, { id: { in: list } }] },
 				})) !== list.length
@@ -270,13 +284,12 @@ export class ThreadLifecycleService {
 					lastActivityAt: true,
 					updatedAt: true,
 					teardownAt: true,
+					deleteAt: true,
 					settleEnds: true,
 				},
 			});
-			if (only === "due") {
-				list = rows
-					.filter((r) => isDue(r, now) && isSettled(r))
-					.map((r) => r.id);
+			if (typeof only === "string") {
+				list = rows.filter((r) => PASSED[only](r, now)).map((r) => r.id);
 				if (!list.length) return NOTHING_ENDED;
 			}
 			const wakes = await tx.threadWake.updateMany({
@@ -375,13 +388,13 @@ export class ThreadLifecycleService {
 		});
 		for (const r of done) {
 			if (!isWorkflowTerminal(r.status)) continue;
-			if (only === "due") {
-				if (!(await this.stillDue(r.id, now))) continue;
+			if (typeof only === "string") {
+				if (!(await this.stillDue(r.id, only, now))) continue;
 				// First, as what a finished run left running may hold the workspace's files. A failure
 				// is thrown, so the deadline stays and the next pass tries again.
 				await endLeftovers(runDirFor(r.id));
 				// That can take seconds: a thread reopened meanwhile keeps its workspace.
-				if (!(await this.stillDue(r.id, now))) continue;
+				if (!(await this.stillDue(r.id, only, now))) continue;
 			}
 			await releaseSettledWorkspace(r.id).catch((e: unknown) =>
 				this.logger.warn(`Kept ${r.id}'s workspace: ${String(e)}`),
@@ -390,8 +403,12 @@ export class ThreadLifecycleService {
 		return ended;
 	}
 
-	/** Whether the settle whose deadline passed still stands, with no run started since. */
-	private async stillDue(id: string, now: Date): Promise<boolean> {
+	/** Whether the settle or delete whose deadline passed still stands, with no run started since. */
+	private async stillDue(
+		id: string,
+		only: Deadline,
+		now: Date,
+	): Promise<boolean> {
 		const row = await this.prisma.thread.findUnique({
 			where: { id },
 			select: {
@@ -400,14 +417,10 @@ export class ThreadLifecycleService {
 				lastActivityAt: true,
 				updatedAt: true,
 				teardownAt: true,
+				deleteAt: true,
 			},
 		});
-		return (
-			!!row &&
-			isWorkflowTerminal(row.status) &&
-			isDue(row, now) &&
-			isSettled(row)
-		);
+		return !!row && isWorkflowTerminal(row.status) && PASSED[only](row, now);
 	}
 
 	/**

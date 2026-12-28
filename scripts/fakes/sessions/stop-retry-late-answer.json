@@ -1,0 +1,39 @@
+{
+	"description": "Try 2 is cancelled and still answers end_turn afterwards.",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.106.0-fake"
+	},
+	"turns": [
+		[
+			{
+				"error": {
+					"code": -32603,
+					"message": "Internal error: Rate limit reached for requests",
+					"data": {
+						"status": 429,
+						"type": "rate_limit_error",
+						"retryAfterSeconds": 1
+					}
+				}
+			}
+		],
+		[
+			{
+				"waitForCancel": true,
+				"keepGoing": true
+			},
+			{
+				"delayMs": 300
+			},
+			{
+				"say": "Too late."
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "Done."
+		}
+	]
+}

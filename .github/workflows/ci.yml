@@ -331,9 +331,12 @@ jobs:
       # tools/registry is not a workspace package, so turbo never reaches its tests.
       - name: Test the registry kernel
         if: matrix.part == 'packages'
-        run: >-
-          pnpm --filter @prismalens/wire exec vitest run --coverage --root ../../tools/registry
-          --config "$GITHUB_WORKSPACE/tools/registry/vitest.config.ts"
+        run: pnpm test:registry
+
+      # The runtime's one node:test file; its `test` script runs it, the shards call vitest alone.
+      - name: Test the refusal gate
+        if: matrix.part == 'packages' && needs.changes.outputs.api != 'false'
+        run: node --test apps/runtime/scripts/engine/refusal-gate-check.test.mjs
 
       - name: Test the api's shard
         if: matrix.part != 'packages'

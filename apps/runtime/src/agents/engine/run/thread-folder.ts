@@ -10,7 +10,7 @@ import {
 	readFileSync,
 	realpathSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { ThreadFolder } from "./auto-review.js";
 
 const codeOf = (e: unknown) => (e as NodeJS.ErrnoException).code;
@@ -51,17 +51,41 @@ function scripts(dir: string): string[] | null {
 	}
 }
 
-/** The thread's folder on this machine's disk, for Auto's rules. */
+/** Git reads a folder's own `.git`, whatever it is, before its parent's: one that can't be read is none. */
+function repoOf(dir: string): string | null {
+	for (let at = dir; ; at = dirname(at)) {
+		try {
+			lstatSync(join(at, ".git"));
+			return at;
+		} catch (e) {
+			if (codeOf(e) !== "ENOENT" || dirname(at) === at) return null;
+		}
+	}
+}
+
+/** The thread's folder on this machine's disk, for Auto's rules. `repos`: more folders in repositories of its own. */
 export const threadFolder = (
 	root: string,
 	cwd: string = root,
+	repos: readonly string[] = [],
 ): ThreadFolder => ({
 	roots: [root],
 	cwd,
 	platform: process.platform,
 	real,
 	scripts,
+	repos: [root, cwd, ...repos],
+	repoOf,
 });
+
+/** The folders of a thread's repositories when it has several. */
+export const ownRepos = (roots?: {
+	cwd?: string;
+	additional?: readonly string[];
+}): string[] => [
+	...(roots?.cwd ? [roots.cwd] : []),
+	...(roots?.additional ?? []),
+];
 
 /** What a session may change: relative paths resolve from the cwd the agent was actually given. */
 export const sessionFolder = (
@@ -72,7 +96,11 @@ export const sessionFolder = (
 	},
 	takesDirectories: boolean,
 ): ThreadFolder => ({
-	...threadFolder(run.cwd, (takesDirectories && run.roots?.cwd) || run.cwd),
+	...threadFolder(
+		run.cwd,
+		(takesDirectories && run.roots?.cwd) || run.cwd,
+		ownRepos(run.roots),
+	),
 	roots: [
 		run.cwd,
 		...(run.roots?.cwd ? [run.roots.cwd] : []),

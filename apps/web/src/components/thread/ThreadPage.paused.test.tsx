@@ -284,6 +284,7 @@ vi.mock("@/lib/api/hooks/use-thread-context-orpc", () => ({
 
 vi.mock("@/lib/api/hooks/use-thread-pull-requests", () => ({
 	usePanelPullRequests: () => ({ data: undefined, watch: () => undefined }),
+	useWatchPullRequest: () => ({ set: vi.fn(), wants: () => undefined }),
 }));
 
 vi.mock("@/hooks/use-page-title", () => ({

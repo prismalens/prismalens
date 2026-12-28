@@ -75,6 +75,8 @@ function refusal(no: NotAdmitted, thread?: string): Failure {
 				"That needs a higher permission level than the user gave you.",
 				"pl_catalog names the levels you may use. The user can raise yours in PrismaLens.",
 			);
+		// Only an added project asks for all projects, so a start or message never gets it.
+		case "some_projects":
 		case "view_only":
 			return fail(
 				"view_only",

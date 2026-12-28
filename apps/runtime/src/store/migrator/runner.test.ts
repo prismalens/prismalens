@@ -21,7 +21,7 @@ import { defaultDatabaseFile, MigrationError, runMigrations,
 	PRE_RELEASE_INIT,
 	RELEASE_05_INIT,
 } from "./runner.js";
-import { stagedRestore, stageRestore } from "./restore.js";
+import { forgetUnproven, stagedRestore, stageRestore } from "./restore.js";
 
 const SCRATCH_ROOT = join(tmpdir(), "migrator-tests");
 
@@ -343,6 +343,35 @@ describe("runMigrations — partially migrated database", () => {
 		expect(backupsIn(scratch).map((name) => join(scratch, "backups", name)).sort()).toEqual(
 			[backup, again.backupFile].sort(),
 		);
+	});
+});
+
+describe("runMigrations — the backup of a migration no start has read yet", () => {
+	it("is named by every later run until it is forgotten", async () => {
+		const file = dbFile();
+		const next = lineage([BASE, ADD_COLOUR]);
+		await runMigrations({ databaseFile: file, migrationsDir: lineage([BASE]) });
+		const upgraded = await runMigrations({ databaseFile: file, migrationsDir: next });
+		expect(upgraded.unprovenBackup).toBe(upgraded.backupFile);
+
+		const again = await runMigrations({ databaseFile: file, migrationsDir: next });
+		expect(again.backupFile).toBeNull();
+		expect(again.unprovenBackup).toBe(upgraded.backupFile);
+
+		await forgetUnproven(file);
+		expect((await runMigrations({ databaseFile: file, migrationsDir: next })).unprovenBackup).toBeNull();
+	});
+
+	it("is not used for a database that went back to before that migration", async () => {
+		const file = dbFile();
+		const old = lineage([BASE]);
+		const next = lineage([BASE, ADD_COLOUR]);
+		await runMigrations({ databaseFile: file, migrationsDir: old });
+		const upgraded = await runMigrations({ databaseFile: file, migrationsDir: next });
+		await stageRestore(file, upgraded.backupFile as string);
+
+		expect((await runMigrations({ databaseFile: file, migrationsDir: old })).unprovenBackup).toBeNull();
+		expect(existsSync(`${file}.unproven`)).toBe(false);
 	});
 });
 
