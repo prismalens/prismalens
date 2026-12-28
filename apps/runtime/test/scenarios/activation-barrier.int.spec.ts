@@ -23,8 +23,10 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import {
 	awaitTrial,
 	commitUpdate,
+	lastRan,
 	readOutcome,
 	readTrial,
+	recordRan,
 	SNAPSHOT_DIR,
 	settleTrial,
 	type Trial,
@@ -37,6 +39,7 @@ import {
 	readShippedMigrations,
 	resolveMigrationsDir,
 	runMigrations,
+	stageRestore,
 } from "../../src/store/migrator/index.js";
 import { PrismaClient } from "../../src/store/generated/client.js";
 import { SqliteWorkerAdapter } from "../../src/store/sqlite-worker-adapter.js";
@@ -472,6 +475,86 @@ it("a new version that died after its migration goes on from it, and nothing goe
 	expect({ status, unprovenBackup }).toEqual({ status: "up-to-date", unprovenBackup: null });
 	expect(pl.migrations()).toEqual(all);
 	expect(pl.kept()).toEqual(["proof.before"]);
+});
+
+const GO_BACK =
+	process.platform === "win32"
+		? `$env:PRISMALENS_ALLOW_DOWNGRADE = '1'; & ([scriptblock]::Create((irm https://prismalens.io/install.ps1))) -Version ${FROM}`
+		: `curl -fsSL https://prismalens.io/install.sh | PRISMALENS_ALLOW_DOWNGRADE=1 sh -s -- --version ${FROM}`;
+
+it("a new version that dies while it puts the old database back says at its next start what happened and how to go back", async () => {
+	const pl = await homeAt("undone-cut", shipped);
+	recordRan(pl.home, FROM);
+	// The restore was due when the machine went down.
+	const cut = await runMigrations({ databaseFile: pl.databaseFile, migrationsDir: brokenMigrations });
+	await stageRestore(pl.databaseFile, cut.backupFile ?? "");
+	const env = { PRISMALENS_MIGRATIONS_DIR: brokenMigrations, PRISMALENS_INSTALL: "standalone" };
+
+	const app = await start(pl.home, "undone-cut", env);
+	expect(await app.exited()).toBe(1);
+
+	const [what, ...cause] = app.errors();
+	const goBack = `To go back to ${FROM}, run: ${GO_BACK}`;
+	expect(what).toBe(`PrismaLens ${TO} didn't start. Your data is unchanged. ${goBack}`);
+	expect(cause.join("\n")).toContain("Startup failed: ");
+	expect(pl.migrations()).toEqual(all);
+	expect(pl.kept()).toEqual(["proof.before"]);
+	expect(readOutcome(pl.home)).toMatchObject({ from: FROM, to: TO, result: "restored-only", restored: true, goBack });
+
+	// The version before it starts, so nothing tells the person to go back any more.
+	recordRan(pl.home, FROM);
+	expect(readOutcome(pl.home)?.goBack).toBeUndefined();
+});
+
+it.each([
+	["npm", { PRISMALENS_INSTALL: "npm" }, `run: ${process.platform === "win32" ? "$env:PRISMALENS_ALLOW_DOWNGRADE = '1'; " : "PRISMALENS_ALLOW_DOWNGRADE=1 "}pl upgrade --version ${FROM}`],
+	["the desktop app", { PRISMALENS_RUN_MODE: "electron" }, `download it from: https://github.com/prismalens/prismalens/releases/tag/v${FROM}`],
+])("a new version of %s that can't read the data names the way back to the one that ran before", async (name, env, way) => {
+	const pl = await homeAt(`undone-${name.replaceAll(" ", "-")}`, shipped);
+	recordRan(pl.home, FROM);
+	const app = await start(pl.home, `undone-${name.replaceAll(" ", "-")}`, { PRISMALENS_MIGRATIONS_DIR: brokenMigrations, ...env });
+	expect(await app.exited()).toBe(1);
+	expect(app.errors()[0]).toBe(`PrismaLens ${TO} didn't start. Your data is unchanged. To go back to ${FROM}, ${way}`);
+	expect(pl.kept()).toEqual(["proof.before"]);
+});
+
+it("a new version under pl upgrade's trial sends the person to pl upgrade", async () => {
+	const pl = await homeAt("undone-trial", shipped);
+	const trial = trialOf(pl.home);
+	const app = await start(pl.home, "undone-trial", { PRISMALENS_MIGRATIONS_DIR: brokenMigrations });
+	expect(await app.exited()).toBe(1);
+	expect(app.errors()[0]).toBe(`PrismaLens ${TO} didn't start. Your data is unchanged. To go back to ${FROM}, run: pl upgrade`);
+	expect(readTrial(pl.home)).toEqual(trial);
+});
+
+it("a migration that fails says the data is unchanged and how to go back, and an ordinary start's failure doesn't", async () => {
+	const failing = join(root, "migrations-failing");
+	for (const name of all) cpSync(join(shipped, name), join(failing, name), { recursive: true });
+	mkdirSync(join(failing, "29990101000000_fails"));
+	writeFileSync(join(failing, "29990101000000_fails", "migration.sql"), "INSERT INTO nowhere VALUES (1);\n");
+	const pl = await homeAt("undone-migration", shipped);
+	const env = { PRISMALENS_MIGRATIONS_DIR: failing, PRISMALENS_INSTALL: "standalone" };
+	const cause = "Database migration failed: no such table: nowhere";
+
+	const ordinary = await start(pl.home, "undone-ordinary", env);
+	expect(await ordinary.exited()).toBe(1);
+	expect(ordinary.errors()).toEqual([cause]);
+
+	recordRan(pl.home, FROM);
+	const app = await start(pl.home, "undone-migration", env);
+	expect(await app.exited()).toBe(1);
+	expect(app.errors()).toEqual([
+		`PrismaLens ${TO} didn't start. Your data is unchanged. To go back to ${FROM}, run: ${GO_BACK}`,
+		cause,
+	]);
+	expect(pl.kept()).toEqual(["proof.before"]);
+});
+
+it("a version that starts is on record as the one to go back to", async () => {
+	const pl = await homeAt("ran", shipped);
+	const app = await start(pl.home, "ran");
+	await app.serves();
+	expect(lastRan(pl.home)).toBe(TO);
 });
 
 const KEPT = `PrismaLens ${TO} is installed and your data is kept, but it couldn't start. Fix the problem below, then start it again.`;

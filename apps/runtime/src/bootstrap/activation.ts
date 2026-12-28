@@ -6,9 +6,14 @@
  * only once this version has read the migrated database.
  */
 
+import { stat } from "node:fs/promises";
 import * as Effect from "effect/Effect";
 import { wait } from "../agents/engine/wait.js";
-import { commitUpdate, pendingUpdate } from "../cli/upgrade-trial.js";
+import {
+	commitUpdate,
+	pendingUpdate,
+	recordRan,
+} from "../cli/upgrade-trial.js";
 import { rm } from "../host/config/held-files.js";
 import {
 	acquireWorkspaceLock,
@@ -20,6 +25,8 @@ import {
 	completePendingRestore,
 	defaultDatabaseFile,
 	forgetUnproven,
+	isWhole,
+	stagedRestore,
 	stageRestore,
 } from "../store/migrator/index.js";
 
@@ -56,6 +63,31 @@ async function readEveryTable(): Promise<void> {
 	}
 }
 
+/** Where the data from before a failed update is: in place, in a copy at a path, or not known. */
+export type DataLeft = "unchanged" | "unknown" | { copy: string };
+
+/** What a failed update left, read from the disk: only a database that reads whole is unchanged. */
+export async function dataLeft(): Promise<DataLeft> {
+	const databaseFile = defaultDatabaseFile();
+	const due = stagedRestore(databaseFile);
+	const waits = await stat(due).then(
+		() => true,
+		() => false,
+	);
+	if (waits) return { copy: due };
+	return isWhole(databaseFile) ? "unchanged" : "unknown";
+}
+
+/** The update can't go on, and what it did to the data is undone as `data` says. */
+export class UpdateUndone extends Error {
+	constructor(
+		cause: unknown,
+		readonly data: DataLeft,
+	) {
+		super(cause instanceof Error ? cause.message : String(cause), { cause });
+	}
+}
+
 /**
  * Commits `version` to the home, or throws with the database from before its migration back in
  * place. `backupFile` is that migration's backup, null once a start has read what it made. True when this
@@ -66,29 +98,45 @@ export async function activateUpdate(
 	version: string,
 	backupFile: string | null,
 ): Promise<boolean> {
+	const updating = backupFile !== null || pendingUpdate(home, version) !== null;
 	let committed: boolean;
 	try {
-		if (backupFile || pendingUpdate(home, version)) await readEveryTable();
+		if (updating) await readEveryTable();
 		// Before the commit: past it people write here, and nothing may go back to the backup.
 		if (backupFile) await forgetUnproven(defaultDatabaseFile());
 		committed = commitUpdate(home, version);
 	} catch (error) {
 		await prisma.$disconnect();
-		if (backupFile) await restore(backupFile);
-		throw error;
+		if (!updating) throw error;
+		throw new UpdateUndone(
+			error,
+			backupFile && !(await restore(backupFile))
+				? { copy: backupFile }
+				: await dataLeft(),
+		);
 	}
 	try {
 		markWorkspaceStarted();
+		recordRan(home, version);
 	} catch {
-		// The home is committed; a launcher that waits only waits longer.
+		// The home is committed; a launcher only waits longer, and a later update names no version to go back to.
 	}
 	return committed || backupFile !== null;
 }
 
-/** The backup is the database again, so it goes: a service that keeps failing would leave one per start. */
-async function restore(backupFile: string): Promise<void> {
+/**
+ * True when the backup is the database again and reads whole. It goes then: a service that keeps
+ * failing would leave one per start. A restore that fails here is due on the next start.
+ */
+async function restore(backupFile: string): Promise<boolean> {
 	const databaseFile = defaultDatabaseFile();
-	await stageRestore(databaseFile, backupFile);
-	await completePendingRestore(databaseFile);
+	try {
+		await stageRestore(databaseFile, backupFile);
+		await completePendingRestore(databaseFile);
+	} catch {
+		return false;
+	}
+	if (!isWhole(databaseFile)) return false;
 	await rm(backupFile, { force: true });
+	return true;
 }

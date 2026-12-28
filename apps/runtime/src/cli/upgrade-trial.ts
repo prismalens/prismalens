@@ -27,6 +27,7 @@ import { stripVTControlCharacters } from "node:util";
 import { renameSync, rmSync } from "../host/config/held-files.js";
 import {
 	acquireWorkspaceLock,
+	homeFile,
 	readWorkspaceLock,
 	STAGED_RESTORE_FILE,
 	UPDATE_PATHS,
@@ -71,6 +72,8 @@ export interface Outcome {
 	/** On `committed`: why the version wasn't answering when it was judged. */
 	reason?: string;
 	at: string;
+	/** On `restored-only`: how a person puts `from` back; `to` is still installed. */
+	goBack?: string;
 	/** On the new version's own commit: the `startedAt` of the update it commits. */
 	startedAt?: string;
 }
@@ -170,6 +173,26 @@ export function pendingUpdate(
 	return handoff?.to === version ? handoff : trial;
 }
 
+/** The last version that started on this home, by its own record; null on a home older than the record. */
+export function lastRan(workspace: string): string | null {
+	const ran = readJson<{ version?: unknown }>(
+		join(workspace, UPDATE_PATHS.ran),
+	);
+	return typeof ran?.version === "string" ? ran.version : null;
+}
+
+/** Keeps `version` as the one to go back to when a later one can't start, and drops advice to go back. */
+export function recordRan(workspace: string, version: string): void {
+	const outcome = readOutcome(workspace);
+	if (outcome?.goBack) {
+		const { goBack: _, ...undone } = outcome;
+		writeOutcome(workspace, undone);
+	}
+	if (lastRan(workspace) === version) return;
+	const file = homeFile(workspace, UPDATE_PATHS.ran);
+	durableWrite(dirname(file), basename(file), JSON.stringify({ version }));
+}
+
 /** Whether the new version of the update begun at `startedAt` committed to this home. */
 export function updateCommitted(workspace: string, startedAt: string): boolean {
 	const outcome = readOutcome(workspace);
@@ -232,6 +255,19 @@ export function recordKept(
 	};
 	writeOutcome(workspace, outcome);
 	return outcome;
+}
+
+/** Keeps why `to` didn't start and how to put `from` back, for `pl service status`. */
+export function recordUndone(
+	workspace: string,
+	update: { from: string; to: string; reason: string; goBack: string },
+): void {
+	writeOutcome(workspace, {
+		...update,
+		result: "restored-only",
+		restored: true,
+		at: new Date().toISOString(),
+	});
 }
 
 /** `version` answers now, so the reason it didn't is over. */

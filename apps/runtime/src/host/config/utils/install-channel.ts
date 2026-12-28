@@ -211,6 +211,22 @@ export function appUpgradeCommand(
 	return action.kind === "command" ? action.command : legacyActionText(action);
 }
 
+/** How a person puts the older `version` back; null in a source checkout. */
+export function goBackAction(
+	owner: UpdateOwner,
+	version: string,
+	platform: NodeJS.Platform = process.platform,
+): Exclude<UpdateAction, { kind: "source" }> | null {
+	const { goBack, distributed, desktop } = installOwnerEntry(owner);
+	if (goBack) return { kind: "command", command: goBack(platform, version) };
+	if (!distributed && !desktop) return null;
+	return {
+		kind: "download",
+		label: `PrismaLens ${version}`,
+		url: `${RELEASES_URL}/tag/v${version}`,
+	};
+}
+
 /** The command that removes this channel's install; the workspace is never touched. */
 export function uninstallCommand(
 	channel: InstallChannel,
