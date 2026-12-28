@@ -1,0 +1,61 @@
+name: scratch-script-tests
+on:
+  push:
+    branches: [scratch/build-scripts]
+permissions:
+  contents: read
+jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The UI gates read the lines a pull request adds against its base.
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Restore the 0.5.11 home fixture
+        id: legacy-home
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/legacy-home-0.5.11
+          key: legacy-home-0.5.11-${{ runner.os }}-x64
+
+      # Build skips a docs- or CI-only change, so the fixture can be missing here; build it, unsaved.
+      - name: Build the 0.5.11 home fixture
+        if: steps.legacy-home.outputs.cache-hit != 'true'
+        run: node scripts/install/legacy-home-from-release.mjs "$RUNNER_TEMP/legacy-home-0.5.11" --version 0.5.11 --cache "$RUNNER_TEMP/legacy-release"
+
+      - name: Point the tests at the fixture
+        run: echo "PRISMALENS_LEGACY_HOME=$RUNNER_TEMP/legacy-home-0.5.11" >> "$GITHUB_ENV"
+
+      # Script tests also read the built compatibility schema.
+      - name: Agent facts name their pins
+        run: |
+          pnpm turbo run build --filter=prismalens...
+          node scripts/agent-facts.mjs check
+
+      # Short: Chrome's SingletonSocket under the run root's temp must fit a 108-byte Unix socket path.
+      - name: Point the home and temp at the sentinel
+        id: sentinel
+        run: node scripts/home-sentinel.mjs env "$RUNNER_TEMP/hs" >> "$GITHUB_ENV"
+
+      - name: Script tests
+        run: node scripts/run-root.mjs node --test --test-timeout=300000 'scripts/**/*.test.mjs'
+
+      - name: Home sentinel
+        if: ${{ !cancelled() && steps.sentinel.outcome == 'success' }}
+        run: node scripts/home-sentinel.mjs prove "$RUNNER_TEMP/hs"
+
