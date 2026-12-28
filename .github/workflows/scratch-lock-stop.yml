@@ -1,0 +1,20 @@
+name: Helper check (passes at stop)
+on: { push: { branches: [scratch/lock-stop] } }
+permissions: { contents: read }
+jobs:
+  t:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest], part: [test] } }
+    defaults: { run: { shell: bash } }
+    steps:
+      - run: printf "TEMP=%s\nTMP=%s\n" "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with: { node-version-file: .nvmrc, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build --filter=prismalens...
+      - if: ${{ matrix.part == 'test' }}
+        run: cd apps/runtime && pnpm exec vitest run --reporter=verbose test/scenarios/stop-mid-pass test/tiers.spec
