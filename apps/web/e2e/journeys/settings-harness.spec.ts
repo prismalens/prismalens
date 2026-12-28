@@ -1425,3 +1425,33 @@ test.describe("Design evidence (#501/#609)", () => {
 		}
 	});
 });
+
+test("WEBSHOT undo toast", async ({ page }) => {
+	const stage = process.env.SHOT_STAGE ?? "after";
+	for (const width of [390, 1280]) {
+		await page.unrouteAll();
+		await page.setViewportSize({ width, height: 844 });
+		await serveHarnesses(page, [{ ...OPENCODE_INSTALLED, modelVia: "acp" }], {
+			runnable: true,
+			harness: "opencode",
+			pinned: false,
+			pinnedBy: null,
+			blockedReason: null,
+		});
+		await serveHarnessSettings(page, {
+			harness: "opencode",
+			customModels: { opencode: ["vendor/fixture-gateway"] },
+		} as never);
+		await page.goto("/settings?tab=agent&agent=opencode");
+		await page.getByTestId("custom-model-remove").click();
+		const words =
+			stage === "before"
+				? "Remove this custom model?"
+				: "Removed vendor/fixture-gateway";
+		await expect(page.getByText(words, { exact: true }).first()).toBeVisible();
+		await page.screenshot({
+			path: `design-shots/undo-toast-${stage}-${width}-dark.png`,
+			animations: "disabled",
+		});
+	}
+});

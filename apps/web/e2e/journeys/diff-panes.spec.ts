@@ -481,3 +481,95 @@ test.describe("#1101 — the thread's diff and panes", () => {
 		await shot(page, "panes-tiled-1600");
 	});
 });
+
+for (const theme of ["dark", "light"] as const)
+	for (const size of [
+		{ width: 1280, height: 900 },
+		{ width: 390, height: 844 },
+	]) {
+		test(`WEBSHOT changes ${size.width}-${theme}`, async ({ page }) => {
+			const name = `${size.width}-${theme}`;
+			const dir = process.env.WEBSHOT_DIR ?? "design-shots";
+			const url = test.info().project.use.baseURL ?? "http://localhost";
+			await page.context().addCookies([
+				{
+					name: "prismalens-theme",
+					value: theme,
+					url: `${new URL(url).origin}/`,
+				},
+			]);
+			await hideQueryDevtools(page);
+			await installStreamDouble(page);
+			await page.setViewportSize(size);
+			await serve(page);
+			let state: "plain" | "contained" | "gone" = "plain";
+			await page.route(
+				(u) => u.pathname === `/api${threadPath(ID)}/changes`,
+				(r) => {
+					const body = changes("all", null);
+					const repo = body.repos[0] as Record<string, unknown> & {
+						scoped: Record<string, unknown>;
+					};
+					if (state === "contained") {
+						Object.assign(repo, {
+							files: [],
+							additions: 0,
+							deletions: 0,
+							patch: "",
+						});
+						repo.scoped.against = {
+							name: "main",
+							picked: false,
+							contained: true,
+						};
+					}
+					if (state === "gone")
+						repo.scoped.against = {
+							name: "main",
+							picked: false,
+							contained: false,
+							gone: "release/0.5",
+						};
+					return r.fulfill({
+						status: 200,
+						contentType: "application/json",
+						body: JSON.stringify(body),
+					});
+				},
+			);
+			await page.route(
+				(u) => u.pathname === `/api${threadPath(ID)}/changes/bases`,
+				(r) =>
+					r.fulfill({
+						status: 200,
+						contentType: "application/json",
+						body: JSON.stringify({
+							automatic: "main",
+							branches: [
+								"main",
+								"release/0.6",
+								"feat/checkout-retries",
+								"fix/timeout-on-slow-links",
+								"origin/dependabot/npm_and_yarn/vite-8.1.4",
+							].map((name) => ({ name, remote: name.startsWith("origin/") })),
+							more: false,
+						}),
+					}),
+			);
+			for (const s of ["plain", "contained", "gone"] as const) {
+				state = s;
+				await page.goto(`/threads/${ID}?panel=changes`);
+				await expect(page.getByTestId("changes-base")).toHaveText("vs main");
+				await page.waitForTimeout(800);
+				await page.screenshot({ path: `${dir}/changes-${s}-${name}.png` });
+				if (s !== "plain") continue;
+				await page.getByTestId("changes-base").click();
+				await expect(page.getByTestId("changes-base-automatic")).toBeVisible();
+				await expect(
+					page.getByRole("option", { name: "release/0.6" }),
+				).toBeVisible();
+				await page.waitForTimeout(400);
+				await page.screenshot({ path: `${dir}/changes-picker-${name}.png` });
+			}
+		});
+	}

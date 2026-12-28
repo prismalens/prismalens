@@ -1,0 +1,97 @@
+name: Calm pictures (scratch)
+on:
+  push:
+    branches: ["scratch/web-calm-pictures"]
+permissions:
+  contents: read
+concurrency:
+  group: scratch-web-calm-pictures
+  cancel-in-progress: true
+jobs:
+  calm:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { side: before, ref: 87eb68978d }
+          - { side: after, ref: b43c12dad8 }
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - run: git checkout -q ${{ matrix.ref }} && git checkout ${{ github.sha }} -- apps/web/e2e/journeys/calm-shot.spec.ts
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: pnpm exec playwright test calm-shot --project=chromium --workers=1 --reporter=list
+        working-directory: apps/web
+        env:
+          WEBSHOT_SIDE: ${{ matrix.side }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: calm-${{ matrix.side }}
+          path: |
+            apps/web/design-shots/*.png
+            apps/web/test-results
+  matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: b43c12dad8
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: bash scripts/ui-shots.sh design-shots/matrix && node scripts/check-ui-budget.mjs design-shots/matrix
+        working-directory: apps/web
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: matrix
+          path: apps/web/design-shots/matrix/matrix.json
+  retake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/web
+      # One invocation per set: each gets a fresh workspace, as when it was first taken.
+      - run: |
+          failed=0
+          for s in zz-queue-app zz-cost-shot "diff-panes -g WEBSHOT" projects-shot schedules-shot "schedules.spec -g WEBSHOT" "settings-harness -g WEBSHOT" webshot-limits; do
+            echo "== $s"
+            pnpm exec playwright test $s --project=chromium --workers=1 --reporter=list || failed=1
+          done
+          exit $failed
+        working-directory: apps/web
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: retake
+          path: |
+            apps/web/design-shots/*.png

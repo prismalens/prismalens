@@ -335,3 +335,44 @@ export const usageGallery: GallerySection[] = [
 		render: () => panel("tokens", EMPTY),
 	},
 ];
+
+// WEBSHOT fixtures, scratch only.
+const priced = <T extends UsageBucket>(b: T, part: number): T => ({
+	...b,
+	cost: {
+		...b.cost,
+		unpricedTurns: b.cost.unpricedTurns,
+		estimate: b.cost.unpricedTurns ? part : null,
+		estimatedTurns: b.cost.unpricedTurns,
+	},
+});
+const pricedModel = (m: UsageModel, part: number): UsageModel => ({
+	...priced(m, part),
+	days: m.days.map((d, i) => priced(d, part * (SHAPE[i] ?? 0))),
+});
+const pricedSummary = (s: UsageSummary, part: number): UsageSummary => ({
+	...s,
+	totals: priced(s.totals, part),
+	days: s.days.map((d, i) => priced(d, part * (SHAPE[i] ?? 0))),
+});
+const sol = pricedModel(unpriced, 6.4);
+const MIXED = pricedSummary(summary([sonnet, opus, sol]), 6.4);
+const solOnly = pricedSummary(summary([sol]), 6.4);
+usageGallery.push(
+	{
+		id: "webshot-reported",
+		title: "w",
+		render: () => panel("cost", WITH_DATA),
+	},
+	{ id: "webshot-mixed", title: "w", render: () => panel("cost", MIXED) },
+	{ id: "webshot-estimated", title: "w", render: () => panel("cost", solOnly) },
+	{
+		id: "webshot-card",
+		title: "w",
+		render: () => (
+			<div className="max-w-[480px]">
+				<ModelCardBody model={sol} step="day" />
+			</div>
+		),
+	},
+);
