@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	type Artifact,
-	type CanonicalEvent,
-	rowKey,
-} from "@prismalens/wire";
+import { type Artifact, type CanonicalEvent, eventKey } from "@prismalens/wire";
 import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useEffect, useRef } from "react";
@@ -39,7 +35,7 @@ function usePageAt(o: {
 	const loaded = o.events.find(
 		(e) =>
 			e.kind === "artifact_published" &&
-			rowKey(e.branchId, e.seq) === o.pageKey,
+			eventKey(e) === o.pageKey,
 	);
 	const query = useQuery({
 		...orpc.threadRuns.eventFull.queryOptions({

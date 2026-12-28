@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type Artifact, type CanonicalEvent, rowKey } from "@prismalens/wire";
+import { type Artifact, type CanonicalEvent, eventKey } from "@prismalens/wire";
 
 let opener: HTMLElement | null = null;
 
@@ -21,7 +21,7 @@ export function pageAt(
 	key: string,
 ): Artifact | undefined {
 	const event = events.find(
-		(e) => e.kind === "artifact_published" && rowKey(e.branchId, e.seq) === key,
+		(e) => e.kind === "artifact_published" && eventKey(e) === key,
 	);
 	return event?.kind === "artifact_published" ? event.artifact : undefined;
 }

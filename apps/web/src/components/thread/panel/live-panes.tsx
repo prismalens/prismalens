@@ -46,11 +46,7 @@ export function LivePage(
 	const { run } = useLiveThread();
 	const gen = run.window?.store.gen ?? -1;
 	return (
-		<PagePane
-			{...props}
-			events={run.events}
-			gen={gen >= 0 ? gen : undefined}
-		/>
+		<PagePane {...props} events={run.events} gen={gen >= 0 ? gen : undefined} />
 	);
 }
 

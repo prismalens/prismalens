@@ -165,6 +165,7 @@ export function useThreadCtx(
 	const [renaming, setRenaming] = useState<MenuThread | null>(null);
 	const [scheduling, setScheduling] = useState<{
 		id: string;
+		title: string | null;
 		repositoryId: string | null;
 		from?: ScheduleFrom;
 	} | null>(null);

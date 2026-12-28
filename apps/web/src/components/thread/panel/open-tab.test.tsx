@@ -38,6 +38,7 @@ describe("PANEL_TABS", () => {
 			"sub-agents": "sub-agents",
 			"sub-agent": "sub-agents keyed",
 			kind: "kind",
+			page: "page keyed",
 		});
 	});
 

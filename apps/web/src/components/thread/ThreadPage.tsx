@@ -160,6 +160,7 @@ import {
 } from "./panel/live-panes";
 import { PanelStack } from "./panel/PanelStack";
 import type { PullRequestView } from "./panel/PullRequests";
+import { pageAt } from "./panel/page-at";
 import type { DockTab } from "./panel/panel-layout";
 import { hasDesktopBrowser, hrefOf, placeOf } from "./panel/panel-links";
 import { KIND_TAB } from "./panel/panel-model";
@@ -167,7 +168,6 @@ import type { TabRef } from "./panel/panel-places";
 import { openBeside } from "./panel/thread-browser";
 import { useDetailsCard } from "./panel/use-details-card";
 import { usePanel } from "./panel/use-panel";
-import { pageAt } from "./panel/page-at";
 import { useThreadPanes } from "./panel/use-thread-panes";
 import { SettledLine } from "./SettledLine";
 import { SendTurn, sendKey } from "./send-turn";
