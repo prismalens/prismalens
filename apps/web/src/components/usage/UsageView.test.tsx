@@ -144,20 +144,25 @@ const SILENT: AgentLimits[] = [
 	{ agent: "opencode", windows: [], empty: "not-reported" },
 ];
 
-it("does not offer Limits when no agent has one to show", async () => {
-	const { app, tabs } = await open({
+it("says on Limits why each installed agent has no window", async () => {
+	const { q, tab, tabs } = await open({
 		...nobodyHeld,
 		"usage.limits": { agents: SILENT },
 	});
-	await waitForUi(() => {
-		expect(app.calls).toContain("usage.limits");
-		expect(app.calls).toContain("threads.feed");
-		expect(app.queryClient.isFetching()).toBe(0);
-	});
-	expect(tabs()).toEqual(["Tokens", "Cost"]);
+	expect(tabs()).toEqual(["Tokens", "Cost", "Limits"]);
+	await tab("usage-tab-limits");
+	await waitForUi(() =>
+		expect([
+			q("limits-empty-codex")?.textContent,
+			q("limits-empty-opencode")?.textContent,
+		]).toEqual([
+			"Doesn't report limits: signed in with an API key",
+			"Not reported",
+		]),
+	);
 });
 
-it("offers Limits once the read on open finds an agent's first limit", async () => {
+it("shows an agent's first limit once the read on open finds it", async () => {
 	let read = false;
 	const { q, tab, tabs } = await open({
 		...nobodyHeld,
@@ -189,7 +194,9 @@ it("offers Limits once the read on open finds an agent's first limit", async () 
 	});
 	await waitForUi(() => expect(tabs()).toEqual(["Tokens", "Cost", "Limits"]));
 	await tab("usage-tab-limits");
-	expect(q("usage-window-used")?.textContent).toBe("12%");
+	await waitForUi(() =>
+		expect(q("usage-window-used")?.textContent).toBe("12%"),
+	);
 });
 
 it("offers Limits when the limits did not load, with a retry that brings them", async () => {
@@ -284,7 +291,7 @@ it("says the held threads did not load, with a retry that brings them", async ()
 	expect(app.container.textContent).not.toContain("Held threads did not load.");
 });
 
-it("keeps Limits open when its last row goes, and stops offering it once left", async () => {
+it("keeps an agent's row and the Limits tab when no thread is held any more", async () => {
 	let holds = true;
 	const { app, q, tab, tabs } = await open({
 		"threads.feed": () => ({
@@ -300,10 +307,9 @@ it("keeps Limits open when its last row goes, and stops offering it once left", 
 		await app.queryClient.invalidateQueries();
 	});
 	await waitForUi(() => expect(q("usage-waiting")).toBeNull());
-	expect(tabs()).toEqual(["Tokens", "Cost", "Limits"]);
-	expect(q("usage-limits")?.textContent).toBe("No limits to show");
+	expect(q("limits-empty-opencode")?.textContent).toBe("Not reported");
 	await tab("usage-tab-tokens");
-	expect(tabs()).toEqual(["Tokens", "Cost"]);
+	expect(tabs()).toEqual(["Tokens", "Cost", "Limits"]);
 });
 
 it("the line under the report claims no missing cost for an agent whose turns are priced", async () => {

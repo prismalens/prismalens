@@ -26,7 +26,6 @@ import {
 import { PriceOverrides } from "./PriceOverrides";
 import {
 	AgentGap,
-	agentsWithLimits,
 	UsageLimitsPanel,
 	type WaitingThread,
 } from "./UsageLimitsPanel";
@@ -71,7 +70,7 @@ export function UsagePanel({
 	onProjectChange,
 	agent,
 	onAgentChange,
-	tab: asked,
+	tab,
 	onTabChange,
 	summary,
 	limits,
@@ -103,17 +102,6 @@ export function UsagePanel({
 	prices?: ReactNode;
 }) {
 	const scope = summary.status === "ready" ? summary.data : undefined;
-	// Offered once something is known to show there; a failed load shows its retry.
-	const hasLimits =
-		limits.status === "error" ||
-		!!onWaitingRetry ||
-		(limits.status === "ready" &&
-			agentsWithLimits(limits.data, waiting).length > 0);
-	// Its last row can go while Limits is open: the tab then stays until the reader leaves it.
-	const [onLimits, setOnLimits] = useState(false);
-	const offersLimits = hasLimits || (onLimits && asked === "limits");
-	const tab = asked === "limits" && !offersLimits ? "tokens" : asked;
-	if (onLimits !== (tab === "limits")) setOnLimits(tab === "limits");
 	return (
 		<div className="grid min-w-0 gap-3" data-testid="usage-view">
 			{/* Limits are about now, for every agent: a range or a scope would change nothing there. */}
@@ -171,15 +159,7 @@ export function UsagePanel({
 					items={[
 						{ value: "tokens", label: "Tokens", testId: "usage-tab-tokens" },
 						{ value: "cost", label: "Cost", testId: "usage-tab-cost" },
-						...(offersLimits
-							? [
-									{
-										value: "limits",
-										label: "Limits",
-										testId: "usage-tab-limits",
-									},
-								]
-							: []),
+						{ value: "limits", label: "Limits", testId: "usage-tab-limits" },
 					]}
 				>
 					<TabPanel value="tokens">
@@ -264,7 +244,7 @@ export function UsageView() {
 	const [agent, setAgent] = useState<string>();
 	const [tab, setTab] = useState<UsageTab>("tokens");
 	const summary = useUsageSummary({ range, project, agent });
-	// Read whatever tab is open: they decide whether Limits is offered.
+	// Read on open, whatever tab shows, so Limits is current when picked.
 	const limits = useUsageLimits();
 	const { refresh, reading } = useLimitReadsOnOpen(limits.data);
 	// Its own read: the sidebar's feed holds only the pages scrolled to.

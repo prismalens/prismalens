@@ -113,22 +113,20 @@ const agents = () =>
 		a.getAttribute("aria-label"),
 	);
 
-describe("UsageLimitsPanel agents with no limits to show", () => {
-	it("gives no row to one that waits for a run, uses an API key or reports none", async () => {
+describe("UsageLimitsPanel empty agents (#1171)", () => {
+	it("says an agent shows after a run, does not report, or has no limits with an API key", async () => {
 		await render({
 			agents: [
 				{ agent: "claude-code", windows: [], empty: "no-run-yet" },
-				{
-					agent: "codex",
-					windows: [],
-					empty: "api-key",
-					checkedAt: ago(1),
-				},
+				{ agent: "codex", windows: [], empty: "api-key" },
 				{ agent: "opencode", windows: [], empty: "not-reported" },
-				{ agent: "cursor", windows: [WEEKLY] },
 			],
 		});
-		expect(agents()).toEqual(["Cursor (legacy)"]);
+		expect(text("limits-empty-claude-code")).toBe("Shows after a run");
+		expect(text("limits-empty-codex")).toBe(
+			"Doesn't report limits: signed in with an API key",
+		);
+		expect(text("limits-empty-opencode")).toBe("Not reported");
 	});
 
 	it("keeps the row of a failed read, with when it failed and its retry", async () => {
@@ -146,7 +144,7 @@ describe("UsageLimitsPanel agents with no limits to show", () => {
 			},
 			true,
 		);
-		expect(agents()).toEqual(["Claude Code"]);
+		expect(agents()).toEqual(["Claude Code", "OpenCode"]);
 		expect(text("limits-tried-claude-code")).toBe("Last try failed 1m ago");
 		expect(readLimits).not.toHaveBeenCalled();
 		await act(async () =>
