@@ -29,6 +29,7 @@ import { PrSubscriptions } from "@/components/thread/panel/PrSubscriptions";
 import { RewindDialog } from "@/components/thread/RewindDialog";
 import type { RewindTarget } from "@/components/thread/use-rewind";
 import { useThreadJobs } from "@/lib/api/hooks/use-scheduled-orpc";
+import { Route as ScheduleRoute } from "@/routes/_authenticated/schedules/$id";
 import { type ApiMap, type ApiRequest, renderWithApp } from "@/test/render";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -226,6 +227,49 @@ const running = {
 	problem: null,
 	turnedOff: { says: "Commands are stopped.", stopsWork: true },
 	issue: null,
+};
+
+const settingsApi = {
+	"settings.harnesses.getSettings": SETTINGS,
+	"settings.harnesses.getHarnesses": {
+		harnesses: [],
+		instances: [],
+		selection: { harness: "claude-code" },
+	},
+};
+
+const pointer = (el: Element | null | undefined, type: string) =>
+	act(async () => {
+		el?.dispatchEvent(
+			new PointerEvent(type, {
+				bubbles: true,
+				button: 0,
+				ctrlKey: false,
+				pointerType: "mouse",
+			}),
+		);
+	});
+
+/** What the app's chrome and its lists read on any page. */
+const chrome: ApiMap = {
+	...settingsApi,
+	"threads.asks": { asks: [] },
+	"repositories.list": { data: [], total: 0 },
+	"schedules.preview": { next: [] },
+	"sources.gitHosts": [],
+	"sources.hostImages": { enabled: true },
+	"runWorkspaces.get": {},
+	"drafts.get": null,
+	"threads.getSettings": {},
+};
+const routePage = (route: { options: { component?: unknown } }) => () => {
+	const Page = route.options.component as () => ReactNode;
+	return <Page />;
+};
+const openMenu = async () => {
+	await pointer(tid("schedule.header-more"), "pointerdown");
+	await wait();
+	await press(tid("menu-delete"));
 };
 
 function Jobs() {
