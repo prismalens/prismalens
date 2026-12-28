@@ -5,7 +5,7 @@
 // An update between two installed packs, cut at every crash point. Each case installs the old pack
 // and a home with made-up rows, starts the update, stops the processes at one exact point, starts
 // PrismaLens again and checks which version runs and that its database is wholly old or wholly new.
-//   node scripts/lib/crash-rollback-proof.mjs <dir-with-app-tarball> <standalone|service|upgrade> [case id...]
+//   node scripts/lib/crash-rollback-proof.mjs <dir-with-app-tarball> <standalone|service|upgrade> [case id... | <part>/<parts>]
 // standalone: Install and restart from `pl up`. service: the same under systemd. upgrade: `pl upgrade`.
 // Killing processes keeps what they wrote; a disk that loses unsynced writes is not shown here.
 import { execFile, spawn, spawnSync } from "node:child_process";
@@ -42,7 +42,8 @@ import { disposableUserRefusal, until } from "./service-proof-log.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const INSTALLER = resolve(HERE, "../install/install.sh");
 const UNIT = "prismalens.service";
-const PORT = 3192;
+// One per account, so several can run beside each other on one machine.
+const PORT = 3192 + (process.getuid?.() ?? 0) % 100;
 const URL_BASE = `http://127.0.0.1:${PORT}`;
 const MIGRATION = "29990101000000_crash_proof";
 const UNREADABLE = "29990101000000_crash_proof_unreadable";
@@ -184,6 +185,16 @@ const at = {
 			"after",
 			{ nth: 6, ...more },
 		),
+	// The migration is whole in the write-ahead log, and three of its writes reached the database.
+	checkpoint: (v, more) =>
+		rule(
+			"checkpoint",
+			"write",
+			programOf(v),
+			"*/data/prismalens.db",
+			"after",
+			{ nth: 3, ...more },
+		),
 	beforeCommit: (v, more) =>
 		rule("before-commit", "rename", programOf(v), COMMIT, "before", more),
 	afterCommit: (v, more) =>
@@ -205,7 +216,7 @@ const at = {
 			"*/data/prismalens.db",
 			"before",
 		),
-	// The old file is back, and nothing beside it has been put back or cleared yet.
+	// The old file is back, and the failed version's write-ahead log is still beside it.
 	restoreHalf: (v) =>
 		rule(
 			"restore-half",
@@ -249,6 +260,7 @@ const powerCases = [
 	["before-migration", [at.beforeMigration(NEW)], next],
 	["backup", [at.backup(NEW)], next],
 	["during-migration", [at.duringMigration(NEW)], next],
+	["checkpoint", [at.checkpoint(NEW)], next],
 	["before-commit", [at.beforeCommit(NEW)], next],
 	["after-commit", [at.afterCommit(NEW)], next],
 	["answers", [at.answers()], next],
@@ -328,7 +340,7 @@ const cases = {
 		died("after-commit", at.afterCommit(NEW, KILL), next, { exit: 1 }),
 		{
 			id: "restore-half",
-			traps: [at.beforeCommit(NEW, KILL), at.restoreHalf(OLD)],
+			traps: [at.checkpoint(NEW, KILL), at.restoreHalf(OLD)],
 			power: true,
 			expect: next,
 		},
@@ -365,6 +377,18 @@ function processes() {
 	return mine;
 }
 
+/** Gone, or a zombie with no thread left: one still exiting can hold its files open. */
+function closed(pid) {
+	try {
+		return (
+			readdirSync(`/proc/${pid}/task`).length <= 1 &&
+			/\) [ZX] /.test(readFileSync(`/proc/${pid}/stat`, "utf8"))
+		);
+	} catch {
+		return true;
+	}
+}
+
 /** The machine goes down: all stop first, so none acts on another's death. */
 async function powerOff() {
 	const signal = (name) => {
@@ -375,10 +399,12 @@ async function powerOff() {
 				// It ended meanwhile.
 			}
 	};
+	const all = new Set(processes().map(({ pid }) => pid));
 	signal("SIGSTOP");
 	await until("every process has ended", () => {
+		for (const { pid } of processes()) all.add(pid);
 		signal("SIGKILL");
-		return processes().length === 0;
+		return processes().length === 0 && [...all].every(closed);
 	});
 	if (SERVICE) {
 		systemctl("stop", UNIT);
@@ -555,17 +581,20 @@ function checkData(which) {
 
 const list = (path) => (existsSync(path) ? readdirSync(path) : []);
 
-/** What a cut update left in the home that nothing owns any more. */
+/**
+ * What a cut update left half done in the home. Two whole small files don't count, since nothing
+ * reads them: the lock's own temporary file, and the outcome's, which the next update writes over.
+ */
 function homeLeftovers() {
 	const found = (folder, pattern) =>
 		list(join(home, folder))
 			.filter((name) => pattern.test(name))
 			.map((name) => `${folder}/${name}`);
 	return [
-		...found("data", /\.restore|\.tmp$/),
+		...found("data", /\.restore|\.unproven|\.tmp$/),
 		...found("data/backups", /\.partial/),
-		...found("state/update", /\.tmp$|^trial/),
-		...found("run", /\.tmp$|\.steal$/),
+		...found("state/update", /^(?!outcome\.json\.tmp$).*\.tmp$|^trial/),
+		...found("run", /\.steal$/),
 	];
 }
 
@@ -670,6 +699,17 @@ async function reset() {
 	writeFileSync(outputLog, "");
 }
 
+/** The version Install and restart has recorded an end for. */
+function judged() {
+	try {
+		return JSON.parse(
+			readFileSync(join(home, "state/update/result.json"), "utf8"),
+		).to;
+	} catch {
+		return undefined;
+	}
+}
+
 const reached = (id) => existsSync(join(traps, `reached.${id}`));
 
 async function runCase(c) {
@@ -700,6 +740,9 @@ async function runCase(c) {
 				detail: () => `${list(traps)} ${JSON.stringify(installed())}`,
 			});
 		}
+	// The old version answers until it hands over, so an uncut update is over only once it is judged.
+	if (!c.traps.length && !command)
+		await until(`the handoff has judged ${to}`, () => judged() === to);
 	if (c.power) {
 		await powerOff();
 		rmSync(join(traps, "download"), { force: true });
@@ -801,14 +844,21 @@ if (refused) {
 	rmSync(work, { recursive: true, force: true });
 	throw new Error(`[crash] refusing to run: ${refused}`);
 }
+const [part, parts] = /^\d+\/\d+$/.test(only[0] ?? "")
+	? only.shift().split("/").map(Number)
+	: [1, 1];
 const unknown = only.filter((id) => !cases.some((c) => c.id === id));
 if (unknown.length) throw new Error(`no such case: ${unknown.join(", ")}`);
+const chosen = cases
+	.filter((c) => !only.length || only.includes(c.id))
+	.filter((_, i) => i % parts === part - 1);
+if (!chosen.length) throw new Error("no case was chosen");
 
 const results = [];
 let broken = null;
 try {
 	await prepare();
-	for (const c of cases.filter((c) => !only.length || only.includes(c.id))) {
+	for (const c of chosen) {
 		const began = Date.now();
 		const took = () => `${Math.round((Date.now() - began) / 1_000)}s`;
 		try {
