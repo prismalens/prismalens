@@ -89,6 +89,7 @@ export const FAILURE_CODES = [
 	"off",
 	"view_only",
 	"above_level",
+	"some_projects",
 	// The thread can't take a message now: its turn runs, or the user is done with it.
 	"busy",
 	"settled",

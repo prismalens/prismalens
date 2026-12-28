@@ -55,6 +55,7 @@ describe("tool registry guard tests (#1125)", () => {
 			pl_thread_start: "start",
 			pl_thread_send: "send",
 			pl_thread_stop: "stop",
+			pl_project_add: "add_project",
 		});
 	});
 

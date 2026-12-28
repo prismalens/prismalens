@@ -31,6 +31,7 @@ import { ThreadStatusService } from "../../threads/thread-status.service.js";
 import { ThreadWatchesService } from "../../threads/thread-watches.service.js";
 import { ThreadsService } from "../../threads/threads.service.js";
 import { InsideCallers } from "../../threads/tools/inside-callers.service.js";
+import { ProjectAdding } from "../../threads/tools/project-adding.service.js";
 import { ThreadBatching } from "../../threads/tools/thread-batching.service.js";
 import { ThreadCatalog } from "../../threads/tools/thread-catalog.service.js";
 import { ThreadFacts } from "../../threads/tools/thread-facts.service.js";
@@ -254,6 +255,7 @@ export function buildThreads(
 		threadStarting,
 		threadStopping,
 		threadBatching,
+		new ProjectAdding(repositories),
 	);
 	const proposals = new ProposalsService(
 		prisma,
