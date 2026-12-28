@@ -105,7 +105,7 @@ src/components/thread/Transcript.tsx	raw-tooltip	1
 src/components/thread/TurnEnd.tsx	raw-button	2
 src/components/thread/WindowedTranscript.tsx	raw-alert	1
 src/components/thread/WindowedTranscript.tsx	raw-button	5
-src/components/thread/WorkRow.tsx	raw-button	4
+src/components/thread/WorkRow.tsx	raw-button	3
 src/components/thread/WorktreeDiff.tsx	raw-button	2
 src/components/thread/composer/AskDock.tsx	raw-alert	1
 src/components/thread/composer/AskDock.tsx	raw-button	2

@@ -1771,7 +1771,8 @@ export const transcriptGallery: GallerySection[] = [
 
 	{
 		id: "question-outcomes",
-		title: "What became of a question: chosen, Other, superseded, not answered",
+		title:
+			"What became of a question: chosen, own words, skipped, superseded, not answered",
 		render: () => (
 			<div className={GRID}>
 				{shot({ id: "question-chosen", title: "You chose an option" }, [
@@ -1785,7 +1786,15 @@ export const transcriptGallery: GallerySection[] = [
 					{
 						kind: "choice",
 						key: "c2",
-						choice: "Other: use the replica in eu-west-1",
+						choice: "use the replica in eu-west-1",
+						own: true,
+					},
+				])}
+				{shot({ id: "question-skipped", title: "You skipped it" }, [
+					{
+						kind: "line",
+						key: "sk",
+						text: "You skipped: Which region first?",
 					},
 				])}
 				{shot({ id: "question-superseded", title: "Replaced by an edit" }, [

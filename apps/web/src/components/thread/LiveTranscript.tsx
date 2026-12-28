@@ -25,6 +25,7 @@ import {
 	type TranscriptWindow,
 } from "@/components/thread/WindowedTranscript";
 import { useAllowances } from "@/lib/api/hooks/use-allowances-orpc";
+import { useAnsweredHere } from "@/lib/api/hooks/use-thread-runs-orpc";
 import type { useThreadStatuses } from "@/lib/api/hooks/use-threads-orpc";
 import { useRead } from "@/lib/api/read";
 import { useReadAdvance } from "@/lib/attention/use-attention";
@@ -36,7 +37,7 @@ import {
 	type ReadingPlace,
 	threadView,
 } from "@/lib/reading-place";
-import { withAlways } from "@/lib/run-asks";
+import { withAlways, withAnswers } from "@/lib/run-asks";
 import type { TranscriptItem } from "@/lib/thread-events";
 import { openNewThread, quoteOf, setItemJumper } from "./composer/quote";
 import type { FindView } from "./find/find-highlight";
@@ -159,13 +160,14 @@ export const LiveTranscript = memo(function LiveTranscript({
 		goTo,
 	]);
 	const allowed = useRead("Always allowed", useAllowances());
+	const sentAnswers = useAnsweredHere();
 	const answeredAsks = useMemo(
 		() =>
 			withAlways(
-				run.asks,
+				withAnswers(run.asks, sentAnswers),
 				allowed.status === "ready" ? allowed.data : undefined,
 			),
-		[run.asks, allowed],
+		[run.asks, sentAnswers, allowed],
 	);
 	const steps = useMemo(() => {
 		const fileOf = (s: RunStep) => stepFile(s, workspace);
