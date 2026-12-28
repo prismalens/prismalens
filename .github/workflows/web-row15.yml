@@ -1,0 +1,112 @@
+name: Helper check (scratch)
+on:
+  push:
+    branches: ["scratch/web-row15"]
+permissions:
+  contents: read
+concurrency:
+  group: scratch-web-row15
+  cancel-in-progress: true
+jobs:
+  units:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck --continue
+      - if: always()
+        run: pnpm exec vitest run
+        working-directory: apps/web
+  faults:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck --continue
+      - name: The new tests as they are
+        if: always()
+        run: |
+          cat > "$RUNNER_TEMP/want.mjs" <<'JS'
+          import { readFileSync } from "node:fs";
+          const [report, status, ...titles] = process.argv.slice(2);
+          const all = JSON.parse(readFileSync(report, "utf8")).testResults.flatMap((f) => f.assertionResults);
+          let bad = 0;
+          for (const title of titles) {
+            const hit = all.filter((a) => a.title === title);
+            const ok = hit.length === 1 && hit[0].status === status;
+            if (!ok) bad++;
+            console.log(`${ok ? "OK " : "BAD"} ${hit.map((a) => a.status).join() || "not run"}: ${title}`);
+            for (const a of hit) for (const m of a.failureMessages ?? []) console.log(m.split("\n").slice(0, 8).join("\n"));
+          }
+          process.exit(bad ? 1 : 0);
+          JS
+          (cd apps/web && pnpm exec vitest run src/components/schedules/ScheduleForm.test.tsx src/components/thread/composer/AskDock.test.tsx src/components/Sidebar.test.tsx src/components/projects/AddProjectDialog.hosts.test.tsx src/components/projects/ProjectList.test.tsx -t "shows the default access of the sign-in picked, not of the agent.s own login|Approve and Deny take no press while an answer is pending|renders nothing at .pair|selects nothing when the dialog closed while the reload ran|hands focus to the first way to add, as there is no Add button" --reporter=json --outputFile="$RUNNER_TEMP/r.json") || true
+          node "$RUNNER_TEMP/want.mjs" "$RUNNER_TEMP/r.json" passed "shows the default access of the sign-in picked, not of the agent's own login" "Approve and Deny take no press while an answer is pending" "renders nothing at /pair" "selects nothing when the dialog closed while the reload ran" "hands focus to the first way to add, as there is no Add button"
+      - name: The same with one line broken for each
+        if: always()
+        run: |
+          sed -i 's/^\t\td\.agentInstance,$/\t\tnull,/' apps/web/src/components/schedules/ScheduleForm.tsx
+          sed -i 's/locked || answer\.isPending || secret/locked || secret/' apps/web/src/components/thread/composer/AskDock.tsx
+          sed -i 's/startsWith("\/pair")/startsWith("\/_pair")/' apps/web/src/components/Sidebar.tsx
+          sed -i 's/useState(startAt ?? FOLDER)/useState(startAt ?? choices.find((c) => c.connected)?.host ?? FOLDER)/' apps/web/src/components/projects/AddProjectDialog.tsx
+          sed -i 's/testid^="add-first-"/testid^="add-none-"/' apps/web/src/components/projects/ProjectList.tsx
+          git diff -U0
+          test "$(git diff --numstat | awk '$1==1 && $2==1' | wc -l)" = 5
+          (cd apps/web && pnpm exec vitest run src/components/schedules/ScheduleForm.test.tsx src/components/thread/composer/AskDock.test.tsx src/components/Sidebar.test.tsx src/components/projects/AddProjectDialog.hosts.test.tsx src/components/projects/ProjectList.test.tsx -t "shows the default access of the sign-in picked, not of the agent.s own login|Approve and Deny take no press while an answer is pending|renders nothing at .pair|selects nothing when the dialog closed while the reload ran|hands focus to the first way to add, as there is no Add button" --reporter=json --outputFile="$RUNNER_TEMP/r.json") || true
+          node "$RUNNER_TEMP/want.mjs" "$RUNNER_TEMP/r.json" failed "shows the default access of the sign-in picked, not of the agent's own login" "Approve and Deny take no press while an answer is pending" "renders nothing at /pair" "selects nothing when the dialog closed while the reload ran" "hands focus to the first way to add, as there is no Add button"
+  queue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: arch/web-row15-queue
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck --continue
+      - if: always()
+        run: pnpm exec vitest run
+        working-directory: apps/web
+      - name: The new tests as they are
+        if: always()
+        run: |
+          cat > "$RUNNER_TEMP/want.mjs" <<'JS'
+          import { readFileSync } from "node:fs";
+          const [report, status, ...titles] = process.argv.slice(2);
+          const all = JSON.parse(readFileSync(report, "utf8")).testResults.flatMap((f) => f.assertionResults);
+          let bad = 0;
+          for (const title of titles) {
+            const hit = all.filter((a) => a.title === title);
+            const ok = hit.length === 1 && hit[0].status === status;
+            if (!ok) bad++;
+            console.log(`${ok ? "OK " : "BAD"} ${hit.map((a) => a.status).join() || "not run"}: ${title}`);
+            for (const a of hit) for (const m of a.failureMessages ?? []) console.log(m.split("\n").slice(0, 8).join("\n"));
+          }
+          process.exit(bad ? 1 : 0);
+          JS
+          (cd apps/web && pnpm exec vitest run src/components/thread/WaitingList.line.test.tsx -t "can neither edit nor remove a message the server has not answered for" --reporter=json --outputFile="$RUNNER_TEMP/r.json") || true
+          node "$RUNNER_TEMP/want.mjs" "$RUNNER_TEMP/r.json" passed "can neither edit nor remove a message the server has not answered for"
+      - name: The same with one line broken for each
+        if: always()
+        run: |
+          sed -i 's/"Not saved yet"/"Not saved"/' apps/web/src/components/thread/message.actions.ts
+          git diff -U0
+          test "$(git diff --numstat | awk '$1==1 && $2==1' | wc -l)" = 1
+          (cd apps/web && pnpm exec vitest run src/components/thread/WaitingList.line.test.tsx -t "can neither edit nor remove a message the server has not answered for" --reporter=json --outputFile="$RUNNER_TEMP/r.json") || true
+          node "$RUNNER_TEMP/want.mjs" "$RUNNER_TEMP/r.json" failed "can neither edit nor remove a message the server has not answered for"
