@@ -355,7 +355,7 @@ describe("who may call", () => {
 	it("Given a device that may only view, When it starts a thread, Then it is refused", async () => {
 		const res = await send("/api/threads", { method: "POST", body: "{}", as: viewer });
 
-		expect(await answer(res)).toEqual(refused("This device can view and answer, not start runs."));
+		expect(await answer(res)).toEqual(refused("This device can only view and answer."));
 	});
 
 	it("Given a device that is not the owner, When it lists paired devices, Then the route's own refusal answers", async () => {
