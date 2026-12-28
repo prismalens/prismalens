@@ -515,12 +515,18 @@ it("design coverage matrix", async ({ page, agents }) => {
 	await shotHere(`settings-shortcut-recording-${DESK.w}-dark`);
 	await page.keyboard.press("Escape");
 	await visit(page, "/settings?tab=permissions");
-	// The matrix's fake agents can run, so each lists a level select.
-	await page.locator('[data-testid$="-select"]').first().click();
-	await page.getByRole("option", { name: "Full access" }).click();
+	// The matrix's fake agents can run, so each lists a level select. Full access is what applies
+	// unset, so only a pick after another level is one the page keeps as set here.
+	const level = page.locator('[data-testid$="-select"]').first();
 	const reset = page.locator(
 		'[data-testid^="permissions-agent-"][data-testid$="-reset"]',
 	);
+	await level.click();
+	await page.getByRole("option", { name: "Ask always" }).click();
+	await expect(reset).toHaveCount(1);
+	await level.click();
+	await page.getByRole("option", { name: "Full access" }).click();
+	await expect(level).toHaveText("Full access");
 	await expect(reset).toHaveCount(1);
 	await expect(page.getByRole("alertdialog")).toHaveCount(0);
 	await shotHere(`settings-full-access-${DESK.w}-dark`);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { StoppedBy } from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import { usePreview } from "@/lib/api/hooks/use-previews-orpc";
 import { cn } from "@/lib/utils";
@@ -21,4 +22,25 @@ export function AppName({ id, name }: { id: string; name: string }) {
 			{name}
 		</Link>
 	);
+}
+
+/** What follows "stopped by": the thread as a link while it is there, an app as `AppName` draws it. */
+export function Stopper({ by }: { by: StoppedBy }) {
+	if (by.by === "app")
+		return by.gone ? by.name : <AppName id={by.id} name={by.name} />;
+	const title = by.title?.trim();
+	const words = title || "another thread";
+	const name = by.gone ? (
+		words
+	) : (
+		<Link
+			to="/threads/$id"
+			params={{ id: by.id }}
+			className={cn(AUTHOR_LINK, "[overflow-wrap:anywhere]")}
+			data-testid="stopped-by-thread"
+		>
+			{words}
+		</Link>
+	);
+	return title ? <>another thread, {name}</> : name;
 }

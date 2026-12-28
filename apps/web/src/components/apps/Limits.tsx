@@ -7,7 +7,10 @@ import {
 	ACCESS_LEVEL_LINE,
 	type ToolClientLimits,
 } from "@prismalens/wire";
-import { ACCESS_LEVELS, type AccessLevel } from "@prismalens/wire/config/harness";
+import {
+	ACCESS_LEVELS,
+	type AccessLevel,
+} from "@prismalens/wire/config/harness";
 import { ChevronDown } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { KitPopover } from "@/components/kit/Popover";

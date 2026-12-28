@@ -20,6 +20,7 @@ import { DangerZoneSettings } from "@/components/settings/DangerZoneSettings";
 import { DevicesTab } from "@/components/settings/DevicesTab";
 import { GitHostsSettings } from "@/components/settings/GitHostsSettings";
 import { PreviewsSettings } from "@/components/settings/PreviewsSettings";
+import { DeleteThreadDialog } from "@/components/shell/DeleteThreadDialog";
 import { SettleDialog } from "@/components/shell/SettleDialog";
 import { ScheduleRows } from "@/components/thread/box/BoxSchedules";
 import { useKeptRows } from "@/components/thread/box/turn-rows";
@@ -548,6 +549,34 @@ const USES: Use[] = [
 		route: "threads.settle",
 		result: { ids: ["t-1"], previous: [], undoUntil: null, ended: null },
 		sends: { id: "t-1", settled: true, stopRunning: true },
+		opener: opens,
+	},
+	{
+		name: "shell/DeleteThreadDialog",
+		file: "components/shell/DeleteThreadDialog.tsx",
+		mount: () => (
+			<Opener>
+				{(open, set) =>
+					open && (
+						<DeleteThreadDialog
+							thread={{ id: "t-1", title: "T" }}
+							onClose={() => set(false)}
+						/>
+					)
+				}
+			</Opener>
+		),
+		api: {
+			"threads.countBatch": j(
+				'{"batchId":"11111111-1111-4111-8111-111111111111","action":"delete","threads":1,"sideQuestions":0,"waiting":0,"editing":0,"running":0,"runningThreads":[],"subagents":0,"worktrees":[]}',
+			),
+			"schedules.list": { canEdit: true, schedules: [], inThreads: [] },
+		},
+		route: "threads.applyBatch",
+		result: j(
+			'{"batchId":"11111111-1111-4111-8111-111111111111","action":"delete","outcomes":[{"id":"t-1","title":"T","outcome":"done"}],"done":1,"undoUntil":null}',
+		),
+		sends: { batchId: "11111111-1111-4111-8111-111111111111" },
 		opener: opens,
 	},
 	{

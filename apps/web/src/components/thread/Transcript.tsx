@@ -100,6 +100,7 @@ import {
 import type { MessageSender } from "@/lib/sender";
 import { type RunFold, runFolds, type TurnFold, turnFolds } from "@/lib/spine";
 import { STOP_SOURCE_WORDS } from "@/lib/stop-causes";
+import { stoppedWords } from "@/lib/stopped-by";
 import type { TurnInputRef } from "@/lib/thread-events";
 import {
 	type AttachmentView,
@@ -133,6 +134,7 @@ import { FailMark } from "./FailMark";
 import { FoldLine } from "./FoldLine";
 import { FoldProvider, useFold, useFoldState } from "./fold-state";
 import { TurnEnd, type TurnSeq, useTurnFiles } from "./TurnEnd";
+import { Stopper } from "./transcript/Author";
 import { InboundRowView } from "./transcript/InboundRow";
 import {
 	OperatorBody,
@@ -1766,7 +1768,14 @@ const TranscriptRow = memo(function TranscriptRow({
 										className="mr-2 inline size-3.5 align-[-2px] stroke-[2] text-danger"
 									/>
 								)}
-								{item.text}
+								{item.stoppedBy ? (
+									<>
+										Stopped by <Stopper by={item.stoppedBy} />
+										{item.text.slice(stoppedWords(item.stoppedBy).length)}
+									</>
+								) : (
+									item.text
+								)}
 								{item.detail ? ` ${item.detail}` : ""}
 								{/[.!?]$/.test(item.detail ?? item.text) ? "" : "."}
 							</span>

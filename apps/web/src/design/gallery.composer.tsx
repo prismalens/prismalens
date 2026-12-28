@@ -16,6 +16,7 @@ import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import type { ComponentProps, ReactNode } from "react";
 import { PromptInputSubmit } from "@/components/ai/prompt-input";
 import { SurfaceMore } from "@/components/kit/Surface";
+import { Press } from "@/components/shared/Press";
 import { AskDock } from "@/components/thread/composer/AskDock";
 import { ComposerMenu } from "@/components/thread/composer/ComposerMenu";
 import {
@@ -1039,12 +1040,9 @@ export const composerGallery: GallerySection[] = [
 						open
 						align="start"
 						trigger={
-							<button
-								type="button"
-								className="inline-flex h-6 items-center rounded-control bg-surface-4 px-1.5 text-meta text-text-1"
-							>
+							<Press className="inline-flex h-6 items-center rounded-control bg-surface-4 px-1.5 text-meta text-text-1">
 								Held on a phone
-							</button>
+							</Press>
 						}
 					/>
 				</div>
@@ -1075,12 +1073,9 @@ export const composerGallery: GallerySection[] = [
 						open
 						align="start"
 						trigger={
-							<button
-								type="button"
-								className="inline-flex h-6 items-center rounded-control bg-surface-4 px-1.5 text-meta text-text-1"
-							>
+							<Press className="inline-flex h-6 items-center rounded-control bg-surface-4 px-1.5 text-meta text-text-1">
 								Pasted text, 312 lines
-							</button>
+							</Press>
 						}
 					/>
 				</div>

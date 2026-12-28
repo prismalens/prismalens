@@ -2149,15 +2149,11 @@ export function Composer({
 					{menu}
 					{field("w-full min-w-0")}
 				</div>
-				{refusal && (
-					<p
-						className="text-meta text-danger"
-						data-testid="edit-refusal"
-						role="alert"
-					>
-						{refusal}
-					</p>
-				)}
+				<MutationError
+					error={refusal}
+					className="text-meta"
+					testId="edit-refusal"
+				/>
 			</div>
 		);
 	const docked = !!dock;
