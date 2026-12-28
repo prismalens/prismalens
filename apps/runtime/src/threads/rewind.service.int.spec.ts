@@ -44,7 +44,7 @@ vi.mock("./runs/worktree-scopes.js", async (importOriginal) => {
 	};
 });
 const actual = await vi.importActual<typeof import("./runs/worktree-scopes.js")>(
-	"../thread-runs/worktree-scopes.js",
+	"./runs/worktree-scopes.js",
 );
 
 // A test is a fixture of two real turns plus its rewind: 4-10 s here, over 60 s with 6 busy loops on 4 cores (#937).

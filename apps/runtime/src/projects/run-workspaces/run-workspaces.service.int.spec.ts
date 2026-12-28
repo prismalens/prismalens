@@ -60,8 +60,8 @@ describe("RunWorkspacesService.sweep", () => {
 			threadRoot: { findMany: async () => [] },
 			thread: {
 				updateMany: async () => ({ count: 0 }),
-				findMany: async ({ where }: { where: { OR?: unknown } }) => {
-					if (where.OR) return [{ id: "live" }];
+				findMany: async ({ where }: { where: { status?: unknown } }) => {
+					if (where.status) return [{ id: "live" }];
 					return [];
 				},
 				findUnique: async ({ where }: { where: { id: string } }) => ({
@@ -167,8 +167,8 @@ describe("RunWorkspacesService: a folder kept only for loose files", () => {
 			threadRoot: { findMany: async () => [] },
 			thread: {
 				updateMany: async () => ({ count: 0 }),
-				findMany: async ({ where }: { where: { OR?: unknown } }) =>
-					where.OR ? [] : [{ id: "loose", title: "Notes" }],
+				findMany: async ({ where }: { where: { status?: unknown } }) =>
+					where.status ? [] : [{ id: "loose", title: "Notes" }],
 				findUnique: async () => ({ id: "loose", status: "completed", endReason: null }),
 			},
 		};

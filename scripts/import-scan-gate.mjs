@@ -39,7 +39,7 @@ import { straceVerdict } from "./lib/strace-verdict.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const API = join(REPO, "apps/runtime");
-const DIST = join(API, "dist/src/modules/repositories/import");
+const DIST = join(API, "dist/src/projects/repositories/import");
 const BOOT_TIMEOUT_MS = 120_000;
 const REQUEST_TIMEOUT_MS = 30_000;
 /** TEST-NET-1 (RFC 5737): routable syntax, never a real host. */
