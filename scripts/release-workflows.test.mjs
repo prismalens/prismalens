@@ -22,7 +22,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, join, matchesGlob } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse } from "yaml";
@@ -794,7 +794,10 @@ test("every step runs in a folder, and runs a script, that this repository holds
 				if (dir && !/^(apps|packages|tools)\//.test(dir)) continue;
 				if (dir && !existsSync(dir)) missing.push(`${file}: ${dir}`);
 				let cwd = dir;
-				for (const line of (step.run ?? "").split("\n")) {
+				const run = (step.run ?? "")
+					.replace(/"\$DESKTOP_DIR(\/[^"]*)?"/g, "apps/desktop$1")
+					.replace(/"\$RUNTIME_DIR(\/[^"]*)?"/g, "apps/runtime$1");
+				for (const line of run.split("\n")) {
 					cwd = line.match(/^\s*cd ((?:apps|packages)\/\S+)$/)?.[1] ?? cwd;
 					// `pnpm --filter … exec` runs in the package it names.
 					if (line.includes("--filter")) continue;
@@ -3209,6 +3212,7 @@ test("the native build follows the tagged artifact list and requires signing for
 		const result = box.run(step, {
 			GITHUB_WORKSPACE: root,
 			GITHUB_OUTPUT: `${root}/output`,
+			DESKTOP_DIR: "apps/desktop",
 			RUNNER_OS: "Linux",
 			RELEASE_TAG: "v0.5.11",
 			CHANNEL: "release",
@@ -3443,7 +3447,7 @@ test("the standalone build runs each installer smoke once, as a fresh install of
 	);
 	const { stdout } = runStep(
 		unix,
-		{ GITHUB_WORKSPACE: "/ws" },
+		{ GITHUB_WORKSPACE: "/ws", RUNTIME_DIR: "apps/runtime" },
 		{ uname: "echo Darwin", node: "echo 0.6.0", sh: "printf '%s\\n' \"$@\"" },
 	);
 	assert.deepEqual(stdout.trim().split("\n"), [
@@ -3554,6 +3558,7 @@ test("the desktop gate takes its four numbers from the .release-tools budgets, n
 	// The Actions expression adds --paths on Windows only; on Linux it is empty.
 	const out = runInCheckout(step.run.replace(/\$\{\{.*?\}\}/g, ""), box, {
 		RUNNER_OS: "Linux",
+		DESKTOP_DIR: "apps/desktop",
 	});
 	assert.deepEqual(JSON.parse(out), [
 		"--max-mb",
@@ -3565,6 +3570,209 @@ test("the desktop gate takes its four numbers from the .release-tools budgets, n
 		"--base-files",
 		"44",
 	]);
+});
+
+const FIND_APPS = "Find the apps in the checked-out tree";
+const BEFORE_MOVE = ["packages/cli", "packages/desktop"];
+const AFTER_MOVE = ["apps/runtime", "apps/desktop"];
+
+/** A tree holding a manifest in each of `dirs`, and what the find step puts in the job's environment there. */
+function checkedOut(file, dirs) {
+	const tree = mkdtempSync(join(tmpdir(), "pl-layout-"));
+	for (const dir of dirs) {
+		mkdirSync(join(tree, dir), { recursive: true });
+		writeFileSync(
+			join(tree, dir, "package.json"),
+			'{"name":"x","version":"0.6.1"}',
+		);
+	}
+	writeFileSync(join(tree, "env"), "");
+	runInCheckout(stepOf(file, "build", FIND_APPS).run, tree, {
+		GITHUB_ENV: "env",
+	});
+	const lines = readFileSync(join(tree, "env"), "utf8").trim().split("\n");
+	return { tree, env: Object.fromEntries(lines.map((l) => l.split("="))) };
+}
+
+test("a release build finds the apps of a draft cut before the six-workspace move, and of one cut after", () => {
+	const found = (file, dirs) => checkedOut(file, dirs).env;
+	assert.deepEqual(
+		[BEFORE_MOVE, AFTER_MOVE].map((dirs) => [
+			found("build-standalone-cli.yml", dirs),
+			found("build-desktop-app.yml", dirs),
+		]),
+		[
+			[
+				{ RUNTIME_DIR: "packages/cli", BUNDLED_LIBRARY: "@prismalens/api" },
+				{ RUNTIME_DIR: "packages/cli", DESKTOP_DIR: "packages/desktop" },
+			],
+			[
+				{ RUNTIME_DIR: "apps/runtime", BUNDLED_LIBRARY: "@prismalens/wire" },
+				{ RUNTIME_DIR: "apps/runtime", DESKTOP_DIR: "apps/desktop" },
+			],
+		],
+	);
+	for (const file of Object.keys(BUDGET_GATES))
+		assert.throws(() => found(file, ["elsewhere"]), { code: "ERR_ASSERTION" });
+});
+
+test("the release builds look for the apps right after the checkouts, and no later step names either layout's folder", () => {
+	const named = Object.keys(BUDGET_GATES).flatMap((file) => {
+		const { steps } = workflow(file).jobs.build;
+		assert.equal(
+			steps.findIndex((s) => s.name === FIND_APPS),
+			2,
+			file,
+		);
+		return steps
+			.slice(3)
+			.filter((s) =>
+				/(?<!\.release-tools\/)\b(apps|packages)[\\/](runtime|desktop|cli|wire|@prismalens)\b/.test(
+					`${s.run ?? ""}\n${s["working-directory"] ?? ""}`,
+				),
+			)
+			.map((s) => `${file}: ${s.name}`);
+	});
+	assert.deepEqual(named, []);
+});
+
+test("the nightly stamp and the packed version come from the layout's own manifest and tarball", () => {
+	for (const dirs of [BEFORE_MOVE, AFTER_MOVE]) {
+		const versions = (file, stamped) => {
+			const { tree, env } = checkedOut(file, dirs);
+			runInCheckout(
+				stepOf(file, "build", "Stamp the nightly version").run,
+				tree,
+				{ ...env, VERSION: "0.6.2" },
+			);
+			return stamped.map(
+				(dir) =>
+					JSON.parse(readFileSync(join(tree, dir, "package.json"), "utf8"))
+						.version,
+			);
+		};
+		assert.deepEqual(
+			[
+				versions("build-standalone-cli.yml", dirs),
+				versions("build-desktop-app.yml", dirs),
+			],
+			[
+				["0.6.2", "0.6.1"],
+				["0.6.2", "0.6.2"],
+			],
+		);
+	}
+});
+
+test("the SBOM must hold the first-party library its layout bundles, and no other will do", () => {
+	const step = stepOf(
+		"build-standalone-cli.yml",
+		"build",
+		"CycloneDX SBOM of the shipped tree (linux-x64)",
+	);
+	const sbom = (dirs, component) => {
+		const { tree, env } = checkedOut("build-standalone-cli.yml", dirs);
+		mkdirSync(join(tree, "dist/standalone"), { recursive: true });
+		writeFileSync(
+			join(tree, "dist/standalone/prismalens-0.6.1-linux-x64.tar.gz"),
+			"",
+		);
+		return runStep(
+			step,
+			{
+				...env,
+				GITHUB_WORKSPACE: tree,
+				BOM: JSON.stringify({
+					bomFormat: "CycloneDX",
+					components: [{ name: component }],
+				}),
+			},
+			{
+				tar: 'mkdir -p "$4/prismalens-0.6.1-linux-x64/app"',
+				npm: 'printf %s "$BOM"',
+			},
+			tree,
+		).stdout.trim();
+	};
+	assert.equal(sbom(BEFORE_MOVE, "@prismalens/api"), "1 components");
+	assert.equal(sbom(AFTER_MOVE, "@prismalens/wire"), "1 components");
+	assert.throws(
+		() => sbom(BEFORE_MOVE, "@prismalens/wire"),
+		/no @prismalens\/api component/,
+	);
+	assert.throws(
+		() => sbom(AFTER_MOVE, "@prismalens/api"),
+		/no @prismalens\/wire component/,
+	);
+});
+
+test("the AppArmor job runs its smoke from whichever folder the tag keeps the desktop app in", () => {
+	const step = stepOf(
+		"build-desktop-app.yml",
+		"apparmor",
+		"Install, load the printed profile, reinstall and open the app from its menu entry (xvfb)",
+	);
+	const script = (dirs) =>
+		runStep(
+			step,
+			{ GITHUB_WORKSPACE: "/work" },
+			{ "xvfb-run": 'echo "$3"' },
+			checkedOut("build-desktop-app.yml", dirs).tree,
+		).stdout.trim();
+	assert.deepEqual(
+		[script(BEFORE_MOVE), script(AFTER_MOVE)],
+		[
+			"packages/desktop/scripts/smoke-apparmor.sh",
+			"apps/desktop/scripts/smoke-apparmor.sh",
+		],
+	);
+});
+
+/** Whether a PR changing only `path` starts the workflow: its last matching `paths` pattern decides. */
+const startsOn = (file, path) =>
+	workflow(file).on.pull_request.paths.reduce(
+		(on, p) =>
+			matchesGlob(path, p.replace(/^!/, "")) ? !p.startsWith("!") : on,
+		false,
+	);
+
+test("a PR builds the archives when it changes shipped source, and not for its tests or docs alone", () => {
+	const on = (paths) =>
+		paths.filter((p) => startsOn("build-standalone-cli.yml", p));
+	const shipped = [
+		"apps/runtime/src/bootstrap/main.ts",
+		"apps/runtime/package.json",
+		"apps/web/src/router.tsx",
+		"packages/wire/src/index.ts",
+		"packages/agent-host/src/launch.ts",
+		"packages/@prismalens/database/prisma/sqlite/schema/main.prisma",
+	];
+	assert.deepEqual(on(shipped), shipped);
+	assert.deepEqual(
+		on([
+			"apps/runtime/src/cli/startup-logging.test.ts",
+			"apps/runtime/test/tiers.spec.ts",
+			"apps/runtime/README.md",
+			"apps/web/design/GUIDELINES.md",
+			"apps/web/e2e/stacks.ts",
+			"packages/wire/README.md",
+			"packages/agent-host/src/launch.test.ts",
+			"docs/README.md",
+		]),
+		[],
+	);
+});
+
+test("a PR builds the desktop app when any workspace's dependencies change", () => {
+	const manifests = [
+		"apps/runtime/package.json",
+		"apps/web/package.json",
+		"packages/wire/package.json",
+	];
+	assert.deepEqual(
+		manifests.filter((p) => startsOn("build-desktop-app.yml", p)),
+		manifests,
+	);
 });
 
 test("no step in either build workflow reads the tag checkout's artifact-budgets.json, by path or by check-artifact.mjs's default", () => {
@@ -4534,8 +4742,10 @@ set -u
 ${launch}
 )`,
 			},
-			{ CONTRACT: contract },
-			{ node: 'echo "smoke $*"' },
+			{ CONTRACT: contract, DESKTOP_DIR: "packages/desktop" },
+			{
+				node: '[ "$1" = packages/desktop/scripts/smoke-native.mjs ] || exit 1',
+			},
 		).out;
 	const deb =
 		"Ubuntu restricted user namespaces — DEB: PASS (installed, rendered, quit and uninstalled)\n";
@@ -4593,6 +4803,7 @@ test("the desktop build smokes the native installer on stock Ubuntu before anyth
 			target,
 			{
 				RUNNER_OS: os,
+				DESKTOP_DIR: "apps/desktop",
 				GITHUB_WORKSPACE: "/work",
 				INSTALLER: "/work/native/the installer",
 			},

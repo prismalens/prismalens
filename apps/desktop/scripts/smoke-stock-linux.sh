@@ -4,6 +4,7 @@ set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted && $EUID != 0 && -n ${DISPLAY:-} ]]
 installer=$1
 capture=$2
+: "${DESKTOP_DIR:?the desktop app's folder in the checked-out tree}"
 previous=$(sysctl -n kernel.apparmor_restrict_unprivileged_userns)
 trap 'sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns="$previous"' EXIT
 sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
@@ -20,7 +21,7 @@ export HOME="$scratch/deb"
 mkdir -p "$HOME"
 verdict() { echo "Ubuntu restricted user namespaces — $*" | tee -a "$GITHUB_STEP_SUMMARY"; }
 
-if ! node apps/desktop/scripts/smoke-native.mjs "$installer" "$capture"; then
+if ! node "$DESKTOP_DIR/scripts/smoke-native.mjs" "$installer" "$capture"; then
     verdict "DEB: FAILED"
     exit 1
 fi

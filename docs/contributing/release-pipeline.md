@@ -36,7 +36,7 @@ For a `v0.5.3` release whose previous version is `0.5.2`:
 | `Publish to npm` | published, immutable | `0.5.2`, or `0.5.3` if the publish went through | **Re-run failed jobs**; npm is skipped when the version is already on it |
 | The tap and bucket update, or the installs from them | published, immutable | `0.5.3` | **Re-run failed jobs**, once the tap or bucket has the new version; the update reads the published `SHA256SUMS` |
 
-Budget failure: merge new budgets to `main`, then `gh workflow run release.yml --ref main -f tag=<tag>`.
+Budget failure: merge new budgets to `main`, then `gh workflow run release.yml --ref main -f tag=<tag>`. Drafts from before the six-workspace move build too.
 
 ## Versions and tags
 
@@ -60,7 +60,7 @@ A gate fails the PR or the release when an artifact misses its standard (#906):
 | Every release asset | one `SHA256SUMS` and one build-provenance attestation | the `sums` job in `release.yml` |
 | SBOM | CycloneDX from `npm sbom` over the linux-x64 app tree | `build-standalone-cli.yml` |
 
-`scripts/artifact-budgets.json` limits artifact bytes, file counts and desktop unpacked size by OS. Reports list adapters, licences and the Claude Agent SDK separately. Ceilings block PRs and releases. Baselines warn. Inspect the five largest unpacked files before raising a ceiling and explain any increase.
+`scripts/artifact-budgets.json` limits artifact bytes, file counts and desktop unpacked size by OS. Reports list adapters, licences and the Claude Agent SDK separately. Ceilings block PRs and releases. Baselines warn. Before raising a ceiling, inspect the five largest unpacked files and explain why.
 
 The [packaged launch baseline](https://github.com/prismalens/prismalens/actions/runs/49453653696) measured first database response and private memory after one idle minute. Ubuntu recorded 2.30 s and 370 MiB, Windows 3.49 s and 303 MiB.
 
@@ -72,7 +72,7 @@ The limit is 260 - 40 = **220** characters for a 20-character username, on every
 
 Both publish with npm provenance from a dispatch workflow: `publish-agent-adapters.yml` and `publish-agent-host.yml`. The adapters' pins move with the agent registry, not with a CLI release; the host publishes when a consumer needs a new version (#916).
 
-To inspect the adapters tarball, run `pnpm --filter @prismalens/agent-adapters pack:npm`; it lands in the package's gitignored `dist-pack`. The build bundles each pinned adapter into one ESM file and records what it inlined in `dist/adapters/bundled.json`. `@anthropic-ai/claude-agent-sdk` is not inlined, because its licence is not permissive: it ships as the one `bundleDependency`, so installing the package never downloads an agent binary.
+`pnpm --filter @prismalens/agent-adapters pack:npm` writes the adapters tarball to the gitignored `dist-pack`. The build bundles each pinned adapter into one ESM file and records what it inlined in `dist/adapters/bundled.json`. `@anthropic-ai/claude-agent-sdk` is not inlined, because its licence is not permissive: it ships as the one `bundleDependency`, so installing the package never downloads an agent binary.
 
 ## Gate side checks and the upgrade chain
 
