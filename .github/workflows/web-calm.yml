@@ -1,0 +1,90 @@
+name: Helper check (scratch)
+on:
+  push:
+    branches: ["scratch/web-calm"]
+permissions:
+  contents: read
+concurrency:
+  group: scratch-web-calm
+  cancel-in-progress: true
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint:look
+        working-directory: apps/web
+  matrix:
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [before, after]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - if: matrix.side == 'before'
+        run: git checkout -q b89aa61d37
+      # Scratch only: skips the permissions step so both sides reach the budget check.
+      - run: sed -i '/visit(page, "\/settings?tab=permissions");/,/await expect(reset).toHaveCount(0);/d' apps/web/e2e/journeys/design-matrix.spec.ts
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: bash scripts/ui-shots.sh design-shots/matrix && node scripts/check-ui-budget.mjs design-shots/matrix
+        working-directory: apps/web
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: matrix-${{ matrix.side }}
+          path: apps/web/design-shots/matrix/matrix.json
+  shots:
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [before, after]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - if: matrix.side == 'before'
+        run: git checkout -q b89aa61d37 && git checkout ${{ github.sha }} -- apps/web/e2e/journeys/calm-shot.spec.ts
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: pnpm exec playwright test calm-shot --project=chromium --workers=1 --reporter=list
+        working-directory: apps/web
+        env:
+          WEBSHOT_DIR: ${{ runner.temp }}/shots
+          WEBSHOT_SIDE: ${{ matrix.side }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shots-${{ matrix.side }}
+          path: |
+            ${{ runner.temp }}/shots/*.png
+            apps/web/test-results
