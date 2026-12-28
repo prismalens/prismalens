@@ -20,6 +20,12 @@ import { Peek } from "./RowPeek";
 import { ThreadList } from "./ThreadList";
 import { ThreadMenu } from "./ThreadMenu";
 
+// The card and the menu are drawn here without a router; the list test below brings its own.
+vi.mock("@tanstack/react-router", async (actual) => ({
+	...(await actual<typeof import("@tanstack/react-router")>()),
+	useNavigate: () => vi.fn(),
+}));
+
 type Status = Parameters<typeof shownStatus>[1];
 const at = "2026-11-12T10:00:00.000Z";
 const NOW = Date.parse("2026-11-12T12:00:00.000Z");
