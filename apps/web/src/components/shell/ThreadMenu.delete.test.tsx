@@ -111,7 +111,7 @@ async function openMenu({
 	);
 	await waitForUi(() => expect(byId("thread-menu")).not.toBeNull());
 	await waitForUi(() => expect(app.queryClient.isFetching()).toBe(0));
-	byId("thread-menu")?.focus();
+	await act(async () => byId("thread-menu")?.focus());
 	await key(byId("thread-menu"), "Enter");
 	await waitForUi(() => expect(item("RenameF2")).not.toBeNull());
 	return { app, router };
@@ -124,7 +124,7 @@ describe("Delete in a thread's menu", () => {
 	])("asks about the thread from %s, by keyboard", async (_, phone) => {
 		await openMenu({ phone });
 		expect(byId("delete-thread-dialog")).toBeNull();
-		item("Delete")?.focus();
+		await act(async () => item("Delete")?.focus());
 		await key(item("Delete"), "Enter");
 		await waitForUi(() =>
 			expect(
