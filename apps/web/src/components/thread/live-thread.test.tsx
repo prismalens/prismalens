@@ -37,6 +37,10 @@ vi.mock("@/lib/api/hooks/use-open-thread-asks", () => {
 	const none = { openAsks: [], answeredHere: new Map() };
 	return { useOpenThreadAsks: () => none };
 });
+vi.mock("@/lib/api/hooks/use-threads-orpc", () => {
+	const none = { data: undefined };
+	return { useThreadStatuses: () => none };
+});
 
 import { LiveThreadProvider, useLiveThread, usePageRun } from "./live-thread";
 

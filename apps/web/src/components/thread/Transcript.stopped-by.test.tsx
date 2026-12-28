@@ -77,7 +77,7 @@ const said = (seq: number) =>
 const ended = (seq: number, stoppedBy?: StoppedBy, message?: string) =>
 	event(seq, {
 		kind: "error",
-		message: message ?? "investigation cancelled",
+		message: message ?? "thread cancelled",
 		...(stoppedBy ? { stoppedBy } : {}),
 	});
 
