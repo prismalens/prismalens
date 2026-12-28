@@ -3,5 +3,5 @@
   - list:
     - listitem:
       - text: /You, \d+:\d+/
-      - 'img "Delivery: Steered: sent now, stopping the agent''s step"'
+      - 'img "Delivery: Sent now: stopped the agent''s step"'
       - paragraph: Check whether the orders index still exists.

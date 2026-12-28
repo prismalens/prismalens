@@ -110,6 +110,31 @@ describe("LiveThreadProvider", () => {
 	});
 });
 
+describe("a message joining the line", () => {
+	const waiting = (ids: string[]) =>
+		act(() => {
+			live.run = {
+				...FIXED,
+				events: EVENTS,
+				queued: ids.map((id) => ({ key: id, messageId: id, text: id })),
+			};
+			root.render(<LiveThreadProvider id="x">{PAGE}</LiveThreadProvider>);
+		});
+	const EVENTS = [said(1, "go")];
+
+	it("redraws the transcript, and the page only when the line stops being empty", () => {
+		waiting([]);
+		const empty = drawn.page;
+		waiting(["m-1"]);
+		const one = drawn.page;
+		waiting(["m-1", "m-2"]);
+
+		expect([one - empty, drawn.page - one, drawn.live.length]).toEqual([
+			1, 0, 3,
+		]);
+	});
+});
+
 describe("a thread part outside LiveThreadProvider", () => {
 	it("throws and names the provider it needs", () => {
 		const quiet = vi.spyOn(console, "error").mockImplementation(() => {});

@@ -1381,6 +1381,15 @@ export const transcriptGallery: GallerySection[] = [
 						title: `Started thread ${i + 1}`,
 						link: `/threads/00000000-0000-4000-8000-00000000000${i}`,
 						reason,
+						...(reason === "user_stop"
+							? {
+									stoppedBy: {
+										by: "app" as const,
+										id: "app-claude",
+										name: "Claude Code",
+									},
+								}
+							: {}),
 					})),
 				}}
 			/>
@@ -1561,6 +1570,33 @@ export const transcriptGallery: GallerySection[] = [
 						briefBy: "Pool size review",
 						briefFrom: "22222222-2222-4222-8222-222222222222",
 					},
+				)}
+				{shot(
+					{
+						id: "message-from-app",
+						title:
+							"A connected app's messages, and a batch it shares with yours",
+					},
+					[
+						op("app-1", {
+							state: "started",
+							text: "List the open pull requests that touch checkout.",
+							senders: [{ at: 0, name: "Claude Code", app: "app-claude" }],
+						}),
+						op("app-2", {
+							state: "not_delivered",
+							text: "Then rank them by risk.",
+							senders: [{ at: 0, name: "Claude Code", app: "app-claude" }],
+						}),
+						op("app-3", {
+							text: "Skip the drafts.\n\nAdd who owns each one.",
+							senders: [
+								{ at: 0, name: "You", you: true },
+								{ at: 18, name: "Claude Code", app: "app-claude" },
+							],
+						}),
+					],
+					{ h: "h-[260px]" },
 				)}
 				{shot(
 					{ id: "message-long", title: "Twelve lines: clamped with Show more" },

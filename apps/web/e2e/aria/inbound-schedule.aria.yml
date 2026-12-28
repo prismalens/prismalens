@@ -2,5 +2,4 @@
 - list:
   - listitem:
     - 'img "Sent by: Your schedule"'
-    - text: /Your schedule · Merged into the \d+:\d+ AM run 9:\d+ AM/
-    - paragraph: "Nightly: check the replica lag."
+    - text: "/Your schedule · Merged into the \\d+:\\d+ AM run 9:\\d+ AM Nightly: check the replica lag\\./"
