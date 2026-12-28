@@ -293,11 +293,14 @@ export function FailedDock({
 	adapterPath,
 	cause,
 	onRetry,
+	retryLabel = "Retry",
 	retryHint,
 	pending = false,
 	signIn,
 }: FailedRun & {
 	onRetry?: () => void;
+	/** Says so when Retry sends more than "Try that again.". */
+	retryLabel?: string;
 	retryHint?: string;
 	pending?: boolean;
 	/** A signed-out thread's login: Sign in stages its command in the terminal (#1101 cat 23). */
@@ -358,7 +361,7 @@ export function FailedDock({
 									title={retryHint}
 									testId="failed-dock-retry"
 								>
-									Retry
+									{retryLabel}
 								</StripAction>
 							)}
 						</>

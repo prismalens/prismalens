@@ -16,8 +16,17 @@ const h = vi.hoisted(() => ({
 	isError: false,
 	catchUp: vi.fn(async () => {}),
 	send: vi.fn(),
+	cancel: vi.fn(),
+	stopRequestedAt: null as string | null,
 	/** Succeeded mutations by key, as useMutationState reads them. */
 	succeeded: {} as Record<string, number[]>,
+	line: undefined as
+		| { messages: never[]; paused: null; retrySends?: string }
+		| undefined,
+}));
+
+vi.mock("@/lib/api/hooks/use-thread-line", () => ({
+	useThreadLine: () => ({ data: h.line }),
 }));
 
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
@@ -26,7 +35,12 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
 	useMutationState: (o: { filters: { mutationKey: string[] } }) =>
 		h.succeeded[o.filters.mutationKey[0] ?? ""] ?? [],
 	useQuery: () => ({
-		data: { id: "inv", status: h.status, workspace: null },
+		data: {
+			id: "inv",
+			status: h.status,
+			workspace: null,
+			stopRequestedAt: h.stopRequestedAt,
+		},
 		isLoading: false,
 		isRefetching: false,
 		refetch: vi.fn(),
@@ -63,7 +77,7 @@ vi.mock("@/lib/api/hooks/use-thread-stream", () => ({
 }));
 vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 	threadRunKeys: { detail: () => [], lists: () => [] },
-	useCancelThread: () => ({ mutate: vi.fn(), isPending: false }),
+	useCancelThread: () => ({ mutate: h.cancel, isPending: false }),
 	useSendThreadMessage: () => ({
 		mutateAsync: h.send,
 		isPending: false,
@@ -84,6 +98,21 @@ function Capture() {
 	captured = useThreadRun("inv");
 	return null;
 }
+
+describe("useThreadRun: what Retry sends", () => {
+	it.each(["unread", "waiting", undefined])(
+		"hands on what the thread's line says: %s",
+		async (sends) => {
+			const root = createRoot(document.createElement("div"));
+			h.line = { messages: [], paused: null, retrySends: sends };
+			await act(async () => root.render(<Capture />));
+
+			expect(captured?.retrySends).toBe(sends);
+			await act(async () => root.unmount());
+			h.line = undefined;
+		},
+	);
+});
 
 describe("useThreadRun: a run that ends with its stream down", () => {
 	it("reads the rest of the record once when the run turns terminal", async () => {
@@ -216,11 +245,11 @@ describe("useThreadRun: sending a message", () => {
 		expect(captured?.queued).toEqual([]);
 
 		h.send.mockResolvedValueOnce({ state: "queued", messageId: "m1" });
-		let taken: boolean | undefined;
+		let taken: unknown;
 		await act(async () => {
 			taken = await captured?.sendMessage("carry on", "queue");
 		});
-		expect(taken).toBe(true);
+		expect(taken).toBe("queued");
 		expect(captured?.queued.map((m) => m.text)).toEqual(["carry on"]);
 		await act(async () => root.unmount());
 	});
@@ -229,16 +258,135 @@ describe("useThreadRun: sending a message", () => {
 		const root = createRoot(document.createElement("div"));
 		await act(async () => root.render(<Capture />));
 		const sent = async () => {
-			let taken: boolean | undefined;
+			let taken: unknown;
 			await act(async () => {
 				taken = await captured?.sendMessage("carry on", "queue");
 			});
 			return taken;
 		};
 		h.send.mockResolvedValueOnce({ state: "queued", messageId: "m1" });
-		expect(await sent()).toBe(true);
+		expect(await sent()).toBe("queued");
 		h.send.mockRejectedValueOnce(new ORPCError("CONFLICT"));
 		expect(await sent()).toBe(false);
 		await act(async () => root.unmount());
+	});
+
+	it("puts `retry` in the request only for a Retry", async () => {
+		const root = createRoot(document.createElement("div"));
+		h.status = "running";
+		await act(async () => root.render(<Capture />));
+		h.send.mockReset();
+		h.send.mockResolvedValue({ state: "sent", messageId: "m1" });
+
+		await act(async () => {
+			await captured?.sendMessage("Try that again.", "queue", { retry: true });
+			await captured?.sendMessage("carry on", "queue");
+		});
+
+		expect(h.send.mock.calls.map((c) => [c[0].mode, c[0].retry])).toEqual([
+			["queue", true],
+			["queue", undefined],
+		]);
+		await act(async () => root.unmount());
+	});
+
+	it("sends the same words again under the same id after a failed send, and other words under a new one", async () => {
+		const root = createRoot(document.createElement("div"));
+		h.status = "running";
+		await act(async () => root.render(<Capture />));
+		h.send.mockReset();
+		h.send.mockRejectedValueOnce(new Error("offline"));
+		h.send.mockRejectedValueOnce(new Error("offline"));
+		h.send.mockResolvedValue({ state: "queued", messageId: "m1" });
+		const press = (text: string) =>
+			act(async () => {
+				await captured?.sendMessage(text, "queue").catch(() => {});
+			});
+
+		await press("carry on");
+		await press("carry on");
+		await press("and lint");
+
+		const [first, again, other] = h.send.mock.calls.map((c) => c[0].messageId);
+		expect(first).toMatch(/^[0-9a-f-]{36}$/);
+		expect(again).toBe(first);
+		expect(other).toMatch(/^[0-9a-f-]{36}$/);
+		expect(other).not.toBe(first);
+		await act(async () => root.unmount());
+	});
+});
+
+describe("useThreadRun: what the page lists and says around a turn", () => {
+	const mount = async (status: string) => {
+		const root = createRoot(document.createElement("div"));
+		h.status = status;
+		h.history = [];
+		h.send.mockReset();
+		await act(async () => root.render(<Capture />));
+		const at = async (next: string) => {
+			h.status = next;
+			await act(async () => root.render(<Capture />));
+		};
+		return { at, done: () => act(async () => root.unmount()) };
+	};
+	const listed = () => captured?.queued.map((m) => m.text);
+
+	it("does not say Stopping, nor hold Stop off, on the turn after a Stop", async () => {
+		h.cancel.mockReset();
+		// The server's answer, and each read after it, carry when the Stop was asked for.
+		h.cancel.mockImplementation((_input, o) => {
+			h.stopRequestedAt = "2026-12-01T10:00:00.000Z";
+			o?.onSuccess?.({ stopRequestedAt: h.stopRequestedAt });
+		});
+		const page = await mount("running");
+		await act(async () => captured?.stop());
+		await page.at("running");
+		expect(captured?.stopRequested).toBe(true);
+		// The turn ends, and a new one has no Stop asked of it.
+		h.stopRequestedAt = null;
+		await page.at("cancelled");
+		// Continue starts a turn from the line.
+		await page.at("running");
+
+		expect([captured?.stopRequested, captured?.state]).toEqual([
+			false,
+			expect.not.stringMatching(/stop/i),
+		]);
+		await page.done();
+	});
+
+	it("never lists a message sent to an idle thread while its turn starts", async () => {
+		const page = await mount("completed");
+		let answer: (v: unknown) => void = () => {};
+		h.send.mockImplementation(
+			() => new Promise((resolve) => (answer = resolve)),
+		);
+		let sent: Promise<unknown> | undefined;
+		await act(async () => {
+			sent = captured?.sendMessage("carry on", "queue");
+		});
+		expect(listed()).toEqual([]);
+		// The thread reads running before the send is answered.
+		await page.at("running");
+		expect(listed()).toEqual([]);
+
+		await act(async () => {
+			answer({ state: "resumed", messageId: "m1" });
+			await sent;
+		});
+		expect(listed()).toEqual([]);
+		await page.done();
+	});
+
+	it("lists a message the server answers `queued`", async () => {
+		const page = await mount("running");
+		h.send.mockResolvedValue({ state: "queued", messageId: "m1" });
+
+		await act(async () => {
+			await captured?.sendMessage("and lint", "queue");
+		});
+
+		expect(listed()).toEqual(["and lint"]);
+		await page.done();
 	});
 });

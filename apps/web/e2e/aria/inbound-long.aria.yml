@@ -2,6 +2,5 @@
 - list:
   - listitem:
     - 'img "Sent by: Another thread"'
-    - text: /Payments \d+[hmsp]+ 9:\d+ AM/
-    - paragraph: Retries from checkout double the load on the pool. Retries from checkout double the load on the pool. Retries from checkout double the load on the pool. Retries from checkout double the load on the pool. Retries from checkout double the load on the pool. Retries from checkout double the load on the pool. Retries from checkout double the load on the pool. Retries from checkout double the load on the pool. Retries from checkout double the load on the pool. Retries from checkout double the load on the pool.
+    - text: /Payments \d+[hmsp]+ 9:\d+ AM Retries from checkout double the load on the pool\. Retries from checkout double the load on the pool\. Retries from checkout double the load on the pool\. Retries from checkout double the load on the pool\. Retries from checkout double the load on the pool\. Retries from checkout double the load on the pool\. Retries from checkout double the load on the pool\. Retries from checkout double the load on the pool\. Retries from checkout double the load on the pool\. Retries from checkout double the load on the pool\./
     - button "Show more"

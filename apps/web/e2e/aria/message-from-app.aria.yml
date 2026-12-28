@@ -1,0 +1,14 @@
+- text: A connected app's messages, and a batch it shares with yours
+- log:
+  - list:
+    - listitem:
+      - 'img "Sent by: app"'
+      - text: /Claude Code \d+:\d+ PM/
+      - paragraph: List the open pull requests that touch checkout.
+    - listitem:
+      - 'img "Sent by: app"'
+      - text: /Claude Codenot delivered \d+:\d+ PM/
+      - paragraph: Then rank them by risk.
+    - listitem:
+      - text: /\d+:\d+, delivered at the next pause You/
+      - paragraph: Skip the drafts. From Claude Code Add who owns each one.

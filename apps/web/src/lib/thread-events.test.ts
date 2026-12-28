@@ -676,6 +676,35 @@ describe("deriveTranscript: handoff record", () => {
 		expect(operatorItems).toHaveLength(0);
 	});
 
+	it("draws no row for PrismaLens's own line, and still draws the answer to it", () => {
+		const at = (seq: number) => ({
+			runId: RUN_ID,
+			branchId: "main",
+			path: [],
+			seq,
+			label: null,
+			ts: `2026-08-22T14:30:0${seq}Z`,
+		});
+		const said = { mode: "queue", delivered: true } as const;
+		const events = [
+			{ kind: "operator_message", ...at(1), ...said, text: "Check the docs" },
+			{
+				kind: "operator_message",
+				...at(2),
+				...said,
+				text: "Answer the message above.",
+				origin: { kind: "system" },
+				hidden: true,
+			},
+			{ kind: "agent_step", ...at(3), text: "They are fine", toolCalls: [] },
+		] as unknown as CanonicalEvent[];
+		const drawn = JSON.stringify(deriveTranscript(events));
+
+		expect(drawn).toContain("Check the docs");
+		expect(drawn).toContain("They are fine");
+		expect(drawn).not.toContain("Answer the message above.");
+	});
+
 	it("without thread_message the operator_message item is drawn (#1024)", () => {
 		const opMsg: CanonicalEvent = {
 			kind: "operator_message",
@@ -718,6 +747,7 @@ describe("queuedMessages folds edits and withdrawals (#1024)", () => {
 			{ key: A, messageId: A, text: "first, edited", attachments: [] },
 		]);
 	});
+
 });
 
 describe("queuedMessages", () => {
@@ -733,6 +763,25 @@ describe("queuedMessages", () => {
 			{ key: "local-1", text: "no id yet", attachments: [] },
 			{ key: "local-2", messageId: "srv-2", text: "has id", attachments: [] },
 		]);
+	});
+
+	it("lists a message once when its queued event beats the answer", () => {
+		const events = [
+			{
+				kind: "message_queued",
+				runId: RUN_ID,
+				branchId: "main",
+				path: [],
+				seq: 1,
+				ts: "2026-11-11T10:00:00Z",
+				messageId: "srv-1",
+				text: "sent once",
+			},
+		] as unknown as CanonicalEvent[];
+		const queued = queuedMessages(events, [
+			{ id: "local-1", sentAs: "srv-1", text: "sent once", mode: "queue", at: "2026-11-11T10:00:00Z" },
+		]);
+		expect(queued.map((m) => m.key)).toEqual(["srv-1"]);
 	});
 });
 
@@ -1803,6 +1852,129 @@ describe("a run PrismaLens did not resume after two stops", () => {
 				separator: true,
 			},
 		]);
+	});
+});
+
+describe("a thread's message that was never read", () => {
+	const PEER = "cccccccc-0000-4000-8000-000000000003";
+	const from = { id: PEER, name: "Alpha", link: `/threads/${PEER}` };
+	const base = { runId: RUN_ID, branchId: "main", path: [] };
+	const events = (state: "waiting" | "failed") =>
+		[
+			{
+				...base,
+				kind: "message_inbound",
+				seq: 1,
+				ts: "2026-11-12T00:00:01Z",
+				messageId: "m-1",
+				source: "thread",
+				state,
+				arrivedAt: "2026-11-12T00:00:01Z",
+				from,
+				text: "check the pool",
+				line: state === "failed" ? "Not delivered" : "Waiting",
+				...(state === "failed" ? { cause: "refused" } : {}),
+			},
+			{
+				...base,
+				kind: "thread_message",
+				seq: 2,
+				ts: "2026-11-12T00:00:02Z",
+				direction: "received",
+				mode: "queue",
+				messageId: "m-1",
+				peerId: PEER,
+				peerTitle: from.name,
+				peerLink: from.link,
+				text: "check the pool",
+			},
+		] as unknown as CanonicalEvent[];
+
+	it.each(["waiting", "failed"] as const)(
+		"is one arrival row and no card while %s",
+		(state) => {
+			expect(
+				deriveTranscript(events(state), { nodes: () => true }).map((i) => [
+					i.kind,
+					i.key,
+				]),
+			).toEqual([["inbound", "inbound-m-1"]]);
+		},
+	);
+
+	it("leaves the cut turn's line where the turn was cut", () => {
+		const items = deriveTranscript(
+			[
+				...events("waiting"),
+				{
+					...base,
+					kind: "error",
+					seq: 3,
+					ts: "2026-11-12T00:00:03Z",
+					message: "The app closed",
+				},
+				{
+					...base,
+					kind: "agent_step",
+					seq: 4,
+					ts: "2026-11-12T00:00:04Z",
+					text: "Late words",
+					toolCalls: [],
+				},
+			] as unknown as CanonicalEvent[],
+			{
+				nodes: () => true,
+				run: {
+					id: RUN_ID,
+					status: "failed",
+					live: false,
+					stopRequested: false,
+					error: "The app closed",
+					completedAt: "2026-11-12T00:00:03Z",
+					endReason: "interrupted",
+				},
+			},
+		);
+		expect(items.map((i) => [i.kind, i.key])).toEqual([
+			["inbound", "inbound-m-1"],
+			["end", "main-3"],
+			["prose", "main-4"],
+		]);
+	});
+
+	it("is its card, where the agent read it, once it was read", () => {
+		const items = deriveTranscript(
+			[
+				...events("waiting"),
+				{
+					...base,
+					kind: "agent_step",
+					seq: 3,
+					ts: "2026-11-12T00:00:03Z",
+					text: "First answer",
+					toolCalls: [],
+				},
+				{
+					...base,
+					kind: "operator_message",
+					seq: 4,
+					ts: "2026-11-12T00:00:04Z",
+					messageId: "m-1",
+					text: "check the pool",
+					mode: "queue",
+					delivered: true,
+					origin: { kind: "thread", ...from },
+				},
+			] as unknown as CanonicalEvent[],
+			{ nodes: () => true },
+		);
+		expect(
+			items.map((i) =>
+				i.kind === "node" && i.event.kind === "thread_message"
+					? ["card", i.event.messageId]
+					: [i.kind],
+			),
+		).toEqual([["prose"], ["card", "m-1"]]);
 	});
 });
 

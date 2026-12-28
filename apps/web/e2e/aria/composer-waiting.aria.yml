@@ -1,0 +1,188 @@
+- heading "Messages that wait, at the end of the conversation" [level=2]
+- text: "May not have been read: each reason"
+- list:
+  - listitem:
+    - list:
+      - listitem:
+        - 'img "Delivery: May not have been read: you stopped it"'
+        - button "Use the read replica for the report queries"
+        - paragraph: "May not have been read: you stopped it"
+        - button "Send again"
+        - button "Dismiss"
+      - listitem:
+        - 'img "Delivery: May not have been read: the turn ended without a sign it was read"'
+        - 'button "Fix the login page: The staging token is rotated, use the new one"'
+        - paragraph: "May not have been read: the turn ended without a sign it was read"
+        - button "Send again"
+        - button "Dismiss"
+      - listitem:
+        - 'img "Delivery: May not have been read: PrismaLens restarted"'
+        - button "Also check the pool size on checkout-api"
+        - text: "Files: 1"
+        - paragraph: "May not have been read: PrismaLens restarted"
+        - button "Send again"
+        - button "Dismiss"
+- text: May not have been read, on a device that may only watch
+- list:
+  - listitem:
+    - list:
+      - listitem:
+        - 'img "Delivery: May not have been read: Move the checkout service to the shared connection pool stopped it"'
+        - button "Use the read replica for the report queries"
+        - paragraph: "May not have been read: Move the checkout service to the shared connection pool stopped it"
+- text: Working
+- list:
+  - listitem:
+    - list:
+      - listitem:
+        - text: /Written \d+:\d+/
+        - paragraph: Also check the pool size on checkout-api
+        - link "pool.log":
+          - /url: /api/threads/00000000-0000-4000-8000-000000000001/attachments/f1
+        - text: Goes next
+        - button "Stops the current work, then sends"
+        - button "Edit"
+        - button "Remove"
+      - listitem:
+        - 'img "Sent by: Another thread"'
+        - text: /Fix the login page 9:\d+ AM/
+        - paragraph: The staging token is rotated, use the new one
+        - button "Stops the current work, then sends"
+        - button "Edit"
+        - button "Remove"
+- text: Sent while Claude works, not read yet
+- list:
+  - listitem:
+    - list:
+      - listitem:
+        - paragraph: The staging token is rotated, use the new one
+        - text: Steering
+      - listitem:
+        - 'img "Sent by: Another thread"'
+        - text: /Fix the login page 9:\d+ AM/
+        - paragraph: Use the read replica for the report queries
+        - text: Steering
+      - listitem:
+        - text: /Written \d+:\d+/
+        - paragraph: Then write the changelog entry
+        - text: Goes next
+        - button "Stops the current work, then sends"
+        - button "Edit"
+        - button "Remove"
+- text: Stopped by you
+- list:
+  - listitem:
+    - list:
+      - listitem:
+        - text: /Written \d+:\d+/
+        - paragraph: Also check the pool size on checkout-api
+        - link "pool.log":
+          - /url: /api/threads/00000000-0000-4000-8000-000000000001/attachments/f1
+        - status: You stopped the thread
+        - button "Continue (6)"
+        - button "Stops the current work, then sends"
+        - button "Edit"
+        - button "Remove"
+      - listitem:
+        - 'img "Sent by: Another thread"'
+        - text: /Fix the login page 9:\d+ AM/
+        - paragraph: The staging token is rotated, use the new one
+        - button "Stops the current work, then sends"
+        - button "Edit"
+        - button "Remove"
+      - listitem:
+        - 'img "Sent by: Your schedule"'
+        - text: /Schedule \d+:\d+ AM/
+        - paragraph: Nightly check
+        - button "Stops the current work, then sends"
+        - button "Remove"
+    - 'button "3 more: 2 from you, Pull request"'
+- text: Stopped by a thread
+- list:
+  - listitem:
+    - list:
+      - listitem:
+        - text: /Written \d+:\d+/
+        - paragraph: Also check the pool size on checkout-api
+        - link "pool.log":
+          - /url: /api/threads/00000000-0000-4000-8000-000000000001/attachments/f1
+        - status: Move the checkout service to the shared connection pool and retire the old one stopped the thread
+        - button "Continue (1)"
+        - button "Stops the current work, then sends"
+        - button "Edit"
+        - button "Remove"
+- text: The last run failed
+- list:
+  - listitem:
+    - list:
+      - listitem:
+        - text: /Written \d+:\d+/
+        - paragraph: Also check the pool size on checkout-api
+        - link "pool.log":
+          - /url: /api/threads/00000000-0000-4000-8000-000000000001/attachments/f1
+        - status: The last run failed
+        - button "Continue (1)"
+        - button "Stops the current work, then sends"
+        - button "Edit"
+        - button "Remove"
+- text: "Edits: left, elsewhere and here"
+- list:
+  - listitem:
+    - list:
+      - listitem:
+        - text: /Written \d+:\d+/
+        - paragraph: Also check the pool size on checkout-api
+        - link "pool.log":
+          - /url: /api/threads/00000000-0000-4000-8000-000000000001/attachments/f1
+        - text: You are still editing this
+        - button "Go on editing"
+        - button "Cancel edit"
+        - button "Remove"
+      - listitem:
+        - 'img "Sent by: Another thread"'
+        - text: /Fix the login page 9:\d+ AM/
+        - paragraph: The staging token is rotated, use the new one
+        - text: Editing on another device
+        - button "Edit here"
+        - button "Remove"
+      - listitem:
+        - 'img "Sent by: Your schedule"'
+        - text: /Schedule \d+:\d+ AM/
+        - paragraph: Nightly check
+        - button "Stops the current work, then sends"
+        - button "Remove"
+      - listitem:
+        - text: /Written \d+:\d+/
+        - paragraph: Then write the changelog entry
+        - button "Cancel edit"
+        - button "Remove"
+- text: A device that may only watch
+- list:
+  - listitem:
+    - list:
+      - listitem:
+        - text: /Written \d+:\d+/
+        - paragraph: Also check the pool size on checkout-api
+        - link "pool.log":
+          - /url: /api/threads/00000000-0000-4000-8000-000000000001/attachments/f1
+        - status: You stopped the thread
+        - button "Continue (2)"
+      - listitem:
+        - 'img "Sent by: Another thread"'
+        - text: /Fix the login page 9:\d+ AM/
+        - paragraph: The staging token is rotated, use the new one
+- text: Continue didn't work
+- list:
+  - listitem:
+    - list:
+      - listitem:
+        - text: /Written \d+:\d+/
+        - paragraph: Also check the pool size on checkout-api
+        - link "pool.log":
+          - /url: /api/threads/00000000-0000-4000-8000-000000000001/attachments/f1
+        - status: You stopped the thread
+        - button "Continue (1)"
+        - button "Stops the current work, then sends"
+        - button "Edit"
+        - button "Remove"
+    - alert: PrismaLens can't be reached. Try again.

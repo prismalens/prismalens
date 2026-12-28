@@ -27,8 +27,20 @@ export function ThreadStartedNode({ event }: TranscriptNodeProps) {
 }
 
 /** One card per message; the operator message that carried it is folded in (thread-events). */
-export function ThreadMessageNode({ event }: TranscriptNodeProps) {
-	return <ThreadMessageCard event={event as Ev<"thread_message">} />;
+export function ThreadMessageNode({
+	event,
+	nowBy,
+	steered,
+	changed,
+}: TranscriptNodeProps) {
+	return (
+		<ThreadMessageCard
+			event={event as Ev<"thread_message">}
+			nowBy={nowBy}
+			steered={steered}
+			changed={changed}
+		/>
+	);
 }
 
 const CHANGED = {

@@ -32,7 +32,11 @@ import { formatClock } from "@/lib/format-time";
 import { useHost } from "@/lib/host/session";
 import { type ReadingPlace, threadView } from "@/lib/reading-place";
 import { deriveSubagents, type SubagentView } from "@/lib/subagents";
-import { deriveTranscript, type TranscriptItem } from "@/lib/thread-events";
+import {
+	deriveTranscript,
+	firstToGo,
+	type TranscriptItem,
+} from "@/lib/thread-events";
 import { ThreadWindowEvents } from "@/lib/thread-window/window-events-context";
 import { useShared } from "@/lib/use-shared";
 import { itemFromHash, threadLanding } from "./thread-landing";
@@ -222,8 +226,21 @@ export interface PageFields
 		| "stop"
 		| "sendMessage"
 		| "asks"
-		| "queued"
 	> {
+	/** What the box and the failed dock take from the line; a message joining it moves none of this. */
+	line: {
+		awaiting: boolean;
+		waiting: boolean;
+		held: boolean;
+		paused: LiveThreadRun["linePaused"];
+		retrySends: LiveThreadRun["retrySends"];
+		/** On a failed turn, how many messages Retry lets go on. */
+		retryCount: number;
+		takesNow: boolean;
+		takesPictures: boolean;
+		/** What Ctrl+Enter sends from an empty box. */
+		next: { messageId: string; keepsWork: boolean } | null;
+	};
 	/** The open asks, before the ones this page was told wait no longer. */
 	listedAsks: PendingAsk[];
 	answeredHere: ReturnType<typeof useOpenThreadAsks>["answeredHere"];
@@ -263,7 +280,26 @@ function usePageOf(
 		win?.delta,
 	);
 	const listedAsks = useShared(listed);
-	const queued = useShared(run.queued);
+	const first = firstToGo(run.queued);
+	const line = useShared({
+		awaiting: run.awaiting,
+		waiting: run.queued.length > 0,
+		held: !!run.linePaused && run.queued.some((m) => !m.passesHold),
+		paused: run.linePaused,
+		retrySends: run.retrySends,
+		retryCount:
+			thread && failedTurnOf(thread, isActive)
+				? run.queued.filter((m) => !m.editId).length
+				: 0,
+		takesNow: run.takesNow,
+		takesPictures: run.takesPictures,
+		next: first?.messageId
+			? {
+					messageId: first.messageId,
+					keepsWork: !!first.now && first.now !== "stops",
+				}
+			: null,
+	});
 	const decided = useShared(useMemo(() => decidedForYou(events), [events]));
 	const subagents = useShared(
 		useMemo(
@@ -277,7 +313,10 @@ function usePageOf(
 	);
 	// Up in an empty box recalls the thread's own messages too, on a restored thread (#1101 row 13).
 	const recallable = useShared(
-		useMemo(() => sent.map((i) => i.text).reverse(), [sent]),
+		useMemo(
+			() => sent.flatMap((i) => (i.senders ? [] : [i.text])).reverse(),
+			[sent],
+		),
 	);
 	const lastMessageAt =
 		sent.findLast((i) => !i.system && !i.restart)?.at ?? null;
@@ -303,7 +342,7 @@ function usePageOf(
 		stop: run.stop,
 		sendMessage: run.sendMessage,
 		asks: run.asks,
-		queued,
+		line,
 		listedAsks,
 		answeredHere,
 		decided,
