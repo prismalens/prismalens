@@ -69,12 +69,16 @@ beforeAll(async () => {
 	writeFileSync(join(site, "assets", "app-abc123.js"), SCRIPT);
 	mkdirSync(join(site, "bin"));
 	installFakeAgent(join(site, "bin"), { session: "queue-held", stateDir: join(site, "agent-state") });
+	// The host's shell, without the clock job's libfaketime: under it a login file's `locale` never returns.
+	const shellFile = join(site, "shell");
+	writeFileSync(shellFile, `#!/bin/sh\nunset LD_PRELOAD\nexec "${process.env.SHELL || "/bin/sh"}" "$@"\n`, { mode: 0o755 });
 	port = await freePort();
 	base = `http://127.0.0.1:${port}`;
 	child = spawn(process.execPath, [resolve("dist/src/bootstrap/main.js")], {
 		env: {
 			...process.env,
 			PATH: `${join(site, "bin")}${delimiter}${process.env.PATH ?? ""}`,
+			SHELL: shellFile,
 			NODE_ENV: "production",
 			PRISMALENS_HOST: "127.0.0.1",
 			PRISMALENS_PORT: String(port),
