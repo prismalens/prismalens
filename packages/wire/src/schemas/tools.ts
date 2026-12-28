@@ -254,13 +254,13 @@ export const PL_TOOL_DEFS = [
 		access: "read",
 		title: "What you can start",
 		describe: withRules(
-			`${CATALOG} It shows this thread's project. Use it before a start that names an agent or model you haven't seen.`,
+			`${CATALOG} It lists every project. Use it to see the projects and before a start that names an agent or model you haven't seen.`,
 			"threads that exist: use pl_thread_list.",
 		),
 		outside: {
 			action: "read",
 			describe: withRules(
-				`${CATALOG} Use it before a start that names a project, agent or model you haven't seen.`,
+				`${CATALOG} Use it to see the projects and before a start that names a project, agent or model you haven't seen.`,
 				"threads that exist: use pl_thread_list.",
 			),
 		},
