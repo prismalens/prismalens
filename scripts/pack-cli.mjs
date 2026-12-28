@@ -414,9 +414,9 @@ function copyTree(from, to, extraFilter) {
  * dropped: the published package resolves every third-party import UPWARD
  * against the generated union, so a nested `dependencies` block would be a
  * second, drifting source of truth — and `npm install` would try to satisfy
- * its edges from the registry.
+ * its edges from the registry. The `types` conditions go too: no declaration ships.
  */
-function stagedManifest(manifest) {
+export function stagedManifest(manifest) {
 	const staged = {
 		name: manifest.name,
 		version: manifest.version,
@@ -428,7 +428,40 @@ function stagedManifest(manifest) {
 	for (const key of ["main", "types", "exports", "engines"]) {
 		if (manifest[key] !== undefined) staged[key] = manifest[key];
 	}
+	staged.exports = withoutTypes(staged.exports);
 	return staged;
+}
+
+function withoutTypes(exports) {
+	if (!exports || typeof exports !== "object") return exports;
+	return Object.fromEntries(
+		Object.entries(exports)
+			.filter(([key]) => key !== "types")
+			.map(([key, value]) => [key, withoutTypes(value)]),
+	);
+}
+
+/** Every `<subpath> -> <target>` of an exports field that none of the package's files answers. */
+export function missingExports(exports, files) {
+	const answered = (target) => {
+		const [head, tail] = target.slice(2).split("*");
+		return tail === undefined
+			? files.includes(head)
+			: files.some((f) => f.startsWith(head) && f.endsWith(tail));
+	};
+	const targets = (value) =>
+		typeof value === "string"
+			? [value]
+			: Object.values(value ?? {}).flatMap(targets);
+	const subpaths =
+		exports && Object.keys(exports).some((key) => key.startsWith("."))
+			? Object.entries(exports)
+			: [[".", exports]];
+	return subpaths.flatMap(([subpath, value]) =>
+		targets(value)
+			.filter((target) => !answered(target))
+			.map((target) => `${subpath} -> ${target}`),
+	);
 }
 
 /**
@@ -615,6 +648,22 @@ export function assertTarball(tarball, copiedNames, hoistedNames = []) {
 					`bundleDependencies did not survive \`npm pack\``,
 			);
 		}
+	}
+	for (const prefix of [
+		"package/",
+		...Array.from(copiedNames, (name) => `package/node_modules/${name}/`),
+	]) {
+		const { name, exports } = JSON.parse(
+			tar(tarball, ["-xzOf", `${prefix}package.json`]),
+		);
+		const missing = missingExports(
+			exports,
+			entries
+				.filter((e) => e.startsWith(prefix))
+				.map((e) => e.slice(prefix.length)),
+		);
+		if (missing.length > 0)
+			fail(`${name} exports files it does not ship: ${missing.join(", ")}`);
 	}
 	for (const name of VENDORED) {
 		const entry = `package/node_modules/${name}/package.json`;

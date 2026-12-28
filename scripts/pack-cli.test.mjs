@@ -7,14 +7,22 @@
 
 import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
+	missingExports,
 	nativeCopyOffenders,
 	resolveBuildSha,
 	resolvePublishTag,
+	stagedManifest,
 	tarEntries,
 } from "./pack-cli.mjs";
 
@@ -204,3 +212,48 @@ for (const [tar, end] of [
 		assert.deepEqual(tarEntries(paths.join(end) + end), paths);
 	});
 }
+
+test("missingExports names each export whose target the package does not hold, patterns included", () => {
+	const files = ["dist/index.js", "dist/config/a.js", "package.json"];
+	assert.deepEqual(
+		missingExports(
+			{
+				".": { types: "./dist/index.d.ts", default: "./dist/index.js" },
+				"./kinds": "./src/kinds/index.ts",
+				"./config/*": "./dist/config/*.js",
+				"./schemas/*": "./dist/schemas/*.js",
+				"./internal/*": null,
+				"./package.json": "./package.json",
+			},
+			files,
+		),
+		[
+			". -> ./dist/index.d.ts",
+			"./kinds -> ./src/kinds/index.ts",
+			"./schemas/* -> ./dist/schemas/*.js",
+		],
+	);
+	assert.deepEqual(missingExports("./dist/index.js", files), []);
+	assert.deepEqual(missingExports("./dist/gone.js", files), [
+		". -> ./dist/gone.js",
+	]);
+	assert.deepEqual(missingExports(undefined, files), []);
+});
+
+for (const name of ["wire", "agent-host"])
+	test(`every export the packed ${name} keeps is built output, the only code the pack copies`, () => {
+		const { exports } = stagedManifest(
+			JSON.parse(
+				readFileSync(
+					new URL(`../packages/${name}/package.json`, import.meta.url),
+					"utf8",
+				),
+			),
+		);
+		assert.deepEqual(
+			missingExports(exports, []).filter(
+				(e) => !/ -> \.\/(dist\/.*\.(js|json)|package\.json)$/.test(e),
+			),
+			[],
+		);
+	});

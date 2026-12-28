@@ -73,6 +73,21 @@
 				"@prismalens/agent-adapters#build"
 			]
 		},
+		"@prismalens/wire#build": {
+			"dependsOn": ["^build", "registry:gen"],
+			"inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/registry/src/**"],
+			"outputs": [".next/**", "!.next/cache/**", "dist/**"]
+		},
+		"@prismalens/wire#typecheck": {
+			"dependsOn": ["^build", "registry:gen"],
+			"inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/registry/src/**"]
+		},
+		"@prismalens/wire#test": {
+			"env": ["VITEST_TIMEOUT_BUDGET"],
+			"dependsOn": ["^build", "registry:gen"],
+			"inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/registry/src/**"],
+			"outputs": ["coverage/**", "*.xml"]
+		},
 		"prismalens#build": {
 			"dependsOn": ["^build", "db:generate"],
 			"inputs": [

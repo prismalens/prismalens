@@ -3,10 +3,18 @@
 
 import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	globSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { parse } from "yaml";
 import {
 	buildBatch,
 	classify,
@@ -160,4 +168,41 @@ test("main joins the jobs file and the shards' reports", () => {
 		body,
 		/Survived mutants: 1\n- `src\/a.ts:9` ConditionalExpression/,
 	);
+});
+
+const { mutate } = parse(
+	readFileSync(
+		new URL("../.github/workflows/mutation.yml", import.meta.url),
+		"utf8",
+	),
+).jobs;
+
+test("a mutation shard builds the package it mutates, not only its dependencies: that build generates the Prisma client its tests load", () => {
+	assert.deepEqual(
+		mutate.steps
+			.map((s) => s.run)
+			.filter((run) => run?.includes("turbo run build")),
+		[`pnpm turbo run build --filter="\${{ matrix.package }}..."`],
+	);
+});
+
+test("the auth and permission shards run their own area's tests, the paired-device SQLite one included", () => {
+	const cwd = fileURLToPath(new URL("../apps/runtime", import.meta.url));
+	const testsOf = (shard) =>
+		mutate.strategy.matrix.include
+			.find((row) => row.shard === shard)
+			.tests.split(",")
+			.flatMap((pattern) => globSync(pattern, { cwd }))
+			.map((file) => file.replaceAll("\\", "/"));
+	assert.deepEqual(testsOf("auth").sort(), [
+		"src/host/auth/pairing.sqlite.test.ts",
+		"src/host/auth/pairing.test.ts",
+		"src/host/auth/terminal-key.test.ts",
+	]);
+	assert.ok(
+		testsOf("permission").includes("src/agents/engine/run/permission.test.ts"),
+	);
+	const step = mutate.steps.find((s) => s.name === "Run Stryker");
+	assert.equal(step.env.TESTS, "${{ matrix.tests }}");
+	assert.match(step.run, / \$\{TESTS:\+--testFiles "\$TESTS"\}\n?$/);
 });

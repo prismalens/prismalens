@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** The migrations sit outside the runtime workspace, so turbo hashes them only when told to. */
+/** The migrations and the registry generator sit outside every workspace, so turbo hashes them only when told to. */
 import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -17,4 +17,12 @@ for (const task of ["prismalens#build", "prismalens#typecheck"])
 			"$TURBO_DEFAULT$",
 			"$TURBO_ROOT$/packages/@prismalens/database/prisma/**",
 		]);
+	});
+
+for (const task of ["build", "typecheck", "test"])
+	test(`a changed registry generator changes the hash of @prismalens/wire#${task}`, () => {
+		assert.deepEqual(tasks[`@prismalens/wire#${task}`], {
+			...tasks[task],
+			inputs: ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/registry/src/**"],
+		});
 	});

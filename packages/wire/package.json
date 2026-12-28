@@ -53,8 +53,16 @@
 			"import": "./dist/providers/previews.js",
 			"default": "./dist/providers/previews.js"
 		},
-		"./providers/kinds": "./src/providers/kinds/index.ts",
-		"./providers/conformance": "./src/providers/conformance/index.ts",
+		"./providers/kinds": {
+			"types": "./dist/providers/kinds/index.d.ts",
+			"import": "./dist/providers/kinds/index.js",
+			"default": "./dist/providers/kinds/index.js"
+		},
+		"./providers/conformance": {
+			"types": "./dist/providers/conformance/index.d.ts",
+			"import": "./dist/providers/conformance/index.js",
+			"default": "./dist/providers/conformance/index.js"
+		},
 		"./registry": {
 			"types": "./dist/registry/index.d.ts",
 			"import": "./dist/registry/index.js",
@@ -63,7 +71,7 @@
 		"./package.json": "./package.json"
 	},
 	"scripts": {
-		"build": "pnpm run registry:gen && tsc && node scripts/minify-contract.mjs && node scripts/name-barrels.mjs",
+		"build": "node scripts/generate.mjs && tsc && node scripts/minify-contract.mjs && node scripts/name-barrels.mjs",
 		"dev": "tsc --watch",
 		"clean": "rm -rf dist && rm -rf node_modules",
 		"typecheck": "tsc --noEmit",
