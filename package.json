@@ -17,7 +17,7 @@
 		"dev:frontend": "turbo run dev --filter=@prismalens/frontend",
 		"dev:desktop": "turbo run dev",
 		"test": "turbo run test && pnpm test:registry",
-		"test:registry": "pnpm --filter @prismalens/wire exec vitest run --coverage --root ../../tools/registry",
+		"test:registry": "vitest run --coverage --root tools/registry",
 		"areas": "node scripts/areas.mjs",
 		"typecheck": "turbo run typecheck",
 		"clean": "turbo run clean && rm -rf node_modules",
