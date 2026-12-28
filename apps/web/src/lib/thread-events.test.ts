@@ -2015,3 +2015,54 @@ describe("a limit's first resume", () => {
 		]);
 	});
 });
+
+describe("deriveTranscript: a follow-up cut off after an earlier turn failed (#1334 L3)", () => {
+	const at = (n: number) => new Date(Date.UTC(2026, 7, 22, 0, n)).toISOString();
+	const person = (text: string) => ({
+		kind: "operator_message",
+		text,
+		mode: "queue",
+		delivered: true,
+		origin: { kind: "person" },
+	});
+	const events = [
+		person("Check the queue"),
+		{ kind: "error", message: "boom" },
+		person("Try again"),
+		{ kind: "run_interrupted", reason: "restart" },
+	].map((step, n) =>
+		CanonicalEventSchema.parse({
+			runId: "11111111-1111-4111-8111-111111111111",
+			branchId: "run",
+			path: [],
+			seq: n + 1,
+			ts: at(n + 1),
+			...step,
+		}),
+	);
+
+	it("keeps the earlier turn's failure and says once when the follow-up was cut", () => {
+		const items = deriveTranscript(events, {
+			run: {
+				status: "failed",
+				live: false,
+				error: "boom",
+				endReason: "interrupted",
+				completedAt: at(9),
+				cut: { cause: "restart" },
+			},
+		});
+		expect(
+			items.map((i) =>
+				i.kind === "operator" || i.kind === "end" || i.kind === "divider"
+					? [i.kind, i.text]
+					: [i.kind],
+			),
+		).toEqual([
+			["operator", "Check the queue"],
+			["end", "The agent stopped: boom."],
+			["operator", "Try again"],
+			["divider", `PrismaLens stopped at ${formatDayClock(at(4), Date.now())}`],
+		]);
+	});
+});
