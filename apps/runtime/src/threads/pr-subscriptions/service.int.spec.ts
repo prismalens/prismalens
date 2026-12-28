@@ -2040,17 +2040,30 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 	});
 
 	it("a read that names a text leaves out the lines without it, across pages and with kinds", async () => {
-		const threadId = await createThread(await pl.prisma(), "naming read");
+		const prisma = await pl.prisma();
+		const threadId = await createThread(prisma, "naming read");
 		const message = (n: number) => `55555555-5555-4555-8555-${String(n).padStart(12, "0")}`;
 		const wanted = message(0);
 		const threadRuns = pl["app"]!.get(ThreadRunsService);
-		const lines = Array.from({ length: 2100 }, (_, i) =>
-			line(threadId, i + 1, { kind: i % 2 ? "message_queued" : "operator_message", label: null, delivered: true, messageId: message(i % 700 ? i : 0) }),
+		// One line in 500 names something else, so what is left fills a page of 1,000 and starts the next.
+		const named = (seq: number) => seq % 500 !== 0;
+		const seqs = Array.from({ length: 1100 }, (_, i) => i + 1);
+		const rows = seqs.map((seq) => {
+			const event = line(threadId, seq, {
+				kind: seq === 1100 ? "message_queued" : "operator_message",
+				label: null,
+				delivered: true,
+				messageId: named(seq) ? wanted : message(seq),
+			});
+			return { threadId, seq, branchId: "main", event: JSON.stringify(event) };
+		});
+		for (let at = 0; at < rows.length; at += 200) await prisma.threadEvent.createMany({ data: rows.slice(at, at + 200) });
+
+		expect((await threadRuns.allEvents(threadId, undefined, [wanted])).map((e) => e.seq)).toEqual(seqs.filter(named));
+		expect((await threadRuns.allEvents(threadId, ["operator_message"], [wanted, message(500)])).map((e) => e.seq)).toEqual(
+			seqs.filter((seq) => seq !== 1000 && seq !== 1100),
 		);
-		for (let at = 0; at < lines.length; at += 300) await threadRuns.appendEvents(threadId, lines.slice(at, at + 300));
-		expect((await threadRuns.allEvents(threadId, undefined, [wanted])).map((e) => e.seq)).toEqual([1, 701, 1401]);
-		expect((await threadRuns.allEvents(threadId, ["operator_message"], [wanted, message(2098)])).map((e) => e.seq)).toEqual([1, 701, 1401, 2099]);
-		expect(await threadRuns.allEvents(threadId, ["message_queued"], [wanted])).toEqual([]);
+		expect((await threadRuns.allEvents(threadId, ["message_queued"], [wanted])).map((e) => e.seq)).toEqual([1100]);
 	});
 
 	it("wakeSeen loads only the visible lines that name the wake", async () => {
