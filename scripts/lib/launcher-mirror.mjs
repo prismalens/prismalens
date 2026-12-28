@@ -124,9 +124,10 @@ export function retagTarball(tgz, version, dir) {
 
 /**
  * A copy of a release's own archive under another version: the same node and app bytes, with the
- * folder and `app/package.json` renamed, as retagTarball does for the app tarball.
+ * folder and `app/package.json` renamed, as retagTarball does for the app tarball. `change` may
+ * edit the unpacked release first, for one that differs on purpose.
  */
-export function retagArchive(archive, version, dir) {
+export function retagArchive(archive, version, dir, change = (_root) => {}) {
 	const { version: from, target } = parseArchive(archive);
 	const stage = mkdtempSync(join(dir, "retag-archive-"));
 	extractArchive(archive, stage);
@@ -137,6 +138,7 @@ export function retagArchive(archive, version, dir) {
 	const pkg = JSON.parse(readFileSync(manifest, "utf8"));
 	pkg.version = version;
 	writeFileSync(manifest, JSON.stringify(pkg, null, 2));
+	change(join(stage, top));
 	const out = join(dir, archiveFile(version, target));
 	rmSync(out, { force: true });
 	packArchive(stage, top, out);

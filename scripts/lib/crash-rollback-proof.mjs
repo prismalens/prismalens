@@ -6,42 +6,35 @@
 // and a home with made-up rows, starts the update, stops the processes at one exact point, starts
 // PrismaLens again and checks which version runs and that its database is wholly old or wholly new.
 //   node scripts/lib/crash-rollback-proof.mjs <dir-with-app-tarball> <standalone|service|upgrade> [case id... | <part>/<parts>]
-// standalone: Install and restart from `pl up`. service: the same under systemd. upgrade: `pl upgrade`.
+// standalone: Install and restart from `pl up`. service: the same as a background service.
+// upgrade: `pl upgrade`. What differs per system is in crash-rollback-<platform>.mjs.
 // Killing processes keeps what they wrote; a disk that loses unsynced writes is not shown here.
-import { execFile, spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
-	closeSync,
 	existsSync,
-	lstatSync,
 	mkdirSync,
 	mkdtempSync,
-	openSync,
 	readdirSync,
 	readFileSync,
-	readlinkSync,
 	realpathSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { isDeepStrictEqual, promisify } from "node:util";
+import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual, stripVTControlCharacters } from "node:util";
 import { fillHome } from "../../apps/runtime/test/scenarios/support/used-home.ts";
-import { archiveRoot } from "../install/package-manifests.mjs";
 import {
 	buildArchive,
-	ownTarget,
 	publishToMirror,
 	retagArchive,
 	tarballVersion,
 } from "./launcher-mirror.mjs";
-import { disposableUserRefusal, until } from "./service-proof-log.mjs";
+import { until } from "./service-proof-log.mjs";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const INSTALLER = resolve(HERE, "../install/install.sh");
-const UNIT = "prismalens.service";
 // One per account, so several can run beside each other on one machine.
 const PORT = 3192 + ((process.getuid?.() ?? 0) % 100);
 const URL_BASE = `http://127.0.0.1:${PORT}`;
@@ -65,33 +58,16 @@ const NEW = `${major}.${minor}.${patch + 1}`;
 /** Migrates, and then can't read the database it made. */
 const BAD = `${major}.${minor + 1}.0`;
 
-const work = realpathSync(mkdtempSync(join(tmpdir(), "pl-crash-proof-")));
+const work = realpathSync.native(
+	mkdtempSync(join(tmpdir(), "pl-crash-proof-")),
+);
 const home = join(work, "home");
 const databaseFile = join(home, "data", "prismalens.db");
 const mirror = join(work, "mirror");
 const traps = join(work, "traps");
 const temp = join(work, "tmp");
-const shims = join(work, "shims");
 const saved = join(work, "saved");
 const outputLog = join(work, "output.log");
-const dataRoot = join(homedir(), ".local", "share", "prismalens");
-const binDir = join(homedir(), ".local", "bin");
-const bin = join(binDir, "pl");
-const library = join(work, "crash-trap.so");
-const trapEnv = { LD_PRELOAD: library, CRASH_TRAPS: traps, TMPDIR: temp };
-const env = {
-	HOME: homedir(),
-	PATH: `${shims}:/usr/bin:/bin:/usr/sbin:/sbin`,
-	SHELL: "/bin/bash",
-	XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR,
-	PRISMALENS_HOME: home,
-	PRISMALENS_PORT: String(PORT),
-	PRISMALENS_TELEMETRY: "off",
-	PRISMALENS_RELEASE_BASE_URL: pathToFileURL(mirror).href,
-	...trapEnv,
-};
-/** For this script's own commands, which no trap and no crash may reach. */
-const { LD_PRELOAD: _l, CRASH_TRAPS: _c, ...plainEnv } = env;
 
 const say = (m) => console.log(`[crash] ${m}`);
 function check(cond, msg) {
@@ -102,42 +78,64 @@ const same = (what, got, want) =>
 		isDeepStrictEqual(got, want),
 		`${what}: ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`,
 	);
-const run = (file, args, extra = {}) => {
+const run = (file, args, options = {}) => {
 	const r = spawnSync(file, args, {
-		env: { ...plainEnv, ...extra },
 		encoding: "utf8",
 		timeout: 300_000,
+		windowsHide: true,
+		...options,
 	});
 	return { code: r.status, out: `${r.stdout ?? ""}${r.stderr ?? ""}` };
 };
-const must = (file, args, extra) => {
-	const r = run(file, args, extra);
+const must = (file, args, options) => {
+	const r = run(file, args, options);
 	check(
 		r.code === 0,
 		`${basename(file)} ${args.join(" ")}: ${r.out.slice(-1_500)}`,
 	);
 	return r.out;
 };
-const systemctl = (...args) => run("systemctl", ["--user", ...args]);
+
+const { system } = await import(`./crash-rollback-${process.platform}.mjs`);
+/** This system's install, processes, service and trap. */
+const os = system({
+	work,
+	home,
+	traps,
+	temp,
+	saved,
+	outputLog,
+	port: PORT,
+	service: SERVICE,
+	settings: {
+		PRISMALENS_HOME: home,
+		PRISMALENS_PORT: String(PORT),
+		PRISMALENS_TELEMETRY: "off",
+		PRISMALENS_RELEASE_BASE_URL: pathToFileURL(mirror).href,
+	},
+	run,
+	must,
+	check,
+	until,
+});
+const { dataRoot, binDir } = os;
 
 /** This build as release `v`, with one more migration. */
 function release(archive, v, name, sql) {
-	const retagged = retagArchive(archive, v, work);
-	const root = archiveRoot(v, ownTarget());
-	must("tar", ["-xzf", retagged, "-C", work]);
-	const schema = join(work, root, "app/dist/prisma/sqlite/schema");
-	check(existsSync(schema), "the archive has no migrations folder");
-	mkdirSync(join(schema, name));
-	writeFileSync(join(schema, name, "migration.sql"), sql);
-	must("tar", ["-czf", retagged, "-C", work, root]);
-	rmSync(join(work, root), { recursive: true });
+	const retagged = retagArchive(archive, v, work, (root) => {
+		const schema = join(root, "app/dist/prisma/sqlite/schema");
+		check(existsSync(schema), "the archive has no migrations folder");
+		mkdirSync(join(schema, name));
+		writeFileSync(join(schema, name, "migration.sql"), sql);
+	});
 	publishToMirror(mirror, retagged, v);
 	rmSync(retagged);
 }
 
 // --- crash points -----------------------------------------------------------
 
-const programOf = (v) => `*/runtime/${v}/node/bin/node`;
+const programOf = (v) => `*/runtime/${v}/${os.nodeFile}`;
+const wrapperOf = (name) => os.wrapperGlob(name);
 const rule = (id, op, exe, path, side, more = {}) => ({
 	id,
 	op,
@@ -152,16 +150,21 @@ const rule = (id, op, exe, path, side, more = {}) => ({
 const COMMIT = "*/state/update/outcome.json";
 /** In the order an update passes them; `v` is the version it installs. */
 const at = {
-	download: () => "download",
+	download: () => os.download ?? "download",
 	install: (v) => rule("install", "rename", "*", `*/runtime/${v}`, "before"),
 	beforeSwitch: () =>
-		rule("before-switch", "rename", "*", "*/.local/bin/pl", "before"),
+		rule("before-switch", "rename", "*", wrapperOf("pl"), "before"),
+	// Emptied or not made yet, and nothing written: the shortest a wrapper can be.
+	wrapperWrite: () =>
+		rule("wrapper-write", "write", "*", `${wrapperOf("pl")}*`, "before"),
+	receipt: () =>
+		rule("receipt", "rename", "*", "*/prismalens/receipt", "after"),
 	betweenWrappers: () =>
 		rule(
 			"between-wrappers",
 			"rename",
 			"*",
-			"*/.local/bin/prismalens",
+			wrapperOf("prismalens"),
 			"before",
 		),
 	beforeMigration: (v, more) =>
@@ -226,7 +229,7 @@ const at = {
 			"switch-back-write",
 			"write",
 			programOf(OLD),
-			"*/.local/bin/pl*",
+			`${wrapperOf("pl")}*`,
 			"before",
 		),
 	switchBackHalf: () =>
@@ -234,9 +237,53 @@ const at = {
 			"switch-back-half",
 			"rename",
 			programOf(OLD),
-			"*/.local/bin/prismalens",
+			wrapperOf("prismalens"),
 			"before",
 		),
+};
+const has = (path) => existsSync(join(home, path));
+const sizeOf = (path) => (has(path) ? statSync(join(home, path)).size : 0);
+const backups = (ending) =>
+	list(join(home, "data/backups")).filter((name) => name.endsWith(ending))
+		.length;
+const committed = (v) =>
+	has("state/update/outcome.json") &&
+	readFileSync(join(home, "state/update/outcome.json"), "utf8").includes(
+		`"to":"${v}","result":"committed"`,
+	);
+const unpacked = (v) => existsSync(join(dataRoot, "runtime", v));
+/** What is on disk at each stop and at no neighbouring one, so a trap that fired elsewhere is seen. */
+const stoppedAt = {
+	download: (v) => !unpacked(v),
+	install: (v) => !unpacked(v) && installed().pl === OLD,
+	"wrapper-write": (v) => unpacked(v) && installed().prismalens === OLD,
+	"before-switch": (v) => unpacked(v) && installed().pl === OLD,
+	"between-wrappers": (v) =>
+		installed().pl === v && installed().prismalens === OLD,
+	receipt: (v) => installed().prismalens === v,
+	"before-migration": () => has("run/prismalens.lock") && backups(".db") === 0,
+	backup: () => backups(".partial") === 1 && backups(".db") === 0,
+	"during-migration": () =>
+		has("data/prismalens.db.unproven") &&
+		sizeOf("data/prismalens.db-wal") > 0 &&
+		sizeOf("data/prismalens.db-wal") < 100_000,
+	checkpoint: () =>
+		has("data/prismalens.db.unproven") &&
+		sizeOf("data/prismalens.db-wal") > 200_000,
+	"before-commit": (v) =>
+		backups(".db") === 1 && !has("data/prismalens.db.unproven") && !committed(v),
+	"after-commit": (v) => committed(v),
+	answers: (v) => committed(v),
+	"restore-before-staged": () =>
+		has("data/prismalens.db.restore.tmp") && !has("data/prismalens.db.restore"),
+	"restore-before-swap": () => has("data/prismalens.db.restore"),
+	"restore-half": () =>
+		mode === "upgrade"
+			? has("state/update/trial/RESTORE")
+			: !has("data/prismalens.db.restore"),
+	"switch-back-write": (v) => installed().pl === v,
+	"switch-back-half": (v) =>
+		installed().pl === OLD && installed().prismalens === v,
 };
 const KILL = { action: "kill" };
 const EVERY_START = { action: "kill", once: false };
@@ -316,7 +363,7 @@ const cases = {
 	],
 	service: [
 		...powerCases,
-		// systemd starts it again and that start commits, so the handoff has nothing to put back.
+		// Its manager starts it again and that start commits, so the handoff has nothing to put back.
 		died("during-migration", at.duringMigration(NEW, KILL), next),
 		died("after-commit", at.afterCommit(NEW, KILL), next),
 		died("every-start", at.beforeCommit(NEW, EVERY_START), old),
@@ -351,91 +398,39 @@ const cases = {
 	],
 }[mode];
 if (!cases) throw new Error("name a path: standalone, service or upgrade");
+cases.push(
+	...os.cases({
+		wrapperWrite: at.wrapperWrite(),
+		receipt: at.receipt(),
+		install: at.install(NEW),
+		newDies: at.beforeCommit(NEW, KILL),
+		old,
+		next,
+	}),
+);
 
-/** Everything this proof started, by the trap folder in its environment. */
-function processes() {
-	const mine = [];
-	for (const pid of readdirSync("/proc").filter((n) => /^\d+$/.test(n))) {
-		try {
-			if (
-				readFileSync(`/proc/${pid}/environ`, "utf8").includes(
-					`CRASH_TRAPS=${traps}\0`,
-				)
-			)
-				mine.push({
-					pid: Number(pid),
-					command: readFileSync(`/proc/${pid}/cmdline`, "utf8"),
-				});
-		} catch {
-			// Gone, or another user's.
-		}
-	}
-	return mine;
-}
-
-/** Gone, or a zombie with no thread left: one still exiting can hold its files open. */
-function closed(pid) {
-	try {
-		return (
-			readdirSync(`/proc/${pid}/task`).length <= 1 &&
-			/\) [ZX] /.test(readFileSync(`/proc/${pid}/stat`, "utf8"))
-		);
-	} catch {
-		return true;
-	}
-}
+const processes = () => os.processes();
 
 /** The machine goes down: all stop first, so none acts on another's death. */
 async function powerOff() {
-	const signal = (name) => {
-		for (const { pid } of processes())
-			try {
-				process.kill(pid, name);
-			} catch {
-				// It ended meanwhile.
-			}
-	};
-	const all = new Set(processes().map(({ pid }) => pid));
-	signal("SIGSTOP");
-	await until("every process has ended", () => {
-		for (const { pid } of processes()) all.add(pid);
-		signal("SIGKILL");
-		return processes().length === 0 && [...all].every(closed);
-	});
-	if (SERVICE) {
-		systemctl("stop", UNIT);
-		systemctl("reset-failed");
-		check(
-			processes().length === 0,
-			"the service started again during the crash",
-		);
-	}
+	await os.killAll();
+	check(
+		processes().length === 0,
+		`started again during the crash: ${JSON.stringify(processes())}`,
+	);
 	rmSync(join(traps, "arm"), { force: true });
 }
 
 // --- driving PrismaLens -----------------------------------------------------
 
-function background(args) {
-	const out = openSync(outputLog, "a");
-	const child = spawn(bin, args, {
-		env,
-		detached: true,
-		stdio: ["ignore", out, out],
-	});
-	closeSync(out);
-	return {
-		child,
-		exit: new Promise((done) => {
-			child.on("exit", (code, signal) => done(code ?? signal));
-			child.on("error", (error) => done(error.message));
-		}),
-	};
-}
+/** What a person would find wrong though the version and the data are right; each fails its case. */
+let faults = [];
 
-function start() {
-	if (!SERVICE) return background(["up", "--no-open"]);
-	const started = systemctl("start", UNIT);
-	check(started.code === 0, `systemctl start: ${started.out}`);
+/** Starts it as on this path after the machine comes back; `first` before any crash. */
+async function start(first = false) {
+	if (!SERVICE) return os.background(["up", "--no-open"]);
+	const fault = await os.startService(first);
+	if (fault) faults.push(fault);
 }
 
 async function instance() {
@@ -449,7 +444,9 @@ async function instance() {
 	}
 }
 const answers = (v, ms = 120_000) =>
-	until(`${v} answers`, async () => (await instance()) === v, { ms });
+	until(`${v} answers`, async () => (await instance()) === v, {
+		ms: ms * os.slow,
+	});
 
 /** The owner presses Install and restart: an operator link from `pl pair`, redeemed as a browser does. */
 async function installAndRestart(v) {
@@ -458,13 +455,8 @@ async function installAndRestart(v) {
 		join(home, "cache/update/check.json"),
 		JSON.stringify({ checkedAt: Date.now(), latest: v }),
 	);
-	const paired = await promisify(execFile)(
-		bin,
-		["pair", "--operator", "--home", home],
-		{ env: plainEnv },
-	);
 	const token = /https?:\/\/\S+?#(\S+)/.exec(
-		paired.stdout + paired.stderr,
+		os.pl("pair", "--operator", "--home", home).out,
 	)?.[1];
 	check(token, "pl pair gave no operator link");
 	const post = (path, body, headers = {}) =>
@@ -498,7 +490,7 @@ async function installAndRestart(v) {
 
 /** Starts the update to `v`; `exit` settles with `pl upgrade`'s exit code. */
 async function update(v) {
-	if (mode === "upgrade") return background(["upgrade", "--version", v]);
+	if (mode === "upgrade") return os.background(["upgrade", "--version", v]);
 	await installAndRestart(v);
 	return null;
 }
@@ -575,6 +567,7 @@ function checkData(which) {
 	same("the person's rows", got.rows, rows);
 }
 
+/** Its entries, or none when it is not there. */
 const list = (path) => (existsSync(path) ? readdirSync(path) : []);
 
 /**
@@ -596,25 +589,29 @@ function homeLeftovers() {
 
 /** The version each part of the install names. */
 function installed() {
+	const read = (path) => (existsSync(path) ? readFileSync(path, "utf8") : "");
 	const wrapper = (name) =>
-		/\/runtime\/([^/]+)\/bin\//.exec(
-			readFileSync(join(binDir, name), "utf8"),
+		/[\\/]runtime[\\/]([^\\/]+)[\\/]bin[\\/]/.exec(
+			read(join(binDir, os.wrapperFile(name))),
 		)?.[1] ?? "nothing";
 	return {
 		pl: wrapper("pl"),
 		prismalens: wrapper("prismalens"),
 		receipt:
-			/^version=(.*)$/m.exec(
-				readFileSync(join(dataRoot, "receipt"), "utf8"),
-			)?.[1] ?? "nothing",
+			/^version=(.*?)\r?$/m.exec(read(join(dataRoot, "receipt")))?.[1] ??
+			"nothing",
 	};
 }
 
 const installerLeftovers = () => [
-	...list(join(dataRoot, "runtime")).filter((name) => name.endsWith(".new")),
+	...list(join(dataRoot, "runtime")).filter((name) =>
+		/\.new$|\.old-/.test(name),
+	),
 	...list(dataRoot).filter((name) => /\.new$|\.tmp$/.test(name)),
 	...list(binDir).filter((name) => /\.new$|\.tmp$/.test(name)),
-	...list(dirname(dataRoot)).filter((name) => name.endsWith(".lock")),
+	...list(dirname(dataRoot)).filter((name) =>
+		/^prismalens\.(install-)?lock$/.test(name),
+	),
 ];
 
 /** `v` serves this home alone, on a database that is wholly `data`, with nothing half done around it. */
@@ -622,10 +619,10 @@ async function checkRunning(v, data, ms = 90_000) {
 	await answers(v, ms);
 	await until(
 		"only the server is left",
-		() => processes().every(({ command }) => /\0up(\0|$)/.test(command)),
+		() => processes().every(os.isServer),
 		{
-			ms: 60_000,
-			detail: () => JSON.stringify(processes()).replaceAll("\\u0000", " "),
+			ms: 60_000 * os.slow,
+			detail: () => JSON.stringify(processes()),
 		},
 	);
 	same("the version that answers", await instance(), v);
@@ -634,8 +631,8 @@ async function checkRunning(v, data, ms = 90_000) {
 	);
 	same(
 		"the program that holds the lock",
-		readlinkSync(`/proc/${lock.pid}/exe`),
-		join(dataRoot, "runtime", v, "node/bin/node"),
+		os.programOf(lock.pid),
+		join(dataRoot, "runtime", v, os.nodeFile),
 	);
 	same("the lock still says starting", lock.starting, undefined);
 	checkData(data);
@@ -645,27 +642,42 @@ async function checkRunning(v, data, ms = 90_000) {
 
 /** The failed version starts as on that path, refuses, and leaves the old database whole. */
 async function checkRefuses({ refuses, data, recover }) {
-	const started = start();
+	const started = await start();
 	if (started) same(`${refuses}'s exit code`, await started.exit, 1);
-	else
-		await until(
-			`systemd gives up on ${refuses}`,
-			() =>
-				systemctl("show", "-p", "ActiveState", "--value", UNIT).out.trim() ===
-				"failed",
-			{ ms: 180_000 },
-		);
+	else await os.serviceRefuses(refuses);
 	checkData(data);
+	const printed = wayBack(refuses);
+	same(
+		`what ${refuses} says`,
+		printed,
+		`PrismaLens ${refuses} didn't start. Your data is unchanged. To go back to ${OLD}, run: ${recover === "upgrade" ? "pl upgrade" : os.goBackCommand(OLD)}`,
+	);
+	const [advice, command] = /To go back to .*?, run: (.*)$/.exec(printed);
+	if (SERVICE) {
+		const status = os.pl("service", "status").out;
+		check(status.includes(advice), `pl service status: ${status}`);
+	}
+	say(`running what it printed: ${command}`);
 	if (recover === "upgrade") {
-		const again = background(["upgrade", "--version", refuses]);
-		same("pl upgrade's exit code after a rollback", await again.exit, 1);
+		// Its trial failed, so it says so with a 1 even though the old version is back.
+		const again = os.background(command.split(" ").slice(1));
+		same(`${command}'s exit code`, await again.exit, 1);
 		return;
 	}
-	must("sh", [INSTALLER, "--version", OLD, "--no-modify-path"], {
-		PRISMALENS_ALLOW_DOWNGRADE: "1",
-	});
-	if (SERVICE) systemctl("reset-failed", UNIT);
-	start();
+	os.shell(command);
+	await start();
+}
+
+/** The line in which version `v` says how to go back, without the log's own marks. */
+function wayBack(v) {
+	const log = SERVICE ? join(home, "logs/service.log") : outputLog;
+	const line = stripVTControlCharacters(readFileSync(log, "utf8"))
+		.split(/\r?\n/)
+		.findLast((text) => text.includes(`PrismaLens ${v} didn't start`));
+	return line
+		?.slice(line.indexOf("PrismaLens "))
+		.replace(/ \{"[^{]*\}$/, "")
+		.trimEnd();
 }
 
 // --- cases ------------------------------------------------------------------
@@ -673,19 +685,13 @@ async function checkRefuses({ refuses, data, recover }) {
 /** The old version installed, on the home with the made-up rows, and no trace of the case before. */
 async function reset() {
 	await powerOff();
-	for (const path of [home, dataRoot, `${dataRoot}.lock`, traps, temp])
-		rmSync(path, { recursive: true, force: true });
-	for (const name of list(binDir).filter((n) => /^(pl|prismalens)/.test(n)))
-		rmSync(join(binDir, name));
+	faults = [];
+	for (const path of [home, traps, temp])
+		rmSync(path, { recursive: true, force: true, maxRetries: 10 });
 	mkdirSync(traps);
 	mkdirSync(temp);
-	must("cp", ["-a", join(saved, "home"), home]);
-	// The runtime is only ever moved or deleted, so its files can be shared.
-	must("cp", ["-al", join(saved, "install"), dataRoot]);
-	rmSync(join(dataRoot, "receipt"));
-	must("cp", ["-a", join(saved, "install/receipt"), dataRoot]);
-	for (const name of ["pl", "prismalens"])
-		must("cp", ["-a", join(saved, "bin", name), binDir]);
+	os.copy(join(saved, "home"), home);
+	os.restoreInstall(OLD);
 	mkdirSync(join(home, "logs"), { recursive: true });
 	writeFileSync(outputLog, "");
 }
@@ -701,7 +707,11 @@ function judged() {
 	}
 }
 
-const reached = (id) => existsSync(join(traps, `reached.${id}`));
+const reached = (id) => {
+	const unarmed = list(traps).filter((name) => name.startsWith("unarmed."));
+	check(unarmed.length === 0, `a trap could not be set: ${unarmed}`);
+	return existsSync(join(traps, `reached.${id}`));
+};
 
 async function runCase(c) {
 	const to = c.to ?? NEW;
@@ -718,8 +728,9 @@ async function runCase(c) {
 				.join(""),
 		);
 	if (c.traps[0] === "download") writeFileSync(join(traps, "download"), to);
-	start();
+	await start(true);
 	await answers(OLD);
+	const letGo = c.held ? await os.hold(databaseFile) : null;
 	const command = await update(to);
 
 	for (const trap of c.traps)
@@ -728,63 +739,66 @@ async function runCase(c) {
 			const id = typeof trap === "string" ? trap : trap.id;
 			await until(`the update reaches ${id}`, () => reached(id), {
 				ms: 300_000,
-				detail: () => `${list(traps)} ${JSON.stringify(installed())}`,
+				detail: () =>
+					`${list(traps)} ${JSON.stringify(installed())} ${JSON.stringify(processes())}`,
 			});
 		}
 	// The old version answers until it hands over, so an uncut update is over only once it is judged.
 	if (!c.traps.length && !command)
 		await until(`the handoff has judged ${to}`, () => judged() === to);
-	if (c.power) {
+	const last = c.traps.at(-1);
+	const id = last?.id ?? last;
+	if (id && last.action !== "kill") {
+		const line = existsSync(join(traps, `reached.${id}`))
+			? readFileSync(join(traps, `reached.${id}`), "utf8").trim()
+			: "";
+		check(
+			stoppedAt[id](to),
+			`${id} stopped somewhere else: ${line} ${JSON.stringify(installed())} ${list(join(home, "data"))}`,
+		);
+		say(`${c.id}: at ${id}${line && `, ${line}`}`);
+	}
+	if (letGo) {
+		// Nothing can put the file back while it is held; the person closes what holds it.
+		await until("the old version gives up", () => processes().length === 0, {
+			ms: 120_000 * os.slow,
+		});
+		letGo();
+		await start();
+	}
+	if (c.parentDies) {
+		await os.killParent(mode === "upgrade" ? "upgrade" : "up");
+		if (command) await command.exit;
+		if (mode !== "service") await start();
+	} else if (c.power) {
 		await powerOff();
 		rmSync(join(traps, "download"), { force: true });
 		say(`${c.id}: stopped with ${JSON.stringify(installed())}`);
 		if (c.expect.refuses) await checkRefuses(c.expect);
-		else start();
+		else await start();
 		await checkRunning(c.expect.runs ?? OLD, c.expect.data);
 	} else if (command)
 		same("pl upgrade's exit code", await command.exit, c.exit ?? 0);
 
 	// A handoff judges a version that keeps dying only at its own two-minute deadline.
 	await checkRunning(c.expect.runs ?? OLD, c.expect.data, 240_000);
-	if (c.expect.runs === NEW) return;
+	if (c.expect.runs === NEW) return settled();
 	// Nothing left over stops the next try.
 	rmSync(join(traps, "arm"), { force: true });
 	const again = await update(NEW);
 	if (again) same("the second pl upgrade's exit code", await again.exit, 0);
 	await checkRunning(NEW, "new");
 	same("the installer left", installerLeftovers(), []);
+	settled();
 }
 
-function writeShims() {
-	mkdirSync(shims);
-	// The release's own command fetches the installer from the website; this gives it this commit's.
-	writeFileSync(
-		join(shims, "curl"),
-		`#!/bin/sh\nfor url; do :; done\n[ "$url" = https://prismalens.io/install.sh ] && exec /bin/cat '${INSTALLER}'\nexec /usr/bin/curl "$@"\n`,
-		{ mode: 0o755 },
-	);
-	// The installer copies from a file:// base: this one stops partway through the archive.
-	writeFileSync(
-		join(shims, "cp"),
-		`#!/bin/sh\nif [ -f '${traps}/download' ]; then\n\tcase "$1" in *.tar.gz)\n\t\thead -c 20000000 "$1" >"$2"\n\t\techo $$ >'${traps}/reached.download'\n\t\texec sleep 900\n\t\t;;\n\tesac\nfi\nexec /bin/cp "$@"\n`,
-		{ mode: 0o755 },
-	);
+function settled() {
+	check(!faults.length, faults.join("; "));
 }
 
 async function prepare() {
-	must("cc", [
-		"-shared",
-		"-fPIC",
-		"-O2",
-		"-Wall",
-		"-o",
-		library,
-		join(HERE, "crash-trap.c"),
-		"-ldl",
-	]);
 	for (const path of [mirror, traps, temp, saved]) mkdirSync(path);
-	mkdirSync(binDir, { recursive: true });
-	writeShims();
+	os.prepare();
 	const archive = buildArchive(tarball);
 	publishToMirror(mirror, archive, OLD);
 	release(
@@ -801,11 +815,11 @@ INSERT INTO "crash_proof" SELECT i, hex(randomblob(250)) FROM n;
 		`packs: ${OLD}, ${NEW} with one more migration, ${BAD} that can't read its database`,
 	);
 
-	must("sh", [INSTALLER, "--version", OLD, "--no-modify-path"]);
-	const first = background(["up", "--no-open"]);
+	os.install(OLD);
+	const first = os.background(["up", "--no-open"]);
 	await answers(OLD);
-	first.child.kill("SIGTERM");
-	await first.exit;
+	await os.stop(first);
+	rmSync(join(home, "run/prismalens.lock"), { force: true });
 	const project = join(work, "project");
 	mkdirSync(project);
 	database((db) => fillHome(db, project));
@@ -815,29 +829,17 @@ INSERT INTO "crash_proof" SELECT i, hex(randomblob(250)) FROM n;
 		rows.every((of) => of.length > 0),
 		"the made-up home lacks rows to compare",
 	);
-	must("cp", ["-a", home, join(saved, "home")]);
-	must("cp", ["-a", dataRoot, join(saved, "install")]);
-	mkdirSync(join(saved, "bin"));
-	for (const name of ["pl", "prismalens"])
-		must("cp", ["-a", join(binDir, name), join(saved, "bin")]);
+	os.copy(home, join(saved, "home"));
+	os.saveInstall();
 	if (!SERVICE) return;
-	must("systemctl", [
-		"--user",
-		"set-environment",
-		...Object.entries(trapEnv).map(([key, value]) => `${key}=${value}`),
-	]);
-	must(bin, ["service", "install", "--port", String(PORT), "--home", home]);
+	os.installService();
 	await answers(OLD);
+	os.arm();
 }
 
 const refused =
-	disposableUserRefusal({
-		env: process.env,
-		uid: process.getuid?.(),
-		exists: (path) => Boolean(lstatSync(path, { throwIfNoEntry: false })),
-		systemctl: (...args) => systemctl(...args),
-	}) ??
-	[dataRoot, bin, join(binDir, "prismalens")]
+	os.refusal() ??
+	[dataRoot, join(binDir, os.wrapperFile("pl"))]
 		.filter((path) => existsSync(path))
 		.map((path) => `${path} already exists`)[0];
 if (refused) {
@@ -866,6 +868,8 @@ try {
 			results.push([c.id, "OK", took()]);
 			say(`OK   ${c.id} (${took()})`);
 		} catch (error) {
+			if (faults.length && !error.message.includes(faults[0]))
+				error.message += `\n  and ${faults.join("; ")}`;
 			results.push([c.id, "FAIL", error.message.split("\n")[0]]);
 			console.error(`[crash] FAIL ${c.id} (${took()}): ${error.message}`);
 			console.error(
@@ -890,18 +894,8 @@ try {
 	console.error(existsSync(outputLog) ? readFileSync(outputLog, "utf8") : "");
 } finally {
 	await powerOff();
-	if (SERVICE) {
-		if (existsSync(bin)) run(bin, ["service", "uninstall"]);
-		systemctl("unset-environment", ...Object.keys(trapEnv));
-	}
-	for (const path of [
-		dataRoot,
-		`${dataRoot}.lock`,
-		bin,
-		join(binDir, "prismalens"),
-		work,
-	])
-		rmSync(path, { recursive: true, force: true });
+	os.clean();
+	rmSync(work, { recursive: true, force: true, maxRetries: 10 });
 }
 const failures = results.filter(([, state]) => state === "FAIL");
 console.log(
