@@ -340,11 +340,7 @@ export function AppDetailView({
 					<SettingRow label="Name" testId="app-limit-name">
 						<NameField name={app.name} onSave={onName} />
 					</SettingRow>
-					<LimitRows
-						value={limits}
-						onChange={onLimits}
-						list={list}
-					/>
+					<LimitRows value={limits} onChange={onLimits} list={list} />
 				</Pool>
 			</SettingGroup>
 			{activity}

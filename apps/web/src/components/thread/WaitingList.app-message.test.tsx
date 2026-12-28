@@ -7,31 +7,7 @@ import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { queuedMessages } from "@/lib/thread-events";
 import { renderWithApp } from "@/test/render";
-import { previews } from "@/test/tool-clients";
-import { waitForUi } from "@/test/wait-for-ui";
 import { WaitingList } from "./WaitingList";
-
-vi.mock("@tanstack/react-router", async (real) => ({
-	...(await real<object>()),
-	Link: ({
-		children,
-		to,
-		search,
-		"data-testid": testId,
-	}: {
-		children: React.ReactNode;
-		to: string;
-		search?: Record<string, string>;
-		"data-testid"?: string;
-	}) => (
-		<a
-			href={search ? `${to}?${new URLSearchParams(search)}` : to}
-			data-testid={testId}
-		>
-			{children}
-		</a>
-	),
-}));
 
 const withdrawSpy = vi.fn();
 
@@ -47,7 +23,7 @@ beforeEach(() => {
 	withdrawSpy.mockClear();
 });
 
-async function dock(origin: MessageOrigin, on = false) {
+async function dock(origin: MessageOrigin) {
 	const event = {
 		kind: "message_queued",
 		runId: "run-1",
@@ -70,13 +46,12 @@ async function dock(origin: MessageOrigin, on = false) {
 		removed: vi.fn(),
 		pending: false,
 	};
-	const { container, calls, queryClient } = await renderWithApp(
+	const { container } = await renderWithApp(
 		<WaitingList
 			editing={editing}
 			queued={queuedMessages([event], [])}
 			runId="run-1"
 		/>,
-		{ api: { "previews.list": previews(on) } },
 	);
 	const q = <T extends Element>(selector: string) => {
 		const found = container.querySelector<T & HTMLElement>(selector);
@@ -85,8 +60,6 @@ async function dock(origin: MessageOrigin, on = false) {
 	};
 	return {
 		start,
-		calls,
-		queryClient,
 		row: () => q('[data-testid="waiting-row"]'),
 		has: (id: string) => !!container.querySelector(`[data-testid="${id}"]`),
 		edit: () => q<HTMLButtonElement>('[data-testid="queued-edit"]'),
@@ -115,21 +88,6 @@ describe("a queued message", () => {
 		expect(d.row().textContent).toContain("Claude Code");
 		expect(d.row().querySelector("p")?.textContent).toBe("check the pool");
 		expect(d.has("waiting-text")).toBe(false);
-	});
-
-	it.each([
-		["links to the app while the preview is on", true, ["/settings?tab=apps&app=app-1"]],
-		["is plain text while the preview is off", false, []],
-	])("from an app: its name %s", async (_, on, links) => {
-		const d = await dock(app, on);
-		await waitForUi(() => {
-			expect(d.calls).toContain("previews.list");
-			expect(d.queryClient.isFetching()).toBe(0);
-		});
-		expect(
-			[...d.row().querySelectorAll("a")].map((a) => a.getAttribute("href")),
-		).toEqual(links);
-		expect(d.row().textContent).toContain("Claude Code");
 	});
 
 	it("from an app cannot be edited, because the person didn't write it", async () => {

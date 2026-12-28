@@ -2,11 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** Apps outside PrismaLens that a person connected, and the sign-ins that wait for an answer. */
-import type {
-	SignInView,
-	ToolClient,
-	ToolClientList,
-} from "@prismalens/wire";
+import type { SignInView, ToolClient, ToolClientList } from "@prismalens/wire";
 import {
 	useInfiniteQuery,
 	useMutation,

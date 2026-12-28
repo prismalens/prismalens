@@ -29,7 +29,6 @@ export const limits = (
 	...over,
 });
 
-// biome-ignore lint/plugin: a test fixture, not a registry.
 export const client = (over: Partial<ToolClient> = {}): ToolClient => ({
 	id: "app-1",
 	name: "Lab Notebook",
@@ -46,7 +45,6 @@ export const client = (over: Partial<ToolClient> = {}): ToolClient => ({
 	...over,
 });
 
-// biome-ignore lint/plugin: a test fixture, not a registry.
 export const request = (
 	over: Partial<ToolClientRequest> = {},
 ): ToolClientRequest => ({
@@ -83,19 +81,18 @@ export const owner = (is = true) => ({
 	scopes: is ? ["admin:access"] : [],
 });
 
+const connectedApps = (on: boolean): Preview => ({
+	id: "connected-apps",
+	label: "Connected apps",
+	sentence: "Let another app on this computer start threads and read them.",
+	on,
+	problem: null,
+	turnedOff: { says: "Apps are cut off at once.", stopsWork: false },
+	issue: null,
+});
+
 /** The previews answer with Connected apps on, or off. */
-// biome-ignore lint/plugin: a test fixture, not a registry.
-export const previews = (on = true): Preview[] => [
-	{
-		id: "connected-apps",
-		label: "Connected apps",
-		sentence: "Let another app on this computer start threads and read them.",
-		on,
-		problem: null,
-		turnedOff: { says: "Apps are cut off at once.", stopsWork: false },
-		issue: null,
-	},
-];
+export const previews = (on = true): Preview[] => [connectedApps(on)];
 
 /** Every route the screens read; a test overrides what it is about. */
 export const api = (over: ApiMap = {}): ApiMap => ({

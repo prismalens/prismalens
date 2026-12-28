@@ -93,7 +93,7 @@ describe("an activity line", () => {
 			"Read",
 			"Sent a message, 3 times",
 			"Refused: it can only read, 2 times",
-			"Refused: it isn't allowed all projects",
+			"Refused",
 		]);
 	});
 

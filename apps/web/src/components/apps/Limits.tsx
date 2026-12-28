@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** What a connected app may do: read or work, how far without asking, and where. */
-import { ACCESS_LEVELS, type AccessLevel } from "@prismalens/config/harness";
+import { ACCESS_LEVELS, type AccessLevel } from "@prismalens/wire/config/harness";
 import {
 	ACCESS_LEVEL_LABEL,
 	ACCESS_LEVEL_LINE,
@@ -223,10 +223,8 @@ const levelLine = (level: AccessLevel) =>
 		: ACCESS_LEVEL_LINE[level];
 
 /** Every change goes straight on; the caller shows one that failed. */
-const send = (
-	onChange: LimitsProps["onChange"],
-	limits: ToolClientLimits,
-) => void Promise.resolve(onChange(limits)).catch(() => {});
+const send = (onChange: LimitsProps["onChange"], limits: ToolClientLimits) =>
+	void Promise.resolve(onChange(limits)).catch(() => {});
 
 interface LimitsProps {
 	value: ToolClientLimits;
@@ -299,12 +297,7 @@ export function LimitGrid({
 }
 
 /** The same limits as rows, on the app's own page. */
-export function LimitRows({
-	value,
-	onChange,
-	list,
-	disabled,
-}: LimitsProps) {
+export function LimitRows({ value, onChange, list, disabled }: LimitsProps) {
 	return (
 		<>
 			<SettingRow label="Threads" testId="app-limit-threads">

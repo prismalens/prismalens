@@ -2,10 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** The answer to an app that asks to connect: its limits, then Refuse or Allow. */
-import type {
-	ToolClientLimits,
-	ToolClientRequest,
-} from "@prismalens/wire";
+import type { ToolClientLimits, ToolClientRequest } from "@prismalens/wire";
 import { useId, useRef, useState } from "react";
 import { MutationError } from "@/components/shared/MutationError";
 import { Ring } from "@/components/shared/Ring";
