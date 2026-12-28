@@ -25,6 +25,22 @@ const PICKED =
 const FIELD =
 	"input:not([type=hidden], [aria-hidden]), textarea, select, [role=combobox]";
 
+/** Fields read after the dialog opened take focus as they arrive, unless the person moved it. */
+function focusLateField(form: HTMLElement) {
+	let first: Element | null = null;
+	// The dialog focuses its first button right after this returns.
+	queueMicrotask(() => {
+		first = document.activeElement;
+	});
+	const watch = new MutationObserver(() => {
+		const field = form.querySelector<HTMLElement>(FIELD);
+		if (!field) return;
+		watch.disconnect();
+		if (document.activeElement === first) field.focus({ preventScroll: true });
+	});
+	watch.observe(form, { childList: true, subtree: true });
+}
+
 /** A footer action; `false` from it keeps the dialog open (a wizard step, a field to fix). */
 export type FormAction = () => unknown;
 
@@ -182,7 +198,10 @@ export function FormDialog({
 					)?.querySelector<HTMLElement>(
 						`${FIELD}, [data-first-field] [role=radio][data-state=checked]`,
 					);
-					if (!field) return;
+					if (!field) {
+						if (form.current) focusLateField(form.current);
+						return;
+					}
 					e.preventDefault();
 					field.focus({ preventScroll: true });
 				}}

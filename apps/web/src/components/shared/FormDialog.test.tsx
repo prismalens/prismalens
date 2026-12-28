@@ -490,3 +490,54 @@ describe("FormDialog children", () => {
 		expect(discard()).not.toBeNull();
 	});
 });
+
+/** A field that is drawn only once what it needs has been read. */
+function LateHost({ ready }: { ready: Promise<void> }) {
+	const [open, setOpen] = useState(false);
+	const [read, setRead] = useState(false);
+	return (
+		<>
+			<button
+				type="button"
+				data-testid="opener"
+				onClick={() => {
+					setOpen(true);
+					void ready.then(() => setRead(true));
+				}}
+			>
+				Open
+			</button>
+			<FormDialog
+				open={open}
+				onOpenChange={setOpen}
+				title="Share server"
+				submitLabel="Share"
+				onSubmit={async () => {}}
+				testId="f"
+			>
+				{read && <input data-testid="name" />}
+			</FormDialog>
+		</>
+	);
+}
+
+describe("FormDialog with a field read after it opened", () => {
+	it("moves focus to the field when it arrives @behaviour:form-dialog#focus", async () => {
+		const ready = deferred();
+		await open(<LateHost ready={ready.promise} />);
+		expect(byId("name")).toBeNull();
+		await act(async () => ready.resolve());
+		await settle();
+		expect(document.activeElement?.getAttribute("data-testid")).toBe("name");
+	});
+
+	it("leaves focus where the person moved it", async () => {
+		const ready = deferred();
+		await open(<LateHost ready={ready.promise} />);
+		await act(async () => byId("f-cancel")?.focus());
+		await act(async () => closeButton()?.focus());
+		await act(async () => ready.resolve());
+		await settle();
+		expect(document.activeElement).toBe(closeButton());
+	});
+});
