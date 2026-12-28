@@ -1,0 +1,27 @@
+name: Helper check (scratch)
+on:
+  push:
+    branches: ["scratch/web-receipts"]
+permissions:
+  contents: read
+concurrency:
+  group: scratch-web-receipts
+  cancel-in-progress: true
+jobs:
+  features:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/web
+      # The Gherkin journeys: bddgen compiles them, only the journeys project runs them.
+      - run: pnpm test:e2e --project=journeys --workers=2 --reporter=list
+        working-directory: apps/web
