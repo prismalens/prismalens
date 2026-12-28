@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { renderHookWithApp } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import { useThreadLine } from "./use-thread-line";
 
 const row = (id: string) => ({ id });
@@ -24,7 +25,7 @@ it("reads every page of the line, asking again with `after` until none is left",
 			},
 		},
 	});
-	await vi.waitFor(() =>
+	await waitForUi(() =>
 		expect(result.current.data?.messages).toEqual([
 			row("m1"),
 			row("m2"),
