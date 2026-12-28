@@ -184,6 +184,8 @@ test("WEBSHOT schedule removal", async ({ page }) => {
 			await expect(
 				page.getByText("Removed Nightly check", { exact: true }).first(),
 			).toBeVisible();
+		if (stage === "after")
+			await expect.soft(page).not.toHaveURL(new RegExp(id));
 		await page.screenshot({
 			path: `design-shots/undo-schedule-${stage}-${width}-dark.png`,
 			animations: "disabled",

@@ -161,10 +161,9 @@ test("WEBSHOT calm", async ({ page, baseURL, agents }) => {
 				["schedules", "/schedules"],
 				["usage", "/settings?tab=usage"],
 			] as const) {
-				if (name === "projects") {
-					await page.goto(path);
-					await expect(page.getByTestId("projects-page")).toBeVisible({ timeout: 15_000 });
-				} else await visit(page, path);
+				await page.goto(path);
+				const ready = { projects: "projects-page", schedules: "schedule-row" }[name as string] ?? "settings-frame";
+				await expect(page.getByTestId(ready).first()).toBeVisible({ timeout: 15_000 });
 				await shot(name);
 			}
 		}

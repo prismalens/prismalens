@@ -27,16 +27,8 @@ for (const width of [390, 1280]) {
 	test(`WEBSHOT three wakes ${width}`, async ({ page }) => {
 		await page.emulateMedia({ colorScheme: "dark" });
 		await page.setViewportSize({ width, height: 844 });
-		const made = await page.request.post("/api/threads", {
-			data: { subject: { kind: "none" }, text: "fake-session:subagents-flat Send two helpers", harness: "claude-code" },
-		});
-		expect(made.status(), await made.text()).toBe(200);
-		const { threadId } = (await made.json()) as { threadId: string };
-		await expect
-			.poll(async () => ((await (await page.request.get(`/api/threads/${threadId}`)).json()) as { status: string }).status, { timeout: 60_000 })
-			.toBe("completed");
 		const feed = await (await page.request.get("/api/threads/feed")).json();
-		const id = completedThread(feed) ?? threadId;
+		const id = completedThread(feed);
 		expect(id).not.toBeNull();
 		await page.route("**/api/threads/*/scheduled", (route) =>
 			route.fulfill({

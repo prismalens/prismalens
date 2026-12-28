@@ -560,7 +560,7 @@ for (const theme of ["dark", "light"] as const)
 				state = s;
 				await page.goto(`/threads/${ID}?panel=changes`);
 				await expect(page.getByTestId("changes-base")).toHaveText("vs main");
-				await page.waitForTimeout(800);
+				await page.waitForTimeout(4000);
 				await page.screenshot({ path: `${dir}/changes-${s}-${name}.png` });
 				if (s !== "plain") continue;
 				await page.getByTestId("changes-base").click();

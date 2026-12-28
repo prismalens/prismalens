@@ -21,6 +21,7 @@ for (const width of [1280, 390])
 			data: {
 				text: `${unique("Check the build")} fake-session:live-resume`,
 				subject: { kind: "none" },
+				harness: width === 390 ? "opencode" : "claude-code",
 			},
 		});
 		expect(started.status(), await started.text()).toBe(200);
