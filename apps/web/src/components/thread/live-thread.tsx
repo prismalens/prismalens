@@ -29,6 +29,7 @@ import {
 	useThreadRun,
 } from "@/components/thread/useThreadRun";
 import { useOpenThreadAsks } from "@/lib/api/hooks/use-open-thread-asks";
+import { useThreadStatuses } from "@/lib/api/hooks/use-threads-orpc";
 import { formatClock } from "@/lib/format-time";
 import { useHost } from "@/lib/host/session";
 import { type ReadingPlace, threadView } from "@/lib/reading-place";

@@ -139,7 +139,6 @@ describe("a stopped run's end line", () => {
 		],
 	])("names %s, when and after how long", async (_, by, words, linked) => {
 		const [row] = await show([ended(1, by)], {
-			kind: "report",
 			stoppedBy: by,
 			...timed,
 		});
@@ -149,12 +148,12 @@ describe("a stopped run's end line", () => {
 		expect(links(row)).toEqual(linked);
 	});
 
-	// A cancelled run's first stop and a chat turn's stop are drawn by separate paths.
+	// A cancelled run's first stop and a later turn's stop are drawn by separate paths.
 	describe.each([
 		["a cancelled run", "cancelled"],
-		["a chat's turns", "completed"],
+		["a finished thread's turns", "completed"],
 	])("in %s", (_, status) => {
-		const turns = { kind: "chat", status };
+		const turns = { status };
 		const words = (row: HTMLElement | undefined) =>
 			row?.textContent?.split(" at ")[0];
 
@@ -227,7 +226,6 @@ describe("a stopped run's end line", () => {
 		"of a run stopped in the queue names %s from its status",
 		async (_, by, words, linked) => {
 			const rows = await show([said(1)], {
-				kind: "report",
 				stoppedBy: by,
 				completedAt: DONE,
 			});
@@ -249,7 +247,6 @@ describe("a stopped run's end line", () => {
 		"reads %s as a stop by %s, not a failure",
 		async (message, _, by, words) => {
 			const [row] = await show([ended(1, by, message)], {
-				kind: "chat",
 				status: "completed",
 			});
 			expect(row?.textContent).toBe(
@@ -261,7 +258,6 @@ describe("a stopped run's end line", () => {
 
 	it("keeps a real failure marked Failed, with its next step and no author", async () => {
 		const [row] = await show([ended(1, app, "the agent crashed.")], {
-			kind: "chat",
 			status: "failed",
 			stoppedBy: app,
 		});
