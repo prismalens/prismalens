@@ -10,6 +10,7 @@ import { fact } from "@/components/kit/fact";
 import { Status } from "@/components/kit/Status";
 import { primeAside } from "@/components/thread/aside-bus";
 import { docksHere } from "@/components/thread/composer/decided";
+import { useHeldAsk } from "@/components/thread/composer/held-ask";
 import { lazyQuoteIn } from "@/components/thread/composer/QuoteInPart";
 import {
 	openNewThread,
@@ -78,6 +79,9 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 		harnesses.find((h) => h.id === inv?.harness)?.label ?? "The agent";
 	const asks = ctx.asks.filter(docksHere);
 	const answer = useAnswerAsk();
+	// The docked ask on screen: once answered it keeps its place for a moment.
+	const [shownAsk, setShownAsk] = useState<string | null>(null);
+	const held = useHeldAsk(threadId ?? null, asks, shownAsk, ctx.live);
 	// The oldest docked ask, when it is one question that takes typed words: Send answers it.
 	const host = useHost();
 	const typed = [...asks].sort((a, b) =>
@@ -178,13 +182,15 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 					}
 				: null,
 		dock: [
-			asks.length
+			asks.length || held
 				? {
 						id: "ask",
 						order: DOCK_ORDER.ask,
 						node: (
 							<AskDock
 								asks={asks}
+								held={held}
+								onShown={setShownAsk}
 								threadId={threadId}
 								agent={agent}
 								project={project}

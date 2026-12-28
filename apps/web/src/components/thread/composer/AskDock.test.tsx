@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AskDock, DecidedList, decidedForYou } from "./AskDock";
 import { decisionCopy } from "./decided.actions";
+import { DockLeadProvider } from "./dock-lead";
 
 const mockAnswerMutate = vi.fn();
 const mockSecretMutate = vi.fn();
@@ -337,6 +338,83 @@ describe("AskDock (#1024)", () => {
 			);
 		});
 	};
+
+	const boxed = async (empty: boolean, multiSelect = false) => {
+		const ask = baseAsk({
+			askId: "ask-env",
+			questions: [
+				{
+					id: "env",
+					prompt: "Which environment?",
+					multiSelect,
+					allowOther: true,
+					options: [
+						{ id: "dev", label: "Development" },
+						{ id: "prod", label: "Production" },
+					],
+				},
+			],
+		});
+		await act(async () =>
+			root.render(
+				<TooltipProvider>
+					<DockLeadProvider lead="ask" empty={empty} setAskWaiting={() => {}}>
+						<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />
+						<input data-testid="composer-editor" />
+						<input data-testid="another-field" />
+					</DockLeadProvider>
+				</TooltipProvider>,
+			),
+		);
+	};
+	const digit = async (at: string, key: string, more: object = {}) => {
+		const e = new KeyboardEvent("keydown", {
+			key,
+			bubbles: true,
+			cancelable: true,
+			...more,
+		});
+		await act(async () => q(at).dispatchEvent(e));
+		return e.defaultPrevented;
+	};
+
+	it("a shown number key pressed in the empty message box sends that choice at once", async () => {
+		await boxed(true);
+		expect(await digit("composer-editor", "2")).toBe(true);
+		expect(mockAnswerMutate.mock.calls).toEqual([
+			[
+				{
+					id: THREAD,
+					askId: "ask-env",
+					answer: {
+						kind: "question",
+						answers: { env: { options: ["prod"] } },
+					},
+				},
+			],
+		]);
+	});
+
+	it.each([
+		["in a box that holds words", false, "composer-editor", {}],
+		["in another field", true, "another-field", {}],
+		["with Ctrl held", true, "composer-editor", { ctrlKey: true }],
+	])("leaves a digit alone %s", async (_case, empty, at, more) => {
+		await boxed(empty);
+		expect(await digit(at, "1", more)).toBe(false);
+		expect(mockAnswerMutate).not.toHaveBeenCalled();
+	});
+
+	it("where several choices may be picked, the key ticks one and Send beside them sends it", async () => {
+		await boxed(true, true);
+		await digit("composer-editor", "1");
+		expect(mockAnswerMutate).not.toHaveBeenCalled();
+		await act(async () => q("ask-dock-submit").click());
+		expect(mockAnswerMutate.mock.calls[0]?.[0].answer).toEqual({
+			kind: "question",
+			answers: { env: { options: ["dev"] } },
+		});
+	});
 
 	it("a permission offers no Skip and no field for a reason", async () => {
 		await dock(command("ask-1", "2026-11-11T10:00:00.000Z"));

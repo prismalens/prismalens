@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Pressed } from "@/components/kit/Menu";
 import { markLook } from "@/components/kit/marks";
 import { useNow } from "@/hooks/use-now";
@@ -22,12 +22,19 @@ const WordPopover = lazyPart(
 );
 
 /** The phone header's live connection, read from the app's one change stream. */
-export function ConnectionWord() {
+export function ConnectionWord({
+	connected,
+}: {
+	/** What takes the word's place while the link is up and there is nothing to say of it. */
+	connected?: (word: ReactNode) => ReactNode;
+}) {
 	const status = useStreamStatus();
 	const now = useNow(1_000);
 	if (now === null) return <span className="min-w-0 flex-1" />;
 	const online = typeof navigator === "undefined" || navigator.onLine;
-	return <ConnectionWordView word={connectionWord(status, now, online)} />;
+	const word = connectionWord(status, now, online);
+	const view = <ConnectionWordView word={word} />;
+	return word.state === "connected" && connected ? connected(view) : view;
 }
 
 /** The word, and on a tap why and Retry now; the gallery draws it from fixtures. */

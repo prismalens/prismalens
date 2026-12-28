@@ -8,7 +8,12 @@ import type {
 	PendingAsk,
 } from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import {
+	ChevronDown,
+	ChevronLeft,
+	ChevronRight,
+	CircleSlash,
+} from "lucide-react";
 import {
 	type FormEvent,
 	type ReactNode,
@@ -60,9 +65,11 @@ import { cn } from "@/lib/utils";
 import type { AutoDecision } from "./decided";
 import {
 	useAskWaiting,
+	useBoxEmpty,
 	useDeclineWithWords,
 	useDockVariant,
 } from "./dock-lead";
+import { chosenWords, type HeldAsk } from "./held-ask";
 
 export { type AutoDecision, decidedForYou, docksHere } from "./decided";
 
@@ -209,19 +216,54 @@ function waitingWords(list: readonly PendingAsk[]): string {
 	return list.length === 1 ? `1 ${one} waits` : `${list.length} ${one}s wait`;
 }
 
+/** A press or a key that lands as a card takes another's place was meant for the one before. */
+const SWAP_MS = 400;
+
+/** What was chosen, where the answered card's buttons were. */
+function Chosen({ held: { ask, answer } }: { held: HeldAsk }) {
+	const no =
+		answer.kind === "decline" ||
+		(answer.kind === "permission" && answer.decision === "deny");
+	const look =
+		answer.kind === "permission"
+			? markLook("outcome", no ? "denied" : "approved")
+			: no
+				? { icon: CircleSlash, className: "text-text-3" }
+				: markLook("answer", "delivered");
+	return (
+		<p
+			role="status"
+			className="absolute right-0 bottom-0 flex h-7 items-center gap-1.5 bg-surface-2 pl-2 text-body text-text-1 max-md:h-11"
+			data-testid="ask-dock-chosen"
+		>
+			<look.icon
+				aria-hidden
+				className={cn("size-4 shrink-0 stroke-[1.75]", look.className)}
+			/>
+			{chosenWords(ask, answer)}
+		</p>
+	);
+}
+
 /**
  * The agent's open asks, docked at the box (#1024): one card at a time, oldest first,
  * paged "1 of 3". Esc hides the cards and returns to the draft; nothing is answered.
  */
 export function AskDock({
 	asks,
+	held = null,
 	threadId,
 	agent,
 	project = null,
 	focusAskId,
 	ended = false,
 	onHost: onHostFixed,
+	onShown,
 }: {
+	/** The ask on screen, null while folded or answered. */
+	onShown?: (askId: string | null) => void;
+	/** The ask answered last, keeping its place dimmed while none is open. */
+	held?: HeldAsk | null;
 	/** The run is not live: only a PrismaLens tool's ask still takes an answer (#1101 cat 8 item 5). */
 	ended?: boolean;
 	asks: readonly PendingAsk[];
@@ -235,7 +277,9 @@ export function AskDock({
 	/** Fixtures only: whether this browser is the host, in place of asking the API. */
 	onHost?: boolean;
 }) {
-	const list = [...asks].sort((a, b) => a.openedAt.localeCompare(b.openedAt));
+	const list = held
+		? [held.ask]
+		: [...asks].sort((a, b) => a.openedAt.localeCompare(b.openedAt));
 	// The host's own session may answer an ask only it can; any other browser is pointed there.
 	const operator = useOperator();
 	const onHost = onHostFixed ?? operator.managesPairing;
@@ -254,21 +298,45 @@ export function AskDock({
 	// An answered card leaves with its focused button: focus goes to the next card itself, never
 	// its first button, so a second Enter answers nothing; with none left, to the message box.
 	const inside = useRef(false);
-	const shown = hidden ? null : ask?.askId;
+	const shown = hidden ? null : (ask?.askId ?? null);
+	const open = held ? null : shown;
+	const [armed, setArmed] = useState(shown);
+	const ready = armed === shown;
+	useEffect(() => {
+		const t = setTimeout(() => setArmed(shown), SWAP_MS);
+		return () => clearTimeout(t);
+	}, [shown]);
+	const page = (n: number) => {
+		setAt(n);
+		setArmed(list[n]?.askId ?? null);
+	};
+	const tellShown = useRef(onShown);
+	tellShown.current = onShown;
+	useEffect(() => {
+		tellShown.current?.(ready ? open : null);
+	}, [open, ready]);
+	// Words newly typed take the room an answered card keeps.
+	const boxEmpty = useBoxEmpty();
+	const wasEmpty = useRef(boxEmpty);
+	useEffect(() => {
+		if (wasEmpty.current && !boxEmpty) held?.release();
+		wasEmpty.current = boxEmpty;
+	}, [boxEmpty, held]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: it runs as each card leaves.
 	useEffect(
 		() => () => {
 			if (!inside.current || matchMedia("(pointer: coarse)").matches) return;
 			setTimeout(() => {
-				if (document.activeElement !== document.body) return;
+				const now = document.activeElement;
+				if (now !== document.body && !now?.closest("[inert]")) return;
 				document
 					.querySelector<HTMLElement>(
-						'[data-testid="ask-dock"], [data-testid="thread-page"] .ProseMirror[contenteditable="true"]',
+						'[data-testid="ask-dock"]:not([inert]), [data-testid="thread-page"] .ProseMirror[contenteditable="true"]',
 					)
 					?.focus({ preventScroll: true });
 			});
 		},
-		[shown],
+		[open],
 	);
 	if (!ask) return null;
 	const refusal = askRefusal(ask, onHost);
@@ -283,7 +351,7 @@ export function AskDock({
 						size="icon-sm"
 						aria-label="Previous ask"
 						disabled={i === 0}
-						onClick={() => setAt(i - 1)}
+						onClick={() => page(i - 1)}
 					>
 						<ChevronLeft />
 					</Button>
@@ -295,7 +363,7 @@ export function AskDock({
 						size="icon-sm"
 						aria-label="Next ask"
 						disabled={i === list.length - 1}
-						onClick={() => setAt(i + 1)}
+						onClick={() => page(i + 1)}
 					>
 						<ChevronRight />
 					</Button>
@@ -333,11 +401,21 @@ export function AskDock({
 				</Button>
 			</div>
 		);
-	return (
-		// biome-ignore lint/a11y/noStaticElementInteractions: Esc anywhere in the card returns to the draft.
+	const card = (
 		<section
 			aria-label={`${who(ask, agent)} asks`}
-			className="flex flex-col gap-1.5 rounded-control outline-none focus-visible:ring-2 focus-visible:ring-accent max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11 max-md:[&_input]:h-11"
+			inert={!!held}
+			aria-disabled={!ready || undefined}
+			onClickCapture={(e) => {
+				if (ready) return;
+				e.preventDefault();
+				e.stopPropagation();
+			}}
+			className={cn(
+				"flex flex-col gap-1.5 rounded-control outline-none focus-visible:ring-2 focus-visible:ring-accent max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11 max-md:[&_input]:h-11",
+				held &&
+					"opacity-50 transition-opacity [&_[data-ask-answers]]:invisible",
+			)}
 			data-testid="ask-dock"
 			data-kind={ask.kind}
 			data-ask-id={ask.askId}
@@ -394,11 +472,18 @@ export function AskDock({
 						ask={ask}
 						threadId={threadId}
 						project={project}
-						locked={!!refusal}
+						locked={!!refusal || !!held}
+						ready={ready}
 					/>
 				</>
 			)}
 		</section>
+	);
+	return (
+		<div className="relative">
+			{card}
+			{held && <Chosen held={held} />}
+		</div>
 	);
 }
 
@@ -412,11 +497,14 @@ function AskBody({
 	threadId,
 	project,
 	locked = false,
+	ready,
 }: {
 	ask: PendingAsk;
 	threadId: string;
 	project: string | null;
 	locked?: boolean;
+	/** False in the card's first moment in another's place: its keys do nothing yet. */
+	ready: boolean;
 }) {
 	const answer = useAnswerAsk();
 	const secret = useAnswerSecret();
@@ -431,13 +519,22 @@ function AskBody({
 		answer.mutate({ id: threadId, askId: ask.askId, answer: a });
 	let body: ReactNode = null;
 	if (ask.kind === "permission")
-		body = <Approval ask={ask} project={project} busy={busy} onAnswer={send} />;
+		body = (
+			<Approval
+				ask={ask}
+				project={project}
+				busy={busy}
+				ready={ready}
+				onAnswer={send}
+			/>
+		);
 	else if (ask.kind === "question" && ask.questions)
 		body = (
 			<Questions
 				askId={ask.askId}
 				questions={ask.questions}
 				busy={busy}
+				ready={ready}
 				onAnswer={send}
 			/>
 		);
@@ -496,11 +593,13 @@ function Approval({
 	ask,
 	project,
 	busy,
+	ready,
 	onAnswer,
 }: {
 	ask: PendingAsk;
 	project: string | null;
 	busy: boolean;
+	ready: boolean;
 	onAnswer: (a: AskAnswer) => void;
 }) {
 	const plan = ask.permission?.variant === "plan";
@@ -513,7 +612,10 @@ function Approval({
 		words
 			? words(ask.askId)
 			: onAnswer({ kind: "permission", decision: "deny" });
-	useAskKeys(!busy, { approve: () => approve?.(), decline });
+	useAskKeys(!busy, {
+		approve: () => ready && approve?.(),
+		decline: () => ready && decline(),
+	});
 	const covers = alwaysCovers(ask, !!project);
 	const variant = useDockVariant("ask");
 	return (
@@ -553,14 +655,17 @@ function Questions({
 	askId,
 	questions,
 	busy,
+	ready: armed,
 	onAnswer,
 }: {
 	askId: string;
 	questions: AskQuestion[];
 	busy: boolean;
+	ready: boolean;
 	onAnswer: (a: AskAnswer) => void;
 }) {
 	const variant = useDockVariant("ask");
+	const boxEmpty = useBoxEmpty();
 	const [own, setPicks] = useState<Picks>({});
 	// A lone question shares its ticks with the list's rows, so one request never holds two answers.
 	const host = useHost();
@@ -614,12 +719,18 @@ function Questions({
 			(picks[q.id]?.options.length ?? 0) > 0 ||
 			!!picks[q.id]?.other?.trim(),
 	);
-	// Keys 1 to 9 pick the first question's options while focus is not in a text field.
+	// Keys 1 to 9 pick a lone question's options, from the empty message box too: a key on show works
+	// from where the person is. In any other field, or a box with words, a digit is text.
 	useEffect(() => {
 		const q = questions[0];
 		if (!q) return;
 		const onKey = (e: KeyboardEvent) => {
-			if (takesKeys(e.target)) return;
+			if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+			const inBox =
+				!!lone &&
+				boxEmpty &&
+				!!(e.target as Element).closest?.('[data-testid="composer-editor"]');
+			if (takesKeys(e.target) && !inBox) return;
 			// Enter on another thread's row opens that thread.
 			const elsewhere = (e.target as Element).closest?.(
 				"a:not([aria-current]),button,[role=dialog]",
@@ -633,13 +744,14 @@ function Questions({
 				!elsewhere
 			) {
 				e.preventDefault();
-				submit(picks);
+				if (armed && !e.repeat) submit(picks);
 				return;
 			}
 			const n = Number(e.key);
 			const opt = Number.isInteger(n) && n >= 1 ? q.options[n - 1] : undefined;
 			if (!opt || busy) return;
 			e.preventDefault();
+			if (!armed || e.repeat) return;
 			if (single) submit({ [q.id]: { options: [opt.id], other: null } });
 			else toggle(q, opt.id);
 		};

@@ -3,7 +3,7 @@
 
 "use client";
 
-import type { ThreadAsks, ThreadRunQuery } from "@prismalens/wire";
+import type { AskAnswer, ThreadAsks, ThreadRunQuery } from "@prismalens/wire";
 import type { HarnessId } from "@prismalens/wire/config/harness";
 /**
  * Thread hooks using oRPC client
@@ -190,6 +190,7 @@ const ANSWERED_HERE_MS = 60_000;
 export interface AnsweredHere {
 	threadId: string;
 	askId: string;
+	answer: AskAnswer | undefined;
 }
 
 /**
@@ -203,7 +204,9 @@ export function useAnsweredHere(): readonly AnsweredHere[] {
 		select: (m) => ({
 			status: m.state.status,
 			at: m.state.submittedAt,
-			vars: m.state.variables as { id?: string; askId?: string } | undefined,
+			vars: m.state.variables as
+				| { id?: string; askId?: string; answer?: AskAnswer }
+				| undefined,
 		}),
 	});
 	const now = Date.now();
@@ -212,7 +215,7 @@ export function useAnsweredHere(): readonly AnsweredHere[] {
 		m.vars?.id &&
 		m.vars.askId &&
 		now - m.at < ANSWERED_HERE_MS
-			? [{ threadId: m.vars.id, askId: m.vars.askId }]
+			? [{ threadId: m.vars.id, askId: m.vars.askId, answer: m.vars.answer }]
 			: [],
 	);
 	// One array per set of asks, so a list built from it re-sorts only when it changes.
