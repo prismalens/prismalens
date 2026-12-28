@@ -166,10 +166,11 @@ describe("both threads get the event", () => {
 		const { CronService } = await import("../../src/automation/cron/cron.service.js");
 		const cron = pl.resolve(CronService);
 		if (!cron) throw new Error("the app provides no CronService");
-		// A pass already running makes `tick` a no-op, so each look asks for one.
+		// The cron pass writes a wake, the wake pass puts it in line; a pass already running makes `tick` a no-op.
 		await eventually(
 			async () => {
 				await cron.tick();
+				await (await pl.sessions()).process();
 				return (await pl.api<Line>(`${threadPath(t.to)}/line`)).messages.some((m) => m.text.includes(job));
 			},
 			(there) => there,
