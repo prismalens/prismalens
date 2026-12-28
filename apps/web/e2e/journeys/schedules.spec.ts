@@ -186,6 +186,10 @@ test("WEBSHOT schedule removal", async ({ page }) => {
 			).toBeVisible();
 		if (stage === "after")
 			await expect.soft(page).not.toHaveURL(new RegExp(id));
+		if (stage === "after")
+			await expect
+				.soft(page.getByRole("button", { name: "Schedule actions" }))
+				.toHaveCount(0);
 		await page.screenshot({
 			path: `design-shots/undo-schedule-${stage}-${width}-dark.png`,
 			animations: "disabled",
