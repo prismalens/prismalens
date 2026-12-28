@@ -963,10 +963,8 @@ export class ThreadRunsService {
 			OR: texts.map((contains) => ({ event: { contains } })),
 		});
 		const ofKind = {
-			AND: [
-				...(kinds ? [holding(kinds.map((k) => `"kind":"${k}"`))] : []),
-				...(naming ? [holding(naming)] : []),
-			],
+			...(kinds ? holding(kinds.map((k) => `"kind":"${k}"`)) : {}),
+			...(naming ? { AND: [holding(naming)] } : {}),
 		};
 		const rows = await this.prisma.threadEvent.findMany({
 			where: {
