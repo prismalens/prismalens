@@ -387,6 +387,8 @@ export function steps(
 				return [
 					ctl("daemon-reload"),
 					ctl("enable", SYSTEMD_UNIT_NAME),
+					// systemd refuses a unit that failed five times in five minutes, also when a person starts it.
+					{ ...ctl("reset-failed", SYSTEMD_UNIT_NAME), optional: true },
 					ctl("restart", SYSTEMD_UNIT_NAME),
 				];
 			case "stop":

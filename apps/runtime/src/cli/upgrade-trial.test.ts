@@ -30,6 +30,7 @@ import {
 	restoreSnapshot,
 	SNAPSHOT_DIR,
 	settleTrial,
+	finishInstallerSwitch,
 	switchInstallerRuntime,
 	takeSnapshot,
 } from "./upgrade-trial.js";
@@ -547,6 +548,44 @@ describe("switchInstallerRuntime", () => {
 		expect(readOutcome(ws)).toMatchObject(unrestored);
 		expect(read("prismalens.db")).toBe("new-db");
 		expect(existsSync(join(ws, SNAPSHOT_DIR))).toBe(true);
+	});
+});
+
+// The installer's sh wrappers only exist on Linux and macOS (#937).
+describe.skipIf(process.platform === "win32")("finishInstallerSwitch", () => {
+	const names = () => {
+		const version = (file: string) => /0\.5\.[12]/.exec(readFileSync(file, "utf8"))?.[0];
+		return {
+			pl: version(join(ws, "bin", "pl")),
+			prismalens: version(join(ws, "bin", "prismalens")),
+			receipt: version(join(ws, "install", "receipt")),
+		};
+	};
+	function install(pl: string, prismalens: string, receipt: string) {
+		const data = join(ws, "install");
+		mkdirSync(join(ws, "bin"));
+		for (const v of ["0.5.1", "0.5.2"]) {
+			mkdirSync(join(data, "runtime", v, "bin"), { recursive: true });
+			writeFileSync(join(data, "runtime", v, "bin", "pl"), "");
+		}
+		for (const [name, v] of Object.entries({ pl, prismalens }))
+			writeFileSync(join(ws, "bin", name), `#!/bin/sh\nexec "${data}/runtime/${v}/bin/${name}" "$@"\n`);
+		writeFileSync(join(data, "receipt"), `version=${receipt}\nchannel=installer\nbin_dir=${join(ws, "bin")}\n`);
+		return data;
+	}
+
+	it.each([
+		["the receipt", "0.5.2", "0.5.1"],
+		["prismalens and the receipt", "0.5.1", "0.5.1"],
+		["prismalens", "0.5.1", "0.5.2"],
+	])("moves %s to the version pl starts", (_what, prismalens, receipt) => {
+		finishInstallerSwitch({ dataDir: install("0.5.2", prismalens, receipt), version: "0.5.2" });
+		expect(names()).toEqual({ pl: "0.5.2", prismalens: "0.5.2", receipt: "0.5.2" });
+	});
+
+	it("changes nothing for a version that pl doesn't start", () => {
+		finishInstallerSwitch({ dataDir: install("0.5.2", "0.5.1", "0.5.1"), version: "0.5.1" });
+		expect(names()).toEqual({ pl: "0.5.2", prismalens: "0.5.1", receipt: "0.5.1" });
 	});
 });
 

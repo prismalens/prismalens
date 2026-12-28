@@ -138,6 +138,7 @@ async function setup(
 	host: ReturnType<typeof scriptedHost>,
 	opts: {
 		token?: boolean;
+		prStatus?: boolean;
 		otherOpenPr?: boolean;
 		openedHere?: boolean;
 		thread?: Record<string, unknown>;
@@ -174,7 +175,10 @@ async function setup(
 		cronJobs: opts.cronJobs,
 		queueItems: opts.queueItems,
 		treeWaits: opts.treeWaits,
-		settings: [],
+		settings:
+			opts.prStatus === false
+				? [{ key: "threads.context", value: JSON.stringify({ prStatus: false }) }]
+				: [],
 	});
 	const credentials = {
 		remoteCredential: vi.fn(async () => ({
@@ -426,6 +430,19 @@ describe("PullRequestsService.finish: merge on GitHub", () => {
 		await watches.toFinish(RUN, { prId, headSha: SHA, baseRef: "trunk", account: "octocat", method: "squash", action: "merge", confirmKey: KEY });
 		await expect(finish()).resolves.toEqual({ state: "confirmed" });
 		expect(host.puts()).toHaveLength(1);
+	});
+
+	it("with Follow pull requests off, asking to finish an incomplete pull request names it and calls no host", async () => {
+		const host = scriptedHost({ pull: pullAt() });
+		const { svc, saveDetail, prId } = await setup(host, { prStatus: false });
+		saveDetail({ stale: true, complete: false });
+		const watches = new ThreadWatchesService({} as never, svc, {} as never, {} as never, {} as never);
+		await expect(
+			watches.toFinish(RUN, { prId, headSha: SHA, baseRef: "trunk", account: "octocat", method: "squash", action: "merge", confirmKey: KEY }),
+		).resolves.toEqual({
+			action: { kind: "merge", host: "github", number: 14927, repo: "cli/cli" },
+		});
+		expect(host.calls).toEqual([]);
 	});
 
 	it("a signed-out host (no credential) is a denial and sends nothing", async () => {

@@ -216,3 +216,31 @@ describe("20261218120000_pr_keys delivery and link-only hosts", () => {
 		}
 	});
 });
+
+describe("20261218120000_pr_keys on fix reasons it cannot complete", () => {
+	it("leaves an unreadable one, one with a prUrl and one naming no pull request as they were", async () => {
+		const reasons = [
+			"action:fix:not-json",
+			fixReason({ prId: "pr-1", prUrl: LOWER_URL, headSha: HEAD_SHA }),
+			fixReason({ prId: "pr-gone", headSha: HEAD_SHA }),
+		];
+		const after = await migrateWith((db) => {
+			const thread = db.prepare(
+				`INSERT INTO threads (id, updatedAt, triggerReason) VALUES (?, 1, ?)`,
+			);
+			reasons.forEach((reason, i) => thread.run(`fix-${i}`, reason));
+		});
+		try {
+			expect(
+				after
+					.prepare(
+						`SELECT triggerReason FROM threads WHERE id LIKE 'fix-%' ORDER BY id`,
+					)
+					.pluck()
+					.all(),
+			).toEqual(reasons);
+		} finally {
+			after.close();
+		}
+	});
+});

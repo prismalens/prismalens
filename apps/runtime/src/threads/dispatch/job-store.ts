@@ -3,6 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 import * as clock from "../../host/clock.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 
 /**
  * JobStore — the durable claim record behind the in-process dispatch loop
@@ -52,6 +53,8 @@ export interface EnqueueJobInput {
 	kind?: string;
 	/** Not claimed before this. */
 	runAt?: Date;
+	/** A retry or a resume: a Stop asked for the message before it still means this run. */
+	continues?: boolean;
 }
 
 /** A schedule's job: it alone may expire unclaimed, at its `startBy` (#979). */
@@ -191,9 +194,18 @@ export class PrismaJobStore implements JobStore {
 		// An automatic retry goes on with what the run was at; any other start is a message of its own.
 		const again =
 			!!before &&
-			turnIdOf(String(before.payload), threadId) ===
-				turnIdOf(payload, threadId);
-		const root = again ? ((before.root as string | null) ?? null) : null;
+			(input.continues ||
+				turnIdOf(String(before.payload), threadId) ===
+					turnIdOf(payload, threadId));
+		const root = again
+			? rootOf(
+					{
+						payload: String(before.payload),
+						root: (before.root as string | null) ?? null,
+					},
+					threadId,
+				)
+			: null;
 		const { count } = await this.jobs.updateMany({
 			where: {
 				threadId: input.threadId,
@@ -416,7 +428,32 @@ export function rootOf(
 	job: { payload: string; root: string | null } | null | undefined,
 	id: string,
 ): string {
-	return job ? (job.root ?? turnIdOf(job.payload, id)) : "none";
+	return job
+		? (job.root ?? opensWithOf(job.payload) ?? turnIdOf(job.payload, id))
+		: "none";
+}
+
+/** {@link rootOf} for each of these threads that has a job. */
+export async function rootsNow(
+	prisma: Pick<PrismaService, "job">,
+	ids: string[],
+): Promise<Map<string, string>> {
+	if (!ids.length) return new Map();
+	const jobs = await prisma.job.findMany({
+		where: { threadId: { in: ids } },
+		select: { threadId: true, payload: true, root: true },
+	});
+	return new Map(jobs.map((j) => [j.threadId, rootOf(j, j.threadId)]));
+}
+
+/** The queued message a job was started for; null when it starts one itself. */
+export function opensWithOf(payload: string): string | null {
+	try {
+		const { opensWith } = JSON.parse(payload) as { opensWith?: unknown };
+		return typeof opensWith === "string" ? opensWith : null;
+	} catch {
+		return null;
+	}
 }
 
 /** A new turn gets its id here; a continuation's payload already carries its turn's (#1334 L3). */

@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
 	send: vi.fn(),
 	cancel: vi.fn(),
 	stopRequestedAt: null as string | null,
+	rootRequestId: undefined as string | undefined,
 	/** Succeeded mutations by key, as useMutationState reads them. */
 	succeeded: {} as Record<string, number[]>,
 	line: undefined as
@@ -40,6 +41,7 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
 			status: h.status,
 			workspace: null,
 			stopRequestedAt: h.stopRequestedAt,
+			rootRequestId: h.rootRequestId,
 		},
 		isLoading: false,
 		isRefetching: false,
@@ -352,6 +354,24 @@ describe("useThreadRun: what the page lists and says around a turn", () => {
 			false,
 			expect.not.stringMatching(/stop/i),
 		]);
+		await page.done();
+	});
+
+	it("Stop names the message on screen, and the next one does not read as stopping while it is unanswered", async () => {
+		h.cancel.mockReset();
+		h.rootRequestId = "first";
+		const page = await mount("running");
+		await act(async () => captured?.stop());
+		expect(h.cancel.mock.calls.map(([input]) => input)).toEqual([
+			{ id: "inv", rootRequestId: "first" },
+		]);
+		expect(captured?.stopRequested).toBe(true);
+
+		h.rootRequestId = "second";
+		await page.at("running");
+		expect(captured?.stopRequested).toBe(false);
+
+		h.rootRequestId = undefined;
 		await page.done();
 	});
 

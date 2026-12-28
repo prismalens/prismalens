@@ -22,6 +22,8 @@ import {
 import * as clock from "../../host/clock.js";
 import type { Prisma, QueueAttempt, QueueItem } from "../../store/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import { liveChanges } from "../../transport/live/live-changes.js";
+import { opensWithOf } from "../dispatch/job-store.js";
 import type { ItemExtras, ItemOpening } from "./run-queue.js";
 
 export type QueueTx = Prisma.TransactionClient | PrismaService;
@@ -562,7 +564,7 @@ export class ThreadQueue {
 			canProveRead?: boolean;
 		},
 	): Promise<QueueItem | null> {
-		return this.prisma.$transaction(async (tx) => {
+		const item = await this.prisma.$transaction(async (tx) => {
 			const item = await this.next(tx, threadId, { running: at.running });
 			if (!item || at.only?.(item) === false) return null;
 			// With the hand-over, so a stop meant for the turn before never reaches this message.
@@ -572,6 +574,12 @@ export class ThreadQueue {
 				!(await setRoot(tx, item.id, { jobId: at.jobId, claim: at.claim }))
 			)
 				return null;
+			// The line was put in another order since the run was started for its first message.
+			if (!at.running && at.claim) {
+				const job = await tx.job.findUnique({ where: { id: at.jobId } });
+				if (job && opensWithOf(job.payload) !== item.id)
+					await setRoot(tx, item.id, { jobId: at.jobId, claim: at.claim });
+			}
 			if (!(await this.move(tx, item.id, "hand_over"))) return null;
 			await tx.queueAttempt.create({
 				data: {
@@ -585,6 +593,9 @@ export class ThreadQueue {
 			});
 			return item;
 		});
+		// The page's Stop names the message, so it hears of a new one at once.
+		if (item) liveChanges.noteTopic("threadRuns", threadId);
+		return item;
 	}
 
 	/** The run goes on with a message sent into it; not once it was asked to stop. */
@@ -592,7 +603,15 @@ export class ThreadQueue {
 		messageId: string,
 		run: { jobId: string; claim: string },
 	): Promise<void> {
-		await this.prisma.$transaction((tx) => setRoot(tx, messageId, run));
+		const job = await this.prisma.$transaction(
+			async (tx) =>
+				(await setRoot(tx, messageId, run)) &&
+				(await tx.job.findUnique({
+					where: { id: run.jobId },
+					select: { threadId: true },
+				})),
+		);
+		if (job) liveChanges.noteTopic("threadRuns", job.threadId);
 	}
 
 	/** A message that starts its run itself, without waiting: stored so what became of it can be told. */
