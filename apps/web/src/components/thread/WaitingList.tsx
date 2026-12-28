@@ -14,6 +14,8 @@ import { surfaceEntries } from "@/components/kit/registry";
 import { Surface } from "@/components/kit/Surface";
 import { Text } from "@/components/kit/Text";
 import { Hint } from "@/components/shared/Hint";
+import { MutationError } from "@/components/shared/MutationError";
+import { Press } from "@/components/shared/Press";
 import type { MessageEditing } from "@/components/thread/use-message-edit";
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/use-now";
@@ -49,7 +51,7 @@ const ROOM = { page: 3, short: 1 };
 const SWAP_GUARD_MS = 500;
 
 const ICON_BTN =
-	"flex size-7 shrink-0 items-center justify-center rounded-control text-text-3 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-text-3 max-md:size-9";
+	"flex size-7 shrink-0 items-center justify-center rounded-control text-text-3 hover:bg-surface-3 hover:text-text-1 aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-text-3 max-md:size-9";
 
 /** A sender's frame, spaced as the conversation spaces it, so it keeps its height once taken. */
 const FRAMED = "gap-0.5 py-0.5";
@@ -303,11 +305,10 @@ export function WaitingList({
 				))}
 			</ul>
 			{(hidden.length > 0 || canFold) && (
-				<button
-					type="button"
+				<Press
 					aria-expanded={all}
 					onClick={() => setAll((a) => !a)}
-					className="flex min-h-7 max-w-full min-w-0 items-center gap-2 self-end rounded-control px-1 text-meta text-text-3 outline-none hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent max-md:min-h-11"
+					className="flex min-h-7 max-w-full min-w-0 items-center gap-2 self-end rounded-control px-1 text-meta text-text-3 hover:text-text-1 max-md:min-h-11"
 					data-testid="waiting-more"
 				>
 					<ChevronDown
@@ -317,13 +318,9 @@ export function WaitingList({
 					<Text overflow="truncate">
 						{hidden.length ? moreWords(hidden) : "Show fewer"}
 					</Text>
-				</button>
+				</Press>
 			)}
-			{wrong && (
-				<p className="self-end text-meta text-danger" role="alert">
-					{wrong}
-				</p>
-			)}
+			<MutationError error={wrong} className="self-end text-meta" />
 		</li>
 	);
 }
@@ -626,9 +623,9 @@ function WaitingRow({
 											: {})}
 										side="top"
 									>
-										<button type="button" {...press} className={ICON_BTN}>
+										<Press {...press} className={ICON_BTN}>
 											{e.icon && <e.icon className="size-3.5" aria-hidden />}
-										</button>
+										</Press>
 									</Hint>
 								);
 							})}
