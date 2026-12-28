@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 // The Linux browser runners' measured durations and the shadow plan's recall (#1419).
-//   durations <dir>        writes packages/frontend/e2e/durations.json from the json reports under <dir>
+//   durations <dir>        writes apps/web/e2e/durations.json from the json reports under <dir>
 //   fetch                  writes the durations main's latest full run recorded (its `e2e-durations` artifact)
 //   recall <dir> <shadow>  the failed specs under <dir> the shadow plan (JSON) left out, to the job summary
 //   listed <file>          fails when Playwright's --list report holds a test file no area runner (AREA_BINS) runs

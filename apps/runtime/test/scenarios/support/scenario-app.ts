@@ -6,12 +6,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import type { INestApplication } from "@nestjs/common";
-import type {
-	Schedule,
-	ScheduleInput,
-	ScheduleTick,
-} from "@prismalens/contracts";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import type { Schedule, ScheduleInput, ScheduleTick } from "@prismalens/wire";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { installFakeAgent } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
 
 // Set at import, before anything reads the config: a spec that imports app code
@@ -60,16 +56,18 @@ export class ScenarioApp {
 	}
 
 	async boot({ pauseDispatch = false } = {}): Promise<void> {
-		const { getConfig } = await import("@prismalens/config");
+		const { getConfig } = await import("../../../src/host/config/index.js");
 		if (!getConfig().PRISMALENS_DB_URL.includes(DATA_DIR)) {
 			throw new Error(
 				`refusing to boot: the config was read before the scenario workspace was set (${getConfig().PRISMALENS_DB_URL})`,
 			);
 		}
-		const { runMigrations } = await import("@prismalens/database/migrator");
+		const { runMigrations } = await import(
+			"../../../src/store/migrator/index.js"
+		);
 		await runMigrations({ log: () => {} });
 		const { NestFactory } = await import("@nestjs/core");
-		const { AppModule } = await import("../../../src/app.module.js");
+		const { AppModule } = await import("../../../src/bootstrap/app.module.js");
 		const { API_GLOBAL_PREFIX, API_GLOBAL_PREFIX_EXCLUDE, API_ROUTE_OPTIONS } =
 			await import("../../../src/shared/constants/routes.js");
 		const app = await NestFactory.create(AppModule, {
@@ -86,7 +84,7 @@ export class ScenarioApp {
 		app.getHttpServer().keepAliveTimeout = 600_000;
 		if (pauseDispatch) {
 			const { AdmissionService } = await import(
-				"../../../src/core/lifecycle/admission.service.js"
+				"../../../src/bootstrap/lifecycle/admission.service.js"
 			);
 			app.get(AdmissionService).drain();
 		}
@@ -103,7 +101,7 @@ export class ScenarioApp {
 
 	async seedFakeAdapters(): Promise<void> {
 		const { HARNESS_IDS, HARNESS_REGISTRY } = await import(
-			"@prismalens/config/harness"
+			"@prismalens/wire/config/harness"
 		);
 		const { setting } = await this.prisma();
 		const row = await setting.findUnique({ where: { key: "HARNESS" } });
@@ -132,7 +130,7 @@ export class ScenarioApp {
 	async admission() {
 		if (!this.app) throw new Error("PrismaLens is not running");
 		const { AdmissionService } = await import(
-			"../../../src/core/lifecycle/admission.service.js"
+			"../../../src/bootstrap/lifecycle/admission.service.js"
 		);
 		return this.app.get(AdmissionService);
 	}
@@ -146,7 +144,7 @@ export class ScenarioApp {
 	async prisma() {
 		if (!this.app) throw new Error("PrismaLens is not running");
 		const { PrismaService } = await import(
-			"../../../src/core/prisma/prisma.service.js"
+			"../../../src/store/prisma/prisma.service.js"
 		);
 		return this.app.get(PrismaService);
 	}
@@ -155,7 +153,7 @@ export class ScenarioApp {
 	async tick(): Promise<void> {
 		if (!this.app) throw new Error("PrismaLens is not running");
 		const { DispatchService } = await import(
-			"../../../src/infrastructure/dispatch/dispatch.service.js"
+			"../../../src/threads/dispatch/dispatch.service.js"
 		);
 		await this.app.get(DispatchService)["dispatcher"].tick();
 	}
@@ -164,7 +162,7 @@ export class ScenarioApp {
 	async sessions() {
 		if (!this.app) throw new Error("PrismaLens is not running");
 		const { SessionLifecycleService } = await import(
-			"../../../src/modules/wakes/session-lifecycle.service.js"
+			"../../../src/automation/wakes/session-lifecycle.service.js"
 		);
 		return this.app.get(SessionLifecycleService);
 	}
@@ -173,7 +171,7 @@ export class ScenarioApp {
 	async ranSince(startedAt: Date): Promise<void> {
 		if (!this.app) throw new Error("PrismaLens is not running");
 		const { RuntimeLifecycleService } = await import(
-			"../../../src/core/lifecycle/runtime-lifecycle.service.js"
+			"../../../src/bootstrap/lifecycle/runtime-lifecycle.service.js"
 		);
 		Object.assign(this.app.get(RuntimeLifecycleService), { startedAt });
 	}
@@ -313,7 +311,7 @@ export class ScenarioApp {
 	async asks() {
 		if (!this.app) throw new Error("PrismaLens is not running");
 		const { AsksService } = await import(
-			"../../../src/modules/asks/asks.service.js"
+			"../../../src/threads/asks/asks.service.js"
 		);
 		return this.app.get(AsksService);
 	}
@@ -322,7 +320,7 @@ export class ScenarioApp {
 	async gateway() {
 		if (!this.app) throw new Error("PrismaLens is not running");
 		const { GatewayService } = await import(
-			"../../../src/modules/gateway/gateway.service.js"
+			"../../../src/transport/gateway/gateway.service.js"
 		);
 		return this.app.get(GatewayService);
 	}
@@ -370,9 +368,9 @@ export class ScenarioApp {
 
 	private async pair(): Promise<void> {
 		const { createPairingLink, OPERATOR_SCOPES, prismaPairingStore } =
-			await import("@prismalens/auth");
+			await import("../../../src/host/auth/index.js");
 		const { PrismaService } = await import(
-			"../../../src/core/prisma/prisma.service.js"
+			"../../../src/store/prisma/prisma.service.js"
 		);
 		if (!this.app) throw new Error("PrismaLens is not running");
 		const link = await createPairingLink(

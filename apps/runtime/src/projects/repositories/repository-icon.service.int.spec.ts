@@ -5,9 +5,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
-import type { ImagesService } from "../images/images.service.js";
-import type { GitCredentialService } from "../integrations/git-credential.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { ImagesService } from "../../threads/images/images.service.js";
+import type { GitCredentialService } from "../../integrations/api/git-credential.service.js";
 import { RepositoriesController } from "./repositories.controller.js";
 import type { RepositoriesService } from "./repositories.service.js";
 import { RepositoryIconService } from "./repository-icon.service.js";
@@ -200,7 +200,7 @@ describe("lookups that find nothing", () => {
 
 	it("reads a remote project's icon from its mirror", async () => {
 		const { execFileSync } = await import("node:child_process");
-		const { mirrorPathFor } = await import("../../core/harness/repo-source.service.js");
+		const { mirrorPathFor } = await import("../../agents/harness/repo-source.service.js");
 		const url = "https://github.com/acme/app.git";
 		const work = join(root, "work");
 		mkdirSync(work);

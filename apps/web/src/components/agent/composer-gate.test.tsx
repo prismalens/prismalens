@@ -6,7 +6,7 @@
  * The three composers share one gate: a signed-out or unchecked provider login
  * warns and still sends, as the server starts that run; a failed check blocks.
  */
-import type { HarnessStatus } from "@prismalens/contracts";
+import type { HarnessStatus } from "@prismalens/wire";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ReopenRefusalKind, RunFailure } from "@prismalens/contracts";
+import type { ReopenRefusalKind, RunFailure } from "@prismalens/wire";
 import { classifyFailure, errorFacts } from "../run/provider-failure.js";
 import { AcpRpcError } from "./acp-client.js";
 

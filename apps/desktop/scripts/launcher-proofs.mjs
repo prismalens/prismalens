@@ -26,7 +26,7 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { readWorkspaceLockState } from "@prismalens/config";
+import { readWorkspaceLockState } from "prismalens/host/config";
 import { startBackend, stopBackend, waitForHealth } from "../dist/backend.js";
 import {
 	appendTail,

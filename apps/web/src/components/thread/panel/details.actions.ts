@@ -8,7 +8,7 @@ import {
 	type PrHost,
 	prHostTerms,
 	prLabel,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import {
 	ArchiveRestore,
 	ArrowUpFromLine,

@@ -2,12 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { defaultSpec } from "@prismalens/contracts";
-import type { PrSubscriptionsService } from "../../src/modules/threads/pr-subscriptions/pr-subscriptions.service.js";
-import type { PullRequestsService } from "../../src/modules/threads/pull-requests.service.js";
-import type { SessionLifecycleService } from "../../src/modules/wakes/session-lifecycle.service.js";
+import { defaultSpec } from "@prismalens/wire";
+import type { PrSubscriptionsService } from "../../src/threads/pr-subscriptions/pr-subscriptions.service.js";
+import type { PullRequestsService } from "../../src/threads/pull-requests.service.js";
+import type { SessionLifecycleService } from "../../src/automation/wakes/session-lifecycle.service.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 vi.setConfig({ testTimeout: 32_000 }); // slowest test 10431 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -125,10 +125,10 @@ afterAll(async () => {
 describe("PR status delivery across restart scenario (#1024 surface F)", () => {
 	it("a fake git host fixture serves a PR; a failing check is delivered once; restart; a new comment is delivered once and the check line is not repeated", async () => {
 		const { PrSubscriptionsService } = await import(
-			"../../src/modules/threads/pr-subscriptions/pr-subscriptions.service.js"
+			"../../src/threads/pr-subscriptions/pr-subscriptions.service.js"
 		);
-		const { PullRequestsService } = await import("../../src/modules/threads/pull-requests.service.js");
-		const { SessionLifecycleService } = await import("../../src/modules/wakes/session-lifecycle.service.js");
+		const { PullRequestsService } = await import("../../src/threads/pull-requests.service.js");
+		const { SessionLifecycleService } = await import("../../src/automation/wakes/session-lifecycle.service.js");
 
 		const prisma = await pl.prisma();
 		const now = new Date();

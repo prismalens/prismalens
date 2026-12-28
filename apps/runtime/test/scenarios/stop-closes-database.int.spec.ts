@@ -4,10 +4,10 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { CanonicalEvent } from "@prismalens/contracts";
+import type { CanonicalEvent } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 vi.setConfig({ testTimeout: 33_000 }); // slowest test 10684 ms on CI Linux; 3x, rounded up to the second, at least 5 s (#1154)
 

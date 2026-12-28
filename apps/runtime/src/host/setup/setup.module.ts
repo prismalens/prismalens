@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { forwardRef, Module } from "@nestjs/common";
-import { HarnessModule } from "../harness/harness.module.js";
-import { PrismaModule } from "../prisma/prisma.module.js";
+import { HarnessModule } from "../../agents/harness/harness.module.js";
+import { PrismaModule } from "../../store/prisma/prisma.module.js";
 import { SetupController } from "./setup.controller.js";
 
 @Module({

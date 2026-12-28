@@ -3,7 +3,7 @@
 
 import type { Request } from "express";
 import { describe, expect, it } from "vitest";
-import { deviceCookieName } from "@prismalens/auth";
+import { deviceCookieName } from "../auth/index.js";
 import {
 	clearDeviceCookieHeader,
 	deviceCookieHeader,

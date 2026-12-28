@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { now } from "../../core/clock.js";
+import { now } from "../../host/clock.js";
 
 /** At most `max` in any one minute, counted from the first. */
 export class MinuteLimit {

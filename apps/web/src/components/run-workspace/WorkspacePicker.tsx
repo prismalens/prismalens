@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { RunBase, WorkIn } from "@prismalens/contracts";
+import type { RunBase, WorkIn } from "@prismalens/wire";
 import { Folder, FolderGit, FolderGit2 } from "lucide-react";
 import { Picker, type PickerOption } from "@/components/kit/Picker";
 

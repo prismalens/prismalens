@@ -9,8 +9,8 @@ import {
 	type ReferenceKind,
 	type ReferenceRef,
 	type ReferenceSnapshot,
-} from "@prismalens/contracts";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "@prismalens/wire";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { FileLister } from "./file-list.js";
 import { matchTier } from "./ranking.js";
 import type {

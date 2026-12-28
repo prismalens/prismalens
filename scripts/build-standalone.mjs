@@ -20,7 +20,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveWindowsPowerShell } from "../packages/@prismalens/config/src/utils/windows-powershell.ts";
+import { resolveWindowsPowerShell } from "../apps/runtime/src/host/config/utils/windows-powershell.ts";
 import { archiveRoot } from "./install/package-manifests.mjs";
 import { installApp } from "./lib/app-lock.mjs";
 import {
@@ -72,12 +72,12 @@ function resolveTarball(argTarball) {
 		}
 		return abs;
 	}
-	const tarballTxt = join(REPO_ROOT, "packages/cli/dist-pack/tarball.txt");
+	const tarballTxt = join(REPO_ROOT, "apps/runtime/dist-pack/tarball.txt");
 	if (existsSync(tarballTxt)) {
 		const p = readFileSync(tarballTxt, "utf8").trim();
 		if (existsSync(p)) return p;
 	}
-	const distPack = join(REPO_ROOT, "packages/cli/dist-pack");
+	const distPack = join(REPO_ROOT, "apps/runtime/dist-pack");
 	if (existsSync(distPack)) {
 		const f = readdirSync(distPack).find((e) => e.endsWith(".tgz"));
 		if (f) return join(distPack, f);
@@ -485,11 +485,9 @@ async function main() {
 			throw new Error(`npm left packages empty: ${hollow.join(", ")}`);
 		}
 		const appModules = join(appDir, "node_modules");
-		addLicences(
-			appModules,
-			join(REPO_ROOT, "packages", "desktop", "licences"),
-			{ skipAbsent: oldRelease },
-		);
+		addLicences(appModules, join(REPO_ROOT, "apps", "desktop", "licences"), {
+			skipAbsent: oldRelease,
+		});
 		const pruned = prune(appModules);
 		if (!oldRelease) {
 			const omitted = pruneStandaloneRxjs(appModules);

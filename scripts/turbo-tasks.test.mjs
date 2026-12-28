@@ -6,12 +6,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-// Its tests run the api's seed scripts, which import @prismalens/database from its dist: beside its own build that file can be missing.
-test("the database's tests start after its own build", () => {
+// Its tests run the api's seed scripts, which import the runtime from its dist: beside its own build that file can be missing.
+test("the runtime's tests start after its own build", () => {
 	const { tasks } = JSON.parse(
 		readFileSync(new URL("../turbo.json", import.meta.url), "utf8"),
 	);
-	assert.deepEqual(tasks["@prismalens/database#test"].dependsOn, [
+	assert.deepEqual(tasks["prismalens#test"].dependsOn, [
 		"build",
 		"^build",
 		"db:generate",

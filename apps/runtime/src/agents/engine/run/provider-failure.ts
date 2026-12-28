@@ -7,7 +7,7 @@ import {
 	PROVIDER_RETRY_ATTEMPTS,
 	type ProviderErrorFacts,
 	type RunFailure,
-} from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
 import { isUsageLimitError, retryInMs, SHORT_RETRY_MS } from "./usage-limit.js";
 
 /** A wait up to this long is sat out inside the turn; a longer one ends it and a wake takes over (#1101). */

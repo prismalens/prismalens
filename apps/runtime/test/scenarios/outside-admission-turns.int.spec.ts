@@ -14,12 +14,12 @@ import {
 	sendAs,
 	startAs,
 	threadOf,
-} from "../../src/modules/tool-clients/__fixtures__/admission.js";
-import { prisma } from "../../src/modules/tool-clients/__fixtures__/outside-apps.js";
+} from "../../src/transport/tool-clients/__fixtures__/admission.js";
+import { prisma } from "../../src/transport/tool-clients/__fixtures__/outside-apps.js";
 import {
 	closeOwnerApp,
 	pl,
-} from "../../src/modules/tool-clients/__fixtures__/owner.js";
+} from "../../src/transport/tool-clients/__fixtures__/owner.js";
 import {
 	bootWithAgent,
 	completed,

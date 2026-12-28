@@ -33,24 +33,24 @@ function syncFacts(pkg, patch, files = [{ filename: "src/agent.ts", patch }]) {
 				join(box, "scripts", file),
 			);
 		put(
-			"packages/@prismalens/providers/src/agent/opencode/pin.json",
+			"packages/wire/src/providers/agent/opencode/pin.json",
 			JSON.stringify({
 				cli: { package: pkg, version: "2.0.0", channel: "npm" },
 			}),
 		);
 		put(
-			"packages/@prismalens/agent-adapters/package.json",
+			"packages/agent-adapters/package.json",
 			JSON.stringify({ devDependencies: {} }),
 		);
 		put(
-			"packages/@prismalens/config/dist/providers/harness.js",
+			"packages/wire/dist/config/providers/harness.js",
 			`export const HARNESS_REGISTRY = { opencode: { id: "opencode", channel: { npm: ${JSON.stringify(pkg)} }, facts: { rewindVia: { value: { nested: true }, via: "source", verifiedAt: { cli: "1.0.0", adapter: null }, where: "source.ts" } } } };
 export const staleFacts = (facts, at) => Object.entries(facts).filter(([, f]) => f.verifiedAt.cli !== at.cli).map(([n, f]) => \`\${n} (\${f.via}, checked on cli \${f.verifiedAt.cli})\`);`,
 		);
 		const original =
 			'export const facts = { rewindVia: { value: { nested: true }, via: "source", verifiedAt: { cli: "1.0.0", adapter: null } } };\n';
 		const factFile = put(
-			"packages/@prismalens/agent-host/src/registry/agents/opencode.ts",
+			"packages/agent-host/src/registry/agents/opencode.ts",
 			original,
 		);
 		const moved = put(

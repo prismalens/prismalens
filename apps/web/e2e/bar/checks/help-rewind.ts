@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Page } from "@playwright/test";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import {
 	setFakeAgentVersion,
 	setFakeCapability,

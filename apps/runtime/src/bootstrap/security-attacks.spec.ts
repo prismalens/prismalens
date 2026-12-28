@@ -6,8 +6,8 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { agentUrl } from "./modules/browser/browser-host.service.js";
-import { existingInsideRoot } from "./modules/run-workspaces/editors.js";
+import { agentUrl } from "../host/browser/browser-host.service.js";
+import { existingInsideRoot } from "../projects/run-workspaces/editors.js";
 describe("attack: agent browser opens a local file or loopback address", () => {
 	it.each(["file:///etc/passwd", "file:///C:/Windows/win.ini", "FILE:///x"])(
 		"refuses %s",

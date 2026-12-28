@@ -14,8 +14,11 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { DESKTOP_BROWSER, resolveWindowsPowerShell } from "@prismalens/config";
 import { app, BrowserWindow, webContents } from "electron";
+import {
+	DESKTOP_BROWSER,
+	resolveWindowsPowerShell,
+} from "prismalens/host/config";
 import {
 	attachBrowser,
 	guardAppWindow,
@@ -154,7 +157,7 @@ async function main() {
 	const app$ = (code) => win.webContents.executeJavaScript(code);
 
 	const { DesktopBrowser } = await import(
-		"../../api/dist/src/modules/browser/desktop-browser.js"
+		"../../runtime/dist/src/host/browser/desktop-browser.js"
 	);
 	let hear = () => {};
 	const backend = Object.assign(new EventEmitter(), {

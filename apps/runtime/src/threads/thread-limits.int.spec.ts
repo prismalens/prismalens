@@ -3,15 +3,15 @@
 
 /** The lifted thread limits, through the routes and the agent's own tools (#1334 L10). */
 import { randomUUID } from "node:crypto";
-import { CRON_LIMIT_DEFAULTS } from "@prismalens/contracts";
+import { CRON_LIMIT_DEFAULTS } from "@prismalens/wire";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
-import { runDirFor } from "../../infrastructure/dispatch/thread-run.js";
-import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
-import { UsageService } from "../usage/usage.service.js";
+import { eventually, ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
+import { runDirFor } from "./dispatch/thread-run.js";
+import { ThreadRunsService } from "./runs/thread-runs.service.js";
+import { UsageService } from "../agents/usage/usage.service.js";
 import { lastPersonMessageAt } from "./person-clock.js";
 import { ThreadWatchesService } from "./thread-watches.service.js";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 vi.setConfig({ testTimeout: 15_000 }); // 3x the slowest, at least 5 s (#1154)
 

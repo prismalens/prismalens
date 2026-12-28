@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { authorOf, type CanonicalEvent, eachPart } from "@prismalens/contracts";
+import { authorOf, type CanonicalEvent, eachPart } from "@prismalens/wire";
 import { useQuery } from "@tanstack/react-query";
 import { History, TriangleAlert, Undo2 } from "lucide-react";
 import {

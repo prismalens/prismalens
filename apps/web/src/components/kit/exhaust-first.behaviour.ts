@@ -8,7 +8,7 @@ export const exhaustFirst = define.behaviour({
 	class: "intent",
 	label: "Try available sign-ins before asking for write access",
 	owner: {
-		module: "../api/src/modules/integrations/git-credential.service.ts",
+		module: "../runtime/src/integrations/api/git-credential.service.ts",
 		export: "GitCredentialService",
 	},
 	standard: ["scripts/git-actions-guards.test.mjs"],

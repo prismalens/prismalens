@@ -19,7 +19,7 @@ const SDK = "@anthropic-ai/claude-agent-sdk";
 const ADAPTER = /^@agentclientprotocol\/.+-acp$/;
 const PKG = join(
 	dirname(fileURLToPath(import.meta.url)),
-	"../packages/@prismalens/agent-adapters/package.json",
+	"../packages/agent-adapters/package.json",
 );
 
 /** The SDK version every adapter that declares one agrees on, or null when none does. */

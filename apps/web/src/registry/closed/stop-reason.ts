@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { STOP_REASONS, type ThreadStopReason } from "@prismalens/contracts";
-import { defineClosed } from "@prismalens/registry";
+import { STOP_REASONS, type ThreadStopReason } from "@prismalens/wire";
+import { defineClosed } from "@prismalens/wire/registry";
 
 /**
  * Why a started thread stopped, from the contracts (#1125). The ids are listed so

@@ -9,7 +9,7 @@ import {
 	type AgentCompat,
 	bundledAgentCompat,
 	ratePair,
-} from "@prismalens/config/agent-compat";
+} from "@prismalens/wire/config/agent-compat";
 import {
 	type AccountStop,
 	accountStopFor,
@@ -19,7 +19,12 @@ import {
 	harnessAuthPath,
 	isSafeGatewayUrl,
 	providerSignIn,
-} from "@prismalens/config/harness";
+} from "@prismalens/wire/config/harness";
+import {
+	ACP_REFUSAL,
+	type AgentReadiness,
+	type HarnessStatus,
+} from "@prismalens/wire/schemas";
 import {
 	type HarnessLaunch,
 	harnessLaunch,
@@ -28,13 +33,8 @@ import {
 	launchProbeOf,
 	resolveOnPath,
 	selectedCopy,
-} from "@prismalens/config/harness-selection";
-import {
-	ACP_REFUSAL,
-	type AgentReadiness,
-	type HarnessStatus,
-} from "@prismalens/contracts/schemas";
-import { prismalensLaunchPolicy } from "@prismalens/engine";
+} from "../../host/config/harness-selection.js";
+import { prismalensLaunchPolicy } from "../engine/index.js";
 import type { ResolvedInstance } from "./agent-instance.service.js";
 import type { HarnessSettings as RuntimeSettings } from "./harness.service.js";
 

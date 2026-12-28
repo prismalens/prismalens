@@ -4,12 +4,12 @@
 import { randomUUID } from "node:crypto";
 import type {
 	CanonicalEvent,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { type AppClock, installAppClock } from "./support/app-clock.js";
 import { ScenarioApp } from "./support/scenario-app.js";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 vi.setConfig({ testTimeout: 20_000 }); // slowest test 6666 ms; 3x, rounded up to the second, at least 5 s (#1154)
 

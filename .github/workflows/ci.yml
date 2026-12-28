@@ -197,7 +197,7 @@ jobs:
 
       - name: Resolve the Playwright version
         id: playwright
-        working-directory: packages/frontend
+        working-directory: apps/web
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
 
       # One download per Playwright version; the browser jobs only restore it. `lookup-only` skips the
@@ -317,7 +317,17 @@ jobs:
           if [ "$PACKAGES" = "false" ]; then
             echo "the plan's units are the affected packages, and none but the api is one"; exit 0
           fi
-          node scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter='!@prismalens/api' $AFFECTED
+          node scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter='!prismalens' $AFFECTED
+
+      # tools/registry is not a workspace package, so turbo never reaches its tests.
+      - name: Test the registry kernel
+        if: matrix.part == 'packages'
+        run: pnpm test:registry
+
+      # The runtime's one node:test file; its `test` script runs it, the shards call vitest alone.
+      - name: Test the refusal gate
+        if: matrix.part == 'packages' && needs.changes.outputs.api != 'false'
+        run: node --test apps/runtime/scripts/engine/refusal-gate-check.test.mjs
 
       - name: Test the api's shard
         if: matrix.part != 'packages'
@@ -331,8 +341,8 @@ jobs:
           if [ "$API" = "false" ]; then
             echo "the plan's units are the affected packages, and the api is not one"; exit 0
           fi
-          pnpm turbo run build --filter=@prismalens/api...
-          cd packages/api
+          pnpm turbo run build --filter=prismalens...
+          cd apps/runtime
           set -o pipefail
           pnpm exec vitest run --coverage $SELECT --outputFile.blob=".vitest/blob/$PART.json" \
             --reporter=default --reporter=blob --reporter=../../scripts/lib/timeout-budget-reporter.mjs 2>&1 | tee unit-output.log
@@ -341,14 +351,14 @@ jobs:
       - name: The api shard's warnings
         if: ${{ !cancelled() && matrix.part != 'packages' }}
         run: |
-          if [ ! -f packages/api/unit-output.log ]; then echo "the api's shard did not run"; exit 0; fi
-          node scripts/warnings-gate.mjs unit --log packages/api/unit-output.log
+          if [ ! -f apps/runtime/unit-output.log ]; then echo "the api's shard did not run"; exit 0; fi
+          node scripts/warnings-gate.mjs unit --log apps/runtime/unit-output.log
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.part != 'packages' && needs.changes.outputs.draft != 'true'
         with:
           name: api-blob-${{ matrix.part }}
-          path: packages/api/.vitest/blob/
+          path: apps/runtime/.vitest/blob/
           include-hidden-files: true
           retention-days: 1
 
@@ -393,16 +403,16 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
 
-      - run: pnpm turbo run build --filter=@prismalens/api...
+      - run: pnpm turbo run build --filter=prismalens...
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: api-blob-*
-          path: packages/api/.vitest/blob
+          path: apps/runtime/.vitest/blob
           merge-multiple: true
 
       - name: Merge the shards and check the floors
-        working-directory: packages/api
+        working-directory: apps/runtime
         run: pnpm exec vitest run --merge-reports --coverage
 
       - name: Changed-line coverage
@@ -448,7 +458,7 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
 
-      - run: pnpm turbo run build --filter=@prismalens/api...
+      - run: pnpm turbo run build --filter=prismalens...
 
       # A third-party feed can fail an Ubuntu-only install. The runner's Ubuntu mirror
       # can also omit universe, so keep the archive fallback local to this step.
@@ -472,18 +482,20 @@ jobs:
 
       # Outside turbo, so no cached result of the real-clock run stands in for this one.
       - name: Test
-        working-directory: packages/api
+        working-directory: apps/runtime
         env:
           FAKETIME: "+40d"
           FAKETIME_DONT_FAKE_MONOTONIC: "1"
           SELECT: ${{ matrix.vitest }}
         # A real browser has no coherent clock here: faked, it takes over 20 s to start; exempted
         # (FAKETIME_SKIP_CMDS), it disagrees with the api and the scenario hangs. Every spec that
-        # launches one has "browser" in its name and runs on the real clock only.
+        # launches one has "browser" in its name and runs on the real clock only. So do the unit
+        # project and the logger: they read real files' times and wait on worker threads.
         run: >-
           LD_PRELOAD="$(dpkg -L libfaketime | grep 'libfaketime.so.1$')"
-          pnpm exec vitest run $SELECT --exclude 'test/scenarios/*browser*.int.spec.ts'
-          --exclude 'src/modules/browser/*.int.spec.ts'
+          pnpm exec vitest run $SELECT --exclude 'src/host/logger/**' --project small --project medium
+          --exclude 'test/scenarios/*browser*.int.spec.ts'
+          --exclude 'src/host/browser/*.int.spec.ts'
 
   # Packed-artifact smoke (work-005 R0.d): pack the single published tarball
   # (prismalens — the @prismalens/* closure is bundled into it, issue #193) and
@@ -522,7 +534,7 @@ jobs:
       - name: Agent adapters tarball
         run: |
           pnpm --filter @prismalens/agent-adapters build
-          node --test packages/@prismalens/agent-adapters/scripts/{pack,bundle,release}.test.mjs
+          node --test packages/agent-adapters/scripts/{pack,bundle,release}.test.mjs
 
       - name: Pack tarball
         # `pnpm pack` cannot produce this artifact: it carries the first-party closure
@@ -537,9 +549,9 @@ jobs:
       # (#906); a second pack must give the same bytes; publint reads the packed manifests.
       - name: Gate the packed tarballs
         run: |
-          node packages/@prismalens/agent-adapters/scripts/pack.mjs
+          node packages/agent-adapters/scripts/pack.mjs
           node scripts/pack-launcher.mjs --out /tmp/launcher
-          node scripts/check-artifact.mjs /tmp/tarballs/prismalens-*.tgz /tmp/launcher/prismalens-*.tgz packages/@prismalens/agent-adapters/dist-pack/prismalens-agent-adapters-*.tgz
+          node scripts/check-artifact.mjs /tmp/tarballs/prismalens-*.tgz /tmp/launcher/prismalens-*.tgz packages/agent-adapters/dist-pack/prismalens-agent-adapters-*.tgz
           node scripts/pack-cli.mjs --skip-build --out /tmp/tarballs-2
           cmp /tmp/tarballs/prismalens-*.tgz /tmp/tarballs-2/prismalens-*.tgz
           pnpm publint:packed
@@ -559,7 +571,7 @@ jobs:
       fail-fast: false
       matrix:
         # node:22 is gone: the published package declares `engines.node` (>=24.15.0)
-        # because @prismalens/api and @prismalens/database (both now INSIDE the
+        # because the runtime and the Prisma client (both INSIDE the
         # tarball) require it. `npm install --engine-strict` would refuse on 22,
         # which is the intended behaviour, not a cell worth running.
         image: ["node:24-slim"]
@@ -736,7 +748,7 @@ jobs:
       # (`ui:check:static`), the gate on the lines a PR adds against its own base.
       - name: Static UI checks
         if: github.event_name == 'pull_request'
-        run: bash packages/frontend/scripts/ui-gates.sh "origin/${{ github.base_ref }}"
+        run: bash apps/web/scripts/ui-gates.sh "origin/${{ github.base_ref }}"
 
       - name: Restore the 0.5.11 home fixture
         id: legacy-home
@@ -756,7 +768,7 @@ jobs:
       # Script tests also read the built compatibility schema.
       - name: Agent facts name their pins
         run: |
-          pnpm --filter "@prismalens/config..." build
+          pnpm turbo run build --filter=prismalens...
           node scripts/agent-facts.mjs check
 
       # Short: Chrome's SingletonSocket under the run root's temp must fit a 108-byte Unix socket path.
@@ -806,11 +818,11 @@ jobs:
       - name: Specs this PR changes
         id: specs
         run: |
-          changed=$(git diff --name-only --diff-filter=d HEAD^1 -- packages/frontend/e2e)
+          changed=$(git diff --name-only --diff-filter=d HEAD^1 -- apps/web/e2e)
           if printf '%s\n' "$changed" | grep -v '\.spec\.ts$' | grep -q .; then
             select="--only-changed=HEAD^1"
           else
-            select=$(printf '%s\n' "$changed" | sed -n 's#^packages/frontend/##p' | tr '\n' ' ' | sed 's/ $//')
+            select=$(printf '%s\n' "$changed" | sed -n 's#^apps/web/##p' | tr '\n' ' ' | sed 's/ $//')
           fi
           echo "count=$(printf '%s' "$changed" | grep -c . || true)" >> "$GITHUB_OUTPUT"
           echo "select=$select" >> "$GITHUB_OUTPUT"

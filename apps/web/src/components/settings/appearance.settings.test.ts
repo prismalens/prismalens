@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { PERSON_SETTING_KEYS } from "@prismalens/contracts";
+import { PERSON_SETTING_KEYS } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import { allSettings } from "@/components/kit/registry";
 import { PANEL_WIDTH_KEY } from "@/lib/person-settings";

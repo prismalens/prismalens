@@ -6,9 +6,9 @@ import type {
 	ReferenceRef,
 	ReferenceSnapshot,
 	WorkItem,
-} from "@prismalens/contracts";
-import { failureReason } from "../integrations/source-query.js";
-import { parsePrUrl } from "../threads/pr-url.js";
+} from "@prismalens/wire";
+import { failureReason } from "../../integrations/api/source-query.js";
+import { parsePrUrl } from "../pr-url.js";
 import type {
 	ReferenceCandidate,
 	ReferenceContext,

@@ -3,11 +3,11 @@
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, posix, resolve } from "node:path";
-import type { Manifest } from "../manifest.ts";
+import type { Manifest } from "../../../../packages/wire/src/registry/manifest.ts";
 import type { Forbid } from "./extract.ts";
 import { type Config, generate, loadConfig } from "./index.ts";
 
-/** One import boundary: no file under `from` may import a specifier starting with any of `deny`. */
+/** One import boundary: no file under `from` may import a package or a repo-relative path that starts with any of `deny`. */
 export interface Boundary {
 	readonly from: string;
 	readonly deny: readonly string[];
@@ -77,6 +77,12 @@ function walk(root: string, dir: string): string[] {
 		.sort();
 }
 
+/** What an import names: its package specifier, or for a relative one the repo-relative path without its extension. */
+const importTarget = (file: string, specifier: string): string =>
+	specifier.startsWith(".")
+		? posix.join(posix.dirname(file), specifier).replace(SOURCE, "")
+		: specifier;
+
 /** Each import that crosses a boundary, named by file and specifier. */
 export function boundaryProblems(
 	root: string,
@@ -86,7 +92,10 @@ export function boundaryProblems(
 		walk(root, b.from).flatMap((f) => {
 			const text = readFileSync(join(root, f), "utf8");
 			return Array.from(text.matchAll(SPECIFIER), (m) => m[1] ?? "")
-				.filter((s) => b.deny.some((d) => s === d || s.startsWith(`${d}/`)))
+				.filter((s) => {
+					const target = importTarget(f, s);
+					return b.deny.some((d) => target === d || target.startsWith(`${d}/`));
+				})
 				.map((s) => `[workspace/boundary] ${f} imports ${s}. Fix: ${b.why}`);
 		}),
 	);

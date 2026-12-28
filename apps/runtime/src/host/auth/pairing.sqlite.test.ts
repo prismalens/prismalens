@@ -17,14 +17,14 @@ import {
 
 describe("device pairing on real migrated SQLite", () => {
 	const dir = mkdtempSync(join(tmpdir(), "pl-pairing-"));
-	let prisma: typeof import("@prismalens/database").prisma;
+	let prisma: typeof import("../../store/index.js").prisma;
 
 	beforeAll(async () => {
 		process.env.PRISMALENS_HOME = dir;
 		execSync("pnpm exec prisma migrate deploy --config prisma.config.ts", {
 			cwd: resolve(
 				fileURLToPath(new URL(".", import.meta.url)),
-				"../../database",
+				"../../..",
 			),
 			env: {
 				...process.env,
@@ -32,7 +32,7 @@ describe("device pairing on real migrated SQLite", () => {
 			},
 			stdio: "pipe",
 		});
-		({ prisma } = await import("@prismalens/database"));
+		({ prisma } = await import("../../store/index.js"));
 	}, 120_000);
 
 	afterAll(async () => {

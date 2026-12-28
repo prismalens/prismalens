@@ -3,13 +3,17 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { DATABASE_FILE, homePaths, readHomeMarker } from "@prismalens/config";
 import { z } from "zod";
-import { secretDirectories } from "./infrastructure/dispatch/secret-files.js";
+import {
+	DATABASE_FILE,
+	homePaths,
+	readHomeMarker,
+} from "../host/config/index.js";
 import {
 	cleanStorage,
 	LOCATIONS_KEY,
-} from "./modules/run-workspaces/clean-storage.js";
+} from "../projects/run-workspaces/clean-storage.js";
+import { secretDirectories } from "../threads/dispatch/secret-files.js";
 
 export async function cleanFromCli(mode: "manual" | "inspect") {
 	const { home } = homePaths();
@@ -27,9 +31,7 @@ export async function cleanFromCli(mode: "manual" | "inspect") {
 async function cleanMarkedHome(home: string, mode: "manual" | "inspect") {
 	const database = join(home, DATABASE_FILE);
 	if (!existsSync(database)) return cleanStorage(home, mode, async () => null);
-	const { openReadOnlyDatabase } = await import(
-		"@prismalens/database/readonly"
-	);
+	const { openReadOnlyDatabase } = await import("../store/readonly.js");
 	const prisma = openReadOnlyDatabase(database);
 	try {
 		const row = await prisma.setting.findUnique({

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HarnessId } from "@prismalens/config/harness";
-import type { HarnessStatus } from "@prismalens/contracts";
+import type { HarnessStatus } from "@prismalens/wire";
+import type { HarnessId } from "@prismalens/wire/config/harness";
 import { X } from "lucide-react";
 import { useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";

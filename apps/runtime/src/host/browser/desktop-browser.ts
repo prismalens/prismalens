@@ -4,17 +4,17 @@
 import { randomBytes } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { Injectable, type OnModuleDestroy, Optional } from "@nestjs/common";
-import { DESKTOP_BROWSER } from "@prismalens/config";
 import {
 	type BrowserGuest,
 	type BrowserOwner,
 	type DesktopBrowserCommand,
 	type DesktopBrowserEvent,
 	DesktopBrowserEventSchema,
-} from "@prismalens/config/desktop-browser";
+} from "@prismalens/wire/config/desktop-browser";
 import type { Browser, Page } from "playwright-core";
 import { type WebSocket, WebSocketServer } from "ws";
-import * as clock from "../../core/clock.js";
+import * as clock from "../clock.js";
+import { DESKTOP_BROWSER } from "../config/index.js";
 
 /** How long the desktop's window has to show a new tab before it opens as frames instead. */
 export const ATTACH_MS = 10_000;

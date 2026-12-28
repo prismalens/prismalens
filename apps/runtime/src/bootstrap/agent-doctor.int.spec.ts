@@ -4,30 +4,30 @@
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { DATABASE_FILE, homePaths, openHome } from "@prismalens/config";
-import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
-import { harnessLaunch } from "@prismalens/config/harness-selection";
-import { TokenVault } from "@prismalens/integrations";
-import { HarnessModelsService } from "./core/harness/harness-models.service.js";
-import { HarnessProbeService } from "./core/harness/harness-probe.service.js";
-import { HarnessService } from "./core/harness/harness.service.js";
-import type { PrismaService } from "./core/prisma/prisma.service.js";
+import { DATABASE_FILE, homePaths, openHome } from "../host/config/index.js";
+import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/wire/config/harness";
+import { harnessLaunch } from "../host/config/harness-selection.js";
+import { TokenVault } from "../integrations/index.js";
+import { HarnessModelsService } from "../agents/harness/harness-models.service.js";
+import { HarnessProbeService } from "../agents/harness/harness-probe.service.js";
+import { HarnessService } from "../agents/harness/harness.service.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // 3x the slowest, at least 5 s (#1154)
 
 // Only the ACP handshake and the database are faked; no agent is ever launched.
 const probeHarness = vi.hoisted(() => vi.fn());
-vi.mock("@prismalens/engine", async (original) => ({
-	...(await original<typeof import("@prismalens/engine")>()),
+vi.mock("../agents/engine/index.js", async (original) => ({
+	...(await original<typeof import("../agents/engine/index.js")>()),
 	probeHarness,
 }));
 const database = vi.hoisted(() => ({ current: undefined as unknown }));
-vi.mock("@prismalens/database/readonly", () => ({
+vi.mock("../store/readonly.js", () => ({
 	openReadOnlyDatabase: () => database.current,
 }));
 
-vi.mock("./core/harness/agent-install.service.js", async (original) => {
-	const actual = await original<typeof import("./core/harness/agent-install.service.js")>();
+vi.mock("../agents/harness/agent-install.service.js", async (original) => {
+	const actual = await original<typeof import("../agents/harness/agent-install.service.js")>();
 	return { ...actual, readLaunchCopies: vi.fn(actual.readLaunchCopies) };
 });
 
@@ -360,7 +360,7 @@ describe("agentDoctor (#1486)", () => {
 		const dir = onPath("codex");
 		const entry = join(dir, "codex-acp.mjs");
 		writeFileSync(entry, "");
-		const { readLaunchCopies } = await import("./core/harness/agent-install.service.js");
+		const { readLaunchCopies } = await import("../agents/harness/agent-install.service.js");
 		vi.mocked(readLaunchCopies).mockResolvedValueOnce({ "codex-acp": { version: "1.0.0", entry, pathDirs: [], args: [] } });
 		const cache = join(homePaths().home, "cache", "agents");
 		mkdirSync(cache, { recursive: true });

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 // @vitest-environment happy-dom
 
-import type { AcpRegistryEntry } from "@prismalens/config/acp-registry";
+import type { AcpRegistryEntry } from "@prismalens/wire/config/acp-registry";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

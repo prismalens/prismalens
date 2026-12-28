@@ -11,7 +11,7 @@ import {
 	type PendingAsk,
 	pendingAsks,
 	type ThreadState,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 
 /** Whether an event ends its ask, for good: an ask id never opens twice. */
 function closesAsk(

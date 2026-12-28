@@ -3,7 +3,7 @@
 
 import { Controller } from "@nestjs/common";
 import { Implement, implement } from "@orpc/nest";
-import { operatorContract } from "@prismalens/contracts";
+import { operatorContract } from "@prismalens/wire";
 import type { Request } from "express";
 import { deviceCookieHeader } from "./device-cookie.js";
 import { InstanceIdentity } from "./instance-identity.js";

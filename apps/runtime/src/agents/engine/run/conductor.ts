@@ -6,7 +6,7 @@
  * and a durable store that must be complete. It drives one thread and
  * classifies the outcome; the API owns concurrency above it.
  */
-import type { CanonicalEvent } from "@prismalens/contracts/schemas";
+import type { CanonicalEvent } from "@prismalens/wire/schemas";
 import { isShutdown } from "./permission.js";
 import { injectedSecrets, redactEvent } from "./redact.js";
 import {

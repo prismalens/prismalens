@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { automaticRunNotice, type HarnessId } from "@prismalens/config/harness";
-import type { FavouriteModel, HarnessStatus } from "@prismalens/contracts";
+import type { FavouriteModel, HarnessStatus } from "@prismalens/wire";
+import {
+	automaticRunNotice,
+	type HarnessId,
+} from "@prismalens/wire/config/harness";
 import { RefreshCw, Star } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { PickerOption, PickerRail } from "@/components/kit/Picker";

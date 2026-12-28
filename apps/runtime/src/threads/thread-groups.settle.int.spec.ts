@@ -8,10 +8,10 @@ import type {
 	ThreadFeed,
 	ThreadOrderResponse,
 	UnsettleGroupResponse,
-} from "@prismalens/contracts";
-import { SETTLE_UNDO_MS } from "@prismalens/contracts";
+} from "@prismalens/wire";
+import { SETTLE_UNDO_MS } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
+import { ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
 import { ThreadGroupsService } from "./thread-groups.service.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 

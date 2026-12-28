@@ -5,10 +5,10 @@
  * Every route Nest registered declares the access it needs: a writing route without a level is
  * named here and refused by the guard, and no handler asks for more than its route declares.
  */
-import { ACCESS_SCOPE, createPairingLink, OPERATE_SCOPE, prismaPairingStore, READ_SCOPE } from "@prismalens/auth";
-import { previews } from "@prismalens/config/previews";
+import { ACCESS_SCOPE, createPairingLink, OPERATE_SCOPE, prismaPairingStore, READ_SCOPE } from "../../src/host/auth/index.js";
+import { previews } from "@prismalens/wire/config/previews";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { HandlerRoute } from "../../src/core/auth/route-access.js";
+import type { HandlerRoute } from "../../src/host/access/route-access.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -23,12 +23,12 @@ interface Registered extends HandlerRoute {
 
 const pl = new ScenarioApp();
 let routes: Registered[] = [];
-let access: typeof import("../../src/core/auth/route-access.js");
+let access: typeof import("../../src/host/access/route-access.js");
 
 /** Each controller method Nest would register, with the level the guard finds for it. */
 async function routesOf(controllers: readonly Controller[]): Promise<Registered[]> {
 	const { MetadataScanner } = await import("@nestjs/core");
-	const { IS_PUBLIC_KEY } = await import("../../src/core/auth/public.decorator.js");
+	const { IS_PUBLIC_KEY } = await import("../../src/host/access/public.decorator.js");
 	const scanner = new MetadataScanner();
 	return controllers.flatMap((controller) =>
 		scanner.getAllMethodNames(controller.prototype).flatMap((handler) => {
@@ -95,7 +95,7 @@ async function askingForMore(all: readonly Registered[]): Promise<string[]> {
 
 beforeAll(async () => {
 	await pl.boot();
-	access = await import("../../src/core/auth/route-access.js");
+	access = await import("../../src/host/access/route-access.js");
 	const { ModulesContainer } = await import("@nestjs/core");
 	const modules = pl.resolve<Map<string, { controllers: Map<unknown, { metatype: Controller }> }>>(ModulesContainer);
 	const controllers = new Set([...(modules?.values() ?? [])].flatMap((m) => [...m.controllers.values()].map((c) => c.metatype)));
@@ -154,7 +154,7 @@ describe("the access each route declares", () => {
 		const later = await routesOf([LaterController as unknown as Controller]);
 
 		expect(undeclared(later)).toEqual(["LaterController.change: POST /later/change"]);
-		const { AuthGuard } = await import("../../src/core/auth/auth.guard.js");
+		const { AuthGuard } = await import("../../src/host/access/auth.guard.js");
 		const refused = async (scopes: readonly string[]) => {
 			const guard = new AuthGuard(
 				{ resolveWithReason: async () => ({ operator: { via: "device", device: { id: "device-1", scopes } } }) } as never,
@@ -194,7 +194,7 @@ describe("the access each route declares", () => {
 	it("refuses a view-and-answer device FORBIDDEN on every route above its level, by request", async () => {
 		const db = await pl.prisma();
 		// A route of a preview that is off answers 404 before its level is looked at.
-		const { previewKey } = await import("../../src/core/previews/preview-state.js");
+		const { previewKey } = await import("../../src/host/previews/preview-state.js");
 		for (const { id } of previews.list()) {
 			const row = { value: "true", type: "boolean", category: "previews" };
 			await db.setting.upsert({ where: { key: previewKey(id) }, create: { key: previewKey(id), ...row }, update: row });

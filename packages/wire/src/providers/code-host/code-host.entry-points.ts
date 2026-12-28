@@ -9,7 +9,7 @@ export const settingsSources = defineEntryPoint({
 	required: true,
 	about:
 		"Settings → Git hosts → Add a token: a code host's token form, checked before it is saved.",
-	screen: "packages/frontend/src/components/settings/SourceConnectDialog.tsx",
+	screen: "apps/web/src/components/settings/SourceConnectDialog.tsx",
 });
 
 export const projectsAdd = defineEntryPoint({
@@ -18,5 +18,5 @@ export const projectsAdd = defineEntryPoint({
 	required: true,
 	about:
 		"Add project: a row per code host that connects it, then lists its repositories to pick from.",
-	screen: "packages/frontend/src/components/projects/AddProjectDialog.tsx",
+	screen: "apps/web/src/components/projects/AddProjectDialog.tsx",
 });

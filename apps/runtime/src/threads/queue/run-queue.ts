@@ -12,11 +12,11 @@ import {
 	type MessagePart,
 	type RunChoice,
 	type RunFailure,
-} from "@prismalens/contracts";
-import type { QueueItem } from "@prismalens/database";
-import type { QueuePort, SteerLine } from "@prismalens/engine";
-import { attachmentsDir } from "../../modules/thread-runs/attachments.service.js";
+} from "@prismalens/wire";
+import type { QueuePort, SteerLine } from "../../agents/engine/index.js";
+import type { QueueItem } from "../../store/index.js";
 import { isShutdown } from "../dispatch/run-abort.js";
+import { attachmentsDir } from "../runs/attachments.service.js";
 import { LIMIT_CUT, type ThreadQueue } from "./thread-queue.js";
 
 /** What goes with an item's text, as `extras` stores it. */

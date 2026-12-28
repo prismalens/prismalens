@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HarnessId } from "@prismalens/config/harness";
-import { runnableCommand } from "@prismalens/contracts";
+import { runnableCommand } from "@prismalens/wire";
+import type { HarnessId } from "@prismalens/wire/config/harness";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useContext } from "react";
 import { RunInTerminalSent } from "@/components/terminal/RunInTerminal";

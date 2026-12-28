@@ -7,8 +7,8 @@ import type {
 	ThreadStatus,
 	ThreadStatusInfo,
 	ThreadUnit,
-} from "@prismalens/contracts";
-import { THREAD_STATUSES } from "@prismalens/contracts";
+} from "@prismalens/wire";
+import { THREAD_STATUSES } from "@prismalens/wire";
 import { FolderGit2 } from "lucide-react";
 import type { ComponentProps } from "react";
 import { fact } from "@/components/kit/fact";

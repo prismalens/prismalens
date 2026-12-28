@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { main } from "../cli.ts";
-import type { Manifest, ManifestKind } from "../manifest.ts";
+import type { Manifest, ManifestKind } from "../../../../packages/wire/src/registry/manifest.ts";
 import {
 	behaviourBrief,
 	behaviourRows,
@@ -361,7 +361,7 @@ describe("generate keeps behaviour tags from test titles only", () => {
 		mkdirSync(join(root, "src/design"), { recursive: true });
 		writeFileSync(
 			join(root, "src/registry/kinds/behaviour.ts"),
-			`import { defineKind } from "@prismalens/registry";
+			`import { defineKind } from "@prismalens/wire/registry";
 export const behaviour = defineKind({
 	name: "behaviour",
 	suffix: ".behaviour.ts",
@@ -530,10 +530,9 @@ describe("the frontend behaviour index", () => {
 			"..",
 			"..",
 			"..",
-			"..",
 		);
 		const cfg = loadConfig(
-			join(repo, "packages/frontend/registry.config.json"),
+			join(repo, "apps/web/registry.config.json"),
 		);
 		live = generate(cfg, { write: false }).manifest;
 	}, 120_000);

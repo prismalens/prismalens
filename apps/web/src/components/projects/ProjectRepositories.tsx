@@ -5,7 +5,7 @@ import type {
 	ProjectKind,
 	ProjectMember,
 	ProjectSettings,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { FolderGit2 } from "lucide-react";
 import { useState } from "react";
 import { Read } from "@/components/kit/Read";

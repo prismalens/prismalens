@@ -12,7 +12,7 @@ import {
 	limitedResumesItself,
 	type ThreadSection,
 	type ThreadStatus,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 
 const DAY_MS = 86_400_000;
 const RANK: Record<ThreadSection, number> = {

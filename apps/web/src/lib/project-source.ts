@@ -5,7 +5,7 @@ import type {
 	BrowseFoldersResult,
 	FolderEntry,
 	ProjectKind,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { Folder, FolderGit2, Globe, type LucideIcon } from "lucide-react";
 
 /** The server's own test is `classifySource`; this only picks what the dialog shows. */

@@ -3,8 +3,8 @@
 
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { TERMINAL_SOCKET_PATH } from "@prismalens/contracts";
-import { terminalKeyFor } from "@prismalens/auth";
+import { TERMINAL_SOCKET_PATH } from "@prismalens/wire";
+import { terminalKeyFor } from "../../host/auth/index.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import type { Pty, PtyFactory } from "./pty.js";

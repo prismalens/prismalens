@@ -7,7 +7,7 @@
  * address and the credential. Pure, so the copy and the checks are testable without Electron.
  */
 
-import { SERVER_API_VERSION } from "@prismalens/config";
+import { SERVER_API_VERSION } from "prismalens/host/config";
 
 export interface Dialog {
 	title: "PrismaLens";

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { HARNESS_DATA_NOTE } from "@prismalens/contracts/schemas";
+import { HARNESS_DATA_NOTE } from "@prismalens/wire/schemas";
 import type { z } from "zod";
 import {
 	type Failure,

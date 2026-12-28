@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { z } from "zod";
 /**
  * Scheduled tasks (#979): work the host runs on a schedule. Every device reads; only the host writes.
  */
-import { HARNESS_IDS } from "@prismalens/config/harness";
-import { z } from "zod";
+import { HARNESS_IDS } from "../config/harness.js";
 import { lazySchema } from "../lazy-schema.js";
 import { AgentInstanceIdSchema } from "./agent-instance.js";
 import { DateStringSchema } from "./common.js";

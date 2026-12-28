@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** The ask for finishing a pull request names it from what the thread holds; no host is asked. */
-import { NO_CHECKS, type PullRequest } from "@prismalens/contracts";
+import { NO_CHECKS, type PullRequest } from "@prismalens/wire";
 import { describe, expect, it, vi } from "vitest";
 import { ThreadWatchesService } from "./thread-watches.service.js";
 

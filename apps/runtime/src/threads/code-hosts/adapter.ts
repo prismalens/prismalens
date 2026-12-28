@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { PrCheckRun, PrHost, PrHostTerms } from "@prismalens/contracts";
-import type { AuthenticatedRequestFn } from "@prismalens/integrations";
+import type { PrCheckRun, PrHost, PrHostTerms } from "@prismalens/wire";
+import type { AuthenticatedRequestFn } from "../../integrations/index.js";
 import type {
 	CheckLogRead,
 	EtagCache,
@@ -45,8 +45,8 @@ export interface CodeHostAdapter {
 		req: AuthenticatedRequestFn,
 		repo: string,
 		number: number,
-		input: import("@prismalens/contracts").PrFinishInput,
-		detail: import("@prismalens/contracts").PrDetail,
+		input: import("@prismalens/wire").PrFinishInput,
+		detail: import("@prismalens/wire").PrDetail,
 		apiBase: string,
 	): Promise<void>;
 	readonly kind: CodeHostKind;

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ensureAppDataDir, getConfig } from "@prismalens/config";
-import { PrismaClient } from "./prisma/generated/client.js";
-import { SqliteWorkerAdapter } from "./src/sqlite-worker-adapter.js";
+import { ensureAppDataDir, getConfig } from "../host/config/index.js";
+import { PrismaClient } from "./generated/client.js";
+import { SqliteWorkerAdapter } from "./sqlite-worker-adapter.js";
 
 const config = getConfig();
 

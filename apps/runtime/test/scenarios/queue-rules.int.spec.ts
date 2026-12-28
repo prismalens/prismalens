@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
@@ -443,7 +443,7 @@ describe("editing a waiting message", () => {
 
 	it.each(["schedule", "pr"] as const)("is refused for a %s's message", async (kind) => {
 		const t = await held();
-		const { ThreadQueue } = await import("../../src/infrastructure/queue/thread-queue.js");
+		const { ThreadQueue } = await import("../../src/threads/queue/thread-queue.js");
 		const queue = pl.resolve<InstanceType<typeof ThreadQueue>>(ThreadQueue) as InstanceType<typeof ThreadQueue>;
 		const { item } = await (await pl.prisma()).$transaction((tx) =>
 			queue.add(tx, { threadId: t.id, text: `job ${word()}`, sender: { kind } }),

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import { Logger } from "@prismalens/logger";
+import { Logger } from "../../host/logger/index.js";
 
 const logger = new Logger({ context: "Gateway" });
 

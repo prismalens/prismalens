@@ -4,7 +4,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ACCESS_SCOPE } from "@prismalens/auth";
+import { ACCESS_SCOPE } from "../../host/auth/index.js";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { RepositoriesController } from "./repositories.controller.js";
 import { RepositoriesService } from "./repositories.service.js";

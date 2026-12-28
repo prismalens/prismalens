@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { GuardCtx, Manifest, ManifestEntry } from "@prismalens/registry";
+import type { GuardCtx, Manifest, ManifestEntry } from "@prismalens/wire/registry";
 import { describe, expect, it } from "vitest";
 import { contracted, linted, owned, statedIfDrawn } from "./guards";
 import { behaviour } from "./kinds/behaviour";

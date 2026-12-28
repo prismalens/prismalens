@@ -13,7 +13,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import type { ThreadJobData } from "@prismalens/contracts";
+import type { ThreadJobData } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.setConfig({ testTimeout: 11_000 }); // slowest test 3651 ms; 3x, rounded up to the second, at least 5 s (#1154)

@@ -5,7 +5,7 @@
  * Proves on a real OpenCode 2.x that each permission level holds: a repository that allows every tool
  * is asked about as if it said nothing, in the thread and in a sub-agent. The model is scripted, the
  * home a scratch one. A settings watcher that can't be turned off fails every level's start check.
- *   tsx scripts/opencode-levels.ts <opencode binary> [scenario,...]
+ *   tsx scripts/engine/opencode-levels.ts <opencode binary> [scenario,...]
  */
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -23,9 +23,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { versionOf } from "@prismalens/agent-host";
-import type { AccessLevel } from "@prismalens/config/harness";
-import type { CanonicalEvent } from "@prismalens/contracts/schemas";
-import { runThread } from "../src/run/run-thread.js";
+import type { AccessLevel } from "@prismalens/wire/config/harness";
+import type { CanonicalEvent } from "@prismalens/wire/schemas";
+import { runThread } from "../../src/agents/engine/run/run-thread.js";
 
 const [binary, only] = process.argv.slice(2);
 if (!binary) {

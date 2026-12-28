@@ -15,10 +15,10 @@ import {
 	type SearchMessages,
 	type SearchMessagesInput,
 	searchableText,
-} from "@prismalens/contracts";
-import { Prisma } from "@prismalens/database";
-import * as clock from "../../../core/clock.js";
-import { PrismaService } from "../../../core/prisma/prisma.service.js";
+} from "@prismalens/wire";
+import * as clock from "../../../host/clock.js";
+import { Prisma } from "../../../store/index.js";
+import { PrismaService } from "../../../store/prisma/prisma.service.js";
 import { SCAN_ROWS, ThreadWindowService } from "./thread-window.service.js";
 
 /** How long one cross-thread answer may read before it hands back a `next` (#1101 cat 13). */

@@ -7,11 +7,11 @@ export const settings = define.area({
 	id: "settings",
 	label: "Settings: integrations, appearance, devices and the danger zone",
 	roots: [
-		"packages/frontend/src/routes/_authenticated/settings",
-		"packages/frontend/src/components/settings",
-		"packages/frontend/src/components/usage",
-		"packages/api/src/modules/usage",
-		"packages/api/src/modules/integrations",
+		"apps/web/src/routes/_authenticated/settings",
+		"apps/web/src/components/settings",
+		"apps/web/src/components/usage",
+		"apps/runtime/src/agents/usage",
+		"apps/runtime/src/integrations/api",
 	],
 });
 
@@ -19,13 +19,13 @@ export const agents = define.area({
 	id: "settings/agents",
 	label: "Agents: adding, checking and choosing the agents a thread runs",
 	roots: [
-		"packages/frontend/src/components/agent",
-		"packages/frontend/src/components/settings/agent.surface.ts",
+		"apps/web/src/components/agent",
+		"apps/web/src/components/settings/agent.surface.ts",
 	],
 });
 
 export const about = define.area({
 	id: "settings/about",
 	label: "About: the version, the release channel and updates",
-	roots: ["packages/frontend/src/components/settings/about"],
+	roots: ["apps/web/src/components/settings/about"],
 });

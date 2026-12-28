@@ -85,27 +85,12 @@ test("a file that is not a Stryker JSON report throws", () => {
 	assert.throws(() => survivors("{}"), /not a Stryker JSON report/);
 });
 
-const strykerConfig = (/** @type {string} */ pkg) =>
-	readFileSync(
-		new URL(`../packages/${pkg}/stryker.config.mjs`, import.meta.url),
+// The summary reads the JSON report from where the shard uploads it.
+test("the runtime's stryker config writes the JSON report the summary reads", () => {
+	const config = readFileSync(
+		new URL("../apps/runtime/stryker.config.mjs", import.meta.url),
 		"utf8",
 	);
-
-// The summary reads the JSON report from where the shard uploads it.
-test("the auth stryker config writes the JSON report the summary reads", () => {
-	const config = strykerConfig("@prismalens/auth");
-	assert.match(config, /reporters: \[[^\]]*"json"/);
-	assert.doesNotMatch(config, /jsonReporter/);
-});
-
-test("the engine stryker config writes the JSON report the summary reads", () => {
-	const config = strykerConfig("@prismalens/engine");
-	assert.match(config, /reporters: \[[^\]]*"json"/);
-	assert.doesNotMatch(config, /jsonReporter/);
-});
-
-test("the api stryker config writes the JSON report the summary reads", () => {
-	const config = strykerConfig("api");
 	assert.match(config, /reporters: \[[^\]]*"json"/);
 	assert.doesNotMatch(config, /jsonReporter/);
 });

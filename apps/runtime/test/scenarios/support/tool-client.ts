@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { DATA_NOTE, resultValue } from "@prismalens/integrations/harness";
+import {
+	DATA_NOTE,
+	resultValue,
+} from "../../../src/integrations/harness/index.js";
 import type { ScenarioApp } from "./scenario-app.js";
 
 export interface ToolAnswer {

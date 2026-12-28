@@ -28,7 +28,7 @@ export const oneFactOnePlace = define.lens({
 		"git.state",
 	],
 	simulator: "pw.judge-evidence",
-	ci: { case: "packages/frontend/scripts/check-ui-budget.mjs" },
+	ci: { case: "apps/web/scripts/check-ui-budget.mjs" },
 	rubric:
 		"Each fact (agent, model, host, status, cause, a time) shows in one region of a screen, the one where it lives best. A second showing is declared in the fact's entry with its reason, or removed. The transcript's own words never move.",
 	status: "active",

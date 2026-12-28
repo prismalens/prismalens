@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadRow, ThreadStatus, ThreadStatusInfo, WaitingOn } from "@prismalens/contracts";
+import type { ThreadRow, ThreadStatus, ThreadStatusInfo, WaitingOn } from "@prismalens/wire";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadCronWords, needsYouNow, rowReason, statusReason, statusWithAsks, waitingLine } from "./thread-status.js";
 

@@ -31,7 +31,7 @@ import type {
 	ThreadPullRequests,
 	ThreadRowPr,
 	WorkItem,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import {
 	AgentPlanSchema,
 	NO_CHECKS,
@@ -47,41 +47,34 @@ import {
 	prHostTerms,
 	prTone,
 	RunWorkspaceSchema,
-} from "@prismalens/contracts";
-import type { PullRequest as PullRequestRow } from "@prismalens/database";
-import type { AuthenticatedRequestFn } from "@prismalens/integrations";
-import * as clock from "../../core/clock.js";
-import { GitFailure } from "../../core/harness/git-failure.js";
-import { liveChanges } from "../../core/live/live-changes.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { sameCheckout } from "../../infrastructure/dispatch/checkout-lease.js";
-import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
+} from "@prismalens/wire";
+import { GitFailure } from "../agents/harness/git-failure.js";
+import * as clock from "../host/clock.js";
+import { originOf } from "../integrations/api/git-access.js";
+import {
+	GitCredentialService,
+	type GitRepoRef,
+} from "../integrations/api/git-credential.service.js";
+import { sourceRequestFn } from "../integrations/api/source-request.js";
+import type { AuthenticatedRequestFn } from "../integrations/index.js";
+import { safeParseJsonObject } from "../shared/utils/json-utils.js";
+import type { PullRequest as PullRequestRow } from "../store/index.js";
+import { PrismaService } from "../store/prisma/prisma.service.js";
+import { liveChanges } from "../transport/live/live-changes.js";
+import { twgReads } from "./code-hosts/bitbucket.js";
+import { hostPlain } from "./code-hosts/common.js";
+import { codeHost } from "./code-hosts/registry.js";
+import { sameCheckout } from "./dispatch/checkout-lease.js";
+import { DispatchService } from "./dispatch/dispatch.service.js";
 import {
 	EVENT_BUS,
 	type EventBus,
 	type RelayMessage,
 	runEventsTopic,
-} from "../../infrastructure/dispatch/event-bus.js";
-import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
-import { ImagesService } from "../images/images.service.js";
-import { originOf } from "../integrations/git-access.js";
-import {
-	GitCredentialService,
-	type GitRepoRef,
-} from "../integrations/git-credential.service.js";
-import { sourceRequestFn } from "../integrations/source-request.js";
-import {
-	branchOfDir,
-	gitDirOf,
-	setRemoteHead,
-	workspaceBranches,
-} from "../thread-runs/remote-heads.js";
-import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
-import { twgReads } from "./code-hosts/bitbucket.js";
-import { hostPlain } from "./code-hosts/common.js";
-import { codeHost } from "./code-hosts/registry.js";
+} from "./dispatch/event-bus.js";
 import { liveBranch } from "./fix-git.js";
 import { checkIdent } from "./fix-seed.js";
+import { ImagesService } from "./images/images.service.js";
 /**
  * A thread's pull requests (#1024, surface D): found in the agent's text, on the
  * workspace branch, or pasted; stored once per thread, and read from the git host
@@ -111,6 +104,13 @@ import {
 	remoteOf,
 	trustedRemote,
 } from "./pr-url.js";
+import {
+	branchOfDir,
+	gitDirOf,
+	setRemoteHead,
+	workspaceBranches,
+} from "./runs/remote-heads.js";
+import { ThreadRunsService } from "./runs/thread-runs.service.js";
 import { isSettled } from "./settled.js";
 import {
 	effectivePrSettings,

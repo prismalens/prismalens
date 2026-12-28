@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ACCESS_LEVELS, type AccessLevel } from "@prismalens/config/harness";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
-import { levelOf } from "../thread-tools/level.js";
+import {
+	ACCESS_LEVELS,
+	type AccessLevel,
+} from "@prismalens/wire/config/harness";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import { levelOf } from "../tools/level.js";
 
 type Db = Pick<PrismaService, "thread" | "toolClient" | "toolClientRequest">;
 

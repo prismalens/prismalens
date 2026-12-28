@@ -6,7 +6,7 @@ import {
 	SETTLE_UNDO_MS,
 	type SettleResponse,
 	type ThreadStatusInfo,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../scenarios/support/scenario-app.js";
 
@@ -53,7 +53,7 @@ async function statusOf(id: string): Promise<ThreadStatusInfo | undefined> {
 /** The pass that ends what a settled thread holds, as at `now`. */
 async function teardown(now: Date) {
 	const { ThreadLifecycleService } = await import(
-		"../../src/modules/threads/thread-lifecycle.service.js"
+		"../../src/threads/thread-lifecycle.service.js"
 	);
 	await pl
 		.resolve<InstanceType<typeof ThreadLifecycleService>>(

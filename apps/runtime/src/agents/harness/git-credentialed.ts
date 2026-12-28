@@ -9,8 +9,8 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
-import { homeTree } from "@prismalens/config";
-import { rm } from "@prismalens/config/held-files";
+import { rm } from "../../host/config/held-files.js";
+import { homeTree } from "../../host/config/index.js";
 import { gitEnv, type TokenEnv } from "./git-env.js";
 import {
 	GIT_PROBE_TIMEOUT_MS,

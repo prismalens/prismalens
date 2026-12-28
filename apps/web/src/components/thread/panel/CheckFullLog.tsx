@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { PrCheckRun } from "@prismalens/contracts";
+import type { PrCheckRun } from "@prismalens/wire";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, X } from "lucide-react";
 import { useMemo } from "react";

@@ -13,7 +13,7 @@ import { implement } from "@orpc/server";
 import {
 	ATTACHMENT_TOTAL_MAX_BYTES,
 	threadsContract,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { AttachmentsService } from "./attachments.service.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 112 ms; 3x, rounded up to the second, at least 5 s (#1154)

@@ -9,7 +9,7 @@
  * half-populated credential. Hermetic — fetch stubbed, state store in-memory.
  *
  * State *consumption* is not covered here: it lives in the caller
- * (packages/api's OAuthService.handleCallback), not in this package.
+ * (apps/runtime's OAuthService.handleCallback), not in this package.
  */
 import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";

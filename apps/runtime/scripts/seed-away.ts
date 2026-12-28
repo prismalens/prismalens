@@ -5,14 +5,14 @@
 // "Back after hours" for #1101 categories 3 and 4, on a fake clock: the operator read
 // each thread up to 21:00 and left; overnight threads finished, failed, hit a limit,
 // got blocked, asked and were started by a trigger. The next visible tab opens the away view.
-//   PRISMALENS_HOME=<dir> pnpm --filter @prismalens/api seed:away
+//   PRISMALENS_HOME=<dir> pnpm --filter prismalens seed:away
 // Set AWAY_HOURS to change the length of the night (default 9). `--stamp` writes away.hours's
 // stamp (`pnpm sim up` passes it).
 import { randomUUID } from "node:crypto";
-import { homeTree } from "@prismalens/config";
-import type { PendingAsk } from "@prismalens/contracts";
-import { runMigrations } from "@prismalens/database/migrator";
+import type { PendingAsk } from "@prismalens/wire";
 import { writeStamp } from "../../../scripts/fakes/conditions/stamp.mjs";
+import { homeTree } from "../src/host/config/index.js";
+import { runMigrations } from "../src/store/migrator/index.js";
 import { clearSeed, seedId } from "./seed-ids.js";
 
 const MIN = 60_000;
@@ -209,7 +209,7 @@ async function main(): Promise<void> {
 	if (!dir)
 		throw new Error("Set PRISMALENS_HOME to the dev workspace to seed.");
 	await runMigrations({ databaseFile: homeTree.database() });
-	const { prisma } = await import("@prismalens/database");
+	const { prisma } = await import("../src/store/index.js");
 	const now = Date.now();
 	const left = new Date(now - HOURS * 60 * MIN);
 	const night = (h: number) => new Date(left.getTime() + h * 60 * MIN);

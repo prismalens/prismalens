@@ -4,10 +4,10 @@
 // Host-only routes over the managed agent copies.
 import { RequestMethod } from "@nestjs/common";
 import { call } from "@orpc/server";
-import { ACCESS_SCOPE } from "@prismalens/auth";
-import { agentsContract } from "@prismalens/contracts";
+import { ACCESS_SCOPE } from "../../host/auth/index.js";
+import { agentsContract } from "@prismalens/wire";
 import { describe, expect, it, vi } from "vitest";
-import { HOST_ONLY } from "../auth/host.js";
+import { HOST_ONLY } from "../../host/access/host.js";
 import { ManagedAgentsController } from "./managed-agents.controller.js";
 import type { ManagedAgentsService } from "./managed-agents.service.js";
 

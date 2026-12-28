@@ -9,7 +9,7 @@ import {
 	HomeRefusedError,
 	inspectHome,
 	sourceCheckout,
-} from "@prismalens/config";
+} from "prismalens/host/config";
 import { describe, expect, it, vi } from "vitest";
 import { openDesktopHome, resolveDesktopHome } from "./home.js";
 

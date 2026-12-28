@@ -3,10 +3,10 @@
 
 import { Controller } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
-import { threadTreeContract } from "@prismalens/contracts";
+import { threadTreeContract } from "@prismalens/wire";
 import type { Request } from "express";
-import { requireOwner } from "../../core/auth/owner.js";
-import { sharedRead } from "../../core/live/shared-read.js";
+import { requireOwner } from "../../host/access/owner.js";
+import { sharedRead } from "../../transport/live/shared-read.js";
 import { ProposalsService } from "./proposals.service.js";
 import { ThreadTreeService } from "./thread-tree.service.js";
 import { TreeSettings } from "./tree-settings.service.js";

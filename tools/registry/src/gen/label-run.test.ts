@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { git } from "./git.ts";
 import type { Config } from "./index.ts";
-import { labelCheck } from "./label-run.ts";
+import { labelCheck, sharedOrigins } from "./label-run.ts";
 
 let repo = "";
 const run = (...args: string[]) => git(args, { cwd: repo }).trim();
@@ -95,5 +95,90 @@ describe("label-check", () => {
 			);
 			expect(labelCheck(hostWith(), base, head, "")).toEqual([]);
 		});
+	});
+});
+
+describe("label-check on a moved host", () => {
+	const TSV = "a.ts\tL3\t2\nb.ts\tas-never\t1\n";
+	const moved = (movedFrom?: string): Config => ({
+		root: join(repo, "new"),
+		src: "src",
+		kinds: "src/kinds",
+		out: "src",
+		ratchet: "r.tsv",
+		budgets: ["new/b.json"],
+		movedFrom,
+	});
+	const seed = () => {
+		commit("old/r.tsv", TSV);
+		return commit("old/b.json", '{ "bytes": 10 }\n');
+	};
+	const move = (tsv: string, budget: string) => {
+		mkdirSync(join(repo, "new"), { recursive: true });
+		run("mv", "old/r.tsv", "new/r.tsv");
+		run("mv", "old/b.json", "new/b.json");
+		writeFileSync(join(repo, "new/r.tsv"), tsv);
+		writeFileSync(join(repo, "new/b.json"), budget);
+		run("add", "-A");
+		run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "move");
+		return run("rev-parse", "HEAD");
+	};
+	const fix = (p: string) => `${p}. Fix it in the code; the count only falls.`;
+
+	it("compares each row and budget of a moved file with its old path", () => {
+		const base = seed();
+		const head = move(TSV, '{ "bytes": 10 }\n');
+		expect(labelCheck(moved("old"), base, head, "")).toEqual([]);
+	});
+
+	it("fails a raised count, a new row and a raised budget inside a moved file", () => {
+		const base = seed();
+		const head = move("a.ts\tL3\t3\nb.ts\tas-never\t1\nc.ts\tL5\t1\n", '{ "bytes": 11 }\n');
+		expect(labelCheck(moved("old"), base, head, "registry-approved")).toEqual([
+			fix("a.ts L3 rose from 2 to 3 in new/r.tsv"),
+			fix("c.ts L5 rose from 0 to 1 in new/r.tsv"),
+			fix("bytes rose from 10 to 11 in new/b.json"),
+		]);
+	});
+
+	it.each([
+		["names no old folder", undefined],
+		["names an old folder without the file", "elsewhere"],
+	])("counts every row as new when the host %s", (_, from) => {
+		const base = seed();
+		const head = move(TSV, '{ "bytes": 10 }\n');
+		expect(labelCheck(moved(from), base, head, "")).toEqual([
+			"bytes is a new budget in new/b.json. Fix: undo it.",
+			fix("a.ts L3 rose from 0 to 2 in new/r.tsv"),
+			fix("b.ts as-never rose from 0 to 1 in new/r.tsv"),
+		]);
+	});
+
+	it("counts a copy as new: the old file must be gone", () => {
+		const base = seed();
+		commit("new/r.tsv", TSV);
+		const head = commit("new/b.json", '{ "bytes": 10 }\n');
+		expect(labelCheck(moved("old"), base, head, "")).toEqual([
+			"bytes is a new budget in new/b.json. Fix: undo it.",
+			fix("a.ts L3 rose from 0 to 2 in new/r.tsv"),
+			fix("b.ts as-never rose from 0 to 1 in new/r.tsv"),
+		]);
+	});
+
+	it("reads one old file only, so the rows of a second one merged in count as new", () => {
+		seed();
+		const base = commit("other/r.tsv", "z.ts\tL3\t4\n");
+		run("rm", "-q", "other/r.tsv");
+		const head = move(`${TSV}z.ts\tL3\t4\n`, '{ "bytes": 10 }\n');
+		expect(labelCheck(moved("old"), base, head, "")).toEqual([
+			fix("z.ts L3 rose from 0 to 4 in new/r.tsv"),
+		]);
+	});
+
+	it("refuses two hosts split from one old folder", () => {
+		expect(sharedOrigins([moved("old"), moved("old")])).toEqual([
+			"two registry hosts say they moved from old. Fix: one host per old folder.",
+		]);
+		expect(sharedOrigins([moved("old"), moved("other")])).toEqual([]);
 	});
 });

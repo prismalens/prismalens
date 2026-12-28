@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { PR_TONE_TOKEN, type PrTone } from "@prismalens/contracts";
+import { PR_TONE_TOKEN, type PrTone } from "@prismalens/wire";
 
 type ToneToken = (typeof PR_TONE_TOKEN)[PrTone];
 

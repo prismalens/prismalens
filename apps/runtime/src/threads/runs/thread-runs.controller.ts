@@ -10,8 +10,6 @@ import {
 	type ORPCGlobalContext,
 } from "@orpc/nest";
 import type { Router } from "@orpc/server";
-import { OPERATE_SCOPE } from "@prismalens/auth";
-import { HARNESS_IDS, HARNESS_REGISTRY } from "@prismalens/config/harness";
 import type {
 	AnswerAskResult,
 	LiveTurn,
@@ -19,7 +17,7 @@ import type {
 	SendThreadMessageResult,
 	TurnOutcome,
 	WorkflowStatus,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import {
 	AccessLevelSchema,
 	EMPTY_MESSAGE,
@@ -35,39 +33,44 @@ import {
 	threadRunsContract,
 	toAskAnswer,
 	turnCutOf,
-} from "@prismalens/contracts";
-import type { Thread } from "@prismalens/database";
-import { buildHandoff, RESTART_NOTE } from "@prismalens/engine";
+} from "@prismalens/wire";
+import { HARNESS_IDS, HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
 import type { Request } from "express";
-import {
-	isOwner,
-	requireOperate,
-	requireOwner,
-} from "../../core/auth/owner.js";
+import { buildHandoff, RESTART_NOTE } from "../../agents/engine/index.js";
 import {
 	hiddenWorkspaceRepo,
 	shownRepoUrl,
 	UNSHOWN_REPO,
-} from "../../core/harness/git-credential.js";
-import { HarnessService } from "../../core/harness/harness.service.js";
-import { HarnessSettingsError } from "../../core/harness/harness-settings-error.js";
-import { sharedRead } from "../../core/live/shared-read.js";
-import { TelemetryService } from "../../core/telemetry/telemetry.service.js";
-import { MutationThrottleGuard } from "../../core/throttle/mutation-throttle.guard.js";
+} from "../../agents/harness/git-credential.js";
+import { HarnessService } from "../../agents/harness/harness.service.js";
+import { HarnessSettingsError } from "../../agents/harness/harness-settings-error.js";
+import {
+	compactCommandOf,
+	registryFacts,
+} from "../../automation/wakes/session.js";
+import { SessionLifecycleService } from "../../automation/wakes/session-lifecycle.service.js";
+import {
+	isOwner,
+	requireOperate,
+	requireOwner,
+} from "../../host/access/owner.js";
+import { OPERATE_SCOPE } from "../../host/auth/index.js";
+import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
+import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
+import type { Thread } from "../../store/index.js";
+import { sharedRead } from "../../transport/live/shared-read.js";
+import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
+import { AskConflict, AskForbidden } from "../asks/asks.contract.js";
+import { AskInvalid, AsksService } from "../asks/asks.service.js";
+import { consumeAfterSend, DraftsService } from "../composer/drafts.service.js";
 import {
 	DispatchService,
 	FollowUpRefused,
 	type FollowUpSession,
-} from "../../infrastructure/dispatch/dispatch.service.js";
-import { fromPerson } from "../../infrastructure/dispatch/message-origin.js";
-import type { ItemWords } from "../../infrastructure/queue/thread-queue.js";
-import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
-import { AskConflict, AskForbidden } from "../asks/asks.contract.js";
-import { AskInvalid, AsksService } from "../asks/asks.service.js";
-import { consumeAfterSend, DraftsService } from "../composer/drafts.service.js";
+} from "../dispatch/dispatch.service.js";
+import { fromPerson } from "../dispatch/message-origin.js";
+import type { ItemWords } from "../queue/thread-queue.js";
 import { ReferencesService } from "../references/references.service.js";
-import { compactCommandOf, registryFacts } from "../wakes/session.js";
-import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { AttachmentsService } from "./attachments.service.js";
 import { EvidenceRequestRefused, readEvidenceBlob } from "./evidence-blob.js";
 import { STOPPED_QUEUED, STOPPED_UNHELD } from "./stopped-by.js";
@@ -88,7 +91,7 @@ export function shownWorkspace(ws: RunWorkspace | null): RunWorkspace | null {
 		: null;
 }
 
-import * as clock from "../../core/clock.js";
+import * as clock from "../../host/clock.js";
 import {
 	agentSessionsOf,
 	inheritedLevel,

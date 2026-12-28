@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { defineKind } from "@prismalens/registry";
 import { z } from "zod";
+import { defineKind } from "../../registry/index.ts";
 import { defineProvider, FAMILIES, TERMS_RUNS } from "../descriptor.ts";
 import {
 	aliasesFree,
@@ -142,8 +142,8 @@ export const provider = defineKind({
 	define: defineProvider,
 	index: "ProviderFamilies",
 	scaffold: {
-		dir: "src/{{object}}/{{member}}",
-		file: "src/{{object}}/{{member}}/{{member}}.provider.ts",
+		dir: "src/providers/{{object}}/{{member}}",
+		file: "src/providers/{{object}}/{{member}}/{{member}}.provider.ts",
 		imports: ['import { defineProvider } from "../../descriptor.ts";'],
 		entry: `export const {{Member}} = defineProvider({
 	id: "{{id}}",
@@ -201,17 +201,17 @@ export const {{memberName}} = {
 					},
 				],
 				next: [
-					'Add "{{member}}" to AGENT_IDS and {{memberName}} to AGENT_ROWS in packages/@prismalens/agent-host/src/registry/agents.ts; its registry test holds that list to the folder.',
+					'Add "{{member}}" to AGENT_IDS and {{memberName}} to AGENT_ROWS in packages/agent-host/src/registry/agents.ts; its registry test holds that list to the folder.',
 				],
 			},
 		},
 		files: [
 			{
-				path: "src/{{object}}/{{member}}/fixtures/ok.json",
+				path: "src/providers/{{object}}/{{member}}/fixtures/ok.json",
 				template: '{ "status": 200, "body": {} }',
 			},
 			{
-				path: "src/{{object}}/{{member}}/fixtures/rejected.json",
+				path: "src/providers/{{object}}/{{member}}/fixtures/rejected.json",
 				template: '{ "status": 401, "body": {} }',
 			},
 		],

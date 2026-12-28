@@ -4,12 +4,12 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ACCESS_SCOPE } from "@prismalens/auth";
-import { DEFAULT_THREAD_CONTEXT_SETTINGS } from "@prismalens/contracts";
+import { ACCESS_SCOPE } from "../host/auth/index.js";
+import { DEFAULT_THREAD_CONTEXT_SETTINGS } from "@prismalens/wire";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { RepositoriesController } from "../repositories/repositories.controller.js";
-import { RunWorkspacesController } from "../run-workspaces/run-workspaces.controller.js";
-import { RunWorkspaceNotFoundError } from "../run-workspaces/run-workspaces.service.js";
+import { RepositoriesController } from "../projects/repositories/repositories.controller.js";
+import { RunWorkspacesController } from "../projects/run-workspaces/run-workspaces.controller.js";
+import { RunWorkspaceNotFoundError } from "../projects/run-workspaces/run-workspaces.service.js";
 import { ThreadContextSettingsController } from "./thread-context-settings.controller.js";
 import {
 	readThreadContextSettings,

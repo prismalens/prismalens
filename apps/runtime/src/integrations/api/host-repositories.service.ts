@@ -2,7 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable } from "@nestjs/common";
-import type { HostRepositories } from "@prismalens/contracts";
+import type { HostRepositories } from "@prismalens/wire";
+import {
+	GitCredential,
+	normalizeGitHost,
+} from "../../agents/harness/git-credential.js";
+import { GitFailure } from "../../agents/harness/git-failure.js";
 import {
 	HostAnswerError,
 	HostFieldNeeded,
@@ -10,12 +15,7 @@ import {
 	type HostRepositoryPage,
 	listHostRepositories,
 	verifyHostToken,
-} from "@prismalens/integrations";
-import {
-	GitCredential,
-	normalizeGitHost,
-} from "../../core/harness/git-credential.js";
-import { GitFailure } from "../../core/harness/git-failure.js";
+} from "../index.js";
 import { supported } from "./git-access.js";
 import {
 	GitCredentialAmbiguousError,

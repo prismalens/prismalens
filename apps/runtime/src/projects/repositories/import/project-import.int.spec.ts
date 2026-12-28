@@ -39,16 +39,16 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { Logger, type LoggerService } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { ACCESS_SCOPE, OPERATOR_SCOPES, OPERATE_SCOPE, READ_SCOPE } from "@prismalens/auth";
+import { ACCESS_SCOPE, OPERATOR_SCOPES, OPERATE_SCOPE, READ_SCOPE } from "../../../host/auth/index.js";
 import { telemetryStub } from "../../../../test/factories/index.js";
 
-const { PrismaService } = await import("../../../core/prisma/prisma.service.js");
-const { CredentialsService } = await import("../../integrations/crypto/credentials.service.js");
-const { IntegrationsService } = await import("../../integrations/integrations.service.js");
-const { GitCredentialService } = await import("../../integrations/git-credential.service.js");
+const { PrismaService } = await import("../../../store/prisma/prisma.service.js");
+const { CredentialsService } = await import("../../../integrations/api/crypto/credentials.service.js");
+const { IntegrationsService } = await import("../../../integrations/api/integrations.service.js");
+const { GitCredentialService } = await import("../../../integrations/api/git-credential.service.js");
 const { RepositoriesService } = await import("../repositories.service.js");
-const { RepoSourceService } = await import("../../../core/harness/repo-source.service.js");
-const { HOST_ONLY } = await import("../../../core/auth/host.js");
+const { RepoSourceService } = await import("../../../agents/harness/repo-source.service.js");
+const { HOST_ONLY } = await import("../../../host/access/host.js");
 const { ProjectImportService } = await import("./project-import.service.js");
 const { ProjectImportController } = await import("./project-import.controller.js");
 const { nodeProbeIo } = await import("./probe.js");
@@ -80,7 +80,7 @@ let readers: Record<string, HistoryResult | (() => never)>;
 const ioCalls: string[] = [];
 
 beforeAll(async () => {
-	const { resolveMigrationsDir, runMigrations } = await import("@prismalens/database/migrator");
+	const { resolveMigrationsDir, runMigrations } = await import("../../../store/migrator/index.js");
 	await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 	prisma = new PrismaService();
 	await prisma.$connect();

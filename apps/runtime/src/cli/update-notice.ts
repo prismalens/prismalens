@@ -33,7 +33,7 @@ import {
 	refreshUpdateCache,
 	updateCheckDisabledBy,
 	updateOwner,
-} from "@prismalens/config";
+} from "../host/config/index.js";
 
 export {
 	fetchLatestVersion,
@@ -45,7 +45,7 @@ export {
 	releaseReady,
 	type UpdateCheckCache,
 	writeCache,
-} from "@prismalens/config";
+} from "../host/config/index.js";
 
 /** How this process was launched. An Electron shell declares itself. */
 export type RunMode = "npm" | "electron";

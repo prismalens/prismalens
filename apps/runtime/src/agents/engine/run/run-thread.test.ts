@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { runFileAgent } from "../../../agent-host/src/__fixtures__/run-file-agent.js";
+import { runFileAgent } from "../../../../../../packages/agent-host/src/__fixtures__/run-file-agent.js";
 import {
 	chmodSync,
 	mkdirSync,
@@ -17,15 +17,15 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GATEWAY_RUN_FILE, opencodeSessionRules } from "@prismalens/agent-host";
-import { HARNESS_REGISTRY } from "@prismalens/config/harness";
-import { harnessLaunch } from "@prismalens/config/harness-selection";
+import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
+import { harnessLaunch } from "../../../host/config/harness-selection.js";
 import type {
 	CanonicalEvent,
 	ThreadRunContext,
-} from "@prismalens/contracts/schemas";
-import { ACCESS_LEVEL_LABEL, CanonicalEventSchema, heldSharedRevision } from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
+import { ACCESS_LEVEL_LABEL, CanonicalEventSchema, heldSharedRevision } from "@prismalens/wire/schemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FAKE_AGENT_PATH } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
+import { FAKE_AGENT_PATH } from "../../../../../../scripts/fakes/fake-acp-agent.mjs";
 import type { AcpUpdate } from "../adapter/acp-adapter.js";
 import { prismalensLaunchPolicy } from "../launch/policy.js";
 import { AcpSession } from "../runner/acp-client.js";

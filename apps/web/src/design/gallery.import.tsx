@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { HARNESS_REGISTRY, historyRows } from "@prismalens/config/harness";
 import type {
 	HarnessStatus,
 	ImportCandidate,
 	ProjectImportResult,
 	ProjectImportScan,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
+import { HARNESS_REGISTRY, historyRows } from "@prismalens/wire/config/harness";
 import {
 	AgentRecoveryView,
 	NoAgentView,

@@ -2,11 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it, vi } from "vitest";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	type TelemetryChoiceState,
 	TelemetryService,
-} from "../../core/telemetry/telemetry.service.js";
+} from "../../host/telemetry/telemetry.service.js";
 import { HealthController } from "./health.controller.js";
 
 const telemetry = (state: TelemetryChoiceState = "on"): TelemetryService =>

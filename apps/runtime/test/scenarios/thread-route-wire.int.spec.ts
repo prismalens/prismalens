@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { Logger as NestLogger } from "@nestjs/common";
-import { Logger } from "@prismalens/logger";
+import { Logger } from "../../src/host/logger/index.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "./support/scenario-app.js";
 
@@ -57,7 +57,7 @@ describe("What a refused or failed route logs", () => {
 	});
 
 	it("a route that fails on the server answers 500 and logs its error", async () => {
-		const { GitCredentialService } = await import("../../src/modules/integrations/git-credential.service.js");
+		const { GitCredentialService } = await import("../../src/integrations/api/git-credential.service.js");
 		const git = pl.resolve<InstanceType<typeof GitCredentialService>>(GitCredentialService)!;
 		vi.spyOn(git, "projectAccess").mockRejectedValue(new Error("disk full"));
 		// Nest's exception filter logs the rethrown error too; kept off the console the warnings gate reads.

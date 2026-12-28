@@ -5,7 +5,7 @@ import {
 	ALWAYS_ALLOW_MAX,
 	type AllowedAsk,
 	AllowedAskSchema,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 
 /** A schedule's remembered asks; anything unreadable is none. */
 export function allowedAsks(json: string | null): AllowedAsk[] {

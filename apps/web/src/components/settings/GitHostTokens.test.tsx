@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { GitHostView } from "@prismalens/contracts/schemas";
+import type { GitHostView } from "@prismalens/wire/schemas";
 import { QueryClient } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

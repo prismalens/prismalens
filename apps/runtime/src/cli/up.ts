@@ -6,23 +6,20 @@
  * services: the NestJS API, the SPA it serves from its own static dir, and a
  * SQLite database created on first run.
  *
- * Every path below is resolved from the INSTALLED package, never from a repo
- * checkout: `scripts/pack-cli.mjs` copies each first-party package into this
- * package's own `node_modules/@prismalens/<name>`, so `require.resolve` finds
- * exactly the copy that shipped, not a developer's monorepo.
+ * Every path below is resolved from the INSTALLED package's own folder: the
+ * tarball `scripts/pack-cli.mjs` builds holds `dist/` and `public/` side by side.
  */
 
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { homePaths, isNightlyBuild } from "@prismalens/config";
 import { defineCommand } from "citty";
 import consola from "consola";
-import { cliVersion } from "../version.js";
+import { homePaths, isNightlyBuild } from "../host/config/index.js";
 import { HOME_FLAG } from "./home-flag.js";
 import { lockBase, probeInstance } from "./instance-check.js";
+import { packageRoot } from "./package-root.js";
 import {
 	ensureServe,
 	machineHostnames,
@@ -55,8 +52,7 @@ import {
 } from "./up-console.js";
 import { updateNotice } from "./update-notice.js";
 import { completePendingRestore } from "./upgrade-trial.js";
-
-const require = createRequire(import.meta.url);
+import { cliVersion } from "./version.js";
 
 /** The ready line names a nightly build, so a pasted terminal shows which one ran (#1024). */
 export function readyLine(version: string, url: string): string {
@@ -79,34 +75,19 @@ export async function bootPackagedApi(main: string): Promise<void> {
 }
 
 interface PackagedApi {
-	/** Directory of the installed `@prismalens/api`. */
-	dir: string;
-	/** Absolute path to its compiled Nest entrypoint. */
+	/** Absolute path to the compiled Nest entrypoint. */
 	main: string;
 	/** Absolute path to the built SPA it serves. */
 	staticDir: string;
 }
 
 function resolvePackagedApi(): PackagedApi {
-	let manifestPath: string;
-	try {
-		manifestPath = require.resolve("@prismalens/api/package.json");
-	} catch {
-		throw new Error(
-			"`pl up` needs the packaged application. It resolves @prismalens/api " +
-				"from this package's own node_modules, which only the published " +
-				"tarball carries (see scripts/pack-cli.mjs). In the repo, run " +
-				"`pnpm dev` instead.",
-		);
-	}
-	const dir = dirname(manifestPath);
-	const manifest = require(manifestPath) as { main?: string };
-	if (!manifest.main) {
-		throw new Error(`@prismalens/api at ${dir} declares no "main"`);
-	}
-	const main = join(dir, manifest.main);
+	const dir = packageRoot();
+	const main = join(dir, "dist", "src", "bootstrap", "main.js");
 	if (!existsSync(main)) {
-		throw new Error(`@prismalens/api "main" points at a missing file: ${main}`);
+		throw new Error(
+			`\`pl up\` needs the built application, and ${main} is missing. In the repo, run \`pnpm dev\` instead.`,
+		);
 	}
 	const staticDir = process.env.PRISMALENS_STATIC_DIR ?? join(dir, "public");
 	if (!existsSync(join(staticDir, "index.html"))) {
@@ -115,7 +96,7 @@ function resolvePackagedApi(): PackagedApi {
 				"incomplete — `pl up` would serve an API with no user interface.",
 		);
 	}
-	return { dir, main, staticDir };
+	return { main, staticDir };
 }
 
 export default defineCommand({
@@ -197,10 +178,10 @@ export default defineCommand({
 			Boolean(args.verbose),
 		);
 
-		// @prismalens/config derives every on-disk path from this directory —
+		// apps/runtime/src/host/config derives every on-disk path from this directory —
 		// PRISMALENS_DB_URL is ignored, so the workspace dir is the ONLY knob.
 		const { getAppDataDir, ensureAppDataDir, resolvePort } = (await import(
-			"@prismalens/config"
+			"../host/config/index.js"
 		)) as {
 			getAppDataDir: () => string;
 			ensureAppDataDir: () => string;
@@ -217,14 +198,14 @@ export default defineCommand({
 		}
 
 		// NO migration code here. The API bootstrap runs the shipped migration
-		// runner (`@prismalens/database/migrator`) before Nest starts, and `pl up`
+		// runner (`store/migrator`) before Nest starts, and `pl up`
 		// boots the API by importing it below — in THIS process, so that runner
 		// covers this path too. `pl up` migrating first would be a second,
 		// redundant pass over the same ledger (issue #335).
 		//
 		// What `pl up` still depends on is the migration SQL being present in the
 		// tarball: `scripts/pack-cli.mjs` stages it at
-		// `@prismalens/database/dist/prisma/sqlite/schema` and asserts it.
+		// `dist/prisma/sqlite/schema` and asserts it.
 		const logDir = resolveLogDir(process.env, workspaceDir);
 		const bind = resolveBind(
 			process.env,
@@ -232,7 +213,7 @@ export default defineCommand({
 		);
 		const url = displayUrl(bind);
 		const { readWorkspaceLock, setSecretNotice } = await import(
-			"@prismalens/config"
+			"../host/config/index.js"
 		);
 		// A held workspace is the API's to refuse, naming its holder.
 		if (
@@ -280,7 +261,7 @@ export default defineCommand({
 			// The API then logs its detail to the file only (#673).
 			process.env.PRISMALENS_BIND_WARNED = "1";
 		}
-		const { listHarnessStatus } = await import("@prismalens/config");
+		const { listHarnessStatus } = await import("../host/config/index.js");
 		const noAgent = noAgentLine(listHarnessStatus());
 		if (noAgent) consola.warn(noAgent);
 		if (process.env.PRISMALENS_LOG_CONSOLE === "verbose") {
@@ -320,7 +301,7 @@ export default defineCommand({
 				consola.success(`On your tailnet: ${tailnetUrl}`);
 				consola.info("Pair a device there with `pl pair --tailscale`.");
 			}
-			const { serviceOwnsWorkspace } = await import("@prismalens/config");
+			const { serviceOwnsWorkspace } = await import("../host/config/index.js");
 			const hint = serviceHint({
 				platform: process.platform,
 				env: process.env,
@@ -355,7 +336,7 @@ async function printStartupLink(
 	open: boolean,
 ): Promise<void> {
 	const { buildPairingUrl, createStartupLinkInWorkspace, onDevicePaired } =
-		await import("@prismalens/auth");
+		await import("../host/auth/index.js");
 	const link = await createStartupLinkInWorkspace(workspaceDir);
 	const startupUrl = buildPairingUrl(origin, link.token);
 	consola.info(`Open: ${startupUrl}`);

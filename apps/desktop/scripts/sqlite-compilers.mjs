@@ -7,15 +7,16 @@ import { join } from "node:path";
 const unused =
 	/query_compiler_(?:fast|small)_bg\.(?:cockroachdb|mysql|postgresql|sqlserver)\.wasm-base64\.m?js\b/;
 
-export function pruneDesktopCompilers(nodeModules) {
-	const runtime = join(nodeModules, "@prisma", "client", "runtime");
+/** `appDir` is the installed app: its own `dist/` holds the generated client. */
+export function pruneDesktopCompilers(appDir) {
+	const runtime = join(appDir, "node_modules", "@prisma", "client", "runtime");
 	const drop = readdirSync(runtime).filter(
 		(name) => name.match(unused)?.[0] === name,
 	);
 	let clients = 0;
 	// Check every shipped client before changing the desktop's private staging tree.
 	for (const entry of globSync("**/*.{js,mjs,cjs}", {
-		cwd: nodeModules,
+		cwd: appDir,
 		withFileTypes: true,
 	})) {
 		if (!entry.isFile() || entry.name.includes(".wasm-base64.")) continue;

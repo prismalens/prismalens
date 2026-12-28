@@ -2,10 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 /** Connected apps over a temp SQLite database, with a faked clock. */
-import { prisma as database } from "@prismalens/database";
-import { resolveMigrationsDir, runMigrations } from "@prismalens/database/migrator";
+import { prisma as database } from "../../store/index.js";
+import { resolveMigrationsDir, runMigrations } from "../../store/migrator/index.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	cleanName,
 	record,

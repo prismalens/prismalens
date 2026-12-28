@@ -11,7 +11,6 @@ import {
 	type OnModuleDestroy,
 	Optional,
 } from "@nestjs/common";
-import { automaticRunNotice, type HarnessId } from "@prismalens/config/harness";
 import {
 	AccessLevelSchema,
 	type AllowedAsk,
@@ -23,30 +22,34 @@ import {
 	type ScheduleSubject,
 	type ScheduleTick as ScheduleTickDto,
 	type TickOutcome,
-} from "@prismalens/contracts";
-import type { Prisma } from "@prismalens/database";
-import * as clock from "../../core/clock.js";
-import { missingInstance } from "../../core/harness/agent-instance.service.js";
+} from "@prismalens/wire";
+import {
+	automaticRunNotice,
+	type HarnessId,
+} from "@prismalens/wire/config/harness";
+import { missingInstance } from "../../agents/harness/agent-instance.service.js";
 import {
 	HarnessService,
 	HarnessSettingsError,
 	type Readiness,
-} from "../../core/harness/harness.service.js";
-import { RuntimeLifecycleService } from "../../core/lifecycle/runtime-lifecycle.service.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
+} from "../../agents/harness/harness.service.js";
+import { RuntimeLifecycleService } from "../../bootstrap/lifecycle/runtime-lifecycle.service.js";
+import * as clock from "../../host/clock.js";
+import { shownFullName } from "../../projects/repositories/serialize-repository.js";
+import type { Prisma } from "../../store/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { DispatchService } from "../../threads/dispatch/dispatch.service.js";
 import {
 	CanonicalBusy,
 	canonical,
 	sameAsDisk,
-} from "../../infrastructure/dispatch/folder-lock.js";
+} from "../../threads/dispatch/folder-lock.js";
 import {
 	type JobDelegate,
 	PrismaJobStore,
 	SCHEDULED_KIND,
-} from "../../infrastructure/dispatch/job-store.js";
-import { type OpeningJob } from "../../infrastructure/dispatch/message-origin.js";
-import { shownFullName } from "../repositories/serialize-repository.js";
+} from "../../threads/dispatch/job-store.js";
+import { type OpeningJob } from "../../threads/dispatch/message-origin.js";
 import {
 	isGrouped,
 	jobRepos,
@@ -56,8 +59,8 @@ import {
 	RootChoiceError,
 	saveScheduleRoots,
 	saveThreadRoots,
-} from "../threads/thread-roots.js";
-import { isUnseen } from "../threads/thread-sections.js";
+} from "../../threads/thread-roots.js";
+import { isUnseen } from "../../threads/thread-sections.js";
 import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { allowedAsks } from "./allowed-asks.js";
 import { type Decision, decide } from "./decide.js";

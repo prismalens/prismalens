@@ -11,7 +11,7 @@ import {
 	humanizeTool,
 	plToolName,
 	type StreamToolResult,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { commandText, mcpTool, shortPath } from "@/lib/command-text";
 import { plArgsLine, plLabel } from "@/lib/pl-tools";
 import {

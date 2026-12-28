@@ -7,8 +7,8 @@ import {
 	type ThreadTreeSettings,
 	type ThreadTreeSettingsInput,
 	ThreadTreeSettingsSchema,
-} from "@prismalens/contracts";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "@prismalens/wire";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 
 const KEY = "threads.tree";
 

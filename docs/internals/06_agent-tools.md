@@ -8,10 +8,10 @@ The same tools also work the other way round. With the Connected apps preview on
 
 ## Where it lives
 
-- **The list**: `packages/@prismalens/contracts/src/schemas/tools.ts` declares each tool's name, title, description and access level; `tool-labels-values.ts` holds how the UI shows it.
-- **The server**: `packages/@prismalens/integrations/src/harness/` defines tools, the per-run registry and the MCP server.
-- **The tools**: `packages/api/src/modules/gateway/`, with one file per tool group under `tools/` and the route in `gateway.controller.ts`.
-- **The handoff to the agent**: `packages/@prismalens/engine/src/run/gateway.ts` puts the server into the ACP session.
+- **The list**: `packages/wire/src/schemas/tools.ts` declares each tool's name, title, description and access level; `tool-labels-values.ts` holds how the UI shows it.
+- **The server**: `apps/runtime/src/integrations/harness/` defines tools, the per-run registry and the MCP server.
+- **The tools**: `apps/runtime/src/transport/gateway/`, with one file per tool group under `tools/` and the route in `gateway.controller.ts`.
+- **The handoff to the agent**: `apps/runtime/src/agents/engine/run/gateway.ts` puts the server into the ACP session.
 
 ## How it works
 

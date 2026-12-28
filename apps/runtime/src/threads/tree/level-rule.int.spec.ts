@@ -8,10 +8,10 @@
  */
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
-import type { AccessLevel } from "@prismalens/config/harness";
-import type { AskAnswer, PendingAsk } from "@prismalens/contracts";
-import { levelPolicy } from "@prismalens/engine";
-import { resultValue } from "@prismalens/integrations/harness";
+import type { AccessLevel } from "@prismalens/wire/config/harness";
+import type { AskAnswer, PendingAsk } from "@prismalens/wire";
+import { levelPolicy } from "../../agents/engine/index.js";
+import { resultValue } from "../../integrations/harness/index.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AskAction } from "../asks/ask-action.js";
 import type { AskAnswerer } from "../asks/asks.contract.js";
@@ -27,18 +27,18 @@ const env = await vi.hoisted(async () => {
 	return { root };
 });
 
-const { PrismaService } = await import("../../core/prisma/prisma.service.js");
+const { PrismaService } = await import("../../store/prisma/prisma.service.js");
 const { AsksService } = await import("../asks/asks.service.js");
-const { GatewayService } = await import("../gateway/gateway.service.js");
+const { GatewayService } = await import("../../transport/gateway/gateway.service.js");
 const { PendingActionsService } = await import("./pending-actions.service.js");
 const { ThreadTreeService } = await import("./thread-tree.service.js");
 const { TreeGateway } = await import("./tree-gateway.service.js");
 const { TreeIo } = await import("./tree-io.service.js");
 const { TreeSettings } = await import("./tree-settings.service.js");
 const { ProposalsService } = await import("./proposals.service.js");
-const { ThreadRunsController } = await import("../thread-runs/thread-runs.controller.js");
-const { ThreadRunsService } = await import("../thread-runs/thread-runs.service.js");
-const { tryExclusive } = await import("../threads/thread-gate.js");
+const { ThreadRunsController } = await import("../runs/thread-runs.controller.js");
+const { ThreadRunsService } = await import("../runs/thread-runs.service.js");
+const { tryExclusive } = await import("../thread-gate.js");
 
 const SERVER = "prismalens-abcdefgh23";
 const HEAD = "a".repeat(40);
@@ -93,7 +93,7 @@ const watches = {
 	}),
 };
 // Where the undo went before it was gated, so this spec also describes that code.
-vi.mock("../thread-runs/turn-revert.js", () => ({
+vi.mock("../runs/turn-revert.js", () => ({
 	queueRevert: async (_id: string, turn?: number) => {
 		ran.push(["undo", turn]);
 		return { value: { turn, message: "queued, runs when this turn ends" } };
@@ -292,7 +292,7 @@ async function answer(id: string, decision: "approve" | "deny", by = HOST, more:
 }
 
 beforeAll(async () => {
-	const { resolveMigrationsDir, runMigrations } = await import("@prismalens/database/migrator");
+	const { resolveMigrationsDir, runMigrations } = await import("../../store/migrator/index.js");
 	await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 	prisma = new PrismaService();
 	await prisma.$connect();

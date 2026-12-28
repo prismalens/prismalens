@@ -2,21 +2,21 @@
 // Copyright 2026 Sumit Patel
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
-import type { TelemetryService } from "../../core/telemetry/telemetry.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { TelemetryService } from "../../host/telemetry/telemetry.service.js";
 import { CredentialsService } from "./crypto/credentials.service.js";
 import {
 	IntegrationsService,
 	parseTokenExpiration,
 } from "./integrations.service.js";
-import { repoPath } from "../../core/harness/git-credential.js";
+import { repoPath } from "../../agents/harness/git-credential.js";
 import { TokenRefreshProcessor } from "./token-refresh.processor.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 1212 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
 // Mock git-spawn so spawnGit can be controlled cleanly
-vi.mock("../../core/harness/git-spawn.js", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("../../core/harness/git-spawn.js")>();
+vi.mock("../../agents/harness/git-spawn.js", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("../../agents/harness/git-spawn.js")>();
 	return {
 		...actual,
 		spawnGit: vi.fn(),
@@ -99,7 +99,7 @@ describe("IntegrationsService git credentials and legacy rows (#810)", () => {
 				{ url: "https://github.com/org/repo4.git" },
 			]);
 
-			const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+			const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 			const spawnGitMock = vi.mocked(gitSpawnMod.spawnGit);
 
 			let activeCalls = 0;
@@ -252,7 +252,7 @@ describe("IntegrationsService git credentials and legacy rows (#810)", () => {
 			mockPrisma.repository.findMany.mockResolvedValue([
 				{ url: "https://gitlab.com/org/repo.git" },
 			]);
-			const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+			const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 			vi.mocked(gitSpawnMod.spawnGit).mockRejectedValue(
 				new gitSpawnMod.GitSpawnError(
 					"git ls-remote failed",
@@ -512,7 +512,7 @@ describe("IntegrationsService git credentials and legacy rows (#810)", () => {
 			mockPrisma.connection.findUnique.mockResolvedValue(conn);
 			mockPrisma.connection.update.mockResolvedValue(conn);
 			mockPrisma.repository.findMany.mockResolvedValue([{ url: REPO }]);
-			const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+			const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 			vi.mocked(gitSpawnMod.spawnGit).mockReset();
 			if (reject)
 				vi.mocked(gitSpawnMod.spawnGit).mockRejectedValue(
@@ -593,7 +593,7 @@ describe("IntegrationsService git credentials and legacy rows (#810)", () => {
 				{ url: "https://github.com/org/repo2.git", metadata: null },
 			]);
 
-			const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+			const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 			const spawnGitMock = vi.mocked(gitSpawnMod.spawnGit);
 
 			spawnGitMock.mockImplementation(async (args: any) => {
@@ -700,7 +700,7 @@ describe("IntegrationsService git credentials and legacy rows (#810)", () => {
 			mockPrisma.connection.update.mockResolvedValue(conn);
 
 			mockPrisma.repository.findMany.mockResolvedValue([{ url: "https://gitlab.com/org/repo.git" }]);
-			const { spawnGit } = await import("../../core/harness/git-spawn.js");
+			const { spawnGit } = await import("../../agents/harness/git-spawn.js");
 			vi.mocked(spawnGit).mockReset();
 			vi.mocked(spawnGit).mockResolvedValue({ stdout: "", stderr: "" } as any);
 

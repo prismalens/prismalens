@@ -2,9 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable } from "@nestjs/common";
-import type { WakeKind } from "@prismalens/contracts";
-import * as clock from "../../core/clock.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+import type { WakeKind } from "@prismalens/wire";
+import * as clock from "../../host/clock.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 
 export type WakeState = "pending" | "done" | "skipped" | "cancelled";
 

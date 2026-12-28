@@ -3,8 +3,8 @@
 
 import { Controller } from "@nestjs/common";
 import { Implement, implement } from "@orpc/nest";
-import { settingsContract, usageContract } from "@prismalens/contracts";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { settingsContract, usageContract } from "@prismalens/wire";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	readPersonSettings,
 	readShortcuts,

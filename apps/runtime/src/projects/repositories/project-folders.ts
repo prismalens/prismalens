@@ -11,8 +11,8 @@ import {
 	resolve,
 	sep,
 } from "node:path";
-import type { BrowseFoldersResult } from "@prismalens/contracts";
-import * as clock from "../../core/clock.js";
+import type { BrowseFoldersResult } from "@prismalens/wire";
+import * as clock from "../../host/clock.js";
 import { browseFolders } from "./folder-browser.js";
 
 /** One scan's whole budget: a stalled drive or a huge tree ends it part way, never holds it. */

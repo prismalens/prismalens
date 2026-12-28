@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadStartSubject } from "@prismalens/contracts";
+import type { ThreadStartSubject } from "@prismalens/wire";
 import { CalendarClock, GitPullRequest, Newspaper } from "lucide-react";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { ListCard, ListGrid } from "@/components/kit/ListCard";

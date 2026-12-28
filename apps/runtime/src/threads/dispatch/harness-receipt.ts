@@ -10,8 +10,8 @@ import {
 	programOnPath,
 	windowsProgram,
 } from "@prismalens/agent-host/path-lookup";
-import { renameSync, rmSync } from "@prismalens/config/held-files";
-import * as clock from "../../core/clock.js";
+import * as clock from "../../host/clock.js";
+import { renameSync, rmSync } from "../../host/config/held-files.js";
 import { isProcessAlive, signalProcess } from "./process-signals.js";
 import { listWindowsProcesses } from "./windows-process-snapshot.js";
 

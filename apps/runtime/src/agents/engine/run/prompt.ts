@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AccessLevel } from "@prismalens/config/harness";
+import type { AccessLevel } from "@prismalens/wire/config/harness";
 import {
 	ACCESS_LEVEL_LABEL,
 	type HelperPlace,
 	type ThreadRunContext,
-} from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
 import {
 	fenceUntrusted,
 	sanitizeUntrustedLine,

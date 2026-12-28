@@ -16,12 +16,12 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CanonicalEvent } from "@prismalens/contracts";
+import type { CanonicalEvent } from "@prismalens/wire";
 import {
 	InProcessEventBus,
 	type RelayMessage,
 	runEventsTopic,
-} from "../../infrastructure/dispatch/event-bus.js";
+} from "../dispatch/event-bus.js";
 import { StreamRelayService } from "./stream-relay.service.js";
 
 const ID = "inv-1";

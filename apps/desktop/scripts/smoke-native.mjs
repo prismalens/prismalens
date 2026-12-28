@@ -26,7 +26,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { requireDisposableWindowsRunner } from "../../../scripts/lib/desktop-control.mjs";
-import { resolveWindowsPowerShell } from "../../@prismalens/config/src/utils/windows-powershell.ts";
+import { resolveWindowsPowerShell } from "../../runtime/src/host/config/utils/windows-powershell.ts";
 import {
 	checkTraySmoke,
 	NOTIFICATION_ENV,

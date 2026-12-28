@@ -10,9 +10,12 @@ import {
 	type LaunchPolicy,
 	spawnAgent,
 } from "@prismalens/agent-host";
-import { homeTree } from "@prismalens/config";
-import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
-import type { LoadedItem } from "@prismalens/contracts/schemas";
+import {
+	HARNESS_REGISTRY,
+	type HarnessId,
+} from "@prismalens/wire/config/harness";
+import type { LoadedItem } from "@prismalens/wire/schemas";
+import { homeTree } from "../../../host/config/index.js";
 /**
  * What Codex itself says it loads, for What loads (#1180 §3.1): `config/read` (the user and
  * project layers only, never the `sessionFlags` layer the overrides form), `skills/list`,
@@ -260,7 +263,7 @@ export async function readAgentLoadout(
 		env?: Record<string, string>;
 		policy?: LaunchPolicy;
 		binaryPath?: string;
-		launch?: import("@prismalens/config/harness-selection").HarnessLaunch;
+		launch?: import("../../../host/config/harness-selection.js").HarnessLaunch;
 	},
 	repoRoot: string | null,
 	o: { budgetMs?: number; now?: () => Date } = {},

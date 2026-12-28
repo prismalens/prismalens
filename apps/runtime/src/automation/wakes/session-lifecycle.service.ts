@@ -10,7 +10,6 @@ import {
 	type OnModuleInit,
 	Optional,
 } from "@nestjs/common";
-import { HARNESS_IDS } from "@prismalens/config/harness";
 import {
 	type BlockedMode,
 	type CanonicalEvent,
@@ -25,29 +24,34 @@ import {
 	RunFailureSchema,
 	type ThreadSession,
 	usageWindowState,
-} from "@prismalens/contracts";
-import type { Prisma } from "@prismalens/database";
-import type { OutgoingMessage, SteerLine } from "@prismalens/engine";
-import { classifyFailure, parseReset, retryDelayMs } from "@prismalens/engine";
-import * as clock from "../../core/clock.js";
-import { HarnessService } from "../../core/harness/harness.service.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "@prismalens/wire";
+import { HARNESS_IDS } from "@prismalens/wire/config/harness";
+import type { OutgoingMessage, SteerLine } from "../../agents/engine/index.js";
+import {
+	classifyFailure,
+	parseReset,
+	retryDelayMs,
+} from "../../agents/engine/index.js";
+import { HarnessService } from "../../agents/harness/harness.service.js";
+import * as clock from "../../host/clock.js";
+import type { Prisma } from "../../store/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	AppGone,
 	CheckoutGone,
 	DispatchService,
 	FollowUpRefused,
 	type FollowUpSession,
-} from "../../infrastructure/dispatch/dispatch.service.js";
+} from "../../threads/dispatch/dispatch.service.js";
 import {
 	fromPerson,
 	fromSystem,
-} from "../../infrastructure/dispatch/message-origin.js";
+} from "../../threads/dispatch/message-origin.js";
 import {
 	followUpBlockedReason,
 	ThreadRunsService,
-} from "../thread-runs/thread-runs.service.js";
-import { raisesApp } from "../thread-tree/app-reach.js";
+} from "../../threads/runs/thread-runs.service.js";
+import { raisesApp } from "../../threads/tree/app-reach.js";
 import { InboxService, wakeMessage, wakeSource } from "./inbox.service.js";
 import {
 	type AgentSessionFacts,

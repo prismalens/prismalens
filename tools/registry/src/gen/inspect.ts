@@ -7,7 +7,7 @@ import {
 	type Manifest,
 	type ManifestEntry,
 	stringsIn,
-} from "../manifest.ts";
+} from "../../../../packages/wire/src/registry/manifest.ts";
 
 /** One word an entry shows: a member of the set its `words.<field>` refers to. */
 export interface InspectedWord {

@@ -11,8 +11,8 @@ import {
 	relative,
 	resolve,
 } from "node:path";
-import { HARNESS_REGISTRY } from "@prismalens/config/harness";
-import { resolveOnPath } from "@prismalens/config/harness-selection";
+import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
+import { resolveOnPath } from "prismalens/host/config/harness-selection";
 import systemTools from "../../../scripts/system-tools.json" with {
 	type: "json",
 };

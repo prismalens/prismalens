@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AgentInstance, HarnessStatus } from "@prismalens/contracts";
+import type { AgentInstance, HarnessStatus } from "@prismalens/wire";
 import { signInCommand } from "./failure-words";
 
 /** The sign-in command of the login a thread runs on, and what to check once it ran. */

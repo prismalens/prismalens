@@ -2,10 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	RevertChangesResult,
-	WorktreeChanges,
-} from "@prismalens/contracts";
+import type { RevertChangesResult, WorktreeChanges } from "@prismalens/wire";
 import { act, type ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sendFeedbackTo } from "@/lib/feedback";

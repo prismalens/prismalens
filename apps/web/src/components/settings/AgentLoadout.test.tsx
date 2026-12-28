@@ -7,7 +7,7 @@ import type {
 	LoadedItem,
 	AgentLoadout as Loadout,
 	SharedSet,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import type React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";

@@ -14,7 +14,7 @@ import {
 	HARNESS_IDS,
 	HARNESS_REGISTRY,
 	type HarnessId,
-} from "@prismalens/config/harness";
+} from "@prismalens/wire/config/harness";
 import {
 	type AgentLoadout,
 	type AgentLoadoutInput,
@@ -29,8 +29,12 @@ import {
 	type SharedSet,
 	type SharedSource,
 	type UpdateSharedSetInput,
-} from "@prismalens/contracts/schemas";
-import type { Prisma } from "@prismalens/database";
+} from "@prismalens/wire/schemas";
+import { z } from "zod";
+import * as clock from "../../host/clock.js";
+import { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
+import type { Prisma } from "../../store/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	allOnDisk,
 	bindFiles,
@@ -46,11 +50,7 @@ import {
 	sharedServerHash,
 	sharedServerName,
 	valueNamesOf,
-} from "@prismalens/engine";
-import { z } from "zod";
-import { CredentialsService } from "../../modules/integrations/crypto/credentials.service.js";
-import * as clock from "../clock.js";
-import { PrismaService } from "../prisma/prisma.service.js";
+} from "../engine/index.js";
 import { HarnessService } from "./harness.service.js";
 import { HarnessModelsService } from "./harness-models.service.js";
 

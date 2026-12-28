@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent, PendingAsk } from "@prismalens/contracts";
+import type { CanonicalEvent, PendingAsk } from "@prismalens/wire";
 import { onlineManager } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";

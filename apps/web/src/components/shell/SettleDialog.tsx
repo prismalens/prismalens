@@ -5,7 +5,7 @@ import {
 	SETTLE_UNDO_MS,
 	type SettledState,
 	type SettlePreview,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { Confirm } from "@/components/shared/Confirm";

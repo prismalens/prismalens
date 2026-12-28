@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { SessionOpening } from "@prismalens/contracts";
+import type { SessionOpening } from "@prismalens/wire";
 
 export interface SessionNames {
 	agent: (id: string) => string;

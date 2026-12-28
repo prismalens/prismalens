@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { HARNESS_REGISTRY } from "@prismalens/config/harness";
+import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
 import {
 	heldSharedRevision,
 	type SharedRevisionEvent,
 	type SharedSet,
-} from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
 import type { QueryClient } from "@tanstack/react-query";
 import { orpc } from "@/lib/api/orpc-client";
 import { type Agent, keepsSystemPrompt } from "./use-shared-set-line";

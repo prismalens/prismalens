@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ToolClientKind } from "@prismalens/contracts";
+import type { ToolClientKind } from "@prismalens/wire";
 import { cleanName } from "./tool-clients.service.js";
 
 /** The name PrismaLens has in an app's own settings. */

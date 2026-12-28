@@ -12,18 +12,19 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openHome } from "@prismalens/config";
+import { openHome } from "../host/config/index.js";
 import { hasIpv6 } from "./up-console.js";
 
 // The API entrypoint `pl up` imports and the desktop app spawns; turbo builds it
 // before this package's tests (`^build`).
-const API_MAIN = createRequire(import.meta.url).resolve("@prismalens/api");
+const API_MAIN = fileURLToPath(
+	new URL("../../dist/src/bootstrap/main.js", import.meta.url),
+);
 const BOOT_MS = 90_000;
 
 const DEBUG = 20;
@@ -190,7 +191,7 @@ describe("API startup on the real entrypoint, at the default level", { timeout: 
 		const records = startupLog(cold);
 		const info = records.filter((r) => r.level === INFO);
 		const schemaDir = fileURLToPath(
-			new URL("../../../@prismalens/database/prisma/sqlite/schema", import.meta.url),
+			new URL("../../../../packages/@prismalens/database/prisma/sqlite/schema", import.meta.url),
 		);
 		const expectedMigrations = readdirSync(schemaDir, { withFileTypes: true })
 			.filter((entry) => entry.isDirectory() && existsSync(join(schemaDir, entry.name, "migration.sql")))

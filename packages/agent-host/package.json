@@ -7,7 +7,7 @@
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/prismalens/prismalens.git",
-		"directory": "packages/@prismalens/agent-host"
+		"directory": "packages/agent-host"
 	},
 	"type": "module",
 	"main": "dist/index.js",
@@ -15,27 +15,33 @@
 	"exports": {
 		".": {
 			"types": "./dist/index.d.ts",
-			"import": "./dist/index.js"
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
 		},
 		"./path-lookup": {
 			"types": "./dist/path-lookup.d.ts",
-			"import": "./dist/path-lookup.js"
+			"import": "./dist/path-lookup.js",
+			"default": "./dist/path-lookup.js"
 		},
 		"./spawn": {
 			"types": "./dist/spawn-program.d.ts",
-			"import": "./dist/spawn-program.js"
+			"import": "./dist/spawn-program.js",
+			"default": "./dist/spawn-program.js"
 		},
 		"./held-files": {
 			"types": "./dist/held-files.d.ts",
-			"import": "./dist/held-files.js"
+			"import": "./dist/held-files.js",
+			"default": "./dist/held-files.js"
 		},
 		"./registry": {
 			"types": "./dist/registry/index.d.ts",
-			"import": "./dist/registry/index.js"
+			"import": "./dist/registry/index.js",
+			"default": "./dist/registry/index.js"
 		},
 		"./history": {
 			"types": "./dist/registry/history/common.d.ts",
-			"import": "./dist/registry/history/common.js"
+			"import": "./dist/registry/history/common.js",
+			"default": "./dist/registry/history/common.js"
 		}
 	},
 	"scripts": {

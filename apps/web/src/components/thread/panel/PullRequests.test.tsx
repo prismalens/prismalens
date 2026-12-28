@@ -7,7 +7,7 @@ import type {
 	PrCheckRun,
 	PrChecks,
 	PrTone,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type RenderedApp, renderWithApp } from "@/test/render";

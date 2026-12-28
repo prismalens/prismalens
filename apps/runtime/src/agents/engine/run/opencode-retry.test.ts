@@ -8,12 +8,12 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { CanonicalEvent } from "@prismalens/contracts/schemas";
+import type { CanonicalEvent } from "@prismalens/wire/schemas";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type RunThreadOptions, runThread } from "./run-thread.js";
 
 const FAKE = fileURLToPath(
-	new URL("../../../../../scripts/fakes/fake-acp-agent.mjs", import.meta.url),
+	new URL("../../../../../../scripts/fakes/fake-acp-agent.mjs", import.meta.url),
 );
 
 const dirs: string[] = [];

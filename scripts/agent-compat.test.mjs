@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import {
 	AgentCompatSchema,
 	rate,
-} from "../packages/@prismalens/config/dist/agent-compat.js";
+} from "../packages/wire/dist/config/agent-compat.js";
 
 const CLI = fileURLToPath(new URL("./agent-compat.mjs", import.meta.url));
 const VERSION = "0.9990.0";

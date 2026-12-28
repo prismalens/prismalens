@@ -12,7 +12,7 @@ export const now = (): number => Date.now();
 /** The current instant as a new `Date`. */
 export const date = (): Date => new Date();
 
-import { clock } from "@prismalens/engine";
+import { clock } from "../agents/engine/index.js";
 
 export const {
 	clearInterval,

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { IncomingMessage } from "node:http";
-import { OPERATOR_SCOPES, DEVICE_SCOPES, terminalKeyFor } from "@prismalens/auth";
+import { OPERATOR_SCOPES, DEVICE_SCOPES, terminalKeyFor } from "../../host/auth/index.js";
 import { beforeAll, describe, expect, it } from "vitest";
 import { issueTerminalKey } from "./terminal-key-issue.js";
 

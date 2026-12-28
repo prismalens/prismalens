@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { endedLine, endedNote } from "./settled.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
-import { onFakeTime } from "../../../test/support/fake-time.js";
+import { onFakeTime } from "../../test/support/fake-time.js";
 
 function lifecycle(prisma: Record<string, unknown>, dispatch: Record<string, unknown> = {}, threadRuns: Record<string, unknown> = {}) {
 	return new ThreadLifecycleService(

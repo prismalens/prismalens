@@ -3,12 +3,12 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { CanonicalEvent } from "@prismalens/contracts";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import type { CanonicalEvent } from "@prismalens/wire";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { DispatchService } from "../../src/infrastructure/dispatch/dispatch.service.js";
-import type { SessionLifecycleService } from "../../src/modules/wakes/session-lifecycle.service.js";
+import type { DispatchService } from "../../src/threads/dispatch/dispatch.service.js";
+import type { SessionLifecycleService } from "../../src/automation/wakes/session-lifecycle.service.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 29_000 }); // slowest test 9360 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -35,7 +35,7 @@ afterAll(async () => {
 
 async function dispatch(): Promise<DispatchService> {
 	const { DispatchService: token } = await import(
-		"../../src/infrastructure/dispatch/dispatch.service.js"
+		"../../src/threads/dispatch/dispatch.service.js"
 	);
 	return pl.resolve<DispatchService>(token) as DispatchService;
 }
@@ -283,7 +283,7 @@ describe("Work stored before messages named their sender, after an upgrade", () 
 			},
 		});
 		const { SessionLifecycleService: token } = await import(
-			"../../src/modules/wakes/session-lifecycle.service.js"
+			"../../src/automation/wakes/session-lifecycle.service.js"
 		);
 		const lifecycle = pl.resolve<SessionLifecycleService>(
 			token,

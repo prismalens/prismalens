@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { TICK_OUTCOMES, type ScheduleTick } from "@prismalens/contracts";
+import { TICK_OUTCOMES, type ScheduleTick } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import { aboutText, latestNote, limitLine, tickLine } from "./tick-copy";
 

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { PR_WATCH_EVERY_MS } from "@prismalens/contracts";
+import { PR_WATCH_EVERY_MS } from "@prismalens/wire";
 import { vi } from "vitest";
-import type { FakeCodeHost } from "../../../src/modules/threads/code-hosts/__fixtures__/fake-code-host.js";
+import type { FakeCodeHost } from "../../../src/threads/code-hosts/__fixtures__/fake-code-host.js";
 import type { ScenarioApp } from "./scenario-app.js";
 
 /** Something the test does at `at`: a person's message, an agent's tool call. */
@@ -40,13 +40,13 @@ export class Replay {
 	/** Fakes `Date` at `start` and takes the loops over from their timers. */
 	async begin(): Promise<void> {
 		const { SchedulesService } = await import(
-			"../../../src/modules/schedules/schedules.service.js"
+			"../../../src/automation/schedules/schedules.service.js"
 		);
 		const { CronService } = await import(
-			"../../../src/modules/cron/cron.service.js"
+			"../../../src/automation/cron/cron.service.js"
 		);
 		const { PrSubscriptionsService } = await import(
-			"../../../src/modules/threads/pr-subscriptions/pr-subscriptions.service.js"
+			"../../../src/threads/pr-subscriptions/pr-subscriptions.service.js"
 		);
 		const get = <T>(token: unknown): T => {
 			const s = this.pl.resolve<T>(token);

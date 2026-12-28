@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** Replaying a run's recorded PrismaLens tool calls (#848): against the tools, or as scripted-model fixtures. */
-import { plToolName } from "@prismalens/contracts/schemas";
+import { plToolName } from "@prismalens/wire/schemas";
 import { executeTool } from "./registry.js";
 import { type HarnessTool, schemaHashOf } from "./tool.js";
 

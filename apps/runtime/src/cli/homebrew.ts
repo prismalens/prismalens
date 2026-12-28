@@ -7,7 +7,10 @@
  */
 
 import { realpathSync } from "node:fs";
-import { installedManagerPackage, managerPackage } from "@prismalens/config";
+import {
+	installedManagerPackage,
+	managerPackage,
+} from "../host/config/index.js";
 
 type Realpath = (path: string) => string;
 

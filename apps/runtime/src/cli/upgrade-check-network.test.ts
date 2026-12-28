@@ -26,11 +26,11 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("consola", () => ({ default: h.log, consola: h.log }));
-vi.mock("../version.js", () => ({
+vi.mock("./version.js", () => ({
 	cliVersion: () => "0.5.10-nightly.20261201.1",
 }));
-vi.mock("@prismalens/config", async (original) => ({
-	...(await original<typeof import("@prismalens/config")>()),
+vi.mock("../host/config/index.js", async (original) => ({
+	...(await original<typeof import("../host/config/index.js")>()),
 	installChannel: () => "npm",
 	updateOwner: () => "npm",
 	installedService: () => null,

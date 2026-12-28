@@ -8,7 +8,7 @@ import {
 	type PullRequest,
 	prHostTerms,
 	prLabel,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 
 /** Lines of a log tail a fix message carries; the panel shows the whole tail. */
 export const FIX_LOG_LINES = 15;

@@ -6,8 +6,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GATEWAY_RUN_FILE } from "@prismalens/config/harness";
-import { DEFAULT_RUN_WORKSPACE_SETTINGS } from "@prismalens/contracts";
+import { GATEWAY_RUN_FILE } from "@prismalens/wire/config/harness";
+import { DEFAULT_RUN_WORKSPACE_SETTINGS } from "@prismalens/wire";
 import {
 	addRunWorktree,
 	bindRun,
@@ -18,15 +18,15 @@ import {
 	runWorktreeDir,
 	setRunWorkspaceSource,
 	unbindRun,
-} from "../../core/harness/run-worktree.js";
+} from "../../agents/harness/run-worktree.js";
 import { releaseSettledWorkspace, settleRun, sweepRunWorkspaces } from "./thread-run.js";
 
 vi.setConfig({ testTimeout: 6_000 }); // slowest test 1827 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
 // A path that refuses deletion, as Windows does with EBUSY for a held file.
 const stuck = vi.hoisted(() => ({ name: "" }));
-vi.mock("@prismalens/config/held-files", async (importOriginal) => {
-	const fs = await importOriginal<typeof import("@prismalens/config/held-files")>();
+vi.mock("../../host/config/held-files.js", async (importOriginal) => {
+	const fs = await importOriginal<typeof import("../../host/config/held-files.js")>();
 	return {
 		...fs,
 		rmSync: (path: Parameters<typeof fs.rmSync>[0], opts?: Parameters<typeof fs.rmSync>[1]) => {

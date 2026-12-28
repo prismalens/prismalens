@@ -3,26 +3,22 @@
 
 import { Controller, Optional } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
-import { OPERATE_SCOPE } from "@prismalens/auth";
-import { threadsContract } from "@prismalens/contracts";
+import { threadsContract } from "@prismalens/wire";
 import type { Request } from "express";
-import {
-	isOwner,
-	requireOperate,
-	requireOwner,
-} from "../../core/auth/owner.js";
-import { ThreadNamerService } from "../../core/harness/thread-namer.service.js";
-import { sharedRead } from "../../core/live/shared-read.js";
-import { FollowUpRefused } from "../../infrastructure/dispatch/dispatch.service.js";
-import { CronService } from "../cron/cron.service.js";
-import { AttachmentsService } from "../thread-runs/attachments.service.js";
-import { ThreadSearchService } from "../thread-runs/thread-window/thread-search.service.js";
+import { ThreadNamerService } from "../agents/harness/thread-namer.service.js";
+import { CronService } from "../automation/cron/cron.service.js";
+import { isOwner, requireOperate, requireOwner } from "../host/access/owner.js";
+import { OPERATE_SCOPE } from "../host/auth/index.js";
+import { sharedRead } from "../transport/live/shared-read.js";
+import { FollowUpRefused } from "./dispatch/dispatch.service.js";
 import { FixThreadsService } from "./fix-threads.service.js";
 import { GitActionsService } from "./git-actions.service.js";
 import { LinksService } from "./links.service.js";
 import { PrFeedService } from "./pr-feed.service.js";
 import { PullRequestsService } from "./pull-requests.service.js";
 import { RewindService } from "./rewind.service.js";
+import { AttachmentsService } from "./runs/attachments.service.js";
+import { ThreadSearchService } from "./runs/thread-window/thread-search.service.js";
 import { ThreadContextService } from "./thread-context.service.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 import { ThreadMenuService } from "./thread-menu.service.js";

@@ -3,10 +3,10 @@
 
 import { Controller, UseGuards } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
-import { runWorkspacesContract } from "@prismalens/contracts";
+import { runWorkspacesContract } from "@prismalens/wire";
 import type { Request } from "express";
-import { isOwner, requireOwner } from "../../core/auth/owner.js";
-import { MutationThrottleGuard } from "../../core/throttle/mutation-throttle.guard.js";
+import { isOwner, requireOwner } from "../../host/access/owner.js";
+import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
 import {
 	RunWorkspaceNotFoundError,
 	RunWorkspacesService,

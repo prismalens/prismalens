@@ -8,7 +8,7 @@ import {
 	decideAttention,
 	eligibleNotice,
 	type NotifyPrefs,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 
 export const DELIVERY_LIMIT = 200;
 const BURST_MS = 120_000;

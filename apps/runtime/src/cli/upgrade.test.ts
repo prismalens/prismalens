@@ -10,7 +10,7 @@ import {
 	nightlyBlockedText,
 	readUpdateChannel,
 	writeUpdateChannel,
-} from "@prismalens/config";
+} from "../host/config/index.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	allowDowngrade,

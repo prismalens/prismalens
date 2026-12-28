@@ -5,11 +5,8 @@
  * Reading a linked thread while something else is writing, on a real database: a message that
  * reopens it mid-read, and another connection that holds the write lock.
  */
-import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { getConfig } from "@prismalens/config";
+import { getConfig } from "../../host/config/index.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 36 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -24,11 +21,11 @@ await vi.hoisted(async () => {
 	process.env.PRISMALENS_HOME = path.join(root, "d");
 });
 
-import { isFailure } from "@prismalens/integrations/harness";
+import { isFailure } from "../../integrations/harness/index.js";
 
-const { PrismaService } = await import("../../core/prisma/prisma.service.js");
+const { PrismaService } = await import("../../store/prisma/prisma.service.js");
 const { ThreadStatusService } = await import(
-	"../threads/thread-status.service.js"
+	"../thread-status.service.js"
 );
 const { InsideCallers } = await import("./inside-callers.service.js");
 const { ThreadFacts } = await import("./thread-facts.service.js");
@@ -42,7 +39,7 @@ let target: string;
 
 beforeAll(async () => {
 	const { resolveMigrationsDir, runMigrations } = await import(
-		"@prismalens/database/migrator"
+		"../../store/migrator/index.js"
 	);
 	await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 	prisma = new PrismaService();
@@ -180,25 +177,13 @@ describe("reading a linked thread that is reopened during the read", () => {
 	});
 });
 
-/** The database package's own SQLite driver, for a connection apart from the app's. */
+/** The SQLite driver Prisma's adapter uses, for a connection apart from the app's. */
 function connect(): {
 	exec: (sql: string) => void;
 	pragma: (sql: string) => unknown;
 	close: () => void;
 } {
-	const fromDatabase = createRequire(
-		join(
-			realpathSync(
-				fileURLToPath(
-					new URL(
-						"../../../node_modules/@prismalens/database",
-						import.meta.url,
-					),
-				),
-			),
-			"package.json",
-		),
-	);
+	const fromDatabase = createRequire(import.meta.url);
 	const Database = createRequire(
 		fromDatabase.resolve("@prisma/adapter-better-sqlite3"),
 	)("better-sqlite3");

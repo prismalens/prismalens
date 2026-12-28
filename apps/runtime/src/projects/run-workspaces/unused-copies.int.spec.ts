@@ -13,13 +13,13 @@ import { pathToFileURL } from "node:url";
 import { Logger } from "@nestjs/common";
 import { MIRROR_TIPS } from "@prismalens/agent-host";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setMirrorLocations, sweepUnusedMirrors } from "../../core/harness/mirror-location.js";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
+import { setMirrorLocations, sweepUnusedMirrors } from "../../agents/harness/mirror-location.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { RunWorkspacesService } from "./run-workspaces.service.js";
 
 vi.setConfig({ testTimeout: 60_000 }); // a real start of the API; 3x the slowest expected case (#1154)
 
-const HOLD = resolve("src/core/harness/__fixtures__/hold-copy-check.mjs");
+const HOLD = resolve("src/agents/harness/__fixtures__/hold-copy-check.mjs");
 const BRANCHES = 300;
 
 let tmp: string;
@@ -180,7 +180,7 @@ describe("while git is still looking at an unused copy", () => {
 		await new Promise((done) => server.close(done));
 		const logs = join(tmp, "logs");
 		// The api package's `test` script builds dist first, so this starts the current build.
-		const child = spawn(process.execPath, ["--import", pathToFileURL(HOLD).href, resolve("dist/src/main.js")], {
+		const child = spawn(process.execPath, ["--import", pathToFileURL(HOLD).href, resolve("dist/src/bootstrap/main.js")], {
 			env: {
 				...process.env,
 				NODE_ENV: "production",

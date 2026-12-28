@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { ORPCError } from "@orpc/client";
-import type { SettledInfo } from "@prismalens/contracts";
+import type { SettledInfo } from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Strip, StripAction } from "@/components/kit/Strip";

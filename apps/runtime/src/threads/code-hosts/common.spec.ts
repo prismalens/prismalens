@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import type { PrCheckRun } from "@prismalens/contracts";
+import type { PrCheckRun } from "@prismalens/wire";
 import { cutAtWord, hostPlain, retained, writeRefusal } from "./common.js";
 
 describe("code-hosts common", () => {

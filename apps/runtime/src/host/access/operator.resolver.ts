@@ -11,13 +11,13 @@
  */
 
 import { Injectable } from "@nestjs/common";
+import type { Request } from "express";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	authenticateDeviceToken,
 	type DeviceRecord,
 	prismaPairingStore,
-} from "@prismalens/auth";
-import type { Request } from "express";
-import { PrismaService } from "../prisma/prisma.service.js";
+} from "../auth/index.js";
 import {
 	type DeviceCredential,
 	readDeviceCredential,

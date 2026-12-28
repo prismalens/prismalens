@@ -2,10 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { expect } from "@playwright/test";
-import {
-	THREAD_RECORDS_PATH,
-	threadPath,
-} from "@prismalens/contracts/thread-paths";
+import { THREAD_RECORDS_PATH, threadPath } from "@prismalens/wire/thread-paths";
 import { Given, Then } from "./fixtures";
 import { visit } from "./product";
 

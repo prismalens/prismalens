@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AccessLevel, HarnessId } from "@prismalens/config/harness";
 import type {
 	ComposerScope,
 	HelperPlace,
 	RunBase,
 	ThreadStartSubject,
-} from "@prismalens/contracts";
-import { THREAD_ROOTS_MAX } from "@prismalens/contracts";
+} from "@prismalens/wire";
+import { THREAD_ROOTS_MAX } from "@prismalens/wire";
+import type { AccessLevel, HarnessId } from "@prismalens/wire/config/harness";
 import { useNavigate } from "@tanstack/react-router";
 import {
 	type ReactNode,

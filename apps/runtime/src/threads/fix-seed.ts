@@ -14,12 +14,12 @@ import {
 	type PrHost,
 	prHostTerms,
 	prLabel,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import {
 	fenceUntrusted,
 	sanitizeUntrustedBlock,
 	sanitizeUntrustedLine,
-} from "@prismalens/engine";
+} from "../agents/engine/index.js";
 import { cutAtWord, hostPlain } from "./code-hosts/common.js";
 
 const SAFE_REF =

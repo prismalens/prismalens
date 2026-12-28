@@ -7,7 +7,7 @@ import type {
 	DoneFrame,
 	OpenThread,
 	ThreadPage,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import { overlayAsks } from "./overlay";
 import {

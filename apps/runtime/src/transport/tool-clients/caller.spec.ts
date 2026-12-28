@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import type { Receipt } from "../../infrastructure/dispatch/harness-receipt.js";
+import type { Receipt } from "../../threads/dispatch/harness-receipt.js";
 import { type CallerHost, type CallerProcess, isInsideAgent, type MarkPresence } from "./caller.js";
 
 const T = 1_700_000_000_000;

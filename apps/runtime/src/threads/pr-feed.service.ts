@@ -3,7 +3,7 @@
 
 import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
-import type { PrWatch, PullRequest } from "@prismalens/contracts";
+import type { PrWatch, PullRequest } from "@prismalens/wire";
 import { PrSubscriptionsService } from "./pr-subscriptions/pr-subscriptions.service.js";
 import { PullRequestsService } from "./pull-requests.service.js";
 

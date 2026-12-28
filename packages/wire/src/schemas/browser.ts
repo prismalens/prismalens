@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { z } from "zod";
 /**
  * The host browser (#1061): one persistent profile per host, tabs owned by a
  * thread, driven by the agent through `pl_browser_*` and watched in the pane.
@@ -9,8 +10,7 @@ import {
 	BrowserGuestSchema,
 	BrowserInputSchema,
 	BrowserOwnerSchema,
-} from "@prismalens/config/desktop-browser";
-import { z } from "zod";
+} from "../config/desktop-browser.js";
 import { lazySchema } from "../lazy-schema.js";
 import { QueryBooleanSchema } from "./common.js";
 
@@ -21,7 +21,7 @@ export {
 	BrowserInputSchema,
 	type BrowserOwner,
 	BrowserOwnerSchema,
-} from "@prismalens/config/desktop-browser";
+} from "../config/desktop-browser.js";
 
 export const BROWSER_TABS_PER_THREAD = 8;
 export const BROWSER_TABS_PER_HOST = 32;

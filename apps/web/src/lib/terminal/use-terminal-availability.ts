@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { TerminalAvailability } from "@prismalens/contracts";
+import type { TerminalAvailability } from "@prismalens/wire";
 import { useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";

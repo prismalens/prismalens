@@ -17,6 +17,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join, posix, win32 } from "node:path";
+import { isWindowsMountPath, isWsl } from "@prismalens/wire/config/wsl";
 import { rmSync } from "../held-files.js";
 import {
 	type InstalledService,
@@ -37,7 +38,6 @@ import { nodeVersionProblem } from "./node-version.js";
 import { effectiveUpdateChannel, updateOwner } from "./update-channel.js";
 import { missingProgram, reinstallCommand } from "./windows-service.js";
 import { readWorkspaceLock } from "./workspace-lock.js";
-import { isWindowsMountPath, isWsl } from "./wsl.js";
 
 export interface DiagnosticCheck {
 	id: string;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { MessageOrigin, MessagePart } from "@prismalens/contracts";
+import type { MessageOrigin, MessagePart } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { commandOf, withSender } from "./origin.js";
 

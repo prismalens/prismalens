@@ -7,7 +7,7 @@ import type {
 	UsageLimits,
 	UsageModel,
 	UsageSummary,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { ModelCardBody } from "@/components/usage/ModelCard";
 import {
 	UsageWarnRing,

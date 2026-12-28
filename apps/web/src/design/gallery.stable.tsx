@@ -7,7 +7,7 @@ import type {
 	Schedule,
 	ScheduleTick,
 	ThreadStatusInfo,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { ListGrid } from "@/components/kit/ListCard";
 import { ImportList } from "@/components/projects/ImportProjects";
 import { GitAccessLine } from "@/components/projects/ProjectPage";

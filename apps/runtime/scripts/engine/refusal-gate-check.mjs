@@ -13,7 +13,7 @@
  * PR (#531), so it lives here now and has one home.
  *
  * WHAT MAY NOT MOVE IN HERE. This module imports NOTHING, and must not — not
- * even @prismalens/config. Both CI jobs sparse-checkout only their own script
+ * even the runtime's config. Both CI jobs sparse-checkout only their own script
  * plus this file (.github/workflows/ci.yml, .github/workflows/cli-smoke-cross-os.yml),
  * so neither caller's checkout has a node_modules a bare specifier could resolve
  * through. Each caller already has working, environment-specific code to reach

@@ -3,7 +3,7 @@
 
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { WorktreeFile } from "@prismalens/contracts";
+import type { WorktreeFile } from "@prismalens/wire";
 
 export function createWorktreeSummaryCache(capacity = 32) {
 	const entries = new Map<string, WorktreeFile[]>();

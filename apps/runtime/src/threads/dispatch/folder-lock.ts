@@ -3,9 +3,9 @@
 
 import { realpath } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { LIVE_WORKFLOW_STATUSES } from "@prismalens/contracts";
-import type { Prisma } from "@prismalens/database";
-import * as clock from "../../core/clock.js";
+import { LIVE_WORKFLOW_STATUSES } from "@prismalens/wire";
+import * as clock from "../../host/clock.js";
+import type { Prisma } from "../../store/index.js";
 
 export const FOLDER_BUSY = "A thread is already working in this folder.";
 

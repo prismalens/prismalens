@@ -7,7 +7,7 @@
  * One starter with many agent-started threads renders one row and one Home card per thread,
  * with no group, chevron or count around them. `ui:check:static` runs this file.
  */
-import type { ThreadRow, ThreadUnit } from "@prismalens/contracts";
+import type { ThreadRow, ThreadUnit } from "@prismalens/wire";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";

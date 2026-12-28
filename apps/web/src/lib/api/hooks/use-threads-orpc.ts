@@ -10,7 +10,7 @@ import type {
 	ThreadFeedQuery,
 	ThreadRow,
 	ThreadStatusInfo,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import {
 	type InfiniteData,
 	MutationObserver,

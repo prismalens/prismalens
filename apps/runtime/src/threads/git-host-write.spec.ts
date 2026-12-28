@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CreatePr } from "@prismalens/contracts";
+import type { CreatePr } from "@prismalens/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { GitCredential } from "../../core/harness/git-credential.js";
-import { GitSpawnError } from "../../core/harness/git-spawn.js";
+import type { GitCredential } from "../agents/harness/git-credential.js";
+import { GitSpawnError } from "../agents/harness/git-spawn.js";
 import {
 	fetchBranch,
 	GitActionError,
@@ -18,8 +18,8 @@ import {
 const probe=vi.hoisted(()=>vi.fn(async()=>"pl-review\thttps://github.com/acme/shop.git (fetch)\npl-review\thttps://github.com/acme/shop.git (push)\n"));
 vi.mock("./git-local.js",()=>({localGit:probe}));
 const spawn = vi.hoisted(() => vi.fn());
-vi.mock("../../core/harness/git-spawn.js", async (orig) => ({
-	...(await orig<typeof import("../../core/harness/git-spawn.js")>()),
+vi.mock("../agents/harness/git-spawn.js", async (orig) => ({
+	...(await orig<typeof import("../agents/harness/git-spawn.js")>()),
 	spawnGit: spawn,
 	remoteGitEnv: vi.fn(async () => ({ GIT_TEST: "1" })),
 }));

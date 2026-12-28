@@ -13,7 +13,7 @@ import {
 	type ResumeCause,
 	type TurnDid,
 	withoutStartedByLine,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import {
 	Brain,

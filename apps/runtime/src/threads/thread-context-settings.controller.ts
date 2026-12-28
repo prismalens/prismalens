@@ -3,12 +3,12 @@
 
 import { Controller, UseGuards } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
-import { settingsContract } from "@prismalens/contracts";
+import { settingsContract } from "@prismalens/wire";
 import type { Request } from "express";
-import { requireOwner } from "../../core/auth/owner.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { MutationThrottleGuard } from "../../core/throttle/mutation-throttle.guard.js";
-import { detectEditors } from "../run-workspaces/editors.js";
+import { requireOwner } from "../host/access/owner.js";
+import { detectEditors } from "../projects/run-workspaces/editors.js";
+import { PrismaService } from "../store/prisma/prisma.service.js";
+import { MutationThrottleGuard } from "../transport/throttle/mutation-throttle.guard.js";
 import {
 	readThreadContextSettings,
 	writeThreadContextSettings,

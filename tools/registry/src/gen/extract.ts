@@ -2,13 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 import ts from "typescript";
-import type { Scaffold } from "../kind.ts";
+import type { Scaffold } from "../../../../packages/wire/src/registry/kind.ts";
 import type {
 	Literal,
 	ManifestEntry,
 	ManifestKind,
 	ManifestUse,
-} from "../manifest.ts";
+} from "../../../../packages/wire/src/registry/manifest.ts";
 
 /** A kind as read from its file, plus where its entries render. */
 export interface KindSource extends ManifestKind {

@@ -44,11 +44,11 @@ const BASELINE = "scripts/removed-words.baseline.json";
 const ALLOWED = [
 	// History and third-party text.
 	"packages/@prismalens/database/prisma/sqlite/schema/**/migration.sql",
-	"packages/@prismalens/database/src/migrator/**",
+	"apps/runtime/src/store/migrator/**",
 	"**/CHANGELOG.md",
 	"LICENSE",
 	"**/LICENSE",
-	"packages/desktop/licences/**",
+	"apps/desktop/licences/**",
 	"CODE_OF_CONDUCT.md",
 	"pnpm-lock.yaml",
 	"**/npm-shrinkwrap.json",
@@ -62,9 +62,9 @@ const ALLOWED = [
 /** Single lines that must stay: the word is not the product's. */
 const ALLOWED_LINES = [
 	// A token of the person's own is never passed on.
-	["packages/@prismalens/engine/src/launch/policy.ts", /ALERTMANAGER_TOKEN/],
+	["apps/runtime/src/agents/engine/launch/policy.ts", /ALERTMANAGER_TOKEN/],
 	[
-		"packages/api/src/core/harness/harness.service.spec.ts",
+		"apps/runtime/src/agents/harness/harness.service.spec.ts",
 		/ALERTMANAGER_TOKEN/,
 	],
 	// What a published release said, and the longest migration path one shipped.

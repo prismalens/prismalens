@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { CODE_HOSTS, fieldsOf } from "@prismalens/config/code-hosts";
+import { CODE_HOSTS, fieldsOf } from "@prismalens/wire/config/code-hosts";
 import type { AuthTemplate } from "../types.js";
 
 const tokenHelp = CODE_HOSTS.map(

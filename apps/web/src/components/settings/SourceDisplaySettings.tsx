@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadContextSettings } from "@prismalens/contracts";
+import type { ThreadContextSettings } from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import { Read } from "@/components/kit/Read";
 import { settingOf } from "@/components/kit/registry";

@@ -9,7 +9,7 @@ import { lazySchema } from "../lazy-schema.js";
 import { ConnectionStatusSchema, DateStringSchema } from "./common.js";
 
 // =============================================================================
-// AUTH TEMPLATE RESPONSE SCHEMAS (from @prismalens/integrations templates)
+// AUTH TEMPLATE RESPONSE SCHEMAS (from apps/runtime/src/integrations/templates)
 // =============================================================================
 
 export const TemplateFieldOptionSchema = /* @__PURE__ */ lazySchema(() =>

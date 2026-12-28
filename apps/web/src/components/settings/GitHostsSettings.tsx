@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { codeHostNamed } from "@prismalens/config/code-hosts";
+import { codeHostNamed } from "@prismalens/wire/config/code-hosts";
 import { useState } from "react";
 import { Loading, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";

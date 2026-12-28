@@ -3,13 +3,13 @@
 
 /** The controller on a scheduled run (#979). */
 
-import { forgetSharedReads } from "../../core/live/shared-read.js";
+import { forgetSharedReads } from "../../transport/live/shared-read.js";
 import { Test, type TestingModule } from "@nestjs/testing";
-import { MutationThrottleGuard } from "../../core/throttle/mutation-throttle.guard.js";
-import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
-import { HarnessService } from "../../core/harness/harness.service.js";
-import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
-import { TelemetryService } from "../../core/telemetry/telemetry.service.js";
+import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
+import { DispatchService } from "../dispatch/dispatch.service.js";
+import { HarnessService } from "../../agents/harness/harness.service.js";
+import { SessionLifecycleService } from "../../automation/wakes/session-lifecycle.service.js";
+import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
 import { composerStubs, telemetryStub } from "../../../test/factories/index.js";
 import { AttachmentsService } from "./attachments.service.js";
 import { ThreadRunsController } from "./thread-runs.controller.js";

@@ -4,9 +4,9 @@
 /** How a thread's agent adds a project: it files a card, and only the user's Apply adds it. */
 import { existsSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { mirrorPathFor } from "../../src/core/harness/repo-source.service.js";
+import { mirrorPathFor } from "../../src/agents/harness/repo-source.service.js";
 import { fakeGitHost } from "./support/git-host.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 import { threadKit } from "./support/thread-kit.js";

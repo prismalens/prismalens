@@ -12,6 +12,12 @@ import { on } from "node:events";
 import { release as osRelease, type as osType } from "node:os";
 import { join } from "node:path";
 import { Injectable } from "@nestjs/common";
+import type { About } from "@prismalens/wire";
+import {
+	resolveServiceBuild,
+	resolveServiceVersion,
+} from "../../shared/utils/service-version.js";
+import * as clock from "../clock.js";
 import {
 	appOwnerOf,
 	appUpgradeCommand,
@@ -42,13 +48,7 @@ import {
 	updateCheckDisabledBy,
 	updateOwner,
 	upgradeCommand,
-} from "@prismalens/config";
-import type { About } from "@prismalens/contracts";
-import {
-	resolveServiceBuild,
-	resolveServiceVersion,
-} from "../../shared/utils/service-version.js";
-import * as clock from "../clock.js";
+} from "../config/index.js";
 
 /** Where `pl up` writes its logs: `PRISMALENS_LOG_FILE_LOCATION`, else the workspace's `logs`. */
 export function resolveLogDir(

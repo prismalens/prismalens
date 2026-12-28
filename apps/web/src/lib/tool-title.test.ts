@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { toolTitle } from "./tool-title";
-import { humanizeTool, PL_TOOLS } from "@prismalens/contracts";
+import { humanizeTool, PL_TOOLS } from "@prismalens/wire";
 
 describe("toolTitle ask dock titles (#1125)", () => {
 	it("never shows a raw id for any PL_TOOLS name with or without mcp prefix", () => {

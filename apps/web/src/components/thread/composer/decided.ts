@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent, PendingAsk } from "@prismalens/contracts";
+import type { CanonicalEvent, PendingAsk } from "@prismalens/wire";
 import { isQuietCall } from "@/lib/pl-tools";
 
 /** A call the run's mode answered without a card: approved, or blocked (a mode switch, or nobody there). */

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AccessLevel, HarnessId } from "@prismalens/config/harness";
+import type { AccessLevel, HarnessId } from "@prismalens/wire/config/harness";
 import {
 	ACCESS_LEVEL_LABEL,
 	type AxisSource,
 	type HarnessStatus,
 	NO_SANDBOX,
 	type SandboxCheck,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import {
 	agentNote,

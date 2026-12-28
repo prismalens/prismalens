@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * `@prismalens/database/migrator` — the shipped SQLite migration runner.
+ * `apps/runtime/src/store/migrator` — the shipped SQLite migration runner.
  *
  * Deliberately a separate entry point from the package root: importing it does
  * NOT construct a `PrismaClient`, so an app can migrate its database before any

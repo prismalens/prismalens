@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FAKE_AGENT_PATH } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
+import { FAKE_AGENT_PATH } from "../../../../../../scripts/fakes/fake-acp-agent.mjs";
 import { checkStart } from "./start-check.js";
 import { readJsonl } from "./__fixtures__/read-jsonl.js";
 

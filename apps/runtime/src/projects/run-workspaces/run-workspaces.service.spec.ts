@@ -5,16 +5,16 @@ import {
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
 	type RunWorkspaceSettings,
 	type WorkspaceRemoval,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	RunWorkspaceNotFoundError,
 	RunWorkspacesService,
 } from "./run-workspaces.service.js";
 
 // Mock ../../core/harness/run-worktree.js so no git runs
-vi.mock("../../core/harness/run-worktree.js", () => {
+vi.mock("../../agents/harness/run-worktree.js", () => {
 	let sourceCallback: any = null;
 	return {
 		defaultWorktreeRoot: vi.fn(() => "/mock/default/worktrees"),
@@ -119,7 +119,7 @@ describe("RunWorkspacesService", () => {
 
 	it("a service's saved override still governs that service's kept workspaces and names its location for the sweep", async () => {
 		const { __getSourceCallback } = await import(
-			"../../core/harness/run-worktree.js" as any
+			"../../agents/harness/run-worktree.js" as any
 		);
 		const own = { retention: { kind: "keep-days", days: 30 }, location: "/svc/runs" };
 		mockPrisma.setting.findMany.mockResolvedValueOnce([
@@ -136,7 +136,7 @@ describe("RunWorkspacesService", () => {
 
 	it("the record passed to setRunWorkspaceSource stores newest first and keeps at most 100 (read back via removals())", async () => {
 		const { __getSourceCallback } = await import(
-			"../../core/harness/run-worktree.js" as any
+			"../../agents/harness/run-worktree.js" as any
 		);
 		await service.onModuleInit();
 		const source = __getSourceCallback();
@@ -178,7 +178,7 @@ describe("RunWorkspacesService", () => {
 
 	it("remove/open refuse a dir not returned by keptWorkspaces(runId) with RunWorkspaceNotFoundError", async () => {
 		const { keptWorkspaces } = await import(
-			"../../core/harness/run-worktree.js" as any
+			"../../agents/harness/run-worktree.js" as any
 		);
 		keptWorkspaces.mockReturnValue([
 			{ dir: "/valid/dir", keptAt: new Date().toISOString() },
@@ -194,7 +194,7 @@ describe("RunWorkspacesService", () => {
 
 	it("sweep() passes isLive true for pending/running ids and no isResolved", async () => {
 		const { sweepRunWorktrees } = await import(
-			"../../core/harness/run-worktree.js" as any
+			"../../agents/harness/run-worktree.js" as any
 		);
 
 		mockPrisma.thread.findMany.mockImplementation(
@@ -220,7 +220,7 @@ describe("RunWorkspacesService", () => {
 
 	it("sweep() spares a run a restart interrupted until a follow-up resumed it (#981)", async () => {
 		const { sweepRunWorktrees } = await import(
-			"../../core/harness/run-worktree.js" as any
+			"../../agents/harness/run-worktree.js" as any
 		);
 		vi.mocked(sweepRunWorktrees).mockClear();
 		mockPrisma.thread.findMany.mockImplementation(async ({ where }: any) =>

@@ -6,8 +6,8 @@ import {
 	disarmForcedExit,
 	releaseWorkspaceLock,
 	restartExitCode,
-} from "@prismalens/config";
-import { PrismaService } from "../prisma/prisma.service.js";
+} from "../../host/config/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 
 /**
  * Releases the workspace lock as the last step of an ordinary shutdown

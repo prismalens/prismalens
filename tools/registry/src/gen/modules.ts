@@ -4,15 +4,21 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { collect } from "../collect.ts";
-import { formatProblems, runGuards } from "../guards.ts";
-import type { AnyKind, Entry } from "../kind.ts";
+import { collect } from "../../../../packages/wire/src/registry/collect.ts";
+import {
+	formatProblems,
+	runGuards,
+} from "../../../../packages/wire/src/registry/guards.ts";
+import type {
+	AnyKind,
+	Entry,
+} from "../../../../packages/wire/src/registry/kind.ts";
 import type {
 	Literal,
 	Manifest,
 	ManifestEntry,
 	ManifestKind,
-} from "../manifest.ts";
+} from "../../../../packages/wire/src/registry/manifest.ts";
 
 /** What a module host's scan hands the generator: its kinds, entries and guard problems. */
 export interface ModuleScan {

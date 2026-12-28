@@ -10,7 +10,7 @@ import {
 	DRAFT_FILE_ORPHAN_AFTER_MS,
 	legacyDoc,
 	type PutDraftInput,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DraftsService } from "./drafts.service.js";
 

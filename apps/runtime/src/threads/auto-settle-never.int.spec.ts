@@ -3,10 +3,10 @@
 
 /** "Auto-settle: never", and a quiet thread that still owes work stays out of Settled (#1334 L2). */
 import { randomUUID } from "node:crypto";
-import type { SettleResponse, ThreadFeed } from "@prismalens/contracts";
+import type { SettleResponse, ThreadFeed } from "@prismalens/wire";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
-import { CronService } from "../cron/cron.service.js";
+import { ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
+import { CronService } from "../automation/cron/cron.service.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 
 vi.setConfig({ testTimeout: 7_000 }); // 3x the slowest, at least 5 s (#1154)

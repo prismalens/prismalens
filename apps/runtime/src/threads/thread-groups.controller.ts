@@ -3,9 +3,9 @@
 
 import { Controller } from "@nestjs/common";
 import { Implement, implement } from "@orpc/nest";
-import { ARRANGE_THREADS, threadGroupsContract } from "@prismalens/contracts";
-import { requireOperate } from "../../core/auth/owner.js";
-import { sharedRead } from "../../core/live/shared-read.js";
+import { ARRANGE_THREADS, threadGroupsContract } from "@prismalens/wire";
+import { requireOperate } from "../host/access/owner.js";
+import { sharedRead } from "../transport/live/shared-read.js";
 import { ThreadGroupsService } from "./thread-groups.service.js";
 
 const arranging = (request: unknown) =>

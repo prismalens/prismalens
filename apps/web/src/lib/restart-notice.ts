@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { RestartSummary } from "@prismalens/contracts";
+import type { RestartSummary } from "@prismalens/wire";
 import { formatDayClock } from "./format-time";
 import { notResumedReason } from "./restart";
 

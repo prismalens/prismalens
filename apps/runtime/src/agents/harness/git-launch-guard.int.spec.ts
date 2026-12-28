@@ -7,20 +7,20 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 176 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
-const PACKAGES = resolve(__dirname, "../../../..");
+const REPO = resolve(__dirname, "../../../../..");
 
 /**
  * Launches whose env is passed in by their callers, each of which builds it with `gitEnv`
  * (agent-host `gitChildEnv` underneath). Anything else must build its env in the call.
  */
 const ALLOWED: Record<string, string> = {
-	"api/src/core/harness/git-spawn.ts":
+	"apps/runtime/src/agents/harness/git-spawn.ts":
 		"spawnGit: callers pass gitEnv(...) or an env spread from it",
-	"@prismalens/agent-host/src/workspace/git.ts":
+	"packages/agent-host/src/workspace/git.ts":
 		"git()/hasCommit(): workspace/index.ts passes gitEnv(...) only",
-	"api/src/infrastructure/dispatch/checkout-status.ts":
+	"apps/runtime/src/threads/dispatch/checkout-status.ts":
 		"readGit: checkoutStatus and gitIn pass gitEnv(...) or an env spread from it",
-	"cli/src/cli/doctor.ts":
+	"apps/runtime/src/cli/doctor.ts":
 		"reads the user's credential.helper in their own shell; writes nothing",
 };
 
@@ -49,17 +49,15 @@ function sources(dir: string, out: string[] = []): string[] {
 }
 
 describe("every git launch filters its env (#1020)", () => {
-	const roots = readdirSync(PACKAGES).flatMap((p) =>
-		p.startsWith("@")
-			? readdirSync(join(PACKAGES, p)).map((q) => join(PACKAGES, p, q, "src"))
-			: [join(PACKAGES, p, "src")],
+	const roots = ["apps", "packages"].flatMap((kind) =>
+		readdirSync(join(REPO, kind)).map((p) => join(REPO, kind, p, "src")),
 	);
 	const files = roots.filter(existsSync).flatMap((root) => sources(root))
-		.map((file) => relative(PACKAGES, file).split("\\").join("/"));
+		.map((file) => relative(REPO, file).split("\\").join("/"));
 
 	it("finds Git launches in all four listed runners", () => {
 		const runners = files.filter((file) =>
-			ALLOWED[file] && readFileSync(join(PACKAGES, file), "utf8").match(LAUNCH),
+			ALLOWED[file] && readFileSync(join(REPO, file), "utf8").match(LAUNCH),
 		);
 		expect(runners.sort()).toEqual(Object.keys(ALLOWED).sort());
 	});
@@ -72,7 +70,7 @@ describe("every git launch filters its env (#1020)", () => {
 			const bad: string[] = [];
 			for (const rel of batch) {
 				if (ALLOWED[rel]) continue;
-				const text = readFileSync(join(PACKAGES, rel), "utf8");
+				const text = readFileSync(join(REPO, rel), "utf8");
 				for (const m of text.matchAll(LAUNCH)) {
 					const call = text.slice(m.index, m.index + 600);
 					if (!FILTERED.test(call)) bad.push(`${rel}:${text.slice(0, m.index).split("\n").length}`);

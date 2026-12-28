@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HarnessId } from "@prismalens/config/harness";
-import type { AgentInstance, HarnessStatus } from "@prismalens/contracts";
+import type { AgentInstance, HarnessStatus } from "@prismalens/wire";
+import type { HarnessId } from "@prismalens/wire/config/harness";
 import { useState } from "react";
 import { ActionButton, useActionForm } from "@/components/kit/ActionButton";
 import { dispatchAction } from "@/components/kit/registry";

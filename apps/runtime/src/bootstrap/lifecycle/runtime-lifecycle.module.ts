@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { Global, Module } from "@nestjs/common";
-import { PrismaService } from "../prisma/prisma.service.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { AdmissionService } from "./admission.service.js";
 import { RuntimeLifecycleService } from "./runtime-lifecycle.service.js";
 

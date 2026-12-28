@@ -3,15 +3,12 @@
 
 import { createHash } from "node:crypto";
 import { ACCESS_LEVELS } from "@prismalens/agent-host";
-import {
-	type ToolClientKind,
-	ToolClientKindSchema,
-} from "@prismalens/contracts";
-import type { Prisma } from "@prismalens/database";
+import { type ToolClientKind, ToolClientKindSchema } from "@prismalens/wire";
 import { type Adapter, type AdapterPayload, errors } from "oidc-provider";
 import { z } from "zod";
-import { date } from "../../core/clock.js";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
+import { date } from "../../host/clock.js";
+import type { Prisma } from "../../store/index.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { unusedAt } from "./grant.js";
 import { MinuteLimit } from "./minute-limit.js";
 import type {

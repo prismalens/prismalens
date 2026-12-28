@@ -5,7 +5,7 @@ import "@xterm/xterm/css/xterm.css";
 import {
 	TERMINAL_SOCKET_PATH,
 	TerminalServerFrameSchema,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { FitAddon } from "@xterm/addon-fit";
 import { UnicodeGraphemesAddon } from "@xterm/addon-unicode-graphemes";
 import { WebLinksAddon } from "@xterm/addon-web-links";

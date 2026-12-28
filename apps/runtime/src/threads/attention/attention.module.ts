@@ -2,9 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import { Module } from "@nestjs/common";
-import { PrismaModule } from "../../core/prisma/prisma.module.js";
-import { ThreadRunsModule } from "../thread-runs/thread-runs.module.js";
-import { ThreadsModule } from "../threads/threads.module.js";
+import { PrismaModule } from "../../store/prisma/prisma.module.js";
+import { ThreadRunsModule } from "../runs/thread-runs.module.js";
+import { ThreadsModule } from "../threads.module.js";
 import { AttentionController } from "./attention.controller.js";
 import { AttentionService } from "./attention.service.js";
 

@@ -22,7 +22,9 @@ import { stateDir } from "./lib.mjs";
 // run's children see NODE_OPTIONS too and must stay real.
 const server =
 	process.argv.slice(2).includes("up") ||
-	/[\\/]dist[\\/]src[\\/]main(\.js)?$/.test(process.argv[1] ?? "");
+	/[\\/]dist[\\/]src[\\/]bootstrap[\\/]main(\.js)?$/.test(
+		process.argv[1] ?? "",
+	);
 const on = new Set(
 	server
 		? (process.env.PRISMALENS_CONDITIONS ?? "").split(",").filter(Boolean)
@@ -175,7 +177,7 @@ async function githubActions(
 		if ((url.searchParams.get("page") ?? "1") !== "1") return json([]);
 		return json([
 			{
-				filename: "packages/api/src/orders/query.ts",
+				filename: "apps/runtime/src/orders/query.ts",
 				status: "modified",
 				additions: 1,
 				deletions: 1,
@@ -184,7 +186,7 @@ async function githubActions(
 			},
 			{
 				filename:
-					"packages/api/prisma/migrations/0042_orders_index/migration.sql",
+					"apps/runtime/prisma/migrations/0042_orders_index/migration.sql",
 				status: "added",
 				additions: 4200,
 				deletions: 0,

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ReferenceHit, ReferenceWhy } from "@prismalens/contracts";
+import type { ReferenceHit, ReferenceWhy } from "@prismalens/wire";
 import fuzzysort from "fuzzysort";
-import * as clock from "../../core/clock.js";
+import * as clock from "../../host/clock.js";
 import type { ReferenceCandidate } from "./reference-provider.js";
 
 /** Frecency halves every 7 days (#1024). */

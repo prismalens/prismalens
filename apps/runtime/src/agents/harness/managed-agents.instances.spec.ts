@@ -3,10 +3,10 @@
 
 // The host-only route that removes an added agent login (#1398).
 import { call } from "@orpc/server";
-import { ACCESS_SCOPE } from "@prismalens/auth";
-import { agentsContract } from "@prismalens/contracts";
+import { ACCESS_SCOPE } from "../../host/auth/index.js";
+import { agentsContract } from "@prismalens/wire";
 import { describe, expect, it, vi } from "vitest";
-import { HOST_ONLY } from "../auth/host.js";
+import { HOST_ONLY } from "../../host/access/host.js";
 import { InstanceInUseError } from "./agent-instance.service.js";
 import type { HarnessService } from "./harness.service.js";
 import { HarnessSettingsError } from "./harness-settings-error.js";

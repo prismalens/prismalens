@@ -11,7 +11,7 @@ import {
 	type PrStatusMark,
 	prHostTerms,
 	type Schedule,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { ListGrid } from "@/components/kit/ListCard";
 import { ScheduleRow } from "@/components/schedules/SchedulesSection";
 import { Problem } from "@/components/shared/State";
@@ -116,7 +116,7 @@ export const FIXTURE_PR: PullRequestView = {
 	reviewThreads: [
 		{
 			id: "rt1",
-			path: "packages/api/src/orders/query.ts",
+			path: "apps/runtime/src/orders/query.ts",
 			line: 31,
 			author: "dana",
 			resolved: false,
@@ -127,7 +127,7 @@ export const FIXTURE_PR: PullRequestView = {
 		},
 		{
 			id: "rt2",
-			path: "packages/api/prisma/schema.prisma",
+			path: "apps/runtime/prisma/schema.prisma",
 			line: 88,
 			author: "lee",
 			resolved: true,

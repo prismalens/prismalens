@@ -10,8 +10,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { CanonicalEvent } from "@prismalens/contracts";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import type { CanonicalEvent } from "@prismalens/wire";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { installFakeAgent, setFakeOpenError } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, type Thread, ScenarioApp } from "./support/scenario-app.js";
@@ -163,7 +163,7 @@ async function freePort(): Promise<number> {
  */
 async function killableApp(): Promise<() => Promise<void>> {
 	const port = await freePort();
-	const child = spawn(process.execPath, [resolve("dist/src/main.js")], {
+	const child = spawn(process.execPath, [resolve("dist/src/bootstrap/main.js")], {
 		env: { ...process.env, PRISMALENS_PORT: String(port) },
 		stdio: "ignore",
 		detached: process.platform !== "win32",
@@ -288,7 +288,7 @@ describe("a follow-up PrismaLens went away during, before its prompt", () => {
 
 /** The thread's events read from the database file, whichever process is writing it. */
 async function onDisk(id: string): Promise<CanonicalEvent[]> {
-	const { getConfig } = await import("@prismalens/config");
+	const { getConfig } = await import("../../src/host/config/index.js");
 	const db = new DatabaseSync(getConfig().PRISMALENS_DB_URL.replace(/^file:/, ""), { readOnly: true });
 	try {
 		return db

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { PullRequest } from "@prismalens/contracts";
-import { autoAllowed, executeTool, resultValue, runView } from "@prismalens/integrations/harness";
+import type { PullRequest } from "@prismalens/wire";
+import { autoAllowed, executeTool, resultValue, runView } from "../../../integrations/harness/index.js";
 import { describe, expect, it, vi } from "vitest";
 import { type WatchesData, watchTools } from "./watches.js";
 

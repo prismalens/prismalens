@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadRunContext } from "@prismalens/contracts/schemas";
+import type { ThreadRunContext } from "@prismalens/wire/schemas";
 import { buildChatPrompt, newerRunNote } from "./prompt.js";
 
 describe("buildChatPrompt (#673: a chat run)", () => {

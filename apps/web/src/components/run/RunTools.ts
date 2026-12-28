@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent } from "@prismalens/contracts";
+import type { CanonicalEvent } from "@prismalens/wire";
 
 type ToolCall = Extract<CanonicalEvent, { kind: "harness_tool_call" }>;
 type ToolsSummary = Extract<CanonicalEvent, { kind: "harness_tools" }>;

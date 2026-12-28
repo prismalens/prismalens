@@ -38,7 +38,7 @@ import { fileURLToPath } from "node:url";
 import { straceVerdict } from "./lib/strace-verdict.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const API = join(REPO, "packages/api");
+const API = join(REPO, "apps/runtime");
 const DIST = join(API, "dist/src/modules/repositories/import");
 const BOOT_TIMEOUT_MS = 120_000;
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -271,7 +271,7 @@ function call({ port, path, cookie, body }) {
  */
 function bootApi({ env, logFile }) {
 	const fd = openSync(logFile, "w");
-	const child = spawn(process.execPath, ["dist/src/main.js"], {
+	const child = spawn(process.execPath, ["dist/src/bootstrap/main.js"], {
 		cwd: API,
 		env,
 		stdio: ["ignore", fd, fd],
@@ -387,9 +387,9 @@ async function attach(pid, out) {
 async function main(env) {
 	if (process.platform !== "linux") die("the strace gate runs on Linux only");
 	const { control } = parseArgs(process.argv.slice(2));
-	if (!existsSync(join(API, "dist/src/main.js")))
+	if (!existsSync(join(API, "dist/src/bootstrap/main.js")))
 		die(
-			"no built API at packages/api/dist: run `pnpm turbo run build --filter=@prismalens/api...` first",
+			"no built API at apps/runtime/dist: run `pnpm turbo run build --filter=prismalens...` first",
 		);
 	const base = env.IMPORT_SCAN_DIR ?? env.RUNNER_TEMP ?? homedir();
 	const root = join(resolve(base), `import-scan-${control ?? "gate"}`);

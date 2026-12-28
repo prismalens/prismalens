@@ -4,17 +4,17 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DESKTOP_BROWSER } from "@prismalens/config";
 import type {
 	BrowserOwner,
 	DesktopBrowserCommand,
 	DesktopBrowserEvent,
-} from "@prismalens/config/desktop-browser";
+} from "@prismalens/wire/config/desktop-browser";
 import type { CDPSession, Page } from "playwright-core";
 import {
 	type Engine,
 	launchEngine,
-} from "../../../src/modules/browser/browser-engine.js";
+} from "../../../src/host/browser/browser-engine.js";
+import { DESKTOP_BROWSER } from "../../../src/host/config/index.js";
 
 /** The peer's page size, deliberately not the host engine's 1280x800. */
 export const PEER_SIZE = { width: 900, height: 640 } as const;

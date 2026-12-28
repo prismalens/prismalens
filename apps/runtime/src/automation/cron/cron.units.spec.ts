@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cronTools } from "../gateway/tools/cron.js";
-import { PrSubscriptionsService } from "../threads/pr-subscriptions/pr-subscriptions.service.js";
+import { cronTools } from "../../transport/gateway/tools/cron.js";
+import { PrSubscriptionsService } from "../../threads/pr-subscriptions/pr-subscriptions.service.js";
 import { CronService, cronScheduleError, cronView } from "./cron.service.js";
 
 afterEach(() => vi.useRealTimers());

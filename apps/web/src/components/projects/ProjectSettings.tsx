@@ -9,7 +9,7 @@ import {
 	type ProjectSettings,
 	type ProjectValues,
 	type WorkIn,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Read } from "@/components/kit/Read";

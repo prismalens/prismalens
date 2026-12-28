@@ -5,7 +5,10 @@
 import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
+import {
+	HARNESS_REGISTRY,
+	type HarnessId,
+} from "@prismalens/wire/config/harness";
 
 type Env = Record<string, string | undefined>;
 

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { PendingAsk, ThreadRow, ThreadUnit } from "@prismalens/contracts";
+import type { PendingAsk, ThreadRow, ThreadUnit } from "@prismalens/wire";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, createElement, type ReactNode, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";

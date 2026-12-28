@@ -5,7 +5,7 @@ import {
 	type OsProcess,
 	type Receipt,
 	treeOf,
-} from "../../infrastructure/dispatch/harness-receipt.js";
+} from "../../threads/dispatch/harness-receipt.js";
 
 /** Whether the agent mark is in a process's environment; `unknown` when that can't be read. */
 export type MarkPresence = "present" | "absent" | "unknown";

@@ -7,10 +7,10 @@ export const schedules = define.area({
 	id: "schedules",
 	label: "Schedules and their runs",
 	roots: [
-		"packages/frontend/src/routes/_authenticated/schedules",
-		"packages/frontend/src/components/schedules",
-		"packages/api/src/modules/schedules",
-		"packages/api/src/modules/cron",
+		"apps/web/src/routes/_authenticated/schedules",
+		"apps/web/src/components/schedules",
+		"apps/runtime/src/automation/schedules",
+		"apps/runtime/src/automation/cron",
 	],
 	data: [
 		"schedules.list",

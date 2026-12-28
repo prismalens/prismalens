@@ -7,8 +7,8 @@ import {
 	OnApplicationShutdown,
 	OnModuleInit,
 } from "@nestjs/common";
-import { Prisma, prisma } from "@prismalens/database";
-import { liveChanges } from "../live/live-changes.js";
+import { liveChanges } from "../../transport/live/live-changes.js";
+import { Prisma, prisma } from "../index.js";
 
 /** Every write is noted for the live change stream after it succeeds, a transaction's after it commits (walk f27). */
 const all = prisma.$extends({

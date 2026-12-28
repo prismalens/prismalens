@@ -10,7 +10,7 @@ import {
 	DISPATCH_CONCURRENCY_DEFAULT,
 	THREAD_TITLE_LENGTH,
 	THREAD_TREE_DEFAULTS,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import { allSettings } from "@/components/kit/registry";
 

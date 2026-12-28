@@ -31,7 +31,7 @@ import { parse } from "yaml";
 import { installFakeAgent } from "../../../scripts/fakes/fake-acp-agent.mjs";
 import { restartResumes } from "../../../scripts/journeys/restart-resumes.mjs";
 import { requireDisposableWindowsRunner } from "../../../scripts/lib/desktop-control.mjs";
-import { resolveWindowsPowerShell } from "../../@prismalens/config/src/utils/windows-powershell.ts";
+import { resolveWindowsPowerShell } from "../../runtime/src/host/config/utils/windows-powershell.ts";
 
 requireDisposableWindowsRunner();
 

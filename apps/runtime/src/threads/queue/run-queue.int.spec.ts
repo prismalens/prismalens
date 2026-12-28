@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { resolveMigrationsDir, runMigrations } from "@prismalens/database/migrator";
+import { resolveMigrationsDir, runMigrations } from "../../store/migrator/index.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { SHUTDOWN_REASON } from "../dispatch/run-abort.js";
 import { runQueue } from "./run-queue.js";
 import { ThreadQueue } from "./thread-queue.js";

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import * as mirror from "../../../../scripts/lib/thread-paths.mjs";
+import * as mirror from "../../../scripts/lib/thread-paths.mjs";
 import { contract } from "./contracts/index.js";
 import { THREAD_RECORDS_PATH, threadPath } from "./thread-paths.js";
 

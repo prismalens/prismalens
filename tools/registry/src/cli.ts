@@ -7,6 +7,7 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, posix } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { Manifest } from "../../../packages/wire/src/registry/manifest.ts";
 import { behaviourBrief, behaviourIds, coverage } from "./gen/behaviour.ts";
 import {
 	apply,
@@ -20,10 +21,9 @@ import { repoPaths } from "./gen/git.ts";
 import { ratchetGuard } from "./gen/guard.ts";
 import { type Config, generate, loadConfig } from "./gen/index.ts";
 import { inspect, inspectText } from "./gen/inspect.ts";
-import { guardLabelCheck, labelCheck } from "./gen/label-run.ts";
+import { guardLabelCheck, labelCheck, sharedOrigins } from "./gen/label-run.ts";
 import { ratchet } from "./gen/ratchet-run.ts";
 import { generateWorkspace, workspaceOf } from "./gen/workspace.ts";
-import type { Manifest } from "./manifest.ts";
 import { profileConditions, profileSeeds } from "./ui/quality.ts";
 import {
 	briefRun,
@@ -371,6 +371,7 @@ export function main(argv: string[]): number {
 		const open = <T extends { protected?: readonly string[] }>(c: T): T =>
 			paths ? c : { ...c, protected: [] };
 		const code = fail([
+			...sharedOrigins(ws?.hosts ?? [cfg]),
 			...(ws?.hosts ?? [cfg]).flatMap((h) =>
 				labelCheck(open(h), base, head, labels),
 			),

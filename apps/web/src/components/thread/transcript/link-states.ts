@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadNodeState } from "@prismalens/contracts";
-import { defineClosed } from "@prismalens/registry";
+import type { ThreadNodeState } from "@prismalens/wire";
+import { defineClosed } from "@prismalens/wire/registry";
 import type { StatusKind } from "@/components/kit/Status";
 
 /** A linked thread's state in the closed status set (sheet §9.1). */

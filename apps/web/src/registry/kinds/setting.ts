@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { PreviewId } from "@prismalens/config/previews";
-import { defineKind, guard } from "@prismalens/registry";
+import type { PreviewId } from "@prismalens/wire/config/previews";
+import { defineKind, guard } from "@prismalens/wire/registry";
 import type { SurfaceId } from "@/components/kit/actions";
 import type { SettingsTab } from "@/components/settings/settings-sections";
 import { defineSetting } from "../defines";

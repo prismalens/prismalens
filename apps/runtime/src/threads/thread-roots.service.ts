@@ -8,30 +8,30 @@ import {
 	type RunWorkspaceRepo,
 	ThreadJobDataSchema,
 	type ThreadRoots,
-} from "@prismalens/contracts";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { busyReason } from "../../infrastructure/dispatch/checkout-lease.js";
+} from "@prismalens/wire";
+import { PrismaService } from "../store/prisma/prisma.service.js";
+import { busyReason } from "./dispatch/checkout-lease.js";
 import {
 	DispatchService,
 	FollowUpRefused,
-} from "../../infrastructure/dispatch/dispatch.service.js";
+} from "./dispatch/dispatch.service.js";
 import {
 	fromPerson,
 	type OpeningJob,
 	openingOrigin,
-} from "../../infrastructure/dispatch/message-origin.js";
-import { rootProgress } from "../../infrastructure/dispatch/root-progress.js";
+} from "./dispatch/message-origin.js";
+import { rootProgress } from "./dispatch/root-progress.js";
 import {
 	keptWorktrees,
 	parseWorkspace,
 	takeLeases,
-} from "../../infrastructure/dispatch/thread-worktrees.js";
+} from "./dispatch/thread-worktrees.js";
 import {
 	missingWorktrees,
 	recreatedNote,
 	recreateFrom,
 	unreachableReason,
-} from "../../infrastructure/dispatch/worktree-gone.js";
+} from "./dispatch/worktree-gone.js";
 import { readSkipped } from "./thread-roots.js";
 
 /** Endings before any agent started, so the saved first message can run again as it was. */

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import type { Manifest, ManifestKind } from "../manifest.ts";
+import type { Manifest, ManifestKind } from "../../../../packages/wire/src/registry/manifest.ts";
 import { fill, ls, namesOf, planEntry, planKind, rank, where } from "./commands.ts";
 
 const kind = (k: Partial<ManifestKind> & { suffix: string }): ManifestKind => ({
@@ -301,13 +301,13 @@ describe("new <kind> <id>", () => {
 describe("new kind <name>", () => {
 	const files: Record<string, string> = {
 		"src/registry/kinds/index.ts": 'import { action } from "./action";\n\nexport const kinds = [action] as const;\n',
-		"src/registry/defines.ts": 'import { entry } from "@prismalens/registry";\n',
+		"src/registry/defines.ts": 'import { entry } from "@prismalens/wire/registry";\n',
 		"src/registry/define.ts": 'import { defineBlock } from "./defines";\n\nexport const define = {\n\tblock: defineBlock,\n};\n',
 	};
 	const read = (f: string) => files[f] ?? null;
 
 	it("writes the kind, lists it, and adds an L1 plugin scoped away from its suffix", () => {
-		const plan = planKind("chip", { kinds: "src/registry/kinds", plugins: "biome-plugins/registry", src: "packages/frontend/src" }, read);
+		const plan = planKind("chip", { kinds: "src/registry/kinds", plugins: "biome-plugins/registry", src: "apps/web/src" }, read);
 		expect(plan.edits.map((e) => e.file)).toEqual([
 			"src/registry/kinds/chip.ts",
 			"src/registry/kinds/index.ts",
@@ -317,7 +317,7 @@ describe("new kind <name>", () => {
 		]);
 		expect(plan.edits[0]?.text).toContain('import { defineChip } from "../defines";');
 		expect(plan.edits[2]?.text).toBe(
-			'import { entry } from "@prismalens/registry";\nimport type { ChipDef, ChipSpec } from "./kinds/chip";\n\nexport function defineChip(spec: ChipSpec): ChipDef {\n\treturn entry("chip", spec);\n}\n',
+			'import { entry } from "@prismalens/wire/registry";\nimport type { ChipDef, ChipSpec } from "./kinds/chip";\n\nexport function defineChip(spec: ChipSpec): ChipDef {\n\treturn entry("chip", spec);\n}\n',
 		);
 		expect(plan.edits[3]?.text).toBe(
 			'import { defineBlock } from "./defines";\nimport { defineChip } from "./defines";\n\nexport const define = {\n\tblock: defineBlock,\n\tchip: defineChip,\n};\n',
@@ -330,10 +330,10 @@ describe("new kind <name>", () => {
 		expect(plan.plugin).toEqual({
 			path: "biome-plugins/registry/l1-chip.grit",
 			includes: [
-				"packages/frontend/src/**",
-				"!packages/frontend/src/**/*.chips.ts",
-				"!packages/frontend/src/**/*.test.ts",
-				"!packages/frontend/src/**/*.test.tsx",
+				"apps/web/src/**",
+				"!apps/web/src/**/*.chips.ts",
+				"!apps/web/src/**/*.test.ts",
+				"!apps/web/src/**/*.test.tsx",
 			],
 		});
 	});

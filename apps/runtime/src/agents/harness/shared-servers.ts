@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { SharedMcpServerStoredSchema } from "@prismalens/contracts/schemas";
+import { SharedMcpServerStoredSchema } from "@prismalens/wire/schemas";
 import { z } from "zod";
 
 export const SHARED_SERVERS_KEY = "AGENT_SHARED_SERVERS";

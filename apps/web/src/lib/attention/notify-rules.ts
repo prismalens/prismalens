@@ -13,7 +13,7 @@ import {
 	HARNESS_DATA_NOTE,
 	HOST_STOPS,
 	threadNoticeBody,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { MARKS } from "@/components/kit/marks";
 import { statusWord } from "@/components/kit/Status";
 import { failureLine, failureWords } from "@/lib/failure-words";
@@ -27,7 +27,7 @@ export {
 	type Decision,
 	decideAttention as decide,
 	type TabFacts,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 
 /** Why a run failed, in words: the recorded error, how it ended, or its last answer. */
 export function failedCause(t: AttentionEvent["thread"]): string {

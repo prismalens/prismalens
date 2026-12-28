@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 // @vitest-environment happy-dom
 
-import type { RunWorkspace } from "@prismalens/contracts";
+import type { RunWorkspace } from "@prismalens/wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

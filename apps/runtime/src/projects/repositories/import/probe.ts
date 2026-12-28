@@ -11,11 +11,11 @@ import type { posix } from "node:path";
 
 export type PlatformPath = typeof posix;
 
-import * as clock from "../../../core/clock.js";
 import {
 	shownRepoUrl,
 	UNSHOWN_REPO,
-} from "../../../core/harness/git-credential.js";
+} from "../../../agents/harness/git-credential.js";
+import * as clock from "../../../host/clock.js";
 import { classifyPath, type LocalContext } from "./classify.js";
 import { gated, type OpGate, TIMED_OUT } from "./gate.js";
 

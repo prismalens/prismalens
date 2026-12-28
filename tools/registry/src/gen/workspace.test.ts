@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Manifest } from "../manifest.ts";
+import type { Manifest } from "../../../../packages/wire/src/registry/manifest.ts";
 import { toLiteral } from "./modules.ts";
 import { boundaryProblems, mergeManifests } from "./workspace.ts";
 
@@ -17,23 +17,35 @@ const put = (f: string, text: string) => {
 afterEach(() => root && rmSync(root, { recursive: true, force: true }));
 
 const BOUNDARIES = [
-	{ from: "packages/frontend/src", deny: ["@prismalens/providers/server"], why: "screens read providers from the API." },
-	{ from: "packages/@prismalens/agent-host/src", deny: ["@prismalens/registry", "@prismalens/providers"], why: "agent-host stays a leaf." },
-	{ from: "packages/@prismalens/providers/src", deny: ["@prismalens/api"], why: "providers import no app code." },
+	{ from: "apps/web/src", deny: ["@prismalens/providers/server"], why: "screens read providers from the API." },
+	{ from: "packages/agent-host/src", deny: ["@prismalens/registry", "@prismalens/providers"], why: "agent-host stays a leaf." },
+	{ from: "packages/wire/src/providers", deny: ["@prismalens/api"], why: "providers import no app code." },
 ];
 
 describe("boundaryProblems", () => {
 	it("names one forbidden import in each of three packages, by file and specifier", () => {
 		root = mkdtempSync(join(tmpdir(), "registry-ws-"));
-		put("packages/frontend/src/a.tsx", 'import { x } from "@prismalens/providers/server";\n');
-		put("packages/frontend/src/ok.tsx", 'import { x } from "@prismalens/providers";\n');
-		put("packages/@prismalens/agent-host/src/b.ts", 'const r = await import("@prismalens/registry/gen");\n');
-		put("packages/@prismalens/providers/src/c.ts", 'export * from "@prismalens/api";\n');
-		put("packages/@prismalens/providers/src/node_modules/d.ts", 'import "@prismalens/api";\n');
+		put("apps/web/src/a.tsx", 'import { x } from "@prismalens/providers/server";\n');
+		put("apps/web/src/ok.tsx", 'import { x } from "@prismalens/wire/providers";\n');
+		put("packages/agent-host/src/b.ts", 'const r = await import("@prismalens/registry/gen");\n');
+		put("packages/wire/src/providers/c.ts", 'export * from "@prismalens/api";\n');
+		put("packages/wire/src/providers/node_modules/d.ts", 'import "@prismalens/api";\n');
 		expect(boundaryProblems(root, BOUNDARIES)).toEqual([
-			"[workspace/boundary] packages/frontend/src/a.tsx imports @prismalens/providers/server. Fix: screens read providers from the API.",
-			"[workspace/boundary] packages/@prismalens/agent-host/src/b.ts imports @prismalens/registry/gen. Fix: agent-host stays a leaf.",
-			"[workspace/boundary] packages/@prismalens/providers/src/c.ts imports @prismalens/api. Fix: providers import no app code.",
+			"[workspace/boundary] apps/web/src/a.tsx imports @prismalens/providers/server. Fix: screens read providers from the API.",
+			"[workspace/boundary] packages/agent-host/src/b.ts imports @prismalens/registry/gen. Fix: agent-host stays a leaf.",
+			"[workspace/boundary] packages/wire/src/providers/c.ts imports @prismalens/api. Fix: providers import no app code.",
+		]);
+	});
+});
+
+describe("boundaryProblems inside one package", () => {
+	it("names a relative import by the folder it reaches, and leaves a neighbour with a longer name alone", () => {
+		root = mkdtempSync(join(tmpdir(), "registry-ws-"));
+		put("app/src/engine/run/a.ts", 'import { db } from "../../store/index.js";\nimport { s } from "../store/x.js";\n');
+		put("app/src/engine/b.ts", 'const m = await import("../store.js");\nimport "../storefront/y.js";\n');
+		expect(boundaryProblems(root, [{ from: "app/src/engine", deny: ["app/src/store"], why: "the engine stays db-clean." }])).toEqual([
+			"[workspace/boundary] app/src/engine/b.ts imports ../store.js. Fix: the engine stays db-clean.",
+			"[workspace/boundary] app/src/engine/run/a.ts imports ../../store/index.js. Fix: the engine stays db-clean.",
 		]);
 	});
 });

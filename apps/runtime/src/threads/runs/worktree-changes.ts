@@ -12,8 +12,6 @@
 import { constants as fsConstants, mkdirSync, statSync } from "node:fs";
 import { lstat, mkdtemp, open, realpath, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { homeTree } from "@prismalens/config";
-import { rm, rmSync } from "@prismalens/config/held-files";
 import {
 	CommitShaSchema,
 	isSafeRepoPath,
@@ -23,20 +21,22 @@ import {
 	type WorktreeChanges,
 	type WorktreeFile,
 	type WorktreeRepoChanges,
-} from "@prismalens/contracts";
-import * as clock from "../../core/clock.js";
-import { copyIndex } from "../../core/harness/copy-index.js";
-import { gitEnv } from "../../core/harness/git-env.js";
+} from "@prismalens/wire";
+import { copyIndex } from "../../agents/harness/copy-index.js";
+import { gitEnv } from "../../agents/harness/git-env.js";
 import {
 	GIT_PROBE_TIMEOUT_MS,
 	GitSpawnError,
 	spawnGit,
-} from "../../core/harness/git-spawn.js";
+} from "../../agents/harness/git-spawn.js";
 import {
 	borrowedPaths,
 	worktreeRoots,
-} from "../../core/harness/run-worktree.js";
-import { inBatches } from "../../core/in-batches.js";
+} from "../../agents/harness/run-worktree.js";
+import * as clock from "../../host/clock.js";
+import { rm, rmSync } from "../../host/config/held-files.js";
+import { homeTree } from "../../host/config/index.js";
+import { inBatches } from "../../host/in-batches.js";
 import {
 	type FilterGit,
 	filteredBy,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { runnableCommand } from "@prismalens/contracts";
+import { runnableCommand } from "@prismalens/wire";
 import { Check, Copy, MessageSquareQuote, WrapText } from "lucide-react";
 import {
 	type ReactNode,

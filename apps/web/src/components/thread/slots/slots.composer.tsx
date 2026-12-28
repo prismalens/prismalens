@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HarnessId } from "@prismalens/config/harness";
-import type { PendingAsk } from "@prismalens/contracts";
+import type { PendingAsk } from "@prismalens/wire";
+import type { HarnessId } from "@prismalens/wire/config/harness";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { useAgentChoice } from "@/components/agent/agent-choice";

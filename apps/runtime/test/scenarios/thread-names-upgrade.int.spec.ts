@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { hashToken } from "@prismalens/auth";
+import { hashToken } from "../../src/host/auth/index.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
@@ -26,19 +26,19 @@ const DEVICES = {
 
 /** A home the version before the rename left: paired devices and two jobs still waiting. */
 beforeAll(async () => {
-	const { resolveMigrationsDir, runMigrations } = await import("@prismalens/database/migrator");
+	const { resolveMigrationsDir, runMigrations } = await import("../../src/store/migrator/index.js");
 	const source = resolveMigrationsDir();
 	const old = join(pl.workspace, "old-migrations");
 	mkdirSync(old);
 	for (const name of readdirSync(source))
 		if (!name.includes(".") && name < RENAMED) cpSync(join(source, name), join(old, name), { recursive: true });
-	const { getConfig } = await import("@prismalens/config");
+	const { getConfig } = await import("../../src/host/config/index.js");
 	const url = getConfig().PRISMALENS_DB_URL;
 	if (!url.includes(pl.workspace)) throw new Error(`refusing to seed ${url}`);
 	const { applied } = await runMigrations({ migrationsDir: old, log: () => {} });
 	if (applied.includes(RENAMED)) throw new Error("the old home already has the rename");
 
-	const { prisma } = await import("@prismalens/database");
+	const { prisma } = await import("../../src/store/index.js");
 	const run = (sql: string, ...values: unknown[]) => prisma.$executeRawUnsafe(sql, ...values);
 	for (const [name, { token, scopes }] of Object.entries(DEVICES)) {
 		await run(

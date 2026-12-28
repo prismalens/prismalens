@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { querySupervisor, servicePipe } from "@prismalens/config";
+import { querySupervisor, servicePipe } from "../host/config/index.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type AppProcess, appCommand, controlServer, retryDelay, serviceEnv, supervise } from "./service-run.js";
 

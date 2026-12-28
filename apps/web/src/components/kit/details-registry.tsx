@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { StartedByVia } from "@prismalens/contracts";
+import type { StartedByVia } from "@prismalens/wire";
 import {
 	ArrowDown,
 	ArrowUp,

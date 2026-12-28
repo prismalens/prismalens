@@ -3,9 +3,9 @@
 
 import { Controller } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
-import { pushContract } from "@prismalens/contracts";
+import { pushContract } from "@prismalens/wire";
 import type { Request } from "express";
-import { operatorOnly } from "../../core/auth/pairing.controller.js";
+import { operatorOnly } from "../access/pairing.controller.js";
 import { PushNotFoundError, PushService } from "./push.service.js";
 
 function deviceOf(request: Request): string {

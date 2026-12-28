@@ -2,8 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable } from "@nestjs/common";
-import { isWorkflowLive, LIVE_WORKFLOW_STATUSES } from "@prismalens/contracts";
-import { sanitizeUntrustedLine } from "@prismalens/engine";
+import { isWorkflowLive, LIVE_WORKFLOW_STATUSES } from "@prismalens/wire";
+import { sanitizeUntrustedLine } from "../../agents/engine/index.js";
+import * as clock from "../../host/clock.js";
 import {
 	type AskedCall,
 	type Failure,
@@ -11,17 +12,13 @@ import {
 	isFailure,
 	type ToolContext,
 	type ToolOutcome,
-} from "@prismalens/integrations/harness";
-import * as clock from "../../core/clock.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import {
-	DispatchService,
-	turnIdOf,
-} from "../../infrastructure/dispatch/dispatch.service.js";
-import { stopThread } from "../thread-runs/stop-thread.js";
-import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
-import { PendingActionsService } from "../thread-tree/pending-actions.service.js";
-import { threadLink } from "../thread-tree/tree-text.js";
+} from "../../integrations/harness/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { DispatchService, turnIdOf } from "../dispatch/dispatch.service.js";
+import { stopThread } from "../runs/stop-thread.js";
+import { ThreadRunsService } from "../runs/thread-runs.service.js";
+import { PendingActionsService } from "../tree/pending-actions.service.js";
+import { threadLink } from "../tree/tree-text.js";
 import type { ThreadCaller } from "./caller.js";
 import { AGENT_STARTED_ROLE } from "./inside-callers.service.js";
 import type { ThreadSets } from "./kept.js";

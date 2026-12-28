@@ -47,7 +47,7 @@ const turbo = [
 /** The workspace's packages as their own manifests declare them: name, path, and the workspace packages each uses. */
 function workspace() {
 	const found = [];
-	for (const base of ["packages", "packages/@prismalens"])
+	for (const base of ["apps", "packages"])
 		for (const entry of readdirSync(join(ROOT, base), {
 			withFileTypes: true,
 		})) {
@@ -90,10 +90,7 @@ function fixtureRepo() {
 		private: true,
 		packageManager: "pnpm@9.15.0",
 	});
-	write(
-		"pnpm-workspace.yaml",
-		"packages:\n  - packages/*\n  - packages/@prismalens/*\n",
-	);
+	write("pnpm-workspace.yaml", "packages:\n  - apps/*\n  - packages/*\n");
 	write("turbo.json", { tasks: { build: {} } });
 	write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
 	for (const p of PACKAGES)
@@ -170,38 +167,34 @@ const NOTHING = [true, false, false, false, false, false];
 const EVERYTHING = [false, true, true, true, true, true];
 
 before(() => {
-	assert.ok(PACKAGES.length >= 12, "the workspace's packages were not found");
+	assert.ok(PACKAGES.length === 6, "the workspace's packages were not found");
 });
 
 test("turbo lists a changed package with its dependents, from the repo's own package graph", () => {
 	const repo = fixtureRepo();
 	repos.push(repo.dir);
-	const { packages, affected } = repo.change([
-		"packages/@prismalens/contracts/src/a.ts",
-	]);
+	const { packages, affected } = repo.change(["packages/wire/src/a.ts"]);
 	assert.deepEqual(affected.sort(), [
-		"@prismalens/api",
-		"@prismalens/contracts",
-		"@prismalens/engine",
+		"@prismalens/desktop",
 		"@prismalens/frontend",
-		"@prismalens/integrations",
+		"@prismalens/wire",
 		"prismalens",
 	]);
 	assert.equal(packages.length, PACKAGES.length);
 });
 
 test("a frontend-only change turns on the browser suite and the build the sim specs run on, and nothing else", () => {
-	const p = planFor(["packages/frontend/src/routes/index.tsx"]);
+	const p = planFor(["apps/web/src/routes/index.tsx"]);
 	assert.deepEqual(p.affected, ["@prismalens/frontend"]);
 	// `code` is what starts proofs.yml's sim specs on a PR.
 	assert.deepEqual(tiers(p), [false, true, true, false, false, false]);
 });
 
 test("an engine change turns on the browser suite and the intake, and not the agent legs", () => {
-	const p = planFor(["packages/@prismalens/engine/src/run/run-thread.ts"]);
+	const p = planFor(["apps/runtime/src/agents/engine/run/run-thread.ts"]);
 	assert.deepEqual(p.affected.sort(), [
-		"@prismalens/api",
-		"@prismalens/engine",
+		"@prismalens/desktop",
+		"@prismalens/frontend",
 		"prismalens",
 	]);
 	assert.deepEqual(tiers(p), [false, true, true, true, false, false]);
@@ -209,10 +202,10 @@ test("an engine change turns on the browser suite and the intake, and not the ag
 
 test("a file outside the qualification surface leaves the agent legs off, whether or not the engine depends on its package", () => {
 	const files = [
-		"packages/@prismalens/contracts/src/a.ts",
-		"packages/@prismalens/database/src/a.ts",
-		"packages/@prismalens/agent-adapters/src/a.ts",
-		"packages/@prismalens/engine/src/a.ts",
+		"packages/wire/src/a.ts",
+		"apps/runtime/src/store/a.ts",
+		"packages/agent-adapters/src/a.ts",
+		"apps/runtime/src/agents/engine/a.ts",
 	];
 	assert.deepEqual(
 		files.map((file) => planFor([file]).agents),
@@ -226,8 +219,8 @@ const legsFor = (
 	/** @type {string} */ file,
 	affected = [
 		"@prismalens/agent-host",
-		"@prismalens/api",
-		"@prismalens/engine",
+		"@prismalens/desktop",
+		"@prismalens/frontend",
 		"prismalens",
 	],
 ) => {
@@ -242,12 +235,12 @@ const legsFor = (
 test("the files #1529 - surface terminal failures and unanswered chat turns changed turn the agent legs and proofs on", () => {
 	const all = pr({
 		files: [
-			"packages/@prismalens/agent-host/src/registry/agents/codex.ts",
-			"packages/@prismalens/agent-host/src/registry/facts.ts",
-			"packages/@prismalens/engine/src/run/run-thread.test.ts",
-			"packages/@prismalens/engine/src/run/run-thread.ts",
-			"packages/@prismalens/engine/src/runner/acp-client-protocol.test.ts",
-			"packages/@prismalens/engine/src/runner/acp-client.ts",
+			"packages/agent-host/src/registry/agents/codex.ts",
+			"packages/agent-host/src/registry/facts.ts",
+			"apps/runtime/src/agents/engine/run/run-thread.test.ts",
+			"apps/runtime/src/agents/engine/run/run-thread.ts",
+			"apps/runtime/src/agents/engine/runner/acp-client-protocol.test.ts",
+			"apps/runtime/src/agents/engine/runner/acp-client.ts",
 		],
 		packages: PACKAGES,
 		affected: [
@@ -264,9 +257,9 @@ test("the files #1529 - surface terminal failures and unanswered chat turns chan
 test("each engine script, runner and adapter source file turns the agent legs and proofs on", () => {
 	assert.deepEqual(
 		[
-			legsFor("packages/@prismalens/engine/scripts/acp-admission.ts"),
-			legsFor("packages/@prismalens/engine/src/runner/acp-client.ts"),
-			legsFor("packages/@prismalens/engine/src/adapter/a.ts"),
+			legsFor("apps/runtime/scripts/engine/acp-admission.ts"),
+			legsFor("apps/runtime/src/agents/engine/runner/acp-client.ts"),
+			legsFor("apps/runtime/src/agents/engine/adapter/a.ts"),
 		],
 		[
 			[true, true],
@@ -279,8 +272,8 @@ test("each engine script, runner and adapter source file turns the agent legs an
 test("an agent-host registry agent file or its facts turns the agent legs and proofs on", () => {
 	assert.deepEqual(
 		[
-			legsFor("packages/@prismalens/agent-host/src/registry/agents/codex.ts"),
-			legsFor("packages/@prismalens/agent-host/src/registry/facts.ts"),
+			legsFor("packages/agent-host/src/registry/agents/codex.ts"),
+			legsFor("packages/agent-host/src/registry/facts.ts"),
 		],
 		[
 			[true, true],
@@ -297,23 +290,21 @@ test("a test file inside the qualification surface, the engine's run code and an
 	assert.deepEqual(
 		[
 			legsFor(
-				"packages/@prismalens/engine/src/runner/acp-client-protocol.test.ts",
+				"apps/runtime/src/agents/engine/runner/acp-client-protocol.test.ts",
 			),
-			legsFor("packages/@prismalens/engine/src/adapter/a.test.ts"),
-			legsFor("packages/@prismalens/engine/scripts/acp-admission.test.ts"),
-			legsFor(
-				"packages/@prismalens/agent-host/src/registry/agents/codex.test.ts",
-			),
-			legsFor("packages/@prismalens/agent-host/src/registry/facts.test.ts"),
-			legsFor("packages/@prismalens/engine/src/run/run-thread.ts"),
-			legsFor("packages/frontend/src/a.ts", ["@prismalens/frontend"]),
+			legsFor("apps/runtime/src/agents/engine/adapter/a.test.ts"),
+			legsFor("apps/runtime/scripts/engine/acp-admission.test.ts"),
+			legsFor("packages/agent-host/src/registry/agents/codex.test.ts"),
+			legsFor("packages/agent-host/src/registry/facts.test.ts"),
+			legsFor("apps/runtime/src/agents/engine/run/run-thread.ts"),
+			legsFor("apps/web/src/a.ts", ["@prismalens/frontend"]),
 		].map(([agents]) => agents),
 		[false, false, false, false, false, false, false],
 	);
 });
 
 test("a pin-bump branch or the tool-search label turns the agent legs on for a change reaching the engine, and on nothing else", () => {
-	const engine = ["packages/@prismalens/engine/src/a.ts"];
+	const engine = ["apps/runtime/src/agents/engine/a.ts"];
 	const opted = [{ headRef: "pin-bump/codex" }, { labels: ["tool-search"] }];
 	assert.deepEqual(
 		opted.map((over) => {
@@ -327,7 +318,7 @@ test("a pin-bump branch or the tool-search label turns the agent legs on for a c
 	);
 	assert.equal(planFor(engine, { headRef: "feat/x" }).agents, false);
 	// An opt-in with no change reaching the engine has no agent to qualify.
-	const database = planFor(["packages/@prismalens/database/src/a.ts"], {
+	const database = planFor(["apps/runtime/src/store/a.ts"], {
 		headRef: "pin-bump/codex",
 	});
 	assert.equal(database.agents, false);
@@ -337,8 +328,8 @@ test("an explicit agents path keeps the agent legs on beside code and the other 
 	const mixed = planFor([
 		"scripts/admission-fake.mjs",
 		"scripts/agent-locks.mjs",
-		"packages/@prismalens/engine/src/a.ts",
-		"packages/frontend/src/routes/index.tsx",
+		"apps/runtime/src/agents/engine/a.ts",
+		"apps/web/src/routes/index.tsx",
 	]);
 	assert.deepEqual(
 		[mixed.agents, mixed.code, mixed.proofs],
@@ -358,7 +349,7 @@ test("an edit to a qualification job of a workflow keeps the agent legs on, mixe
 	});
 	assert.ok(needs.includes("agents"));
 	const p = pr({
-		files: [PROOFS_YML, "packages/frontend/src/routes/index.tsx"],
+		files: [PROOFS_YML, "apps/web/src/routes/index.tsx"],
 		packages: PACKAGES,
 		affected: ["@prismalens/frontend"],
 		workflows: { [PROOFS_YML]: needs },
@@ -372,7 +363,7 @@ test("proofs.yml's agent legs run on inputs.agents alone, which the plan decides
 });
 
 test("a desktop-only change builds and tests, and runs neither the browser suite nor the tarball intake", () => {
-	const p = planFor(["packages/desktop/src/main.ts"]);
+	const p = planFor(["apps/desktop/src/main.ts"]);
 	assert.deepEqual(tiers(p), [false, true, false, false, false, false]);
 });
 
@@ -392,7 +383,7 @@ test("a docs-only PR runs nothing; a package README is not docs", () => {
 		tiers(pr({ files: ["README.md", "CONTRIBUTING.md"] })),
 		NOTHING,
 	);
-	const readme = planFor(["packages/cli/README.md"]);
+	const readme = planFor(["apps/runtime/README.md"]);
 	assert.equal(readme.skip, false);
 	assert.equal(readme.code, true);
 });
@@ -433,7 +424,7 @@ test("the admission fake turns the qualification legs on without a build", () =>
 
 test("an agent's pin.json is part of its descriptor, so it builds and tests the app and runs the agent legs", () => {
 	assert.deepEqual(
-		tiers(planFor(["packages/@prismalens/providers/src/agent/codex/pin.json"])),
+		tiers(planFor(["packages/wire/src/providers/agent/codex/pin.json"])),
 		[false, true, true, true, false, true],
 	);
 });
@@ -468,21 +459,21 @@ test("a change to packaging, the gate scripts or the workflows that run the proo
 
 test("a change to the CLI's own sources turns the release proofs on; its tests and the api do not", () => {
 	for (const file of [
-		"packages/cli/src/cli/service.ts",
-		"packages/cli/src/cli/doctor.ts",
-		"packages/cli/src/new-command.ts",
+		"apps/runtime/src/cli/service.ts",
+		"apps/runtime/src/cli/doctor.ts",
+		"apps/runtime/src/cli/new-command.ts",
 	])
 		assert.equal(planFor([file]).full, true, file);
 	for (const file of [
-		"packages/cli/src/cli/service.test.ts",
-		"packages/cli/README.md",
-		"packages/api/src/a.ts",
+		"apps/runtime/src/cli/service.test.ts",
+		"apps/runtime/README.md",
+		"apps/runtime/src/a.ts",
 	])
 		assert.equal(planFor([file]).full, false, file);
 });
 
 test("a renamed file counts under both names, so a source file moved into docs still runs its checks", () => {
-	const p = planFor(["docs/api.md", "packages/api/src/main.ts"]);
+	const p = planFor(["docs/api.md", "apps/runtime/src/bootstrap/main.ts"]);
 	assert.deepEqual(tiers(p), [false, true, true, true, false, false]);
 });
 
@@ -513,11 +504,11 @@ test("a diff touching install.ps1 plans the Windows installer test, the release 
 });
 
 test("a diff touching only packages/ leaves the installer test off", () => {
-	const p = planFor(["packages/api/src/a.ts"]);
+	const p = planFor(["apps/runtime/src/a.ts"]);
 	assert.deepEqual(
 		{ ...p, affected: p.affected.sort() },
 		{
-			affected: ["@prismalens/api", "prismalens"],
+			affected: ["@prismalens/desktop", "@prismalens/frontend", "prismalens"],
 			skip: false,
 			code: true,
 			e2e: true,
@@ -544,7 +535,7 @@ test("a diff touching only packages/ leaves the installer test off", () => {
 
 test("the full tier runs the installer test: a full-ci label, a CLI source change, a push and a merge group", () => {
 	const labelled = pr({
-		files: ["packages/api/src/a.ts"],
+		files: ["apps/runtime/src/a.ts"],
 		packages: PACKAGES,
 		affected: ["@prismalens/api"],
 		labels: ["full-ci"],
@@ -571,7 +562,7 @@ test("the full tier runs the installer test: a full-ci label, a CLI source chang
 		e2eAreas: "every spec on the numeric shards: no area plan",
 		reason: "label full-ci: everything runs",
 	});
-	const cli = planFor(["packages/cli/src/cli/service.ts"]);
+	const cli = planFor(["apps/runtime/src/cli/service.ts"]);
 	assert.deepEqual([cli.full, cli.installer], [true, true]);
 	for (const event of ["push", "merge_group"])
 		assert.equal(plan({ event, files: [] }).installer, true, event);
@@ -620,7 +611,7 @@ test("a push to main runs the PR checks and leaves the release proofs to the nig
 });
 
 test("a merge group runs the push tiers, never the network-bound proofs, whatever it changes", () => {
-	for (const files of [[], ["README.md"], ["packages/cli/src/index.ts"]]) {
+	for (const files of [[], ["README.md"], ["apps/runtime/src/index.ts"]]) {
 		const p = plan({ event: "merge_group", files });
 		assert.deepEqual(tiers(p), [false, true, true, true, false, false]);
 		assert.equal(
@@ -632,7 +623,7 @@ test("a merge group runs the push tiers, never the network-bound proofs, whateve
 
 test("when turbo cannot say what is affected, every tier runs", () => {
 	const p = pr({
-		files: ["packages/frontend/src/a.tsx"],
+		files: ["apps/web/src/a.tsx"],
 		affected: null,
 	});
 	assert.deepEqual(tiers(p), EVERYTHING);
@@ -644,7 +635,7 @@ test("when turbo cannot say what is affected, every tier runs", () => {
 
 test("a package whose files changed but that turbo did not list turns every tier on", () => {
 	const p = pr({
-		files: ["packages/frontend/src/a.tsx"],
+		files: ["apps/web/src/a.tsx"],
 		packages: PACKAGES,
 		affected: ["@prismalens/desktop"],
 	});
@@ -656,7 +647,7 @@ test("a package whose files changed but that turbo did not list turns every tier
 });
 
 test("a push whose tree already passed runs nothing and names the commit", () => {
-	const p = pr({ files: ["packages/cli/src/a.ts"], sameTreeAs: "abc123" });
+	const p = pr({ files: ["apps/runtime/src/a.ts"], sameTreeAs: "abc123" });
 	assert.deepEqual(tiers(p), NOTHING);
 	assert.match(p.reason, /abc123/);
 });
@@ -664,7 +655,7 @@ test("a push whose tree already passed runs nothing and names the commit", () =>
 test("a release PR and the full-ci label run every tier", () => {
 	// A frontend-only change with turbo's answer in hand is not everything, so only the override can make it so.
 	const own = {
-		files: ["packages/frontend/a.tsx"],
+		files: ["apps/web/a.tsx"],
 		packages: PACKAGES,
 		affected: ["@prismalens/frontend"],
 	};
@@ -693,7 +684,7 @@ test("a draft release PR defers everything; the same PR ready, or a draft featur
 	);
 	const feature = pr({
 		headRef: "feat/x",
-		files: ["packages/api/src/a.ts"],
+		files: ["apps/runtime/src/a.ts"],
 		packages: PACKAGES,
 		affected: ["@prismalens/api"],
 		draft: true,
@@ -702,8 +693,8 @@ test("a draft release PR defers everything; the same PR ready, or a draft featur
 });
 
 const FRONTEND_AND_API = [
-	"packages/frontend/src/routes/index.tsx",
-	"packages/api/src/main.ts",
+	"apps/web/src/routes/index.tsx",
+	"apps/runtime/src/bootstrap/main.ts",
 ];
 
 test("a draft PR plans the fast tier only; the same PR ready plans the browser suite and the intake, and the reason says so", () => {
@@ -735,7 +726,7 @@ test("a draft docs-only PR still skips, and a draft whose tree already passed st
 	assert.equal(docs.draft, undefined);
 	assert.equal(docs.reason, "docs only: nothing to build or test");
 	const same = pr({
-		files: ["packages/cli/src/a.ts"],
+		files: ["apps/runtime/src/a.ts"],
 		sameTreeAs: "abc123",
 		draft: true,
 	});
@@ -804,7 +795,7 @@ test("ci.yml names the plan job so the draft filter can read a run's mode, and e
 });
 
 test("marking a PR ready after its head passed CI runs nothing; without that pass it plans as usual", () => {
-	const files = ["packages/api/src/a.ts"];
+	const files = ["apps/runtime/src/a.ts"];
 	const base = { files, packages: PACKAGES, affected: ["@prismalens/api"] };
 	const passed = pr({ ...base, readyOnPassedHead: true });
 	assert.deepEqual(tiers(passed), NOTHING);
@@ -863,9 +854,9 @@ test("the script tests run by discovery of every test file under scripts/, neste
 
 test("a change to the import scan, the history registry, its gate or the proof workflows plans the scan tier; a gate-only change builds nothing", () => {
 	for (const file of [
-		"packages/api/src/modules/repositories/import/scan.ts",
-		"packages/@prismalens/agent-host/src/registry/history/claude.ts",
-		"packages/@prismalens/agent-host/src/registry/history.ts",
+		"apps/runtime/src/projects/repositories/import/scan.ts",
+		"packages/agent-host/src/registry/history/claude.ts",
+		"packages/agent-host/src/registry/history.ts",
 		"scripts/import-scan-gate.mjs",
 		"scripts/import-scan-gate.test.mjs",
 		"scripts/lib/strace-verdict.mjs",
@@ -879,7 +870,7 @@ test("a change to the import scan, the history registry, its gate or the proof w
 
 test("the scan tier runs whenever every tier runs: full-ci, a release PR, an unknown path, ci.yml, no turbo answer, no files", () => {
 	const own = {
-		files: ["packages/frontend/a.tsx"],
+		files: ["apps/web/a.tsx"],
 		packages: PACKAGES,
 		affected: ["@prismalens/frontend"],
 	};
@@ -892,7 +883,7 @@ test("the scan tier runs whenever every tier runs: full-ci, a release PR, an unk
 	assert.equal(planFor(["tools/gen.mjs"]).scan, true, "unknown path");
 	assert.equal(planFor([".github/workflows/ci.yml"]).scan, true, "ci.yml");
 	assert.equal(
-		pr({ files: ["packages/frontend/src/a.tsx"], affected: null }).scan,
+		pr({ files: ["apps/web/src/a.tsx"], affected: null }).scan,
 		true,
 		"turbo unavailable",
 	);
@@ -900,7 +891,7 @@ test("the scan tier runs whenever every tier runs: full-ci, a release PR, an unk
 });
 
 test("the scan tier stays off on a push, a merge group, a draft, docs only, a passed tree and a package change outside its paths", () => {
-	const importFile = "packages/api/src/modules/repositories/import/scan.ts";
+	const importFile = "apps/runtime/src/projects/repositories/import/scan.ts";
 	for (const event of ["push", "merge_group"])
 		assert.equal(plan({ event, files: [importFile] }).scan, false, event);
 	assert.equal(planFor([importFile], { draft: true }).scan, false, "draft");
@@ -910,23 +901,27 @@ test("the scan tier stays off on a push, a merge group, a draft, docs only, a pa
 		false,
 		"same tree",
 	);
-	assert.equal(planFor(["packages/api/src/main.ts"]).scan, false, "outside");
+	assert.equal(
+		planFor(["apps/runtime/src/bootstrap/main.ts"]).scan,
+		false,
+		"outside",
+	);
 });
 
 test("SCAN_PATHS matches the scan files and not their neighbours", () => {
 	const hit = (/** @type {string} */ f) => SCAN_PATHS.some((r) => r.test(f));
-	assert.equal(hit("packages/api/src/modules/repositories/import/a.ts"), true);
-	assert.equal(hit("packages/api/src/modules/repositories/other.ts"), false);
+	assert.equal(hit("apps/runtime/src/projects/repositories/import/a.ts"), true);
+	assert.equal(hit("apps/runtime/src/projects/repositories/other.ts"), false);
 	assert.equal(hit(".github/workflows/release.yml"), false);
 });
 
 const RELEASE_FILES = [
 	".release-please-manifest.json",
 	"package.json",
-	"packages/cli/package.json",
-	"packages/cli/CHANGELOG.md",
-	"packages/desktop/package.json",
-	"packages/@prismalens/config/src/acp-registry.json",
+	"apps/runtime/package.json",
+	"apps/runtime/CHANGELOG.md",
+	"apps/desktop/package.json",
+	"packages/wire/src/config/acp-registry.json",
 ];
 const releasePlan = (over) =>
 	plan({
@@ -995,8 +990,8 @@ test("releaseMetadataOnly is false for a manifest change beyond version, any oth
 	for (const [files, head] of [
 		[RELEASE_FILES, { scripts: { build: "tsc -b" } }],
 		[RELEASE_FILES, { dependencies: { zod: "4.0.0" } }],
-		[["packages/cli/package.json"], { bin: "x.js" }],
-		[[...RELEASE_FILES, "packages/cli/src/index.ts"], {}],
+		[["apps/runtime/package.json"], { bin: "x.js" }],
+		[[...RELEASE_FILES, "apps/runtime/src/index.ts"], {}],
 		[[], {}],
 	])
 		assert.equal(
@@ -1283,57 +1278,82 @@ test("root files and scripts run the tiers whose jobs read them", () => {
 
 test("the ownership proof runs for the desktop app's closure, the CLI and the installers; not for the api, the UI or the contracts", () => {
 	for (const file of [
-		"packages/desktop/src/owner.ts",
-		"packages/@prismalens/config/src/utils/install-channel.ts",
-		"packages/@prismalens/providers/src/install-owner.ts",
-		"packages/cli/src/cli/upgrade.ts",
+		"apps/desktop/src/owner.ts",
+		"apps/runtime/src/host/config/utils/install-channel.ts",
+		"packages/wire/src/providers/install-owner.ts",
+		"apps/runtime/src/cli/upgrade.ts",
 	])
 		assert.equal(planFor([file]).ownership, true, file);
 	for (const file of [
-		"packages/api/src/core/settings/about.service.ts",
-		"packages/frontend/src/routes/index.tsx",
-		"packages/@prismalens/contracts/src/a.ts",
+		"apps/runtime/src/host/settings/about.service.ts",
+		"apps/web/src/routes/index.tsx",
+		"packages/wire/src/a.ts",
 	])
 		assert.equal(planFor([file]).ownership, false, file);
 });
 
+test("each of the desktop's start and update paths in the runtime turns the ownership proof on", () => {
+	for (const file of [
+		"apps/runtime/bin/prismalens.ts",
+		"apps/runtime/package.json",
+		"apps/runtime/src/cli/up.ts",
+		"apps/runtime/src/bootstrap/main.ts",
+		"apps/runtime/src/host/config/index.ts",
+		"apps/runtime/src/host/config/held-files.ts",
+		"apps/runtime/src/host/config/utils/update-install.ts",
+		"apps/runtime/src/host/auth/device-cookie.ts",
+		"apps/runtime/src/host/settings/update-handoff.ts",
+		"apps/runtime/src/host/settings/update.service.ts",
+		"apps/runtime/src/store/client.ts",
+		"apps/runtime/src/store/migrator/runner.ts",
+		"apps/runtime/scripts/db/db-init.ts",
+		"apps/runtime/prisma.config.ts",
+		"apps/runtime/npm-shrinkwrap.json",
+		"packages/agent-host/src/a.ts",
+		"packages/agent-adapters/src/a.ts",
+		"packages/wire/src/registry/a.ts",
+		"packages/wire/registry.config.json",
+	])
+		assert.equal(planFor([file]).ownership, true, file);
+});
+
 test("a PR changing only data the app reads, such as the model catalogue, runs no ownership proof; one more code file does", () => {
 	const data = [
-		"packages/@prismalens/config/src/acp-registry.json",
-		"packages/@prismalens/config/src/providers/model-catalogue.json",
-		"packages/@prismalens/config/src/providers/model-makers.json",
+		"packages/wire/src/config/acp-registry.json",
+		"packages/wire/src/config/providers/model-catalogue.json",
+		"packages/wire/src/config/providers/model-makers.json",
 	];
 	const catalogue = planFor(data);
 	assert.deepEqual(on(catalogue), ["code", "e2e", "intake", "ship", "sim"]);
-	const code = "packages/@prismalens/config/src/providers/model-catalogue.ts";
+	const code = "packages/wire/src/config/providers/model-catalogue.ts";
 	assert.equal(planFor([...data, code]).ownership, true);
 });
 
 test("the ACP registry with its marks needs ownership but not the agent legs; the model catalogue alone does not", () => {
 	const marks = planFor([
-		"packages/@prismalens/config/src/acp-registry.json",
-		"packages/@prismalens/config/src/acp-marks.json",
+		"packages/wire/src/config/acp-registry.json",
+		"packages/wire/src/config/acp-marks.json",
 	]);
 	assert.deepEqual([marks.agents, marks.ownership], [false, true]);
 	const catalogue = planFor([
-		"packages/@prismalens/config/src/providers/model-catalogue.json",
+		"packages/wire/src/config/providers/model-catalogue.json",
 	]);
 	assert.equal(catalogue.agents, false);
 });
 
 test("the sim specs and the tarball's pack and smoke run for the tarball's closure and the UI, and not for a desktop-only change", () => {
-	const ui = planFor(["packages/frontend/src/routes/index.tsx"]);
+	const ui = planFor(["apps/web/src/routes/index.tsx"]);
 	assert.deepEqual([ui.sim, ui.ship, ui.intake], [true, true, false]);
-	const api = planFor(["packages/api/src/main.ts"]);
+	const api = planFor(["apps/runtime/src/bootstrap/main.ts"]);
 	assert.deepEqual([api.sim, api.ship, api.intake], [true, true, true]);
-	const desktop = planFor(["packages/desktop/src/main.ts"]);
+	const desktop = planFor(["apps/desktop/src/main.ts"]);
 	assert.deepEqual(on(desktop), ["code", "ownership"]);
 });
 
 test("a package-only change unit tests the affected packages, and skips the api's shards when the api is not one of them", () => {
-	const ui = planFor(["packages/frontend/src/routes/index.tsx"]);
+	const ui = planFor(["apps/web/src/routes/index.tsx"]);
 	assert.deepEqual([ui.units, ui.api], ["affected", false]);
-	const api = planFor(["packages/api/src/main.ts"]);
+	const api = planFor(["apps/runtime/src/bootstrap/main.ts"]);
 	assert.deepEqual([api.units, api.api], ["affected", true]);
 });
 
@@ -1343,10 +1363,7 @@ test("a change that builds but reaches no package, such as an installer script, 
 		[installer.code, installer.units, installer.packages, installer.api],
 		[true, "affected", false, false],
 	);
-	assert.equal(
-		planFor(["packages/frontend/src/routes/index.tsx"]).packages,
-		true,
-	);
+	assert.equal(planFor(["apps/web/src/routes/index.tsx"]).packages, true);
 	assert.equal(planFor(["pnpm-lock.yaml"]).packages, true);
 });
 
@@ -1369,9 +1386,9 @@ test("proofs.yml is called only when one of its jobs would run on this PR", () =
 	);
 	// An agent change with code and no other proof leaves the legs to main, unless asked for.
 	const engine = {
-		files: ["packages/@prismalens/engine/src/a.ts"],
+		files: ["packages/agent-host/src/a.ts"],
 		packages: PACKAGES,
-		affected: ["@prismalens/engine"],
+		affected: ["@prismalens/agent-host"],
 	};
 	assert.deepEqual(on(pr(engine)), ["code"]);
 	assert.equal(pr(engine).proofs, false, "ordinary");
@@ -1385,7 +1402,7 @@ test("proofs.yml is called only when one of its jobs would run on this PR", () =
 			[true, true],
 		],
 	);
-	assert.equal(planFor(["packages/desktop/src/main.ts"]).proofs, true);
+	assert.equal(planFor(["apps/desktop/src/main.ts"]).proofs, true);
 	assert.equal(pr({ files: ["README.md"] }).proofs, false, "docs");
 });
 
@@ -1407,12 +1424,14 @@ test("a push and a merge group run the ownership proof, the sim specs, the tarba
 
 test("a draft keeps the ownership proof and drops the tarball and the sim specs", () => {
 	const config = planFor(
-		["packages/@prismalens/config/src/utils/install-channel.ts"],
+		["apps/runtime/src/host/config/utils/install-channel.ts"],
 		{ draft: true },
 	);
 	assert.deepEqual(on(config), ["code", "ownership"]);
 	assert.equal(config.proofs, true);
-	const api = planFor(["packages/api/src/main.ts"], { draft: true });
+	const api = planFor(["apps/runtime/src/threads/threads.controller.ts"], {
+		draft: true,
+	});
 	assert.deepEqual(on(api), ["code"]);
 	assert.deepEqual([api.proofs, api.units, api.api], [false, "affected", true]);
 });
@@ -1503,7 +1522,7 @@ const SETTINGS_SHADOW = {
 	full: FULL,
 	shadow: {
 		areas: ["settings", "settings/about"],
-		specs: ["packages/frontend/e2e/journeys/a.spec.ts"],
+		specs: ["apps/web/e2e/journeys/a.spec.ts"],
 		runners: {
 			linux: [1, "reset-1", "reset-2"],
 			bins: {
@@ -1517,7 +1536,7 @@ const settingsPr = (
 	/** @type {Partial<Parameters<typeof plan>[0]>} */ over = {},
 ) =>
 	pr({
-		files: ["packages/frontend/src/components/settings/AboutSettings.tsx"],
+		files: ["apps/web/src/components/settings/AboutSettings.tsx"],
 		packages: PACKAGES,
 		affected: ["@prismalens/frontend"],
 		e2ePlan: SETTINGS_SHADOW,
@@ -1538,7 +1557,7 @@ test("a ready PR runs every spec on the area runners and carries the shadow plan
 			bins: JSON.stringify(FULL.bins),
 			shadow: JSON.stringify({
 				areas: ["settings", "settings/about"],
-				specs: ["packages/frontend/e2e/journeys/a.spec.ts"],
+				specs: ["apps/web/e2e/journeys/a.spec.ts"],
 				minutes: 8.5,
 				fullMinutes: 20,
 			}),
@@ -1552,7 +1571,7 @@ test("full-ci, a release PR and a shadow of every spec keep the area runners and
 	const all = {
 		full: FULL,
 		shadow: {
-			all: "packages/frontend/src/components/kit/Picker.tsx reaches core",
+			all: "apps/web/src/components/kit/Picker.tsx reaches core",
 		},
 	};
 	const runs = {
@@ -1580,8 +1599,8 @@ test("full-ci, a release PR and a shadow of every spec keep the area runners and
 			],
 			core: [
 				JSON.stringify(FULL.bins),
-				'{"all":"packages/frontend/src/components/kit/Picker.tsx reaches core"}',
-				"every spec; shadow: every spec (packages/frontend/src/components/kit/Picker.tsx reaches core)",
+				'{"all":"apps/web/src/components/kit/Picker.tsx reaches core"}',
+				"every spec; shadow: every spec (apps/web/src/components/kit/Picker.tsx reaches core)",
 			],
 		},
 	);
@@ -1620,7 +1639,7 @@ test("a path is free of e2e only where its path rule or its workflow jobs run no
 		".github/workflows/e2e-browser.yml": false,
 		"pnpm-lock.yaml": false,
 		"some/new/path.ts": false,
-		"packages/frontend/src/a.ts": false,
+		"apps/web/src/a.ts": false,
 	};
 	assert.deepEqual(
 		Object.fromEntries(

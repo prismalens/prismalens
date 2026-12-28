@@ -7,13 +7,13 @@
  * is one whose run is gone unless a test says its run hears the stop.
  */
 import { randomUUID } from "node:crypto";
-import { threadPath } from "@prismalens/contracts/thread-paths";
-import { executeTool, isFailure } from "@prismalens/integrations/harness";
+import { threadPath } from "@prismalens/wire/thread-paths";
+import { executeTool, isFailure } from "../../src/integrations/harness/index.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { DispatchService } from "../../src/infrastructure/dispatch/dispatch.service.js";
-import type { PendingActionsService } from "../../src/modules/thread-tree/pending-actions.service.js";
-import type { ThreadCaller } from "../../src/modules/thread-tools/caller.js";
-import type { ThreadTools } from "../../src/modules/thread-tools/thread-tools.service.js";
+import type { DispatchService } from "../../src/threads/dispatch/dispatch.service.js";
+import type { PendingActionsService } from "../../src/threads/tree/pending-actions.service.js";
+import type { ThreadCaller } from "../../src/threads/tools/caller.js";
+import type { ThreadTools } from "../../src/threads/tools/thread-tools.service.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { short, threadKit } from "./support/thread-kit.js";
 
@@ -30,9 +30,9 @@ let tools: ThreadTools;
 beforeAll(async () => {
 	await pl.boot({ pauseDispatch: true });
 	shared = await project("shared");
-	const { DispatchService } = await import("../../src/infrastructure/dispatch/dispatch.service.js");
-	const { PendingActionsService } = await import("../../src/modules/thread-tree/pending-actions.service.js");
-	const { ThreadTools } = await import("../../src/modules/thread-tools/thread-tools.service.js");
+	const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
+	const { PendingActionsService } = await import("../../src/threads/tree/pending-actions.service.js");
+	const { ThreadTools } = await import("../../src/threads/tools/thread-tools.service.js");
 	dispatch = pl.resolve<DispatchService>(DispatchService) as DispatchService;
 	actions = pl.resolve<PendingActionsService>(PendingActionsService) as PendingActionsService;
 	tools = pl.resolve<ThreadTools>(ThreadTools) as ThreadTools;

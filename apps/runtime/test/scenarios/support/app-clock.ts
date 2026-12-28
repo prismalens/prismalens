@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { clock } from "@prismalens/engine";
 import FakeTimers from "@sinonjs/fake-timers";
+import { clock } from "../../../src/agents/engine/index.js";
 
 type AppTimers = NonNullable<Parameters<typeof clock.useTimers>[0]>;
 

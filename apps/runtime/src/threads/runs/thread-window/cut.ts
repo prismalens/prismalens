@@ -6,7 +6,7 @@ import {
 	CanonicalEventSchema,
 	type CutField,
 	eventFold,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 
 /** A page's string leaves keep this many characters; the rest is read through `eventFull`. */
 export const LEAF_CHARS = 2048;

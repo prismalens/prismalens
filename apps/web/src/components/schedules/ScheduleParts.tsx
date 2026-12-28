@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
 import {
 	ACCESS_LEVEL_LABEL,
 	type Schedule,
 	type ScheduleTick,
 	type ThreadStatusInfo,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
+import {
+	HARNESS_REGISTRY,
+	type HarnessId,
+} from "@prismalens/wire/config/harness";
 import { Link } from "@tanstack/react-router";
 import { Lock, Moon, Pencil, Play, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";

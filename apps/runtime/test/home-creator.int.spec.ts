@@ -14,7 +14,7 @@ vi.setConfig({ testTimeout: 45_000 });
 
 it("records the API version, the source checkout and format in a fresh home marker", async () => {
 	// The api package's `test` script builds dist first, so this spawns the current build.
-	const built = resolve("dist/src/main.js");
+	const built = resolve("dist/src/bootstrap/main.js");
 	const root = mkdtempSync(join(tmpdir(), "pl-home-creator-"));
 	const home = join(root, "home");
 	const server = createServer();
@@ -28,7 +28,7 @@ it("records the API version, the source checkout and format in a fresh home mark
 	await new Promise<void>((resolveClose, reject) =>
 		server.close((error) => (error ? reject(error) : resolveClose())),
 	);
-	const child = spawn(process.execPath, [resolve("dist/src/main.js")], {
+	const child = spawn(process.execPath, [resolve("dist/src/bootstrap/main.js")], {
 		env: {
 			...process.env,
 			PRISMALENS_HOME: home,

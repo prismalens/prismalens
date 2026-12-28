@@ -8,8 +8,8 @@ import { createRequire } from "node:module";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { promisify } from "node:util";
 import { programOnPath } from "@prismalens/agent-host/path-lookup";
-import * as clock from "../../core/clock.js";
-import { gitEnv } from "../../core/harness/git-env.js";
+import { gitEnv } from "../../agents/harness/git-env.js";
+import * as clock from "../../host/clock.js";
 
 // `ignore` ships CommonJS whose default export NodeNext types cannot call.
 interface Ignore {

@@ -6,7 +6,7 @@ import type {
 	AskQuestion,
 	ElicitField,
 	PendingAsk,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import {
 	type FormEvent,

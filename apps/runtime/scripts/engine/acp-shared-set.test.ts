@@ -8,9 +8,9 @@ import type { Row } from "../../../../scripts/fakes/scripted-model.mjs";
 import { describe, expect, it, vi } from "vitest";
 import { markerProblem, rowShared, runSharedSetRow } from "./acp-shared-set.js";
 
-vi.mock("@prismalens/config/harness", async (load) => {
-	const actual = await load<typeof import("@prismalens/config/harness")>();
-	const { runFileAgent } = await import("../../agent-host/src/__fixtures__/run-file-agent.js");
+vi.mock("@prismalens/wire/config/harness", async (load) => {
+	const actual = await load<typeof import("@prismalens/wire/config/harness")>();
+	const { runFileAgent } = await import("../../../../packages/agent-host/src/__fixtures__/run-file-agent.js");
 	return {
 		...actual,
 		HARNESS_REGISTRY: { ...actual.HARNESS_REGISTRY, [runFileAgent.id]: runFileAgent },

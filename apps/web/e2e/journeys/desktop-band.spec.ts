@@ -13,7 +13,7 @@ import { hideQueryDevtools } from "./live-stream-fixtures";
  * which is all `data-desktop` keys on; Chromium has no window-controls overlay
  * here, so the controls' box is the fallback in tokens.css.
  */
-/** TITLEBAR_HEIGHT in packages/desktop/src/chrome.ts, and `--header-h`. */
+/** TITLEBAR_HEIGHT in apps/desktop/src/chrome.ts, and `--header-h`. */
 const ROW_H = 44;
 /** tokens.css's fallback widths: the overlay controls off macOS, the traffic lights on it. */
 const CONTROLS = {
@@ -59,7 +59,7 @@ function underControls(page: Page, box: { left: number; right: number }) {
 	);
 }
 
-// The desktop window's minWidth is 800 (packages/desktop/src/main.ts).
+// The desktop window's minWidth is 800 (apps/desktop/src/main.ts).
 for (const width of [800, 1024, 1440]) {
 	for (const path of ["/settings?tab=projects", "/settings"]) {
 		test(`the title row sits above ${path} at ${width}px`, async ({ page }) => {

@@ -9,20 +9,13 @@ import { realpath, stat } from "node:fs/promises";
 import { basename, isAbsolute, relative, resolve, sep } from "node:path";
 import { Injectable, Optional } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
-import type {
-	LinkCandidate,
-	LinkTarget,
-	RunWorkspace,
-} from "@prismalens/contracts";
-import {
-	CanonicalEventSchema,
-	RunWorkspaceSchema,
-} from "@prismalens/contracts";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
-import { ImagesService } from "../images/images.service.js";
-import { readWorktreeChanges } from "../thread-runs/worktree-changes.js";
+import type { LinkCandidate, LinkTarget, RunWorkspace } from "@prismalens/wire";
+import { CanonicalEventSchema, RunWorkspaceSchema } from "@prismalens/wire";
+import { safeParseJsonObject } from "../shared/utils/json-utils.js";
+import { PrismaService } from "../store/prisma/prisma.service.js";
+import { ImagesService } from "./images/images.service.js";
 import { imageFor, pullRequestView } from "./pull-requests.service.js";
+import { readWorktreeChanges } from "./runs/worktree-changes.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

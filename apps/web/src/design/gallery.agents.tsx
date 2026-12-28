@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { HARNESS_IDS, HARNESS_REGISTRY } from "@prismalens/config/harness";
 import type {
 	AgentLoadout,
 	SharedServerPreview,
 	SharedSet,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
+import { HARNESS_IDS, HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
 import { AgentLoadoutView } from "@/components/settings/AgentLoadout";
 import { SharedSetOfferView } from "@/components/settings/SharedSetOffer";
 import {

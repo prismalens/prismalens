@@ -8,8 +8,8 @@
  */
 
 import { ORPCError } from "@orpc/nest";
-import { ACCESS_SCOPE, OPERATE_SCOPE } from "@prismalens/auth";
 import type { Request } from "express";
+import { ACCESS_SCOPE, OPERATE_SCOPE } from "../auth/index.js";
 
 export const OWNER_ONLY = "Only the owner can do this.";
 

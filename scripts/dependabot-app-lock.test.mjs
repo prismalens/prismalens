@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 // dependabot-app-lock.yml: a Dependabot PR that changes a runtime range gets a regenerated
-// packages/cli/npm-shrinkwrap.json pushed to its branch. `regen` runs the PR's code with no
+// apps/runtime/npm-shrinkwrap.json pushed to its branch. `regen` runs the PR's code with no
 // secret; `push` holds RELEASE_PAT and runs no repository code.
 import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
@@ -14,7 +14,7 @@ import { test } from "node:test";
 import { parse } from "yaml";
 
 const ROOT = join(import.meta.dirname, "..");
-const LOCK_PATH = "packages/cli/npm-shrinkwrap.json";
+const LOCK_PATH = "apps/runtime/npm-shrinkwrap.json";
 const HEAD_SHA = "${{ github.event.pull_request.head.sha }}";
 const BRANCH = "dependabot/npm_and_yarn/yaml-2.10.0";
 
@@ -180,7 +180,7 @@ test("regen runs pnpm lock:app after its install and build steps, then the stale
 	);
 });
 
-test("regen exposes outputs.stale from step stale and uploads packages/cli/npm-shrinkwrap.json as app-lock only when stale is 'true'", () => {
+test("regen exposes outputs.stale from step stale and uploads apps/runtime/npm-shrinkwrap.json as app-lock only when stale is 'true'", () => {
 	const job = wf().jobs.regen;
 	assert.equal(job.outputs?.stale, "${{ steps.stale.outputs.stale }}");
 	const uploads = job.steps.filter((s) =>
@@ -381,7 +381,7 @@ function pushFixture() {
 	git(seed, env, "push", "-q", "origin", "HEAD:refs/heads/main");
 	git(seed, env, "checkout", "-q", "-b", BRANCH);
 	writeFile(
-		`${seed}/packages/cli/package.json`,
+		`${seed}/apps/runtime/package.json`,
 		'{"dependencies":{"yaml":"^2.10.0"}}\n',
 	);
 	git(seed, env, "add", "-A");

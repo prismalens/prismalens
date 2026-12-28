@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { COLD_RESUME_TOKENS, type ThreadSession } from "@prismalens/contracts";
+import { COLD_RESUME_TOKENS, type ThreadSession } from "@prismalens/wire";
 import { formatClock } from "@/lib/format-time";
 
 export type MeterTone = "neutral" | "warn" | "danger";

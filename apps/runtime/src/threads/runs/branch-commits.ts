@@ -6,12 +6,12 @@
  * Excluding all the base reaches, a moved or merged-in base never changes it.
  */
 import { branchAt } from "@prismalens/agent-host";
-import type { RunWorkspace } from "@prismalens/contracts";
-import * as clock from "../../core/clock.js";
+import type { RunWorkspace } from "@prismalens/wire";
 import {
 	GIT_PROBE_TIMEOUT_MS,
 	spawnGit,
-} from "../../core/harness/git-spawn.js";
+} from "../../agents/harness/git-spawn.js";
+import * as clock from "../../host/clock.js";
 import { baseEnv } from "./worktree-changes.js";
 
 const git = async (cwd: string, args: string[]): Promise<string> =>

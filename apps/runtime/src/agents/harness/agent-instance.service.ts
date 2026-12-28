@@ -5,11 +5,14 @@ import { type Dirent, existsSync, readdirSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { Injectable } from "@nestjs/common";
-import { homePaths } from "@prismalens/config";
-import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
-import { rmSync } from "@prismalens/config/held-files";
-import { AgentInstanceIdSchema } from "@prismalens/contracts";
-import { PrismaService } from "../prisma/prisma.service.js";
+import { AgentInstanceIdSchema } from "@prismalens/wire";
+import {
+	HARNESS_REGISTRY,
+	type HarnessId,
+} from "@prismalens/wire/config/harness";
+import { rmSync } from "../../host/config/held-files.js";
+import { homePaths } from "../../host/config/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { HarnessSettingsError } from "./harness-settings-error.js";
 
 /** What a run, schedule or check names: a harness, and an isolated instance of it or none. */

@@ -16,7 +16,7 @@ import {
 const VECTORS = JSON.parse(
 	readFileSync(
 		new URL(
-			"../../../../../scripts/install/version-order.json",
+			"../../../../../../scripts/install/version-order.json",
 			import.meta.url,
 		),
 		"utf8",

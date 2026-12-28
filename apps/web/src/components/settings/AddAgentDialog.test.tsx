@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type HarnessStatus, HarnessStatusSchema } from "@prismalens/contracts";
+import { type HarnessStatus, HarnessStatusSchema } from "@prismalens/wire";
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

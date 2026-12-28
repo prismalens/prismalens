@@ -50,7 +50,7 @@ export function installLauncher(dir, version = "0.5.6", pins = undefined) {
 		join(bin, "launcher.mjs"),
 	);
 	copyFileSync(
-		join(HERE, "../../packages/@prismalens/config/src/npm-network.mjs"),
+		join(HERE, "../../apps/runtime/src/host/config/npm-network.mjs"),
 		join(bin, "npm-network.mjs"),
 	);
 	copyFileSync(join(HERE, "ini.cjs"), join(bin, "ini.cjs"));
@@ -66,7 +66,7 @@ export function installLauncher(dir, version = "0.5.6", pins = undefined) {
 /**
  * The stand-in app: prints what it was started with, and with `--signals` logs every signal
  * to a file, finishing a slow shutdown on the first and exiting at once on a second, as
- * the API does (packages/api/src/main.ts, armForcedExitOnSecondSignal).
+ * the API does (apps/runtime/src/bootstrap/main.ts, armForcedExitOnSecondSignal).
  */
 const APP = `
 const fs = require("node:fs");

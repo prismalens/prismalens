@@ -9,14 +9,14 @@ import { join } from "node:path";
 import { areasForPaths, CORE, loadAll, loadSpecs, related } from "./areas.mjs";
 
 /** Each spec's seconds on one worker and the basic journeys' wall seconds, from a full run's reports. */
-export const DURATIONS_FILE = "packages/frontend/e2e/durations.json";
+export const DURATIONS_FILE = "apps/web/e2e/durations.json";
 /** A Linux runner's Playwright workers; the runners a full run takes, as the numeric shards did. */
 const WORKERS = 4;
 const FULL_RUNNERS = 8;
 /** Seconds of tests a shadow runner should take, and the minutes a runner spends before its first test. */
 const TARGET = 320;
 const SETUP_MINUTES = 4;
-const FRONTEND = "packages/frontend/";
+const FRONTEND = "apps/web/";
 
 /** @typedef {{ basicSeconds: number, specs: Record<string, number> }} Durations */
 /** @typedef {{ name: string, specs: string, basic: string, shard?: string }} Runner */

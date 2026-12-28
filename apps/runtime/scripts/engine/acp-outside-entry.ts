@@ -19,15 +19,15 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { HarnessId } from "@prismalens/config/harness";
-import type { CanonicalEvent } from "@prismalens/contracts/schemas";
+import type { HarnessId } from "@prismalens/wire/config/harness";
+import type { CanonicalEvent } from "@prismalens/wire/schemas";
 import { agentEnv } from "../../../../scripts/admission-fake.mjs";
 import {
 	agentTools,
 	type Row,
 	startScriptedModel,
 } from "../../../../scripts/fakes/scripted-model.mjs";
-import { runThread } from "../src/run/run-thread.js";
+import { runThread } from "../../src/agents/engine/run/run-thread.js";
 import { answerPolicy, CONTEXT, ROW_RUN_ID } from "./acp-scenarios.js";
 
 const PL_TOOL = "pl_run_status";

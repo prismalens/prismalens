@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { readFileSync as realRead } from "node:fs";
-import { collect } from "@prismalens/registry";
+import { collect } from "../registry/index.ts";
 import { describe, expect, it, vi } from "vitest";
 import { kinds } from "./kinds/index.ts";
 import manifest from "./registry.manifest.json" with { type: "json" };

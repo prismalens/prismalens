@@ -12,7 +12,7 @@ import {
 	type CodeHostMember,
 	codeHostFor,
 	memberOf,
-} from "@prismalens/config/code-hosts";
+} from "@prismalens/wire/config/code-hosts";
 
 export interface HostRepositoryRow {
 	fullName: string;

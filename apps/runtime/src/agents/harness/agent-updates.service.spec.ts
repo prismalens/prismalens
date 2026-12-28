@@ -3,7 +3,7 @@
 
 import { Logger } from "@nestjs/common";
 import { describe, expect, it, vi } from "vitest";
-import type { PrismaService } from "../prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { AgentUpdatesService } from "./agent-updates.service.js";
 
 const DAY = 24 * 60 * 60 * 1000;

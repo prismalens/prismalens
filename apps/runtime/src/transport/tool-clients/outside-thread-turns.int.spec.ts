@@ -4,8 +4,8 @@
 /** A connected app's turns with an agent taking them: Disconnect, what runs on, and a new sign-in. */
 // First, and bare so it stays first: it names the workspace before anything reads the config.
 import "../../../test/scenarios/support/scenario-app.js";
-import { prisma as database } from "@prismalens/database";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { prisma as database } from "../../store/index.js";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
 import {
@@ -21,8 +21,8 @@ import {
 	say,
 } from "../../../test/scenarios/support/outside-turns.js";
 import { eventually } from "../../../test/scenarios/support/scenario-app.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { DispatchService } from "../../threads/dispatch/dispatch.service.js";
 import { admission, queuedTurn, resolved } from "./__fixtures__/admission.js";
 import { prisma } from "./__fixtures__/outside-apps.js";
 import {
@@ -121,7 +121,7 @@ describe("the turns an app set off", () => {
 	it("end at a Disconnect that stops them, which names each with what would still wake it, and again answers the same shape", async () => {
 		const app = await newApp({}, "Stops");
 		const [plain, waking] = [await takenTurn(app, "stops-1"), await takenTurn(app, "stops-2")];
-		// The Stop ends a wake the agent asked for itself; an idle compaction stays.
+		// The Stop holds a wake the agent asked for itself; an idle compaction stays.
 		const wake = (threadId: string, kind: string) => ({
 			threadId,
 			kind,

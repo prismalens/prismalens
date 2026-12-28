@@ -10,14 +10,14 @@ import type {
 	PrReviewer,
 	PrReviewThread,
 	PrState,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import {
 	NO_CHECKS,
 	PR_FILES_MAX,
 	PR_HOST_TERMS,
 	PR_REVIEW_THREADS_MAX,
-} from "@prismalens/contracts";
-import type { AuthenticatedRequestFn } from "@prismalens/integrations";
+} from "@prismalens/wire";
+import type { AuthenticatedRequestFn } from "../../integrations/index.js";
 /** GitLab's merge requests and pipeline jobs, behind the code-host seam (#1122). */
 import { finishGitlab } from "../git-host-write.js";
 import type { CodeHostAdapter } from "./adapter.js";

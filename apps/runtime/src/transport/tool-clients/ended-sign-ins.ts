@@ -2,10 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import { open, readFile } from "node:fs/promises";
-import { homeTree } from "@prismalens/config";
-import { rename } from "@prismalens/config/held-files";
 import { z } from "zod";
-import { now } from "../../core/clock.js";
+import { now } from "../../host/clock.js";
+import { rename } from "../../host/config/held-files.js";
+import { homeTree } from "../../host/config/index.js";
 import { UNUSED_DAYS } from "./grant.js";
 
 const REASONS = ["disconnected", "unused", "token_reused", "reset"] as const;

@@ -13,7 +13,7 @@ import {
 	isNightlyVersion,
 	managerPackage,
 	stampedAppOwner,
-} from "@prismalens/config";
+} from "prismalens/host/config";
 import type { AppStamp } from "./launcher.js";
 
 export type OwnerEvidence = {

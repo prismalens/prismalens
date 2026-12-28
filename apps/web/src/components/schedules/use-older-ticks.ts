@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ScheduleTick } from "@prismalens/contracts";
+import type { ScheduleTick } from "@prismalens/wire";
 import { useState } from "react";
 import { scheduleKey } from "@/lib/api/hooks/use-schedules-orpc";
 import { client } from "@/lib/api/orpc-client";

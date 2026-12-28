@@ -5,8 +5,8 @@ import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DESKTOP_UPDATE_CHECK } from "@prismalens/config";
-import { AboutSchema } from "@prismalens/contracts";
+import { DESKTOP_UPDATE_CHECK } from "../config/index.js";
+import { AboutSchema } from "@prismalens/wire";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AboutService, latestBackup } from "./about.service.js";
 

@@ -11,15 +11,15 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { RunWorkspace } from "@prismalens/contracts";
-import type { CanonicalEvent } from "@prismalens/contracts/schemas";
-import { runThread } from "@prismalens/engine";
-import { executeTool, resultValue } from "@prismalens/integrations/harness";
+import type { RunWorkspace } from "@prismalens/wire";
+import type { CanonicalEvent } from "@prismalens/wire/schemas";
+import { runThread } from "../../agents/engine/index.js";
+import { executeTool, resultValue } from "../../integrations/harness/index.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { worktreeRoots } from "../../core/harness/run-worktree.js";
-import { watchTools, type WatchesData } from "../gateway/tools/watches.js";
-import { ThreadWatchesService } from "../threads/thread-watches.service.js";
-import { tryExclusive } from "../threads/thread-gate.js";
+import { worktreeRoots } from "../../agents/harness/run-worktree.js";
+import { watchTools, type WatchesData } from "../../transport/gateway/tools/watches.js";
+import { ThreadWatchesService } from "../thread-watches.service.js";
+import { tryExclusive } from "../thread-gate.js";
 import { activeTurns, finishRevert, queueRevert } from "./turn-revert.js";
 import { readScopedChanges, revertChanges, snapshotTurn } from "./worktree-scopes.js";
 
@@ -31,7 +31,7 @@ const A2 = "two, by turn 2\n";
 const USER = "three, saved by the user during turn 3\n";
 const RUNNING = 3;
 const FAKE = fileURLToPath(
-	new URL("../../../../@prismalens/engine/src/run/__fixtures__/fake-acp-harness.mjs", import.meta.url),
+	new URL("../../agents/engine/run/__fixtures__/fake-acp-harness.mjs", import.meta.url),
 );
 
 describe("pl_turn_revert queues an undo that runs when the running turn ends", () => {

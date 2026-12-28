@@ -9,7 +9,7 @@ import {
 	UnauthorizedException,
 } from "@nestjs/common";
 import type { Reflector } from "@nestjs/core";
-import { type DeviceRecord, READ_SCOPE } from "@prismalens/auth";
+import { type DeviceRecord, READ_SCOPE } from "../auth/index.js";
 import type { Request } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthGuard } from "./auth.guard.js";

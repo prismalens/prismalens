@@ -6,8 +6,8 @@
  * and what each app did. The owner's alone, except `signIn`.
  */
 
-import { HARNESS_IDS } from "@prismalens/config/harness";
 import { z } from "zod";
+import { HARNESS_IDS } from "../config/harness.js";
 import { lazySchema } from "../lazy-schema.js";
 import { AccessLevelSchema } from "../schemas/settings.js";
 import { oc } from "./access.js";

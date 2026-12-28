@@ -7,13 +7,13 @@ import {
 	LIVE_WORKFLOW_STATUSES,
 	type RunWorkspace,
 	RunWorkspaceSchema,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import {
 	borrowedPaths,
 	readKept,
 	removalsStored,
-} from "../../core/harness/run-worktree.js";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "../../agents/harness/run-worktree.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	checkoutBusy,
 	checkoutRoot,

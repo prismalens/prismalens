@@ -5,11 +5,11 @@
  * How a connected app starts and messages threads: what reaches the door that admits it, and what
  * the app is told for each of the door's answers. The door itself is faked; real SQLite behind it.
  */
-import type { ToolOutcome } from "@prismalens/integrations/harness";
-import { executeTool } from "@prismalens/integrations/harness";
+import type { ToolOutcome } from "../../src/integrations/harness/index.js";
+import { executeTool } from "../../src/integrations/harness/index.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { NotAdmitted, ThreadCaller } from "../../src/modules/thread-tools/caller.js";
-import type { ThreadTools } from "../../src/modules/thread-tools/thread-tools.service.js";
+import type { NotAdmitted, ThreadCaller } from "../../src/threads/tools/caller.js";
+import type { ThreadTools } from "../../src/threads/tools/thread-tools.service.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 import { short, threadKit } from "./support/thread-kit.js";
 
@@ -28,7 +28,7 @@ let tools: ThreadTools;
 beforeAll(async () => {
 	await pl.boot({ pauseDispatch: true });
 	shared = await project("shared");
-	const { ThreadTools } = await import("../../src/modules/thread-tools/thread-tools.service.js");
+	const { ThreadTools } = await import("../../src/threads/tools/thread-tools.service.js");
 	tools = pl.resolve<ThreadTools>(ThreadTools) as ThreadTools;
 }, 120_000);
 

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AgentLimits } from "@prismalens/contracts";
+import type { AgentLimits } from "@prismalens/wire";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { expect, it, vi } from "vitest";

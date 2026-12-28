@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { join } from "node:path";
+import { lazySchema } from "@prismalens/wire/config/lazy-schema";
 import { z } from "zod";
-import { lazySchema } from "../lazy-schema.js";
 import { getAppDataDir } from "../utils/app-data.js";
 
 /**

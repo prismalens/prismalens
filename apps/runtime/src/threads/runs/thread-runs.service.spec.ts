@@ -3,10 +3,10 @@
 
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { homeTree } from "@prismalens/config";
+import { homeTree } from "../../host/config/index.js";
 import { describe, expect, it, vi } from "vitest";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
-import type { SettingsService } from "../../core/settings/settings.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { SettingsService } from "../../host/settings/settings.service.js";
 import type { InternalThreadResultDto } from "./dto/index.js";
 import { ThreadRunsService } from "./thread-runs.service.js";
 

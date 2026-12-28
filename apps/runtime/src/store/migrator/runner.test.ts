@@ -13,7 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { backupsNewestFirst, WORKSPACE_LOCK_FILE } from "@prismalens/config";
+import { backupsNewestFirst, WORKSPACE_LOCK_FILE } from "../../host/config/index.js";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveMigrationsDir } from "./migration-source.js";

@@ -3,7 +3,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { ORPCError } from "@orpc/nest";
-import type { PrWatch, PullRequest } from "@prismalens/contracts";
+import type { PrWatch, PullRequest } from "@prismalens/wire";
 import { PrFeedService } from "./pr-feed.service.js";
 
 const THREAD = "6a3b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";

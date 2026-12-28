@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type Collected, collect } from "@prismalens/registry";
+import { type Collected, collect } from "@prismalens/wire/registry";
 import type { LucideIcon } from "lucide-react";
 import type { SettingDef } from "@/registry/kinds/setting";
 import { entryModules, KINDS, type SettingId } from "@/registry/registry.gen";

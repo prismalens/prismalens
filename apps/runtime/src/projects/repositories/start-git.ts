@@ -11,16 +11,16 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
-import { rmSync } from "@prismalens/config/held-files";
-import { gitEnv } from "../../core/harness/git-env.js";
+import { gitEnv } from "../../agents/harness/git-env.js";
 import {
 	GIT_PROBE_TIMEOUT_MS,
 	GitSpawnError,
 	gitConfigRead,
 	outsideRepository,
 	spawnGit,
-} from "../../core/harness/git-spawn.js";
-import { isCanonical } from "../../infrastructure/dispatch/folder-lock.js";
+} from "../../agents/harness/git-spawn.js";
+import { rmSync } from "../../host/config/held-files.js";
+import { isCanonical } from "../../threads/dispatch/folder-lock.js";
 
 /** More files than this are left for the user to commit themselves. */
 export const START_GIT_MAX_FILES = 5000;

@@ -14,23 +14,25 @@
 		"field": "stored"
 	},
 	"label": "registry-approved",
+	"movedFrom": "packages/frontend",
 	"protected": [
-		"packages/@prismalens/registry/",
-		"packages/frontend/src/registry/kinds/",
-		"packages/frontend/src/registry/guards.ts",
-		"packages/frontend/src/registry/define.ts",
-		"packages/frontend/src/registry/registry.guards.test.ts",
-		"packages/frontend/biome-plugins/registry/",
-		"packages/frontend/biome-plugins/test-lint.json",
-		"packages/frontend/registry.config.json",
-		"packages/frontend/registry.ratchet.tsv",
-		"packages/frontend/registry.owed.tsv",
-		"packages/frontend/stored-ids.tsv",
+		"tools/registry/",
+		"packages/wire/src/registry/",
+		"apps/web/src/registry/kinds/",
+		"apps/web/src/registry/guards.ts",
+		"apps/web/src/registry/define.ts",
+		"apps/web/src/registry/registry.guards.test.ts",
+		"apps/web/biome-plugins/registry/",
+		"apps/web/biome-plugins/test-lint.json",
+		"apps/web/registry.config.json",
+		"apps/web/registry.ratchet.tsv",
+		"apps/web/registry.owed.tsv",
+		"apps/web/stored-ids.tsv",
 		"biome.json",
 		".github/CODEOWNERS",
 		".github/workflows/registry-guard.yml"
 	],
-	"budgets": ["packages/frontend/entry-budget.json"],
+	"budgets": ["apps/web/entry-budget.json"],
 	"owed": "registry.owed.tsv",
 	"plugins": "biome-plugins/registry",
 	"newGallery": "src/design/gallery.registry.tsx",
@@ -45,14 +47,14 @@
 	"forbid": [
 		{
 			"rule": "agent-id-handmade",
-			"fix": "Read the difference from the agent registry: add a fact to AgentFacts in @prismalens/providers src/agent/family.ts, set it in each agent's descriptor, and read it through lib/agent-facts.ts; never compare or key on an agent id in the UI",
+			"fix": "Read the difference from the agent registry: add a fact to AgentFacts in packages/wire/src/providers/agent/family.ts, set it in each agent's descriptor, and read it through lib/agent-facts.ts; never compare or key on an agent id in the UI",
 			"ids": "agent",
 			"generic": ["local", "cursor"],
 			"allow": ["*.test.ts", "*.test.tsx"]
 		},
 		{
 			"rule": "agent-mark-handmade",
-			"fix": "Draw agents and their model rows and chips with <AgentMark id> from components/agent/AgentMark.tsx; a logo or letters is the mark in the agent's descriptor under @prismalens/providers src/agent, never an icon placed by hand",
+			"fix": "Draw agents and their model rows and chips with <AgentMark id> from components/agent/AgentMark.tsx; a logo or letters is the mark in the agent's descriptor under packages/wire src/providers/agent, never an icon placed by hand",
 			"patterns": [
 				"\\bsi(?:Claude|Googlegemini|Opencode|Openai|Anthropic|Langchain)\\b",
 				"data-testid=\"(?:agent-glyph|agent-lettermark|agent-logo)\"",
@@ -62,7 +64,7 @@
 		},
 		{
 			"rule": "model-table-handmade",
-			"fix": "Read a model's maker, a provider's name and its account pages from the harness registry (providerOf, modelMaker, providerFacts in @prismalens/config/harness, from the models.dev snapshot); never keep a model, maker or provider table beside a surface",
+			"fix": "Read a model's maker, a provider's name and its account pages from the harness registry (providerOf, modelMaker, providerFacts in @prismalens/wire/config/harness, from the models.dev snapshot); never keep a model, maker or provider table beside a surface",
 			"patterns": [
 				"\\b(?:MODEL_PROVIDERS|PROVIDER_MARK)\\b",
 				"\"(?:Anthropic|OpenAI|Google|OpenCode Zen|OpenRouter|DeepSeek|Ollama|Mistral|xAI)\"\\s*:",

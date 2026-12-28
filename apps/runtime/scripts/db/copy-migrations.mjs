@@ -8,9 +8,12 @@ import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const packageDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const packageDir = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
-const from = join(packageDir, "prisma", "sqlite", "schema");
+const from = join(
+	packageDir,
+	"../../packages/@prismalens/database/prisma/sqlite/schema",
+);
 const to = join(packageDir, "dist", "prisma", "sqlite", "schema");
 if (!existsSync(from)) {
 	throw new Error(

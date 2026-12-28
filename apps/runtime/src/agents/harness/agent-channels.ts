@@ -5,23 +5,23 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
+	acpPlatform,
+	bundledDistributions,
+} from "@prismalens/wire/config/acp-registry";
+import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
+import { checkPlatform } from "npm-install-checks";
+import pacote from "pacote";
+import { z } from "zod";
+import * as clock from "../../host/clock.js";
+import { rename, rm } from "../../host/config/held-files.js";
+import {
 	bundledAgentCompat,
 	type ComponentId,
 	compareVersions,
 	isNewer,
 	managedComponents,
 	readAgentCompat,
-} from "@prismalens/config";
-import {
-	acpPlatform,
-	bundledDistributions,
-} from "@prismalens/config/acp-registry";
-import { HARNESS_REGISTRY } from "@prismalens/config/harness";
-import { rename, rm } from "@prismalens/config/held-files";
-import { checkPlatform } from "npm-install-checks";
-import pacote from "pacote";
-import { z } from "zod";
-import * as clock from "../clock.js";
+} from "../../host/config/index.js";
 import {
 	AgentInstallError,
 	type Artifact,

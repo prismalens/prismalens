@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * @prismalens/config
+ * apps/runtime/src/host/config
  *
  * Centralized configuration management for PrismaLens monorepo.
  *
@@ -17,13 +17,13 @@
 
 import { z } from "zod";
 
-export * from "./agent-compat.js";
+export * from "@prismalens/wire/config/agent-compat";
 export {
 	type ComponentId,
 	type ManagedAgent,
 	type ManagedComponent,
 	managedComponents,
-} from "./providers/harness.js";
+} from "@prismalens/wire/config/providers/harness";
 
 import {
 	databaseSchema,
@@ -47,9 +47,10 @@ export {
 	setSecretNotice,
 } from "./utils/encryption-key.js";
 
-import { lazySchema } from "./lazy-schema.js";
+import { lazySchema } from "@prismalens/wire/config/lazy-schema";
 import { SecretEnvVars } from "./utils/secrets.js";
 
+export { isWindowsMountPath, isWsl } from "@prismalens/wire/config/wsl";
 // Re-export env readers and all env schemas
 export * from "./env/index.js";
 export type {
@@ -269,7 +270,6 @@ export {
 	type WorkspaceLockOwner,
 	type WorkspaceLockState,
 } from "./utils/workspace-lock.js";
-export { isWindowsMountPath, isWsl } from "./utils/wsl.js";
 // Re-export app data utilities
 // Re-export encryption key and secret utilities
 export {

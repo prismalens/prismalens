@@ -7,7 +7,7 @@ import {
 	callWork,
 	type FoldedTurn,
 	type SessionOpening,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
 import { ArtifactCard } from "@/components/run/ArtifactCard";
 import type { RunStep } from "@/components/run/run-steps";

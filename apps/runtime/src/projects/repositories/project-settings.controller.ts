@@ -3,14 +3,14 @@
 
 import { Controller, UseGuards } from "@nestjs/common";
 import { Implement, implement } from "@orpc/nest";
-import { projectSettingsContract } from "@prismalens/contracts";
-import { requireHostOwner } from "../../core/auth/host.js";
+import { projectSettingsContract } from "@prismalens/wire";
+import { requireHostOwner } from "../../host/access/host.js";
 import {
 	isOwner,
 	requireOperate,
 	requireOwner,
-} from "../../core/auth/owner.js";
-import { MutationThrottleGuard } from "../../core/throttle/mutation-throttle.guard.js";
+} from "../../host/access/owner.js";
+import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
 import { ProjectSettingsService } from "./project-settings.service.js";
 
 /** Setup and teardown run on the host, and its folders are the owner's to point at. */

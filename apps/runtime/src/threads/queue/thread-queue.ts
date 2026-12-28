@@ -17,10 +17,10 @@ import {
 	type Quote,
 	type ReferenceRef,
 	type WaitingReason,
-} from "@prismalens/contracts";
-import type { Prisma, QueueItem } from "@prismalens/database";
-import * as clock from "../../core/clock.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "@prismalens/wire";
+import * as clock from "../../host/clock.js";
+import type { Prisma, QueueItem } from "../../store/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import type { ItemExtras, ItemOpening } from "./run-queue.js";
 
 export type QueueTx = Prisma.TransactionClient | PrismaService;

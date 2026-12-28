@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { defineKind, guard } from "@prismalens/registry";
 import { z } from "zod";
+import { defineKind, guard } from "../../registry/index.ts";
 import { definePreview, type PreviewDef } from "../preview.ts";
 
 const text = z.string().trim().min(1);
@@ -61,8 +61,8 @@ export const preview = defineKind({
 	mayBeEmpty: "Every preview leaves once it is finished or dropped.",
 	define: definePreview,
 	scaffold: {
-		dir: "src/previews",
-		file: "src/previews/{{id}}.preview.ts",
+		dir: "src/providers/previews",
+		file: "src/providers/previews/{{id}}.preview.ts",
 		imports: ['import { definePreview } from "../preview.ts";'],
 		entry: `export const {{name}} = definePreview({
 	id: "{{id}}",

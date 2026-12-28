@@ -6,8 +6,8 @@
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { CanonicalEvent } from "@prismalens/contracts";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import type { CanonicalEvent } from "@prismalens/wire";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
 	installFakeAgent,
@@ -101,7 +101,7 @@ const pickDefault = (id: string) =>
 
 async function checks() {
 	const { HarnessModelsService } = await import(
-		"../../src/core/harness/harness-models.service.js"
+		"../../src/agents/harness/harness-models.service.js"
 	);
 	const service = pl.resolve<InstanceType<typeof HarnessModelsService>>(HarnessModelsService);
 	if (!service) throw new Error("no HarnessModelsService");

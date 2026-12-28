@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { HARNESS_IDS } from "@prismalens/config/harness";
-import type {
-	UsageLimits,
-	UsageQuery,
-	UsageSummary,
-} from "@prismalens/contracts";
+import type { UsageLimits, UsageQuery, UsageSummary } from "@prismalens/wire";
+import { HARNESS_IDS } from "@prismalens/wire/config/harness";
+import { z } from "zod";
 import {
 	defineHarnessTool,
 	type HarnessTool,
 	registered,
-} from "@prismalens/integrations/harness";
-import { z } from "zod";
+} from "../../../integrations/harness/index.js";
 import { ANYWHERE } from "./serves.js";
 
 /** The usage module's UsageService, reached at call time like the cron jobs. */

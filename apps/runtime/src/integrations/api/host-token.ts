@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { Connection, Integration } from "@prismalens/database";
-import { getTemplate } from "@prismalens/integrations";
 import {
 	hostFromGithubBaseUrl,
 	normalizeGitHost,
 	tokenFrom,
-} from "../../core/harness/git-credential.js";
+} from "../../agents/harness/git-credential.js";
+import type { Connection, Integration } from "../../store/index.js";
+import { getTemplate } from "../index.js";
 import type { CredentialsService } from "./crypto/credentials.service.js";
 
 /** A saved git host token, decrypted. `token` never reaches a response or a log. */

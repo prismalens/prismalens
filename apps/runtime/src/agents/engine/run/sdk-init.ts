@@ -6,7 +6,7 @@
  * through `_claude/sdkMessage` when `_meta.claudeCode.emitRawSDKMessages` asks for it;
  * fields per claude-agent-sdk 0.3.328 `SDKSystemMessage`.
  */
-import type { LoadedItem } from "@prismalens/contracts/schemas";
+import type { LoadedItem } from "@prismalens/wire/schemas";
 
 /** The ext notification claude-agent-acp sends a raw SDK message on. */
 export const CLAUDE_SDK_MESSAGE = "_claude/sdkMessage";

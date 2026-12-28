@@ -5,7 +5,7 @@ import type {
 	SubagentState,
 	SubagentSummary,
 	ThreadLink,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { type ReactNode, useState } from "react";

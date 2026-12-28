@@ -30,13 +30,8 @@ function findServicePackage(fromDir?: string): ServicePackage | null {
 }
 
 /**
- * The installed `prismalens` package's version: `pl up` wraps this API in its
- * own published tarball, so that is the version a user actually has, not
- * `@prismalens/api`'s workspace version. Walks up from this file (deep under
- * `node_modules/@prismalens/api/dist/...` in the packed tarball) until it finds
- * that package.json, falling back to the nearest package.json on the way (the
- * workspace package in a dev checkout). #337 run e saw the log carry a
- * hardcoded "0.1.0" beside a 0.5.0-rc.3 CLI.
+ * The installed `prismalens` package's version, the one a user has (#337): walks up
+ * from this file to that package.json, else the nearest one on the way.
  */
 export function resolveServiceVersion(fromDir?: string): string {
 	return findServicePackage(fromDir)?.version ?? "0.0.0";

@@ -22,7 +22,7 @@ import type {
 	PermissionAskOutcome,
 	RunFailure,
 	TurnUsage,
-} from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
 import type { AcpUpdate } from "../adapter/acp-adapter.js";
 /**
  * ACP session over stdio (Agent Client Protocol v1, JSON-RPC). One session per

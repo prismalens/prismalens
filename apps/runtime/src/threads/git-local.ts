@@ -5,14 +5,14 @@ import { createHash } from "node:crypto";
 import { mkdtemp, open, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { rename, rm } from "@prismalens/config/held-files";
-import { copyIndex } from "../../core/harness/copy-index.js";
-import { gitEnv } from "../../core/harness/git-env.js";
+import { copyIndex } from "../agents/harness/copy-index.js";
+import { gitEnv } from "../agents/harness/git-env.js";
 import {
 	GIT_TIMEOUT_MS,
 	GitSpawnError,
 	spawnGit,
-} from "../../core/harness/git-spawn.js";
+} from "../agents/harness/git-spawn.js";
+import { rename, rm } from "../host/config/held-files.js";
 
 export class LocalRefusal extends Error {
 	constructor(readonly reason: string) {

@@ -5,7 +5,7 @@
  * The one registry of PrismaLens's own `pl_*` tools (#1125): the MCP server reads the name,
  * title and description, the gateway the access level, and the UI every label and kind.
  */
-import type { PreviewId } from "@prismalens/config/previews";
+import type { PreviewId } from "../config/previews.js";
 import { ARTIFACT_HTML_CHARS, plToolName } from "./thread-run-values.js";
 import {
 	humanizeTool,

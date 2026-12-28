@@ -7,15 +7,15 @@ import {
 	briefAsChat,
 	type CanonicalEvent,
 	type ThreadJobData,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import {
 	createAskChannel,
 	createSteerChannel,
 	elicitationAccepts,
 	type SteerLine,
-} from "@prismalens/engine";
-import { Logger } from "@prismalens/logger";
-import * as clock from "../../core/clock.js";
+} from "../../agents/engine/index.js";
+import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import type { JobRunner, RunningJob, RunSink } from "./dispatcher.js";
 import type { ClaimedJob } from "./job-store.js";
 import { fromPerson } from "./message-origin.js";

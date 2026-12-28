@@ -7,7 +7,7 @@ import {
 	RunUsageSchema,
 	type TurnUsage,
 	TurnUsageSchema,
-} from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
 
 /**
  * An ACP `usage_update` as a {@link RunUsage}, or null when it is not the

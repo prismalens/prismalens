@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { TURN_OUTCOMES, type TurnOutcome } from "@prismalens/contracts";
+import { TURN_OUTCOMES, type TurnOutcome } from "@prismalens/wire";
 import { IsEnum, IsIn, IsOptional, IsString } from "class-validator";
 import { WorkflowStatus } from "../../../shared/enums/index.js";
 

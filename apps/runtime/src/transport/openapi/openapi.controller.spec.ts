@@ -2,9 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import { Reflector } from "@nestjs/core";
-import { sourcesContract } from "@prismalens/contracts";
+import { sourcesContract } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
-import { IS_PUBLIC_KEY } from "../../core/auth/public.decorator.js";
+import { IS_PUBLIC_KEY } from "../../host/access/public.decorator.js";
 import { OpenAPIController } from "./openapi.controller.js";
 
 describe("OpenAPIController and contracts dead routes (#1066)", () => {

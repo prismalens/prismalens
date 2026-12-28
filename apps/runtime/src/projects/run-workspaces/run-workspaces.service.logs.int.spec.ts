@@ -17,19 +17,19 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Logger } from "@nestjs/common";
-import * as config from "@prismalens/config";
+import * as config from "../../host/config/index.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { RunWorkspacesService } from "./run-workspaces.service.js";
 
-vi.mock("@prismalens/config", async (importOriginal) => {
+vi.mock("../../host/config/index.js", async (importOriginal) => {
 	const actual = await importOriginal<typeof config>();
 	return { ...actual, ensureAppDataDir: vi.fn(actual.ensureAppDataDir) };
 });
 
 // Only the worktree sweep is stubbed, so no git runs; the rest stays real.
-vi.mock("../../core/harness/run-worktree.js", async (importOriginal) => ({
-	...(await importOriginal<typeof import("../../core/harness/run-worktree.js")>()),
+vi.mock("../../agents/harness/run-worktree.js", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../../agents/harness/run-worktree.js")>()),
 	sweepRunWorktrees: vi.fn(async () => []),
 	cleanOrphanWorktrees: vi.fn(async () => ({ bytes: 0, skipped: [] })),
 }));
@@ -93,7 +93,7 @@ describe("RunWorkspacesService log retention", () => {
 	});
 
 	it("retainFiles() warns and returns 0 when the home cannot be resolved, and a later sweep still runs (#1487)", async () => {
-		const { sweepRunWorktrees } = await import("../../core/harness/run-worktree.js");
+		const { sweepRunWorktrees } = await import("../../agents/harness/run-worktree.js");
 		vi.mocked(sweepRunWorktrees).mockClear();
 		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
 		vi.mocked(config.ensureAppDataDir).mockImplementationOnce(() => {

@@ -5,7 +5,7 @@ import {
 	type LinkCandidate,
 	type LinkTarget,
 	RESOLVE_LINKS_MAX,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 
 const URL_RE = /\bhttps?:\/\/[^\s<>()[\]"'`]*[^\s<>()[\]"'`.,;:!?]/g;
 /**

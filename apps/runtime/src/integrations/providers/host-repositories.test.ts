@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { CODE_HOSTS, memberOf } from "@prismalens/config/code-hosts";
+import { CODE_HOSTS, memberOf } from "@prismalens/wire/config/code-hosts";
 import {
 	HostAnswerError,
 	HostFieldNeeded,

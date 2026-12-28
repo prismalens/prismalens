@@ -11,12 +11,18 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
-import type { CanonicalEvent } from "@prismalens/contracts/schemas";
+import {
+	HARNESS_REGISTRY,
+	type HarnessId,
+} from "@prismalens/wire/config/harness";
+import type { CanonicalEvent } from "@prismalens/wire/schemas";
 import type { Row } from "../../../../scripts/fakes/scripted-model.mjs";
 import { removeAgentDir } from "../../../../scripts/lib/agent-dir.mjs";
-import { runThread } from "../src/run/run-thread.js";
-import { deliverShared, type RunShared } from "../src/run/shared-set.js";
+import { runThread } from "../../src/agents/engine/run/run-thread.js";
+import {
+	deliverShared,
+	type RunShared,
+} from "../../src/agents/engine/run/shared-set.js";
 import { answerPolicy, CONTEXT, ROW_RUN_ID } from "./acp-scenarios.js";
 import { startStubGateway } from "./stub-gateway.js";
 

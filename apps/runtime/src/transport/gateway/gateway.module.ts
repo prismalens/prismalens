@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { Module } from "@nestjs/common";
-import { PrismaModule } from "../../core/prisma/prisma.module.js";
+import { PrismaModule } from "../../store/prisma/prisma.module.js";
 import { GatewayController } from "./gateway.controller.js";
 import { GatewayService } from "./gateway.service.js";
 

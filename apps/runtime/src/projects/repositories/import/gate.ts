@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import * as clock from "../../../core/clock.js";
+import * as clock from "../../../host/clock.js";
 
 /**
  * The scan's file-operation cap, shared with its reader workers through a SharedArrayBuffer.

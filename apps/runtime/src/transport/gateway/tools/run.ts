@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { z } from "zod";
 import {
 	defineHarnessTool,
 	fail,
 	type HarnessTool,
 	registered,
-} from "@prismalens/integrations/harness";
-import { z } from "zod";
+} from "../../../integrations/harness/index.js";
 import { SCOPED } from "./serves.js";
 
 /** The run's own state; a field the run never recorded is null, never zero. */

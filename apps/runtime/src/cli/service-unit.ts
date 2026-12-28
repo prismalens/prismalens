@@ -17,7 +17,7 @@ import {
 	SYSTEMD_UNIT_NAME,
 	system32,
 	type WindowsServiceUnit,
-} from "@prismalens/config";
+} from "../host/config/index.js";
 import { homebrewLauncher, viaOpt } from "./homebrew.js";
 
 /** The managers driven by commands alone; the Windows task is in config's windows-service.ts. */

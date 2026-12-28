@@ -11,9 +11,9 @@
 import { existsSync, lstatSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { parse, resolve } from "node:path";
-import { rmdirSync, rmSync } from "@prismalens/config/held-files";
 import { defineCommand } from "citty";
 import consola from "consola";
+import { rmdirSync, rmSync } from "../host/config/held-files.js";
 import { HOME_FLAG } from "./home-flag.js";
 
 const WORKSPACE_MARKER = "home.json";
@@ -58,7 +58,7 @@ export default defineCommand({
 			BROWSER_LOCK_FILE,
 			acquireWorkspaceLock,
 			readWorkspaceLockState,
-		} = await import("@prismalens/config");
+		} = await import("../host/config/index.js");
 		const dir = resolve(homePaths().home);
 		const reason = refuseReason(dir);
 		if (reason) {
@@ -138,7 +138,7 @@ export default defineCommand({
 });
 
 async function setAside(): Promise<void> {
-	const { homePaths, setAsideHome } = await import("@prismalens/config");
+	const { homePaths, setAsideHome } = await import("../host/config/index.js");
 	const dir = homePaths(process.env, process.platform, { inspect: false }).home;
 	try {
 		const to = setAsideHome(dir);

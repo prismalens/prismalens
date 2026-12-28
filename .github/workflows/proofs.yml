@@ -139,12 +139,16 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Test
-        run: pnpm turbo run test --continue --concurrency=2 --filter=!@prismalens/api
+        run: pnpm turbo run test --continue --concurrency=2 --filter=!prismalens
+
+      - name: Test the registry kernel
+        if: ${{ !cancelled() }}
+        run: pnpm test:registry
 
       # Beside another package's test pool the api's SQLite specs ran 20-100x slower and timed out (#1412).
       - name: Test the api, alone on the runner
         if: ${{ !cancelled() }}
-        run: pnpm turbo run test --filter=@prismalens/api
+        run: pnpm turbo run test --filter=prismalens
 
   # Same schedule as macos-tests; windows-latest is 4 CPUs, so two tasks at a time (#1303), and the api alone.
   windows-tests:
@@ -175,14 +179,21 @@ jobs:
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
-        run: pnpm turbo run test --continue --log-order=stream --concurrency=2 --filter=!@prismalens/api
+        run: pnpm turbo run test --continue --log-order=stream --concurrency=2 --filter=!prismalens
+
+      - name: Test the registry kernel
+        if: ${{ !cancelled() }}
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: pnpm test:registry
 
       - name: Test the api, alone on the runner
         if: ${{ !cancelled() }}
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
-        run: pnpm turbo run test --log-order=stream --filter=@prismalens/api
+        run: pnpm turbo run test --log-order=stream --filter=prismalens
 
   # CONTRIBUTING.md rule 6's three api runs, in parallel on Linux; dispatch only.
   api-repeat:
@@ -213,7 +224,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Test the api
-        run: pnpm turbo run test --log-order=stream --force --filter=@prismalens/api
+        run: pnpm turbo run test --log-order=stream --force --filter=prismalens
 
   # macOS and Windows run nightly and on a nightly dispatch only, until the installer rewrite (INSTALL1) lands.
   update-ownership:
@@ -245,26 +256,26 @@ jobs:
 
       - name: Check the Scoop switch command in Windows PowerShell
         if: runner.os == 'Windows'
-        run: pnpm --filter @prismalens/config exec vitest run src/utils/install-channel.test.ts
+        run: pnpm --filter prismalens exec vitest run src/host/config/utils/install-channel.test.ts
 
       - name: Prepare the package artifacts
         shell: bash
         run: |
           set -eu
-          version=$(node -p "require('./packages/cli/package.json').version")
+          version=$(node -p "require('./apps/runtime/package.json').version")
           root="$RUNNER_TEMP/ownership-assets"
           node scripts/pack-cli.mjs --skip-build --out "$root/cli"
           node scripts/build-standalone.mjs --tarball "$root/cli/prismalens-$version.tgz" --out "$root/release/v$version"
           node scripts/pack-launcher.mjs --out "$root/launcher"
           pnpm --filter @prismalens/desktop dist
-          node packages/desktop/scripts/build-app.mjs zip --out "$root/portable.zip"
+          node apps/desktop/scripts/build-app.mjs zip --out "$root/portable.zip"
           nightly="$version-nightly.20260101.1"
           prior=0.0.1
           echo "$nightly" > "$root/nightly-version"
           echo "$prior" > "$root/prior-version"
-          manifest=packages/cli/package.json
+          manifest=apps/runtime/package.json
           cp "$manifest" "$root/cli-manifest.json"
-          desktop=packages/desktop/package.json
+          desktop=apps/desktop/package.json
           cp "$desktop" "$root/desktop-manifest.json"
           trap 'cp "$root/cli-manifest.json" "$manifest"; cp "$root/desktop-manifest.json" "$desktop"' EXIT
           stamp_version() {
@@ -279,7 +290,7 @@ jobs:
           if [ "$RUNNER_OS" != Linux ]; then
             stamp_version "$desktop" "$nightly"
             pnpm --filter @prismalens/desktop dist
-            node packages/desktop/scripts/build-app.mjs zip --out "$root/nightly-portable.zip"
+            node apps/desktop/scripts/build-app.mjs zip --out "$root/nightly-portable.zip"
           fi
 
       - name: Install Scoop on the Windows runner
@@ -296,7 +307,7 @@ jobs:
           PRISMALENS_PROOF_GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          version=$(node -p "require('./packages/cli/package.json').version")
+          version=$(node -p "require('./apps/runtime/package.json').version")
           root="$RUNNER_TEMP/ownership-assets"
           nightly=$(cat "$root/nightly-version")
           prior=$(cat "$root/prior-version")
@@ -503,7 +514,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build the packages the engine imports
-        run: pnpm --filter "@prismalens/contracts..." --filter "@prismalens/integrations..." --filter "@prismalens/engine..." build
+        run: pnpm turbo run build --filter=prismalens...
 
       - name: Install the pinned agent
         env:
@@ -563,7 +574,7 @@ jobs:
             exit 1
           fi
 
-  # The PR proof specs in packages/frontend/e2e/sim (#1176), against a sim booted from this run's
+  # The PR proof specs in apps/web/e2e/sim (#1176), against a sim booted from this run's
   # tarball with the fake code host. They read the sim at import, so the default projects skip them.
   # The import scan under strace: no socket, no write off the machine, no file outside its roots,
   # no child but a commit's git (#1239 (d) 5). Three broken builds prove the trace can fail.
@@ -591,7 +602,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build the API
-        run: pnpm turbo run build --filter=@prismalens/api...
+        run: pnpm turbo run build --filter=prismalens...
 
       - name: Install strace
         run: command -v strace || { sudo apt-get update -qq && sudo apt-get install -y -qq strace; }
@@ -652,7 +663,7 @@ jobs:
 
       - name: Resolve the Playwright version
         id: playwright
-        working-directory: packages/frontend
+        working-directory: apps/web
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Restore Playwright's browsers
@@ -664,7 +675,7 @@ jobs:
 
       # `pair` runs on Playwright's Chromium, the specs on Edge, which the runner image carries.
       - name: Install the browsers
-        working-directory: packages/frontend
+        working-directory: apps/web
         env:
           BROWSERS_CACHED: ${{ steps.browsers.outputs.cache-hit }}
         run: |
@@ -690,7 +701,7 @@ jobs:
           PRISMALENS_TARBALL="$(ls "$GITHUB_WORKSPACE"/tarballs/prismalens-[0-9]*.tgz | head -1)" pnpm sim up --profile bare
 
       - name: Run the sim specs
-        working-directory: packages/frontend
+        working-directory: apps/web
         run: pnpm exec playwright test -c playwright.sim.config.ts
 
       - name: Take the sim down
@@ -703,7 +714,7 @@ jobs:
         with:
           name: sim-specs-results
           path: |
-            packages/frontend/test-results/
+            apps/web/test-results/
             .sim/logs/
           include-hidden-files: true
           retention-days: 7

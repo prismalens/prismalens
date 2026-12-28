@@ -5,8 +5,8 @@ import type {
 	RewindPreview,
 	RewindRepoPreview,
 	RewindRestorePreview,
-} from "@prismalens/contracts";
-import { KEEP_WORDS, REWIND_BLOCK_WORDS } from "@prismalens/contracts";
+} from "@prismalens/wire";
+import { KEEP_WORDS, REWIND_BLOCK_WORDS } from "@prismalens/wire";
 import { type ReactNode, useId, useState } from "react";
 import { Confirm } from "@/components/shared/Confirm";
 import { useFilePatch } from "@/components/thread/diff/use-scoped-changes";

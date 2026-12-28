@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { PrTone, ThreadContext, ThreadLinks } from "@prismalens/contracts";
+import type { PrTone, ThreadContext, ThreadLinks } from "@prismalens/wire";
 import type { ReactNode } from "react";
 import type { Details, DetailsPr } from "@/components/kit/details-registry";
 import {

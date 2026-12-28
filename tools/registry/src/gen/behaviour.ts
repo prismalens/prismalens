@@ -7,7 +7,7 @@ import {
 	type Manifest,
 	type ManifestEntry,
 	stringsIn,
-} from "../manifest.ts";
+} from "../../../../packages/wire/src/registry/manifest.ts";
 
 /** The kind whose entries index one owner per UI behaviour class (#1335). */
 export const BEHAVIOUR = "behaviour";

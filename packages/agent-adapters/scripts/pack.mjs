@@ -21,7 +21,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PKG_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const ROOT = resolve(PKG_DIR, "../../..");
+const ROOT = resolve(PKG_DIR, "../..");
 
 export const NATIVE_COPIES =
 	/node_modules\/(@anthropic-ai\/claude-agent-sdk-|@openai\/codex-)[a-z]/;

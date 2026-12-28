@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { chipText } from "@prismalens/contracts";
+import { chipText } from "@prismalens/wire";
 import { Extension, Node, type NodeViewRenderer } from "@tiptap/core";
 import Document from "@tiptap/extension-document";
 import HardBreak from "@tiptap/extension-hard-break";

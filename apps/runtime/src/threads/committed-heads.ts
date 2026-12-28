@@ -2,12 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import { ORPCError } from "@orpc/nest";
-import {
-	type RunWorkspaceRepo,
-	RunWorkspaceSchema,
-} from "@prismalens/contracts";
-import { gitEnv } from "../../core/harness/git-env.js";
-import { outsideRepository, spawnGit } from "../../core/harness/git-spawn.js";
+import { type RunWorkspaceRepo, RunWorkspaceSchema } from "@prismalens/wire";
+import { gitEnv } from "../agents/harness/git-env.js";
+import { outsideRepository, spawnGit } from "../agents/harness/git-spawn.js";
 
 const at = {
 	...outsideRepository(gitEnv({ source: "machine", coreSshCommand: null })),

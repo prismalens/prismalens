@@ -9,10 +9,10 @@ import {
 	type CanonicalEvent,
 	PR_STACK_MAX,
 	PullRequestSchema,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { remoteHeadOf } from "../thread-runs/remote-heads.js";
-import { OffOriginError } from "../integrations/source-request.js";
+import { remoteHeadOf } from "./runs/remote-heads.js";
+import { OffOriginError } from "../integrations/api/source-request.js";
 import { LOG_UNAVAILABLE } from "./pr-hosts.js";
 import { fakeDb } from "./__fixtures__/fake-db.js";
 import { fakeHost, hostFixture } from "./__fixtures__/fake-host.js";

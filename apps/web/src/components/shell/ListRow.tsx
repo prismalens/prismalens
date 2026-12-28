@@ -5,7 +5,7 @@ import {
 	isWorkflowLive,
 	type ThreadRow,
 	type ThreadStatus,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { MessageSquare, MoreHorizontal, Pin } from "lucide-react";
 import {

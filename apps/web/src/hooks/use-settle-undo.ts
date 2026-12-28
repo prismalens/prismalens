@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { ORPCError } from "@orpc/client";
-import type { SettledState, ThreadRow } from "@prismalens/contracts";
+import type { SettledState, ThreadRow } from "@prismalens/wire";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { settleKey } from "@/lib/api/hooks/use-threads-orpc";
 import { tellSaveError } from "@/lib/save-errors";

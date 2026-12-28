@@ -6,7 +6,7 @@ import {
 	type ModelUse,
 	type UseDefault,
 	UseDefaultSchema,
-} from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
 
 /** Per-use defaults that still name a known agent; `null` or junk drops the use. */
 export function cleanUseDefaults(

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { TurnInputPart } from "@prismalens/contracts/schemas";
+import type { TurnInputPart } from "@prismalens/wire/schemas";
 import type { PromptPart } from "../runner/acp-client.js";
 import { scrub } from "./redact.js";
 

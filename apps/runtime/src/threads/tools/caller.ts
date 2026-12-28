@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AccessLevel } from "@prismalens/config/harness";
-import type { OutsideAction, StoppedBy } from "@prismalens/contracts/schemas";
-import type { Prisma } from "@prismalens/database";
-import type { Failure, ToolOutcome } from "@prismalens/integrations/harness";
+import type { AccessLevel } from "@prismalens/wire/config/harness";
+import type { OutsideAction, StoppedBy } from "@prismalens/wire/schemas";
+import type { Failure, ToolOutcome } from "../../integrations/harness/index.js";
+import type { Prisma } from "../../store/index.js";
 
 /** What a call would act on: the thread's project and the level PrismaLens stored for it. */
 export interface ThreadTarget {

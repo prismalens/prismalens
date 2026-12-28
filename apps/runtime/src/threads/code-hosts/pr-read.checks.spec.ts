@@ -7,7 +7,7 @@
  * Seam: CodeHostAdapter.read() against recorded-shape host answers.
  */
 import { describe, expect, it } from "vitest";
-import { sourceRequestFn } from "../../integrations/source-request.js";
+import { sourceRequestFn } from "../../integrations/api/source-request.js";
 import { type FakeRoute, fakeHost } from "../__fixtures__/fake-host.js";
 import { bitbucket } from "./bitbucket.js";
 import { CONTRACT_FIXTURES } from "./__fixtures__/contract.js";

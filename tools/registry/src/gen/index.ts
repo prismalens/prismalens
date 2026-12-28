@@ -3,14 +3,14 @@
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, posix, resolve } from "node:path";
-import { appendLedger, ledgerProblems, parseLedger } from "../ledger.ts";
 import type {
 	Manifest,
 	ManifestCase,
 	ManifestClosed,
 	ManifestEntry,
 	ManifestUse,
-} from "../manifest.ts";
+} from "../../../../packages/wire/src/registry/manifest.ts";
+import { appendLedger, ledgerProblems, parseLedger } from "../ledger.ts";
 import {
 	EXPORT,
 	type Forbid,
@@ -62,6 +62,8 @@ export interface Config {
 	readonly label?: string;
 	/** Repo-relative JSON budgets that ratchet: a number may fall freely, only the label raises one. */
 	readonly budgets?: readonly string[];
+	/** The repo-relative folder this host moved from: a data file the base lacks is read from there. */
+	readonly movedFrom?: string;
 	/** A host-relative ledger of entries that owe facts: its rows may only lose fields or leave. */
 	readonly owed?: string;
 	/** Where the registry's L1 plugins live, and the gallery file `new` adds section stubs to. */
@@ -384,7 +386,7 @@ export function emitTypes(cfg: Config, manifest: Manifest): string {
 		};
 		if (objects.length)
 			lines.push(
-				'import type { CtxOf, StatesOf } from "@prismalens/registry";\n',
+				'import type { CtxOf, StatesOf } from "@prismalens/wire/registry";\n',
 			);
 		lines.push(
 			"/** Object kind → the context its actions run with, from each defineObject. */",

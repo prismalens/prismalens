@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { STREAM_SILENT_MS } from "@prismalens/contracts";
+import { STREAM_SILENT_MS } from "@prismalens/wire";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { STALL_MS, TICK_MS, watchSilence } from "./stream-liveness";
 

@@ -7,7 +7,7 @@ node_modules/
 dist/
 build/
 # electron-builder's icon source, not an output (#745).
-!packages/desktop/build/
+!apps/desktop/build/
 *.egg-info/
 __pycache__/
 *.pyc
@@ -83,19 +83,19 @@ internal-docs
 # Sensitive files
 *.pem
 # LIVE eval run artifacts (work-005 R0.d) — full model reports per run, local only
-packages/@prismalens/engine/eval/results/
+apps/runtime/scripts/engine/eval/results/
 
 # Auth & Logging
 *.pem
 application.log
 
 # Packaging artifacts (scripts/pack-cli.mjs)
-packages/cli/dist-pack/
-packages/@prismalens/agent-adapters/dist-pack/
-packages/cli/.pack-staging/
-packages/cli/.launcher-staging*/
-packages/cli/dist-launcher/
-packages/@prismalens/agent-adapters/.pack-staging/
+apps/runtime/dist-pack/
+packages/agent-adapters/dist-pack/
+apps/runtime/.pack-staging/
+apps/runtime/.launcher-staging*/
+apps/runtime/dist-launcher/
+packages/agent-adapters/.pack-staging/
 *.tgz
 
 # Harness admission probes (scripts/acp-admission.ts) — planted in the checkout
@@ -105,10 +105,10 @@ packages/@prismalens/agent-adapters/.pack-staging/
 /PRISMALENS_CWD_PROBE.txt
 
 # Electron launcher: staged backend and built app
-packages/desktop/resources/
-packages/desktop/release/
-packages/desktop/build/app-owner.json
-packages/desktop/build/installed-files.nsh
+apps/desktop/resources/
+apps/desktop/release/
+apps/desktop/build/app-owner.json
+apps/desktop/build/installed-files.nsh
 .turbo-cache/
 
 # Per-machine agent instructions (maintainer workflow, local paths)
@@ -131,10 +131,13 @@ sim-report/
 .sim-history/
 
 # The registry's generated files: `pnpm install` and turbo regenerate them (#1101)
-packages/frontend/src/registry/registry.gen.ts
-packages/frontend/src/registry/registry.manifest.json
-packages/@prismalens/providers/src/registry.gen.ts
-packages/@prismalens/providers/src/registry.*.gen.ts
-packages/@prismalens/providers/src/registry.manifest.json
-packages/@prismalens/providers/.tmp/
+apps/web/src/registry/registry.gen.ts
+apps/web/src/registry/registry.manifest.json
+packages/wire/src/providers/registry.gen.ts
+packages/wire/src/providers/registry.*.gen.ts
+packages/wire/src/providers/registry.manifest.json
+packages/wire/.tmp/
 .async-ratchet-*.biome.json
+
+# prisma generate output (apps/runtime)
+apps/runtime/src/store/generated/

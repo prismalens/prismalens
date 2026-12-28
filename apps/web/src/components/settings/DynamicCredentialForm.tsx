@@ -4,11 +4,11 @@
 /**
  * Template-field-driven credential form.
  *
- * Renders form fields from TemplateField[] (from @prismalens/integrations templates).
+ * Renders form fields from TemplateField[] (from apps/runtime/src/integrations/templates).
  * Each field is a Field, in the same language as Resolve.
  */
 
-import type { TemplateField } from "@prismalens/contracts/schemas";
+import type { TemplateField } from "@prismalens/wire/schemas";
 import { Upload } from "lucide-react";
 import { useState } from "react";
 import { CopyButton } from "@/components/shared/CopyButton";

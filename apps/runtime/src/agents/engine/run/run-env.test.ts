@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { runFileAgent } from "../../../agent-host/src/__fixtures__/run-file-agent.js";
+import { runFileAgent } from "../../../../../../packages/agent-host/src/__fixtures__/run-file-agent.js";
 import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GATEWAY_RUN_FILE } from "@prismalens/config/harness";
+import { GATEWAY_RUN_FILE } from "@prismalens/wire/config/harness";
 import { describe, expect, it } from "vitest";
 import { prepareRunEnv } from "./run-thread.js";
 

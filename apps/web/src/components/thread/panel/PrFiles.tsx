@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { PatchDiff, WorkerPoolContextProvider } from "@pierre/diffs/react";
-import type { PrFile, PrFiles } from "@prismalens/contracts";
+import type { PrFile, PrFiles } from "@prismalens/wire";
 import { useState } from "react";
 import { TOOL_LINE, ToolLineChevron } from "@/components/kit/ToolLine";
 import { CODE_STYLE, POOL } from "@/components/run/EvidenceFileView";

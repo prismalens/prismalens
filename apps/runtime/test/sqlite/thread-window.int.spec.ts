@@ -9,11 +9,11 @@ import type {
 	SearchMessages,
 	ThreadIndex,
 	ThreadPage,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import type { z } from "zod";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../scenarios/support/scenario-app.js";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 285 ms; 3x, rounded up to the second, at least 5 s (#1154)
 

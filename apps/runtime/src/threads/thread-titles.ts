@@ -6,8 +6,8 @@
  * renames it. A title is untrusted plain text, one line, stored as typed and shown as text.
  */
 import { ORPCError } from "@orpc/server";
-import { inlinePlain, THREAD_TITLE_MAX } from "@prismalens/contracts";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
+import { inlinePlain, THREAD_TITLE_MAX } from "@prismalens/wire";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
 
 type Db = Pick<PrismaService, "thread">;
 

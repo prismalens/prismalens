@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ resolveOnPath: vi.fn(() => null as string | null) }));
-vi.mock("@prismalens/config/harness-selection", async (original) => ({
-	...(await original<typeof import("@prismalens/config/harness-selection")>()),
+vi.mock("../host/config/harness-selection.js", async (original) => ({
+	...(await original<typeof import("../host/config/harness-selection.js")>()),
 	resolveOnPath: mocks.resolveOnPath,
 }));
 

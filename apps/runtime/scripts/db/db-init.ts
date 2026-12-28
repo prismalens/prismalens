@@ -7,18 +7,15 @@
 // and never mints an `init`: migration history is append-only (#335, #597).
 
 import { existsSync, readdirSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import "dotenv/config";
-import { homeTree } from "@prismalens/config";
-import { MigrationError, runMigrations } from "../src/migrator/index.js";
+import { homeTree } from "../../src/host/config/index.js";
+import {
+	MigrationError,
+	resolveMigrationsDir,
+	runMigrations,
+} from "../../src/store/migrator/index.js";
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-// __dirname is packages/@prismalens/database/scripts. prisma.config.ts, the
-// schema, and the migrations all live one level up, in the database package
-// itself — NOT in packages/api.
-const DATABASE_PATH = resolve(__dirname, "..");
-const MIGRATIONS_PATH = resolve(DATABASE_PATH, "prisma/sqlite/schema");
+const MIGRATIONS_PATH = resolveMigrationsDir();
 
 function migrationsExist(): boolean {
 	if (!existsSync(MIGRATIONS_PATH)) return false;
@@ -38,11 +35,12 @@ function sqliteDbPath(): string {
 
 async function main() {
 	console.log("🔍 Checking database state...");
-	console.log("   Migrations path: prisma/sqlite/schema");
+	console.log(`   Migrations path: ${MIGRATIONS_PATH}`);
 
 	if (!migrationsExist()) {
 		throw new Error(
-			"No migrations found in prisma/sqlite/schema. Author one with " +
+			`No migrations found in ${MIGRATIONS_PATH}. ` +
+				"Author one with " +
 				"`pnpm db:migrate` — this script never creates an initial migration, " +
 				"because migration history is append-only from R1 onward (#335).",
 		);

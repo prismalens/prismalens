@@ -3,9 +3,9 @@
 
 import { Controller, Get } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { EnvironmentVariables } from "@prismalens/config";
-import { Public } from "./core/auth/public.decorator.js";
-import { resolveServiceVersion } from "./shared/utils/service-version.js";
+import { Public } from "../host/access/public.decorator.js";
+import { EnvironmentVariables } from "../host/config/index.js";
+import { resolveServiceVersion } from "../shared/utils/service-version.js";
 
 @Public()
 @Controller()

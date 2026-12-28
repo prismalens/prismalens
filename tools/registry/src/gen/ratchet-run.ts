@@ -12,7 +12,7 @@ import {
 	kernelFacts,
 	lintFacts,
 	parseTsv,
-} from "../ratchet.ts";
+} from "../../../../packages/wire/src/registry/ratchet.ts";
 import { g4Facts } from "../ui/quality.ts";
 import type { Forbid } from "./extract.ts";
 import { type Config, generate } from "./index.ts";

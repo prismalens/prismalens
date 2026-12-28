@@ -4,8 +4,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { guard, stringsIn } from "@prismalens/registry";
 import { z } from "zod";
+import { guard, stringsIn } from "../../registry/index.ts";
 import {
 	type EntryPointDef,
 	FAMILIES,
@@ -130,7 +130,7 @@ function profileProblems(id: string, p: z.infer<typeof PROFILE>): string[] {
  * files. Kind tests run these guards over hand-made or copied hosts, which hold no fixtures.
  */
 function journeyRoot(entries: readonly { file: string }[]): string | null {
-	const pkg = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+	const pkg = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 	for (let dir = pkg; dir !== dirname(dir); dir = dirname(dir)) {
 		const ws = join(dir, "registry.workspace.json");
 		if (!existsSync(ws)) continue;

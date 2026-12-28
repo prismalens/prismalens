@@ -23,7 +23,7 @@ import {
 	controller,
 	until,
 } from "../../../scripts/lib/desktop-control.mjs";
-import { resolveWindowsPowerShell } from "../../@prismalens/config/src/utils/windows-powershell.ts";
+import { resolveWindowsPowerShell } from "../../runtime/src/host/config/utils/windows-powershell.ts";
 import { launchBaseline, processMemory } from "./launch-baseline.mjs";
 
 const TRAY_SUFFIX = join("resources", "app.asar", "assets", "tray.png");

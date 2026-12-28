@@ -6,10 +6,10 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULT_RUN_WORKSPACE_SETTINGS, type ThreadRoots } from "@prismalens/contracts";
+import { DEFAULT_RUN_WORKSPACE_SETTINGS, type ThreadRoots } from "@prismalens/wire";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { installAppClock } from "../../../test/scenarios/support/app-clock.js";
-import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
+import { installAppClock } from "../../test/scenarios/support/app-clock.js";
+import { eventually, ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 60_000 }); // real runs; 3x the slowest (#1154)
 
@@ -37,7 +37,7 @@ afterAll(async () => {
 }, 60_000);
 
 const loop = async () => {
-	const { DispatchService } = await import("../../infrastructure/dispatch/dispatch.service.js");
+	const { DispatchService } = await import("./dispatch/dispatch.service.js");
 	return pl.resolve<InstanceType<typeof DispatchService>>(DispatchService)!["dispatcher"];
 };
 
@@ -203,7 +203,7 @@ describe("a grouped project's threads", () => {
 	it("A failed second worktree never prompts the agent.", async () => {
 		const p = await plainProject("fails");
 		const heads = [git(p.a.path, "rev-parse", "HEAD"), git(p.b.path, "rev-parse", "HEAD")];
-		const { RepoSourceService } = await import("../../core/harness/repo-source.service.js");
+		const { RepoSourceService } = await import("../agents/harness/repo-source.service.js");
 		const real = RepoSourceService.prototype.snapshot;
 		let first = "";
 		let firstWasMade = false;
@@ -600,7 +600,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		await stopLoopAfter(t.id);
 		const jobs = async () => (await pl.prisma()).job.findMany({ where: { threadId: t.id } });
 		const before = await jobs();
-		const { DispatchService } = await import("../../infrastructure/dispatch/dispatch.service.js");
+		const { DispatchService } = await import("./dispatch/dispatch.service.js");
 		const real = DispatchService.prototype.resumeThread;
 		let stopped = 0;
 		vi.spyOn(DispatchService.prototype, "resumeThread").mockImplementation(async function (
@@ -675,7 +675,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 	it("A worktree PrismaLens can't reach is never gone, and continueInNew refuses it.", async () => {
 		const drive = join(pl.workspace, "drive");
 		const t = await workedThread("unplugged", { location: drive });
-		const { worktreeState } = await import("../../infrastructure/dispatch/worktree-gone.js");
+		const { worktreeState } = await import("./dispatch/worktree-gone.js");
 		rmSync(t.a, { recursive: true, force: true });
 		// The root is there and the thread's folder is not: gone.
 		expect(await worktreeState(t.a, [drive])).toBe("gone");

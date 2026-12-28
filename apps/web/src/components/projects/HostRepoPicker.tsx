@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { GitHostView, HostRepository } from "@prismalens/wire";
 import {
 	CODE_HOSTS,
 	codeHostFor,
 	memberOf,
-} from "@prismalens/config/code-hosts";
-import type { GitHostView, HostRepository } from "@prismalens/contracts";
+} from "@prismalens/wire/config/code-hosts";
 import { Lock } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { SourceConnectDialog } from "@/components/settings/SourceConnectDialog";

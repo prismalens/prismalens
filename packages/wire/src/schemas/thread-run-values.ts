@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 // Zod-free, so the shell reads these without loading a schema (#1130).
-import type { AccessLevel } from "@prismalens/config/harness";
+import type { AccessLevel } from "../config/harness.js";
 import { LEGACY_ACCESS_LEVEL } from "./state-labels.js";
 import type {
 	AttachmentRef,

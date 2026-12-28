@@ -9,8 +9,6 @@ import {
 	Optional,
 } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
-import { homeTree } from "@prismalens/config";
-import { rmSync } from "@prismalens/config/held-files";
 import {
 	BROWSER_SETTINGS_DEFAULTS,
 	BROWSER_TABS_PER_HOST,
@@ -24,21 +22,20 @@ import {
 	BrowserSettingsSchema,
 	type BrowserStreamEvent,
 	type BrowserTab,
-} from "@prismalens/contracts";
-import { fail, type ToolOutcome } from "@prismalens/integrations/harness";
-import { Logger } from "@prismalens/logger";
+} from "@prismalens/wire";
 import type { BrowserContext, CDPSession, Page } from "playwright-core";
-import * as clock from "../../core/clock.js";
-import { liveChanges } from "../../core/live/live-changes.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import {
-	RUNS_IN_FLIGHT,
-	type RunsInFlight,
-} from "../../core/runs-in-flight.js";
+import { fail, type ToolOutcome } from "../../integrations/harness/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import type {
 	BrowserAction,
 	BrowserToolCall,
-} from "../gateway/tools/browser.js";
+} from "../../transport/gateway/tools/browser.js";
+import { liveChanges } from "../../transport/live/live-changes.js";
+import * as clock from "../clock.js";
+import { rmSync } from "../config/held-files.js";
+import { homeTree } from "../config/index.js";
+import { Logger } from "../logger/index.js";
+import { RUNS_IN_FLIGHT, type RunsInFlight } from "../runs-in-flight.js";
 import {
 	type Engine,
 	LAUNCH_MS,

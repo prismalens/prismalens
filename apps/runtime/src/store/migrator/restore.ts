@@ -10,9 +10,12 @@
 import type { Stats } from "node:fs";
 import { chmod, copyFile, open, stat } from "node:fs/promises";
 import { dirname } from "node:path";
-import { acquireWorkspaceLock, readWorkspaceLock } from "@prismalens/config";
-import { rename, rm } from "@prismalens/config/held-files";
 import Database from "better-sqlite3";
+import { rename, rm } from "../../host/config/held-files.js";
+import {
+	acquireWorkspaceLock,
+	readWorkspaceLock,
+} from "../../host/config/index.js";
 
 /** Present while a restore was committed and hasn't finished. */
 export const stagedRestore = (databaseFile: string): string =>

@@ -9,7 +9,7 @@
 
 import { spawnSync } from "node:child_process";
 import { hostname } from "node:os";
-import { programOnPath } from "@prismalens/config/harness-selection";
+import { programOnPath } from "../host/config/harness-selection.js";
 
 export interface RunResult {
 	/** null when the executable could not be spawned (not installed). */

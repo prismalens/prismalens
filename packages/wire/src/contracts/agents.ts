@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { HARNESS_IDS } from "@prismalens/config/harness";
 import { z } from "zod";
+import { HARNESS_IDS } from "../config/harness.js";
 import { AgentInstanceIdSchema } from "../schemas/agent-instance.js";
 import { HOST_BROWSER_ONLY, oc } from "./access.js";
 

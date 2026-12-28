@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { FixRef, StartedByVia } from "@prismalens/contracts";
+import type { FixRef, StartedByVia } from "@prismalens/wire";
 import { parseFixReason } from "./fix-seed.js";
 import { SIDE_QUESTION } from "./side-question.js";
 

@@ -8,13 +8,9 @@
 import { RequestMethod, SetMetadata } from "@nestjs/common";
 import { METHOD_METADATA, PATH_METADATA } from "@nestjs/common/constants.js";
 import { toNestPattern } from "@orpc/nest";
-import { ACCESS_SCOPE, OPERATE_SCOPE, READ_SCOPE } from "@prismalens/auth";
-import type { PreviewId } from "@prismalens/config/previews";
-import {
-	contract,
-	type RouteAccess,
-	type RouteMeta,
-} from "@prismalens/contracts";
+import { contract, type RouteAccess, type RouteMeta } from "@prismalens/wire";
+import type { PreviewId } from "@prismalens/wire/config/previews";
+import { ACCESS_SCOPE, OPERATE_SCOPE, READ_SCOPE } from "../auth/index.js";
 import { OWNER_ONLY, VIEW_ONLY } from "./owner.js";
 
 const ROUTE_ACCESS_KEY = "routeAccess";

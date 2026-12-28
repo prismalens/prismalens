@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent } from "@prismalens/contracts";
+import type { CanonicalEvent } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { ThreadLifecycleService } from "../../src/modules/threads/thread-lifecycle.service.js";
+import type { ThreadLifecycleService } from "../../src/threads/thread-lifecycle.service.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 vi.setConfig({ testTimeout: 53_000 }); // slowest test 17577 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -60,7 +60,7 @@ describe("Walk: the agent wakes its own thread later (#1024 spec B)", () => {
 		};
 		// Inside Undo's window the wake stays; the teardown after it ends it (#1024 surface F).
 		expect(await pending()).toHaveLength(1);
-		const { ThreadLifecycleService: Lifecycle } = await import("../../src/modules/threads/thread-lifecycle.service.js");
+		const { ThreadLifecycleService: Lifecycle } = await import("../../src/threads/thread-lifecycle.service.js");
 		const lifecycle = pl.resolve<ThreadLifecycleService>(Lifecycle);
 		if (!lifecycle) throw new Error("no lifecycle service");
 		await lifecycle.teardownDue(new Date(Date.parse(settled.undoUntil) + 1));

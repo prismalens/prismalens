@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AccessLevel } from "@prismalens/config/harness";
+import type { AccessLevel } from "@prismalens/wire/config/harness";
 import {
 	authorOf,
 	type CanonicalEvent,
@@ -9,7 +9,7 @@ import {
 	originOf,
 	type SessionOpening,
 	withoutSetAside,
-} from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
 import { RESULT_PREVIEW_CHARS } from "../adapter/acp-adapter.js";
 import type { ReopenPath } from "../runner/acp-client.js";
 import { fenceUntrusted, sanitizeUntrustedBlock } from "./fence.js";

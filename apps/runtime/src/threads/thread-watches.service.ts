@@ -3,35 +3,25 @@
 
 import { Inject, Injectable, Optional } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
-import type { CreatePr } from "@prismalens/contracts";
+import type { CreatePr } from "@prismalens/wire";
 import {
 	CRON_USER_QUIET_DAYS,
 	isWorkflowLive,
 	type PrFinishInput,
 	type PullRequest,
 	RunWorkspaceSchema,
-} from "@prismalens/contracts";
-import * as clock from "../../core/clock.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import {
-	EVENT_BUS,
-	type EventBus,
-} from "../../infrastructure/dispatch/event-bus.js";
-import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
-import { within } from "../../shared/utils/within.js";
+} from "@prismalens/wire";
+import { WakesService } from "../automation/wakes/wakes.service.js";
+import * as clock from "../host/clock.js";
+import { safeParseJsonObject } from "../shared/utils/json-utils.js";
+import { within } from "../shared/utils/within.js";
+import { PrismaService } from "../store/prisma/prisma.service.js";
 import type {
 	OpenPins,
 	PrUpdate,
 	WatchesData,
-} from "../gateway/tools/watches.js";
-import {
-	activeTurns,
-	completedTurn,
-	queueRevert,
-	revertCompleted,
-	turnPlace,
-} from "../thread-runs/turn-revert.js";
-import { WakesService } from "../wakes/wakes.service.js";
+} from "../transport/gateway/tools/watches.js";
+import { EVENT_BUS, type EventBus } from "./dispatch/event-bus.js";
 import { GitActionsService } from "./git-actions.service.js";
 import { lastPersonMessageAt, personSilent } from "./person-clock.js";
 import {
@@ -40,6 +30,13 @@ import {
 	type ToolAnswer,
 } from "./pr-subscriptions/pr-subscriptions.service.js";
 import { PullRequestsService } from "./pull-requests.service.js";
+import {
+	activeTurns,
+	completedTurn,
+	queueRevert,
+	revertCompleted,
+	turnPlace,
+} from "./runs/turn-revert.js";
 import { tryExclusive } from "./thread-gate.js";
 import { recordWatchEvent } from "./watch-events.js";
 
@@ -77,7 +74,7 @@ export class ThreadWatchesService implements WatchesData {
 
 	async supportsPr(
 		id: string,
-		repos?: import("@prismalens/contracts").RunWorkspace["repos"],
+		repos?: import("@prismalens/wire").RunWorkspace["repos"],
 	) {
 		return (await this.gitActions?.supported(id, repos)) ?? false;
 	}
@@ -266,7 +263,7 @@ export class ThreadWatchesService implements WatchesData {
 	}
 	async finish(
 		id: string,
-		input: Omit<import("@prismalens/contracts").PrFinishInput, "id">,
+		input: Omit<import("@prismalens/wire").PrFinishInput, "id">,
 	): Promise<ToolAnswer> {
 		try {
 			return { value: await this.prs.finish({ ...input, id }) };

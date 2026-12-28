@@ -8,8 +8,8 @@ import {
 	type ThreadContext,
 	type ThreadState,
 	toolConnectionOf,
-} from "@prismalens/contracts";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+} from "@prismalens/wire";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { trackRequests } from "./settled";
 
 /**

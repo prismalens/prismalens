@@ -13,8 +13,8 @@ import {
 	type AccessLevel,
 	type HarnessId,
 	mergeConfigPatch,
-} from "@prismalens/config/harness";
-import type { LocalDefault } from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/config/harness";
+import type { LocalDefault } from "@prismalens/wire/schemas";
 import { type ParseError, parse as parseJsonc } from "jsonc-parser";
 import { parse as parseToml } from "smol-toml";
 import { CLAUDE_MANAGED_DIR, claudeManagedFiles } from "./sandbox-check.js";

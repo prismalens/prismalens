@@ -4,8 +4,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { rmSync } from "@prismalens/config/held-files";
 import type { BrowserContext } from "playwright-core";
+import { rmSync } from "../config/held-files.js";
 
 /** A tab's CSS-pixel size until a pane reports its own; the page then takes the pane's size. */
 export const VIEWPORT = { width: 1280, height: 800 } as const;

@@ -6,11 +6,11 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type CanonicalEvent, DEFAULT_THREAD_CONTEXT_SETTINGS, PR_SUB } from "@prismalens/contracts";
+import { type CanonicalEvent, DEFAULT_THREAD_CONTEXT_SETTINGS, PR_SUB } from "@prismalens/wire";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ScenarioApp } from "../../../../test/scenarios/support/scenario-app.js";
-import { ThreadRunsService } from "../../thread-runs/thread-runs.service.js";
-import { WakesService } from "../../wakes/wakes.service.js";
+import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
+import { ThreadRunsService } from "../runs/thread-runs.service.js";
+import { WakesService } from "../../automation/wakes/wakes.service.js";
 import { PullRequestsService } from "../pull-requests.service.js";
 import { writeThreadContextSettings } from "../thread-context-settings.js";
 import type { PollSnapshot, SnapCheck, SnapItem } from "./derive.js";
@@ -379,7 +379,7 @@ describe("following a PR on a branch made after the thread started (ScenarioApp 
 		const t = await follower();
 		await oldCursor();
 		await host({}, OLD);
-		const { prisma: raw } = await import("@prismalens/database");
+		const { prisma: raw } = await import("../../store/index.js");
 		await raw.$executeRawUnsafe(
 			"CREATE TRIGGER refuse_cursor BEFORE UPDATE ON pr_polls BEGIN SELECT RAISE(ABORT, 'refused'); END",
 		);

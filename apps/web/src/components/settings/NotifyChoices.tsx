@@ -11,7 +11,7 @@ import {
 	type NoticePolicy,
 	type NotifyPrefs,
 	noticeGroups,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { useId, useState } from "react";
 import { Help } from "@/components/kit/Help";
 import { Mark } from "@/components/kit/Mark";

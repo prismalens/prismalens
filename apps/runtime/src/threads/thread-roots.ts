@@ -16,19 +16,19 @@ import {
 	type ScheduledRun,
 	THREAD_ROOTS_MAX,
 	type ThreadRootChoice,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
+import { settingsFor } from "../agents/harness/run-worktree.js";
+import {
+	readMemberOverride,
+	readProjectOverride,
+} from "../projects/run-workspaces/run-workspaces.service.js";
 import type {
 	Prisma,
 	ProjectMember,
 	Repository,
 	ThreadRoot,
-} from "@prismalens/database";
-import { settingsFor } from "../../core/harness/run-worktree.js";
-import { sameCheckout } from "../../infrastructure/dispatch/checkout-lease.js";
-import {
-	readMemberOverride,
-	readProjectOverride,
-} from "../run-workspaces/run-workspaces.service.js";
+} from "../store/index.js";
+import { sameCheckout } from "./dispatch/checkout-lease.js";
 
 type Tx = Prisma.TransactionClient;
 type JobRepo = ScheduledRun["repos"][number];

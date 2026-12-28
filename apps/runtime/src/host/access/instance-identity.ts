@@ -4,13 +4,13 @@
 import { Injectable } from "@nestjs/common";
 // biome-ignore lint/style/useImportType: Nest DI needs the runtime class.
 import { ConfigService } from "@nestjs/config";
-import { deviceCookieName } from "@prismalens/auth";
+import type { Request } from "express";
+import { deviceCookieName } from "../auth/index.js";
 import {
 	ensureAppDataDir,
 	type HomeMarker,
 	openHome,
-} from "@prismalens/config";
-import type { Request } from "express";
+} from "../config/index.js";
 
 /** This instance's id from `<home>/home.json` (#763), and the names derived from it. */
 @Injectable()

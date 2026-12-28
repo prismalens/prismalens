@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CreatePr } from "@prismalens/contracts";
+import type { CreatePr } from "@prismalens/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { GitCredential } from "../../core/harness/git-credential.js";
+import type { GitCredential } from "../agents/harness/git-credential.js";
 import { GitActionError, openRequest } from "./git-host-write.js";
 
 vi.mock("./git-local.js", () => ({ localGit: vi.fn() }));

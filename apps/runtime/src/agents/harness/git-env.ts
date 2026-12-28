@@ -8,7 +8,7 @@
  */
 import { basename } from "node:path";
 import { gitChildEnv } from "@prismalens/agent-host";
-import { isWsl } from "@prismalens/config";
+import { isWsl } from "../../host/config/index.js";
 
 /** Who authenticates a git call: a saved token, the machine's own git, or nobody. */
 export type GitEnvSource = "connection" | "machine" | "none";

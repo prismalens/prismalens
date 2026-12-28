@@ -5,7 +5,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { RepositoriesService } from "../../modules/repositories/repositories.service.js";
+import { RepositoriesService } from "../../projects/repositories/repositories.service.js";
 import { GitMissingError, spawnGit } from "./git-spawn.js";
 import { RepoSourceService, remoteFailure } from "./repo-source.service.js";
 

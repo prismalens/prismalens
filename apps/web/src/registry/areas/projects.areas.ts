@@ -7,9 +7,9 @@ export const projects = define.area({
 	id: "projects",
 	label: "Projects: linking a repository and its settings",
 	roots: [
-		"packages/frontend/src/routes/_authenticated/projects",
-		"packages/frontend/src/components/projects",
-		"packages/api/src/modules/repositories",
+		"apps/web/src/routes/_authenticated/projects",
+		"apps/web/src/components/projects",
+		"apps/runtime/src/projects/repositories",
 	],
 	data: [
 		"repositories.get",

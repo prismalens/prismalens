@@ -17,7 +17,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HOME_FILE, openHome } from "@prismalens/config";
+import { HOME_FILE, openHome } from "prismalens/host/config";
 import {
 	alive,
 	controller,

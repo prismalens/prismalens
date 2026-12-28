@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ACCESS_SCOPE } from "@prismalens/auth";
+import { ACCESS_SCOPE } from "../../host/auth/index.js";
 import type { Request } from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { browseFolders } from "./folder-browser.js";

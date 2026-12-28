@@ -7,11 +7,11 @@ export const home = define.area({
 	id: "home",
 	label: "Home: the composer and needs",
 	roots: [
-		"packages/frontend/src/routes/_authenticated/index.tsx",
-		"packages/frontend/src/components/home",
-		"packages/frontend/src/components/attention",
-		"packages/api/src/modules/attention",
-		"packages/api/src/modules/push",
+		"apps/web/src/routes/_authenticated/index.tsx",
+		"apps/web/src/components/home",
+		"apps/web/src/components/attention",
+		"apps/runtime/src/threads/attention",
+		"apps/runtime/src/host/push",
 	],
 	data: ["attention.events", "threads.start"],
 	words: {

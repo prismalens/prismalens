@@ -3,7 +3,7 @@
 
 import { Controller } from "@nestjs/common";
 import { Implement, implement } from "@orpc/nest";
-import { liveContract, STREAM_BEAT_MS } from "@prismalens/contracts";
+import { liveContract, STREAM_BEAT_MS } from "@prismalens/wire";
 import { withBeat } from "./beat.js";
 import { liveChanges } from "./live-changes.js";
 

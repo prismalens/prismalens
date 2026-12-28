@@ -15,7 +15,7 @@ export const threadsFlat = define.lens({
 	},
 	conditions: ["threads.many"],
 	check: {
-		script: "packages/frontend/src/registry/threads-flat.guard.test.tsx",
+		script: "apps/web/src/registry/threads-flat.guard.test.tsx",
 		measure:
 			"thread rows or Home cards inside another row, a fold, a group or a starter's count",
 		budget: 0,

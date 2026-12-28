@@ -5,7 +5,7 @@ import {
 	PROJECT_SCRIPT_COMMAND_MAX,
 	PROJECT_SCRIPT_NAME_MAX,
 	runnableCommand,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { FormDialog } from "@/components/shared/FormDialog";

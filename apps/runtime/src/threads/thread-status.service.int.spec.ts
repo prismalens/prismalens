@@ -2,11 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { type PendingAsk, ThreadAsksSchema } from "@prismalens/contracts";
-import { Logger } from "@prismalens/logger";
+import { type PendingAsk, ThreadAsksSchema } from "@prismalens/wire";
+import { Logger } from "../host/logger/index.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
-import { AsksService } from "../asks/asks.service.js";
+import { ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
+import { AsksService } from "./asks/asks.service.js";
 import { ThreadStatusService } from "./thread-status.service.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 185 ms; 3x, rounded up to the second, at least 5 s (#1154)

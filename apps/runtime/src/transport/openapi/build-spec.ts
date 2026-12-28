@@ -5,7 +5,7 @@ import { OpenAPIGenerator } from "@orpc/openapi";
 // zod4 subpath required: the root "@orpc/zod" export targets zod v3 and silently
 // no-ops on this repo's zod v4 schemas (#547).
 import { ZodToJsonSchemaConverter } from "@orpc/zod/zod4";
-import { contract } from "@prismalens/contracts";
+import { contract } from "@prismalens/wire";
 
 export interface OpenApiServer {
 	url: string;

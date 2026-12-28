@@ -5,14 +5,14 @@ import type {
 	CanonicalEvent,
 	MessageOrigin,
 	OpenThread,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import { railItems } from "@/components/thread/rail/TranscriptRail";
 import { threadDelivery } from "@/lib/thread-events";
 import {
 	buildProjection,
 	lightEntry,
-} from "../../../../api/src/modules/thread-runs/thread-window/projection";
+} from "../../../../runtime/src/threads/runs/thread-window/projection";
 import { ThreadWindowStore } from "./window-store";
 
 const ts = "2026-11-12T00:00:00Z";

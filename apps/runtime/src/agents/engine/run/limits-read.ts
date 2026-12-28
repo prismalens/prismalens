@@ -17,9 +17,12 @@ import {
 	isolationContext,
 	type LaunchPolicy,
 } from "@prismalens/agent-host";
-import { homeTree } from "@prismalens/config";
-import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
-import type { LimitWindow } from "@prismalens/contracts";
+import type { LimitWindow } from "@prismalens/wire";
+import {
+	HARNESS_REGISTRY,
+	type HarnessId,
+} from "@prismalens/wire/config/harness";
+import { homeTree } from "../../../host/config/index.js";
 /**
  * Plan limits before any run (#1180): Codex through `codex app-server`, Claude Code through
  * the Agent SDK driving the user's own `claude`. No prompt, no model call; PrismaLens reads
@@ -106,7 +109,7 @@ export async function readAgentLimits(
 		env?: Record<string, string>;
 		policy?: LaunchPolicy;
 		binaryPath?: string;
-		launch?: import("@prismalens/config/harness-selection").HarnessLaunch;
+		launch?: import("../../../host/config/harness-selection.js").HarnessLaunch;
 	} = {},
 	deps: LimitReadDeps = {},
 ): Promise<LimitRead | null> {

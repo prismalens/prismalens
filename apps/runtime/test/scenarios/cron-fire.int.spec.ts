@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent } from "@prismalens/contracts";
+import type { CanonicalEvent } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi, onTestFinished } from "vitest";
-import type { CronService } from "../../src/modules/cron/cron.service.js";
-import type { SessionLifecycleService } from "../../src/modules/wakes/session-lifecycle.service.js";
+import type { CronService } from "../../src/automation/cron/cron.service.js";
+import type { SessionLifecycleService } from "../../src/automation/wakes/session-lifecycle.service.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { toolClient } from "./support/tool-client.js";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 1121 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -23,8 +23,8 @@ afterAll(async () => {
 
 describe("Cron job fire scenario (#1024 surface F)", () => {
 	it("a cron job on a finished thread fires and resumes it with the job's prompt, from the schedule by name", async () => {
-		const { CronService } = await import("../../src/modules/cron/cron.service.js");
-		const { SessionLifecycleService } = await import("../../src/modules/wakes/session-lifecycle.service.js");
+		const { CronService } = await import("../../src/automation/cron/cron.service.js");
+		const { SessionLifecycleService } = await import("../../src/automation/wakes/session-lifecycle.service.js");
 
 		const prisma = await pl.prisma();
 		const now = new Date();
@@ -98,8 +98,8 @@ describe("Cron job fire scenario (#1024 surface F)", () => {
 
 describe("A schedule's waiting message the person deletes", () => {
 	it("ends that fire without sending it, and the schedule sends again at its next time", async () => {
-		const { CronService } = await import("../../src/modules/cron/cron.service.js");
-		const { SessionLifecycleService } = await import("../../src/modules/wakes/session-lifecycle.service.js");
+		const { CronService } = await import("../../src/automation/cron/cron.service.js");
+		const { SessionLifecycleService } = await import("../../src/automation/wakes/session-lifecycle.service.js");
 		const prisma = await pl.prisma();
 		const cron = pl.resolve<CronService>(CronService)!;
 		const lifecycle = pl.resolve<SessionLifecycleService>(SessionLifecycleService)!;
@@ -161,8 +161,8 @@ describe("A schedule's waiting message the person deletes", () => {
 
 	/** A thread waiting on an approval, with a schedule's message queued behind it and removed by the person. */
 	const removedOne = async (opts: { unrecorded?: boolean } = {}) => {
-		const { CronService } = await import("../../src/modules/cron/cron.service.js");
-		const { SessionLifecycleService } = await import("../../src/modules/wakes/session-lifecycle.service.js");
+		const { CronService } = await import("../../src/automation/cron/cron.service.js");
+		const { SessionLifecycleService } = await import("../../src/automation/wakes/session-lifecycle.service.js");
 		const prisma = await pl.prisma();
 		const lifecycle = pl.resolve<SessionLifecycleService>(SessionLifecycleService)!;
 		const events = async () =>
@@ -181,7 +181,7 @@ describe("A schedule's waiting message the person deletes", () => {
 		await cron.tick(at);
 		await lifecycle.process(at);
 		const wake = await prisma.threadWake.findFirstOrThrow({ where: { threadId: id, kind: "cron" } });
-		const { ThreadRunsService } = await import("../../src/modules/thread-runs/thread-runs.service.js");
+		const { ThreadRunsService } = await import("../../src/threads/runs/thread-runs.service.js");
 		const store = pl.resolve<InstanceType<typeof ThreadRunsService>>(ThreadRunsService)!;
 		const append = store.appendEvents.bind(store);
 		const broken = vi.spyOn(store, "appendEvents").mockImplementation(async (thread, batch) => {
@@ -216,7 +216,7 @@ describe("A schedule's waiting message the person deletes", () => {
 		await t.lifecycle.process(t.at);
 		await saysRemoved(t);
 
-		const { ThreadLifecycleService } = await import("../../src/modules/threads/thread-lifecycle.service.js");
+		const { ThreadLifecycleService } = await import("../../src/threads/thread-lifecycle.service.js");
 		await pl.resolve<InstanceType<typeof ThreadLifecycleService>>(ThreadLifecycleService)!.teardownDue(new Date(Date.parse(undoUntil) + 1));
 		await t.lifecycle.process(t.at);
 
@@ -244,7 +244,7 @@ describe("A schedule's waiting message the person deletes", () => {
 	it("says it was removed once the turn ends when that could not be recorded and a Stop ended its wake", async () => {
 		const t = await removedOne({ unrecorded: true });
 		expect(await t.causes()).not.toContain("removed");
-		const { endAgentWakes } = await import("../../src/modules/wakes/agent-wakes.js");
+		const { endAgentWakes } = await import("../../src/automation/wakes/agent-wakes.js");
 		await endAgentWakes(t.prisma, [t.id]);
 		expect(await t.state()).toBe("cancelled");
 
@@ -270,7 +270,7 @@ describe("A schedule's waiting message the person deletes", () => {
 
 describe("A schedule whose agent is turned off", () => {
 	it("keeps its one-time fire for later when the message was refused", async () => {
-		const { CronService } = await import("../../src/modules/cron/cron.service.js");
+		const { CronService } = await import("../../src/automation/cron/cron.service.js");
 		const prisma = await pl.prisma();
 		const since = new Date();
 		const thread = await prisma.thread.create({

@@ -6,16 +6,16 @@ import {
 	type OnModuleDestroy,
 	type OnModuleInit,
 } from "@nestjs/common";
-import { PR_WATCH_EVERY_MS, RunWorkspaceSchema } from "@prismalens/contracts";
-import { Logger } from "@prismalens/logger";
-import * as clock from "../../core/clock.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
+import { PR_WATCH_EVERY_MS, RunWorkspaceSchema } from "@prismalens/wire";
+import * as clock from "../host/clock.js";
+import { Logger } from "../host/logger/index.js";
+import { safeParseJsonObject } from "../shared/utils/json-utils.js";
+import { PrismaService } from "../store/prisma/prisma.service.js";
 import {
 	lsRemoteHead,
 	remoteHeadOf,
 	setRemoteHead,
-} from "../thread-runs/remote-heads.js";
+} from "./runs/remote-heads.js";
 
 /** Live threads active this recently have their pushed branches looked up. */
 const ACTIVE_DAYS = 7;

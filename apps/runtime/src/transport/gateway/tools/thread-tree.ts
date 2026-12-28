@@ -5,14 +5,14 @@ import {
 	AccessLevelSchema,
 	THREAD_MESSAGE_CHARS,
 	ThreadMessageModeSchema,
-} from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
+import { z } from "zod";
 import {
 	defineHarnessTool,
 	type HarnessTool,
 	registered,
 	type ToolOutcome,
-} from "@prismalens/integrations/harness";
-import { z } from "zod";
+} from "../../../integrations/harness/index.js";
 import { ANYWHERE } from "./serves.js";
 
 /** The caller's own key for a call; a retry with the same key never repeats it. */

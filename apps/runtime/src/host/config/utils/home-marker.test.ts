@@ -52,15 +52,29 @@ it("creates and reads a marker as the only entry in a fresh home", () => {
 	expect(readHomeMarker(home)).toEqual(marker);
 });
 
-it("records the plain version when an app packaged inside a checkout makes the home", () => {
-	const home = join(scratch, "made-by-packaged");
-	const packaged = join(
-		sourceCheckout() as string,
-		"packages/desktop/release/win-unpacked/resources/server/node_modules/@prismalens/config/dist/utils",
-	);
+it.each([
+	"apps/desktop/release/linux-unpacked/resources/prismalens.asar/prismalens/dist/src/host/config/utils",
+	"apps/desktop/release/linux-unpacked/resources/app.asar/node_modules/prismalens/dist/src/host/config/utils",
+])("records the plain version when the app packaged at %s makes the home", (at) => {
+	const home = join(scratch, `made-by-packaged-${at.split("/")[5]}`);
+	const packaged = join(sourceCheckout() as string, at);
 	expect(openHome(home, packaged).createdBy).toBe("unknown");
 	expect(readHomeMarker(home)?.createdBy).toBe("unknown");
 });
+
+it.each(["src", "dist/src"])(
+	"marks a home as made from source when the runtime's %s makes it",
+	(tree) => {
+		const home = join(scratch, `made-from-${tree.split("/")[0]}`);
+		const from = join(
+			sourceCheckout() as string,
+			"apps/runtime",
+			tree,
+			"host/config/utils",
+		);
+		expect(openHome(home, from).createdBy).toBe("unknown+source");
+	},
+);
 
 it("leaves a live child process's staging file while creating the marker", () => {
 	const home = join(scratch, "live");

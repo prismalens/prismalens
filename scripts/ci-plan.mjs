@@ -67,16 +67,12 @@ const DOCS = [
  * @type {Record<"e2e" | "intake" | "ship" | "sim" | "ownership" | "agents", string[]>}
  */
 export const TIER_PACKAGES = {
-	e2e: ["@prismalens/frontend", "@prismalens/api"],
+	e2e: ["@prismalens/frontend", "prismalens"],
 	intake: ["prismalens"],
 	ship: ["prismalens", "@prismalens/frontend", "@prismalens/agent-adapters"],
 	sim: ["prismalens", "@prismalens/frontend"],
 	ownership: ["@prismalens/desktop"],
-	agents: [
-		"@prismalens/engine",
-		"@prismalens/agent-host",
-		"@prismalens/agent-adapters",
-	],
+	agents: ["@prismalens/agent-host", "@prismalens/agent-adapters"],
 };
 
 export const DRAFT_REASON =
@@ -104,15 +100,31 @@ export const firstProof = (candidates, jobNamesOf) =>
 	candidates.find((c) => countsAsProof(jobNamesOf(c)));
 
 const QUALIFICATION_INPUTS = [
-	/^packages\/@prismalens\/providers\/src\/agent\/[^/]+\/pin\.json$/,
-	/^packages\/@prismalens\/engine\/(scripts|src\/(runner|adapter))\//,
-	/^packages\/@prismalens\/agent-host\/src\/registry\/(agents\/|facts\.ts$)/,
+	/^packages\/wire\/src\/providers\/agent\/[^/]+\/pin\.json$/,
+	/^apps\/runtime\/(scripts\/engine|src\/agents\/engine\/(runner|adapter))\//,
+	/^packages\/agent-host\/src\/registry\/(agents\/|facts\.ts$)/,
+];
+
+/** The runtime holds the engine; an opt-in qualifies a change to it. */
+const ENGINE = /^apps\/runtime\/src\/agents\/engine\//;
+
+/** What the install-ownership proof exercises; the desktop app depends on the whole runtime. */
+const OWNERSHIP_INPUTS = [
+	/^apps\/desktop\//,
+	// Its own files; then what was the CLI, database and config packages.
+	/^apps\/runtime\/(bin\/|[^/]+(?<!\.md)$)/,
+	/^apps\/runtime\/(src\/store|scripts\/db)\//,
+	/^packages\/(agent-host|agent-adapters)\//,
+	// The desktop's start and update code: what it imports, spawns and hands an update to.
+	/^apps\/runtime\/src\/(cli|bootstrap|host\/(config|auth))\//,
+	/^apps\/runtime\/src\/host\/settings\/update[^/]*\.ts$/,
+	/^packages\/wire\/(src\/(providers|config|registry)\/|[^/]+(?<!\.md)$)/,
 ];
 
 /** The files the import scan's strace gate proves (#1239 (d) 5): the scan, the readers it runs, the gate. */
 export const SCAN_PATHS = [
-	/^packages\/api\/src\/modules\/repositories\/import\//,
-	/^packages\/@prismalens\/agent-host\/src\/registry\/history(\/|\.ts$)/,
+	/^apps\/runtime\/src\/projects\/repositories\/import\//,
+	/^packages\/agent-host\/src\/registry\/history(\/|\.ts$)/,
 	/^scripts\/(import-scan-gate|lib\/strace-verdict)(\.test)?\.mjs$/,
 ];
 
@@ -208,7 +220,7 @@ export function workflowNeeds(file, base, head, parse) {
 }
 
 /** The package every release artifact is built from. */
-const CLI = { name: "prismalens", path: "packages/cli" };
+const CLI = { name: "prismalens", path: "apps/runtime" };
 
 /**
  * What a path outside every package needs, first match wins; a path none names needs every tier.
@@ -318,7 +330,7 @@ const OUTSIDE = [
 
 /** Data the app reads at run time; a PR of these alone installs nothing differently (#1408 ran 81 minutes of ownership proofs). */
 export const DATA = [
-	/^packages\/@prismalens\/config\/src\/(acp-registry|providers\/[^/]+)\.json$/,
+	/^packages\/wire\/src\/config\/(acp-registry|providers\/[^/]+)\.json$/,
 ];
 
 /** @param {string} file @returns {Tier[]} */
@@ -347,6 +359,7 @@ const owner = (
 const directlyChangesCli = (/** @type {string[]} */ files) =>
 	files.some(
 		(f) =>
+			/^(src\/cli\/|bin\/|package\.json$)/.test(f.slice(CLI.path.length + 1)) &&
 			f.startsWith(`${CLI.path}/`) &&
 			!/\.(md|spec\.[cm]?[jt]sx?|test\.[cm]?[jt]sx?)$/.test(f),
 	);
@@ -374,9 +387,9 @@ const directlyChangesCli = (/** @type {string[]} */ files) =>
 /** What release-please writes (release-please-config.json), and nothing else. */
 const RELEASE_METADATA = [
 	/^\.release-please-manifest\.json$/,
-	/^(packages\/[^/]+\/)?package\.json$/,
-	/^(packages\/[^/]+\/)?CHANGELOG\.md$/,
-	/^packages\/@prismalens\/config\/src\/acp-registry\.json$/,
+	/^((apps|packages)\/[^/]+\/)?package\.json$/,
+	/^((apps|packages)\/[^/]+\/)?CHANGELOG\.md$/,
+	/^packages\/wire\/src\/config\/acp-registry\.json$/,
 ];
 
 /**
@@ -441,9 +454,9 @@ export function plan(input) {
 				result.full ||
 				result.scan ||
 				result.agents),
-		api: result.units === "all" || affected.includes("@prismalens/api"),
+		api: result.units === "all" || affected.includes("prismalens"),
 		packages:
-			result.units === "all" || affected.some((p) => p !== "@prismalens/api"),
+			result.units === "all" || affected.some((p) => p !== "prismalens"),
 	};
 }
 
@@ -613,6 +626,12 @@ function planFull({
 	for (const [tier, names] of Object.entries(TIER_PACKAGES))
 		if (names.some((p) => affected.includes(p)))
 			need.add(/** @type {Tier} */ (tier));
+	if (
+		!fromOutside.has("ownership") &&
+		!files.some((f) => OWNERSHIP_INPUTS.some((p) => p.test(f)))
+	)
+		need.delete("ownership");
+	if (files.some((f) => ENGINE.test(f))) need.add("agents");
 	// A graph hit alone waits for an opt-in. Explicit proof inputs still qualify beside source changes.
 	if (
 		!fromOutside.has("agents") &&

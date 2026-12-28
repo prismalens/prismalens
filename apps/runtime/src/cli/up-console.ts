@@ -13,15 +13,15 @@ import { connect, createServer, isIP } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { windowsProgram } from "../host/config/harness-selection.js";
+import { rmSync } from "../host/config/held-files.js";
 import {
 	isOnPath,
 	resolveOnPath,
 	resolveWindowsPowerShell,
 	serviceManagerKind,
 	windowsInstallOnPath,
-} from "@prismalens/config";
-import { windowsProgram } from "@prismalens/config/harness-selection";
-import { rmSync } from "@prismalens/config/held-files";
+} from "../host/config/index.js";
 
 const DEFAULT_LOG_DIR = "logs";
 
@@ -46,7 +46,7 @@ export function resolveLogDir(
 	);
 }
 
-/** `port` is the workspace's (see `resolvePort` in @prismalens/config), passed in so this stays pure. */
+/** `port` is the workspace's (see `resolvePort` in apps/runtime/src/host/config), passed in so this stays pure. */
 export function resolveBind(
 	env: NodeJS.ProcessEnv,
 	port: number,

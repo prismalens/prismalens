@@ -26,27 +26,27 @@ import {
 	type RunWorkspace,
 	RunWorkspaceSchema,
 	ThreadJobDataSchema,
-} from "@prismalens/contracts";
-import type { Prisma } from "@prismalens/database";
-import { Logger } from "@prismalens/logger";
-import * as clock from "../../core/clock.js";
-import { HarnessService } from "../../core/harness/harness.service.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "@prismalens/wire";
+import { HarnessService } from "../agents/harness/harness.service.js";
+import * as clock from "../host/clock.js";
+import { Logger } from "../host/logger/index.js";
+import type { Prisma } from "../store/index.js";
+import { PrismaService } from "../store/prisma/prisma.service.js";
 import {
 	DispatchService,
 	FollowUpRefused,
-} from "../../infrastructure/dispatch/dispatch.service.js";
+} from "./dispatch/dispatch.service.js";
 import {
 	EVENT_BUS,
 	type EventBus,
 	type RelayMessage,
 	runEventsTopic,
-} from "../../infrastructure/dispatch/event-bus.js";
-import { fromPerson } from "../../infrastructure/dispatch/message-origin.js";
-import { ReferencesService } from "../references/references.service.js";
-import { AttachmentsService } from "../thread-runs/attachments.service.js";
-import { forkSource } from "../thread-runs/fork-source.js";
-import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
+} from "./dispatch/event-bus.js";
+import { fromPerson } from "./dispatch/message-origin.js";
+import { ReferencesService } from "./references/references.service.js";
+import { AttachmentsService } from "./runs/attachments.service.js";
+import { forkSource } from "./runs/fork-source.js";
+import { ThreadRunsService } from "./runs/thread-runs.service.js";
 import {
 	interruptedWritten,
 	markOp,
@@ -61,10 +61,10 @@ import {
 	snapshotNow,
 	storeOps,
 	undoRewindFiles,
-} from "../thread-runs/worktree-scopes.js";
-import { snapshotStores, storeGit } from "../thread-runs/worktree-snapshots.js";
-import { treeMessageText } from "../thread-tree/tree-text.js";
+} from "./runs/worktree-scopes.js";
+import { snapshotStores, storeGit } from "./runs/worktree-snapshots.js";
 import { tryExclusive } from "./thread-gate.js";
+import { treeMessageText } from "./tree/tree-text.js";
 
 const logger = new Logger({ context: "Rewind" });
 

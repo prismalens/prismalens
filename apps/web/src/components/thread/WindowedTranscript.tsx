@@ -6,8 +6,8 @@
  * the rows near the viewport, pages load at the edges, a prepend keeps the reader
  * where they were, and the list follows the tail only while the reader is at it.
  */
-import type { FoldedTurn } from "@prismalens/contracts";
-import { compareKeys } from "@prismalens/contracts";
+import type { FoldedTurn } from "@prismalens/wire";
+import { compareKeys } from "@prismalens/wire";
 import { ArrowDown, RotateCw, WifiOff } from "lucide-react";
 import {
 	forwardRef,

@@ -4,8 +4,8 @@
 import { lstatSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { compareVersions, isReleaseVersion } from "@prismalens/config";
-import { rmSync, unlinkSync } from "@prismalens/config/held-files";
+import { compareVersions, isReleaseVersion } from "prismalens/host/config";
+import { rmSync, unlinkSync } from "prismalens/host/config/held-files";
 
 // AppInfo.updaterCacheDirName for @prismalens/desktop, under electron-updater's getAppCacheDir().
 const cacheName = "@prismalensdesktop-updater";

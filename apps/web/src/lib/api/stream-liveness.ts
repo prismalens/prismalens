@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { STREAM_SILENT_MS } from "@prismalens/contracts";
+import { STREAM_SILENT_MS } from "@prismalens/wire";
 
 /** How long a stream may take to answer at all; a dead link accepts a request and never replies. */
 export const CONNECT_TIMEOUT_MS = 10_000;

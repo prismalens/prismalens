@@ -5,15 +5,15 @@ import {
 	AgentProposalChangeSchema,
 	type Proposal,
 	type ProposalChange,
-} from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
+import { z } from "zod";
 import {
 	defineHarnessTool,
 	type Failure,
 	fail,
 	type HarnessTool,
 	registered,
-} from "@prismalens/integrations/harness";
-import { z } from "zod";
+} from "../../../integrations/harness/index.js";
 import { ANYWHERE } from "./serves.js";
 
 export interface ProposalsData {

@@ -6,19 +6,19 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { BadRequestException, Logger } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import { GitSpawnError } from "../../core/harness/git-spawn.js";
+import { GitSpawnError } from "../../agents/harness/git-spawn.js";
 import {
 	NoHeadError,
 	PlainFolderError,
 	RepoSourceService,
 	remoteFailure,
-} from "../../core/harness/repo-source.service.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { GitCredentialService } from "../integrations/git-credential.service.js";
-import type { Repository as PrismaRepository } from "@prismalens/database";
+} from "../../agents/harness/repo-source.service.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { GitCredentialService } from "../../integrations/api/git-credential.service.js";
+import type { Repository as PrismaRepository } from "../../store/index.js";
 import { RepositoriesService } from "./repositories.service.js";
 import { serializeRepository } from "./serialize-repository.js";
-import { TelemetryService } from "../../core/telemetry/telemetry.service.js";
+import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
 import { telemetryStub } from "../../../test/factories/index.js";
 
 describe("RepositoriesService.addSource", () => {
@@ -179,23 +179,23 @@ describe("RepositoriesService.addSource", () => {
 	it("joins the folder's place inside the repo with a given sub-path", async () => {
 		mockRepoSource.checkFolder.mockResolvedValue({
 			root: "/repo",
-			prefix: "packages/api",
+			prefix: "apps/runtime",
 			branch: "main",
 			head: "abc123",
 		});
 
 		await service.addSource({
-			source: "/repo/packages/api",
+			source: "/repo/apps/runtime",
 			subPath: "src",
 		});
 
 		expect(mockTx.repository.create).toHaveBeenCalledWith({
-			data: expect.objectContaining({ subPath: "packages/api/src" }),
+			data: expect.objectContaining({ subPath: "apps/runtime/src" }),
 		});
 	});
 
 	it("two picks inside one repo make two projects, each keeping its sub-path (#1020)", async () => {
-		for (const prefix of ["packages/api", "packages/web"]) {
+		for (const prefix of ["apps/runtime", "packages/web"]) {
 			mockRepoSource.checkFolder.mockResolvedValueOnce({
 				root: "/repo",
 				prefix,
@@ -205,7 +205,7 @@ describe("RepositoriesService.addSource", () => {
 			await service.addSource({ source: `/repo/${prefix}` });
 		}
 		expect(mockTx.repository.findFirst.mock.calls.map((c) => c[0])).toEqual([
-			{ where: { url: "/repo", subPath: "packages/api" } },
+			{ where: { url: "/repo", subPath: "apps/runtime" } },
 			{ where: { url: "/repo", subPath: "packages/web" } },
 		]);
 		expect(
@@ -213,21 +213,21 @@ describe("RepositoriesService.addSource", () => {
 				(c) => [c[0].data.fullName, c[0].data.subPath],
 			),
 		).toEqual([
-			["repo/packages/api", "packages/api"],
+			["repo/apps/runtime", "apps/runtime"],
 			["repo/packages/web", "packages/web"],
 		]);
 	});
 
 	it("a pick in a repo with no commit yet still keeps its root and sub-path (#1020)", async () => {
 		mockRepoSource.checkFolder.mockRejectedValue(
-			new NoHeadError("git rev-parse failed (exit 128)", "/repo", "packages/api"),
+			new NoHeadError("git rev-parse failed (exit 128)", "/repo", "apps/runtime"),
 		);
-		await service.addSource({ source: "/repo/packages/api" });
+		await service.addSource({ source: "/repo/apps/runtime" });
 		expect(mockTx.repository.create).toHaveBeenCalledWith({
 			data: expect.objectContaining({
 				url: "/repo",
-				subPath: "packages/api",
-				fullName: "repo/packages/api",
+				subPath: "apps/runtime",
+				fullName: "repo/apps/runtime",
 				plain: false,
 				syncError: "git rev-parse failed (exit 128)",
 			}),
@@ -404,7 +404,7 @@ describe("RepositoriesService.addSource", () => {
 		};
 
 		// Exercise releaseRepositories logic used by IntegrationsService.deleteConnection
-		const { pickOf } = await import("../integrations/host-token.js");
+		const { pickOf } = await import("../../integrations/api/host-token.js");
 		const pinned = [repoRow].filter(
 			(r) => pickOf(r.metadata) === "conn-to-delete",
 		);

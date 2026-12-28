@@ -7,7 +7,7 @@ import {
 	type ServerResponse,
 } from "node:http";
 import type { Socket } from "node:net";
-import { Logger } from "@prismalens/logger";
+import { Logger } from "../../host/logger/index.js";
 import { bearerOf } from "../gateway/run-tokens.js";
 import { MinuteLimit } from "./minute-limit.js";
 import { registrationOf } from "./registration.js";

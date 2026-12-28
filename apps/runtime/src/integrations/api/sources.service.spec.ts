@@ -2,9 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import { BadRequestException } from "@nestjs/common";
-import { ACCESS_SCOPE } from "@prismalens/auth";
+import { ACCESS_SCOPE } from "../../host/auth/index.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import type { GitCredentialService } from "./git-credential.service.js";
 import type { HostRepositoriesService } from "./host-repositories.service.js";
 import type { IntegrationsService } from "./integrations.service.js";

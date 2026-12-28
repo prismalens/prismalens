@@ -14,20 +14,20 @@ import {
 	pendingAsks,
 	plTool,
 	projectAsks,
-} from "@prismalens/contracts";
-import type { Prisma } from "@prismalens/database";
-import { Logger } from "@prismalens/logger";
-import * as clock from "../../core/clock.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
+} from "@prismalens/wire";
+import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
+import { owePush, pushOwedBy } from "../../host/push/push-outbox.js";
+import type { Prisma } from "../../store/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { DispatchService } from "../dispatch/dispatch.service.js";
 import {
 	EVENT_BUS,
 	type EventBus,
 	type RelayMessage,
 	runEventsTopic,
-} from "../../infrastructure/dispatch/event-bus.js";
-import { owePush, pushOwedBy } from "../push/push-outbox.js";
-import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
+} from "../dispatch/event-bus.js";
+import { ThreadRunsService } from "../runs/thread-runs.service.js";
 import {
 	ASK_USER,
 	type AskAnswerer,

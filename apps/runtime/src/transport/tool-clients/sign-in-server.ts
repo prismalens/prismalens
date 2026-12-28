@@ -7,9 +7,9 @@ import type {
 	RequestListener,
 	ServerResponse,
 } from "node:http";
-import { Logger } from "@prismalens/logger";
 import Provider, { errors, interactionPolicy } from "oidc-provider";
-import { now } from "../../core/clock.js";
+import { now } from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import { UNUSED_DAYS } from "./grant.js";
 import { kindOf } from "./registration.js";
 import {

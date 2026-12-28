@@ -9,10 +9,10 @@ import type {
 	ThreadOrderResponse,
 	UndoResponse,
 	UnsettleGroupResponse,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { liveChanges } from "../../core/live/live-changes.js";
-import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
+import { liveChanges } from "../transport/live/live-changes.js";
+import { eventually, ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 

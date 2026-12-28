@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { existsSync, rmSync } from "node:fs";
-import type { CanonicalEvent, RestartSummary } from "@prismalens/contracts";
+import type { CanonicalEvent, RestartSummary } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { fakeEffects } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import {
@@ -10,7 +10,7 @@ import {
 	type Thread,
 	ScenarioApp,
 } from "./support/scenario-app.js";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 vi.setConfig({ testTimeout: 184_000 }); // slowest test 61277 ms; 3x, rounded up to the second, at least 5 s (#1154)
 

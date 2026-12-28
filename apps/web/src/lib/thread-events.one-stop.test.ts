@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent } from "@prismalens/contracts";
+import type { CanonicalEvent } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import { formatDayClock } from "./format-time";
 import { deriveTranscript } from "./thread-events";

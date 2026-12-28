@@ -32,16 +32,16 @@ import {
 	threadStatus,
 	turnCutOf,
 	type WaitingOn,
-} from "@prismalens/contracts";
-import type { Prisma, Thread } from "@prismalens/database";
-import { Logger } from "@prismalens/logger";
-import * as clock from "../../core/clock.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
-import { AsksService } from "../asks/asks.service.js";
-import { shownAsk } from "../asks/shown-ask.js";
-import { stoppedByOf } from "../thread-runs/stopped-by.js";
+} from "@prismalens/wire";
+import * as clock from "../host/clock.js";
+import { Logger } from "../host/logger/index.js";
+import { safeParseJsonObject } from "../shared/utils/json-utils.js";
+import type { Prisma, Thread } from "../store/index.js";
+import { PrismaService } from "../store/prisma/prisma.service.js";
+import { AsksService } from "./asks/asks.service.js";
+import { shownAsk } from "./asks/shown-ask.js";
 import { OUTSTANDING } from "./outstanding.js";
+import { stoppedByOf } from "./runs/stopped-by.js";
 import { isSettled } from "./settled.js";
 import { isQuiet, isUnseen, threadSection } from "./thread-sections.js";
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { failureLine, type RunFailure } from "@prismalens/contracts";
+import { failureLine, type RunFailure } from "@prismalens/wire";
 import { failureWords } from "./failure-words";
 import { formatClock } from "./format-time";
 

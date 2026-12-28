@@ -2,11 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import { ORPCError } from "@orpc/nest";
-import { ACCESS_SCOPE, OPERATE_SCOPE, READ_SCOPE } from "@prismalens/auth";
+import { ACCESS_SCOPE, OPERATE_SCOPE, READ_SCOPE } from "../auth/index.js";
 import type { Request } from "express";
 import { describe, expect, it, vi } from "vitest";
-import { ThreadRunsController } from "../../modules/thread-runs/thread-runs.controller.js";
-import { ThreadsController } from "../../modules/threads/threads.controller.js";
+import { ThreadRunsController } from "../../threads/runs/thread-runs.controller.js";
+import { ThreadsController } from "../../threads/threads.controller.js";
 import {
 	isOwner,
 	OWNER_ONLY,

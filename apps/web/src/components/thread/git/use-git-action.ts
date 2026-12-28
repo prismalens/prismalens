@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { GitCommand, GitResult } from "@prismalens/contracts";
+import type { GitCommand, GitResult } from "@prismalens/wire";
 import { QueryClientContext } from "@tanstack/react-query";
 import { useContext } from "react";
 import { orpc } from "@/lib/api/orpc-client";

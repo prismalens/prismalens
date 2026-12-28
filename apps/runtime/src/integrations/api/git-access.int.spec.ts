@@ -15,18 +15,18 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { GitFailure } from "../../core/harness/git-failure.js";
-import { GitSpawnError } from "../../core/harness/git-spawn.js";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
-import { PullRequestsService } from "../threads/pull-requests.service.js";
+import { GitFailure } from "../../agents/harness/git-failure.js";
+import { GitSpawnError } from "../../agents/harness/git-spawn.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import { PullRequestsService } from "../../threads/pull-requests.service.js";
 import { HostRepositoriesService, HostListingError } from "./host-repositories.service.js";
 import { CredentialsService } from "./crypto/credentials.service.js";
 import { GitCredentialService, type GitRepoRef } from "./git-credential.service.js";
 import type { IntegrationsService } from "./integrations.service.js";
 
 vi.unmock("./git-access.js");
-vi.mock("../../core/harness/git-spawn.js", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("../../core/harness/git-spawn.js")>();
+vi.mock("../../agents/harness/git-spawn.js", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("../../agents/harness/git-spawn.js")>();
 	return {
 		...actual,
 		gitConfigRead: vi.fn(),
@@ -34,7 +34,7 @@ vi.mock("../../core/harness/git-spawn.js", async (importOriginal) => {
 		effectiveGitUrl: vi.fn(async (url: string) => url),
 	};
 });
-const { spawnGit, gitConfigRead } = await import("../../core/harness/git-spawn.js");
+const { spawnGit, gitConfigRead } = await import("../../agents/harness/git-spawn.js");
 
 vi.setConfig({ testTimeout: 10_000 });
 
@@ -751,7 +751,7 @@ describe("GitCredentialService.checkAccess: gh and glab sign-ins", () => {
 
 	it("rewritten host: github.com rewritten by git config to a self-managed host uses the token saved for that host, scoped to it", async () => {
 		const SELF = "https://git.corp.example/owner/repo.git";
-		vi.mocked(await import("../../core/harness/git-spawn.js").then((m) => m.effectiveGitUrl)).mockImplementation(async () => SELF);
+		vi.mocked(await import("../../agents/harness/git-spawn.js").then((m) => m.effectiveGitUrl)).mockImplementation(async () => SELF);
 		prisma.connection.findMany.mockResolvedValue([
 			{
 				id: "conn-self",

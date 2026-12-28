@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { PR_EVENT_KIND_WORDS, type PrEventKind } from "@prismalens/contracts";
+import { PR_EVENT_KIND_WORDS, type PrEventKind } from "@prismalens/wire";
 import {
 	BellOff,
 	CheckCheck,

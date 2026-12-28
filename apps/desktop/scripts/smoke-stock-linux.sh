@@ -20,7 +20,7 @@ export HOME="$scratch/deb"
 mkdir -p "$HOME"
 verdict() { echo "Ubuntu restricted user namespaces — $*" | tee -a "$GITHUB_STEP_SUMMARY"; }
 
-if ! node packages/desktop/scripts/smoke-native.mjs "$installer" "$capture"; then
+if ! node apps/desktop/scripts/smoke-native.mjs "$installer" "$capture"; then
     verdict "DEB: FAILED"
     exit 1
 fi

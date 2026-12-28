@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AccountStop } from "@prismalens/config/harness";
-import type { HarnessStatus } from "@prismalens/contracts";
+import type { AccountStop } from "@prismalens/wire/config/harness";
+import type { HarnessStatus } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import type { ThreadCaller } from "./caller.js";
 import { ThreadCatalog } from "./thread-catalog.service.js";

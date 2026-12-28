@@ -1,32 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { codeHostNamed } from "@prismalens/config/code-hosts";
-import type { CreatePr, PrFinishInput } from "@prismalens/contracts";
-import type { AuthenticatedRequestFn } from "@prismalens/integrations";
+import type { CreatePr, PrFinishInput } from "@prismalens/wire";
+import { codeHostNamed } from "@prismalens/wire/config/code-hosts";
 import { z } from "zod";
-import * as clock from "../../core/clock.js";
 import {
 	type GitCredential,
 	repoPath,
 	urlHost,
-} from "../../core/harness/git-credential.js";
+} from "../agents/harness/git-credential.js";
 import {
 	PrePushRefused,
 	runPrePush,
 	withStandInRepo,
-} from "../../core/harness/git-credentialed.js";
+} from "../agents/harness/git-credentialed.js";
 import {
 	gitAccessDenied,
 	gitCertificateRefused,
-} from "../../core/harness/git-failure.js";
+} from "../agents/harness/git-failure.js";
 import {
 	GIT_TIMEOUT_MS,
 	GitSpawnError,
 	remoteGitEnv,
 	spawnGit,
-} from "../../core/harness/git-spawn.js";
-import { setRemoteHead } from "../thread-runs/remote-heads.js";
+} from "../agents/harness/git-spawn.js";
+import * as clock from "../host/clock.js";
+import type { AuthenticatedRequestFn } from "../integrations/index.js";
 import {
 	HostWriteError,
 	obj,
@@ -35,6 +34,7 @@ import {
 	writeRefusal,
 } from "./code-hosts/common.js";
 import { localGit } from "./git-local.js";
+import { setRemoteHead } from "./runs/remote-heads.js";
 
 export class WriteDenied extends Error {}
 export class GitActionError extends Error {}

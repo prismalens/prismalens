@@ -3,24 +3,24 @@
 
 import { ORPCError } from "@orpc/nest";
 import { call } from "@orpc/server";
-import { ACCESS_SCOPE } from "@prismalens/auth";
-import { getAppDataDir } from "@prismalens/config";
-import { launch } from "../../modules/run-workspaces/editors.js";
-import { Logger } from "@prismalens/logger";
+import { ACCESS_SCOPE } from "../auth/index.js";
+import { getAppDataDir } from "../config/index.js";
+import { launch } from "../../projects/run-workspaces/editors.js";
+import { Logger } from "../logger/index.js";
 import { describe, expect, it, vi } from "vitest";
-import type { HarnessService } from "../harness/harness.service.js";
+import type { HarnessService } from "../../agents/harness/harness.service.js";
 import { SettingsController } from "./settings.controller.js";
 import { ActiveRunsError, type SettingsService } from "./settings.service.js";
 import { telemetryStub } from "../../../test/factories/index.js";
-import type { HarnessRefreshService } from "../harness/harness-refresh.service.js";
-import type { AgentSetupService } from "../harness/agent-setup.service.js";
+import type { HarnessRefreshService } from "../../agents/harness/harness-refresh.service.js";
+import type { AgentSetupService } from "../../agents/harness/agent-setup.service.js";
 import type { DiagnosticsService } from "./diagnostics.service.js";
 import type { UpdateService } from "./update.service.js";
-import type { Preview } from "@prismalens/contracts";
+import type { Preview } from "@prismalens/wire";
 import type { PreviewsService } from "../previews/previews.service.js";
 
-vi.mock("../../modules/run-workspaces/editors.js", async (original) => ({
-	...(await original<typeof import("../../modules/run-workspaces/editors.js")>()),
+vi.mock("../../projects/run-workspaces/editors.js", async (original) => ({
+	...(await original<typeof import("../../projects/run-workspaces/editors.js")>()),
 	launch: vi.fn(async () => true),
 }));
 

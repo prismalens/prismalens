@@ -5,7 +5,7 @@
  * The words around an ask (#1101 category 8 items 2 and 6): the exact thing to
  * approve, the agent's reason, and what Always remembers. Agent text stays plain.
  */
-import type { PendingAsk } from "@prismalens/contracts";
+import type { PendingAsk } from "@prismalens/wire";
 import { relTime } from "@/components/kit/rel-time";
 import { shellLang } from "@/lib/highlight";
 

@@ -6,10 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import util from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GitHostViewSchema } from "@prismalens/contracts/schemas";
-import { envTokenFor, GitCredential } from "../../core/harness/git-credential.js";
-import { GitFailure } from "../../core/harness/git-failure.js";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
+import { GitHostViewSchema } from "@prismalens/wire/schemas";
+import { envTokenFor, GitCredential } from "../../agents/harness/git-credential.js";
+import { GitFailure } from "../../agents/harness/git-failure.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { CredentialsService } from "./crypto/credentials.service.js";
 import {
 	GitCredentialAmbiguousError,
@@ -21,8 +21,8 @@ import { IntegrationsController } from "./integrations.controller.js";
 import type { IntegrationsService } from "./integrations.service.js";
 
 // Mock git-spawn so gitConfigRead and spawnGit can be controlled
-vi.mock("../../core/harness/git-spawn.js", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("../../core/harness/git-spawn.js")>();
+vi.mock("../../agents/harness/git-spawn.js", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("../../agents/harness/git-spawn.js")>();
 	return {
 		...actual,
 		gitConfigRead: vi.fn(),
@@ -128,7 +128,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 	});
 
 	it("T2b: https URL with insteadOf rewriting to ssh -> machine/ssh via effectiveUrl", async () => {
-		const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+		const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 		vi.mocked(gitSpawnMod.effectiveGitUrl).mockResolvedValueOnce("git@github.com:org/repo.git");
 
 		const ref: GitRepoRef = {
@@ -165,7 +165,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 
 		mockPrisma.connection.findMany.mockResolvedValue([pickedConn]);
 
-		const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+		const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 		// Mock helper answering
 		vi.mocked(gitSpawnMod.gitConfigRead).mockResolvedValue({
 			stdout: "!gh auth git-credential",
@@ -201,7 +201,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 			pick: "conn-picked",
 		};
 		const wrongUrl = "https://other.example/org/repo.git";
-		const gitSpawn = await import("../../core/harness/git-spawn.js");
+		const gitSpawn = await import("../../agents/harness/git-spawn.js");
 		vi.mocked(gitSpawn.effectiveGitUrl).mockResolvedValueOnce(wrongUrl);
 		mockPrisma.connection.findMany.mockResolvedValue([
 			{
@@ -468,7 +468,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 			},
 		]);
 
-		const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+		const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 		vi.mocked(gitSpawnMod.gitConfigRead).mockResolvedValue({ stdout: "", stderr: "" });
 
 		const ref: GitRepoRef = {
@@ -502,7 +502,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 		mockPrisma.repository.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
 		mockPrisma.repository.findUnique.mockResolvedValue({ metadata: edited });
 
-		const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+		const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 		vi.mocked(gitSpawnMod.gitConfigRead).mockResolvedValue({ stdout: "", stderr: "" });
 
 		await service.resolveForUse({
@@ -520,7 +520,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 	});
 
 	it("T4: helper answers -> label machine git (helper.sh, u) and no password=p in captured output", async () => {
-		const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+		const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 		vi.mocked(gitSpawnMod.gitConfigRead).mockImplementation(async (args: string[]) => {
 			if (args.includes("credential.helper")) return { stdout: "/usr/local/bin/helper.sh", stderr: "" };
 			if (args.includes("credential.useHttpPath")) return { stdout: "true", stderr: "" };
@@ -568,7 +568,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 
 	it("a shell-function helper that embeds a token reaches neither the preview nor the host view (#848)", async () => {
 		const fn = '!f() { echo "username=u"; echo "password=SENTINEL-tok"; }; f';
-		const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+		const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 		vi.mocked(gitSpawnMod.gitConfigRead).mockImplementation(async (args: string[]) =>
 			args.includes("credential.helper") ? { stdout: fn, stderr: "" } : { stdout: "", stderr: "" },
 		);
@@ -612,7 +612,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 		};
 		mockPrisma.connection.findMany.mockResolvedValue([conn]);
 
-		const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+		const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 		vi.mocked(gitSpawnMod.gitConfigRead).mockResolvedValue({ stdout: "", stderr: "" });
 
 		const ref: GitRepoRef = {
@@ -629,7 +629,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 	});
 
 	it("T5b: helper probe timeout -> preview problem probe-timeout", async () => {
-		const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+		const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 		vi.mocked(gitSpawnMod.gitConfigRead).mockImplementation(async (args: string[]) => {
 			if (args.includes("credential.helper")) return { stdout: "gh", stderr: "" };
 			return { stdout: "", stderr: "" };
@@ -678,7 +678,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 			},
 		]);
 
-		const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+		const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 		vi.mocked(gitSpawnMod.gitConfigRead).mockResolvedValue({ stdout: "", stderr: "" });
 
 		const ref: GitRepoRef = {
@@ -700,7 +700,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 	it("T7: nothing matches -> none, label public", async () => {
 		mockPrisma.connection.findMany.mockResolvedValue([]);
 
-		const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+		const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 		vi.mocked(gitSpawnMod.gitConfigRead).mockResolvedValue({ stdout: "", stderr: "" });
 
 		const ref: GitRepoRef = {
@@ -743,7 +743,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 		};
 		mockPrisma.connection.findMany.mockResolvedValue([conn]);
 
-		const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+		const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 		vi.mocked(gitSpawnMod.gitConfigRead).mockResolvedValue({ stdout: "", stderr: "" });
 
 		const ref: GitRepoRef = {
@@ -783,7 +783,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 		};
 		mockPrisma.connection.findMany.mockResolvedValue([conn]);
 
-		const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+		const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 		vi.mocked(gitSpawnMod.gitConfigRead).mockResolvedValue({ stdout: "", stderr: "" });
 
 		// Should NOT match github.com
@@ -872,7 +872,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 			};
 			mockPrisma.connection.findMany.mockResolvedValue([conn]);
 
-			const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+			const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 			vi.mocked(gitSpawnMod.gitConfigRead).mockImplementation(async (args: string[]) => {
 				if (args.includes("credential.helper")) return { stdout: "gh", stderr: "" };
 				return { stdout: "", stderr: "" };
@@ -926,7 +926,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 				integration: { templateId: "git-host-token", label: "Git host token" },
 			};
 			mockPrisma.connection.findMany.mockResolvedValue([conn]);
-			const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+			const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 			vi.mocked(gitSpawnMod.gitConfigRead).mockImplementation(async (args: string[]) =>
 				args.includes("credential.helper") ? { stdout: "gh", stderr: "" } : { stdout: "", stderr: "" },
 			);
@@ -981,7 +981,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 				},
 			]);
 
-			const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+			const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 			vi.mocked(gitSpawnMod.gitConfigRead).mockImplementation(async (args: string[]) => {
 				if (args.includes("credential.helper")) return { stdout: "gh", stderr: "" };
 				return { stdout: "", stderr: "" };
@@ -1044,7 +1044,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 				},
 			]);
 
-			const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+			const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 			vi.mocked(gitSpawnMod.gitConfigRead).mockResolvedValue({ stdout: "", stderr: "" });
 
 			const ref: GitRepoRef = {
@@ -1082,7 +1082,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 				},
 			]);
 
-			const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+			const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 			vi.mocked(gitSpawnMod.gitConfigRead).mockImplementation(async (args: string[]) => {
 				if (args.includes("credential.helper")) return { stdout: "gh", stderr: "" };
 				return { stdout: "", stderr: "" };
@@ -1183,7 +1183,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 				integration: { templateId: "github-app" },
 			});
 
-			const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+			const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 			vi.mocked(gitSpawnMod.gitConfigRead).mockResolvedValue({ stdout: "", stderr: "" });
 
 			const ref: GitRepoRef = {
@@ -1297,7 +1297,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 					integration: { templateId: "git-host-token", label: "Git host token" },
 				},
 			]);
-			const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+			const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 			vi.mocked(gitSpawnMod.gitConfigRead).mockResolvedValue({ stdout: "", stderr: "" });
 			const mid = new AbortController();
 			mockPrisma.connection.update.mockImplementationOnce(async () => {
@@ -1331,7 +1331,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 				},
 			]);
 
-			const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+			const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 			vi.mocked(gitSpawnMod.gitConfigRead).mockResolvedValue({
 				stdout: "!gh auth git-credential",
 				stderr: "",
@@ -1359,7 +1359,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 				process.env = { ...originalEnv, GH_TOKEN: "ghp_env_token_123" };
 				delete process.env.GITHUB_TOKEN;
 
-				const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+				const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 				vi.mocked(gitSpawnMod.gitConfigRead).mockResolvedValue({ stdout: "", stderr: "" });
 
 				const ref: GitRepoRef = {
@@ -1395,7 +1395,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 				};
 				delete process.env.GH_ENTERPRISE_TOKEN;
 
-				const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+				const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 				vi.mocked(gitSpawnMod.gitConfigRead).mockResolvedValue({ stdout: "", stderr: "" });
 
 				const ref: GitRepoRef = {
@@ -1565,7 +1565,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 				process.env = { ...originalEnv, GH_TOKEN: "ghp_env_token" };
 				delete process.env.GITLAB_TOKEN;
 
-				const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+				const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 				vi.mocked(gitSpawnMod.gitConfigRead).mockResolvedValue({ stdout: "", stderr: "" });
 
 				const ref: GitRepoRef = {
@@ -1664,7 +1664,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 				},
 			]);
 
-			const gitSpawnMod = await import("../../core/harness/git-spawn.js");
+			const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
 			vi.mocked(gitSpawnMod.gitConfigRead).mockImplementation(async (args: string[]) => {
 				if (args.includes("https://github.com/")) {
 					return { stdout: "!gh auth git-credential", stderr: "" };

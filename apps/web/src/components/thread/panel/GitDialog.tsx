@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { GitCommand, GitResult } from "@prismalens/contracts";
+import type { GitCommand, GitResult } from "@prismalens/wire";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	type MutableRefObject,

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { prTone } from "@prismalens/contracts";
+import { prTone } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
-import { sourceRequestFn } from "../integrations/source-request.js";
+import { sourceRequestFn } from "../integrations/api/source-request.js";
 import { fakeHost, hostFixture } from "./__fixtures__/fake-host.js";
 import {
 	type EtagCache,
@@ -733,7 +733,7 @@ describe("readGithubCheckLog", () => {
 			"/repos/cli/cli/check-runs/run-1/annotations": {
 				body: [
 					{
-						path: "packages/api/index.ts",
+						path: "apps/runtime/index.ts",
 						start_line: 42,
 						message: "Property 'id' is missing",
 					},
@@ -754,7 +754,7 @@ describe("readGithubCheckLog", () => {
 			lines: [
 				"Running typecheck...",
 				"Build succeeded",
-				"packages/api/index.ts:42 Property 'id' is missing",
+				"apps/runtime/index.ts:42 Property 'id' is missing",
 			],
 			unavailable: null,
 		});

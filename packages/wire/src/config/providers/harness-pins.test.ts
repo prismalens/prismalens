@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { HARNESS_IDS, HARNESS_REGISTRY, type HarnessId, installCommand } from "./harness.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../../../..");
-const AGENTS = join(ROOT, "packages/@prismalens/providers/src/agent");
+const AGENTS = join(ROOT, "packages/wire/src/providers/agent");
 const json = <T>(path: string): T => JSON.parse(readFileSync(path, "utf8")) as T;
 
 type Pin = { cli: { package: string; version: string; channel: "npm" | "pypi" } };
@@ -26,7 +26,7 @@ const pinOf = Object.fromEntries(
 		}),
 ) as Record<string, Pin>;
 const { devDependencies: adapters } = json<{ devDependencies: Record<string, string> }>(
-	join(ROOT, "packages/@prismalens/agent-adapters/package.json"),
+	join(ROOT, "packages/agent-adapters/package.json"),
 );
 
 // A row's `tested` is what CI proved. It moves only with a pin, in the bump PR that

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { posix } from "node:path";
-import { labelProblems } from "../label.ts";
+import { labelProblems } from "../../../../packages/wire/src/registry/label.ts";
 import { ledgerDiff } from "../ledger.ts";
 import { repoPaths, git as runGit } from "./git.ts";
 import { PACKAGES_FILE, packageGlobs } from "./guard.ts";
@@ -18,7 +18,14 @@ const git = (cwd: string, args: string[]) =>
 
 export type LabelHost = Pick<
 	Config,
-	"root" | "ratchet" | "protected" | "label" | "budgets" | "ledger" | "owed"
+	| "root"
+	| "ratchet"
+	| "protected"
+	| "label"
+	| "budgets"
+	| "ledger"
+	| "owed"
+	| "movedFrom"
 >;
 
 const labelList = (labels: string) =>
@@ -71,15 +78,21 @@ export function labelCheck(
 			return "";
 		}
 	};
-	const show = (ref: string) => (ratchet ? showAt(ref, ratchet) : "");
 	// Every read compares against the fork point: what the base branch did since is not the PR's.
 	const from = git(cfg.root, ["merge-base", base, head]).trim();
+	// A moved host's base file is its old one, only once the old one is gone, so no counts are copied.
+	const showFrom = (path: string) => {
+		const at = showAt(from, path);
+		if (at || !cfg.movedFrom || !path.startsWith(`${prefix}/`)) return at;
+		const old = posix.join(cfg.movedFrom, path.slice(prefix.length + 1));
+		return showAt(head, old) ? "" : showAt(from, old);
+	};
 	const named = labelList(labels);
 	const label = cfg.label ?? "registry-approved";
 	const ledgerFile = cfg.ledger ? posix.join(prefix, cfg.ledger.file) : "";
 	const ledger =
 		ledgerFile && !named.includes(label)
-			? ledgerDiff(showAt(from, ledgerFile), showAt(head, ledgerFile)).map(
+			? ledgerDiff(showFrom(ledgerFile), showAt(head, ledgerFile)).map(
 					(p) =>
 						`${p}. Fix: undo it, or ask the operator to add the "${label}" label.`,
 				)
@@ -101,8 +114,8 @@ export function labelCheck(
 				.filter(Boolean),
 			protectedPaths: cfg.protected ?? [],
 			ratchet,
-			baseTsv: show(from),
-			headTsv: show(head),
+			baseTsv: ratchet ? showFrom(ratchet) : "",
+			headTsv: ratchet ? showAt(head, ratchet) : "",
 			labels: named,
 			renames: renames(cfg.root, [from, head], prefix),
 			label,
@@ -110,18 +123,27 @@ export function labelCheck(
 				? {
 						owed: {
 							path: posix.join(prefix, cfg.owed),
-							base: showAt(from, posix.join(prefix, cfg.owed)),
+							base: showFrom(posix.join(prefix, cfg.owed)),
 							head: showAt(head, posix.join(prefix, cfg.owed)),
 						},
 					}
 				: {}),
 			budgets: (cfg.budgets ?? []).map((path) => ({
 				path,
-				base: showAt(from, path),
+				base: showFrom(path),
 				head: showAt(head, path),
 			})),
 		}),
 	];
+}
+
+/** Two hosts naming one old folder would each count its rows: a split, refused. */
+export function sharedOrigins(hosts: readonly LabelHost[]): string[] {
+	const from = hosts.flatMap((h) => h.movedFrom ?? []);
+	return [...new Set(from.filter((f, i) => from.indexOf(f) !== i))].map(
+		(f) =>
+			`two registry hosts say they moved from ${f}. Fix: one host per old folder.`,
+	);
 }
 
 /** The workspace guard's label check: its ratchet and protected paths, and the package list it scans. */

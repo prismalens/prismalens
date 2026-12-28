@@ -4,7 +4,7 @@
 import {
 	HARNESS_REGISTRY,
 	type HarnessDescriptor,
-} from "@prismalens/config/harness";
+} from "@prismalens/wire/config/harness";
 import { settingOf } from "@/components/kit/registry";
 import { SettingRow } from "@/components/shared/SettingRow";
 import {

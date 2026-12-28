@@ -2,15 +2,15 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable } from "@nestjs/common";
-import { AccessLevelSchema } from "@prismalens/contracts";
+import { AccessLevelSchema } from "@prismalens/wire";
+import { date } from "../../host/clock.js";
 import {
 	type Failure,
 	fail,
 	type ToolOutcome,
-} from "@prismalens/integrations/harness";
-import { date } from "../../core/clock.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import type { OnceCall, ThreadCaller } from "../thread-tools/caller.js";
+} from "../../integrations/harness/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { OnceCall, ThreadCaller } from "../../threads/tools/caller.js";
 import { projectsOf, type Refusal } from "./grant.js";
 import {
 	OutsideAdmission,

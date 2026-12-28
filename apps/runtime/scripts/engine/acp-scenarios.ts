@@ -18,13 +18,15 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { compareVersions, resolveWindowsPowerShell } from "@prismalens/config";
-import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
+import {
+	HARNESS_REGISTRY,
+	type HarnessId,
+} from "@prismalens/wire/config/harness";
 import {
 	type CanonicalEvent,
 	plToolName,
 	type ThreadRunContext,
-} from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
 import type {
 	Expectation,
 	GatewayExpectation,
@@ -35,13 +37,17 @@ import {
 	deny,
 	optionOf,
 	type PermissionPolicy,
-} from "../src/run/permission.js";
+} from "../../src/agents/engine/run/permission.js";
 import {
 	isCancelledError,
 	prepareRunEnv,
 	runThread,
-} from "../src/run/run-thread.js";
-import { AcpSession } from "../src/runner/acp-client.js";
+} from "../../src/agents/engine/run/run-thread.js";
+import { AcpSession } from "../../src/agents/engine/runner/acp-client.js";
+import {
+	compareVersions,
+	resolveWindowsPowerShell,
+} from "../../src/host/config/index.js";
 import {
 	answered,
 	parseTranscript,

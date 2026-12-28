@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { RewindBlock } from "@prismalens/contracts";
+import type { RewindBlock } from "@prismalens/wire";
 import { createContext, type ReactNode, useContext, useState } from "react";
 import type { MessageEdit } from "@/components/thread/message.actions";
 import { Button } from "@/components/ui/button";

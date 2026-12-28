@@ -7,7 +7,7 @@ import {
 	type ThreadRow,
 	type ThreadSection,
 	type ThreadUnit,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 /**
  * What a thread list row says (#1020). Agent text (titles, step lines, causes)
  * is untrusted: these return plain strings for text nodes, never markup.

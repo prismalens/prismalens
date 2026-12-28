@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import {
+	type CustomModel,
+	customModelsOf,
+	type FavouriteModel,
+	type HarnessStatus,
+	MODEL_LABELS,
+	type ModelLabel,
+} from "@prismalens/wire";
 /**
  * One model list for the picker and Settings → Agent (#907): the agent's own
  * `default` pseudo-entry is left out, as every model shows by its real name,
@@ -10,15 +18,7 @@ import {
 	type HarnessId,
 	modelProvider,
 	providerName,
-} from "@prismalens/config/harness";
-import {
-	type CustomModel,
-	customModelsOf,
-	type FavouriteModel,
-	type HarnessStatus,
-	MODEL_LABELS,
-	type ModelLabel,
-} from "@prismalens/contracts";
+} from "@prismalens/wire/config/harness";
 import { MARKS } from "@/components/kit/marks";
 import { agentFacts } from "@/lib/agent-facts";
 

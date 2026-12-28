@@ -5,9 +5,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
-import { AttachmentsService, attachmentsDir } from "../thread-runs/attachments.service.js";
-import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
+import { ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
+import { AttachmentsService, attachmentsDir } from "./runs/attachments.service.js";
+import { ThreadRunsService } from "./runs/thread-runs.service.js";
 import { ThreadMenuService } from "./thread-menu.service.js";
 
 vi.setConfig({ testTimeout: 25_000 }); // slowest test 8167 ms on CI; 3x, rounded up to the second
@@ -18,7 +18,7 @@ const TEXT = "look at this file please";
 beforeAll(async () => {
 	await pl.boot();
 	// Nothing claims a job here: the tests read the jobs table as the start left it.
-	const { DispatchService } = await import("../../infrastructure/dispatch/dispatch.service.js");
+	const { DispatchService } = await import("./dispatch/dispatch.service.js");
 	await pl.resolve<InstanceType<typeof DispatchService>>(DispatchService)!["dispatcher"].stop();
 }, 60_000);
 

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type AskQuestion, SECRET_ENV_NAME } from "@prismalens/contracts";
+import { type AskQuestion, SECRET_ENV_NAME } from "@prismalens/wire";
+import { z } from "zod";
 import {
 	defineHarnessTool,
 	fail,
 	type HarnessTool,
 	registered,
-} from "@prismalens/integrations/harness";
-import { z } from "zod";
+} from "../../../integrations/harness/index.js";
 import { ANYWHERE } from "./serves.js";
 
 /**

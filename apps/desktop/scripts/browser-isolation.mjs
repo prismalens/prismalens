@@ -26,11 +26,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
-	acquireBrowserLock,
-	DESKTOP_BROWSER,
-	homeTree,
-} from "@prismalens/config";
-import {
 	app,
 	BrowserWindow,
 	clipboard,
@@ -39,6 +34,11 @@ import {
 	shell,
 	webContents,
 } from "electron";
+import {
+	acquireBrowserLock,
+	DESKTOP_BROWSER,
+	homeTree,
+} from "prismalens/host/config";
 import {
 	attachBrowser,
 	guardAppWindow,

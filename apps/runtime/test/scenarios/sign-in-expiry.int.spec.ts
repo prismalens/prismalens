@@ -4,11 +4,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { HARNESS_REGISTRY } from "@prismalens/config/harness";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun, setFakeOpenError } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import type { DispatchService } from "../../src/infrastructure/dispatch/dispatch.service.js";
+import type { DispatchService } from "../../src/threads/dispatch/dispatch.service.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 40_000 });
@@ -210,7 +210,7 @@ describe("A sign-in that expires mid-turn keeps the turn (#1334 L6)", () => {
 		const { id, sessionId, cut } = await cutFollowUp("sign-in-lapse", text);
 		const before = sessionPrompts(sessionId).length;
 
-		const { DispatchService } = await import("../../src/infrastructure/dispatch/dispatch.service.js");
+		const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
 		const dispatch = pl.resolve<DispatchService>(DispatchService)!;
 		const admit = dispatch.withAdmission.bind(dispatch);
 		let release!: () => void;

@@ -3,10 +3,10 @@
 
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { Quote } from "@prismalens/contracts";
-import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
+import type { Quote } from "@prismalens/wire";
+import { ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
 import { ThreadMenuService } from "./thread-menu.service.js";
-import { ThreadTreeService } from "../thread-tree/thread-tree.service.js";
+import { ThreadTreeService } from "./tree/thread-tree.service.js";
 import { ThreadsService } from "./threads.service.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 273 ms; 3x, rounded up to the second, at least 5 s (#1154)

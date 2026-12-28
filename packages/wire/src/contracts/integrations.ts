@@ -28,7 +28,7 @@ const OWNER = {
 
 export const integrationsContract = {
 	// =========================================================================
-	// TEMPLATES (from @prismalens/integrations package)
+	// TEMPLATES (from apps/runtime/src/integrations package)
 	// =========================================================================
 
 	listTemplates: oc

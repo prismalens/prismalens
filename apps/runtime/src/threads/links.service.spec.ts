@@ -5,12 +5,12 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import type { WorktreeChanges } from "@prismalens/contracts";
-import { readWorktreeChanges } from "../thread-runs/worktree-changes.js";
+import type { WorktreeChanges } from "@prismalens/wire";
+import { readWorktreeChanges } from "./runs/worktree-changes.js";
 import { fakeDb } from "./__fixtures__/fake-db.js";
 import { LinksService, parsePathRef } from "./links.service.js";
 
-vi.mock("../thread-runs/worktree-changes.js", () => ({
+vi.mock("./runs/worktree-changes.js", () => ({
 	readWorktreeChanges: vi.fn(async () => ({ repos: [] })),
 }));
 

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type StoppedBy, StoppedBySchema } from "@prismalens/contracts";
-import { CANCELLED_MESSAGE } from "@prismalens/engine";
+import { type StoppedBy, StoppedBySchema } from "@prismalens/wire";
+import { CANCELLED_MESSAGE } from "../../agents/engine/index.js";
 
 /** What the conversation says of a stopped message its agent never took. */
 export const STOPPED_QUEUED = "Stopped before the follow-up started.";

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { GitCommand } from "@prismalens/contracts";
-import { rmSync } from "@prismalens/config/held-files";
+import type { GitCommand } from "@prismalens/wire";
+import { rmSync } from "../host/config/held-files.js";
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -26,13 +26,13 @@ const hoisted = vi.hoisted(() => ({
 	// The hosted network URLs the spawnGit mock rewrites to the local bare repository.
 	network: {} as Record<string, string>,
 }));
-vi.mock("../integrations/git-access.js", async (orig) => ({
-	...(await orig<typeof import("../integrations/git-access.js")>()),
+vi.mock("../integrations/api/git-access.js", async (orig) => ({
+	...(await orig<typeof import("../integrations/api/git-access.js")>()),
 	originOf: hoisted.originOf,
 }));
 // Only fetch, push and ls-remote reach the network; the real spawnGit runs them against the bare path.
-vi.mock("../../core/harness/git-spawn.js", async (orig) => {
-	const actual = await orig<typeof import("../../core/harness/git-spawn.js")>();
+vi.mock("../agents/harness/git-spawn.js", async (orig) => {
+	const actual = await orig<typeof import("../agents/harness/git-spawn.js")>();
 	return {
 		...actual,
 		spawnGit: (

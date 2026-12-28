@@ -5,7 +5,7 @@
 import {
 	resolveOnPath,
 	windowsProgram,
-} from "@prismalens/config/harness-selection";
+} from "../host/config/harness-selection.js";
 
 /** `.cmd`/`.bat` — the npm shim extensions Node's own spawn cannot exec directly on Windows. */
 const CMD_SHIM_RE = /\.(cmd|bat)$/i;

@@ -302,7 +302,7 @@ describe("look-css.mjs", () => {
 	);
 
 	it(
-		"resolves relative CSS paths from packages/frontend and echoes the given path",
+		"resolves relative CSS paths from apps/web and echoes the given path",
 		{ timeout: TEST_TIMEOUT_MS },
 		() => {
 			const file = writeFixture(

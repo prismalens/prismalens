@@ -7,7 +7,7 @@ import type {
 	Request as ExpressRequest,
 	Response as ExpressResponse,
 } from "express";
-import { Public } from "../../core/auth/public.decorator.js";
+import { Public } from "../../host/access/public.decorator.js";
 import { GATEWAY_ROUTE, GatewayService } from "./gateway.service.js";
 
 /**

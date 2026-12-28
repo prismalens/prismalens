@@ -10,7 +10,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect } from "@playwright/test";
-import { THREAD_RECORDS_PATH } from "@prismalens/contracts/thread-paths";
+import { THREAD_RECORDS_PATH } from "@prismalens/wire/thread-paths";
 import { test } from "../steps/fixtures";
 import { fixtureRepo, git } from "./fresh-workspace";
 

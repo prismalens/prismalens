@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type PendingAsk, PendingAskSchema } from "@prismalens/contracts";
-import { Logger } from "@prismalens/logger";
-import * as clock from "../../core/clock.js";
+import { type PendingAsk, PendingAskSchema } from "@prismalens/wire";
+import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { refusedFields } from "../../shared/utils/orpc-errors.js";
 

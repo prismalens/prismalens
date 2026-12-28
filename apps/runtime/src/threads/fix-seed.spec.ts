@@ -10,7 +10,7 @@ import {
 	MESSAGE_TEXT_MAX,
 	prHostTerms,
 	prLabel,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import {
 	checkIdent,
 	fixActionId,

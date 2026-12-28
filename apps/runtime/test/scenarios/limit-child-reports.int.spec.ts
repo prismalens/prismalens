@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { partsOf } from "@prismalens/contracts";
+import { partsOf } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { LIMIT_RESET_NOTE } from "../../src/modules/wakes/session.js";
+import { LIMIT_RESET_NOTE } from "../../src/automation/wakes/session.js";
 import { eventually, type Thread, ScenarioApp } from "./support/scenario-app.js";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 vi.setConfig({ testTimeout: 72_000 }); // slowest test 23996 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -39,7 +39,7 @@ const events = async (id: string) =>
 	(await pl.api<{ events: Event[] }>(`${threadPath(id)}/events?limit=200`)).events;
 /** Imported once the app runs: its module reads the config, which must see the scenario workspace first. */
 async function treeService() {
-	const { ThreadTreeService } = await import("../../src/modules/thread-tree/thread-tree.service.js");
+	const { ThreadTreeService } = await import("../../src/threads/tree/thread-tree.service.js");
 	const service = pl.resolve<InstanceType<typeof ThreadTreeService>>(ThreadTreeService);
 	if (!service) throw new Error("ThreadTreeService did not resolve");
 	return service;

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { HARNESS_REGISTRY, makerLetters } from "@prismalens/config/harness";
+import {
+	HARNESS_REGISTRY,
+	makerLetters,
+} from "@prismalens/wire/config/harness";
 import type { CSSProperties } from "react";
 import { type Brand, brandOf, brandUrl, octiconUrl } from "@/assets/brands";
 import { type FactId, fact as factAttr } from "@/components/kit/fact";

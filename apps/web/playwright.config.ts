@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
-import { openHome } from "@prismalens/config";
 import { defineBddConfig } from "playwright-bdd";
+import { openHome } from "prismalens/host/config";
 import { installFakeAgent } from "../../scripts/fakes/fake-acp-agent.mjs";
 import { seedOwnAdapters } from "./e2e/own-adapters";
 import { agentFreePath, type Stack, stackFor, workerCount } from "./e2e/stacks";
@@ -159,11 +159,13 @@ if (!PL_UP && isRunner && !process.env.PLAYWRIGHT_BDD_GEN) {
 	}
 	// Built once and run from dist: `nest start` per stack would rebuild one outDir concurrently.
 	if (!BASIC_ONLY)
-		execSync("pnpm --filter @prismalens/api build", {
+		execSync("pnpm --filter prismalens build", {
 			cwd: repoRoot,
 			stdio: "inherit",
 		});
-	else if (!existsSync(join(repoRoot, "packages/api/dist/src/main.js")))
+	else if (
+		!existsSync(join(repoRoot, "apps/runtime/dist/src/bootstrap/main.js"))
+	)
 		throw new Error(
 			"PRISMALENS_E2E_BASIC_ONLY=1 needs a built API; run `pnpm build` first",
 		);

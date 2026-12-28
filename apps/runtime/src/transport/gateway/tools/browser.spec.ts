@@ -6,14 +6,14 @@ import {
 	executeTool,
 	resultValue,
 	type ToolOutcome,
-} from "@prismalens/integrations/harness";
+} from "../../../integrations/harness/index.js";
 import { describe, expect, it, vi } from "vitest";
 import {
 	type BrowserData,
 	type BrowserToolCall,
 	browserTools,
 } from "./browser.js";
-import { HOUSE_RULES } from "@prismalens/contracts/schemas";
+import { HOUSE_RULES } from "@prismalens/wire/schemas";
 
 const ctx = { runId: "run-1", signal: new AbortController().signal };
 

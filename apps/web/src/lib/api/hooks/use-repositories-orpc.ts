@@ -3,7 +3,7 @@
 
 "use client";
 
-import type { RunBase } from "@prismalens/contracts";
+import type { RunBase } from "@prismalens/wire";
 /**
  * Repository hooks using oRPC client
  */

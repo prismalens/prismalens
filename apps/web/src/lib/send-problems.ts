@@ -6,7 +6,7 @@ import {
 	EMPTY_MESSAGE,
 	MAX_ATTACHMENTS_PER_MESSAGE,
 	MESSAGE_TEXT_MAX,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 
 /** What to say when a route refuses one input field: the cause, then the fix (#1101 categories 7, 23). */
 interface SendField {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { collect, formatProblems, type Manifest, runGuards } from "@prismalens/registry";
+import { collect, formatProblems, type Manifest, runGuards } from "../registry/index.ts";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { defineEntryPoint, defineProvider, type ProviderDef, secret, secretFields } from "./descriptor.ts";
@@ -87,7 +87,7 @@ const point = defineEntryPoint({
 	family: "code-host",
 	required: true,
 	about: "Add project",
-	screen: "packages/frontend/src/components/projects/AddProjectDialog.tsx",
+	screen: "apps/web/src/components/projects/AddProjectDialog.tsx",
 });
 
 describe("provider guards", () => {

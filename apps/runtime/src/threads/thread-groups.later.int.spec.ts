@@ -13,15 +13,15 @@ import type {
 	ThreadOrderResponse,
 	UndoResponse,
 	UnsettleGroupResponse,
-} from "@prismalens/contracts";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+} from "@prismalens/wire";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { liveChanges } from "../../core/live/live-changes.js";
-import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
-import { clearReceipt, recordLeftovers, stampOf, writeReceipt } from "../../infrastructure/dispatch/harness-receipt.js";
-import { runDirFor } from "../../infrastructure/dispatch/thread-run.js";
-import { AttentionService } from "../attention/attention.service.js";
-import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
+import { liveChanges } from "../transport/live/live-changes.js";
+import { eventually, ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
+import { clearReceipt, recordLeftovers, stampOf, writeReceipt } from "./dispatch/harness-receipt.js";
+import { runDirFor } from "./dispatch/thread-run.js";
+import { AttentionService } from "./attention/attention.service.js";
+import { SessionLifecycleService } from "../automation/wakes/session-lifecycle.service.js";
 import { PullRequestsService } from "./pull-requests.service.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 

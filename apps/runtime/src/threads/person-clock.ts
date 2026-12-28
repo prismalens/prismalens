@@ -5,8 +5,8 @@ import {
 	authorOf,
 	type CanonicalEvent,
 	CRON_USER_QUIET_DAYS,
-} from "@prismalens/contracts";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "@prismalens/wire";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
 
 const DAY_MS = 24 * 60 * 60_000;
 const SCAN_PAGE = 50;

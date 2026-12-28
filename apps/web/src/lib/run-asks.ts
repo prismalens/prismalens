@@ -5,7 +5,7 @@ import type {
 	AskSource,
 	CanonicalEvent,
 	PermissionAskOutcome,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import type { RunStep } from "@/components/run/run-steps";
 import { mcpTool, shortPath } from "./command-text";
 

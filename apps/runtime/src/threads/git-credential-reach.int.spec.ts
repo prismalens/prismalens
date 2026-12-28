@@ -31,18 +31,18 @@ import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } fr
 import {
 	type GitHttpServer,
 	startGitHttpServer,
-} from "../../core/harness/__fixtures__/git-http-server.js";
+} from "../agents/harness/__fixtures__/git-http-server.js";
 import {
 	GitCredential,
 	MACHINE_CREDENTIAL,
 	tokenUsernameFor,
-} from "../../core/harness/git-credential.js";
+} from "../agents/harness/git-credential.js";
 import {
 	mirrorPathFor,
 	RepoSourceService,
-} from "../../core/harness/repo-source.service.js";
-import { gitReach } from "../integrations/git-access.js";
-import { IntegrationsService } from "../integrations/integrations.service.js";
+} from "../agents/harness/repo-source.service.js";
+import { gitReach } from "../integrations/api/git-access.js";
+import { IntegrationsService } from "../integrations/api/integrations.service.js";
 import { fetchHead } from "./fix-git.js";
 import {
 	fetchBranch,
@@ -57,8 +57,8 @@ vi.setConfig({ testTimeout: 100_000, hookTimeout: 30_000 });
 const oldGit = vi.hoisted(() => ({ on: false, versionAsked: false }));
 /** Called once git has finished running a hook, while `pushHead` still tidies up after it. */
 const afterHook = vi.hoisted(() => ({ call: () => {} }));
-vi.mock("../../core/harness/git-spawn.js", async (importOriginal) => {
-	const real = await importOriginal<typeof import("../../core/harness/git-spawn.js")>();
+vi.mock("../agents/harness/git-spawn.js", async (importOriginal) => {
+	const real = await importOriginal<typeof import("../agents/harness/git-spawn.js")>();
 	return {
 		...real,
 		spawnGit: async (...[args, options]: Parameters<typeof real.spawnGit>) => {

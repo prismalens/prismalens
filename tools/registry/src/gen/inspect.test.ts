@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import type { Manifest, ManifestKind } from "../manifest.ts";
+import type { Manifest, ManifestKind } from "../../../../packages/wire/src/registry/manifest.ts";
 import { inspect, inspectText } from "./inspect.ts";
 
 const kind = (k: Partial<ManifestKind>): ManifestKind => ({

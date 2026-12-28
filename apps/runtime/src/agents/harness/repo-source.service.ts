@@ -12,8 +12,8 @@ import {
 	MIRROR_CLONED,
 	MIRROR_TIPS,
 } from "@prismalens/agent-host";
-import { getAppDataDir } from "@prismalens/config";
-import { rename, rmSync } from "@prismalens/config/held-files";
+import { rename, rmSync } from "../../host/config/held-files.js";
+import { getAppDataDir } from "../../host/config/index.js";
 import {
 	type GitCredential,
 	MACHINE_CREDENTIAL,

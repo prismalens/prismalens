@@ -4,7 +4,7 @@
 import type {
 	CanonicalEvent,
 	PermissionAskOutcome,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import { unfence } from "@/components/thread/Transcript";
 import {

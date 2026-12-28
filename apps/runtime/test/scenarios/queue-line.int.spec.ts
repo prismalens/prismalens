@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
@@ -230,7 +230,7 @@ describe("two messages at once to an idle thread", () => {
 // A send inside the closing window may itself wait up to 30 s for the job to close.
 describe("a message that arrives as the run ends", { timeout: 90_000 }, () => {
 	it.each(["before", "during", "after"] as const)("%s the write that ends it is sent once, by one turn", async (when) => {
-		const { ThreadRunsService } = await import("../../src/modules/thread-runs/thread-runs.service.js");
+		const { ThreadRunsService } = await import("../../src/threads/runs/thread-runs.service.js");
 		const threadRuns = pl.resolve<InstanceType<typeof ThreadRunsService>>(ThreadRunsService) as InstanceType<
 			typeof ThreadRunsService
 		>;
@@ -291,7 +291,7 @@ describe("a message that arrives as the run ends", { timeout: 90_000 }, () => {
 
 describe("a message that no longer goes when the run it waited for ends", { timeout: 90_000 }, () => {
 	it.each(["removed", "opened for editing"])("%s right after the run's end is written: the thread completes", async (how) => {
-		const { ThreadRunsService } = await import("../../src/modules/thread-runs/thread-runs.service.js");
+		const { ThreadRunsService } = await import("../../src/threads/runs/thread-runs.service.js");
 		const threadRuns = pl.resolve<InstanceType<typeof ThreadRunsService>>(ThreadRunsService) as InstanceType<
 			typeof ThreadRunsService
 		>;
@@ -349,7 +349,7 @@ describe("while the line still holds something", () => {
 			).length;
 		await say(child, `more ${next}`);
 
-		const { ThreadRunsService } = await import("../../src/modules/thread-runs/thread-runs.service.js");
+		const { ThreadRunsService } = await import("../../src/threads/runs/thread-runs.service.js");
 		const threadRuns = pl.resolve<InstanceType<typeof ThreadRunsService>>(ThreadRunsService) as InstanceType<
 			typeof ThreadRunsService
 		>;
@@ -531,7 +531,7 @@ describe("who sent a waiting message before the others", () => {
 		return said.map((e) => (e.nowBy ? [e.nowBy.kind, e.nowBy.id ?? null] : null));
 	}
 	const dispatch = async () => {
-		const { DispatchService } = await import("../../src/infrastructure/dispatch/dispatch.service.js");
+		const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
 		return pl.resolve<InstanceType<typeof DispatchService>>(DispatchService) as InstanceType<typeof DispatchService>;
 	};
 

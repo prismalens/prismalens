@@ -305,7 +305,7 @@ export async function authenticateDeviceToken(
 
 /**
  * The Prisma-backed store. `prisma` is typed loosely so this package keeps
- * `@prismalens/database` as a peer, the same way `createAuth` does.
+ * `apps/runtime/src/store` as a peer, the same way `createAuth` does.
  */
 export function prismaPairingStore(prisma: unknown): PairingStore {
 	const db = prisma as PrismaPairingClient;

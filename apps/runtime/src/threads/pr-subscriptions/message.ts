@@ -19,12 +19,12 @@ import {
 	prHostTerms,
 	prLabel,
 	safeLink,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import {
 	fenceUntrusted,
 	sanitizeUntrustedBlock,
 	sanitizeUntrustedLine,
-} from "@prismalens/engine";
+} from "../../agents/engine/index.js";
 import type { EventPayload } from "./derive.js";
 
 const EXCERPT_CHARS = 1000;

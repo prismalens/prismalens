@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type PrHost, prHostTerms, prLabel } from "@prismalens/contracts";
+import { type PrHost, prHostTerms, prLabel } from "@prismalens/wire";
 
 /** What one of PrismaLens's own tools asks to do, named from the call it was given. */
 export type AskAction =

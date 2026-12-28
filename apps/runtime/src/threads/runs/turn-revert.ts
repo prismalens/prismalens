@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { RevertChangesResult, RunWorkspace } from "@prismalens/contracts";
-import { worktreeRoots } from "../../core/harness/run-worktree.js";
-import type { SubscriptionAnswer } from "../gateway/tools/watches.js";
+import type { RevertChangesResult, RunWorkspace } from "@prismalens/wire";
+import { worktreeRoots } from "../../agents/harness/run-worktree.js";
+import type { SubscriptionAnswer } from "../../transport/gateway/tools/watches.js";
 import { readScopedChanges, revertChanges } from "./worktree-scopes.js";
 import { openStore, turnSnapshots } from "./worktree-snapshots.js";
 

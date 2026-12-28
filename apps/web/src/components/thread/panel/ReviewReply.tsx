@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { PrReplyFailure, PrReviewThread } from "@prismalens/contracts";
+import type { PrReplyFailure, PrReviewThread } from "@prismalens/wire";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";

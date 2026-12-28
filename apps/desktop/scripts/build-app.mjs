@@ -224,7 +224,7 @@ function native(channel, out, appImage = false) {
 		);
 	if (spec.kind === "deb" && !DEB_MAINTAINER)
 		console.warn(
-			`::warning::the .deb's Maintainer is the build fallback "${BUILD_FALLBACK_MAINTAINER}"; set DEB_MAINTAINER in packages/desktop/scripts/build-app.mjs`,
+			`::warning::the .deb's Maintainer is the build fallback "${BUILD_FALLBACK_MAINTAINER}"; set DEB_MAINTAINER in apps/desktop/scripts/build-app.mjs`,
 		);
 	writeStamp(spec.kind);
 	const installers = () =>

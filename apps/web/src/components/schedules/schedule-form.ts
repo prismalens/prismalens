@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { RecurrenceInput } from "@prismalens/contracts";
+import type { RecurrenceInput } from "@prismalens/wire";
 
 export type Preset = "daily" | "weekdays" | "weekly" | "hours" | "cron";
 

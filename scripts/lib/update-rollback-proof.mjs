@@ -187,19 +187,15 @@ function broken(archive) {
 		check(r.status === 0, `tar ${args[0]}: ${r.stderr}`);
 	};
 	tar("-xzf", basename(retagged));
-	const modules = join(work, root, "app", "node_modules", "@prismalens");
-	const migration = join(
-		modules,
-		"database/dist/prisma/sqlite/schema",
-		MIGRATION,
-	);
+	const app = join(work, root, "app");
+	const migration = join(app, "dist/prisma/sqlite/schema", MIGRATION);
 	check(existsSync(dirname(migration)), "the archive has no migrations folder");
 	mkdirSync(migration);
 	writeFileSync(
 		join(migration, "migration.sql"),
 		'CREATE TABLE "rollback_proof" ("id" TEXT NOT NULL PRIMARY KEY);\n',
 	);
-	const main = join(modules, "api/dist/src/main.js");
+	const main = join(app, "dist/src/bootstrap/main.js");
 	const patched = readFileSync(main, "utf8").replace(
 		"await app.listen(port, host);",
 		'throw new Error("this release cannot listen");',

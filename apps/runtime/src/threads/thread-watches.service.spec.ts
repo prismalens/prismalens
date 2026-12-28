@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { NO_CHECKS, type PullRequest } from "@prismalens/contracts";
+import { NO_CHECKS, type PullRequest } from "@prismalens/wire";
 import { ORPCError } from "@orpc/nest";
 import { describe, expect, it, vi } from "vitest";
-import { watchTools } from "../gateway/tools/watches.js";
+import { watchTools } from "../transport/gateway/tools/watches.js";
 import {
 	ThreadWatchesService,
 	watchMet,

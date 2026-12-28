@@ -10,7 +10,7 @@ import {
 	plToolFace,
 	type TurnDid,
 	turnDid,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import type { RunStep } from "@/components/run/run-steps";
 import { foldClassOf } from "./fold";
 import { plSummary } from "./pl-tools";

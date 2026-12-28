@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ThreadFeedQuerySchema } from "@prismalens/contracts";
+import { ThreadFeedQuerySchema } from "@prismalens/wire";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { liveChanges } from "../../core/live/live-changes.js";
+import { liveChanges } from "../transport/live/live-changes.js";
 import { ThreadsService } from "./threads.service.js";
 
 // The commit count runs git; this suite only checks which rows carry it.
 const commits = vi.hoisted(() => ({ calls: [] as unknown[] }));
-vi.mock("../thread-runs/branch-commits.js", () => ({
+vi.mock("./runs/branch-commits.js", () => ({
 	workspaceCommits: async (ws: { cwd: string } | null) => {
 		commits.calls.push(ws);
 		return ws?.cwd === "/work/fix" ? 3 : null;

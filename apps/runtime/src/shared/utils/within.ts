@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import * as clock from "../../core/clock.js";
+import * as clock from "../../host/clock.js";
 
 /** What `work` gives within `ms`, or null when it fails or takes longer; the work itself goes on. */
 export async function within<T>(

@@ -7,7 +7,7 @@ import type {
 	ProjectOverride,
 	ProjectSettings,
 	ProjectValues,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { act, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { type ApiRequest, renderWithApp } from "@/test/render";

@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import {
+	type AgentInstance,
+	type AxisSource,
+	choosableModels,
+	effectiveAccess,
+	type HarnessSetting,
+	type HarnessStatus,
+	failureLine as stopLine,
+} from "@prismalens/wire";
 // The agent and model choice without the picker's UI, for rows and lists that only name them.
 import {
 	type AccessLevel,
@@ -12,16 +21,7 @@ import {
 	providerSignedOutLine,
 	providerSignIn,
 	UNREAD_ACCESS_LEVEL,
-} from "@prismalens/config/harness";
-import {
-	type AgentInstance,
-	type AxisSource,
-	choosableModels,
-	effectiveAccess,
-	type HarnessSetting,
-	type HarnessStatus,
-	failureLine as stopLine,
-} from "@prismalens/contracts";
+} from "@prismalens/wire/config/harness";
 import { useMemo } from "react";
 import { agentFacts } from "@/lib/agent-facts";
 import { useHarnesses, useHarnessSettings } from "@/lib/api/hooks";

@@ -51,6 +51,7 @@ const generatedClient = (provider, importedProvider = "sqlite") =>
 		``,
 	].join("\n");
 
+let appDir;
 let nodeModules;
 let runtimeDir;
 let clientFile;
@@ -74,7 +75,8 @@ const otherClientFile = () =>
 	);
 
 beforeEach(() => {
-	nodeModules = mkdtempSync(join(tmpdir(), "sqlite-compilers-"));
+	appDir = mkdtempSync(join(tmpdir(), "sqlite-compilers-"));
+	nodeModules = join(appDir, "node_modules");
 	runtimeDir = join(nodeModules, "@prisma", "client", "runtime");
 	mkdirSync(runtimeDir, { recursive: true });
 	for (const name of [...droppedNames, ...sqliteNames, ...otherNames]) {
@@ -82,11 +84,10 @@ beforeEach(() => {
 	}
 	writeFileSync(join(nodeModules, "@prisma", "client", "LICENSE"), "license\n");
 	clientFile = join(
-		nodeModules,
-		"@prismalens",
-		"database",
+		appDir,
 		"dist",
-		"prisma",
+		"src",
+		"store",
 		"generated",
 		"internal",
 		"class.js",
@@ -95,7 +96,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-	rmSync(nodeModules, { recursive: true, force: true });
+	rmSync(appDir, { recursive: true, force: true });
 });
 
 describe("pruneDesktopCompilers", () => {
@@ -105,7 +106,7 @@ describe("pruneDesktopCompilers", () => {
 			[...droppedNames, ...sqliteNames, ...otherNames].sort(),
 		);
 
-		const dropped = pruneDesktopCompilers(nodeModules);
+		const dropped = pruneDesktopCompilers(appDir);
 
 		expect(dropped).toBe(16);
 		expect(listRuntime()).toEqual([...sqliteNames, ...otherNames].sort());
@@ -116,17 +117,17 @@ describe("pruneDesktopCompilers", () => {
 	});
 
 	it("drops nothing on a second run", () => {
-		expect(pruneDesktopCompilers(nodeModules)).toBe(16);
+		expect(pruneDesktopCompilers(appDir)).toBe(16);
 		const afterFirst = listRuntime();
 
-		expect(pruneDesktopCompilers(nodeModules)).toBe(0);
+		expect(pruneDesktopCompilers(appDir)).toBe(0);
 		expect(listRuntime()).toEqual(afterFirst);
 	});
 
 	describe("rejects before deleting anything", () => {
 		const expectRejected = (message) => {
 			const before = listRuntime();
-			expect(() => pruneDesktopCompilers(nodeModules)).toThrow(message);
+			expect(() => pruneDesktopCompilers(appDir)).toThrow(message);
 			expect(listRuntime()).toEqual(before);
 		};
 
@@ -155,7 +156,7 @@ describe("pruneDesktopCompilers", () => {
 		});
 
 		it("when no generated client exists", () => {
-			rmSync(join(nodeModules, "@prismalens"), {
+			rmSync(join(appDir, "dist"), {
 				recursive: true,
 				force: true,
 			});

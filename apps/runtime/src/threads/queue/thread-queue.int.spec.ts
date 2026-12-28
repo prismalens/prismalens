@@ -2,11 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import type { MessageOrigin } from "@prismalens/contracts";
-import { prisma as raw } from "@prismalens/database";
-import { resolveMigrationsDir, runMigrations } from "@prismalens/database/migrator";
+import type { MessageOrigin } from "@prismalens/wire";
+import { prisma as raw } from "../../store/index.js";
+import { resolveMigrationsDir, runMigrations } from "../../store/migrator/index.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { LIMIT_CUT, QueueRequestConflict, ThreadQueue, UNDO_TAKE_BACK_MS } from "./thread-queue.js";
 
 vi.setConfig({ testTimeout: 10_000 });

@@ -11,8 +11,14 @@ import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { Readable } from "node:stream";
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import { HARNESS_REGISTRY } from "@prismalens/config/harness";
-import type { Artifact } from "@prismalens/contracts/schemas";
+import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
+import type { Artifact } from "@prismalens/wire/schemas";
+import {
+	type GatewayCall,
+	type GatewayCallCount,
+	type GatewayEntry,
+	newGatewayServerName,
+} from "../../src/agents/engine/run/gateway.js";
 import {
 	autoAllowed,
 	type HarnessCall,
@@ -21,13 +27,7 @@ import {
 	harnessPromptLine,
 	runView,
 	servedTo,
-} from "@prismalens/integrations/harness";
-import {
-	type GatewayCall,
-	type GatewayCallCount,
-	type GatewayEntry,
-	newGatewayServerName,
-} from "../src/run/gateway.js";
+} from "../../src/integrations/harness/index.js";
 
 /** Words a row's fixture looks for in a tool's result to prove the real tool answered. */
 export const STUB_FACTS = {
@@ -47,7 +47,7 @@ const STUB_CHILD = "00000000-0000-4000-8000-0000000000e1";
 /** The API's `gatewayTools`, loaded by path: the engine's build cannot import the api package. */
 type GatewayTools = (data: unknown) => readonly HarnessTool[];
 const API_TOOLS = new URL(
-	"../../../api/src/modules/gateway/tools/index.ts",
+	"../../src/transport/gateway/tools/index.ts",
 	import.meta.url,
 ).href;
 

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { THREAD_TREE_DEFAULTS } from "@prismalens/contracts";
-import { fail, isFailure } from "@prismalens/integrations/harness";
+import { THREAD_TREE_DEFAULTS } from "@prismalens/wire";
+import { fail, isFailure } from "../../integrations/harness/index.js";
 import { describe, expect, it, vi } from "vitest";
-import type { TreePort } from "../gateway/gateway.service.js";
+import type { TreePort } from "../../transport/gateway/gateway.service.js";
 import { TreeGateway } from "./tree-gateway.service.js";
 
 function bound(opts: { root?: string | null; setting?: "ask" | "allow" | "never" } = {}) {

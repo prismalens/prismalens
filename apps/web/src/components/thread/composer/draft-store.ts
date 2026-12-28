@@ -10,7 +10,7 @@ import {
 	type Quote,
 	type ReferenceRef,
 	sameDoc,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { createStore, del, get, keys, set } from "idb-keyval";
 import { readStored, writeStored } from "@/hooks/use-persisted-state";
 import { ownError } from "@/lib/save-errors";

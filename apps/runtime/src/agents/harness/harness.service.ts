@@ -18,17 +18,9 @@ import {
 	versionOf,
 } from "@prismalens/agent-host";
 import {
-	type HarnessSelection,
-	homeTree,
-	isWindowsMountPath,
-	isWsl,
-	listHarnessStatus,
-	resolveHarnessSelection,
-} from "@prismalens/config";
-import {
 	type AgentCompat,
 	bundledAgentCompat,
-} from "@prismalens/config/agent-compat";
+} from "@prismalens/wire/config/agent-compat";
 import {
 	ACCESS_LEVELS,
 	type AccessLevel,
@@ -50,21 +42,7 @@ import {
 	signInCommand,
 	UNREAD_ACCESS_LEVEL,
 	versionVsTested,
-} from "@prismalens/config/harness";
-import {
-	type AgentSource,
-	type AutoReadiness,
-	type HarnessLaunch,
-	type HarnessSelectionInput,
-	harnessLaunch,
-	installHint,
-	isExecutableFile,
-	type LaunchCopies,
-	type LaunchProbe,
-	launchProbeOf,
-	resolveOnPath,
-	selectedCopy,
-} from "@prismalens/config/harness-selection";
+} from "@prismalens/wire/config/harness";
 import {
 	type AgentEnvVar,
 	type AgentInstance,
@@ -89,16 +67,38 @@ import {
 	type ThreadTitleSettings,
 	ThreadTitleSettingsSchema,
 	type UseDefault,
-} from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
+import * as clock from "../../host/clock.js";
+import {
+	type AgentSource,
+	type AutoReadiness,
+	type HarnessLaunch,
+	type HarnessSelectionInput,
+	harnessLaunch,
+	installHint,
+	isExecutableFile,
+	type LaunchCopies,
+	type LaunchProbe,
+	launchProbeOf,
+	resolveOnPath,
+	selectedCopy,
+} from "../../host/config/harness-selection.js";
+import {
+	type HarnessSelection,
+	homeTree,
+	isWindowsMountPath,
+	isWsl,
+	listHarnessStatus,
+	resolveHarnessSelection,
+} from "../../host/config/index.js";
+import { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
+import { redactAddress } from "../../integrations/api/source-query.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	CheckNotIsolatedError,
 	localDefault,
 	prismalensLaunchPolicy,
-} from "@prismalens/engine";
-import { CredentialsService } from "../../modules/integrations/crypto/credentials.service.js";
-import { redactAddress } from "../../modules/integrations/source-query.js";
-import * as clock from "../clock.js";
-import { PrismaService } from "../prisma/prisma.service.js";
+} from "../engine/index.js";
 import { accountStopsOf, hostKeyOf, sharedStop } from "./account-stops.js";
 import { modelConfigPaths } from "./agent-config.js";
 import { AgentInstallService } from "./agent-install.service.js";

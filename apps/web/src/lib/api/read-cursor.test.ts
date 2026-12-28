@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { LIVE_CURSOR_HEADER as CONTRACT_CURSOR_HEADER } from "@prismalens/contracts";
+import { LIVE_CURSOR_HEADER as CONTRACT_CURSOR_HEADER } from "@prismalens/wire";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	forgetReadCursor,

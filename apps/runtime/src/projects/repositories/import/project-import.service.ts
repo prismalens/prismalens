@@ -5,15 +5,12 @@ import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { Injectable, Logger } from "@nestjs/common";
 import { historyRows } from "@prismalens/agent-host/registry";
-import { getAppDataDir } from "@prismalens/config";
-import type {
-	ProjectImportResult,
-	ProjectImportScan,
-} from "@prismalens/contracts";
-import type { Repository } from "@prismalens/database";
-import * as clock from "../../../core/clock.js";
-import { worktreeRoots } from "../../../core/harness/run-worktree.js";
-import { PrismaService } from "../../../core/prisma/prisma.service.js";
+import type { ProjectImportResult, ProjectImportScan } from "@prismalens/wire";
+import { worktreeRoots } from "../../../agents/harness/run-worktree.js";
+import * as clock from "../../../host/clock.js";
+import { getAppDataDir } from "../../../host/config/index.js";
+import type { Repository } from "../../../store/index.js";
+import { PrismaService } from "../../../store/prisma/prisma.service.js";
 import { RepositoriesService } from "../repositories.service.js";
 import { OpGate } from "./gate.js";
 import {

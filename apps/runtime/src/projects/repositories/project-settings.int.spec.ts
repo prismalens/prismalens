@@ -48,12 +48,12 @@ import {
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
 	type ProjectValues,
 	type RunWorkspaceSettings,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 
-const { PrismaService } = await import("../../core/prisma/prisma.service.js");
-const { RepoSourceService } = await import("../../core/harness/repo-source.service.js");
+const { PrismaService } = await import("../../store/prisma/prisma.service.js");
+const { RepoSourceService } = await import("../../agents/harness/repo-source.service.js");
 const { RunWorkspacesService } = await import("../run-workspaces/run-workspaces.service.js");
-const { DraftsService } = await import("../composer/drafts.service.js");
+const { DraftsService } = await import("../../threads/composer/drafts.service.js");
 const { ProjectSettingsService } = await import("./project-settings.service.js");
 const {
 	addRunWorktree,
@@ -61,7 +61,7 @@ const {
 	runWorktreeDir,
 	settingsFor,
 	unbindRun,
-} = await import("../../core/harness/run-worktree.js");
+} = await import("../../agents/harness/run-worktree.js");
 
 const git = (cwd: string, ...args: string[]) =>
 	execFileSync(
@@ -136,7 +136,7 @@ const at = (view: { members: { path: string }[] }, path: string) => {
 };
 
 beforeAll(async () => {
-	const { resolveMigrationsDir, runMigrations } = await import("@prismalens/database/migrator");
+	const { resolveMigrationsDir, runMigrations } = await import("../../store/migrator/index.js");
 	await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 	prisma = new PrismaService();
 	await prisma.$connect();

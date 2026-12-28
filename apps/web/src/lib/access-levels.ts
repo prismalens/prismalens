@@ -2,6 +2,14 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	ACCESS_LEVEL_LABEL,
+	ACCESS_LEVEL_LINE,
+	type AxisSource,
+	type HarnessStatus,
+	NO_SANDBOX,
+	type SandboxCheck,
+} from "@prismalens/wire";
+import {
 	ACCESS_LEVELS,
 	type AccessLevel,
 	DEFAULT_ACCESS_LEVEL,
@@ -13,15 +21,7 @@ import {
 	resolveAccess,
 	supportedLevels,
 	UNREAD_ACCESS_LEVEL,
-} from "@prismalens/config/harness";
-import {
-	ACCESS_LEVEL_LABEL,
-	ACCESS_LEVEL_LINE,
-	type AxisSource,
-	type HarnessStatus,
-	NO_SANDBOX,
-	type SandboxCheck,
-} from "@prismalens/contracts";
+} from "@prismalens/wire/config/harness";
 import { agentFacts } from "@/lib/agent-facts";
 
 /** A stored level when PrismaLens knows it, else null; a list check, so no schema loads (#1130). */

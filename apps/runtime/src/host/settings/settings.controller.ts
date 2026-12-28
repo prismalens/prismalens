@@ -3,25 +3,28 @@
 
 import { Controller, Optional, UseGuards } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
-import { getAppDataDir } from "@prismalens/config";
-import type { HarnessId } from "@prismalens/config/harness";
-import { settingsContract } from "@prismalens/contracts";
-import { Logger } from "@prismalens/logger";
-import { editorCommand, launch } from "../../modules/run-workspaces/editors.js";
-import { requireHostOwner } from "../auth/host.js";
-import { isOwner, requireOwner } from "../auth/owner.js";
+import { settingsContract } from "@prismalens/wire";
+import type { HarnessId } from "@prismalens/wire/config/harness";
 import {
 	AgentSetupError,
 	AgentSetupService,
-} from "../harness/agent-setup.service.js";
+} from "../../agents/harness/agent-setup.service.js";
 import {
 	HarnessService,
 	HarnessSettingsError,
-} from "../harness/harness.service.js";
-import { HarnessRefreshService } from "../harness/harness-refresh.service.js";
+} from "../../agents/harness/harness.service.js";
+import { HarnessRefreshService } from "../../agents/harness/harness-refresh.service.js";
+import {
+	editorCommand,
+	launch,
+} from "../../projects/run-workspaces/editors.js";
+import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
+import { requireHostOwner } from "../access/host.js";
+import { isOwner, requireOwner } from "../access/owner.js";
+import { getAppDataDir } from "../config/index.js";
+import { Logger } from "../logger/index.js";
 import { PreviewsService } from "../previews/previews.service.js";
 import { TelemetryService } from "../telemetry/telemetry.service.js";
-import { MutationThrottleGuard } from "../throttle/mutation-throttle.guard.js";
 import { DiagnosticsService } from "./diagnostics.service.js";
 import { ActiveRunsError, SettingsService } from "./settings.service.js";
 import { UpdateRefused, UpdateService } from "./update.service.js";

@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	ReferenceHit,
-	ReferenceSearchResult,
-} from "@prismalens/contracts";
+import type { ReferenceHit, ReferenceSearchResult } from "@prismalens/wire";
 import type { ActiveTrigger } from "./trigger";
 
 /** A page's own `/` action, such as Repeat, offered beside the search's commands. */

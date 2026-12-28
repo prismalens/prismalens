@@ -3,12 +3,12 @@
 
 /** A git host token: a draft's checks, which save nothing, and its save. */
 import { BadRequestException, Injectable } from "@nestjs/common";
-import { codeHostFor, fieldsOf } from "@prismalens/config/code-hosts";
-import type { ProbeReport, SourceDraft } from "@prismalens/contracts/schemas";
-import type { HostRepositoryPage } from "@prismalens/integrations";
-import * as clock from "../../core/clock.js";
-import { normalizeGitHost } from "../../core/harness/git-credential.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { codeHostFor, fieldsOf } from "@prismalens/wire/config/code-hosts";
+import type { ProbeReport, SourceDraft } from "@prismalens/wire/schemas";
+import { normalizeGitHost } from "../../agents/harness/git-credential.js";
+import * as clock from "../../host/clock.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { HostRepositoryPage } from "../index.js";
 import { GitCredentialService } from "./git-credential.service.js";
 import { HostRepositoriesService } from "./host-repositories.service.js";
 import type { HostToken } from "./host-token.js";

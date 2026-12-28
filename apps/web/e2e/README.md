@@ -14,7 +14,7 @@ Playwright, driving the real app against fake agents. CI runs it as `e2e-browser
 | `e2e/pl-up/` | The packed-artifact specs |
 | `e2e/bar/`, `e2e/sim/` | Specs that run against a sim, not a stack; see Sim specs |
 | `e2e/conditions/helpers/` | Scripts the sim's conditions run |
-| `scripts/fakes/` | The fake ACP agent, shared with `packages/api/test/scenarios/` |
+| `scripts/fakes/` | The fake ACP agent, shared with `apps/runtime/test/scenarios/` |
 | `e2e/.features-gen/` | Specs `bddgen` compiles from the features; generated and gitignored |
 
 ## Writing a journey
@@ -102,7 +102,7 @@ PL_UP_E2E=1 pnpm --filter @prismalens/frontend exec playwright test
 
 Some specs run against a sim brought up with `pnpm sim up`, not a per-worker stack, with one worker since they share it.
 
-- `e2e/sim/` runs under `playwright.sim.config.ts`: `pnpm sim up --profile bare`, then `pnpm exec playwright test -c playwright.sim.config.ts` in `packages/frontend`. CI runs it as `sim-specs` in `proofs.yml`.
+- `e2e/sim/` runs under `playwright.sim.config.ts`: `pnpm sim up --profile bare`, then `pnpm exec playwright test -c playwright.sim.config.ts` in `apps/web`. CI runs it as `sim-specs` in `proofs.yml`.
 - `e2e/bar/` holds the bar checks (`playwright.bar.config.ts`), run by `pnpm sim bar-checks`.
 
 ## Screenshots

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { PlanEntry, ThreadLinks } from "@prismalens/contracts";
+import type { PlanEntry, ThreadLinks } from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import { Check, Circle, CircleDot } from "lucide-react";
 import type { ReactNode } from "react";

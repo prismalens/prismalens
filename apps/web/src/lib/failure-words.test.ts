@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadRow } from "@prismalens/contracts";
+import type { ThreadRow } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import { failureWords, signInNext, threadFailureLine } from "./failure-words";
 import { messageEndLine } from "./run-end-line";

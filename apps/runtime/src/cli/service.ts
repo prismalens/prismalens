@@ -13,6 +13,9 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { defineCommand } from "citty";
+import consola from "consola";
+import { rmSync } from "../host/config/held-files.js";
 import {
 	askSupervisor,
 	endTaskByName,
@@ -31,10 +34,7 @@ import {
 	taskState,
 	type WindowsServiceUnit,
 	writeTaskFiles,
-} from "@prismalens/config";
-import { rmSync } from "@prismalens/config/held-files";
-import { defineCommand } from "citty";
-import consola from "consola";
+} from "../host/config/index.js";
 import { assertKnownFlags } from "./flags.js";
 import { HOME_FLAG } from "./home-flag.js";
 import {
@@ -62,9 +62,9 @@ import {
 import { healthUrl, waitForReady } from "./up-console.js";
 import { fetchInstance, type Outcome, readOutcome } from "./upgrade-trial.js";
 
-type Config = typeof import("@prismalens/config");
+type Config = typeof import("../host/config/index.js");
 
-const loadConfig = () => import("@prismalens/config") as Promise<Config>;
+const loadConfig = () => import("../host/config/index.js") as Promise<Config>;
 
 function exec(argv: string[]): { ok: boolean; out: string } {
 	const result = spawnSync(argv[0], argv.slice(1), {
@@ -455,7 +455,7 @@ async function printOperatorLink(
 		createPairingLinkInWorkspace,
 		OPERATOR_SCOPES,
 		STARTUP_LINK_LABEL,
-	} = await import("@prismalens/auth");
+	} = await import("../host/auth/index.js");
 	const link = await createPairingLinkInWorkspace(workspace, {
 		label: STARTUP_LINK_LABEL,
 		scopes: OPERATOR_SCOPES,

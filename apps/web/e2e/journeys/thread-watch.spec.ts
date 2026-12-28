@@ -3,7 +3,7 @@
 // Areas (#1419): @area:thread
 
 import { expect } from "@playwright/test";
-import type { CanonicalEvent } from "@prismalens/contracts";
+import type { CanonicalEvent } from "@prismalens/wire";
 import { test } from "../steps/fixtures";
 import { hideQueryDevtools, installStreamDouble } from "./live-stream-fixtures";
 import {

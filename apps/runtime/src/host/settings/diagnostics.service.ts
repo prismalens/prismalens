@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * About → Diagnostics (#932): the checks `@prismalens/config` holds for `pl
+ * About → Diagnostics (#932): the checks `apps/runtime/src/host/config` holds for `pl
  * doctor` too (#936), run by the server, so a service's own environment is
  * what gets checked. Host only.
  */
@@ -14,16 +14,16 @@ import {
 	programOnPath,
 	windowsProgram,
 } from "@prismalens/agent-host/path-lookup";
+import type { Diagnostics } from "@prismalens/wire";
+import { gitEnv } from "../../agents/harness/git-env.js";
+import { resolveServiceVersion } from "../../shared/utils/service-version.js";
+import * as clock from "../clock.js";
 import {
 	type DiagnosticGitRun,
 	getAppDataDir,
 	runDiagnostics,
 	type VersionRun,
-} from "@prismalens/config";
-import type { Diagnostics } from "@prismalens/contracts";
-import { resolveServiceVersion } from "../../shared/utils/service-version.js";
-import * as clock from "../clock.js";
-import { gitEnv } from "../harness/git-env.js";
+} from "../config/index.js";
 
 export type GitRun = DiagnosticGitRun;
 

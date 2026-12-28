@@ -18,7 +18,28 @@ import path, { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { deviceCookieName } from "@prismalens/auth/device-cookie";
+import { historyEnvKeys } from "@prismalens/wire/config/harness";
+import {
+	app,
+	BrowserWindow,
+	clipboard,
+	dialog,
+	ipcMain,
+	Menu,
+	type MenuItemConstructorOptions,
+	Notification,
+	nativeImage,
+	nativeTheme,
+	powerMonitor,
+	powerSaveBlocker,
+	screen,
+	session,
+	shell,
+	Tray,
+} from "electron";
+import contextMenu from "electron-context-menu";
+import windowStateKeeper from "electron-window-state";
+import { deviceCookieName } from "prismalens/host/auth/device-cookie";
 import {
 	type AppOwner,
 	DESKTOP_UPDATE_CHECK,
@@ -41,29 +62,8 @@ import {
 	updateActionFor,
 	updateCheckDisabledBy,
 	WORKSPACE_LOCK_FILE,
-} from "@prismalens/config";
-import { historyEnvKeys } from "@prismalens/config/harness";
-import { rmSync } from "@prismalens/config/held-files";
-import {
-	app,
-	BrowserWindow,
-	clipboard,
-	dialog,
-	ipcMain,
-	Menu,
-	type MenuItemConstructorOptions,
-	Notification,
-	nativeImage,
-	nativeTheme,
-	powerMonitor,
-	powerSaveBlocker,
-	screen,
-	session,
-	shell,
-	Tray,
-} from "electron";
-import contextMenu from "electron-context-menu";
-import windowStateKeeper from "electron-window-state";
+} from "prismalens/host/config";
+import { rmSync } from "prismalens/host/config/held-files";
 import {
 	resolveBackendMain,
 	startBackend,

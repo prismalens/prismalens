@@ -7,7 +7,7 @@ import {
 	EnvironmentVariables,
 	getAppDataDir,
 	resolvePort,
-} from "@prismalens/config";
+} from "../../host/config/index.js";
 import { buildOpenApiSpec } from "./build-spec.js";
 
 @Controller()

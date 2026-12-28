@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { PlToolName } from "@prismalens/contracts/schemas";
+import type { PlToolName } from "@prismalens/wire/schemas";
+import { z } from "zod";
 import {
 	defineHarnessTool,
 	type HarnessTool,
 	registered,
 	type ToolOutcome,
-} from "@prismalens/integrations/harness";
-import { z } from "zod";
+} from "../../../integrations/harness/index.js";
 import { ANYWHERE } from "./serves.js";
 
 /** The browser module's BrowserHostService, reached at call time like the watches. */

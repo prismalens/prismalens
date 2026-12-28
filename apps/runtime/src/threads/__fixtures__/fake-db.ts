@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import type { PullRequest } from "@prismalens/database";
-import * as clock from "../../../core/clock.js";
+import * as clock from "../../host/clock.js";
+import type { PullRequest } from "../../store/index.js";
 
 type Row = Record<string, unknown>;
 
@@ -56,6 +56,7 @@ export function fakeDb(seed: {
 	prSubscriptions?: Row[];
 	pendingActions?: Row[];
 	queueItems?: Row[];
+	commands?: Row[];
 }) {
 	const prs: PullRequest[] = [];
 	const repositories = seed.repositories ?? [];
@@ -70,6 +71,7 @@ export function fakeDb(seed: {
 		prSubscriptions: seed.prSubscriptions ?? [],
 		pendingActions: seed.pendingActions ?? [],
 		queueItems: seed.queueItems ?? [],
+		commands: seed.commands ?? [],
 	};
 	const db = {
 		prs,

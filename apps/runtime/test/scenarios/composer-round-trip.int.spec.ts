@@ -6,11 +6,11 @@ import type {
 	CanonicalEvent,
 	ComposerDraft,
 	ReferenceSearchResult,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { setFakeCapability } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 vi.setConfig({ testTimeout: 40_000 }); // slowest test 13286 ms; 3x, rounded up to the second, at least 5 s (#1154)
 

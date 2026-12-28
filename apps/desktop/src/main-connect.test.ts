@@ -5,7 +5,7 @@ import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
-import { deviceCookieName } from "@prismalens/auth/device-cookie";
+import { deviceCookieName } from "prismalens/host/auth/device-cookie";
 import { afterEach, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => {
@@ -289,7 +289,7 @@ it("says the link may be used up and saves no connection or relaunch when redemp
 	delete process.env.PRISMALENS_WORKSPACE_DIR;
 	delete process.env.PRISMALENS_DESKTOP_DEV_URL;
 	(process as { resourcesPath?: string }).resourcesPath = path.join(scratch, "resources");
-	const { SERVER_API_VERSION } = await import("@prismalens/config");
+	const { SERVER_API_VERSION } = await import("prismalens/host/config");
 	const network = vi.fn()
 		.mockResolvedValueOnce(new Response(JSON.stringify({ instanceId: "remote-instance", version: "0.6.0", apiVersion: SERVER_API_VERSION }), { status: 200 }))
 		.mockResolvedValueOnce(new Response(null, { status: 401 }));
@@ -334,7 +334,7 @@ async function bootWindow(
 	const scratch = mkdtempSync(path.join(tmpdir(), "pl-window-"));
 	const home = path.join(scratch, "home");
 	const previous = { ...process.env };
-	const { SERVER_API_VERSION, openHome } = await import("@prismalens/config");
+	const { SERVER_API_VERSION, openHome } = await import("prismalens/host/config");
 	const records: unknown[] = [];
 	const host = process as { resourcesPath?: string };
 	const resources = host.resourcesPath;

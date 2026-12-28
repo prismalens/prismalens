@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 const ID = "6d3af3a6-04c7-4c05-a689-9fc400329c9d";
 

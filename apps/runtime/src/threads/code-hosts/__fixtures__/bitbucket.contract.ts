@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { PR_HOST_TERMS } from "@prismalens/contracts";
+import { PR_HOST_TERMS } from "@prismalens/wire";
 import type { FakeRoute } from "../../__fixtures__/fake-host.js";
 import type { ExtendedContractFixture } from "./contract.js";
 

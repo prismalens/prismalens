@@ -17,15 +17,15 @@ import {
 	type Page,
 	type TestInfo,
 } from "@playwright/test";
-import { CODE_HOSTS, memberOf } from "@prismalens/config/code-hosts";
-import { HARNESS_IDS } from "@prismalens/config/harness";
 import type {
 	PullRequest,
 	ThreadAsks,
 	ThreadEventsPage,
 	ThreadWithRelations,
-} from "@prismalens/contracts";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+} from "@prismalens/wire";
+import { CODE_HOSTS, memberOf } from "@prismalens/wire/config/code-hosts";
+import { HARNESS_IDS } from "@prismalens/wire/config/harness";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import {
 	TITLE as HOSTED_TITLE,
 	NUMBER,

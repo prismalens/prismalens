@@ -10,11 +10,11 @@ import type {
 	ThreadContext,
 	ThreadFeed,
 	ThreadPullRequests,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { hostFixture } from "../../src/modules/threads/__fixtures__/fake-host.js";
+import { hostFixture } from "../../src/threads/__fixtures__/fake-host.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 vi.setConfig({ testTimeout: 9_000 }); // slowest test 2907 ms; 3x, rounded up to the second, at least 5 s (#1154)
 

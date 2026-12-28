@@ -7,7 +7,7 @@ import {
 	type CodeViewHandle,
 	WorkerPoolContextProvider,
 } from "@pierre/diffs/react";
-import type { RunWorkspace } from "@prismalens/contracts";
+import type { RunWorkspace } from "@prismalens/wire";
 import { useQuery } from "@tanstack/react-query";
 import {
 	ChevronLeft,

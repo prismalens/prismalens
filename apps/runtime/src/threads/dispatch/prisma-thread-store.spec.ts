@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent } from "@prismalens/contracts";
-import { Logger } from "@prismalens/logger";
+import type { CanonicalEvent } from "@prismalens/wire";
+import { Logger } from "../../host/logger/index.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createPrismaThreadStore } from "./prisma-thread-store.js";
 import type { RunPorts } from "./run-ports.js";

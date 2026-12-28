@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
@@ -114,7 +114,7 @@ const continues = async (id: string) =>
 	pl.api(`/threads/${id}/scheduled/resume`, { method: "POST", body: { since: (await holdOf(id))?.since } });
 /** A message from another thread, or one this thread started. */
 async function from(id: string, kind: "thread" | "child", text: string) {
-	const { DispatchService } = await import("../../src/infrastructure/dispatch/dispatch.service.js");
+	const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
 	const dispatch = pl.resolve<InstanceType<typeof DispatchService>>(DispatchService) as InstanceType<typeof DispatchService>;
 	await dispatch.sendMessage(id, { text, origin: { kind, id: "someone", name: "Someone" } }, "queue");
 }

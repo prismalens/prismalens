@@ -19,9 +19,9 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { ModuleRef } from "@nestjs/core";
-import { homePaths, openHome } from "@prismalens/config";
-import { HARNESS_REGISTRY } from "@prismalens/config/harness";
-import { shippedVersion } from "@prismalens/config/harness-selection";
+import { homePaths, openHome } from "../../host/config/index.js";
+import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
+import { shippedVersion } from "../../host/config/harness-selection.js";
 import { firstValueFrom, take, toArray } from "rxjs";
 import { create } from "tar";
 import {
@@ -54,7 +54,7 @@ const scratch = await vi.hoisted(async () => {
 	process.env.PRISMALENS_HOME = path.join(root, "data");
 	return { root };
 });
-const { PrismaService } = await import("../prisma/prisma.service.js");
+const { PrismaService } = await import("../../store/prisma/prisma.service.js");
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -880,7 +880,7 @@ describe("applyWhenIdle (Install when idle)", () => {
 
 	beforeAll(async () => {
 		const { resolveMigrationsDir, runMigrations } = await import(
-			"@prismalens/database/migrator"
+			"../../store/migrator/index.js"
 		);
 		await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 		db = new PrismaService();

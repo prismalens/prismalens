@@ -18,7 +18,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
-import { openHome } from "@prismalens/config";
+import { openHome } from "../../host/config/index.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanStorage } from "./clean-storage.js";
 

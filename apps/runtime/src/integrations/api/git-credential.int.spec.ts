@@ -24,20 +24,20 @@ const env = await vi.hoisted(async () => {
 	return { root, home };
 });
 
-const { PrismaService } = await import("../../core/prisma/prisma.service.js");
+const { PrismaService } = await import("../../store/prisma/prisma.service.js");
 const { CredentialsService } = await import("./crypto/credentials.service.js");
 const { IntegrationsService } = await import("./integrations.service.js");
 const { GitCredentialService } = await import("./git-credential.service.js");
-const { RepositoriesService } = await import("../repositories/repositories.service.js");
-const { RepoSourceService } = await import("../../core/harness/repo-source.service.js");
-const { TelemetryService } = await import("../../core/telemetry/telemetry.service.js");
-import type { GitHttpServer } from "../../core/harness/__fixtures__/git-http-server.js";
+const { RepositoriesService } = await import("../../projects/repositories/repositories.service.js");
+const { RepoSourceService } = await import("../../agents/harness/repo-source.service.js");
+const { TelemetryService } = await import("../../host/telemetry/telemetry.service.js");
+import type { GitHttpServer } from "../../agents/harness/__fixtures__/git-http-server.js";
 
 vi.setConfig({ testTimeout: 42_000 }); // slowest test 13895 ms; 3x, rounded up to the second, at least 5 s (#1154)
 const { startGitHttpServer } = await import(
-	"../../core/harness/__fixtures__/git-http-server.js"
+	"../../agents/harness/__fixtures__/git-http-server.js"
 );
-const { GitFailure } = await import("../../core/harness/git-failure.js");
+const { GitFailure } = await import("../../agents/harness/git-failure.js");
 const { GitCredentialAmbiguousError } = await import("./git-credential.service.js");
 const { pickOf } = await import("./host-token.js");
 
@@ -101,7 +101,7 @@ describe("Git Credential Integration Scenarios (S1-S8, S8b, S11, S13)", { timeou
 	}
 
 	beforeAll(async () => {
-		const { resolveMigrationsDir, runMigrations } = await import("@prismalens/database/migrator");
+		const { resolveMigrationsDir, runMigrations } = await import("../../store/migrator/index.js");
 		await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 
 		prisma = new PrismaService();

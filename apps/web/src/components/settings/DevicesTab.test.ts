@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { PairedDevice } from "@prismalens/contracts";
+import type { PairedDevice } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import { deviceLine } from "./DevicesTab";
 

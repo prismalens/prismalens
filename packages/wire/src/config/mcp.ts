@@ -2,14 +2,14 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * @prismalens/config/mcp
+ * @prismalens/wire/config/mcp
  *
  * Static MCP server metadata and schemas.
  * This module contains NO environment-dependent code - safe for all contexts.
  *
  * @example
  * ```typescript
- * import { MCP_SERVERS, mcpServerIdSchema } from '@prismalens/config/mcp';
+ * import { MCP_SERVERS, mcpServerIdSchema } from './mcp.js';
  * ```
  */
 

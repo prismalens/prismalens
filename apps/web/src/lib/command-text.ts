@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { fileVerb } from "@prismalens/contracts";
+import { fileVerb } from "@prismalens/wire";
 
 /** How a run's commands and paths read in the transcript and run details. */
 

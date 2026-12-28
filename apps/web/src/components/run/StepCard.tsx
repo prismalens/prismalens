@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { HARNESS_DATA_NOTE } from "@prismalens/contracts";
+import { HARNESS_DATA_NOTE } from "@prismalens/wire";
 import { ShieldAlert, TriangleAlert, X } from "lucide-react";
 import { Surface } from "@/components/kit/Surface";
 import { Text } from "@/components/kit/Text";

@@ -7,7 +7,7 @@ import type {
 	CommitFrame,
 	DoneFrame,
 	LiveFrame,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import {
 	ResumableStream,
 	type StreamSink,

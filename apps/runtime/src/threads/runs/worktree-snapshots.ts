@@ -18,18 +18,18 @@ import {
 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
-import { homeTree } from "@prismalens/config";
-import { rename, rm } from "@prismalens/config/held-files";
 import {
 	CommitShaSchema,
 	isSafeRepoPath,
 	type RunWorkspace,
 	WORKTREE_FILE_MAX_BYTES,
 	WORKTREE_MAX_FILES,
-} from "@prismalens/contracts";
-import * as clock from "../../core/clock.js";
-import { copyIndex } from "../../core/harness/copy-index.js";
-import { spawnGit } from "../../core/harness/git-spawn.js";
+} from "@prismalens/wire";
+import { copyIndex } from "../../agents/harness/copy-index.js";
+import { spawnGit } from "../../agents/harness/git-spawn.js";
+import * as clock from "../../host/clock.js";
+import { rename, rm } from "../../host/config/held-files.js";
+import { homeTree } from "../../host/config/index.js";
 import {
 	baseEnv,
 	gitPaths,

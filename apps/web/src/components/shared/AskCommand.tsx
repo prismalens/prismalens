@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { PendingAsk } from "@prismalens/contracts";
+import type { PendingAsk } from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import { Bot } from "lucide-react";
 import { CommandText } from "@/components/kit/CommandText";

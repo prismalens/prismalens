@@ -4,7 +4,7 @@
 // The settings pages as data, apart from the frame that draws them: the settings route
 // validates its search with them on every page's first paint (#1101 category 12).
 
-import type { PreviewId } from "@prismalens/config/previews";
+import type { PreviewId } from "@prismalens/wire/config/previews";
 
 export type SettingsTab =
 	| "general"

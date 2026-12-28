@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { readdirSync } from "node:fs";
 import swc from "unplugin-swc";
 import { defineConfig } from "vitest/config";
 import { stalledFiles } from "../../scripts/lib/stalled-files-reporter.mjs";
@@ -43,6 +44,20 @@ const COMPOSER_SEAM_THRESHOLD = {
 	functions: 75,
 	lines: 80,
 };
+/** The former CLI package's floor, held over its directory. */
+const CLI_FLOOR = {
+	statements: 26,
+	branches: 17,
+	functions: 48,
+	lines: 26,
+};
+
+/** One entry per file, so one well-covered module cannot mask a thin one. */
+const MIGRATOR_FLOORS = Object.fromEntries(
+	readdirSync(new URL("./src/store/migrator/", import.meta.url))
+		.filter((f) => f !== "index.ts" && !f.endsWith(".test.ts"))
+		.map((f) => [`src/store/migrator/${f}`, NEW_CODE_THRESHOLD]),
+);
 
 // NestJS relies on `emitDecoratorMetadata` for constructor injection. Vitest's
 // default esbuild transform does not emit decorator metadata, so transform the
@@ -87,6 +102,40 @@ export default defineConfig({
 					testTimeout: 1_000,
 				},
 			},
+			// The former packages' own suites (`*.test.ts`), which had no Nest setup and no 1s budget.
+			{
+				extends: true,
+				test: {
+					name: "unit",
+					include: ["src/**/*.test.ts"],
+					exclude: ["src/store/**", "**/node_modules/**"],
+					setupFiles: ["../../vitest.home.setup.mts"],
+				},
+			},
+			// Tests beside the developer scripts and the Prisma config.
+			{
+				extends: true,
+				test: {
+					name: "scripts",
+					include: ["scripts/engine/**/*.test.ts"],
+					setupFiles: ["../../vitest.home.setup.mts"],
+				},
+			},
+			{
+				extends: true,
+				test: {
+					name: "database",
+					include: [
+						"src/store/**/*.test.ts",
+						"scripts/db/**/*.test.ts",
+						"prisma.config.test.ts",
+					],
+					setupFiles: ["../../vitest.home.setup.mts"],
+					// Cold-start migrations under CPU oversubscription blew the defaults (#550, #548).
+					hookTimeout: 120_000,
+					testTimeout: 20_000,
+				},
+			},
 			{
 				extends: true,
 				test: {
@@ -114,79 +163,80 @@ export default defineConfig({
 			],
 			thresholds: {
 				...PACKAGE_FLOOR,
+				...MIGRATOR_FLOORS,
+				"src/cli/**": CLI_FLOOR,
+				"src/cli/update-notice.ts": NEW_CODE_THRESHOLD,
 				// #1101 categories 3 and 4: attention rules and presence leases
-				"src/modules/attention/attention-rules.ts": NEW_CODE_THRESHOLD,
-				"src/modules/attention/presence.ts": NEW_CODE_THRESHOLD,
+				"src/threads/attention/attention-rules.ts": NEW_CODE_THRESHOLD,
+				"src/threads/attention/presence.ts": NEW_CODE_THRESHOLD,
 				// #1101 categories 17-18: the Usage view and keyboard remaps
-				"src/modules/usage/**": NEW_CODE_THRESHOLD,
+				"src/agents/usage/**": NEW_CODE_THRESHOLD,
 				// #1101 categories 12-14: the thread window, find and the resumable stream
-				"src/modules/thread-runs/thread-window/**": NEW_CODE_THRESHOLD,
+				"src/threads/runs/thread-window/**": NEW_CODE_THRESHOLD,
 				// #1024 surface F: PR status, cron and the thread lifecycle
-				"src/modules/threads/pr-feed.service.ts": NEW_CODE_THRESHOLD,
-				"src/modules/threads/settled.ts": NEW_CODE_THRESHOLD,
-				"src/modules/threads/thread-lifecycle.service.ts": NEW_CODE_THRESHOLD,
-				"src/modules/cron/cron.service.ts": NEW_CODE_THRESHOLD,
-				"src/modules/gateway/tools/cron.ts": NEW_CODE_THRESHOLD,
+				"src/threads/pr-feed.service.ts": NEW_CODE_THRESHOLD,
+				"src/threads/settled.ts": NEW_CODE_THRESHOLD,
+				"src/threads/thread-lifecycle.service.ts": NEW_CODE_THRESHOLD,
+				"src/automation/cron/cron.service.ts": NEW_CODE_THRESHOLD,
+				"src/transport/gateway/tools/cron.ts": NEW_CODE_THRESHOLD,
 				// #1061: the host browser's agent tools
-				"src/modules/gateway/tools/browser.ts": BROWSER_SEAM_THRESHOLD,
+				"src/transport/gateway/tools/browser.ts": BROWSER_SEAM_THRESHOLD,
 				// #724 and #1024 E
-				"src/core/settings/update.service.ts": NEW_CODE_THRESHOLD,
-				"src/core/settings/update-handoff.ts": NEW_CODE_THRESHOLD,
-				"src/core/settings/diagnostics.service.ts": NEW_CODE_THRESHOLD,
-				"src/core/lifecycle/admission.service.ts": NEW_CODE_THRESHOLD,
-				"src/modules/images/image-fetch.ts": NEW_CODE_THRESHOLD,
-				"src/modules/images/images.service.ts": NEW_CODE_THRESHOLD,
-				"src/modules/repositories/repo-icon-scan.ts": NEW_CODE_THRESHOLD,
-				"src/modules/repositories/repository-icon.service.ts":
+				"src/host/settings/update.service.ts": NEW_CODE_THRESHOLD,
+				"src/host/settings/update-handoff.ts": NEW_CODE_THRESHOLD,
+				"src/host/settings/diagnostics.service.ts": NEW_CODE_THRESHOLD,
+				"src/bootstrap/lifecycle/admission.service.ts": NEW_CODE_THRESHOLD,
+				"src/threads/images/image-fetch.ts": NEW_CODE_THRESHOLD,
+				"src/threads/images/images.service.ts": NEW_CODE_THRESHOLD,
+				"src/projects/repositories/repo-icon-scan.ts": NEW_CODE_THRESHOLD,
+				"src/projects/repositories/repository-icon.service.ts":
 					NEW_CODE_THRESHOLD,
-				"src/modules/integrations/host-repositories.service.ts":
-					NEW_CODE_THRESHOLD,
-				"src/modules/thread-runs/stream-relay.service.ts": NEW_CODE_THRESHOLD,
-				"src/core/harness/harness.service.ts": NEW_CODE_THRESHOLD,
-				"src/core/harness/repo-source.service.ts": NEW_CODE_THRESHOLD,
-				"src/core/harness/git-*.ts": NEW_CODE_THRESHOLD,
-				"src/modules/integrations/git-credential.service.ts":
-					NEW_CODE_THRESHOLD,
-				"src/modules/integrations/host-token.ts": NEW_CODE_THRESHOLD,
+				"src/integrations/api/host-repositories.service.ts": NEW_CODE_THRESHOLD,
+				"src/threads/runs/stream-relay.service.ts": NEW_CODE_THRESHOLD,
+				"src/agents/harness/harness.service.ts": NEW_CODE_THRESHOLD,
+				"src/agents/harness/repo-source.service.ts": NEW_CODE_THRESHOLD,
+				"src/agents/harness/git-*.ts": NEW_CODE_THRESHOLD,
+				"src/integrations/api/git-credential.service.ts": NEW_CODE_THRESHOLD,
+				"src/integrations/api/host-token.ts": NEW_CODE_THRESHOLD,
 				// #1122: the code-host adapters count with the module they moved out of
-				"src/modules/threads/{*,code-hosts/*}.ts": NEW_CODE_THRESHOLD,
-				"src/modules/composer/drafts.service.ts": NEW_CODE_THRESHOLD,
-				"src/modules/references/ranking.ts": NEW_CODE_THRESHOLD,
-				"src/modules/references/file-list.ts": NEW_CODE_THRESHOLD,
-				"src/modules/references/records.provider.ts": COMPOSER_SEAM_THRESHOLD,
-				"src/modules/references/references.service.ts": COMPOSER_SEAM_THRESHOLD,
-				"src/modules/asks/asks.service.ts": COMPOSER_SEAM_THRESHOLD,
-				"src/modules/openapi/build-spec.ts": NEW_CODE_THRESHOLD,
-				"src/modules/wakes/*.ts": NEW_CODE_THRESHOLD,
-				"src/modules/run-workspaces/editors.ts": NEW_CODE_THRESHOLD,
-				"src/modules/repositories/project-scripts.ts": NEW_CODE_THRESHOLD,
-				"src/infrastructure/dispatch/checkout-lease.ts": NEW_CODE_THRESHOLD,
-				"src/infrastructure/dispatch/checkout-status.ts": NEW_CODE_THRESHOLD,
-				"src/modules/thread-runs/run-scope.ts": NEW_CODE_THRESHOLD,
-				"src/modules/thread-runs/attachments.service.ts": NEW_CODE_THRESHOLD,
-				"src/core/harness/ready-harness.ts": NEW_CODE_THRESHOLD,
-				"src/modules/thread-runs/worktree-changes.ts": NEW_CODE_THRESHOLD,
+				"src/threads/{*,code-hosts/*}.ts": NEW_CODE_THRESHOLD,
+				"src/threads/composer/drafts.service.ts": NEW_CODE_THRESHOLD,
+				"src/threads/references/ranking.ts": NEW_CODE_THRESHOLD,
+				"src/threads/references/file-list.ts": NEW_CODE_THRESHOLD,
+				"src/threads/references/records.provider.ts": COMPOSER_SEAM_THRESHOLD,
+				"src/threads/references/references.service.ts": COMPOSER_SEAM_THRESHOLD,
+				"src/threads/asks/asks.service.ts": COMPOSER_SEAM_THRESHOLD,
+				"src/transport/openapi/build-spec.ts": NEW_CODE_THRESHOLD,
+				"src/automation/wakes/*.ts": NEW_CODE_THRESHOLD,
+				"src/projects/run-workspaces/editors.ts": NEW_CODE_THRESHOLD,
+				"src/projects/repositories/project-scripts.ts": NEW_CODE_THRESHOLD,
+				"src/threads/dispatch/checkout-lease.ts": NEW_CODE_THRESHOLD,
+				"src/threads/dispatch/checkout-status.ts": NEW_CODE_THRESHOLD,
+				"src/threads/runs/run-scope.ts": NEW_CODE_THRESHOLD,
+				"src/threads/runs/attachments.service.ts": NEW_CODE_THRESHOLD,
+				"src/agents/harness/ready-harness.ts": NEW_CODE_THRESHOLD,
+				"src/threads/runs/worktree-changes.ts": NEW_CODE_THRESHOLD,
 				// #1101 category 16: turn snapshots, diff scopes and revert
-				"src/modules/thread-runs/worktree-snapshots.ts": NEW_CODE_THRESHOLD,
-				"src/modules/thread-runs/worktree-scopes.ts": NEW_CODE_THRESHOLD,
-				"src/modules/threads/thread-titles.ts": NEW_CODE_THRESHOLD,
-				"src/core/harness/thread-namer.service.ts": NEW_CODE_THRESHOLD,
+				"src/threads/runs/worktree-snapshots.ts": NEW_CODE_THRESHOLD,
+				"src/threads/runs/worktree-scopes.ts": NEW_CODE_THRESHOLD,
+				"src/threads/thread-titles.ts": NEW_CODE_THRESHOLD,
+				"src/agents/harness/thread-namer.service.ts": NEW_CODE_THRESHOLD,
 				"src/shared/utils/literal-like.ts": NEW_CODE_THRESHOLD,
-				"src/modules/gateway/tools/serves.ts": NEW_CODE_THRESHOLD,
-				"src/modules/repositories/folder-browser.ts": NEW_CODE_THRESHOLD,
-				"src/modules/repositories/native-folder-dialog.ts": NEW_CODE_THRESHOLD,
-				"src/core/auth/host.ts": NEW_CODE_THRESHOLD,
-				"src/modules/repositories/start-git.ts": NEW_CODE_THRESHOLD,
-				"src/infrastructure/dispatch/folder-lock.ts": NEW_CODE_THRESHOLD,
-				"src/modules/schedules/allowed-asks.ts": NEW_CODE_THRESHOLD,
-				"src/modules/thread-tree/*.ts": NEW_CODE_THRESHOLD,
-				"src/modules/gateway/tools/thread-tree.ts": NEW_CODE_THRESHOLD,
-				"src/modules/gateway/tools/propose.ts": NEW_CODE_THRESHOLD,
-				"src/modules/thread-runs/tool-asks.service.ts": NEW_CODE_THRESHOLD,
-				"src/modules/thread-runs/subagent-sessions.ts": NEW_CODE_THRESHOLD,
-				"src/modules/gateway/tools/asks.ts": NEW_CODE_THRESHOLD,
-				"src/modules/references/work-items.provider.ts": NEW_CODE_THRESHOLD,
-				"src/modules/gateway/tools/watches.ts": NEW_CODE_THRESHOLD,
+				"src/transport/gateway/tools/serves.ts": NEW_CODE_THRESHOLD,
+				"src/projects/repositories/folder-browser.ts": NEW_CODE_THRESHOLD,
+				"src/projects/repositories/native-folder-dialog.ts": NEW_CODE_THRESHOLD,
+				"src/host/access/host.ts": NEW_CODE_THRESHOLD,
+				"src/projects/repositories/start-git.ts": NEW_CODE_THRESHOLD,
+				"src/threads/dispatch/folder-lock.ts": NEW_CODE_THRESHOLD,
+				"src/automation/schedules/allowed-asks.ts": NEW_CODE_THRESHOLD,
+				"src/threads/tree/*.ts": NEW_CODE_THRESHOLD,
+				"src/transport/gateway/tools/thread-tree.ts": NEW_CODE_THRESHOLD,
+				"src/transport/gateway/tools/propose.ts": NEW_CODE_THRESHOLD,
+				"src/threads/runs/tool-asks.service.ts": NEW_CODE_THRESHOLD,
+				"src/threads/runs/subagent-sessions.ts": NEW_CODE_THRESHOLD,
+				"src/transport/gateway/tools/asks.ts": NEW_CODE_THRESHOLD,
+				"src/threads/references/work-items.provider.ts": NEW_CODE_THRESHOLD,
+				"src/transport/gateway/tools/watches.ts": NEW_CODE_THRESHOLD,
 			},
 			// A CI shard sees part of the suite; the merge of the shards holds the floors.
 			...(process.env.VITEST_SHARDED ? { thresholds: undefined } : {}),

@@ -10,7 +10,7 @@
 import type {
 	BrowserInput,
 	BrowserOwner,
-} from "@prismalens/config/desktop-browser";
+} from "@prismalens/wire/config/desktop-browser";
 import type { Input, KeyboardInputEvent, WebContents } from "electron";
 import type { HostFocus } from "./host-focus.js";
 

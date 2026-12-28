@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { GitState } from "@prismalens/contracts";
+import type { GitState } from "@prismalens/wire";
 import { forwardRef } from "react";
 import { markLook } from "@/components/kit/marks";
 import { surfaceEntries } from "@/components/kit/registry";

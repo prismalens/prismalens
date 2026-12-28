@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadRow, ThreadStatusInfo, ThreadUnit } from "@prismalens/contracts";
+import type { ThreadRow, ThreadStatusInfo, ThreadUnit } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import { fixActionId } from "@/components/kit/Status";
 import type { ListNode } from "@/lib/thread-list";

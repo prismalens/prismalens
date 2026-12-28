@@ -6,9 +6,9 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { resolveMigrationsDir, runMigrations } from "@prismalens/database/migrator";
+import { resolveMigrationsDir, runMigrations } from "../../store/migrator/index.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { recordBranches } from "./thread-worktrees.js";
 
 vi.setConfig({ testTimeout: 20_000 });

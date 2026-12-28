@@ -3,8 +3,8 @@
 
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
-import { PrismaModule } from "../../core/prisma/prisma.module.js";
-import { ImagesModule } from "../images/images.module.js";
+import { PrismaModule } from "../../store/prisma/prisma.module.js";
+import { ImagesModule } from "../../threads/images/images.module.js";
 import { CredentialsService } from "./crypto/credentials.service.js";
 import { GitCredentialService } from "./git-credential.service.js";
 import { HostRepositoriesService } from "./host-repositories.service.js";

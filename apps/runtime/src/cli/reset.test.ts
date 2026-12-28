@@ -6,14 +6,14 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join, parse } from "node:path";
 import { fileURLToPath } from "node:url";
-import { openHome } from "@prismalens/config";
+import { openHome } from "../host/config/index.js";
 import consola from "consola";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import resetCommand, { refuseReason } from "./reset.js";
 
 // reset imports the config package on first run; loading it with the file keeps that
 // cold load (1.3 s on Windows, more under load) out of the first case's time (#1154).
-await import("@prismalens/config");
+await import("../host/config/index.js");
 
 describe("refuseReason", () => {
 	const base = mkdtempSync(join(tmpdir(), "pl-reset-"));
@@ -144,7 +144,7 @@ describe("refuseReason", () => {
 		mkdirSync(ws);
 		openHome(ws);
 		mkdirSync(join(ws, "run"));
-		const { readWorkspaceLockState } = await import("@prismalens/config");
+		const { readWorkspaceLockState } = await import("../host/config/index.js");
 		let seen: string | undefined;
 		const promptSpy = vi.spyOn(consola, "prompt").mockImplementation((async () => {
 			const state = readWorkspaceLockState(ws);
@@ -192,7 +192,7 @@ const SCRATCH_ENV = [
 ] as const;
 
 const HOLDER = `
-import { acquireBrowserLock } from "@prismalens/config";
+import { acquireBrowserLock } from "./src/host/config/index.ts";
 function acquireAndDrop() {
 	return acquireBrowserLock(process.argv[1]) !== null;
 }
@@ -232,7 +232,7 @@ describe("reset and the browser lock", () => {
 	};
 
 	const startHolder = async (home: string, env: Record<string, string>): Promise<ChildProcess> => {
-		const child = spawn(process.execPath, ["--expose-gc", "--input-type=module", "-e", HOLDER, home], {
+		const child = spawn(process.execPath, ["--import", "tsx", "--expose-gc", "--input-type=module", "-e", HOLDER, home], {
 			cwd: cliDir,
 			env: { ...process.env, ...env },
 			stdio: ["ignore", "pipe", "pipe"],

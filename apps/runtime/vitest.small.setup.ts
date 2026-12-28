@@ -4,13 +4,10 @@
 // What makes a `*.spec.ts` small (#1154): the clock is fake, and a child process, a socket or a real
 // SQLite query throws instead of running. A test that needs one is a `*.int.spec.ts`.
 import childProcess from "node:child_process";
-import { realpathSync } from "node:fs";
 import http from "node:http";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import net from "node:net";
-import { join } from "node:path";
 import tls from "node:tls";
-import { fileURLToPath } from "node:url";
 import workerThreads from "node:worker_threads";
 import { beforeEach, vi } from "vitest";
 
@@ -59,18 +56,9 @@ Object.assign(workerThreads, {
 });
 syncBuiltinESMExports();
 
-// The SQLite driver is a CommonJS dependency of the database package, so it is patched where that
-// package resolves it; a database that is never queried costs nothing and is allowed.
-const fromDatabase = createRequire(
-	join(
-		realpathSync(
-			fileURLToPath(
-				new URL("./node_modules/@prismalens/database", import.meta.url),
-			),
-		),
-		"package.json",
-	),
-);
+// The SQLite driver is a CommonJS dependency of Prisma's adapter, so it is patched where the
+// adapter resolves it; a database that is never queried costs nothing and is allowed.
+const fromDatabase = createRequire(import.meta.url);
 const fromAdapter = createRequire(
 	fromDatabase.resolve("@prisma/adapter-better-sqlite3"),
 );

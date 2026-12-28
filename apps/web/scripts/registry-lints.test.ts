@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-const src = join(repoRoot, "packages/frontend/src");
+const src = join(repoRoot, "apps/web/src");
 const fixtureDir = join(src, "lint-fixture-kit1");
 const kitFile = join(src, "components/kit/lint-fixture-kit1.tsx");
 
@@ -177,10 +177,10 @@ describe("L10, L11 and L12", () => {
 					"biome",
 					"lint",
 					"--max-diagnostics=100",
-					"packages/frontend/src/lint-fixture-kit1/fire.tsx",
-					"packages/frontend/src/lint-fixture-kit1/quiet.tsx",
-					"packages/frontend/src/lint-fixture-kit1/query.test.tsx",
-					"packages/frontend/src/components/kit/lint-fixture-kit1.tsx",
+					"apps/web/src/lint-fixture-kit1/fire.tsx",
+					"apps/web/src/lint-fixture-kit1/quiet.tsx",
+					"apps/web/src/lint-fixture-kit1/query.test.tsx",
+					"apps/web/src/components/kit/lint-fixture-kit1.tsx",
 				],
 				{ cwd: repoRoot, encoding: "utf8", shell: true },
 			);
@@ -231,7 +231,7 @@ const b = q.data ?? [];
 		writeFileSync(join(fixtureDir, "l13.test.ts"), fire);
 		writeFileSync(apiFile, fire);
 		try {
-			const result = spawnSync("pnpm", ["exec", "biome", "lint", "--max-diagnostics=100", "packages/frontend/src/lint-fixture-kit1/l13-fire.ts", "packages/frontend/src/lint-fixture-kit1/l13-quiet.ts", "packages/frontend/src/lint-fixture-kit1/l13.test.ts", "packages/frontend/src/lib/api/lint-fixture-l13.ts"], { cwd: repoRoot, encoding: "utf8", shell: true });
+			const result = spawnSync("pnpm", ["exec", "biome", "lint", "--max-diagnostics=100", "apps/web/src/lint-fixture-kit1/l13-fire.ts", "apps/web/src/lint-fixture-kit1/l13-quiet.ts", "apps/web/src/lint-fixture-kit1/l13.test.ts", "apps/web/src/lib/api/lint-fixture-l13.ts"], { cwd: repoRoot, encoding: "utf8", shell: true });
 			const grouped = messagesByFile(`${result.stdout ?? ""}\n${result.stderr ?? ""}`);
 			expect(counts(linesFor(grouped, "l13-fire.ts"))).toEqual({ [L13]: 5 });
 			expect(linesFor(grouped, "l13-quiet.ts")).toEqual([]);
@@ -261,12 +261,12 @@ describe("one-confirm", () => {
 				confirm: output.split("A confirm is shared/Confirm;").length - 1,
 			};
 		};
-		const at = "packages/frontend/src/lint-fixture-kit1";
+		const at = "apps/web/src/lint-fixture-kit1";
 		expect({
 			outer: lint(`${at}/outer.ts`),
 			inner: lint(`${at}/inner.ts`),
 			plain: lint(`${at}/plain.ts`),
-			wrapper: lint("packages/frontend/src/components/shared/Confirm.tsx"),
+			wrapper: lint("apps/web/src/components/shared/Confirm.tsx"),
 		}).toEqual({
 			outer: { checked: true, confirm: 1 },
 			inner: { checked: true, confirm: 1 },

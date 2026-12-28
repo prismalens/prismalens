@@ -5,7 +5,7 @@
  * Settings (#523, study-v3 §2): the sidebar swaps to the pages with Back
  * at its foot (#848); the chosen page's rows fill the frame. `tab` names it.
  */
-import { HARNESS_IDS, type HarnessId } from "@prismalens/config/harness";
+import { HARNESS_IDS, type HarnessId } from "@prismalens/wire/config/harness";
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import {
 	SETTINGS_SECTIONS,

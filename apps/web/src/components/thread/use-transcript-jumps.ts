@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent } from "@prismalens/contracts";
+import type { CanonicalEvent } from "@prismalens/wire";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RunStep } from "@/components/run/run-steps";
 import {

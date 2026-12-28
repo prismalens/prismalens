@@ -11,7 +11,7 @@
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { acquireBrowserLock, homeTree, openHome } from "@prismalens/config";
+import { acquireBrowserLock, homeTree, openHome } from "prismalens/host/config";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => {

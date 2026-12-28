@@ -3,7 +3,7 @@
 // Areas (#1419): @area:thread
 
 import { expect, type Page } from "@playwright/test";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { cancelThreads, waitForAsk } from "../bar/checks/help-L4";
 import { test } from "../steps/fixtures";
 import { visit } from "../steps/product";

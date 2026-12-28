@@ -6,18 +6,18 @@ import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { resetConfig } from "@prismalens/config";
-import { DISPATCH_CONCURRENCY_DEFAULT } from "@prismalens/contracts";
+import { resetConfig } from "../../host/config/index.js";
+import { DISPATCH_CONCURRENCY_DEFAULT } from "@prismalens/wire";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { installFakeAgent, loadSession, releaseRun } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
 import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
-import { HarnessService } from "../../core/harness/harness.service.js";
+import { HarnessService } from "../../agents/harness/harness.service.js";
 import { DispatchService } from "./dispatch.service.js";
 import { Dispatcher, type JobRunner, type RunOutcome } from "./dispatcher.js";
 import { EVENT_BUS, type EventBus } from "./event-bus.js";
 import { type ClaimedJob, type JobDelegate, PrismaJobStore } from "./job-store.js";
 import { runDirFor } from "./thread-run.js";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 vi.setConfig({ testTimeout: 7_000 }); // 3x the slowest, at least 5 s (#1154)
 

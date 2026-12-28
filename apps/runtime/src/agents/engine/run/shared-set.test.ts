@@ -4,7 +4,7 @@
 import { mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import type { SharedMcpServerStored } from "@prismalens/contracts/schemas";
+import type { SharedMcpServerStored } from "@prismalens/wire/schemas";
 import { afterAll, describe, expect, it } from "vitest";
 import { gatewayOffer, type GatewayEntry } from "./gateway.js";
 import {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { LinkCandidate } from "@prismalens/contracts";
+import type { LinkCandidate } from "@prismalens/wire";
 import { useQuery } from "@tanstack/react-query";
 import { useLiveRefreshInterval } from "../live-refresh";
 import { client, orpc } from "../orpc-client";

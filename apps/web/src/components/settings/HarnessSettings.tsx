@@ -3,12 +3,12 @@
 
 "use client";
 
+import { ACCESS_LEVEL_LABEL, type HarnessStatus } from "@prismalens/wire";
 import {
 	ACCESS_LEVELS,
 	HARNESS_REGISTRY,
 	type HarnessId,
-} from "@prismalens/config/harness";
-import { ACCESS_LEVEL_LABEL, type HarnessStatus } from "@prismalens/contracts";
+} from "@prismalens/wire/config/harness";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";

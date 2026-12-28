@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { DEFAULT_NOTIFY_PREFS, type PendingAsk } from "@prismalens/contracts";
+import { DEFAULT_NOTIFY_PREFS, type PendingAsk } from "@prismalens/wire";
 import { NotifyChoicesView } from "@/components/settings/NotifyChoices";
 import { NeedsList } from "@/components/shell/NeedsList";
 import type { RowAskEntry } from "@/components/shell/RowAsk";

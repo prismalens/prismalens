@@ -8,15 +8,15 @@ import { readFile } from "node:fs/promises";
  */
 import { isAbsolute, join } from "node:path";
 import { branchAt } from "@prismalens/agent-host";
-import { PR_WATCH_EVERY_MS, type RunWorkspace } from "@prismalens/contracts";
-import * as clock from "../../core/clock.js";
-import { gitEnv } from "../../core/harness/git-env.js";
+import { PR_WATCH_EVERY_MS, type RunWorkspace } from "@prismalens/wire";
+import { gitEnv } from "../../agents/harness/git-env.js";
 import {
 	GIT_LS_REMOTE_TIMEOUT_MS,
 	GIT_PROBE_TIMEOUT_MS,
 	outsideRepository,
 	spawnGit,
-} from "../../core/harness/git-spawn.js";
+} from "../../agents/harness/git-spawn.js";
+import * as clock from "../../host/clock.js";
 import { baseEnv } from "./worktree-changes.js";
 
 export interface RemoteHead {

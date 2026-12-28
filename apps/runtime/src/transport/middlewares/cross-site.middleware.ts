@@ -15,7 +15,7 @@
  */
 
 import type { NextFunction, Request, Response } from "express";
-import { readCookie } from "../core/auth/device-cookie.js";
+import { readCookie } from "../../host/access/device-cookie.js";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const ALLOWED_FETCH_SITES = new Set(["same-origin", "none"]);

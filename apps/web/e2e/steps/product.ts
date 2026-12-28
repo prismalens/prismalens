@@ -3,7 +3,7 @@
 
 // Scenes use the product API.
 import { expect, type Locator, type Page, type Route } from "@playwright/test";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { OWN_ADAPTERS } from "../own-adapters";
 import type { Stack } from "../stacks";
 

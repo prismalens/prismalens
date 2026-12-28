@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AccessLevel } from "@prismalens/config/harness";
+import type { AccessLevel } from "@prismalens/wire/config/harness";
 import type { QueryKey } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import type { ScreenFacts } from "@/registry/kinds/schema";
@@ -14,7 +14,7 @@ import type {
 import type { Concurrency, RunIo } from "./admission";
 import type { MarkId } from "./marks";
 
-export { defineObject } from "@prismalens/registry";
+export { defineObject } from "@prismalens/wire/registry";
 
 /**
  * The surface and action registry (#1125): an action is declared once by id in a

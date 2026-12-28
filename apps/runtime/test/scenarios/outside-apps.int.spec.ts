@@ -3,7 +3,7 @@
 
 /** The whole app with outside apps off, as every build has it, and then on. */
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { outsidePorts } from "../../src/modules/tool-clients/outside-ports.js";
+import { outsidePorts } from "../../src/transport/tool-clients/outside-ports.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 180_000 }); // boots the whole app and starts it again (#1154)
@@ -15,7 +15,7 @@ afterAll(async () => {
 });
 
 async function service() {
-	const { OutsideAppsService } = await import("../../src/modules/tool-clients/outside-apps.service.js");
+	const { OutsideAppsService } = await import("../../src/transport/tool-clients/outside-apps.service.js");
 	const found = pl.resolve<InstanceType<typeof OutsideAppsService>>(OutsideAppsService);
 	if (!found) throw new Error("the app provides no OutsideAppsService");
 	return found;
@@ -35,7 +35,7 @@ async function answered(method: "GET" | "POST", path: string) {
 describe("outside apps in the whole app", () => {
 	it("is off by default, with no ports, setting, listener or sign-in routes; switched on, the same port answers at once, and after a restart", async () => {
 		const { accepts, acceptsOn, freePair, hold, release, send } = await import(
-			"../../src/modules/tool-clients/__fixtures__/outside-apps.js"
+			"../../src/transport/tool-clients/__fixtures__/outside-apps.js"
 		);
 
 		await pl.boot({ pauseDispatch: true });

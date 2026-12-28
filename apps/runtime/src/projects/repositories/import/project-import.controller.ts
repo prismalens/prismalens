@@ -3,8 +3,8 @@
 
 import { Controller } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
-import { projectImportContract } from "@prismalens/contracts";
-import { isHostOwner, requireHostOwner } from "../../../core/auth/host.js";
+import { projectImportContract } from "@prismalens/wire";
+import { isHostOwner, requireHostOwner } from "../../../host/access/host.js";
 import { ProjectImportService } from "./project-import.service.js";
 import { ScanBusy } from "./scan.js";
 

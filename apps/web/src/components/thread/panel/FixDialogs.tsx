@@ -9,7 +9,7 @@ import {
 	type FixPreview,
 	type FixRefusal,
 	type PrHostTerms,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { defaultModel } from "@/components/agent/agent-choice";

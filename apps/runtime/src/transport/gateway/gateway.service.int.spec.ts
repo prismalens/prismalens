@@ -10,11 +10,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	PL_TOOLS,
-} from "@prismalens/contracts/schemas";
-import { resultValue, TOOLS_CALL, TOOLS_SEARCH } from "@prismalens/integrations/harness";
+} from "@prismalens/wire/schemas";
+import { resultValue, TOOLS_CALL, TOOLS_SEARCH } from "../../integrations/harness/index.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import runThreadJob from "../../infrastructure/dispatch/thread-run.js";
-import type { RunPorts } from "../../infrastructure/dispatch/run-ports.js";
+import runThreadJob from "../../threads/dispatch/thread-run.js";
+import type { RunPorts } from "../../threads/dispatch/run-ports.js";
 import { GatewayService } from "./gateway.service.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 268 ms; 3x, rounded up to the second, at least 5 s (#1154)

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AccessLevel } from "@prismalens/config/harness";
 import type {
 	Artifact,
 	AskTime,
@@ -15,7 +14,7 @@ import type {
 	RunCredential,
 	SessionOpening,
 	StreamToolResult,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import {
 	ACCESS_LEVEL_LABEL,
 	askTime,
@@ -32,8 +31,9 @@ import {
 	systemWritten,
 	timesTurn,
 	withEditedText,
-} from "@prismalens/contracts";
-import { defineClosed } from "@prismalens/registry";
+} from "@prismalens/wire";
+import type { AccessLevel } from "@prismalens/wire/config/harness";
+import { defineClosed } from "@prismalens/wire/registry";
 import { replaceEqualDeep } from "@tanstack/react-query";
 import { stopReasons } from "@/registry/closed/stop-reason";
 import { formatClock, formatDayClock, formatElapsed } from "./format-time";

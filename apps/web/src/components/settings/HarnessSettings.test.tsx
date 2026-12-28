@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AccessLevel, HarnessId } from "@prismalens/config/harness";
-import type { HarnessStatus } from "@prismalens/contracts";
+import type { HarnessStatus } from "@prismalens/wire";
+import type { AccessLevel, HarnessId } from "@prismalens/wire/config/harness";
 import type React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";

@@ -2,14 +2,14 @@
 // Copyright 2026 Sumit Patel
 
 import { existsSync } from "node:fs";
-import { cleanHome, homeTree, type RunClass } from "@prismalens/config";
-import { isWorkflowTerminal } from "@prismalens/contracts";
-import * as clock from "../../core/clock.js";
+import { isWorkflowTerminal } from "@prismalens/wire";
 import {
 	cleanOrphanWorktrees,
 	hasRunReceipt,
 	rootOf,
-} from "../../core/harness/run-worktree.js";
+} from "../../agents/harness/run-worktree.js";
+import * as clock from "../../host/clock.js";
+import { cleanHome, homeTree, type RunClass } from "../../host/config/index.js";
 
 export const LOCATIONS_KEY = "runWorkspace.locations";
 

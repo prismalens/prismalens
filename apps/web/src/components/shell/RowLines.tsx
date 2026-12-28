@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** A sidebar row's project mark, and the wait before its card opens under a resting pointer. */
-import type { ThreadRow } from "@prismalens/contracts";
+import type { ThreadRow } from "@prismalens/wire";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { markLook } from "@/components/kit/marks";
 import { lazyPart } from "@/lib/lazy";

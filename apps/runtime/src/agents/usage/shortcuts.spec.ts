@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { readPersonSettings, readShortcuts, writeShortcuts } from "./shortcuts.js";
 
 const mockFindUnique = vi.fn();

@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import "dotenv/config";
-import { getConfig } from "@prismalens/config";
 import { defineConfig } from "prisma/config";
+import { getConfig } from "./src/host/config/index.js";
 
 // `prisma generate` reads no database: no home is opened, and getConfig() would create its secrets.
 // The command is the first bare word, so `migrate dev --name generate` still reaches the home.
@@ -14,9 +14,9 @@ const url =
 		: getConfig().PRISMALENS_DB_URL;
 
 export default defineConfig({
-	schema: "prisma/sqlite/schema",
+	schema: "../../packages/@prismalens/database/prisma/sqlite/schema",
 	migrations: {
-		path: "prisma/sqlite/schema",
+		path: "../../packages/@prismalens/database/prisma/sqlite/schema",
 	},
 	datasource: {
 		url,

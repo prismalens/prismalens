@@ -2,10 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import { Module } from "@nestjs/common";
-import { HarnessModule } from "../../core/harness/harness.module.js";
-import { PrismaModule } from "../../core/prisma/prisma.module.js";
-import { ImagesModule } from "../images/images.module.js";
-import { IntegrationsModule } from "../integrations/integrations.module.js";
+import { HarnessModule } from "../../agents/harness/harness.module.js";
+import { IntegrationsModule } from "../../integrations/api/integrations.module.js";
+import { PrismaModule } from "../../store/prisma/prisma.module.js";
+import { ImagesModule } from "../../threads/images/images.module.js";
 import { RunWorkspacesModule } from "../run-workspaces/run-workspaces.module.js";
 import { ProjectImportController } from "./import/project-import.controller.js";
 import { ProjectImportService } from "./import/project-import.service.js";

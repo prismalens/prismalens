@@ -2,19 +2,19 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable, Optional } from "@nestjs/common";
+import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import {
 	type Failure,
 	fail,
 	isFailure,
 	type ToolOutcome,
-} from "@prismalens/integrations/harness";
-import { Logger } from "@prismalens/logger";
-import * as clock from "../../core/clock.js";
-import { liveChanges } from "../../core/live/live-changes.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { fromSystem } from "../../infrastructure/dispatch/message-origin.js";
-import { ThreadTreeService } from "../thread-tree/thread-tree.service.js";
-import { TreeIo } from "../thread-tree/tree-io.service.js";
+} from "../../integrations/harness/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { liveChanges } from "../../transport/live/live-changes.js";
+import { fromSystem } from "../dispatch/message-origin.js";
+import { ThreadTreeService } from "../tree/thread-tree.service.js";
+import { TreeIo } from "../tree/tree-io.service.js";
 import type { ThreadCaller } from "./caller.js";
 import { InsideCallers } from "./inside-callers.service.js";
 import { Kept } from "./kept.js";

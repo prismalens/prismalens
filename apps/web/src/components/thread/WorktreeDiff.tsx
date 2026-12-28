@@ -2,10 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { PatchDiff, WorkerPoolContextProvider } from "@pierre/diffs/react";
-import {
-	WORKTREE_MAX_FILES,
-	type WorktreeRepoChanges,
-} from "@prismalens/contracts";
+import { WORKTREE_MAX_FILES, type WorktreeRepoChanges } from "@prismalens/wire";
 import { useMemo, useState } from "react";
 import { CODE_STYLE, POOL } from "@/components/run/EvidenceFileView";
 import { Empty, Loading, Problem } from "@/components/shared/State";

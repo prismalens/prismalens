@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import * as clock from "../../core/clock.js";
+import * as clock from "../../host/clock.js";
 
 /**
  * JobStore — the durable claim record behind the in-process dispatch loop

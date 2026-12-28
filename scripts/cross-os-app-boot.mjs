@@ -25,7 +25,7 @@
  *      resolves from a GLOBAL install on macOS-arm64 and windows-x64 is a
  *      per-platform question that a Linux container cannot answer.
  *   2. Nest's static SPA fallback (`ServeStaticModule` + the `exclude` list in
- *      `packages/api/src/app.module.ts`) is single-origin serving with no
+ *      `apps/runtime/src/bootstrap/app.module.ts`) is single-origin serving with no
  *      proxy. If that path-exclusion contract regresses, either the page 404s
  *      or the catch-all shadows `/api` — and a shadowed API looks like a
  *      working app right up until someone clicks something.
@@ -106,11 +106,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { resolveWindowsPowerShell } from "../packages/@prismalens/config/src/utils/windows-powershell.ts";
 // The Part A assertion sequence, shared with scripts/packed-smoke.sh (#551).
 // Relative to this module's own URL, so it resolves whatever the cwd is — and
 // it is why this job's sparse-checkout list carries a second entry.
-import { assertRefusalGate } from "../packages/@prismalens/engine/scripts/refusal-gate-check.mjs";
+import { assertRefusalGate } from "../apps/runtime/scripts/engine/refusal-gate-check.mjs";
+import { resolveWindowsPowerShell } from "../apps/runtime/src/host/config/utils/windows-powershell.ts";
 import { retryableFetchError } from "./lib/app-boot-retry.mjs";
 
 const WIN = process.platform === "win32";

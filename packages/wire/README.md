@@ -1,4 +1,4 @@
-# @prismalens/contracts
+# @prismalens/wire
 
 The Zod schemas, canonical thread events and oRPC route contracts the API, UI and CLI share.
 

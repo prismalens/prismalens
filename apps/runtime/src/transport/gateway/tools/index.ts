@@ -4,7 +4,7 @@
 import {
 	HarnessRegistry,
 	type HarnessTool,
-} from "@prismalens/integrations/harness";
+} from "../../../integrations/harness/index.js";
 import { type ArtifactsData, artifactTools } from "./artifacts.js";
 import { type AsksData, askTools } from "./asks.js";
 import { type AttachmentsData, attachmentTools } from "./attachments.js";

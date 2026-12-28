@@ -9,14 +9,14 @@ import type {
 	CanonicalEvent,
 	PrWatchUntil,
 	PullRequest,
-} from "@prismalens/contracts";
-import * as clock from "../../core/clock.js";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "@prismalens/wire";
+import * as clock from "../host/clock.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
 import {
 	type EventBus,
 	type RelayMessage,
 	runEventsTopic,
-} from "../../infrastructure/dispatch/event-bus.js";
+} from "./dispatch/event-bus.js";
 
 /** The agent's own wakes and PR watches write here, so they never race a live run's `seq`. */
 export const WATCHES_BRANCH = "watches";

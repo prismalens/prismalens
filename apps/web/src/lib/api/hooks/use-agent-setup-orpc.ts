@@ -4,7 +4,7 @@
 "use client";
 
 /** What loads into each agent, and the one PrismaLens set beside its own (#1180 §3.1-§3.3). */
-import type { AgentLoadoutInput, SharedSet } from "@prismalens/contracts";
+import type { AgentLoadoutInput, SharedSet } from "@prismalens/wire";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { OwnError } from "@/lib/save-errors";
 import { orpc } from "../orpc-client";

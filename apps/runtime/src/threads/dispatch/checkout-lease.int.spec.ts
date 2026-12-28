@@ -31,7 +31,7 @@ const env = await vi.hoisted(async () => {
 	return { root };
 });
 
-const { PrismaService } = await import("../../core/prisma/prisma.service.js");
+const { PrismaService } = await import("../../store/prisma/prisma.service.js");
 const lease = await import("./checkout-lease.js");
 const { canonical, folderBusy, holdConversion } = await import("./folder-lock.js");
 
@@ -40,11 +40,11 @@ const git = (cwd: string, ...args: string[]) =>
 
 function repo(name: string): string {
 	const dir = join(env.root, name);
-	mkdirSync(join(dir, "packages", "api"), { recursive: true });
+	mkdirSync(join(dir, "apps", "runtime"), { recursive: true });
 	git(dir, "init", "-q", "-b", "main");
 	git(dir, "config", "user.email", "t@example.com");
 	git(dir, "config", "user.name", "t");
-	writeFileSync(join(dir, "packages", "api", "a.txt"), "a\n");
+	writeFileSync(join(dir, "apps", "runtime", "a.txt"), "a\n");
 	git(dir, "add", ".");
 	git(dir, "commit", "-q", "-m", "first");
 	return dir;
@@ -62,7 +62,7 @@ describe("checkout leases (#1024)", () => {
 
 	beforeAll(async () => {
 		const { resolveMigrationsDir, runMigrations } = await import(
-			"@prismalens/database/migrator"
+			"../../store/migrator/index.js"
 		);
 		await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 		prisma = new PrismaService();
@@ -76,7 +76,7 @@ describe("checkout leases (#1024)", () => {
 	});
 
 	it("a nested folder resolves to its checkout's top level, as the disk names it", async () => {
-		const root = await lease.checkoutRoot(join(shop, "packages", "api"));
+		const root = await lease.checkoutRoot(join(shop, "apps", "runtime"));
 		expect(root).not.toBeNull();
 		expect(lease.sameCheckout(root as string, shop)).toBe(true);
 		expect(await lease.checkoutRoot(join(env.root, "nowhere"))).toBeNull();
@@ -84,7 +84,7 @@ describe("checkout leases (#1024)", () => {
 
 	it("a checkout git cannot read right now is unreadable, not gone; one git says is not a work tree is gone", async () => {
 		const { GitMissingError, GitSpawnError } = await import(
-			"../../core/harness/git-spawn.js"
+			"../../agents/harness/git-spawn.js"
 		);
 		const failWith = (e: Error) => lease.setCheckoutGit(async () => Promise.reject(e));
 		try {
@@ -160,7 +160,7 @@ describe("checkout leases (#1024)", () => {
 		git(dir, "add", ".");
 		git(dir, "commit", "-qm", "filter");
 		rmSync(marker, { force: true });
-		const file = join(dir, "packages", "api", "a.txt");
+		const file = join(dir, "apps", "runtime", "a.txt");
 		utimesSync(file, new Date(1), new Date(1));
 		git(dir, "status", "--porcelain");
 		expect(existsSync(marker)).toBe(true);
@@ -187,7 +187,7 @@ describe("checkout leases (#1024)", () => {
 		try {
 			const dir = repo("global-crlf");
 			writeFileSync(join(dir, "ignored.txt"), "ignored\n");
-			const file = join(dir, "packages", "api", "a.txt");
+			const file = join(dir, "apps", "runtime", "a.txt");
 			rmSync(file);
 			git(dir, "checkout", "--", "packages/api/a.txt");
 			expect(readFileSync(file, "utf8")).toBe("a\r\n");
@@ -230,7 +230,7 @@ describe("checkout leases (#1024)", () => {
 		// a.txt was committed before the filter existed; a plain add re-cleans it only when its stat looks racy.
 		git(dir, "add", "--renormalize", ".");
 		git(dir, "commit", "-qm", "filter");
-		const file = join(dir, "packages", "api", "a.txt");
+		const file = join(dir, "apps", "runtime", "a.txt");
 		utimesSync(file, new Date(1), new Date(1));
 		expect(git(dir, "status", "--porcelain")).toBe("");
 		expect(existsSync(marker)).toBe(true);
@@ -323,7 +323,7 @@ describe("checkout leases (#1024)", () => {
 		await lease.takeLease(prisma as never, shop, first.id);
 		expect(await lease.checkoutBusy(prisma as never, shop, second.id)).toBe(true);
 		expect(
-			await lease.checkoutBusy(prisma as never, join(shop, "packages", "api"), second.id),
+			await lease.checkoutBusy(prisma as never, join(shop, "apps", "runtime"), second.id),
 		).toBe(true);
 		// Its own lease never refuses it: a follow-up takes the checkout again.
 		expect(await lease.checkoutBusy(prisma as never, shop, first.id)).toBe(false);
@@ -379,7 +379,7 @@ describe("checkout leases (#1024)", () => {
 	it("two services whose projects sit in one checkout share its single lease", async () => {
 		const mono = repo("mono");
 		mkdirSync(join(mono, "services", "billing"), { recursive: true });
-		const api = await lease.checkoutRoot(join(mono, "packages", "api"));
+		const api = await lease.checkoutRoot(join(mono, "apps", "runtime"));
 		const billing = await lease.checkoutRoot(join(mono, "services", "billing"));
 		expect(api).not.toBeNull();
 		expect(api).toBe(billing);
@@ -428,7 +428,7 @@ describe("checkout leases (#1024)", () => {
 
 	it("records HEAD, the branch and counts of changes, never their names or contents", async () => {
 		const dir = repo("dirty");
-		writeFileSync(join(dir, "packages", "api", "a.txt"), "changed\n");
+		writeFileSync(join(dir, "apps", "runtime", "a.txt"), "changed\n");
 		writeFileSync(join(dir, "staged.txt"), "s\n");
 		git(dir, "add", "staged.txt");
 		writeFileSync(join(dir, "new.txt"), "n\n");
@@ -465,7 +465,7 @@ describe("checkout leases (#1024)", () => {
 		const seen: string[][] = [];
 		lease.setCheckoutGit(async (args, opts) => {
 			seen.push(args.slice(lease.NO_FSMONITOR.length));
-			const { spawnGit } = await import("../../core/harness/git-spawn.js");
+			const { spawnGit } = await import("../../agents/harness/git-spawn.js");
 			return spawnGit(args, opts);
 		});
 		try {

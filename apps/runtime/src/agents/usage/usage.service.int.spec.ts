@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { rmSync } from "node:fs";
-import type { ModelPrice } from "@prismalens/contracts";
-import type { LimitRead } from "@prismalens/engine";
+import type { ModelPrice } from "@prismalens/wire";
+import type { LimitRead } from "../engine/index.js";
 import {
 	afterAll,
 	afterEach,
@@ -29,7 +29,7 @@ const env = await vi.hoisted(async () => {
 	return { root };
 });
 
-const { PrismaService } = await import("../../core/prisma/prisma.service.js");
+const { PrismaService } = await import("../../store/prisma/prisma.service.js");
 
 type Prisma = InstanceType<typeof PrismaService>;
 let prisma: Prisma;
@@ -37,7 +37,7 @@ let usageService: UsageService;
 
 beforeAll(async () => {
 	const { resolveMigrationsDir, runMigrations } = await import(
-		"@prismalens/database/migrator"
+		"../../store/migrator/index.js"
 	);
 	await runMigrations({
 		migrationsDir: resolveMigrationsDir(),
@@ -530,7 +530,7 @@ describe("UsageService", () => {
 			};
 			const svcWithHarness = new UsageService(
 				prisma,
-				mockHarness as unknown as InstanceType<typeof import("../../core/harness/harness.service.js").HarnessService>,
+				mockHarness as unknown as InstanceType<typeof import("../harness/harness.service.js").HarnessService>,
 			);
 
 			const thread = await prisma.thread.create({

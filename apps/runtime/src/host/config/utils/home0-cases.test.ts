@@ -6,12 +6,12 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { homeRootCases } from "../../../../../scripts/install/home-roots.mjs";
+import { homeRootCases } from "../../../../../../scripts/install/home-roots.mjs";
 import { homePaths } from "../index.js";
 
 const HOME_ROOTS_JSON = resolve(
 	dirname(fileURLToPath(import.meta.url)),
-	"../../../../../scripts/install/home-roots.json",
+	"../../../../../../scripts/install/home-roots.json",
 );
 
 const scratch = mkdtempSync(join(tmpdir(), "pl-home0-cases-"));

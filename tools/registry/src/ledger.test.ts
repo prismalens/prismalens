@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { appendLedger, ledgerDiff, ledgerProblems, parseLedger } from "./ledger.ts";
-import type { ManifestEntry } from "./manifest.ts";
+import type { ManifestEntry } from "../../../packages/wire/src/registry/manifest.ts";
 
 const entry = (id: string, stored: unknown[], aliases: string[] = []): ManifestEntry => ({
 	id,

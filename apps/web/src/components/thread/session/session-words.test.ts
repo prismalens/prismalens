@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadSession } from "@prismalens/contracts";
+import type { ThreadSession } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import {
 	cacheWord,

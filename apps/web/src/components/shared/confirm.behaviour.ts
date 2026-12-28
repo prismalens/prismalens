@@ -10,7 +10,7 @@ export const confirm = define.behaviour({
 		"One question before work is lost, an agent stops or safety drops; what can be undone runs at once with Undo",
 	owner: { module: "src/components/shared/Confirm.tsx", export: "Confirm" },
 	standard: [
-		"packages/frontend/design/GUIDELINES.md",
+		"apps/web/design/GUIDELINES.md",
 		"https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/",
 	],
 	rows: [

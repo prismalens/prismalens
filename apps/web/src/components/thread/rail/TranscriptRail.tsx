@@ -5,7 +5,7 @@ import {
 	type IndexEntry,
 	parseEventKey,
 	type RailMark,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { useMemo } from "react";
 import { markLook } from "@/components/kit/marks";

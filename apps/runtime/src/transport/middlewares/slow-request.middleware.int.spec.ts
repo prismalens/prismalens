@@ -8,10 +8,10 @@ import {
 } from "node:http";
 import type { AddressInfo } from "node:net";
 import { performance } from "node:perf_hooks";
-import { observeSqliteCalls, prisma } from "@prismalens/database";
+import { observeSqliteCalls, prisma } from "../../store/index.js";
 import express, { type ErrorRequestHandler, type RequestHandler } from "express";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import * as clock from "../core/clock.js";
+import * as clock from "../../host/clock.js";
 import {
 	createSlowDiagnostics,
 	createSlowRequestMiddleware,

@@ -5,12 +5,12 @@ import { randomUUID } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { HARNESS_IDS } from "@prismalens/config/harness";
+import { HARNESS_IDS } from "@prismalens/wire/config/harness";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { installFakeAgent } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import type { HarnessService } from "../../src/core/harness/harness.service.js";
-import type { ReferencesService } from "../../src/modules/references/references.service.js";
-import type { ThreadsService } from "../../src/modules/threads/threads.service.js";
+import type { HarnessService } from "../../src/agents/harness/harness.service.js";
+import type { ReferencesService } from "../../src/threads/references/references.service.js";
+import type { ThreadsService } from "../../src/threads/threads.service.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -28,9 +28,9 @@ async function service<T>(load: () => Promise<Record<string, unknown>>, name: st
 	if (!found) throw new Error(`${name} is not provided`);
 	return found;
 }
-const harnessService = () => service<HarnessService>(() => import("../../src/core/harness/harness.service.js"), "HarnessService");
-const threadsService = () => service<ThreadsService>(() => import("../../src/modules/threads/threads.service.js"), "ThreadsService");
-const referencesService = () => service<ReferencesService>(() => import("../../src/modules/references/references.service.js"), "ReferencesService");
+const harnessService = () => service<HarnessService>(() => import("../../src/agents/harness/harness.service.js"), "HarnessService");
+const threadsService = () => service<ThreadsService>(() => import("../../src/threads/threads.service.js"), "ThreadsService");
+const referencesService = () => service<ReferencesService>(() => import("../../src/threads/references/references.service.js"), "ReferencesService");
 
 /** A fake OpenCode whose every ACP launch is logged to `spawns.log` and held while `gate` exists. */
 function gatedAgent(name: string, version: string) {
@@ -39,7 +39,7 @@ function gatedAgent(name: string, version: string) {
 	const [path] = installFakeAgent(bin, { binaries: ["opencode"], version });
 	const binaryPath = process.platform === "win32" ? `${path}.cmd` : (path as string);
 	const counter = join(bin, "count-acp-spawns.mjs");
-	copyFileSync(new URL("../../src/core/harness/__fixtures__/count-acp-spawns.mjs", import.meta.url), counter);
+	copyFileSync(new URL("../../src/agents/harness/__fixtures__/count-acp-spawns.mjs", import.meta.url), counter);
 	const script = readFileSync(binaryPath, "utf8");
 	const entry = `"${process.execPath}" `;
 	if (!script.includes(entry)) throw new Error("Fake OpenCode entry point is missing");
@@ -148,7 +148,7 @@ it("ThreadsService.start with an already aborted signal never probes or writes",
 it("ThreadsService.start aborted inside the transaction after the job is enqueued rejects with the abort reason and writes nothing", async () => {
 	const agent = await heldProbe("abort-after-enqueue", "1.19.6");
 	agent.release();
-	const { DispatchService } = await import("../../src/infrastructure/dispatch/dispatch.service.js");
+	const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
 	const dispatch = pl.resolve<InstanceType<typeof DispatchService>>(DispatchService);
 	if (!dispatch) throw new Error("DispatchService is not provided");
 	const threads = await threadsService();

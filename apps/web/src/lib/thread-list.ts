@@ -6,11 +6,7 @@
  * what needs you first, and Settled at the foot. Threads an agent started are ordinary rows.
  * Pure, so the order has tests.
  */
-import type {
-	ThreadRow,
-	ThreadStatusInfo,
-	ThreadUnit,
-} from "@prismalens/contracts";
+import type { ThreadRow, ThreadStatusInfo, ThreadUnit } from "@prismalens/wire";
 import { isAskStatus, needsYouNow, statusOf } from "@/lib/thread-status";
 
 export interface ListNode {

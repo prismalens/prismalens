@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent } from "@prismalens/contracts";
+import type { CanonicalEvent } from "@prismalens/wire";
 import { Shrink } from "lucide-react";
 import { CompactionNode } from "@/components/thread/session/SessionNodes";
 import { useCompactSession } from "@/lib/api/hooks/use-session-orpc";

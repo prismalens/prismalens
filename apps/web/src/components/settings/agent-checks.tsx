@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { RUNTIME_HOST_ONLY } from "@prismalens/wire";
 /**
  * How Settings shows an agent's health check (#1180 §1.4, §2 R1): when the kept check ran,
  * a newer failed try, Check all, and the note on a Check that runs un-isolated.
  */
-import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
-import { RUNTIME_HOST_ONLY } from "@prismalens/contracts";
-import type { HarnessStatus } from "@prismalens/contracts/schemas";
+import {
+	HARNESS_REGISTRY,
+	type HarnessId,
+} from "@prismalens/wire/config/harness";
+import type { HarnessStatus } from "@prismalens/wire/schemas";
 import { runAction, settingOf } from "@/components/kit/registry";
 import { Surface } from "@/components/kit/Surface";
 import { Time } from "@/components/kit/Time";

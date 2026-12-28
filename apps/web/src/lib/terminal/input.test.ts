@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { TerminalClientFrameSchema } from "@prismalens/contracts";
+import { TerminalClientFrameSchema } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import { chunkTerminalInput } from "./input";
 

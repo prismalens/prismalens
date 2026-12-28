@@ -3,12 +3,12 @@
 
 /** Auto-settle never ends a thread that has outstanding work (#1334). */
 import { randomUUID } from "node:crypto";
-import { DEFAULT_SETTLE_AFTER_DAYS, defaultSpec } from "@prismalens/contracts";
+import { DEFAULT_SETTLE_AFTER_DAYS, defaultSpec } from "@prismalens/wire";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
-import { runDirFor } from "../../infrastructure/dispatch/thread-run.js";
-import { CronService } from "../cron/cron.service.js";
-import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
+import { eventually, ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
+import { runDirFor } from "./dispatch/thread-run.js";
+import { CronService } from "../automation/cron/cron.service.js";
+import { SessionLifecycleService } from "../automation/wakes/session-lifecycle.service.js";
 import { PrSubscriptionsService } from "./pr-subscriptions/pr-subscriptions.service.js";
 import { PullRequestsService } from "./pull-requests.service.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";

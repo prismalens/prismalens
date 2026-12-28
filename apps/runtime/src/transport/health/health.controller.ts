@@ -3,15 +3,15 @@
 
 import { Controller, Get, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { EnvironmentVariables } from "@prismalens/config";
-import { Public } from "../../core/auth/public.decorator.js";
-import * as clock from "../../core/clock.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { Public } from "../../host/access/public.decorator.js";
+import * as clock from "../../host/clock.js";
+import { EnvironmentVariables } from "../../host/config/index.js";
 import {
 	type TelemetryChoiceState,
 	TelemetryService,
-} from "../../core/telemetry/telemetry.service.js";
+} from "../../host/telemetry/telemetry.service.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 
 interface HealthResponse {
 	status: "ok" | "degraded" | "error";

@@ -809,14 +809,14 @@ test("the packages' unit tests are skipped only when the plan's `packages` is fa
 	// Any other value reaches the gated turbo run, its last line.
 	assert.equal(
 		step.run.trim().split("\n").at(-1),
-		"node scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter='!@prismalens/api' $AFFECTED",
+		"node scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter='!prismalens' $AFFECTED",
 	);
 	assert.match(step.run, /^if \[ "\$PACKAGES" = "false" \]; then/);
 });
 
 test("the api's shard is skipped only when the plan's `api` is false; any other value runs its selection into its own blob", () => {
 	const dir = mkdtempSync(join(tmpdir(), "pl-shard-"));
-	mkdirSync(join(dir, "packages", "api"), { recursive: true });
+	mkdirSync(join(dir, "apps", "runtime"), { recursive: true });
 	const step = ciStep("test", "Test the api's shard");
 	const replay = "test/scenarios/limits-replay.int.spec.ts";
 	const off = runWithPnpm(step, { API: "false", PART: "api", SELECT: "" }, dir);
@@ -834,7 +834,7 @@ test("the api's shard is skipped only when the plan's `api` is false; any other 
 		assert.deepEqual(
 			calls,
 			[
-				"turbo run build --filter=@prismalens/api...",
+				"turbo run build --filter=prismalens...",
 				`exec vitest run --coverage ${replay} --outputFile.blob=.vitest/blob/api-replay.json --reporter=default --reporter=blob --reporter=../../scripts/lib/timeout-budget-reporter.mjs`,
 			],
 			api,
@@ -874,7 +874,7 @@ function draftRepo() {
 		);
 		assert.equal(r.status, 0, r.stderr);
 	};
-	const e2e = join(repo, "packages", "frontend", "e2e");
+	const e2e = join(repo, "apps", "web", "e2e");
 	mkdirSync(join(e2e, "journeys"), { recursive: true });
 	git("init", "-q");
 	for (const f of [
@@ -3106,11 +3106,11 @@ test("the native build follows the tagged artifact list and requires signing for
 	const run = (files, key) => {
 		const box = ghSandbox("exit 1");
 		mkdirSync(join(box.dir, "scripts"));
-		mkdirSync(join(box.dir, "packages", "desktop", "scripts"), {
+		mkdirSync(join(box.dir, "apps", "desktop", "scripts"), {
 			recursive: true,
 		});
 		writeFileSync(
-			join(box.dir, "packages", "desktop", "package.json"),
+			join(box.dir, "apps", "desktop", "package.json"),
 			'{"version":"0.5.11"}',
 		);
 		writeFileSync(
@@ -3118,7 +3118,7 @@ test("the native build follows the tagged artifact list and requires signing for
 			"console.log(process.env.TEST_DESKTOP_FILES);",
 		);
 		writeFileSync(
-			join(box.dir, "packages", "desktop", "scripts", "build-app.mjs"),
+			join(box.dir, "apps", "desktop", "scripts", "build-app.mjs"),
 			'import { appendFileSync, mkdirSync } from "node:fs"; mkdirSync("native", { recursive: true }); appendFileSync("builds", process.argv[2] + "\\n");',
 		);
 		const root = box.dir.replaceAll("\\", "/");
@@ -3392,7 +3392,7 @@ test("the desktop build checks out the dispatching commit's budgets and stock-Li
 				...tools.with,
 				"sparse-checkout": [
 					"scripts/artifact-budgets.json",
-					"packages/desktop/scripts/smoke-stock-linux.sh",
+					"apps/desktop/scripts/smoke-stock-linux.sh",
 				],
 			},
 		},
@@ -3456,7 +3456,7 @@ test("the desktop gate takes its four numbers from the .release-tools budgets, n
 	};
 	budgets("scripts/artifact-budgets.json", 1, 2, 3, 4);
 	budgets(TOOLS_BUDGETS, 11, 22, 33, 44);
-	const gate = "packages/desktop/scripts/check-release-paths.mjs";
+	const gate = "apps/desktop/scripts/check-release-paths.mjs";
 	mkdirSync(dirname(join(box, gate)), { recursive: true });
 	writeFileSync(
 		join(box, gate),
@@ -3568,16 +3568,16 @@ function factsStep(verifiedAt) {
 		writeFileSync(join(box, path), text);
 	};
 	put(
-		"packages/@prismalens/providers/src/agent/opencode/pin.json",
+		"packages/wire/src/providers/agent/opencode/pin.json",
 		JSON.stringify({
 			cli: { package: "opencode-ai", version: "0.72.1", channel: "npm" },
 		}),
 	);
 	put(
-		"packages/@prismalens/agent-adapters/package.json",
+		"packages/agent-adapters/package.json",
 		JSON.stringify({ devDependencies: {} }),
 	);
-	// Only the stub `pnpm --filter "@prismalens/config..." build` puts the registry in dist.
+	// Only the stub `pnpm turbo run build --filter=prismalens...` puts the registry in dist.
 	put(
 		"fixture/harness.js",
 		`export const HARNESS_REGISTRY = { opencode: { id: "opencode", channel: { npm: "opencode-ai" }, facts: { rewindVia: { value: "replay", via: "source", verifiedAt: { cli: ${JSON.stringify(verifiedAt)}, adapter: null }, where: "acpRpcDispatcher.ts initialize" } } } };
@@ -3590,9 +3590,9 @@ export const staleFacts = (facts, at) => Object.entries(facts).filter(([, f]) =>
 		join(bin, "pnpm"),
 		[
 			"#!/usr/bin/env bash",
-			'[ "$*" = "--filter @prismalens/config... build" ] || { echo "unexpected: pnpm $*" >&2; exit 2; }',
-			"mkdir -p packages/@prismalens/config/dist/providers",
-			"cp fixture/harness.js packages/@prismalens/config/dist/providers/harness.js",
+			'[ "$*" = "turbo run build --filter=prismalens..." ] || { echo "unexpected: pnpm $*" >&2; exit 2; }',
+			"mkdir -p packages/wire/dist/config/providers",
+			"cp fixture/harness.js packages/wire/dist/config/providers/harness.js",
 			"",
 		].join("\n"),
 	);
@@ -4432,10 +4432,7 @@ test("launcher packs rehearsal drafts only in the rehearsal tag arm", () => {
 
 test("stock Ubuntu requires an AppImage only when the tagged desktop contract lists one", () => {
 	const source = readFileSync(
-		new URL(
-			"../packages/desktop/scripts/smoke-stock-linux.sh",
-			import.meta.url,
-		),
+		new URL("../apps/desktop/scripts/smoke-stock-linux.sh", import.meta.url),
 		"utf8",
 	);
 	// Exercise the launch logic without changing the host's AppArmor settings.
@@ -4465,7 +4462,7 @@ ${launch}
 test("the desktop build smokes the native installer on stock Ubuntu before anything relaxes its protections, and Windows and macOS keep smoke-native.mjs", () => {
 	const wf = workflow("build-desktop-app.yml");
 	const { steps } = wf.jobs.build;
-	const script = "packages/desktop/scripts/smoke-stock-linux.sh";
+	const script = "apps/desktop/scripts/smoke-stock-linux.sh";
 	const stock = steps.filter((entry) =>
 		String(entry.run ?? "").includes(script),
 	);
@@ -4534,7 +4531,7 @@ test("the desktop build smokes the native installer on stock Ubuntu before anyth
 	assert.deepEqual(
 		systems.map((os) => calls(native, os)),
 		systems.map((os) => [
-			`node|packages/desktop/scripts/smoke-native.mjs|/work/native/the installer|/work/desktop-native-${os}.png|`,
+			`node|apps/desktop/scripts/smoke-native.mjs|/work/native/the installer|/work/desktop-native-${os}.png|`,
 		]),
 	);
 });

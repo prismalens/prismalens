@@ -16,10 +16,10 @@ import {
 	pathOf,
 	programOnPath,
 } from "@prismalens/agent-host/path-lookup";
-import { homeTree } from "@prismalens/config";
-import { rmSync } from "@prismalens/config/held-files";
-import { copyIndexSync } from "../../core/harness/copy-index.js";
-import { gitEnv } from "../../core/harness/git-env.js";
+import { copyIndexSync } from "../../agents/harness/copy-index.js";
+import { gitEnv } from "../../agents/harness/git-env.js";
+import { rmSync } from "../../host/config/held-files.js";
+import { homeTree } from "../../host/config/index.js";
 
 /** Each read; the API's one thread never waits on git, and a hung git is killed here. */
 export const STATUS_GIT_TIMEOUT_MS = 10_000;

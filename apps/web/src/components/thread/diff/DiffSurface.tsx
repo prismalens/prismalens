@@ -5,7 +5,7 @@ import type {
 	DiffScope,
 	RunWorkspace,
 	WorktreeRepoChanges,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { useQueryClient } from "@tanstack/react-query";
 import {
 	ChevronDown,

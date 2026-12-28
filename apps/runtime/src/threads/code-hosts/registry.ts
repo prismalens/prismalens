@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { PrHost } from "@prismalens/contracts";
+import type { PrHost } from "@prismalens/wire";
 import type { CodeHostAdapter, CodeHostKind } from "./adapter.js";
 import { bitbucket } from "./bitbucket.js";
 import { github } from "./github.js";

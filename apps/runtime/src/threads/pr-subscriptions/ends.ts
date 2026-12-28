@@ -7,10 +7,10 @@
  * the guard, the cap and `once` deliver it (D7). A bundled delivery left with no member is
  * cut from its wake on the next tick (D18).
  */
-import { PR_SUB_END_WORDS, type PrSubEndReason } from "@prismalens/contracts";
-import type { Prisma } from "@prismalens/database";
-import * as clock from "../../../core/clock.js";
-import type { PrismaService } from "../../../core/prisma/prisma.service.js";
+import { PR_SUB_END_WORDS, type PrSubEndReason } from "@prismalens/wire";
+import * as clock from "../../host/clock.js";
+import type { Prisma } from "../../store/index.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 
 export const LIVE_SUB_STATES = ["active", "disconnected"] as const;
 /** Deliveries a withdrawal still reaches: not yet received. */

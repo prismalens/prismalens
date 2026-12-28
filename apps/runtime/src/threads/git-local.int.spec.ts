@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, st
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {GitCredential} from "../../core/harness/git-credential.js";
+import {GitCredential} from "../agents/harness/git-credential.js";
 import {pushHead} from "./git-host-write.js";
 import { commitFiles, createBranch, gitPreview } from "./git-local.js";
 

@@ -9,7 +9,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { LAUNCHER_STOP_MESSAGE } from "@prismalens/config";
+import { LAUNCHER_STOP_MESSAGE } from "prismalens/host/config";
 import type { BackendSpawn } from "./supervisor.js";
 
 /**

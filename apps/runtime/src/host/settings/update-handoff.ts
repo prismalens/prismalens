@@ -22,6 +22,14 @@ import { basename, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { killProcessTree } from "@prismalens/agent-host";
 import { spawnProgram } from "@prismalens/agent-host/spawn";
+import { Agent, fetch } from "undici";
+import {
+	completePendingRestore,
+	stageRestore,
+} from "../../store/migrator/index.js";
+import { isProcessAlive } from "../../threads/dispatch/process-signals.js";
+import * as clock from "../clock.js";
+import { renameSync } from "../config/held-files.js";
 import {
 	acquireWorkspaceLock,
 	BACKUPS_DIR,
@@ -38,15 +46,7 @@ import {
 	stopTask,
 	UPDATE_PATHS,
 	WorkspaceLockedError,
-} from "@prismalens/config";
-import { renameSync } from "@prismalens/config/held-files";
-import {
-	completePendingRestore,
-	stageRestore,
-} from "@prismalens/database/migrator";
-import { Agent, fetch } from "undici";
-import { isProcessAlive } from "../../infrastructure/dispatch/process-signals.js";
-import * as clock from "../clock.js";
+} from "../config/index.js";
 
 export const RESULT_FILE = UPDATE_PATHS.result;
 

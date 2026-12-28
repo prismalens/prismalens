@@ -33,15 +33,15 @@ import {
 	spawnProgram,
 	versionOf,
 } from "@prismalens/agent-host";
-import { homeTree } from "@prismalens/config";
 import {
 	HARNESS_REGISTRY,
 	type HarnessDescriptor,
 	type HarnessId,
 	NO_MODE_KEY,
-} from "@prismalens/config/harness";
-import type { HarnessLaunch } from "@prismalens/config/harness-selection";
-import { rmSync } from "@prismalens/config/held-files";
+} from "@prismalens/wire/config/harness";
+import type { HarnessLaunch } from "../../../host/config/harness-selection.js";
+import { rmSync } from "../../../host/config/held-files.js";
+import { homeTree } from "../../../host/config/index.js";
 import * as clock from "../clock.js";
 import {
 	type AcpOfferedEffort,

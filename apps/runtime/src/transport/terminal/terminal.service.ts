@@ -5,11 +5,11 @@ import { stat } from "node:fs/promises";
 import type { Server } from "node:http";
 import { join } from "node:path";
 import { Injectable, type OnApplicationShutdown } from "@nestjs/common";
-import { getOrCreateAuthSecret } from "@prismalens/config";
-import { RunWorkspaceSchema } from "@prismalens/contracts";
+import { RunWorkspaceSchema } from "@prismalens/wire";
 import type { Request } from "express";
-import { OperatorResolver } from "../../core/auth/operator.resolver.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { OperatorResolver } from "../../host/access/operator.resolver.js";
+import { getOrCreateAuthSecret } from "../../host/config/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	defaultShell,
 	loadPtyFactory,

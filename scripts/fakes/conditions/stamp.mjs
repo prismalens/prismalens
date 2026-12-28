@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import {
 	machine,
 	writeStamp as writeRegistryStamp,
-} from "../../../packages/@prismalens/registry/src/ui/stamp.ts";
+} from "../../../tools/registry/src/ui/stamp.ts";
 import { stateDir } from "./lib.mjs";
 
 export const REPO_ROOT = resolve(
@@ -48,9 +48,9 @@ export function conditionEntry(condition) {
 	const out = execFileSync(
 		process.execPath,
 		[
-			"packages/@prismalens/registry/src/cli.ts",
+			"tools/registry/src/cli.ts",
 			"--config",
-			"packages/frontend/registry.config.json",
+			"apps/web/registry.config.json",
 			"profile",
 			condition,
 			"--json",

@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 import { ORPCError } from "@orpc/client";
-import type { About } from "@prismalens/contracts";
+import type { About } from "@prismalens/wire";
 import {
 	QueryClient,
 	QueryClientProvider,

@@ -11,7 +11,7 @@
  * SCOPE — what these race tests do NOT cover (#385):
  * They exercise TokenRefresher only, which is the path that already takes the
  * per-connection lock. There is a SECOND refresh path — OAuthService.refreshToken
- * in packages/api, reachable over HTTP via oauth.controller.ts — that takes no
+ * in apps/runtime, reachable over HTTP via oauth.controller.ts — that takes no
  * lock at all. Run concurrently with the cron it replays the refresh token, and
  * providers implementing refresh-token reuse detection revoke the whole token
  * family. A green run here is NOT evidence that the cross-path race is safe.

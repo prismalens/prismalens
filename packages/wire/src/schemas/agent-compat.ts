@@ -4,4 +4,4 @@
 export {
 	type AgentCompat,
 	AgentCompatSchema,
-} from "@prismalens/config/agent-compat";
+} from "../config/agent-compat.js";

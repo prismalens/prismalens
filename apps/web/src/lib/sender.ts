@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { authorOf, originOf, type SaidMessage } from "@prismalens/contracts";
+import { authorOf, originOf, type SaidMessage } from "@prismalens/wire";
 import { markLook } from "@/components/kit/marks";
 
 /** Who sent a message, as a row says it: "You", a thread or job by name, or PrismaLens. */

@@ -20,7 +20,7 @@ import {
 import { tmpdir } from "node:os";
 import { unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { REWIND_PATHS_MAX, type RunWorkspace } from "@prismalens/contracts";
+import { REWIND_PATHS_MAX, type RunWorkspace } from "@prismalens/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	openStore,

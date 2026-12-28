@@ -12,15 +12,8 @@
 				"@prisma/adapter-better-sqlite3",
 				"@prismalens/agent-adapters",
 				"@prismalens/agent-host",
-				"@prismalens/api",
-				"@prismalens/auth",
-				"@prismalens/config",
-				"@prismalens/contracts",
 				"@prismalens/database",
-				"@prismalens/engine",
-				"@prismalens/integrations",
-				"@prismalens/logger",
-				"@prismalens/providers"
+				"@prismalens/wire"
 			],
 			"license": "Apache-2.0",
 			"dependencies": {
@@ -47,15 +40,8 @@
 				"@prisma/driver-adapter-utils": "7.10.1",
 				"@prismalens/agent-adapters": "0.0.2",
 				"@prismalens/agent-host": "0.0.2",
-				"@prismalens/api": "0.0.1",
-				"@prismalens/auth": "0.0.1",
-				"@prismalens/config": "0.3.0",
-				"@prismalens/contracts": "0.1.1",
 				"@prismalens/database": "0.0.1",
-				"@prismalens/engine": "0.2.1",
-				"@prismalens/integrations": "0.0.1",
-				"@prismalens/logger": "0.0.1",
-				"@prismalens/providers": "0.0.1",
+				"@prismalens/wire": "0.1.1",
 				"async-mutex": "0.5.0",
 				"better-sqlite3": "13.0.3",
 				"citty": "^0.2.2",
@@ -1019,38 +1005,6 @@
 				"node": ">=22.13.0"
 			}
 		},
-		"node_modules/@prismalens/api": {
-			"version": "0.0.1",
-			"inBundle": true,
-			"license": "Apache-2.0",
-			"engines": {
-				"node": ">=24.0.0"
-			}
-		},
-		"node_modules/@prismalens/auth": {
-			"version": "0.0.1",
-			"inBundle": true,
-			"license": "Apache-2.0",
-			"engines": {
-				"node": ">=24.0.0"
-			}
-		},
-		"node_modules/@prismalens/config": {
-			"version": "0.3.0",
-			"inBundle": true,
-			"license": "Apache-2.0",
-			"engines": {
-				"node": ">=24"
-			}
-		},
-		"node_modules/@prismalens/contracts": {
-			"version": "0.1.1",
-			"inBundle": true,
-			"license": "Apache-2.0",
-			"engines": {
-				"node": ">=24"
-			}
-		},
 		"node_modules/@prismalens/database": {
 			"version": "0.0.1",
 			"inBundle": true,
@@ -1059,36 +1013,12 @@
 				"node": ">=24.0.0"
 			}
 		},
-		"node_modules/@prismalens/engine": {
-			"version": "0.2.1",
+		"node_modules/@prismalens/wire": {
+			"version": "0.1.1",
 			"inBundle": true,
 			"license": "Apache-2.0",
 			"engines": {
 				"node": ">=24"
-			}
-		},
-		"node_modules/@prismalens/integrations": {
-			"version": "0.0.1",
-			"inBundle": true,
-			"license": "Apache-2.0",
-			"engines": {
-				"node": ">=24.0.0"
-			}
-		},
-		"node_modules/@prismalens/logger": {
-			"version": "0.0.1",
-			"inBundle": true,
-			"license": "Apache-2.0",
-			"engines": {
-				"node": ">=24.0.0"
-			}
-		},
-		"node_modules/@prismalens/providers": {
-			"version": "0.0.1",
-			"inBundle": true,
-			"license": "Apache-2.0",
-			"engines": {
-				"node": ">=24.0.0"
 			}
 		},
 		"node_modules/@sigstore/bundle": {

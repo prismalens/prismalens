@@ -3,12 +3,12 @@
 
 import { Controller, UseGuards } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
-import { ACCESS_SCOPE } from "@prismalens/auth";
-import { browserContract } from "@prismalens/contracts";
+import { browserContract } from "@prismalens/wire";
 import type { Request } from "express";
-import { OperatorResolver } from "../../core/auth/operator.resolver.js";
-import { isOwner, requireOwner } from "../../core/auth/owner.js";
-import * as clock from "../../core/clock.js";
+import { OperatorResolver } from "../access/operator.resolver.js";
+import { isOwner, requireOwner } from "../access/owner.js";
+import { ACCESS_SCOPE } from "../auth/index.js";
+import * as clock from "../clock.js";
 import { BrowserError, BrowserHostService } from "./browser-host.service.js";
 import { BrowserThrottleGuard } from "./browser-throttle.guard.js";
 

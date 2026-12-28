@@ -1,10 +1,10 @@
 {
 	"collect": "module",
 	"barrelBy": "family",
-	"src": "src",
-	"kinds": "src/kinds",
-	"out": "src",
-	"workspace": "../../../registry.workspace.json",
+	"src": "src/providers",
+	"kinds": "src/providers/kinds",
+	"out": "src/providers",
+	"workspace": "../../registry.workspace.json",
 	"ledger": {
 		"file": "stored-ids.tsv",
 		"kind": "provider",
@@ -18,9 +18,10 @@
 		]
 	},
 	"label": "registry-approved",
+	"movedFrom": "packages/@prismalens/providers",
 	"protected": [
-		"packages/@prismalens/providers/src/kinds/",
-		"packages/@prismalens/providers/registry.config.json",
-		"packages/@prismalens/providers/stored-ids.tsv"
+		"packages/wire/src/providers/kinds/",
+		"packages/wire/registry.config.json",
+		"packages/wire/stored-ids.tsv"
 	]
 }

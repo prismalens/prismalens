@@ -2,13 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 /** What loads and the PrismaLens set (#1180 §3.1, §3.3) over a temp SQLite database and scratch agent homes. */
-import { runFileAgent } from "../../../../@prismalens/agent-host/src/__fixtures__/run-file-agent.js";
+import { runFileAgent } from "../../../../../packages/agent-host/src/__fixtures__/run-file-agent.js";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Logger } from "@nestjs/common";
 import { GATEWAY_RUN_FILE } from "@prismalens/agent-host";
-import { mcpSourceHash, prepareRunEnv, readMcpSource } from "@prismalens/engine";
+import { mcpSourceHash, prepareRunEnv, readMcpSource } from "../engine/index.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const env = await vi.hoisted(async () => {
@@ -24,23 +24,23 @@ const env = await vi.hoisted(async () => {
 
 // What Codex's own CLI says it loads; no CLI runs in this suite, so each test sets it.
 const codexSaid = vi.hoisted(() => ({ items: null as unknown[] | null }));
-vi.mock("@prismalens/engine", async (load) => ({
-	...(await load<typeof import("@prismalens/engine")>()),
+vi.mock("../engine/index.js", async (load) => ({
+	...(await load<typeof import("../engine/index.js")>()),
 	readAgentLoadout: async (id: string) => (id === "codex" ? codexSaid.items : null),
 }));
 
-vi.mock("@prismalens/config/harness", async (load) => {
-	const actual = await load<typeof import("@prismalens/config/harness")>();
-	const { runFileAgent } = await import("../../../../@prismalens/agent-host/src/__fixtures__/run-file-agent.js");
+vi.mock("@prismalens/wire/config/harness", async (load) => {
+	const actual = await load<typeof import("@prismalens/wire/config/harness")>();
+	const { runFileAgent } = await import("../../../../../packages/agent-host/src/__fixtures__/run-file-agent.js");
 	return {
 		...actual,
 		HARNESS_REGISTRY: { ...actual.HARNESS_REGISTRY, [runFileAgent.id]: runFileAgent },
 	};
 });
 
-const { PrismaService } = await import("../prisma/prisma.service.js");
+const { PrismaService } = await import("../../store/prisma/prisma.service.js");
 const { CredentialsService } = await import(
-	"../../modules/integrations/crypto/credentials.service.js"
+	"../../integrations/api/crypto/credentials.service.js"
 );
 const { AgentSetupService, AgentSetupError, SHARED_SERVERS_KEY, SHARED_SET_KEY } = await import(
 	"./agent-setup.service.js"
@@ -67,7 +67,7 @@ const claudeJson = join(home, ".claude.json");
 
 beforeAll(async () => {
 	const { resolveMigrationsDir, runMigrations } = await import(
-		"@prismalens/database/migrator"
+		"../../store/migrator/index.js"
 	);
 	await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 	prisma = new PrismaService();

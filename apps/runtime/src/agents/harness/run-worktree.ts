@@ -28,9 +28,6 @@ import {
 	type WorkspacePolicy,
 	workspaceInfo,
 } from "@prismalens/agent-host";
-import { homeTree } from "@prismalens/config";
-import { agentCommand } from "@prismalens/config/harness";
-import { rmSync } from "@prismalens/config/held-files";
 import {
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
 	type RunWorkspace,
@@ -38,10 +35,13 @@ import {
 	type RunWorkspaceSettings,
 	resolveRunWorkspaceSettings,
 	type WorkspaceRemoval,
-} from "@prismalens/contracts";
-import { HANDOFF_TRANSCRIPT_PATH } from "@prismalens/engine";
-import { folderBytes } from "../../modules/run-workspaces/disk-usage.js";
-import * as clock from "../clock.js";
+} from "@prismalens/wire";
+import { agentCommand } from "@prismalens/wire/config/harness";
+import * as clock from "../../host/clock.js";
+import { rmSync } from "../../host/config/held-files.js";
+import { homeTree } from "../../host/config/index.js";
+import { folderBytes } from "../../projects/run-workspaces/disk-usage.js";
+import { HANDOFF_TRANSCRIPT_PATH } from "../engine/index.js";
 
 const logger = new Logger("RunWorktree");
 

@@ -11,8 +11,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { icacls, windowsUser } from "@prismalens/config";
-import { rmdirSync, rmSync } from "@prismalens/config/held-files";
+import { icacls, windowsUser } from "prismalens/host/config";
+import { rmdirSync, rmSync } from "prismalens/host/config/held-files";
 
 // Chromium grants lpacContentNetworkService access in content/browser/network_sandbox.cc (#1520).
 const NETWORK_SERVICE =

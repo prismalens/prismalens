@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { runnableCommand } from "@prismalens/contracts";
+import { runnableCommand } from "@prismalens/wire";
 import { SquareTerminal } from "lucide-react";
 import { createContext, useContext } from "react";
 import { Hint } from "@/components/shared/Hint";

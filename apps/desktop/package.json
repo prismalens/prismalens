@@ -24,25 +24,31 @@
 		"dist:native": "node scripts/build-app.mjs native"
 	},
 	"dependencies": {
-		"@prismalens/auth": "workspace:*",
-		"@prismalens/config": "workspace:*",
+		"@prismalens/agent-adapters": "workspace:*",
+		"@prismalens/agent-host": "workspace:*",
+		"@prismalens/wire": "workspace:*",
 		"builder-util-runtime": "10.0.0-alpha.16",
 		"electron-context-menu": "5.1.0",
 		"electron-updater": "6.8.12",
 		"electron-window-state": "5.0.3",
-		"yaml": "2.9.1"
+		"ini": "7.0.0",
+		"semver": "^7.8.6",
+		"shell-quote": "^1.12.0",
+		"yaml": "2.9.1",
+		"zod": "catalog:"
 	},
 	"devDependencies": {
 		"@electron/asar": "4.3.4",
 		"@types/node": "catalog:",
 		"builder-util": "27.0.0-alpha.18",
 		"concurrently": "^10.1.0",
-		"esbuild": "^0.28.1",
 		"dmg-builder": "26.18.1",
 		"electron": "45.8.2",
 		"electron-builder": "26.18.1",
 		"electron-builder-squirrel-windows": "26.18.1",
 		"electronmon": "^2.0.4",
+		"esbuild": "^0.28.1",
+		"prismalens": "workspace:*",
 		"typescript": "catalog:",
 		"vitest": "catalog:"
 	},
@@ -106,7 +112,16 @@
 			"dist/**/*.js",
 			"dist/**/*.cjs",
 			"assets/**",
-			"package.json"
+			"package.json",
+			{
+				"from": "../runtime",
+				"to": "node_modules/prismalens",
+				"filter": [
+					"package.json",
+					"dist/src/host/config/**/*.{js,mjs}",
+					"dist/src/host/auth/device-cookie.js"
+				]
+			}
 		],
 		"extraResources": [
 			{

@@ -4,7 +4,7 @@
 import type {
 	CanonicalEvent,
 	PermissionAskOutcome,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import type { RunStep } from "@/components/run/run-steps";
 import { mcpTool } from "./command-text";

@@ -16,7 +16,7 @@ const transform = (code: string, id: string) => {
 const source = (agent: string) =>
 	readFileSync(
 		new URL(
-			`../@prismalens/providers/src/agent/${agent}/pin.json`,
+			`../../packages/wire/src/providers/agent/${agent}/pin.json`,
 			import.meta.url,
 		),
 		"utf8",
@@ -36,7 +36,7 @@ describe("pinFields", () => {
 		};
 		const out = transform(
 			JSON.stringify(pin),
-			"/repo/packages/@prismalens/providers/dist/agent/a/pin.json",
+			"/repo/packages/wire/dist/providers/agent/a/pin.json",
 		);
 		expect(JSON.parse(out?.code ?? "")).toEqual({
 			cli: { package: "a", version: "1.0.0", channel: "pypi", bin: "a" },
@@ -48,7 +48,7 @@ describe("pinFields", () => {
 	it("reads a real pin by its Windows path in the providers source", () => {
 		const out = transform(
 			source("codex"),
-			"C:\\repo\\packages\\@prismalens\\providers\\src\\agent\\codex\\pin.json",
+			"C:\\repo\\packages\\wire\\src\\providers\\agent\\codex\\pin.json",
 		);
 		const { cli, with: extras, tested } = JSON.parse(source("codex"));
 		expect(JSON.parse(out?.code ?? "")).toEqual({

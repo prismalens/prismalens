@@ -4,7 +4,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ThreadContextSchema } from "@prismalens/contracts";
+import { ThreadContextSchema } from "@prismalens/wire";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { osName, ThreadContextService } from "./thread-context.service.js";
 

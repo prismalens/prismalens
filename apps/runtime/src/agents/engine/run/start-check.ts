@@ -10,7 +10,7 @@ import {
 	type LaunchPlan,
 	spawnAgent,
 } from "@prismalens/agent-host";
-import { rm } from "@prismalens/config/held-files";
+import { rm } from "../../../host/config/held-files.js";
 import * as clock from "../clock.js";
 
 /** Why a level can't be shown to hold: the person's own settings lift it, or nothing confirmed it. */

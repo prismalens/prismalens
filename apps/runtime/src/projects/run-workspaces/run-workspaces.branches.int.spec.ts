@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { resolveMigrationsDir, runMigrations } from "@prismalens/database/migrator";
+import { resolveMigrationsDir, runMigrations } from "../../store/migrator/index.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	addRunWorktree,
@@ -17,8 +17,8 @@ import {
 	runWorktreeDir,
 	setRunWorkspaceSource,
 	unbindRun,
-} from "../../core/harness/run-worktree.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "../../agents/harness/run-worktree.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { RunWorkspacesService } from "./run-workspaces.service.js";
 
 vi.setConfig({ testTimeout: 30_000 });

@@ -10,11 +10,11 @@ import { join } from "node:path";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { Logger } from "@nestjs/common";
 import { telemetryStub } from "../../../test/factories/index.js";
-import { MACHINE_CREDENTIAL, type GitCredential } from "../../core/harness/git-credential.js";
-import { setMirrorLocations, sweepUnusedMirrors } from "../../core/harness/mirror-location.js";
-import { mirrorPathFor, RepoSourceService } from "../../core/harness/repo-source.service.js";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
-import type { GitCredentialService } from "../integrations/git-credential.service.js";
+import { MACHINE_CREDENTIAL, type GitCredential } from "../../agents/harness/git-credential.js";
+import { setMirrorLocations, sweepUnusedMirrors } from "../../agents/harness/mirror-location.js";
+import { mirrorPathFor, RepoSourceService } from "../../agents/harness/repo-source.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { GitCredentialService } from "../../integrations/api/git-credential.service.js";
 import { RepositoriesService } from "./repositories.service.js";
 
 vi.setConfig({ testTimeout: 30_000 }); // real git clone; 3x the slowest expected case, at least 5 s (#1154)

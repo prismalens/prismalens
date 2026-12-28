@@ -17,7 +17,7 @@ import {
 	type ThreadStatus,
 	type ThreadStatusInfo,
 	type WaitingOn,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import type { MarkState } from "@/components/kit/marks";
 import { relTime, spanWord } from "@/components/kit/rel-time";
 import { stopMode, stopRowWords } from "@/lib/provider-stop";

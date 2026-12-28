@@ -11,19 +11,19 @@ import {
 	automaticRunNotice,
 	HARNESS_IDS,
 	type HarnessId,
-} from "@prismalens/config/harness";
+} from "@prismalens/wire/config/harness";
 import {
 	THREAD_TITLE_LENGTH,
 	type ThreadTitleSettings,
 	titleModelOf,
-} from "@prismalens/contracts/schemas";
-import { nameThread } from "@prismalens/engine";
+} from "@prismalens/wire/schemas";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	generatedTitle,
 	setGeneratedTitle,
 	titlePrompt,
-} from "../../modules/threads/thread-titles.js";
-import { PrismaService } from "../prisma/prisma.service.js";
+} from "../../threads/thread-titles.js";
+import { nameThread } from "../engine/index.js";
 import { useAgentProgram } from "./agent-use.js";
 import { HarnessService } from "./harness.service.js";
 import { HarnessModelsService } from "./harness-models.service.js";

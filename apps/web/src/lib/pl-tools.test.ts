@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { plArgsLine, plLabel, plSummary } from "./pl-tools";
 import { editStat, turnSummary } from "./turn-summary";
-import { PL_TOOLS } from "@prismalens/contracts";
+import { PL_TOOLS } from "@prismalens/wire";
 
 describe("plLabel (#1101)", () => {
 	it("maps plLabel with running, done, and failed states with subject", () => {

@@ -6,7 +6,7 @@
  * condition): one entry per field of the server's settle preview, so a new kind of
  * hold fails the type check until it has its icon and words here.
  */
-import type { SettlePreview } from "@prismalens/contracts";
+import type { SettlePreview } from "@prismalens/wire";
 import {
 	AlarmClock,
 	Bot,

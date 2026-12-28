@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadSubjectKind } from "@prismalens/contracts";
+import type { ThreadSubjectKind } from "@prismalens/wire";
 
 export interface ScopedRun {
 	id?: string;

@@ -5,10 +5,10 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { rmSync } from "@prismalens/config/held-files";
-import { ThreadContextSchema } from "@prismalens/contracts";
+import { rmSync } from "../../host/config/held-files.js";
+import { ThreadContextSchema } from "@prismalens/wire";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ThreadContextService } from "../threads/thread-context.service.js";
+import { ThreadContextService } from "../thread-context.service.js";
 import { forgetGitState, readGitState } from "./git-state.js";
 import { setRemoteHead } from "./remote-heads.js";
 

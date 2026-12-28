@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { GitStateKind, PrHost, PullRequest } from "@prismalens/contracts";
+import type { GitStateKind, PrHost, PullRequest } from "@prismalens/wire";
 
 /** The details card's one primary git action (#1101 - Wave 2: thread UX hill climb, round 2). */
 export type GitAction =

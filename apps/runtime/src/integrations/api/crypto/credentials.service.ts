@@ -3,8 +3,8 @@
 
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { EnvironmentVariables } from "@prismalens/config";
-import { TokenVault } from "@prismalens/integrations";
+import { EnvironmentVariables } from "../../../host/config/index.js";
+import { TokenVault } from "../../index.js";
 
 /**
  * NestJS wrapper around TokenVault for credential encryption.

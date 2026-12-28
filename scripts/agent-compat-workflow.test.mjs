@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse } from "yaml";
-import { managedComponents } from "../packages/@prismalens/config/dist/providers/harness.js";
+import { managedComponents } from "../packages/wire/dist/config/providers/harness.js";
 import { agentPins } from "./agent-pins.mjs";
 import { finished, OSES, rowsToBatch } from "./agent-report-rows.mjs";
 
@@ -105,7 +105,7 @@ test("OpenCode 2.x runs every level on its oldest supported and its newest relea
 	assert.deepEqual(levels.strategy.matrix.release, ["tags/v2.6.7", "latest"]);
 	assert.match(
 		runs(levels),
-		/scripts\/opencode-levels\.ts "\$RUNNER_TEMP\/opencode\/opencode"$/m,
+		/scripts\/engine\/opencode-levels\.ts "\$RUNNER_TEMP\/opencode\/opencode"$/m,
 	);
 	assert.match(runs(levels), /sha256sum -c -/);
 	assert.deepEqual(levels.permissions, { contents: "read" });
@@ -120,7 +120,7 @@ test("OpenCode 2.x runs every level on its oldest supported and its newest relea
 
 test("the catalogue PR copies the compat branch's manifest into the bundled fallback", () => {
 	const { models } = watch.jobs;
-	const bundled = "packages/@prismalens/config/src/agent-compat.json";
+	const bundled = "packages/wire/src/config/agent-compat.json";
 	assert.ok(
 		steps(models).some(
 			({ run = "" }) => /\bagent-compat\b/.test(run) && run.includes(bundled),
@@ -237,7 +237,7 @@ function probeAll(t, fault) {
 		return pathToFileURL(join(dir, name)).href;
 	};
 	const config = new URL(
-		"../packages/@prismalens/config/dist/index.js",
+		"../apps/runtime/dist/src/host/config/index.js",
 		import.meta.url,
 	).href;
 	const stubs = {
@@ -250,7 +250,7 @@ function probeAll(t, fault) {
 const stubs = ${JSON.stringify(stubs)};
 registerHooks({
 	resolve(specifier, context, nextResolve) {
-		const url = specifier.includes("/api/dist/") && stubs[specifier.split("/").at(-1)];
+		const url = specifier.includes("/runtime/dist/") && stubs[specifier.split("/").at(-1)];
 		return url ? { url, shortCircuit: true } : nextResolve(specifier, context);
 	},
 });
@@ -371,11 +371,11 @@ for (const [name, registry, status, expected] of [
 			["agent-host/dist/index.js", ""],
 			["agent-adapters/dist/index.js", ""],
 			[
-				"config/dist/providers/harness.js",
+				"wire/dist/config/providers/harness.js",
 				`export const HARNESS_REGISTRY = ${registry};`,
 			],
 		]) {
-			const path = join(dir, "packages/@prismalens", file);
+			const path = join(dir, "packages", file);
 			mkdirSync(dirname(path), { recursive: true });
 			writeFileSync(path, source);
 		}

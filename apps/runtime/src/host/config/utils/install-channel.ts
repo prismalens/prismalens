@@ -7,7 +7,10 @@
  * the bundled node lives; the launchers declare the rest.
  */
 
-import { type InstallOwnerSpec, installOwners } from "@prismalens/providers";
+import {
+	type InstallOwnerSpec,
+	installOwners,
+} from "@prismalens/wire/providers";
 import { homePaths } from "./home-paths.js";
 import type { AppOwner, UpdateChannel } from "./update-channel.js";
 import { isNightlyVersion } from "./version-order.js";

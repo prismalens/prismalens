@@ -9,7 +9,7 @@ import type {
 	CanonicalEvent,
 	ThreadLink as Linked,
 	ThreadMessageOutcome,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { type ReactNode, useState } from "react";

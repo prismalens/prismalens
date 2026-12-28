@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { REWIND_BLOCK_WORDS, type RewindBlock } from "@prismalens/contracts";
+import { REWIND_BLOCK_WORDS, type RewindBlock } from "@prismalens/wire";
 import {
 	Copy,
 	GitFork,

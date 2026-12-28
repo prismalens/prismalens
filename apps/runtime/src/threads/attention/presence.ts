@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import * as clock from "../../core/clock.js";
+import * as clock from "../../host/clock.js";
 
 /**
  * Per-device foreground leases (#1101 category 4): a visible tab holds one and

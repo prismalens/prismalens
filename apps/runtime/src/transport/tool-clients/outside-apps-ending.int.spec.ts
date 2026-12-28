@@ -4,9 +4,9 @@
 /** How a sign-in ends: age, reuse, disconnecting, a restored database; and what is never written down. */
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ensureAppDataDir, getConfig } from "@prismalens/config";
-import { prisma as database } from "@prismalens/database";
-import { Logger } from "@prismalens/logger";
+import { ensureAppDataDir, getConfig } from "../../host/config/index.js";
+import { prisma as database } from "../../store/index.js";
+import { Logger } from "../../host/logger/index.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	advance,

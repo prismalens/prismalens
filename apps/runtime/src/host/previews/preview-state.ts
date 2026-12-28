@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { previews } from "@prismalens/config/previews";
+import { previews } from "@prismalens/wire/config/previews";
 
 /** `unset`: never chosen. `unreadable`: chosen or not, the read failed. Only `on` turns a preview on. */
 export type PreviewState = "on" | "off" | "unset" | "unreadable";

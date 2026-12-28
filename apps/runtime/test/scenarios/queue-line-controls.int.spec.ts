@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
@@ -142,7 +142,7 @@ describe("Stop", () => {
 
 	it.each(["thread", "child"] as const)("then a message from another sender (%s) doesn't lift the pause", async (kind) => {
 		const t = await stopped();
-		const { DispatchService } = await import("../../src/infrastructure/dispatch/dispatch.service.js");
+		const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
 		const dispatch = pl.resolve<InstanceType<typeof DispatchService>>(DispatchService) as InstanceType<typeof DispatchService>;
 		const c = word();
 
@@ -256,7 +256,7 @@ describe("a message already handed over", () => {
 	it("the 21st waiting message is refused in words", async () => {
 		const t = await held();
 		// Stored through the service: twenty requests in a row would meet the rate limit first.
-		const { DispatchService } = await import("../../src/infrastructure/dispatch/dispatch.service.js");
+		const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
 		const dispatch = pl.resolve<InstanceType<typeof DispatchService>>(DispatchService) as InstanceType<typeof DispatchService>;
 		for (let n = 1; n <= 20; n++) await dispatch.sendMessage(t.id, { text: `number ${n}`, origin: { kind: "person" } }, "queue");
 
@@ -285,7 +285,7 @@ describe("while something waits", () => {
 		release(t.key);
 		await becomes(t.id, "completed");
 		await action(t.id);
-		const { ThreadQueue } = await import("../../src/infrastructure/queue/thread-queue.js");
+		const { ThreadQueue } = await import("../../src/threads/queue/thread-queue.js");
 		const queue = pl.resolve<InstanceType<typeof ThreadQueue>>(ThreadQueue) as InstanceType<typeof ThreadQueue>;
 		const a = word();
 		release(a);
@@ -351,8 +351,8 @@ describe("thread list rows", () => {
 	it("count messages only, never a question kept in the line", async () => {
 		const asking = await lined();
 		const only = await held();
-		const { ThreadQueue } = await import("../../src/infrastructure/queue/thread-queue.js");
-		const { PrismaService } = await import("../../src/core/prisma/prisma.service.js");
+		const { ThreadQueue } = await import("../../src/threads/queue/thread-queue.js");
+		const { PrismaService } = await import("../../src/store/prisma/prisma.service.js");
 		const queue = pl.resolve<InstanceType<typeof ThreadQueue>>(ThreadQueue) as InstanceType<typeof ThreadQueue>;
 		const prisma = pl.resolve<InstanceType<typeof PrismaService>>(PrismaService) as InstanceType<typeof PrismaService>;
 		for (const threadId of [asking.id, only.id])

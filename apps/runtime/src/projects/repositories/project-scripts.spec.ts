@@ -8,7 +8,7 @@ import {
 	PROJECT_SCRIPT_COMMAND_MAX,
 	PROJECT_SCRIPT_NAME_MAX,
 	PROJECT_SCRIPTS_MAX,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	detectScripts,

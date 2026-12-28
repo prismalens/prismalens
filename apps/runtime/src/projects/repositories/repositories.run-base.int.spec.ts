@@ -32,14 +32,14 @@ import type { Request } from "express";
 import { telemetryStub } from "../../../test/factories/index.js";
 import type { RepositoryIconService } from "./repository-icon.service.js";
 
-const { PrismaService } = await import("../../core/prisma/prisma.service.js");
-const { CredentialsService } = await import("../integrations/crypto/credentials.service.js");
-const { IntegrationsService } = await import("../integrations/integrations.service.js");
-const { GitCredentialService } = await import("../integrations/git-credential.service.js");
+const { PrismaService } = await import("../../store/prisma/prisma.service.js");
+const { CredentialsService } = await import("../../integrations/api/crypto/credentials.service.js");
+const { IntegrationsService } = await import("../../integrations/api/integrations.service.js");
+const { GitCredentialService } = await import("../../integrations/api/git-credential.service.js");
 const { RepositoriesService } = await import("./repositories.service.js");
 const { RepositoriesController } = await import("./repositories.controller.js");
-const { RepoSourceService, mirrorPathFor } = await import("../../core/harness/repo-source.service.js");
-const { canonical } = await import("../../infrastructure/dispatch/folder-lock.js");
+const { RepoSourceService, mirrorPathFor } = await import("../../agents/harness/repo-source.service.js");
+const { canonical } = await import("../../threads/dispatch/folder-lock.js");
 
 const git = (cwd: string, ...args: string[]) =>
 	execFileSync("git", ["-c", "user.email=t@t.local", "-c", "user.name=T", ...args], {
@@ -64,7 +64,7 @@ let gitCreds: InstanceType<typeof GitCredentialService>;
 let routes: ReturnType<InstanceType<typeof RepositoriesController>["repositories"]>;
 
 beforeAll(async () => {
-	const { resolveMigrationsDir, runMigrations } = await import("@prismalens/database/migrator");
+	const { resolveMigrationsDir, runMigrations } = await import("../../store/migrator/index.js");
 	await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 	prisma = new PrismaService();
 	await prisma.$connect();
@@ -218,7 +218,7 @@ describe("repositories.runBase (#1239 PR D)", () => {
 	});
 
 	it("flags the worktrees unread, never truncated, when git refuses -z and would split a path on its newline", async () => {
-		const { setCheckoutGit } = await import("../../infrastructure/dispatch/checkout-lease.js");
+		const { setCheckoutGit } = await import("../../threads/dispatch/checkout-lease.js");
 		const dir = folderRepo("old-git", "main");
 		const added = await repos.addSource({ source: dir });
 		setCheckoutGit(async (args) => {

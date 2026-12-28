@@ -5,15 +5,15 @@
 // Dev fixture for #1101 categories 1, 2, 8, 19 and 20: 40 flat threads, 12 of them started
 // by 3 starters, in every status (Approval needed, Question, Blocked, Failed, Limited,
 // Working, Waiting, Done), asks waiting in several threads, pinned and settled.
-//   PRISMALENS_HOME=<dir> pnpm --filter @prismalens/api seed:thread-list [--stamp]
+//   PRISMALENS_HOME=<dir> pnpm --filter prismalens seed:thread-list [--stamp]
 // `--stamp` writes threads.many's stamp (`pnpm sim up` passes it).
 // Run it while the server is up: a boot treats a seeded running run as cut off by a restart.
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
-import { homeTree } from "@prismalens/config";
-import type { PendingAsk } from "@prismalens/contracts";
-import { runMigrations } from "@prismalens/database/migrator";
+import type { PendingAsk } from "@prismalens/wire";
 import { writeStamp } from "../../../scripts/fakes/conditions/stamp.mjs";
+import { homeTree } from "../src/host/config/index.js";
+import { runMigrations } from "../src/store/migrator/index.js";
 import { clearSeed, seedId } from "./seed-ids.js";
 
 const MIN = 60_000;
@@ -508,7 +508,7 @@ async function main(): Promise<void> {
 	if (!dir)
 		throw new Error("Set PRISMALENS_HOME to the dev workspace to seed.");
 	await runMigrations({ databaseFile: homeTree.database() });
-	const { prisma } = await import("@prismalens/database");
+	const { prisma } = await import("../src/store/index.js");
 	const now = Date.now();
 	const ids = new Map(SPECS.map((s) => [s.key, seedId("thread-list", s.key)]));
 	const id = (k: string) => ids.get(k) as string;

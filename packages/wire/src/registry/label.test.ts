@@ -4,9 +4,9 @@
 import { describe, expect, it } from "vitest";
 import { labelProblems } from "./label.ts";
 
-const RATCHET = "packages/frontend/registry.ratchet.tsv";
+const RATCHET = "apps/web/registry.ratchet.tsv";
 const base = {
-	protectedPaths: ["packages/@prismalens/registry/", "biome.json"],
+	protectedPaths: ["tools/registry/", "packages/wire/src/registry/", "biome.json"],
 	ratchet: RATCHET,
 	baseTsv: "a.ts\tL3\t2\nb.ts\tas-never\t1\nkernel\tkinds\t3\n",
 	labels: [] as string[],
@@ -23,7 +23,7 @@ describe("the operator's label check", () => {
 		expect(
 			labelProblems({
 				...base,
-				changed: [RATCHET, "packages/frontend/src/x.tsx"],
+				changed: [RATCHET, "apps/web/src/x.tsx"],
 				headTsv: "a.ts\tL3\t1\nkernel\tkinds\t3\n",
 			}),
 		).toEqual([]);
@@ -33,12 +33,12 @@ describe("the operator's label check", () => {
 		expect(
 			labelProblems({
 				...base,
-				changed: ["biome.json", "packages/@prismalens/registry/src/kind.ts", "packages/@prismalens/registry-other/x.ts"],
+				changed: ["biome.json", "packages/wire/src/registry/kind.ts", "packages/@prismalens/registry-other/x.ts"],
 				headTsv: "a.ts\tL3\t2\nb.ts\tas-never\t1\nkernel\tkinds\t4\n",
 			}),
 		).toEqual([
 			ask("biome.json is a registry guard path"),
-			ask("packages/@prismalens/registry/src/kind.ts is a registry guard path"),
+			ask("packages/wire/src/registry/kind.ts is a registry guard path"),
 			ask(`kernel kinds rose from 3 to 4 in ${RATCHET}`),
 		]);
 	});
@@ -224,7 +224,7 @@ describe("the operator's label check", () => {
 	});
 
 	it("lets an owed ledger only shrink: a row may lose fields or leave, never be added or re-fingerprinted", () => {
-		const OWED = "packages/frontend/registry.owed.tsv";
+		const OWED = "apps/web/registry.owed.tsv";
 		const owedBase = "# kind\tid\tprint\tfields\nsurface\ta.card\taaaaaaaaaaaa\tdata,why\nsurface\tb.card\tbbbbbbbbbbbb\tdata\n";
 		const run = (head: string, labels: string[] = []) =>
 			labelProblems({
@@ -248,7 +248,7 @@ describe("the operator's label check", () => {
 	});
 
 	it("asks for the label to start an owed ledger the base does not have", () => {
-		const OWED = "packages/frontend/registry.owed.tsv";
+		const OWED = "apps/web/registry.owed.tsv";
 		const start = (labels: string[]) =>
 			labelProblems({
 				...base,

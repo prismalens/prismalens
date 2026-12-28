@@ -9,8 +9,8 @@ import type {
 	LiveReset,
 	LiveTopic,
 	ThreadActivity,
-} from "@prismalens/contracts";
-import * as clock from "../clock.js";
+} from "@prismalens/wire";
+import * as clock from "../../host/clock.js";
 import { eventShape, NON_AGENT_BRANCHES } from "./step-text.js";
 
 /** Which list a write to each Prisma model changes; models not listed change none. */

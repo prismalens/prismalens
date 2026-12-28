@@ -29,7 +29,7 @@ import {
 	resolveOnPath,
 	windowsInstallOnPath,
 } from "./harness-selection.js";
-import { HARNESS_REGISTRY } from "./providers/harness.js";
+import { HARNESS_REGISTRY } from "@prismalens/wire/config/providers/harness";
 
 const onPath = (present: string[]) => (bin: string) => present.includes(bin);
 

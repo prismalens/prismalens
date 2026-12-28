@@ -4,10 +4,10 @@
 /**
  * Credential schema types and validation.
  *
- * Uses TemplateField[] from @prismalens/integrations templates.
+ * Uses TemplateField[] from apps/runtime/src/integrations/templates.
  */
 
-import type { TemplateField } from "@prismalens/contracts/schemas";
+import type { TemplateField } from "@prismalens/wire/schemas";
 
 // =============================================================================
 // TEMPLATE FIELD VALIDATION

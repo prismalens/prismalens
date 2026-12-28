@@ -27,7 +27,7 @@ export const hugeDiff = define.condition({
 	ci: { debt: "climb" },
 	status: "active",
 	stage: {
-		run: "node scripts/fakes/huge-diff.mjs --url {url} --base 8dc349a12 --head 59c3bd39e --measure && node scripts/fakes/diff-turns.mjs --url {url} && pnpm --filter @prismalens/api fixture:pr-checks --url {url} --remote",
+		run: "node scripts/fakes/huge-diff.mjs --url {url} --base 8dc349a12 --head 59c3bd39e --measure && node scripts/fakes/diff-turns.mjs --url {url} && pnpm --filter prismalens fixture:pr-checks --url {url} --remote",
 		live: "the thread Review the integration branch, its Changes pane; the diff-turns thread's turn-end cards; the PR checks thread's Files tab; the thread with its own PR (#418)",
 	},
 	pairsWith: ["net.slow-link"],
@@ -50,7 +50,7 @@ export const hugeLog = define.condition({
 		previewChars: 4000,
 	},
 	stage: {
-		run: "pnpm --filter @prismalens/api seed:huge-output log",
+		run: "pnpm --filter prismalens seed:huge-output log",
 		live: "the thread Huge log in a reply",
 	},
 	measure: [
@@ -80,7 +80,7 @@ export const hugePaste = define.condition({
 		pasteBytes: 3145728,
 	},
 	stage: {
-		run: "pnpm --filter @prismalens/api seed:huge-output paste",
+		run: "pnpm --filter prismalens seed:huge-output paste",
 		live: "the thread Huge paste",
 	},
 	measure: [
@@ -110,7 +110,7 @@ export const hugeBinary = define.condition({
 		fileBytes: 20971520,
 	},
 	stage: {
-		run: "pnpm --filter @prismalens/api seed:huge-output binary",
+		run: "pnpm --filter prismalens seed:huge-output binary",
 		live: "the thread Huge binary output",
 	},
 	measure: [

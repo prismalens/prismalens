@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { RevertChangesInput } from "@prismalens/contracts";
+import type { RevertChangesInput } from "@prismalens/wire";
 import { Redo2, Undo2 } from "lucide-react";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";

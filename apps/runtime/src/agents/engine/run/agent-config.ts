@@ -24,8 +24,8 @@ import {
 	type HarnessId,
 	type LayoutKey,
 	type LayoutPath,
-} from "@prismalens/config/harness";
-import type { LoadedItem } from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/config/harness";
+import type { LoadedItem } from "@prismalens/wire/schemas";
 import { type ParseError, parse as parseJsonc } from "jsonc-parser";
 import { parse as parseToml } from "smol-toml";
 

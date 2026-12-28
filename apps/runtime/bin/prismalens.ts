@@ -5,7 +5,7 @@
 import { resolve } from "node:path";
 import { type CommandDef, defineCommand, runMain, showUsage } from "citty";
 import consola from "consola";
-import { cliVersion } from "../src/version.js";
+import { cliVersion } from "../src/cli/version.js";
 
 // The AI SDK's one-time "AI SDK Warning System" banner prints via console.info
 // (STDOUT) mid-run — noise in the live timeline and corruption in piped JSON.
@@ -68,7 +68,7 @@ const asksHelp = ["--help", "-h", "--version", "-v"].some((a) =>
 );
 if (argv.length > 0 && !asksHelp) {
 	const { homePaths, HomePathsError, setHomeCreator } = await import(
-		"@prismalens/config"
+		"../src/host/config/index.js"
 	);
 	setHomeCreator(cliVersion());
 	// Set-aside acts on the 0.5 workspace the inspection refuses; its own checks run in reset.

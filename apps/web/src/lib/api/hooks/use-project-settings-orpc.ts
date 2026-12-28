@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ProjectSettings } from "@prismalens/contracts";
+import type { ProjectSettings } from "@prismalens/wire";
 import {
 	type QueryClient,
 	useMutation,

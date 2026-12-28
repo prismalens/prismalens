@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ChipAttrs } from "@prismalens/contracts";
-import { defineClosed } from "@prismalens/registry";
+import type { ChipAttrs } from "@prismalens/wire";
+import { defineClosed } from "@prismalens/wire/registry";
 import {
 	AtSign,
 	FileText,

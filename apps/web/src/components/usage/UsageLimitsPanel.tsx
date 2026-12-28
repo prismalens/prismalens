@@ -7,7 +7,7 @@ import {
 	type UsageLimits,
 	type UsageWindow,
 	usageWindowState,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import { RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";

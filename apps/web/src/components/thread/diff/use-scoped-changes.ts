@@ -9,7 +9,7 @@ import {
 	type RevertChangesResult,
 	type RevertKept,
 	type WorktreeChanges,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { orpc } from "@/lib/api/orpc-client";
 import { getErrorMessage } from "@/lib/get-error-message";

@@ -7,8 +7,8 @@ import {
 	type Schedule,
 	type ScheduleInput,
 	type ScheduleTick,
-} from "@prismalens/contracts";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+} from "@prismalens/wire";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 

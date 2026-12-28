@@ -7,7 +7,7 @@
  * Kept out of main.ts so it can be tested without Electron.
  */
 
-import type { UpdateChannel, updateActionFor } from "@prismalens/config";
+import type { UpdateChannel, updateActionFor } from "prismalens/host/config";
 import type { DownloadedUpdate, Update, UpdateCheck } from "./updates.js";
 
 export type OfferIo = {

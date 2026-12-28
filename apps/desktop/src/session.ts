@@ -10,7 +10,7 @@
  * backend the launcher spawned and one it attached to.
  */
 
-import { SERVER_API_VERSION } from "@prismalens/config";
+import { SERVER_API_VERSION } from "prismalens/host/config";
 
 const ACCESS_SCOPE = "admin:access";
 /** What the device list calls this window. */

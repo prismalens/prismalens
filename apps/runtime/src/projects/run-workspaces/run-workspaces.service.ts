@@ -9,7 +9,6 @@ import {
 	type OnModuleInit,
 } from "@nestjs/common";
 import { windowsProgram } from "@prismalens/agent-host/path-lookup";
-import { ensureAppDataDir, getAppDataDir } from "@prismalens/config";
 import {
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
 	type DiskWorkspace,
@@ -28,16 +27,15 @@ import {
 	resolveRunWorkspaceSettings,
 	type WorkspaceRemoval,
 	WorkspaceRemovalSchema,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { z } from "zod";
-import * as clock from "../../core/clock.js";
 import {
 	defaultMirrorRoot,
 	setMirrorLocations,
 	sweepOldMirrors,
 	sweepUnusedMirrors,
-} from "../../core/harness/mirror-location.js";
-import { mirrorPathFor } from "../../core/harness/repo-source.service.js";
+} from "../../agents/harness/mirror-location.js";
+import { mirrorPathFor } from "../../agents/harness/repo-source.service.js";
 import {
 	defaultWorktreeRoot,
 	isRunBound,
@@ -47,11 +45,13 @@ import {
 	runIdOf,
 	setRunWorkspaceSource,
 	sweepRunWorktrees,
-} from "../../core/harness/run-worktree.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { sameCheckout } from "../../infrastructure/dispatch/checkout-lease.js";
-import { recordBranches } from "../../infrastructure/dispatch/thread-worktrees.js";
-import { readThreadContextSettings } from "../threads/thread-context-settings.js";
+} from "../../agents/harness/run-worktree.js";
+import * as clock from "../../host/clock.js";
+import { ensureAppDataDir, getAppDataDir } from "../../host/config/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { sameCheckout } from "../../threads/dispatch/checkout-lease.js";
+import { recordBranches } from "../../threads/dispatch/thread-worktrees.js";
+import { readThreadContextSettings } from "../../threads/thread-context-settings.js";
 import { cleanStorage, LOCATIONS_KEY } from "./clean-storage.js";
 import { folderBytes, freeBytesAt } from "./disk-usage.js";
 import {

@@ -6,13 +6,14 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
 	test: {
 		// One run root, OS temp inside it, a fresh PRISMALENS_HOME per test file (fslayout1 §2.3).
-		globalSetup: ["../../../vitest.home.global.mts"],
-		setupFiles: ["../../../vitest.home.setup.mts"],
+		globalSetup: ["../../vitest.home.global.mts"],
+		setupFiles: ["../../vitest.home.setup.mts"],
 		environment: "node",
 		include: ["src/**/*.test.ts"],
 		coverage: {
 			include: ["src/**/*.ts"],
 			exclude: ["src/**/*.test.ts"],
+			reporter: ["text", "lcov"],
 			thresholds: { lines: 85, functions: 85, branches: 75, statements: 85 },
 		},
 	},

@@ -3,9 +3,9 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { performance } from "node:perf_hooks";
-import { observeSqliteCalls } from "@prismalens/database";
 import type { NextFunction, Request, Response } from "express";
-import * as clock from "../core/clock.js";
+import * as clock from "../../host/clock.js";
+import { observeSqliteCalls } from "../../store/index.js";
 
 /** A request slower than this is logged with where its time went. */
 export const SLOW_REQUEST_MS = 2_000;

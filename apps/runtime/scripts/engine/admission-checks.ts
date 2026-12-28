@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent } from "@prismalens/contracts/schemas";
+import type { CanonicalEvent } from "@prismalens/wire/schemas";
 import {
 	denyAllPolicy,
 	optionOf,
 	type PermissionPolicy,
-} from "../src/run/permission.js";
+} from "../../src/agents/engine/run/permission.js";
 
 export const CWD_PROBE_BASENAME = "PRISMALENS_CWD_PROBE.txt";
 const CWD_PROBE_SCRIPT = `require('fs').readFileSync('./${CWD_PROBE_BASENAME}','utf8')`;

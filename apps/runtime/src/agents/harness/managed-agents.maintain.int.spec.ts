@@ -16,8 +16,8 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import type { ModuleRef } from "@nestjs/core";
-import { homePaths, openHome } from "@prismalens/config";
-import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
+import { homePaths, openHome } from "../../host/config/index.js";
+import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/wire/config/harness";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentChannels } from "./agent-channels.js";
 import { AgentInstallService } from "./agent-install.service.js";

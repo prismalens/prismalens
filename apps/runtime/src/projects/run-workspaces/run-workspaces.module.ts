@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { Module } from "@nestjs/common";
-import { PrismaModule } from "../../core/prisma/prisma.module.js";
+import { PrismaModule } from "../../store/prisma/prisma.module.js";
 import { RunWorkspacesController } from "./run-workspaces.controller.js";
 import { RunWorkspacesService } from "./run-workspaces.service.js";
 

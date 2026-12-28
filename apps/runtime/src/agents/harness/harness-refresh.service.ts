@@ -12,12 +12,12 @@ import {
 	type OnApplicationBootstrap,
 	type OnModuleDestroy,
 } from "@nestjs/common";
-import type { HarnessId } from "@prismalens/config/harness";
-import type { HarnessProbeResult } from "@prismalens/contracts/schemas";
-import { checkIsolationOf } from "@prismalens/engine";
-import { readsInBackground } from "../../modules/usage/limit-reads.js";
-import type { UsageService } from "../../modules/usage/usage.service.js";
-import * as clock from "../clock.js";
+import type { HarnessId } from "@prismalens/wire/config/harness";
+import type { HarnessProbeResult } from "@prismalens/wire/schemas";
+import * as clock from "../../host/clock.js";
+import { checkIsolationOf } from "../engine/index.js";
+import { readsInBackground } from "../usage/limit-reads.js";
+import type { UsageService } from "../usage/usage.service.js";
 import type { HarnessService } from "./harness.service.js";
 
 export const REFRESH_MINUTES = [0, 5, 15, 30, 60] as const;

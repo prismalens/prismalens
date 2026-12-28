@@ -6,7 +6,7 @@ import {
 	type UsageLimits,
 	type UsageRange,
 	type UsageSummary,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { FolderGit2, Layers } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";

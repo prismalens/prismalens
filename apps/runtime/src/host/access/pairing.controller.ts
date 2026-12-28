@@ -11,6 +11,11 @@
 
 import { Controller, Logger, UseGuards } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
+import { type PushHealth, pairingContract } from "@prismalens/wire";
+import type { Request } from "express";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { issueTerminalKey } from "../../transport/terminal/terminal-key-issue.js";
+import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
 import {
 	buildPairingUrl,
 	createPairingLink,
@@ -20,14 +25,9 @@ import {
 	prismaPairingStore,
 	READ_SCOPE,
 	redeemPairingLink,
-} from "@prismalens/auth";
-import { type PushHealth, pairingContract } from "@prismalens/contracts";
-import type { Request } from "express";
-import { pushHealth } from "../../modules/push/push.service.js";
-import { issueTerminalKey } from "../../modules/terminal/terminal-key-issue.js";
+} from "../auth/index.js";
 import * as clock from "../clock.js";
-import { PrismaService } from "../prisma/prisma.service.js";
-import { MutationThrottleGuard } from "../throttle/mutation-throttle.guard.js";
+import { pushHealth } from "../push/push.service.js";
 import { deviceCookieHeader } from "./device-cookie.js";
 import { InstanceIdentity } from "./instance-identity.js";
 import { requireOwner } from "./owner.js";

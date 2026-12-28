@@ -2,11 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable, type OnApplicationBootstrap } from "@nestjs/common";
-import { type PreviewId, previews } from "@prismalens/config/previews";
-import type { Preview } from "@prismalens/contracts";
-import { Logger } from "@prismalens/logger";
-import { liveChanges } from "../live/live-changes.js";
-import { PrismaService } from "../prisma/prisma.service.js";
+import type { Preview } from "@prismalens/wire";
+import { type PreviewId, previews } from "@prismalens/wire/config/previews";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { liveChanges } from "../../transport/live/live-changes.js";
+import { Logger } from "../logger/index.js";
 import { type PreviewState, previewKey, readPreview } from "./preview-state.js";
 
 const logger = new Logger({ context: "Previews" });

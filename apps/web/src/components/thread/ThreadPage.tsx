@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	type AccessLevel,
-	HARNESS_REGISTRY,
-	type HarnessId,
-} from "@prismalens/config/harness";
-import type { GitCommand, GitResult } from "@prismalens/contracts";
+import type { GitCommand, GitResult } from "@prismalens/wire";
 import {
 	compareKeys,
 	FIRST_MESSAGE_LOST,
 	HOST_STOPS,
 	retryAttachments,
 	undeliveredFirstMessage,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
+import {
+	type AccessLevel,
+	HARNESS_REGISTRY,
+	type HarnessId,
+} from "@prismalens/wire/config/harness";
 import { QueryClientContext } from "@tanstack/react-query";
 import {
 	Link,

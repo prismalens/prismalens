@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { modelProvider, providerFacts } from "@prismalens/config/harness";
 import {
 	agentName,
 	type CanonicalEvent,
@@ -9,7 +8,8 @@ import {
 	interruptedLabel,
 	type LimitWindow,
 	type ThreadSession,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
+import { modelProvider, providerFacts } from "@prismalens/wire/config/harness";
 import { agentFacts } from "./agent-facts";
 import { formatClock } from "./format-time";
 import { stopCause } from "./stop-causes";

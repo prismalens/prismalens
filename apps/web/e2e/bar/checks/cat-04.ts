@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { expect, type Page } from "@playwright/test";
-import type { AttentionEvent, AttentionThread } from "@prismalens/contracts";
+import type { AttentionEvent, AttentionThread } from "@prismalens/wire";
 import { startChat } from "../../steps/product";
 import { defineChecks, type Sim, verdict } from "../bar";
 import { needsCount } from "./help-L4";

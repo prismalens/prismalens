@@ -13,10 +13,10 @@ export default {
 	// The dry run is one serial worker over ~270 related specs (CI: 225s on 4 forks); the 5-minute default cannot hold it.
 	dryRunTimeoutMinutes: 45,
 	mutate: [
-		"src/middlewares/host-allowlist.middleware.ts",
-		"src/core/auth/auth.guard.ts",
-		"src/core/auth/owner.ts",
-		"src/infrastructure/dispatch/**/*.ts",
+		"src/transport/middlewares/host-allowlist.middleware.ts",
+		"src/host/access/auth.guard.ts",
+		"src/host/access/owner.ts",
+		"src/threads/dispatch/**/*.ts",
 		"!src/**/*.spec.ts",
 	],
 	coverageAnalysis: "perTest",

@@ -20,15 +20,15 @@ describe("notAtFirstPaint", () => {
 
 	it("matches code-host sources, barrels and entry points with forward or back slashes", () => {
 		const forbidden = [
-			"packages/@prismalens/providers/src/code-host/github/github.provider.ts",
-			"packages/@prismalens/providers/dist/code-host/gitlab/gitlab.provider.js",
-			"packages/@prismalens/providers/src/code-hosts.ts",
-			"packages/@prismalens/providers/dist/code-hosts.js",
-			"packages/@prismalens/providers/src/registry.code-host.gen.ts",
-			"packages/@prismalens/providers/dist/registry.code-host.gen.js",
-			"C:\\repo\\packages\\@prismalens\\providers\\dist\\code-host\\bitbucket\\bitbucket.provider.js",
-			"C:\\repo\\packages\\@prismalens\\providers\\src\\code-hosts.ts",
-			"C:\\repo\\packages\\@prismalens\\providers\\dist\\registry.code-host.gen.js",
+			"packages/wire/src/providers/code-host/github/github.provider.ts",
+			"packages/wire/dist/providers/code-host/gitlab/gitlab.provider.js",
+			"packages/wire/src/providers/code-hosts.ts",
+			"packages/wire/dist/providers/code-hosts.js",
+			"packages/wire/src/providers/registry.code-host.gen.ts",
+			"packages/wire/dist/providers/registry.code-host.gen.js",
+			"C:\\repo\\packages\\wire\\dist\\providers\\code-host\\bitbucket\\bitbucket.provider.js",
+			"C:\\repo\\packages\\wire\\src\\providers\\code-hosts.ts",
+			"C:\\repo\\packages\\wire\\dist\\providers\\registry.code-host.gen.js",
 		];
 		expect(notAtFirstPaint(forbidden)).toEqual(
 			[...forbidden].sort().map((id) => `${id}: ${REASON}`),
@@ -38,19 +38,19 @@ describe("notAtFirstPaint", () => {
 	it("allows agent modules and agent barrels", () => {
 		expect(
 			notAtFirstPaint([
-				"packages/@prismalens/providers/src/agents.ts",
-				"packages/@prismalens/providers/dist/agents.js",
-				"packages/@prismalens/providers/src/registry.agent.gen.ts",
-				"packages/@prismalens/providers/dist/registry.agent.gen.js",
-				"C:\\repo\\packages\\@prismalens\\providers\\dist\\agents.js",
-				"C:\\repo\\packages\\@prismalens\\providers\\dist\\registry.agent.gen.js",
+				"packages/wire/src/providers/agents.ts",
+				"packages/wire/dist/providers/agents.js",
+				"packages/wire/src/providers/registry.agent.gen.ts",
+				"packages/wire/dist/providers/registry.agent.gen.js",
+				"C:\\repo\\packages\\wire\\dist\\providers\\agents.js",
+				"C:\\repo\\packages\\wire\\dist\\providers\\registry.agent.gen.js",
 			]),
 		).toEqual([]);
 	});
 
 	it("deduplicates repeated module ids and returns sorted entries", () => {
-		const b = "packages/@prismalens/providers/dist/registry.code-host.gen.js";
-		const a = "packages/@prismalens/providers/dist/code-hosts.js";
+		const b = "packages/wire/dist/providers/registry.code-host.gen.js";
+		const a = "packages/wire/dist/providers/code-hosts.js";
 		expect(notAtFirstPaint([b, a, b])).toEqual([
 			`${a}: ${REASON}`,
 			`${b}: ${REASON}`,
@@ -66,12 +66,12 @@ describe("notAtFirstPaint", () => {
 	});
 
 	it("reports AgentPicker and kit Picker with forward or back slashes on thread and diff pages, sorted and deduplicated", () => {
-		const agentPickerFwd = "packages/frontend/src/components/agent/AgentPicker.tsx";
-		const kitPickerFwd = "packages/frontend/src/components/kit/Picker.tsx";
+		const agentPickerFwd = "apps/web/src/components/agent/AgentPicker.tsx";
+		const kitPickerFwd = "apps/web/src/components/kit/Picker.tsx";
 		const agentPickerBack =
-			"C:\\repo\\packages\\frontend\\src\\components\\agent\\AgentPicker.tsx";
+			"C:\\repo\\apps\\web\\src\\components\\agent\\AgentPicker.tsx";
 		const kitPickerBack =
-			"C:\\repo\\packages\\frontend\\src\\components\\kit\\Picker.tsx";
+			"C:\\repo\\apps\\web\\src\\components\\kit\\Picker.tsx";
 		const expected = [
 			agentPickerBack,
 			kitPickerBack,
@@ -93,23 +93,23 @@ describe("notAtFirstPaint", () => {
 
 	it("allows agent-choice, PickerRow, AgentPicker.test.tsx and suffixed Picker ids on thread and diff pages", () => {
 		const allowed = [
-			"packages/frontend/src/components/agent/agent-choice.ts",
-			"packages/frontend/src/components/kit/PickerRow.tsx",
-			"packages/frontend/src/components/agent/AgentPicker.test.tsx",
-			"packages/frontend/src/components/agent/AgentPicker.tsx?inline",
-			"packages/frontend/src/components/kit/Picker.tsx.bak",
-			"C:\\repo\\packages\\frontend\\src\\components\\agent\\agent-choice.ts",
-			"C:\\repo\\packages\\frontend\\src\\components\\kit\\PickerRow.tsx",
-			"C:\\repo\\packages\\frontend\\src\\components\\agent\\AgentPicker.test.tsx",
+			"apps/web/src/components/agent/agent-choice.ts",
+			"apps/web/src/components/kit/PickerRow.tsx",
+			"apps/web/src/components/agent/AgentPicker.test.tsx",
+			"apps/web/src/components/agent/AgentPicker.tsx?inline",
+			"apps/web/src/components/kit/Picker.tsx.bak",
+			"C:\\repo\\apps\\web\\src\\components\\agent\\agent-choice.ts",
+			"C:\\repo\\apps\\web\\src\\components\\kit\\PickerRow.tsx",
+			"C:\\repo\\apps\\web\\src\\components\\agent\\AgentPicker.test.tsx",
 		];
 		expect(notAtFirstPaint(allowed, "thread")).toEqual([]);
 		expect(notAtFirstPaint(allowed, "diff")).toEqual([]);
 	});
 
 	it("allows AgentPicker and kit Picker on home and without a page while reporting code-host providers on every page", () => {
-		const agentPicker = "packages/frontend/src/components/agent/AgentPicker.tsx";
-		const kitPicker = "packages/frontend/src/components/kit/Picker.tsx";
-		const codeHost = "packages/@prismalens/providers/src/code-hosts.ts";
+		const agentPicker = "apps/web/src/components/agent/AgentPicker.tsx";
+		const kitPicker = "apps/web/src/components/kit/Picker.tsx";
+		const codeHost = "packages/wire/src/providers/code-hosts.ts";
 		expect(notAtFirstPaint([agentPicker, kitPicker], "home")).toEqual([]);
 		expect(notAtFirstPaint([agentPicker, kitPicker])).toEqual([]);
 		expect(

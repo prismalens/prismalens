@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { Schedule, ScheduleDetail, ScheduleInput, ScheduleTick } from "@prismalens/contracts";
+import type { Schedule, ScheduleDetail, ScheduleInput, ScheduleTick } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
@@ -66,7 +66,7 @@ describe("Walk #979: scheduled checks run end to end", () => {
 		const thread = await pl.thread(runId);
 		expect(thread.triggerType).toBe("scheduled");
 
-		const { prisma } = await import("@prismalens/database");
+		const { prisma } = await import("../../src/store/index.js");
 		const job = await prisma.job.findUnique({ where: { threadId: runId } });
 		expect(job).not.toBeNull();
 		const payload = JSON.parse(job!.payload);

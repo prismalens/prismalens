@@ -9,8 +9,8 @@ const LINES = vi.hoisted(() => [
 	"Claude Code: Ready (shared sign-in)",
 	"Codex: codex missing. Install: https://www.npmjs.com/package/@openai/codex",
 ]);
-vi.mock("@prismalens/api/agent-doctor", () => ({ agentDoctor: async () => LINES }));
-vi.mock("@prismalens/api/clean", () => ({ cleanFromCli: async () => ({ bytes: 0, skipped: [] }) }));
+vi.mock("../bootstrap/agent-doctor.js", () => ({ agentDoctor: async () => LINES }));
+vi.mock("../bootstrap/clean.js", () => ({ cleanFromCli: async () => ({ bytes: 0, skipped: [] }) }));
 
 afterEach(() => vi.restoreAllMocks());
 

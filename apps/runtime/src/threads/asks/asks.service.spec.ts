@@ -2,9 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import type { CanonicalEvent } from "@prismalens/contracts";
-import { ASK_REFUSAL } from "@prismalens/contracts";
-import { Logger } from "@prismalens/logger";
+import type { CanonicalEvent } from "@prismalens/wire";
+import { ASK_REFUSAL } from "@prismalens/wire";
+import { Logger } from "../../host/logger/index.js";
 import { AskConflict, AskForbidden } from "./asks.contract.js";
 import { AskInvalid, AsksService, TOOL_ASK_BRANCH } from "./asks.service.js";
 

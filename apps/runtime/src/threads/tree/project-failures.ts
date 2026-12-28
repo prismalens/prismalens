@@ -2,13 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 import { BadRequestException } from "@nestjs/common";
-import { sanitizeUntrustedLine } from "@prismalens/engine";
-import { type Failure, fail } from "@prismalens/integrations/harness";
+import { sanitizeUntrustedLine } from "../../agents/engine/index.js";
+import { type Failure, fail } from "../../integrations/harness/index.js";
 import {
 	NoSuchFolder,
 	ProjectExists,
-} from "../repositories/repositories.service.js";
-import { shownFullName } from "../repositories/serialize-repository.js";
+} from "../../projects/repositories/repositories.service.js";
+import { shownFullName } from "../../projects/repositories/serialize-repository.js";
 
 const projectName = (project: Parameters<typeof shownFullName>[0]) =>
 	sanitizeUntrustedLine(shownFullName(project));

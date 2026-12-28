@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { gitErrorSentence } from "../../core/harness/git-failure.js";
+import { gitErrorSentence } from "../../agents/harness/git-failure.js";
 import { OffOriginError } from "./source-request.js";
 
 /** Why a request failed, without upstream text that may echo a credential. */

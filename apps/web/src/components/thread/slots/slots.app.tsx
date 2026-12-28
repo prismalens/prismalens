@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HarnessId } from "@prismalens/config/harness";
+import type { HarnessId } from "@prismalens/wire/config/harness";
 import { useNavigate } from "@tanstack/react-router";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
 import {

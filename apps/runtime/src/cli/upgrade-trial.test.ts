@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { generateToken } from "@prismalens/auth";
+import { generateToken } from "../host/auth/index.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	awaitTrial,

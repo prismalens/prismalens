@@ -6,21 +6,21 @@ import { Injectable } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
 import { ORPCError } from "@orpc/nest";
 import { needsNewerClient } from "@prismalens/agent-host";
-import { type ComponentId, isNewer } from "@prismalens/config";
-import {
-	HARNESS_IDS,
-	HARNESS_REGISTRY,
-	type HarnessId,
-} from "@prismalens/config/harness";
 import type {
 	AgentInstallJob,
 	AgentInstallOutcome,
 	AgentUpdateRow,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
+import {
+	HARNESS_IDS,
+	HARNESS_REGISTRY,
+	type HarnessId,
+} from "@prismalens/wire/config/harness";
 import { Subject } from "rxjs";
-import * as clock from "../clock.js";
-import { PrismaService } from "../prisma/prisma.service.js";
-import { SettingsService } from "../settings/settings.service.js";
+import * as clock from "../../host/clock.js";
+import { type ComponentId, isNewer } from "../../host/config/index.js";
+import { SettingsService } from "../../host/settings/settings.service.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { AgentInstallError } from "./agent-artifact.js";
 import { AgentChannels } from "./agent-channels.js";
 import { AgentInstallService } from "./agent-install.service.js";

@@ -12,13 +12,13 @@ import {
 	GIT_CONFLICT_FILES_MAX,
 	type GitState,
 	type RunWorkspace,
-} from "@prismalens/contracts";
-import * as clock from "../../core/clock.js";
-import { workspaceRepoName } from "../../core/harness/git-credential.js";
+} from "@prismalens/wire";
+import { workspaceRepoName } from "../../agents/harness/git-credential.js";
 import {
 	GIT_PROBE_TIMEOUT_MS,
 	spawnGit,
-} from "../../core/harness/git-spawn.js";
+} from "../../agents/harness/git-spawn.js";
+import * as clock from "../../host/clock.js";
 import {
 	branchOfDir,
 	gitDirOf,

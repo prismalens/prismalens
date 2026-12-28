@@ -7,12 +7,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 vi.setConfig({ testTimeout: 10_000 });
 
 const mocks = vi.hoisted(() => ({ probeHarness: vi.fn() }));
-vi.mock("@prismalens/engine", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@prismalens/engine")>()),
+vi.mock("../engine/index.js", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../engine/index.js")>()),
 	probeHarness: mocks.probeHarness,
 }));
 
-const { PrismaService } = await import("../prisma/prisma.service.js");
+const { PrismaService } = await import("../../store/prisma/prisma.service.js");
 const { HarnessModelsService } = await import("./harness-models.service.js");
 const { HarnessProbeService } = await import("./harness-probe.service.js");
 const { HarnessService } = await import("./harness.service.js");
@@ -33,7 +33,7 @@ describe("HarnessService.removeInstance and the login's check", () => {
 	let prisma: InstanceType<typeof PrismaService>;
 
 	beforeAll(async () => {
-		const { resolveMigrationsDir, runMigrations } = await import("@prismalens/database/migrator");
+		const { resolveMigrationsDir, runMigrations } = await import("../../store/migrator/index.js");
 		await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 		prisma = new PrismaService();
 		await prisma.$connect();

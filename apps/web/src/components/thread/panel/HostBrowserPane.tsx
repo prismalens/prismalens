@@ -6,7 +6,7 @@ import {
 	type BrowserInput,
 	type BrowserOwner,
 	type BrowserTab,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import {
 	Bot,
 	Camera,

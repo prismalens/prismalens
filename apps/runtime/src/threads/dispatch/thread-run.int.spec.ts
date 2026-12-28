@@ -6,14 +6,14 @@ import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { dirname, join, resolve } from "node:path";
-import type { AccessLevel, HarnessId } from "@prismalens/config/harness";
-import { type CanonicalEvent, CanonicalEventSchema, type ThreadJobData, type RunWorkspace } from "@prismalens/contracts";
-import { type conductRun, prismalensLaunchPolicy } from "@prismalens/engine";
+import type { AccessLevel, HarnessId } from "@prismalens/wire/config/harness";
+import { type CanonicalEvent, CanonicalEventSchema, type ThreadJobData, type RunWorkspace } from "@prismalens/wire";
+import { type conductRun, prismalensLaunchPolicy } from "../../agents/engine/index.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readReceipt, writeReceipt } from "./harness-receipt.js";
-import { setOutsidePorts } from "../../modules/tool-clients/outside-ports.js";
-import { changeAgentProgram } from "../../core/harness/agent-use.js";
-import { RepoSourceService, type Snapshot } from "../../core/harness/repo-source.service.js";
+import { setOutsidePorts } from "../../transport/tool-clients/outside-ports.js";
+import { changeAgentProgram } from "../../agents/harness/agent-use.js";
+import { RepoSourceService, type Snapshot } from "../../agents/harness/repo-source.service.js";
 import type { RunRepo, RepoRef, RunPorts } from "./run-ports.js";
 
 vi.setConfig({ testTimeout: 9_000 }); // slowest test 2859 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -21,15 +21,15 @@ vi.setConfig({ testTimeout: 9_000 }); // slowest test 2859 ms; 3x, rounded up to
 const mocks = vi.hoisted(() => ({ conductRun: vi.fn(), logged: [] as unknown[][] }));
 const SYSTEM_PATH = process.env.PATH ?? "";
 
-vi.mock("@prismalens/engine", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("@prismalens/engine")>();
+vi.mock("../../agents/engine/index.js", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("../../agents/engine/index.js")>();
 	return {
 		...actual,
 		conductRun: mocks.conductRun,
 	};
 });
 
-vi.mock("@prismalens/logger", () => ({
+vi.mock("../../host/logger/index.js", () => ({
 	Logger: vi.fn(function MockLogger() {
 		const record = (...args: unknown[]) => void mocks.logged.push(args);
 		return { info: vi.fn(record), error: vi.fn(record), warn: vi.fn(record), debug: vi.fn(record) };
@@ -37,7 +37,7 @@ vi.mock("@prismalens/logger", () => ({
 	enrichContext: vi.fn(),
 }));
 
-vi.mock("@prismalens/logger/standalone", () => ({
+vi.mock("../../host/logger/integrations/standalone/index.js", () => ({
 	runWithWideEvent: (_name: string, fn: () => unknown) => fn(),
 }));
 
@@ -63,8 +63,8 @@ const {
 	writeHandoffTranscript,
 	default: runThreadJob,
 } = await import("./thread-run.js");
-const { releaseWorktreesIn, runWorktreeDir, setRunWorkspaceSource } = await import("../../core/harness/run-worktree.js");
-const { DEFAULT_RUN_WORKSPACE_SETTINGS } = await import("@prismalens/contracts");
+const { releaseWorktreesIn, runWorktreeDir, setRunWorkspaceSource } = await import("../../agents/harness/run-worktree.js");
+const { DEFAULT_RUN_WORKSPACE_SETTINGS } = await import("@prismalens/wire");
 
 // These cases read Remove unless changed, the default before #925's ruling made it keep-until-resolved.
 beforeEach(() =>
@@ -3390,19 +3390,19 @@ describe("a project or no-subject thread (#1020)", () => {
 		const sub = { ...thread, repos: [{ ...thread.repos[0], subPath: "packages/api" }] };
 		const ports = fakePorts({
 			snapshotWith: cloneAs(async (_ref: unknown, dest: string) => {
-				mkdirSync(join(dest, "packages", "api"), { recursive: true });
+				mkdirSync(join(dest, "apps", "runtime"), { recursive: true });
 				return { path: dest, head: "abc123def456789", branch: "main" as const };
 			}),
 		});
 		const ws = await resolveWorkspace(data({ thread: sub as never }), ports);
-		expect(ws.cwd).toBe(join(runWorktreeDir("inv-thread"), "packages", "api"));
+		expect(ws.cwd).toBe(join(runWorktreeDir("inv-thread"), "apps", "runtime"));
 
 		const outside = mkdtempSync(join(os.tmpdir(), "pl-sub-out-"));
 		const linked = fakePorts({
 			snapshotWith: cloneAs(async (_ref: unknown, dest: string) => {
 				mkdirSync(join(dest, "packages"), { recursive: true });
 				mkdirSync(join(dest, "real"), { recursive: true });
-				symlinkSync(join(dest, "real"), join(dest, "packages", "api"), process.platform === "win32" ? "junction" : "dir");
+				symlinkSync(join(dest, "real"), join(dest, "apps", "runtime"), process.platform === "win32" ? "junction" : "dir");
 				return { path: dest, head: "abc123def456789", branch: "main" as const };
 			}),
 		});

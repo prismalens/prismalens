@@ -6,7 +6,7 @@ import {
 	DEFAULT_ACCESS_LEVEL,
 	type HarnessId,
 	UNREAD_ACCESS_LEVEL,
-} from "@prismalens/config/harness";
+} from "../config/harness.js";
 // Zod-free, so the shell reads these without loading a schema (#1130).
 import type { LocalDefault } from "./settings.js";
 

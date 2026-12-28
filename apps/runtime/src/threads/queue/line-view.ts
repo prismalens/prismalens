@@ -10,8 +10,8 @@ import {
 	type ThreadLine,
 	WAITING_REASONS,
 	type WaitingReason,
-} from "@prismalens/contracts";
-import type { QueueItem } from "@prismalens/database";
+} from "@prismalens/wire";
+import type { QueueItem } from "../../store/index.js";
 import { extrasOf, originOf } from "./run-queue.js";
 import { cutInByAgent, EDITABLE, type ThreadQueue } from "./thread-queue.js";
 

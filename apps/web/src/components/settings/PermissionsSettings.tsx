@@ -2,15 +2,15 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	ACCESS_LEVELS,
-	type AccessLevel,
-	type HarnessId,
-} from "@prismalens/config/harness";
-import {
 	ACCESS_LEVEL_LABEL,
 	ACCESS_LEVEL_LINE,
 	type HarnessStatus,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
+import {
+	ACCESS_LEVELS,
+	type AccessLevel,
+	type HarnessId,
+} from "@prismalens/wire/config/harness";
 import { useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import {

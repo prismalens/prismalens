@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CompactionMethod } from "@prismalens/contracts";
+import type { CompactionMethod } from "@prismalens/wire";
 import { Button } from "@/components/ui/button";
 import { formatClock } from "@/lib/format-time";
 import { COMPACTION_METHOD_HINT, compactionLine } from "./session-words";
