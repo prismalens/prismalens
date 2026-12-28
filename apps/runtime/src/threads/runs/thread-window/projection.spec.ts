@@ -399,6 +399,53 @@ describe("thread-window projection", () => {
 		expect(proj.turns[0].summary.seconds).toBeNull();
 	});
 
+	it("leaves an approved command out of what its turn did, and counts one that was not asked about", () => {
+		const base = { runId: RUN_ID, branchId: "main", path: [], ts: "2026-07-05T00:01:00Z" };
+		const ran = (seq: number, id: string): CanonicalEvent => ({
+			...base,
+			kind: "agent_step",
+			seq,
+			text: "",
+			toolCalls: [{ toolCallId: id, name: "bash", args: { command: `make ${id}` } }],
+		});
+		const said = (seq: number): CanonicalEvent => ({
+			...base,
+			kind: "operator_message",
+			seq,
+			text: "go on",
+			mode: "queue",
+			delivered: true,
+		});
+		const events: CanonicalEvent[] = [
+			said(1),
+			ran(2, "asked"),
+			{
+				...base,
+				kind: "permission_ask",
+				seq: 3,
+				askId: "ask-1",
+				title: "Run make",
+				detail: "make asked",
+				toolKind: "execute",
+				toolCallId: "asked",
+			},
+			{ ...base, kind: "permission_answer", seq: 4, askId: "ask-1", outcome: "approved" },
+			said(5),
+			ran(6, "unasked"),
+		];
+		const p = buildProjection(
+			0,
+			events.length,
+			0,
+			events.map((e) => lightEntry(makeRow(e.seq), e)),
+			new Map(),
+		);
+		expect(p.turns.map((t) => t.did)).toEqual([
+			null,
+			{ edited: 0, agents: 0, ran: 1, read: 0, searched: 0, used: 0 },
+		]);
+	});
+
 	it("times a turn to its last work, not to the session the next message reopens", () => {
 		const base = { runId: RUN_ID, branchId: "main", path: [] };
 		const said = { kind: "operator_message", ...base, text: "go", mode: "queue", delivered: true } as const;
