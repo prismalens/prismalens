@@ -1,27 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller } from "@nestjs/common";
-import { Implement, implement } from "@orpc/nest";
 import { settingsContract, usageContract } from "@prismalens/wire";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { implement } from "../../shared/utils/implement.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
 import {
 	readPersonSettings,
 	readShortcuts,
 	writePersonSettings,
 	writeShortcuts,
 } from "./shortcuts.js";
-import { UsageService } from "./usage.service.js";
+import type { UsageService } from "./usage.service.js";
 
 /** The Usage view (#1101 cat 17), and the keyboard remaps Settings keeps (cat 18). */
-@Controller()
 export class UsageController {
+	static readonly http: HttpFace<UsageController> = {
+		routes: {
+			routes: contract,
+			shortcuts: contract,
+			person: contract,
+		},
+	};
+
 	constructor(
 		private readonly usage: UsageService,
 		private readonly prisma: PrismaService,
 	) {}
 
-	@Implement(usageContract)
 	routes() {
 		return {
 			summary: implement(usageContract.summary).handler(({ input }) =>
@@ -42,7 +48,6 @@ export class UsageController {
 		};
 	}
 
-	@Implement(settingsContract.shortcuts)
 	shortcuts() {
 		return {
 			get: implement(settingsContract.shortcuts.get).handler(() =>
@@ -54,7 +59,6 @@ export class UsageController {
 		};
 	}
 
-	@Implement(settingsContract.person)
 	person() {
 		return {
 			get: implement(settingsContract.person.get).handler(() =>

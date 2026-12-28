@@ -1,33 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, type OnApplicationBootstrap } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import {
 	type Proposal,
 	type ProposalChange,
 	ProposalChangeSchema,
-	type ThreadTreeSettings,
-	ThreadTreeSettingsSchema,
 } from "@prismalens/wire";
 import { HARNESS_IDS } from "@prismalens/wire/config/harness";
 import { isRemotePath } from "../../agents/harness/remote-path.js";
 import {
 	ScheduleError,
-	SchedulesService,
+	type SchedulesService,
 } from "../../automation/schedules/schedules.service.js";
 import * as clock from "../../host/clock.js";
 import type { Failure } from "../../integrations/harness/index.js";
 import {
 	NoSuchFolder,
 	ProjectExists,
-	RepositoriesService,
+	type RepositoriesService,
 } from "../../projects/repositories/repositories.service.js";
 import type { Proposal as ProposalRow } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { projectFailure } from "./project-failures.js";
-import { TreeIo } from "./tree-io.service.js";
-import { TreeSettings } from "./tree-settings.service.js";
+import type { TreeIo } from "./tree-io.service.js";
 
 /** What a card left `applying` by a stop says: its change may or may not have happened. */
 const UNCONFIRMED =
@@ -56,8 +52,7 @@ export function proposalView(row: ProposalRow): Proposal {
 export const AGENT_SHARE =
 	"An agent can't add a network share as a project; add it yourself if you meant it.";
 
-@Injectable()
-export class ProposalsService implements OnApplicationBootstrap {
+export class ProposalsService {
 	/** Cards whose change is running in this process now; any other `applying` card was cut off. */
 	private readonly applyingNow = new Set<string>();
 	/** The last card being filed per thread: the next waits, so one change asked twice at once is one card. */
@@ -66,7 +61,6 @@ export class ProposalsService implements OnApplicationBootstrap {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly io: TreeIo,
-		private readonly settings: TreeSettings,
 		private readonly repositories: RepositoriesService,
 		private readonly schedules: SchedulesService,
 	) {}
@@ -87,18 +81,6 @@ export class ProposalsService implements OnApplicationBootstrap {
 		change: ProposalChange,
 		why: string,
 	): Promise<Proposal | { error: string; invalid?: true; failure?: Failure }> {
-		if (change.kind === "setting") {
-			const next = {
-				...(await this.settings.get()),
-				[change.key]: change.value,
-			};
-			const checked = ThreadTreeSettingsSchema.safeParse(next);
-			if (!checked.success)
-				return {
-					error: `${change.key} cannot be ${JSON.stringify(change.value)}: ${checked.error.issues[0]?.message ?? "out of range"}.`,
-					invalid: true,
-				};
-		}
 		// The user never chose an agent's share: opening it would hand their Windows sign-in to its host.
 		if (change.kind === "project_add" && isRemotePath(change.source))
 			return { error: AGENT_SHARE, invalid: true };
@@ -270,15 +252,10 @@ export class ProposalsService implements OnApplicationBootstrap {
 		deviceId: string | null,
 	): Promise<string> {
 		switch (change.kind) {
-			case "setting": {
-				const current = await this.settings.get();
-				const next = {
-					...current,
-					[change.key]: change.value,
-				} as ThreadTreeSettings;
-				await this.settings.set(next);
-				return `${change.key} is now ${change.value}.`;
-			}
+			case "setting":
+				throw new ORPCError("BAD_REQUEST", {
+					message: "This proposal can no longer be applied.",
+				});
 			case "project_add": {
 				if (isRemotePath(change.source))
 					throw new ORPCError("BAD_REQUEST", { message: AGENT_SHARE });

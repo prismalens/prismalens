@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import type {
 	ThreadBatchAction,
@@ -18,10 +17,10 @@ import {
 	type ToolContext,
 	type ToolOutcome,
 } from "../../integrations/harness/index.js";
-import { ThreadBatchService } from "../thread-batch.service.js";
+import type { ThreadBatchService } from "../thread-batch.service.js";
 import type { ThreadCaller } from "./caller.js";
-import { InsideCallers } from "./inside-callers.service.js";
-import { ThreadFacts } from "./thread-facts.service.js";
+import type { InsideCallers } from "./inside-callers.service.js";
+import type { ThreadFacts } from "./thread-facts.service.js";
 
 export interface BatchInput {
 	action: ThreadBatchAction;
@@ -47,7 +46,6 @@ const VERB = {
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 /** `pl_thread_batch`: one action on many threads, held to the set counted when it was asked for. */
-@Injectable()
 export class ThreadBatching {
 	constructor(
 		private readonly facts: ThreadFacts,

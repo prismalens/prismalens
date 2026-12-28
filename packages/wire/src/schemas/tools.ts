@@ -17,14 +17,14 @@ import {
 
 /**
  * What a tool may do. `read`: PrismaLens's own records. `record`: append to this run's
- * own record, or a message to a thread it can read, nothing outside it. `ask`: open an ask the user answers, nothing else.
+ * own record, nothing outside it. `ask`: open an ask the user answers, nothing else.
  * `act`: change something beyond the run, behind PrismaLens's own approval (#1024 spec F).
  */
 export type ToolAccess = "read" | "record" | "ask" | "act";
 
 /**
  * Who allows an `act` call. `level`: PrismaLens asks first, unless the thread is at Full access.
- * `setting`: a switch in Settings, as for agent-started threads and the browser.
+ * `setting`: a switch in Settings, as for the browser.
  * `agent`: only the agent's own prompt, in agents that have one.
  */
 export type ActRule = "level" | "setting" | "agent";
@@ -147,7 +147,7 @@ export const PL_TOOL_DEFS = [
 		access: "record",
 		title: "Repeat a prompt on this thread",
 		describe: withRules(
-			`Have PrismaLens send this thread \`prompt\` on a 5-field cron \`schedule\` in the host's time zone, within the thread's limits on jobs, gap between fires and how long a recurring job lasts; a refusal names them. \`recurring: false\` fires once. \`skipIfBusy: true\` drops a fire that comes due while the thread is running; by default it waits. Each fire reaches you as a message headed "Scheduled: <name>", at your next pause or by reopening the thread. Returns its id and next fire. Use it for a check that repeats, such as a nightly look at a flaky test.`,
+			`Have PrismaLens send this thread \`prompt\` on a 5-field cron \`schedule\` in the host's time zone, such as \`* * * * *\` for every minute. A recurring job of yours switches itself off after the number of days in Settings (30 unless changed). \`recurring: false\` fires once. \`skipIfBusy: true\` drops a fire that comes due while the thread is running; by default it waits. Each fire reaches you as a message headed "Scheduled: <name>", at your next pause or by reopening the thread. Returns its id and next fire. Use it for a check that repeats, such as a nightly look at a flaky test.`,
 			"one later check: use pl_wakeup_schedule. Not for starting new runs: that is a Schedule the user sets in Settings.",
 		),
 	}),
@@ -166,7 +166,7 @@ export const PL_TOOL_DEFS = [
 		title: "Delete a repeated prompt",
 		describe: withRules(
 			"Delete a cron job on this thread by its id from pl_cron_list; it never fires again. Returns `deleted: false` when no such job exists. Use it when the check no longer matters.",
-			"a wake: pl_wakeup_schedule replaces its own.",
+			"a wake: pl_wakeup_schedule makes those.",
 		),
 	}),
 	defineTool({
@@ -174,7 +174,7 @@ export const PL_TOOL_DEFS = [
 		access: "record",
 		title: "Propose a change to the user",
 		describe: withRules(
-			"Put a card in front of the user for one change PrismaLens makes for them: an agent-started threads setting, or a scheduled prompt on this thread's project. Use it when the change needs the user's say. Nothing changes until they click Apply; the card shows `why`. Asynchronous: do not poll or ask again.",
+			"Put a card in front of the user for one change PrismaLens makes for them: a scheduled prompt on this thread's project. Use it when the change needs the user's say. Nothing changes until they click Apply; the card shows `why`. Asynchronous: do not poll or ask again.",
 			"adding a project: use pl_project_add. Not for changes you can make in your own workspace, or anything outside PrismaLens.",
 		),
 	}),
@@ -208,7 +208,7 @@ export const PL_TOOL_DEFS = [
 	defineTool({
 		name: "pl_thread_start",
 		access: "act",
-		rule: "setting",
+		rule: "level",
 		title: "Start a thread",
 		describe: withRules(
 			"Start a full thread for one line of work, such as one suspect service, with its own workspace and session; it runs beside this one, not under it. Use it when parallel work saves time. The brief is its only context: give the goal, the files, the command that must pass, and whether it should report back to you with pl_thread_send; a finish sends nothing by itself. If it stops without finishing (stopped, interrupted, failed, refused by its provider or usage-limited), PrismaLens tells you in one line, never its results. Every pl_thread_* result ends with a line on what changed in the threads you started. Name agent, model and effort if they should differ from yours; access is never broader than yours. Asynchronous: it may answer `pending_approval` until the user approves on PrismaLens's card; do not poll. Returns the new thread's link. `requestId` is your key: a retry with it never starts a second thread.",
@@ -224,10 +224,11 @@ export const PL_TOOL_DEFS = [
 	}),
 	defineTool({
 		name: "pl_thread_send",
-		access: "record",
+		access: "act",
+		rule: "level",
 		title: "Message a thread",
 		describe: withRules(
-			"Send plain text to a thread you can read: `to` is its link or id, or `starter` for the thread that started yours. Use it to report back when a brief asks, or for what changes the receiver's work; never acknowledge. Asynchronous: it reaches a running thread at its next pause and reopens an idle one; a settled thread keeps it unread, and the result says which. Do not poll for a reply. `steer` stops what the receiver does now and goes first; use it only when that work is wrong or no longer needed. The result says when it waits in line instead. Past the daily cap between two threads (200 by default; the user can change it), messages stay unread. `requestId` is your key: a retry with it is not sent twice.",
+			"Send plain text to a thread you can read: `to` is its link or id, or `starter` for the thread that started yours. Use it to report back when a brief asks, or for what changes the receiver's work; never acknowledge. Asynchronous: it reaches a running thread at its next pause and reopens an idle one; a settled thread keeps it unread, and the result says which. Unless `to` is your starter, it may answer `pending_approval`: then the user is asked first. Do not poll for a reply. `steer` stops what the receiver does now and goes first; use it only when that work is wrong or no longer needed. The result says when it waits in line instead. `requestId` is your key: a retry with it is not sent twice.",
 			"status updates, or threads you cannot read.",
 		),
 		outside: {
@@ -241,7 +242,7 @@ export const PL_TOOL_DEFS = [
 	defineTool({
 		name: "pl_thread_rewind",
 		access: "act",
-		rule: "setting",
+		rule: "level",
 		title: "Edit a thread's message",
 		describe: withRules(
 			"Edit one of a stopped thread's sent messages and run it again: the turns after it fold away, the files its agent changed since go back, and the user's own edits stay. Use it to redo a thread's step differently. `back` counts sent messages from the newest (1 is the last). Asynchronous: it may answer `pending_approval`; do not poll. `requestId` is your key.",
@@ -387,7 +388,7 @@ export const PL_TOOL_DEFS = [
 		access: "record",
 		title: "Wake this thread later",
 		describe: withRules(
-			"Have PrismaLens take this thread up again after `delaySeconds` (60 to 86,400). Use it when there is nothing to do until then, such as waiting for a deploy or a rollout. You hear `reason` as a message then; say in it what to check. A thread has one wake of its own: a new one replaces the last. If you are still working when it comes, it waits for your next pause.",
+			"Have PrismaLens take this thread up again after `delaySeconds` (1 or more). Use it when there is nothing to do until then, such as waiting for a deploy or a rollout. You hear `reason` as a message then; say in it what to check. Each call adds a wake. If you are still working when it comes, it waits for your next pause.",
 			"waiting on another thread: ask it to message you with pl_thread_send.",
 		),
 	}),

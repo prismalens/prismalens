@@ -8,22 +8,25 @@
   - list "Projects found":
     - listitem:
       - checkbox "northwind-industries-holdings-customer-portal-frontend-v2 ~\\source\\repos\\clients\\northwind\\northwind-industries-holdings-customer-portal-frontend-v2"
-      - text: northwind-industries-holdings-customer-portal-frontend-v2 ~\source\repos\clients\northwind\northwind-industries-holdings-customer-portal-frontend-v2 github.com/acme/northwind-industries-holdings-customer-portal-frontend-v2
+      - text: northwind-industries-holdings-customer-portal-frontend-v2 acme/northwind-industries-holdings-customer-portal-frontend-v2 ~\source\repos\clients\northwind\northwind-industries-holdings-customer-portal-frontend-v2
       - img "OpenCode"
       - img "Claude Code"
       - img "Codex"
       - img "and Antigravity, GitHub Copilot": "+2"
       - time: now
+      - text: /\d+ conversations/
     - listitem:
       - checkbox "ドキュメント整理ツール ~/code/ドキュメント整理ツール"
       - text: ドキュメント整理ツール ~/code/ドキュメント整理ツール
       - img "OpenCode"
-      - time: 1d ago
+      - time: 1d
+      - text: 3 conversations
     - listitem:
       - checkbox "x ~/code/x"
-      - text: x ~/code/x github.com/acme/x
+      - text: x acme/x ~/code/x
       - img "Claude Code"
-      - time: 3d ago
+      - time: 3d
+      - text: 3 conversations
   - list "What each agent's history gave":
     - listitem: "OpenCode: 4 found·"
     - listitem: "Claude Code: 2 found·"
@@ -32,7 +35,6 @@
     - listitem: "GitHub Copilot: no history on this computer·"
     - listitem: ": history could not be read (permission denied)·"
     - listitem: /\d+ on other drives, not read·/
-    - listitem: 3 not checked in time·
-    - listitem: /\d+ older not shown/
+    - listitem: 3 not checked in time
   - button "Choose a folder"
   - button "Add projects" [disabled]

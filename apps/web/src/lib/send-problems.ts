@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	ATTACHMENT_MAX_BYTES,
-	EMPTY_MESSAGE,
-	MAX_ATTACHMENTS_PER_MESSAGE,
-	MESSAGE_TEXT_MAX,
-} from "@prismalens/wire";
+import { ATTACHMENT_MAX_BYTES, EMPTY_MESSAGE } from "@prismalens/wire";
 
 /** What to say when a route refuses one input field: the cause, then the fix (#1101 categories 7, 23). */
 interface SendField {
@@ -30,13 +25,11 @@ const DRAFT = defineSendField({
 export const SEND_FIELDS = {
 	text: defineSendField({
 		label: "The message",
-		tooBig: `The message is over ${MESSAGE_TEXT_MAX.toLocaleString("en")} characters.`,
 		tooSmall: EMPTY_MESSAGE,
-		fix: "Paste it again to fold it into a file chip, or shorten it.",
+		fix: "Shorten it, then send.",
 	}),
 	attachments: defineSendField({
 		label: "Files",
-		tooBig: `One message takes ${MAX_ATTACHMENTS_PER_MESSAGE} files at most.`,
 		fix: "Remove a file chip, then send.",
 	}),
 	attachmentsAt: defineSendField({
@@ -45,12 +38,10 @@ export const SEND_FIELDS = {
 	}),
 	quotes: defineSendField({
 		label: "Quotes",
-		tooBig: "Too many quotes on one message.",
 		fix: "Remove a quote, then send.",
 	}),
 	references: defineSendField({
 		label: "References",
-		tooBig: "Too many references on one message.",
 		fix: "Remove a reference chip, then send.",
 	}),
 	harness: AGENT_CHOICE,
@@ -92,13 +83,6 @@ export function sendProblem(issues: readonly Issue[]): string | null {
 		(issue.message && issue.message === field.tooSmall && field.tooSmall) ||
 		`${field.label} was not accepted.`;
 	return cause === EMPTY_MESSAGE ? cause : `${cause} ${field.fix}`;
-}
-
-/** The text a send would carry, refused here before it travels (#1101 category 7). */
-export function textProblem(text: string): string | null {
-	return text.length > MESSAGE_TEXT_MAX
-		? sendProblem([{ code: "too_big", path: ["text"] }])
-		: null;
 }
 
 /** An upload's refusal, naming the file and what to do (#1101 category 7). */

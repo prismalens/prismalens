@@ -8,6 +8,7 @@
  */
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
+import { addOrOpenProject } from "./fresh-workspace";
 import { hideQueryDevtools } from "./live-stream-fixtures";
 
 const THREAD_ID = "f5555555-5555-4555-8555-555555555555";
@@ -15,9 +16,7 @@ const RUN_ID = "f6666666-6666-4666-8666-666666666666";
 
 async function addProject(page: Page): Promise<string> {
 	await page.goto("/settings?tab=projects&add=1");
-	await page.getByTestId("add-project-source").fill(process.cwd());
-	await page.getByTestId("add-project-submit").click();
-	await expect(page.getByTestId("project-page")).toBeVisible();
+	await addOrOpenProject(page, process.cwd());
 	return page.url().split("/projects/")[1] ?? "";
 }
 
@@ -343,11 +342,11 @@ test.describe("#1020 — thread list and Home", () => {
 			/Why does checkout cache miss/,
 		);
 		await page.getByTestId("thread-search-input").fill("trig");
-		const triggers = page
+		const schedules = page
 			.getByTestId("thread-search-place")
-			.filter({ hasText: "Triggers" });
-		await expect(triggers).toHaveCount(1);
-		await triggers.click();
+			.filter({ hasText: "Schedules" });
+		await expect(schedules).toHaveCount(1);
+		await schedules.click();
 		await expect(page.getByTestId("thread-search")).toHaveCount(0);
 		await expect(page).toHaveURL(/\/settings\?tab=triggers$/);
 	});
@@ -714,6 +713,55 @@ test.describe("#1020 — thread list and Home", () => {
 		).toBeVisible();
 	});
 
+	test("i7. a read row's agent mark shows on hover and on keyboard focus, and the row stays put", async ({
+		page,
+	}) => {
+		await serveFeed(page, () => [
+			threadRow({ harness: "claude-code", unseen: false }),
+		]);
+		await page.goto("/new");
+		await expect(page.getByTestId("composer-input")).toBeFocused();
+		const row = page.getByTestId("thread-row-wrap");
+		const mark = row.getByTestId("row-badge-agent");
+		const boxes = () =>
+			row.evaluate((el) =>
+				[
+					el,
+					...el.querySelectorAll(
+						"[data-testid=thread-row],[data-testid=row-place],[data-testid=row-age],[data-testid=row-badge-agent]",
+					),
+				].map((e) => {
+					const { x, y, width, height } = e.getBoundingClientRect();
+					return [x, y, width, height];
+				}),
+			);
+		await expect(mark).toHaveCSS("opacity", "0");
+		const rest = await boxes();
+		expect(rest).toHaveLength(5);
+		expect(rest[0]?.[3]).toBe(54);
+
+		await row.hover();
+		await expect(mark).toHaveCSS("opacity", "1");
+		expect(await boxes()).toEqual(rest);
+		await page.mouse.move(900, 700);
+		await expect(mark).toHaveCSS("opacity", "0");
+
+		// Search and New stand just before the list.
+		await page.getByTestId("nav-new").focus();
+		await page.keyboard.press("Tab");
+		await expect(page.getByTestId("thread-row")).toBeFocused();
+		await expect(mark).toHaveCSS("opacity", "1");
+		expect(await boxes()).toEqual(rest);
+	});
+
+	test("i8. a thread not yet read shows its agent mark at rest", async ({
+		page,
+	}) => {
+		await serveFeed(page, () => [threadRow({ harness: "claude-code" })]);
+		await page.goto("/new");
+		await expect(page.getByTestId("row-badge-agent")).toHaveCSS("opacity", "1");
+	});
+
 	test("j. J and K move through the rows and Enter opens the focused one", async ({
 		page,
 	}) => {
@@ -766,7 +814,7 @@ test.describe("#1020 — thread list and Home", () => {
 			// The menu holds the thread list itself, so it has no Threads door (#1101 sheet §1).
 			for (const id of ["list-search", "menu-settings"])
 				await expect(menu.getByTestId(id)).toBeVisible();
-			// Home is the strip's New and the mark; Projects and Triggers are Settings pages.
+			// Home is the strip's New and the mark; Projects and Schedules are Settings pages.
 			for (const id of [
 				"menu-threads",
 				"menu-new",
@@ -794,7 +842,7 @@ test.describe("#1020 — thread list and Home", () => {
 			await matched;
 			await page
 				.getByTestId("thread-search-place")
-				.filter({ hasText: "Triggers" })
+				.filter({ hasText: "Schedules" })
 				.tap();
 			await expect(page).toHaveURL(/\/settings\?tab=triggers/);
 			await expect(page.getByTestId("automation-page")).toBeVisible();

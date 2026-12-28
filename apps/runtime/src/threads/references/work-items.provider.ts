@@ -16,9 +16,6 @@ import type {
 } from "./reference-provider.js";
 import { SourceUnavailable } from "./reference-provider.js";
 
-/** Surface D's pull requests service, reached at call time: the threads module depends on this one. */
-export const WORK_ITEMS = Symbol("WORK_ITEMS");
-
 /** The part of PullRequestsService the `#` menu reads. */
 export interface WorkItemsSource {
 	remotes(): Promise<{ repositoryId: string; host: string; repo: string }[]>;

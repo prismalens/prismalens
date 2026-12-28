@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Logger } from "@nestjs/common";
-import { Test, type TestingModule } from "@nestjs/testing";
 import type { CanonicalEvent } from "@prismalens/wire";
+import { Logger } from "../../host/logger/index.js";
 import { Prisma } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { ThreadRunsService } from "./thread-runs.service.js";
-import { SettingsService } from "../../host/settings/settings.service.js";
+import type { SettingsService } from "../../host/settings/settings.service.js";
 
 const INV_ID = "11111111-1111-4111-8111-111111111111";
 const RUN_ID = "33333333-3333-4333-8333-333333333333";
@@ -42,15 +41,11 @@ function makeMockPrisma() {
 	};
 }
 
-async function buildService(mockPrisma: ReturnType<typeof makeMockPrisma>) {
-	const module: TestingModule = await Test.createTestingModule({
-		providers: [
-			ThreadRunsService,
-			{ provide: PrismaService, useValue: mockPrisma },
-			{ provide: SettingsService, useValue: { isResetting: () => false } },
-		],
-	}).compile();
-	return module.get<ThreadRunsService>(ThreadRunsService);
+function buildService(mockPrisma: ReturnType<typeof makeMockPrisma>) {
+	return new ThreadRunsService(
+		mockPrisma as unknown as PrismaService,
+		{ isResetting: () => false } as unknown as SettingsService,
+	);
 }
 
 describe("ThreadRunsService — durable event record", () => {
@@ -59,10 +54,10 @@ describe("ThreadRunsService — durable event record", () => {
 
 	beforeEach(async () => {
 		vi.clearAllMocks();
-		vi.spyOn(Logger.prototype, "log").mockImplementation(() => {});
+		vi.spyOn(Logger.prototype, "info").mockImplementation(() => {});
 		vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
 		mockPrisma = makeMockPrisma();
-		service = await buildService(mockPrisma);
+		service = buildService(mockPrisma);
 	});
 
 	describe("appendEvents (idempotent bulk insert)", () => {

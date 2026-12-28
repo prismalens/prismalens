@@ -112,7 +112,6 @@ const groups: Record<string, () => Call[]> = {
 	"proposals and thread settings": () => [
 		["POST", `${threadPath(thread)}/proposals/${randomUUID()}/dismiss`, {}],
 		["PUT", "/threads/settings", {}],
-		["PUT", "/threads/tree-settings", {}],
 	],
 	"notification choices": () => [
 		["PUT", "/attention/prefs", PREFS],
@@ -153,6 +152,9 @@ const groups: Record<string, () => Call[]> = {
 		["POST", `/schedules/${randomUUID()}/enabled`, { enabled: false }],
 		["POST", `/schedules/${randomUUID()}/run`, {}],
 		["DELETE", `/schedules/${randomUUID()}`],
+		["PATCH", `/schedules/in-threads/${randomUUID()}/thread`, { threadId: randomUUID() }],
+		["PATCH", `/schedules/in-threads/${randomUUID()}`, {}],
+		["DELETE", `/schedules/in-threads/${randomUUID()}`],
 		["POST", "/settings/run-workspace/clean", {}],
 		["POST", "/browser/clear", {}],
 	],

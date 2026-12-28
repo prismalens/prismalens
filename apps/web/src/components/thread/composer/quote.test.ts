@@ -11,6 +11,7 @@ import {
 	type QuoteChip,
 	setItemJumper,
 	showQuoteSource,
+	quoteOf,
 } from "./quote";
 
 const host = new QueryClient();
@@ -30,6 +31,14 @@ const chip = (
 		text,
 	},
 	cut: false,
+});
+
+describe("quoting a long selection", () => {
+	it("keeps all 20,000 characters", () => {
+		const long = "a".repeat(20_000);
+		const made = quoteOf(long, { threadId: HERE, kind: "transcript" });
+		expect([made?.quote.text, made?.cut]).toEqual([long, false]);
+	});
 });
 
 describe("quotes held for a closed thread box (#1195)", () => {

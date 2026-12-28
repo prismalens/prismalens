@@ -70,6 +70,9 @@ export const RetrySendsSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type RetrySends = z.infer<typeof RetrySendsSchema>;
 
+/** Waiting messages one read of the line carries. */
+export const LINE_PAGE = 100;
+
 export const ThreadLineSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		/** Set while the line is held: only Continue lets it go on. What a person sends now passes it. */
@@ -80,7 +83,10 @@ export const ThreadLineSchema = /* @__PURE__ */ lazySchema(() =>
 				since: z.string(),
 			})
 			.nullable(),
+		/** One page, in the order they go. */
 		messages: z.array(LineMessageSchema),
+		/** Set while more wait: ask again with it as `after`. */
+		after: z.string().uuid().optional(),
 		/** The turn that runs takes a message while it works, so Send now needn't stop it. */
 		takesNow: z.literal(true).optional(),
 		/** With `takesNow`: a picture can go into it as well. */

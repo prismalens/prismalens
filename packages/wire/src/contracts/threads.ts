@@ -24,6 +24,7 @@ import {
 	LinkIssueSchema,
 	LinkPullRequestSchema,
 	ListCronFiresSchema,
+	ListCronMessagesSchema,
 	OpenedThreadSchema,
 	PrCheckFullLogSchema,
 	PrCheckLogInputSchema,
@@ -31,6 +32,7 @@ import {
 	PrFilesSchema,
 	PrFinishInputSchema,
 	PrFinishResultSchema,
+	ProjectActivitiesSchema,
 	PrRerunInputSchema,
 	PrRerunResultSchema,
 	PrReviewReplyInputSchema,
@@ -264,6 +266,19 @@ export const threadsContract = {
 		})
 		.input(ThreadFeedQuerySchema)
 		.output(ThreadFeedSchema),
+
+	/**
+	 * What each project's threads are doing, for the project list
+	 * GET /threads/projects
+	 */
+	byProject: oc
+		.route({
+			method: "GET",
+			path: "/threads/projects",
+			summary: "What each project's threads are doing",
+			tags: ["threads"],
+		})
+		.output(ProjectActivitiesSchema),
 
 	/**
 	 * Every open ask across threads, for answering from the list (#1101 category 8)
@@ -931,7 +946,7 @@ export const threadsContract = {
 			summary: "List the messages a cron job sent",
 			tags: ["threads"],
 		})
-		.input(ListCronFiresSchema)
+		.input(ListCronMessagesSchema)
 		.output(ScheduleMessagePageSchema),
 
 	/**

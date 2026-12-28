@@ -29,7 +29,7 @@ import {
 	upgradeArgv,
 	upgradeEnv,
 } from "./upgrade.js";
-import { switchInstallerRuntime, type TrialDeps, takeSnapshot } from "./upgrade-trial.js";
+import { commitUpdate, switchInstallerRuntime, type TrialDeps, takeSnapshot } from "./upgrade-trial.js";
 
 describe("launcherSteps (#717)", () => {
 	const info = { node: "/n/node", launcher: "/usr/local/bin/pl", version: "0.5.6" };
@@ -540,6 +540,19 @@ exec "${target}" "$@"
 		expect(run.start).not.toHaveBeenCalled();
 		expect(run.errors).toEqual([
 			["0.5.7 didn't come up (crashed; 0.5.7 couldn't be stopped, so nothing is restored yet and pl upgrade retries)."],
+		]);
+		expect(run.warnings).toEqual([]);
+	});
+
+	it("says a version that committed is kept, and how to go on, and restores nothing", async () => {
+		commitUpdate(ws, "0.5.7");
+		const run = await settle();
+		expect(run.ok).toBe(false);
+		expect(read(join(ws, "data"), "prismalens.db")).toBe("new-db");
+		expect(read(data, "receipt")).toBe(receiptAt("0.5.7"));
+		expect(run.start).not.toHaveBeenCalled();
+		expect(run.errors).toEqual([
+			["0.5.7 is installed and your data is kept, but it isn't answering: crashed. Once that is fixed, run: pl service restart"],
 		]);
 		expect(run.warnings).toEqual([]);
 	});

@@ -19,8 +19,6 @@ const { call } = threadKit(pl);
 beforeAll(async () => {
 	await pl.boot();
 	await pl.api("/previews/message-queue", { method: "PUT", body: { on: true } });
-	const value = JSON.stringify({ agentsStartThreads: "allow", children: 20, perTree: 50, turnsPerDay: 10_000, pairPerDay: 1_000 });
-	await (await pl.prisma()).setting.upsert({ where: { key: "threads.tree" }, create: { key: "threads.tree", value }, update: { value } });
 }, 120_000);
 
 afterAll(async () => {
@@ -165,11 +163,19 @@ describe("both threads get the event", () => {
 		await db.cronJob.create({
 			data: { threadId: t.to, name: "nightly", prompt: `look again ${job}`, schedule: "0 * * * *", recurring: true, nextAt: new Date(Date.now() - 1_000) },
 		});
+		const { CronService } = await import("../../src/automation/cron/cron.service.js");
+		const cron = pl.resolve(CronService);
+		if (!cron) throw new Error("the app provides no CronService");
+		// The cron pass writes a wake, the wake pass puts it in line; a pass already running makes `tick` a no-op.
 		await eventually(
-			async () => (await pl.api<Line>(`${threadPath(t.to)}/line`)).messages.some((m) => m.text.includes(job)),
+			async () => {
+				await cron.tick();
+				await (await pl.sessions()).process();
+				return (await pl.api<Line>(`${threadPath(t.to)}/line`)).messages.some((m) => m.text.includes(job));
+			},
 			(there) => there,
 			"the schedule's message to wait",
-			75_000,
+			20_000,
 		);
 		const { messageId } = await found(t.to, job);
 

@@ -4,18 +4,12 @@
 import {
 	type HarnessStatus,
 	projectKindOf,
+	type Repository,
 	type ThreadStartSubject,
 } from "@prismalens/wire";
 import type { HarnessId } from "@prismalens/wire/config/harness";
 import { Link, useNavigate } from "@tanstack/react-router";
-import {
-	Bot,
-	Clock,
-	FolderGit2,
-	MessageSquare,
-	Plus,
-	Settings2,
-} from "lucide-react";
+import { Bot, Clock, MessageSquare, Plus, Settings2 } from "lucide-react";
 import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import {
@@ -30,8 +24,9 @@ import { markLook } from "@/components/kit/marks";
 import { Picker, type PickerOption } from "@/components/kit/Picker";
 import { AddProjectFlow } from "@/components/projects/AddProjectFlow";
 import { ProjectsProblem } from "@/components/projects/ProjectsProblem";
-import type { SchedulePrefill } from "@/components/schedules/ScheduleDialog";
+import type { SchedulePrefill } from "@/components/schedules/ScheduleForm";
 import { Hint } from "@/components/shared/Hint";
+import { ProjectMark } from "@/components/shared/ProjectMark";
 import { RestartNotice } from "@/components/shell/RestartNotice";
 import { peekNewThreadSeed } from "@/components/thread/composer/quote";
 import { NewThread } from "@/components/thread/NewThread";
@@ -55,8 +50,8 @@ import { AgentRecovery } from "./AgentRecovery";
 import { useImportHandOff } from "./use-import-handoff";
 
 /** Repeat's dialog loads when it opens (#1101 category 12). */
-const ScheduleDialog = lazyPart(() =>
-	import("@/components/schedules/ScheduleDialog").then((m) => m.ScheduleDialog),
+const ScheduleForm = lazyPart(() =>
+	import("@/components/schedules/ScheduleForm").then((m) => m.ScheduleForm),
 );
 
 /** Home's choices; on `/new` they live in the URL. */
@@ -216,7 +211,12 @@ export function HomeComposer({
 				What should we work on{" "}
 				<SubjectPicker
 					value={picked.project ? `project:${picked.project}` : "none"}
-					projects={repos.map((r) => ({ id: r.id, name: r.fullName }))}
+					projects={repos.map((r) => ({
+						id: r.id,
+						name: r.fullName,
+						iconUrl: r.iconUrl,
+						sign: r.sign,
+					}))}
 					onPick={pick}
 					onAddProject={() => setAdding(true)}
 				/>
@@ -263,13 +263,12 @@ export function HomeComposer({
 			{children}
 			<RestartNoticeInline />
 			{repeat && (
-				<ScheduleDialog
+				<ScheduleForm
 					open
 					onOpenChange={(open) => {
 						if (!open) setRepeat(null);
 					}}
 					prefill={repeat}
-					canSetHostZone
 				/>
 			)}
 		</div>
@@ -284,19 +283,25 @@ function SubjectPicker({
 	onAddProject,
 }: {
 	value: string;
-	projects: { id: string; name: string }[];
+	projects: (Pick<Repository, "id" | "iconUrl" | "sign"> & { name: string })[];
 	onPick: (value: string) => void;
 	onAddProject: () => void;
 }) {
 	// Read when the menu renders, so a send in this tab shows up next time.
 	const menu = subjectMenu(projects, lastSubject());
+	const signOf = (id: string) => {
+		const p = projects.find((x) => `project:${x.id}` === id);
+		return p ? (
+			<ProjectMark name={p.name} iconUrl={p.iconUrl} sign={p.sign} size="row" />
+		) : undefined;
+	};
 	const options: PickerOption[] = [
 		...(menu.first
 			? [
 					{
 						id: menu.first.value,
 						name: menu.first.name,
-						icon: FolderGit2,
+						mark: signOf(menu.first.value),
 						testId: "subject-last",
 					},
 				]
@@ -310,7 +315,7 @@ function SubjectPicker({
 		...menu.projects.map((p) => ({
 			id: `project:${p.id}`,
 			name: p.name,
-			icon: FolderGit2,
+			mark: signOf(`project:${p.id}`),
 			group: "Projects",
 			testId: `subject-project-${p.id}`,
 		})),

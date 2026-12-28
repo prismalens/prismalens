@@ -160,7 +160,7 @@ async function endsOf(
 	scope: DiffScope,
 	turn: number | undefined,
 	now: string,
-	known: { turns?: TurnSnapshot[]; head?: string } = {},
+	known: { turns?: TurnSnapshot[]; head?: string; signal?: AbortSignal } = {},
 ): Promise<Ends | null> {
 	const head = known.head ?? (await store.git(["rev-parse", `${now}^`])).trim();
 	if (scope === "uncommitted")
@@ -171,6 +171,7 @@ async function endsOf(
 			store.repo,
 			head,
 			baseEnv(),
+			known.signal,
 		);
 		return { from: commit, to: now, turn: null, live: false, against };
 	}
@@ -273,10 +274,32 @@ async function filesBetween(
  * The whole run's summary, worked out when a turn ends, so the diff a person opens next
  * reads it kept instead of diffing every changed file then (#1101 category 12).
  */
-async function warmSummary(store: SnapshotStore, end: string): Promise<void> {
-	const ends = await endsOf(store, "all", undefined, end);
+async function warmSummary(
+	opened: SnapshotStore,
+	end: string,
+	signal: AbortSignal,
+): Promise<void> {
+	const store: SnapshotStore = {
+		...opened,
+		git: (args, o) => opened.git(args, { ...o, signal }),
+	};
+	const ends = await endsOf(store, "all", undefined, end, { signal });
 	if (!ends) return;
 	await filesBetween(store, "all", ends.from, ends.to, true);
+}
+
+const newWarming = () => ({
+	stop: new AbortController(),
+	work: new Set<Promise<void>>(),
+});
+let warming = newWarming();
+
+/** Ends the summaries still worked out, and waits for their git: on Windows it blocks its worktree's removal. */
+export async function endWarmSummaries(): Promise<void> {
+	const { stop, work } = warming;
+	warming = newWarming();
+	stop.abort();
+	await Promise.all(work);
 }
 
 async function repoScoped(
@@ -429,8 +452,13 @@ export async function snapshotTurn(
 				signal,
 			});
 		});
-		if (snap && phase === "end" && !signal.aborted)
-			void warmSummary(store, snap.commit).catch(() => {});
+		if (snap && phase === "end" && !signal.aborted) {
+			const { stop, work } = warming;
+			const warmed: Promise<void> = warmSummary(store, snap.commit, stop.signal)
+				.catch(() => {})
+				.finally(() => work.delete(warmed));
+			work.add(warmed);
+		}
 	};
 	// Side by side: a repo that fails or is slow costs no other repo its snapshot.
 	const failed = (await Promise.allSettled(ws.repos.map(one))).find(

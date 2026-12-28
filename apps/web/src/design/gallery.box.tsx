@@ -79,15 +79,7 @@ const links = (p: Partial<ThreadLinks> = {}): ThreadLinks => ({
 	startedBy: null,
 	started: [],
 	subagents: [],
-	allowance: null,
 	chainId: "box",
-	limits: {
-		agentsStartThreads: "ask",
-		perStarter: 4,
-		total: 10,
-		turnsPerDay: 200,
-		pairPerDay: 20,
-	},
 	...p,
 });
 
@@ -179,6 +171,8 @@ const JOB: ThreadCron["jobs"][number] = {
 	id: "box-job",
 	name: "Watch the error rate",
 	schedule: "*/30 * * * *",
+	recurrence: { type: "cron", expr: "*/30 * * * *", timezone: "UTC" },
+	missedPolicy: "run_once",
 	prompt: "Read the error rate and say what changed",
 	recurring: true,
 	next: LATER,
@@ -529,7 +523,9 @@ export function BoxStage({
 			state.cron ?? { jobs: [] },
 		);
 		q.setQueryData(orpc.settings.editors.list.queryKey({ input: {} }), {
-			editors: [{ id: "vscode", label: "VS Code", command: "code" }],
+			editors: [
+				{ id: "vscode", label: "VS Code", kind: "editor", command: "code" },
+			],
 		});
 		q.setQueryData(orpc.settings.threadContext.get.queryKey({ input: {} }), {
 			prStatus: true,

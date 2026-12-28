@@ -52,10 +52,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 			},
 		};
 
-		const mockConfigService = {
-			get: vi.fn().mockReturnValue("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
-		};
-		credentialsService = new CredentialsService(mockConfigService as any);
+		credentialsService = new CredentialsService("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
 
 		mockIntegrations = {
 			recordGitFailure: vi.fn().mockResolvedValue(undefined),
@@ -817,10 +814,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 		const vault1 = credentialsService.getVault();
 		const fp1 = vault1.hmacHex(`${host}:${token}`).slice(0, 8);
 
-		const otherConfig = {
-			get: vi.fn().mockReturnValue("fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"),
-		};
-		const otherCredsService = new CredentialsService(otherConfig as any);
+		const otherCredsService = new CredentialsService("fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210");
 		const fp2 = otherCredsService.getVault().hmacHex(`${host}:${token}`).slice(0, 8);
 
 		// Two vault keys produce two distinct fingerprints
@@ -937,7 +931,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 			});
 			const logger = (service as any).logger;
 			const lines: string[] = [];
-			vi.spyOn(logger, "log").mockImplementation((m: unknown) => void lines.push(String(m)));
+			vi.spyOn(logger, "info").mockImplementation((m: unknown) => void lines.push(String(m)));
 			vi.spyOn(logger, "warn").mockImplementation((m: unknown) => void lines.push(String(m)));
 			const url = "https://user:sentinel@github.com/org/repo.git?api_key=sentinel";
 			let attempts = 0;

@@ -20,8 +20,8 @@ export function createHostQueryClient(): QueryClient {
 				retry: (failureCount, error) => {
 					// The error page shows a connection error at once.
 					if (error instanceof ConnectionError) return false;
-					// A 4xx will not change on a retry, and a 429 asks us to slow down
-					// (#527): only server and network failures are worth another try.
+					// A 4xx will not change on a retry: only server and network failures
+					// are worth another try.
 					if (
 						error instanceof ORPCError &&
 						error.status >= 400 &&

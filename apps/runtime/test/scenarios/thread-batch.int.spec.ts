@@ -361,10 +361,8 @@ describe("delete", () => {
 	});
 
 	it("refuses a message to a deleted thread and its agent's starts, until Undo", async () => {
-		const value = JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 10, turnsPerDay: 200 });
-		await (await db()).setting.create({ data: { key: "threads.tree", value } });
-		const gone = await thread({ status: "running" });
-		const kept = await thread({ status: "running" });
+		const gone = await thread({ status: "running", accessLevel: "full-access" });
+		const kept = await thread({ status: "running", accessLevel: "full-access" });
 		const result = await run("delete", [gone.id]);
 		const start = async (id: string) =>
 			(await toolClient(pl, id))("pl_thread_start", { title: "Sub", brief: "Find why the pool is exhausted and report the cause.", workspace: { kind: "same_project_fresh" }, requestId: randomUUID() });
@@ -379,6 +377,9 @@ describe("delete", () => {
 		expect((await start(kept.id)).isError).toBe(false);
 		expect(await total()).toBe(3);
 		expect((await undo(result.batchId)).restored).toBe(1);
+		// Let the started thread end its turn before the next test clears the table.
+		const started = await (await db()).thread.findFirstOrThrow({ where: { parentId: kept.id } });
+		await eventually(() => status(started.id), (s) => s !== "running" && s !== "pending", "the started thread's turn to end", 20_000);
 	});
 
 	/** Each thread's two outcomes, one per client. */

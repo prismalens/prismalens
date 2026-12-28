@@ -8,7 +8,6 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { Injectable } from "@nestjs/common";
 import {
 	pathOf,
 	programOnPath,
@@ -63,9 +62,8 @@ export const plVersion: VersionRun = (path, platform) => {
 	return out.status === 0 ? String(out.stdout).trim() : null;
 };
 
-@Injectable()
 export class DiagnosticsService {
-	// Fields rather than constructor parameters: Nest would try to inject them. Tests set them.
+	// Tests set these.
 	env: NodeJS.ProcessEnv = process.env;
 	nodeVersion = process.versions.node;
 	git: GitRun = runGit;

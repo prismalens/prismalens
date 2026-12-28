@@ -13,8 +13,8 @@ export {
 } from "@/components/shared/ProjectMarkView";
 
 /**
- * A project's face: its logo, else a monogram on a surface step. With
- * "Images from the git host" off it is always the monogram, so no image is requested.
+ * A project's face: the sign chosen for it, else its logo or its letter. With "Images from
+ * the git host" off no logo is requested.
  */
 export function ProjectMark({
 	images,

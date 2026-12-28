@@ -8,11 +8,11 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate as nextTurn } from "node:timers/promises";
-import { Logger } from "@nestjs/common";
 import { telemetryStub } from "../../../test/factories/index.js";
 import { MACHINE_CREDENTIAL, type GitCredential } from "../../agents/harness/git-credential.js";
 import { setMirrorLocations, sweepUnusedMirrors } from "../../agents/harness/mirror-location.js";
 import { mirrorPathFor, RepoSourceService } from "../../agents/harness/repo-source.service.js";
+import { Logger } from "../../host/logger/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import type { GitCredentialService } from "../../integrations/api/git-credential.service.js";
 import { RepositoriesService } from "./repositories.service.js";
@@ -43,7 +43,7 @@ beforeEach(() => {
 	restoreHome = openTestHome(join(tmp, "app")).restore;
 	setMirrorLocations(null);
 	mirror = mirrorPathFor(URL_ADDED, join(tmp, "app", "repos"));
-	vi.spyOn(Logger.prototype, "log").mockImplementation(() => {});
+	vi.spyOn(Logger.prototype, "info").mockImplementation(() => {});
 });
 
 afterEach(() => {

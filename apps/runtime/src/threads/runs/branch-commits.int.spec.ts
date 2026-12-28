@@ -42,9 +42,13 @@ const ws = (from: string | undefined, dir = clone): RunWorkspace => ({
 		],
 });
 // Each read is a fresh moment, so the few-second cache never answers for an earlier state.
-const read = (w: RunWorkspace | null) => workspaceCommits(w, (clock += 60_000));
+const read = (w: RunWorkspace | null) => {
+	vi.setSystemTime((clock += 60_000));
+	return workspaceCommits(w);
+};
 
 beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
 	root = mkdtempSync(join(tmpdir(), "pl-commits-"));
 	source = join(root, "source");
 	clone = join(root, "clone");
@@ -61,7 +65,10 @@ beforeEach(() => {
 	commit(clone, "b");
 	commit(clone, "c");
 });
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+afterEach(() => {
+	vi.useRealTimers();
+	rmSync(root, { recursive: true, force: true });
+});
 
 describe("workspaceCommits", () => {
 	it("counts the branch's own commits since its base", async () => {
@@ -80,6 +87,19 @@ describe("workspaceCommits", () => {
 		git(clone, "merge", "-q", "--no-edit", "origin/main");
 		expect(git(clone, "rev-list", "--count", "main..HEAD")).toBe("4");
 		expect(await read(ws("main"))).toBe(2);
+	});
+
+	it("answers from one read for 15 seconds, then reads again", async () => {
+		const w = ws("main");
+		vi.setSystemTime((clock += 60_000));
+		const first = workspaceCommits(w);
+		expect(workspaceCommits(w)).toBe(first);
+		expect(await first).toBe(2);
+		commit(clone, "d");
+		vi.setSystemTime(clock + 14_999);
+		expect(workspaceCommits(w)).toBe(first);
+		vi.setSystemTime(clock + 15_000);
+		expect(await workspaceCommits(w)).toBe(3);
 	});
 
 	it("is null without a recorded base, a base git cannot resolve, or a workspace", async () => {

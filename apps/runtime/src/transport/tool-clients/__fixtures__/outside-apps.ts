@@ -268,10 +268,10 @@ export async function start(): Promise<Running> {
 		prisma,
 		clients,
 		part<Deps[2]>({
-			httpAdapter: part<Deps[2]["httpAdapter"]>({ getHttpServer: () => page }),
+			server: page,
 		}),
 		// No thread can start here: that needs the whole app.
-		part<Deps[3]>({ cancelQueued: async () => {}, prune: async () => {} }),
+		part<Deps[3]>({ cancelQueued: async () => {} }),
 		part<Deps[4]>({ of: () => part<ReturnType<Deps[4]["of"]>>({}) }),
 		part<Deps[5]>({ outside: () => [] }),
 		previews,

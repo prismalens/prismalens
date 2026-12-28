@@ -5,7 +5,7 @@
 export class HarnessSettingsError extends Error {
 	constructor(
 		message: string,
-		readonly code: "BAD_REQUEST" | "FORBIDDEN" = "BAD_REQUEST",
+		readonly code: "BAD_REQUEST" | "FORBIDDEN" | "CONFLICT" = "BAD_REQUEST",
 	) {
 		super(message);
 	}

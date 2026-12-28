@@ -17,7 +17,7 @@ export interface Place {
 	label: string;
 	icon: LucideIcon;
 	to: "/new" | "/threads" | "/settings";
-	/** A Settings page's tab: Projects and Triggers are Settings pages. */
+	/** A Settings page's tab: Projects and Schedules are Settings pages. */
 	search?: { tab: "projects" | "triggers" };
 	/** Its go key, always with a modifier: a bare letter types into the message box (#1101). */
 	keys?: string;
@@ -32,12 +32,12 @@ export const PLACES: readonly Place[] = [
 	{ id: "home", label: "Home", icon: House, to: "/new", keys: "Alt+H" },
 	{
 		id: "automation",
-		label: "Triggers",
+		label: "Schedules",
 		icon: Zap,
 		to: "/settings",
 		search: { tab: "triggers" },
-		hint: "What starts threads",
-		also: "automation schedules",
+		hint: "Messages sent by themselves",
+		also: "automation triggers",
 	},
 	{
 		id: "projects",

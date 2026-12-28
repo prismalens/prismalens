@@ -4,13 +4,12 @@
 import { stat } from "node:fs/promises";
 import type { Server } from "node:http";
 import { join } from "node:path";
-import { Injectable, type OnApplicationShutdown } from "@nestjs/common";
 import { RunWorkspaceSchema } from "@prismalens/wire";
 import type { Request } from "express";
-import { OperatorResolver } from "../../host/access/operator.resolver.js";
+import type { OperatorResolver } from "../../host/access/operator.resolver.js";
 import { getOrCreateAuthSecret } from "../../host/config/index.js";
 import { storedScripts } from "../../projects/repositories/project-scripts.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	defaultShell,
 	loadPtyFactory,
@@ -29,8 +28,7 @@ const isDirectory = (dir: string) =>
 		() => false,
 	);
 
-@Injectable()
-export class TerminalService implements OnApplicationShutdown {
+export class TerminalService {
 	readonly gate = new TerminalGate({
 		secret: () => getOrCreateAuthSecret(),
 		devOrigin: devOrigin(),
@@ -51,6 +49,7 @@ export class TerminalService implements OnApplicationShutdown {
 		thread: string | null;
 		project: string | null;
 		script?: string | null;
+		member?: string | null;
 	}): Promise<string | null | "missing"> {
 		const at = place.thread
 			? await this.threadPlace(place.thread)
@@ -61,7 +60,8 @@ export class TerminalService implements OnApplicationShutdown {
 			at?.repo && place.script
 				? storedScripts(at.repo).find((s) => s.id === place.script)?.folder
 				: undefined;
-		const base = folder?.memberId ? at?.member(folder.memberId) : at?.dir;
+		const memberId = folder?.memberId ?? place.member;
+		const base = memberId ? at?.member(memberId) : at?.dir;
 		const dir = base && folder?.path ? join(base, folder.path) : base;
 		if (dir && (await isDirectory(dir))) return dir;
 		return place.script ? "missing" : null;

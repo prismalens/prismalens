@@ -33,9 +33,9 @@
  * does not run `exit` listeners for a signal-terminated process, so an `exit`
  * listener alone left the file behind on every `SIGTERM` and `SIGINT` — which
  * made the stale-reclaim path below the common case rather than the rare one.
- * The API therefore enables Nest's shutdown hooks and releases the lock from
- * one, so the release happens **after** the app has finished closing: releasing
- * earlier would let a second `pl up` in while this one is still writing.
+ * The API therefore listens for the stop signals (`bootstrap/main.ts`) and
+ * releases the lock **after** all else has closed: releasing earlier would let
+ * a second `pl up` in while this one is still writing.
  * {@link releaseWorkspaceLock} is idempotent, never throws, and refuses to
  * unlink a lock whose recorded pid is not ours — the same identity check
  * {@link reclaim} makes, so a lock another process has since taken is left
@@ -66,10 +66,11 @@ import {
 	openSync,
 	readFileSync,
 	statSync,
+	writeFileSync,
 	writeSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { unlinkSync } from "../held-files.js";
+import { renameSync, unlinkSync } from "../held-files.js";
 import {
 	installOwnerEntry,
 	isUpdateOwner,
@@ -86,6 +87,8 @@ export const WORKSPACE_LOCK_FILE = join("run", "prismalens.lock");
  * the only way an owned backend runs its shutdown and releases the lock (#819).
  */
 export const LAUNCHER_STOP_MESSAGE = "prismalens:stop";
+/** How long closing PrismaLens may take before the process ends anyway. */
+export const STOP_DEADLINE_MS = 10_000;
 const STEAL_SUFFIX = ".steal";
 /**
  * How long an unreadable lock is left alone. With the link protocol above a
@@ -104,6 +107,8 @@ export interface WorkspaceLockOwner {
 	/** This process's {@link processStart} token; absent in a lock written before #1356. */
 	processStart?: string;
 	installOwner?: UpdateOwner;
+	/** It has not committed to serving this home yet, so another launcher waits for it instead of giving up. */
+	starting?: true;
 }
 
 /** What the lock file says right now. */
@@ -117,9 +122,8 @@ export type WorkspaceLockState =
 	| { kind: "undecidable"; reason: string };
 
 /**
- * The lock this process currently holds, if any. Module-level rather than
- * closed over, so a shutdown hook can release it without the acquiring call
- * having to thread its closure through the application container.
+ * The lock this process currently holds, if any. Module-level, so the `exit`
+ * listener and the stop release the same one.
  */
 let heldLockPath: string | null = null;
 
@@ -146,13 +150,18 @@ export class WorkspaceLockedError extends Error {
 	constructor(
 		readonly lockPath: string,
 		readonly detail: string,
+		/** The live process that has the lock, when that is why. */
+		readonly owner?: WorkspaceLockOwner,
 	) {
 		super(detail);
 		this.name = "WorkspaceLockedError";
 	}
 }
 
-function ownerBusy(lockPath: string, owner: WorkspaceLockOwner): Error {
+function ownerBusy(
+	lockPath: string,
+	owner: WorkspaceLockOwner,
+): WorkspaceLockedError {
 	const label = isUpdateOwner(owner.installOwner)
 		? installOwnerEntry(owner.installOwner).label
 		: null;
@@ -162,6 +171,7 @@ function ownerBusy(lockPath: string, owner: WorkspaceLockOwner): Error {
 	return new WorkspaceLockedError(
 		lockPath,
 		`${processName} (pid ${owner.pid}, port ${owner.port}, started ${owner.startedAt}) is using this workspace. Stop it first, or use --home for a separate one. Lock: ${lockPath}`,
+		owner,
 	);
 }
 
@@ -413,7 +423,12 @@ function reclaim(
  */
 export function acquireWorkspaceLock(
 	workspaceDir: string,
-	options: { port: number; host?: string; installOwner?: UpdateOwner },
+	options: {
+		port: number;
+		host?: string;
+		installOwner?: UpdateOwner;
+		starting?: true;
+	},
 ): () => void {
 	const lockPath = join(workspaceDir, WORKSPACE_LOCK_FILE);
 	mkdirSync(dirname(lockPath), { recursive: true, mode: 0o700 });
@@ -425,12 +440,13 @@ export function acquireWorkspaceLock(
 		port: options.port,
 		...(options.host ? { host: options.host } : {}),
 		...(options.installOwner ? { installOwner: options.installOwner } : {}),
+		...(options.starting ? { starting: true } : {}),
 		startedAt: new Date().toISOString(),
 		...ownStart(),
 	};
 	// Records the lock as ours and keeps the `exit` listener as the fallback for
-	// a normal exit. Signals are handled by the application's shutdown hooks,
-	// which call `releaseWorkspaceLock` after the app has closed.
+	// a normal exit. On a signal `bootstrap/main.ts` calls `releaseWorkspaceLock`
+	// after the app has closed.
 	const take = (): (() => void) => {
 		heldLockPath = lockPath;
 		process.once("exit", releaseWorkspaceLock);
@@ -466,25 +482,36 @@ export function acquireWorkspaceLock(
 		// Losing this race is a refusal, never an EEXIST stack trace out of boot.
 		if (tryCreateLock(lockPath, owner)) return take();
 		const now = readWorkspaceLockState(workspaceDir);
+		if (now.kind === "held") throw ownerBusy(lockPath, now.owner);
 		throw new WorkspaceLockedError(
 			lockPath,
-			now.kind === "held"
-				? ownerBusy(lockPath, now.owner).message
-				: `Another process took the workspace lock at ${lockPath} while this one was starting. Retry in a few seconds.`,
+			`Another process took the workspace lock at ${lockPath} while this one was starting. Retry in a few seconds.`,
 		);
 	}
 	if (!reclaim(workspaceDir, lockPath, owner)) {
 		const now = readWorkspaceLockState(workspaceDir);
+		if (now.kind === "held") throw ownerBusy(lockPath, now.owner);
 		throw new WorkspaceLockedError(
 			lockPath,
-			now.kind === "held"
-				? ownerBusy(lockPath, now.owner).message
-				: lastStealRefusal === "orphaned"
-					? `A previous reclaim of the workspace lock was interrupted and left ${lockPath}${STEAL_SUFFIX} behind. No process holds it. Remove that file, then start again.`
-					: `Another process is reclaiming the workspace lock at ${lockPath}. Retry in a few seconds. If this persists with no PrismaLens running, remove ${lockPath}${STEAL_SUFFIX}.`,
+			lastStealRefusal === "orphaned"
+				? `A previous reclaim of the workspace lock was interrupted and left ${lockPath}${STEAL_SUFFIX} behind. No process holds it. Remove that file, then start again.`
+				: `Another process is reclaiming the workspace lock at ${lockPath}. Retry in a few seconds. If this persists with no PrismaLens running, remove ${lockPath}${STEAL_SUFFIX}.`,
 		);
 	}
 	return take();
+}
+
+/** This process now serves the home: a launcher that waited for it is told so, and gives up. */
+export function markWorkspaceStarted(): void {
+	if (!heldLockPath) return;
+	const owner = JSON.parse(
+		readFileSync(heldLockPath, "utf8"),
+	) as WorkspaceLockOwner;
+	const tmp = `${heldLockPath}.${process.pid}.tmp`;
+	writeFileSync(tmp, JSON.stringify({ ...owner, starting: undefined }), {
+		mode: 0o600,
+	});
+	renameSync(tmp, heldLockPath);
 }
 
 /**
@@ -520,8 +547,7 @@ export function releaseWorkspaceLock(): boolean {
 /**
  * Force an immediate exit if a second stop signal arrives while the first is
  * still being handled, so a shutdown that hangs cannot trap the user at the
- * terminal. The first signal is left entirely to the application's own
- * shutdown hooks.
+ * terminal. The first signal is left entirely to `bootstrap/main.ts`.
  *
  * Registering a listener for a signal the platform does not deliver is
  * harmless — Windows never delivers `SIGTERM`, and `process.on` accepts it
@@ -535,7 +561,7 @@ export function releaseWorkspaceLock(): boolean {
  */
 export function armForcedExitOnSecondSignal(
 	signals: readonly NodeJS.Signals[],
-	deadlineMs = 10_000,
+	deadlineMs = STOP_DEADLINE_MS,
 ): () => void {
 	let received = 0;
 	let deadline: NodeJS.Timeout | null = null;
@@ -596,9 +622,9 @@ export function requestStop(signal: NodeJS.Signals = "SIGTERM"): boolean {
 }
 
 /**
- * Disarm the forced-exit listeners. Called from the shutdown hook just before
- * the framework re-raises the signal, so the re-raise is not mistaken for a
- * second stop request and the process exits with the conventional code.
+ * Disarm the forced-exit listeners. Called just before the stop signal is
+ * raised again, so that one is not mistaken for a second stop request and the
+ * process exits with the conventional code.
  */
 export function disarmForcedExit(): void {
 	disarmForcedExitFn?.();

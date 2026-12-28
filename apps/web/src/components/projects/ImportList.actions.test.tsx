@@ -35,7 +35,7 @@ const DATA: ProjectImportScan = {
 			cutShort: false,
 		},
 	],
-	dropped: { otherDrives: 0, notInTime: 0, overLimit: 0 },
+	dropped: { otherDrives: 0, notInTime: 0 },
 };
 const PICKED = new Set(DATA.candidates.map((c) => c.path));
 

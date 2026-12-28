@@ -6,23 +6,23 @@
   - button "Remove message"
   - button "Cancel auto-resume"
   - button "Switch"
-- text: Usage limit, reset unknown, try 2 of 7
+- text: Usage limit, reset unknown
 - region "Usage limit reached":
-  - text: /Usage limit reached Next try \d+:\d+ \(2 of 7\)/
+  - text: /Usage limit reached Next try \d+:\d+/
   - button "Retry now"
   - button "Send at reset"
   - button "Cancel auto-resume"
   - button "Switch"
-- text: Rate limited, try 2 of 5
+- text: Rate limited
 - region "Rate limited":
-  - text: /Rate limited Next try \d+:\d+ \(2 of 5\)/
+  - text: /Rate limited Next try \d+:\d+/
   - button "Cancel auto-resume"
-- text: Provider busy, try 3 of 5
+- text: Provider busy
 - region "Provider busy":
-  - text: Provider busy Retrying in 1 min (3 of 5)
+  - text: Provider busy Retrying in 1 min
   - button "Retry now"
   - button "Cancel auto-resume"
-- text: Provider busy, five tries spent
+- text: Provider busy, stopped trying
 - region "Provider busy":
   - text: Provider busy Stopped after 5 tries
   - button "Retry now"
@@ -123,26 +123,22 @@
     - text: Waiting
     - link "Check 1":
       - /url: "#"
-    - text: /· Waiting for the limit 3:\d+ PM/
-    - paragraph: 2 tests flake in cart.spec.ts
+    - text: /· Waiting for the limit 3:\d+ PM 2 tests flake in cart\.spec\.ts/
   - listitem:
     - text: Waiting
     - link "Check 2":
       - /url: "#"
-    - text: /· Waiting for the limit 3:\d+ PM/
-    - paragraph: Done no flake in payments
+    - text: /· Waiting for the limit 3:\d+ PM Done no flake in payments/
   - listitem:
-    - 'img "Sent by: A thread you started"'
+    - 'img "Sent by: Another thread"'
     - link "Check 3":
       - /url: "#"
-    - text: /3:\d+ PM/
-    - paragraph: All three checks pass after the retry.
+    - text: /3:\d+ PM All three checks pass after the retry\./
   - listitem:
     - text: Failed
     - link "Check 4":
       - /url: "#"
-    - text: /· Not delivered · the thread has ended 3:\d+ PM/
-    - paragraph: Report the flaky tests
+    - text: /· Not delivered · the thread has ended 3:\d+ PM Report the flaky tests/
 - text: Connection lost
 - status "Connection lost":
   - text: /Waiting Reconnecting As of \d+:\d+/

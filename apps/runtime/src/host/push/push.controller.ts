@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller } from "@nestjs/common";
-import { Implement, implement, ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import { pushContract } from "@prismalens/wire";
 import type { Request } from "express";
+import { implement } from "../../shared/utils/implement.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
 import { operatorOnly } from "../access/pairing.controller.js";
-import { PushNotFoundError, PushService } from "./push.service.js";
+import { PushNotFoundError, type PushService } from "./push.service.js";
 
 function deviceOf(request: Request): string {
 	const id = request.operator?.device.id;
@@ -26,11 +27,13 @@ async function found<T>(work: Promise<T>): Promise<T> {
 }
 
 /** Any paired device turns push on for itself; testing another device is the operator's. */
-@Controller()
 export class PushController {
+	static readonly http: HttpFace<PushController> = {
+		routes: { handlers: contract },
+	};
+
 	constructor(private readonly push: PushService) {}
 
-	@Implement(pushContract)
 	handlers() {
 		return {
 			publicKey: implement(pushContract.publicKey).handler(() => ({

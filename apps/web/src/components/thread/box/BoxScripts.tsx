@@ -6,6 +6,7 @@ import { SquareTerminal } from "lucide-react";
 import { useState } from "react";
 import { Surface } from "@/components/kit/Surface";
 import { Arrive } from "@/components/shared/Stay";
+import { useRemoveProjectScript } from "@/lib/api/hooks/use-project-scripts";
 import { lazyPart } from "@/lib/lazy";
 import type { TerminalStore } from "@/lib/terminal/store";
 import type { DetailsCtx } from "../panel/details.actions";
@@ -14,9 +15,6 @@ import { BoxRow } from "./BoxRow";
 
 const ScriptDialog = lazyPart(() =>
 	import("../panel/ScriptDialog").then((m) => m.ScriptDialog),
-);
-const RemoveScript = lazyPart(() =>
-	import("../panel/KindTab").then((m) => m.RemoveScript),
 );
 
 export type StoredScript = ProjectScript & { id: string };
@@ -41,7 +39,7 @@ export interface ScriptRowsProps {
 /** The project's own commands, each one press from running in this thread's folder. */
 export function ScriptRows({ adding, onAdded, ...p }: ScriptRowsProps) {
 	const [edit, setEdit] = useState<StoredScript | null>(null);
-	const [remove, setRemove] = useState<StoredScript | null>(null);
+	const remove = useRemoveProjectScript(p.projectId);
 	return (
 		<>
 			{p.scripts.map((s) => (
@@ -52,7 +50,7 @@ export function ScriptRows({ adding, onAdded, ...p }: ScriptRowsProps) {
 							terminal={p.terminal}
 							script={s}
 							onEdit={() => setEdit(s)}
-							onRemove={() => setRemove(s)}
+							onRemove={() => remove(s)}
 						/>
 					) : (
 						<BoxRow
@@ -74,13 +72,6 @@ export function ScriptRows({ adding, onAdded, ...p }: ScriptRowsProps) {
 						setEdit(null);
 						onAdded();
 					}}
-				/>
-			)}
-			{remove && (
-				<RemoveScript
-					projectId={p.projectId}
-					script={remove}
-					onClose={() => setRemove(null)}
 				/>
 			)}
 		</>

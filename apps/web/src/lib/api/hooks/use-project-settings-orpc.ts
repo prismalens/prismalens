@@ -92,6 +92,8 @@ export function useLocateProject() {
 		onSuccess: (next, { id }) => {
 			keep(queryClient, next);
 			terminalStore.projectMoved(id);
+			// A schedule of this project says whether its folder is there.
+			void queryClient.invalidateQueries({ queryKey: orpc.schedules.key() });
 			void queryClient.invalidateQueries({ queryKey: repositoryKeys.all() });
 			void queryClient.invalidateQueries({
 				queryKey: orpc.sources.gitAccess.key(),
@@ -153,4 +155,23 @@ export function useOpenProjectFolder() {
 			meta: { ownError: "The line on the project's page" },
 		}),
 	);
+}
+
+/** The sign shows at once in the page's own cache; every list reads it again. */
+export function useSetProjectSign() {
+	const { orpc } = useHost();
+	const queryClient = useQueryClient();
+	return useMutation({
+		...orpc.projectSettings.setSign.mutationOptions({
+			meta: { ownError: "The line in the sign's panel" },
+		}),
+		onSuccess: () =>
+			queryClient.invalidateQueries({ queryKey: repositoryKeys.all() }),
+	});
+}
+
+/** Each project's waits, works, pull requests and last use; the thread list's own live topic reads it again. */
+export function useProjectActivity() {
+	const { orpc } = useHost();
+	return useQuery(orpc.threads.byProject.queryOptions({ input: {} }));
 }

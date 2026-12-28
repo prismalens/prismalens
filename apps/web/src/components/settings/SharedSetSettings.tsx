@@ -24,7 +24,6 @@ import {
 	useState,
 } from "react";
 import { settingOf } from "@/components/kit/registry";
-import { Confirm } from "@/components/shared/Confirm";
 import { FormDialog } from "@/components/shared/FormDialog";
 import { Mono } from "@/components/shared/Mono";
 import { Pool, Row } from "@/components/shared/Row";
@@ -47,12 +46,14 @@ import {
 	useApproveSharedServer,
 	usePreviewSharedServer,
 	useRemoveSharedServer,
+	useRestoreSharedServer,
 	useRevealSharedServerRow,
 	useSetSharedMembership,
 	useSharedSet,
 	useSharedSources,
 	useUpdateSharedSet,
 } from "@/lib/api/hooks/use-agent-setup-orpc";
+import { confirmed } from "@/lib/feedback";
 import { errorText, parseArgs } from "./AgentDetail";
 import { StatePill } from "./source-words";
 
@@ -508,7 +509,7 @@ function TypedServer({
 	const ready =
 		NAME.test(name) &&
 		recipients.length > 0 &&
-		(stdio ? !!command.trim() && typeof args !== "string" : !!url);
+		(stdio ? !!command.trim() : !!url);
 	useLayoutEffect(() => onState({ ready, approve }));
 	const approve = () =>
 		onApprove({
@@ -517,7 +518,7 @@ function TypedServer({
 				? {
 						type: "stdio",
 						command: command.trim(),
-						args: typeof args === "string" ? [] : args,
+						args,
 						env: [],
 					}
 				: { type: "http", url: url?.url ?? "", query: [], headers: [] },
@@ -558,9 +559,6 @@ function TypedServer({
 						className="h-8"
 						data-testid="share-typed-args"
 					/>
-					{typeof args === "string" && (
-						<p className="text-meta text-danger">{args}</p>
-					)}
 				</>
 			) : (
 				<>
@@ -932,7 +930,6 @@ export function SharedSetView({
 								readOnly={set.unreadable}
 								value={text}
 								onChange={(e) => setDraft(e.target.value)}
-								maxLength={32768}
 								aria-label="Instructions"
 								data-testid="shared-set-instructions-input"
 							/>
@@ -1046,6 +1043,7 @@ export function SharedSetSettings() {
 	const canEdit = useHarnessSettings().data?.canEditRuntime !== false;
 	const update = useUpdateSharedSet("The line under the instructions");
 	const remove = useRemoveSharedServer();
+	const restore = useRestoreSharedServer();
 	const membership = useSetSharedMembership();
 	const sources = useSharedSources(
 		set.data?.servers.some((v) => v.changedInSource) ?? false,
@@ -1054,7 +1052,6 @@ export function SharedSetSettings() {
 		initial?: SharedSource;
 		replace?: ReplaceTarget;
 	} | null>(null);
-	const [removing, setRemoving] = useState<string | null>(null);
 	const labelOf = (id: string) =>
 		harnesses.find((h) => h.id === id)?.label ?? id;
 	if (set.isError)
@@ -1072,6 +1069,22 @@ export function SharedSetSettings() {
 		const replace = { name: server.name, recipients: server.recipients };
 		setSharing(initial ? { initial, replace } : { replace });
 	};
+	const removeServer = (name: string) =>
+		void remove.mutateAsync({ name }).then(
+			({ undo }) =>
+				confirmed({
+					what: `Removed ${name}`,
+					...(undo
+						? {
+								action: {
+									label: "Undo",
+									onClick: () => restore.mutate({ undo }),
+								},
+							}
+						: {}),
+				}),
+			() => {},
+		);
 	return (
 		<>
 			<SharedSetView
@@ -1087,7 +1100,7 @@ export function SharedSetSettings() {
 				onShare={() => setSharing({})}
 				copyWaits={sources.isLoading}
 				onCopyAgain={copyAgain}
-				onRemove={setRemoving}
+				onRemove={removeServer}
 				onMember={(id, member) => membership.mutate({ id, member })}
 			/>
 			<ShareServerDialog
@@ -1095,14 +1108,6 @@ export function SharedSetSettings() {
 				onOpenChange={(o) => !o && setSharing(null)}
 				initial={sharing?.initial}
 				replace={sharing?.replace}
-			/>
-			<Confirm
-				open={!set.data.unreadable && removing !== null}
-				onOpenChange={(o) => !o && setRemoving(null)}
-				title="Remove this shared server?"
-				description={`${removing ?? ""} stops reaching every agent, and its values are deleted.`}
-				confirmLabel="Remove"
-				onConfirm={() => remove.mutateAsync({ name: removing ?? "" })}
 			/>
 		</>
 	);

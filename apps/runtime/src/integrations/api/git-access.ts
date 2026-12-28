@@ -51,8 +51,8 @@ export async function originOf(dir: string) {
 	return stdout.trim();
 }
 
-export function cliPath(cli: "gh" | "glab" | "twg") {
-	const path = findOnPath(cli, {
+export async function cliPath(cli: "gh" | "glab" | "twg") {
+	const path = await findOnPath(cli, {
 		platform: process.platform,
 		PATH: process.env.PATH,
 		PATHEXT: ".exe",

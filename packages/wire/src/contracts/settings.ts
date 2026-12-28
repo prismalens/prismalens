@@ -44,6 +44,7 @@ import {
  * LLM configuration, thread policies, and danger zone operations
  */
 import { HOST_BROWSER_ONLY, oc } from "./access.js";
+import { RESTORE_ERRORS, RestoreRemovedSchema } from "./restore.js";
 
 export const settingsContract = {
 	/**
@@ -308,7 +309,27 @@ export const settingsContract = {
 			})
 			.meta({ access: "operate" })
 			.input(UpdateHarnessSettingsSchema)
-			.output(HarnessSettingsSchema),
+			.output(
+				HarnessSettingsSchema.extend({
+					/** Only on a save that removed the local agent. */
+					undo: z.string().uuid().optional(),
+				}),
+			),
+		/**
+		 * Put a removed local agent back, its program there or not
+		 * POST /settings/harness/local-agent/restore
+		 */
+		restoreLocalAgent: oc
+			.route({
+				method: "POST",
+				path: "/settings/harness/local-agent/restore",
+				summary: "Put a removed local agent back",
+				tags: ["settings"],
+			})
+			.meta({ access: "owner" })
+			.input(RestoreRemovedSchema)
+			.output(HarnessSettingsSchema)
+			.errors(RESTORE_ERRORS),
 		/**
 		 * On-demand ACP handshake against one harness — the same probe `pl
 		 * doctor` runs, behind a button rather than page load (#630).
@@ -356,13 +377,14 @@ export const settingsContract = {
 			.output(AgentInstanceSchema),
 	},
 
-	/** The editors on this computer's PATH (#1024). */
+	/** The editors and terminals on this computer (#1024). */
 	editors: {
 		list: oc
 			.route({
 				method: "GET",
 				path: "/settings/editors",
-				summary: "List the editors PrismaLens can open files in",
+				summary:
+					"List the editors and terminals PrismaLens can open a folder in",
 				tags: ["settings"],
 			})
 			.output(EditorsSchema),
@@ -489,7 +511,23 @@ export const settingsContract = {
 			})
 			.meta({ access: "owner" })
 			.input(z.object({ name: z.string().min(1).max(40) }))
-			.output(SharedSetSchema),
+			.output(
+				SharedSetSchema.extend({
+					/** Null when no server had that name. */
+					undo: z.string().uuid().nullable(),
+				}),
+			),
+		restoreSharedServer: oc
+			.route({
+				method: "POST",
+				path: "/settings/agents/shared-set/servers/restore",
+				summary: "Put a removed shared MCP server back with its values",
+				tags: ["settings"],
+			})
+			.meta({ access: "owner" })
+			.input(RestoreRemovedSchema)
+			.output(SharedSetSchema)
+			.errors(RESTORE_ERRORS),
 		setSharedMembership: oc
 			.route({
 				method: "PUT",

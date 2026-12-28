@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import {
 	type CreatePr,
 	type GitCommand,
@@ -14,11 +13,11 @@ import { codeHostNamed, memberOf } from "@prismalens/wire/config/code-hosts";
 import { workspaceRepoName } from "../agents/harness/git-credential.js";
 import { GitSpawnError } from "../agents/harness/git-spawn.js";
 import { originOf, supported } from "../integrations/api/git-access.js";
-import { GitCredentialService } from "../integrations/api/git-credential.service.js";
+import type { GitCredentialService } from "../integrations/api/git-credential.service.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
-import { PrismaService } from "../store/prisma/prisma.service.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
 import type { ToOpen } from "../transport/gateway/tools/watches.js";
-import { DispatchService } from "./dispatch/dispatch.service.js";
+import type { DispatchService } from "./dispatch/dispatch.service.js";
 import { busyAt, FOLDER_TX, holdConversion } from "./dispatch/folder-lock.js";
 import {
 	CreateUnconfirmed,
@@ -42,7 +41,7 @@ import {
 	mergeBase,
 } from "./git-local.js";
 import { destinationOf, remoteOf } from "./pr-url.js";
-import { PullRequestsService } from "./pull-requests.service.js";
+import type { PullRequestsService } from "./pull-requests.service.js";
 import { forgetGitState } from "./runs/git-state.js";
 import {
 	effectivePrSettings,
@@ -86,7 +85,6 @@ const reasonOf = (e: unknown): string =>
 const urlOf = async (repo: RunWorkspaceRepo) =>
 	repo.sourceKind === "url" ? repo.url : originOf(repo.dir).catch(() => "");
 
-@Injectable()
 export class GitActionsService {
 	/** Creates that reached the host but not the thread, with their request's link once known: a retry that finds it still opened it here. */
 	private readonly unlinked = new Map<string, string | null>();

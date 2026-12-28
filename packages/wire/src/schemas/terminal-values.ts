@@ -3,8 +3,6 @@
 
 // Zod-free, so the shell reads these without loading a schema (#1130).
 
-export const MAX_RUNNABLE_COMMAND_BYTES = 4096;
-
 /**
  * C0, DEL, C1, line and paragraph separators, and bidi controls. Any of them
  * can act on a shell's line editor before Enter (Ctrl-O accepts the line, ESC
@@ -26,8 +24,6 @@ function isControl(cp: number): boolean {
 /** Text "Run in terminal" may stage; anything else gets Copy only. */
 export function runnableCommand(text: string): boolean {
 	if (!text.trim()) return false;
-	if (new TextEncoder().encode(text).length > MAX_RUNNABLE_COMMAND_BYTES)
-		return false;
 	for (const ch of text) if (isControl(ch.codePointAt(0) ?? 0)) return false;
 	return true;
 }

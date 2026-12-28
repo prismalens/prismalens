@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type AskQuestion, SECRET_ENV_NAME } from "@prismalens/wire";
+import {
+	type AskQuestion,
+	isOwnAnswerOption,
+	SECRET_ENV_NAME,
+} from "@prismalens/wire";
 import { z } from "zod";
 import {
 	defineHarnessTool,
@@ -16,9 +20,6 @@ import { ANYWHERE } from "./serves.js";
  * are offered these tools. A test may turn it off to check a run without them.
  */
 export const ASK_DOCK = { shipped: true };
-
-/** The threads module's ToolAsksService, reached lazily: it depends on dispatch, which depends on the gateway. */
-export const TOOL_ASKS = Symbol("TOOL_ASKS");
 
 /** What the ask tools open; the api holds each ask in surface A's AsksService. */
 export interface AsksData {
@@ -54,24 +55,27 @@ const question = z.object({
 	options: z.array(option).min(2).max(4),
 });
 
-/** The tool's questions as surface A's question ask: ids by position, an Other on each. */
+/** The tool's questions as surface A's question ask: ids by position, each open to the person's own words. */
 export function askQuestions(
 	input: z.output<typeof question>[],
 ): AskQuestion[] {
-	return input.map((q, i) => ({
-		id: `q${i + 1}`,
-		prompt: q.question,
-		...(q.header ? { header: q.header } : {}),
-		multiSelect: q.multiSelect,
-		allowOther: true,
-		required: true,
-		options: q.options.map((o, j) => ({
-			id: `o${j + 1}`,
-			label: o.label,
-			...(o.description ? { description: o.description } : {}),
-			...(o.preview ? { preview: o.preview } : {}),
-		})),
-	}));
+	return input.map((q, i) => {
+		const real = q.options.filter((o) => !isOwnAnswerOption(o.label));
+		return {
+			id: `q${i + 1}`,
+			prompt: q.question,
+			...(q.header ? { header: q.header } : {}),
+			multiSelect: q.multiSelect,
+			allowOther: true,
+			required: true,
+			options: (real.length ? real : q.options).map((o, j) => ({
+				id: `o${j + 1}`,
+				label: o.label,
+				...(o.description ? { description: o.description } : {}),
+				...(o.preview ? { preview: o.preview } : {}),
+			})),
+		};
+	});
 }
 
 /** The user's own answers, asked for by the agent; never in search (#1024 spec B). */

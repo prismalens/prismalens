@@ -2,17 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 
-import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
-import { Test, type TestingModule } from "@nestjs/testing";
-import { ORPCError } from "@orpc/nest";
-import { DispatchService } from "../dispatch/dispatch.service.js";
-import { ThreadRunsController } from "./thread-runs.controller.js";
-import { ThreadRunsService } from "./thread-runs.service.js";
-import { AttachmentsService } from "./attachments.service.js";
-import { HarnessService } from "../../agents/harness/harness.service.js";
-import { SessionLifecycleService } from "../../automation/wakes/session-lifecycle.service.js";
-import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
-import { composerStubs, telemetryStub } from "../../../test/factories/index.js";
+import { ORPCError } from "@orpc/server";
+import type { ThreadRunsController } from "./thread-runs.controller.js";
+import { threadRunsController } from "../../../test/factories/thread-runs-controller.factory.js";
 import { onFakeTime } from "../../../test/support/fake-time.js";
 
 const mockThreadRunsService = {
@@ -53,22 +45,10 @@ describe("ThreadRunsController.cancel (CANCEL slice)", () => {
 
 	beforeEach(async () => {
 		vi.clearAllMocks();
-		const module: TestingModule = await Test.createTestingModule({
-			controllers: [ThreadRunsController],
-			providers: [
-				...composerStubs(),
-				{ provide: ThreadRunsService, useValue: mockThreadRunsService },
-				{ provide: DispatchService, useValue: mockDispatchService },
-				{ provide: TelemetryService, useValue: telemetryStub() },
-				{ provide: AttachmentsService, useValue: { forJob: vi.fn(async () => []) } },
-				{ provide: HarnessService, useValue: { launchProbe: () => ({}) } },
-				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
-			],
-		})
-			.overrideGuard(MutationThrottleGuard)
-			.useValue({ canActivate: () => true })
-			.compile();
-		controller = module.get(ThreadRunsController);
+		controller = threadRunsController({
+			threadRuns: mockThreadRunsService,
+			dispatch: mockDispatchService,
+		});
 	});
 
 	const operateRequest = {

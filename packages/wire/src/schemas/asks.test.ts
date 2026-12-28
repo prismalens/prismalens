@@ -14,10 +14,10 @@ import {
 	AskAnswerSchema,
 	answerRequiresHost,
 	PendingAskSchema,
-	questionTimeoutFrom,
 	toAskAnswer,
 	AskPermissionSchema,
 } from "./asks.js";
+import { ASK_OPTIONS_MAX } from "./asks-values.js";
 import { type CanonicalEvent, CanonicalEventSchema } from "./thread-run.js";
 
 const THREAD = "6a3b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
@@ -54,13 +54,33 @@ const question = {
 };
 
 describe("PendingAsk and AskAnswer (#1024)", () => {
-	it("a question ask round-trips; options are 2 to 4", () => {
+	it("a question ask round-trips; options are 1 to ASK_OPTIONS_MAX", () => {
 		expect(PendingAskSchema.parse(question)).toEqual(question);
-		const one = {
-			...question,
-			questions: [{ ...question.questions[0], options: [{ id: "a", label: "A" }] }],
-		};
-		expect(PendingAskSchema.safeParse(one).success).toBe(false);
+		const parses = (count: number) =>
+			PendingAskSchema.safeParse({
+				...question,
+				questions: [
+					{
+						...question.questions[0],
+						options: Array.from({ length: count }, (_, i) => ({
+							id: `o${i}`,
+							label: `Option ${i}`,
+						})),
+					},
+				],
+			}).success;
+		expect(
+			[0, 1, ASK_OPTIONS_MAX, ASK_OPTIONS_MAX + 1].map(parses),
+		).toEqual([false, true, true, false]);
+		const picks = (count: number) =>
+			AskAnswerSchema.safeParse({
+				kind: "question",
+				answers: { q1: { options: Array.from({ length: count }, (_, i) => `o${i}`) } },
+			}).success;
+		expect([ASK_OPTIONS_MAX, ASK_OPTIONS_MAX + 1].map(picks)).toEqual([
+			true,
+			false,
+		]);
 	});
 
 	it("each answer kind parses; a secret has no answer variant", () => {
@@ -244,14 +264,6 @@ describe("boot recovery (#1024)", () => {
 	});
 });
 
-describe("the question wait setting (#1024)", () => {
-	it("reads minutes, caps a day, and ignores a value that is not a positive number or not JSON", () => {
-		expect(questionTimeoutFrom("45")).toBe(45 * 60_000);
-		expect(questionTimeoutFrom("100000")).toBe(24 * 60 * 60_000);
-		for (const raw of [undefined, "0", "-3", '"x"', "abc", "{"])
-			expect(questionTimeoutFrom(raw)).toBeUndefined();
-	});
-});
 
 describe("parseEventRows (#1024)", () => {
 	it("skips a corrupt or unknown row instead of throwing, so recovery goes on", () => {

@@ -33,13 +33,13 @@ afterEach(() => {
 
 const q = (id: string) => host.querySelector(`[data-testid="${id}"]`);
 
-describe("Settings → Triggers", () => {
-	it("offers a new schedule under Triggers", () => {
+describe("Settings → Schedules", () => {
+	it("offers a new schedule above the list, with no part of its own", () => {
 		act(() => root.render(<TriggersSettings />));
 		const page = q("automation-page");
 		expect(
 			Array.from(page?.querySelectorAll("h2") ?? [], (h2) => h2.textContent),
-		).toEqual(["Schedules"]);
+		).toEqual([]);
 		expect(page?.contains(q("new-schedule"))).toBe(true);
 		expect(page?.contains(q("schedules-section"))).toBe(true);
 	});

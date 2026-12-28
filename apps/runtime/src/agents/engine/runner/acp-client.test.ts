@@ -784,7 +784,8 @@ describe("AcpSession reopen refusals: one chooser (#1334 L3-04)", () => {
 			refusal: { kind: "timeout", said: expectedSaid },
 		});
 		expect(countMethod(wire, "session/new")).toBe(0);
-	});
+		// The open waits out its real 3 s init budget; about 3.1 s on CI.
+	}, 10_000);
 
 	it.each([
 		{ method: "session/load", env: { FAKE_LOAD_SESSION: "1" } },
@@ -1199,6 +1200,22 @@ describe("elicitation/create (#1024)", () => {
 		expect(said(items)).toContain(
 			'Elicited: {"action":"accept","content":{"question_0":"prod","question_0_custom":"and canary"}}',
 		);
+	});
+
+	it("a skipped question goes back as an accepted form with no answer, so the agent's turn goes on", async () => {
+		const session = open(() => ({
+			timeoutMs: 60_000,
+			outcome: Promise.resolve({ outcome: "declined", answer: { kind: "decline" } }),
+		}));
+		await session.open();
+		const items: AcpStreamItem[] = [];
+		for await (const item of session.prompt("go")) items.push(item);
+		await session.close();
+		expect(items.find((i) => i.kind === "elicit_closed")).toMatchObject({
+			closed: { outcome: "declined" },
+		});
+		expect(said(items)).toContain('Elicited: {"action":"accept","content":{}}');
+		expect(items.at(-1)?.kind).toBe("done");
 	});
 
 	it("a policy with nobody to ask declines at once, with no ask shown", async () => {

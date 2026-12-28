@@ -1,35 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Inject, Injectable, Optional } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import type { CreatePr } from "@prismalens/wire";
 import {
-	CRON_USER_QUIET_DAYS,
 	isWorkflowLive,
 	type PrFinishInput,
 	type PullRequest,
 	RunWorkspaceSchema,
 } from "@prismalens/wire";
-import { WakesService } from "../automation/wakes/wakes.service.js";
+import type { WakesService } from "../automation/wakes/wakes.service.js";
 import * as clock from "../host/clock.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
 import { within } from "../shared/utils/within.js";
-import { PrismaService } from "../store/prisma/prisma.service.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
 import type {
 	OpenPins,
 	PrUpdate,
 	WatchesData,
 } from "../transport/gateway/tools/watches.js";
-import { EVENT_BUS, type EventBus } from "./dispatch/event-bus.js";
-import { GitActionsService } from "./git-actions.service.js";
-import { lastPersonMessageAt, personSilent } from "./person-clock.js";
-import {
+import type { EventBus } from "./dispatch/event-bus.js";
+import type { GitActionsService } from "./git-actions.service.js";
+import type {
 	PrSubscriptionsService,
-	type SubscribeInput,
-	type ToolAnswer,
+	SubscribeInput,
+	ToolAnswer,
 } from "./pr-subscriptions/pr-subscriptions.service.js";
-import { PullRequestsService } from "./pull-requests.service.js";
+import type { PullRequestsService } from "./pull-requests.service.js";
 import {
 	activeTurns,
 	completedTurn,
@@ -61,15 +58,14 @@ const FINISH_KINDS = {
  * #1179). A wake is surface C's `agent` kind, delivered at the thread's next pause or by a
  * resume; a subscription is `PrSubscriptionsService`'s.
  */
-@Injectable()
 export class ThreadWatchesService implements WatchesData {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly prs: PullRequestsService,
 		private readonly wakes: WakesService,
 		private readonly subs: PrSubscriptionsService,
-		@Inject(EVENT_BUS) private readonly bus: EventBus,
-		@Optional() private readonly gitActions?: GitActionsService,
+		private readonly bus: EventBus,
+		private readonly gitActions?: GitActionsService,
 	) {}
 
 	async supportsPr(
@@ -204,19 +200,12 @@ export class ThreadWatchesService implements WatchesData {
 		runId: string,
 		delaySeconds: number,
 		reason: string,
-	): Promise<
-		{ at: string; replaced: boolean } | { error: string; silent?: true }
-	> {
-		// No daily quota (#1334 L10): a wake chain stops only when no person writes for 7 days.
-		const spoke = await lastPersonMessageAt(this.prisma, runId);
-		if (!spoke) return { error: "This run is gone." };
-		if (personSilent(spoke, clock.date()))
-			return {
-				error: `The user has not written in this thread for ${CRON_USER_QUIET_DAYS} days.`,
-				silent: true,
-			};
-		const replaced =
-			(await this.wakes.latest(runId, "agent"))?.state === "pending";
+	): Promise<{ at: string } | { error: string }> {
+		const thread = await this.prisma.thread.findUnique({
+			where: { id: runId },
+			select: { id: true },
+		});
+		if (!thread) return { error: "This run is gone." };
 		const at = new Date(clock.now() + delaySeconds * 1000);
 		// The agent hears this as a message when it wakes; the event keeps its own words.
 		const said = `The wake you scheduled (pl_wakeup_schedule) is due: ${reason}`;
@@ -228,9 +217,8 @@ export class ThreadWatchesService implements WatchesData {
 			wakeKind: "agent",
 			at: at.toISOString(),
 			reason,
-			...(replaced ? { replaced: true } : {}),
 		});
-		return { at: at.toISOString(), replaced };
+		return { at: at.toISOString() };
 	}
 
 	async updatePr(id: string, change: PrUpdate): Promise<ToolAnswer> {

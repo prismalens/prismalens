@@ -13,6 +13,9 @@ import { eventually, ScenarioApp } from "../../test/scenarios/support/scenario-a
 
 vi.setConfig({ testTimeout: 60_000 }); // real runs; 3x the slowest (#1154)
 
+/** Windows refuses while a program that just ended still holds the folder. */
+const removeFolder = (path: string) => rmSync(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+
 /** While set, a worktree PrismaLens removed is off the disk but its removal is not reported yet. */
 const removal = vi.hoisted(() => ({ held: null as Promise<void> | null }));
 vi.mock("@prismalens/agent-host", async (original) => {
@@ -243,14 +246,8 @@ describe("a grouped project's threads", () => {
 
 	it("Two independent threads and an authorized child can work in separate worktrees of a plain project.", async () => {
 		const p = await plainProject("apart");
-		const value = JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 10 });
-		await (await pl.prisma()).setting.upsert({
-			where: { key: "threads.tree" },
-			create: { key: "threads.tree", value },
-			update: { value },
-		});
 		await (await loop()).stop();
-		const one = await start(p.id);
+		const one = await start(p.id, { accessLevel: "full-access" });
 		const two = await start(p.id);
 		await startChild(one);
 		const child = (await (await pl.prisma()).thread.findFirstOrThrow({ where: { parentId: one } })).id;
@@ -436,7 +433,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		async (how) => {
 			const drive = join(pl.workspace, `drive-${how.replace(" ", "-")}`);
 			const t = await workedThread(`unplugged-${how.replace(" ", "-")}`, { location: drive });
-			rmSync(t.a, { recursive: true, force: true });
+			removeFolder(t.a);
 			await followUp(t.id);
 			await stopLoopAfter(t.id);
 			expect((await continueInNew(t.id)).status).toBe(200);
@@ -467,7 +464,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		const branch = git(t.b, "rev-parse", "--abbrev-ref", "HEAD");
 		expect(branch).toMatch(/^pl\//);
 		writeFileSync(join(t.b, "lost.txt"), "uncommitted");
-		rmSync(t.b, { recursive: true, force: true });
+		removeFolder(t.b);
 
 		await followUp(t.id);
 		expect((await row(t.id)).endReason).toBe("folder_gone");
@@ -544,7 +541,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 				40_000,
 			);
 			expect(existsSync(t.a)).toBe(true);
-			rmSync(t.a, { recursive: true, force: true });
+			removeFolder(t.a);
 
 			await followUp(t.id);
 			expect((await row(t.id)).endReason).toBe("folder_gone");
@@ -557,11 +554,11 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 
 	it("a second worktree deleted while the first is being made again is reported, never made again.", async () => {
 		const t = await workedThread("two-gone");
-		rmSync(t.a, { recursive: true, force: true });
+		removeFolder(t.a);
 		await followUp(t.id);
 		await stopLoopAfter(t.id);
 		expect((await continueInNew(t.id)).status).toBe(200);
-		rmSync(t.b, { recursive: true, force: true });
+		removeFolder(t.b);
 		(await loop()).start();
 		const done = await ended(t.id);
 		expect({ status: done.status, endReason: done.endReason, error: done.error }).toEqual({
@@ -576,7 +573,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		const t = await workedThread("later");
 		git(t.b, "commit", "-q", "--allow-empty", "-m", "later");
 		const head = git(t.b, "rev-parse", "HEAD");
-		rmSync(t.b, { recursive: true, force: true });
+		removeFolder(t.b);
 		await followUp(t.id);
 		expect((await continueInNew(t.id)).status).toBe(200);
 		expect((await ended(t.id)).status).toBe("completed");
@@ -595,7 +592,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 
 	it("Stop pressed while Continue is being admitted wins: the thread stays stopped and no turn is queued.", async () => {
 		const t = await workedThread("stop-race");
-		rmSync(t.b, { recursive: true, force: true });
+		removeFolder(t.b);
 		await followUp(t.id);
 		await stopLoopAfter(t.id);
 		const jobs = async () => (await pl.prisma()).job.findMany({ where: { threadId: t.id } });
@@ -623,7 +620,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 
 	it("a Continue cancelled before it starts leaves the thread waiting for its folder.", async () => {
 		const t = await workedThread("cancelled-continue");
-		rmSync(t.b, { recursive: true, force: true });
+		removeFolder(t.b);
 		await followUp(t.id);
 		await stopLoopAfter(t.id);
 		expect((await continueInNew(t.id)).status).toBe(200);
@@ -646,7 +643,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 			git(t.b, "commit", "-q", "--allow-empty", "-m", "later");
 			const head = git(t.b, "rev-parse", "HEAD");
 			const branch = git(t.b, "rev-parse", "--abbrev-ref", "HEAD");
-			rmSync(t.b, { recursive: true, force: true });
+			removeFolder(t.b);
 			git(t.p.b.path, "worktree", "prune");
 			await followUp(t.id);
 			const read = await pl.api<ThreadRoots>(`/threads/${t.id}/roots`);
@@ -658,7 +655,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 
 	it("a repository git cannot read refuses Continue instead of starting at the first commit.", async () => {
 		const t = await workedThread("unreadable");
-		rmSync(t.b, { recursive: true, force: true });
+		removeFolder(t.b);
 		await followUp(t.id);
 		renameSync(join(t.p.b.path, ".git"), join(t.p.b.path, "git-away"));
 		const said = `Git could not read ${t.p.b.path}, so what b held is not known. Check that repository, then try again.`;
@@ -676,7 +673,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		const drive = join(pl.workspace, "drive");
 		const t = await workedThread("unplugged", { location: drive });
 		const { worktreeState } = await import("./dispatch/worktree-gone.js");
-		rmSync(t.a, { recursive: true, force: true });
+		removeFolder(t.a);
 		// The root is there and the thread's folder is not: gone.
 		expect(await worktreeState(t.a, [drive])).toBe("gone");
 		await followUp(t.id);

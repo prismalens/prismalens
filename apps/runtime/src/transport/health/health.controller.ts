@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller, Get, ServiceUnavailableException } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
-import { Public } from "../../host/access/public.decorator.js";
 import * as clock from "../../host/clock.js";
-import { EnvironmentVariables } from "../../host/config/index.js";
-import {
-	type TelemetryChoiceState,
+import type {
+	TelemetryChoiceState,
 	TelemetryService,
 } from "../../host/telemetry/telemetry.service.js";
+import { HttpError } from "../../shared/utils/http-error.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import { type HttpFace, plain } from "../http/route.js";
 
 interface HealthResponse {
 	status: "ok" | "degraded" | "error";
@@ -27,16 +25,21 @@ interface HealthResponse {
 	telemetry: TelemetryChoiceState;
 }
 
-@Public()
-@Controller("health")
 export class HealthController {
+	static readonly http: HttpFace<HealthController> = {
+		open: true,
+		routes: {
+			health: plain("GET", "/health", undefined, { root: true }),
+			ready: plain("GET", "/health/ready", undefined, { root: true }),
+			live: plain("GET", "/health/live", undefined, { root: true }),
+		},
+	};
+
 	constructor(
-		readonly _configService: ConfigService<EnvironmentVariables>,
 		private readonly telemetry: TelemetryService,
 		private readonly prisma: PrismaService,
 	) {}
 
-	@Get()
 	async health(): Promise<HealthResponse> {
 		const telemetry = await this.telemetry
 			.choiceState()
@@ -53,18 +56,16 @@ export class HealthController {
 	}
 
 	/** Ready once the database answers a read of its migration ledger; 503 otherwise. */
-	@Get("ready")
 	async ready(): Promise<{ ready: boolean }> {
 		try {
 			await this.prisma
 				.$queryRaw`SELECT count(*) AS n FROM "_prisma_migrations"`;
 		} catch {
-			throw new ServiceUnavailableException({ ready: false });
+			throw new HttpError(503, { ready: false });
 		}
 		return { ready: true };
 	}
 
-	@Get("live")
 	live(): { live: boolean } {
 		return { live: true };
 	}

@@ -3,6 +3,8 @@
 
 import { z } from "zod";
 import {
+	ListScheduleMessagesSchema,
+	MoveThreadScheduleSchema,
 	SCHEDULE_VIEW_ONLY,
 	ScheduleDetailQuerySchema,
 	ScheduleDetailSchema,
@@ -17,12 +19,16 @@ import {
 	ScheduleTickSchema,
 	ScheduleUpdatedSchema,
 	ScheduleUpdateSchema,
+	ThreadScheduleIdSchema,
+	ThreadScheduleSchema,
+	UpdateThreadScheduleSchema,
 } from "../schemas/index.js";
 /**
  * Scheduled task route contracts (#979). Reads are open to every paired device; writes answer
  * FORBIDDEN unless the caller is the host.
  */
 import { oc } from "./access.js";
+import { RESTORE_ERRORS, RestoreRemovedSchema } from "./restore.js";
 
 const OPERATE = { access: "operate", refusal: SCHEDULE_VIEW_ONLY } as const;
 
@@ -31,7 +37,7 @@ export const schedulesContract = {
 		.route({
 			method: "GET",
 			path: "/schedules",
-			summary: "List schedules and built-in jobs",
+			summary: "List every schedule, those of threads too",
 			tags: ["schedules"],
 		})
 		.input(z.object({}).optional())
@@ -54,7 +60,7 @@ export const schedulesContract = {
 			summary: "List the threads a schedule started",
 			tags: ["schedules"],
 		})
-		.input(ScheduleDetailQuerySchema)
+		.input(ListScheduleMessagesSchema)
 		.output(ScheduleMessagePageSchema),
 
 	preview: oc
@@ -112,6 +118,39 @@ export const schedulesContract = {
 		.input(ScheduleIdSchema)
 		.output(ScheduleTickSchema),
 
+	moveThreadSchedule: oc
+		.route({
+			method: "PATCH",
+			path: "/schedules/in-threads/{jobId}/thread",
+			summary: "Put a schedule whose thread is gone on another thread",
+			tags: ["schedules"],
+		})
+		.meta(OPERATE)
+		.input(MoveThreadScheduleSchema)
+		.output(ThreadScheduleSchema),
+
+	updateThreadSchedule: oc
+		.route({
+			method: "PATCH",
+			path: "/schedules/in-threads/{jobId}",
+			summary: "Change or switch a thread's schedule, its thread gone or not",
+			tags: ["schedules"],
+		})
+		.meta(OPERATE)
+		.input(UpdateThreadScheduleSchema)
+		.output(ThreadScheduleSchema),
+
+	removeThreadSchedule: oc
+		.route({
+			method: "DELETE",
+			path: "/schedules/in-threads/{jobId}",
+			summary: "Delete a thread's schedule, its thread gone or not",
+			tags: ["schedules"],
+		})
+		.meta(OPERATE)
+		.input(ThreadScheduleIdSchema)
+		.output(z.object({ removed: z.boolean() })),
+
 	remove: oc
 		.route({
 			method: "DELETE",
@@ -121,5 +160,17 @@ export const schedulesContract = {
 		})
 		.meta(OPERATE)
 		.input(ScheduleIdSchema)
-		.output(z.object({ ok: z.literal(true) })),
+		.output(z.object({ ok: z.literal(true), undo: z.string().uuid() })),
+
+	restore: oc
+		.route({
+			method: "POST",
+			path: "/schedules/restore",
+			summary: "Put a deleted schedule back with its run history",
+			tags: ["schedules"],
+		})
+		.meta(OPERATE)
+		.input(RestoreRemovedSchema)
+		.output(ScheduleSchema)
+		.errors(RESTORE_ERRORS),
 };

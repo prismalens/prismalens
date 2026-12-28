@@ -104,8 +104,10 @@ test("t", () => {});`);
 	const holder = /holder=(\d+)/.exec(run.output)?.[1];
 	if (holder) process.kill(Number(holder));
 	else chmodSync(JSON.parse(/held=(".*")/.exec(run.output)[1]), 0o700);
-	assert.equal(run.left.length, 1, run.output);
+	// The root and its lock file, which lets a later run remove both.
+	assert.equal(run.left.length, 2, run.output);
 	assert.match(run.left[0], /^prismalens-test-/);
+	assert.equal(run.left[1], `${run.left[0]}.lock`);
 	assert.ok(run.output.includes(run.left[0]), run.output);
 	assert.match(run.output, /left behind/);
 	assert.equal(run.status, 1);

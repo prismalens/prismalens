@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { pseudo } from "../../src/design/pseudo-loc";
 import { test } from "../steps/fixtures";
-import { galleryComplete } from "../steps/gallery";
+import { galleryComplete, motionDone } from "../steps/gallery";
 import { visit } from "../steps/product";
 import { walkOpenStates } from "./gallery-walk";
 import {
@@ -51,6 +51,7 @@ async function measure(page: Page) {
 		// Keyed by pass, not checkpoint: which open state first shows a fault varies run to run.
 		const shown = new Map<string, TextFault>();
 		const at = async (key: string) => {
+			await motionDone(page);
 			const id = (f: TextFault) => `${f.kind}|${f.where}|${f.text}`;
 			const faults = (await page.evaluate(textFaults)).filter(
 				(f) => !shown.has(id(f)),

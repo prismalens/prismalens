@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import type { HostRepositories } from "@prismalens/wire";
 import {
 	GitCredential,
@@ -19,7 +18,7 @@ import {
 import { supported } from "./git-access.js";
 import {
 	GitCredentialAmbiguousError,
-	GitCredentialService,
+	type GitCredentialService,
 } from "./git-credential.service.js";
 
 const TIMEOUT_MS = 10_000;
@@ -45,9 +44,8 @@ export type HostTokenCheck =
  * the same listing, so a token that passes its check lists repositories, and a pick becomes
  * the ordinary git-URL source.
  */
-@Injectable()
 export class HostRepositoriesService {
-	// A field rather than a constructor parameter: Nest would try to inject it. Tests set it.
+	// Tests set it.
 	fetchImpl: typeof fetch = fetch;
 
 	constructor(private readonly credentials: GitCredentialService) {}

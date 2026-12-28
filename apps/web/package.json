@@ -114,7 +114,8 @@
 		"tinykeys": "4.0.1",
 		"use-stick-to-bottom": "^1.1.6",
 		"virtua": "0.56.0",
-		"zod": "catalog:"
+		"zod": "catalog:",
+		"zustand": "^5.1.1"
 	},
 	"devDependencies": {
 		"@axe-core/playwright": "~4.14.1",
@@ -139,7 +140,6 @@
 		"playwright-bdd": "^9.2.1",
 		"pngjs": "^7.0.0",
 		"postcss": "8.5.35",
-		"prismalens": "workspace:*",
 		"subset-font": "^2.10.0",
 		"typescript": "catalog:",
 		"vite": "^8.4.5",

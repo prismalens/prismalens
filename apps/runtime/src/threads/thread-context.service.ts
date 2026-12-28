@@ -8,8 +8,7 @@
 import { access } from "node:fs/promises";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import { Injectable, type OnModuleDestroy } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import { unblockedBranch } from "@prismalens/agent-host";
 import type { RunWorkspace, ThreadContext } from "@prismalens/wire";
 import {
@@ -34,14 +33,14 @@ import {
 	storedScripts,
 } from "../projects/repositories/project-scripts.js";
 import { shownFullName } from "../projects/repositories/serialize-repository.js";
-import { RunWorkspacesService } from "../projects/run-workspaces/run-workspaces.service.js";
+import type { RunWorkspacesService } from "../projects/run-workspaces/run-workspaces.service.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
-import { PrismaService } from "../store/prisma/prisma.service.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
 import { liveChanges } from "../transport/live/live-changes.js";
 import { HeadWatch } from "./head-watch.js";
 import { destinationOf, remoteOf } from "./pr-url.js";
-import { PullRequestsService } from "./pull-requests.service.js";
-import { workspaceGitState } from "./runs/git-state.js";
+import type { PullRequestsService } from "./pull-requests.service.js";
+import { newsOf, workspaceGitState } from "./runs/git-state.js";
 import { gitDirOf, workspaceBranches } from "./runs/remote-heads.js";
 import { runScope, threadSubject } from "./runs/run-scope.js";
 import { shownWorkspace } from "./runs/thread-runs.controller.js";
@@ -167,8 +166,7 @@ function parseJson(text: string | null): unknown {
 	}
 }
 
-@Injectable()
-export class ThreadContextService implements OnModuleDestroy {
+export class ThreadContextService {
 	private readonly heads = new HeadWatch((id) =>
 		liveChanges.noteNow("threads", id),
 	);
@@ -238,7 +236,7 @@ export class ThreadContextService implements OnModuleDestroy {
 			machine: { hostName: hostname(), os: osName(), isHost, isOwner: isHost },
 			agent: { harness, model: run.model, effort: run.effort },
 			workspace,
-			git,
+			git: newsOf(git, pullRequests),
 			lineage,
 			plan: AgentPlanSchema.safeParse(parseJson(run.agentPlan)).data ?? null,
 			pullRequests,

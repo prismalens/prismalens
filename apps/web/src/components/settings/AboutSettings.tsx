@@ -308,6 +308,23 @@ function WorkspaceRow({ about }: { about: About }) {
 				<CopyButton value={about.workspaceDir} variant="text" />
 			</SettingRow>
 			{owner && <StorageRow />}
+			<SettingRow
+				label="Finished run workspaces"
+				description={
+					<>
+						Removed when PrismaLens starts, as{" "}
+						<Link
+							to="/settings"
+							search={{ tab: "runs" }}
+							className="text-accent hover:underline"
+						>
+							Runs
+						</Link>{" "}
+						says
+					</>
+				}
+				testId="about-workspace-sweep"
+			/>
 			{about.channel !== "electron" && (
 				<SettingRow
 					label="Start over"
@@ -434,7 +451,9 @@ export function AboutSettings() {
 					{about.runtime && (
 						<SettingRow
 							label="Runtime"
-							description={`Node ${about.runtime.node}, ${about.runtime.os} ${about.runtime.arch}`}
+							description={
+								<span>{`Node ${about.runtime.node}, ${about.runtime.os} ${about.runtime.arch}`}</span>
+							}
 							testId="about-runtime"
 						/>
 					)}
@@ -453,7 +472,7 @@ export function AboutSettings() {
 							about.latestBackup ? (
 								<Mono>{about.latestBackup}</Mono>
 							) : (
-								<>None yet</>
+								<span>None yet</span>
 							)
 						}
 					>

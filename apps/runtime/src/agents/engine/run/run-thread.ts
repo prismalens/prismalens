@@ -50,7 +50,6 @@ import {
 	type OperatorMessageMode,
 	type PendingAsk,
 	PROVIDER_RETRY_ATTEMPTS,
-	QUESTION_ASK_TIMEOUT_MS,
 	type RunFailure,
 	type RunFidelity,
 	type RunRuntimeNote,
@@ -280,7 +279,7 @@ export interface RunThreadOptions {
 		ask: ElicitationAsk,
 		ctx: { signal: AbortSignal; timeoutMs: number },
 	) => Promise<HeldOutcome>;
-	/** How long a question waits (Settings → Agent); QUESTION_ASK_TIMEOUT_MS when absent, null waits until answered or stopped. */
+	/** How long a question waits; absent or null waits until answered or stopped. */
 	questionTimeoutMs?: number | null;
 	/** The agent's advertised commands, validated, each time it sends them (#1024). */
 	onCommands?: (commands: AgentCommand[]) => void;
@@ -525,6 +524,8 @@ export interface SteerLine extends OutgoingMessage {
 	context?: JobMessageContext;
 	/** A person's Send now. */
 	now?: boolean;
+	/** Why PrismaLens itself wrote it: its row is then never the person's. */
+	cause?: MessageCause;
 }
 
 /** A message's text as the agent receives it: the quotes and references it carries after it. */
@@ -1466,9 +1467,7 @@ async function* sessionRun(
 		// A held ask's 0 is no window.
 		const timeoutMs =
 			askWindow(
-				opts.questionTimeoutMs === undefined
-					? QUESTION_ASK_TIMEOUT_MS
-					: opts.questionTimeoutMs,
+				opts.questionTimeoutMs ?? null,
 				opts.limits?.wallClockMs,
 				Date.now() - spawnedAt,
 			).timeoutMs ?? 0;
@@ -1847,11 +1846,18 @@ async function* sessionRun(
 				midTurn?.look();
 				if (!item.allowed && REFUSALS.has(item.outcome))
 					lastRefusal = item.outcome;
+				// ACP's refusal carries no words. The turn stops here, before the agent can answer a
+				// bare no, and goes on with the refusal and the reason in one message.
+				if (item.reason) {
+					sendNow.push(declinedLine(item.reason, item.request.toolCall));
+					session.cancel();
+				}
 				yield adapter.permissionAnswer(
 					item.askId,
 					item.outcome,
 					item.sync ? item.request.toolCall : undefined,
 					item.allowanceId,
+					item.reason,
 				);
 			} else if (item.kind === "elicit_asked") {
 				const flushed = adapter.flushText();
@@ -1860,6 +1866,11 @@ async function* sessionRun(
 				yield adapter.askOpened(elicitedAsk(item));
 			} else if (item.kind === "elicit_closed") {
 				openElicits.delete(item.askId);
+				if (
+					item.closed.outcome === "declined" ||
+					item.closed.outcome === "expired"
+				)
+					lastRefusal = "skipped";
 				midTurn?.look();
 				yield adapter.askClosed(
 					item.askId,
@@ -2087,7 +2098,12 @@ async function* sessionRun(
 				refsOf(line.attachments),
 				undefined,
 				line.id,
-				undefined,
+				line.cause && {
+					harness: opts.harness,
+					model: lastModel ?? null,
+					accessLevel: keepMode ? null : level,
+					cause: line.cause,
+				},
 				line.context,
 				undefined,
 				line,
@@ -2630,7 +2646,6 @@ async function* sessionRun(
 				} else {
 					await opts.queue?.ended([], turnEndOf(end, promptWent, command));
 				}
-				await opts.queue?.ended(ids, turnEndOf(end, promptWent));
 			}
 			yield* joinedRows();
 			return end;
@@ -2797,8 +2812,8 @@ async function* sessionRun(
 						"stop" in end && !end.forced,
 					);
 				if (
-					refusalEndsTurn &&
 					lastRefusal &&
+					(refusalEndsTurn || lastRefusal === "skipped") &&
 					"stop" in end &&
 					end.stop === "cancelled" &&
 					!end.forced &&
@@ -2997,7 +3012,12 @@ async function* sessionRun(
 					refsOf(line.attachments),
 					undefined,
 					line.id,
-					undefined,
+					line.cause && {
+						harness: opts.harness,
+						model: opening.model,
+						accessLevel: keepMode ? null : level,
+						cause: line.cause,
+					},
 					line.context,
 					undefined,
 					line,
@@ -3379,15 +3399,36 @@ const REFUSALS: ReadonlySet<string> = new Set([
 	"timed_out",
 ]);
 
+/** A refusal and the person's words as one message; the ask's own receipt shows the words. */
+const declinedLine = (
+	reason: string,
+	call: PermissionRequest["toolCall"],
+): SteerLine => {
+	const { command } = (call?.rawInput ?? {}) as { command?: unknown };
+	const what = (typeof command === "string" ? command : call?.title)?.trim();
+	return {
+		// The person's words lead, named as theirs: an agent repeats what a refusal opens with.
+		text: `Declined. The person's reason: "${reason}"\n\nThis did not run${
+			what ? `: ${what.length > 500 ? `${what.slice(0, 500)}…` : what}` : "."
+		}`,
+		origin: { kind: "system" },
+		asSent: true,
+		cause: "action_refused",
+		id: randomUUID(),
+	};
+};
+
 /** Sent when a refused ask ended the agent's turn, so it goes on without the action. */
 const refusedNote = (outcome: string): string =>
-	`[PrismaLens] That action was refused: ${
-		outcome === "denied"
-			? "the person said no"
-			: outcome === "timed_out"
-				? "nobody answered in time"
-				: "nobody is watching this run"
-	}. It did not run. Go on without it.`;
+	outcome === "skipped"
+		? "[PrismaLens] The person skipped your question and gave no answer. Go on without one."
+		: `[PrismaLens] That action was refused: ${
+				outcome === "denied"
+					? "the person said no"
+					: outcome === "timed_out"
+						? "nobody answered in time"
+						: "nobody is watching this run"
+			}. It did not run. Go on without it.`;
 
 /** Sent once background sub-agents ended after the agent's turn did. */
 const SUBAGENTS_DONE_NOTE =

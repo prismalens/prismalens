@@ -2,8 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { Injectable } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import {
 	AccessLevelSchema,
 	type AutoSettle,
@@ -22,22 +21,21 @@ import { buildFreshSummary, type Handoff } from "../agents/engine/index.js";
 import * as clock from "../host/clock.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
 import type { Thread } from "../store/index.js";
-import { PrismaService } from "../store/prisma/prisma.service.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
 import { liveChanges } from "../transport/live/live-changes.js";
 import { committedHeads } from "./committed-heads.js";
-import { AttachmentsService } from "./runs/attachments.service.js";
-import { ThreadRunsService } from "./runs/thread-runs.service.js";
+import type { AttachmentsService } from "./runs/attachments.service.js";
+import type { ThreadRunsService } from "./runs/thread-runs.service.js";
 import { SIDE_QUESTION } from "./side-question.js";
 import { subagentNote, subagentRecord } from "./subagent-record.js";
-import { ThreadsService } from "./threads.service.js";
+import type { ThreadsService } from "./threads.service.js";
 
 const FORK_ROLE = { fork: "fork", side: SIDE_QUESTION } as const;
-/** About 8,000 tokens, under the message addendum's cap (#1176 D13). */
+/** About 8,000 tokens (#1176 D13). */
 const FORK_SUMMARY_CHARS = 32_000;
 const FORK_OMITTED = "earlier detail; it stays in the thread you came from";
 
 /** The thread menu's own actions (#1101 category 20): Pin, Archive, Fork here, Side question. */
-@Injectable()
 export class ThreadMenuService {
 	constructor(
 		private readonly prisma: PrismaService,

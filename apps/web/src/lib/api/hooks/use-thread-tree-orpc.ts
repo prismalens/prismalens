@@ -18,17 +18,6 @@ export function useThreadLinks(id: string | null, live = false) {
 	});
 }
 
-/** Ends "Allow for threads started from here" (host only). */
-export function useRevokeTreeAllowance() {
-	const { orpc } = useHost();
-	const queryClient = useQueryClient();
-	return useMutation({
-		...orpc.threadTree.revokeAllowance.mutationOptions(),
-		onSuccess: () =>
-			queryClient.invalidateQueries({ queryKey: orpc.threadTree.key() }),
-	});
-}
-
 /** Applies or dismisses an agent's proposal; the server applies it through the normal API. */
 export function useResolveProposal() {
 	const { orpc } = useHost();

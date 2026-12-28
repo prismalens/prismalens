@@ -2,50 +2,21 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Every route Nest registered declares the access it needs: a writing route without a level is
+ * Every route the server registered declares the access it needs: a writing route without a level is
  * named here and refused by the guard, and no handler asks for more than its route declares.
  */
 import { ACCESS_SCOPE, createPairingLink, OPERATE_SCOPE, prismaPairingStore, READ_SCOPE } from "../../src/host/auth/index.js";
 import { previews } from "@prismalens/wire/config/previews";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { HandlerRoute } from "../../src/host/access/route-access.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 120_000 });
 
-type Controller = new (...args: unknown[]) => Record<string, () => unknown>;
-interface Registered extends HandlerRoute {
-	name: string;
-	controller: Controller;
-	handler: string;
-	open: boolean;
-}
+type Registered = import("../../src/transport/http/app.js").HttpRoute;
 
 const pl = new ScenarioApp();
 let routes: Registered[] = [];
 let access: typeof import("../../src/host/access/route-access.js");
-
-/** Each controller method Nest would register, with the level the guard finds for it. */
-async function routesOf(controllers: readonly Controller[]): Promise<Registered[]> {
-	const { MetadataScanner } = await import("@nestjs/core");
-	const { IS_PUBLIC_KEY } = await import("../../src/host/access/public.decorator.js");
-	const scanner = new MetadataScanner();
-	return controllers.flatMap((controller) =>
-		scanner.getAllMethodNames(controller.prototype).flatMap((handler) => {
-			const method = controller.prototype[handler] as object;
-			if (!Reflect.hasMetadata("path", method)) return [];
-			return [
-				{
-					...access.routeOf(controller, method),
-					name: `${controller.name}.${handler}`,
-					controller,
-					handler,
-					open: !!(Reflect.getMetadata(IS_PUBLIC_KEY, method) ?? Reflect.getMetadata(IS_PUBLIC_KEY, controller)),
-				},
-			];
-		}),
-	);
-}
 
 const undeclared = (all: readonly Registered[]) =>
 	all.filter((r) => !r.open && r.access === null).map((r) => `${r.name}: ${r.method} ${r.path}`);
@@ -73,14 +44,18 @@ async function askingForMore(all: readonly Registered[]): Promise<string[]> {
 	for (const r of all) {
 		// No level is above the owner's, and an owner's handler may open a window on the host.
 		if (r.open || !r.access || r.access === "owner") continue;
-		const made = new r.controller(...Array.from({ length: 30 }, () => anything));
+		const made = new (r.controller as new (...args: unknown[]) => Record<string, () => unknown>)(
+			...Array.from({ length: 30 }, () => anything),
+		);
 		const request = {
 			operator: { via: "device", device: { id: "device-1", scopes: access.scopesFor(r.access) } },
 			headers: {},
 			socket: {},
 		};
 		try {
-			const { default: procedure } = await unlazy((await made[r.handler]?.()) as never);
+			let found: unknown = await made[r.handler]?.();
+			for (const key of r.keys) found = (found as Record<string, unknown>)[key];
+			const { default: procedure } = await unlazy(found as never);
 			await (procedure as { "~orpc": { handler: (o: unknown) => unknown } })["~orpc"].handler({
 				input: anything,
 				errors: anything,
@@ -96,10 +71,8 @@ async function askingForMore(all: readonly Registered[]): Promise<string[]> {
 beforeAll(async () => {
 	await pl.boot();
 	access = await import("../../src/host/access/route-access.js");
-	const { ModulesContainer } = await import("@nestjs/core");
-	const modules = pl.resolve<Map<string, { controllers: Map<unknown, { metatype: Controller }> }>>(ModulesContainer);
-	const controllers = new Set([...(modules?.values() ?? [])].flatMap((m) => [...m.controllers.values()].map((c) => c.metatype)));
-	routes = await routesOf([...controllers]);
+	const { httpRoutes } = await import("../../src/transport/http/app.js");
+	routes = await httpRoutes(pl.running().controllers);
 }, 60_000);
 
 afterAll(async () => {
@@ -108,11 +81,8 @@ afterAll(async () => {
 
 describe("the access each route declares", () => {
 	it("covers exactly the writing routes the server registered", async () => {
-		const { HttpAdapterHost } = await import("@nestjs/core");
-		const server = pl
-			.resolve<{ httpAdapter: { getInstance(): { router: { stack: ServerLayer[] } } } }>(HttpAdapterHost)
-			?.httpAdapter.getInstance();
-		const registered = (server?.router.stack ?? []).flatMap(({ route }) =>
+		const server = pl.express as unknown as { router: { stack: ServerLayer[] } };
+		const registered = server.router.stack.flatMap(({ route }) =>
 			route
 				? Object.keys(route.methods)
 						.filter((m) => m !== "get" && route.path.startsWith("/api/"))
@@ -136,38 +106,34 @@ describe("the access each route declares", () => {
 	});
 
 	it("names a writing route that declares none, and the guard refuses it to every device", async () => {
-		const { Controller: Mark, Get, Post } = await import("@nestjs/common");
-		const { Access } = access;
-		class LaterController {
-			change() {}
-			read() {}
-			rename() {}
-		}
-		const on = (name: keyof LaterController, ...marks: MethodDecorator[]) => {
-			const of = Object.getOwnPropertyDescriptor(LaterController.prototype, name) as PropertyDescriptor;
-			for (const mark of marks) mark(LaterController.prototype, name, of);
+		const { os } = await import("@orpc/server");
+		const { contract } = await import("../../src/transport/http/route.js");
+		const { routesOf } = await import("../../src/transport/http/app.js");
+		const post = (path: `/${string}`, level?: "operate") => {
+			const route = os.$meta<{ access?: string }>({}).route({ method: "POST", path });
+			return (level ? route.meta({ access: level }) : route).handler(() => {});
 		};
-		Mark("later")(LaterController);
-		on("change", Post("change"));
-		on("read", Get("read"));
-		on("rename", Post("rename"), Access("operate"));
-		const later = await routesOf([LaterController as unknown as Controller]);
+		class LaterController {
+			static readonly http = { routes: { change: contract, rename: contract } };
+			change() {
+				return post("/later/change");
+			}
+			rename() {
+				return post("/later/rename", "operate");
+			}
+		}
+		const later = await routesOf(new LaterController());
 
 		expect(undeclared(later)).toEqual(["LaterController.change: POST /later/change"]);
 		const { AuthGuard } = await import("../../src/host/access/auth.guard.js");
+		const change = later.find((r) => r.handler === "change") as Registered;
 		const refused = async (scopes: readonly string[]) => {
 			const guard = new AuthGuard(
 				{ resolveWithReason: async () => ({ operator: { via: "device", device: { id: "device-1", scopes } } }) } as never,
-				{ getAllAndOverride: () => false } as never,
 			);
-			const context = {
-				getClass: () => LaterController,
-				getHandler: () => LaterController.prototype.change,
-				switchToHttp: () => ({ getRequest: () => ({}) }),
-			};
-			return guard.canActivate(context as never).then(
+			return guard.admit(change, {} as never).then(
 				() => "allowed",
-				(e: { getStatus(): number; getResponse(): { message: string } }) => `${e.getStatus()} ${e.getResponse().message}`,
+				(e: { status: number; body: { message: string } }) => `${e.status} ${e.body.message}`,
 			);
 		};
 		expect([

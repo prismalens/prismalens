@@ -189,12 +189,10 @@ export function AddAgentDialog({
 		if (step === 0) {
 			if (!picked) return;
 			if (local) {
-				const parsed = parseArgs(args);
-				if (typeof parsed === "string") return setError(parsed);
 				if (!command.trim()) return setError("Set the command.");
 				try {
 					await update.mutateAsync({
-						localAgent: { command: command.trim(), args: parsed },
+						localAgent: { command: command.trim(), args: parseArgs(args) },
 					});
 				} catch (e) {
 					return setError(errorText(e));
@@ -599,7 +597,7 @@ function Tile({
 		>
 			{mark}
 			<span className="grid min-w-0 gap-0.5">
-				<Text overflow="truncate" className="text-body font-medium text-text-1">
+				<Text overflow="truncate" className="text-body text-text-1">
 					{label}
 				</Text>
 				{state && (

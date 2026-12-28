@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Logger } from "@nestjs/common";
 import type { MessageOrigin, StoppedBy } from "@prismalens/wire";
 import { CANCELLED_MESSAGE } from "../../agents/engine/index.js";
 import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import type { DispatchService } from "../dispatch/dispatch.service.js";
 import { STOPPED_QUEUED, STOPPED_UNHELD } from "./stopped-by.js";
 import type { ThreadRunsService } from "./thread-runs.service.js";

@@ -93,8 +93,6 @@ const NO_PLACE: Omit<DetailsCtx, "facts" | "over"> = {
 	host: "other",
 	ask: () => {},
 	openPr: () => {},
-	openFolder: () => {},
-	openTerminal: () => {},
 };
 
 /** One chip: its press opens all it stands for, and so does the first row of its menu. */

@@ -1,33 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	Injectable,
-	type OnModuleDestroy,
-	type OnModuleInit,
-} from "@nestjs/common";
 import { PR_WATCH_EVERY_MS, RunWorkspaceSchema } from "@prismalens/wire";
 import * as clock from "../host/clock.js";
 import { Logger } from "../host/logger/index.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
-import { PrismaService } from "../store/prisma/prisma.service.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
 import {
 	lsRemoteHead,
 	remoteHeadOf,
 	setRemoteHead,
 } from "./runs/remote-heads.js";
 
-/** Live threads active this recently have their pushed branches looked up. */
-const ACTIVE_DAYS = 7;
-const MAX_THREADS = 50;
+/** Git runs this many at a time; the rest of the branches wait their turn. */
 const AT_ONCE = 4;
 
 /**
  * A pushed branch with no PR watch (#1101 bar 15.1): one `git ls-remote` per poll, on the
  * watch's cadence, so a branch deleted or moved on the remote shows without a fetch.
  */
-@Injectable()
-export class RemoteBranchesService implements OnModuleInit, OnModuleDestroy {
+export class RemoteBranchesService {
 	private readonly logger = new Logger({ context: "RemoteBranches" });
 	private timer: ReturnType<typeof setInterval> | undefined;
 	private ticking = false;
@@ -47,7 +39,7 @@ export class RemoteBranchesService implements OnModuleInit, OnModuleDestroy {
 		if (this.timer) clock.clearInterval(this.timer);
 	}
 
-	async tick(now = clock.date()): Promise<void> {
+	async tick(): Promise<void> {
 		if (this.ticking) return;
 		this.ticking = true;
 		try {
@@ -57,16 +49,12 @@ export class RemoteBranchesService implements OnModuleInit, OnModuleDestroy {
 					archivedAt: null,
 					teardownAt: null,
 					workspace: { not: null },
-					updatedAt: {
-						gte: new Date(now.getTime() - ACTIVE_DAYS * 86_400_000),
-					},
 					// The PR poll reads the host for these.
 					prSubscriptions: {
 						none: { state: { in: ["active", "disconnected"] } },
 					},
 				},
 				orderBy: { updatedAt: "desc" },
-				take: MAX_THREADS,
 				select: { workspace: true },
 			});
 			const dirs = rows.flatMap((r) => {

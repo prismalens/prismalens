@@ -61,7 +61,7 @@ beforeEach(async () => {
 		ids: ["t-1"],
 		previous,
 		undoUntil: new Date(T0 + 8000).toISOString(),
-		ended: { wakes: 0, watches: 1, running: 0, worktrees: [] },
+		ended: { wakes: 0, watches: 1, running: 0, commands: 0, worktrees: [] },
 	});
 	await renderWithApp(<Page />, {
 		api: {
@@ -69,18 +69,20 @@ beforeEach(async () => {
 				wakes: 0,
 				watches: 1,
 				running: 0,
+				commands: 0,
 				worktrees: [],
 			},
 		},
 	});
 	await act(async () => vi.advanceTimersByTimeAsync(50));
-	const confirm = [...document.querySelectorAll("button")].find(
-		(b) => b.textContent === "Settle",
-	);
-	await act(async () => confirm?.click());
 	send.mockResolvedValue({});
 });
 afterEach(() => vi.useRealTimers());
+
+it("settles at once, with no dialog, when no live work stops", () => {
+	expect(document.querySelector('[data-testid="settle-dialog"]')).toBeNull();
+	expect(send.mock.calls).toEqual([[{ id: "t-1", settled: true }]]);
+});
 
 it("offers Undo with what will end, and sends back the state Settle answered", async () => {
 	expect(line()?.textContent).toMatch(

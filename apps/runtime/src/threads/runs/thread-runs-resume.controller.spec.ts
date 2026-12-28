@@ -3,17 +3,9 @@
 
 /** A device with the operate scope writes to a scheduled run as to any thread; a view-only one cannot (#979, #1334 L3). */
 
-import { Test, type TestingModule } from "@nestjs/testing";
-import { composerStubs, telemetryStub } from "../../../test/factories/index.js";
+import { threadRunsController } from "../../../test/factories/thread-runs-controller.factory.js";
 import { ThreadFactory } from "../../../test/factories/thread.factory.js";
-import { HarnessService } from "../../agents/harness/harness.service.js";
-import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
-import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
-import { DispatchService } from "../dispatch/dispatch.service.js";
-import { SessionLifecycleService } from "../../automation/wakes/session-lifecycle.service.js";
-import { AttachmentsService } from "./attachments.service.js";
 import { ThreadRunsController } from "./thread-runs.controller.js";
-import { ThreadRunsService } from "./thread-runs.service.js";
 
 const device = (scopes: string[]) => ({ operator: { device: { id: "dev-1", scopes } } });
 const PHONE = device(["threads:read", "threads:operate"]);
@@ -35,22 +27,11 @@ describe("ThreadRunsController.resume on a scheduled run (#1334 L3)", () => {
 
 	beforeEach(async () => {
 		vi.clearAllMocks();
-		const module: TestingModule = await Test.createTestingModule({
-			controllers: [ThreadRunsController],
-			providers: [
-				...composerStubs(dispatch),
-				{ provide: ThreadRunsService, useValue: threadRuns },
-				{ provide: DispatchService, useValue: dispatch },
-				{ provide: TelemetryService, useValue: telemetryStub() },
-				{ provide: AttachmentsService, useValue: { forJob: vi.fn(async () => []) } },
-				{ provide: HarnessService, useValue: { launchProbe: () => ({}) } },
-				{ provide: SessionLifecycleService, useValue: sessions },
-			],
-		})
-			.overrideGuard(MutationThrottleGuard)
-			.useValue({ canActivate: () => true })
-			.compile();
-		const procs = module.get(ThreadRunsController).threadRuns() as unknown as {
+		const procs = threadRunsController({
+			threadRuns,
+			dispatch,
+			sessions,
+		}).threadRuns() as unknown as {
 			resume: { "~orpc": { handler: Resume } };
 		};
 		handler = (name) => (procs as unknown as Record<string, { "~orpc": { handler: Resume } }>)[name]?.["~orpc"].handler as Resume;

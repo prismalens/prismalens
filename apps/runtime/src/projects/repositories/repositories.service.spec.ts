@@ -4,22 +4,22 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { BadRequestException, Logger } from "@nestjs/common";
-import { Test } from "@nestjs/testing";
 import { GitSpawnError } from "../../agents/harness/git-spawn.js";
 import {
 	NoHeadError,
 	PlainFolderError,
-	RepoSourceService,
+	type RepoSourceService,
 	remoteFailure,
 } from "../../agents/harness/repo-source.service.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { GitCredentialService } from "../../integrations/api/git-credential.service.js";
+import { signToneFor } from "@prismalens/wire";
+import { HttpError } from "../../shared/utils/http-error.js";
+import { Logger } from "../../host/logger/index.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { GitCredentialService } from "../../integrations/api/git-credential.service.js";
 import type { Repository as PrismaRepository } from "../../store/index.js";
-import { RunWorkspacesService } from "../run-workspaces/run-workspaces.service.js";
+import type { RunWorkspacesService } from "../run-workspaces/run-workspaces.service.js";
 import { RepositoriesService } from "./repositories.service.js";
 import { serializeRepository } from "./serialize-repository.js";
-import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
 import { telemetryStub } from "../../../test/factories/index.js";
 
 describe("RepositoriesService.addSource", () => {
@@ -31,6 +31,7 @@ describe("RepositoriesService.addSource", () => {
 			findFirst: vi.fn(),
 			update: vi.fn(),
 			create: vi.fn(),
+			findMany: vi.fn(),
 		},
 	};
 
@@ -63,12 +64,13 @@ describe("RepositoriesService.addSource", () => {
 
 	beforeEach(async () => {
 		vi.clearAllMocks();
-		vi.spyOn(Logger.prototype, "log").mockImplementation(() => {});
+		vi.spyOn(Logger.prototype, "info").mockImplementation(() => {});
 
 		mockPrisma.$transaction.mockImplementation(
 			async (fn: (tx: typeof mockTx) => unknown) => fn(mockTx),
 		);
 		mockTx.repository.findFirst.mockResolvedValue(null);
+		mockTx.repository.findMany.mockResolvedValue([]);
 		mockTx.repository.create.mockImplementation(
 			async ({ data }: { data: Record<string, unknown> }) => ({
 				id: "repo-1",
@@ -76,18 +78,14 @@ describe("RepositoriesService.addSource", () => {
 			}),
 		);
 
-		const moduleRef = await Test.createTestingModule({
-			providers: [
-				RepositoriesService,
-				{ provide: RunWorkspacesService, useValue: { refreshProject: vi.fn() } },
-				{ provide: PrismaService, useValue: mockPrisma },
-				{ provide: RepoSourceService, useValue: mockRepoSource },
-				{ provide: GitCredentialService, useValue: mockGitCredentials },
-				{ provide: TelemetryService, useValue: telemetryStub() },
-			],
-		}).compile();
-
-		service = moduleRef.get(RepositoriesService);
+		service = new RepositoriesService(
+			mockPrisma as unknown as PrismaService,
+			mockRepoSource as unknown as RepoSourceService,
+			mockGitCredentials as unknown as GitCredentialService,
+			telemetryStub(),
+			undefined,
+			{ refreshProject: vi.fn() } as unknown as RunWorkspacesService,
+		);
 	});
 
 	it("saves the repository with syncError set, not a thrown request, when git fails", async () => {
@@ -124,6 +122,28 @@ describe("RepositoriesService.addSource", () => {
 		const repo = await service.addSource({ source: "/code/shop" });
 
 		expect(repo).toMatchObject({ id: "repo-1", syncBranch: "main", fullName: "shop", subPath: null });
+	});
+
+	it("gives a new project its name's tone, or a free one when another project has that", async () => {
+		mockRepoSource.checkFolder.mockResolvedValue({
+			root: "/code/shop",
+			prefix: "",
+			branch: "main",
+			head: "abc123",
+		});
+		const own = signToneFor("shop");
+
+		await service.addSource({ source: "/code/shop" });
+		mockTx.repository.findMany.mockResolvedValue([
+			{ overrides: JSON.stringify({ sign: { tone: own } }) },
+		]);
+		await service.addSource({ source: "/code/shop" });
+
+		const tones = mockTx.repository.create.mock.calls.map(
+			([{ data }]) => JSON.parse(data.overrides as string).sign.tone,
+		);
+		expect(tones).toEqual([own, signToneFor("shop", [own])]);
+		expect(tones[1]).not.toBe(own);
 	});
 
 	it("refuses to start git in a folder a live run is working in (#1020)", async () => {
@@ -173,8 +193,9 @@ describe("RepositoriesService.addSource", () => {
 			.addSource({ source })
 			.catch((e: unknown) => e);
 
-		expect(failure).toBeInstanceOf(BadRequestException);
-		expect((failure as BadRequestException).message).toBe(message);
+		expect(failure).toBeInstanceOf(HttpError);
+		expect((failure as HttpError).status).toBe(400);
+		expect((failure as HttpError).message).toBe(message);
 		expect(mockTx.repository.create).not.toHaveBeenCalled();
 	});
 

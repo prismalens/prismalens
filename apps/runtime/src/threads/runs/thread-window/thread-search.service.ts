@@ -2,8 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { setImmediate as yieldToLoop } from "node:timers/promises";
-import { Injectable } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import {
 	comparePosition,
 	countOccurrences,
@@ -18,8 +17,11 @@ import {
 } from "@prismalens/wire";
 import * as clock from "../../../host/clock.js";
 import { Prisma } from "../../../store/index.js";
-import { PrismaService } from "../../../store/prisma/prisma.service.js";
-import { SCAN_ROWS, ThreadWindowService } from "./thread-window.service.js";
+import type { PrismaService } from "../../../store/prisma/prisma.service.js";
+import {
+	SCAN_ROWS,
+	type ThreadWindowService,
+} from "./thread-window.service.js";
 
 /** How long one cross-thread answer may read before it hands back a `next` (#1101 cat 13). */
 export const CROSS_THREAD_BUDGET_MS = 400;
@@ -65,7 +67,6 @@ interface Hit {
 	count: number;
 }
 
-@Injectable()
 export class ThreadSearchService {
 	private readonly results = new Map<string, { total: number; hits: Hit[] }>();
 

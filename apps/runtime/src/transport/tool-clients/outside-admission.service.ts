@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { createHash, randomUUID } from "node:crypto";
-import { HttpException, Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { ACCESS_LEVELS, type AccessLevel } from "@prismalens/agent-host";
 import {
@@ -15,14 +14,15 @@ import {
 } from "@prismalens/wire";
 import { HARNESS_IDS, type HarnessId } from "@prismalens/wire/config/harness";
 import type { z } from "zod";
-import { HarnessService } from "../../agents/harness/harness.service.js";
+import type { HarnessService } from "../../agents/harness/harness.service.js";
 import { date, now, sleep } from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import { readPreview } from "../../host/previews/preview-state.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { HttpError } from "../../shared/utils/http-error.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	APP_GONE,
-	DispatchService,
+	type DispatchService,
 	type FollowUpBefore,
 	FollowUpRefused,
 } from "../../threads/dispatch/dispatch.service.js";
@@ -34,10 +34,10 @@ import { LIVE_SUB_STATES } from "../../threads/pr-subscriptions/ends.js";
 import { stopThread } from "../../threads/runs/stop-thread.js";
 import {
 	followUpBlockedReason,
-	ThreadRunsService,
+	type ThreadRunsService,
 } from "../../threads/runs/thread-runs.service.js";
 import { isSettled } from "../../threads/settled.js";
-import { ThreadsService } from "../../threads/threads.service.js";
+import type { ThreadsService } from "../../threads/threads.service.js";
 import type {
 	Admitted,
 	NotAdmitted,
@@ -51,7 +51,6 @@ import { record, type Tx } from "./tool-clients.service.js";
 
 const logger = new Logger({ context: "OutsideAdmission" });
 
-const REQUEST_DAYS = 30;
 const STOP_MS = 10_000;
 const STOP_LOOK_MS = 200;
 const MAY_NOT = "The app that asked for this may no longer do it.";
@@ -82,7 +81,6 @@ export interface Request {
  * Starts and sends of outside apps. What decides one is read, and its request row written, in the
  * transaction that queues the turn: so a request counts once, whatever is cut in between.
  */
-@Injectable()
 export class OutsideAdmission {
 	constructor(
 		private readonly prisma: PrismaService,
@@ -307,47 +305,6 @@ export class OutsideAdmission {
 				logger.error("Could not cancel a queued turn", e);
 			}
 		}
-	}
-
-	/** Finished requests of threads that rest, past their age. A key used again after that is new. */
-	async prune(): Promise<void> {
-		const oldest = new Date(date().getTime() - REQUEST_DAYS * 86_400_000);
-		const live = await this.prisma.thread.findMany({
-			where: { status: { in: [...LIVE_WORKFLOW_STATUSES] } },
-			select: { id: true },
-		});
-		// What says an app's limit stands behind a thread, for as long as the thread is there.
-		const reach = await this.prisma.toolClientRequest.findMany({
-			where: { tool: { in: ["start", "send"] }, targetId: { not: null } },
-			orderBy: { createdAt: "desc" },
-			distinct: ["toolClientId", "targetId"],
-			select: { id: true, targetId: true },
-		});
-		const threads = await this.prisma.thread.findMany({
-			where: { id: { in: reach.flatMap((r) => r.targetId ?? []) } },
-			select: { id: true },
-		});
-		const there = new Set(threads.map((t) => t.id));
-		const kept = reach.filter((r) => r.targetId && there.has(r.targetId));
-		await this.prisma.toolClientRequest.deleteMany({
-			where: {
-				id: { notIn: kept.map((r) => r.id) },
-				AND: [
-					{
-						OR: [
-							{ finishedAt: { lt: oldest } },
-							{ finishedAt: null, createdAt: { lt: oldest } },
-						],
-					},
-					{
-						OR: [
-							{ targetId: null },
-							{ targetId: { notIn: live.map((r) => r.id) } },
-						],
-					},
-				],
-			},
-		});
 	}
 
 	private async once(
@@ -683,7 +640,7 @@ function refusalOf(error: unknown): Admitted | NotAdmitted | null {
 				: { code: "refused", message: error.message };
 	if (error instanceof FollowUpRefused)
 		return { code: "refused", message: error.message };
-	if (error instanceof HttpException && error.getStatus() < 500)
+	if (error instanceof HttpError && error.status < 500)
 		return { code: "refused", message: error.message };
 	return null;
 }

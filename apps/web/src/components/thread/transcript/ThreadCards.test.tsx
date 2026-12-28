@@ -83,15 +83,7 @@ describe("ThreadStartedCard (#1101 cat 10)", () => {
 					unread: 0,
 				},
 			],
-			allowance: null,
 			chainId: ROOT,
-			limits: {
-				agentsStartThreads: "ask",
-				perStarter: 4,
-				total: 10,
-				turnsPerDay: 200,
-				pairPerDay: 20,
-			},
 		};
 		await act(async () => {
 			root.render(
@@ -123,7 +115,7 @@ describe("ThreadStartedCard (#1101 cat 10)", () => {
 });
 
 describe("ThreadMessageCard (#1101 cat 10)", () => {
-	it("reads Messaged <title> when sent and From <title> when received, links the peer, and clamps long text", async () => {
+	it("reads Messaged <title> when sent and the title alone when received, links the peer, and clamps long text", async () => {
 		const longText = "First line of long message\n" + "x".repeat(300);
 		await act(async () => {
 			root.render(
@@ -182,15 +174,14 @@ describe("ThreadMessageCard (#1101 cat 10)", () => {
 			'[data-testid="tree-message"]',
 		);
 		expect(receivedCard?.getAttribute("data-direction")).toBe("received");
-		expect(receivedCard?.textContent).toContain("From Checkout 502s · steered");
+		expect(receivedCard?.textContent).toContain("Checkout 502s · sent now");
+		expect(receivedCard?.textContent).not.toContain("Messaged");
 		expect(
 			container.querySelector('[data-testid="tree-message-expand"]'),
 		).toBeNull();
-		expect(container.querySelector('[data-testid="message-held"]')).toBeNull();
 	});
 
-	// The held mark became the pair cap's notice under the message (fix: transcript text, #1101 cat 10).
-	it("shows the pair cap's notice under a held message, and names an old event's peer by its role", async () => {
+	it("names an old event's peer by its role", async () => {
 		await act(async () => {
 			root.render(
 				<ThreadMessageCard
@@ -203,7 +194,6 @@ describe("ThreadMessageCard (#1101 cat 10)", () => {
 							peerLink: `/threads/${WORKER}`,
 							peerRole: "db",
 							mode: "queue",
-							held: true,
 							text: "one more",
 							ts: "2026-11-12T04:05:00Z",
 						} as never
@@ -212,12 +202,75 @@ describe("ThreadMessageCard (#1101 cat 10)", () => {
 			);
 		});
 		const card = container.querySelector('[data-testid="tree-message"]');
-		expect(card?.getAttribute("data-held")).toBe("true");
-		expect(card?.textContent).toContain("From db");
 		expect(
-			container.querySelector('[data-testid="message-held"]')?.textContent,
-		).toBe(
-			"Message loop stopped. This message woke nothing: these two threads reached today's message cap",
-		);
+			card?.querySelector("div > div > span:nth-child(2)")?.textContent,
+		).toBe("db");
 	});
 });
+
+describe("ThreadMessageCard on a message sent now", () => {
+	const received = {
+		kind: "thread_message",
+		runId: ROOT,
+		direction: "received",
+		type: "message",
+		peerId: "peer",
+		peerLink: "/threads/peer",
+		peerTitle: "Alpha",
+		text: "check it",
+		mode: "queue",
+		ts: "2026-11-12T10:00:00.000Z",
+		seq: 1,
+		branchId: "main",
+		path: [],
+	} as unknown as Parameters<typeof ThreadMessageCard>[0]["event"];
+	const heading = () =>
+		container.querySelector(
+			'[data-testid="tree-message"] > div > span:nth-child(2)',
+		)?.textContent;
+
+	it.each<[string, string | undefined, string]>([
+		["you", "you", "Alpha · sent now by you"],
+		["another", "Beta", "Alpha · sent now by Beta"],
+		["nobody", undefined, "Alpha"],
+	])("reads who sent it now: %s", async (_, nowBy, words) => {
+		await act(async () =>
+			root.render(
+				<ThreadMessageCard event={received} {...(nowBy ? { nowBy } : {})} />,
+			),
+		);
+
+		expect(heading()).toBe(words);
+	});
+});
+
+it.each(["sent", "received"] as const)(
+	"says sent now on a %s card whose message cut in",
+	async (direction) => {
+		await act(async () =>
+			root.render(
+				<ThreadMessageCard
+					event={
+						{
+							kind: "thread_message",
+							runId: ROOT,
+							direction,
+							peerId: "peer",
+							peerLink: "/threads/peer",
+							peerTitle: "Alpha",
+							text: "check it",
+							mode: "steer",
+							ts: "2026-11-12T10:00:00.000Z",
+						} as never
+					}
+				/>,
+			),
+		);
+
+		const text = container.querySelector(
+			'[data-testid="tree-message"]',
+		)?.textContent;
+		expect(text).toContain("Alpha · sent now");
+		expect(text).not.toContain("steered");
+	},
+);

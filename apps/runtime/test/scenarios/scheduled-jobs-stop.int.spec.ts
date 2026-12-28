@@ -106,8 +106,12 @@ async function subscription(threadId: string, over: Record<string, unknown> = {}
 	pl.resolve<PullRequestsService>((await appModules()).PullRequestsService)!.forgetRemotes();
 	return { sub, pr };
 }
-const prPass = async (now: Date) =>
-	pl.resolve<PrSubscriptionsService>((await appModules()).PrSubscriptionsService)!.tick(now);
+/** One pass of its own: the service skips a pass while the one its timer started still runs. */
+const prPass = async (now: Date) => {
+	const service = pl.resolve<PrSubscriptionsService>((await appModules()).PrSubscriptionsService)!;
+	await vi.waitUntil(() => !service["ticking"], { timeout: 10_000, interval: 10 });
+	await service.tick(now);
+};
 
 async function agentWake(threadId: string, at: Date, over: Record<string, unknown> = {}) {
 	return (await pl.prisma()).threadWake.create({
@@ -167,8 +171,6 @@ describe("Stop holds what the thread scheduled", () => {
 	it("another thread's pl_thread_stop does the same", async () => {
 		const { id } = await kit.held();
 		const caller = await kit.finished();
-		const value = JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 10, pairPerDay: 20 });
-		await (await pl.prisma()).setting.upsert({ where: { key: "threads.tree" }, create: { key: "threads.tree", value }, update: { value } });
 		// Linked threads can read each other.
 		await (await pl.prisma()).thread.update({ where: { id }, data: { parentId: caller, rootId: caller, depth: 1 } });
 		const s = await seeded(id);
@@ -184,7 +186,7 @@ describe("Stop holds what the thread scheduled", () => {
 	it("a Stop whose hold cannot be written fails and leaves every schedule as it was; the next one holds them", async () => {
 		const { id } = await kit.held();
 		const s = await seeded(id);
-		const prisma = await pl.prisma();
+		const { prisma } = await import("../../src/store/index.js");
 		const rows = async () => [
 			await kit.jobRow(s.live.id),
 			await kit.jobRow(s.paused.id),

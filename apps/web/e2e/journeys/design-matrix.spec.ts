@@ -93,7 +93,7 @@ const LONG_SCAN = {
 			cutShort: false,
 		},
 	],
-	dropped: { otherDrives: 0, notInTime: 0, overLimit: 0 },
+	dropped: { otherDrives: 0, notInTime: 0 },
 };
 const IMPORT_AVAILABLE = {
 	available: true,
@@ -274,14 +274,29 @@ const shownFacts = (page: Page) =>
 
 /** The app writes its theme as a host-only cookie, which outlives a domain one: clear both, set one. */
 /**
- * Once the import list shows in the Add project dialog, the body is the one scroller and it has
- * scrolled the count to its top edge; the page and the dialog panel stay put (rule 20).
+ * Once the import list shows in the Add project dialog, one box under the sources scrolls it, with
+ * the count at its top edge; the page, the dialog panel and its body stay put (rule 20).
  */
 async function expectImportAtTop(page: Page) {
 	const body = page.getByTestId("add-project-body");
+	const list = body
+		.locator("> div")
+		.filter({ has: page.getByTestId("import-list") });
 	await expect
-		.poll(() => body.evaluate((el) => el.scrollTop), { timeout: 5_000 })
-		.toBeGreaterThan(0);
+		.poll(
+			() =>
+				body.evaluate((el) =>
+					[el, ...el.querySelectorAll("*")]
+						.filter(
+							(n) =>
+								/auto|scroll/.test(getComputedStyle(n).overflowY) &&
+								n.scrollHeight > n.clientHeight,
+						)
+						.map((n) => !!n.querySelector('[data-testid="import-list"]')),
+				),
+			{ timeout: 5_000 },
+		)
+		.toEqual([true]);
 	expect(
 		await page.evaluate(() => document.scrollingElement?.scrollTop ?? 0),
 		"the page does not scroll",
@@ -290,11 +305,15 @@ async function expectImportAtTop(page: Page) {
 		await page.getByTestId("add-project-dialog").evaluate((el) => el.scrollTop),
 		"the dialog panel does not scroll",
 	).toBe(0);
+	expect(
+		await body.evaluate((el) => el.scrollTop),
+		"the dialog body does not scroll",
+	).toBe(0);
 	await expect
 		.poll(
 			async () => {
 				const count = await page.getByTestId("import-count").boundingBox();
-				const edge = await body.boundingBox();
+				const edge = await list.boundingBox();
 				return count && edge ? Math.abs(count.y - edge.y) : null;
 			},
 			{ timeout: 5_000 },
@@ -489,7 +508,7 @@ it("design coverage matrix", async ({ page, agents }) => {
 	await shoot("settings-search", "/settings?tab=general&q=model", (p) =>
 		expect(p.getByTestId("settings-result").first()).toBeVisible(),
 	);
-	for (const tab of ["models", "permissions", "organizer", "shortcuts"])
+	for (const tab of ["models", "permissions", "shortcuts"])
 		await shoot(`settings-${tab}`, `/settings?tab=${tab}`, (p) =>
 			expect(p.getByTestId("settings-title")).toBeVisible(),
 		);
@@ -508,12 +527,18 @@ it("design coverage matrix", async ({ page, agents }) => {
 	await shotHere(`settings-shortcut-recording-${DESK.w}-dark`);
 	await page.keyboard.press("Escape");
 	await visit(page, "/settings?tab=permissions");
-	// The matrix's fake agents can run, so each lists a level select.
-	await page.locator('[data-testid$="-select"]').first().click();
-	await page.getByRole("option", { name: "Full access" }).click();
+	// The matrix's fake agents can run, so each lists a level select. Full access is what applies
+	// unset, so only a pick after another level is one the page keeps as set here.
+	const level = page.locator('[data-testid$="-select"]').first();
 	const reset = page.locator(
 		'[data-testid^="permissions-agent-"][data-testid$="-reset"]',
 	);
+	await level.click();
+	await page.getByRole("option", { name: "Ask always" }).click();
+	await expect(reset).toHaveCount(1);
+	await level.click();
+	await page.getByRole("option", { name: "Full access" }).click();
+	await expect(level).toHaveText("Full access");
 	await expect(reset).toHaveCount(1);
 	await expect(page.getByRole("alertdialog")).toHaveCount(0);
 	await shotHere(`settings-full-access-${DESK.w}-dark`);
@@ -536,7 +561,7 @@ it("design coverage matrix", async ({ page, agents }) => {
 			await visit(page, "/new", "home");
 			await page.getByTestId("composer-subject").click();
 			await page.getByRole("option", { name: "Add project" }).click();
-			await page.getByTestId("add-project-row-agents").click();
+			await page.getByRole("tab", { name: /Your agents/ }).click();
 			await expect(page.getByTestId("import-list")).toBeVisible();
 			await expectImportAtTop(page);
 			await shotHere(`dialog-import-long-${DESK.w}x${h}-${t}`);

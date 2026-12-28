@@ -20,6 +20,7 @@ import { shellLang } from "@/lib/highlight";
 import { ThemeProvider } from "@/lib/providers/theme-provider";
 import type { AskRecord } from "@/lib/run-asks";
 import * as cleaner from "@/lib/static-page";
+import { DrawnPage } from "./artifact-lazy";
 import { deriveSteps, type RunStep } from "./run-steps";
 import { StepCard } from "./StepCard";
 import { ChangeView } from "./step-views";
@@ -36,6 +37,8 @@ vi.mock("@/lib/static-page", async (original) => {
 
 // The first load of the highlighter is slow: no single case pays for it.
 beforeAll(async () => {
+	// The page's code loads on first use; artifact-lazy.test.tsx covers that wait.
+	await DrawnPage.preload(true);
 	const { getSharedHighlighter } = await import("@pierre/diffs");
 	await getSharedHighlighter({
 		themes: Object.values(DIFF_THEMES),

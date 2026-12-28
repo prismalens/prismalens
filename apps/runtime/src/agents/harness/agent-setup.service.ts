@@ -9,7 +9,6 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
-import { Injectable, Logger } from "@nestjs/common";
 import { personEnv } from "@prismalens/agent-host";
 import {
 	HARNESS_IDS,
@@ -33,9 +32,11 @@ import {
 } from "@prismalens/wire/schemas";
 import { z } from "zod";
 import * as clock from "../../host/clock.js";
-import { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
+import { Logger } from "../../host/logger/index.js";
+import type { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
+import { Removed } from "../../shared/utils/removed.js";
 import type { Prisma } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	allOnDisk,
 	bindFiles,
@@ -52,8 +53,8 @@ import {
 	sharedServerName,
 	valueNamesOf,
 } from "../engine/index.js";
-import { HarnessService } from "./harness.service.js";
-import { HarnessModelsService } from "./harness-models.service.js";
+import type { HarnessService } from "./harness.service.js";
+import type { HarnessModelsService } from "./harness-models.service.js";
 
 import { SHARED_SERVERS_KEY, StoredServersSchema } from "./shared-servers.js";
 
@@ -72,7 +73,7 @@ type SetRow = z.infer<typeof SetRowSchema>;
 
 export class AgentSetupError extends Error {
 	constructor(
-		readonly code: "BAD_REQUEST" | "NOT_FOUND",
+		readonly code: "BAD_REQUEST" | "NOT_FOUND" | "CONFLICT",
 		message: string,
 	) {
 		super(message);
@@ -82,9 +83,6 @@ export class AgentSetupError extends Error {
 
 const isAgent = (id: string): id is HarnessId =>
 	(HARNESS_IDS as readonly string[]).includes(id);
-
-/** `SharedSetSchema` holds at most this many servers. */
-const MAX_SHARED_SERVERS = 32;
 
 const sourceChanged = () =>
 	new AgentSetupError(
@@ -109,7 +107,6 @@ function deliveredIds(
 		.sort();
 }
 
-@Injectable()
 export class AgentSetupService {
 	constructor(
 		private readonly prisma: PrismaService,
@@ -130,6 +127,9 @@ export class AgentSetupService {
 	private get db(): Db {
 		return this.prisma as unknown as Db;
 	}
+
+	/** Each removed server as ciphertext, so its values are never held in the clear. */
+	private readonly removed = new Removed<{ sealed: string; at: number }>();
 
 	private writes: Promise<unknown> = Promise.resolve();
 	/** One read-modify-write of the set's rows at a time, so no change undoes another. */
@@ -339,11 +339,6 @@ export class AgentSetupService {
 		await this.serial(async () => {
 			const servers = await this.writableServers();
 			const existing = servers.find((s) => s.name === input.name);
-			if (!existing && servers.length >= MAX_SHARED_SERVERS)
-				throw new AgentSetupError(
-					"BAD_REQUEST",
-					`The PrismaLens set holds at most ${MAX_SHARED_SERVERS} servers`,
-				);
 			const kept =
 				existing && existing.hash === hash && existing.valuesFor === hash
 					? existing.values
@@ -391,11 +386,39 @@ export class AgentSetupService {
 		return this.sharedSet();
 	}
 
-	async removeSharedServer(name: string): Promise<SharedSet> {
-		await this.serial(async () => {
+	async removeSharedServer(
+		name: string,
+	): Promise<SharedSet & { undo: string | null }> {
+		const undo = await this.serial(async () => {
 			const servers = await this.writableServers();
+			const at = servers.findIndex((s) => s.name === name);
 			await this.saveServers(servers.filter((s) => s.name !== name));
+			const server = servers[at];
+			return server
+				? this.removed.keep({
+						sealed: this.credentials.encryptToBase64(server),
+						at,
+					})
+				: null;
 		});
+		return { ...(await this.sharedSet()), undo };
+	}
+
+	/** The server as it was removed, values and recipients included, in its old place. */
+	async restoreSharedServer(undo: string): Promise<SharedSet> {
+		await this.removed.restore(undo, ({ sealed, at }) =>
+			this.serial(async () => {
+				const servers = await this.writableServers();
+				const server =
+					this.credentials.decryptFromBase64<SharedMcpServerStored>(sealed);
+				if (servers.some((s) => s.name === server.name))
+					throw new AgentSetupError(
+						"CONFLICT",
+						`A server named "${server.name}" was added since. Remove it first.`,
+					);
+				await this.saveServers(servers.toSpliced(at, 0, server));
+			}),
+		);
 		return this.sharedSet();
 	}
 

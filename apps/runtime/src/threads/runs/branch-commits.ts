@@ -7,11 +7,12 @@
  */
 import { branchAt } from "@prismalens/agent-host";
 import type { RunWorkspace } from "@prismalens/wire";
+import { LRUCache } from "lru-cache";
 import {
 	GIT_PROBE_TIMEOUT_MS,
 	spawnGit,
 } from "../../agents/harness/git-spawn.js";
-import * as clock from "../../host/clock.js";
+import { expiresAfter } from "../../host/clock.js";
 import { baseEnv } from "./worktree-changes.js";
 
 const git = async (cwd: string, args: string[]): Promise<string> =>
@@ -79,22 +80,23 @@ const GIT_LAYOUTS = new Set<RunWorkspace["layout"]>([
 	"multi",
 	"in_place",
 ]);
-const cache = new Map<string, { at: number; count: Promise<number | null> }>();
+const cache = new LRUCache<string, Promise<number | null>>({
+	max: 500,
+	...expiresAfter(TTL_MS),
+});
 
 /** The workspace's commits over each repo's base, summed; null when no repo can tell. */
 export function workspaceCommits(
 	ws: RunWorkspace | null,
-	now = clock.now(),
 ): Promise<number | null> {
 	if (!ws || !GIT_LAYOUTS.has(ws.layout)) return Promise.resolve(null);
 	const key = ws.repos.map((r) => `${r.dir}\0${r.from ?? ""}`).join("\0");
-	const kept = cache.get(key);
-	if (kept && now - kept.at < TTL_MS) return kept.count;
+	const kept = cache.peek(key);
+	if (kept) return kept;
 	const count = Promise.all(ws.repos.map(repoCommits)).then((all) => {
 		const known = all.filter((n): n is number => n !== null);
 		return known.length ? known.reduce((a, b) => a + b, 0) : null;
 	});
-	cache.set(key, { at: now, count });
-	if (cache.size > 500) cache.delete(cache.keys().next().value as string);
+	cache.set(key, count);
 	return count;
 }

@@ -3,7 +3,8 @@
 
 /**
  * What a thread's changes are measured from: the last commit its HEAD shares with its base branch.
- * The branch is the one the person picked, else the one its copy was cut from, else the default.
+ * The branch is the one the person picked, else the one its copy was cut from, else the default;
+ * with no remote, also the local branch the thread switched onto.
  */
 import type { ChangesAgainst, RunWorkspace } from "@prismalens/wire";
 import {
@@ -33,13 +34,14 @@ interface Ref {
 type Git = (args: string[]) => Promise<string>;
 
 const gitIn =
-	(root: string, env: Record<string, string>): Git =>
+	(root: string, env: Record<string, string>, signal?: AbortSignal): Git =>
 	async (args) =>
 		(
 			await spawnGit(["--no-replace-objects", ...args], {
 				cwd: root,
 				timeoutMs: GIT_PROBE_TIMEOUT_MS,
 				env,
+				...(signal ? { signal } : {}),
 			})
 		).stdout.trim();
 
@@ -100,6 +102,91 @@ function automatic(refs: ReadonlyMap<string, Ref>, from?: string): string[] {
 	);
 }
 
+/** Reflog subjects of the moves that write a commit; a checkout, reset or fast-forward writes none. */
+const MADE =
+	/^(commit\b|cherry-pick: (?!fast-forward)|revert: |am: |rebase\b.*\((pick|reword|edit|squash|fixup|continue|merge)\)|.*: Merge made by )/;
+
+/**
+ * With no remote, the newest commit of HEAD's own line since the start that was not made here, by
+ * the reflog, and the other local branch holding it. Nothing without a reflog.
+ */
+async function switchedOnto(git: Git, start: string, head: string) {
+	if (await git(["for-each-ref", "--count=1", "refs/remotes"])) return null;
+	const reflog = await git([
+		"log",
+		"-g",
+		"--no-show-signature",
+		"--format=%H%x09%gs",
+		"HEAD",
+	]);
+	if (!reflog) return null;
+	const made = new Set(
+		reflog.split("\n").flatMap((line) => {
+			const [sha, subject = ""] = line.split("\t");
+			return sha && MADE.test(subject) ? [sha] : [];
+		}),
+	);
+	const line = await git(["rev-list", "--first-parent", head, "--not", start]);
+	const commit = line.split("\n").find((sha) => sha && !made.has(sha));
+	if (!commit) return null;
+	const holders = await git([
+		"for-each-ref",
+		`--contains=${commit}`,
+		"--sort=committerdate",
+		"--format=%(refname)%09%(HEAD)",
+		"refs/heads",
+	]);
+	const [ref] =
+		holders
+			.split("\n")
+			.map((holder) => holder.split("\t"))
+			.find(([, mark]) => mark !== "*") ?? [];
+	return ref ? { name: ref.slice("refs/heads/".length), commit } : null;
+}
+
+/** The commit `head` shares with `tips`, or "" when there is none. */
+const sharedWith =
+	(git: Git, root: string, head: string) => async (tips: string[]) => {
+		const key = [root, head, ...tips].join("\0");
+		const known = kept.get(key);
+		if (known) return known;
+		// Several tips count as one merged branch, so the newest commit any of them holds wins.
+		const commit = await git(["merge-base", head, ...tips]).catch(() => "");
+		if (commit) {
+			if (kept.size >= KEPT_MAX) kept.clear();
+			kept.set(key, commit);
+		}
+		return commit;
+	};
+
+/** The branch and commit used when nobody picked one. */
+async function unpicked(
+	git: Git,
+	refs: ReadonlyMap<string, Ref>,
+	shared: (tips: string[]) => Promise<string>,
+	repo: Repo,
+	head: string,
+) {
+	let named: { name: string; commit: string } | null = null;
+	for (const name of automatic(refs, repo.from)) {
+		const commit = await shared(tipsOf(refs, name));
+		if (!commit) continue;
+		named = { name, commit };
+		break;
+	}
+	const onto = await switchedOnto(git, repo.head, head).catch(() => null);
+	if (!onto) return named;
+	if (!named) return onto;
+	// The named branch stays unless the switched-to commit is ahead of what it shares with HEAD.
+	const ahead =
+		named.commit !== onto.commit &&
+		(await git(["merge-base", "--is-ancestor", named.commit, onto.commit]).then(
+			() => true,
+			() => false,
+		));
+	return ahead ? onto : named;
+}
+
 const patternsOf = (names: readonly (string | undefined)[]) => [
 	"refs/remotes/*/HEAD",
 	...names
@@ -121,42 +208,34 @@ export async function changesBase(
 	repo: Repo,
 	head: string,
 	env: Record<string, string>,
+	signal?: AbortSignal,
 ): Promise<{ commit: string; against: ChangesAgainst | null }> {
-	const git = gitIn(root, env);
-	const shared = async (tips: string[]) => {
-		const key = [root, head, ...tips].join("\0");
-		const known = kept.get(key);
-		if (known) return known;
-		// Several tips count as one merged branch, so the newest commit any of them holds wins.
-		const commit = await git(["merge-base", head, ...tips]).catch(() => "");
-		if (commit) {
-			if (kept.size >= KEPT_MAX) kept.clear();
-			kept.set(key, commit);
-		}
-		return commit;
-	};
+	const git = gitIn(root, env, signal);
+	const shared = sharedWith(git, root, head);
 	const picked = repo.changesBase;
 	const refs = await refsFor(git, [picked, repo.from]).catch(
 		() => new Map<string, Ref>(),
 	);
-	for (const name of new Set([
-		...(picked ? [picked] : []),
-		...automatic(refs, repo.from),
-	])) {
-		const tips = tipsOf(refs, name);
-		const commit = tips.length ? await shared(tips) : "";
-		if (!commit) continue;
+	const tips = picked ? tipsOf(refs, picked) : [];
+	const commit = tips.length ? await shared(tips) : "";
+	const found =
+		picked && commit
+			? { name: picked, commit }
+			: await unpicked(git, refs, shared, repo, head);
+	if (!found)
 		return {
-			commit,
-			against: {
-				name,
-				picked: name === picked,
-				contained: commit === head && head !== repo.head,
-				...(picked && name !== picked ? { gone: picked } : {}),
-			},
+			commit: (await shared([repo.head])) || repo.head,
+			against: null,
 		};
-	}
-	return { commit: (await shared([repo.head])) || repo.head, against: null };
+	return {
+		commit: found.commit,
+		against: {
+			name: found.name,
+			picked: found.name === picked,
+			contained: found.commit === head && head !== repo.head,
+			...(picked && found.name !== picked ? { gone: picked } : {}),
+		},
+	};
 }
 
 /** The branches a person can measure from, newest first, and the one used when they pick none. */
@@ -195,12 +274,16 @@ export async function changesBases(
 			current: was?.current || mark === "*",
 		});
 	}
+	const head = await git(["rev-parse", "HEAD"]).catch(() => "");
+	const used = head
+		? await unpicked(git, refs, sharedWith(git, root, head), repo, head)
+		: null;
 	const wanted = query.trim().toLowerCase();
 	const found = [...branches].filter(
 		([name, b]) => !b.current && name.toLowerCase().includes(wanted),
 	);
 	return {
-		automatic: automatic(refs, repo.from)[0] ?? null,
+		automatic: used?.name ?? automatic(refs, repo.from)[0] ?? null,
 		branches: found
 			.slice(0, limit)
 			.map(([name, b]) => ({ name, remote: !b.local })),

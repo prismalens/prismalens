@@ -4,16 +4,8 @@
 /** The controller on a scheduled run (#979). */
 
 import { forgetSharedReads } from "../../transport/live/shared-read.js";
-import { Test, type TestingModule } from "@nestjs/testing";
-import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
-import { DispatchService } from "../dispatch/dispatch.service.js";
-import { HarnessService } from "../../agents/harness/harness.service.js";
-import { SessionLifecycleService } from "../../automation/wakes/session-lifecycle.service.js";
-import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
-import { composerStubs, telemetryStub } from "../../../test/factories/index.js";
-import { AttachmentsService } from "./attachments.service.js";
-import { ThreadRunsController } from "./thread-runs.controller.js";
-import { ThreadRunsService } from "./thread-runs.service.js";
+import { threadRunsController } from "../../../test/factories/thread-runs-controller.factory.js";
+import type { ThreadRunsController } from "./thread-runs.controller.js";
 
 const service = { findById: vi.fn(), findAll: vi.fn(), personSpoke: vi.fn(async () => undefined), updateStatusInternal: vi.fn() };
 const attachments = { forRun: vi.fn(async (): Promise<unknown[]> => []) };
@@ -50,22 +42,12 @@ describe("ThreadRunsController on a scheduled run (#979)", () => {
 	beforeEach(async () => {
 		forgetSharedReads();
 		vi.clearAllMocks();
-		const module: TestingModule = await Test.createTestingModule({
-			controllers: [ThreadRunsController],
-			providers: [
-				...composerStubs(),
-				{ provide: ThreadRunsService, useValue: service },
-				{ provide: DispatchService, useValue: dispatch },
-				{ provide: TelemetryService, useValue: telemetryStub() },
-				{ provide: AttachmentsService, useValue: attachments },
-				{ provide: HarnessService, useValue: { launchProbe: () => ({}), modeName: () => null } },
-				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
-			],
-		})
-			.overrideGuard(MutationThrottleGuard)
-			.useValue({ canActivate: () => true })
-			.compile();
-		controller = module.get(ThreadRunsController);
+		controller = threadRunsController({
+			threadRuns: service,
+			dispatch,
+			attachments,
+			harness: { launchProbe: () => ({}), modeName: () => null },
+		});
 	});
 
 	// biome-ignore lint/suspicious/noExplicitAny: unwrap the oRPC procedure wrapper.

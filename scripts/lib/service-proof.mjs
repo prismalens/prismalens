@@ -99,7 +99,7 @@ writeFileSync(
 const log = (how) => appendFileSync(${JSON.stringify(signals)}, \`\${process.pid} \${how}\\n\`);
 const count = () => log("SIGTERM");
 process.on("SIGTERM", count);
-// Leaves when the app's own listeners do, so Nest's final re-raise still ends the process by SIGTERM.
+// Leaves when the app's own listeners do, so the app's final re-raise still ends the process by SIGTERM.
 process.on("removeListener", (event) => {
 	if (event === "SIGTERM" && process.listenerCount("SIGTERM") === 1) process.removeListener("SIGTERM", count);
 });

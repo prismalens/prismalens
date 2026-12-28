@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller, UseGuards } from "@nestjs/common";
-import { Implement, implement, ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import { previewsContract } from "@prismalens/wire";
-import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
+import { implement } from "../../shared/utils/implement.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
 import { requireOwner } from "../access/owner.js";
-import { PreviewError, PreviewsService } from "./previews.service.js";
+import { PreviewError, type PreviewsService } from "./previews.service.js";
 
-@UseGuards(MutationThrottleGuard)
-@Controller()
 export class PreviewsController {
+	static readonly http: HttpFace<PreviewsController> = {
+		routes: { routes: contract },
+	};
+
 	constructor(private readonly previews: PreviewsService) {}
 
-	@Implement(previewsContract)
 	routes() {
 		return {
 			list: implement(previewsContract.list).handler(() =>
