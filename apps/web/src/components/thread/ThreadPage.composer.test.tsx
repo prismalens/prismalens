@@ -287,6 +287,7 @@ vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 	}),
 	useAnswerSecret: () => ({ mutate: vi.fn(), isPending: false }),
 	useCompactThread: () => ({ mutate: vi.fn(), isPending: false }),
+	useDismissMessage: () => ({ mutate: vi.fn(), isPending: false }),
 	useResumeThread: () => ({
 		mutate: vi.fn(),
 		isPending: false,
@@ -453,6 +454,7 @@ vi.mock("./git/GitOutcome", async (importOriginal) => {
 
 vi.mock("@/lib/api/hooks/use-thread-pull-requests", () => ({
 	usePanelPullRequests: () => ({ data: undefined, watch: () => undefined }),
+	useWatchPullRequest: () => ({ set: vi.fn(), wants: () => undefined }),
 }));
 
 vi.mock("@/hooks/use-page-title", () => ({
@@ -467,9 +469,10 @@ vi.mock("@tanstack/react-router", () => ({
 		params?: { id?: string };
 		"data-testid"?: string;
 	}) =>
-		props["data-testid"] === "transcript-starter" ? (
+		props["data-testid"] === "transcript-starter" ||
+		props["data-testid"] === "stopped-by-thread" ? (
 			<a
-				data-testid="transcript-starter"
+				data-testid={props["data-testid"]}
 				href={props.to?.replace("$id", props.params?.id ?? "")}
 			>
 				{props.children}
@@ -1778,6 +1781,40 @@ describe("the thread page's end line on a stop before the agent started", () => 
 	);
 });
 
+describe("the thread page's end line names who stopped it", () => {
+	const PEER = "cccccccc-0000-4000-8000-000000000003";
+	const at = "2026-10-11T16:05:00.000Z";
+	it.each([
+		["you", undefined, "Stopped by you", null],
+		[
+			"another thread",
+			{ by: "thread", id: PEER, title: "Alpha" },
+			"Stopped by another thread, Alpha",
+			`/threads/${PEER}`,
+		],
+		[
+			"an app",
+			{ by: "app", id: "app-claude", name: "Claude Code" },
+			"Stopped by Claude Code",
+			null,
+		],
+	] as const)(
+		"says %s, linking only a thread",
+		async (_who, stoppedBy, words, href) => {
+			h.realTranscript = true;
+			h.status = { status: "stopped", ...(stoppedBy ? { stoppedBy } : {}) };
+			finished({ status: "cancelled", completedAt: at, cut: null });
+			await render();
+			expect(q("transcript")?.textContent).toContain(
+				`${words} at ${formatClock(at)}`,
+			);
+			expect(
+				q("stopped-by-thread")?.getAttribute("href") ?? null,
+			).toStrictEqual(href);
+		},
+	);
+});
+
 describe("thread Git actions from a cached feed row", () => {
 	const width = window.innerWidth;
 	const viewport = (width: number) =>
@@ -3006,4 +3043,23 @@ describe("a message on its way into the running turn", () => {
 			Object.assign(invState, { pending: [], handed: [] });
 		}
 	});
+});
+
+it("names the same thread as the stopper in the header's reason and the end line", async () => {
+	const completedAt = "2026-10-11T16:10:00.000Z";
+	finished({ status: "cancelled", startedAt: null, completedAt });
+	h.status = {
+		status: "stopped",
+		stoppedBy: { by: "thread", id: "t-2", title: "Fix the flaky test" },
+	};
+	h.realTranscript = true;
+	invState.events = [said(1, "first")];
+	await render();
+	const words = "Stopped by another thread, Fix the flaky test";
+	expect(q("status-label")?.querySelector(".sr-only")?.textContent).toBe(
+		`, ${words}`,
+	);
+	expect(q("transcript-end")?.textContent).toBe(
+		`${words} at ${formatClock(completedAt)}.`,
+	);
 });

@@ -16,9 +16,12 @@ export const scheduleKey = (id: string, act: "enabled" | "run" | "move") =>
 	`schedule:${id}:${act}`;
 
 /** Every device reads the same schedules; the `schedules` live topic refreshes them (#979). */
-export function useSchedules() {
+export function useSchedules({ fresh = false }: { fresh?: boolean } = {}) {
 	const { orpc } = useHost();
-	return useQuery(orpc.schedules.list.queryOptions({ input: {} }));
+	return useQuery({
+		...orpc.schedules.list.queryOptions({ input: {} }),
+		...(fresh ? { refetchOnMount: "always" as const } : {}),
+	});
 }
 
 /** Rows a schedule's history shows at first. */

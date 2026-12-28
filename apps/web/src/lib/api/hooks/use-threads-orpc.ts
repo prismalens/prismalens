@@ -197,6 +197,32 @@ export function useSettleThread(ownError?: OwnError) {
 	});
 }
 
+/** An action on a counted set of threads (#1334 L16): count, apply, undo. */
+export function useThreadBatch() {
+	const { orpc } = useHost();
+	const queryClient = useQueryClient();
+	const onSettled = () => refreshThreads(queryClient);
+	return {
+		count: useMutation(
+			orpc.threads.countBatch.mutationOptions({
+				meta: { ownError: "The Delete dialog shows it" },
+			}),
+		),
+		apply: useMutation(
+			orpc.threads.applyBatch.mutationOptions({
+				meta: { ownError: "The Delete dialog shows it" },
+				onSettled,
+			}),
+		),
+		undo: useMutation(
+			orpc.threads.undoBatch.mutationOptions({
+				meta: { ownError: "Its own toast names what failed" },
+				onSettled,
+			}),
+		),
+	};
+}
+
 /**
  * Marks the thread seen when it opens and again when its run ends, so an
  * outcome watched as it landed never waits in Needs you. A background tab
