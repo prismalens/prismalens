@@ -13,6 +13,8 @@ import { parseServiceUnit, serviceUnitPath } from "./background-service.js";
 import { serviceCheck } from "./diagnostics.js";
 import {
 	endTaskByName,
+	pausedTaskXml,
+	pauseTask,
 	removeTask,
 	renderTaskEnv,
 	renderTaskXml,
@@ -39,6 +41,7 @@ const unit: WindowsServiceUnit = {
 	logPath: "C:\\x\\service.log",
 };
 const UNIT = "C:\\s\\service.json";
+const PAUSED = "C:\\s\\task-paused.xml";
 const up: SupervisorStatus = { pid: 7, state: "running", child: 8, starts: 1, lastExit: null };
 
 /**
@@ -56,6 +59,8 @@ function fake(
 		/** `/End` leaves the supervisor running. */
 		unkillable?: boolean;
 		fails?: Record<string, string>;
+		/** The task's own file is gone or damaged. */
+		noXml?: boolean;
 		/** The list query answers this many times, then fails. */
 		listAnswers?: number;
 	} = {},
@@ -63,6 +68,7 @@ function fake(
 	let clock = 0;
 	let running = opts.running ?? false;
 	let enabled = true;
+	let repeats = true;
 	let triggerDue = false;
 	let ignore = opts.ignoreRuns ?? 0;
 	let exists = opts.registered ?? true;
@@ -82,6 +88,7 @@ function fake(
 			if (failed) return { ok: false, out: failed };
 			if (verb === "/Create") {
 				enabled = true;
+				repeats = !rest.includes(PAUSED);
 				triggerDue = false;
 			}
 			if (verb === "/Change") enabled = false;
@@ -96,7 +103,7 @@ function fake(
 		},
 		async ask(_unit, request) {
 			calls.push(`ask ${request}`);
-			if (triggerDue && enabled && exists) {
+			if (triggerDue && enabled && repeats && exists) {
 				running = true;
 				triggerDue = false;
 			}
@@ -105,6 +112,7 @@ function fake(
 			if (request === "stop" && !opts.deaf) halt();
 			return up;
 		},
+		pausedXml: async () => (opts.noXml ? null : PAUSED),
 		sleep: async (ms) => {
 			clock += ms;
 		},
@@ -120,6 +128,7 @@ function fake(
 	};
 }
 const CREATE = "/Create /XML C:\\s\\task.xml /TN PrismaLens-PC-me /F";
+const PAUSE = "/Create /XML C:\\s\\task-paused.xml /TN PrismaLens-PC-me /F";
 const RUN = "/Run /TN PrismaLens-PC-me";
 const DISABLE = "/Change /TN PrismaLens-PC-me /DISABLE";
 const END = "/End /TN PrismaLens-PC-me";
@@ -203,6 +212,31 @@ describe("the Windows task's steps", () => {
 		expect(f.deps.now()).toBe(60_000);
 	});
 
+	it("an update's stop leaves the task on, so a cut update's next sign-in starts it, and nothing starts it before", async () => {
+		const f = fake({ running: true });
+		expect(await pauseTask(unit, UNIT, f.deps)).toBeNull();
+		expect(f.calls.slice(0, 2)).toEqual([PAUSE, "ask stop"]);
+		expect(f.ran()).toEqual([PAUSE]);
+		expect(await f.deps.ask(unit, "status")).toBe("absent");
+		expect(f.state()).toEqual({ running: false, enabled: true });
+	});
+
+	it("an update's stop ends a supervisor that doesn't stop, and asks nothing when the task can't be registered", async () => {
+		const deaf = fake({ running: true, deaf: true });
+		expect(await pauseTask(unit, UNIT, deaf.deps)).toBeNull();
+		expect(deaf.ran()).toEqual([PAUSE, END]);
+		const refused = fake({ running: true, fails: { "/Create": "denied" } });
+		expect(await pauseTask(unit, UNIT, refused.deps)).toBe("schtasks /Create failed: denied");
+		expect(refused.asked()).toBe(false);
+	});
+
+	it("an update's stop disables the task when its file is gone", async () => {
+		const f = fake({ running: true, noXml: true });
+		expect(await pauseTask(unit, UNIT, f.deps)).toBeNull();
+		expect(f.ran()).toEqual([DISABLE]);
+		expect(f.state()).toEqual({ running: false, enabled: false });
+	});
+
 	it("restart stops, then registers and runs", async () => {
 		const f = fake({ running: true });
 		expect(await restartTask(unit, UNIT, f.deps)).toBeNull();
@@ -272,6 +306,15 @@ describe("renderTaskXml", () => {
 		expect(text).toContain("<UserId>S-1-5-21-1</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel>");
 		expect(text).toContain("<Interval>PT5M</Interval>");
 		expect(text).toContain("<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>");
+	});
+
+	it("paused, repeats from the next sign-in instead of from a clock, and changes nothing else", () => {
+		const trigger = `<LogonTrigger><Repetition><Interval>PT5M</Interval></Repetition><UserId>S-1-5-21-1</UserId></LogonTrigger>`;
+		const around = (xml: string) => [xml.slice(0, xml.indexOf("<Triggers>")), xml.slice(xml.indexOf("</Triggers>"))];
+		const paused = pausedTaskXml(bytes)?.toString("utf16le") ?? "";
+		expect(paused.slice(paused.indexOf("<Triggers>"), paused.indexOf("</Triggers>")).replace(/\s/g, "")).toBe(`<Triggers>${trigger}`);
+		expect(around(paused)).toEqual(around(text));
+		expect(pausedTaskXml(Buffer.from("<Task/>", "utf16le"))).toBeNull();
 	});
 
 	it("turns off the 72-hour limit and both battery conditions, and runs at normal priority", () => {

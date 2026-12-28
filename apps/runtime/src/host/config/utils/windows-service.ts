@@ -15,7 +15,7 @@ import {
 	timingSafeEqual,
 } from "node:crypto";
 import { existsSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { connect } from "node:net";
 import { win32 } from "node:path";
 
@@ -63,6 +63,9 @@ const taskXmlPath = (unitPath: string): string =>
 
 const taskEnvPath = (unitPath: string): string =>
 	win32.join(win32.dirname(unitPath), "task.env");
+
+const pausedXmlPath = (unitPath: string): string =>
+	win32.join(win32.dirname(unitPath), "task-paused.xml");
 
 /** The stored `pl` paths that are gone, as after a Node version was removed. */
 export function missingProgram(
@@ -169,6 +172,8 @@ export async function askSupervisor(
 export interface TaskDeps {
 	run(argv: string[]): Promise<{ ok: boolean; out: string }>;
 	ask(unit: WindowsServiceUnit, request: Request): Promise<SupervisorReply>;
+	/** Writes the paused task's definition and returns its path; null when it can't be made. */
+	pausedXml(unitPath: string): Promise<string | null>;
 	sleep(ms: number): Promise<void>;
 	now(): number;
 }
@@ -187,6 +192,15 @@ const realDeps: TaskDeps = {
 			);
 		}),
 	ask: querySupervisor,
+	async pausedXml(unitPath) {
+		const paused = await readFile(taskXmlPath(unitPath)).then(
+			pausedTaskXml,
+			() => null,
+		);
+		if (!paused) return null;
+		await writeFile(pausedXmlPath(unitPath), paused);
+		return pausedXmlPath(unitPath);
+	},
 	sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 	now: Date.now,
 };
@@ -248,6 +262,31 @@ export async function stopTask(
 				? found
 				: `schtasks /Change failed: ${disabled.out}`;
 	}
+	return endSupervisor(unit, deps);
+}
+
+/**
+ * Stops the service for an update. The task stays on without its repeating trigger, so nothing
+ * starts it meanwhile, and after an update that was cut short the next sign-in still does.
+ */
+export async function pauseTask(
+	unit: WindowsServiceUnit,
+	unitPath: string,
+	deps: TaskDeps = realDeps,
+): Promise<string | null> {
+	const paused = await deps.pausedXml(unitPath);
+	if (!paused) return stopTask(unit, deps);
+	const created = await deps.run(
+		schtasks("/Create", "/XML", paused, "/TN", unit.task, "/F"),
+	);
+	if (!created.ok) return `schtasks /Create failed: ${created.out}`;
+	return endSupervisor(unit, deps);
+}
+
+async function endSupervisor(
+	unit: WindowsServiceUnit,
+	deps: TaskDeps,
+): Promise<string | null> {
 	// Only a missing pipe is proof the supervisor is gone; a silent one may still be starting.
 	const gone = async () => {
 		const end = deps.now() + STOP_MS;
@@ -372,6 +411,19 @@ export async function writeTaskFiles(
 	await writeFile(taskXmlPath(user.unitPath), renderTaskXml(unit, user));
 	await writeFile(taskEnvPath(user.unitPath), renderTaskEnv(unit));
 	await writeFile(user.unitPath, `${JSON.stringify(unit, null, 2)}\n`);
+}
+
+/** The task without its repeating trigger; the one at sign-in repeats instead. Null for a file that isn't ours. */
+export function pausedTaskXml(task: Buffer): Buffer | null {
+	const text = task.toString("utf16le");
+	const repeat = /<Repetition>.*?<\/Repetition>/s.exec(text)?.[0];
+	if (!repeat || !text.includes("<LogonTrigger>")) return null;
+	return Buffer.from(
+		text
+			.replace(/\s*<TimeTrigger>.*?<\/TimeTrigger>/s, "")
+			.replace("<LogonTrigger>", `<LogonTrigger>${repeat}`),
+		"utf16le",
+	);
 }
 
 /** The task, as the UTF-16 text schtasks reads without guessing a code page. */

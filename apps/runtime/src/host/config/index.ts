@@ -369,6 +369,7 @@ export {
 	endTaskByName,
 	missingProgram,
 	parseWindowsUnit,
+	pauseTask,
 	pipeProof,
 	proofMatches,
 	querySupervisor,

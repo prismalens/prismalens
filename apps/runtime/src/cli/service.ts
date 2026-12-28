@@ -21,6 +21,7 @@ import {
 	endTaskByName,
 	loadLaunchdAgent,
 	missingProgram,
+	pauseTask,
 	readWindowsUnit,
 	reinstallCommand,
 	removeTask,
@@ -133,12 +134,13 @@ function safeRead(path: string): string {
 	}
 }
 
-/** Runs one action's steps; false when a required step failed. */
+/** Runs one action's steps; false when a required step failed. A stop `forUpdate` still starts at the next sign-in. */
 export async function runAction(
 	kind: ReturnType<Config["serviceManagerKind"]> & string,
 	action: Action,
 	unitPath: string,
 	uid: number,
+	{ forUpdate = false } = {},
 ): Promise<boolean> {
 	if (kind === "schtasks") {
 		const unit = readWindowsUnit(unitPath);
@@ -159,7 +161,7 @@ export async function runAction(
 		}
 		const failed = await {
 			start: () => startTask(unit, unitPath),
-			stop: () => stopTask(unit),
+			stop: () => (forUpdate ? pauseTask(unit, unitPath) : stopTask(unit)),
 			restart: () => restartTask(unit, unitPath),
 			remove: () => removeTask(unit),
 		}[action]();

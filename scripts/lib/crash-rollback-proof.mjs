@@ -160,13 +160,7 @@ const at = {
 	receipt: () =>
 		rule("receipt", "rename", "*", "*/prismalens/receipt", "after"),
 	betweenWrappers: () =>
-		rule(
-			"between-wrappers",
-			"rename",
-			"*",
-			wrapperOf("prismalens"),
-			"before",
-		),
+		rule("between-wrappers", "rename", "*", wrapperOf("prismalens"), "before"),
 	beforeMigration: (v, more) =>
 		rule(
 			"before-migration",
@@ -271,7 +265,9 @@ const stoppedAt = {
 		has("data/prismalens.db.unproven") &&
 		sizeOf("data/prismalens.db-wal") > 200_000,
 	"before-commit": (v) =>
-		backups(".db") === 1 && !has("data/prismalens.db.unproven") && !committed(v),
+		backups(".db") === 1 &&
+		!has("data/prismalens.db.unproven") &&
+		!committed(v),
 	"after-commit": (v) => committed(v),
 	answers: (v) => committed(v),
 	"restore-before-staged": () =>
@@ -448,13 +444,18 @@ const answers = (v, ms = 120_000) =>
 		ms: ms * os.slow,
 	});
 
-/** The owner presses Install and restart: an operator link from `pl pair`, redeemed as a browser does. */
-async function installAndRestart(v) {
+/** The newest release this copy knows of. */
+function lastSaw(v) {
 	mkdirSync(join(home, "cache/update"), { recursive: true });
 	writeFileSync(
 		join(home, "cache/update/check.json"),
 		JSON.stringify({ checkedAt: Date.now(), latest: v }),
 	);
+}
+
+/** The owner presses Install and restart: an operator link from `pl pair`, redeemed as a browser does. */
+async function installAndRestart(v) {
+	lastSaw(v);
 	const token = /https?:\/\/\S+?#(\S+)/.exec(
 		os.pl("pair", "--operator", "--home", home).out,
 	)?.[1];
@@ -617,14 +618,10 @@ const installerLeftovers = () => [
 /** `v` serves this home alone, on a database that is wholly `data`, with nothing half done around it. */
 async function checkRunning(v, data, ms = 90_000) {
 	await answers(v, ms);
-	await until(
-		"only the server is left",
-		() => processes().every(os.isServer),
-		{
-			ms: 60_000 * os.slow,
-			detail: () => JSON.stringify(processes()),
-		},
-	);
+	await until("only the server is left", () => processes().every(os.isServer), {
+		ms: 60_000 * os.slow,
+		detail: () => JSON.stringify(processes()),
+	});
 	same("the version that answers", await instance(), v);
 	const lock = JSON.parse(
 		readFileSync(join(home, "run/prismalens.lock"), "utf8"),
@@ -676,7 +673,7 @@ function wayBack(v) {
 		.findLast((text) => text.includes(`PrismaLens ${v} didn't start`));
 	return line
 		?.slice(line.indexOf("PrismaLens "))
-		.replace(/ \{"[^{]*\}$/, "")
+		.replace(/ \{"service":.*$/, "")
 		.trimEnd();
 }
 
@@ -728,6 +725,8 @@ async function runCase(c) {
 				.join(""),
 		);
 	if (c.traps[0] === "download") writeFileSync(join(traps, "download"), to);
+	// Before the start, whose own check of the real releases could otherwise replace it later.
+	lastSaw(to);
 	await start(true);
 	await answers(OLD);
 	const letGo = c.held ? await os.hold(databaseFile) : null;
@@ -744,8 +743,10 @@ async function runCase(c) {
 			});
 		}
 	// The old version answers until it hands over, so an uncut update is over only once it is judged.
-	if (!c.traps.length && !command)
+	if (!c.traps.length && !command) {
 		await until(`the handoff has judged ${to}`, () => judged() === to);
+		say(`${c.id}: ${readFileSync(join(home, "state/update/result.json"), "utf8")}`);
+	}
 	const last = c.traps.at(-1);
 	const id = last?.id ?? last;
 	if (id && last.action !== "kill") {

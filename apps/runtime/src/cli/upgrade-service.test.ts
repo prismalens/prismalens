@@ -131,6 +131,7 @@ describe("pl upgrade rolling back a service trial", () => {
 		});
 		expect(readFileSync(db(), "utf8")).toBe("old-db");
 		expect(actions()).toEqual(["start", "stop", "start"]);
+		expect(h.runAction.mock.calls[1]?.[4]).toEqual({ forUpdate: true });
 		// Waits out the real health watch, about 2 s.
 	}, 10_000);
 

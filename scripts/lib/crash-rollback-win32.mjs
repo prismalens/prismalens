@@ -235,7 +235,7 @@ require("node:module").syncBuiltinESMExports();
 			const child = spawn(command, rest, {
 				env: { ...plainEnv, ...trapEnv },
 				shell,
-				detached: true,
+				// Not detached: without a console, cmd.exe gives Node a new one and its output goes there.
 				windowsHide: true,
 				stdio: ["ignore", out, out],
 			});

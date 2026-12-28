@@ -587,6 +587,7 @@ export default defineCommand({
 								"stop",
 								service?.unitPath ?? "",
 								uid,
+								{ forUpdate: true },
 							))
 						)
 							return false;
@@ -755,7 +756,11 @@ export default defineCommand({
 		}
 		if (viaService) {
 			consola.start("Stopping the background service for the upgrade…");
-			if (!(await runAction(kind, "stop", service.unitPath, uid)))
+			if (
+				!(await runAction(kind, "stop", service.unitPath, uid, {
+					forUpdate: true,
+				}))
+			)
 				process.exit(1);
 			await lockReleased(
 				() => config.readWorkspaceLockState(workspace).kind !== "held",

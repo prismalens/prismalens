@@ -180,6 +180,14 @@ function Hosts-Tried { ($bases | ForEach-Object { Base-Host $_ }) -join ", " }
 # Fetches v<version>/SHA256SUMS from $sumsBase, the only place checksums come from.
 function Fetch-Sums([string]$Ver, [string]$OutFile) { Fetch "$sumsBase/v$Ver/SHA256SUMS" $OutFile }
 
+# Puts $Text at $Path with one rename that replaces: at any moment the old file is there or the new one.
+# Move-Item -Force deletes the old file first, and .NET Framework's File.Move can't replace.
+function Set-WholeFile([string]$Path, [string]$Text, $Encoding) {
+	[IO.File]::WriteAllText("$Path.new", $Text, $Encoding)
+	Add-Type -AssemblyName Microsoft.VisualBasic
+	[Microsoft.VisualBasic.FileIO.FileSystem]::MoveFile("$Path.new", $Path, $true)
+}
+
 function Read-Receipt {
 	$h = @{}
 	if (Test-Path -LiteralPath $receipt) {
@@ -564,6 +572,7 @@ if ($Uninstall) {
 		$f = Join-Path $dir $name
 		if ((Test-Path -LiteralPath $f) -and (Select-String -LiteralPath $f -SimpleMatch $marker -Quiet)) {
 			Remove-Item -LiteralPath $f -Force
+			Remove-Item -LiteralPath "$f.new" -Force -ErrorAction SilentlyContinue
 			Done "Removed $f"
 		}
 	}
@@ -715,7 +724,7 @@ try {
 		$runtimeCmd = if ($up) { "%~dp0${up}runtime\$Version\bin\$name.cmd" } else { "$dest\bin\$name.cmd" }
 		$text = "@echo off`r`n$marker`r`n`"$runtimeCmd`" %*`r`n"
 		if ($cmdEncoding.GetString($cmdEncoding.GetBytes($text)) -ne $text) { Warn "$dest has characters cmd can't read in code page $cp, so $name may not start" }
-		[IO.File]::WriteAllText((Join-Path $binDir "$name.cmd"), $text, $cmdEncoding)
+		Set-WholeFile (Join-Path $binDir "$name.cmd") $text $cmdEncoding
 	}
 
 	# Keep this version and the one it replaced, for rollback.
@@ -754,8 +763,7 @@ try {
 	)
 		# UTF-8 without a BOM, which the app and CLI read; renamed into place, so a short write or a link
 		# at the receipt's path never leaves a half receipt or changes another file.
-		[IO.File]::WriteAllText("$receipt.new", (($lines -join "`r`n") + "`r`n"), (New-Object Text.UTF8Encoding $false))
-		Move-Item -LiteralPath "$receipt.new" -Destination $receipt -Force }
+		Set-WholeFile $receipt (($lines -join "`r`n") + "`r`n") (New-Object Text.UTF8Encoding $false) }
 
 	# The desktop app is the release's own zip, verified like the CLI; a failure here leaves the CLI installed.
 	# desktop= is the user's choice; the app and shortcut uninstall removes are the ones in $desktopRoot.

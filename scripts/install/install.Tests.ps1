@@ -248,6 +248,42 @@ Describe "install.ps1 with the default bases" {
 	}
 }
 
+Describe "install.ps1 cut short while it switches versions" {
+	BeforeEach {
+		$work = Join-Path $TestDrive ([guid]::NewGuid().ToString("N"))
+		New-Release (Join-Path $work "release") "genuine"
+		$base = "file:///" + (Join-Path $work "release").Replace('\', '/')
+		(Invoke-Installer $work $base).ExitCode | Should -Be 0
+	}
+
+	It "puts a new <_>.cmd in place whole, and never writes into the one that starts PrismaLens" -ForEach "pl", "prismalens" {
+		$wrapper = Join-Path $work "bin\$_.cmd"
+		Set-Content -LiteralPath $wrapper -Encoding ASCII -Value "@rem Added by the PrismaLens installer, before"
+		# A second name for the same file: it changes only if the installer writes into that file.
+		$same = Join-Path $work "before.cmd"
+		New-Item -ItemType HardLink -Path $same -Target $wrapper | Out-Null
+
+		$run = Invoke-Installer $work $base
+
+		$run.ExitCode | Should -Be 0 -Because $run.Stderr
+		Get-Content -LiteralPath $same | Should -BeExactly "@rem Added by the PrismaLens installer, before"
+		& $wrapper | Should -BeExactly "genuine"
+		Get-ChildItem (Join-Path $work "bin") | ForEach-Object Name | Should -BeExactly @("pl.cmd", "prismalens.cmd")
+	}
+
+	It "keeps the old receipt until the new one takes its place" {
+		$receipt = Join-Path $work "data\receipt"
+		$before = Get-Content -LiteralPath $receipt -Raw
+		Set-Content -LiteralPath "$receipt.new" -Value ""
+		# Can be written but not renamed, so the installer stops at the switch itself.
+		$held = [System.IO.File]::Open("$receipt.new", "Open", "Read", "ReadWrite")
+		try { $run = Invoke-Installer $work $base } finally { $held.Dispose() }
+
+		$run.ExitCode | Should -Not -Be 0
+		Get-Content -LiteralPath $receipt -Raw | Should -BeExactly $before
+	}
+}
+
 Describe "install.ps1 and the desktop app" {
 	BeforeEach {
 		$work = Join-Path $TestDrive ([guid]::NewGuid().ToString("N"))

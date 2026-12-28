@@ -47,13 +47,13 @@ import {
 	DATABASE_FILE,
 	installedService,
 	loadLaunchdAgent,
+	pauseTask,
 	readHomeMarker,
 	readWindowsUnit,
 	SERVICE_LOG_CAP,
 	serviceOwnsWorkspace,
 	serviceUnitPath,
 	startTask,
-	stopTask,
 	UPDATE_PATHS,
 	WorkspaceLockedError,
 } from "../config/index.js";
@@ -583,7 +583,9 @@ const realDeps: HandoffDeps = {
 		if (!unit) return `${path} is missing or damaged`;
 		if (unit.token !== cfg.serviceToken)
 			return `${path} now names another service, so it was left alone`;
-		return action === "stop" ? stopTask(unit) : startTask(unit, path);
+		return action === "stop"
+			? pauseTask(unit, path)
+			: startTask(unit, path);
 	},
 };
 
