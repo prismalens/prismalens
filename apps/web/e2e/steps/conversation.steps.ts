@@ -362,10 +362,16 @@ Then(
 			'[data-testid="turn-fold"][aria-expanded="false"], [data-testid="turn-fold-remote"]:not([disabled]), [data-testid="transcript-tools"][data-folded] [data-testid="tools-expand"]:not([disabled])',
 		);
 		const expectedState = text === "You approved it" ? "approved" : "denied";
+		// A closed approved step only notes it: the answer's whole line is inside.
+		const noted = page
+			.getByTestId("step")
+			.filter({ has: page.getByTestId("step-approved") })
+			.getByTestId("step-toggle");
 		await expect(async () => {
 			// Each click changes what is still folded, so take the first one anew.
 			while (await folded.count())
 				await folded.first().click({ timeout: 1000 });
+			if (await noted.count()) await noted.first().click({ timeout: 1000 });
 			await expect(line).toHaveAttribute("data-state", expectedState, {
 				timeout: 1000,
 			});

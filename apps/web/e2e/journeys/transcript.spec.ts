@@ -244,10 +244,18 @@ test("a reader scrolled up is not moved by new writing, returns to the end, and 
 		await page
 			.getByTestId("transcript-scroller")
 			.evaluate((el) => el.scrollTo(0, el.scrollHeight));
-		await expect(page.getByTestId("step-ask")).toHaveText(["You approved it"], {
-			timeout: 1000,
-		});
+		await expect(page.getByTestId("step-approved")).toHaveText(
+			["You approved"],
+			{ timeout: 1000 },
+		);
 	}).toPass({ timeout: 15_000 });
+	// The closed step notes it; opened, it says it whole.
+	await page
+		.getByTestId("step")
+		.filter({ has: page.getByTestId("step-approved") })
+		.getByTestId("step-toggle")
+		.click();
+	await expect(page.getByTestId("step-ask")).toHaveText(["You approved it"]);
 	expect(effects() - before).toBe(1);
 });
 
