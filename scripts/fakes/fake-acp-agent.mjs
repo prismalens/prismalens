@@ -701,6 +701,8 @@ function run() {
 					? createHash("sha256").update(readFileSync(path)).digest("hex")
 					: "missing";
 			})
+			// Text of a set size, for a stream that has to fill a socket.
+			.replace(/\{\{pad:(\d+)\}\}/g, (_, n) => "x".repeat(Number(n)))
 			.replaceAll("{{cwd}}", cwd)
 			.replaceAll(
 				"{{delay-ms}}",
