@@ -792,14 +792,19 @@ function Questions({
 									)}
 									data-testid="ask-dock-option"
 								>
-									<OptionMark on={on} many={q.multiSelect ?? false} />
-									<span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-										{o.label}{" "}
-										{o.description && (
-											<span className="ml-1 text-meta text-text-3">
-												{o.description}
-											</span>
-										)}
+									{/* The mark stays on the label's line however far the description wraps. */}
+									<span className="flex min-w-0 flex-1 items-start gap-2">
+										<span className="flex h-[1lh] shrink-0 items-center">
+											<OptionMark on={on} many={q.multiSelect ?? false} />
+										</span>
+										<span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+											{o.label}{" "}
+											{o.description && (
+												<span className="ml-1 text-meta text-text-3">
+													{o.description}
+												</span>
+											)}
+										</span>
 									</span>
 									{!o.description && n < 9 && (
 										<Kbd className="max-md:hidden">{String(n + 1)}</Kbd>

@@ -1115,36 +1115,42 @@ export function Composer({
 	setContentNow.current = setContent;
 	const boxReady = !scope || draft.loaded;
 	const onKeyOf = useRef<string | undefined>(undefined);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the question on screen and the box running empty decide; the rest is read as it is then.
-	useLayoutEffect(() => {
-		if (!boxReady) return;
-		const read = (next: ComposerDoc) =>
-			setContentNow.current(next, !!editorNow.current?.isFocused);
-		const was = onKeyOf.current;
-		onKeyOf.current = ownKey;
-		if (!own) {
-			if (aside) {
-				read(aside);
-				setAside(null);
+	// The question on screen and the box running empty decide; the rest is read as it is then.
+	const swapOwn = useEffectEvent(
+		(key: string | undefined, ready: boolean, _empty: boolean) => {
+			if (!ready) return;
+			const read = (next: ComposerDoc) =>
+				setContentNow.current(next, !!editorNow.current?.isFocused);
+			const was = onKeyOf.current;
+			onKeyOf.current = key;
+			if (!own) {
+				if (aside) {
+					read(aside);
+					setAside(null);
+				}
+				return;
 			}
-			return;
-		}
-		if (aside) {
-			if (was !== ownKey) read(textDoc(own.words()));
-			return;
-		}
-		// Letters on their way into a message stay one, until the box is empty or the card is used.
-		const writing =
-			!!editorNow.current?.isFocused &&
-			Date.now() - pressedAt.current < WRITING_MS;
-		const came = was === undefined;
-		if (!isEmptyDoc(docNow.current) && (came ? writing : was === ownKey))
-			return;
-		setAside(docNow.current);
-		read(textDoc(own.words()));
-	}, [ownKey, boxReady, isEmptyDoc(doc)]);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: only what is typed.
-	useEffect(() => {
+			if (aside) {
+				if (was !== key) read(textDoc(own.words()));
+				return;
+			}
+			// Letters on their way into a message stay one, until the box is empty or the card is used.
+			const writing =
+				!!editorNow.current?.isFocused &&
+				Date.now() - pressedAt.current < WRITING_MS;
+			const came = was === undefined;
+			if (!isEmptyDoc(docNow.current) && (came ? writing : was === key)) return;
+			setAside(docNow.current);
+			read(textDoc(own.words()));
+		},
+	);
+	const boxEmpty = isEmptyDoc(doc);
+	useLayoutEffect(
+		() => swapOwn(ownKey, boxReady, boxEmpty),
+		[ownKey, boxReady, boxEmpty],
+	);
+	// Runs for what is typed only.
+	const keepOwn = useEffectEvent((_typed: ComposerDoc) => {
 		if (!aside || !own || onKeyOf.current !== ownKey) return;
 		if (!hasChips && !command && !parts.files.length) {
 			const words = docText(docNow.current);
@@ -1161,7 +1167,8 @@ export function Composer({
 			? [...added, ...aside.content]
 			: [...aside.content, ...added];
 		setContentNow.current({ ...aside, content }, true);
-	}, [doc]);
+	});
+	useEffect(() => keepOwn(doc), [doc]);
 	useEffect(() => {
 		const due = (outside ?? []).filter((x) => x.id > taken.current);
 		const last = due.at(-1);
