@@ -45,15 +45,22 @@ vi.mock("@/components/shared/Hint", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/components/shared/Hint")>()),
 	Hint: ({
 		children,
+		label,
 		meta,
 		keys,
 	}: {
 		children: ReactNode;
+		label?: ReactNode;
 		meta?: string;
 		keys?: string[];
 	}) => (
 		<>
 			{children}
+			{typeof label === "string" && label.endsWith(": Not saved yet") && (
+				<span hidden data-testid="hint-why">
+					{label}
+				</span>
+			)}
 			{/^\d+ of \d+:/.test(meta ?? "") && (
 				<span hidden data-testid="hint-place">
 					{meta}
@@ -391,6 +398,10 @@ describe("the waiting rows", () => {
 				["Edit", "true"],
 				["Remove", "true"],
 			],
+		]);
+		expect(all("hint-why").map((e) => e.textContent)).toEqual([
+			"Edit: Not saved yet",
+			"Remove: Not saved yet",
 		]);
 	});
 

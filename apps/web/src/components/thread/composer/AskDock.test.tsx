@@ -7,6 +7,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { waitForUi } from "@/test/wait-for-ui";
 import { AskDock, DecidedList, decidedForYou } from "./AskDock";
 import { decisionCopy } from "./decided.actions";
 import { DockLeadProvider } from "./dock-lead";
@@ -14,6 +15,7 @@ import { DockLeadProvider } from "./dock-lead";
 const mockAnswerMutate = vi.fn();
 const mockSecretMutate = vi.fn();
 let mockOnHost = false;
+let mockAnswerPending = false;
 
 vi.mock("@tanstack/react-router", async (actual) => ({
 	...(await actual<object>()),
@@ -43,7 +45,10 @@ vi.mock("@/hooks/use-operator", () => ({
 }));
 
 vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
-	useAnswerAsk: () => ({ mutate: mockAnswerMutate, isPending: false }),
+	useAnswerAsk: () => ({
+		mutate: mockAnswerMutate,
+		isPending: mockAnswerPending,
+	}),
 	useAnswerSecret: () => ({ mutate: mockSecretMutate, isPending: false }),
 }));
 
@@ -56,6 +61,7 @@ let root: Root;
 
 beforeEach(() => {
 	mockOnHost = false;
+	mockAnswerPending = false;
 	mockAnswerMutate.mockReset();
 	mockSecretMutate.mockReset();
 	container = document.createElement("div");
@@ -183,6 +189,37 @@ describe("AskDock (#1024)", () => {
 				},
 			},
 		});
+	});
+
+	it("Approve and Deny take no press while an answer is pending", async () => {
+		const draw = () =>
+			act(async () => {
+				root.render(
+					<TooltipProvider>
+						<AskDock
+							asks={[command("ask-busy", "2026-11-11T10:00:00.000Z")]}
+							threadId={THREAD}
+							agent="Claude Code"
+						/>
+					</TooltipProvider>,
+				);
+			});
+		const allow = () => q<HTMLButtonElement>("ask-dock-allow");
+		const deny = () => q<HTMLButtonElement>("ask-dock-deny");
+		await draw();
+		await waitForUi(() =>
+			expect([allow().disabled, deny().disabled]).toEqual([false, false]),
+		);
+		mockAnswerPending = true;
+		await draw();
+		await waitForUi(() =>
+			expect([allow().disabled, deny().disabled]).toEqual([true, true]),
+		);
+		await act(async () => {
+			allow().click();
+			deny().click();
+		});
+		expect(mockAnswerMutate.mock.calls).toEqual([]);
 	});
 
 	// adaaf52a6 moves the ask reason into a hint, so AskDock renders inside TooltipProvider.
