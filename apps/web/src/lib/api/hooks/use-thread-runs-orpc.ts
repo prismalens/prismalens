@@ -88,7 +88,8 @@ export function useThreadStatus(
 }
 
 /**
- * Cancel a thread
+ * Stop a thread. With `rootRequestId` it stops only that message; a 409 then means that one is over and
+ * nothing was touched, so any refusal reads the thread again and what runs now gets its own Stop.
  */
 export function useCancelThread() {
 	const { orpc } = useHost();
@@ -99,6 +100,10 @@ export function useCancelThread() {
 		onSuccess: (thread) => {
 			queryClient.invalidateQueries({ queryKey: threadRunKeys.lists() });
 			queryClient.setQueryData(threadRunKeys.detail(thread.id), thread);
+		},
+		onError: (_error, { id }) => {
+			queryClient.invalidateQueries({ queryKey: threadRunKeys.detail(id) });
+			queryClient.invalidateQueries({ queryKey: threadRunKeys.lists() });
 		},
 	});
 }
