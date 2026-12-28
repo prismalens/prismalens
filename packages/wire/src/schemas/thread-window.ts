@@ -23,11 +23,6 @@ import {
 } from "./thread-window-values.js";
 import { DID_NAME_CHARS, DID_NAMES } from "./turn-work-values.js";
 
-/** The key a stored row carries, from its columns. */
-export function rowKey(branchId: string, seq: number): string {
-	return `${branchId}:${seq}`;
-}
-
 export const EventKeySchema = /* @__PURE__ */ lazySchema(() =>
 	z
 		.string()
