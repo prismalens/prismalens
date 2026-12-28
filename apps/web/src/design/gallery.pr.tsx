@@ -116,7 +116,7 @@ export const FIXTURE_PR: PullRequestView = {
 	reviewThreads: [
 		{
 			id: "rt1",
-			path: "apps/runtime/src/orders/query.ts",
+			path: "packages/api/src/orders/query.ts",
 			line: 31,
 			author: "dana",
 			resolved: false,
@@ -127,7 +127,7 @@ export const FIXTURE_PR: PullRequestView = {
 		},
 		{
 			id: "rt2",
-			path: "apps/runtime/prisma/schema.prisma",
+			path: "packages/api/prisma/schema.prisma",
 			line: 88,
 			author: "lee",
 			resolved: true,

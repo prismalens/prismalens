@@ -1064,7 +1064,7 @@ function TabsDemo() {
 				</TabPanel>
 				<TabPanel value="reviews">
 					<p className="text-body text-text-2">
-						apps/runtime/src/orders/query.ts:31
+						packages/api/src/orders/query.ts:31
 					</p>
 				</TabPanel>
 				<TabPanel value="files">

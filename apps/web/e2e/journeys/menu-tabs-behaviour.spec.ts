@@ -310,7 +310,7 @@ async function arrowNext(page: Page) {
 	await expect(reviews).toHaveAttribute("aria-selected", "true");
 	await expect(checks).toHaveAttribute("aria-selected", "false");
 	await expect(
-		stage.getByText("apps/runtime/src/orders/query.ts:31", { exact: true }),
+		stage.getByText("packages/api/src/orders/query.ts:31", { exact: true }),
 	).toBeVisible();
 	await expect(
 		stage.getByText("unit tests, e2e", { exact: true }),
