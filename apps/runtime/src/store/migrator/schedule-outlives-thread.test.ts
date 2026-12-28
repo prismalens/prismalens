@@ -10,6 +10,8 @@ import { resolveMigrationsDir } from "./migration-source.js";
 import { runMigrations } from "./runner.js";
 
 const ADDED = "20261228010000_schedule_outlives_thread";
+/** The first step an older pre-release build never ran; only an agent could make a schedule there. */
+const AFTER_OLDER_BUILD = "20261224030000_thread_batches";
 const SCRATCH_ROOT = join(tmpdir(), "migrator-tests");
 
 let scratch: string;
@@ -26,13 +28,14 @@ afterEach(() => {
 	rmSync(scratch, { recursive: true, force: true });
 });
 
-/** The shipped migrations up to this one, with or without it. */
-function lineage(which: "before" | "through"): string {
+/** The shipped migrations up to this one, with or without it, or as the older build had them. */
+function lineage(which: "older" | "before" | "through"): string {
+	const end = which === "older" ? AFTER_OLDER_BUILD : ADDED;
 	const source = resolveMigrationsDir();
 	const dir = join(scratch, which);
 	mkdirSync(dir);
 	for (const name of readdirSync(source))
-		if (!name.includes(".") && (name < ADDED || (which === "through" && name === ADDED)))
+		if (!name.includes(".") && (name < end || (which === "through" && name === ADDED)))
 			cpSync(join(source, name), join(dir, name), { recursive: true });
 	return dir;
 }
@@ -120,5 +123,24 @@ describe("the migration that lets a schedule outlive its thread", () => {
 		db.pragma("foreign_keys = ON");
 		db.prepare("DELETE FROM threads WHERE id = ?").run(thread);
 		expect(db.prepare("SELECT threadId FROM cron_jobs WHERE id = 'mine'").all()).toEqual([{ threadId: null }]);
+	});
+
+	it("keeps every schedule of an older build as its agent's, through all the steps after it", async () => {
+		const file = join(scratch, "prismalens.db");
+		await runMigrations({ databaseFile: file, migrationsDir: lineage("older") });
+		db = new Database(file);
+		db.pragma("foreign_keys = OFF");
+		const row = seed(db, "cron_jobs", new Map());
+		expect(db.pragma("foreign_key_check")).toEqual([]);
+		db.close();
+
+		const { applied } = await runMigrations({ databaseFile: file, migrationsDir: lineage("through") });
+
+		expect([applied[0], applied.at(-1)]).toEqual([AFTER_OLDER_BUILD, ADDED]);
+		db = new Database(file);
+		expect(db.prepare("SELECT * FROM cron_jobs").all()).toEqual([
+			{ ...row, recurrence: null, missedPolicy: "run_once", createdBy: "agent", skipIfBusy: 0, pausedAt: null, stoppedAt: null },
+		]);
+		expect(db.pragma("foreign_key_check")).toEqual([]);
 	});
 });
