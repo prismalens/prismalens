@@ -362,7 +362,14 @@ describe("KindTab (#1024)", () => {
 
 		expect(document.querySelector("[role=alertdialog]")).toBeNull();
 		expect(removeSpy.mock.calls).toEqual([
-			[{ id: "s-1", name: "unit tests", command: "pnpm test:unit" }],
+			[
+				{
+					id: "s-1",
+					runner: "custom",
+					name: "unit tests",
+					command: "pnpm test:unit",
+				},
+			],
 		]);
 	});
 });
