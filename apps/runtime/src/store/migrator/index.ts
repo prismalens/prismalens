@@ -19,6 +19,8 @@ export {
 export {
 	completePendingRestore,
 	forgetUnproven,
+	isWhole,
+	stagedRestore,
 	stageRestore,
 } from "./restore.js";
 export {

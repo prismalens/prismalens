@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	goBackAction,
 	installChannel,
 	installerDataDir,
 	managerSwitchCommand,
@@ -53,6 +54,37 @@ describe("upgradeCommand", () => {
 		expect(
 			upgradeCommand("npm", "linux", "0.5.4-nightly.20261111.7", "nightly"),
 		).toBe("pl upgrade --channel nightly --version 0.5.4-nightly.20261111.7");
+	});
+});
+
+describe("goBackAction", () => {
+	const old = "0.6.0";
+	it.each([
+		["npm", "cli", "linux", "PRISMALENS_ALLOW_DOWNGRADE=1 pl upgrade --version 0.6.0"],
+		["npm", "cli", "win32", "$env:PRISMALENS_ALLOW_DOWNGRADE = '1'; pl upgrade --version 0.6.0"],
+		["installer", "desktop", "darwin", "curl -fsSL https://prismalens.io/install.sh | PRISMALENS_ALLOW_DOWNGRADE=1 sh -s -- --version 0.6.0"],
+		["installer", "cli", "win32", "$env:PRISMALENS_ALLOW_DOWNGRADE = '1'; & ([scriptblock]::Create((irm https://prismalens.io/install.ps1))) -Version 0.6.0"],
+		["homebrew", "cli", "darwin", "brew uninstall prismalens && curl -fsSL https://prismalens.io/install.sh | PRISMALENS_ALLOW_DOWNGRADE=1 sh -s -- --version 0.6.0"],
+		["homebrew", "desktop", "darwin", "brew uninstall --cask prismalens-app && curl -fsSL https://prismalens.io/install.sh | PRISMALENS_ALLOW_DOWNGRADE=1 sh -s -- --version 0.6.0"],
+		["scoop", "cli", "win32", "scoop install prismalens@0.6.0; scoop reset prismalens@0.6.0"],
+	] as const)("puts an older version back through %s (%s, %s)", (owner, surface, platform, command) => {
+		expect(goBackAction(owner, surface, old, "0.6.1", platform)).toEqual({ kind: "command", command });
+	});
+
+	it("names the nightly package that is installed", () => {
+		expect(goBackAction("scoop", "desktop", "0.6.1-nightly.20261201.1", "0.6.1-nightly.20261202.1", "win32")).toEqual({
+			kind: "command",
+			command: "scoop install prismalens-app-nightly@0.6.1-nightly.20261201.1; scoop reset prismalens-app-nightly@0.6.1-nightly.20261201.1",
+		});
+	});
+
+	it("is the old release's page for an app a person installed by hand, and nothing in a source checkout", () => {
+		expect(goBackAction("native-nsis", "desktop", old, "0.6.1", "win32")).toEqual({
+			kind: "download",
+			label: "Download the desktop installer",
+			url: "https://github.com/prismalens/prismalens/releases/tag/v0.6.0",
+		});
+		expect(goBackAction("dev", "cli", old, "0.6.1", "linux")).toBeNull();
 	});
 });
 

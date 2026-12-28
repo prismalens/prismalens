@@ -14,6 +14,17 @@ const installScript = (
 			? `& ([scriptblock]::Create((irm https://prismalens.io/install.ps1)))${version ? ` -Version ${version}` : ""}`
 			: `curl -fsSL https://prismalens.io/install.sh | sh${version ? ` -s -- --version ${version}` : ""}`;
 
+/** Runs `command` with leave to install an older version, which the installer and npm's launcher refuse without it. */
+const allowOlder = (platform: NodeJS.Platform, command: string) =>
+	platform === "win32"
+		? `$env:PRISMALENS_ALLOW_DOWNGRADE = '1'; ${command}`
+		: `PRISMALENS_ALLOW_DOWNGRADE=1 ${command}`;
+
+const olderByScript = (platform: NodeJS.Platform, version: string) =>
+	platform === "win32"
+		? allowOlder(platform, installScript(platform, version))
+		: `curl -fsSL https://prismalens.io/install.sh | ${allowOlder(platform, `sh -s -- --version ${version}`)}`;
+
 export const npm = defineInstallOwner({
 	kind: "installOwner",
 	id: "npm",
@@ -28,6 +39,9 @@ export const npm = defineInstallOwner({
 		channel === "nightly"
 			? `pl upgrade --channel nightly${version ? ` --version ${version}` : ""}`
 			: `npm install -g prismalens@${version ?? "latest"}`,
+	// npm alone leaves the launcher's pointer on the newer version, and the older one then refuses to start.
+	goBack: (platform, version) =>
+		allowOlder(platform, `pl upgrade --version ${version}`),
 });
 
 export const installer = defineInstallOwner({
@@ -53,6 +67,7 @@ export const installer = defineInstallOwner({
 	},
 	cli: installScript,
 	desktop: installScript,
+	goBack: olderByScript,
 });
 
 const brewPackages = {
@@ -74,6 +89,9 @@ export const homebrew = defineInstallOwner({
 		`brew upgrade ${brewPackages[channel].cli}`,
 	desktop: (_platform, _version, channel = "stable") =>
 		`brew upgrade --cask ${brewPackages[channel].desktop}`,
+	// Homebrew installs only its newest version.
+	goBack: (platform, version, { channel, surface }) =>
+		`brew uninstall ${surface === "desktop" ? "--cask " : ""}${brewPackages[channel][surface]} && ${olderByScript(platform, version)}`,
 });
 
 const scoopPackages = {
@@ -97,6 +115,11 @@ export const scoop = defineInstallOwner({
 			: `scoop update ${scoopPackages[channel].cli}`,
 	desktop: (_platform, _version, channel = "stable") =>
 		`scoop update ${scoopPackages[channel].desktop}`,
+	// Scoop keeps the version it replaced; the reset starts it again when the install finds it there.
+	goBack: (_platform, version, { channel, surface }) => {
+		const app = `${scoopPackages[channel][surface]}@${version}`;
+		return `scoop install ${app}; scoop reset ${app}`;
+	},
 });
 
 export const nsis = defineInstallOwner({

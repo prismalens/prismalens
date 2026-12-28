@@ -51,6 +51,7 @@ export const UPDATE_PATHS = {
 	result: join("state", "update", "result.json"),
 	outcome: join("state", "update", "outcome.json"),
 	trial: join("state", "update", "trial"),
+	ran: join("state", "update", "ran.json"),
 } as const;
 
 /** `home/rel` for a writer handed the home's path: opens the home first, then creates `rel`'s folder. */

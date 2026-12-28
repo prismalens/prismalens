@@ -63,8 +63,14 @@ import {
 	resolveAllowedHostnames,
 } from "../transport/middlewares/host-allowlist.middleware.js";
 import { createSlowDiagnostics } from "../transport/middlewares/slow-request.middleware.js";
-import { activateUpdate, takeWorkspace } from "./activation.js";
+import {
+	activateUpdate,
+	dataLeft,
+	takeWorkspace,
+	UpdateUndone,
+} from "./activation.js";
 import { openServices, type RunningServices } from "./services.js";
+import { undoneUpdateLines, updatedFrom } from "./undone-update.js";
 
 // Set service info for all loggers
 Logger.setServiceInfo({
@@ -155,11 +161,26 @@ const start = Effect.gen(function* () {
 			}
 			return migration.unprovenBackup;
 		} catch (error) {
-			throw new StartRefused(
-				error instanceof MigrationError
-					? [`Database migration refused [${error.code}]`, error.message]
-					: [`Database migration failed: ${errorMessage(error)}`],
-			);
+			const refused = error instanceof MigrationError;
+			const lines = refused
+				? [`Database migration refused [${error.code}]`, error.message]
+				: [`Database migration failed: ${errorMessage(error)}`];
+			const version = resolveServiceVersion();
+			// Another process at the database is no reason to go back.
+			const undone =
+				updatedFrom(home, version) !== null &&
+				!(refused && error.code === "locked");
+			throw new StartRefused([
+				...(undone
+					? undoneUpdateLines({
+							home,
+							version,
+							reason: lines.join(": "),
+							data: await dataLeft(),
+						})
+					: []),
+				...lines,
+			]);
 		}
 	});
 
@@ -450,8 +471,19 @@ async function failStart(error: unknown): Promise<never> {
 
 function refusalLines(error: unknown): string[] {
 	if (error instanceof StartRefused) return error.lines;
-	if (!(error instanceof WorkspaceLockedError))
-		return [`Startup failed: ${errorMessage(error)}`];
+	if (!(error instanceof WorkspaceLockedError)) {
+		const cause = `Startup failed: ${errorMessage(error)}`;
+		if (!(error instanceof UpdateUndone)) return [cause];
+		return [
+			...undoneUpdateLines({
+				home: ensureAppDataDir(),
+				version: resolveServiceVersion(),
+				reason: cause,
+				data: error.data,
+			}),
+			cause,
+		];
+	}
 	return [
 		serviceOwnsWorkspace(ensureAppDataDir()) &&
 		process.env.PRISMALENS_SERVICE !== "1"

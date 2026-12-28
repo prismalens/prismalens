@@ -54,6 +54,19 @@ describe("upgradeLine", () => {
 		expect(upgradeLine({ ...update, result: "committed" }, false)).toBe("0.6.0 → 0.6.1 on 2026-12-28 10:20");
 	});
 
+	it("says how to go back while the version that couldn't start is still installed and down", () => {
+		const undone = {
+			...update,
+			result: "restored-only" as const,
+			restored: true,
+			reason: "Startup failed: no such table",
+			goBack: "To go back to 0.6.0, run: pl upgrade",
+		};
+		const what = "0.6.0 → 0.6.1 database restored on 2026-12-28 10:20: Startup failed: no such table";
+		expect(upgradeLine(undone, false)).toBe(`${what}\n           To go back to 0.6.0, run: pl upgrade`);
+		expect(upgradeLine(undone, true)).toBe(what);
+	});
+
 	it("still names a rollback and its reason", () => {
 		expect(upgradeLine({ ...update, result: "rolled-back", reason: "crashed" }, true)).toBe(
 			"0.6.0 → 0.6.1 rolled back to 0.6.0 on 2026-12-28 10:20: crashed",
