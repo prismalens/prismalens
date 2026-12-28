@@ -414,6 +414,11 @@ export async function runMigrations(
 		(await completePendingRestore(databaseFile))
 	)
 		log(`Finished an interrupted restore of ${databaseFile}.`);
+	// A restore cut short while it copied never became due, and nothing else reads the copy.
+	await rm(`${stagedRestore(databaseFile)}.tmp`, {
+		recursive: true,
+		force: true,
+	});
 	const db = new Database(databaseFile);
 
 	try {
