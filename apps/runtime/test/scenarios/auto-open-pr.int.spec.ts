@@ -8,6 +8,7 @@
  */
 import { execFileSync } from "node:child_process";
 import {
+	appendFileSync,
 	chmodSync,
 	existsSync,
 	mkdirSync,
@@ -192,6 +193,10 @@ beforeAll(async () => {
 	// A `git push` the shell ran by mistake would go nowhere, not to the real host.
 	git("config", "url.file:///nowhere/.pushInsteadOf", "https://github.com/");
 	sha = git("rev-parse", "HEAD");
+	// Another repository inside the checkout, as a submodule or a clone leaves it.
+	mkdirSync(join(checkout, "vendor", "lib"), { recursive: true });
+	execFileSync("git", ["init", "-q"], { cwd: join(checkout, "vendor", "lib") });
+	appendFileSync(join(checkout, ".git", "info", "exclude"), "vendor/\n");
 	projectId = (
 		await pl.api<{ id: string }>("/repositories/source", { method: "POST", body: { source: checkout } })
 	).id;
@@ -258,6 +263,7 @@ it.each<[Level, string]>([
 	["auto", "gh pr create --fill; gh pr merge 7"],
 	["auto", "gh pr create --title $(git push)"],
 	["auto", "cd .. && gh pr create --fill"],
+	["auto", "cd vendor/lib && gh pr create --fill"],
 	["auto", "gh pr create --title Fix --body-file ../notes.md"],
 	["auto-edits", GH_OPEN],
 	["supervised", GH_OPEN],
@@ -277,6 +283,7 @@ it.each([
 	["gh pr create --fill && git push"],
 	["gh pr create --fill --repo other/shop"],
 	["cd .. && gh pr create --fill"],
+	["cd vendor/lib && gh pr create --fill"],
 ])("at auto, PrismaLens's command tool asked for `%s` asks and nothing runs", async (command) => {
 	const id = await start("claude-code", "auto", call("pl_command_start", { command, reason: "Ship it", requestId: "c1" }));
 
