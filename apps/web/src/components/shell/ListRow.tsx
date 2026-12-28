@@ -24,6 +24,7 @@ import { statusWord } from "@/components/kit/Status";
 import { Text } from "@/components/kit/Text";
 import { Hint } from "@/components/shared/Hint";
 import { MARK_SIZE } from "@/components/shared/mark-size";
+import { Press } from "@/components/shared/Press";
 import { Problem } from "@/components/shared/State";
 import {
 	type RowAskEntry,
@@ -511,8 +512,7 @@ function ListRowView({
 				</span>
 				{asked &&
 					(entry ? (
-						<button
-							type="button"
+						<Press
 							dir="auto"
 							tabIndex={-1}
 							onClick={pressCard}
@@ -527,7 +527,7 @@ function ListRowView({
 							>
 								{asked}
 							</Text>
-						</button>
+						</Press>
 					) : (
 						<span
 							dir="auto"
