@@ -66,7 +66,8 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 	}, [openAtStart]);
 
 	const addButton = useRef<HTMLButtonElement>(null);
-	// Closing drops `?add=1`, so a reload doesn't reopen the dialog, and hands focus back to Add.
+	// Closing drops `?add=1`, so a reload doesn't reopen the dialog, and hands focus back to Add,
+	// or on the empty page, which has no Add, to its first way to add.
 	const close = () => {
 		setOpen(null);
 		if (openAtStart)
@@ -75,7 +76,12 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 				search: { tab: "projects" },
 				replace: true,
 			});
-		requestAnimationFrame(() => addButton.current?.focus());
+		requestAnimationFrame(() =>
+			(
+				addButton.current ??
+				document.querySelector<HTMLElement>('[data-testid^="add-first-"]')
+			)?.focus(),
+		);
 	};
 
 	const all = repos.data?.data ?? [];
