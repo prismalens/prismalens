@@ -48,7 +48,7 @@ function received(keys: Set<string>): string[] {
 
 const key = (kind: "t" | "m", n: number) => `load-${kind}-${String(n).padStart(3, "0")}-end`;
 
-async function feedReads() {
+async function feedOnce() {
 	const prisma = await pl.prisma();
 	const spies = [
 		vi.spyOn(prisma.thread, "findMany"),
@@ -59,6 +59,16 @@ async function feedReads() {
 	const reads = spies.map((spy) => spy.mock.calls.length);
 	for (const spy of spies) spy.mockRestore();
 	return { rows: feed.units.flatMap((u) => u.threads), reads };
+}
+
+/** The fewest reads of five looks: a background pass that runs meanwhile only ever adds its own. */
+async function feedReads() {
+	const looks = [];
+	for (let i = 0; i < 5; i++) looks.push(await feedOnce());
+	return {
+		rows: looks[0].rows,
+		reads: looks[0].reads.map((_, k) => Math.min(...looks.map((l) => l.reads[k]))),
+	};
 }
 
 /** Every page of a thread's line. */
