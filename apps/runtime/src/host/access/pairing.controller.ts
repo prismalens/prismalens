@@ -31,6 +31,7 @@ import * as clock from "../clock.js";
 import { Logger } from "../logger/index.js";
 import { pushHealth } from "../push/push.service.js";
 import { deviceCookieHeader } from "./device-cookie.js";
+import { deviceConnections } from "./device-connections.js";
 import type { InstanceIdentity } from "./instance-identity.js";
 import { requireOwner } from "./owner.js";
 
@@ -102,13 +103,15 @@ export class PairingController {
 
 			revokeDevice: implement(pairingContract.manage.revokeDevice).handler(
 				async ({ input, context }) => {
-					operatorOnly(context.request as Request);
+					const request = context.request as Request;
+					operatorOnly(request);
 					const revoked = await this.store.revokeDevice(input.id, clock.date());
 					if (!revoked) {
 						throw new ORPCError("NOT_FOUND", {
 							message: "No such device, or it is already revoked.",
 						});
 					}
+					deviceConnections.end(input.id, request.res);
 					return { revoked: true };
 				},
 			),
