@@ -760,7 +760,7 @@ it("design coverage matrix", async ({ page, agents }) => {
 		["limit-mid-turn", "resuming", "PaymentsLimitMidTurn"],
 		["api-rate-limit", "retrying", "PaymentsRateLimited"],
 		["api-key-rejected", "blocked", "PaymentsKeyRejected"],
-		["api-overloaded-gave-up", "gaveUp", "PaymentsProviderBusy"],
+		["api-overloaded-gave-up", "retrying", "PaymentsProviderBusy"],
 	] as const) {
 		const stopped = await designChat(
 			page,

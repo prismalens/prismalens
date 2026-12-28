@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
+import { Route as ConnectAddressRequestsIdRouteImport } from './routes/connect.$address.requests.$id'
 import { Route as DesignRouteImport } from './routes/[_]design'
 import { Route as PairRouteImport } from './routes/pair'
 import { Route as WelcomeRouteImport } from './routes/welcome'
@@ -44,6 +45,12 @@ const WelcomeRoute = WelcomeRouteImport.update({
   path: '/welcome',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ConnectAddressRequestsIdRoute =
+  ConnectAddressRequestsIdRouteImport.update({
+    id: '/connect/$address/requests/$id',
+    path: '/connect/$address/requests/$id',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -111,6 +118,7 @@ export interface FileRoutesByFullPath {
   '/_design': typeof DesignRoute
   '/pair': typeof PairRoute
   '/welcome': typeof WelcomeRoute
+  '/connect/$address/requests/$id': typeof ConnectAddressRequestsIdRoute
   '/settings': typeof AuthenticatedSettingsRouteRouteWithChildren
   '/new': typeof AuthenticatedNewRoute
   '/projects/$id': typeof AuthenticatedProjectsIdRoute
@@ -126,6 +134,7 @@ export interface FileRoutesByTo {
   '/_design': typeof DesignRoute
   '/pair': typeof PairRoute
   '/welcome': typeof WelcomeRoute
+  '/connect/$address/requests/$id': typeof ConnectAddressRequestsIdRoute
   '/new': typeof AuthenticatedNewRoute
   '/': typeof AuthenticatedIndexRoute
   '/projects/$id': typeof AuthenticatedProjectsIdRoute
@@ -143,6 +152,7 @@ export interface FileRoutesById {
   '/_design': typeof DesignRoute
   '/pair': typeof PairRoute
   '/welcome': typeof WelcomeRoute
+  '/connect/$address/requests/$id': typeof ConnectAddressRequestsIdRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRouteRouteWithChildren
   '/_authenticated/new': typeof AuthenticatedNewRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
@@ -162,6 +172,7 @@ export interface FileRouteTypes {
     | '/_design'
     | '/pair'
     | '/welcome'
+    | '/connect/$address/requests/$id'
     | '/settings'
     | '/new'
     | '/projects/$id'
@@ -177,6 +188,7 @@ export interface FileRouteTypes {
     | '/_design'
     | '/pair'
     | '/welcome'
+    | '/connect/$address/requests/$id'
     | '/new'
     | '/'
     | '/projects/$id'
@@ -193,6 +205,7 @@ export interface FileRouteTypes {
     | '/_design'
     | '/pair'
     | '/welcome'
+    | '/connect/$address/requests/$id'
     | '/_authenticated/settings'
     | '/_authenticated/new'
     | '/_authenticated/'
@@ -211,6 +224,7 @@ export interface RootRouteChildren {
   DesignRoute: typeof DesignRoute
   PairRoute: typeof PairRoute
   WelcomeRoute: typeof WelcomeRoute
+  ConnectAddressRequestsIdRoute: typeof ConnectAddressRequestsIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -241,6 +255,13 @@ declare module '@tanstack/react-router' {
       path: '/welcome'
       fullPath: '/welcome'
       preLoaderRoute: typeof WelcomeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/connect/$address/requests/$id': {
+      id: '/connect/$address/requests/$id'
+      path: '/connect/$address/requests/$id'
+      fullPath: '/connect/$address/requests/$id'
+      preLoaderRoute: typeof ConnectAddressRequestsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/': {
@@ -373,6 +394,7 @@ const rootRouteChildren: RootRouteChildren = {
   DesignRoute: DesignRoute,
   PairRoute: PairRoute,
   WelcomeRoute: WelcomeRoute,
+  ConnectAddressRequestsIdRoute: ConnectAddressRequestsIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { formatClock } from "@/lib/format-time";
 import { renderWithApp } from "@/test/render";
+import { previews } from "@/test/tool-clients";
 import { waitForUi } from "@/test/wait-for-ui";
 import { ThreadsStoppedCard } from "./ThreadCards";
 
@@ -39,7 +40,7 @@ vi.mock("@tanstack/react-router", () => ({
 
 const TS = "2026-11-12T04:00:00Z";
 
-async function show(stoppedBy?: StoppedBy) {
+async function show(stoppedBy?: StoppedBy, on = false) {
 	const app = await renderWithApp(
 		<ThreadsStoppedCard
 			event={
@@ -58,6 +59,7 @@ async function show(stoppedBy?: StoppedBy) {
 				} as never
 			}
 		/>,
+		{ api: { "previews.list": previews(on) } },
 	);
 	await waitForUi(() => expect(app.queryClient.isFetching()).toBe(0));
 	return app.container.querySelector('[data-testid="threads-stopped"]');
@@ -70,6 +72,16 @@ describe("ThreadsStoppedCard", () => {
 			`Check the pool stopped: stopped by Claude Code${formatClock(TS)}`,
 		);
 		expect(card?.querySelectorAll("a")).toHaveLength(1);
+	});
+
+	it("links the app to its page while the preview is on", async () => {
+		const card = await show(
+			{ by: "app", id: "app-1", name: "Claude Code" },
+			true,
+		);
+		const link = card?.querySelector('[data-testid="transcript-app"]');
+		expect(link?.textContent).toBe("Claude Code");
+		expect(link?.getAttribute("href")).toBe("/settings?tab=apps&app=app-1");
 	});
 
 	it.each<[string, boolean, number]>([

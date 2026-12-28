@@ -70,7 +70,7 @@ async function dock(
 			runId="run-1"
 			viewOnly={viewOnly}
 		/>,
-		{ api },
+		{ api: { "previews.list": [], ...api } },
 	);
 	const all = (id: string) => [
 		...app.container.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`),

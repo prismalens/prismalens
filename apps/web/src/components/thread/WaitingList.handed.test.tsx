@@ -76,6 +76,7 @@ async function dock(line: Record<string, unknown>) {
 	};
 	const app = await renderWithApp(box(line), {
 		api: {
+			"previews.list": [],
 			"threadRuns.sendMessageNow": ({ body }: { body: unknown }) => {
 				sent.push(body);
 				return { state: "next" };

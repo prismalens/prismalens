@@ -9,6 +9,7 @@ import { Mark } from "@/components/kit/Mark";
 import { markLook } from "@/components/kit/marks";
 import { THREAD_LINES } from "@/lib/fold";
 import { cn } from "@/lib/utils";
+import { AppName } from "./Author";
 
 const NAME = "font-medium text-text-1";
 const NAME_LINK = cn(NAME, "hover:underline");
@@ -18,7 +19,7 @@ export interface Sender {
 	/** Its kind, as `marks.ts` knows the senders. */
 	source: string;
 	name: string;
-	/** The connected app that wrote it; its name is no link. */
+	/** The connected app, whose name opens its page. */
 	app?: string;
 	threadId?: string;
 	/** Where else its name leads. */
@@ -26,7 +27,12 @@ export interface Sender {
 }
 
 function SenderLink({ name, app, threadId, link }: Omit<Sender, "source">) {
-	if (app) return <span className={NAME}>{name}</span>;
+	if (app)
+		return (
+			<span className={NAME}>
+				<AppName id={app} name={name} />
+			</span>
+		);
 	const id = threadId ?? PATH_THREAD.exec(link ?? "")?.[1];
 	if (id)
 		return (

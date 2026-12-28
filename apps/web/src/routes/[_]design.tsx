@@ -15,6 +15,7 @@ import { Blank, Empty, Loading, Problem } from "@/components/shared/State";
 import { StateWord } from "@/components/shared/StateWord";
 import { Transcript } from "@/components/thread/Transcript";
 import { appGallery } from "@/design/gallery.app";
+import { appsGallery } from "@/design/gallery.apps";
 import { attentionGallery } from "@/design/gallery.attention";
 import { blocksGallery } from "@/design/gallery.blocks";
 import { boxGallery } from "@/design/gallery.box";
@@ -53,6 +54,7 @@ const LANES = {
 	box: boxGallery,
 	over: overSections,
 	app: appGallery,
+	apps: appsGallery,
 	transcript: transcriptGallery,
 	list: listGallery,
 	attention: attentionGallery,
