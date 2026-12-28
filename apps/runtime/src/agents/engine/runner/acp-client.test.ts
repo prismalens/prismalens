@@ -784,7 +784,8 @@ describe("AcpSession reopen refusals: one chooser (#1334 L3-04)", () => {
 			refusal: { kind: "timeout", said: expectedSaid },
 		});
 		expect(countMethod(wire, "session/new")).toBe(0);
-	});
+		// The open waits out its real 3 s init budget; about 3.1 s on CI.
+	}, 10_000);
 
 	it.each([
 		{ method: "session/load", env: { FAKE_LOAD_SESSION: "1" } },

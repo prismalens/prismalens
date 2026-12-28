@@ -218,6 +218,8 @@ describe("checkStart refuses", () => {
 			expect(Date.now() - started).toBeLessThan(6_000);
 			await gone(pidOf(t.entries()));
 		},
+		// Waits out its 2 s timeoutMs.
+		10_000,
 	);
 
 	it("says failed when the command cannot be started", async () => {
