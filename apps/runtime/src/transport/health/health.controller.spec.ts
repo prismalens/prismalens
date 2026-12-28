@@ -23,7 +23,6 @@ const telemetry = (state: TelemetryChoiceState = "on"): TelemetryService =>
 describe("HealthController", () => {
 	it("never claims an edition or a queue service", async () => {
 		const controller = new HealthController(
-			undefined as never,
 			telemetry(),
 			undefined as never,
 		);
@@ -36,7 +35,6 @@ describe("HealthController", () => {
 
 	it("reports a real, non-hardcoded version", async () => {
 		const controller = new HealthController(
-			undefined as never,
 			telemetry(),
 			undefined as never,
 		);
@@ -60,7 +58,7 @@ describe("HealthController", () => {
 				},
 			} as unknown as PrismaService;
 			const service = new TelemetryService(prisma, vi.fn<typeof fetch>(), undefined, env);
-			return { service, controller: new HealthController(undefined as never, service, undefined as never) };
+			return { service, controller: new HealthController(service, undefined as never) };
 		};
 
 		it.each([
@@ -82,7 +80,6 @@ describe("HealthController", () => {
 
 		it("carries no identifier", async () => {
 			const controller = new HealthController(
-				undefined as never,
 				telemetry("unset"),
 				undefined as never,
 			);
@@ -98,7 +95,6 @@ describe("HealthController", () => {
 				}),
 			} as unknown as TelemetryService;
 			const body = await new HealthController(
-				undefined as never,
 				broken,
 				undefined as never,
 			).health();
@@ -110,8 +106,8 @@ describe("HealthController", () => {
 
 it("readiness reports database availability", async () => {
  const query = vi.fn().mockResolvedValueOnce([{ n: 1 }]).mockRejectedValueOnce(new Error("locked"));
- const controller = new HealthController(undefined as never, telemetry(), { $queryRaw: query } as unknown as PrismaService);
+ const controller = new HealthController(telemetry(), { $queryRaw: query } as unknown as PrismaService);
  expect(await controller.ready()).toEqual({ ready: true });
- await expect(controller.ready()).rejects.toMatchObject({ status: 503, response: { ready: false } });
+ await expect(controller.ready()).rejects.toMatchObject({ status: 503, body: { ready: false } });
  expect(query).toHaveBeenCalledTimes(2);
 });

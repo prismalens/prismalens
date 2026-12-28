@@ -3,7 +3,7 @@
 
 /**
  * A stand-in for `pl up` for the signal tests: takes the workspace lock, then
- * releases it from a signal handler the way the API's Nest shutdown hook does.
+ * releases it from a signal handler the way the API's stop does.
  *
  * It is a real child process because that is the only way to observe what Node
  * actually does with `exit` listeners on a signal — the behaviour this guards
@@ -35,11 +35,11 @@ armForcedExitOnSecondSignal(signals);
 let shuttingDown = false;
 for (const signal of signals) {
 	process.on(signal, () => {
-		if (shuttingDown) return; // exactly what Nest does: ignore the second
+		if (shuttingDown) return; // as the API does: ignore the second
 		shuttingDown = true;
 		if (hang) return; // never completes; the forced-exit path takes over
-		// What `WorkspaceLockShutdownService.onApplicationShutdown` does, in the
-		// same order, followed by Nest's re-raise with no listener left.
+		// What `stop` in `bootstrap/main.ts` does last: the signal comes again
+		// with no listener left.
 		disarmForcedExit();
 		releaseWorkspaceLock();
 		for (const s of signals) process.removeAllListeners(s);

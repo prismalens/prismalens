@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, Logger } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import type {
 	IssueLink,
@@ -14,17 +13,18 @@ import {
 	IssueLinkStateSchema,
 } from "@prismalens/wire";
 import * as clock from "../host/clock.js";
+import { Logger } from "../host/logger/index.js";
 import { TooManyRedirects } from "../integrations/api/source-request.js";
 import type { AuthenticatedRequestFn } from "../integrations/index.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
 import type { IssueLink as IssueLinkRow } from "../store/index.js";
-import { PrismaService } from "../store/prisma/prisma.service.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
 import { type IssueUrl, parseIssueUrl, readIssue } from "./issue-host.js";
 import { type EtagCache, HostReadError } from "./pr-hosts.js";
 import { trustedRemote } from "./pr-url.js";
 import {
 	PR_CACHE_MS,
-	PullRequestsService,
+	type PullRequestsService,
 	type Remote,
 } from "./pull-requests.service.js";
 import { readThreadContextSettings } from "./thread-context-settings.js";
@@ -39,7 +39,6 @@ type Requests = Map<string, Promise<AuthenticatedRequestFn>>;
  * Issues linked to a thread: stored once per thread and address, and read from GitHub or GitLab
  * only while someone looks, with the credential their repository clones with.
  */
-@Injectable()
 export class IssueLinksService {
 	private readonly logger = new Logger(IssueLinksService.name);
 	/** When a row's host last failed to answer: it rests as long as a good read (see PullRequestsService). */

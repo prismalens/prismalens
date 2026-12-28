@@ -28,12 +28,6 @@
  * and `$process_person_profile: false`.
  */
 import { randomUUID } from "node:crypto";
-import {
-	Injectable,
-	Logger,
-	type OnApplicationBootstrap,
-	type OnModuleDestroy,
-} from "@nestjs/common";
 import type {
 	TELEMETRY_EVENTS,
 	TelemetrySettings,
@@ -42,13 +36,14 @@ import type {
 import { HARNESS_IDS } from "@prismalens/wire/config/harness";
 import { z } from "zod";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import * as clock from "../clock.js";
 import {
 	INSTALL_CHANNELS,
 	type InstallChannel,
 	installChannel,
 } from "../config/index.js";
+import { Logger } from "../logger/index.js";
 
 const SETTING_KEY = "TELEMETRY";
 /** PostHog project key: a public, ingest-only key meant to ship in clients. */
@@ -300,10 +295,7 @@ export function telemetryForcedOff(
 	return env.CI !== undefined && env.CI !== "";
 }
 
-@Injectable()
-export class TelemetryService
-	implements OnApplicationBootstrap, OnModuleDestroy
-{
+export class TelemetryService {
 	private readonly logger = new Logger(TelemetryService.name);
 	/**
 	 * Per-entity "already reported" markers, with the time each was recorded, so

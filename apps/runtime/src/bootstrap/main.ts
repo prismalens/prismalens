@@ -4,14 +4,16 @@
 import "./home-creator.js";
 import * as fs from "node:fs";
 import { join } from "node:path";
-import { ConfigService } from "@nestjs/config";
-import { NestFactory } from "@nestjs/core";
 import { LIVE_CURSOR_HEADER } from "@prismalens/wire";
 import compression from "compression";
 import cors from "cors";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as Scope from "effect/Scope";
 import type { Express, NextFunction, Request, Response } from "express";
 import { clearKept, completePendingRestore } from "../cli/upgrade-trial.js";
-import { InstanceIdentity } from "../host/access/instance-identity.js";
 import {
 	buildPairingUrl,
 	createPairingLink,
@@ -19,20 +21,23 @@ import {
 	prismaPairingStore,
 	STARTUP_LINK_LABEL,
 } from "../host/auth/index.js";
+import * as clock from "../host/clock.js";
 import {
 	armForcedExitOnSecondSignal,
+	disarmForcedExit,
 	ensureAppDataDir,
 	getConfig,
 	LAUNCHER_STOP_MESSAGE,
+	releaseWorkspaceLock,
 	requestStop,
 	resolvePort,
+	restartExitCode,
+	STOP_DEADLINE_MS,
 	serviceOwnsWorkspace,
 	updateOwner,
 	WorkspaceLockedError,
 } from "../host/config/index.js";
 import { Logger } from "../host/logger/index.js";
-import { LoggerService } from "../host/logger/integrations/nestjs/index.js";
-import { RunWorkspacesService } from "../projects/run-workspaces/run-workspaces.service.js";
 import { API_GLOBAL_PREFIX } from "../shared/constants/routes.js";
 import {
 	isEaddrinuseError,
@@ -40,9 +45,8 @@ import {
 } from "../shared/utils/listen-error.js";
 import { resolveServiceVersion } from "../shared/utils/service-version.js";
 import { MigrationError, runMigrations } from "../store/migrator/index.js";
-import { PrismaService } from "../store/prisma/prisma.service.js";
+import { signalProcess } from "../threads/dispatch/process-signals.js";
 import { serveHttp } from "../transport/http/app.js";
-import { HttpServerHost } from "../transport/http/server-host.js";
 import { liveChanges } from "../transport/live/live-changes.js";
 import { createCrossSiteMiddleware } from "../transport/middlewares/cross-site.middleware.js";
 import { createHelmetMiddleware } from "../transport/middlewares/helmet.middleware.js";
@@ -53,9 +57,8 @@ import {
 	resolveAllowedHostnames,
 } from "../transport/middlewares/host-allowlist.middleware.js";
 import { createSlowDiagnostics } from "../transport/middlewares/slow-request.middleware.js";
-import { TerminalService } from "../transport/terminal/terminal.service.js";
 import { activateUpdate, takeWorkspace } from "./activation.js";
-import { AppModule } from "./app.module.js";
+import { openServices, type RunningServices } from "./services.js";
 
 // Set service info for all loggers
 Logger.setServiceInfo({
@@ -64,38 +67,33 @@ Logger.setServiceInfo({
 	environment: process.env.NODE_ENV ?? "development",
 });
 
-/**
- * A launcher's stop request (#819, #717) takes a signal's path once Nest's hooks are
- * armed, at most once and never as a forcing second signal; before that, exit, and
- * the lock's `exit` listener releases it.
- */
-let shutdownHooksArmed = false;
-process.on("message", (message) => {
-	if (message !== LAUNCHER_STOP_MESSAGE) return;
-	if (shutdownHooksArmed) requestStop("SIGTERM");
-	else process.exit(143);
-});
+const logger = new Logger({ context: "Bootstrap" });
 
-async function exitWithError(
-	logger: Logger,
-	...messages: string[]
-): Promise<never> {
-	// The flush may not hold the event loop open, so a drained loop must still exit 1.
-	process.exitCode = 1;
-	for (const message of messages) logger.error(message);
-	await Logger.flush();
-	process.exit(1);
+/** A start that can't go on, in the words the person reads. */
+class StartRefused extends Error {
+	constructor(readonly lines: string[]) {
+		super(lines.join(" "));
+	}
 }
 
 function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
-async function bootstrap() {
+/** This start put a new version in place, so what stops it from here on leaves that version installed. */
+let updated = false;
+/** The stop under way. */
+let stopSignal: NodeJS.Signals | null = null;
+
+/** A step that a stop lets finish: cut halfway, it would leave the home or the port half taken. */
+const step = <A>(run: () => Promise<A>) =>
+	Effect.uninterruptible(Effect.promise(run));
+
+/** Takes everything PrismaLens runs on, one after another. What it took is on its scope. */
+const start = Effect.gen(function* () {
 	/**
 	 * PRE-BOOTSTRAP VALIDATION (Fail Fast)
-	 * This runs BEFORE NestJS even starts. If a critical variable is missing,
-	 * the process crashes here without wasting memory on the Nest container.
+	 * If a critical variable is missing, the process ends here, before anything is built.
 	 */
 	try {
 		getConfig();
@@ -105,8 +103,6 @@ async function bootstrap() {
 		process.exit(1);
 	}
 
-	const logger = new Logger({ context: "Bootstrap" });
-
 	// One workspace, one process (#605 edge 5): before migrations touch the
 	// database. The port goes into the lock so a launcher that finds the
 	// workspace held can reach the owner instead of guessing; see the two known
@@ -115,17 +111,18 @@ async function bootstrap() {
 	const home = ensureAppDataDir();
 	const port = resolvePort(process.env, home);
 	const host = getConfig().PRISMALENS_HOST;
-	try {
-		await takeWorkspace(home, { port, host, installOwner: updateOwner() });
-	} catch (error) {
-		if (!(error instanceof WorkspaceLockedError)) throw error;
-		await exitWithError(
-			logger,
-			serviceOwnsWorkspace(home) && process.env.PRISMALENS_SERVICE !== "1"
-				? `${error.message} A background service runs on this workspace: see \`pl service status\`.`
-				: error.message,
-		);
-	}
+	// Released last, or a second `pl up` could open the database while this process still writes to it.
+	yield* Effect.acquireRelease(
+		takeWorkspace(home, { port, host, installOwner: updateOwner() }),
+		() =>
+			Effect.sync(() => {
+				if (releaseWorkspaceLock())
+					logger.info(
+						`Workspace lock released${stopSignal ? ` on ${stopSignal}` : ""}`,
+					);
+			}),
+		{ interruptible: true },
+	);
 
 	/**
 	 * MIGRATE BEFORE ANYTHING OPENS THE DATABASE. `pl up` boots this process on
@@ -133,37 +130,32 @@ async function bootstrap() {
 	 * and is applied programmatically (#335). A current database is a no-op.
 	 */
 	const migrationStart = performance.now();
-	let backupFile: string | null = null;
-	try {
-		// A rollback cut short finishes first (#766).
-		if (completePendingRestore(home))
-			logger.warn(
-				"Finished restoring the database from an interrupted upgrade rollback.",
-			);
-		const migration = await runMigrations({
-			log: (message) => logger.debug(message),
-		});
-		backupFile = migration.backupFile;
-		if (migration.status === "applied") {
-			logger.info(
-				`Database migrated: ${migration.applied.join(", ")}${
-					migration.backupFile ? ` (backup: ${migration.backupFile})` : ""
-				}`,
+	const backupFile = yield* step(async () => {
+		try {
+			// A rollback cut short finishes first (#766).
+			if (completePendingRestore(home))
+				logger.warn(
+					"Finished restoring the database from an interrupted upgrade rollback.",
+				);
+			const migration = await runMigrations({
+				log: (message) => logger.debug(message),
+			});
+			if (migration.status === "applied") {
+				logger.info(
+					`Database migrated: ${migration.applied.join(", ")}${
+						migration.backupFile ? ` (backup: ${migration.backupFile})` : ""
+					}`,
+				);
+			}
+			return migration.backupFile;
+		} catch (error) {
+			throw new StartRefused(
+				error instanceof MigrationError
+					? [`Database migration refused [${error.code}]`, error.message]
+					: [`Database migration failed: ${errorMessage(error)}`],
 			);
 		}
-	} catch (error) {
-		if (error instanceof MigrationError) {
-			await exitWithError(
-				logger,
-				`Database migration refused [${error.code}]`,
-				error.message,
-			);
-		}
-		await exitWithError(
-			logger,
-			`Database migration failed: ${error instanceof Error ? error.message : String(error)}`,
-		);
-	}
+	});
 
 	const migrationMs = performance.now() - migrationStart;
 	const protocol = getConfig().PRISMALENS_PROTOCOL || "http";
@@ -173,17 +165,14 @@ async function bootstrap() {
 		const keyPath = getConfig().PRISMALENS_SSL_KEY;
 		const certPath = getConfig().PRISMALENS_SSL_CERT;
 
-		if (!keyPath || !certPath) {
-			await exitWithError(
-				logger,
+		if (!keyPath || !certPath)
+			throw new StartRefused([
 				"PRISMALENS_PROTOCOL is https but PRISMALENS_SSL_KEY or PRISMALENS_SSL_CERT is missing.",
-			);
-		} else if (!fs.existsSync(keyPath) || !fs.existsSync(certPath)) {
-			await exitWithError(
-				logger,
+			]);
+		if (!fs.existsSync(keyPath) || !fs.existsSync(certPath))
+			throw new StartRefused([
 				`SSL Key or Cert file not found. Key: ${keyPath}, Cert: ${certPath}`,
-			);
-		}
+			]);
 	}
 
 	const refusal = plainLanRefusal(
@@ -191,61 +180,36 @@ async function bootstrap() {
 		https,
 		process.env.PRISMALENS_LAN === "1",
 	);
-	if (refusal) {
-		await exitWithError(logger, refusal);
-	}
+	if (refusal) throw new StartRefused([refusal]);
 
 	// Building the services starts agents, schedules, recovery and cleanup, so an update commits first.
 	const version = resolveServiceVersion();
-	let updated = false;
-	try {
-		updated = await activateUpdate(home, version, backupFile);
-	} catch (error) {
-		await exitWithError(logger, `Startup failed: ${errorMessage(error)}`);
-	}
-	// The reason goes last: `pl upgrade` quotes the last error a version printed.
-	const failStart = (reason: string) =>
-		exitWithError(
-			logger,
-			...(updated
-				? [
-						`PrismaLens ${version} is installed and your data is kept, but it couldn't start. Fix the problem below, then start it again.`,
-					]
-				: []),
-			reason,
-		);
+	updated = yield* step(() => activateUpdate(home, version, backupFile));
 
-	const nestStart = performance.now();
-	// Nest builds the services; `serveHttp` answers requests.
-	const app = await NestFactory.createApplicationContext(AppModule, {
-		// Set at creation so a provider that fails to construct reaches the log file;
-		// abortOnError off lets that record flush before the exit.
-		logger: new LoggerService(),
-		abortOnError: false,
-	}).catch((error: unknown) =>
-		failStart(`Startup failed: ${errorMessage(error)}`),
-	);
+	const servicesStart = performance.now();
+	const services = yield* openServices;
 
-	const configService = app.get(ConfigService);
-
-	const publicUrl = configService.get<string>("PRISMALENS_PUBLIC_URL");
-	const corsOrigins = configService.get<string>("PRISMALENS_CORS_ORIGIN");
+	const {
+		PRISMALENS_PUBLIC_URL: publicUrl,
+		PRISMALENS_CORS_ORIGIN: corsOrigins,
+		PRISMALENS_ALLOWED_HOSTS: allowedHosts,
+		PRISMALENS_DOMAIN: domain,
+	} = getConfig();
 
 	// Refused before anything reads it: a wildcard with credentials is a
 	// vulnerability, not a configuration.
-	if (corsOrigins?.trim() === "*") {
-		await failStart(
+	if (corsOrigins?.trim() === "*")
+		throw new StartRefused([
 			'PRISMALENS_CORS_ORIGIN="*" is not allowed with credentials. ' +
 				'Use specific origins like "https://example.com,https://app.example.com"',
-		);
-	}
+		]);
 
 	// Host/Origin allowlist, the DNS-rebinding defence: see the middleware for the rules.
 	const { hostnames: allowedHostnames, disabled: hostCheckDisabled } =
 		resolveAllowedHostnames({
-			allowedHosts: configService.get<string>("PRISMALENS_ALLOWED_HOSTS"),
+			allowedHosts,
 			publicUrl,
-			domain: configService.get<string>("PRISMALENS_DOMAIN"),
+			domain,
 			corsOrigins,
 		});
 
@@ -257,7 +221,6 @@ async function bootstrap() {
 		);
 	}
 
-	const instance = app.get(InstanceIdentity);
 	const before = (app: Express) => {
 		// First, so the allowlist's own 403s carry the security headers too.
 		app.use(createHelmetMiddleware({ https }));
@@ -284,7 +247,7 @@ async function bootstrap() {
 
 		app.use(
 			createCrossSiteMiddleware({
-				cookieName: () => instance.deviceCookie,
+				cookieName: () => services.instanceIdentity.deviceCookie,
 			}),
 		);
 
@@ -344,54 +307,22 @@ async function bootstrap() {
 		);
 	}
 
-	/**
-	 * An ordinary stop releases the workspace lock (#605 edge 5).
-	 *
-	 * Node does not run `exit` listeners for a signal-terminated process, so
-	 * before this every Ctrl-C and every `systemctl stop` left the lock file
-	 * behind and the next boot had to reclaim it as stale. Nest's own shutdown
-	 * hooks are the path: they run `onApplicationShutdown` — where
-	 * `WorkspaceLockShutdownService` releases the lock, last, after the app has
-	 * closed — and then re-raise the signal with no listener attached, so the
-	 * process exits with the conventional 128+n code rather than 0.
-	 *
-	 * The signal list is explicit. Nest's default is all eleven of its
-	 * `ShutdownSignal` values, which includes `SIGILL`, `SIGBUS`, `SIGFPE` and
-	 * `SIGSEGV` — signals a process should not be catching. `SIGBREAK` is
-	 * Windows' Ctrl-Break; `SIGTERM` is never delivered there but registering
-	 * for it is harmless, so there is no platform branch beyond that.
-	 */
-	const stopSignals: NodeJS.Signals[] = [
-		"SIGTERM",
-		"SIGINT",
-		...(process.platform === "win32" ? (["SIGBREAK"] as const) : []),
-	];
-	app.enableShutdownHooks(stopSignals);
-	// A second signal while the first is still being handled exits immediately,
-	// so a shutdown that hangs cannot trap someone at the terminal. Disarmed by
-	// the shutdown hook just before Nest re-raises.
-	armForcedExitOnSecondSignal(stopSignals);
-	shutdownHooksArmed = true;
+	yield* Effect.promise(() => serveHttp(services, before));
+	const { server } = services.http;
 
-	await serveHttp(app, before);
-	const { server } = app.get(HttpServerHost);
-
-	// Catch EADDRINUSE to print a clear error and exit 1 without stack trace (#237).
-	try {
-		await new Promise<void>((done, fail) => {
+	yield* step(() =>
+		new Promise<void>((done, fail) => {
 			server.once("error", fail);
 			server.listen(port, host, () => {
 				server.off("error", fail);
 				done();
 			});
-		});
-	} catch (error: unknown) {
-		await failStart(
-			isEaddrinuseError(error)
-				? portTakenText(port, host)
-				: `Startup failed: ${errorMessage(error)}`,
-		);
-	}
+		}).catch((error: unknown) => {
+			throw isEaddrinuseError(error)
+				? new StartRefused([portTakenText(port, host)])
+				: error;
+		}),
+	);
 	try {
 		clearKept(home, version);
 	} catch (error) {
@@ -408,14 +339,14 @@ async function bootstrap() {
 			JSON.stringify({
 				pid: process.pid,
 				migrationMs,
-				nestMs: performance.now() - nestStart,
+				servicesMs: performance.now() - servicesStart,
 				workerReadyAt: worker && performance.timeOrigin + worker.startTime,
 			}),
 		);
 	}
 
 	// The terminal's socket is an HTTP upgrade, which Express never sees (#931).
-	app.get(TerminalService).attach(server);
+	services.terminal.attach(server);
 
 	const protocolDisplay = https ? "https" : "http";
 	const urlHost = host.includes(":") ? `[${host}]` : host;
@@ -430,19 +361,111 @@ async function bootstrap() {
 		process.stderr.write(`INFO: ${readyMessage}\n`);
 	}
 	// Not awaited: it asks git about each unused copy, and `pl up` waits for this function. It never rejects.
-	void app.get(RunWorkspacesService).retainFiles();
+	void services.runWorkspaces.retainFiles();
 
 	if (process.env.NODE_ENV !== "production") {
 		const frontendPort = process.env.PRISMALENS_FRONTEND_PORT ?? "3000";
-		const link = await createPairingLink(
-			prismaPairingStore(app.get(PrismaService)),
-			{ label: STARTUP_LINK_LABEL, scopes: OPERATOR_SCOPES },
+		const link = yield* Effect.promise(() =>
+			createPairingLink(prismaPairingStore(services.prisma), {
+				label: STARTUP_LINK_LABEL,
+				scopes: OPERATOR_SCOPES,
+			}),
 		);
 		logger.info(
 			`Open this machine's session: ${buildPairingUrl(`http://localhost:${frontendPort}`, link.token)}`,
 		);
 	}
+	return services;
+});
+
+const scope = Scope.makeUnsafe();
+let released: Promise<void> | undefined;
+
+/** Gives back, in reverse, all that the start took. Each failure is told, and none keeps the rest from going. */
+function release(): Promise<void> {
+	released ??= Effect.runPromiseExit(Scope.close(scope, Exit.void)).then(
+		async (exit) => {
+			if (Exit.isSuccess(exit)) return;
+			for (const reason of exit.cause.reasons)
+				if (Cause.isDieReason(reason))
+					// Under a failed start only a warning: `pl upgrade` quotes the last error a version printed.
+					logger[stopSignal ? "error" : "warn"](
+						`Shutdown failed: ${errorMessage(reason.defect)}`,
+					);
+			await Logger.flush();
+		},
+	);
+	return released;
 }
 
-/** Settles once the API listens; `pl up` waits on it before probing readiness. */
-export const startup = bootstrap();
+/**
+ * One stop, from a signal or a launcher, also while PrismaLens starts: the step under way ends and
+ * nothing after it begins. Then the signal comes again with nobody listening, for the 128+n exit code.
+ */
+async function stop(signal: NodeJS.Signals): Promise<void> {
+	if (stopSignal) return;
+	stopSignal = signal;
+	await Effect.runPromise(Fiber.interrupt(starting));
+	await release();
+	disarmForcedExit();
+	for (const name of STOP_SIGNALS) process.off(name, stop);
+	const code = restartExitCode();
+	if (code !== null) process.exit(code);
+	signalProcess(process.pid, signal);
+}
+
+async function failStart(error: unknown): Promise<never> {
+	// The flush may not hold the event loop open, so a drained loop must still exit 1.
+	process.exitCode = 1;
+	if (updated)
+		logger.error(
+			`PrismaLens ${resolveServiceVersion()} is installed and your data is kept, but it couldn't start. Fix the problem below, then start it again.`,
+		);
+	for (const line of refusalLines(error)) logger.error(line);
+	clock.setTimeout(() => process.exit(1), STOP_DEADLINE_MS).unref();
+	await release();
+	await Logger.flush();
+	process.exit(1);
+}
+
+function refusalLines(error: unknown): string[] {
+	if (error instanceof StartRefused) return error.lines;
+	if (!(error instanceof WorkspaceLockedError))
+		return [`Startup failed: ${errorMessage(error)}`];
+	return [
+		serviceOwnsWorkspace(ensureAppDataDir()) &&
+		process.env.PRISMALENS_SERVICE !== "1"
+			? `${error.message} A background service runs on this workspace: see \`pl service status\`.`
+			: error.message,
+	];
+}
+
+// Named one by one: a process should not catch every signal, SIGSEGV for one.
+// SIGBREAK is Windows' Ctrl-Break; Windows never delivers SIGTERM.
+const STOP_SIGNALS: readonly NodeJS.Signals[] = [
+	"SIGTERM",
+	"SIGINT",
+	...(process.platform === "win32" ? (["SIGBREAK"] as const) : []),
+];
+for (const signal of STOP_SIGNALS) process.on(signal, stop);
+// A second signal, or a stop that takes too long, exits at once: a stop that hangs can't trap someone.
+armForcedExitOnSecondSignal(STOP_SIGNALS);
+// A launcher's request takes a signal's path, at most once and never as the second signal (#819, #717).
+process.on("message", (message) => {
+	if (message === LAUNCHER_STOP_MESSAGE) requestStop("SIGTERM");
+});
+
+const starting = Effect.runFork(Scope.provide(start, scope));
+
+/**
+ * Settles once the API listens, with the services it runs; `pl up` waits on it before probing
+ * readiness. A start that fails or is stopped never settles it: the process ends.
+ */
+export const startup: Promise<RunningServices> = Effect.runPromise(
+	Fiber.await(starting),
+).then((exit) => {
+	if (Exit.isSuccess(exit)) return exit.value;
+	return stopSignal
+		? new Promise<never>(() => {})
+		: failStart(Cause.squash(exit.cause));
+});

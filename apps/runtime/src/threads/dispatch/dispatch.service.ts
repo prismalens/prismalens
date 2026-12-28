@@ -3,14 +3,6 @@
 
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import {
-	BeforeApplicationShutdown,
-	Inject,
-	Injectable,
-	Logger,
-	OnModuleInit,
-	Optional,
-} from "@nestjs/common";
 import type {
 	AskAnswer,
 	CanonicalEvent,
@@ -65,6 +57,10 @@ import {
 	type ModelSource,
 	resolveHarnessModel,
 } from "@prismalens/wire/config/harness";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as Scope from "effect/Scope";
 import {
 	type AskResult,
 	classifyFailure,
@@ -73,35 +69,37 @@ import {
 	reapLiveHarnesses,
 	type SteerLine,
 } from "../../agents/engine/index.js";
+import { wait } from "../../agents/engine/wait.js";
 import { missingInstance } from "../../agents/harness/agent-instance.service.js";
-import { AgentSetupService } from "../../agents/harness/agent-setup.service.js";
-import { HarnessService } from "../../agents/harness/harness.service.js";
-import { RepoSourceService } from "../../agents/harness/repo-source.service.js";
-import { ThreadNamerService } from "../../agents/harness/thread-namer.service.js";
-import { AdmissionService } from "../../bootstrap/lifecycle/admission.service.js";
-import { RuntimeLifecycleService } from "../../bootstrap/lifecycle/runtime-lifecycle.service.js";
+import type { AgentSetupService } from "../../agents/harness/agent-setup.service.js";
+import type { HarnessService } from "../../agents/harness/harness.service.js";
+import type { RepoSourceService } from "../../agents/harness/repo-source.service.js";
+import type { ThreadNamerService } from "../../agents/harness/thread-namer.service.js";
+import type { AdmissionService } from "../../bootstrap/lifecycle/admission.service.js";
+import type { RuntimeLifecycleService } from "../../bootstrap/lifecycle/runtime-lifecycle.service.js";
 import * as clock from "../../host/clock.js";
 import { getConfig } from "../../host/config/index.js";
 import { THREAD_DEFAULTS } from "../../host/config/thread-run.js";
+import { Logger } from "../../host/logger/index.js";
 import { readPreview } from "../../host/previews/preview-state.js";
 import {
-	TelemetryService,
+	type TelemetryService,
 	triggerFor,
 } from "../../host/telemetry/telemetry.service.js";
-import { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
+import type { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
 import {
-	GitCredentialService,
+	type GitCredentialService,
 	pickOf,
 } from "../../integrations/api/git-credential.service.js";
 import { shownFullName } from "../../projects/repositories/serialize-repository.js";
 import {
 	interruptedRunIds,
-	RunWorkspacesService,
+	type RunWorkspacesService,
 } from "../../projects/run-workspaces/run-workspaces.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import type { Prisma, QueueItem, Thread } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { GatewayService } from "../../transport/gateway/gateway.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { GatewayService } from "../../transport/gateway/gateway.service.js";
 import {
 	handedView,
 	lineView,
@@ -123,7 +121,7 @@ import {
 	type ItemWords,
 	KEPT_ASK,
 	QUEUE_PREVIEW,
-	ThreadQueue,
+	type ThreadQueue,
 	UNDO_TAKE_BACK_MS,
 } from "../queue/thread-queue.js";
 import { agentCommandsKey } from "../references/references.service.js";
@@ -140,8 +138,9 @@ import {
 import { forkSource } from "../runs/fork-source.js";
 import { runScope, runScopeKey, sharesAdmission } from "../runs/run-scope.js";
 import { markStop } from "../runs/stopped-by.js";
-import { StreamRelayService } from "../runs/stream-relay.service.js";
-import { ThreadRunsService } from "../runs/thread-runs.service.js";
+import type { StreamRelayService } from "../runs/stream-relay.service.js";
+import type { ThreadRunsService } from "../runs/thread-runs.service.js";
+import { endWarmSummaries } from "../runs/worktree-scopes.js";
 import { endedNote } from "../settled.js";
 import {
 	busyReason,
@@ -157,7 +156,6 @@ import {
 	type RunOutcome,
 } from "./dispatcher.js";
 import {
-	EVENT_BUS,
 	type EventBus,
 	type MessageState,
 	type RunAskRequest,
@@ -739,16 +737,13 @@ type ThreadMessageListener = (
 /** `turn`: the one that runs, or earlier messages. `cut_in`: a turn another agent's Send now started. */
 export type LineWait = "paused" | "question" | "next_step" | "cut_in" | "turn";
 
-@Injectable()
-export class DispatchService
-	implements OnModuleInit, BeforeApplicationShutdown
-{
+export class DispatchService {
 	private readonly logger = new Logger(DispatchService.name);
 	private readonly store: PrismaJobStore;
 	private readonly dispatcher: Dispatcher;
 	private readonly turnListeners: ((threadId: string) => void)[] = [];
-	private recheckTimer: ReturnType<typeof setInterval> | undefined;
-	private leaseRetry?: ReturnType<typeof setTimeout>;
+	/** What boot left to try again; closing it ends the waits and lets a try under way finish. */
+	private readonly retries = Scope.makeUnsafe();
 	/** Lines another module adds to a thread's next follow-up prompt, such as its started threads' status. */
 	private readonly messageListeners: ThreadMessageListener[] = [];
 	private readonly promptNotes: {
@@ -804,7 +799,7 @@ export class DispatchService
 	}
 
 	constructor(
-		@Inject(EVENT_BUS) private readonly bus: EventBus,
+		private readonly bus: EventBus,
 		private readonly streamRelay: StreamRelayService,
 		private readonly threadRunsService: ThreadRunsService,
 		private readonly harnessService: HarnessService,
@@ -812,14 +807,14 @@ export class DispatchService
 		private readonly prisma: PrismaService,
 		private readonly gitCredentials: GitCredentialService,
 		private readonly telemetry: TelemetryService,
-		@Optional() private readonly gateway?: GatewayService,
-		@Optional() private readonly runWorkspaces?: RunWorkspacesService,
-		@Optional() private readonly lifecycle?: RuntimeLifecycleService,
-		@Optional() admission?: AdmissionService,
-		@Optional() private readonly credentials?: CredentialsService,
-		@Optional() private readonly threadNamer?: ThreadNamerService,
-		@Optional() private readonly agentSetup?: AgentSetupService,
-		@Optional() private readonly queue?: ThreadQueue,
+		private readonly gateway?: GatewayService,
+		private readonly runWorkspaces?: RunWorkspacesService,
+		private readonly lifecycle?: RuntimeLifecycleService,
+		admission?: AdmissionService,
+		private readonly credentials?: CredentialsService,
+		private readonly threadNamer?: ThreadNamerService,
+		private readonly agentSetup?: AgentSetupService,
+		private readonly queue?: ThreadQueue,
 	) {
 		// The store takes the delegate structurally (narrowed to the calls it
 		// makes), so it stays testable without a database. `PrismaService` forwards
@@ -1214,7 +1209,7 @@ export class DispatchService
 					for (const listener of this.turnListeners) listener(threadId);
 				},
 				onSettled: (job, outcome) => {
-					this.logger.log(`Job ${job.id} settled (${job.threadId})`);
+					this.logger.info(`Job ${job.id} settled (${job.threadId})`);
 					// Tracked with the listeners, so shutdown waits for its cut before the database closes.
 					const exiting = this.afterAgentExit(job, outcome)
 						.then(() => this.afterReopenRefused(job, outcome))
@@ -1240,7 +1235,7 @@ export class DispatchService
 					}
 				},
 				log: {
-					info: (m) => this.logger.log(m),
+					info: (m) => this.logger.info(m),
 					warn: (m) => this.logger.warn(m),
 					error: (m, e) => this.logger.error(m, e),
 				},
@@ -1512,7 +1507,9 @@ export class DispatchService
 		);
 		const checked = boot ? await this.checkRecoveries(boot) : true;
 		// After every boot write: a lease frees its checkout once its run ended and its agent is proven gone (#1024).
-		await this.releaseEndedLeases(boot);
+		// One that fails is tried again each minute, so a checkout is never left busy for good.
+		if (!(await this.releaseEndedLeases(boot)))
+			this.retry(LEASE_RETRY_MS, () => this.releaseEndedLeases(null));
 		// The boot sweep applies each workspace's own retention rule, so the settings load first.
 		await this.runWorkspaces?.ready();
 		try {
@@ -1551,15 +1548,11 @@ export class DispatchService
 		// Fail closed: with recoveries neither checked nor parked, nothing is claimed until a check succeeds (#981 OBJ-013).
 		if (!checked && boot) {
 			this.dispatcher.hold();
-			this.recheckTimer = clock
-				.setInterval(() => {
-					void this.checkRecoveries(boot).then((ok) => {
-						if (!ok) return;
-						clock.clearInterval(this.recheckTimer);
-						this.dispatcher.unhold();
-					});
-				}, RECHECK_MS)
-				.unref();
+			this.retry(
+				RECHECK_MS,
+				() => this.checkRecoveries(boot),
+				() => this.dispatcher.unhold(),
+			);
 		}
 		this.harnessService.onConcurrencySet(() => void this.dispatcher.tick());
 		this.dispatcher.start();
@@ -1570,15 +1563,36 @@ export class DispatchService
 		);
 	}
 
-	/** Stopping runs writes their ends, so it finishes before the database closes (PrismaService). */
+	/** Tries `work` every `ms` until it answers true, then does `after`; a throw is a no. A stop lets a try end, and skips `after`. */
+	private retry(
+		ms: number,
+		work: () => Promise<boolean>,
+		after = () => {},
+	): void {
+		const tryOnce = () =>
+			work().catch((e: unknown) => {
+				this.logger.warn(
+					`A step left from the start failed, trying again in ${ms / 1000} s: ${e instanceof Error ? e.message : String(e)}`,
+				);
+				return false;
+			});
+		const tries = Effect.gen(function* () {
+			do yield* wait(ms, true);
+			while (!(yield* Effect.uninterruptible(Effect.promise(tryOnce))));
+			after();
+		});
+		Fiber.runIn(Effect.runFork(tries), this.retries);
+	}
+
+	/** Stopping runs writes their ends, so it finishes before the database closes. */
 	async beforeApplicationShutdown(): Promise<void> {
-		clock.clearInterval(this.recheckTimer);
-		clock.clearTimeout(this.leaseRetry);
 		await this.dispatcher.stop();
+		await Effect.runPromise(Scope.close(this.retries, Exit.void));
 		// Aborting a run only asks the harness to stop; its own process group
 		// never saw the terminal's signal, so kill it before the API exits.
 		reapLiveHarnesses();
 		while (this.settling.size > 0) await Promise.all(this.settling);
+		await endWarmSummaries();
 	}
 
 	/** Wake the relay and dispatcher only after the caller's transaction commits. */
@@ -1659,7 +1673,7 @@ export class DispatchService
 			// Attach the relay at enqueue time, exactly as the Redis subscription used to
 			// be opened here: the buffer must exist before the run's first event.
 			this.streamRelay.attach(data.threadId);
-			this.logger.log(
+			this.logger.info(
 				`Enqueued thread job ${jobId} for thread ${data.threadId}`,
 			);
 			// Don't wait for the next tick to notice work that just arrived.
@@ -2532,13 +2546,10 @@ export class DispatchService
 		await releaseLease(this.prisma, threadId);
 	}
 
-	/**
-	 * Releases ended runs' leases; one that fails is retried each minute, so a
-	 * failed release at boot never leaves a checkout busy for good.
-	 */
+	/** Releases ended runs' leases; false when one could not be. */
 	private async releaseEndedLeases(
 		boot: { contained: Map<string, boolean> } | null,
-	): Promise<void> {
+	): Promise<boolean> {
 		const { released, failed } = await releaseIfGone(
 			this.prisma,
 			async (id, session, signal) =>
@@ -2550,18 +2561,12 @@ export class DispatchService
 			return { released: 0, failed: 1 };
 		});
 		if (released > 0)
-			this.logger.log(`Released ${released} checkout lease(s) of ended runs`);
-		if (failed > 0) {
+			this.logger.info(`Released ${released} checkout lease(s) of ended runs`);
+		if (failed > 0)
 			this.logger.warn(
 				`Could not release ${failed} checkout lease(s); retrying in a minute`,
 			);
-			clock.clearTimeout(this.leaseRetry);
-			this.leaseRetry = clock.setTimeout(
-				() => void this.releaseEndedLeases(null),
-				LEASE_RETRY_MS,
-			);
-			this.leaseRetry.unref?.();
-		}
+		return failed === 0;
 	}
 
 	/** Before an admission: a lease on `path` whose run ended and whose agent is proven gone is released (#1024). */
@@ -3522,7 +3527,7 @@ export class DispatchService
 			runCancelTopic(threadId),
 			{ kind: "cancel", ...(turn === undefined ? {} : { turn }) },
 		);
-		this.logger.log(
+		this.logger.info(
 			`Published cancel for thread ${threadId} (${receivers} receiver(s))`,
 		);
 		return receivers;
@@ -5146,7 +5151,7 @@ export class DispatchService
 		try {
 			const cancelled = await this.store.cancelIfPending(threadId, turn);
 			if (cancelled) {
-				this.logger.log(`Cancelled unclaimed thread job for ${threadId}`);
+				this.logger.info(`Cancelled unclaimed thread job for ${threadId}`);
 			}
 			return cancelled;
 		} catch (error) {
@@ -5167,7 +5172,7 @@ export class DispatchService
 		try {
 			const cancelled = await this.store.cancelOrphanedRun(threadId, turn);
 			if (cancelled) {
-				this.logger.log(`Cancelled the orphaned thread job for ${threadId}`);
+				this.logger.info(`Cancelled the orphaned thread job for ${threadId}`);
 			}
 			return cancelled;
 		} catch (error) {

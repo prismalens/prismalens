@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { Injectable } from "@nestjs/common";
 import {
 	type Allowance,
 	type AskAllowance,
@@ -12,9 +11,9 @@ import { z } from "zod";
 import { shownRepoName } from "../../agents/harness/git-credential.js";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { liveChanges } from "../../transport/live/live-changes.js";
-import { DispatchService } from "../dispatch/dispatch.service.js";
+import type { DispatchService } from "../dispatch/dispatch.service.js";
 
 const KEY = "ALLOWANCES";
 const logger = new Logger({ context: "Allowances" });
@@ -45,7 +44,6 @@ const countsIn = (a: Held, place: Place | null) =>
  * What a person always allows, by project, or by thread outside one, or everywhere. PrismaLens answers the
  * agent with it, so it works on every agent and ends the moment it is taken back.
  */
-@Injectable()
 export class AllowancesService {
 	/** What live runs read at each ask; every read and write of the row refreshes it. */
 	private held: Held[] = [];

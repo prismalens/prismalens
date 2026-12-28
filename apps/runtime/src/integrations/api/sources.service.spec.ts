@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { BadRequestException } from "@nestjs/common";
 import { ACCESS_SCOPE } from "../../host/auth/index.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HttpError } from "../../shared/utils/http-error.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import type { GitCredentialService } from "./git-credential.service.js";
 import type { HostRepositoriesService } from "./host-repositories.service.js";
@@ -344,7 +344,7 @@ describe("SourcesService (#848 C17)", () => {
 				mockHostRepos.check.mockResolvedValueOnce(passing);
 				mockGitCredentials.tokenFor = vi.fn().mockResolvedValue(null);
 				await expect(service.connect(draft as any)).rejects.toThrowError(
-					new BadRequestException("Only a bitbucket.org token can be replaced here"),
+					new HttpError(400, "Only a bitbucket.org token can be replaced here"),
 				);
 				expect(mockGitCredentials.tokenFor).toHaveBeenCalledWith("https://bitbucket.org/_/_", "conn-old");
 				expect(mockIntegrations.updateConnection).not.toHaveBeenCalled();

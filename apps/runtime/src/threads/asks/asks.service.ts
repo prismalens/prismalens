@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { Inject, Injectable } from "@nestjs/common";
 import {
 	ASK_REFUSAL,
 	type AskAnswer,
@@ -19,15 +18,14 @@ import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import { owePush, pushOwedBy } from "../../host/push/push-outbox.js";
 import type { Prisma } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { DispatchService } from "../dispatch/dispatch.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { DispatchService } from "../dispatch/dispatch.service.js";
 import {
-	EVENT_BUS,
 	type EventBus,
 	type RelayMessage,
 	runEventsTopic,
 } from "../dispatch/event-bus.js";
-import { ThreadRunsService } from "../runs/thread-runs.service.js";
+import type { ThreadRunsService } from "../runs/thread-runs.service.js";
 import {
 	ASK_USER,
 	type AskAnswerer,
@@ -91,7 +89,6 @@ function closedOf(row: Row): ClosedAsk | null {
  * is answerable with no run live, but a restart closes it (#1365). Its events go to the
  * thread's log on TOOL_ASK_BRANCH. `onClosed` handlers are in-process.
  */
-@Injectable()
 export class AsksService implements AsksPort {
 	private readonly handlers = new Map<string, Set<(c: ClosedAsk) => void>>();
 
@@ -99,7 +96,7 @@ export class AsksService implements AsksPort {
 		private readonly prisma: PrismaService,
 		private readonly dispatch: DispatchService,
 		private readonly threadRuns: ThreadRunsService,
-		@Inject(EVENT_BUS) private readonly bus: EventBus,
+		private readonly bus: EventBus,
 	) {
 		dispatch.onBoot(() => this.closeLeftByRestart());
 	}

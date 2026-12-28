@@ -49,10 +49,7 @@ describe("IntegrationsService git credentials and legacy rows (#810)", () => {
 			},
 		};
 
-		const mockConfigService = {
-			get: vi.fn().mockReturnValue("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
-		};
-		credentialsService = new CredentialsService(mockConfigService as any);
+		credentialsService = new CredentialsService("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
 
 		mockTelemetry = {
 			capture: vi.fn(),

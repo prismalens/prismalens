@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { CODE_HOSTS, codeHostOrder } from "@prismalens/wire/config/code-hosts";
 import type { GitHostView } from "@prismalens/wire/schemas";
 import {
@@ -33,9 +32,11 @@ import {
 	spawnGit,
 } from "../../agents/harness/git-spawn.js";
 import * as clock from "../../host/clock.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { Logger } from "../../host/logger/index.js";
+import { HttpError } from "../../shared/utils/http-error.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { isLegacyTemplateId } from "../index.js";
-import { CredentialsService } from "./crypto/credentials.service.js";
+import type { CredentialsService } from "./crypto/credentials.service.js";
 import {
 	type CheckedAccess,
 	cliPath,
@@ -48,7 +49,7 @@ import {
 	verify,
 } from "./git-access.js";
 import { type HostToken, pickOf, readHostToken } from "./host-token.js";
-import { IntegrationsService } from "./integrations.service.js";
+import type { IntegrationsService } from "./integrations.service.js";
 import { shownError } from "./source-query.js";
 
 export {
@@ -156,7 +157,6 @@ type ProbeResult =
 			display: GitCredentialDisplay;
 	  };
 
-@Injectable()
 export class GitCredentialService {
 	private readonly checks = new Map<
 		string,
@@ -165,7 +165,7 @@ export class GitCredentialService {
 
 	async projectAccess(id: string) {
 		const repo = await this.prisma.repository.findUnique({ where: { id } });
-		if (!repo) throw new NotFoundException("Project not found");
+		if (!repo) throw new HttpError(404, "Project not found");
 		return (
 			await this.checkAccess(
 				{
@@ -706,7 +706,7 @@ export class GitCredentialService {
 					},
 				},
 			});
-			this.logger.log(
+			this.logger.info(
 				`${host ?? repoLabel(ref.url)} answered ${err.code} to ${cred.display.label}; retrying ${repoLabel(ref.url)} with ${fallback.display.label}`,
 			);
 			try {

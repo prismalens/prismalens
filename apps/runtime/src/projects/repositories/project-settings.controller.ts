@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { projectSettingsContract } from "@prismalens/wire";
 import { requireHostOwner } from "../../host/access/host.js";
 import {
@@ -10,18 +9,20 @@ import {
 	requireOwner,
 } from "../../host/access/owner.js";
 import { implement } from "../../shared/utils/implement.js";
-import { Contract } from "../../transport/http/route.js";
-import { ProjectSettingsService } from "./project-settings.service.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
+import type { ProjectSettingsService } from "./project-settings.service.js";
 
 /** Setup and teardown run on the host, and its folders are the owner's to point at. */
 const OWNER = "Only the owner can change a project's settings.";
 const VIEW_ONLY = "This device can view and answer, not change projects.";
 
-@Injectable()
 export class ProjectSettingsController {
+	static readonly http: HttpFace<ProjectSettingsController> = {
+		routes: { projectSettings: contract },
+	};
+
 	constructor(private readonly service: ProjectSettingsService) {}
 
-	@Contract()
 	projectSettings() {
 		const c = projectSettingsContract;
 		const owned = { canEdit: true };

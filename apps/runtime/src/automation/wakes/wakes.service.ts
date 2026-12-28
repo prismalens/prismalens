@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import type { WakeKind } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 
 export type WakeState = "pending" | "done" | "skipped" | "cancelled";
 
@@ -51,7 +50,6 @@ function toWake(row: Row): Wake {
  * row per (thread, kind). Another kind's wake never replaces this one. Surface B
  * schedules `agent` and `pr_watch` wakes through this service.
  */
-@Injectable()
 export class WakesService {
 	constructor(private readonly prisma: PrismaService) {}
 

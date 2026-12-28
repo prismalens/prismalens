@@ -8,7 +8,7 @@
 # undeclared dependencies, broken bin/shebang wiring, ESM resolution against
 # the published layout, engines mismatches.
 #
-# Since #237 this is also the `pl up` gate: the tarball carries the NestJS API,
+# Since #237 this is also the `pl up` gate: the tarball carries the API,
 # the forked thread child and the built SPA, so the smoke boots the whole
 # application from the INSTALLED package and drives it over HTTP. A boot log
 # without the `PrismaLens API running` ready record means it never listened, so
@@ -225,8 +225,7 @@ while [ "$i" -lt 120 ]; do
 	sleep 1
 done
 
-# THE gate (#327): the ready record is written only once the server listens, and
-# Nest's route and start records are debug, absent at the default level.
+# THE gate (#327): the ready record is written only once the server listens.
 if ! grep -q "PrismaLens API running" "$UP_LOG" 2>/dev/null; then
 	echo "----- boot log -----" >&2
 	tail -60 "$UP_LOG" >&2

@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import type { AccessLevel } from "@prismalens/agent-host";
 import type { ToolClientKind } from "@prismalens/wire";
 import { date } from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import type { Prisma, ToolClient } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	type Ended,
 	type EndedReason,
@@ -85,7 +84,6 @@ export function cleanName(raw: string): string {
 }
 
 /** The apps a person connected: what each may do, and the record of what it did. */
-@Injectable()
 export class ToolClientsService {
 	private readonly ended = new EndedSignIns();
 	private readonly whenEnded = new Set<

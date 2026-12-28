@@ -13,22 +13,12 @@
  * requirement. Overlap is prevented by a re-entrancy guard rather than a queue lock, and
  * a missed cycle is harmless: the next one picks up whatever is still expiring.
  */
-import {
-	Injectable,
-	Logger,
-	type OnModuleDestroy,
-	type OnModuleInit,
-} from "@nestjs/common";
 import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import type { Prisma } from "../../store/index.js";
-// Constructor-injected — Nest's reflection-based DI needs the runtime class
-// reference from a value import to populate emitDecoratorMetadata. `import
-// type` here breaks boot with UnknownDependenciesException.
-// biome-ignore lint/style/useImportType: see comment above
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { getAllTemplates } from "../index.js";
-// biome-ignore lint/style/useImportType: same as PrismaService above
-import { IntegrationsService } from "./integrations.service.js";
+import type { IntegrationsService } from "./integrations.service.js";
 
 /** How often the refresh sweep runs */
 export const REFRESH_INTERVAL_MS = 15 * 60 * 1000;
@@ -47,11 +37,11 @@ const OAUTH2_TEMPLATE_IDS = getAllTemplates()
 	.filter((t) => t.authMode === "oauth2")
 	.map((t) => t.id);
 
-@Injectable()
-export class TokenRefreshProcessor implements OnModuleInit, OnModuleDestroy {
+export class TokenRefreshProcessor {
 	private readonly logger = new Logger(TokenRefreshProcessor.name);
 	private timer: NodeJS.Timeout | null = null;
 	private running = false;
+	private stopped = false;
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -68,6 +58,7 @@ export class TokenRefreshProcessor implements OnModuleInit, OnModuleDestroy {
 	}
 
 	onModuleDestroy() {
+		this.stopped = true;
 		if (this.timer) clock.clearInterval(this.timer);
 		this.timer = null;
 	}
@@ -119,6 +110,7 @@ export class TokenRefreshProcessor implements OnModuleInit, OnModuleDestroy {
 			});
 
 			for (const conn of page) {
+				if (this.stopped) return;
 				try {
 					await this.integrationsService.resolveAccessToken(conn.id);
 					refreshed++;
@@ -143,7 +135,7 @@ export class TokenRefreshProcessor implements OnModuleInit, OnModuleDestroy {
 			};
 		}
 
-		this.logger.log(
+		this.logger.info(
 			`Token refresh complete: ${refreshed} refreshed, ${failed} failed`,
 		);
 	}

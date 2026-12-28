@@ -10,9 +10,8 @@
  * own browser is a device too, paired through the startup link `pl up` prints.
  */
 
-import { Injectable } from "@nestjs/common";
 import type { Request } from "express";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	authenticateDeviceToken,
 	type DeviceRecord,
@@ -22,7 +21,7 @@ import {
 	type DeviceCredential,
 	readDeviceCredential,
 } from "./device-cookie.js";
-import { InstanceIdentity } from "./instance-identity.js";
+import type { InstanceIdentity } from "./instance-identity.js";
 
 export type OperatorVia = "device";
 
@@ -38,7 +37,6 @@ export interface OperatorResolution {
 	reason?: "revoked";
 }
 
-@Injectable()
 export class OperatorResolver {
 	constructor(
 		private readonly prisma: PrismaService,

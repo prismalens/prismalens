@@ -1,23 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { threadTreeContract } from "@prismalens/wire";
 import type { Request } from "express";
 import { requireOwner } from "../../host/access/owner.js";
 import { implement } from "../../shared/utils/implement.js";
-import { Contract } from "../../transport/http/route.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
 import { sharedRead } from "../../transport/live/shared-read.js";
-import { ProposalsService } from "./proposals.service.js";
-import { ThreadTreeService } from "./thread-tree.service.js";
+import type { ProposalsService } from "./proposals.service.js";
+import type { ThreadTreeService } from "./thread-tree.service.js";
 
 /** A paired device and a run's bearer see the tree, never change what agents run. */
 const hostOnly = (request: Request | undefined) =>
 	requireOwner(request, "Only the owner can change what agents may run.");
 
-@Injectable()
 export class ThreadTreeController {
+	static readonly http: HttpFace<ThreadTreeController> = {
+		routes: { routes: contract },
+	};
+
 	constructor(
 		private readonly tree: ThreadTreeService,
 		private readonly proposals: ProposalsService,
@@ -30,7 +32,6 @@ export class ThreadTreeController {
 		return links;
 	}
 
-	@Contract()
 	routes() {
 		return {
 			// GET /threads/:id/links - Started by, and the threads it started

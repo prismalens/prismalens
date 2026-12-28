@@ -2,14 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	Inject,
-	Injectable,
-	type OnApplicationBootstrap,
-	type OnModuleDestroy,
-	Optional,
-} from "@nestjs/common";
-import { ModuleRef } from "@nestjs/core";
-import {
 	BROWSER_SETTINGS_DEFAULTS,
 	BROWSER_TABS_PER_HOST,
 	BROWSER_TABS_PER_THREAD,
@@ -25,7 +17,7 @@ import {
 } from "@prismalens/wire";
 import type { BrowserContext, CDPSession, Page } from "playwright-core";
 import { fail, type ToolOutcome } from "../../integrations/harness/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import type {
 	BrowserAction,
 	BrowserToolCall,
@@ -35,7 +27,7 @@ import * as clock from "../clock.js";
 import { rmSync } from "../config/held-files.js";
 import { homeTree } from "../config/index.js";
 import { Logger } from "../logger/index.js";
-import { RUNS_IN_FLIGHT, type RunsInFlight } from "../runs-in-flight.js";
+import type { RunsInFlight } from "../runs-in-flight.js";
 import {
 	type Engine,
 	LAUNCH_MS,
@@ -52,7 +44,7 @@ import {
 	secretRefusal,
 	secretRule,
 } from "./browser-page.js";
-import { DesktopBrowser, type GuestTab } from "./desktop-browser.js";
+import type { DesktopBrowser, GuestTab } from "./desktop-browser.js";
 
 const logger = new Logger({ context: "BrowserHost" });
 const KEY = "browser.agent";
@@ -69,9 +61,6 @@ const LOG_ENTRIES = 500;
 const SHOW_BY_DEFAULT = false;
 /** How long a tab asked to show may take to appear before the agent hears that it did not. */
 const SHOWN_WITHIN_MS = 1_500;
-/** The profile lives here unless a test names another. */
-export const BROWSER_PROFILE_DIR = Symbol("BROWSER_PROFILE_DIR");
-
 interface ConsoleEntry {
 	level: string;
 	text: string;
@@ -178,10 +167,7 @@ const push = <T>(list: T[], item: T) => {
  * thread. The agent works its tabs as a person does, the user watches and can take control,
  * and nothing between the page and the web is intercepted.
  */
-@Injectable()
-export class BrowserHostService
-	implements OnApplicationBootstrap, OnModuleDestroy
-{
+export class BrowserHostService {
 	private engine: Engine | null = null;
 	private starting: Promise<Engine | null> | null = null;
 	private settingsQueue: Promise<unknown> = Promise.resolve();
@@ -206,9 +192,9 @@ export class BrowserHostService
 
 	constructor(
 		private readonly prisma: PrismaService,
-		@Optional() @Inject(BROWSER_PROFILE_DIR) profileDir?: string,
-		@Optional() private readonly desktop?: DesktopBrowser,
-		@Optional() private readonly moduleRef?: ModuleRef,
+		profileDir?: string,
+		private readonly desktop?: DesktopBrowser,
+		private readonly runs?: RunsInFlight,
 	) {
 		this.profileDir = profileDir ?? homeTree.browserWeb();
 	}
@@ -530,21 +516,17 @@ export class BrowserHostService
 	/** A turn may come back to a tab an earlier one left open, so it counts from its start. */
 	onApplicationBootstrap(): void {
 		if (!this.desktop?.present) return;
-		this.runs()?.onTurn((threadId) => {
+		this.runs?.onTurn((threadId) => {
 			for (const tab of this.tabs.values())
 				if (tab.threadId === threadId && tab.owner === "agent") this.use(tab);
 		});
-	}
-
-	private runs(): RunsInFlight | undefined {
-		return this.moduleRef?.get<RunsInFlight>(RUNS_IN_FLIGHT, { strict: false });
 	}
 
 	/** The agent's turn uses the tab until it ends: the desktop keeps it painting and its window alive. */
 	private use(tab: Tab): void {
 		const guest = tab.guest;
 		if (!guest || guest.inUse) return;
-		const turn = this.runs()?.turn(tab.threadId);
+		const turn = this.runs?.turn(tab.threadId);
 		if (!turn) return;
 		guest.inUse = true;
 		guest.tab.inUse(true);
