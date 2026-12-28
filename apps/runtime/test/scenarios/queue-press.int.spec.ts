@@ -347,7 +347,7 @@ describe("the same id again with the preview off", () => {
 			where: { threadId: id },
 			orderBy: { ordinal: "desc" },
 		});
-		const step = { kind: "agent_step", runId: id, branchId: last.branchId, path: [], label: null };
+		const step = { kind: "agent_step", runId: id, branchId: last.branchId, path: [], label: null, toolCalls: [] };
 		await db.threadEvent.createMany({
 			data: Array.from({ length: count }, (_, n) => {
 				const seq = last.seq + 1 + n;
