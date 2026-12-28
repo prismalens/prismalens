@@ -6,7 +6,7 @@
 // options literal. Without it, a server running with no console opens a console window per
 // child on Windows: a background `pl up` polling git opened hundreds (#1101). Held at zero.
 //   node scripts/check-spawn-hidden.mjs [--list]
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -17,12 +17,12 @@ const ts = createRequire(join(ROOT, "tools/registry/package.json"))(
 );
 
 /** Product code and the sim; tests and fixtures start their own children and are left out. */
-const DIRS = [
+export const DIRS = [
 	"apps/runtime/src",
-	"apps/runtime/src",
-	...readdirSync(join(ROOT, "packages/@prismalens")).map(
-		(p) => `packages/@prismalens/${p}/src`,
-	),
+	...readdirSync(join(ROOT, "packages"))
+		.map((p) => `packages/${p}/src`)
+		.filter((d) => existsSync(join(ROOT, d))),
+	"tools/registry/src",
 	"scripts/sim",
 ];
 const SKIP = /(\.(test|spec)\.|__fixtures__|\/e2e\/|\.d\.m?ts$)/;
@@ -39,13 +39,7 @@ const CALLS = new Set([
 
 function files(dir) {
 	const out = [];
-	let names;
-	try {
-		names = readdirSync(join(ROOT, dir), { recursive: true });
-	} catch {
-		return out;
-	}
-	for (const n of names) {
+	for (const n of readdirSync(join(ROOT, dir), { recursive: true })) {
 		const f = `${dir}/${String(n).split("\\").join("/")}`;
 		if (
 			/\.(m?[jt]sx?)$/.test(f) &&

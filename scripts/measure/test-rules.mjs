@@ -76,7 +76,7 @@ function mutation() {
 }
 
 function thresholds() {
-	const tagged = sh("git", ["grep", "-l", "@cond:", "--", "packages"])
+	const tagged = sh("git", ["grep", "-l", "@cond:", "--", "apps", "packages"])
 		.split("\n")
 		.filter(Boolean);
 	const bad = tagged.filter(
