@@ -39,9 +39,8 @@ test("a Stop pressed as the next message starts leaves that message running, wit
 	await page.route(
 		(url) => url.pathname === `${api}/cancel`,
 		async (route) => {
-			const response = await route.fetch();
 			late = false;
-			await route.fulfill({ response });
+			await route.continue();
 		},
 	);
 	await visit(page, threadPath(id));
