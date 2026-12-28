@@ -192,17 +192,21 @@ When("I type {string} and press Enter", async ({ page }, text: string) => {
 Then(
 	'my message shows as "You" with "Delivered at the next pause", and the agent answers it after its current step',
 	async ({ page, release }) => {
-		const mine = page.getByTestId("transcript-operator").last();
-		await expect(mine).toContainText("You");
-		await expect(mine.getByTestId("transcript-delivery")).toHaveText(
-			/waits for the next pause/i,
-		);
+		// It stands once, at the conversation's end, until the agent takes it (#1853).
+		const waiting = page.getByTestId("waiting-row");
+		await expect(waiting).toHaveCount(1);
+		await expect(waiting.getByTestId("waiting-why")).toContainText("Goes next");
+		const text = await waiting.locator("p").first().innerText();
+		const mine = page
+			.getByTestId("transcript-operator")
+			.filter({ hasText: text });
+		await expect(mine).toHaveCount(0);
 		release(chat(page).title);
 		// Delivered, then answered once the agent replies (#1020); the reply can land first.
+		await expect(mine).toContainText("You");
 		await expect(mine.getByTestId("transcript-delivery")).toHaveText(
 			/delivered at the next pause|answered/i,
 		);
-		const text = await mine.locator("p").first().innerText();
 		await expect(
 			page
 				.getByTestId("transcript-prose")
