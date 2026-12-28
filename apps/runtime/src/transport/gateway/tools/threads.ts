@@ -211,6 +211,17 @@ const batchDone = (value: unknown): string => {
 	return `${action}: ${done} done${leftCount ? `, ${leftCount} not` : ""}.`;
 };
 
+/** An app adds it at once, so it gives a key instead of the reason a run's card shows. */
+const ProjectAddInput = z.object({
+	source: z
+		.string()
+		.trim()
+		.min(1)
+		.max(1_000)
+		.describe("The folder's full path, or the git address."),
+	requestId: REQUEST_ID,
+});
+
 type StopContext = Pick<ToolContext, "approved" | "unasked" | "signal">;
 
 /** What the thread tools answer, for a run and for a connected app alike. */
@@ -243,6 +254,11 @@ export interface ThreadAnswers {
 	send(
 		caller: ThreadCaller,
 		input: z.output<typeof SendInput>,
+	): Promise<ToolOutcome>;
+	/** For a connected app; a run's own is in `propose.ts`. */
+	addProject(
+		caller: ThreadCaller,
+		input: z.output<typeof ProjectAddInput>,
 	): Promise<ToolOutcome>;
 	stop(
 		caller: ThreadCaller,
@@ -291,7 +307,7 @@ const NOT_HERE = () =>
 	);
 
 /**
- * The tools that find, read, await and stop threads, and for an app also start and message them.
+ * The tools that find, read, await and stop threads, and for an app also start and message them and add projects.
  * One declaration serves runs and the apps the user connects: `app` is the connected app, whose own limits the answers ask at each step.
  */
 export function threadToolset(
@@ -313,7 +329,8 @@ export function threadToolset(
 			| "pl_thread_wait"
 			| "pl_thread_start"
 			| "pl_thread_send"
-			| "pl_thread_stop",
+			| "pl_thread_stop"
+			| "pl_project_add",
 	) => {
 		const { rule, ...facts } = registered(name);
 		const outside = PL_TOOLS[name].outside;
@@ -361,6 +378,14 @@ export function threadToolset(
 		}),
 		...(app
 			? [
+					defineHarnessTool({
+						...named("pl_project_add"),
+						group: "core",
+						serves: ANYWHERE,
+						input: ProjectAddInput,
+						run: (input, ctx) =>
+							answer(ctx, (a, caller) => a.addProject(caller, input)),
+					}),
 					defineHarnessTool({
 						...named("pl_thread_start"),
 						group: "core",
