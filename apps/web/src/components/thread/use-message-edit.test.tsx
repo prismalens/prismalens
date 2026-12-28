@@ -232,6 +232,17 @@ describe("saving an edit", () => {
 		expect(lost).not.toHaveBeenCalled();
 	});
 
+	it("saves only the words of a message the run holds, also on Send now", async () => {
+		await mount();
+		await act(async () => editing.start(waiting({ at: undefined })));
+		await vi.waitFor(() => expect(editing.open?.messageId).toBe(MESSAGE));
+
+		await act(() => editing.save(words("check the cache"), true));
+
+		expect(sentTo("save")).toEqual([{ text: "check the cache" }]);
+		expect(editing.open).toBeNull();
+	});
+
 	it.each([
 		["EDIT_MOVED", "Edited on another device. Your words are still here."],
 		["ALREADY_DELIVERED", "Too late, the agent has it"],

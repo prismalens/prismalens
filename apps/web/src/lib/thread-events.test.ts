@@ -764,6 +764,25 @@ describe("queuedMessages", () => {
 			{ key: "local-2", messageId: "srv-2", text: "has id", attachments: [] },
 		]);
 	});
+
+	it("lists a message once when its queued event beats the answer", () => {
+		const events = [
+			{
+				kind: "message_queued",
+				runId: RUN_ID,
+				branchId: "main",
+				path: [],
+				seq: 1,
+				ts: "2026-11-11T10:00:00Z",
+				messageId: "srv-1",
+				text: "sent once",
+			},
+		] as unknown as CanonicalEvent[];
+		const queued = queuedMessages(events, [
+			{ id: "local-1", sentAs: "srv-1", text: "sent once", mode: "queue", at: "2026-11-11T10:00:00Z" },
+		]);
+		expect(queued.map((m) => m.key)).toEqual(["srv-1"]);
+	});
 });
 
 describe("deriveTranscript windowed options (#1101)", () => {

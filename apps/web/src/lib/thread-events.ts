@@ -471,6 +471,8 @@ export interface PendingMessage {
 	id: string;
 	/** The id the API gave a queued message; its events carry it (#820). */
 	messageId?: string;
+	/** The id it was sent under: its events can arrive before the answer. */
+	sentAs?: string;
 	text: string;
 	mode: "queue" | "now";
 	at: string;
@@ -2362,6 +2364,7 @@ export function unmatchedPending(
 	return pending.filter((p) => {
 		if (p.undelivered) return true;
 		if (p.messageId) return !ids.has(p.messageId);
+		if (p.sentAs && ids.has(p.sentAs)) return false;
 		const t = p.text.trim();
 		const n = left.get(t) ?? 0;
 		if (n === 0) return true;

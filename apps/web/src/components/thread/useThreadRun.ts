@@ -336,7 +336,6 @@ export function useThreadRun(
 				...(isActive ? {} : { startsTurn: true }),
 			};
 			setUndeliverable(null);
-			setPending((p) => ({ runId: p.runId, items: [...p.items, local] }));
 			// The same words pressed again after a lost answer go under the same id, so they are one message.
 			const { draftRev: _rev, ...said } = opts?.fields ?? {};
 			const content = JSON.stringify([
@@ -348,6 +347,8 @@ export function useThreadRun(
 			]);
 			if (unanswered.current?.content !== content)
 				unanswered.current = { content, messageId: randomId() };
+			local.sentAs = unanswered.current.messageId;
+			setPending((p) => ({ runId: p.runId, items: [...p.items, local] }));
 			let result: Awaited<ReturnType<typeof messageSend>>;
 			try {
 				result = await messageSend({
@@ -449,7 +450,10 @@ export function useThreadRun(
 		return [
 			...stored,
 			// One the line listed before and lists no more is gone, also while its event is still to come.
-			...queuedMessages(seen, pendingItems).filter(
+			...queuedMessages(
+				seen,
+				pendingItems.filter((p) => !(p.sentAs && held.has(p.sentAs))),
+			).filter(
 				(m) =>
 					!m.messageId ||
 					!(held.has(m.messageId) || listed.current.has(m.messageId)),

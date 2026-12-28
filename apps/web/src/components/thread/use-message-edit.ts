@@ -247,7 +247,8 @@ export function useMessageEdit(
 					...(edit.editId
 						? { editId: edit.editId, ...(await wordsOf(env)) }
 						: { text: env.text }),
-					...(sendNow ? { now: true } : {}),
+					// One only the run holds can't jump the line: its words are saved, no more.
+					...(sendNow && edit.editId ? { now: true } : {}),
 				});
 			} catch (e) {
 				if (lost(e, edit, env.text)) return;

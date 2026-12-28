@@ -569,7 +569,7 @@ function WaitingRow({
 									role="status"
 									dir="auto"
 									className={cn(
-										"flex min-w-0 px-1 text-text-1 max-md:basis-full",
+										"flex min-w-0 px-1 text-text-1 max-md:basis-full max-md:pt-1.5",
 										!other && "max-md:justify-end",
 									)}
 									data-testid="line-held"
