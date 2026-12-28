@@ -257,7 +257,8 @@ jobs:
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
     cache-mode: read
-    timeout-minutes: 20
+    # Under coverage the replay took 13 to 18 minutes on five runs of one suite (#1867).
+    timeout-minutes: ${{ matrix.part == 'api-replay' && 30 || 20 }}
     # The limits replay is the api's long pole, so it runs beside the rest, itself in two shards; `test-coverage` holds the floors.
     strategy:
       fail-fast: false
