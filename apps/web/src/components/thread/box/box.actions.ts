@@ -164,6 +164,31 @@ export const scriptEdit = defineAction({
 	run: (c) => c.script?.edit(),
 });
 
+export const scriptMoveUp = defineAction({
+	id: "details.moveScriptUp",
+	label: "Move up",
+	icon: ArrowUp,
+	when: (f) => !!f.is?.script && !!f.is.canUp,
+	run: (c) => c.script?.move?.(-1),
+});
+
+export const scriptMoveDown = defineAction({
+	id: "details.moveScriptDown",
+	label: "Move down",
+	icon: ArrowDown,
+	when: (f) => !!f.is?.script && !!f.is.canDown,
+	run: (c) => c.script?.move?.(1),
+});
+
+export const scriptPutBack = defineAction({
+	id: "details.putBackScript",
+	label: "Put back",
+	icon: RotateCcw,
+	placement: "form",
+	target: (c) => c.appScript?.id ?? "",
+	run: (c) => c.appScript?.putBack(),
+});
+
 export const scriptRemove = defineAction({
 	id: "details.removeScript",
 	label: "Remove",

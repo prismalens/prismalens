@@ -3,6 +3,7 @@
 
 import { runnableCommand, type ScriptMoment } from "@prismalens/wire";
 import { type ReactNode, useId, useState } from "react";
+import { Read } from "@/components/kit/Read";
 import { FormDialog } from "@/components/shared/FormDialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -16,6 +17,7 @@ import {
 } from "@/components/ui/select";
 import { useEditProjectScript } from "@/lib/api/hooks/use-project-scripts";
 import { useProjectSettings } from "@/lib/api/hooks/use-project-settings-orpc";
+import { useRead } from "@/lib/api/read";
 import {
 	MOMENT_WORD,
 	memberName,
@@ -65,9 +67,11 @@ export function ScriptDialog({
 	);
 	const [tried, setTried] = useState(false);
 	const id = useId();
-	const { data } = useProjectSettings(projectId);
+	const read = useRead("Repositories", useProjectSettings(projectId));
 	const members =
-		data?.members.filter((m) => !m.ignored || m.id === memberId) ?? [];
+		read.status === "ready"
+			? read.data.members.filter((m) => !m.ignored || m.id === memberId)
+			: [];
 	const several = members.some((m) => m.relative !== "");
 	const save = useEditProjectScript(projectId);
 	const errors = tried ? scriptErrors(name, command, windows) : {};
@@ -141,25 +145,34 @@ export function ScriptDialog({
 			</Field>
 			<Field id="script-folder" label="Folder">
 				<span className="flex items-center gap-2">
-					{several && (
-						<Select value={memberId} onValueChange={setMemberId}>
-							<SelectTrigger
-								aria-label="Repository"
-								className="max-w-1/2 shrink-0"
-								data-testid="script-repository"
-							>
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value={EVERY}>Every repository</SelectItem>
-								{members.map((m) => (
-									<SelectItem key={m.id} value={m.id}>
-										{memberName(m)}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					)}
+					<Read
+						read={read}
+						failed="Could not load its repositories."
+						empty={null}
+						loading={null}
+					>
+						{() =>
+							several && (
+								<Select value={memberId} onValueChange={setMemberId}>
+									<SelectTrigger
+										aria-label="Repository"
+										className="max-w-1/2 shrink-0"
+										data-testid="script-repository"
+									>
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value={EVERY}>Every repository</SelectItem>
+										{members.map((m) => (
+											<SelectItem key={m.id} value={m.id}>
+												{memberName(m)}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							)
+						}
+					</Read>
 					<Input
 						id="script-folder"
 						value={path}

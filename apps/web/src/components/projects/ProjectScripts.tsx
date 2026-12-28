@@ -10,15 +10,16 @@ import {
 import { MoreHorizontal, Play, Plus, SquareTerminal, X } from "lucide-react";
 import { useState } from "react";
 import { ToolMark } from "@/components/icons/tool-marks";
-import { ContextMenu, Menu } from "@/components/kit/Menu";
+import { ActionButton } from "@/components/kit/ActionButton";
 import { Read } from "@/components/kit/Read";
+import { Surface, SurfaceMore } from "@/components/kit/Surface";
 import { Text } from "@/components/kit/Text";
 import { MutationError } from "@/components/shared/MutationError";
 import { Press } from "@/components/shared/Press";
 import { SettingGroup } from "@/components/shared/SettingRow";
 import { Arrive, Holds } from "@/components/shared/Stay";
+import type { DetailsCtx } from "@/components/thread/panel/details.actions";
 import { ScriptPlay, useScript } from "@/components/thread/ScriptPlay";
-import { scriptEntries } from "@/components/thread/script-entries";
 import { Button } from "@/components/ui/button";
 import {
 	useEditProjectScript,
@@ -45,6 +46,14 @@ import { SMALL, WRAP } from "./ProjectParts";
 const ScriptDialog = lazyPart(() =>
 	import("@/components/thread/panel/ScriptDialog").then((m) => m.ScriptDialog),
 );
+
+/** The script actions are the details box's; no thread is open on this page. */
+const NO_THREAD = {
+	branch: null,
+	host: "github",
+	ask: () => {},
+	openPr: () => {},
+} satisfies Omit<DetailsCtx, "facts">;
 
 const ROW =
 	"relative flex min-h-14 items-center gap-3 py-1.5 pr-3 pl-3.5 after:pointer-events-none after:absolute after:inset-x-3 after:top-0 after:h-px after:bg-hairline";
@@ -185,18 +194,31 @@ function ScriptRow({
 	const run = useScript(terminalStore, `project:${p.id}`, s);
 	const available = useTerminalAvailability()?.available;
 	const can = runs && available && run.can ? run : undefined;
-	const entries = scriptEntries({
-		script: s,
-		run: can,
-		onEdit,
-		onRemove,
-		onUp,
-		onDown,
-	});
-	const when = momentsOf(s);
 	const command = s.line ?? s.command;
+	const ctx: DetailsCtx = {
+		...NO_THREAD,
+		script: {
+			command,
+			press: run.press,
+			stop: run.stop,
+			edit: () => onEdit?.(),
+			remove: () => onRemove?.(),
+			move: (by) => (by < 0 ? onUp : onDown)?.(),
+		},
+		facts: {
+			is: {
+				script: true,
+				scriptRunnable: !!can,
+				scriptRunning: !!can?.running,
+				ownScript: !!onEdit,
+				canUp: !!onUp,
+				canDown: !!onDown,
+			},
+		},
+	};
+	const when = momentsOf(s);
 	return (
-		<ContextMenu label={`${s.name} actions`} entries={entries}>
+		<Surface id="project.script" ctx={ctx}>
 			<div
 				className={cn(ROW, "hover:bg-row-hover")}
 				data-testid="project-script"
@@ -246,9 +268,9 @@ function ScriptRow({
 						</Button>
 					</span>
 				)}
-				<Menu
-					label={`${s.name} actions`}
-					entries={entries}
+				<SurfaceMore
+					id="project.script"
+					ctx={ctx}
 					trigger={
 						<Press
 							aria-label={`${s.name} actions`}
@@ -260,7 +282,7 @@ function ScriptRow({
 					}
 				/>
 			</div>
-		</ContextMenu>
+		</Surface>
 	);
 }
 
@@ -303,17 +325,27 @@ function LeftOut({
 				</span>
 			</span>
 			{s.canEdit && (
-				<Button
+				<ActionButton
+					action="details.putBackScript"
+					ctx={{
+						...NO_THREAD,
+						appScript: {
+							id: `${s.id}:${id}`,
+							putBack: () =>
+								update.mutateAsync({
+									id: s.id,
+									revision: s.revision,
+									reset: [id],
+								}),
+						},
+						facts: {},
+					}}
 					size="sm"
 					variant="secondary"
 					aria-label={`Put back ${name}`}
-					disabled={update.isPending}
-					onClick={() =>
-						update.mutate({ id: s.id, revision: s.revision, reset: [id] })
-					}
 				>
 					Put back
-				</Button>
+				</ActionButton>
 			)}
 		</div>
 	);

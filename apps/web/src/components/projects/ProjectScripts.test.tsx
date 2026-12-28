@@ -91,10 +91,13 @@ async function until(check: () => void) {
 }
 
 let leave: (() => void) | undefined;
-afterEach(() => {
-	for (const t of terminalStore.get().tabs) terminalStore.closeTab(t.id);
-	leave?.();
-	leave = undefined;
+// The page is still mounted here, so what the store tells it is drawn inside an act.
+afterEach(async () => {
+	await act(async () => {
+		for (const t of terminalStore.get().tabs) terminalStore.closeTab(t.id);
+		leave?.();
+		leave = undefined;
+	});
 });
 
 async function scripts({

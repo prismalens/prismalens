@@ -129,8 +129,10 @@ describe("KindTab (#1024)", () => {
 		expect(tabs.map((t) => [t.title, t.script])).toEqual([
 			["build", "th-1:pnpm:build"],
 		]);
-		terminalStore.closeTab(tabs[0].id);
-		leave();
+		await act(async () => {
+			terminalStore.closeTab(tabs[0].id);
+			leave();
+		});
 	});
 
 	it("renders stored scripts with edit and remove buttons for machine owner", async () => {
@@ -209,7 +211,7 @@ describe("KindTab (#1024)", () => {
 			"Run build in a new terminal",
 			"Run lint in a new terminal",
 		]);
-		leave();
+		await act(async () => leave());
 	});
 
 	it("renders empty state 'No scripts yet' when scripts list is empty", async () => {
