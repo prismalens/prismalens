@@ -235,6 +235,7 @@ export function ScheduleNote({
 						<FindFolder
 							id={s.project.id}
 							name={shortProject(s.project.name ?? "")}
+							link={LINK}
 						/>
 					) : s.fault === "thread_gone" && !s.past ? (
 						<PickThread s={s} />
@@ -277,14 +278,13 @@ function PickThread({ s }: { s: Scheduled }) {
 	const projects = useAllRepositories();
 	const icons = new Map(projects.data?.data.map((p) => [p.id, p.iconUrl]));
 	return (
-		<span className="inline-flex max-w-full align-middle">
-			<ThreadPick
-				value={null}
-				onPick={(t) => acts.move(t.id)}
-				faultId={`schedule-pick-${s.id}`}
-				icons={icons}
-			/>
-		</span>
+		<ThreadPick
+			value={null}
+			link={LINK}
+			onPick={(t) => acts.move(t.id)}
+			faultId={`schedule-pick-${s.id}`}
+			icons={icons}
+		/>
 	);
 }
 
