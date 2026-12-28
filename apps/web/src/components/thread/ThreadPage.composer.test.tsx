@@ -287,6 +287,7 @@ vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 	}),
 	useAnswerSecret: () => ({ mutate: vi.fn(), isPending: false }),
 	useCompactThread: () => ({ mutate: vi.fn(), isPending: false }),
+	useDismissMessage: () => ({ mutate: vi.fn(), isPending: false }),
 	useResumeThread: () => ({
 		mutate: vi.fn(),
 		isPending: false,
@@ -453,6 +454,7 @@ vi.mock("./git/GitOutcome", async (importOriginal) => {
 
 vi.mock("@/lib/api/hooks/use-thread-pull-requests", () => ({
 	usePanelPullRequests: () => ({ data: undefined, watch: () => undefined }),
+	useWatchPullRequest: () => ({ set: vi.fn(), wants: () => undefined }),
 }));
 
 vi.mock("@/hooks/use-page-title", () => ({
