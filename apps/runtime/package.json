@@ -41,7 +41,7 @@
 		"typecheck": "tsc --noEmit && tsc -p ../../scripts/journeys/tsconfig.json",
 		"dev": "dotenv -e dev-defaults.env --no-expand -- cross-env NODE_ENV=development tsx watch --clear-screen=false src/bootstrap/main.ts",
 		"cli": "tsx bin/prismalens.ts",
-		"test": "vitest run",
+		"test": "vitest run && node --test scripts/engine/refusal-gate-check.test.mjs",
 		"test:cov": "vitest run --coverage",
 		"clean": "rm -rf dist",
 		"openapi:generate": "tsx scripts/generate-openapi.ts",

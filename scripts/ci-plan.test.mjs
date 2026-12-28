@@ -1300,6 +1300,15 @@ test("each of the desktop's start and update paths in the runtime turns the owne
 		"apps/runtime/src/host/auth/device-cookie.ts",
 		"apps/runtime/src/host/settings/update-handoff.ts",
 		"apps/runtime/src/host/settings/update.service.ts",
+		"apps/runtime/src/store/client.ts",
+		"apps/runtime/src/store/migrator/runner.ts",
+		"apps/runtime/scripts/db/db-init.ts",
+		"apps/runtime/prisma.config.ts",
+		"apps/runtime/npm-shrinkwrap.json",
+		"packages/agent-host/src/a.ts",
+		"packages/agent-adapters/src/a.ts",
+		"packages/wire/src/registry/a.ts",
+		"packages/wire/registry.config.json",
 	])
 		assert.equal(planFor([file]).ownership, true, file);
 });

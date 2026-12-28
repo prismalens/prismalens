@@ -6,11 +6,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const ENGINE = join(dirname(fileURLToPath(import.meta.url)), "..");
+const ENGINE = join(dirname(fileURLToPath(import.meta.url)), "../..");
 /** What scripts/admission-fake.mjs passes; no row below starts an agent, so nothing calls it. */
 const LAUNCHED = { PL_MATRIX_MODEL: "http://127.0.0.1:9" };
 const matrix = (...args: string[]) => {
-	const r = spawnSync(process.execPath, ["--import", "tsx", "scripts/acp-matrix.ts", ...args], {
+	const r = spawnSync(process.execPath, ["--import", "tsx", "scripts/engine/acp-matrix.ts", ...args], {
 		cwd: ENGINE,
 		encoding: "utf8",
 		timeout: 120_000,
@@ -47,7 +47,7 @@ describe("acp-matrix PL_MATRIX_SHARD", { timeout: 120_000 }, () => {
 	const shard = (value: string) => {
 		const r = spawnSync(
 			process.execPath,
-			["--import", "tsx", "scripts/acp-matrix.ts", "cursor", "--only", "probe-runs-no-user-code"],
+			["--import", "tsx", "scripts/engine/acp-matrix.ts", "cursor", "--only", "probe-runs-no-user-code"],
 			{ cwd: ENGINE, encoding: "utf8", timeout: 120_000, env: { ...process.env, ...LAUNCHED, PL_MATRIX_SHARD: value } },
 		);
 		return { code: r.status, rows: r.stdout.split(/\r?\n/).filter((l) => l.startsWith("ROW ")) };
@@ -73,7 +73,7 @@ describe("acp-matrix without its launcher", { timeout: 60_000 }, () => {
 		const { PL_MATRIX_MODEL: _, ...env } = process.env;
 		const r = spawnSync(
 			process.execPath,
-			["--import", "tsx", "scripts/acp-matrix.ts", "cursor", "--only", "probe-runs-no-user-code", ...flags],
+			["--import", "tsx", "scripts/engine/acp-matrix.ts", "cursor", "--only", "probe-runs-no-user-code", ...flags],
 			// The variable alone is not proof: anyone running the script by hand may set it.
 			{ cwd: ENGINE, encoding: "utf8", timeout: 60_000, env: { ...env, PL_MATRIX_SIGNED_OUT: "{}" } },
 		);

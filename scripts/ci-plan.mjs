@@ -111,11 +111,14 @@ const ENGINE = /^apps\/runtime\/src\/agents\/engine\//;
 /** What the install-ownership proof exercises; the desktop app depends on the whole runtime. */
 const OWNERSHIP_INPUTS = [
 	/^apps\/desktop\//,
-	/^apps\/runtime\/(bin\/|package\.json$)/,
+	// Its own files; then what was the CLI, database and config packages.
+	/^apps\/runtime\/(bin\/|[^/]+(?<!\.md)$)/,
+	/^apps\/runtime\/(src\/store|scripts\/db)\//,
+	/^packages\/(agent-host|agent-adapters)\//,
 	// The desktop's start and update code: what it imports, spawns and hands an update to.
 	/^apps\/runtime\/src\/(cli|bootstrap|host\/(config|auth))\//,
 	/^apps\/runtime\/src\/host\/settings\/update[^/]*\.ts$/,
-	/^packages\/wire\/(src\/(providers|config)\/|package\.json$)/,
+	/^packages\/wire\/(src\/(providers|config|registry)\/|[^/]+(?<!\.md)$)/,
 ];
 
 /** The files the import scan's strace gate proves (#1239 (d) 5): the scan, the readers it runs, the gate. */
