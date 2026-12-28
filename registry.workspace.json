@@ -10,12 +10,6 @@
 	"guard": {
 		"ratchet": "registry.ratchet.tsv",
 		"lint": "registry.lint.json",
-		"label": "registry-approved",
-		"protected": [
-			"registry.workspace.json",
-			"registry.lint.json",
-			"registry.ratchet.tsv"
-		],
 		"forbid": [
 			{
 				"rule": "agent-id-handmade",

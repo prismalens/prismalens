@@ -18,7 +18,7 @@ import { main } from "../cli.ts";
 import { HEADER } from "../../../../packages/wire/src/registry/ratchet.ts";
 import { git } from "./git.ts";
 import { ratchetGuard } from "./guard.ts";
-import { guardLabelCheck } from "./label-run.ts";
+import { guardGrowthCheck } from "./growth-run.ts";
 import { loadWorkspace } from "./workspace.ts";
 
 const L9 = fileURLToPath(
@@ -65,7 +65,6 @@ const workspace = (extra: Record<string, unknown> = {}, rule = "w") =>
 						allow: ["packages/a/src/declares/"],
 					},
 				],
-				protected: ["registry.lint.json"],
 			},
 			...extra,
 		}),
@@ -288,21 +287,19 @@ describe("the workspace guard", () => {
 });
 
 // Each case spawns git a dozen times, which passes 5 s on a loaded Windows machine.
-describe("the guard's label check", { timeout: 30_000 }, () => {
+describe("the guard's growth check", { timeout: 30_000 }, () => {
 	const run = (...args: string[]) => git(args, { cwd: root }).trim();
 	const commit = () => {
 		run("add", "-A");
 		run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c");
 		return run("rev-parse", "HEAD");
 	};
-	const check = (base: string, head: string, labels = "") =>
-		guardLabelCheck(
+	const check = (base: string, head: string) =>
+		guardGrowthCheck(
 			loadWorkspace(join(root, "registry.workspace.json")),
 			base,
 			head,
-			labels,
 		);
-	const fix = 'Fix: undo it, or ask the operator to add the "registry-approved" label.';
 	const inCode = "Fix it in the code; the count only falls.";
 	const body = "export const a = 1;\nexport const b = 2;\nexport const c = 3;\n";
 	const rows = (...r: string[]) => `${HEADER}\n${r.join("\n")}\n`;
@@ -313,26 +310,23 @@ describe("the guard's label check", { timeout: 30_000 }, () => {
 		put("registry.ratchet.tsv", rows("packages/a/src/old.ts\tL9\t2"));
 	});
 
-	it("asks for the label on a change to the guard's lint config, a protected path", () => {
+	it("passes a change to the guard's own lint config and to the packages it scans", () => {
 		const base = commit();
 		put("registry.lint.json", "{}");
-		const head = commit();
-		expect(check(base, head)).toEqual([
-			`registry.lint.json is a registry guard path. ${fix}`,
-		]);
-		expect(check(base, head, "registry-approved")).toEqual([]);
+		put("pnpm-workspace.yaml", "packages:\n  - apps/*\n");
+		expect(check(base, commit())).toEqual([]);
 	});
 
-	it("does not waive a raised count with the label", () => {
+	it("fails a raised count", () => {
 		const base = commit();
 		put("registry.ratchet.tsv", rows("packages/a/src/old.ts\tL9\t3"));
 		const head = commit();
-		expect(check(base, head, "registry-approved")).toEqual([
+		expect(check(base, head)).toEqual([
 			`packages/a/src/old.ts L9 rose from 2 to 3 in registry.ratchet.tsv. ${inCode}`,
 		]);
 	});
 
-	it("passes a raised test-file T row and cast, label or not", () => {
+	it("passes a raised test-file T row and cast", () => {
 		const base = commit();
 		put(
 			"registry.ratchet.tsv",
@@ -344,26 +338,16 @@ describe("the guard's label check", { timeout: 30_000 }, () => {
 		);
 		const head = commit();
 		expect(check(base, head)).toEqual([]);
-		expect(check(base, head, "registry-approved")).toEqual([]);
 	});
 
-	it("asks for the label when a protected path is renamed away", () => {
-		const base = commit();
-		run("mv", "registry.lint.json", "other.json");
-		const head = commit();
-		expect(check(base, head)).toEqual([
-			`registry.lint.json is a registry guard path. ${fix}`,
-		]);
-	});
-
-	it("carries a renamed file's rows, so a pure move needs no label", () => {
+	it("carries a renamed file's rows, so a pure move passes", () => {
 		const base = commit();
 		run("mv", "packages/a/src/old.ts", "packages/a/src/new.ts");
 		put("registry.ratchet.tsv", rows("packages/a/src/new.ts\tL9\t2"));
 		expect(check(base, commit())).toEqual([]);
 	});
 
-	it("fails a moved file that gains a hit in the code, not by the label", () => {
+	it("fails a moved file that gains a hit in the code", () => {
 		const base = commit();
 		run("mv", "packages/a/src/old.ts", "packages/a/src/new.ts");
 		put("registry.ratchet.tsv", rows("packages/a/src/new.ts\tL9\t3"));
@@ -372,27 +356,11 @@ describe("the guard's label check", { timeout: 30_000 }, () => {
 		]);
 	});
 
-	it("fails a ratchet renamed away with the undo fix, not by the label", () => {
+	it("fails a ratchet renamed away with the undo fix", () => {
 		const base = commit();
 		run("mv", "registry.ratchet.tsv", "backup.tsv");
 		expect(check(base, commit())).toEqual([
 			`registry.ratchet.tsv was removed. Fix: undo it.`,
-		]);
-	});
-
-	it("asks for the label on a protected path git would quote", () => {
-		workspace();
-		const base = commit();
-		put("guarded/na\u00efve.ts", "export {};\n");
-		const head = commit();
-		const ws = loadWorkspace(join(root, "registry.workspace.json"));
-		const guard = {
-			ratchet: "registry.ratchet.tsv",
-			lint: "registry.lint.json",
-			protected: ["guarded/"],
-		};
-		expect(guardLabelCheck({ ...ws, guard }, base, head, "")).toEqual([
-			`guarded/na\u00efve.ts is a registry guard path. ${fix}`,
 		]);
 	});
 
@@ -421,22 +389,11 @@ describe("the guard's label check", { timeout: 30_000 }, () => {
 			const link = join(links, "repo");
 			symlinkSync(root, link, "junction");
 			const ws = loadWorkspace(join(link, "registry.workspace.json"));
-			expect(guardLabelCheck(ws, base, head, "")).toEqual([
+			expect(guardGrowthCheck(ws, base, head)).toEqual([
 				`packages/a/src/new.ts L9 rose from 2 to 3 in registry.ratchet.tsv. ${inCode}`,
 			]);
 		} finally {
 			rmSync(links, { recursive: true, force: true });
 		}
-	});
-
-	it("asks for the label when the scanned package list changes, not for another edit to the file", () => {
-		const base = commit();
-		put("pnpm-workspace.yaml", "packages:\n  - packages/*\ncatalog:\n  zod: ^4\n");
-		const catalog = commit();
-		expect(check(base, catalog)).toEqual([]);
-		put("pnpm-workspace.yaml", "packages:\n  - apps/*\n");
-		expect(check(base, commit())).toEqual([
-			`pnpm-workspace.yaml changes the packages the guard scans. ${fix}`,
-		]);
 	});
 });

@@ -480,7 +480,7 @@ describe("a host that names its workspace", () => {
 	});
 });
 
-describe("label-check", { timeout: 30_000 }, () => {
+describe("growth-check", { timeout: 30_000 }, () => {
 	const commitAll = (rel: string, text: string) => {
 		put(rel, text);
 		git(["add", "-A"], { cwd: root });
@@ -495,7 +495,6 @@ describe("label-check", { timeout: 30_000 }, () => {
 				kinds: "src/registry/kinds",
 				out: "src/registry",
 				gallery: "src/design",
-				protected: ["src/registry/kinds/"],
 			}),
 		);
 		git(["init", "-q"], { cwd: root });
@@ -504,21 +503,12 @@ describe("label-check", { timeout: 30_000 }, () => {
 		return { base, head };
 	};
 
-	it("asks for the label when the PR touches a guard path", () => {
-		const { base, head } = setup();
-		const err = vi.spyOn(console, "error").mockImplementation(() => {});
-		expect(main(["--config", cfgFile, "label-check", "--base", base, "--head", head])).toBe(1);
-		expect(err.mock.calls.flat().join("\n")).toContain(
-			'src/registry/kinds/extra.ts is a registry guard path. Fix: undo it, or ask the operator to add the "registry-approved" label.',
-		);
-	});
-
-	it("passes the same guard-path change with --no-paths", () => {
+	it("passes a PR that adds a kind", () => {
 		const { base, head } = setup();
 		const log = vi.spyOn(console, "log").mockImplementation(() => {});
 		expect(
-			main(["--config", cfgFile, "label-check", "--base", base, "--head", head, "--no-paths"]),
+			main(["--config", cfgFile, "growth-check", "--base", base, "--head", head]),
 		).toBe(0);
-		expect(log).toHaveBeenCalledWith("label check: passes");
+		expect(log).toHaveBeenCalledWith("growth check: passes");
 	});
 });

@@ -17,7 +17,7 @@ export interface LedgerRow {
 }
 
 export const LEDGER_HEADER =
-	"# column\tvalue\towner\twhere. Append-only: run `pnpm registry gen --write-ledger`; removing or reassigning a row needs the registry label.\n";
+	"# column\tvalue\towner\twhere. Append-only: run `pnpm registry gen --write-ledger`; never remove or reassign a row.\n";
 
 const keyOf = (r: Pick<LedgerRow, "column" | "value" | "where">) =>
 	`${r.column}\t${r.value}\t${r.where ?? ""}`;
@@ -132,7 +132,7 @@ export function appendLedger(
 	return add.length ? `${base.replace(/\n*$/, "\n")}${add.join("\n")}\n` : base;
 }
 
-/** Base to head: a removed row or a changed owner is what the label must approve. */
+/** Base to head: a removed row or a changed owner, which saved data would lose. */
 export function ledgerDiff(baseText: string, headText: string): string[] {
 	const head = new Map(parseLedger(headText).rows.map((r) => [keyOf(r), r]));
 	return parseLedger(baseText).rows.flatMap((r) => {

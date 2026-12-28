@@ -2,10 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import { posix } from "node:path";
-import { labelProblems } from "../../../../packages/wire/src/registry/label.ts";
+import { growthProblems } from "../../../../packages/wire/src/registry/growth.ts";
 import { ledgerDiff } from "../ledger.ts";
 import { repoPaths, git as runGit } from "./git.ts";
-import { PACKAGES_FILE, packageGlobs } from "./guard.ts";
 import type { Config } from "./index.ts";
 import type { Workspace } from "./workspace.ts";
 
@@ -16,23 +15,10 @@ const git = (cwd: string, args: string[]) =>
 		stdio: ["ignore", "pipe", "ignore"],
 	});
 
-export type LabelHost = Pick<
+export type GrowthHost = Pick<
 	Config,
-	| "root"
-	| "ratchet"
-	| "protected"
-	| "label"
-	| "budgets"
-	| "ledger"
-	| "owed"
-	| "movedFrom"
+	"root" | "ratchet" | "budgets" | "ledger" | "owed" | "movedFrom"
 >;
-
-const labelList = (labels: string) =>
-	labels
-		.split(",")
-		.map((l) => l.trim())
-		.filter(Boolean);
 
 /** The files `range` (from, to) renames, old to new, as paths under `prefix` (a host's repo-relative root). */
 function renames(
@@ -60,14 +46,13 @@ function renames(
 	return out;
 }
 
-/** Diffs `base...head` and the ratchet at both ends, without checking the head out, then asks whether the PR needs the label. */
-export function labelCheck(
-	cfg: LabelHost,
+/** Diffs `base...head` and the ratchet at both ends, without checking the head out, then names what the PR grew. */
+export function growthCheck(
+	cfg: GrowthHost,
 	base: string,
 	head: string,
-	labels: string,
 ): string[] {
-	if (!base) return ["label-check needs --base <sha>"];
+	if (!base) return ["growth-check needs --base <sha>"];
 	const { prefix } = repoPaths(cfg.root);
 	// A host may keep no ratchet; reading "" would `git show` the host's own folder.
 	const ratchet = cfg.ratchet ? posix.join(prefix, cfg.ratchet) : "";
@@ -87,38 +72,20 @@ export function labelCheck(
 		const old = posix.join(cfg.movedFrom, path.slice(prefix.length + 1));
 		return showAt(head, old) ? "" : showAt(from, old);
 	};
-	const named = labelList(labels);
-	const label = cfg.label ?? "registry-approved";
 	const ledgerFile = cfg.ledger ? posix.join(prefix, cfg.ledger.file) : "";
-	const ledger =
-		ledgerFile && !named.includes(label)
-			? ledgerDiff(showFrom(ledgerFile), showAt(head, ledgerFile)).map(
-					(p) =>
-						`${p}. Fix: undo it, or ask the operator to add the "${label}" label.`,
-				)
-			: [];
+	const ledger = ledgerFile
+		? ledgerDiff(showFrom(ledgerFile), showAt(head, ledgerFile)).map(
+				(p) =>
+					`${p}. Fix: undo it; saved data still holds the id, so rename through \`aliases\`.`,
+			)
+		: [];
 	return [
 		...ledger,
-		...labelProblems({
-			// Without rename detection, a protected path renamed away is listed too.
-			// `-z`: a quoted non-ASCII path would match no protected prefix.
-			changed: git(cfg.root, [
-				"diff",
-				"--name-only",
-				"--no-renames",
-				"-z",
-				from,
-				head,
-			])
-				.split("\0")
-				.filter(Boolean),
-			protectedPaths: cfg.protected ?? [],
+		...growthProblems({
 			ratchet,
 			baseTsv: ratchet ? showFrom(ratchet) : "",
 			headTsv: ratchet ? showAt(head, ratchet) : "",
-			labels: named,
 			renames: renames(cfg.root, [from, head], prefix),
-			label,
 			...(cfg.owed
 				? {
 						owed: {
@@ -138,7 +105,7 @@ export function labelCheck(
 }
 
 /** Two hosts naming one old folder would each count its rows: a split, refused. */
-export function sharedOrigins(hosts: readonly LabelHost[]): string[] {
+export function sharedOrigins(hosts: readonly GrowthHost[]): string[] {
 	const from = hosts.flatMap((h) => h.movedFrom ?? []);
 	return [...new Set(from.filter((f, i) => from.indexOf(f) !== i))].map(
 		(f) =>
@@ -146,41 +113,13 @@ export function sharedOrigins(hosts: readonly LabelHost[]): string[] {
 	);
 }
 
-/** The workspace guard's label check: its ratchet and protected paths, and the package list it scans. */
-export function guardLabelCheck(
+/** The workspace guard's growth check: its ratchet. */
+export function guardGrowthCheck(
 	ws: Workspace,
 	base: string,
 	head: string,
-	labels: string,
 ): string[] {
-	const guard = ws.guard;
-	if (!guard) return [];
-	const label = guard.label ?? "registry-approved";
-	const out = labelCheck(
-		{
-			root: ws.root,
-			ratchet: guard.ratchet,
-			protected: guard.protected,
-			label,
-		},
-		base,
-		head,
-		labels,
-	);
-	if (!base || labelList(labels).includes(label)) return out;
-	const globs = (ref: string) => {
-		try {
-			return JSON.stringify(
-				packageGlobs(git(ws.root, ["show", `${ref}:./${PACKAGES_FILE}`])),
-			);
-		} catch {
-			return "";
-		}
-	};
-	const from = git(ws.root, ["merge-base", base, head]).trim();
-	if (globs(from) !== globs(head))
-		out.push(
-			`${PACKAGES_FILE} changes the packages the guard scans. Fix: undo it, or ask the operator to add the "${label}" label.`,
-		);
-	return out;
+	return ws.guard
+		? growthCheck({ root: ws.root, ratchet: ws.guard.ratchet }, base, head)
+		: [];
 }

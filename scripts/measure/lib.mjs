@@ -51,7 +51,7 @@ export function record(group, rule, n, argv = process.argv) {
 	if (n > 0) rows.set(key, n);
 	else rows.delete(key);
 	const head =
-		"# file\trule\tcount (only lowered; a raise needs the operator's label)";
+		"# file\trule\tcount (only lowered; a rise is fixed in the code)";
 	const body = [...rows].map(([k, v]) => `${k}\t${v}`).sort();
 	writeFileSync(TSV, `${[head, ...body].join("\n")}\n`);
 	return true;

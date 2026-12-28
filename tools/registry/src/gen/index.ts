@@ -57,10 +57,7 @@ export interface Config {
 	readonly ratchetDirs?: readonly string[];
 	/** A Biome config dir for a second lint pass over files the main config excludes (test files). */
 	readonly testLint?: string;
-	/** Repo-relative path prefixes a PR changes only with the operator's `label`. */
-	readonly protected?: readonly string[];
-	readonly label?: string;
-	/** Repo-relative JSON budgets that ratchet: a number may fall freely, only the label raises one. */
+	/** Repo-relative JSON budgets that ratchet: a number may only fall. */
 	readonly budgets?: readonly string[];
 	/** The repo-relative folder this host moved from: a data file the base lacks is read from there. */
 	readonly movedFrom?: string;

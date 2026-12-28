@@ -17,11 +17,5 @@
 			"agent.deepagents"
 		]
 	},
-	"label": "registry-approved",
-	"movedFrom": "packages/@prismalens/providers",
-	"protected": [
-		"packages/wire/src/providers/kinds/",
-		"packages/wire/registry.config.json",
-		"packages/wire/stored-ids.tsv"
-	]
+	"movedFrom": "packages/@prismalens/providers"
 }

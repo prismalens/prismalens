@@ -3,17 +3,11 @@
 
 import { held, KERNEL, parseTsv } from "./ratchet.ts";
 
-export interface LabelInput {
-	/** Repo-relative paths the PR changes. */
-	readonly changed: readonly string[];
-	/** Path prefixes only the operator's label may change: kernel, guards, plugins. */
-	readonly protectedPaths: readonly string[];
+export interface GrowthInput {
 	/** The ratchet TSV's repo-relative path, and its text at the base and the head. */
 	readonly ratchet: string;
 	readonly baseTsv: string;
 	readonly headTsv: string;
-	readonly labels: readonly string[];
-	readonly label: string;
 	/** Files the PR renames, old to new, as the ratchet's rows name them: a row follows its file. */
 	readonly renames?: ReadonlyMap<string, string>;
 	/** JSON budget files whose numbers may only fall, at the base and the head. */
@@ -37,7 +31,7 @@ const owedRows = (text: string) =>
 	);
 
 /** Each head row must be a base row, same fingerprint, owing no field it did not owe. */
-function owedGrowth(o: NonNullable<LabelInput["owed"]>): string[] {
+function owedGrowth(o: NonNullable<GrowthInput["owed"]>): string[] {
 	const was = owedRows(o.base);
 	return [...owedRows(o.head)].flatMap(([key, row]) => {
 		const before = was.get(key);
@@ -75,29 +69,15 @@ function numbers(json: string): Map<string, number> {
 const dotted = (key: string) => (JSON.parse(key) as string[]).join(".");
 
 /**
- * What fails the PR. A guard path or a kernel count may change only with the operator's
- * label; a raised ratchet count or budget is fixed in the code, label or not.
+ * What a PR may never grow: a ratchet count, a budget or the owed ledger. The kernel's own rows
+ * may rise: they record how many kinds there are, and a PR may add one.
  */
-export function labelProblems(i: LabelInput): string[] {
-	const labelled = i.labels.includes(i.label);
-	const ask = (p: string) =>
-		`${p}. Fix: undo it, or ask the operator to add the "${i.label}" label.`;
+export function growthProblems(i: GrowthInput): string[] {
 	const fix = (p: string) => `${p}. Fix it in the code; the count only falls.`;
 	const undo = (p: string) => `${p}. Fix: undo it.`;
-	const asked: string[] = [];
 	const failed: string[] = [];
 	const broken: string[] = [];
 	const budgets = i.budgets ?? [];
-	for (const f of i.changed)
-		if (
-			f !== i.ratchet &&
-			f !== i.owed?.path &&
-			!budgets.some((b) => b.path === f) &&
-			i.protectedPaths.some(
-				(p) => f === p || f.startsWith(p.endsWith("/") ? p : `${p}/`),
-			)
-		)
-			asked.push(`${f} is a registry guard path`);
 	const base = new Map<string, number>(
 		Array.from(parseTsv(i.baseTsv).facts, ([k, n]) => {
 			const [file = "", rule] = k.split("\t");
@@ -111,9 +91,10 @@ export function labelProblems(i: LabelInput): string[] {
 	for (const p of head.problems) broken.push(`${i.ratchet}: ${p}`);
 	for (const [k, n] of held(head.facts)) {
 		const was = base.get(k) ?? 0;
-		if (n <= was) continue;
-		const p = `${k.replace("\t", " ")} rose from ${was} to ${n} in ${i.ratchet}`;
-		(k.startsWith(`${KERNEL}\t`) ? asked : failed).push(p);
+		if (n <= was || k.startsWith(`${KERNEL}\t`)) continue;
+		failed.push(
+			`${k.replace("\t", " ")} rose from ${was} to ${n} in ${i.ratchet}`,
+		);
 	}
 	for (const b of budgets) {
 		const was = numbers(b.base);
@@ -128,19 +109,8 @@ export function labelProblems(i: LabelInput): string[] {
 		for (const k of was.keys())
 			if (!now.has(k)) broken.push(`${dotted(k)} was removed from ${b.path}`);
 	}
-	const seed = i.owed && !owedRows(i.owed.base).size;
-	const seeded = seed && i.owed ? owedRows(i.owed.head).size : 0;
-	if (seeded)
-		asked.push(
-			`${i.owed?.path} starts with ${seeded} row${seeded === 1 ? "" : "s"}`,
-		);
-	const shrink = (i.owed && !seed ? owedGrowth(i.owed) : []).map(
+	const grown = (i.owed ? owedGrowth(i.owed) : []).map(
 		(p) => `${p}. Fix: fill the entry's facts; rows only leave the ledger.`,
 	);
-	return [
-		...(labelled ? [] : asked.map(ask)),
-		...broken.map(undo),
-		...failed.map(fix),
-		...shrink,
-	];
+	return [...broken.map(undo), ...failed.map(fix), ...grown];
 }

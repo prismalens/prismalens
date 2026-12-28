@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { git } from "./git.ts";
 import type { Config } from "./index.ts";
-import { labelCheck, sharedOrigins } from "./label-run.ts";
+import { growthCheck, sharedOrigins } from "./growth-run.ts";
 
 let repo = "";
 const run = (...args: string[]) => git(args, { cwd: repo }).trim();
@@ -20,47 +20,40 @@ const commit = (rel: string, text: string) => {
 };
 
 beforeEach(() => {
-	repo = mkdtempSync(join(tmpdir(), "registry-label-"));
+	repo = mkdtempSync(join(tmpdir(), "registry-growth-"));
 	run("init", "-q");
 });
 afterEach(() => rmSync(repo, { recursive: true, force: true }));
 
-/** A host like the providers package: protected paths and no ratchet. */
+/** A host like the providers package: no ratchet. */
 const host = (): Config => ({
 	root: join(repo, "pkg"),
 	src: "src",
 	kinds: "src/kinds",
 	out: "src",
-	protected: ["pkg/src/kinds/"],
 });
 
-describe("label-check", () => {
-	it("passes a host with no ratchet when the PR touches nothing protected", () => {
-		const base = commit("pkg/README.md", "one\n");
-		const head = commit("pkg/src/a.ts", "export {};\n");
-		const cfg = host();
-		expect(labelCheck(cfg, base, head, "")).toEqual([]);
-	});
-
-	it("still asks for the label when such a host's PR touches a protected path", () => {
+// Each case spawns git a dozen times, which passes 5 s on a loaded Windows machine.
+describe("growth-check", { timeout: 30_000 }, () => {
+	it("passes a host with no ratchet, whatever registry file the PR changes", () => {
 		const base = commit("pkg/README.md", "one\n");
 		const head = commit("pkg/src/kinds/k.ts", "export {};\n");
-		const cfg = host();
-		expect(labelCheck(cfg, base, head, "")).toEqual([
-			'pkg/src/kinds/k.ts is a registry guard path. Fix: undo it, or ask the operator to add the "registry-approved" label.',
+		expect(growthCheck(host(), base, head)).toEqual([]);
+	});
+
+	it("fails a stored id's row removed or given to another entry, and passes a new one", () => {
+		const cfg: Config = {
+			...host(),
+			ledger: { file: "ids.tsv", kind: "k", field: "stored" },
+		};
+		const base = commit("pkg/ids.tsv", "col\tone\tk.a\t\ncol\ttwo\tk.b\t\n");
+		const added = commit("pkg/ids.tsv", "col\tone\tk.a\t\ncol\ttwo\tk.b\t\ncol\tthree\tk.c\t\n");
+		expect(growthCheck(cfg, base, added)).toEqual([]);
+		const head = commit("pkg/ids.tsv", "col\ttwo\tk.c\t\n");
+		expect(growthCheck(cfg, base, head)).toEqual([
+			"ledger row col=one (k.a) was removed. Fix: undo it; saved data still holds the id, so rename through `aliases`.",
+			"ledger row col=two moved from k.b to k.c. Fix: undo it; saved data still holds the id, so rename through `aliases`.",
 		]);
-	});
-
-	it("waives a protected path with the label and says nothing else", () => {
-		const base = commit("pkg/README.md", "one\n");
-		const head = commit("pkg/src/kinds/k.ts", "export {};\n");
-		expect(labelCheck(host(), base, head, "registry-approved")).toEqual([]);
-	});
-
-	it("takes the label from a comma list beside others", () => {
-		const base = commit("pkg/README.md", "one\n");
-		const head = commit("pkg/src/kinds/k.ts", "export {};\n");
-		expect(labelCheck(host(), base, head, "bug, registry-approved")).toEqual([]);
 	});
 
 	describe("a host with a ratchet and a budget file", () => {
@@ -71,7 +64,7 @@ describe("label-check", () => {
 		});
 		const rows = (...r: string[]) => `# header\n${r.join("\n")}\n`;
 
-		it("fails a raised ratchet count and a raised budget in the code even with the label", () => {
+		it("fails a raised ratchet count and a raised budget in the code", () => {
 			commit("pkg/registry.ratchet.tsv", rows("a.ts\tL3\t2"));
 			commit("pkg/budget.json", JSON.stringify({ bytes: 100 }));
 			const base = run("rev-parse", "HEAD");
@@ -82,23 +75,22 @@ describe("label-check", () => {
 				"a.ts L3 rose from 2 to 3 in pkg/registry.ratchet.tsv. Fix it in the code; the count only falls.",
 				"bytes rose from 100 to 101 in pkg/budget.json. Fix it in the code; the count only falls.",
 			];
-			expect(labelCheck(cfg, base, head, "")).toEqual(expected);
-			expect(labelCheck(cfg, base, head, "registry-approved")).toEqual(expected);
+			expect(growthCheck(cfg, base, head)).toEqual(expected);
 		});
 
-		it("passes a test file's raised T row with no label", () => {
+		it("passes a test file's raised T row", () => {
 			commit("pkg/registry.ratchet.tsv", rows("a.ts\tL3\t2"));
 			const base = run("rev-parse", "HEAD");
 			const head = commit(
 				"pkg/registry.ratchet.tsv",
 				rows("a.ts\tL3\t2", "src/a.test.ts\tT2\t7"),
 			);
-			expect(labelCheck(hostWith(), base, head, "")).toEqual([]);
+			expect(growthCheck(hostWith(), base, head)).toEqual([]);
 		});
 	});
 });
 
-describe("label-check on a moved host", () => {
+describe("growth-check on a moved host", { timeout: 30_000 }, () => {
 	const TSV = "a.ts\tL3\t2\nb.ts\tas-never\t1\n";
 	const moved = (movedFrom?: string): Config => ({
 		root: join(repo, "new"),
@@ -128,13 +120,13 @@ describe("label-check on a moved host", () => {
 	it("compares each row and budget of a moved file with its old path", () => {
 		const base = seed();
 		const head = move(TSV, '{ "bytes": 10 }\n');
-		expect(labelCheck(moved("old"), base, head, "")).toEqual([]);
+		expect(growthCheck(moved("old"), base, head)).toEqual([]);
 	});
 
 	it("fails a raised count, a new row and a raised budget inside a moved file", () => {
 		const base = seed();
 		const head = move("a.ts\tL3\t3\nb.ts\tas-never\t1\nc.ts\tL5\t1\n", '{ "bytes": 11 }\n');
-		expect(labelCheck(moved("old"), base, head, "registry-approved")).toEqual([
+		expect(growthCheck(moved("old"), base, head)).toEqual([
 			fix("a.ts L3 rose from 2 to 3 in new/r.tsv"),
 			fix("c.ts L5 rose from 0 to 1 in new/r.tsv"),
 			fix("bytes rose from 10 to 11 in new/b.json"),
@@ -147,7 +139,7 @@ describe("label-check on a moved host", () => {
 	])("counts every row as new when the host %s", (_, from) => {
 		const base = seed();
 		const head = move(TSV, '{ "bytes": 10 }\n');
-		expect(labelCheck(moved(from), base, head, "")).toEqual([
+		expect(growthCheck(moved(from), base, head)).toEqual([
 			"bytes is a new budget in new/b.json. Fix: undo it.",
 			fix("a.ts L3 rose from 0 to 2 in new/r.tsv"),
 			fix("b.ts as-never rose from 0 to 1 in new/r.tsv"),
@@ -158,7 +150,7 @@ describe("label-check on a moved host", () => {
 		const base = seed();
 		commit("new/r.tsv", TSV);
 		const head = commit("new/b.json", '{ "bytes": 10 }\n');
-		expect(labelCheck(moved("old"), base, head, "")).toEqual([
+		expect(growthCheck(moved("old"), base, head)).toEqual([
 			"bytes is a new budget in new/b.json. Fix: undo it.",
 			fix("a.ts L3 rose from 0 to 2 in new/r.tsv"),
 			fix("b.ts as-never rose from 0 to 1 in new/r.tsv"),
@@ -170,7 +162,7 @@ describe("label-check on a moved host", () => {
 		const base = commit("other/r.tsv", "z.ts\tL3\t4\n");
 		run("rm", "-q", "other/r.tsv");
 		const head = move(`${TSV}z.ts\tL3\t4\n`, '{ "bytes": 10 }\n');
-		expect(labelCheck(moved("old"), base, head, "")).toEqual([
+		expect(growthCheck(moved("old"), base, head)).toEqual([
 			fix("z.ts L3 rose from 0 to 4 in new/r.tsv"),
 		]);
 	});

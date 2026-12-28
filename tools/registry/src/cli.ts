@@ -18,10 +18,14 @@ import {
 	where,
 } from "./gen/commands.ts";
 import { repoPaths } from "./gen/git.ts";
+import {
+	growthCheck,
+	guardGrowthCheck,
+	sharedOrigins,
+} from "./gen/growth-run.ts";
 import { ratchetGuard } from "./gen/guard.ts";
 import { type Config, generate, loadConfig } from "./gen/index.ts";
 import { inspect, inspectText } from "./gen/inspect.ts";
-import { guardLabelCheck, labelCheck, sharedOrigins } from "./gen/label-run.ts";
 import { ratchet } from "./gen/ratchet-run.ts";
 import { generateWorkspace, workspaceOf } from "./gen/workspace.ts";
 import { profileConditions, profileSeeds } from "./ui/quality.ts";
@@ -50,7 +54,9 @@ export const USAGE = `usage: registry [--config <file>] <command>
                                 check, or write, the lint and suppression counts of every host that
                                 keeps them and of the workspace guard, or only this config's;
                                 --report reads a Biome JSON report instead of running Biome again
-  label-check --base <sha> [--head <sha>] [--no-paths]   what fails the PR, and what the operator's label waives (PR_LABELS=a,b); --no-paths skips the guard-path ask
+  growth-check --base <sha> [--head <sha>]
+                                fail a PR that raises a ratchet count or a budget, adds to the owed
+                                ledger, or removes or reassigns a stored id
   render bar [--apply]          print #1101's category, walk and condition tables and each category's
                                 numbered bar items (barItem); --apply writes them into the bar issue's
                                 <!-- registry:... --> blocks
@@ -361,30 +367,16 @@ export function main(argv: string[]): number {
 		if (!code) console.log(write ? "ratchet: written" : "ratchet: holds");
 		return code;
 	}
-	if (cmd === "label-check") {
+	if (cmd === "growth-check") {
 		const base = opt(rest, "--base") ?? "";
 		const head = opt(rest, "--head") ?? "HEAD";
 		const ws = workspaceOf(cfg);
-		const labels = process.env.PR_LABELS ?? "";
-		// CI drops the guard-path ask: the label is owed for ledger rows, not for touching a path (docs/contributing/registry.md).
-		const paths = !rest.includes("--no-paths");
-		const open = <T extends { protected?: readonly string[] }>(c: T): T =>
-			paths ? c : { ...c, protected: [] };
 		const code = fail([
 			...sharedOrigins(ws?.hosts ?? [cfg]),
-			...(ws?.hosts ?? [cfg]).flatMap((h) =>
-				labelCheck(open(h), base, head, labels),
-			),
-			...(ws
-				? guardLabelCheck(
-						ws.guard ? { ...ws, guard: open(ws.guard) } : ws,
-						base,
-						head,
-						labels,
-					)
-				: []),
+			...(ws?.hosts ?? [cfg]).flatMap((h) => growthCheck(h, base, head)),
+			...(ws ? guardGrowthCheck(ws, base, head) : []),
 		]);
-		if (!code) console.log("label check: passes");
+		if (!code) console.log("growth check: passes");
 		return code;
 	}
 	return fail([USAGE]);

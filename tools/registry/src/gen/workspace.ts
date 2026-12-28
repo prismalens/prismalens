@@ -20,8 +20,6 @@ export interface Guard {
 	/** The Biome config whose registry plugins run over every package. */
 	readonly lint: string;
 	readonly forbid?: readonly Forbid[];
-	readonly protected?: readonly string[];
-	readonly label?: string;
 }
 
 /** `registry.workspace.json`: every host the CLI reads, and the checks that span them. Paths are repo-relative. */

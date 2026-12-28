@@ -33,7 +33,7 @@ A guard is `guard(name, fix, check)` in its kind's file. `check` gets the manife
 
 ## Stored ids
 
-A stored id is declared on its entry as `stored: [{ column, value, where? }]`. `where` separates members sharing a value, like `git-host-token` rows by host. `stored-ids.tsv` records every shipped claim and is append-only; `pnpm registry gen --write-ledger` appends rows. A package's `registry:gen` passes `--own-host`: it writes its own files and checks every host. Removing or reassigning a row needs the `registry-approved` label; rename through `aliases`; `ledger.retired` keeps a removed entry's rows reserved.
+A stored id is declared on its entry as `stored: [{ column, value, where? }]`. `where` separates members sharing a value, like `git-host-token` rows by host. `stored-ids.tsv` records every shipped claim and is append-only; `pnpm registry gen --write-ledger` appends rows. A package's `registry:gen` passes `--own-host`: it writes its own files and checks every host. Never remove or reassign a row; rename through `aliases`; `ledger.retired` keeps a removed entry's rows reserved.
 
 ## Boundaries
 

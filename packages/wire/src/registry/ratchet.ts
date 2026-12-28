@@ -99,7 +99,7 @@ export function countText(
 /** The kernel's own size, counted from the manifest: each kind or closed set adds guards, lint and generated code (#1101). */
 export const KERNEL = "kernel";
 export const KERNEL_FIX =
-	"The registry kernel grows only with the operator's approval: undo the new one (reuse an existing kind, object kind or closed set, or a plain union), or ask the operator";
+	"Reuse an existing kind, object kind or closed set, or a plain union; if none fits, record the new one with `pnpm registry ratchet --write`";
 
 export function kernelFacts(
 	manifest: {

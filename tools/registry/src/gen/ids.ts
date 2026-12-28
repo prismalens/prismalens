@@ -11,7 +11,7 @@ export type FamilyIds = ReadonlyMap<string, readonly string[]>;
 
 /**
  * The ids every rule with `ids` counts, read from the workspace's id host, so a newly
- * registered member is covered with no rule edit. Only a scan calls this: label-check never loads the host.
+ * registered member is covered with no rule edit. Only a scan calls this: growth-check never loads the host.
  */
 export function familyIds(
 	ws: Workspace | undefined,
