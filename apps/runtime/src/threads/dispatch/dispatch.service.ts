@@ -188,6 +188,7 @@ import {
 	type JobFields,
 	PrismaJobStore,
 	rootOf,
+	rootsNow,
 	SCHEDULED_KIND,
 	STILL_FINISHING,
 	turnIdOf,
@@ -3087,11 +3088,7 @@ export class DispatchService {
 
 	/** The message a Stop of this thread means now; null before its first job. */
 	async rootNow(id: string): Promise<string | null> {
-		const job = await this.prisma.job.findUnique({
-			where: { threadId: id },
-			select: { payload: true, root: true },
-		});
-		return job && rootOf(job, id);
+		return (await rootsNow(this.prisma, [id])).get(id) ?? null;
 	}
 
 	/** Whether the thread's job is still the one of that turn. */

@@ -3,6 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 import * as clock from "../../host/clock.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 
 /**
  * JobStore — the durable claim record behind the in-process dispatch loop
@@ -430,6 +431,19 @@ export function rootOf(
 	return job
 		? (job.root ?? opensWithOf(job.payload) ?? turnIdOf(job.payload, id))
 		: "none";
+}
+
+/** {@link rootOf} for each of these threads that has a job. */
+export async function rootsNow(
+	prisma: Pick<PrismaService, "job">,
+	ids: string[],
+): Promise<Map<string, string>> {
+	if (!ids.length) return new Map();
+	const jobs = await prisma.job.findMany({
+		where: { threadId: { in: ids } },
+		select: { threadId: true, payload: true, root: true },
+	});
+	return new Map(jobs.map((j) => [j.threadId, rootOf(j, j.threadId)]));
 }
 
 /** The queued message a job was started for; null when it starts one itself. */

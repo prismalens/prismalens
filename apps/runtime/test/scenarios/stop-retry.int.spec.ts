@@ -8,7 +8,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { CanonicalEvent } from "@prismalens/wire";
+import type { CanonicalEvent, ThreadLinks } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { fakeEffects, releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
@@ -332,6 +332,30 @@ describe("The Stop button names the message it was shown for", () => {
 		await over(id, "cancelled");
 		expect(prompts(key)).toHaveLength(2);
 		expect(jsonl<{ sessionId: string }>("cancels.jsonl").map((c) => c.sessionId)).toContain(prompts(key)[1]?.sessionId);
+	});
+
+	it("Given a thread it was started from, When its next message starts and when it ends, Then that thread's links name the same message, then none", async () => {
+		const key = word();
+		const next = word();
+		const id = await start("stop-retry-next", key);
+		const parent = await thread("Parent");
+		await set(id, { parentId: parent });
+		const linked = async () =>
+			(await pl.api<ThreadLinks>(`${threadPath(parent)}/links`)).started.map((c) => [c.id, c.rootRequestId]);
+		await prompted(key, 2);
+		const first = await shown(id);
+		expect(await linked()).toEqual([[id, first]]);
+
+		await queue(id, `Then the next ${next}`);
+		release(key);
+		await prompted(next, 1);
+		const { root } = await job(id);
+		expect(root).not.toBe(first);
+		expect(await linked()).toEqual([[id, root]]);
+
+		release(next);
+		await over(id, "completed");
+		expect(await linked()).toEqual([[id, null]]);
 	});
 
 	it("Given the message ended and nothing runs, When its button is pressed, Then it answers already finished and the thread stays completed", async () => {
