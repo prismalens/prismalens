@@ -35,6 +35,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { spawnSync } from "cross-spawn";
+import { resolveWindowsPowerShell } from "../apps/runtime/src/host/config/utils/windows-powershell.ts";
 import {
 	inventory,
 	makeRealLegacyHome,
@@ -315,7 +316,7 @@ async function releases(tarballDir) {
 function installOld(env) {
 	if (WIN)
 		must(
-			"powershell",
+			resolveWindowsPowerShell(),
 			[
 				"-NoProfile",
 				"-ExecutionPolicy",
@@ -651,7 +652,7 @@ async function customFlow(mirror) {
 	const installEnv = { ...env, PRISMALENS_RELEASE_BASE_URL: mirror.baseUrl };
 	const out = WIN
 		? must(
-				"powershell",
+				resolveWindowsPowerShell(),
 				[
 					"-NoProfile",
 					"-ExecutionPolicy",
