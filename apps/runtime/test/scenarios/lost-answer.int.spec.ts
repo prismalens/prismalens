@@ -244,7 +244,7 @@ describe("a request whose answer was lost to a kill, asked again after the next 
 		const gone = {
 			status: 409,
 			body: {
-				defined: false,
+				defined: true,
 				code: "CONFLICT",
 				status: 409,
 				message: "This message was removed before the agent got it.",

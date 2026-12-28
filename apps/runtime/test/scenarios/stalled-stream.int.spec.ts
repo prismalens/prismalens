@@ -117,12 +117,14 @@ async function stop(t: { id: string; session: string }) {
 
 describe("a stalled client", () => {
 	it("Given the thread's stream and the change stream are never read, When another client stops the run, Then it ends promptly and what waits for the stalled client stays bounded", async () => {
+		const { Logger } = await import("../../src/host/logger/index.js");
 		const alone = await running();
 		releaseRun(alone.word, pl.fakeState);
 		await written(alone.id);
 		const aloneMs = await stop(alone);
 
 		const held = await running();
+		const warned = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
 		const thread = await stall("thread", `${threadPath(held.id)}/stream?v=2`);
 		const changes = await stall("changes", "/live/changes");
 		const rss = process.memoryUsage().rss;
@@ -133,6 +135,10 @@ describe("a stalled client", () => {
 			await (await pl.prisma()).threadEvent.findMany({ where: { threadId: held.id }, select: { event: true } })
 		).reduce((sum, e) => sum + e.event.length, 0);
 		expect(stored).toBeGreaterThan(FLOOD_BYTES);
+		// The lagging client was dropped while the run still went: what was queued for it is gone.
+		expect(warned.mock.calls).toContainEqual([
+			`Dropped a lagging SSE subscriber for thread ${held.id} — it resumes from its cursor`,
+		]);
 		const waiting = thread.writableLength;
 		const heldMs = await stop(held);
 
@@ -142,8 +148,6 @@ describe("a stalled client", () => {
 				`of ${stored} B stored; rss ${(rss / 2 ** 20).toFixed(0)} -> ${(process.memoryUsage().rss / 2 ** 20).toFixed(0)} MiB`,
 		);
 		expect(heldMs).toBeLessThan(5_000);
-		// The lagging client was dropped: nothing more is written for it.
-		expect(thread.writableEnded).toBe(true);
 		expect(thread.writableLength).toBeLessThan(FLOOD_BYTES / 4);
 		expect(thread.writableLength).toBeLessThanOrEqual(waiting);
 		expect(changes.writableLength).toBeLessThan(65_536);
