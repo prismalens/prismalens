@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	cronShape,
 	dueSlots,
@@ -37,6 +37,32 @@ describe("cron shapes (#979, adversary OBJ-008)", () => {
 				anchorAt: new Date(0),
 			}),
 		).toMatch(/15 minutes/);
+	});
+});
+
+describe("calendar validation", () => {
+	const error = (expr: string) =>
+		recurrenceError({ type: "cron", expr, timezone: "UTC" });
+
+	it("gives each refusal its own message", () => {
+		expect(error("0 9 * *")).toBe(
+			"A cron expression has five fields: minute, hour, day of month, month, day of week.",
+		);
+		expect(error("61 9 * * *")).toBe(
+			"Not a cron expression PrismaLens can read: CronPattern: Invalid value for minute: 61",
+		);
+		expect(error("0 9 30 2 *")).toBe("This cron expression never runs.");
+		expect(error("*/14 * * * *")).toBe("Runs must be at least 15 minutes apart.");
+		expect(error("*/15 * * * *")).toBeNull();
+	});
+
+	it("checks the gaps between the next 200 runs from the clock's time", () => {
+		// One minute apart only where 31 Dec meets 1 Jan.
+		const closeAtNewYear = "0,59 0,23 1-31/2 1,3,5,7,10,12 *";
+		vi.setSystemTime(new Date("2026-11-24T12:00:00Z")); // the pair is runs 64 and 65
+		expect(error(closeAtNewYear)).toBe("Runs must be at least 15 minutes apart.");
+		vi.setSystemTime(new Date("2026-01-02T12:00:00Z")); // over 200 runs before the pair
+		expect(error(closeAtNewYear)).toBeNull();
 	});
 });
 
