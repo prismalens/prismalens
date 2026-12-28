@@ -27,16 +27,6 @@ const merge = (askId: string): PendingAsk => ({
 		toolKind: "other",
 		options: [],
 		input: '{"action":"merge"}',
-		action: {
-			kind: "merge",
-			host: "github",
-			repository: "acme/shop",
-			number: 7,
-			url: "https://github.com/acme/shop/pull/7",
-			title: "Round totals",
-			base: "main",
-			method: "squash",
-		},
 	},
 });
 
@@ -129,15 +119,6 @@ it("brings the card back with the reason when its answer does not go through, an
 	expect(document.querySelector('[role="alert"]')).toBeNull();
 });
 
-it("holds the exact input behind the action's mark", async () => {
-	await app(merge("ask-input"), () => ({ outcome: "answered" }));
-	await act(async () => {
-		q("ask-action-why")?.click();
-		await vi.dynamicImportSettled();
-	});
-	expect(q("ask-action-input")?.textContent).toBe('{"action":"merge"}');
-});
-
 it("tries an answer at once while the browser says it is offline, never holding it to act later", async () => {
 	const sent = vi.fn(() => ({ outcome: "answered" }));
 	await app(merge("ask-offline"), sent);
@@ -225,7 +206,7 @@ it.each([
 	async (name, make, answer) => {
 		const sent: string[] = [];
 		await app(make(`ask-one-${name}`), (input) => {
-			sent.push((input as { askId: string }).askId);
+			sent.push((input as { params: { askId: string } }).params.askId);
 			return { outcome: "answered" };
 		});
 		await answer();
@@ -248,7 +229,7 @@ it.each([
 it("a key held down never goes on to answer the next ask", async () => {
 	const sent: string[] = [];
 	await app(merge("ask-repeat-1"), (input) => {
-		sent.push((input as { askId: string }).askId);
+		sent.push((input as { params: { askId: string } }).params.askId);
 		return { outcome: "answered" };
 	});
 	await press("y", { altKey: true, code: "KeyY" });

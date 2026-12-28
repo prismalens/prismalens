@@ -1,11 +1,12 @@
 - heading "Thread list kept to one starter's threads (?by=)" [level=2]
 - region "Threads":
-  - img "Question"
+  - button "Question. Show why"
   - link /Run the suite \d+ times/:
     - /url: /threads/00000000-0000-4000-8000-000000000012
   - time: /[\d,.]+[bkmBKM]+/
   - text: No project
   - img "Claude Code"
+  - button "Run it with the race detector on?"
   - button "Pin"
   - button "Settle" [disabled]
   - button "Thread actions"

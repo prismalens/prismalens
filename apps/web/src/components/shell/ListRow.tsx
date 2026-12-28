@@ -21,6 +21,7 @@ import { fact } from "@/components/kit/fact";
 import { StartedByMark } from "@/components/kit/MarkBadges";
 import { relTime } from "@/components/kit/rel-time";
 import { statusWord } from "@/components/kit/Status";
+import { Text } from "@/components/kit/Text";
 import { Hint } from "@/components/shared/Hint";
 import { MARK_SIZE } from "@/components/shared/mark-size";
 import { Problem } from "@/components/shared/State";
@@ -514,18 +515,31 @@ function ListRowView({
 							dir="auto"
 							tabIndex={-1}
 							onClick={pressCard}
-							className="relative z-10 ml-[22px] w-fit max-w-[calc(100%-22px)] truncate text-left text-meta text-text-2 hover:text-text-1 touch:min-h-0!"
+							className="relative z-10 ml-[22px] flex w-fit min-w-0 max-w-[calc(100%-22px)] text-left text-meta text-text-2 hover:text-text-1 touch:min-h-0!"
 							data-testid="row-asks"
 						>
-							{asked}
+							{/* The row's card shows it whole. */}
+							<Text
+								overflow="truncate"
+								told
+								className="pointer-coarse:whitespace-nowrap"
+							>
+								{asked}
+							</Text>
 						</button>
 					) : (
 						<span
 							dir="auto"
-							className="truncate pl-[22px] text-meta text-text-2"
+							className="flex min-w-0 pl-[22px] text-meta text-text-2"
 							data-testid="row-asks"
 						>
-							{asked}
+							<Text
+								overflow="truncate"
+								told
+								className="pointer-coarse:whitespace-nowrap"
+							>
+								{asked}
+							</Text>
 						</span>
 					))}
 				{(t.pinnedAt || !rowSettled(t)) && (

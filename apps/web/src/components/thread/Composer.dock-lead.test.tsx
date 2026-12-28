@@ -275,7 +275,9 @@ describe("composer dock lead (#1345)", () => {
 	const release = vi.fn();
 	const answered = () => {
 		release.mockClear();
-		return live({
+		return renderComposer({
+			state: "live",
+			onStop: vi.fn(),
 			dock: (
 				<AskDock
 					asks={[]}
