@@ -147,7 +147,7 @@ const start = Effect.gen(function* () {
 					}`,
 				);
 			}
-			return migration.backupFile;
+			return migration.unprovenBackup;
 		} catch (error) {
 			throw new StartRefused(
 				error instanceof MigrationError

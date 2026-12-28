@@ -444,6 +444,36 @@ it("a new version that can't read the database it migrated puts the old one back
 	expect(readOutcome(pl.home)).toBeNull();
 });
 
+it("a new version that died after its migration still puts the old database back when it can't read it", async () => {
+	const pl = await homeAt("unreadable-again", shipped);
+	// The start that migrated and was killed before it read anything.
+	const cut = await runMigrations({ databaseFile: pl.databaseFile, migrationsDir: brokenMigrations });
+	expect(cut.applied).toEqual(["29990101000000_broken"]);
+
+	const app = await start(pl.home, "unreadable-again", { PRISMALENS_MIGRATIONS_DIR: brokenMigrations });
+	expect(await app.exited()).toBe(1);
+
+	expect(app.output()).toContain("push_outbox");
+	expect(pl.migrations()).toEqual(all);
+	expect(pl.read("SELECT name FROM sqlite_master WHERE name = 'push_outbox'")).toEqual([{ name: "push_outbox" }]);
+	expect(pl.kept()).toEqual(["proof.before"]);
+});
+
+it("a new version that died after its migration goes on from it, and nothing goes back to the backup later", async () => {
+	const pl = await homeAt("readable-again", oldMigrations);
+	const cut = await runMigrations({ databaseFile: pl.databaseFile, migrationsDir: shipped });
+	expect(cut.unprovenBackup).toBe(cut.backupFile);
+
+	const app = await start(pl.home, "readable-again");
+	await app.serves();
+	await kill(app.child);
+
+	const { status, unprovenBackup } = await runMigrations({ databaseFile: pl.databaseFile, migrationsDir: shipped });
+	expect({ status, unprovenBackup }).toEqual({ status: "up-to-date", unprovenBackup: null });
+	expect(pl.migrations()).toEqual(all);
+	expect(pl.kept()).toEqual(["proof.before"]);
+});
+
 const KEPT = `PrismaLens ${TO} is installed and your data is kept, but it couldn't start. Fix the problem below, then start it again.`;
 const MOVE_SERVICE = "Stop what uses it, or move the service with: pl service install --port <number>";
 
