@@ -57,14 +57,25 @@ describe("ask-lines (#1101 category 8)", () => {
 
 	it.each([
 		["pnpm test\n  --run shop", "pnpm test --run shop"],
-		["@'\nwhile IFS= read -r line; do\n  echo \"$line\"\ndone\n'@", 'echo "$line"'],
-		["#!/bin/bash\nset -e\nROOT=/srv\n\nrm -rf \"$ROOT/build\"", 'rm -rf "$ROOT/build"'],
-		["import json\njson.dump({}, out)", "json.dump({}, out)"],
 		["set -e\nexport A=1", "set -e export A=1"],
-	])("askLine names the first line of a script that does something: %j", (command, line) => {
+	])("askLine puts a command on one line: %j", (command, line) => {
 		expect(
 			askLine(makeAsk({ permission: { command, options: [], toolKind: null } })),
 		).toBe(line);
+	});
+
+	it("askLine gives a PrismaLens tool ask its title, not what it was sent", () => {
+		const input = '{"prompt": "Check the pool"}';
+		expect(
+			askLine(
+				makeAsk({
+					title: "Start a thread",
+					detail: "Check the pool",
+					source: { kind: "tool", tool: "pl_thread_start", requestId: "r1" },
+					permission: { input, options: [], toolKind: "act" },
+				}),
+			),
+		).toBe("Start a thread");
 	});
 
 	it("askSubject gives an MCP tool's whole input, not only the path or command in it", () => {
