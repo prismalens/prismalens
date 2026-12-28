@@ -74,6 +74,14 @@ vi.mock("@/components/settings/GeneralSettings", () => ({
 vi.mock("@/components/settings/PreviewsSettings", () => ({
 	PreviewsSettings: () => <div data-testid="previews-page" />,
 }));
+vi.mock("@/components/apps/ConnectedApps", () => ({
+	ConnectedApps: ({ app }: { app?: string }) => (
+		<div data-testid="apps-page" data-app={String(app)} />
+	),
+}));
+vi.mock("@/lib/api/hooks/use-tool-clients-orpc", () => ({
+	useAppsWaiting: () => 0,
+}));
 vi.mock("@/components/projects/AddProjectFlow", () => ({
 	AddProjectFlow: () => <div data-testid="add-project-dialog" />,
 }));
@@ -214,5 +222,38 @@ describe("the address of Settings, Previews", () => {
 		await page({ tab: "previews" });
 		expect(shown()).toEqual(want);
 		Object.assign(previews, { data: [], status: "success" });
+	});
+});
+
+describe("the address of Settings, Connected apps", () => {
+	it.each([
+		[
+			"opens General while its preview is off",
+			false,
+			"General",
+			"general-page",
+		],
+		["opens it while its preview is on", true, "Connected apps", "apps-page"],
+	])("%s", async (_, on, title, shown) => {
+		Object.assign(previews, { data: [{ id: "connected-apps", on }] });
+		await page({ tab: "apps" });
+		expect(host.querySelector("[data-page]")?.getAttribute("data-page")).toBe(
+			title,
+		);
+		expect(
+			["general-page", "apps-page"].filter((id) =>
+				host.querySelector(`[data-testid="${id}"]`),
+			),
+		).toEqual([shown]);
+		Object.assign(previews, { data: [] });
+	});
+
+	it("hands the page the app its address names", async () => {
+		Object.assign(previews, { data: [{ id: "connected-apps", on: true }] });
+		await page({ tab: "apps", app: "app-1" });
+		expect(
+			host.querySelector('[data-testid="apps-page"]')?.getAttribute("data-app"),
+		).toBe("app-1");
+		Object.assign(previews, { data: [] });
 	});
 });

@@ -187,3 +187,15 @@ describe("Legacy agent links (#911)", () => {
 		).toEqual({ tab: "agent", agent: "codex" });
 	});
 });
+
+describe("the app an address of Connected apps names", () => {
+	it.each([
+		["keeps it", { tab: "apps", app: "app-1" }, "app-1"],
+		["cuts it at 100", { tab: "apps", app: "a".repeat(101) }, "a".repeat(100)],
+		["drops an empty one", { tab: "apps", app: "" }, undefined],
+		["drops one that is no text", { tab: "apps", app: 3 }, undefined],
+		["drops it on another page", { tab: "general", app: "app-1" }, undefined],
+	])("%s", (_, search, app) => {
+		expect(validateSettingsSearch(search).app).toBe(app);
+	});
+});

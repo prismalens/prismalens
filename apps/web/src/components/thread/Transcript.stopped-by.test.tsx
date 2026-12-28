@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { formatClock } from "@/lib/format-time";
 import { deriveTranscript, type TranscriptRun } from "@/lib/thread-events";
 import { renderWithApp } from "@/test/render";
+import { previews } from "@/test/tool-clients";
 import { waitForUi } from "@/test/wait-for-ui";
 import { Transcript } from "./Transcript";
 
@@ -81,7 +82,11 @@ const ended = (seq: number, stoppedBy?: StoppedBy, message?: string) =>
 		...(stoppedBy ? { stoppedBy } : {}),
 	});
 
-async function show(events: CanonicalEvent[], run: Partial<TranscriptRun>) {
+async function show(
+	events: CanonicalEvent[],
+	run: Partial<TranscriptRun>,
+	on = false,
+) {
 	const items = deriveTranscript(events, {
 		run: { id: RUN, status: "cancelled", live: false, ...run },
 	});
@@ -91,6 +96,7 @@ async function show(events: CanonicalEvent[], run: Partial<TranscriptRun>) {
 			agent="Codex"
 			edit={{ block: null, send: () => {} }}
 		/>,
+		{ api: { "previews.list": previews(on) } },
 	);
 	await waitForUi(() => expect(drawn.queryClient.isFetching()).toBe(0));
 	return [
@@ -118,7 +124,12 @@ const timed = { startedAt: STARTED, completedAt: DONE };
 describe("a stopped run's end line", () => {
 	it.each<[string, StoppedBy | undefined, string, string[][]]>([
 		["the user", undefined, "Stopped by you", []],
-		["an app, as plain text", app, "Stopped by Claude Code", []],
+		[
+			"an app, as plain text while the preview is off",
+			app,
+			"Stopped by Claude Code",
+			[],
+		],
 		[
 			"a titled thread",
 			thread,
@@ -146,6 +157,26 @@ describe("a stopped run's end line", () => {
 			`${words} at ${formatClock(DONE)} after 42s.`,
 		);
 		expect(links(row)).toEqual(linked);
+	});
+
+	it("links an app to its page while the preview is on", async () => {
+		const [row] = await show(
+			[ended(1, app)],
+			{ stoppedBy: app, ...timed },
+			true,
+		);
+		expect(row?.textContent).toBe(
+			`Stopped by Claude Code at ${formatClock(DONE)} after 42s.`,
+		);
+		expect(links(row)).toEqual([
+			["transcript-app", "/settings?tab=apps&app=app-1", "Claude Code"],
+		]);
+	});
+
+	it("has no link to a gone app while the preview is on", async () => {
+		const by: StoppedBy = { ...app, gone: true };
+		const [row] = await show([ended(1, by)], { stoppedBy: by, ...timed }, true);
+		expect(links(row)).toEqual([]);
 	});
 
 	// A cancelled run's first stop and a later turn's stop are drawn by separate paths.
