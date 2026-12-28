@@ -60,10 +60,12 @@ const prompts = (key: string) =>
 		.filter((p) => p.text.includes(key) && !p.text.startsWith("You name threads."));
 /** Which of those prompts were a retry. */
 const tries = (key: string) => prompts(key).map((p) => p.text.startsWith(PROVIDER_RETRY_NOTE));
+/** The cancels that reached the message's session. One Stop may send several: each update after it asks again. */
 const cancels = (key: string) => {
 	const session = prompts(key)[0]?.sessionId;
 	return jsonl<{ sessionId: string }>("cancels.jsonl").filter((c) => c.sessionId === session).length;
 };
+const cancelled = (key: string) => cancels(key) > 0;
 const prompted = (key: string, n: number) =>
 	eventually(async () => prompts(key).length, (got) => got >= n, `prompt ${n} of ${key}`, 20_000);
 
@@ -135,7 +137,7 @@ describe("Stop and the retry of the same message", () => {
 
 		await over(id, "cancelled");
 		expect(tries(key)).toEqual([false, true]);
-		expect(cancels(key)).toBe(1);
+		expect(cancelled(key)).toBe(true);
 		expect(await retries(id)).toEqual([[2, "waiting"]]);
 	});
 
@@ -148,7 +150,7 @@ describe("Stop and the retry of the same message", () => {
 
 		await over(id, "cancelled");
 		expect(tries(key)).toEqual([false]);
-		expect(cancels(key)).toBe(1);
+		expect(cancelled(key)).toBe(true);
 	});
 
 	it("Given a Stop allowed during try 1 that lands during try 2, Then it stops that message: it names the message, not the try", async () => {
@@ -164,7 +166,7 @@ describe("Stop and the retry of the same message", () => {
 		expect(line).toBe(`- stopped · ${short(id)} "Child" /threads/${id}`);
 		await over(id, "cancelled");
 		expect(tries(key)).toEqual([false, true]);
-		expect(cancels(key)).toBe(1);
+		expect(cancelled(key)).toBe(true);
 	});
 
 	it("Given an approval asked during the retry, When Stop is pressed, Then the ask ends unallowed and a late approval changes nothing", async () => {
@@ -186,13 +188,13 @@ describe("Stop and the retry of the same message", () => {
 
 		expect([res.status, ((await res.json()) as { message?: string }).message]).toEqual([
 			409,
-			"This ask is no longer waiting.",
+			"This ask is no longer waiting: it was answered, timed out, or the run ended.",
 		]);
 		expect(await events(id)).toEqual(before);
 		expect((await row(id)).status).toBe("cancelled");
 		expect(fakeEffects(pl.fakeState)).toEqual([]);
 		expect(tries(key)).toEqual([false, true]);
-		expect(cancels(key)).toBe(1);
+		expect(cancelled(key)).toBe(true);
 	});
 
 	it("Given the stopped retry then fails with a rate limit, Then the thread stays stopped and no third try starts", async () => {
@@ -204,7 +206,7 @@ describe("Stop and the retry of the same message", () => {
 
 		await over(id, "cancelled");
 		expect(tries(key)).toEqual([false, true]);
-		expect(cancels(key)).toBe(1);
+		expect(cancelled(key)).toBe(true);
 		expect(await retries(id)).toEqual([[2, "waiting"]]);
 	});
 });
@@ -222,7 +224,8 @@ describe("Stop and the next message", () => {
 		await over(id, "cancelled");
 		expect(await waiting(id)).toEqual({ cause: "stop", texts: [`Then the next ${next}`] });
 		expect(prompts(next)).toEqual([]);
-		expect(cancels(key)).toBe(1);
+		expect(cancelled(key)).toBe(true);
+		const sentByStop = cancels(key);
 
 		await pl.api(`${threadPath(id)}/scheduled/resume`, { method: "POST", body: {} });
 
@@ -230,7 +233,7 @@ describe("Stop and the next message", () => {
 		await over(id, "completed");
 		expect(prompts(next)).toHaveLength(1);
 		expect(tries(key)).toEqual([false, true]);
-		expect(cancels(key)).toBe(1);
+		expect(cancels(key)).toBe(sentByStop);
 	});
 
 	it("Given a Stop allowed during a retried message that lands while the next one runs, Then the next one goes on uncancelled", async () => {
@@ -254,6 +257,6 @@ describe("Stop and the next message", () => {
 		release(next);
 		await over(id, "completed");
 		expect(prompts(next)).toHaveLength(1);
-		expect(cancels(key)).toBe(0);
+		expect(cancelled(key)).toBe(false);
 	});
 });
