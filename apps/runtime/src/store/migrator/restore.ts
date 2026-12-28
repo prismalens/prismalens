@@ -84,7 +84,11 @@ export async function unprovenBackup(
 	);
 	if (name === null) return null;
 	const backupFile = join(dirname(databaseFile), "backups", name);
-	if (latest && name.includes(`-${latest}.`) && (await statIfPresent(backupFile)))
+	if (
+		latest &&
+		name.includes(`-${latest}.`) &&
+		(await statIfPresent(backupFile))
+	)
 		return backupFile;
 	await forgetUnproven(databaseFile);
 	return null;

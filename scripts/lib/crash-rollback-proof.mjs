@@ -43,7 +43,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const INSTALLER = resolve(HERE, "../install/install.sh");
 const UNIT = "prismalens.service";
 // One per account, so several can run beside each other on one machine.
-const PORT = 3192 + (process.getuid?.() ?? 0) % 100;
+const PORT = 3192 + ((process.getuid?.() ?? 0) % 100);
 const URL_BASE = `http://127.0.0.1:${PORT}`;
 const MIGRATION = "29990101000000_crash_proof";
 const UNREADABLE = "29990101000000_crash_proof_unreadable";
@@ -187,14 +187,10 @@ const at = {
 		),
 	// The migration is whole in the write-ahead log, and three of its writes reached the database.
 	checkpoint: (v, more) =>
-		rule(
-			"checkpoint",
-			"write",
-			programOf(v),
-			"*/data/prismalens.db",
-			"after",
-			{ nth: 3, ...more },
-		),
+		rule("checkpoint", "write", programOf(v), "*/data/prismalens.db", "after", {
+			nth: 3,
+			...more,
+		}),
 	beforeCommit: (v, more) =>
 		rule("before-commit", "rename", programOf(v), COMMIT, "before", more),
 	afterCommit: (v, more) =>
@@ -655,13 +651,8 @@ async function checkRefuses({ refuses, data, recover }) {
 		await until(
 			`systemd gives up on ${refuses}`,
 			() =>
-				systemctl(
-					"show",
-					"-p",
-					"ActiveState",
-					"--value",
-					UNIT,
-				).out.trim() === "failed",
+				systemctl("show", "-p", "ActiveState", "--value", UNIT).out.trim() ===
+				"failed",
 			{ ms: 180_000 },
 		);
 	checkData(data);
@@ -781,7 +772,16 @@ function writeShims() {
 }
 
 async function prepare() {
-	must("cc", ["-shared", "-fPIC", "-O2", "-Wall", "-o", library, join(HERE, "crash-trap.c"), "-ldl"]);
+	must("cc", [
+		"-shared",
+		"-fPIC",
+		"-O2",
+		"-Wall",
+		"-o",
+		library,
+		join(HERE, "crash-trap.c"),
+		"-ldl",
+	]);
 	for (const path of [mirror, traps, temp, saved]) mkdirSync(path);
 	mkdirSync(binDir, { recursive: true });
 	writeShims();
@@ -894,10 +894,18 @@ try {
 		if (existsSync(bin)) run(bin, ["service", "uninstall"]);
 		systemctl("unset-environment", ...Object.keys(trapEnv));
 	}
-	for (const path of [dataRoot, `${dataRoot}.lock`, bin, join(binDir, "prismalens"), work])
+	for (const path of [
+		dataRoot,
+		`${dataRoot}.lock`,
+		bin,
+		join(binDir, "prismalens"),
+		work,
+	])
 		rmSync(path, { recursive: true, force: true });
 }
 const failures = results.filter(([, state]) => state === "FAIL");
-console.log(`\n[crash] ${mode}: ${results.length - failures.length} of ${results.length} crash points hold`);
+console.log(
+	`\n[crash] ${mode}: ${results.length - failures.length} of ${results.length} crash points hold`,
+);
 for (const line of results) console.log(`  ${line.join("  ")}`);
 process.exit(broken || failures.length ? 1 : 0);
