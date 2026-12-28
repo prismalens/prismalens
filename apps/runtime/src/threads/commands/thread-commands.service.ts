@@ -2,26 +2,21 @@
 // Copyright 2026 Sumit Patel
 
 import { stat } from "node:fs/promises";
-import {
-	Injectable,
-	type OnApplicationBootstrap,
-	type OnModuleDestroy,
-} from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { hostNameReaches, personEnv } from "@prismalens/agent-host";
 import { type RunningCommand, RunWorkspaceSchema } from "@prismalens/wire";
 import { prismalensLaunchPolicy } from "../../agents/engine/index.js";
-import { HarnessService } from "../../agents/harness/harness.service.js";
+import type { HarnessService } from "../../agents/harness/harness.service.js";
 import {
 	holdWorkspace,
 	releaseWorkspaceHold,
 } from "../../agents/harness/run-worktree.js";
-import { WakesService } from "../../automation/wakes/wakes.service.js";
+import type { WakesService } from "../../automation/wakes/wakes.service.js";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import type { ThreadCommand } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import type { CommandView } from "../../transport/gateway/tools/commands.js";
 import { isScratchOf, makeScratch } from "../dispatch/thread-run.js";
 import {
@@ -54,10 +49,7 @@ interface Watched {
  * behind a wrapper that outlives both the turn and PrismaLens, then reads how it ended from
  * the wrapper's file.
  */
-@Injectable()
-export class ThreadCommandsService
-	implements OnApplicationBootstrap, OnModuleDestroy
-{
+export class ThreadCommandsService {
 	private readonly logger = new Logger({ context: "ThreadCommands" });
 	private readonly watched = new Map<string, Watched>();
 	/** Commands being ended now: the watch leaves them alone. */

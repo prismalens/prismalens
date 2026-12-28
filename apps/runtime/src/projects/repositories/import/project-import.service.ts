@@ -3,15 +3,15 @@
 
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
-import { Injectable, Logger } from "@nestjs/common";
 import { historyRows } from "@prismalens/agent-host/registry";
 import type { ProjectImportResult, ProjectImportScan } from "@prismalens/wire";
 import { worktreeRoots } from "../../../agents/harness/run-worktree.js";
 import * as clock from "../../../host/clock.js";
 import { getAppDataDir } from "../../../host/config/index.js";
+import { Logger } from "../../../host/logger/index.js";
 import type { Repository } from "../../../store/index.js";
-import { PrismaService } from "../../../store/prisma/prisma.service.js";
-import { RepositoriesService } from "../repositories.service.js";
+import type { PrismaService } from "../../../store/prisma/prisma.service.js";
+import type { RepositoriesService } from "../repositories.service.js";
 import { OpGate } from "./gate.js";
 import {
 	gitFacts,
@@ -62,7 +62,6 @@ export function folderKey(p: string, platform: NodeJS.Platform): string {
 }
 
 /** First-run import from the agents' history (#1239): scan, commit and the card's setting. */
-@Injectable()
 export class ProjectImportService {
 	private readonly logger = new Logger(ProjectImportService.name);
 	readonly deps: ScanDeps;
@@ -150,7 +149,7 @@ export class ProjectImportService {
 		);
 		// The agent id, its state and a code: never a path, a folder name or a remote.
 		for (const a of result.agents)
-			this.logger.log(
+			this.logger.info(
 				`import scan: ${a.agent} ${a.state}${a.reason ? ` (${a.reason})` : ""}, ${a.found} found`,
 			);
 		return result;
@@ -199,7 +198,7 @@ export class ProjectImportService {
 			}
 		}
 		const tally = (o: string) => results.filter((r) => r.outcome === o).length;
-		this.logger.log(
+		this.logger.info(
 			`import commit: ${tally("added")} added, ${tally("already-added")} already added, ${tally("failed")} failed`,
 		);
 		return { results };

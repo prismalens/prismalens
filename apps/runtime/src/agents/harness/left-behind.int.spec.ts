@@ -15,9 +15,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { Logger } from "@nestjs/common";
 import { DEFAULT_RUN_WORKSPACE_SETTINGS } from "@prismalens/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Logger } from "../../host/logger/index.js";
 import {
 	setMirrorLocations,
 	sweepOldMirrors,

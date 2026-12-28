@@ -209,6 +209,7 @@ const STRATEGIES: RefreshStrategy[] = [new OAuth2RefreshStrategy()];
 export class TokenRefresher {
 	private readonly refreshLocks = new Map<string, Promise<string>>();
 	private readonly bufferSeconds: number;
+	private stopped = false;
 
 	constructor(
 		private readonly vault: TokenVault,
@@ -216,6 +217,12 @@ export class TokenRefresher {
 		options?: { bufferSeconds?: number },
 	) {
 		this.bufferSeconds = options?.bufferSeconds ?? 300;
+	}
+
+	/** Sends no refresh from now on, and waits until the answer to each one sent is stored. */
+	async stop(): Promise<void> {
+		this.stopped = true;
+		await Promise.allSettled(this.refreshLocks.values());
 	}
 
 	async getValidToken(connectionId: string): Promise<string> {
@@ -276,6 +283,11 @@ export class TokenRefresher {
 				`No refresh strategy for auth mode '${templateInfo.template.authMode}'`,
 			);
 		}
+
+		if (this.stopped)
+			throw new Error(
+				`PrismaLens is stopping, so the token of connection ${connection.id} was not refreshed`,
+			);
 
 		try {
 			const result = await strategy.refresh(

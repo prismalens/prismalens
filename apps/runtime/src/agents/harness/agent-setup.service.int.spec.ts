@@ -6,8 +6,8 @@ import { runFileAgent } from "../../../../../packages/agent-host/src/__fixtures_
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { Logger } from "@nestjs/common";
 import { GATEWAY_RUN_FILE } from "@prismalens/agent-host";
+import { Logger } from "../../host/logger/index.js";
 import { mcpSourceHash, prepareRunEnv, readMcpSource } from "../engine/index.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -72,10 +72,7 @@ beforeAll(async () => {
 	await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 	prisma = new PrismaService();
 	await prisma.$connect();
-	credentials = new CredentialsService({
-		get: (key: string) =>
-			key === "PRISMALENS_ENCRYPTION_KEY" ? "ab".repeat(32) : undefined,
-	} as unknown as ConstructorParameters<typeof CredentialsService>[0]);
+	credentials = new CredentialsService("ab".repeat(32));
 	const harness = {
 		configurationFor: async () => ({ env: { HOME: home, USERPROFILE: home } }),
 		installedIds: async () => installed,
@@ -715,8 +712,10 @@ describe("a stored set this version can't read", () => {
 		await breakStoredSet();
 		vi.resetModules();
 		const fresh = await import("./agent-setup.service.js");
-		const spies = (["log", "warn", "error", "debug", "verbose"] as const).map((level) =>
-			vi.spyOn(Logger.prototype, level).mockImplementation(() => {}),
+		// The service loaded above logs through the logger loaded with it.
+		const { Logger: FreshLogger } = await import("../../host/logger/index.js");
+		const spies = (["debug", "info", "warn", "error"] as const).map((level) =>
+			vi.spyOn(FreshLogger.prototype, level).mockImplementation(() => {}),
 		);
 		try {
 			const first = new fresh.AgentSetupService(...deps);

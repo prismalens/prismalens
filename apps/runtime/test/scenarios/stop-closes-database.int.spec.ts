@@ -67,4 +67,14 @@ describe("Stopping PrismaLens closes its database last", () => {
 			file.close();
 		}
 	});
+
+	it("Given work that outlives the stop, When it asks for the database, Then it is refused and SQLite stays closed", async () => {
+		await pl.boot();
+		const { setting } = await pl.prisma();
+		await pl.stop();
+
+		await expect(setting.count()).rejects.toThrow("PrismaLens has stopped, so its database is closed");
+
+		expect(existsSync(join(pl.workspace, "data", "data", "prismalens.db-wal"))).toBe(false);
+	});
 });

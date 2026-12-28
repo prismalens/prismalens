@@ -278,7 +278,7 @@ describe("DispatchService.resolveHarness: the run's chips over Settings (#673 w5
 			runtimeFor: vi.fn(async () => ({ env: {}, note: null })),
 		};
 		const service = new DispatchService(
-			// biome-ignore lint/suspicious/noExplicitAny: constructing directly, bypassing Nest DI.
+			// biome-ignore lint/suspicious/noExplicitAny: constructing directly with fakes.
 			fakeBus() as any,
 			{ attach: vi.fn() } as any,
 			{} as any,
@@ -881,12 +881,11 @@ describe("ports: refused and applied writes (T5, OBJ-010 a)", () => {
 
 	it("snapshotWith returns the repository's pinned credential when another saved token comes first", async () => {
 		const { ports, service } = realDispatch();
-		const {ConfigService}=await import("@nestjs/config");
 		const {CredentialsService}=await import("../../integrations/api/crypto/credentials.service.js");
 		const {GitCredentialService}=await import("../../integrations/api/git-credential.service.js");
 		const {IntegrationsService}=await import("../../integrations/api/integrations.service.js");
 		const {telemetryStub}=await import("../../../test/factories/index.js");
-		const creds=new CredentialsService(new ConfigService({PRISMALENS_ENCRYPTION_KEY:"0123456789abcdef".repeat(4)}));
+		const creds=new CredentialsService("0123456789abcdef".repeat(4));
 		const gitCredentials = new GitCredentialService(prisma,creds,new IntegrationsService(prisma,creds,telemetryStub()));
 		const integration = await prisma.integration.create({data:{templateId:"git-host-token",label:"Git host token"}});
 		for(const id of ["first","pinned-conn-id"]) await prisma.connection.create({data:{
@@ -1729,7 +1728,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		const updateMany = prisma.job.updateMany.bind(prisma.job);
 		const parking = vi.spyOn(prisma.job, "updateMany").mockImplementation(((args: { data?: { runAt?: Date } }) =>
 			args?.data?.runAt ? Promise.reject(new Error("database is locked")) : updateMany(args as never)) as never);
-		const timers = vi.spyOn(globalThis, "setInterval");
+		const timers = vi.spyOn(globalThis, "setTimeout");
 
 		await service.onModuleInit();
 
@@ -1743,6 +1742,58 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		await service.beforeApplicationShutdown();
 	});
 
+	it("a stop waits for the check of held recoveries in flight, and dispatch stays held after it", async () => {
+		const { service } = recovering();
+		let checked!: (ok: boolean) => void;
+		vi.spyOn(service as unknown as { checkRecoveries(): Promise<boolean> }, "checkRecoveries")
+			.mockResolvedValueOnce(false)
+			.mockReturnValueOnce(new Promise((done) => (checked = done)));
+		const timers = vi.spyOn(globalThis, "setTimeout");
+		await service.onModuleInit();
+		const recheck = timers.mock.calls.find(([, ms]) => ms === 10_000)?.[0] as () => void;
+		timers.mockRestore();
+		recheck();
+		const order: string[] = [];
+
+		const stopped = service.beforeApplicationShutdown().then(() => order.push("stopped"));
+		await new Promise((r) => setTimeout(r, 20));
+		order.push("checked");
+		checked(true);
+		await stopped;
+
+		expect(order).toEqual(["checked", "stopped"]);
+		expect(service["dispatcher"]["held"]).toBe(true);
+	});
+
+	it("a check of held recoveries that throws is logged once a try and tried again, until one lets dispatch go", async () => {
+		const { service } = recovering();
+		vi.spyOn(service as unknown as { checkRecoveries(): Promise<boolean> }, "checkRecoveries")
+			.mockResolvedValueOnce(false)
+			.mockRejectedValueOnce(new Error("disk I/O error"))
+			.mockRejectedValueOnce(new Error("database is locked"))
+			.mockResolvedValueOnce(true);
+		const timers = vi.spyOn(globalThis, "setTimeout");
+		const fire = async (nth: number) => {
+			const waits = () => timers.mock.calls.filter(([, ms]) => ms === 10_000);
+			await vi.waitFor(() => expect(waits()).toHaveLength(nth));
+			(waits()[nth - 1]?.[0] as () => void)();
+		};
+		await service.onModuleInit();
+		const warn = vi.spyOn(service["logger"], "warn").mockImplementation(() => {});
+
+		await fire(1);
+		await fire(2);
+		await fire(3);
+
+		await vi.waitFor(() => expect(service["dispatcher"]["held"]).toBe(false));
+		expect(warn.mock.calls).toEqual([
+			["A step left from the start failed, trying again in 10 s: disk I/O error"],
+			["A step left from the start failed, trying again in 10 s: database is locked"],
+		]);
+		timers.mockRestore();
+		await service.beforeApplicationShutdown();
+	});
+
 	it("a refusal that could be neither written nor parked is tried again before dispatch is let go (OBJ-013)", async () => {
 		const row = await thread({ status: "pending", liveTurn: "answer", endReason: "interrupted" });
 		await job(row.id, { resume: recoveryOf(1) }, "pending");
@@ -1751,7 +1802,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		const updateMany = prisma.job.updateMany.bind(prisma.job);
 		const parking = vi.spyOn(prisma.job, "updateMany").mockImplementation(((args: { data?: { runAt?: Date } }) =>
 			args?.data?.runAt ? Promise.reject(new Error("database is locked")) : updateMany(args as never)) as never);
-		const timers = vi.spyOn(globalThis, "setInterval");
+		const timers = vi.spyOn(globalThis, "setTimeout");
 
 		await service.onModuleInit();
 		expect(service["dispatcher"]["held"]).toBe(true);

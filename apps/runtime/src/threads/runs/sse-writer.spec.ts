@@ -188,7 +188,7 @@ describe("BoundedSseWriter", () => {
 		expect(writer.isClosed).toBe(true);
 	});
 
-	it("emits the exact frame shape Nest's @Sse() produced, so clients are unaffected", () => {
+	it("writes a message as one `data: <json>` frame", () => {
 		const socket = fakeSocket();
 		const writer = new BoundedSseWriter(socket);
 

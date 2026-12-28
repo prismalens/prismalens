@@ -328,7 +328,7 @@ describe("RepositoriesService editScripts (#1176)", () => {
 		expect(meta2.scripts).toEqual([]);
 	});
 
-	it("throws NotFoundException when repository is not found", async () => {
+	it("refuses when repository is not found", async () => {
 		const prisma = makePrisma(null);
 		const svc = new RepositoriesService(
 			prisma as never,
@@ -342,7 +342,7 @@ describe("RepositoriesService editScripts (#1176)", () => {
 		).rejects.toThrow("Repository not found");
 	});
 
-	it("throws NotFoundException when updating or removing an unknown script id", async () => {
+	it("refuses when updating or removing an unknown script id", async () => {
 		const prisma = makePrisma({
 			id: REPO_ID,
 			metadata: JSON.stringify({ scripts: [] }),

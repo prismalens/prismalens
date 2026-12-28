@@ -78,5 +78,3 @@ export interface ReferenceProvider {
 		ctx: SnapshotContext,
 	): Promise<ReferenceSnapshot | null>;
 }
-
-export const REFERENCE_PROVIDERS = Symbol("REFERENCE_PROVIDERS");

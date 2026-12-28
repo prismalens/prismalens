@@ -21,9 +21,6 @@ import { ANYWHERE } from "./serves.js";
  */
 export const ASK_DOCK = { shipped: true };
 
-/** The threads module's ToolAsksService, reached lazily: it depends on dispatch, which depends on the gateway. */
-export const TOOL_ASKS = Symbol("TOOL_ASKS");
-
 /** What the ask tools open; the api holds each ask in surface A's AsksService. */
 export interface AsksData {
 	question(

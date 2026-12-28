@@ -4,7 +4,6 @@
 import { type Dirent, existsSync, readdirSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { Injectable } from "@nestjs/common";
 import { AgentInstanceIdSchema } from "@prismalens/wire";
 import {
 	HARNESS_REGISTRY,
@@ -12,7 +11,7 @@ import {
 } from "@prismalens/wire/config/harness";
 import { rmSync } from "../../host/config/held-files.js";
 import { homePaths } from "../../host/config/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { HarnessSettingsError } from "./harness-settings-error.js";
 
 /** What a run, schedule or check names: a harness, and an isolated instance of it or none. */
@@ -50,7 +49,6 @@ export function instanceKeyOf(ref: InstanceRef): string {
 	return ref.instance ?? ref.harness;
 }
 
-@Injectable()
 export class AgentInstanceService {
 	constructor(private readonly prisma: PrismaService) {}
 

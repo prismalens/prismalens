@@ -15,7 +15,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import type { ModuleRef } from "@nestjs/core";
 import { homePaths, openHome } from "../../host/config/index.js";
 import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/wire/config/harness";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -92,7 +91,8 @@ function setup() {
 		{ refresh: async () => false } as unknown as AgentChannels,
 		installs,
 		harness as unknown as HarnessService,
-		{ get: () => ({}) } as unknown as ModuleRef,
+		{} as ConstructorParameters<typeof ManagedAgentsService>[3],
+		{ resetGeneration: () => 0, resetSince: () => false },
 	);
 }
 

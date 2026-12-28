@@ -34,13 +34,14 @@ interface Ref {
 type Git = (args: string[]) => Promise<string>;
 
 const gitIn =
-	(root: string, env: Record<string, string>): Git =>
+	(root: string, env: Record<string, string>, signal?: AbortSignal): Git =>
 	async (args) =>
 		(
 			await spawnGit(["--no-replace-objects", ...args], {
 				cwd: root,
 				timeoutMs: GIT_PROBE_TIMEOUT_MS,
 				env,
+				...(signal ? { signal } : {}),
 			})
 		).stdout.trim();
 
@@ -207,8 +208,9 @@ export async function changesBase(
 	repo: Repo,
 	head: string,
 	env: Record<string, string>,
+	signal?: AbortSignal,
 ): Promise<{ commit: string; against: ChangesAgainst | null }> {
-	const git = gitIn(root, env);
+	const git = gitIn(root, env, signal);
 	const shared = sharedWith(git, root, head);
 	const picked = repo.changesBase;
 	const refs = await refsFor(git, [picked, repo.from]).catch(

@@ -259,10 +259,14 @@ describe("a message the agent kept", () => {
 		});
 		await waitForUi(() =>
 			expect(
-				document.querySelector('[data-testid^="menu-send"]'),
+				document.querySelector('[data-testid^="menu-unsure."]'),
 			).not.toBeNull(),
 		);
-		return ["menu-sendNow", "menu-sendAgain", "menu-dismiss"].map(
+		return [
+			"menu-unsure.sendNow",
+			"menu-unsure.sendAgain",
+			"menu-unsure.dismiss",
+		].map(
 			(id) =>
 				document.querySelector(`[data-testid="${id}"]`)?.textContent ?? null,
 		);

@@ -29,7 +29,44 @@ const markdown = () => import("@/lib/markdown");
 /** What the message menu can tell about Edit before the server's preview (#1193). */
 type EditState = "editable" | "editRunning" | "editQueued" | "editViewOnly";
 type MessageState =
-	"forkable" | "quotable" | "received" | "unproven" | EditState;
+	| "forkable"
+	| "quotable"
+	| "received"
+	| "unproven"
+	| EditState
+	| QueuedState
+	| UnsureState;
+
+type QueuedState =
+	| "claimable"
+	| "pending"
+	| "noEdit"
+	/** An app sent it straight to the run, which can't say a person changed it. */
+	| "notYours"
+	| "waitsTurn"
+	| "viewOnly"
+	/** Its edit is open: in the message box here, left by this device, or on another one. */
+	| "editingHere"
+	| "editLeft"
+	| "editElsewhere";
+
+/** What a waiting message can do; it can be changed once the API has given it an id. */
+export interface QueuedDoes {
+	edit: () => void;
+	cancelEdit: () => void;
+	remove: () => void;
+	sendNow: () => void;
+	/** Names what Send now does to the work, such as "Stops the current work, then sends". */
+	nowLabel: string;
+}
+
+/** `kept`: its agent kept it, so it goes with the next message and only sooner is left to ask. */
+type UnsureState = "pending" | "kept";
+
+export interface UnsureDoes {
+	sendAgain: () => void;
+	dismiss: () => void;
+}
 
 /** A user's sent message: Edit opens it in place, or why it can't now. */
 export interface MessageEdit {
@@ -37,7 +74,7 @@ export interface MessageEdit {
 	run: () => void;
 }
 
-/** A transcript message: its text, and Fork where the response row offers it. */
+/** A message in the conversation: taken, waiting (`queued`) or maybe unread (`unsure`). */
 export interface MessageCtx {
 	text: string;
 	onFork?: () => void;
@@ -50,6 +87,10 @@ export interface MessageCtx {
 	onReceived?: () => void;
 	/** Sends a copy of a message its agent can't say it read. */
 	onAgain?: () => void;
+	/** Set on a message that waits. */
+	queued?: QueuedDoes;
+	/** Set on one the agent may not have read. */
+	unsure?: UnsureDoes;
 	facts: Facts<MessageState>;
 }
 
@@ -198,38 +239,11 @@ export function messageCtx(
 	};
 }
 
-type QueuedState =
-	| "claimable"
-	| "pending"
-	| "noEdit"
-	/** An app sent it straight to the run, which can't say a person changed it. */
-	| "notYours"
-	| "waitsTurn"
-	| "viewOnly"
-	/** Its edit is open: in the message box here, left by this device, or on another one. */
-	| "editingHere"
-	| "editLeft"
-	| "editElsewhere";
-
-/** A waiting message: it can be changed once the API has given it an id. */
-export interface QueuedCtx {
-	edit: () => void;
-	cancelEdit: () => void;
-	remove: () => void;
-	sendNow: () => void;
-	/** Names what Send now does to the work, such as "Stops the current work, then sends". */
-	nowLabel: string;
-	facts: Facts<QueuedState>;
-}
-
-/** The queued object: the context its actions run with and the states they test. */
-export const queuedObject = defineObject<QueuedCtx, QueuedState>("queued");
-
 const queuedWait = (f: Facts<"claimable" | "pending">) =>
 	!f.is?.claimable ? "Not saved yet" : f.is?.pending ? "Working on it" : false;
 
 export const queuedEdit = defineAction({
-	id: "queued.edit",
+	id: "message.queued.edit",
 	label: (c) =>
 		c.facts.is?.editLeft
 			? "Go on editing"
@@ -239,33 +253,33 @@ export const queuedEdit = defineAction({
 	icon: Pencil,
 	when: (f) => !f.is?.viewOnly && !f.is?.noEdit && !f.is?.editingHere,
 	disabled: (f) => (f.is?.notYours ? "You didn't write this" : queuedWait(f)),
-	run: (c) => c.edit(),
+	run: (c) => c.queued?.edit(),
 });
 
 /** The message goes on waiting as it was before the edit. */
 export const queuedCancelEdit = defineAction({
-	id: "queued.cancelEdit",
+	id: "message.queued.cancelEdit",
 	label: "Cancel edit",
 	icon: PencilOff,
 	when: (f) => !f.is?.viewOnly && !!(f.is?.editLeft || f.is?.editingHere),
 	disabled: queuedWait,
-	run: (c) => c.cancelEdit(),
+	run: (c) => c.queued?.cancelEdit(),
 });
 
 export const queuedRemove = defineAction({
-	id: "queued.remove",
+	id: "message.queued.remove",
 	label: "Remove",
 	icon: X,
 	destructive: true,
 	when: (f) => !f.is?.viewOnly,
 	disabled: queuedWait,
-	run: (c) => c.remove(),
+	run: (c) => c.queued?.remove(),
 });
 
 /** Goes before the others. */
 export const queuedSendNow = defineAction({
-	id: "queued.sendNow",
-	label: (c) => c.nowLabel,
+	id: "message.queued.sendNow",
+	label: (c) => c.queued?.nowLabel ?? "Send now",
 	icon: CornerDownRight,
 	when: (f) =>
 		!!f.is?.waitsTurn &&
@@ -274,63 +288,36 @@ export const queuedSendNow = defineAction({
 		!f.is.editLeft &&
 		!f.is.editElsewhere,
 	disabled: queuedWait,
-	run: (c) => c.sendNow(),
+	run: (c) => c.queued?.sendNow(),
 });
 
-/** A waiting message's context: `claimable` once it has a server id, `pending` while a change is in flight. */
-export function queuedCtx(
-	is: Partial<Record<QueuedState, boolean>>,
-	does: Omit<QueuedCtx, "facts">,
-): QueuedCtx {
-	return { ...does, facts: { is } };
-}
-
-type UnsureState =
-	| "pending"
-	/** Its agent kept it: it goes with the next message, and only sooner is left to ask. */
-	| "kept";
-
-/** A message the agent may not have read. */
-export interface UnsureCtx {
-	sendAgain: () => void;
-	dismiss: () => void;
-	facts: Facts<UnsureState>;
-}
-
-export const unsureObject = defineObject<UnsureCtx, UnsureState>("unsure");
-
-const unsureWait = (f: Facts<UnsureState>) =>
+const unsureWait = (f: Facts<"pending">) =>
 	f.is?.pending ? "Working on it" : false;
 
 /** A copy goes first; the one the agent may not have read stays in the conversation. */
 export const unsureSendAgain = defineAction({
-	id: "unsure.sendAgain",
+	id: "message.unsure.sendAgain",
 	label: "Send again",
 	icon: RotateCw,
 	when: (f) => !f.is?.kept,
 	disabled: unsureWait,
-	run: (c) => c.sendAgain(),
+	run: (c) => c.unsure?.sendAgain(),
 });
 
 export const unsureSendNow = defineAction({
-	id: "unsure.sendNow",
+	id: "message.unsure.sendNow",
 	label: "Send now",
 	icon: CornerDownRight,
 	when: (f) => !!f.is?.kept,
 	disabled: unsureWait,
-	run: (c) => c.sendAgain(),
+	run: (c) => c.unsure?.sendAgain(),
 });
 
 export const unsureDismiss = defineAction({
-	id: "unsure.dismiss",
+	id: "message.unsure.dismiss",
 	label: "Dismiss",
 	icon: X,
 	when: (f) => !f.is?.kept,
 	disabled: unsureWait,
-	run: (c) => c.dismiss(),
+	run: (c) => c.unsure?.dismiss(),
 });
-
-export const unsureCtx = (
-	is: Record<UnsureState, boolean>,
-	does: Omit<UnsureCtx, "facts">,
-): UnsureCtx => ({ ...does, facts: { is } });

@@ -46,6 +46,7 @@ import {
 	type ReactNode,
 	useCallback,
 	useEffect,
+	useEffectEvent,
 	useId,
 	useLayoutEffect,
 	useMemo,
@@ -1223,11 +1224,11 @@ export function Composer({
 		references: parts.references,
 	});
 	const edited = useRef(false);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the words and files are the change signal.
-	useEffect(() => {
+	const tellEdit = useEffectEvent((_words: string, _files: typeof files) => {
 		if (edited.current) editing?.onChange(envelope());
 		edited.current = true;
-	}, [draftId, files]);
+	});
+	useEffect(() => tellEdit(draftId, files), [draftId, files]);
 	// ARIA for the combobox the editor is; the element is ProseMirror's, so set it here.
 	useEffect(() => {
 		const dom = editor?.view.dom;
@@ -2046,8 +2047,7 @@ export function Composer({
 							<Surface
 								id="composer.send"
 								ctx={{
-									label: line.nowLabel,
-									sendNow: () => void submit(true),
+									send: { label: line.nowLabel, now: () => void submit(true) },
 									facts: { is: { sendable: canSend } },
 								}}
 							>

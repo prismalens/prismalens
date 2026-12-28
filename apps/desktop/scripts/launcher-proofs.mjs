@@ -52,7 +52,7 @@ const app = {
 };
 const scratch = ownRunRoot().root;
 let failed = 0;
-// Nest re-raises the stop signal; Windows reports that as exit 1, POSIX as 143. Before stopBackend's 12s kill either way.
+// The app re-raises the stop signal; Windows reports that as exit 1, POSIX as 143. Before stopBackend's 12s kill either way.
 const graceful = (code, ms) =>
 	code === (process.platform === "win32" ? 1 : 143) && ms < 12_000;
 const check = (ok, what) => {

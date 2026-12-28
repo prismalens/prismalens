@@ -763,7 +763,7 @@ async function checkLock() {
 	const stopped = await holder.stop("SIGTERM");
 	// Windows has no SIGTERM: the holder is ended outright, so its lock is stale for the next boot.
 	if (!WIN) {
-		// Nest re-raises the signal after its shutdown hooks, so a shell reads 128+15.
+		// The app raises the signal again after its shutdown, so a shell reads 128+15.
 		const exit143 = stopped.code === 143 || stopped.signal === "SIGTERM";
 		assert(exit143, `SIGTERM exit ${JSON.stringify(stopped)}`);
 		assert(!existsSync(lockFile), "lock file left after SIGTERM");

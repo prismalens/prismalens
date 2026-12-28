@@ -8,7 +8,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Logger } from "@nestjs/common";
+import { Logger } from "../../host/logger/index.js";
 import { withAsk } from "./allowed-asks.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
