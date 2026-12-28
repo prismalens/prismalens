@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { barrelFile, generate } from "./index.ts";
 import { scan, scanModules } from "./modules.ts";
 
-const KIND_TS = new URL("../kind.ts", import.meta.url).href;
+const KIND_TS = new URL("../../../../packages/wire/src/registry/kind.ts", import.meta.url).href;
 
 // A module kind: plain TypeScript the generator imports, with a guard that reads live values.
 const KIND = `import { defineKind, guard } from ${JSON.stringify(KIND_TS)};

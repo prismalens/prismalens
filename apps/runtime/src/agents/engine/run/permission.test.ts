@@ -603,7 +603,7 @@ describe("levelPolicy", () => {
 
 		it.each(["edit", "delete", "move"])("%s naming no path opens a card at auto-edits", (kind) => {
 			const channel = createAskChannel({ timeoutMs: 5000 });
-			const folder: ThreadFolder = { roots: ["/w"], cwd: "/w", platform: "linux", real: (p) => p, scripts: () => null };
+			const folder: ThreadFolder = { roots: ["/w"], cwd: "/w", platform: "linux", real: (p) => p, scripts: () => null, repos: ["/w"], repoOf: () => "/w" };
 			const policy = levelPolicy("auto-edits", channel, { folder: () => folder });
 			const askCtx: AskContext = { askId: `ask_${kind}`, signal: new AbortController().signal };
 			void policy(makeReq(kind), askCtx);
@@ -669,6 +669,8 @@ describe("levelVerdict at Auto: who reviews", () => {
 		platform: "linux",
 		real: (p) => p,
 		scripts: (dir) => (dir === "/w/app" ? ["test", "build"] : null),
+		repos: ["/w/app"],
+		repoOf: () => "/w/app",
 	};
 	const agent: AutoReviewer = { by: "agent" };
 	const rules: AutoReviewer = { by: "rules", folder };
@@ -1242,6 +1244,8 @@ describe("levelPolicy bounds: edits stay in the folder, credential reads are ask
 		platform: "linux",
 		real: (p) => links[p] ?? p,
 		scripts: () => null,
+		repos: ["/w/app"],
+		repoOf: () => "/w/app",
 	};
 	const options = [
 		{ optionId: "allow_1", kind: "allow_once" },

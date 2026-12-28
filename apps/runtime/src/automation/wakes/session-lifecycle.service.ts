@@ -1130,11 +1130,29 @@ export class SessionLifecycleService {
 				// An unreadable payload carries nothing.
 			}
 		}
-		return seenAs(
-			await this.threadRuns.allEvents(threadId, SEEN_KINDS),
-			wakeId,
-			carried,
-		);
+		return seenAs(await this.linesNaming(threadId, wakeId), wakeId, carried);
+	}
+
+	/** The lines that name a message, or one that carries it: a long thread has thousands that don't. */
+	private async linesNaming(
+		threadId: string,
+		id: string,
+	): Promise<CanonicalEvent[]> {
+		const ids = new Set([id]);
+		for (;;) {
+			const lines = await this.threadRuns.allEvents(threadId, SEEN_KINDS, [
+				...ids,
+			]);
+			const known = ids.size;
+			for (const e of lines)
+				if (
+					(e.kind === "operator_message" || e.kind === "message_queued") &&
+					e.messageId &&
+					e.delivers?.some((d) => ids.has(d))
+				)
+					ids.add(e.messageId);
+			if (ids.size === known) return lines;
+		}
 	}
 
 	thread(id: string): Promise<ThreadRow | null> {

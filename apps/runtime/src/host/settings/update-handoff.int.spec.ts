@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { commitUpdate, readOutcome } from "../../cli/upgrade-trial.js";
 import { openHome, readHomeMarker, serviceUnitPath, WORKSPACE_LOCK_FILE } from "../config/index.js";
 import { completePendingRestore } from "../../store/migrator/index.js";
@@ -498,6 +498,18 @@ describe("switchWrappers", () => {
 		writeFileSync(join(cfg.binDir, "pl.cmd"), wrapper("0.6.0"));
 		expect(switchWrappers(cfg.binDir, cfg.runtimeRoot, "0.6.0", "0.5.1", join(root, "data"))).toBeNull();
 		expect(readFileSync(join(cfg.binDir, "pl.cmd"), "utf8")).toBe(wrapper("0.5.1"));
+	});
+
+	it("replaces a wrapper and the receipt whole, never writing into the file in place", () => {
+		const files = [join(cfg.binDir, "pl"), join(root, "data", "receipt")];
+		const before = files.map((file) => readFileSync(file, "utf8"));
+		// A second name for the same file shows a write into it.
+		for (const file of files) linkSync(file, `${file}.same`);
+		expect(switchWrappers(cfg.binDir, cfg.runtimeRoot, "0.6.0", "0.5.1", join(root, "data"))).toBeNull();
+		expect(files.map((file) => readFileSync(`${file}.same`, "utf8"))).toEqual(before);
+		expect(files.map((file) => readFileSync(file, "utf8"))).toEqual(
+			before.map((body) => body.replace("0.6.0", "0.5.1")),
+		);
 	});
 
 	it("refuses a runtime that is gone", () => {

@@ -1648,6 +1648,43 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		expect(models.checked("claude-code")).toBeNull();
 	});
 
+	it("a stop waits for the checks being saved, and a check that ends after it is neither saved nor warned about", async () => {
+		let probes = 0;
+		const { svc, prisma } = runtimeService(
+			vi.fn(async () => {
+				if (++probes === 1) return {};
+				throw new Error("the database is closed");
+			}),
+		);
+		const warn = vi.spyOn(svc["logger"], "warn");
+		const saved: string[] = [];
+		let finish = () => {};
+		prisma.setting.upsert.mockImplementation(async ({ where }: { where: { key: string } }) => {
+			await new Promise<void>((done) => {
+				finish = done;
+			});
+			saved.push(where.key);
+		});
+		const saving = svc["persistChecks"]();
+		await vi.waitFor(() => expect(prisma.setting.upsert).toHaveBeenCalledTimes(1));
+
+		let stopped = false;
+		const stop = svc.onApplicationShutdown().then(() => {
+			stopped = true;
+		});
+		await vi.advanceTimersByTimeAsync(0);
+		expect(stopped).toBe(false);
+		finish();
+		await Promise.all([saving, stop]);
+		expect(saved).toEqual(["HARNESS_CHECKS"]);
+
+		await svc["checkOnce"]("codex");
+		await svc["checkOnce"]("codex");
+		expect(probes).toBe(2);
+		expect(prisma.setting.upsert).toHaveBeenCalledTimes(1);
+		expect(warn.mock.calls).toEqual([]);
+	});
+
 	describe("kept model options in HARNESS_CHECKS", () => {
 		const check = {
 			at: "2026-11-17T00:00:00.000Z",

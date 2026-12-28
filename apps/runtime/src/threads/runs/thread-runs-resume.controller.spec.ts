@@ -61,7 +61,7 @@ describe("ThreadRunsController.resume on a scheduled run (#1334 L3)", () => {
 
 		await expect(call(name, w.input, VIEWER)).rejects.toMatchObject({
 			code: "FORBIDDEN",
-			message: "This device can view and answer, not start runs.",
+			message: "This device can only view and answer.",
 		});
 		expect(w.spy()).not.toHaveBeenCalled();
 	});

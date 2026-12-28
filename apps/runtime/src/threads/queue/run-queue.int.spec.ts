@@ -2,8 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import { resolveMigrationsDir, runMigrations } from "../../store/migrator/index.js";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { liveChanges } from "../../transport/live/live-changes.js";
 import { SHUTDOWN_REASON } from "../dispatch/run-abort.js";
 import { runQueue } from "./run-queue.js";
 import { ThreadQueue } from "./thread-queue.js";
@@ -223,14 +224,20 @@ describe("what the run is at", () => {
 	it("becomes the next message with its hand-over", async () => {
 		const { t, port, second } = await going();
 		expect(await root(t)).toBeNull();
+		const hint = vi.spyOn(liveChanges, "noteTopic");
+		onTestFinished(() => hint.mockRestore());
 		expect((await port.claim())?.id).toBe(second.id);
 		expect(await root(t)).toBe(second.id);
+		expect(hint.mock.calls).toContainEqual(["threadRuns", t]);
 	});
 
 	it("becomes a message sent into the run once its turn starts", async () => {
 		const { t, port } = await going();
+		const hint = vi.spyOn(liveChanges, "noteTopic");
+		onTestFinished(() => hint.mockRestore());
 		await port.started(["steered"], 9);
 		expect(await root(t)).toBe("steered");
+		expect(hint.mock.calls).toContainEqual(["threadRuns", t]);
 	});
 
 	it.each([

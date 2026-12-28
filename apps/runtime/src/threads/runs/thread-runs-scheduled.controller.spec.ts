@@ -70,7 +70,7 @@ describe("ThreadRunsController on a scheduled run (#979)", () => {
 
 		await expect(as("message", message, VIEW)).rejects.toMatchObject({
 			code: "FORBIDDEN",
-			message: "This device can view and answer, not start runs.",
+			message: "This device can only view and answer.",
 		});
 		expect(dispatch.sendMessage).not.toHaveBeenCalled();
 

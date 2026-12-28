@@ -530,7 +530,6 @@ describe("the frontend behaviour index", () => {
 			"..",
 			"..",
 			"..",
-			"..",
 		);
 		const cfg = loadConfig(
 			join(repo, "apps/web/registry.config.json"),
