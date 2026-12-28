@@ -483,7 +483,7 @@ describe("a schedule is a saved composer (#1020)", () => {
 	it("puts the project above the box, the agent chips inside it, and no attach or Send", async () => {
 		agents = { ...agents, effective: claude };
 		await render();
-		const box = q("composer-input")?.closest("form");
+		const box = q("composer-input")?.closest("[data-slot=input-group]");
 		expect(box?.contains(q("chip"))).toBe(true);
 		expect(box?.contains(q("access-chip"))).toBe(true);
 		expect(q("access-chip")?.textContent).toBe("supervised");
@@ -492,6 +492,14 @@ describe("a schedule is a saved composer (#1020)", () => {
 		expect(q("composer-send")).toBeNull();
 		expect(q("agent-locked")?.textContent).toBe("");
 		expect(document.body.textContent).not.toContain("When it asks");
+	});
+
+	it("has the message box in its own form, not in one inside it", async () => {
+		await render();
+		expect(q("composer-input")?.closest("form")).toBe(
+			q("schedule-name")?.closest("form"),
+		);
+		expect(document.querySelectorAll("form")).toHaveLength(1);
 	});
 
 	it("saves a schedule about no project, with the level left to the server and no When it asks", async () => {

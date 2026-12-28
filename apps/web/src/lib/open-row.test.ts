@@ -4,6 +4,7 @@
 
 import type { ThreadRow } from "@prismalens/wire";
 import { QueryClient } from "@tanstack/react-query";
+import { act } from "react";
 import { describe, expect, it } from "vitest";
 import { renderHookWithAppSync } from "@/test/render";
 import { openRow, useKeptRow, withKeptRow } from "./open-row";
@@ -58,7 +59,7 @@ describe("the open thread's row once it is settled", () => {
 		];
 		const drawn = (pinnedAt: string | null) => {
 			const now = { ...settledB, pinnedAt };
-			openRow.settled(host, "b", now);
+			act(() => openRow.settled(host, "b", now));
 			return shape(withKeptRow(list(...others, now), keptRow()));
 		};
 		openRow.stands(host, row("b", "09"));
