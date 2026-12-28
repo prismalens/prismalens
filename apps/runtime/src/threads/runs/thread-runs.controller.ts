@@ -879,9 +879,18 @@ export class ThreadRunsController {
 						input.messageId,
 						null,
 					);
-					if (!state || state === "moved") throw errors.ALREADY_DELIVERED();
+					// Asked again by a sender that lost the first answer: it is removed, as asked.
+					const removed =
+						state ??
+						((await this.dispatchService.sentBefore(
+							input.id,
+							input.messageId,
+						)) === "removed"
+							? ("withdrawn" as const)
+							: null);
+					if (!removed || removed === "moved") throw errors.ALREADY_DELIVERED();
 					const undoMs = await this.dispatchService.undoTime(input.messageId);
-					return { state, ...(undoMs ? { undoMs } : {}) };
+					return { state: removed, ...(undoMs ? { undoMs } : {}) };
 				},
 			),
 

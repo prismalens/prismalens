@@ -246,6 +246,7 @@ it("every service has started before the port opens, and has stopped, in its tur
 		"PushService.onApplicationShutdown",
 		"OutsideAppsService.onApplicationShutdown",
 		"TerminalService.onApplicationShutdown",
+		"HarnessService.onApplicationShutdown",
 		{ database: "closing", locked: true, answers: false, running: [] },
 		{ database: "closed", locked: true },
 	]);

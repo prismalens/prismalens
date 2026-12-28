@@ -31,6 +31,9 @@ function fakeFolder(o: {
 	sep: string;
 	links?: Record<string, string | null>;
 	scripts?: readonly string[] | null;
+	/** Repositories inside the root's own. */
+	nested?: readonly string[];
+	repos?: readonly string[];
 }): ThreadFolder {
 	const links = o.links ?? {};
 	return {
@@ -47,6 +50,8 @@ function fakeFolder(o: {
 		},
 		scripts: (dir) =>
 			dir === o.root ? (o.scripts === undefined ? SCRIPTS : o.scripts) : null,
+		repos: o.repos ?? [o.root],
+		repoOf: (dir) => o.nested?.find((n) => dir === n || dir.startsWith(n + o.sep)) ?? o.root,
 	};
 }
 
@@ -405,6 +410,19 @@ describe("threadFolder on the real disk", () => {
 		expect(reviewedByRules(run("pnpm test", root), threadFolder(root))).toBe(true);
 	});
 
+	it("finds the repository of a folder from its own .git, a folder or a submodule's file, and none above them all", () => {
+		const f = threadFolder(root);
+		mkdirSync(join(root, "vendor", "lib", "src"), { recursive: true });
+		expect(f.repoOf(root)).toBeNull();
+		mkdirSync(join(root, ".git"));
+		writeFileSync(join(root, "vendor", "lib", ".git"), "gitdir: ../../.git/modules/lib");
+		expect([root, join(root, "vendor"), join(root, "vendor", "lib", "src")].map(f.repoOf)).toEqual([
+			root,
+			root,
+			join(root, "vendor", "lib"),
+		]);
+	});
+
 	it("returns a missing path as it is and resolves a present one", () => {
 		const f = threadFolder(root);
 		expect(f.real(join(root, "missing.txt"))).toBe(join(root, "missing.txt"));
@@ -443,6 +461,30 @@ describe("opensPullRequest", () => {
 		["an edit", { kind: "edit", rawInput: { path: "a.txt" } }],
 	])("leaves %s to the person", (_name, action) => {
 		expect(opensPullRequest(action, posix())).toBe(false);
+	});
+
+	describe("with another repository inside the thread's folder", () => {
+		const at = (o: Partial<Parameters<typeof fakeFolder>[0]> = {}) =>
+			fakeFolder({ platform: "linux", root: "/w/app", sep: "/", nested: ["/w/app/vendor/lib"], ...o });
+
+		it.each([
+			["going to it", run("cd vendor/lib && gh pr create --fill")],
+			["going to a folder in it", run("cd vendor/lib/src && gh pr create --fill")],
+			["starting in it", run("gh pr create --fill", "/w/app/vendor/lib")],
+		])("leaves %s to the person", (_name, action) => {
+			expect(opensPullRequest(action, at())).toBe(false);
+		});
+
+		it("leaves a link that leads to it to the person", () => {
+			const folder = at({ links: { "/w/app/lib": "/w/app/vendor/lib" } });
+			expect(opensPullRequest(run("cd lib && gh pr create --fill"), folder)).toBe(false);
+		});
+
+		it("passes a folder beside it, and the repository itself when it is one of the thread's own", () => {
+			expect(opensPullRequest(run("cd vendor && gh pr create --fill"), at())).toBe(true);
+			const several = at({ repos: ["/w/app", "/w/app/vendor/lib"] });
+			expect(opensPullRequest(run("cd vendor/lib && gh pr create --fill"), several)).toBe(true);
+		});
 	});
 
 	it("follows a body file's link out of the project", () => {

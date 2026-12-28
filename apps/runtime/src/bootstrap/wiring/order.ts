@@ -73,4 +73,5 @@ export const stopsOf = (s: Services): (() => unknown)[] => [
 	() => s.push.onApplicationShutdown(),
 	() => s.outsideApps.onApplicationShutdown(),
 	() => s.terminal.onApplicationShutdown(),
+	() => s.harness.onApplicationShutdown(),
 ];

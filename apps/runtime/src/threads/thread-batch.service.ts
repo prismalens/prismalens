@@ -708,7 +708,7 @@ export class ThreadBatchService {
 			try {
 				await this.lifecycle.endProcesses([id]);
 				// Releases its folders by their own guards: unsaved work stays on disk.
-				await this.lifecycle.endThread([id]);
+				await this.lifecycle.endDeleted(id, now);
 				await this.threadRuns.delete(id);
 			} catch (e) {
 				this.logger.warn(`Kept deleted thread ${id} for now: ${String(e)}`);

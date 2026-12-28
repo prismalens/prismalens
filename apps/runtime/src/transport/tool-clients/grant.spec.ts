@@ -219,6 +219,27 @@ describe("may", () => {
 		},
 	);
 
+	describe("adding a project, which has no target", () => {
+		const add = (over: Partial<Grant>) => ask(over, "add_project", null);
+
+		it("passes under all projects, whatever the level", () => {
+			expect(add({ projects: null })).toEqual(OK);
+			expect(add({ projects: null, level: "supervised" })).toEqual(OK);
+		});
+
+		it.each(['["p1"]', "[]", "not json"])(
+			"is some_projects under the stored projects %j",
+			(projects) => {
+				expect(add({ projects })).toEqual(no("some_projects"));
+			},
+		);
+
+		it("is view_only for a grant that may only look, and off once it ended", () => {
+			expect(add({ scope: "view" })).toEqual(no("view_only"));
+			expect(add({ offAt: EARLIER })).toEqual(no("off"));
+		});
+	});
+
 	describe("the first refusal that applies", () => {
 		const bad: Partial<Grant> = {
 			offAt: EARLIER,
