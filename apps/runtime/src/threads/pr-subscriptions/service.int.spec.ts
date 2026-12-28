@@ -2047,7 +2047,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		await threadRuns.appendEvents(
 			threadId,
 			Array.from({ length: 2100 }, (_, i) =>
-				line(threadId, i + 1, { kind: i % 2 ? "message_queued" : "operator_message", label: null, messageId: message(i % 700 ? i : 0) }),
+				line(threadId, i + 1, { kind: i % 2 ? "message_queued" : "operator_message", label: null, delivered: true, messageId: message(i % 700 ? i : 0) }),
 			),
 		);
 		expect((await threadRuns.allEvents(threadId, undefined, [wanted])).map((e) => e.seq)).toEqual([1, 701, 1401]);
