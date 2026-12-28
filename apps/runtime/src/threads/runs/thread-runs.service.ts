@@ -2,13 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { EventEmitter } from "node:events";
-import {
-	forwardRef,
-	Inject,
-	Injectable,
-	Logger,
-	Optional,
-} from "@nestjs/common";
 import type {
 	CanonicalEvent,
 	HelperPlace,
@@ -38,15 +31,16 @@ import { withAsk } from "../../automation/schedules/allowed-asks.js";
 import { pauseForStop } from "../../automation/wakes/stop-pause.js";
 import * as clock from "../../host/clock.js";
 import { deleteRunData, getAppDataDir } from "../../host/config/index.js";
+import { Logger } from "../../host/logger/index.js";
 import { owePush, pushOwedBy } from "../../host/push/push-outbox.js";
 import {
 	ResetInProgressError,
-	SettingsService,
+	type SettingsService,
 } from "../../host/settings/settings.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { Prisma, type Thread } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { ThreadCommandsService } from "../commands/thread-commands.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { ThreadCommandsService } from "../commands/thread-commands.service.js";
 import { turnIdOf } from "../dispatch/job-store.js";
 import { recordChangesBase } from "../dispatch/thread-worktrees.js";
 import { instantTitle } from "../thread-titles.js";
@@ -99,14 +93,13 @@ function isBusyWrite(err: unknown): boolean {
 	);
 }
 
-@Injectable()
 export class ThreadRunsService {
 	private readonly logger = new Logger(ThreadRunsService.name);
 
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly settingsService: SettingsService,
-		@Optional() private readonly commands?: ThreadCommandsService,
+		private readonly commands?: ThreadCommandsService,
 	) {}
 
 	/**
@@ -196,7 +189,7 @@ export class ThreadRunsService {
 			throw error;
 		}
 		if (!result.created) return result;
-		this.logger.log(`Created thread ${result.thread.id}`);
+		this.logger.info(`Created thread ${result.thread.id}`);
 		return result;
 	}
 
@@ -855,7 +848,7 @@ export class ThreadRunsService {
 		]);
 		this.notifyCommit(threadId, "reset");
 		if (count > 0) {
-			this.logger.log(
+			this.logger.info(
 				`Cleared ${count} durable event(s) for thread ${threadId} (retry)`,
 			);
 		}
@@ -1050,6 +1043,14 @@ export class ThreadRunsService {
 				await tx.attachment.deleteMany({ where: { threadId: id } });
 				await tx.pushOutbox.deleteMany({ where: { threadId: id } });
 				await leaveChain(tx, id);
+				// An agent's schedules go with its thread; a person's stay, with nothing waiting.
+				await tx.cronJob.deleteMany({
+					where: { threadId: id, createdBy: { not: "user" } },
+				});
+				await tx.cronJob.updateMany({
+					where: { threadId: id },
+					data: { pendingSince: null },
+				});
 				await tx.thread.delete({ where: { id } });
 			});
 			removeAttachmentFiles(files.map((f) => f.id));

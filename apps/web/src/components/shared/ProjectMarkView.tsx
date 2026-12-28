@@ -118,8 +118,8 @@ export function ProjectMarkView({
 			className={cn(
 				box,
 				sign
-					? "sign-tone font-semibold"
-					: "bg-surface-3 font-medium text-text-2",
+					? "sign-tone font-semibold group-data-read/row:opacity-60"
+					: "bg-surface-3 font-medium text-text-2 group-data-read/row:bg-transparent group-data-read/row:text-text-3",
 				dim && "opacity-45",
 			)}
 			{...(sign ? { style: toneStyle(sign.tone), "data-tone": sign.tone } : {})}

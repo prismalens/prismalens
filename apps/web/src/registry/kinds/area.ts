@@ -20,7 +20,7 @@ export interface AreaSpec extends ScreenFacts {
 	/** A path, `thread/panel/pr`: its parent is the id without its last segment. `core` is what every page loads. */
 	id: string;
 	label: string;
-	/** Repo-relative files or folders the area starts at: UI routes and components, Nest modules. */
+	/** Repo-relative files or folders the area starts at: UI routes and components, API folders. */
 	roots: readonly string[];
 }
 

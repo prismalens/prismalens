@@ -1,14 +1,10 @@
 - 'heading "A PR watch''s wake: waiting, delivered, and failed with its next steps" [level=2]'
 - log:
   - list:
-    - listitem:
-      - text: "/Waiting Pull request update · Waiting: The thread has ended 9:\\d+ AM/"
-      - paragraph: "/Pull request acme\\/checkout#\\d+: checks failing \\(2 failed\\)\\./"
+    - listitem: "/Waiting Pull request update · Waiting: The thread has ended 9:\\d+ AM Pull request acme\\/checkout#\\d+: checks failing \\(2 failed\\)\\./"
     - listitem:
       - 'img "Sent by: Pull request update"'
-      - text: /Pull request update 9:\d+ AM/
-      - paragraph: "/Pull request acme\\/checkout#\\d+: merged\\./"
+      - text: "/Pull request update 9:\\d+ AM Pull request acme\\/checkout#\\d+: merged\\./"
     - listitem:
-      - text: "/Failed Pull request update · Not delivered · PrismaLens couldn't pick this thread up again: its working copy was not kept 9:\\d+ AM/"
-      - paragraph: "/Pull request acme\\/checkout#\\d+: checks failing \\(2 failed\\)\\./"
+      - text: "/Failed Pull request update · Not delivered · PrismaLens couldn't pick this thread up again: its working copy was not kept 9:\\d+ AM Pull request acme\\/checkout#\\d+: checks failing \\(2 failed\\)\\./"
       - button "Open checks"

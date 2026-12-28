@@ -12,7 +12,6 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, relative } from "node:path";
-import { Logger } from "@nestjs/common";
 import { probeAgent, probeVersion, shimTarget } from "@prismalens/agent-host";
 import {
 	factMismatches,
@@ -36,6 +35,7 @@ import {
 	isNewer,
 	managedComponents,
 } from "../../host/config/index.js";
+import { Logger } from "../../host/logger/index.js";
 import { isolateCheck } from "../engine/index.js";
 import {
 	AgentInstallError,
@@ -581,9 +581,8 @@ export class AgentInstallService {
 
 	async onModuleInit() {
 		await this.sweep().catch((error: unknown) =>
-			Logger.warn(
+			new Logger(AgentInstallService.name).warn(
 				`Could not sweep agent copies: ${String(error)}`,
-				AgentInstallService.name,
 			),
 		);
 	}

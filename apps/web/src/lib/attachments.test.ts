@@ -8,7 +8,7 @@ const MB = 1024 * 1024;
 
 describe("attachRefusal and needsDownscale (#1024)", () => {
 	it("refuses a program by its extension or type, and keeps a script-like text file", () => {
-		const none = { count: 0, bytes: 0 };
+		const none = { bytes: 0 };
 		expect(attachRefusal({ name: "setup.EXE", type: "", size: 10 }, none)).toBe("Programs can't attach");
 		expect(
 			attachRefusal({ name: "tool", type: "application/x-msdownload", size: 10 }, none),
@@ -20,29 +20,22 @@ describe("attachRefusal and needsDownscale (#1024)", () => {
 	it("attachRefusal returns exact refusal messages at limits and null under limits", () => {
 		expect(
 			attachRefusal(
-				{ name: "f11.txt", type: "text/plain", size: 100 },
-				{ count: 10, bytes: 1000 },
-			),
-		).toBe("11th file: 10 per message");
-
-		expect(
-			attachRefusal(
 				{ name: "large.bin", type: "application/octet-stream", size: 26 * MB },
-				{ count: 0, bytes: 0 },
+				{ bytes: 0 },
 			),
 		).toBe("Over 25 MB");
 
 		expect(
 			attachRefusal(
 				{ name: "next.bin", type: "application/octet-stream", size: 10 * MB },
-				{ count: 1, bytes: 195 * MB },
+				{ bytes: 195 * MB },
 			),
 		).toBe("Over 200 MB in all");
 
 		expect(
 			attachRefusal(
 				{ name: "heap.hprof", type: "application/octet-stream", size: 5 * MB },
-				{ count: 1, bytes: 10 * MB },
+				{ bytes: 10 * MB },
 			),
 		).toBeNull();
 	});

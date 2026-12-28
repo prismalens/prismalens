@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, type OnModuleInit } from "@nestjs/common";
 import { fail, isFailure } from "../../integrations/harness/index.js";
-import {
+import type {
 	GatewayService,
-	type LevelArgs,
+	LevelArgs,
 } from "../../transport/gateway/gateway.service.js";
 import { withDoing } from "../asks/ask-action.js";
 import { commandsData } from "../commands/command-tools.js";
-import { ThreadCommandsService } from "../commands/thread-commands.service.js";
-import { PendingActionsService } from "./pending-actions.service.js";
-import { ProposalsService } from "./proposals.service.js";
-import { ThreadTreeService } from "./thread-tree.service.js";
+import type { ThreadCommandsService } from "../commands/thread-commands.service.js";
+import type { PendingActionsService } from "./pending-actions.service.js";
+import type { ProposalsService } from "./proposals.service.js";
+import type { ThreadTreeService } from "./thread-tree.service.js";
 
 const OWN_EXECUTOR = new Set(["pl_thread_start", "pl_thread_rewind"]);
 
@@ -24,8 +23,7 @@ const GONE = () =>
 	);
 
 /** Gives the gateway's thread tools their data: this module depends on the gateway, not back. */
-@Injectable()
-export class TreeGateway implements OnModuleInit {
+export class TreeGateway {
 	constructor(
 		private readonly gateway: GatewayService,
 		private readonly tree: ThreadTreeService,

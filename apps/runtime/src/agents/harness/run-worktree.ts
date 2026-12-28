@@ -10,7 +10,6 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { Logger } from "@nestjs/common";
 import {
 	createWorkspace,
 	gitEnv,
@@ -40,6 +39,7 @@ import { agentCommand } from "@prismalens/wire/config/harness";
 import * as clock from "../../host/clock.js";
 import { rmSync } from "../../host/config/held-files.js";
 import { homeTree } from "../../host/config/index.js";
+import { Logger } from "../../host/logger/index.js";
 import { folderBytes } from "../../projects/run-workspaces/disk-usage.js";
 import { HANDOFF_TRANSCRIPT_PATH } from "../engine/index.js";
 import { stopThreadTerminals } from "./thread-scripts.js";
@@ -49,7 +49,7 @@ const logger = new Logger("RunWorktree");
 export const WORKTREE_PREFIX = "pl-";
 const LOCK_PREFIX = "prismalens run ";
 
-/** Where the settings come from and where decisions go; the Nest service sets it at boot. */
+/** Where the settings come from and where decisions go; RunWorkspacesService sets it at boot. */
 export interface RunWorkspaceSource {
 	global(): RunWorkspaceSettings;
 	/** A project's own values, by its id. */
@@ -63,6 +63,8 @@ export interface RunWorkspaceSource {
 	): Promise<ReadonlyMap<string, RunWorkspaceOverride>>;
 	/** Resolves once every removal reported so far is stored. */
 	settled?(): Promise<void>;
+	/** Aborted when the app quits: teardown scripts still running end with their process trees. */
+	signal?: AbortSignal;
 }
 
 const NO_SOURCE: RunWorkspaceSource = {
@@ -407,7 +409,7 @@ export async function addRunWorktree(
 	} = {},
 ): Promise<AddedWorktree> {
 	// A Remove or sweep already deciding on this folder finishes first; a follow-up never resumes mid-removal.
-	await removing.get(dest);
+	await untilAborted(removing.get(dest), signal);
 	await sweeping;
 	const binding = runs.get(runId);
 	// The run's binding names the policy now; an older sidecar may name a same-named service (#1020).
@@ -417,7 +419,11 @@ export async function addRunWorktree(
 		...(binding ? { project: binding.ownerId } : {}),
 	});
 	if (resumed) return resumed;
-	const left = await whileRemoving(dest, release(dest, undefined, "if-clean"));
+	// This run waits for the teardown of the folder it needs, and its Stop ends the script.
+	const left = await whileRemoving(
+		dest,
+		release(dest, undefined, "if-clean", { signal }),
+	);
 	if (left && !left.removed)
 		throw new Error(
 			`The folder ${dest} can't be used: ${KEPT_WORDS[left.reason] ?? "it holds changes"}.`,
@@ -447,6 +453,21 @@ export async function addRunWorktree(
 	};
 }
 
+function untilAborted(
+	work: Promise<unknown> | undefined,
+	signal: AbortSignal | undefined,
+): Promise<unknown> {
+	if (!work || !signal) return Promise.resolve(work);
+	return new Promise((resolve, reject) => {
+		const stop = () => reject(signal.reason);
+		if (signal.aborted) return stop();
+		signal.addEventListener("abort", stop, { once: true });
+		void work.then(resolve, reject).finally(() => {
+			signal.removeEventListener("abort", stop);
+		});
+	});
+}
+
 /** Why a folder in the way was kept, in the words the app's removal history uses. */
 const KEPT_WORDS: Partial<Record<RemovalRecord["reason"], string>> = {
 	"locked-by-other": "another program holds it",
@@ -473,13 +494,33 @@ export function releaseWorktree(
 	);
 }
 
+/** A removal whose teardown script runs on: reported when it ends, and a follow-up waits for it. */
+function late(sweep: boolean) {
+	return (dir: string, done: Promise<RemovalRecord>) => {
+		void whileRemoving(
+			dir,
+			done.then((r) => report([r], sweep)),
+		).catch((e) => logger.warn(`Kept the run workspace ${dir}`, e));
+	};
+}
+
+/** Ends teardown scripts when the app quits. */
+function quitSignal(own?: AbortSignal): { signal?: AbortSignal } {
+	const signals = [own, source.signal].filter((s) => s !== undefined);
+	return signals.length ? { signal: AbortSignal.any(signals) } : {};
+}
+
+/** Without `wait`, answers as soon as a teardown script starts, so it holds no caller. */
 async function release(
 	dir: string,
 	onlyLock?: string,
 	unasked?: "if-clean" | "keep-work",
+	wait?: { signal: AbortSignal | undefined },
 ): Promise<RemovalRecord | undefined> {
 	const policy = await policyForDir(dir);
 	const records = await releaseWorkspace({
+		...quitSignal(wait?.signal),
+		...(wait ? {} : { onLate: late(unasked === "if-clean") }),
 		...asWorkspace(dir),
 		policy:
 			unasked === "if-clean" ||
@@ -648,6 +689,8 @@ async function sweepIn(
 	const own = held ? await rootsOf(held) : NO_ROOTS;
 	const at = held ? runDirOf(join(parentDir, "any")) : parentDir;
 	const records = await sweepWorkspaces({
+		...quitSignal(),
+		onLate: late(true),
 		parentDir,
 		prefix,
 		lockPrefix: LOCK_PREFIX,
@@ -811,19 +854,24 @@ const removing = new Map<string, Promise<unknown>>();
 
 /** Marks `dir` as being removed until `work` settles, so a follow-up waits instead of resuming it. */
 function whileRemoving<T>(dir: string, work: Promise<T>): Promise<T> {
-	const over = work.then(
-		() => {},
-		() => {},
-	);
+	// Added to what is under way: a second release must not unmark a script still running.
+	const over = Promise.allSettled([removing.get(dir), work]).then(() => {});
 	removing.set(dir, over);
-	return work.finally(() => {
+	void over.then(() => {
 		if (removing.get(dir) === over) removing.delete(dir);
 	});
+	return work;
 }
 
-/** Resolves once every removal under way is reported; one thread's release can evict another's folder. */
-export async function removalsReported(): Promise<void> {
-	await Promise.all([...removing.values(), sweeping]);
+/** Resolves once the removals under way, of `dirs` or all, are reported; one thread's release can evict another's folder. */
+export async function removalsReported(
+	dirs?: readonly string[],
+): Promise<void> {
+	await sweeping;
+	const under = [...removing].filter(
+		([dir]) => !dirs || dirs.some((d) => resolve(d) === resolve(dir)),
+	);
+	await Promise.all(under.map(([, over]) => over));
 }
 
 /** A run bound in this process still works in its workspace. */
@@ -972,6 +1020,7 @@ export async function removeKeptWorkspace(
 		dir,
 		policyForDir(dir).then(async (policy) => {
 			const [record] = await releaseWorkspace({
+				...quitSignal(),
 				...asWorkspace(dir),
 				policy: { ...policy, retention: { kind: "always-remove" } },
 			});

@@ -4,14 +4,17 @@
 import { REWIND_BLOCK_WORDS, type RewindBlock } from "@prismalens/wire";
 import {
 	Copy,
+	CornerDownRight,
 	GitFork,
 	Info,
 	MessageSquarePlus,
 	MessagesSquare,
 	Pencil,
+	PencilOff,
 	Quote,
+	RotateCw,
 	Type,
-	Undo2,
+	X,
 } from "lucide-react";
 import {
 	defineAction,
@@ -25,7 +28,45 @@ const markdown = () => import("@/lib/markdown");
 
 /** What the message menu can tell about Edit before the server's preview (#1193). */
 type EditState = "editable" | "editRunning" | "editQueued" | "editViewOnly";
-type MessageState = "forkable" | "quotable" | "received" | EditState;
+type MessageState =
+	| "forkable"
+	| "quotable"
+	| "received"
+	| "unproven"
+	| EditState
+	| QueuedState
+	| UnsureState;
+
+type QueuedState =
+	| "claimable"
+	| "pending"
+	| "noEdit"
+	/** An app sent it straight to the run, which can't say a person changed it. */
+	| "notYours"
+	| "waitsTurn"
+	| "viewOnly"
+	/** Its edit is open: in the message box here, left by this device, or on another one. */
+	| "editingHere"
+	| "editLeft"
+	| "editElsewhere";
+
+/** What a waiting message can do; it can be changed once the API has given it an id. */
+export interface QueuedDoes {
+	edit: () => void;
+	cancelEdit: () => void;
+	remove: () => void;
+	sendNow: () => void;
+	/** Names what Send now does to the work, such as "Stops the current work, then sends". */
+	nowLabel: string;
+}
+
+/** `kept`: its agent kept it, so it goes with the next message and only sooner is left to ask. */
+type UnsureState = "pending" | "kept";
+
+export interface UnsureDoes {
+	sendAgain: () => void;
+	dismiss: () => void;
+}
 
 /** A user's sent message: Edit opens it in place, or why it can't now. */
 export interface MessageEdit {
@@ -33,7 +74,7 @@ export interface MessageEdit {
 	run: () => void;
 }
 
-/** A transcript message: its text, and Fork where the response row offers it. */
+/** A message in the conversation: taken, waiting (`queued`) or maybe unread (`unsure`). */
 export interface MessageCtx {
 	text: string;
 	onFork?: () => void;
@@ -44,6 +85,12 @@ export interface MessageCtx {
 	edit?: MessageEdit;
 	/** Opens or closes what the agent got for it, once it got something (#1166). */
 	onReceived?: () => void;
+	/** Sends a copy of a message its agent can't say it read. */
+	onAgain?: () => void;
+	/** Set on a message that waits. */
+	queued?: QueuedDoes;
+	/** Set on one the agent may not have read. */
+	unsure?: UnsureDoes;
 	facts: Facts<MessageState>;
 }
 
@@ -146,6 +193,15 @@ export const messageReceived = defineAction({
 	run: (c) => c.onReceived?.(),
 });
 
+/** A copy goes first; this one stays in the conversation. */
+export const messageSendAgain = defineAction({
+	id: "message.sendAgain",
+	label: "Send again",
+	icon: RotateCw,
+	when: (f) => !!f.is?.unproven,
+	run: (c) => c.onAgain?.(),
+});
+
 /** A message's context, with `forkable` set exactly when a fork handler is given. */
 export function messageCtx(
 	text: string,
@@ -154,6 +210,7 @@ export function messageCtx(
 	quote?: MessageQuote,
 	edit?: MessageEdit,
 	onReceived?: () => void,
+	onAgain?: () => void,
 ): MessageCtx {
 	return {
 		text,
@@ -162,6 +219,7 @@ export function messageCtx(
 		quote,
 		...(edit ? { edit } : {}),
 		...(onReceived ? { onReceived } : {}),
+		...(onAgain ? { onAgain } : {}),
 		// Read when a menu opens: the thread's box registers after the first render.
 		facts: {
 			get is() {
@@ -170,6 +228,7 @@ export function messageCtx(
 					forkable: !!onFork,
 					quotable: !!text && !!quote?.can(),
 					received: !!onReceived,
+					unproven: !!onAgain,
 					editable: !!edit,
 					editRunning: b === "running",
 					editQueued: b === "queued",
@@ -180,44 +239,85 @@ export function messageCtx(
 	};
 }
 
-/** A queued message: editable and withdrawable once the API has given it an id. */
-export interface QueuedCtx {
-	edit: () => void;
-	withdraw: () => void;
-	facts: Facts<"claimable" | "pending">;
-}
-
-/** The queued object: the context its actions run with and the states they test. */
-export const queuedObject = defineObject<QueuedCtx, "claimable" | "pending">(
-	"queued",
-);
-
 const queuedWait = (f: Facts<"claimable" | "pending">) =>
 	!f.is?.claimable ? "Not saved yet" : f.is?.pending ? "Working on it" : false;
 
 export const queuedEdit = defineAction({
-	id: "queued.edit",
-	label: "Edit",
+	id: "message.queued.edit",
+	label: (c) =>
+		c.facts.is?.editLeft
+			? "Go on editing"
+			: c.facts.is?.editElsewhere
+				? "Edit here"
+				: "Edit",
 	icon: Pencil,
-	disabled: queuedWait,
-	run: (c) => c.edit(),
+	when: (f) => !f.is?.viewOnly && !f.is?.noEdit && !f.is?.editingHere,
+	disabled: (f) => (f.is?.notYours ? "You didn't write this" : queuedWait(f)),
+	run: (c) => c.queued?.edit(),
 });
 
-export const queuedWithdraw = defineAction({
-	id: "queued.withdraw",
-	label: "Withdraw",
-	icon: Undo2,
+/** The message goes on waiting as it was before the edit. */
+export const queuedCancelEdit = defineAction({
+	id: "message.queued.cancelEdit",
+	label: "Cancel edit",
+	icon: PencilOff,
+	when: (f) => !f.is?.viewOnly && !!(f.is?.editLeft || f.is?.editingHere),
+	disabled: queuedWait,
+	run: (c) => c.queued?.cancelEdit(),
+});
+
+export const queuedRemove = defineAction({
+	id: "message.queued.remove",
+	label: "Remove",
+	icon: X,
 	destructive: true,
+	when: (f) => !f.is?.viewOnly,
 	disabled: queuedWait,
-	run: (c) => c.withdraw(),
+	run: (c) => c.queued?.remove(),
 });
 
-/** A queued message's context: `claimable` once it has a server id, `pending` while a change is in flight. */
-export function queuedCtx(
-	claimable: boolean,
-	pending: boolean,
-	edit: () => void,
-	withdraw: () => void,
-): QueuedCtx {
-	return { edit, withdraw, facts: { is: { claimable, pending } } };
-}
+/** Goes before the others. */
+export const queuedSendNow = defineAction({
+	id: "message.queued.sendNow",
+	label: (c) => c.queued?.nowLabel ?? "Send now",
+	icon: CornerDownRight,
+	when: (f) =>
+		!!f.is?.waitsTurn &&
+		!f.is.viewOnly &&
+		!f.is.editingHere &&
+		!f.is.editLeft &&
+		!f.is.editElsewhere,
+	disabled: queuedWait,
+	run: (c) => c.queued?.sendNow(),
+});
+
+const unsureWait = (f: Facts<"pending">) =>
+	f.is?.pending ? "Working on it" : false;
+
+/** A copy goes first; the one the agent may not have read stays in the conversation. */
+export const unsureSendAgain = defineAction({
+	id: "message.unsure.sendAgain",
+	label: "Send again",
+	icon: RotateCw,
+	when: (f) => !f.is?.kept,
+	disabled: unsureWait,
+	run: (c) => c.unsure?.sendAgain(),
+});
+
+export const unsureSendNow = defineAction({
+	id: "message.unsure.sendNow",
+	label: "Send now",
+	icon: CornerDownRight,
+	when: (f) => !!f.is?.kept,
+	disabled: unsureWait,
+	run: (c) => c.unsure?.sendAgain(),
+});
+
+export const unsureDismiss = defineAction({
+	id: "message.unsure.dismiss",
+	label: "Dismiss",
+	icon: X,
+	when: (f) => !f.is?.kept,
+	disabled: unsureWait,
+	run: (c) => c.unsure?.dismiss(),
+});

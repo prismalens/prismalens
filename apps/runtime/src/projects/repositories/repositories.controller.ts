@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { repositoriesContract } from "@prismalens/wire";
 import type { ProjectScriptInput, Repository } from "@prismalens/wire/schemas";
@@ -12,7 +11,7 @@ import { requireOperate, requireOwner } from "../../host/access/owner.js";
 import { implement } from "../../shared/utils/implement.js";
 import type { Repository as PrismaRepository } from "../../store/index.js";
 import { sendImage } from "../../threads/images/images.controller.js";
-import { Contract, Plain } from "../../transport/http/route.js";
+import { contract, type HttpFace, plain } from "../../transport/http/route.js";
 import { uuid } from "../../transport/http/uuid.js";
 import { browseFolders } from "./folder-browser.js";
 import {
@@ -24,8 +23,8 @@ import {
 import { placeOf } from "./project-place.js";
 import { projectScripts } from "./project-scripts.js";
 import { pictureOf, readSign } from "./project-sign.js";
-import { RepositoriesService } from "./repositories.service.js";
-import { RepositoryIconService } from "./repository-icon.service.js";
+import type { RepositoriesService } from "./repositories.service.js";
+import type { RepositoryIconService } from "./repository-icon.service.js";
 import { serializeRepository } from "./serialize-repository.js";
 
 const scriptOf = ({
@@ -47,8 +46,21 @@ const SCRIPTS_OWNER = "Only the owner adds project scripts.";
 const SOURCE_VIEW_ONLY =
 	"This device can view and answer, not change projects.";
 
-@Injectable()
 export class RepositoriesController {
+	static readonly http: HttpFace<RepositoriesController> = {
+		routes: {
+			icon: plain("GET", "/repositories/:id/icon", (req, res) => [
+				uuid(req.params.id),
+				res,
+			]),
+			picture: plain("GET", "/repositories/:id/picture", (req, res) => [
+				uuid(req.params.id),
+				res,
+			]),
+			repositories: contract,
+		},
+	};
+
 	/** The OS dialog runner; a test replaces it so no window opens. */
 	dialogDeps: DialogDeps = systemDialogDeps;
 
@@ -66,10 +78,6 @@ export class RepositoriesController {
 	}
 
 	/** `GET /repositories/{id}/icon`: the repo's own icon file, never any other path (#1024 E). */
-	@Plain("GET", "/repositories/:id/icon", (req, res) => [
-		uuid(req.params.id),
-		res,
-	])
 	async icon(id: string, res: Response): Promise<void> {
 		const found = await this.icons.file(id);
 		if (!found) {
@@ -80,10 +88,6 @@ export class RepositoriesController {
 	}
 
 	/** `GET /repositories/{id}/picture`: the picture a person chose for its sign. */
-	@Plain("GET", "/repositories/:id/picture", (req, res) => [
-		uuid(req.params.id),
-		res,
-	])
 	async picture(id: string, res: Response): Promise<void> {
 		const repo = await this.repositoriesService.findById(id);
 		const found = repo && pictureOf(readSign(repo.overrides).picture);
@@ -94,7 +98,6 @@ export class RepositoriesController {
 		sendImage(res, found.bytes, found.type, 31_536_000);
 	}
 
-	@Contract()
 	repositories() {
 		return {
 			// POST /repositories/source - Folder or URL from the service form
@@ -250,11 +253,22 @@ export class RepositoriesController {
 			removeScript: implement(repositoriesContract.removeScript).handler(
 				async ({ input, context }) => {
 					requireOwner(context.request, SCRIPTS_OWNER);
+					return this.repositoriesService.removeScript(
+						input.id,
+						input.scriptId,
+					);
+				},
+			),
+
+			// POST /repositories/:id/scripts/restore - Put a removed script back
+			restoreScript: implement(repositoriesContract.restoreScript).handler(
+				async ({ input, context }) => {
+					requireOwner(context.request, SCRIPTS_OWNER);
 					return {
-						scripts: await this.repositoriesService.editScripts(input.id, {
-							op: "remove",
-							scriptId: input.scriptId,
-						}),
+						scripts: await this.repositoriesService.restoreScript(
+							input.id,
+							input.undo,
+						),
 					};
 				},
 			),

@@ -206,6 +206,14 @@ describe("Sidebar (case 2)", () => {
 	);
 });
 
+describe("the sidebar on a page without the app's frame", () => {
+	it("renders nothing at /pair", async () => {
+		state.pathname = "/pair";
+		await act(async () => root.render(createElement(Sidebar)));
+		expect(container.innerHTML).toBe("");
+	});
+});
+
 describe("hiding the sidebar by its own button", () => {
 	it("hands focus to the button that shows it again, and back", async () => {
 		const draw = () => act(async () => root.render(createElement(Sidebar)));
@@ -251,7 +259,7 @@ describe("Sidebar doors (#1101 navigation)", () => {
 		expect(container.querySelector('[data-testid="nav-events"]')).toBeNull();
 	});
 
-	it("has no Home row and no Projects or Triggers door: those are Settings pages", async () => {
+	it("has no Home row and no Projects or Schedules door: those are Settings pages", async () => {
 		await act(async () => root.render(createElement(Sidebar)));
 		const doors = Array.from(
 			container.querySelectorAll(

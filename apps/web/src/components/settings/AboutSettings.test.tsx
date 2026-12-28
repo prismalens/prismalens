@@ -200,6 +200,18 @@ beforeEach(() =>
 );
 
 describe("AboutSettings (case 1)", () => {
+	it("shows the runtime, and that no backup exists yet, on their rows and not in a hint", async () => {
+		about.current = {
+			...baseAbout,
+			runtime: { node: "24.1.0", os: "linux", arch: "x64" },
+		};
+		await act(async () => root.render(createElement(AboutSettings)));
+		expect(
+			container.querySelector('[data-testid="about-runtime"]')?.textContent,
+		).toBe("RuntimeNode 24.1.0, linux x64");
+		expect(container.textContent).toContain("Last database backupNone yet");
+	});
+
 	it("renders Danger zone inside About", async () => {
 		await act(async () => root.render(createElement(AboutSettings)));
 		const dangerZone = container.querySelector('[data-testid="danger-zone"]');
@@ -637,6 +649,22 @@ describe("About workspace", () => {
 			container.querySelector('[data-testid="about-open-folder"]'),
 		).toBeNull();
 		expect(container.querySelector('[data-testid="about-reset"]')).toBeNull();
+	});
+
+	it("has a Finished run workspaces row that links to Runs", async () => {
+		await act(async () => root.render(createElement(AboutSettings)));
+		const row = container.querySelector(
+			'[data-testid="about-workspace-sweep"]',
+		);
+		expect(row?.textContent).toBe(
+			"Finished run workspacesRemoved when PrismaLens starts, as Runs says",
+		);
+		const link = row?.querySelector("a");
+		expect([
+			link?.textContent,
+			link?.getAttribute("to"),
+			link?.getAttribute("data-tab"),
+		]).toEqual(["Runs", "/settings", "runs"]);
 	});
 
 	it("toasts when opening the workspace fails", async () => {

@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type CanonicalEvent, DEFAULT_THREAD_CONTEXT_SETTINGS, PR_SUB } from "@prismalens/wire";
+import { type CanonicalEvent, DEFAULT_THREAD_CONTEXT_SETTINGS } from "@prismalens/wire";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
 import { ThreadRunsService } from "../runs/thread-runs.service.js";
@@ -471,7 +471,7 @@ describe("following a PR on a branch made after the thread started (ScenarioApp 
 		expect((await wakes()).map((w) => (JSON.parse(w.payload ?? "{}") as { units?: number }).units)).toEqual([1]);
 	});
 
-	it("ends the followed subscription with comment_cap after 5 wakes of only bot comments", async () => {
+	it("keeps the followed subscription after 6 wakes of only bot comments", async () => {
 		const t = await follower();
 		const prisma = await pl.prisma();
 		const threadRuns = await service(ThreadRunsService);
@@ -479,7 +479,7 @@ describe("following a PR on a branch made after the thread started (ScenarioApp 
 		await tick(0);
 		expect(await subscriptions()).toEqual([followed(t)]);
 		const states: string[] = [];
-		for (let i = 1; i <= PR_SUB.quietCap; i++) {
+		for (let i = 1; i <= 6; i++) {
 			await host({}, { items: [comment(i, true)] });
 			await tick(i);
 			const wake = await prisma.threadWake.findFirstOrThrow({ where: { kind: "pr_status", state: "pending" } });
@@ -500,9 +500,8 @@ describe("following a PR on a branch made after the thread started (ScenarioApp 
 			await prisma.threadWake.update({ where: { id: wake.id }, data: { state: "done" } });
 			states.push((await subscriptions())[0]?.state ?? "missing");
 		}
-		expect(PR_SUB.quietCap).toBe(5);
-		expect(states).toEqual(["active", "active", "active", "active", "ended"]);
-		expect(await subscriptions()).toEqual([followed(t, { state: "ended", endReason: "comment_cap" })]);
+		expect(states).toEqual(["active", "active", "active", "active", "active", "active"]);
+		expect(await subscriptions()).toEqual([followed(t)]);
 	});
 
 	it("ends the followed subscription with loop_guard when a check fails on 3 pushes", async () => {

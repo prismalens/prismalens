@@ -2,20 +2,19 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { Injectable, Optional } from "@nestjs/common";
 import { type CanonicalEvent, isWorkflowTerminal } from "@prismalens/wire";
 import type { OutgoingMessage } from "../../agents/engine/index.js";
-import { InboxService } from "../../automation/wakes/inbox.service.js";
+import type { InboxService } from "../../automation/wakes/inbox.service.js";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import { Prisma } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
-	DispatchService,
+	type DispatchService,
 	FollowUpRefused,
 } from "../dispatch/dispatch.service.js";
-import { StreamRelayService } from "../runs/stream-relay.service.js";
-import { ThreadRunsService } from "../runs/thread-runs.service.js";
+import type { StreamRelayService } from "../runs/stream-relay.service.js";
+import type { ThreadRunsService } from "../runs/thread-runs.service.js";
 import { isSettled } from "../settled.js";
 import { TREE_BRANCH } from "./tree-text.js";
 
@@ -55,14 +54,13 @@ const logger = new Logger({ context: "ThreadTree" });
  * How the tree reaches threads (#1024 spec F): text to an agent at its next pause, and
  * transcript nodes on the `tree` branch, so they never take a seq the live run will use.
  */
-@Injectable()
 export class TreeIo {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly dispatch: DispatchService,
 		private readonly threadRuns: ThreadRunsService,
 		private readonly relay: StreamRelayService,
-		@Optional() private readonly inbox?: InboxService,
+		private readonly inbox?: InboxService,
 	) {}
 
 	/** Records a transcript node on `threadId`; never throws. */

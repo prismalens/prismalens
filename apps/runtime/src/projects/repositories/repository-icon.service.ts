@@ -10,19 +10,19 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { Injectable, Logger, Optional } from "@nestjs/common";
 import type { IconSource } from "@prismalens/wire";
 import { mirrorRoots } from "../../agents/harness/mirror-location.js";
 import { mirrorPathFor } from "../../agents/harness/repo-source.service.js";
 import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import {
-	GitCredentialService,
+	type GitCredentialService,
 	pickOf,
 } from "../../integrations/api/git-credential.service.js";
 import { API_GLOBAL_PREFIX } from "../../shared/constants/routes.js";
 import type { Repository as PrismaRepository } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { ImagesService } from "../../threads/images/images.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { ImagesService } from "../../threads/images/images.service.js";
 import {
 	type FoundIcon,
 	folderReader,
@@ -95,12 +95,11 @@ function ownerAndName(
 	}
 }
 
-@Injectable()
 export class RepositoryIconService {
 	private readonly logger = new Logger(RepositoryIconService.name);
 	private readonly refreshing = new Map<string, Promise<void>>();
 
-	// Fields rather than constructor parameters: Nest would try to inject them. Tests set them.
+	// Tests set these.
 	fetchImpl: typeof fetch = fetch;
 	now: () => number = clock.now;
 	mirrorRootsFn: () => string[] = mirrorRoots;
@@ -108,7 +107,7 @@ export class RepositoryIconService {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly images: ImagesService,
-		@Optional() private readonly credentials?: GitCredentialService,
+		private readonly credentials?: GitCredentialService,
 	) {}
 
 	/** The logo, source and preview a read shows; schedules a refresh when the find is stale. */

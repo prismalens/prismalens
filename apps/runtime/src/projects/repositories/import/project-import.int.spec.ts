@@ -37,10 +37,9 @@ vi.mock("node:child_process", async (orig) => {
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { Logger, type LoggerService } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
 import { ACCESS_SCOPE, OPERATOR_SCOPES, OPERATE_SCOPE, READ_SCOPE } from "../../../host/auth/index.js";
 import { telemetryStub } from "../../../../test/factories/index.js";
+import { Logger } from "../../../host/logger/index.js";
 
 const { PrismaService } = await import("../../../store/prisma/prisma.service.js");
 const { CredentialsService } = await import("../../../integrations/api/crypto/credentials.service.js");
@@ -84,7 +83,7 @@ beforeAll(async () => {
 	await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 	prisma = new PrismaService();
 	await prisma.$connect();
-	const creds = new CredentialsService(new ConfigService({ PRISMALENS_ENCRYPTION_KEY: "0123456789abcdef".repeat(4) }));
+	const creds = new CredentialsService("0123456789abcdef".repeat(4));
 	const telemetry = telemetryStub();
 	const integrations = new IntegrationsService(prisma, creds, telemetry);
 	integrations.onModuleInit();
@@ -294,16 +293,13 @@ describe("first run is done (#1239 (e))", () => {
 describe("logs (#1239 (d) 4)", () => {
 	it("logs no fixture path or remote during a scan with one failing reader", async () => {
 		const lines: string[] = [];
-		const capture: LoggerService = {
-			log: (...a) => void lines.push(a.map(String).join(" ")),
-			error: (...a) => void lines.push(a.map((x) => (x instanceof Error ? `${x.message} ${x.stack}` : String(x))).join(" ")),
-			warn: (...a) => void lines.push(a.map(String).join(" ")),
-			debug: (...a) => void lines.push(a.map(String).join(" ")),
-			verbose: (...a) => void lines.push(a.map(String).join(" ")),
-		};
+		const loggerSpies = (["debug", "info", "warn", "error"] as const).map((level) =>
+			vi.spyOn(Logger.prototype, level).mockImplementation(
+				(...a: unknown[]) =>
+					void lines.push(a.map((x) => (x instanceof Error ? `${x.message} ${x.stack}` : String(x))).join(" ")),
+			));
 		const consoleSpies = (["log", "info", "warn", "error", "debug"] as const).map((m) =>
 			vi.spyOn(console, m).mockImplementation((...a: unknown[]) => void lines.push(a.map(String).join(" "))));
-		Logger.overrideLogger(capture);
 		try {
 			readers = {
 				"claude-code": F.found(F.row(SECRETIVE, F.NOW), F.row(GONE, F.NOW - 1), F.row(PLAIN, F.NOW - 2)),
@@ -315,7 +311,7 @@ describe("logs (#1239 (d) 4)", () => {
 			expect(out.agents.find((a) => a.agent === "codex")?.state).toBe("unreadable");
 			expect(out.candidates.map((c) => c.path).sort()).toEqual([PLAIN, SECRETIVE].sort());
 		} finally {
-			Logger.overrideLogger(new Logger());
+			for (const s of loggerSpies) s.mockRestore();
 			for (const s of consoleSpies) s.mockRestore();
 		}
 		const text = lines.join("\n");

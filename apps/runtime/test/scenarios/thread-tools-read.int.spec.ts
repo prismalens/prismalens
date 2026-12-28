@@ -488,15 +488,15 @@ describe("pl_thread_list", () => {
 		expect((await call(reader, "pl_thread_list", { query: "zzz-no-such-words" })).text).not.toContain("no project");
 	});
 
-	it("Given more threads than one listing looks at, Then it says only the newest were looked at", async () => {
+	it("Given more than a thousand threads, Then a listing counts every one of them", async () => {
 		const own = await project("list-many");
 		const caller = await thread("Caller", { repositoryId: own, status: "running" });
 		await (await pl.prisma()).thread.createMany({
 			data: Array.from({ length: 1_001 }, (_, i) => ({ repositoryId: own, title: `Build ${i}`, status: "completed" })),
 		});
 		const out = await call(caller, "pl_thread_list", { limit: 1 });
-		expect(out.text.split("\n")[0]).toMatch(/^1000 threads; /);
-		expect(out.text).toContain("Only the 1000 threads with the newest activity were looked at.");
+		expect(out.text.split("\n")[0]).toMatch(/^1001 threads; /);
+		expect(out.text).not.toContain("were looked at");
 	});
 
 	it("Given more matches than `limit`, Then the cursor gives the rest in the same order, and another thread cannot use it", async () => {

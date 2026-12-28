@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { isAbsolute, relative, sep } from "node:path";
-import { Inject, Injectable, Optional } from "@nestjs/common";
 import {
 	type AgentCommand,
 	AgentCommandsSchema,
@@ -13,7 +12,6 @@ import {
 	type Quote,
 	quoteMarkdown,
 	REFERENCE_KINDS,
-	REFERENCE_SNAPSHOTS_MAX_CHARS,
 	type ReferenceKind,
 	type ReferenceRef,
 	type ReferenceResolution,
@@ -32,14 +30,13 @@ import {
 	registryFacts,
 } from "../../automation/wakes/session.js";
 import * as clock from "../../host/clock.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { threadIdOf } from "../tree/tree-text.js";
 import { Citations, citationBlock } from "./citations.js";
 import { FILE_LIST_TIMED_OUT } from "./file-list.js";
 import { rank, refKey } from "./ranking.js";
 import { RecordsProvider } from "./records.provider.js";
 import {
-	REFERENCE_PROVIDERS,
 	type ReferenceCandidate,
 	type ReferenceContext,
 	type ReferenceProvider,
@@ -127,7 +124,6 @@ function agentCommandsGroup(harness: string | null): string {
 const idAfter = (scope: string, prefix: string) =>
 	scope.slice(prefix.length, prefix.length + 36);
 
-@Injectable()
 export class ReferencesService {
 	readonly records: RecordsProvider;
 	readonly citations: Citations;
@@ -135,8 +131,6 @@ export class ReferencesService {
 
 	constructor(
 		private readonly prisma: PrismaService,
-		@Optional()
-		@Inject(REFERENCE_PROVIDERS)
 		extra: ReferenceProvider[] | null = null,
 	) {
 		this.records = new RecordsProvider(prisma);
@@ -289,7 +283,7 @@ export class ReferencesService {
 
 	/**
 	 * What a message carries for the agent (#1024): each quote as a Markdown blockquote
-	 * with its source line, then each reference's snapshot, within 20,000 characters.
+	 * with its source line, then each reference's snapshot.
 	 */
 	async compose(
 		input: { quotes?: Quote[]; references?: ReferenceRef[] },
@@ -321,22 +315,13 @@ export class ReferencesService {
 			references.filter((r) => r.kind !== "message"),
 			run,
 		);
-		let budget = REFERENCE_SNAPSHOTS_MAX_CHARS;
 		const lines: string[] = [...unavailable];
 		for (const s of snaps) {
 			const tool = s.readTool ? ` For more, call ${s.readTool}.` : "";
 			const scope = s.outOfScope
 				? " (outside this run's scope: this snapshot only)"
 				: "";
-			const line = `- ${s.ref.kind} "${s.ref.label}"${scope}:\n${s.text}${tool}`;
-			if (line.length > budget) {
-				lines.push(
-					`- ${s.ref.kind} "${s.ref.label}": left out, the message's references passed 20,000 characters.`,
-				);
-				continue;
-			}
-			budget -= line.length;
-			lines.push(line);
+			lines.push(`- ${s.ref.kind} "${s.ref.label}"${scope}:\n${s.text}${tool}`);
 		}
 		if (lines.length) parts.push(`Referenced:\n${lines.join("\n")}`);
 		await this.use(references.filter((r) => r.kind !== "command")).catch(
@@ -373,7 +358,12 @@ export class ReferencesService {
 			: null;
 		return {
 			quote: msg ? { ...q, source: { ...q.source, turn: msg.turn } } : q,
-			text: citationBlock(msg ?? { threadId: q.source.threadId }, q.text),
+			text: [
+				citationBlock(msg ?? { threadId: q.source.threadId }, q.text),
+				q.comment,
+			]
+				.filter(Boolean)
+				.join("\n"),
 		};
 	}
 

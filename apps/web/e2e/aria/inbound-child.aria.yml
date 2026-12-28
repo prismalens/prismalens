@@ -1,8 +1,7 @@
 - text: From a child thread, delivered
 - list:
   - listitem:
-    - 'img "Sent by: A thread you started"'
+    - 'img "Sent by: Another thread"'
     - link "Check the orders index":
       - /url: /threads/c1
-    - text: /9:\d+ AM/
-    - paragraph: /The index is back on the primary; p99 is \d+ ms again\./
+    - text: /9:\d+ AM The index is back on the primary; p99 is \d+ ms again\./

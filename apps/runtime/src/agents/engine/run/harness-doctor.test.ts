@@ -925,7 +925,8 @@ describe("probeHarness reading one model's options", () => {
 			{ id: "low", name: "low", default: true },
 			{ id: "high", name: "high", default: false },
 		]);
-	});
+		// One case waits out the 2 s session budget; about 2.1 s on CI.
+	}, 10_000);
 
 	it("puts the agent's own model back when a refused switch left it on a third one", async () => {
 		const { result, wire } = await read("lab/b", {

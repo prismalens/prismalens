@@ -312,14 +312,6 @@ describe("the terminal's socket", () => {
 	it("Given no terminal key, When a ticket is asked for, Then it is refused, and the socket opens for no one without one", async () => {
 		const res = await send("/api/terminal/ticket", { method: "POST", body: '{"key":"wrong"}' });
 
-		expect({
-			short: res.headers.get("x-ratelimit-limit-short"),
-			shortLeft: res.headers.get("x-ratelimit-remaining-short"),
-			shortReset: res.headers.get("x-ratelimit-reset-short"),
-			medium: res.headers.get("x-ratelimit-limit-medium"),
-			mediumLeft: res.headers.get("x-ratelimit-remaining-medium"),
-			mediumReset: res.headers.get("x-ratelimit-reset-medium"),
-		}).toEqual({ short: "10", shortLeft: "9", shortReset: "1", medium: "60", mediumLeft: "59", mediumReset: "60" });
 		expect(await answer(res)).toEqual({
 			status: 403,
 			body: {

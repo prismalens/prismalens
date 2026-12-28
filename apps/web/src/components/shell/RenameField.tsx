@@ -36,7 +36,6 @@ export function RenameField({
 				// biome-ignore lint/a11y/noAutofocus: the field opens only from its own Rename button.
 				autoFocus
 				value={value}
-				maxLength={80}
 				// A name typed while the last one saves would go with the field when it closes.
 				readOnly={rename.isPending}
 				onChange={(e) => setValue(e.target.value)}

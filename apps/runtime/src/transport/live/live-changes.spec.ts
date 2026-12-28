@@ -37,6 +37,15 @@ describe("LiveChanges (walk f27)", () => {
 		]);
 	});
 
+	it("names the schedules list for a write to a thread's own schedule", async () => {
+		const live = new LiveChanges(10);
+		const change = await firstChange(live, () => {
+			live.noteWrite("CronJob", "update");
+			live.noteWrite("Repository", "update");
+		});
+		expect(change?.topics.sort()).toEqual(["projects", "schedules"]);
+	});
+
 	it("ignores reads and models no list shows", async () => {
 		const live = new LiveChanges(10);
 		const change = await firstChange(live, () => {

@@ -1,39 +1,46 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, Optional } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { settingsContract } from "@prismalens/wire";
 import type { HarnessId } from "@prismalens/wire/config/harness";
 import {
 	AgentSetupError,
-	AgentSetupService,
+	type AgentSetupService,
 } from "../../agents/harness/agent-setup.service.js";
 import {
-	HarnessService,
+	type HarnessService,
 	HarnessSettingsError,
 } from "../../agents/harness/harness.service.js";
-import { HarnessRefreshService } from "../../agents/harness/harness-refresh.service.js";
+import type { HarnessRefreshService } from "../../agents/harness/harness-refresh.service.js";
 import {
 	editorCommand,
 	launch,
 } from "../../projects/run-workspaces/editors.js";
 import { implement } from "../../shared/utils/implement.js";
-import { Contract, Throttled } from "../../transport/http/route.js";
-import { writes } from "../../transport/http/throttle.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
 import { requireHostOwner } from "../access/host.js";
 import { isOwner, requireOwner } from "../access/owner.js";
 import { getAppDataDir } from "../config/index.js";
 import { Logger } from "../logger/index.js";
-import { PreviewsService } from "../previews/previews.service.js";
-import { TelemetryService } from "../telemetry/telemetry.service.js";
-import { DiagnosticsService } from "./diagnostics.service.js";
-import { ActiveRunsError, SettingsService } from "./settings.service.js";
-import { UpdateRefused, UpdateService } from "./update.service.js";
+import type { PreviewsService } from "../previews/previews.service.js";
+import type { TelemetryService } from "../telemetry/telemetry.service.js";
+import type { DiagnosticsService } from "./diagnostics.service.js";
+import { ActiveRunsError, type SettingsService } from "./settings.service.js";
+import { UpdateRefused, type UpdateService } from "./update.service.js";
 
-@Throttled(writes)
-@Injectable()
 export class SettingsController {
+	static readonly http: HttpFace<SettingsController> = {
+		routes: {
+			about: contract,
+			update: contract,
+			telemetry: contract,
+			danger: contract,
+			harnesses: contract,
+			agentSetupRoutes: contract,
+		},
+	};
+
 	constructor(
 		private readonly settingsService: SettingsService,
 		private readonly harnessService: HarnessService,
@@ -42,11 +49,10 @@ export class SettingsController {
 		private readonly diagnosticsService: DiagnosticsService,
 		private readonly refresh: HarnessRefreshService,
 		private readonly agentSetup: AgentSetupService,
-		@Optional() private readonly previews?: PreviewsService,
+		private readonly previews?: PreviewsService,
 	) {}
 
 	/** Settings → About (#717), with the update verdict for this caller (#724) */
-	@Contract()
 	about() {
 		return {
 			get: implement(settingsContract.about.get).handler(({ context }) =>
@@ -85,7 +91,6 @@ export class SettingsController {
 	}
 
 	/** Check now, Install and restart, and the update preferences (#724, #1024 E) */
-	@Contract()
 	update() {
 		const refusals = async <T>(work: () => Promise<T>): Promise<T> => {
 			try {
@@ -145,7 +150,6 @@ export class SettingsController {
 	}
 
 	/** Usage telemetry, off until the user chooses (#1459) */
-	@Contract()
 	telemetry() {
 		return {
 			get: implement(settingsContract.telemetry.get).handler(() =>
@@ -192,7 +196,6 @@ export class SettingsController {
 	/**
 	 * Implement danger zone routes
 	 */
-	@Contract()
 	danger() {
 		return {
 			resetData: implement(settingsContract.danger.resetData).handler(
@@ -233,7 +236,6 @@ export class SettingsController {
 	/**
 	 * Implement harness status routes
 	 */
-	@Contract()
 	harnesses() {
 		return {
 			getHarnesses: implement(settingsContract.harnesses.getHarnesses).handler(
@@ -258,6 +260,19 @@ export class SettingsController {
 						host,
 					});
 					return { ...saved, canEditRuntime: host };
+				} catch (error) {
+					if (error instanceof HarnessSettingsError)
+						throw new ORPCError(error.code, { message: error.message });
+					throw error;
+				}
+			}),
+			restoreLocalAgent: implement(
+				settingsContract.harnesses.restoreLocalAgent,
+			).handler(async ({ input, context }) => {
+				requireOwner(context.request);
+				try {
+					const saved = await this.harnessService.restoreLocalAgent(input.undo);
+					return { ...saved, canEditRuntime: true };
 				} catch (error) {
 					if (error instanceof HarnessSettingsError)
 						throw new ORPCError(error.code, { message: error.message });
@@ -318,7 +333,6 @@ export class SettingsController {
 	 * What loads, and the PrismaLens set (#1180 §3.1, §3.3). Approving, previewing and revealing
 	 * answer only the host's own local session, never a paired device.
 	 */
-	@Contract()
 	agentSetupRoutes() {
 		const c = settingsContract.agentSetup;
 		const s = this.agentSetup;
@@ -352,6 +366,12 @@ export class SettingsController {
 				({ input, context }) => {
 					requireOwner(context.request);
 					return guard(() => s.removeSharedServer(input.name));
+				},
+			),
+			restoreSharedServer: implement(c.restoreSharedServer).handler(
+				({ input, context }) => {
+					requireOwner(context.request);
+					return guard(() => s.restoreSharedServer(input.undo));
 				},
 			),
 			setSharedMembership: implement(c.setSharedMembership).handler(

@@ -3,7 +3,6 @@
 
 import {
 	REFERENCE_SNAPSHOT_MAX_CHARS,
-	REFERENCE_SNAPSHOTS_MAX_CHARS,
 } from "@prismalens/wire";
 import { FILE_LIST_TIMED_OUT, FileLister } from "./file-list.js";
 import { type ReferenceProvider, SourceUnavailable } from "./reference-provider.js";
@@ -62,19 +61,19 @@ describe("ReferencesService (#1024)", () => {
 		expect(snap?.text.length).toBeLessThanOrEqual(REFERENCE_SNAPSHOT_MAX_CHARS);
 	});
 
-	it("a message's references stay within 20,000 characters; the rest are named as left out", async () => {
+	it("every reference of a message reaches the agent, however long they are together", async () => {
 		const svc = new ReferencesService(prisma() as never);
-		const refs = Array.from({ length: 8 }, () => ({
+		const refs = Array.from({ length: 200 }, () => ({
 			kind: "thread" as const,
 			id: OTHER,
 			label: "Unrelated",
 		}));
 		const ctx = await svc.compose({ references: refs }, { threadId: RUN });
 		const addendum = ctx?.addendum ?? "";
-		expect(addendum.length).toBeLessThanOrEqual(REFERENCE_SNAPSHOTS_MAX_CHARS + 2000);
-		expect(addendum).toContain("left out");
+		expect(addendum.match(/^- thread "Unrelated"/gm)).toHaveLength(200);
+		expect(addendum).not.toContain("left out");
 		expect(addendum).toContain("outside this run's scope");
-		expect(ctx?.references).toHaveLength(8);
+		expect(ctx?.references).toHaveLength(200);
 	});
 
 	it("a quote reaches the agent as a blockquote with its source line", async () => {

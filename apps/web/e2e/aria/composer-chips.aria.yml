@@ -34,7 +34,6 @@
     - text: /Over \d+ MB/
     - button "Remove core.dump"
     - 'button /The pool hit its cap at \d+:\d+: details/'
-    - text: /cut to \d+,\d+ characters/
     - button /Remove The pool hit its cap at \d+:\d+/
 - textbox "Composer example":
   - paragraph:

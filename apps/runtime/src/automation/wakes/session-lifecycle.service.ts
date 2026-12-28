@@ -3,14 +3,6 @@
 
 import { randomUUID } from "node:crypto";
 import {
-	forwardRef,
-	Inject,
-	Injectable,
-	Logger,
-	type OnModuleInit,
-	Optional,
-} from "@nestjs/common";
-import {
 	type BlockedMode,
 	type CanonicalEvent,
 	COLD_RESUME_TOKENS,
@@ -18,7 +10,6 @@ import {
 	isBlockedMode,
 	isRetryMode,
 	isWorkflowTerminal,
-	PROVIDER_RETRY_ATTEMPTS,
 	PrInboundEventsSchema,
 	type RunFailure,
 	RunFailureSchema,
@@ -32,14 +23,15 @@ import {
 	parseReset,
 	retryDelayMs,
 } from "../../agents/engine/index.js";
-import { HarnessService } from "../../agents/harness/harness.service.js";
+import type { HarnessService } from "../../agents/harness/harness.service.js";
 import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import type { Prisma } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	AppGone,
 	CheckoutGone,
-	DispatchService,
+	type DispatchService,
 	FollowUpRefused,
 	type FollowUpSession,
 } from "../../threads/dispatch/dispatch.service.js";
@@ -49,10 +41,10 @@ import {
 } from "../../threads/dispatch/message-origin.js";
 import {
 	followUpBlockedReason,
-	ThreadRunsService,
+	type ThreadRunsService,
 } from "../../threads/runs/thread-runs.service.js";
 import { raisesApp } from "../../threads/tree/app-reach.js";
-import { InboxService, wakeMessage, wakeSource } from "./inbox.service.js";
+import { type InboxService, wakeMessage, wakeSource } from "./inbox.service.js";
 import {
 	type AgentSessionFacts,
 	compactCommandOf,
@@ -63,7 +55,6 @@ import {
 	lastTurnRan,
 	limitResumeText,
 	limitWakeAt,
-	NO_TIME_ATTEMPTS,
 	NO_TIME_RETRY_MS,
 	registryFacts,
 	resumeNoteFor,
@@ -71,10 +62,8 @@ import {
 	usedOf,
 } from "./session.js";
 import { dropWake, isBuilt, turnEnded } from "./stop-pause.js";
-import { type Wake, WakesService } from "./wakes.service.js";
+import type { Wake, WakesService } from "./wakes.service.js";
 
-/** A wake whose resume keeps being refused (a busy folder, a held checkout) gives up after this long. */
-const REFUSED_FOR_MS = 24 * 60 * 60_000;
 /** Due wakes are read this many at a time. */
 const DUE_PAGE = 50;
 /** A no-time limit that comes back within this long of its wake's resume counts as the next attempt. */
@@ -128,8 +117,7 @@ type ThreadRow = {
  * evidenced, and the cold-session choices reach the follow-up. Wakes fire from
  * the schedules loop's 30 s pass.
  */
-@Injectable()
-export class SessionLifecycleService implements OnModuleInit {
+export class SessionLifecycleService {
 	private readonly logger = new Logger(SessionLifecycleService.name);
 	/** Injectable for tests: an agent that qualifies for idle compaction exists in none of today's rows. */
 	facts: (harness: string | null) => AgentSessionFacts | null = registryFacts;
@@ -140,9 +128,8 @@ export class SessionLifecycleService implements OnModuleInit {
 		private readonly wakes: WakesService,
 		private readonly dispatch: DispatchService,
 		private readonly harness: HarnessService,
-		@Inject(forwardRef(() => ThreadRunsService))
 		private readonly threadRuns: ThreadRunsService,
-		@Optional() private readonly inbox?: InboxService,
+		private readonly inbox?: InboxService,
 	) {}
 
 	onModuleInit(): void {
@@ -309,10 +296,7 @@ export class SessionLifecycleService implements OnModuleInit {
 		const tried =
 			(linked && prev ? prev.attempts - 1 : 0) + (failure.attempt ?? 1);
 		const next = tried + 1;
-		const gaveUp = next > PROVIDER_RETRY_ATTEMPTS;
-		const at = gaveUp
-			? null
-			: new Date(now.getTime() + retryDelayMs(failure, next));
+		const at = new Date(now.getTime() + retryDelayMs(failure, next));
 		await this.prisma.thread.updateMany({
 			where: { id: row.id },
 			data: {
@@ -323,13 +307,9 @@ export class SessionLifecycleService implements OnModuleInit {
 		await this.wakes.schedule(
 			row.id,
 			"limit",
-			at ?? now,
+			at,
 			failure.mode === "overloaded" ? "provider busy" : "rate limit",
-			{
-				mode: failure.mode,
-				maxAttempts: PROVIDER_RETRY_ATTEMPTS,
-				...(gaveUp ? { gaveUp: true } : {}),
-			},
+			{ mode: failure.mode },
 			next,
 		);
 		const events: Array<Record<string, unknown>> = [
@@ -340,17 +320,15 @@ export class SessionLifecycleService implements OnModuleInit {
 				mode: failure.mode,
 			},
 		];
-		if (gaveUp || (await this.autoResumeOn(row)))
+		if (await this.autoResumeOn(row))
 			events.push({
 				kind: "resume_scheduled",
-				at: at?.toISOString() ?? null,
+				at: at.toISOString(),
 				wakeKind: "limit",
 				attempt: next,
-				maxAttempts: PROVIDER_RETRY_ATTEMPTS,
 				mode: failure.mode,
-				...(gaveUp
-					? { gaveUp: true }
-					: { nextTry: { n: next, of: PROVIDER_RETRY_ATTEMPTS } }),
+				// Without a retry-after, `at` is the backoff's guess.
+				...(failure.retryAfterSeconds === undefined ? { noReset: true } : {}),
 			});
 		await this.say(row.id, events);
 	}
@@ -464,7 +442,7 @@ export class SessionLifecycleService implements OnModuleInit {
 			},
 		});
 		const facts = this.facts(row.harness);
-		const at = limitWakeAt(resetsAt, attempts, now);
+		const at = limitWakeAt(resetsAt, now);
 		const events: Array<Record<string, unknown>> = [
 			{
 				...this.stopWords(row, failure ?? { mode: "usage_limit" }, text),
@@ -474,57 +452,27 @@ export class SessionLifecycleService implements OnModuleInit {
 				...(failure?.window ? { window: failure.window } : {}),
 			},
 		];
-		if (!at) {
-			await this.wakes.schedule(
-				row.id,
-				"limit",
-				now,
-				"usage limit",
-				{
-					noTime: true,
-					resetsAt: null,
-					gaveUp: true,
-					mode: "usage_limit",
-					...(failure?.window ? { window: failure.window } : {}),
-				},
-				attempts,
-			);
+		await this.wakes.schedule(
+			row.id,
+			"limit",
+			at,
+			"usage limit",
+			{
+				noTime: !resetsAt,
+				resetsAt: resetsAt?.toISOString() ?? null,
+				mode: "usage_limit",
+				...(failure?.window ? { window: failure.window } : {}),
+			},
+			attempts,
+		);
+		if (await this.autoResumeOn(row))
 			events.push({
 				kind: "resume_scheduled",
-				at: null,
+				at: at.toISOString(),
 				wakeKind: "limit",
 				attempt: attempts,
-				gaveUp: true,
+				...(resetsAt ? {} : { noReset: true }),
 			});
-		} else {
-			await this.wakes.schedule(
-				row.id,
-				"limit",
-				at,
-				"usage limit",
-				{
-					noTime: !resetsAt,
-					resetsAt: resetsAt?.toISOString() ?? null,
-					mode: "usage_limit",
-					...(failure?.window ? { window: failure.window } : {}),
-				},
-				attempts,
-			);
-			if (await this.autoResumeOn(row))
-				events.push({
-					kind: "resume_scheduled",
-					at: at.toISOString(),
-					wakeKind: "limit",
-					attempt: attempts,
-					// No reset is known: the wake is a try, said as one (#1101 cat 17 item 4).
-					...(resetsAt
-						? {}
-						: {
-								maxAttempts: NO_TIME_ATTEMPTS + 1,
-								nextTry: { n: attempts + 1, of: NO_TIME_ATTEMPTS + 1 },
-							}),
-				});
-		}
 		await this.say(row.id, events);
 	}
 
@@ -1006,10 +954,7 @@ export class SessionLifecycleService implements OnModuleInit {
 				return;
 			}
 			// A held lease or a busy folder clears; a checkout that is gone never does.
-			if (
-				e instanceof CheckoutGone ||
-				now.getTime() - wake.at.getTime() >= REFUSED_FOR_MS
-			) {
+			if (e instanceof CheckoutGone) {
 				await this.wakes.finish(
 					wake.id,
 					"skipped",
@@ -1145,7 +1090,6 @@ export class SessionLifecycleService implements OnModuleInit {
 			facts: this.facts(row.harness),
 			resumeAfterLimit: settings.resumeAfterLimit !== false,
 			limitWake: await this.wakes.latest(row.id, "limit"),
-			maxAttempts: NO_TIME_ATTEMPTS,
 			compaction: compactionOf(compacted?.event),
 		});
 	}

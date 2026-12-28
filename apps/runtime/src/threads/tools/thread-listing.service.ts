@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import type { ThreadStatus } from "@prismalens/wire/schemas";
 import { sanitizeUntrustedLine } from "../../agents/engine/index.js";
 import * as clock from "../../host/clock.js";
 import { fail, type ToolOutcome } from "../../integrations/harness/index.js";
 import type { Prisma } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { ThreadSearchService } from "../runs/thread-window/thread-search.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { ThreadSearchService } from "../runs/thread-window/thread-search.service.js";
 import { NOT_AGENT_STARTED } from "../tree/tree-text.js";
 import type { ThreadCaller } from "./caller.js";
 import type { ThreadSets } from "./kept.js";
 import { said } from "./said.js";
-import { ThreadFacts, type ThreadRow } from "./thread-facts.service.js";
+import type { ThreadFacts, ThreadRow } from "./thread-facts.service.js";
 
 export interface ListInput {
 	query?: string;
@@ -27,14 +26,11 @@ export interface ListInput {
 	limit: number;
 }
 
-/** Threads one listing looks at, newest activity first. */
-export const LOOKED_AT = 1_000;
 /** How long one listing reads messages for its words. */
 export const SEARCH_MS = 1_500;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** `pl_thread_list`: a line per thread, and a set that names every match. */
-@Injectable()
 export class ThreadListing {
 	constructor(
 		private readonly prisma: PrismaService,
@@ -61,22 +57,13 @@ export class ThreadListing {
 				);
 			return this.page(caller, set, kept.ids, Number(from), input.limit, []);
 		}
-		const all = await this.facts.rows(
-			caller,
-			await this.scope(caller, input),
-			LOOKED_AT + 1,
-		);
-		const rows = all.slice(0, LOOKED_AT);
+		const rows = await this.facts.rows(caller, await this.scope(caller, input));
 		const facts = await this.facts.of(rows);
 		const wanted = facts.filter(
 			(f) => !input.status || input.status.includes(f.info.status),
 		);
 		const open = wanted.filter((f) => input.settled || !f.settled);
 		const notes: string[] = [];
-		if (all.length > LOOKED_AT)
-			notes.push(
-				`Only the ${LOOKED_AT} threads with the newest activity were looked at.`,
-			);
 		const found = input.query
 			? await this.matching(
 					open.map((f) => f.row),

@@ -198,7 +198,8 @@ export class Logger {
 			log.data = [meta, ...args];
 		}
 
-		p[lvl](log, msg);
+		// A Prisma message opens with a blank line and spans several: the console's record would lose its context.
+		p[lvl](log, msg.trim().replace(/\s*\n\s*/g, " "));
 	}
 }
 

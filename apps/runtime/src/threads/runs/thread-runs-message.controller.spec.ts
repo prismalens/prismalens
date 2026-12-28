@@ -3,24 +3,13 @@
 
 /** POST /threads/:id/messages (#743). Mocked service + dispatch. */
 
-import { Test, type TestingModule } from "@nestjs/testing";
-import { ThrottlerStorageService } from "@nestjs/throttler";
 import { ORPCError } from "@orpc/server";
-import { DispatchService } from "../dispatch/dispatch.service.js";
-import { ThreadRunsController } from "./thread-runs.controller.js";
-import { ThreadRunsService } from "./thread-runs.service.js";
-import { AttachmentsService } from "./attachments.service.js";
-import { HarnessService } from "../../agents/harness/harness.service.js";
-import { SessionLifecycleService } from "../../automation/wakes/session-lifecycle.service.js";
-import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
-import { composerStubs, telemetryStub } from "../../../test/factories/index.js";
+import type { ThreadRunsController } from "./thread-runs.controller.js";
+import { threadRunsController } from "../../../test/factories/thread-runs-controller.factory.js";
 import { onFakeTime } from "../../../test/support/fake-time.js";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Request, Response } from "express";
-import { throttleOf } from "../../transport/http/route.js";
-import { createThrottle, writes } from "../../transport/http/throttle.js";
 
 const mockThreadRunsService = {
 	findById: vi.fn(),
@@ -68,20 +57,10 @@ describe("ThreadRunsController.message (#743)", () => {
 
 	beforeEach(async () => {
 		vi.clearAllMocks();
-		const module: TestingModule = await Test.createTestingModule({
-			controllers: [ThreadRunsController],
-			providers: [
-				...composerStubs(),
-				{ provide: ThreadRunsService, useValue: mockThreadRunsService },
-				{ provide: DispatchService, useValue: mockDispatchService },
-				{ provide: TelemetryService, useValue: telemetryStub() },
-				{ provide: AttachmentsService, useValue: { forJob: vi.fn(async () => []) } },
-				{ provide: HarnessService, useValue: { launchProbe: () => ({}) } },
-				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
-			],
-		})
-			.compile();
-		controller = module.get(ThreadRunsController);
+		controller = threadRunsController({
+			threadRuns: mockThreadRunsService,
+			dispatch: mockDispatchService,
+		});
 	});
 
 	type Input = { id: string; text: string; mode: "queue" | "now"; harness?: string; model?: string; draftScope?: string; draftRev?: number; compact?: boolean; fresh?: boolean; accessLevel?: string };
@@ -337,20 +316,10 @@ describe("messages on a live row (#673 w59, T15, OBJ-004)", () => {
 	let controller: ThreadRunsController;
 	beforeEach(async () => {
 		vi.clearAllMocks();
-		const module: TestingModule = await Test.createTestingModule({
-			controllers: [ThreadRunsController],
-			providers: [
-				...composerStubs(),
-				{ provide: ThreadRunsService, useValue: mockThreadRunsService },
-				{ provide: DispatchService, useValue: mockDispatchService },
-				{ provide: TelemetryService, useValue: telemetryStub() },
-				{ provide: AttachmentsService, useValue: { forJob: vi.fn(async () => []) } },
-				{ provide: HarnessService, useValue: { launchProbe: () => ({}) } },
-				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
-			],
-		})
-			.compile();
-		controller = module.get(ThreadRunsController);
+		controller = threadRunsController({
+			threadRuns: mockThreadRunsService,
+			dispatch: mockDispatchService,
+		});
 	});
 	// biome-ignore lint/suspicious/noExplicitAny: unwrap the oRPC procedure wrapper.
 	const send = (input: { id: string; text: string; mode: "queue" }): Promise<any> =>
@@ -382,20 +351,11 @@ describe("ThreadRunsController.handoff (#849)", () => {
 
 	beforeEach(async () => {
 		vi.clearAllMocks();
-		const module: TestingModule = await Test.createTestingModule({
-			controllers: [ThreadRunsController],
-			providers: [
-				...composerStubs(),
-				{ provide: ThreadRunsService, useValue: mockThreadRunsService },
-				{ provide: DispatchService, useValue: mockDispatchService },
-				{ provide: TelemetryService, useValue: telemetryStub() },
-				{ provide: AttachmentsService, useValue: { forJob: vi.fn(async () => []) } },
-				{ provide: HarnessService, useValue: {} },
-				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
-			],
-		})
-			.compile();
-		controller = module.get(ThreadRunsController);
+		controller = threadRunsController({
+			threadRuns: mockThreadRunsService,
+			dispatch: mockDispatchService,
+			harness: {},
+		});
 	});
 
 	function handoffHandler(): (a: { input: { id: string; harness?: string } }) => Promise<unknown> {
@@ -454,44 +414,5 @@ describe("ThreadRunsController.handoff (#849)", () => {
 			code: "CONFLICT",
 			message: "No workspace to continue in",
 		});
-	});
-});
-
-describe("ThreadRunsController rate limit", () => {
-	/** One write a minute, answering whether the request got through. */
-	function limitAllowingOne(): (method: string, path: string) => Promise<boolean> {
-		const limit = createThrottle(new ThrottlerStorageService(), [{ name: "default", ttl: 60_000, limit: 1 }])(writes);
-		return async (method, path) => {
-			let passed = false;
-			await limit(
-				{ method, path, ip: "127.0.0.1", headers: {} } as unknown as Request,
-				{ setHeader: () => {} } as unknown as Response,
-				() => {
-					passed = true;
-				},
-			);
-			return passed;
-		};
-	}
-
-	it("is limited as writes are", () => {
-		expect(throttleOf(ThreadRunsController, ThreadRunsController.prototype.threadRuns)).toBe(writes);
-	});
-
-	it("never throttles reading a run", async () => {
-		const send = limitAllowingOne();
-		for (const path of ["/api/threads/inv-1", "/api/threads/inv-1/status", "/api/threads/inv-1/events"]) {
-			for (let i = 0; i < 5; i++) {
-				await expect(send("GET", path)).resolves.toBe(true);
-			}
-		}
-	});
-
-	it("throttles starting and steering a run", async () => {
-		const send = limitAllowingOne();
-		for (const path of ["/api/thread-records", "/api/threads/inv-1/messages"]) {
-			await expect(send("POST", path)).resolves.toBe(true);
-			await expect(send("POST", path)).rejects.toMatchObject({ status: 429 });
-		}
 	});
 });

@@ -8,7 +8,6 @@
 import { ACCESS_SCOPE, createPairingLink, OPERATE_SCOPE, prismaPairingStore, READ_SCOPE } from "../../src/host/auth/index.js";
 import { previews } from "@prismalens/wire/config/previews";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { HandlerRoute } from "../../src/host/access/route-access.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -73,7 +72,7 @@ beforeAll(async () => {
 	await pl.boot();
 	access = await import("../../src/host/access/route-access.js");
 	const { httpRoutes } = await import("../../src/transport/http/app.js");
-	routes = await httpRoutes((pl as unknown as { app: Parameters<typeof httpRoutes>[0] }).app);
+	routes = await httpRoutes(pl.running().controllers);
 }, 60_000);
 
 afterAll(async () => {
@@ -108,13 +107,14 @@ describe("the access each route declares", () => {
 
 	it("names a writing route that declares none, and the guard refuses it to every device", async () => {
 		const { os } = await import("@orpc/server");
-		const { Contract } = await import("../../src/transport/http/route.js");
+		const { contract } = await import("../../src/transport/http/route.js");
 		const { routesOf } = await import("../../src/transport/http/app.js");
 		const post = (path: `/${string}`, level?: "operate") => {
 			const route = os.$meta<{ access?: string }>({}).route({ method: "POST", path });
 			return (level ? route.meta({ access: level }) : route).handler(() => {});
 		};
 		class LaterController {
+			static readonly http = { routes: { change: contract, rename: contract } };
 			change() {
 				return post("/later/change");
 			}
@@ -122,8 +122,6 @@ describe("the access each route declares", () => {
 				return post("/later/rename", "operate");
 			}
 		}
-		for (const name of ["change", "rename"] as const)
-			Contract()(LaterController.prototype, name, Object.getOwnPropertyDescriptor(LaterController.prototype, name) as PropertyDescriptor);
 		const later = await routesOf(new LaterController());
 
 		expect(undeclared(later)).toEqual(["LaterController.change: POST /later/change"]);
@@ -135,7 +133,7 @@ describe("the access each route declares", () => {
 			);
 			return guard.admit(change, {} as never).then(
 				() => "allowed",
-				(e: { getStatus(): number; getResponse(): { message: string } }) => `${e.getStatus()} ${e.getResponse().message}`,
+				(e: { status: number; body: { message: string } }) => `${e.status} ${e.body.message}`,
 			);
 		};
 		expect([

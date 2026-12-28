@@ -5,12 +5,6 @@ import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import {
-	Injectable,
-	Logger,
-	type OnApplicationBootstrap,
-	Optional,
-} from "@nestjs/common";
-import {
 	hostNameReaches,
 	instanceSideEnv,
 	isolationContext,
@@ -92,9 +86,11 @@ import {
 	listHarnessStatus,
 	resolveHarnessSelection,
 } from "../../host/config/index.js";
-import { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
+import { Logger } from "../../host/logger/index.js";
+import type { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
 import { redactAddress } from "../../integrations/api/source-query.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { Removed } from "../../shared/utils/removed.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	CheckNotIsolatedError,
 	localDefault,
@@ -102,7 +98,7 @@ import {
 } from "../engine/index.js";
 import { accountStopsOf, hostKeyOf, sharedStop } from "./account-stops.js";
 import { modelConfigPaths } from "./agent-config.js";
-import { AgentInstallService } from "./agent-install.service.js";
+import type { AgentInstallService } from "./agent-install.service.js";
 import {
 	type AgentInstanceRow,
 	AgentInstanceService,
@@ -118,7 +114,7 @@ import {
 	launchVerdict,
 	replacementNotice,
 } from "./agent-readiness.js";
-import { AgentUpdatesService } from "./agent-updates.service.js";
+import type { AgentUpdatesService } from "./agent-updates.service.js";
 import { useAgentProgram } from "./agent-use.js";
 import {
 	ChecksSnapshotSchema,
@@ -151,7 +147,6 @@ const SETTING_KEY = "HARNESS";
 const CHECKS_KEY = "HARNESS_CHECKS";
 /** `{ [harnessId]: { [NAME]: base64 ciphertext } }`; values never go back to a client (#907). */
 const ENV_KEY = "HARNESS_ENV";
-const MAX_ENV_NAMES = 50;
 
 import { HarnessSettingsError } from "./harness-settings-error.js";
 
@@ -546,14 +541,6 @@ function cleanIdLists(raw: unknown): Partial<Record<HarnessId, string[]>> {
 	return out;
 }
 
-/** A list per agent, capped like the contract (#907). */
-function cleanLists(raw: unknown): Partial<Record<HarnessId, string[]>> {
-	const out = cleanIdLists(raw);
-	for (const id of Object.keys(out) as HarnessId[])
-		out[id] = out[id]?.slice(0, 500);
-	return out;
-}
-
 /** Registry ids, deduplicated, in registry order. */
 function cleanIds(raw: unknown): HarnessId[] {
 	if (!Array.isArray(raw)) return [];
@@ -579,7 +566,7 @@ function cleanLocalAgent(raw: unknown): LocalAgent | undefined {
 	return {
 		command,
 		args: Array.isArray(args)
-			? args.filter((a): a is string => typeof a === "string").slice(0, 32)
+			? args.filter((a): a is string => typeof a === "string")
 			: [],
 	};
 }
@@ -708,8 +695,7 @@ type LaunchSettings = HarnessSettings & {
 	unavailable?: HarnessSelectionInput["unavailable"];
 };
 
-@Injectable()
-export class HarnessService implements OnApplicationBootstrap {
+export class HarnessService {
 	private readonly logger = new Logger(HarnessService.name);
 	/** A sweep must not join an unrestricted check, so both can be active at once. */
 	/** By login, the last model check queued: each restores the model it found, so two never overlap. */
@@ -741,7 +727,9 @@ export class HarnessService implements OnApplicationBootstrap {
 	private readonly removed = new Set<string>();
 	/** HARNESS_CHECKS writes, one at a time; each writes the maps as they are then. */
 	private persisting: Promise<void> = Promise.resolve();
+	private readonly removedLocalAgents = new Removed<LocalAgent>();
 	private settingsWrites: Promise<void> = Promise.resolve();
+	private readonly concurrencyListeners: (() => void)[] = [];
 	private readonly sourceChoices = new Map<HarnessId, symbol>();
 
 	constructor(
@@ -750,13 +738,12 @@ export class HarnessService implements OnApplicationBootstrap {
 		private readonly probe: HarnessProbeService = new HarnessProbeService(
 			models,
 		),
-		@Optional() private readonly credentials?: CredentialsService,
-		@Optional() private readonly updates?: AgentUpdatesService,
-		@Optional()
+		private readonly credentials?: CredentialsService,
+		private readonly updates?: AgentUpdatesService,
 		private readonly instances: AgentInstanceService = new AgentInstanceService(
 			prisma,
 		),
-		@Optional() private readonly installs?: AgentInstallService,
+		private readonly installs?: AgentInstallService,
 	) {}
 
 	/** Check each installed agent once, in the background, so the picker is right on first open. */
@@ -1653,8 +1640,8 @@ export class HarnessService implements OnApplicationBootstrap {
 				...(Object.keys(efforts).length ? { efforts } : {}),
 				...cleanAxes(parsed),
 				...(Object.keys(customModels).length ? { customModels } : {}),
-				...nonEmpty("hiddenModels", cleanLists(parsed.hiddenModels)),
-				...nonEmpty("modelOrder", cleanLists(parsed.modelOrder)),
+				...nonEmpty("hiddenModels", cleanIdLists(parsed.hiddenModels)),
+				...nonEmpty("modelOrder", cleanIdLists(parsed.modelOrder)),
 				...nonEmpty("binaryPaths", cleanModels(parsed.binaryPaths)),
 				...nonEmpty(
 					"agentSource",
@@ -1725,6 +1712,11 @@ export class HarnessService implements OnApplicationBootstrap {
 		};
 	}
 
+	/** Called once a new number of runs at once is stored, so threads waiting for a place can start. */
+	onConcurrencySet(listener: () => void): void {
+		this.concurrencyListeners.push(listener);
+	}
+
 	/**
 	 * `host`: the caller holds `admin:access`. Only then may it change what an
 	 * agent runs, else a paired phone could pick the program (#907 decision 11).
@@ -1732,10 +1724,29 @@ export class HarnessService implements OnApplicationBootstrap {
 	updateSettings(
 		patch: HarnessSettingsPatch,
 		opts: SettingsWriteOptions = { host: true },
-	): Promise<HarnessSettings> {
-		const write = this.settingsWrites.then(() =>
-			this.writeSettings(patch, opts),
+	): Promise<HarnessSettings & { undo?: string }> {
+		return this.queuedWrite(() => this.writeSettings(patch, opts));
+	}
+
+	/** The removed local agent as it was; its program is not checked, so one now missing comes back too. */
+	restoreLocalAgent(undo: string): Promise<HarnessSettings> {
+		return this.removedLocalAgents.restore(undo, (localAgent) =>
+			this.queuedWrite(async () => {
+				if ((await this.getSettings()).localAgent)
+					throw new HarnessSettingsError(
+						"A local agent was set up since. Remove it first.",
+						"CONFLICT",
+					);
+				return this.writeSettings(
+					{ localAgent },
+					{ host: true, keptProgram: true },
+				);
+			}),
 		);
+	}
+
+	private queuedWrite<T>(work: () => Promise<T>): Promise<T> {
+		const write = this.settingsWrites.then(work);
 		this.settingsWrites = write.then(
 			() => undefined,
 			() => undefined,
@@ -1745,8 +1756,8 @@ export class HarnessService implements OnApplicationBootstrap {
 
 	private async writeSettings(
 		patch: HarnessSettingsPatch,
-		opts: SettingsWriteOptions,
-	): Promise<HarnessSettings> {
+		opts: SettingsWriteOptions & { keptProgram?: boolean },
+	): Promise<HarnessSettings & { undo?: string }> {
 		const touched = RUNTIME_FIELDS.filter((f) => patch[f] !== undefined);
 		if (touched.length && !opts.host)
 			throw new HarnessSettingsError(RUNTIME_HOST_ONLY, "FORBIDDEN");
@@ -1774,7 +1785,9 @@ export class HarnessService implements OnApplicationBootstrap {
 				: patch.localAgent === null
 					? undefined
 					: {
-							command: programPath(patch.localAgent.command),
+							command: opts.keptProgram
+								? patch.localAgent.command
+								: programPath(patch.localAgent.command),
 							args: patch.localAgent.args,
 						};
 		const envValue = patch.env ? await this.envValue(patch.env) : undefined;
@@ -1790,11 +1803,11 @@ export class HarnessService implements OnApplicationBootstrap {
 			...current.customModels,
 			...patch.customModels,
 		});
-		const hiddenModels = cleanLists({
+		const hiddenModels = cleanIdLists({
 			...current.hiddenModels,
 			...patch.hiddenModels,
 		});
-		const modelOrder = cleanLists({
+		const modelOrder = cleanIdLists({
 			...current.modelOrder,
 			...patch.modelOrder,
 		});
@@ -1903,6 +1916,10 @@ export class HarnessService implements OnApplicationBootstrap {
 		});
 		if (!saved) return current;
 		if (opts.selection) opts.selection.committed = true;
+		const undo =
+			patch.localAgent === null && current.localAgent
+				? this.removedLocalAgents.keep(current.localAgent)
+				: undefined;
 		for (const id of Object.keys(patch.agentSource ?? {}) as HarnessId[])
 			this.sourceChoices.set(id, Symbol());
 		const launchChanges = [
@@ -1962,7 +1979,9 @@ export class HarnessService implements OnApplicationBootstrap {
 		for (const id of turnedOn)
 			if (!changed.has(id) && checksInBackground(id))
 				void this.checkOnce(id, { requireIsolation: true });
-		return settings;
+		if (patch.concurrency)
+			for (const listener of this.concurrencyListeners) listener();
+		return undo ? { ...settings, undo } : settings;
 	}
 
 	/** Validates every name and value, then returns the stored JSON with the ciphertext; a refusal saves nothing. */
@@ -1997,8 +2016,6 @@ export class HarnessService implements OnApplicationBootstrap {
 					);
 				next[name] = credentials.encryptToBase64(value);
 			}
-			if (Object.keys(next).length > MAX_ENV_NAMES)
-				throw new HarnessSettingsError("An agent takes at most 50 variables.");
 			if (Object.keys(next).length) stored[id] = next;
 			else delete stored[id];
 		}

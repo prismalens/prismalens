@@ -2,18 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import { join } from "node:path";
-import {
-	Injectable,
-	Logger,
-	type OnApplicationBootstrap,
-	type OnModuleDestroy,
-} from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import {
 	type ComposerDraft,
 	DRAFT_FILE_ORPHAN_AFTER_MS,
 	DRAFT_SWEEP_AFTER_MS,
-	DRAFT_TEXT_MAX_CHARS,
 	type DraftAttachment,
 	type DraftBody,
 	DraftBodySchema,
@@ -21,16 +14,15 @@ import {
 	docText,
 	draftDoc,
 	isEmptyDoc,
-	MAX_QUOTES_PER_MESSAGE,
-	MAX_REFERENCES_PER_MESSAGE,
 	type PutDraftInput,
 	type ServedAttachment,
 	scopeThreadId,
 } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
 import { rmSync } from "../../host/config/held-files.js";
+import { Logger } from "../../host/logger/index.js";
 import type { Prisma } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	attachmentsDir,
 	draftAttachmentRows,
@@ -73,9 +65,9 @@ function flattened(body: DraftBody): DraftBody {
 	return {
 		...body,
 		version: 2,
-		text: docText(body.doc).slice(0, DRAFT_TEXT_MAX_CHARS),
-		quotes: parts.quotes.slice(0, MAX_QUOTES_PER_MESSAGE),
-		references: parts.references.slice(0, MAX_REFERENCES_PER_MESSAGE),
+		text: docText(body.doc),
+		quotes: parts.quotes,
+		references: parts.references,
 	};
 }
 
@@ -96,8 +88,7 @@ function toDraft(row: Row): ComposerDraft {
  * 409 with the current draft. A send leaves a tombstone (generation bumped, body
  * cleared but its run choices), so a late autosave cannot resurrect what was sent.
  */
-@Injectable()
-export class DraftsService implements OnApplicationBootstrap, OnModuleDestroy {
+export class DraftsService {
 	private readonly logger = new Logger(DraftsService.name);
 	private orphanTimer: NodeJS.Timeout | null = null;
 

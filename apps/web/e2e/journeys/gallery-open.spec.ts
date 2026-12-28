@@ -12,6 +12,8 @@ import { type TextFault, textFaults } from "./text-faults";
 test("measures menu items while open and excludes them once closed", async ({
 	page,
 }) => {
+	// It opens every state of the gallery: 114 s measured on a CI runner, more on a slow one.
+	test.setTimeout(240_000);
 	await page.setViewportSize({ width: 1440, height: 900 });
 	// Only this lane's menu is driven: walking and reading the whole gallery outlasts the budget on CI.
 	await openGallery(page, "kit");

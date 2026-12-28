@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, Optional } from "@nestjs/common";
 import { LIVE_WORKFLOW_STATUSES } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
@@ -11,14 +10,14 @@ import {
 	isFailure,
 	type ToolOutcome,
 } from "../../integrations/harness/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { liveChanges } from "../../transport/live/live-changes.js";
 import { rootOf } from "../dispatch/job-store.js";
 import { fromSystem } from "../dispatch/message-origin.js";
-import { ThreadTreeService } from "../tree/thread-tree.service.js";
-import { TreeIo } from "../tree/tree-io.service.js";
+import type { ThreadTreeService } from "../tree/thread-tree.service.js";
+import type { TreeIo } from "../tree/tree-io.service.js";
 import type { ThreadCaller } from "./caller.js";
-import { InsideCallers } from "./inside-callers.service.js";
+import type { InsideCallers } from "./inside-callers.service.js";
 import { Kept } from "./kept.js";
 import { said } from "./said.js";
 import {
@@ -26,7 +25,7 @@ import {
 	isPlainWork,
 	shortId,
 	type ThreadFact,
-	ThreadFacts,
+	type ThreadFacts,
 	targetOf,
 } from "./thread-facts.service.js";
 
@@ -36,11 +35,6 @@ export interface WaitInput {
 	cursor?: string;
 }
 
-export const WAITED_AT_ONCE = 50;
-/** Threads looked through for the ones a caller started and has not settled. */
-const STARTED_LOOKED_AT = 200;
-/** A wait with no news for this long is dropped. */
-export const WAIT_KEPT_MS = 7 * 24 * 60 * 60_000;
 /** Refused reopens of an ended waiter before its waits are dropped. */
 const REOPEN_TRIES = 30;
 /** A thread goes quiet with no write, so its state is read again at least this often. */
@@ -67,7 +61,6 @@ const logger = new Logger({ context: "ThreadWaits" });
  * `pl_thread_wait`. A run is sent one message when a thread changes, which survives its turn and a
  * restart; an app's call is held until something changes, as it can't be sent anything.
  */
-@Injectable()
 export class ThreadWaits {
 	private readonly told = new Kept<Told>("w");
 	private readonly refused = new Map<string, number>();
@@ -78,7 +71,7 @@ export class ThreadWaits {
 		private readonly facts: ThreadFacts,
 		private readonly callers: InsideCallers,
 		private readonly io: TreeIo,
-		@Optional() private readonly tree?: ThreadTreeService,
+		private readonly tree: ThreadTreeService,
 	) {}
 
 	wait(
@@ -106,7 +99,7 @@ export class ThreadWaits {
 			};
 		}
 		const started = await this.facts.of(
-			await this.facts.rows(caller, await caller.mine(), STARTED_LOOKED_AT),
+			await this.facts.rows(caller, await caller.mine()),
 		);
 		const open = started.filter((f) => !f.settled);
 		if (!open.length)
@@ -115,15 +108,7 @@ export class ThreadWaits {
 				"You started no thread that is still open.",
 				"Name the threads to wait for in `threads`.",
 			);
-		return {
-			ids: open.slice(0, WAITED_AT_ONCE).map((f) => f.row.id),
-			notes:
-				open.length > WAITED_AT_ONCE
-					? [
-							`Only the ${WAITED_AT_ONCE} with the newest activity are waited for; name the others.`,
-						]
-					: [],
-		};
+		return { ids: open.map((f) => f.row.id), notes: [] };
 	}
 
 	// ---------- a run ----------
@@ -205,19 +190,10 @@ export class ThreadWaits {
 		});
 		let left = false;
 		const byWaiter = new Map<string, Map<string, Date>>();
-		const old: string[] = [];
 		for (const w of waits) {
-			if (now - w.createdAt.getTime() >= WAIT_KEPT_MS) {
-				old.push(w.waiterId);
-				continue;
-			}
 			const its = byWaiter.get(w.waiterId) ?? new Map<string, Date>();
 			byWaiter.set(w.waiterId, its.set(w.targetId, w.createdAt));
 		}
-		if (old.length)
-			await this.prisma.threadWait.deleteMany({
-				where: { createdAt: { lte: new Date(now - WAIT_KEPT_MS) } },
-			});
 		for (const [waiter, its] of byWaiter)
 			try {
 				if (!(await this.tell(waiter, its))) left = true;
@@ -289,7 +265,7 @@ export class ThreadWaits {
 			),
 		]);
 		if (got.state === "delivered")
-			await this.tree?.told(waiter, [...changed.map((f) => f.row.id), ...gone]);
+			await this.tree.told(waiter, [...changed.map((f) => f.row.id), ...gone]);
 		return true;
 	}
 

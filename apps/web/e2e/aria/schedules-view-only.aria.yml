@@ -1,8 +1,12 @@
 - 'heading "Schedules on a paired device: view only" [level=2]'
 - paragraph: This device can view schedules, not change them.
-- list "Schedules":
-  - listitem:
-    - link "Nightly dependency check":
-      - /url: /schedules/s-fixture
-    - text: "Done: Two flaky tests in checkout; opened a fix."
-    - paragraph: /Every \d+ h · Next Thu 5 Nov, \d+:\d+ · acme\/checkout/
+- region "acme/checkout":
+  - heading "checkout" [level=2]:
+    - button "checkout" [expanded]
+  - list "acme/checkout":
+    - listitem:
+      - link "Nightly dependency check":
+        - /url: /schedules/s-fixture
+      - switch "Nightly dependency check on" [checked] [disabled]
+      - paragraph: Check for outdated dependencies and open a PR.
+      - text: /Every \d+ hours \. Next Thu 5 Nov, \d+:\d+ Claude Code claude-haiku-5-5/

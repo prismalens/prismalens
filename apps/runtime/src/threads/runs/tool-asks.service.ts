@@ -2,36 +2,32 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { Injectable } from "@nestjs/common";
 import { SAFE_ENV_ALLOWLIST } from "@prismalens/agent-host";
 import {
 	ASK_REFUSAL,
 	type AskQuestion,
-	QUESTION_ASK_TIMEOUT_MS,
-	questionTimeoutFrom,
 	SECRET_ENV_NAME,
 } from "@prismalens/wire";
 import type { OutgoingMessage } from "../../agents/engine/index.js";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
-import { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	ASK_USER,
 	AskConflict,
 	AskForbidden,
 	type ClosedAsk,
 } from "../asks/asks.contract.js";
-import { AsksService } from "../asks/asks.service.js";
+import type { AsksService } from "../asks/asks.service.js";
 import { CHECKOUT_BUSY } from "../dispatch/checkout-lease.js";
 import {
-	DispatchService,
+	type DispatchService,
 	FollowUpRefused,
-	QUESTION_TIMEOUT_SETTING,
 } from "../dispatch/dispatch.service.js";
 import { FOLDER_BUSY } from "../dispatch/folder-lock.js";
 import { fromPerson, fromSystem } from "../dispatch/message-origin.js";
-import { ThreadRunsService } from "./thread-runs.service.js";
+import type { ThreadRunsService } from "./thread-runs.service.js";
 
 const logger = new Logger({ context: "ToolAsks" });
 
@@ -79,7 +75,6 @@ export function answerText(closed: ClosedAsk): string {
 	return `The user answered your question (pl_ask_user):\n${lines.join("\n")}`;
 }
 
-@Injectable()
 export class ToolAsksService {
 	private settlementRevision = 0;
 	private readonly pendingFiles = new Map<
@@ -162,7 +157,6 @@ export class ToolAsksService {
 	): Promise<{ askId: string } | { error: string }> {
 		const run = await this.threadRuns.findById(runId);
 		if (!run) return { error: "This run is gone." };
-		const timeout = await this.questionTimeout();
 		const askId = randomUUID();
 		const first = questions[0]?.prompt ?? "A question";
 		await this.asks.open(runId, {
@@ -171,7 +165,6 @@ export class ToolAsksService {
 			requiresHost: false,
 			source: { kind: "tool", tool: ASK_USER, requestId: askId },
 			title: first.slice(0, 500),
-			expiresAt: new Date(clock.now() + timeout).toISOString(),
 			questions,
 		});
 		this.deliverOnClose(askId);
@@ -187,7 +180,6 @@ export class ToolAsksService {
 		if (refused) return { error: refused };
 		const run = await this.threadRuns.findById(runId);
 		if (!run) return { error: "This run is gone." };
-		const timeout = await this.questionTimeout();
 		const requestId = randomUUID();
 		await this.prisma.secretRequested.create({
 			data: {
@@ -204,8 +196,6 @@ export class ToolAsksService {
 			source: { kind: "tool", tool: SECRET_REQUEST, requestId },
 			title: input.name,
 			detail: input.reason,
-			// A request nobody answers closes like a question does, never waiting for good.
-			expiresAt: new Date(clock.now() + timeout).toISOString(),
 		});
 		return { requestId, name: input.name };
 	}
@@ -277,15 +267,6 @@ export class ToolAsksService {
 		).catch((e) =>
 			logger.warn(`Could not tell the agent its secret is set: ${String(e)}`),
 		);
-	}
-
-	/** Settings → Agent → "Questions from agents wait for", else the default. */
-	private async questionTimeout(): Promise<number> {
-		const set = await this.prisma.setting
-			.findUnique({ where: { key: QUESTION_TIMEOUT_SETTING } })
-			.then((row) => questionTimeoutFrom(row?.value))
-			.catch(() => undefined);
-		return set ?? QUESTION_ASK_TIMEOUT_MS;
 	}
 
 	private deliverOnClose(askId: string): void {

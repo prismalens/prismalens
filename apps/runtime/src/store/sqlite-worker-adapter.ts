@@ -127,10 +127,14 @@ class SqliteConnection {
 export class SqliteWorkerAdapter implements SqlDriverAdapterFactory {
 	readonly provider = "sqlite";
 	readonly adapterName = "@prisma/adapter-better-sqlite3";
+	/** The run is over: nothing opens the file again. */
+	ended = false;
 
 	constructor(private readonly options: SqliteOptions) {}
 
 	async connect(): Promise<SqlDriverAdapter> {
+		if (this.ended)
+			throw new Error("PrismaLens has stopped, so its database is closed");
 		const connection = new SqliteConnection(this.options);
 		let info: ConnectionInfo | undefined;
 		try {

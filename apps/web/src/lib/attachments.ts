@@ -7,7 +7,6 @@ import {
 	ATTACHMENT_TOTAL_MAX_BYTES,
 	type Attachment,
 	attachmentKind,
-	MAX_ATTACHMENTS_PER_MESSAGE,
 } from "@prismalens/wire";
 import { type AnyHost, hostSession } from "@/lib/host/session";
 import { ownError } from "@/lib/save-errors";
@@ -32,13 +31,11 @@ const PROGRAM_TYPES = new Set([
 
 export function attachRefusal(
 	file: { name: string; type: string; size: number },
-	already: { count: number; bytes: number },
+	already: { bytes: number },
 	agent?: { label: string; images: boolean | null },
 ): string | null {
 	if (PROGRAM.test(file.name) || PROGRAM_TYPES.has(file.type))
 		return "Programs can't attach";
-	if (already.count >= MAX_ATTACHMENTS_PER_MESSAGE)
-		return `${ordinal(already.count + 1)} file: ${MAX_ATTACHMENTS_PER_MESSAGE} per message`;
 	if (file.size > ATTACHMENT_MAX_BYTES)
 		return `Over ${ATTACHMENT_MAX_BYTES / MB} MB`;
 	if (already.bytes + file.size > ATTACHMENT_TOTAL_MAX_BYTES)
@@ -50,14 +47,6 @@ export function attachRefusal(
 			return `Images: not checked yet for ${agent.label}. Run its check in Settings, Agent.`;
 	}
 	return null;
-}
-
-function ordinal(n: number): string {
-	const s =
-		n % 100 >= 11 && n % 100 <= 13
-			? "th"
-			: (["th", "st", "nd", "rd"][n % 10] ?? "th");
-	return `${n}${s}`;
 }
 
 /** An image the browser can shrink: over 4 MB and of a type a canvas can encode. */

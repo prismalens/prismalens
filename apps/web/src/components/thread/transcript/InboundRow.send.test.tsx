@@ -201,3 +201,24 @@ describe("InboundRowView Send again for a 500-character excerpt", () => {
 		},
 	);
 });
+
+describe("InboundRowView on a message sent now", () => {
+	const drawn = async (nowBy?: string) =>
+		(
+			await renderWithApp(
+				<ul>
+					<InboundRowView row={failed} {...(nowBy ? { nowBy } : {})} />
+				</ul>,
+			)
+		).container.textContent ?? "";
+
+	it("names who sent it now", async () => {
+		expect(await drawn("Beta")).toContain(" · sent now by Beta");
+	});
+
+	it("says nothing of it otherwise", async () => {
+		const text = await drawn();
+		expect(text).toContain("Not delivered");
+		expect(text).not.toContain("sent now");
+	});
+});

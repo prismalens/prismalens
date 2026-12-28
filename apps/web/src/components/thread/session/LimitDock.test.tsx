@@ -56,9 +56,8 @@ const fixtures: readonly [string, ThreadLimit, string][] = [
 			resetsAt: null,
 			nextAttemptAt: "2026-11-11T16:10:00.000Z",
 			attempts: 2,
-			maxAttempts: 6,
 		},
-		"Next try 16:10 (3 of 7)",
+		"Next try 16:10",
 	],
 	[
 		"off",
@@ -577,7 +576,6 @@ describe("provider stop docks and controls (#1101)", () => {
 			resetsAt: null,
 			nextAttemptAt: "2026-11-11T15:00:30.000Z",
 			attempts: 2,
-			maxAttempts: 5,
 		};
 		await act(async () =>
 			root.render(

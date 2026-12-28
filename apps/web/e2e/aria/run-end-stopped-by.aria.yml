@@ -1,0 +1,13 @@
+- text: Stopped by an app, a thread, and a thread since deleted
+- log:
+  - list:
+    - listitem:
+      - paragraph: /Stopped by Claude Code at \d+:\d+\./
+    - listitem:
+      - paragraph:
+        - text: Stopped by another thread,
+        - link "Fix the flaky test":
+          - /url: /threads/t-1
+        - text: /at \d+:\d+\./
+    - listitem:
+      - paragraph: /Stopped by another thread at \d+:\d+\./

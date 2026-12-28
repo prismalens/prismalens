@@ -4,7 +4,7 @@
 /**
  * The environment of every git child (#673): no prompt, no dialog, no inherited
  * trace or config override, English messages for the failure taxonomy, and the
- * credential config that says who authenticates. Pure: no spawn, no Nest.
+ * credential config that says who authenticates. Pure: no spawn, no service.
  */
 import { basename } from "node:path";
 import { gitChildEnv, personEnv } from "@prismalens/agent-host";

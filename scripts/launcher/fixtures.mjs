@@ -76,7 +76,7 @@ if (a[0] === "--signals") {
 	const log = a[1];
 	let natives = 0;
 	let stopping = false;
-	// As Nest does: hooks run, the listeners go, then the signal is raised again to die by it.
+	// As the app does: it stops, the listeners go, then the signal is raised again to die by it.
 	const shutdown = (why) => {
 		fs.appendFileSync(log, why + "\\n");
 		setTimeout(() => {

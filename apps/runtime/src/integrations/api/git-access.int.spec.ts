@@ -161,8 +161,7 @@ describe("GitCredentialService.checkAccess: gh and glab sign-ins", () => {
 		unexpected.length = 0;
 		recordGitFailure.mockClear();
 		prisma = fixturePrisma();
-		const key = { get: vi.fn().mockReturnValue("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef") };
-		credentialsService = new CredentialsService(key as never);
+		credentialsService = new CredentialsService("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
 		service = new GitCredentialService(
 			prisma as unknown as PrismaService,
 			credentialsService,

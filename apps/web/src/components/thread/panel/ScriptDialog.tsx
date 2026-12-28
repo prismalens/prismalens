@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	PROJECT_SCRIPT_COMMAND_MAX,
-	PROJECT_SCRIPT_NAME_MAX,
-	runnableCommand,
-} from "@prismalens/wire";
+import { runnableCommand } from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { FormDialog } from "@/components/shared/FormDialog";
@@ -18,20 +14,13 @@ export function scriptErrors(
 	name: string,
 	command: string,
 ): { name?: string; command?: string } {
-	const n = name.trim();
 	return {
-		...(!n
-			? { name: "Name it" }
-			: n.length > PROJECT_SCRIPT_NAME_MAX
-				? { name: `At most ${PROJECT_SCRIPT_NAME_MAX} characters` }
-				: {}),
+		...(!name.trim() ? { name: "Name it" } : {}),
 		...(!command.trim()
 			? { command: "Type a command" }
-			: command.length > PROJECT_SCRIPT_COMMAND_MAX
-				? { command: `At most ${PROJECT_SCRIPT_COMMAND_MAX} characters` }
-				: !runnableCommand(command)
-					? { command: "One line, no control characters" }
-					: {}),
+			: !runnableCommand(command)
+				? { command: "One line, no control characters" }
+				: {}),
 	};
 }
 

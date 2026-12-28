@@ -11,10 +11,8 @@
  * the strings written to the response.
  */
 
-import { ThrottlerStorageService } from "@nestjs/throttler";
+import type { Response } from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Request, Response } from "express";
-import { createThrottle, threadStreams } from "../../transport/http/throttle.js";
 import {
 	InProcessEventBus,
 	type RelayMessage,
@@ -24,26 +22,6 @@ import { ThreadStreamController } from "./thread-stream.controller.js";
 import { StreamRelayService } from "./stream-relay.service.js";
 
 const ID = "11111111-1111-4111-8111-111111111111";
-
-it("limits reconnects to one thread without exhausting another thread's stream quota", async () => {
-	const storage = new ThrottlerStorageService();
-	try {
-		const limit = createThrottle(storage, [{ name: "medium", ttl: 60_000, limit: 1 }])(threadStreams);
-		const connect = async (id: string) => {
-			await limit(
-				{ ip: "127.0.0.1", params: { id } } as unknown as Request,
-				{ setHeader: vi.fn() } as unknown as Response,
-				() => {},
-			);
-			return true;
-		};
-		await expect(connect(ID)).resolves.toBe(true);
-		await expect(connect(ID)).rejects.toMatchObject({ status: 429 });
-		await expect(connect("22222222-2222-4222-8222-222222222222")).resolves.toBe(true);
-	} finally {
-		storage.onApplicationShutdown();
-	}
-});
 
 /** Deferral on a terminal outcome with no live stream behind it. Mirrors TERMINAL_DELAY_MS. */
 const TERMINAL_DELAY_MS = 50;

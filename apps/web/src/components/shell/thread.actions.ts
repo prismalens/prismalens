@@ -27,6 +27,7 @@ import {
 	Search,
 	Settings2,
 	SquareArrowOutUpRight,
+	Trash2,
 } from "lucide-react";
 import {
 	defineAction,
@@ -59,6 +60,8 @@ export interface ThreadCtx {
 	schedule?: () => void;
 	/** The thread's project page, at its settings. */
 	projectSettings?: () => void;
+	/** Delete: asks first, saying what goes with the thread. */
+	remove?: () => void;
 	facts: Facts<ThreadState>;
 }
 
@@ -88,6 +91,8 @@ export type ThreadState =
 	/** This device may add schedules; until the list loads, `scheduleLoading`. */
 	| "canSchedule"
 	| "scheduleLoading"
+	/** This device may act on threads; a view-only one is never offered Delete. */
+	| "canDelete"
 	/** The thread belongs to a project, however it was started. */
 	| "inProject"
 	| PageState;
@@ -214,6 +219,15 @@ export const threadUnsettle = defineAction({
 	// Settle's Undo outlives its toast and a reload (#1101 cat 20 item 3).
 	when: (f) => !!f.is?.settled,
 	run: (c) => c.unsettle?.(),
+});
+
+export const threadDelete = defineAction({
+	id: "thread.delete",
+	label: "Delete",
+	icon: Trash2,
+	destructive: true,
+	when: (f) => !!f.is?.canDelete,
+	run: (c) => c.remove?.(),
 });
 
 // The phone header's own controls; a wider header keeps them as buttons.

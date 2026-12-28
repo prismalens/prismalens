@@ -113,10 +113,12 @@ test("A first message the model refused is still in the thread after a reload", 
 
 	const transcript = page.getByRole("log");
 	await expect(
-		page.getByRole("button", { name: /^Retry( run)?$/ }),
+		page.getByRole("button", { name: "Send it again" }),
 	).toBeVisible();
 	await expect(transcript.getByText(text)).toBeVisible();
-	await expect(transcript.getByText("latency.txt")).toBeVisible();
+	// The row that sends it again counts its files and names them on hover.
+	await transcript.getByText("Files: 1").hover();
+	await expect(page.getByRole("tooltip")).toHaveText("latency.txt");
 });
 
 test("Retry after a model refusal sends the first message and its file again on the same model", async ({
@@ -130,7 +132,7 @@ test("Retry after a model refusal sends the first message and its file again on 
 	agents.install(BINARIES, "claude");
 
 	const since = Date.now();
-	await page.getByRole("button", { name: /^Retry( run)?$/ }).click();
+	await page.getByRole("button", { name: "Send it again" }).click();
 	await expect.poll(() => promptsSince(since).length).toBe(1);
 
 	const [prompt] = promptsSince(since);
@@ -168,7 +170,7 @@ test("Retry after a model refusal sends the first message and its file on the ne
 	await expect(page.getByTestId("agent-picker-list")).toHaveCount(0);
 
 	const since = Date.now();
-	await page.getByRole("button", { name: /^Retry( run)?$/ }).click();
+	await page.getByRole("button", { name: "Send it again" }).click();
 	await expect.poll(() => promptsSince(since).length).toBe(1);
 
 	const [prompt] = promptsSince(since);

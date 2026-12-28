@@ -54,6 +54,12 @@ const AddSchedule = lazyPart(
 	{ now: true },
 );
 
+const DeleteThreadDialog = lazyPart(
+	() => import("./DeleteThreadDialog").then((m) => m.DeleteThreadDialog),
+	null,
+	{ now: true },
+);
+
 export interface ScheduleFrom {
 	subject: ThreadStartSubject;
 	prUrl?: string;
@@ -161,10 +167,11 @@ export function useThreadCtx(
 	// Each dialog keeps the thread that opened it: the header's thread can change under it.
 	const [renaming, setRenaming] = useState<MenuThread | null>(null);
 	const [scheduling, setScheduling] = useState<{
-		title: string | null;
+		id: string;
 		repositoryId: string | null;
 		from?: ScheduleFrom;
 	} | null>(null);
+	const [deleting, setDeleting] = useState<MenuThread | null>(null);
 	// Who may add a schedule is the host's scope, known before the page draws; the schedule
 	// list loads late on a slow link (#1101 cat 22 item 3).
 	const operator = useOperator();
@@ -199,7 +206,7 @@ export function useThreadCtx(
 		// Archived for good: the page's kept row must not bring it back into the list.
 		if (on)
 			void sent.then(
-				() => openRow.left(thread.id),
+				() => openRow.left(host, thread.id),
 				() => {},
 			);
 		const said = on
@@ -312,7 +319,7 @@ export function useThreadCtx(
 		}),
 		schedule: done(() =>
 			setScheduling({
-				title: thread.title ?? null,
+				id: thread.id,
 				repositoryId: thread.repositoryId ?? null,
 				from: scheduleFrom,
 			}),
@@ -325,6 +332,7 @@ export function useThreadCtx(
 					hash: PROJECT_SETTINGS_ANCHOR,
 				});
 		}),
+		remove: done(() => setDeleting(thread)),
 		facts: {
 			is: {
 				pinned: !!thread.pinnedAt,
@@ -336,6 +344,7 @@ export function useThreadCtx(
 				settled: rowSettled(thread),
 				naming,
 				inProject: !!thread.repositoryId,
+				canDelete: operator.operates,
 				canSchedule: operator.managesPairing,
 				scheduleLoading: operator.isPending,
 			},
@@ -346,9 +355,20 @@ export function useThreadCtx(
 			{renaming && (
 				<RenameDialog thread={renaming} onClose={() => setRenaming(null)} />
 			)}
+			{deleting && (
+				<DeleteThreadDialog
+					thread={{ id: deleting.id, title: deleting.title ?? null }}
+					onClose={() => setDeleting(null)}
+					// Only the open thread's header offers Delete, so the page leaves with it.
+					onDeleted={() => {
+						openRow.left(host, deleting.id);
+						void navigate({ to: "/" });
+					}}
+				/>
+			)}
 			{scheduling && (
 				<AddSchedule
-					title={scheduling.title}
+					threadId={scheduling.id}
 					subject={
 						scheduling.from?.subject ??
 						(scheduling.repositoryId
@@ -499,7 +519,6 @@ function RenameDialog({
 			<Input
 				aria-label="Thread name"
 				value={value}
-				maxLength={80}
 				onChange={(e) => setValue(e.target.value)}
 			/>
 		</FormDialog>

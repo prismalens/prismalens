@@ -141,10 +141,23 @@ describe("limitNodeLine with the fixed clock", () => {
 				kind: "resume_scheduled",
 				at: "2026-11-11T16:10:00.000Z",
 				attempt: 3,
+				noReset: true,
 			},
 			clock,
 		);
 		expect(line).toBe("Trying again at 16:10 (try 3)");
+	});
+
+	it("a time the provider named on a later try gives Resumes at 16:10", () => {
+		const line = limitNodeLine(
+			{
+				kind: "resume_scheduled",
+				at: "2026-11-11T16:10:00.000Z",
+				attempt: 3,
+			},
+			clock,
+		);
+		expect(line).toBe("Resumes at 16:10");
 	});
 
 	it("resume_scheduled with gaveUp gives Stopped trying to resume", () => {

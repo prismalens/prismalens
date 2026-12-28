@@ -1861,6 +1861,20 @@ describe("stop notices and the live status line (#1101 cat 10, amendment 2026-11
 		expect(resumed).toHaveLength(1);
 	});
 
+	it("wakes an idle starter again for a failure that follows at once", async () => {
+		allow();
+		const root = await thread({ status: "completed" });
+		const a = value(await start(root.id)).id as string;
+		const b = value(await start(root.id)).id as string;
+		await stopIt(a, { status: "failed", error: "boom" });
+		await tree.tick();
+		// The turn it was woken for is over; until then a notice goes to the queued run instead.
+		await prisma.thread.update({ where: { id: root.id }, data: { status: "completed" } });
+		await stopIt(b, { status: "failed", error: "boom" });
+		await tree.tick();
+		expect(resumed.map((r) => r.id)).toEqual([root.id, root.id]);
+	});
+
 	it("drops a stop notice whose starter was deleted after the sweep read it, and the same pass still runs", async () => {
 		allow();
 		const root = await thread({ status: "completed" });

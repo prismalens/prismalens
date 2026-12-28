@@ -49,10 +49,7 @@ describe("IntegrationsService git credentials and legacy rows (#810)", () => {
 			},
 		};
 
-		const mockConfigService = {
-			get: vi.fn().mockReturnValue("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
-		};
-		credentialsService = new CredentialsService(mockConfigService as any);
+		credentialsService = new CredentialsService("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
 
 		mockTelemetry = {
 			capture: vi.fn(),
@@ -290,6 +287,26 @@ describe("IntegrationsService git credentials and legacy rows (#810)", () => {
 			expect(parseTokenExpiration("invalid-date")).toBeNull();
 			expect(parseTokenExpiration("2026-10-17T09:30:00Z")).toBeNull();
 			expect(parseTokenExpiration("Sun, 17 Oct 2026 09:30:00 GMT")).toBeNull();
+		});
+	});
+
+	describe("the refresh sweep reads every expiring connection", () => {
+		it("tries all 101 that fail, 100 to a page, and changes none of their statuses", async () => {
+			const processor = new TokenRefreshProcessor(mockPrisma as unknown as PrismaService, service);
+			const all = Array.from({ length: 101 }, (_, i) => ({ id: `c${String(i).padStart(3, "0")}`, tokenExpiresAt: new Date(0) }));
+			mockPrisma.connection.findMany.mockResolvedValueOnce(all.slice(0, 100)).mockResolvedValueOnce(all.slice(100));
+			mockPrisma.connection.findUnique.mockResolvedValue({ consecutiveErrors: 9 });
+			const tried: string[] = [];
+			vi.spyOn(service, "resolveAccessToken").mockImplementation(async (id) => {
+				tried.push(id);
+				throw new Error("Token refresh failed (HTTP 500)");
+			});
+
+			await processor.process();
+
+			expect(tried).toEqual(all.map((c) => c.id));
+			expect(mockPrisma.connection.findMany).toHaveBeenCalledTimes(2);
+			expect(mockPrisma.connection.update).not.toHaveBeenCalled();
 		});
 	});
 

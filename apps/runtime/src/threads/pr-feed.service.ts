@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import type { PrWatch, PullRequest } from "@prismalens/wire";
-import { PrSubscriptionsService } from "./pr-subscriptions/pr-subscriptions.service.js";
-import { PullRequestsService } from "./pull-requests.service.js";
+import type { PrSubscriptionsService } from "./pr-subscriptions/pr-subscriptions.service.js";
+import type { PullRequestsService } from "./pull-requests.service.js";
 
 /**
  * The panel's Watch and its compact watch line (#1024 surface F), over PR subscriptions
  * (#1179 D3): Watch starts or resumes the thread's user subscription, Stop watching ends
  * its user and automatic ones, and each PR reads as one watch.
  */
-@Injectable()
 export class PrFeedService {
 	constructor(
 		private readonly prs: PullRequestsService,

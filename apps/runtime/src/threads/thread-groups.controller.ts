@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { ARRANGE_THREADS, threadGroupsContract } from "@prismalens/wire";
 import { requireOperate } from "../host/access/owner.js";
 import { implement } from "../shared/utils/implement.js";
-import { Contract } from "../transport/http/route.js";
+import { contract, type HttpFace } from "../transport/http/route.js";
 import { sharedRead } from "../transport/live/shared-read.js";
-import { ThreadGroupsService } from "./thread-groups.service.js";
+import type { ThreadGroupsService } from "./thread-groups.service.js";
 
 const arranging = (request: unknown) =>
 	requireOperate(request, ARRANGE_THREADS.refusal);
 
 /** Groups of threads and hand order. */
-@Injectable()
 export class ThreadGroupsController {
+	static readonly http: HttpFace<ThreadGroupsController> = {
+		routes: { routes: contract },
+	};
+
 	constructor(private readonly groups: ThreadGroupsService) {}
 
-	@Contract()
 	routes() {
 		return {
 			// GET /thread-groups

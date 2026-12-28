@@ -67,6 +67,9 @@ interface RefreshStrategy {
 // OAUTH2 REFRESH STRATEGY
 // =============================================================================
 
+/** No answer, a 429 or a 5xx: the next attempt may well work. */
+class ProviderUnavailable extends Error {}
+
 class OAuth2RefreshStrategy implements RefreshStrategy {
 	canRefresh(authMode: AuthMode): boolean {
 		return authMode === "oauth2";
@@ -120,6 +123,10 @@ class OAuth2RefreshStrategy implements RefreshStrategy {
 			headers,
 			body: new URLSearchParams(body),
 			signal: AbortSignal.timeout(10_000),
+		}).catch((error: unknown) => {
+			throw new ProviderUnavailable(
+				error instanceof Error ? error.message : "Unknown refresh error",
+			);
 		});
 
 		if (!response.ok) {
@@ -128,7 +135,10 @@ class OAuth2RefreshStrategy implements RefreshStrategy {
 			if (response.status === 400 && errorText.includes("invalid_grant")) {
 				throw new Error("Refresh token revoked");
 			}
-			throw new Error(`Token refresh failed (HTTP ${response.status})`);
+			const failed = `Token refresh failed (HTTP ${response.status})`;
+			if (response.status === 429 || response.status >= 500)
+				throw new ProviderUnavailable(failed);
+			throw new Error(failed);
 		}
 
 		// An unguarded parse would throw a SyntaxError quoting the body, and a
@@ -199,6 +209,7 @@ const STRATEGIES: RefreshStrategy[] = [new OAuth2RefreshStrategy()];
 export class TokenRefresher {
 	private readonly refreshLocks = new Map<string, Promise<string>>();
 	private readonly bufferSeconds: number;
+	private stopped = false;
 
 	constructor(
 		private readonly vault: TokenVault,
@@ -206,6 +217,12 @@ export class TokenRefresher {
 		options?: { bufferSeconds?: number },
 	) {
 		this.bufferSeconds = options?.bufferSeconds ?? 300;
+	}
+
+	/** Sends no refresh from now on, and waits until the answer to each one sent is stored. */
+	async stop(): Promise<void> {
+		this.stopped = true;
+		await Promise.allSettled(this.refreshLocks.values());
 	}
 
 	async getValidToken(connectionId: string): Promise<string> {
@@ -267,6 +284,11 @@ export class TokenRefresher {
 			);
 		}
 
+		if (this.stopped)
+			throw new Error(
+				`PrismaLens is stopping, so the token of connection ${connection.id} was not refreshed`,
+			);
+
 		try {
 			const result = await strategy.refresh(
 				connection,
@@ -290,7 +312,12 @@ export class TokenRefresher {
 
 			const isRevoked =
 				error instanceof Error && error.message.includes("revoked");
-			const status = isRevoked ? "REVOKED" : "REFRESH_FAILED";
+			// A provider that could not be reached keeps the connection, however often.
+			const status = isRevoked
+				? "REVOKED"
+				: error instanceof ProviderUnavailable
+					? "ACTIVE"
+					: "REFRESH_FAILED";
 
 			await this.deps.markConnectionError(connection.id, errorMessage, status);
 			throw error;

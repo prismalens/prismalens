@@ -6,8 +6,9 @@
  * only once this version has read the migrated database.
  */
 
+import * as Effect from "effect/Effect";
+import { wait } from "../agents/engine/wait.js";
 import { commitUpdate, pendingUpdate } from "../cli/upgrade-trial.js";
-import * as clock from "../host/clock.js";
 import { rm } from "../host/config/held-files.js";
 import {
 	acquireWorkspaceLock,
@@ -25,21 +26,22 @@ import {
 const LOCK_RETRY_MS = 1_000;
 
 /** Takes the home's lock. Waits while its holder is still starting, since that one may fail and exit. */
-export async function takeWorkspace(
+export const takeWorkspace = (
 	home: string,
 	options: Parameters<typeof acquireWorkspaceLock>[1],
-): Promise<void> {
-	for (;;) {
-		try {
-			acquireWorkspaceLock(home, { ...options, starting: true });
-			return;
-		} catch (error) {
-			if (!(error instanceof WorkspaceLockedError) || !error.owner?.starting)
-				throw error;
+): Effect.Effect<void> =>
+	Effect.gen(function* () {
+		for (;;) {
+			try {
+				acquireWorkspaceLock(home, { ...options, starting: true });
+				return;
+			} catch (error) {
+				if (!(error instanceof WorkspaceLockedError) || !error.owner?.starting)
+					throw error;
+			}
+			yield* wait(LOCK_RETRY_MS);
 		}
-		await clock.sleep(LOCK_RETRY_MS);
-	}
-}
+	});
 
 /** Reads one row of every table, all its columns, through the client the services use. */
 async function readEveryTable(): Promise<void> {

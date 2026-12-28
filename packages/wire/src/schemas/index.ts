@@ -32,6 +32,7 @@ export * from "./folder-app-values.js";
 export * from "./git-actions.js";
 export * from "./git-hosts.js";
 export * from "./git-state.js";
+export * from "./history.js";
 export * from "./integration.js";
 export * from "./issue-link.js";
 export * from "./message-state.js";

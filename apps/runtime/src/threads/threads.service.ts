@@ -4,7 +4,6 @@
 import { randomUUID } from "node:crypto";
 import { access } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
-import { Injectable, Logger, Optional } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import type {
 	AutoPause,
@@ -37,7 +36,6 @@ import {
 	FAILURE_NEEDS_MS,
 	FailureModeSchema,
 	isWorkflowTerminal,
-	MESSAGE_ADDENDUM_MAX_CHARS,
 	type PendingAsk,
 	PROJECT_PULLS_MAX,
 	pendingAsks,
@@ -49,20 +47,24 @@ import {
 	ThreadSettingsSchema,
 	WorkInSchema,
 } from "@prismalens/wire";
-import { HarnessService } from "../agents/harness/harness.service.js";
+import type { HarnessService } from "../agents/harness/harness.service.js";
 import { requireReadyHarness } from "../agents/harness/ready-harness.js";
-import { limitResetOf, nextTryOf } from "../automation/wakes/session.js";
+import { limitResetOf } from "../automation/wakes/session.js";
 import { VIEW_ONLY } from "../host/access/owner.js";
 import * as clock from "../host/clock.js";
-import { ProjectSettingsService } from "../projects/repositories/project-settings.service.js";
+import { Logger } from "../host/logger/index.js";
+import type { ProjectSettingsService } from "../projects/repositories/project-settings.service.js";
 import { shownFullName } from "../projects/repositories/serialize-repository.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
 import { hasWildcard, likePattern } from "../shared/utils/literal-like.js";
 import { Prisma, type Thread } from "../store/index.js";
-import { PrismaService } from "../store/prisma/prisma.service.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
 import { liveChanges } from "../transport/live/live-changes.js";
 import { stepText } from "../transport/live/step-text.js";
-import { consumeAfterSend, DraftsService } from "./composer/drafts.service.js";
+import {
+	consumeAfterSend,
+	type DraftsService,
+} from "./composer/drafts.service.js";
 import {
 	busyReason,
 	CheckoutUnreadable,
@@ -70,24 +72,24 @@ import {
 	checkoutWorktrees,
 	sameCheckout,
 } from "./dispatch/checkout-lease.js";
-import { DispatchService } from "./dispatch/dispatch.service.js";
+import type { DispatchService } from "./dispatch/dispatch.service.js";
 import { canonical, FOLDER_BUSY, folderBusy } from "./dispatch/folder-lock.js";
 import { takeLeases } from "./dispatch/thread-worktrees.js";
 import {
-	PullRequestsService,
+	type PullRequestsService,
 	pullRequestView,
 } from "./pull-requests.service.js";
-import { ReferencesService } from "./references/references.service.js";
-import { AttachmentsService } from "./runs/attachments.service.js";
+import type { ReferencesService } from "./references/references.service.js";
+import type { AttachmentsService } from "./runs/attachments.service.js";
 import { workspaceCommits } from "./runs/branch-commits.js";
 import { newsOf, workspaceGitState } from "./runs/git-state.js";
 import { workspaceBranches } from "./runs/remote-heads.js";
 import { threadSubject } from "./runs/run-scope.js";
-import { ThreadRunsService } from "./runs/thread-runs.service.js";
+import type { ThreadRunsService } from "./runs/thread-runs.service.js";
 import { isSettled } from "./settled.js";
 import { SIDE_QUESTION } from "./side-question.js";
 import { startedVia } from "./started-via.js";
-import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
+import type { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 import { listedUnits } from "./thread-order.js";
 import {
 	inherited,
@@ -113,7 +115,7 @@ import {
 	sectionThreads,
 	settledByOf,
 	settleEndsOf,
-	ThreadStatusService,
+	type ThreadStatusService,
 } from "./thread-status.service.js";
 import { renameThread } from "./thread-titles.js";
 import { threadLink } from "./tree/tree-text.js";
@@ -293,7 +295,6 @@ export const LISTED = {
 
 type WaitingAsk = Pick<PendingAsk, "askId" | "kind" | "title">;
 
-@Injectable()
 export class ThreadsService {
 	private readonly logger = new Logger(ThreadsService.name);
 
@@ -307,8 +308,8 @@ export class ThreadsService {
 		private readonly references: ReferencesService,
 		private readonly pullRequests: PullRequestsService,
 		private readonly lifecycle: ThreadLifecycleService,
-		@Optional() private readonly status?: ThreadStatusService,
-		@Optional() private readonly projects?: ProjectSettingsService,
+		private readonly status?: ThreadStatusService,
+		private readonly projects?: ProjectSettingsService,
 	) {}
 
 	workingCount(): number {
@@ -408,11 +409,6 @@ export class ThreadsService {
 		const addendum = tree?.carry
 			? [composed?.addendum, tree.carry].filter(Boolean).join("\n\n")
 			: undefined;
-		if (addendum && addendum.length > MESSAGE_ADDENDUM_MAX_CHARS)
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"The quotes and references leave no room for the carried context; remove some and try again.",
-			});
 		const context = addendum ? { ...composed, addendum } : composed;
 
 		const source = { ...ids, helperPlace: helperPlace ?? null };
@@ -1230,7 +1226,6 @@ export class ThreadsService {
 				gaveUp?: unknown;
 				blocked?: unknown;
 				noTime?: unknown;
-				maxAttempts?: unknown;
 			} = {};
 			try {
 				payload = JSON.parse(r.payload ?? "{}") as typeof payload;
@@ -1245,17 +1240,8 @@ export class ThreadsService {
 				payload as Record<string, unknown>,
 				r.thread.limitResetsAt,
 			);
-			const nextTry = nextTryOf(
-				{
-					state: r.state as "pending",
-					attempts: r.attempts,
-					payload: payload as Record<string, unknown>,
-				},
-				resetsAt,
-			);
 			out.set(r.threadId, {
 				resetsAt: resetsAt?.toISOString() ?? null,
-				...(nextTry ? { nextTry } : {}),
 				...(mode.success ? { mode: mode.data } : {}),
 				...(r.state === "pending" && r.thread.autoResume !== false
 					? { nextAttemptAt: r.at.toISOString() }
