@@ -8,6 +8,8 @@ import { surfaceEntries } from "@/components/kit/registry";
 import { Surface } from "@/components/kit/Surface";
 import { Text } from "@/components/kit/Text";
 import { Hint } from "@/components/shared/Hint";
+import { MutationError } from "@/components/shared/MutationError";
+import { Press } from "@/components/shared/Press";
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/use-now";
 import {
@@ -71,11 +73,7 @@ export function UnsureList({
 					/>
 				))}
 			</ul>
-			{error && (
-				<p className="text-meta text-danger" role="alert">
-					{error}
-				</p>
-			)}
+			<MutationError error={error} className="text-meta" />
 		</div>
 	);
 }
@@ -105,12 +103,11 @@ function Row({
 			</span>
 			<div className="min-w-0 flex-1 basis-48">
 				<div className="flex min-h-6 min-w-0 items-center gap-2">
-					<button
-						type="button"
+					<Press
 						aria-expanded={open}
 						onClick={() => setOpen((o) => !o)}
 						className={cn(
-							"min-w-0 rounded-[4px] text-left text-text-1 outline-none focus-visible:ring-2 focus-visible:ring-accent",
+							"min-w-0 rounded-[4px] text-left text-text-1",
 							open
 								? "max-h-40 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere]"
 								: "flex items-center gap-1",
@@ -128,7 +125,7 @@ function Row({
 						<span dir="auto" className={cn(!open && "flex min-w-0")}>
 							<Text overflow={open ? "wrap" : "truncate"}>{m.text}</Text>
 						</span>
-					</button>
+					</Press>
 					{m.attachments.length > 0 && (
 						<Hint label={m.attachments.map((a) => a.name).join(", ")}>
 							<span className="inline-flex shrink-0 items-center gap-1 text-text-3 tabular-nums">

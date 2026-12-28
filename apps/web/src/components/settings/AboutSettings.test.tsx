@@ -200,6 +200,18 @@ beforeEach(() =>
 );
 
 describe("AboutSettings (case 1)", () => {
+	it("shows the runtime, and that no backup exists yet, on their rows and not in a hint", async () => {
+		about.current = {
+			...baseAbout,
+			runtime: { node: "24.1.0", os: "linux", arch: "x64" },
+		};
+		await act(async () => root.render(createElement(AboutSettings)));
+		expect(
+			container.querySelector('[data-testid="about-runtime"]')?.textContent,
+		).toBe("RuntimeNode 24.1.0, linux x64");
+		expect(container.textContent).toContain("Last database backupNone yet");
+	});
+
 	it("renders Danger zone inside About", async () => {
 		await act(async () => root.render(createElement(AboutSettings)));
 		const dangerZone = container.querySelector('[data-testid="danger-zone"]');

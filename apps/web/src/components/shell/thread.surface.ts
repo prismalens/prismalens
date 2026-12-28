@@ -90,6 +90,8 @@ export const threadHeader = defineSurface({
 			"thread.notify",
 			"thread.mute",
 			"-",
+			"thread.delete",
+			"-",
 			"thread.rename",
 			"thread.nameAgain",
 			"thread.pin",
@@ -119,7 +121,7 @@ export const threadHeader = defineSurface({
 	],
 	words: {},
 	why: {
-		line: "The thread page's ⋯ menu holds the page's own controls and the same thread actions as the sidebar row.",
+		line: "The thread page's ⋯ menu holds the page's own controls, the same thread actions as the sidebar row, and Delete.",
 		issue: 1101,
 	},
 	tests: [
