@@ -54,6 +54,12 @@ const AddSchedule = lazyPart(
 	{ now: true },
 );
 
+const DeleteThreadDialog = lazyPart(
+	() => import("./DeleteThreadDialog").then((m) => m.DeleteThreadDialog),
+	null,
+	{ now: true },
+);
+
 export interface ScheduleFrom {
 	subject: ThreadStartSubject;
 	prUrl?: string;
@@ -165,6 +171,7 @@ export function useThreadCtx(
 		repositoryId: string | null;
 		from?: ScheduleFrom;
 	} | null>(null);
+	const [deleting, setDeleting] = useState<MenuThread | null>(null);
 	// Who may add a schedule is the host's scope, known before the page draws; the schedule
 	// list loads late on a slow link (#1101 cat 22 item 3).
 	const operator = useOperator();
@@ -325,6 +332,7 @@ export function useThreadCtx(
 					hash: PROJECT_SETTINGS_ANCHOR,
 				});
 		}),
+		remove: done(() => setDeleting(thread)),
 		facts: {
 			is: {
 				pinned: !!thread.pinnedAt,
@@ -336,6 +344,7 @@ export function useThreadCtx(
 				settled: rowSettled(thread),
 				naming,
 				inProject: !!thread.repositoryId,
+				canDelete: operator.operates,
 				canSchedule: operator.managesPairing,
 				scheduleLoading: operator.isPending,
 			},
@@ -345,6 +354,17 @@ export function useThreadCtx(
 		<>
 			{renaming && (
 				<RenameDialog thread={renaming} onClose={() => setRenaming(null)} />
+			)}
+			{deleting && (
+				<DeleteThreadDialog
+					thread={{ id: deleting.id, title: deleting.title }}
+					onClose={() => setDeleting(null)}
+					// Only the open thread's header offers Delete, so the page leaves with it.
+					onDeleted={() => {
+						openRow.left(host, deleting.id);
+						void navigate({ to: "/" });
+					}}
+				/>
 			)}
 			{scheduling && (
 				<AddSchedule
