@@ -5,15 +5,7 @@
 /** Editing a waiting message: what is asked of the server, and where the words end up. */
 import { ORPCError } from "@orpc/client";
 import { act } from "react";
-import {
-	afterEach,
-	beforeAll,
-	beforeEach,
-	describe,
-	expect,
-	it,
-	vi,
-} from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastLayer } from "@/components/ui/toast-layer";
 import type { SendEnvelope } from "@/lib/composer-send";
 import type { WaitingMessage } from "@/lib/thread-events";
@@ -71,12 +63,6 @@ function Probe() {
 	return <ToastLayer />;
 }
 
-// The layer portals its toasts into the slot it finds as it mounts.
-beforeAll(() => {
-	const slot = document.createElement("div");
-	slot.id = "toast-slot";
-	document.body.append(slot);
-});
 beforeEach(() => {
 	asked = [];
 	lost.mockClear();

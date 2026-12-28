@@ -32,7 +32,7 @@ const thread = vi.hoisted(() => ({
 	},
 }));
 
-vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast }) }));
+vi.mock("@/lib/toast", () => ({ toast }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("@/components/agent/agent-choice", () => ({
 	useAgentChoice: () => ({

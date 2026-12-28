@@ -5,10 +5,10 @@
 import { act, createElement, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
+import { toaster } from "@/lib/toast";
 import {
 	type AttentionToast,
 	openAttentionToast,
-	setAttentionToasts,
 	useAttentionToastOwner,
 } from "./attention-toasts";
 
@@ -22,22 +22,14 @@ const toastFor = (id: string): AttentionToast => ({
 	body: "",
 	threadId: `t-${id}`,
 	tone: "neutral",
-	urgency: 0,
 });
 
-const read = () => {
-	let now: readonly AttentionToast[] = [];
-	setAttentionToasts((all) => {
-		now = all;
-		return all;
-	});
-	return now.map((t) => t.id);
-};
+const read = () => toaster.toasts().map((t) => t.id);
 
 /** The runtime's part that owns toasts: raises `id` once, opening with `open`. */
 function Owner({ id, open }: { id: string; open: (t: string) => void }) {
 	const raise = useAttentionToastOwner((threadId) => open(threadId));
-	useEffect(() => raise(id, (all) => [...all, toastFor(id)]), [raise, id]);
+	useEffect(() => raise(toastFor(id)), [raise, id]);
 	return null;
 }
 
@@ -52,7 +44,7 @@ const mount = async (id: string, open: (t: string) => void) => {
 afterEach(async () => {
 	for (const r of roots.splice(1)) await act(async () => r.unmount());
 	roots.length = 0;
-	setAttentionToasts(() => []);
+	toaster.dismiss();
 });
 
 describe("attention toasts and the runtime that raises them", () => {
@@ -72,7 +64,7 @@ describe("attention toasts and the runtime that raises them", () => {
 		const afterUnmount = read();
 		await mount("b", (t) => opened.push(`second ${t}`));
 		const afterRemount = read();
-		openAttentionToast(toastFor("b"));
+		openAttentionToast("b", "t-b");
 
 		expect([
 			afterNewOpener,

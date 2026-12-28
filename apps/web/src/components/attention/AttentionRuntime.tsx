@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef } from "react";
 
 import { useThreadListModel } from "@/components/shell/ThreadList";
 import {
-	setAttentionToasts,
+	keepAttentionToasts,
 	useAttentionToastOwner,
 } from "@/lib/attention/attention-toasts";
 import { setNeedsCount, useNeedsCount } from "@/lib/attention/needs-count";
@@ -185,24 +185,19 @@ export function AttentionRuntime() {
 				native.current.notification.close();
 				native.current = null;
 			}
-			setAttentionToasts((all) => all.filter((t) => active.includes(t.id)));
+			keepAttentionToasts((id) => active.includes(id));
 			if (!notice) return;
 			const { eventId, threadId, kind, sound, interrupt } = notice;
 			if (notice.channel === "app") {
 				if (document.hidden || !document.hasFocus()) return;
-				raise(eventId, () => [
-					{
-						id: eventId,
-						threadId: threadId ?? "",
-						title: body,
-						body: threadId ? "Open thread" : "Open Home",
-						tone:
-							kind === "failed" || kind === "blocked"
-								? "destructive"
-								: "neutral",
-						urgency: 0,
-					},
-				]);
+				raise({
+					id: eventId,
+					threadId: threadId ?? "",
+					title: body,
+					body: threadId ? "Open thread" : "Open Home",
+					tone:
+						kind === "failed" || kind === "blocked" ? "destructive" : "neutral",
+				});
 				return;
 			}
 			if (sound) playNeedsYou();

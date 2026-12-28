@@ -62,7 +62,7 @@ vi.mock("@tanstack/react-router", () => ({
 	useNavigate: () => vi.fn(async () => {}),
 	Link: ({ children }: { children: ReactNode }) => children,
 }));
-vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
+vi.mock("@/lib/toast", () => ({ toast: vi.fn() }));
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@tanstack/react-query")>()),
 	useQuery: () => ({ data: undefined }),

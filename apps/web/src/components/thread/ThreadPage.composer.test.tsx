@@ -113,9 +113,8 @@ vi.mock("@/components/agent/use-model-facts", () => ({
 vi.mock("@/components/usage/UsageLimitsPanel", () => ({
 	ComposerUsageRing: () => null,
 }));
-vi.mock("@/hooks/use-toast", () => ({
+vi.mock("@/lib/toast", () => ({
 	toast: h.toast,
-	useToast: () => ({ toast: h.toast }),
 }));
 vi.mock("@/lib/api/hooks/use-references-orpc", async (importOriginal) => ({
 	...(await importOriginal<

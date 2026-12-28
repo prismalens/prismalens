@@ -11,13 +11,7 @@ import {
 } from "@/components/thread/composer/AskDock";
 import { unseenLabel } from "@/components/thread/unseen.surface";
 import { UnseenDivider } from "@/components/thread/WindowedTranscript";
-import {
-	Toast,
-	ToastDescription,
-	ToastProvider,
-	ToastTitle,
-	ToastViewport,
-} from "@/components/ui/toast";
+import { TOAST, TOAST_TEXT, TOAST_TITLE } from "@/components/ui/toast-look";
 import type { PermissionState } from "@/lib/attention/permission";
 import type { GallerySection } from "./gallery";
 import { LIST_FIXTURE } from "./gallery.list";
@@ -51,6 +45,19 @@ const PERMISSIONS: { id: string; title: string; p: PermissionState }[] = [
 ];
 
 const noop = () => {};
+
+const EXAMPLE_TOASTS = [
+	{
+		type: "info",
+		title: "Needs you: Restart the checkout pods",
+		text: "Run kubectl",
+	},
+	{
+		type: "success",
+		title: "High · Finished: Checkout 502s after deploy",
+		text: "Likely cause: v2.14.1 cut the checkout DB pool from 50 to 5.",
+	},
+];
 
 const DECIDED: AutoDecision[] = [
 	{
@@ -144,32 +151,20 @@ export const attentionGallery: GallerySection[] = [
 		title: "A toast for another thread's event",
 		render: () => (
 			<div className="relative h-56 max-w-full overflow-hidden [contain:paint]">
-				{/* Paint containment keeps the fixed toast list inside this stage, as the screen holds it. */}
-				<ToastProvider>
-					<Toast open variant="neutral" duration={Number.POSITIVE_INFINITY}>
-						<div className="flex min-w-0 flex-col">
-							<ToastTitle>Needs you: Restart the checkout pods</ToastTitle>
-							<ToastDescription>Run kubectl</ToastDescription>
-						</div>
-					</Toast>
-					<Toast open variant="default" duration={Number.POSITIVE_INFINITY}>
-						<div className="flex min-w-0 flex-col">
-							<ToastTitle>
-								High · Finished: Checkout 502s after deploy
-							</ToastTitle>
-							<ToastDescription>
-								Likely cause: v2.14.1 cut the checkout DB pool from 50 to 5.
-							</ToastDescription>
-						</div>
-					</Toast>
-					{/* No hotkey and its own name: the app's viewport keeps F8 and "Notifications". */}
-					<ToastViewport
-						className="relative w-[420px]"
-						data-testid="gallery-attention-toast"
-						label="Example toasts"
-						hotkey={[]}
-					/>
-				</ToastProvider>
+				{/* The look alone: the app's own region holds F8 and draws over every page. */}
+				<ul
+					className="absolute right-0 bottom-0 flex w-[420px] max-w-full flex-col gap-2 p-4"
+					data-testid="gallery-attention-toast"
+				>
+					{EXAMPLE_TOASTS.map((t) => (
+						<li key={t.title} className={TOAST} data-type={t.type}>
+							<div className="flex min-w-0 flex-col">
+								<div className={TOAST_TITLE}>{t.title}</div>
+								<div className={TOAST_TEXT}>{t.text}</div>
+							</div>
+						</li>
+					))}
+				</ul>
 			</div>
 		),
 	},

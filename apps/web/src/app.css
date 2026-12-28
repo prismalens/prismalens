@@ -1,3 +1,5 @@
+/* The UI SDK writes its defaults at run time: declared first, every rule here wins over them. */
+@layer ui-sdk;
 @import 'tailwindcss';
 @import './styles/font-fallback.css';
 @import '@fontsource/ibm-plex-mono/400.css';

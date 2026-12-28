@@ -4,8 +4,8 @@
 
 import type { ToolClient, ToolClientEvent } from "@prismalens/wire";
 import { act } from "react";
-import { describe, expect, it, onTestFinished } from "vitest";
-import { TOAST_SLOT_ID, Toaster } from "@/components/ui/toaster";
+import { describe, expect, it } from "vitest";
+import { Toaster } from "@/components/ui/toaster";
 import type { ApiMap } from "@/test/render";
 import {
 	ALPHA,
@@ -247,10 +247,6 @@ it("lists activity in the server's order, pages with the cursor, and takes a row
 });
 
 it("removes an app that is off, and Undo sends removed: false", async () => {
-	// The toast layer looks its slot up as it mounts, in one pass with the Toaster here.
-	const slot = document.body.appendChild(document.createElement("div"));
-	slot.id = TOAST_SLOT_ID;
-	onTestFinished(() => slot.remove());
 	const removed = record({ removed: true });
 	await open(client({ state: "off", offReason: "disconnected" }), {
 		"toolClients.manage.setRemoved": removed.route,

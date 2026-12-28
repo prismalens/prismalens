@@ -3,18 +3,9 @@
 
 import { act, type ReactNode } from "react";
 import { ToastLayer } from "@/components/ui/toast-layer";
-import { TOAST_SLOT_ID } from "@/components/ui/toaster";
 
-/**
- * The app's toast list, mounted at once. The layer looks for its slot as it
- * mounts, so the slot is in the page before the render.
- */
+/** The app's toast list, mounted at once. */
 export function Toasts({ children }: { children: ReactNode }) {
-	if (!document.getElementById(TOAST_SLOT_ID)) {
-		const slot = document.createElement("div");
-		slot.id = TOAST_SLOT_ID;
-		document.body.appendChild(slot);
-	}
 	return (
 		<>
 			{children}

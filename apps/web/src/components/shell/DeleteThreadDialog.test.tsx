@@ -5,8 +5,8 @@
 import { ORPCError } from "@orpc/client";
 import { act, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { toast } from "@/hooks/use-toast";
 import { resetFeedback } from "@/lib/feedback";
+import { toaster } from "@/lib/toast";
 import {
 	applied,
 	BATCH,
@@ -24,8 +24,8 @@ import { waitForUi } from "@/test/wait-for-ui";
 import { DeleteThreadDialog } from "./DeleteThreadDialog";
 
 afterEach(async () => {
-	// The toast list lives in module memory: leave it holding one closed, empty toast.
-	await act(async () => toast({}).dismiss());
+	// The toast queue lives in module memory.
+	await act(async () => toaster.dismiss());
 	resetFeedback();
 });
 

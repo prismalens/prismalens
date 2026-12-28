@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 import { act } from "react";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ToastLayer } from "@/components/ui/toast-layer";
 import type { WaitingMessage } from "@/lib/thread-events";
 import { type ApiMap, renderWithApp } from "@/test/render";
@@ -38,13 +38,6 @@ async function remove(api: ApiMap) {
 	);
 	return app;
 }
-
-// The layer portals its toasts into the slot it finds as it mounts.
-beforeAll(() => {
-	const slot = document.createElement("div");
-	slot.id = "toast-slot";
-	document.body.append(slot);
-});
 
 // The toast store outlives a test, so the case that must show none runs first.
 describe("undoing a removed message", () => {

@@ -1,17 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ReactElement } from "react";
-import { ToastAction } from "@/components/ui/toast-action";
-import { onToastsClosed, showing, toast } from "@/hooks/use-toast";
 import { getErrorMessage } from "@/lib/get-error-message";
-
-/** A button on a notice: Retry, Open, Undo, Save as a file. */
-export interface FeedbackAction {
-	label: string;
-	onClick: () => void;
-	testId?: string;
-}
+import { onToastsClosed, showing, type ToastButton, toast } from "@/lib/toast";
 
 /** A failed action in three parts (#1069): what happened, why, and what to do next. */
 export interface Failure {
@@ -21,14 +12,14 @@ export interface Failure {
 	/** Omitted only when PrismaLens doesn't know. */
 	why?: string;
 	next?: string;
-	action?: FeedbackAction | ReactElement;
+	action?: ToastButton;
 }
 
 export interface Confirmation {
 	key?: string;
 	what: string;
 	detail?: string;
-	action?: FeedbackAction | ReactElement;
+	action?: ToastButton;
 	/** Nothing was done yet: the plain mark, not a success's. */
 	neutral?: boolean;
 	/** How long it shows, when an Undo has its own deadline. */
@@ -41,15 +32,6 @@ let shown: Shown | null = null;
 let standing: Failure | null = null;
 let sink: typeof toast = toast;
 
-const button = (a: FeedbackAction | ReactElement) =>
-	"label" in a ? (
-		<ToastAction altText={a.label} onClick={a.onClick} data-testid={a.testId}>
-			{a.label}
-		</ToastAction>
-	) : (
-		a
-	);
-
 function show(
 	kind: Shown["kind"],
 	props: Parameters<typeof toast>[0],
@@ -60,8 +42,8 @@ function show(
 	const mine: Shown = { kind, dismiss: () => {} };
 	const handle = sink({
 		...props,
-		onOpenChange: (open) => {
-			if (open || shown !== mine) return;
+		onClosed: () => {
+			if (shown !== mine) return;
 			shown = null;
 			closed();
 		},
@@ -84,7 +66,7 @@ export function failed(f: Failure): void {
 			...(description ? { description } : {}),
 			variant: "destructive",
 			duration: Number.POSITIVE_INFINITY,
-			...(f.action ? { action: button(f.action) } : {}),
+			...(f.action ? { action: f.action } : {}),
 		},
 		() => {
 			standing = null;
@@ -104,7 +86,7 @@ export function confirmed(c: Confirmation): void {
 			title: c.what,
 			...(c.detail ? { description: c.detail } : {}),
 			...(c.neutral ? { variant: "neutral" as const } : {}),
-			...(c.action ? { action: button(c.action) } : {}),
+			...(c.action ? { action: c.action } : {}),
 			...(c.duration !== undefined ? { duration: c.duration } : {}),
 		},
 		() => {
@@ -143,7 +125,7 @@ export function notice(
 	n: {
 		title: string;
 		description?: string;
-		action?: FeedbackAction | ReactElement;
+		action?: ToastButton;
 		duration?: number;
 	} & (
 		| { variant: "destructive"; key: string }

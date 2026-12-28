@@ -75,7 +75,6 @@ import {
 } from "@/components/thread/session/TurnInput";
 import { errorDetailBlock } from "@/components/thread/transcript.blocks";
 import { useSecondClock } from "@/hooks/use-clock";
-import { useToast } from "@/hooks/use-toast";
 import { useResolvedLinks } from "@/lib/api/hooks/use-thread-context-orpc";
 import { useAppCommand } from "@/lib/app-commands";
 import { shortPath } from "@/lib/command-text";
@@ -109,6 +108,7 @@ import {
 	seconds,
 	type TranscriptItem,
 } from "@/lib/thread-events";
+import { toast } from "@/lib/toast";
 import {
 	nextTranscriptView,
 	onTranscriptViewSwitch,
@@ -440,7 +440,6 @@ export const Transcript = memo(function Transcript({
 		answersKeys,
 	);
 	// Alt+V has no control on screen (Settings › Appearance holds it), so a notice says where it went.
-	const { toast } = useToast();
 	useEffect(
 		() =>
 			answersKeys
@@ -452,7 +451,7 @@ export const Transcript = memo(function Transcript({
 						}),
 					)
 				: undefined,
-		[toast, answersKeys],
+		[answersKeys],
 	);
 	useAppCommand("expandAll", () => setExpandAll((e) => !e), answersKeys);
 	const level = expandAll ? "full" : view;

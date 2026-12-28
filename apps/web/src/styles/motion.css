@@ -197,10 +197,10 @@
 [data-float="scrim"][data-state="closed"] {
 	animation: pl-fade-out 150ms var(--ease-in) both;
 }
-[data-float="toast"][data-state="open"] {
+[data-float="toast"]:not([data-ending-style]) {
 	animation: pl-toast-in var(--dur-base) var(--ease-out) both;
 }
-[data-float="toast"][data-state="closed"] {
+[data-float="toast"][data-ending-style] {
 	animation: pl-fade-out 150ms var(--ease-in) both;
 }
 
@@ -267,7 +267,8 @@
 	[data-float]:not([data-state="closed"]) {
 		animation: pl-fade-in 150ms var(--ease-out) both !important;
 	}
-	[data-float][data-state="closed"] {
+	[data-float][data-state="closed"],
+	[data-float][data-ending-style] {
 		animation: pl-fade-out 150ms var(--ease-in) both !important;
 	}
 	[data-new] {

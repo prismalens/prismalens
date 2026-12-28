@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Toolbar } from "radix-ui";
+import * as Toolbar from "@radix-ui/react-toolbar";
 import { type ReactNode, useEffect, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
 import type { ActionId, SurfaceCtx, SurfaceId } from "./actions";

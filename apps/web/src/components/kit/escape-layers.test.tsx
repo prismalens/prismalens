@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 import * as PopoverPrimitive from "@radix-ui/react-popover";
-import { act, type ComponentProps, type ReactNode } from "react";
+import { act, type ComponentProps, type ReactNode, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -11,12 +11,8 @@ import {
 	PopoverContent,
 	PopoverTrigger,
 } from "@/components/ui/popover";
-import {
-	Toast,
-	ToastProvider,
-	ToastTitle,
-	ToastViewport,
-} from "@/components/ui/toast";
+import { ToastLayer } from "@/components/ui/toast-layer";
+import { toast as raise } from "@/lib/toast";
 import { Menu } from "./Menu";
 import { Picker, type PickerOption } from "./Picker";
 import { KitPopover } from "./Popover";
@@ -81,15 +77,17 @@ async function pressEscape(init: KeyboardEventInit = {}) {
 	return event;
 }
 
-function LateToast({ onOpenChange }: { onOpenChange?: (o: boolean) => void }) {
-	return (
-		<ToastProvider duration={Number.POSITIVE_INFINITY}>
-			<Toast defaultOpen onOpenChange={onOpenChange}>
-				<ToastTitle>Copied</ToastTitle>
-			</Toast>
-			<ToastViewport />
-		</ToastProvider>
+function LateToast({ onClosed }: { onClosed?: () => void }) {
+	useEffect(
+		() =>
+			raise({
+				title: "Copied",
+				duration: Number.POSITIVE_INFINITY,
+				onClosed,
+			}).dismiss,
+		[onClosed],
 	);
+	return <ToastLayer />;
 }
 
 /** Takes no focus, so the popup under test keeps it while this is the newest layer. */
@@ -264,11 +262,7 @@ describe("Escape with several dismissable layers", () => {
 
 	it("a toast stays open when Escape is pressed inside an open KitPopover, and the popover closes", async () => {
 		const onToast = vi.fn();
-		await openThenMount(
-			popover,
-			openPopover,
-			<LateToast onOpenChange={onToast} />,
-		);
+		await openThenMount(popover, openPopover, <LateToast onClosed={onToast} />);
 		expect(toast()?.textContent).toBe("Copied");
 
 		await pressEscape();
@@ -413,17 +407,13 @@ describe("Escape with a popover that is not the kit's", () => {
 				</PopoverContent>
 			</Popover>
 		);
-		await openThenMount(
-			plain,
-			openPopover,
-			<LateToast onOpenChange={onToast} />,
-		);
+		await openThenMount(plain, openPopover, <LateToast onClosed={onToast} />);
 		expect(toast()?.textContent).toBe("Copied");
 		expect(document.activeElement).toBe(find('[data-testid="field"]'));
 
 		await pressEscape();
 
-		expect(onToast.mock.calls).toEqual([[false]]);
+		expect(onToast.mock.calls).toEqual([[]]);
 		expect(toast()).toBeNull();
 		expect(popup()?.getAttribute("aria-label")).toBe("Plain");
 	});

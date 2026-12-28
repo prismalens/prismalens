@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { RevertChangesResult, WorktreeChanges } from "@prismalens/wire";
-import { act, type ReactElement } from "react";
+import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sendFeedbackTo } from "@/lib/feedback";
 import { feedbackScreen } from "@/test/feedback-screen";
@@ -14,7 +14,7 @@ type Shown = {
 	title: string;
 	description?: string;
 	variant?: string;
-	action?: ReactElement<{ altText: string }>;
+	action?: { says: string };
 };
 const shown = vi.hoisted(() => [] as Shown[]);
 
@@ -110,7 +110,7 @@ describe("TurnUndo's answer (#1193)", () => {
 			kept: [{ path: "f.txt", why: "changed-while-rewinding" }],
 		});
 
-		expect({ ...t, action: t.action?.props.altText }).toEqual({
+		expect({ ...t, action: t.action?.says }).toEqual({
 			title: "Undid the turn's 1 file",
 			description:
 				"Left as you saved them: f.txt (it changed while being written).",
@@ -125,7 +125,7 @@ describe("TurnUndo's answer (#1193)", () => {
 			paths: ["a.txt"],
 		} as RevertChangesResult);
 
-		expect({ ...t, action: t.action?.props.altText }).toEqual({
+		expect({ ...t, action: t.action?.says }).toEqual({
 			title: "Undid the turn's 1 file",
 			action: "Redo the turn's changes",
 		});

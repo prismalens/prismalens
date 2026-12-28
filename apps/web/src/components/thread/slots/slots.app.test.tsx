@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { act, type ReactNode } from "react";
+import { act, useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { toast as toastStore, useToast } from "@/hooks/use-toast";
+import { toaster, toast as toastStore } from "@/lib/toast";
 import { useAppSlots } from "./slots.app";
 
 const resume = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
@@ -71,38 +71,22 @@ vi.mock("@/components/thread/session/SignInButton", () => ({
 		<span data-testid="sign-in-login">{login.command}</span>
 	),
 }));
-// The Radix action needs its toast root; the test shows the action node on its own.
-vi.mock("@/components/ui/toast-action", () => ({
-	ToastAction: ({
-		children,
-		onClick,
-	}: {
-		children: ReactNode;
-		onClick?: () => void;
-	}) => (
-		<button type="button" data-testid="toast-undo" onClick={onClick}>
-			{children}
-		</button>
-	),
-}));
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
-/** The toasts that are still open, with the action each carries. */
+/** The toasts that are still open, with the button each carries. */
 function OpenToasts() {
-	const { toasts } = useToast();
+	const toasts = useSyncExternalStore(toaster.subscribe, toaster.toasts);
 	return (
 		<div data-testid="toasts">
-			{toasts
-				.filter((t) => t.open !== false)
-				.map((t) => (
-					<div key={t.id}>
-						<span data-testid="toast-title">{t.title}</span>
-						{t.action}
-					</div>
-				))}
+			{toasts.map((t) => (
+				<div key={t.id}>
+					<span data-testid="toast-title">{t.title}</span>
+					{t.action && <span data-testid="toast-undo">{t.action.label}</span>}
+				</div>
+			))}
 		</div>
 	);
 }

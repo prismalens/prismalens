@@ -42,10 +42,6 @@ vi.mock("@/components/shell/LayoutToggles", () => ({
 
 beforeEach(() => {
 	localStorage.clear();
-	// The toast list's corner, which the app's root draws.
-	const slot = document.createElement("div");
-	slot.id = "toast-slot";
-	document.body.appendChild(slot);
 	for (const [prop, px] of [
 		["offsetWidth", 1200],
 		["offsetHeight", 800],
@@ -55,7 +51,6 @@ beforeEach(() => {
 		vi.spyOn(HTMLElement.prototype, prop, "get").mockReturnValue(px);
 	return () => {
 		vi.restoreAllMocks();
-		slot.remove();
 	};
 });
 
@@ -260,7 +255,7 @@ describe("ThreadPanel: the empty panel", () => {
 		await page.click(row);
 		expect(page.view().tabs).toEqual([]);
 		expect(page.search()).toEqual({ panel: "new" });
-		expect(page.one("#toast-slot").textContent).toContain(
+		expect(page.one('[data-float="toast"]').textContent).toContain(
 			"This thread has no code worktree.Start a thread from a project to get one.",
 		);
 	});

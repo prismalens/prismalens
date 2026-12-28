@@ -22,14 +22,9 @@ import {
 } from "vitest";
 import { pickerList } from "@/components/kit/Picker";
 import { loadEditorKit } from "@/components/thread/composer/editor/load-kit";
-import {
-	Toast,
-	ToastAction,
-	ToastProvider,
-	ToastViewport,
-} from "@/components/ui/toast";
-import { ToastActionPart } from "@/components/ui/toast-action";
+import { ToastLayer } from "@/components/ui/toast-layer";
 import type { RepositoriesFailure } from "@/lib/api/hooks/use-repositories-orpc";
+import { type ToastButton, toast } from "@/lib/toast";
 import { waitForUi } from "@/test/wait-for-ui";
 import { nameFrom } from "./NameField";
 import { ScheduleForm, type ScheduleFormProps } from "./ScheduleForm";
@@ -1360,18 +1355,12 @@ describe("saving, closing and notices", () => {
 				prefill: brief,
 			});
 			await send();
-			const [added] = notices.mock.calls[0] as [{ action: ReactNode }];
+			const [added] = notices.mock.calls[0] as [{ action: ToastButton }];
 			remount();
-			await act(async () =>
-				root.render(
-					<ToastProvider>
-						<ToastActionPart.Provider value={ToastAction}>
-							<Toast open>{added.action}</Toast>
-						</ToastActionPart.Provider>
-						<ToastViewport />
-					</ToastProvider>,
-				),
-			);
+			await act(async () => {
+				root.render(<ToastLayer />);
+				toast({ title: "Schedule added", action: added.action });
+			});
 			expect(navigate).not.toHaveBeenCalled();
 			await press(button("Open"));
 			expect(navigate.mock.calls).toEqual([
