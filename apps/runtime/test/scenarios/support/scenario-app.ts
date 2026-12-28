@@ -60,6 +60,11 @@ export class ScenarioApp {
 	private cookie = "";
 	url = "";
 
+	/** This paired device's cookie, for a test that writes its own request. */
+	get cookieHeader(): string {
+		return this.cookie;
+	}
+
 	/** `mcp`: the fake agent takes the gateway, so its sessions can call PrismaLens's tools. */
 	constructor(opts: { mcp?: boolean } = {}) {
 		const bin = join(this.workspace, "harness-bin");

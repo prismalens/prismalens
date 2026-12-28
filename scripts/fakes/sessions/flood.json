@@ -1,0 +1,28 @@
+{
+	"description": "Once released, 10 MB of tool output as fast as it goes, then working until it is stopped.",
+	"agent": { "name": "opencode", "version": "1.18.30-fake" },
+	"turns": [
+		[
+			{ "waitForRelease": true },
+			{
+				"repeat": {
+					"times": 640,
+					"steps": [
+						{
+							"tool": {
+								"id": "toolu_flood_{{i}}",
+								"kind": "read",
+								"title": "`cat build.log`",
+								"rawInput": { "command": "cat build.log" },
+								"output": "{{pad:16384}}"
+							}
+						}
+					]
+				}
+			},
+			{ "say": "flood done" },
+			{ "delayMs": 600000, "cancellable": true }
+		]
+	],
+	"followUp": [{ "say": "Done." }]
+}
