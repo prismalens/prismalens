@@ -4722,6 +4722,19 @@ test("launcher packs rehearsal drafts only in the rehearsal tag arm", () => {
 	);
 });
 
+test("every shell script in the repository parses", () => {
+	const scripts = spawnSync("git", ["ls-files", "*.sh"], { encoding: "utf8" })
+		.stdout.trim()
+		.split("\n");
+	assert.ok(scripts.includes("apps/desktop/scripts/smoke-stock-linux.sh"));
+	const { stdout, stderr } = spawnSync(
+		"bash",
+		["-c", 'for f; do bash -n "$f" || echo "$f"; done', "parse", ...scripts],
+		{ encoding: "utf8" },
+	);
+	assert.equal(stdout, "", stderr);
+});
+
 test("stock Ubuntu requires an AppImage only when the tagged desktop contract lists one", () => {
 	const source = readFileSync(
 		new URL("../apps/desktop/scripts/smoke-stock-linux.sh", import.meta.url),

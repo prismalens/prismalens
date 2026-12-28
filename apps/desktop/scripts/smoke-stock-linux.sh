@@ -4,7 +4,6 @@ set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted && $EUID != 0 && -n ${DISPLAY:-} ]]
 installer=$1
 capture=$2
-: "${DESKTOP_DIR:?the desktop app's folder in the checked-out tree}"
 previous=$(sysctl -n kernel.apparmor_restrict_unprivileged_userns)
 trap 'sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns="$previous"' EXIT
 sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
