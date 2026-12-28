@@ -90,6 +90,7 @@ apps/runtime/scripts/engine/eval/results/
 application.log
 
 # Packaging artifacts (scripts/pack-cli.mjs)
+apps/runtime/.tmp-*/
 apps/runtime/dist-pack/
 packages/agent-adapters/dist-pack/
 apps/runtime/.pack-staging/

@@ -46,8 +46,10 @@ export function migrationDirCandidates(): string[] {
 		resolve(HERE, "..", "..", suffix),
 		resolve(HERE, "..", "..", "..", suffix),
 		resolve(HERE, "..", suffix),
-		// Run from source: the lineage keeps the folder it has always had.
+		// The lineage's own folder, from `src`, then from `dist/src`: `nest start --watch` empties `dist`
+		// and copies no SQL into it.
 		resolve(HERE, "../../../../../packages/@prismalens/database", suffix),
+		resolve(HERE, "../../../../../../packages/@prismalens/database", suffix),
 	];
 }
 

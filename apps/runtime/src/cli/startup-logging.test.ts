@@ -4,6 +4,7 @@
 import { spawn } from "node:child_process";
 import {
 	appendFileSync,
+	cpSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -15,7 +16,7 @@ import {
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openHome } from "../host/config/index.js";
 import { hasIpv6 } from "./up-console.js";
@@ -94,6 +95,7 @@ async function boot(
 		workspace?: string;
 		host?: string;
 		onReady?: (logDir: string) => void;
+		main?: string;
 	} = {},
 ): Promise<Run> {
 	const workspace =
@@ -102,7 +104,7 @@ async function boot(
 	const logDir = join(workspace, "logs");
 	const port = await freePort();
 	const earlier = readRecords(logDir).length;
-	const child = spawn(process.execPath, [API_MAIN], {
+	const child = spawn(process.execPath, [opts.main ?? API_MAIN], {
 		env: {
 			PATH: process.env.PATH ?? "",
 			SystemRoot: process.env.SystemRoot ?? "",
@@ -333,4 +335,38 @@ describe("API startup on an IPv6 loopback", { timeout: BOOT_MS + 30_000 }, () =>
 			expect(new URL(url).hostname).toBe("[::1]");
 		},
 	);
+});
+
+// `pnpm dev` empties `dist` and compiles into it without copying the migration SQL there.
+describe("the compiled API with no SQL beside it, as `pnpm dev` runs it", { timeout: BOOT_MS + 30_000 }, () => {
+	const SHIPPED = join("prisma", "sqlite", "schema");
+	const lineage = fileURLToPath(new URL(`../../../../packages/@prismalens/database/${SHIPPED}`, import.meta.url));
+	let out: string;
+
+	beforeAll(() => {
+		// Beside `dist`, so every relative path out of it is the same length.
+		out = mkdtempSync(fileURLToPath(new URL("../../.tmp-watch-build-", import.meta.url)));
+		roots.push(out);
+		cpSync(fileURLToPath(new URL("../../dist/src", import.meta.url)), join(out, "src"), { recursive: true });
+	}, 60_000);
+
+	const resolved = async (): Promise<string> =>
+		(await import(pathToFileURL(join(out, "src/store/migrator/migration-source.js")).href)).resolveMigrationsDir();
+
+	it("migrates a new home from the repository's lineage and answers", async () => {
+		expect(existsSync(join(out, "prisma"))).toBe(false);
+		expect(await resolved()).toBe(lineage);
+
+		const run = await boot({ NODE_ENV: "development" }, { main: join(out, "src/bootstrap/main.js") });
+
+		expect(run.records.map((r) => r.msg)).toContainEqual(
+			expect.stringMatching(/^Database migrated: 20261212000000_baseline_060/),
+		);
+		expect(readyRecords(run).map((r) => r.level)).toEqual([INFO]);
+	});
+
+	it("takes the SQL shipped beside it over the repository's", async () => {
+		mkdirSync(join(out, SHIPPED), { recursive: true });
+		expect(await resolved()).toBe(join(out, SHIPPED));
+	});
 });
