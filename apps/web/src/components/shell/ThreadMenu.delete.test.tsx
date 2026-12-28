@@ -11,11 +11,11 @@ import {
 } from "@tanstack/react-router";
 import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import { toast } from "@/hooks/use-toast";
 import { resetFeedback } from "@/lib/feedback";
 import {
 	applied,
 	byId,
-	clearToasts,
 	counted,
 	press,
 	scheduleList,
@@ -28,7 +28,8 @@ import { type MenuThread, ThreadMenu } from "./ThreadMenu";
 import type { ThreadPageControls } from "./thread.actions";
 
 afterEach(async () => {
-	await clearToasts();
+	// The toast list lives in module memory: leave it holding one closed, empty toast.
+	await act(async () => toast({}).dismiss());
 	resetFeedback();
 });
 

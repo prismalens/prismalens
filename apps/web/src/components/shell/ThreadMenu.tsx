@@ -357,7 +357,7 @@ export function useThreadCtx(
 			)}
 			{deleting && (
 				<DeleteThreadDialog
-					thread={{ id: deleting.id, title: deleting.title }}
+					thread={{ id: deleting.id, title: deleting.title ?? null }}
 					onClose={() => setDeleting(null)}
 					// Only the open thread's header offers Delete, so the page leaves with it.
 					onDeleted={() => {

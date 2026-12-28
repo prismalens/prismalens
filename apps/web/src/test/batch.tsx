@@ -4,7 +4,6 @@
 import { act, type ReactNode } from "react";
 import { ToastLayer } from "@/components/ui/toast-layer";
 import { TOAST_SLOT_ID } from "@/components/ui/toaster";
-import { toast } from "@/hooks/use-toast";
 
 /**
  * The app's toast list, mounted at once. The layer looks for its slot as it
@@ -105,5 +104,3 @@ export const press = async (el: HTMLElement | null) => {
 	if (!el) throw new Error("nothing to press");
 	await act(async () => el.click());
 };
-/** The toast list lives in module memory: leave it holding one closed, empty toast. */
-export const clearToasts = () => act(async () => toast({}).dismiss());

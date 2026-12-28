@@ -94,7 +94,6 @@ export function DeleteThreadDialog({
 				const result = await apply.mutateAsync({ batchId: ready.batchId });
 				if (!result.done) throw new Error(whyNone(result));
 				offerUndo(result.batchId, result.done, result.undoUntil);
-				onClose();
 				onDeleted?.();
 			}}
 			isLoading={!ready}

@@ -5,12 +5,12 @@
 import { ORPCError } from "@orpc/client";
 import { act, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import { toast } from "@/hooks/use-toast";
 import { resetFeedback } from "@/lib/feedback";
 import {
 	applied,
 	BATCH,
 	byId,
-	clearToasts,
 	counted,
 	press,
 	region,
@@ -24,7 +24,8 @@ import { waitForUi } from "@/test/wait-for-ui";
 import { DeleteThreadDialog } from "./DeleteThreadDialog";
 
 afterEach(async () => {
-	await clearToasts();
+	// The toast list lives in module memory: leave it holding one closed, empty toast.
+	await act(async () => toast({}).dismiss());
 	resetFeedback();
 });
 
@@ -200,7 +201,7 @@ describe("the delete thread dialog", () => {
 		await removeAndSee();
 		expect([applies, events, dialog()]).toEqual([
 			[BATCH],
-			["close", "deleted"],
+			["deleted", "close"],
 			null,
 		]);
 		expect(region()).toContain("1 thread deleted");
