@@ -59,12 +59,12 @@ export function applied(outcome: "done" | "skipped" = "done") {
 }
 
 /** One schedule of the thread, as `GET /schedules` lists it. */
-export const threadSchedule = (
+export function threadSchedule(
 	n: number,
 	createdBy: "user" | "agent",
 	threadId: string = THREAD,
-) => ({
-	job: {
+) {
+	const job = {
 		id: `job-${createdBy}-${n}`,
 		name: `Check ${n}`,
 		schedule: "0 9 * * *",
@@ -81,14 +81,17 @@ export const threadSchedule = (
 		lastFiredAt: null,
 		skipped: 0,
 		createdAt: "2026-01-01T00:00:00.000Z",
-	},
-	description: null,
-	threadId,
-	title: "Fix login",
-	repositoryId: null,
-	repositoryName: null,
-	fault: null,
-});
+	};
+	return {
+		job,
+		description: null,
+		threadId,
+		title: "Fix login",
+		repositoryId: null,
+		repositoryName: null,
+		fault: null,
+	};
+}
 
 export const scheduleList = (inThreads: object[] = []) => ({
 	canEdit: true,
