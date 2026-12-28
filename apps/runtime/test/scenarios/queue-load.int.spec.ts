@@ -63,7 +63,7 @@ async function feedOnce() {
 
 /** The fewest reads of five looks: a background pass that runs meanwhile only ever adds its own. */
 async function feedReads() {
-	const looks = [];
+	const looks: Awaited<ReturnType<typeof feedOnce>>[] = [];
 	for (let i = 0; i < 5; i++) looks.push(await feedOnce());
 	return {
 		rows: looks[0].rows,

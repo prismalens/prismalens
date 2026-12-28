@@ -1672,7 +1672,7 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		const stop = svc.onApplicationShutdown().then(() => {
 			stopped = true;
 		});
-		await new Promise(setImmediate);
+		await vi.advanceTimersByTimeAsync(0);
 		expect(stopped).toBe(false);
 		finish();
 		await Promise.all([saving, stop]);
