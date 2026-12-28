@@ -28,14 +28,17 @@ jobs:
       # config's `mutate`, sized to about 3 h; a file's last range is open-ended, so the slices cover it whole.
       # Stryker mutates a node only inside one range, so each cut sits between class members: a cut inside a
       # body would drop that body's own mutants. Re-cut by listing a file's mutants against its ranges (#1197).
+      # `tests` names specs measured to reach every mutant the related set was seen to reach (#1867), in minutes, not 45.
       matrix:
         include:
           - package: "prismalens"
             shard: "permission"
             mutate: "src/agents/engine/run/permission*.ts,!src/**/*.test.ts"
+            tests: "src/agents/engine/**/*.test.ts,scripts/engine/**/*.test.ts,src/threads/runs/**/*.spec.ts"
           - package: "prismalens"
             shard: "auth"
             mutate: "src/host/auth/**/*.ts,!src/**/*.test.ts,!src/**/*.spec.ts"
+            tests: "src/host/auth/**/*.test.ts,src/host/access/**/*.spec.ts"
           - package: "prismalens"
             shard: "guards, dispatch 1"
             mutate: "src/transport/middlewares/host-allowlist.middleware.ts,src/host/access/auth.guard.ts,src/host/access/owner.ts,src/threads/dispatch/in-process-runner.ts,src/threads/dispatch/checkout-status.ts,src/threads/dispatch/event-bus.ts,src/threads/dispatch/restart-recovery.ts"
@@ -111,6 +114,7 @@ jobs:
       - name: Run Stryker
         env:
           MUTATE: ${{ matrix.mutate }}
+          TESTS: ${{ matrix.tests }}
           PACKAGE: ${{ matrix.package }}
           # A mutant that allocates without end crashes its own worker, not the runner (#1154).
           NODE_OPTIONS: --max-old-space-size=3072
@@ -124,7 +128,7 @@ jobs:
           # bash is that namespace's PID 1 and reaps orphans. pnpm does not: a killed app's agents then stay
           # as zombies, restart recovery reads them as alive, and the dry run fails.
           unshare --user --map-current-user --pid --fork --mount-proc --kill-child \
-            bash -c 'pnpm --filter "$PACKAGE" exec stryker run ${MUTATE:+--mutate "$MUTATE"}; exit $?'
+            bash -c 'pnpm --filter "$PACKAGE" exec stryker run ${MUTATE:+--mutate "$MUTATE"} ${TESTS:+--testFiles "$TESTS"}; exit $?'
 
       - name: Upload the report
         if: always()

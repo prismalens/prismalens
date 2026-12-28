@@ -10,8 +10,8 @@ export default {
 	// the engine's fixtures and the repo's scripts/fakes by relative path, which a sandbox copy breaks.
 	vitest: { pool: "forks" },
 	inPlace: true,
-	// The dry run is one serial worker over ~270 related specs (CI: 225s on 4 forks); the 5-minute default cannot hold it.
-	dryRunTimeoutMinutes: 45,
+	// The dry run is one serial worker over every related spec: 45 minutes for the whole runtime on a laptop.
+	dryRunTimeoutMinutes: 120,
 	mutate: [
 		"src/transport/middlewares/host-allowlist.middleware.ts",
 		"src/host/access/auth.guard.ts",

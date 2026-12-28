@@ -3,10 +3,17 @@
 
 import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	globSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import {
 	buildBatch,
@@ -179,12 +186,41 @@ test("a mutation shard builds the package it mutates, not only its dependencies:
 	);
 });
 
-test("a mutation shard runs every spec that reaches the mutated files, under a PID 1 that reaps orphans", () => {
+test("a mutation shard's Stryker runs under a PID 1 that reaps orphans, on the shard's own tests when it names them", () => {
 	const { env, run } = mutate.steps.find((s) => s.name === "Run Stryker");
 	assert.equal(env.PACKAGE, `\${{ matrix.package }}`);
+	assert.equal(env.TESTS, `\${{ matrix.tests }}`);
 	assert.match(
 		run,
 		/ --pid --fork [^\n]*\\\n +bash -c 'pnpm [^']*; exit \$\?'\n?$/,
 	);
-	assert.doesNotMatch(run, /--testFiles/);
+	assert.match(run, / \$\{TESTS:\+--testFiles "\$TESTS"\}; exit/);
+});
+
+test("the auth and permission shards name the specs that alone reach some mutants", () => {
+	const cwd = fileURLToPath(new URL("../apps/runtime", import.meta.url));
+	const testsOf = (shard) =>
+		mutate.strategy.matrix.include
+			.find((row) => row.shard === shard)
+			.tests.split(",")
+			.flatMap((pattern) => globSync(pattern, { cwd }))
+			.map((file) => file.replaceAll("\\", "/"));
+	const missing = (shard, files) =>
+		files.filter((file) => !testsOf(shard).includes(file));
+	assert.deepEqual(
+		missing("auth", [
+			"src/host/auth/pairing.sqlite.test.ts",
+			"src/host/auth/pairing.test.ts",
+			"src/host/auth/terminal-key.test.ts",
+			"src/host/access/device-cookie.spec.ts",
+		]),
+		[],
+	);
+	assert.deepEqual(
+		missing("permission", [
+			"src/agents/engine/run/permission.test.ts",
+			"src/threads/runs/thread-runs-ask-standing.controller.spec.ts",
+		]),
+		[],
+	);
 });
