@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadContextKind } from "@prismalens/wire";
+import { parseEventKey, type ThreadContextKind } from "@prismalens/wire";
 import { panelLink } from "./panel-places";
 
 /** The panes as the URL names them (#1024); `new` is the empty panel. */
@@ -12,14 +12,15 @@ export const PANEL_IDS = [
 	"changes",
 	"files",
 	"browser",
+	"page",
 	"command",
 	"new",
 ] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
 
-/** The diff and a whole command widen the panel when they show (#1101 category 16); the rest keep the person's width. */
+/** The diff, a page and a whole command widen the panel when they show (#1101 category 16); the rest keep the person's width. */
 export const paneWide = (id: PanelId): boolean =>
-	id === "changes" || id === "command";
+	id === "changes" || id === "page" || id === "command";
 
 /** Which diff the Changes tab shows (#1101 category 16); `all` when the URL names none. */
 export const DIFF_SCOPES = ["all", "turn", "uncommitted", "outside"] as const;
@@ -44,6 +45,8 @@ export interface PanelSearch {
 	turn?: number;
 	view?: "diff" | "file";
 	split?: PanelId;
+	/** The Page tab's page: its publishing event's `branch:seq`, never the gateway's reusable id. */
+	page?: string;
 	/** The Command pane's command: the ask that wants to run it. */
 	command?: string;
 	/** Open find with this query: a palette hit lands with find at it (#1101 cat 13). */
@@ -93,13 +96,24 @@ export function panelSearchOf(raw: Record<string, unknown>): PanelSearch {
 		search.panel === "command" && typeof search.command === "string"
 			? search.command
 			: "";
+	const page =
+		typeof search.page === "string" &&
+		search.page.length <= 300 &&
+		parseEventKey(search.page)
+			? search.page
+			: "";
 	const panel = PANEL_IDS.find(
-		(p) => p === search.panel && (p !== "command" || !!command),
+		(p) =>
+			p === search.panel &&
+			(p !== "command" || !!command) &&
+			(p !== "page" || !!page),
 	);
 	const line = Number(search.line);
 	const turn = search.turn === undefined ? Number.NaN : Number(search.turn);
 	const scope = DIFF_SCOPES.find((s) => s === search.scope);
-	const split = PANEL_IDS.find((p) => p === search.split && p !== "command");
+	const split = PANEL_IDS.find(
+		(p) => p === search.split && p !== "command" && p !== "page",
+	);
 	return {
 		// The router lays this over the raw address, so a name nothing draws is cleared in words.
 		...(raw.panel === undefined
@@ -107,6 +121,7 @@ export function panelSearchOf(raw: Record<string, unknown>): PanelSearch {
 			: { panel: undefined, section: undefined, split: undefined }),
 		...(panel ? { panel } : {}),
 		...(command ? { command } : {}),
+		...(page ? { page } : {}),
 		...(typeof search.section === "string" && search.section
 			? { section: search.section }
 			: {}),

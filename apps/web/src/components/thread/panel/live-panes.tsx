@@ -17,6 +17,11 @@ const CommandPane = lazyPart(
 	<Loading />,
 	{ now: true },
 );
+const PagePane = lazyPart(
+	() => import("./PagePane").then((m) => m.PagePane),
+	<Loading />,
+	{ now: true },
+);
 const FilesPane = lazyPart(
 	() => import("@/components/thread/panel/FilesPane").then((m) => m.FilesPane),
 	<Loading />,
@@ -33,6 +38,20 @@ export function LiveCommand(
 ) {
 	const { run } = useLiveThread();
 	return <CommandPane {...props} events={run.events} />;
+}
+
+export function LivePage(
+	props: Omit<ComponentProps<typeof PagePane>, "events" | "gen">,
+) {
+	const { run } = useLiveThread();
+	const gen = run.window?.store.gen ?? -1;
+	return (
+		<PagePane
+			{...props}
+			events={run.events}
+			gen={gen >= 0 ? gen : undefined}
+		/>
+	);
 }
 
 export function LiveSubagent(

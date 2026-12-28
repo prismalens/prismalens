@@ -32,6 +32,8 @@ export const PANEL_PLACES: { readonly [Id in PanelTabId]: PanelPlace } = {
 		pane: "sub-agents",
 		placeOf: (sessionId) => ({ section: `sub-agent:${sessionId}` }),
 	},
+	// The publishing event's `branch:seq`
+	page: { pane: "page", placeOf: (page) => ({ page }) },
 	// The ask that wants to run it
 	command: { pane: "command", placeOf: (command) => ({ command }) },
 	kind: { pane: "kind" },
@@ -78,7 +80,11 @@ export function panelLink(
 ): Record<string, unknown> {
 	const type = PANEL_TAB_IDS.find((id) => id === search.panel);
 	// A pane's own name is read as it always was.
-	if (!type || type === PANEL_PLACES[type].pane) return search;
+	if (
+		!type ||
+		(type === PANEL_PLACES[type].pane && typeof search.key !== "string")
+	)
+		return search;
 	const key = typeof search.key === "string" ? search.key : undefined;
 	const { key: _, ...rest } = search;
 	return { ...rest, panel: undefined, ...searchOfTab({ type, key }) };

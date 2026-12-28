@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	AppWindow,
 	Bot,
 	FileCode2,
 	FileText,
@@ -114,6 +115,16 @@ export const subagentTab = define.panelTab({
 	temporary: true,
 	states: { default: "subagent-pane-running", phone: "subagent-pane-running" },
 	stored: [{ column: "panel", value: "sub-agent" }],
+});
+
+export const pageTab = define.panelTab({
+	id: "page",
+	label: "Page",
+	icon: AppWindow,
+	...PANEL_PLACES.page,
+	temporary: true,
+	states: { default: "artifact-failures", phone: "artifact-failures" },
+	stored: [{ column: "panel", value: "page" }],
 });
 
 export const commandTab = define.panelTab({

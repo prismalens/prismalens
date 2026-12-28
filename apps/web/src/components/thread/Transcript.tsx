@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	type Artifact,
 	compareKeys,
 	isNeedsYou,
 	type LinkTarget,
@@ -50,6 +51,7 @@ import { Status, type StatusKind } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
 import { TOOL_LINE, ToolLineChevron, WRAPS } from "@/components/kit/ToolLine";
 import { ArtifactCard } from "@/components/run/artifact-lazy";
+import { rememberPageOpener } from "@/components/thread/panel/page-at";
 import type { RunStep } from "@/components/run/run-steps";
 import { failLine } from "@/components/run/StepCard";
 import { Hint } from "@/components/shared/Hint";
@@ -1143,6 +1145,8 @@ export interface TranscriptLinks {
 	threadId: string;
 	href: MessageLinks["href"];
 	open: MessageLinks["open"];
+	/** Opens a published page beside the chat, by its event's key. */
+	openPage?: (key: string) => void;
 }
 
 const TranscriptLinksContext = createContext<
@@ -1150,6 +1154,24 @@ const TranscriptLinksContext = createContext<
 >(null);
 
 const NO_TARGETS: ReadonlyMap<string, LinkTarget> = new Map();
+
+/** A published page; on a thread page it also opens beside the chat. */
+function TranscriptPage({ artifact, at }: { artifact: Artifact; at: string }) {
+	const open = useContext(TranscriptLinksContext)?.openPage;
+	return (
+		<ArtifactCard
+			artifact={artifact}
+			onOpenBeside={
+				open
+					? (el) => {
+							rememberPageOpener(el);
+							open(at);
+						}
+					: undefined
+			}
+		/>
+	);
+}
 
 /** One agent message; with a page's links, they resolve once it has settled. */
 function ProseText({ id, text }: { id: string; text: string }) {
@@ -1648,7 +1670,7 @@ const TranscriptRow = memo(function TranscriptRow({
 			);
 		}
 		case "artifact":
-			return <ArtifactCard artifact={item.artifact} />;
+			return <TranscriptPage artifact={item.artifact} at={item.at} />;
 		case "subagent":
 			return null;
 		case "operator": {

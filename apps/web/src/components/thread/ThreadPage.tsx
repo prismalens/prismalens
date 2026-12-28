@@ -152,7 +152,12 @@ import { useOpenBox } from "./open-box";
 import { notOpenedLine, openingLine } from "./opening";
 import { OVER_ROOM } from "./over/room";
 import { ParentLink } from "./ParentLink";
-import { LiveCommand, LiveFiles, LiveSubagent } from "./panel/live-panes";
+import {
+	LiveCommand,
+	LiveFiles,
+	LivePage,
+	LiveSubagent,
+} from "./panel/live-panes";
 import { PanelStack } from "./panel/PanelStack";
 import type { PullRequestView } from "./panel/PullRequests";
 import type { DockTab } from "./panel/panel-layout";
@@ -162,6 +167,7 @@ import type { TabRef } from "./panel/panel-places";
 import { openBeside } from "./panel/thread-browser";
 import { useDetailsCard } from "./panel/use-details-card";
 import { usePanel } from "./panel/use-panel";
+import { pageAt } from "./panel/page-at";
 import { useThreadPanes } from "./panel/use-thread-panes";
 import { SettledLine } from "./SettledLine";
 import { SendTurn, sendKey } from "./send-turn";
@@ -858,6 +864,8 @@ function ThreadView({ id }: { id: string }) {
 	const links = useMemo(
 		() => ({
 			threadId: id,
+			openPage: (key: string) =>
+				openPanel({ panel: "page", page: key }, { from: "link" }),
 			href: (t: Parameters<typeof hrefOf>[0]) => hrefOf(t, threadPath, prLinks),
 			open: (t: Parameters<typeof hrefOf>[0]) => {
 				const place = placeOf(
@@ -1163,6 +1171,15 @@ function ThreadView({ id }: { id: string }) {
 				);
 			case "browser":
 				return <ThreadBrowser threadId={id} />;
+			case "page":
+				return tab.key ? (
+					<LivePage
+						key={tab.key}
+						threadId={id}
+						pageKey={tab.key}
+						onClose={() => panel.dock.close([tab.id])}
+					/>
+				) : null;
 			case "pull-requests":
 				return (
 					<PullRequestsTab
@@ -2177,6 +2194,7 @@ function ThreadView({ id }: { id: string }) {
 									prs: threadPrs,
 									subagents: knownSubagents,
 									subject,
+									pageTitle: (key) => pageAt(run.eventsNow(), key)?.title,
 								}}
 								tools={panes.tools}
 								onOpenTool={panes.open}

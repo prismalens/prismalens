@@ -35,6 +35,23 @@ describe("panelSearchOf (#1024)", () => {
 		});
 	});
 
+	it("keeps a page named by branch and seq, and drops one without a seq or too long", () => {
+		expect(panelSearchOf({ panel: "page", page: "run:12" })).toEqual({
+			panel: "page",
+			page: "run:12",
+		});
+		expect(panelSearchOf({ panel: "page", page: "a1" })).toEqual({});
+		expect(panelSearchOf({ page: "run:" })).toEqual({});
+		expect(panelSearchOf({ page: `${"b".repeat(300)}:1` })).toEqual({});
+	});
+
+	it("reads a page tab's own link by key", () => {
+		expect(panelSearchOf({ panel: "page", key: "run:12" })).toEqual({
+			panel: "page",
+			page: "run:12",
+		});
+	});
+
 	it("drops panel bogus, line 0, and line x", () => {
 		expect(
 			panelSearchOf({
@@ -129,7 +146,7 @@ describe("addresses that name the old Details tab", () => {
 	});
 });
 
-it("only the diff widens the panel", () => {
-	const PANES = ["kind", "pull-requests", "sub-agents", "changes", "files"] as const;
-	expect(PANES.filter(paneWide)).toEqual(["changes"]);
+it("the diff and a page widen the panel", () => {
+	const PANES = ["kind", "pull-requests", "sub-agents", "changes", "files", "page"] as const;
+	expect(PANES.filter(paneWide)).toEqual(["changes", "page"]);
 });

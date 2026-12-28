@@ -37,7 +37,10 @@ function CardStandIn({
 	);
 }
 
-export const ArtifactCard = lazyPart<{ artifact: Artifact }>(
+export const ArtifactCard = lazyPart<{
+	artifact: Artifact;
+	onOpenBeside?: (opener: HTMLElement) => void;
+}>(
 	() => import("./ArtifactCard").then((m) => m.ArtifactCard),
 	(p) => <CardStandIn artifact={p.artifact} />,
 	{

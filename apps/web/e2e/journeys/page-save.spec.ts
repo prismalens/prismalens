@@ -499,6 +499,9 @@ test.describe("a published page reads well", () => {
 				await check("artifact-frame");
 				await page.getByTestId("artifact-open").click();
 				await check("artifact-frame-larger");
+				await page.keyboard.press("Escape");
+				await page.getByTestId("artifact-open-beside").click();
+				await check("page-pane-frame");
 			});
 });
 

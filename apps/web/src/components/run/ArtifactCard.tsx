@@ -3,7 +3,7 @@
 
 import type { Artifact } from "@prismalens/wire";
 import { fitsArtifactHtml } from "@prismalens/wire/schemas";
-import { Download, Maximize2 } from "lucide-react";
+import { Download, Maximize2, PanelRight } from "lucide-react";
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Block } from "@/components/kit/Block";
 import { artifactSourceBlock } from "@/components/run/artifact.blocks";
@@ -49,7 +49,7 @@ function savedTheme() {
 }
 
 /** Null while the page cannot be drawn. */
-function drawable(html: string): StaticPage | null {
+export function drawable(html: string): StaticPage | null {
 	if (!html.trim() || !fitsArtifactHtml(html)) return null;
 	return staticPage(html);
 }
@@ -57,11 +57,11 @@ function drawable(html: string): StaticPage | null {
 const TOO_BIG = "This page is empty or too large to draw.";
 const NOT_SAVED = "Couldn’t save this page. Try again, or pick another folder.";
 
-const ICON_BUTTON =
+export const ICON_BUTTON =
 	"flex size-7 shrink-0 items-center justify-center rounded-control text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1";
 
 /** `sandbox=""` around a cleaned page: no scripts, no same-origin, no links, nothing fetched. */
-function PageFrame({
+export function PageFrame({
 	title,
 	page,
 	className,
@@ -105,7 +105,13 @@ export function DrawnPage({ html, title }: { html: string; title: string }) {
 	);
 }
 
-function SaveButton({ title, onSave }: { title: string; onSave: () => void }) {
+export function SaveButton({
+	title,
+	onSave,
+}: {
+	title: string;
+	onSave: () => void;
+}) {
 	return (
 		<Hint label="Save as HTML">
 			<button
@@ -121,12 +127,8 @@ function SaveButton({ title, onSave }: { title: string; onSave: () => void }) {
 	);
 }
 
-/**
- * A page the agent published, in the run where it was published (#871). The
- * app's CSP allows only a srcdoc frame; scripts never run in it.
- */
-export function ArtifactCard({ artifact }: { artifact: Artifact }) {
-	const [larger, setLarger] = useState(false);
+/** The page as drawn, and a save that reports a failure where the page shows. */
+export function usePageSave(artifact: Artifact) {
 	const [failed, setFailed] = useState(false);
 	const saving = useRef(false);
 	const page = useMemo(() => drawable(artifact.html), [artifact.html]);
@@ -149,6 +151,23 @@ export function ArtifactCard({ artifact }: { artifact: Artifact }) {
 	const problem = failed && (
 		<Problem text={NOT_SAVED} onRetry={() => void save()} />
 	);
+	return { page, save: () => void save(), problem };
+}
+
+/**
+ * A page the agent published, in the run where it was published (#871). The
+ * app's CSP allows only a srcdoc frame; scripts never run in it.
+ */
+export function ArtifactCard({
+	artifact,
+	onOpenBeside,
+}: {
+	artifact: Artifact;
+	/** Opens this page in the panel beside the chat; absent where there is no panel. */
+	onOpenBeside?: (opener: HTMLElement) => void;
+}) {
+	const [larger, setLarger] = useState(false);
+	const { page, save, problem } = usePageSave(artifact);
 	return (
 		<li
 			className="rounded-pool bg-surface-2 px-3 pt-2.5 pb-3"
@@ -168,8 +187,19 @@ export function ArtifactCard({ artifact }: { artifact: Artifact }) {
 									Published at {formatClock(artifact.at)}.
 								</span>
 							</span>
-							{page && (
-								<SaveButton title={artifact.title} onSave={() => void save()} />
+							{page && <SaveButton title={artifact.title} onSave={save} />}
+							{page && onOpenBeside && (
+								<Hint label="Open beside the chat">
+									<button
+										type="button"
+										aria-label={`Open ${artifact.title} beside the chat`}
+										onClick={(e) => onOpenBeside(e.currentTarget)}
+										className={ICON_BUTTON}
+										data-testid="artifact-open-beside"
+									>
+										<PanelRight className="size-4" aria-hidden />
+									</button>
+								</Hint>
 							)}
 							{page && (
 								<Hint label="Open larger">
@@ -204,10 +234,7 @@ export function ArtifactCard({ artifact }: { artifact: Artifact }) {
 										<DialogTitle className="min-w-0 flex-1">
 											{artifact.title}
 										</DialogTitle>
-										<SaveButton
-											title={artifact.title}
-											onSave={() => void save()}
-										/>
+										<SaveButton title={artifact.title} onSave={save} />
 									</div>
 								</DialogHeader>
 								<PageFrame

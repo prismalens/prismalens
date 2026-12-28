@@ -15,10 +15,11 @@ const PULL = "pull-requests:";
 
 /** The tabs a panel state shows, the top one first. */
 export function tabsOf(search: PanelSearch): TabRef[] {
-	const { panel, split, section, path, command } = search;
+	const { panel, split, section, path, page, command } = search;
 	const top = ((): TabRef | null => {
 		if (!panel || panel === "new") return null;
 		if (panel === "files" && path) return { type: "file", key: path };
+		if (panel === "page") return page ? { type: "page", key: page } : null;
 		if (panel === "command")
 			return command ? { type: "command", key: command } : null;
 		const agent = subagentOf(search);
