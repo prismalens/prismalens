@@ -141,6 +141,10 @@ jobs:
       - name: Test
         run: pnpm turbo run test --continue --concurrency=2 --filter=!prismalens
 
+      - name: Test the registry kernel
+        if: ${{ !cancelled() }}
+        run: pnpm test:registry
+
       # Beside another package's test pool the api's SQLite specs ran 20-100x slower and timed out (#1412).
       - name: Test the api, alone on the runner
         if: ${{ !cancelled() }}
@@ -176,6 +180,13 @@ jobs:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
         run: pnpm turbo run test --continue --log-order=stream --concurrency=2 --filter=!prismalens
+
+      - name: Test the registry kernel
+        if: ${{ !cancelled() }}
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: pnpm test:registry
 
       - name: Test the api, alone on the runner
         if: ${{ !cancelled() }}
@@ -245,7 +256,7 @@ jobs:
 
       - name: Check the Scoop switch command in Windows PowerShell
         if: runner.os == 'Windows'
-        run: pnpm --filter prismalens exec vitest run src/utils/install-channel.test.ts
+        run: pnpm --filter prismalens exec vitest run src/host/config/utils/install-channel.test.ts
 
       - name: Prepare the package artifacts
         shell: bash

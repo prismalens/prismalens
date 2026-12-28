@@ -67,7 +67,7 @@
 		"dev": "tsc --watch",
 		"clean": "rm -rf dist && rm -rf node_modules",
 		"typecheck": "tsc --noEmit",
-		"test": "vitest run",
+		"test": "vitest run --coverage",
 		"test:watch": "vitest",
 		"registry:gen": "node ../../tools/registry/src/cli.ts --config registry.config.json gen --own-host"
 	},

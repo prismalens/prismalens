@@ -120,6 +120,9 @@ function lcovFiles() {
 			if (existsSync(join(ROOT, dir, "coverage/lcov.info"))) found.push(dir);
 		}
 	}
+	// tools/registry is tested but is no workspace package.
+	if (existsSync(join(ROOT, "tools/registry/coverage/lcov.info")))
+		found.push("tools/registry");
 	return found;
 }
 
