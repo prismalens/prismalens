@@ -152,7 +152,7 @@ test("WEBSHOT calm", async ({ page, baseURL, agents }) => {
 			await expect(page.getByTestId("transcript")).toBeVisible();
 			await shot("thread");
 			if (width === 390) await page.getByRole("button", { name: "Menu" }).click();
-			await expect(page.getByTestId("thread-row").first()).toBeVisible();
+			await expect(page.getByTestId("thread-row").filter({ visible: true }).first()).toBeVisible();
 			await page.mouse.move(width - 5, height - 5);
 			await shot("sidebar");
 			for (const [name, path] of [
