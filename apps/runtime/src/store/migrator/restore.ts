@@ -141,6 +141,23 @@ async function closeOut(databaseFile: string): Promise<void> {
 		await rm(`${databaseFile}${side}`, { force: true });
 }
 
+/** Whether SQLite reads every page of the database and finds it sound. */
+export function isWhole(databaseFile: string): boolean {
+	try {
+		const db = new Database(databaseFile, {
+			readonly: true,
+			fileMustExist: true,
+		});
+		try {
+			return db.pragma("quick_check(1)", { simple: true }) === "ok";
+		} finally {
+			db.close();
+		}
+	} catch {
+		return false;
+	}
+}
+
 const finishing = new Map<string, Promise<boolean>>();
 
 /**

@@ -51,9 +51,7 @@ export function ThreadStartedCard({ event }: { event: Ev<"thread_started"> }) {
 	const navigate = useNavigate();
 	const cancel = useCancelThread();
 	const links = useThreadLinks(event.runId);
-	const started: Linked | undefined = links.data?.started.find(
-		(l) => l.id === event.childId,
-	);
+	const started = links.data?.started.find((l) => l.id === event.childId);
 	const mark = markLook("startedBy");
 	return (
 		<Surface
@@ -62,7 +60,11 @@ export function ThreadStartedCard({ event }: { event: Ev<"thread_started"> }) {
 				href: `${window.location.origin}/threads/${event.childId}`,
 				open: () =>
 					void navigate({ to: "/threads/$id", params: { id: event.childId } }),
-				stop: () => cancel.mutate({ id: event.childId }),
+				stop: () =>
+					cancel.mutate({
+						id: event.childId,
+						rootRequestId: started?.rootRequestId ?? undefined,
+					}),
 				facts: { is: { running: started?.state === "running" } },
 			}}
 		>

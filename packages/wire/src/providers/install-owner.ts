@@ -7,6 +7,12 @@ export type InstallCommand = (
 	channel?: "stable" | "nightly",
 ) => string;
 
+/** What puts an older `version` back over a newer one. */
+export type GoBackCommand = (
+	platform: NodeJS.Platform,
+	version: string,
+) => string;
+
 export type AdmissionOs = "linux" | "darwin" | "win32";
 
 /** What candidate admission installs and boots per OS before a channel goes public (#1468). */
@@ -27,6 +33,8 @@ export interface InstallOwnerSpec {
 	admission?: InstallOwnerAdmission;
 	cli?: InstallCommand;
 	desktop?: InstallCommand | string | null;
+	/** Without it, an older version is a download from its release page. */
+	goBack?: GoBackCommand;
 	nightly?: string;
 	stamp?: string;
 	format?: string;

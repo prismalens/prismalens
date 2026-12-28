@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	goBackAction,
 	installChannel,
 	installerDataDir,
 	managerSwitchCommand,
@@ -53,6 +54,29 @@ describe("upgradeCommand", () => {
 		expect(
 			upgradeCommand("npm", "linux", "0.5.4-nightly.20261111.7", "nightly"),
 		).toBe("pl upgrade --channel nightly --version 0.5.4-nightly.20261111.7");
+	});
+});
+
+describe("goBackAction", () => {
+	it.each([
+		["npm", "linux", "PRISMALENS_ALLOW_DOWNGRADE=1 pl upgrade --version 0.6.0"],
+		["npm", "win32", "$env:PRISMALENS_ALLOW_DOWNGRADE = '1'; pl upgrade --version 0.6.0"],
+		["installer", "darwin", "curl -fsSL https://prismalens.io/install.sh | PRISMALENS_ALLOW_DOWNGRADE=1 sh -s -- --version 0.6.0"],
+		["installer", "win32", "$env:PRISMALENS_ALLOW_DOWNGRADE = '1'; & ([scriptblock]::Create((irm https://prismalens.io/install.ps1))) -Version 0.6.0"],
+	] as const)("puts an older version back through %s on %s", (owner, platform, command) => {
+		expect(goBackAction(owner, "0.6.0", platform)).toEqual({ kind: "command", command });
+	});
+
+	it.each(["homebrew", "scoop", "native-nsis", "unknown"] as const)("is the old release's page for %s", (owner) => {
+		expect(goBackAction(owner, "0.6.0", "win32")).toEqual({
+			kind: "download",
+			label: "PrismaLens 0.6.0",
+			url: "https://github.com/prismalens/prismalens/releases/tag/v0.6.0",
+		});
+	});
+
+	it("is nothing in a source checkout", () => {
+		expect(goBackAction("dev", "0.6.0", "linux")).toBeNull();
 	});
 });
 

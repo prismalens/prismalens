@@ -155,6 +155,7 @@ export {
 } from "./utils/home-tree.js";
 export {
 	appUpgradeCommand,
+	goBackAction,
 	INSTALL_CHANNELS,
 	type InstallChannel,
 	installChannel,
