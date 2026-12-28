@@ -257,3 +257,19 @@ for (const name of ["wire", "agent-host"])
 			[],
 		);
 	});
+
+test("a packed package names its optional peers with a real range, and no other peer or dependency", () => {
+	const staged = stagedManifest(
+		{
+			name: "@prismalens/wire",
+			dependencies: { zod: "catalog:" },
+			peerDependencies: { vitest: "catalog:", react: "^19.0.0" },
+			peerDependenciesMeta: { vitest: { optional: true } },
+		},
+		(name, spec) => `${name} from ${spec}`,
+	);
+	assert.equal(staged.dependencies, undefined);
+	assert.deepEqual(staged.peerDependencies, { vitest: "vitest from catalog:" });
+	assert.deepEqual(staged.peerDependenciesMeta, { vitest: { optional: true } });
+	assert.equal("peerDependencies" in stagedManifest({ name: "x" }), false);
+});

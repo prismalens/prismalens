@@ -415,8 +415,9 @@ function copyTree(from, to, extraFilter) {
  * against the generated union, so a nested `dependencies` block would be a
  * second, drifting source of truth — and `npm install` would try to satisfy
  * its edges from the registry. The `types` conditions go too: no declaration ships.
+ * An optional peer stays: npm never installs it, and it says what a test-only export needs.
  */
-export function stagedManifest(manifest) {
+export function stagedManifest(manifest, resolvePeer = (_name, spec) => spec) {
 	const staged = {
 		name: manifest.name,
 		version: manifest.version,
@@ -429,6 +430,17 @@ export function stagedManifest(manifest) {
 		if (manifest[key] !== undefined) staged[key] = manifest[key];
 	}
 	staged.exports = withoutTypes(staged.exports);
+	const optional = Object.entries(manifest.peerDependencies ?? {}).filter(
+		([name]) => manifest.peerDependenciesMeta?.[name]?.optional,
+	);
+	if (optional.length > 0) {
+		staged.peerDependencies = Object.fromEntries(
+			optional.map(([name, spec]) => [name, resolvePeer(name, spec)]),
+		);
+		staged.peerDependenciesMeta = Object.fromEntries(
+			optional.map(([name]) => [name, { optional: true }]),
+		);
+	}
 	return staged;
 }
 
@@ -951,7 +963,13 @@ export function packCli() {
 
 		writeFileSync(
 			join(target, "package.json"),
-			`${JSON.stringify(stagedManifest(manifest), null, "\t")}\n`,
+			`${JSON.stringify(
+				stagedManifest(manifest, (peer, spec) =>
+					resolveSpec(peer, spec, catalog, workspace),
+				),
+				null,
+				"\t",
+			)}\n`,
 		);
 	}
 

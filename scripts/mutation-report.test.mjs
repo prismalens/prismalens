@@ -3,17 +3,10 @@
 
 import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
-import {
-	globSync,
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import {
 	buildBatch,
@@ -186,23 +179,12 @@ test("a mutation shard builds the package it mutates, not only its dependencies:
 	);
 });
 
-test("the auth and permission shards run their own area's tests, the paired-device SQLite one included", () => {
-	const cwd = fileURLToPath(new URL("../apps/runtime", import.meta.url));
-	const testsOf = (shard) =>
-		mutate.strategy.matrix.include
-			.find((row) => row.shard === shard)
-			.tests.split(",")
-			.flatMap((pattern) => globSync(pattern, { cwd }))
-			.map((file) => file.replaceAll("\\", "/"));
-	assert.deepEqual(testsOf("auth").sort(), [
-		"src/host/auth/pairing.sqlite.test.ts",
-		"src/host/auth/pairing.test.ts",
-		"src/host/auth/terminal-key.test.ts",
-	]);
-	assert.ok(
-		testsOf("permission").includes("src/agents/engine/run/permission.test.ts"),
+test("a mutation shard runs every spec that reaches the mutated files, under a PID 1 that reaps orphans", () => {
+	const { env, run } = mutate.steps.find((s) => s.name === "Run Stryker");
+	assert.equal(env.PACKAGE, `\${{ matrix.package }}`);
+	assert.match(
+		run,
+		/ --pid --fork [^\n]*\\\n +bash -c 'pnpm [^']*; exit \$\?'\n?$/,
 	);
-	const step = mutate.steps.find((s) => s.name === "Run Stryker");
-	assert.equal(step.env.TESTS, "${{ matrix.tests }}");
-	assert.match(step.run, / \$\{TESTS:\+--testFiles "\$TESTS"\}\n?$/);
+	assert.doesNotMatch(run, /--testFiles/);
 });

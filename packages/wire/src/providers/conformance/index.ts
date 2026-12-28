@@ -12,6 +12,7 @@ export interface KitCase {
 }
 
 /**
+ * For test files only: it imports vitest, an optional peer no app installs.
  * The family kit: each case over each member, from the registry, never from a list. A member's
  * skip { case: <case id>, reason } turns its case into a skipped test that names the reason.
  */
