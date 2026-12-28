@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 // Speaks ACP v1 on stdio and replays a scripted session (scripts/fakes/sessions/*.json).
 // The harness env is allowlisted, so the script is picked by --session or by
@@ -874,6 +874,13 @@ function run() {
 					join(cwd, step.write.path),
 					fill(step.write.content, prompt),
 				);
+			// The test writes the steps into its own prompt, so one session serves a table of calls.
+			const sent = step.fromPrompt && /pl-steps:([\w-]+)/.exec(prompt)?.[1];
+			if (sent) {
+				const listed = JSON.parse(Buffer.from(sent, "base64url").toString());
+				const forced = await play(sessionId, listed, "");
+				if (forced) return forced;
+			}
 			if (step.tool) {
 				segment += 1;
 				await tool(sessionId, step.tool, meta);
@@ -1250,6 +1257,14 @@ function run() {
 				`${JSON.stringify({ toolCallId: t.id, sessionId, at: Date.now() })}\n`,
 			);
 		}
+		// The command itself, for a test that puts a stand-in program on PATH.
+		if (allowed && t.run === true)
+			spawnSync(String(t.rawInput.command), {
+				cwd,
+				shell: true,
+				stdio: "ignore",
+				windowsHide: true,
+			});
 		notify(sessionId, {
 			sessionUpdate: "tool_call_update",
 			toolCallId: t.id,
