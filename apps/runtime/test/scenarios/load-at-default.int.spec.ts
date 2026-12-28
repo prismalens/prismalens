@@ -3,7 +3,7 @@
 
 /** 200 messages waiting over 20 threads and 50 in one more, with "runs at once" as it comes. */
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -79,8 +79,19 @@ describe("under load at the default number of runs at once", () => {
 		expect((await fetch(`${pl.url}/health`)).status).toBe(200);
 
 		await eventually(
-			() => db.queueItem.count({ where: { state: { in: ["waiting", "handed_over"] }, threadId: { not: threads[0] } } }),
-			(n) => n === 0,
+			async () => {
+				const open = await db.queueItem.findMany({
+					where: { state: { in: ["waiting", "handed_over"] }, threadId: { not: threads[0] } },
+				});
+				return {
+					open: open.length,
+					first: open.slice(0, 3).map((i) => `${i.state} ${i.text.slice(0, 60)}`),
+					statuses: (await db.thread.groupBy({ by: ["status"], _count: true })).map((s) => `${s.status} ${s._count}`),
+					keys: received().length,
+					released: readdirSync(join(pl.fakeState, "release")),
+				};
+			},
+			(at) => at.open === 0,
 			"every other line to empty",
 			90_000,
 		);

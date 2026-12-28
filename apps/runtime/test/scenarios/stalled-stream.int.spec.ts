@@ -77,11 +77,20 @@ async function running() {
 	return { id: threadId, word, session: sessionId };
 }
 
+/** Until the last of the flood's calls but one is stored; the last is stored with its turn's end. */
 const written = (id: string) =>
 	eventually(
-		async () =>
-			(await pl.prisma()).threadEvent.count({ where: { threadId: id, event: { contains: "flood done" } } }),
-		(n) => n > 0,
+		async () => {
+			const db = await pl.prisma();
+			const events = await db.threadEvent.findMany({ where: { threadId: id }, orderBy: { seq: "desc" }, take: 3 });
+			return {
+				reached: await db.threadEvent.count({ where: { threadId: id, event: { contains: "toolu_flood_639" } } }),
+				count: await db.threadEvent.count({ where: { threadId: id } }),
+				last: events.map((e) => e.event.slice(0, 200)),
+				thread: (await row(id)).status,
+			};
+		},
+		(at) => at.reached > 0,
 		"the agent to have written its output",
 		60_000,
 	);

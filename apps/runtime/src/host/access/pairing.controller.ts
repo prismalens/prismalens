@@ -30,8 +30,8 @@ import {
 import * as clock from "../clock.js";
 import { Logger } from "../logger/index.js";
 import { pushHealth } from "../push/push.service.js";
-import { deviceCookieHeader } from "./device-cookie.js";
 import { deviceConnections } from "./device-connections.js";
+import { deviceCookieHeader } from "./device-cookie.js";
 import type { InstanceIdentity } from "./instance-identity.js";
 import { requireOwner } from "./owner.js";
 

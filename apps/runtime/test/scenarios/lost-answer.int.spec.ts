@@ -5,6 +5,8 @@
  * The app is killed after it stored a send, a Stop or a removal and before the answer left. After the
  * next start the browser asks again. The built entry point, as a process of its own.
  */
+// First, and bare so it stays first: it names the workspace before anything reads the config.
+import "./support/scenario-app.js";
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
