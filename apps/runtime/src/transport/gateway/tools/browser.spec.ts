@@ -381,3 +381,18 @@ describe("browser tools (#1061)", () => {
 		});
 	});
 });
+
+describe("browser tool input sizes", () => {
+	it("takes long text, 21 long values and long addresses", () => {
+		const tools = browserTools(fakeBrowserData().data);
+		const takes = (name: string, input: unknown) => tools.find((t) => t.name === name)?.input.safeParse(input).success;
+		const long = "x".repeat(40_000);
+		const url = `https://example.test/${long}`;
+		expect([
+			takes("pl_browser_act", { ref: "e1", action: "type", text: long }),
+			takes("pl_browser_act", { ref: "e1", action: "select", values: Array.from({ length: 21 }, () => long) }),
+			takes("pl_browser_navigate", { to: url }),
+			takes("pl_browser_tabs", { action: "open", url }),
+		]).toEqual([true, true, true, true]);
+	});
+});

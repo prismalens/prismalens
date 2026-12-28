@@ -5,6 +5,7 @@ import {
 	type HandedMessage,
 	handedOverLine,
 	isWorkflowLive,
+	LINE_PAGE,
 	type LineMessage,
 	type MessageAction,
 	type MessageOrigin,
@@ -122,6 +123,8 @@ export async function lineView(
 	providerStopped: boolean,
 	/** What the turn that runs takes. */
 	takes: TurnTakes = null,
+	/** The last message of the page before; one that has left the line starts it over. */
+	after?: string,
 ): Promise<ThreadLine> {
 	const [pause, line] = await Promise.all([
 		queue.pauseOf(thread.id),
@@ -129,6 +132,8 @@ export async function lineView(
 	]);
 	const items = line.filter((i) => i.kind !== KEPT_ASK);
 	const live = isWorkflowLive(thread.status);
+	const from = after ? items.findIndex((i) => i.id === after) + 1 : 0;
+	const page = items.slice(from, from + LINE_PAGE);
 	const why = (item: QueueItem, ahead: number): WaitingReason => {
 		if (pause && !item.passesHold) return "paused";
 		if (item.reason && item.reason in WAITING_REASONS)
@@ -151,7 +156,8 @@ export async function lineView(
 			: null,
 		...(takes ? { takesNow: true as const } : {}),
 		...(takes?.images ? { takesPictures: true as const } : {}),
-		messages: items.map((item, ahead): LineMessage => {
+		messages: page.map((item, at): LineMessage => {
+			const ahead = from + at;
 			const code = why(item, ahead);
 			return {
 				messageId: item.id,
@@ -177,5 +183,6 @@ export async function lineView(
 				...(takes ? { now: midTurnFit(item, takes) } : {}),
 			};
 		}),
+		...(from + LINE_PAGE < items.length ? { after: page.at(-1)?.id } : {}),
 	};
 }

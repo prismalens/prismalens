@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	FOLDER_APPS,
 	NO_CHECKS,
 	type PlanEntry,
 	PR_TONES,
@@ -10,18 +11,16 @@ import {
 	type ThreadLinks,
 } from "@prismalens/wire";
 import { useState } from "react";
+import type { FolderOpener } from "@/components/kit/folder-opener";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
+import { OpenFolder } from "@/components/shared/OpenFolder";
 import { Loading, Problem } from "@/components/shared/State";
 import type { AppCtx } from "@/components/shell/app.actions";
 import type {
 	DiffFileCtx,
 	DiffLineCtx,
 } from "@/components/thread/diff/diff.actions";
-import { DetailsFolder } from "@/components/thread/panel/DetailsActions";
-import type {
-	DetailsCtx,
-	EditorChoice,
-} from "@/components/thread/panel/details.actions";
+import type { DetailsCtx } from "@/components/thread/panel/details.actions";
 import { createDock } from "@/components/thread/panel/dock-store";
 import type { OpenAsk } from "@/components/thread/panel/dock-tabs";
 import { KindTab } from "@/components/thread/panel/KindTab";
@@ -175,15 +174,7 @@ const LINKS: ThreadLinks = {
 			endedAt: "2026-11-05T11:02:48Z",
 		},
 	],
-	allowance: { grantedAt: "2026-11-05T11:00:00Z" },
 	chainId: "t0",
-	limits: {
-		agentsStartThreads: "ask",
-		perStarter: 4,
-		total: 10,
-		turnsPerDay: 200,
-		pairPerDay: 20,
-	},
 };
 
 const base = {
@@ -218,32 +209,23 @@ const SCRIPT_KINDS: (typeof PROJECT)[] = [
 	{ ...PROJECT, machine: { ...PROJECT.machine, isOwner: true }, scripts: [] },
 ];
 
-const EDITOR_WORD: Record<EditorChoice, string> = {
-	vscode: "VS Code",
-	cursor: "Cursor",
-	zed: "Zed",
-	jetbrains: "JetBrains",
-	sublime: "Sublime Text",
-	system: "Files",
-};
-const openWithCtx = (owner: boolean): DetailsCtx => ({
+const openWithCtx = (
+	owner: boolean,
+	apps: readonly (typeof FOLDER_APPS)[number][] = FOLDER_APPS.slice(0, 6),
+): DetailsCtx => ({
 	branch: null,
 	host: "github",
 	ask: noopFile,
 	openPr: noopFile,
-	openFolder: noopFile,
-	openTerminal: noopFile,
-	editor: { current: "vscode", label: (e) => EDITOR_WORD[e] },
-	openIn: noopFile,
-	facts: {
-		is: {
-			folder: true,
-			terminal: true,
-			notOwner: !owner,
-			"has.vscode": true,
-			"has.zed": true,
-		},
+	folder: {
+		apps: [...apps, { id: "system", label: "Files" }],
+		current: "vscode",
+		owner,
+		open: noopFile,
+		openIn: noopFile,
+		terminal: noopFile,
 	},
+	facts: { is: { opens: true, terminal: true } },
 });
 
 /** UI 2's states in the gallery (#1024). Only UI 2 edits this file. */
@@ -583,9 +565,7 @@ export const panelGallery: GallerySection[] = [
 					</p>
 					<StartedSection
 						links={LINKS}
-						isHost
 						harness="claude-code"
-						onRevoke={() => undefined}
 						onOpenSubagent={() => undefined}
 					/>
 				</div>
@@ -598,9 +578,7 @@ export const panelGallery: GallerySection[] = [
 							subagents: LINKS.subagents?.filter(
 								(s) => s.state === "completed",
 							),
-							allowance: null,
 						}}
-						isHost
 						harness="claude-code"
 					/>
 				</div>
@@ -634,7 +612,7 @@ export const panelGallery: GallerySection[] = [
 	{
 		id: "details-open-with",
 		title:
-			"Open with: the default in words, the rest behind the chevron (owner, then another device)",
+			"Open: the default app's logo, every app found behind the chevron (owner, then another device)",
 		render: () => (
 			<div className="flex flex-col gap-3">
 				{[true, false].map((owner) => (
@@ -644,8 +622,7 @@ export const panelGallery: GallerySection[] = [
 						ctx={openWithCtx(owner)}
 					>
 						<div className="flex items-center gap-2">
-							<DetailsFolder ctx={openWithCtx(owner)} />
-							<SurfaceMore id="thread.details" ctx={openWithCtx(owner)} />
+							<OpenFolder folder={openWithCtx(owner).folder as FolderOpener} />
 						</div>
 					</Surface>
 				))}

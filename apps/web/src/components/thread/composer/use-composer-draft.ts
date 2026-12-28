@@ -5,13 +5,9 @@ import {
 	type ComposerDoc,
 	type ComposerDraft,
 	type ComposerScope,
-	DRAFT_TEXT_MAX_CHARS,
 	docParts,
 	docText,
 	draftDoc,
-	MAX_ATTACHMENTS_PER_MESSAGE,
-	MAX_QUOTES_PER_MESSAGE,
-	MAX_REFERENCES_PER_MESSAGE,
 	sameDoc,
 } from "@prismalens/wire";
 import type { QueryClient } from "@tanstack/react-query";
@@ -54,14 +50,12 @@ function bodyOf(c: DraftContent) {
 	return {
 		version: 2 as const,
 		doc: c.doc,
-		text: docText(c.doc).slice(0, DRAFT_TEXT_MAX_CHARS),
+		text: docText(c.doc),
 		draftKey: c.draftKey ?? null,
 		// The uploads the box's file chips hold, so another device can fetch them (#1101).
-		attachments: parts.files
-			.flatMap((f) => (f.id && !f.refusal ? [f.id] : []))
-			.slice(0, MAX_ATTACHMENTS_PER_MESSAGE),
-		quotes: parts.quotes.slice(0, MAX_QUOTES_PER_MESSAGE),
-		references: parts.references.slice(0, MAX_REFERENCES_PER_MESSAGE),
+		attachments: parts.files.flatMap((f) => (f.id && !f.refusal ? [f.id] : [])),
+		quotes: parts.quotes,
+		references: parts.references,
 		choice: {},
 	};
 }
@@ -79,7 +73,7 @@ const conflictCurrent = (e: unknown): ComposerDraft | null => {
 /** Why the server refused a draft for good: a 4xx a later save would meet again. */
 const refusalOf = (e: unknown): string | null => {
 	const status = (e as { status?: number } | null)?.status ?? 0;
-	const again = status === 408 || status === 409 || status === 429;
+	const again = status === 408 || status === 409;
 	return status >= 400 && status < 500 && !again ? getErrorMessage(e) : null;
 };
 

@@ -8,10 +8,6 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { killProcessTreeAndWait } from "../process.js";
 
-/** A setup is cancelled after this much silence; a teardown is cut off after this long (#925). */
-export const SETUP_SILENCE_MS = 5 * 60_000;
-export const TEARDOWN_CAP_MS = 60_000;
-
 /** How long output still in the pipes is read once the shell has exited. */
 const DRAIN_MS = 500;
 

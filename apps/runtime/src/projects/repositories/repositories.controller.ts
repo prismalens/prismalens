@@ -21,7 +21,9 @@ import {
 	pickNativeFolder,
 	systemDialogDeps,
 } from "./native-folder-dialog.js";
+import { placeOf } from "./project-place.js";
 import { projectScripts } from "./project-scripts.js";
+import { pictureOf, readSign } from "./project-sign.js";
 import { RepositoriesService } from "./repositories.service.js";
 import { RepositoryIconService } from "./repository-icon.service.js";
 import { serializeRepository } from "./serialize-repository.js";
@@ -77,6 +79,21 @@ export class RepositoriesController {
 		sendImage(res, found.bytes, found.type, 3600);
 	}
 
+	/** `GET /repositories/{id}/picture`: the picture a person chose for its sign. */
+	@Plain("GET", "/repositories/:id/picture", (req, res) => [
+		uuid(req.params.id),
+		res,
+	])
+	async picture(id: string, res: Response): Promise<void> {
+		const repo = await this.repositoriesService.findById(id);
+		const found = repo && pictureOf(readSign(repo.overrides).picture);
+		if (!found) {
+			res.status(404).end();
+			return;
+		}
+		sendImage(res, found.bytes, found.type, 31_536_000);
+	}
+
 	@Contract()
 	repositories() {
 		return {
@@ -93,7 +110,10 @@ export class RepositoriesController {
 			browseFolders: implement(repositoriesContract.browseFolders).handler(
 				async ({ input, context }) => {
 					requireOwner(context.request);
-					return browseFolders(input.path);
+					const got = await browseFolders(input.path);
+					return got.ok
+						? { ...got, place: await placeOf(got.root ?? got.path) }
+						: got;
 				},
 			),
 
@@ -230,11 +250,22 @@ export class RepositoriesController {
 			removeScript: implement(repositoriesContract.removeScript).handler(
 				async ({ input, context }) => {
 					requireOwner(context.request, SCRIPTS_OWNER);
+					return this.repositoriesService.removeScript(
+						input.id,
+						input.scriptId,
+					);
+				},
+			),
+
+			// POST /repositories/:id/scripts/restore - Put a removed script back
+			restoreScript: implement(repositoriesContract.restoreScript).handler(
+				async ({ input, context }) => {
+					requireOwner(context.request, SCRIPTS_OWNER);
 					return {
-						scripts: await this.repositoriesService.editScripts(input.id, {
-							op: "remove",
-							scriptId: input.scriptId,
-						}),
+						scripts: await this.repositoriesService.restoreScript(
+							input.id,
+							input.undo,
+						),
 					};
 				},
 			),

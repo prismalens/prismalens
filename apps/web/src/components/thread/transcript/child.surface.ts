@@ -8,7 +8,7 @@ export const childCard = defineSurface({
 	label: "Started thread actions",
 	menus: { context: ["child.open", "child.copyLink", "child.stop"] },
 	states: { default: "thread-cards", phone: "thread-cards" },
-	marks: ["status", "startedBy", "pairCap"],
+	marks: ["status", "startedBy"],
 	data: [
 		"threadTree.links",
 		"threadRuns.cancel",

@@ -169,7 +169,6 @@ const STARTED: Extract<CanonicalEvent, { kind: "thread_started" }> = {
 
 const message = (
 	direction: "sent" | "received",
-	held = false,
 ): Extract<CanonicalEvent, { kind: "thread_message" }> => ({
 	kind: "thread_message",
 	...base,
@@ -180,7 +179,6 @@ const message = (
 	peerLink: STARTED.link,
 	type: "message",
 	mode: "queue",
-	...(held ? { held: true } : {}),
 	text:
 		direction === "sent"
 			? "Check whether orders_created_at still exists on the primary."
@@ -854,7 +852,8 @@ const STOP_NODES: { id: string; title: string; event: CanonicalEvent }[] = [
 			at: "2026-11-05T12:10:00Z",
 			wakeKind: "limit",
 			mode: "rate_limited",
-			nextTry: { n: 2, of: 5 },
+			attempt: 2,
+			noReset: true,
 		},
 	},
 	{
@@ -1069,7 +1068,6 @@ const INBOUND_VARIANTS: { id: string; title: string; row: InboundRow }[] = [
 			retries: [
 				{
 					attempt: 2,
-					maxAttempts: 5,
 					mode: "rate_limited",
 					phase: "waiting",
 					at: "2026-11-14T09:02:00Z",
@@ -1086,7 +1084,6 @@ const INBOUND_VARIANTS: { id: string; title: string; row: InboundRow }[] = [
 			retries: [
 				{
 					attempt: 2,
-					maxAttempts: 5,
 					mode: "overloaded",
 					phase: "succeeded",
 					at: "2026-11-14T09:03:00Z",
@@ -1387,16 +1384,6 @@ export const transcriptGallery: GallerySection[] = [
 					})),
 				}}
 			/>
-		),
-	},
-	{
-		id: "pair-cap",
-		title: "Pair cap reached: held on both threads, woke nothing",
-		render: () => (
-			<div className="flex flex-col gap-2">
-				<ThreadMessageCard event={message("sent", true)} />
-				<ThreadMessageCard event={message("received", true)} />
-			</div>
 		),
 	},
 	{

@@ -16,7 +16,7 @@ import { windowsProgram } from "@prismalens/agent-host/path-lookup";
 import {
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
 	type DiskWorkspace,
-	type EditorId,
+	type FolderAppId,
 	type KeptWorkspace,
 	type RunWorkspaceGlobal,
 	type RunWorkspaceOverride,
@@ -42,6 +42,7 @@ import {
 	keptWorkspaces,
 	type RecordedRemoval,
 	readKept,
+	removalsReported,
 	removeKeptWorkspace,
 	runIdOf,
 	setRunWorkspaceSource,
@@ -162,6 +163,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 					]),
 				),
 			settled: () => this.settled(),
+			signal: this.quitting.signal,
 		});
 		this.timer = clock.setInterval(() => void this.sweep(), HOUR_MS);
 		this.timer.unref();
@@ -171,6 +173,8 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	async onModuleDestroy(): Promise<void> {
 		if (this.timer) clock.clearInterval(this.timer);
 		this.quitting.abort();
+		// The aborted scripts' process trees are gone once their removals settle.
+		await removalsReported();
 		await this.retaining;
 		await this.writing;
 	}
@@ -656,8 +660,8 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 		id: string;
 		path?: string;
 		line?: number;
-		editor?: EditorId | "system";
-	}): Promise<{ opened: boolean; editor: EditorId | "system" }> {
+		editor?: FolderAppId | "system";
+	}): Promise<{ opened: boolean; editor: FolderAppId | "system" }> {
 		const run = await this.prisma.thread.findUnique({
 			where: { id: input.id },
 			select: { workspace: true },
@@ -670,16 +674,24 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 		const target = await existingInsideRoot(ws.cwd, input.path);
 		if (!target)
 			throw new RunWorkspaceNotFoundError("No such file in the workspace");
+		return this.openAt(target, input);
+	}
+
+	/** Opens a path in an editor, the file manager, or the saved default; the caller vouches for it. */
+	async openAt(
+		target: string,
+		input: { line?: number; editor?: FolderAppId | "system" },
+	): Promise<{ opened: boolean; editor: FolderAppId | "system" }> {
 		const editor =
 			input.editor ?? (await readThreadContextSettings(this.prisma)).editor;
-		const found = detectEditors().find((e) => e.id === editor);
+		const found = (await detectEditors()).find((e) => e.id === editor);
 		if (editor !== "system" && !found)
 			throw new RunWorkspaceNotFoundError(`${editor} is not installed`);
 		const [cmd, args] = editorCommand(editor, target, input.line, {
 			platform: process.platform,
 			...(found ? { command: found.command } : {}),
 		});
-		const opened = await launch(cmd, args);
+		const opened = await launch(cmd, args, found?.kind === "terminal");
 		if (!opened) this.logger.warn(`Could not start ${cmd} for ${target}`);
 		return { opened, editor };
 	}

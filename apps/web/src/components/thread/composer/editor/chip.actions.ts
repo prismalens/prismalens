@@ -17,11 +17,11 @@ export interface ChipCtx {
 	text: string;
 	/** A folded paste back into the box as its text, in the chip's place. */
 	expand?: () => void;
-	facts: Facts<"folded" | "overLimit">;
+	facts: Facts<"folded">;
 }
 
 /** The chip object: the context its actions run with and the states they test. */
-export const chipObject = defineObject<ChipCtx, "folded" | "overLimit">("chip");
+export const chipObject = defineObject<ChipCtx, "folded">("chip");
 
 export const chipOpen = defineAction({
 	id: "chip.open",
@@ -37,8 +37,6 @@ export const chipCopy = defineAction({
 	run: (c) => void copyText(c.text),
 });
 
-const OVER_LIMIT = "Over the box's limit";
-
 /** One undo step: Ctrl+Z folds it back (#1101). */
 export const chipExpand = defineAction({
 	id: "chip.expand",
@@ -50,7 +48,6 @@ export const chipExpand = defineAction({
 	label: "Expand",
 	icon: UnfoldVertical,
 	when: (f) => !!f.is?.folded,
-	disabled: (f) => (f.is?.overLimit ? OVER_LIMIT : false),
 	run: (c) => c.expand?.(),
 });
 

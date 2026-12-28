@@ -4,7 +4,7 @@
     - note: orders
     - button "Commit, and more Git steps"
     - button "Open in VS Code"
-    - button "Open with"
+    - button "Open in"
     - group "acme/orders":
       - text: ""
       - button "Changes didn't load. Read again"

@@ -516,6 +516,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 			}),
 			"It was already deleted.",
 		);
+		liveChanges.noteTopic("schedules");
 		this.purgeIn(SETTLE_UNDO_MS + PURGE_GRACE_MS);
 		return undoUntil;
 	}
@@ -659,6 +660,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 		});
 		liveChanges.noteTopic("threads");
 		liveChanges.noteTopic("attention");
+		liveChanges.noteTopic("schedules");
 		return {
 			batchId,
 			restored: back.filter(([i]) => i.outcome === "done" && !i.side).length,

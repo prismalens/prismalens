@@ -6,13 +6,13 @@ Feature: Shell and Back
   Background:
     Given a paired browser at 1440 px
 
-  Scenario: Home lists the threads and Triggers takes the whole window
+  Scenario: Home lists the threads and Schedules takes the whole window
     Given I start a chat for the thread list
     When I open the app
-    Then the sidebar shows the threads with Search, New thread and Settings as icons and no Projects or Triggers door
+    Then the sidebar shows the threads with Search, New thread and Settings as icons and no Projects or Schedules door
     And the sidebar lists my chat
-    When I open Triggers
-    Then Triggers is current, the page offers schedules, and the sidebar is put away
+    When I open Schedules
+    Then Schedules is current, the page offers a new schedule, and the sidebar is put away
 
   Scenario: Settings creates nothing
     When I open the app

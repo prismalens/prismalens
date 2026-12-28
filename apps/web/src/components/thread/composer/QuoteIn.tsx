@@ -17,7 +17,7 @@ import {
 	DialogContent,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import { ToastAction } from "@/components/ui/toast";
+import { ToastAction } from "@/components/ui/toast-action";
 import { useThreadFeed } from "@/lib/api/hooks/use-threads-orpc";
 import { notice } from "@/lib/feedback";
 import { useHost } from "@/lib/host/session";

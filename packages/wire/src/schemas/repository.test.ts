@@ -3,9 +3,6 @@
 
 import { describe, expect, it } from "vitest";
 import {
-	PROJECT_SCRIPT_COMMAND_MAX,
-	PROJECT_SCRIPT_NAME_MAX,
-	PROJECT_SCRIPTS_MAX,
 } from "./project-script-values.js";
 import {
 	AddProjectScriptSchema,
@@ -23,28 +20,7 @@ import {
 const VALID_UUID = "11111111-1111-4111-8111-111111111111";
 const SCRIPT_UUID = "22222222-2222-4222-8222-222222222222";
 
-describe("project-script-values limits", () => {
-	it("exports standard limits", () => {
-		expect(PROJECT_SCRIPTS_MAX).toBe(50);
-		expect(PROJECT_SCRIPT_NAME_MAX).toBe(60);
-		expect(PROJECT_SCRIPT_COMMAND_MAX).toBe(1000);
-	});
-});
-
 describe("repository schemas: ProjectScriptInputSchema (#1176)", () => {
-	it("accepts valid names and commands at the limits", () => {
-		const validAtLimits = {
-			name: "a".repeat(PROJECT_SCRIPT_NAME_MAX),
-			command: "b".repeat(PROJECT_SCRIPT_COMMAND_MAX),
-		};
-		const res = ProjectScriptInputSchema.safeParse(validAtLimits);
-		expect(res.success).toBe(true);
-		if (res.success) {
-			expect(res.data.name).toBe("a".repeat(PROJECT_SCRIPT_NAME_MAX));
-			expect(res.data.command).toBe("b".repeat(PROJECT_SCRIPT_COMMAND_MAX));
-		}
-	});
-
 	it("trims whitespace from name", () => {
 		const res = ProjectScriptInputSchema.safeParse({
 			name: "  test:build  ",
@@ -67,15 +43,6 @@ describe("repository schemas: ProjectScriptInputSchema (#1176)", () => {
 		).toBe(false);
 	});
 
-	it("rejects name longer than PROJECT_SCRIPT_NAME_MAX", () => {
-		expect(
-			ProjectScriptInputSchema.safeParse({
-				name: "a".repeat(PROJECT_SCRIPT_NAME_MAX + 1),
-				command: "pnpm test",
-			}).success,
-		).toBe(false);
-	});
-
 	it("rejects empty or whitespace-only command", () => {
 		expect(
 			ProjectScriptInputSchema.safeParse({ name: "build", command: "" })
@@ -84,15 +51,6 @@ describe("repository schemas: ProjectScriptInputSchema (#1176)", () => {
 		expect(
 			ProjectScriptInputSchema.safeParse({ name: "build", command: "   " })
 				.success,
-		).toBe(false);
-	});
-
-	it("rejects command longer than PROJECT_SCRIPT_COMMAND_MAX", () => {
-		expect(
-			ProjectScriptInputSchema.safeParse({
-				name: "build",
-				command: "a".repeat(PROJECT_SCRIPT_COMMAND_MAX + 1),
-			}).success,
 		).toBe(false);
 	});
 

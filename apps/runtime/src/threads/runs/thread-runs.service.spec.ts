@@ -290,6 +290,7 @@ describe("delete (#1487)", () => {
 			composerDraft: untracked,
 			attachment: untracked,
 			pushOutbox: untracked,
+			cronJob: { ...untracked, updateMany: async () => ({ count: 0 }) },
 			$executeRaw: async () => 0,
 			prDelivery: {
 				deleteMany: async ({ where }: { where: { threadId: string } }) => {

@@ -44,33 +44,16 @@ export default defineChecks([
 				await expect(row).toBeVisible({ timeout: 20_000 });
 				const text = (await row.innerText()).replace(/\s+/g, " ").trim();
 				const fails: string[] = [];
-				if (!/Weekdays 09:00|Weekdays 9:00/i.test(text)) {
-					fails.push("the card does not state its cadence");
+				if (!/Every weekday at 0?9:00/i.test(text)) {
+					fails.push("the row does not state its cadence");
 				}
-				if (!/Next .+\d/.test(text))
-					fails.push("the card does not state its next run");
-				if (
-					!/No runs yet|Paused|Done|Failed|Working|Waiting|Limited/.test(text)
-				) {
-					fails.push("the card shows no state or last result word");
-				}
-				const built = page
-					.getByRole("list", { name: "Built in" })
-					.getByRole("listitem");
-				const builtText = (await built.allInnerTexts()).map((t) =>
-					t.replace(/\s+/g, " "),
-				);
-				if (builtText.length === 0) fails.push("no built-in job listed");
-				const bare = builtText.filter(
-					(t) => !/ · /.test(t) || !/(Last ran|Next|Not run yet)/.test(t),
-				);
-				if (bare.length > 0)
-					fails.push(
-						`${bare.length} built-in cards lack cadence or result: "${bare[0]?.slice(0, 90)}"`,
-					);
+				if (!text.includes("Next "))
+					fails.push("the row does not say its next time");
+				if (!(await row.getByRole("switch").isChecked()))
+					fails.push("a new schedule's switch is off");
 				return verdict(
 					fails,
-					`new schedule card reads "${text.slice(0, 120)}"; ${builtText.length} built-in jobs show cadence and result`,
+					`new schedule row reads "${text.slice(0, 120)}", switch on`,
 				);
 			});
 		},
@@ -82,40 +65,19 @@ export default defineChecks([
 				const ran = await page.request.post(`/api/schedules/${id}/run`);
 				expect(ran.ok(), await ran.text()).toBe(true);
 				await page.goto(`/schedules/${id}`);
-				const tick = page.getByTestId("schedule-tick").first();
-				await expect(tick).toBeVisible({ timeout: 30_000 });
+				const row = page.getByTestId("schedule-sent-row").first();
+				await expect(row).toBeVisible({ timeout: 30_000 });
+				const href = await row.getAttribute("href");
 				const fails: string[] = [];
-				const unseen = await tick.getAttribute("data-unseen");
-				const href = await tick.locator("a").first().getAttribute("href");
-				if (!href || !/^\/(threads)\//.test(href)) {
-					fails.push(`the run row links to ${href}, not a thread`);
-				}
-				if (unseen !== "true") {
-					fails.push(`a run nobody opened has data-unseen="${unseen}"`);
-				}
-				if (href && fails.length === 0) {
-					await page.goto(href);
+				if (!href || !/^\/threads\//.test(href))
+					fails.push(`the history row links to ${href}, not a thread`);
+				else {
+					await row.click();
 					await expect(page.getByTestId("thread-page")).toBeVisible();
-					await page.waitForTimeout(3000);
-					let after: string | null = "true";
-					// The read mark lands after the thread page settles, later on the slow link (#1101 cat 22).
-					for (let i = 0; i < 12 && after !== "false"; i++) {
-						await page.waitForTimeout(2000);
-						await page.goto(`/schedules/${id}`);
-						await expect(
-							page.getByTestId("schedule-tick").first(),
-						).toBeVisible();
-						after = await page
-							.getByTestId("schedule-tick")
-							.first()
-							.getAttribute("data-unseen");
-					}
-					if (after !== "false")
-						fails.push(`an opened run still reads unseen=${after}`);
 				}
 				return verdict(
 					fails,
-					`a run-now tick links to ${href}, reads unread until opened, then read`,
+					`a run-now message is in the history and opens ${href}`,
 				);
 			});
 		},
@@ -124,11 +86,7 @@ export default defineChecks([
 		item: "22.3",
 		async run({ page, open, sim }) {
 			const fails: string[] = [];
-			const conditions = [
-				"host.restart",
-				"agent.message-loop",
-				"seed: long-thread",
-			];
+			const conditions = ["host.restart", "seed: long-thread"];
 			for (const c of conditions) {
 				try {
 					await open(sim.thread(c), "thread-page");
@@ -154,7 +112,7 @@ export default defineChecks([
 						fails.push(`${c}: 'Add scheduled task' is disabled`);
 					} else {
 						await action.click({ timeout: 10_000 });
-						const opened = await expect(page.getByTestId("schedule-dialog"))
+						const opened = await expect(page.getByTestId("schedule-form"))
 							.toBeVisible({ timeout: 10_000 })
 							.then(
 								() => true,
@@ -180,6 +138,14 @@ export default defineChecks([
 	{
 		item: "22.4",
 		async run({ page, open }) {
+			// The templates fill a page with no schedules yet.
+			await page.route(/\/api\/schedules(\?.*)?$/, (route) =>
+				route.request().method() === "GET"
+					? route.fulfill({
+							json: { canEdit: true, schedules: [], inThreads: [] },
+						})
+					: route.continue(),
+			);
 			await open("/settings?tab=triggers", "automation-page");
 			const fails: string[] = [];
 
@@ -195,10 +161,10 @@ export default defineChecks([
 
 			// Click Daily digest and verify prefilled dialog
 			await t1.click();
-			const dialog = page.getByTestId("schedule-dialog");
+			const dialog = page.getByTestId("schedule-form");
 			await expect(dialog).toBeVisible();
 
-			const nameInput = dialog.locator("#sch-name");
+			const nameInput = dialog.getByTestId("schedule-name");
 			await expect(nameInput).toBeVisible();
 			const prefilledName = await nameInput.inputValue();
 
@@ -213,29 +179,6 @@ export default defineChecks([
 			return verdict(
 				fails,
 				`2 templates present (Daily digest, Re-check a PR); clicking template opens dialog with name prefilled to "${prefilledName}"`,
-			);
-		},
-	},
-	{
-		item: "22.5",
-		async run({ page, open }) {
-			await open("/settings?tab=triggers", "automation-page");
-			const rows = page.getByTestId("schedule-row");
-			await expect(rows.first()).toBeVisible({ timeout: 20_000 });
-			const texts = (await rows.allInnerTexts()).map((t) =>
-				t.replace(/\s+/g, " ").trim(),
-			);
-			const limited = texts.filter((t) => /limit/i.test(t));
-			const fails: string[] = [];
-			if (limited.length === 0) fails.push("no schedule card shows a limit");
-			for (const t of limited) {
-				if (!/resets \d{1,2}:\d{2}/i.test(t)) {
-					fails.push(`a limited card has no reset time: ${t.slice(0, 80)}`);
-				}
-			}
-			return verdict(
-				fails,
-				`${limited.length} of ${texts.length} schedule cards show a limit with its reset, e.g. "${limited[0]?.slice(0, 90)}"`,
 			);
 		},
 	},

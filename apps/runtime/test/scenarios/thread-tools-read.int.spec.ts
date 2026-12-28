@@ -488,15 +488,15 @@ describe("pl_thread_list", () => {
 		expect((await call(reader, "pl_thread_list", { query: "zzz-no-such-words" })).text).not.toContain("no project");
 	});
 
-	it("Given more threads than one listing looks at, Then it says only the newest were looked at", async () => {
+	it("Given more than a thousand threads, Then a listing counts every one of them", async () => {
 		const own = await project("list-many");
 		const caller = await thread("Caller", { repositoryId: own, status: "running" });
 		await (await pl.prisma()).thread.createMany({
 			data: Array.from({ length: 1_001 }, (_, i) => ({ repositoryId: own, title: `Build ${i}`, status: "completed" })),
 		});
 		const out = await call(caller, "pl_thread_list", { limit: 1 });
-		expect(out.text.split("\n")[0]).toMatch(/^1000 threads; /);
-		expect(out.text).toContain("Only the 1000 threads with the newest activity were looked at.");
+		expect(out.text.split("\n")[0]).toMatch(/^1001 threads; /);
+		expect(out.text).not.toContain("were looked at");
 	});
 
 	it("Given more matches than `limit`, Then the cursor gives the rest in the same order, and another thread cannot use it", async () => {
@@ -537,11 +537,8 @@ describe("pl_thread_list", () => {
 });
 
 describe("pl_catalog", () => {
-	it("Given a project thread, Then it names its own project and no other, the agents, the levels up to its own, and the room left", async () => {
+	it("Given a project thread, Then it names its own project and no other, the agents, the levels up to its own, and the threads running", async () => {
 		const own = await project("catalog");
-		await (await pl.prisma()).setting.create({
-			data: { key: "threads.tree", value: JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 1000, pairPerDay: 20 }) },
-		});
 		const caller = await thread("Caller", { repositoryId: own, status: "running", accessLevel: "auto-edits" });
 		await thread("Started", { repositoryId: own, parentId: caller, status: "running" });
 		const out = await call(caller, "pl_catalog");
@@ -550,7 +547,7 @@ describe("pl_catalog", () => {
 		expect(lines.filter((l) => l.includes(": id "))).toHaveLength(1);
 		expect(lines[1]).toContain(`: id ${own}`);
 		expect(lines).toContain("Permission levels you may give a thread: supervised, auto-edits.");
-		expect(lines).toContain("Threads running: 1 of 4, so 3 more may start now.");
+		expect(lines).toContain("Threads running: 1.");
 		expect(lines.find((l) => l.startsWith("- claude-code ("))).toContain("; models ");
 	});
 

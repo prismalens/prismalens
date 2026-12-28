@@ -3,14 +3,13 @@
 
 /**
  * Threads that start threads (#1024 spec F): an agent starts sibling threads and messages
- * any thread it can read, as a person would, inside the user's caps (#1101 cat 10).
+ * any thread it can read, as a person would (#1101 cat 10).
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
 import { SUBAGENT_STATES } from "./thread-run-values.js";
 import { ThreadStatusSchema } from "./thread-status.js";
 import {
-	FIX_BATCH_MAX,
 	STARTED_BY_VIAS,
 	THREAD_MESSAGE_OUTCOMES,
 } from "./thread-tree-values.js";
@@ -34,9 +33,6 @@ export const ThreadMessageModeSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(["queue", "steer"]),
 );
 export type ThreadMessageMode = z.infer<typeof ThreadMessageModeSchema>;
-
-/** The longest message text, and the longest result excerpt a parent receives. */
-export const THREAD_MESSAGE_CHARS = 2_000;
 
 /** A linked thread's state, as its status mark rings it. */
 export const ThreadNodeStateSchema = /* @__PURE__ */ lazySchema(() =>
@@ -64,8 +60,7 @@ export const FixRefSchema = /* @__PURE__ */ lazySchema(() =>
 					ident: z.string().max(512),
 				}),
 			)
-			.min(1)
-			.max(FIX_BATCH_MAX),
+			.min(1),
 	}),
 );
 export type FixRef = z.infer<typeof FixRefSchema>;
@@ -130,17 +125,6 @@ export const SubagentsPageSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type SubagentsPage = z.infer<typeof SubagentsPageSchema>;
 
-/** Settings → Agent → Agent-started threads, as a thread runs under them. */
-export const ThreadLimitsSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		agentsStartThreads: z.enum(["ask", "allow", "never"]),
-		perStarter: z.number().int(),
-		total: z.number().int(),
-		turnsPerDay: z.number().int(),
-		pairPerDay: z.number().int(),
-	}),
-);
-
 /** A thread's start links (#1101 cat 10): threads are flat siblings, never a tree. */
 export const ThreadLinksSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -154,11 +138,8 @@ export const ThreadLinksSchema = /* @__PURE__ */ lazySchema(() =>
 		subagentsTotal: z.number().int().min(0).optional(),
 		/** Those the thread's own agent started. */
 		subagentsDirect: z.number().int().min(0).optional(),
-		/** "Allow for this chain" is in force (host only, revocable); keyed by where the chain began. */
-		allowance: z.object({ grantedAt: z.string() }).nullable(),
-		/** Where the start chain began: the allowance's key. */
+		/** Where the start chain began. */
 		chainId: z.string(),
-		limits: ThreadLimitsSchema,
 	}),
 );
 export type ThreadLinks = z.infer<typeof ThreadLinksSchema>;
@@ -170,44 +151,9 @@ export const ProposalKindSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type ProposalKind = z.infer<typeof ProposalKindSchema>;
 
-/** What each numeric threads setting accepts; the settings schema and a proposal to change one share it. */
-export const THREAD_TREE_RANGES = {
-	children: { min: 1, max: 20 },
-	perTree: { min: 2, max: 50 },
-	turnsPerDay: { min: 10, max: 10_000 },
-	pairPerDay: { min: 2, max: 1000 },
-} as const;
-
 /** What an agent proposes through `pl_propose_action`; a project goes through `pl_project_add`. */
 const agentProposals = () =>
 	[
-		z
-			.object({
-				kind: z.literal("setting"),
-				/** An agent-started threads setting; other rows are the user's to change in Settings. */
-				key: z.enum([
-					"agentsStartThreads",
-					"children",
-					"perTree",
-					"turnsPerDay",
-					"pairPerDay",
-				]),
-				value: z.union([z.string().max(40), z.number().int()]),
-			})
-			.superRefine((change, ctx) => {
-				if (
-					typeof change.value !== "number" ||
-					change.key === "agentsStartThreads"
-				)
-					return;
-				const { min, max } = THREAD_TREE_RANGES[change.key];
-				if (change.value < min || change.value > max)
-					ctx.addIssue({
-						code: "custom",
-						path: ["value"],
-						message: `${change.key} takes a value from ${min} to ${max}.`,
-					});
-			}),
 		z.object({
 			kind: z.literal("schedule"),
 			name: z.string().trim().min(1).max(120),
@@ -229,6 +175,12 @@ export const ProposalChangeSchema = /* @__PURE__ */ lazySchema(() =>
 			kind: z.literal("project_add"),
 			/** A folder path or a git URL, as the Add a project dialog takes it. */
 			source: z.string().trim().min(1).max(1000),
+		}),
+		// Stored cards and their events must still parse; none is proposed or applied now.
+		z.object({
+			kind: z.literal("setting"),
+			key: z.string(),
+			value: z.union([z.string(), z.number()]),
 		}),
 	]),
 );
@@ -253,54 +205,6 @@ export const ProposalSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 export type Proposal = z.infer<typeof ProposalSchema>;
-
-/** Settings → Agent → Agent-started threads: may start, and its caps (#1101 cat 18). */
-export const AgentsStartThreadsSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["ask", "allow", "never"]),
-);
-export type AgentsStartThreads = z.infer<typeof AgentsStartThreadsSchema>;
-
-export const ThreadTreeSettingsSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		agentsStartThreads: AgentsStartThreadsSchema,
-		/** At once per starter: running threads one thread's agent started. The key is kept from v0.5. */
-		children: z
-			.number()
-			.int()
-			.min(THREAD_TREE_RANGES.children.min)
-			.max(THREAD_TREE_RANGES.children.max),
-		/** At once in total: running threads any agent started. The key is kept from v0.5. */
-		perTree: z
-			.number()
-			.int()
-			.min(THREAD_TREE_RANGES.perTree.min)
-			.max(THREAD_TREE_RANGES.perTree.max),
-		/** Thread starts and messages agents send each other in 24 hours (#1101 cat 18); each one costs a turn. */
-		turnsPerDay: z
-			.number()
-			.int()
-			.min(THREAD_TREE_RANGES.turnsPerDay.min)
-			.max(THREAD_TREE_RANGES.turnsPerDay.max),
-		/** Messages between one pair of threads in 24 hours; past it they stay unread and wake nothing. */
-		pairPerDay: z
-			.number()
-			.int()
-			.min(THREAD_TREE_RANGES.pairPerDay.min)
-			.max(THREAD_TREE_RANGES.pairPerDay.max)
-			.default(200),
-	}),
-);
-export type ThreadTreeSettings = z.infer<typeof ThreadTreeSettingsSchema>;
-/** What a caller sends: a key with a default may be left out. */
-export type ThreadTreeSettingsInput = z.input<typeof ThreadTreeSettingsSchema>;
-
-export const THREAD_TREE_DEFAULTS: ThreadTreeSettings = {
-	agentsStartThreads: "ask",
-	children: 4,
-	perTree: 10,
-	turnsPerDay: 1000,
-	pairPerDay: 200,
-};
 
 export const ThreadTreeIdSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({ id: z.string().min(1) }),
@@ -350,7 +254,7 @@ export const ThreadMessageEventShape = {
 	mode: ThreadMessageModeSchema,
 	/** The peer's title when the event was written; older events carry only its role. */
 	peerTitle: z.string().optional(),
-	/** Past the pair cap: kept unread, woke nothing (#1101 cat 10). */
+	/** Older events: kept unread, woke nothing (#1101 cat 10). */
 	held: z.boolean().optional(),
 	/** The message's id: on the receiver's side, that of the `operator_message` that carries it. */
 	messageId: z.string().optional(),

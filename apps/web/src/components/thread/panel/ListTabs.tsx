@@ -5,10 +5,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { ListFilter } from "lucide-react";
 import { Hint } from "@/components/shared/Hint";
 import { Empty, Loading, Problem } from "@/components/shared/State";
-import {
-	useRevokeTreeAllowance,
-	useThreadLinks,
-} from "@/lib/api/hooks/use-thread-tree-orpc";
+import { useThreadLinks } from "@/lib/api/hooks/use-thread-tree-orpc";
 import { PanelStack } from "./PanelStack";
 import { PullRequestList, type PullRequestView } from "./PullRequests";
 import { PanelSection, StartedSection, startedHeading } from "./ThreadSections";
@@ -47,19 +44,16 @@ export function PullRequestsTab({
 export function SubagentsTab({
 	threadId,
 	live,
-	isHost,
 	harness,
 	onOpen,
 }: {
 	threadId: string;
 	live: boolean;
-	isHost: boolean;
 	/** The thread's own agent, which ran its sub-agents. */
 	harness: string | null;
 	onOpen: (sessionId: string) => void;
 }) {
 	const links = useThreadLinks(threadId, live);
-	const revoke = useRevokeTreeAllowance();
 	const navigate = useNavigate();
 	const l = links.data;
 	if (!l)
@@ -73,7 +67,7 @@ export function SubagentsTab({
 		) : (
 			<Loading rows={3} />
 		);
-	if (!l.startedBy && !l.started.length && !l.subagents?.length && !l.allowance)
+	if (!l.startedBy && !l.started.length && !l.subagents?.length)
 		return <Empty className="px-4" text="No sub-agents" />;
 	const filter = () =>
 		void navigate({
@@ -102,13 +96,7 @@ export function SubagentsTab({
 					)
 				}
 			>
-				<StartedSection
-					links={l}
-					isHost={isHost}
-					harness={harness}
-					onRevoke={() => revoke.mutate({ id: threadId })}
-					onOpenSubagent={onOpen}
-				/>
+				<StartedSection links={l} harness={harness} onOpenSubagent={onOpen} />
 			</PanelSection>
 		</PanelStack>
 	);

@@ -9,28 +9,31 @@ import { HARNESS_IDS } from "../config/harness.js";
 import { lazySchema } from "../lazy-schema.js";
 import { AgentInstanceIdSchema } from "./agent-instance.js";
 import { DateStringSchema } from "./common.js";
+import { dayHasZone, historyQuery } from "./history.js";
 import { AccessLevelSchema } from "./settings.js";
 
 export const RecurrenceSchema = /* @__PURE__ */ lazySchema(() =>
 	z.discriminatedUnion("type", [
 		z.object({
 			type: z.literal("cron"),
-			expr: z.string().trim().min(9).max(120),
+			expr: z.string().trim().min(1),
 			/** IANA name; the host's own zone unless the operator picked another. */
 			timezone: z.string().min(1).max(64),
 		}),
 		z.object({
 			type: z.literal("interval"),
-			everyMinutes: z.number().int().min(15).max(10_080),
+			everyMinutes: z.number().int().min(1),
 			anchorAt: DateStringSchema,
 		}),
+		/** One time, then the schedule is finished. */
+		z.object({ type: z.literal("once"), at: DateStringSchema }),
 	]),
 );
 export type RecurrenceInput = z.infer<typeof RecurrenceSchema>;
 
 /** Fixed: one minute and hour, so a repeated autumn hour runs once. Repeating: lists, ranges, steps. */
 export const RecurrenceShapeSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["fixed", "repeating", "interval"]),
+	z.enum(["fixed", "repeating", "interval", "once"]),
 );
 
 export const MissedPolicySchema = /* @__PURE__ */ lazySchema(() =>
@@ -45,6 +48,7 @@ export const TICK_OUTCOMES = [
 	"skipped_overlap",
 	"skipped_agent_not_ready",
 	"skipped_bindings_changed",
+	"skipped_folder_missing",
 	"missed_asleep",
 	"missed_off",
 	"missed_late",
@@ -110,10 +114,10 @@ export type ScheduleSubject = z.infer<typeof ScheduleSubjectSchema>;
 /** A saved composer (#1020): the subject, the text, the agent chips, plus when it runs. */
 export const ScheduleInputSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		name: z.string().trim().min(1).max(120),
+		name: z.string().trim().min(1),
 		/** Null: a schedule with no code. */
 		repositoryId: z.string().uuid().nullable().default(null),
-		brief: z.string().trim().min(1).max(4000),
+		brief: z.string().trim().min(1),
 		recurrence: RecurrenceSchema,
 		harness: z.enum(HARNESS_IDS),
 		/** Null: the harness's external login, kept when Settings' defaults change (#1398). */
@@ -125,10 +129,25 @@ export const ScheduleInputSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Null: the level a thread the person starts would take. */
 		accessLevel: AccessLevelSchema.nullable().default(null),
 		missedPolicy: MissedPolicySchema,
-		catchUpMinutes: z.number().int().min(15).max(1440),
+		catchUpMinutes: z.number().int().min(0),
 	}),
 );
 export type ScheduleInput = z.infer<typeof ScheduleInputSchema>;
+
+export const ScheduleWaitSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		threadId: z.string(),
+		title: z.string().nullable(),
+		failed: z.boolean(),
+	}),
+);
+export type ScheduleWait = z.infer<typeof ScheduleWaitSchema>;
+
+/** Why a schedule can't send though its switch is on: the schedule's own, never its thread's. */
+export const ScheduleFaultSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ kind: z.enum(["folder_missing", "thread_gone"]) }),
+);
+export type ScheduleFault = z.infer<typeof ScheduleFaultSchema>;
 
 export const ScheduleSchema = /* @__PURE__ */ lazySchema(() =>
 	ScheduleInputSchema.extend({
@@ -142,12 +161,13 @@ export const ScheduleSchema = /* @__PURE__ */ lazySchema(() =>
 		shape: RecurrenceShapeSchema,
 		enabled: z.boolean(),
 		pausedReason: z.string().nullable(),
+		fault: ScheduleFaultSchema.nullable(),
 		nextRunAt: DateStringSchema.nullable(),
 		lastTick: ScheduleTickSchema.nullable(),
 		/** The run still going, if any; a tick due meanwhile is skipped. */
 		liveRunId: z.string().nullable(),
-		/** Its recent runs whose threads finished unopened (#1101 category 22). */
-		unreadRuns: z.number().int().nonnegative().optional(),
+		/** Its newest thread while that holds the next message: still working, or failed with no answer. */
+		waitsFor: ScheduleWaitSchema.nullable(),
 		revision: z.number().int(),
 		createdAt: DateStringSchema,
 		updatedAt: DateStringSchema,
@@ -155,32 +175,10 @@ export const ScheduleSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type Schedule = z.infer<typeof ScheduleSchema>;
 
-/** Housekeeping PrismaLens runs itself; shown, never edited. */
-export const BuiltInJobSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		id: z.string(),
-		name: z.string(),
-		description: z.string(),
-		cadence: z.string(),
-		lastRunAt: DateStringSchema.nullable(),
-		lastResult: z.string().nullable(),
-		ok: z.boolean().nullable(),
-		nextRunAt: DateStringSchema.nullable(),
-	}),
-);
-export type BuiltInJob = z.infer<typeof BuiltInJobSchema>;
-
 /** Every device reads the same list; `canEdit` is true only on the host (#979, #982). */
 export const ScheduleAccessSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		canEdit: z.boolean(),
-	}),
-);
-
-export const ScheduleListResponseSchema = /* @__PURE__ */ lazySchema(() =>
-	ScheduleAccessSchema.extend({
-		schedules: z.array(ScheduleSchema),
-		builtIns: z.array(BuiltInJobSchema),
 	}),
 );
 
@@ -199,6 +197,13 @@ export const ScheduleDetailQuerySchema = /* @__PURE__ */ lazySchema(() =>
 		id: z.string(),
 		cursor: z.string().optional(),
 		limit: z.coerce.number().int().min(1).max(100).default(30),
+	}),
+);
+
+/** `GET /schedules/{id}/messages`. */
+export const ListScheduleMessagesSchema = /* @__PURE__ */ lazySchema(() =>
+	ScheduleDetailQuerySchema.extend(historyQuery()).refine(dayHasZone, {
+		message: "A day needs its time zone.",
 	}),
 );
 

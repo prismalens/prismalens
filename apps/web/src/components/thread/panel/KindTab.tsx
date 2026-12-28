@@ -5,12 +5,11 @@ import type { ThreadContext } from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Confirm } from "@/components/shared/Confirm";
 import { Hint } from "@/components/shared/Hint";
 import { Empty, Loading } from "@/components/shared/State";
 import { RunInTerminal } from "@/components/terminal/RunInTerminal";
 import { Button } from "@/components/ui/button";
-import { useEditProjectScript } from "@/lib/api/hooks/use-project-scripts";
+import { useRemoveProjectScript } from "@/lib/api/hooks/use-project-scripts";
 import { lazyPart } from "@/lib/lazy";
 import { PanelSection } from "./ThreadSections";
 
@@ -56,7 +55,7 @@ export function KindTab({
 	const { project, scripts } = context;
 	const owner = !!context.machine.isOwner;
 	const [dialog, setDialog] = useState<{ script?: Stored } | null>(null);
-	const [removing, setRemoving] = useState<Stored | null>(null);
+	const removeScript = useRemoveProjectScript(project.id);
 	return (
 		<div className="flex flex-col gap-4" data-testid="kind-tab-project">
 			<PanelSection id="project" title={project.name}>
@@ -119,7 +118,7 @@ export function KindTab({
 											</IconButton>
 											<IconButton
 												label={`Remove ${s.name}`}
-												onClick={() => setRemoving(stored)}
+												onClick={() => removeScript(stored)}
 												testId="script-remove-open"
 											>
 												<Trash2 aria-hidden className="size-3.5" />
@@ -139,37 +138,6 @@ export function KindTab({
 					onClose={() => setDialog(null)}
 				/>
 			)}
-			{removing && (
-				<RemoveScript
-					projectId={project.id}
-					script={removing}
-					onClose={() => setRemoving(null)}
-				/>
-			)}
 		</div>
-	);
-}
-
-/** Confirms a stored script's removal; mounted only while asking. */
-export function RemoveScript({
-	projectId,
-	script,
-	onClose,
-}: {
-	projectId: string;
-	script: Stored;
-	onClose: () => void;
-}) {
-	const edit = useEditProjectScript(projectId);
-	return (
-		<Confirm
-			open
-			onOpenChange={(o) => !o && onClose()}
-			title={`Remove ${script.name}?`}
-			description="The project stops listing it. Nothing else changes."
-			confirmLabel="Remove"
-			onConfirm={() => edit.mutateAsync({ op: "remove", scriptId: script.id })}
-			testId="script-remove"
-		/>
 	);
 }

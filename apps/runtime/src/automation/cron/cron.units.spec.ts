@@ -12,10 +12,10 @@ const NOW = new Date("2026-11-11T12:00:00Z");
 
 describe("cron seams (#1024 surface F)", () => {
 	it("Given four fields, Then the schedule is refused with the five-field message; Given Feb 30, Then it never runs", () => {
-		expect(cronScheduleError("0 9 * *", NOW)).toBe(
+		expect(cronScheduleError("0 9 * *")).toBe(
 			"A cron expression has five fields: minute, hour, day of month, month, day of week.",
 		);
-		expect(cronScheduleError("0 9 30 2 *", NOW)).toBe("This cron expression never runs.");
+		expect(cronScheduleError("0 9 30 2 *")).toBe("This cron expression never runs.");
 	});
 
 	it("Given a thread that is gone, When pl_cron_create runs, Then it is refused as invalid input with next 'Finish without a cron job.'", async () => {
@@ -38,6 +38,8 @@ describe("cron seams (#1024 surface F)", () => {
 				threadId: "t1",
 				name: "once",
 				schedule: "0 9 * * *",
+				recurrence: null,
+				missedPolicy: "run_once",
 				prompt: "Check",
 				recurring: false,
 				nextAt: null,
@@ -55,6 +57,8 @@ describe("cron seams (#1024 surface F)", () => {
 			id: "j1",
 			name: "once",
 			schedule: "0 9 * * *",
+			recurrence: { type: "cron", expr: "0 9 * * *", timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+			missedPolicy: "run_once",
 			prompt: "Check",
 			recurring: false,
 			createdBy: "agent",
@@ -72,8 +76,8 @@ describe("cron seams (#1024 surface F)", () => {
 	it("Given a refused create, When pl_cron_create runs, Then the tool fails with the service's code, message and next", async () => {
 		const create = cronTools({
 			create: vi.fn().mockResolvedValue({
-				error: "This thread already has 3 cron jobs.",
-				code: "limit_reached",
+				error: "A cron expression has five fields.",
+				code: "invalid_input",
 				next: "Delete one with `pl_cron_delete`.",
 			}),
 			list: vi.fn(),
@@ -86,8 +90,8 @@ describe("cron seams (#1024 surface F)", () => {
 		});
 		expect(r).toEqual({
 			failure: {
-				error: "limit_reached",
-				message: "This thread already has 3 cron jobs.",
+				error: "invalid_input",
+				message: "A cron expression has five fields.",
 				next: "Delete one with `pl_cron_delete`.",
 			},
 		});

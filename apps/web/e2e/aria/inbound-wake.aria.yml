@@ -3,4 +3,4 @@
   - listitem:
     - text: /Waiting Wake-up · Waiting for the limit 9:\d+ AM/
     - paragraph: look at the deploy again.
-    - text: /Rate limited · try 2 of 5 at 9:\d+ AM/
+    - text: /Rate limited · try 2 at 9:\d+ AM/

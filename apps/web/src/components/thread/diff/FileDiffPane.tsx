@@ -37,7 +37,7 @@ import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";
 import { diffHunkBlock } from "@/components/thread/diff/file.blocks";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { ToastAction } from "@/components/ui/toast";
+import { ToastAction } from "@/components/ui/toast-action";
 import { copyPath, copyText } from "@/lib/clipboard";
 import { notice } from "@/lib/feedback";
 import { useHost } from "@/lib/host/session";

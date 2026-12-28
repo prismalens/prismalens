@@ -30,9 +30,9 @@ describe("settings search, read from the registry", () => {
 		expect(searchSettings("model")[0]?.name).toBe("New thread");
 	});
 
-	it("needs every word of a multi-word query, and finds Triggers for 'triggers cron'", () => {
+	it("needs every word of a multi-word query, and finds Schedules by its old word in 'triggers cron'", () => {
 		expect(searchSettings("triggers cron").map((r) => r.name)).toEqual([
-			"Triggers",
+			"Schedules",
 		]);
 		expect(searchSettings("triggers nonexistingwordxyz")).toEqual([]);
 	});
@@ -51,7 +51,6 @@ describe("settings search, read from the registry", () => {
 	it("lists every registered setting, the moved sub-agent rows included, and the keys", () => {
 		const anchors = settingRows().map((r) => r.anchor);
 		expect(anchors).toContain("harness-subagents-stop-row");
-		expect(anchors).toContain("agent-threads-pairPerDay-row");
 		expect(anchors).toContain("shortcut-app.search");
 		expect(settingRows().filter((r) => r.tab !== "shortcuts")).toHaveLength(allSettings().length);
 	});

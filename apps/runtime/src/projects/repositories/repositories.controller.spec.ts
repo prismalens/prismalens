@@ -242,36 +242,19 @@ describe("RepositoriesController scripts routes (#1176)", () => {
 		});
 	});
 
-	it("removeScript removes a stored script for owner, and refuses non-owner", async () => {
-		const editScripts = vi.fn().mockResolvedValue([]);
-		const service = { editScripts };
-		const controller = new RepositoriesController(
-			service as never,
-			{} as never,
-		);
-		const routes = controller.repositories();
+	it.each([
+		["removeScript", { id: REPO_ID, scriptId: SCRIPT_ID }, [REPO_ID, SCRIPT_ID], { scripts: [], undo: "u" }, { scripts: [], undo: "u" }],
+		["restoreScript", { id: REPO_ID, undo: "u" }, [REPO_ID, "u"], [], { scripts: [] }],
+	])("%s is the owner's, and refuses a non-owner", async (name, input, args, answered, sent) => {
+		const method = vi.fn().mockResolvedValue(answered);
+		const routes = new RepositoriesController({ [name]: method } as never, {} as never).repositories();
+		const route = routes[name as "removeScript" | "restoreScript"];
 
-		// Non-owner write refused
-		await expect(
-			call(
-				routes.removeScript,
-				{ id: REPO_ID, scriptId: SCRIPT_ID },
-				false,
-			),
-		).rejects.toThrow("Only the owner adds project scripts.");
-		expect(editScripts).not.toHaveBeenCalled();
+		await expect(call(route, input, false)).rejects.toThrow("Only the owner adds project scripts.");
+		expect(method).not.toHaveBeenCalled();
 
-		// Owner succeeds
-		const result = await call(
-			routes.removeScript,
-			{ id: REPO_ID, scriptId: SCRIPT_ID },
-			true,
-		);
-		expect(result).toEqual({ scripts: [] });
-		expect(editScripts).toHaveBeenCalledWith(REPO_ID, {
-			op: "remove",
-			scriptId: SCRIPT_ID,
-		});
+		expect(await call(route, input, true)).toEqual(sent);
+		expect(method.mock.calls).toStrictEqual([args]);
 	});
 });
 
@@ -357,28 +340,6 @@ describe("RepositoriesService editScripts (#1176)", () => {
 		await expect(
 			svc.editScripts("nonexistent", { op: "add", name: "a", command: "b" }),
 		).rejects.toThrow("Repository not found");
-	});
-
-	it("throws BadRequestException when adding to a repository with 50 scripts", async () => {
-		const scripts = Array.from({ length: 50 }, (_, i) => ({
-			id: `id-${i}`,
-			name: `s-${i}`,
-			command: `echo ${i}`,
-		}));
-		const prisma = makePrisma({
-			id: REPO_ID,
-			metadata: JSON.stringify({ scripts }),
-		});
-		const svc = new RepositoriesService(
-			prisma as never,
-			{} as never,
-			{} as never,
-			{} as never,
-		);
-
-		await expect(
-			svc.editScripts(REPO_ID, { op: "add", name: "new", command: "echo new" }),
-		).rejects.toThrow("This project holds 50 scripts already");
 	});
 
 	it("throws NotFoundException when updating or removing an unknown script id", async () => {

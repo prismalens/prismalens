@@ -8,15 +8,10 @@ import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
 import { AskKindSchema, PendingAskSchema } from "./asks.js";
 import { CoerceDateSchema, DateStringSchema } from "./common.js";
-import {
-	MAX_QUOTES_PER_MESSAGE,
-	MessageContextShape,
-	QuoteSchema,
-} from "./composer.js";
-import { CRON_LIMIT_RANGES } from "./cron-values.js";
+import { MessageContextShape, QuoteSchema } from "./composer.js";
 import { GitStateSchema } from "./git-state.js";
-import { FailureModeSchema, NextTrySchema } from "./provider-failure.js";
-import { ThreadRowPrSchema } from "./pull-request.js";
+import { FailureModeSchema } from "./provider-failure.js";
+import { PrToneSchema, ThreadRowPrSchema } from "./pull-request.js";
 import { WorkInSchema } from "./repository.js";
 import { AccessLevelSchema } from "./settings.js";
 import { RetrySendsSchema } from "./thread-line.js";
@@ -27,17 +22,13 @@ import {
 	RunChoiceSchema,
 	ThreadRecordSchema,
 } from "./thread-run.js";
-import {
-	EMPTY_MESSAGE,
-	hasMessage,
-	MESSAGE_TEXT_MAX,
-} from "./thread-run-values.js";
+import { EMPTY_MESSAGE, hasMessage } from "./thread-run-values.js";
 import {
 	SettledBySchema,
 	SettleEndsSchema,
 	ThreadStatusInfoSchema,
 } from "./thread-status.js";
-import { STARTED_BY_VIAS, THREAD_ROOTS_MAX } from "./thread-tree-values.js";
+import { STARTED_BY_VIAS } from "./thread-tree-values.js";
 import { QueryFlagSchema } from "./thread-window.js";
 
 export const ThreadStartSubjectSchema = /* @__PURE__ */ lazySchema(() =>
@@ -47,6 +38,9 @@ export const ThreadStartSubjectSchema = /* @__PURE__ */ lazySchema(() =>
 	]),
 );
 export type ThreadStartSubject = z.infer<typeof ThreadStartSubjectSchema>;
+
+/** Pull requests a project's row can list. */
+export const PROJECT_PULLS_MAX = 20;
 
 /** A project with more repositories than this opens none by itself the first time. */
 export const FIRST_ROOTS_MAX = 8;
@@ -108,7 +102,7 @@ export type ThreadRoots = z.infer<typeof ThreadRootsSchema>;
 export const StartAgainSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string().uuid(),
-		without: z.array(z.string().uuid()).max(THREAD_ROOTS_MAX).optional(),
+		without: z.array(z.string().uuid()).optional(),
 	}),
 );
 
@@ -119,7 +113,7 @@ export const StartThreadSchema = /* @__PURE__ */ lazySchema(() =>
 			subject: ThreadStartSubjectSchema,
 			/** Stable thread UUID for retries of one first send whose response may have been lost. */
 			attemptId: z.string().uuid().optional(),
-			text: z.string().trim().max(MESSAGE_TEXT_MAX),
+			text: z.string().trim(),
 			...RunChoiceSchema.shape,
 			/** Uploaded first with `POST /threads/drafts/{draftKey}/attachments`. */
 			attachments: AttachmentIdsSchema.optional(),
@@ -138,8 +132,6 @@ export const StartThreadSchema = /* @__PURE__ */ lazySchema(() =>
 			roots: z
 				.array(ThreadRootChoiceSchema)
 				.min(1)
-				// Past THREAD_ROOTS_MAX they are named as not opened, so every one may be sent.
-				.max(500)
 				.refine((r) => new Set(r.map((x) => x.memberId)).size === r.length, {
 					message: "Each repository can be picked once.",
 				})
@@ -298,8 +290,6 @@ export const ThreadRowSchema = /* @__PURE__ */ lazySchema(() =>
 				mode: FailureModeSchema.optional(),
 				/** When PrismaLens tries again; absent when it will not by itself. */
 				nextAttemptAt: DateStringSchema.optional(),
-				/** With no known reset, `nextAttemptAt` is this try: "next try 08:37 (try 2 of 7)". */
-				nextTry: NextTrySchema.optional(),
 			})
 			.nullable()
 			.optional(),
@@ -477,9 +467,9 @@ export const ForkThreadSchema = /* @__PURE__ */ lazySchema(() =>
 			id: z.string().uuid(),
 			// An older server must reject recovery rather than silently creating a plain fork.
 			mode: z.enum(["fork", "side", "retry"]),
-			text: z.string().trim().max(MESSAGE_TEXT_MAX),
+			text: z.string().trim(),
 			/** Fork from a response: the response it starts from, as a quote (#1101 sheet §2). */
-			quotes: z.array(QuoteSchema).max(MAX_QUOTES_PER_MESSAGE).optional(),
+			quotes: z.array(QuoteSchema).optional(),
 			/** The composer's agent, model and effort picks (#1166); absent fields keep the parent's. */
 			acceptRating: RunChoiceSchema.shape.acceptRating,
 			harness: RunChoiceSchema.shape.harness,
@@ -488,10 +478,10 @@ export const ForkThreadSchema = /* @__PURE__ */ lazySchema(() =>
 			fast: RunChoiceSchema.shape.fast,
 			accessLevel: RunChoiceSchema.shape.accessLevel,
 		})
-		.refine(
-			(v) => v.mode === "retry" || (v.text.length > 0 && v.text.length <= 4000),
-			{ path: ["text"], message: "Enter a message of up to 4000 characters." },
-		),
+		.refine((v) => v.mode === "retry" || v.text.length > 0, {
+			path: ["text"],
+			message: "Enter a message.",
+		}),
 );
 export const ForkThreadResponseSchema = /* @__PURE__ */ lazySchema(
 	() => StartThreadResponseSchema,
@@ -539,13 +529,13 @@ export const ThreadAsksSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type ThreadAsks = z.infer<typeof ThreadAsksSchema>;
 
-/** A thread title: one line of plain text (#1020). */
+/** How long a title PrismaLens derives may be; a typed one is stored whole (#1020). */
 export const THREAD_TITLE_MAX = 80;
 
 export const RenameThreadSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string().uuid(),
-		title: z.string().trim().min(1).max(THREAD_TITLE_MAX),
+		title: z.string().trim().min(1),
 	}),
 );
 
@@ -555,27 +545,10 @@ export const ThreadSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 		settleAfterDays: z.number().int().min(1).max(90),
 		/** Where a new local repo's threads start working; absent is a new worktree (#1024). */
 		newThreadsWorkIn: WorkInSchema.optional(),
-		/** A thread's cron limits (#1334 L10); an absent one is `CRON_LIMIT_DEFAULTS`. */
+		/** A thread's cron settings (#1334 L10); an absent one is `CRON_DEFAULTS`. */
 		cron: z
 			.object({
-				jobs: z
-					.number()
-					.int()
-					.min(CRON_LIMIT_RANGES.jobs.min)
-					.max(CRON_LIMIT_RANGES.jobs.max)
-					.optional(),
-				minGapMinutes: z
-					.number()
-					.int()
-					.min(CRON_LIMIT_RANGES.minGapMinutes.min)
-					.max(CRON_LIMIT_RANGES.minGapMinutes.max)
-					.optional(),
-				expiresDays: z
-					.number()
-					.int()
-					.min(CRON_LIMIT_RANGES.expiresDays.min)
-					.max(CRON_LIMIT_RANGES.expiresDays.max)
-					.optional(),
+				expiresDays: z.number().int().min(1).optional(),
 			})
 			.optional(),
 	}),
@@ -596,3 +569,31 @@ export const UploadThreadAttachmentSchema = /* @__PURE__ */ lazySchema(() =>
 		file: z.file(),
 	}),
 );
+
+/** One project's threads at a glance; the sidebar's own counts for the same threads. */
+export const ProjectActivitySchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		repositoryId: z.string(),
+		lastUsedAt: DateStringSchema,
+		/** Threads that need the person. */
+		waits: z.number().int(),
+		works: z.number().int(),
+		/** Its open pull requests, the one that needs most first. */
+		pulls: z
+			.array(
+				z.object({
+					url: z.string(),
+					number: z.number().int(),
+					title: z.string().nullable(),
+					tone: PrToneSchema,
+				}),
+			)
+			.max(PROJECT_PULLS_MAX),
+		pullCount: z.number().int(),
+	}),
+);
+export type ProjectActivity = z.infer<typeof ProjectActivitySchema>;
+export const ProjectActivitiesSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ projects: z.array(ProjectActivitySchema) }),
+);
+export type ProjectActivities = z.infer<typeof ProjectActivitiesSchema>;

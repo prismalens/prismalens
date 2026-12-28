@@ -38,7 +38,7 @@ export function ScriptRunNode({ event }: TranscriptNodeProps) {
 			</div>
 			{open && e.output.trim() ? (
 				<div className="mt-1.5">
-					<OutputView text={e.output} />
+					<OutputView text={e.output} failed={e.status !== "ok"} />
 				</div>
 			) : null}
 		</div>

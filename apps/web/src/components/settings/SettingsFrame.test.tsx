@@ -86,7 +86,7 @@ describe("the Settings page list", () => {
 					"Devices",
 				],
 			],
-			["Agents and limits", ["Agents", "Models", "Permissions", "Limits"]],
+			["Agents and limits", ["Agents", "Models", "Permissions"]],
 			[
 				"Projects and Git",
 				[
@@ -94,7 +94,7 @@ describe("the Settings page list", () => {
 					"Runs",
 					"Pull requests",
 					"Git hosts",
-					"Triggers",
+					"Schedules",
 					"Browser",
 				],
 			],

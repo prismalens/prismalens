@@ -42,7 +42,6 @@ import {
 	sendQuote,
 	sendReference,
 } from "./composer/quote";
-import { useShownTabs } from "./panel/open-tab";
 import type { ThreadPanelProps } from "./panel/ThreadPanel";
 import { useDetailsCard } from "./panel/use-details-card";
 import { ThreadPage } from "./ThreadPage";
@@ -475,6 +474,13 @@ vi.mock("@/components/schedules/schedule-templates", () => ({
 	AddScheduleFromThread: () => null,
 }));
 
+vi.mock("./diff/DiffSurface", () => ({
+	DiffSurface: () => null,
+	preloadDiffParts: async () => {},
+}));
+vi.mock("@/components/shared/use-folder-opener", () => ({
+	useFolderOpener: () => undefined,
+}));
 vi.mock("./SubagentPane", () => ({
 	SubagentPane: () => <div data-testid="subagent-pane" />,
 }));
@@ -1691,22 +1697,14 @@ it("Open a tab opens a closed panel", async () => {
 	expect(q("panel-shell")?.dataset.open).toBe("true");
 });
 
-it("a row elsewhere on the page reads the tab the panel shows, and not one opened behind it", async () => {
-	const shown = { current: [] as unknown };
-	const Reader = () => {
-		shown.current = useShownTabs("inv-1");
-		return null;
-	};
-	const reader = document.createElement("div");
-	const second = createRoot(reader);
-	await act(async () => second.render(<Reader />));
+it("the panel shows the tab its address names, and not one opened behind it", async () => {
+	const shown = () => q("thread-panel")?.dataset.tab;
 	panelState.search = { panel: "pull-requests", section: "pull-requests:gone" };
 	await render();
-	expect(shown.current).toEqual([{ type: "pull-request", key: "gone" }]);
+	expect(shown()).toBe("pull-request");
 	panelState.search = { panel: "sub-agents", split: "pull-requests" };
 	await render();
-	expect(shown.current).toEqual([{ type: "sub-agents" }]);
-	await act(async () => second.unmount());
+	expect(shown()).toBe("sub-agents");
 });
 
 it("Show browser while a sub-agent's view fills the panel replaces that view", async () => {

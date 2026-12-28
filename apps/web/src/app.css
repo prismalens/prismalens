@@ -75,6 +75,11 @@
     backdrop-filter: blur(var(--glass-blur)) saturate(1.3);
   }
 }
+/* A project's sign: one lightness and a low chroma, so eight hues stand beside each other and none reads as a state. */
+@utility sign-tone {
+  background-color: oklch(0.5 0.085 var(--sign-h));
+  color: oklch(0.985 0.01 var(--sign-h));
+}
 /* A settings pool, a lane, the facts rail: one step above the canvas. */
 @utility pool {
   background-color: var(--surface-1);

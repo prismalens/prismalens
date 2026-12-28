@@ -161,7 +161,7 @@ export function useThreadCtx(
 	// Each dialog keeps the thread that opened it: the header's thread can change under it.
 	const [renaming, setRenaming] = useState<MenuThread | null>(null);
 	const [scheduling, setScheduling] = useState<{
-		title: string | null;
+		id: string;
 		repositoryId: string | null;
 		from?: ScheduleFrom;
 	} | null>(null);
@@ -199,7 +199,7 @@ export function useThreadCtx(
 		// Archived for good: the page's kept row must not bring it back into the list.
 		if (on)
 			void sent.then(
-				() => openRow.left(thread.id),
+				() => openRow.left(host, thread.id),
 				() => {},
 			);
 		const said = on
@@ -312,7 +312,7 @@ export function useThreadCtx(
 		}),
 		schedule: done(() =>
 			setScheduling({
-				title: thread.title ?? null,
+				id: thread.id,
 				repositoryId: thread.repositoryId ?? null,
 				from: scheduleFrom,
 			}),
@@ -348,7 +348,7 @@ export function useThreadCtx(
 			)}
 			{scheduling && (
 				<AddSchedule
-					title={scheduling.title}
+					threadId={scheduling.id}
 					subject={
 						scheduling.from?.subject ??
 						(scheduling.repositoryId
@@ -499,7 +499,6 @@ function RenameDialog({
 			<Input
 				aria-label="Thread name"
 				value={value}
-				maxLength={80}
 				onChange={(e) => setValue(e.target.value)}
 			/>
 		</FormDialog>

@@ -31,7 +31,7 @@ test.describe("#523 — the settings frame", () => {
 		for (const [tab, label] of [
 			["general", "General"],
 			["projects", "Projects"],
-			["triggers", "Triggers"],
+			["triggers", "Schedules"],
 			["agent", "Agents"],
 			["models", "Models"],
 			["appearance", "Appearance"],
@@ -86,9 +86,13 @@ test.describe("#523 — the settings frame", () => {
 			"page",
 		);
 		await expect(page.getByTestId("projects-page")).toBeVisible();
+		// The list names a project by its last part unless another ends the same.
 		await expect(
-			page.getByTestId("project-row").filter({ hasText: project.fullName }),
-		).toBeVisible();
+			page
+				.getByTestId("project-row")
+				.filter({ has: page.locator(`a[href="/projects/${project.id}"]`) })
+				.getByTestId("project-row-open"),
+		).toContainText(project.fullName.split("/").pop() ?? "");
 	});
 
 	test("the New thread model picker keeps 8px clear of both viewport sides", async ({
@@ -179,7 +183,6 @@ test.describe("#523 — the settings frame", () => {
 		await expect(
 			list.getByTestId("settings-section-permissions"),
 		).toBeVisible();
-		await expect(list.getByTestId("settings-section-organizer")).toBeVisible();
 		await expect(list.getByTestId("settings-section-runs")).toBeVisible();
 		await expect(list.getByTestId("settings-section-devices")).toBeVisible();
 		await expect(list.getByTestId("settings-section-telemetry")).toBeVisible();

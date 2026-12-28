@@ -45,7 +45,7 @@ function themeStyle(): string {
 }
 
 /** Null while the page cannot be drawn. */
-export function drawable(html: string): StaticPage | null {
+function drawable(html: string): StaticPage | null {
 	if (!html.trim() || !fitsArtifactHtml(html)) return null;
 	return staticPage(html);
 }
@@ -57,7 +57,7 @@ const ICON_BUTTON =
 	"flex size-7 shrink-0 items-center justify-center rounded-control text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1";
 
 /** `sandbox=""` around a cleaned page: no scripts, no same-origin, no links, nothing fetched. */
-export function PageFrame({
+function PageFrame({
 	title,
 	page,
 	className,
@@ -89,6 +89,14 @@ export function PageFrame({
 				</p>
 			)}
 		</>
+	);
+}
+
+/** A step's page: the same frame, cleaned from its own HTML. */
+export function DrawnPage({ html, title }: { html: string; title: string }) {
+	const page = useMemo(() => drawable(html), [html]);
+	return (
+		<PageFrame title={title} page={page} className="h-72" testId="step-page" />
 	);
 }
 

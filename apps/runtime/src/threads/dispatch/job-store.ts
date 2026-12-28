@@ -249,7 +249,8 @@ export class PrismaJobStore implements JobStore {
 		// candidate list costs a wasted UPDATE, never a double-claim.
 		// Paged, so a long queue of one capped agent never hides the jobs behind it.
 		const candidates: Record<string, unknown>[] = [];
-		const page = limit + CLAIM_PAGE;
+		// `limit` is Infinity with no cap set, which no read takes.
+		const page = Math.min(limit, CLAIM_PAGE * 10) + CLAIM_PAGE;
 		for (let skip = 0; candidates.length < limit; skip += page) {
 			const rows = await this.jobs.findMany({
 				where: { status: "pending", runAt: { lte: now } },

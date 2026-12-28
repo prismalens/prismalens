@@ -24,6 +24,7 @@ import { ProjectScriptsSchema } from "../schemas/thread-context.js";
  * Repository route contracts
  */
 import { HOST_BROWSER_ONLY, oc } from "./access.js";
+import { RESTORE_ERRORS, RestoreRemovedSchema } from "./restore.js";
 
 const OPERATE = {
 	access: "operate",
@@ -271,5 +272,21 @@ export const repositoriesContract = {
 		})
 		.meta(SCRIPTS_OWNER)
 		.input(RemoveProjectScriptSchema)
-		.output(ProjectScriptsSchema),
+		.output(ProjectScriptsSchema.extend({ undo: z.string().uuid() })),
+
+	/**
+	 * Put a removed script back under its id, in its place, owner only
+	 * POST /repositories/:id/scripts/restore
+	 */
+	restoreScript: oc
+		.route({
+			method: "POST",
+			path: "/repositories/{id}/scripts/restore",
+			summary: "Put a removed script back",
+			tags: ["repositories"],
+		})
+		.meta(SCRIPTS_OWNER)
+		.input(IdParamSchema.merge(RestoreRemovedSchema))
+		.output(ProjectScriptsSchema)
+		.errors(RESTORE_ERRORS),
 };

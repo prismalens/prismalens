@@ -21,7 +21,6 @@ import { WakesService } from "../../automation/wakes/wakes.service.js";
 import { InboxService } from "../../automation/wakes/inbox.service.js";
 import { ThreadRunsService } from "../runs/thread-runs.service.js";
 import { interruptedTurn } from "../../automation/wakes/session.js";
-import { isQuiet } from "./filter.js";
 import { endSubscriptions } from "./ends.js";
 import { pauseForStop } from "../../automation/wakes/stop-pause.js";
 import { PR_SUB_PROMISE, PrSubscriptionsService } from "./pr-subscriptions.service.js";
@@ -697,98 +696,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		expect(payload.units).toBe(1);
 	});
 
-	it("ping-pong cap counts only bot/agent-posted bundles and resets on human comment", async () => {
-		const prisma = await pl.prisma();
-		const threadId = await createThread(prisma, "ping pong", "running");
-		const pr = await createPr(prisma, threadId, 107);
-		const service = pl["app"]!.get(PrSubscriptionsService);
-		const threadRuns = pl["app"]!.get(ThreadRunsService);
-
-		const sub = await prisma.prSubscription.create({
-			data: {
-				threadId: threadId,
-				prId: pr.id,
-				url: pr.url,
-				createdBy: "agent",
-				spec: JSON.stringify(defaultSpec("agent")),
-				state: "active",
-				quietDeliveries: 4,
-			},
-		});
-
-		// 1. Human comment arrives -> resets quiet count to 0
-		await prisma.prDelivery.create({
-			data: {
-				threadId: threadId,
-				url: pr.url,
-				dedupeKey: "c:107-human",
-				kind: "comment",
-				payload: JSON.stringify({ body: "human review", quiet: false }),
-				occurredAt: new Date(),
-				state: "queued",
-				members: { create: [{ subscriptionId: sub.id }] },
-			},
-		});
-		await service.bundle(threadId);
-		const wakeHuman = await prisma.threadWake.findFirstOrThrow({
-			where: { threadId: threadId },
-			orderBy: { createdAt: "desc" },
-		});
-		await threadRuns.appendEvents(threadId, [
-			{
-				kind: "message_received",
-				runId: threadId,
-				branchId: "main",
-				path: [],
-				seq: 1,
-				ts: new Date().toISOString(),
-				messageIds: [wakeHuman.id],
-			} as CanonicalEvent,
-		]);
-
-		const resetSub = await prisma.prSubscription.findUnique({ where: { id: sub.id } });
-		expect(resetSub?.quietDeliveries).toBe(0);
-
-		// 2. 5 consecutive quiet deliveries end the subscription with comment_cap
-		await prisma.prSubscription.update({
-			where: { id: sub.id },
-			data: { quietDeliveries: 4 },
-		});
-		await prisma.prDelivery.create({
-			data: {
-				threadId: threadId,
-				url: pr.url,
-				dedupeKey: "c:107-bot",
-				kind: "comment",
-				payload: JSON.stringify({ body: "bot review", quiet: true }),
-				occurredAt: new Date(),
-				state: "queued",
-				members: { create: [{ subscriptionId: sub.id }] },
-			},
-		});
-		await service.bundle(threadId);
-		const wakeBot = await prisma.threadWake.findFirstOrThrow({
-			where: { threadId: threadId },
-			orderBy: { createdAt: "desc" },
-		});
-		await threadRuns.appendEvents(threadId, [
-			{
-				kind: "message_received",
-				runId: threadId,
-				branchId: "main",
-				path: [],
-				seq: 2,
-				ts: new Date().toISOString(),
-				messageIds: [wakeBot.id],
-			} as CanonicalEvent,
-		]);
-
-		const endedSub = await prisma.prSubscription.findUnique({ where: { id: sub.id } });
-		expect(endedSub?.state).toBe("ended");
-		expect(endedSub?.endReason).toBe("comment_cap");
-	});
-
-	it("resend backoff: 2/10/30 min then parked on 4th failed send", async () => {
+	it("resend backoff: 2/10/30 min, then every 30 min and never parked", async () => {
 		const prisma = await pl.prisma();
 		const threadId = await createThread(prisma, "backoff parking", "completed");
 		const pr = await createPr(prisma, threadId, 108);
@@ -848,15 +756,17 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		expect(del.resends).toBe(3);
 		expect(del.retryAt?.getTime()).toBe(now.getTime() + 30 * 60_000);
 
-		// resends 3 -> 4 (parked)
-		await prisma.prDelivery.update({
-			where: { id: del.id },
-			data: { state: "bundled" },
-		});
-		await service.reconcile(threadId, now);
-		del = await prisma.prDelivery.findUniqueOrThrow({ where: { id: del.id } });
-		expect(del.state).toBe("parked");
-		expect(del.parkedAt).not.toBeNull();
+		// resends 3 -> 4 and 4 -> 5 (+30 min each)
+		for (const resends of [4, 5]) {
+			await prisma.prDelivery.update({
+				where: { id: del.id },
+				data: { state: "bundled" },
+			});
+			await service.reconcile(threadId, now);
+			del = await prisma.prDelivery.findUniqueOrThrow({ where: { id: del.id } });
+			expect([del.state, del.resends, del.parkedAt]).toEqual(["queued", resends, null]);
+			expect(del.retryAt?.getTime()).toBe(now.getTime() + 30 * 60_000);
+		}
 	});
 
 	it("Retry and a person's message release all parked deliveries with resends 0 and same ids", async () => {
@@ -1069,43 +979,6 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		const b2 = await prisma.prDelivery.findUnique({ where: { id: d2.id } });
 		expect(b1?.state).toBe("bundled");
 		expect(b2?.state).toBe("bundled");
-	});
-
-	it("quiet classification: bot yes, marker by NONE no, marker by COLLABORATOR yes, ledger account yes, gitlab without ledger no", () => {
-		// bot -> quiet
-		expect(isQuiet({ bot: true }, new Set())).toBe(true);
-
-		// marker by NONE -> not quiet
-		expect(
-			isQuiet(
-				{ agentPosted: true, association: "NONE" },
-				new Set(),
-			),
-		).toBe(false);
-
-		// marker by COLLABORATOR -> quiet
-		expect(
-			isQuiet(
-				{ agentPosted: true, association: "COLLABORATOR" },
-				new Set(),
-			),
-		).toBe(true);
-
-		// marker by ledger account -> quiet
-		expect(
-			isQuiet(
-				{ agentPosted: true, association: "NONE", author: "ci-bot" },
-				new Set(["ci-bot"]),
-			),
-		).toBe(true);
-
-		// marker on GitLab without ledger -> not quiet
-		expect(
-			isQuiet(
-				{ agentPosted: true, author: "gitlab-user" },
-				new Set(),
-			),
-		).toBe(false);
 	});
 
 	it("seenAs logic: lost after undelivered line, queued after message_queued, following carriers", () => {
@@ -1672,50 +1545,66 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		expect(await prisma.prDelivery.count({ where: { threadId: threadId } })).toBe(0);
 	});
 
-	it("D12 refusals: no lockout after comment_cap, lockout after loop_guard", async () => {
+	it("takes an agent's subscription again right after it ended, whatever ended it", async () => {
 		const prisma = await pl.prisma();
-		const threadId = await createThread(prisma, "lockout rules");
+		const threadId = await createThread(prisma, "subscribe again");
 		const pr = await createPr(prisma, threadId, 116);
 		const service = pl["app"]!.get(PrSubscriptionsService);
 
-		// 1. comment_cap allows immediate subscription
-		await prisma.prSubscription.create({
-			data: {
-				threadId: threadId,
-				prId: pr.id,
-				url: pr.url,
-				createdBy: "agent",
-				spec: JSON.stringify(defaultSpec("agent")),
-				state: "ended",
-				endReason: "comment_cap",
-				endedAt: new Date(),
-			},
-		});
-		const res1 = await service.subscribe(threadId, { pr: pr.url });
-		expect("value" in res1).toBe(true);
+		for (const endReason of ["comment_cap", "loop_guard", "cancelled_by_user"]) {
+			await prisma.prSubscription.deleteMany({ where: { threadId } });
+			await prisma.prSubscription.create({
+				data: {
+					threadId,
+					prId: pr.id,
+					url: pr.url,
+					createdBy: "agent",
+					spec: JSON.stringify(defaultSpec("agent")),
+					state: "ended",
+					endReason,
+					endedAt: new Date(),
+				},
+			});
 
-		// 2. loop_guard causes limit_reached lockout
-		await prisma.prSubscription.deleteMany({
-			where: { threadId: threadId },
-		});
-		await prisma.prSubscription.create({
+			const res = await service.subscribe(threadId, { pr: pr.url });
+
+			expect(Object.keys(res)).toEqual(["value"]);
+		}
+	});
+
+	it("takes an eleventh PR subscription in one thread", async () => {
+		const prisma = await pl.prisma();
+		const threadId = await createThread(prisma, "eleven subscriptions");
+		const service = pl["app"]!.get(PrSubscriptionsService);
+		for (let n = 1; n <= 11; n++) {
+			const pr = await createPr(prisma, threadId, 300 + n);
+			expect(Object.keys(await service.subscribe(threadId, { pr: pr.url }))).toEqual(["value"]);
+		}
+
+		expect(await prisma.prSubscription.count({ where: { threadId, state: { not: "ended" } } })).toBe(11);
+	});
+
+	it("keeps a subscription on a thread quiet for 90 days", async () => {
+		const prisma = await pl.prisma();
+		const then = new Date(Date.now() - 90 * 24 * 60 * 60_000);
+		const threadId = await createThread(prisma, "long quiet", "completed", { lastActivityAt: then });
+		const pr = await createPr(prisma, threadId, 320);
+		const sub = await prisma.prSubscription.create({
 			data: {
-				threadId: threadId,
+				threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
 				spec: JSON.stringify(defaultSpec("agent")),
-				state: "ended",
-				endReason: "loop_guard",
-				endedAt: new Date(),
+				state: "active",
+				since: then,
 			},
 		});
-		const res2 = await service.subscribe(threadId, { pr: pr.url });
-		expect("error" in res2).toBe(true);
-		if ("error" in res2) {
-			expect(res2.error).toBe("limit_reached");
-			expect(res2.message).toContain("failing on 3 pushes");
-		}
+
+		await pl["app"]!.get(PrSubscriptionsService).tick(new Date());
+
+		const after = await prisma.prSubscription.findUniqueOrThrow({ where: { id: sub.id } });
+		expect([after.state, after.endReason]).toEqual(["active", null]);
 	});
 
 	it("interruptedTurn returns last delivered message ids", () => {

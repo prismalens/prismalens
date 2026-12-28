@@ -11,6 +11,8 @@ const cron = (paused: CronPause | null): ScheduledItem => ({
 		id: "job-1",
 		name: "memory",
 		schedule: "0 * * * *",
+		recurrence: { type: "cron", expr: "0 * * * *", timezone: "UTC" },
+		missedPolicy: "run_once",
 		prompt: "Check memory",
 		recurring: true,
 		createdBy: "user",
@@ -77,5 +79,13 @@ describe("stoppedLine", () => {
 		],
 	])("is null when %s", (_when, items) => {
 		expect(stoppedLine(items)).toBeNull();
+	});
+});
+
+describe("several wakes of one agent", () => {
+	it("counts each of three paused wakes", () => {
+		expect(stoppedLine([wake(true), wake(true), wake(true)])).toBe(
+			"3 wakes paused",
+		);
 	});
 });

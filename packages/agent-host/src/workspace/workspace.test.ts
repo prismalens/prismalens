@@ -31,6 +31,7 @@ import {
 	runHook,
 	sweepWorkspaces,
 	type WorkspaceOwner,
+	type RemovalRecord,
 	type WorkspacePolicy,
 } from "./index.js";
 import { runHooks } from "./hooks.js";
@@ -456,6 +457,87 @@ describe("releaseWorkspace retention", () => {
 		expect(rec).toMatchObject({ removed: true, reason: "unchanged" });
 		expect(rec?.teardown?.status).toBe("capped");
 	}, 60_000);
+});
+
+const alive = (pid: number) => {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
+};
+
+describe("a script with no time limit", () => {
+	const script = (name: string, code: string) => {
+		const file = join(root, `${name}.cjs`);
+		writeFileSync(file, code);
+		return `"${process.execPath}" "${file}"`;
+	};
+
+	it("lets a silent setup run for as long as it takes", async () => {
+		const go = join(root, "go");
+		const setup = script(
+			"quiet",
+			`console.log('up'); setInterval(() => { if (require('node:fs').existsSync(${JSON.stringify(go)})) process.exit(0); }, 50);`,
+		);
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		try {
+			const made = await createWorkspace({
+				...owner,
+				id: "quiet",
+				policy: { ...POLICY, setup: both(setup) },
+				source: { kind: "local", repo, commit },
+				onOutput: () => {
+					void vi.advanceTimersByTimeAsync(60 * 60_000).then(() => writeFileSync(go, ""));
+				},
+			});
+			expect(made.setup?.results.map((r) => r.status)).toEqual(["ok"]);
+		} finally {
+			vi.useRealTimers();
+		}
+	}, 60_000);
+
+	it("a hung teardown holds only its own workspace: the sweep answers, the next one does not run it again, and a quit ends it", async () => {
+		const pidFile = join(root, "down.pid");
+		const hung: WorkspacePolicy = {
+			...POLICY,
+			teardown: both(
+				script("down", `require('node:fs').appendFileSync(${JSON.stringify(pidFile)}, process.pid + ' '); setInterval(() => {}, 1000);`),
+			),
+		};
+		await create("h1");
+		await create("h2");
+		const quit = new AbortController();
+		const late: { dir: string; done: Promise<RemovalRecord> }[] = [];
+		const sweep = async () => {
+			const records = await sweepWorkspaces({
+				...owner,
+				policy: (_project, id) => (id === "h1" ? hung : POLICY),
+				isLive: () => false,
+				signal: quit.signal,
+				onLate: (dir, done) => late.push({ dir, done }),
+			});
+			return records.map((r) => [r.id, r.removed, r.reason]);
+		};
+		const dir = join(owner.parentDir, "pl-h1");
+
+		expect(await sweep()).toEqual([
+			["h1", false, "superseded"],
+			["h2", true, "unchanged"],
+		]);
+		expect(await sweep()).toEqual([["h1", false, "superseded"]]);
+		expect(late.map((l) => l.dir)).toEqual([dir]);
+		await vi.waitFor(() => expect(existsSync(pidFile)).toBe(true), { timeout: 30_000 });
+		const pids = readFileSync(pidFile, "utf8").trim().split(" ").map(Number);
+		expect(pids).toHaveLength(1);
+
+		quit.abort(new Error("quitting"));
+
+		await expect(late[0]?.done).rejects.toThrow("quitting");
+		await vi.waitFor(() => expect(pids.map(alive)).toEqual([false]), { timeout: 30_000 });
+		expect(existsSync(dir)).toBe(true);
+	}, 90_000);
 });
 
 describe("removal record branch", () => {

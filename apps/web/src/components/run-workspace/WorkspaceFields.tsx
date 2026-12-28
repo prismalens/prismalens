@@ -44,7 +44,7 @@ const SUBMODULES = {
 	recursive: "Recursive",
 } as const;
 /** What the server puts first when no prefix is set. */
-const DEFAULT_PREFIX = "pl";
+export const DEFAULT_PREFIX = "pl";
 const BRANCH = {
 	detached: "Detached",
 	named: "Named for its thread",
@@ -260,7 +260,6 @@ export function FieldEditor({
 							aria-label="Days to keep"
 							type="number"
 							min={1}
-							max={365}
 							value={r.days}
 							onChange={(e) =>
 								onChange("retention", {

@@ -16,14 +16,11 @@ export interface ChipContextValue {
 	files: ReadonlyMap<string, ChipFile>;
 	/** A folded paste back into the box as text, in the chip's place. */
 	pasteAsText: (key: string) => void;
-	/** Why expanding would not fit the draft's cap. */
-	pasteRefusal: (pasted: string) => string | null;
 }
 
 export const ChipContext = createContext<ChipContextValue>({
 	files: new Map(),
 	pasteAsText: () => {},
-	pasteRefusal: () => null,
 });
 
 /** Enter on a selected chip opens its detail (#1101 category 7 row 14). */
