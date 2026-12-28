@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { randomUUID } from "node:crypto";
 import {
 	closeSync,
 	lstatSync,
@@ -8,20 +9,46 @@ import {
 	mkdtempSync,
 	openSync,
 	readdirSync,
+	readFileSync,
 	renameSync,
+	rmdirSync,
 	rmSync,
+	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { tryLock } from "fs-native-extensions";
 import { onExit } from "signal-exit";
 
 const PREFIX = "prismalens-test-";
-// Only a root with this file beside it is ever reaped.
+const MARKER = ".prismalens-run-root";
 const LOCK = /^prismalens-test-[A-Za-z0-9]{6}\.lock$/;
 const held = new Set();
 const remove = (path) =>
 	rmSync(path, { recursive: true, force: true, maxRetries: 10 });
+
+// A root is reaped only when its lock file and its marker hold the same stamp naming it.
+const stampOf = (name, token) => `prismalens-run-root:${name}:${token}\n`;
+const isStampOf = (text, name) =>
+	text === stampOf(name, text.slice(stampOf(name, "").length - 1, -1)) &&
+	/:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\n$/.test(text);
+
+/** lstat of a path this user owns, or undefined when nothing is there. */
+function owned(path) {
+	const stat = lstatSync(path, { throwIfNoEntry: false });
+	if (stat && process.getuid && stat.uid !== process.getuid())
+		throw new Error(`${path} belongs to another user`);
+	return stat;
+}
+
+// The marker goes last, so a removal that fails part way can still be reaped later.
+function removeRoot(root) {
+	// Never list through a link: only the link itself goes.
+	if (lstatSync(root, { throwIfNoEntry: false })?.isDirectory())
+		for (const name of readdirSync(root))
+			if (name !== MARKER) remove(join(root, name));
+	remove(root);
+}
 
 /**
  * A run root as Vitest, the script tests and Playwright share it: `env` points the OS temp inside
@@ -31,11 +58,23 @@ export function createRunRoot() {
 	reapRunRoots();
 	const root = mkdtempSync(join(tmpdir(), PREFIX));
 	const temp = join(root, "tmp");
-	mkdirSync(temp);
-	// Locked under another name first, so a reaper never sees the lock file unheld.
-	const fd = openSync(`${root}.new`, "wx+");
-	tryLock(fd, { shared: true });
-	renameSync(`${root}.new`, `${root}.lock`);
+	const stamp = stampOf(basename(root), randomUUID());
+	let fd;
+	try {
+		mkdirSync(temp);
+		writeFileSync(join(root, MARKER), stamp, { flag: "wx" });
+		// Locked under another name first, so a reaper never sees the lock file unheld.
+		fd = openSync(`${root}.new`, "wx+");
+		writeFileSync(fd, stamp);
+		if (!tryLock(fd, { shared: true }))
+			throw new Error(`could not lock ${root}`);
+		renameSync(`${root}.new`, `${root}.lock`);
+	} catch (error) {
+		if (fd !== undefined) closeSync(fd);
+		rmSync(`${root}.new`, { force: true });
+		remove(root);
+		throw error;
+	}
 	let removed = false;
 	return {
 		root,
@@ -48,7 +87,7 @@ export function createRunRoot() {
 		/** Throws when something in the root is still held. */
 		remove: () => {
 			if (removed) return;
-			remove(root);
+			removeRoot(root);
 			removed = true;
 			closeSync(fd);
 			rmSync(`${root}.lock`, { force: true });
@@ -69,8 +108,13 @@ export function holdRunRoot(root) {
 		if (error.code === "ENOENT") return;
 		throw error;
 	}
-	if (!tryLock(fd, { shared: true }))
-		throw new Error(`${root} is being removed by another run`);
+	let locked = false;
+	try {
+		locked = tryLock(fd, { shared: true });
+	} finally {
+		if (!locked) closeSync(fd);
+	}
+	if (!locked) throw new Error(`${root} is being removed by another run`);
 	held.add(root);
 }
 
@@ -81,10 +125,25 @@ export function reapRunRoots(dir = tmpdir()) {
 		const lock = join(dir, name);
 		let fd;
 		try {
-			if (!lstatSync(lock).isFile()) continue;
+			if (!owned(lock)?.isFile()) continue;
 			fd = openSync(lock, "r+");
 			if (!tryLock(fd)) continue;
-			remove(lock.slice(0, -".lock".length));
+			const stamp = readFileSync(fd, "utf8");
+			const id = name.slice(0, -".lock".length);
+			if (!isStampOf(stamp, id)) continue;
+			const root = join(dir, id);
+			const stat = owned(root);
+			if (stat) {
+				if (!stat.isDirectory()) continue;
+				// An empty folder has nothing to lose, marker or not.
+				if (readdirSync(root).length === 0) rmdirSync(root);
+				else {
+					const marker = join(root, MARKER);
+					if (!owned(marker)?.isFile()) continue;
+					if (readFileSync(marker, "utf8") !== stamp) continue;
+					removeRoot(root);
+				}
+			}
 			rmSync(lock, { force: true });
 		} catch {
 			// Gone already, another user's, or still held open: the lock stays for a later run.
