@@ -83,6 +83,27 @@ describe("Logger output", { timeout: FILE_WAIT_MS + 10_000 }, () => {
 		});
 	});
 
+	it("goes on without its log file when it can't be written, and says so once", async () => {
+		mkdirSync(logFile(), { recursive: true });
+		process.env.PRISMALENS_LOG_CONSOLE = "verbose";
+		const said = () => stderr.split("\n").filter((line) => line.startsWith("WARN: PrismaLens can't write its log to "));
+		const logger = new Logger("LostFile");
+		logger.info("first");
+		await vi.waitFor(() => expect(said()).toHaveLength(1), { timeout: FILE_WAIT_MS });
+		logger.info("second");
+		logger.info("third");
+		// The transport reports a record it can't take on the next turn of the event loop.
+		await new Promise((done) => setTimeout(done, 50));
+
+		expect(said()).toHaveLength(1);
+		expect(said()[0]).toContain(join(testDir, "logs"));
+		expect(stdout.split("\n").filter(Boolean)).toEqual([
+			'INFO: first {"context":"LostFile"}',
+			'INFO: second {"context":"LostFile"}',
+			'INFO: third {"context":"LostFile"}',
+		]);
+	});
+
 	describe("Console routing", () => {
 		const lines = (chunks: string) => chunks.split("\n").filter(Boolean);
 

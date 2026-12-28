@@ -69,6 +69,15 @@ export function getRootPino(): PinoLogger {
 		},
 	});
 	fileTransportStream = fileTransport as FlushableStream;
+	// Unheard, the first error and one per later record would each end the app: a folder that goes away is enough.
+	let lost = false;
+	fileTransport.on("error", (error: Error) => {
+		if (lost) return;
+		lost = true;
+		process.stderr.write(
+			`WARN: PrismaLens can't write its log to ${loc} any more and goes on without it: ${error.message}\n`,
+		);
+	});
 
 	const pretty = prettyFactory({
 		ignore: "pid,hostname,time",
