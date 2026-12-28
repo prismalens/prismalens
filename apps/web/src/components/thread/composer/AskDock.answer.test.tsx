@@ -161,7 +161,9 @@ it.each([
 		await app(make(`ask-hold-${name}`), () => ({ outcome: "answered" }));
 		await act(async () => q(button)?.click());
 
-		expect(q("ask-dock-chosen")?.textContent).toBe(words);
+		await waitForUi(() =>
+			expect(q("ask-dock-chosen")?.textContent).toBe(words),
+		);
 		expect(q("ask-dock")?.dataset.askId).toBe(`ask-hold-${name}`);
 		expect(q("ask-dock")?.hasAttribute("inert")).toBe(true);
 	},
@@ -170,14 +172,18 @@ it.each([
 it("says Answered for an option too long for the card's corner", async () => {
 	await app(question("ask-long-option"), () => ({ outcome: "answered" }));
 	await press("2");
-	expect(q("ask-dock-chosen")?.textContent).toBe("Answered");
+	await waitForUi(() =>
+		expect(q("ask-dock-chosen")?.textContent).toBe("Answered"),
+	);
 });
 
 it("gives the room back 3 s after the answer, and not before", async () => {
 	await app(question("ask-timed"), () => ({ outcome: "answered" }));
 	await press("1");
 	await wait(2_500);
-	expect(q("ask-dock-chosen")?.textContent).toBe("Brief");
+	await waitForUi(() =>
+		expect(q("ask-dock-chosen")?.textContent).toBe("Brief"),
+	);
 	await wait(700);
 	expect(q("ask-dock")).toBeNull();
 }, 10_000);
@@ -185,7 +191,9 @@ it("gives the room back 3 s after the answer, and not before", async () => {
 it("gives the room back at once when the run ends", async () => {
 	await app(question("ask-ends"), () => ({ outcome: "answered" }));
 	await press("1");
-	expect(q("ask-dock-chosen")?.textContent).toBe("Brief");
+	await waitForUi(() =>
+		expect(q("ask-dock-chosen")?.textContent).toBe("Brief"),
+	);
 	await act(async () => page.live(false));
 	expect(q("ask-dock")).toBeNull();
 });
