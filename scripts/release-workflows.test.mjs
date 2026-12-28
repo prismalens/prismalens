@@ -3746,6 +3746,9 @@ test("a PR builds the archives when it changes shipped source, and not for its t
 		"packages/wire/src/index.ts",
 		"packages/agent-host/src/launch.ts",
 		"packages/@prismalens/database/prisma/sqlite/schema/main.prisma",
+		// The archive copies these texts in, and `wire` ships what the registry tool generates.
+		"apps/desktop/licences/sources.json",
+		"tools/registry/src/gen/extract.ts",
 	];
 	assert.deepEqual(on(shipped), shipped);
 	assert.deepEqual(
@@ -3757,6 +3760,13 @@ test("a PR builds the archives when it changes shipped source, and not for its t
 			"apps/web/e2e/stacks.ts",
 			"packages/wire/README.md",
 			"packages/agent-host/src/launch.test.ts",
+			"apps/desktop/licences/README.md",
+			"apps/desktop/licences/sources.test.mjs",
+			"apps/desktop/src/main.ts",
+			"tools/registry/README.md",
+			"tools/registry/src/gen/README.md",
+			"tools/registry/src/gen/extract.test.ts",
+			"tools/registry/src/gen/extract.spec.ts",
 			"docs/README.md",
 		]),
 		[],
