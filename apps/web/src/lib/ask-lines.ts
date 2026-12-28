@@ -19,27 +19,12 @@ export function askSubject(ask: PendingAsk): string | null {
 	return p?.command?.trim() || ask.detail?.trim() || input || null;
 }
 
-/** A script's line that only opens, closes or steers, sets a name, or says something to its reader. */
-const STEERS =
-	/^(?:#.*|(?:while|for|if|elif|until|case)\b.*|(?:do|then|else|fi|done|esac)\b.*|[{}()'"@;]+|\$?[\w:]+\s*=.*|(?:set|export|cd|source|import|from)\s.*|function\s.*|[\w-]+\s*\(\)\s*\{?|try:|"use strict";?)$/;
-
-/** The first line of a long command that does something, where its opening line only sets it up. */
-function firstDoing(command: string): string {
-	const lines = command.trim().split(/\r?\n/);
-	if (lines.length < 2 || !STEERS.test(lines[0]?.trim() ?? "")) return command;
-	return (
-		lines.map((l) => l.trim()).find((l) => l && !STEERS.test(l)) ?? command
-	);
-}
-
 /** What a waiting row says it asks for, on one line: the command or path, else the question. */
 export function askLine(ask: PendingAsk | undefined): string | null {
 	if (!ask) return null;
-	const subject = askSubject(ask);
+	// A PrismaLens tool's title says the act; what it was sent is for its card.
 	const text =
-		subject && ask.permission?.command
-			? firstDoing(subject)
-			: (subject ?? ask.title);
+		ask.source.kind === "tool" ? ask.title : (askSubject(ask) ?? ask.title);
 	return text.trim().replace(/\s+/g, " ") || null;
 }
 
