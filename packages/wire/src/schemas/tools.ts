@@ -30,7 +30,7 @@ export type ToolAccess = "read" | "record" | "ask" | "act";
 export type ActRule = "level" | "setting" | "agent";
 
 /** What a connected app must be let do for a tool to run; merging, deleting and settings have none. */
-export type OutsideAction = 
+export type OutsideAction =
 	"read" | "start" | "send" | "stop" | "organize" | "add_project";
 
 /** What a tool is about, for its icon. A closed set: a new kind is a new icon in the UI. */
