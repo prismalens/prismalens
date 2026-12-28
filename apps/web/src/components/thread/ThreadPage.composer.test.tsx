@@ -843,7 +843,8 @@ describe("typing while an ask is on the page", () => {
 	it.each<[string, () => Promise<unknown>, object]>([
 		["Save", () => act(async () => q("edit-save")?.click()), {}],
 		["Enter", () => key({ key: "Enter" }), {}],
-		["Ctrl+Enter", () => key({ key: "Enter", ctrlKey: true }), { now: true }],
+		// This one only the run holds, so it can't jump the line.
+		["Ctrl+Enter", () => key({ key: "Enter", ctrlKey: true }), {}],
 	])(
 		"saves the new words on %s and keeps the draft",
 		async (_how, press, more) => {
