@@ -18,6 +18,7 @@ export {
 } from "./migration-source.js";
 export {
 	completePendingRestore,
+	forgetUnproven,
 	stageRestore,
 } from "./restore.js";
 export {

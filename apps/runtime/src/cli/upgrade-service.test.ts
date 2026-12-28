@@ -96,7 +96,7 @@ afterEach(() => {
 
 describe("pl upgrade rolling back a service trial", () => {
 	/** An unfinished 0.5.6 to 0.5.7 trial, with `/api/instance` answering as `version` once 0.5.7 is judged. */
-	async function settleLeftover(version: string | null) {
+	async function settleLeftover(version: string | null, asked = "0.9.0") {
 		h.channel = "npm";
 		h.kind = "systemd";
 		takeSnapshot(h.workspace, { from: "0.5.6", to: "0.5.7", channel: "npm", startedAt: "t" });
@@ -108,7 +108,7 @@ describe("pl upgrade rolling back a service trial", () => {
 		});
 		vi.stubGlobal("fetch", health);
 		await expect(
-			runCommand(upgrade, { rawArgs: ["--version", "0.9.0", "--trial-seconds", "0.05"] }),
+			runCommand(upgrade, { rawArgs: ["--version", asked, "--trial-seconds", "0.05"] }),
 		).rejects.toThrow("exit 1");
 		return { health };
 	}
@@ -132,6 +132,14 @@ describe("pl upgrade rolling back a service trial", () => {
 		expect(actions()).toEqual(["start", "stop", "start"]);
 		// Waits out the real health watch, about 2 s.
 	}, 10_000);
+
+	it("settles the unfinished trial also when the version asked for is the one installed", async () => {
+		await settleLeftover("0.5.6", "0.5.6");
+
+		expect(readOutcome(h.workspace)).toMatchObject({ from: "0.5.6", to: "0.5.7", result: "rolled-back" });
+		expect(readFileSync(db(), "utf8")).toBe("old-db");
+		expect(actions()).toEqual(["start", "stop", "start"]);
+	});
 
 	it("ends rolled-back once /api/instance answers as 0.5.6 for this home", async () => {
 		const { health } = await settleLeftover("0.5.6");
