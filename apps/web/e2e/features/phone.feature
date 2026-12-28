@@ -9,7 +9,7 @@ Feature: Phone
 
   Scenario: Landing
     When I open the app
-    Then the top strip shows Menu and New as icons, and the menu holds Search and Settings, with no Home, Triggers or Projects row
+    Then the top strip shows Menu and New as icons, and the menu holds Search and Settings, with no Home, Schedules or Projects row
     And Home is the page
 
   Scenario: Open a thread link without history

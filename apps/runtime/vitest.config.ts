@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import swc from "unplugin-swc";
 import { defineConfig } from "vitest/config";
 import { stalledFiles } from "../../scripts/lib/stalled-files-reporter.mjs";
 
@@ -44,14 +43,8 @@ const COMPOSER_SEAM_THRESHOLD = {
 	lines: 80,
 };
 
-// NestJS relies on `emitDecoratorMetadata` for constructor injection. Vitest's
-// default esbuild transform does not emit decorator metadata, so transform the
-// TypeScript with SWC (the same toolchain Nest's own build uses).
 export default defineConfig({
 	plugins: [
-		swc.vite({
-			module: { type: "es6" },
-		}),
 		// A run that goes quiet names the files still running, before a job's time limit ends it (#1372).
 		stalledFiles(),
 	],
@@ -87,7 +80,7 @@ export default defineConfig({
 					testTimeout: 1_000,
 				},
 			},
-			// The former packages' own suites (`*.test.ts`), which had no Nest setup and no 1s budget.
+			// The former packages' own suites (`*.test.ts`), which have no shared setup and no 1s budget.
 			{
 				extends: true,
 				test: {

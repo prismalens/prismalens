@@ -10,8 +10,10 @@ export async function galleryComplete(page: Page) {
 	await expect(
 		page.locator('[data-testid="design-gallery"][data-complete="true"]'),
 	).toBeVisible(GALLERY_COMPLETE);
-	// A name measured in the fallback font is another width.
-	await page.evaluate(() => document.fonts.ready.then(() => undefined));
+	// A name measured in the fallback font is another width, and `fonts.ready` resolves before an unasked font loads.
+	await page.evaluate(async () => {
+		await Promise.allSettled(Array.from(document.fonts, (f) => f.load()));
+	});
 }
 
 /** Returns once nothing is on its way: a box easing to its new height hides what is past its edge. */

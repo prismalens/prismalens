@@ -94,6 +94,19 @@ export function useUpdateHarnessSettings(ownError?: OwnError) {
 	});
 }
 
+export function useRestoreLocalAgent() {
+	const { orpc } = useHost();
+	const queryClient = useQueryClient();
+	return useMutation({
+		...orpc.settings.harnesses.restoreLocalAgent.mutationOptions(),
+		onSuccess: () =>
+			Promise.all([
+				queryClient.invalidateQueries({ queryKey: harnessKeys.settings() }),
+				queryClient.invalidateQueries({ queryKey: harnessKeys.status() }),
+			]),
+	});
+}
+
 /**
  * On-demand ACP handshake against one harness (`POST /settings/harness/check`,
  * #630). PATH presence (`useHarnesses`) says a binary exists, not that it is

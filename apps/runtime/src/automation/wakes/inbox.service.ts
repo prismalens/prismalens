@@ -2,14 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	forwardRef,
-	Inject,
-	Injectable,
-	Logger,
-	type OnModuleInit,
-	Optional,
-} from "@nestjs/common";
-import {
 	type CanonicalEvent,
 	FAILURE_MODES,
 	type FailureMode,
@@ -28,10 +20,11 @@ import {
 } from "@prismalens/wire";
 import type { OutgoingMessage } from "../../agents/engine/index.js";
 import * as clock from "../../host/clock.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { Logger } from "../../host/logger/index.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { batchOf } from "../../threads/dispatch/message-origin.js";
-import { StreamRelayService } from "../../threads/runs/stream-relay.service.js";
-import { ThreadRunsService } from "../../threads/runs/thread-runs.service.js";
+import type { StreamRelayService } from "../../threads/runs/stream-relay.service.js";
+import type { ThreadRunsService } from "../../threads/runs/thread-runs.service.js";
 import type { AppWords } from "../../threads/tree/app-reach.js";
 import { NOTICE } from "../../threads/tree/stop-notices.js";
 import { TREE_BRANCH, treeMessageText } from "../../threads/tree/tree-text.js";
@@ -100,16 +93,12 @@ const windowOf = (v: unknown): LimitWindow | undefined =>
  * Messages a thread did not write itself (#1101 category 17 item 9): each keeps its
  * own outcome as `message_inbound` events, and none reopens a thread a provider stopped.
  */
-@Injectable()
-export class InboxService implements OnModuleInit {
+export class InboxService {
 	private readonly logger = new Logger(InboxService.name);
 
 	constructor(
 		private readonly prisma: PrismaService,
-		@Inject(forwardRef(() => ThreadRunsService))
 		private readonly threadRuns: ThreadRunsService,
-		@Optional()
-		@Inject(forwardRef(() => StreamRelayService))
 		private readonly relay?: StreamRelayService,
 	) {}
 

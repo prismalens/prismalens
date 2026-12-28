@@ -2,11 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import {
-	Injectable,
-	type OnModuleDestroy,
-	type OnModuleInit,
-} from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import {
 	type CountThreadBatch,
@@ -25,19 +20,19 @@ import { stopThreadScripts } from "../agents/harness/thread-scripts.js";
 import * as clock from "../host/clock.js";
 import { Logger } from "../host/logger/index.js";
 import type { Prisma } from "../store/index.js";
-import { PrismaService } from "../store/prisma/prisma.service.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
 import { liveChanges } from "../transport/live/live-changes.js";
-import { DispatchService } from "./dispatch/dispatch.service.js";
+import type { DispatchService } from "./dispatch/dispatch.service.js";
 import { stopThread } from "./runs/stop-thread.js";
-import { ThreadRunsService } from "./runs/thread-runs.service.js";
+import type { ThreadRunsService } from "./runs/thread-runs.service.js";
 import { isSettled } from "./settled.js";
 import { SIDE_QUESTION } from "./side-question.js";
 import {
 	OWN_FOLDER,
-	ThreadLifecycleService,
+	type ThreadLifecycleService,
 	worktreeVerdicts,
 } from "./thread-lifecycle.service.js";
-import { ThreadsService } from "./threads.service.js";
+import type { ThreadsService } from "./threads.service.js";
 import { AGENT_STARTED } from "./tree/tree-text.js";
 
 const LIVE = [...LIVE_WORKFLOW_STATUSES] as string[];
@@ -104,8 +99,7 @@ const dateOf = (s: string | null | undefined) => (s ? new Date(s) : null);
  * thread its own outcome. Undo writes back what a settle, archive or delete changed until
  * its deadline, and a deleted thread's rows and files stay until that has passed.
  */
-@Injectable()
-export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
+export class ThreadBatchService {
 	private readonly logger = new Logger({ context: "ThreadBatch" });
 	private readonly timers = new Set<ReturnType<typeof setTimeout>>();
 	private every: ReturnType<typeof setInterval> | undefined;
@@ -516,6 +510,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 			}),
 			"It was already deleted.",
 		);
+		liveChanges.noteTopic("schedules");
 		this.purgeIn(SETTLE_UNDO_MS + PURGE_GRACE_MS);
 		return undoUntil;
 	}
@@ -659,6 +654,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 		});
 		liveChanges.noteTopic("threads");
 		liveChanges.noteTopic("attention");
+		liveChanges.noteTopic("schedules");
 		return {
 			batchId,
 			restored: back.filter(([i]) => i.outcome === "done" && !i.side).length,

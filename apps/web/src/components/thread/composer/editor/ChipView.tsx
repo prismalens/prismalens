@@ -81,7 +81,11 @@ export function ChipView({ node, selected, editor, getPos }: NodeViewProps) {
 	const file = a.chip === "file" ? ctx.files.get(a.key) : undefined;
 	// A file chip whose bytes stayed on another device or another box says so.
 	const missing =
-		a.chip === "file" && !a.pasted && !a.refusal && !file
+		a.chip === "file" &&
+		!a.pasted &&
+		!a.refusal &&
+		!file &&
+		!ctx.stored?.has(a.key)
 			? "Not on this device"
 			: null;
 	const refusal = (a.chip === "file" && a.refusal) || missing;
@@ -95,8 +99,6 @@ export function ChipView({ node, selected, editor, getPos }: NodeViewProps) {
 		editor.view.dispatch(tr);
 		editor.commands.focus();
 	};
-	const pasteRefusal =
-		a.chip === "file" && a.pasted ? ctx.pasteRefusal(a.pasted) : null;
 	const folded = a.chip === "file" && !!a.pasted;
 	const chipCtx: ChipCtx = {
 		open: () => setOpen(true),
@@ -106,7 +108,7 @@ export function ChipView({ node, selected, editor, getPos }: NodeViewProps) {
 			setOpen(false);
 			if (a.chip === "file") ctx.pasteAsText(a.key);
 		},
-		facts: { is: { folded, overLimit: !!pasteRefusal } },
+		facts: { is: { folded } },
 	};
 	const expand = () => runAction("chip.expand", chipCtx);
 	expandNow.current = expand;
@@ -163,14 +165,6 @@ export function ChipView({ node, selected, editor, getPos }: NodeViewProps) {
 								{a.tone}
 							</span>
 						)}
-						{a.chip === "quote" && a.cut && (
-							<span
-								className="shrink-0 text-text-2"
-								data-testid="composer-quote-cut"
-							>
-								cut to 4,000 characters
-							</span>
-						)}
 						{a.chip === "file" && !a.pasted && !refusal && (
 							<span className="shrink-0 text-text-2">
 								{typeOf(a.name, a.type)}, {sizeWord(a.size)}
@@ -189,7 +183,7 @@ export function ChipView({ node, selected, editor, getPos }: NodeViewProps) {
 						)}
 						{folded && (
 							<Hint
-								label={pasteRefusal ?? "Expand into the box"}
+								label="Expand into the box"
 								keys={[bindingOf("chip.expand")]}
 								side="top"
 							>
@@ -197,13 +191,9 @@ export function ChipView({ node, selected, editor, getPos }: NodeViewProps) {
 									type="button"
 									tabIndex={-1}
 									aria-label="Expand into the box"
-									aria-disabled={pasteRefusal ? true : undefined}
 									onMouseDown={(e) => e.preventDefault()}
 									onClick={expand}
-									className={cn(
-										"grid size-5 shrink-0 place-items-center rounded-[4px] text-text-3 hover:bg-surface-3 hover:text-text-1 max-sm:-my-3 max-sm:size-11",
-										pasteRefusal && "opacity-50",
-									)}
+									className="grid size-5 shrink-0 place-items-center rounded-[4px] text-text-3 hover:bg-surface-3 hover:text-text-1 max-sm:-my-3 max-sm:size-11"
 									data-testid="composer-chip-expand"
 								>
 									<UnfoldVertical className="size-3" aria-hidden />
@@ -232,12 +222,7 @@ export function ChipView({ node, selected, editor, getPos }: NodeViewProps) {
 								editor.commands.focus();
 							}}
 						>
-							<Detail
-								a={a}
-								file={file}
-								pasteRefusal={pasteRefusal}
-								onPasteAsText={expand}
-							/>
+							<Detail a={a} file={file} onPasteAsText={expand} />
 						</PopoverContent>
 					</Popover>
 				</span>
@@ -249,12 +234,10 @@ export function ChipView({ node, selected, editor, getPos }: NodeViewProps) {
 function Detail({
 	a,
 	file,
-	pasteRefusal,
 	onPasteAsText,
 }: {
 	a: ChipAttrs;
 	file: ChipFile | undefined;
-	pasteRefusal: string | null;
 	onPasteAsText: () => void;
 }) {
 	if (a.chip === "file" && a.pasted)
@@ -271,15 +254,11 @@ function Detail({
 					<Button
 						variant="text"
 						size="sm"
-						disabled={!!pasteRefusal}
 						onClick={onPasteAsText}
 						data-testid="composer-paste-as-text"
 					>
 						Expand into the box
 					</Button>
-					{pasteRefusal && (
-						<span className="text-meta text-danger">{pasteRefusal}</span>
-					)}
 				</div>
 			</>
 		);

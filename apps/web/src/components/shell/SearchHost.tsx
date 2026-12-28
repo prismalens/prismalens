@@ -29,7 +29,7 @@ const Palette = lazyPart(
 		data-testid="thread-search-loading"
 	>
 		<Search className="size-3.5 shrink-0" aria-hidden />
-		Search threads, messages, triggers
+		Search threads, messages, schedules
 	</div>,
 );
 

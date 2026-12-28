@@ -96,6 +96,8 @@ export function useLocateProject() {
 		onSuccess: (next, { id }) => {
 			keep(queryClient, next);
 			terminalStore.projectMoved(id);
+			// A schedule of this project says whether its folder is there.
+			void queryClient.invalidateQueries({ queryKey: orpc.schedules.key() });
 			void queryClient.invalidateQueries({ queryKey: repositoryKeys.all() });
 			void queryClient.invalidateQueries({
 				queryKey: orpc.sources.gitAccess.key(),

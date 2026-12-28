@@ -170,11 +170,7 @@ export const ThreadCitationsSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type ThreadCitations = z.infer<typeof ThreadCitationsSchema>;
 
-/** A cited message reaches the receiving agent as this much; `pl_citation_read` has the rest. */
-export const CITATION_EXCERPT_CHARS = 1200;
-
 export const REFERENCE_SNAPSHOT_MAX_CHARS = 4000;
-export const REFERENCE_SNAPSHOTS_MAX_CHARS = 20000;
 
 /** A reference resolved at send time into what the agent receives. */
 export const ReferenceSnapshotSchema = /* @__PURE__ */ lazySchema(() =>

@@ -2,17 +2,27 @@
 	"//": "WARN and ERROR lines the ubuntu unit-test steps may print (scripts/warnings-gate.mjs, #1372). Each names today's offenders; a new file or message fails.",
 	"allow": [
 		{
-			"match": "^nest: \\[ExceptionsHandler\\] Error: job enqueue failed$",
+			"match": "^pino: \\[ExceptionsHandler\\] job enqueue failed$",
 			"why": "provider-stops.int.spec makes a skip's job enqueue throw on purpose, to show its set-aside marker rolls back with the admission",
 			"ref": "#1334"
 		},
 		{
-			"match": "^nest: \\[ExceptionsHandler\\] Error: the commit failed$",
+			"match": "^pino: \\[ExceptionsHandler\\] the commit failed$",
 			"why": "thread-groups.live.int.spec and thread-groups.settle.int.spec fail a transaction before its commit on purpose, to show nothing is sent or kept",
 			"ref": "#1334"
 		},
 		{
-			"match": "^nest: \\[DispatchService\\] Could not settle run [0-9a-f-]{36} at boot: the disk went away$",
+			"match": "^pino: \\[ExceptionsHandler\\] Invalid `tx\\.prSubscription\\.updateMany\\(\\)` invocation in .+ Foreign key constraint violated on the foreign key$",
+			"why": "scheduled-jobs-stop.int.spec refuses a Stop's write with a trigger, to show the schedules stay as they were",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[ThreadProcessor\\] Job failed: Agent instance clunknowninstance\\d+ does not exist\\. Choose another agent in Settings → Agents\\.$",
+			"why": "agent-instance-refusal.int.spec and continue-subagent.int.spec run a thread on an agent that does not exist, to show the refusal",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[DispatchService\\] Could not settle run [0-9a-f-]{36} at boot: the disk went away$",
 			"why": "dispatch.service.int.spec fails boot's cut write on purpose, to show the next boot ends the run with its cut",
 			"ref": "#1334"
 		},
@@ -72,7 +82,7 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[DispatchService\\] (Could not record the ended follow-up in the conversation: SQLITE_BUSY|Failed \\d+ thread\\(s\\) left running by a previous process|Denied the asks of \\d+ run\\(s\\) left waiting|\\S+ had \\d+ live runs; keeping the newest|Could not re-check recoveries left pending|Could not refuse recovery)",
+			"match": "^pino: \\[DispatchService\\] (Could not record the ended follow-up in the conversation: SQLITE_BUSY|Failed \\d+ thread\\(s\\) left running by a previous process|Denied the asks of \\d+ run\\(s\\) left waiting|\\S+ had \\d+ live runs; keeping the newest|Could not re-check recoveries left pending|Could not refuse recovery)",
 			"why": "the restart and recovery specs seed runs a previous process left behind",
 			"ref": "#1392"
 		},
@@ -82,77 +92,77 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[DispatchService\\] The agent of run \\S+ is not proven gone: (no-receipt|unreadable-receipt)$",
+			"match": "^pino: \\[DispatchService\\] The agent of run \\S+ is not proven gone: (no-receipt|unreadable-receipt)$",
 			"why": "the restart and recovery specs seed runs with a session and no pid receipt",
 			"ref": "#1334"
 		},
 		{
-			"match": "^nest: \\[DraftsAfterSend\\] (Could not clear the sent draft \\S+: Error: db locked)",
+			"match": "^pino: \\[DraftsAfterSend\\] (Could not clear the sent draft \\S+: Error: db locked)",
 			"why": "the spec drives this failure path on purpose",
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[GitCredentialService\\] (The machine's git helper did not answer)",
+			"match": "^pino: \\[GitCredentialService\\] (The machine's git helper did not answer)",
 			"why": "the spec drives this failure path on purpose",
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[HarnessModelsService\\] (\\S+: model catalogue ignored, kept the bundled one)",
+			"match": "^pino: \\[HarnessModelsService\\] (\\S+: model catalogue ignored, kept the bundled one)",
 			"why": "the spec drives this failure path on purpose",
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[HarnessService\\] (claude-code: ANTHROPIC_BASE_URL must be https|Agent variable \\S+ could not be decrypted|HARNESS_CHECKS unreadable, checks start empty|Starting anyway: OpenCode is not signed in)",
+			"match": "^pino: \\[HarnessService\\] (claude-code: ANTHROPIC_BASE_URL must be https|Agent variable \\S+ could not be decrypted|HARNESS_CHECKS unreadable, checks start empty|Starting anyway: OpenCode is not signed in)",
 			"why": "the spec drives this failure path on purpose",
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[ImpactService\\] (Impact chart for \\S+: )",
+			"match": "^pino: \\[ImpactService\\] (Impact chart for \\S+: )",
 			"why": "the spec drives this failure path on purpose",
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[ThreadRunsService\\] (Status write \"\\w+\" for thread \\S+ skipped|Follow-up end \"\\w+\" for thread \\S+ skipped|Result write for thread \\S+ skipped|Failed to write result for thread|PrismaClientKnownRequestError:)",
-			"why": "the stale-write specs write to rows that are gone or stopped",
+			"match": "^pino: \\[ThreadRunsService\\] (Status write \"\\w+\" for thread \\S+ skipped|Follow-up end \"\\w+\" for thread \\S+ skipped|Result write for thread \\S+ skipped|Failed to write result for thread|Could not delete thread stays: Error: database is locked$)",
+			"why": "the stale-write specs write to rows that are gone or stopped, and a delete spec fails its commit",
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[PullRequestsService\\] (Could not read github\\.com \\S+: |Could not look up fix on github\\.com: )",
+			"match": "^pino: \\[PullRequestsService\\] (Could not read github\\.com \\S+: |Could not read files on \\S+: the git host answered 500$|Could not look up fix on github\\.com: )",
 			"why": "the spec drives this failure path on purpose",
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[RepoSourceService\\] (git \\S+: (no-credential|no-access|not-found|token-rejected|machine-rejected|other)|git a repository PrismaLens cannot show: other)",
+			"match": "^pino: \\[RepoSourceService\\] (git \\S+: (no-credential|no-access|not-found|token-rejected|machine-rejected|other)|git a repository PrismaLens cannot show: other)",
 			"why": "the spec drives this failure path on purpose",
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[RunWorkspacesService\\] (Could not start (xdg-open|open) for )",
+			"match": "^pino: \\[RunWorkspacesService\\] (Could not start (xdg-open|open) for )",
 			"why": "the opener spec runs where no folder opener exists",
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[RunWorktree\\] (Kept |Could not (sweep|remove) the run folder |Could not list the threads' scratch folders |Error: (EBUSY: resource busy or locked, rmdir|ENOTDIR: not a directory, scandir))",
+			"match": "^pino: \\[RunWorktree\\] (Kept |Could not (sweep|remove) the run folder |Could not list the threads' scratch folders )",
 			"why": "the cleanup specs leave changed, shared and foreign worktrees to be kept",
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[RuntimeLifecycleService\\] (A restart handler failed: boom|Could not read the lifecycle record: SyntaxError)",
+			"match": "^pino: \\[RuntimeLifecycleService\\] (A restart handler failed: boom|Could not read the lifecycle record: SyntaxError)",
 			"why": "the spec drives this failure path on purpose",
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[SchedulesService\\] (Schedule \\S+ was not evaluated|Error: killed)",
+			"match": "^pino: \\[SchedulesService\\] (Schedule \\S+ was not evaluated)",
 			"why": "the spec drives this failure path on purpose",
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[StreamRelayService\\] (Cleaning up idle buffer for thread )",
+			"match": "^pino: \\[StreamRelayService\\] (Cleaning up idle buffer for thread )",
 			"why": "the idle-relay spec waits past the relay's idle limit",
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[UpdateService\\] (Update to \\S+ failed: )",
+			"match": "^pino: \\[UpdateService\\] (Update to \\S+ failed: )",
 			"why": "the spec drives this failure path on purpose",
 			"ref": "#1392"
 		},
@@ -230,6 +240,71 @@
 			"match": "^pino: \\[ThreadProcessor\\] Job failed: Connected apps can't use Claude Code on ",
 			"why": "a spec starts an app's turn on a plan key whose terms forbid it, to show the run is refused",
 			"ref": "#1837"
+		},
+		{
+			"match": "^pino: \\[TokenRefreshProcessor\\] Failed to refresh token for connection c\\d{3}: Token refresh failed \\(HTTP 500\\)$",
+			"why": "integrations.service.int.spec refuses the refresh of 101 connections, to show a failed page doesn't end the pass",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[DispatchService\\] Could not check the app that queued [0-9a-f-]{36}; it waits: (the read failed|the switch of connected apps can't be read)$",
+			"why": "outside-thread-turns.int.spec and a scenario fail the read of the connected app, to show its message waits",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[DispatchService\\] The line of [0-9a-f-]{36} waits: The previous run is still finishing\\. Try again\\.$",
+			"why": "a scenario sends while the run before it still closes, and the message waits its turn",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[DispatchService\\] Did not continue run [0-9a-f-]{36} after its agent exited: The app that asked for this was disconnected\\.$",
+			"why": "a scenario disconnects the app whose turn is running, to show the turn is not taken up again",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[IssueLinksService\\] Could not read github\\.com acme/shop#12: (fetch failed|the git host answered (403|500))$",
+			"why": "issue-links.int.spec makes the git host refuse, to show the link keeps what it knew",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[ThreadsService\\] Could not (notify the dispatcher|cite references) for thread [0-9a-f-]{36}$",
+			"why": "the start specs fail the step after the thread is stored, to show the thread stays",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[DraftsAfterSend\\] Could not clear the sent draft new:home:[0-9a-f-]{36}: Error: disk full$",
+			"why": "threads.start-atomic.int.spec fails the draft's removal, to show the send stands",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[AttentionService\\] Attention scan failed: PrismaClientKnownRequestError: Invalid .+threadAttention\\.upsert\\(\\).+ Foreign key constraint violated on the fo",
+			"why": "a scenario removes a thread while a scan reads it; the next scan no longer finds it",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[PairingRedeemController\\] This pairing link is not valid\\.$",
+			"why": "the pairing scenarios redeem a wrong link on purpose, to show the refusal",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[SessionLifecycleService\\] Wake [0-9a-f-]{36} \\(limit\\) did not fire: crash before admission$",
+			"why": "provider-stops.int.spec fails a wake's admission, to show the next pass fires it",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[InboxService\\] Could not record an incoming message on [0-9a-f-]{36}: disk full$",
+			"why": "cron-fire.int.spec fails the record of a message, to show it is recorded once the turn ends",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[HarnessService\\] Readiness check for \\S+ failed: PrismaLens has stopped, so its database is closed$",
+			"why": "a spec ends while a readiness check still runs; the closed database refuses its late read, as meant",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[AgentUpdatesService\\] Could not store agent releases: Error: PrismaLens has stopped, so its database is closed$",
+			"why": "a scenario stops PrismaLens while a release check runs; the check runs again after the next start",
+			"ref": "#1334"
 		}
 	]
 }

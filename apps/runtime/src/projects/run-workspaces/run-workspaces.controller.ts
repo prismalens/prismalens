@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { runWorkspacesContract } from "@prismalens/wire";
 import type { Request } from "express";
 import { isOwner, requireOwner } from "../../host/access/owner.js";
 import { implement } from "../../shared/utils/implement.js";
-import { Contract, Throttled } from "../../transport/http/route.js";
-import { writes } from "../../transport/http/throttle.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
 import {
 	RunWorkspaceNotFoundError,
-	RunWorkspacesService,
+	type RunWorkspacesService,
 } from "./run-workspaces.service.js";
 
 /** Setup and teardown run shell commands on the host, so only the owner edits them. */
@@ -37,12 +35,13 @@ async function notFoundAsync<T>(work: () => Promise<T>): Promise<T> {
 	}
 }
 
-@Throttled(writes)
-@Injectable()
 export class RunWorkspacesController {
+	static readonly http: HttpFace<RunWorkspacesController> = {
+		routes: { runWorkspaces: contract },
+	};
+
 	constructor(private readonly service: RunWorkspacesService) {}
 
-	@Contract()
 	runWorkspaces() {
 		return {
 			clean: implement(runWorkspacesContract.clean).handler(({ context }) => {

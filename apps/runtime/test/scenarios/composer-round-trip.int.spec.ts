@@ -2,6 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type {
 	CanonicalEvent,
 	ComposerDraft,
@@ -311,3 +313,56 @@ describe("Walk: the composer keeps every word, and what it carries reaches the a
 	}, 120_000);
 });
 
+describe("a message's quotes and references have no count or length limit", () => {
+	const sent = (mark: string) => {
+		const file = join(pl.fakeState, "prompts.jsonl");
+		if (!existsSync(file)) return "";
+		return (
+			readFileSync(file, "utf8")
+				.split("\n")
+				.filter(Boolean)
+				.map((l) => (JSON.parse(l) as { prompt: { text?: string }[] }).prompt.map((b) => b.text ?? "").join(""))
+				.find((p) => p.startsWith(mark)) ?? ""
+		);
+	};
+
+	it("takes 11 quotes, 21 references, a quote of 20,000 characters and a comment of 5,000, and the agent gets all of them whole", async () => {
+		const { id } = await personRun("quoting", "quotes-whole");
+		await eventually(
+			() => pl.thread(id),
+			(t) => t.status === "completed",
+			"the first turn to end",
+			30_000,
+		);
+		const prisma = await pl.prisma();
+		const titles = Array.from({ length: 21 }, (_, i) => `ref-${String(i + 1).padStart(2, "0")}`);
+		const references: { kind: "thread"; id: string; label: string }[] = [];
+		for (const title of titles) {
+			const row = await prisma.thread.create({ data: { title, status: "completed" } });
+			references.push({ kind: "thread", id: row.id, label: title });
+		}
+		const texts = Array.from({ length: 11 }, (_, i) => `q${i}-head ${"x".repeat(20_000)} q${i}-tail`);
+		const comment = `c-head ${"y".repeat(5_000)} c-tail`;
+		const quotes = texts.map((text, i) => ({
+			source: { threadId: id, kind: i === 0 ? "diff" : "transcript" },
+			text,
+			...(i === 0 ? { comment } : {}),
+		}));
+
+		await pl.api(`${threadPath(id)}/messages`, {
+			method: "POST",
+			body: { text: "WHOLE-QUOTES", quotes, references },
+		});
+		const prompt = await eventually(
+			async () => sent("WHOLE-QUOTES"),
+			(p) => p !== "",
+			"the message to reach the agent",
+			30_000,
+		);
+
+		expect(texts.map((t) => prompt.includes(`> ${t}`))).toEqual(texts.map(() => true));
+		expect(prompt.includes(comment)).toBe(true);
+		expect(titles.map((t) => prompt.includes(`- thread "${t}"`))).toEqual(titles.map(() => true));
+		expect(prompt).not.toContain("left out");
+	}, 60_000);
+});

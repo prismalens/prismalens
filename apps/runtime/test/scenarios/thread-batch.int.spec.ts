@@ -377,6 +377,9 @@ describe("delete", () => {
 		expect((await start(kept.id)).isError).toBe(false);
 		expect(await total()).toBe(3);
 		expect((await undo(result.batchId)).restored).toBe(1);
+		// Let the started thread end its turn before the next test clears the table.
+		const started = await (await db()).thread.findFirstOrThrow({ where: { parentId: kept.id } });
+		await eventually(() => status(started.id), (s) => s !== "running" && s !== "pending", "the started thread's turn to end", 20_000);
 	});
 
 	/** Each thread's two outcomes, one per client. */

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { BadRequestException } from "@nestjs/common";
 import { sanitizeUntrustedLine } from "../../agents/engine/index.js";
 import { type Failure, fail } from "../../integrations/harness/index.js";
 import {
@@ -9,6 +8,7 @@ import {
 	ProjectExists,
 } from "../../projects/repositories/repositories.service.js";
 import { shownFullName } from "../../projects/repositories/serialize-repository.js";
+import { HttpError } from "../../shared/utils/http-error.js";
 
 const projectName = (project: Parameters<typeof shownFullName>[0]) =>
 	sanitizeUntrustedLine(shownFullName(project));
@@ -27,7 +27,7 @@ export function projectFailure(error: unknown): Failure | null {
 			`There is no folder at ${sanitizeUntrustedLine(error.folder)} on this computer.`,
 			"Check the path, or ask the user for it, then call again with the full path of a folder that exists.",
 		);
-	if (error instanceof BadRequestException)
+	if (error instanceof HttpError && error.status === 400)
 		return fail(
 			"invalid_input",
 			sanitizeUntrustedLine(error.message),

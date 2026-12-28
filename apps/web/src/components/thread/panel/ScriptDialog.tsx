@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	PROJECT_SCRIPT_COMMAND_MAX,
-	PROJECT_SCRIPT_NAME_MAX,
-	runnableCommand,
-	type ScriptMoment,
-} from "@prismalens/wire";
+import { runnableCommand, type ScriptMoment } from "@prismalens/wire";
 import { type ReactNode, useId, useState } from "react";
 import { FormDialog } from "@/components/shared/FormDialog";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -28,11 +23,7 @@ import {
 } from "@/lib/script-moments";
 
 const commandError = (command: string) =>
-	command.length > PROJECT_SCRIPT_COMMAND_MAX
-		? `At most ${PROJECT_SCRIPT_COMMAND_MAX} characters`
-		: runnableCommand(command)
-			? undefined
-			: "One line, no control characters";
+	runnableCommand(command) ? undefined : "One line, no control characters";
 
 /** What is wrong with a script's fields, by field; empty when it can be saved. */
 export function scriptErrors(
@@ -40,16 +31,10 @@ export function scriptErrors(
 	command: string,
 	windows = "",
 ): { name?: string; command?: string; windows?: string } {
-	const n = name.trim();
-	const named = !n
-		? "Name it"
-		: n.length > PROJECT_SCRIPT_NAME_MAX
-			? `At most ${PROJECT_SCRIPT_NAME_MAX} characters`
-			: undefined;
 	const main = command.trim() ? commandError(command) : "Type a command";
 	const other = windows.trim() ? commandError(windows) : undefined;
 	return {
-		...(named ? { name: named } : {}),
+		...(!name.trim() ? { name: "Name it" } : {}),
 		...(main ? { command: main } : {}),
 		...(other ? { windows: other } : {}),
 	};

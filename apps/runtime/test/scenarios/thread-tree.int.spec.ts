@@ -12,7 +12,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import { ASKS_PORT } from "../../src/threads/asks/asks.contract.js";
+import { AsksService } from "../../src/threads/asks/asks.service.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { toolClient } from "./support/tool-client.js";
 import { threadPath } from "@prismalens/wire/thread-paths";
@@ -175,7 +175,7 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 	});
 
 	it("Given a Supervised caller, Then a start's card outlives the caller's turn, and a later approval starts the thread and reopens the caller", async () => {
-		expect(pl.resolve(ASKS_PORT)).toBeDefined();
+		expect(pl.resolve(AsksService)).toBeDefined();
 		const hold = `tree-ask-${randomUUID()}`;
 		const { threadId: asker } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",

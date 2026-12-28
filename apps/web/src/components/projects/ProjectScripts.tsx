@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import {
 	useEditProjectScript,
 	useProjectScripts,
+	useRemoveProjectScript,
 } from "@/lib/api/hooks/use-project-scripts";
 import {
 	useProjectSettings,
@@ -43,9 +44,6 @@ import { SMALL, WRAP } from "./ProjectParts";
 
 const ScriptDialog = lazyPart(() =>
 	import("@/components/thread/panel/ScriptDialog").then((m) => m.ScriptDialog),
-);
-const RemoveScript = lazyPart(() =>
-	import("@/components/thread/panel/KindTab").then((m) => m.RemoveScript),
 );
 
 const ROW =
@@ -80,7 +78,7 @@ export function ScriptList({
 }) {
 	const owner = !!settings?.canEdit;
 	const [edit, setEdit] = useState<StoredScript | "new" | null>(null);
-	const [remove, setRemove] = useState<StoredScript | null>(null);
+	const remove = useRemoveProjectScript(p.id);
 	const change = useEditProjectScript(p.id);
 	// Setup and Cleanup commands always run before these, so they have no place to change.
 	const own = scripts.filter((s) => !isSavedCommand(s.id));
@@ -134,7 +132,7 @@ export function ScriptList({
 							folder={folderName(s, settings)}
 							runs={runs}
 							onEdit={owner ? () => setEdit(s) : undefined}
-							onRemove={owner ? () => setRemove(s) : undefined}
+							onRemove={owner ? () => remove(s) : undefined}
 							onUp={mover(s, -1)}
 							onDown={mover(s, 1)}
 						/>
@@ -151,13 +149,6 @@ export function ScriptList({
 					projectId={p.id}
 					{...(edit === "new" ? {} : { script: edit })}
 					onClose={() => setEdit(null)}
-				/>
-			)}
-			{remove && (
-				<RemoveScript
-					projectId={p.id}
-					script={remove}
-					onClose={() => setRemove(null)}
 				/>
 			)}
 		</SettingGroup>

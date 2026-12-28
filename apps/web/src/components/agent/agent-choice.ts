@@ -166,6 +166,12 @@ export function modelName(
 	return alike.length === 1 && alike[0] ? named(alike[0]) : id;
 }
 
+/** Names a model for a reader of events, by its id where the agent lists no name. */
+export const modelNamer =
+	(harness: HarnessStatus | undefined) =>
+	(id: string): string =>
+		modelName(harness, id) ?? id;
+
 export interface NamedModel {
 	/** Null when the agent named a model its list doesn't hold. */
 	id: string | null;

@@ -6,9 +6,8 @@
  * the host allowlist and the cross-site check out, so this file runs the real entry point.
  */
 import { createServer } from "node:net";
-import type { INestApplicationContext } from "@nestjs/common";
-import { NestFactory } from "@nestjs/core";
 import { createPairingLink, DEVICE_SCOPES, OPERATOR_SCOPES, prismaPairingStore } from "../../src/host/auth/index.js";
+import type { RunningServices } from "../../src/bootstrap/services.js";
 import { prisma as database } from "../../src/store/index.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
@@ -31,7 +30,7 @@ import {
 
 vi.setConfig({ testTimeout: 30_000 });
 
-let app: INestApplicationContext;
+let app: RunningServices | undefined;
 let port = 0;
 let here: Side;
 let owner = "";
@@ -68,17 +67,10 @@ beforeAll(async () => {
 	do port = await anyPort();
 	while (port >= 3000 && port < 3100);
 	process.env.PRISMALENS_PORT = String(port);
-	const create = NestFactory.createApplicationContext.bind(NestFactory);
-	const spy = vi.spyOn(NestFactory, "createApplicationContext").mockImplementation((async (...args: Parameters<typeof create>) => {
-		app = await create(...args);
-		return app;
-	}) as typeof NestFactory.createApplicationContext);
 	const { startup } = await import("../../src/bootstrap/main.js");
-	await startup;
-	spy.mockRestore();
-	const { OutsideAppsService } = await import("../../src/transport/tool-clients/outside-apps.service.js");
+	app = await startup;
 	here = local(
-		{ service: app.get(OutsideAppsService), pagePort: port, pageOrigin: origin() } as Running,
+		{ service: app.outsideApps, pagePort: port, pageOrigin: origin() } as Running,
 		ports,
 	);
 	owner = await pair(OPERATOR_SCOPES);
@@ -86,7 +78,11 @@ beforeAll(async () => {
 }, 90_000);
 
 afterAll(async () => {
-	await app?.close();
+	if (app) {
+		const { stopsOf } = await import("../../src/bootstrap/wiring/order.js");
+		await app.http.close();
+		for (const stop of stopsOf(app)) await stop();
+	}
 	await prisma.$disconnect();
 });
 
@@ -192,7 +188,7 @@ describe("managing connected apps", () => {
 
 describe("the owner's device cookie", () => {
 	it("is in no redirect or Set-Cookie of either outside port, and buys nothing there", async () => {
-		await app.get((await import("../../src/transport/tool-clients/outside-apps.service.js")).OutsideAppsService).open(
+		await app?.outsideApps.open(
 			"https://box.example.test",
 		);
 		const stored = JSON.parse(

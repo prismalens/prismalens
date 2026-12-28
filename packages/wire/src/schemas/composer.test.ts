@@ -69,13 +69,9 @@ describe("composer scopes and drafts (#1024)", () => {
 		expect(parsed.references).toHaveLength(1);
 	});
 
-	it("a quote is at most 8,000 characters and reaches the agent as a blockquote with its source", () => {
-		expect(
-			QuoteSchema.safeParse({
-				source: { threadId: ID, kind: "transcript" },
-				text: "x".repeat(8001),
-			}).success,
-		).toBe(false);
+	it("a quote of any length is kept whole and reaches the agent as a blockquote with its source", () => {
+		const long = "x".repeat(100_000);
+		expect(QuoteSchema.parse({ source: { threadId: ID, kind: "transcript" }, text: long }).text).toBe(long);
 		expect(
 			quoteMarkdown(
 				{ source: { threadId: ID, kind: "transcript" }, text: "a\nb" },

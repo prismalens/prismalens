@@ -24,6 +24,7 @@ import {
 	LinkIssueSchema,
 	LinkPullRequestSchema,
 	ListCronFiresSchema,
+	ListCronMessagesSchema,
 	OpenedThreadSchema,
 	PrCheckFullLogSchema,
 	PrCheckLogInputSchema,
@@ -945,7 +946,7 @@ export const threadsContract = {
 			summary: "List the messages a cron job sent",
 			tags: ["threads"],
 		})
-		.input(ListCronFiresSchema)
+		.input(ListCronMessagesSchema)
 		.output(ScheduleMessagePageSchema),
 
 	/**

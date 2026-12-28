@@ -44,6 +44,7 @@ vi.mock("@/lib/api/hooks/use-agent-setup-orpc", () => {
 		usePreviewSharedServer: () => ({ ...change(), mutate: live.preview }),
 		useApproveSharedServer: change,
 		useRemoveSharedServer: change,
+		useRestoreSharedServer: change,
 		useRevealSharedServerRow: change,
 		useSetSharedMembership: change,
 		useUpdateSharedSet: change,

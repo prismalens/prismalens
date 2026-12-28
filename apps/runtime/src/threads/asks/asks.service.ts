@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { Inject, Injectable } from "@nestjs/common";
 import {
 	ASK_REFUSAL,
 	type AskAnswer,
@@ -19,15 +18,14 @@ import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import { owePush, pushOwedBy } from "../../host/push/push-outbox.js";
 import type { Prisma } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { DispatchService } from "../dispatch/dispatch.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { DispatchService } from "../dispatch/dispatch.service.js";
 import {
-	EVENT_BUS,
 	type EventBus,
 	type RelayMessage,
 	runEventsTopic,
 } from "../dispatch/event-bus.js";
-import { ThreadRunsService } from "../runs/thread-runs.service.js";
+import type { ThreadRunsService } from "../runs/thread-runs.service.js";
 import {
 	ASK_USER,
 	type AskAnswerer,
@@ -91,7 +89,6 @@ function closedOf(row: Row): ClosedAsk | null {
  * is answerable with no run live, but a restart closes it (#1365). Its events go to the
  * thread's log on TOOL_ASK_BRANCH. `onClosed` handlers are in-process.
  */
-@Injectable()
 export class AsksService implements AsksPort {
 	private readonly handlers = new Map<string, Set<(c: ClosedAsk) => void>>();
 
@@ -99,7 +96,7 @@ export class AsksService implements AsksPort {
 		private readonly prisma: PrismaService,
 		private readonly dispatch: DispatchService,
 		private readonly threadRuns: ThreadRunsService,
-		@Inject(EVENT_BUS) private readonly bus: EventBus,
+		private readonly bus: EventBus,
 	) {
 		dispatch.onBoot(() => this.closeLeftByRestart());
 	}
@@ -248,10 +245,9 @@ export class AsksService implements AsksPort {
 	): Promise<{ ask: PendingAsk; closed: ClosedAsk | null } | null> {
 		const row = await this.prisma.toolAsk.findUnique({ where: { askId } });
 		if (row) {
-			const fresh = (await this.expireIfDue(row)) ?? row;
 			return {
-				ask: askOf(fresh),
-				closed: closedOf(fresh),
+				ask: askOf(row),
+				closed: closedOf(row),
 			};
 		}
 		const ev = await this.prisma.threadEvent.findFirst({
@@ -308,8 +304,6 @@ export class AsksService implements AsksPort {
 			throw new AskForbidden(ASK_REFUSAL.toolAsk);
 		if (answer.kind !== "decline" && answer.kind !== ask.kind)
 			throw new AskInvalid(`This ask takes a ${ask.kind} answer.`);
-		if (await this.expireIfDue(row))
-			throw new AskConflict("This ask is no longer waiting.");
 		if (answer.kind === "question") {
 			const questions = ask.questions ?? [];
 			for (const id of Object.keys(answer.answers)) {
@@ -388,24 +382,12 @@ export class AsksService implements AsksPort {
 		return closed;
 	}
 
-	/** A tool ask past its `expiresAt` closes as `expired` on the next read; returns the closed row. */
-	private async expireIfDue(row: Row): Promise<Row | null> {
-		if (row.status !== "open") return null;
-		const ask = askOf(row);
-		if (!ask.expiresAt || Date.parse(ask.expiresAt) > clock.now()) return null;
-		await this.settle(row, "expired");
-		return this.prisma.toolAsk.findUnique({ where: { askId: row.askId } });
-	}
-
 	private async openToolAsks(threadId: string): Promise<PendingAsk[]> {
 		const rows = await this.prisma.toolAsk.findMany({
 			where: { threadId, status: "open" },
 			orderBy: { openedAt: "asc" },
 		});
-		const out: PendingAsk[] = [];
-		for (const row of rows)
-			if (!(await this.expireIfDue(row))) out.push(askOf(row));
-		return out;
+		return rows.map(askOf);
 	}
 
 	/**

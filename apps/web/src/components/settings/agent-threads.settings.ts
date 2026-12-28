@@ -3,33 +3,6 @@
 
 import { define } from "@/registry/define";
 
-/** A thread's cron limits (#1334 L10); a refusal names the one it hit. */
-export const cronJobs = define.setting({
-	id: "agent.cronJobs",
-	page: "agent",
-	label: "Schedules per thread",
-	sentence: "How many schedules one thread may have.",
-	also: "cron jobs repeated prompts limit recurring",
-	description: "How many schedules one thread may have, 1 to 200.",
-	default: { value: 50 },
-	scope: "server",
-	store: { kind: "settings", key: "threads.list", path: "cron.jobs" },
-	sensitivity: "read",
-});
-
-export const cronMinGap = define.setting({
-	id: "agent.cronMinGap",
-	page: "agent",
-	label: "Least time between repeats",
-	sentence: "Minutes between two messages of one schedule.",
-	also: "cron gap interval minutes schedule",
-	description: "Least minutes between two messages of one schedule, 1 to 1440.",
-	default: { value: 5 },
-	scope: "server",
-	store: { kind: "settings", key: "threads.list", path: "cron.minGapMinutes" },
-	sensitivity: "read",
-});
-
 export const cronExpiry = define.setting({
 	id: "agent.cronExpiry",
 	page: "agent",
@@ -37,14 +10,14 @@ export const cronExpiry = define.setting({
 	sentence: "Days before a schedule an agent made switches off.",
 	also: "cron expiry expires days schedule",
 	description:
-		"Days before a schedule an agent made switches off, 1 to 365. Yours never do.",
+		"Days before a schedule an agent made switches off. Yours never do.",
 	default: { value: 30 },
 	scope: "server",
 	store: { kind: "settings", key: "threads.list", path: "cron.expiresDays" },
 	sensitivity: "read",
 });
 
-/** Runs past the cap wait in the queue; `PRISMALENS_DISPATCH_CONCURRENCY` wins when set. */
+/** Runs past a set number wait in the queue; `PRISMALENS_DISPATCH_CONCURRENCY` wins when set. */
 export const runsAtOnce = define.setting({
 	id: "agent.runsAtOnce",
 	page: "agent",
@@ -52,8 +25,8 @@ export const runsAtOnce = define.setting({
 	sentence: "How many runs work at the same time, in total and per agent.",
 	also: "concurrency parallel queue limit slots",
 	description:
-		"How many runs work at the same time across all agents, 1 to 100. Runs past it wait in the queue.",
-	default: { value: 5 },
+		"How many runs work at once across all agents. With none set, there is no limit.",
+	default: { follows: "no limit" },
 	scope: "server",
 	store: { kind: "settings", key: "HARNESS", path: "concurrency.total" },
 	sensitivity: "read",

@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import type { PanelTabId } from "@/registry/registry.gen";
-import type { OpenAsk } from "./dock-tabs";
 import type { DiffScope, PanelId, PanelSearch } from "./panel-model";
 
 export interface PanelPlace {
@@ -54,8 +53,6 @@ export interface TabParams {
 
 export type OpenTab = TabRef & {
 	params?: TabParams;
-	/** What was pressed: a list or a link may open a glance. */
-	from?: OpenAsk["from"];
 };
 
 /** The panel state that shows a tab; null for a terminal, or a type that needs a key and got none. */

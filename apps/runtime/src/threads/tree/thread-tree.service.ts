@@ -2,12 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	Injectable,
-	type OnApplicationBootstrap,
-	type OnModuleDestroy,
-	Optional,
-} from "@nestjs/common";
-import {
 	type CanonicalEvent,
 	isWorkflowTerminal,
 	LIVE_WORKFLOW_STATUSES,
@@ -34,7 +28,7 @@ import {
 	type AccessLevel,
 } from "@prismalens/wire/config/harness";
 import { storedUseDefault } from "../../agents/harness/harness.service.js";
-import { InboxService } from "../../automation/wakes/inbox.service.js";
+import type { InboxService } from "../../automation/wakes/inbox.service.js";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import {
@@ -49,29 +43,29 @@ import type {
 	Thread,
 	ThreadMessage as ThreadMessageRow,
 } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import type { LevelArgs } from "../../transport/gateway/gateway.service.js";
 import { committedHeads } from "../committed-heads.js";
-import {
+import type {
 	DispatchService,
-	type LineWait,
+	LineWait,
 } from "../dispatch/dispatch.service.js";
 import { fromSystem } from "../dispatch/message-origin.js";
 import type { PromptNote } from "../queue/run-queue.js";
-import { RewindService } from "../rewind.service.js";
+import type { RewindService } from "../rewind.service.js";
 import {
 	isForeignKeyViolation,
-	ThreadRunsService,
+	type ThreadRunsService,
 } from "../runs/thread-runs.service.js";
 import { isSettled } from "../settled.js";
 import { fixOf, startedVia } from "../started-via.js";
 import { isGrouped, ROOTS_PROJECT } from "../thread-roots.js";
-import { ThreadStatusService } from "../thread-status.service.js";
-import { actionReason, ThreadsService } from "../threads.service.js";
+import type { ThreadStatusService } from "../thread-status.service.js";
+import { actionReason, type ThreadsService } from "../threads.service.js";
 import { appsBehind, raisesApp } from "./app-reach.js";
 import { changedLines, type MessageChangedEvent } from "./message-changes.js";
 import {
-	PendingActionsService,
+	type PendingActionsService,
 	STOPPED_CALLER,
 } from "./pending-actions.service.js";
 import { PutOff } from "./put-off.js";
@@ -85,7 +79,7 @@ import {
 	stopHow,
 	stopperOf,
 } from "./stop-notices.js";
-import { isDuplicate, TreeIo } from "./tree-io.service.js";
+import { isDuplicate, type TreeIo } from "./tree-io.service.js";
 import {
 	AGENT_ROLE,
 	AGENT_STARTED,
@@ -103,8 +97,6 @@ const logger = new Logger({ context: "ThreadTree" });
 const TICK_MS = 2_000;
 /** Queued messages one delivery pass reads. */
 const MESSAGE_BATCH = 100;
-/** An idle starter is woken for stop notices at most this often; a burst becomes one notice. */
-const WAKE_GAP_MS = 60_000;
 /** Refused reopens of an idle receiver before its message waits for the receiver's next run. */
 const REOPEN_TRIES = 30;
 /** Turns that may end without reading one message before it waits for the receiver's next run. */
@@ -297,10 +289,7 @@ const LINE_WAITS: Record<LineWait, string> = {
 	turn: "gets this when the turn it runs and the messages before yours are done.",
 };
 
-@Injectable()
-export class ThreadTreeService
-	implements OnApplicationBootstrap, OnModuleDestroy
-{
+export class ThreadTreeService {
 	private timer: ReturnType<typeof setInterval> | undefined;
 	private ticking: Promise<void> | null = null;
 	private readonly putOff = new PutOff();
@@ -315,8 +304,6 @@ export class ThreadTreeService
 	sweepWaits: () => Promise<void> = async () => {};
 	/** Started threads that ended after this were not yet looked at; the first tick reads the last hour. */
 	private stoppedTo = new Date(clock.now() - 60 * 60_000);
-	/** When each starter was last woken for a stop notice. */
-	private readonly woken = new Map<string, number>();
 	/** The state of each started thread its starter last read, by starter (#1101 cat 10). */
 	private readonly seen = new Map<string, Map<string, string>>();
 	/** The newest message change each sender's agent was told of, by its event's seq. */
@@ -329,9 +316,9 @@ export class ThreadTreeService
 		private readonly threadRuns: ThreadRunsService,
 		private readonly actions: PendingActionsService,
 		private readonly io: TreeIo,
-		@Optional() private readonly inbox?: InboxService,
-		@Optional() private readonly statuses?: ThreadStatusService,
-		@Optional() private readonly rewinds?: RewindService,
+		private readonly inbox?: InboxService,
+		private readonly statuses?: ThreadStatusService,
+		private readonly rewinds?: RewindService,
 	) {
 		// The starter's next prompt carries what changed in the threads it started.
 		dispatch.addPromptNote?.(async (id) => {
@@ -1428,7 +1415,7 @@ export class ThreadTreeService
 
 	/**
 	 * One notice per starter for every stop queued for it: at a running starter's next pause;
-	 * an idle one is woken only for a crash, error, provider failure or interruption, once a minute.
+	 * an idle one is woken only for a crash, error, provider failure or interruption.
 	 */
 	private async deliverNotices(open: string[], running: Set<string>) {
 		const notices = await this.prisma.threadMessage.findMany({
@@ -1445,8 +1432,7 @@ export class ThreadTreeService
 				!live &&
 				list.some((n) => noticeWakes(n.requestId)) &&
 				// Nothing but the person wakes what they stopped; the notice waits.
-				!(await this.dispatch.stoppedByPerson?.(starter)) &&
-				clock.now() - (this.woken.get(starter) ?? 0) >= WAKE_GAP_MS;
+				!(await this.dispatch.stoppedByPerson?.(starter));
 			if (!live && !wake) continue;
 			const status = await this.statusLine(starter);
 			const text = [noticeText(list.map((n) => n.text)), status]
@@ -1457,7 +1443,6 @@ export class ThreadTreeService
 					reopen: wake,
 					messageId: list[0]?.id as string,
 				});
-				if (wake) this.woken.set(starter, clock.now());
 				if (got.state !== "delivered") continue;
 				await this.prisma.threadMessage.updateMany({
 					where: { id: { in: list.map((n) => n.id) }, state: "queued" },

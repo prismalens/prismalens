@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	isSavedCommand,
-	type ProjectScript,
-	type ThreadContext,
-} from "@prismalens/wire";
+import type { ProjectScript, ThreadContext } from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Confirm } from "@/components/shared/Confirm";
 import { Hint } from "@/components/shared/Hint";
 import { Empty, Loading } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
-import { useEditProjectScript } from "@/lib/api/hooks/use-project-scripts";
+import { useRemoveProjectScript } from "@/lib/api/hooks/use-project-scripts";
 import { lazyPart } from "@/lib/lazy";
 import { type StoredScript, storedScripts } from "@/lib/script-moments";
 import { terminalStore, useTerminalState } from "@/lib/terminal/store";
@@ -62,7 +57,7 @@ export function KindTab({
 	const owner = !!context.machine.isOwner;
 	const hasTerminal = useTerminalState((s) => s.hosts > 0);
 	const [dialog, setDialog] = useState<{ script?: StoredScript } | null>(null);
-	const [removing, setRemoving] = useState<StoredScript | null>(null);
+	const removeScript = useRemoveProjectScript(project.id);
 	return (
 		<div className="flex flex-col gap-4" data-testid="kind-tab-project">
 			<PanelSection id="project" title={project.name}>
@@ -125,7 +120,7 @@ export function KindTab({
 											</IconButton>
 											<IconButton
 												label={`Remove ${s.name}`}
-												onClick={() => setRemoving(stored)}
+												onClick={() => removeScript(stored)}
 												testId="script-remove-open"
 											>
 												<Trash2 aria-hidden className="size-3.5" />
@@ -145,13 +140,6 @@ export function KindTab({
 					onClose={() => setDialog(null)}
 				/>
 			)}
-			{removing && (
-				<RemoveScript
-					projectId={project.id}
-					script={removing}
-					onClose={() => setRemoving(null)}
-				/>
-			)}
 		</div>
 	);
 }
@@ -168,34 +156,4 @@ function PlayWhereAllowed({
 	return useTerminalAvailability()?.available && run.can ? (
 		<ScriptPlay name={script.name} run={run} />
 	) : null;
-}
-
-/** Confirms a stored script's removal; mounted only while asking. */
-export function RemoveScript({
-	projectId,
-	script,
-	onClose,
-}: {
-	projectId: string;
-	script: StoredScript;
-	onClose: () => void;
-}) {
-	const edit = useEditProjectScript(projectId);
-	return (
-		<Confirm
-			open
-			onOpenChange={(o) => !o && onClose()}
-			title={`Remove ${script.name}?`}
-			description={
-				isSavedCommand(script.id)
-					? "New threads here do without it. Settings keeps its own."
-					: script.moments?.length
-						? "It no longer runs in this project."
-						: "The project stops listing it. Nothing else changes."
-			}
-			confirmLabel="Remove"
-			onConfirm={() => edit.mutateAsync({ op: "remove", scriptId: script.id })}
-			testId="script-remove"
-		/>
-	);
 }

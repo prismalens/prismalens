@@ -32,7 +32,7 @@ vi.mock("node:dns", async (orig) => recorded("dns", await orig<Record<string, un
 vi.mock("node:http", async (orig) => recorded("http", await orig<Record<string, unknown>>(), ["request", "get"]));
 vi.mock("node:https", async (orig) => recorded("https", await orig<Record<string, unknown>>(), ["request", "get"]));
 
-const { ProjectScanner, ScanBusy, listVolumes, exclusions, SCAN_DEADLINE_MS, LIST_MAX, PRECHECK_MAX, PRECHECK_DAYS } =
+const { ProjectScanner, ScanBusy, listVolumes, exclusions, SCAN_DEADLINE_MS, PRECHECK_MAX, PRECHECK_DAYS } =
 	await import("./scan.js");
 const { VOLUME_COMMAND } = await import("./classify.js");
 const { posix } = await import("node:path");
@@ -62,7 +62,7 @@ const agentsOf = (c: { agents: { agent: string; lastUsed: number | null; session
 
 describe("constants (#1239 (b), (e))", () => {
 	it("settles within 5 s, lists 200, pre-checks 10 used within 30 days", () => {
-		expect([SCAN_DEADLINE_MS, LIST_MAX, PRECHECK_MAX, PRECHECK_DAYS]).toEqual([5000, 200, 10, 30]);
+		expect([SCAN_DEADLINE_MS, PRECHECK_MAX, PRECHECK_DAYS]).toEqual([5000, 10, 30]);
 	});
 });
 
@@ -114,7 +114,7 @@ describe("selection (#1239 (b) 1)", () => {
 		const out = await new ProjectScanner(scanDeps(d, readers)).scan(() => false);
 		expect(d.touched("/mnt/nfs")).toBe(false);
 		expect(d.calls.filter((c) => c.path.includes("host"))).toEqual([]);
-		expect(out.dropped).toEqual({ otherDrives: 3, notInTime: 0, overLimit: 0 });
+		expect(out.dropped).toEqual({ otherDrives: 3, notInTime: 0 });
 	});
 
 	it("reports one line per agent with the folders it named that became candidates, and nothing found for one whose folders were all dropped", async () => {
@@ -290,10 +290,9 @@ describe("order, limit and pre-check (#1239 (b) 5, (a) 4)", () => {
 		rows.push(row("/w/nulltime", null));
 		for (const r of rows) d.dir(r.path);
 		const out = await new ProjectScanner(scanDeps(d, { codex: found(...rows) })).scan(() => false);
-		expect(out.candidates.length).toBe(200);
+		expect(out.candidates.length).toBe(205);
 		expect(out.candidates[0]?.path).toBe("/w/p000");
 		expect(out.candidates[199]?.path).toBe("/w/p199");
-		expect(out.dropped.overLimit).toBe(5);
 	});
 
 	it("sorts a candidate with no last use after every dated one", async () => {

@@ -157,6 +157,7 @@ export function RunWorkspaceSettings() {
 							key={key}
 							label={label}
 							meta={HELP[key]}
+							wholeMeta
 							stackOnPhone
 							testId={`workspace-field-${key}`}
 							below={

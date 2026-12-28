@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import type { WakeKind } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 
 export type WakeState = "pending" | "done" | "skipped" | "cancelled";
 
@@ -51,7 +50,6 @@ function toWake(row: Row): Wake {
  * row per (thread, kind). Another kind's wake never replaces this one. Surface B
  * schedules `agent` and `pr_watch` wakes through this service.
  */
-@Injectable()
 export class WakesService {
 	constructor(private readonly prisma: PrismaService) {}
 
@@ -69,10 +67,12 @@ export class WakesService {
 		const stopped =
 			kind === "limit" && (payload.blocked === true || payload.gaveUp === true);
 		const write = async (tx: Pick<PrismaService, "threadWake">) => {
-			await tx.threadWake.updateMany({
-				where: { threadId: threadId, kind, state: "pending" },
-				data: { state: "cancelled", doneAt: clock.date() },
-			});
+			// An agent's own wakes each stand; every other kind has one pending.
+			if (kind !== "agent")
+				await tx.threadWake.updateMany({
+					where: { threadId: threadId, kind, state: "pending" },
+					data: { state: "cancelled", doneAt: clock.date() },
+				});
 			// `latest` goes by creation: two in one millisecond, or a clock set back, must not tie or invert.
 			const prior = await tx.threadWake.findFirst({
 				where: { threadId: threadId, kind },

@@ -6,17 +6,11 @@ import { act } from "react";
 import { expect, it, vi } from "vitest";
 import { resetFeedback } from "@/lib/feedback";
 import { feedbackScreen } from "@/test/feedback-screen";
-import { type ApiRequest, renderWithApp } from "@/test/render";
+import { renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
 import { Route } from "./$id";
 
 const address = vi.hoisted(() => ({ id: "a" }));
-const header = vi.hoisted(() => ({
-	ctx: null as null | {
-		runNow: () => void;
-		setEnabled: (on: boolean) => void;
-	},
-}));
 vi.mock("@tanstack/react-router", async (original) => ({
 	...(await original<typeof import("@tanstack/react-router")>()),
 	createFileRoute: () => (options: { component: React.ComponentType }) => ({
@@ -26,23 +20,46 @@ vi.mock("@tanstack/react-router", async (original) => ({
 	useNavigate: () => vi.fn(),
 	Link: () => null,
 }));
-vi.mock("@/components/schedules/ScheduleParts", async (original) => ({
-	...(await original<typeof import("@/components/schedules/ScheduleParts")>()),
-	ScheduleHeader: ({ name, ctx }: { name: string; ctx: never }) => {
-		header.ctx = ctx;
-		return <h1>{name}</h1>;
+const pressed = (selector: string) =>
+	document.querySelector<HTMLElement>(selector)?.click();
+
+const schedule = (id: string) => ({
+	id,
+	name: `Check ${id}`,
+	brief: "Check the pager",
+	enabled: true,
+	description: "Every hour",
+	recurrence: {
+		type: "interval",
+		everyMinutes: 60,
+		anchorAt: "2026-01-01T00:00:00.000Z",
 	},
-}));
+	missedPolicy: "skip",
+	repositoryId: null,
+	repositoryName: null,
+	harness: "claude-code",
+	model: null,
+	effort: null,
+	accessLevel: null,
+	lastTick: null,
+	waitsFor: null,
+	liveRunId: null,
+	nextRunAt: null,
+	pausedReason: null,
+});
 
 it.each([
 	{
 		route: "schedules.runNow",
-		press: () => header.ctx?.runNow(),
+		press: () =>
+			[...document.querySelectorAll("button")]
+				.find((b) => b.textContent === "Run now")
+				?.click(),
 		says: "Run not started: Check a: It was refused.",
 	},
 	{
 		route: "schedules.setEnabled",
-		press: () => header.ctx?.setEnabled(false),
+		press: () => pressed('[aria-label="Check a on"]'),
 		says: "Schedule not updated: Check a: It was refused.",
 	},
 ])(
@@ -54,29 +71,16 @@ it.each([
 		const Page = Route.options.component as React.ComponentType;
 		const app = await renderWithApp(<Page />, {
 			api: {
-				"schedules.get": ({ params }: ApiRequest) => ({
-					schedule: {
-						id: params.id,
-						name: `Check ${params.id}`,
-						enabled: true,
-						subject: "none",
-						description: "Daily",
-						recurrence: { type: "interval", everyMs: 3_600_000 },
-						missedPolicy: "skip",
-						liveRunId: null,
-						nextRunAt: null,
-						pausedReason: null,
-					},
+				"schedules.list": {
+					schedules: [schedule("a"), schedule("b")],
+					inThreads: [],
 					canEdit: true,
 					hostName: "host",
-					ticks: [],
-					nextCursor: null,
-				}),
-				"threads.asks": { asks: [] },
+				},
+				"schedules.messages": { messages: [], nextCursor: null },
 				"settings.harnesses.getHarnesses": { harnesses: [] },
 				"settings.harnesses.getSettings": {},
 				"repositories.list": { data: [], total: 0 },
-				"schedules.preview": { next: [] },
 				[route]: () =>
 					new Promise((_, reject) => {
 						refuse = () => reject(new Error("It was refused."));

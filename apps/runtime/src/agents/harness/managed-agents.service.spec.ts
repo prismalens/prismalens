@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { firstValueFrom } from "rxjs";
 import { describe, expect, it, vi } from "vitest";
+import { nextOutcome } from "../../../test/support/agent-outcomes.js";
 import { AgentInstallError } from "./agent-artifact.js";
 import { ManagedAgentsService } from "./managed-agents.service.js";
 
@@ -27,8 +27,8 @@ function setup(refresh = true) {
 	};
 	const select = vi.fn().mockResolvedValue(true);
 	const harnessService = { prepareManagedSelection: vi.fn(() => select) };
-	const modules = { get: () => ({ resetGeneration: () => 0, resetSince: () => false }) };
-	const service = new ManagedAgentsService(channels as never, installs as never, harnessService as never, modules as never);
+	const settings = { resetGeneration: () => 0, resetSince: () => false };
+	const service = new ManagedAgentsService(channels as never, installs as never, harnessService as never, {} as never, settings);
 	return { service, channels, installs, harnessService, select, deferreds };
 }
 
@@ -45,7 +45,7 @@ describe("ManagedAgentsService", () => {
 			}));
 		});
 		await service.offer("codex");
-		const outcome = firstValueFrom(service.outcomes);
+		const outcome = nextOutcome(service);
 		const job = service.start("codex", "1.2.3");
 		deferreds[0].resolve();
 		await selecting;
@@ -120,7 +120,7 @@ describe("ManagedAgentsService", () => {
 		await service.offer("codex");
 		const op = service.start("codex", "1.2.3");
 		service.cancel("codex", op.id);
-		const settled = firstValueFrom(service.outcomes);
+		const settled = nextOutcome(service);
 		deferreds[0].reject(cancelled());
 		await settled;
 		expect(service.status()[0].outcome?.result).toBe("cancelled");
@@ -132,8 +132,8 @@ describe("ManagedAgentsService", () => {
 		await service.offer("codex");
 		const op = service.start("codex", "1.2.3");
 		const callback = vi.fn();
-		service.outcomes.subscribe(callback);
-		const settled = firstValueFrom(service.outcomes);
+		service.outcomes.on("settled", callback);
+		const settled = nextOutcome(service);
 		deferreds[0].reject(new Error("boom"));
 		await settled;
 		const outcome = service.status()[0].outcome;
@@ -155,7 +155,7 @@ describe("ManagedAgentsService", () => {
 		const { service, harnessService, select, deferreds } = setup();
 		await service.offer("codex");
 		service.start("codex", "1.2.3");
-		const settled = firstValueFrom(service.outcomes);
+		const settled = nextOutcome(service);
 		deferreds[0].resolve();
 		await settled;
 		expect(service.status()[0].outcome?.result).toBe("installed");
@@ -167,7 +167,7 @@ describe("ManagedAgentsService", () => {
 		const { service, installs, deferreds } = setup();
 		await service.offer("codex");
 		const first = service.start("codex", "1.2.3");
-		const settled = firstValueFrom(service.outcomes);
+		const settled = nextOutcome(service);
 		deferreds[0].reject(new Error("boom"));
 		await settled;
 		const second = service.start("codex", "1.2.3");
@@ -179,7 +179,7 @@ describe("ManagedAgentsService", () => {
 		const { service, installs, deferreds } = setup();
 		await service.offer("codex");
 		const first = service.start("codex", "1.2.3");
-		const settled = firstValueFrom(service.outcomes);
+		const settled = nextOutcome(service);
 		deferreds[0].reject(new Error("boom"));
 		await settled;
 		service.start("codex", "1.2.3");

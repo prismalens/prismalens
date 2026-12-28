@@ -98,7 +98,7 @@ export function scriptEntries({
 	if (onRemove)
 		entries.push({
 			id: "script-remove",
-			label: "Remove…",
+			label: "Remove",
 			icon: Trash2,
 			onSelect: onRemove,
 		});

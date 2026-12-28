@@ -18,8 +18,6 @@ import {
 	type ChipAttrs,
 	type ComposerDoc,
 	ComposerDocSchema,
-	DRAFT_DOC_MAX_CHIPS,
-	DRAFT_TEXT_MAX_CHARS,
 	type Quote,
 	type ReferenceRef,
 } from "./composer.js";
@@ -224,22 +222,20 @@ describe("composer-doc schemas and utilities (#1101)", () => {
 			});
 		});
 
-		it("keeps a legacy draft of more lines than the block limit valid and its text whole", () => {
+		it("keeps every line of a long legacy draft as its own paragraph", () => {
 			const text = Array.from({ length: 401 }, () => "x").join("\n");
 			const doc = legacyDoc({ text, quotes: [], references: [] });
 			expect(ComposerDocSchema.safeParse(doc).success).toBe(true);
-			expect(doc.content).toHaveLength(400);
+			expect(doc.content).toHaveLength(401);
 			expect(docText(doc)).toBe(text);
 		});
 
-		it("keeps a chip's separator within the text limit without cutting the text", () => {
+		it("keeps a chip's separator before long text", () => {
 			const ref: ReferenceRef = { kind: "issue", id: "99", label: "99" };
-			const text = "a".repeat(DRAFT_TEXT_MAX_CHARS);
+			const text = "a".repeat(100_000);
 			const doc = legacyDoc({ text, quotes: [], references: [ref] });
 			expect(ComposerDocSchema.safeParse(doc).success).toBe(true);
-			expect(docText(doc)).toBe(`#99${text}`);
-			const roomy = legacyDoc({ text: "b", quotes: [], references: [ref] });
-			expect(docText(roomy)).toBe("#99 b");
+			expect(docText(doc)).toBe(`#99 ${text}`);
 		});
 	});
 
@@ -467,14 +463,14 @@ describe("composer-doc schemas and utilities (#1101)", () => {
 		});
 	});
 
-	describe("ComposerDocSchema bounds", () => {
-		it("refuses more than DRAFT_DOC_MAX_CHIPS chips and text over DRAFT_TEXT_MAX_CHARS", () => {
-			const makeChips = (count: number): ComposerDoc => ({
+	describe("ComposerDocSchema", () => {
+		it("takes a draft of any length, with any number of chips and lines", () => {
+			const chips: ComposerDoc = {
 				type: "doc",
 				content: [
 					{
 						type: "paragraph",
-						content: Array.from({ length: count }, (_, i) => ({
+						content: Array.from({ length: 61 }, (_, i) => ({
 							type: "chip" as const,
 							attrs: {
 								chip: "ref" as const,
@@ -483,55 +479,11 @@ describe("composer-doc schemas and utilities (#1101)", () => {
 						})),
 					},
 				],
-			});
+			};
+			const long = textDoc("x".repeat(100_000));
 
-			const docAtLimit = makeChips(DRAFT_DOC_MAX_CHIPS);
-			const docOverLimit = makeChips(DRAFT_DOC_MAX_CHIPS + 1);
-
-			expect(ComposerDocSchema.safeParse(docAtLimit).success).toBe(true);
-			const chipOverParse = ComposerDocSchema.safeParse(docOverLimit);
-			expect(chipOverParse.success).toBe(false);
-			if (!chipOverParse.success) {
-				expect(chipOverParse.error.issues[0]?.message).toBe(
-					"Too many chips in one draft.",
-				);
-			}
-
-			const makeTextDoc = (p1Len: number, p2Len: number): ComposerDoc => ({
-				type: "doc",
-				content: [
-					{
-						type: "paragraph",
-						content: [
-							{
-								type: "text",
-								text: "x".repeat(p1Len),
-							},
-						],
-					},
-					{
-						type: "paragraph",
-						content: [
-							{
-								type: "text",
-								text: "x".repeat(p2Len),
-							},
-						],
-					},
-				],
-			});
-
-			const textAtLimit = makeTextDoc(10000, DRAFT_TEXT_MAX_CHARS - 10000);
-			const textOverLimit = makeTextDoc(10000, DRAFT_TEXT_MAX_CHARS - 10000 + 1);
-
-			expect(ComposerDocSchema.safeParse(textAtLimit).success).toBe(true);
-			const textOverParse = ComposerDocSchema.safeParse(textOverLimit);
-			expect(textOverParse.success).toBe(false);
-			if (!textOverParse.success) {
-				expect(textOverParse.error.issues[0]?.message).toBe(
-					"The draft's text is too long.",
-				);
-			}
+			expect(ComposerDocSchema.parse(chips)).toEqual(chips);
+			expect(ComposerDocSchema.parse(long)).toEqual(long);
 		});
 	});
 });

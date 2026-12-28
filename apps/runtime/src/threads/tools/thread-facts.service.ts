@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import {
 	type CanonicalEvent,
 	failureLine,
@@ -22,10 +21,10 @@ import {
 import { shownFullName } from "../../projects/repositories/serialize-repository.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import type { Prisma } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { SIDE_QUESTION } from "../side-question.js";
-import { ThreadStatusService } from "../thread-status.service.js";
-import { ThreadsService } from "../threads.service.js";
+import type { ThreadStatusService } from "../thread-status.service.js";
+import type { ThreadsService } from "../threads.service.js";
 import { threadIdOf, threadLink } from "../tree/tree-text.js";
 import type { ThreadCaller, ThreadTarget } from "./caller.js";
 import { levelOf } from "./level.js";
@@ -211,7 +210,6 @@ function whyOf(
 }
 
 /** What the thread tools say about threads, read once for every tool. */
-@Injectable()
 export class ThreadFacts {
 	constructor(
 		private readonly prisma: PrismaService,
@@ -223,7 +221,8 @@ export class ThreadFacts {
 	async rows(
 		caller: ThreadCaller,
 		where: Prisma.ThreadWhereInput,
-		take: number,
+		/** Absent reads every match. */
+		take?: number,
 	): Promise<ThreadRow[]> {
 		const found = await this.prisma.thread.findMany({
 			where: { AND: [LISTED, await caller.visible(), where] },

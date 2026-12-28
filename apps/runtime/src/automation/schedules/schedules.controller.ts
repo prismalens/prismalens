@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { SCHEDULE_VIEW_ONLY, schedulesContract } from "@prismalens/wire";
 import type { Request } from "express";
 import { mayOperate, requireOperate } from "../../host/access/owner.js";
 import { implement } from "../../shared/utils/implement.js";
-import { Contract, Throttled } from "../../transport/http/route.js";
-import { writes } from "../../transport/http/throttle.js";
-import { ScheduleError, SchedulesService } from "./schedules.service.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
+import { ScheduleError, type SchedulesService } from "./schedules.service.js";
 
 /** Every device reads; one that may start threads writes. Answers its id. */
 const writer = (request: Request): string | null => {
@@ -27,12 +25,13 @@ async function mapped<T>(work: () => Promise<T>): Promise<T> {
 	}
 }
 
-@Throttled(writes)
-@Injectable()
 export class SchedulesController {
+	static readonly http: HttpFace<SchedulesController> = {
+		routes: { routes: contract },
+	};
+
 	constructor(private readonly schedules: SchedulesService) {}
 
-	@Contract()
 	routes() {
 		const access = (request: Request) => ({
 			canEdit: mayOperate(request),
@@ -49,9 +48,7 @@ export class SchedulesController {
 				})),
 			),
 			messages: implement(schedulesContract.messages).handler(({ input }) =>
-				mapped(() =>
-					this.schedules.messages(input.id, input.limit, input.cursor),
-				),
+				mapped(() => this.schedules.messages(input.id, input)),
 			),
 			preview: implement(schedulesContract.preview).handler(({ input }) =>
 				this.schedules.preview(input.recurrence),
@@ -91,10 +88,39 @@ export class SchedulesController {
 					return mapped(() => this.schedules.runNow(input.id, device));
 				},
 			),
+			moveThreadSchedule: implement(
+				schedulesContract.moveThreadSchedule,
+			).handler(async ({ input, context }) => {
+				writer(context.request);
+				return mapped(() =>
+					this.schedules.moveThreadSchedule(input.jobId, input.threadId),
+				);
+			}),
+			updateThreadSchedule: implement(
+				schedulesContract.updateThreadSchedule,
+			).handler(async ({ input, context }) => {
+				writer(context.request);
+				const { jobId, ...changes } = input;
+				return mapped(() =>
+					this.schedules.updateThreadSchedule(jobId, changes),
+				);
+			}),
+			removeThreadSchedule: implement(
+				schedulesContract.removeThreadSchedule,
+			).handler(async ({ input, context }) => {
+				writer(context.request);
+				return mapped(() => this.schedules.removeThreadSchedule(input.jobId));
+			}),
 			remove: implement(schedulesContract.remove).handler(
 				async ({ input, context }) => {
 					const device = writer(context.request);
 					return mapped(() => this.schedules.remove(input.id, device));
+				},
+			),
+			restore: implement(schedulesContract.restore).handler(
+				async ({ input, context }) => {
+					const device = writer(context.request);
+					return mapped(() => this.schedules.restore(input.undo, device));
 				},
 			),
 		};

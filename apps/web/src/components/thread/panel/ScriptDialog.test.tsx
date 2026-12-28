@@ -2,11 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	PROJECT_SCRIPT_COMMAND_MAX,
-	PROJECT_SCRIPT_NAME_MAX,
-	type ProjectMember,
-} from "@prismalens/wire";
+import type { ProjectMember } from "@prismalens/wire";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { StoredScript } from "@/lib/script-moments";
@@ -178,24 +174,14 @@ describe("scriptErrors", () => {
 		expect(errors.command).toBeUndefined();
 	});
 
-	it("returns validation error when name exceeds max length", () => {
-		const longName = "a".repeat(PROJECT_SCRIPT_NAME_MAX + 1);
-		const errors = scriptErrors(longName, "pnpm dev");
-		expect(errors.name).toBe(`At most ${PROJECT_SCRIPT_NAME_MAX} characters`);
+	it("accepts a name and a command of any length", () => {
+		expect(scriptErrors("a".repeat(5_000), "b".repeat(50_000))).toEqual({});
 	});
 
 	it("returns validation error when command is empty or whitespace", () => {
 		const errors = scriptErrors("dev", "  ");
 		expect(errors.name).toBeUndefined();
 		expect(errors.command).toBe("Type a command");
-	});
-
-	it("returns validation error when command exceeds max length", () => {
-		const longCmd = "a".repeat(PROJECT_SCRIPT_COMMAND_MAX + 1);
-		const errors = scriptErrors("dev", longCmd);
-		expect(errors.command).toBe(
-			`At most ${PROJECT_SCRIPT_COMMAND_MAX} characters`,
-		);
 	});
 
 	it("returns validation error when command contains newlines or control characters", () => {

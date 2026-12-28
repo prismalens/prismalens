@@ -123,7 +123,7 @@ it("Stop in its menu ends its terminal", async () => {
 		"Add to message",
 		"Copy command",
 		"Edit…",
-		"Remove…",
+		"Remove",
 	]);
 	await press(
 		[...document.querySelectorAll<HTMLElement>('[role="menuitem"]')][0],
@@ -136,7 +136,7 @@ it("Stop in its menu ends its terminal", async () => {
 		"Add to message",
 		"Copy command",
 		"Edit…",
-		"Remove…",
+		"Remove",
 	]);
 	await press(items[1]);
 	expect(titles()).toEqual([]);
@@ -189,6 +189,6 @@ it("offers no play and no Run for a saved command with none for this computer", 
 		"Add to message",
 		"Copy command",
 		"Edit…",
-		"Remove…",
+		"Remove",
 	]);
 });

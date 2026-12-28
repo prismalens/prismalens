@@ -10,7 +10,6 @@ import { KeptWorkspaces } from "@/components/run/KeptWorkspaces";
 import {
 	EnvironmentRows,
 	ModelsSection,
-	RuntimeFields,
 } from "@/components/settings/AgentDetail";
 import { AgentInstances } from "@/components/settings/AgentInstances";
 import { AgentProgram } from "@/components/settings/AgentProgram";
@@ -20,13 +19,11 @@ import { DangerZoneSettings } from "@/components/settings/DangerZoneSettings";
 import { DevicesTab } from "@/components/settings/DevicesTab";
 import { GitHostsSettings } from "@/components/settings/GitHostsSettings";
 import { PreviewsSettings } from "@/components/settings/PreviewsSettings";
-import { SharedSetSettings } from "@/components/settings/SharedSetSettings";
 import { SettleDialog } from "@/components/shell/SettleDialog";
 import { ScheduleRows } from "@/components/thread/box/BoxSchedules";
 import { useKeptRows } from "@/components/thread/box/turn-rows";
 import { GitOutcome } from "@/components/thread/git/GitOutcome";
 import { OverLine } from "@/components/thread/over/OverLine";
-import { KindTab } from "@/components/thread/panel/KindTab";
 import { PrFinish } from "@/components/thread/panel/PrFinish";
 import { PrSubscriptions } from "@/components/thread/panel/PrSubscriptions";
 import { RewindDialog } from "@/components/thread/RewindDialog";
@@ -162,14 +159,6 @@ const tid = (id: string) =>
 	document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const THREAD = "11111111-1111-1111-1111-111111111111";
 const SETTINGS = { harness: "claude-code", canEditRuntime: true };
-const settingsApi = {
-	"settings.harnesses.getSettings": SETTINGS,
-	"settings.harnesses.getHarnesses": {
-		harnesses: [],
-		instances: [],
-		selection: { harness: "claude-code" },
-	},
-};
 const device = j(
 	'{"id":"dev-1","name":"Pixel","userAgent":null,"current":false,"createdAt":"2026-01-01T00:00:00Z","lastSeenAt":null,"push":null,"canStartRuns":false}',
 );
@@ -221,17 +210,6 @@ const agentApi = (agent: object, settings: object = {}) => ({
 	"settings.harnesses.getSettings": { ...SETTINGS, ...settings },
 });
 const UPDATE = "settings.harnesses.updateSettings";
-const pointer = (el: Element | null | undefined, type: string) =>
-	act(async () => {
-		el?.dispatchEvent(
-			new PointerEvent(type, {
-				bubbles: true,
-				button: 0,
-				ctrlKey: false,
-				pointerType: "mouse",
-			}),
-		);
-	});
 const envRemove = () =>
 	document.querySelector<HTMLElement>(
 		'[data-testid="env-row-ANTHROPIC_BASE_URL"] [data-testid="env-remove"]',
@@ -250,6 +228,27 @@ const running = {
 	turnedOff: { says: "Commands are stopped.", stopsWork: true },
 	issue: null,
 };
+
+const settingsApi = {
+	"settings.harnesses.getSettings": SETTINGS,
+	"settings.harnesses.getHarnesses": {
+		harnesses: [],
+		instances: [],
+		selection: { harness: "claude-code" },
+	},
+};
+
+const pointer = (el: Element | null | undefined, type: string) =>
+	act(async () => {
+		el?.dispatchEvent(
+			new PointerEvent(type, {
+				bubbles: true,
+				button: 0,
+				ctrlKey: false,
+				pointerType: "mouse",
+			}),
+		);
+	});
 
 /** What the app's chrome and its lists read on any page. */
 const chrome: ApiMap = {
@@ -386,15 +385,6 @@ const USES: Use[] = [
 		opener: () => buttonNamed("Remove"),
 	},
 	{
-		name: "thread/panel/KindTab",
-		file: "components/thread/panel/KindTab.tsx",
-		mount: () => <KindTab context={projectContext} />,
-		api: {},
-		route: "repositories.removeScript",
-		sends: { id: "proj-1", scriptId: "s-1" },
-		opener: () => tid("script-remove-open"),
-	},
-	{
 		name: "thread/panel/PrFinish",
 		file: "components/thread/panel/PrFinish.tsx",
 		mount: () => (
@@ -462,21 +452,6 @@ const USES: Use[] = [
 		route: "pairing.manage.revokeDevice",
 		sends: { id: "dev-1" },
 		opener: () => tid("device-revoke"),
-	},
-	{
-		name: "settings/SharedSetSettings",
-		file: "components/settings/SharedSetSettings.tsx",
-		mount: () => <SharedSetSettings />,
-		api: {
-			...settingsApi,
-			"settings.agentSetup.sharedSources": [],
-			"settings.agentSetup.sharedSet": j(
-				'{"unreadable":false,"decided":"shared","instructions":"","instructionsFor":[],"revision":"r1","servers":[{"name":"docs","transport":"stdio","command":"node","argCount":0,"host":null,"valueNames":[],"missingValues":[],"recipients":[],"changedInSource":false,"fromAgent":null,"fromSource":null}]}',
-			),
-		},
-		route: "settings.agentSetup.removeSharedServer",
-		sends: { name: "docs" },
-		opener: () => buttonNamed("Remove"),
 	},
 	{
 		name: "settings/BrowserSettings",
@@ -630,21 +605,6 @@ const USES: Use[] = [
 		opener: () => tid("host-delete-token"),
 	},
 	{
-		name: "settings/AgentDetail local agent",
-		file: "components/settings/AgentDetail.tsx",
-		mount: () => <RuntimeFields id={"local" as never} />,
-		// A missing program could not be saved again, so this removal asks.
-		api: agentApi(
-			harness({ id: "local", label: "Local agent", installed: false }),
-			{
-				localAgent: { command: "/bin/acp", args: [] },
-			},
-		),
-		route: UPDATE,
-		sends: { localAgent: null },
-		opener: () => buttonNamed("Remove local agent"),
-	},
-	{
 		name: "settings/AgentDetail variable",
 		file: "components/settings/AgentDetail.tsx",
 		mount: () => <EnvironmentRows id={"claude-code" as never} />,
@@ -753,17 +713,23 @@ const USES: Use[] = [
 		opener: () => buttonNamed("Remove"),
 	},
 	{
-		name: "routes/schedules/$id",
-		file: "routes/_authenticated/schedules/$id.tsx",
+		name: "schedules/ScheduleDialogs delete, on the page of a thread's schedule",
+		file: "components/schedules/ScheduleDialogs.tsx",
 		mount: routePage(ScheduleRoute),
 		api: {
 			...chrome,
-			"schedules.get": j(
-				'{"schedule":{"id":"id-1","name":"Check","enabled":true,"subject":"none","description":"Daily","recurrence":{"type":"interval","everyMinutes":60,"anchorAt":"2026-11-10T00:00:00.000Z"},"missedPolicy":"skip"},"canEdit":true,"hostName":"host","ticks":[],"nextCursor":null}',
+			"schedules.list": j(
+				'{"canEdit":true,"schedules":[],"inThreads":[{"job":{"id":"id-1","name":"Check","prompt":"Look","recurrence":{"type":"cron","expr":"0 9 * * *","timezone":"UTC"},"recurring":true,"paused":null,"next":"2027-03-03T09:00:00.000Z","pending":false,"lastFiredAt":null},"description":"Every day at 09:00","threadId":"t1","title":"Cache work","repositoryId":null,"repositoryName":null}]}',
 			),
+			"threads.cronMessages": { messages: [], nextCursor: null },
+			"settings.harnesses.getHarnesses": {
+				harnesses: [],
+				instances: [],
+				selection: { harness: "opencode" },
+			},
 		},
-		route: "schedules.remove",
-		sends: { id: "id-1" },
+		route: "threads.deleteCron",
+		sends: { id: "t1", jobId: "id-1" },
 		opener: () => tid("schedule.header-more"),
 		open: openMenu,
 	},

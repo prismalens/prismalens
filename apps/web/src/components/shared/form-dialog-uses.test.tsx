@@ -5,6 +5,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { act, type ReactNode, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { ScheduleForm } from "@/components/schedules/ScheduleForm";
 import { AddAgentDialog } from "@/components/settings/AddAgentDialog";
 import { CustomModelDialog } from "@/components/settings/CustomModelDialog";
 import { ShareServerDialog } from "@/components/settings/SharedSetSettings";
@@ -82,7 +83,7 @@ const typeInto_ = (id: string, value: string) =>
 /** The first field a person would type into: an editable input or a textarea. */
 const firstField = () =>
 	dialog()?.querySelector<Field>(
-		"form input:not([type=hidden]):not([readonly]), form textarea",
+		"form input:not([type=hidden]):not([readonly]):not([aria-hidden]):not([type=time]), form textarea",
 	) ?? null;
 const submitButton = () =>
 	dialog()?.querySelector<HTMLElement>("button[type=submit]") ?? null;
@@ -124,6 +125,8 @@ interface Use {
 	queryClient?: () => QueryClient;
 	/** Drives the dialog to the step whose submit saves. */
 	fill?: () => Promise<void>;
+	/** The field the discard check types into, when the first one is replaced. */
+	field?: () => Field | null;
 	/** Whether a finished save closes it; a wizard step moves on instead. */
 	closes?: boolean;
 }
@@ -196,6 +199,34 @@ const template = j(
 );
 
 const USES: Use[] = [
+	{
+		name: "schedules/ScheduleForm",
+		file: "components/schedules/ScheduleForm.tsx",
+		// The message box swaps its stand-in for the editor on the first key.
+		field: () => tid("schedule-name") as Field | null,
+		mount: () => (
+			<Opener>
+				{(open, set) => (
+					<ScheduleForm
+						open={open}
+						onOpenChange={set}
+						prefill={{
+							brief: "Check it",
+							subject: { kind: "none" },
+							harness: "claude-code",
+						}}
+					/>
+				)}
+			</Opener>
+		),
+		api: {
+			...harnessApi([harness]),
+			"repositories.list": { data: [], meta: { total: 0 } },
+			"schedules.preview": { next: [], error: null, dstNote: null },
+		},
+		route: "schedules.create",
+		result: { id: "s1" },
+	},
 	{
 		name: "settings/CustomModelDialog",
 		file: "components/settings/CustomModelDialog.tsx",
@@ -366,8 +397,8 @@ describe.each(USES)("FormDialog in $name", (use) => {
 		await show(use);
 		await openIt();
 		await until(() => firstField() !== null);
-		const field = firstField();
-		await typeInto(field, "typed here");
+		const typedInto = use.field ?? firstField;
+		await typeInto(typedInto(), "typed here");
 		await key("Escape");
 		await until(() => discard() !== null);
 		expect(titled(discard())).toBe("Discard changes?");
@@ -375,7 +406,7 @@ describe.each(USES)("FormDialog in $name", (use) => {
 		await press(buttonNamed("Cancel", discard() ?? document));
 		await until(() => discard() === null);
 		expect(dialog()).not.toBeNull();
-		expect(firstField()?.value).toBe("typed here");
+		expect(typedInto()?.value).toBe("typed here");
 	});
 
 	it(`holds Escape and Cancel and sets aria-busy while its save is working @behaviour:form-dialog#held-while-working`, async () => {

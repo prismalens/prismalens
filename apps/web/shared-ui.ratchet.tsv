@@ -36,7 +36,6 @@ src/components/run/StepCard.tsx	raw-button	2
 src/components/run/StepCard.tsx	raw-pre	1
 src/components/run/step-views.tsx	raw-button	2
 src/components/run/step-views.tsx	raw-pre	5
-src/components/schedules/ScheduleDialog.tsx	raw-button	2
 src/components/schedules/schedule-templates.tsx	raw-button	1
 src/components/settings/AcpRegistrySearch.tsx	raw-button	2
 src/components/settings/AddAgentDialog.tsx	raw-alert	1

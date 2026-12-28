@@ -58,7 +58,5 @@ export interface AsksPort {
 	): Promise<ClosedAsk | null>;
 }
 
-export const ASKS_PORT = Symbol("ASKS_PORT");
-
 export class AskConflict extends Error {}
 export class AskForbidden extends Error {}

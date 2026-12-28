@@ -243,7 +243,7 @@ describe("a project's saved commands", () => {
 		expect(
 			terminalStore.get().tabs.map((t) => [t.title, t.starting, t.scriptId]),
 		).toEqual([["Seed", "make.exe seed", "s-1"]]);
-		expect(await p.menu(1)).toEqual(["Copy command", "Edit…", "Remove…"]);
+		expect(await p.menu(1)).toEqual(["Copy command", "Edit…", "Remove"]);
 	});
 
 	it.each([
@@ -360,13 +360,8 @@ describe("a project's saved commands", () => {
 			p.asked("repositories.scripts"),
 		];
 		await p.menu(1);
-		await p.pick("Remove…");
-		await until(() => expect(p.all("script-remove").length).toBeGreaterThan(0));
-		await p.click(
-			[...document.querySelectorAll("button")].find(
-				(b) => b.textContent === "Remove",
-			),
-		);
+		await p.pick("Remove");
+		expect(document.querySelector("[role=alertdialog]")).toBeNull();
 		await until(() => expect(p.server.removed).toHaveLength(1));
 		expect(p.server.removed).toEqual([{ id: ID, scriptId: "s-2" }]);
 		await until(() =>

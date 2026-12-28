@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { Injectable, Optional } from "@nestjs/common";
 import type { Router } from "@orpc/server";
 import { ORPCError } from "@orpc/server";
 import type {
@@ -38,37 +37,41 @@ import {
 	shownRepoUrl,
 	UNSHOWN_REPO,
 } from "../../agents/harness/git-credential.js";
-import { HarnessService } from "../../agents/harness/harness.service.js";
+import type { HarnessService } from "../../agents/harness/harness.service.js";
 import { HarnessSettingsError } from "../../agents/harness/harness-settings-error.js";
 import {
 	compactCommandOf,
 	registryFacts,
 } from "../../automation/wakes/session.js";
-import { SessionLifecycleService } from "../../automation/wakes/session-lifecycle.service.js";
+import type { SessionLifecycleService } from "../../automation/wakes/session-lifecycle.service.js";
 import {
 	isOwner,
 	requireOperate,
 	requireOwner,
 } from "../../host/access/owner.js";
 import { OPERATE_SCOPE } from "../../host/auth/index.js";
-import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
+import type { TelemetryService } from "../../host/telemetry/telemetry.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import type { Thread } from "../../store/index.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
 import { sharedRead } from "../../transport/live/shared-read.js";
-import { AllowancesService } from "../asks/allowances.service.js";
+import type { AllowancesService } from "../asks/allowances.service.js";
 import { AskConflict, AskForbidden } from "../asks/asks.contract.js";
-import { AskInvalid, AsksService } from "../asks/asks.service.js";
-import { consumeAfterSend, DraftsService } from "../composer/drafts.service.js";
+import { AskInvalid, type AsksService } from "../asks/asks.service.js";
 import {
-	DispatchService,
+	consumeAfterSend,
+	type DraftsService,
+} from "../composer/drafts.service.js";
+import {
+	type DispatchService,
 	FollowUpRefused,
 	type FollowUpSession,
 	THREAD_DELETED,
 } from "../dispatch/dispatch.service.js";
 import { fromPerson } from "../dispatch/message-origin.js";
 import type { ItemWords } from "../queue/thread-queue.js";
-import { ReferencesService } from "../references/references.service.js";
-import { AttachmentsService } from "./attachments.service.js";
+import type { ReferencesService } from "../references/references.service.js";
+import type { AttachmentsService } from "./attachments.service.js";
 import { EvidenceRequestRefused, readEvidenceBlob } from "./evidence-blob.js";
 import { STOPPED_QUEUED, STOPPED_UNHELD } from "./stopped-by.js";
 
@@ -93,8 +96,6 @@ export function shownWorkspace(ws: RunWorkspace | null): RunWorkspace | null {
 
 import * as clock from "../../host/clock.js";
 import { type HttpContext, implement } from "../../shared/utils/implement.js";
-import { Contract, Throttled } from "../../transport/http/route.js";
-import { writes } from "../../transport/http/throttle.js";
 import { canMeasureFrom, changesBases } from "./changes-base.js";
 import {
 	agentSessionsOf,
@@ -108,12 +109,12 @@ import { readRunDiff, readRunTree } from "./run-views.js";
 import { CANCEL_PUBLISH_RETRY_MS, stopThread } from "./stop-thread.js";
 import {
 	followUpBlockedReason,
-	ThreadRunsService,
+	type ThreadRunsService,
 	type ThreadWithRelations,
 } from "./thread-runs.service.js";
-import { ThreadSearchService } from "./thread-window/thread-search.service.js";
-import { ThreadWindowService } from "./thread-window/thread-window.service.js";
-import { ToolAsksService } from "./tool-asks.service.js";
+import type { ThreadSearchService } from "./thread-window/thread-search.service.js";
+import type { ThreadWindowService } from "./thread-window/thread-window.service.js";
+import type { ToolAsksService } from "./tool-asks.service.js";
 import {
 	baseEnv,
 	changesRoots,
@@ -142,9 +143,11 @@ const TERMINAL_STATUSES: ReadonlySet<string> = new Set([
  */
 
 // Reads pass: a record view reads its run three ways, and a 429 left it "did not load".
-@Injectable()
-@Throttled(writes)
 export class ThreadRunsController {
+	static readonly http: HttpFace<ThreadRunsController> = {
+		routes: { threadRuns: contract },
+	};
+
 	constructor(
 		private readonly threadRunsService: ThreadRunsService,
 		private readonly dispatchService: DispatchService,
@@ -155,10 +158,10 @@ export class ThreadRunsController {
 		private readonly drafts: DraftsService,
 		private readonly references: ReferencesService,
 		private readonly sessions: SessionLifecycleService,
-		@Optional() private readonly toolAsks?: ToolAsksService,
-		@Optional() private readonly window?: ThreadWindowService,
-		@Optional() private readonly finder?: ThreadSearchService,
-		@Optional() private readonly allowances?: AllowancesService,
+		private readonly toolAsks?: ToolAsksService,
+		private readonly window?: ThreadWindowService,
+		private readonly finder?: ThreadSearchService,
+		private readonly allowances?: AllowancesService,
 	) {
 		// A refused message sent again carries the text its quotes and references add (#1334 L3-03).
 		dispatchService.composeContext = (input, threadId) =>
@@ -210,7 +213,7 @@ export class ThreadRunsController {
 			});
 	}
 
-	/** Sends in progress, by message. Static: Nest makes this controller anew for each request. */
+	/** Sends in progress, by message. */
 	private static readonly sending = new Map<
 		string,
 		{
@@ -295,7 +298,6 @@ export class ThreadRunsController {
 		};
 	}
 
-	@Contract()
 	// Named: the inferred router type is too long for declaration emit (TS7056).
 	threadRuns(): Router<typeof threadRunsContract, HttpContext> {
 		return {
@@ -904,7 +906,7 @@ export class ThreadRunsController {
 					throw new ORPCError("NOT_FOUND", {
 						message: `Thread ${input.id} not found`,
 					});
-				return this.dispatchService.line(thread);
+				return this.dispatchService.line(thread, input.after);
 			}),
 
 			// POST /threads/:id/messages/:messageId/now - Send a waiting message next (#1334).

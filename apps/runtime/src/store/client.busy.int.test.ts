@@ -63,4 +63,5 @@ it("a transaction that reads then writes waits for another process's write lock 
 		resetConfig();
 		rmSync(workspace, { recursive: true, force: true });
 	}
-});
+	// The database package's timeout: the other process holds the lock for 3 real seconds.
+}, 20_000);
