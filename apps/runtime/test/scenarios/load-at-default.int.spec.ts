@@ -3,7 +3,7 @@
 
 /** 200 messages waiting over 20 threads and 50 in one more, with "runs at once" as it comes. */
 import { randomUUID } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -78,29 +78,26 @@ describe("under load at the default number of runs at once", () => {
 		const stopMs = performance.now() - from;
 		expect((await fetch(`${pl.url}/health`)).status).toBe(200);
 
+		// A message is done when the turn that took it is over; one that waits has no turn yet.
+		const messages = { threadId: { in: threads }, text: { startsWith: `load-${run}-` } };
 		await eventually(
-			async () => {
-				const open = await db.queueItem.findMany({
-					where: { state: { in: ["waiting", "handed_over"] }, threadId: { not: threads[0] } },
-				});
-				return {
-					open: open.length,
-					first: open.slice(0, 3).map((i) => `${i.state} ${i.text.slice(0, 60)}`),
-					statuses: (await db.thread.groupBy({ by: ["status"], _count: true })).map((s) => `${s.status} ${s._count}`),
-					keys: received().length,
-					released: readdirSync(join(pl.fakeState, "release")),
-				};
-			},
-			(at) => at.open === 0,
+			() =>
+				db.queueItem.count({
+					where: {
+						AND: [messages, { threadId: { not: threads[0] } }],
+						OR: [{ state: "waiting" }, { attempts: { some: { turnEndedAt: null } } }],
+					},
+				}),
+			(open) => open === 0,
 			"every other line to empty",
 			90_000,
 		);
 		clearInterval(sample);
 		memory.end = mib();
 
-		const items = await db.queueItem.findMany({ where: { threadId: { in: threads } } });
+		const items = await db.queueItem.findMany({ where: messages, include: { attempts: true } });
 		const ended = items.filter((i) => i.threadId !== threads[0]);
-		expect(ended.map((i) => i.state)).toEqual(Array(240).fill("delivered"));
+		expect(ended.map((i) => i.state)).toEqual(Array(240).fill("handed_over"));
 		expect(items.filter((i) => i.threadId === threads[0]).map((i) => i.state)).toEqual(Array(10).fill("waiting"));
 		const got = received();
 		expect(sizes.map((_, i) => got.filter((k) => k.startsWith(`load-${run}-${i}-`)))).toEqual(
@@ -112,7 +109,9 @@ describe("under load at the default number of runs at once", () => {
 		expect((await fetch(`${pl.url}/health`)).status).toBe(200);
 		expect(stopMs).toBeLessThan(5_000);
 
-		const oldest = Math.max(...ended.map((i) => (i.endedAt?.getTime() ?? Number.NaN) - i.createdAt.getTime()));
+		const oldest = Math.max(
+			...ended.map((i) => (i.attempts[0]?.handedOverAt.getTime() ?? Number.NaN) - i.createdAt.getTime()),
+		);
 		console.info(
 			`load-at-default: oldest wait ${oldest} ms, Stop ${stopMs.toFixed(0)} ms, ` +
 				`rss start ${memory.start.toFixed(0)}, peak ${memory.peak.toFixed(0)}, end ${memory.end.toFixed(0)} MiB`,

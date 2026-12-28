@@ -162,10 +162,11 @@ const got = (text: string) =>
 const status = async (id: string) => (await prisma.thread.findUniqueOrThrow({ where: { id } })).status;
 const becomes = (id: string, wanted: string) =>
 	eventually(() => status(id), (s) => s === wanted, `thread ${id} to be ${wanted}`, 30_000);
-const line = async (id: string) =>
-	((await (await send(`${threadPath(id)}/line`)).json()) as { messages: { messageId: string }[] }).messages.map(
-		(m) => m.messageId,
-	);
+/** The thread's line, this message alone: the turn the kill cut may be listed beside it. */
+const inLine = async (t: { id: string; messageId: string }) =>
+	((await (await send(`${threadPath(t.id)}/line`)).json()) as { messages: { messageId: string }[] }).messages
+		.map((m) => m.messageId)
+		.filter((id) => id === t.messageId);
 
 async function started() {
 	const key = word();
@@ -235,7 +236,7 @@ describe("a request whose answer was lost to a kill, asked again after the next 
 		expect(await answer(await cancel(stopFirst.id))).toEqual(already(stopFirst.id));
 		expect(await answer(await stopFirst.resend())).toEqual(queued(stopFirst));
 		for (const t of stopped) {
-			expect(await line(t.id)).toEqual([t.messageId]);
+			expect(await inLine(t)).toEqual([t.messageId]);
 			expect(prompts(t.text)).toBe(0);
 		}
 
@@ -258,7 +259,7 @@ describe("a request whose answer was lost to a kill, asked again after the next 
 		expect(await withdrawn(await remove(removeThenSend))).toEqual({ status: 200, state: "withdrawn" });
 		expect(await answer(await removeThenSend.resend())).toEqual(gone);
 		for (const t of removed) {
-			expect(await line(t.id)).toEqual([]);
+			expect(await inLine(t)).toEqual([]);
 			expect(prompts(t.text)).toBe(0);
 		}
 

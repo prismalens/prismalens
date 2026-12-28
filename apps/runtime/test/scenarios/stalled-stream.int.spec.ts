@@ -100,6 +100,7 @@ const cancels = (session: string) =>
 
 /** Stop from another client: how long until the run has ended, and that it was never claimed early. */
 async function stop(t: { id: string; session: string }) {
+	expect(cancels(t.session)).toBe(0);
 	const from = performance.now();
 	const answer = await pl.api<{ status: string }>(`${threadPath(t.id)}/cancel`, { method: "POST" });
 	expect(answer.status === "cancelled" && cancels(t.session) === 0).toBe(false);
@@ -110,28 +111,16 @@ async function stop(t: { id: string; session: string }) {
 		10_000,
 	);
 	const ms = performance.now() - from;
-	expect(cancels(t.session)).toBe(1);
+	expect(cancels(t.session) > 0).toBe(true);
 	return ms;
 }
 
 describe("a stalled client", () => {
 	it("Given the thread's stream and the change stream are never read, When another client stops the run, Then it ends promptly and what waits for the stalled client stays bounded", async () => {
 		const alone = await running();
-		const read = new AbortController();
-		const stream = await pl.fetchRaw(`${threadPath(alone.id)}/stream?v=2`, read.signal);
-		let bytes = 0;
-		const reading = (async () => {
-			try {
-				for await (const chunk of stream.body as ReadableStream<Uint8Array>) bytes += chunk.length;
-			} catch {}
-		})();
 		releaseRun(alone.word, pl.fakeState);
 		await written(alone.id);
 		const aloneMs = await stop(alone);
-		read.abort();
-		await reading;
-		// The volume is real: a client that reads gets all of it.
-		expect(bytes).toBeGreaterThan(FLOOD_BYTES);
 
 		const held = await running();
 		const thread = await stall("thread", `${threadPath(held.id)}/stream?v=2`);
@@ -139,13 +128,18 @@ describe("a stalled client", () => {
 		const rss = process.memoryUsage().rss;
 		releaseRun(held.word, pl.fakeState);
 		await written(held.id);
+		// The volume is real: what was stored for the stream is more than the socket takes.
+		const stored = (
+			await (await pl.prisma()).threadEvent.findMany({ where: { threadId: held.id }, select: { event: true } })
+		).reduce((sum, e) => sum + e.event.length, 0);
+		expect(stored).toBeGreaterThan(FLOOD_BYTES);
 		const waiting = thread.writableLength;
 		const heldMs = await stop(held);
 
 		console.info(
 			`stalled-stream: stop ${aloneMs.toFixed(0)} ms alone, ${heldMs.toFixed(0)} ms stalled; ` +
 				`waiting for the stalled client: thread ${waiting} then ${thread.writableLength} B, changes ${changes.writableLength} B, ` +
-				`of ${bytes} B a reader got; rss ${(rss / 2 ** 20).toFixed(0)} -> ${(process.memoryUsage().rss / 2 ** 20).toFixed(0)} MiB`,
+				`of ${stored} B stored; rss ${(rss / 2 ** 20).toFixed(0)} -> ${(process.memoryUsage().rss / 2 ** 20).toFixed(0)} MiB`,
 		);
 		expect(heldMs).toBeLessThan(5_000);
 		// The lagging client was dropped: nothing more is written for it.

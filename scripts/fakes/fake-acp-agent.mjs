@@ -701,6 +701,8 @@ function run() {
 					? createHash("sha256").update(readFileSync(path)).digest("hex")
 					: "missing";
 			})
+			// Text of a set size, for a stream that has to fill a socket.
+			.replace(/\{\{pad:(\d+)\}\}/g, (_, n) => "x".repeat(Number(n)))
 			.replaceAll("{{cwd}}", cwd)
 			.replaceAll(
 				"{{delay-ms}}",
@@ -1164,8 +1166,6 @@ function run() {
 			JSON.stringify(step)
 				.replaceAll("{{cwd}}", JSON.stringify(cwd).slice(1, -1))
 				.replaceAll("{{call}}", `${process.pid}-${calls}`)
-				// Output of a set size, for a stream that has to fill a socket.
-				.replace(/\{\{pad:(\d+)\}\}/g, (_, n) => "x".repeat(Number(n)))
 				// One command line per step, for a request far longer than a card.
 				.replace(/\{\{steps:(\d+)\}\}/g, (_, n) =>
 					Array.from(
