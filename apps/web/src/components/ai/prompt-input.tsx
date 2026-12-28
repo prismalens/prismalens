@@ -28,7 +28,8 @@ export type PromptInputProps = Omit<
 	HTMLAttributes<HTMLFormElement>,
 	"onSubmit"
 > & {
-	onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+	/** Left out inside another form, which then owns the box: HTML allows no form in a form. */
+	onSubmit?: (event: FormEvent<HTMLFormElement>) => void;
 };
 
 export function PromptInput({
@@ -37,6 +38,18 @@ export function PromptInput({
 	children,
 	...props
 }: PromptInputProps) {
+	const group = (
+		<InputGroup className="px-3 pt-2.5 pb-2">{children}</InputGroup>
+	);
+	if (!onSubmit)
+		return (
+			<div
+				className={cn("w-full", className)}
+				{...(props as HTMLAttributes<HTMLDivElement>)}
+			>
+				{group}
+			</div>
+		);
 	return (
 		<form
 			className={cn("w-full", className)}
@@ -46,7 +59,7 @@ export function PromptInput({
 			}}
 			{...props}
 		>
-			<InputGroup className="px-3 pt-2.5 pb-2">{children}</InputGroup>
+			{group}
 		</form>
 	);
 }
