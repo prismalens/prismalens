@@ -240,6 +240,71 @@
 			"match": "^pino: \\[ThreadProcessor\\] Job failed: Connected apps can't use Claude Code on ",
 			"why": "a spec starts an app's turn on a plan key whose terms forbid it, to show the run is refused",
 			"ref": "#1837"
+		},
+		{
+			"match": "^pino: \\[TokenRefreshProcessor\\] Failed to refresh token for connection c\\d{3}: Token refresh failed \\(HTTP 500\\)$",
+			"why": "integrations.service.int.spec refuses the refresh of 101 connections, to show a failed page doesn't end the pass",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[DispatchService\\] Could not check the app that queued [0-9a-f-]{36}; it waits: (the read failed|the switch of connected apps can't be read)$",
+			"why": "outside-thread-turns.int.spec and a scenario fail the read of the connected app, to show its message waits",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[DispatchService\\] The line of [0-9a-f-]{36} waits: The previous run is still finishing\\. Try again\\.$",
+			"why": "a scenario sends while the run before it still closes, and the message waits its turn",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[DispatchService\\] Did not continue run [0-9a-f-]{36} after its agent exited: The app that asked for this was disconnected\\.$",
+			"why": "a scenario disconnects the app whose turn is running, to show the turn is not taken up again",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[IssueLinksService\\] Could not read github\\.com acme/shop#12: (fetch failed|the git host answered (403|500))$",
+			"why": "issue-links.int.spec makes the git host refuse, to show the link keeps what it knew",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[ThreadsService\\] Could not (notify the dispatcher|cite references) for thread [0-9a-f-]{36}$",
+			"why": "the start specs fail the step after the thread is stored, to show the thread stays",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[DraftsAfterSend\\] Could not clear the sent draft new:home:[0-9a-f-]{36}: Error: disk full$",
+			"why": "threads.start-atomic.int.spec fails the draft's removal, to show the send stands",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[AttentionService\\] Attention scan failed: PrismaClientKnownRequestError: Invalid .+threadAttention\\.upsert\\(\\).+ Foreign key constraint violated on the fo",
+			"why": "a scenario removes a thread while a scan reads it; the next scan no longer finds it",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[PairingRedeemController\\] This pairing link is not valid\\.$",
+			"why": "the pairing scenarios redeem a wrong link on purpose, to show the refusal",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[SessionLifecycleService\\] Wake [0-9a-f-]{36} \\(limit\\) did not fire: crash before admission$",
+			"why": "provider-stops.int.spec fails a wake's admission, to show the next pass fires it",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[InboxService\\] Could not record an incoming message on [0-9a-f-]{36}: disk full$",
+			"why": "cron-fire.int.spec fails the record of a message, to show it is recorded once the turn ends",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[HarnessService\\] Readiness check for \\S+ failed: PrismaLens has stopped, so its database is closed$",
+			"why": "a spec ends while a readiness check still runs; the closed database refuses its late read, as meant",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[AgentUpdatesService\\] Could not store agent releases: Error: PrismaLens has stopped, so its database is closed$",
+			"why": "a scenario stops PrismaLens while a release check runs; the check runs again after the next start",
+			"ref": "#1334"
 		}
 	]
 }

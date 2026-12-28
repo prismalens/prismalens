@@ -682,7 +682,9 @@ export class PendingActionsService {
 	private about(row: PendingAction): { about?: string } {
 		try {
 			const executor = this.executors.get(plToolName(row.tool));
-			const doing = executor?.describe(JSON.parse(row.args)).doing;
+			// A row stored before calls carried their card has none.
+			const card = executor?.describe(JSON.parse(row.args));
+			const doing = card?.doing;
 			return doing ? { about: doing.slice(0, 300) } : {};
 		} catch (e) {
 			logger.warn(`Could not describe ${row.tool}: ${(e as Error).message}`);
