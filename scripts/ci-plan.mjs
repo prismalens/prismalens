@@ -166,6 +166,7 @@ export const WORKFLOW_JOBS = {
 			"launchd-update": [],
 			"update-ownership": ["ownership"],
 			"packed-service": ["full"],
+			"predecessor-upgrade": ["full"],
 			"gate-side-checks": ["full"],
 			"agent-legs": ["agents"],
 			"harness-admission": ["agents"],
@@ -268,6 +269,7 @@ const OUTSIDE = [
 	// Only release.yml runs the upgrade chain; its tests run in `lint`.
 	[/^scripts\/(packed-upgrade-chain|lib\/upgrade-chain)(\.test)?\.mjs$/, []],
 	[/^scripts\/gate-side-checks(\.test)?\.mjs$/, ["full"]],
+	[/^scripts\/predecessor-upgrade-proof\.mjs$/, ["full"]],
 	[
 		/^scripts\/lib\/(service-proof(-launchd|-schtasks|-log)?|service-stops|update-rollback-proof|gate-portable|gate-service-sandbox)(\.test)?\.mjs$/,
 		["full"],
