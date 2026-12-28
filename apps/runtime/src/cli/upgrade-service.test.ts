@@ -96,19 +96,20 @@ afterEach(() => {
 
 describe("pl upgrade rolling back a service trial", () => {
 	/** An unfinished 0.5.6 to 0.5.7 trial, with `/api/instance` answering as `version` once 0.5.7 is judged. */
-	async function settleLeftover(version: string | null, asked = "0.9.0") {
+	async function settleLeftover(version: string | null, args = ["--version", "0.9.0"], online = true) {
 		h.channel = "npm";
 		h.kind = "systemd";
 		takeSnapshot(h.workspace, { from: "0.5.6", to: "0.5.7", channel: "npm", startedAt: "t" });
 		writeFileSync(db(), "new-db");
 		const instanceId = readHomeMarker(h.workspace)?.instanceId;
-		const health = vi.fn(async () => {
+		const health = vi.fn(async (input: string | URL) => {
+			if (!online && new URL(input).hostname !== "127.0.0.1") throw new TypeError("offline");
 			if (version === null) throw new TypeError("fetch failed");
 			return Response.json({ instanceId, version });
 		});
 		vi.stubGlobal("fetch", health);
 		await expect(
-			runCommand(upgrade, { rawArgs: ["--version", asked, "--trial-seconds", "0.05"] }),
+			runCommand(upgrade, { rawArgs: [...args, "--trial-seconds", "0.05"] }),
 		).rejects.toThrow("exit 1");
 		return { health };
 	}
@@ -134,9 +135,20 @@ describe("pl upgrade rolling back a service trial", () => {
 	}, 10_000);
 
 	it("settles the unfinished trial also when the version asked for is the one installed", async () => {
-		await settleLeftover("0.5.6", "0.5.6");
+		await settleLeftover("0.5.6", ["--version", "0.5.6"]);
 
 		expect(readOutcome(h.workspace)).toMatchObject({ from: "0.5.6", to: "0.5.7", result: "rolled-back" });
+		expect(readFileSync(db(), "utf8")).toBe("old-db");
+		expect(actions()).toEqual(["start", "stop", "start"]);
+	});
+
+	it.each([
+		["the newest version", []],
+		["a named version", ["--version", "0.9.0"]],
+	])("puts the old version and its data back with no internet, when asked for %s", async (_what, args) => {
+		await settleLeftover("0.5.6", args, false);
+
+		expect(readOutcome(h.workspace)).toMatchObject({ from: "0.5.6", to: "0.5.7", result: "rolled-back", restored: true });
 		expect(readFileSync(db(), "utf8")).toBe("old-db");
 		expect(actions()).toEqual(["start", "stop", "start"]);
 	});

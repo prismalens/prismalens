@@ -58,33 +58,25 @@ describe("upgradeCommand", () => {
 });
 
 describe("goBackAction", () => {
-	const old = "0.6.0";
 	it.each([
-		["npm", "cli", "linux", "PRISMALENS_ALLOW_DOWNGRADE=1 pl upgrade --version 0.6.0"],
-		["npm", "cli", "win32", "$env:PRISMALENS_ALLOW_DOWNGRADE = '1'; pl upgrade --version 0.6.0"],
-		["installer", "desktop", "darwin", "curl -fsSL https://prismalens.io/install.sh | PRISMALENS_ALLOW_DOWNGRADE=1 sh -s -- --version 0.6.0"],
-		["installer", "cli", "win32", "$env:PRISMALENS_ALLOW_DOWNGRADE = '1'; & ([scriptblock]::Create((irm https://prismalens.io/install.ps1))) -Version 0.6.0"],
-		["homebrew", "cli", "darwin", "brew uninstall prismalens && curl -fsSL https://prismalens.io/install.sh | PRISMALENS_ALLOW_DOWNGRADE=1 sh -s -- --version 0.6.0"],
-		["homebrew", "desktop", "darwin", "brew uninstall --cask prismalens-app && curl -fsSL https://prismalens.io/install.sh | PRISMALENS_ALLOW_DOWNGRADE=1 sh -s -- --version 0.6.0"],
-		["scoop", "cli", "win32", "scoop install prismalens@0.6.0; scoop reset prismalens@0.6.0"],
-	] as const)("puts an older version back through %s (%s, %s)", (owner, surface, platform, command) => {
-		expect(goBackAction(owner, surface, old, "0.6.1", platform)).toEqual({ kind: "command", command });
+		["npm", "linux", "PRISMALENS_ALLOW_DOWNGRADE=1 pl upgrade --version 0.6.0"],
+		["npm", "win32", "$env:PRISMALENS_ALLOW_DOWNGRADE = '1'; pl upgrade --version 0.6.0"],
+		["installer", "darwin", "curl -fsSL https://prismalens.io/install.sh | PRISMALENS_ALLOW_DOWNGRADE=1 sh -s -- --version 0.6.0"],
+		["installer", "win32", "$env:PRISMALENS_ALLOW_DOWNGRADE = '1'; & ([scriptblock]::Create((irm https://prismalens.io/install.ps1))) -Version 0.6.0"],
+	] as const)("puts an older version back through %s on %s", (owner, platform, command) => {
+		expect(goBackAction(owner, "0.6.0", platform)).toEqual({ kind: "command", command });
 	});
 
-	it("names the nightly package that is installed", () => {
-		expect(goBackAction("scoop", "desktop", "0.6.1-nightly.20261201.1", "0.6.1-nightly.20261202.1", "win32")).toEqual({
-			kind: "command",
-			command: "scoop install prismalens-app-nightly@0.6.1-nightly.20261201.1; scoop reset prismalens-app-nightly@0.6.1-nightly.20261201.1",
-		});
-	});
-
-	it("is the old release's page for an app a person installed by hand, and nothing in a source checkout", () => {
-		expect(goBackAction("native-nsis", "desktop", old, "0.6.1", "win32")).toEqual({
+	it.each(["homebrew", "scoop", "native-nsis", "unknown"] as const)("is the old release's page for %s", (owner) => {
+		expect(goBackAction(owner, "0.6.0", "win32")).toEqual({
 			kind: "download",
-			label: "Download the desktop installer",
+			label: "PrismaLens 0.6.0",
 			url: "https://github.com/prismalens/prismalens/releases/tag/v0.6.0",
 		});
-		expect(goBackAction("dev", "cli", old, "0.6.1", "linux")).toBeNull();
+	});
+
+	it("is nothing in a source checkout", () => {
+		expect(goBackAction("dev", "0.6.0", "linux")).toBeNull();
 	});
 });
 

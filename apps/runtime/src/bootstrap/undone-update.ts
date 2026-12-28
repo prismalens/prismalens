@@ -12,12 +12,7 @@ import {
 	readTrial,
 	recordUndone,
 } from "../cli/upgrade-trial.js";
-import {
-	goBackAction,
-	installChannel,
-	isNewer,
-	updateOwner,
-} from "../host/config/index.js";
+import { goBackAction, isNewer, updateOwner } from "../host/config/index.js";
 import type { DataLeft } from "./activation.js";
 
 /** The version `version` replaced on this home, when an update brought it here; else null. */
@@ -27,15 +22,10 @@ export function updatedFrom(home: string, version: string): string | null {
 }
 
 /** `pl upgrade` puts back a version whose trial is on record; past that each install has its own way. */
-function goBackText(home: string, from: string, version: string): string {
+function goBackText(home: string, from: string): string {
 	const back = `To go back to ${from}`;
 	if (readTrial(home)) return `${back}, run: pl upgrade`;
-	const action = goBackAction(
-		updateOwner(),
-		installChannel() === "electron" ? "desktop" : "cli",
-		from,
-		version,
-	);
+	const action = goBackAction(updateOwner(), from);
 	if (!action) return `${back}, check it out and build it again.`;
 	return action.kind === "command"
 		? `${back}, run: ${action.command}`
@@ -58,7 +48,7 @@ export function undoneUpdateLines(input: {
 				: ` Your data from before the update is in ${data.copy}.`;
 	const from = updatedFrom(home, version);
 	const goBack = from
-		? goBackText(home, from, version)
+		? goBackText(home, from)
 		: "To go back, install the version you had before.";
 	if (from)
 		try {

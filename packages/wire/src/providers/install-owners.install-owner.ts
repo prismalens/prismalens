@@ -89,9 +89,6 @@ export const homebrew = defineInstallOwner({
 		`brew upgrade ${brewPackages[channel].cli}`,
 	desktop: (_platform, _version, channel = "stable") =>
 		`brew upgrade --cask ${brewPackages[channel].desktop}`,
-	// Homebrew installs only its newest version.
-	goBack: (platform, version, { channel, surface }) =>
-		`brew uninstall ${surface === "desktop" ? "--cask " : ""}${brewPackages[channel][surface]} && ${olderByScript(platform, version)}`,
 });
 
 const scoopPackages = {
@@ -115,11 +112,6 @@ export const scoop = defineInstallOwner({
 			: `scoop update ${scoopPackages[channel].cli}`,
 	desktop: (_platform, _version, channel = "stable") =>
 		`scoop update ${scoopPackages[channel].desktop}`,
-	// Scoop keeps the version it replaced; the reset starts it again when the install finds it there.
-	goBack: (_platform, version, { channel, surface }) => {
-		const app = `${scoopPackages[channel][surface]}@${version}`;
-		return `scoop install ${app}; scoop reset ${app}`;
-	},
 });
 
 export const nsis = defineInstallOwner({

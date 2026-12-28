@@ -7,11 +7,10 @@ export type InstallCommand = (
 	channel?: "stable" | "nightly",
 ) => string;
 
-/** What puts an older `version` back over the newer one installed from `channel`. */
+/** What puts an older `version` back over a newer one. */
 export type GoBackCommand = (
 	platform: NodeJS.Platform,
 	version: string,
-	installed: { channel: "stable" | "nightly"; surface: "cli" | "desktop" },
 ) => string;
 
 export type AdmissionOs = "linux" | "darwin" | "win32";
