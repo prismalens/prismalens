@@ -4,8 +4,9 @@
 
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { waitForUi } from "@/test/wait-for-ui";
 import { ArtifactCard } from "./artifact-lazy";
 
 (
@@ -38,7 +39,7 @@ describe("a published page shown for the first time", () => {
 			"Latency report",
 		);
 		expect(standIn?.querySelector(".h-80")?.childElementCount).toBe(0);
-		await vi.waitFor(() => expect(q("artifact-frame")?.tagName).toBe("IFRAME"));
+		await waitForUi(() => expect(q("artifact-frame")?.tagName).toBe("IFRAME"));
 		expect(q("artifact-card-loading")).toBeNull();
 		act(() => root.unmount());
 		host.remove();
