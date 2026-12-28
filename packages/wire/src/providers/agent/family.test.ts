@@ -77,8 +77,8 @@ describe("built-in agents", () => {
 		expect(facts.lines["auto-edits"](withWrite)).toBe("Codex runs in Workspace access.");
 		expect(facts.lines["auto-edits"](withoutWrite)).toBe("Codex runs in Ask first, the same mode as Ask always on this version.");
 		expect(facts.lines["auto-edits"](null)).toBe("Codex runs in Workspace write, or Ask for approval on a version without it.");
-		expect(facts.ownSettingsNote?.(withWrite)).toBeNull();
-		expect(facts.ownSettingsNote?.(withoutWrite)).toMatch(/Ask always .*edit files/);
+		expect(facts.levelNote?.(withWrite)).toBeNull();
+		expect(facts.levelNote?.(withoutWrite)).toMatch(/Ask always .*edit files/);
 	});
 });
 

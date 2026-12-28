@@ -17,13 +17,13 @@ Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`, and `u
 
 ## Every surface
 
-On every page, list, card, box, panel and dialog, at every width.
+Everywhere, at every width.
 
 - **Nothing to show, nothing shown.** An absent fact has no row, "No …" or zero. "No project" is a fact. Loading is a grey bar; failed and empty pages say so. A list row's absent slot is blank.
 - **What is on screen holds still.** While an agent works or a state changes, nothing shown moves, resizes or leaves. News fills room already there or joins the end; what ended leaves at your next press.
-- **One short sentence.** An explanation is one sentence of about 90 characters; the rest waits behind Help. Warnings of loss stay.
-- **Said once.** A fact appears once on the whole screen, not once per surface. Only a list row may share facts with the page it opens, where the page acts on them. A control acts where it stands: a button that only opens another control goes. "N more" opens the rest.
-- **One look per state.** A state has one icon, colour and name everywhere. Red: failed or blocked. Amber: waits for you or needs attention. Green: healthy. Grey: draft or absent. Bold: wants you; bright: unread; read recedes. A total equals its shown parts, and two surfaces never disagree.
+- **Explain in one sentence** of about 90 characters; the rest behind Help. Loss warnings stay.
+- **Said once.** A fact appears once on the whole screen. Only a list row may share facts with the page it opens, where the page acts on them. A control acts where it stands: a button that only opens another control goes. "N more" opens the rest.
+- **One look per state.** A state has one icon, colour and name everywhere. Red: failed or blocked. Amber: waits for you or needs attention. Green: healthy. Grey: draft or absent. Bold: wants you; bright: unread; read recedes. A total equals its shown parts, and surfaces never disagree.
 - **A problem carries its fix** on its own row, as plain coloured words.
 - **Every way in.** An item offers the same actions on every surface, by hover, right-click, keyboard and touch. Focus never falls to the page; Back returns to the same place.
 - **Calm.** Nothing is louder than needed: [CALM.md](CALM.md).
@@ -68,13 +68,13 @@ Threads add [THREADS.md](THREADS.md).
 - The title asks with verb and thing; the body says what is lost and stays. The button repeats the verb, "Cancel" to its left.
 - A permission level carries no warning, colour or confirm: picking it sets it.
 - Red, focus on Cancel: only for permanent loss or lower safety.
-- Escape and an outside click cancel, except while working. A failure shows inside; the same button retries.
+- Escape and an outside click cancel, except while working. A failure shows inside; its button retries.
 - Focus returns to the opener or the next control. Mod+Enter submits; typed text asks first.
 - One at a time. A typed word only to reset the app.
 
 ## Shared components
 
-Use these, never a variant.
+Never a variant.
 
 | Need | Component |
 | :- | :- |
