@@ -1030,8 +1030,10 @@ export const composerGallery: GallerySection[] = [
 					<SurfaceMore
 						id="composer.send"
 						ctx={{
-							label: sendWords("working", "Codex").nowLabel,
-							sendNow: noop,
+							send: {
+								label: sendWords("working", "Codex").nowLabel,
+								now: noop,
+							},
 							facts: { is: { sendable: true } },
 						}}
 						open

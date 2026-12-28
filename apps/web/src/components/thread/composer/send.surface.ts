@@ -6,9 +6,9 @@ import { defineSurface } from "@/components/kit/actions";
 /** The send button while messages can wait: a long press or right-click offers Send now. */
 export const composerSend = defineSurface({
 	id: "composer.send",
-	object: "send",
+	object: "draft",
 	label: "Send options",
-	menus: { context: ["send.now"], more: ["send.now"] },
+	menus: { context: ["draft.sendNow"], more: ["draft.sendNow"] },
 	states: { default: "composer-send", phone: "composer-send" },
 	marks: [],
 	data: ["threadRuns.message"],
