@@ -99,10 +99,11 @@ export function ScheduleTemplates({
 
 /**
  * "Add scheduled task" from a thread (#1101 category 22 item 3): the form with this thread
- * picked, and a re-check of its PR written when it has one. Host only.
+ * picked, and a re-check of its PR when it has one, else a follow-up on it. Host only.
  */
 export function AddScheduleFromThread({
 	threadId,
+	title,
 	subject,
 	prUrl,
 	className,
@@ -110,6 +111,7 @@ export function AddScheduleFromThread({
 	onOpenChange,
 }: {
 	threadId: string;
+	title: string | null;
 	/** The thread's project, for a new thread each time instead. */
 	subject: ThreadStartSubject;
 	prUrl?: string;
@@ -130,7 +132,12 @@ export function AddScheduleFromThread({
 	) as ScheduleTemplate;
 	const prefill: SchedulePrefill = prUrl
 		? recheck.prefill(subject, prUrl)
-		: { subject, brief: "" };
+		: {
+				name: `Follow up: ${title ?? "thread"}`.slice(0, 120),
+				subject,
+				brief: `Follow up on the thread "${title ?? "untitled"}": check whether what it found still holds, and say what changed since.`,
+				when: { preset: "daily", time: "09:00" },
+			};
 	return (
 		<>
 			{held === undefined && (

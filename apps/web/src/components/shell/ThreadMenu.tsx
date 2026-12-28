@@ -349,6 +349,7 @@ export function useThreadCtx(
 			{scheduling && (
 				<AddSchedule
 					threadId={scheduling.id}
+					title={scheduling.title}
 					subject={
 						scheduling.from?.subject ??
 						(scheduling.repositoryId
