@@ -537,7 +537,7 @@ function WaitingRow({
 						<Button
 							variant="ghost"
 							size="sm"
-							onClick={ctx.cancelEdit}
+							onClick={ctx.queued?.cancelEdit}
 							data-testid="edit-cancel"
 						>
 							Cancel
