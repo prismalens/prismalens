@@ -1,0 +1,68 @@
+name: Helper check (scratch)
+on:
+  push:
+    branches: ["scratch/web-queue"]
+permissions:
+  contents: read
+concurrency:
+  group: scratch-web-queue
+  cancel-in-progress: true
+jobs:
+  units:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -s registry ratchet
+        continue-on-error: true
+      - if: always()
+        run: pnpm typecheck --continue
+      - if: always()
+        run: pnpm exec vitest run
+        working-directory: apps/web
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: pnpm exec playwright test gallery-aria --project=chromium --workers=2 --reporter=list
+        working-directory: apps/web
+        id: aria
+        continue-on-error: true
+      - if: steps.aria.outcome == 'failure'
+        run: |
+          (cd apps/web && pnpm exec playwright test gallery-aria --project=chromium --workers=2 --reporter=list --update-snapshots)
+          git add -A apps/web/e2e/aria && git diff --cached --binary > aria.patch && git diff --cached --stat
+      - run: pnpm exec playwright test thread-recovery follow-up transcript restart-reopen render-cost zz-stopper-shot text-guard --project=chromium --workers=2 --reporter=list
+        working-directory: apps/web
+      - if: always()
+        run: |
+          git stash list >/dev/null; git fetch -q --depth=1 origin b89aa61d3765a8da37d09d260d2cdd03dee8341c
+          cp apps/web/e2e/journeys/zz-stopper-shot.spec.ts /tmp/shot.spec.ts
+          git checkout -q FETCH_HEAD -- apps/web/src
+          cp /tmp/shot.spec.ts apps/web/e2e/journeys/zz-stopper-shot.spec.ts
+          pnpm build && (cd apps/web && SHOT_PHASE=before pnpm exec playwright test zz-stopper-shot --project=chromium --workers=2 --reporter=list)
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-queue
+          path: |
+            aria.patch
+            apps/web/design-shots
+            apps/web/test-results
+          if-no-files-found: ignore
