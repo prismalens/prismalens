@@ -11,9 +11,10 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
+import { installFakeAgent, releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { createPairingLink, DEVICE_SCOPES, OPERATOR_SCOPES, prismaPairingStore, READ_SCOPE } from "../../src/host/auth/index.js";
 import { LAUNCHER_STOP_MESSAGE } from "../../src/host/config/index.js";
 import { prisma } from "../../src/store/index.js";
@@ -49,11 +50,11 @@ async function freePort(): Promise<number> {
 	}
 }
 
-async function pair(scopes: readonly string[]): Promise<Device> {
+async function pair(scopes: readonly string[], headers: Record<string, string> = {}): Promise<Device> {
 	const link = await createPairingLink(prismaPairingStore(prisma), { label: "parity", scopes });
 	const res = await fetch(`${base}/api/pairing/redeem`, {
 		method: "POST",
-		headers: { "content-type": "application/json", origin: base },
+		headers: { "content-type": "application/json", origin: base, ...headers },
 		body: JSON.stringify({ token: link.token, name: "parity" }),
 	});
 	const cookie = res.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."));
@@ -66,11 +67,14 @@ beforeAll(async () => {
 	mkdirSync(join(site, "assets"));
 	writeFileSync(join(site, "index.html"), PAGE);
 	writeFileSync(join(site, "assets", "app-abc123.js"), SCRIPT);
+	mkdirSync(join(site, "bin"));
+	installFakeAgent(join(site, "bin"), { session: "queue-held", stateDir: join(site, "agent-state") });
 	port = await freePort();
 	base = `http://127.0.0.1:${port}`;
 	child = spawn(process.execPath, [resolve("dist/src/bootstrap/main.js")], {
 		env: {
 			...process.env,
+			PATH: `${join(site, "bin")}${delimiter}${process.env.PATH ?? ""}`,
 			NODE_ENV: "production",
 			PRISMALENS_HOST: "127.0.0.1",
 			PRISMALENS_PORT: String(port),
@@ -282,11 +286,16 @@ describe("uploads", () => {
 });
 
 /** The status the terminal socket's upgrade gets: 101 once open. */
-function upgrade(query: string, origin: string, cookie: string): Promise<number | undefined> {
+function upgrade(
+	query: string,
+	origin: string,
+	cookie: string,
+	headers: Record<string, string> = {},
+): Promise<number | undefined> {
 	return new Promise((done, fail) => {
 		const socket = new WebSocket(`ws://127.0.0.1:${port}/api/terminal/socket${query}`, {
 			origin,
-			headers: { cookie },
+			headers: { cookie, ...headers },
 		});
 		socket.once("open", () => {
 			socket.close();
@@ -355,7 +364,7 @@ describe("who may call", () => {
 	it("Given a device that may only view, When it starts a thread, Then it is refused", async () => {
 		const res = await send("/api/threads", { method: "POST", body: "{}", as: viewer });
 
-		expect(await answer(res)).toEqual(refused("This device can view and answer, not start runs."));
+		expect(await answer(res)).toEqual(refused("This device can only view and answer."));
 	});
 
 	it("Given a device that is not the owner, When it lists paired devices, Then the route's own refusal answers", async () => {
@@ -539,6 +548,125 @@ describe("the web page", () => {
 			status: 200,
 			body: { name: "PrismaLens API", version: expect.stringMatching(/^\d+\.\d+\.\d+/), docs: "/api" },
 		});
+	});
+});
+
+/** What a proxy in front of the app adds to a request from another computer. */
+const PROXIED = { "x-forwarded-for": "100.64.0.7" };
+
+const ticketOf = async (as: Device, key = as.terminalKey, headers: Record<string, string> = {}) =>
+	answer(await send("/api/terminal/ticket", { method: "POST", body: JSON.stringify({ key }), as, headers }));
+const notHere = (reason: string) => ({
+	status: 403,
+	body: {
+		defined: false,
+		code: "FORBIDDEN",
+		status: 403,
+		message: "The terminal opens only on the host.",
+		data: { reason },
+	},
+});
+
+describe("a browser paired from another computer", () => {
+	it("Given it may do everything, When it asks for a terminal, Then it gets no key, ticket or socket, and this computer's browser does", async () => {
+		const remote = await pair(OPERATOR_SCOPES, PROXIED);
+		expect(remote.terminalKey).toBeUndefined();
+
+		const availability = await send("/api/terminal/availability", {
+			method: "POST",
+			body: JSON.stringify({ key: owner.terminalKey }),
+			as: remote,
+			headers: PROXIED,
+		});
+		expect(await answer(availability)).toEqual({ status: 200, body: { available: false, reason: "not-host" } });
+		expect(await ticketOf(remote, owner.terminalKey, PROXIED)).toEqual(notHere("not-host"));
+		expect(await upgrade(`?ticket=${await ticket()}`, base, owner.cookie, PROXIED)).toBe(403);
+		expect(await upgrade(`?ticket=${await ticket()}`, base, owner.cookie)).toBe(101);
+	});
+});
+
+/** An event stream left open: what has arrived, and when the app ends it. */
+async function follow(path: string, as: Device) {
+	const gone = new AbortController();
+	const res = await send(path, { as, signal: gone.signal });
+	const text = new TextDecoder();
+	let seen = "";
+	const ended = (async () => {
+		try {
+			for await (const chunk of res.body as ReadableStream<Uint8Array>)
+				seen += text.decode(chunk, { stream: true });
+		} catch {}
+		return "ended";
+	})();
+	return { status: res.status, seen: () => seen, ended, leave: () => gone.abort() };
+}
+
+/** `ended`, or "open" when the app has not closed it in time: under the terminal's own 15 s re-check. */
+const soon = (ended: Promise<unknown>) =>
+	Promise.race([ended, new Promise((done) => setTimeout(() => done("open"), 5_000).unref())]);
+
+/** The host's own shell, open in this browser and proven to run a command. */
+async function shell(as: Device) {
+	const minted = await ticketOf(as);
+	const socket = new WebSocket(
+		`ws://127.0.0.1:${port}/api/terminal/socket?ticket=${(minted.body as { ticket: string }).ticket}`,
+		{ origin: base, headers: { cookie: as.cookie } },
+	);
+	let out = "";
+	socket.on("message", (data) => {
+		out += String(data);
+	});
+	const closed = new Promise((done) => socket.once("close", () => done("closed")));
+	await new Promise((done, fail) => socket.once("open", done).once("error", fail));
+	socket.send(JSON.stringify({ t: "in", d: "echo pl-$((6*7))\r" }));
+	await vi.waitFor(() => expect(out).toContain("pl-42"), { timeout: 10_000 });
+	return { socket, closed };
+}
+
+describe("removing one of two browsers", () => {
+	it("Given both have streams and one a terminal, When that one is removed, Then all it held ends and is refused, and the other carries on", async () => {
+		const kept = await pair(OPERATOR_SCOPES);
+		const gone = await pair(OPERATOR_SCOPES);
+		const word = "parity-held";
+		const started = await send("/api/threads", {
+			method: "POST",
+			as: kept,
+			body: JSON.stringify({ subject: { kind: "none" }, text: word, harness: "opencode" }),
+		});
+		const { threadId } = (await started.json()) as { threadId: string };
+		await vi.waitFor(
+			async () =>
+				expect((await prisma.thread.findUniqueOrThrow({ where: { id: threadId } })).status).toBe("running"),
+			{ timeout: 30_000, interval: 100 },
+		);
+		const stream = `/api/threads/${threadId}/stream?v=2`;
+		const mine = [await follow("/api/live/changes", kept), await follow(stream, kept)];
+		const theirs = [await follow("/api/live/changes", gone), await follow(stream, gone)];
+		const terminal = await shell(gone);
+		const spare = (await ticketOf(gone)).body as { ticket: string };
+		const after = (await send("/api/threads/feed", { as: gone })).headers.get("x-pl-live-cursor") as string;
+
+		const removed = await send(`/api/pairing/devices/${gone.id}`, { method: "DELETE" });
+		expect(await answer(removed)).toEqual({ status: 200, body: { revoked: true } });
+
+		const revoked = { status: 401, body: { message: "Authentication required", reason: "revoked" } };
+		expect(await Promise.all(theirs.map((s) => soon(s.ended)))).toEqual(["ended", "ended"]);
+		expect(await soon(terminal.closed)).toBe("closed");
+		expect(await answer(await send("/api/threads/feed", { as: gone }))).toEqual(revoked);
+		expect(await answer(await send(`/api/threads/${threadId}/cancel`, { method: "POST", as: gone }))).toEqual(revoked);
+		expect(await answer(await send(`/api/live/changes?after=${after}`, { as: gone }))).toEqual(revoked);
+		expect(await answer(await send(stream, { as: gone }))).toEqual(revoked);
+		expect(await upgrade(`?ticket=${spare.ticket}`, base, gone.cookie)).toBe(403);
+		expect(await ticketOf(gone)).toEqual(revoked);
+
+		for (const on of [false, true])
+			expect((await send("/api/previews/message-queue", { method: "PUT", as: kept, body: JSON.stringify({ on }) })).status).toBe(200);
+		await vi.waitFor(() => expect(mine[0]?.seen()).toContain('"previews"'), { timeout: 5_000 });
+		expect(await Promise.race([...mine.map((s) => s.ended), Promise.resolve("open")])).toBe("open");
+		expect((await send("/api/threads/feed", { as: kept })).status).toBe(200);
+		expect((await send(`/api/threads/${threadId}/cancel`, { method: "POST", as: kept })).status).toBe(200);
+		releaseRun(word, join(site, "agent-state"));
+		for (const s of mine) s.leave();
 	});
 });
 

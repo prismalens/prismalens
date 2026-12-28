@@ -282,11 +282,12 @@ export class LiveChanges {
 		}
 		const { kind, text } = eventShape(raw);
 		const branch = str(field(result, "branchId")) ?? "";
-		if (
-			NON_AGENT_BRANCHES.has(branch) ||
-			kind.startsWith("ask_") ||
-			kind.startsWith("permission_")
-		) {
+		// A person may be looking at the list for this: it never waits out the slow window.
+		if (kind.startsWith("ask_") || kind.startsWith("permission_")) {
+			this.noteNow("threads", id);
+			return;
+		}
+		if (NON_AGENT_BRANCHES.has(branch)) {
 			this.noteTopic("threads", id);
 			return;
 		}

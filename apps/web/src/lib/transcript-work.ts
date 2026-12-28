@@ -73,6 +73,8 @@ export function didOf(
 	steps: readonly Pick<RunStep, "work">[],
 	/** The sub-agents started among them, by title; they have rows of their own. */
 	agents: readonly string[] = [],
+	/** Calls whose approval has its own line beside the row. */
+	approved?: ReadonlySet<string>,
 ): TurnDid | null {
 	const ends = new Map<string, CallEnd>();
 	for (const { work } of steps) if (work?.end) ends.set(work.end.id, work.end);
@@ -91,6 +93,8 @@ export function didOf(
 			})),
 		],
 		ends,
+		undefined,
+		approved,
 	);
 }
 

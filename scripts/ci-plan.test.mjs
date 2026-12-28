@@ -440,6 +440,7 @@ test("a change to packaging, the gate scripts or the workflows that run the proo
 		"scripts/gate-side-checks.mjs",
 		"scripts/lib/service-proof.mjs",
 		"scripts/lib/update-rollback-proof.mjs",
+		"scripts/predecessor-upgrade-proof.mjs",
 	])
 		assert.equal(planFor([file]).full, true, file);
 	// proofs.yml also runs the agent legs, so editing it runs those too.
@@ -1300,6 +1301,15 @@ test("each of the desktop's start and update paths in the runtime turns the owne
 		"apps/runtime/src/host/auth/device-cookie.ts",
 		"apps/runtime/src/host/settings/update-handoff.ts",
 		"apps/runtime/src/host/settings/update.service.ts",
+		"apps/runtime/src/store/client.ts",
+		"apps/runtime/src/store/migrator/runner.ts",
+		"apps/runtime/scripts/db/db-init.ts",
+		"apps/runtime/prisma.config.ts",
+		"apps/runtime/npm-shrinkwrap.json",
+		"packages/agent-host/src/a.ts",
+		"packages/agent-adapters/src/a.ts",
+		"packages/wire/src/registry/a.ts",
+		"packages/wire/registry.config.json",
 	])
 		assert.equal(planFor([file]).ownership, true, file);
 });

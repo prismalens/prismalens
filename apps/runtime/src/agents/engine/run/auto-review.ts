@@ -22,6 +22,10 @@ export interface ThreadFolder {
 	real(p: string): string | null;
 	/** The script names of the `package.json` in `dir`; null when it has none. */
 	scripts(dir: string): readonly string[] | null;
+	/** Folders in the thread's own repositories. */
+	repos: readonly string[];
+	/** The top of the repository git finds from `dir`; null when there is none. */
+	repoOf(dir: string): string | null;
 }
 
 /** What an agent asks to do, as ACP's tool call carries it. */
@@ -59,8 +63,8 @@ export function reviewedByRules(
 }
 
 /**
- * True for a command that only opens a pull request for the checkout it runs in, reading no file
- * outside the thread's folder. Auto runs it whoever reviews; a push is still asked about.
+ * True for a command that only opens a pull request for one of the thread's own checkouts, reading no
+ * file outside the thread's folder. Auto runs it whoever reviews; a push is still asked about.
  */
 export function opensPullRequest(
 	action: ReviewedAction,
@@ -73,7 +77,21 @@ export function opensPullRequest(
 		return false;
 	if (pr.cd !== null && !pathArg(pr.cd, at.cwd, f)) return false;
 	const from = pr.cd === null ? at.cwd : f.p.resolve(at.cwd, pr.cd);
+	if (!inOwnRepo(pr.cd ?? ".", at.cwd, f)) return false;
 	return pr.files.every((w) => pathArg(w, from, f));
+}
+
+/** A submodule or a clone inside the thread's folder is another repository, so its pull request is asked about. */
+function inOwnRepo(word: string, from: string, f: Folder): boolean {
+	const repoAt = (p: string | null) => {
+		const at = p === null ? null : f.real(p);
+		return at === null ? null : f.repoOf(at);
+	};
+	const own = f.repos.map(repoAt).filter((top) => top !== null);
+	return [f.p.resolve(from, word), physical(word, from, f)].every((p) => {
+		const top = repoAt(p);
+		return top !== null && own.includes(top);
+	});
 }
 
 const SHELL = /^(?:\/(?:usr\/)?bin\/)?(?:ba|z)?sh$/;

@@ -111,7 +111,7 @@ function fsyncPath(path: string): void {
 }
 
 /** Same-directory replace with file and directory fsync. */
-function durableWrite(
+export function durableWrite(
 	dir: string,
 	name: string,
 	data: string,
@@ -561,6 +561,35 @@ export async function settleTrial(deps: TrialDeps): Promise<Outcome> {
 
 function pick(trial: Trial) {
 	return { from: trial.from, to: trial.to };
+}
+
+/**
+ * Finishes a switch cut short between the two wrappers and the receipt, on the version that `pl`
+ * starts. A receipt left on the other version makes the next update delete this one's runtime.
+ */
+export function finishInstallerSwitch(input: {
+	dataDir: string;
+	version: string;
+	platform?: NodeJS.Platform;
+}): void {
+	const file = join(input.dataDir, "receipt");
+	if (!existsSync(file)) return;
+	const receipt = readFileSync(file, "utf8");
+	const field = (name: string) =>
+		new RegExp(`^${name}=(.*?)\\r?$`, "m").exec(receipt)?.[1];
+	const binDir = field("bin_dir");
+	if (!binDir) return;
+	const windows = (input.platform ?? process.platform) === "win32";
+	const starts = (name: string) => {
+		const path = join(binDir, windows ? `${name}.cmd` : name);
+		if (!existsSync(path)) return undefined;
+		const body = readFileSync(path, "utf8");
+		return /runtime[\\/]([^\\/"]+)[\\/]bin[\\/]/.exec(body)?.[1];
+	};
+	if (starts("pl") !== input.version) return;
+	const other = starts("prismalens") ?? input.version;
+	if (field("version") === input.version && other === input.version) return;
+	switchInstallerRuntime({ ...input, binDir });
 }
 
 /** Repoints the installer's `pl`/`prismalens` wrappers and receipt at a kept runtime. */

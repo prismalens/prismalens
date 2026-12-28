@@ -146,6 +146,7 @@ export const TOOL_CLIENT_REFUSALS = [
 	"inside_agent",
 	"view_only",
 	"above_level",
+	"some_projects",
 	"not_found",
 	"limit_reached",
 	"too_many_calls",

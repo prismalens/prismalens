@@ -14,7 +14,7 @@ import {
 } from "../../integrations/harness/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import type { DispatchService } from "../dispatch/dispatch.service.js";
-import { rootOf } from "../dispatch/job-store.js";
+import { rootOf, rootsNow } from "../dispatch/job-store.js";
 import { stopThread } from "../runs/stop-thread.js";
 import type { ThreadRunsService } from "../runs/thread-runs.service.js";
 import type { PendingActionsService } from "../tree/pending-actions.service.js";
@@ -212,13 +212,12 @@ export class ThreadStopping {
 	private async turns(
 		rows: readonly { id: string }[],
 	): Promise<Record<string, string>> {
-		const jobs = await this.prisma.job.findMany({
-			where: { threadId: { in: rows.map((r) => r.id) } },
-			select: { threadId: true, payload: true, root: true },
-		});
-		const of = new Map(jobs.map((j) => [j.threadId, j]));
+		const now = await rootsNow(
+			this.prisma,
+			rows.map((r) => r.id),
+		);
 		return Object.fromEntries(
-			rows.map((r) => [r.id, rootOf(of.get(r.id), r.id)]),
+			rows.map((r) => [r.id, now.get(r.id) ?? rootOf(null, r.id)]),
 		);
 	}
 

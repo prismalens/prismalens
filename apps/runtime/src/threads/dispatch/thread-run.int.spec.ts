@@ -14,7 +14,7 @@ import { readReceipt, writeReceipt } from "./harness-receipt.js";
 import { setOutsidePorts } from "../../transport/tool-clients/outside-ports.js";
 import { changeAgentProgram } from "../../agents/harness/agent-use.js";
 import { RepoSourceService, type Snapshot } from "../../agents/harness/repo-source.service.js";
-import type { RunRepo, RepoRef, RunPorts } from "./run-ports.js";
+import type { EventFilter, RunRepo, RepoRef, RunPorts } from "./run-ports.js";
 
 vi.setConfig({ testTimeout: 9_000 }); // slowest test 2859 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -1917,6 +1917,58 @@ describe("follow-up on a finished run (#747)", () => {
 		expect(opts.resume.handoff).toBeUndefined();
 		expect(opts.resume.seed).toBeUndefined();
 		expect(opts.resume.back).toBeUndefined();
+	});
+
+	it("a follow-up in its own session never reads the whole thread, and still knows the calls it made", async () => {
+		const at = { runId: "inv-1", branchId: "run", path: [], label: null, ts: new Date().toISOString() };
+		const stored = [
+			{ ...at, seq: 1, kind: "session_opened", how: "new", harness: "opencode", sharedSet: { revision: "r1", servers: [] } },
+			{ ...at, seq: 2, kind: "agent_step", text: "", toolCalls: [{ toolCallId: "call-1", name: "read", args: {} }] },
+			{ ...at, seq: 3, kind: "tool_result", result: { toolCallId: "call-2" } },
+			{ ...at, seq: 4, kind: "message_received", messageIds: [], sharedRevision: "r2" },
+		] as unknown as CanonicalEvent[];
+		const asked: (readonly string[] | "everything")[] = [];
+		const ports = followUpPorts({
+			findThread: vi.fn(async () => ({
+				id: "inv-1",
+				status: "pending",
+				harness: "opencode",
+				model: "opencode/some-model",
+				acpSessionId: "ses_abc",
+				workspace: recorded(join(tmp, "worktrees", "pl-inv-1")),
+				agentSessions: JSON.stringify({
+					opencode: { acpSessionId: "ses_abc", seenSeq: 4, receipts: 1, checkpoint: "chk", model: null, effort: null },
+				}),
+			})),
+			sharedSet: vi.fn(async () => ({
+				servers: [],
+				hidden: [],
+				revision: "r3",
+				instructions: "",
+				fingerprint: "fp",
+				profile: "own" as const,
+			})),
+			events: vi.fn(async (_id: string, only?: EventFilter) => {
+				asked.push(only?.kinds ?? "everything");
+				return stored.filter((e) => !only || only.kinds.includes(e.kind));
+			}),
+		});
+		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
+			await run.store.create();
+			return { runId: "inv-1", error: null, failureKind: "none" };
+		});
+
+		const result = await runThreadJob({ id: "job-long", threadId: "inv-1", attempts: 1 }, data, io(), ports);
+
+		expect(result.success).toBe(true);
+		const [opts] = mocks.conductRun.mock.calls[0] as [
+			{ shared: { held: string }; resume: { sessionId: string; known(): Promise<string[]> } },
+		];
+		expect(opts.resume.sessionId).toBe("ses_abc");
+		expect(opts.shared.held).toBe("r2");
+		expect(await opts.resume.known()).toEqual(["call-1", "call-2"]);
+		expect(asked).toContainEqual(["session_opened", "message_received", "compaction"]);
+		expect(asked).not.toContain("everything");
 	});
 
 	it("hands off to a fresh session of another agent, carrying every message, at the run's own level or narrower", async () => {
