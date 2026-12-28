@@ -819,7 +819,11 @@ test("the api's shard is skipped only when the plan's `api` is false; any other 
 	mkdirSync(join(dir, "apps", "runtime"), { recursive: true });
 	const step = ciStep("test", "Test the api's shard");
 	const replay = "test/scenarios/limits-replay.int.spec.ts";
-	const off = runWithPnpm(step, { API: "false", PART: "api", SELECT: "" }, dir);
+	const off = runWithPnpm(
+		step,
+		{ API: "false", PART: "api-1", SELECT: "" },
+		dir,
+	);
 	assert.deepEqual(off.calls, [""]);
 	assert.equal(
 		off.stdout,
@@ -843,11 +847,36 @@ test("the api's shard is skipped only when the plan's `api` is false; any other 
 	}
 });
 
+test("the api's floors are checked only once every api part's report is there", () => {
+	const step = ciStep("test-coverage", "Merge the shards and check the floors");
+	const parts = workflow("ci.yml")
+		.jobs.test.strategy.matrix.include.map((m) => m.part)
+		.filter((p) => p !== "packages");
+	const merge = (present) => {
+		const dir = mkdtempSync(join(tmpdir(), "pl-floors-"));
+		const blobs = join(dir, ".vitest", "blob");
+		mkdirSync(blobs, { recursive: true });
+		for (const part of present)
+			writeFileSync(join(blobs, `${part}.json`), "[]");
+		return runWithPnpm(step, {}, dir);
+	};
+	assert.deepEqual(merge(parts).calls, [
+		"exec vitest run --merge-reports --coverage",
+	]);
+	for (const lost of parts)
+		assert.throws(
+			() => merge(parts.filter((p) => p !== lost)),
+			{ message: new RegExp(`^::error::no test report from ${lost}\\n`) },
+			lost,
+		);
+});
+
 test("the limits replay runs in its own leg in both clock modes, and the api's other legs exclude it", () => {
 	const { jobs } = workflow("ci.yml");
 	const replay = "test/scenarios/limits-replay.int.spec.ts";
 	const legs = {
-		api: `--exclude ${replay}`,
+		"api-1": `--exclude ${replay} --shard=1/2`,
+		"api-2": `--exclude ${replay} --shard=2/2`,
 		"api-replay": replay,
 	};
 	assert.deepEqual(jobs.test.strategy.matrix.include, [
@@ -885,14 +914,19 @@ function draftRepo() {
 		writeFileSync(join(e2e, f), "// base\n");
 	git("add", ".");
 	git("commit", "-qm", "base");
-	const change = (/** @type {Record<string, string | null>} */ files) => {
+	const change = (
+		/** @type {Record<string, string | null>} */ files,
+		shards = [1],
+	) => {
 		for (const [f, text] of Object.entries(files))
 			if (text === null) git("rm", "-q", join(e2e, f));
 			else writeFileSync(join(e2e, f), text);
 		git("add", "-A");
 		git("commit", "-qm", "change");
-		return runStep(ciStep("e2e-changed", "Specs this PR changes"), {}, {}, repo)
-			.out;
+		const step = ciStep("e2e-changed", "Specs this PR changes");
+		return shards
+			.map((n) => runStep(step, { SHARD: String(n) }, {}, repo).out)
+			.join("");
 	};
 	return { repo, change };
 }
@@ -931,11 +965,31 @@ test("a draft that changes an e2e helper or fixture runs the specs that import i
 	const { change } = draftRepo();
 	assert.equal(
 		change({ "steps.ts": "// helper\n", "journeys/wipe.spec.ts": "// b\n" }),
-		"count=2\nselect=--only-changed=HEAD^1\n",
+		"count=2\nselect=--only-changed=HEAD^1 --shard=1/4\n",
 	);
 	assert.equal(
 		change({ "journeys/other.spec.ts": null }),
 		"count=0\nselect=\n",
+	);
+});
+
+test("a draft's four browser shards split a helper's specs; specs by name all run on the first", () => {
+	const job = workflow("ci.yml").jobs["e2e-changed"];
+	const { shard } = job.strategy.matrix;
+	assert.deepEqual(shard, [1, 2, 3, 4]);
+	assert.equal(
+		ciStep("e2e-changed", "Specs this PR changes").env.SHARD,
+		"${{ matrix.shard }}",
+	);
+	assert.equal(
+		draftRepo().change({ "steps.ts": "// helper\n" }, shard),
+		shard
+			.map((n) => `count=1\nselect=--only-changed=HEAD^1 --shard=${n}/4\n`)
+			.join(""),
+	);
+	assert.equal(
+		draftRepo().change({ "journeys/wipe.spec.ts": "// b\n" }, shard),
+		`count=1\nselect=e2e/journeys/wipe.spec.ts\n${"count=0\nselect=\n".repeat(3)}`,
 	);
 });
 

@@ -258,14 +258,16 @@ jobs:
     runs-on: ubuntu-latest
     cache-mode: read
     timeout-minutes: 20
-    # The limits replay is the api's long pole, so it runs beside the rest of the api's suite; `test-coverage` holds the floors.
+    # The limits replay is the api's long pole, so it runs beside the rest, itself in two shards; `test-coverage` holds the floors.
     strategy:
       fail-fast: false
       matrix:
         include:
           - part: packages
-          - part: api
-            vitest: --exclude test/scenarios/limits-replay.int.spec.ts
+          - part: api-1
+            vitest: --exclude test/scenarios/limits-replay.int.spec.ts --shard=1/2
+          - part: api-2
+            vitest: --exclude test/scenarios/limits-replay.int.spec.ts --shard=2/2
           - part: api-replay
             vitest: test/scenarios/limits-replay.int.spec.ts
     steps:
@@ -413,7 +415,12 @@ jobs:
 
       - name: Merge the shards and check the floors
         working-directory: apps/runtime
-        run: pnpm exec vitest run --merge-reports --coverage
+        # Vitest merges whatever it finds, so a part that never arrived has to fail here.
+        run: |
+          for part in api-1 api-2 api-replay; do
+            [ -s ".vitest/blob/$part.json" ] || { echo "::error::no test report from $part" >&2; exit 1; }
+          done
+          pnpm exec vitest run --merge-reports --coverage
 
       - name: Changed-line coverage
         if: github.event_name == 'pull_request'
@@ -432,8 +439,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: api
-            vitest: --exclude test/scenarios/limits-replay.int.spec.ts
+          - part: api-1
+            vitest: --exclude test/scenarios/limits-replay.int.spec.ts --shard=1/2
+          - part: api-2
+            vitest: --exclude test/scenarios/limits-replay.int.spec.ts --shard=2/2
           - part: api-replay
             vitest: test/scenarios/limits-replay.int.spec.ts
     steps:
@@ -802,12 +811,17 @@ jobs:
 
   # A draft's browser check: only the specs the PR changes. The whole suite runs once it is ready.
   e2e-changed:
-    name: E2E (changed specs, draft)
+    name: E2E (changed specs, draft, ${{ matrix.shard }}/4)
     needs: [build, changes]
     if: needs.changes.outputs.draft == 'true' && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     cache-mode: read
     timeout-minutes: 20
+    # A changed helper can select the whole suite, about 40 minutes on one runner; specs by name stay on shard 1.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -817,10 +831,14 @@ jobs:
       # for a shared UI module is most of the suite (#1410). A changed helper or fixture still needs it.
       - name: Specs this PR changes
         id: specs
+        env:
+          SHARD: ${{ matrix.shard }}
         run: |
           changed=$(git diff --name-only --diff-filter=d HEAD^1 -- apps/web/e2e)
           if printf '%s\n' "$changed" | grep -v '\.spec\.ts$' | grep -q .; then
-            select="--only-changed=HEAD^1"
+            select="--only-changed=HEAD^1 --shard=$SHARD/4"
+          elif [ "$SHARD" != 1 ]; then
+            changed="" select=""
           else
             select=$(printf '%s\n' "$changed" | sed -n 's#^apps/web/##p' | tr '\n' ' ' | sed 's/ $//')
           fi
