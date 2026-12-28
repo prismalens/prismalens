@@ -868,7 +868,8 @@ export class DispatchService {
 						}
 					: null;
 			},
-			events: (id) => this.threadRunsService.allEvents(id),
+			events: (id, only) =>
+				this.threadRunsService.allEvents(id, only?.kinds, only?.naming),
 			recordModel: async (id, model) => {
 				await this.prisma.thread.updateMany({
 					where: { id },

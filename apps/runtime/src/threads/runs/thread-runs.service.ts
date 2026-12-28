@@ -936,15 +936,16 @@ export class ThreadRunsService {
 		});
 	}
 
-	/** Every stored event of a run, in order; with `kinds`, only those are loaded. */
+	/** Every stored event of a run, in order; with `kinds`, only those are loaded, and with `naming`, only those that hold one of these texts. */
 	async allEvents(
 		threadId: string,
 		kinds?: readonly CanonicalEvent["kind"][],
+		naming?: readonly string[],
 	): Promise<CanonicalEvent[]> {
 		const all: CanonicalEvent[] = [];
 		let cursor: number | undefined;
 		do {
-			const page = await this.getEvents(threadId, cursor, 1000, kinds);
+			const page = await this.getEvents(threadId, cursor, 1000, kinds, naming);
 			all.push(...page.events);
 			cursor = page.nextCursor ?? undefined;
 		} while (cursor !== undefined);
@@ -956,10 +957,17 @@ export class ThreadRunsService {
 		cursor: number | undefined,
 		limit: number,
 		kinds?: readonly CanonicalEvent["kind"][],
+		naming?: readonly string[],
 	): Promise<{ events: CanonicalEvent[]; nextCursor: number | null }> {
-		const ofKind = kinds
-			? { OR: kinds.map((k) => ({ event: { contains: `"kind":"${k}"` } })) }
-			: {};
+		const holding = (texts: readonly string[]) => ({
+			OR: texts.map((contains) => ({ event: { contains } })),
+		});
+		const ofKind = {
+			AND: [
+				...(kinds ? [holding(kinds.map((k) => `"kind":"${k}"`))] : []),
+				...(naming ? [holding(naming)] : []),
+			],
+		};
 		const rows = await this.prisma.threadEvent.findMany({
 			where: {
 				foldedBy: null,

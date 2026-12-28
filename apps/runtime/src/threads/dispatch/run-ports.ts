@@ -72,6 +72,12 @@ export interface RequestedSecrets {
 	deliveries: Record<string, string | { requestId: string; value: string }>;
 }
 
+/** Which stored events a read loads: of these kinds, and naming one of these texts. */
+export interface EventFilter {
+	kinds: readonly CanonicalEvent["kind"][];
+	naming?: readonly string[];
+}
+
 export interface RunPorts {
 	/** The thread's stored queue for one job's run (#1334). */
 	queue?(run: {
@@ -126,8 +132,8 @@ export interface RunPorts {
 		/** When its first turn last started; null on a thread that never ran. */
 		startedAt?: Date | null;
 	} | null>;
-	/** Every stored event of the run, in order; a handoff is built from them. */
-	events(id: string): Promise<CanonicalEvent[]>;
+	/** Every stored event of the run, in order; a handoff is built from them. `only` spares a long thread's rest. */
+	events(id: string, only?: EventFilter): Promise<CanonicalEvent[]>;
 	/**
 	 * A handoff moved the thread to another session: the next follow-up loads
 	 * that one, and the old session's usage is cleared (ruling 13).

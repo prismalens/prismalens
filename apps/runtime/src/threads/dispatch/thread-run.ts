@@ -593,7 +593,9 @@ async function runJobInternal(
 			if (parsed.success && parsed.data.chat) {
 				const { text, attachments, context } = parsed.data.chat;
 				try {
-					const events = await ports.events(threadId);
+					const events = await ports.events(threadId, {
+						kinds: ["operator_message"],
+					});
 					if (!events.some((e) => e.kind === "operator_message")) {
 						const message: CanonicalEvent = {
 							kind: "operator_message",
@@ -1294,7 +1296,12 @@ async function runFollowUp(
 						? {
 								sessionId,
 								known: async () =>
-									(await ports.events(id)).flatMap((e) =>
+									(
+										await ports.events(id, {
+											kinds: ["agent_step", "tool_result"],
+											naming: ['"toolCallId":'],
+										})
+									).flatMap((e) =>
 										e.kind === "agent_step"
 											? e.toolCalls.map((c) => c.toolCallId)
 											: e.kind === "tool_result"
@@ -1769,15 +1776,16 @@ async function missedSince(
 	transcript: string;
 } | null> {
 	if (!entry || entry.acpSessionId !== sessionId) return null;
-	const events = await ports.events(id);
 	const since = entry.seenSeq;
-	const others = events.filter(
+	const opened = await ports.events(id, { kinds: ["session_opened"] });
+	const others = opened.filter(
 		(e) =>
 			e.kind === "session_opened" &&
 			e.harness !== harness &&
 			(since === null || e.seq > since),
 	);
 	if (since !== null && !others.length) return null;
+	const events = await ports.events(id);
 	const other = others.at(-1);
 	const fromId = HARNESS_IDS.find(
 		(h) => h === (other?.kind === "session_opened" ? other.harness : own),
@@ -1839,7 +1847,9 @@ export async function sharedOf(
 	if (!shared || !threadId) return shared;
 	// The session a follow-up reopens is `harness`'s own, so only its events say what it holds.
 	const held = await ports
-		.events(threadId)
+		.events(threadId, {
+			kinds: ["session_opened", "message_received", "compaction"],
+		})
 		.then((events) => heldSharedRevision(events, harness))
 		.catch(() => null);
 	return { ...shared, held };
@@ -1968,7 +1978,7 @@ export async function logWorkspaceSetup(
 	let seq: number | null = null;
 	try {
 		const told = new Set(
-			(await ports.events(runId)).flatMap((e) =>
+			(await ports.events(runId, { kinds: ["script_run"] })).flatMap((e) =>
 				e.kind === "script_run" ? [e.batch] : [],
 			),
 		);
@@ -2024,7 +2034,7 @@ async function scriptsNote(
 	runId: string,
 	seen: number | null,
 ): Promise<string | null> {
-	const runs = (await ports.events(runId)).filter(
+	const runs = (await ports.events(runId, { kinds: ["script_run"] })).filter(
 		(e): e is ScriptRun =>
 			e.kind === "script_run" &&
 			e.moment === "worktree-made" &&

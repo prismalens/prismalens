@@ -2039,7 +2039,21 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		expect((await threadRuns.allEvents(threadId, ["operator_message"])).map((e) => e.kind)).toEqual(["operator_message"]);
 	});
 
-	it("wakeSeen loads only the visible operator_message and message_queued rows", async () => {
+	it("a read that names a text leaves out the lines without it, across pages and with kinds", async () => {
+		const threadId = await createThread(await pl.prisma(), "naming read");
+		const threadRuns = pl["app"]!.get(ThreadRunsService);
+		await threadRuns.appendEvents(
+			threadId,
+			Array.from({ length: 2100 }, (_, i) =>
+				line(threadId, i + 1, { kind: i % 2 ? "message_queued" : "operator_message", label: null, messageId: i % 700 ? `other-${i}` : "wanted" }),
+			),
+		);
+		expect((await threadRuns.allEvents(threadId, undefined, ["wanted"])).map((e) => e.seq)).toEqual([1, 701, 1401]);
+		expect((await threadRuns.allEvents(threadId, ["operator_message"], ["wanted", "other-2098"])).map((e) => e.seq)).toEqual([1, 701, 1401, 2099]);
+		expect(await threadRuns.allEvents(threadId, ["message_queued"], ["wanted"])).toEqual([]);
+	});
+
+	it("wakeSeen loads only the visible lines that name the wake", async () => {
 		const prisma = await pl.prisma();
 		const threadId = await createThread(prisma, "wake seen rows");
 		const wakeId = "44444444-4444-4444-8444-444444444444";
@@ -2067,7 +2081,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		} finally {
 			delegate.findMany = original;
 		}
-		expect(loaded.sort()).toEqual(["message_queued", "operator_message", "operator_message"]);
+		expect(loaded).toEqual(["message_queued", "operator_message"]);
 	});
 
 	it("P16b: a Stop holds a waiting delivery until its subscription resumes, then bundles it once", async () => {
