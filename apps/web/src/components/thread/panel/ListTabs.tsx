@@ -45,7 +45,9 @@ export function PullRequestsTab({
 	return (
 		<PanelStack>
 			<PullRequestList
-				prs={[...prs].sort((a, b) => (PR_ORDER[a.tone] ?? 9) - (PR_ORDER[b.tone] ?? 9))}
+				prs={[...prs].sort(
+					(a, b) => (PR_ORDER[a.tone] ?? 9) - (PR_ORDER[b.tone] ?? 9),
+				)}
 				onOpen={onOpen}
 			/>
 		</PanelStack>
