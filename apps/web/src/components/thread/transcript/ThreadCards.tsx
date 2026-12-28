@@ -62,7 +62,11 @@ export function ThreadStartedCard({ event }: { event: Ev<"thread_started"> }) {
 				href: `${window.location.origin}/threads/${event.childId}`,
 				open: () =>
 					void navigate({ to: "/threads/$id", params: { id: event.childId } }),
-				stop: () => cancel.mutate({ id: event.childId }),
+				stop: () =>
+					cancel.mutate({
+						id: event.childId,
+						rootRequestId: started?.rootRequestId ?? undefined,
+					}),
 				facts: { is: { running: started?.state === "running" } },
 			}}
 		>

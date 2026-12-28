@@ -104,6 +104,8 @@ export function useCancelThread() {
 		onError: (_error, { id }) => {
 			queryClient.invalidateQueries({ queryKey: threadRunKeys.detail(id) });
 			queryClient.invalidateQueries({ queryKey: threadRunKeys.lists() });
+			// A started thread's card stops it by what these links say.
+			queryClient.invalidateQueries({ queryKey: orpc.threadTree.links.key() });
 		},
 	});
 }
