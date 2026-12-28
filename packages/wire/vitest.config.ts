@@ -12,7 +12,7 @@ export default defineConfig({
 		globals: true,
 		include: ["src/**/*.test.ts"],
 		coverage: {
-			include: ["src/providers/**/*.ts"],
+			include: ["src/providers/**/*.ts", "src/registry/**/*.ts"],
 			exclude: ["src/**/*.test.ts", "src/**/*.gen.ts"],
 			reporter: ["text", "lcov"],
 			thresholds: { lines: 85, functions: 85, branches: 75, statements: 85 },
