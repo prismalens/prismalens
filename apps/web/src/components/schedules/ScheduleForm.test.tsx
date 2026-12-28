@@ -22,7 +22,13 @@ import {
 } from "vitest";
 import { pickerList } from "@/components/kit/Picker";
 import { loadEditorKit } from "@/components/thread/composer/editor/load-kit";
-import { Toast, ToastProvider, ToastViewport } from "@/components/ui/toast";
+import {
+	Toast,
+	ToastAction,
+	ToastProvider,
+	ToastViewport,
+} from "@/components/ui/toast";
+import { ToastActionPart } from "@/components/ui/toast-action";
 import type { RepositoriesFailure } from "@/lib/api/hooks/use-repositories-orpc";
 import { nameFrom } from "./NameField";
 import { ScheduleForm, type ScheduleFormProps } from "./ScheduleForm";
@@ -1323,7 +1329,9 @@ describe("saving, closing and notices", () => {
 			await act(async () =>
 				root.render(
 					<ToastProvider>
-						<Toast open>{added.action}</Toast>
+						<ToastActionPart.Provider value={ToastAction}>
+							<Toast open>{added.action}</Toast>
+						</ToastActionPart.Provider>
 						<ToastViewport />
 					</ToastProvider>,
 				),
