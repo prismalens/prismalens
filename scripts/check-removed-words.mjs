@@ -73,6 +73,8 @@ const ALLOWED_LINES = [
 		"scripts/check-artifact.test.mjs",
 		/20261007135949_investigation_kind_agent_mode/,
 	],
+	// The table a released 0.5 home keeps its threads in; goes with that proof after 0.6.0.
+	["scripts/predecessor-upgrade-proof.mjs", /^\tinvestigations: \{$/],
 	// The ARIA alert role and the alert dialog.
 	["*", /\balert dialog\b/],
 	["*", /(as|in|without) an alert (with its message|and retries|when submit)/],
