@@ -1,0 +1,59 @@
+name: Helper check (database lock)
+on: { push: { branches: [scratch/lock-db] } }
+permissions: { contents: read }
+jobs:
+  t:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest], part: [test, load] } }
+    defaults: { run: { shell: bash } }
+    steps:
+      - run: printf "TEMP=%s\nTMP=%s\n" "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with: { node-version-file: .nvmrc, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build --filter=prismalens...
+      - if: ${{ matrix.part == 'test' }}
+        run: cd apps/runtime && pnpm exec vitest run --reporter=verbose src/store src/threads/dispatch
+      - if: ${{ matrix.part == 'test' && runner.os == 'Linux' }}
+        run: pnpm turbo run typecheck && pnpm exec biome check --diagnostic-level=error apps/runtime && node --test scripts/lib/app-lock.test.mjs scripts/dependabot-app-lock.test.mjs
+      - if: ${{ matrix.part == 'load' }}
+        run: |
+
+          cat > load.mjs <<'JS'
+          // node load.mjs <name=dir>...: the database worker under load, builds in turns
+          import { mkdtempSync } from "node:fs";
+          import { tmpdir } from "node:os";
+          import { join } from "node:path";
+          import { pathToFileURL } from "node:url";
+          const builds = process.argv.slice(2).map((a) => a.split("="));
+          const q = (sql) => ({ sql, args: [], argTypes: [] });
+          const each = async (n, wide, f) => { let i = 0; await Promise.all(Array.from({ length: wide }, async () => { while (i++ < n) await f(); })); };
+          const kinds = {
+            "one after another": (db) => each(5000, 1, () => db.queryRaw(q("SELECT a FROM t LIMIT 20"))),
+            "50 at once": (db) => each(20000, 50, () => db.queryRaw(q("SELECT a FROM t LIMIT 20"))),
+            "20 transactions at once": (db) => each(1500, 20, async () => { const tx = await db.startTransaction(); await tx.executeRaw(q("INSERT INTO t VALUES (1)")); await tx.queryRaw(q("SELECT 1")); await tx.executeRaw(q("COMMIT")); await tx.commit(); }),
+          };
+          const open = {}, took = {};
+          for (const [name, dir] of builds) {
+            const { SqliteWorkerAdapter } = await import(pathToFileURL(join(dir, "apps/runtime/dist/src/store/sqlite-worker-adapter.js")));
+            open[name] = async () => { const db = await new SqliteWorkerAdapter({ url: join(mkdtempSync(join(tmpdir(), "load-")), "l.db"), readonly: false, fileMustExist: false, timeout: 5000 }).connect(); await db.executeRaw(q("CREATE TABLE t (a INTEGER)")); await db.executeScript("INSERT INTO t VALUES " + Array(50).fill("(1)").join(",")); return db; };
+            took[name] = Object.fromEntries(["open", ...Object.keys(kinds)].map((k) => [k, []]));
+          }
+          for (let round = -1; round < 11; round++)
+            for (const [name] of round % 2 ? builds : builds.toReversed()) {
+              const t0 = performance.now(), db = await open[name]();
+              if (round >= 0) took[name].open.push(performance.now() - t0);
+              for (const [k, f] of Object.entries(kinds)) { const t = performance.now(); await f(db); if (round >= 0) took[name][k].push(performance.now() - t); }
+              await db.dispose();
+            }
+          const at = (a, f) => a.toSorted((x, y) => x - y)[Math.floor((a.length - 1) * f)].toFixed(0);
+          for (const k of ["open", ...Object.keys(kinds)]) for (const [name] of builds) console.log(`RESULT ${process.platform} ${k} / ${name}: median ${at(took[name][k], 0.5)} ms (${at(took[name][k], 0.25)} to ${at(took[name][k], 0.75)})`);
+          JS
+          git worktree add ../old ca0f02b82e
+          (cd ../old && pnpm install --frozen-lockfile && pnpm turbo run build --filter=prismalens... --force)
+          grep -c async-mutex ../old/apps/runtime/dist/src/store/sqlite-worker.js; grep -c Semaphore apps/runtime/dist/src/store/sqlite-worker.js
+          node load.mjs old=$(cd ../old && (pwd -W 2>/dev/null || pwd)) new=$(pwd -W 2>/dev/null || pwd)
