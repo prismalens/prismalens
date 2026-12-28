@@ -11,9 +11,11 @@ export interface EndLineRun {
 	status: string;
 }
 
-/** The engine's stop: a cancelled turn ends with this error event. */
+/** A Stop's own end: of a running turn, or of a follow-up that hadn't started. */
 export function isStopMessage(message: string): boolean {
-	return /^thread cancelled/i.test(message);
+	return /^(thread cancelled|stopped before the follow-up started|stopped; no run held the follow-up)/i.test(
+		message,
+	);
 }
 
 /** Who stopped it and when; `stoppedWords` leads, so a link can take its place. */
