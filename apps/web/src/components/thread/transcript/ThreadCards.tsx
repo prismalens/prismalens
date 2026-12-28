@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Threads that start and message threads, as a transcript shows them (#1101 cat 9, 10):
- * a "Started thread X" row, and one card per message that names its peer as a link.
- */
 import type {
 	CanonicalEvent,
 	ThreadLink as Linked,
@@ -22,6 +18,11 @@ import { useThreadLinks } from "@/lib/api/hooks/use-thread-tree-orpc";
 import { formatClock } from "@/lib/format-time";
 import { cn } from "@/lib/utils";
 import { stopReasons } from "@/registry/closed/stop-reason";
+/**
+ * Threads that start and message threads, as a transcript shows them (#1101 cat 9, 10):
+ * a "Started thread X" row, and one card per message that names its peer as a link.
+ */
+import { Stopper } from "./Author";
 import { linkStates } from "./link-states";
 import { SenderFrame } from "./SenderFrame";
 import { SteeredLine } from "./SteerLine";
@@ -121,7 +122,14 @@ export function ThreadsStoppedCard({
 						<ThreadLink id={s.threadId}>
 							{s.title?.trim() || "A thread"}
 						</ThreadLink>
-						{` stopped: ${stopReasons.get(s.reason).how}`}
+						{s.stoppedBy ? (
+							<>
+								{" stopped: stopped by "}
+								<Stopper by={s.stoppedBy} />
+							</>
+						) : (
+							` stopped: ${stopReasons.get(s.reason).how}`
+						)}
 					</span>
 				))}
 			</span>
