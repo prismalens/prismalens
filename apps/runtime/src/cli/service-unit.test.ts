@@ -235,6 +235,7 @@ describe("steps", () => {
 		expect(steps("systemd", "start", "/u", 1000).map((s) => s.argv.join(" "))).toEqual([
 			"systemctl --user daemon-reload",
 			"systemctl --user enable prismalens.service",
+			"systemctl --user reset-failed prismalens.service",
 			"systemctl --user restart prismalens.service",
 		]);
 		expect(steps("systemd", "remove", "/u", 1000)[0].optional).toBe(true);
