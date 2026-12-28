@@ -13,7 +13,7 @@ import { AgentMark } from "@/components/agent/AgentMark";
 import { Mark, type StartedHow } from "@/components/kit/MarkBadges";
 import { MARKS } from "@/components/kit/marks";
 import { Status, type StatusKind } from "@/components/kit/Status";
-import { Hint } from "@/components/shared/Hint";
+import { Text } from "@/components/kit/Text";
 import { linkStates } from "@/components/thread/transcript/link-states";
 import { useSecondClock } from "@/hooks/use-clock";
 import { formatElapsed } from "@/lib/format-time";
@@ -157,17 +157,16 @@ export function StartedRow({
 				<Status kind={item.status} showWord={false} fact={null} />
 				<StartedHowMark how={item.how} />
 			</span>
-			<Hint label={item.title}>
-				<span
-					className={cn(
-						"min-w-0 flex-1 truncate",
-						item.band === "failed" ? "text-danger" : "text-text-1",
-					)}
-					data-testid="started-row-title"
-				>
+			<span
+				className={cn(
+					"flex min-w-0 flex-1",
+					item.band === "failed" ? "text-danger" : "text-text-1",
+				)}
+			>
+				<Text overflow="truncate" testId="started-row-title">
 					{item.title}
-				</span>
-			</Hint>
+				</Text>
+			</span>
 			{item.unread > 0 && (
 				<span className="shrink-0 text-meta text-text-3 tabular-nums">
 					<span aria-hidden>{item.unread}</span>

@@ -185,6 +185,34 @@ describe("DetailsStarted (#1176)", () => {
 		expect(rows[1]?.textContent).toContain("2m 30s");
 	});
 
+	it("draws each title as text that is read whole when cut", async () => {
+		await show(
+			<DetailsStarted
+				started={[]}
+				subagents={[
+					{
+						sessionId: "sess-long",
+						parentSessionId: null,
+						title: "Read every log under the pool and say which one leaked",
+						state: "running",
+						startedAt: "2026-11-18T00:00:00Z",
+						endedAt: null,
+					},
+				]}
+			/>,
+		);
+		const title = document.querySelector('[data-testid="started-row-title"]');
+		expect([
+			title?.textContent,
+			title?.getAttribute("data-behaviour"),
+			title?.classList.contains("pointer-coarse:whitespace-normal"),
+		]).toEqual([
+			"Read every log under the pool and say which one leaked",
+			"text-fit",
+			true,
+		]);
+	});
+
 	it("renders a thread row as link to /threads/$id and a sub-agent row as button calling onOpenSubagent", async () => {
 		const onOpenSubagent = vi.fn();
 		const started: ThreadLink[] = [

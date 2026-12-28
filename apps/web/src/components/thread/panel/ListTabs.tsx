@@ -11,7 +11,16 @@ import { PullRequestList, type PullRequestView } from "./PullRequests";
 import { PanelSection, StartedSection, startedHeading } from "./ThreadSections";
 import { startedCount } from "./thread-details";
 
-/** The Pull requests tab: every one this thread opened or was given. */
+const PR_ORDER: Record<PullRequestView["tone"], number> = {
+	failing: 0,
+	attention: 1,
+	ready: 2,
+	open: 3,
+	unknown: 4,
+	draft: 5,
+};
+
+/** The Pull requests tab: every one this thread opened or was given, what needs you first. */
 export function PullRequestsTab({
 	prs,
 	failed,
@@ -35,7 +44,10 @@ export function PullRequestsTab({
 	if (!prs.length) return <Empty className="px-4" text="No pull requests" />;
 	return (
 		<PanelStack>
-			<PullRequestList prs={prs} onOpen={onOpen} />
+			<PullRequestList
+				prs={[...prs].sort((a, b) => PR_ORDER[a.tone] - PR_ORDER[b.tone])}
+				onOpen={onOpen}
+			/>
 		</PanelStack>
 	);
 }
