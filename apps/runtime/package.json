@@ -73,7 +73,6 @@
 		"@prismalens/agent-adapters": "workspace:*",
 		"@prismalens/agent-host": "workspace:*",
 		"@prismalens/wire": "workspace:*",
-		"async-mutex": "0.5.0",
 		"better-sqlite3": "13.2.0",
 		"citty": "^0.2.2",
 		"compression": "1.8.2",
