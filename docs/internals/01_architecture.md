@@ -5,7 +5,7 @@ PrismaLens is one local backend with several ways in. The backend owns the work:
 ## The parts
 
 - **Backend** (`apps/runtime`, NestJS). Runs threads and everything around them. `pl up` starts it; the desktop app starts the same backend and opens a window on it.
-- **UI** (`apps/web`, TanStack Router). Shows threads and projects and sends what the user does to the backend.
+- **UI** (`apps/web`, TanStack Start). Shows threads and projects and sends what the user does to the backend.
 - **CLI and desktop** (`apps/runtime/src/cli`, `apps/desktop`). Thin launchers that start or attach to the local backend; desktop adds a window, tray, notifications and updates.
 - **Engine** (`apps/runtime/src/agents/engine`). Runs one turn over ACP, enforces permission review, redacts secrets and fences untrusted text.
 - **Agent host** (`packages/agent-host`). Starts an agent over ACP with its permission level, environment and workspace. Agents without native ACP run through a pinned adapter from `packages/agent-adapters`.
