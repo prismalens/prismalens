@@ -56,7 +56,7 @@ vi.mock("@/components/shared/Hint", async (importOriginal) => ({
 	}) => (
 		<>
 			{children}
-			{typeof label === "string" && label.includes(": ") && (
+			{typeof label === "string" && label.endsWith(": Not saved yet") && (
 				<span hidden data-testid="hint-why">
 					{label}
 				</span>
