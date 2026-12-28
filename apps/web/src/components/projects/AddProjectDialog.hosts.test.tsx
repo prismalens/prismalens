@@ -7,6 +7,7 @@ import { CODE_HOSTS, memberOf } from "@prismalens/wire/config/code-hosts";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { waitForUi } from "@/test/wait-for-ui";
 import { AddProjectDialog } from "./AddProjectDialog";
 
 let mockGitHosts: GitHostView[] | undefined = [];
@@ -245,6 +246,21 @@ describe("AddProjectDialog (git hosts)", () => {
 			await render();
 			expect(chosen("add-project-row-bitbucket")).toBe("true");
 			expect(byId("host-repos")).not.toBeNull();
+		});
+
+		it("selects nothing when the dialog closed while the reload ran", async () => {
+			const finish = await saveBitbucket();
+			// Every owner closes the dialog by taking it away.
+			await act(async () => root.render(null));
+			await finish();
+			await render();
+			await waitForUi(() =>
+				expect([
+					chosen("add-project-row-folder"),
+					chosen("add-project-row-bitbucket"),
+				]).toEqual(["true", "false"]),
+			);
+			expect(byId("host-repos")).toBeNull();
 		});
 
 		it.each([

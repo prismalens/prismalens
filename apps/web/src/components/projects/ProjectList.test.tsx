@@ -278,6 +278,20 @@ describe("ProjectList with no projects", () => {
 	});
 });
 
+describe("ProjectList with no projects, after Add closes", () => {
+	it("hands focus to the first way to add, as there is no Add button", async () => {
+		const p = await list({ rows: [] });
+		await p.click(p.byId("add-first-github"));
+		await act(async () => {
+			p.byId("flow-close")?.click();
+			await new Promise((r) => requestAnimationFrame(() => r(null)));
+		});
+		await waitForUi(() =>
+			expect(document.activeElement).toBe(p.byId("add-first-folder")),
+		);
+	});
+});
+
 describe("ProjectList as a Settings page", () => {
 	const flowOpen = (p: Awaited<ReturnType<typeof list>>) =>
 		p.byId("add-project-flow") !== null;

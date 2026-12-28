@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/toast";
 import { ToastActionPart } from "@/components/ui/toast-action";
 import type { RepositoriesFailure } from "@/lib/api/hooks/use-repositories-orpc";
+import { waitForUi } from "@/test/wait-for-ui";
 import { nameFrom } from "./NameField";
 import { ScheduleForm, type ScheduleFormProps } from "./ScheduleForm";
 
@@ -68,12 +69,18 @@ let searched: (string | undefined)[] = [];
 const PROJECT = "22222222-2222-4222-8222-222222222222";
 const FOLDER = "33333333-3333-4333-8333-333333333333";
 
-vi.mock("@/components/agent/AgentPicker", () => ({
-	useAgentChoice: () => ({ axes: { accessLevels: {} }, ...agents }),
-	defaultAccessOf: () => ({
-		level: { level: "supervised", from: "prismalens" },
-	}),
-}));
+/** Set, a run's level is worked out as the app does it; unset, it is always Supervised. */
+const access = vi.hoisted(() => ({ real: false }));
+vi.mock("@/components/agent/AgentPicker", async () => {
+	const { defaultAccessOf } = await import("@/components/agent/agent-choice");
+	return {
+		useAgentChoice: () => ({ axes: { accessLevels: {} }, ...agents }),
+		defaultAccessOf: (...args: Parameters<typeof defaultAccessOf>) =>
+			access.real
+				? defaultAccessOf(...args)
+				: { level: { level: "supervised", from: "prismalens" } },
+	};
+});
 vi.mock("@/components/agent/AgentControl", () => ({
 	AgentControl: ({
 		harness,
@@ -332,6 +339,7 @@ const job = (over: Partial<CronJob> = {}) =>
 	}) as unknown as CronJob;
 
 beforeEach(() => {
+	access.real = false;
 	client = new QueryClient();
 	preview = undefined;
 	feed = { rows: [row()], isPending: false, isError: false, refetch: vi.fn() };
@@ -655,6 +663,26 @@ describe("schedule sign-in choice (#1398)", () => {
 		await click("chip");
 		expect(chip()).toBe("claude-code:");
 		expect(q("schedule-instance")?.textContent).toBe("Your own login");
+	});
+
+	it("shows the default access of the sign-in picked, not of the agent's own login", async () => {
+		access.real = true;
+		agents = {
+			...agents,
+			harnesses: [
+				{ ...claude, localDefault: { permission: { level: "auto" } } },
+				codex,
+			],
+			instances: [
+				{ ...instance, localDefault: { permission: { level: "auto-edits" } } },
+			],
+		} as typeof agents;
+		await render({ copyOf: source });
+		await waitForUi(() => expect(q("access-chip")?.textContent).toBe("auto"));
+		await pick("claude-work");
+		await waitForUi(() =>
+			expect(q("access-chip")?.textContent).toBe("auto-edits"),
+		);
 	});
 
 	it("opens a new schedule prefilled with Work selected and saves that instance", async () => {
