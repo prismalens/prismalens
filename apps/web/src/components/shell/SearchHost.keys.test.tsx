@@ -15,7 +15,7 @@ import {
 } from "vitest";
 import { runAppCommand } from "@/lib/app-commands";
 
-const h = vi.hoisted(() => ({ navigate: vi.fn() }));
+const h = vi.hoisted(() => ({ navigate: vi.fn(), setTheme: vi.fn() }));
 
 vi.mock("@tanstack/react-router", () => ({
 	useNavigate: () => h.navigate,
@@ -31,7 +31,7 @@ vi.mock("@/lib/api/orpc-client", () => {
 	};
 });
 vi.mock("@/lib/providers/theme-provider", () => ({
-	useTheme: () => ({ theme: "dark", setTheme: vi.fn() }),
+	useTheme: () => ({ theme: "dark", setTheme: h.setTheme }),
 }));
 vi.mock("@/hooks/use-media-query", () => ({
 	PHONE: "phone",
@@ -108,6 +108,7 @@ let root: Root;
 let container: HTMLElement;
 beforeEach(async () => {
 	h.navigate.mockClear();
+	h.setTheme.mockClear();
 	const { SearchHost } = await import("./SearchHost");
 	container = document.createElement("div");
 	document.body.append(container);
@@ -121,10 +122,25 @@ beforeEach(async () => {
 	);
 	find("box")?.focus();
 });
+const { getAnimations } = Element.prototype;
 afterEach(async () => {
+	Element.prototype.getAnimations = getAnimations;
 	await act(async () => root.unmount());
 	container.remove();
 });
+/** Keeps the window's exit animation running until the returned call. */
+const holdExit = () => {
+	let finish = () => {};
+	const animation = {
+		pending: true,
+		finished: new Promise<void>((done) => {
+			finish = done;
+		}),
+		effect: { getComputedTiming: () => ({ endTime: 60_000, localTime: 0 }) },
+	};
+	Element.prototype.getAnimations = () => [animation as unknown as Animation];
+	return () => finish();
+};
 const openSearch = async () => {
 	await act(async () => {
 		runAppCommand("search");
@@ -195,10 +211,39 @@ describe("Search from the keyboard", () => {
 		expect(document.activeElement).toBe(find("box"));
 	});
 
+	it("gives focus back after an action that leaves the page as it was", async () => {
+		await openSearch();
+		await type("theme");
+		expect(highlighted()).toBe("Use the light theme");
+		await press("Enter");
+		await settle();
+		expect(h.setTheme.mock.calls).toEqual([["light"]]);
+		expect(find("thread-search")).toBeNull();
+		expect(document.activeElement).toBe(find("box"));
+	});
+
+	it("leaves focus where an action put it while Search closed", async () => {
+		await openSearch();
+		await type("theme");
+		const other = document.createElement("button");
+		container.append(other);
+		const finish = holdExit();
+		await press("Enter");
+		expect(find("thread-search")?.dataset.state).toBe("closed");
+		other.focus();
+		finish();
+		await settle();
+		expect(find("thread-search")).toBeNull();
+		expect(document.activeElement).toBe(other);
+	});
+
 	it("comes back focused and empty when it is opened again while it closes", async () => {
 		await openSearch();
 		await type("cache");
+		holdExit();
 		await press("Escape");
+		await settle();
+		expect(find("thread-search")?.dataset.state).toBe("closed");
 		await openSearch();
 		expect(document.activeElement).toBe(input());
 		expect(input().value).toBe("");
@@ -206,7 +251,7 @@ describe("Search from the keyboard", () => {
 });
 
 describe("Search while its code loads", () => {
-	it("closes on Escape and gives focus back without an error", async () => {
+	it("keeps Tab in it, closes on Escape and gives focus back without an error", async () => {
 		vi.doMock("@/components/shell/SearchDialog", () => new Promise(() => {}));
 		const { SearchHost } = await vi.importActual<typeof import("./SearchHost")>(
 			"./SearchHost?loading",
@@ -225,6 +270,19 @@ describe("Search while its code loads", () => {
 		expect(find("thread-search-loading")?.textContent).toBe(
 			"Search threads, messages, triggers",
 		);
+		const field = document.activeElement as HTMLInputElement;
+		const prevented = [false, true].map(
+			(shiftKey) =>
+				!field.dispatchEvent(
+					new KeyboardEvent("keydown", {
+						key: "Tab",
+						shiftKey,
+						cancelable: true,
+					}),
+				),
+		);
+		expect(prevented).toEqual([true, true]);
+		expect(document.activeElement).toBe(field);
 		await press("Escape");
 		expect(find("thread-search-loading")).toBeNull();
 		expect(document.activeElement).toBe(find("box"));

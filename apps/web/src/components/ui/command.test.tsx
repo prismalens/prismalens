@@ -226,7 +226,7 @@ describe("Command", () => {
 		for (const l of logs) l.mockRestore();
 	});
 
-	it("scrolls the row a key reaches into view, past the list's own scroller, and not one the pointer reaches", async () => {
+	it("asks for the row a key reaches to be scrolled into view, and not for one the pointer reaches", async () => {
 		const seen: (string | null)[] = [];
 		const scroll = vi
 			.spyOn(Element.prototype, "scrollIntoView")
@@ -244,6 +244,7 @@ describe("Command", () => {
 					new PointerEvent("pointermove", { bubbles: true, movementY: 1 }),
 				);
 		});
+		expect(highlighted()).toEqual(["a"]);
 		expect(seen).toEqual(["b", "c"]);
 		scroll.mockRestore();
 	});
@@ -265,15 +266,21 @@ describe("Command", () => {
 		expect(highlighted()).toEqual(["a"]);
 	});
 
-	it("leaves every key to an input method that is composing", async () => {
-		await show({ names: ["a", "b"] });
-		for (const key of ["ArrowDown", "End", "Enter"])
-			expect((await press(key, { isComposing: true })).defaultPrevented).toBe(
-				false,
-			);
-		expect(highlighted()).toEqual(["a"]);
-		expect(ran).not.toHaveBeenCalled();
-	});
+	// Safari's confirming Enter comes after composition ends, marked only by its key code.
+	it.each([
+		["ArrowDown", "isComposing", { isComposing: true }],
+		["End", "isComposing", { isComposing: true }],
+		["Enter", "isComposing", { isComposing: true }],
+		["Enter", "key code 229", { keyCode: 229 }],
+	])(
+		"leaves %s to an input method that is composing, by %s",
+		async (key, _, init) => {
+			await show({ names: ["a", "b"] });
+			expect((await press(key, init)).defaultPrevented).toBe(false);
+			expect(highlighted()).toEqual(["a"]);
+			expect(ran).not.toHaveBeenCalled();
+		},
+	);
 
 	it("marks each row's disabled state in words, and a click runs only an enabled one", async () => {
 		await show({ names: ["a", "b"], off: ["b"] });

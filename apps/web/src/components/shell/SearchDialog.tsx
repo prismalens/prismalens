@@ -9,7 +9,7 @@ import {
 	Dialog as SdkDialog,
 } from "@ui-sdk/react/dialog";
 import { X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Palette } from "@/components/shell/Palette";
 import { SEARCH_PANEL, type SearchProps } from "@/components/shell/SearchHost";
 
@@ -22,6 +22,9 @@ export function SearchDialog({
 	tab,
 }: SearchProps) {
 	const [ran, setRan] = useState(false);
+	/** The address when a result ran, to tell an action that stayed on the page from a move. */
+	const at = useRef("");
+	const panel = useRef<HTMLDivElement>(null);
 	// Each opening is its own dialog: one reopened while it fades out would come back unfocused.
 	const [opening, setOpening] = useState({ open, n: 0 });
 	if (opening.open !== open) {
@@ -30,7 +33,18 @@ export function SearchDialog({
 	}
 	const state = open ? "open" : "closed";
 	return (
-		<SdkDialog key={opening.n} open={open} onOpenChange={onOpenChange}>
+		<SdkDialog
+			key={opening.n}
+			open={open}
+			onOpenChange={onOpenChange}
+			onOpenChangeComplete={(next) => {
+				// A result may take focus itself; one that neither did nor left the page gives it back.
+				if (next || !ran || at.current !== location.href) return;
+				const now = document.activeElement;
+				if (!now || now === document.body || panel.current?.contains(now))
+					returnTo?.()?.focus();
+			}}
+		>
 			<DialogBackdrop
 				data-float="scrim"
 				data-state={state}
@@ -41,6 +55,7 @@ export function SearchDialog({
 				data-state={state}
 				className={SEARCH_PANEL}
 				data-testid="thread-search"
+				ref={panel}
 				// The input focuses itself (`autoFocus`): the SDK's own first focus selects the
 				// words typed while it loaded, and the next key would replace them.
 				initialFocus="none"
@@ -51,6 +66,7 @@ export function SearchDialog({
 					<Palette
 						onDone={(how) => {
 							setRan(how === "ran");
+							at.current = location.href;
 							onOpenChange(false);
 						}}
 						takeTyped={takeTyped}

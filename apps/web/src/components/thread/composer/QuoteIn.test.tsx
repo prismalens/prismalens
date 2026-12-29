@@ -8,14 +8,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QuoteIn, QuotePicker } from "./QuoteIn";
 import { lazyQuoteIn } from "./QuoteInPart";
 
-const feed = vi.hoisted(() => ({ refetch: vi.fn() }));
+const feed = vi.hoisted(() => ({ refetch: vi.fn(), asked: vi.fn() }));
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
-	useThreadFeed: () => ({
-		data: undefined,
-		isPending: false,
-		isError: true,
-		refetch: feed.refetch,
-	}),
+	useThreadFeed: (input: unknown) => {
+		feed.asked(input);
+		return {
+			data: undefined,
+			isPending: false,
+			isError: true,
+			refetch: feed.refetch,
+		};
+	},
 }));
 
 (
@@ -273,6 +276,7 @@ describe("the picker's keys", () => {
 			),
 		);
 		await type("slow");
+		expect(feed.asked.mock.lastCall).toEqual([{ search: "slow", limit: 30 }]);
 		await press("Escape");
 		expect(onClose).toHaveBeenCalledTimes(1);
 	});

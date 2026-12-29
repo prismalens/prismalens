@@ -579,6 +579,9 @@ describe("Picker", () => {
 					/>,
 				),
 			);
+			expect(!!document.querySelector('[data-testid="picker-search"]')).toBe(
+				search,
+			);
 			// A tap sends no hover first.
 			await act(async () =>
 				document

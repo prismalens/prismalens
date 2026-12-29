@@ -164,6 +164,8 @@ function holdKeys(onEscape: () => void): Required<Held> {
 	};
 	listenKeys(
 		(e) => {
+			// The window has nothing else to focus until its code loads.
+			if (e.key === "Tab") e.preventDefault();
 			if (e.key === "Escape" && !e.isComposing) onEscape();
 		},
 		{ target: field },
