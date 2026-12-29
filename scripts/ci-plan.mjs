@@ -516,11 +516,11 @@ function e2eRunners(input, result) {
 		: (input.headRef ?? "").startsWith("release-please--")
 			? "release PR"
 			: null;
-	const shadow = forced ? { all: forced } : plan.shadow;
+	const shadow = forced ? { all: forced, smoke: undefined } : plan.shadow;
 	if ("all" in shadow)
 		return {
 			...runners,
-			e2eShadow: JSON.stringify({ all: shadow.all }),
+			e2eShadow: JSON.stringify({ all: shadow.all, smoke: shadow.smoke }),
 			e2eAreas: `every spec; shadow: every spec (${shadow.all})`,
 		};
 	const saved =
@@ -532,6 +532,7 @@ function e2eRunners(input, result) {
 			specs: shadow.specs,
 			minutes: shadow.runners.minutes,
 			fullMinutes: plan.full.minutes,
+			smoke: shadow.smoke,
 		}),
 		e2eAreas: `every spec; shadow: ${shadow.areas.join(", ") || "core only"}, ${shadow.specs.length} specs on ${shadow.runners.linux.length - 2} runners, ${shadow.runners.minutes} of ${plan.full.minutes} min (${saved} saved)`,
 	};
