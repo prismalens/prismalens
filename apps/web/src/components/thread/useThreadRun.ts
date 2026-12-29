@@ -313,6 +313,8 @@ export function useThreadRun(
 				at: new Date().toISOString(),
 				attachments,
 			};
+			// The follow-up can land before its send is answered, so it counts from here.
+			const from = lastSeqNow.current;
 			setUndeliverable(null);
 			setPending((p) => ({ runId: p.runId, items: [...p.items, local] }));
 			let result: Awaited<ReturnType<typeof messageSend>>;
@@ -357,7 +359,7 @@ export function useThreadRun(
 			if (result.state !== "resumed") return true;
 			// A stop on the finished run must not read as a stop on its follow-up.
 			setStopRequestedFor(null);
-			setFollowUpFrom({ runId: id, seq: lastSeqNow.current });
+			setFollowUpFrom({ runId: id, seq: from });
 			queryClient.invalidateQueries({ queryKey: threadRunKeys.detail(id) });
 			catchUp().catch(() => {});
 			return true;
