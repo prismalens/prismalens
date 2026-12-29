@@ -74,7 +74,7 @@ import type { AdmissionService } from "../../bootstrap/lifecycle/admission.servi
 import type { RuntimeLifecycleService } from "../../bootstrap/lifecycle/runtime-lifecycle.service.js";
 import { getConfig } from "../../host/config/index.js";
 import { THREAD_DEFAULTS } from "../../host/config/thread-run.js";
-import { between, every, inOrder } from "../../host/lifetime.js";
+import { atStop, between, every, inOrder } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import {
 	type TelemetryService,
@@ -1403,8 +1403,12 @@ export class DispatchService {
 		return next;
 	}
 
+	/** The end of dispatch and its runs, once a stop began it. */
+	private ending: Promise<void> | null = null;
+
 	/** Stopping runs writes their ends, so the database closes after it. */
 	readonly lifetime = inOrder(
+		atStop(() => this.ending),
 		every(
 			RECHECK_MS,
 			(stopping) => this.recheckRecoveries(stopping),
@@ -1416,10 +1420,14 @@ export class DispatchService {
 				this.leasesLeft ? this.releaseEndedLeases(null, stopping) : undefined,
 			(e) => this.logger.warn(`Could not release leases: ${String(e)}`),
 		),
-		// Last, so a stop ends dispatch and its runs first: neither pass above can hold them up or start one.
+		// Last, so a stop kills the runs before it ends the passes above, which can then start none.
+		// Awaited only after them: a run's last writes can wait behind a pass's open transaction.
 		between(
 			() => this.start(),
-			() => this.stop(),
+			() => {
+				this.ending = this.stop();
+				this.ending.catch(() => {});
+			},
 		),
 	);
 

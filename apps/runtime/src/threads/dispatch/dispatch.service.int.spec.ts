@@ -1808,7 +1808,12 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			refuse = resolve;
 		});
 		const real = prisma.$transaction;
-		const refusing = vi.spyOn(prisma, "$transaction").mockImplementation((async (...args: Parameters<typeof real>) => {
+		let refusing!: () => void;
+		const underRefusal = new Promise<void>((resolve) => {
+			refusing = resolve;
+		});
+		const transactions = vi.spyOn(prisma, "$transaction").mockImplementation((async (...args: Parameters<typeof real>) => {
+			refusing();
 			await refusal;
 			return real(...args);
 		}) as never);
@@ -1816,10 +1821,17 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		const listed = new Promise<never[]>((resolve) => {
 			list = () => resolve([]);
 		});
-		const listing = vi.spyOn(prisma.checkoutLease, "findMany").mockImplementationOnce((() => listed) as never);
+		let listing!: () => void;
+		const underListing = new Promise<void>((resolve) => {
+			listing = resolve;
+		});
+		const leases = vi.spyOn(prisma.checkoutLease, "findMany").mockImplementationOnce((() => {
+			listing();
+			return listed;
+		}) as never);
 		recheck();
 		retryLeases();
-		await vi.waitFor(() => expect([refusing.mock.calls.length, listing.mock.calls.length]).toEqual([1, 1]));
+		await Promise.all([underRefusal, underListing]);
 
 		const stopping = stopService(service);
 		refuse();
@@ -1830,8 +1842,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		await new Promise((r) => setTimeout(r, 300));
 		list();
 		await stopping;
-		refusing.mockRestore();
-		listing.mockRestore();
+		transactions.mockRestore();
+		leases.mockRestore();
 
 		expect(started).toEqual([]);
 		expect((await prisma.job.findUniqueOrThrow({ where: { threadId: waiting.id } })).status).toBe("pending");
@@ -1839,7 +1851,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		await prisma.checkoutLease.deleteMany({ where: { threadId: ended.id } });
 	});
 
-	it("a stop during a lease retry ends the live run first, then the containment, and keeps the lease", async () => {
+	it("a stop during a lease retry kills the live run, ends the containment its last write waits behind, and keeps the lease", async () => {
 		const run = await thread({ status: "failed", acpSessionId: "ses_1" });
 		await prisma.checkoutLease.create({
 			data: { canonicalPath: `/held-${run.id}`, threadId: run.id, generation: "g" },
@@ -1860,8 +1872,12 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 				end = resolve;
 			});
 			const kill = () => {
-				ended.push("run");
-				end({ outcome: "cancelled" });
+				ended.push("run killed");
+				// The retry's open transaction holds the database, so this write lands only after it.
+				void prisma.thread.update({ where: { id: live.id }, data: { error: "last words" } }).then(() => {
+					ended.push("run wrote");
+					end({ outcome: "cancelled" });
+				});
 			};
 			return { done, kill, cancel: kill };
 		};
@@ -1887,7 +1903,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		const stopping = stopService(service).then(() => "stopped");
 		const outcome = await Promise.race([stopping, new Promise((r) => setTimeout(r, 3_000, "still waiting"))]);
 
-		expect({ outcome, ended }).toEqual({ outcome: "stopped", ended: ["run", "containment"] });
+		expect({ outcome, ended }).toEqual({ outcome: "stopped", ended: ["run killed", "containment", "run wrote"] });
+		expect((await read(live.id)).error).toBe("last words");
 		expect(service["dispatcher"].running).toBe(0);
 		// Its job stays claimed, so the next start reads it as cut off and not as stopped by a person.
 		expect((await prisma.job.findUniqueOrThrow({ where: { id: j.id } })).status).toBe("running");
