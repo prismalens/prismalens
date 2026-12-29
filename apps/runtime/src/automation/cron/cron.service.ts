@@ -143,7 +143,7 @@ export class CronService {
 	async onModuleDestroy(): Promise<void> {
 		clock.clearTimeout(this.boot);
 		clock.clearInterval(this.timer);
-		await this.ticking?.catch(() => undefined);
+		await this.idle();
 	}
 
 	async create(
@@ -231,6 +231,11 @@ export class CronService {
 			this.ticking = null;
 		});
 		await this.ticking;
+	}
+
+	/** Settles once no pass is in flight, whether or not the last one worked. */
+	async idle(): Promise<void> {
+		await this.ticking?.catch(() => undefined);
 	}
 
 	/** A wake that is over clears the jobs it carried. */

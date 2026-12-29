@@ -20,6 +20,8 @@ export const ORDER = [
 	"previews",
 	"telemetry",
 	"runtimeLifecycle",
+	// Before dispatch, whose claimed jobs write to it while the rest still start.
+	"streamRelay",
 	"dispatch",
 	"inbox",
 	"sessions",
@@ -32,7 +34,6 @@ export const ORDER = [
 	"update",
 	"drafts",
 	"toolAsks",
-	"streamRelay",
 	"runWorkspaces",
 	"cron",
 	"schedules",

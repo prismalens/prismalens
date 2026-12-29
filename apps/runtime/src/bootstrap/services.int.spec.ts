@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** The order the real services start and stop in. Each hook a service has only records its call here. */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { Hooks } from "./wiring/order.js";
 import type { Services } from "./wiring/services.js";
 
@@ -49,6 +49,7 @@ const startRuntime = async () => {
 const INIT = [
 	"prisma",
 	"runtimeLifecycle",
+	"streamRelay",
 	"dispatch",
 	"inbox",
 	"sessions",
@@ -58,7 +59,6 @@ const INIT = [
 	"tokenRefresh",
 	"update",
 	"toolAsks",
-	"streamRelay",
 	"runWorkspaces",
 	"cron",
 	"remoteBranches",
@@ -92,11 +92,11 @@ const STOP = [
 	"schedules.onModuleDestroy",
 	"cron.onModuleDestroy",
 	"runWorkspaces.onModuleDestroy",
-	"streamRelay.onModuleDestroy",
 	"drafts.onModuleDestroy",
 	"update.onModuleDestroy",
 	"tokenRefresh.onModuleDestroy",
 	"harnessRefresh.onModuleDestroy",
+	"streamRelay.onModuleDestroy",
 	"telemetry.onModuleDestroy",
 	"attention.beforeApplicationShutdown",
 	"dispatch.beforeApplicationShutdown",
@@ -109,6 +109,7 @@ const STOP = [
 ];
 /** What a start that got as far as the inbox has to stop. */
 const STOP_TO_INBOX = [
+	"streamRelay.onModuleDestroy",
 	"telemetry.onModuleDestroy",
 	"dispatch.beforeApplicationShutdown",
 	"runtimeLifecycle.beforeApplicationShutdown",
@@ -151,8 +152,10 @@ describe("the runtime", () => {
 	});
 
 	it("does nothing until it is started", async () => {
+		vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
+		onTestFinished(() => void vi.useRealTimers());
 		await buildRuntime();
-		expect(calls).toEqual([]);
+		expect({ calls, timers: vi.getTimerCount() }).toEqual({ calls: [], timers: 0 });
 	});
 
 	it("a service that fails to start stops those already begun, the start fails with its error, and close names what would not stop", async () => {

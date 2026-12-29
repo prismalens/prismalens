@@ -54,6 +54,7 @@ import {
 	saveThreadRoots,
 } from "../../threads/thread-roots.js";
 import { isUnseen } from "../../threads/thread-sections.js";
+import type { CronService } from "../cron/cron.service.js";
 import type { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { allowedAsks } from "./allowed-asks.js";
 import { type Decision, decide } from "./decide.js";
@@ -150,6 +151,7 @@ export class SchedulesService {
 		private readonly harness: HarnessService,
 		private readonly gaps: RuntimeGaps,
 		private readonly sessions?: SessionLifecycleService,
+		private readonly cron?: Pick<CronService, "idle">,
 	) {}
 
 	onApplicationBootstrap(): void {
@@ -180,6 +182,8 @@ export class SchedulesService {
 	}
 
 	async evaluate(now: Date): Promise<void> {
+		// Both loops share a beat: a cron pass writes its wake first, or its message waits for the next one.
+		await this.cron?.idle();
 		// Wakes share the pass: a wake missed while PrismaLens was off fires on the boot pass (#1024).
 		await this.sessions
 			?.process(now)
