@@ -36,21 +36,44 @@ describe("Stopping PrismaLens while every background loop is in a pass", () => {
 			const close = prisma.onApplicationShutdown.bind(prisma);
 			const late: string[] = [];
 			let closed = false;
-			let queries = 0;
+			let releasedAt = Number.POSITIVE_INFINITY;
+			/** The tables read by what was asked while the database was held. */
+			const held = new Set<string | undefined>();
 			vi.spyOn(prisma, "onApplicationShutdown").mockImplementation(async () => {
 				await close();
 				closed = true;
 			});
-			const unobserve = observeSqliteCalls((kind, _waited, _ahead, { sql }) => {
+			const unobserve = observeSqliteCalls((kind, waited, _ahead, { sql }) => {
 				if (closed) late.push(sql ?? kind);
-				else queries += 1;
+				else if (sql && performance.now() - waited < releasedAt) held.add(/FROM `main`\.`(\w+)`/.exec(sql)?.[1]);
+			});
+			let release!: () => void;
+			const released = new Promise<void>((r) => {
+				release = r;
+			});
+			// An open transaction holds every other query, so each pass is stuck at its first one.
+			await new Promise<void>((begun) => {
+				void prisma.$transaction(async () => {
+					begun();
+					await released;
+				});
 			});
 
 			loops.fire();
-			// Counted before the stop, whose own last write is no sign of a pass.
-			await vi.waitFor(() => expect(queries).toBeGreaterThan(0), { interval: 1 });
 			const opened = connect.mock.calls.length;
-			await pl.stop();
+			let stopped = false;
+			const stopping = pl.stop().then(() => {
+				stopped = true;
+			});
+			await sleep(200);
+			expect(stopped).toBe(false);
+			releasedAt = performance.now();
+			release();
+			await stopping;
+			// Drafts, token refresh, cron, push, the heartbeat and the thread passes were all under way.
+			expect([...held]).toEqual(
+				expect.arrayContaining(["attachments", "connections", "cron_jobs", "push_outbox", "settings", "threads"]),
+			);
 			// A pass that outlived the stop asks for the closed database within this time.
 			await sleep(1_000);
 			unobserve();
