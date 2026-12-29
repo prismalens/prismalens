@@ -32,6 +32,8 @@ export interface SearchProps {
 	takeTyped?: () => string;
 	/** Where focus goes when Search is dismissed; a result that ran decides for itself. */
 	returnTo?: () => HTMLElement | null;
+	/** Runs once a window is gone, also when a new one replaces it while it closes. */
+	onClosed?: () => void;
 }
 
 /** The dialog and its command list load on the first Ctrl K, not with the sidebar (#1101 category 12). */
@@ -83,13 +85,16 @@ export function SearchHost({
 	const held = useRef<Held>({ take: () => "" });
 	const stopHolding = useRef<() => boolean>(() => false);
 	const from = useRef<HTMLElement | null>(null);
+	const isOpen = useRef(false);
 	const openSearch = (at: "all" | "messages" = "all", words = "") => {
 		// Its own input has the keys already, and the page behind it can't take focus.
 		if (open) return;
 		setTab(at);
 		stopHolding.current();
 		const focused = document.activeElement;
-		from.current = focused instanceof HTMLElement ? focused : null;
+		// Opened again while it closes, nothing has focus yet: the first opener still holds.
+		if (focused !== document.body || !from.current)
+			from.current = focused instanceof HTMLElement ? focused : null;
 		const hold = holdKeys(() => onOpenChange(false));
 		let first = words;
 		held.current = {
@@ -100,11 +105,16 @@ export function SearchHost({
 			},
 		};
 		stopHolding.current = hold.stop;
+		isOpen.current = true;
 		setOpen(true);
 	};
 	const onOpenChange = (next: boolean) => {
 		// Closed before it loaded, Search has no dialog yet to give focus back.
-		if (!next && stopHolding.current()) from.current?.focus();
+		if (!next && stopHolding.current()) {
+			from.current?.focus();
+			from.current = null;
+		}
+		isOpen.current = next;
 		setOpen(next);
 	};
 	useEffect(() => () => void stopHolding.current(), []);
@@ -124,6 +134,9 @@ export function SearchHost({
 					onOpenChange={onOpenChange}
 					takeTyped={() => held.current.take()}
 					returnTo={() => from.current}
+					onClosed={() => {
+						if (!isOpen.current) from.current = null;
+					}}
 					tab={tab}
 				/>
 			)}

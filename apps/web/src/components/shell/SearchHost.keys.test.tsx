@@ -237,6 +237,33 @@ describe("Search from the keyboard", () => {
 		expect(document.activeElement).toBe(other);
 	});
 
+	it("remembers the box it came from when it is opened again while it closes after an action", async () => {
+		await openSearch();
+		await type("theme");
+		holdExit();
+		await press("Enter");
+		expect(find("thread-search")?.dataset.state).toBe("closed");
+		expect(document.activeElement).toBe(document.body);
+		await openSearch();
+		Element.prototype.getAnimations = getAnimations;
+		await press("Escape");
+		await settle();
+		expect(find("thread-search")).toBeNull();
+		expect(document.activeElement).toBe(find("box"));
+	});
+
+	it("gives focus to no earlier box when it was opened with nothing focused", async () => {
+		await openSearch();
+		await press("Escape");
+		await settle();
+		find("box")?.blur();
+		await openSearch();
+		await press("Escape");
+		await settle();
+		expect(find("thread-search")).toBeNull();
+		expect(document.activeElement).toBe(document.body);
+	});
+
 	it("comes back focused and empty when it is opened again while it closes", async () => {
 		await openSearch();
 		await type("cache");

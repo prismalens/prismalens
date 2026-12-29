@@ -19,6 +19,7 @@ export function SearchDialog({
 	onOpenChange,
 	takeTyped,
 	returnTo,
+	onClosed,
 	tab,
 }: SearchProps) {
 	const [ran, setRan] = useState(false);
@@ -39,10 +40,15 @@ export function SearchDialog({
 			onOpenChange={onOpenChange}
 			onOpenChangeComplete={(next) => {
 				// A result may take focus itself; one that neither did nor left the page gives it back.
-				if (next || !ran || at.current !== location.href) return;
+				if (next) return;
 				const now = document.activeElement;
-				if (!now || now === document.body || panel.current?.contains(now))
+				if (
+					ran &&
+					at.current === location.href &&
+					(!now || now === document.body || panel.current?.contains(now))
+				)
 					returnTo?.()?.focus();
+				onClosed?.();
 			}}
 		>
 			<DialogBackdrop
