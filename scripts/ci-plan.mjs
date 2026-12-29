@@ -33,7 +33,7 @@
 // The Linux browser suite runs on eight area runners (`e2e_linux`, `e2e_bins`, scripts/lib/e2e-areas.mjs);
 // `e2e_shadow` is what a ready PR's change alone would run, measured and never applied (#1419).
 import { execFileSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { checkEncoding } from "./check-encoding.mjs";
 
@@ -381,7 +381,7 @@ const directlyChangesCli = (/** @type {string[]} */ files) =>
  * }} PlanInput `affected` is turbo's list of changed packages and their dependents; `null` when turbo could not say.
  * `workflows` holds `workflowNeeds` for each changed workflow in WORKFLOW_JOBS.
  * `e2ePlan` is scripts/lib/e2e-areas.mjs's `planE2e` for the change; null when it could not be computed.
- * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, ship: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, ownership: boolean, sim: boolean, proofs: boolean, units: "all" | "affected", api: boolean, packages: boolean, e2eLinux: string, e2eBins: string, e2eShadow: string, e2eAreas: string, reason: string, defer?: boolean, draft?: boolean, reused?: boolean }} PlanResult
+ * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, ship: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, ownership: boolean, sim: boolean, proofs: boolean, units: "all" | "affected", api: boolean, packages: boolean, e2eLinux: string, e2eBins: string, e2eShadow: string, e2eAreas: string, draftShards: string, draftSpecs: string, reason: string, defer?: boolean, draft?: boolean, reused?: boolean }} PlanResult
  */
 
 /** What release-please writes (release-please-config.json), and nothing else. */
@@ -445,6 +445,9 @@ export function plan(input) {
 	return {
 		...result,
 		...e2eRunners(input, result),
+		...(result.draft && result.code
+			? draftE2e(input.files, input.exists)
+			: { draftShards: "", draftSpecs: "" }),
 		proofs:
 			!result.skip &&
 			(!pr ||
@@ -459,8 +462,30 @@ export function plan(input) {
 }
 
 /**
+ * The runners a draft's browser check takes: none when it changes no file under the e2e tree, one when
+ * every changed file is a spec, which run by name, else four over what imports the change. A file list or
+ * a tree that cannot be read takes the four. A deleted file is not there to run.
+ * @param {string[]} files
+ * @param {((file: string) => boolean) | undefined} exists
+ */
+export function draftE2e(files, exists) {
+	const changed = exists
+		? files.filter((f) => f.startsWith("apps/web/e2e/") && exists(f))
+		: null;
+	if (changed?.length === 0) return { draftShards: "[]", draftSpecs: "" };
+	// By name only what a shell passes on as one word: `--only-changed` imports the rest.
+	if (changed?.every((f) => /^[\w./-]+\.spec\.ts$/.test(f)))
+		return {
+			draftShards: "[1]",
+			draftSpecs: changed.map((f) => f.slice("apps/web/".length)).join(" "),
+		};
+	return { draftShards: "[1,2,3,4]", draftSpecs: "" };
+}
+
+/**
  * The Linux runners the browser suite runs, every spec on area runners, and the shadow plan: what the change
- * alone would run. Empty runners run the numeric shards; the shadow is never applied (#1419).
+ * alone would run. Empty runners run the numeric shards; the shadow is never applied (#1419), and only a
+ * PR has a change to measure it against.
  * @param {PlanInput} input
  * @param {{ e2e: boolean, draft?: boolean }} result
  */
@@ -480,16 +505,18 @@ function e2eRunners(input, result) {
 			e2eShadow: "",
 			e2eAreas: "every spec on the numeric shards: no area plan",
 		};
+	const runners = {
+		e2eLinux: JSON.stringify(plan.full.linux),
+		e2eBins: JSON.stringify(plan.full.bins),
+	};
+	if (input.event !== "pull_request")
+		return { ...runners, e2eShadow: "", e2eAreas: "every spec" };
 	const forced = (input.labels ?? []).includes("full-ci")
 		? "label full-ci"
 		: (input.headRef ?? "").startsWith("release-please--")
 			? "release PR"
 			: null;
 	const shadow = forced ? { all: forced } : plan.shadow;
-	const runners = {
-		e2eLinux: JSON.stringify(plan.full.linux),
-		e2eBins: JSON.stringify(plan.full.bins),
-	};
 	if ("all" in shadow)
 		return {
 			...runners,
@@ -920,6 +947,7 @@ async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 		headRef: env.HEAD_REF || "",
 		sameTreeAs,
 		draft: env.DRAFT === "true",
+		exists: existsSync,
 		readyOnPassedHead,
 	});
 	const lines = [
@@ -942,6 +970,8 @@ async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 		`e2e_bins=${result.e2eBins}`,
 		`e2e_shadow=${result.e2eShadow}`,
 		`e2e_areas=${result.e2eAreas}`,
+		`draft_shards=${result.draftShards}`,
+		`draft_specs=${result.draftSpecs}`,
 		`defer=${Boolean(result.defer)}`,
 		`draft=${Boolean(result.draft)}`,
 		`reused=${Boolean(result.reused)}`,
