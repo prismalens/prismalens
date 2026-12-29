@@ -35,6 +35,18 @@ export const HARNESS = [
 		.map((f) => `apps/web/e2e/${String(f).split("\\").join("/")}`)
 		.filter((f) => /\.(mjs|ts)$/.test(f) && !/(\.test\.|\.d\.ts$)/.test(f)),
 ];
+/**
+ * Build, install and desktop proof scripts a hidden parent reaches. Here alone `windowsHide: false`
+ * passes, for a child that opens a window on purpose: hiding it would hide that window too.
+ */
+export const TOOLS = [
+	"apps/desktop/scripts/browser-agent.mjs",
+	"apps/desktop/scripts/browser-isolation.mjs",
+	"apps/desktop/scripts/launch-browser-isolation.mjs",
+	"scripts/journeys/targets/packed.mjs",
+	"scripts/lib/npm-install-retry.mjs",
+	"scripts/pack-cli.mjs",
+];
 const SKIP = /(\.(test|spec)\.|__fixtures__|\/e2e\/|\.d\.m?ts$)/;
 const CHILD = new Set(["node:child_process", "child_process", "cross-spawn"]);
 const CALLS = new Set([
@@ -61,8 +73,8 @@ function files(dir) {
 	return out;
 }
 
-/** True when `node` is an object literal with `windowsHide: true`. */
-function hides(node) {
+/** True when `node` is an object literal with `windowsHide: true`, or `false` where `stated`. */
+function hides(node, stated) {
 	return (
 		node &&
 		ts.isObjectLiteralExpression(node) &&
@@ -70,7 +82,8 @@ function hides(node) {
 			(p) =>
 				ts.isPropertyAssignment(p) &&
 				p.name.getText() === "windowsHide" &&
-				p.initializer.kind === ts.SyntaxKind.TrueKeyword,
+				(p.initializer.kind === ts.SyntaxKind.TrueKeyword ||
+					(stated && p.initializer.kind === ts.SyntaxKind.FalseKeyword)),
 		)
 	);
 }
@@ -138,7 +151,8 @@ function check(file) {
 				literals.add(first.text);
 			if (e.getText() === "windowsProgram" && last && ts.isStringLiteral(last))
 				literals.add(last.text.replace(/^taskkill\.exe$/, "taskkill"));
-			if (hit && !n.arguments.some(hides)) report(n, `${e.getText()}(…)`);
+			if (hit && !n.arguments.some((a) => hides(a, TOOLS.includes(file))))
+				report(n, `${e.getText()}(…)`);
 		}
 		ts.forEachChild(n, visit);
 	};
@@ -159,7 +173,7 @@ export function unhidden(paths) {
 }
 
 function main() {
-	const bad = unhidden([...DIRS.flatMap(files), ...HARNESS]);
+	const bad = unhidden([...DIRS.flatMap(files), ...HARNESS, ...TOOLS]);
 	for (const b of bad) console.error(b);
 	if (bad.length) {
 		console.error(
