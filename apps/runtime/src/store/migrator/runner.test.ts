@@ -49,6 +49,8 @@ const PRISMA_LEDGER_DDL = `CREATE TABLE "_prisma_migrations" (
 const BASE = "20260101000000_base";
 const ADD_COLOUR = "20260102000000_add_colour";
 const BROKEN = "20260103000000_broken";
+const ADD_SHADE = "20260102000000_add-shade";
+const BROKEN_SHADE = "20260103000000_broken-shade";
 
 const FIXTURE_SQL: Record<string, string> = {
 	[RELEASE_05_INIT]: `CREATE TABLE "legacy" ("id" TEXT NOT NULL PRIMARY KEY);
@@ -66,6 +68,10 @@ ALTER TABLE "widget" ADD COLUMN "colour" TEXT;
 `,
 	// A valid statement followed by an invalid one: proves the whole pass is
 	// atomic, not just each statement.
+	[ADD_SHADE]: `CREATE TABLE "shade" ("id" TEXT NOT NULL PRIMARY KEY);
+`,
+	[BROKEN_SHADE]: `THIS IS NOT SQL;
+`,
 	[BROKEN]: `CREATE TABLE "gadget" ("id" TEXT NOT NULL PRIMARY KEY);
 THIS IS NOT SQL;
 `,
@@ -365,11 +371,12 @@ describe("runMigrations — the backup of a migration no start has read yet", ()
 
 	it("is still named after a later migration fails and leaves the database at that one", async () => {
 		const file = dbFile();
-		const next = lineage([BASE, ADD_COLOUR]);
+		const next = lineage([BASE, ADD_SHADE]);
 		await runMigrations({ databaseFile: file, migrationsDir: lineage([BASE]) });
 		const upgraded = await runMigrations({ databaseFile: file, migrationsDir: next });
+		// Its name ends like the other's after the last hyphen.
 		await expect(
-			runMigrations({ databaseFile: file, migrationsDir: lineage([BASE, ADD_COLOUR, BROKEN]) }),
+			runMigrations({ databaseFile: file, migrationsDir: lineage([BASE, ADD_SHADE, BROKEN_SHADE]) }),
 		).rejects.toThrow('near "THIS": syntax error');
 
 		const again = await runMigrations({ databaseFile: file, migrationsDir: next });

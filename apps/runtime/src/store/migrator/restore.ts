@@ -52,9 +52,9 @@ async function unprovenNames(databaseFile: string): Promise<string[]> {
 	}
 }
 
-/** The migration that the backup `name` was made for: `prismalens.<from>-<to>.<time>.db`. */
+/** The migration that the backup `name` was made for, hyphens and all: `prismalens.<from>-<to>.<time>.db`. */
 const migrationOf = (name: string): string | undefined =>
-	/-([^-]+)\.\d+\.db$/.exec(name)?.[1];
+	/-(\d{14}_.+)\.\d+\.db$/.exec(name)?.[1];
 
 async function fsyncPath(path: string, flags: "r" | "r+"): Promise<void> {
 	const file = await open(path, flags);
