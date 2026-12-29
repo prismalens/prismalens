@@ -6,12 +6,14 @@ import "./test-temp.mjs";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
+import { loadSpecs } from "./areas.mjs";
 import {
 	bins,
 	failedSpecs,
 	planE2e,
 	recordDurations,
 	selectSpecs,
+	smokeSpecs,
 	unplanned,
 } from "./e2e-areas.mjs";
 
@@ -245,6 +247,14 @@ test("on this repo, a PR changing the About settings shadows the settings and co
 	assert.ok(plan.shadow.specs.includes(`${J}/release-channel.spec.ts`));
 	assert.ok(!plan.shadow.specs.includes(`${J}/thread-list.spec.ts`));
 	assert.ok(plan.shadow.runners.minutes < plan.full.minutes);
+	assert.deepEqual(plan.shadow.smoke, {
+		specs: [
+			"apps/web/e2e/features/first-run.feature",
+			`${J}/first-run.spec.ts`,
+			`${J}/gallery-aria.spec.ts`,
+			`${J}/project-thread.spec.ts`,
+		],
+	});
 });
 
 test("a test file Playwright lists that no runner holds is unplanned; the pairing setup is not a test file", () => {
@@ -275,4 +285,66 @@ test("a test file Playwright lists that no runner holds is unplanned; the pairin
 		}),
 		["e2e/extra/stray.spec.ts", "e2e/journeys/brand-new.spec.ts"],
 	);
+});
+
+test("the smoke candidate adds what a change calls for to a first start and a project thread, or runs everything", () => {
+	const root = join(import.meta.dirname, "..", "..");
+	const specs = Object.keys(loadSpecs(root));
+	const of = (/** @type {string[]} */ ...files) =>
+		smokeSpecs({ files, specs, ignore: (f) => f.endsWith(".md") });
+	const base = [
+		"apps/web/e2e/features/first-run.feature",
+		`${J}/first-run.spec.ts`,
+		`${J}/project-thread.spec.ts`,
+	];
+	const plus = (/** @type {string[]} */ ...more) => ({
+		specs: [...base, ...more].sort(),
+	});
+	const gallery = `${J}/gallery-aria.spec.ts`;
+	const approval = `${J}/ask-long-command.spec.ts`;
+	for (const spec of [...base, gallery, approval])
+		assert.ok(specs.includes(spec), spec);
+	// The entry, route and build files of the change that renamed a gallery label (#1871).
+	for (const file of [
+		"apps/web/index.html",
+		"apps/web/package.json",
+		"apps/web/vite.config.ts",
+		"apps/web/chunk-plan.ts",
+		"apps/web/src/main.tsx",
+		"apps/web/src/router.tsx",
+		"apps/web/src/routeTree.gen.ts",
+		"apps/web/src/routes/__root.tsx",
+		"apps/web/src/design/gallery.kit.tsx",
+		"apps/web/e2e/aria/status-labels.aria.yml",
+	])
+		assert.deepEqual(of(file), plus(gallery), file);
+	for (const file of [
+		"apps/web/src/components/shared/AskCommand.tsx",
+		"apps/web/src/components/thread/composer/AskDock.tsx",
+		"apps/web/src/components/thread/AskAgent.tsx",
+	])
+		assert.deepEqual(of(file), plus(gallery, approval), file);
+	for (const file of [
+		"apps/runtime/src/bootstrap/main.ts",
+		"apps/runtime/src/agents/x.ts",
+		"apps/web/src/a.test.tsx",
+		"docs/a.md",
+	])
+		assert.deepEqual(of(file), plus(), file);
+	assert.deepEqual(
+		of(`${J}/thread-list.spec.ts`),
+		plus(`${J}/thread-list.spec.ts`),
+	);
+	for (const file of [
+		"apps/web/e2e/steps/fixtures.ts",
+		"apps/runtime/src/threads/x.ts",
+		"packages/wire/src/index.ts",
+		"pnpm-lock.yaml",
+		"some/new/path.ts",
+	])
+		assert.deepEqual(
+			of("apps/web/src/main.tsx", file),
+			{ all: `no smoke rule names ${file}` },
+			file,
+		);
 });

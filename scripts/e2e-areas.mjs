@@ -85,7 +85,7 @@ if (command === "durations") {
 		rmSync(tmp, { recursive: true, force: true });
 	}
 } else if (command === "recall") {
-	/** @type {{ all?: string, specs?: string[] }} */
+	/** @type {{ all?: string, specs?: string[], smoke?: { all?: string, specs?: string[] } }} */
 	const shadow = JSON.parse(String(shadowJson));
 	const failed = failedSpecs(reports(String(dir), "playwright-main.json"));
 	const missed = shadow.specs
@@ -94,13 +94,25 @@ if (command === "durations") {
 	const line = shadow.all
 		? `**Shadow plan:** every spec (${shadow.all}); ${failed.length} spec(s) failed a first attempt.`
 		: `**Shadow plan:** ${shadow.specs?.length} specs; ${failed.length} spec(s) failed a first attempt, ${missed.length} outside the shadow plan${missed.length ? `: ${missed.join(", ")}` : ""}.`;
-	console.log(line);
+	const { smoke } = shadow;
+	const smokeMissed = smoke?.specs
+		? failed.filter((f) => !smoke.specs?.includes(f))
+		: [];
+	const lines = smoke
+		? [
+				line,
+				smoke.all
+					? `**Smoke candidate:** every spec (${smoke.all}).`
+					: `**Smoke candidate:** ${smoke.specs?.length} specs; ${smokeMissed.length} failed spec(s) outside it${smokeMissed.length ? `: ${smokeMissed.join(", ")}` : ""}.`,
+			]
+		: [line];
+	console.log(lines.join("\n"));
 	writeFileSync(
 		"shadow-recall.json",
-		JSON.stringify({ shadow, failed, missed }),
+		JSON.stringify({ shadow, failed, missed, smokeMissed }),
 	);
 	if (process.env.GITHUB_STEP_SUMMARY)
-		appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);
+		appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join("\n\n")}\n`);
 } else if (command === "listed") {
 	const missing = unplanned(
 		[JSON.parse(readFileSync(String(dir), "utf8"))],

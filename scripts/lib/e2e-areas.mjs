@@ -238,8 +238,45 @@ export function unplanned(listings, runners) {
 	return [...files].sort();
 }
 
+const E2E = "apps/web/e2e/";
+const JOURNEYS = `${E2E}journeys/`;
+/** What the candidate smoke check always runs: a first start and a thread in a project. */
+const SMOKE = [
+	`${E2E}features/first-run.feature`,
+	`${JOURNEYS}first-run.spec.ts`,
+	`${JOURNEYS}project-thread.spec.ts`,
+];
+const GALLERY = `${JOURNEYS}gallery-aria.spec.ts`;
+const APPROVAL = `${JOURNEYS}ask-long-command.spec.ts`;
+// Any page, route or build input can change a gallery state's words or keep it from mounting.
+const WEB_APP =
+	/^apps\/web\/(src\/|e2e\/aria\/|index\.html$|package\.json$|[\w.-]+\.(ts|json)$)/;
+const APPROVAL_UI =
+	/^apps\/web\/src\/components\/(shared|thread|thread\/composer)\/Ask\w*\.tsx?$/;
+const STARTUP = /^apps\/runtime\/src\/(agents|bootstrap|cli|host)\//;
+
 /**
- * @typedef {{ all: string } | { areas: string[], specs: string[], runners: Runners }} Shadow
+ * A candidate smaller browser check for a ready PR, measured beside the full run and never applied: the
+ * spec files it would run, or why it would run them all. A file no rule names runs them all.
+ * @param {{ files: string[], specs: string[], ignore: (file: string) => boolean }} input
+ * @returns {{ all: string } | { specs: string[] }}
+ */
+export function smokeSpecs({ files, specs, ignore }) {
+	const picked = new Set(SMOKE);
+	for (const file of files) {
+		if (specs.includes(file)) picked.add(file);
+		else if (ignore(file) || /\.test\.tsx?$/.test(file)) continue;
+		else if (WEB_APP.test(file)) {
+			picked.add(GALLERY);
+			if (APPROVAL_UI.test(file)) picked.add(APPROVAL);
+		} else if (!STARTUP.test(file))
+			return { all: `no smoke rule names ${file}` };
+	}
+	return { specs: [...picked].sort() };
+}
+
+/**
+ * @typedef {{ smoke?: ReturnType<typeof smokeSpecs> } & ({ all: string } | { areas: string[], specs: string[], runners: Runners })} Shadow
  * @typedef {{ full: Runners, shadow: Shadow }} E2EPlan
  */
 
@@ -257,14 +294,16 @@ export async function planE2e({ root, files, event, ignore }) {
 	const every = Object.keys(tags);
 	const full = bins({ specs: every, tags, durations, runners: FULL_RUNNERS });
 	if (event !== "pull_request") return { full, shadow: { all: event } };
+	const smoke = smokeSpecs({ files, specs: every, ignore });
 	const reach = areasForPaths(files, await loadAll(root), ignore);
-	if (reach.all) return { full, shadow: { all: reach.all } };
+	if (reach.all) return { full, shadow: { all: reach.all, smoke } };
 	const specs = selectSpecs({ ...reach, tags });
 	if (specs.length === every.length)
-		return { full, shadow: { all: "the change reaches every spec" } };
+		return { full, shadow: { all: "the change reaches every spec", smoke } };
 	return {
 		full,
 		shadow: {
+			smoke,
 			areas: reach.areas,
 			specs,
 			runners: bins({ specs, tags, durations }),
