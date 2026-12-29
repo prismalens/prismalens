@@ -168,10 +168,12 @@ export {
 	updateActionText,
 	upgradeCommand,
 } from "./utils/install-channel.js";
+export { withoutLogFields } from "./utils/log-line.js";
 export {
 	NODE_PATCH_FLOORS,
 	nodeVersionProblem,
 } from "./utils/node-version.js";
+export { MOVE_SERVICE, portTakenText } from "./utils/port-taken.js";
 export {
 	linuxStartTicks,
 	ownProcessStart,
@@ -264,6 +266,7 @@ export {
 	disarmForcedExit,
 	LAUNCHER_STOP_MESSAGE,
 	LEGACY_LOCK_FILE,
+	markWorkspaceStarted,
 	readLockFileState,
 	readWorkspaceLock,
 	readWorkspaceLockState,

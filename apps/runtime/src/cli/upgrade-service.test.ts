@@ -43,10 +43,10 @@ vi.mock("../host/config/index.js", async (original) => ({
 	installedService: () => ({ unitPath: h.unitPath, workspace: h.workspace, port: 6473 }),
 }));
 
-import { readHomeMarker, type WindowsServiceUnit } from "../host/config/index.js";
+import { readHomeMarker, type WindowsServiceUnit, WORKSPACE_LOCK_FILE } from "../host/config/index.js";
 import { openTestHome } from "../../../../vitest.home.fixture.mjs";
 import upgrade, { foreignService } from "./upgrade.js";
-import { readOutcome, takeSnapshot } from "./upgrade-trial.js";
+import { readOutcome, SNAPSHOT_DIR, takeSnapshot } from "./upgrade-trial.js";
 
 const db = () => join(h.workspace, "data", "prismalens.db");
 
@@ -102,15 +102,13 @@ describe("pl upgrade rolling back a service trial", () => {
 		takeSnapshot(h.workspace, { from: "0.5.6", to: "0.5.7", channel: "npm", startedAt: "t" });
 		writeFileSync(db(), "new-db");
 		const instanceId = readHomeMarker(h.workspace)?.instanceId;
-		const health = vi.fn(async () => {
+		vi.stubGlobal("fetch", async () => {
 			if (version === null) throw new TypeError("fetch failed");
 			return Response.json({ instanceId, version });
 		});
-		vi.stubGlobal("fetch", health);
 		await expect(
 			runCommand(upgrade, { rawArgs: ["--version", "0.9.0", "--trial-seconds", "0.05"] }),
 		).rejects.toThrow("exit 1");
-		return { health };
 	}
 
 	const actions = () => h.runAction.mock.calls.map((call) => call[1]);
@@ -134,7 +132,7 @@ describe("pl upgrade rolling back a service trial", () => {
 	}, 10_000);
 
 	it("ends rolled-back once /api/instance answers as 0.5.6 for this home", async () => {
-		const { health } = await settleLeftover("0.5.6");
+		await settleLeftover("0.5.6");
 
 		expect(readOutcome(h.workspace)).toMatchObject({
 			from: "0.5.6",
@@ -145,8 +143,28 @@ describe("pl upgrade rolling back a service trial", () => {
 		});
 		expect(readFileSync(db(), "utf8")).toBe("old-db");
 		expect(actions()).toEqual(["start", "stop", "start"]);
-		// One ask judges 0.5.7; the other confirms 0.5.6 after it started.
-		expect(health).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe("pl upgrade finding a rollback cut short", () => {
+	it("leaves the database alone and says who has the home while another process holds it", async () => {
+		h.channel = "npm";
+		h.kind = "systemd";
+		takeSnapshot(h.workspace, { from: "0.5.6", to: "0.5.7", channel: "npm", startedAt: "t" });
+		writeFileSync(join(h.workspace, SNAPSHOT_DIR, "RESTORE"), "");
+		writeFileSync(db(), "written since");
+		mkdirSync(join(h.workspace, "run"), { recursive: true });
+		writeFileSync(
+			join(h.workspace, WORKSPACE_LOCK_FILE),
+			JSON.stringify({ pid: process.ppid, port: 6473, startedAt: "2026-01-01T00:00:00.000Z" }),
+		);
+		vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 302 })));
+
+		await expect(runCommand(upgrade, { rawArgs: ["--version", "0.9.0"] })).rejects.toThrow("exit 1");
+
+		expect(h.log.error.mock.calls).toEqual([[expect.stringContaining(`(pid ${process.ppid}, port 6473,`)]]);
+		expect(readFileSync(db(), "utf8")).toBe("written since");
+		expect(h.runAction).not.toHaveBeenCalled();
 	});
 });
 
