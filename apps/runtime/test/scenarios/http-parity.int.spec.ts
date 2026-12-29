@@ -223,7 +223,8 @@ describe("event streams", () => {
 	});
 
 	it("Given a client that left the change stream, When it reconnects with its cursor, Then what changed since is replayed", async () => {
-		const current = (await send("/api/threads/feed")).headers.get("x-pl-live-cursor") as string;
+		const cursorNow = async () => (await send("/api/threads/feed")).headers.get("x-pl-live-cursor") as string;
+		const current = await cursorNow();
 		// Startup announces the previews too, so the baseline is taken past that frame.
 		const epoch = current.split(".")[0];
 		const baseline = previewsCursor((await dataUntil(`/api/live/changes?after=${epoch}.0`, previewsFrame)).all);
@@ -237,12 +238,18 @@ describe("event streams", () => {
 		const schedules = (all: unknown[]) => (all as Frame[]).find((f) => f.topics?.includes("schedules"));
 		const second = schedules((await dataUntil(`/api/live/changes?after=${first}`, (a) => !!schedules(a))).all) as Frame;
 
-		const { all } = await dataUntil(`/api/live/changes?after=${baseline}`, (a) => (a as Frame[]).some((f) => f.topics));
-		const replay = (all as Frame[]).find((f) => f.topics) as Frame;
+		// A replay ends at the server's own cursor; one that a new change raced is read again.
+		let replay: Frame;
+		let last: string;
+		do {
+			last = await cursorNow();
+			const { all } = await dataUntil(`/api/live/changes?after=${baseline}`, (a) => (a as Frame[]).some((f) => f.topics));
+			replay = (all as Frame[]).find((f) => f.topics) as Frame;
+		} while (last !== (await cursorNow()));
 
-		expect([seq(baseline) < seq(first), seq(first) < seq(second.cursor)]).toEqual([true, true]);
+		expect([seq(baseline) < seq(first), seq(first) < seq(second.cursor), seq(second.cursor) <= seq(last)]).toEqual([true, true, true]);
 		expect(replay.topics).toEqual(expect.arrayContaining(["previews", "schedules"]));
-		expect(seq(replay.cursor)).toBeGreaterThanOrEqual(seq(second.cursor));
+		expect(replay.cursor).toBe(last);
 		expect((await send("/api/health/live", { as: null })).status).toBe(200);
 	});
 
