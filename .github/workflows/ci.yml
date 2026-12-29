@@ -73,6 +73,8 @@ jobs:
       e2e_linux: ${{ steps.plan.outputs.e2e_linux }}
       e2e_bins: ${{ steps.plan.outputs.e2e_bins }}
       e2e_shadow: ${{ steps.plan.outputs.e2e_shadow }}
+      draft_shards: ${{ steps.plan.outputs.draft_shards }}
+      draft_specs: ${{ steps.plan.outputs.draft_specs }}
       defer: ${{ steps.plan.outputs.defer }}
       draft: ${{ steps.plan.outputs.draft }}
       reused: ${{ steps.plan.outputs.reused }}
@@ -808,58 +810,41 @@ jobs:
       shadow: ${{ needs.changes.outputs.e2e_shadow }}
 
   # A draft's browser check: only the specs the PR changes. The whole suite runs once it is ready.
+  # The plan picks the runners (`draftE2e` in scripts/ci-plan.mjs); any answer but `[]` takes some.
   e2e-changed:
-    name: E2E (changed specs, draft, ${{ matrix.shard }}/4)
+    name: E2E (changed specs, draft, ${{ matrix.shard }}/${{ strategy.job-total }})
     needs: [build, changes]
-    if: needs.changes.outputs.draft == 'true' && needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.draft == 'true' && needs.changes.outputs.code == 'true' && needs.changes.outputs.draft_shards != '[]'
     runs-on: ubuntu-latest
     cache-mode: read
     timeout-minutes: 20
-    # A changed helper can select the whole suite, about 40 minutes on one runner; specs by name stay on shard 1.
+    # A changed helper can select the whole suite, about 40 minutes on one runner.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: ${{ fromJSON(needs.changes.outputs.draft_shards || '[1,2,3,4]') }}
+    # The spec files by name: `--only-changed` also takes every spec importing a changed module, which
+    # for a shared UI module is most of the suite (#1410). A changed helper or fixture still needs it.
+    env:
+      SELECT: ${{ needs.changes.outputs.draft_specs || format('--only-changed=HEAD^1 --shard={0}/{1}', matrix.shard, strategy.job-total) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
 
-      # The spec files by name: `--only-changed` also takes every spec importing a changed module, which
-      # for a shared UI module is most of the suite (#1410). A changed helper or fixture still needs it.
-      - name: Specs this PR changes
-        id: specs
-        env:
-          SHARD: ${{ matrix.shard }}
-        run: |
-          changed=$(git diff --name-only --diff-filter=d HEAD^1 -- apps/web/e2e)
-          if printf '%s\n' "$changed" | grep -v '\.spec\.ts$' | grep -q .; then
-            select="--only-changed=HEAD^1 --shard=$SHARD/4"
-          elif [ "$SHARD" != 1 ]; then
-            changed="" select=""
-          else
-            select=$(printf '%s\n' "$changed" | sed -n 's#^apps/web/##p' | tr '\n' ' ' | sed 's/ $//')
-          fi
-          echo "count=$(printf '%s' "$changed" | grep -c . || true)" >> "$GITHUB_OUTPUT"
-          echo "select=$select" >> "$GITHUB_OUTPUT"
-
       - name: Setup pnpm
-        if: steps.specs.outputs.count != '0'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        if: steps.specs.outputs.count != '0'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
 
       - name: Install dependencies
-        if: steps.specs.outputs.count != '0'
         run: pnpm install --frozen-lockfile
 
       - name: Restore the build from the build job
-        if: steps.specs.outputs.count != '0'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo-cache
@@ -867,9 +852,6 @@ jobs:
           restore-keys: turbo-${{ runner.os }}-
 
       - name: Run the changed specs
-        if: steps.specs.outputs.count != '0'
-        env:
-          SELECT: ${{ steps.specs.outputs.select }}
         run: |
           pnpm build
           pnpm --filter @prismalens/frontend exec playwright install chromium
@@ -877,12 +859,10 @@ jobs:
           pnpm --filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 $SELECT --pass-with-no-tests
 
       - name: Run the changed basic journeys
-        if: steps.specs.outputs.count != '0'
         env:
           PRISMALENS_E2E_BUILT: "1"
           PRISMALENS_SIM_PREBUILT: "1"
           PRISMALENS_E2E_BASIC_ONLY: "1"
-          SELECT: ${{ steps.specs.outputs.select }}
         run: pnpm --filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 $SELECT --pass-with-no-tests
 
   # The proofs a release PR, or a change to what they read, needs on its own commit (proofs.yml, #1052).
@@ -972,7 +952,7 @@ jobs:
             | def tier: if $p.reused == "true" and (. == "test" or . == "test-later" or . == "test-coverage" or . == "lint") then "false"
                 elif . == "base-run" then (if $p.reused == "true" then "true" else "false" end)
                 elif . == "build" or . == "test" then $p.code
-                elif . == "e2e-changed" then (if $p.draft == "true" then $p.code else "false" end)
+                elif . == "e2e-changed" then (if $p.draft != "true" or $p.draft_shards == "[]" then "false" else $p.code end)
                 elif . == "pack" or . == "packed-smoke" then $p.ship
                 elif . == "packed-intake" then $p.intake
                 elif . == "e2e" then $p.e2e

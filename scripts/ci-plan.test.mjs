@@ -25,6 +25,7 @@ import {
 	countsAsProof,
 	DRAFT_PLAN_JOB,
 	DRAFT_REASON,
+	draftE2e,
 	e2eFree,
 	firstProof,
 	PLAN_JOB,
@@ -495,6 +496,8 @@ test("a diff touching install.ps1 plans the Windows installer test, the release 
 		e2eBins: "",
 		e2eShadow: "",
 		e2eAreas: "none",
+		draftShards: "",
+		draftSpecs: "",
 		reason: "affected packages and path rules",
 	});
 });
@@ -524,6 +527,8 @@ test("a runtime source change leaves the installer test off", () => {
 			e2eBins: "",
 			e2eShadow: "",
 			e2eAreas: "every spec on the numeric shards: no area plan",
+			draftShards: "",
+			draftSpecs: "",
 			reason: "affected packages and path rules",
 		},
 	);
@@ -556,6 +561,8 @@ test("the full tier runs the installer test: a full-ci label, a CLI source chang
 		e2eBins: "",
 		e2eShadow: "",
 		e2eAreas: "every spec on the numeric shards: no area plan",
+		draftShards: "",
+		draftSpecs: "",
 		reason: "label full-ci: everything runs",
 	});
 	const cli = planFor(["apps/runtime/src/cli/service.ts"]);
@@ -723,6 +730,51 @@ test("a draft that changes only package files tests the affected packages", () =
 		[draft.draft, draft.units, draft.api, draft.packages],
 		[true, "affected", false, true],
 	);
+});
+
+test("a draft's browser runners follow the e2e files it changes, and are four when that cannot be read", () => {
+	const spec = "apps/web/e2e/journeys/wipe.spec.ts";
+	const other = "apps/web/e2e/journeys/other.spec.ts";
+	const FOUR = { draftShards: "[1,2,3,4]", draftSpecs: "" };
+	const NONE = { draftShards: "[]", draftSpecs: "" };
+	const there = () => true;
+	assert.deepEqual(draftE2e(["apps/web/src/a.ts"], there), NONE);
+	assert.deepEqual(draftE2e([spec, other, "apps/web/src/a.ts"], there), {
+		draftShards: "[1]",
+		draftSpecs: "e2e/journeys/wipe.spec.ts e2e/journeys/other.spec.ts",
+	});
+	for (const helper of [
+		"apps/web/e2e/steps.ts",
+		"apps/web/e2e/features/shell.feature",
+		"apps/web/e2e/journeys/two words.spec.ts",
+	])
+		assert.deepEqual(draftE2e([spec, helper], there), FOUR, helper);
+	assert.deepEqual(draftE2e([spec], undefined), FOUR);
+	// A deleted spec or helper, or a rename's old name, is not there to run.
+	assert.deepEqual(
+		draftE2e([spec], () => false),
+		NONE,
+	);
+	assert.deepEqual(
+		draftE2e([other, spec], (f) => f === spec),
+		{
+			draftShards: "[1]",
+			draftSpecs: "e2e/journeys/wipe.spec.ts",
+		},
+	);
+});
+
+test("only a draft that builds names browser runners", () => {
+	const files = ["apps/web/e2e/journeys/wipe.spec.ts"];
+	const of = (/** @type {Parameters<typeof plan>[0]} */ over) => {
+		const p = planFor(files, over);
+		return [p.draftShards, p.draftSpecs];
+	};
+	assert.deepEqual(of({ draft: true, exists: () => true }), [
+		"[1]",
+		"e2e/journeys/wipe.spec.ts",
+	]);
+	assert.deepEqual(of({ draft: false, exists: () => true }), ["", ""]);
 });
 
 test("a draft keeps `code` off when only CI-only paths changed, and a push is never planned as a draft", () => {
@@ -970,6 +1022,8 @@ test("a release PR of release metadata reuses its base's push run: e2e off, ever
 		e2eBins: "",
 		e2eShadow: "",
 		e2eAreas: "none",
+		draftShards: "",
+		draftSpecs: "",
 		reused: true,
 	});
 	assert.equal(
@@ -1644,7 +1698,7 @@ test("a push takes the area runners; a draft runs none; without an area plan the
 			[none.e2eLinux, none.e2eBins, none.e2eShadow, none.e2eAreas],
 		],
 		[
-			[JSON.stringify(FULL.bins), '{"all":"push"}'],
+			[JSON.stringify(FULL.bins), ""],
 			["", "", "", "none: draft"],
 			["", "", "", "every spec on the numeric shards: no area plan"],
 		],
