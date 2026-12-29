@@ -1411,12 +1411,13 @@ export class DispatchService {
 		),
 		every(
 			RECHECK_MS,
-			() => this.recheckRecoveries(),
+			(stopping) => this.recheckRecoveries(stopping),
 			(e) => this.logger.warn(`Could not check recoveries: ${String(e)}`),
 		),
 		every(
 			LEASE_RETRY_MS,
-			() => (this.leasesLeft ? this.releaseEndedLeases(null) : undefined),
+			(stopping) =>
+				this.leasesLeft ? this.releaseEndedLeases(null, stopping) : undefined,
 			(e) => this.logger.warn(`Could not release leases: ${String(e)}`),
 		),
 	);
@@ -1510,8 +1511,11 @@ export class DispatchService {
 		);
 	}
 
-	private async recheckRecoveries(): Promise<void> {
-		if (!this.unchecked || !(await this.checkRecoveries(this.unchecked)))
+	private async recheckRecoveries(stopping: AbortSignal): Promise<void> {
+		if (
+			!this.unchecked ||
+			!(await this.checkRecoveries(this.unchecked, stopping))
+		)
 			return;
 		this.unchecked = null;
 		this.dispatcher.unhold();
@@ -2426,11 +2430,16 @@ export class DispatchService {
 	 */
 	private async releaseEndedLeases(
 		boot: { contained: Map<string, boolean> } | null,
+		stopping?: AbortSignal,
 	): Promise<void> {
 		const { released, failed } = await releaseIfGone(
 			this.prisma,
 			async (id, session, signal) =>
 				boot?.contained.get(id) ?? this.previousGone(id, session, signal),
+			null,
+			undefined,
+			undefined,
+			stopping,
 		).catch((e) => {
 			this.logger.warn(
 				`Could not release ended checkout leases: ${(e as Error).message}`,
@@ -2439,7 +2448,7 @@ export class DispatchService {
 		});
 		if (released > 0)
 			this.logger.info(`Released ${released} checkout lease(s) of ended runs`);
-		if (failed > 0) {
+		if (failed > 0 && !stopping?.aborted) {
 			this.logger.warn(
 				`Could not release ${failed} checkout lease(s); retrying in a minute`,
 			);
@@ -3863,9 +3872,12 @@ export class DispatchService {
 	 * this boot's rules before it may run (#981 OBJ-013).
 	 */
 	/** True once every pending recovery is checked, refused or parked; false leaves dispatch held. */
-	private async checkRecoveries(boot: BootContext): Promise<boolean> {
+	private async checkRecoveries(
+		boot: BootContext,
+		stopping?: AbortSignal,
+	): Promise<boolean> {
 		try {
-			return await this.revalidateRecoveries(boot);
+			return await this.revalidateRecoveries(boot, stopping);
 		} catch (e) {
 			this.logger.warn(
 				`Could not re-check recoveries left pending; holding them for the next start: ${(e as Error).message}`,
@@ -3877,13 +3889,18 @@ export class DispatchService {
 		}
 	}
 
-	private async revalidateRecoveries(boot: BootContext): Promise<boolean> {
+	private async revalidateRecoveries(
+		boot: BootContext,
+		stopping?: AbortSignal,
+	): Promise<boolean> {
 		let settled = true;
 		const pending = await this.prisma.job.findMany({
 			where: { status: "pending" },
 			select: { threadId: true, payload: true },
 		});
 		for (const job of pending) {
+			// What is left stays pending, and the next start checks it.
+			if (stopping?.aborted) return false;
 			const id = job.threadId;
 			const resume = jobResume(job.payload);
 			const restart = resume?.restart;

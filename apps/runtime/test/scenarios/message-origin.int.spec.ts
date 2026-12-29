@@ -450,8 +450,10 @@ describe("A cron job whose prompt is a slash command", () => {
 		"after a restart that follows wake %i of three, the rest go in order, once each",
 		async (before) => {
 			const id = await finishedThread();
-			// Only this test queues wakes before the restart.
-			onlyWhenAsked(await cron(), "tick");
+			// Only this test queues wakes before the restart, once the app's own pass under way has ended.
+			const beats = await cron();
+			onlyWhenAsked(beats, "tick");
+			await beats.idle();
 			const [rates, shrink, errors] = await threeJobs(id);
 			// One cron pass a wake: a second one could queue the next before the restart.
 			for (const count of [1, 2].slice(0, before)) {

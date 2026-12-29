@@ -1765,6 +1765,44 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		await stopService(service);
 	});
 
+	it("a stop during a lease retry ends its containment, keeps the lease and goes on to end the runs", async () => {
+		const run = await thread({ status: "failed", acpSessionId: "ses_1" });
+		await prisma.checkoutLease.create({
+			data: { canonicalPath: `/held-${run.id}`, threadId: run.id, generation: "g" },
+		});
+		const { service } = recovering();
+		// The boot's own try fails, so the lease is left for the retry.
+		vi.mocked(service.previousGone).mockRejectedValue(new Error("listing failed"));
+		const timers = vi.spyOn(globalThis, "setInterval");
+		await startService(service);
+		const retry = timers.mock.calls.find(([, ms]) => ms === 60_000)?.[0] as () => void;
+		timers.mockRestore();
+		const ended: string[] = [];
+		vi.spyOn(service["dispatcher"], "stop").mockImplementation(async () => {
+			ended.push("runs");
+		});
+		// Ends only when told to; its own limit is 20 seconds.
+		const contained = vi.fn(
+			(_id: string, _session: string | null, signal?: AbortSignal) =>
+				new Promise<boolean>((resolve) =>
+					signal?.addEventListener("abort", () => {
+						ended.push("containment");
+						resolve(false);
+					}),
+				),
+		);
+		vi.mocked(service.previousGone).mockImplementation(contained);
+		retry();
+		await vi.waitFor(() => expect(contained).toHaveBeenCalledTimes(1));
+
+		const stopping = stopService(service).then(() => "stopped");
+		const outcome = await Promise.race([stopping, new Promise((r) => setTimeout(r, 3_000, "still waiting"))]);
+
+		expect({ outcome, ended }).toEqual({ outcome: "stopped", ended: ["containment", "runs"] });
+		expect(await prisma.checkoutLease.count({ where: { threadId: run.id } })).toBe(1);
+		await prisma.checkoutLease.deleteMany({ where: { threadId: run.id } });
+	});
+
 	it("an agent that had a session but left no pid receipt is not proven gone (OBJ-010)", async () => {
 		const service = new DispatchService(fakeBus() as never, {} as never, threadRuns, {} as never, {} as never, prisma, {} as never, {} as never);
 		expect(await service.previousGone("no-receipt-run", "ses_1")).toBe(false);
@@ -1981,6 +2019,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("an agent exit whose terminal write lands while dispatch stops leaves its turn cut for Resume, and starts no agent (#1334 L3-05)", async () => {
+		const { service } = recovering();
+		await startService(service);
 		const row = await thread({ status: "failed", error: "harness exited early (code=1 signal=null)" });
 		const claimedAt = new Date(Date.now() - 60_000);
 		const payload = JSON.stringify({ threadId: row.id, turn: { id: "turn-x", retries: 0 } });
@@ -1988,7 +2028,6 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			data: { threadId: row.id, payload, status: "failed", claimedAt },
 		});
 		await event(row.id, 0, { kind: "turn_input" }, new Date(claimedAt.getTime() + 1_000));
-		const { service } = recovering();
 		type Seam = {
 			dispatcher: {
 				stop: (ms?: number) => Promise<void>;
@@ -2003,7 +2042,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			{ id: j.id, kind: j.kind, threadId: row.id, payload, priority: j.priority, attempts: 1 },
 			{ outcome: "failed", error: "harness exited early (code=1 signal=null)" },
 		);
-		await service["stop"]();
+		await stopService(service);
 
 		expect(await read(row.id)).toMatchObject({ status: "failed", cutTurnId: "turn-x", cutCause: "agent_exit" });
 		expect((await prisma.job.findUniqueOrThrow({ where: { threadId: row.id } })).status).toBe("failed");
