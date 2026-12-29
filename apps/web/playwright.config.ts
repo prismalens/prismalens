@@ -14,6 +14,7 @@ import { seedOwnAdapters } from "./e2e/own-adapters";
 import {
 	agentFreePath,
 	fakeAgentStateDir,
+	packedEnv,
 	stackEnv,
 	stackFor,
 	workerCount,
@@ -62,6 +63,7 @@ const PL_UP_PORT = process.env.PL_UP_PORT ?? "3100";
 if (PL_UP) {
 	process.env.PL_UP_PREFIX ??= mkdtempSync(join(tmpdir(), "pl-up-e2e-"));
 }
+const PL_UP_PREFIX = process.env.PL_UP_PREFIX ?? "";
 
 // Validated, not coerced: a junk value would otherwise reach Vite as NaN, which
 // makes it bind a random port and every later failure point at the wrong thing.
@@ -233,14 +235,7 @@ export default defineConfig({
 					command: `node "${join(repoRoot, "scripts/sim/sim.mjs")}" up --profile bare --foreground`,
 					cwd: repoRoot,
 					url: `http://localhost:${PL_UP_PORT}/health`,
-					env: {
-						...process.env,
-						PL_UP_PORT,
-						PRISMALENS_SIM_DIR: join(
-							process.env.PL_UP_PREFIX ?? repoRoot,
-							"sim",
-						),
-					},
+					env: packedEnv(PL_UP_PREFIX, PL_UP_PORT),
 					reuseExistingServer: false,
 					// Packing + a cold npm install of the tarball.
 					timeout: 300_000,

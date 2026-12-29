@@ -57,6 +57,13 @@ export function stackFor(
 export const fakeAgentStateDir = (stack: Stack) =>
 	join(stack.workspaceDir, "fake-agent-state");
 
+const inherited = (env: NodeJS.ProcessEnv): Record<string, string> =>
+	Object.fromEntries(
+		Object.entries(env).filter(
+			(e): e is [string, string] => e[1] !== undefined,
+		),
+	);
+
 /** The environment of a stack's servers, over what this process inherited. */
 export function stackEnv(
 	stack: Stack,
@@ -67,11 +74,8 @@ export function stackEnv(
 	// harness gate passes and a run replays scripts/fakes/sessions/success.json
 	// (or the session a `fake-session:<name>` in the prompt picks).
 	const harnessBinDir = join(stack.workspaceDir, "harness-bin");
-	const inherited = Object.entries(env).filter(
-		(e): e is [string, string] => e[1] !== undefined,
-	);
 	return {
-		...Object.fromEntries(inherited),
+		...inherited(env),
 		PATH: `${harnessBinDir}${delimiter}${toolsPath}`,
 		// The server reads permissions from Claude's settings, so never the developer's own. The
 		// fake `claude` signs in to this same folder when no folder is named (fake-acp-agent.mjs).
@@ -96,6 +100,25 @@ export function stackEnv(
 			"node_modules",
 			`.vite-e2e-${stack.index}`,
 		),
+	};
+}
+
+/**
+ * The environment of the packed app (`PL_UP_E2E=1`), whose install prefix is its own root. No
+ * fake agent is on its PATH, so Codex's folder is set here too; the sim sets it for a stack.
+ */
+export function packedEnv(
+	prefix: string,
+	port: string,
+	env: NodeJS.ProcessEnv = process.env,
+): Record<string, string> {
+	return {
+		...inherited(env),
+		CLAUDE_CONFIG_DIR: join(prefix, "agent-config", "claude"),
+		CODEX_HOME: join(prefix, "agent-config", "codex"),
+		PL_UP_PORT: port,
+		PL_UP_PREFIX: prefix,
+		PRISMALENS_SIM_DIR: join(prefix, "sim"),
 	};
 }
 

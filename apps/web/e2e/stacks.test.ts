@@ -6,7 +6,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { localDefault } from "../../runtime/dist/src/agents/engine/run/local-default.js";
-import { stackEnv, stackFor, workerCount } from "./stacks";
+import { packedEnv, stackEnv, stackFor, workerCount } from "./stacks";
 
 describe("stackFor", () => {
 	it("refuses a workspace inside ~/.prismalens", () => {
@@ -108,6 +108,77 @@ describe("stackEnv", () => {
 		claudeMode(first.CLAUDE_CONFIG_DIR, "acceptEdits");
 		expect(levelIn(first)).toBe("auto-edits");
 		expect(levelIn(second)).toBeUndefined();
+	});
+});
+
+describe("packedEnv", () => {
+	let root: string;
+	beforeEach(() => {
+		root = mkdtempSync(join(tmpdir(), "packed-env-"));
+	});
+	afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+	function write(folder: string, file: string, text: string) {
+		mkdirSync(folder, { recursive: true });
+		writeFileSync(join(folder, file), text);
+	}
+	const claude = (mode: string) =>
+		JSON.stringify({ permissions: { defaultMode: mode } });
+	const levels = (env: NodeJS.ProcessEnv) =>
+		(["claude-code", "codex"] as const).map(
+			(id) =>
+				localDefault(id, env, { claudeManagedDir: null }).permission?.level,
+		);
+
+	it.each([
+		["the home folder", () => ({})],
+		[
+			"exported folders",
+			(home: string) => ({
+				CLAUDE_CONFIG_DIR: join(home, ".claude"),
+				CODEX_HOME: join(home, ".codex"),
+			}),
+		],
+	])(
+		"keeps a developer's Claude and Codex permissions from %s out of the server",
+		(_, exported) => {
+			const home = join(root, "developer");
+			write(join(home, ".claude"), "settings.json", claude("auto"));
+			write(
+				join(home, ".codex"),
+				"config.toml",
+				'sandbox_mode = "workspace-write"\n',
+			);
+			const inherited = { HOME: home, ...exported(home) };
+			expect(levels(inherited)).toEqual(["auto", "auto-edits"]);
+
+			const env = packedEnv(join(root, "prefix"), "3100", inherited);
+			expect(env.HOME).toBe(home);
+			expect(levels(env)).toEqual([undefined, undefined]);
+		},
+	);
+
+	it("keeps the server's port, sim and agent folders in the install prefix, where a test's settings reach it", () => {
+		const prefix = join(root, "prefix");
+		const env = packedEnv(prefix, "3177", {});
+		expect(env).toEqual({
+			CLAUDE_CONFIG_DIR: join(prefix, "agent-config", "claude"),
+			CODEX_HOME: join(prefix, "agent-config", "codex"),
+			PL_UP_PORT: "3177",
+			PL_UP_PREFIX: prefix,
+			PRISMALENS_SIM_DIR: join(prefix, "sim"),
+		});
+		write(
+			join(prefix, "agent-config", "claude"),
+			"settings.json",
+			claude("acceptEdits"),
+		);
+		write(
+			join(prefix, "agent-config", "codex"),
+			"config.toml",
+			'sandbox_mode = "read-only"\n',
+		);
+		expect(levels(env)).toEqual(["auto-edits", "supervised"]);
 	});
 });
 
