@@ -3,6 +3,8 @@
 
 // Loaded with --import before a smoke script: fakes the OS and an existing install, and records
 // every copy, removal, listen, package.json write and process call. None of those happens for real.
+// The run root's lock addon picks its binary by process.platform, so it loads before that is faked.
+import "fs-native-extensions";
 import childProcess from "node:child_process";
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
@@ -25,7 +27,14 @@ const stop = () => {
 
 Object.defineProperty(process, "platform", { value: platform });
 
-const { existsSync, readdirSync, readFileSync, statSync, writeFileSync } = fs;
+const {
+	existsSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} = fs;
 // An unpacked app, so smoke-desktop gets as far as launching it on a checkout with no release build.
 const release = fileURLToPath(new URL("../../release", import.meta.url));
 const unpacked = join(release, "win-unpacked");
@@ -58,7 +67,12 @@ fs.cpSync = (from, to) => {
 	note("cpSync", from, to);
 	stop();
 };
-fs.rmSync = (path) => note("rmSync", path);
+// The script's own run root really goes; every other removal is only recorded.
+const ownTemp = join(process.env.TEMP, "prismalens-test-");
+fs.rmSync = (path, ...rest) =>
+	String(path).startsWith(ownTemp)
+		? rmSync(path, ...rest)
+		: note("rmSync", path);
 
 // With FAKE_NO_UNINSTALL_KEY the account is fresh: listing the Uninstall key without Test-Path
 // first fails as PowerShell does, and a script that tests first prints nothing.
