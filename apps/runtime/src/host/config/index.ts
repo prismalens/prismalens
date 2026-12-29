@@ -179,7 +179,11 @@ export {
 	processStart,
 	sameProcess,
 } from "./utils/process-start.js";
-export { requestRestartExit, restartExitCode } from "./utils/restart-exit.js";
+export {
+	requestRestartExit,
+	restartExitCode,
+	stopExitCode,
+} from "./utils/restart-exit.js";
 export type { SecretEnvVar } from "./utils/secrets.js";
 // Re-export secret constants
 export {

@@ -191,6 +191,19 @@ const previewsCursor = (all: unknown[]) =>
 	(all as Frame[]).find((f) => f.topics?.includes("previews"))?.cursor as string;
 const seq = (cursor: string) => Number(cursor.split(".")[1]);
 
+const SCHEDULE = {
+	name: "replayed",
+	repositoryId: null,
+	brief: "Say hello.",
+	recurrence: { type: "cron", expr: "0 9 1 1 *", timezone: "UTC" },
+	harness: "claude-code",
+	model: null,
+	effort: null,
+	accessLevel: null,
+	missedPolicy: "skip",
+	catchUpMinutes: 60,
+};
+
 describe("event streams", () => {
 	it("Given the change stream, When it opens, Then it is an unbuffered, uncompressed event stream that beats its cursor first", async () => {
 		const after = (await send("/api/threads/feed")).headers.get("x-pl-live-cursor") as string;
@@ -218,10 +231,18 @@ describe("event streams", () => {
 		expect(set.status).toBe(200);
 
 		const first = previewsCursor((await dataUntil(`/api/live/changes?after=${baseline}`, previewsFrame)).all);
-		const again = previewsCursor((await dataUntil(`/api/live/changes?after=${baseline}`, previewsFrame)).all);
+		// Written once the first change has its own frame, so a replay has two to give back.
+		const made = await send("/api/schedules", { method: "POST", body: JSON.stringify(SCHEDULE) });
+		expect(made.status).toBe(200);
+		const schedules = (all: unknown[]) => (all as Frame[]).find((f) => f.topics?.includes("schedules"));
+		const second = schedules((await dataUntil(`/api/live/changes?after=${first}`, (a) => !!schedules(a))).all) as Frame;
 
-		expect(seq(first)).toBeGreaterThan(seq(baseline));
-		expect(seq(again)).toBeGreaterThanOrEqual(seq(first));
+		const { all } = await dataUntil(`/api/live/changes?after=${baseline}`, (a) => (a as Frame[]).some((f) => f.topics));
+		const replay = (all as Frame[]).find((f) => f.topics) as Frame;
+
+		expect([seq(baseline) < seq(first), seq(first) < seq(second.cursor)]).toEqual([true, true]);
+		expect(replay.topics).toEqual(expect.arrayContaining(["previews", "schedules"]));
+		expect(seq(replay.cursor)).toBeGreaterThanOrEqual(seq(second.cursor));
 		expect((await send("/api/health/live", { as: null })).status).toBe(200);
 	});
 

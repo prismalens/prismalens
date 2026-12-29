@@ -14,7 +14,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Response } from "express";
 import { runHandlers } from "../../../test/support/run-handlers.js";
-import { threadStreams, throttle } from "../../transport/http/throttle.js";
+import { throttle } from "../../transport/http/throttle.js";
+import type { ThrottleRule } from "../../transport/http/route.js";
 import {
 	InProcessEventBus,
 	type RelayMessage,
@@ -26,7 +27,8 @@ import { StreamRelayService } from "./stream-relay.service.js";
 const ID = "11111111-1111-4111-8111-111111111111";
 
 it("limits reconnects to one thread without exhausting another thread's stream quota", async () => {
-	const limit = throttle(threadStreams, [{ name: "medium", ttl: 60_000, limit: 1 }]);
+	const rule = ThreadStreamController.http.throttle as ThrottleRule;
+	const limit = throttle(rule, [{ name: "medium", ttl: 60_000, limit: 1 }]);
 	const connect = async (id: string) => {
 		await runHandlers(limit, { ip: "127.0.0.1", params: { id } });
 		return true;

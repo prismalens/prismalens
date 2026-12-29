@@ -39,9 +39,11 @@ describe("what counts against the write limit", () => {
 			counted("/api/agents/managed/program"),
 			counted("/api/agents/managed/status"),
 			counted("/api/agents/updates/list"),
+			counted("/API/Agents/Managed/Status/"),
 			counted("/api/agents/managed/install"),
 			counted("/api/agents/updates/apply"),
 		]).toEqual([
+			null,
 			null,
 			null,
 			null,
@@ -55,6 +57,7 @@ describe("what counts against the write limit", () => {
 			writes({ method: "POST", path: "/api/x", ip } as unknown as Request, "short");
 		expect(from("2001:db8:1:2::1")).toBe(from("2001:db8:1:2:ffff::9"));
 		expect(from("2001:db8:1:2::1")).not.toBe(from("2001:db8:1:3::1"));
+		expect(from("10.0.0.7")).toBe("POST /api/x 10.0.0.7");
 		expect(from("::ffff:10.0.0.7")).toBe("POST /api/x 10.0.0.7");
 	});
 });

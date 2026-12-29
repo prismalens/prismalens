@@ -38,8 +38,13 @@ vi.mock("./wiring/services.js", async (original) => {
 	};
 });
 
-const { failureLines, startRuntime } = await import("./services.js");
-const { Logger } = await import("../host/logger/index.js");
+const { buildRuntime, failureLines } = await import("./services.js");
+
+const startRuntime = async () => {
+	const runtime = await buildRuntime();
+	await runtime.start();
+	return runtime;
+};
 
 const INIT = [
 	"prisma",
@@ -53,6 +58,7 @@ const INIT = [
 	"tokenRefresh",
 	"update",
 	"toolAsks",
+	"streamRelay",
 	"runWorkspaces",
 	"cron",
 	"remoteBranches",
@@ -120,7 +126,7 @@ beforeEach(() => {
 	effects = {};
 });
 
-describe("startRuntime", () => {
+describe("the runtime", () => {
 	it("starts every service that has a start, those needing the others last, and stops them in reverse with the database last", async () => {
 		const runtime = await startRuntime();
 		expect(calls).toEqual([...INIT, ...BOOTSTRAP]);
@@ -144,15 +150,20 @@ describe("startRuntime", () => {
 		]);
 	});
 
-	it("a service that fails to start stops those already begun, and the start fails with its error", async () => {
-		const warned = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+	it("does nothing until it is started", async () => {
+		await buildRuntime();
+		expect(calls).toEqual([]);
+	});
+
+	it("a service that fails to start stops those already begun, the start fails with its error, and close names what would not stop", async () => {
 		effects["inbox.onModuleInit"] = fail("no inbox");
 		effects["dispatch.beforeApplicationShutdown"] = fail("dispatch stuck");
+		const runtime = await buildRuntime();
 
-		await expect(startRuntime()).rejects.toThrow(new Error("no inbox"));
+		await expect(runtime.start()).rejects.toThrow(new Error("no inbox"));
 		expect(calls).toEqual([...TO_INBOX, ...STOP_TO_INBOX]);
-		expect(warned.mock.calls).toEqual([["Shutdown failed: dispatch stuck"]]);
-		warned.mockRestore();
+		expect(await runtime.close().catch(failureLines)).toEqual(["Shutdown failed: dispatch stuck"]);
+		expect(calls).toEqual([...TO_INBOX, ...STOP_TO_INBOX]);
 	});
 
 	it("a database that fails to open starts nothing", async () => {
@@ -168,9 +179,21 @@ describe("startRuntime", () => {
 
 	it("a stop during the start lets the service that is starting finish, starts no other, and stops what began", async () => {
 		const stopping = new AbortController();
-		effects["inbox.onModuleInit"] = () => stopping.abort(new Error("stopped"));
+		let finish = () => {};
+		effects["inbox.onModuleInit"] = () =>
+			new Promise<void>((done) => {
+				finish = done;
+			});
+		const runtime = await buildRuntime();
+		const start = runtime.start(stopping.signal);
+		await vi.waitFor(() => expect(calls).toEqual(TO_INBOX));
 
-		await expect(startRuntime(stopping.signal)).rejects.toThrow(new Error("stopped"));
+		stopping.abort(new Error("stopped"));
+		await new Promise((done) => setTimeout(done, 50));
+		expect(calls).toEqual(TO_INBOX);
+		finish();
+
+		await expect(start).rejects.toThrow(new Error("stopped"));
 		expect(calls).toEqual([...TO_INBOX, ...STOP_TO_INBOX]);
 	});
 

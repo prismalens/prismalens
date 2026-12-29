@@ -111,6 +111,10 @@ describe("the server's answers outside a handler", () => {
 		expect(await answer(`${paged.url}/health/ready`)).toEqual({ status: 200, body: PAGE });
 		expect(await answer(`${paged.url}/health`)).toEqual({ status: 200, body: { status: "ok" } });
 		expect((await answer(`${paged.url}/api/none`)).status).toBe(404);
+		expect(await answer(`${paged.url}/api`)).toEqual({
+			status: 404,
+			body: { message: "Cannot GET /api", error: "Not Found", statusCode: 404 },
+		});
 	});
 });
 

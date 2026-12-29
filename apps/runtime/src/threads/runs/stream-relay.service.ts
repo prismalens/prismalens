@@ -123,14 +123,16 @@ export class StreamRelayService {
 	private readonly cleanupTimers = new Map<string, NodeJS.Timeout>();
 	/** Deferred terminal-outcome timers for subscribers with nothing live to attach to. */
 	private readonly terminalTimers = new Set<NodeJS.Timeout>();
-	private readonly sweepInterval: NodeJS.Timeout;
+	private sweepInterval: NodeJS.Timeout | undefined;
 	/** Live EventBus subscriptions, one per attached run. */
 	private readonly attached = new Map<string, () => void>();
 
 	constructor(private readonly bus: EventBus) {
 		// Intentionally unlimited — each SSE client adds 2 listeners
 		this.emitter.setMaxListeners(0);
+	}
 
+	onModuleInit() {
 		// Periodic sweep for stale active buffers
 		this.sweepInterval = clock.setInterval(
 			() => this.sweepStaleBuffers(),

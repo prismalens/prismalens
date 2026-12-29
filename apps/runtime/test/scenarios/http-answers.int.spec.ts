@@ -130,9 +130,13 @@ describe("The server's own answers", () => {
 	});
 
 	it("Given a route that answers GET, When only its headers are asked for, Then they come without a body", async () => {
+		const got = await send("/api/threads/feed");
 		const res = await send("/api/threads/feed", { method: "HEAD" });
-		expect({ status: res.status, body: await res.text() }).toEqual({
+		const type = res.headers.get("content-type");
+		expect(type).toBe(got.headers.get("content-type"));
+		expect({ status: res.status, type, body: await res.text() }).toEqual({
 			status: 200,
+			type: "application/json",
 			body: "",
 		});
 	});

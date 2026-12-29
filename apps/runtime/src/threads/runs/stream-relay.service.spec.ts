@@ -97,11 +97,11 @@ describe("StreamRelayService", () => {
 	}
 
 	beforeEach(() => {
-		// Fake timers before construction: the service arms its sweep interval in the
-		// constructor, and the TTL cleanup this suite asserts on is minutes out.
+		// Fake timers first: the relay sweeps on an interval, and the TTL cleanup asserted on is minutes out.
 		vi.useFakeTimers();
 		bus = new InProcessEventBus();
 		relay = new StreamRelayService(bus);
+		relay.onModuleInit();
 	});
 
 	afterEach(() => {

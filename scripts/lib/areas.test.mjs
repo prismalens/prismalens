@@ -20,7 +20,10 @@ import {
 const FE = "apps/web/src";
 const API = "apps/runtime/src";
 const AREAS = [
-	{ id: "core", roots: [`${FE}/components/kit`, `${API}/core`] },
+	{
+		id: "core",
+		roots: [`${FE}/components/kit`, `${API}/core`, `${API}/bootstrap/wiring`],
+	},
 	{
 		id: "thread",
 		roots: [`${FE}/components/thread`, `${API}/modules/threads`],

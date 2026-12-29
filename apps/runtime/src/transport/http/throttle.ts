@@ -35,7 +35,7 @@ export const browserWrites: ThrottleRule = (req, window) =>
 	TAB_INPUT.test(req.path) ? null : writes(req, window);
 
 /** Reads sent as POST so they carry an Origin; the install screen polls its status. */
-const AGENT_READS = /\/agents\/(managed\/(program|status)|updates\/list)$/;
+const AGENT_READS = /\/agents\/(managed\/(program|status)|updates\/list)\/?$/i;
 
 export const agentWrites: ThrottleRule = (req, window) =>
 	AGENT_READS.test(req.path) ? null : writes(req, window);

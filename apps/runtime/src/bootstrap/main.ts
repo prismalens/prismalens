@@ -26,9 +26,9 @@ import {
 	releaseWorkspaceLock,
 	requestStop,
 	resolvePort,
-	restartExitCode,
 	STOP_DEADLINE_MS,
 	serviceOwnsWorkspace,
+	stopExitCode,
 	updateOwner,
 	WorkspaceLockedError,
 } from "../host/config/index.js";
@@ -49,7 +49,7 @@ import {
 	resolveAllowedHostnames,
 } from "../transport/middlewares/host-allowlist.middleware.js";
 import { createSlowDiagnostics } from "../transport/middlewares/slow-request.middleware.js";
-import { failureLines, type Runtime, startRuntime } from "./services.js";
+import { buildRuntime, failureLines, type Runtime } from "./services.js";
 
 // Set service info for all loggers
 Logger.setServiceInfo({
@@ -79,8 +79,9 @@ const STOP_SIGNALS: readonly NodeJS.Signals[] = [
 ];
 
 const logger = new Logger({ context: "Bootstrap" });
-/** What the start has built. A stop that comes earlier waits for it. */
 let runtime: Runtime | undefined;
+/** Every service has started. A stop that comes earlier waits for the start to end. */
+let started = false;
 /** The stop under way, and what tells a start that is still running. */
 let stopSignal: NodeJS.Signals | undefined;
 const stopping = new AbortController();
@@ -90,7 +91,7 @@ function onStopSignal(signal: NodeJS.Signals): void {
 	if (stopSignal) return;
 	stopSignal = signal;
 	stopping.abort();
-	if (runtime) void end(signal);
+	if (started) void end(signal);
 }
 
 /** Ends the process for the stop that came. Nothing after a call to it runs. */
@@ -115,7 +116,7 @@ async function shutDown(signal: NodeJS.Signals): Promise<never> {
 	await Logger.flush();
 	// Otherwise the signal below would count as a second one, which forces an exit.
 	disarmForcedExit();
-	const code = restartExitCode() ?? (failed ? 1 : null);
+	const code = stopExitCode(failed);
 	if (code !== null) process.exit(code);
 	for (const each of STOP_SIGNALS) process.off(each, onStopSignal);
 	signalProcess(process.pid, signal);
@@ -277,7 +278,9 @@ async function bootstrap(): Promise<Runtime> {
 
 	const servicesStart = performance.now();
 	try {
-		runtime = await startRuntime(stopping.signal);
+		runtime = await buildRuntime();
+		await runtime.start(stopping.signal);
+		started = true;
 	} catch (error) {
 		if (stopSignal) return end(stopSignal);
 		throw error;

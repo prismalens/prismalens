@@ -19,6 +19,8 @@ import type {
 const WORKSPACE = mkdtempSync(join(tmpdir(), "pl-scenario-"));
 const DATA_DIR = join(WORKSPACE, "data");
 process.env.PRISMALENS_HOME = DATA_DIR;
+// Scenarios drive failures on purpose; what the app warns about them would fill the run's output.
+process.env.PRISMALENS_LOG_LEVEL ??= "error";
 const TMP_VARS = ["TMPDIR", "TEMP", "TMP"] as const;
 const SYSTEM_TMP = TMP_VARS.map((k) => process.env[k]);
 
@@ -86,16 +88,19 @@ export class ScenarioApp {
 			"../../../src/store/migrator/index.js"
 		);
 		await runMigrations({ log: () => {} });
-		const { startRuntime } = await import("../../../src/bootstrap/services.js");
+		const { buildRuntime } = await import("../../../src/bootstrap/services.js");
 		const { serveHttp } = await import("../../../src/transport/http/app.js");
-		this.app = lookup(await startRuntime());
-		const { services } = this.app;
+		const runtime = await buildRuntime();
+		const { services } = runtime;
+		// Before the start, whose dispatch loop claims a job that is already due.
+		if (pauseDispatch) services.admission.drain();
+		await runtime.start();
+		this.app = lookup(runtime);
 		this.express = await serveHttp(services);
 		const { server } = services.http;
 		// Client and server share this event loop: after a block, an idle socket the server timed out
 		// is still pooled and the next request on it gets ECONNRESET. So the server never times it out.
 		server.keepAliveTimeout = 600_000;
-		if (pauseDispatch) services.admission.drain();
 		await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
 		const { port } = server.address() as { port: number };
 		this.url = `http://127.0.0.1:${port}`;

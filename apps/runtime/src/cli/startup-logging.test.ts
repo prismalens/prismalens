@@ -266,7 +266,7 @@ describe("API startup with full detail requested", { timeout: BOOT_MS + 30_000 }
 		const err = lines(run.stderr);
 
 		expect(lines(run.stdout)).toEqual([]);
-		expect(detailLines(run.stderr)).toEqual([]);
+		expect(err.filter((l) => l.startsWith("DEBUG:"))).toEqual([]);
 		expect(err.filter((l) => READY.test(l))).toHaveLength(1);
 	});
 });

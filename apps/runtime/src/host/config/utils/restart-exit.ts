@@ -16,3 +16,11 @@ export function requestRestartExit(code: number | null): void {
 export function restartExitCode(): number | null {
 	return requested;
 }
+
+/**
+ * What a stop exits with, or null to die by its signal. A stop that failed never reads as
+ * success; a code that asks for a restart is kept, or the new version would never start.
+ */
+export function stopExitCode(failed: boolean): number | null {
+	return requested || (failed ? 1 : requested);
+}

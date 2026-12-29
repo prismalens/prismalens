@@ -46,9 +46,10 @@ async function bootAndReadLog(level: "info" | "debug") {
 
 	const { runMigrations } = await import("../../src/store/migrator/index.js");
 	await runMigrations({ log: () => {} });
-	const { startRuntime } = await import("../../src/bootstrap/services.js");
+	const { buildRuntime } = await import("../../src/bootstrap/services.js");
 
-	const app = await startRuntime();
+	const app = await buildRuntime();
+	await app.start();
 
 	// Records are written in order, so once this one is on disk all earlier ones are.
 	new Logger("StartupLoggingSentinel").warn("startup complete");

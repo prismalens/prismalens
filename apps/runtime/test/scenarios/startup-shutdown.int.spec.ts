@@ -182,6 +182,7 @@ it("a stop waits for a held write, ends an open stream, and leaves the running t
 	await app.serves();
 	const { id, agent } = await heldTurn("held-across-stop");
 	const stream = await pl.fetchRaw("/live/changes");
+	expect([stream.status, stream.headers.get("content-type")]).toEqual([200, "text/event-stream"]);
 	const reader = (stream.body as ReadableStream<Uint8Array>).getReader();
 	const streaming = (async () => {
 		try {
@@ -189,6 +190,7 @@ it("a stop waits for a held write, ends an open stream, and leaves the running t
 		} catch {}
 		return "over";
 	})();
+	expect(await Promise.race([streaming, new Promise((done) => setTimeout(() => done("open"), 200))])).toBe("open");
 	const writer = new DatabaseSync(DATABASE, { timeout: 10_000 });
 	try {
 		writer.exec("BEGIN IMMEDIATE");
@@ -240,6 +242,18 @@ it("a stop that comes while the services are starting stops the started ones bef
 	expect(existsSync(LOCK)).toBe(false);
 	expect(app.output()).not.toContain("PrismaLens API running on");
 	expect(app.errors()).toEqual([]);
+});
+
+it("a stop that comes while the services are starting still exits 1 when what they began will not close", async () => {
+	const app = await start("stop-in-start,failing-release");
+	await once(child, "message");
+
+	app.stop();
+
+	// The server never listened, so only the database had something to close.
+	expect(await app.exited()).toEqual([1, null]);
+	expect(app.errors()).toEqual(["Shutdown failed: the database could not be closed"]);
+	expect(existsSync(LOCK)).toBe(false);
 });
 
 it("a start whose port is taken closes what it built, then exits 1 with that reason alone", async () => {

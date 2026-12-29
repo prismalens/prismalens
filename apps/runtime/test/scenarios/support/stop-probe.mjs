@@ -6,6 +6,7 @@
  * whether the home's lock was still held and whether the port still answered.
  * PROBE=stop-in-start   the inbox, once dispatch has started, waits for the launcher's stop
  * PROBE=failing-release the server and the database both fail to close
+ * PROBE=stop-in-start,failing-release does both
  * PROBE=no-reraise      the stop's own signal never comes, so only an empty event loop ends the process
  */
 import { appendFileSync, existsSync } from "node:fs";
@@ -14,6 +15,7 @@ import { connect } from "node:net";
 import { join } from "node:path";
 
 const { PROBE, PROBE_NOTES, PRISMALENS_HOME, PRISMALENS_PORT } = process.env;
+const probes = (PROBE ?? "").split(",");
 const { SqliteWorkerAdapter } = await import(
 	new URL("../../../dist/src/store/sqlite-worker-adapter.js", import.meta.url)
 		.href
@@ -37,18 +39,18 @@ SqliteWorkerAdapter.prototype.connect = async function () {
 		note({ database: "closing", locked: locked(), answers: await answers() });
 		await dispose();
 		note({ database: "closed", locked: locked() });
-		if (PROBE === "failing-release")
+		if (probes.includes("failing-release"))
 			throw new Error("the database could not be closed");
 	};
 	return database;
 };
 
-if (PROBE === "failing-release")
+if (probes.includes("failing-release"))
 	http.Server.prototype.close = () => {
 		throw new Error("the server could not be closed");
 	};
 
-if (PROBE === "stop-in-start") {
+if (probes.includes("stop-in-start")) {
 	const { InboxService } = await import(
 		new URL(
 			"../../../dist/src/automation/wakes/inbox.service.js",
@@ -65,7 +67,7 @@ if (PROBE === "stop-in-start") {
 	};
 }
 
-if (PROBE === "no-reraise") {
+if (probes.includes("no-reraise")) {
 	const { kill } = process;
 	process.kill = (pid, signal) => {
 		if (pid !== process.pid || !signal) return kill.call(process, pid, signal);

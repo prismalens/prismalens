@@ -22,24 +22,31 @@ async function closeWithOpenStream(close: (host: HttpServerHost) => Promise<unkn
 		socket.write("GET /stream HTTP/1.1\r\nHost: localhost\r\n\r\n");
 		socket.once("data", () => resolve());
 	});
+	let dropped = false;
+	socket.once("error", () => {}).once("close", () => {
+		dropped = true;
+	});
 	const closed = close(host).then(() => "closed" as const);
 	const timedOut = new Promise<"hung">((resolve) =>
 		setTimeout(() => resolve("hung"), 2_000).unref(),
 	);
 	const outcome = await Promise.race([closed, timedOut]);
+	// The socket's own end arrives a moment after the server's.
+	await new Promise((done) => setTimeout(done, 100));
+	const seen = { outcome, dropped, listening: server.listening };
 	socket.destroy();
 	await closed;
-	return outcome;
+	return seen;
 }
 
 describe("shutdown with a browser holding an event stream open (walk f20)", () => {
 	// Proving a hang means waiting out closeWithOpenStream's 2 s window.
 	it("hangs on the server's own close — the bug", { timeout: 10_000 }, async () => {
 		const bare = (host: HttpServerHost) => new Promise((done) => host.server.close(done));
-		expect(await closeWithOpenStream(bare)).toBe("hung");
+		expect(await closeWithOpenStream(bare)).toEqual({ outcome: "hung", dropped: false, listening: false });
 	});
 
 	it("closes promptly through the server's host, which destroys open connections", async () => {
-		expect(await closeWithOpenStream((host) => host.close())).toBe("closed");
+		expect(await closeWithOpenStream((host) => host.close())).toEqual({ outcome: "closed", dropped: true, listening: false });
 	});
 });
