@@ -12,7 +12,7 @@
 //           or the PR changes only data the app reads (DATA), such as the model catalogue.
 //   sim     "false": nothing the sim's proof specs drive changed: the tarball's closure, the UI, the sim.
 //   proofs  "false": no `proofs.yml` job would run, so it is not called.
-//   units   "affected": every `code` reason is a package, so unit tests run for turbo's affected packages only;
+//   units   "affected": test affected packages plus the frontend when its tests read a changed API.
 //           `api` "false" then skips the api's shards, its floors and its clock-ahead run, and `packages` "false" the
 //           other packages' unit tests.
 //   full    "true": a release PR, a change to the CLI itself, or a path the release proofs read; `proofs.yml` runs its OS and service proofs.
@@ -455,8 +455,7 @@ export function plan(input) {
 				result.scan ||
 				result.agents),
 		api: result.units === "all" || affected.includes("prismalens"),
-		packages:
-			result.units === "all" || affected.some((p) => p !== "prismalens"),
+		packages: result.units === "all" || affected.length > 0,
 	};
 }
 
