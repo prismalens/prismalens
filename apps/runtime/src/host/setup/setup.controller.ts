@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { type SetupStep, setupContract } from "@prismalens/wire";
-import { HarnessService } from "../../agents/harness/harness.service.js";
+import type { HarnessService } from "../../agents/harness/harness.service.js";
 import { implement } from "../../shared/utils/implement.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { contract, type HttpFace } from "../../transport/http/route.js";
 
 /**
@@ -13,7 +12,6 @@ import { contract, type HttpFace } from "../../transport/http/route.js";
  * app: there is no account. It returns booleans only, never a
  * provider name, a checkout path or a count.
  */
-@Injectable()
 export class SetupController {
 	static readonly http: HttpFace<SetupController> = {
 		routes: { setup: contract },

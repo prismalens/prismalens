@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { removeInstanceDirs } from "../../agents/harness/agent-instance.service.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { removeAllAttachmentFiles } from "../../threads/runs/attachments.service.js";
 import type { RunsInFlight } from "../runs-in-flight.js";
 
@@ -39,7 +38,6 @@ export class ResetInProgressError extends Error {
 	}
 }
 
-@Injectable()
 export class SettingsService {
 	constructor(
 		private prisma: PrismaService,

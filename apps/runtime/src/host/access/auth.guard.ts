@@ -1,23 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, Optional } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import type { Request } from "express";
 import { HttpError } from "../../shared/utils/http-error.js";
-import { PreviewsService } from "../previews/previews.service.js";
-import { OperatorResolver } from "./operator.resolver.js";
+import type { PreviewsService } from "../previews/previews.service.js";
+import type { OperatorResolver } from "./operator.resolver.js";
 import { type HandlerRoute, refusalOf } from "./route-access.js";
 
 /** What a route of a preview that is off answers, to anyone. */
 export const PREVIEW_OFF = "This isn't available.";
 
 /** Signs the caller in, then holds each route to the level it declares (route-access.ts). */
-@Injectable()
 export class AuthGuard {
 	constructor(
 		private readonly operator: OperatorResolver,
-		@Optional() private readonly previews?: PreviewsService,
+		private readonly previews?: PreviewsService,
 	) {}
 
 	/** Throws the refusal; sets `request.operator` when the caller is signed in. */

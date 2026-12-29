@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, type OnModuleInit } from "@nestjs/common";
 import {
 	GIT_HOST_RULE,
 	GitCredential,
@@ -28,11 +27,11 @@ import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import {
 	integrationKindFor,
-	TelemetryService,
+	type TelemetryService,
 } from "../../host/telemetry/telemetry.service.js";
 import { HttpError } from "../../shared/utils/http-error.js";
 import type { Connection, Integration } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	type AuthenticatedRequestFn,
 	AuthManager,
@@ -42,7 +41,7 @@ import {
 	getTemplate,
 	isLegacyTemplateId,
 } from "../index.js";
-import { CredentialsService } from "./crypto/credentials.service.js";
+import type { CredentialsService } from "./crypto/credentials.service.js";
 import type {
 	CreateConnectionDto,
 	CreateIntegrationDto,
@@ -100,8 +99,7 @@ function normalizedConfig(
 	return { ...config, host };
 }
 
-@Injectable()
-export class IntegrationsService implements OnModuleInit {
+export class IntegrationsService {
 	private readonly logger = new Logger(IntegrationsService.name);
 	private authManager!: AuthManager;
 	private authManagerInitialized = false;

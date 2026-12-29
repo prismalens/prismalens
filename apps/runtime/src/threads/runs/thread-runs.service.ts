@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { EventEmitter } from "node:events";
-import { forwardRef, Inject, Injectable } from "@nestjs/common";
 import type {
 	CanonicalEvent,
 	HelperPlace,
@@ -35,13 +34,13 @@ import { Logger } from "../../host/logger/index.js";
 import { owePush, pushOwedBy } from "../../host/push/push-outbox.js";
 import {
 	ResetInProgressError,
-	SettingsService,
+	type SettingsService,
 } from "../../host/settings/settings.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { Prisma, type Thread } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { instantTitle } from "../thread-titles.js";
-import { type InternalThreadResultDto } from "./dto/index.js";
+import type { InternalThreadResultDto } from "./dto/index.js";
 import { runScope, sharesAdmission } from "./run-scope.js";
 import { isStopEnd, stoppedByOf } from "./stopped-by.js";
 import { recordLane, recordSubagent } from "./subagent-sessions.js";
@@ -88,7 +87,6 @@ function isBusyWrite(err: unknown): boolean {
 	);
 }
 
-@Injectable()
 export class ThreadRunsService {
 	private readonly logger = new Logger(ThreadRunsService.name);
 

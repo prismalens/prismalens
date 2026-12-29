@@ -466,7 +466,7 @@ describe("trial failure reason (#673)", () => {
 	const console = [
 		"ℹ Open: http://localhost:6473/pair#" + TOKEN,
 		"ℹ It works once, for 15 minutes; treat it as a password.",
-		`{"level":50,"msg":"Nest can't resolve dependencies","token":"${TOKEN}"}`,
+		`{"level":50,"msg":"the database is locked","token":"${TOKEN}"}`,
 		"\u001b[31mError: listen EADDRINUSE: address already in use 127.0.0.1:6473\u001b[39m",
 		`  at Server.listen (node:net:1) token=${TOKEN}`,
 	];
@@ -501,7 +501,7 @@ describe("trial failure reason (#673)", () => {
 			"Error: listen EADDRINUSE: address already in use 127.0.0.1:6473",
 		);
 		expect(failureLine(console.slice(0, 3))).toBe(
-			"error: Nest can't resolve dependencies",
+			"error: the database is locked",
 		);
 		expect(failureLine(console.slice(0, 1))).toBe(
 			"ℹ Open: http://localhost:6473/pair#[redacted]",

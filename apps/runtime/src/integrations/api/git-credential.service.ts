@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { CODE_HOSTS, codeHostOrder } from "@prismalens/wire/config/code-hosts";
 import type { GitHostView } from "@prismalens/wire/schemas";
 import {
@@ -35,9 +34,9 @@ import {
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import { HttpError } from "../../shared/utils/http-error.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { isLegacyTemplateId } from "../index.js";
-import { CredentialsService } from "./crypto/credentials.service.js";
+import type { CredentialsService } from "./crypto/credentials.service.js";
 import {
 	type CheckedAccess,
 	cliPath,
@@ -50,7 +49,7 @@ import {
 	verify,
 } from "./git-access.js";
 import { type HostToken, pickOf, readHostToken } from "./host-token.js";
-import { IntegrationsService } from "./integrations.service.js";
+import type { IntegrationsService } from "./integrations.service.js";
 import { shownError } from "./source-query.js";
 
 export {
@@ -158,7 +157,6 @@ type ProbeResult =
 			display: GitCredentialDisplay;
 	  };
 
-@Injectable()
 export class GitCredentialService {
 	private readonly checks = new Map<
 		string,

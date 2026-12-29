@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import {
 	type AgentLimits,
 	type HarnessStatus,
@@ -9,11 +8,11 @@ import {
 } from "@prismalens/wire";
 import type { AccountStop } from "@prismalens/wire/config/harness";
 import { sanitizeUntrustedLine } from "../../agents/engine/index.js";
-import { HarnessService } from "../../agents/harness/harness.service.js";
+import type { HarnessService } from "../../agents/harness/harness.service.js";
 import { fail, type ToolOutcome } from "../../integrations/harness/index.js";
 import { shownFullName } from "../../projects/repositories/serialize-repository.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { type UsageData } from "../../transport/gateway/tools/usage.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { UsageData } from "../../transport/gateway/tools/usage.js";
 import type { ThreadCaller } from "./caller.js";
 import { levelsUpTo } from "./inside-callers.service.js";
 import { said } from "./said.js";
@@ -30,7 +29,6 @@ const MODELS_SHOWN = 8;
 const USAGE_RANGE = "7d";
 
 /** `pl_catalog`: what a start can name, how much room there is, and what each agent has left. */
-@Injectable()
 export class ThreadCatalog {
 	constructor(
 		private readonly prisma: PrismaService,

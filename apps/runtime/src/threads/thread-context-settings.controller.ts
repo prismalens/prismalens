@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { settingsContract } from "@prismalens/wire";
 import type { Request } from "express";
 import { requireOwner } from "../host/access/owner.js";
 import { detectEditors } from "../projects/run-workspaces/editors.js";
 import { implement } from "../shared/utils/implement.js";
-import { PrismaService } from "../store/prisma/prisma.service.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
 import { contract, type HttpFace } from "../transport/http/route.js";
 import { writes } from "../transport/http/throttle.js";
 import {
@@ -17,7 +16,6 @@ import {
 } from "./thread-context-settings.js";
 
 /** Settings → "Show pull request status" and General → "Open files in" (#1024). */
-@Injectable()
 export class ThreadContextSettingsController {
 	static readonly http: HttpFace<ThreadContextSettingsController> = {
 		throttle: writes,

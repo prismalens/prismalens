@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { liveContract, STREAM_BEAT_MS } from "@prismalens/wire";
 import { implement } from "../../shared/utils/implement.js";
 import { contract, type HttpFace } from "../http/route.js";
 import { withBeat } from "./beat.js";
 import { liveChanges } from "./live-changes.js";
 
-@Injectable()
 export class LiveController {
 	static readonly http: HttpFace<LiveController> = {
 		routes: { liveRoutes: contract },

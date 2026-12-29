@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import {
 	type CanonicalEvent,
 	type MessageOrigin,
@@ -19,9 +18,9 @@ import {
 } from "../../integrations/harness/index.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { Prisma } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { AsksService } from "../asks/asks.service.js";
-import { PullRequestsService } from "../pull-requests.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { AsksService } from "../asks/asks.service.js";
+import type { PullRequestsService } from "../pull-requests.service.js";
 import { readWorktreeChanges } from "../runs/worktree-changes.js";
 import { threadLink } from "../tree/tree-text.js";
 import type { ThreadCaller } from "./caller.js";
@@ -30,7 +29,7 @@ import {
 	at,
 	CUT_WORDS,
 	type ThreadFact,
-	ThreadFacts,
+	type ThreadFacts,
 	type ThreadRow,
 	targetOf,
 	wasCut,
@@ -175,7 +174,6 @@ const GONE: Record<
 };
 
 /** `pl_thread_read`: one thread, by question. */
-@Injectable()
 export class ThreadReading {
 	constructor(
 		private readonly prisma: PrismaService,

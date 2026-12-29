@@ -3,7 +3,6 @@
 
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
-import { Injectable } from "@nestjs/common";
 import { repairWorktrees } from "@prismalens/agent-host";
 import {
 	type ProjectSettings,
@@ -18,19 +17,19 @@ import {
 	type FolderCheck,
 	NoHeadError,
 	PlainFolderError,
-	RepoSourceService,
+	type RepoSourceService,
 } from "../../agents/harness/repo-source.service.js";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import { HttpError } from "../../shared/utils/http-error.js";
 import type { Prisma, ProjectMember, Repository } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	CanonicalBusy,
 	canonical,
 } from "../../threads/dispatch/folder-lock.js";
 import {
-	RunWorkspacesService,
+	type RunWorkspacesService,
 	readMemberOverride,
 	readProjectOverride,
 } from "../run-workspaces/run-workspaces.service.js";
@@ -70,7 +69,6 @@ function edited<T extends object>(
 /** How long one scan spends checking the folders of the repositories it already has. */
 const MEMBERS_MS = 3000;
 
-@Injectable()
 export class ProjectSettingsService {
 	private readonly logger = new Logger(ProjectSettingsService.name);
 	private readonly scans = new Map<string, Promise<View>>();

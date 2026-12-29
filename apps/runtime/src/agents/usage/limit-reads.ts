@@ -74,8 +74,6 @@ export interface LimitSource {
 	): Promise<LimitRead | null>;
 }
 
-export const LIMIT_SOURCE = Symbol("LIMIT_SOURCE");
-
 /** The source a running host uses: the agent's runtime from Settings and its last check. */
 export function harnessLimitSource(
 	harness: Pick<HarnessService, "configurationFor" | "runtimeKey">,

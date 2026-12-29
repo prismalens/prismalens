@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import {
 	AccessLevelSchema,
 	type AskKind,
@@ -37,8 +36,8 @@ import * as clock from "../host/clock.js";
 import { Logger } from "../host/logger/index.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
 import type { Prisma, Thread } from "../store/index.js";
-import { PrismaService } from "../store/prisma/prisma.service.js";
-import { AsksService } from "./asks/asks.service.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
+import type { AsksService } from "./asks/asks.service.js";
 import { shownAsk } from "./asks/shown-ask.js";
 import { OUTSTANDING } from "./outstanding.js";
 import { stoppedByOf } from "./runs/stopped-by.js";
@@ -67,7 +66,6 @@ const ENDED_ASK_MS = 24 * 60 * 60 * 1000;
 /** How an ask closes when its run ends under it, not by anyone's answer. */
 const RUN_ENDED = new Set(["stopped", "restarted"]);
 
-@Injectable()
 export class ThreadStatusService {
 	constructor(
 		private readonly prisma: PrismaService,

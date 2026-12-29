@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import {
 	getAppDataDir,
 	getConfig,
@@ -10,7 +9,6 @@ import {
 import { type HttpFace, plain } from "../http/route.js";
 import { buildOpenApiSpec } from "./build-spec.js";
 
-@Injectable()
 export class OpenAPIController {
 	static readonly http: HttpFace<OpenAPIController> = {
 		routes: { getOpenAPISpec: plain("GET", "/openapi.json") },

@@ -2,11 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { Injectable, type OnApplicationShutdown } from "@nestjs/common";
 import { z } from "zod";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
-import { PreviewsService } from "../../host/previews/previews.service.js";
+import type { PreviewsService } from "../../host/previews/previews.service.js";
 import {
 	type HarnessTool,
 	harnessMcpServer,
@@ -14,13 +13,13 @@ import {
 	type ToolContext,
 } from "../../integrations/harness/index.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { DispatchService } from "../../threads/dispatch/dispatch.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { DispatchService } from "../../threads/dispatch/dispatch.service.js";
 import { liveReceipts } from "../../threads/dispatch/thread-run.js";
 import type { ThreadCaller } from "../../threads/tools/caller.js";
-import { ThreadTools } from "../../threads/tools/thread-tools.service.js";
+import type { ThreadTools } from "../../threads/tools/thread-tools.service.js";
 import { jsonMcpHandler } from "../gateway/json-mcp-handler.js";
-import { HttpServerHost } from "../http/server-host.js";
+import type { HttpServerHost } from "../http/server-host.js";
 import { liveChanges } from "../live/live-changes.js";
 import { type CallerHost, isInsideAgent } from "./caller.js";
 import { callerHost } from "./caller-host.js";
@@ -28,8 +27,8 @@ import {
 	type LoopbackListener,
 	listenOnLoopback,
 } from "./loopback-listener.js";
-import { OutsideAdmission } from "./outside-admission.service.js";
-import { OutsideCallers } from "./outside-callers.service.js";
+import type { OutsideAdmission } from "./outside-admission.service.js";
+import type { OutsideCallers } from "./outside-callers.service.js";
 import { type AppCall, OutsideDoor } from "./outside-door.js";
 import {
 	localOrigin,
@@ -43,8 +42,8 @@ import {
 } from "./sign-in-records.js";
 import { SignInRequests } from "./sign-in-requests.js";
 import { SignInServer } from "./sign-in-server.js";
-import {
-	type ToolClientLimits,
+import type {
+	ToolClientLimits,
 	ToolClientsService,
 } from "./tool-clients.service.js";
 
@@ -67,8 +66,7 @@ export type OutsideState = "off" | "open" | "port_taken";
  * Opens PrismaLens to the apps a person connects: a loopback port of its own for each address, with
  * a sign-in server of its own. Nothing opens while the `connected-apps` preview is off.
  */
-@Injectable()
-export class OutsideAppsService implements OnApplicationShutdown {
+export class OutsideAppsService {
 	readonly requests = new SignInRequests(() => liveChanges.noteTopic("apps"));
 	private readonly servers = new Map<SignInAddress, SignInServer>();
 	private doors: OutsideDoor[] = [];

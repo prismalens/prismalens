@@ -33,9 +33,6 @@ import type { CanonicalEvent } from "@prismalens/wire";
 
 export type EventBusHandler<T> = (message: T) => void;
 
-/** Nest DI token for the process's EventBus. */
-export const EVENT_BUS = Symbol("PRISMALENS_EVENT_BUS");
-
 /**
  * What travels on a run's relay topic. `done` is the terminal sentinel that closes the
  * SSE stream — the in-process replacement for the `["__done__", {}]` message the Redis

@@ -3,7 +3,6 @@
 
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
-import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import {
 	type AddRepositorySourceInput,
@@ -25,19 +24,19 @@ import {
 	displayNameFor,
 	NoHeadError,
 	PlainFolderError,
-	RepoSourceService,
+	type RepoSourceService,
 } from "../../agents/harness/repo-source.service.js";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
-import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
+import type { TelemetryService } from "../../host/telemetry/telemetry.service.js";
 import { supported } from "../../integrations/api/git-access.js";
 import {
-	GitCredentialService,
+	type GitCredentialService,
 	pickOf,
 } from "../../integrations/api/git-credential.service.js";
 import { HttpError } from "../../shared/utils/http-error.js";
 import type { Repository } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { checkoutWorktrees } from "../../threads/dispatch/checkout-lease.js";
 import {
 	CanonicalBusy,
@@ -48,7 +47,7 @@ import {
 	leaseNear,
 	liveIn,
 } from "../../threads/dispatch/folder-lock.js";
-import { ThreadLifecycleService } from "../../threads/thread-lifecycle.service.js";
+import type { ThreadLifecycleService } from "../../threads/thread-lifecycle.service.js";
 import { isGrouped } from "../../threads/thread-roots.js";
 import {
 	projectScripts,
@@ -108,7 +107,6 @@ async function requireFolder(path: string): Promise<void> {
 	if (!at?.isDirectory()) throw new NoSuchFolder(path);
 }
 
-@Injectable()
 export class RepositoriesService {
 	private readonly logger = new Logger(RepositoriesService.name);
 

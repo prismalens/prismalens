@@ -6,7 +6,6 @@
  * a small model on the thread's own agent replaces the instant title once. Never awaited
  * by a run, and any failure keeps the instant title.
  */
-import { Injectable } from "@nestjs/common";
 import {
 	automaticRunNotice,
 	HARNESS_IDS,
@@ -18,7 +17,7 @@ import {
 	titleModelOf,
 } from "@prismalens/wire/schemas";
 import { Logger } from "../../host/logger/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	generatedTitle,
 	setGeneratedTitle,
@@ -26,13 +25,12 @@ import {
 } from "../../threads/thread-titles.js";
 import { nameThread } from "../engine/index.js";
 import { useAgentProgram } from "./agent-use.js";
-import { HarnessService } from "./harness.service.js";
-import { HarnessModelsService } from "./harness-models.service.js";
+import type { HarnessService } from "./harness.service.js";
+import type { HarnessModelsService } from "./harness-models.service.js";
 
 export type NameOutcome =
 	"named" | "off" | "no-model" | "kept" | "empty" | "failed";
 
-@Injectable()
 export class ThreadNamerService {
 	private readonly logger = new Logger(ThreadNamerService.name);
 	/** Threads with a naming in flight, so a second request for one waits for none. */

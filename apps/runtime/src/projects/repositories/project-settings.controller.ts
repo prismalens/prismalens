@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { projectSettingsContract } from "@prismalens/wire";
 import { requireHostOwner } from "../../host/access/host.js";
 import {
@@ -12,13 +11,12 @@ import {
 import { implement } from "../../shared/utils/implement.js";
 import { contract, type HttpFace } from "../../transport/http/route.js";
 import { writes } from "../../transport/http/throttle.js";
-import { ProjectSettingsService } from "./project-settings.service.js";
+import type { ProjectSettingsService } from "./project-settings.service.js";
 
 /** Setup and teardown run on the host, and its folders are the owner's to point at. */
 const OWNER = "Only the owner can change a project's settings.";
 const VIEW_ONLY = "This device can view and answer, not change projects.";
 
-@Injectable()
 export class ProjectSettingsController {
 	static readonly http: HttpFace<ProjectSettingsController> = {
 		throttle: writes,

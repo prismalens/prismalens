@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { toolClientsContract } from "@prismalens/wire";
 import type { Request } from "express";
 import { readCookie } from "../../host/access/device-cookie.js";
-import { OperatorResolver } from "../../host/access/operator.resolver.js";
+import type { OperatorResolver } from "../../host/access/operator.resolver.js";
 import { ACCESS_SCOPE } from "../../host/auth/index.js";
 import { implement } from "../../shared/utils/implement.js";
 import { contract, type HttpFace } from "../http/route.js";
-import { ConnectedAppsService } from "./connected-apps.service.js";
-import { OutsideAdmission } from "./outside-admission.service.js";
-import { OutsideAppsService } from "./outside-apps.service.js";
+import type { ConnectedAppsService } from "./connected-apps.service.js";
+import type { OutsideAdmission } from "./outside-admission.service.js";
+import type { OutsideAppsService } from "./outside-apps.service.js";
 import { viewCookie } from "./sign-in-server.js";
-import { ToolClientsService } from "./tool-clients.service.js";
+import type { ToolClientsService } from "./tool-clients.service.js";
 
 const GONE = "This app is no longer in the list";
 const ENDED = "This request ended. Start again from the app";
@@ -25,7 +24,6 @@ const noRequest = () => new ORPCError("NOT_FOUND", { message: ENDED });
 const { manage } = toolClientsContract;
 
 /** The owner's: each route declares it in the contract, and the guard holds it to that. */
-@Injectable()
 export class ToolClientsController {
 	static readonly http: HttpFace<ToolClientsController> = {
 		routes: { manage: contract },
@@ -120,7 +118,6 @@ export class ToolClientsController {
  * What a browser that isn't signed in to PrismaLens may reach. On its own controller, so `open`
  * can't reach the owner's routes above.
  */
-@Injectable()
 export class ToolClientsSignInController {
 	static readonly http: HttpFace<ToolClientsSignInController> = {
 		open: true,

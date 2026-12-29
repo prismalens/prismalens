@@ -6,7 +6,6 @@ import { existsSync, mkdirSync, statSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
-import { Injectable } from "@nestjs/common";
 import {
 	type HookResult,
 	MIRROR_CLONED,
@@ -193,7 +192,6 @@ export function remoteFailure(err: unknown, src: RepoSource): Error {
 	return err instanceof Error ? err : new Error(String(err));
 }
 
-@Injectable()
 export class RepoSourceService {
 	private readonly logger = new Logger(RepoSourceService.name);
 	private readonly inFlight = new Map<string, Promise<string>>();

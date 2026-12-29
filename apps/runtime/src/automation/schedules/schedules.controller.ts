@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { SCHEDULE_HOST_ONLY, schedulesContract } from "@prismalens/wire";
 import type { Request } from "express";
@@ -10,7 +9,7 @@ import { STARTUP_LINK_LABEL } from "../../host/auth/index.js";
 import { implement } from "../../shared/utils/implement.js";
 import { contract, type HttpFace } from "../../transport/http/route.js";
 import { writes } from "../../transport/http/throttle.js";
-import { ScheduleError, SchedulesService } from "./schedules.service.js";
+import { ScheduleError, type SchedulesService } from "./schedules.service.js";
 
 /** Every device reads; only the owner writes (#979, #982). */
 const hostOnly = (request: Request) =>
@@ -26,7 +25,6 @@ async function mapped<T>(work: () => Promise<T>): Promise<T> {
 	}
 }
 
-@Injectable()
 export class SchedulesController {
 	static readonly http: HttpFace<SchedulesController> = {
 		throttle: writes,

@@ -7,7 +7,6 @@
  * when no recent "ready" is remembered (#673 w9). Never on a Settings visit:
  * `getStatus` (PATH presence only) runs there.
  */
-import { Injectable } from "@nestjs/common";
 import type { LaunchPolicy } from "@prismalens/agent-host";
 import {
 	HARNESS_REGISTRY,
@@ -19,9 +18,8 @@ import type { HarnessLaunch } from "../../host/config/harness-selection.js";
 import { Logger } from "../../host/logger/index.js";
 import { probeHarness } from "../engine/index.js";
 import { configStamp } from "./agent-config.js";
-import { HarnessModelsService } from "./harness-models.service.js";
+import type { HarnessModelsService } from "./harness-models.service.js";
 
-@Injectable()
 export class HarnessProbeService {
 	private readonly logger = new Logger(HarnessProbeService.name);
 	/** Per instance key, the start number of the last published probe; an older result never publishes (#1171). */

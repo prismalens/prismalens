@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { previewsContract } from "@prismalens/wire";
 import { implement } from "../../shared/utils/implement.js";
 import { contract, type HttpFace } from "../../transport/http/route.js";
 import { writes } from "../../transport/http/throttle.js";
 import { requireOwner } from "../access/owner.js";
-import { PreviewError, PreviewsService } from "./previews.service.js";
+import { PreviewError, type PreviewsService } from "./previews.service.js";
 
-@Injectable()
 export class PreviewsController {
 	static readonly http: HttpFace<PreviewsController> = {
 		throttle: writes,

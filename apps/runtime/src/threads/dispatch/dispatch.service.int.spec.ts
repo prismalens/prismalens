@@ -277,7 +277,7 @@ describe("DispatchService.resolveHarness: the run's chips over Settings (#673 w5
 			runtimeFor: vi.fn(async () => ({ env: {}, note: null })),
 		};
 		const service = new DispatchService(
-			// biome-ignore lint/suspicious/noExplicitAny: constructing directly, bypassing Nest DI.
+			// biome-ignore lint/suspicious/noExplicitAny: constructing directly with fakes.
 			fakeBus() as any,
 			{ attach: vi.fn() } as any,
 			{} as any,

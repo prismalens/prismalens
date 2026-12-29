@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { getConfig } from "../../../host/config/index.js";
 import { Logger } from "../../../host/logger/index.js";
 import { TokenVault } from "../../index.js";
 
 /** Encrypts credentials with the home's key; a key it can't use fails the start. */
-@Injectable()
 export class CredentialsService {
 	private readonly logger = new Logger(CredentialsService.name);
 	private readonly vault: TokenVault;

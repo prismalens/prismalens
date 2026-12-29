@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { createHash, randomUUID } from "node:crypto";
-import { Inject, Injectable } from "@nestjs/common";
 import {
 	type AttachmentRef,
 	isWorkflowLive,
@@ -20,7 +19,7 @@ import {
 } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
 import type { Prisma, QueueItem } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import type { ItemExtras, ItemOpening } from "./run-queue.js";
 
 export type QueueTx = Prisma.TransactionClient | PrismaService;
@@ -209,11 +208,10 @@ export const LIMIT_CUT = "usage_limit";
  * Every message a thread still has to get, from whoever sends it (#1334): one stored row each. A
  * state changes only by a move of the contract, compared with the stored state as it is written.
  */
-@Injectable()
 export class ThreadQueue {
 	private readonly checks = new Map<MessageOriginKind, HandOverCheck>();
 
-	constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+	constructor(private readonly prisma: PrismaService) {}
 
 	/** Asked right before a message of this sender is handed over. */
 	checkBefore(sender: MessageOriginKind, check: HandOverCheck): void {

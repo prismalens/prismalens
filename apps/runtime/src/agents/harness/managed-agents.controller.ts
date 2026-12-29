@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { agentsContract } from "@prismalens/wire";
 import { requireHostOwner } from "../../host/access/host.js";
@@ -9,13 +8,12 @@ import { implement } from "../../shared/utils/implement.js";
 import { contract, type HttpFace } from "../../transport/http/route.js";
 import { agentWrites } from "../../transport/http/throttle.js";
 import { InstanceInUseError } from "./agent-instance.service.js";
-import { HarnessService } from "./harness.service.js";
+import type { HarnessService } from "./harness.service.js";
 import { HarnessSettingsError } from "./harness-settings-error.js";
-import { ManagedAgentsService } from "./managed-agents.service.js";
+import type { ManagedAgentsService } from "./managed-agents.service.js";
 
 const { instances, managed, updates } = agentsContract;
 
-@Injectable()
 export class ManagedAgentsController {
 	static readonly http: HttpFace<ManagedAgentsController> = {
 		throttle: agentWrites,

@@ -3,7 +3,7 @@
 
 /**
  * `pl up` — boot the whole app as ONE process on ONE port, with no external
- * services: the NestJS API, the SPA it serves from its own static dir, and a
+ * services: the API, the SPA it serves from its own static dir, and a
  * SQLite database created on first run.
  *
  * Every path below is resolved from the INSTALLED package's own folder: the

@@ -134,21 +134,6 @@
 			}
 		},
 		{
-			"includes": [
-				"**/*.controller.ts",
-				"**/*.service.ts",
-				"**/*.guard.ts",
-				"**/*.resolver.ts"
-			],
-			"linter": {
-				"rules": {
-					"style": {
-						"useImportType": "off"
-					}
-				}
-			}
-		},
-		{
 			"includes": ["apps/web/src/**", "!apps/web/src/components/ui/**"],
 			"linter": {
 				"rules": {

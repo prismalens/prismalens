@@ -2,12 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import { EventEmitter } from "node:events";
-import { Inject, Injectable, OnModuleDestroy } from "@nestjs/common";
 import type { CanonicalEvent } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import {
-	EVENT_BUS,
 	type EventBus,
 	type RelayMessage,
 	runEventsTopic,
@@ -118,8 +116,7 @@ interface StreamBuffer {
  * FINISHED is entered by the run's own `done` sentinel or by the idle sweep. The TTL
  * timer armed at that point takes the topic back to UNKNOWN.
  */
-@Injectable()
-export class StreamRelayService implements OnModuleDestroy {
+export class StreamRelayService {
 	private readonly logger = new Logger(StreamRelayService.name);
 	private readonly emitter = new EventEmitter();
 	private readonly buffers = new Map<string, StreamBuffer>();
@@ -130,7 +127,7 @@ export class StreamRelayService implements OnModuleDestroy {
 	/** Live EventBus subscriptions, one per attached run. */
 	private readonly attached = new Map<string, () => void>();
 
-	constructor(@Inject(EVENT_BUS) private readonly bus: EventBus) {
+	constructor(private readonly bus: EventBus) {
 		// Intentionally unlimited — each SSE client adds 2 listeners
 		this.emitter.setMaxListeners(0);
 

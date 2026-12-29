@@ -2,19 +2,17 @@
 // Copyright 2026 Sumit Patel
 
 import { Readable } from "node:stream";
-import { Injectable } from "@nestjs/common";
 import type {
 	Request as ExpressRequest,
 	Response as ExpressResponse,
 } from "express";
 import { type HttpFace, plain } from "../http/route.js";
-import { GATEWAY_ROUTE, GatewayService } from "./gateway.service.js";
+import { GATEWAY_ROUTE, type GatewayService } from "./gateway.service.js";
 
 /**
  * The gateway's HTTP face. Public to the session guard on purpose: a device or
  * session token never opens it, only the run's own bearer, checked in `serve`.
  */
-@Injectable()
 export class GatewayController {
 	static readonly http: HttpFace<GatewayController> = {
 		open: true,

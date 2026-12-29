@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import * as clock from "../../host/clock.js";
-import {
-	type TelemetryChoiceState,
+import type {
+	TelemetryChoiceState,
 	TelemetryService,
 } from "../../host/telemetry/telemetry.service.js";
 import { HttpError } from "../../shared/utils/http-error.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { type HttpFace, plain } from "../http/route.js";
 
 interface HealthResponse {
@@ -26,7 +25,6 @@ interface HealthResponse {
 	telemetry: TelemetryChoiceState;
 }
 
-@Injectable()
 export class HealthController {
 	static readonly http: HttpFace<HealthController> = {
 		open: true,

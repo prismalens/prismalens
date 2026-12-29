@@ -4,12 +4,11 @@
 import { stat } from "node:fs/promises";
 import type { Server } from "node:http";
 import { join } from "node:path";
-import { Injectable, type OnApplicationShutdown } from "@nestjs/common";
 import { RunWorkspaceSchema } from "@prismalens/wire";
 import type { Request } from "express";
-import { OperatorResolver } from "../../host/access/operator.resolver.js";
+import type { OperatorResolver } from "../../host/access/operator.resolver.js";
 import { getOrCreateAuthSecret } from "../../host/config/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	defaultShell,
 	loadPtyFactory,
@@ -26,8 +25,7 @@ const isDirectory = (dir: string) =>
 		() => false,
 	);
 
-@Injectable()
-export class TerminalService implements OnApplicationShutdown {
+export class TerminalService {
 	readonly gate = new TerminalGate({
 		secret: () => getOrCreateAuthSecret(),
 		devOrigin: devOrigin(),

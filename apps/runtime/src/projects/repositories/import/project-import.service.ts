@@ -3,7 +3,6 @@
 
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
-import { Injectable } from "@nestjs/common";
 import { historyRows } from "@prismalens/agent-host/registry";
 import type { ProjectImportResult, ProjectImportScan } from "@prismalens/wire";
 import { worktreeRoots } from "../../../agents/harness/run-worktree.js";
@@ -11,8 +10,8 @@ import * as clock from "../../../host/clock.js";
 import { getAppDataDir } from "../../../host/config/index.js";
 import { Logger } from "../../../host/logger/index.js";
 import type { Repository } from "../../../store/index.js";
-import { PrismaService } from "../../../store/prisma/prisma.service.js";
-import { RepositoriesService } from "../repositories.service.js";
+import type { PrismaService } from "../../../store/prisma/prisma.service.js";
+import type { RepositoriesService } from "../repositories.service.js";
 import { OpGate } from "./gate.js";
 import {
 	gitFacts,
@@ -63,7 +62,6 @@ export function folderKey(p: string, platform: NodeJS.Platform): string {
 }
 
 /** First-run import from the agents' history (#1239): scan, commit and the card's setting. */
-@Injectable()
 export class ProjectImportService {
 	private readonly logger = new Logger(ProjectImportService.name);
 	readonly deps: ScanDeps;

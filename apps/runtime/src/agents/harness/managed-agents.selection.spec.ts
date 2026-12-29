@@ -5,8 +5,8 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { firstValueFrom } from "rxjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { nextOutcome } from "../../../test/support/agent-outcomes.js";
 import { Logger } from "../../host/logger/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { SettingsService } from "../../host/settings/settings.service.js";
@@ -111,7 +111,7 @@ async function setup(initial?: object) {
 	const install = () => {
 		service.start("codex", "1.2.3");
 		return () => {
-			const outcome = firstValueFrom(service.outcomes);
+			const outcome = nextOutcome(service);
 			finish();
 			return outcome;
 		};

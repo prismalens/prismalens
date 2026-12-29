@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { Injectable } from "@nestjs/common";
+import { EventEmitter } from "node:events";
 import { ORPCError } from "@orpc/server";
 import { needsNewerClient } from "@prismalens/agent-host";
 import type {
@@ -15,14 +15,13 @@ import {
 	HARNESS_REGISTRY,
 	type HarnessId,
 } from "@prismalens/wire/config/harness";
-import { Subject } from "rxjs";
 import * as clock from "../../host/clock.js";
 import { type ComponentId, isNewer } from "../../host/config/index.js";
-import { SettingsService } from "../../host/settings/settings.service.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { SettingsService } from "../../host/settings/settings.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { AgentInstallError } from "./agent-artifact.js";
-import { AgentChannels } from "./agent-channels.js";
-import { AgentInstallService } from "./agent-install.service.js";
+import type { AgentChannels } from "./agent-channels.js";
+import type { AgentInstallService } from "./agent-install.service.js";
 import {
 	type Half,
 	keepsWorking,
@@ -34,7 +33,7 @@ import {
 	changeAgentProgramWhenIdle,
 	isAgentProgramChanging,
 } from "./agent-use.js";
-import { HarnessService } from "./harness.service.js";
+import type { HarnessService } from "./harness.service.js";
 
 type Target = AgentUpdateRow["target"];
 type Change = Omit<AgentInstallOutcome, "occurredAt" | "result" | "reason">;
@@ -55,10 +54,8 @@ const TRIED_KEY = "agents.autoApplied";
 const RETRY_KEY = "agents.autoRetryAt";
 const HOUR = 3_600_000;
 
-@Injectable()
 export class ManagedAgentsService {
-	private readonly settled = new Subject<AgentInstallOutcome>();
-	readonly outcomes = this.settled.asObservable();
+	readonly outcomes = new EventEmitter<{ settled: [AgentInstallOutcome] }>();
 	private readonly offered = new Map<HarnessId, string>();
 	private readonly attempts = new Map<HarnessId, Attempt>();
 	/** Releases whose check found a protocol this PrismaLens doesn't speak. */
@@ -622,6 +619,6 @@ export class ManagedAgentsService {
 		};
 		await this.settle(attempt, result).catch(() => {});
 		attempt.saved = true;
-		this.settled.next(attempt.outcome);
+		this.outcomes.emit("settled", attempt.outcome);
 	}
 }

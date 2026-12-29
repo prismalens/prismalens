@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	Inject,
-	Injectable,
-	type OnModuleDestroy,
-	type OnModuleInit,
-	Optional,
-} from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import {
 	type CanonicalEvent,
@@ -37,30 +30,30 @@ import {
 	subscriptionSummary,
 } from "@prismalens/wire";
 import { sanitizeUntrustedLine } from "../../agents/engine/index.js";
-import { InboxService } from "../../automation/wakes/inbox.service.js";
+import type { InboxService } from "../../automation/wakes/inbox.service.js";
 import {
 	BOOT_ID,
-	SessionLifecycleService,
+	type SessionLifecycleService,
 } from "../../automation/wakes/session-lifecycle.service.js";
-import { WakesService } from "../../automation/wakes/wakes.service.js";
+import type { WakesService } from "../../automation/wakes/wakes.service.js";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import type { Prisma, PrSubscription } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import type { EtagCache } from "../code-hosts/common.js";
 import { HostReadError } from "../code-hosts/common.js";
-import { DispatchService } from "../dispatch/dispatch.service.js";
-import { EVENT_BUS, type EventBus } from "../dispatch/event-bus.js";
+import type { DispatchService } from "../dispatch/dispatch.service.js";
+import type { EventBus } from "../dispatch/event-bus.js";
 import { parsePrUrl } from "../pr-url.js";
 import {
 	hostDown,
 	inRepoOf,
-	PullRequestsService,
+	type PullRequestsService,
 	pullRequestView,
 	type ThreadBranch,
 } from "../pull-requests.service.js";
-import { ThreadRunsService } from "../runs/thread-runs.service.js";
+import type { ThreadRunsService } from "../runs/thread-runs.service.js";
 import { isSettled } from "../settled.js";
 import { readThreadContextSettings } from "../thread-context-settings.js";
 import { recordWatchEvent } from "../watch-events.js";
@@ -210,8 +203,7 @@ const parseJson = (raw: string | null): unknown => {
  * deliveries, bundled into one `pr_status` wake, and recorded delivered only on the
  * engine's receipt. Resends keep their ids; parked deliveries wait for a person.
  */
-@Injectable()
-export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
+export class PrSubscriptionsService {
 	private readonly logger = new Logger({ context: "PrSubscriptions" });
 	private timer: ReturnType<typeof setInterval> | undefined;
 	private ticking = false;
@@ -226,8 +218,8 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		private readonly sessions: SessionLifecycleService,
 		private readonly dispatch: DispatchService,
 		private readonly threadRuns: ThreadRunsService,
-		@Inject(EVENT_BUS) private readonly bus: EventBus,
-		@Optional() private readonly inbox?: InboxService,
+		private readonly bus: EventBus,
+		private readonly inbox?: InboxService,
 	) {}
 
 	onModuleInit(): void {
