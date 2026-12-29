@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, ServiceUnavailableException } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import { Public } from "../../host/access/public.decorator.js";
 import * as clock from "../../host/clock.js";
 import {
 	type TelemetryChoiceState,
 	TelemetryService,
 } from "../../host/telemetry/telemetry.service.js";
+import { HttpError } from "../../shared/utils/http-error.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { Plain } from "../http/route.js";
@@ -57,7 +58,7 @@ export class HealthController {
 			await this.prisma
 				.$queryRaw`SELECT count(*) AS n FROM "_prisma_migrations"`;
 		} catch {
-			throw new ServiceUnavailableException({ ready: false });
+			throw new HttpError(503, { ready: false });
 		}
 		return { ready: true };
 	}

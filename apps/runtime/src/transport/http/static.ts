@@ -4,8 +4,8 @@
 import { stat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { NotFoundException } from "@nestjs/common";
 import express, { type Express } from "express";
+import { HttpError } from "../../shared/utils/http-error.js";
 
 /** The paths the server answers itself, never with the page. */
 const NOT_THE_PAGE = /^\/(?:api(?:\/.*)?|orpc\/.*|health\/?)$/i;
@@ -46,8 +46,7 @@ export async function serveWebPage(app: Express): Promise<void> {
 		res.sendFile("index.html", { root }, (error) => {
 			if (!error) return;
 			if (res.headersSent) res.destroy();
-			else
-				next(new NotFoundException(`Cannot ${req.method} ${req.originalUrl}`));
+			else next(new HttpError(404, `Cannot ${req.method} ${req.originalUrl}`));
 		});
 	});
 }
