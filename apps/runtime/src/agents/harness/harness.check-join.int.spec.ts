@@ -16,9 +16,7 @@ import { HarnessService } from "./harness.service.js";
 vi.setConfig({ testTimeout: 60_000 });
 
 const prisma = new PrismaService();
-const credentials = new CredentialsService({
-	get: (key: string) => (key === "PRISMALENS_ENCRYPTION_KEY" ? "ab".repeat(32) : undefined),
-} as ConstructorParameters<typeof CredentialsService>[0]);
+const credentials = new CredentialsService("ab".repeat(32));
 const service = new HarnessService(prisma, undefined, undefined, credentials);
 
 beforeAll(async () => {

@@ -374,7 +374,6 @@
 				"!apps/runtime/src/threads/dispatch/harness-receipt.ts",
 				"!apps/runtime/src/threads/dispatch/thread-run.ts",
 				"!apps/runtime/src/threads/dispatch/secret-files.ts",
-				"!apps/runtime/src/bootstrap/main.ts",
 				"!apps/runtime/src/host/browser/browser-engine.ts",
 				"!apps/runtime/src/host/browser/browser-host.service.ts",
 				"!apps/runtime/src/threads/composer/drafts.service.ts",

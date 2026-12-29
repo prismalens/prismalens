@@ -4,7 +4,7 @@
 import { resultValue } from "../../integrations/harness/index.js";
 import { describe, expect, it, vi } from "vitest";
 import { GatewayService } from "./gateway.service.js";
-import { THREAD_WATCHES, type WatchesData } from "./tools/watches.js";
+import type { WatchesData } from "./tools/watches.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // 3x the slowest, at least 5 s (#1154)
 
@@ -40,14 +40,13 @@ async function body(res: Response): Promise<RpcBody> {
 
 function gateway(watches: Partial<WatchesData>) {
 	const http = { server: { address: () => ({ address: "::", family: "IPv6", port: 3001 }) } };
-	const moduleRef = { get: (token: unknown) => (token === THREAD_WATCHES ? watches : null) };
 	const prisma = {
 		threadMessage: { count: async () => 0 },
 		connection: { findMany: async () => [] },
 		setting: { findUnique: async () => null },
 		thread: { count: async () => 0, findUnique: async () => null },
 	};
-	return new GatewayService(prisma as never, http as never, moduleRef as never);
+	return new GatewayService(prisma as never, http as never, { watches: () => watches as WatchesData });
 }
 const names = async (g: GatewayService, token?: string) =>
 	((await body(await g.serve(RUN, rpc("tools/list", {}, token)))).result.tools as { name: string }[]).map((t) => t.name);

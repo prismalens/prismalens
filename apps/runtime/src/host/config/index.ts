@@ -265,6 +265,7 @@ export {
 	readWorkspaceLockState,
 	releaseWorkspaceLock,
 	requestStop,
+	STOP_DEADLINE_MS,
 	WORKSPACE_LOCK_FILE,
 	WorkspaceLockedError,
 	type WorkspaceLockOwner,

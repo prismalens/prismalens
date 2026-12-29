@@ -5,11 +5,10 @@ import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { createServer as createTlsServer } from "node:https";
 import type { Socket } from "node:net";
-import { Global, Module } from "@nestjs/common";
 import { getConfig } from "../../host/config/index.js";
 
 /** `main.ts` refuses a half-configured TLS before anything is built. */
-async function newServer(): Promise<Server> {
+export async function newServer(): Promise<Server> {
 	const {
 		PRISMALENS_PROTOCOL,
 		PRISMALENS_SSL_KEY: key,
@@ -21,9 +20,6 @@ async function newServer(): Promise<Server> {
 		cert: await readFile(cert),
 	});
 }
-
-/** The handler ahead of every route. Its module provides it, so the HTTP layer imports no feature. */
-export const FIRST_PAGE = Symbol("FIRST_PAGE");
 
 /** The process's one HTTP server. It exists before it listens, so boot work can await its address. */
 export class HttpServerHost {
@@ -44,15 +40,3 @@ export class HttpServerHost {
 		return closed;
 	}
 }
-
-@Global()
-@Module({
-	providers: [
-		{
-			provide: HttpServerHost,
-			useFactory: async () => new HttpServerHost(await newServer()),
-		},
-	],
-	exports: [HttpServerHost],
-})
-export class HttpServerModule {}

@@ -72,10 +72,7 @@ beforeAll(async () => {
 	await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 	prisma = new PrismaService();
 	await prisma.$connect();
-	credentials = new CredentialsService({
-		get: (key: string) =>
-			key === "PRISMALENS_ENCRYPTION_KEY" ? "ab".repeat(32) : undefined,
-	} as unknown as ConstructorParameters<typeof CredentialsService>[0]);
+	credentials = new CredentialsService("ab".repeat(32));
 	const harness = {
 		configurationFor: async () => ({ env: { HOME: home, USERPROFILE: home } }),
 		installedIds: async () => installed,

@@ -2,14 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 import "./home-creator.js";
-import * as fs from "node:fs";
+import { access, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { NestFactory } from "@nestjs/core";
 import { LIVE_CURSOR_HEADER } from "@prismalens/wire";
 import compression from "compression";
 import cors from "cors";
 import type { Express, NextFunction, Request, Response } from "express";
-import { InstanceIdentity } from "../host/access/instance-identity.js";
 import {
 	buildPairingUrl,
 	createPairingLink,
@@ -17,6 +15,7 @@ import {
 	prismaPairingStore,
 	STARTUP_LINK_LABEL,
 } from "../host/auth/index.js";
+import * as clock from "../host/clock.js";
 import {
 	acquireWorkspaceLock,
 	armForcedExitOnSecondSignal,
@@ -24,22 +23,22 @@ import {
 	ensureAppDataDir,
 	getConfig,
 	LAUNCHER_STOP_MESSAGE,
+	releaseWorkspaceLock,
 	requestStop,
 	resolvePort,
+	restartExitCode,
+	STOP_DEADLINE_MS,
 	serviceOwnsWorkspace,
 	updateOwner,
 	WorkspaceLockedError,
 } from "../host/config/index.js";
 import { Logger } from "../host/logger/index.js";
-import { LoggerService } from "../host/logger/integrations/nestjs/index.js";
-import { RunWorkspacesService } from "../projects/run-workspaces/run-workspaces.service.js";
 import { API_GLOBAL_PREFIX } from "../shared/constants/routes.js";
 import { isEaddrinuseError } from "../shared/utils/listen-error.js";
 import { resolveServiceVersion } from "../shared/utils/service-version.js";
 import { MigrationError, runMigrations } from "../store/migrator/index.js";
-import { PrismaService } from "../store/prisma/prisma.service.js";
+import { signalProcess } from "../threads/dispatch/process-signals.js";
 import { serveHttp } from "../transport/http/app.js";
-import { HttpServerHost } from "../transport/http/server-host.js";
 import { liveChanges } from "../transport/live/live-changes.js";
 import { createCrossSiteMiddleware } from "../transport/middlewares/cross-site.middleware.js";
 import { createHelmetMiddleware } from "../transport/middlewares/helmet.middleware.js";
@@ -50,9 +49,7 @@ import {
 	resolveAllowedHostnames,
 } from "../transport/middlewares/host-allowlist.middleware.js";
 import { createSlowDiagnostics } from "../transport/middlewares/slow-request.middleware.js";
-import { TerminalService } from "../transport/terminal/terminal.service.js";
-import { AppModule } from "./app.module.js";
-import { holdStop } from "./hold-stop.js";
+import { failureLines, type Runtime, startRuntime } from "./services.js";
 
 // Set service info for all loggers
 Logger.setServiceInfo({
@@ -62,37 +59,96 @@ Logger.setServiceInfo({
 });
 
 /**
- * A launcher's stop request (#819, #717) takes a signal's path once Nest's hooks are
- * armed, at most once and never as a forcing second signal; before that, exit, and
+ * A launcher's stop request (#819, #717) takes a signal's path once those are listened
+ * for, at most once and never as a forcing second signal; before that, exit, and
  * the lock's `exit` listener releases it.
  */
-let shutdownHooksArmed = false;
+let stopSignalsArmed = false;
 process.on("message", (message) => {
 	if (message !== LAUNCHER_STOP_MESSAGE) return;
-	if (shutdownHooksArmed) requestStop("SIGTERM");
+	if (stopSignalsArmed) requestStop("SIGTERM");
 	else process.exit(143);
 });
 
-async function exitWithError(
-	logger: Logger,
-	...messages: string[]
-): Promise<never> {
+// Named one by one: a process should not catch every signal, SIGSEGV for one.
+// SIGBREAK is Windows' Ctrl-Break; Windows never delivers SIGTERM.
+const STOP_SIGNALS: readonly NodeJS.Signals[] = [
+	"SIGTERM",
+	"SIGINT",
+	...(process.platform === "win32" ? (["SIGBREAK"] as const) : []),
+];
+
+const logger = new Logger({ context: "Bootstrap" });
+/** What the start has built. A stop that comes earlier waits for it. */
+let runtime: Runtime | undefined;
+/** The stop under way, and what tells a start that is still running. */
+let stopSignal: NodeJS.Signals | undefined;
+const stopping = new AbortController();
+let ending: Promise<never> | undefined;
+
+function onStopSignal(signal: NodeJS.Signals): void {
+	if (stopSignal) return;
+	stopSignal = signal;
+	stopping.abort();
+	if (runtime) void end(signal);
+}
+
+/** Ends the process for the stop that came. Nothing after a call to it runs. */
+function end(signal: NodeJS.Signals): Promise<never> {
+	ending ??= shutDown(signal);
+	return ending;
+}
+
+/**
+ * The lock comes off last, or a second `pl up` could open the database while this process still
+ * writes to it (#605 edge 5). Then the signal comes again with nobody listening, which gives the
+ * conventional 128+n code; Node runs no `exit` listener for that.
+ */
+async function shutDown(signal: NodeJS.Signals): Promise<never> {
+	let failed = false;
+	await runtime?.close().catch((error: unknown) => {
+		failed = true;
+		for (const line of failureLines(error)) logger.error(line);
+	});
+	if (releaseWorkspaceLock())
+		logger.info(`Workspace lock released on ${signal}`);
+	await Logger.flush();
+	// Otherwise the signal below would count as a second one, which forces an exit.
+	disarmForcedExit();
+	const code = restartExitCode() ?? (failed ? 1 : null);
+	if (code !== null) process.exit(code);
+	for (const each of STOP_SIGNALS) process.off(each, onStopSignal);
+	signalProcess(process.pid, signal);
+	return new Promise<never>(() => {});
+}
+
+/** Ends a start that can't go on. What it built is closed first, so the next start finds a clean stop. */
+async function exitWithError(...messages: string[]): Promise<never> {
 	// The flush may not hold the event loop open, so a drained loop must still exit 1.
 	process.exitCode = 1;
 	for (const message of messages) logger.error(message);
+	clock.setTimeout(() => process.exit(1), STOP_DEADLINE_MS).unref();
+	await runtime?.close().catch((error: unknown) => {
+		for (const line of failureLines(error)) logger.warn(line);
+	});
 	await Logger.flush();
 	process.exit(1);
 }
+
+const exists = (path: string) =>
+	access(path).then(
+		() => true,
+		() => false,
+	);
 
 function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
-async function bootstrap() {
+async function bootstrap(): Promise<Runtime> {
 	/**
 	 * PRE-BOOTSTRAP VALIDATION (Fail Fast)
-	 * This runs BEFORE NestJS even starts. If a critical variable is missing,
-	 * the process crashes here without wasting memory on the Nest container.
+	 * If a critical variable is missing, the process ends here, before anything is built.
 	 */
 	try {
 		getConfig();
@@ -101,8 +157,6 @@ async function bootstrap() {
 		console.error(error.message);
 		process.exit(1);
 	}
-
-	const logger = new Logger({ context: "Bootstrap" });
 
 	// One workspace, one process (#605 edge 5): before migrations touch the
 	// database. The port goes into the lock so a launcher that finds the
@@ -120,7 +174,6 @@ async function bootstrap() {
 	} catch (error) {
 		if (!(error instanceof WorkspaceLockedError)) throw error;
 		await exitWithError(
-			logger,
 			serviceOwnsWorkspace(ensureAppDataDir()) &&
 				process.env.PRISMALENS_SERVICE !== "1"
 				? `${error.message} A background service runs on this workspace: see \`pl service status\`.`
@@ -148,13 +201,11 @@ async function bootstrap() {
 	} catch (error) {
 		if (error instanceof MigrationError) {
 			await exitWithError(
-				logger,
 				`Database migration refused [${error.code}]`,
 				error.message,
 			);
 		}
 		await exitWithError(
-			logger,
 			`Database migration failed: ${error instanceof Error ? error.message : String(error)}`,
 		);
 	}
@@ -169,12 +220,10 @@ async function bootstrap() {
 
 		if (!keyPath || !certPath) {
 			await exitWithError(
-				logger,
 				"PRISMALENS_PROTOCOL is https but PRISMALENS_SSL_KEY or PRISMALENS_SSL_CERT is missing.",
 			);
-		} else if (!fs.existsSync(keyPath) || !fs.existsSync(certPath)) {
+		} else if (!(await exists(keyPath)) || !(await exists(certPath))) {
 			await exitWithError(
-				logger,
 				`SSL Key or Cert file not found. Key: ${keyPath}, Cert: ${certPath}`,
 			);
 		}
@@ -186,7 +235,7 @@ async function bootstrap() {
 		process.env.PRISMALENS_LAN === "1",
 	);
 	if (refusal) {
-		await exitWithError(logger, refusal);
+		await exitWithError(refusal);
 	}
 
 	const {
@@ -198,7 +247,6 @@ async function bootstrap() {
 	// vulnerability, not a configuration.
 	if (corsOrigins?.trim() === "*") {
 		await exitWithError(
-			logger,
 			'PRISMALENS_CORS_ORIGIN="*" is not allowed with credentials. ' +
 				'Use specific origins like "https://example.com,https://app.example.com"',
 		);
@@ -221,58 +269,22 @@ async function bootstrap() {
 		);
 	}
 
-	/**
-	 * An ordinary stop releases the workspace lock (#605 edge 5).
-	 *
-	 * Node does not run `exit` listeners for a signal-terminated process, so
-	 * before this every Ctrl-C and every `systemctl stop` left the lock file
-	 * behind and the next boot had to reclaim it as stale. Nest's own shutdown
-	 * hooks are the path: they run `onApplicationShutdown` — where
-	 * `WorkspaceLockShutdownService` releases the lock, last, after the app has
-	 * closed — and then re-raise the signal with no listener attached, so the
-	 * process exits with the conventional 128+n code rather than 0.
-	 *
-	 * The signal list is explicit. Nest's default is all eleven of its
-	 * `ShutdownSignal` values, which includes `SIGILL`, `SIGBUS`, `SIGFPE` and
-	 * `SIGSEGV` — signals a process should not be catching. `SIGBREAK` is
-	 * Windows' Ctrl-Break; `SIGTERM` is never delivered there but registering
-	 * for it is harmless, so there is no platform branch beyond that.
-	 */
-	const stopSignals: NodeJS.Signals[] = [
-		"SIGTERM",
-		"SIGINT",
-		...(process.platform === "win32" ? (["SIGBREAK"] as const) : []),
-	];
-	// Creating the context also runs every start hook, before Nest can listen for a signal.
-	const releaseStop = holdStop(stopSignals);
+	for (const signal of STOP_SIGNALS) process.on(signal, onStopSignal);
 	// A second signal while the first is still being handled exits immediately,
-	// so a shutdown that hangs cannot trap someone at the terminal. Disarmed by
-	// the shutdown hook just before Nest re-raises.
-	armForcedExitOnSecondSignal(stopSignals);
-	shutdownHooksArmed = true;
+	// so a shutdown that hangs cannot trap someone at the terminal.
+	armForcedExitOnSecondSignal(STOP_SIGNALS);
+	stopSignalsArmed = true;
 
-	const nestStart = performance.now();
-	// Nest builds the services; `serveHttp` answers requests.
-	const app = await NestFactory.createApplicationContext(AppModule, {
-		// Set at creation so a provider that fails to construct reaches the log file;
-		// abortOnError off lets that record flush before the exit.
-		logger: new LoggerService(),
-		abortOnError: false,
-	}).catch((error: unknown) =>
-		exitWithError(logger, `Startup failed: ${errorMessage(error)}`),
-	);
-	app.enableShutdownHooks(stopSignals);
-	const held = releaseStop();
-	if (held) {
-		// Given again to Nest's own listeners, not as the second signal that forces an exit.
-		disarmForcedExit();
-		armForcedExitOnSecondSignal(stopSignals);
-		requestStop(held);
-		// Nest ends the process; nothing after this may start.
-		await new Promise(() => {});
+	const servicesStart = performance.now();
+	try {
+		runtime = await startRuntime(stopping.signal);
+	} catch (error) {
+		if (stopSignal) return end(stopSignal);
+		throw error;
 	}
+	if (stopSignal) return end(stopSignal);
+	const { services } = runtime;
 
-	const instance = app.get(InstanceIdentity);
 	const before = (app: Express) => {
 		// First, so the allowlist's own 403s carry the security headers too.
 		app.use(createHelmetMiddleware({ https }));
@@ -299,7 +311,7 @@ async function bootstrap() {
 
 		app.use(
 			createCrossSiteMiddleware({
-				cookieName: () => instance.deviceCookie,
+				cookieName: () => services.instanceIdentity.deviceCookie,
 			}),
 		);
 
@@ -359,8 +371,9 @@ async function bootstrap() {
 		);
 	}
 
-	await serveHttp(app, before);
-	const { server } = app.get(HttpServerHost);
+	await serveHttp(services, before);
+	if (stopSignal) return end(stopSignal);
+	const { server } = services.http;
 
 	// Catch EADDRINUSE to print a clear error and exit 1 without stack trace (#237).
 	try {
@@ -374,7 +387,6 @@ async function bootstrap() {
 	} catch (error: unknown) {
 		if (isEaddrinuseError(error)) {
 			await exitWithError(
-				logger,
 				`Port ${port} on ${host} is already in use. Specify a different port with --port or PRISMALENS_PORT.`,
 			);
 		}
@@ -384,19 +396,21 @@ async function bootstrap() {
 	const control = process.env.PRISMALENS_DESKTOP_SMOKE_CONTROL;
 	if (control && process.env.PRISMALENS_RUN_MODE === "electron") {
 		const [worker] = performance.getEntriesByName("dispatch-started");
-		fs.writeFileSync(
+		await writeFile(
 			join(control, `boot-${process.pid}.json`),
 			JSON.stringify({
 				pid: process.pid,
 				migrationMs,
-				nestMs: performance.now() - nestStart,
+				nestMs: performance.now() - servicesStart,
 				workerReadyAt: worker && performance.timeOrigin + worker.startTime,
 			}),
 		);
 	}
 
+	if (stopSignal) return end(stopSignal);
+
 	// The terminal's socket is an HTTP upgrade, which Express never sees (#931).
-	app.get(TerminalService).attach(server);
+	services.terminal.attach(server);
 
 	const protocolDisplay = https ? "https" : "http";
 	const urlHost = host.includes(":") ? `[${host}]` : host;
@@ -411,19 +425,28 @@ async function bootstrap() {
 		process.stderr.write(`INFO: ${readyMessage}\n`);
 	}
 	// Not awaited: it asks git about each unused copy, and `pl up` waits for this function. It never rejects.
-	void app.get(RunWorkspacesService).retainFiles();
+	void services.runWorkspaces.retainFiles();
 
 	if (process.env.NODE_ENV !== "production") {
 		const frontendPort = process.env.PRISMALENS_FRONTEND_PORT ?? "3000";
-		const link = await createPairingLink(
-			prismaPairingStore(app.get(PrismaService)),
-			{ label: STARTUP_LINK_LABEL, scopes: OPERATOR_SCOPES },
-		);
+		const link = await createPairingLink(prismaPairingStore(services.prisma), {
+			label: STARTUP_LINK_LABEL,
+			scopes: OPERATOR_SCOPES,
+		});
 		logger.info(
 			`Open this machine's session: ${buildPairingUrl(`http://localhost:${frontendPort}`, link.token)}`,
 		);
 	}
+	return runtime;
 }
 
-/** Settles once the API listens; `pl up` waits on it before probing readiness. */
-export const startup = bootstrap();
+/**
+ * Settles once the API listens, with what it runs; `pl up` waits on it before probing
+ * readiness. A start that fails or is stopped never settles it: the process ends.
+ */
+export const startup = bootstrap().catch((error: unknown) =>
+	// A stop takes the database away from what the start still does: that is no failure.
+	stopSignal
+		? end(stopSignal)
+		: exitWithError(`Startup failed: ${errorMessage(error)}`),
+);

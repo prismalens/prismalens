@@ -8,7 +8,6 @@
 import { ACCESS_SCOPE, createPairingLink, OPERATE_SCOPE, prismaPairingStore, READ_SCOPE } from "../../src/host/auth/index.js";
 import { previews } from "@prismalens/wire/config/previews";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { HandlerRoute } from "../../src/host/access/route-access.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -73,7 +72,7 @@ beforeAll(async () => {
 	await pl.boot();
 	access = await import("../../src/host/access/route-access.js");
 	const { httpRoutes } = await import("../../src/transport/http/app.js");
-	routes = await httpRoutes((pl as unknown as { app: Parameters<typeof httpRoutes>[0] }).app);
+	routes = await httpRoutes(pl.running().controllers);
 }, 60_000);
 
 afterAll(async () => {

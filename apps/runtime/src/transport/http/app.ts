@@ -5,19 +5,17 @@
  * The Express app, built in one place: what runs before every request, then each controller's
  * routes behind its access check and rate limit, then the web page.
  */
-import type { INestApplicationContext } from "@nestjs/common";
-import { ModulesContainer } from "@nestjs/core";
 import { ThrottlerStorageService } from "@nestjs/throttler";
 import { type AnyProcedure, isProcedure, unlazy } from "@orpc/server";
 import type { RouteMeta } from "@prismalens/wire";
 import express, { type Express, type RequestHandler } from "express";
-import { AuthGuard } from "../../host/access/auth.guard.js";
+import type { AuthGuard } from "../../host/access/auth.guard.js";
 import { type HandlerRoute, routeOf } from "../../host/access/route-access.js";
 import { API_GLOBAL_PREFIX } from "../../shared/constants/routes.js";
 import { answerError, noRoute } from "./errors.js";
 import { serveProcedure, toExpressPath } from "./procedure.js";
 import { sourceOf, type ThrottleRule, throttleOf } from "./route.js";
-import { FIRST_PAGE, HttpServerHost } from "./server-host.js";
+import type { HttpServerHost } from "./server-host.js";
 import { serveWebPage } from "./static.js";
 import { createThrottle } from "./throttle.js";
 
@@ -126,38 +124,39 @@ function refuseDuplicates(routes: HttpRoute[]): void {
 		throw new Error(["Conflicting HTTP routes detected:", ...found].join("\n"));
 }
 
-/** Every route of the services `context` built, in the order Express must try them. */
+/** Every route of `controllers`, in the order Express must try them. */
 export async function httpRoutes(
-	context: INestApplicationContext,
+	controllers: readonly object[],
 ): Promise<HttpRoute[]> {
-	const modules = context.get(ModulesContainer, { strict: false });
-	const controllers = new Set(
-		[...modules.values()].flatMap((m) =>
-			[...m.controllers.values()].map((c) => c.instance as object),
-		),
-	);
-	const routes = (await Promise.all([...controllers].map(routesOf))).flat();
+	const routes = (await Promise.all(controllers.map(routesOf))).flat();
 	routes.sort((a, b) => rank(a.path).localeCompare(rank(b.path)));
 	refuseDuplicates(routes);
 	return routes;
 }
 
+interface Served {
+	controllers: readonly object[];
+	guard: AuthGuard;
+	/** Its page is the handler ahead of every route. */
+	outsideApps: { page: RequestHandler };
+	http: HttpServerHost;
+}
+
 /**
- * Builds the app over `context` and puts it on its server. `before` adds what runs ahead of every
+ * Builds the app over the services and puts it on their server. `before` adds what runs ahead of every
  * route.
  */
 export async function serveHttp(
-	context: INestApplicationContext,
+	{ controllers, guard, outsideApps, http }: Served,
 	before: (app: Express) => void = () => {},
 ): Promise<Express> {
 	const app = express();
 	before(app);
 	// Not a route: a route's own 404 would tell a build with outside apps off from an unknown path.
-	app.use(context.get<RequestHandler>(FIRST_PAGE, { strict: false }));
-	const guard = context.get(AuthGuard, { strict: false });
+	app.use(outsideApps.page);
 	const limits = new ThrottlerStorageService();
 	const throttle = createThrottle(limits);
-	for (const route of await httpRoutes(context)) {
+	for (const route of await httpRoutes(controllers)) {
 		const admit: RequestHandler = async (req, _res, next) => {
 			await guard.admit(route, req);
 			next();
@@ -182,8 +181,7 @@ export async function serveHttp(
 	app.all("/health", noRoute);
 	app.use(answerError);
 
-	const host = context.get(HttpServerHost, { strict: false });
-	host.server.on("request", app);
-	host.server.once("close", () => limits.onApplicationShutdown());
+	http.server.on("request", app);
+	http.server.once("close", () => limits.onApplicationShutdown());
 	return app;
 }

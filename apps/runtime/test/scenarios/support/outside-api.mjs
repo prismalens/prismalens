@@ -5,38 +5,27 @@
  * The built API as its own process, apps' starts and sends asked for over IPC: no port serves them yet.
  * usage: fork(this, { env: { PRISMALENS_HOME, PRISMALENS_PORT } }), after `tsc -p tsconfig.build.json`.
  */
-import { NestFactory } from "@nestjs/core";
-
 const built = (path) =>
 	import(new URL(`../../../dist/src/${path}`, import.meta.url).href);
 
-const { OutsideAdmission } = await built(
-	"transport/tool-clients/outside-admission.service.js",
-);
-const { AdmissionService } = await built(
-	"bootstrap/lifecycle/admission.service.js",
-);
-
-let app;
-const create = NestFactory.createApplicationContext.bind(NestFactory);
-NestFactory.createApplicationContext = async (...args) => {
-	app = await create(...args);
-	return app;
-};
+const running = built("bootstrap/main.js").then(async ({ startup }) => {
+	const { services } = await startup;
+	return services;
+});
 
 const ops = {
-	drain: () => app.get(AdmissionService).drain(),
-	start: (...args) => app.get(OutsideAdmission).start(...args),
-	send: (...args) => app.get(OutsideAdmission).send(...args),
+	drain: (app) => app.admission.drain(),
+	start: (app, ...args) => app.outsideAdmission.start(...args),
+	send: (app, ...args) => app.outsideAdmission.send(...args),
 };
 process.on("message", async (message) => {
 	if (!message?.op) return;
 	const { n, op, args } = message;
 	try {
-		process.send({ n, value: await ops[op](...args) });
+		process.send({ n, value: await ops[op](await running, ...args) });
 	} catch (error) {
 		process.send({ n, error: String(error?.stack ?? error) });
 	}
 });
 
-await built("bootstrap/main.js");
+await running;

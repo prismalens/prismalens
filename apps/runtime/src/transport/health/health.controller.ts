@@ -2,10 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable, ServiceUnavailableException } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
 import { Public } from "../../host/access/public.decorator.js";
 import * as clock from "../../host/clock.js";
-import { EnvironmentVariables } from "../../host/config/index.js";
 import {
 	type TelemetryChoiceState,
 	TelemetryService,
@@ -32,7 +30,6 @@ interface HealthResponse {
 @Injectable()
 export class HealthController {
 	constructor(
-		readonly _configService: ConfigService<EnvironmentVariables>,
 		private readonly telemetry: TelemetryService,
 		private readonly prisma: PrismaService,
 	) {}

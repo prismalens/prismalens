@@ -5,21 +5,19 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { BadRequestException } from "@nestjs/common";
-import { Test } from "@nestjs/testing";
 import { GitSpawnError } from "../../agents/harness/git-spawn.js";
 import {
 	NoHeadError,
 	PlainFolderError,
-	RepoSourceService,
+	type RepoSourceService,
 	remoteFailure,
 } from "../../agents/harness/repo-source.service.js";
 import { Logger } from "../../host/logger/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { GitCredentialService } from "../../integrations/api/git-credential.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { GitCredentialService } from "../../integrations/api/git-credential.service.js";
 import type { Repository as PrismaRepository } from "../../store/index.js";
 import { RepositoriesService } from "./repositories.service.js";
 import { serializeRepository } from "./serialize-repository.js";
-import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
 import { telemetryStub } from "../../../test/factories/index.js";
 
 describe("RepositoriesService.addSource", () => {
@@ -76,17 +74,12 @@ describe("RepositoriesService.addSource", () => {
 			}),
 		);
 
-		const moduleRef = await Test.createTestingModule({
-			providers: [
-				RepositoriesService,
-				{ provide: PrismaService, useValue: mockPrisma },
-				{ provide: RepoSourceService, useValue: mockRepoSource },
-				{ provide: GitCredentialService, useValue: mockGitCredentials },
-				{ provide: TelemetryService, useValue: telemetryStub() },
-			],
-		}).compile();
-
-		service = moduleRef.get(RepositoriesService);
+		service = new RepositoriesService(
+			mockPrisma as unknown as PrismaService,
+			mockRepoSource as unknown as RepoSourceService,
+			mockGitCredentials as unknown as GitCredentialService,
+			telemetryStub(),
+		);
 	});
 
 	it("saves the repository with syncError set, not a thrown request, when git fails", async () => {

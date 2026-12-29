@@ -3,7 +3,6 @@
 
 import { createServer, request as httpRequest, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import type { ConfigService } from "@nestjs/config";
 import express from "express";
 import { describe, expect, it, vi } from "vitest";
 import { deviceCookieHeader } from "./device-cookie.js";
@@ -11,10 +10,8 @@ import { InstanceIdentity } from "./instance-identity.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 64 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
-function fakeConfig(values: Record<string, string | undefined> = {}): ConfigService {
-	return {
-		get: (key: string) => values[key],
-	} as unknown as ConfigService;
+function fakeConfig(publicUrl?: string): ConstructorParameters<typeof InstanceIdentity>[0] {
+	return () => ({ PRISMALENS_PUBLIC_URL: publicUrl, PRISMALENS_PROTOCOL: "http" });
 }
 
 function send(
@@ -65,7 +62,7 @@ describe("InstanceIdentity.secureFor", () => {
 			expect(forwarded.cookie).toContain("Secure");
 
 			currentIdentity = new InstanceIdentity(
-				fakeConfig({ PRISMALENS_PUBLIC_URL: "https://pl.example.com" }),
+				fakeConfig("https://pl.example.com"),
 			);
 			const publicUrlReq = await send(port);
 			expect(publicUrlReq.status).toBe(200);

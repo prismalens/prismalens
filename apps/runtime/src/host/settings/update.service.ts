@@ -157,7 +157,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 	fetchImpl: typeof fetch = fetch;
 	now: () => number = clock.now;
 	spawnImpl: typeof spawn = spawn;
-	/** Starts Nest's ordinary shutdown; the lock hook then exits with the restart code. */
+	/** Starts the ordinary shutdown, which then exits with the restart code. */
 	shutdown: () => void = () => {
 		clock.setTimeout(() => process.emit("SIGTERM", "SIGTERM"), 500).unref();
 	};
@@ -169,7 +169,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly about: AboutService,
-		@Optional() private readonly admission?: AdmissionService,
+		private readonly admission: AdmissionService,
 		@Optional() private readonly agents?: AgentInstallService,
 		@Optional()
 		@Inject(MANAGED_AGENTS)
@@ -224,7 +224,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 	 * the desktop stops the backend right after asking.
 	 */
 	async quitCheck(): Promise<QuitCheck> {
-		this.admission?.drain();
+		this.admission.drain();
 		return { decision: (await this.live()) ? "busy" : "idle" };
 	}
 
@@ -234,7 +234,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	private async liveTurns(): Promise<number> {
-		const held = this.admission?.running() ?? 0;
+		const held = this.admission.running();
 		const running = await this.prisma.thread.count({
 			where: { status: "running" },
 		});
@@ -316,7 +316,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		const channel = installChannel(this.env);
 		const base = {
 			...this.status,
-			draining: this.admission?.draining ?? false,
+			draining: this.admission.draining,
 			upgradeCommand: upgradeCommand(
 				channel,
 				this.platform,
@@ -435,7 +435,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 	private start(version: string, cutting = false): boolean {
 		if (this.inProgress()) return false;
 		this.cutting = cutting;
-		this.admission?.drain();
+		this.admission.drain();
 		this.status = { phase: "downloading", version };
 		void this.runInstall(version);
 		return true;
@@ -462,7 +462,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			);
 			if (back) error = `${error} (${back})`;
 		}
-		this.admission?.restore();
+		this.admission.restore();
 		this.cutting = false;
 		this.status = { phase: "failed", version, error };
 		this.logger.warn(`Update to ${version} failed: ${error}`);

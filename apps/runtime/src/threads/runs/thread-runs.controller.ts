@@ -173,7 +173,7 @@ export class ThreadRunsController {
 		return run;
 	}
 
-	/** Sends in progress, by message. Static: Nest makes this controller anew for each request. */
+	/** Sends in progress, by message. */
 	private static readonly sending = new Map<
 		string,
 		{

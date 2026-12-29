@@ -75,7 +75,7 @@ export async function bootPackagedApi(main: string): Promise<void> {
 }
 
 interface PackagedApi {
-	/** Absolute path to the compiled Nest entrypoint. */
+	/** Absolute path to the compiled API entrypoint. */
 	main: string;
 	/** Absolute path to the built SPA it serves. */
 	staticDir: string;
@@ -198,7 +198,7 @@ export default defineCommand({
 		}
 
 		// NO migration code here. The API bootstrap runs the shipped migration
-		// runner (`store/migrator`) before Nest starts, and `pl up`
+		// runner (`store/migrator`) before its services start, and `pl up`
 		// boots the API by importing it below — in THIS process, so that runner
 		// covers this path too. `pl up` migrating first would be a second,
 		// redundant pass over the same ledger (issue #335).

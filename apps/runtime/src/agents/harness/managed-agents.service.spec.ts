@@ -27,8 +27,8 @@ function setup(refresh = true) {
 	};
 	const select = vi.fn().mockResolvedValue(true);
 	const harnessService = { prepareManagedSelection: vi.fn(() => select) };
-	const modules = { get: () => ({ resetGeneration: () => 0, resetSince: () => false }) };
-	const service = new ManagedAgentsService(channels as never, installs as never, harnessService as never, modules as never);
+	const settings = { resetGeneration: () => 0, resetSince: () => false };
+	const service = new ManagedAgentsService(channels as never, installs as never, harnessService as never, {} as never, settings);
 	return { service, channels, installs, harnessService, select, deferreds };
 }
 

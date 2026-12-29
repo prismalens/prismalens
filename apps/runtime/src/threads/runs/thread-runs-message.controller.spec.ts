@@ -3,17 +3,10 @@
 
 /** POST /threads/:id/messages (#743). Mocked service + dispatch. */
 
-import { Test, type TestingModule } from "@nestjs/testing";
 import { ThrottlerStorageService } from "@nestjs/throttler";
 import { ORPCError } from "@orpc/server";
-import { DispatchService } from "../dispatch/dispatch.service.js";
 import { ThreadRunsController } from "./thread-runs.controller.js";
-import { ThreadRunsService } from "./thread-runs.service.js";
-import { AttachmentsService } from "./attachments.service.js";
-import { HarnessService } from "../../agents/harness/harness.service.js";
-import { SessionLifecycleService } from "../../automation/wakes/session-lifecycle.service.js";
-import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
-import { composerStubs, telemetryStub } from "../../../test/factories/index.js";
+import { threadRunsController } from "../../../test/factories/thread-runs-controller.factory.js";
 import { onFakeTime } from "../../../test/support/fake-time.js";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -68,20 +61,10 @@ describe("ThreadRunsController.message (#743)", () => {
 
 	beforeEach(async () => {
 		vi.clearAllMocks();
-		const module: TestingModule = await Test.createTestingModule({
-			controllers: [ThreadRunsController],
-			providers: [
-				...composerStubs(),
-				{ provide: ThreadRunsService, useValue: mockThreadRunsService },
-				{ provide: DispatchService, useValue: mockDispatchService },
-				{ provide: TelemetryService, useValue: telemetryStub() },
-				{ provide: AttachmentsService, useValue: { forJob: vi.fn(async () => []) } },
-				{ provide: HarnessService, useValue: { launchProbe: () => ({}) } },
-				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
-			],
-		})
-			.compile();
-		controller = module.get(ThreadRunsController);
+		controller = threadRunsController({
+			threadRuns: mockThreadRunsService,
+			dispatch: mockDispatchService,
+		});
 	});
 
 	type Input = { id: string; text: string; mode: "queue" | "now"; harness?: string; model?: string; draftScope?: string; draftRev?: number; compact?: boolean; fresh?: boolean; accessLevel?: string };
@@ -337,20 +320,10 @@ describe("messages on a live row (#673 w59, T15, OBJ-004)", () => {
 	let controller: ThreadRunsController;
 	beforeEach(async () => {
 		vi.clearAllMocks();
-		const module: TestingModule = await Test.createTestingModule({
-			controllers: [ThreadRunsController],
-			providers: [
-				...composerStubs(),
-				{ provide: ThreadRunsService, useValue: mockThreadRunsService },
-				{ provide: DispatchService, useValue: mockDispatchService },
-				{ provide: TelemetryService, useValue: telemetryStub() },
-				{ provide: AttachmentsService, useValue: { forJob: vi.fn(async () => []) } },
-				{ provide: HarnessService, useValue: { launchProbe: () => ({}) } },
-				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
-			],
-		})
-			.compile();
-		controller = module.get(ThreadRunsController);
+		controller = threadRunsController({
+			threadRuns: mockThreadRunsService,
+			dispatch: mockDispatchService,
+		});
 	});
 	// biome-ignore lint/suspicious/noExplicitAny: unwrap the oRPC procedure wrapper.
 	const send = (input: { id: string; text: string; mode: "queue" }): Promise<any> =>
@@ -382,20 +355,11 @@ describe("ThreadRunsController.handoff (#849)", () => {
 
 	beforeEach(async () => {
 		vi.clearAllMocks();
-		const module: TestingModule = await Test.createTestingModule({
-			controllers: [ThreadRunsController],
-			providers: [
-				...composerStubs(),
-				{ provide: ThreadRunsService, useValue: mockThreadRunsService },
-				{ provide: DispatchService, useValue: mockDispatchService },
-				{ provide: TelemetryService, useValue: telemetryStub() },
-				{ provide: AttachmentsService, useValue: { forJob: vi.fn(async () => []) } },
-				{ provide: HarnessService, useValue: {} },
-				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
-			],
-		})
-			.compile();
-		controller = module.get(ThreadRunsController);
+		controller = threadRunsController({
+			threadRuns: mockThreadRunsService,
+			dispatch: mockDispatchService,
+			harness: {},
+		});
 	});
 
 	function handoffHandler(): (a: { input: { id: string; harness?: string } }) => Promise<unknown> {

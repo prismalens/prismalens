@@ -6,15 +6,13 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type INestApplicationContext, Injectable } from "@nestjs/common";
-import { ModulesContainer } from "@nestjs/core";
 import { type HTTPMethod, os } from "@orpc/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { AuthGuard } from "../../host/access/auth.guard.js";
 import { Public } from "../../host/access/public.decorator.js";
 import { httpRoutes, serveHttp } from "./app.js";
 import { Contract, Plain } from "./route.js";
-import { FIRST_PAGE, HttpServerHost } from "./server-host.js";
+import { HttpServerHost } from "./server-host.js";
 import { uuid } from "./uuid.js";
 
 vi.setConfig({ testTimeout: 5_000 });
@@ -22,7 +20,6 @@ vi.setConfig({ testTimeout: 5_000 });
 const PAGE = "<!doctype html><title>page</title>";
 
 @Public()
-@Injectable()
 class ProbeController {
 	@Plain("GET", "/health", undefined, { root: true })
 	health() {
@@ -38,14 +35,12 @@ class ProbeController {
 async function serve(site: string, ...more: object[]) {
 	vi.stubEnv("PRISMALENS_STATIC_DIR", site);
 	const host = new HttpServerHost();
-	const controllers = new Map([new ProbeController(), ...more].map((instance, i) => [i, { instance }]));
-	const services = new Map<unknown, unknown>([
-		[ModulesContainer, new Map([["m", { controllers }]])],
-		[FIRST_PAGE, (_req: unknown, _res: unknown, next: () => void) => next()],
-		[AuthGuard, new AuthGuard({} as never)],
-		[HttpServerHost, host],
-	]);
-	await serveHttp({ get: (token: unknown) => services.get(token) } as unknown as INestApplicationContext);
+	await serveHttp({
+		controllers: [new ProbeController(), ...more],
+		guard: new AuthGuard({} as never),
+		outsideApps: { page: (_req, _res, next) => next() },
+		http: host,
+	});
 	await new Promise<void>((done) => host.server.listen(0, "127.0.0.1", done));
 	const { port } = host.server.address() as AddressInfo;
 	return { host, url: `http://127.0.0.1:${port}` };
@@ -130,9 +125,7 @@ describe("two routes that meet at startup", () => {
 		return new controller();
 	};
 	const routesFor = async (...instances: object[]) => {
-		const controllers = new Map(instances.map((instance, i) => [i, { instance }]));
-		const modules = new Map([["m", { controllers }]]);
-		const routes = await httpRoutes({ get: () => modules } as unknown as INestApplicationContext);
+		const routes = await httpRoutes(instances);
 		return routes.map((r) => `${r.name} ${r.method} ${r.path}`);
 	};
 

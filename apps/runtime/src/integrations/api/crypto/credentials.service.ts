@@ -2,24 +2,17 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
-import { EnvironmentVariables } from "../../../host/config/index.js";
+import { getConfig } from "../../../host/config/index.js";
 import { Logger } from "../../../host/logger/index.js";
 import { TokenVault } from "../../index.js";
 
-/**
- * NestJS wrapper around TokenVault for credential encryption.
- * Vault is initialized in the constructor (synchronous) so it's available
- * before any dependent service's onModuleInit hook runs.
- */
+/** Encrypts credentials with the home's key; a key it can't use fails the start. */
 @Injectable()
 export class CredentialsService {
 	private readonly logger = new Logger(CredentialsService.name);
 	private readonly vault: TokenVault;
 
-	constructor(private configService: ConfigService<EnvironmentVariables>) {
-		const keyHex = this.configService.get("PRISMALENS_ENCRYPTION_KEY");
-
+	constructor(keyHex = getConfig().PRISMALENS_ENCRYPTION_KEY) {
 		if (!keyHex) {
 			throw new Error(
 				"PRISMALENS_ENCRYPTION_KEY not available. " +
