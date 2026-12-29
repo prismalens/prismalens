@@ -82,6 +82,11 @@
 			"ref": "#1392"
 		},
 		{
+			"match": "^pino: \\[DispatchService\\] Could not release \\d+ checkout lease\\(s\\); retrying in a minute$",
+			"why": "dispatch.service.int.spec fails boot's release on purpose, to stop during the retry",
+			"ref": "#1024"
+		},
+		{
 			"match": "^pino: \\[DispatchService\\] The agent of run \\S+ is not proven gone: (no-receipt|unreadable-receipt)$",
 			"why": "the restart and recovery specs seed runs with a session and no pid receipt",
 			"ref": "#1334"
@@ -137,7 +142,7 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^pino: \\[RuntimeLifecycleService\\] (A restart handler failed: boom|Could not read the lifecycle record: SyntaxError)",
+			"match": "^pino: \\[RuntimeLifecycleService\\] (A wake handler failed: boom|Could not read the lifecycle record: SyntaxError)",
 			"why": "the spec drives this failure path on purpose",
 			"ref": "#1392"
 		},
