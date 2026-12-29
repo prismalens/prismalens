@@ -58,7 +58,7 @@ export class Replay {
 			cron: get(CronService),
 			prs: get(PrSubscriptionsService),
 		};
-		for (const loop of Object.values(this.loops)) loop.onModuleDestroy();
+		for (const loop of Object.values(this.loops)) await loop.onModuleDestroy();
 		vi.useFakeTimers({ toFake: ["Date"], now: this.start });
 	}
 
