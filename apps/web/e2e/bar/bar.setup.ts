@@ -22,6 +22,7 @@ setup("pair the bar checks' browser with the sim", async ({ browser }) => {
 	const out = execSync(
 		"pnpm --silent --filter prismalens cli pair --operator",
 		{
+			windowsHide: true,
 			encoding: "utf8",
 			cwd: resolve(import.meta.dirname, "../../../.."),
 			env: { ...process.env, ...simClientEnv(state.workspace) },

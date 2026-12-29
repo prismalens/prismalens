@@ -80,6 +80,7 @@ const fakeHost = (...args: string[]) =>
 		process.execPath,
 		[join(ROOT, "scripts/fakes/conditions/fake-code-host.mjs"), ...args],
 		{
+			windowsHide: true,
 			encoding: "utf8",
 			env: {
 				...process.env,
@@ -241,6 +242,7 @@ test.describe
 				execSync(
 					`pnpm --silent --filter prismalens fixture:pr-checks --url ${sim.url} --remote`,
 					{
+						windowsHide: true,
 						cwd: ROOT,
 						encoding: "utf8",
 						env: {
@@ -395,7 +397,10 @@ test.describe
 			const own = (await preview(prs[412] as string, checks("2"))).place;
 			const folder = join(simState.workspace, own?.projectName ?? "");
 			const git = (...a: string[]) =>
-				execFileSync("git", ["-C", folder, ...a], { encoding: "utf8" });
+				execFileSync("git", ["-C", folder, ...a], {
+					windowsHide: true,
+					encoding: "utf8",
+				});
 			git(
 				"remote",
 				"set-url",
@@ -475,6 +480,7 @@ test.describe
 				.not.toBe("");
 			expect(
 				execFileSync("git", ["-C", cwd, "rev-parse", "HEAD"], {
+					windowsHide: true,
 					encoding: "utf8",
 				}).trim(),
 			).toBe(headSha);
@@ -524,8 +530,12 @@ test.describe
 			);
 			const cwd = inv.workspace?.cwd ?? "";
 			// The fixture leaves the worktree on the PR's branch; off it, the PR is not the thread's own.
-			execFileSync("git", ["-C", cwd, "checkout", "-q", "--", "."]);
-			execFileSync("git", ["-C", cwd, "switch", "-q", "--detach"]);
+			execFileSync("git", ["-C", cwd, "checkout", "-q", "--", "."], {
+				windowsHide: true,
+			});
+			execFileSync("git", ["-C", cwd, "switch", "-q", "--detach"], {
+				windowsHide: true,
+			});
 			const before = await preview(prs[412] as string, checks("20"));
 			expect(before.place).toMatchObject({ own: false });
 			await openPr(page, prs[412] as string);
@@ -534,7 +544,9 @@ test.describe
 			await expect(page.getByTestId("fix-start")).toBeEnabled();
 			// The source's place changes under the open preview: its worktree moves onto the PR's
 			// branch, so `own` (a field the digest binds) turns true.
-			execFileSync("git", ["-C", cwd, "switch", "-q", "fix/orders-index"]);
+			execFileSync("git", ["-C", cwd, "switch", "-q", "fix/orders-index"], {
+				windowsHide: true,
+			});
 			const after = await preview(prs[412] as string, checks("20"));
 			expect(after.place).toMatchObject({ own: true });
 			expect(after.digest).not.toBe(before.digest);
@@ -738,6 +750,7 @@ test.describe
 			expect(reruns()).toBe(before + 1);
 			await shot(page, "a18-rerun-drop");
 			execSync("pnpm sim restart", {
+				windowsHide: true,
 				cwd: ROOT,
 				env: { ...process.env, PRISMALENS_SIM_DIR: SIM_DIR },
 				stdio: "inherit",

@@ -3,11 +3,17 @@
 
 import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { DIRS, spawnedCommands } from "./check-spawn-hidden.mjs";
+import {
+	DIRS,
+	HARNESS,
+	spawnedCommands,
+	unhidden,
+} from "./check-spawn-hidden.mjs";
 
 const manifest = JSON.parse(
 	readFileSync(
@@ -51,4 +57,33 @@ test("every system-tools.json entry names known platforms, and one run on none s
 		);
 		if (tool.platforms.length === 0) assert.match(tool.why ?? "", /\w/, name);
 	}
+});
+
+test("the browser harness launchers hide every child, the pl up one included", () => {
+	assert.deepEqual(
+		[
+			"scripts/pl-up-e2e.mjs",
+			"apps/web/playwright.config.ts",
+			"apps/web/e2e/pair.setup.ts",
+		].filter((f) => !HARNESS.includes(f)),
+		[],
+	);
+	assert.deepEqual(unhidden(HARNESS), []);
+});
+
+test("a call and an inline program that start a child without windowsHide are both named", () => {
+	const file = join(mkdtempSync(join(tmpdir(), "spawn-hidden-")), "a.mjs");
+	writeFileSync(
+		file,
+		[
+			'import { spawn } from "node:child_process";',
+			'spawn("pl", ["up"], { stdio: "pipe" });',
+			`spawn("node", ["-e", 'require("node:child_process").execFileSync("taskkill")'], { windowsHide: true });`,
+			`spawn("node", ["-e", 'require("node:child_process").execFileSync("taskkill",[],{windowsHide:true})'], { windowsHide: true });`,
+		].join("\n"),
+	);
+	assert.deepEqual(unhidden([file]), [
+		`${file}:2: spawn(…) without windowsHide: true`,
+		`${file}:3: a child process in an inline program without windowsHide: true`,
+	]);
 });

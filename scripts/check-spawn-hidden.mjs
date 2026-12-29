@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-// Every child process the app or the sim starts passes `windowsHide: true`, in the call's own
+// Every child process the app, the sim or the browser test harness starts passes `windowsHide: true`, in the call's own
 // options literal. Without it, a server running with no console opens a console window per
 // child on Windows: a background `pl up` polling git opened hundreds (#1101). Held at zero.
 //   node scripts/check-spawn-hidden.mjs [--list]
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -24,6 +24,16 @@ export const DIRS = [
 		.filter((d) => existsSync(join(ROOT, d))),
 	"tools/registry/src",
 	"scripts/sim",
+];
+/** The browser harness, which Playwright runs with no console of its own. */
+export const HARNESS = [
+	"scripts/pl-up-e2e.mjs",
+	...readdirSync(join(ROOT, "apps/web"))
+		.filter((f) => /^playwright[\w.]*\.config\.ts$/.test(f))
+		.map((f) => `apps/web/${f}`),
+	...readdirSync(join(ROOT, "apps/web/e2e"), { recursive: true })
+		.map((f) => `apps/web/e2e/${String(f).split("\\").join("/")}`)
+		.filter((f) => /\.(mjs|ts)$/.test(f) && !/(\.test\.|\.d\.ts$)/.test(f)),
 ];
 const SKIP = /(\.(test|spec)\.|__fixtures__|\/e2e\/|\.d\.m?ts$)/;
 const CHILD = new Set(["node:child_process", "child_process", "cross-spawn"]);
@@ -72,7 +82,7 @@ function hides(node) {
 const literals = new Set();
 
 function check(file) {
-	const text = readFileSync(join(ROOT, file), "utf8");
+	const text = readFileSync(resolve(ROOT, file), "utf8");
 	const src = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
 	/** Local name → true for a child_process or cross-spawn function, or a promisified one. */
 	const fns = new Set();
@@ -89,9 +99,19 @@ function check(file) {
 			for (const e of b.elements)
 				if (CALLS.has((e.propertyName ?? e.name).text)) fns.add(e.name.text);
 	}
-	if (!fns.size && !spaces.size) return [];
 	const bad = [];
+	const report = (n, what) => {
+		const { line } = src.getLineAndCharacterOfPosition(n.getStart());
+		bad.push(`${file}:${line + 1}: ${what} without windowsHide: true`);
+	};
 	const visit = (n) => {
+		// A program handed to `node -e` as text starts its children unseen by the call checks.
+		if (
+			(ts.isStringLiteral(n) || ts.isTemplateLiteral(n)) &&
+			/require\(["'](node:)?child_process["']\)/.test(n.getText()) &&
+			!/windowsHide:\s*true/.test(n.getText())
+		)
+			report(n, "a child process in an inline program");
 		// const run = promisify(execFile): `run` is a spawn too.
 		if (
 			ts.isVariableDeclaration(n) &&
@@ -118,12 +138,7 @@ function check(file) {
 				literals.add(first.text);
 			if (e.getText() === "windowsProgram" && last && ts.isStringLiteral(last))
 				literals.add(last.text.replace(/^taskkill\.exe$/, "taskkill"));
-			if (hit && !n.arguments.some(hides)) {
-				const { line } = src.getLineAndCharacterOfPosition(n.getStart());
-				bad.push(
-					`${file}:${line + 1}: ${e.getText()}(…) without windowsHide: true`,
-				);
-			}
+			if (hit && !n.arguments.some(hides)) report(n, `${e.getText()}(…)`);
 		}
 		ts.forEachChild(n, visit);
 	};
@@ -138,8 +153,13 @@ export function spawnedCommands() {
 	return [...literals].sort();
 }
 
+/** The calls in `paths` that would open a console window. */
+export function unhidden(paths) {
+	return paths.flatMap(check);
+}
+
 function main() {
-	const bad = DIRS.flatMap(files).flatMap(check);
+	const bad = unhidden([...DIRS.flatMap(files), ...HARNESS]);
 	for (const b of bad) console.error(b);
 	if (bad.length) {
 		console.error(

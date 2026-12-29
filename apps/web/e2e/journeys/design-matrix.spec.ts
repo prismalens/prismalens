@@ -1050,7 +1050,7 @@ async function projectThreadWithCommits(page: Page, commits: number) {
 				"user.email=e2e@example.com",
 				...a,
 			],
-			{ cwd, encoding: "utf8" },
+			{ windowsHide: true, cwd, encoding: "utf8" },
 		).trim();
 	const source = join(workspace, `matrix-badges-${Date.now()}`, "shop");
 	mkdirSync(source, { recursive: true });
