@@ -22,7 +22,7 @@ const L10_IMPORT =
 const L10_ROLE =
 	"[L10] A composite role written by hand. Fix: pnpm registry ls behaviour, then use the kit's; a new pattern is a new behaviour entry.";
 const L10_ACTIVE =
-	"[L10] aria-activedescendant written by hand. Fix: the kit Listbox owns virtual focus; pnpm registry brief picker.";
+	"[L10] aria-activedescendant written by hand. Fix: the kit PickerList owns virtual focus; pnpm registry brief picker.";
 const L10_TAB =
 	"[L10] A roving tabIndex by hand. Fix: pnpm registry ls behaviour, then use the kit's tabs, rail or menu.";
 const L11_ARROW =
@@ -31,6 +31,8 @@ const L12_MUTATE =
 	"[L12] A write started in a JSX handler. Fix: declare it as an action (target, run returning the Promise) and use <ActionButton>, useActionForm or runAction, so one per target is admitted and every control shows it pending.";
 
 const FIRE = `import { Command } from "cmdk";
+import { Command as SdkCommand } from "@ui-sdk/react/command";
+import { Listbox } from "@ui-sdk/react/listbox";
 import { Command as UICommand } from "@/components/ui/command";
 import { Tabs } from "radix-ui";
 
@@ -64,6 +66,8 @@ export function Fire() {
 			</div>
 			{Command}
 			{UICommand}
+			{SdkCommand}
+			{Listbox}
 			{Tabs}
 			{active["aria-activedescendant"]}
 		</form>
@@ -187,7 +191,7 @@ describe("L10, L11 and L12", () => {
 			const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
 			const grouped = messagesByFile(output);
 			expect(counts(linesFor(grouped, "lint-fixture-kit1/fire.tsx"))).toEqual({
-				[L10_IMPORT]: 3,
+				[L10_IMPORT]: 5,
 				[L10_ROLE]: 1,
 				[L10_ACTIVE]: 2,
 				[L10_TAB]: 1,

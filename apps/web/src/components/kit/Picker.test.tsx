@@ -560,6 +560,81 @@ describe("Picker", () => {
 		expect(document.activeElement).toBe(trigger);
 	});
 
+	describe("a short list, which has no search field", () => {
+		const rows: PickerOption[] = [
+			{ id: "low", name: "Low", group: "Effort" },
+			{ id: "mid", name: "Medium", group: "Effort" },
+			{ id: "high", name: "High", group: "Effort" },
+			{ id: "200k", name: "200K", group: "Context" },
+			{ id: "1m", name: "1M", group: "Context" },
+		];
+		/** The row a screen reader is told of, which is also the one drawn highlighted. */
+		const active = () => {
+			const id = document.activeElement?.getAttribute("aria-activedescendant");
+			const row = id ? document.getElementById(id) : null;
+			expect(document.querySelector('[data-active="true"]')).toBe(row);
+			return row?.dataset.testid;
+		};
+		const press = async (name: string) => {
+			const [key = "", held] = name.split("+").reverse();
+			const e = new KeyboardEvent("keydown", {
+				key,
+				ctrlKey: held === "Control",
+				altKey: held === "Alt",
+				metaKey: held === "Meta",
+				bubbles: true,
+				cancelable: true,
+			});
+			await act(async () => {
+				document.activeElement?.dispatchEvent(e);
+			});
+			expect(e.defaultPrevented).toBe(true);
+			return active();
+		};
+		beforeEach(async () => {
+			await act(async () =>
+				root.render(
+					<Picker
+						label="Effort"
+						options={rows}
+						value={["high", "200k"]}
+						onChange={() => {}}
+						open
+					/>,
+				),
+			);
+			await act(async () => {});
+		});
+
+		it("opens with focus on a list named for the picker and its first row announced", () => {
+			expect(document.activeElement?.getAttribute("role")).toBe("listbox");
+			expect(document.activeElement?.getAttribute("aria-label")).toBe("Effort");
+			expect(active()).toBe("picker-option-low");
+		});
+
+		it.each([
+			[
+				"Control with N, J, P and K moves by row, wrapping",
+				["Control+n", "Control+j", "Control+p", "Control+k", "Control+k"],
+				["mid", "high", "mid", "low", "1m"],
+			],
+			[
+				"Alt with an arrow moves by group, or by row where none is left that way",
+				["Alt+ArrowDown", "Alt+ArrowDown", "Alt+ArrowUp", "Alt+ArrowUp"],
+				["200k", "1m", "low", "1m"],
+			],
+			[
+				"Meta with an arrow, Home and End go to the ends",
+				["Meta+ArrowDown", "Meta+ArrowUp", "End", "Home"],
+				["1m", "low", "1m", "low"],
+			],
+		])("%s", async (_, keys, ids) => {
+			const seen = [];
+			for (const key of keys) seen.push(await press(key));
+			expect(seen).toEqual(ids.map((id) => `picker-option-${id}`));
+		});
+	});
+
 	describe("with a rail and row controls (Tab leaves, so arrows reach every control)", () => {
 		const onChange = vi.fn();
 		const onRail = vi.fn();
@@ -615,7 +690,7 @@ describe("Picker", () => {
 			document.querySelector<HTMLInputElement>('[data-testid="picker-search"]');
 		const highlighted = () =>
 			document
-				.querySelector('[cmdk-item][data-selected="true"]')
+				.querySelector('[cmdk-item][data-active="true"]')
 				?.getAttribute("data-testid");
 		const press = async (
 			key: string,

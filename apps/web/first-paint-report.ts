@@ -37,6 +37,8 @@ const REGISTRY =
 export const NOT_AT_FIRST_PAINT: Readonly<Record<string, RegExp>> = {
 	"a code-host provider, which only Settings → Git hosts and Add project render":
 		/[\\/]wire[\\/](?:src|dist)[\\/]providers[\\/](?:code-host[\\/]|code-hosts\.|registry\.code-host\.gen\.)/,
+	"the UI SDK, which only parts loaded after first content draw with":
+		/[\\/]@ui-sdk[\\/]/,
 };
 
 const AGENT_PICKER =

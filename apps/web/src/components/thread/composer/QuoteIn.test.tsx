@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QuoteIn, QuotePicker } from "./QuoteIn";
@@ -156,6 +156,125 @@ describe("the picker's list states", () => {
 		await act(async () => root.render(picker(false, true)));
 		expect(q("quote-in-list-state")).toBeNull();
 		expect(q("state-problem")?.textContent).toBe("Threads did not load.Retry");
+	});
+});
+
+describe("the picker's keys", () => {
+	const onNew = vi.fn();
+	const onPick = vi.fn();
+	const THREADS = [
+		{ id: "t1", title: "Pool size review" },
+		{ id: "t2", title: "Slow boot" },
+	];
+	/** As the dialog does, but the list answers the search itself. */
+	function Searched() {
+		const [query, setQuery] = useState("");
+		return (
+			<QuotePicker
+				threads={THREADS.filter((t) =>
+					t.title.toLowerCase().includes(query.toLowerCase()),
+				)}
+				loading={false}
+				query={query}
+				onQuery={setQuery}
+				onNew={onNew}
+				onPick={onPick}
+			/>
+		);
+	}
+	const input = () => q("quote-in-input") as HTMLInputElement;
+	const highlighted = () =>
+		Array.from(
+			document.querySelectorAll("[data-highlighted]"),
+			(el) => el.textContent,
+		);
+	const press = async (key: string, init: KeyboardEventInit = {}) => {
+		await act(async () => {
+			input().dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key,
+					bubbles: true,
+					cancelable: true,
+					...init,
+				}),
+			);
+		});
+	};
+	const type = async (text: string) => {
+		await act(async () => {
+			Object.getOwnPropertyDescriptor(
+				HTMLInputElement.prototype,
+				"value",
+			)?.set?.call(input(), text);
+			input().dispatchEvent(new Event("input", { bubbles: true }));
+		});
+	};
+	beforeEach(async () => {
+		onNew.mockClear();
+		onPick.mockClear();
+		await act(async () => root.render(<Searched />));
+	});
+
+	it("opens in its search on New thread, and Enter takes it", async () => {
+		expect(document.activeElement).toBe(input());
+		expect(highlighted()).toEqual(["New thread"]);
+		await press("Enter");
+		expect(onNew).toHaveBeenCalledTimes(1);
+		expect(onPick).not.toHaveBeenCalled();
+	});
+
+	it("walks to a thread with Down and stops at the last, and Enter picks it", async () => {
+		await press("ArrowDown");
+		expect(highlighted()).toEqual(["Pool size review"]);
+		await press("ArrowDown");
+		await press("ArrowDown");
+		expect(highlighted()).toEqual(["Slow boot"]);
+		expect(document.activeElement).toBe(input());
+		await press("Enter");
+		expect(onPick.mock.calls).toEqual([[THREADS[1]]]);
+	});
+
+	it("keeps the typed search, and returns to New thread when the search drops the highlighted row", async () => {
+		await press("ArrowDown");
+		await type("slow");
+		expect(input().value).toBe("slow");
+		expect(q("quote-in-thread")?.textContent).toBe("Slow boot");
+		expect(highlighted()).toEqual(["New thread"]);
+	});
+
+	it("does nothing with a key an input method is composing with", async () => {
+		await press("ArrowDown", { isComposing: true });
+		await press("Enter", { isComposing: true });
+		expect(highlighted()).toEqual(["New thread"]);
+		expect(onNew).not.toHaveBeenCalled();
+		expect(onPick).not.toHaveBeenCalled();
+	});
+
+	it("closes on the first Escape, with a search typed", async () => {
+		const onClose = vi.fn();
+		await act(async () =>
+			root.render(
+				<QuoteIn
+					chip={{
+						key: "k",
+						quote: {
+							source: {
+								threadId: "22222222-2222-4222-8222-222222222222",
+								kind: "transcript",
+							},
+							text: "quoted",
+						},
+						cut: false,
+					}}
+					from="11111111-1111-4111-8111-111111111111"
+					onNewThread={vi.fn()}
+					onClose={onClose}
+				/>,
+			),
+		);
+		await type("slow");
+		await press("Escape");
+		expect(onClose).toHaveBeenCalledTimes(1);
 	});
 });
 

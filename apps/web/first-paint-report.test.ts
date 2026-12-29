@@ -12,12 +12,24 @@ import {
 
 const REASON =
 	"a code-host provider, which only Settings → Git hosts and Add project render";
+const SDK_REASON =
+	"the UI SDK, which only parts loaded after first content draw with";
 const PICKER_REASON =
 	"the agent picker, which a thread opens only from its composer";
 
 describe("notAtFirstPaint", () => {
-	it("defines the code-host provider rule", () => {
-		expect(Object.keys(NOT_AT_FIRST_PAINT)).toEqual([REASON]);
+	it("defines the code-host provider and UI SDK rules", () => {
+		expect(Object.keys(NOT_AT_FIRST_PAINT)).toEqual([REASON, SDK_REASON]);
+	});
+
+	it("matches the UI SDK's packages as pnpm installs them, not a file of ours that uses them", () => {
+		const sdk = [
+			"C:\\repo\\node_modules\\.pnpm\\x\\node_modules\\@ui-sdk\\react\\dist\\toast.js",
+			"node_modules/.pnpm/@ui-sdk+core@0.1.0/node_modules/@ui-sdk/core/dist/index.js",
+		];
+		expect(
+			notAtFirstPaint([...sdk, "apps/web/src/components/ui/toast-layer.tsx"]),
+		).toEqual(sdk.map((id) => `${id}: ${SDK_REASON}`));
 	});
 
 	it("matches code-host sources, barrels and entry points with forward or back slashes", () => {

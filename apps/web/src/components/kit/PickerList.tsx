@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import {
+	createListboxController,
+	Listbox,
+	ListboxGroup,
+	ListboxGroupLabel,
+	ListboxItem,
+} from "@ui-sdk/react/listbox";
 import { Check, TriangleAlert } from "lucide-react";
 import {
 	cloneElement,
@@ -12,24 +19,25 @@ import {
 	type ReactNode,
 	type RefObject,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
 } from "react";
-import { Hint } from "@/components/shared/Hint";
-import { MARK_SIZE } from "@/components/shared/mark-size";
-import { useMediaQuery } from "@/hooks/use-media-query";
-import { cn } from "@/lib/utils";
-import { caretAt, composing, plainKey } from "./edges";
-import { Listbox } from "./Listbox";
+import { caretAt, composing, plainKey } from "@/components/kit/edges";
 import {
 	OptionIcon,
 	type PickerOption,
 	type PickerRail,
 	type PickerRailItem,
-} from "./Picker";
-import { ROW_HEIGHT, ROW_SEARCH } from "./row";
-import { TileRail } from "./TileRail";
+} from "@/components/kit/Picker";
+import { ROW_HEIGHT, ROW_SEARCH } from "@/components/kit/row";
+import { TileRail } from "@/components/kit/TileRail";
+import { Hint } from "@/components/shared/Hint";
+import { MARK_SIZE } from "@/components/shared/mark-size";
+import { CommandParts, revealRow, rowForKey } from "@/components/ui/command";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { cn } from "@/lib/utils";
 
 /** Past this many rows the picker gets a search field. */
 const SEARCH_FROM = 9;
@@ -42,7 +50,18 @@ function focusHome(root: HTMLElement | null) {
 	)?.focus();
 }
 
-const rowValue = (o: PickerOption) => `${o.group ?? ""}\u0000${o.id}`;
+/** The SDK makes element ids of a value, and a group's name may hold a NUL, which no id can. */
+const rowValue = (o: PickerOption) =>
+	`${encodeURIComponent(o.group ?? "")}/${o.id}`;
+const actionValue = (o: PickerOption) => `action:${o.id}`;
+const matches = (o: PickerOption, query: string) =>
+	[o.name, o.group ?? "", ...(o.keywords ?? [])].some((k) =>
+		k.toLowerCase().includes(query.toLowerCase()),
+	);
+/** The app's classes, `Picker` and its tests find the list's parts by these names. */
+const part = (name: "list" | "group" | "group-heading" | "item") => ({
+	[`cmdk-${name}`]: "",
+});
 
 /** The props a row control (a star) carries; the list lifts them onto one control outside the options. */
 interface ControlProps {
@@ -66,7 +85,10 @@ function liftable(node: ReactNode): node is ReactElement<ControlProps> {
 	);
 }
 
-/** A picker's searchable list: loaded when the picker first opens (#1101 category 12). */
+/**
+ * A picker's rows, with a search field past a few of them. With a search the app's `Command` takes
+ * the keys on its input; without one it is a `Listbox`, as `Command` has no keys of its own there.
+ */
 export function PickerList({
 	label,
 	options: tileOptions,
@@ -100,6 +122,7 @@ export function PickerList({
 	const root = useRef<HTMLDivElement>(null);
 	const railRef = useRef<HTMLDivElement>(null);
 	const controlRef = useRef<HTMLButtonElement>(null);
+	const [short] = useState(() => createListboxController<string, boolean>());
 	const [controlFocus, setControlFocus] = useState(false);
 	const [tile, setTile] = useState(rail?.value);
 	const [query, setQuery] = useState("");
@@ -116,139 +139,232 @@ export function PickerList({
 		() => search?.(query.trim()) ?? tileOptions,
 		[query, search, tileOptions],
 	);
-	const groups = Array.from(new Set(options.map((o) => o.group ?? "")));
 	const searchable = always || !!rail || options.length >= SEARCH_FROM;
-	const toList = () => focusHome(root.current);
-	const activeRow = options.find((o) => rowValue(o) === highlighted);
+	const hits =
+		query && !rail?.search ? options.filter((o) => matches(o, query)) : options;
+	const groups = Array.from(new Set(hits.map((o) => o.group ?? "")));
+	// In the order the groups draw them, which is the order the arrows walk.
+	const drawn = groups.flatMap((g) =>
+		hits.filter((o) => (o.group ?? "") === g),
+	);
+	const rows = new Map([
+		...drawn.map((o) => [rowValue(o), o] as const),
+		...(actions ?? []).map((o) => [actionValue(o), o] as const),
+	]);
+	const order = [...rows.keys()];
+	const active = rows.has(highlighted) ? highlighted : (order[0] ?? "");
+	const activeRow = drawn.find((o) => rowValue(o) === active);
 	const control = liftable(activeRow?.trailing) ? activeRow.trailing : null;
+	const toList = () => focusHome(root.current);
 	// Unstarring the last Starred row removes the focused control: focus goes back to the search.
 	useEffect(() => {
 		if (control || !controlFocus) return;
 		setControlFocus(false);
 		focusHome(root.current);
 	}, [control, controlFocus]);
+	// A Listbox opens on its chosen row; ours opens on the first. Set before focus arrives.
+	const first = order[0];
+	useLayoutEffect(() => {
+		if (!searchable && first) short.highlight(first);
+	}, [searchable, first, short]);
 	// The list opens on its search, else on its list: the popover would focus a row's star (#1154).
 	useEffect(() => {
 		const el = root.current;
 		if (autoFocus && el && !el.contains(document.activeElement)) focusHome(el);
 	}, [autoFocus]);
-	const list = (
-		<Listbox
+	const highlight = (value: string | undefined) => {
+		if (value === undefined) return;
+		if (searchable) setHighlighted(value);
+		else short.highlight(value);
+		revealRow(root.current, value);
+	};
+	const pickValue = (value: string) => {
+		const o = rows.get(value);
+		if (o) pick(o);
+	};
+
+	const content = (
+		<>
+			{hits.length === 0 && (
+				<div role="presentation" className="px-2 py-1.5 text-body text-text-3">
+					{search ? "No matches" : emptyText}
+				</div>
+			)}
+			{groups.map((g) => (
+				<Group
+					key={g || "all"}
+					heading={g}
+					searchable={searchable}
+					className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-meta [&_[cmdk-group-heading]]:text-text-3"
+				>
+					{drawn
+						.filter((o) => (o.group ?? "") === g)
+						.map((o) => (
+							<Row
+								key={rowValue(o)}
+								value={rowValue(o)}
+								option={o}
+								searchable={searchable}
+								active={rowValue(o) === active}
+								on={!o.run && values.includes(o.id)}
+								onPick={() => pick(o)}
+								toList={toList}
+								controlFocused={controlFocus && o === activeRow}
+							/>
+						))}
+				</Group>
+			))}
+			{actions?.length ? (
+				<Group searchable={searchable}>
+					<div className="-mx-1 my-1 h-px bg-hairline" />
+					{actions.map((o) => (
+						<Row
+							key={actionValue(o)}
+							value={actionValue(o)}
+							option={o}
+							searchable={searchable}
+							active={actionValue(o) === active}
+							on={false}
+							onPick={() => pick(o)}
+							toList={toList}
+						/>
+					))}
+				</Group>
+			) : null}
+		</>
+	);
+	// A short list shows whole and the popover scrolls at the room it has; only a searchable one caps itself.
+	const listClass = cn(
+		"outline-none",
+		rail
+			? "min-h-0 flex-1 overflow-y-auto"
+			: searchable && "max-h-[320px] overflow-y-auto",
+	);
+	const chosen = drawn
+		.filter((o) => !o.run && values.includes(o.id))
+		.map(rowValue);
+	const shell = {
+		tabIndex: -1,
+		className: "flex min-h-0 min-w-0 flex-1 flex-col outline-none",
+		"data-testid": listTestId,
+		// Before the Listbox, which reads Alt or Meta with an arrow as the arrow alone.
+		onKeyDownCapture: (e: KeyboardEvent<HTMLDivElement>) => {
+			if (searchable || composing(e)) return;
+			const to = rowForKey(root.current, e, active, true);
+			if (to === undefined) return;
+			e.preventDefault();
+			e.stopPropagation();
+			if (to !== null) highlight(to);
+		},
+		onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
+			if (e.defaultPrevented || composing(e)) return;
+			// Edge row control → list: the SDK moves only on its own element's keys, so a key that
+			// comes from beside it moves the highlight here.
+			const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+			if (by && !(e.target as Element).hasAttribute("cmdk-input")) {
+				e.preventDefault();
+				const at = order.indexOf(active) + by + order.length;
+				highlight(order[at % order.length]);
+				return;
+			}
+			// Edge list → row control: Right at the caret's end (Tab leaves the picker).
+			if (e.key !== "ArrowRight" || !plainKey(e) || !caretAt(e).end) return;
+			if (e.target === controlRef.current) return;
+			// A control the list can't lift stays in its row and takes focus there.
+			const target = control
+				? controlRef.current
+				: root.current?.querySelector<HTMLElement>(
+						'[data-active="true"] [data-row-control] button',
+					);
+			if (!target) return;
+			e.preventDefault();
+			target.focus();
+		},
+	};
+	const rowControl = control && (
+		<RowControl
+			control={control}
+			controlRef={controlRef}
+			toList={toList}
+			onFocusChange={setControlFocus}
+		/>
+	);
+	const list = searchable ? (
+		<CommandParts.Root
 			// Each tile is its own list: its first row is highlighted and the search starts empty.
 			key={rail?.value}
 			ref={root}
-			tabIndex={-1}
-			loop
-			label={label}
-			value={highlighted}
-			onValueChange={setHighlighted}
-			className="flex min-h-0 min-w-0 flex-1 flex-col outline-none"
-			data-testid={listTestId}
+			{...shell}
 			data-behaviour="picker"
-			onKeyDown={(e) => {
-				// Edge list → row control: Right at the caret's end (Tab leaves the picker).
-				if (e.key !== "ArrowRight" || !plainKey(e) || !caretAt(e).end) return;
-				if (e.target === controlRef.current) return;
-				// A control the list can't lift stays in its row and takes focus there.
-				const target = control
-					? controlRef.current
-					: root.current?.querySelector<HTMLElement>(
-							'[cmdk-item][data-selected="true"] [data-row-control] button',
-						);
-				if (!target) return;
-				e.preventDefault();
-				target.focus();
+			label={label}
+			loop
+			value={active || null}
+			onValueChange={(v) => setHighlighted(v ?? "")}
+			query={query}
+			onQueryChange={(q) => {
+				setQuery(q);
+				setHighlighted("");
 			}}
-			shouldFilter={!rail?.search}
-			filter={(_, search, keywords) =>
-				keywords?.some((k) => k.toLowerCase().includes(search.toLowerCase()))
-					? 1
-					: 0
-			}
+			// `hits` is filtered already: a row the search drops leaves the page, as it does today.
+			filter={false}
 		>
-			{searchable && (
-				<>
-					<Listbox.Search
-						onValueChange={rail?.search ? setQuery : undefined}
-						onKeyDown={(e) => {
-							// Edge search → rail: Left at the start of the search, as Right came from it.
-							if (!rail || e.key !== "ArrowLeft" || !plainKey(e)) return;
-							if (!caretAt(e).start) return;
-							e.preventDefault();
-							railRef.current
-								?.querySelector<HTMLElement>('[aria-selected="true"]')
-								?.focus();
-						}}
-						placeholder={searchPlaceholder ?? `Search ${label.toLowerCase()}`}
-						className={ROW_SEARCH}
-						data-testid="picker-search"
-					/>
-					<div className="-mx-1 my-1 h-px bg-hairline" />
-				</>
-			)}
-			<Listbox.Items
-				tabIndex={-1}
+			<CommandParts.Input
 				onKeyDown={(e) => {
-					// Edge row control → list, for a control left in its row (one the list can't lift).
-					if (!(e.target as Element).closest("[data-row-control]")) return;
-					if (e.key === "Enter") e.stopPropagation();
-					if (e.key === "ArrowLeft") e.preventDefault();
-					if (["ArrowLeft", "ArrowUp", "ArrowDown"].includes(e.key)) toList();
+					if (composing(e)) return;
+					// Edge search → rail: Left at the start of the search, as Right came from it.
+					if (!rail || e.key !== "ArrowLeft" || !plainKey(e)) return;
+					if (!caretAt(e).start) return;
+					e.preventDefault();
+					railRef.current
+						?.querySelector<HTMLElement>('[aria-selected="true"]')
+						?.focus();
 				}}
-				// A short list shows whole and the popover scrolls at the room it has; only a searchable one caps itself.
-				className={cn(
-					"outline-none",
-					rail
-						? "min-h-0 flex-1 overflow-y-auto"
-						: searchable && "max-h-[320px] overflow-y-auto",
-				)}
+				placeholder={searchPlaceholder ?? `Search ${label.toLowerCase()}`}
+				className={ROW_SEARCH}
+				data-testid="picker-search"
+			/>
+			<div className="-mx-1 my-1 h-px bg-hairline" />
+			<CommandParts.List tabIndex={-1} className={listClass}>
+				{content}
+			</CommandParts.List>
+			{rowControl}
+		</CommandParts.Root>
+	) : (
+		<div ref={root} {...shell} data-behaviour="picker">
+			<Listbox<string, boolean>
+				{...part("list")}
+				aria-label={label}
+				controller={short}
+				virtualFocus
+				loop
+				activation="manual"
+				// Choosing the chosen row again still closes the picker: it reports as a removal.
+				deselectable
+				multiple={chosen.length > 1}
+				value={chosen.length > 1 ? chosen : (chosen[0] ?? null)}
+				onValueChange={(next, { reason }) => {
+					if (reason !== "item-press") return;
+					const now = next === null ? [] : [next].flat();
+					const pressed =
+						chosen.length > 1
+							? [...now, ...chosen].filter(
+									(v) => now.includes(v) !== chosen.includes(v),
+								)
+							: now.length
+								? now
+								: chosen;
+					if (pressed.length === 1) pickValue(pressed[0]);
+				}}
+				onHighlight={(v, { event }) => {
+					setHighlighted(v ?? "");
+					if (event?.type === "keydown") revealRow(root.current, v);
+				}}
+				className={listClass}
 			>
-				<Listbox.Empty className="px-2 py-1.5 text-body text-text-3">
-					{search ? "No matches" : emptyText}
-				</Listbox.Empty>
-				{groups.map((g) => (
-					<Listbox.Group
-						key={g || "all"}
-						heading={g || undefined}
-						className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-meta [&_[cmdk-group-heading]]:text-text-3"
-					>
-						{options
-							.filter((o) => (o.group ?? "") === g)
-							.map((o) => (
-								<Row
-									key={`${g}:${o.id}`}
-									option={o}
-									on={!o.run && values.includes(o.id)}
-									onPick={() => pick(o)}
-									controlFocused={controlFocus && o === activeRow}
-								/>
-							))}
-					</Listbox.Group>
-				))}
-				{actions?.length ? (
-					<Listbox.Group forceMount>
-						<div className="-mx-1 my-1 h-px bg-hairline" />
-						{actions.map((o) => (
-							<Row
-								key={`action:${o.id}`}
-								option={o}
-								on={false}
-								onPick={() => pick(o)}
-								always
-							/>
-						))}
-					</Listbox.Group>
-				) : null}
-			</Listbox.Items>
-			{control && (
-				<RowControl
-					control={control}
-					controlRef={controlRef}
-					toList={toList}
-					onFocusChange={setControlFocus}
-				/>
-			)}
-		</Listbox>
+				{content}
+			</Listbox>
+			{rowControl}
+		</div>
 	);
 	if (!rail) return list;
 	return (
@@ -275,6 +391,35 @@ export function PickerList({
 			/>
 			{list}
 		</div>
+	);
+}
+
+function Group({
+	searchable,
+	heading,
+	children,
+	className,
+}: {
+	searchable: boolean;
+	heading?: string;
+	children: ReactNode;
+	className?: string;
+}) {
+	if (searchable)
+		return (
+			<CommandParts.Group heading={heading} className={className}>
+				{children}
+			</CommandParts.Group>
+		);
+	return (
+		<ListboxGroup {...part("group")} className={className}>
+			{heading && (
+				<ListboxGroupLabel {...part("group-heading")}>
+					{heading}
+				</ListboxGroupLabel>
+			)}
+			{children}
+		</ListboxGroup>
 	);
 }
 
@@ -362,19 +507,26 @@ function Row({
 	option,
 	on,
 	onPick,
-	always,
+	value,
+	searchable,
+	active,
+	toList,
 	controlFocused,
 }: {
 	option: PickerOption;
+	value: string;
+	/** In a `Command`, else in a `Listbox`. */
+	searchable: boolean;
+	/** The highlighted row, which Enter picks. */
+	active: boolean;
 	on: boolean;
 	onPick: () => void;
-	/** Shown whatever the search says (an action row). */
-	always?: boolean;
+	toList: () => void;
 	/** The one row control outside the list has focus and acts on this row: ring its visible copy. */
 	controlFocused?: boolean;
 }) {
 	const roomy = useMediaQuery("(min-width: 640px)");
-	// cmdk's item sets its own pointer handlers, so the hint hangs on a span that fills the row.
+	// The SDK's item sets its own pointer handlers, so the hint hangs on a span that fills the row.
 	const body = (
 		<span className="flex min-w-0 flex-1 items-center gap-2 pl-2">
 			<OptionIcon option={option} />
@@ -395,19 +547,29 @@ function Row({
 				"aria-hidden": true,
 			} as Partial<ControlProps>)
 		: option.trailing;
-	return (
-		<Listbox.Option
-			value={rowValue(option)}
-			keywords={[option.name, option.group ?? "", ...(option.keywords ?? [])]}
-			forceMount={always}
-			onSelect={onPick}
-			data-on={on || undefined}
-			data-testid={option.testId ?? `picker-option-${option.id}`}
-			className={cn(
-				ROW_HEIGHT,
-				"flex cursor-default items-stretch gap-1 rounded-control pr-2 text-body text-text-1 select-none data-[selected=true]:bg-surface-3 [&_svg]:text-text-2",
-			)}
-		>
+	const item = {
+		value,
+		label: option.name,
+		// The SDK's own marks don't serve: `data-selected` is the chosen row, and `data-highlighted`
+		// goes when focus moves to the row's star.
+		"data-active": active,
+		// Edge row control → list, for a control left in its row (one the list can't lift).
+		onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
+			if (!(e.target as Element).closest("[data-row-control]")) return;
+			if (e.key === "Enter" || e.key === " ") e.stopPropagation();
+			if (e.key === "ArrowLeft") e.preventDefault();
+			if (["ArrowLeft", "ArrowUp", "ArrowDown"].includes(e.key)) toList();
+		},
+		"data-on": on || undefined,
+		"data-testid": option.testId ?? `picker-option-${option.id}`,
+		className: cn(
+			ROW_HEIGHT,
+			"flex cursor-default items-stretch gap-1 rounded-control pr-2 text-body text-text-1 select-none [&_svg]:text-text-2",
+			active && "bg-surface-3",
+		),
+	};
+	const content = (
+		<>
 			{option.description ? (
 				<Hint label={option.description} side={roomy ? "right" : "top"}>
 					{body}
@@ -424,6 +586,15 @@ function Row({
 					{trailing}
 				</span>
 			)}
-		</Listbox.Option>
+		</>
+	);
+	return searchable ? (
+		<CommandParts.Item {...item} onSelect={onPick}>
+			{content}
+		</CommandParts.Item>
+	) : (
+		<ListboxItem {...part("item")} data-value={value} {...item}>
+			{content}
+		</ListboxItem>
 	);
 }

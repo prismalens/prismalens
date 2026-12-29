@@ -28,6 +28,7 @@ import {
 	admissionVersion,
 	subscribeAdmission,
 } from "@/components/kit/admission";
+import { composing } from "@/components/kit/edges";
 import { fact } from "@/components/kit/fact";
 import { keyText, type MenuEntry } from "@/components/kit/Menu";
 import { markLook } from "@/components/kit/marks";
@@ -123,7 +124,8 @@ export function Palette({
 	takeTyped,
 	tab: firstTab = "all",
 }: {
-	onDone: () => void;
+	/** Closes the palette: after a result ran, or because it was dismissed. */
+	onDone: (how: "ran" | "dismissed") => void;
 	/** The tab it opens on: Find in every thread opens Messages. */
 	tab?: PaletteTab;
 	/** Keys typed after Ctrl K before the palette loaded (SearchHost). */
@@ -241,7 +243,8 @@ export function Palette({
 			}),
 		...(messages.data?.hits ?? []).map(
 			(h): Item => ({
-				key: `message-${h.threadId}-${h.key}`,
+				// A key names its row's element id, which holds no spaces.
+				key: `message-${h.threadId}-${encodeURIComponent(h.key)}`,
 				tab: "messages",
 				label: h.snippet,
 				sub: `${h.title ?? "Thread"}${h.count > 1 ? `, ${h.count} hits` : ""}`,
@@ -373,10 +376,11 @@ export function Palette({
 	// With no thread among the results the preview could only repeat a label; the list takes the room.
 	const previews = items.some((i) => i.thread);
 	const go = (fn: () => void) => {
-		onDone();
+		onDone("ran");
 		fn();
 	};
 	const onKey = (e: KeyboardEvent) => {
+		if (composing(e)) return;
 		if (e.key === "Tab") {
 			e.preventDefault();
 			const at = tabs.findIndex((t) => t.id === tab);
@@ -388,10 +392,11 @@ export function Palette({
 			// Alt Enter means row actions; on a row with none it does nothing, never Open.
 			e.preventDefault();
 			if (pickedThread) setActionsFor(pickedThread);
-		} else if (e.key === "Escape" && actionsFor) {
+		} else if (e.key === "Escape") {
+			// The list would clear the typed words first; here one Escape closes.
 			e.preventDefault();
-			e.stopPropagation();
-			setActionsFor(null);
+			if (actionsFor) setActionsFor(null);
+			else onDone("dismissed");
 		}
 	};
 	const groups = PALETTE_TABS.flatMap((t) => (t.id === "all" ? [] : [t.id]))
@@ -405,19 +410,20 @@ export function Palette({
 			: (PALETTE_TABS.find((t) => t.id === g)?.label ?? g);
 	return (
 		<Command
-			shouldFilter={false}
+			filter={false}
 			label="Search"
-			value={active}
-			onValueChange={setActive}
+			value={active || null}
+			onValueChange={(v) => setActive(v ?? "")}
+			query={query}
+			onQueryChange={(v) => {
+				setQuery(v);
+				setActive("");
+				setActionsFor(null);
+			}}
 			onKeyDown={onKey}
 		>
 			<CommandInput
 				autoFocus
-				value={query}
-				onValueChange={(v) => {
-					setQuery(v);
-					setActionsFor(null);
-				}}
 				placeholder={
 					actionsFor
 						? `Actions for ${actionsFor.title ?? "thread"}`
@@ -450,7 +456,7 @@ export function Palette({
 					{actionsFor ? (
 						<ThreadResultActions
 							thread={actionsFor}
-							onDone={onDone}
+							onDone={() => onDone("ran")}
 							onSettle={() =>
 								settle.mutate(
 									{ id: actionsFor.id, settled: true },
@@ -465,7 +471,7 @@ export function Palette({
 						/>
 					) : (
 						<>
-							<SurfaceActions query={q} onDone={onDone} />
+							<SurfaceActions query={q} onDone={() => onDone("ran")} />
 							{groups.map(({ g, rows }) => (
 								<CommandGroup key={g} heading={heading(g)}>
 									{rows.map((i) => (

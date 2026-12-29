@@ -320,7 +320,7 @@ async function show(page: Page, tile: string): Promise<boolean> {
 	await expect(tab).toHaveAttribute("aria-selected", "true");
 	return true;
 }
-/** A model's row on one tile: cmdk keys it by its provider heading, then `<agent>::<model>`. */
+/** A model's row on one tile: its value is its provider heading, then `<agent>::<model>`. */
 const option = async (
 	page: Page,
 	tile: string,
@@ -843,7 +843,7 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 		await page.keyboard.press("ArrowRight");
 		await expect(search).toBeFocused();
 		const first = list(page).locator(
-			'[data-testid="model-option"][data-selected="true"]',
+			'[data-testid="model-option"][data-active="true"]',
 		);
 		await expect(first).toHaveCount(1);
 		// The one toggle outside the options is named for the highlighted row and follows its star.
