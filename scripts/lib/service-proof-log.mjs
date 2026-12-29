@@ -91,13 +91,15 @@ export async function until(what, cond, { ms = 120_000, detail } = {}) {
 
 // Test-only. The service's loops share one timer function, so a tick runs every hourly loop: the
 // run workspace sweep, and the telemetry check, which the proofs turn off. Each keeps its schedule.
+// Main thread only: the logger's worker has an hourly timer too, and would take the request first.
 const preloadSource = (
 	request,
 ) => `import { readFileSync, unlinkSync } from "node:fs";
+import { isMainThread } from "node:worker_threads";
 const real = globalThis.setInterval;
 const hourly = [];
 globalThis.setInterval = function (callback, delay, ...args) {
-	const armed = delay === 3_600_000 && hourly.push(() => callback(...args));
+	const armed = isMainThread && delay === 3_600_000 && hourly.push(() => callback(...args));
 	if (armed) process.stdout.write("service-proof hourly loop " + armed + " armed " + Math.round(process.uptime() * 1000) + "ms into pid " + process.pid + "\\n");
 	if (armed === 1) {
 		real(() => {

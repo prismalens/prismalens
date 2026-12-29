@@ -35,7 +35,7 @@ export function useRowPop(live: boolean) {
 	useEffect(() => () => clearTimeout(timer.current), []);
 	const open = on && live;
 	useEffect(() => {
-		if (!open) return;
+		if (!on) return;
 		const away = (e: Event) => {
 			// A fact's popover hangs off the card, so scrolling it leaves the card open too.
 			if (
@@ -49,7 +49,7 @@ export function useRowPop(live: boolean) {
 		document.addEventListener("scroll", away, { capture: true, passive: true });
 		return () =>
 			document.removeEventListener("scroll", away, { capture: true });
-	}, [open]);
+	}, [on]);
 	return {
 		on: open,
 		enter: () => (open ? clearTimeout(timer.current) : later(true, 350)),

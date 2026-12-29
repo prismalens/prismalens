@@ -17,6 +17,7 @@ import { windowsProgram } from "../host/config/harness-selection.js";
 import { rmSync } from "../host/config/held-files.js";
 import {
 	isOnPath,
+	MOVE_SERVICE,
 	resolveOnPath,
 	resolveWindowsPowerShell,
 	serviceManagerKind,
@@ -370,7 +371,15 @@ export function portFree(host: string, port: number): Promise<boolean> {
 }
 
 /** The one line for a taken port, in place of the API's two logger records (#673 w55). */
-export function portInUseLine(port: number, byPrismaLens: boolean): string {
+export function portInUseLine(
+	port: number,
+	byPrismaLens: boolean,
+	service = false,
+): string {
+	if (service)
+		return byPrismaLens
+			? `Port ${port} is in use by another PrismaLens. Stop it, or ${MOVE_SERVICE}`
+			: `Port ${port} is in use. Stop what uses it, or ${MOVE_SERVICE}`;
 	return byPrismaLens
 		? `Port ${port} is in use by another PrismaLens. Stop it, or start this one on another port with --port.`
 		: `Port ${port} is in use. Start on another port with --port.`;
