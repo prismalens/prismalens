@@ -9,6 +9,7 @@ import {
 	NodeSelection,
 	Selection,
 	TextSelection,
+	type Transaction,
 } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { type ActiveTrigger, activeTrigger } from "../trigger";
@@ -198,22 +199,35 @@ export function replaceChip(
 	return true;
 }
 
-/** A file's chip changes as its upload lands and is still the same file, so only its key counts. */
-const byFileKey = (doc: PMNode) =>
-	doc.type.schema.nodeFromJSON(
-		JSON.parse(JSON.stringify(doc.toJSON()), (_, v) =>
-			v?.chip === "file" ? { chip: "file", key: v.key } : v,
-		),
-	);
+/** A message on its way: where its words end in the box, and whether they were changed since. */
+export interface Outgoing {
+	doc: ComposerDoc;
+	end: number;
+	edited: boolean;
+}
 
-/** Takes `sent` off the document's start; false, with nothing changed, when it doesn't start with it. */
-export function dropSent(view: EditorView, sent: ComposerDoc): boolean {
-	const { doc, schema, tr } = view.state;
-	const was = schema.nodeFromJSON(sent);
-	// Where the sent words end, inside their last paragraph.
-	const end = was.content.size - 1;
-	const differs = byFileKey(doc).content.findDiffStart(byFileKey(was).content);
-	if (end < 1 || (differs !== null && differs < end)) return false;
+/** Keeps `out` true to the box through one change; only what is added after its words leaves it unedited. */
+export function followSent(out: Outgoing, tr: Transaction): void {
+	let from = Number.POSITIVE_INFINITY;
+	for (const map of tr.mapping.maps)
+		map.forEach((start) => {
+			from = Math.min(from, start);
+		});
+	if (from >= out.end) return;
+	// Our own changes stay out of the undo history: a chip updated in place, or the whole box set.
+	const ours = tr.getMeta("addToHistory") === false;
+	if (ours && from > 0) out.end = tr.mapping.map(out.end, -1);
+	else if (!ours) out.edited = true;
+	else {
+		const differs = tr.before.content.findDiffStart(tr.doc.content);
+		if (differs !== null && differs < out.end) out.edited = true;
+	}
+}
+
+/** Takes a sent message's words off the document's start; false, with nothing changed, once they were edited. */
+export function dropSent(view: EditorView, { end, edited }: Outgoing): boolean {
+	const { tr } = view.state;
+	if (edited || end <= 1) return false;
 	tr.delete(1, end);
 	// What joined the new words to the sent ones goes too: a space, then an empty line.
 	const joint = tr.doc.firstChild?.firstChild;

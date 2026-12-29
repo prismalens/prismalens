@@ -136,14 +136,15 @@ async function renderStandIn(threadId?: string) {
 	expect(gate.release).not.toBeNull();
 }
 
-/** Types over the stand-in's text, as a person's keys do. */
-const typeStandIn = (text: string) =>
+/** Makes the stand-in's text `text`, the caret left at `caret`, as a person's keys do. */
+const typeStandIn = (text: string, caret = text.length) =>
 	act(async () => {
 		const field = q("composer-stand-in") as HTMLTextAreaElement;
 		Object.getOwnPropertyDescriptor(
 			HTMLTextAreaElement.prototype,
 			"value",
 		)?.set?.call(field, text);
+		field.setSelectionRange(caret, caret);
 		field.dispatchEvent(new Event("input", { bubbles: true }));
 	});
 
@@ -365,6 +366,33 @@ it.each([
 		}
 	},
 );
+
+it("words put before a sent message in the stand-in stay, also when they start the same way", async () => {
+	vi.doMock("./composer/editor/load-kit", async (importOriginal) => ({
+		...(await importOriginal<typeof import("./composer/editor/load-kit")>()),
+		loadEditorKit: () => new Promise(() => {}),
+	}));
+	let land = (_: "sent") => {};
+	const onSend = vi.fn(
+		() =>
+			new Promise<"sent">((done) => {
+				land = done;
+			}),
+	);
+	try {
+		await mountStandIn(undefined, onSend);
+		await typeStandIn("fix");
+		await act(async () => q("composer-send")?.click());
+		expect(onSend).toHaveBeenCalledTimes(1);
+		await typeStandIn("fix tests, then fix", "fix tests, then ".length);
+		await act(async () => land("sent"));
+		expect((q("composer-stand-in") as HTMLTextAreaElement).value).toBe(
+			"fix tests, then fix",
+		);
+	} finally {
+		vi.doUnmock("./composer/editor/load-kit");
+	}
+});
 
 it("a box that mounts while text on the page is selected leaves it selected, and does not take focus", async () => {
 	const line = selectLine();

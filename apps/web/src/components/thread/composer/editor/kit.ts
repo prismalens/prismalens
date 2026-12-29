@@ -11,6 +11,7 @@ export {
 	dropSent,
 	findText,
 	focusEnd,
+	followSent,
 	insertChips,
 	lineEdge,
 	patchFileChip,

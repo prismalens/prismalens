@@ -150,7 +150,7 @@ import {
 	type ChipContextValue,
 	type ChipFile,
 } from "./composer/editor/chip-context";
-import type { DocTrigger } from "./composer/editor/commands";
+import type { DocTrigger, Outgoing } from "./composer/editor/commands";
 import {
 	type EditorKit,
 	editorKit,
@@ -386,6 +386,17 @@ const fileAttrs = (key: string, file: File, pasted?: string) => ({
 
 const docHasFile = (doc: ComposerDoc, key: string) =>
 	docParts(doc).files.some((f) => f.key === key);
+
+/** Where a document's words end, inside its last paragraph, as the editor counts. */
+const docEnd = (doc: ComposerDoc) =>
+	doc.content.reduce(
+		(n, p) =>
+			(p.content ?? []).reduce(
+				(m, i) => m + (i.type === "text" ? i.text.length : 1),
+				n + 2,
+			),
+		-1,
+	);
 
 /** The editor's document in the contract's shape: text, line breaks and chips. */
 function readDoc(node: PMNode): ComposerDoc {
@@ -887,8 +898,17 @@ export function Composer({
 			editorKit().focusEnd(editor.view);
 		handOff.current = false;
 	}, [editor]);
-	/** Counts what was put before the box's first word, so a send can tell its words no longer lead. */
-	const editsBefore = useRef(0);
+	/** The messages on their way, so what is typed meanwhile can be told from their words. */
+	const outgoing = useRef(new Set<Outgoing>());
+	const goesOut = (): Outgoing => {
+		const out = {
+			doc: docNow.current,
+			end: docEnd(docNow.current),
+			edited: false,
+		};
+		outgoing.current.add(out);
+		return out;
+	};
 	const editorOptions = {
 		content: doc,
 		immediatelyRender: false,
@@ -910,9 +930,7 @@ export function Composer({
 			},
 		},
 		onUpdate: ({ editor: ed, transaction: tr }) => {
-			// Our own changes, such as an upload landing on a chip, stay out of the undo history.
-			if (tr.getMeta("addToHistory") !== false && tr.mapping.map(1) > 1)
-				editsBefore.current++;
+			for (const out of outgoing.current) editorKit().followSent(out, tr);
 			const next = readDoc(ed.state.doc);
 			setDoc(next);
 			setTrigger(ed.view.composing ? null : editorKit().triggerAt(ed.state));
@@ -1314,8 +1332,9 @@ export function Composer({
 		);
 	};
 
-	/** `before` is `editsBefore` as the send started. */
-	const clear = (sent: ComposerDoc, sentKeys: Set<string>, before: number) => {
+	const clear = (out: Outgoing, sentKeys: Set<string>) => {
+		const sent = out.doc;
+		outgoing.current.delete(out);
 		// The editor can arrive while a send from the stand-in is on its way.
 		const v = editorNow.current?.view;
 		// Words typed after the sent ones stay alone; after any other edit, only the files it carried go.
@@ -1323,9 +1342,9 @@ export function Composer({
 		else if (!v) {
 			const text = docText(docNow.current);
 			const was = docText(sent);
-			if (!docHasChips(docNow.current) && text.startsWith(was))
+			if (!out.edited && text.startsWith(was))
 				setDoc(textDoc(text.slice(was.length).replace(/^ *\n*/, "")));
-		} else if (editsBefore.current !== before || !editorKit().dropSent(v, sent))
+		} else if (!editorKit().dropSent(v, out))
 			for (const key of Array.from(sentKeys))
 				editorKit().replaceChip(
 					v,
@@ -1363,16 +1382,18 @@ export function Composer({
 				setRefusal("Once the agent pauses");
 				return true;
 			}
-			const sent = docNow.current;
-			const before = editsBefore.current;
+			const out = goesOut();
 			compact.mutate(
 				{
 					id: threadId,
 					...(facts.compactTakesFocus && args ? { instructions: args } : {}),
 				},
 				{
-					onSuccess: () => clear(sent, new Set(), before),
-					onError: (e) => setRefusal(getErrorMessage(e)),
+					onSuccess: () => clear(out, new Set()),
+					onError: (e) => {
+						outgoing.current.delete(out);
+						setRefusal(getErrorMessage(e));
+					},
 				},
 			);
 			return true;
@@ -1483,7 +1504,6 @@ export function Composer({
 		if (!canSend) return;
 		accepted.current = rating?.broken ? rating.text : null;
 		const sentDocNow = docNow.current;
-		const editsThen = editsBefore.current;
 		let sentText = parts.text;
 		let shift = 0;
 		// A picked command goes first in its own turn; typed, the app's command wins (#1024).
@@ -1498,6 +1518,7 @@ export function Composer({
 		}
 		const tooLong = textProblem(sentText);
 		if (tooLong) return setRefusal(tooLong);
+		const out = goesOut();
 		setSending(true);
 		// Send by its button: the button goes dim or becomes Stop, and focus would fall to the page.
 		const at = document.activeElement;
@@ -1543,6 +1564,7 @@ export function Composer({
 			setAnywhere(all);
 		}
 		const takeBack = () => {
+			outgoing.current.delete(out);
 			if (!recorded) return;
 			record(before);
 			writeStored(SENT_ANYWHERE, elsewhere);
@@ -1580,20 +1602,21 @@ export function Composer({
 				receipt.keepsFiles &&
 				parts.files.length
 			) {
+				outgoing.current.delete(out);
 				// The cursor returns to the box only if you never left it.
 				if (stillHolds(sentDocNow))
 					setContent(filesOnly(docNow.current), !!editorNow.current?.isFocused);
 				setRefusal(null);
 				setHint("Your files are still here. A side question can't take files.");
 			} else if (receipt.result === "sent") {
-				clear(sentDocNow, sentKeys, editsThen);
+				clear(out, sentKeys);
 				setCompactNext(false);
 			} else if (receipt.result === "deferred") {
 				setHeld((h) => new Set(h).add(sentId));
 				void receipt.settled?.then(
 					(r) => {
 						setHeld(without(sentId));
-						if (r === "sent") clear(sentDocNow, sentKeys, editsThen);
+						if (r === "sent") clear(out, sentKeys);
 						else takeBack();
 					},
 					(e: unknown) => {
@@ -2113,7 +2136,11 @@ export function Composer({
 											doc={doc}
 											placeholder={placeholder}
 											autoFocus={autoFocus}
-											onDoc={setDoc}
+											onDoc={(next, from) => {
+												for (const out of outgoing.current)
+													if (from < docText(out.doc).length) out.edited = true;
+												setDoc(next);
+											}}
 											keyMode={keyMode}
 											onSendKey={(now) => void submit(now)}
 											onFocusChange={(on) => {
@@ -2307,7 +2334,8 @@ function EditorStandIn({
 	doc: ComposerDoc;
 	placeholder: string;
 	autoFocus?: boolean;
-	onDoc: (doc: ComposerDoc) => void;
+	/** `from` is where in the text the change starts. */
+	onDoc: (doc: ComposerDoc, from: number) => void;
 	keyMode: ComposerMode;
 	onSendKey: (now: boolean) => void;
 	onFocusChange: (focused: boolean) => void;
@@ -2335,7 +2363,9 @@ function EditorStandIn({
 				rows={1}
 				value={docText(doc)}
 				onChange={(e) => {
-					onDoc(textDoc(e.target.value));
+					const { value, selectionStart } = e.target;
+					const added = Math.max(0, value.length - docText(doc).length);
+					onDoc(textDoc(value), selectionStart - added);
 					onEngage();
 				}}
 				onFocus={() => onFocusChange(true)}

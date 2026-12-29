@@ -4,6 +4,7 @@
 
 /** Words typed while a send is still on its way. */
 import type { HarnessStatus } from "@prismalens/wire";
+import type { Editor } from "@tiptap/core";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
@@ -151,10 +152,10 @@ const box = () =>
 
 /** `\n` starts a paragraph, `\v` is Shift+Enter. Sends `first`, types `more` with the caret at `at`, then lets the send finish as `result`. */
 async function typeDuringSend(
-	first: string,
+	first: Parameters<Editor["commands"]["insertContent"]>[0],
 	more: string,
 	result: "sent" | "cancelled",
-	at: "start" | "end" = "end",
+	at: "start" | "end" | number = "end",
 ) {
 	let land = (_: "sent" | "cancelled") => {};
 	const onSend = vi.fn(
@@ -165,7 +166,7 @@ async function typeDuringSend(
 	);
 	await render({ onSend });
 	const editor = getEditor(box());
-	const type = (text: string, place: "start" | "end") => {
+	const type = (text: string, place: typeof at) => {
 		editor.commands.focus(place);
 		for (const [i, line] of text.split("\n").entries()) {
 			if (i) editor.commands.splitBlock();
@@ -175,7 +176,10 @@ async function typeDuringSend(
 			}
 		}
 	};
-	await act(async () => type(first, "end"));
+	await act(async () => {
+		if (typeof first === "string") type(first, "end");
+		else editor.commands.insertContent(first);
+	});
 	await act(async () =>
 		container
 			.querySelector<HTMLButtonElement>('[data-testid="composer-send"]')
@@ -221,6 +225,32 @@ describe("words typed while a send is on its way", () => {
 	it("put before the sent words, and starting the same way, leave the box as it is", async () => {
 		await typeDuringSend("fix", "fix tests, then ", "sent", "start");
 		expect(getText(box())).toBe("fix tests, then fix");
+	});
+
+	it("put after the space the sent words start with leave the box as it is", async () => {
+		await typeDuringSend(" fix", "fix", "sent", 2);
+		expect(getText(box())).toBe(" fixfix");
+	});
+
+	it("put after the chip the sent words start with leave the box as it is, chip and all", async () => {
+		const chip = {
+			type: "chip",
+			attrs: {
+				chip: "ref",
+				ref: { kind: "pull_request", id: "128", label: "#128" },
+			},
+		};
+		await typeDuringSend(
+			[chip, { type: "text", text: " fix" }],
+			" fix ",
+			"sent",
+			2,
+		);
+		const parts: unknown[] = [];
+		getEditor(box()).state.doc.descendants((n) => {
+			if (n.isInline) parts.push(n.text ?? n.attrs.ref?.id);
+		});
+		expect(parts).toEqual(["128", " fix  fix"]);
 	});
 
 	it("are all the box holds when a sent file's upload landed before they were typed", async () => {
