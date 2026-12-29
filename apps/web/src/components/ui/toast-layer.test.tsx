@@ -34,7 +34,7 @@ beforeEach(async () => {
 	);
 });
 afterEach(async () => {
-	toaster.dismiss();
+	await act(async () => toaster.dismiss());
 	await act(async () => root.unmount());
 	host.remove();
 	vi.useRealTimers();
