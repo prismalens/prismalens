@@ -37,6 +37,7 @@ for (const stack of stacks) {
 			const out = execSync(
 				"pnpm --silent --filter prismalens cli pair --operator",
 				{
+					windowsHide: true,
 					encoding: "utf8",
 					env: { ...process.env, PRISMALENS_HOME: stack.workspaceDir },
 				},

@@ -27,6 +27,7 @@ function freshStalled(url: string): string | null {
 			"agent.stalled",
 		],
 		{
+			windowsHide: true,
 			cwd: ROOT,
 			encoding: "utf8",
 			env: { ...process.env, ...simClientEnv(workspace) },

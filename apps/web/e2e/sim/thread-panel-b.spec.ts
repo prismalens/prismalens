@@ -287,6 +287,7 @@ test("B6: a commit on the detached worktree shows its tip and offers a branch th
 	const before = await context(page);
 	// PR A's proof moves this worktree onto a branch (A10); the row needs it detached.
 	execFileSync("git", ["switch", "-q", "--detach"], {
+		windowsHide: true,
 		cwd: before.workspace?.cwd ?? "",
 	});
 	execFileSync(
@@ -301,7 +302,7 @@ test("B6: a commit on the detached worktree shows its tip and offers a branch th
 			"-qam",
 			"Sort the orders query by date",
 		],
-		{ cwd: before.workspace?.cwd ?? "" },
+		{ windowsHide: true, cwd: before.workspace?.cwd ?? "" },
 	);
 	// The context read is shared for up to a second (#1181), and a git commit moves no topic:
 	// ask until the answer is the one after the commit.

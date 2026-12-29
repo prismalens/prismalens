@@ -139,6 +139,7 @@ if (!PL_UP && isRunner && !process.env.PLAYWRIGHT_BDD_GEN) {
 			stateDir: fakeAgentStateDir(stack),
 		});
 		execSync("pnpm db:init", {
+			windowsHide: true,
 			cwd: repoRoot,
 			env: stackEnv(stack, toolsPath),
 			stdio: "inherit",
@@ -148,6 +149,7 @@ if (!PL_UP && isRunner && !process.env.PLAYWRIGHT_BDD_GEN) {
 	// Built once and run from dist: a build per stack would write one outDir concurrently.
 	if (!BASIC_ONLY)
 		execSync("pnpm --filter prismalens build", {
+			windowsHide: true,
 			cwd: repoRoot,
 			stdio: "inherit",
 		});

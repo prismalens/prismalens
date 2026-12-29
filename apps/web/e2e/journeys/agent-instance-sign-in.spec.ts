@@ -233,9 +233,12 @@ test("OpenCode 1.19.6 answers in an isolated instance, creates instance data and
 	expect(
 		Object.keys(process.env).filter((key) => /_API_KEY$/i.test(key)),
 	).toEqual([]);
-	expect(execFileSync(binary, ["--version"], { encoding: "utf8" }).trim()).toBe(
-		"1.19.6",
-	);
+	expect(
+		execFileSync(binary, ["--version"], {
+			windowsHide: true,
+			encoding: "utf8",
+		}).trim(),
+	).toBe("1.19.6");
 	const dataHome = process.env.XDG_DATA_HOME;
 	if (!dataHome)
 		throw new Error("The live journey needs a scratch XDG_DATA_HOME");
