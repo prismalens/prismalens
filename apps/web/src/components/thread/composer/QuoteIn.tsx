@@ -50,7 +50,12 @@ export function QuotePicker({
 	onPick: (t: PickableThread) => void;
 }) {
 	return (
-		<Command filter={false} query={query} onQueryChange={onQuery}>
+		<Command
+			label="Find a thread"
+			filter={false}
+			query={query}
+			onQueryChange={onQuery}
+		>
 			<CommandInput
 				autoFocus
 				placeholder="Find a thread"

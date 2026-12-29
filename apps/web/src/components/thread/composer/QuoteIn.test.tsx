@@ -218,6 +218,14 @@ describe("the picker's keys", () => {
 		await act(async () => root.render(<Searched />));
 	});
 
+	it("names its field and its list for screen readers", async () => {
+		await act(async () => root.render(<Searched />));
+		expect(input().getAttribute("aria-label")).toBe("Find a thread");
+		expect(
+			document.querySelector('[role="listbox"]')?.getAttribute("aria-label"),
+		).toBe("Find a thread");
+	});
+
 	it("opens in its search on New thread, and Enter takes it", async () => {
 		expect(document.activeElement).toBe(input());
 		expect(highlighted()).toEqual(["New thread"]);

@@ -1,6 +1,6 @@
 - text: Threads loading
-- combobox [expanded]
-- listbox "Suggestions":
+- combobox "Find a thread" [expanded]
+- listbox "Find a thread":
   - group:
     - option "New thread" [selected]
   - paragraph: Loading threads
