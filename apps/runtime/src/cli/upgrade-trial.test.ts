@@ -548,17 +548,25 @@ describe("awaitTrial", () => {
 	});
 
 	it("counts a version that became ready during the last wait", async () => {
-		let asked = 0;
-		const ready = await awaitTrial({
-			base: "http://x",
-			instanceId: "a",
-			version: "0.5.2",
-			deadlineMs: 10,
-			intervalMs: 50,
-			fetchImpl: (async () =>
-				new Response(JSON.stringify({ instanceId: "a", version: asked++ ? "0.5.2" : "0.5.1" }))) as unknown as typeof fetch,
-		});
-		expect(ready).toEqual({ ok: true });
+		vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
+		try {
+			let asked = 0;
+			const ready = awaitTrial({
+				base: "http://x",
+				instanceId: "a",
+				version: "0.5.2",
+				deadlineMs: 10,
+				intervalMs: 50,
+				fetchImpl: (async () =>
+					new Response(JSON.stringify({ instanceId: "a", version: asked++ ? "0.5.2" : "0.5.1" }))) as unknown as typeof fetch,
+			});
+			while (vi.getTimerCount() === 0) await new Promise((next) => setImmediate(next));
+			vi.advanceTimersByTime(50);
+			expect(await ready).toEqual({ ok: true });
+			expect(asked).toBe(2);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("fails when the old version or another instance answers", async () => {
