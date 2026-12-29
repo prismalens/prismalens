@@ -124,6 +124,7 @@ export class StreamRelayService {
 	/** Deferred terminal-outcome timers for subscribers with nothing live to attach to. */
 	private readonly terminalTimers = new Set<NodeJS.Timeout>();
 	private sweepInterval: NodeJS.Timeout | undefined;
+	private stopped = false;
 	/** Live EventBus subscriptions, one per attached run. */
 	private readonly attached = new Map<string, () => void>();
 
@@ -141,6 +142,7 @@ export class StreamRelayService {
 	}
 
 	onModuleDestroy() {
+		this.stopped = true;
 		clock.clearInterval(this.sweepInterval);
 		for (const detach of this.attached.values()) detach();
 		this.attached.clear();
@@ -166,7 +168,8 @@ export class StreamRelayService {
 	 * thread id (a retry), and it must start from a clean buffer: see below.
 	 */
 	attach(threadId: string): void {
-		if (this.attached.has(threadId)) return;
+		// Dispatch settles its last runs after this has stopped, and nothing would clear what they open.
+		if (this.stopped || this.attached.has(threadId)) return;
 
 		// A previous attempt's buffer must NOT be carried into this one. It is `done`,
 		// its events belong to the old attempt, and its TTL cleanup is already ticking.

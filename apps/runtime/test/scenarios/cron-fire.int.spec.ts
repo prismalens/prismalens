@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { setTimeout as sleep } from "node:timers/promises";
 import type { CanonicalEvent } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi, onTestFinished } from "vitest";
 import type { CronService } from "../../src/automation/cron/cron.service.js";
@@ -107,17 +106,29 @@ describe("Cron job fire scenario (#1024 surface F)", () => {
 		await prisma.cronJob.create({
 			data: { threadId: thread.id, name: "hourly", schedule: "0 * * * *", prompt: "Same beat", recurring: true, nextAt: new Date() },
 		});
-		const cron = pl.resolve<Record<"pass", (now: Date) => Promise<void>>>(CronService)!;
-		const pass = cron.pass.bind(cron);
-		const slow = vi.spyOn(cron, "pass").mockImplementation(async (now) => {
-			await sleep(300);
+		const cron = pl.resolve<CronService>(CronService)!;
+		const inner = cron as unknown as Record<"pass", (now: Date) => Promise<void>>;
+		const pass = inner.pass.bind(cron);
+		let release = () => {};
+		const held = new Promise<void>((done) => {
+			release = done;
+		});
+		const slow = vi.spyOn(inner, "pass").mockImplementation(async (now) => {
+			await held;
 			await pass(now);
 		});
-		onTestFinished(() => slow.mockRestore());
+		const idle = vi.spyOn(cron, "idle");
+		onTestFinished(() => {
+			release();
+			slow.mockRestore();
+			idle.mockRestore();
+		});
 
-		const ticked = pl.resolve<CronService>(CronService)!.tick();
-		await pl.resolve<SchedulesService>(SchedulesService)!.kick();
-		await ticked;
+		const ticked = cron.tick();
+		const kicked = pl.resolve<SchedulesService>(SchedulesService)!.kick();
+		await vi.waitFor(() => expect(idle).toHaveBeenCalledOnce(), 3_000);
+		release();
+		await Promise.all([ticked, kicked]);
 
 		const wakes = await prisma.threadWake.findMany({ where: { threadId: thread.id }, select: { kind: true, state: true } });
 		expect(wakes).toEqual([{ kind: "cron", state: "done" }]);

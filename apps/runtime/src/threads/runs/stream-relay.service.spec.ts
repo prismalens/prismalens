@@ -447,5 +447,14 @@ describe("StreamRelayService", () => {
 			expect(relay.isActive(ID)).toBe(false);
 			expect(vi.getTimerCount()).toBe(0);
 		});
+
+		it("a run admitted after the relay stopped opens no buffer and no subscription", () => {
+			relay.onModuleDestroy();
+
+			relay.attach(ID);
+
+			expect(relay.isActive(ID)).toBe(false);
+			expect(bus.subscriberCount(runEventsTopic(ID))).toBe(0);
+		});
 	});
 });
