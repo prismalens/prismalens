@@ -98,12 +98,11 @@ afterEach(async () => {
 });
 
 it("keeps a reset saved while an older read was on its way, and takes that read's other settings", async () => {
-	writePersonSetting("pl.panelWidth", "470");
-	// The save's own read, which answers before the loader's older one.
-	reads.pop()?.({ "pl.transcriptView": "standard" });
-	await settle();
-	saves.shift()?.done();
-	await settle();
+	await answerRead({ "pl.transcriptView": "standard" });
+	await act(async () => {
+		void client.invalidateQueries({ queryKey: KEY });
+	});
+	await write("pl.panelWidth", "470");
 	await write("pl.panelWidth", "");
 	await answerRead({ "pl.panelWidth": "470", "pl.transcriptView": "full" });
 

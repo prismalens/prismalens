@@ -298,6 +298,12 @@ test.describe("Panel width is kept after every kind of resize (#973)", () => {
 		await expectPanelWidth(page, DEFAULT_WIDTH);
 	});
 
+	const PERSON = "/api/settings/person";
+	const stored = async (page: Page) =>
+		(await (await page.request.get(PERSON)).json()).values;
+	const cached = (page: Page, key: string) =>
+		page.evaluate((k) => localStorage.getItem(k), key);
+
 	test("1280 px: a double-click reset saved during startup survives a settings read that began before it", async ({
 		page,
 	}) => {
@@ -312,11 +318,7 @@ test.describe("Panel width is kept after every kind of resize (#973)", () => {
 			// Only the page's first read is late; the one a save makes for itself answers.
 			if (asked > 1) return route.continue();
 			await held;
-			await route.fulfill({
-				json: {
-					values: { "pl.panelWidth": "470", "pl.transcriptView": "full" },
-				},
-			});
+			await route.fulfill({ json: { values: { "pl.panelWidth": "470" } } });
 		});
 		await openRun(page, 1280);
 		await expect.poll(() => asked).toBe(1);
@@ -332,20 +334,17 @@ test.describe("Panel width is kept after every kind of resize (#973)", () => {
 		await expectPanelWidth(page, DEFAULT_WIDTH);
 		await widthSaved(page);
 
+		const landed = page.waitForResponse(
+			(r) => r.url().endsWith(PERSON) && r.request().method() === "GET",
+		);
 		release();
-		// The read's other setting is taken, so the read has been applied.
-		const cached = (key: string) =>
-			page.evaluate((k) => localStorage.getItem(k), key);
-		await expect.poll(() => cached("pl.transcriptView")).toBe("full");
-		expect(await cached("pl.panelWidth")).toBe("");
+		await (await landed).finished();
+		// Closing and opening gives the page time to apply the read, and draws the kept width.
+		await reopenPanel(page);
 		await expectPanelWidth(page, DEFAULT_WIDTH);
+		expect(await cached(page, "pl.panelWidth")).toBe("");
 	});
 
-	const PERSON = "/api/settings/person";
-	const stored = async (page: Page) =>
-		(await (await page.request.get(PERSON)).json()).values;
-	const cached = (page: Page, key: string) =>
-		page.evaluate((k) => localStorage.getItem(k), key);
 	const widen = async (page: Page, past: number) => {
 		await page.getByTestId("panel-right-separator").focus();
 		await page.keyboard.press("ArrowLeft");

@@ -62,12 +62,15 @@ const pending = new Map<string, string>();
 // late it lands.
 let clock = 0;
 const savedAt = new Map<string, number>();
+let newestRead = 0;
 
 /** Takes in a read of the server's copy, keeping what was written here since it `began`. */
 export function applyPersonSettings(
 	values: Record<string, string>,
 	began: number = ++clock,
 ): void {
+	if (began < newestRead) return;
+	newestRead = began;
 	const kept = Object.fromEntries(
 		Object.entries(server).filter(
 			([k]) => pending.has(k) || (savedAt.get(k) ?? 0) > began,
@@ -76,6 +79,7 @@ export function applyPersonSettings(
 	server = { ...values, ...kept };
 	for (const [k, v] of Object.entries(values)) if (!(k in kept)) cache(k, v);
 	complete = true;
+	landed();
 	tell();
 	if (pending.size > 0 && !saving) void save();
 }
@@ -83,15 +87,14 @@ export function applyPersonSettings(
 // A save replaces the whole set, so none is sent before the server's copy has been read: until
 // then `server` holds only what was written here.
 let complete = false;
-async function readFirst(): Promise<void> {
+let landed = () => {};
+const firstRead = new Promise<void>((done) => {
+	landed = done;
+});
+async function readNow(): Promise<void> {
 	const began = ++clock;
-	try {
-		const { values } = await orpc.settings.person.get.call({});
-		applyPersonSettings(values, began);
-	} catch (error) {
-		// The loader's own read may have landed meanwhile.
-		if (!complete) throw error;
-	}
+	const { values } = await orpc.settings.person.get.call({});
+	applyPersonSettings(values, began);
 }
 
 // One save in flight: each replaces the whole set, so two racing could land an older one last.
@@ -104,7 +107,8 @@ function save(): Promise<void> {
 	}
 	let sent = server;
 	const send = async () => {
-		if (!complete) await readFirst();
+		// Whichever lands first: this read, or the loader's.
+		if (!complete) await Promise.race([readNow(), firstRead]);
 		again = false;
 		sent = server;
 		await ownError(

@@ -126,3 +126,23 @@ it("still saves when its own read fails after the page's read landed", async () 
 		{ "pl.panelWidth": "470", "pl.transcriptView": "full" },
 	]);
 });
+
+it("saves once the page's read lands when its own read never answers", async () => {
+	page.writePersonSetting("pl.panelWidth", "470");
+	page.applyPersonSettings({ "pl.transcriptView": "full" });
+	await flush();
+	expect(sent()).toEqual([
+		{ "pl.panelWidth": "470", "pl.transcriptView": "full" },
+	]);
+});
+
+it("keeps what a newer read brought when an older read lands after it", async () => {
+	page.writePersonSetting("pl.panelWidth", "470");
+	page.applyPersonSettings({ "pl.transcriptView": "full" });
+	reads[0]?.answer({ "pl.transcriptView": "standard" });
+	await flush();
+	expect(page.readPersonSetting("pl.transcriptView")).toBe("full");
+	expect(sent()).toEqual([
+		{ "pl.panelWidth": "470", "pl.transcriptView": "full" },
+	]);
+});
