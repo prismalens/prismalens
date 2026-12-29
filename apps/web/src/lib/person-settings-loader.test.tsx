@@ -10,11 +10,6 @@ import {
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import {
-	readPersonSetting,
-	usePersonSettingsLoader,
-	writePersonSetting,
-} from "./person-settings";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -65,15 +60,17 @@ const answerRead = async (values: Values) => {
 	await settle();
 };
 const write = async (key: string, value: string) => {
-	writePersonSetting(key, value);
+	page.writePersonSetting(key, value);
 	const save = saves.shift();
 	save?.done();
 	await settle();
 	return save?.values;
 };
 
+// A fresh page each time: whether the server's copy has been read is the module's own state.
+let page: typeof import("./person-settings");
 const Loader = () => {
-	usePersonSettingsLoader();
+	page.usePersonSettingsLoader();
 	return null;
 };
 
@@ -81,6 +78,8 @@ let client: QueryClient;
 let root: Root;
 beforeEach(async () => {
 	window.localStorage.clear();
+	vi.resetModules();
+	page = await import("./person-settings");
 	client = new QueryClient();
 	root = createRoot(document.createElement("div"));
 	await act(async () =>
@@ -107,9 +106,9 @@ it("keeps a reset saved while an older read was on its way, and takes that read'
 	await answerRead({ "pl.panelWidth": "470", "pl.transcriptView": "full" });
 
 	await vi.waitFor(() =>
-		expect(readPersonSetting("pl.transcriptView")).toBe("full"),
+		expect(page.readPersonSetting("pl.transcriptView")).toBe("full"),
 	);
-	expect(readPersonSetting("pl.panelWidth")).toBe("");
+	expect(page.readPersonSetting("pl.panelWidth")).toBe("");
 	expect(await write("pl.density", "roomy")).toEqual({
 		"pl.panelWidth": "",
 		"pl.transcriptView": "full",
@@ -126,6 +125,18 @@ it("takes another device's value from a read that began after the save", async (
 	await answerRead({ "pl.panelWidth": "500" });
 
 	await vi.waitFor(() =>
-		expect(readPersonSetting("pl.panelWidth")).toBe("500"),
+		expect(page.readPersonSetting("pl.panelWidth")).toBe("500"),
 	);
+});
+
+it("saves an early change once the loader's read lands while the save's own read is still waiting", async () => {
+	page.writePersonSetting("pl.panelWidth", "470");
+	page.writePersonSetting("pl.panelWidth", "520");
+	expect(reads).toHaveLength(2);
+	await answerRead({ "pl.transcriptView": "full" });
+
+	expect(reads).toHaveLength(1);
+	expect(saves.map((s) => s.values)).toEqual([
+		{ "pl.panelWidth": "520", "pl.transcriptView": "full" },
+	]);
 });
