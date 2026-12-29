@@ -438,7 +438,6 @@ export function plan(input) {
 			scan: false,
 			installer: false,
 			sim: false,
-			units: input.affected ? "affected" : result.units,
 			draft: true,
 			reason: DRAFT_REASON,
 		};
