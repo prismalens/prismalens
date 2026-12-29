@@ -58,11 +58,43 @@ export function writePersonSetting(key: string, value: string): void {
 // Written here and not yet saved: a read of the server's copy that lands first must not undo them (#1197).
 const pending = new Map<string, string>();
 
-/** Takes the server's copy in, keeping what was written here and is still unsaved. */
-export function applyPersonSettings(values: Record<string, string>): void {
-	server = { ...values, ...Object.fromEntries(pending) };
-	for (const [k, v] of Object.entries(values)) if (!pending.has(k)) cache(k, v);
+// Counts saves and reads in order: a read that began before a save holds the older value, however
+// late it lands.
+let clock = 0;
+const savedAt = new Map<string, number>();
+let newestRead = 0;
+
+/** Takes in a read of the server's copy, keeping what was written here since it `began`. */
+export function applyPersonSettings(
+	values: Record<string, string>,
+	began: number = ++clock,
+): void {
+	if (began < newestRead) return;
+	newestRead = began;
+	const kept = Object.fromEntries(
+		Object.entries(server).filter(
+			([k]) => pending.has(k) || (savedAt.get(k) ?? 0) > began,
+		),
+	);
+	server = { ...values, ...kept };
+	for (const [k, v] of Object.entries(values)) if (!(k in kept)) cache(k, v);
+	complete = true;
+	landed();
 	tell();
+	if (pending.size > 0 && !saving) void save();
+}
+
+// A save replaces the whole set, so none is sent before the server's copy has been read: until
+// then `server` holds only what was written here.
+let complete = false;
+let landed = () => {};
+const firstRead = new Promise<void>((done) => {
+	landed = done;
+});
+async function readNow(): Promise<void> {
+	const began = ++clock;
+	const { values } = await orpc.settings.person.get.call({});
+	applyPersonSettings(values, began);
 }
 
 // One save in flight: each replaces the whole set, so two racing could land an older one last.
@@ -73,15 +105,26 @@ function save(): Promise<void> {
 		again = true;
 		return saving;
 	}
-	const sent = server;
-	saving = ownError(
-		"Quiet: this browser keeps it, and the next change saves the whole set",
-		orpc.settings.person.update.call({ values: sent }),
-	)
+	let sent = server;
+	const send = async () => {
+		// Whichever lands first: this read, or the loader's.
+		if (!complete) await Promise.race([readNow(), firstRead]);
+		again = false;
+		sent = server;
+		await ownError(
+			"Quiet: this browser keeps it, and the next change saves the whole set",
+			orpc.settings.person.update.call({ values: sent }),
+		);
+	};
+	saving = send()
 		.then(
 			() => {
+				const at = ++clock;
 				for (const [k, v] of Array.from(pending))
-					if (sent[k] === v) pending.delete(k);
+					if (sent[k] === v) {
+						pending.delete(k);
+						savedAt.set(k, at);
+					}
 			},
 			() => {
 				// Offline: the cache holds it; the next change saves the whole set.
@@ -99,10 +142,15 @@ function save(): Promise<void> {
 
 /** Loads the person's settings into the cache; mounted once by the signed-in layout. */
 export function usePersonSettingsLoader(): void {
-	const { data } = useQuery(
-		orpc.settings.person.get.queryOptions({ input: {} }),
-	);
+	const { data } = useQuery({
+		queryKey: orpc.settings.person.get.queryKey({ input: {} }),
+		queryFn: async ({ signal }) => {
+			const began = ++clock;
+			const { values } = await orpc.settings.person.get.call({}, { signal });
+			return { values, began };
+		},
+	});
 	useEffect(() => {
-		if (data) applyPersonSettings(data.values);
+		if (data) applyPersonSettings(data.values, data.began);
 	}, [data]);
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { applyPersonSettings, writePersonSetting } from "./person-settings";
 
 const calls: Array<{
@@ -26,6 +26,7 @@ vi.mock("@/lib/api/orpc-client", () => ({
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 describe("writePersonSetting", () => {
+	beforeAll(() => applyPersonSettings({}));
 	afterEach(() => {
 		calls.length = 0;
 	});
