@@ -63,9 +63,17 @@ export const ended = (id: string) =>
 		STEP,
 	);
 
+/** The thread once its turn has completed and the turn's job is closed. */
 export async function completed(id: string): Promise<void> {
 	const done = await ended(id);
 	expect([done.status, done.error]).toEqual(["completed", null]);
+	// The run writes the thread's end before it returns, and only then is its job closed.
+	await eventually(
+		() => prisma.job.findUnique({ where: { threadId: id } }),
+		(job) => job?.status !== "running",
+		`the job of ${id} to close`,
+		STEP,
+	);
 }
 
 /** Until the agent has the prompt holding `words` and has run the tool it stops after. */
