@@ -141,7 +141,7 @@ const box = () =>
 		'[data-testid="composer-input"]',
 	) as HTMLElement;
 
-/** Sends `first`, types `more` with the caret at `at`, then lets the send finish as `result`. */
+/** `\n` starts a paragraph, `\v` is Shift+Enter. Sends `first`, types `more` with the caret at `at`, then lets the send finish as `result`. */
 async function typeDuringSend(
 	first: string,
 	more: string,
@@ -161,7 +161,10 @@ async function typeDuringSend(
 		editor.commands.focus(place);
 		for (const [i, line] of text.split("\n").entries()) {
 			if (i) editor.commands.splitBlock();
-			editor.commands.insertContent(line);
+			for (const [n, part] of line.split("\v").entries()) {
+				if (n) editor.commands.setHardBreak();
+				editor.view.dispatch(editor.state.tr.insertText(part));
+			}
 		}
 	};
 	await act(async () => type(first, "end"));
@@ -184,6 +187,16 @@ describe("words typed while a send is on its way", () => {
 
 	it("on a new line are all the box holds once it is sent, without the empty line", async () => {
 		await typeDuringSend("check the docs", "\nuse the replica", "sent");
+		expect(getText(box())).toBe("use the replica");
+	});
+
+	it("after Shift+Enter are all the box holds once it is sent, their indent kept", async () => {
+		await typeDuringSend("check the docs", " \v  use the replica", "sent");
+		expect(getText(box())).toBe("  use the replica");
+	});
+
+	it("lose only the space that joined them to the sent words", async () => {
+		await typeDuringSend("check the docs", " use the replica", "sent");
 		expect(getText(box())).toBe("use the replica");
 	});
 

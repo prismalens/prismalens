@@ -207,6 +207,12 @@ export function dropSent(view: EditorView, sent: ComposerDoc): boolean {
 	const differs = doc.content.findDiffStart(was.content);
 	if (end < 1 || (differs !== null && differs < end)) return false;
 	tr.delete(1, end);
+	// What joined the new words to the sent ones goes too: a space, then an empty line.
+	const joint = tr.doc.firstChild?.firstChild;
+	const spaces = /^ */.exec(joint?.text ?? "")?.[0].length ?? 0;
+	if (spaces) tr.delete(1, 1 + spaces);
+	while (tr.doc.firstChild?.firstChild?.type.name === "hardBreak")
+		tr.delete(1, 2);
 	const first = tr.doc.firstChild;
 	if (tr.doc.childCount > 1 && first?.content.size === 0)
 		tr.delete(0, first.nodeSize);
