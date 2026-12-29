@@ -707,6 +707,24 @@ test("a draft PR plans the fast tier only; the same PR ready plans the browser s
 	assert.equal(ready.draft, undefined);
 });
 
+for (const file of ["vitest.home.global.mts", "pnpm-lock.yaml"])
+	test(`a draft that changes ${file} tests every workspace, though turbo lists none`, () => {
+		const draft = planFor([file], { draft: true });
+		assert.deepEqual(draft.affected, []);
+		assert.deepEqual(
+			[draft.draft, draft.units, draft.api, draft.packages],
+			[true, "all", true, true],
+		);
+	});
+
+test("a draft that changes only package files tests the affected packages", () => {
+	const draft = planFor(["apps/web/src/routes/index.tsx"], { draft: true });
+	assert.deepEqual(
+		[draft.draft, draft.units, draft.api, draft.packages],
+		[true, "affected", false, true],
+	);
+});
+
 test("a draft keeps `code` off when only CI-only paths changed, and a push is never planned as a draft", () => {
 	const ciOnly = planFor(["scripts/ci-plan.mjs"], { draft: true });
 	assert.deepEqual(tiers(ciOnly), [false, false, false, false, false, false]);
