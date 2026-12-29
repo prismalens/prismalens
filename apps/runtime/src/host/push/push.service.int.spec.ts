@@ -286,6 +286,12 @@ describe("PushService", () => {
 		expect((await prisma.pushSubscription.findFirstOrThrow()).lastError).toBe("The push service did not answer in 10 seconds");
 		const row = await prisma.pushOutbox.findFirstOrThrow({ where: { threadId: thread.id } });
 		expect([row.attempts, row.deliveredAt]).toEqual([1, null]);
+
+		sent.during = null;
+		await prisma.pushOutbox.update({ where: { id: row.id }, data: { createdAt: new Date(Date.now() - 60_000) } });
+		expect(await push.flush()).toBe(1);
+		expect(sent.calls).toHaveLength(1);
+		expect(await prisma.pushSubscription.findFirstOrThrow()).toMatchObject({ lastError: null, expiredAt: null });
 	});
 
 	it("after a restart, boot reconciliation sends what was not delivered, and only once", async () => {

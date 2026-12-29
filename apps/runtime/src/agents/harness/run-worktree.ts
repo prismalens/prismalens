@@ -560,10 +560,13 @@ function isOwnHandoff(dir: string): boolean {
 }
 
 /** Deletes the clones without a sidecar that hold no work, and answers whether one stayed. */
-async function clearClones(clones: string[]): Promise<boolean> {
+async function clearClones(
+	clones: string[],
+	inUse = () => false,
+): Promise<boolean> {
 	let kept = false;
 	for (const dir of clones) {
-		if (mustStay(dir) || (await keptClone(dir))) kept = true;
+		if (mustStay(dir) || (await keptClone(dir)) || inUse()) kept = true;
 		else rmSync(dir, { recursive: true, force: true });
 	}
 	return kept;
@@ -683,8 +686,13 @@ async function sweepAll(opts: SweepOptions): Promise<string[]> {
 			for (const parent of new Set([dir, ...checkouts.map(dirname)]))
 				report(await sweepIn(parent, "", scoped), true);
 			try {
-				await clearClones(checkouts.filter((c) => existsSync(c)));
-				if (holdsWork(dir)) continue;
+				// Asked again before each removal: the run can resume, or PrismaLens stop, meanwhile.
+				const inUse = () => untouchable(scoped, runId);
+				await clearClones(
+					checkouts.filter((c) => existsSync(c)),
+					inUse,
+				);
+				if (inUse() || holdsWork(dir)) continue;
 				rmSync(dir, { recursive: true, force: true });
 				gone.push(runId);
 			} catch (e) {
