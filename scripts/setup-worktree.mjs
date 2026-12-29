@@ -10,12 +10,7 @@
 import { execSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import {
-	buildApi,
-	buildForSim,
-	hostDecision,
-	ROOT,
-} from "./build-cache.mjs";
+import { buildApi, buildForSim, hostDecision, ROOT } from "./build-cache.mjs";
 
 /**
  * Runs the steps in order, printing one timed line each; stops at the first failure with its
