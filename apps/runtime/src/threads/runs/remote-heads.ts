@@ -111,7 +111,10 @@ const REACHABLE = /^(?:https:\/\/|ssh:\/\/|[\w.-]+@[\w.-]+:|file:\/\/)/i;
  * One `ls-remote` for a branch that was pushed (it has an upstream or a remote-tracking
  * ref). It runs outside the repo, so the agent-writable repo config is only read, never obeyed.
  */
-export async function lsRemoteHead(dir: string): Promise<RemoteHead | null> {
+export async function lsRemoteHead(
+	dir: string,
+	signal?: AbortSignal,
+): Promise<RemoteHead | null> {
 	const gitDir = await gitDirOf(dir);
 	const branch = gitDir ? await branchOfDir(gitDir) : null;
 	if (!branch) return null;
@@ -143,6 +146,7 @@ export async function lsRemoteHead(dir: string): Promise<RemoteHead | null> {
 		{
 			...outsideRepository(gitEnv({ source: "machine" })),
 			timeoutMs: GIT_LS_REMOTE_TIMEOUT_MS,
+			signal,
 		},
 	);
 	const line = out.stdout

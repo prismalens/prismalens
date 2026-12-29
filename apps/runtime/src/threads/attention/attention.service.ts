@@ -35,6 +35,7 @@ import {
 	threadNoticeBody,
 } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
+import { every, inOrder, once, ServiceScope } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import type { Prisma } from "../../store/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
@@ -203,7 +204,8 @@ export class AttentionService {
 		return { notice, active, body, ...(target ? { target } : {}) };
 	}
 	private readonly stop = new AbortController();
-	private timer: NodeJS.Timeout | undefined;
+	private readonly scope = new ServiceScope();
+	private covering: Promise<void> | undefined;
 	private scanning: Promise<number> | null = null;
 	private again = false;
 	private debounce: NodeJS.Timeout | undefined;
@@ -214,26 +216,40 @@ export class AttentionService {
 		private readonly window: ThreadWindowService,
 	) {}
 
+	readonly lifetime = inOrder(
+		once(() => this.begin()),
+		every(
+			TICK_MS,
+			() => this.soon(),
+			(e) => this.logger.warn(`Attention scan failed: ${String(e)}`),
+		),
+	);
+
 	onApplicationBootstrap(): void {
-		this.window.registerPosition("unread", (id, p) =>
-			this.firstUnseen(id, p).then((u) => u.key),
-		);
-		void this.follow();
-		void this.settleCovered(null, clock.date()).then(
-			(n) => n && liveChanges.noteTopic("attention"),
-			() => undefined,
-		);
-		this.timer = clock.setInterval(() => this.soon(), TICK_MS);
-		this.timer.unref();
-		this.soon();
+		void this.scope.start(this.lifetime);
 	}
 
 	/** The database closes after this, so a scan in flight ends first. */
 	async beforeApplicationShutdown(): Promise<void> {
 		this.stop.abort();
-		clock.clearInterval(this.timer);
+		await this.scope.stop();
 		clock.clearTimeout(this.debounce);
+		await this.covering;
 		await this.scanning?.catch(() => undefined);
+	}
+
+	private begin(): void {
+		this.window.registerPosition("unread", (id, p) =>
+			this.firstUnseen(id, p).then((u) => u.key),
+		);
+		void this.follow();
+		this.covering = this.settleCovered(null, clock.date()).then(
+			(n) => {
+				if (n) liveChanges.noteTopic("attention");
+			},
+			() => undefined,
+		);
+		this.soon();
 	}
 
 	/** Re-scan on each change hint for runs and their events. */

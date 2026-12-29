@@ -10,10 +10,11 @@
  * OAuth connections could stay alive. It is a fixed-interval sweep over a table in the
  * application's own database; it never needed one. Scheduling it in-process is not a
  * downgrade — it removes an external dependency from a path that has no distributed
- * requirement. Overlap is prevented by a re-entrancy guard rather than a queue lock, and
- * a missed cycle is harmless: the next one picks up whatever is still expiring.
+ * requirement. Two sweeps never overlap, and a missed cycle is harmless: the next one
+ * picks up whatever is still expiring.
  */
 import * as clock from "../../host/clock.js";
+import { every, ServiceScope } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { getAllTemplates } from "../index.js";
@@ -41,52 +42,34 @@ const OAUTH2_TEMPLATE_IDS = getAllTemplates()
 
 export class TokenRefreshProcessor {
 	private readonly logger = new Logger(TokenRefreshProcessor.name);
-	private timer: NodeJS.Timeout | null = null;
-	private running = false;
+	private readonly scope = new ServiceScope();
 
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly integrationsService: IntegrationsService,
 	) {}
 
-	onModuleInit() {
-		this.timer = clock.setInterval(() => {
-			void this.runSweep();
-		}, REFRESH_INTERVAL_MS);
-		// A background sweep must never be the reason the process stays alive.
-		this.timer.unref?.();
-		this.logger.debug("Token refresh sweep registered (every 15 min)");
-	}
-
-	onModuleDestroy() {
-		if (this.timer) clock.clearInterval(this.timer);
-		this.timer = null;
-	}
-
-	/**
-	 * One refresh cycle. Re-entrancy guarded: a sweep that outlives its interval must not
-	 * have a second copy of itself racing it over the same connections.
-	 */
-	async runSweep(): Promise<void> {
-		if (this.running) {
-			this.logger.debug("Token refresh sweep already in progress — skipping");
-			return;
-		}
-		this.running = true;
-		try {
-			await this.process();
-		} catch (error) {
+	readonly lifetime = every(
+		REFRESH_INTERVAL_MS,
+		(stopping) => this.process(stopping),
+		(error) =>
 			this.logger.error(
 				`Token refresh sweep failed: ${
 					error instanceof Error ? error.message : "Unknown"
 				}`,
-			);
-		} finally {
-			this.running = false;
-		}
+			),
+	);
+
+	onModuleInit(): void {
+		void this.scope.start(this.lifetime);
 	}
 
-	async process(): Promise<void> {
+	/** A provider can refuse a refresh token once it has replaced it, so the refresh under way is stored first. */
+	onModuleDestroy(): Promise<void> {
+		return this.scope.stop();
+	}
+
+	async process(stopping?: AbortSignal): Promise<void> {
 		this.logger.debug("Starting proactive token refresh scan");
 
 		const cutoff = new Date(clock.now() + EXPIRY_BUFFER_MS);
@@ -115,6 +98,7 @@ export class TokenRefreshProcessor {
 		let failed = 0;
 
 		for (const conn of expiringConnections) {
+			if (stopping?.aborted) return;
 			try {
 				await this.integrationsService.resolveAccessToken(conn.id);
 				refreshed++;

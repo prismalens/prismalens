@@ -23,12 +23,15 @@ import * as webpush from "web-push";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import * as clock from "../clock.js";
 import { getOrCreateVapidKeys } from "../config/index.js";
+import { every, inOrder, once, ServiceScope } from "../lifetime.js";
 import { Logger } from "../logger/index.js";
 import { askLinkState } from "./ask-state.js";
 
 // Apple's push service refuses a VAPID subject that is not mailto: or https:.
 const VAPID_SUBJECT = "https://prismalens.io";
 const TICK_MS = 5_000;
+/** A push service that never answers must not hold up a stop. */
+const SEND_TIMEOUT_MS = 10_000;
 const KEEP_DELIVERED_MS = 7 * 24 * 60 * 60 * 1000;
 /** A row is retried when a push service answers with an error that is not an expiry: tries, each at least this old. */
 const RETRY_AFTER_MS = [0, 5_000, 30_000, 120_000, 600_000];
@@ -58,8 +61,7 @@ export function pushHealth(sub: Subscription): PushHealth {
 export class PushService {
 	private readonly logger = new Logger(PushService.name);
 	private keys: { publicKey: string; privateKey: string } | null = null;
-	private timer: NodeJS.Timeout | undefined;
-	private flushing: Promise<number> | null = null;
+	private readonly scope = new ServiceScope();
 
 	constructor(private readonly prisma: PrismaService) {}
 
@@ -72,31 +74,30 @@ export class PushService {
 		return this.keys;
 	}
 
-	async onApplicationBootstrap(): Promise<void> {
-		await this.flush().catch((error: unknown) =>
-			this.logger.warn(`Boot push reconciliation failed: ${String(error)}`),
-		);
-		this.timer = clock.setInterval(() => {
+	readonly lifetime = inOrder(
+		once(() =>
 			this.flush().catch((error: unknown) =>
-				this.logger.warn(`Push send failed: ${String(error)}`),
-			);
-		}, TICK_MS);
-		this.timer.unref();
+				this.logger.warn(`Boot push reconciliation failed: ${String(error)}`),
+			),
+		),
+		every(
+			TICK_MS,
+			(stopping) => this.flush(stopping),
+			(error) => this.logger.warn(`Push send failed: ${String(error)}`),
+		),
+	);
+
+	onApplicationBootstrap(): Promise<void> {
+		return this.scope.start(this.lifetime);
 	}
 
-	onApplicationShutdown(): void {
-		clock.clearInterval(this.timer);
+	/** The database closes in the next phase, so a pass in flight ends first. */
+	beforeApplicationShutdown(): Promise<void> {
+		return this.scope.stop();
 	}
 
 	/** Send every undelivered row once to every live subscription; resolves to the rows settled. */
-	flush(): Promise<number> {
-		this.flushing ??= this.drain().finally(() => {
-			this.flushing = null;
-		});
-		return this.flushing;
-	}
-
-	private async drain(): Promise<number> {
+	async flush(stopping?: AbortSignal): Promise<number> {
 		const rows = await this.prisma.pushOutbox.findMany({
 			where: { deliveredAt: null },
 			orderBy: { createdAt: "asc" },
@@ -127,6 +128,7 @@ export class PushService {
 		const gone = new Set<string>();
 		let settled = 0;
 		for (const row of due) {
+			if (stopping?.aborted) return settled;
 			const payload: PushPayload = {
 				id: row.id,
 				kind: row.kind as PushKind,
@@ -174,6 +176,7 @@ export class PushService {
 					vapidDetails: { subject: VAPID_SUBJECT, publicKey, privateKey },
 					TTL: 24 * 60 * 60,
 					urgency: "high",
+					timeout: SEND_TIMEOUT_MS,
 				},
 			);
 			return this.prisma.pushSubscription.update({

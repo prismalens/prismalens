@@ -23,6 +23,7 @@ import {
 } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
 import { rmSync } from "../../host/config/held-files.js";
+import { every, inOrder, once, ServiceScope } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import type { Prisma } from "../../store/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
@@ -31,6 +32,8 @@ import {
 	draftAttachmentRows,
 	servedDraftAttachment,
 } from "../runs/attachments.service.js";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 type Tx = Prisma.TransactionClient;
 type Row = {
@@ -93,28 +96,34 @@ function toDraft(row: Row): ComposerDraft {
  */
 export class DraftsService {
 	private readonly logger = new Logger(DraftsService.name);
-	private orphanTimer: NodeJS.Timeout | null = null;
+	private readonly scope = new ServiceScope();
 
 	constructor(private readonly prisma: PrismaService) {}
 
-	async onApplicationBootstrap(): Promise<void> {
-		await this.sweep().catch((e) =>
-			this.logger.warn(`Could not sweep old drafts: ${String(e)}`),
-		);
-		const sweepFiles = () =>
-			this.sweepOrphanFiles().catch((e) =>
-				this.logger.warn(`Could not sweep orphaned draft files: ${String(e)}`),
-			);
-		await sweepFiles();
-		this.orphanTimer = clock.setInterval(
-			() => void sweepFiles(),
-			24 * 60 * 60 * 1000,
-		);
-		this.orphanTimer.unref();
+	readonly lifetime = inOrder(
+		once(() =>
+			this.sweep().catch((e) =>
+				this.logger.warn(`Could not sweep old drafts: ${String(e)}`),
+			),
+		),
+		once(() => this.sweepOrphanFiles().catch(this.filesFailed)),
+		every(
+			DAY_MS,
+			() => this.sweepOrphanFiles(),
+			(e) => this.filesFailed(e),
+		),
+	);
+
+	private readonly filesFailed = (e: unknown) =>
+		this.logger.warn(`Could not sweep orphaned draft files: ${String(e)}`);
+
+	onApplicationBootstrap(): Promise<void> {
+		return this.scope.start(this.lifetime);
 	}
 
-	onModuleDestroy(): void {
-		if (this.orphanTimer) clock.clearInterval(this.orphanTimer);
+	/** The database closes after this, so a sweep in flight ends first. */
+	onModuleDestroy(): Promise<void> {
+		return this.scope.stop();
 	}
 
 	async get(scope: string): Promise<ComposerDraft | null> {
