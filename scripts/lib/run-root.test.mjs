@@ -17,7 +17,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { after, test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 const LIB = JSON.stringify(new URL("./run-root.mjs", import.meta.url).href);
@@ -132,6 +134,60 @@ test("a killed run's root stays while a root made any depth inside it lives", as
 	assert.deepEqual(rootsIn(temp), live);
 	assert.equal(readdirSync(join(inner.root, "tmp")).length, 0);
 	await end(inner.child);
+	nextRun(env);
+	assert.deepEqual(readdirSync(temp).sort(), KEPT);
+});
+
+// Each level reports itself, then runs the next one under its own wrapper. Detached, so that on
+// Windows killing a wrapper does not take the levels below it along.
+const CHAIN = `
+const { spawn } = require("node:child_process");
+const { CHAIN, CLI, DEPTH, PRISMALENS_TEST_ROOT: root } = process.env;
+console.log(JSON.stringify({ pids: [process.ppid, process.pid], root }));
+if (Number(DEPTH) > 1)
+	spawn(process.execPath, [CLI, process.execPath, "-e", CHAIN], {
+		env: { ...process.env, DEPTH: String(Number(DEPTH) - 1) },
+		stdio: ["ignore", "inherit", "inherit"],
+		detached: true,
+		windowsHide: true,
+	});
+setInterval(() => {}, 1000);
+`;
+const alive = (pid) => {
+	try {
+		return process.kill(pid, 0);
+	} catch {
+		return false;
+	}
+};
+/** Kills a level's wrapper and command, and waits until both are gone. */
+async function killLevel({ pids }) {
+	for (const pid of pids) if (alive(pid)) process.kill(pid, "SIGKILL");
+	while (pids.some(alive)) await delay(20);
+}
+
+test("run-root.mjs keeps every outer root of a live wrapper nested three deep", async (t) => {
+	const { temp, env } = scratch();
+	const outer = spawn(process.execPath, [CLI, process.execPath, "-e", CHAIN], {
+		env: { ...env, CHAIN, CLI, DEPTH: "3" },
+		stdio: ["ignore", "pipe", "inherit"],
+		windowsHide: true,
+	});
+	const levels = [];
+	t.after(() => Promise.all(levels.map(killLevel)));
+	for await (const line of createInterface({ input: outer.stdout })) {
+		levels.push(JSON.parse(line));
+		if (levels.length === 3) break;
+	}
+	const [first, middle, inner] = levels;
+	await killLevel(first);
+	await killLevel(middle);
+	nextRun(env);
+	assert.deepEqual(
+		levels.map(({ root }) => existsSync(root)),
+		[true, true, true],
+	);
+	await killLevel(inner);
 	nextRun(env);
 	assert.deepEqual(readdirSync(temp).sort(), KEPT);
 });
