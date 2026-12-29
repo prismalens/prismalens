@@ -14,7 +14,7 @@
  * picks up whatever is still expiring.
  */
 import * as clock from "../../host/clock.js";
-import { every, ServiceScope } from "../../host/lifetime.js";
+import { every, inOrder, once } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { getAllTemplates } from "../index.js";
@@ -42,33 +42,28 @@ const OAUTH2_TEMPLATE_IDS = getAllTemplates()
 
 export class TokenRefreshProcessor {
 	private readonly logger = new Logger(TokenRefreshProcessor.name);
-	private readonly scope = new ServiceScope();
 
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly integrationsService: IntegrationsService,
 	) {}
 
-	readonly lifetime = every(
-		REFRESH_INTERVAL_MS,
-		(stopping) => this.process(stopping),
-		(error) =>
-			this.logger.error(
-				`Token refresh sweep failed: ${
-					error instanceof Error ? error.message : "Unknown"
-				}`,
-			),
+	/** A provider can refuse a refresh token once it has replaced it, so a stop waits for the refresh under way. */
+	readonly lifetime = inOrder(
+		every(
+			REFRESH_INTERVAL_MS,
+			(stopping) => this.process(stopping),
+			(error) =>
+				this.logger.error(
+					`Token refresh sweep failed: ${
+						error instanceof Error ? error.message : "Unknown"
+					}`,
+				),
+		),
+		once(() =>
+			this.logger.debug("Token refresh sweep registered (every 15 min)"),
+		),
 	);
-
-	onModuleInit(): void {
-		void this.scope.start(this.lifetime);
-		this.logger.debug("Token refresh sweep registered (every 15 min)");
-	}
-
-	/** A provider can refuse a refresh token once it has replaced it, so the refresh under way is stored first. */
-	onModuleDestroy(): Promise<void> {
-		return this.scope.stop();
-	}
 
 	async process(stopping?: AbortSignal): Promise<void> {
 		this.logger.debug("Starting proactive token refresh scan");

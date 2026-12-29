@@ -29,6 +29,10 @@ export const once = (work: () => unknown): Lifetime => settled(work);
 export const between = (start: () => unknown, stop: () => unknown): Lifetime =>
 	Effect.acquireRelease(settled(start), () => settled(stop));
 
+/** Work left for the stop; it comes after the stop of whatever follows it. */
+export const atStop = (stop: () => unknown): Lifetime =>
+	between(() => undefined, stop);
+
 /** One after another; the scope ends them in reverse. */
 export const inOrder = (...lifetimes: Lifetime[]): Lifetime =>
 	Effect.forEach(lifetimes, (lifetime) => lifetime, { discard: true });
@@ -87,48 +91,44 @@ function thrown(cause: Cause.Cause<never>): unknown {
 		: (errors[0] ?? new Error("Stopped before it had started"));
 }
 
-/** Runs one lifetime at a time from a service's start and stop hooks. */
-export class ServiceScope {
-	private open: { scope: Scope.Closeable; starting: Fiber.Fiber<void> } | null =
-		null;
-	private stopping: Promise<void> | null = null;
+/** One run of a lifetime, from its start to its stop. */
+export class Running {
+	private readonly scope = Scope.makeUnsafe();
+	private starting: Fiber.Fiber<void> | undefined;
+	private stopping: Promise<void> | undefined;
+
+	constructor(private readonly lifetime: Lifetime) {}
 
 	/**
-	 * Resolves once everything `lifetime` does before it settles down is done. A start that fails,
-	 * or that a stop interrupts, ends what it had begun before it rejects. A restart waits for the
-	 * run before it to end.
+	 * Resolves once everything the lifetime does before it settles down is done. A start that fails,
+	 * or that a stop interrupts, ends what it had begun before it rejects.
 	 */
-	async start(lifetime: Lifetime): Promise<void> {
-		while (this.open || this.stopping) await this.stop();
-		const scope = Scope.makeUnsafe();
+	async start(): Promise<void> {
+		if (this.stopping) throw new Error("Stopped before it had started");
 		const starting = Effect.runFork(
 			// Known before the first step runs, which may itself ask for the stop.
 			Effect.withFiber<void, never, never>((fiber) => {
-				this.open = { scope, starting: fiber as Fiber.Fiber<void> };
-				return Scope.provide(lifetime, scope);
+				this.starting = fiber as Fiber.Fiber<void>;
+				return Scope.provide(this.lifetime, this.scope);
 			}),
 		);
 		const exit = await Effect.runPromise(Fiber.await(starting));
 		if (Exit.isSuccess(exit)) return;
-		// Its own failure is the news; a stop that fails too is still thrown to whoever stops it.
+		// Its own failure is the news; one of the stop is thrown to whoever calls `stop`.
 		await this.stop().catch(() => undefined);
 		throw thrown(exit.cause);
 	}
 
-	/** Ends what `start` began, the last first; each caller waits for the same end. */
+	/** Ends what `start` began, the last first. Every caller waits for the same end and hears its failure. */
 	stop(): Promise<void> {
-		const open = this.open;
-		if (!open) return this.stopping ?? Promise.resolve();
-		this.open = null;
-		this.stopping = (async () => {
-			await Effect.runPromise(Fiber.interrupt(open.starting));
+		this.stopping ??= (async () => {
+			if (this.starting)
+				await Effect.runPromise(Fiber.interrupt(this.starting));
 			const exit = await Effect.runPromise(
-				Effect.exit(Scope.close(open.scope, Exit.void)),
+				Effect.exit(Scope.close(this.scope, Exit.void)),
 			);
 			if (Exit.isFailure(exit)) throw thrown(exit.cause);
-		})().finally(() => {
-			this.stopping = null;
-		});
+		})();
 		return this.stopping;
 	}
 }

@@ -3,7 +3,7 @@
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
-import * as clock from "../../host/clock.js";
+import { atStop, every, Running } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import type { PreviewsService } from "../../host/previews/previews.service.js";
 import {
@@ -71,7 +71,7 @@ export class OutsideAppsService {
 	private readonly servers = new Map<SignInAddress, SignInServer>();
 	private doors: OutsideDoor[] = [];
 	private listeners: LoopbackListener[] = [];
-	private timer: ReturnType<typeof clock.setInterval> | null = null;
+	private tidying: Running | null = null;
 	private now: OutsideState = "off";
 	private endedApplied = false;
 	private readonly caller: CallerHost = callerHost();
@@ -137,9 +137,8 @@ export class OutsideAppsService {
 		return this.previews.isOn("connected-apps");
 	}
 
-	async onApplicationShutdown(): Promise<void> {
-		await this.close();
-	}
+	/** Its preview opens the ports; the stop closes them whether or not it still can. */
+	readonly lifetime = atStop(() => this.close());
 
 	/**
 	 * Opens the ports, or tries again after `port_taken`. `httpsOrigin` is the address other devices
@@ -163,8 +162,14 @@ export class OutsideAppsService {
 			return this.now;
 		}
 		await this.tidy();
-		this.timer = clock.setInterval(() => void this.tidy(), TIDY_MS);
-		this.timer.unref?.();
+		this.tidying = new Running(
+			every(
+				TIDY_MS,
+				() => this.tidy(),
+				(e) => logger.warn("Could not tidy connected apps", e),
+			),
+		);
+		await this.tidying.start();
 		return this.now;
 	}
 
@@ -175,15 +180,15 @@ export class OutsideAppsService {
 
 	/** Keeps the ports named, so an agent started while they reopen still leaves them out. */
 	private async shut(): Promise<void> {
-		if (this.timer) clock.clearInterval(this.timer);
-		this.timer = null;
+		const { tidying } = this;
+		this.tidying = null;
 		const open = this.listeners;
 		this.listeners = [];
 		this.servers.clear();
 		this.doors = [];
 		this.requests.clear();
 		this.now = "off";
-		await Promise.all(open.map((l) => l.close()));
+		await Promise.all([tidying?.stop(), ...open.map((l) => l.close())]);
 	}
 
 	/** The sign-in server of an address, for the pages the app itself serves. */

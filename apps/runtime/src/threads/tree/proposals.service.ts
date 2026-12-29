@@ -16,6 +16,7 @@ import {
 	type SchedulesService,
 } from "../../automation/schedules/schedules.service.js";
 import * as clock from "../../host/clock.js";
+import { once } from "../../host/lifetime.js";
 import type { Failure } from "../../integrations/harness/index.js";
 import {
 	NoSuchFolder,
@@ -69,8 +70,10 @@ export class ProposalsService {
 		private readonly schedules: SchedulesService,
 	) {}
 
+	readonly lifetime = once(() => this.settleCutOff());
+
 	/** At boot no change is running, so a card still `applying` was cut off: it is settled as unconfirmed. */
-	async onApplicationBootstrap(): Promise<void> {
+	private async settleCutOff(): Promise<void> {
 		const stuck = await this.prisma.proposal.findMany({
 			where: { state: "applying" },
 		});

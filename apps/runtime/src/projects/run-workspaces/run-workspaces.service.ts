@@ -41,7 +41,7 @@ import {
 	sweepRunWorktrees,
 } from "../../agents/harness/run-worktree.js";
 import { ensureAppDataDir, getAppDataDir } from "../../host/config/index.js";
-import { every, inOrder, once, ServiceScope } from "../../host/lifetime.js";
+import { atStop, every, inOrder, once } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { sameCheckout } from "../../threads/dispatch/checkout-lease.js";
@@ -104,7 +104,6 @@ export class RunWorkspacesService {
 		previous: [],
 	};
 	private loaded: Promise<void> | null = null;
-	private readonly scope = new ServiceScope();
 	private sweeping: Promise<void> | null = null;
 	private retaining: Promise<number> | null = null;
 	private readonly quitting = new AbortController();
@@ -114,26 +113,20 @@ export class RunWorkspacesService {
 
 	constructor(private readonly prisma: PrismaService) {}
 
+	/** A stop tells removals to end first, then waits for the sweep and what it still writes. */
 	readonly lifetime = inOrder(
+		atStop(async () => {
+			await this.retaining;
+			await this.writing;
+		}),
 		once(() => this.begin()),
 		every(
 			HOUR_MS,
 			() => this.sweep(),
 			(e) => this.logger.warn(`Could not sweep run workspaces: ${String(e)}`),
 		),
+		atStop(() => this.quitting.abort()),
 	);
-
-	onModuleInit(): Promise<void> {
-		return this.scope.start(this.lifetime);
-	}
-
-	/** Tells removals to stop, then waits: the database closes after this. */
-	async onModuleDestroy(): Promise<void> {
-		this.quitting.abort();
-		await this.scope.stop();
-		await this.retaining;
-		await this.writing;
-	}
 
 	private begin(): Promise<void> {
 		setRunWorkspaceSource({

@@ -23,7 +23,7 @@ import {
 } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
 import { rmSync } from "../../host/config/held-files.js";
-import { every, inOrder, once, ServiceScope } from "../../host/lifetime.js";
+import { every, inOrder, once } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import type { Prisma } from "../../store/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
@@ -96,7 +96,6 @@ function toDraft(row: Row): ComposerDraft {
  */
 export class DraftsService {
 	private readonly logger = new Logger(DraftsService.name);
-	private readonly scope = new ServiceScope();
 
 	constructor(private readonly prisma: PrismaService) {}
 
@@ -116,15 +115,6 @@ export class DraftsService {
 
 	private readonly filesFailed = (e: unknown) =>
 		this.logger.warn(`Could not sweep orphaned draft files: ${String(e)}`);
-
-	onApplicationBootstrap(): Promise<void> {
-		return this.scope.start(this.lifetime);
-	}
-
-	/** The database closes after this, so a sweep in flight ends first. */
-	onModuleDestroy(): Promise<void> {
-		return this.scope.stop();
-	}
 
 	async get(scope: string): Promise<ComposerDraft | null> {
 		const row = await this.prisma.composerDraft.findUnique({

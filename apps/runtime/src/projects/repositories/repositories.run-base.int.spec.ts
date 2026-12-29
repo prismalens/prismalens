@@ -30,6 +30,7 @@ import { call as orpcCall } from "@orpc/server";
 import type { Request } from "express";
 import { telemetryStub } from "../../../test/factories/index.js";
 import type { RepositoryIconService } from "./repository-icon.service.js";
+import { startService } from "../../../test/support/running.js";
 
 const { PrismaService } = await import("../../store/prisma/prisma.service.js");
 const { CredentialsService } = await import("../../integrations/api/crypto/credentials.service.js");
@@ -70,7 +71,7 @@ beforeAll(async () => {
 	const creds = new CredentialsService("0123456789abcdef".repeat(4));
 	const telemetry = telemetryStub();
 	const integrations = new IntegrationsService(prisma, creds, telemetry);
-	integrations.onModuleInit();
+	await startService(integrations);
 	gitCreds = new GitCredentialService(prisma, creds, integrations);
 	repos = new RepositoriesService(prisma, new RepoSourceService(), gitCreds, telemetry);
 	// runBase reads no icon; the controller's second collaborator is never touched.

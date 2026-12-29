@@ -8,6 +8,7 @@ import { rmSync } from "node:fs";
 import type { CanonicalEvent } from "@prismalens/wire";
 import type { OutgoingMessage } from "../../agents/engine/index.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { startService } from "../../../test/support/running.js";
 
 vi.setConfig({ testTimeout: 13_000 }); // slowest test 4279 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -96,7 +97,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 	function lifecycle(now = new Date(2026, 10, 7, 13, 12)) {
 		const s = new SessionLifecycleService(prisma, wakes, dispatch as never, harness as never, threadRuns as never);
 		s.now = () => now;
-		s.onModuleInit();
+		void startService(s);
 		return s;
 	}
 

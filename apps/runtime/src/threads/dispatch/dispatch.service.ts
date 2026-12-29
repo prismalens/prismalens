@@ -74,6 +74,7 @@ import type { AdmissionService } from "../../bootstrap/lifecycle/admission.servi
 import type { RuntimeLifecycleService } from "../../bootstrap/lifecycle/runtime-lifecycle.service.js";
 import { getConfig } from "../../host/config/index.js";
 import { THREAD_DEFAULTS } from "../../host/config/thread-run.js";
+import { between, every, inOrder } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import {
 	type TelemetryService,
@@ -701,8 +702,9 @@ export class DispatchService {
 	private readonly store: PrismaJobStore;
 	private readonly dispatcher: Dispatcher;
 	private readonly turnListeners: ((threadId: string) => void)[] = [];
-	private recheckTimer: ReturnType<typeof setInterval> | undefined;
-	private leaseRetry?: ReturnType<typeof setTimeout>;
+	/** What the start read, kept while its recoveries could not be checked; nothing is claimed until then. */
+	private unchecked: BootContext | null = null;
+	private leasesLeft = false;
 	/** Lines another module adds to a thread's next follow-up prompt, such as its started threads' status. */
 	private readonly messageListeners: ThreadMessageListener[] = [];
 	private readonly promptNotes: {
@@ -1401,7 +1403,25 @@ export class DispatchService {
 		return next;
 	}
 
-	async onModuleInit(): Promise<void> {
+	/** Stopping runs writes their ends, so the database closes after it. */
+	readonly lifetime = inOrder(
+		between(
+			() => this.start(),
+			() => this.stop(),
+		),
+		every(
+			RECHECK_MS,
+			() => this.recheckRecoveries(),
+			(e) => this.logger.warn(`Could not check recoveries: ${String(e)}`),
+		),
+		every(
+			LEASE_RETRY_MS,
+			() => (this.leasesLeft ? this.releaseEndedLeases(null) : undefined),
+			(e) => this.logger.warn(`Could not release leases: ${String(e)}`),
+		),
+	);
+
+	private async start(): Promise<void> {
 		sweepSecretFiles();
 		for (const hook of this.bootHooks)
 			await hook().catch((e) =>
@@ -1480,15 +1500,7 @@ export class DispatchService {
 		// Fail closed: with recoveries neither checked nor parked, nothing is claimed until a check succeeds (#981 OBJ-013).
 		if (!checked && boot) {
 			this.dispatcher.hold();
-			this.recheckTimer = clock
-				.setInterval(() => {
-					void this.checkRecoveries(boot).then((ok) => {
-						if (!ok) return;
-						clock.clearInterval(this.recheckTimer);
-						this.dispatcher.unhold();
-					});
-				}, RECHECK_MS)
-				.unref();
+			this.unchecked = boot;
 		}
 		this.dispatcher.start();
 		if (process.env.PRISMALENS_DESKTOP_SMOKE_CONTROL)
@@ -1498,10 +1510,14 @@ export class DispatchService {
 		);
 	}
 
-	/** Stopping runs writes their ends, so it finishes before the database closes (PrismaService). */
-	async beforeApplicationShutdown(): Promise<void> {
-		clock.clearInterval(this.recheckTimer);
-		clock.clearTimeout(this.leaseRetry);
+	private async recheckRecoveries(): Promise<void> {
+		if (!this.unchecked || !(await this.checkRecoveries(this.unchecked)))
+			return;
+		this.unchecked = null;
+		this.dispatcher.unhold();
+	}
+
+	private async stop(): Promise<void> {
 		await this.dispatcher.stop();
 		// Aborting a run only asks the harness to stop; its own process group
 		// never saw the terminal's signal, so kill it before the API exits.
@@ -2427,13 +2443,8 @@ export class DispatchService {
 			this.logger.warn(
 				`Could not release ${failed} checkout lease(s); retrying in a minute`,
 			);
-			clock.clearTimeout(this.leaseRetry);
-			this.leaseRetry = clock.setTimeout(
-				() => void this.releaseEndedLeases(null),
-				LEASE_RETRY_MS,
-			);
-			this.leaseRetry.unref?.();
 		}
+		this.leasesLeft = failed > 0;
 	}
 
 	/** Before an admission: a lease on `path` whose run ended and whose agent is proven gone is released (#1024). */

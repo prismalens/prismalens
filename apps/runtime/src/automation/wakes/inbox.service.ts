@@ -20,6 +20,7 @@ import {
 } from "@prismalens/wire";
 import type { OutgoingMessage } from "../../agents/engine/index.js";
 import * as clock from "../../host/clock.js";
+import { once } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { batchOf } from "../../threads/dispatch/message-origin.js";
@@ -100,7 +101,9 @@ export class InboxService {
 		private readonly relay?: StreamRelayService,
 	) {}
 
-	onModuleInit(): void {
+	readonly lifetime = once(() => this.listen());
+
+	private listen(): void {
 		this.threadRuns.onEventsAppended(async (id, events) => {
 			await this.markDelivered(id, events);
 			// Not left to its wake, which a Stop or a settle may end first.

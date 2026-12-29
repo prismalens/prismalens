@@ -12,6 +12,7 @@ import {
 } from "@prismalens/wire";
 import type { OutgoingMessage } from "../../agents/engine/index.js";
 import * as clock from "../../host/clock.js";
+import { once } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import type { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
@@ -91,7 +92,9 @@ export class ToolAsksService {
 		private readonly credentials: CredentialsService,
 	) {}
 
-	onModuleInit(): void {
+	readonly lifetime = once(() => this.listen());
+
+	private listen(): void {
 		this.dispatch.onRunSettled(async (id, result) => {
 			this.settlementRevision++;
 			const blocked = [...this.pendingFiles].filter(

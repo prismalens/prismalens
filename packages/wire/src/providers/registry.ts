@@ -34,7 +34,7 @@ export class ProviderRegistry {
 			this.contribute(file, Object.values(mod).filter(isProvider));
 	}
 
-	/** Adds a module's members; call it once per module, from its `onModuleInit`. */
+	/** Adds a module's members; call it once per module, as it starts. */
 	contribute(from: string, members: readonly ProviderDef[]): void {
 		for (const p of members) {
 			if (!(FAMILIES as readonly string[]).includes(p.family))

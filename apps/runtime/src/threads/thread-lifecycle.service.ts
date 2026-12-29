@@ -19,7 +19,7 @@ import {
 	spawnGit,
 } from "../agents/harness/git-spawn.js";
 import * as clock from "../host/clock.js";
-import { every, ServiceScope } from "../host/lifetime.js";
+import { every } from "../host/lifetime.js";
 import { Logger } from "../host/logger/index.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
 import type { Prisma } from "../store/index.js";
@@ -56,7 +56,6 @@ const isDue = (r: { teardownAt: Date | null }, now: Date) =>
  */
 export class ThreadLifecycleService {
 	private readonly logger = new Logger({ context: "ThreadLifecycle" });
-	private readonly scope = new ServiceScope();
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -73,15 +72,6 @@ export class ThreadLifecycleService {
 		(e) => this.logger.warn(`A settle teardown pass failed: ${String(e)}`),
 		{ first: 1_000 },
 	);
-
-	onModuleInit(): void {
-		void this.scope.start(this.lifetime);
-	}
-
-	/** The database closes after this, so a pass in flight ends first. */
-	onModuleDestroy(): Promise<void> {
-		return this.scope.stop();
-	}
 
 	async tick(now: Date = clock.date()): Promise<void> {
 		await this.teardownDue(now);

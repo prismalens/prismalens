@@ -41,4 +41,4 @@ A stored id is declared on its entry as `stored: [{ column, value, where? }]`. `
 
 ## Modules
 
-A module adds members at runtime with `ProviderRegistry.contribute(moduleName, members)` from its `onModuleInit`. A duplicate id or unknown family throws, naming the module. A stored id that no installed module provides reads as unavailable, and its data is kept.
+A module adds members at runtime with `ProviderRegistry.contribute(moduleName, members)` as it starts. A duplicate id or unknown family throws, naming the module. A stored id that no installed module provides reads as unavailable, and its data is kept.

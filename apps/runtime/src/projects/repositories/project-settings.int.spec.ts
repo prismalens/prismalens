@@ -49,6 +49,7 @@ import {
 	type ProjectValues,
 	type RunWorkspaceSettings,
 } from "@prismalens/wire";
+import { startService, stopService } from "../../../test/support/running.js";
 
 const { PrismaService } = await import("../../store/prisma/prisma.service.js");
 const { RepoSourceService } = await import("../../agents/harness/repo-source.service.js");
@@ -96,9 +97,9 @@ let service: InstanceType<typeof ProjectSettingsService>;
 
 /** New services over the same database, loaded as at boot. */
 async function restart() {
-	await workspaces?.onModuleDestroy();
+	if (workspaces) await stopService(workspaces);
 	workspaces = new RunWorkspacesService(prisma);
-	await workspaces.onModuleInit();
+	await startService(workspaces);
 	service = new ProjectSettingsService(prisma, workspaces, new RepoSourceService());
 }
 
@@ -150,7 +151,7 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
-	await workspaces.onModuleDestroy();
+	await stopService(workspaces);
 	await prisma.$disconnect();
 	rmSync(env.root, { recursive: true, force: true, maxRetries: 5 });
 });

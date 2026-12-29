@@ -15,6 +15,7 @@ import { resultValue } from "../../integrations/harness/index.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AskAction } from "../asks/ask-action.js";
 import type { AskAnswerer } from "../asks/asks.contract.js";
+import { startService } from "../../../test/support/running.js";
 
 vi.setConfig({ testTimeout: 10_000 });
 
@@ -200,7 +201,7 @@ function start() {
 	};
 	gateway = new GatewayService(prisma, http as never, links);
 	const proposals = new ProposalsService(prisma, io, settings, {} as never, {} as never);
-	new TreeGateway(gateway, tree, actions, proposals, settings).onModuleInit();
+	void startService(new TreeGateway(gateway, tree, actions, proposals, settings));
 	const controller = new ThreadRunsController(new ThreadRunsService(prisma, {} as never), dispatch as never, ...([] as unknown as [never, never, never, never, never, never, never]));
 	stop = async (id) => {
 		const { cancel } = controller.threadRuns() as unknown as Record<string, { "~orpc": { handler: (call: unknown) => Promise<unknown> } }>;

@@ -78,6 +78,20 @@ it("joins the startup sweep's in-flight probe: one process, and Check returns th
 	}
 });
 
+it("a stop that comes before the startup sweep reaches an agent starts no check", async () => {
+	const agent = countingAgent("1.19.6");
+	try {
+		await onlyOpenCode(agent.binaryPath);
+		await settled(agent);
+		await service.sweep(AbortSignal.abort());
+		expect(agent.spawns()).toBe(1);
+		await service.sweep();
+		expect(agent.spawns()).toBe(2);
+	} finally {
+		rmSync(agent.bin, { recursive: true, force: true });
+	}
+});
+
 it("runs Check again, never returning the stale probe, when the instance's launch settings change after the probe started", async () => {
 	const first = countingAgent("1.19.6");
 	const second = countingAgent("1.19.7");

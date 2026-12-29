@@ -46,6 +46,7 @@ import {
 import { useAgentProgram } from "./agent-use.js";
 import type { HarnessService } from "./harness.service.js";
 import { ManagedAgentsService } from "./managed-agents.service.js";
+import { startService } from "../../../test/support/running.js";
 
 /** The database client binds its file at import, so the scratch home it uses is fixed before the import. */
 const scratch = await vi.hoisted(async () => {
@@ -851,10 +852,7 @@ describe("what the agent will run is checked before its copies change", () => {
 				]),
 			);
 
-			await new AgentInstallService({
-				home,
-				qualify: async () => {},
-			}).onModuleInit();
+			await startService(new AgentInstallService({ home, qualify: async () => {} }));
 
 			expect(state("codex")).toEqual(one);
 			const selection = join(dirOf("codex-acp"), "state.json");

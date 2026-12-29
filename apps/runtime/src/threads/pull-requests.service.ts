@@ -43,6 +43,7 @@ import {
 } from "@prismalens/wire";
 import { GitFailure } from "../agents/harness/git-failure.js";
 import * as clock from "../host/clock.js";
+import { once } from "../host/lifetime.js";
 import { Logger } from "../host/logger/index.js";
 import { originOf } from "../integrations/api/git-access.js";
 import type {
@@ -342,7 +343,9 @@ export class PullRequestsService {
 		return pullRequestView(row, imageFor(this.images));
 	}
 
-	onModuleInit(): void {
+	readonly lifetime = once(() => this.listen());
+
+	private listen(): void {
 		this.dispatch?.onRunSettled(async (id) => {
 			await this.settleMerged(id);
 		});

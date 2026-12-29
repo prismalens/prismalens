@@ -85,6 +85,7 @@ import {
 	listHarnessStatus,
 	resolveHarnessSelection,
 } from "../../host/config/index.js";
+import { atStop, between } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import type { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
 import { redactAddress } from "../../integrations/api/source-query.js";
@@ -751,17 +752,31 @@ export class HarnessService {
 		private readonly installs?: AgentInstallService,
 	) {}
 
-	/** Check each installed agent once, in the background, so the picker is right on first open. */
-	onApplicationBootstrap(): void {
-		if (process.env.NODE_ENV === "test") return;
-		void this.restoreChecks().then(() => this.sweep());
-	}
+	private readonly quitting = new AbortController();
+	private booting: Promise<void> | undefined;
+
+	/** Check each installed agent once, in the background, so the picker is right on first open. A stop starts no other. */
+	readonly lifetime = between(
+		() => {
+			if (process.env.NODE_ENV === "test") return;
+			this.booting = this.restoreChecks()
+				.then(() => this.sweep(this.quitting.signal))
+				.catch((e) =>
+					this.logger.warn(`The checks at the start failed: ${String(e)}`),
+				);
+		},
+		() => this.quitting.abort(),
+	);
+
+	/** Closed after dispatch, whose stop ends the agent a check still runs. */
+	readonly checksEnd = atStop(() => this.booting);
 
 	/** At boot: each installed agent that is on and whose check runs isolated (#1180 R1). */
-	async sweep(): Promise<void> {
+	async sweep(quitting?: AbortSignal): Promise<void> {
 		const settings = await this.launchSettings();
 		const off = new Set(settings.off);
 		for (const h of listHarnessStatus(this.selectionInput(settings))) {
+			if (quitting?.aborted) return;
 			if (h.installed && !off.has(h.id) && checksInBackground(h.id))
 				await this.checkOnce(h.id, { requireIsolation: true });
 		}

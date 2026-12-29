@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { withAsk } from "./allowed-asks.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { startService, stopService } from "../../../test/support/running.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 815 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -373,8 +374,9 @@ describe("SchedulesService (#979)", () => {
 			{ process: () => held } as never,
 		);
 		const order: string[] = [];
+		await startService(s);
 		const evaluated = s.kick().then(() => order.push("evaluated"));
-		const closed = Promise.resolve(s.onModuleDestroy()).then(() => order.push("closed"));
+		const closed = stopService(s).then(() => order.push("closed"));
 		await new Promise((r) => setTimeout(r, 20));
 		release();
 		await Promise.all([evaluated, closed]);

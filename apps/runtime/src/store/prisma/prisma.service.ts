@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { between } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import { liveChanges } from "../../transport/live/live-changes.js";
 import { type Prisma, prisma } from "../index.js";
@@ -327,23 +328,25 @@ export class PrismaService {
 		return db.pushOutbox;
 	}
 
-	async onModuleInit(): Promise<void> {
+	/** Open before every service starts, closed once all have ended: a query after it would reopen SQLite. */
+	readonly lifetime = between(
+		() => this.connect(),
+		() => this.disconnect(),
+	);
+
+	private async connect(): Promise<void> {
 		try {
 			await prisma.$connect();
 			this.logger.debug("Database connection established");
 		} catch (error) {
 			this.logger.error("Database connection failed!");
 			this.logger.error('Run "pnpm db:init" to initialize the database');
+			await prisma.$disconnect().catch(() => {});
 			throw error;
 		}
 	}
 
-	/**
-	 * The last shutdown phase, after every final write (those finish by
-	 * `beforeApplicationShutdown`) and after HTTP closes: a query after the
-	 * disconnect would silently reopen SQLite and hold its files open.
-	 */
-	async onApplicationShutdown(): Promise<void> {
+	async disconnect(): Promise<void> {
 		await prisma.$disconnect();
 		this.logger.debug("Database connection closed");
 	}

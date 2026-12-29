@@ -11,6 +11,7 @@ import {
 } from "./integrations.service.js";
 import { repoPath } from "../../agents/harness/git-credential.js";
 import { REFRESH_INTERVAL_MS, TokenRefreshProcessor } from "./token-refresh.processor.js";
+import { startService, stopService } from "../../../test/support/running.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 1212 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -328,11 +329,11 @@ describe("IntegrationsService git credentials and legacy rows (#810)", () => {
 				stored = r as () => void;
 			});
 			const refresh = vi.spyOn(service, "resolveAccessToken").mockReturnValue(held);
-			processor.onModuleInit();
+			await startService(processor);
 			await vi.advanceTimersByTimeAsync(REFRESH_INTERVAL_MS);
 
 			let ended = false;
-			const stopped = processor.onModuleDestroy().then(() => {
+			const stopped = stopService(processor).then(() => {
 				ended = true;
 			});
 			await vi.advanceTimersByTimeAsync(1_000);

@@ -53,6 +53,7 @@ import {
 	upgradeCommand,
 	writeUpdateChannel,
 } from "../config/index.js";
+import { every } from "../lifetime.js";
 import { Logger } from "../logger/index.js";
 import { type AboutService, resolveLogDir } from "./about.service.js";
 import {
@@ -140,7 +141,6 @@ export class UpdateService {
 	/** Install when idle, chosen on About; held in memory, so a restart drops it. */
 	private idleFor: string | null = null;
 	private cutting = false;
-	private timer: NodeJS.Timeout | undefined;
 
 	// Tests set these.
 	env: NodeJS.ProcessEnv = process.env;
@@ -165,17 +165,15 @@ export class UpdateService {
 		private readonly managed?: ManagedAgentsService,
 	) {}
 
-	onModuleInit(): void {
-		this.timer = clock.setInterval(
-			() => void this.autoInstallTick(),
-			AUTO_CHECK_MS,
-		);
-		this.timer.unref();
-	}
+	private readonly tickFailed = (error: unknown) =>
+		this.logger.warn(`The automatic update check failed: ${String(error)}`);
 
-	onModuleDestroy(): void {
-		clock.clearInterval(this.timer);
-	}
+	/** Not waited for: an install it started stops PrismaLens itself, and a check may wait on the network. */
+	readonly lifetime = every(
+		AUTO_CHECK_MS,
+		() => void this.autoInstallTick().catch(this.tickFailed),
+		this.tickFailed,
+	);
 
 	async prefs(): Promise<StoredPrefs> {
 		return updatePrefs(this.prisma);

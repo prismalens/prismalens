@@ -42,3 +42,20 @@ export async function holdLoops(): Promise<HeldLoops> {
 		restore: () => useTimers(null),
 	};
 }
+
+type Pass = (now?: Date, stopping?: AbortSignal) => Promise<unknown>;
+
+/**
+ * Leaves a loop's pass to the test, which names the time of each one. The app's own turns do not,
+ * or pass the signal of its stop as well, and do nothing.
+ */
+export function onlyWhenAsked<K extends string>(
+	loop: Record<K, Pass>,
+	pass: K,
+): void {
+	const real: Pass = loop[pass];
+	const asked: Pass = function (this: unknown, ...args) {
+		return args.length === 1 ? real.apply(this, args) : Promise.resolve();
+	};
+	Object.assign(loop, { [pass]: asked });
+}

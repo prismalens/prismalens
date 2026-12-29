@@ -3,7 +3,7 @@
 
 import { PR_WATCH_EVERY_MS, RunWorkspaceSchema } from "@prismalens/wire";
 import * as clock from "../host/clock.js";
-import { every, ServiceScope } from "../host/lifetime.js";
+import { every } from "../host/lifetime.js";
 import { Logger } from "../host/logger/index.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
 import type { PrismaService } from "../store/prisma/prisma.service.js";
@@ -24,7 +24,6 @@ const AT_ONCE = 4;
  */
 export class RemoteBranchesService {
 	private readonly logger = new Logger({ context: "RemoteBranches" });
-	private readonly scope = new ServiceScope();
 
 	constructor(private readonly prisma: PrismaService) {}
 
@@ -33,15 +32,6 @@ export class RemoteBranchesService {
 		(stopping) => this.tick(clock.date(), stopping),
 		(e) => this.logger.warn(`A remote branch pass failed: ${String(e)}`),
 	);
-
-	onModuleInit(): void {
-		void this.scope.start(this.lifetime);
-	}
-
-	/** The database closes after this, so a pass in flight ends first. */
-	onModuleDestroy(): Promise<void> {
-		return this.scope.stop();
-	}
 
 	async tick(now = clock.date(), stopping?: AbortSignal): Promise<void> {
 		const rows = await this.prisma.thread.findMany({

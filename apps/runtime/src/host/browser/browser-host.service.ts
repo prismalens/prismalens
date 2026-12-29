@@ -26,6 +26,7 @@ import { liveChanges } from "../../transport/live/live-changes.js";
 import * as clock from "../clock.js";
 import { rmSync } from "../config/held-files.js";
 import { homeTree } from "../config/index.js";
+import { between } from "../lifetime.js";
 import { Logger } from "../logger/index.js";
 import type { RunsInFlight } from "../runs-in-flight.js";
 import {
@@ -328,7 +329,12 @@ export class BrowserHostService {
 		return { desktop: (await this.desktop?.clear()) ?? false, web: true };
 	}
 
-	async onModuleDestroy(): Promise<void> {
+	readonly lifetime = between(
+		() => this.followTurns(),
+		() => this.close(),
+	);
+
+	private async close(): Promise<void> {
 		clock.clearTimeout(this.idle);
 		for (const tab of this.tabs.values()) tab.abort.abort();
 		await this.engine?.context.close().catch(() => {});
@@ -514,7 +520,7 @@ export class BrowserHostService {
 	}
 
 	/** A turn may come back to a tab an earlier one left open, so it counts from its start. */
-	onApplicationBootstrap(): void {
+	private followTurns(): void {
 		if (!this.desktop?.present) return;
 		this.runs?.onTurn((threadId) => {
 			for (const tab of this.tabs.values())

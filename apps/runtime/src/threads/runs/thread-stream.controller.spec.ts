@@ -23,6 +23,7 @@ import {
 } from "../dispatch/event-bus.js";
 import { ThreadStreamController } from "./thread-stream.controller.js";
 import { StreamRelayService } from "./stream-relay.service.js";
+import { startService, stopService } from "../../../test/support/running.js";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 
@@ -90,11 +91,12 @@ describe("ThreadStreamController", () => {
 		vi.useFakeTimers();
 		bus = new InProcessEventBus();
 		relay = new StreamRelayService(bus);
+		void startService(relay);
 		controller = new ThreadStreamController(relay);
 	});
 
-	afterEach(() => {
-		relay.onModuleDestroy();
+	afterEach(async () => {
+		await stopService(relay);
 		vi.useRealTimers();
 	});
 

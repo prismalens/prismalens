@@ -20,6 +20,7 @@ import {
 } from "../../agents/harness/run-worktree.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { RunWorkspacesService } from "./run-workspaces.service.js";
+import { startService, stopService } from "../../../test/support/running.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -40,10 +41,10 @@ afterAll(async () => {
 beforeEach(async () => {
 	root = mkdtempSync(join(tmpdir(), "pl-removed-branch-"));
 	service = new RunWorkspacesService(prisma);
-	await service.onModuleInit();
+	await startService(service);
 });
 afterEach(async () => {
-	await service.onModuleDestroy();
+	await stopService(service);
 	setRunWorkspaceSource(null);
 	rmSync(root, { recursive: true, force: true, maxRetries: 3 });
 });

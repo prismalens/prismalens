@@ -4,6 +4,7 @@
 import { EventEmitter } from "node:events";
 import type { CanonicalEvent } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
+import { atStop, every, inOrder } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import {
 	type EventBus,
@@ -123,7 +124,6 @@ export class StreamRelayService {
 	private readonly cleanupTimers = new Map<string, NodeJS.Timeout>();
 	/** Deferred terminal-outcome timers for subscribers with nothing live to attach to. */
 	private readonly terminalTimers = new Set<NodeJS.Timeout>();
-	private sweepInterval: NodeJS.Timeout | undefined;
 	private stopped = false;
 	/** Live EventBus subscriptions, one per attached run. */
 	private readonly attached = new Map<string, () => void>();
@@ -133,17 +133,17 @@ export class StreamRelayService {
 		this.emitter.setMaxListeners(0);
 	}
 
-	onModuleInit() {
-		// Periodic sweep for stale active buffers
-		this.sweepInterval = clock.setInterval(
-			() => this.sweepStaleBuffers(),
+	readonly lifetime = inOrder(
+		atStop(() => this.release()),
+		every(
 			SWEEP_INTERVAL_MS,
-		);
-	}
+			() => this.sweepStaleBuffers(),
+			(e) => this.logger.warn(`A stale stream sweep failed: ${String(e)}`),
+		),
+	);
 
-	onModuleDestroy() {
+	private release(): void {
 		this.stopped = true;
-		clock.clearInterval(this.sweepInterval);
 		for (const detach of this.attached.values()) detach();
 		this.attached.clear();
 		this.emitter.removeAllListeners();
@@ -168,7 +168,7 @@ export class StreamRelayService {
 	 * thread id (a retry), and it must start from a clean buffer: see below.
 	 */
 	attach(threadId: string): void {
-		// Dispatch settles its last runs after this has stopped, and nothing would clear what they open.
+		// Nothing would clear what an attach after the stop opens.
 		if (this.stopped || this.attached.has(threadId)) return;
 
 		// A previous attempt's buffer must NOT be carried into this one. It is `done`,

@@ -10,6 +10,7 @@ import { rmSync } from "node:fs";
 import { Agent } from "node:https";
 import type { CanonicalEvent } from "@prismalens/wire";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { startService, stopService } from "../../../test/support/running.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 610 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -235,13 +236,13 @@ describe("PushService", () => {
 				return setInterval(() => {}, 60_000);
 			}) as typeof setInterval,
 		});
-		await push.onApplicationBootstrap();
+		await startService(push);
 		useTimers(null);
 		for (const id of [(await run()).id, (await run()).id])
 			await threadRuns.updateStatusInternal(id, "failed", undefined, "boom");
 		let stopped: Promise<void> | undefined;
 		sent.during = async () => {
-			stopped = push.beforeApplicationShutdown();
+			stopped = stopService(push);
 		};
 		pass();
 		await vi.waitFor(() => expect(stopped).toBeInstanceOf(Promise));
@@ -301,8 +302,8 @@ describe("PushService", () => {
 		await threadRuns.updateStatusInternal(inv.id, "failed", undefined, "boom");
 		// The process died before its tick: a new service boots.
 		const after = new PushService(prisma);
-		await after.onApplicationBootstrap();
-		await after.beforeApplicationShutdown();
+		await startService(after);
+		await stopService(after);
 
 		expect(sent.calls).toHaveLength(1);
 		expect((await prisma.pushOutbox.findFirstOrThrow({ where: { threadId: inv.id } })).deliveredAt).not.toBeNull();

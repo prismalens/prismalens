@@ -14,6 +14,7 @@ import type { Browser, Page } from "playwright-core";
 import { type WebSocket, WebSocketServer } from "ws";
 import * as clock from "../clock.js";
 import { DESKTOP_BROWSER } from "../config/index.js";
+import { atStop } from "../lifetime.js";
 
 /** How long the desktop's window has to show a new tab before it opens as frames instead. */
 export const ATTACH_MS = 10_000;
@@ -94,10 +95,10 @@ export class DesktopBrowser {
 		this.channel?.send({ type: "hello" });
 	}
 
-	onModuleDestroy(): void {
+	readonly lifetime = atStop(() => {
 		this.off?.();
 		for (const tab of [...this.held.values()]) tab.gone();
-	}
+	});
 
 	/** The desktop app started this backend, whatever its window does now. */
 	get present(): boolean {

@@ -6,6 +6,7 @@ import { createServer, type Server } from "node:http";
 import { createServer as createTlsServer } from "node:https";
 import type { Socket } from "node:net";
 import { getConfig } from "../../host/config/index.js";
+import { atStop } from "../../host/lifetime.js";
 
 /** `main.ts` refuses a half-configured TLS before anything is built. */
 export async function newServer(): Promise<Server> {
@@ -23,6 +24,7 @@ export async function newServer(): Promise<Server> {
 
 /** The process's one HTTP server. It exists before it listens, so boot work can await its address. */
 export class HttpServerHost {
+	readonly lifetime = atStop(() => this.close());
 	private readonly sockets = new Set<Socket>();
 
 	constructor(readonly server: Server = createServer()) {

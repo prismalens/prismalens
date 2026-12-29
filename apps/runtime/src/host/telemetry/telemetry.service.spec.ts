@@ -21,6 +21,7 @@ import {
 	telemetryInternal,
 	triggerFor,
 } from "./telemetry.service.js";
+import { startService, stopService } from "../../../test/support/running.js";
 
 function fakePrisma() {
 	const rows = new Map<string, { value: string }>();
@@ -184,8 +185,8 @@ describe("Telemetry consent regressions", () => {
 describe("TelemetryService explicit consent", () => {
 	it("creates an unset row on first boot and sends nothing", async () => {
 		const { service, events, stored } = setup();
-		await service.onApplicationBootstrap();
-		service.onModuleDestroy();
+		await startService(service);
+		await stopService(service);
 		await service.capture("integration_configured", { kind: "github" });
 		expect(events()).toEqual([]);
 		expect(await service.isEnabled()).toBe(false);
@@ -224,8 +225,8 @@ describe("TelemetryService explicit consent", () => {
 		const { prisma, service, events, stored } = setup(() => new Date("2026-10-07T10:00:00.000Z"));
 		const original = JSON.stringify(row);
 		prisma.rows.set("TELEMETRY", { value: original });
-		await service.onApplicationBootstrap();
-		service.onModuleDestroy();
+		await startService(service);
+		await stopService(service);
 		await service.capture("integration_configured", { kind: "github" });
 		expect.soft(await service.getSettings()).toEqual({
 			choice: null,
@@ -299,13 +300,13 @@ describe("TelemetryService explicit consent", () => {
 		let now = new Date("2026-10-07T10:00:00.000Z");
 		const { service, boot, events, stored } = setup(() => now);
 		vi.stubEnv("PRISMALENS_NOTICE_TTY", "1");
-		await service.onApplicationBootstrap();
-		service.onModuleDestroy();
+		await startService(service);
+		await stopService(service);
 		const beforeRestart = stored();
 		now = new Date("2026-10-07T11:00:00.000Z");
 		const next = boot();
-		await next.onApplicationBootstrap();
-		next.onModuleDestroy();
+		await startService(next);
+		await stopService(next);
 		await next.capture("integration_configured", { kind: "github" });
 
 		expect.soft(beforeRestart).toMatchObject({ choice: null, chosenAt: null });
@@ -551,17 +552,17 @@ describe("TelemetryService (#602)", () => {
 		prisma.rows.set("TELEMETRY", {
 			value: JSON.stringify({ enabled: false, installId: "install-1" }),
 		});
-		await service.onApplicationBootstrap();
+		await startService(service);
 		expect(sent()).toHaveLength(0);
-		service.onModuleDestroy();
+		await stopService(service);
 
 		// Opt-in and bootstrap together send one install_active
 		await service.update({ choice: "on" });
-		await service.onApplicationBootstrap();
+		await startService(service);
 		await vi.waitFor(() => expect(active()).toHaveLength(1));
 
 		// Calling bootstrap again the same UTC day sends nothing
-		await service.onApplicationBootstrap();
+		await startService(service);
 		expect(active()).toHaveLength(1);
 
 		// Simulated restart: new service over the same stored row does not send again the same day
@@ -570,23 +571,23 @@ describe("TelemetryService (#602)", () => {
 			fetchImpl as unknown as typeof fetch,
 			clock,
 		);
-		await restarted.onApplicationBootstrap();
+		await startService(restarted);
 		expect(active()).toHaveLength(1);
 
 		// Sent again the next UTC day
 		currentTime = new Date("2026-09-26T08:00:00.000Z");
-		await restarted.onApplicationBootstrap();
+		await startService(restarted);
 		expect(active()).toHaveLength(2);
 
 		// Nothing when forced off
 		currentTime = new Date("2026-09-27T08:00:00.000Z");
 		vi.stubEnv("PRISMALENS_TELEMETRY", "off");
-		await restarted.onApplicationBootstrap();
+		await startService(restarted);
 		expect(active()).toHaveLength(2);
 
 		// Clean up interval
-		service.onModuleDestroy();
-		restarted.onModuleDestroy();
+		await stopService(service);
+		await stopService(restarted);
 	});
 
 	it("restores the previous active day and sends nothing when opting out during the marker write", async () => {

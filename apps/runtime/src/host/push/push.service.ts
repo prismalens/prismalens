@@ -24,7 +24,7 @@ import * as webpush from "web-push";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import * as clock from "../clock.js";
 import { getOrCreateVapidKeys } from "../config/index.js";
-import { every, inOrder, once, ServiceScope } from "../lifetime.js";
+import { every, inOrder, once } from "../lifetime.js";
 import { Logger } from "../logger/index.js";
 import { askLinkState } from "./ask-state.js";
 
@@ -62,7 +62,6 @@ export function pushHealth(sub: Subscription): PushHealth {
 export class PushService {
 	private readonly logger = new Logger(PushService.name);
 	private keys: { publicKey: string; privateKey: string } | null = null;
-	private readonly scope = new ServiceScope();
 
 	constructor(private readonly prisma: PrismaService) {}
 
@@ -87,15 +86,6 @@ export class PushService {
 			(error) => this.logger.warn(`Push send failed: ${String(error)}`),
 		),
 	);
-
-	onApplicationBootstrap(): Promise<void> {
-		return this.scope.start(this.lifetime);
-	}
-
-	/** The database closes in the next phase, so a pass in flight ends first. */
-	beforeApplicationShutdown(): Promise<void> {
-		return this.scope.stop();
-	}
 
 	/** Send every undelivered row once to every live subscription; resolves to the rows settled. */
 	async flush(stopping?: AbortSignal): Promise<number> {
