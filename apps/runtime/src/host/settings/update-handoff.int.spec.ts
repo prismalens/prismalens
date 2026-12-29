@@ -163,12 +163,15 @@ describe("runHandoff", () => {
 
 	it("a log it may not read costs the reason its last line, not the handoff", async () => {
 		unreadable.path = cfg.logPath;
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 		try {
 			const { d, launched } = deps(() => null, true);
 			const result = await runHandoff(cfg, d);
 			expect(result.reason).toBe(`0.6.0 exited before it was ready (full log: ${cfg.logPath})`);
 			expect(launched).toEqual([join(cfg.runtimeRoot, "0.6.0"), join(cfg.runtimeRoot, "0.5.1")]);
+			expect(warn.mock.calls).toEqual([[`Could not read ${cfg.logPath}: EACCES: permission denied`]]);
 		} finally {
+			warn.mockRestore();
 			unreadable.path = "";
 		}
 	});
