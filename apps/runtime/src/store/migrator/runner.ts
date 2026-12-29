@@ -51,7 +51,9 @@ import { migratePrKeys } from "./pr-keys.js";
 import {
 	completePendingRestore,
 	fsyncFolderOf,
+	recordUnproven,
 	stagedRestore,
+	unprovenBackup,
 } from "./restore.js";
 
 const MIGRATIONS_TABLE = "_prisma_migrations";
@@ -145,6 +147,8 @@ export interface MigrationRunResult {
 	alreadyApplied: string[];
 	/** Path of the pre-migration backup, when one was taken. */
 	backupFile: string | null;
+	/** The backup to go back to until a start has read the migrated database; an earlier run's too. */
+	unprovenBackup: string | null;
 }
 
 interface AppliedMigrationRow {
@@ -443,6 +447,10 @@ export async function runMigrations(
 				applied: [],
 				alreadyApplied,
 				backupFile: null,
+				unprovenBackup: await unprovenBackup(
+					databaseFile,
+					[...alreadyApplied].sort().at(-1),
+				),
 			};
 		}
 
@@ -493,6 +501,7 @@ export async function runMigrations(
 						lockedAlreadyApplied.at(-1) ?? "empty",
 						lockedPending.at(-1)?.name ?? "empty",
 					);
+					await recordUnproven(databaseFile, backupFile);
 					log(`Backed up ${databaseFile} to ${backupFile} before migrating.`);
 				}
 
@@ -525,6 +534,10 @@ export async function runMigrations(
 				applied: [],
 				alreadyApplied: lockedAlreadyApplied,
 				backupFile,
+				unprovenBackup: await unprovenBackup(
+					databaseFile,
+					[...lockedAlreadyApplied].sort().at(-1),
+				),
 			};
 		}
 
@@ -536,6 +549,7 @@ export async function runMigrations(
 			applied,
 			alreadyApplied,
 			backupFile,
+			unprovenBackup: backupFile,
 		};
 	} finally {
 		db.close();

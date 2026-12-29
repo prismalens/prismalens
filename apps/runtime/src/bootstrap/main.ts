@@ -8,6 +8,7 @@ import { LIVE_CURSOR_HEADER } from "@prismalens/wire";
 import compression from "compression";
 import cors from "cors";
 import type { Express, NextFunction, Request, Response } from "express";
+import { clearKept, completePendingRestore } from "../cli/upgrade-trial.js";
 import {
 	buildPairingUrl,
 	createPairingLink,
@@ -17,12 +18,12 @@ import {
 } from "../host/auth/index.js";
 import * as clock from "../host/clock.js";
 import {
-	acquireWorkspaceLock,
 	armForcedExitOnSecondSignal,
 	disarmForcedExit,
 	ensureAppDataDir,
 	getConfig,
 	LAUNCHER_STOP_MESSAGE,
+	portTakenText,
 	releaseWorkspaceLock,
 	requestStop,
 	resolvePort,
@@ -49,6 +50,7 @@ import {
 	resolveAllowedHostnames,
 } from "../transport/middlewares/host-allowlist.middleware.js";
 import { createSlowDiagnostics } from "../transport/middlewares/slow-request.middleware.js";
+import { activateUpdate, takeWorkspace } from "./activation.js";
 import { buildRuntime, failureLines, type Runtime } from "./services.js";
 
 // Set service info for all loggers
@@ -80,6 +82,8 @@ const STOP_SIGNALS: readonly NodeJS.Signals[] = [
 
 const logger = new Logger({ context: "Bootstrap" });
 let runtime: Runtime | undefined;
+/** This start moved the home to this version, which stays whatever fails after it. */
+let updated = false;
 /** The stop under way: a start that is still running goes no further, and never returns. */
 let ending: Promise<never> | undefined;
 
@@ -114,6 +118,11 @@ async function shutDown(signal: NodeJS.Signals): Promise<never> {
 async function exitWithError(...messages: string[]): Promise<never> {
 	// The flush may not hold the event loop open, so a drained loop must still exit 1.
 	process.exitCode = 1;
+	// The reason goes last: `pl upgrade` quotes the last error a version printed.
+	if (updated)
+		logger.error(
+			`PrismaLens ${resolveServiceVersion()} is installed and your data is kept, but it couldn't start. Fix the problem below, then start it again.`,
+		);
 	for (const message of messages) logger.error(message);
 	clock.setTimeout(() => process.exit(1), STOP_DEADLINE_MS).unref();
 	await runtime?.close().catch((error: unknown) => {
@@ -151,19 +160,15 @@ async function bootstrap(): Promise<Runtime> {
 	// workspace held can reach the owner instead of guessing; see the two known
 	// gaps documented on `acquireWorkspaceLock`.
 	// The marker is written first, even when PRISMALENS_PORT skips its port; `pl pair` reads its id (#763).
-	const port = resolvePort(process.env, ensureAppDataDir());
+	const home = ensureAppDataDir();
+	const port = resolvePort(process.env, home);
 	const host = getConfig().PRISMALENS_HOST;
 	try {
-		acquireWorkspaceLock(ensureAppDataDir(), {
-			port,
-			host,
-			installOwner: updateOwner(),
-		});
+		await takeWorkspace(home, { port, host, installOwner: updateOwner() });
 	} catch (error) {
 		if (!(error instanceof WorkspaceLockedError)) throw error;
 		await exitWithError(
-			serviceOwnsWorkspace(ensureAppDataDir()) &&
-				process.env.PRISMALENS_SERVICE !== "1"
+			serviceOwnsWorkspace(home) && process.env.PRISMALENS_SERVICE !== "1"
 				? `${error.message} A background service runs on this workspace: see \`pl service status\`.`
 				: error.message,
 		);
@@ -175,10 +180,17 @@ async function bootstrap(): Promise<Runtime> {
 	 * and is applied programmatically (#335). A current database is a no-op.
 	 */
 	const migrationStart = performance.now();
+	let backupFile: string | null = null;
 	try {
+		// A rollback cut short finishes first (#766).
+		if (completePendingRestore(home))
+			logger.warn(
+				"Finished restoring the database from an interrupted upgrade rollback.",
+			);
 		const migration = await runMigrations({
 			log: (message) => logger.debug(message),
 		});
+		backupFile = migration.unprovenBackup;
 		if (migration.status === "applied") {
 			logger.info(
 				`Database migrated: ${migration.applied.join(", ")}${
@@ -255,6 +267,14 @@ async function bootstrap(): Promise<Runtime> {
 				"This re-opens the DNS-rebinding class against public routes " +
 				"(pairing). Prefer listing the hostnames you actually use.",
 		);
+	}
+
+	// Building the services starts agents, schedules, recovery and cleanup, so an update commits first.
+	const version = resolveServiceVersion();
+	try {
+		updated = await activateUpdate(home, version, backupFile);
+	} catch (error) {
+		await exitWithError(`Startup failed: ${errorMessage(error)}`);
 	}
 
 	for (const signal of STOP_SIGNALS) process.on(signal, onStopSignal);
@@ -370,12 +390,16 @@ async function bootstrap(): Promise<Runtime> {
 			});
 		});
 	} catch (error: unknown) {
-		if (isEaddrinuseError(error)) {
-			await exitWithError(
-				`Port ${port} on ${host} is already in use. Specify a different port with --port or PRISMALENS_PORT.`,
-			);
-		}
+		if (isEaddrinuseError(error))
+			await exitWithError(portTakenText(port, host));
 		throw error;
+	}
+	try {
+		clearKept(home, version);
+	} catch (error) {
+		logger.warn(
+			`Couldn't update the last update's record: ${errorMessage(error)}`,
+		);
 	}
 
 	const control = process.env.PRISMALENS_DESKTOP_SMOKE_CONTROL;

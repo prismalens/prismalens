@@ -46,6 +46,7 @@ import {
 	awaitTrial,
 	completePendingRestore,
 	finish,
+	keptText,
 	readTrial,
 	settleTrial,
 	switchInstallerRuntime,
@@ -434,7 +435,11 @@ export async function settleUpgradeTrial(input: {
 }): Promise<boolean> {
 	const { deps, receiptPath, rerunCommand, log } = input;
 	const outcome = await settleTrial(deps);
-	if (outcome.result === "committed") return true;
+	if (outcome.result === "committed") {
+		if (!outcome.reason) return true;
+		log.error(keptText(deps.trial.to, outcome.reason, "pl service restart"));
+		return false;
+	}
 	const restored = outcome.restored !== false;
 	log.error(
 		outcome.result === "rolled-back"
@@ -459,7 +464,7 @@ export default defineCommand({
 	meta: {
 		name: "upgrade",
 		description:
-			"Upgrade PrismaLens the way it was installed (npm, installer, Homebrew or Scoop). A background service runs the new version on trial and is rolled back, database included, if it doesn't come up",
+			"Upgrade PrismaLens the way it was installed (npm, installer, Homebrew or Scoop). If a background service's new version can't open your data, the old version and its data come back",
 	},
 	args: {
 		version: {
@@ -478,7 +483,7 @@ export default defineCommand({
 		"trial-seconds": {
 			type: "string",
 			description:
-				"With a background service: how long the new version has to come up before it is rolled back (default 120)",
+				"With a background service: how long to wait for the new version to answer (default 120)",
 		},
 	},
 	async run({ args, cmd }) {
@@ -715,8 +720,8 @@ export default defineCommand({
 						return free();
 					},
 					// Rolled back only once the previous version serves this home again.
-					start: async () =>
-						(await startService()) && (await serves(trial.from)).ok,
+					start: async (version) =>
+						(await startService()) && (await serves(version)).ok,
 					switchBack: switchBackFor(config, trial),
 				},
 				receiptPath: join(config.installerDataDir(), "receipt"),
@@ -728,10 +733,15 @@ export default defineCommand({
 				log: consola,
 			});
 		if (viaService) {
-			if (completePendingRestore(workspace)) {
-				consola.warn(
-					"Finished restoring the database from an interrupted rollback.",
-				);
+			try {
+				if (completePendingRestore(workspace))
+					consola.warn(
+						"Finished restoring the database from an interrupted rollback.",
+					);
+			} catch (error) {
+				if (!(error instanceof config.WorkspaceLockedError)) throw error;
+				consola.error(error.message);
+				process.exit(1);
 			}
 			const leftover = readTrial(workspace);
 			if (leftover) {
@@ -764,8 +774,10 @@ export default defineCommand({
 		}
 
 		// Stopped, so the copy is consistent; the new version migrates only after this (#766).
-		const trial = viaService
-			? takeSnapshot(workspace, {
+		let trial: Trial | null = null;
+		if (viaService) {
+			try {
+				trial = takeSnapshot(workspace, {
 					from: current,
 					to: target,
 					channel,
@@ -780,8 +792,15 @@ export default defineCommand({
 							launcher: info.version,
 						},
 					}),
-				})
-			: null;
+				});
+			} catch (error) {
+				// Another copy took the home since the check above.
+				if (!(error instanceof config.WorkspaceLockedError)) throw error;
+				consola.error(error.message);
+				await startService();
+				process.exit(1);
+			}
+		}
 		const steps = plan?.steps ?? [argv];
 		consola.start(
 			`Upgrading ${current} → ${target} with ${channel}: ${steps.map((step) => step.join(" ")).join(" && ")}`,

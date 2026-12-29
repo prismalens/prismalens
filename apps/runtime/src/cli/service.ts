@@ -60,7 +60,12 @@ import {
 	windowsUnit,
 } from "./service-unit.js";
 import { healthUrl, waitForReady } from "./up-console.js";
-import { fetchInstance, type Outcome, readOutcome } from "./upgrade-trial.js";
+import {
+	fetchInstance,
+	keptText,
+	type Outcome,
+	readOutcome,
+} from "./upgrade-trial.js";
 
 type Config = typeof import("../host/config/index.js");
 
@@ -514,10 +519,15 @@ export function runningLine(
 	return `no: ${describeOutcome(identity, base).trim()}`;
 }
 
-/** The last `pl upgrade`'s outcome, for `pl service status` (#766). */
-export function upgradeLine(o: Outcome): string {
+/** The last update's outcome, for `pl service status` (#766). */
+export function upgradeLine(o: Outcome, running: boolean): string {
 	const when = o.at.slice(0, 16).replace("T", " ");
-	if (o.result === "committed") return `${o.from} → ${o.to} on ${when}`;
+	if (o.result === "committed") {
+		const done = `${o.from} → ${o.to} on ${when}`;
+		return o.reason && !running
+			? `${done}. ${keptText(o.to, o.reason, "pl service restart")}`
+			: done;
+	}
 	const what =
 		o.result === "rolled-back"
 			? `rolled back to ${o.from}`
@@ -612,7 +622,7 @@ const status = defineCommand({
 				...(info && typeof info !== "string"
 					? [`Version:   ${info.version ?? "unknown"}`]
 					: []),
-				...(outcome ? [`Upgrade:   ${upgradeLine(outcome)}`] : []),
+				...(outcome ? [`Upgrade:   ${upgradeLine(outcome, healthy)}`] : []),
 				`Log:       ${join(service.workspace, "logs", "service.log")}`,
 			].join("\n"),
 		);
