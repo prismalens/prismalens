@@ -5,10 +5,10 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Logger } from "@nestjs/common";
 import type { ModuleRef } from "@nestjs/core";
 import { firstValueFrom } from "rxjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Logger } from "../../host/logger/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { SettingsService } from "../../host/settings/settings.service.js";
 import type { AgentChannels } from "./agent-channels.js";

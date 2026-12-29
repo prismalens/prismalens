@@ -4,8 +4,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Logger, type LoggerService } from "@nestjs/common";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Logger } from "../../host/logger/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { HarnessModelsService } from "./harness-models.service.js";
 import { HarnessProbeService } from "./harness-probe.service.js";
@@ -28,23 +28,16 @@ const answered = {
 	images: true,
 };
 
-/** Every line any Nest logger writes while `run` is at work, as "level: message". */
+/** Every line any logger writes while `run` is at work, as "level: message". */
 async function logged(run: () => Promise<unknown>): Promise<string[]> {
 	const lines: string[] = [];
-	const at = (level: string) => (message: unknown) => void lines.push(`${level}: ${message}`);
-	const capture: LoggerService = {
-		log: at("log"),
-		warn: at("warn"),
-		error: at("error"),
-		debug: at("debug"),
-		verbose: at("verbose"),
-		fatal: at("fatal"),
-	};
-	Logger.overrideLogger(capture);
+	const spies = (["debug", "info", "warn", "error"] as const).map((level) =>
+		vi.spyOn(Logger.prototype, level).mockImplementation((message) => void lines.push(`${level}: ${message}`)),
+	);
 	try {
 		await run();
 	} finally {
-		Logger.overrideLogger(new Logger());
+		for (const spy of spies) spy.mockRestore();
 	}
 	return lines;
 }
@@ -100,7 +93,7 @@ describe("HarnessProbeService.check signed out (w8-9)", () => {
 		const lines = await logged(() => svc.check("claude-code", undefined, guard));
 		expect(models.checked("claude-code")).toBeNull();
 		expect(lines).toEqual([
-			"log: Claude Code: a readiness check's result was not kept, because the agent's program or settings read differently after it",
+			"info: Claude Code: a readiness check's result was not kept, because the agent's program or settings read differently after it",
 		]);
 	});
 

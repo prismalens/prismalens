@@ -6,7 +6,7 @@
  * a small model on the thread's own agent replaces the instant title once. Never awaited
  * by a run, and any failure keeps the instant title.
  */
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import {
 	automaticRunNotice,
 	HARNESS_IDS,
@@ -17,6 +17,7 @@ import {
 	type ThreadTitleSettings,
 	titleModelOf,
 } from "@prismalens/wire/schemas";
+import { Logger } from "../../host/logger/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	generatedTitle,

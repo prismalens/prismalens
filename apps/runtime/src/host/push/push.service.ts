@@ -10,7 +10,6 @@
 import { randomUUID } from "node:crypto";
 import {
 	Injectable,
-	Logger,
 	type OnApplicationBootstrap,
 	type OnApplicationShutdown,
 } from "@nestjs/common";
@@ -29,6 +28,7 @@ import * as webpush from "web-push";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import * as clock from "../clock.js";
 import { getOrCreateVapidKeys } from "../config/index.js";
+import { Logger } from "../logger/index.js";
 import { askLinkState } from "./ask-state.js";
 
 // Apple's push service refuses a VAPID subject that is not mailto: or https:.

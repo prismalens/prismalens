@@ -8,7 +8,7 @@
  */
 import { execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import {
 	findOnPath,
 	pathOf,
@@ -35,6 +35,7 @@ import {
 	isNewer,
 	refreshAgentReleases,
 } from "../../host/config/index.js";
+import { Logger } from "../../host/logger/index.js";
 import { updateChecksOn } from "../../host/settings/update.service.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 

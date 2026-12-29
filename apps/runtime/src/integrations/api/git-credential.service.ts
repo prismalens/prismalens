@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { Injectable, NotFoundException } from "@nestjs/common";
 import { CODE_HOSTS, codeHostOrder } from "@prismalens/wire/config/code-hosts";
 import type { GitHostView } from "@prismalens/wire/schemas";
 import {
@@ -33,6 +33,7 @@ import {
 	spawnGit,
 } from "../../agents/harness/git-spawn.js";
 import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { isLegacyTemplateId } from "../index.js";
 import { CredentialsService } from "./crypto/credentials.service.js";
@@ -699,7 +700,7 @@ export class GitCredentialService {
 					},
 				},
 			});
-			this.logger.log(
+			this.logger.info(
 				`${host ?? repoLabel(ref.url)} answered ${err.code} to ${cred.display.label}; retrying ${repoLabel(ref.url)} with ${fallback.display.label}`,
 			);
 			try {

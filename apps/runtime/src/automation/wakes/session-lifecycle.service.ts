@@ -6,7 +6,6 @@ import {
 	forwardRef,
 	Inject,
 	Injectable,
-	Logger,
 	type OnModuleInit,
 	Optional,
 } from "@nestjs/common";
@@ -34,6 +33,7 @@ import {
 } from "../../agents/engine/index.js";
 import { HarnessService } from "../../agents/harness/harness.service.js";
 import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import type { Prisma } from "../../store/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import {

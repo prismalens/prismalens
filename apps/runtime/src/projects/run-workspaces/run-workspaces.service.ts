@@ -4,7 +4,6 @@
 import { spawn } from "node:child_process";
 import {
 	Injectable,
-	Logger,
 	type OnModuleDestroy,
 	type OnModuleInit,
 } from "@nestjs/common";
@@ -48,6 +47,7 @@ import {
 } from "../../agents/harness/run-worktree.js";
 import * as clock from "../../host/clock.js";
 import { ensureAppDataDir, getAppDataDir } from "../../host/config/index.js";
+import { Logger } from "../../host/logger/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { sameCheckout } from "../../threads/dispatch/checkout-lease.js";
 import { recordBranches } from "../../threads/dispatch/thread-worktrees.js";

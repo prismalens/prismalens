@@ -3,10 +3,10 @@
 
 import {
 	Injectable,
-	Logger,
 	OnApplicationShutdown,
 	OnModuleInit,
 } from "@nestjs/common";
+import { Logger } from "../../host/logger/index.js";
 import { liveChanges } from "../../transport/live/live-changes.js";
 import { Prisma, prisma } from "../index.js";
 

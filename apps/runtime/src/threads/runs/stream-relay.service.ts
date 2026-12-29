@@ -2,9 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import { EventEmitter } from "node:events";
-import { Inject, Injectable, Logger, OnModuleDestroy } from "@nestjs/common";
+import { Inject, Injectable, OnModuleDestroy } from "@nestjs/common";
 import type { CanonicalEvent } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import {
 	EVENT_BUS,
 	type EventBus,

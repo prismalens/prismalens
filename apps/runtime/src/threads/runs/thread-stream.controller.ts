@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, Logger, Optional } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
 import { parseCursor, STREAM_BEAT_MS } from "@prismalens/wire";
 import type { Response } from "express";
 import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import { Plain, Throttled } from "../../transport/http/route.js";
 import { threadStreams } from "../../transport/http/throttle.js";
 import { uuid } from "../../transport/http/uuid.js";

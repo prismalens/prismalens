@@ -5,7 +5,6 @@ import { randomUUID } from "node:crypto";
 import {
 	Inject,
 	Injectable,
-	Logger,
 	type OnModuleInit,
 	Optional,
 } from "@nestjs/common";
@@ -50,6 +49,7 @@ import {
 } from "@prismalens/wire";
 import { GitFailure } from "../agents/harness/git-failure.js";
 import * as clock from "../host/clock.js";
+import { Logger } from "../host/logger/index.js";
 import { originOf } from "../integrations/api/git-access.js";
 import {
 	GitCredentialService,

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Logger } from "@nestjs/common";
 import { call } from "@orpc/server";
 import { deviceCookieName } from "../auth/index.js";
 import type { Request } from "express";
 import { describe, expect, it, vi } from "vitest";
+import { Logger } from "../logger/index.js";
 import { IS_PUBLIC_KEY } from "./public.decorator.js";
 import { InstanceController } from "./instance.controller.js";
 import type { InstanceIdentity } from "./instance-identity.js";

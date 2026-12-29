@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, statSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import {
 	type HookResult,
 	MIRROR_CLONED,
@@ -14,6 +14,7 @@ import {
 } from "@prismalens/agent-host";
 import { rename, rmSync } from "../../host/config/held-files.js";
 import { getAppDataDir } from "../../host/config/index.js";
+import { Logger } from "../../host/logger/index.js";
 import {
 	type GitCredential,
 	MACHINE_CREDENTIAL,
@@ -298,7 +299,7 @@ export class RepoSourceService {
 				signal,
 			);
 		const check = await this.headOf(dest);
-		this.logger.log(
+		this.logger.info(
 			`snapshot ${repoLabel(src.source)} at ${check.head.slice(0, 12)} → ${dest}`,
 		);
 		return {

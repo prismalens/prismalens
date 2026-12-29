@@ -7,7 +7,6 @@ import {
 	BeforeApplicationShutdown,
 	Inject,
 	Injectable,
-	Logger,
 	OnModuleInit,
 	Optional,
 } from "@nestjs/common";
@@ -82,6 +81,7 @@ import { AdmissionService } from "../../bootstrap/lifecycle/admission.service.js
 import { RuntimeLifecycleService } from "../../bootstrap/lifecycle/runtime-lifecycle.service.js";
 import { getConfig } from "../../host/config/index.js";
 import { THREAD_DEFAULTS } from "../../host/config/thread-run.js";
+import { Logger } from "../../host/logger/index.js";
 import {
 	TelemetryService,
 	triggerFor,
@@ -1162,7 +1162,7 @@ export class DispatchService
 					for (const listener of this.turnListeners) listener(threadId);
 				},
 				onSettled: (job, outcome) => {
-					this.logger.log(`Job ${job.id} settled (${job.threadId})`);
+					this.logger.info(`Job ${job.id} settled (${job.threadId})`);
 					// Tracked with the listeners, so shutdown waits for its cut before the database closes.
 					const exiting = this.afterAgentExit(job, outcome)
 						.then(() => this.afterReopenRefused(job, outcome))
@@ -1188,7 +1188,7 @@ export class DispatchService
 					}
 				},
 				log: {
-					info: (m) => this.logger.log(m),
+					info: (m) => this.logger.info(m),
 					warn: (m) => this.logger.warn(m),
 					error: (m, e) => this.logger.error(m, e),
 				},
@@ -1581,7 +1581,7 @@ export class DispatchService
 			// Attach the relay at enqueue time, exactly as the Redis subscription used to
 			// be opened here: the buffer must exist before the run's first event.
 			this.streamRelay.attach(data.threadId);
-			this.logger.log(
+			this.logger.info(
 				`Enqueued thread job ${jobId} for thread ${data.threadId}`,
 			);
 			// Don't wait for the next tick to notice work that just arrived.
@@ -2433,7 +2433,7 @@ export class DispatchService
 			return { released: 0, failed: 1 };
 		});
 		if (released > 0)
-			this.logger.log(`Released ${released} checkout lease(s) of ended runs`);
+			this.logger.info(`Released ${released} checkout lease(s) of ended runs`);
 		if (failed > 0) {
 			this.logger.warn(
 				`Could not release ${failed} checkout lease(s); retrying in a minute`,
@@ -3307,7 +3307,7 @@ export class DispatchService
 		const receivers = this.bus.publish(runCancelTopic(threadId), {
 			kind: "cancel",
 		});
-		this.logger.log(
+		this.logger.info(
 			`Published cancel for thread ${threadId} (${receivers} receiver(s))`,
 		);
 		return receivers;
@@ -4933,7 +4933,7 @@ export class DispatchService
 		try {
 			const cancelled = await this.store.cancelIfPending(threadId);
 			if (cancelled) {
-				this.logger.log(`Cancelled unclaimed thread job for ${threadId}`);
+				this.logger.info(`Cancelled unclaimed thread job for ${threadId}`);
 			}
 			return cancelled;
 		} catch (error) {
@@ -4954,7 +4954,7 @@ export class DispatchService
 		try {
 			const cancelled = await this.store.cancelOrphanedRun(threadId);
 			if (cancelled) {
-				this.logger.log(`Cancelled the orphaned thread job for ${threadId}`);
+				this.logger.info(`Cancelled the orphaned thread job for ${threadId}`);
 			}
 			return cancelled;
 		} catch (error) {

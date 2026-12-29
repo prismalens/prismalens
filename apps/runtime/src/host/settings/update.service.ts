@@ -15,7 +15,6 @@ import { stripVTControlCharacters } from "node:util";
 import {
 	Inject,
 	Injectable,
-	Logger,
 	type OnModuleDestroy,
 	type OnModuleInit,
 	Optional,
@@ -62,6 +61,7 @@ import {
 	upgradeCommand,
 	writeUpdateChannel,
 } from "../config/index.js";
+import { Logger } from "../logger/index.js";
 import { AboutService, resolveLogDir } from "./about.service.js";
 import {
 	type HandoffConfig,
@@ -541,7 +541,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				`Couldn't start the restart: ${(e as Error).message}`,
 			);
 		}
-		this.logger.log(`Installed ${version}; restarting into it`);
+		this.logger.info(`Installed ${version}; restarting into it`);
 		requestRestartExit(managed ? RESTART_EXIT_CODE : 0);
 		this.shutdown();
 	}
@@ -720,7 +720,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		)
 			return false;
 		this.idleFor = null;
-		this.logger.log(`Installing ${version}: the turns it waited for ended`);
+		this.logger.info(`Installing ${version}: the turns it waited for ended`);
 		return true;
 	}
 
@@ -795,7 +795,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			!this.start(update.latest)
 		)
 			return false;
-		this.logger.log(
+		this.logger.info(
 			`Installing ${update.latest} automatically; nothing has run for 15 minutes`,
 		);
 		return true;

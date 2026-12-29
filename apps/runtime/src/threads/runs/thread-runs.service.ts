@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { EventEmitter } from "node:events";
-import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common";
+import { forwardRef, Inject, Injectable } from "@nestjs/common";
 import type {
 	CanonicalEvent,
 	HelperPlace,
@@ -31,6 +31,7 @@ import { withAsk } from "../../automation/schedules/allowed-asks.js";
 import { endAgentWakes } from "../../automation/wakes/agent-wakes.js";
 import * as clock from "../../host/clock.js";
 import { deleteRunData, getAppDataDir } from "../../host/config/index.js";
+import { Logger } from "../../host/logger/index.js";
 import { owePush, pushOwedBy } from "../../host/push/push-outbox.js";
 import {
 	ResetInProgressError,
@@ -183,7 +184,7 @@ export class ThreadRunsService {
 			throw error;
 		}
 		if (!result.created) return result;
-		this.logger.log(`Created thread ${result.thread.id}`);
+		this.logger.info(`Created thread ${result.thread.id}`);
 		return result;
 	}
 
@@ -828,7 +829,7 @@ export class ThreadRunsService {
 		]);
 		this.notifyCommit(threadId, "reset");
 		if (count > 0) {
-			this.logger.log(
+			this.logger.info(
 				`Cleared ${count} durable event(s) for thread ${threadId} (retry)`,
 			);
 		}

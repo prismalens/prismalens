@@ -9,7 +9,6 @@
 import {
 	type BeforeApplicationShutdown,
 	Injectable,
-	Logger,
 	type OnApplicationBootstrap,
 } from "@nestjs/common";
 import {
@@ -41,6 +40,7 @@ import {
 	threadNoticeBody,
 } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import type { Prisma } from "../../store/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { liveChanges } from "../../transport/live/live-changes.js";

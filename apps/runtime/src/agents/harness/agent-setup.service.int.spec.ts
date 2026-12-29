@@ -6,8 +6,8 @@ import { runFileAgent } from "../../../../../packages/agent-host/src/__fixtures_
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { Logger } from "@nestjs/common";
 import { GATEWAY_RUN_FILE } from "@prismalens/agent-host";
+import { Logger } from "../../host/logger/index.js";
 import { mcpSourceHash, prepareRunEnv, readMcpSource } from "../engine/index.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -648,8 +648,10 @@ describe("a stored set this version can't read", () => {
 		await breakStoredSet();
 		vi.resetModules();
 		const fresh = await import("./agent-setup.service.js");
-		const spies = (["log", "warn", "error", "debug", "verbose"] as const).map((level) =>
-			vi.spyOn(Logger.prototype, level).mockImplementation(() => {}),
+		// The reset gave the fresh service its own copy of the logger.
+		const { Logger: FreshLogger } = await import("../../host/logger/index.js");
+		const spies = (["info", "warn", "error", "debug"] as const).map((level) =>
+			vi.spyOn(FreshLogger.prototype, level).mockImplementation(() => {}),
 		);
 		try {
 			const first = new fresh.AgentSetupService(...deps);

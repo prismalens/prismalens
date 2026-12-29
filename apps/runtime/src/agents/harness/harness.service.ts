@@ -6,7 +6,6 @@ import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import {
 	Injectable,
-	Logger,
 	type OnApplicationBootstrap,
 	Optional,
 } from "@nestjs/common";
@@ -91,6 +90,7 @@ import {
 	listHarnessStatus,
 	resolveHarnessSelection,
 } from "../../host/config/index.js";
+import { Logger } from "../../host/logger/index.js";
 import { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
 import { redactAddress } from "../../integrations/api/source-query.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";

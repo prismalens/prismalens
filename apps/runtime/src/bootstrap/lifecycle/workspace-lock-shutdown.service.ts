@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, Logger, type OnApplicationShutdown } from "@nestjs/common";
+import { Injectable, type OnApplicationShutdown } from "@nestjs/common";
 import {
 	disarmForcedExit,
 	releaseWorkspaceLock,
 	restartExitCode,
 } from "../../host/config/index.js";
+import { Logger } from "../../host/logger/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { HttpServerHost } from "../../transport/http/server-host.js";
 
@@ -46,7 +47,7 @@ export class WorkspaceLockShutdownService implements OnApplicationShutdown {
 		// conventional exit code.
 		disarmForcedExit();
 		if (releaseWorkspaceLock()) {
-			this.logger.log(
+			this.logger.info(
 				`Workspace lock released${signal ? ` on ${signal}` : ""}`,
 			);
 		}

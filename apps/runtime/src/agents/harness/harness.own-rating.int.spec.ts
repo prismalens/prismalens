@@ -4,7 +4,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { Logger } from "@nestjs/common";
+import { Logger } from "../../host/logger/index.js";
 import { resolveMigrationsDir, runMigrations } from "../../store/migrator/index.js";
 import { installFakeAgent } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
 import { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
