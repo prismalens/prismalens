@@ -26,7 +26,7 @@ describe("Stopping PrismaLens while every background loop is in a pass", () => {
 		const { observeSqliteCalls, SqliteWorkerAdapter } = await import("../../src/store/sqlite-worker-adapter.js");
 		const { RuntimeLifecycleService } = await import("../../src/bootstrap/lifecycle/runtime-lifecycle.service.js");
 		const connect = vi.spyOn(SqliteWorkerAdapter.prototype, "connect");
-		const seen: { read: boolean; late: string[]; reopened: number }[] = [];
+		const seen: { late: string[]; reopened: number }[] = [];
 		const cleanly: (boolean | undefined)[] = [];
 
 		for (let round = 0; round < 3; round++) {
@@ -47,15 +47,17 @@ describe("Stopping PrismaLens while every background loop is in a pass", () => {
 			});
 
 			loops.fire();
+			// Counted before the stop, whose own last write is no sign of a pass.
+			await vi.waitFor(() => expect(queries).toBeGreaterThan(0), { interval: 1 });
 			const opened = connect.mock.calls.length;
 			await pl.stop();
 			// A pass that outlived the stop asks for the closed database within this time.
 			await sleep(1_000);
 			unobserve();
-			seen.push({ read: queries > 0, late, reopened: connect.mock.calls.length - opened });
+			seen.push({ late, reopened: connect.mock.calls.length - opened });
 		}
 
-		expect(seen).toEqual(Array(3).fill({ read: true, late: [], reopened: 0 }));
+		expect(seen).toEqual(Array(3).fill({ late: [], reopened: 0 }));
 		expect(cleanly).toEqual([undefined, true, true]);
 	});
 });

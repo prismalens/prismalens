@@ -101,8 +101,13 @@ export class ServiceScope {
 	async start(lifetime: Lifetime): Promise<void> {
 		while (this.open || this.stopping) await this.stop();
 		const scope = Scope.makeUnsafe();
-		const starting = Effect.runFork(Scope.provide(lifetime, scope));
-		this.open = { scope, starting };
+		const starting = Effect.runFork(
+			// Known before the first step runs, which may itself ask for the stop.
+			Effect.withFiber<void, never, never>((fiber) => {
+				this.open = { scope, starting: fiber as Fiber.Fiber<void> };
+				return Scope.provide(lifetime, scope);
+			}),
+		);
 		const exit = await Effect.runPromise(Fiber.await(starting));
 		if (Exit.isSuccess(exit)) return;
 		// Its own failure is the news; a stop that fails too is still thrown to whoever stops it.

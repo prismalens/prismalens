@@ -7,8 +7,9 @@
  */
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
+import { Agent } from "node:https";
 import type { CanonicalEvent } from "@prismalens/wire";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 610 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -23,7 +24,7 @@ const env = await vi.hoisted(async () => {
 
 const sent = vi.hoisted(() => ({
 	calls: [] as Array<{ endpoint: string; payload: string }>,
-	timeouts: [] as unknown[],
+	agents: [] as Agent[],
 	fail: null as null | { statusCode: number },
 	during: null as null | ((payload: string) => Promise<void>),
 }));
@@ -41,8 +42,8 @@ vi.mock("web-push", () => {
 	return {
 		WebPushError,
 		generateVAPIDKeys: () => ({ publicKey: "pub-key", privateKey: "priv-key" }),
-		sendNotification: vi.fn(async (sub: { endpoint: string }, payload: string, options: { timeout?: number }) => {
-			sent.timeouts.push(options.timeout);
+		sendNotification: vi.fn(async (sub: { endpoint: string }, payload: string, options: { agent: Agent }) => {
+			sent.agents.push(options.agent);
 			if (sent.fail) throw new WebPushError("gone", sent.fail.statusCode);
 			await sent.during?.(payload);
 			sent.calls.push({ endpoint: sub.endpoint, payload });
@@ -117,7 +118,7 @@ describe("PushService", () => {
 
 	beforeEach(async () => {
 		sent.calls.length = 0;
-		sent.timeouts.length = 0;
+		sent.agents.length = 0;
 		sent.fail = null;
 		sent.during = null;
 		await prisma.pushOutbox.deleteMany({});
@@ -254,12 +255,37 @@ describe("PushService", () => {
 		expect(sent.calls).toHaveLength(1);
 	});
 
-	it("gives a push service ten seconds to answer", async () => {
+	it("gives up on a push service that has not finished its answer after ten seconds, and tries again later", async () => {
 		const push = new PushService(prisma);
 		await subscribe(push);
-		await threadRuns.updateStatusInternal((await run()).id, "failed", undefined, "boom");
+		const thread = await run();
+		await threadRuns.updateStatusInternal(thread.id, "failed", undefined, "boom");
+		const waits: (number | undefined)[] = [];
+		const { useTimers } = await import("../clock.js");
+		useTimers({
+			setInterval,
+			clearInterval,
+			clearTimeout,
+			setTimeout: ((late: () => void, ms?: number) => {
+				waits.push(ms);
+				return setTimeout(late, 0);
+			}) as typeof setTimeout,
+		});
+		const dropped = vi.spyOn(Agent.prototype, "destroy");
+		onTestFinished(() => {
+			useTimers(null);
+			dropped.mockRestore();
+		});
+		sent.during = () => new Promise(() => {});
+
 		await push.flush();
-		expect(sent.timeouts).toEqual([10_000]);
+
+		expect(waits).toEqual([10_000]);
+		expect(dropped.mock.contexts).toEqual(sent.agents);
+		expect(sent.agents).toHaveLength(1);
+		expect((await prisma.pushSubscription.findFirstOrThrow()).lastError).toBe("The push service did not answer in 10 seconds");
+		const row = await prisma.pushOutbox.findFirstOrThrow({ where: { threadId: thread.id } });
+		expect([row.attempts, row.deliveredAt]).toEqual([1, null]);
 	});
 
 	it("after a restart, boot reconciliation sends what was not delivered, and only once", async () => {

@@ -311,14 +311,14 @@ export class RunWorkspacesService {
 				const liveIds = await this.liveIds();
 				const interrupted = await interruptedRunIds(this.prisma);
 				await sweepRunWorktrees({
-					// A stop keeps what is left for the next start.
 					hasRun: async (id) =>
-						this.quitting.signal.aborted ||
+						!this.quitting.signal.aborted &&
 						!!(await this.prisma.thread.findUnique({
 							where: { id },
 							select: { id: true },
 						})),
-					isLive: (id) => liveIds.has(id),
+					// A stop keeps what is left for the next start.
+					isLive: (id) => this.quitting.signal.aborted || liveIds.has(id),
 					isInterrupted: (id) => interrupted.has(id),
 				});
 				if (!this.quitting.signal.aborted) await this.sweepCopies();

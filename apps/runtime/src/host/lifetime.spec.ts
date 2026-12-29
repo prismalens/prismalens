@@ -157,6 +157,25 @@ describe("ServiceScope", () => {
 		expect(order).toEqual(["a starts", "written", "a ends", "stopped"]);
 	});
 
+	it("a stop asked for by a step of the start starts nothing after that step", async () => {
+		const { order, part } = recorder();
+		const scope = new ServiceScope();
+		let stopped: Promise<void> | undefined;
+		const starting = scope.start(
+			inOrder(
+				part("a", {
+					start: () => {
+						stopped = scope.stop();
+					},
+				}),
+				part("b"),
+			),
+		);
+		await expect(starting).rejects.toThrow("Stopped before it had started");
+		await stopped;
+		expect(order).toEqual(["a starts", "a ends"]);
+	});
+
 	it("an end that fails keeps none of the others from ending, and every failure is reported", async () => {
 		const { order, part } = recorder();
 		const scope = new ServiceScope();

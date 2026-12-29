@@ -8,6 +8,7 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { Agent } from "node:https";
 import {
 	ATTENTION_PREFS_KEY,
 	DEFAULT_NOTIFY_PREFS,
@@ -30,7 +31,7 @@ import { askLinkState } from "./ask-state.js";
 // Apple's push service refuses a VAPID subject that is not mailto: or https:.
 const VAPID_SUBJECT = "https://prismalens.io";
 const TICK_MS = 5_000;
-/** A push service that never answers must not hold up a stop. */
+/** For the whole answer: web-push's own `timeout` only counts silence, and a stop waits for the send. */
 const SEND_TIMEOUT_MS = 10_000;
 const KEEP_DELIVERED_MS = 7 * 24 * 60 * 60 * 1000;
 /** A row is retried when a push service answers with an error that is not an expiry: tries, each at least this old. */
@@ -165,20 +166,35 @@ export class PushService {
 		payload: PushPayload,
 	): Promise<Subscription> {
 		const { publicKey, privateKey } = this.vapid();
+		const agent = new Agent();
+		let deadline: NodeJS.Timeout | undefined;
 		try {
-			await webpush.sendNotification(
-				{
-					endpoint: sub.endpoint,
-					keys: { p256dh: sub.p256dh, auth: sub.auth },
-				},
-				JSON.stringify(payload),
-				{
-					vapidDetails: { subject: VAPID_SUBJECT, publicKey, privateKey },
-					TTL: 24 * 60 * 60,
-					urgency: "high",
-					timeout: SEND_TIMEOUT_MS,
-				},
-			);
+			await Promise.race([
+				webpush.sendNotification(
+					{
+						endpoint: sub.endpoint,
+						keys: { p256dh: sub.p256dh, auth: sub.auth },
+					},
+					JSON.stringify(payload),
+					{
+						vapidDetails: { subject: VAPID_SUBJECT, publicKey, privateKey },
+						TTL: 24 * 60 * 60,
+						urgency: "high",
+						agent,
+					},
+				),
+				new Promise<never>((_, late) => {
+					deadline = clock.setTimeout(
+						() =>
+							late(
+								new Error(
+									`The push service did not answer in ${SEND_TIMEOUT_MS / 1000} seconds`,
+								),
+							),
+						SEND_TIMEOUT_MS,
+					);
+				}),
+			]);
 			return this.prisma.pushSubscription.update({
 				where: { id: sub.id },
 				data: { lastDeliveryAt: clock.date(), lastError: null },
@@ -198,6 +214,10 @@ export class PushService {
 					...(expired ? { expiredAt: clock.date() } : {}),
 				},
 			});
+		} finally {
+			clock.clearTimeout(deadline);
+			// Ends a request that is past the deadline.
+			agent.destroy();
 		}
 	}
 
