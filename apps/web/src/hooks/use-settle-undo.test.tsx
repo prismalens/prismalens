@@ -7,13 +7,13 @@ import type { SettledState } from "@prismalens/wire";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { showing } from "@/lib/toast";
 import {
 	type SettleCall,
 	type SettleUndo,
 	UNDO_MS,
 	useSettleUndo,
 } from "./use-settle-undo";
-import { showing } from "./use-toast";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }

@@ -19,8 +19,8 @@ vi.mock("./use-scoped-changes", () => ({
 vi.mock("@/lib/providers/theme-provider", () => ({
 	useTheme: () => ({ theme: "light" }),
 }));
-vi.mock("@/hooks/use-toast", () => ({
-	useToast: () => ({ toast: () => {} }),
+vi.mock("@/lib/toast", () => ({
+	toast: () => {},
 }));
 vi.mock("@/lib/api/orpc-client", () => ({
 	orpc: {

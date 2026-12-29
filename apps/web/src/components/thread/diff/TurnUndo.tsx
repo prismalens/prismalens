@@ -5,7 +5,6 @@ import type { RevertChangesInput } from "@prismalens/wire";
 import { Redo2, Undo2 } from "lucide-react";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
-import { ToastAction } from "@/components/ui/toast";
 import { notice } from "@/lib/feedback";
 import {
 	REVERT_BLOCK_WORDS,
@@ -96,14 +95,11 @@ export function TurnUndo({
 		}
 		notice({
 			...said,
-			action: (
-				<ToastAction
-					altText="Redo the turn's changes"
-					onClick={() => void redo(r.revertId)}
-				>
-					Redo
-				</ToastAction>
-			),
+			action: {
+				label: "Redo",
+				says: "Redo the turn's changes",
+				onClick: () => void redo(r.revertId),
+			},
 		});
 	};
 	if (undone)

@@ -75,7 +75,7 @@ vi.mock("@/components/schedules/use-older-ticks", () => ({
 	useOlderTicks: () => ({ ticks: [], done: true }),
 }));
 vi.mock("@/hooks/use-page-title", () => ({ usePageTitle: () => {} }));
-vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
+vi.mock("@/lib/toast", () => ({ toast: vi.fn() }));
 vi.mock("@/components/kit/Surface", () => ({
 	Surface: ({ children }: { children: React.ReactNode }) => children,
 	SurfaceMore: () => null,

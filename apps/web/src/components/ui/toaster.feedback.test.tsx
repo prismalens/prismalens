@@ -4,18 +4,19 @@
 
 import { act } from "react";
 import { expect, it } from "vitest";
-import { toast } from "@/hooks/use-toast";
 import { confirmed, failed } from "@/lib/feedback";
+import { toast } from "@/lib/toast";
 import { renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
 import { Toaster } from "./toaster";
 
 const shown = () =>
-	[...document.querySelectorAll('[data-float="toast"]')].map(
-		(t) => t.textContent,
-	);
+	[...document.querySelectorAll('[data-float="toast"]')].map((t) => {
+		const seen = t.cloneNode(true) as Element;
+		for (const said of seen.querySelectorAll(".sr-only")) said.remove();
+		return seen.textContent;
+	});
 
-// One test: the toast layer finds its corner only on a page's first draw.
 it("shows a failure again once a result's time is up, its Undo is pressed, or a toast raised without the presenter ends", async () => {
 	const undone: string[] = [];
 	await renderWithApp(

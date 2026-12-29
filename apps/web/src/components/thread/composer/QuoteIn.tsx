@@ -17,7 +17,6 @@ import {
 	DialogContent,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import { ToastAction } from "@/components/ui/toast";
 import { useThreadFeed } from "@/lib/api/hooks/use-threads-orpc";
 import { notice } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -147,15 +146,12 @@ export function QuoteIn({
 		onClose();
 		notice({
 			title: `Quoted in ${t.title}`,
-			action: (
-				<ToastAction
-					altText={`Open ${t.title}`}
-					onClick={() => openThreadAt(t.id)}
-					data-testid="quote-in-open"
-				>
-					Open
-				</ToastAction>
-			),
+			action: {
+				label: "Open",
+				says: `Open ${t.title}`,
+				onClick: () => openThreadAt(t.id),
+				testId: "quote-in-open",
+			},
 		});
 	};
 	return (
