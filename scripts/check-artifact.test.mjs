@@ -127,6 +127,7 @@ function fixture({
 	name = "fixture",
 	texts = 0,
 	sized = [],
+	paths = [],
 } = {}) {
 	const dir = mkdtempSync(join(tmpdir(), "check-artifact-"));
 	const pkg = join(dir, "src", "package");
@@ -141,6 +142,7 @@ function fixture({
 		write(`dist/sized${i}.js`, Buffer.alloc(size));
 	});
 	write(`${"d".repeat(deep)}/x.js`, "");
+	for (const path of paths) write(path, "");
 	write(
 		"node_modules/dep/package.json",
 		JSON.stringify({ name: "dep", version: "2.0.0" }),
@@ -191,6 +193,25 @@ test("an artifact within its budget, its limit and its licences passes", () => {
 	const r = run(tarball, { fixture: { bytes: 1e6, files: 10 } }, dir);
 	assert.equal(r.status, 0, r.stdout + r.stderr);
 	assert.match(r.stdout, /npm-global \d+\/220 /);
+});
+
+test("a test fixture in our own built code fails; a dependency's own does not", () => {
+	const { tarball, dir } = fixture({
+		paths: [
+			"dist/__fixtures__/a.js",
+			"node_modules/@prismalens/host/dist/x/__fixtures__/b.js",
+			"node_modules/dep/__fixtures__/c.js",
+		],
+	});
+	const r = run(tarball, { fixture: { bytes: 1e6, files: 10 } }, dir);
+	assert.equal(r.status, 1, r.stdout + r.stderr);
+	assert.deepEqual(
+		r.stdout.split("\n").filter((line) => line.startsWith("::error::")),
+		[
+			"::error::fixture-1.0.0.tgz: a test fixture is packed: package/dist/__fixtures__/a.js",
+			"::error::fixture-1.0.0.tgz: a test fixture is packed: package/node_modules/@prismalens/host/dist/x/__fixtures__/b.js",
+		],
+	);
 });
 
 test("a missing budget key, a breach and a missing licence each fail", () => {
