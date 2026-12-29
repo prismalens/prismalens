@@ -23,7 +23,7 @@ import { homeTree } from "../../../host/config/index.js";
  * MCP server is off by name; hooks and plugins stay on, since with them off Codex 0.171.0
  * lists none.
  */
-import * as clock from "../clock.js";
+import { inTime } from "../wait.js";
 import {
 	type CodexAppServerPlan,
 	withCodexAppServer,
@@ -58,17 +58,14 @@ export async function codexLoadedMcp(
 	});
 	child.stderr.resume();
 	child.stdin.end();
-	let timer: NodeJS.Timeout | undefined;
-	const code = await Promise.race([
+	const code = await inTime(
+		budgetMs,
 		new Promise<number | null>((r) => {
 			child.once("error", () => r(null));
 			child.once("close", (c) => r(c));
 		}),
-		new Promise<null>((r) => {
-			timer = clock.setTimeout(() => r(null), budgetMs);
-		}),
-	]);
-	clock.clearTimeout(timer);
+		() => null,
+	);
 	if (code !== 0) {
 		killProcessTree(child);
 		return null;

@@ -88,6 +88,7 @@ import {
 	ULTRA,
 } from "../runner/acp-client.js";
 import { OpenStopped, ReopenRefused } from "../runner/reopen-refusal.js";
+import { inTime } from "../wait.js";
 import type { ThreadFolder } from "./auto-review.js";
 import type { ElicitationAsk } from "./elicitation.js";
 import { ATTACHED_IMAGE_GUARD, renderAttachment } from "./fence.js";
@@ -2402,12 +2403,9 @@ async function* sessionRun(
 			const hook = opts.onTurn;
 			if (!hook) return;
 			const stop = new AbortController();
-			const timer = clock.setTimeout(
-				() => stop.abort(),
-				phase === "start" ? TURN_START_SNAPSHOT_MS : TURN_END_SNAPSHOT_MS,
-			);
 			try {
-				await Promise.race([
+				await inTime(
+					phase === "start" ? TURN_START_SNAPSHOT_MS : TURN_END_SNAPSHOT_MS,
 					Promise.resolve()
 						.then(() => hook(phase, turnId, stop.signal))
 						.catch((e: unknown) =>
@@ -2415,12 +2413,9 @@ async function* sessionRun(
 								`Turn ${phase} snapshot failed: ${String(e)}`,
 							),
 						),
-					new Promise<void>((r) =>
-						stop.signal.addEventListener("abort", () => r(), { once: true }),
-					),
-				]);
+					() => undefined,
+				);
 			} finally {
-				clock.clearTimeout(timer);
 				stop.abort();
 			}
 		};

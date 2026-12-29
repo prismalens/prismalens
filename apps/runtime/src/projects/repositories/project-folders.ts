@@ -12,6 +12,7 @@ import {
 	sep,
 } from "node:path";
 import type { BrowseFoldersResult } from "@prismalens/wire";
+import { inTime } from "../../agents/engine/index.js";
 import * as clock from "../../host/clock.js";
 import { browseFolders } from "./folder-browser.js";
 
@@ -30,19 +31,6 @@ export type GitFolder =
 
 const absent = (e: unknown) =>
 	["ENOENT", "ENOTDIR"].includes((e as NodeJS.ErrnoException)?.code ?? "");
-
-function within<T>(op: Promise<T>, ms: number): Promise<T> {
-	let timer: NodeJS.Timeout | undefined;
-	return Promise.race([
-		op,
-		new Promise<never>((_, reject) => {
-			timer = clock.setTimeout(
-				() => reject(new Error("timed out")),
-				Math.max(ms, 0),
-			);
-		}),
-	]).finally(() => clock.clearTimeout(timer));
-}
 
 const pointer = (text: string | null) =>
 	text ? (/^gitdir:\s*(.+)$/m.exec(text)?.[1]?.trim() ?? null) : null;
@@ -93,7 +81,8 @@ export function gitFolder(path: string, ms = 3000): Promise<GitFolder> {
 	const read = readGitFolder(path).finally(() => {
 		outstanding--;
 	});
-	return within(read, ms).catch(() => ({ kind: "unknown" }));
+	const unknown = () => ({ kind: "unknown" }) as const;
+	return inTime(ms, read, unknown).catch(unknown);
 }
 
 export interface FoundRepository {

@@ -24,7 +24,11 @@ import type {
 	CanonicalEvent,
 	JobMessageContext,
 } from "@prismalens/wire";
-import type { AskResult, OutgoingMessage } from "../../agents/engine/index.js";
+import {
+	type AskResult,
+	inTime,
+	type OutgoingMessage,
+} from "../../agents/engine/index.js";
 import * as clock from "../../host/clock.js";
 import {
 	type EventBus,
@@ -217,14 +221,11 @@ export class Dispatcher {
 		this.inFlight.clear();
 		this.agents.clear();
 		// A killed run still writes its last events; exiting first leaves them for the next boot to trip on (#981).
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		await Promise.race([
+		await inTime(
+			settleMs,
 			Promise.allSettled([...runs.map((r) => r.done), this.ticking]),
-			new Promise((r) => {
-				timer = clock.setTimeout(r, settleMs);
-			}),
-		]);
-		clock.clearTimeout(timer);
+			() => undefined,
+		);
 		// A terminal write already under way, and its onSettled, finish whatever the timeout: the
 		// job is terminal by then, and only that callback records the cut boot will not (#1334 L3).
 		await Promise.allSettled([...this.settles]);

@@ -22,6 +22,7 @@ import {
 	type WorktreeFile,
 	type WorktreeRepoChanges,
 } from "@prismalens/wire";
+import { inTime } from "../../agents/engine/index.js";
 import { copyIndex } from "../../agents/harness/copy-index.js";
 import { gitEnv } from "../../agents/harness/git-env.js";
 import {
@@ -472,13 +473,7 @@ export async function linkedPath(root: string, path: string): Promise<boolean> {
 
 /** The work's result, or null once the request's deadline passes first. */
 function beforeDeadline<T>(work: Promise<T>, until: number): Promise<T | null> {
-	const left = until - clock.now();
-	if (left <= 0) return Promise.resolve(null);
-	let timer: NodeJS.Timeout | undefined;
-	const late = new Promise<null>((resolve) => {
-		timer = clock.setTimeout(() => resolve(null), left);
-	});
-	return Promise.race([work, late]).finally(() => clock.clearTimeout(timer));
+	return inTime(until - clock.now(), work, () => null);
 }
 
 /** A new file past this is listed with no count, as a binary one is. */

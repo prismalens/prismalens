@@ -11,6 +11,7 @@ import {
 	FOLDER_READ_MS,
 	type FolderEntry,
 } from "@prismalens/wire";
+import { inTime } from "../../agents/engine/index.js";
 import * as clock from "../../host/clock.js";
 import { sameAsDisk } from "../../threads/dispatch/folder-lock.js";
 
@@ -34,13 +35,9 @@ interface Budget {
 }
 
 function beforeDeadline<T>(op: Promise<T>, left: number): Promise<T> {
-	let timer: NodeJS.Timeout | undefined;
-	return Promise.race([
-		op,
-		new Promise<never>((_, reject) => {
-			timer = clock.setTimeout(() => reject(new ReadTimeout()), left);
-		}),
-	]).finally(() => clock.clearTimeout(timer));
+	return inTime(left, op, () => {
+		throw new ReadTimeout();
+	});
 }
 
 function timed<T>(make: () => Promise<T>, b: Budget): Promise<T> {

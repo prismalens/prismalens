@@ -10,36 +10,27 @@ import { homedir } from "node:os";
 import { dirname, parse, relative, resolve } from "node:path";
 import { lostWorktree } from "@prismalens/agent-host";
 import type { RunWorkspace, RunWorkspaceRepo } from "@prismalens/wire";
+import { inTime } from "../../agents/engine/index.js";
 import { mirrorPathFor } from "../../agents/harness/repo-source.service.js";
 import {
 	defaultWorktreeRoot,
 	removalsReported,
 	worktreeRoots,
 } from "../../agents/harness/run-worktree.js";
-import * as clock from "../../host/clock.js";
 import { sameCheckout } from "./checkout-lease.js";
 
 const LOOK_MS = 3000;
 
-async function look(path: string): Promise<"here" | "gone" | "unknown"> {
-	let timer: NodeJS.Timeout | undefined;
-	try {
-		return await Promise.race([
-			lstat(path).then(
-				() => "here" as const,
-				(e: NodeJS.ErrnoException) =>
-					e.code === "ENOENT" || e.code === "ENOTDIR"
-						? ("gone" as const)
-						: ("unknown" as const),
-			),
-			new Promise<"unknown">((done) => {
-				timer = clock.setTimeout(() => done("unknown"), LOOK_MS);
-			}),
-		]);
-	} finally {
-		clock.clearTimeout(timer);
-	}
-}
+const look = (path: string): Promise<"here" | "gone" | "unknown"> =>
+	inTime(
+		LOOK_MS,
+		lstat(path).then(
+			() => "here" as const,
+			(e: NodeJS.ErrnoException) =>
+				e.code === "ENOENT" || e.code === "ENOTDIR" ? "gone" : "unknown",
+		),
+		() => "unknown" as const,
+	);
 
 const inside = (root: string, dir: string) => {
 	const rel = relative(root, dir);
