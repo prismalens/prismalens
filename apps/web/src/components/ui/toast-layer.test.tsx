@@ -305,9 +305,12 @@ describe("the toast layer", () => {
 			"Not copied. Save it instead. Save as a file",
 		);
 		await pass(600);
-		expect(drawn()[0]?.textContent).toBe(
-			"Not copiedSave it instead.Save as a file",
+		const holding = [...(drawn()[0]?.querySelectorAll("*") ?? [])].filter(
+			(el) => !el.childElementCount && el.textContent?.includes("Save as"),
 		);
+		expect(holding.map((el) => [el.tagName, el.textContent])).toEqual([
+			["BUTTON", "Save as a file"],
+		]);
 	});
 
 	it("says the notice with its button's words, and another thread's event after it, politely", async () => {
