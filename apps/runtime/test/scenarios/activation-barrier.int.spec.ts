@@ -279,6 +279,28 @@ it("a new version killed right after its commit stays, with what was written sin
 	expect(existsSync(join(pl.home, SNAPSHOT_DIR))).toBe(false);
 });
 
+it.each([
+	["at its commit, once that is on disk", { COMMIT_AT: "after", COMMIT_THEN: "fail" }, "made to fail at the commit"],
+	["to mark the home as started", { STARTED_FAILS: "1" }, "made to fail at the lock"],
+])("a new version that fails %s exits with its database in place, and the next start serves", async (what, at, error) => {
+	const name = `failed-${what.split(" ")[1]}`;
+	const pl = await homeAt(name, oldMigrations);
+	const trial = trialOf(pl.home);
+	const app = await start(pl.home, name, at);
+
+	expect(await app.exited()).toBe(1);
+
+	expect(app.output()).toContain(`Startup failed: ${error}`);
+	expect(readOutcome(pl.home)).toMatchObject({ from: FROM, to: TO, result: "committed", startedAt: trial.startedAt });
+	expect(pl.migrations()).toEqual(all);
+	expect(pl.kept()).toEqual(["proof.before"]);
+	expect(readWorkspaceLock(pl.home)).toBeNull();
+
+	const again = await start(pl.home, `${name}-again`);
+	await again.serves();
+	expect(existsSync(join(pl.home, SNAPSHOT_DIR))).toBe(false);
+});
+
 it("a version that served and then stopped answering keeps what was written to it", async () => {
 	const pl = await homeAt("served", oldMigrations);
 	const trial = trialOf(pl.home);
@@ -359,6 +381,10 @@ it("a due schedule and an interrupted run wait for the commit, then each is take
 		job: pl.read<{ status: string }>("SELECT status FROM jobs WHERE id = 'cut-job'")[0]?.status,
 		thread: pl.read<{ status: string }>("SELECT status FROM threads WHERE id = 'cut'")[0]?.status,
 	});
+	const events = () =>
+		pl
+			.read<{ event: string }>("SELECT event FROM thread_events WHERE threadId = 'cut' ORDER BY ordinal")
+			.map((row) => JSON.parse(row.event));
 	trialOf(pl.home);
 	const app = await start(pl.home, "effects", { COMMIT_AT: "before", COMMIT_THEN: "hold" });
 	await app.stoppedAtCommit();
@@ -370,6 +396,9 @@ it("a due schedule and an interrupted run wait for the commit, then each is take
 	await until("the schedule's missed time is decided", () => state().ticks !== 0);
 
 	expect(state()).toEqual({ ticks: 1, job: "failed", thread: "failed" });
+	expect(events()).toEqual([
+		expect.objectContaining({ kind: "run_interrupted", runId: "cut", turnId: "cut-turn", reason: "restart" }),
+	]);
 	expect(readOutcome(pl.home)).toMatchObject({ from: FROM, to: TO, result: "committed" });
 });
 

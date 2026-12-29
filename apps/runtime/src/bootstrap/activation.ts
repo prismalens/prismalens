@@ -6,12 +6,15 @@
  * only once this version has read the migrated database.
  */
 
-import { commitUpdate, pendingUpdate } from "../cli/upgrade-trial.js";
+import {
+	commitUpdate,
+	pendingUpdate,
+	updateCommitted,
+} from "../cli/upgrade-trial.js";
 import * as clock from "../host/clock.js";
 import { rm } from "../host/config/held-files.js";
 import {
 	acquireWorkspaceLock,
-	markWorkspaceStarted,
 	WorkspaceLockedError,
 } from "../host/config/index.js";
 import { Prisma, prisma } from "../store/index.js";
@@ -64,23 +67,20 @@ export async function activateUpdate(
 	version: string,
 	backupFile: string | null,
 ): Promise<boolean> {
-	let committed: boolean;
+	const update = pendingUpdate(home, version);
 	try {
-		if (backupFile || pendingUpdate(home, version)) await readEveryTable();
+		if (backupFile || update) await readEveryTable();
 		// Before the commit: past it people write here, and nothing may go back to the backup.
 		if (backupFile) await forgetUnproven(defaultDatabaseFile());
-		committed = commitUpdate(home, version);
+		return commitUpdate(home, version) || backupFile !== null;
 	} catch (error) {
 		await prisma.$disconnect();
-		if (backupFile) await restore(backupFile);
+		// A commit can fail after its outcome is on disk; from there the new database is the one to keep.
+		const committed =
+			update !== null && updateCommitted(home, update.startedAt);
+		if (backupFile && !committed) await restore(backupFile);
 		throw error;
 	}
-	try {
-		markWorkspaceStarted();
-	} catch {
-		// The home is committed; a launcher that waits only waits longer.
-	}
-	return committed || backupFile !== null;
 }
 
 /** The backup is the database again, so it goes: a service that keeps failing would leave one per start. */

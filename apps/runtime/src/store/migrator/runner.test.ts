@@ -3,6 +3,7 @@
 
 import { createHash } from "node:crypto";
 import {
+	copyFileSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -21,7 +22,7 @@ import { defaultDatabaseFile, MigrationError, runMigrations,
 	PRE_RELEASE_INIT,
 	RELEASE_05_INIT,
 } from "./runner.js";
-import { forgetUnproven, stagedRestore, stageRestore } from "./restore.js";
+import { forgetUnproven, recordUnproven, stagedRestore, stageRestore, unprovenBackup } from "./restore.js";
 
 const SCRATCH_ROOT = join(tmpdir(), "migrator-tests");
 
@@ -371,7 +372,33 @@ describe("runMigrations — the backup of a migration no start has read yet", ()
 		await stageRestore(file, upgraded.backupFile as string);
 
 		expect((await runMigrations({ databaseFile: file, migrationsDir: old })).unprovenBackup).toBeNull();
-		expect(existsSync(`${file}.unproven`)).toBe(false);
+	});
+
+	it("survives a run that read the database just before another process migrated it", async () => {
+		const file = dbFile();
+		const old = lineage([BASE]);
+		await runMigrations({ databaseFile: file, migrationsDir: old });
+		// The other process has recorded its backup and not committed yet, so this run still finds the old schema.
+		const backups = join(scratch, "backups");
+		mkdirSync(backups, { recursive: true });
+		const backup = join(backups, `prismalens.${BASE}-${ADD_COLOUR}.1.db`);
+		copyFileSync(file, backup);
+		await recordUnproven(file, backup);
+		expect((await runMigrations({ databaseFile: file, migrationsDir: old })).unprovenBackup).toBeNull();
+
+		expect(await unprovenBackup(file, ADD_COLOUR)).toBe(backup);
+	});
+
+	it("is not one a deleted database left behind", async () => {
+		const file = dbFile();
+		const next = lineage([BASE, ADD_COLOUR]);
+		await runMigrations({ databaseFile: file, migrationsDir: lineage([BASE]) });
+		await runMigrations({ databaseFile: file, migrationsDir: next });
+		rmSync(file);
+
+		await runMigrations({ databaseFile: file, migrationsDir: next });
+
+		expect((await runMigrations({ databaseFile: file, migrationsDir: next })).unprovenBackup).toBeNull();
 	});
 });
 

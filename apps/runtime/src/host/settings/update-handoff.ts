@@ -352,7 +352,12 @@ export async function runHandoff(
 		cfg.mode === "terminal"
 			? cfg.logPath
 			: join(cfg.workspaceDir, "logs", "service.log");
-	const logStart = statSync(log, { throwIfNoEntry: false })?.size ?? 0;
+	let logStart: number | null = null;
+	try {
+		logStart = statSync(log, { throwIfNoEntry: false })?.size ?? 0;
+	} catch (error) {
+		console.warn(`Could not read ${log}: ${errorText(error)}`);
+	}
 
 	let child: ReturnType<HandoffDeps["launch"]> | null = null;
 	let launchError: string | null = null;
@@ -368,7 +373,7 @@ export async function runHandoff(
 	let reason =
 		launchError ??
 		`${cfg.to} didn't answer on ${cfg.healthUrl} within ${Math.round(cfg.deadlineMs / 1000)}s`;
-	while (!launchError && deps.now() < deadline) {
+	while (!launchError) {
 		const server = await deps.health(cfg.healthUrl);
 		// Another home's server can be on the port, on the same version.
 		if (server?.version === cfg.to && server.instanceId === instanceId) {
@@ -385,10 +390,13 @@ export async function runHandoff(
 			reason = `${cfg.to} exited before it was ready`;
 			break;
 		}
+		// Judged after the last wait too: it may have become ready during it.
+		if (deps.now() >= deadline) break;
 		await deps.sleep(1_000);
 	}
 	const exited = child?.exited() ?? false;
-	const line = failureLine(readLastLogLines(log, 20, logStart), !exited);
+	const lines = logStart === null ? [] : readLastLogLines(log, 20, logStart);
+	const line = failureLine(lines, !exited);
 	if (line) reason = `${reason}: ${line}`;
 	if (line || exited) reason = `${reason} (full log: ${log})`;
 

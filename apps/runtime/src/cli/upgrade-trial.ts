@@ -17,6 +17,7 @@ import {
 	fsyncSync,
 	mkdirSync,
 	openSync,
+	readdirSync,
 	readFileSync,
 	readSync,
 	statSync,
@@ -187,23 +188,29 @@ export function commitUpdate(workspace: string, version: string): boolean {
 	if (commits)
 		writeOutcome(workspace, {
 			from: update.from,
-			to: update.to,
+			to: version,
 			result: "committed",
 			startedAt: update.startedAt,
 			at: new Date().toISOString(),
 		});
-	const dir = join(workspace, SNAPSHOT_DIR);
-	if (!existsSync(dir)) return commits;
-	const aside = `${dir}.done`;
-	try {
-		rmSync(aside, { recursive: true, force: true });
-		renameSync(dir, aside);
-		rmSync(aside, { recursive: true, force: true });
-	} catch {
-		// Without its record nothing restores what is left.
-		dropRecord(dir);
-	}
+	retireSnapshot(join(workspace, SNAPSHOT_DIR));
 	return commits;
+}
+
+/**
+ * Throws when the folder can't move: an older `pl upgrade` that is still running restores from it
+ * without reading its record, so nothing may start while it is there. The next start tries again.
+ */
+function retireSnapshot(dir: string): void {
+	const gone = `${basename(dir)}.done`;
+	if (existsSync(dir)) renameSync(dir, `${dir}.done-${Date.now()}`);
+	try {
+		for (const name of readdirSync(dirname(dir)))
+			if (name.startsWith(gone))
+				rmSync(join(dirname(dir), name), { recursive: true, force: true });
+	} catch {
+		// Nothing reads what is left, and the next start clears it.
+	}
 }
 
 /** What a person reads when a version that committed isn't answering; `command` starts it again. */
@@ -221,9 +228,11 @@ export function recordKept(
 	update: PendingUpdate,
 	reason: string,
 ): Outcome {
+	const last = readOutcome(workspace);
 	const outcome: Outcome = {
 		from: update.from,
-		to: update.to,
+		// The version that committed, which may be a later one than the update was for.
+		to: last?.startedAt === update.startedAt ? last.to : update.to,
 		result: "committed",
 		startedAt: update.startedAt,
 		restored: false,
@@ -455,7 +464,7 @@ export async function awaitTrial(
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
 	const end = Date.now() + input.deadlineMs;
 	let reason = "no answer";
-	do {
+	for (;;) {
 		if (input.serviceProbe && (await input.serviceProbe())) {
 			const line = input.logPath
 				? failureLine(readLastLogLines(input.logPath, 20))
@@ -472,8 +481,10 @@ export async function awaitTrial(
 		else if (info.version !== input.version)
 			reason = `${input.base} answers as ${info.version ?? "an unknown version"}`;
 		else return { ok: true };
+		// Judged after the last wait too: it may have become ready during it.
+		if (Date.now() >= end) break;
 		await new Promise((r) => setTimeout(r, input.intervalMs ?? 1_000));
-	} while (Date.now() < end);
+	}
 	return {
 		ok: false,
 		reason: `no healthy ${input.version} in time: ${reason}`,
@@ -503,7 +514,13 @@ export async function settleTrial(deps: TrialDeps): Promise<Outcome> {
 	const verdict = await deps.check();
 	const at = () => new Date().toISOString();
 	if (verdict.ok) {
-		const outcome: Outcome = { ...pick(trial), result: "committed", at: at() };
+		const outcome: Outcome = {
+			...pick(trial),
+			result: "committed",
+			// So another `pl upgrade` judging the same update sees that it committed.
+			startedAt: trial.startedAt,
+			at: at(),
+		};
 		finish(workspace, outcome);
 		return outcome;
 	}

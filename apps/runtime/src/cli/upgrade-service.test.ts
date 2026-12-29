@@ -145,8 +145,8 @@ describe("pl upgrade rolling back a service trial", () => {
 		});
 		expect(readFileSync(db(), "utf8")).toBe("old-db");
 		expect(actions()).toEqual(["start", "stop", "start"]);
-		// One ask judges 0.5.7; the other confirms 0.5.6 after it started.
-		expect(health).toHaveBeenCalledTimes(2);
+		// Two asks judge 0.5.7, before and after the only wait; the last confirms 0.5.6 after it started.
+		expect(health).toHaveBeenCalledTimes(3);
 	});
 });
 

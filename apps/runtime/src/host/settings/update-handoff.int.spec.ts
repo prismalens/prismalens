@@ -20,6 +20,17 @@ import {
 
 vi.setConfig({ testTimeout: 6_000 }); // slowest test 1698 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
+/** A file whose folder this process may not look into. */
+const unreadable = vi.hoisted(() => ({ path: "" }));
+vi.mock("node:fs", async (original) => {
+	const fs = await original<typeof import("node:fs")>();
+	const statSync = ((path: string, options?: object) => {
+		if (path === unreadable.path) throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+		return fs.statSync(path, options);
+	}) as typeof fs.statSync;
+	return { ...fs, statSync, default: { ...fs, statSync } };
+});
+
 let root: string;
 let cfg: HandoffConfig;
 beforeEach(() => {
@@ -141,6 +152,25 @@ describe("runHandoff", () => {
 		const result = await runHandoff({ ...cfg, deadlineMs: 120_000 }, { ...d, now: () => d.now() + slept });
 		expect(result.result).toBe("done");
 		expect(launched).toEqual([join(cfg.runtimeRoot, "0.6.0")]);
+	});
+
+	it("a new version that becomes ready during the last wait is done", async () => {
+		// Asked once a second for 5 s, then once more.
+		const { d } = deps((n) => (n < 5 ? null : "0.6.0"));
+		expect((await runHandoff(cfg, d)).result).toBe("done");
+		expect(readHandoffResult(cfg.workspaceDir)?.result).toBe("done");
+	});
+
+	it("a log it may not read costs the reason its last line, not the handoff", async () => {
+		unreadable.path = cfg.logPath;
+		try {
+			const { d, launched } = deps(() => null, true);
+			const result = await runHandoff(cfg, d);
+			expect(result.reason).toBe(`0.6.0 exited before it was ready (full log: ${cfg.logPath})`);
+			expect(launched).toEqual([join(cfg.runtimeRoot, "0.6.0"), join(cfg.runtimeRoot, "0.5.1")]);
+		} finally {
+			unreadable.path = "";
+		}
 	});
 
 	it("another home's server on the port, on the new version, doesn't count as the new version", async () => {

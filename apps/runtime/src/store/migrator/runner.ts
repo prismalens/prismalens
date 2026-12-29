@@ -50,6 +50,7 @@ import {
 import { migratePrKeys } from "./pr-keys.js";
 import {
 	completePendingRestore,
+	forgetUnproven,
 	fsyncFolderOf,
 	recordUnproven,
 	stagedRestore,
@@ -503,6 +504,9 @@ export async function runMigrations(
 					);
 					await recordUnproven(databaseFile, backupFile);
 					log(`Backed up ${databaseFile} to ${backupFile} before migrating.`);
+				} else {
+					// Left by a database that was deleted since.
+					await forgetUnproven(databaseFile);
 				}
 
 				db.exec(CREATE_MIGRATIONS_TABLE_SQL);

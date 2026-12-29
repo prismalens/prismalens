@@ -70,7 +70,8 @@ export async function recordUnproven(
 
 /**
  * The backup from before a migration that ended in `latest` and that no start has proven, or null.
- * A record of any other migration is out of date: that migration never committed, or was undone.
+ * A record of any other migration is out of date, and stays: another process may just have
+ * written it for the migration it is about to commit.
  */
 export async function unprovenBackup(
 	databaseFile: string,
@@ -84,14 +85,11 @@ export async function unprovenBackup(
 	);
 	if (name === null) return null;
 	const backupFile = join(dirname(databaseFile), "backups", name);
-	if (
-		latest &&
+	return latest &&
 		name.includes(`-${latest}.`) &&
 		(await statIfPresent(backupFile))
-	)
-		return backupFile;
-	await forgetUnproven(databaseFile);
-	return null;
+		? backupFile
+		: null;
 }
 
 /** This version read the migrated database: from here on it is the one to keep. */

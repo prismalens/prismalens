@@ -23,6 +23,7 @@ import {
 	ensureAppDataDir,
 	getConfig,
 	LAUNCHER_STOP_MESSAGE,
+	markWorkspaceStarted,
 	portTakenText,
 	releaseWorkspaceLock,
 	requestStop,
@@ -273,6 +274,8 @@ async function bootstrap(): Promise<Runtime> {
 	const version = resolveServiceVersion();
 	try {
 		updated = await activateUpdate(home, version, backupFile);
+		// Left as starting, it would keep every later launcher waiting, so a failure ends this start.
+		markWorkspaceStarted();
 	} catch (error) {
 		await exitWithError(`Startup failed: ${errorMessage(error)}`);
 	}

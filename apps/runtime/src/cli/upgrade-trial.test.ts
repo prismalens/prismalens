@@ -13,7 +13,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { generateToken } from "../host/auth/index.js";
 import { WORKSPACE_LOCK_FILE, WorkspaceLockedError } from "../host/config/index.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,12 +26,14 @@ import {
 	pendingUpdate,
 	readOutcome,
 	readTrial,
+	recordKept,
 	restorePending,
 	restoreSnapshot,
 	SNAPSHOT_DIR,
 	settleTrial,
 	switchInstallerRuntime,
 	takeSnapshot,
+	updateCommitted,
 } from "./upgrade-trial.js";
 
 /** Deleting this folder takes its database file, then fails as a busy folder does. */
@@ -44,6 +46,17 @@ vi.mock("node:fs", async (original) => {
 		throw Object.assign(new Error("ENOTEMPTY"), { code: "ENOTEMPTY" });
 	};
 	return { ...fs, rmSync, default: { ...fs, rmSync } };
+});
+
+/** A folder another program holds open, so no rename moves it. */
+const heldOpen = vi.hoisted(() => ({ dir: "" }));
+vi.mock("../host/config/held-files.js", async (original) => {
+	const files = await original<typeof import("../host/config/held-files.js")>();
+	const renameSync: typeof files.renameSync = (from, to) => {
+		if (from === heldOpen.dir) throw Object.assign(new Error("EPERM: held open"), { code: "EPERM" });
+		files.renameSync(from, to);
+	};
+	return { ...files, renameSync };
 });
 
 const trial = { from: "0.5.1", to: "0.5.2", channel: "installer", startedAt: "t" };
@@ -81,6 +94,23 @@ describe("settleTrial", () => {
 		expect(stop).not.toHaveBeenCalled();
 		expect(read("prismalens.db")).toBe("new-db");
 		expect(existsSync(join(ws, SNAPSHOT_DIR))).toBe(false);
+	});
+
+	it("a healthy trial another pl upgrade judges as failed is still kept", async () => {
+		takeSnapshot(ws, trial);
+		migrate();
+		const start = vi.fn(() => true);
+		const switchBack = vi.fn(() => null);
+		const stop = vi.fn(() => true);
+		const judge = (check: () => Promise<{ ok: true } | { ok: false; reason: string }>) =>
+			settleTrial({ workspace: ws, trial, check, stop, start, switchBack });
+		await judge(async () => ({ ok: true }));
+
+		const outcome = await judge(async () => ({ ok: false, reason: "timed out" }));
+
+		expect(outcome).toMatchObject({ to: "0.5.2", result: "committed", restored: false, reason: "timed out" });
+		expect([stop, switchBack, start].map((fn) => fn.mock.calls.length)).toEqual([0, 0, 0]);
+		expect(read("prismalens.db")).toBe("new-db");
 	});
 
 	it("rolls a failed trial back: stop, restore, switch back, start", async () => {
@@ -349,6 +379,32 @@ describe("pendingUpdate", () => {
 	});
 });
 
+describe("commitUpdate", () => {
+	it("records the version that started, when it is a later one than the update was for", () => {
+		takeSnapshot(ws, trial);
+		commitUpdate(ws, "0.5.3");
+		expect(readOutcome(ws)).toMatchObject({ from: "0.5.1", to: "0.5.3", result: "committed", startedAt: "t" });
+		expect(recordKept(ws, trial, "crashed")).toMatchObject({ to: "0.5.3", reason: "crashed" });
+	});
+
+	it("starts nothing while the snapshot can't be moved away, and the next start finishes that", () => {
+		takeSnapshot(ws, trial);
+		heldOpen.dir = join(ws, SNAPSHOT_DIR);
+		try {
+			expect(() => commitUpdate(ws, "0.5.2")).toThrow("EPERM: held open");
+		} finally {
+			heldOpen.dir = "";
+		}
+		expect(updateCommitted(ws, "t")).toBe(true);
+		expect(existsSync(join(ws, SNAPSHOT_DIR))).toBe(true);
+
+		commitUpdate(ws, "0.5.2");
+
+		const update = dirname(join(ws, SNAPSHOT_DIR));
+		expect(readdirSync(update).filter((name) => name.startsWith(basename(SNAPSHOT_DIR)))).toEqual([]);
+	});
+});
+
 describe("snapshot", () => {
 	it("is not taken while another process has the home", () => {
 		holdElsewhere();
@@ -420,6 +476,20 @@ describe("awaitTrial", () => {
 				fetchImpl: answering({ instanceId: "a", version: "0.5.2" }),
 			}),
 		).toEqual({ ok: true });
+	});
+
+	it("counts a version that became ready during the last wait", async () => {
+		let asked = 0;
+		const ready = await awaitTrial({
+			base: "http://x",
+			instanceId: "a",
+			version: "0.5.2",
+			deadlineMs: 10,
+			intervalMs: 50,
+			fetchImpl: (async () =>
+				new Response(JSON.stringify({ instanceId: "a", version: asked++ ? "0.5.2" : "0.5.1" }))) as unknown as typeof fetch,
+		});
+		expect(ready).toEqual({ ok: true });
 	});
 
 	it("fails when the old version or another instance answers", async () => {
