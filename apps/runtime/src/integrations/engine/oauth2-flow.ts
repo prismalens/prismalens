@@ -3,7 +3,7 @@
 
 /**
  * Template-driven OAuth2 authorization flow with PKCE support.
- * DB-backed state via injected interface — no NestJS dependency.
+ * DB-backed state via the interface its caller passes.
  */
 import { createHash, randomBytes } from "node:crypto";
 import type { AuthTemplate, OAuthStateData, TokenResult } from "../types.js";

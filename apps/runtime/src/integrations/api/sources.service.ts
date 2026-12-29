@@ -2,17 +2,17 @@
 // Copyright 2026 Sumit Patel
 
 /** A git host token: a draft's checks, which save nothing, and its save. */
-import { BadRequestException, Injectable } from "@nestjs/common";
 import { codeHostFor, fieldsOf } from "@prismalens/wire/config/code-hosts";
 import type { ProbeReport, SourceDraft } from "@prismalens/wire/schemas";
 import { normalizeGitHost } from "../../agents/harness/git-credential.js";
 import * as clock from "../../host/clock.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { HttpError } from "../../shared/utils/http-error.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import type { HostRepositoryPage } from "../index.js";
-import { GitCredentialService } from "./git-credential.service.js";
-import { HostRepositoriesService } from "./host-repositories.service.js";
+import type { GitCredentialService } from "./git-credential.service.js";
+import type { HostRepositoriesService } from "./host-repositories.service.js";
 import type { HostToken } from "./host-token.js";
-import { IntegrationsService } from "./integrations.service.js";
+import type { IntegrationsService } from "./integrations.service.js";
 
 const GIT_TOKEN_TYPE = "git-host-token";
 const GIT_TOKEN_NAME = "Git host token";
@@ -24,7 +24,6 @@ interface Plan {
 	token: string;
 }
 
-@Injectable()
 export class SourcesService {
 	constructor(
 		private readonly prisma: PrismaService,
@@ -163,7 +162,8 @@ export class SourcesService {
 			connectionId,
 		);
 		if (!saved)
-			throw new BadRequestException(
+			throw new HttpError(
+				400,
 				`Only a ${plan.host} token can be replaced here`,
 			);
 		// A legacy github-token row keeps its template, so its token goes where that template reads it.
@@ -203,7 +203,7 @@ export class SourcesService {
 
 function planOf(draft: SourceDraft): Plan {
 	const host = normalizeGitHost(draft.url);
-	if (!host) throw new BadRequestException("The address names no git host");
+	if (!host) throw new HttpError(400, "The address names no git host");
 	const declared = fieldsOf(codeHostFor(host)).filter((f) => !f.secret);
 	const fields = Object.fromEntries(
 		declared.flatMap((f) => {

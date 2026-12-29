@@ -2,14 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { existsSync } from "node:fs";
-import {
-	Inject,
-	Injectable,
-	type OnModuleDestroy,
-	type OnModuleInit,
-	Optional,
-} from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import {
 	DEFAULT_SETTLE_AFTER_DAYS,
 	isWorkflowTerminal,
@@ -29,15 +22,15 @@ import * as clock from "../host/clock.js";
 import { Logger } from "../host/logger/index.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
 import type { Prisma } from "../store/index.js";
-import { PrismaService } from "../store/prisma/prisma.service.js";
-import { DispatchService } from "./dispatch/dispatch.service.js";
-import { EVENT_BUS, type EventBus } from "./dispatch/event-bus.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
+import type { DispatchService } from "./dispatch/dispatch.service.js";
+import type { EventBus } from "./dispatch/event-bus.js";
 import { endLeftovers } from "./dispatch/harness-receipt.js";
 import { releaseSettledWorkspace, runDirFor } from "./dispatch/thread-run.js";
 import { OUTSTANDING } from "./outstanding.js";
 import { endSubscriptions, LIVE_SUB_STATES } from "./pr-subscriptions/ends.js";
-import { ThreadQueue } from "./queue/thread-queue.js";
-import { ThreadRunsService } from "./runs/thread-runs.service.js";
+import type { ThreadQueue } from "./queue/thread-queue.js";
+import type { ThreadRunsService } from "./runs/thread-runs.service.js";
 import { type Ended, endedLine, isSettled } from "./settled.js";
 import { readSettleAfterDays, settleEndsOf } from "./thread-status.service.js";
 import { recordWatchEvent } from "./watch-events.js";
@@ -60,8 +53,7 @@ const isDue = (r: { teardownAt: Date | null }, now: Date) =>
  * stop it needs, and the teardown once Undo's window closes. Jobs live in the
  * database and run on the server's loops, never on a session or an open window.
  */
-@Injectable()
-export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
+export class ThreadLifecycleService {
 	private readonly logger = new Logger({ context: "ThreadLifecycle" });
 	private timer: ReturnType<typeof setInterval> | undefined;
 	private boot: ReturnType<typeof setTimeout> | undefined;
@@ -71,8 +63,8 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 		private readonly prisma: PrismaService,
 		private readonly dispatch: DispatchService,
 		private readonly threadRuns: ThreadRunsService,
-		@Inject(EVENT_BUS) private readonly bus: EventBus,
-		@Optional() private readonly queue?: ThreadQueue,
+		private readonly bus: EventBus,
+		private readonly queue?: ThreadQueue,
 	) {}
 
 	onModuleInit(): void {

@@ -5,16 +5,8 @@
  * GET /threads/:id/changes reads the live diff of the workspace the
  * server recorded for the run, never a path from the request (#1020).
  */
-import { Test, type TestingModule } from "@nestjs/testing";
-import { composerStubs, telemetryStub } from "../../../test/factories/index.js";
-import { HarnessService } from "../../agents/harness/harness.service.js";
-import { SessionLifecycleService } from "../../automation/wakes/session-lifecycle.service.js";
-import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
-import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
-import { DispatchService } from "../dispatch/dispatch.service.js";
-import { AttachmentsService } from "./attachments.service.js";
-import { ThreadRunsController } from "./thread-runs.controller.js";
-import { ThreadRunsService } from "./thread-runs.service.js";
+import { threadRunsController } from "../../../test/factories/thread-runs-controller.factory.js";
+import type { ThreadRunsController } from "./thread-runs.controller.js";
 import { readWorktreeChanges } from "./worktree-changes.js";
 
 vi.mock("./worktree-changes.js", () => ({
@@ -44,22 +36,11 @@ describe("ThreadRunsController.getChanges (#1020)", () => {
 
 	beforeEach(async () => {
 		vi.clearAllMocks();
-		const module: TestingModule = await Test.createTestingModule({
-			controllers: [ThreadRunsController],
-			providers: [
-				...composerStubs(),
-				{ provide: ThreadRunsService, useValue: { findById } },
-				{ provide: DispatchService, useValue: {} },
-				{ provide: TelemetryService, useValue: telemetryStub() },
-				{ provide: AttachmentsService, useValue: {} },
-				{ provide: HarnessService, useValue: { launchProbe: () => ({}) } },
-				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
-			],
-		})
-			.overrideGuard(MutationThrottleGuard)
-			.useValue({ canActivate: () => true })
-			.compile();
-		controller = module.get(ThreadRunsController);
+		controller = threadRunsController({
+			threadRuns: { findById },
+			dispatch: {},
+			attachments: {},
+		});
 	});
 
 	function getChanges(): (args: {

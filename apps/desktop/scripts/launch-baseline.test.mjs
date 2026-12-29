@@ -40,7 +40,7 @@ const input = () => ({
 	boot: {
 		pid: BACKEND,
 		migrationMs: 70,
-		nestMs: 450,
+		servicesMs: 450,
 		workerReadyAt: startedAt + 900,
 	},
 	memory: [
@@ -183,7 +183,7 @@ describe("launchBaseline", () => {
 			healthyMs: 1200,
 			firstDbMs: 1500,
 			migrationMs: 70,
-			nestMs: 450,
+			servicesMs: 450,
 			workerReadyMs: 900,
 			idleMs: 60_000,
 			rssBytes: 1234,

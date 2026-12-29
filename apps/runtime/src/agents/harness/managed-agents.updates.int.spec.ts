@@ -18,11 +18,13 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import type { ModuleRef } from "@nestjs/core";
 import { homePaths, openHome } from "../../host/config/index.js";
 import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
 import { shippedVersion } from "../../host/config/harness-selection.js";
-import { firstValueFrom, take, toArray } from "rxjs";
+import {
+	nextOutcome,
+	nextOutcomes,
+} from "../../../test/support/agent-outcomes.js";
 import { create } from "tar";
 import {
 	afterAll,
@@ -236,7 +238,7 @@ function bytes(component: string, version: string) {
 function setup(
 	qualify: (staged: StagedAgent) => Promise<void> = async () => {},
 	ownVersions?: () => Promise<{ cli?: string }>,
-	prisma: object = {},
+	prisma = {} as Pick<InstanceType<typeof PrismaService>, "setting">,
 ) {
 	const channels = new AgentChannels({
 		home,
@@ -256,7 +258,8 @@ function setup(
 		channels,
 		installs,
 		harness as unknown as HarnessService,
-		{ get: () => prisma } as unknown as ModuleRef,
+		prisma,
+		{ resetGeneration: () => 0, resetSince: () => false },
 	);
 	return { service, harness };
 }
@@ -265,7 +268,7 @@ type Input = Parameters<ManagedAgentsService["update"]>[0];
 
 /** Starts an update and returns its operation with the outcome still to come. */
 async function start(service: ManagedAgentsService, input: Input) {
-	const outcome = firstValueFrom(service.outcomes);
+	const outcome = nextOutcome(service);
 	const operation = await service.update(input);
 	return { operation, outcome };
 }
@@ -872,9 +875,6 @@ describe("applyWhenIdle (Install when idle)", () => {
 		installed("copilot", "3.0.0");
 		await publishCli("copilot", "3.1.0", { "3.0.0": {}, "3.1.0": {} });
 	}
-	/** Collects the next `count` outcomes, in the order they settle. */
-	const settled = (service: ManagedAgentsService, count: number) =>
-		firstValueFrom(service.outcomes.pipe(take(count), toArray()));
 	let db: InstanceType<typeof PrismaService>;
 	const withDb = () => setup(undefined, undefined, db);
 
@@ -898,7 +898,7 @@ describe("applyWhenIdle (Install when idle)", () => {
 		await opencode("1.0.0", "1.2.0");
 		await copilot();
 		const { service } = withDb();
-		const outcomes = settled(service, 2);
+		const outcomes = nextOutcomes(service, 2);
 
 		expect((await service.applyWhenIdle()).sort()).toEqual([COPILOT, KEY]);
 
@@ -919,7 +919,7 @@ describe("applyWhenIdle (Install when idle)", () => {
 	it("starts a version only once: after a rollback offers it again, a second call starts nothing", async () => {
 		await opencode("1.0.0", "1.2.0");
 		const { service } = withDb();
-		const outcome = firstValueFrom(service.outcomes);
+		const outcome = nextOutcome(service);
 		expect(await service.applyWhenIdle()).toEqual([KEY]);
 		await outcome;
 		await service.maintain("opencode", "rollback");
@@ -935,7 +935,7 @@ describe("applyWhenIdle (Install when idle)", () => {
 	it("keeps a rolled-back version skipped after a restart: a new service over the same database starts nothing", async () => {
 		await opencode("1.0.0", "1.2.0");
 		const first = withDb().service;
-		const outcome = firstValueFrom(first.outcomes);
+		const outcome = nextOutcome(first);
 		expect(await first.applyWhenIdle()).toEqual([KEY]);
 		await outcome;
 		await first.maintain("opencode", "rollback");
@@ -978,7 +978,7 @@ describe("applyWhenIdle (Install when idle)", () => {
 			data: { key: TRIED, value, type: "json", category: "general" },
 		});
 		const { service } = withDb();
-		const outcome = firstValueFrom(service.outcomes);
+		const outcome = nextOutcome(service);
 
 		expect(await service.applyWhenIdle()).toEqual([KEY]);
 
@@ -1106,7 +1106,7 @@ describe("applyWhenIdle (Install when idle)", () => {
 			armed = true;
 			throw new AgentInstallError("qualification", "no answer");
 		}, undefined, racing);
-		const outcomes = settled(service, 2);
+		const outcomes = nextOutcomes(service, 2);
 
 		expect((await service.applyWhenIdle()).sort()).toEqual([COPILOT, KEY]);
 
@@ -1234,7 +1234,7 @@ describe("applyWhenIdle (Install when idle)", () => {
 			const bytes = routes.get(tarball);
 			routes.delete(tarball);
 			const { service } = withDb();
-			const failed = firstValueFrom(service.outcomes);
+			const failed = nextOutcome(service);
 			expect(await service.applyWhenIdle()).toEqual([KEY]);
 			expect(await failed).toMatchObject({ result: "failed", reason: "Couldn't download this copy." });
 			expect(await stored()).toEqual([]);
@@ -1244,7 +1244,7 @@ describe("applyWhenIdle (Install when idle)", () => {
 
 			routes.set(tarball, bytes as Buffer);
 			vi.setSystemTime(new Date(Date.parse("2026-12-01T10:00:00Z") + HOUR));
-			const next = firstValueFrom(service.outcomes);
+			const next = nextOutcome(service);
 			expect(await service.applyWhenIdle()).toEqual([KEY]);
 			expect(await next).toMatchObject({ version: "1.2.0", result: "installed" });
 			expect(state("opencode")).toEqual({ active: "1.2.0", previous: "1.0.0" });
@@ -1261,7 +1261,7 @@ describe("applyWhenIdle (Install when idle)", () => {
 			const bytes = routes.get(tarball);
 			routes.delete(tarball);
 			const first = withDb().service;
-			const failed = firstValueFrom(first.outcomes);
+			const failed = nextOutcome(first);
 			expect(await first.applyWhenIdle()).toEqual([KEY]);
 			expect(await failed).toMatchObject({ result: "failed", reason: "Couldn't download this copy." });
 			routes.set(tarball, bytes as Buffer);
@@ -1271,7 +1271,7 @@ describe("applyWhenIdle (Install when idle)", () => {
 
 			vi.setSystemTime(new Date("2026-12-01T11:00:00Z"));
 			const restarted = withDb().service;
-			const next = firstValueFrom(restarted.outcomes);
+			const next = nextOutcome(restarted);
 			expect(await restarted.applyWhenIdle()).toEqual([KEY]);
 			expect(await next).toMatchObject({ version: "1.2.0", result: "installed" });
 			expect(state("opencode")).toEqual({ active: "1.2.0", previous: "1.0.0" });
@@ -1289,7 +1289,7 @@ describe("applyWhenIdle (Install when idle)", () => {
 		expect(await stored()).toEqual([]);
 
 		const restarted = withDb().service;
-		const outcome = firstValueFrom(restarted.outcomes);
+		const outcome = nextOutcome(restarted);
 		expect(await restarted.applyWhenIdle()).toEqual([KEY]);
 		expect(await outcome).toMatchObject({ version: "1.2.0", result: "installed" });
 		expect(state("opencode")).toEqual({ active: "1.2.0", previous: "1.0.0" });
@@ -1300,7 +1300,7 @@ describe("applyWhenIdle (Install when idle)", () => {
 		const { service } = setup(async () => {
 			throw new AgentInstallError("qualification", "no answer");
 		}, undefined, db);
-		const refused = firstValueFrom(service.outcomes);
+		const refused = nextOutcome(service);
 		expect(await service.applyWhenIdle()).toEqual([KEY]);
 		expect(await refused).toMatchObject({ result: "failed", reason: "This copy didn't pass verification." });
 		expect(await stored()).toEqual([KEY]);
@@ -1313,7 +1313,7 @@ describe("applyWhenIdle (Install when idle)", () => {
 		await opencode("1.0.0", "1.2.0");
 		const { service } = withDb();
 		const release = hold("opencode");
-		const cancelled = firstValueFrom(service.outcomes);
+		const cancelled = nextOutcome(service);
 		expect(await service.applyWhenIdle()).toEqual([KEY]);
 		await vi.waitFor(() => expect(service.status().map((job) => job.phase)).toEqual(["waiting"]), { timeout: 10_000 });
 		const [job] = service.status();
@@ -1345,7 +1345,7 @@ describe("applyWhenIdle (Install when idle)", () => {
 		const { service } = withDb();
 		const before = bytes("opencode", "1.0.0");
 		const release = hold("opencode");
-		const outcome = firstValueFrom(service.outcomes);
+		const outcome = nextOutcome(service);
 
 		expect(await service.applyWhenIdle()).toEqual([KEY]);
 
@@ -1401,12 +1401,12 @@ describe("applyWhenIdle (Install when idle)", () => {
 				if (component === "codex-acp" && version === "2.2.0")
 					throw new AgentInstallError("qualification", PROTOCOL);
 			}, undefined, db);
-			const refused = firstValueFrom(service.outcomes);
+			const refused = nextOutcome(service);
 			expect(await service.applyWhenIdle()).toEqual(["codex:cli@1.2.0"]);
 			expect(await refused).toMatchObject({ pair: "2.2.0", result: "failed" });
 			expect(await stored()).toEqual(["codex:adapter@2.2.0"]);
 
-			const next = firstValueFrom(service.outcomes);
+			const next = nextOutcome(service);
 			expect(await service.applyWhenIdle()).toEqual(["codex:cli@1.2.0"]);
 
 			expect(await next).toMatchObject({ version: "1.2.0", pair: "2.1.0", result: "installed" });

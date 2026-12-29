@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { createHash, randomUUID } from "node:crypto";
-import { HttpException, Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { ACCESS_LEVELS, type AccessLevel } from "@prismalens/agent-host";
 import {
@@ -15,14 +14,15 @@ import {
 } from "@prismalens/wire";
 import { HARNESS_IDS, type HarnessId } from "@prismalens/wire/config/harness";
 import type { z } from "zod";
-import { HarnessService } from "../../agents/harness/harness.service.js";
+import type { HarnessService } from "../../agents/harness/harness.service.js";
 import { date, now, sleep } from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import { readPreview } from "../../host/previews/preview-state.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { HttpError } from "../../shared/utils/http-error.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	APP_GONE,
-	DispatchService,
+	type DispatchService,
 	type FollowUpBefore,
 	FollowUpRefused,
 } from "../../threads/dispatch/dispatch.service.js";
@@ -34,10 +34,10 @@ import { LIVE_SUB_STATES } from "../../threads/pr-subscriptions/ends.js";
 import { stopThread } from "../../threads/runs/stop-thread.js";
 import {
 	followUpBlockedReason,
-	ThreadRunsService,
+	type ThreadRunsService,
 } from "../../threads/runs/thread-runs.service.js";
 import { isSettled } from "../../threads/settled.js";
-import { ThreadsService } from "../../threads/threads.service.js";
+import type { ThreadsService } from "../../threads/threads.service.js";
 import type {
 	Admitted,
 	NotAdmitted,
@@ -82,7 +82,6 @@ export interface Request {
  * Starts and sends of outside apps. What decides one is read, and its request row written, in the
  * transaction that queues the turn: so a request counts once, whatever is cut in between.
  */
-@Injectable()
 export class OutsideAdmission {
 	constructor(
 		private readonly prisma: PrismaService,
@@ -678,7 +677,7 @@ function refusalOf(error: unknown): Admitted | NotAdmitted | null {
 				: { code: "refused", message: error.message };
 	if (error instanceof FollowUpRefused)
 		return { code: "refused", message: error.message };
-	if (error instanceof HttpException && error.getStatus() < 500)
+	if (error instanceof HttpError && error.status < 500)
 		return { code: "refused", message: error.message };
 	return null;
 }

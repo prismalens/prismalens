@@ -15,9 +15,6 @@ import {
 } from "../../../integrations/harness/index.js";
 import { ANYWHERE } from "./serves.js";
 
-/** The cron module's CronService, reached at call time like the watches. */
-export const CRON_JOBS = Symbol("CRON_JOBS");
-
 export interface CronData {
 	create(
 		runId: string,

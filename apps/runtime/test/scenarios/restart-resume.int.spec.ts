@@ -218,6 +218,26 @@ describe("Walk #1334: a resumed turn never runs a call its closed ask was gating
 	}, WALK_TEST_MS);
 });
 
+describe("a start with dispatch paused", () => {
+	it("Given a job already due, When PrismaLens starts paused, Then it stays pending until dispatch is released, and then runs", async () => {
+		(await pl.admission()).drain();
+		const id = await pl.startChat("due-at-start fake-session:success", "auto");
+		const db = async () => (await pl.prisma()).job;
+		await (await db()).updateMany({ where: { threadId: id }, data: { runAt: new Date(0) } });
+		const statuses = async () =>
+			(await (await db()).findMany({ where: { threadId: id }, select: { status: true } })).map((j) => j.status);
+
+		let paused: string[] = [];
+		await restart(async () => {
+			await pl.tick();
+			paused = await statuses();
+		});
+
+		expect(paused).toEqual(["pending"]);
+		expect((await eventually(() => run(id), ended, "the released run to end", STEP_MS)).status).toBe("completed");
+	});
+});
+
 describe("Walk #981: runs a restart cut off are taken up again", () => {
 	it("Given a run working, When PrismaLens stops and starts, Then its row is held pending as interrupted until it resumes", async () => {
 		const id = await work("held", "live-resume");

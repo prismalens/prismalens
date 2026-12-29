@@ -97,11 +97,11 @@ describe("StreamRelayService", () => {
 	}
 
 	beforeEach(() => {
-		// Fake timers before construction: the service arms its sweep interval in the
-		// constructor, and the TTL cleanup this suite asserts on is minutes out.
+		// Fake timers first: the relay sweeps on an interval, and the TTL cleanup asserted on is minutes out.
 		vi.useFakeTimers();
 		bus = new InProcessEventBus();
 		relay = new StreamRelayService(bus);
+		relay.onModuleInit();
 	});
 
 	afterEach(() => {
@@ -446,6 +446,19 @@ describe("StreamRelayService", () => {
 			expect(bus.subscriberCount(runEventsTopic(ID))).toBe(0);
 			expect(relay.isActive(ID)).toBe(false);
 			expect(vi.getTimerCount()).toBe(0);
+		});
+
+		it("a run admitted after the relay stopped opens no buffer and no subscription", () => {
+			relay.onModuleDestroy();
+
+			relay.attach(ID);
+			const sub = collect();
+			vi.runOnlyPendingTimers();
+
+			// A finished buffer would end this subscriber with `onDone`.
+			expect(sub.onUnknown).toHaveBeenCalledOnce();
+			expect(sub.onDone).not.toHaveBeenCalled();
+			expect(bus.subscriberCount(runEventsTopic(ID))).toBe(0);
 		});
 	});
 });

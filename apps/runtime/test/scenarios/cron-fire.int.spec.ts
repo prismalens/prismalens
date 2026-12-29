@@ -4,6 +4,7 @@
 import type { CanonicalEvent } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi, onTestFinished } from "vitest";
 import type { CronService } from "../../src/automation/cron/cron.service.js";
+import type { SchedulesService } from "../../src/automation/schedules/schedules.service.js";
 import type { SessionLifecycleService } from "../../src/automation/wakes/session-lifecycle.service.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { toolClient } from "./support/tool-client.js";
@@ -94,6 +95,44 @@ describe("Cron job fire scenario (#1024 surface F)", () => {
 		expect(parsedEvent.text).toBe(promptText);
 		expect(parsedEvent.origin).toEqual({ kind: "schedule", id: cronJob.id, name: jobName });
 	}, 90_000);
+
+	it("a job that comes due as the wakes are looked at is sent on that beat, not the next", async () => {
+		const { CronService } = await import("../../src/automation/cron/cron.service.js");
+		const { SchedulesService } = await import("../../src/automation/schedules/schedules.service.js");
+		const prisma = await pl.prisma();
+		const thread = await prisma.thread.create({
+			data: { status: "completed", harness: "claude-code", title: "Same beat", lastTurnOutcome: "answered" },
+		});
+		await prisma.cronJob.create({
+			data: { threadId: thread.id, name: "hourly", schedule: "0 * * * *", prompt: "Same beat", recurring: true, nextAt: new Date() },
+		});
+		const cron = pl.resolve<CronService>(CronService)!;
+		const inner = cron as unknown as Record<"pass", (now: Date) => Promise<void>>;
+		const pass = inner.pass.bind(cron);
+		let release = () => {};
+		const held = new Promise<void>((done) => {
+			release = done;
+		});
+		const slow = vi.spyOn(inner, "pass").mockImplementation(async (now) => {
+			await held;
+			await pass(now);
+		});
+		const idle = vi.spyOn(cron, "idle");
+		onTestFinished(() => {
+			release();
+			slow.mockRestore();
+			idle.mockRestore();
+		});
+
+		const ticked = cron.tick();
+		const kicked = pl.resolve<SchedulesService>(SchedulesService)!.kick();
+		await vi.waitFor(() => expect(idle).toHaveBeenCalledOnce(), 3_000);
+		release();
+		await Promise.all([ticked, kicked]);
+
+		const wakes = await prisma.threadWake.findMany({ where: { threadId: thread.id }, select: { kind: true, state: true } });
+		expect(wakes).toEqual([{ kind: "cron", state: "done" }]);
+	});
 });
 
 describe("A schedule's waiting message the person deletes", () => {

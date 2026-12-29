@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import {
 	THREAD_TREE_DEFAULTS,
 	type ThreadTreeSettings,
 	type ThreadTreeSettingsInput,
 	ThreadTreeSettingsSchema,
 } from "@prismalens/wire";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 
 const KEY = "threads.tree";
 
 /** Settings → Agent → Agent-started threads: may start, and its caps (#1101 cat 18). */
-@Injectable()
 export class TreeSettings {
 	constructor(private readonly prisma: PrismaService) {}
 

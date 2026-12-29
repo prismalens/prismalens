@@ -34,10 +34,8 @@ function gateway(
 	listening = "::",
 ) {
 	const http = {
-		httpAdapter: {
-			getHttpServer: () => ({
-				address: () => ({ address: listening, family: "IPv6", port: 3001 }),
-			}),
+		server: {
+			address: () => ({ address: listening, family: "IPv6", port: 3001 }),
 		},
 	};
 	return new GatewayService(withNoLinks(prisma) as never, http as never);
@@ -91,9 +89,7 @@ describe("gateway bearer (#848)", () => {
 		const server = http.createServer();
 		try {
 			const host = {
-				httpAdapter: {
-					getHttpServer: () => server,
-				},
+				server,
 			};
 			const g = new GatewayService(EMPTY as never, host as never);
 			const pendingLease = g.lease(RUN_A, NAME);

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import type { AccessLevel } from "@prismalens/agent-host";
 import type {
 	SignInView,
@@ -12,13 +11,13 @@ import type {
 	ToolClientRequest,
 } from "@prismalens/wire";
 import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
-import { HarnessService } from "../../agents/harness/harness.service.js";
+import type { HarnessService } from "../../agents/harness/harness.service.js";
 import { Logger } from "../../host/logger/index.js";
 import type { ToolClient } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { projectsOf } from "./grant.js";
-import { OutsideAdmission } from "./outside-admission.service.js";
-import { OutsideAppsService } from "./outside-apps.service.js";
+import type { OutsideAdmission } from "./outside-admission.service.js";
+import type { OutsideAppsService } from "./outside-apps.service.js";
 import { ENTRY } from "./registration.js";
 import type { SignInAddress } from "./sign-in-records.js";
 import type { SignInRequest } from "./sign-in-requests.js";
@@ -26,7 +25,6 @@ import type { SignInRequest } from "./sign-in-requests.js";
 const logger = new Logger({ context: "ConnectedApps" });
 
 /** Connected apps as the person's screens show them. */
-@Injectable()
 export class ConnectedAppsService {
 	constructor(
 		private readonly prisma: PrismaService,

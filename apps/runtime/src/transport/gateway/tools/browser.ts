@@ -11,9 +11,6 @@ import {
 } from "../../../integrations/harness/index.js";
 import { ANYWHERE } from "./serves.js";
 
-/** The browser module's BrowserHostService, reached at call time like the watches. */
-export const BROWSER_HOST = Symbol("BROWSER_HOST");
-
 export type BrowserAction =
 	| { kind: "click"; double?: boolean }
 	| { kind: "type"; text: string; submit?: boolean }

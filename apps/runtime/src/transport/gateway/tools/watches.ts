@@ -33,9 +33,6 @@ import {
 } from "../../../threads/asks/ask-action.js";
 import { ANYWHERE } from "./serves.js";
 
-/** The threads module's ThreadWatchesService, reached at call time: it depends on modules that depend on the gateway. */
-export const THREAD_WATCHES = Symbol("THREAD_WATCHES");
-
 /** A PR subscription tool's answer: its value, or a failure the agent reads `next` on (#1179). */
 export type SubscriptionAnswer =
 	| { value: unknown }

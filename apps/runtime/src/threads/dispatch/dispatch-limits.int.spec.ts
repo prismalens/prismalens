@@ -14,7 +14,7 @@ import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
 import { HarnessService } from "../../agents/harness/harness.service.js";
 import { DispatchService } from "./dispatch.service.js";
 import { Dispatcher, type JobRunner, type RunOutcome } from "./dispatcher.js";
-import { EVENT_BUS, type EventBus } from "./event-bus.js";
+import { InProcessEventBus } from "./event-bus.js";
 import { type ClaimedJob, type JobDelegate, PrismaJobStore } from "./job-store.js";
 import { runDirFor } from "./thread-run.js";
 import { threadPath } from "@prismalens/wire/thread-paths";
@@ -88,7 +88,7 @@ async function loop(concurrency = 1, opts: { beforeStart?: () => Promise<unknown
 			},
 		} as never;
 	};
-	const dispatcher = new Dispatcher(store, pl.resolve<EventBus>(EVENT_BUS)!, runner, {
+	const dispatcher = new Dispatcher(store, pl.resolve(InProcessEventBus)!, runner, {
 		concurrency,
 		beforeStart: async () => void (await opts.beforeStart?.()),
 		limits: () => dispatch.dispatchLimits(),

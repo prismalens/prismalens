@@ -5,8 +5,7 @@
  * A thread that fixes failing checks or review comments on one PR head (#1176 D1, D4, D7):
  * previewed with every word it sends and where it runs, then started exactly as previewed.
  */
-import { Injectable } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import {
 	AccessLevelSchema,
 	FIX_BATCH_MAX,
@@ -26,7 +25,7 @@ import {
 import { shownRepoUrl } from "../agents/harness/git-credential.js";
 import { settingsFor } from "../agents/harness/run-worktree.js";
 import * as clock from "../host/clock.js";
-import { PrismaService } from "../store/prisma/prisma.service.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
 import { sameCheckout } from "./dispatch/checkout-lease.js";
 import { checkRef, fetchHead, hasCommit, pushUrls } from "./fix-git.js";
 import {
@@ -42,10 +41,13 @@ import {
 	safeRepo,
 } from "./fix-seed.js";
 import { destinationOf, parsePrUrl, remoteOf } from "./pr-url.js";
-import { keyedQueue, PullRequestsService } from "./pull-requests.service.js";
+import {
+	keyedQueue,
+	type PullRequestsService,
+} from "./pull-requests.service.js";
 import { readThreadContextSettings } from "./thread-context-settings.js";
 import { isGrouped } from "./thread-roots.js";
-import { ThreadsService, type TreePlacement } from "./threads.service.js";
+import type { ThreadsService, TreePlacement } from "./threads.service.js";
 import { threadLink } from "./tree/tree-text.js";
 
 /** An unadmitted fix thread this young is still starting, so it covers its items (OBJ-006). */
@@ -109,7 +111,6 @@ function nodeState(status: string): ThreadLink["state"] {
 	}
 }
 
-@Injectable()
 export class FixThreadsService {
 	private readonly queue = keyedQueue();
 

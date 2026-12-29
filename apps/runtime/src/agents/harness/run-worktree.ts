@@ -10,7 +10,6 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { Logger } from "@nestjs/common";
 import {
 	createWorkspace,
 	gitEnv,
@@ -40,6 +39,7 @@ import { agentCommand } from "@prismalens/wire/config/harness";
 import * as clock from "../../host/clock.js";
 import { rmSync } from "../../host/config/held-files.js";
 import { homeTree } from "../../host/config/index.js";
+import { Logger } from "../../host/logger/index.js";
 import { folderBytes } from "../../projects/run-workspaces/disk-usage.js";
 import { HANDOFF_TRANSCRIPT_PATH } from "../engine/index.js";
 
@@ -48,7 +48,7 @@ const logger = new Logger("RunWorktree");
 export const WORKTREE_PREFIX = "pl-";
 const LOCK_PREFIX = "prismalens run ";
 
-/** Where the settings come from and where decisions go; the Nest service sets it at boot. */
+/** Where the settings come from and where decisions go; RunWorkspacesService sets it at boot. */
 export interface RunWorkspaceSource {
 	global(): RunWorkspaceSettings;
 	/** A project's own values, by its id. */

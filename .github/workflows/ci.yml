@@ -2,7 +2,7 @@
 # decided by its plan (scripts/ci-plan.mjs); the proofs a PR does not need on every push, and the
 # live agent check, are in `proofs.yml` and `nightly.yml`.
 #
-# This is a pnpm + Turborepo monorepo (NestJS API + TanStack Start UI + a per-run
+# This is a pnpm + Turborepo monorepo (Express API + TanStack Start UI + a per-run
 # thread child + shared @prismalens/* packages). The jobs mirror the commands a
 # contributor runs locally (see CONTRIBUTING.md).
 #

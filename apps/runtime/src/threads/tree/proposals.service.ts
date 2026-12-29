@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, type OnApplicationBootstrap } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import {
 	type Proposal,
 	type ProposalChange,
@@ -14,20 +13,20 @@ import { HARNESS_IDS } from "@prismalens/wire/config/harness";
 import { isRemotePath } from "../../agents/harness/remote-path.js";
 import {
 	ScheduleError,
-	SchedulesService,
+	type SchedulesService,
 } from "../../automation/schedules/schedules.service.js";
 import * as clock from "../../host/clock.js";
 import type { Failure } from "../../integrations/harness/index.js";
 import {
 	NoSuchFolder,
 	ProjectExists,
-	RepositoriesService,
+	type RepositoriesService,
 } from "../../projects/repositories/repositories.service.js";
 import type { Proposal as ProposalRow } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { projectFailure } from "./project-failures.js";
-import { TreeIo } from "./tree-io.service.js";
-import { TreeSettings } from "./tree-settings.service.js";
+import type { TreeIo } from "./tree-io.service.js";
+import type { TreeSettings } from "./tree-settings.service.js";
 
 /** What a card left `applying` by a stop says: its change may or may not have happened. */
 const UNCONFIRMED =
@@ -56,8 +55,7 @@ export function proposalView(row: ProposalRow): Proposal {
 export const AGENT_SHARE =
 	"An agent can't add a network share as a project; add it yourself if you meant it.";
 
-@Injectable()
-export class ProposalsService implements OnApplicationBootstrap {
+export class ProposalsService {
 	/** Cards whose change is running in this process now; any other `applying` card was cut off. */
 	private readonly applyingNow = new Set<string>();
 	/** The last card being filed per thread: the next waits, so one change asked twice at once is one card. */

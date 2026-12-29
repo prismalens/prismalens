@@ -57,9 +57,6 @@
 		}
 	},
 	"javascript": {
-		"parser": {
-			"unsafeParameterDecoratorsEnabled": true
-		},
 		"formatter": {
 			"quoteStyle": "double"
 		}
@@ -129,21 +126,6 @@
 								}
 							}
 						}
-					}
-				}
-			}
-		},
-		{
-			"includes": [
-				"**/*.controller.ts",
-				"**/*.service.ts",
-				"**/*.guard.ts",
-				"**/*.resolver.ts"
-			],
-			"linter": {
-				"rules": {
-					"style": {
-						"useImportType": "off"
 					}
 				}
 			}
@@ -355,7 +337,6 @@
 				"!apps/runtime/src/host/logger/core/logger.ts",
 				"!packages/wire/src/providers/kinds/guards.ts",
 				"!apps/runtime/src/bootstrap/agent-doctor.ts",
-				"!apps/runtime/src/bootstrap/app.module.ts",
 				"!apps/runtime/src/bootstrap/clean.ts",
 				"!apps/runtime/src/agents/harness/agent-instance.service.ts",
 				"!apps/runtime/src/agents/harness/agent-readiness.ts",
@@ -375,7 +356,6 @@
 				"!apps/runtime/src/threads/dispatch/harness-receipt.ts",
 				"!apps/runtime/src/threads/dispatch/thread-run.ts",
 				"!apps/runtime/src/threads/dispatch/secret-files.ts",
-				"!apps/runtime/src/bootstrap/main.ts",
 				"!apps/runtime/src/host/browser/browser-engine.ts",
 				"!apps/runtime/src/host/browser/browser-host.service.ts",
 				"!apps/runtime/src/threads/composer/drafts.service.ts",

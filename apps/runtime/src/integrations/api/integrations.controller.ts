@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller, Logger, Optional } from "@nestjs/common";
-import { Implement, implement, ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import { integrationsContract, sourcesContract } from "@prismalens/wire";
 import type {
 	AuthTemplateResponse,
@@ -12,36 +11,53 @@ import type {
 } from "@prismalens/wire/schemas";
 import { requireOwner } from "../../host/access/owner.js";
 import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
+import { implement } from "../../shared/utils/implement.js";
 import type { Connection, Integration } from "../../store/index.js";
-import { ImagesService } from "../../threads/images/images.service.js";
+import type { ImagesService } from "../../threads/images/images.service.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
 import {
 	type AuthTemplate,
 	getTemplate,
 	isLegacyTemplateId,
 } from "../index.js";
-import { GitCredentialService } from "./git-credential.service.js";
+import type { GitCredentialService } from "./git-credential.service.js";
 import {
 	HostListingError,
-	HostRepositoriesService,
+	type HostRepositoriesService,
 } from "./host-repositories.service.js";
-import type { ConnectionWithIntegration } from "./integrations.service.js";
-import { IntegrationsService } from "./integrations.service.js";
+import type {
+	ConnectionWithIntegration,
+	IntegrationsService,
+} from "./integrations.service.js";
 import { shownError } from "./source-query.js";
-import { SourcesService } from "./sources.service.js";
+import type { SourcesService } from "./sources.service.js";
 
 /** Git host credentials are instance-wide: only the owner sets them. */
 const CREDENTIALS_OWNER_ONLY =
 	"Only the owner can change git host credentials.";
-@Controller()
 export class IntegrationsController {
+	static readonly http: HttpFace<IntegrationsController> = {
+		routes: {
+			sourcesTest: contract,
+			sourcesConnect: contract,
+			projectAccess: contract,
+			sourcesGitHosts: contract,
+			sourcesHostRepositories: contract,
+			sourcesHostImages: contract,
+			sourcesSetHostImages: contract,
+			integrations: contract,
+		},
+	};
+
 	private readonly logger = new Logger(IntegrationsController.name);
 
 	constructor(
 		private readonly integrationsService: IntegrationsService,
 		private readonly gitCredentials: GitCredentialService,
-		@Optional() private readonly sources?: SourcesService,
-		@Optional() private readonly hostRepositories?: HostRepositoriesService,
-		@Optional() private readonly images?: ImagesService,
+		private readonly sources?: SourcesService,
+		private readonly hostRepositories?: HostRepositoriesService,
+		private readonly images?: ImagesService,
 	) {}
 
 	private sourcesOrThrow(): SourcesService {
@@ -52,14 +68,12 @@ export class IntegrationsController {
 		return this.sources;
 	}
 
-	@Implement(sourcesContract.test)
 	sourcesTest() {
 		return implement(sourcesContract.test).handler(({ input }) =>
 			this.sourcesOrThrow().test(input),
 		);
 	}
 
-	@Implement(sourcesContract.connect)
 	sourcesConnect() {
 		return implement(sourcesContract.connect).handler(
 			async ({ input, context }) => {
@@ -71,14 +85,12 @@ export class IntegrationsController {
 		);
 	}
 
-	@Implement(sourcesContract.gitAccess)
 	projectAccess() {
 		return implement(sourcesContract.gitAccess).handler(({ input }) =>
 			this.gitCredentials.projectAccess(input.id),
 		);
 	}
 
-	@Implement(sourcesContract.gitHosts)
 	sourcesGitHosts() {
 		return implement(sourcesContract.gitHosts).handler(() =>
 			this.gitCredentials.hosts(process.env, true),
@@ -86,7 +98,6 @@ export class IntegrationsController {
 	}
 
 	/** Add project → From a git host (#1024 E). */
-	@Implement(sourcesContract.hostRepositories)
 	sourcesHostRepositories() {
 		return implement(sourcesContract.hostRepositories).handler(
 			async ({ input }) => {
@@ -119,7 +130,6 @@ export class IntegrationsController {
 		);
 	}
 
-	@Implement(sourcesContract.hostImages)
 	sourcesHostImages() {
 		return implement(sourcesContract.hostImages).handler(async () => ({
 			enabled: this.images?.enabled ?? true,
@@ -127,7 +137,6 @@ export class IntegrationsController {
 	}
 
 	/** Git hosts → "Images from the git host" (#1024 E). */
-	@Implement(sourcesContract.setHostImages)
 	sourcesSetHostImages() {
 		return implement(sourcesContract.setHostImages).handler(
 			async ({ input }) => {
@@ -140,7 +149,6 @@ export class IntegrationsController {
 		);
 	}
 
-	@Implement(integrationsContract)
 	integrations() {
 		return {
 			// =========================================================================
@@ -176,7 +184,7 @@ export class IntegrationsController {
 				requireOwner(context.request, CREDENTIALS_OWNER_ONLY);
 				const integration =
 					await this.integrationsService.createIntegration(input);
-				this.logger.log(`Created integration: ${integration.id}`);
+				this.logger.info(`Created integration: ${integration.id}`);
 				return this.serializeIntegration(integration);
 			}),
 
@@ -218,7 +226,7 @@ export class IntegrationsController {
 						message: "Integration not found",
 					});
 				}
-				this.logger.log(`Updated integration: ${id}`);
+				this.logger.info(`Updated integration: ${id}`);
 				return this.serializeIntegration(integration);
 			}),
 
@@ -235,7 +243,7 @@ export class IntegrationsController {
 					});
 				}
 				this.gitCredentials.invalidate();
-				this.logger.log(`Deleted integration: ${input.id}`);
+				this.logger.info(`Deleted integration: ${input.id}`);
 			}),
 
 			// =========================================================================
@@ -249,7 +257,7 @@ export class IntegrationsController {
 				const connection =
 					await this.integrationsService.createConnection(input);
 				this.gitCredentials.invalidate();
-				this.logger.log(`Created connection: ${connection.id}`);
+				this.logger.info(`Created connection: ${connection.id}`);
 				return this.serializeConnection(connection);
 			}),
 
@@ -295,7 +303,7 @@ export class IntegrationsController {
 					});
 				}
 				this.gitCredentials.invalidate();
-				this.logger.log(`Updated connection: ${id}`);
+				this.logger.info(`Updated connection: ${id}`);
 				return this.serializeConnection(connection);
 			}),
 
@@ -312,7 +320,7 @@ export class IntegrationsController {
 					});
 				}
 				this.gitCredentials.invalidate();
-				this.logger.log(`Deleted connection: ${input.id}`);
+				this.logger.info(`Deleted connection: ${input.id}`);
 			}),
 
 			testConnection: implement(integrationsContract.testConnection).handler(
@@ -369,7 +377,7 @@ export class IntegrationsController {
 						input.id,
 						input.config,
 					);
-				this.logger.log(`Updated config for connection: ${input.id}`);
+				this.logger.info(`Updated config for connection: ${input.id}`);
 				return this.serializeConnection(connection);
 			}),
 		};

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { isWorkflowLive, LIVE_WORKFLOW_STATUSES } from "@prismalens/wire";
 import { sanitizeUntrustedLine } from "../../agents/engine/index.js";
 import * as clock from "../../host/clock.js";
@@ -13,11 +12,14 @@ import {
 	type ToolContext,
 	type ToolOutcome,
 } from "../../integrations/harness/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { DispatchService, turnIdOf } from "../dispatch/dispatch.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import {
+	type DispatchService,
+	turnIdOf,
+} from "../dispatch/dispatch.service.js";
 import { stopThread } from "../runs/stop-thread.js";
-import { ThreadRunsService } from "../runs/thread-runs.service.js";
-import { PendingActionsService } from "../tree/pending-actions.service.js";
+import type { ThreadRunsService } from "../runs/thread-runs.service.js";
+import type { PendingActionsService } from "../tree/pending-actions.service.js";
 import { threadLink } from "../tree/tree-text.js";
 import type { ThreadCaller } from "./caller.js";
 import { AGENT_STARTED_ROLE } from "./inside-callers.service.js";
@@ -25,7 +27,7 @@ import type { ThreadSets } from "./kept.js";
 import { said } from "./said.js";
 import {
 	shortId,
-	ThreadFacts,
+	type ThreadFacts,
 	type ThreadRow,
 	targetOf,
 	titleOf,
@@ -60,7 +62,6 @@ interface Named {
 }
 
 /** `pl_thread_stop`: ends the running turn of each thread named, as the user's Stop does. */
-@Injectable()
 export class ThreadStopping {
 	constructor(
 		private readonly prisma: PrismaService,

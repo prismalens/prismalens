@@ -1,27 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, type OnModuleInit } from "@nestjs/common";
 import type { HarnessTool } from "../../integrations/harness/index.js";
-import { GatewayService } from "../../transport/gateway/gateway.service.js";
+import type { GatewayService } from "../../transport/gateway/gateway.service.js";
 import {
 	type ThreadAnswers,
 	threadToolset,
 } from "../../transport/gateway/tools/index.js";
-import { ThreadTreeService } from "../tree/thread-tree.service.js";
+import type { ThreadTreeService } from "../tree/thread-tree.service.js";
 import type { ThreadCaller } from "./caller.js";
-import { InsideCallers } from "./inside-callers.service.js";
+import type { InsideCallers } from "./inside-callers.service.js";
 import { Kept, type ThreadSet } from "./kept.js";
-import { ThreadCatalog } from "./thread-catalog.service.js";
-import { ThreadListing } from "./thread-listing.service.js";
-import { ThreadReading } from "./thread-reading.service.js";
-import { ThreadStarting } from "./thread-starting.service.js";
-import { ThreadStopping } from "./thread-stopping.service.js";
-import { ThreadWaits } from "./thread-waits.service.js";
+import type { ThreadCatalog } from "./thread-catalog.service.js";
+import type { ThreadListing } from "./thread-listing.service.js";
+import type { ThreadReading } from "./thread-reading.service.js";
+import type { ThreadStarting } from "./thread-starting.service.js";
+import type { ThreadStopping } from "./thread-stopping.service.js";
+import type { ThreadWaits } from "./thread-waits.service.js";
 
 /** One set of answers behind the thread tools, for the gateway's runs and for connected apps. */
-@Injectable()
-export class ThreadTools implements OnModuleInit {
+export class ThreadTools {
 	private readonly sets = new Kept<ThreadSet>("s");
 	private readonly answers: ThreadAnswers;
 

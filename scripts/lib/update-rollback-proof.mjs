@@ -197,8 +197,8 @@ function broken(archive) {
 	);
 	const main = join(app, "dist/src/bootstrap/main.js");
 	const patched = readFileSync(main, "utf8").replace(
-		"await app.listen(port, host);",
-		'throw new Error("this release cannot listen");',
+		"server.listen(port, host, () => {",
+		'throw new Error("this release cannot listen");\n            server.listen(port, host, () => {',
 	);
 	check(
 		patched.includes("this release cannot listen"),

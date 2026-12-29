@@ -5,9 +5,9 @@
  * Theme persistence — a cookie, read and written on the CLIENT.
  *
  * This used to be a pair of `createServerFn` handlers. They are DELETED, not
- * ported: `pl up` ships a static SPA served by the NestJS API (issue #237), and
+ * ported: `pl up` ships a static SPA served by the API (issue #237), and
  * a server function needs a TanStack Start server that does not exist in that
- * shape — calling one would hit Nest and 404.
+ * shape — calling one would hit the API and 404.
  *
  * The job those handlers actually did was avoiding a flash of the wrong theme.
  * That is now the inline pre-paint script in `__root.tsx`, which reads this

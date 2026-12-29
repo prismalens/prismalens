@@ -107,15 +107,7 @@ describe("Git Credential Integration Scenarios (S1-S8, S8b, S11, S13)", { timeou
 		prisma = new PrismaService();
 		await prisma.$connect();
 
-		// Configure mock ConfigService for CredentialsService with encryption key
-		const mockConfigService = {
-			get: (key: string) => {
-				if (key === "PRISMALENS_ENCRYPTION_KEY")
-					return "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-				return undefined;
-			},
-		};
-		credentialsService = new CredentialsService(mockConfigService as any);
+		credentialsService = new CredentialsService("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
 
 		telemetryService = {
 			capture: vi.fn(async () => {}),

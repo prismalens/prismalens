@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { EventEmitter } from "node:events";
-import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common";
 import type {
 	CanonicalEvent,
 	HelperPlace,
@@ -31,16 +30,17 @@ import { withAsk } from "../../automation/schedules/allowed-asks.js";
 import { endAgentWakes } from "../../automation/wakes/agent-wakes.js";
 import * as clock from "../../host/clock.js";
 import { deleteRunData, getAppDataDir } from "../../host/config/index.js";
+import { Logger } from "../../host/logger/index.js";
 import { owePush, pushOwedBy } from "../../host/push/push-outbox.js";
 import {
 	ResetInProgressError,
-	SettingsService,
+	type SettingsService,
 } from "../../host/settings/settings.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { Prisma, type Thread } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { instantTitle } from "../thread-titles.js";
-import { type InternalThreadResultDto } from "./dto/index.js";
+import type { InternalThreadResultDto } from "./dto/index.js";
 import { runScope, sharesAdmission } from "./run-scope.js";
 import { isStopEnd, stoppedByOf } from "./stopped-by.js";
 import { recordLane, recordSubagent } from "./subagent-sessions.js";
@@ -87,7 +87,6 @@ function isBusyWrite(err: unknown): boolean {
 	);
 }
 
-@Injectable()
 export class ThreadRunsService {
 	private readonly logger = new Logger(ThreadRunsService.name);
 
@@ -183,7 +182,7 @@ export class ThreadRunsService {
 			throw error;
 		}
 		if (!result.created) return result;
-		this.logger.log(`Created thread ${result.thread.id}`);
+		this.logger.info(`Created thread ${result.thread.id}`);
 		return result;
 	}
 
@@ -828,7 +827,7 @@ export class ThreadRunsService {
 		]);
 		this.notifyCommit(threadId, "reset");
 		if (count > 0) {
-			this.logger.log(
+			this.logger.info(
 				`Cleared ${count} durable event(s) for thread ${threadId} (retry)`,
 			);
 		}
