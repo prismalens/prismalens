@@ -887,6 +887,8 @@ export function Composer({
 			editorKit().focusEnd(editor.view);
 		handOff.current = false;
 	}, [editor]);
+	/** Counts what was put before the box's first word, so a send can tell its words no longer lead. */
+	const editsBefore = useRef(0);
 	const editorOptions = {
 		content: doc,
 		immediatelyRender: false,
@@ -907,7 +909,10 @@ export function Composer({
 				},
 			},
 		},
-		onUpdate: ({ editor: ed }) => {
+		onUpdate: ({ editor: ed, transaction: tr }) => {
+			// Our own changes, such as an upload landing on a chip, stay out of the undo history.
+			if (tr.getMeta("addToHistory") !== false && tr.mapping.map(1) > 1)
+				editsBefore.current++;
 			const next = readDoc(ed.state.doc);
 			setDoc(next);
 			setTrigger(ed.view.composing ? null : editorKit().triggerAt(ed.state));
@@ -1309,20 +1314,25 @@ export function Composer({
 		);
 	};
 
-	const clear = (sent: ComposerDoc, sentKeys: Set<string>) => {
-		const v = view();
+	/** `before` is `editsBefore` as the send started. */
+	const clear = (sent: ComposerDoc, sentKeys: Set<string>, before: number) => {
+		// The editor can arrive while a send from the stand-in is on its way.
+		const v = editorNow.current?.view;
 		// Words typed after the sent ones stay alone; after any other edit, only the files it carried go.
-		if (stillHolds(sent)) setContent(emptyDoc());
-		else if (!v || !editorKit().dropSent(v, sent))
-			for (const key of Array.from(sentKeys)) {
-				if (v)
-					editorKit().replaceChip(
-						v,
-						(a) => a.chip === "file" && a.key === key,
-						() => null,
-						false,
-					);
-			}
+		if (stillHolds(sent)) setContentNow.current(emptyDoc());
+		else if (!v) {
+			const text = docText(docNow.current);
+			const was = docText(sent);
+			if (!docHasChips(docNow.current) && text.startsWith(was))
+				setDoc(textDoc(text.slice(was.length).replace(/^ *\n*/, "")));
+		} else if (editsBefore.current !== before || !editorKit().dropSent(v, sent))
+			for (const key of Array.from(sentKeys))
+				editorKit().replaceChip(
+					v,
+					(a) => a.chip === "file" && a.key === key,
+					() => null,
+					false,
+				);
 		if (scope)
 			for (const key of Array.from(filesNow.current.keys()))
 				if (sentKeys.has(key) || !docHasFile(docNow.current, key))
@@ -1354,13 +1364,14 @@ export function Composer({
 				return true;
 			}
 			const sent = docNow.current;
+			const before = editsBefore.current;
 			compact.mutate(
 				{
 					id: threadId,
 					...(facts.compactTakesFocus && args ? { instructions: args } : {}),
 				},
 				{
-					onSuccess: () => clear(sent, new Set()),
+					onSuccess: () => clear(sent, new Set(), before),
 					onError: (e) => setRefusal(getErrorMessage(e)),
 				},
 			);
@@ -1472,6 +1483,7 @@ export function Composer({
 		if (!canSend) return;
 		accepted.current = rating?.broken ? rating.text : null;
 		const sentDocNow = docNow.current;
+		const editsThen = editsBefore.current;
 		let sentText = parts.text;
 		let shift = 0;
 		// A picked command goes first in its own turn; typed, the app's command wins (#1024).
@@ -1574,14 +1586,14 @@ export function Composer({
 				setRefusal(null);
 				setHint("Your files are still here. A side question can't take files.");
 			} else if (receipt.result === "sent") {
-				clear(sentDocNow, sentKeys);
+				clear(sentDocNow, sentKeys, editsThen);
 				setCompactNext(false);
 			} else if (receipt.result === "deferred") {
 				setHeld((h) => new Set(h).add(sentId));
 				void receipt.settled?.then(
 					(r) => {
 						setHeld(without(sentId));
-						if (r === "sent") clear(sentDocNow, sentKeys);
+						if (r === "sent") clear(sentDocNow, sentKeys, editsThen);
 						else takeBack();
 					},
 					(e: unknown) => {

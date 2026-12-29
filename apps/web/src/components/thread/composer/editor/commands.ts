@@ -198,13 +198,21 @@ export function replaceChip(
 	return true;
 }
 
+/** A file's chip changes as its upload lands and is still the same file, so only its key counts. */
+const byFileKey = (doc: PMNode) =>
+	doc.type.schema.nodeFromJSON(
+		JSON.parse(JSON.stringify(doc.toJSON()), (_, v) =>
+			v?.chip === "file" ? { chip: "file", key: v.key } : v,
+		),
+	);
+
 /** Takes `sent` off the document's start; false, with nothing changed, when it doesn't start with it. */
 export function dropSent(view: EditorView, sent: ComposerDoc): boolean {
 	const { doc, schema, tr } = view.state;
 	const was = schema.nodeFromJSON(sent);
 	// Where the sent words end, inside their last paragraph.
 	const end = was.content.size - 1;
-	const differs = doc.content.findDiffStart(was.content);
+	const differs = byFileKey(doc).content.findDiffStart(byFileKey(was).content);
 	if (end < 1 || (differs !== null && differs < end)) return false;
 	tr.delete(1, end);
 	// What joined the new words to the sent ones goes too: a space, then an empty line.

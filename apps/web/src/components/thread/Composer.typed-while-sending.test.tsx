@@ -20,7 +20,9 @@ import { loadEditorKit } from "./composer/editor/load-kit";
 import {
 	getEditor,
 	getText,
+	pasteInto,
 	settleEditor,
+	typeIn,
 } from "./composer/editor/test-helpers";
 
 vi.mock("@/components/agent/AgentControl", () => ({
@@ -67,6 +69,12 @@ vi.mock("@/lib/api/hooks/use-references-orpc", async (importOriginal) => {
 		useResolveLinks: () => ({ mutate: vi.fn() }),
 	};
 });
+
+const upload = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/attachments", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/attachments")>()),
+	uploadThreadAttachment: upload,
+}));
 
 let mockServerDraft: unknown = null;
 let mockServerDraftPending = false;
@@ -208,6 +216,57 @@ describe("words typed while a send is on its way", () => {
 	it("put before the sent words leave the box as it is", async () => {
 		await typeDuringSend("check the docs", "first, ", "sent", "start");
 		expect(getText(box())).toBe("first, check the docs");
+	});
+
+	it("put before the sent words, and starting the same way, leave the box as it is", async () => {
+		await typeDuringSend("fix", "fix tests, then ", "sent", "start");
+		expect(getText(box())).toBe("fix tests, then fix");
+	});
+
+	it("are all the box holds when a sent file's upload landed before they were typed", async () => {
+		let uploaded = (_: { id: string }) => {};
+		upload.mockReturnValue(
+			new Promise((done) => {
+				uploaded = done;
+			}),
+		);
+		let land = (_: "sent") => {};
+		const onSend = vi.fn(
+			() =>
+				new Promise<"sent">((done) => {
+					land = done;
+				}),
+		);
+		await render({ onSend, scope: "thread:t1" });
+		const editor = getEditor(box());
+		const fileIds = () => {
+			const ids: unknown[] = [];
+			editor.state.doc.descendants((n) => {
+				if (n.type.name === "chip") ids.push(n.attrs.id);
+			});
+			return ids;
+		};
+		await typeIn(box(), "check the docs ");
+		await pasteInto(box(), {
+			files: [new File(["x"], "notes.md", { type: "text/markdown" })],
+		});
+		await vi.waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
+		await act(async () =>
+			container
+				.querySelector<HTMLButtonElement>('[data-testid="composer-send"]')
+				?.click(),
+		);
+		await vi.waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
+		await act(async () => uploaded({ id: "att-1" }));
+		expect(fileIds()).toEqual(["att-1"]);
+		await act(async () => {
+			editor.commands.focus("end");
+			editor.view.dispatch(editor.state.tr.insertText("use the replica"));
+		});
+		await act(async () => land("sent"));
+		await settleEditor();
+		expect(fileIds()).toEqual([]);
+		expect(getText(box())).toBe("use the replica");
 	});
 
 	it("stay after the unsent words when the send is refused", async () => {
