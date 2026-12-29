@@ -150,7 +150,7 @@ import { GitStateChip, GitStateStrip } from "./git/GitStateChip";
 import type { GitStateCtx } from "./git/git-state.actions";
 import { useGitAction } from "./git/use-git-action";
 import { LiveTranscript, type TranscriptJumps } from "./LiveTranscript";
-import { failedTurnOf, LiveThreadProvider, usePageRun } from "./live-thread";
+import { LiveThreadProvider, usePageRun } from "./live-thread";
 import { notOpenedLine, openingLine } from "./opening";
 import { ParentLink } from "./ParentLink";
 import { LiveFiles, LiveSubagent } from "./panel/live-panes";
@@ -189,6 +189,7 @@ import { wasOpenedBySend } from "./thread-landing";
 import { useRewind } from "./use-rewind";
 import { useSentSwitch } from "./use-sent-switch";
 import { useSettled } from "./use-settled";
+import { failedTurnOf } from "./use-thread-items";
 
 const GitOutcome = lazyPart(
 	() => import("./git/GitOutcome").then((m) => m.GitOutcome),

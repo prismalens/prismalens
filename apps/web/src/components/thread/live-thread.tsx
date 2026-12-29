@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	type CanonicalEvent,
-	HOST_STOPS,
-	type PendingAsk,
-} from "@prismalens/wire";
+import type { CanonicalEvent, PendingAsk } from "@prismalens/wire";
 import {
 	createContext,
 	type ReactNode,
@@ -15,24 +11,22 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { modelName, useAgentChoice } from "@/components/agent/agent-choice";
 import {
 	type AutoDecision,
 	decidedForYou,
 } from "@/components/thread/composer/decided";
-import { hasTranscriptNode } from "@/components/thread/transcript/registry";
 import {
 	type LiveThreadRun,
 	useThreadRun,
 } from "@/components/thread/useThreadRun";
 import { useOpenThreadAsks } from "@/lib/api/hooks/use-open-thread-asks";
-import { formatClock } from "@/lib/format-time";
 import { type ReadingPlace, threadView } from "@/lib/reading-place";
 import { deriveSubagents, type SubagentView } from "@/lib/subagents";
-import { deriveTranscript, type TranscriptItem } from "@/lib/thread-events";
+import type { TranscriptItem } from "@/lib/thread-events";
 import { ThreadWindowEvents } from "@/lib/thread-window/window-events-context";
 import { useShared } from "@/lib/use-shared";
 import { itemFromHash, threadLanding } from "./thread-landing";
+import { failedTurnOf, useThreadItems } from "./use-thread-items";
 
 /** What moves with every event: only the transcript and an open pane that shows it read this. */
 export interface LiveThread {
@@ -74,7 +68,7 @@ export function LiveThreadProvider({
 		return { linked, saved: linked ? null : threadView(id).place };
 	});
 	const run = useThreadRun(id, { windowed: landing });
-	const items = useItems(run);
+	const items = useThreadItems(run);
 	const page = usePageOf(id, run, items);
 	const { events } = run;
 	const windowed = !!run.window;
@@ -89,115 +83,6 @@ export function LiveThreadProvider({
 				<Page.Provider value={page}>{children}</Page.Provider>
 			</Live.Provider>
 		</ThreadWindowEvents.Provider>
-	);
-}
-
-function useItems(run: LiveThreadRun) {
-	const { harnesses } = useAgentChoice();
-	const inv = run.thread;
-	const win = run.window;
-	const harness = harnesses.find((h) => h.id === inv?.harness);
-	const all = useMemo(
-		() =>
-			deriveTranscript(run.events, {
-				pending: run.pending,
-				...(win
-					? {
-							prior: {
-								agent: win.context.agentBefore,
-								ended: win.context.endsBefore > 0,
-								operators: win.context.operatorsBefore,
-							},
-							atTail: !win.hasAfter,
-						}
-					: {}),
-				nodes: hasTranscriptNode,
-				modelName: (m) => modelName(harness, m) ?? m,
-				agentName: (h) => harnesses.find((x) => x.id === h)?.label ?? h,
-				run: inv
-					? {
-							id: inv.id,
-							status: inv.status,
-							live: run.isActive,
-							stopRequested: run.stopRequested,
-							error: inv.error,
-							startedAt: inv.startedAt,
-							completedAt: inv.completedAt,
-							lastTurnOutcome: inv.lastTurnOutcome,
-							accessLevel: inv.accessLevel,
-							endReason: inv.endReason,
-							cut: inv.cut ?? null,
-							resetsAt: inv.session?.limit?.resetsAt ?? null,
-						}
-					: undefined,
-			}),
-		[
-			run.events,
-			run.pending,
-			run.isActive,
-			run.stopRequested,
-			win?.context,
-			win?.hasAfter,
-			inv,
-			harness,
-			harnesses,
-		],
-	);
-	return useMemo(
-		() => (inv ? withoutDocked(all, inv, run.isActive) : all),
-		[all, inv, run.isActive],
-	);
-}
-
-type Thread = NonNullable<LiveThreadRun["thread"]>;
-
-/**
- * A failed turn says so once, in its dock: the transcript drops its own end line.
- * A cut turn has the interrupted dock and Resume instead (#1334 L3).
- */
-export const failedTurnOf = (inv: Thread, active: boolean): boolean =>
-	!active &&
-	inv.status === "failed" &&
-	!!inv.error &&
-	!inv.endReason &&
-	!inv.cut;
-
-/** The items without what a dock on the composer already says. */
-function withoutDocked(
-	items: TranscriptItem[],
-	inv: Thread,
-	active: boolean,
-): TranscriptItem[] {
-	// The disk dock names its cause, so the transcript keeps only when it stopped (#1101 cat 23).
-	const diskEnd =
-		!active && (HOST_STOPS as readonly string[]).includes(inv.endReason ?? "");
-	// The turn's failed end line, even with events (a PR's status) after it; a chat's
-	// error end reads "stale", as a message's own end does (thread-events).
-	const at =
-		failedTurnOf(inv, active) || diskEnd
-			? items.findLastIndex(
-					(i) =>
-						i.kind === "end" && (i.tone === "failed" || i.tone === "stale"),
-				)
-			: -1;
-	// While the limit dock shows, it says the stop; the transcript's same line waits until it goes.
-	if (at < 0)
-		return !active && inv.session?.limit
-			? items.filter((i) => i.key !== "provider-stop")
-			: items;
-	const end = items[at];
-	if (!diskEnd || end?.kind !== "end") return items.filter((_, i) => i !== at);
-	const stoppedAt = end.at || inv.completedAt;
-	return items.map((it, i) =>
-		i === at
-			? {
-					kind: "divider",
-					key: "disk-stop",
-					text: stoppedAt
-						? `Stopped at ${formatClock(stoppedAt)}, before the agent started`
-						: "Stopped before the agent started",
-				}
-			: it,
 	);
 }
 

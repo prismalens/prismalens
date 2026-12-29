@@ -36,10 +36,11 @@ import {
 import type { TranscriptItem } from "@/lib/thread-events";
 import { openNewThread, quoteOf, setItemJumper } from "./composer/quote";
 import type { FindView } from "./find/find-highlight";
-import { failedTurnOf, useLiveThread } from "./live-thread";
+import { useLiveThread } from "./live-thread";
 import { useKeptPlace } from "./thread-landing";
 import type { RewindTarget } from "./use-rewind";
 import type { useSettled } from "./use-settled";
+import { failedTurnOf } from "./use-thread-items";
 import { useTranscriptJumps } from "./use-transcript-jumps";
 
 const TranscriptRail = lazyPart(() =>
