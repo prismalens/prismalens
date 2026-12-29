@@ -115,11 +115,13 @@ const ENGINES_NODE = `>=${NODE_FLOOR}`;
 
 /**
  * `better-sqlite3` 13 carries N-API prebuilds in its own tarball and has no
- * install script, which npm 12 no longer runs. Pinned exactly so a release
- * that drops a platform's prebuild is a deliberate bump, verified by the smoke.
+ * install script, which npm 12 no longer runs. The runtime's manifest pins it exactly,
+ * so a release that drops a platform's prebuild is a deliberate bump.
  */
-const PINNED = {
-	"better-sqlite3": "13.0.3",
+export const PINNED = {
+	"better-sqlite3": readJson(join(CLI_DIR, "package.json")).dependencies[
+		"better-sqlite3"
+	],
 };
 
 /**
