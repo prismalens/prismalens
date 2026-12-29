@@ -95,8 +95,6 @@ test("--log reads a saved CI log, timestamps and colour codes stripped", () => {
 
 test("findWarnings reads each source's line, a Vitest console message and a boxed notice once each", () => {
 	const text = [
-		"[Nest] 5073  - 12/08/2026, 4:53:36 PM    WARN [PullRequestsService] Could not read x: 404",
-		"[Nest] 5073  - 12/08/2026, 4:53:36 PM     LOG [App] started",
 		'WARN: gateway: busy {"context":"Gateway"}',
 		'{"level":50,"time":1,"context":"Cron","msg":"A cron pass failed"}',
 		'{"level":30,"time":1,"context":"Cron","msg":"info only"}',
@@ -116,7 +114,6 @@ test("findWarnings reads each source's line, a Vitest console message and a boxe
 	assert.deepEqual(
 		findWarnings(text).map((w) => `${w.kind}: ${w.message}`),
 		[
-			"nest: [PullRequestsService] Could not read x: 404",
 			"pino: [Gateway] gateway: busy",
 			"pino: [Cron] A cron pass failed",
 			"node: [DEP0190] DeprecationWarning: Passing args",

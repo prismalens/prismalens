@@ -39,7 +39,7 @@
 	"scripts": {
 		"build": "tsc -p tsconfig.build.json && node scripts/db/copy-migrations.mjs",
 		"typecheck": "tsc --noEmit && tsc -p ../../scripts/journeys/tsconfig.json",
-		"dev": "node node_modules/dotenv-cli/cli.js -e dev-defaults.env --no-expand -- cross-env NODE_ENV=development nest start --watch --preserveWatchOutput --entryFile src/bootstrap/main",
+		"dev": "node node_modules/dotenv-cli/cli.js -e dev-defaults.env --no-expand -- cross-env NODE_ENV=development tsx watch --clear-screen=false src/bootstrap/main.ts",
 		"cli": "tsx bin/prismalens.ts",
 		"test": "vitest run && node --test scripts/engine/refusal-gate-check.test.mjs",
 		"test:cov": "vitest run --coverage",
@@ -62,9 +62,6 @@
 		"@lydell/node-pty": "1.2.0-beta.19",
 		"@modelcontextprotocol/client": "~2.5.0",
 		"@modelcontextprotocol/server": "~2.5.0",
-		"@nestjs/common": "catalog:",
-		"@nestjs/core": "catalog:",
-		"@nestjs/throttler": "^6.8.0",
 		"@orpc/openapi": "^1.17.3",
 		"@orpc/openapi-client": "catalog:",
 		"@orpc/server": "^1.17.3",
@@ -104,8 +101,6 @@
 		"pino-roll": "^4.0.0",
 		"playwright-core": "1.66.0",
 		"qrcode": "^1.5.4",
-		"reflect-metadata": "^0.2.2",
-		"rxjs": "catalog:",
 		"semver": "^7.8.6",
 		"shell-quote": "^1.12.0",
 		"smol-toml": "1.9.1",
@@ -120,10 +115,7 @@
 	},
 	"devDependencies": {
 		"@faker-js/faker": "^10.6.0",
-		"@nestjs/cli": "^12.0.15",
-		"@nestjs/schematics": "^12.0.17",
 		"@orpc/contract": "catalog:",
-		"@swc/core": "^1.16.32",
 		"@types/better-sqlite3": "^7.6.13",
 		"@types/compression": "1.8.1",
 		"@types/cors": "^2.8.19",
@@ -147,7 +139,6 @@
 		"selfsigned": "^5.5.0",
 		"tsx": "catalog:",
 		"typescript": "catalog:",
-		"unplugin-swc": "^2.0.0",
 		"vitest": "catalog:"
 	},
 	"exports": {

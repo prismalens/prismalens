@@ -401,7 +401,7 @@ async function bootstrap(): Promise<Runtime> {
 			JSON.stringify({
 				pid: process.pid,
 				migrationMs,
-				nestMs: performance.now() - servicesStart,
+				servicesMs: performance.now() - servicesStart,
 				workerReadyAt: worker && performance.timeOrigin + worker.startTime,
 			}),
 		);

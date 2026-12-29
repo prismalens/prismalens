@@ -73,7 +73,7 @@ export function launchBaseline(
 		healthyMs: first("healthy"),
 		firstDbMs: first("tick"),
 		migrationMs: boot.migrationMs,
-		nestMs: boot.nestMs,
+		servicesMs: boot.servicesMs,
 		workerReadyMs: boot.workerReadyAt - startedAt,
 		idleMs,
 		shutdownMs,
