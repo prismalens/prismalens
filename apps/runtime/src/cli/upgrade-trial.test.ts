@@ -51,13 +51,19 @@ vi.mock("node:fs", async (original) => {
 
 /** A folder another program holds open, so no rename moves it. */
 const heldOpen = vi.hoisted(() => ({ dir: "" }));
+/** Runs once the home's lock is gone, before anything else in this process: where another one can take it. */
+const lockFreed = vi.hoisted(() => ({ path: "", then: () => {} }));
 vi.mock("../host/config/held-files.js", async (original) => {
 	const files = await original<typeof import("../host/config/held-files.js")>();
 	const renameSync: typeof files.renameSync = (from, to) => {
 		if (from === heldOpen.dir) throw Object.assign(new Error("EPERM: held open"), { code: "EPERM" });
 		files.renameSync(from, to);
 	};
-	return { ...files, renameSync };
+	const unlinkSync: typeof files.unlinkSync = (path) => {
+		files.unlinkSync(path);
+		if (path === lockFreed.path) lockFreed.then();
+	};
+	return { ...files, renameSync, unlinkSync };
 });
 
 const trial = { from: "0.5.1", to: "0.5.2", channel: "installer", startedAt: "t" };
@@ -176,27 +182,30 @@ describe("settleTrial", () => {
 		takeSnapshot(ws, trial);
 		migrate();
 		const seen: unknown[] = [];
-		await settleTrial({
-			workspace: ws,
-			trial,
-			check: async () => ({ ok: false, reason: "crashed" }),
-			stop: () => true,
-			switchBack: () => {
-				seen.push(completePendingRestore(ws), existsSync(join(ws, SNAPSHOT_DIR)), readOutcome(ws));
-				return null;
-			},
-			start: () => true,
-		});
+		lockFreed.path = join(ws, WORKSPACE_LOCK_FILE);
+		lockFreed.then = () => seen.push(restorePending(ws), existsSync(join(ws, SNAPSHOT_DIR)), read("prismalens.db"), readOutcome(ws));
+		try {
+			await settleTrial({
+				workspace: ws,
+				trial,
+				check: async () => ({ ok: false, reason: "crashed" }),
+				stop: () => true,
+				switchBack: () => null,
+				start: () => true,
+			});
+		} finally {
+			lockFreed.path = "";
+		}
 		expect(seen).toEqual([
 			false,
 			false,
+			"old-db",
 			expect.objectContaining({
 				result: "restored-only",
 				restored: true,
 				reason: "crashed; switching back to 0.5.1 was cut short, so the service is stopped",
 			}),
 		]);
-		expect(read("prismalens.db")).toBe("old-db");
 		expect(readOutcome(ws)).toMatchObject({ result: "rolled-back", restored: true, reason: "crashed" });
 	});
 
