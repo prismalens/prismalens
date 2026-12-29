@@ -57,7 +57,7 @@ describe("the resetting flag", () => {
 				seen.push(service.isResetting());
 				return fn({
 					prDelivery: { deleteMany: vi.fn() },
-					prOwnWrite: { deleteMany: vi.fn() },
+					prOwnWrite: { deleteMany: vi.fn() }, threadBatch: { deleteMany: vi.fn() },
 					thread: { deleteMany: vi.fn(), count: async () => 0 },
 					job: { count: async () => 0 },
 					attachment: { deleteMany: vi.fn() },
@@ -78,7 +78,7 @@ describe("the resetting flag", () => {
 				if (fail) throw new Error("database is locked");
 				return fn({
 					prDelivery: { deleteMany: vi.fn() },
-					prOwnWrite: { deleteMany: vi.fn() },
+					prOwnWrite: { deleteMany: vi.fn() }, threadBatch: { deleteMany: vi.fn() },
 					thread: { deleteMany: vi.fn(), count: async () => 0 },
 					job: { count: async () => 0 },
 					attachment: { deleteMany: vi.fn() },
