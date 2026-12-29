@@ -560,6 +560,39 @@ describe("Picker", () => {
 		expect(document.activeElement).toBe(trigger);
 	});
 
+	it.each([
+		["searchable", true],
+		["short", false],
+	])(
+		"highlights the row a tap picks in a %s list that stays open",
+		async (_, search) => {
+			const pick = vi.fn();
+			await act(async () =>
+				root.render(
+					<PickerList
+						label="Model"
+						options={["a", "b", "c"].map((id) => ({ id, name: id }))}
+						values={["a"]}
+						emptyText="None"
+						pick={pick}
+						search={search}
+					/>,
+				),
+			);
+			// A tap sends no hover first.
+			await act(async () =>
+				document
+					.querySelector<HTMLElement>('[data-testid="picker-option-c"]')
+					?.click(),
+			);
+			expect(pick.mock.calls).toEqual([[expect.objectContaining({ id: "c" })]]);
+			expect(
+				document.querySelector<HTMLElement>('[data-active="true"]')?.dataset
+					.testid,
+			).toBe("picker-option-c");
+		},
+	);
+
 	describe("a short list, which has no search field", () => {
 		const rows: PickerOption[] = [
 			{ id: "low", name: "Low", group: "Effort" },

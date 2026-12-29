@@ -207,7 +207,11 @@ export function PickerList({
 								searchable={searchable}
 								active={rowValue(o) === active}
 								on={!o.run && values.includes(o.id)}
-								onPick={() => pick(o)}
+								onPick={() => {
+									// A tap comes without a hover, and the list may stay open.
+									highlight(rowValue(o));
+									pick(o);
+								}}
 								toList={toList}
 								controlFocused={controlFocus && o === activeRow}
 							/>

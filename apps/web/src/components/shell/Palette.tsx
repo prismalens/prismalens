@@ -138,6 +138,7 @@ export function Palette({
 	const [query, setQuery] = useState("");
 	// Taking clears them, so it waits for a drawn palette: React may throw a first render away.
 	const take = useRef(takeTyped);
+	const field = useRef<HTMLInputElement>(null);
 	useLayoutEffect(() => {
 		const typed = take.current?.();
 		if (typed) setQuery((q) => q + typed);
@@ -423,6 +424,7 @@ export function Palette({
 			onKeyDown={onKey}
 		>
 			<CommandInput
+				ref={field}
 				autoFocus
 				placeholder={
 					actionsFor
@@ -431,7 +433,16 @@ export function Palette({
 				}
 				data-testid="thread-search-input"
 			/>
-			<div className="px-3" data-scroll-x data-testid="palette-tabs">
+			<div
+				className="px-3"
+				data-scroll-x
+				data-testid="palette-tabs"
+				// The list reads its keys on the field. A tap leaves it, or the phone's keyboard would open.
+				onClick={(e) => {
+					if ((e.nativeEvent as PointerEvent).pointerType !== "touch")
+						field.current?.focus();
+				}}
+			>
 				<Tabs
 					label="Result types"
 					value={tab}
