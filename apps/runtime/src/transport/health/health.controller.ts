@@ -30,8 +30,8 @@ export class HealthController {
 		open: true,
 		routes: {
 			health: plain("GET", "/health", undefined, { root: true }),
-			ready: plain("GET", "/health/ready", undefined, { root: true }),
-			live: plain("GET", "/health/live", undefined, { root: true }),
+			ready: plain("GET", "/health/ready"),
+			live: plain("GET", "/health/live"),
 		},
 	};
 
