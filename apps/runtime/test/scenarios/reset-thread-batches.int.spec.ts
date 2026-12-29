@@ -18,7 +18,7 @@ it.each([
 	["a factory reset", "/settings/danger/factory-reset", "FACTORY RESET"],
 ])("%s removes the record of an action on many threads", async (_what, path, confirmation) => {
 	const { prisma } = await import("../../src/store/index.js");
-	await prisma.threadBatch.create({ data: { action: "archive", items: '[{"threadId":"gone"}]' } });
+	await prisma.threadBatch.create({ data: { action: "archive", items: '[{"threadId":"gone"},{"threadId":"gone-too"}]' } });
 
 	await pl.api(path, { method: "POST", body: { confirmation } });
 
