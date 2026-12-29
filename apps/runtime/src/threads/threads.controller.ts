@@ -10,7 +10,7 @@ import { CronService } from "../automation/cron/cron.service.js";
 import { isOwner, requireOperate, requireOwner } from "../host/access/owner.js";
 import { OPERATE_SCOPE } from "../host/auth/index.js";
 import { implement } from "../shared/utils/implement.js";
-import { Contract } from "../transport/http/route.js";
+import { contract, type HttpFace } from "../transport/http/route.js";
 import { sharedRead } from "../transport/live/shared-read.js";
 import { FollowUpRefused } from "./dispatch/dispatch.service.js";
 import { FixThreadsService } from "./fix-threads.service.js";
@@ -37,6 +37,10 @@ function canOperate(request: unknown): boolean {
 
 @Injectable()
 export class ThreadsController {
+	static readonly http: HttpFace<ThreadsController> = {
+		routes: { routes: contract },
+	};
+
 	constructor(
 		private readonly threads: ThreadsService,
 		private readonly attachments: AttachmentsService,
@@ -62,7 +66,6 @@ export class ThreadsController {
 		return service;
 	}
 
-	@Contract()
 	routes() {
 		const refusedAs = (e: unknown) => {
 			if (e instanceof FollowUpRefused)

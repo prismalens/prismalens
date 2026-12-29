@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { normalizeIp, ThrottlerStorageService } from "@nestjs/throttler";
-import type { RequestHandler } from "express";
+import type { Request, RequestHandler } from "express";
+import {
+	ipKeyGenerator,
+	type RateLimitInfo,
+	rateLimit,
+} from "express-rate-limit";
 import { HttpError } from "../../shared/utils/http-error.js";
 import type { ThrottleRule } from "./route.js";
 
@@ -12,7 +16,7 @@ const WINDOWS = [
 ] as const;
 
 /** An IPv6 client counts by its /64 network: one machine holds many addresses in it. */
-const client = (ip: string | undefined) => normalizeIp(ip ?? "");
+const client = (ip: string | undefined) => ipKeyGenerator(ip ?? "", 64);
 
 /**
  * Writes only: reads are what the UI does on every navigation. Keyed by method and path, so a run
@@ -29,42 +33,58 @@ const TAB_INPUT = /\/browser\/[^/]+\/input$/;
 export const browserWrites: ThrottleRule = (req, window) =>
 	TAB_INPUT.test(req.path) ? null : writes(req, window);
 
+/** Reads sent as POST so they carry an Origin; the install screen polls its status. */
+const AGENT_READS = /\/agents\/(managed\/(program|status)|updates\/list)$/;
+
+export const agentWrites: ThrottleRule = (req, window) =>
+	AGENT_READS.test(req.path) ? null : writes(req, window);
+
 /** A thread's stream counts its minute per thread, so many open threads don't share one. */
 export const threadStreams: ThrottleRule = (req, window) =>
 	window === "medium"
 		? `thread-stream ${client(req.ip)} ${req.params.id}`
 		: `thread-stream ${client(req.ip)}`;
 
-/** One store for every route of an app. */
-export function createThrottle(
-	storage = new ThrottlerStorageService(),
+const inSeconds = (at: Date | undefined) =>
+	Math.ceil(((at?.getTime() ?? 0) - Date.now()) / 1000);
+
+/** What counts the requests under `rule` in each window, and names the window's state in its headers. */
+export function throttle(
+	rule: ThrottleRule,
 	windows: readonly { name: string; ttl: number; limit: number }[] = WINDOWS,
-): (rule: ThrottleRule) => RequestHandler {
-	return (rule) => async (req, res, next) => {
-		for (const { name, ttl, limit } of windows) {
-			const key = rule(req, name);
-			if (key === null) break;
-			const hit = await storage.increment(
-				`${name} ${key}`,
-				ttl,
-				limit,
-				ttl,
-				name,
-			);
-			if (hit.isBlocked) {
-				res.setHeader(`Retry-After-${name}`, hit.timeToBlockExpire);
-				throw new HttpError(429, {
-					statusCode: 429,
-					message: "ThrottlerException: Too Many Requests",
-				});
+): RequestHandler[] {
+	const counted = (req: Request) =>
+		(req as Request & { rateLimit?: RateLimitInfo }).rateLimit;
+	return windows.flatMap(({ name, ttl, limit }): RequestHandler[] => [
+		rateLimit({
+			windowMs: ttl,
+			limit,
+			legacyHeaders: false,
+			skip: (req) => rule(req, name) === null,
+			keyGenerator: (req) => rule(req, name) ?? "",
+			// Its checks are about reading the client's address, which the rule does.
+			validate: false,
+			handler: (req, res, next) => {
+				res.setHeader(
+					`Retry-After-${name}`,
+					inSeconds(counted(req)?.resetTime),
+				);
+				next(
+					new HttpError(429, {
+						statusCode: 429,
+						message: "ThrottlerException: Too Many Requests",
+					}),
+				);
+			},
+		}),
+		(req, res, next) => {
+			const hit = counted(req);
+			if (hit) {
+				res.setHeader(`X-RateLimit-Limit-${name}`, hit.limit);
+				res.setHeader(`X-RateLimit-Remaining-${name}`, hit.remaining);
+				res.setHeader(`X-RateLimit-Reset-${name}`, inSeconds(hit.resetTime));
 			}
-			res.setHeader(`X-RateLimit-Limit-${name}`, limit);
-			res.setHeader(
-				`X-RateLimit-Remaining-${name}`,
-				Math.max(0, limit - hit.totalHits),
-			);
-			res.setHeader(`X-RateLimit-Reset-${name}`, hit.timeToExpire);
-		}
-		next();
-	};
+			next();
+		},
+	]);
 }

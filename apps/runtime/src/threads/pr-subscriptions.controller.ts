@@ -5,15 +5,18 @@ import { Injectable } from "@nestjs/common";
 import { prSubscriptionsContract } from "@prismalens/wire";
 import { requireOperate } from "../host/access/owner.js";
 import { implement } from "../shared/utils/implement.js";
-import { Contract } from "../transport/http/route.js";
+import { contract, type HttpFace } from "../transport/http/route.js";
 import { PrSubscriptionsService } from "./pr-subscriptions/pr-subscriptions.service.js";
 
 /** A thread's PR subscriptions (#1179): what the panel lists, starts, cancels and retries. */
 @Injectable()
 export class PrSubscriptionsController {
+	static readonly http: HttpFace<PrSubscriptionsController> = {
+		routes: { routes: contract },
+	};
+
 	constructor(private readonly subscriptions: PrSubscriptionsService) {}
 
-	@Contract()
 	routes() {
 		return {
 			// GET /threads/:id/pr-subscriptions

@@ -108,6 +108,6 @@ it("readiness reports database availability", async () => {
  const query = vi.fn().mockResolvedValueOnce([{ n: 1 }]).mockRejectedValueOnce(new Error("locked"));
  const controller = new HealthController(telemetry(), { $queryRaw: query } as unknown as PrismaService);
  expect(await controller.ready()).toEqual({ ready: true });
- await expect(controller.ready()).rejects.toMatchObject({ status: 503, response: { ready: false } });
+ await expect(controller.ready()).rejects.toMatchObject({ status: 503, body: { ready: false } });
  expect(query).toHaveBeenCalledTimes(2);
 });

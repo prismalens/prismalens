@@ -5,7 +5,6 @@
  * The Express app, built in one place: what runs before every request, then each controller's
  * routes behind its access check and rate limit, then the web page.
  */
-import { ThrottlerStorageService } from "@nestjs/throttler";
 import { type AnyProcedure, isProcedure, unlazy } from "@orpc/server";
 import type { RouteMeta } from "@prismalens/wire";
 import express, { type Express, type RequestHandler } from "express";
@@ -14,10 +13,10 @@ import { type HandlerRoute, routeOf } from "../../host/access/route-access.js";
 import { API_GLOBAL_PREFIX } from "../../shared/constants/routes.js";
 import { answerError, noRoute } from "./errors.js";
 import { serveProcedure, toExpressPath } from "./procedure.js";
-import { sourceOf, type ThrottleRule, throttleOf } from "./route.js";
+import type { HttpFace, ThrottleRule } from "./route.js";
 import type { HttpServerHost } from "./server-host.js";
 import { serveWebPage } from "./static.js";
-import { createThrottle } from "./throttle.js";
+import { throttle } from "./throttle.js";
 
 export interface HttpRoute extends HandlerRoute {
 	/** `Class.method`, with the procedure's key in a router. */
@@ -31,11 +30,17 @@ export interface HttpRoute extends HandlerRoute {
 	serve: RequestHandler;
 }
 
+interface HttpController {
+	http: HttpFace<Record<string, unknown>>;
+}
+
 async function procedures(
 	router: unknown,
 	keys: string[] = [],
 ): Promise<{ keys: string[]; procedure: AnyProcedure }[]> {
-	const { default: found } = await unlazy(router as never);
+	const { default: found } = await unlazy(
+		router as Parameters<typeof unlazy>[0],
+	);
 	if (isProcedure(found)) return [{ keys, procedure: found }];
 	const all = await Promise.all(
 		Object.entries(found as object).map(([key, child]) =>
@@ -48,18 +53,17 @@ async function procedures(
 /** The routes one controller serves. */
 export async function routesOf(instance: object): Promise<HttpRoute[]> {
 	const controller = instance.constructor as HttpRoute["controller"];
+	const face = (controller as Partial<HttpController>).http;
+	if (!face) return [];
 	const methods = instance as Record<string, (...args: unknown[]) => unknown>;
+	const { throttle } = face;
 	const found: HttpRoute[] = [];
-	for (const handler of Object.getOwnPropertyNames(controller.prototype)) {
-		const fn = Object.getOwnPropertyDescriptor(controller.prototype, handler)
-			?.value as object | undefined;
-		const source = fn && sourceOf(fn);
-		if (!fn || !source) continue;
-		const throttle = throttleOf(controller, fn);
+	for (const [handler, source] of Object.entries(face.routes)) {
+		if (!source) continue;
 		const shared = { controller, handler, ...(throttle ? { throttle } : {}) };
 		if (source.kind === "plain") {
 			found.push({
-				...routeOf(controller, fn, source.method, source.path),
+				...routeOf(face, source.method, source.path),
 				...shared,
 				name: `${controller.name}.${handler}`,
 				keys: [],
@@ -76,8 +80,7 @@ export async function routesOf(instance: object): Promise<HttpRoute[]> {
 			if (!route.path) continue;
 			found.push({
 				...routeOf(
-					controller,
-					fn,
+					face,
 					route.method ?? "POST",
 					toExpressPath(route.path),
 					meta as RouteMeta,
@@ -154,8 +157,13 @@ export async function serveHttp(
 	before(app);
 	// Not a route: a route's own 404 would tell a build with outside apps off from an unknown path.
 	app.use(outsideApps.page);
-	const limits = new ThrottlerStorageService();
-	const throttle = createThrottle(limits);
+	// One counter per rule, which every route under that rule shares.
+	const limits = new Map<ThrottleRule, RequestHandler[]>();
+	const limited = (rule: ThrottleRule) => {
+		const known = limits.get(rule) ?? throttle(rule);
+		limits.set(rule, known);
+		return known;
+	};
 	for (const route of await httpRoutes(controllers)) {
 		const admit: RequestHandler = async (req, _res, next) => {
 			await guard.admit(route, req);
@@ -163,7 +171,7 @@ export async function serveHttp(
 		};
 		const chain = [
 			admit,
-			...(route.throttle ? [throttle(route.throttle)] : []),
+			...(route.throttle ? limited(route.throttle) : []),
 			route.serve,
 		];
 		const method = route.method.toLowerCase() as
@@ -182,6 +190,5 @@ export async function serveHttp(
 	app.use(answerError);
 
 	http.server.on("request", app);
-	http.server.once("close", () => limits.onApplicationShutdown());
 	return app;
 }

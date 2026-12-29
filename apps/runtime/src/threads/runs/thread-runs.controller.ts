@@ -53,6 +53,7 @@ import { OPERATE_SCOPE } from "../../host/auth/index.js";
 import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import type { Thread } from "../../store/index.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
 import { sharedRead } from "../../transport/live/shared-read.js";
 import { AskConflict, AskForbidden } from "../asks/asks.contract.js";
 import { AskInvalid, AsksService } from "../asks/asks.service.js";
@@ -87,7 +88,6 @@ export function shownWorkspace(ws: RunWorkspace | null): RunWorkspace | null {
 
 import * as clock from "../../host/clock.js";
 import { type HttpContext, implement } from "../../shared/utils/implement.js";
-import { Contract, Throttled } from "../../transport/http/route.js";
 import { writes } from "../../transport/http/throttle.js";
 import {
 	agentSessionsOf,
@@ -131,8 +131,12 @@ const TERMINAL_STATUSES: ReadonlySet<string> = new Set([
 
 // Reads pass: a record view reads its run three ways, and a 429 left it "did not load".
 @Injectable()
-@Throttled(writes)
 export class ThreadRunsController {
+	static readonly http: HttpFace<ThreadRunsController> = {
+		throttle: writes,
+		routes: { threadRuns: contract },
+	};
+
 	constructor(
 		private readonly threadRunsService: ThreadRunsService,
 		private readonly dispatchService: DispatchService,
@@ -258,7 +262,6 @@ export class ThreadRunsController {
 		};
 	}
 
-	@Contract()
 	// Named: the inferred router type is too long for declaration emit (TS7056).
 	threadRuns(): Router<typeof threadRunsContract, HttpContext> {
 		return {

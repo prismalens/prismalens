@@ -6,7 +6,7 @@ import { ORPCError } from "@orpc/server";
 import { browserContract } from "@prismalens/wire";
 import type { Request } from "express";
 import { implement } from "../../shared/utils/implement.js";
-import { Contract, Throttled } from "../../transport/http/route.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
 import { browserWrites } from "../../transport/http/throttle.js";
 import { OperatorResolver } from "../access/operator.resolver.js";
 import { isOwner, requireOwner } from "../access/owner.js";
@@ -28,15 +28,18 @@ async function mapped<T>(work: () => Promise<T>): Promise<T> {
 	}
 }
 
-@Throttled(browserWrites)
 @Injectable()
 export class BrowserController {
+	static readonly http: HttpFace<BrowserController> = {
+		throttle: browserWrites,
+		routes: { routes: contract },
+	};
+
 	constructor(
 		private readonly browser: BrowserHostService,
 		private readonly operator: OperatorResolver,
 	) {}
 
-	@Contract()
 	routes() {
 		const owner = (request: unknown) => requireOwner(request, OWNER_ONLY);
 		return {

@@ -19,7 +19,7 @@ import {
 	launch,
 } from "../../projects/run-workspaces/editors.js";
 import { implement } from "../../shared/utils/implement.js";
-import { Contract, Throttled } from "../../transport/http/route.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
 import { writes } from "../../transport/http/throttle.js";
 import { requireHostOwner } from "../access/host.js";
 import { isOwner, requireOwner } from "../access/owner.js";
@@ -31,9 +31,20 @@ import { DiagnosticsService } from "./diagnostics.service.js";
 import { ActiveRunsError, SettingsService } from "./settings.service.js";
 import { UpdateRefused, UpdateService } from "./update.service.js";
 
-@Throttled(writes)
 @Injectable()
 export class SettingsController {
+	static readonly http: HttpFace<SettingsController> = {
+		throttle: writes,
+		routes: {
+			about: contract,
+			update: contract,
+			telemetry: contract,
+			danger: contract,
+			harnesses: contract,
+			agentSetupRoutes: contract,
+		},
+	};
+
 	constructor(
 		private readonly settingsService: SettingsService,
 		private readonly harnessService: HarnessService,
@@ -46,7 +57,6 @@ export class SettingsController {
 	) {}
 
 	/** Settings → About (#717), with the update verdict for this caller (#724) */
-	@Contract()
 	about() {
 		return {
 			get: implement(settingsContract.about.get).handler(({ context }) =>
@@ -85,7 +95,6 @@ export class SettingsController {
 	}
 
 	/** Check now, Install and restart, and the update preferences (#724, #1024 E) */
-	@Contract()
 	update() {
 		const refusals = async <T>(work: () => Promise<T>): Promise<T> => {
 			try {
@@ -145,7 +154,6 @@ export class SettingsController {
 	}
 
 	/** Usage telemetry, off until the user chooses (#1459) */
-	@Contract()
 	telemetry() {
 		return {
 			get: implement(settingsContract.telemetry.get).handler(() =>
@@ -192,7 +200,6 @@ export class SettingsController {
 	/**
 	 * Implement danger zone routes
 	 */
-	@Contract()
 	danger() {
 		return {
 			resetData: implement(settingsContract.danger.resetData).handler(
@@ -233,7 +240,6 @@ export class SettingsController {
 	/**
 	 * Implement harness status routes
 	 */
-	@Contract()
 	harnesses() {
 		return {
 			getHarnesses: implement(settingsContract.harnesses.getHarnesses).handler(
@@ -318,7 +324,6 @@ export class SettingsController {
 	 * What loads, and the PrismaLens set (#1180 §3.1, §3.3). Approving, previewing and revealing
 	 * answer only the host's own local session, never a paired device.
 	 */
-	@Contract()
 	agentSetupRoutes() {
 		const c = settingsContract.agentSetup;
 		const s = this.agentSetup;

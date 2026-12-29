@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable } from "@nestjs/common";
-import { Public } from "../../host/access/public.decorator.js";
 import * as clock from "../../host/clock.js";
 import {
 	type TelemetryChoiceState,
@@ -11,7 +10,7 @@ import {
 import { HttpError } from "../../shared/utils/http-error.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { Plain } from "../http/route.js";
+import { type HttpFace, plain } from "../http/route.js";
 
 interface HealthResponse {
 	status: "ok" | "degraded" | "error";
@@ -27,15 +26,22 @@ interface HealthResponse {
 	telemetry: TelemetryChoiceState;
 }
 
-@Public()
 @Injectable()
 export class HealthController {
+	static readonly http: HttpFace<HealthController> = {
+		open: true,
+		routes: {
+			health: plain("GET", "/health", undefined, { root: true }),
+			ready: plain("GET", "/health/ready", undefined, { root: true }),
+			live: plain("GET", "/health/live", undefined, { root: true }),
+		},
+	};
+
 	constructor(
 		private readonly telemetry: TelemetryService,
 		private readonly prisma: PrismaService,
 	) {}
 
-	@Plain("GET", "/health", undefined, { root: true })
 	async health(): Promise<HealthResponse> {
 		const telemetry = await this.telemetry
 			.choiceState()
@@ -52,7 +58,6 @@ export class HealthController {
 	}
 
 	/** Ready once the database answers a read of its migration ledger; 503 otherwise. */
-	@Plain("GET", "/health/ready")
 	async ready(): Promise<{ ready: boolean }> {
 		try {
 			await this.prisma
@@ -63,7 +68,6 @@ export class HealthController {
 		return { ready: true };
 	}
 
-	@Plain("GET", "/health/live")
 	live(): { live: boolean } {
 		return { live: true };
 	}

@@ -108,13 +108,14 @@ describe("the access each route declares", () => {
 	it("names a writing route that declares none, and the guard refuses it to every device", async () => {
 		const { oc } = await import("@orpc/contract");
 		const { implement } = await import("@orpc/server");
-		const { Contract } = await import("../../src/transport/http/route.js");
+		const { contract } = await import("../../src/transport/http/route.js");
 		const { routesOf } = await import("../../src/transport/http/app.js");
 		const post = (path: `/${string}`, level?: "operate") => {
 			const route = oc.route({ method: "POST", path });
 			return implement(level ? route.meta({ access: level } as never) : route).handler(() => {});
 		};
 		class LaterController {
+			static readonly http = { routes: { change: contract, rename: contract } };
 			change() {
 				return post("/later/change");
 			}
@@ -122,8 +123,6 @@ describe("the access each route declares", () => {
 				return post("/later/rename", "operate");
 			}
 		}
-		for (const name of ["change", "rename"] as const)
-			Contract()(LaterController.prototype, name, Object.getOwnPropertyDescriptor(LaterController.prototype, name) as PropertyDescriptor);
 		const later = await routesOf(new LaterController());
 
 		expect(undeclared(later)).toEqual(["LaterController.change: POST /later/change"]);

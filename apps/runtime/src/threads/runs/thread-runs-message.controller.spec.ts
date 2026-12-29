@@ -3,17 +3,16 @@
 
 /** POST /threads/:id/messages (#743). Mocked service + dispatch. */
 
-import { ThrottlerStorageService } from "@nestjs/throttler";
 import { ORPCError } from "@orpc/server";
 import { ThreadRunsController } from "./thread-runs.controller.js";
 import { threadRunsController } from "../../../test/factories/thread-runs-controller.factory.js";
+import { runHandlers } from "../../../test/support/run-handlers.js";
 import { onFakeTime } from "../../../test/support/fake-time.js";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Request, Response } from "express";
-import { throttleOf } from "../../transport/http/route.js";
-import { createThrottle, writes } from "../../transport/http/throttle.js";
+import { throttle, writes } from "../../transport/http/throttle.js";
 
 const mockThreadRunsService = {
 	findById: vi.fn(),
@@ -424,22 +423,15 @@ describe("ThreadRunsController.handoff (#849)", () => {
 describe("ThreadRunsController rate limit", () => {
 	/** One write a minute, answering whether the request got through. */
 	function limitAllowingOne(): (method: string, path: string) => Promise<boolean> {
-		const limit = createThrottle(new ThrottlerStorageService(), [{ name: "default", ttl: 60_000, limit: 1 }])(writes);
+		const limit = throttle(writes, [{ name: "default", ttl: 60_000, limit: 1 }]);
 		return async (method, path) => {
-			let passed = false;
-			await limit(
-				{ method, path, ip: "127.0.0.1", headers: {} } as unknown as Request,
-				{ setHeader: () => {} } as unknown as Response,
-				() => {
-					passed = true;
-				},
-			);
-			return passed;
+			await runHandlers(limit, { method, path, ip: "127.0.0.1", headers: {} });
+			return true;
 		};
 	}
 
 	it("is limited as writes are", () => {
-		expect(throttleOf(ThreadRunsController, ThreadRunsController.prototype.threadRuns)).toBe(writes);
+		expect(ThreadRunsController.http.throttle).toBe(writes);
 	});
 
 	it("never throttles reading a run", async () => {

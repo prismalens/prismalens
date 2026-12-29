@@ -8,7 +8,7 @@ import type { Request } from "express";
 import { isOwner, requireOwner } from "../../host/access/owner.js";
 import { STARTUP_LINK_LABEL } from "../../host/auth/index.js";
 import { implement } from "../../shared/utils/implement.js";
-import { Contract, Throttled } from "../../transport/http/route.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
 import { writes } from "../../transport/http/throttle.js";
 import { ScheduleError, SchedulesService } from "./schedules.service.js";
 
@@ -26,12 +26,15 @@ async function mapped<T>(work: () => Promise<T>): Promise<T> {
 	}
 }
 
-@Throttled(writes)
 @Injectable()
 export class SchedulesController {
+	static readonly http: HttpFace<SchedulesController> = {
+		throttle: writes,
+		routes: { routes: contract },
+	};
+
 	constructor(private readonly schedules: SchedulesService) {}
 
-	@Contract()
 	routes() {
 		const access = (request: Request) => ({
 			canEdit: isOwner(request),

@@ -3,4 +3,3 @@
 
 export { AuthGuard } from "./auth.guard.js";
 export { type Operator, OperatorResolver } from "./operator.resolver.js";
-export { Public } from "./public.decorator.js";

@@ -10,7 +10,7 @@ import {
 	requireOwner,
 } from "../../host/access/owner.js";
 import { implement } from "../../shared/utils/implement.js";
-import { Contract, Throttled } from "../../transport/http/route.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
 import { writes } from "../../transport/http/throttle.js";
 import { ProjectSettingsService } from "./project-settings.service.js";
 
@@ -18,12 +18,15 @@ import { ProjectSettingsService } from "./project-settings.service.js";
 const OWNER = "Only the owner can change a project's settings.";
 const VIEW_ONLY = "This device can view and answer, not change projects.";
 
-@Throttled(writes)
 @Injectable()
 export class ProjectSettingsController {
+	static readonly http: HttpFace<ProjectSettingsController> = {
+		throttle: writes,
+		routes: { projectSettings: contract },
+	};
+
 	constructor(private readonly service: ProjectSettingsService) {}
 
-	@Contract()
 	projectSettings() {
 		const c = projectSettingsContract;
 		const owned = { canEdit: true };

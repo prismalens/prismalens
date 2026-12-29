@@ -5,17 +5,20 @@ import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { previewsContract } from "@prismalens/wire";
 import { implement } from "../../shared/utils/implement.js";
-import { Contract, Throttled } from "../../transport/http/route.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
 import { writes } from "../../transport/http/throttle.js";
 import { requireOwner } from "../access/owner.js";
 import { PreviewError, PreviewsService } from "./previews.service.js";
 
-@Throttled(writes)
 @Injectable()
 export class PreviewsController {
+	static readonly http: HttpFace<PreviewsController> = {
+		throttle: writes,
+		routes: { routes: contract },
+	};
+
 	constructor(private readonly previews: PreviewsService) {}
 
-	@Contract()
 	routes() {
 		return {
 			list: implement(previewsContract.list).handler(() =>

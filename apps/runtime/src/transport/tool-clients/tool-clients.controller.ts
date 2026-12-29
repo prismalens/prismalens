@@ -7,10 +7,9 @@ import { toolClientsContract } from "@prismalens/wire";
 import type { Request } from "express";
 import { readCookie } from "../../host/access/device-cookie.js";
 import { OperatorResolver } from "../../host/access/operator.resolver.js";
-import { Public } from "../../host/access/public.decorator.js";
 import { ACCESS_SCOPE } from "../../host/auth/index.js";
 import { implement } from "../../shared/utils/implement.js";
-import { Contract } from "../http/route.js";
+import { contract, type HttpFace } from "../http/route.js";
 import { ConnectedAppsService } from "./connected-apps.service.js";
 import { OutsideAdmission } from "./outside-admission.service.js";
 import { OutsideAppsService } from "./outside-apps.service.js";
@@ -28,6 +27,10 @@ const { manage } = toolClientsContract;
 /** The owner's: each route declares it in the contract, and the guard holds it to that. */
 @Injectable()
 export class ToolClientsController {
+	static readonly http: HttpFace<ToolClientsController> = {
+		routes: { manage: contract },
+	};
+
 	constructor(
 		private readonly shown: ConnectedAppsService,
 		private readonly apps: OutsideAppsService,
@@ -35,7 +38,6 @@ export class ToolClientsController {
 		private readonly admission: OutsideAdmission,
 	) {}
 
-	@Contract()
 	manage() {
 		return {
 			list: implement(manage.list).handler(() => this.shown.list()),
@@ -115,18 +117,21 @@ export class ToolClientsController {
 }
 
 /**
- * What a browser that isn't signed in to PrismaLens may reach. On its own controller, so `@Public`
+ * What a browser that isn't signed in to PrismaLens may reach. On its own controller, so `open`
  * can't reach the owner's routes above.
  */
-@Public()
 @Injectable()
 export class ToolClientsSignInController {
+	static readonly http: HttpFace<ToolClientsSignInController> = {
+		open: true,
+		routes: { signIn: contract },
+	};
+
 	constructor(
 		private readonly shown: ConnectedAppsService,
 		private readonly operator: OperatorResolver,
 	) {}
 
-	@Contract()
 	signIn() {
 		return implement(toolClientsContract.signIn).handler(
 			async ({ input, context }) => {

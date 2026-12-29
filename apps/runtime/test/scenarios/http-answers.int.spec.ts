@@ -251,19 +251,24 @@ describe("The server's own answers", () => {
 		]);
 	});
 
-	it("Given sixty writes to one route in a minute, When the next comes, Then it is refused with the minute's wait", async () => {
+	it("Given sixty writes to one route in a minute, When the next comes, Then it is refused with what is left of the minute", async () => {
 		// A path no other test writes to. Ten at a time, a second apart, stays inside the one-second limit.
 		const claim = () => send("/api/terminal/key", { method: "POST", body: "{}" });
 		const taken: number[] = [];
+		const began = Date.now();
 		for (let batch = 0; batch < 6; batch++) {
 			const all = await Promise.all(Array.from({ length: 10 }, claim));
 			taken.push(...all.map((r) => r.status));
 			await new Promise((done) => setTimeout(done, 1_100));
 		}
+		const left = Math.ceil((began + 60_000 - Date.now()) / 1000);
 		const refused = await claim();
+		const wait = Number(refused.headers.get("retry-after-medium"));
 
 		expect(taken).toEqual(Array(60).fill(400));
-		expect([refused.status, refused.headers.get("retry-after-medium")]).toEqual([429, "60"]);
+		expect(refused.status).toBe(429);
+		// The minute began with the first write, up to a second after the clock was read.
+		expect([left, left + 1]).toContain(wait);
 		expect(await refused.json()).toEqual({ statusCode: 429, message: "ThrottlerException: Too Many Requests" });
 	});
 

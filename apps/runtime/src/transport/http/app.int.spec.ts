@@ -9,9 +9,8 @@ import { join } from "node:path";
 import { type HTTPMethod, os } from "@orpc/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { AuthGuard } from "../../host/access/auth.guard.js";
-import { Public } from "../../host/access/public.decorator.js";
 import { httpRoutes, serveHttp } from "./app.js";
-import { Contract, Plain } from "./route.js";
+import { contract as contractRoute, type HttpFace, plain } from "./route.js";
 import { HttpServerHost } from "./server-host.js";
 import { uuid } from "./uuid.js";
 
@@ -19,14 +18,19 @@ vi.setConfig({ testTimeout: 5_000 });
 
 const PAGE = "<!doctype html><title>page</title>";
 
-@Public()
 class ProbeController {
-	@Plain("GET", "/health", undefined, { root: true })
+	static readonly http: HttpFace<ProbeController> = {
+		open: true,
+		routes: {
+			health: plain("GET", "/health", undefined, { root: true }),
+			thing: plain("GET", "/things/:id", (req) => [uuid(req.params.id)]),
+		},
+	};
+
 	health() {
 		return { status: "ok" };
 	}
 
-	@Plain("GET", "/things/:id", (req) => [uuid(req.params.id)])
 	thing(id: string) {
 		return { id };
 	}
@@ -115,13 +119,12 @@ describe("two routes that meet at startup", () => {
 	const contract = (name: string, method: HTTPMethod, path: `/${string}`) => {
 		const controller = {
 			[name]: class {
+				static readonly http = { routes: { run: contractRoute } };
 				run() {
 					return os.route({ method, path }).handler(() => name);
 				}
 			},
 		}[name] as new () => { run(): unknown };
-		const run = Object.getOwnPropertyDescriptor(controller.prototype, "run") as PropertyDescriptor;
-		Contract()(controller.prototype, "run", run);
 		return new controller();
 	};
 	const routesFor = async (...instances: object[]) => {
