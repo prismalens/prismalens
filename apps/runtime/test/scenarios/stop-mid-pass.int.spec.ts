@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { setTimeout as sleep } from "node:timers/promises";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { type HeldLoops, holdLoops } from "./support/held-loops.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 
@@ -14,6 +14,11 @@ let loops: HeldLoops;
 const HOLD_MS = 1_000;
 /** The tables whose next read waits, and the reads waiting, each inside a pass and not yet sent to the database. */
 const hold = { tables: new Set<string>(), waiting: new Map<string, () => void>() };
+const letGo = () => {
+	hold.tables.clear();
+	for (const go of hold.waiting.values()) go();
+	hold.waiting.clear();
+};
 
 beforeAll(async () => {
 	loops = await holdLoops();
@@ -35,6 +40,8 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
+	// A round that failed midway leaves its reads parked, and the stop would wait for them.
+	letGo();
 	await pl.dispose();
 	loops.restore();
 });
@@ -66,18 +73,18 @@ describe("Stopping PrismaLens while every background loop is in a pass", () => {
 			const unobserve = observeSqliteCalls((kind, _waited, _ahead, { sql }) => {
 				if (closed) late.push(sql ?? kind);
 			});
+			onTestFinished(unobserve);
 
 			// A draft, token refresh, push and thread pass each read one of these. Cron and the heartbeat
 			// are left out: the stop awaits their reads for its own work, whether or not it waits for passes.
 			hold.tables = new Set(["attachments", "connections", "push_outbox", "threads"]);
 			loops.fire();
-			await vi.waitFor(() => expect([...hold.tables]).toEqual([]));
+			await vi.waitUntil(() => hold.waiting.size === 4);
 			const opened = connect.mock.calls.length;
 			const stopping = pl.stop();
 			// The database is free meanwhile, so only the passes can keep the stop from closing it.
 			const closedUnderPasses = await Promise.race([closes, sleep(HOLD_MS, false)]);
-			for (const go of hold.waiting.values()) go();
-			hold.waiting.clear();
+			letGo();
 			await stopping;
 			// A pass that outlived the stop asks for the closed database within this time.
 			await sleep(1_000);
