@@ -14,6 +14,7 @@ import {
 	type PointerEvent,
 	type ReactElement,
 	useContext,
+	useEffect,
 	useRef,
 	useState,
 } from "react";
@@ -232,6 +233,11 @@ function ListRowView({
 	const askOpen = answering && !!entry;
 	const askSeen = !!entry && (askOpen || pop.on);
 	const fixSeen = holds && pop.on;
+	// The ask replaces the preview for good: a scroll elsewhere would close the ask alone.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: only as the ask appears.
+	useEffect(() => {
+		if (askSeen) rest.leave();
+	}, [askSeen]);
 	const setAskOpen = (to: boolean) => onAnswering(node.id, to);
 	const ask = useRowAsk(entry);
 	const note = useAnswerNote(node.id, askId, stopRequestedAt);

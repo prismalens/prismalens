@@ -643,6 +643,21 @@ describe("a row's ask card", () => {
 		expect(q("row-rest-card")).toBeNull();
 	});
 
+	it("that replaced a preview takes it away for good: a scroll elsewhere and a redraw show neither", async () => {
+		const { again } = await draw({ model: listOf(a) });
+		await point(document.querySelector('a[data-id="a"]'));
+		await waitForUi(() => expect(q("row-rest-card")).not.toBeNull());
+		await again({ model: listOf(a), asks: asksFor("a") });
+		await waitForUi(() => expect(q("row-ask-card")).not.toBeNull());
+		const pane = document.body.appendChild(document.createElement("div"));
+		await act(async () => pane.dispatchEvent(new Event("scroll")));
+		pane.remove();
+		expect(q("row-ask-card")).toBeNull();
+		await again({ model: listOf(a), asks: asksFor("a"), now: NOW + 60_000 });
+		expect(q("row-ask-card")).toBeNull();
+		expect(q("row-rest-card")).toBeNull();
+	});
+
 	it("never answers from a key held down since before the card opened", async () => {
 		await draw({ model: listOf(a), asks: asksFor("a") });
 		const link = document.querySelector('a[data-id="a"]');
