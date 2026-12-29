@@ -10,7 +10,6 @@ import {
 	runState,
 } from "@prismalens/wire";
 import {
-	replaceEqualDeep,
 	useMutationState,
 	useQuery,
 	useQueryClient,
@@ -35,6 +34,9 @@ import {
 } from "@/lib/thread-events";
 import { overlayAsks, queueEvents } from "@/lib/thread-window/overlay";
 import { useThreadWindow } from "@/lib/thread-window/use-thread-window";
+import { useShared } from "@/lib/use-shared";
+
+export { useShared } from "@/lib/use-shared";
 
 /** The API answered 409: the run ended before the message reached it. */
 export function isConflict(error: unknown): boolean {
@@ -64,20 +66,6 @@ export function mergeRunEvents(
 		out.push(e);
 	}
 	return out.sort((a, b) => a.seq - b.seq);
-}
-
-/** `next`, keeping each part of the previous value it deep-equals, so unchanged steps keep identity (#874). */
-export function useShared<T>(next: T): T {
-	// Written after commit, never in render: a discarded render must not leave its input behind.
-	const last = useRef({ next, shared: next });
-	const shared =
-		last.current.next === next
-			? last.current.shared
-			: replaceEqualDeep(last.current.shared, next);
-	useEffect(() => {
-		last.current = { next, shared };
-	});
-	return shared;
 }
 
 /** How many calls under `mutationKey` have succeeded. */
@@ -185,6 +173,9 @@ export function useThreadRun(
 		if (written) void catchUp();
 	}, [written, catchUp]);
 	const lastSeq = events[events.length - 1]?.seq ?? -1;
+	// Read when a message is sent, so an event never makes a new `sendMessage`.
+	const lastSeqNow = useRef(lastSeq);
+	lastSeqNow.current = lastSeq;
 	const ended = !!thread && isWorkflowTerminal(thread.status);
 	useEffect(() => {
 		if (!awaitingFollowUp || isActive || !ended) return;
@@ -322,6 +313,8 @@ export function useThreadRun(
 				at: new Date().toISOString(),
 				attachments,
 			};
+			// The follow-up can land before its send is answered, so it counts from here.
+			const from = lastSeqNow.current;
 			setUndeliverable(null);
 			setPending((p) => ({ runId: p.runId, items: [...p.items, local] }));
 			let result: Awaited<ReturnType<typeof messageSend>>;
@@ -366,12 +359,12 @@ export function useThreadRun(
 			if (result.state !== "resumed") return true;
 			// A stop on the finished run must not read as a stop on its follow-up.
 			setStopRequestedFor(null);
-			setFollowUpFrom({ runId: id, seq: lastSeq });
+			setFollowUpFrom({ runId: id, seq: from });
 			queryClient.invalidateQueries({ queryKey: threadRunKeys.detail(id) });
 			catchUp().catch(() => {});
 			return true;
 		},
-		[messageSend, id, queryClient, lastSeq, catchUp],
+		[messageSend, id, queryClient, catchUp],
 	);
 
 	const pendingItems = pending.runId === id ? pending.items : [];

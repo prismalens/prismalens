@@ -15,6 +15,8 @@ const h = vi.hoisted(() => ({
 	isLoading: false,
 	isError: false,
 	catchUp: vi.fn(async () => {}),
+	/** How often the hook asks for the history to be read on, now. */
+	pollMs: false as number | false,
 	send: vi.fn(),
 	/** Succeeded mutations by key, as useMutationState reads them. */
 	succeeded: {} as Record<string, number[]>,
@@ -47,12 +49,15 @@ vi.mock("@/lib/api/orpc-client", () => ({
 	},
 }));
 vi.mock("@/lib/api/hooks/use-thread-events", () => ({
-	useThreadEventsHistory: () => ({
-		data: h.history,
-		isLoading: h.isLoading,
-		isError: h.isError,
-		catchUp: h.catchUp,
-	}),
+	useThreadEventsHistory: (_id: string, o: { pollMs: number | false }) => {
+		h.pollMs = o.pollMs;
+		return {
+			data: h.history,
+			isLoading: h.isLoading,
+			isError: h.isError,
+			catchUp: h.catchUp,
+		};
+	},
 }));
 vi.mock("@/lib/api/hooks/use-thread-stream", () => ({
 	useThreadStream: () => ({
@@ -224,6 +229,47 @@ describe("useThreadRun: sending a message", () => {
 		expect(captured?.queued.map((m) => m.text)).toEqual(["carry on"]);
 		await act(async () => root.unmount());
 	});
+
+	it.each([
+		["before the send was answered: it reads on no further", 7, false],
+		["not yet: it reads on every two seconds", 5, 2000],
+	])(
+		"a finished run's follow-up whose events landed %s",
+		async (_, seq, pollMs) => {
+			const step = (n: number) => ({
+				kind: "agent_step",
+				runId: "inv",
+				branchId: "main",
+				path: [],
+				seq: n,
+				ts: "2026-11-26T05:00:00.000Z",
+				text: `step ${n}`,
+				toolCalls: [],
+			});
+			const root = createRoot(document.createElement("div"));
+			h.status = "completed";
+			h.history = [step(5)];
+			await act(async () => root.render(<Capture />));
+			let answer = (_: { state: string; messageId: string }) => {};
+			h.send.mockReturnValueOnce(
+				new Promise((done) => {
+					answer = done;
+				}),
+			);
+			let sent: Promise<boolean> | undefined;
+			await act(async () => {
+				sent = captured?.sendMessage("and the replica?", "queue");
+			});
+			h.history = seq === 5 ? [step(5)] : [step(5), step(seq)];
+			await act(async () => root.render(<Capture />));
+			await act(async () => answer({ state: "resumed", messageId: "m1" }));
+			expect(await sent).toBe(true);
+			expect(h.pollMs).toBe(pollMs);
+			await act(async () => root.unmount());
+			h.history = undefined;
+			h.status = "running";
+		},
+	);
 
 	it("answers true when the API took it, and false when a 409 without a reason refused it", async () => {
 		const root = createRoot(document.createElement("div"));
