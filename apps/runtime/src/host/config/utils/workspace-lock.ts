@@ -66,10 +66,11 @@ import {
 	openSync,
 	readFileSync,
 	statSync,
+	writeFileSync,
 	writeSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { unlinkSync } from "../held-files.js";
+import { renameSync, unlinkSync } from "../held-files.js";
 import {
 	installOwnerEntry,
 	isUpdateOwner,
@@ -104,6 +105,8 @@ export interface WorkspaceLockOwner {
 	/** This process's {@link processStart} token; absent in a lock written before #1356. */
 	processStart?: string;
 	installOwner?: UpdateOwner;
+	/** It has not committed to serving this home yet, so another launcher waits for it instead of giving up. */
+	starting?: true;
 }
 
 /** What the lock file says right now. */
@@ -149,13 +152,18 @@ export class WorkspaceLockedError extends Error {
 	constructor(
 		readonly lockPath: string,
 		readonly detail: string,
+		/** The live process that has the lock, when that is why. */
+		readonly owner?: WorkspaceLockOwner,
 	) {
 		super(detail);
 		this.name = "WorkspaceLockedError";
 	}
 }
 
-function ownerBusy(lockPath: string, owner: WorkspaceLockOwner): Error {
+function ownerBusy(
+	lockPath: string,
+	owner: WorkspaceLockOwner,
+): WorkspaceLockedError {
 	const label = isUpdateOwner(owner.installOwner)
 		? installOwnerEntry(owner.installOwner).label
 		: null;
@@ -165,6 +173,7 @@ function ownerBusy(lockPath: string, owner: WorkspaceLockOwner): Error {
 	return new WorkspaceLockedError(
 		lockPath,
 		`${processName} (pid ${owner.pid}, port ${owner.port}, started ${owner.startedAt}) is using this workspace. Stop it first, or use --home for a separate one. Lock: ${lockPath}`,
+		owner,
 	);
 }
 
@@ -416,7 +425,12 @@ function reclaim(
  */
 export function acquireWorkspaceLock(
 	workspaceDir: string,
-	options: { port: number; host?: string; installOwner?: UpdateOwner },
+	options: {
+		port: number;
+		host?: string;
+		installOwner?: UpdateOwner;
+		starting?: true;
+	},
 ): () => void {
 	const lockPath = join(workspaceDir, WORKSPACE_LOCK_FILE);
 	mkdirSync(dirname(lockPath), { recursive: true, mode: 0o700 });
@@ -428,6 +442,7 @@ export function acquireWorkspaceLock(
 		port: options.port,
 		...(options.host ? { host: options.host } : {}),
 		...(options.installOwner ? { installOwner: options.installOwner } : {}),
+		...(options.starting ? { starting: true } : {}),
 		startedAt: new Date().toISOString(),
 		...ownStart(),
 	};
@@ -469,25 +484,36 @@ export function acquireWorkspaceLock(
 		// Losing this race is a refusal, never an EEXIST stack trace out of boot.
 		if (tryCreateLock(lockPath, owner)) return take();
 		const now = readWorkspaceLockState(workspaceDir);
+		if (now.kind === "held") throw ownerBusy(lockPath, now.owner);
 		throw new WorkspaceLockedError(
 			lockPath,
-			now.kind === "held"
-				? ownerBusy(lockPath, now.owner).message
-				: `Another process took the workspace lock at ${lockPath} while this one was starting. Retry in a few seconds.`,
+			`Another process took the workspace lock at ${lockPath} while this one was starting. Retry in a few seconds.`,
 		);
 	}
 	if (!reclaim(workspaceDir, lockPath, owner)) {
 		const now = readWorkspaceLockState(workspaceDir);
+		if (now.kind === "held") throw ownerBusy(lockPath, now.owner);
 		throw new WorkspaceLockedError(
 			lockPath,
-			now.kind === "held"
-				? ownerBusy(lockPath, now.owner).message
-				: lastStealRefusal === "orphaned"
-					? `A previous reclaim of the workspace lock was interrupted and left ${lockPath}${STEAL_SUFFIX} behind. No process holds it. Remove that file, then start again.`
-					: `Another process is reclaiming the workspace lock at ${lockPath}. Retry in a few seconds. If this persists with no PrismaLens running, remove ${lockPath}${STEAL_SUFFIX}.`,
+			lastStealRefusal === "orphaned"
+				? `A previous reclaim of the workspace lock was interrupted and left ${lockPath}${STEAL_SUFFIX} behind. No process holds it. Remove that file, then start again.`
+				: `Another process is reclaiming the workspace lock at ${lockPath}. Retry in a few seconds. If this persists with no PrismaLens running, remove ${lockPath}${STEAL_SUFFIX}.`,
 		);
 	}
 	return take();
+}
+
+/** This process now serves the home: a launcher that waited for it is told so, and gives up. */
+export function markWorkspaceStarted(): void {
+	if (!heldLockPath) return;
+	const owner = JSON.parse(
+		readFileSync(heldLockPath, "utf8"),
+	) as WorkspaceLockOwner;
+	const tmp = `${heldLockPath}.${process.pid}.tmp`;
+	writeFileSync(tmp, JSON.stringify({ ...owner, starting: undefined }), {
+		mode: 0o600,
+	});
+	renameSync(tmp, heldLockPath);
 }
 
 /**

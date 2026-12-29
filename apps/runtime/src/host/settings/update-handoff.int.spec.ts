@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { commitUpdate, pendingUpdate, readOutcome, readTrial, takeSnapshot } from "../../cli/upgrade-trial.js";
 import { openHome, readHomeMarker, serviceUnitPath, WORKSPACE_LOCK_FILE } from "../config/index.js";
 import { completePendingRestore } from "../../store/migrator/index.js";
 import { tmpdir } from "node:os";
@@ -18,6 +19,17 @@ import {
 } from "./update-handoff.js";
 
 vi.setConfig({ testTimeout: 6_000 }); // slowest test 1698 ms; 3x, rounded up to the second, at least 5 s (#1154)
+
+/** A file whose folder this process may not look into. */
+const unreadable = vi.hoisted(() => ({ path: "" }));
+vi.mock("node:fs", async (original) => {
+	const fs = await original<typeof import("node:fs")>();
+	const statSync = ((path: string, options?: object) => {
+		if (path === unreadable.path) throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+		return fs.statSync(path, options);
+	}) as typeof fs.statSync;
+	return { ...fs, statSync, default: { ...fs, statSync } };
+});
 
 let root: string;
 let cfg: HandoffConfig;
@@ -110,7 +122,7 @@ describe("runHandoff", () => {
 		expect(launched).toEqual([]);
 		expect(ran).toEqual([]);
 		expect(readFileSync(join(cfg.binDir, "pl"), "utf8")).toBe(wrapper);
-		expect(readHandoffResult(cfg.workspaceDir)).toEqual(result);
+		expect(readHandoffResult(cfg.workspaceDir)).toEqual({ ...result, startedAt: cfg.startedAt });
 	});
 
 	it("a machine that sleeps while the old version stops doesn't use up its minute", async () => {
@@ -140,6 +152,28 @@ describe("runHandoff", () => {
 		const result = await runHandoff({ ...cfg, deadlineMs: 120_000 }, { ...d, now: () => d.now() + slept });
 		expect(result.result).toBe("done");
 		expect(launched).toEqual([join(cfg.runtimeRoot, "0.6.0")]);
+	});
+
+	it("a new version that becomes ready during the last wait is done", async () => {
+		// Asked once a second for 5 s, then once more.
+		const { d } = deps((n) => (n < 5 ? null : "0.6.0"));
+		expect((await runHandoff(cfg, d)).result).toBe("done");
+		expect(readHandoffResult(cfg.workspaceDir)?.result).toBe("done");
+	});
+
+	it("a log it may not read costs the reason its last line, not the handoff", async () => {
+		unreadable.path = cfg.logPath;
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			const { d, launched } = deps(() => null, true);
+			const result = await runHandoff(cfg, d);
+			expect(result.reason).toBe(`0.6.0 exited before it was ready (full log: ${cfg.logPath})`);
+			expect(launched).toEqual([join(cfg.runtimeRoot, "0.6.0"), join(cfg.runtimeRoot, "0.5.1")]);
+			expect(warn.mock.calls).toEqual([[`Could not read ${cfg.logPath}: EACCES: permission denied`]]);
+		} finally {
+			warn.mockRestore();
+			unreadable.path = "";
+		}
 	});
 
 	it("another home's server on the port, on the new version, doesn't count as the new version", async () => {
@@ -172,6 +206,149 @@ describe("runHandoff", () => {
 		expect(readFileSync(join(cfg.binDir, "pl"), "utf8")).toContain(join(cfg.runtimeRoot, "0.5.1", "bin"));
 		expect(readFileSync(join(root, "data", "receipt"), "utf8")).toContain("version=0.5.1");
 		expect(launched).toEqual([join(cfg.runtimeRoot, "0.6.0"), join(cfg.runtimeRoot, "0.5.1")]);
+	});
+
+	const PORT_TAKEN = "Port 3999 on 127.0.0.1 is already in use.";
+	it.each([
+		["runs but doesn't answer", "terminal", false, ["0.6.0"], "0.6.0 didn't answer on http://127.0.0.1:3999/api/instance within 5s", "pl up"],
+		["found its port taken", "terminal", true, ["0.6.0", "0.6.0"], "0.6.0 exited before it was ready", "pl up"],
+		["found its port taken as a service", "systemd", false, [], "0.6.0 didn't answer on http://127.0.0.1:3999/api/instance within 5s", "pl service restart"],
+	] as const)("keeps a new version that committed and then %s, and says so with the reason", async (_how, mode, exits, versions, what, next) => {
+		const log = mode === "terminal" ? cfg.logPath : join(cfg.workspaceDir, "logs", "service.log");
+		mkdirSync(dirname(log), { recursive: true });
+		writeFileSync(log, "ERROR: an earlier version's trouble\n");
+		writeFileSync(join(cfg.workspaceDir, "data", "backups", "prismalens.a-b.2000.db"), "before 0.6.0");
+		writeFileSync(join(cfg.workspaceDir, "state", "update", "handoff.json"), JSON.stringify(cfg));
+		writeFileSync(join(cfg.workspaceDir, "state", "update", "result.json"), "{}\n");
+		const { d, launched, ran } = deps(() => null, exits);
+		let started = false;
+		const result = await runHandoff(
+			{ ...cfg, mode },
+			{
+				...d,
+				health: async () => {
+					if (!started) {
+						started = true;
+						commitUpdate(cfg.workspaceDir, "0.6.0");
+						writeFileSync(log, `ERROR: ${PORT_TAKEN} {"context":"Bootstrap"}\n`, { flag: "a" });
+					}
+					return null;
+				},
+			},
+		);
+		const why = `${what}: ${PORT_TAKEN} (full log: ${log})`;
+		expect(result).toMatchObject({
+			result: "failed",
+			reason: `0.6.0 is installed and your data is kept, but it isn't answering: ${why}. Once that is fixed, run: ${next}`,
+		});
+		expect(readHandoffResult(cfg.workspaceDir)?.reason).toBe(result.reason);
+		// What `pl service status` reads.
+		expect(readOutcome(cfg.workspaceDir)).toMatchObject({ from: "0.5.1", to: "0.6.0", result: "committed", startedAt: "1000", reason: why });
+		expect(ran).toEqual([]);
+		expect(readFileSync(join(cfg.workspaceDir, "data", "prismalens.db"), "utf8")).toBe("migrated by 0.6.0");
+		expect(readFileSync(join(cfg.binDir, "pl"), "utf8")).toContain(join(cfg.runtimeRoot, "0.6.0", "bin"));
+		expect(launched).toEqual(versions.map((v) => join(cfg.runtimeRoot, v)));
+	});
+
+	it("quotes an error the new service wrote before the old version was seen to be gone", async () => {
+		const log = join(cfg.workspaceDir, "logs", "service.log");
+		mkdirSync(dirname(log), { recursive: true });
+		writeFileSync(log, "ERROR: an earlier version's trouble\n");
+		const { d } = deps(() => null);
+		let wrote = false;
+		const result = await runHandoff(
+			{ ...cfg, mode: "systemd" },
+			{
+				...d,
+				sleep: async (ms) => {
+					await d.sleep(ms);
+					if (wrote || d.alive(cfg.pid)) return;
+					wrote = true;
+					writeFileSync(log, `ERROR: ${PORT_TAKEN}\n`, { flag: "a" });
+				},
+			},
+		);
+		expect(result.reason).toContain(`within 5s: ${PORT_TAKEN} (full log: ${log})`);
+	});
+
+	it.each([
+		["answers late", "0.6.0", { result: "done" }],
+		["never answers", null, { result: "failed", reason: "0.6.0 didn't answer on http://127.0.0.1:3999/api/instance within 5s; an update to 0.7.0 has taken over since" }],
+	])("leaves a later Install and restart unjudged and running when its own version %s", async (_how, version, expected) => {
+		const update = join(cfg.workspaceDir, "state", "update");
+		writeFileSync(join(update, "handoff.json"), JSON.stringify({ ...cfg, from: "0.6.0", to: "0.7.0", startedAt: 2_000 }));
+		writeFileSync(join(update, "result.json"), "{}\n");
+		const { d, launched, ran } = deps(() => version);
+		expect(await runHandoff({ ...cfg, mode: "systemd" }, d)).toMatchObject(expected);
+		expect([launched, ran]).toEqual([[], []]);
+		expect(readHandoffResult(cfg.workspaceDir)).toBeNull();
+		expect(pendingUpdate(cfg.workspaceDir, "0.7.0")).toEqual({ from: "0.6.0", to: "0.7.0", startedAt: "2000" });
+	});
+
+	it("leaves a later update alone when its own version never answers", async () => {
+		const { d, launched, ran } = deps(() => null);
+		const trial = { from: "0.6.0", to: "0.7.0", channel: "installer", startedAt: new Date(2_000).toISOString() };
+		takeSnapshot(cfg.workspaceDir, trial);
+		const result = await runHandoff({ ...cfg, mode: "systemd" }, d);
+		expect(result).toMatchObject({
+			result: "failed",
+			reason: "0.6.0 didn't answer on http://127.0.0.1:3999/api/instance within 5s; an update to 0.7.0 has taken over since",
+		});
+		expect([launched, ran]).toEqual([[], []]);
+		expect(readTrial(cfg.workspaceDir)).toEqual(trial);
+		expect(readFileSync(join(cfg.workspaceDir, "data", "prismalens.db"), "utf8")).toBe("migrated by 0.6.0");
+		expect(readFileSync(join(cfg.binDir, "pl"), "utf8")).toContain(join(cfg.runtimeRoot, "0.6.0", "bin"));
+	});
+
+	it.each([
+		["starts its service again", "systemd", ["stop", "reset-failed", "start"]],
+		["launches nothing", "terminal", []],
+	] as const)("leaves a later update that committed while the service was being stopped, and %s", async (_how, mode, actions) => {
+		writeFileSync(join(cfg.workspaceDir, "data", "backups", "prismalens.a-b.2000.db"), "before 0.7.0");
+		const { d, launched, ran } = deps(() => null);
+		const takeOver = () => {
+			takeSnapshot(cfg.workspaceDir, { from: "0.6.0", to: "0.7.0", channel: "installer", startedAt: new Date(2_000).toISOString() });
+			commitUpdate(cfg.workspaceDir, "0.7.0");
+			writeFileSync(join(cfg.workspaceDir, "data", "prismalens.db"), "written by 0.7.0");
+		};
+		const result = await runHandoff(
+			{ ...cfg, mode },
+			{
+				...d,
+				run: (argv) => {
+					if (argv.includes("stop")) takeOver();
+					return d.run(argv);
+				},
+				launch: (dir) => {
+					launched.push(dir);
+					const child = stoppable();
+					return {
+						...child,
+						kill: () => {
+							takeOver();
+							child.kill();
+						},
+					};
+				},
+			},
+		);
+		expect(result).toMatchObject({
+			result: "failed",
+			reason: "0.6.0 didn't answer on http://127.0.0.1:3999/api/instance within 5s; an update to 0.7.0 has taken over since",
+		});
+		expect(ran.map((argv) => argv[2])).toEqual(actions);
+		expect(launched).toEqual(mode === "terminal" ? [join(cfg.runtimeRoot, "0.6.0")] : []);
+		expect(readFileSync(join(cfg.workspaceDir, "data", "prismalens.db"), "utf8")).toBe("written by 0.7.0");
+		expect(readFileSync(join(cfg.binDir, "pl"), "utf8")).toContain(join(cfg.runtimeRoot, "0.6.0", "bin"));
+		expect(readOutcome(cfg.workspaceDir)).toMatchObject({ to: "0.7.0", result: "committed" });
+		expect(existsSync(join(cfg.workspaceDir, WORKSPACE_LOCK_FILE))).toBe(false);
+	});
+
+	it("never quotes an error the log already held", async () => {
+		writeFileSync(cfg.logPath, "ERROR: an earlier version's trouble\n");
+		const { d } = deps(() => null, true);
+		const result = await runHandoff(cfg, d);
+		expect(result.reason).toBe(`0.6.0 exited before it was ready (full log: ${cfg.logPath})`);
 	});
 
 	it("a throwing launch of the new version fails the handoff without polling health, then restarts the previous version", async () => {
