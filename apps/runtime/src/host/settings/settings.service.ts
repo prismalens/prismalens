@@ -133,6 +133,8 @@ export class SettingsService {
 			await tx.prOwnWrite.deleteMany({});
 			await tx.thread.deleteMany({});
 			await tx.attachment.deleteMany({});
+			// No relation reaches it: it names threads and who asked.
+			await tx.threadBatch.deleteMany({});
 		});
 		removeAllAttachmentFiles();
 
@@ -154,6 +156,7 @@ export class SettingsService {
 			await tx.prOwnWrite.deleteMany({});
 			await tx.thread.deleteMany({});
 			await tx.attachment.deleteMany({});
+			await tx.threadBatch.deleteMany({});
 			// Integrations
 			await tx.connection.deleteMany({});
 			// Registered integrations hold encrypted OAuth client secrets.
