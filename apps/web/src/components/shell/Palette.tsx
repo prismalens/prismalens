@@ -139,6 +139,7 @@ export function Palette({
 	// Taking clears them, so it waits for a drawn palette: React may throw a first render away.
 	const take = useRef(takeTyped);
 	const field = useRef<HTMLInputElement>(null);
+	const byMouse = useRef(false);
 	useLayoutEffect(() => {
 		const typed = take.current?.();
 		if (typed) setQuery((q) => q + typed);
@@ -438,9 +439,12 @@ export function Palette({
 				data-scroll-x
 				data-testid="palette-tabs"
 				// The list reads its keys on the field, and a pressed tab takes focus. Not on click: the
-				// results resize first, so it lands beside the tab. On a phone focus opens the keyboard.
+				// results resize first, so it lands beside the tab. By touch, focus opens the keyboard.
+				onPointerDown={(e) => {
+					byMouse.current = e.pointerType === "mouse";
+				}}
 				onMouseDown={(e) => {
-					if (phone) return;
+					if (!byMouse.current) return;
 					e.preventDefault();
 					field.current?.focus();
 				}}

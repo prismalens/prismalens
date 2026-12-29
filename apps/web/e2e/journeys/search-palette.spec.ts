@@ -41,28 +41,46 @@ test.describe("Thread navigation", () => {
 	});
 });
 
-test("Search keeps its keys after a click on a result type: Down moves, typing filters, Enter runs", async ({
-	page,
-}) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
-	await visit(page, "/new");
-	await page.keyboard.press("Control+k");
-	const field = page.getByTestId("thread-search-input");
-	await expect(field).toBeFocused();
-	const actions = page.getByTestId("palette-tab-actions");
-	await actions.click();
-	await expect(actions).toHaveAttribute("aria-selected", "true");
-	await expect(field).toBeFocused();
-	const rows = page.getByTestId("thread-search").getByRole("option");
-	const lit = page.locator("[cmdk-item][data-highlighted]");
-	const second = await rows.nth(1).innerText();
-	await page.keyboard.press("ArrowDown");
-	await expect(lit).toHaveText(second, { useInnerText: true });
-	await page.keyboard.type("keyboard sheet");
-	await expect(lit).toContainText("Keyboard sheet");
-	await page.keyboard.press("Enter");
-	await expect(page.getByTestId("thread-search")).toHaveCount(0);
-	await expect(
-		page.getByRole("dialog").filter({ hasText: "Keyboard" }),
-	).toBeVisible();
+for (const width of [1280, 390])
+	test(`Search keeps its keys after a click on a result type at ${width}px: Down moves, typing filters, Enter runs`, async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width, height: 800 });
+		await visit(page, "/new");
+		await page.keyboard.press("Control+k");
+		const field = page.getByTestId("thread-search-input");
+		await expect(field).toBeFocused();
+		const actions = page.getByTestId("palette-tab-actions");
+		await actions.click();
+		await expect(actions).toHaveAttribute("aria-selected", "true");
+		await expect(field).toBeFocused();
+		const rows = page.getByTestId("thread-search").getByRole("option");
+		const lit = page.locator("[cmdk-item][data-highlighted]");
+		const second = await rows.nth(1).innerText();
+		await page.keyboard.press("ArrowDown");
+		await expect(lit).toHaveText(second, { useInnerText: true });
+		await page.keyboard.type("keyboard sheet");
+		await expect(lit).toContainText("Keyboard sheet");
+		await page.keyboard.press("Enter");
+		await expect(page.getByTestId("thread-search")).toHaveCount(0);
+		await expect(
+			page.getByRole("dialog").filter({ hasText: "Keyboard" }),
+		).toBeVisible();
+	});
+
+test.describe("by touch", () => {
+	test.use({ hasTouch: true });
+	for (const width of [1280, 390])
+		test(`a tap on a result type at ${width}px doesn't focus Search's field, which would open the on-screen keyboard`, async ({
+			page,
+		}) => {
+			await page.setViewportSize({ width, height: 800 });
+			await visit(page, "/new");
+			await page.keyboard.press("Control+k");
+			await expect(page.getByTestId("thread-search-input")).toBeFocused();
+			const threads = page.getByTestId("palette-tab-threads");
+			await threads.tap();
+			await expect(threads).toHaveAttribute("aria-selected", "true");
+			await expect(threads).toBeFocused();
+		});
 });
