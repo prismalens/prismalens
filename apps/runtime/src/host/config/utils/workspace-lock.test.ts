@@ -3,9 +3,11 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import {
+	closeSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	openSync,
 	readFileSync,
 	unlinkSync,
 	utimesSync,
@@ -23,6 +25,7 @@ vi.mock("./process-start.js", async (importOriginal) => {
 import {
 	acquireWorkspaceLock,
 	MALFORMED_GRACE_MS,
+	markWorkspaceStarted,
 	readWorkspaceLock,
 	readWorkspaceLockState,
 	WORKSPACE_LOCK_FILE,
@@ -92,6 +95,25 @@ describe("workspace lock (#605 edge 5)", () => {
 		expect(readWorkspaceLock(dir)).toMatchObject({ port: 3001 });
 		expect(readWorkspaceLock(dir)?.host).toBeUndefined();
 		unlinkSync(lockIn(dir));
+	});
+
+	it("stops saying it is starting while another program has the lock file open", () => {
+		const dir = workspace();
+		const release = acquireWorkspaceLock(dir, { port: 3162, starting: true });
+		const starting = JSON.parse(readFileSync(lockIn(dir), "utf8"));
+		expect(starting.starting).toBe(true);
+		const open = openSync(lockIn(dir), "r");
+		try {
+			markWorkspaceStarted();
+			// The file already open is the lock itself: replacing it is what Windows refuses.
+			const { starting: _, ...serving } = starting;
+			expect(JSON.parse(readFileSync(open, "utf8"))).toEqual(serving);
+			expect(readWorkspaceLock(dir)).toEqual(serving);
+		} finally {
+			closeSync(open);
+			release();
+		}
+		expect(existsSync(lockIn(dir))).toBe(false);
 	});
 
 	it("refuses a workspace held by another live process", () => {

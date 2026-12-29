@@ -22,12 +22,10 @@ function stop() {
 	while (!fs.existsSync(RELEASE)) Atomics.wait(cell, 0, 0, 50);
 }
 
-const { renameSync, linkSync } = fs;
+const { renameSync, linkSync, openSync } = fs;
 fs.renameSync = (from, to) => {
 	const commit = basename(String(to)) === "outcome.json";
 	if (commit && COMMIT_AT === "before") stop();
-	if (STARTED_FAILS && basename(String(to)) === "prismalens.lock")
-		throw new Error("made to fail at the lock");
 	renameSync(from, to);
 	if (commit && COMMIT_AT === "after") stop();
 };
@@ -35,5 +33,14 @@ fs.linkSync = (from, to) => {
 	if (basename(String(to)) === "prismalens.lock")
 		fs.appendFileSync(LOCK_TRIES, ".");
 	linkSync(from, to);
+};
+fs.openSync = (path, flags, mode) => {
+	if (
+		STARTED_FAILS &&
+		flags === "r+" &&
+		basename(String(path)) === "prismalens.lock"
+	)
+		throw new Error("made to fail at the lock");
+	return openSync(path, flags, mode);
 };
 syncBuiltinESMExports();
