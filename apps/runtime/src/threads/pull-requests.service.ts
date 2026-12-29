@@ -45,6 +45,7 @@ import { GitFailure } from "../agents/harness/git-failure.js";
 import * as clock from "../host/clock.js";
 import { once } from "../host/lifetime.js";
 import { Logger } from "../host/logger/index.js";
+import { oneAtATimePerKey } from "../host/turns.js";
 import { originOf } from "../integrations/api/git-access.js";
 import type {
 	GitCredentialService,
@@ -129,26 +130,6 @@ const KEPT_REASONS: ReadonlySet<string> = new Set([
 const keepable = (log: { lines: string[]; unavailable: string | null }) =>
 	log.lines.length > 0 ||
 	(log.unavailable !== null && KEPT_REASONS.has(log.unavailable));
-
-/** Calls with one key run one after another, in arrival order; other keys don't wait. */
-export function keyedQueue(): <T>(
-	key: string,
-	run: () => Promise<T>,
-) => Promise<T> {
-	const tails = new Map<string, Promise<unknown>>();
-	return <T>(key: string, run: () => Promise<T>): Promise<T> => {
-		const result = (tails.get(key) ?? Promise.resolve()).then(run);
-		const tail = result.then(
-			() => undefined,
-			() => undefined,
-		);
-		tails.set(key, tail);
-		void tail.then(() => {
-			if (tails.get(key) === tail) tails.delete(key);
-		});
-		return result;
-	};
-}
 
 const parseDetail = (raw: string | null | undefined): PrDetail =>
 	PrDetailSchema.safeParse(safeParseJsonObject(raw ?? null)).data ?? {};
@@ -316,7 +297,7 @@ export class PullRequestsService {
 	/** When each thread's branch was last looked up on the host. */
 	private readonly branchLookedUp = new Map<string, number>();
 	/** Every write of a row's `detail` re-reads it inside this, so none drops another's field (#1176 D9). */
-	private readonly rowQueue = keyedQueue();
+	private readonly rowQueue = oneAtATimePerKey();
 	/**
 	 * When a row's host last failed. A failed read rests as long as a good one: open pages list
 	 * again on every row write, so asking and writing each time would loop.
@@ -1335,7 +1316,7 @@ export class PullRequestsService {
 		};
 	}
 
-	private readonly finishQueue = keyedQueue();
+	private readonly finishQueue = oneAtATimePerKey();
 
 	async finish(
 		input: PrFinishInput,

@@ -18,6 +18,7 @@ import {
 import * as clock from "../../host/clock.js";
 import { type ComponentId, isNewer } from "../../host/config/index.js";
 import type { SettingsService } from "../../host/settings/settings.service.js";
+import { oneAtATime } from "../../host/turns.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { AgentInstallError } from "./agent-artifact.js";
 import type { AgentChannels } from "./agent-channels.js";
@@ -63,7 +64,7 @@ export class ManagedAgentsService {
 	/** Skip records not yet saved; read with the stored ones and saved again on the next write. */
 	private readonly unsaved = new Set<string>();
 	/** One write at a time to the shared skip and retry settings, whichever agent writes. */
-	private ledger: Promise<unknown> = Promise.resolve();
+	private readonly locked = oneAtATime();
 	constructor(
 		private readonly channels: AgentChannels,
 		private readonly installs: AgentInstallService,
@@ -431,11 +432,6 @@ export class ManagedAgentsService {
 			await this.saveJson(TRIED_KEY, [...done]);
 			for (const key of pending) this.unsaved.delete(key);
 		});
-	}
-	private locked<T>(work: () => Promise<T>): Promise<T> {
-		const next = this.ledger.then(work, work);
-		this.ledger = next.catch(() => {});
-		return next;
 	}
 	/** Kept in settings, so a version the person rolled back stays skipped after a restart. */
 	private async triedVersions(): Promise<Set<string>> {

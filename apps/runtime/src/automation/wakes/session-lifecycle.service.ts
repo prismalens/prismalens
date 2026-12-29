@@ -28,6 +28,7 @@ import type { HarnessService } from "../../agents/harness/harness.service.js";
 import * as clock from "../../host/clock.js";
 import { once } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
+import { oneAtATimePerKey } from "../../host/turns.js";
 import type { Prisma } from "../../store/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
@@ -710,23 +711,11 @@ export class SessionLifecycleService {
 		);
 	}
 
-	private readonly locks = new Map<string, Promise<void>>();
-
 	/**
 	 * One admission at a time per thread, so two never pass the ceiling together; the PR
 	 * bundler and rebuild hold it too (#1179 D23). Not re-entrant: never call it from `fn`.
 	 */
-	async withThreadLock(id: string, fn: () => Promise<void>): Promise<void> {
-		const prior = this.locks.get(id) ?? Promise.resolve();
-		const next = prior.then(fn, fn);
-		const settled = next.catch(() => undefined);
-		this.locks.set(id, settled);
-		try {
-			await next;
-		} finally {
-			if (this.locks.get(id) === settled) this.locks.delete(id);
-		}
-	}
+	readonly withThreadLock = oneAtATimePerKey();
 
 	private async fireLimit(
 		due: Wake,

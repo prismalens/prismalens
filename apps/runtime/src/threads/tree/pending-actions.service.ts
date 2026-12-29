@@ -11,6 +11,7 @@ import {
 } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
+import { oneAtATime, oneAtATimePerKey } from "../../host/turns.js";
 import {
 	type Failure,
 	fail,
@@ -122,9 +123,9 @@ export class PendingActionsService {
 	private readonly executors = new Map<string, ActExecutor>();
 	private readonly listening = new Map<string, () => void>();
 	/** One check-then-run at a time per lane (`laneOf`), so concurrent calls cannot both pass a cap. */
-	private readonly lanes = new Map<string, Promise<unknown>>();
+	private readonly serial = oneAtATimePerKey();
 	private readonly reopenTries = new Map<string, number>();
-	private delivering: Promise<void> = Promise.resolve();
+	private readonly delivering = oneAtATime();
 	private readonly putOff = new PutOff();
 	/** Outcomes whose caller would not reopen; they go out when it next runs. */
 	private readonly gaveUp = new Set<string>();
@@ -287,18 +288,6 @@ export class PendingActionsService {
 		});
 		this.listen(askId);
 		return this.answerFor({ ...row, askId });
-	}
-
-	/** Runs `work` after every earlier one queued for `key`. */
-	private serial<T>(key: string, work: () => Promise<T>): Promise<T> {
-		const before = this.lanes.get(key) ?? Promise.resolve();
-		const next = before.then(work, work);
-		const tail = next.catch(() => {});
-		this.lanes.set(key, tail);
-		void tail.then(() => {
-			if (this.lanes.get(key) === tail) this.lanes.delete(key);
-		});
-		return next;
 	}
 
 	/** Writes the call's row; a racing retry with the same key gets the first row's answer. */
@@ -614,12 +603,7 @@ export class PendingActionsService {
 	 * approval and boot all deliver; passes run one after another, so no row is sent twice.
 	 */
 	deliverOutcomes(): Promise<void> {
-		const pass = this.delivering.then(
-			() => this.deliverOnce(),
-			() => this.deliverOnce(),
-		);
-		this.delivering = pass.catch(() => {});
-		return pass;
+		return this.delivering(() => this.deliverOnce());
 	}
 
 	private async deliverOnce(): Promise<void> {
