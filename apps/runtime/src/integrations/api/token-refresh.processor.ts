@@ -62,6 +62,7 @@ export class TokenRefreshProcessor {
 
 	onModuleInit(): void {
 		void this.scope.start(this.lifetime);
+		this.logger.debug("Token refresh sweep registered (every 15 min)");
 	}
 
 	/** A provider can refuse a refresh token once it has replaced it, so the refresh under way is stored first. */
