@@ -29,6 +29,7 @@ import type { RuntimeLifecycleService } from "../../bootstrap/lifecycle/runtime-
 import * as clock from "../../host/clock.js";
 import { atStop, every, inOrder, once } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
+import { oneAtATime } from "../../host/turns.js";
 import { shownFullName } from "../../projects/repositories/serialize-repository.js";
 import type { Prisma } from "../../store/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
@@ -143,7 +144,7 @@ const UNREAD_WINDOW = 30;
 export class SchedulesService {
 	private readonly logger = new Logger(SchedulesService.name);
 	/** One evaluation at a time; the interval, writes and Run now all queue here (adversary OBJ-006). */
-	private chain: Promise<unknown> = Promise.resolve();
+	private readonly serial = oneAtATime();
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -156,7 +157,7 @@ export class SchedulesService {
 
 	/** A stop also waits for what is queued: evaluations, writes, Run now. */
 	readonly lifetime = inOrder(
-		atStop(() => this.chain),
+		atStop(() => this.serial.idle()),
 		once(() => void this.kick()),
 		every(
 			LOOP_MS,
@@ -167,17 +168,10 @@ export class SchedulesService {
 
 	/** Queue one evaluation; resolves when it ran. */
 	kick(now?: Date): Promise<void> {
-		const run = this.chain.then(() => this.evaluate(now ?? clock.date()));
-		this.chain = run.catch((error) =>
-			this.logger.error("Schedule evaluation failed", error as Error),
+		return this.serial(() => this.evaluate(now ?? clock.date())).catch(
+			(error) =>
+				this.logger.error("Schedule evaluation failed", error as Error),
 		);
-		return this.chain.then(() => undefined);
-	}
-
-	private serial<T>(work: () => Promise<T>): Promise<T> {
-		const run = this.chain.then(work);
-		this.chain = run.catch(() => undefined);
-		return run;
 	}
 
 	async evaluate(now: Date): Promise<void> {

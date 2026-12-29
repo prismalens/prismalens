@@ -25,6 +25,7 @@ import {
 import { shownRepoUrl } from "../agents/harness/git-credential.js";
 import { settingsFor } from "../agents/harness/run-worktree.js";
 import * as clock from "../host/clock.js";
+import { oneAtATimePerKey } from "../host/turns.js";
 import type { PrismaService } from "../store/prisma/prisma.service.js";
 import { sameCheckout } from "./dispatch/checkout-lease.js";
 import { checkRef, fetchHead, hasCommit, pushUrls } from "./fix-git.js";
@@ -41,10 +42,7 @@ import {
 	safeRepo,
 } from "./fix-seed.js";
 import { destinationOf, parsePrUrl, remoteOf } from "./pr-url.js";
-import {
-	keyedQueue,
-	type PullRequestsService,
-} from "./pull-requests.service.js";
+import type { PullRequestsService } from "./pull-requests.service.js";
 import { readThreadContextSettings } from "./thread-context-settings.js";
 import { isGrouped } from "./thread-roots.js";
 import type { ThreadsService, TreePlacement } from "./threads.service.js";
@@ -112,7 +110,7 @@ function nodeState(status: string): ThreadLink["state"] {
 }
 
 export class FixThreadsService {
-	private readonly queue = keyedQueue();
+	private readonly queue = oneAtATimePerKey();
 
 	constructor(
 		private readonly prisma: PrismaService,

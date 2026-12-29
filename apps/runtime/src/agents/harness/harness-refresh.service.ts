@@ -10,6 +10,7 @@ import * as clock from "../../host/clock.js";
  * launched (R1); the others keep their last check and its date.
  */
 import { atStop, between, every, inOrder } from "../../host/lifetime.js";
+import { oneAtATime } from "../../host/turns.js";
 import { checkIsolationOf } from "../engine/index.js";
 import { readsInBackground } from "../usage/limit-reads.js";
 import type { UsageService } from "../usage/usage.service.js";
@@ -43,7 +44,7 @@ export class HarnessRefreshService {
 	private readonly quitting = new AbortController();
 	private running: Promise<void> | null = null;
 	/** A pass and Check all take turns, so no agent is checked twice at once. */
-	private turn: Promise<unknown> = Promise.resolve();
+	private readonly inTurn = oneAtATime();
 	private lastPassAt: number | null = null;
 
 	constructor(
@@ -70,7 +71,7 @@ export class HarnessRefreshService {
 	);
 
 	/** Closed after dispatch, whose stop ends the agent a check still runs. */
-	readonly checksEnd = atStop(() => this.turn);
+	readonly checksEnd = atStop(() => this.inTurn.idle());
 
 	async tick(): Promise<void> {
 		if (this.running) return;
@@ -107,12 +108,6 @@ export class HarnessRefreshService {
 	/** Check all: one at a time in the start order; an agent with no safe check is not started. */
 	checkAll(): Promise<HarnessProbeResult[]> {
 		return this.inTurn(async () => this.checkEach(await this.port.targets()));
-	}
-
-	private inTurn<T>(fn: () => Promise<T>): Promise<T> {
-		const run = this.turn.then(fn, fn);
-		this.turn = run.catch(() => undefined);
-		return run;
 	}
 
 	private async checkEach(ids: HarnessId[]): Promise<HarnessProbeResult[]> {

@@ -43,6 +43,7 @@ import {
 import { ensureAppDataDir, getAppDataDir } from "../../host/config/index.js";
 import { atStop, every, inOrder, once } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
+import { oneAtATime } from "../../host/turns.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { sameCheckout } from "../../threads/dispatch/checkout-lease.js";
 import { recordBranches } from "../../threads/dispatch/thread-worktrees.js";
@@ -108,7 +109,7 @@ export class RunWorkspacesService {
 	private retaining: Promise<number> | null = null;
 	private readonly quitting = new AbortController();
 	private pending: WorkspaceRemoval[] = [];
-	private writing: Promise<void> = Promise.resolve();
+	private readonly writing = oneAtATime();
 	private writeError: string | null = null;
 
 	constructor(private readonly prisma: PrismaService) {}
@@ -117,7 +118,7 @@ export class RunWorkspacesService {
 	readonly lifetime = inOrder(
 		atStop(async () => {
 			await this.retaining;
-			await this.writing;
+			await this.writing.idle();
 		}),
 		once(() => this.begin()),
 		every(
@@ -405,7 +406,7 @@ export class RunWorkspacesService {
 	}
 
 	async removals(): Promise<WorkspaceRemoval[]> {
-		await this.writing;
+		await this.writing.idle();
 		const row = await this.prisma.setting.findUnique({
 			where: { key: REMOVALS_KEY },
 		});
@@ -417,10 +418,10 @@ export class RunWorkspacesService {
 
 	/** Every removal stored; one whose write failed is tried again, and fails this if it must wait. */
 	private async settled(): Promise<void> {
-		await this.writing;
+		await this.writing.idle();
 		if (!this.pending.length) return;
 		this.record([]);
-		await this.writing;
+		await this.writing.idle();
 		if (this.pending.length)
 			throw new Error(
 				`Could not record workspace removals: ${this.writeError ?? "try again"}`,
@@ -430,55 +431,57 @@ export class RunWorkspacesService {
 	/** Newest first, the last {@link REMOVALS_KEPT}; writes are queued so none is lost. */
 	private record(removals: WorkspaceRemoval[]): void {
 		this.pending.push(...removals);
-		this.writing = this.writing
-			.then(async () => {
-				const batch = [...this.pending];
-				if (!batch.length) return;
-				// A folder PrismaLens removed itself is made again in silence, never reported as gone.
-				for (const r of batch) {
-					if (!r.removed || !r.runId || r.reason === "gone") continue;
-					if (r.branch !== undefined)
-						await recordBranches(this.prisma, r.runId, [
-							{ dir: r.dir, branch: r.branch },
-						]);
-					const row = await this.prisma.thread.findUnique({
-						where: { id: r.runId },
-						select: { keptWorktrees: true },
-					});
-					if (!row?.keptWorktrees) continue;
-					const left = readKept(row.keptWorktrees).filter(
-						(dir) => !sameCheckout(dir, r.dir),
-					);
-					await this.prisma.thread.updateMany({
-						where: { id: r.runId },
-						data: { keptWorktrees: JSON.stringify(left) },
-					});
-				}
-				const row = await this.prisma.setting.findUnique({
-					where: { key: REMOVALS_KEY },
-				});
-				const before = z
-					.array(WorkspaceRemovalSchema)
-					.safeParse(parseJson(row?.value ?? "[]"));
-				const value = JSON.stringify(
-					[...batch.toReversed(), ...(before.success ? before.data : [])].slice(
-						0,
-						REMOVALS_KEPT,
-					),
-				);
-				await this.prisma.setting.upsert({
-					where: { key: REMOVALS_KEY },
-					create: { key: REMOVALS_KEY, value, type: "json", category: "runs" },
-					update: { value },
-				});
-				this.pending.splice(0, batch.length);
-			})
-			.catch((e) => {
+		void this.writing(() =>
+			this.recordPending().catch((e) => {
 				this.writeError = (e as Error).message;
 				this.logger.warn(
 					`Could not record workspace removals: ${this.writeError}`,
 				);
+			}),
+		);
+	}
+
+	private async recordPending(): Promise<void> {
+		const batch = [...this.pending];
+		if (!batch.length) return;
+		// A folder PrismaLens removed itself is made again in silence, never reported as gone.
+		for (const r of batch) {
+			if (!r.removed || !r.runId || r.reason === "gone") continue;
+			if (r.branch !== undefined)
+				await recordBranches(this.prisma, r.runId, [
+					{ dir: r.dir, branch: r.branch },
+				]);
+			const row = await this.prisma.thread.findUnique({
+				where: { id: r.runId },
+				select: { keptWorktrees: true },
 			});
+			if (!row?.keptWorktrees) continue;
+			const left = readKept(row.keptWorktrees).filter(
+				(dir) => !sameCheckout(dir, r.dir),
+			);
+			await this.prisma.thread.updateMany({
+				where: { id: r.runId },
+				data: { keptWorktrees: JSON.stringify(left) },
+			});
+		}
+		const row = await this.prisma.setting.findUnique({
+			where: { key: REMOVALS_KEY },
+		});
+		const before = z
+			.array(WorkspaceRemovalSchema)
+			.safeParse(parseJson(row?.value ?? "[]"));
+		const value = JSON.stringify(
+			[...batch.toReversed(), ...(before.success ? before.data : [])].slice(
+				0,
+				REMOVALS_KEPT,
+			),
+		);
+		await this.prisma.setting.upsert({
+			where: { key: REMOVALS_KEY },
+			create: { key: REMOVALS_KEY, value, type: "json", category: "runs" },
+			update: { value },
+		});
+		this.pending.splice(0, batch.length);
 	}
 
 	/** A finished run's workspaces still on disk, kept by its rule or by a guard, with the latest reason recorded. */

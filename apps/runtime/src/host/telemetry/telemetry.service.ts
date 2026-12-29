@@ -45,6 +45,7 @@ import {
 } from "../config/index.js";
 import { atStop, every, inOrder, once } from "../lifetime.js";
 import { Logger } from "../logger/index.js";
+import { oneAtATime } from "../turns.js";
 
 const SETTING_KEY = "TELEMETRY";
 /** PostHog project key: a public, ingest-only key meant to ship in clients. */
@@ -318,7 +319,7 @@ export class TelemetryService {
 	 * call order, so a marker write never restores a stale `choice` and nothing
 	 * is sent after an opt-out was saved (#1243).
 	 */
-	private queue: Promise<unknown> = Promise.resolve();
+	private readonly serial = oneAtATime();
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -330,7 +331,7 @@ export class TelemetryService {
 
 	/** A stop also waits for a queued send, which gives up after SEND_TIMEOUT_MS. */
 	readonly lifetime = inOrder(
-		atStop(() => this.queue),
+		atStop(() => this.serial.idle()),
 		once(() =>
 			this.ensureRow().catch((e: unknown) =>
 				this.logger.debug(`telemetry row skipped: ${String(e)}`),
@@ -382,12 +383,6 @@ export class TelemetryService {
 		} catch (e) {
 			this.logger.debug(`telemetry skipped: ${String(e)}`);
 		}
-	}
-
-	private serial<T>(task: () => Promise<T>): Promise<T> {
-		const run = this.queue.then(task, task);
-		this.queue = run.catch(() => undefined);
-		return run;
 	}
 
 	/**

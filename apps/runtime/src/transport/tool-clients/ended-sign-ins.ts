@@ -6,6 +6,7 @@ import { z } from "zod";
 import { now } from "../../host/clock.js";
 import { rename } from "../../host/config/held-files.js";
 import { homeTree } from "../../host/config/index.js";
+import { oneAtATime } from "../../host/turns.js";
 import { UNUSED_DAYS } from "./grant.js";
 
 const REASONS = ["disconnected", "unused", "token_reused", "reset"] as const;
@@ -30,7 +31,7 @@ const KEEP_MS = (UNUSED_DAYS + 1) * 86_400_000;
  */
 export class EndedSignIns {
 	/** One write at a time, or two that end together would lose one. */
-	private last: Promise<void> = Promise.resolve();
+	private readonly inTurn = oneAtATime();
 
 	constructor(private readonly path: () => string = homeTree.endedAppSignIns) {}
 
@@ -48,11 +49,9 @@ export class EndedSignIns {
 
 	/** On disk when this resolves. A file that can't be read is left as it is: the next start then ends every sign-in. */
 	add(signInId: string, reason: EndedReason): Promise<void> {
-		const added = this.last.then(async () =>
+		return this.inTurn(async () =>
 			this.write({ ...(await this.read()), [signInId]: { at: now(), reason } }),
 		);
-		this.last = added.catch(() => undefined);
-		return added;
 	}
 
 	async write(ended: Ended): Promise<void> {

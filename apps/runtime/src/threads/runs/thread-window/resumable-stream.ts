@@ -9,6 +9,7 @@ import {
 	rowKey,
 } from "@prismalens/wire";
 import * as clock from "../../../host/clock.js";
+import { oneAtATime } from "../../../host/turns.js";
 
 /** Live events held while the gap replays; past this the client reloads its window instead. */
 export const REPLAY_BUFFER_EVENTS = 1_000;
@@ -92,7 +93,7 @@ export class ResumableStream {
 		{ branchId: string; seq: number }
 	>();
 	private readonly committedSent = new BoundedKeys();
-	private chain: Promise<void> = Promise.resolve();
+	private readonly inTurn = oneAtATime();
 	private tick: ReturnType<typeof setInterval> | null = null;
 	private unsubscribe: (() => void)[] = [];
 
@@ -187,8 +188,7 @@ export class ResumableStream {
 
 	/** Read committed rows past what was sent; serialized, so frames leave in ordinal order. */
 	pull(): Promise<void> {
-		this.chain = this.chain.then(() => this.pullOnce()).catch(() => {});
-		return this.chain;
+		return this.inTurn(() => this.pullOnce()).catch(() => {});
 	}
 
 	private async pullOnce(): Promise<void> {

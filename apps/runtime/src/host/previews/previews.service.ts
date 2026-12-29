@@ -7,6 +7,7 @@ import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { liveChanges } from "../../transport/live/live-changes.js";
 import { once } from "../lifetime.js";
 import { Logger } from "../logger/index.js";
+import { oneAtATimePerKey } from "../turns.js";
 import { type PreviewState, previewKey, readPreview } from "./preview-state.js";
 
 const logger = new Logger({ context: "Previews" });
@@ -40,7 +41,8 @@ export class PreviewsService {
 	private readonly followers = new Map<string, PreviewFollower[]>();
 	/** Absent until known: a quit between "off" and `stop` may have left work behind. */
 	private readonly work = new Map<string, "running" | "stopped">();
-	private readonly lines = new Map<string, Promise<unknown>>();
+	/** Each switch's presses in order; one preview slow to start or stop never holds another. */
+	private readonly next = oneAtATimePerKey();
 	private wipes = 0;
 
 	constructor(private readonly prisma: PrismaService) {}
@@ -195,15 +197,5 @@ export class PreviewsService {
 		if (failed.length)
 			throw new AggregateError(failed, `preview ${id} did not stop`);
 		this.work.set(id, "stopped");
-	}
-
-	/** Each switch's presses in order; one preview slow to start or stop never holds another. */
-	private next<T>(id: string, work: () => Promise<T>): Promise<T> {
-		const done = (this.lines.get(id) ?? Promise.resolve()).then(work);
-		this.lines.set(
-			id,
-			done.catch(() => {}),
-		);
-		return done;
 	}
 }

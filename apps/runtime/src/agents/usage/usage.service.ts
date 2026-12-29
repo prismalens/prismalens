@@ -20,6 +20,7 @@ import {
 	type HarnessId,
 } from "@prismalens/wire/config/harness";
 import * as clock from "../../host/clock.js";
+import { oneAtATime } from "../../host/turns.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import type { HarnessService } from "../harness/harness.service.js";
 import {
@@ -53,7 +54,7 @@ export class UsageService {
 	/** One read per agent at a time; a second ask while one runs gets its answer. */
 	private readonly reading = new Map<HarnessId, Promise<AgentLimits>>();
 	/** AGENT_LIMIT_READS writes, one at a time. */
-	private writes: Promise<unknown> = Promise.resolve();
+	private readonly writes = oneAtATime();
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -320,11 +321,9 @@ export class UsageService {
 				? await source.read(id, inputs.runtime).catch(() => null)
 				: null;
 			const at = clock.date().toISOString();
-			const write = this.writes.then(() =>
+			await this.writes(() =>
 				recordLimitRead(this.prisma, id, inputs?.key ?? "", read, at),
 			);
-			this.writes = write.catch(() => {});
-			await write;
 		}
 		const all = await this.limits();
 		return (

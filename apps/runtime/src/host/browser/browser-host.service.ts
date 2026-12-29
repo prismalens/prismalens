@@ -29,6 +29,7 @@ import { homeTree } from "../config/index.js";
 import { between } from "../lifetime.js";
 import { Logger } from "../logger/index.js";
 import type { RunsInFlight } from "../runs-in-flight.js";
+import { oneAtATime, type Turns } from "../turns.js";
 import {
 	type Engine,
 	LAUNCH_MS,
@@ -89,7 +90,7 @@ interface Tab {
 	lastAction: string | null;
 	busy: boolean;
 	abort: AbortController;
-	queue: Promise<unknown>;
+	inTurn: Turns;
 	/** The page's captures and size changes, one at a time (`painting`). */
 	paint: Promise<unknown>;
 	/** Navigations under way: until one lands the page shown is the old one, or a blank one. */
@@ -171,7 +172,7 @@ const push = <T>(list: T[], item: T) => {
 export class BrowserHostService {
 	private engine: Engine | null = null;
 	private starting: Promise<Engine | null> | null = null;
-	private settingsQueue: Promise<unknown> = Promise.resolve();
+	private readonly settingsWrites = oneAtATime();
 	private clearing: Promise<{ desktop: boolean; web: boolean }> | null = null;
 	private engineName: string | null = null;
 	private missing = false;
@@ -215,9 +216,7 @@ export class BrowserHostService {
 
 	setSettings(change: BrowserSettingsChange): Promise<BrowserSettings> {
 		// One at a time: each change merges into what the one before it wrote.
-		const done = this.settingsQueue.then(() => this.writeSettings(change));
-		this.settingsQueue = done.catch(() => {});
-		return done;
+		return this.settingsWrites(() => this.writeSettings(change));
 	}
 
 	private async writeSettings(
@@ -561,7 +560,7 @@ export class BrowserHostService {
 			lastAction: null,
 			busy: false,
 			abort: new AbortController(),
-			queue: Promise.resolve(),
+			inTurn: oneAtATime(),
 			paint: Promise.resolve(),
 			loads: 0,
 			listeners: new Set(),
@@ -831,9 +830,7 @@ export class BrowserHostService {
 				throw e;
 			}
 		};
-		const next = tab.queue.then(run, run);
-		tab.queue = next.catch(() => {});
-		return next;
+		return tab.inTurn(run);
 	}
 
 	private stops(tab: Tab, signal: AbortSignal): AbortSignal {

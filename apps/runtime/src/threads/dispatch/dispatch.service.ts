@@ -158,6 +158,7 @@ export const QUESTION_TIMEOUT_SETTING = "agents.questionTimeoutMinutes";
 
 import * as clock from "../../host/clock.js";
 import { readPreview } from "../../host/previews/preview-state.js";
+import { oneAtATimePerKey } from "../../host/turns.js";
 import { lineView } from "../queue/line-view.js";
 import {
 	extrasOf,
@@ -1351,8 +1352,6 @@ export class DispatchService {
 	}
 
 	private readonly bootHooks: (() => Promise<void>)[] = [];
-	/** Per-thread admission (#1193 R8): a rewind, an admission and a re-arm never interleave. */
-	private readonly admissions = new Map<string, Promise<unknown>>();
 
 	/** Why the app that set off this thread's turn may not have it run now, by its sign-in and limits; null when it may. */
 	appRefusal: (
@@ -1390,18 +1389,11 @@ export class DispatchService {
 		this.bootHooks.push(hook);
 	}
 
-	/** One admission at a time per thread; in-process, as the event bus is (single process). */
-	withAdmission<T>(id: string, work: () => Promise<T>): Promise<T> {
-		const next = (this.admissions.get(id) ?? Promise.resolve())
-			.catch(() => {})
-			.then(work);
-		const tail = next.catch(() => {});
-		this.admissions.set(id, tail);
-		void tail.then(() => {
-			if (this.admissions.get(id) === tail) this.admissions.delete(id);
-		});
-		return next;
-	}
+	/**
+	 * One admission at a time per thread, so a rewind, an admission and a re-arm never interleave
+	 * (#1193 R8); in-process, as the event bus is (single process).
+	 */
+	readonly withAdmission = oneAtATimePerKey();
 
 	/** The end of dispatch and its runs, once a stop began it. */
 	private ending: Promise<void> | null = null;

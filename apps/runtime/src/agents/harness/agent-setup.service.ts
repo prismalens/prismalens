@@ -32,6 +32,7 @@ import {
 import { z } from "zod";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
+import { oneAtATime } from "../../host/turns.js";
 import type { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
 import type { Prisma } from "../../store/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
@@ -53,7 +54,6 @@ import {
 } from "../engine/index.js";
 import type { HarnessService } from "./harness.service.js";
 import type { HarnessModelsService } from "./harness-models.service.js";
-
 import { SHARED_SERVERS_KEY, StoredServersSchema } from "./shared-servers.js";
 
 export { SHARED_SERVERS_KEY };
@@ -129,13 +129,8 @@ export class AgentSetupService {
 		return this.prisma as unknown as Db;
 	}
 
-	private writes: Promise<unknown> = Promise.resolve();
 	/** One read-modify-write of the set's rows at a time, so no change undoes another. */
-	private serial<T>(fn: () => Promise<T>): Promise<T> {
-		const run = this.writes.then(fn, fn);
-		this.writes = run.catch(() => undefined);
-		return run;
-	}
+	private readonly serial = oneAtATime();
 
 	/** The encrypted servers row, whole; never returned by a route. */
 	async storedServers(db: Db = this.db): Promise<SharedMcpServerStored[]> {

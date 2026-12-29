@@ -148,6 +148,7 @@ const CHECKS_KEY = "HARNESS_CHECKS";
 const ENV_KEY = "HARNESS_ENV";
 const MAX_ENV_NAMES = 50;
 
+import { oneAtATime, oneAtATimePerKey } from "../../host/turns.js";
 import { HarnessSettingsError } from "./harness-settings-error.js";
 
 export { HarnessSettingsError };
@@ -706,8 +707,8 @@ type LaunchSettings = HarnessSettings & {
 export class HarnessService {
 	private readonly logger = new Logger(HarnessService.name);
 	/** A sweep must not join an unrestricted check, so both can be active at once. */
-	/** By login, the last model check queued: each restores the model it found, so two never overlap. */
-	private readonly modelChecks = new Map<string, Promise<unknown>>();
+	/** Model checks, by login: each restores the model it found, so two never overlap. */
+	private readonly afterModelChecks = oneAtATimePerKey();
 	private readonly inFlight = new Map<
 		string,
 		{
@@ -734,8 +735,8 @@ export class HarnessService {
 	/** Removed logins: a check already running for one never publishes. Ids are never reused. */
 	private readonly removed = new Set<string>();
 	/** HARNESS_CHECKS writes, one at a time; each writes the maps as they are then. */
-	private persisting: Promise<void> = Promise.resolve();
-	private settingsWrites: Promise<void> = Promise.resolve();
+	private readonly persisting = oneAtATime();
+	private readonly settingsWrites = oneAtATime();
 	private readonly sourceChoices = new Map<HarnessId, symbol>();
 
 	constructor(
@@ -886,7 +887,7 @@ export class HarnessService {
 
 	/** Writes the kept checks; queued, so the last write holds the current maps. */
 	private persistChecks(): Promise<void> {
-		this.persisting = this.persisting.then(async () => {
+		return this.persisting(async () => {
 			const value = JSON.stringify(this.models.snapshot());
 			await this.prisma.setting
 				.upsert({
@@ -900,7 +901,6 @@ export class HarnessService {
 					),
 				);
 		});
-		return this.persisting;
 	}
 
 	/** Auto prefers an agent whose provider login for its model is known; one it could not read waits behind. */
@@ -1358,16 +1358,6 @@ export class HarnessService {
 		return result;
 	}
 
-	private afterModelChecks<T>(login: string, run: () => Promise<T>) {
-		const next = (this.modelChecks.get(login) ?? Promise.resolve()).then(run);
-		const tail = next.catch(() => undefined);
-		this.modelChecks.set(login, tail);
-		void tail.then(() => {
-			if (this.modelChecks.get(login) === tail) this.modelChecks.delete(login);
-		});
-		return next;
-	}
-
 	/**
 	 * Home's ask for an agent never checked: the startup sweep's isolated check, never an
 	 * un-isolated launch; an off agent or one with no safe check is refused (#1239).
@@ -1740,14 +1730,7 @@ export class HarnessService {
 		patch: HarnessSettingsPatch,
 		opts: SettingsWriteOptions = { host: true },
 	): Promise<HarnessSettings> {
-		const write = this.settingsWrites.then(() =>
-			this.writeSettings(patch, opts),
-		);
-		this.settingsWrites = write.then(
-			() => undefined,
-			() => undefined,
-		);
-		return write;
+		return this.settingsWrites(() => this.writeSettings(patch, opts));
 	}
 
 	private async writeSettings(

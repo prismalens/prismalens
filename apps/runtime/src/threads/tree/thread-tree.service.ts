@@ -34,6 +34,7 @@ import type { InboxService } from "../../automation/wakes/inbox.service.js";
 import * as clock from "../../host/clock.js";
 import { atStop, every, inOrder, once } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
+import { oneAtATime } from "../../host/turns.js";
 import {
 	type Failure,
 	fail,
@@ -321,7 +322,7 @@ export class ThreadTreeService {
 	private readonly refused = new Map<string, number>();
 	/** Turns that ended without reading a message they had taken, per message. */
 	private readonly unread = new Map<string, number>();
-	private draining: Promise<void> = Promise.resolve();
+	private readonly draining = oneAtATime();
 	/** Set by the thread tools; until then only linked threads are readable. */
 	canRead: CanRead = (a, b) => this.linked(a, b);
 	/** Set by the thread tools: tells each thread about the ones it waits for. */
@@ -1249,12 +1250,7 @@ export class ThreadTreeService {
 
 	/** Tick and send both drain; passes run one after another, so no message is sent twice. */
 	drain(): Promise<void> {
-		const pass = this.draining.then(
-			() => this.drainOnce(),
-			() => this.drainOnce(),
-		);
-		this.draining = pass.catch(() => {});
-		return pass;
+		return this.draining(() => this.drainOnce());
 	}
 
 	/** Hands every queued message to its receiver: at a running one's next pause, reopening an idle one. */
