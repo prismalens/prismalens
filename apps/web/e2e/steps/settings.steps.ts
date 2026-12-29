@@ -237,7 +237,7 @@ async function show(page: Page, tile: string): Promise<boolean> {
 	await expect(tab).toHaveAttribute("aria-selected", "true");
 	return true;
 }
-/** A model's row on one tile: cmdk keys it by its provider heading, a NUL, then `<agent>::<model>`. */
+/** A model's row on one tile: its value is its provider heading, then `<agent>::<model>`. */
 const row = async (page: Page, tile: string, agent: string, model: string) =>
 	(await show(page, tile))
 		? picker(page).locator(

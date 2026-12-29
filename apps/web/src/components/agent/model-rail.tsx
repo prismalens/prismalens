@@ -121,14 +121,14 @@ export function useModelRail({
 					toggleStar(r);
 				}}
 				onKeyDown={(e) => {
-					// cmdk takes Enter for the row it has selected; on a focused star it stars (#1154).
+					// the list takes Enter for the highlighted row; on a focused star it stars (#1154).
 					if (e.key !== "Enter" && e.key !== " ") return;
 					e.preventDefault();
 					e.stopPropagation();
 					toggleStar(r);
 				}}
 				onClick={(e) => {
-					// cmdk selects the row on click; the star must not.
+					// the list picks the row on click; the star must not.
 					e.preventDefault();
 					e.stopPropagation();
 				}}

@@ -115,7 +115,7 @@ async function shut(page: Page, label: string) {
 }
 
 async function selected(popup: Locator, name: string) {
-	const opt = popup.locator('[role="option"][aria-selected="true"]');
+	const opt = popup.locator('[role="option"][data-active="true"]');
 	await expect(opt).toHaveCount(1);
 	await expect(opt).toHaveAccessibleName(name);
 	return opt;
@@ -124,7 +124,8 @@ async function selected(popup: Locator, name: string) {
 async function expectSelected(popup: Locator, name: string) {
 	const opt = await selected(popup, name);
 	const id = await opt.getAttribute("id");
-	await expect(popup.locator('[role="listbox"]')).toHaveAttribute(
+	// The search field names the row where there is one, else the list does.
+	await expect(popup.locator(":focus")).toHaveAttribute(
 		"aria-activedescendant",
 		id ?? "missing-option-id",
 	);

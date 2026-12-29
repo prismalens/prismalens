@@ -50,11 +50,14 @@ export function QuotePicker({
 	onPick: (t: PickableThread) => void;
 }) {
 	return (
-		<Command shouldFilter={false}>
+		<Command
+			label="Find a thread"
+			filter={false}
+			query={query}
+			onQueryChange={onQuery}
+		>
 			<CommandInput
 				autoFocus
-				value={query}
-				onValueChange={onQuery}
 				placeholder="Find a thread"
 				data-testid="quote-in-input"
 			/>
@@ -76,7 +79,7 @@ export function QuotePicker({
 						New thread
 					</CommandItem>
 				</CommandGroup>
-				{/* Not CommandEmpty: New thread is always an item, so cmdk never counts zero. */}
+				{/* Not CommandEmpty: New thread is always an item, so the list is never empty. */}
 				{!failed && !threads.length && (
 					<p
 						className="px-3 py-2 text-meta text-text-3"
