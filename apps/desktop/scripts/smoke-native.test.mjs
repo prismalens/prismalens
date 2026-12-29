@@ -6,7 +6,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, win32 } from "node:path";
+import { basename, dirname, join, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -133,7 +133,16 @@ describe("smoke-native.mjs on a Windows account with no Uninstall key", () => {
 			FAKE_NO_UNINSTALL_KEY: "1",
 		});
 		const installer = join(dir, "PrismaLens.exe");
-		const smokeDir = readdirSync(dir).find((n) => n.startsWith("pl-native-"));
+		// The run root's random name is read from the call; the root itself is gone by now.
+		const foreign = String(outcome.calls[2]?.[2]?.[1]).slice("/D=".length);
+		expect(dirname(dirname(foreign))).toBe(dir);
+		expect(basename(dirname(foreign))).toMatch(
+			/^prismalens-test-[A-Za-z0-9]{6}$/,
+		);
+		expect(basename(foreign)).toBe("foreign");
+		expect(
+			readdirSync(dir).filter((n) => n.startsWith("prismalens-test-")),
+		).toStrictEqual([]);
 		expect(outcome).toStrictEqual({
 			status: 1,
 			error: "preload: stopped at the first change",
@@ -142,11 +151,7 @@ describe("smoke-native.mjs on a Windows account with no Uninstall key", () => {
 				powershellCall(
 					`$v = (Get-Item '${installer}').VersionInfo; "$($v.ProductVersion)|$($v.FileVersion)|$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart).$($v.FilePrivatePart)"`,
 				),
-				[
-					"spawnSync",
-					installer,
-					["/S", `/D=${join(dir, String(smokeDir), "foreign")}`],
-				],
+				["spawnSync", installer, ["/S", `/D=${foreign}`]],
 			],
 		});
 	});
