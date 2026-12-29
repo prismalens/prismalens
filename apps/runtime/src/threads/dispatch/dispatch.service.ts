@@ -1405,10 +1405,6 @@ export class DispatchService {
 
 	/** Stopping runs writes their ends, so the database closes after it. */
 	readonly lifetime = inOrder(
-		between(
-			() => this.start(),
-			() => this.stop(),
-		),
 		every(
 			RECHECK_MS,
 			(stopping) => this.recheckRecoveries(stopping),
@@ -1419,6 +1415,11 @@ export class DispatchService {
 			(stopping) =>
 				this.leasesLeft ? this.releaseEndedLeases(null, stopping) : undefined,
 			(e) => this.logger.warn(`Could not release leases: ${String(e)}`),
+		),
+		// Last, so a stop ends dispatch and its runs first: neither pass above can hold them up or start one.
+		between(
+			() => this.start(),
+			() => this.stop(),
 		),
 	);
 
@@ -1517,8 +1518,6 @@ export class DispatchService {
 			!(await this.checkRecoveries(this.unchecked, stopping))
 		)
 			return;
-		// Letting dispatch go now could start a run only for the stop to kill it.
-		if (stopping.aborted) return;
 		this.unchecked = null;
 		this.dispatcher.unhold();
 	}
