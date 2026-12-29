@@ -12,6 +12,7 @@ const read = (rel: string) => readFileSync(join(process.cwd(), rel), "utf8");
 afterEach(() => {
 	document.documentElement.removeAttribute("data-frameless");
 	document.documentElement.removeAttribute("data-sidebar-hidden");
+	document.head.innerHTML = "";
 	document.body.innerHTML = "";
 	localStorage.clear();
 	window.history.replaceState(null, "", "/");
@@ -22,11 +23,12 @@ function hiddenAt(path: string): string[] {
 	window.history.replaceState(null, "", path);
 	new Function(PRE_PAINT)();
 	document.body.innerHTML = `<div id="boot">${read("src/components/shell/boot-frame.html")}</div>`;
-	const rule = /([^{}/]*#boot[^{}]*)\{\s*display:\s*none;\s*\}/.exec(
-		read("src/app.css"),
-	);
-	const hidden = Array.from(document.querySelectorAll(rule?.[1]?.trim() ?? ""));
-	return hidden.map((el) => el.getAttribute("data-testid") ?? el.tagName);
+	const style = document.createElement("style");
+	style.textContent = read("src/app.css");
+	document.head.append(style);
+	return Array.from(document.querySelectorAll("#boot *"))
+		.filter((el) => getComputedStyle(el).display === "none")
+		.map((el) => el.getAttribute("data-testid") ?? el.tagName);
 }
 
 describe("the boot frame before the app runs", () => {

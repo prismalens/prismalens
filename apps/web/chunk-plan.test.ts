@@ -27,10 +27,9 @@ const graph = {
 
 describe("the chunk plan under an HTML entry", () => {
 	it("leaves the HTML's own module in the index chunk and puts what it imports in the shell", () => {
-		const [shell] = firstPaintChunks([]);
-		expect([
-			shell?.name("/app/src/main.tsx", graph),
-			shell?.name("/app/src/router.tsx", graph),
-		]).toEqual([null, "shell"]);
+		const named = (id: string) =>
+			firstPaintChunks([]).map((group) => group.name(id, graph));
+		expect(named("/app/src/main.tsx")).toEqual([null, null, null, null]);
+		expect(named("/app/src/router.tsx")).toEqual(["shell", null, null, null]);
 	});
 });

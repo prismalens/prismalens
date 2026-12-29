@@ -112,14 +112,18 @@ describe("entry-budget.mjs", () => {
 		const preload = (name: string) =>
 			`<link rel="modulepreload" crossorigin href="/assets/${name}.js">`;
 		const b = build(
-			{ ...ceilings, initial: INITIAL * 2 },
-			script("entry") + script("second") + preload("entry"),
+			{ ...ceilings, initial: INITIAL * 3 },
+			script("entry") +
+				script("second") +
+				preload("entry") +
+				preload("preloaded"),
 		);
-		writeFileSync(join(b.assets, "second.js"), SCRIPT_TEXT);
+		for (const name of ["second.js", "preloaded.js"])
+			writeFileSync(join(b.assets, name), SCRIPT_TEXT);
 		const r = b.run();
 		expect([r.status, r.out[0]]).toEqual([
 			0,
-			`ok   initial: ${INITIAL * 2} B gzip, ceiling ${INITIAL * 2}, baseline ${INITIAL * 2} (+0 B vs baseline)`,
+			`ok   initial: ${INITIAL * 3} B gzip, ceiling ${INITIAL * 3}, baseline ${INITIAL * 3} (+0 B vs baseline)`,
 		]);
 	});
 

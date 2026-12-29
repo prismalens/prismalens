@@ -70,7 +70,7 @@ test("the web build leaves the API out, and the web checks that read it build it
 	]);
 });
 
-test("the web app is a static Vite build, with no server framework of its own", () => {
+test("the web app has its own index.html and does not depend on TanStack Start", () => {
 	const web = manifests.get("@prismalens/frontend");
 	const names = Object.keys({ ...web.dependencies, ...web.devDependencies });
 	assert.deepEqual(
