@@ -5,19 +5,17 @@
 import { QueryClient } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useToast } from "@/hooks/use-toast";
 import { resetFeedback } from "@/lib/feedback";
 import { saveErrors } from "@/lib/save-errors";
+import { toaster } from "@/lib/toast";
 import { type ApiRequest, renderWithApp } from "@/test/render";
 import { RenameField } from "./RenameField";
 
 const REFUSAL = "This device can view and answer, not change this.";
 
-let toasts: ReturnType<typeof useToast>;
 let onDone: ReturnType<typeof vi.fn<() => void>>;
 let sent: unknown[];
 function Page() {
-	toasts = useToast();
 	return <RenameField id="t1" title="Old name" onDone={onDone} />;
 }
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 20)));
@@ -54,8 +52,7 @@ async function open(answer: () => unknown) {
 			}),
 	};
 }
-const shown = () =>
-	toasts.toasts.filter((t) => t.open !== false).map((t) => t.title);
+const shown = () => toaster.toasts().map((t) => t.title);
 
 beforeEach(() => {
 	onDone = vi.fn<() => void>();
@@ -64,7 +61,7 @@ beforeEach(() => {
 afterEach(() =>
 	act(() => {
 		resetFeedback();
-		toasts.dismiss();
+		toaster.dismiss();
 	}),
 );
 

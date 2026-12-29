@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { act } from "react";
+import { act, useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -64,7 +64,7 @@ vi.mock("@/lib/attention/use-attention", () => ({
 vi.mock("@/lib/attention/sound", () => ({ playNeedsYou: vi.fn() }));
 vi.mock("@/lib/random-id", () => ({ randomId: () => "sender-1" }));
 
-import { useAttentionToasts } from "@/lib/attention/attention-toasts";
+import { dataOf, toaster } from "@/lib/toast";
 import { AttentionRuntime } from "./AttentionRuntime.js";
 
 const shown: { body: string; tag: string }[] = [];
@@ -89,11 +89,14 @@ function stubNotification(permission: NotificationPermission) {
 
 /** Draws the visible toasts the way the toast layer's list does. */
 function VisibleToasts() {
+	const toasts = useSyncExternalStore(toaster.subscribe, toaster.toasts);
 	return (
 		<ul>
-			{useAttentionToasts().map((t) => (
-				<li key={t.id}>{`${t.title}|${t.body}`}</li>
-			))}
+			{toasts
+				.filter((t) => dataOf(t).kind === "thread")
+				.map((t) => (
+					<li key={t.id}>{`${t.title}|${t.description}`}</li>
+				))}
 		</ul>
 	);
 }

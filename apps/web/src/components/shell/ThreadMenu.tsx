@@ -18,11 +18,9 @@ import { Surface, SurfaceMore } from "@/components/kit/Surface";
 import { FormDialog } from "@/components/shared/FormDialog";
 import { primeAside } from "@/components/thread/aside-bus";
 import { openNewThread } from "@/components/thread/composer/quote";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { archivedNow, userMovedThreads } from "@/hooks/use-list-hold";
 import { useOperator } from "@/hooks/use-operator";
-import { toast } from "@/hooks/use-toast";
 import {
 	threadMenuMutations,
 	useRenameThread,
@@ -37,6 +35,7 @@ import { senderName } from "@/lib/sender";
 import { settleEndsLine } from "@/lib/settle-holds";
 import { threadLink } from "@/lib/thread-rows";
 import { rowSettleable, rowSettled } from "@/lib/thread-status";
+import { toast } from "@/lib/toast";
 import { pinThread } from "./pin-thread";
 import type {
 	PageState,
@@ -108,11 +107,12 @@ export async function allEvents(id: string): Promise<CanonicalEvent[]> {
 }
 
 /** A notice's one button. */
-const noticeButton = (label: string, testId: string, onClick: () => void) => (
-	<Button size="sm" variant="secondary" onClick={onClick} data-testid={testId}>
-		{label}
-	</Button>
-);
+const noticeButton = (label: string, testId: string, onClick: () => void) => ({
+	label,
+	testId,
+	onClick,
+	secondary: true,
+});
 
 /** Why "Rename automatically" kept the title, by the server's outcome. */
 const NAME_AGAIN_WHY: Record<string, string> = {

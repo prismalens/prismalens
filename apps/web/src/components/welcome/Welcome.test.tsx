@@ -252,9 +252,9 @@ async function renderWelcome() {
 }
 
 beforeEach(() =>
-	sendFeedbackTo(({ onOpenChange: _, ...t }) => {
+	sendFeedbackTo(({ onClosed: _, ...t }) => {
 		log.push(["toast", String(t.title)]);
-		return { id: "t", dismiss: () => {}, update: () => {} };
+		return { id: "t", dismiss: () => {} };
 	}),
 );
 

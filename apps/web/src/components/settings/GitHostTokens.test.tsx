@@ -6,9 +6,9 @@ import type { GitHostView } from "@prismalens/wire/schemas";
 import { QueryClient } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { useToast } from "@/hooks/use-toast";
 import { resetFeedback } from "@/lib/feedback";
 import { saveErrors } from "@/lib/save-errors";
+import { toaster } from "@/lib/toast";
 import { type ApiRequest, renderWithApp } from "@/test/render";
 import { GitHostTokens } from "./GitHostTokens";
 
@@ -30,10 +30,8 @@ const host = {
 	],
 } as unknown as GitHostView;
 
-let toasts: ReturnType<typeof useToast>;
 let sent: unknown[];
 function Page() {
-	toasts = useToast();
 	return <GitHostTokens host={host} onReplace={() => {}} onDelete={() => {}} />;
 }
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 20)));
@@ -72,8 +70,7 @@ async function pick(answer: () => unknown) {
 	await settle();
 	return trigger;
 }
-const shown = () =>
-	toasts.toasts.filter((t) => t.open !== false).map((t) => t.title);
+const shown = () => toaster.toasts().map((t) => t.title);
 
 beforeEach(() => {
 	sent = [];
@@ -81,7 +78,7 @@ beforeEach(() => {
 afterEach(() =>
 	act(() => {
 		resetFeedback();
-		toasts.dismiss();
+		toaster.dismiss();
 	}),
 );
 

@@ -123,9 +123,9 @@ beforeEach(() => {
 });
 
 beforeEach(() =>
-	sendFeedbackTo(({ onOpenChange: _, ...t }) => {
+	sendFeedbackTo(({ onClosed: _, ...t }) => {
 		h.toast(t);
-		return { id: "t", dismiss: () => {}, update: () => {} };
+		return { id: "t", dismiss: () => {} };
 	}),
 );
 

@@ -5,8 +5,8 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { toast } from "@/hooks/use-toast";
-import { setAttentionToasts } from "@/lib/attention/attention-toasts";
+import { showAttentionToast } from "@/lib/attention/attention-toasts";
+import { toast, toaster } from "@/lib/toast";
 import { Toaster } from "./toaster";
 
 // Holds the toast layer's code until the test lets it load.
@@ -37,23 +37,20 @@ beforeEach(() => {
 
 afterEach(async () => {
 	await act(async () => root.unmount());
-	setAttentionToasts(() => []);
+	toaster.dismiss();
 	container.remove();
 });
 
 describe("Toaster", () => {
 	it("draws the page at once, then is its one Notifications region, holding a toast raised before the toast code loaded and an attention toast", async () => {
 		toast({ title: "Copied", duration: Number.POSITIVE_INFINITY });
-		setAttentionToasts(() => [
-			{
-				id: "e1",
-				title: "Needs you: Restart the pods",
-				body: "",
-				threadId: "t1",
-				tone: "neutral",
-				urgency: 0,
-			},
-		]);
+		showAttentionToast({
+			id: "e1",
+			title: "Needs you: Restart the pods",
+			body: "",
+			threadId: "t1",
+			tone: "neutral",
+		});
 		await act(async () =>
 			root.render(
 				createElement(Toaster, null, createElement("p", null, "Page")),
@@ -65,11 +62,11 @@ describe("Toaster", () => {
 		];
 		gate.open();
 
-		// The viewport mounts a render before Radix portals the toasts into it.
+		// The newest comes first in the page, and is drawn lowest in the corner.
 		await vi.waitFor(
 			() =>
 				expect(document.querySelector('[role="region"]')?.textContent).toBe(
-					"CopiedNeeds you: Restart the pods",
+					"Needs you: Restart the podsCopied",
 				),
 			{ timeout: 10_000 },
 		);
@@ -81,7 +78,7 @@ describe("Toaster", () => {
 		]).toEqual([
 			["Page", 0],
 			["Notifications (F8)"],
-			"CopiedNeeds you: Restart the pods",
+			"Needs you: Restart the podsCopied",
 		]);
 	});
 });
