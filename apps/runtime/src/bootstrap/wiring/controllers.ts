@@ -54,7 +54,7 @@ export function buildControllers(s: Services): readonly object[] {
 		new AppController(),
 		new InstanceController(s.instanceIdentity),
 		new OperatorController(s.operators, s.instanceIdentity),
-		new PairingController(s.prisma),
+		new PairingController(s.prisma, s.deviceConnections),
 		new PairingRedeemController(s.prisma, s.instanceIdentity),
 		new SetupController(s.prisma, s.harness),
 		new ManagedAgentsController(s.managedAgents, s.harness),

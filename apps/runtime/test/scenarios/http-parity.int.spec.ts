@@ -618,6 +618,63 @@ describe("the web page", () => {
 	});
 });
 
+/** What the app does to something it holds open: `ended`, or `open` once 5 s pass, under the terminal's own 15 s re-check. */
+const soon = (ended: Promise<unknown>) =>
+	Promise.race([ended.then(() => "ended"), new Promise((done) => setTimeout(() => done("open"), 5_000).unref())]);
+
+/** An open change stream; `ended` settles when the app closes it. */
+async function follow(as: Device) {
+	const left = new AbortController();
+	const res = await send("/api/live/changes", { as, signal: left.signal });
+	const reader = (res.body as ReadableStream<Uint8Array>).getReader();
+	await reader.read();
+	const ended = (async () => {
+		try {
+			while (!(await reader.read()).done);
+		} catch {}
+	})();
+	return { ended, leave: () => left.abort() };
+}
+
+async function terminalOf(as: Device) {
+	const res = await send("/api/terminal/ticket", { method: "POST", body: JSON.stringify({ key: as.terminalKey }), as });
+	const { ticket: minted } = (await res.json()) as { ticket: string };
+	const socket = new WebSocket(`ws://127.0.0.1:${port}/api/terminal/socket?ticket=${minted}`, {
+		origin: base,
+		headers: { cookie: as.cookie },
+	});
+	const ended = new Promise((done) => socket.once("close", done));
+	await new Promise((done, fail) => socket.once("open", done).once("error", fail));
+	return { ended };
+}
+
+describe("removing a browser that has streams open", () => {
+	it("Given two browsers with a stream, one with a terminal, When that one is removed, Then its stream and terminal end and the other's stays", async () => {
+		const kept = await pair(OPERATOR_SCOPES);
+		const gone = await pair(OPERATOR_SCOPES);
+		const mine = await follow(kept);
+		const theirs = await follow(gone);
+		const terminal = await terminalOf(gone);
+
+		const removed = await send(`/api/pairing/devices/${gone.id}`, { method: "DELETE" });
+
+		expect(await answer(removed)).toEqual({ status: 200, body: { revoked: true } });
+		expect(await Promise.all([soon(theirs.ended), soon(terminal.ended)])).toEqual(["ended", "ended"]);
+		expect(await Promise.race([mine.ended.then(() => "ended"), Promise.resolve("open")])).toBe("open");
+		mine.leave();
+	});
+
+	it("Given a browser that removes itself, When it asks, Then it gets its answer and its stream ends", async () => {
+		const self = await pair(OPERATOR_SCOPES);
+		const stream = await follow(self);
+
+		const removed = await send(`/api/pairing/devices/${self.id}`, { method: "DELETE", as: self });
+
+		expect(await answer(removed)).toEqual({ status: 200, body: { revoked: true } });
+		expect(await soon(stream.ended)).toBe("ended");
+	});
+});
+
 // Last: it stops the process.
 describe("a stop while a stream is open", () => {
 	it("Given an open change stream, When the launcher asks for a stop, Then the stream ends, the process leaves and the lock is released", async () => {

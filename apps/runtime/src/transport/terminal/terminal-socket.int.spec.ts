@@ -4,6 +4,7 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { TERMINAL_SOCKET_PATH } from "@prismalens/wire";
+import { DeviceConnections } from "../../host/access/device-connections.js";
 import { terminalKeyFor } from "../../host/auth/index.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
@@ -97,6 +98,7 @@ function rebuild(over: Partial<ConstructorParameters<typeof TerminalSocketServer
 	sockets?.closeAll();
 	sockets = new TerminalSocketServer({
 		gate,
+		connections: new DeviceConnections(),
 		authenticate: async () => cookieDevice,
 		loadPty: async () => factory,
 		shell: () => ({ file: "sh", args: [], cwd: "/" }),
@@ -299,6 +301,20 @@ describe("TerminalSocketServer", () => {
 		await vi.waitFor(() => expect(ptys[0].killed).toBe(true));
 		ws.send(JSON.stringify({ t: "in", d: "echo revoked" }));
 		await new Promise((r) => setTimeout(r, 30));
+		expect(ptys[0].written).toEqual([]);
+	});
+
+	it("ends a terminal whose device was removed while its shell was loading, before anything is typed", async () => {
+		const connections = new DeviceConnections();
+		rebuild({
+			connections,
+			loadPty: async () => {
+				connections.end(HOST_DEVICE.id);
+				return factory;
+			},
+		});
+		await open(await ticketFor());
+		await vi.waitFor(() => expect(ptys[0]?.killed).toBe(true));
 		expect(ptys[0].written).toEqual([]);
 	});
 
