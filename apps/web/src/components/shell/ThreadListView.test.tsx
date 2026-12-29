@@ -632,6 +632,17 @@ describe("a row's ask card", () => {
 		});
 	});
 
+	it("pointed at before its question loads, shows its preview, then the question in its place", async () => {
+		const { again } = await draw({ model: listOf(a) });
+		await point(document.querySelector('a[data-id="a"]'));
+		await waitForUi(() => expect(q("row-rest-card")).not.toBeNull());
+		expect(q("row-ask-card")).toBeNull();
+		await again({ model: listOf(a), asks: asksFor("a") });
+		await waitForUi(() => expect(q("row-ask-card")).not.toBeNull());
+		expect(q("row-ask-card")?.textContent).toContain("Run a");
+		expect(q("row-rest-card")).toBeNull();
+	});
+
 	it("never answers from a key held down since before the card opened", async () => {
 		await draw({ model: listOf(a), asks: asksFor("a") });
 		const link = document.querySelector('a[data-id="a"]');

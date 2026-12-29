@@ -266,8 +266,10 @@ function ListRowView({
 		if (e.pointerType !== "mouse" || !box.current) return;
 		// The open thread's page says the rest, so its row opens a card only for a cut title.
 		if (on && !isCut(box.current)) return;
-		if (!on && (entry || holds)) pop.enter();
-		else rest.enter(box.current);
+		const answers = !on && (!!entry || holds);
+		// A row can say it asks before its question has loaded: the preview stands in until then.
+		if (answers || (!on && asks)) pop.enter();
+		if (!answers) rest.enter(box.current);
 	};
 	const openCard = () => (entry ? setAskOpen(true) : setPeek(true));
 	const onKey = (e: KeyboardEvent) => {
