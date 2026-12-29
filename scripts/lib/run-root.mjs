@@ -55,6 +55,9 @@ function removeRoot(root) {
  * it. Its process holds an OS lock on it, so the next run can tell a killed run from a live one.
  */
 export function createRunRoot() {
+	// A root made inside another lives in its tmp, so it keeps the outer one from being reaped.
+	if (process.env.PRISMALENS_TEST_ROOT)
+		holdRunRoot(process.env.PRISMALENS_TEST_ROOT);
 	reapRunRoots();
 	const root = mkdtempSync(join(tmpdir(), PREFIX));
 	const temp = join(root, "tmp");

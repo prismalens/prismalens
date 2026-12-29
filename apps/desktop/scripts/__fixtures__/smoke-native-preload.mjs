@@ -9,7 +9,7 @@ import childProcess from "node:child_process";
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import net from "node:net";
-import { basename, join } from "node:path";
+import { basename, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const platform = process.env.FAKE_PLATFORM;
@@ -29,6 +29,7 @@ Object.defineProperty(process, "platform", { value: platform });
 
 const {
 	existsSync,
+	mkdtempSync,
 	readdirSync,
 	readFileSync,
 	rmSync,
@@ -68,11 +69,20 @@ fs.cpSync = (from, to) => {
 	stop();
 };
 // The script's own run root really goes; every other removal is only recorded.
-const ownTemp = join(process.env.TEMP, "prismalens-test-");
+let root;
+fs.mkdtempSync = (prefix, ...rest) => {
+	const made = mkdtempSync(prefix, ...rest);
+	if (prefix === join(process.env.TEMP, "prismalens-test-")) root = made;
+	return made;
+};
+const inRoot = (path) =>
+	root !== undefined &&
+	(path === root ||
+		path.startsWith(root + sep) ||
+		path === `${root}.lock` ||
+		path === `${root}.new`);
 fs.rmSync = (path, ...rest) =>
-	String(path).startsWith(ownTemp)
-		? rmSync(path, ...rest)
-		: note("rmSync", path);
+	inRoot(String(path)) ? rmSync(path, ...rest) : note("rmSync", path);
 
 // With FAKE_NO_UNINSTALL_KEY the account is fresh: listing the Uninstall key without Test-Path
 // first fails as PowerShell does, and a script that tests first prints nothing.

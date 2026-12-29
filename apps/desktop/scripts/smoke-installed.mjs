@@ -59,7 +59,8 @@ const asset = win
 	: mac
 		? "PrismaLens-macOS-ARM64-unsigned.zip"
 		: "PrismaLens-Linux-X64-unsigned.zip";
-const scratch = ownRunRoot().root;
+const run = ownRunRoot();
+const scratch = run.root;
 const home = join(scratch, "home");
 const workspace = join(scratch, "workspace");
 mkdirSync(home, { recursive: true });
@@ -132,6 +133,10 @@ writeFileSync(join(scratch, "userns-off"), "0\n");
 const env = (v) => ({
 	...process.env,
 	HOME: home,
+	// The installers stage in the OS temp, which a killed run must leave inside the root.
+	TMPDIR: run.env.TMPDIR,
+	TEMP: run.env.TEMP,
+	TMP: run.env.TMP,
 	PRISMALENS_RELEASE_BASE_URL: base,
 	PRISMALENS_VERSION: v,
 	PRISMALENS_DESKTOP: "1",

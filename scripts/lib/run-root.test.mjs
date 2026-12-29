@@ -107,6 +107,28 @@ test("a killed run's root stays while a process that holds it lives", async () =
 	assert.deepEqual(readdirSync(temp).sort(), KEPT);
 });
 
+test("a killed run's root stays while a root made inside it lives", async () => {
+	const { temp, env } = scratch();
+	const first = await start(owner, env);
+	const live = rootsIn(temp);
+	const outer = join(temp, live[0]);
+	const inner = join(outer, "tmp");
+	const nested = await start(owner, {
+		...env,
+		PRISMALENS_TEST_ROOT: outer,
+		TMPDIR: inner,
+		TEMP: inner,
+		TMP: inner,
+	});
+	await end(first);
+	nextRun(env);
+	assert.deepEqual(rootsIn(temp), live);
+	assert.equal(readdirSync(inner).length, 2);
+	await end(nested);
+	nextRun(env);
+	assert.deepEqual(readdirSync(temp).sort(), KEPT);
+});
+
 test("a process that ends by itself removes the root it owns", () => {
 	const { temp, env } = scratch();
 	const run = spawnSync(
@@ -137,12 +159,12 @@ test("Vitest's global teardown removes its root and restores the environment", (
 	const run = spawnSync(
 		process.execPath,
 		node(
-			`import setup from ${setup}; const teardown = setup(); teardown(); console.log(JSON.stringify([process.env.TMPDIR, process.env.PRISMALENS_TEST_ROOT ?? null]));`,
+			`import setup from ${setup}; const teardown = setup(); teardown(); const { TMPDIR, TEMP, TMP, PRISMALENS_TEST_ROOT = null } = process.env; console.log(JSON.stringify([TMPDIR, TEMP, TMP, PRISMALENS_TEST_ROOT]));`,
 		),
 		{ env, encoding: "utf8", windowsHide: true },
 	);
 	assert.equal(run.status, 0, run.stderr);
-	assert.deepEqual(JSON.parse(run.stdout), [temp, null]);
+	assert.deepEqual(JSON.parse(run.stdout), [temp, temp, temp, null]);
 	assert.deepEqual(readdirSync(temp).sort(), KEPT);
 });
 
@@ -195,7 +217,10 @@ for (const [what, files] of [
 	["an empty lock file and an empty marker", { lock: "", marker: "" }],
 	["a lock file and no marker", { marker: null }],
 	["a marker and an empty lock file", { lock: "" }],
-	["another token in the marker", { marker: stamp(NAME, "1".repeat(36)) }],
+	[
+		"another token in the marker",
+		{ marker: stamp(NAME, "11111111-1111-4111-8111-111111111111") },
+	],
 	[
 		"a stamp naming another root",
 		{
