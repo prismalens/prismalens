@@ -305,11 +305,19 @@ describe("the toast layer", () => {
 			"Not copied. Save it instead. Save as a file",
 		);
 		await pass(600);
-		const holding = [...(drawn()[0]?.querySelectorAll("*") ?? [])].filter(
-			(el) => !el.childElementCount && el.textContent?.includes("Save as"),
+		const texts = document.createTreeWalker(
+			drawn()[0] as Element,
+			NodeFilter.SHOW_TEXT,
 		);
-		expect(holding.map((el) => [el.tagName, el.textContent])).toEqual([
-			["BUTTON", "Save as a file"],
+		const read: [boolean, string][] = [];
+		while (texts.nextNode()) {
+			const node = texts.currentNode as Text;
+			read.push([!!node.parentElement?.closest("button"), node.data]);
+		}
+		expect(read).toEqual([
+			[false, "Not copied"],
+			[false, "Save it instead."],
+			[true, "Save as a file"],
 		]);
 	});
 
