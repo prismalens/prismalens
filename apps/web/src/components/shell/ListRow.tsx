@@ -15,6 +15,7 @@ import {
 	type ReactElement,
 	useContext,
 	useEffect,
+	useEffectEvent,
 	useRef,
 	useState,
 } from "react";
@@ -233,10 +234,13 @@ function ListRowView({
 	const askOpen = answering && !!entry;
 	const askSeen = !!entry && (askOpen || pop.on);
 	const fixSeen = holds && pop.on;
-	// The ask replaces the preview for good: a scroll elsewhere would close the ask alone.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: only as the ask appears.
+	// The ask replaces the preview for good, pinned or not: a scroll elsewhere would close the ask alone.
+	const dropPreview = useEffectEvent(() => {
+		rest.leave();
+		setPeek(false);
+	});
 	useEffect(() => {
-		if (askSeen) rest.leave();
+		if (askSeen) dropPreview();
 	}, [askSeen]);
 	const setAskOpen = (to: boolean) => onAnswering(node.id, to);
 	const ask = useRowAsk(entry);
