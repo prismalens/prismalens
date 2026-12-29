@@ -470,11 +470,8 @@ export async function localContext(
 	};
 	if (d.platform === "win32") {
 		// Its own 3 s timeout is the child's; this one holds even if a list never settles.
-		const out = await inTime(
-			deadline - clock.now(),
-			d.listVolumes(),
-			() => null,
-		);
+		const list = d.listVolumes();
+		const out = await inTime(deadline - clock.now(), list, () => null);
 		const fresh = out === null ? null : parseVolumes(out);
 		if (fresh) lastFixedDrives = fresh;
 		return { ...base, fixedDrives: fresh ?? lastFixedDrives };

@@ -32,7 +32,7 @@ vi.mock("node:dns", async (orig) => recorded("dns", await orig<Record<string, un
 vi.mock("node:http", async (orig) => recorded("http", await orig<Record<string, unknown>>(), ["request", "get"]));
 vi.mock("node:https", async (orig) => recorded("https", await orig<Record<string, unknown>>(), ["request", "get"]));
 
-const { ProjectScanner, ScanBusy, listVolumes, exclusions, SCAN_DEADLINE_MS, LIST_MAX, PRECHECK_MAX, PRECHECK_DAYS } =
+const { ProjectScanner, ScanBusy, listVolumes, localContext, exclusions, SCAN_DEADLINE_MS, LIST_MAX, PRECHECK_MAX, PRECHECK_DAYS } =
 	await import("./scan.js");
 const { VOLUME_COMMAND } = await import("./classify.js");
 const { posix } = await import("node:path");
@@ -426,6 +426,31 @@ describe("volume list fails closed (#1239 (b) 8)", () => {
 		expect(out.candidates.map((c) => c.path)).toEqual(["C:\\w\\ok"]);
 		expect(d.touched("D:\\")).toBe(false);
 		expect(out.dropped.otherDrives).toBe(1);
+	});
+
+	it("gives up on a volume list at the deadline, however long starting the list took", async () => {
+		vi.useFakeTimers();
+		try {
+			const deadline = Date.now() + 1_000;
+			const deps = scanDeps(new FakeDisk("win32"), {}, {
+				listVolumes: () => {
+					vi.setSystemTime(Date.now() + 400);
+					return new Promise(() => {});
+				},
+			});
+			let gaveUp = false;
+			const context = localContext(deps, new OpGate(), () => {}, deadline).then(() => {
+				gaveUp = true;
+			});
+			await vi.advanceTimersByTimeAsync(599);
+			expect(gaveUp).toBe(false);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(gaveUp).toBe(true);
+			expect(Date.now()).toBe(deadline);
+			await context;
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("answers null when the powershell.exe child outlasts its 3 s timeout", async () => {
