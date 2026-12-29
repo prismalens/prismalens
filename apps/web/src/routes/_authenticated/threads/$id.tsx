@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { createFileRoute } from "@tanstack/react-router";
+import { memo } from "react";
 import { CitationsProvider } from "@/components/thread/composer/citations";
 import { scopedChangesOptions } from "@/components/thread/diff/use-scoped-changes";
 import { panelSearchOf } from "@/components/thread/panel/panel-model";
@@ -10,6 +11,9 @@ import { threadLanding } from "@/components/thread/thread-landing";
 import { client, orpc } from "@/lib/api/orpc-client";
 import { ownError } from "@/lib/save-errors";
 import { prefetchWindow } from "@/lib/thread-window/prefetch";
+
+/** The page reads its address itself, so a change of tab or scope never redraws it from here. */
+const Page = memo(ThreadPage);
 
 /** A project or no-subject thread's own page (#1020). */
 export const Route = createFileRoute("/_authenticated/threads/$id")({
@@ -54,7 +58,7 @@ export const Route = createFileRoute("/_authenticated/threads/$id")({
 		const { id } = Route.useParams();
 		return (
 			<CitationsProvider key={id} threadId={id}>
-				<ThreadPage id={id} />
+				<Page id={id} />
 			</CitationsProvider>
 		);
 	},
