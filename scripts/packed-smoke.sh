@@ -30,7 +30,7 @@ TARBALLS=$(cd "${1:?usage: packed-smoke.sh <dir-with-tarball>}" && pwd)
 # only reach the shared Part A module (#551) by absolute path. This is the second
 # entry in this job's sparse-checkout list in .github/workflows/ci.yml.
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
-REFUSAL_GATE_LIB="$SCRIPT_DIR/../packages/@prismalens/engine/scripts/refusal-gate-check.mjs"
+REFUSAL_GATE_LIB="$SCRIPT_DIR/../apps/runtime/scripts/engine/refusal-gate-check.mjs"
 [ -f "$REFUSAL_GATE_LIB" ] || {
 	echo "SMOKE FAIL: $REFUSAL_GATE_LIB is missing — widen the job's sparse-checkout" >&2
 	exit 1
@@ -118,12 +118,12 @@ GOT=$("$BIN/prismalens" --version) || fail "--version failed"
 echo "    $GOT"
 
 echo "==> the copied first-party closure survived into the runtime"
-# `pl up` resolves @prismalens/api from the archive's app; if it lost the closure,
+# `pl up` boots the archive's app, which imports these; if it lost the closure,
 # the launcher still runs and `pl up` fails at the first user's first command.
-for p in api database engine config contracts logger auth integrations; do
+for p in wire agent-host agent-adapters; do
 	[ -d "$PKG/node_modules/@prismalens/$p" ] || fail "@prismalens/$p is missing from the installed package"
 done
-[ -f "$PKG/node_modules/@prismalens/api/public/index.html" ] || fail "the SPA is missing from the installed package"
+[ -f "$PKG/public/index.html" ] || fail "the SPA is missing from the installed package"
 # Installing must send nothing anywhere: @scarf/scarf reports installs from its postinstall (#637 O4).
 [ -z "$(find "$SCRATCH/node_modules" "$PKG" -type d -path '*/@scarf/scarf' -print -quit)" ] || fail "@scarf/scarf is in the install tree; it phones home on npm install"
 
@@ -152,14 +152,11 @@ echo "==> a machine with no agent is told it is not installed, never to run 'cla
 # rather than injected. The advice must name the gap the machine actually has.
 #
 # Loaded as a real .mjs INSIDE the packed install, not via createRequire:
-# @prismalens/config is "type": "module" and its ./harness-auth subpath declares
-# only an "import" condition, so the CJS loader cannot reach it
-# (ERR_PACKAGE_PATH_NOT_EXPORTED). Anchoring the file in $PKG keeps the bare
-# specifier resolving through the package's own exports map — the same door
-# the API process goes through — instead of deep-linking past it into dist/.
+# a file in $PKG may import `prismalens/…` by the package's own name, through its
+# exports map, instead of deep-linking past it into dist/.
 PROBE_MJS="$PKG/prismalens-smoke-verdicts.mjs"
 cat > "$PROBE_MJS" <<'VERDICTS'
-import { listHarnessStatus } from "@prismalens/config/harness-selection";
+import { listHarnessStatus } from "prismalens/host/config/harness-selection";
 
 for (const h of listHarnessStatus()) {
 	console.log(`${h.id}|${h.installed ? "installed" : "not-installed"}|${h.install}`);
@@ -260,7 +257,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
-import { resolveHarnessSelection } from "@prismalens/config/harness-selection";
+import { resolveHarnessSelection } from "prismalens/host/config/harness-selection";
 
 const base = process.env.PRISMALENS_SMOKE_BASE;
 const bootLog = process.argv[2];
@@ -467,7 +464,7 @@ const json = (path, init) =>
 	// gate asserts the opposite (a runnable machine fails its clean-machine
 	// precondition), so both cannot share one `pl up`. The run path is covered
 	// against real OpenCode by the `harness-admission` CI job.
-	// The sequence itself lives in packages/@prismalens/engine/scripts/refusal-gate-check.mjs (#551);
+	// The sequence itself lives in apps/runtime/scripts/engine/refusal-gate-check.mjs (#551);
 	// what stays here is what is genuinely container-specific — a bare specifier
 	// that resolves through the installed package, and a log that is a file.
 	await assertRefusalGate({

@@ -19,7 +19,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { cpuLoad } from "../../packages/@prismalens/registry/src/ui/stamp.ts";
+import { cpuLoad } from "../../tools/registry/src/ui/stamp.ts";
 import { ROOT } from "./lib.mjs";
 
 /** Above this busy share at the start, a run's numbers are noisy and never quoted. */
@@ -45,9 +45,9 @@ function entries(/** @type {string} */ name) {
 	const out = execFileSync(
 		process.execPath,
 		[
-			"packages/@prismalens/registry/src/cli.ts",
+			"tools/registry/src/cli.ts",
 			"--config",
-			"packages/frontend/registry.config.json",
+			"apps/web/registry.config.json",
 			"profile",
 			name,
 			"--json",

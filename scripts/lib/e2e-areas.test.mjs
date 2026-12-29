@@ -15,7 +15,7 @@ import {
 	unplanned,
 } from "./e2e-areas.mjs";
 
-const J = "packages/frontend/e2e/journeys";
+const J = "apps/web/e2e/journeys";
 const TAGS = {
 	[`${J}/shell.spec.ts`]: ["core"],
 	[`${J}/thread-list.spec.ts`]: ["thread"],
@@ -165,8 +165,8 @@ test("durations sum each spec's first attempts, name features by their source, a
 		{
 			basicSeconds: 200,
 			specs: {
-				"packages/frontend/e2e/features/picker.feature": 2,
-				"packages/frontend/e2e/journeys/thread-list.spec.ts": 160,
+				"apps/web/e2e/features/picker.feature": 2,
+				"apps/web/e2e/journeys/thread-list.spec.ts": 160,
 			},
 		},
 	);
@@ -211,7 +211,7 @@ test("on this repo, every spec and every basic-journey share runs exactly once a
 	const basic = Object.values(plan.full.bins).map((b) => b.basic);
 	const { loadSpecs } = await import("./areas.mjs");
 	const every = Object.keys(loadSpecs(root)).map((s) =>
-		s.slice("packages/frontend/".length),
+		s.slice("apps/web/".length),
 	);
 	assert.deepEqual(
 		[
@@ -235,7 +235,7 @@ test("on this repo, a PR changing the About settings shadows the settings and co
 	const root = join(import.meta.dirname, "..", "..");
 	const plan = await planE2e({
 		root,
-		files: ["packages/frontend/src/components/settings/AboutSettings.tsx"],
+		files: ["apps/web/src/components/settings/AboutSettings.tsx"],
 		event: "pull_request",
 		ignore: () => false,
 	});

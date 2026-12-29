@@ -22,7 +22,7 @@ const LINE_PATTERNS = [
 		"nest",
 		/^\[Nest\]\s+\d+\s+-\s+.*?\s(?:WARN|ERROR|FATAL)\s+(\[[^\]]+\]\s.*)$/,
 	],
-	// @prismalens/logger through pino-pretty: `WARN: message {"context":"Cron"}`.
+	// apps/runtime/src/host/logger through pino-pretty: `WARN: message {"context":"Cron"}`.
 	["pino", /^(?:WARN|ERROR|FATAL): (.*?)(?:\s\{".*\})?$/],
 	// `(node:123) [DEP0190] DeprecationWarning: …` and Node's other process warnings.
 	["node", /^\(node:\d+\) ((?:\[\w+\] )?\w*Warning: .*)$/],

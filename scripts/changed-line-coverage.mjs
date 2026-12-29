@@ -119,12 +119,15 @@ export function notices(rows, max = NOTICES) {
 
 function lcovFiles() {
 	const found = [];
-	for (const parent of ["packages", "packages/@prismalens"]) {
+	for (const parent of ["apps", "packages"]) {
 		for (const name of readdirSync(join(ROOT, parent))) {
 			const dir = `${parent}/${name}`;
 			if (existsSync(join(ROOT, dir, "coverage/lcov.info"))) found.push(dir);
 		}
 	}
+	// tools/registry is tested but is no workspace package.
+	if (existsSync(join(ROOT, "tools/registry/coverage/lcov.info")))
+		found.push("tools/registry");
 	return found;
 }
 

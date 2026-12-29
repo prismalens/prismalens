@@ -1,0 +1,1192 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+	PL_TOOLS,
+} from "@prismalens/wire/schemas";
+import { resultValue, TOOLS_CALL, TOOLS_SEARCH } from "../../integrations/harness/index.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import runThreadJob from "../../threads/dispatch/thread-run.js";
+import type { RunPorts } from "../../threads/dispatch/run-ports.js";
+import { GatewayService } from "./gateway.service.js";
+
+vi.setConfig({ testTimeout: 5_000 }); // slowest test 268 ms; 3x, rounded up to the second, at least 5 s (#1154)
+
+const RUN_A = "11111111-1111-4111-8111-111111111111";
+const RUN_B = "22222222-2222-4222-8222-222222222222";
+const NAME = "prismalens-abcdefgh23";
+
+const EMPTY = {
+	connection: { findMany: async () => [] },
+	setting: { findUnique: async () => null },
+	thread: { findUnique: async () => null },
+};
+
+function gateway(
+	prisma: Record<string, unknown> = EMPTY,
+	listening = "::",
+) {
+	const http = {
+		httpAdapter: {
+			getHttpServer: () => ({
+				address: () => ({ address: listening, family: "IPv6", port: 3001 }),
+			}),
+		},
+	};
+	return new GatewayService(withNoLinks(prisma) as never, http as never);
+}
+
+/** A thread with no start or message links unless a test gives it some (2cc93e1ad). */
+function withNoLinks(prisma: Record<string, unknown>): Record<string, unknown> {
+	const thread = (prisma.thread ?? {}) as Record<string, unknown>;
+	return {
+		threadMessage: { count: async () => 0 },
+		...prisma,
+		thread: { count: async () => 0, ...thread },
+	};
+}
+
+let id = 0;
+function rpc(
+	runId: string,
+	method: string,
+	params: Record<string, unknown> = {},
+	token?: string,
+): Request {
+	return new Request(`http://gateway/api/mcp/runs/${runId}`, {
+		method: "POST",
+		headers: {
+			"content-type": "application/json",
+			accept: "application/json, text/event-stream",
+			"mcp-protocol-version": "2025-06-18",
+			...(token ? { authorization: `Bearer ${token}` } : {}),
+		},
+		body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }),
+	});
+}
+
+const initialize = {
+	protocolVersion: "2025-06-18",
+	capabilities: {},
+	clientInfo: { name: "test", version: "0" },
+};
+
+async function body(res: Response): Promise<Record<string, unknown>> {
+	const text = await res.text();
+	const data = text.startsWith("{")
+		? text
+		: (text.split("\n").find((l) => l.startsWith("data: "))?.slice(6) ?? "{}");
+	return JSON.parse(data);
+}
+
+describe("gateway bearer (#848)", () => {
+	it("gives a run claimed at boot its tools once the server listens", async () => {
+		const server = http.createServer();
+		try {
+			const host = {
+				httpAdapter: {
+					getHttpServer: () => server,
+				},
+			};
+			const g = new GatewayService(EMPTY as never, host as never);
+			const pendingLease = g.lease(RUN_A, NAME);
+			await new Promise<void>((resolve) => {
+				server.listen(0, "127.0.0.1", () => resolve());
+			});
+			const entry = await pendingLease;
+			expect(entry).not.toBeNull();
+			const port = (server.address() as AddressInfo).port;
+			expect(entry?.url).toBe(`http://127.0.0.1:${port}/api/mcp/runs/${RUN_A}`);
+			const res = await g.serve(
+				RUN_A,
+				rpc(RUN_A, "initialize", initialize, entry?.token),
+			);
+			expect(res.status).toBe(200);
+		} finally {
+			await new Promise<void>((resolve) => server.close(() => resolve()));
+		}
+	});
+
+	it("leases a loopback URL on the run's own path", async () => {
+		const entry = await gateway().lease(RUN_A, NAME);
+		expect(entry?.url).toBe(`http://127.0.0.1:3001/api/mcp/runs/${RUN_A}`);
+		expect(entry?.token.length).toBeGreaterThan(30);
+	});
+
+	it("keeps an IPv6 loopback listener reachable at [::1]", async () => {
+		const entry = await gateway(EMPTY, "::1").lease(RUN_A, NAME);
+		expect(entry?.url).toBe(`http://[::1]:3001/api/mcp/runs/${RUN_A}`);
+	});
+
+	it("401 with no bearer", async () => {
+		const g = gateway();
+		await g.lease(RUN_A, NAME);
+		const res = await g.serve(RUN_A, rpc(RUN_A, "initialize", initialize));
+		expect(res.status).toBe(401);
+	});
+
+	it("401 with a wrong bearer", async () => {
+		const g = gateway();
+		await g.lease(RUN_A, NAME);
+		const res = await g.serve(
+			RUN_A,
+			rpc(RUN_A, "initialize", initialize, "not-the-token"),
+		);
+		expect(res.status).toBe(401);
+	});
+
+	it("401 for run A's token on run B's path", async () => {
+		const g = gateway();
+		const a = await g.lease(RUN_A, NAME);
+		await g.lease(RUN_B, NAME);
+		const res = await g.serve(
+			RUN_B,
+			rpc(RUN_B, "initialize", initialize, a?.token),
+		);
+		expect(res.status).toBe(401);
+	});
+
+	it("401 for a token after its run ended", async () => {
+		const g = gateway();
+		const a = await g.lease(RUN_A, NAME);
+		const ok = await g.serve(
+			RUN_A,
+			rpc(RUN_A, "initialize", initialize, a?.token),
+		);
+		expect(ok.status).toBe(200);
+		g.revoke(RUN_A);
+		const res = await g.serve(
+			RUN_A,
+			rpc(RUN_A, "initialize", initialize, a?.token),
+		);
+		expect(res.status).toBe(401);
+	});
+
+	it("a new lease (a follow-up's session/load) retires the old token", async () => {
+		const g = gateway();
+		const first = await g.lease(RUN_A, NAME);
+		const second = await g.lease(RUN_A, NAME);
+		expect(
+			(await g.serve(RUN_A, rpc(RUN_A, "initialize", initialize, first?.token)))
+				.status,
+		).toBe(401);
+		expect(
+			(
+				await g.serve(
+					RUN_A,
+					rpc(RUN_A, "initialize", initialize, second?.token),
+				)
+			).status,
+		).toBe(200);
+	});
+
+	it("a run revokes its bearer when it fails before the agent starts", async () => {
+		const revoke = vi.fn();
+		const reason = "no agent can run this thread";
+		const ports = new Proxy(
+			{
+				gateway: { lease: vi.fn(async () => null), revoke },
+				resolveHarness: vi.fn(async () => ({
+					selection: { runnable: false, reason },
+				})),
+			},
+			{
+				get: (target, key) =>
+					key in target
+						? target[key as keyof typeof target]
+						: vi.fn(async () => null),
+			},
+		) as unknown as RunPorts;
+		await expect(
+			runThreadJob(
+				{ id: "j1", threadId: RUN_A, attempts: 1 },
+				{ threadId: RUN_A } as never,
+				{
+					emit: () => {},
+					streamDone: () => {},
+					signal: new AbortController().signal,
+				},
+				ports,
+			),
+		).rejects.toThrow(reason);
+		expect(revoke).toHaveBeenCalledWith(RUN_A);
+	});
+});
+
+const ALL_TOOLS = [
+	"pl_artifact_publish",
+	"pl_attachment_read",
+	"pl_attachments_list",
+	"pl_catalog",
+	"pl_citation_read",
+	"pl_cron_create",
+	"pl_cron_delete",
+	"pl_cron_list",
+	"pl_pr_finish",
+	"pl_pr_link",
+	"pl_pr_subscribe",
+	"pl_pr_subscriptions",
+	"pl_pr_unsubscribe",
+	"pl_pr_update",
+	"pl_project_add",
+	"pl_propose_action",
+	"pl_run_status",
+	"pl_thread_list",
+	"pl_thread_read",
+	"pl_thread_stop",
+	"pl_thread_title",
+	"pl_thread_wait",
+	"pl_usage_read",
+	"pl_wakeup_schedule",
+];
+
+describe("gateway tools (#848 ruling 2026-10-24)", () => {
+	async function call(
+		method: string,
+		params: Record<string, unknown> = {},
+	): Promise<Record<string, unknown>> {
+		const g = gateway();
+		const entry = await g.lease(RUN_A, NAME);
+		const res = await g.serve(RUN_A, rpc(RUN_A, method, params, entry?.token));
+		expect(res.status).toBe(200);
+		return body(res);
+	}
+	it("lists only harness tools, marks the two linked PR writes as destructive and the stop as a change", async () => {
+		const out = await call("tools/list");
+		const tools = (
+			out.result as {
+				tools: { name: string; annotations?: { readOnlyHint?: boolean } }[];
+			}
+		).tools;
+		expect(tools.map((t) => t.name).sort()).toEqual(ALL_TOOLS);
+		const writes = ["pl_pr_finish", "pl_pr_update"];
+		expect(tools.filter((t) => t.annotations?.readOnlyHint !== true).map((t) => t.name).sort()).toEqual([...writes, "pl_thread_stop"]);
+		expect(tools.filter((t) => writes.includes(t.name)).map((t) => t.annotations)).toEqual([
+			{ readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+			{ readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+		]);
+	});
+
+	it("the lease names the same tools, and the prompt line sends data access to the agent's own tools", async () => {
+		const entry = await gateway().lease(RUN_A, NAME);
+		expect([...(entry?.tools ?? [])].sort()).toEqual(ALL_TOOLS);
+		expect(entry?.promptLine).toContain("use the tools your own setup gives you");
+		expect(entry?.promptLine).not.toMatch(/prometheus|loki|sources_list/);
+	});
+
+	it("a no-subject thread's lease includes linked PR actions (#1020)", async () => {
+		const g = gateway();
+		const none = await g.lease(RUN_A, NAME, undefined, { subject: "none" });
+		expect([...(none?.tools ?? [])].sort()).toEqual([
+			"pl_artifact_publish",
+			"pl_attachment_read",
+			"pl_attachments_list",
+			"pl_catalog",
+			"pl_citation_read",
+			"pl_cron_create",
+			"pl_cron_delete",
+			"pl_cron_list",
+			"pl_pr_finish",
+			"pl_pr_link",
+			"pl_pr_subscribe",
+			"pl_pr_subscriptions",
+			"pl_pr_unsubscribe",
+			"pl_pr_update",
+			"pl_project_add",
+			"pl_propose_action",
+			"pl_thread_list",
+			"pl_thread_read",
+			"pl_thread_stop",
+			"pl_thread_title",
+			"pl_thread_wait",
+			"pl_usage_read",
+			"pl_wakeup_schedule",
+		]);
+		expect(none?.promptLine).not.toContain("pl_tools_search");
+	});
+
+	it("Given no ask dock to answer them, Then neither ask tool is offered to any run (#1024 spec B)", async () => {
+		const g = gateway();
+		for (const agent of ["opencode", "claude-code", undefined]) {
+			const lease = await g.lease(RUN_A, NAME, agent, { subject: "project", ...(agent ? { agent } : {}) });
+			expect(lease?.tools).not.toContain("pl_ask_user");
+			expect(lease?.tools).not.toContain("pl_secret_request");
+		}
+	});
+
+	it("Given Claude Code or Codex, Then pl_ask_user is left to their own question tool (#1024 spec B)", async () => {
+		const g = gateway();
+		for (const agent of ["claude-code", "codex"]) {
+			const own = await g.lease(RUN_A, NAME, agent, { subject: "project", agent, dock: true });
+			expect(own?.tools).not.toContain("pl_ask_user");
+			expect(own?.tools).toContain("pl_secret_request");
+		}
+		const open = await g.lease(RUN_A, NAME, "opencode", { subject: "project", agent: "opencode", dock: true });
+		expect(open?.tools).toEqual(expect.arrayContaining(["pl_ask_user", "pl_secret_request"]));
+		// Asking is never a card of its own, and never found by search.
+		expect(open?.autoAllow).toEqual(expect.arrayContaining(["pl_ask_user", "pl_secret_request"]));
+	});
+
+	it("a project thread reads its own records (#1020)", async () => {
+		const g = gateway();
+		const records = ["pl_thread_list", "pl_thread_read", "pl_attachments_list"];
+		const project = await g.lease(RUN_B, NAME, undefined, { subject: "project" });
+		expect(project?.tools).toEqual(expect.arrayContaining(records));
+	});
+
+	it("every PrismaLens tool, search and call included, has a plain step name in PL_TOOLS (#1020; moved to the registry by #1125)", () => {
+		const names = [...gateway().tools.map((t) => t.name), TOOLS_SEARCH, TOOLS_CALL];
+		expect(names).toEqual(expect.arrayContaining(["pl_thread_start", "pl_thread_send", "pl_thread_stop", "pl_propose_action"]));
+		expect(names).not.toEqual(expect.arrayContaining(["pl_thread_roster"]));
+		for (const n of names) expect(PL_TOOLS[n as keyof typeof PL_TOOLS].label.step, n).toMatch(/^[A-Z][a-z]+( [A-Za-z]+){1,4}$/);
+		expect(Object.keys(PL_TOOLS).sort()).toEqual([...names].sort());
+	});
+
+	it("toolsServer: lease carries the given serverName in the prompt line and entry", async () => {
+		const entry = await gateway().lease(RUN_A, "prismalens-customname12");
+		expect(entry?.serverName).toBe("prismalens-customname12");
+		expect(entry?.promptLine).toContain("MCP server `prismalens-customname12`");
+	});
+
+	it("initialize then tools/list gives no calls, two tools/call fire onCall twice and calls() returns count: 2 (#848)", async () => {
+		const g = gateway();
+		const entry = await g.lease(RUN_A, NAME);
+		const callsFired: { name: string; at: string }[] = [];
+		entry?.onCall((c) => callsFired.push(c));
+
+		await g.serve(RUN_A, rpc(RUN_A, "initialize", initialize, entry?.token));
+		await g.serve(RUN_A, rpc(RUN_A, "tools/list", {}, entry?.token));
+		expect(callsFired).toHaveLength(0);
+		expect(entry?.calls()).toEqual([]);
+
+		await body(await g.serve(RUN_A, rpc(RUN_A, "tools/call", { name: "pl_attachments_list", arguments: {} }, entry?.token)));
+		await body(await g.serve(RUN_A, rpc(RUN_A, "tools/call", { name: "pl_attachments_list", arguments: {} }, entry?.token)));
+
+		expect(callsFired).toHaveLength(2);
+		expect(callsFired[0]?.name).toBe("pl_attachments_list");
+		expect(callsFired[1]?.name).toBe("pl_attachments_list");
+		const recorded = entry?.calls();
+		expect(recorded).toHaveLength(1);
+		expect(recorded?.[0]).toEqual({
+			name: "pl_attachments_list",
+			firstCalledAt: callsFired[0]?.at,
+			count: 2,
+		});
+	});
+
+	it.each([
+		"pl_threads_search",
+		"prometheus_query",
+		"loki_query_range",
+		"sources_list",
+		"vendor__tool",
+	])("rejects %s as an unknown tool", async (name) => {
+		const out = await call("tools/call", { name, arguments: {} });
+		expect(out.error).toMatchObject({
+			code: -32602,
+			message: `Unknown tool: ${name}`,
+		});
+	});
+});
+
+describe("gateway views, search and the call record (#848)", () => {
+	async function leased(g: GatewayService, runId: string, harness?: string) {
+		const entry = await g.lease(runId, NAME, harness);
+		if (!entry) throw new Error("no lease");
+		return entry;
+	}
+	const send = async (
+		g: GatewayService,
+		runId: string,
+		token: string,
+		name: string,
+		args: Record<string, unknown>,
+	) =>
+		body(
+			await g.serve(
+				runId,
+				rpc(runId, "tools/call", { name, arguments: args }, token),
+			),
+		);
+	const textOf = (out: Record<string, unknown>) =>
+		resultValue(
+			(out.result as { content: { text: string }[] }).content[0]?.text ??
+				"null",
+		);
+
+	it("onCall carries what replay needs: id, input, the text the agent got, timing and schema", async () => {
+		const g = gateway({
+			...EMPTY,
+			thread: { findUnique: async () => ({ id: RUN_A }) },
+			attachment: { findMany: async () => [] },
+		});
+		const a = await leased(g, RUN_A);
+		const seen: Record<string, unknown>[] = [];
+		a.onCall((c) => seen.push({ ...c }));
+		await send(g, RUN_A, a.token, "pl_attachments_list", {});
+		expect(seen[0]).toMatchObject({
+			name: "pl_attachments_list",
+			input: {},
+			isError: false,
+			output: expect.any(String),
+			ms: expect.any(Number),
+		});
+		expect(seen[0]?.callId).toEqual(expect.any(String));
+		expect(seen[0]?.schemaHash).toMatch(/^[0-9a-f]{16}$/);
+	});
+
+	it("a failure reaches the agent as {error, message, next}", async () => {
+		const g = gateway(EMPTY);
+		const a = await leased(g, RUN_A);
+		const out = await send(g, RUN_A, a.token, "pl_attachment_read", { id: "absent" });
+		expect((out.result as { isError?: boolean }).isError).toBe(true);
+		expect(textOf(out)).toEqual({
+			error: "not_found",
+			message: expect.stringContaining("absent"),
+			next: expect.any(String),
+		});
+	});
+
+	it("an unknown tool is a protocol error, not a tool result", async () => {
+		const g = gateway();
+		const a = await leased(g, RUN_A);
+		const out = await send(g, RUN_A, a.token, "prometheus_query", {});
+		expect(out.error).toBeDefined();
+		expect(out.result).toBeUndefined();
+	});
+
+	it("with search on, deferred tools are not listed and are refused when called directly, but run through pl_tools_call", async () => {
+		const findMany = vi.fn(async () => []);
+		const g = gateway({
+			...EMPTY,
+			thread: { findUnique: async () => ({ id: RUN_A }) },
+			attachment: { findMany },
+		});
+		g.toolSearch = () => true;
+		const a = await leased(g, RUN_A, "any");
+		const listed = (
+			(await body(await g.serve(RUN_A, rpc(RUN_A, "tools/list", {}, a.token))))
+				.result as { tools: { name: string }[] }
+		).tools.map((t) => t.name);
+		expect(listed.sort()).toEqual([
+			"pl_artifact_publish",
+			"pl_cron_create",
+			"pl_cron_delete",
+			"pl_cron_list",
+			"pl_pr_finish",
+			"pl_pr_link",
+			"pl_pr_subscribe",
+			"pl_pr_unsubscribe",
+			"pl_pr_update",
+			"pl_project_add",
+			"pl_propose_action",
+			"pl_thread_stop",
+			"pl_thread_title",
+			"pl_thread_wait",
+			"pl_tools_call",
+			"pl_tools_search",
+			"pl_wakeup_schedule",
+		]);
+		expect(a.promptLine).toContain("pl_tools_search");
+		const direct = await send(g, RUN_A, a.token, "pl_attachments_list", {});
+		expect(direct.error).toBeDefined();
+		expect(findMany).not.toHaveBeenCalled();
+		const found = textOf(
+			await send(g, RUN_A, a.token, "pl_tools_search", {
+				query: "pl_attachments_list",
+			}),
+		);
+		expect(found.tools[0].name).toBe("pl_attachments_list");
+		const seen: string[] = [];
+		a.onCall((c) => seen.push(c.name));
+		const out = await send(g, RUN_A, a.token, "pl_tools_call", {
+			name: "pl_attachments_list",
+			arguments: {},
+		});
+		expect(textOf(out)).toEqual({ attachments: [] });
+		expect(findMany).toHaveBeenCalledTimes(1);
+		expect(seen).toEqual(["pl_attachments_list"]);
+	});
+});
+
+describe("pl_artifact_publish (#871)", () => {
+	it("hands a published page to the run's listener only, numbered per run, and stops at the per-run cap", async () => {
+		const g = gateway();
+		const a = await g.lease(RUN_A, NAME);
+		const b = await g.lease(RUN_B, NAME);
+		if (!a || !b) throw new Error("no lease");
+		const pagesA: { id: string; title: string }[] = [];
+		const pagesB: unknown[] = [];
+		a.onArtifact?.((p) => pagesA.push(p));
+		b.onArtifact?.((p) => pagesB.push(p));
+		const publish = async (title: string) =>
+			body(
+				await g.serve(
+					RUN_A,
+					rpc(
+						RUN_A,
+						"tools/call",
+						{ name: "pl_artifact_publish", arguments: { title, html: "<p>x</p>" } },
+						a.token,
+					),
+				),
+			);
+		const first = await publish("Timeline");
+		expect(
+			resultValue((first.result as { content: { text: string }[] }).content[0]?.text ?? ""),
+		).toEqual({ id: "a1", published: true });
+		expect(pagesA).toMatchObject([{ id: "a1", title: "Timeline", html: "<p>x</p>" }]);
+		expect(pagesB).toEqual([]);
+		for (let i = 2; i <= 20; i++) await publish(`p${i}`);
+		const over = await publish("one too many");
+		expect((over.result as { isError?: boolean }).isError).toBe(true);
+		expect(pagesA).toHaveLength(20);
+	});
+});
+
+describe("read tools for the coding agent (#848)", () => {
+	const NOW = new Date("2026-10-25T09:00:00Z");
+	const FINISHED = "33333333-3333-4333-8333-333333333333";
+	const LIVE = "44444444-4444-4444-8444-444444444444";
+	const ON_SERVICE = "55555555-5555-4555-8555-555555555555";
+	const UNRELATED = "66666666-6666-4666-8666-666666666666";
+	const SUMMARY = "checkout ran out of connections";
+	const thread = (id: string, over: Record<string, unknown> = {}) => ({
+		id,
+		status: "completed",
+		startedAt: new Date("2026-10-20T10:00:00Z"),
+		completedAt: new Date("2026-10-20T10:09:00Z"),
+		harness: "claude-code",
+		model: "opus",
+		summary: SUMMARY,
+		error: null,
+		repositoryId: "repo-1",
+		...over,
+	});
+	const runRow = (over: Record<string, unknown> = {}) => ({
+		...thread(RUN_A, { status: "running", completedAt: null }),
+		startedAt: new Date(NOW.getTime() - 60_000),
+		accessLevel: "supervised",
+		usage: JSON.stringify({
+			used: 12_000,
+			size: 200_000,
+			cost: { amount: 0.42, currency: "USD" },
+			at: "2026-10-25T08:59:00Z",
+		}),
+		workspace: JSON.stringify({
+			layout: "multi",
+			cwd: "/w",
+			repos: [
+				{
+					name: "checkout-api",
+					dir: "/w/checkout-api",
+					sourceKind: "url",
+					url: "https://example.test/checkout-api",
+					subPath: "svc",
+					connectionId: null,
+					head: "abc1234def5678",
+					branch: "main",
+				},
+			],
+		}),
+		...over,
+	});
+	const rows: Record<string, unknown> = {
+		[FINISHED]: thread(FINISHED),
+		[LIVE]: thread(LIVE, {
+			status: "running",
+			completedAt: null,
+			summary: null,
+		}),
+		[ON_SERVICE]: thread(ON_SERVICE, {
+			repositoryId: "repo-7",
+		}),
+		[UNRELATED]: thread(UNRELATED, {
+			repositoryId: "repo-9",
+		}),
+	};
+	type AttachmentRow = {
+		id: string;
+		threadId: string;
+		name: string;
+		mimeType: string;
+		size: number;
+		createdAt: Date;
+	};
+	const attachmentRows: AttachmentRow[] = [
+		{
+			id: "att-2",
+			threadId: RUN_A,
+			name: "graph.png",
+			mimeType: "image/png",
+			size: 4_000,
+			createdAt: new Date("2026-10-24T09:10:00Z"),
+		},
+		{
+			id: "att-1",
+			threadId: RUN_A,
+			name: "app.log",
+			mimeType: "text/plain",
+			size: 20,
+			createdAt: new Date("2026-10-24T09:40:00Z"),
+		},
+		{
+			id: "att-big",
+			threadId: RUN_A,
+			name: "big.log",
+			mimeType: "text/plain",
+			size: 32_004,
+			createdAt: new Date("2026-10-24T09:00:00Z"),
+		},
+		{
+			id: "att-other",
+			threadId: FINISHED,
+			name: "other.log",
+			mimeType: "text/plain",
+			size: 14,
+			createdAt: new Date("2026-10-24T09:00:00Z"),
+		},
+	];
+	function mocks(over: { run?: unknown } = {}) {
+		const m = {
+			$transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn(m)),
+			// A finished thread's answer: none of these fixtures has a final reply.
+			$queryRaw: vi.fn(async () => []),
+			attachment: {
+				findMany: vi.fn(async ({ where, orderBy }: {
+					where: { threadId: string };
+					orderBy?: { createdAt: "asc" | "desc" };
+				}) => {
+					const rows = attachmentRows.filter((a) => a.threadId === where.threadId);
+					if (!orderBy?.createdAt) return rows;
+					const direction = orderBy.createdAt === "desc" ? -1 : 1;
+					return rows.sort((a, b) => direction * (a.createdAt.getTime() - b.createdAt.getTime()));
+				}),
+				findFirst: vi.fn(
+					async ({
+						where,
+					}: {
+						where: { id: string; threadId: string };
+					}) =>
+						attachmentRows.find(
+							(a) => a.id === where.id && a.threadId === where.threadId,
+						) ?? null,
+				),
+			},
+			thread: {
+				findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
+					where.id === RUN_A
+						? "run" in over
+							? over.run
+							: runRow()
+						: (rows[where.id] ?? null),
+				),
+				findMany: vi.fn(async () => [rows[FINISHED], rows[LIVE]]),
+				updateMany: vi.fn(async () => ({ count: 1 })),
+			},
+			threadEvent: {
+				findMany: vi.fn(async () => [
+					{ event: JSON.stringify({ kind: "tool_result", text: "ignored" }) },
+					...Array.from({ length: 30 }, (_, i) => ({
+						event: JSON.stringify({
+							kind: "agent_step",
+							text: `step ${30 - i}`,
+							toolCalls: [],
+						}),
+					})),
+				]),
+			},
+			setting: { findUnique: async () => null },
+		};
+		return m;
+	}
+
+	type Result = {
+		isError: boolean;
+		value: Record<string, unknown> & {
+			problems?: { field: string; expected: string }[];
+			threads?: Record<string, unknown>[];
+			entries?: Record<string, unknown>[];
+		};
+	};
+	async function use(
+		m: ReturnType<typeof mocks>,
+		name: string,
+		args: Record<string, unknown> = {},
+	): Promise<Result> {
+		const g = gateway(m);
+		const a = await g.lease(RUN_A, NAME);
+		const res = await g.serve(
+			RUN_A,
+			rpc(RUN_A, "tools/call", { name, arguments: args }, a?.token),
+		);
+		const r = (await body(res)).result as {
+			content: { text: string }[];
+			isError?: boolean;
+		};
+		return {
+			isError: !!r.isError,
+			value: resultValue(r.content[0]?.text ?? "{}"),
+		};
+	}
+	const failure = (code: string) => ({
+		error: code,
+		message: expect.any(String),
+		next: expect.any(String),
+	});
+
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(NOW);
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	describe("pl_thread_title (#1020)", () => {
+		it("names this run's thread as one plain line, unless the user named it, and tells the agent only that it is done", async () => {
+			const m = mocks();
+			const out = await use(m, "pl_thread_title", {
+				title: "Checkout\n pool   too small",
+			});
+			expect(out.value).toEqual({ done: true });
+			expect(m.thread.updateMany).toHaveBeenCalledWith({
+				where: { id: RUN_A, OR: [{ titleSetBy: null }, { titleSetBy: { not: "user" } }] },
+				data: { title: "Checkout pool too small", titleSetBy: "agent" },
+			});
+		});
+
+		it("leaves the user's name when they renamed it, with the same answer to the agent", async () => {
+			const m = mocks({ run: { title: "My name for it" } });
+			m.thread.updateMany.mockResolvedValue({ count: 0 });
+			const out = await use(m, "pl_thread_title", { title: "Checkout pool too small" });
+			expect(out.value).toEqual({ done: true });
+			expect(m.thread.updateMany.mock.calls).toEqual([
+				[
+					{
+						where: { id: RUN_A, OR: [{ titleSetBy: null }, { titleSetBy: { not: "user" } }] },
+						data: { title: "Checkout pool too small", titleSetBy: "agent" },
+					},
+				],
+			]);
+		});
+
+		it.each(["claude-code", "codex"])("asks %s, in its prompt and in the tool, to write nothing about the title", async (agent) => {
+			const silent = "write nothing about it before the call, after it or in your answer.";
+			const g = gateway();
+			const entry = await g.lease(RUN_A, NAME, agent);
+			const line = entry?.promptLine.split("\n").find((l) => l.includes("`pl_thread_title` in 3 to 7 words"));
+			expect(line).toContain(silent);
+			const { result } = (await body(
+				await g.serve(RUN_A, rpc(RUN_A, "tools/list", {}, entry?.token)),
+			)) as { result: { tools: { name: string; description: string }[] } };
+			expect(result.tools.find((t) => t.name === "pl_thread_title")?.description).toContain(silent);
+		});
+
+		it("takes one word, which the user may have asked for, and refuses more than seven", async () => {
+			const m = mocks();
+			const long = await use(m, "pl_thread_title", { title: "one two three four five six seven eight" });
+			expect(long.value).toEqual(failure("invalid_input"));
+			expect(m.thread.updateMany).not.toHaveBeenCalled();
+			const one = await use(m, "pl_thread_title", { title: "Pool" });
+			expect(one).toMatchObject({ isError: false, value: { done: true } });
+			expect(m.thread.updateMany).toHaveBeenCalledWith(
+				expect.objectContaining({ data: { title: "Pool", titleSetBy: "agent" } }),
+			);
+		});
+	});
+
+	describe("pl_run_status", () => {
+		it("reports usage, access level and the workspace repos at their commits", async () => {
+			const out = await use(mocks(), "pl_run_status");
+			expect(out.isError).toBe(false);
+			expect(out.value).toEqual({
+				status: "running",
+				usage: {
+					used: 12_000,
+					size: 200_000,
+					cost: { amount: 0.42, currency: "USD" },
+				},
+				accessLevel: "supervised",
+				repos: [
+					{
+						name: "checkout-api",
+						subPath: "svc",
+						branch: "main",
+						commit: "abc1234def5678",
+					},
+				],
+			});
+		});
+
+		/** A repo folder, stored as on `main`, after `change` has acted on it. */
+		async function storedOnMain(change: (dir: string) => void) {
+			const dir = mkdtempSync(join(tmpdir(), "pl-run-status-"));
+			const git = (...args: string[]) =>
+				execFileSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", ...args], { cwd: dir });
+			try {
+				git("init", "-q", "-b", "main");
+				git("commit", "-q", "--allow-empty", "-m", "a");
+				change(dir);
+				const run = runRow({
+					workspace: JSON.stringify({
+						layout: "single",
+						cwd: dir,
+						repos: [{ name: "repo", dir, sourceKind: "folder", url: dir, subPath: null, connectionId: null, head: "abc1234def5678", branch: "main" }],
+					}),
+				});
+				return (await use(mocks({ run }), "pl_run_status")).value.repos;
+			} finally {
+				rmSync(dir, { recursive: true, force: true });
+			}
+		}
+		const facts = (branch: string | null) => [
+			{ name: "repo", subPath: null, branch, commit: "abc1234def5678" },
+		];
+
+		it("reports the branch the folder switched to, not the stored one", async () => {
+			const repos = await storedOnMain((dir) => {
+				execFileSync("git", ["switch", "-q", "-c", "pl/walk5-notes"], { cwd: dir });
+			});
+			expect(repos).toEqual(facts("pl/walk5-notes"));
+		});
+
+		it("reports the stored branch when the folder is gone", async () => {
+			const repos = await storedOnMain((dir) => {
+				rmSync(dir, { recursive: true, force: true });
+			});
+			expect(repos).toEqual(facts("main"));
+		});
+
+		it("reports a null branch for a detached checkout, though a branch is stored", async () => {
+			const repos = await storedOnMain((dir) => {
+				execFileSync("git", ["switch", "-q", "--detach"], { cwd: dir });
+			});
+			expect(repos).toEqual(facts(null));
+		});
+
+		it("says null for what the run never recorded, never zero", async () => {
+			const out = await use(
+				mocks({
+					run: runRow({
+						usage: null,
+						startedAt: null,
+						workspace: null,
+						accessLevel: null,
+					}),
+				}),
+				"pl_run_status",
+			);
+			expect(out.value).toEqual({
+				status: "running",
+				usage: null,
+				accessLevel: null,
+				repos: [],
+			});
+		});
+
+		it("a run that is gone is not_found", async () => {
+			const out = await use(mocks({ run: null }), "pl_run_status");
+			expect(out.value).toEqual(failure("not_found"));
+		});
+	});
+
+	describe("pl_attachments_list", () => {
+		it("lists only the thread's attached files, newest first", async () => {
+			const m = mocks();
+			const out = await use(m, "pl_attachments_list");
+			expect(out.isError).toBe(false);
+			expect(out.value).toEqual({
+				attachments: [
+					{
+						id: "att-1",
+						name: "app.log",
+						mimeType: "text/plain",
+						size: 20,
+						at: "2026-10-24T09:40:00.000Z",
+					},
+					{
+						id: "att-2",
+						name: "graph.png",
+						mimeType: "image/png",
+						size: 4_000,
+						at: "2026-10-24T09:10:00.000Z",
+					},
+					{
+						id: "att-big",
+						name: "big.log",
+						mimeType: "text/plain",
+						size: 32_004,
+						at: "2026-10-24T09:00:00.000Z",
+					},
+				],
+			});
+		});
+
+		it("a thread with none gives an empty list", async () => {
+			const m = mocks();
+			m.attachment.findMany.mockResolvedValueOnce([]);
+			const out = await use(m, "pl_attachments_list");
+			expect(out.value).toEqual({ attachments: [] });
+		});
+
+		it("a run with no project lists its own files, whatever its subject (#1024)", async () => {
+			const m = mocks({ run: { repositoryId: null } });
+			const out = await use(m, "pl_attachments_list");
+			expect(out.isError).toBe(false);
+			expect(out.value.attachments).toMatchObject([{ id: "att-1" }, { id: "att-2" }, { id: "att-big" }]);
+		});
+	});
+
+	describe("pl_attachment_read", () => {
+		let dir: string;
+		beforeEach(() => {
+			dir = mkdtempSync(join(tmpdir(), "pl-att-"));
+			openTestHome(dir);
+			mkdirSync(join(dir, "data", "attachments"), { recursive: true });
+			writeFileSync(join(dir, "data", "attachments", "att-1"), "ERROR pool exhausted\n");
+			writeFileSync(
+				join(dir, "data", "attachments", "att-big"),
+				`${"x".repeat(32_000)}TAIL`,
+			);
+			writeFileSync(join(dir, "data", "attachments", "att-2"), "not text");
+			writeFileSync(join(dir, "data", "attachments", "att-other"), "someone else's");
+		});
+		afterEach(() => {
+			vi.unstubAllEnvs();
+			rmSync(dir, { recursive: true, force: true });
+		});
+
+		it("returns the text of an attachment on the thread", async () => {
+			const m = mocks();
+			const out = await use(m, "pl_attachment_read", { id: "att-1" });
+			expect(out.isError).toBe(false);
+			expect(out.value).toEqual({
+				id: "att-1",
+				name: "app.log",
+				mimeType: "text/plain",
+				size: 20,
+				offset: 0,
+				text: "ERROR pool exhausted\n",
+				total: 21,
+				truncated: false,
+			});
+		});
+
+		it("an attachment of another thread is not_found, and its file is not read", async () => {
+			const out = await use(mocks(), "pl_attachment_read", { id: "att-other" });
+			expect(out.isError).toBe(true);
+			expect(out.value).toEqual(failure("not_found"));
+			expect(JSON.stringify(out.value)).not.toContain("someone else's");
+		});
+
+		it("an id nobody has is not_found", async () => {
+			const out = await use(mocks(), "pl_attachment_read", { id: "missing" });
+			expect(out.value).toEqual(failure("not_found"));
+		});
+
+		it("a binary file is read as base64 bytes, in bounded chunks (#1024)", async () => {
+			const out = await use(mocks(), "pl_attachment_read", { id: "att-2" });
+			expect(out.isError).toBe(false);
+			expect(out.value).toMatchObject({
+				id: "att-2",
+				mimeType: "image/png",
+				encoding: "base64",
+				offset: 0,
+				total: 8,
+				truncated: false,
+				data: Buffer.from("not text").toString("base64"),
+			});
+			const tail = await use(mocks(), "pl_attachment_read", { id: "att-2", offset: 4, length: 2 });
+			expect(tail.value).toMatchObject({
+				offset: 4,
+				data: Buffer.from("te").toString("base64"),
+				truncated: true,
+			});
+		});
+
+		it("a thread with no subject reads its own file, and no other run's (#1024)", async () => {
+			const none = { repositoryId: null };
+			const own = await use(mocks({ run: none }), "pl_attachment_read", { id: "att-1" });
+			expect(own.isError).toBe(false);
+			expect(own.value.text).toBe("ERROR pool exhausted\n");
+			const other = await use(mocks({ run: none }), "pl_attachment_read", { id: "att-other" });
+			expect(other.value).toEqual(failure("not_found"));
+		});
+
+		it("cuts a long file and says so, keeping the whole result valid JSON", async () => {
+			const out = await use(mocks(), "pl_attachment_read", { id: "att-big" });
+			expect(out.isError).toBe(false);
+			const shown = (out.value.text as string).length;
+			expect(shown).toBeLessThanOrEqual(32_000);
+			expect(shown).toBeGreaterThan(31_000);
+			expect(out.value.text).not.toContain("TAIL");
+			expect(out.value.truncated).toBe(true);
+			expect(out.value.note).toBe(
+				`Characters 0 to ${shown} of 32004; call again with offset ${shown} for more.`,
+			);
+		});
+
+		it("reads the next chunk from an offset, so a long file is read whole (#1024)", async () => {
+			const out = await use(mocks(), "pl_attachment_read", {
+				id: "att-big",
+				offset: 31_990,
+			});
+			expect(out.isError).toBe(false);
+			expect(out.value.offset).toBe(31_990);
+			expect(out.value.text).toContain("TAIL");
+			expect(out.value.truncated).toBe(false);
+		});
+
+		it("takes the prismalens://attachment/<id> link the prompt carried as the id (#1024)", async () => {
+			const out = await use(mocks(), "pl_attachment_read", {
+				id: "prismalens://attachment/att-1",
+			});
+			expect(out.isError).toBe(false);
+			expect(out.value.text).toBe("ERROR pool exhausted\n");
+		});
+
+		it("cuts sooner when escaping makes the result longer than the text", async () => {
+			writeFileSync(join(dir, "data", "attachments", "att-1"), "line\n".repeat(10_000));
+			const out = await use(mocks(), "pl_attachment_read", { id: "att-1" });
+			expect(out.value.truncated).toBe(true);
+			expect((out.value.text as string).length).toBeLessThan(32_000);
+			expect(out.value.note).toEqual(expect.stringContaining("of 50000"));
+		});
+
+		it("a row whose file is gone is not_found", async () => {
+			rmSync(join(dir, "data", "attachments", "att-1"));
+			const out = await use(mocks(), "pl_attachment_read", { id: "att-1" });
+			expect(out.value).toEqual(failure("not_found"));
+		});
+
+		it("takes JSON, YAML, XML and CSV as text", async () => {
+			for (const mimeType of [
+				"application/json",
+				"application/x-yaml",
+				"application/xml",
+				"text/csv",
+				"application/vnd.api+json",
+			]) {
+				const m = mocks();
+				m.attachment.findFirst.mockResolvedValueOnce({
+					id: "att-1",
+					threadId: RUN_A,
+					name: "f",
+					mimeType,
+					size: 20,
+					createdAt: new Date(),
+				});
+				const out = await use(m, "pl_attachment_read", { id: "att-1" });
+				expect(out.isError, mimeType).toBe(false);
+			}
+		});
+
+		it("an empty id is invalid_input", async () => {
+			const out = await use(mocks(), "pl_attachment_read", { id: "" });
+			expect(out.value).toEqual(failure("invalid_input"));
+		});
+	});
+
+	describe("every tool", () => {
+		const LANE_TOOLS = [
+			"pl_attachment_read",
+			"pl_attachments_list",
+			"pl_catalog",
+			"pl_run_status",
+			"pl_thread_list",
+			"pl_thread_read",
+			"pl_usage_read",
+		];
+
+		it("is read-only and takes no run id", async () => {
+			const g = gateway(mocks());
+			const a = await g.lease(RUN_A, NAME);
+			const res = await body(
+				await g.serve(RUN_A, rpc(RUN_A, "tools/list", {}, a?.token)),
+			);
+			const tools = (
+				res.result as {
+					tools: {
+						name: string;
+						inputSchema: { properties?: Record<string, unknown> };
+						annotations?: { readOnlyHint?: boolean };
+					}[];
+				}
+			).tools;
+			for (const name of LANE_TOOLS) {
+				const tool = tools.find((t) => t.name === name);
+				expect(tool, name).toBeDefined();
+				expect(Object.keys(tool?.inputSchema.properties ?? {})).not.toContain(
+					"runId",
+				);
+				expect(tool?.annotations?.readOnlyHint).toBe(true);
+			}
+		});
+
+		it("is deferred under tool search, found by name and run through pl_tools_call", async () => {
+			const g = gateway(mocks());
+			g.toolSearch = () => true;
+			const a = await g.lease(RUN_A, NAME, "any");
+			const send = async (name: string, args: Record<string, unknown>) =>
+				body(
+					await g.serve(
+						RUN_A,
+						rpc(RUN_A, "tools/call", { name, arguments: args }, a?.token),
+					),
+				);
+			const text = (out: Record<string, unknown>) =>
+				resultValue(
+					(out.result as { content: { text: string }[] }).content[0]?.text ??
+						"null",
+				);
+			const listed = (
+				(
+					await body(
+						await g.serve(RUN_A, rpc(RUN_A, "tools/list", {}, a?.token)),
+					)
+				).result as { tools: { name: string }[] }
+			).tools.map((t) => t.name);
+			for (const name of LANE_TOOLS) {
+				expect(listed).not.toContain(name);
+				expect(
+					text(await send("pl_tools_search", { query: name })).tools[0].name,
+				).toBe(name);
+			}
+			expect((await send("pl_run_status", {})).error).toBeDefined();
+			const via = text(
+				await send("pl_tools_call", { name: "pl_run_status", arguments: {} }),
+			);
+			expect(via.status).toBe("running");
+		});
+	});
+});
+
+describe("recording closes when the run ends (#848)", () => {
+	it("refuses pages once the engine stopped hearing the lease", async () => {
+		const g = gateway();
+		const a = await g.lease(RUN_A, NAME);
+		if (!a) throw new Error("no lease");
+		const pages: unknown[] = [];
+		a.onArtifact?.((p) => pages.push(p));
+		a.closeRecording?.();
+		const send = async (name: string, args: Record<string, unknown>) =>
+			body(
+				await g.serve(
+					RUN_A,
+					rpc(RUN_A, "tools/call", { name, arguments: args }, a.token),
+				),
+			);
+		const page = await send("pl_artifact_publish", { title: "t", html: "<p>x</p>" });
+		const text = (page.result as { content: { text: string }[] }).content[0]?.text ?? "";
+		expect(resultValue(text).error).toBe("run_ended");
+		expect(pages).toEqual([]);
+	});
+});

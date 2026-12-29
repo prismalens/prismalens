@@ -12,43 +12,46 @@
 		"prepare": "node scripts/install-hooks.mjs && pnpm registry gen",
 		"build": "turbo run build",
 		"setup:worktree": "node scripts/setup-worktree.mjs",
-		"dev": "turbo run dev --filter=!prismalens --filter=!@prismalens/desktop",
-		"dev:api": "turbo run dev --filter=@prismalens/api",
+		"dev": "turbo run dev --filter=!@prismalens/desktop",
+		"dev:api": "turbo run dev --filter=prismalens",
 		"dev:frontend": "turbo run dev --filter=@prismalens/frontend",
-		"dev:desktop": "turbo run dev --filter=!prismalens",
-		"test": "turbo run test",
+		"dev:desktop": "turbo run dev",
+		"test": "turbo run test && pnpm test:registry",
+		"test:registry": "turbo run build --filter=@prismalens/wire... && vitest run --coverage --root tools/registry",
 		"areas": "node scripts/areas.mjs",
 		"typecheck": "turbo run typecheck",
 		"clean": "turbo run clean && rm -rf node_modules",
-		"db:init": "turbo run db:init --filter=@prismalens/database",
-		"db:migrate": "turbo run db:migrate --filter=@prismalens/database",
-		"db:generate": "turbo run db:generate --filter=@prismalens/database",
-		"db:studio": "turbo run db:studio --filter=@prismalens/database",
-		"db:reset": "turbo run db:reset --filter=@prismalens/database",
+		"db:init": "turbo run db:init --filter=prismalens",
+		"db:migrate": "turbo run db:migrate --filter=prismalens",
+		"db:generate": "turbo run db:generate --filter=prismalens",
+		"db:studio": "turbo run db:studio --filter=prismalens",
+		"db:reset": "turbo run db:reset --filter=prismalens",
 		"quarantine:check": "node scripts/quarantine-check.mjs",
 		"ci:local": "node scripts/ci-local.mjs",
 		"format-and-lint": "biome check . && node scripts/docs-check.mjs && node scripts/check-removed-words.mjs && node scripts/check-spawn-hidden.mjs && node scripts/check-async-ratchet.mjs && node scripts/check-powershell.mjs && node scripts/check-real-mtimes.mjs && node scripts/check-home-joins.mjs && node scripts/check-migration-history.mjs && node scripts/quarantine-check.mjs && node scripts/agent-locks.mjs check && pnpm --filter @prismalens/frontend lint:look",
 		"format-and-lint:fix": "biome check . --write",
 		"e2e:libs": "node scripts/e2e-libs.mjs",
 		"publint": "pnpm --filter prismalens exec publint --strict",
-		"publint:packed": "publint packages/cli/.pack-staging --pack npm --strict && publint packages/cli/.launcher-staging --pack npm --strict && publint packages/@prismalens/agent-adapters/.pack-staging --pack npm --strict",
+		"publint:packed": "publint apps/runtime/.pack-staging --pack npm --strict && publint apps/runtime/.launcher-staging --pack npm --strict && publint packages/agent-adapters/.pack-staging --pack npm --strict",
 		"pack": "node scripts/pack-cli.mjs",
 		"lock:app": "node scripts/pack-cli.mjs --skip-build --write-lock",
 		"gate:side-checks": "node scripts/gate-side-checks.mjs",
 		"gate:upgrade-chain": "node scripts/packed-upgrade-chain.mjs",
 		"agent:terms": "node scripts/agent-terms.mjs",
-		"registry": "node packages/@prismalens/registry/src/cli.ts --config packages/frontend/registry.config.json",
+		"registry": "node tools/registry/src/cli.ts --config apps/web/registry.config.json",
 		"sim": "node scripts/sim/sim.mjs",
-		"new": "node packages/@prismalens/registry/src/cli.ts --config packages/frontend/registry.config.json new"
+		"new": "node tools/registry/src/cli.ts --config apps/web/registry.config.json new"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.11",
 		"@copilotkit/aimock": "1.49.4",
 		"@lydell/node-pty": "1.2.0-beta.19",
+		"@prismalens/agent-host": "workspace:*",
 		"@sinonjs/fake-timers": "15.5.0",
 		"@stryker-mutator/core": "10.2.0",
 		"@stryker-mutator/vitest-runner": "10.2.0",
 		"@types/node": "catalog:",
+		"@vitest/coverage-v8": "^5.1.2",
 		"cross-spawn": "^8.0.0",
 		"dependency-cruiser": "18.9.1",
 		"publint": "^0.3.25",
@@ -56,7 +59,9 @@
 		"tsx": "catalog:",
 		"turbo": "^2.11.17",
 		"typescript": "catalog:",
-		"yaml": "^2.9.1"
+		"vitest": "catalog:",
+		"yaml": "^2.9.1",
+		"zod": "catalog:"
 	},
 	"packageManager": "pnpm@10.27.0",
 	"engines": {
@@ -79,7 +84,7 @@
 			"@prisma/adapter-better-sqlite3>better-sqlite3": "@prisma/adapter-better-sqlite3 7.10.0 — the latest release — declares `better-sqlite3: ^12.6.0`, whose 12.x line ships prebuilds only through an install script that npm 12 no longer runs. 13.x carries N-API prebuilds inside its tarball and the adapter passes the database suite on it, so it shares the workspace's 13.x copy. REMOVE once the adapter's range admits ^13."
 		},
 		"//auditConfig": {
-			"GHSA-vfj7-8cjw-p6xm": "braces <=3.0.3 regex stack exhaustion; no patched version exists (3.0.3 is latest). Only path is packages/desktop > electronmon (latest 2.0.4) > watchboy > micromatch, a dev-only file watcher that is never shipped. REMOVE once braces ships a fix or electronmon drops watchboy."
+			"GHSA-vfj7-8cjw-p6xm": "braces <=3.0.3 regex stack exhaustion; no patched version exists (3.0.3 is latest). Only path is apps/desktop > electronmon (latest 2.0.4) > watchboy > micromatch, a dev-only file watcher that is never shipped. REMOVE once braces ships a fix or electronmon drops watchboy."
 		},
 		"auditConfig": {
 			"ignoreGhsas": [

@@ -5,7 +5,7 @@
 /**
  * Candidate admission's connect/linux row (#1468): the candidate's AppImage connects to a server
  * run from the candidate's CLI archive and keeps working through it. Seven checks, driven over
- * packages/desktop/src/smoke-control.ts; run under xvfb-run on Linux.
+ * apps/desktop/src/smoke-control.ts; run under xvfb-run on Linux.
  *
  *   node scripts/proofs/connect.mjs --stage <dir> --version <v> --tag <tag> --channel <c> \
  *     --sums-sha256 <hex> --out row.json
@@ -277,7 +277,7 @@ async function main(a) {
 			desktopPids.add(child.pid);
 			return child;
 		};
-		// PRISMALENS_HOME makes the profile H/desktop (packages/desktop/src/home.ts).
+		// PRISMALENS_HOME makes the profile H/desktop (apps/desktop/src/home.ts).
 		const connectionFile = () => {
 			const file = join(
 				desktopEnv.PRISMALENS_HOME,

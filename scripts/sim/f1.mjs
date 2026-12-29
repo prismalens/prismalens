@@ -219,9 +219,9 @@ async function caseH(/** @type {SimInfo} */ sim, /** @type {string} */ out) {
 	const slice = SLICE;
 	const twins = repos.filter((r) => r.fullName.includes(slice));
 
-	const { chromium } = createRequire(
-		join(ROOT, "packages/frontend/package.json"),
-	)("@playwright/test");
+	const { chromium } = createRequire(join(ROOT, "apps/web/package.json"))(
+		"@playwright/test",
+	);
 	const browser = await chromium.launch();
 	/** @type {string[]} */
 	const evidence = [];

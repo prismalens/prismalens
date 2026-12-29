@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    paths: ["packages/frontend/**", ".github/workflows/ui-shots.yml"]
+    paths: ["apps/web/**", ".github/workflows/ui-shots.yml"]
 
 permissions:
   contents: read
@@ -45,12 +45,12 @@ jobs:
         run: pnpm build
 
       - name: Install Playwright Chromium
-        working-directory: packages/frontend
+        working-directory: apps/web
         run: pnpm exec playwright install --with-deps chromium
 
       # One test per theme and width, each with its own worker, stack and browser, so shots never race.
       - name: Shoot the kit gallery
-        working-directory: packages/frontend
+        working-directory: apps/web
         env:
           DESIGN_SHOTS: "1"
           DESIGN_SHOTS_DIR: ${{ runner.temp }}/shots
@@ -86,7 +86,7 @@ jobs:
 
       - name: Diff against the merge base
         if: github.event_name == 'pull_request'
-        working-directory: packages/frontend
+        working-directory: apps/web
         run: |
           node scripts/ui-shots-diff.mjs "$RUNNER_TEMP/base" "$RUNNER_TEMP/shots/kit" "$RUNNER_TEMP/diff"
           cat "$RUNNER_TEMP/diff/summary.md" >> "$GITHUB_STEP_SUMMARY"
@@ -124,13 +124,13 @@ jobs:
         run: pnpm build
 
       - name: Install Playwright Chromium
-        working-directory: packages/frontend
+        working-directory: apps/web
         run: pnpm exec playwright install --with-deps chromium
 
       # One PNG per gallery state, the pictures beside `pnpm registry inspect`'s ARIA snapshots;
       # never committed or gated: the e2e run gates the snapshots themselves.
       - name: Shoot every gallery state
-        working-directory: packages/frontend
+        working-directory: apps/web
         continue-on-error: true
         env:
           DESIGN_SHOTS: "1"
@@ -141,7 +141,7 @@ jobs:
       - name: Check the state set
         id: set
         if: ${{ !cancelled() }}
-        working-directory: packages/frontend
+        working-directory: apps/web
         run: |
           mkdir -p "$RUNNER_TEMP/shots/states"
           missing=$(comm -23 <(ls e2e/aria | sed -n 's/\.aria\.yml$//p' | sort) <(ls "$RUNNER_TEMP/shots/states" | sed -n 's/\.png$//p' | sort))

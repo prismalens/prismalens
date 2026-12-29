@@ -29,13 +29,13 @@ import {
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { windowsSpawnPlan } from "../apps/runtime/dist/src/cli/windows-spawn.js";
 import {
 	installOwnerEntry,
 	isOlder,
 	readWorkspaceLock,
 	resolveWindowsPowerShell,
-} from "../packages/@prismalens/config/dist/index.js";
-import { windowsSpawnPlan } from "../packages/cli/dist/src/cli/windows-spawn.js";
+} from "../apps/runtime/dist/src/host/config/index.js";
 import { checkUpgrade } from "./install/check-upgrade.mjs";
 import {
 	appCask,
@@ -74,7 +74,7 @@ const release = resolve(releaseArg);
 const launcher = resolve(launcherArg);
 const zip = resolve(zipArg);
 const { version } = JSON.parse(
-	readFileSync("packages/cli/package.json", "utf8"),
+	readFileSync("apps/runtime/package.json", "utf8"),
 );
 const scratch = mkdtempSync(
 	join(process.env.RUNNER_TEMP ?? tmpdir(), "pl-owners-"),

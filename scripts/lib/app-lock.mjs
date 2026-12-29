@@ -24,7 +24,7 @@ import { basename, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-export const APP_LOCK = join(ROOT, "packages", "cli", "npm-shrinkwrap.json");
+export const APP_LOCK = join(ROOT, "apps", "runtime", "npm-shrinkwrap.json");
 export const SHRINKWRAP = "npm-shrinkwrap.json";
 
 /** Why `lock` cannot install `manifest`: its root no longer declares the same dependencies. */

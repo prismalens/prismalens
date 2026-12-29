@@ -95,7 +95,7 @@ export function check(tags, { issue = ghIssue, now = Date.now(), repo } = {}) {
 	return problems;
 }
 
-export function main(root = "packages/frontend/e2e") {
+export function main(root = "apps/web/e2e") {
 	const tags = findTags(root);
 	const problems = check(tags, { repo: process.env.GITHUB_REPOSITORY });
 	for (const problem of problems) console.error(`quarantine: ${problem}`);

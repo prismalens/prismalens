@@ -7,13 +7,13 @@ The rules behind #1372. Each names the check that holds it.
 A WARN or ERROR line nobody expected fails the check that printed it:
 
 - `pnpm install` and `pnpm build` in `ci.yml`'s `build` job, and the ubuntu unit-test steps, through `scripts/warnings-gate.mjs`;
-- the app's log during an E2E test, through the Playwright reporter `packages/frontend/e2e/server-warnings.ts`, which names the test.
+- the app's log during an E2E test, through the Playwright reporter `apps/web/e2e/server-warnings.ts`, which names the test.
 
 Each check allows only what `scripts/warnings/<check>.json` names, every entry with its reason and an issue. Fix the cause before you add an entry; a test that drives a failure on purpose should assert its warning.
 
 ## Minimal PATH
 
-`scripts/system-tools.json` lists each OS tool the app launches and the system directories a service manager gives it. `packages/api/src/infrastructure/system-tools.int.spec.ts` launches every one on only those directories, and the E2E stacks run the built app on them on Linux, Windows and, nightly, macOS. A new spawned command fails `scripts/check-spawn-hidden.test.mjs` until it has an entry.
+`scripts/system-tools.json` lists each OS tool the app launches and the system directories a service manager gives it. `apps/runtime/src/host/system-tools.int.spec.ts` launches every one on only those directories, and the E2E stacks run the built app on them on Linux, Windows and, nightly, macOS. A new spawned command fails `scripts/check-spawn-hidden.test.mjs` until it has an entry.
 
 ## Real time
 

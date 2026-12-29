@@ -151,8 +151,7 @@ test("internals may name platforms and what PrismaLens is built with, and other 
 });
 
 test("an account's name of two words is read whole", () => {
-	const provider =
-		"packages/@prismalens/providers/src/agent/acme/acme.provider.ts";
+	const provider = "packages/wire/src/providers/agent/acme/acme.provider.ts";
 	const read = (f) =>
 		f === provider ? '\tname: "Acme",\n\t\tlabel: "Blue Sky account",\n' : "[]";
 	assert.deepEqual(outsideNames([provider], read), [
@@ -165,11 +164,11 @@ test("an account's name of two words is read whole", () => {
 test("the whole check refuses an account's two-word name, wrapped over two lines, in a repo's internals", () => {
 	const root = mkdtempSync(join(tmpdir(), "docs-check-"));
 	const files = {
-		"packages/@prismalens/providers/src/agent/acme/acme.provider.ts":
+		"packages/wire/src/providers/agent/acme/acme.provider.ts":
 			'\tname: "Acme",\n\t\tlabel: "Blue Sky account",\n',
-		"packages/@prismalens/config/src/acp-registry.json": "[]",
+		"packages/wire/src/config/acp-registry.json": "[]",
 		"package.json": '{ "scripts": {} }',
-		"packages/cli/package.json": '{ "keywords": [], "scripts": {} }',
+		"apps/runtime/package.json": '{ "keywords": [], "scripts": {} }',
 		".github/positioning.json": '{ "npmKeywords": [] }',
 		"scripts/docs-budgets.json": '{ "budgets": {} }',
 		"docs/internals/02_agents.md":
@@ -241,7 +240,7 @@ test("in this repo, paths resolve from the root, the doc or a gitignored output"
 		[
 			ctx.pathExists("AGENTS.md", "scripts/setup-repo.sh"),
 			ctx.pathExists("AGENTS.md", "scripts/ci-plan.mjs"),
-			ctx.pathExists("packages/frontend/e2e/README.md", "e2e/.features-gen/"),
+			ctx.pathExists("apps/web/e2e/README.md", "e2e/.features-gen/"),
 		],
 		[false, true, true],
 	);
@@ -253,11 +252,7 @@ test("in this repo, unfiltered `pnpm ui:check` resolves only inside the frontend
 	assert.deepEqual(
 		[
 			ctx.scriptExists("AGENTS.md", null, "ui:check"),
-			ctx.scriptExists(
-				"packages/frontend/design/GUIDELINES.md",
-				null,
-				"ui:check",
-			),
+			ctx.scriptExists("apps/web/design/GUIDELINES.md", null, "ui:check"),
 			ctx.scriptExists("AGENTS.md", "@prismalens/frontend", "ui:check"),
 		],
 		[false, true, true],
@@ -284,15 +279,15 @@ test("a pointer at the retired knowledge base or an ADR fails, in code and Markd
 	const kb = ["prismalens", "kb"].join("-");
 	assert.deepEqual(
 		retiredKb(
-			"packages/api/src/a.ts",
+			"apps/runtime/src/a.ts",
 			`const a = 1;\n// Device pairing (${adr}).\n`,
 		),
 		[
-			"packages/api/src/a.ts:2: points at the retired knowledge base; state the rule as the code has it",
+			"apps/runtime/src/a.ts:2: points at the retired knowledge base; state the rule as the code has it",
 		],
 	);
 	assert.deepEqual(retiredKb("docs/x.md", `see ${kb}\n`), [
 		"docs/x.md:1: points at the retired knowledge base; state the rule as the code has it",
 	]);
-	assert.deepEqual(retiredKb("packages/cli/CHANGELOG.md", `${adr}\n`), []);
+	assert.deepEqual(retiredKb("apps/runtime/CHANGELOG.md", `${adr}\n`), []);
 });

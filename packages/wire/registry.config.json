@@ -1,0 +1,21 @@
+{
+	"collect": "module",
+	"barrelBy": "family",
+	"src": "src/providers",
+	"kinds": "src/providers/kinds",
+	"out": "src/providers",
+	"workspace": "../../registry.workspace.json",
+	"ledger": {
+		"file": "stored-ids.tsv",
+		"kind": "provider",
+		"field": "stored",
+		"retired": [
+			"agent.kiro",
+			"agent.qwen",
+			"agent.goose",
+			"agent.gemini",
+			"agent.deepagents"
+		]
+	},
+	"movedFrom": "packages/@prismalens/providers"
+}

@@ -10,5 +10,5 @@ JsImport() as $i where {
 		r"[\s\S]*\brmdir(?:Sync)?\b[\s\S]*",
 		r"[\s\S]*\brm(?:Sync)?\b[\s\S]*"
 	},
-	register_diagnostic(span=$i, message="Import rename, unlink, rmdir and rm from @prismalens/config/held-files: Windows briefly holds a file just written, and these retry.", severity="error")
+	register_diagnostic(span=$i, message="Import rename, unlink, rmdir and rm from apps/runtime/src/host/config/held-files.js: Windows briefly holds a file just written, and these retry.", severity="error")
 }

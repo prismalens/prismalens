@@ -30,7 +30,7 @@ for (const [file, rel, expected] of [
 	["install.ps1", "./install.ps1", [MIRROR, GITHUB]],
 	[
 		"update-check.ts",
-		"../../packages/@prismalens/config/src/utils/update-check.ts",
+		"../../apps/runtime/src/host/config/utils/update-check.ts",
 		[GITHUB],
 	],
 	["release-complete.mjs", "../release-complete.mjs", [GITHUB]],

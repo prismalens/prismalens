@@ -1,0 +1,18 @@
+{
+	"extends": "./tsconfig.json",
+	"include": ["bin/**/*", "src/**/*"],
+	"exclude": [
+		"node_modules",
+		"dist",
+		"test",
+		"**/*.spec.ts",
+		"**/*.test.ts",
+		"**/__fixtures__/**"
+	],
+	"compilerOptions": {
+		"rootDir": ".",
+		"allowJs": true,
+		"noEmit": false,
+		"rewriteRelativeImportExtensions": true
+	}
+}

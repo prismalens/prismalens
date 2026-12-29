@@ -11,7 +11,7 @@ The app migrates its own SQLite database at boot, where there is no `pnpm`, `pri
 | Stage | Who | Where |
 | --- | --- | --- |
 | Author | you, once per schema change: `pnpm db:migrate` | `packages/@prismalens/database/prisma/sqlite/schema/<timestamp>_<name>/migration.sql` |
-| Ship | `pnpm build`; `packages/@prismalens/database/scripts/copy-migrations.mjs` stages the SQL next to the compiled runner | `packages/@prismalens/database/dist/prisma/sqlite/schema/` |
+| Ship | `pnpm build`; `apps/runtime/scripts/db/copy-migrations.mjs` stages the SQL next to the compiled runner | `apps/runtime/dist/prisma/sqlite/schema/` |
 | Detect | the runner, on every start: shipped migrations minus the rows in `_prisma_migrations` | `pnpm db:init` prints what it will apply |
 | Apply and record | the runner, in one `BEGIN IMMEDIATE` transaction per migration, so nothing is half-applied | `pnpm exec prisma migrate status` agrees with it |
 

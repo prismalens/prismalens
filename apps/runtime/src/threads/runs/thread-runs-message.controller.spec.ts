@@ -1,0 +1,509 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+/** POST /threads/:id/messages (#743). Mocked service + dispatch. */
+
+import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
+import type { ExecutionContext } from "@nestjs/common";
+import { GUARDS_METADATA } from "@nestjs/common/constants.js";
+import { Reflector } from "@nestjs/core";
+import { Test, type TestingModule } from "@nestjs/testing";
+import { ThrottlerException, ThrottlerStorageService } from "@nestjs/throttler";
+import { ORPCError } from "@orpc/nest";
+import { DispatchService } from "../dispatch/dispatch.service.js";
+import { ThreadRunsController } from "./thread-runs.controller.js";
+import { ThreadRunsService } from "./thread-runs.service.js";
+import { AttachmentsService } from "./attachments.service.js";
+import { HarnessService } from "../../agents/harness/harness.service.js";
+import { SessionLifecycleService } from "../../automation/wakes/session-lifecycle.service.js";
+import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
+import { composerStubs, telemetryStub } from "../../../test/factories/index.js";
+import { onFakeTime } from "../../../test/support/fake-time.js";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const mockThreadRunsService = {
+	findById: vi.fn(),
+	personSpoke: vi.fn(async () => {}),
+	releaseParkedPrDeliveries: vi.fn(async () => 0),
+};
+
+const mockDispatchService = {
+	sendMessage: vi.fn(),
+	resumeThread: vi.fn(),
+	planFollowUp: vi.fn(),
+	followUpLevel: vi.fn(),
+	afterRestart: vi.fn(),
+	sentBefore: vi.fn(async () => null),
+	tookMessage: vi.fn(),
+	waitsBehind: vi.fn(async () => false),
+};
+
+const operateRequest = {
+	operator: {
+		device: {
+			id: "dev-operate",
+			scopes: ["threads:read", "threads:operate"],
+		},
+	},
+};
+
+function thread(id: string, status: string) {
+	const now = new Date("2026-07-05T00:00:00.000Z");
+	return {
+		id,
+		status,
+		startedAt: status === "pending" ? null : now,
+		completedAt: null,
+		summary: null,
+		overlay: null,
+		error: null,
+		createdAt: now,
+		updatedAt: now,
+	};
+}
+
+describe("ThreadRunsController.message (#743)", () => {
+	let controller: ThreadRunsController;
+
+	beforeEach(async () => {
+		vi.clearAllMocks();
+		const module: TestingModule = await Test.createTestingModule({
+			controllers: [ThreadRunsController],
+			providers: [
+				...composerStubs(),
+				{ provide: ThreadRunsService, useValue: mockThreadRunsService },
+				{ provide: DispatchService, useValue: mockDispatchService },
+				{ provide: TelemetryService, useValue: telemetryStub() },
+				{ provide: AttachmentsService, useValue: { forJob: vi.fn(async () => []) } },
+				{ provide: HarnessService, useValue: { launchProbe: () => ({}) } },
+				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
+			],
+		})
+			.overrideGuard(MutationThrottleGuard)
+			.useValue({ canActivate: () => true })
+			.compile();
+		controller = module.get(ThreadRunsController);
+	});
+
+	type Input = { id: string; text: string; mode: "queue" | "now"; harness?: string; model?: string; draftScope?: string; draftRev?: number; compact?: boolean; fresh?: boolean; accessLevel?: string };
+	// biome-ignore lint/suspicious/noExplicitAny: unwrap the oRPC procedure wrapper.
+	function messageHandler(): (args: { input: Input; context?: unknown }) => Promise<any> {
+		// biome-ignore lint/suspicious/noExplicitAny: procedure map is loosely typed.
+		const procs = controller.threadRuns() as Record<string, any>;
+		const h = procs.message["~orpc"].handler;
+		// The handler retries on a timer; the fake clock runs it so the test waits on none.
+		return (args) =>
+			onFakeTime(
+				h({
+					context: { request: operateRequest },
+					...args,
+				}),
+			);
+	}
+
+	it("queues a message on a running run", async () => {
+		mockThreadRunsService.findById.mockResolvedValue(thread("inv-1", "running"));
+		mockDispatchService.sendMessage.mockResolvedValue("queued");
+
+		const result = await messageHandler()({ input: { id: "inv-1", text: "check the TTL", mode: "queue" } });
+
+		expect(mockDispatchService.sendMessage).toHaveBeenCalledWith("inv-1", { text: "check the TTL", origin: { kind: "person" } }, "queue", [], expect.any(String));
+		expect(mockThreadRunsService.personSpoke).toHaveBeenCalledWith("inv-1");
+		// The id its message_queued and operator_message events carry (#820).
+		expect(result).toEqual({ state: "queued", messageId: expect.any(String) });
+	});
+
+	it("a draft tombstone that fails after the message reached the run does not fail the send (#1024)", async () => {
+		mockThreadRunsService.findById.mockResolvedValue(thread("inv-1", "running"));
+		mockDispatchService.sendMessage.mockResolvedValue("queued");
+		(controller as unknown as { drafts: { consume: unknown } }).drafts.consume = vi.fn(
+			async () => {
+				throw new Error("db locked");
+			},
+		);
+		const result = await messageHandler()({
+			input: { id: "inv-1", text: "check the TTL", mode: "queue", draftScope: "new:home", draftRev: 1 },
+		});
+		expect(result).toEqual({ state: "queued", messageId: expect.any(String) });
+	});
+
+	it("refuses a finished run without touching the bus", async () => {
+		mockThreadRunsService.findById.mockResolvedValue(thread("inv-1", "completed"));
+
+		await expect(
+			messageHandler()({ input: { id: "inv-1", text: "hi", mode: "now" } }),
+		).rejects.toMatchObject({ code: "CONFLICT" });
+		expect(mockDispatchService.sendMessage).not.toHaveBeenCalled();
+		expect(mockThreadRunsService.personSpoke).not.toHaveBeenCalled();
+	});
+
+	it("retries while nothing holds the run yet, then refuses", async () => {
+		mockThreadRunsService.findById.mockResolvedValue(thread("inv-1", "pending"));
+		mockDispatchService.sendMessage.mockResolvedValue(null);
+
+		await expect(
+			messageHandler()({ input: { id: "inv-1", text: "hi", mode: "queue" } }),
+		).rejects.toBeInstanceOf(ORPCError);
+		expect(mockDispatchService.sendMessage).toHaveBeenCalledTimes(3);
+	});
+
+	it("answers sent once a retry finds the run holder", async () => {
+		mockThreadRunsService.findById.mockResolvedValue(thread("inv-1", "running"));
+		mockDispatchService.sendMessage.mockResolvedValueOnce(null).mockResolvedValueOnce("sent");
+
+		const result = await messageHandler()({ input: { id: "inv-1", text: "stop and look", mode: "now" } });
+
+		expect(result).toEqual({ state: "sent" });
+	});
+
+	describe("a follow-up on a finished run (#747)", () => {
+		let bin: string;
+		beforeEach(() => {
+			bin = mkdtempSync(join(tmpdir(), "pl-bin-"));
+			writeFileSync(join(bin, "opencode"), "#!/bin/sh\n", { mode: 0o755 });
+			vi.stubEnv("PATH", bin);
+		});
+		afterEach(() => {
+			vi.unstubAllEnvs();
+			rmSync(bin, { recursive: true, force: true });
+		});
+		const finished = (harness: string) => ({
+			...thread("inv-1", "completed"),
+			harness,
+			acpSessionId: "ses_abc",
+			workspace: "{}",
+		});
+
+		it("answers resumed and queues the follow-up", async () => {
+			mockThreadRunsService.findById.mockResolvedValue(finished("opencode"));
+			mockDispatchService.resumeThread.mockResolvedValue(true);
+
+			const result = await messageHandler()({ input: { id: "inv-1", text: "why the pool?", mode: "queue" } });
+
+			expect(result).toEqual({ state: "resumed" });
+			expect(mockDispatchService.resumeThread).toHaveBeenCalledWith("inv-1", { text: "why the pool?", origin: { kind: "person" } }, "queue", [], {}, undefined, { pressed: true, messageId: expect.any(String) });
+			expect(mockDispatchService.sendMessage).not.toHaveBeenCalled();
+			expect(mockThreadRunsService.personSpoke).toHaveBeenCalledWith("inv-1");
+		});
+
+		it("carries the message on when the run ends before it arrives, as right after Stop", async () => {
+			mockThreadRunsService.findById
+				.mockResolvedValueOnce({ ...finished("opencode"), status: "running" })
+				.mockResolvedValue({ ...finished("opencode"), status: "cancelled" });
+			mockDispatchService.sendMessage.mockResolvedValue(null);
+			mockDispatchService.resumeThread.mockResolvedValue(true);
+
+			const result = await messageHandler()({ input: { id: "inv-1", text: "try the other way", mode: "queue" } });
+
+			expect(result).toEqual({ state: "resumed" });
+			expect(mockDispatchService.resumeThread).toHaveBeenCalledExactlyOnceWith("inv-1", { text: "try the other way", origin: { kind: "person" } }, "queue", [], {}, undefined, { pressed: true, messageId: expect.any(String) });
+			expect(mockThreadRunsService.personSpoke).toHaveBeenCalledExactlyOnceWith("inv-1");
+		});
+
+		it("refuses a message that a run which goes on never took", async () => {
+			mockThreadRunsService.findById.mockResolvedValue({ ...finished("opencode"), status: "running" });
+			mockDispatchService.sendMessage.mockResolvedValue(null);
+
+			await expect(
+				messageHandler()({ input: { id: "inv-1", text: "hi", mode: "queue" } }),
+			).rejects.toMatchObject({ code: "CONFLICT", message: "The run ended before your message reached it." });
+			expect(mockDispatchService.resumeThread).not.toHaveBeenCalled();
+		});
+
+		it("passes the follow-up's permission level to dispatch (COMP1)", async () => {
+			mockThreadRunsService.findById.mockResolvedValue(finished("opencode"));
+			mockDispatchService.resumeThread.mockResolvedValue(true);
+
+			await messageHandler()({
+				input: { id: "inv-1", text: "fix it", mode: "queue", accessLevel: "full-access" },
+			});
+
+			expect(mockDispatchService.resumeThread).toHaveBeenCalledWith("inv-1", { text: "fix it", origin: { kind: "person" } }, "queue", [], {
+				accessLevel: "full-access",
+			}, undefined, { pressed: true, messageId: expect.any(String) });
+		});
+
+		it("carries the cold-session choice: compact with the agent's command, or start fresh (#1024)", async () => {
+			mockDispatchService.resumeThread.mockResolvedValue(true);
+			mockThreadRunsService.findById.mockResolvedValue({ ...finished("opencode"), harness: "codex" });
+			await messageHandler()({ input: { id: "inv-1", text: "still slow?", mode: "queue", compact: true } });
+			expect(mockDispatchService.resumeThread).toHaveBeenLastCalledWith("inv-1", { text: "still slow?", origin: { kind: "person" } }, "queue", [], {}, undefined, {
+				compact: { command: "compact" },
+				pressed: true, messageId: expect.any(String),
+			});
+			await messageHandler()({ input: { id: "inv-1", text: "fresh look", mode: "queue", fresh: true } });
+			expect(mockDispatchService.resumeThread).toHaveBeenLastCalledWith("inv-1", { text: "fresh look", origin: { kind: "person" } }, "queue", [], {}, undefined, {
+				fresh: true,
+				pressed: true, messageId: expect.any(String),
+			});
+		});
+
+		it("refuses Compact for an agent with no compact command (#1024)", async () => {
+			mockThreadRunsService.findById.mockResolvedValue({ ...finished("opencode"), harness: "copilot" });
+			await expect(
+				messageHandler()({ input: { id: "inv-1", text: "still slow?", mode: "queue", compact: true } }),
+			).rejects.toMatchObject({ code: "CONFLICT" });
+		});
+
+		it("a draft tombstone that fails after the follow-up was admitted does not fail it (#1024)", async () => {
+			mockThreadRunsService.findById.mockResolvedValue(finished("opencode"));
+			mockDispatchService.resumeThread.mockResolvedValue(true);
+			(controller as unknown as { drafts: { consume: unknown } }).drafts.consume = vi.fn(
+				async () => {
+					throw new Error("db locked");
+				},
+			);
+			const result = await messageHandler()({
+				input: { id: "inv-1", text: "why the pool?", mode: "queue", draftScope: "new:home", draftRev: 1 },
+			});
+			expect(result).toEqual({ state: "resumed" });
+		});
+
+		it("a message on a stopped run is a chat follow-up (R4.4)", async () => {
+			mockThreadRunsService.findById.mockResolvedValue({ ...finished("opencode"), status: "cancelled" });
+			mockDispatchService.resumeThread.mockResolvedValue(true);
+
+			await messageHandler()({ input: { id: "inv-1", text: "only the 14:02 deploy", mode: "queue" } });
+
+			expect(mockDispatchService.resumeThread).toHaveBeenCalledWith(
+				"inv-1",
+				{ text: "only the 14:02 deploy", origin: { kind: "person" } },
+				"queue",
+				[],
+				{},
+				undefined,
+				{ pressed: true, messageId: expect.any(String) },
+			);
+		});
+
+		it("takes a follow-up on a harness that cannot reopen a session, and passes the chips' agent on", async () => {
+			mockThreadRunsService.findById.mockResolvedValue(finished("local"));
+			mockDispatchService.resumeThread.mockResolvedValue(true);
+
+			const result = await messageHandler()({ input: { id: "inv-1", text: "hi", mode: "queue", harness: "codex", model: "gpt-x" } });
+
+			expect(result).toEqual({ state: "resumed" });
+
+			expect(mockDispatchService.resumeThread).toHaveBeenLastCalledWith("inv-1", { text: "hi", origin: { kind: "person" } }, "queue", [], {
+				harness: "codex",
+				model: "gpt-x",
+			}, undefined, { pressed: true, messageId: expect.any(String) });
+		});
+
+		it("refuses only a run that kept no workspace", async () => {
+			mockThreadRunsService.findById.mockResolvedValue({ ...finished("opencode"), workspace: null });
+
+			await expect(
+				messageHandler()({ input: { id: "inv-1", text: "hi", mode: "queue" } }),
+			).rejects.toMatchObject({
+				code: "CONFLICT",
+				message: "No workspace to continue in",
+			});
+			expect(mockDispatchService.resumeThread).not.toHaveBeenCalled();
+		});
+
+		it("a message on a cancelled chat is an Ask (T16)", async () => {
+			const chat = { ...finished("opencode"), status: "cancelled" };
+			mockThreadRunsService.findById.mockResolvedValue(chat);
+			mockDispatchService.resumeThread.mockResolvedValue(true);
+
+			await messageHandler()({ input: { id: "inv-1", text: "and then?", mode: "queue" } });
+			expect(mockDispatchService.resumeThread).toHaveBeenLastCalledWith("inv-1", { text: "and then?", origin: { kind: "person" } }, "queue", [], {}, undefined, { pressed: true, messageId: expect.any(String) });
+
+		});
+
+		it("a message on a failed run, or on a completed one, is an Ask (T16)", async () => {
+			mockDispatchService.resumeThread.mockResolvedValue(true);
+			mockThreadRunsService.findById.mockResolvedValue({ ...finished("opencode"), status: "failed", error: "boom" });
+			await messageHandler()({ input: { id: "inv-1", text: "try again", mode: "queue" } });
+			expect(mockDispatchService.resumeThread).toHaveBeenLastCalledWith("inv-1", { text: "try again", origin: { kind: "person" } }, "queue", [], {}, undefined, { pressed: true, messageId: expect.any(String) });
+
+			mockThreadRunsService.findById.mockResolvedValue(finished("opencode"));
+			await messageHandler()({ input: { id: "inv-1", text: "why?", mode: "queue" } });
+			expect(mockDispatchService.resumeThread).toHaveBeenLastCalledWith("inv-1", { text: "why?", origin: { kind: "person" } }, "queue", [], {}, undefined, { pressed: true, messageId: expect.any(String) });
+		});
+
+		it("refuses a second follow-up while the first holds the run", async () => {
+			mockThreadRunsService.findById.mockResolvedValue(finished("opencode"));
+			mockDispatchService.resumeThread.mockResolvedValue(false);
+
+			await expect(
+				messageHandler()({ input: { id: "inv-1", text: "hi", mode: "queue" } }),
+			).rejects.toMatchObject({ code: "CONFLICT", message: "A follow-up is already running." });
+		});
+	});
+});
+
+describe("messages on a live row (#673 w59, T15, OBJ-004)", () => {
+	let controller: ThreadRunsController;
+	beforeEach(async () => {
+		vi.clearAllMocks();
+		const module: TestingModule = await Test.createTestingModule({
+			controllers: [ThreadRunsController],
+			providers: [
+				...composerStubs(),
+				{ provide: ThreadRunsService, useValue: mockThreadRunsService },
+				{ provide: DispatchService, useValue: mockDispatchService },
+				{ provide: TelemetryService, useValue: telemetryStub() },
+				{ provide: AttachmentsService, useValue: { forJob: vi.fn(async () => []) } },
+				{ provide: HarnessService, useValue: { launchProbe: () => ({}) } },
+				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
+			],
+		})
+			.overrideGuard(MutationThrottleGuard)
+			.useValue({ canActivate: () => true })
+			.compile();
+		controller = module.get(ThreadRunsController);
+	});
+	// biome-ignore lint/suspicious/noExplicitAny: unwrap the oRPC procedure wrapper.
+	const send = (input: { id: string; text: string; mode: "queue" }): Promise<any> =>
+		onFakeTime(
+			// biome-ignore lint/suspicious/noExplicitAny: procedure map is loosely typed.
+			(controller.threadRuns() as Record<string, any>).message["~orpc"].handler({
+				input,
+				context: { request: operateRequest },
+			}),
+		);
+	const live = (liveTurn: string | null) => ({
+		...thread("inv-1", "running"),
+		liveTurn,
+	});
+
+	it("a message steers a live run, its turn known or not yet", async () => {
+		mockDispatchService.sendMessage.mockResolvedValue("queued");
+		mockThreadRunsService.findById.mockResolvedValue(live("answer"));
+		await expect(send({ id: "inv-1", text: "also the TTL", mode: "queue" })).resolves.toEqual({ state: "queued", messageId: expect.any(String) });
+
+		mockThreadRunsService.findById.mockResolvedValue(live(null));
+		await expect(send({ id: "inv-1", text: "also the TTL", mode: "queue" })).resolves.toEqual({ state: "queued", messageId: expect.any(String) });
+		expect(mockDispatchService.sendMessage).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe("ThreadRunsController.handoff (#849)", () => {
+	let controller: ThreadRunsController;
+
+	beforeEach(async () => {
+		vi.clearAllMocks();
+		const module: TestingModule = await Test.createTestingModule({
+			controllers: [ThreadRunsController],
+			providers: [
+				...composerStubs(),
+				{ provide: ThreadRunsService, useValue: mockThreadRunsService },
+				{ provide: DispatchService, useValue: mockDispatchService },
+				{ provide: TelemetryService, useValue: telemetryStub() },
+				{ provide: AttachmentsService, useValue: { forJob: vi.fn(async () => []) } },
+				{ provide: HarnessService, useValue: {} },
+				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
+			],
+		})
+			.overrideGuard(MutationThrottleGuard)
+			.useValue({ canActivate: () => true })
+			.compile();
+		controller = module.get(ThreadRunsController);
+	});
+
+	function handoffHandler(): (a: { input: { id: string; harness?: string } }) => Promise<unknown> {
+		return (
+			controller.threadRuns() as unknown as Record<
+				string,
+				{ "~orpc": { handler: (a: { input: { id: string; harness?: string } }) => Promise<unknown> } }
+			>
+		).handoff["~orpc"].handler;
+	}
+
+	it("handoff-L11: load route reports preflight, access level and note", async () => {
+		const finished = {
+			...thread("inv-1", "completed"),
+			harness: "opencode",
+			workspace: "{}",
+			endReason: null,
+		};
+		mockThreadRunsService.findById.mockResolvedValue(finished);
+		mockDispatchService.planFollowUp.mockResolvedValue({
+			route: "load",
+			harness: "opencode",
+			preflight: { problem: "OpenCode is not signed in.", fix: "Sign in: opencode auth login." },
+		});
+		mockDispatchService.followUpLevel.mockReturnValue("auto-edits");
+		mockDispatchService.afterRestart.mockResolvedValue(false);
+
+		const result = await handoffHandler()({ input: { id: "inv-1", harness: "opencode" } });
+
+		expect(result).toEqual({
+			route: "load",
+			harness: "opencode",
+			carried: "the agent's own session",
+			omitted: null,
+			accessLevel: "auto-edits",
+			preflight: { problem: "OpenCode is not signed in.", fix: "Sign in: opencode auth login." },
+			note: null,
+		});
+	});
+
+	it("handoff-L11: refuses a running run with CONFLICT", async () => {
+		mockThreadRunsService.findById.mockResolvedValue(thread("inv-1", "running"));
+
+		await expect(handoffHandler()({ input: { id: "inv-1" } })).rejects.toMatchObject({
+			code: "CONFLICT",
+		});
+	});
+
+	it("handoff-L11: a completed run whose workspace is null rejects with exact message", async () => {
+		mockThreadRunsService.findById.mockResolvedValue({
+			...thread("inv-1", "completed"),
+			workspace: null,
+		});
+
+		await expect(handoffHandler()({ input: { id: "inv-1" } })).rejects.toMatchObject({
+			code: "CONFLICT",
+			message: "No workspace to continue in",
+		});
+	});
+});
+
+describe("ThreadRunsController rate limit", () => {
+	function contextFor(method: string, path: string): ExecutionContext {
+		return {
+			switchToHttp: () => ({
+				getRequest: () => ({ method, path, ip: "127.0.0.1", headers: {} }),
+				getResponse: () => ({ header: () => undefined }),
+			}),
+			getClass: () => ThreadRunsController,
+			getHandler: () => ThreadRunsController.prototype.threadRuns,
+		} as unknown as ExecutionContext;
+	}
+
+	async function guardAllowingOne(): Promise<MutationThrottleGuard> {
+		const guard = new MutationThrottleGuard(
+			{ throttlers: [{ name: "default", ttl: 60_000, limit: 1 }] },
+			new ThrottlerStorageService(),
+			new Reflector(),
+		);
+		await guard.onModuleInit();
+		return guard;
+	}
+
+	it("is guarded by the mutation throttle", () => {
+		expect(Reflect.getMetadata(GUARDS_METADATA, ThreadRunsController)).toEqual([MutationThrottleGuard]);
+	});
+
+	it("never throttles reading a run", async () => {
+		const guard = await guardAllowingOne();
+		for (const path of ["/api/threads/inv-1", "/api/threads/inv-1/status", "/api/threads/inv-1/events"]) {
+			for (let i = 0; i < 5; i++) {
+				await expect(guard.canActivate(contextFor("GET", path))).resolves.toBe(true);
+			}
+		}
+	});
+
+	it("throttles starting and steering a run", async () => {
+		const guard = await guardAllowingOne();
+		for (const path of ["/api/thread-records", "/api/threads/inv-1/messages"]) {
+			await expect(guard.canActivate(contextFor("POST", path))).resolves.toBe(true);
+			await expect(guard.canActivate(contextFor("POST", path))).rejects.toBeInstanceOf(ThrottlerException);
+		}
+	});
+});
