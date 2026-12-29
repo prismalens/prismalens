@@ -7,7 +7,8 @@ import type { Editor } from "@tiptap/react";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { getEditor, typeIn } from "./composer/editor/test-helpers";
+import type { ComposerProps } from "./Composer";
+import { getEditor, getText, typeIn } from "./composer/editor/test-helpers";
 
 // The editor's code is not loaded at mount here: the box starts as the stand-in.
 vi.mock("@/components/agent/AgentControl", () => ({
@@ -90,7 +91,10 @@ const q = (id: string) =>
 	document.body.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
 /** A fresh module graph each time: once loaded, the editor's code makes a new box start without the stand-in. */
-async function mountStandIn(threadId?: string) {
+async function mountStandIn(
+	threadId?: string,
+	onSend: ComposerProps["onSend"] = vi.fn(),
+) {
 	vi.resetModules();
 	const { Composer } = await import("./Composer");
 	await act(async () =>
@@ -98,7 +102,7 @@ async function mountStandIn(threadId?: string) {
 			<Composer
 				{...(threadId ? { scope: `thread:${threadId}` } : {})}
 				state="ready"
-				onSend={vi.fn()}
+				onSend={onSend}
 				placeholder="Brief the agent"
 				autoFocus
 				choice={{
@@ -131,6 +135,26 @@ async function renderStandIn(threadId?: string) {
 	expect(q("composer-stand-in")).toBeNull();
 	expect(gate.release).not.toBeNull();
 }
+
+/** Makes the stand-in's text `text`, over `selected` when given, the caret left at `caret`, as a person's keys do. */
+const typeStandIn = (
+	text: string,
+	caret = text.length,
+	selected?: [number, number],
+) =>
+	act(async () => {
+		const field = q("composer-stand-in") as HTMLTextAreaElement;
+		if (selected) {
+			field.setSelectionRange(...selected);
+			field.dispatchEvent(new Event("beforeinput", { bubbles: true }));
+		}
+		Object.getOwnPropertyDescriptor(
+			HTMLTextAreaElement.prototype,
+			"value",
+		)?.set?.call(field, text);
+		field.setSelectionRange(caret, caret);
+		field.dispatchEvent(new Event("input", { bubbles: true }));
+	});
 
 const frames = () => act(async () => new Promise((r) => setTimeout(r, 50)));
 
@@ -292,6 +316,135 @@ it.each([
 		expect(document.activeElement).toBe(document.body);
 		window.getSelection()?.removeAllRanges();
 		line.remove();
+	},
+);
+
+it.each([
+	["once the editor arrives", "after"],
+	["in the stand-in, before the editor arrives", "before"],
+])(
+	"a message sent from the stand-in leaves only the words typed after it, %s",
+	async (_, when) => {
+		let arrive = () => {};
+		const arrived = new Promise<void>((done) => {
+			arrive = done;
+		});
+		vi.doMock("./composer/editor/load-kit", async (importOriginal) => {
+			const real =
+				await importOriginal<typeof import("./composer/editor/load-kit")>();
+			return {
+				...real,
+				loadEditorKit: () => arrived.then(() => real.loadEditorKit()),
+			};
+		});
+		let land = (_: "sent") => {};
+		const onSend = vi.fn(
+			() =>
+				new Promise<"sent">((done) => {
+					land = done;
+				}),
+		);
+		try {
+			await mountStandIn(undefined, onSend);
+			await typeStandIn("check the docs");
+			await act(async () => q("composer-send")?.click());
+			expect(onSend).toHaveBeenCalledTimes(1);
+			if (when === "before") {
+				await typeStandIn("check the docs use the replica");
+				await act(async () => land("sent"));
+			}
+			arrive();
+			const box = await vi.waitFor(async () => {
+				await frames();
+				const el = q("composer-input");
+				if (!el) throw new Error("no editor");
+				return el;
+			});
+			if (when === "after") {
+				await act(async () => {
+					const editor = getEditor(box);
+					editor.commands.focus("end");
+					editor.view.dispatch(editor.state.tr.insertText(" use the replica"));
+				});
+				await act(async () => land("sent"));
+			}
+			expect(getText(box)).toBe("use the replica");
+		} finally {
+			vi.doUnmock("./composer/editor/load-kit");
+		}
+	},
+);
+
+it("words put before a sent message in the stand-in stay, also when they start the same way", async () => {
+	vi.doMock("./composer/editor/load-kit", async (importOriginal) => ({
+		...(await importOriginal<typeof import("./composer/editor/load-kit")>()),
+		loadEditorKit: () => new Promise(() => {}),
+	}));
+	let land = (_: "sent") => {};
+	const onSend = vi.fn(
+		() =>
+			new Promise<"sent">((done) => {
+				land = done;
+			}),
+	);
+	try {
+		await mountStandIn(undefined, onSend);
+		await typeStandIn("fix");
+		await act(async () => q("composer-send")?.click());
+		expect(onSend).toHaveBeenCalledTimes(1);
+		await typeStandIn("fix tests, then fix", "fix tests, then ".length);
+		await act(async () => land("sent"));
+		expect((q("composer-stand-in") as HTMLTextAreaElement).value).toBe(
+			"fix tests, then fix",
+		);
+	} finally {
+		vi.doUnmock("./composer/editor/load-kit");
+	}
+});
+
+it.each([
+	["other words", "xyz"],
+	["words that start the same way", "abc and more"],
+])(
+	"a sent message replaced in the stand-in with %s keeps the new words once the editor has arrived",
+	async (_, words) => {
+		let arrive = () => {};
+		const arrived = new Promise<void>((done) => {
+			arrive = done;
+		});
+		vi.doMock("./composer/editor/load-kit", async (importOriginal) => {
+			const real =
+				await importOriginal<typeof import("./composer/editor/load-kit")>();
+			return {
+				...real,
+				loadEditorKit: () => arrived.then(() => real.loadEditorKit()),
+			};
+		});
+		let land = (_: "sent") => {};
+		const onSend = vi.fn(
+			() =>
+				new Promise<"sent">((done) => {
+					land = done;
+				}),
+		);
+		try {
+			await mountStandIn(undefined, onSend);
+			await typeStandIn("abc");
+			await act(async () => q("composer-send")?.click());
+			expect(onSend).toHaveBeenCalledTimes(1);
+			await typeStandIn(words, words.length, [0, 3]);
+			arrive();
+			const box = await vi.waitFor(async () => {
+				await frames();
+				const el = q("composer-input");
+				if (!el) throw new Error("no editor");
+				return el;
+			});
+			await act(async () => land("sent"));
+			expect(getText(box)).toBe(words);
+		} finally {
+			vi.doUnmock("./composer/editor/load-kit");
+		}
 	},
 );
 

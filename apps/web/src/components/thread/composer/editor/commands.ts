@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ChipAttrs } from "@prismalens/wire";
+import type { ChipAttrs, ComposerDoc } from "@prismalens/wire";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import {
@@ -9,6 +9,7 @@ import {
 	NodeSelection,
 	Selection,
 	TextSelection,
+	type Transaction,
 } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { type ActiveTrigger, activeTrigger } from "../trigger";
@@ -195,6 +196,49 @@ export function replaceChip(
 		tr.delete(pos, pos + size + (after === " " ? 1 : 0));
 	}
 	view.dispatch(tr);
+	return true;
+}
+
+/** A message on its way: where its words end in the box, and whether they were changed since. */
+export interface Outgoing {
+	doc: ComposerDoc;
+	end: number;
+	edited: boolean;
+}
+
+/** Keeps `out` true to the box through one change; only what is added after its words leaves it unedited. */
+export function followSent(out: Outgoing, tr: Transaction): void {
+	let from = Number.POSITIVE_INFINITY;
+	for (const map of tr.mapping.maps)
+		map.forEach((start) => {
+			from = Math.min(from, start);
+		});
+	if (from >= out.end) return;
+	// Our own changes stay out of the undo history: a chip updated in place, or the whole box set.
+	const ours = tr.getMeta("addToHistory") === false;
+	if (ours && from > 0) out.end = tr.mapping.map(out.end, -1);
+	else if (!ours) out.edited = true;
+	else {
+		const differs = tr.before.content.findDiffStart(tr.doc.content);
+		if (differs !== null && differs < out.end) out.edited = true;
+	}
+}
+
+/** Takes a sent message's words off the document's start; false, with nothing changed, once they were edited. */
+export function dropSent(view: EditorView, { end, edited }: Outgoing): boolean {
+	const { tr } = view.state;
+	if (edited || end <= 1) return false;
+	tr.delete(1, end);
+	// What joined the new words to the sent ones goes too: a space, then an empty line.
+	const joint = tr.doc.firstChild?.firstChild;
+	const spaces = /^ */.exec(joint?.text ?? "")?.[0].length ?? 0;
+	if (spaces) tr.delete(1, 1 + spaces);
+	while (tr.doc.firstChild?.firstChild?.type.name === "hardBreak")
+		tr.delete(1, 2);
+	const first = tr.doc.firstChild;
+	if (tr.doc.childCount > 1 && first?.content.size === 0)
+		tr.delete(0, first.nodeSize);
+	view.dispatch(tr.setMeta("addToHistory", false));
 	return true;
 }
 

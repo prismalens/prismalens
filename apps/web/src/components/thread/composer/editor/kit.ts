@@ -8,8 +8,10 @@ export { ChipView } from "./ChipView";
 export {
 	chipDeleteKey,
 	chipNode,
+	dropSent,
 	findText,
 	focusEnd,
+	followSent,
 	insertChips,
 	lineEdge,
 	patchFileChip,
