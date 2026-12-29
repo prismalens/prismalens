@@ -497,13 +497,23 @@ it("design coverage matrix", async ({ page, agents }) => {
 	await page.keyboard.press("Escape");
 	await visit(page, "/settings?tab=permissions");
 	// The matrix's fake agents can run, so each lists a level select.
-	await page.locator('[data-testid$="-select"]').first().click();
+	const level = page.locator('[data-testid$="-select"]').first();
+	// An agent may start on Full access, and picking the level it has asks nothing.
+	await level.click();
+	await page.getByRole("option", { name: "Ask always" }).click();
+	await expect(level).toContainText("Ask always");
+	await level.click();
 	await page.getByRole("option", { name: "Full access" }).click();
 	await expect(
 		page.getByTestId("permissions-full-access-confirm"),
 	).toBeVisible();
 	await shotHere(`settings-dangerous-confirm-${DESK.w}-dark`);
 	await page.getByTestId("permissions-full-access-confirm-cancel").click();
+	// Back to the level it started on, which the shots after this one draw.
+	await page
+		.locator('[data-testid^="permissions-agent-"][data-testid$="-reset"]')
+		.click();
+	await expect(level).not.toContainText("Ask always");
 
 	// Interaction states at the desk width, in each theme.
 	for (const t of THEMES) {
