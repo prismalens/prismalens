@@ -26,11 +26,20 @@ export function AppFrame({ children }: { children?: ReactNode }) {
 
 /**
  * Takes away the frame index.html draws before any script runs (`boot-frame.html`), in the same
- * commit that draws the real one, so the page never shows both or neither.
+ * commit that draws the real one, so the page never shows both or neither. A person already
+ * tabbing through it stays on the same control.
  */
 export function useBootFrameGone(): void {
 	useLayoutEffect(() => {
-		document.getElementById("boot")?.remove();
+		const boot = document.getElementById("boot");
+		const at = boot?.contains(document.activeElement)
+			? document.activeElement?.getAttribute("data-testid")
+			: null;
+		boot?.remove();
+		if (at)
+			document
+				.querySelector<HTMLElement>(`[data-testid="${at}"]`)
+				?.focus({ preventScroll: true });
 		document.documentElement.removeAttribute("data-managing");
 	}, []);
 }
