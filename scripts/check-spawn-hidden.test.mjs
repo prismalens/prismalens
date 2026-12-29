@@ -12,6 +12,7 @@ import {
 	DIRS,
 	HARNESS,
 	spawnedCommands,
+	TOOLS,
 	unhidden,
 } from "./check-spawn-hidden.mjs";
 
@@ -85,5 +86,20 @@ test("a call and an inline program that start a child without windowsHide are bo
 	assert.deepEqual(unhidden([file]), [
 		`${file}:2: spawn(…) without windowsHide: true`,
 		`${file}:3: a child process in an inline program without windowsHide: true`,
+	]);
+});
+
+test("the build and proof tools hide every child, and only they may state a window on purpose", () => {
+	assert.deepEqual(unhidden(TOOLS), []);
+	const file = join(mkdtempSync(join(tmpdir(), "spawn-hidden-")), "a.mjs");
+	writeFileSync(
+		file,
+		[
+			'import { spawn } from "node:child_process";',
+			'spawn("electron", [], { windowsHide: false });',
+		].join("\n"),
+	);
+	assert.deepEqual(unhidden([file]), [
+		`${file}:2: spawn(…) without windowsHide: true`,
 	]);
 });

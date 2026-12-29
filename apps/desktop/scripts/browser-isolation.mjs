@@ -483,14 +483,19 @@ async function main() {
 			const scratch = mkdtempSync(path.join(tmpdir(), "pl-acl-"));
 			try {
 				const file = path.join(scratch, "acl");
-				execFileSync("icacls", [target, "/save", file, "/q"]);
+				execFileSync("icacls", [target, "/save", file, "/q"], {
+					windowsHide: true,
+				});
 				log(
 					`acl ${target}: ${readFileSync(file, "utf16le").trim().split(/\r?\n/).at(-1)}`,
 				);
 			} finally {
 				rmSync(scratch, { recursive: true, force: true });
 			}
-			found[target] = execFileSync("icacls", [target], { encoding: "utf8" })
+			found[target] = execFileSync("icacls", [target], {
+				encoding: "utf8",
+				windowsHide: true,
+			})
 				.split(/\r?\n/)
 				.filter((l) => /CodexSandboxUsers/i.test(l));
 		}

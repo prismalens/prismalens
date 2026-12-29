@@ -236,7 +236,7 @@ function run(cmd, args, cwd = ROOT) {
 	execFileSync(
 		viaCmd ? "cmd.exe" : cmd,
 		viaCmd ? ["/d", "/c", cmd, ...args] : args,
-		{ cwd, stdio: "inherit" },
+		{ cwd, stdio: "inherit", windowsHide: true },
 	);
 }
 
@@ -620,6 +620,7 @@ function tar(tarball, args) {
 		{
 			cwd: dirname(tarball),
 			encoding: "utf8",
+			windowsHide: true,
 		},
 	);
 }
@@ -804,6 +805,7 @@ export function resolveBuildSha({ env = process.env, runGit = null } = {}) {
 				execFileSync("git", ["rev-parse", "--short", "HEAD"], {
 					encoding: "utf8",
 					stdio: ["ignore", "pipe", "ignore"],
+					windowsHide: true,
 				}).trim());
 		const sha = git();
 		return sha || undefined;
