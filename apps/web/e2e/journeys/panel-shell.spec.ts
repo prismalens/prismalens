@@ -297,4 +297,124 @@ test.describe("Panel width is kept after every kind of resize (#973)", () => {
 		await reloadPanel(page);
 		await expectPanelWidth(page, DEFAULT_WIDTH);
 	});
+
+	test("1280 px: a double-click reset saved during startup survives a settings read that began before it", async ({
+		page,
+	}) => {
+		let asked = 0;
+		let release = () => {};
+		const held = new Promise<void>((r) => {
+			release = r;
+		});
+		await page.route("**/api/settings/person", async (route) => {
+			if (route.request().method() !== "GET") return route.continue();
+			asked += 1;
+			// Only the page's first read is late; the one a save makes for itself answers.
+			if (asked > 1) return route.continue();
+			await held;
+			await route.fulfill({
+				json: {
+					values: { "pl.panelWidth": "470", "pl.transcriptView": "full" },
+				},
+			});
+		});
+		await openRun(page, 1280);
+		await expect.poll(() => asked).toBe(1);
+
+		await page.getByTestId("panel-toggle").click();
+		await page.getByTestId("panel-right-separator").focus();
+		await page.keyboard.press("ArrowLeft");
+		await expect
+			.poll(() => panelWidth(page))
+			.toBeGreaterThan(DEFAULT_WIDTH + 40);
+		await widthSaved(page);
+		await page.getByTestId("panel-right-separator").dblclick();
+		await expectPanelWidth(page, DEFAULT_WIDTH);
+		await widthSaved(page);
+
+		release();
+		// The read's other setting is taken, so the read has been applied.
+		const cached = (key: string) =>
+			page.evaluate((k) => localStorage.getItem(k), key);
+		await expect.poll(() => cached("pl.transcriptView")).toBe("full");
+		expect(await cached("pl.panelWidth")).toBe("");
+		await expectPanelWidth(page, DEFAULT_WIDTH);
+	});
+
+	const PERSON = "/api/settings/person";
+	const stored = async (page: Page) =>
+		(await (await page.request.get(PERSON)).json()).values;
+	const cached = (page: Page, key: string) =>
+		page.evaluate((k) => localStorage.getItem(k), key);
+	const widen = async (page: Page, past: number) => {
+		await page.getByTestId("panel-right-separator").focus();
+		await page.keyboard.press("ArrowLeft");
+		await expect.poll(() => panelWidth(page)).toBeGreaterThan(past);
+	};
+	// A reload that has only the server's copy to go by.
+	const freshRead = async (page: Page) => {
+		await page.evaluate(() => {
+			localStorage.removeItem("pl.panelWidth");
+			localStorage.removeItem("pl.transcriptView");
+		});
+		await reloadPanel(page);
+	};
+
+	for (const first of ["is slow", "fails"] as const) {
+		test(`1280 px: early resizes keep the person's saved transcript view when the first settings read ${first}`, async ({
+			page,
+		}) => {
+			const saves: unknown[] = [];
+			page.on("request", (r) => {
+				if (r.method() === "PUT" && r.url().endsWith(PERSON))
+					saves.push(r.postDataJSON().values);
+			});
+			let asked = 0;
+			let release = () => {};
+			const held = new Promise<void>((r) => {
+				release = r;
+			});
+			await page.route(`**${PERSON}`, async (route) => {
+				if (route.request().method() !== "GET") return route.continue();
+				asked += 1;
+				if (first === "fails")
+					return route.fulfill({ status: 500, json: { message: "no" } });
+				await held;
+				await route.continue();
+			});
+			await openRun(page, 1280);
+			await page.request.put(PERSON, {
+				data: { values: { "pl.transcriptView": "full" } },
+			});
+			await expect.poll(() => asked).toBeGreaterThan(0);
+
+			await page.getByTestId("panel-toggle").click();
+			await widen(page, DEFAULT_WIDTH + 40);
+			await widen(page, DEFAULT_WIDTH + 80);
+			// The change shows and is kept here before anything is saved.
+			const width = await cached(page, "pl.panelWidth");
+			expect(Number(width)).toBeGreaterThan(DEFAULT_WIDTH + 80);
+			expect(saves).toEqual([]);
+
+			let want = width;
+			if (first === "fails") {
+				await page.unroute(`**${PERSON}`);
+				await page.keyboard.press("ArrowRight");
+				await expect.poll(() => cached(page, "pl.panelWidth")).not.toBe(width);
+				want = await cached(page, "pl.panelWidth");
+			} else release();
+			await expect
+				.poll(() => stored(page))
+				.toEqual({ "pl.panelWidth": want, "pl.transcriptView": "full" });
+			expect(saves).toEqual([
+				{ "pl.panelWidth": want, "pl.transcriptView": "full" },
+			]);
+
+			await freshRead(page);
+			await expect.poll(() => cached(page, "pl.transcriptView")).toBe("full");
+			expect(await cached(page, "pl.panelWidth")).toBe(want);
+			await expectPanelWidth(page, Number(want));
+			await page.request.put(PERSON, { data: { values: {} } });
+		});
+	}
 });
