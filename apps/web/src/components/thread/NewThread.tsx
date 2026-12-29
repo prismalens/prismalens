@@ -54,7 +54,7 @@ import { randomId } from "@/lib/random-id";
 import { useTerminalPlace } from "@/lib/terminal/store";
 import { CarryLine } from "./CarryLine";
 import { Composer, type ComposerProps, type SlashCommand } from "./Composer";
-import { takeNewThreadSeed } from "./composer/quote";
+import { dropSeedChips, peekNewThreadSeed } from "./composer/quote";
 import { openedBySend } from "./thread-landing";
 
 /** The draft scope a new thread's box keeps its text under (#1024). */
@@ -180,7 +180,8 @@ export function NewThread({
 	const start = useStartThread();
 	const threadSettings = useThreadSettings();
 	// "Ask in a new thread" and `/new` hand over a quote, a linked thread and the agent (#1024).
-	const [seed] = useState(() => takeNewThreadSeed(draft));
+	const [seed] = useState(() => peekNewThreadSeed(draft));
+	useEffect(() => dropSeedChips(draft), [draft]);
 	const projectId =
 		subject.kind === "project" ? subject.repositoryId : undefined;
 	// A pick belongs to the project it was made on: another project starts from its own default,

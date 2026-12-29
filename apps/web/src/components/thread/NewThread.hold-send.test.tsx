@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { RunBase } from "@prismalens/wire";
-import { act, type ReactNode } from "react";
+import { act, type ReactNode, Suspense, use } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
 	afterEach,
@@ -16,7 +16,11 @@ import {
 } from "vitest";
 import { loadEditorKit } from "./composer/editor/load-kit";
 import { getEditor, settleEditor } from "./composer/editor/test-helpers";
-import { seedNewThread } from "./composer/quote";
+import {
+	type NewThreadSeed,
+	peekNewThreadSeed,
+	seedNewThread,
+} from "./composer/quote";
 import { NewThread } from "./NewThread";
 
 const startThread = vi.fn(async () => ({ threadId: "t1" }));
@@ -145,6 +149,57 @@ const sendBtn = () =>
 	container.querySelector<HTMLButtonElement>('[data-testid="composer-send"]');
 const inputBox = () =>
 	container.querySelector<HTMLElement>('[data-testid="composer-input"]');
+
+it("a box whose first draw React throws away still opens with its quote, then drops it and keeps the agent", async () => {
+	const seed: NewThreadSeed = {
+		quotes: [
+			{
+				key: "q1",
+				quote: {
+					source: {
+						threadId: "11111111-1111-4111-8111-111111111111",
+						kind: "transcript",
+					},
+					text: "a leaked transaction holds them",
+				},
+				cut: false,
+			},
+		],
+		references: [],
+		harness: parent.harness,
+	};
+	seedNewThread("ask", seed);
+	let arrive: () => void = () => {};
+	const late = new Promise<void>((resolve) => {
+		arrive = resolve;
+	});
+	const Late = () => {
+		use(late);
+		return null;
+	};
+	// A part beside the box that is not ready yet: nothing drawn so far is kept.
+	await act(async () =>
+		root.render(
+			<Suspense>
+				<NewThread draft="ask" subject={{ kind: "none" }} branch={null} />
+				<Late />
+			</Suspense>,
+		),
+	);
+	expect(inputBox()).toBeNull();
+	expect(peekNewThreadSeed("ask")).toEqual(seed);
+
+	await act(async () => arrive());
+	await settleEditor();
+	const box = inputBox();
+	if (!box) throw new Error("composer-input missing");
+	const quotes: unknown[] = [];
+	getEditor(box).state.doc.descendants((n) => {
+		if (n.type.name === "chip") quotes.push(n.attrs.quote);
+	});
+	expect(quotes).toEqual([seed.quotes[0]?.quote]);
+	expect(peekNewThreadSeed("ask")).toEqual({ ...seed, quotes: [] });
+});
 
 it("Run anyway on a Claude Code fork warns about the selected OpenCode version and sends consent for OpenCode", async () => {
 	forking = true;
