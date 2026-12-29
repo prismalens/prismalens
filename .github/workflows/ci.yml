@@ -260,17 +260,13 @@ jobs:
     # Under coverage the replay took 13 to 18 minutes on five runs of one suite (#1867).
     timeout-minutes: ${{ matrix.part == 'api-replay' && 30 || 20 }}
     # The limits replay is the api's long pole, so it runs beside the rest, itself in two shards; `test-coverage` holds the floors.
+    # No api runner is taken when the plan says `api` is `false`; any other value takes all three.
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - part: packages
-          - part: api-1
-            vitest: --exclude test/scenarios/limits-replay.int.spec.ts --shard=1/2
-          - part: api-2
-            vitest: --exclude test/scenarios/limits-replay.int.spec.ts --shard=2/2
-          - part: api-replay
-            vitest: test/scenarios/limits-replay.int.spec.ts
+        include: >-
+          ${{ fromJSON(needs.changes.outputs.api == 'false' && '[{"part":"packages"}]' ||
+          '[{"part":"packages"},{"part":"api-1","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=1/2"},{"part":"api-2","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=2/2"},{"part":"api-replay","vitest":"test/scenarios/limits-replay.int.spec.ts"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -344,11 +340,7 @@ jobs:
           VITEST_SHARDED: "1"
           PART: ${{ matrix.part }}
           SELECT: ${{ matrix.vitest }}
-          API: ${{ needs.changes.outputs.api }}
         run: |
-          if [ "$API" = "false" ]; then
-            echo "the plan's units are the affected packages, and the api is not one"; exit 0
-          fi
           pnpm turbo run build --filter=prismalens...
           cd apps/runtime
           set -o pipefail

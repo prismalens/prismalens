@@ -863,43 +863,46 @@ test("affected API runs include web tests once and leave full runs unfiltered by
 	assert.equal(args("true", ""), base);
 });
 
-test("the api's shard is skipped only when the plan's `api` is false; any other value runs its selection into its own blob", () => {
+/** The `test` job's matrix for the plan's `api` output: `include` picks one of two JSON literals. */
+function testLegs(api) {
+	const { include } = workflow("ci.yml").jobs.test.strategy.matrix;
+	const [, off, on] = include.match(
+		/^\$\{\{ fromJSON\(needs\.changes\.outputs\.api == 'false' && '([^']+)' \|\|\s+'([^']+)'\) \}\}$/,
+	);
+	return JSON.parse(api === "false" ? off : on);
+}
+
+test("the unit matrix drops the api's legs only when the plan's `api` is false", () => {
+	assert.deepEqual(testLegs("false"), [{ part: "packages" }]);
+	for (const api of ["true", "", undefined])
+		assert.deepEqual(
+			testLegs(api).map((m) => m.part),
+			["packages", "api-1", "api-2", "api-replay"],
+			String(api),
+		);
+});
+
+test("an api leg runs its selection into its own blob", () => {
 	const dir = mkdtempSync(join(tmpdir(), "pl-shard-"));
 	mkdirSync(join(dir, "apps", "runtime"), { recursive: true });
 	const step = ciStep("test", "Test the api's shard");
 	const replay = "test/scenarios/limits-replay.int.spec.ts";
-	const off = runWithPnpm(
+	const { calls, stdout } = runWithPnpm(
 		step,
-		{ API: "false", PART: "api-1", SELECT: "" },
+		{ PART: "api-replay", SELECT: replay },
 		dir,
 	);
-	assert.deepEqual(off.calls, [""]);
-	assert.equal(
-		off.stdout,
-		"the plan's units are the affected packages, and the api is not one\n",
-	);
-	for (const api of ["true", ""]) {
-		const { calls, stdout } = runWithPnpm(
-			step,
-			{ API: api, PART: "api-replay", SELECT: replay },
-			dir,
-		);
-		assert.deepEqual(
-			calls,
-			[
-				"turbo run build --filter=prismalens...",
-				`exec vitest run --coverage ${replay} --outputFile.blob=.vitest/blob/api-replay.json --reporter=default --reporter=blob --reporter=../../scripts/lib/timeout-budget-reporter.mjs`,
-			],
-			api,
-		);
-		assert.equal(stdout, "", api);
-	}
+	assert.deepEqual(calls, [
+		"turbo run build --filter=prismalens...",
+		`exec vitest run --coverage ${replay} --outputFile.blob=.vitest/blob/api-replay.json --reporter=default --reporter=blob --reporter=../../scripts/lib/timeout-budget-reporter.mjs`,
+	]);
+	assert.equal(stdout, "");
 });
 
 test("the api's floors are checked only once every api part's report is there", () => {
 	const step = ciStep("test-coverage", "Merge the shards and check the floors");
-	const parts = workflow("ci.yml")
-		.jobs.test.strategy.matrix.include.map((m) => m.part)
+	const parts = testLegs("true")
+		.map((m) => m.part)
 		.filter((p) => p !== "packages");
 	const merge = (present) => {
 		const dir = mkdtempSync(join(tmpdir(), "pl-floors-"));
@@ -928,7 +931,7 @@ test("the limits replay runs in its own leg in both clock modes, and the api's o
 		"api-2": `--exclude ${replay} --shard=2/2`,
 		"api-replay": replay,
 	};
-	assert.deepEqual(jobs.test.strategy.matrix.include, [
+	assert.deepEqual(testLegs("true"), [
 		{ part: "packages" },
 		...Object.entries(legs).map(([part, vitest]) => ({ part, vitest })),
 	]);
