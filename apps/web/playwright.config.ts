@@ -9,8 +9,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
 import { defineBddConfig } from "playwright-bdd";
 import { installFakeAgent } from "../../scripts/fakes/fake-acp-agent.mjs";
-import { openHome } from "../runtime/dist/src/host/config/index.js";
 import { holdRunRoot, ownRunRoot } from "../../scripts/lib/run-root.mjs";
+import { openHome } from "../runtime/dist/src/host/config/index.js";
 import { seedOwnAdapters } from "./e2e/own-adapters";
 import {
 	agentFreePath,

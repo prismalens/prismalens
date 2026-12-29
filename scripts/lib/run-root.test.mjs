@@ -299,34 +299,30 @@ test("a refused hold throws and closes its descriptor", () => {
 	assert.equal(got.closed, "EBADF");
 });
 
-test(
-	"a root that can't be fully removed keeps its stamp for a later run",
-	{
-		skip:
-			process.platform !== "win32" &&
-			"only Windows refuses to remove a process's working folder",
-	},
-	async () => {
-		const { temp, env } = scratch();
-		const root = plant(temp);
-		const busy = join(root, "busy");
-		mkdirSync(busy);
-		const child = spawn(process.execPath, node(WAIT), {
-			cwd: busy,
-			env,
-			stdio: ["ignore", "pipe", "inherit"],
-			windowsHide: true,
-		});
-		children.add(child);
-		await once(child.stdout, "data");
-		nextRun(env);
-		assert.equal(read(join(root, MARKER)), stamp(NAME));
-		assert.equal(read(`${root}.lock`), stamp(NAME));
-		await end(child);
-		nextRun(env);
-		assert.deepEqual(readdirSync(temp).sort(), KEPT);
-	},
-);
+test("a root that can't be fully removed keeps its stamp for a later run", {
+	skip:
+		process.platform !== "win32" &&
+		"only Windows refuses to remove a process's working folder",
+}, async () => {
+	const { temp, env } = scratch();
+	const root = plant(temp);
+	const busy = join(root, "busy");
+	mkdirSync(busy);
+	const child = spawn(process.execPath, node(WAIT), {
+		cwd: busy,
+		env,
+		stdio: ["ignore", "pipe", "inherit"],
+		windowsHide: true,
+	});
+	children.add(child);
+	await once(child.stdout, "data");
+	nextRun(env);
+	assert.equal(read(join(root, MARKER)), stamp(NAME));
+	assert.equal(read(`${root}.lock`), stamp(NAME));
+	await end(child);
+	nextRun(env);
+	assert.deepEqual(readdirSync(temp).sort(), KEPT);
+});
 
 test("a symlinked lock file or marker is not trusted", posix, () => {
 	for (const linked of ["lock", "marker"]) {
