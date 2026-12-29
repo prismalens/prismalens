@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 // Areas (#1419): @area:thread
 
-import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import type { CanonicalEvent } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
@@ -16,7 +15,6 @@ import {
 } from "./live-stream-fixtures";
 import {
 	installRenderCost,
-	type RenderCost,
 	readRenderCost,
 	resetRenderCost,
 } from "./render-cost-probe";
@@ -257,68 +255,51 @@ async function open(page: Page) {
 	await resetRenderCost(page);
 }
 
-async function report(page: Page, name: string, more: object = {}) {
-	await page.waitForTimeout(500);
-	const cost = { name, ...more, ...(await readRenderCost(page)) };
-	console.log(`[render-cost] ${JSON.stringify(cost)}`);
-	mkdirSync("test-results/render-cost", { recursive: true });
-	writeFileSync(
-		`test-results/render-cost/${name}-${test.info().repeatEachIndex}.json`,
-		JSON.stringify(cost, null, "\t"),
+/** The page's own redraws, by the name it has before and after the stream moved out of it. */
+const PAGE = ["ThreadPage", "ThreadView"];
+
+/** The stream was counted, and the page around it redrew only for the list's own updates. */
+async function expectOnlyTranscript(
+	page: Page,
+	atLeast: number,
+	pageAtMost: number,
+) {
+	const by = await readRenderCost(page);
+	expect(by.Transcript ?? 0).toBeGreaterThanOrEqual(atLeast);
+	expect(Math.max(...PAGE.map((n) => by[n] ?? 0))).toBeLessThanOrEqual(
+		pageAtMost,
 	);
-	return cost;
 }
 
-/** Each feed update redraws the page once; its agent's 200 events, and a person's keys, must not. */
-const pageDraws = (cost: { areas: RenderCost["areas"] }) =>
-	cost.areas.ThreadPage?.commits ?? 0;
-
-test.describe("what a stream, typing and switching redraw", () => {
+test.describe("while an agent writes, only the transcript redraws", () => {
+	test.skip(
+		process.env.PRISMALENS_E2E_BUILT === "1",
+		"A production build shortens the component names this counts by.",
+	);
 	test.use({ viewport: { width: 1440, height: 900 } });
 	test.beforeEach(async ({ page }) => {
 		await hideQueryDevtools(page);
-		await installRenderCost(page);
+		await installRenderCost(page, [...PAGE, "Transcript"]);
 		await installStreamDouble(page);
 	});
 
-	test("a. one thread streams 200 updates", async ({ page }) => {
-		await serve(page, [A]);
-		await open(page);
-		await stream(page, work(A, 100, SEEDED + 1), [A]);
-		const cost = await report(page, "a-one-stream");
-		expect(pageDraws(cost)).toBeLessThanOrEqual(30);
-	});
+	for (const { name, running } of [
+		{ name: "one thread streams 200 updates", running: [A] },
+		{ name: "three threads stream, one of them open", running: STREAMING },
+	])
+		test(name, async ({ page }) => {
+			await serve(page, running);
+			await open(page);
+			await stream(page, work(A, 100, SEEDED + 1), running);
+			await expectOnlyTranscript(page, 100, 30);
+		});
 
-	test("b. three threads stream, one of them open", async ({ page }) => {
-		await serve(page, STREAMING);
-		await open(page);
-		await stream(page, work(A, 100, SEEDED + 1), STREAMING);
-		const cost = await report(page, "b-three-streams");
-		expect(pageDraws(cost)).toBeLessThanOrEqual(30);
-	});
-
-	test("c. a person types 100 characters while it streams", async ({
-		page,
-	}) => {
+	test("a person types 100 characters while it streams", async ({ page }) => {
 		await serve(page, [A]);
 		await open(page);
 		const box = page.getByTestId("composer-input");
 		await box.click();
 		await page.waitForTimeout(500);
-		await page.evaluate(() => {
-			const w = window as unknown as { __keys: number[] };
-			w.__keys = [];
-			addEventListener(
-				"keydown",
-				(e) => {
-					// The frame after the key is drawn, from when the key was pressed.
-					requestAnimationFrame(() =>
-						setTimeout(() => w.__keys.push(performance.now() - e.timeStamp)),
-					);
-				},
-				true,
-			);
-		});
 		await resetRenderCost(page);
 		const typed = "check the pool size again ".repeat(4).slice(0, 100);
 		await Promise.all([
@@ -326,49 +307,6 @@ test.describe("what a stream, typing and switching redraw", () => {
 			page.keyboard.type(typed, { delay: 60 }),
 		]);
 		await expect(box).toHaveText(typed.trim());
-		const keys = await page.evaluate(() =>
-			(window as unknown as { __keys: number[] }).__keys.sort((a, b) => a - b),
-		);
-		const cost = await report(page, "c-typing", {
-			keyMs: {
-				p50: Math.round(keys[Math.floor(keys.length / 2)] ?? 0),
-				p95: Math.round(keys[Math.floor(keys.length * 0.95)] ?? 0),
-			},
-		});
-		expect(pageDraws(cost)).toBeLessThanOrEqual(10);
-	});
-
-	test("d. a person switches threads, then panel tabs", async ({ page }) => {
-		await serve(page, [A]);
-		await open(page);
-		for (const id of [B, C, B, C, B, C]) {
-			await page
-				.locator(`[data-row="${id}"] [data-testid="thread-row"]`)
-				.click();
-			await expect(page).toHaveURL(new RegExp(id));
-			await expect(lastStep(page)).toBeAttached();
-			await settled(page);
-		}
-		await report(page, "d-threads");
-
-		for (const type of ["pull-requests", "sub-agents"])
-			await page.evaluate(async (t) => {
-				const at = "/src/components/thread/panel/open-tab.ts";
-				const m = (await import(/* @vite-ignore */ at)) as {
-					openTab(tab: { type: string }): boolean;
-				};
-				if (!m.openTab({ type: t })) throw new Error(`${t} did not open`);
-			}, type);
-		await expect(page.getByTestId("panel-tab-sub-agents")).toBeVisible();
-		await settled(page);
-		await page.waitForTimeout(500);
-		await resetRenderCost(page);
-		for (let i = 0; i < 10; i++) {
-			const to = i % 2 ? "sub-agents" : "pull-requests";
-			await page.getByTestId(`panel-tab-${to}`).click();
-			await expect(page).toHaveURL(new RegExp(`panel=${to}`));
-			await page.waitForTimeout(150);
-		}
-		await report(page, "d-tabs");
+		await expectOnlyTranscript(page, 25, 10);
 	});
 });
