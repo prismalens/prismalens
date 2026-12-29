@@ -97,7 +97,9 @@ const preloadSource = (
 const real = globalThis.setInterval;
 const hourly = [];
 globalThis.setInterval = function (callback, delay, ...args) {
-	if (delay === 3_600_000 && hourly.push(() => callback(...args)) === 1) {
+	const armed = delay === 3_600_000 && hourly.push(() => callback(...args));
+	if (armed) process.stdout.write("service-proof hourly loop " + armed + " armed " + Math.round(process.uptime() * 1000) + "ms into pid " + process.pid + "\\n");
+	if (armed === 1) {
 		real(() => {
 			let ask;
 			try { ask = readFileSync(${JSON.stringify(request)}, "utf8"); } catch { return; }
@@ -194,6 +196,12 @@ export function logProof({ work, logPath, ok }) {
 			readFileSync(logPath, "utf8").includes(line),
 		);
 		checkCapped(name, seeded);
+		const ran = readFileSync(`${logPath}.1`, "utf8").match(
+			/tick runs \d+ hourly loops/,
+		);
+		ok(
+			`${name}: ${ran?.[0] ?? "the tick's loop count is not in the kept tail"}`,
+		);
 		check((await pid()) === before, `${name}: the service restarted`);
 	}
 
