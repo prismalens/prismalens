@@ -89,23 +89,24 @@ export async function until(what, cond, { ms = 120_000, detail } = {}) {
 	}
 }
 
-// Test-only. Matches the run workspace sweep's hourly timer alone, which keeps its schedule.
+// Test-only. The service's loops share one timer function, so a tick runs every hourly loop: the
+// run workspace sweep, and the telemetry check, which the proofs turn off. Each keeps its schedule.
 const preloadSource = (
 	request,
 ) => `import { readFileSync, unlinkSync } from "node:fs";
 const real = globalThis.setInterval;
+const hourly = [];
 globalThis.setInterval = function (callback, delay, ...args) {
-	const timer = real.call(this, callback, delay, ...args);
-	if (delay === 3_600_000 && String(callback).includes("this.sweep(")) {
+	if (delay === 3_600_000 && hourly.push(() => callback(...args)) === 1) {
 		real(() => {
 			let ask;
 			try { ask = readFileSync(${JSON.stringify(request)}, "utf8"); } catch { return; }
 			unlinkSync(${JSON.stringify(request)});
-			if (ask === "tick") callback(...args);
+			if (ask === "tick") for (const run of hourly) run();
 			else process.stdout.write(ask);
 		}, 250).unref();
 	}
-	return timer;
+	return real.call(this, callback, delay, ...args);
 };
 `;
 

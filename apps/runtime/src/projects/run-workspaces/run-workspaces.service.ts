@@ -40,8 +40,8 @@ import {
 	setRunWorkspaceSource,
 	sweepRunWorktrees,
 } from "../../agents/harness/run-worktree.js";
-import * as clock from "../../host/clock.js";
 import { ensureAppDataDir, getAppDataDir } from "../../host/config/index.js";
+import { every, inOrder, once, ServiceScope } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { sameCheckout } from "../../threads/dispatch/checkout-lease.js";
@@ -104,7 +104,7 @@ export class RunWorkspacesService {
 		previous: [],
 	};
 	private loaded: Promise<void> | null = null;
-	private timer: NodeJS.Timeout | null = null;
+	private readonly scope = new ServiceScope();
 	private sweeping: Promise<void> | null = null;
 	private retaining: Promise<number> | null = null;
 	private readonly quitting = new AbortController();
@@ -114,7 +114,28 @@ export class RunWorkspacesService {
 
 	constructor(private readonly prisma: PrismaService) {}
 
+	readonly lifetime = inOrder(
+		once(() => this.begin()),
+		every(
+			HOUR_MS,
+			() => this.sweep(),
+			(e) => this.logger.warn(`Could not sweep run workspaces: ${String(e)}`),
+		),
+	);
+
 	onModuleInit(): Promise<void> {
+		return this.scope.start(this.lifetime);
+	}
+
+	/** Tells removals to stop, then waits: the database closes after this. */
+	async onModuleDestroy(): Promise<void> {
+		this.quitting.abort();
+		await this.scope.stop();
+		await this.retaining;
+		await this.writing;
+	}
+
+	private begin(): Promise<void> {
 		setRunWorkspaceSource({
 			global: () => this.global,
 			override: (id) => this.overrideOf(id),
@@ -141,16 +162,7 @@ export class RunWorkspacesService {
 				),
 			settled: () => this.settled(),
 		});
-		this.timer = clock.setInterval(() => void this.sweep(), HOUR_MS);
-		this.timer.unref();
 		return this.ready();
-	}
-
-	async onModuleDestroy(): Promise<void> {
-		if (this.timer) clock.clearInterval(this.timer);
-		this.quitting.abort();
-		await this.retaining;
-		await this.writing;
 	}
 
 	async clean(mode: "automatic" | "manual" | "inspect") {
@@ -295,18 +307,21 @@ export class RunWorkspacesService {
 			try {
 				await this.retainFiles();
 				await this.ready();
+				if (this.quitting.signal.aborted) return;
 				const liveIds = await this.liveIds();
 				const interrupted = await interruptedRunIds(this.prisma);
 				await sweepRunWorktrees({
 					hasRun: async (id) =>
+						!this.quitting.signal.aborted &&
 						!!(await this.prisma.thread.findUnique({
 							where: { id },
 							select: { id: true },
 						})),
-					isLive: (id) => liveIds.has(id),
+					// A stop keeps what is left for the next start.
+					isLive: (id) => this.quitting.signal.aborted || liveIds.has(id),
 					isInterrupted: (id) => interrupted.has(id),
 				});
-				await this.sweepCopies();
+				if (!this.quitting.signal.aborted) await this.sweepCopies();
 			} catch (e) {
 				this.logger.warn(
 					`Could not sweep run workspaces: ${(e as Error).message}`,

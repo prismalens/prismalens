@@ -19,6 +19,7 @@ import {
 	spawnGit,
 } from "../agents/harness/git-spawn.js";
 import * as clock from "../host/clock.js";
+import { every, ServiceScope } from "../host/lifetime.js";
 import { Logger } from "../host/logger/index.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
 import type { Prisma } from "../store/index.js";
@@ -55,9 +56,7 @@ const isDue = (r: { teardownAt: Date | null }, now: Date) =>
  */
 export class ThreadLifecycleService {
 	private readonly logger = new Logger({ context: "ThreadLifecycle" });
-	private timer: ReturnType<typeof setInterval> | undefined;
-	private boot: ReturnType<typeof setTimeout> | undefined;
-	private ticking: Promise<void> | null = null;
+	private readonly scope = new ServiceScope();
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -67,38 +66,26 @@ export class ThreadLifecycleService {
 		private readonly queue?: ThreadQueue,
 	) {}
 
+	/** The first pass ends what a restart inside an Undo window left waiting. */
+	readonly lifetime = every(
+		TEARDOWN_EVERY_MS,
+		() => this.tick(),
+		(e) => this.logger.warn(`A settle teardown pass failed: ${String(e)}`),
+		{ first: 1_000 },
+	);
+
 	onModuleInit(): void {
-		// The boot pass ends what a restart inside an Undo window left waiting.
-		const run = () => {
-			// The loop skips its turn while a pass runs, so a slow one never collects waiters.
-			if (this.ticking) return;
-			void this.tick().catch((e) =>
-				this.logger.warn(`A settle teardown pass failed: ${String(e)}`),
-			);
-		};
-		this.boot = clock.setTimeout(run, 1_000);
-		this.boot.unref?.();
-		this.timer = clock.setInterval(run, TEARDOWN_EVERY_MS);
-		this.timer.unref?.();
+		void this.scope.start(this.lifetime);
 	}
 
 	/** The database closes after this, so a pass in flight ends first. */
-	async onModuleDestroy(): Promise<void> {
-		clock.clearTimeout(this.boot);
-		clock.clearInterval(this.timer);
-		await this.ticking?.catch(() => undefined);
+	onModuleDestroy(): Promise<void> {
+		return this.scope.stop();
 	}
 
 	async tick(now: Date = clock.date()): Promise<void> {
-		// One pass at a time; a caller that waits gets the end of the one in flight.
-		if (this.ticking) return this.ticking;
-		this.ticking = (async () => {
-			await this.teardownDue(now);
-			await this.autoSettle(now);
-		})().finally(() => {
-			this.ticking = null;
-		});
-		await this.ticking;
+		await this.teardownDue(now);
+		await this.autoSettle(now);
 	}
 
 	/** The settle's block: the thread alone, or nothing when it is gone. */

@@ -261,15 +261,45 @@ describe("RuntimeLifecycleService", () => {
 		expect(svc.lastRestart()).toEqual({ bootedAt: new Date(T0), previous: null });
 	});
 
+	it("a beat under way at the stop is written before the clean-stop stamp", async () => {
+		vi.useFakeTimers();
+		using _ = { [Symbol.dispose]: () => void vi.useRealTimers() };
+		const prisma = fakePrisma();
+		const c = clocks();
+		const svc = new RuntimeLifecycleService(prisma as unknown as PrismaService, c.wall, c.mono);
+		await svc.onModuleInit();
+		let release!: () => void;
+		const held = new Promise<void>((r) => {
+			release = r;
+		});
+		const store = prisma.setting.upsert.getMockImplementation();
+		prisma.setting.upsert.mockImplementationOnce(async (args) => {
+			await held;
+			await store?.(args);
+		});
+		c.run(HEARTBEAT_MS);
+		await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
+		const stopped = svc.beforeApplicationShutdown();
+		await vi.advanceTimersByTimeAsync(0);
+		release();
+		await stopped;
+		await vi.advanceTimersByTimeAsync(0);
+		expect(prisma.stored().stoppedAt).toBe(new Date(T0 + HEARTBEAT_MS).toISOString());
+	});
+
 	it("the heartbeat timer does not hold the process open", async () => {
+		const arm = vi.spyOn(globalThis, "setInterval");
 		const svc = new RuntimeLifecycleService(
 			fakePrisma() as unknown as PrismaService,
 			() => new Date(T0),
 			() => 0,
 		);
 		await svc.onModuleInit();
-		const { timer } = svc as unknown as { timer: NodeJS.Timeout };
-		expect(timer.hasRef()).toBe(false);
+		const beats = arm.mock.calls.flatMap(([, ms], i) =>
+			ms === HEARTBEAT_MS ? [arm.mock.results[i]?.value as NodeJS.Timeout] : [],
+		);
+		arm.mockRestore();
+		expect(beats.map((timer) => timer.hasRef())).toEqual([false]);
 		await svc.beforeApplicationShutdown();
 	});
 });

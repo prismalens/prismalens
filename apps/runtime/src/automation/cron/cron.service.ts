@@ -12,6 +12,7 @@ import {
 } from "@prismalens/wire";
 import { commandOf } from "../../agents/engine/index.js";
 import * as clock from "../../host/clock.js";
+import { every, ServiceScope } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import type { CronJob as CronJobRow } from "../../store/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
@@ -118,8 +119,7 @@ function nextBatch(pending: readonly CronJobRow[]): readonly CronJobRow[] {
  */
 export class CronService {
 	private readonly logger = new Logger({ context: "Cron" });
-	private timer: ReturnType<typeof setInterval> | undefined;
-	private boot: ReturnType<typeof setTimeout> | undefined;
+	private readonly scope = new ServiceScope();
 	private ticking: Promise<void> | null = null;
 
 	constructor(
@@ -127,23 +127,21 @@ export class CronService {
 		private readonly wakes: WakesService,
 	) {}
 
+	/** The first pass, a second after the start, turns fires missed while PrismaLens was off into one each. */
+	readonly lifetime = every(
+		CRON_EVERY_MS,
+		() => this.tick(),
+		(e) => this.logger.warn(`A cron pass failed: ${String(e)}`),
+		{ first: 1_000 },
+	);
+
 	onModuleInit(): void {
-		// The first pass at boot turns fires missed while PrismaLens was off into one each.
-		const run = () =>
-			void this.tick().catch((e) =>
-				this.logger.warn(`A cron pass failed: ${String(e)}`),
-			);
-		this.boot = clock.setTimeout(run, 1_000);
-		this.boot.unref?.();
-		this.timer = clock.setInterval(run, CRON_EVERY_MS);
-		this.timer.unref?.();
+		void this.scope.start(this.lifetime);
 	}
 
 	/** The database closes after this, so a pass in flight ends first. */
-	async onModuleDestroy(): Promise<void> {
-		clock.clearTimeout(this.boot);
-		clock.clearInterval(this.timer);
-		await this.idle();
+	onModuleDestroy(): Promise<void> {
+		return this.scope.stop();
 	}
 
 	async create(

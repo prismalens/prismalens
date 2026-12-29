@@ -32,6 +32,7 @@ import {
 import { storedUseDefault } from "../../agents/harness/harness.service.js";
 import type { InboxService } from "../../automation/wakes/inbox.service.js";
 import * as clock from "../../host/clock.js";
+import { every, inOrder, once, ServiceScope } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import {
 	type Failure,
@@ -313,7 +314,8 @@ const LINE_WAITS: Record<LineWait, string> = {
 };
 
 export class ThreadTreeService {
-	private timer: ReturnType<typeof setInterval> | undefined;
+	private readonly scope = new ServiceScope();
+	private resuming: Promise<void> | undefined;
 	private ticking: Promise<void> | null = null;
 	private readonly putOff = new PutOff();
 	/** Refused or failed reopens per message; past REOPEN_TRIES it waits for a running receiver. */
@@ -545,19 +547,29 @@ export class ThreadTreeService {
 		};
 	}
 
+	readonly lifetime = inOrder(
+		once(() => {
+			this.resuming = this.actions
+				.resume()
+				.catch((e) => logger.warn(`Resuming pending actions failed: ${e}`));
+		}),
+		every(
+			TICK_MS,
+			() => this.tick(),
+			(e) => logger.warn(`Thread tick failed: ${String(e)}`),
+		),
+	);
+
 	onApplicationBootstrap(): void {
-		void this.actions
-			.resume()
-			.catch((e) => logger.warn(`Resuming pending actions failed: ${e}`));
-		this.timer = clock.setInterval(() => void this.tick(), TICK_MS);
-		this.timer.unref?.();
+		void this.scope.start(this.lifetime);
 	}
 
 	/** The database closes after this, so a tick in flight ends first. */
 	async onModuleDestroy(): Promise<void> {
-		clock.clearInterval(this.timer);
-		this.actions.stop();
+		await this.scope.stop();
 		await this.ticking;
+		await this.resuming;
+		this.actions.stop();
 	}
 
 	/** One pass: cancelled callers, every queued delivery, then approved actions. */

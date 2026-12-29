@@ -9,7 +9,8 @@ import {
 	type SqlDriverAdapter,
 	type Transaction,
 } from "@prisma/driver-adapter-utils";
-import { Mutex } from "async-mutex";
+import * as Effect from "effect/Effect";
+import * as Semaphore from "effect/Semaphore";
 import type {
 	Command,
 	Reply,
@@ -23,16 +24,16 @@ if (!port) throw new Error("SQLite worker requires a parent port");
 let adapter: SqlDriverAdapter;
 let nextTransaction = 0;
 // A transaction owns the SQLite connection until its commit or rollback has finished.
-const access = new Mutex();
-const transactions = new Map<
-	number,
-	{ item: Transaction; release: () => void }
->();
+const access = Semaphore.makeUnsafe(1);
+const transactions = new Map<number, Transaction>();
 
-function transaction(id: number) {
-	const entry = transactions.get(id);
-	if (!entry) throw new Error("SQLite transaction has already ended");
-	return entry;
+const alone = <T>(work: () => Promise<T>): Promise<T> =>
+	Effect.runPromise(access.withPermit(Effect.promise(work)));
+
+function transaction(id: number): Transaction {
+	const item = transactions.get(id);
+	if (!item) throw new Error("SQLite transaction has already ended");
+	return item;
 }
 
 /**
@@ -91,9 +92,9 @@ async function execute(
 			return adapter.getConnectionInfo?.();
 		}
 		case "dispose":
-			return access.runExclusive(() => adapter.dispose());
+			return alone(() => adapter.dispose());
 		case "executeScript":
-			return access.runExclusive(() => adapter.executeScript(command.script));
+			return alone(() => adapter.executeScript(command.script));
 		case "queryRaw":
 		case "executeRaw": {
 			const method = command.kind;
@@ -106,37 +107,36 @@ async function execute(
 				}
 			};
 			if (command.transaction === undefined)
-				return access.runExclusive<unknown>(() => run(adapter));
-			return run(transaction(command.transaction).item);
+				return alone<unknown>(() => run(adapter));
+			return run(transaction(command.transaction));
 		}
-		case "startTransaction": {
-			const release = await access.acquire();
-			try {
-				const item = await begin(command.isolationLevel);
-				const id = ++nextTransaction;
-				transactions.set(id, { item, release });
-				return { id, options: item.options };
-			} catch (error) {
-				release();
-				throw error;
-			}
-		}
+		case "startTransaction":
+			return Effect.runPromise(
+				access.take(1).pipe(
+					Effect.andThen(Effect.promise(() => begin(command.isolationLevel))),
+					Effect.map((item) => {
+						const id = ++nextTransaction;
+						transactions.set(id, item);
+						return { id, options: item.options };
+					}),
+					Effect.onError(() => access.release(1)),
+				),
+			);
 		case "commit":
 		case "rollback": {
-			const { item, release } = transaction(command.transaction);
-			try {
-				return await item[command.kind]();
-			} finally {
-				transactions.delete(command.transaction);
-				release();
-			}
+			const item = transaction(command.transaction);
+			// Ended before it is awaited, so a second end cannot free the connection twice.
+			transactions.delete(command.transaction);
+			return Effect.runPromise(
+				Effect.promise(() => item[command.kind]()).pipe(
+					Effect.ensuring(access.release(1)),
+				),
+			);
 		}
 		case "createSavepoint":
 		case "rollbackToSavepoint":
 		case "releaseSavepoint":
-			return transaction(command.transaction).item[command.kind]?.(
-				command.name,
-			);
+			return transaction(command.transaction)[command.kind]?.(command.name);
 	}
 }
 

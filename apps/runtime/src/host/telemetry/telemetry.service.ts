@@ -43,6 +43,7 @@ import {
 	type InstallChannel,
 	installChannel,
 } from "../config/index.js";
+import { every, inOrder, once, ServiceScope } from "../lifetime.js";
 import { Logger } from "../logger/index.js";
 
 const SETTING_KEY = "TELEMETRY";
@@ -312,7 +313,7 @@ export class TelemetryService {
 		payload: Record<string, unknown>;
 	}> = [];
 
-	private activeInterval?: NodeJS.Timeout;
+	private readonly scope = new ServiceScope();
 
 	/**
 	 * Every read-modify-write of the row, and every send decision, runs here in
@@ -329,22 +330,28 @@ export class TelemetryService {
 		private readonly version: string = resolveServiceVersion(),
 	) {}
 
-	async onApplicationBootstrap(): Promise<void> {
-		await this.ensureRow().catch((e: unknown) =>
-			this.logger.debug(`telemetry row skipped: ${String(e)}`),
-		);
-		await this.checkInstallActive();
-		this.activeInterval = clock.setInterval(() => {
-			void this.checkInstallActive();
-		}, 60 * 60_000);
-		this.activeInterval.unref();
+	readonly lifetime = inOrder(
+		once(() =>
+			this.ensureRow().catch((e: unknown) =>
+				this.logger.debug(`telemetry row skipped: ${String(e)}`),
+			),
+		),
+		once(() => this.checkInstallActive()),
+		every(
+			60 * 60_000,
+			() => this.checkInstallActive(),
+			(e) => this.logger.debug(`telemetry skipped: ${String(e)}`),
+		),
+	);
+
+	onApplicationBootstrap(): Promise<void> {
+		return this.scope.start(this.lifetime);
 	}
 
-	onModuleDestroy(): void {
-		if (this.activeInterval) {
-			clock.clearInterval(this.activeInterval);
-			this.activeInterval = undefined;
-		}
+	/** The database closes after this. A queued send gives up after SEND_TIMEOUT_MS. */
+	async onModuleDestroy(): Promise<void> {
+		await this.scope.stop();
+		await this.queue;
 	}
 
 	/** A fresh install gets a row with no answer yet; an existing row is left as it is. */

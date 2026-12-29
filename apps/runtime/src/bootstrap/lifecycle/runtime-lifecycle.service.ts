@@ -3,6 +3,13 @@
 
 import { performance } from "node:perf_hooks";
 import * as clock from "../../host/clock.js";
+import {
+	between,
+	every,
+	inOrder,
+	type Lifetime,
+	ServiceScope,
+} from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 
@@ -56,7 +63,7 @@ export class RuntimeLifecycleService {
 	private gaps: Gap[] = [];
 	private startedAt = new Date(0);
 	private last = { wall: 0, mono: 0 };
-	private timer: ReturnType<typeof setInterval> | null = null;
+	private readonly scope = new ServiceScope();
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -86,7 +93,28 @@ export class RuntimeLifecycleService {
 		);
 	}
 
-	async onModuleInit(): Promise<void> {
+	/** Every beat ends before the clean-stop stamp: a later one would say again that this process runs. */
+	get lifetime(): Lifetime {
+		const life = between(
+			() => this.begin(),
+			() => this.stamp(),
+		);
+		if (!this.heartbeat) return life;
+		return inOrder(
+			life,
+			every(
+				HEARTBEAT_MS,
+				() => this.beat(),
+				(e) => this.logger.warn(`A heartbeat failed: ${String(e)}`),
+			),
+		);
+	}
+
+	onModuleInit(): Promise<void> {
+		return this.scope.start(this.lifetime);
+	}
+
+	private async begin(): Promise<void> {
 		const booted = this.now();
 		const prev = await this.read();
 		const previous = prev
@@ -110,10 +138,6 @@ export class RuntimeLifecycleService {
 		this.last = { wall: booted.getTime(), mono: this.monotonic() };
 		// Awaited, so a crash in the first minute leaves this boot's time, not the last run's.
 		await this.write(null);
-		if (this.heartbeat) {
-			this.timer = clock.setInterval(() => void this.beat(), HEARTBEAT_MS);
-			this.timer.unref();
-		}
 	}
 
 	async onApplicationBootstrap(): Promise<void> {
@@ -121,10 +145,12 @@ export class RuntimeLifecycleService {
 		await this.publish(this.restartHandlers, this.restarted, "restart");
 	}
 
-	/** The clean-stop stamp: before the database closes in the last shutdown phase. */
-	async beforeApplicationShutdown(): Promise<void> {
-		if (this.timer) clock.clearInterval(this.timer);
-		this.timer = null;
+	/** Before the database closes in the last shutdown phase. */
+	beforeApplicationShutdown(): Promise<void> {
+		return this.scope.stop();
+	}
+
+	private async stamp(): Promise<void> {
 		const at = this.now();
 		this.last = { wall: at.getTime(), mono: this.monotonic() };
 		await this.write(at);

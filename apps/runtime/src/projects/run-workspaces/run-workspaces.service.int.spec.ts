@@ -238,6 +238,58 @@ describe("RunWorkspacesService: the scratch folder of a thread with no repositor
 	});
 });
 
+describe("RunWorkspacesService: a stop during a sweep", () => {
+	it("removes nothing the sweep had not reached: neither a finished run's workspace nor one no run is stored for", async () => {
+		let stopped: Promise<void> | undefined;
+		const asked: string[] = [];
+		const prisma = {
+			withRemoved: { repository: { findMany: async () => [] } },
+			setting: {
+				findMany: async () => [
+					{ key: "runWorkspace.global", value: JSON.stringify({ retention: { kind: "always-remove" } }) },
+				],
+				findUnique: async () => null,
+				upsert: async () => ({}),
+				deleteMany: async () => ({ count: 0 }),
+			},
+			service: { findUnique: async () => null },
+			repository: { findMany: async () => [] },
+			threadRoot: { findMany: async () => [] },
+			thread: {
+				updateMany: async () => ({ count: 0 }),
+				findMany: async () => [],
+				findUnique: async ({ where, select }: { where: { id: string }; select: object }) => {
+					// The sweep asks which runs exist by id alone, `a-done` first, so `b-orphan` comes after the stop.
+					if (Object.keys(select).join() === "id") {
+						asked.push(where.id);
+						stopped = service.onModuleDestroy();
+					}
+					return where.id === "a-done" ? { id: where.id, status: "completed", endReason: null } : null;
+				},
+			},
+		};
+		const service = new RunWorkspacesService(prisma as unknown as PrismaService);
+		await service.onModuleInit();
+		const repo = join(tmp, "repo");
+		git(["init", "-q", "-b", "main", repo], tmp);
+		git(["-c", "user.email=t@t.local", "-c", "user.name=T", "commit", "-q", "--allow-empty", "-m", "init"], repo);
+		const dirs: string[] = [];
+		for (const id of ["a-done", "b-orphan"]) {
+			await addRunWorktree(repo, runWorktreeDir(id), git(["rev-parse", "HEAD"], repo), id);
+			unbindRun(id);
+			dirs.push(runWorktreeDir(id));
+		}
+
+		expect(dirs.map((dir) => existsSync(dir))).toEqual([true, true]);
+
+		await service.sweep();
+		await stopped;
+
+		expect(asked).toEqual(["a-done"]);
+		expect(dirs.map((dir) => existsSync(dir))).toEqual([true, true]);
+	});
+});
+
 describe("RunWorkspacesService.record", () => {
 	it("a removal whose write failed is written by the next read, and that read fails while it cannot be", async () => {
 		const thread = { id: "r1", keptWorktrees: "" };
