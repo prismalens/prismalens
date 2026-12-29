@@ -40,3 +40,22 @@ export function paintHighlights(
 		() => {},
 	);
 }
+
+/**
+ * Paint the hits now and after each change to the rows, whichever part made it, until stopped.
+ * Highlights are no DOM change, so a paint never causes the next.
+ */
+export function keepPainted(
+	root: HTMLElement | null,
+	find: FindView,
+): () => void {
+	const paint = () => paintHighlights(root, find);
+	paint();
+	const rows = new MutationObserver(paint);
+	if (root)
+		rows.observe(root, { childList: true, characterData: true, subtree: true });
+	return () => {
+		rows.disconnect();
+		paintHighlights(root, { ...find, open: false });
+	};
+}

@@ -45,3 +45,46 @@ test("Ctrl+F on a thread page shows the find bar's input already focused on its 
 	await page.keyboard.press("Escape");
 	await expect(page.getByTestId("find-bar")).toHaveCount(0);
 });
+
+test("Expand everything while find is open marks the hits it uncovers, and Escape clears every mark", async ({
+	page,
+}) => {
+	const { id } = seedLongThread(40);
+	// Tall enough that what opens pushes no other row off screen.
+	await page.setViewportSize({ width: 1280, height: 3000 });
+	await visit(page, `/threads/${id}`, "thread-page");
+	await expect(page.getByTestId("composer-input")).toBeAttached({
+		timeout: 30_000,
+	});
+	/** The rows on screen that say the words, and the marks painted on them. */
+	const seen = () =>
+		page.evaluate(() => {
+			const rows = document.querySelector('[data-testid="transcript"]');
+			const marks = CSS.highlights.get("pl-find");
+			return {
+				said: (rows?.textContent ?? "").split(/pool/i).length - 1,
+				marked: marks ? marks.size : null,
+			};
+		});
+	await page.keyboard.press("Control+f");
+	await page.getByTestId("find-input").fill("pool");
+	await expect(page.getByTestId("find-count")).toHaveText(/^\d+\/[1-9]\d*$/);
+	const matched = () =>
+		expect
+			.poll(async () => {
+				const { said, marked } = await seen();
+				return said === marked;
+			})
+			.toBe(true);
+	await matched();
+	const closed = await seen();
+	// The combo types a character in a field, so the focus leaves the find box first.
+	await page.getByTestId("find-input").blur();
+	await page.keyboard.press("Alt+e");
+	await expect
+		.poll(async () => (await seen()).said)
+		.toBeGreaterThan(closed.said);
+	await matched();
+	await page.getByTestId("find-input").press("Escape");
+	await expect.poll(async () => (await seen()).marked).toBeNull();
+});

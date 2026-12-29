@@ -188,17 +188,19 @@ export const LiveTranscript = memo(function LiveTranscript({
 		return () => setItemJumper(null);
 	}, [goTo]);
 	useReadAdvance(id, range.last, readKnown && win?.source === "server");
-	// Each redraw can put other rows on screen, so the hits are painted after every one while find
-	// is open, and cleared once it closes. The painter loads as find first opens (#1130).
-	const painted = useRef(false);
+	// The hits stay painted while find is open; the painter loads as find first opens (#1130).
 	useEffect(() => {
-		if (!find.open && !painted.current) return;
-		painted.current = find.open;
-		const root = box.current;
-		void import("./find/find-highlight").then((m) =>
-			m.paintHighlights(root, find),
-		);
-	});
+		if (!find.open) return;
+		let closed = false;
+		let stop = () => {};
+		void import("./find/find-highlight").then((m) => {
+			if (!closed) stop = m.keepPainted(box.current, find);
+		});
+		return () => {
+			closed = true;
+			stop();
+		};
+	}, [find, box]);
 	const transcriptWindow: TranscriptWindow | undefined = useMemo(
 		() =>
 			win
