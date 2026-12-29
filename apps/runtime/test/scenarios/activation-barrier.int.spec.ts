@@ -433,8 +433,8 @@ it("of two launchers at once the second waits, takes over when the first dies, a
 
 it.each([
 	["a missing HTTPS file", { PRISMALENS_PROTOCOL: "https", PRISMALENS_SSL_KEY: "no.key", PRISMALENS_SSL_CERT: "no.crt" }, "SSL Key or Cert file not found. Key: no.key, Cert: no.crt"],
-	["any CORS origin", { PRISMALENS_CORS_ORIGIN: "*" }, 'PRISMALENS_CORS_ORIGIN="*" is not allowed with credentials. '],
-	["plain HTTP on the network", { PRISMALENS_HOST: "0.0.0.0" }, "0.0.0.0"],
+	["any CORS origin", { PRISMALENS_CORS_ORIGIN: "*" }, 'PRISMALENS_CORS_ORIGIN="*" is not allowed with credentials. Use specific origins like "https://example.com,https://app.example.com"'],
+	["plain HTTP on the network", { PRISMALENS_HOST: "0.0.0.0" }, "Refusing to serve plain HTTP on 0.0.0.0: the device cookie would cross the network unencrypted. Use `pl up --tailscale-serve` to reach PrismaLens from other devices over HTTPS, or pass --lan (PRISMALENS_LAN=1) to accept plain HTTP on your network."],
 ])("a new version refuses %s before it migrates, with no trial, so the old one can still run", async (what, at, error) => {
 	const name = `refused-${what.split(" ")[1]}`;
 	const pl = await homeAt(name, oldMigrations);
@@ -442,7 +442,7 @@ it.each([
 
 	expect(await app.exited()).toBe(1);
 
-	expect(app.errors()).toEqual([expect.stringContaining(error)]);
+	expect(app.errors()).toEqual([error]);
 	const { status } = await runMigrations({ databaseFile: pl.databaseFile, migrationsDir: oldMigrations });
 	expect(status).toBe("up-to-date");
 	expect(pl.migrations()).toEqual(old);

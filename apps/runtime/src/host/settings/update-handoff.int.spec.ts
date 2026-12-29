@@ -286,6 +286,50 @@ describe("runHandoff", () => {
 		expect(readFileSync(join(cfg.binDir, "pl"), "utf8")).toContain(join(cfg.runtimeRoot, "0.6.0", "bin"));
 	});
 
+	it.each([
+		["starts its service again", "systemd", ["stop", "reset-failed", "start"]],
+		["launches nothing", "terminal", []],
+	] as const)("leaves a later update that committed while the service was being stopped, and %s", async (_how, mode, actions) => {
+		writeFileSync(join(cfg.workspaceDir, "data", "backups", "prismalens.a-b.2000.db"), "before 0.7.0");
+		const { d, launched, ran } = deps(() => null);
+		const takeOver = () => {
+			takeSnapshot(cfg.workspaceDir, { from: "0.6.0", to: "0.7.0", channel: "installer", startedAt: new Date(2_000).toISOString() });
+			commitUpdate(cfg.workspaceDir, "0.7.0");
+			writeFileSync(join(cfg.workspaceDir, "data", "prismalens.db"), "written by 0.7.0");
+		};
+		const result = await runHandoff(
+			{ ...cfg, mode },
+			{
+				...d,
+				run: (argv) => {
+					if (argv.includes("stop")) takeOver();
+					return d.run(argv);
+				},
+				launch: (dir) => {
+					launched.push(dir);
+					const child = stoppable();
+					return {
+						...child,
+						kill: () => {
+							takeOver();
+							child.kill();
+						},
+					};
+				},
+			},
+		);
+		expect(result).toMatchObject({
+			result: "failed",
+			reason: "0.6.0 didn't answer on http://127.0.0.1:3999/api/instance within 5s; an update to 0.7.0 has taken over since",
+		});
+		expect(ran.map((argv) => argv[2])).toEqual(actions);
+		expect(launched).toEqual(mode === "terminal" ? [join(cfg.runtimeRoot, "0.6.0")] : []);
+		expect(readFileSync(join(cfg.workspaceDir, "data", "prismalens.db"), "utf8")).toBe("written by 0.7.0");
+		expect(readFileSync(join(cfg.binDir, "pl"), "utf8")).toContain(join(cfg.runtimeRoot, "0.6.0", "bin"));
+		expect(readOutcome(cfg.workspaceDir)).toMatchObject({ to: "0.7.0", result: "committed" });
+		expect(existsSync(join(cfg.workspaceDir, WORKSPACE_LOCK_FILE))).toBe(false);
+	});
+
 	it("never quotes an error the log already held", async () => {
 		writeFileSync(cfg.logPath, "ERROR: an earlier version's trouble\n");
 		const { d } = deps(() => null, true);

@@ -108,7 +108,10 @@ export async function unprovenBackup(
 
 /** This version read the migrated database: from here on it is the one to keep. */
 export async function forgetUnproven(databaseFile: string): Promise<void> {
-	await rm(unprovenRecord(databaseFile), { force: true });
+	const record = unprovenRecord(databaseFile);
+	await rm(record, { force: true });
+	// A crash that brought it back would offer the old backup for a database written to since.
+	await fsyncFolderOf(record);
 }
 
 /** Commits to restoring `backupFile`; until this resolves, the database is untouched and stays in use. */
@@ -127,6 +130,7 @@ export async function stageRestore(
 	} catch (error) {
 		// A failed call leaves no restore due: the caller goes on with the database as it is.
 		await rm(stagedRestore(databaseFile), { force: true });
+		await fsyncFolderOf(databaseFile);
 		await rm(tmp, { recursive: true, force: true });
 		throw error;
 	}

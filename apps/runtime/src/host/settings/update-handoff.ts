@@ -454,13 +454,17 @@ export async function runHandoff(
 		return kept;
 	};
 	const leftInPlace = `the database and ${cfg.to} were left in place`;
-	const later = laterUpdate(
-		cfg.workspaceDir,
-		String(cfg.startedAt),
-		new Date(cfg.startedAt).toISOString(),
-	);
-	// Whatever runs now is that update's: stopping it or going back would undo it.
-	if (later) return settle(`an update to ${later} has taken over since`);
+	/** Whatever runs since is that update's: stopping it or going back would undo it. */
+	const takenOver = (): string | null => {
+		const later = laterUpdate(
+			cfg.workspaceDir,
+			String(cfg.startedAt),
+			new Date(cfg.startedAt).toISOString(),
+		);
+		return later && `an update to ${later} has taken over since`;
+	};
+	const replaced = takenOver();
+	if (replaced) return settle(replaced);
 	// One that exited is started once more below: nothing else starts a terminal copy.
 	if (hasCommitted(cfg) && !child?.exited()) return keep();
 	child?.kill("SIGTERM");
@@ -468,6 +472,16 @@ export async function runHandoff(
 	if (stopFailed) return settle(stopFailed, leftInPlace);
 	const claim = await claimWorkspace(cfg, deps, child);
 	if ("heldBy" in claim) return settle(claim.heldBy, leftInPlace);
+
+	const replacedMeanwhile = takenOver();
+	if (replacedMeanwhile) {
+		claim.release();
+		// The stop above was for its version. A terminal copy is that person's to start.
+		return settle(
+			replacedMeanwhile,
+			cfg.mode === "terminal" ? null : await manage(cfg, deps, "start"),
+		);
+	}
 
 	const rollback = await rollBack(cfg, settle).finally(claim.release);
 	const record = (...notes: string[]) =>

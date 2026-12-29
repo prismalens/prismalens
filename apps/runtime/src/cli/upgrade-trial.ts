@@ -221,7 +221,10 @@ export function commitUpdate(workspace: string, version: string): boolean {
  */
 function retireSnapshot(dir: string): void {
 	const gone = `${basename(dir)}.done`;
-	if (existsSync(dir)) renameSync(dir, `${dir}.done-${Date.now()}`);
+	if (existsSync(dir)) {
+		renameSync(dir, `${dir}.done-${Date.now()}`);
+		fsyncPath(dirname(dir));
+	}
 	try {
 		for (const name of readdirSync(dirname(dir)))
 			if (name.startsWith(gone))
@@ -355,6 +358,8 @@ function dropRecord(dir: string): void {
 	// In this order: a marker left alone only repeats the restore, before anything opens the database.
 	rmSync(join(dir, TRIAL_FILE), { force: true });
 	rmSync(join(dir, RESTORE_MARKER), { force: true });
+	// A crash that brought them back would restore over what is written from here on.
+	if (existsSync(dir)) fsyncPath(dir);
 }
 
 function writeOutcome(workspace: string, outcome: Outcome): void {
