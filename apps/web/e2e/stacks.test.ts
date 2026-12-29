@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { homedir } from "node:os";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { stackFor, workerCount } from "./stacks";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { localDefault } from "../../runtime/dist/src/agents/engine/run/local-default.js";
+import { stackEnv, stackFor, workerCount } from "./stacks";
 
 describe("stackFor", () => {
 	it("refuses a workspace inside ~/.prismalens", () => {
@@ -50,6 +52,62 @@ describe("stackFor", () => {
 			stackFor(root, i, 3000, 3001),
 		);
 		expect(new Set(stacks.map((s) => s.workspaceDir)).size).toBe(3);
+	});
+});
+
+describe("stackEnv", () => {
+	let root: string;
+	beforeEach(() => {
+		root = mkdtempSync(join(tmpdir(), "stack-env-"));
+	});
+	afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+	function claudeMode(folder: string, defaultMode: string) {
+		mkdirSync(folder, { recursive: true });
+		writeFileSync(
+			join(folder, "settings.json"),
+			JSON.stringify({ permissions: { defaultMode } }),
+		);
+	}
+	// No managed folder, so a policy on this machine can't answer either.
+	const levelIn = (env: NodeJS.ProcessEnv) =>
+		localDefault("claude-code", env, { claudeManagedDir: null }).permission
+			?.level;
+
+	it.each([
+		["the home folder", (home: string) => ({ HOME: home })],
+		[
+			"an exported CLAUDE_CONFIG_DIR",
+			(home: string) => ({
+				HOME: home,
+				CLAUDE_CONFIG_DIR: join(home, ".claude"),
+			}),
+		],
+	])(
+		"keeps a developer's Claude permission mode from %s out of the server",
+		(_, envOf) => {
+			const home = join(root, "developer");
+			claudeMode(join(home, ".claude"), "auto");
+			const inherited = envOf(home);
+			expect(levelIn(inherited)).toBe("auto");
+
+			const env = stackEnv(stackFor(root, 0, 3000, 3001), "tools", inherited);
+			expect(env.HOME).toBe(home);
+			expect(levelIn(env)).toBeUndefined();
+		},
+	);
+
+	it("gives the server the Claude settings a test puts in its own stack, and no other stack's", () => {
+		const [first, second] = [0, 1].map((i) =>
+			stackEnv(stackFor(root, i, 3000, 3001), "tools", {}),
+		);
+		// The folder the fake `claude` signs in to when a test names none.
+		expect(first.CLAUDE_CONFIG_DIR).toBe(
+			join(root, "stack-0", "fake-agent-state", "external", ".claude"),
+		);
+		claudeMode(first.CLAUDE_CONFIG_DIR, "acceptEdits");
+		expect(levelIn(first)).toBe("auto-edits");
+		expect(levelIn(second)).toBeUndefined();
 	});
 });
 

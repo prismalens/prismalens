@@ -86,7 +86,7 @@ Every worker owns an API, a Vite, and a workspace (its own SQLite database, pair
 
 ## Agents on PATH
 
-An agent installed on your machine would answer the harness gate and turn a scenario into a real run. So the servers and the tests get a PATH of small wrappers for `node`, `pnpm` and `git`, the fake agents, and the OS base directories. If a real agent binary sits in one of those directories, the run stops and names it. `PRISMALENS_E2E_KEEP_PATH=1` runs with your own PATH instead.
+An agent installed on your machine would answer the harness gate and turn a scenario into a real run. So the servers and the tests get a PATH of small wrappers for `node`, `pnpm` and `git`, the fake agents, and the OS base directories. If a real agent binary sits in one of those directories, the run stops and names it. `PRISMALENS_E2E_KEEP_PATH=1` runs with your own PATH instead. Each stack also has its own Claude folder, so your `~/.claude` settings never reach a test.
 
 ## The `pl up` mode
 

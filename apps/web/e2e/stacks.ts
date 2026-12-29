@@ -53,6 +53,52 @@ export function stackFor(
 	};
 }
 
+/** Where the stack's fake agents keep their state. */
+export const fakeAgentStateDir = (stack: Stack) =>
+	join(stack.workspaceDir, "fake-agent-state");
+
+/** The environment of a stack's servers, over what this process inherited. */
+export function stackEnv(
+	stack: Stack,
+	toolsPath: string,
+	env: NodeJS.ProcessEnv = process.env,
+): Record<string, string> {
+	// The fake ACP agent on PATH as `opencode`, `claude-agent-acp` and `claude`: the server's
+	// harness gate passes and a run replays scripts/fakes/sessions/success.json
+	// (or the session a `fake-session:<name>` in the prompt picks).
+	const harnessBinDir = join(stack.workspaceDir, "harness-bin");
+	const inherited = Object.entries(env).filter(
+		(e): e is [string, string] => e[1] !== undefined,
+	);
+	return {
+		...Object.fromEntries(inherited),
+		PATH: `${harnessBinDir}${delimiter}${toolsPath}`,
+		// The server reads permissions from Claude's settings, so never the developer's own. The
+		// fake `claude` signs in to this same folder when no folder is named (fake-acp-agent.mjs).
+		CLAUDE_CONFIG_DIR: join(fakeAgentStateDir(stack), "external", ".claude"),
+		PRISMALENS_HOME: stack.workspaceDir,
+		PRISMALENS_SEED_DEMO: "1",
+		// Both servers read these: the API binds PRISMALENS_PORT, and Vite both
+		// binds PRISMALENS_FRONTEND_PORT and proxies /api to PRISMALENS_PORT.
+		PRISMALENS_PORT: stack.apiPort,
+		// The suite pairs itself (e2e/pair.setup.ts); the dev auto-pair would double it.
+		PRISMALENS_DEV_PAIR: "off",
+		PRISMALENS_FRONTEND_PORT: stack.frontendPort,
+		// Better Auth rejects a sign-in from an origin it does not trust, and the
+		// browser's origin here is Vite's. Moving the port without this yields
+		// "Invalid origin" on every login.
+		PRISMALENS_FRONTEND_URL: stack.frontendURL,
+		PRISMALENS_CORS_ORIGIN: stack.frontendURL,
+		// Separate optimizer caches: concurrent Vites rewriting one would race.
+		PRISMALENS_VITE_CACHE_DIR: join(
+			import.meta.dirname,
+			"..",
+			"node_modules",
+			`.vite-e2e-${stack.index}`,
+		),
+	};
+}
+
 /** Playwright's own reading of `--workers`/`-j`, so there is one stack per worker. */
 export function workerCount(argv: string[], ci: boolean): number {
 	const cpus = availableParallelism();
