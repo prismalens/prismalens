@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller, UseGuards } from "@nestjs/common";
-import { Implement, implement, ORPCError } from "@orpc/nest";
+import { Injectable } from "@nestjs/common";
+import { ORPCError } from "@orpc/server";
 import { browserContract } from "@prismalens/wire";
 import type { Request } from "express";
+import { implement } from "../../shared/utils/implement.js";
+import { Contract, Throttled } from "../../transport/http/route.js";
+import { browserWrites } from "../../transport/http/throttle.js";
 import { OperatorResolver } from "../access/operator.resolver.js";
 import { isOwner, requireOwner } from "../access/owner.js";
 import { ACCESS_SCOPE } from "../auth/index.js";
 import * as clock from "../clock.js";
 import { BrowserError, BrowserHostService } from "./browser-host.service.js";
-import { BrowserThrottleGuard } from "./browser-throttle.guard.js";
 
 /** Frames can show what the user is signed in to: only the owner watches, types or decides (#1061). */
 const OWNER_ONLY = "Only the host can watch the browser.";
@@ -26,15 +28,15 @@ async function mapped<T>(work: () => Promise<T>): Promise<T> {
 	}
 }
 
-@UseGuards(BrowserThrottleGuard)
-@Controller()
+@Throttled(browserWrites)
+@Injectable()
 export class BrowserController {
 	constructor(
 		private readonly browser: BrowserHostService,
 		private readonly operator: OperatorResolver,
 	) {}
 
-	@Implement(browserContract)
+	@Contract()
 	routes() {
 		const owner = (request: unknown) => requireOwner(request, OWNER_ONLY);
 		return {

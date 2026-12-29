@@ -6,7 +6,7 @@
  * the host allowlist and the cross-site check out, so this file runs the real entry point.
  */
 import { createServer } from "node:net";
-import type { INestApplication } from "@nestjs/common";
+import type { INestApplicationContext } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { createPairingLink, DEVICE_SCOPES, OPERATOR_SCOPES, prismaPairingStore } from "../../src/host/auth/index.js";
 import { prisma as database } from "../../src/store/index.js";
@@ -31,7 +31,7 @@ import {
 
 vi.setConfig({ testTimeout: 30_000 });
 
-let app: INestApplication;
+let app: INestApplicationContext;
 let port = 0;
 let here: Side;
 let owner = "";
@@ -68,11 +68,11 @@ beforeAll(async () => {
 	do port = await anyPort();
 	while (port >= 3000 && port < 3100);
 	process.env.PRISMALENS_PORT = String(port);
-	const create = NestFactory.create.bind(NestFactory);
-	const spy = vi.spyOn(NestFactory, "create").mockImplementation((async (...args: Parameters<typeof create>) => {
+	const create = NestFactory.createApplicationContext.bind(NestFactory);
+	const spy = vi.spyOn(NestFactory, "createApplicationContext").mockImplementation((async (...args: Parameters<typeof create>) => {
 		app = await create(...args);
 		return app;
-	}) as typeof NestFactory.create);
+	}) as typeof NestFactory.createApplicationContext);
 	const { startup } = await import("../../src/bootstrap/main.js");
 	await startup;
 	spy.mockRestore();

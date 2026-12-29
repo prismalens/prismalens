@@ -13,21 +13,14 @@ const built = (path) =>
 const { OutsideAdmission } = await built(
 	"transport/tool-clients/outside-admission.service.js",
 );
-const { PrismaService } = await built("store/prisma/prisma.service.js");
 const { AdmissionService } = await built(
 	"bootstrap/lifecycle/admission.service.js",
 );
 
 let app;
-const create = NestFactory.create.bind(NestFactory);
-NestFactory.create = async (...args) => {
+const create = NestFactory.createApplicationContext.bind(NestFactory);
+NestFactory.createApplicationContext = async (...args) => {
 	app = await create(...args);
-	const key = "preview.connected-apps";
-	await app.get(PrismaService).setting.upsert({
-		where: { key },
-		create: { key, value: "true", type: "boolean", category: "previews" },
-		update: { value: "true" },
-	});
 	return app;
 };
 

@@ -1,27 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	Controller,
-	Get,
-	Headers,
-	Logger,
-	Optional,
-	Param,
-	ParseUUIDPipe,
-	Query,
-	Res,
-	UseGuards,
-} from "@nestjs/common";
-import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
+import { Injectable, Logger, Optional } from "@nestjs/common";
 import { parseCursor, STREAM_BEAT_MS } from "@prismalens/wire";
-import type { Request, Response } from "express";
+import type { Response } from "express";
 import * as clock from "../../host/clock.js";
+import { Plain, Throttled } from "../../transport/http/route.js";
+import { threadStreams } from "../../transport/http/throttle.js";
+import { uuid } from "../../transport/http/uuid.js";
 import { BoundedSseWriter } from "./sse-writer.js";
 import { StreamRelayService } from "./stream-relay.service.js";
 import { ThreadRunsService } from "./thread-runs.service.js";
 import { ResumableStream } from "./thread-window/resumable-stream.js";
 import { ThreadWindowService } from "./thread-window/thread-window.service.js";
+
+/** A query value given twice reads as one joined text, never as a list. */
+const text = (value: unknown) =>
+	value === undefined ? undefined : String(value);
 
 /**
  * SSE endpoint for real-time thread stream events.
@@ -38,10 +33,9 @@ import { ThreadWindowService } from "./thread-window/thread-window.service.js";
  * `@Sse()` produced for a `{ data }` message (`data: <json>\n\n`), so clients are
  * unaffected.
  */
-// `api` is already the global prefix (main.ts `setGlobalPrefix`), so this must not
-// repeat it; clients build the URL with `threadPath()` from contracts' thread-paths.
-@Controller("threads")
-@UseGuards(ThrottlerGuard)
+// The path sits under the API's prefix; clients build it with `threadPath()` from thread-paths.
+@Injectable()
+@Throttled(threadStreams)
 export class ThreadStreamController {
 	private readonly logger = new Logger(ThreadStreamController.name);
 
@@ -51,21 +45,19 @@ export class ThreadStreamController {
 		@Optional() private readonly window?: ThreadWindowService,
 	) {}
 
-	@Get(":id/stream")
-	@Throttle({
-		medium: {
-			generateKey: (context, tracker, name) => {
-				const id = context.switchToHttp().getRequest<Request>().params.id;
-				return `thread-stream:${name}:${tracker}:${id}`;
-			},
-		},
-	})
+	@Plain("GET", "/threads/:id/stream", (req, res) => [
+		uuid(req.params.id),
+		res,
+		text(req.query.v),
+		text(req.query.after),
+		req.headers["last-event-id"],
+	])
 	stream(
-		@Param("id", ParseUUIDPipe) id: string,
-		@Res() res: Response,
-		@Query("v") version?: string,
-		@Query("after") after?: string,
-		@Headers("last-event-id") lastEventId?: string,
+		id: string,
+		res: Response,
+		version?: string,
+		after?: string,
+		lastEventId?: string,
 	): void {
 		if (version === "2" && this.threadRuns && this.window) {
 			this.resumable(id, res, lastEventId || after);

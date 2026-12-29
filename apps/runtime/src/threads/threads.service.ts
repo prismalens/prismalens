@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { access } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { Injectable, Logger, Optional } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import type {
 	AutoPause,
 	JobAttachment,

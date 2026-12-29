@@ -15,7 +15,6 @@ import {
 import { composerStubs, telemetryStub } from "../../../test/factories/index.js";
 import { HarnessService } from "../../agents/harness/harness.service.js";
 import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
-import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
 import { DispatchService } from "../dispatch/dispatch.service.js";
 import { SessionLifecycleService } from "../../automation/wakes/session-lifecycle.service.js";
 import { AttachmentsService } from "./attachments.service.js";
@@ -60,8 +59,6 @@ describe("AP-03: standing and once-only permission answers (#1365)", () => {
 				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
 			],
 		})
-			.overrideGuard(MutationThrottleGuard)
-			.useValue({ canActivate: () => true })
 			.compile();
 		controller = module.get(ThreadRunsController);
 	});

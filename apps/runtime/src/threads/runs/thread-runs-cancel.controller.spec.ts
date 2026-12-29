@@ -2,9 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 
-import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
 import { Test, type TestingModule } from "@nestjs/testing";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import { DispatchService } from "../dispatch/dispatch.service.js";
 import { ThreadRunsController } from "./thread-runs.controller.js";
 import { ThreadRunsService } from "./thread-runs.service.js";
@@ -64,8 +63,6 @@ describe("ThreadRunsController.cancel (CANCEL slice)", () => {
 				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
 			],
 		})
-			.overrideGuard(MutationThrottleGuard)
-			.useValue({ canActivate: () => true })
 			.compile();
 		controller = module.get(ThreadRunsController);
 	});

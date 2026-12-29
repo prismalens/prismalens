@@ -355,7 +355,6 @@
 				"!apps/runtime/src/host/logger/core/logger.ts",
 				"!packages/wire/src/providers/kinds/guards.ts",
 				"!apps/runtime/src/bootstrap/agent-doctor.ts",
-				"!apps/runtime/src/bootstrap/app.module.ts",
 				"!apps/runtime/src/bootstrap/clean.ts",
 				"!apps/runtime/src/agents/harness/agent-instance.service.ts",
 				"!apps/runtime/src/agents/harness/agent-readiness.ts",

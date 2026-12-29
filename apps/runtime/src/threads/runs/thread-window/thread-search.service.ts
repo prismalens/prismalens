@@ -3,7 +3,7 @@
 
 import { setImmediate as yieldToLoop } from "node:timers/promises";
 import { Injectable } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import {
 	comparePosition,
 	countOccurrences,

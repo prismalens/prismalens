@@ -2,14 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { Controller, Optional, UseGuards } from "@nestjs/common";
-import {
-	Implement,
-	implement,
-	ORPCError,
-	type ORPCGlobalContext,
-} from "@orpc/nest";
+import { Injectable, Optional } from "@nestjs/common";
 import type { Router } from "@orpc/server";
+import { ORPCError } from "@orpc/server";
 import type {
 	AnswerAskResult,
 	LiveTurn,
@@ -59,7 +54,6 @@ import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import type { Thread } from "../../store/index.js";
 import { sharedRead } from "../../transport/live/shared-read.js";
-import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
 import { AskConflict, AskForbidden } from "../asks/asks.contract.js";
 import { AskInvalid, AsksService } from "../asks/asks.service.js";
 import { consumeAfterSend, DraftsService } from "../composer/drafts.service.js";
@@ -92,6 +86,9 @@ export function shownWorkspace(ws: RunWorkspace | null): RunWorkspace | null {
 }
 
 import * as clock from "../../host/clock.js";
+import { type HttpContext, implement } from "../../shared/utils/implement.js";
+import { Contract, Throttled } from "../../transport/http/route.js";
+import { writes } from "../../transport/http/throttle.js";
 import {
 	agentSessionsOf,
 	inheritedLevel,
@@ -133,8 +130,8 @@ const TERMINAL_STATUSES: ReadonlySet<string> = new Set([
  */
 
 // Reads pass: a record view reads its run three ways, and a 429 left it "did not load".
-@Controller()
-@UseGuards(MutationThrottleGuard)
+@Injectable()
+@Throttled(writes)
 export class ThreadRunsController {
 	constructor(
 		private readonly threadRunsService: ThreadRunsService,
@@ -261,9 +258,9 @@ export class ThreadRunsController {
 		};
 	}
 
-	@Implement(threadRunsContract)
+	@Contract()
 	// Named: the inferred router type is too long for declaration emit (TS7056).
-	threadRuns(): Router<typeof threadRunsContract, ORPCGlobalContext> {
+	threadRuns(): Router<typeof threadRunsContract, HttpContext> {
 		return {
 			// GET /thread-records - List threads with filtering
 			list: implement(threadRunsContract.list).handler(async ({ input }) => {

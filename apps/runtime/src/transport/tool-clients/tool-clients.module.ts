@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Module, type NestModule } from "@nestjs/common";
+import { Module } from "@nestjs/common";
 import { HarnessModule } from "../../agents/harness/harness.module.js";
 import { PrismaModule } from "../../store/prisma/prisma.module.js";
 import { ThreadRunsModule } from "../../threads/runs/thread-runs.module.js";
 import { ThreadsModule } from "../../threads/threads.module.js";
 import { ThreadToolsModule } from "../../threads/tools/thread-tools.module.js";
+import { FIRST_PAGE } from "../http/server-host.js";
 import { ConnectedAppsService } from "./connected-apps.service.js";
 import { OutsideAdmission } from "./outside-admission.service.js";
 import { OutsideAppsService } from "./outside-apps.service.js";
@@ -32,15 +33,13 @@ import { ToolClientsService } from "./tool-clients.service.js";
 		OutsideAdmission,
 		OutsideCallers,
 		OutsideAppsService,
+		{
+			provide: FIRST_PAGE,
+			useFactory: (apps: OutsideAppsService) => apps.page,
+			inject: [OutsideAppsService],
+		},
 		ConnectedAppsService,
 	],
 	exports: [ToolClientsService, OutsideAdmission, OutsideAppsService],
 })
-export class ToolClientsModule implements NestModule {
-	constructor(private readonly apps: OutsideAppsService) {}
-
-	/** Before the app's routes and its own pages. */
-	configure(): void {
-		this.apps.servePage();
-	}
-}
+export class ToolClientsModule {}

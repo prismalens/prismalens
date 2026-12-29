@@ -41,7 +41,7 @@ export const core = define.area({
 		"apps/runtime/src/host/telemetry",
 		"apps/runtime/src/store",
 		"apps/runtime/src/transport/live",
-		"apps/runtime/src/transport/throttle",
+		"apps/runtime/src/transport/http",
 		"apps/runtime/src/transport/health",
 		"apps/runtime/src/threads/dispatch",
 		"apps/runtime/src/threads/queue",

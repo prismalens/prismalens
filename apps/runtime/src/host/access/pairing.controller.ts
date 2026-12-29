@@ -9,13 +9,15 @@
  * mint another device or revoke one (the non-escalation rule).
  */
 
-import { Controller, Logger, UseGuards } from "@nestjs/common";
-import { Implement, implement, ORPCError } from "@orpc/nest";
+import { Injectable, Logger } from "@nestjs/common";
+import { ORPCError } from "@orpc/server";
 import { type PushHealth, pairingContract } from "@prismalens/wire";
 import type { Request } from "express";
+import { implement } from "../../shared/utils/implement.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { Contract, Throttled } from "../../transport/http/route.js";
+import { writes } from "../../transport/http/throttle.js";
 import { issueTerminalKey } from "../../transport/terminal/terminal-key-issue.js";
-import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
 import {
 	buildPairingUrl,
 	createPairingLink,
@@ -33,7 +35,7 @@ import { InstanceIdentity } from "./instance-identity.js";
 import { requireOwner } from "./owner.js";
 import { Public } from "./public.decorator.js";
 
-@Controller()
+@Injectable()
 export class PairingController {
 	constructor(private readonly prisma: PrismaService) {}
 
@@ -41,7 +43,7 @@ export class PairingController {
 		return prismaPairingStore(this.prisma);
 	}
 
-	@Implement(pairingContract.manage)
+	@Contract()
 	manage() {
 		return {
 			createLink: implement(pairingContract.manage.createLink).handler(
@@ -136,8 +138,8 @@ function deviceOut(
  * handlers `@Implement` generates).
  */
 @Public()
-@UseGuards(MutationThrottleGuard)
-@Controller()
+@Throttled(writes)
+@Injectable()
 export class PairingRedeemController {
 	private readonly logger = new Logger(PairingRedeemController.name);
 
@@ -146,7 +148,7 @@ export class PairingRedeemController {
 		private readonly instance: InstanceIdentity,
 	) {}
 
-	@Implement(pairingContract.redeem)
+	@Contract()
 	redeem() {
 		return implement(pairingContract.redeem).handler(
 			async ({ input, context }) => {
