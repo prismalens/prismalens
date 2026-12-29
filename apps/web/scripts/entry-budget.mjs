@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 // The first-paint budget (#1125, #1101 category 12), against entry-budget.json after `vite build`:
-// - `initial`: every chunk index.html preloads, gzipped;
+// - `initial`: every module script and preload in index.html, each once, gzipped;
 // - `home`, `thread`, `diff`: what each page loads before its first content, from the build's
 //   chunk graph (`first-paint-report.ts` writes dist/first-paint.json);
 // - `registryShare`: the registry's own modules as a share of the shell chunk they load in;
@@ -28,20 +28,27 @@ const budgetFile =
 	values.budgets ?? new URL("../entry-budget.json", import.meta.url);
 const budget = JSON.parse(readFileSync(budgetFile, "utf8"));
 const html = readFileSync(new URL("index.html", dir), "utf8");
-const entry = html.match(/<script[^>]*src="\/(assets\/[^"]+\.js)"/)?.[1];
-if (!entry)
+const scripts = [
+	...html.matchAll(
+		/<script\b(?=[^>]*\btype="module")[^>]*\bsrc="\/(assets\/[^"]+\.js)"/g,
+	),
+].map((m) => m[1]);
+if (!scripts.length)
 	throw new Error(
 		"dist/client/index.html has no entry script; run `pnpm build` first.",
 	);
 const preloads = [
-	...html.matchAll(/modulepreload" href="\/(assets\/[^"]+\.js)"/g),
+	...html.matchAll(/modulepreload"[^>]* href="\/(assets\/[^"]+\.js)"/g),
 ].map((m) => m[1]);
 const gz = (f) => gzipSync(readFileSync(new URL(f, dir))).length;
 const report = JSON.parse(
 	readFileSync(new URL("../dist/first-paint.json", import.meta.url), "utf8"),
 );
 const measured = {
-	initial: [...new Set([entry, ...preloads])].reduce((n, f) => n + gz(f), 0),
+	initial: [...new Set([...scripts, ...preloads])].reduce(
+		(n, f) => n + gz(f),
+		0,
+	),
 	home: report.pages.home.bytes,
 	thread: report.pages.thread.bytes,
 	diff: report.pages.diff.bytes,

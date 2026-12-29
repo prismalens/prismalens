@@ -14,7 +14,7 @@ The shapes PrismaLens must survive. "Target" marks what the code does not do yet
 
 ## Library bar
 
-A library is adopted when it is widely used, maintained (released in the last year, or stable by design), typed, and runs in our stack (Node, Electron, NestJS, TanStack Start, Prisma on SQLite) without an extra server. It is a local app: no Redis, no hosted service.
+A library is adopted when it is widely used, maintained (released in the last year, or stable by design), typed, and runs in our stack (Node, Electron, NestJS, React on Vite, Prisma on SQLite) without an extra server. It is a local app: no Redis, no hosted service.
 
 ## Handwritten code
 

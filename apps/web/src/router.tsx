@@ -72,10 +72,9 @@ export interface RouterContext {
 }
 
 export function getRouter() {
-	// The device check every signed-in page waits on starts now, beside hydration, not after it
+	// The device check every signed-in page waits on starts now, beside the first render, not after it
 	// (#1101 category 12); the layout's beforeLoad reuses the request in flight.
-	if (typeof window !== "undefined")
-		void queryClient.prefetchQuery(operatorQueryOptions());
+	void queryClient.prefetchQuery(operatorQueryOptions());
 	const router = createRouter({
 		routeTree,
 		scrollRestoration: true,
@@ -85,18 +84,16 @@ export function getRouter() {
 	});
 	// The landing page's code starts with the device check, not after it, and its first
 	// paint gets the link before the calls it does not need (#1101 category 12).
-	if (typeof window !== "undefined") {
-		const path = window.location.pathname;
-		const at = path + window.location.search;
-		holdForFirstPaint(at);
-		const routes = [...router.getMatchedRoutes(path)[0]];
-		const target = landingPage(at)?.routeId;
-		const redirected =
-			target && router.routesById[target as keyof typeof router.routesById];
-		if (redirected) routes.push(redirected);
-		for (const route of routes)
-			void router.loadRouteChunk(route)?.catch(() => {});
-	}
+	const path = window.location.pathname;
+	const at = path + window.location.search;
+	holdForFirstPaint(at);
+	const routes = [...router.getMatchedRoutes(path)[0]];
+	const target = landingPage(at)?.routeId;
+	const redirected =
+		target && router.routesById[target as keyof typeof router.routesById];
+	if (redirected) routes.push(redirected);
+	for (const route of routes)
+		void router.loadRouteChunk(route)?.catch(() => {});
 
 	return router;
 }

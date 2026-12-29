@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import type { Plugin } from "vite";
@@ -72,7 +72,7 @@ export function notAtFirstPaint(
  * Writes `<dist>/first-paint.json` from the client build's chunk graph: the gzip bytes each page
  * loads before its first content (entry, the page's chunks, their static imports and CSS), and
  * the registry's share of the shell. `scripts/entry-budget.mjs` holds both to budgets (#1101).
- * Then, after the prerender, gives the served HTML's preloads (`preloadHints`).
+ * Then adds the served HTML's preloads (`preloadHints`).
  */
 export function firstPaintReport(dist: string): Plugin[] {
 	const scripts: Record<string, string[]> = {};
@@ -120,9 +120,11 @@ export function firstPaintReport(dist: string): Plugin[] {
 					const c = byName.get(f);
 					if (c?.type !== "chunk") continue;
 					queue.push(...c.imports);
-					c.viteMetadata?.importedCss.forEach((css) => {
-						files.add(css);
-					});
+					// index.html's own stylesheet is on every page; the ceilings were set without it.
+					if (!c.isEntry)
+						c.viteMetadata?.importedCss.forEach((css) => {
+							files.add(css);
+						});
 				}
 				let bytes = 0;
 				files.forEach((f) => {
@@ -198,65 +200,42 @@ export function firstPaintReport(dist: string): Plugin[] {
 			);
 		},
 	};
-	// The prerender writes index.html in its own post buildApp hook; this one runs after it.
+	// Every plugin's HTML pass is over once the files are written.
 	const html: Plugin = {
 		name: "prismalens:first-paint-preloads",
 		apply: "build",
-		enforce: "post",
-		buildApp: {
-			order: "post",
-			async handler() {
-				const file = join(dist, "client", "index.html");
-				if (existsSync(file))
-					writeFileSync(
-						file,
-						preloadHints(readFileSync(file, "utf8"), scripts),
-					);
-			},
+		applyToEnvironment: (env) => env.name === "client",
+		writeBundle() {
+			const file = join(dist, "client", "index.html");
+			writeFileSync(file, preloadHints(readFileSync(file, "utf8"), scripts));
 		},
 	};
 	return [report, html];
 }
 
 /**
- * The framework preloads the entry, React and the shell at low priority; on a slow link they are
- * the first paint, so they load at the default. The landing page's own chunks are added by path
- * (`FIRST_PAINT`), so the route's code downloads while the shell evaluates (#1101 category 12).
+ * Vite preloads the entry's own imports (React and the shell). The landing page's chunks are
+ * added by path (`FIRST_PAINT`), so the route's code downloads while the shell evaluates
+ * (#1101 category 12).
  */
 export function preloadHints(
 	html: string,
 	scripts: Record<string, readonly string[]>,
 ): string {
-	const head = new Set(
-		Array.from(html.matchAll(/rel="modulepreload" href="\/([^"]+)"/g)).map(
-			(m) => m[1],
+	const inHead = Array.from(
+		html.matchAll(
+			/<(?:link rel="modulepreload"|script type="module")[^>]*? (?:href|src)="\/([^"]+)"[^>]*>(?:<\/script>)?/g,
 		),
 	);
+	const last = inHead.at(-1);
+	if (!last)
+		throw new Error("index.html has no module script to follow with preloads");
+	const head = new Set(inHead.map((m) => m[1]));
 	const byPath = FIRST_PAINT.map((p) => [
 		p.path.source,
 		(scripts[p.name] ?? []).filter((f) => !head.has(f)).map((f) => `/${f}`),
 	]);
 	const add = `<script>(function(){var P=${JSON.stringify(byPath)},p=location.pathname+location.search;for(var i=0;i<P.length;i++)if(new RegExp(P[i][0]).test(p)){P[i][1].forEach(function(h){var l=document.createElement('link');l.rel='modulepreload';l.href=h;document.head.appendChild(l);});return;}})();</script>`;
-	let out = html.replace(
-		/(<link rel="modulepreload" href="[^"]+") fetchPriority="low"\/>/g,
-		"$1/>",
-	);
-	// The landing page's API calls go first: over HTTP/1.1's six connections they otherwise
-	// queue behind every script the head asks for (#1101 category 12).
-	const early = out.indexOf("window.__plEarly={");
-	if (early >= 0) {
-		const a = out.lastIndexOf("<script>", early);
-		const b = out.indexOf("</script>", early) + "</script>".length;
-		const tag = out.slice(a, b);
-		const charset = out.indexOf('<meta charSet="utf-8"/>');
-		if (a >= 0 && charset >= 0 && charset < a) {
-			const at = charset + '<meta charSet="utf-8"/>'.length;
-			out = out.slice(0, at) + tag + out.slice(at, a) + out.slice(b);
-		}
-	}
-	const last = out.lastIndexOf('<link rel="modulepreload"');
-	const at = last < 0 ? -1 : out.indexOf("/>", last) + 2;
-	if (at < 2)
-		throw new Error("index.html has no modulepreload links to follow");
-	return out.slice(0, at) + add + out.slice(at);
+	const at = last.index + last[0].length;
+	return html.slice(0, at) + add + html.slice(at);
 }

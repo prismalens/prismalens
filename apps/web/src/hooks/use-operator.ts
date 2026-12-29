@@ -36,9 +36,8 @@ export function useOperator() {
  * The route gate's read. `fetchQuery` honours staleTime, so a sign-in or a
  * pairing that invalidated the answer is refetched instead of served from
  * the cached null. The request is shared with any mounted `useOperator`
- * observer; when the tree is regenerated after a hydration mismatch that
- * observer unmounts and cancels it, so one cancellation is retried rather
- * than surfaced as a route error.
+ * observer, which cancels it by unmounting, so one cancellation is retried
+ * rather than surfaced as a route error.
  */
 export async function readOperator(queryClient: QueryClient): Promise<Whoami> {
 	// A paired device navigates at once; a stale answer is re-read behind it, so a click

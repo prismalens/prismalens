@@ -28,11 +28,6 @@ vi.mock("@/components/Sidebar", async (importOriginal) => ({
 vi.mock("@/components/welcome/Welcome", () => ({
 	Welcome: () => <h1>Welcome stub</h1>,
 }));
-// happy-dom throws NotSupportedError when <HeadContent> adds the stylesheet link; no head tag matters here.
-vi.mock("@tanstack/react-router", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@tanstack/react-router")>()),
-	HeadContent: () => null,
-}));
 // The change stream is unrelated to route events; its lazy import outlives the test and tears down the environment.
 vi.mock("@/lib/api/live-stream", () => ({ startLiveStream: () => () => {} }));
 

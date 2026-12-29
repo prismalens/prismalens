@@ -69,3 +69,13 @@ test("the web build leaves the API out, and the web checks that read it build it
 		"registry:gen",
 	]);
 });
+
+test("the web app is a static Vite build, with no server framework of its own", () => {
+	const web = manifests.get("@prismalens/frontend");
+	const names = Object.keys({ ...web.dependencies, ...web.devDependencies });
+	assert.deepEqual(
+		names.filter((name) => /^@tanstack\/(react-)?start/.test(name)),
+		[],
+	);
+	assert.ok(existsSync(new URL("apps/web/index.html", ROOT)));
+});

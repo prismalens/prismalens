@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { composePage } from "@/lib/compose-pending";
-import { APPLICATION_SELECTOR, takesKeys } from "@/lib/takes-keys";
+import { composePage } from "./compose-pending.ts";
+import { APPLICATION_SELECTOR, takesKeys } from "./takes-keys.ts";
 
 /**
- * The prerendered shell shows the page before React runs, so a shortcut pressed then
+ * The HTML shows the app's frame before React runs, so a shortcut pressed then
  * reached no listener (#1020). This pre-paint script keeps those keys, with when and where
  * they were pressed, until the shortcuts mount; typing in a field, in an open list or menu
  * whose typeahead owns plain letters, or on a focused list row whose keys are its own, is left. A modified key
