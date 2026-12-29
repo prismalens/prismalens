@@ -16,8 +16,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** Every agent's sign-in data, by its launch id. */
 export async function loadAgents() {
 	const { agents } = await import(
-		pathToFileURL(join(ROOT, "packages/@prismalens/providers/src/agents.ts"))
-			.href
+		pathToFileURL(join(ROOT, "packages/wire/src/providers/agents.ts")).href
 	);
 	return agents().map((a) => ({ id: a.launch, auth: a.auth ?? {} }));
 }

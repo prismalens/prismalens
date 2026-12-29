@@ -13,8 +13,8 @@ import { areaTags, CORE, ownersOf, SPEC } from "./area-ids.mjs";
 
 export { CORE, related } from "./area-ids.mjs";
 
-const FRONTEND = "packages/frontend";
-const API = "packages/api";
+const FRONTEND = "apps/web";
+const API = "apps/runtime";
 const MANIFEST = `${FRONTEND}/src/registry/registry.manifest.json`;
 /** A generated module, by its path or its import specifier: `routeTree.gen.ts`, `./registry.agent.gen.ts`, `@/registry/registry.gen`. */
 const generated = (/** @type {string} */ f) => /\.gen(\.ts)?$/.test(f);
@@ -26,7 +26,7 @@ const wiring = (/** @type {string} */ f) =>
 	generated(f) || (f.startsWith(`${API}/src/`) && f.endsWith(".module.ts"));
 /** Test files: they import sources, and no page or request loads them. */
 const TEST =
-	/\.(test|spec)\.[cm]?[jt]sx?$|^packages\/frontend\/src\/(test\/|test-setup\.ts$)|^packages\/api\/test\//;
+	/\.(test|spec)\.[cm]?[jt]sx?$|^apps\/web\/src\/(test\/|test-setup\.ts$)|^apps\/runtime\/test\//;
 
 /** @typedef {import("./area-ids.mjs").Area} Area */
 /** @typedef {{ importers: Map<string, Set<string>>, unresolved: string[] }} Graph */
@@ -97,8 +97,7 @@ export function loadAreas(root) {
 		};
 		visit(source);
 	}
-	if (areas.length === 0)
-		throw new Error("no define.area under packages/frontend/src");
+	if (areas.length === 0) throw new Error("no define.area under apps/web/src");
 	return areas.sort((a, b) => a.id.localeCompare(b.id));
 }
 
@@ -121,8 +120,8 @@ export function loadSpecs(root) {
 	);
 }
 
-/** The workspace packages with sources: `packages/@prismalens/<name>`. */
-const WORKSPACE = "packages/@prismalens";
+/** The workspace packages with sources: `packages/<name>`. */
+const WORKSPACE = "packages";
 
 /**
  * Each workspace package's import specifiers, by its `exports`, mapped to the source file its build comes
@@ -135,7 +134,11 @@ export function workspaceSources(root) {
 	const alias = {};
 	const packages = readdirSync(join(root, WORKSPACE))
 		.map((d) => `${WORKSPACE}/${d}`)
-		.filter((d) => existsSync(join(root, d, "src")));
+		.filter(
+			(d) =>
+				existsSync(join(root, d, "src")) &&
+				existsSync(join(root, d, "package.json")),
+		);
 	for (const dir of packages) {
 		const pkg = JSON.parse(
 			readFileSync(join(root, dir, "package.json"), "utf8"),
@@ -160,6 +163,22 @@ export function workspaceSources(root) {
 				.flatMap((r) => [".ts", ".tsx", ".mts"].map((e) => `${dir}/${r}${e}`))
 				.find((f) => existsSync(join(root, f)));
 			const name = `${pkg.name}${key === "." ? "" : key.slice(1)}$`;
+			// A `*` export names every source module under its folder.
+			if (key.includes("*")) {
+				const from = `${dir}/src/${rest.split("*")[0]}`;
+				for (const f of readdirSync(join(root, from), { recursive: true })) {
+					const stem = /^(.*)(?<!\.test|\.d)\.tsx?$/.exec(
+						String(f).replaceAll("\\", "/"),
+					)?.[1];
+					if (stem)
+						alias[`${pkg.name}${key.slice(1).replace("*", stem)}$`] = join(
+							root,
+							from,
+							String(f),
+						);
+				}
+				continue;
+			}
 			if (source) alias[name] = join(root, source);
 			else generated.push(name);
 		}
@@ -215,7 +234,7 @@ export async function dependencyGraph(root) {
 					!generated(d.module)
 				)
 					unresolved.push(`${m.source} imports ${d.module}`);
-				if (!d.resolved.startsWith("packages/")) continue;
+				if (!/^(apps|packages)\//.test(d.resolved)) continue;
 				if (!importers.has(d.resolved)) importers.set(d.resolved, new Set());
 				importers.get(d.resolved)?.add(m.source);
 			}
@@ -292,7 +311,7 @@ export function areasForPaths(paths, { areas, graph }, ignore = () => false) {
 		}
 		if (TEST.test(p)) continue;
 		if (p.startsWith(`${FRONTEND}/e2e/`)) return all(`${p} is e2e support`);
-		if (!/^packages\/(frontend|api|@prismalens\/[^/]+)\/src\//.test(p))
+		if (!/^(apps\/[^/]+|packages\/(@prismalens\/)?[^/]+)\/src\//.test(p))
 			return all(`${p} is in no area's sources`);
 		const owners = new Set(
 			[...importersOf(p, graph)].flatMap((f) => ownersOf(f, areas)),

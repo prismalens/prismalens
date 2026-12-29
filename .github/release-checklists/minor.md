@@ -23,7 +23,7 @@ Site and docs checks (from #118 - Standing phase-exit issue, SDLC hygiene):
 - [ ] Site imagery re-captured from a run on the packed release if the thread page changed: `prismalens.io:site/public/screenshots/` and the evidence in `prismalens.io:site/src/components/Refraction.astro`.
 - [ ] If the tagline or positioning changed: OG card and README banners re-rendered from `prismalens.io:brand/sheet.html`, and the banners copied to `.github/assets/` in this repo.
 - [ ] Links validated on the **built** docs and site, not dev mode (relative .md links 404 in prod; starlight-links-validator).
-- [ ] Release notes narrative paragraph reconciled with `packages/cli/CHANGELOG.md`.
+- [ ] Release notes narrative paragraph reconciled with `apps/runtime/CHANGELOG.md`.
 
 Live test (from #120 - Standing phase-exit issue, scripted live test):
 

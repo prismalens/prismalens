@@ -20,13 +20,13 @@ import {
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { NODE_FLOOR } from "../packages/@prismalens/config/src/node-floor.mjs";
-import { isNightlyVersion } from "../packages/@prismalens/config/src/utils/version-order.ts";
+import { NODE_FLOOR } from "../apps/runtime/src/host/config/node-floor.mjs";
+import { isNightlyVersion } from "../apps/runtime/src/host/config/utils/version-order.ts";
 import { resolveBuildSha, resolvePublishTag } from "./pack-cli.mjs";
 import { readPublic, TARGETS } from "./release-complete.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const CLI_DIR = join(ROOT, "packages", "cli");
+const CLI_DIR = join(ROOT, "apps", "runtime");
 const STAGING = join(CLI_DIR, ".launcher-staging");
 
 /** Old service units and npm's bin links point at this path; it never moves. */
@@ -35,7 +35,7 @@ const SOURCES = {
 	[BIN]: "prismalens.mjs",
 	"dist/bin/launcher.mjs": "launcher.mjs",
 	"dist/bin/npm-network.mjs":
-		"../../packages/@prismalens/config/src/npm-network.mjs",
+		"../../apps/runtime/src/host/config/npm-network.mjs",
 	"dist/bin/ini.cjs": "ini.cjs",
 };
 const DOCS = ["README.md", "LICENSE", "NOTICE"];

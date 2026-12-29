@@ -14,9 +14,9 @@ import {
 } from "./changed-line-coverage.mjs";
 
 const DIFF = [
-	"diff --git a/packages/api/src/a.ts b/packages/api/src/a.ts",
-	"--- a/packages/api/src/a.ts",
-	"+++ b/packages/api/src/a.ts",
+	"diff --git a/apps/runtime/src/a.ts b/apps/runtime/src/a.ts",
+	"--- a/apps/runtime/src/a.ts",
+	"+++ b/apps/runtime/src/a.ts",
 	"@@ -10,0 +11,3 @@ fn",
 	"+one",
 	"+two",
@@ -24,13 +24,13 @@ const DIFF = [
 	"@@ -20 +23,2 @@",
 	"+changed",
 	"+// a comment line: added, but lcov has no DA record for it",
-	"diff --git a/packages/api/src/gone.ts b/packages/api/src/gone.ts",
-	"--- a/packages/api/src/gone.ts",
+	"diff --git a/apps/runtime/src/gone.ts b/apps/runtime/src/gone.ts",
+	"--- a/apps/runtime/src/gone.ts",
 	"+++ /dev/null",
 	"@@ -1,2 +0,0 @@",
-	"diff --git a/packages/frontend/src/b.tsx b/packages/frontend/src/b.tsx",
-	"--- a/packages/frontend/src/b.tsx",
-	"+++ b/packages/frontend/src/b.tsx",
+	"diff --git a/apps/web/src/b.tsx b/apps/web/src/b.tsx",
+	"--- a/apps/web/src/b.tsx",
+	"+++ b/apps/web/src/b.tsx",
 	"@@ -1,0 +2,1 @@",
 	"+x",
 ].join("\n");
@@ -53,20 +53,20 @@ test("added lines come from each hunk's new side; a deleted file adds none", () 
 	assert.deepEqual(
 		[...addedLines(DIFF)],
 		[
-			["packages/api/src/a.ts", [11, 12, 13, 23, 24]],
-			["packages/frontend/src/b.tsx", [2]],
+			["apps/runtime/src/a.ts", [11, 12, 13, 23, 24]],
+			["apps/web/src/b.tsx", [2]],
 		],
 	);
 });
 
 test("lcov paths resolve against their package, whatever the separator", () => {
-	const hits = lineHits(LCOV, "packages/api");
+	const hits = lineHits(LCOV, "apps/runtime");
 	assert.deepEqual(
 		[...hits.keys()],
-		["packages/api/src/a.ts", "packages/api/src/other.ts"],
+		["apps/runtime/src/a.ts", "apps/runtime/src/other.ts"],
 	);
 	assert.deepEqual(
-		[...hits.get("packages/api/src/a.ts")],
+		[...hits.get("apps/runtime/src/a.ts")],
 		[
 			[11, 4],
 			[12, 0],
@@ -79,10 +79,10 @@ test("lcov paths resolve against their package, whatever the separator", () => {
 test("only measured files count, and only their executable added lines", () => {
 	const rows = changedLineCoverage(
 		addedLines(DIFF),
-		lineHits(LCOV, "packages/api"),
+		lineHits(LCOV, "apps/runtime"),
 	);
 	assert.deepEqual(rows, [
-		{ file: "packages/api/src/a.ts", measured: 4, uncovered: [12, 13] },
+		{ file: "apps/runtime/src/a.ts", measured: 4, uncovered: [12, 13] },
 	]);
 });
 
@@ -96,8 +96,8 @@ test("runs of lines fold into ranges", () => {
 
 test("the summary counts run lines and lists each gap as a range", () => {
 	const rows = [
-		{ file: "packages/api/src/a.ts", measured: 4, uncovered: [12, 13] },
-		{ file: "packages/cli/src/b.ts", measured: 3, uncovered: [] },
+		{ file: "apps/runtime/src/a.ts", measured: 4, uncovered: [12, 13] },
+		{ file: "apps/runtime/src/b.ts", measured: 3, uncovered: [] },
 	];
 	assert.equal(
 		summary(rows),
@@ -108,7 +108,7 @@ test("the summary counts run lines and lists each gap as a range", () => {
 			"",
 			"| File | Not run by any test |",
 			"| --- | --- |",
-			"| `packages/api/src/a.ts` | 12-13 |",
+			"| `apps/runtime/src/a.ts` | 12-13 |",
 			"",
 		].join("\n"),
 	);

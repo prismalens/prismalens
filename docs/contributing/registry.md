@@ -1,6 +1,6 @@
 # The registry
 
-Anything a user can see, run, set or bind is declared once, as an entry of a **kind**. All read through one kernel, `@prismalens/registry`. Drift fails `pnpm registry gen`, which `pnpm install` and CI run.
+Anything a user can see, run, set or bind is declared once, as an entry of a **kind**. All read through one kernel, `@prismalens/wire/registry`. Drift fails `pnpm registry gen`, which `pnpm install` and CI run.
 
 ## Hosts
 
@@ -8,8 +8,8 @@ A host is a package with a `registry.config.json`. Its kinds live in its `kinds`
 
 | Host | `collect` | Kinds | Read by |
 |---|---|---|---|
-| `packages/frontend` | `source` (default): literals read from source; a Vite glob loads the entries | action, area, behaviour, block, condition, lens, setting, surface | the app, vitest, CI |
-| `packages/@prismalens/providers` | `module`: Node imports the files and writes a static barrel (not in git) | provider, entryPoint, preview | the API, the engine, scripts, the UI |
+| `apps/web` | `source` (default): literals read from source; a Vite glob loads the entries | action, area, behaviour, block, condition, lens, setting, surface | the app, vitest, CI |
+| `packages/wire` | `module`: Node imports the files and writes a static barrel (not in git) | provider, entryPoint, preview | the API, the engine, scripts, the UI |
 
 Pick `module` for a kind the server reads, and keep its entry files free of build-only imports. Descriptors import nothing built, so `gen` runs before any build.
 
@@ -33,7 +33,7 @@ A guard is `guard(name, fix, check)` in its kind's file. `check` gets the manife
 
 ## Stored ids
 
-A stored id is declared on its entry as `stored: [{ column, value, where? }]`. `where` separates members sharing a value, like `git-host-token` rows by host. `stored-ids.tsv` records every shipped claim and is append-only; `pnpm registry gen --write-ledger` appends rows. A package's `registry:gen` passes `--own-host`: it writes its own files and checks every host. Removing or reassigning a row needs the `registry-approved` label; rename through `aliases`; `ledger.retired` keeps a removed entry's rows reserved.
+A stored id is declared on its entry as `stored: [{ column, value, where? }]`. `where` separates members sharing a value, like `git-host-token` rows by host. `stored-ids.tsv` records every shipped claim and is append-only; `pnpm registry gen --write-ledger` appends rows. A package's `registry:gen` passes `--own-host`: it writes its own files and checks every host. Never remove or reassign a row; rename through `aliases`; `ledger.retired` keeps a removed entry's rows reserved.
 
 ## Boundaries
 

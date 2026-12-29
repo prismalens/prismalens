@@ -18,7 +18,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const frontend = join(repo, "packages/frontend");
+const frontend = join(repo, "apps/web");
 const outDir = join(frontend, "e2e/.libs");
 
 if (process.platform !== "linux") {

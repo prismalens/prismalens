@@ -100,8 +100,8 @@ export function retiredKb(file, text) {
 const UNBUDGETED = "docs/internals/";
 
 const PROVIDER =
-	/^packages\/@prismalens\/providers\/src\/(?:agent|code-host)\/([\w-]+)\/\1\.provider\.ts$/;
-const ACP_REGISTRY = "packages/@prismalens/config/src/acp-registry.json";
+	/^packages\/wire\/src\/providers\/(?:agent|code-host)\/([\w-]+)\/\1\.provider\.ts$/;
+const ACP_REGISTRY = "packages/wire/src/config/acp-registry.json";
 /** What a product's name adds to its brand; on its own it names no one. */
 const GENERIC = /\b(?:Agent|ACP|Build|CLI|Code)\b|\(.*?\)/g;
 

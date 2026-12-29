@@ -29,7 +29,7 @@ import { agentPins, pinFile, ROOT } from "./agent-pins.mjs";
 const require = createRequire(import.meta.url);
 
 const DAY = 86_400_000;
-const ADAPTERS = "packages/@prismalens/agent-adapters/package.json";
+const ADAPTERS = "packages/agent-adapters/package.json";
 
 /**
  * The newest stable release older than `days` and newer than `current`, or null. `times` maps a

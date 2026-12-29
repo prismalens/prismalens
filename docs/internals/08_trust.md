@@ -4,11 +4,11 @@ PrismaLens runs the user's own agents on the user's own machine, with no sandbox
 
 ## Where it lives
 
-- **Access**: `packages/@prismalens/auth/src/` and `packages/api/src/core/auth/`, with request checks in `packages/api/src/middlewares/`.
-- **Secrets at rest**: `packages/@prismalens/integrations/src/engine/token-vault.ts`, `packages/api/src/modules/integrations/crypto/`, and the key in `packages/@prismalens/config/src/utils/encryption-key.ts`.
-- **Agent launch**: `packages/@prismalens/engine/src/launch/policy.ts` and `packages/@prismalens/agent-host/src/launch.ts`.
-- **Permissions**: `packages/@prismalens/engine/src/run/permission.ts`, `auto-review.ts`, `redact.ts` and `fence.ts`.
-- **Data out**: `packages/api/src/core/telemetry/` and `packages/api/src/modules/images/`.
+- **Access**: `apps/runtime/src/host/auth/` and `apps/runtime/src/host/access/`, with request checks in `apps/runtime/src/transport/middlewares/`.
+- **Secrets at rest**: `apps/runtime/src/integrations/engine/token-vault.ts`, `apps/runtime/src/integrations/api/crypto/`, and the key in `apps/runtime/src/host/config/utils/encryption-key.ts`.
+- **Agent launch**: `apps/runtime/src/agents/engine/launch/policy.ts` and `packages/agent-host/src/launch.ts`.
+- **Permissions**: `apps/runtime/src/agents/engine/run/permission.ts`, `auto-review.ts`, `redact.ts` and `fence.ts`.
+- **Data out**: `apps/runtime/src/host/telemetry/` and `apps/runtime/src/threads/images/`.
 
 ## How it works
 
@@ -20,7 +20,7 @@ PrismaLens runs the user's own agents on the user's own machine, with no sandbox
 
 **An agent's environment depends on who started it.** A person's thread inherits the user's environment minus PrismaLens's own secrets. Anything started without a person, such as a schedule, gets an allowlist only and no GitHub token, because that text can be written by an attacker. Untrusted text is fenced, and the agent is told to report instructions found in it, not follow them.
 
-**Permission levels answer the agent's asks.** Each level maps onto the agent's own modes (see [agents](02_agents.md)). At Ask always, every request waits for the person. Every agent gets its level in the way it supports. At Auto, the rules reviewer (`packages/@prismalens/engine/src/run/auto-review.ts`) passes edits inside the thread's folders, read-only commands and the project's test, build and lint scripts, and sends anything else to the person. Levels don't cover code an agent loads from a repository and runs without asking, such as plugins, hooks and tool servers. An unwatched run refuses every request.
+**Permission levels answer the agent's asks.** Each level maps onto the agent's own modes (see [agents](02_agents.md)). At Ask always, every request waits for the person. Every agent gets its level in the way it supports. At Auto, the rules reviewer (`apps/runtime/src/agents/engine/run/auto-review.ts`) passes edits inside the thread's folders, read-only commands and the project's test, build and lint scripts, and sends anything else to the person. Levels don't cover code an agent loads from a repository and runs without asking, such as plugins, hooks and tool servers. An unwatched run refuses every request.
 
 **Agent writes are narrow.** An agent opens pull requests only through the backend, and only mid-turn. Injected tokens are redacted if an agent echoes them.
 
@@ -31,4 +31,4 @@ PrismaLens runs the user's own agents on the user's own machine, with no sandbox
 ## Constraints
 
 - A new secret-bearing environment variable must be added to `PRISMALENS_OWN_SECRETS`, or person-started threads inherit it.
-- Device scopes live in `@prismalens/auth`, shared by the CLI and the API; keep one implementation.
+- Device scopes live in `apps/runtime/src/host/auth`, shared by the CLI and the API; keep one implementation.

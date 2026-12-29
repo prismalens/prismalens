@@ -1,4 +1,4 @@
-# A Dependabot PR that moves a runtime range leaves packages/cli/npm-shrinkwrap.json stale, which
+# A Dependabot PR that moves a runtime range leaves apps/runtime/npm-shrinkwrap.json stale, which
 # fails ci.yml's Pack tarball. This regenerates the lock and pushes it to the PR branch. Dependabot
 # runs read only Dependabot secrets, so RELEASE_PAT must be set as one (README.md in this folder).
 name: Dependabot app lock
@@ -45,13 +45,13 @@ jobs:
       - name: Did the app's dependencies move
         id: stale
         run: |
-          git show HEAD:packages/cli/npm-shrinkwrap.json > "$RUNNER_TEMP/committed-lock.json"
+          git show HEAD:apps/runtime/npm-shrinkwrap.json > "$RUNNER_TEMP/committed-lock.json"
           node --input-type=module >> "$GITHUB_OUTPUT" <<'JS'
           import { readFileSync } from "node:fs";
           import { join } from "node:path";
           import { lockStale } from "./scripts/lib/app-lock.mjs";
           const read = (path) => JSON.parse(readFileSync(path, "utf8"));
-          const fresh = read("packages/cli/npm-shrinkwrap.json").packages[""];
+          const fresh = read("apps/runtime/npm-shrinkwrap.json").packages[""];
           const committed = read(join(process.env.RUNNER_TEMP, "committed-lock.json"));
           console.log(`stale=${lockStale(fresh, committed).length > 0}`);
           JS
@@ -59,7 +59,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-lock
-          path: packages/cli/npm-shrinkwrap.json
+          path: apps/runtime/npm-shrinkwrap.json
           retention-days: 3
 
   # Holds the push token, so it runs no code from the PR: it takes the one lock file and commits it.
@@ -94,8 +94,8 @@ jobs:
         env:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
-          cp "$RUNNER_TEMP/app-lock/npm-shrinkwrap.json" packages/cli/npm-shrinkwrap.json
+          cp "$RUNNER_TEMP/app-lock/npm-shrinkwrap.json" apps/runtime/npm-shrinkwrap.json
           git config user.name "github-actions[bot]"
           git config user.email "41898729+github-actions[bot]@users.noreply.github.com"
-          git commit -qm "chore(deps): regenerate the app lock [dependabot skip]" -- packages/cli/npm-shrinkwrap.json
+          git commit -qm "chore(deps): regenerate the app lock [dependabot skip]" -- apps/runtime/npm-shrinkwrap.json
           git push origin "HEAD:refs/heads/$HEAD_REF"

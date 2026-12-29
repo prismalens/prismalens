@@ -24,7 +24,7 @@ export const TARGETS = [
 	"linux-x64",
 	"win32-x64",
 ];
-/** packages/@prismalens/config's LAUNCHER_STOP_MESSAGE; the app shuts down once on it. */
+/** apps/runtime/src/host/config's LAUNCHER_STOP_MESSAGE; the app shuts down once on it. */
 const STOP_MESSAGE = "prismalens:stop";
 export const DEFAULT_BASE =
 	"https://github.com/prismalens/prismalens/releases/download";
@@ -41,7 +41,7 @@ class NotFound extends LauncherError {}
 
 // --- versions ----------------------------------------------------------------------------------
 
-// @prismalens/config's version-order.ts, inlined: the launcher has no dependencies (#1239).
+// apps/runtime/src/host/config's version-order.ts, inlined: the launcher has no dependencies (#1239).
 const VERSION =
 	/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-nightly\.([2-9]\d{7})\.(0|[1-9]\d*))?$/;
 
@@ -76,7 +76,7 @@ export function downgradeRefusal(
 }
 
 /**
- * `H` and `I` as `homePaths()` in @prismalens/config resolves them for a packed build
+ * `H` and `I` as `homePaths()` in apps/runtime/src/host/config resolves them for a packed build
  * (scripts/install/home-roots.json pins the two): `--home`, then PRISMALENS_HOME, else
  * ~/.prismalens; PRISMALENS_INSTALL_DIR, else the OS data folder. Refused before any lock or download.
  */
@@ -128,7 +128,7 @@ const LEGACY_ENTRIES = [
 ];
 
 /**
- * `inspectHome()` in @prismalens/config, read-only: why this version won't open `home`, or
+ * `inspectHome()` in apps/runtime/src/host/config, read-only: why this version won't open `home`, or
  * null for a fresh or format-1 home. A switch checks it before claiming a runtime.
  */
 export function homeRefusal(home) {
@@ -1204,24 +1204,31 @@ async function ensureClaimed(root, want, net, change) {
 
 // --- migrations ------------------------------------------------------------------------------
 
-const SCHEMA = [
-	"app",
-	"node_modules",
-	"@prismalens",
-	"database",
-	"dist",
-	"prisma",
-	"sqlite",
-	"schema",
+/** Where a version ships its migrations: this layout, then the one before it. */
+const SCHEMAS = [
+	["app", "dist", "prisma", "sqlite", "schema"],
+	// prettier-ignore
+	[
+		"app",
+		"node_modules",
+		"@prismalens",
+		"database",
+		"dist",
+		"prisma",
+		"sqlite",
+		"schema",
+	],
 ];
 
 /** The applied migrations a runtime does not ship: what its migration runner refuses on. */
 export async function migrationSkew(runtimeDir, dbFile) {
 	if (!fs.existsSync(dbFile)) return [];
-	const schema = path.join(runtimeDir, ...SCHEMA);
-	if (!fs.existsSync(schema))
+	const schema = SCHEMAS.map((s) => path.join(runtimeDir, ...s)).find((d) =>
+		fs.existsSync(d),
+	);
+	if (!schema)
 		throw new LauncherError(
-			`can't read the migrations ${runtimeDir} ships (no ${SCHEMA.join("/")}); nothing was changed`,
+			`can't read the migrations ${runtimeDir} ships (no ${SCHEMAS[0].join("/")}); nothing was changed`,
 		);
 	const shipped = new Set(
 		fs

@@ -32,9 +32,9 @@ Easy to break and expensive to undo.
 - Docs say each rule once. `node scripts/docs-check.mjs` holds every Markdown file to paths and scripts that exist, and all but `docs/internals/` to a word budget.
 
 ## UI changes
-A change under `packages/frontend` follows [GUIDELINES.md](packages/frontend/design/GUIDELINES.md) and [CONTRIBUTING.md → UI changes](CONTRIBUTING.md#ui-changes).
+A change under `apps/web` follows [GUIDELINES.md](apps/web/design/GUIDELINES.md) and [CONTRIBUTING.md → UI changes](CONTRIBUTING.md#ui-changes).
 
 ## Docs
-docs.prismalens.io holds the user docs; they live outside this repo. A PR that changes what a user does links the website PR or a docs issue. `README.md` is the front page, `packages/cli/README.md` the npm page with one line per command, and other package READMEs hold one line and the website link.
+docs.prismalens.io holds the user docs; they live outside this repo. A PR that changes what a user does links the website PR or a docs issue. `README.md` is the front page, `apps/runtime/README.md` the npm page with one line per command, and other package READMEs hold one line and the website link.
 
 `docs/internals/` explains how PrismaLens is built: the decisions and their reasons, constraints that span packages, and what the code alone doesn't show. It never lists fields or files, narrates control flow or summarises PRs. When a decision changes, rewrite or delete its text; never append a second account. A rule a check can hold becomes the check. Read an area's page before changing it: agents 02, threads 03, projects 04, git 05, agent tools 06, CLI and desktop 07, trust 08, browser 09.

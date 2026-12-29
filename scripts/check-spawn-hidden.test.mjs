@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { spawnedCommands } from "./check-spawn-hidden.mjs";
+import { DIRS, spawnedCommands } from "./check-spawn-hidden.mjs";
 
 const manifest = JSON.parse(
 	readFileSync(
@@ -15,6 +15,17 @@ const manifest = JSON.parse(
 		"utf8",
 	),
 );
+
+test("the check reads the server, each published or shared package, the registry tool and the sim, once each", () => {
+	assert.deepEqual([...DIRS].sort(), [
+		"apps/runtime/src",
+		"packages/agent-adapters/src",
+		"packages/agent-host/src",
+		"packages/wire/src",
+		"scripts/sim",
+		"tools/registry/src",
+	]);
+});
 
 test("every command product code spawns by name is in scripts/system-tools.json, so the minimal-PATH spec launches it", () => {
 	const missing = spawnedCommands().filter((c) => !(c in manifest.tools));

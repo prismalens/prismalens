@@ -9,16 +9,17 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - "packages/desktop/**"
+      - "apps/desktop/**"
       # The desktop smoke reads how this names an adapter inside the packed archive.
-      - "packages/api/src/core/harness/agent-readiness.ts"
+      - "apps/runtime/src/agents/harness/agent-readiness.ts"
       - "scripts/pack-cli.mjs"
       - "scripts/lib/**"
-      - "packages/cli/npm-shrinkwrap.json"
+      - "apps/runtime/npm-shrinkwrap.json"
       - "scripts/artifact-budgets.json"
-      - "packages/@prismalens/agent-adapters/scripts/**"
+      - "packages/agent-adapters/scripts/**"
       # The app installs the packed tarball, so any dependency change can grow it (#1269).
       - "package.json"
+      - "apps/**/package.json"
       - "packages/**/package.json"
       - ".nvmrc"
       - "pnpm-lock.yaml"
@@ -30,16 +31,17 @@ on:
   push:
     branches: [main]
     paths:
-      - "packages/desktop/**"
+      - "apps/desktop/**"
       # The desktop smoke reads how this names an adapter inside the packed archive.
-      - "packages/api/src/core/harness/agent-readiness.ts"
+      - "apps/runtime/src/agents/harness/agent-readiness.ts"
       - "scripts/pack-cli.mjs"
       - "scripts/lib/**"
-      - "packages/cli/npm-shrinkwrap.json"
+      - "apps/runtime/npm-shrinkwrap.json"
       - "scripts/artifact-budgets.json"
-      - "packages/@prismalens/agent-adapters/scripts/**"
+      - "packages/agent-adapters/scripts/**"
       # The app installs the packed tarball, so any dependency change can grow it (#1269).
       - "package.json"
+      - "apps/**/package.json"
       - "packages/**/package.json"
       - ".nvmrc"
       - "pnpm-lock.yaml"
@@ -104,8 +106,21 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             scripts/artifact-budgets.json
-            packages/desktop/scripts/smoke-stock-linux.sh
+            apps/desktop/scripts/smoke-stock-linux.sh
           sparse-checkout-cone-mode: false
+
+      # A draft cut before the six-workspace move is rebuilt from its own tree, whose apps sit in packages/.
+      - name: Find the apps in the checked-out tree
+        run: |
+          if [ -f apps/runtime/package.json ]; then
+            runtime=apps/runtime desktop=apps/desktop
+          elif [ -f packages/cli/package.json ]; then
+            runtime=packages/cli desktop=packages/desktop
+          else
+            echo "::error::neither apps/runtime nor packages/cli is in this tree"
+            exit 1
+          fi
+          { echo "RUNTIME_DIR=$runtime"; echo "DESKTOP_DIR=$desktop"; } >> "$GITHUB_ENV"
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -150,7 +165,7 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
         run: |
-          for f in packages/cli/package.json packages/desktop/package.json; do
+          for f in "$RUNTIME_DIR/package.json" "$DESKTOP_DIR/package.json"; do
             node -e 'const fs = require("fs"); const f = process.argv[1]; const m = JSON.parse(fs.readFileSync(f, "utf8")); m.version = process.env.VERSION; fs.writeFileSync(f, JSON.stringify(m, null, "\t") + "\n")' "$f"
           done
 
@@ -165,7 +180,7 @@ jobs:
       - name: Check the app's size, file count and path lengths
         run: |
           read -r mb files base_mb base_files < <(node -p "const b = require('./.release-tools/scripts/artifact-budgets.json')['desktop-' + process.env.RUNNER_OS]; [b.mb, b.files, b.baseline.mb, b.baseline.files].join(' ')")
-          node packages/desktop/scripts/check-release-paths.mjs --max-mb "$mb" --max-files "$files" --base-mb "$base_mb" --base-files "$base_files" ${{ runner.os == 'Windows' && '--paths' || '' }}
+          node "$DESKTOP_DIR/scripts/check-release-paths.mjs" --max-mb "$mb" --max-files "$files" --base-mb "$base_mb" --base-files "$base_files" ${{ runner.os == 'Windows' && '--paths' || '' }}
 
       - name: Launch it and assert the window rendered (xvfb on Linux)
         run: |
@@ -178,7 +193,7 @@ jobs:
       # The Linux runner's chrome-sandbox is not setuid, as in the desktop smoke (#1411).
       - name: Check guest isolation and sign-ins across two Electron launches
         run: |
-          cd packages/desktop
+          cd "$DESKTOP_DIR"
           if [ "$RUNNER_OS" = "Linux" ]; then
             xvfb-run --auto-servernum node scripts/launch-browser-isolation.mjs --no-sandbox || { cat dist/browser-isolation.txt; exit 1; }
           else
@@ -189,11 +204,11 @@ jobs:
       - name: Type, paste, hand over and stay signed in, in the packed app's browser tab
         run: |
           # A budget-recovery rebuild of an older tag has no such smoke.
-          [ -f packages/desktop/scripts/smoke-browser.mjs ] || { echo "No browser smoke in this revision"; exit 0; }
+          [ -f "$DESKTOP_DIR/scripts/smoke-browser.mjs" ] || { echo "No browser smoke in this revision"; exit 0; }
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run --auto-servernum node packages/desktop/scripts/smoke-browser.mjs
+            xvfb-run --auto-servernum node "$DESKTOP_DIR/scripts/smoke-browser.mjs"
           else
-            node packages/desktop/scripts/smoke-browser.mjs
+            node "$DESKTOP_DIR/scripts/smoke-browser.mjs"
           fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -207,7 +222,7 @@ jobs:
         id: zip
         run: |
           name="PrismaLens-${RUNNER_OS}-${RUNNER_ARCH}-unsigned.zip"
-          node packages/desktop/scripts/build-app.mjs zip --out "$GITHUB_WORKSPACE/$name"
+          node "$DESKTOP_DIR/scripts/build-app.mjs" zip --out "$GITHUB_WORKSPACE/$name"
           echo "name=$name" >> "$GITHUB_OUTPUT"
 
       # The stamp tells the app which artifact packed it (#1239); a zip copy keeps today's launcher plans.
@@ -257,9 +272,9 @@ jobs:
           zip="$GITHUB_WORKSPACE/${{ steps.zip.outputs.name }}"
           png="$GITHUB_WORKSPACE/desktop-installed-${RUNNER_OS}.png"
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run --auto-servernum node packages/desktop/scripts/smoke-installed.mjs "$zip" "$png"
+            xvfb-run --auto-servernum node "$DESKTOP_DIR/scripts/smoke-installed.mjs" "$zip" "$png"
           else
-            node packages/desktop/scripts/smoke-installed.mjs "$zip" "$png"
+            node "$DESKTOP_DIR/scripts/smoke-installed.mjs" "$zip" "$png"
           fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -277,7 +292,7 @@ jobs:
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: |
           set -eu
-          version=$(node -p "require('./packages/desktop/package.json').version")
+          version=$(node -p "require('./$DESKTOP_DIR/package.json').version")
           dir="$RUNNER_TEMP/app-base"
           mkdir -p "$dir"
           cp "$GITHUB_WORKSPACE/${{ steps.zip.outputs.name }}" "$dir/"
@@ -305,7 +320,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $version = (Get-Content packages\desktop\package.json -Raw | ConvertFrom-Json).version
+          $version = (Get-Content "$env:DESKTOP_DIR\package.json" -Raw | ConvertFrom-Json).version
           $dir = "$env:RUNNER_TEMP\app-base"
           New-Item -ItemType Directory $dir -Force | Out-Null
           $zip = Copy-Item "$env:GITHUB_WORKSPACE\${{ steps.zip.outputs.name }}" $dir -PassThru
@@ -350,7 +365,7 @@ jobs:
           RELEASE_TAG: ${{ inputs.release-tag }}
           ELECTRON_BUILDER_UPDATE_SIGN_KEY: ${{ inputs.release-tag != '' && secrets.ELECTRON_BUILDER_UPDATE_SIGN_KEY || '' }}
         run: |
-          version=$(node -p "require('./packages/desktop/package.json').version")
+          version=$(node -p "require('./$DESKTOP_DIR/package.json').version")
           platform=$(node -p 'process.platform')
           expected=$(node scripts/release-artifacts.mjs desktop "$version" "$CHANNEL" "$platform")
           printf '%s\n' "$expected" > "$RUNNER_TEMP/desktop-$platform.txt"
@@ -358,10 +373,10 @@ jobs:
             echo "::error::Set the repository Actions secret ELECTRON_BUILDER_UPDATE_SIGN_KEY to the base64-encoded Ed25519 PKCS#8 private key."
             exit 1
           fi
-          node packages/desktop/scripts/build-app.mjs native --channel "$CHANNEL" --out "$GITHUB_WORKSPACE/native"
+          node "$DESKTOP_DIR/scripts/build-app.mjs" native --channel "$CHANNEL" --out "$GITHUB_WORKSPACE/native"
           echo "file=$(find "$GITHUB_WORKSPACE/native" -type f ! -name '*.yml')" >> "$GITHUB_OUTPUT"
           if grep -q '\.AppImage$' <<< "$expected"; then
-            node packages/desktop/scripts/build-app.mjs appimage --channel "$CHANNEL" --out "$GITHUB_WORKSPACE/native"
+            node "$DESKTOP_DIR/scripts/build-app.mjs" appimage --channel "$CHANNEL" --out "$GITHUB_WORKSPACE/native"
           fi
 
       # Over an existing app the smoke must stop before it touches it (#1239).
@@ -374,7 +389,7 @@ jobs:
           [ ! -e "$app" ] || { echo "::error::$app already exists on the runner"; exit 1; }
           mkdir -p "$app/Contents" && echo keep > "$app/Contents/marker"
           set +e
-          node packages/desktop/scripts/smoke-native.mjs "$INSTALLER" "$RUNNER_TEMP/refused.png" 2> "$RUNNER_TEMP/refused.err"
+          node "$DESKTOP_DIR/scripts/smoke-native.mjs" "$INSTALLER" "$RUNNER_TEMP/refused.png" 2> "$RUNNER_TEMP/refused.err"
           status=$?
           set -e
           cat "$RUNNER_TEMP/refused.err"
@@ -398,9 +413,9 @@ jobs:
         run: |
           png="$GITHUB_WORKSPACE/desktop-native-${RUNNER_OS}.png"
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run --auto-servernum bash .release-tools/packages/desktop/scripts/smoke-stock-linux.sh "$INSTALLER" "$png"
+            xvfb-run --auto-servernum bash .release-tools/apps/desktop/scripts/smoke-stock-linux.sh "$INSTALLER" "$png"
           else
-            node packages/desktop/scripts/smoke-native.mjs "$INSTALLER" "$png"
+            node "$DESKTOP_DIR/scripts/smoke-native.mjs" "$INSTALLER" "$png"
           fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -445,9 +460,9 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-            xvfb-run --auto-servernum node packages/desktop/scripts/smoke-update.mjs
+            xvfb-run --auto-servernum node "$DESKTOP_DIR/scripts/smoke-update.mjs"
           else
-            node packages/desktop/scripts/smoke-update.mjs
+            node "$DESKTOP_DIR/scripts/smoke-update.mjs"
           fi
 
   # Ubuntu's user-namespace restriction for real (#1279): no profile, the installer skips the app and
@@ -469,7 +484,11 @@ jobs:
           path: app
 
       - name: Install, load the printed profile, reinstall and open the app from its menu entry (xvfb)
-        run: xvfb-run --auto-servernum sh packages/desktop/scripts/smoke-apparmor.sh app/PrismaLens-Linux-X64-unsigned.zip "$GITHUB_WORKSPACE/desktop-apparmor.png"
+        run: |
+          # As the build job finds it: an older draft's tree has the app in packages/.
+          DESKTOP_DIR=apps/desktop
+          [ -d "$DESKTOP_DIR" ] || DESKTOP_DIR=packages/desktop
+          xvfb-run --auto-servernum sh "$DESKTOP_DIR/scripts/smoke-apparmor.sh" app/PrismaLens-Linux-X64-unsigned.zip "$GITHUB_WORKSPACE/desktop-apparmor.png"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

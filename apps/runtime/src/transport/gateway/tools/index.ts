@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import {
+	HarnessRegistry,
+	type HarnessTool,
+} from "../../../integrations/harness/index.js";
+import { type ArtifactsData, artifactTools } from "./artifacts.js";
+import { type AsksData, askTools } from "./asks.js";
+import { type AttachmentsData, attachmentTools } from "./attachments.js";
+import { type BrowserData, browserTools } from "./browser.js";
+import { type CitationsData, citationTools } from "./citations.js";
+import { type CronData, cronTools } from "./cron.js";
+import { type ProposalsData, proposeTools } from "./propose.js";
+import { type RunStatusLookup, runTools } from "./run.js";
+import { type ThreadTreeData, threadTreeTools } from "./thread-tree.js";
+import { type ThreadsData, threadTools } from "./threads.js";
+import { type UsageData, usageTools } from "./usage.js";
+import { type WatchesData, watchTools } from "./watches.js";
+
+export type { ArtifactsData } from "./artifacts.js";
+export {
+	ASK_DOCK,
+	type AsksData,
+	ELICITING_AGENTS,
+	TOOL_ASKS,
+} from "./asks.js";
+export type { AttachmentItem, AttachmentsData } from "./attachments.js";
+export {
+	BROWSER_HOST,
+	BROWSER_TOOLS,
+	type BrowserData,
+	type BrowserToolCall,
+} from "./browser.js";
+export type { CitationsData, CitedTurnView } from "./citations.js";
+export { CRON_JOBS, type CronData } from "./cron.js";
+export type { ProposalsData } from "./propose.js";
+export type { RunStatusLookup, RunStatusView } from "./run.js";
+export type { ThreadTreeData } from "./thread-tree.js";
+export {
+	type ThreadAnswers,
+	type ThreadsData,
+	threadToolset,
+} from "./threads.js";
+export { USAGE_READ, type UsageData } from "./usage.js";
+export { THREAD_WATCHES, type WatchesData } from "./watches.js";
+
+/** What the tools read; the api answers from its own database. */
+export interface GatewayToolData {
+	artifacts: ArtifactsData;
+	threads: ThreadsData;
+	citations: CitationsData;
+	runStatus: RunStatusLookup;
+	attachments: AttachmentsData;
+	tree: ThreadTreeData;
+	proposals: ProposalsData;
+	asks: AsksData;
+	watches: WatchesData;
+	cron: CronData;
+	usage: UsageData;
+	browser: BrowserData;
+}
+
+/**
+ * PrismaLens's harness tools, through the registry's checks. Data-access tools come from
+ * the user's own agent setup, never from here (#848 ruling 2026-10-24).
+ */
+export function gatewayTools(data: GatewayToolData): readonly HarnessTool[] {
+	const registry = new HarnessRegistry();
+	for (const tool of [
+		...artifactTools(data.artifacts),
+		...threadTools(data.threads),
+		...citationTools(data.citations),
+		...runTools(data.runStatus),
+		...attachmentTools(data.attachments),
+		...threadTreeTools(data.tree),
+		...proposeTools(data.proposals),
+		...askTools(data.asks),
+		...watchTools(data.watches),
+		...cronTools(data.cron),
+		...usageTools(data.usage),
+		...browserTools(data.browser),
+	])
+		registry.register(tool);
+	return registry.list();
+}

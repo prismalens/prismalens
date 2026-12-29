@@ -208,10 +208,10 @@ function engineScript(script, args, env, live = false) {
 	return new Promise((resolveRun) => {
 		const all = [
 			"--filter",
-			"@prismalens/engine",
+			"prismalens",
 			"exec",
 			"tsx",
-			`scripts/${script}`,
+			`scripts/engine/${script}`,
 			...args,
 		];
 		const options = { cwd: ROOT, env: { ...process.env, ...env } };

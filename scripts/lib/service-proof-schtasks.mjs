@@ -22,7 +22,7 @@ import {
 import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { resolveWindowsPowerShell } from "../../packages/@prismalens/config/src/utils/windows-powershell.ts";
+import { resolveWindowsPowerShell } from "../../apps/runtime/src/host/config/utils/windows-powershell.ts";
 import {
 	nightlyAfter,
 	prepareLauncher,

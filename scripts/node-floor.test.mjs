@@ -12,15 +12,15 @@ import { fileURLToPath } from "node:url";
 import {
 	belowNodeFloor,
 	NODE_FLOOR,
-} from "../packages/@prismalens/config/src/node-floor.mjs";
+} from "../apps/runtime/src/host/config/node-floor.mjs";
 import { launcherManifest } from "./pack-launcher.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p) => readFileSync(join(ROOT, p), "utf8");
 // Published on their own for older Node, so they state their own range.
 const OWN_RANGE = new Set([
-	"packages/@prismalens/agent-adapters/package.json",
-	"packages/@prismalens/agent-host/package.json",
+	"packages/agent-adapters/package.json",
+	"packages/agent-host/package.json",
 ]);
 
 test("belowNodeFloor refuses 24.14.x and below, accepts 24.15.0 and later, with or without a v", () => {
@@ -52,8 +52,8 @@ test("every package.json that declares engines.node (bar those published on thei
 		[
 			"ls-files",
 			"package.json",
+			"apps/*/package.json",
 			"packages/*/package.json",
-			"packages/@prismalens/*/package.json",
 		],
 		{ cwd: ROOT, encoding: "utf8" },
 	)
@@ -64,10 +64,11 @@ test("every package.json that declares engines.node (bar those published on thei
 			.map((f) => [f, JSON.parse(read(f)).engines?.node])
 			.filter(([, node]) => node !== undefined),
 	);
-	assert.ok(
-		Object.keys(declared).length >= 12,
-		"too few packages declare engines",
-	);
+	assert.deepEqual(Object.keys(declared).sort(), [
+		"apps/runtime/package.json",
+		"package.json",
+		"packages/wire/package.json",
+	]);
 	assert.deepEqual(
 		declared,
 		Object.fromEntries(
@@ -93,8 +94,8 @@ test("the launcher manifest, its own check and the docs say the floor", () => {
 	assert.ok(launcher.includes(`Node ${major}.${minor} or later`));
 	for (const file of [
 		"README.md",
-		"packages/cli/README.md",
-		"packages/cli/bin/prismalens.ts",
+		"apps/runtime/README.md",
+		"apps/runtime/bin/prismalens.ts",
 	])
 		assert.match(
 			read(file),
@@ -104,7 +105,7 @@ test("the launcher manifest, its own check and the docs say the floor", () => {
 });
 
 test("the runtime doctor's patched floor and .nvmrc are not below the floor", () => {
-	const doctor = read("packages/@prismalens/config/src/utils/node-version.ts");
+	const doctor = read("apps/runtime/src/host/config/utils/node-version.ts");
 	const patched = /24:\s*"(\d+\.\d+\.\d+)"/.exec(doctor)?.[1];
 	assert.ok(patched, "no patched floor for Node 24");
 	assert.equal(belowNodeFloor(patched), false);

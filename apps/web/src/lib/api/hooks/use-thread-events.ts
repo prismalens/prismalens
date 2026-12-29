@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+"use client";
+
+/**
+ * Replay a thread's durable canonical event record.
+ *
+ * `GET /threads/:id/events` is seq-cursor paginated (default 100, max 200
+ * per page) and never collapses to a single call for a longer thread, so
+ * this loops `nextCursor` to completion before resolving. The record only grows:
+ * nothing refetches it whole after the first read; `catchUp` reads past the last
+ * seen `seq` and appends (#874).
+ */
+import type { CanonicalEvent } from "@prismalens/wire";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect } from "react";
+import { useWindowEventsFor } from "@/lib/thread-window/window-events-context";
+import { eventsKey, fetchEventsAfter } from "../events-history";
+
+const eventKey = (e: CanonicalEvent) => `${e.branchId}:${e.seq}`;
+
+/** `have` with the events of `more` it lacks, in `seq` order; `have` itself when none are new. */
+export function appendEvents(
+	have: CanonicalEvent[],
+	more: readonly CanonicalEvent[],
+): CanonicalEvent[] {
+	const seen = new Set(have.map(eventKey));
+	const fresh = more.filter((e) => !seen.has(eventKey(e)));
+	if (fresh.length === 0) return have;
+	return [...have, ...fresh].sort((a, b) => a.seq - b.seq);
+}
+
+/**
+ * The run's event history, read whole once. `catchUp` appends what was
+ * recorded since; `pollMs` repeats it while the live stream cannot deliver.
+ * On a windowed thread page it answers with the window's events and reads nothing.
+ */
+export function useThreadEventsHistory(
+	threadId: string,
+	options?: { enabled?: boolean; pollMs?: number | false },
+) {
+	const queryClient = useQueryClient();
+	const windowed = useWindowEventsFor(threadId);
+	const enabled = (options?.enabled ?? true) && !!threadId && windowed === null;
+	const query = useQuery({
+		queryKey: eventsKey(threadId),
+		queryFn: () => fetchEventsAfter(threadId, undefined),
+		enabled,
+		staleTime: Number.POSITIVE_INFINITY,
+	});
+
+	const catchUp = useCallback(async () => {
+		const key = eventsKey(threadId);
+		const have = queryClient.getQueryData<CanonicalEvent[]>(key);
+		if (!have) return;
+		// Seq groups span branches, so the last seq is read again; appendEvents drops what is held.
+		const last = have[have.length - 1]?.seq;
+		const more = await fetchEventsAfter(
+			threadId,
+			last === undefined || last < 1 ? undefined : last - 1,
+		);
+		queryClient.setQueryData<CanonicalEvent[]>(key, (prev) =>
+			prev ? appendEvents(prev, more) : prev,
+		);
+	}, [threadId, queryClient]);
+
+	const pollMs = enabled ? (options?.pollMs ?? false) : false;
+	useEffect(() => {
+		if (!pollMs) return;
+		const id = window.setInterval(() => {
+			catchUp().catch(() => {});
+		}, pollMs);
+		return () => window.clearInterval(id);
+	}, [pollMs, catchUp]);
+
+	return {
+		data: windowed ?? query.data,
+		catchUp,
+		isLoading: query.isLoading,
+		isError: query.isError,
+	};
+}

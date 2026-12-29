@@ -24,23 +24,23 @@ after(() => {
 
 /**
  * The desktop checker walks `../release` beside its own file, so it runs from a copy in a
- * scratch tree: `packages/desktop/scripts/` and `scripts/lib/budget-verdict.mjs` as in the repo.
+ * scratch tree: `apps/desktop/scripts/` and `scripts/lib/budget-verdict.mjs` as in the repo.
  */
 function checker({ files, size = 1 }) {
 	const root = mkdtempSync(join(tmpdir(), "check-release-paths-"));
 	made.push(root);
-	const scripts = join(root, "packages", "desktop", "scripts");
+	const scripts = join(root, "apps", "desktop", "scripts");
 	mkdirSync(scripts, { recursive: true });
 	mkdirSync(join(root, "scripts", "lib"), { recursive: true });
 	copyFileSync(
-		here("../packages/desktop/scripts/check-release-paths.mjs"),
+		here("../apps/desktop/scripts/check-release-paths.mjs"),
 		join(scripts, "check-release-paths.mjs"),
 	);
 	copyFileSync(
 		here("./lib/budget-verdict.mjs"),
 		join(root, "scripts", "lib", "budget-verdict.mjs"),
 	);
-	const app = join(root, "packages", "desktop", "release", "app");
+	const app = join(root, "apps", "desktop", "release", "app");
 	mkdirSync(app, { recursive: true });
 	for (let i = 0; i < files; i++) writeFileSync(join(app, `f${i}.txt`), "");
 	// Every byte of the unpacked size sits in one file.

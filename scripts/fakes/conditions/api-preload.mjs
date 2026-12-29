@@ -22,7 +22,9 @@ import { stateDir } from "./lib.mjs";
 // run's children see NODE_OPTIONS too and must stay real.
 const server =
 	process.argv.slice(2).includes("up") ||
-	/[\\/]dist[\\/]src[\\/]main(\.js)?$/.test(process.argv[1] ?? "");
+	/[\\/]dist[\\/]src[\\/]bootstrap[\\/]main(\.js)?$/.test(
+		process.argv[1] ?? "",
+	);
 const on = new Set(
 	server
 		? (process.env.PRISMALENS_CONDITIONS ?? "").split(",").filter(Boolean)

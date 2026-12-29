@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 // A writer that joins a path onto the home itself can write before `home.json` exists; every
-// path inside the home comes from `homeTree` (`@prismalens/config`), which opens it first.
+// path inside the home comes from `homeTree` (`apps/runtime/src/host/config`), which opens it first.
 //   node scripts/check-home-joins.mjs
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -13,8 +13,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** The config package defines the layout; the logger's default mirrors its `logs` default. */
 const OWNERS = [
-	/^packages\/@prismalens\/config\/src\//,
-	/^packages\/@prismalens\/logger\/src\/core\/logger\.ts$/,
+	/^apps\/runtime\/src\/host\/config\//,
+	/^apps\/runtime\/src\/host\/logger\/core\/logger\.ts$/,
 ];
 const HOME = String.raw`(?:\w+\.)?(?:getAppDataDir|ensureAppDataDir)\(\s*\)|homePaths\(\s*\)\.home`;
 /** `join(H, …)`, `path.resolve(H, …)`: a sub-path built on the home, on one line or across several. */
@@ -37,7 +37,15 @@ export function rawHomeJoins(source) {
 function main() {
 	const files = execFileSync(
 		"git",
-		["ls-files", "--", "packages", "scripts", ":!*.test.*", ":!*.spec.*"],
+		[
+			"ls-files",
+			"--",
+			"apps",
+			"packages",
+			"scripts",
+			":!*.test.*",
+			":!*.spec.*",
+		],
 		{ cwd: ROOT, encoding: "utf8" },
 	)
 		.split("\n")
@@ -51,7 +59,7 @@ function main() {
 		console.error(`${b}: joins a path onto the home; use homeTree`);
 	if (bad.length) {
 		console.error(
-			`\n${bad.length} raw home join(s). Add the path to homeTree in packages/@prismalens/config/src/utils/home-tree.ts, which opens the home first.`,
+			`\n${bad.length} raw home join(s). Add the path to homeTree in apps/runtime/src/host/config/utils/home-tree.ts, which opens the home first.`,
 		);
 		process.exitCode = 1;
 	} else console.log("home-joins: every path in the home comes from homeTree");

@@ -11,7 +11,7 @@
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { isNightlyVersion } from "../packages/@prismalens/config/src/utils/version-order.ts";
+import { isNightlyVersion } from "../apps/runtime/src/host/config/utils/version-order.ts";
 
 export const REHEARSAL_TAG = /^rehearsal-[0-9A-Za-z][0-9A-Za-z.-]*$/;
 const FAULTS = ["none", "missing-row", "digest-mismatch"];
