@@ -130,8 +130,9 @@ export async function stageRestore(
 	} catch (error) {
 		// A failed call leaves no restore due: the caller goes on with the database as it is.
 		await rm(stagedRestore(databaseFile), { force: true });
-		await fsyncFolderOf(databaseFile);
 		await rm(tmp, { recursive: true, force: true });
+		// The first failure is the one to report.
+		await fsyncFolderOf(databaseFile).catch(() => {});
 		throw error;
 	}
 }
