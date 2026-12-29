@@ -188,27 +188,17 @@ export const LiveTranscript = memo(function LiveTranscript({
 		return () => setItemJumper(null);
 	}, [goTo]);
 	useReadAdvance(id, range.last, readKnown && win?.source === "server");
-	// The painter loads the first time find opens, off the first paint; it then also clears
-	// the hits when find closes (#1130).
-	const findPainted = useRef(false);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: repaint when rows on screen or the window change.
+	// Each redraw can put other rows on screen, so the hits are painted after every one while find
+	// is open, and cleared once it closes. The painter loads as find first opens (#1130).
+	const painted = useRef(false);
 	useEffect(() => {
-		if (!find.open && !findPainted.current) return;
-		findPainted.current = true;
+		if (!find.open && !painted.current) return;
+		painted.current = find.open;
 		const root = box.current;
 		void import("./find/find-highlight").then((m) =>
 			m.paintHighlights(root, find),
 		);
-	}, [
-		find.open,
-		find.query,
-		find.caseSensitive,
-		find.hits,
-		find.current,
-		range,
-		win?.version,
-		openSteps,
-	]);
+	});
 	const transcriptWindow: TranscriptWindow | undefined = useMemo(
 		() =>
 			win
