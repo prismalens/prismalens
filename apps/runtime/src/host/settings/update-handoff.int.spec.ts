@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { commitUpdate, readOutcome, readTrial, takeSnapshot } from "../../cli/upgrade-trial.js";
+import { commitUpdate, pendingUpdate, readOutcome, readTrial, takeSnapshot } from "../../cli/upgrade-trial.js";
 import { openHome, readHomeMarker, serviceUnitPath, WORKSPACE_LOCK_FILE } from "../config/index.js";
 import { completePendingRestore } from "../../store/migrator/index.js";
 import { tmpdir } from "node:os";
@@ -122,7 +122,7 @@ describe("runHandoff", () => {
 		expect(launched).toEqual([]);
 		expect(ran).toEqual([]);
 		expect(readFileSync(join(cfg.binDir, "pl"), "utf8")).toBe(wrapper);
-		expect(readHandoffResult(cfg.workspaceDir)).toEqual(result);
+		expect(readHandoffResult(cfg.workspaceDir)).toEqual({ ...result, startedAt: cfg.startedAt });
 	});
 
 	it("a machine that sleeps while the old version stops doesn't use up its minute", async () => {
@@ -269,6 +269,20 @@ describe("runHandoff", () => {
 			},
 		);
 		expect(result.reason).toContain(`within 5s: ${PORT_TAKEN} (full log: ${log})`);
+	});
+
+	it.each([
+		["answers late", "0.6.0", { result: "done" }],
+		["never answers", null, { result: "failed", reason: "0.6.0 didn't answer on http://127.0.0.1:3999/api/instance within 5s; an update to 0.7.0 has taken over since" }],
+	])("leaves a later Install and restart unjudged and running when its own version %s", async (_how, version, expected) => {
+		const update = join(cfg.workspaceDir, "state", "update");
+		writeFileSync(join(update, "handoff.json"), JSON.stringify({ ...cfg, from: "0.6.0", to: "0.7.0", startedAt: 2_000 }));
+		writeFileSync(join(update, "result.json"), "{}\n");
+		const { d, launched, ran } = deps(() => version);
+		expect(await runHandoff({ ...cfg, mode: "systemd" }, d)).toMatchObject(expected);
+		expect([launched, ran]).toEqual([[], []]);
+		expect(readHandoffResult(cfg.workspaceDir)).toBeNull();
+		expect(pendingUpdate(cfg.workspaceDir, "0.7.0")).toEqual({ from: "0.6.0", to: "0.7.0", startedAt: "2000" });
 	});
 
 	it("leaves a later update alone when its own version never answers", async () => {

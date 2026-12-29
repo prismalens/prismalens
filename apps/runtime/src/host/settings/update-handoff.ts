@@ -95,6 +95,8 @@ export interface HandoffResult {
 	result: "done" | "failed";
 	reason?: string;
 	at: string;
+	/** On disk: the `startedAt` of the install it judges. Older versions don't write it. */
+	startedAt?: number;
 }
 
 export interface HandoffDeps {
@@ -163,11 +165,17 @@ export async function stageBackup(
 	return newest.name;
 }
 
-function writeResult(workspaceDir: string, result: HandoffResult): void {
+/** Leaves the file to a later install once that one has replaced this handoff's config. */
+function writeResult(cfg: HandoffConfig, result: HandoffResult): void {
 	try {
+		const file = join(cfg.workspaceDir, UPDATE_PATHS.handoff);
+		const latest = existsSync(file)
+			? (JSON.parse(readFileSync(file, "utf8")) as HandoffConfig)
+			: cfg;
+		if (latest.startedAt !== cfg.startedAt) return;
 		writeFileSync(
-			join(workspaceDir, RESULT_FILE),
-			`${JSON.stringify(result)}\n`,
+			join(cfg.workspaceDir, RESULT_FILE),
+			`${JSON.stringify({ ...result, startedAt: cfg.startedAt })}\n`,
 		);
 	} catch {
 		// The next About read simply shows no outcome.
@@ -359,7 +367,7 @@ export async function runHandoff(
 			reason: `${cfg.from} kept running, so ${cfg.to} wasn't started`,
 			at: at(),
 		};
-		writeResult(cfg.workspaceDir, kept);
+		writeResult(cfg, kept);
 		return kept;
 	}
 	try {
@@ -398,7 +406,7 @@ export async function runHandoff(
 				result: "done",
 				at: at(),
 			};
-			writeResult(cfg.workspaceDir, done);
+			writeResult(cfg, done);
 			return done;
 		}
 		if (child?.exited()) {
@@ -424,7 +432,7 @@ export async function runHandoff(
 			reason: [reason, ...notes].filter(Boolean).join("; "),
 			at: at(),
 		};
-		writeResult(cfg.workspaceDir, failed);
+		writeResult(cfg, failed);
 		return failed;
 	};
 	/** The new version stays: says so with the reason, here and to `pl service status`. */
@@ -450,7 +458,7 @@ export async function runHandoff(
 			),
 			at: at(),
 		};
-		writeResult(cfg.workspaceDir, kept);
+		writeResult(cfg, kept);
 		return kept;
 	};
 	const leftInPlace = `the database and ${cfg.to} were left in place`;

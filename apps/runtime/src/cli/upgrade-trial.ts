@@ -152,10 +152,18 @@ function readHandoff(workspace: string): PendingUpdate | null {
 	const cfg = readJson<{ from: string; to: string; startedAt: number }>(
 		join(workspace, UPDATE_PATHS.handoff),
 	);
-	const judged = readJson<{ to?: string }>(
+	if (!cfg || !Number.isFinite(cfg.startedAt)) return null;
+	const judged = readJson<{ to?: string; startedAt?: number }>(
 		join(workspace, UPDATE_PATHS.result),
 	);
-	if (!cfg || judged?.to) return null;
+	// The result may be an earlier update's, written late. An older version's names no update.
+	if (
+		judged?.to &&
+		(judged.startedAt === undefined
+			? judged.to === cfg.to
+			: judged.startedAt === cfg.startedAt)
+	)
+		return null;
 	const startedAt = String(cfg.startedAt);
 	return updateCommitted(workspace, startedAt)
 		? null
@@ -189,6 +197,9 @@ export function laterUpdate(
 ): string | null {
 	const now = readTrial(workspace);
 	if (now && now.startedAt > since) return now.to;
+	const handoff = readHandoff(workspace);
+	if (handoff && new Date(Number(handoff.startedAt)).toISOString() > since)
+		return handoff.to;
 	const last = readOutcome(workspace);
 	if (now || !last || last.startedAt === startedAt || last.at <= since)
 		return null;
@@ -572,12 +583,24 @@ export async function settleTrial(deps: TrialDeps): Promise<Outcome> {
 		return outcome;
 	};
 	if (!(await deps.stop())) return unstopped();
-	let restored: boolean;
+	let restored = true;
+	const stopped = (why: string): Outcome => ({
+		...pick(trial),
+		result: "restored-only",
+		restored,
+		reason: `${verdict.reason}; ${why}, so the service is stopped`,
+		at: at(),
+	});
 	try {
 		restored = underLock(workspace, () => {
 			// No trial left: the version it came from has gone on, and its database is the newest.
 			if (readTrial(workspace)?.startedAt !== trial.startedAt) return false;
 			restoreSnapshot(workspace);
+			// Under the same lock, and before any start: another `pl up` repeats a restore it finds marked.
+			finish(
+				workspace,
+				stopped(`switching back to ${trial.from} was cut short`),
+			);
 			return true;
 		});
 	} catch (error) {
@@ -585,28 +608,21 @@ export async function settleTrial(deps: TrialDeps): Promise<Outcome> {
 		throw error;
 	}
 	// It took the home while the trial was being stopped, so that stop was for its version.
-	const later = successor();
+	const later = restored ? null : successor();
 	if (later !== null) {
 		await deps.start(later);
 		return superseded();
 	}
-	if (committed()) {
+	if (!restored && committed()) {
 		// It may be a later version than the trial was for.
 		const to = readOutcome(workspace)?.to ?? trial.to;
 		if (!(await deps.start(to))) return kept();
 		return { from: trial.from, to, result: "committed", at: at() };
 	}
 	const blocked = deps.switchBack();
-	const stopped: Outcome = {
-		...pick(trial),
-		result: "restored-only",
-		restored,
-		reason: `${verdict.reason}; ${blocked ?? `${trial.from} didn't start again`}, so the service is stopped`,
-		at: at(),
-	};
-	// Before the start: the previous version's `pl up` repeats any restore it still finds marked.
-	finish(workspace, stopped);
-	if (blocked !== null || !(await deps.start(trial.from))) return stopped;
+	const down = stopped(blocked ?? `${trial.from} didn't start again`);
+	writeOutcome(workspace, down);
+	if (blocked !== null || !(await deps.start(trial.from))) return down;
 	const outcome: Outcome = {
 		...pick(trial),
 		result: "rolled-back",

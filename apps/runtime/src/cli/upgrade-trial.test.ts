@@ -172,6 +172,34 @@ describe("settleTrial", () => {
 		expect(readOutcome(ws)).toMatchObject({ result: "rolled-back", restored: true, reason: "crashed" });
 	});
 
+	it("has nothing left to restore once another process can take the home, and says so if it is cut short there", async () => {
+		takeSnapshot(ws, trial);
+		migrate();
+		const seen: unknown[] = [];
+		await settleTrial({
+			workspace: ws,
+			trial,
+			check: async () => ({ ok: false, reason: "crashed" }),
+			stop: () => true,
+			switchBack: () => {
+				seen.push(completePendingRestore(ws), existsSync(join(ws, SNAPSHOT_DIR)), readOutcome(ws));
+				return null;
+			},
+			start: () => true,
+		});
+		expect(seen).toEqual([
+			false,
+			false,
+			expect.objectContaining({
+				result: "restored-only",
+				restored: true,
+				reason: "crashed; switching back to 0.5.1 was cut short, so the service is stopped",
+			}),
+		]);
+		expect(read("prismalens.db")).toBe("old-db");
+		expect(readOutcome(ws)).toMatchObject({ result: "rolled-back", restored: true, reason: "crashed" });
+	});
+
 	it.each([
 		["before it finished the staged restore", false],
 		["after it finished the staged restore and migrated", true],
@@ -435,6 +463,16 @@ describe("pendingUpdate", () => {
 		commitUpdate(ws, "0.6.1");
 		expect(pendingUpdate(ws, "0.6.1")).toBeNull();
 		expect(readOutcome(ws)).toMatchObject({ from: "0.6.0", to: "0.6.1", result: "committed", startedAt: "7" });
+	});
+
+	it.each([
+		["to another version, from a version that names no install", { to: "0.6.0" }],
+		["to this version", { to: "0.6.1", startedAt: 3 }],
+	])("is still there when the result is of an earlier install %s", (_what, result) => {
+		handoff(JSON.stringify({ from: "0.5.9", result: "done", at: "t", ...result }));
+		expect(pendingUpdate(ws, "0.6.1")).toEqual({ from: "0.6.0", to: "0.6.1", startedAt: "7" });
+		handoff(JSON.stringify({ from: "0.6.0", to: "0.6.1", result: "done", at: "t", startedAt: 7 }));
+		expect(pendingUpdate(ws, "0.6.1")).toBeNull();
 	});
 
 	it("is nothing once the handoff recorded a result, and a start then writes no outcome", () => {
