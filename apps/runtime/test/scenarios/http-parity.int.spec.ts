@@ -626,8 +626,9 @@ const soon = (ended: Promise<unknown>) =>
 async function follow(as: Device) {
 	const left = new AbortController();
 	const res = await send("/api/live/changes", { as, signal: left.signal });
+	expect([res.status, res.headers.get("content-type")]).toEqual([200, "text/event-stream"]);
 	const reader = (res.body as ReadableStream<Uint8Array>).getReader();
-	await reader.read();
+	expect((await reader.read()).done).toBe(false);
 	const ended = (async () => {
 		try {
 			while (!(await reader.read()).done);
@@ -660,7 +661,7 @@ describe("removing a browser that has streams open", () => {
 
 		expect(await answer(removed)).toEqual({ status: 200, body: { revoked: true } });
 		expect(await Promise.all([soon(theirs.ended), soon(terminal.ended)])).toEqual(["ended", "ended"]);
-		expect(await Promise.race([mine.ended.then(() => "ended"), Promise.resolve("open")])).toBe("open");
+		expect(await soon(mine.ended)).toBe("open");
 		mine.leave();
 	});
 

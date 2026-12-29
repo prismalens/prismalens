@@ -313,8 +313,10 @@ describe("TerminalSocketServer", () => {
 				return factory;
 			},
 		});
-		await open(await ticketFor());
-		await vi.waitFor(() => expect(ptys[0]?.killed).toBe(true));
+		const { ws } = await open(await ticketFor());
+		ws.send(JSON.stringify({ t: "in", d: "echo removed" }), () => {});
+		await vi.waitFor(() => expect(ws.readyState).toBe(WebSocket.CLOSED));
+		expect(ptys[0].killed).toBe(true);
 		expect(ptys[0].written).toEqual([]);
 	});
 
