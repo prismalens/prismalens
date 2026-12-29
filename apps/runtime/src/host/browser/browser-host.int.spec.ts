@@ -16,6 +16,7 @@ import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import * as browserEngine from "./browser-engine.js";
 import { jpegSize } from "./browser-frame.js";
 import { BrowserHostService } from "./browser-host.service.js";
+import { startService, stopService } from "../../../test/support/running.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -62,10 +63,11 @@ beforeAll(async () => {
 		setting: { findUnique: async () => null },
 	} as unknown as PrismaService;
 	service = new BrowserHostService(prisma, profileDir);
+	await startService(service);
 }, 150_000);
 
 afterAll(async () => {
-	await service?.onModuleDestroy();
+	if (service) await stopService(service);
 	if (profileDir) rmSync(profileDir, { recursive: true, force: true, maxRetries: 5 });
 	if (site) await new Promise((r) => site.close(r));
 }, 30_000);
@@ -90,9 +92,10 @@ describe("BrowserHostService.watch", () => {
 		});
 		const dir = mkdtempSync(join(tmpdir(), "pl-browser-watch-"));
 		const host = new BrowserHostService({ setting: { findUnique: async () => null } } as unknown as PrismaService, dir);
+		void startService(host);
 		ctx.onTestFinished(async () => {
 			launchSpy.mockRestore();
-			await host.onModuleDestroy();
+			await stopService(host);
 			rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 		}, 30_000);
 		return host;

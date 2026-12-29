@@ -24,6 +24,7 @@ import {
 	spawnGit,
 } from "../../agents/harness/git-spawn.js";
 import * as clock from "../../host/clock.js";
+import { once } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import {
 	integrationKindFor,
@@ -110,9 +111,7 @@ export class IntegrationsService {
 		private readonly telemetry: TelemetryService,
 	) {}
 
-	onModuleInit(): void {
-		this.initAuthManager();
-	}
+	readonly lifetime = once(() => this.initAuthManager());
 
 	private initAuthManager(): void {
 		if (this.authManagerInitialized) return;

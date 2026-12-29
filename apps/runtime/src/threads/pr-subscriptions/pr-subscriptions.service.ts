@@ -37,7 +37,7 @@ import {
 } from "../../automation/wakes/session-lifecycle.service.js";
 import type { WakesService } from "../../automation/wakes/wakes.service.js";
 import * as clock from "../../host/clock.js";
-import { every, inOrder, once, ServiceScope } from "../../host/lifetime.js";
+import { every, inOrder, once } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import type { Prisma, PrSubscription } from "../../store/index.js";
@@ -206,7 +206,6 @@ const parseJson = (raw: string | null): unknown => {
  */
 export class PrSubscriptionsService {
 	private readonly logger = new Logger({ context: "PrSubscriptions" });
-	private readonly scope = new ServiceScope();
 	/** Origins refusing for a while, until epoch ms (D2). */
 	private readonly cooling = new Map<string, number>();
 	now: () => Date = () => clock.date();
@@ -234,15 +233,6 @@ export class PrSubscriptionsService {
 			(e) => this.logger.warn(`A PR subscription pass failed: ${String(e)}`),
 		),
 	);
-
-	onModuleInit(): void {
-		void this.scope.start(this.lifetime);
-	}
-
-	/** The database closes after this, so a pass in flight ends first. */
-	onModuleDestroy(): Promise<void> {
-		return this.scope.stop();
-	}
 
 	// ---- The tick ------------------------------------------------------------
 

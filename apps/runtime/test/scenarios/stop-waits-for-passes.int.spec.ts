@@ -129,10 +129,9 @@ describe("Stopping PrismaLens waits for its server loops", () => {
 			const closed = new Promise<void>((r) => {
 				closing = r;
 			});
-			const close = prisma.onApplicationShutdown.bind(prisma);
-			vi.spyOn(prisma, "onApplicationShutdown").mockImplementation(() => {
-				// The workspace lock's shutdown closes it too; the first close is the one that counts.
-				if (!order.includes("database closing")) order.push("database closing");
+			const close = prisma.disconnect.bind(prisma);
+			vi.spyOn(prisma, "disconnect").mockImplementation(() => {
+				order.push("database closing");
 				closing();
 				return close();
 			});

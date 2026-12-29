@@ -43,7 +43,7 @@ import {
 	type InstallChannel,
 	installChannel,
 } from "../config/index.js";
-import { every, inOrder, once, ServiceScope } from "../lifetime.js";
+import { atStop, every, inOrder, once } from "../lifetime.js";
 import { Logger } from "../logger/index.js";
 
 const SETTING_KEY = "TELEMETRY";
@@ -313,8 +313,6 @@ export class TelemetryService {
 		payload: Record<string, unknown>;
 	}> = [];
 
-	private readonly scope = new ServiceScope();
-
 	/**
 	 * Every read-modify-write of the row, and every send decision, runs here in
 	 * call order, so a marker write never restores a stale `choice` and nothing
@@ -330,7 +328,9 @@ export class TelemetryService {
 		private readonly version: string = resolveServiceVersion(),
 	) {}
 
+	/** A stop also waits for a queued send, which gives up after SEND_TIMEOUT_MS. */
 	readonly lifetime = inOrder(
+		atStop(() => this.queue),
 		once(() =>
 			this.ensureRow().catch((e: unknown) =>
 				this.logger.debug(`telemetry row skipped: ${String(e)}`),
@@ -343,16 +343,6 @@ export class TelemetryService {
 			(e) => this.logger.debug(`telemetry skipped: ${String(e)}`),
 		),
 	);
-
-	onApplicationBootstrap(): Promise<void> {
-		return this.scope.start(this.lifetime);
-	}
-
-	/** The database closes after this. A queued send gives up after SEND_TIMEOUT_MS. */
-	async onModuleDestroy(): Promise<void> {
-		await this.scope.stop();
-		await this.queue;
-	}
 
 	/** A fresh install gets a row with no answer yet; an existing row is left as it is. */
 	private ensureRow(): Promise<void> {

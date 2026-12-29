@@ -19,6 +19,7 @@ import { lutimes } from "node:fs/promises";
 import { join } from "node:path";
 import * as clock from "../../host/clock.js";
 import { homeTree } from "../../host/config/index.js";
+import { once } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import { API_GLOBAL_PREFIX } from "../../shared/constants/routes.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
@@ -58,9 +59,7 @@ export class ImagesService {
 
 	constructor(private readonly prisma: PrismaService) {}
 
-	async onModuleInit(): Promise<void> {
-		await this.load();
-	}
+	readonly lifetime = once(() => this.load());
 
 	/** Reads the signing key (made once per workspace) and the setting. */
 	async load(): Promise<void> {

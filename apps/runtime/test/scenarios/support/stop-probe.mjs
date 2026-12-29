@@ -57,9 +57,9 @@ if (probes.includes("stop-in-start")) {
 			import.meta.url,
 		).href
 	);
-	const start = InboxService.prototype.onModuleInit;
-	InboxService.prototype.onModuleInit = async function () {
-		await start.call(this);
+	const { listen } = InboxService.prototype;
+	InboxService.prototype.listen = async function () {
+		listen.call(this);
 		process.send("starting");
 		await new Promise((done) =>
 			process.once("message", () => setImmediate(done)),

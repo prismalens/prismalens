@@ -107,6 +107,8 @@ describe("Cron job fire scenario (#1024 surface F)", () => {
 			data: { threadId: thread.id, name: "hourly", schedule: "0 * * * *", prompt: "Same beat", recurring: true, nextAt: new Date() },
 		});
 		const cron = pl.resolve<CronService>(CronService)!;
+		// The app ticks on its own too, and a tick under way would swallow the one below.
+		await cron.idle();
 		const inner = cron as unknown as Record<"pass", (now: Date) => Promise<void>>;
 		const pass = inner.pass.bind(cron);
 		let release = () => {};

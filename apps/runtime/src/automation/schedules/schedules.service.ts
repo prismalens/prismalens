@@ -27,7 +27,7 @@ import {
 } from "../../agents/harness/harness.service.js";
 import type { RuntimeLifecycleService } from "../../bootstrap/lifecycle/runtime-lifecycle.service.js";
 import * as clock from "../../host/clock.js";
-import { every, inOrder, once, ServiceScope } from "../../host/lifetime.js";
+import { atStop, every, inOrder, once } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import { shownFullName } from "../../projects/repositories/serialize-repository.js";
 import type { Prisma } from "../../store/index.js";
@@ -142,7 +142,6 @@ const UNREAD_WINDOW = 30;
 
 export class SchedulesService {
 	private readonly logger = new Logger(SchedulesService.name);
-	private readonly scope = new ServiceScope();
 	/** One evaluation at a time; the interval, writes and Run now all queue here (adversary OBJ-006). */
 	private chain: Promise<unknown> = Promise.resolve();
 
@@ -155,7 +154,9 @@ export class SchedulesService {
 		private readonly cron?: Pick<CronService, "idle">,
 	) {}
 
+	/** A stop also waits for what is queued: evaluations, writes, Run now. */
 	readonly lifetime = inOrder(
+		atStop(() => this.chain),
 		once(() => void this.kick()),
 		every(
 			LOOP_MS,
@@ -163,16 +164,6 @@ export class SchedulesService {
 			(e) => this.logger.error("Schedule evaluation failed", e as Error),
 		),
 	);
-
-	onApplicationBootstrap(): void {
-		void this.scope.start(this.lifetime);
-	}
-
-	/** The database closes after this, so what is queued ends first: evaluations, writes, Run now. */
-	async onModuleDestroy(): Promise<void> {
-		await this.scope.stop();
-		await this.chain;
-	}
 
 	/** Queue one evaluation; resolves when it ran. */
 	kick(now?: Date): Promise<void> {

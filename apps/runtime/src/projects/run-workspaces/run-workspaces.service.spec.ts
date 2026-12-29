@@ -12,6 +12,7 @@ import {
 	RunWorkspaceNotFoundError,
 	RunWorkspacesService,
 } from "./run-workspaces.service.js";
+import { startService } from "../../../test/support/running.js";
 
 // Mock ../../core/harness/run-worktree.js so no git runs
 vi.mock("../../agents/harness/run-worktree.js", () => {
@@ -125,7 +126,7 @@ describe("RunWorkspacesService", () => {
 		mockPrisma.setting.findMany.mockResolvedValueOnce([
 			{ key: "runWorkspace.service.svc-1", value: JSON.stringify(own) },
 		]);
-		await service.onModuleInit();
+		await startService(service);
 		await service.ready();
 
 		const source = __getSourceCallback();
@@ -138,7 +139,7 @@ describe("RunWorkspacesService", () => {
 		const { __getSourceCallback } = await import(
 			"../../agents/harness/run-worktree.js" as any
 		);
-		await service.onModuleInit();
+		await startService(service);
 		const source = __getSourceCallback();
 		expect(source).toBeDefined();
 

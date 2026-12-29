@@ -18,6 +18,7 @@ import { Logger } from "../logger/index.js";
 import { AboutService } from "./about.service.js";
 import { UpdateRefused, UpdateService } from "./update.service.js";
 import { startHandoff } from "./update-handoff.js";
+import { startService, stopService } from "../../../test/support/running.js";
 
 const NEXT = "99.0.0";
 const CURRENT = resolveServiceVersion();
@@ -903,14 +904,14 @@ describe("one prefs snapshot per decision", () => {
 });
 
 describe("UpdateService edges", () => {
-	it("runs the auto-install check on a timer and stops it on shutdown", () => {
+	it("runs the auto-install check on a timer and stops it on shutdown", async () => {
 		vi.useFakeTimers();
 		const { s } = service({});
 		const tick = vi.spyOn(s, "autoInstallTick").mockResolvedValue(false);
-		s.onModuleInit();
+		void startService(s);
 		vi.advanceTimersByTime(61_000);
 		expect(tick).toHaveBeenCalledOnce();
-		s.onModuleDestroy();
+		await stopService(s);
 		vi.advanceTimersByTime(120_000);
 		expect(tick).toHaveBeenCalledOnce();
 	});

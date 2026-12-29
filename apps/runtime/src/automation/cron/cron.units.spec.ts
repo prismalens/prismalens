@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cronTools } from "../../transport/gateway/tools/cron.js";
 import { PrSubscriptionsService } from "../../threads/pr-subscriptions/pr-subscriptions.service.js";
 import { CronService, cronScheduleError, cronView } from "./cron.service.js";
+import { startService, stopService } from "../../../test/support/running.js";
 
 afterEach(() => vi.useRealTimers());
 
@@ -104,15 +105,15 @@ describe("cron seams (#1024 surface F)", () => {
 		);
 		const cronTick = vi.spyOn(cron, "tick").mockResolvedValue(undefined);
 		const subsTick = vi.spyOn(subs, "tick").mockResolvedValue(undefined);
-		cron.onModuleInit();
-		subs.onModuleInit();
+		await startService(cron);
+		await startService(subs);
 		await vi.advanceTimersByTimeAsync(1_000);
 		expect(cronTick).toHaveBeenCalledTimes(1);
 		await vi.advanceTimersByTimeAsync(119_000);
 		expect(cronTick).toHaveBeenCalledTimes(5);
 		expect(subsTick).toHaveBeenCalledTimes(1);
-		cron.onModuleDestroy();
-		subs.onModuleDestroy();
+		await stopService(cron);
+		await stopService(subs);
 		await vi.advanceTimersByTimeAsync(240_000);
 		expect(cronTick).toHaveBeenCalledTimes(5);
 		expect(subsTick).toHaveBeenCalledTimes(1);

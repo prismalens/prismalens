@@ -276,12 +276,14 @@ export async function releaseIfGone(
 	path: string | null = null,
 	now: Date = clock.date(),
 	containMs: number = CONTAINMENT_TIMEOUT_MS,
+	stopping?: AbortSignal,
 ): Promise<{ released: number; failed: number }> {
 	const rows = await db.checkoutLease.findMany();
 	let released = 0;
 	let failed = 0;
 	let unfinished = 0;
 	for (const r of rows) {
+		if (stopping?.aborted) break;
 		if (path && !overlaps(r.canonicalPath, path)) continue;
 		// One lease that cannot be read or released must not keep the others.
 		released += await db
@@ -314,6 +316,7 @@ export async function releaseIfGone(
 					const proof = await withinContainment(
 						(signal) => gone(r.threadId, run.acpSessionId, signal),
 						containMs,
+						stopping,
 					);
 					if (proof === "timed-out") unfinished++;
 					if (proof !== true) return 0;
@@ -340,20 +343,26 @@ export const CONTAINMENT_TIMEOUT_MS = 20_000;
 async function withinContainment(
 	contain: (signal: AbortSignal) => Promise<boolean>,
 	ms = CONTAINMENT_TIMEOUT_MS,
+	stopping?: AbortSignal,
 ): Promise<boolean | "timed-out"> {
 	// The abort stops containment killing anything once the transaction stops fencing it.
 	const stop = new AbortController();
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	let cut = () => {};
 	const late = new Promise<"timed-out">((resolve) => {
-		timer = clock.setTimeout(() => {
+		cut = () => {
 			stop.abort();
 			resolve("timed-out");
-		}, ms);
+		};
+		timer = clock.setTimeout(cut, ms);
+		if (stopping?.aborted) cut();
+		else stopping?.addEventListener("abort", cut, { once: true });
 	});
 	try {
 		return await Promise.race([contain(stop.signal), late]);
 	} finally {
 		clock.clearTimeout(timer);
+		stopping?.removeEventListener("abort", cut);
 	}
 }
 

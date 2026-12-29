@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { between, every, inOrder, once, ServiceScope } from "./lifetime.js";
+import { atStop, between, every, inOrder, once, Running } from "./lifetime.js";
 
 beforeEach(() => {
 	vi.useFakeTimers();
@@ -23,10 +23,10 @@ describe("every", () => {
 	it("runs once after `first`, then each `ms` from the start, and never after the scope closes", async () => {
 		const at: number[] = [];
 		const t0 = Date.now();
-		const scope = new ServiceScope();
-		await scope.start(every(100, async () => void at.push(Date.now() - t0), vi.fn(), { first: 30 }));
+		const run = new Running(every(100, async () => void at.push(Date.now() - t0), vi.fn(), { first: 30 }));
+		await run.start();
 		await vi.advanceTimersByTimeAsync(250);
-		await scope.stop();
+		await run.stop();
 		await vi.advanceTimersByTimeAsync(500);
 		expect(at).toEqual([30, 100, 200]);
 		expect(vi.getTimerCount()).toBe(0);
@@ -35,21 +35,20 @@ describe("every", () => {
 	it("skips a turn that comes due during a pass", async () => {
 		const held = gate();
 		const pass = vi.fn(() => held.opened);
-		const scope = new ServiceScope();
-		await scope.start(every(100, pass, vi.fn()));
+		const run = new Running(every(100, pass, vi.fn()));
+		await run.start();
 		await vi.advanceTimersByTimeAsync(350);
 		expect(pass).toHaveBeenCalledTimes(1);
 		held.open();
 		await vi.advanceTimersByTimeAsync(100);
 		expect(pass).toHaveBeenCalledTimes(2);
-		await scope.stop();
+		await run.stop();
 	});
 
 	it("tells a pass under way to stop, then waits for its end", async () => {
 		const held = gate();
 		const order: string[] = [];
-		const scope = new ServiceScope();
-		await scope.start(
+		const run = new Running(
 			every(
 				100,
 				async (stopping) => {
@@ -60,8 +59,9 @@ describe("every", () => {
 				vi.fn(),
 			),
 		);
+		await run.start();
 		await vi.advanceTimersByTimeAsync(100);
-		const stopped = scope.stop().then(() => order.push("stopped"));
+		const stopped = run.stop().then(() => order.push("stopped"));
 		await vi.advanceTimersByTimeAsync(1_000);
 		expect(order).toEqual(["told"]);
 		held.open();
@@ -73,10 +73,10 @@ describe("every", () => {
 		const broken = new Error("broken");
 		const pass = vi.fn<() => Promise<void>>().mockRejectedValueOnce(broken).mockResolvedValue(undefined);
 		const failed = vi.fn();
-		const scope = new ServiceScope();
-		await scope.start(every(100, pass, failed));
+		const run = new Running(every(100, pass, failed));
+		await run.start();
 		await vi.advanceTimersByTimeAsync(200);
-		await scope.stop();
+		await run.stop();
 		expect(failed.mock.calls).toEqual([[broken]]);
 		expect(pass).toHaveBeenCalledTimes(2);
 	});
@@ -100,44 +100,44 @@ function recorder() {
 }
 const refuse = (why: string) => () => Promise.reject(new Error(why));
 
-describe("ServiceScope", () => {
-	it("starts parts one after another and ends them in reverse, each time it is started", async () => {
+describe("Running", () => {
+	it("starts parts one after another and ends them in reverse", async () => {
 		const { order, part } = recorder();
-		const scope = new ServiceScope();
-		const life = inOrder(part("a"), part("b"));
-		const once = ["a starts", "b starts", "b ends", "a ends"];
-		await scope.start(life);
-		await scope.stop();
-		expect(order).toEqual(once);
-		await scope.start(life);
-		await scope.stop();
-		expect(order).toEqual([...once, ...once]);
+		const run = new Running(inOrder(part("a"), part("b")));
+		await run.start();
+		expect(order).toEqual(["a starts", "b starts"]);
+		await run.stop();
+		expect(order).toEqual(["a starts", "b starts", "b ends", "a ends"]);
 	});
 
-	it("a second start ends the first before it begins", async () => {
+	it("work left for the stop comes after the stop of what follows it", async () => {
 		const { order, part } = recorder();
-		const scope = new ServiceScope();
-		await scope.start(part("a"));
-		await scope.start(part("b"));
-		expect(order).toEqual(["a starts", "a ends", "b starts"]);
-		await scope.stop();
+		const run = new Running(inOrder(atStop(() => order.push("rest is written")), part("a")));
+		await run.start();
+		expect(order).toEqual(["a starts"]);
+		await run.stop();
+		expect(order).toEqual(["a starts", "a ends", "rest is written"]);
 	});
 
 	it("a start that fails ends what had begun, and nothing after it starts", async () => {
 		const { order, part } = recorder();
-		const scope = new ServiceScope();
-		await expect(
-			scope.start(inOrder(part("a"), part("b", { start: refuse("no port") }), part("c"))),
-		).rejects.toThrow("no port");
+		const run = new Running(inOrder(part("a"), part("b", { start: refuse("no port") }), part("c")));
+		await expect(run.start()).rejects.toThrow(new Error("no port"));
 		expect(order).toEqual(["a starts", "b starts", "a ends"]);
-		await expect(scope.stop()).resolves.toBeUndefined();
+		await expect(run.stop()).resolves.toBeUndefined();
+	});
+
+	it("a start and its stop that both fail are both reported, each to its own caller", async () => {
+		const { part } = recorder();
+		const run = new Running(inOrder(part("a", { stop: refuse("a broke") }), part("b", { start: refuse("no port") })));
+		await expect(run.start()).rejects.toThrow(new Error("no port"));
+		await expect(run.stop()).rejects.toThrow(new Error("a broke"));
 	});
 
 	it("a stop during a start waits for the step under way, starts nothing more and ends the rest", async () => {
 		const { order, part } = recorder();
 		const held = gate();
-		const scope = new ServiceScope();
-		const starting = scope.start(
+		const run = new Running(
 			inOrder(
 				part("a"),
 				once(async () => {
@@ -147,8 +147,8 @@ describe("ServiceScope", () => {
 				part("c"),
 			),
 		);
-		const refused = expect(starting).rejects.toThrow("Stopped before it had started");
-		const stopped = scope.stop().then(() => order.push("stopped"));
+		const refused = expect(run.start()).rejects.toThrow("Stopped before it had started");
+		const stopped = run.stop().then(() => order.push("stopped"));
 		await vi.advanceTimersByTimeAsync(1_000);
 		expect(order).toEqual(["a starts"]);
 		held.open();
@@ -159,30 +159,29 @@ describe("ServiceScope", () => {
 
 	it("a stop asked for by a step of the start starts nothing after that step", async () => {
 		const { order, part } = recorder();
-		const scope = new ServiceScope();
 		let stopped: Promise<void> | undefined;
-		const starting = scope.start(
+		const run: Running = new Running(
 			inOrder(
 				part("a", {
 					start: () => {
-						stopped = scope.stop();
+						stopped = run.stop();
 					},
 				}),
 				part("b"),
 			),
 		);
-		await expect(starting).rejects.toThrow("Stopped before it had started");
+		await expect(run.start()).rejects.toThrow("Stopped before it had started");
 		await stopped;
 		expect(order).toEqual(["a starts", "a ends"]);
 	});
 
 	it("an end that fails keeps none of the others from ending, and every failure is reported", async () => {
 		const { order, part } = recorder();
-		const scope = new ServiceScope();
-		await scope.start(
+		const run = new Running(
 			inOrder(part("a", { stop: refuse("a broke") }), part("b"), part("c", { stop: refuse("c broke") })),
 		);
-		const failure = await scope.stop().catch((e: unknown) => e);
+		await run.start();
+		const failure = await run.stop().catch((e: unknown) => e);
 		expect(order.slice(3)).toEqual(["c ends", "b ends", "a ends"]);
 		expect((failure as AggregateError).errors.map((e: Error) => e.message)).toEqual(["c broke", "a broke"]);
 	});
@@ -190,9 +189,9 @@ describe("ServiceScope", () => {
 	it("a second caller of stop waits for the same end", async () => {
 		const { order, part } = recorder();
 		const held = gate();
-		const scope = new ServiceScope();
-		await scope.start(part("a", { stop: () => held.opened }));
-		const stops = ["first", "second"].map((who) => scope.stop().then(() => order.push(who)));
+		const run = new Running(part("a", { stop: () => held.opened }));
+		await run.start();
+		const stops = ["first", "second"].map((who) => run.stop().then(() => order.push(who)));
 		await vi.advanceTimersByTimeAsync(1_000);
 		expect(order).toEqual(["a starts", "a ends"]);
 		held.open();
@@ -200,7 +199,11 @@ describe("ServiceScope", () => {
 		expect(order).toEqual(["a starts", "a ends", "first", "second"]);
 	});
 
-	it("a stop without a start does nothing", async () => {
-		await expect(new ServiceScope().stop()).resolves.toBeUndefined();
+	it("a stop that comes first refuses the start, and nothing begins", async () => {
+		const { order, part } = recorder();
+		const run = new Running(part("a"));
+		await run.stop();
+		await expect(run.start()).rejects.toThrow("Stopped before it had started");
+		expect(order).toEqual([]);
 	});
 });

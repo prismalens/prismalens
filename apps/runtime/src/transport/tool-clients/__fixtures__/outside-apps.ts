@@ -298,7 +298,7 @@ export async function start(): Promise<Running> {
 	};
 	running.push(made);
 	for (const hook of atBoot) await hook();
-	await previews.onApplicationBootstrap();
+	await previews.reconcile();
 	return made;
 }
 

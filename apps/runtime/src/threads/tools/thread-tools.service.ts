@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { once } from "../../host/lifetime.js";
 import type { HarnessTool } from "../../integrations/harness/index.js";
 import type { GatewayService } from "../../transport/gateway/gateway.service.js";
 import {
@@ -51,8 +52,10 @@ export class ThreadTools {
 		};
 	}
 
+	readonly lifetime = once(() => this.bind());
+
 	/** The gateway and the tree are built first and depend on neither this nor its services. */
-	onModuleInit(): void {
+	private bind(): void {
 		this.gateway.bindThreads(this.answers);
 		this.tree.canRead = (runId, threadId) =>
 			this.callers.canRead(runId, threadId);

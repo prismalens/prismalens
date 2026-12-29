@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { liveChanges } from "../../transport/live/live-changes.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { AttentionService } from "./attention.service.js";
+import { startService, stopService } from "../../../test/support/running.js";
 
 describe("AttentionService.markThreadRead (#1181)", () => {
 	let service: AttentionService;
@@ -431,7 +432,7 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 	});
 });
 
-describe("AttentionService.onApplicationBootstrap", () => {
+describe("AttentionService at the start", () => {
 	it("settles every unread event covered by a thread read on startup", async () => {
 		const now = new Date("2026-11-12T10:05:00Z");
 		vi.useFakeTimers();
@@ -480,7 +481,7 @@ describe("AttentionService.onApplicationBootstrap", () => {
 		);
 
 		try {
-			service.onApplicationBootstrap();
+			await startService(service);
 			for (let i = 0; i < 10; i++) await Promise.resolve();
 
 			expect(windowMock.registerPosition).toHaveBeenCalledTimes(1);
@@ -501,7 +502,7 @@ describe("AttentionService.onApplicationBootstrap", () => {
 				data: { readAt: now },
 			});
 		} finally {
-			await service.beforeApplicationShutdown();
+			await stopService(service);
 			vi.useRealTimers();
 			vi.restoreAllMocks();
 		}

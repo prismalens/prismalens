@@ -26,6 +26,7 @@ import {
 } from "../../agents/engine/index.js";
 import type { HarnessService } from "../../agents/harness/harness.service.js";
 import * as clock from "../../host/clock.js";
+import { once } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import type { Prisma } from "../../store/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
@@ -135,7 +136,9 @@ export class SessionLifecycleService {
 		private readonly inbox?: InboxService,
 	) {}
 
-	onModuleInit(): void {
+	readonly lifetime = once(() => this.listen());
+
+	private listen(): void {
 		this.dispatch.providerStopped = (id) => this.limited(id);
 		this.dispatch.onRunSettled(async (id, outcome) => {
 			await this.onSettled(id, outcome);

@@ -83,14 +83,14 @@ describe("Stopping PrismaLens while every background loop is in a pass", () => {
 			if (round > 0) await pl.boot();
 			cleanly.push(pl.resolve<InstanceType<typeof RuntimeLifecycleService>>(RuntimeLifecycleService)?.lastRestart()?.previous?.stoppedCleanly);
 			const prisma = await pl.prisma();
-			const close = prisma.onApplicationShutdown.bind(prisma);
+			const close = prisma.disconnect.bind(prisma);
 			const late: string[] = [];
 			let closed = false;
 			let closing!: () => void;
 			const closes = new Promise<true>((r) => {
 				closing = () => r(true);
 			});
-			vi.spyOn(prisma, "onApplicationShutdown").mockImplementation(() => {
+			vi.spyOn(prisma, "disconnect").mockImplementation(() => {
 				closed = true;
 				closing();
 				return close();

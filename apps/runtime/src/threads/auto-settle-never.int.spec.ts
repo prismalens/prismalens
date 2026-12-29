@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import type { SettleResponse, ThreadFeed } from "@prismalens/wire";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { onlyWhenAsked } from "../../test/scenarios/support/held-loops.js";
 import { ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
 import { CronService } from "../automation/cron/cron.service.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
@@ -16,8 +17,8 @@ const DAY = 24 * 60 * 60_000;
 
 beforeAll(async () => {
 	// These scenarios drive the passes that can consume their retired cron rows (#1334).
-	using cron = vi.spyOn(CronService.prototype, "onModuleInit").mockImplementation(() => {});
-	using settle = vi.spyOn(ThreadLifecycleService.prototype, "onModuleInit").mockImplementation(() => {});
+	onlyWhenAsked(CronService.prototype, "tick");
+	onlyWhenAsked(ThreadLifecycleService.prototype, "tick");
 	await pl.boot();
 }, 60_000);
 

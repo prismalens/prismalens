@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { endedLine, endedNote } from "./settled.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 import { onFakeTime } from "../../test/support/fake-time.js";
+import { startService, stopService } from "../../test/support/running.js";
 
 function lifecycle(prisma: Record<string, unknown>, dispatch: Record<string, unknown> = {}, threadRuns: Record<string, unknown> = {}) {
 	return new ThreadLifecycleService(
@@ -161,12 +162,12 @@ describe("ThreadLifecycleService seams (#1024 surface F)", () => {
 		vi.useFakeTimers();
 		const svc = lifecycle({});
 		const tick = vi.spyOn(svc, "tick").mockResolvedValue(undefined);
-		svc.onModuleInit();
+		await startService(svc);
 		await vi.advanceTimersByTimeAsync(1_000);
 		expect(tick).toHaveBeenCalledTimes(1);
 		await vi.advanceTimersByTimeAsync(30_000);
 		expect(tick).toHaveBeenCalledTimes(2);
-		svc.onModuleDestroy();
+		await stopService(svc);
 		await vi.advanceTimersByTimeAsync(60_000);
 		expect(tick).toHaveBeenCalledTimes(2);
 	});

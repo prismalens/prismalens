@@ -9,6 +9,7 @@ import { isFailure, type ToolOutcome } from "../../integrations/harness/index.js
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AsksPort, ClosedAsk, OpenAsk } from "../asks/asks.contract.js";
 import { fromPerson } from "../dispatch/message-origin.js";
+import { startService } from "../../../test/support/running.js";
 
 vi.setConfig({ testTimeout: 6_000 }); // slowest test 1753 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -1538,7 +1539,7 @@ describe("proposals are claimed before they apply (#1024 spec F)", () => {
 			return made.id;
 		};
 		const atBoot = await stuck();
-		await p.onApplicationBootstrap();
+		await startService(p);
 		const settled = await prisma.proposal.findUniqueOrThrow({ where: { id: atBoot } });
 		expect(settled).toMatchObject({ state: "dismissed", outcome: expect.stringContaining("Check whether it happened") });
 		expect((await events(root.id)).some((e) => e.kind === "action_resolved" && e.proposalId === atBoot)).toBe(true);

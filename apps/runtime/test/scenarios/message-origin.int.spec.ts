@@ -11,6 +11,7 @@ import type { DispatchService } from "../../src/threads/dispatch/dispatch.servic
 import type { CronService } from "../../src/automation/cron/cron.service.js";
 import type { ThreadTreeService } from "../../src/threads/tree/thread-tree.service.js";
 import type { SessionLifecycleService } from "../../src/automation/wakes/session-lifecycle.service.js";
+import { onlyWhenAsked } from "./support/held-loops.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 20_000 }); // slowest test 6413 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -449,8 +450,10 @@ describe("A cron job whose prompt is a slash command", () => {
 		"after a restart that follows wake %i of three, the rest go in order, once each",
 		async (before) => {
 			const id = await finishedThread();
-			// The app's own cron timer is stopped, so only this test queues wakes before the restart.
-			await (await cron()).onModuleDestroy();
+			// Only this test queues wakes before the restart, once the app's own pass under way has ended.
+			const beats = await cron();
+			onlyWhenAsked(beats, "tick");
+			await beats.idle();
 			const [rates, shrink, errors] = await threeJobs(id);
 			// One cron pass a wake: a second one could queue the next before the restart.
 			for (const count of [1, 2].slice(0, before)) {

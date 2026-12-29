@@ -29,7 +29,5 @@ export function telemetryStub(): TelemetryService {
 		update: vi.fn(async () => ({ ...SETTINGS })),
 		choiceState: vi.fn(async () => "off" as const),
 		checkInstallActive: vi.fn(async () => undefined),
-		onApplicationBootstrap: vi.fn(async () => undefined),
-		onModuleDestroy: vi.fn(() => undefined),
 	} as unknown as TelemetryService;
 }

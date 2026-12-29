@@ -80,24 +80,11 @@ const STOP_SIGNALS: readonly NodeJS.Signals[] = [
 
 const logger = new Logger({ context: "Bootstrap" });
 let runtime: Runtime | undefined;
-/** Every service has started. A stop that comes earlier waits for the start to end. */
-let started = false;
-/** The stop under way, and what tells a start that is still running. */
-let stopSignal: NodeJS.Signals | undefined;
-const stopping = new AbortController();
+/** The stop under way: a start that is still running goes no further, and never returns. */
 let ending: Promise<never> | undefined;
 
 function onStopSignal(signal: NodeJS.Signals): void {
-	if (stopSignal) return;
-	stopSignal = signal;
-	stopping.abort();
-	if (started) void end(signal);
-}
-
-/** Ends the process for the stop that came. Nothing after a call to it runs. */
-function end(signal: NodeJS.Signals): Promise<never> {
 	ending ??= shutDown(signal);
-	return ending;
 }
 
 /**
@@ -277,15 +264,10 @@ async function bootstrap(): Promise<Runtime> {
 	stopSignalsArmed = true;
 
 	const servicesStart = performance.now();
-	try {
-		runtime = await buildRuntime();
-		await runtime.start(stopping.signal);
-		started = true;
-	} catch (error) {
-		if (stopSignal) return end(stopSignal);
-		throw error;
-	}
-	if (stopSignal) return end(stopSignal);
+	runtime = await buildRuntime();
+	if (ending) return ending;
+	await runtime.start();
+	if (ending) return ending;
 	const { services } = runtime;
 
 	const before = (app: Express) => {
@@ -375,7 +357,7 @@ async function bootstrap(): Promise<Runtime> {
 	}
 
 	await serveHttp(services, before);
-	if (stopSignal) return end(stopSignal);
+	if (ending) return ending;
 	const { server } = services.http;
 
 	// Catch EADDRINUSE to print a clear error and exit 1 without stack trace (#237).
@@ -410,7 +392,7 @@ async function bootstrap(): Promise<Runtime> {
 		);
 	}
 
-	if (stopSignal) return end(stopSignal);
+	if (ending) return ending;
 
 	// The terminal's socket is an HTTP upgrade, which Express never sees (#931).
 	services.terminal.attach(server);
@@ -449,7 +431,5 @@ async function bootstrap(): Promise<Runtime> {
  */
 export const startup = bootstrap().catch((error: unknown) =>
 	// A stop takes the database away from what the start still does: that is no failure.
-	stopSignal
-		? end(stopSignal)
-		: exitWithError(`Startup failed: ${errorMessage(error)}`),
+	ending ? ending : exitWithError(`Startup failed: ${errorMessage(error)}`),
 );

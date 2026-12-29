@@ -4,9 +4,11 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ThreadJobData } from "@prismalens/wire";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { RunPorts } from "./run-ports.js";
 import { fromPerson, fromSystem } from "./message-origin.js";
+import type { JobRunner } from "./dispatcher.js";
+import { startService, stopService } from "../../../test/support/running.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 1162 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -16,7 +18,7 @@ const env = await vi.hoisted(async () => {
 	const path = await import("node:path");
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), "pl-dispatch-spec-"));
 	process.env.PRISMALENS_HOME = path.join(root, "data");
-	return { root, ports: null as RunPorts | null };
+	return { root, ports: null as RunPorts | null, runner: null as JobRunner | null };
 });
 
 vi.mock("./in-process-runner.js", async (importOriginal) => {
@@ -25,7 +27,8 @@ vi.mock("./in-process-runner.js", async (importOriginal) => {
 		...actual,
 		createInProcessRunner: (ports: RunPorts) => {
 			env.ports = ports;
-			return actual.createInProcessRunner(ports);
+			const real = actual.createInProcessRunner(ports);
+			return ((job, sink) => (env.runner ?? real)(job, sink)) satisfies JobRunner;
 		},
 	};
 });
@@ -959,8 +962,8 @@ describe("boot reconciliation of live rows against their jobs (T12, OBJ-020 wind
 
 	async function boot() {
 		const { service } = realDispatch();
-		await service.onModuleInit();
-		await service.beforeApplicationShutdown();
+		await startService(service);
+		await stopService(service);
 	}
 
 	it("a pending follow-up whose job was cancelled is restored as stopped", async () => {
@@ -1045,8 +1048,8 @@ describe("boot reconciliation of live rows against their jobs (T12, OBJ-020 wind
 		);
 		const warn = vi.spyOn(service["logger"], "warn").mockImplementation(() => {});
 
-		await service.onModuleInit();
-		await service.beforeApplicationShutdown();
+		await startService(service);
+		await stopService(service);
 
 		expect(await read(row.id)).toMatchObject({ status: "failed", error: RESTART_REASON, endReason: "interrupted" });
 		expect(warn.mock.calls.map(([m]) => m)).toContain("Could not read the runs a stop cut off: database busy");
@@ -1106,7 +1109,7 @@ describe("boot reconciliation of live rows against their jobs (T12, OBJ-020 wind
 });
 
 describe("denyAsksLeftWaiting and answerAsk (#673 w21)", () => {
-	it("denyAsksLeftWaiting at onModuleInit appends exactly one restarted answer per unanswered ask (an answered one gets none), clears awaitingApprovalAt, and runs before failRunning", async () => {
+	it("denyAsksLeftWaiting at the start appends exactly one restarted answer per unanswered ask (an answered one gets none), clears awaitingApprovalAt, and runs before failRunning", async () => {
 		const { service } = realDispatch();
 		const row = await thread({
 			status: "running",
@@ -1178,8 +1181,8 @@ describe("denyAsksLeftWaiting and answerAsk (#673 w21)", () => {
 			return originalDeny();
 		});
 
-		await service.onModuleInit();
-		await service.beforeApplicationShutdown();
+		await startService(service);
+		await stopService(service);
 
 		expect(callOrder).toEqual(["denyAsksLeftWaiting", "failRunning"]);
 		expect(awaitingApprovalAtWhenFailRunningCalled).toBeNull();
@@ -1218,8 +1221,8 @@ describe("denyAsksLeftWaiting and answerAsk (#673 w21)", () => {
 describe("pending jobs claimed after a boot (T14, OBJ-021)", () => {
 	it("one pending job of each form boots, claims, and every form answers as a chat turn", async () => {
 		const { service, ports } = realDispatch();
-		await service.onModuleInit();
-		await service.beforeApplicationShutdown();
+		await startService(service);
+		await stopService(service);
 
 		// Booted: every legacy row still waits for its claim, intent unknown.
 		for (const id of Object.values(legacy)) expect(await read(id)).toMatchObject({ status: "pending", liveTurn: null });
@@ -1349,8 +1352,8 @@ describe("scheduled checks never see each other (#979)", () => {
 		for (const r of [aOld, aNew, b])
 			await prisma.job.create({ data: { threadId: r.id, payload: "{}", status: "pending" } });
 
-		await service.onModuleInit();
-		await service.beforeApplicationShutdown();
+		await startService(service);
+		await stopService(service);
 
 		expect((await read(aNew.id)).status).toBe("pending");
 		expect((await read(b.id)).status).toBe("pending");
@@ -1400,8 +1403,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 
 	async function boot(opts?: Parameters<typeof recovering>[0]) {
 		const { service } = recovering(opts);
-		await service.onModuleInit();
-		await service.beforeApplicationShutdown();
+		await startService(service);
+		await stopService(service);
 		return service;
 	}
 
@@ -1681,8 +1684,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		const { service } = recovering();
 		vi.spyOn(service as never as { planFollowUp: () => Promise<never> }, "planFollowUp").mockRejectedValue(new Error("db busy"));
 
-		await service.onModuleInit();
-		await service.beforeApplicationShutdown();
+		await startService(service);
+		await stopService(service);
 
 		expect(await read(row.id)).toMatchObject({ status: "failed", error: "Not resumed: the check before resuming could not run: db busy" });
 		expect((await prisma.job.findUniqueOrThrow({ where: { threadId: row.id } })).status).toBe("cancelled");
@@ -1707,8 +1710,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		const spy = vi.spyOn(prisma.job, "findMany").mockImplementation(((args: { select?: { payload?: boolean } }) =>
 			args?.select?.payload ? Promise.reject(new Error("database is locked")) : findMany(args as never)) as never);
 
-		await service.onModuleInit();
-		await service.beforeApplicationShutdown();
+		await startService(service);
+		await stopService(service);
 		spy.mockRestore();
 
 		const j = await prisma.job.findUniqueOrThrow({ where: { threadId: row.id } });
@@ -1728,7 +1731,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			args?.data?.runAt ? Promise.reject(new Error("database is locked")) : updateMany(args as never)) as never);
 		const timers = vi.spyOn(globalThis, "setInterval");
 
-		await service.onModuleInit();
+		await startService(service);
 
 		expect(service["dispatcher"]["held"]).toBe(true);
 		listing.mockRestore();
@@ -1737,7 +1740,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		timers.mockRestore();
 		retry();
 		await vi.waitFor(() => expect(service["dispatcher"]["held"]).toBe(false));
-		await service.beforeApplicationShutdown();
+		await stopService(service);
 	});
 
 	it("a refusal that could be neither written nor parked is tried again before dispatch is let go (OBJ-013)", async () => {
@@ -1750,7 +1753,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			args?.data?.runAt ? Promise.reject(new Error("database is locked")) : updateMany(args as never)) as never);
 		const timers = vi.spyOn(globalThis, "setInterval");
 
-		await service.onModuleInit();
+		await startService(service);
 		expect(service["dispatcher"]["held"]).toBe(true);
 		transaction.mockRestore();
 		parking.mockRestore();
@@ -1761,7 +1764,153 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		await vi.waitFor(() => expect(service["dispatcher"]["held"]).toBe(false));
 		expect((await prisma.job.findUniqueOrThrow({ where: { threadId: row.id } })).status).toBe("cancelled");
 		expect((await read(row.id)).error).toBe("Not resumed: Resume after a restart is off in Settings.");
-		await service.beforeApplicationShutdown();
+		await stopService(service);
+	});
+
+	it("a recheck that settles its last recovery after a stop began starts no run", async () => {
+		const row = await thread({ status: "pending", liveTurn: "answer", endReason: "interrupted" });
+		await job(row.id, { resume: recoveryOf(1) }, "pending");
+		const ended = await thread({ status: "failed" });
+		await prisma.checkoutLease.create({
+			data: { canonicalPath: `/left-${ended.id}`, threadId: ended.id, generation: "g" },
+		});
+		const { service } = recovering({ enabled: false });
+		const transaction = vi.spyOn(prisma, "$transaction").mockRejectedValue(new Error("database is locked"));
+		const updateMany = prisma.job.updateMany.bind(prisma.job);
+		const parking = vi.spyOn(prisma.job, "updateMany").mockImplementation(((args: { data?: { runAt?: Date } }) =>
+			args?.data?.runAt ? Promise.reject(new Error("database is locked")) : updateMany(args as never)) as never);
+		const timers = vi.spyOn(globalThis, "setInterval");
+		await startService(service);
+		const loop = (every: number) => timers.mock.calls.find(([, ms]) => ms === every)?.[0] as () => void;
+		const [recheck, retryLeases] = [loop(10_000), loop(60_000)];
+		timers.mockRestore();
+		transaction.mockRestore();
+		parking.mockRestore();
+		// Dispatch runs for real from here, with a job of someone else's waiting to be claimed.
+		const waiting = await thread({ status: "pending", liveTurn: "answer" });
+		await job(waiting.id, {}, "pending");
+		const started: string[] = [];
+		env.runner = (claimed) => {
+			started.push(claimed.threadId);
+			let end = () => {};
+			const done = new Promise<{ outcome: "cancelled" }>((resolve) => {
+				end = () => resolve({ outcome: "cancelled" });
+			});
+			return { done, kill: end, cancel: end };
+		};
+		onTestFinished(() => {
+			env.runner = null;
+		});
+		vi.mocked(service["dispatcher"].tick).mockRestore();
+		// Both passes are under way when the stop begins, and the lease one outlasts the recheck.
+		let refuse!: () => void;
+		const refusal = new Promise<void>((resolve) => {
+			refuse = resolve;
+		});
+		const real = prisma.$transaction;
+		let refusing!: () => void;
+		const underRefusal = new Promise<void>((resolve) => {
+			refusing = resolve;
+		});
+		const transactions = vi.spyOn(prisma, "$transaction").mockImplementation((async (...args: Parameters<typeof real>) => {
+			refusing();
+			await refusal;
+			return real(...args);
+		}) as never);
+		let list!: () => void;
+		const listed = new Promise<never[]>((resolve) => {
+			list = () => resolve([]);
+		});
+		let listing!: () => void;
+		const underListing = new Promise<void>((resolve) => {
+			listing = resolve;
+		});
+		const leases = vi.spyOn(prisma.checkoutLease, "findMany").mockImplementationOnce((() => {
+			listing();
+			return listed;
+		}) as never);
+		recheck();
+		retryLeases();
+		await Promise.all([underRefusal, underListing]);
+
+		const stopping = stopService(service);
+		refuse();
+		await vi.waitFor(async () =>
+			expect((await prisma.job.findUniqueOrThrow({ where: { threadId: row.id } })).status).toBe("cancelled"),
+		);
+		// Time enough for dispatch to claim the waiting job, were it let go.
+		await new Promise((r) => setTimeout(r, 300));
+		list();
+		await stopping;
+		transactions.mockRestore();
+		leases.mockRestore();
+
+		expect(started).toEqual([]);
+		expect((await prisma.job.findUniqueOrThrow({ where: { threadId: waiting.id } })).status).toBe("pending");
+		await prisma.job.delete({ where: { threadId: waiting.id } });
+		await prisma.checkoutLease.deleteMany({ where: { threadId: ended.id } });
+	});
+
+	it("a stop during a lease retry kills the live run, ends the containment its last write waits behind, and keeps the lease", async () => {
+		const run = await thread({ status: "failed", acpSessionId: "ses_1" });
+		await prisma.checkoutLease.create({
+			data: { canonicalPath: `/held-${run.id}`, threadId: run.id, generation: "g" },
+		});
+		const { service } = recovering();
+		// The boot's own try fails, so the lease is left for the retry.
+		vi.mocked(service.previousGone).mockRejectedValue(new Error("listing failed"));
+		const timers = vi.spyOn(globalThis, "setInterval");
+		await startService(service);
+		const retry = timers.mock.calls.find(([, ms]) => ms === 60_000)?.[0] as () => void;
+		timers.mockRestore();
+		const ended: string[] = [];
+		const live = await thread({ status: "running", liveTurn: "answer" });
+		const j = await job(live.id, {}, "running");
+		env.runner = () => {
+			let end!: (outcome: { outcome: "cancelled" }) => void;
+			const done = new Promise<{ outcome: "cancelled" }>((resolve) => {
+				end = resolve;
+			});
+			const kill = () => {
+				ended.push("run killed");
+				// The retry's open transaction holds the database, so this write lands only after it.
+				void prisma.thread.update({ where: { id: live.id }, data: { error: "last words" } }).then(() => {
+					ended.push("run wrote");
+					end({ outcome: "cancelled" });
+				});
+			};
+			return { done, kill, cancel: kill };
+		};
+		onTestFinished(() => {
+			env.runner = null;
+		});
+		service["dispatcher"]["startJob"]({ id: j.id, kind: j.kind, threadId: live.id, payload: j.payload, priority: j.priority, attempts: 1 });
+		expect(service["dispatcher"].running).toBe(1);
+		// Ends only when told to; its own limit is 20 seconds.
+		const contained = vi.fn(
+			(_id: string, _session: string | null, signal?: AbortSignal) =>
+				new Promise<boolean>((resolve) =>
+					signal?.addEventListener("abort", () => {
+						ended.push("containment");
+						resolve(false);
+					}),
+				),
+		);
+		vi.mocked(service.previousGone).mockImplementation(contained);
+		retry();
+		await vi.waitFor(() => expect(contained).toHaveBeenCalledTimes(1));
+
+		const stopping = stopService(service).then(() => "stopped");
+		const outcome = await Promise.race([stopping, new Promise((r) => setTimeout(r, 3_000, "still waiting"))]);
+
+		expect({ outcome, ended }).toEqual({ outcome: "stopped", ended: ["run killed", "containment", "run wrote"] });
+		expect((await read(live.id)).error).toBe("last words");
+		expect(service["dispatcher"].running).toBe(0);
+		// Its job stays claimed, so the next start reads it as cut off and not as stopped by a person.
+		expect((await prisma.job.findUniqueOrThrow({ where: { id: j.id } })).status).toBe("running");
+		await prisma.job.delete({ where: { id: j.id } });
+		expect(await prisma.checkoutLease.count({ where: { threadId: run.id } })).toBe(1);
+		await prisma.checkoutLease.deleteMany({ where: { threadId: run.id } });
 	});
 
 	it("an agent that had a session but left no pid receipt is not proven gone (OBJ-010)", async () => {
@@ -1876,7 +2025,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		const row = await thread({ status: "running", liveTurn: "answer" });
 		await job(row.id, { resume: ask, turn: { id: TURN, retries: 0 } }, "running");
 		const { service } = recovering({ enabled: false });
-		await service.onModuleInit();
+		await startService(service);
 
 		expect(await read(row.id)).toMatchObject({ status: "completed", cutTurnId: TURN, cutCause: "restart" });
 		const marks = (await prisma.threadEvent.findMany({ where: { threadId: row.id } }))
@@ -1898,7 +2047,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		await expect(service.resumeInterrupted(row.id, TURN)).rejects.toThrow(
 			new FollowUpRefused("This turn is already resuming."),
 		);
-		await service.beforeApplicationShutdown();
+		await stopService(service);
 	});
 
 	it("a Resume the user clicked survives a restart with Resume after a restart off (#1334 L3-01)", async () => {
@@ -1980,6 +2129,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("an agent exit whose terminal write lands while dispatch stops leaves its turn cut for Resume, and starts no agent (#1334 L3-05)", async () => {
+		const { service } = recovering();
+		await startService(service);
 		const row = await thread({ status: "failed", error: "harness exited early (code=1 signal=null)" });
 		const claimedAt = new Date(Date.now() - 60_000);
 		const payload = JSON.stringify({ threadId: row.id, turn: { id: "turn-x", retries: 0 } });
@@ -1987,7 +2138,6 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			data: { threadId: row.id, payload, status: "failed", claimedAt },
 		});
 		await event(row.id, 0, { kind: "turn_input" }, new Date(claimedAt.getTime() + 1_000));
-		const { service } = recovering();
 		type Seam = {
 			dispatcher: {
 				stop: (ms?: number) => Promise<void>;
@@ -2002,7 +2152,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			{ id: j.id, kind: j.kind, threadId: row.id, payload, priority: j.priority, attempts: 1 },
 			{ outcome: "failed", error: "harness exited early (code=1 signal=null)" },
 		);
-		await service.beforeApplicationShutdown();
+		await stopService(service);
 
 		expect(await read(row.id)).toMatchObject({ status: "failed", cutTurnId: "turn-x", cutCause: "agent_exit" });
 		expect((await prisma.job.findUniqueOrThrow({ where: { threadId: row.id } })).status).toBe("failed");

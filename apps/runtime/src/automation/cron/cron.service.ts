@@ -12,7 +12,7 @@ import {
 } from "@prismalens/wire";
 import { commandOf } from "../../agents/engine/index.js";
 import * as clock from "../../host/clock.js";
-import { every, ServiceScope } from "../../host/lifetime.js";
+import { every } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import type { CronJob as CronJobRow } from "../../store/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
@@ -119,7 +119,6 @@ function nextBatch(pending: readonly CronJobRow[]): readonly CronJobRow[] {
  */
 export class CronService {
 	private readonly logger = new Logger({ context: "Cron" });
-	private readonly scope = new ServiceScope();
 	private ticking: Promise<void> | null = null;
 
 	constructor(
@@ -134,15 +133,6 @@ export class CronService {
 		(e) => this.logger.warn(`A cron pass failed: ${String(e)}`),
 		{ first: 1_000 },
 	);
-
-	onModuleInit(): void {
-		void this.scope.start(this.lifetime);
-	}
-
-	/** The database closes after this, so a pass in flight ends first. */
-	onModuleDestroy(): Promise<void> {
-		return this.scope.stop();
-	}
 
 	async create(
 		threadId: string,

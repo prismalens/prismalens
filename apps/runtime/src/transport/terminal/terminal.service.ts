@@ -8,6 +8,7 @@ import { RunWorkspaceSchema } from "@prismalens/wire";
 import type { Request } from "express";
 import type { OperatorResolver } from "../../host/access/operator.resolver.js";
 import { getOrCreateAuthSecret } from "../../host/config/index.js";
+import { atStop } from "../../host/lifetime.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	defaultShell,
@@ -86,7 +87,5 @@ export class TerminalService {
 		});
 	}
 
-	onApplicationShutdown(): void {
-		this.sockets?.closeAll();
-	}
+	readonly lifetime = atStop(() => this.sockets?.closeAll());
 }

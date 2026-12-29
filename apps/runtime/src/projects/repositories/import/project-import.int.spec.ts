@@ -40,6 +40,7 @@ import { basename, join } from "node:path";
 import { ACCESS_SCOPE, OPERATOR_SCOPES, OPERATE_SCOPE, READ_SCOPE } from "../../../host/auth/index.js";
 import { telemetryStub } from "../../../../test/factories/index.js";
 import { Logger } from "../../../host/logger/index.js";
+import { startService } from "../../../../test/support/running.js";
 
 const { PrismaService } = await import("../../../store/prisma/prisma.service.js");
 const { CredentialsService } = await import("../../../integrations/api/crypto/credentials.service.js");
@@ -86,7 +87,7 @@ beforeAll(async () => {
 	const creds = new CredentialsService("0123456789abcdef".repeat(4));
 	const telemetry = telemetryStub();
 	const integrations = new IntegrationsService(prisma, creds, telemetry);
-	integrations.onModuleInit();
+	await startService(integrations);
 	const gitCreds = new GitCredentialService(prisma, creds, integrations);
 	repos = new RepositoriesService(prisma, new RepoSourceService(), gitCreds, telemetry);
 

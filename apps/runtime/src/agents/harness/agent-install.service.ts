@@ -35,6 +35,7 @@ import {
 	isNewer,
 	managedComponents,
 } from "../../host/config/index.js";
+import { once } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import { isolateCheck } from "../engine/index.js";
 import {
@@ -579,13 +580,13 @@ export class AgentInstallService {
 		}
 	}
 
-	async onModuleInit() {
-		await this.sweep().catch((error: unknown) =>
+	readonly lifetime = once(() =>
+		this.sweep().catch((error: unknown) =>
 			new Logger(AgentInstallService.name).warn(
 				`Could not sweep agent copies: ${String(error)}`,
 			),
-		);
-	}
+		),
+	);
 
 	refresh() {
 		this.refreshing ??= this.checkChannels().finally(() => {

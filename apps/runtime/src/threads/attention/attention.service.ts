@@ -35,7 +35,7 @@ import {
 	threadNoticeBody,
 } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
-import { every, inOrder, once, ServiceScope } from "../../host/lifetime.js";
+import { atStop, every, inOrder, once } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import type { Prisma } from "../../store/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
@@ -204,7 +204,6 @@ export class AttentionService {
 		return { notice, active, body, ...(target ? { target } : {}) };
 	}
 	private readonly stop = new AbortController();
-	private readonly scope = new ServiceScope();
 	private covering: Promise<void> | undefined;
 	private scanning: Promise<number> | null = null;
 	private again = false;
@@ -216,27 +215,23 @@ export class AttentionService {
 		private readonly window: ThreadWindowService,
 	) {}
 
+	/** A stop also waits for a scan under way. */
 	readonly lifetime = inOrder(
+		atStop(async () => {
+			await this.covering;
+			await this.scanning?.catch(() => undefined);
+		}),
 		once(() => this.begin()),
 		every(
 			TICK_MS,
 			() => this.soon(),
 			(e) => this.logger.warn(`Attention scan failed: ${String(e)}`),
 		),
+		atStop(() => {
+			this.stop.abort();
+			clock.clearTimeout(this.debounce);
+		}),
 	);
-
-	onApplicationBootstrap(): void {
-		void this.scope.start(this.lifetime);
-	}
-
-	/** The database closes after this, so a scan in flight ends first. */
-	async beforeApplicationShutdown(): Promise<void> {
-		this.stop.abort();
-		await this.scope.stop();
-		clock.clearTimeout(this.debounce);
-		await this.covering;
-		await this.scanning?.catch(() => undefined);
-	}
 
 	private begin(): void {
 		this.window.registerPosition("unread", (id, p) =>

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { once } from "../../host/lifetime.js";
 import { fail, isFailure } from "../../integrations/harness/index.js";
 import type {
 	GatewayService,
@@ -35,7 +36,9 @@ export class TreeGateway {
 		return links?.chainId ?? null;
 	}
 
-	onModuleInit(): void {
+	readonly lifetime = once(() => this.bind());
+
+	private bind(): void {
 		for (const tool of this.gateway.tools)
 			if (tool.rule === "level")
 				this.actions.register(tool.name, {

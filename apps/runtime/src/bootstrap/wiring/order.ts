@@ -1,67 +1,64 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { inOrder, type Lifetime } from "../../host/lifetime.js";
 import type { Services } from "./services.js";
 
-/** What a service may do as PrismaLens starts and stops. Each is awaited before the next one is called. */
-export interface Hooks {
-	onModuleInit?(): unknown;
-	/** After every `onModuleInit`: it may use what those made ready. */
-	onApplicationBootstrap?(): unknown;
-	onModuleDestroy?(): unknown;
-	/** After every `onModuleDestroy`, while the server still answers. */
-	beforeApplicationShutdown?(): unknown;
-	/** After the server has closed. The database closes next. */
-	onApplicationShutdown?(): unknown;
-}
+/** The services that have something to start or stop. */
+type Living = {
+	[K in keyof Services]: Services[K] extends { lifetime: Lifetime } ? K : never;
+}[keyof Services];
 
-/** Services start in this order and stop in reverse. The database is before and after all of them. */
-export const ORDER = [
-	"previews",
-	"telemetry",
+/** What starts, one after another; a stop goes through it backwards. */
+const ORDER = [
+	"prisma",
+	// These open later, and close once nothing they serve still runs.
+	"outsideApps",
+	"terminal",
+	"http",
 	"runtimeLifecycle",
-	// Before dispatch, whose claimed jobs write to it while the rest still start.
 	"streamRelay",
+	(s: Services) => s.harness.checksEnd,
+	(s: Services) => s.harnessRefresh.checksEnd,
+	// It settles what the last run left behind, then claims jobs while the rest still start.
 	"dispatch",
 	"inbox",
 	"sessions",
 	"agentInstalls",
-	"harness",
-	"harnessRefresh",
 	"images",
 	"integrations",
 	"tokenRefresh",
 	"update",
-	"drafts",
 	"toolAsks",
 	"runWorkspaces",
 	"cron",
-	"schedules",
 	"remoteBranches",
 	"pullRequests",
 	"threadLifecycle",
 	"prSubscriptions",
 	"treeGateway",
 	"threadTools",
+	"previews",
+	"telemetry",
+	"harness",
+	"harnessRefresh",
+	"drafts",
+	"schedules",
 	"proposals",
 	"threadTree",
 	"desktopBrowser",
 	"browser",
-	"terminal",
-	"outsideApps",
 	"push",
 	"attention",
-] as const satisfies readonly (keyof Services)[];
+] as const satisfies readonly (Living | ((services: Services) => Lifetime))[];
 
-type AnyHook = {
-	[H in keyof Hooks]-?: Record<H, () => unknown>;
-}[keyof Hooks];
-type Hooked = {
-	[K in keyof Services]: Services[K] extends AnyHook ? K : never;
-}[keyof Services];
+// A type error here names a service that `ORDER` leaves out, so nothing would start or stop it.
+({}) satisfies Record<Exclude<Living, (typeof ORDER)[number]>, never>;
 
-// A type error here names a service with a hook that `ORDER` leaves out, so nothing would call it.
-({}) satisfies Record<
-	Exclude<Hooked, "prisma" | (typeof ORDER)[number]>,
-	never
->;
+/** Every service's lifetime as one. */
+export const lifetimeOf = (services: Services): Lifetime =>
+	inOrder(
+		...ORDER.map((step) =>
+			typeof step === "function" ? step(services) : services[step].lifetime,
+		),
+	);
