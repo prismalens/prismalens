@@ -5,10 +5,8 @@ import { startTransition, useEffect, useState } from "react";
 import { relTime } from "@/components/kit/rel-time";
 
 /**
- * The current time, ticking on the client. Null on the server and on the
- * first client render, so anything derived from "now" (an age, a countdown)
- * renders identically on both sides and never trips hydration; it fills in on
- * the next tick.
+ * The current time, ticking. Null on the first render, so anything derived from "now" (an age,
+ * a countdown) is drawn without it; it fills in once the component has mounted.
  */
 export function useNow(intervalMs = 10_000): number | null {
 	const [now, setNow] = useState<number | null>(null);

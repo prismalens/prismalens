@@ -1,15 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Theme Provider.
- *
- * Client-side only. The theme lives in a cookie, and the inline pre-paint
- * script in `__root.tsx` has already stamped the class on <html> before React
- * runs — so there is no flicker, and nothing for a server to do. See
- * `@/lib/theme` for why the server functions were deleted.
- */
-
 import { createContext, type ReactNode, use, useEffect, useState } from "react";
 import { desktopBridge } from "@/lib/desktop";
 import {
@@ -40,10 +31,6 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
 	const [choice, setChoice] = useState<ThemeChoice>(() => getThemeChoice());
 	const [theme, setThemeState] = useState<Theme>(() => resolveTheme(choice));
 
-	// Re-assert the class after hydration: the prerendered shell carries the
-	// default, and React does not patch a mismatched attribute it was told to
-	// ignore. The pre-paint script already got this right for first paint; this
-	// keeps the two in step if React ever re-renders <html>.
 	useEffect(() => {
 		applyTheme(theme);
 		const desktop = desktopBridge();

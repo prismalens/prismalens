@@ -3,15 +3,15 @@
 
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
-import { tanstackStart } from "@tanstack/react-start/plugin/vite";
+import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
-import tsConfigPaths from "vite-tsconfig-paths";
 import { firstPaintChunks } from "./chunk-plan.ts";
 import { chunkRetry } from "./chunk-retry.ts";
 import { devPair } from "./dev-pair.ts";
 import { apiProxy } from "./dev-proxy.ts";
 import { firstPaintReport } from "./first-paint-report.ts";
+import { htmlFirstFrame } from "./html-first-frame.ts";
 import { iconImports } from "./icon-imports.ts";
 import { pinFields } from "./pin-fields.ts";
 import { thirdPartyNotices } from "./third-party-notices.ts";
@@ -41,47 +41,47 @@ const API_ORIGIN = `${process.env.PRISMALENS_PROTOCOL || "http"}://${process.env
 export default defineConfig({
 	// e2e runs one Vite per worker, each with its own cache (playwright.config.ts).
 	cacheDir: process.env.PRISMALENS_VITE_CACHE_DIR,
-	environments: {
-		client: {
-			build: {
-				rolldownOptions: {
-					// A barrel's unused re-exports stay out of the graph, so the chunk plan's walk from the
-					// shell no longer reaches every contracts module through `@prismalens/wire/contracts` (#1130).
-					experimental: { lazyBarrel: true },
-					output: {
-						// React in its own chunk: it changes least, so a returning browser keeps it cached
-						// across upgrades. The rest of a first paint is a shell and a page (chunk-plan.ts).
-						codeSplitting: {
-							groups: [
-								{
-									name: "react",
-									priority: 4,
-									test: /node_modules[\\/](?:\.pnpm[\\/][^\\/]+[\\/]node_modules[\\/])?(?:react|react-dom|scheduler)[\\/]/,
-								},
-								...firstPaintChunks([
-									// The signed-in layout renders on every page.
-									{
-										name: "shell",
-										root: /[\\/]routes[\\/]_authenticated\.tsx\?tsr-split=component$/,
-									},
-									{
-										name: "home",
-										root: /[\\/]_authenticated[\\/]new\.tsx\?tsr-split=component$/,
-									},
-									{
-										name: "thread",
-										root: /[\\/]threads[\\/]\$id\.tsx\?tsr-split=component$/,
-									},
-									// Home's composer and the settings pages share the registry with the thread page.
-									{
-										name: "late",
-										late: true,
-										root: /[\\/]components[\\/](?:home[\\/]HomeComposer|settings[\\/][A-Z]\w+|usage[\\/]UsageView)\.tsx$|[\\/]settings[\\/]index\.tsx\?tsr-split=component$/,
-									},
-								]),
-							],
+	resolve: { tsconfigPaths: true },
+	build: {
+		// The CLI and desktop packs take this folder whole; dist/ beside it holds build reports.
+		outDir: "dist/client",
+		emptyOutDir: true,
+		rolldownOptions: {
+			// A barrel's unused re-exports stay out of the graph, so the chunk plan's walk from the
+			// shell no longer reaches every contracts module through `@prismalens/wire/contracts` (#1130).
+			experimental: { lazyBarrel: true },
+			output: {
+				// React in its own chunk: it changes least, so a returning browser keeps it cached
+				// across upgrades. The rest of a first paint is a shell and a page (chunk-plan.ts).
+				codeSplitting: {
+					groups: [
+						{
+							name: "react",
+							priority: 4,
+							test: /node_modules[\\/](?:\.pnpm[\\/][^\\/]+[\\/]node_modules[\\/])?(?:react|react-dom|scheduler)[\\/]/,
 						},
-					},
+						...firstPaintChunks([
+							// The signed-in layout renders on every page.
+							{
+								name: "shell",
+								root: /[\\/]routes[\\/]_authenticated\.tsx\?tsr-split=component$/,
+							},
+							{
+								name: "home",
+								root: /[\\/]_authenticated[\\/]new\.tsx\?tsr-split=component$/,
+							},
+							{
+								name: "thread",
+								root: /[\\/]threads[\\/]\$id\.tsx\?tsr-split=component$/,
+							},
+							// Home's composer and the settings pages share the registry with the thread page.
+							{
+								name: "late",
+								late: true,
+								root: /[\\/]components[\\/](?:home[\\/]HomeComposer|settings[\\/][A-Z]\w+|usage[\\/]UsageView)\.tsx$|[\\/]settings[\\/]index\.tsx\?tsr-split=component$/,
+							},
+						]),
+					],
 				},
 			},
 		},
@@ -110,19 +110,13 @@ export default defineConfig({
 		iconImports(),
 		pinFields(),
 		chunkRetry(),
-		// Enables Vite to resolve imports using path aliases
-		tsConfigPaths(),
-		// SPA mode is what makes `pl up` possible (issue #237). Without it
-		// TanStack Start emits SSR output — a server bundle and NO index.html —
-		// and the single-process shape has no frontend server to run that bundle.
-		// `prerender.outputPath` overrides the default `/_shell`: the artifact's
-		// SPA entry has to be `index.html`, because that is the only name
-		// express.static serves for a directory request.
-		tanstackStart({
-			spa: { enabled: true, prerender: { outputPath: "/index.html" } },
+		tanstackRouter({
+			target: "react",
+			autoCodeSplitting: true,
 			// A test beside a route is not a route; the generator warns on each one (#1372).
-			router: { routeFileIgnorePattern: "\\.test\\.tsx?$" },
+			routeFileIgnorePattern: "\\.test\\.tsx?$",
 		}),
+		htmlFirstFrame(),
 		viteReact(),
 		tailwindcss(),
 		firstPaintReport(fileURLToPath(new URL("./dist", import.meta.url))),

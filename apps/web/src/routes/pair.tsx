@@ -26,7 +26,6 @@ import { ownError } from "@/lib/save-errors";
 import { storeTerminalKey, terminalKey } from "@/lib/terminal/key";
 
 export const Route = createFileRoute("/pair")({
-	ssr: false,
 	component: PairPage,
 });
 

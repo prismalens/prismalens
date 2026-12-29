@@ -24,6 +24,7 @@
 			"!**/registry.gen.ts",
 			"!**/registry.*.gen.ts",
 			"!**/registry.manifest.json",
+			"!apps/web/src/components/shell/boot-frame.html",
 			"!**/project.inlang",
 			"!apps/runtime/scripts/engine/eval/captures",
 			"!apps/runtime/src/agents/engine/run/__fixtures__/red-team-corpus.json",

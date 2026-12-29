@@ -36,7 +36,10 @@ const MEASURED = {
 };
 
 /** The script reads `../dist` beside its own folder, so it runs from a copy over a fake build. */
-function build(budget: object) {
+function build(
+	budget: object,
+	html = '<script type="module" src="/assets/entry.js"></script>',
+) {
 	const root = mkdtempSync(join(tmpdir(), "pl-entry-budget-"));
 	made.push(root);
 	const frontend = join(root, "apps", "web");
@@ -51,10 +54,7 @@ function build(budget: object) {
 		join(root, "scripts", "lib", "budget-verdict.mjs"),
 	);
 	writeFileSync(join(assets, "entry.js"), SCRIPT_TEXT);
-	writeFileSync(
-		join(frontend, "dist", "client", "index.html"),
-		'<script type="module" src="/assets/entry.js"></script>',
-	);
+	writeFileSync(join(frontend, "dist", "client", "index.html"), html);
 	writeFileSync(
 		join(frontend, "dist", "first-paint.json"),
 		JSON.stringify({
@@ -84,6 +84,7 @@ function build(budget: object) {
 			return { status: r.status, out: r.stdout.trimEnd().split(/\r?\n/) };
 		},
 		file,
+		assets,
 		budget: () => JSON.parse(readFileSync(file, "utf8")),
 		summary: () => readFileSync(summary, "utf8").trimEnd().split("\n"),
 	};
@@ -103,6 +104,27 @@ describe("entry-budget.mjs", () => {
 		expect(r.out[1]).toBe(`::warning::${HOME(2500, 1990, "+10 B")}`);
 		expect(b.summary()).toHaveLength(7);
 		expect(b.summary()[1]).toBe(`- ${HOME(2500, 1990, "+10 B")}`);
+	});
+
+	it("counts every startup module script and preload, each once", () => {
+		const script = (name: string) =>
+			`<script type="module" crossorigin src="/assets/${name}.js"></script>`;
+		const preload = (name: string) =>
+			`<link rel="modulepreload" crossorigin href="/assets/${name}.js">`;
+		const b = build(
+			{ ...ceilings, initial: INITIAL * 3 },
+			script("entry") +
+				script("second") +
+				preload("entry") +
+				preload("preloaded"),
+		);
+		for (const name of ["second.js", "preloaded.js"])
+			writeFileSync(join(b.assets, name), SCRIPT_TEXT);
+		const r = b.run();
+		expect([r.status, r.out[0]]).toEqual([
+			0,
+			`ok   initial: ${INITIAL * 3} B gzip, ceiling ${INITIAL * 3}, baseline ${INITIAL * 3} (+0 B vs baseline)`,
+		]);
 	});
 
 	it("exits 1 one byte past a ceiling", () => {

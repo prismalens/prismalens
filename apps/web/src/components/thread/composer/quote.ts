@@ -75,7 +75,7 @@ export function seedNewThread(draft: string, seed: NewThreadSeed) {
 	}
 }
 
-/** The seed of the box with this draft id, read without taking its chips. */
+/** The seed of the box with this draft id, read without dropping its chips. */
 export function peekNewThreadSeed(
 	draft: string | undefined,
 ): NewThreadSeed | null {
@@ -89,25 +89,14 @@ export function peekNewThreadSeed(
 }
 
 /**
- * The seed of the New thread box with this draft id. Its chips are handed over once (the
- * draft keeps them after that, as the user edits); the fork and the agent stay for a reload.
+ * Drops the chips of this seed once its box has drawn them: the draft keeps them after that, as
+ * the user edits. The fork and the agent stay for a reload. Never while rendering: React can
+ * throw a first draw away, and the next one would find no chips.
  */
-export function takeNewThreadSeed(
-	draft: string | undefined,
-): NewThreadSeed | null {
-	if (!draft) return null;
-	try {
-		const raw = sessionStorage.getItem(seedKey(draft));
-		if (!raw) return null;
-		const seed = JSON.parse(raw) as NewThreadSeed;
-		sessionStorage.setItem(
-			seedKey(draft),
-			JSON.stringify({ ...seed, quotes: [], references: [] }),
-		);
-		return seed;
-	} catch {
-		return null;
-	}
+export function dropSeedChips(draft: string | undefined): void {
+	const seed = peekNewThreadSeed(draft);
+	if (draft && seed)
+		seedNewThread(draft, { ...seed, quotes: [], references: [] });
 }
 
 /** The event key of the transcript row a selection starts in, so a citation names its message (#1195). */

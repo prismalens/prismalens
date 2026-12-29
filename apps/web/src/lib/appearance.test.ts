@@ -2,8 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	FONT_COOKIE,
@@ -12,6 +10,7 @@ import {
 	getInterfaceFont,
 	setInterfaceFont,
 } from "./appearance";
+import { PRE_PAINT } from "./head-scripts";
 import { readCookie } from "./theme";
 
 beforeEach(() => {
@@ -58,11 +57,12 @@ describe("interface font (case 3)", () => {
 		expect(document.documentElement.hasAttribute("data-font")).toBe(false);
 	});
 
-	it("PRE_PAINT in __root.tsx includes font cookie and system font stack", () => {
-		const rootPath = join(process.cwd(), "src/routes/__root.tsx");
-		const rootSrc = readFileSync(rootPath, "utf8");
-		expect(rootSrc).toContain("FONT_COOKIE");
-		expect(rootSrc).toContain("SYSTEM_FONT_STACK");
-		expect(rootSrc).toContain("--font-sans");
+	it("the pre-paint script puts the stored system font on the page before the app runs", () => {
+		document.cookie = `${FONT_COOKIE}=system; path=/`;
+		new Function(PRE_PAINT)();
+		expect(
+			document.documentElement.style.getPropertyValue("--font-sans"),
+		).toBe(SYSTEM_FONT_STACK);
+		expect(document.documentElement.getAttribute("data-font")).toBe("system");
 	});
 });

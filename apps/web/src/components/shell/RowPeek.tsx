@@ -16,6 +16,7 @@ import {
 	needsYouNow,
 	shownStatus,
 	statusReason,
+	useCronWords,
 } from "@/lib/thread-status";
 
 type Pr = NonNullable<ThreadRow["pr"]>;
@@ -54,6 +55,7 @@ export function Peek({
 	/** The row cuts its title off, so the card says it in full. */
 	titled: boolean;
 }) {
+	useCronWords();
 	const t = node.thread;
 	const shows = shownStatus(t, node.info.status);
 	const listed = t.pr?.stack ?? (t.pr ? [t.pr] : []);

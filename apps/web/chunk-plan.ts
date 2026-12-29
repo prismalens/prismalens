@@ -95,8 +95,11 @@ function namer(pages: readonly PageChunk[]) {
 	};
 	return (id: string, graph: Graph): string | null => {
 		if (!seen.has(id)) findRoots(id, graph);
-		// The entry keeps its own small file, so its budget still reads our startup code.
-		if (graph.getModuleInfo(id)?.isEntry) return null;
+		// The HTML is the entry, so its own modules stay with it in `index-<hash>.js`: the name
+		// by which a page open across an upgrade knows the new build (lib/chunk-load.ts).
+		const info = graph.getModuleInfo(id);
+		if (info?.isEntry || info?.importers.some((i) => i.endsWith(".html")))
+			return null;
 		const names = reach.get(id);
 		if (!names) return null;
 		if (names.has("shell")) return "shell";

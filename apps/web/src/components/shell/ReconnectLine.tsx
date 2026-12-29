@@ -4,11 +4,11 @@
 import { type Query, useIsFetching } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
-import { frameless } from "@/components/Sidebar";
 import { Ring } from "@/components/shared/Ring";
 import { useNow } from "@/hooks/use-now";
 import { lineAsOf, useStreamStatus } from "@/lib/api/live-refresh";
 import { formatClock } from "@/lib/format-time";
+import { frameless } from "@/lib/managing";
 import { cn } from "@/lib/utils";
 
 const SLOW_MS = 3_000;

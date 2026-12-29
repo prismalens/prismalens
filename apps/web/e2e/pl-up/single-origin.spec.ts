@@ -48,7 +48,7 @@ test("first run: a fresh artifact serves the SPA from the same origin as its API
 	expect(health.status()).toBe(200);
 
 	await page.goto("/");
-	// A prerendered shell hydrating into the router — no SSR, no server functions.
+	// The static HTML stamps the theme before the app starts.
 	await expect(page.locator("html")).toHaveAttribute("class", /dark|light/);
 
 	// The root is guarded and this browser holds no device cookie, so the guard
