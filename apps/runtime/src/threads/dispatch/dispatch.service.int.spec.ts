@@ -4,9 +4,10 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ThreadJobData } from "@prismalens/wire";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { RunPorts } from "./run-ports.js";
 import { fromPerson, fromSystem } from "./message-origin.js";
+import type { JobRunner } from "./dispatcher.js";
 import { startService, stopService } from "../../../test/support/running.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 1162 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -17,7 +18,7 @@ const env = await vi.hoisted(async () => {
 	const path = await import("node:path");
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), "pl-dispatch-spec-"));
 	process.env.PRISMALENS_HOME = path.join(root, "data");
-	return { root, ports: null as RunPorts | null };
+	return { root, ports: null as RunPorts | null, runner: null as JobRunner | null };
 });
 
 vi.mock("./in-process-runner.js", async (importOriginal) => {
@@ -26,7 +27,8 @@ vi.mock("./in-process-runner.js", async (importOriginal) => {
 		...actual,
 		createInProcessRunner: (ports: RunPorts) => {
 			env.ports = ports;
-			return actual.createInProcessRunner(ports);
+			const real = actual.createInProcessRunner(ports);
+			return ((job, sink) => (env.runner ?? real)(job, sink)) satisfies JobRunner;
 		},
 	};
 });
@@ -1765,7 +1767,42 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		await stopService(service);
 	});
 
-	it("a stop during a lease retry ends its containment, keeps the lease and goes on to end the runs", async () => {
+	it("a recheck that settles its last recovery after a stop began leaves dispatch held, so no run starts", async () => {
+		const row = await thread({ status: "pending", liveTurn: "answer", endReason: "interrupted" });
+		await job(row.id, { resume: recoveryOf(1) }, "pending");
+		const { service } = recovering({ enabled: false });
+		const transaction = vi.spyOn(prisma, "$transaction").mockRejectedValue(new Error("database is locked"));
+		const updateMany = prisma.job.updateMany.bind(prisma.job);
+		const parking = vi.spyOn(prisma.job, "updateMany").mockImplementation(((args: { data?: { runAt?: Date } }) =>
+			args?.data?.runAt ? Promise.reject(new Error("database is locked")) : updateMany(args as never)) as never);
+		const timers = vi.spyOn(globalThis, "setInterval");
+		await startService(service);
+		const retry = timers.mock.calls.find(([, ms]) => ms === 10_000)?.[0] as () => void;
+		timers.mockRestore();
+		transaction.mockRestore();
+		parking.mockRestore();
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const real = prisma.$transaction;
+		const refusing = vi.spyOn(prisma, "$transaction").mockImplementation((async (...args: Parameters<typeof real>) => {
+			await held;
+			return real(...args);
+		}) as never);
+		retry();
+		await vi.waitFor(() => expect(refusing).toHaveBeenCalledTimes(1));
+
+		const stopping = stopService(service);
+		release();
+		await stopping;
+		refusing.mockRestore();
+
+		expect((await prisma.job.findUniqueOrThrow({ where: { threadId: row.id } })).status).toBe("cancelled");
+		expect(service["dispatcher"]["held"]).toBe(true);
+	});
+
+	it("a stop during a lease retry ends its containment, keeps the lease and goes on to end the live run", async () => {
 		const run = await thread({ status: "failed", acpSessionId: "ses_1" });
 		await prisma.checkoutLease.create({
 			data: { canonicalPath: `/held-${run.id}`, threadId: run.id, generation: "g" },
@@ -1778,9 +1815,24 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		const retry = timers.mock.calls.find(([, ms]) => ms === 60_000)?.[0] as () => void;
 		timers.mockRestore();
 		const ended: string[] = [];
-		vi.spyOn(service["dispatcher"], "stop").mockImplementation(async () => {
-			ended.push("runs");
+		const live = await thread({ status: "running", liveTurn: "answer" });
+		const j = await job(live.id, {}, "running");
+		env.runner = () => {
+			let end!: (outcome: { outcome: "cancelled" }) => void;
+			const done = new Promise<{ outcome: "cancelled" }>((resolve) => {
+				end = resolve;
+			});
+			const kill = () => {
+				ended.push("run");
+				end({ outcome: "cancelled" });
+			};
+			return { done, kill, cancel: kill };
+		};
+		onTestFinished(() => {
+			env.runner = null;
 		});
+		service["dispatcher"]["startJob"]({ id: j.id, kind: j.kind, threadId: live.id, payload: j.payload, priority: j.priority, attempts: 1 });
+		expect(service["dispatcher"].running).toBe(1);
 		// Ends only when told to; its own limit is 20 seconds.
 		const contained = vi.fn(
 			(_id: string, _session: string | null, signal?: AbortSignal) =>
@@ -1798,7 +1850,11 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		const stopping = stopService(service).then(() => "stopped");
 		const outcome = await Promise.race([stopping, new Promise((r) => setTimeout(r, 3_000, "still waiting"))]);
 
-		expect({ outcome, ended }).toEqual({ outcome: "stopped", ended: ["containment", "runs"] });
+		expect({ outcome, ended }).toEqual({ outcome: "stopped", ended: ["containment", "run"] });
+		expect(service["dispatcher"].running).toBe(0);
+		// Its job stays claimed, so the next start reads it as cut off and not as stopped by a person.
+		expect((await prisma.job.findUniqueOrThrow({ where: { id: j.id } })).status).toBe("running");
+		await prisma.job.delete({ where: { id: j.id } });
 		expect(await prisma.checkoutLease.count({ where: { threadId: run.id } })).toBe(1);
 		await prisma.checkoutLease.deleteMany({ where: { threadId: run.id } });
 	});

@@ -1517,6 +1517,8 @@ export class DispatchService {
 			!(await this.checkRecoveries(this.unchecked, stopping))
 		)
 			return;
+		// Letting dispatch go now could start a run only for the stop to kill it.
+		if (stopping.aborted) return;
 		this.unchecked = null;
 		this.dispatcher.unhold();
 	}
