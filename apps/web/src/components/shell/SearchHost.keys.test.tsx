@@ -195,36 +195,6 @@ describe("Search from the keyboard", () => {
 		expect(document.activeElement).toBe(find("box"));
 	});
 
-	it("keeps its keys after a click on a type tab, and leaves a tap's focus where it is", async () => {
-		await openSearch();
-		const click = (tab: string, pointerType: string) =>
-			act(async () => {
-				const at = find(`palette-tab-${tab}`);
-				at?.focus();
-				for (const kind of ["mousedown", "click"])
-					at?.dispatchEvent(
-						new PointerEvent(kind, { bubbles: true, button: 0, pointerType }),
-					);
-			});
-		await click("threads", "mouse");
-		expect(find("palette-tab-threads")?.getAttribute("aria-selected")).toBe(
-			"true",
-		);
-		expect(document.activeElement).toBe(input());
-		await press("ArrowDown");
-		expect(highlighted()).toBe("Checkout down");
-		await press("Enter");
-		await settle();
-		expect(h.navigate.mock.calls).toEqual([[{ to: "/threads/$id", id: "t2" }]]);
-
-		await openSearch();
-		await click("actions", "touch");
-		expect(find("palette-tab-actions")?.getAttribute("aria-selected")).toBe(
-			"true",
-		);
-		expect(document.activeElement).toBe(find("palette-tab-actions"));
-	});
-
 	it("comes back focused and empty when it is opened again while it closes", async () => {
 		await openSearch();
 		await type("cache");

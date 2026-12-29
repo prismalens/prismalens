@@ -437,10 +437,12 @@ export function Palette({
 				className="px-3"
 				data-scroll-x
 				data-testid="palette-tabs"
-				// The list reads its keys on the field. A tap leaves it, or the phone's keyboard would open.
-				onClick={(e) => {
-					if ((e.nativeEvent as PointerEvent).pointerType !== "touch")
-						field.current?.focus();
+				// The list reads its keys on the field, and a pressed tab takes focus. Not on click: the
+				// results resize first, so it lands beside the tab. On a phone focus opens the keyboard.
+				onMouseDown={(e) => {
+					if (phone) return;
+					e.preventDefault();
+					field.current?.focus();
 				}}
 			>
 				<Tabs
