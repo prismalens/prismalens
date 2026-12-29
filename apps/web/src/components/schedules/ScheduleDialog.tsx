@@ -43,7 +43,6 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { ToastAction } from "@/components/ui/toast";
 import { useAllRepositories } from "@/lib/api/hooks";
 import {
 	useCreateSchedule,
@@ -336,16 +335,12 @@ export function ScheduleDialog({
 							recurrence?.type === "cron" ? zone : HOST_ZONE,
 						)) ??
 					undefined,
-				action: (
-					<ToastAction
-						altText="Open the schedule"
-						onClick={() =>
-							void navigate({ to: "/schedules/$id", params: { id: made.id } })
-						}
-					>
-						Open
-					</ToastAction>
-				),
+				action: {
+					label: "Open",
+					says: "Open the schedule",
+					onClick: () =>
+						void navigate({ to: "/schedules/$id", params: { id: made.id } }),
+				},
 			});
 		}
 		onOpenChange(false);

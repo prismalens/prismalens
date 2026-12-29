@@ -21,7 +21,6 @@ import {
 	InterruptedDock,
 	RepoFailedDock,
 } from "@/components/thread/session/StopDocks";
-import { useToast } from "@/hooks/use-toast";
 import {
 	useRetryNow,
 	useSetAutoResume,
@@ -40,6 +39,7 @@ import { accountLink, stopMode, stopStrip } from "@/lib/provider-stop";
 import { notResumedReason } from "@/lib/restart";
 import { stopCause } from "@/lib/stop-causes";
 import { threadLogin } from "@/lib/thread-login";
+import { toast } from "@/lib/toast";
 import { DOCK_ORDER, type LaneSlots, type SlotContext } from "./types";
 
 // Docks the thread shows over its box load when one is drawn (#1101 category 12); the
@@ -84,7 +84,6 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 	const retry = useRetryNow(threadId ?? "");
 	const resume = useResumeThread("inline");
 	const [resumeError, setResumeError] = useState<string | null>(null);
-	const { toast } = useToast();
 	// One skip at a time: a second click inside the Undo window would outlive its Undo.
 	const skipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const skipToast = useRef<{ dismiss: () => void } | null>(null);

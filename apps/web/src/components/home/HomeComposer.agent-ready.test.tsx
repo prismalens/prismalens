@@ -30,7 +30,7 @@ vi.mock("./use-import-handoff", () => ({ useImportHandOff: () => vi.fn() }));
 vi.mock("@/components/shell/RestartNotice", () => ({
 	RestartNotice: () => null,
 }));
-vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
+vi.mock("@/lib/toast", () => ({ toast: vi.fn() }));
 vi.mock("@/lib/api/hooks", () => ({
 	useAllRepositories: () => ({ data: undefined }),
 	useCheckHarness: () => ({ mutate: h.check, isPending: false }),

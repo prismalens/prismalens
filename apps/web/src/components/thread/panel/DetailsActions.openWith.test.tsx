@@ -42,7 +42,7 @@ vi.mock("@/lib/api/orpc-client", () => ({
 	},
 }));
 
-vi.mock("@/hooks/use-toast", () => ({ toast: vi.fn() }));
+vi.mock("@/lib/toast", () => ({ toast: vi.fn() }));
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
