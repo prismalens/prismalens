@@ -13,6 +13,7 @@ import {
 } from "@ui-sdk/react/toast";
 import { X } from "lucide-react";
 import { DismissableLayer } from "radix-ui/internal";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { TOAST, TOAST_TEXT, TOAST_TITLE } from "@/components/ui/toast-look";
 import { openAttentionToast } from "@/lib/attention/attention-toasts";
@@ -132,14 +133,25 @@ function Drawn({ t }: { t: ToastItem }) {
 	);
 }
 
-/** The SDK announces the title and description alone; the button is said with them. */
+/** Past the SDK's longest wait (400 ms) before it reads a toast's text aloud. */
+const SPOKEN_MS = 1_000;
+
+/**
+ * The SDK announces the title's and description's text alone, so the button's words stand there
+ * until they are spoken; after that a reader on the page meets them once, on the button.
+ */
 function Words({ text, button }: { text?: string; button?: ToastButton }) {
 	const says = button && (button.says ?? button.label);
+	const [spoken, setSpoken] = useState(false);
+	useEffect(() => {
+		const t = setTimeout(() => setSpoken(true), SPOKEN_MS);
+		return () => clearTimeout(t);
+	}, []);
 	if (!text && !says) return null;
 	return (
 		<ToastDescription className={text ? TOAST_TEXT : "sr-only"}>
 			{text}
-			{says && <span className="sr-only"> {says}</span>}
+			{says && !spoken && <span className="sr-only"> {says}</span>}
 		</ToastDescription>
 	);
 }

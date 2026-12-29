@@ -294,6 +294,22 @@ describe("the toast layer", () => {
 		expect(up()).toEqual([]);
 	});
 
+	it("keeps its button's words on the button alone once they were spoken", async () => {
+		await raise({
+			title: "Not copied",
+			description: "Save it instead.",
+			action: { label: "Save as a file", onClick: () => {} },
+		});
+		await pass(500);
+		expect(document.querySelector('[aria-live="assertive"]')?.textContent).toBe(
+			"Not copied. Save it instead. Save as a file",
+		);
+		await pass(600);
+		expect(drawn()[0]?.textContent).toBe(
+			"Not copiedSave it instead.Save as a file",
+		);
+	});
+
 	it("says the notice with its button's words, and another thread's event after it, politely", async () => {
 		await raise({
 			title: "Turn undone",
