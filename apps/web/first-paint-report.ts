@@ -207,7 +207,10 @@ export function firstPaintReport(dist: string): Plugin[] {
 		applyToEnvironment: (env) => env.name === "client",
 		writeBundle() {
 			const file = join(dist, "client", "index.html");
-			writeFileSync(file, preloadHints(readFileSync(file, "utf8"), scripts));
+			writeFileSync(
+				file,
+				entryAfterFrame(preloadHints(readFileSync(file, "utf8"), scripts)),
+			);
 		},
 	};
 	return [report, html];
@@ -238,4 +241,18 @@ export function preloadHints(
 	const add = `<script>(function(){var P=${JSON.stringify(byPath)},p=location.pathname+location.search;for(var i=0;i<P.length;i++)if(new RegExp(P[i][0]).test(p)){P[i][1].forEach(function(h){var l=document.createElement('link');l.rel='modulepreload';l.href=h;document.head.appendChild(l);});return;}})();</script>`;
 	const at = last.index + last[0].length;
 	return html.slice(0, at) + add + html.slice(at);
+}
+
+/**
+ * Vite moves the entry's script into the head, where files that arrive at once run the whole app
+ * before the boot frame's first paint. At the end of the body the frame paints first.
+ */
+export function entryAfterFrame(html: string): string {
+	const entry = html.match(/<script type="module"[^>]*><\/script>/)?.[0];
+	const end = html.lastIndexOf("</body>");
+	if (!entry || end < 0)
+		throw new Error(
+			"index.html has no module script or no body to end with it",
+		);
+	return (html.slice(0, end) + entry + html.slice(end)).replace(entry, "");
 }

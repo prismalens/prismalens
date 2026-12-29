@@ -3,9 +3,11 @@
 
 import { describe, expect, it } from "vitest";
 import {
+	entryAfterFrame,
 	NOT_AT_FIRST_PAINT,
 	NOT_ON_PAGE,
 	notAtFirstPaint,
+	preloadHints,
 } from "./first-paint-report";
 
 const REASON =
@@ -130,4 +132,35 @@ describe("notAtFirstPaint", () => {
 			notAtFirstPaint([kitPicker, codeHost, agentPicker], "diff"),
 		).toEqual(expectedAll);
 	});
+});
+
+const ENTRY =
+	'<script type="module" crossorigin src="/assets/index-a.js"></script>';
+const SHELL =
+	'<link rel="modulepreload" crossorigin href="/assets/shell-b.js">';
+const FRAME = '<div id="root"></div><div id="boot">frame</div>';
+
+it("puts the entry's script once, after the boot frame, and leaves the preloads in the head", () => {
+	expect(
+		entryAfterFrame(
+			`<head>${ENTRY}${SHELL}</head><body>${FRAME}</body></html>`,
+		),
+	).toBe(`<head>${SHELL}</head><body>${FRAME}${ENTRY}</body></html>`);
+});
+
+it("keeps the landing page's own preloads in the head when the entry moves", () => {
+	const html = entryAfterFrame(
+		preloadHints(`<head>${ENTRY}${SHELL}</head><body>${FRAME}</body>`, {
+			home: ["assets/home-c.js", "assets/shell-b.js"],
+		}),
+	);
+	const [head, body] = html.split("</head>");
+	expect(head).toContain('["/assets/home-c.js"]');
+	expect(body).toBe(`<body>${FRAME}${ENTRY}</body>`);
+});
+
+it("refuses a page with no entry script", () => {
+	expect(() => entryAfterFrame(`<body>${FRAME}</body>`)).toThrow(
+		"index.html has no module script or no body to end with it",
+	);
 });
