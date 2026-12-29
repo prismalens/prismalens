@@ -79,18 +79,27 @@ describe("work that runs one at a time", () => {
 		expect(log).toEqual(["caller", "work"]);
 	});
 
-	it("idle resolves only once everything asked for before it has ended", async () => {
+	it("idle resolves only once everything asked for before it has ended, the work still waiting its turn too", async () => {
 		const turns = oneAtATime();
 		const log: string[] = [];
 		const a = held("a", log);
+		const b = held("b", log);
 		void turns(a.work);
+		void turns(b.work);
 		const idle = turns.idle().then(() => log.push("idle"));
 		await settle();
-		const whileHeld = [...log];
+		const whileFirst = [...log];
 		a.end();
+		await settle();
+		const whileSecond = [...log];
+		b.end();
 		await idle;
 
-		expect({ whileHeld, log }).toEqual({ whileHeld: ["a"], log: ["a", "idle"] });
+		expect({ whileFirst, whileSecond, log }).toEqual({
+			whileFirst: ["a"],
+			whileSecond: ["a", "b"],
+			log: ["a", "b", "idle"],
+		});
 	});
 
 	it("hands the turn on without a timer, so none has to pass", async () => {
