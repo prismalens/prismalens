@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller, UseGuards } from "@nestjs/common";
-import { Implement, implement } from "@orpc/nest";
 import { projectSettingsContract } from "@prismalens/wire";
 import { requireHostOwner } from "../../host/access/host.js";
 import {
@@ -10,19 +8,23 @@ import {
 	requireOperate,
 	requireOwner,
 } from "../../host/access/owner.js";
-import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
-import { ProjectSettingsService } from "./project-settings.service.js";
+import { implement } from "../../shared/utils/implement.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
+import { writes } from "../../transport/http/throttle.js";
+import type { ProjectSettingsService } from "./project-settings.service.js";
 
 /** Setup and teardown run on the host, and its folders are the owner's to point at. */
 const OWNER = "Only the owner can change a project's settings.";
 const VIEW_ONLY = "This device can view and answer, not change projects.";
 
-@UseGuards(MutationThrottleGuard)
-@Controller()
 export class ProjectSettingsController {
+	static readonly http: HttpFace<ProjectSettingsController> = {
+		throttle: writes,
+		routes: { projectSettings: contract },
+	};
+
 	constructor(private readonly service: ProjectSettingsService) {}
 
-	@Implement(projectSettingsContract)
 	projectSettings() {
 		const c = projectSettingsContract;
 		const owned = { canEdit: true };

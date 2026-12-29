@@ -10,10 +10,10 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { Logger } from "@nestjs/common";
 import { MIRROR_TIPS } from "@prismalens/agent-host";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setMirrorLocations, sweepUnusedMirrors } from "../../agents/harness/mirror-location.js";
+import { Logger } from "../../host/logger/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { RunWorkspacesService } from "./run-workspaces.service.js";
 

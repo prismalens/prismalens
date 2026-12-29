@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, Optional } from "@nestjs/common";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import {
@@ -10,13 +9,13 @@ import {
 	isFailure,
 	type ToolOutcome,
 } from "../../integrations/harness/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { liveChanges } from "../../transport/live/live-changes.js";
 import { fromSystem } from "../dispatch/message-origin.js";
-import { ThreadTreeService } from "../tree/thread-tree.service.js";
-import { TreeIo } from "../tree/tree-io.service.js";
+import type { ThreadTreeService } from "../tree/thread-tree.service.js";
+import type { TreeIo } from "../tree/tree-io.service.js";
 import type { ThreadCaller } from "./caller.js";
-import { InsideCallers } from "./inside-callers.service.js";
+import type { InsideCallers } from "./inside-callers.service.js";
 import { Kept } from "./kept.js";
 import { said } from "./said.js";
 import {
@@ -24,7 +23,7 @@ import {
 	isPlainWork,
 	shortId,
 	type ThreadFact,
-	ThreadFacts,
+	type ThreadFacts,
 	targetOf,
 } from "./thread-facts.service.js";
 
@@ -65,7 +64,6 @@ const logger = new Logger({ context: "ThreadWaits" });
  * `pl_thread_wait`. A run is sent one message when a thread changes, which survives its turn and a
  * restart; an app's call is held until something changes, as it can't be sent anything.
  */
-@Injectable()
 export class ThreadWaits {
 	private readonly told = new Kept<Told>("w");
 	private readonly refused = new Map<string, number>();
@@ -76,7 +74,7 @@ export class ThreadWaits {
 		private readonly facts: ThreadFacts,
 		private readonly callers: InsideCallers,
 		private readonly io: TreeIo,
-		@Optional() private readonly tree?: ThreadTreeService,
+		private readonly tree: ThreadTreeService,
 	) {}
 
 	wait(
@@ -264,7 +262,7 @@ export class ThreadWaits {
 			),
 		]);
 		if (got.state === "delivered")
-			await this.tree?.told(waiter, [...changed.map((f) => f.row.id), ...gone]);
+			await this.tree.told(waiter, [...changed.map((f) => f.row.id), ...gone]);
 		return true;
 	}
 

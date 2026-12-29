@@ -1,30 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller, Optional } from "@nestjs/common";
-import { Implement, implement, ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import { threadsContract } from "@prismalens/wire";
 import type { Request } from "express";
-import { ThreadNamerService } from "../agents/harness/thread-namer.service.js";
-import { CronService } from "../automation/cron/cron.service.js";
+import type { ThreadNamerService } from "../agents/harness/thread-namer.service.js";
+import type { CronService } from "../automation/cron/cron.service.js";
 import { isOwner, requireOperate, requireOwner } from "../host/access/owner.js";
 import { OPERATE_SCOPE } from "../host/auth/index.js";
+import { implement } from "../shared/utils/implement.js";
+import { contract, type HttpFace } from "../transport/http/route.js";
 import { sharedRead } from "../transport/live/shared-read.js";
 import { FollowUpRefused } from "./dispatch/dispatch.service.js";
-import { FixThreadsService } from "./fix-threads.service.js";
-import { GitActionsService } from "./git-actions.service.js";
-import { LinksService } from "./links.service.js";
-import { PrFeedService } from "./pr-feed.service.js";
-import { PullRequestsService } from "./pull-requests.service.js";
-import { RewindService } from "./rewind.service.js";
-import { AttachmentsService } from "./runs/attachments.service.js";
-import { ThreadSearchService } from "./runs/thread-window/thread-search.service.js";
-import { ThreadContextService } from "./thread-context.service.js";
-import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
-import { ThreadMenuService } from "./thread-menu.service.js";
-import { ThreadRootsService } from "./thread-roots.service.js";
-import { ThreadStatusService } from "./thread-status.service.js";
-import { ThreadsService } from "./threads.service.js";
+import type { FixThreadsService } from "./fix-threads.service.js";
+import type { GitActionsService } from "./git-actions.service.js";
+import type { LinksService } from "./links.service.js";
+import type { PrFeedService } from "./pr-feed.service.js";
+import type { PullRequestsService } from "./pull-requests.service.js";
+import type { RewindService } from "./rewind.service.js";
+import type { AttachmentsService } from "./runs/attachments.service.js";
+import type { ThreadSearchService } from "./runs/thread-window/thread-search.service.js";
+import type { ThreadContextService } from "./thread-context.service.js";
+import type { ThreadLifecycleService } from "./thread-lifecycle.service.js";
+import type { ThreadMenuService } from "./thread-menu.service.js";
+import type { ThreadRootsService } from "./thread-roots.service.js";
+import type { ThreadStatusService } from "./thread-status.service.js";
+import type { ThreadsService } from "./threads.service.js";
 
 /** The device may start, continue and stop runs: the host's session, or a device paired to. */
 function canOperate(request: unknown): boolean {
@@ -33,8 +34,11 @@ function canOperate(request: unknown): boolean {
 	);
 }
 
-@Controller()
 export class ThreadsController {
+	static readonly http: HttpFace<ThreadsController> = {
+		routes: { routes: contract },
+	};
+
 	constructor(
 		private readonly threads: ThreadsService,
 		private readonly attachments: AttachmentsService,
@@ -44,14 +48,14 @@ export class ThreadsController {
 		private readonly feed: PrFeedService,
 		private readonly cronJobs: CronService,
 		private readonly lifecycle: ThreadLifecycleService,
-		@Optional() private readonly finder?: ThreadSearchService,
-		@Optional() private readonly menu?: ThreadMenuService,
-		@Optional() private readonly status?: ThreadStatusService,
-		@Optional() private readonly namer?: ThreadNamerService,
-		@Optional() private readonly fixes?: FixThreadsService,
-		@Optional() private readonly rewinds?: RewindService,
-		@Optional() private readonly gitActions?: GitActionsService,
-		@Optional() private readonly roots?: ThreadRootsService,
+		private readonly finder?: ThreadSearchService,
+		private readonly menu?: ThreadMenuService,
+		private readonly status?: ThreadStatusService,
+		private readonly namer?: ThreadNamerService,
+		private readonly fixes?: FixThreadsService,
+		private readonly rewinds?: RewindService,
+		private readonly gitActions?: GitActionsService,
+		private readonly roots?: ThreadRootsService,
 	) {}
 
 	private need<T>(service: T | undefined): T {
@@ -60,7 +64,6 @@ export class ThreadsController {
 		return service;
 	}
 
-	@Implement(threadsContract)
 	routes() {
 		const refusedAs = (e: unknown) => {
 			if (e instanceof FollowUpRefused)

@@ -27,7 +27,6 @@ import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { call as orpcCall } from "@orpc/server";
-import { ConfigService } from "@nestjs/config";
 import type { Request } from "express";
 import { telemetryStub } from "../../../test/factories/index.js";
 import type { RepositoryIconService } from "./repository-icon.service.js";
@@ -68,7 +67,7 @@ beforeAll(async () => {
 	await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 	prisma = new PrismaService();
 	await prisma.$connect();
-	const creds = new CredentialsService(new ConfigService({ PRISMALENS_ENCRYPTION_KEY: "0123456789abcdef".repeat(4) }));
+	const creds = new CredentialsService("0123456789abcdef".repeat(4));
 	const telemetry = telemetryStub();
 	const integrations = new IntegrationsService(prisma, creds, telemetry);
 	integrations.onModuleInit();

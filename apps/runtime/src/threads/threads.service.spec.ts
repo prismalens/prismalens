@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Logger } from "@nestjs/common";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Logger } from "../host/logger/index.js";
 import { ThreadsController } from "./threads.controller.js";
 import { ThreadsService, threadView } from "./threads.service.js";
 

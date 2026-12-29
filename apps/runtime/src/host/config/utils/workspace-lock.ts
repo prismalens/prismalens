@@ -33,8 +33,8 @@
  * does not run `exit` listeners for a signal-terminated process, so an `exit`
  * listener alone left the file behind on every `SIGTERM` and `SIGINT` — which
  * made the stale-reclaim path below the common case rather than the rare one.
- * The API therefore enables Nest's shutdown hooks and releases the lock from
- * one, so the release happens **after** the app has finished closing: releasing
+ * The API therefore listens for the signal and releases the lock itself, so
+ * the release happens **after** the app has finished closing: releasing
  * earlier would let a second `pl up` in while this one is still writing.
  * {@link releaseWorkspaceLock} is idempotent, never throws, and refuses to
  * unlink a lock whose recorded pid is not ours — the same identity check
@@ -134,6 +134,9 @@ const SIGNAL_NUMBERS: Readonly<Record<string, number>> = {
 
 /** Why the last `reclaim` could not take the sidecar, for the refusal text. */
 let lastStealRefusal: StealRefusal | null = null;
+
+/** How long a stop may take before the process ends anyway. */
+export const STOP_DEADLINE_MS = 10_000;
 
 /** Removes the listeners armed by {@link armForcedExitOnSecondSignal}. */
 let disarmForcedExitFn: (() => void) | null = null;
@@ -535,7 +538,7 @@ export function releaseWorkspaceLock(): boolean {
  */
 export function armForcedExitOnSecondSignal(
 	signals: readonly NodeJS.Signals[],
-	deadlineMs = 10_000,
+	deadlineMs = STOP_DEADLINE_MS,
 ): () => void {
 	let received = 0;
 	let deadline: NodeJS.Timeout | null = null;

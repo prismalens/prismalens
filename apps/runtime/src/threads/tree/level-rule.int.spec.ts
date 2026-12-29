@@ -146,13 +146,8 @@ const AGENTS = [
 ] as const;
 const ASKING: readonly AccessLevel[] = ["supervised", "auto-edits", "auto"];
 
-/** The app's modules as the gateway looks them up: only the pull request and undo actions are here. */
-const modules = {
-	get: (token: symbol) => {
-		if (token.description !== "THREAD_WATCHES") throw new Error("absent");
-		return watches;
-	},
-};
+/** What the gateway asks per call: only the pull request and undo actions are here. */
+const links = { watches: () => watches as never };
 
 let prisma: InstanceType<typeof PrismaService>;
 let gateway: InstanceType<typeof GatewayService>;
@@ -201,9 +196,9 @@ function start() {
 	actions = new PendingActionsService(prisma, settings, io, asks);
 	tree = new ThreadTreeService(prisma, {} as never, dispatch as never, threadRuns as never, settings, actions, io);
 	const http = {
-		httpAdapter: { getHttpServer: () => ({ address: () => ({ address: "127.0.0.1", family: "IPv4", port: 3001 }) }) },
+		server: { address: () => ({ address: "127.0.0.1", family: "IPv4", port: 3001 }) },
 	};
-	gateway = new GatewayService(prisma, http as never, modules as never);
+	gateway = new GatewayService(prisma, http as never, links);
 	const proposals = new ProposalsService(prisma, io, settings, {} as never, {} as never);
 	new TreeGateway(gateway, tree, actions, proposals, settings).onModuleInit();
 	const controller = new ThreadRunsController(new ThreadRunsService(prisma, {} as never), dispatch as never, ...([] as unknown as [never, never, never, never, never, never, never]));
@@ -644,8 +639,8 @@ describe("without PrismaLens's approvals", () => {
 	it.each(ASKING)("nothing that needs one runs at %s", async (level) => {
 		const bare = new GatewayService(
 			prisma,
-			{ httpAdapter: { getHttpServer: () => ({ address: () => ({ address: "127.0.0.1", family: "IPv4", port: 3001 }) }) } } as never,
-			modules as never,
+			{ server: { address: () => ({ address: "127.0.0.1", family: "IPv4", port: 3001 }) } } as never,
+			links,
 		);
 		gateway = bare;
 		const id = await thread(level);

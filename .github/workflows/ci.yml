@@ -2,7 +2,7 @@
 # decided by its plan (scripts/ci-plan.mjs); the proofs a PR does not need on every push, and the
 # live agent check, are in `proofs.yml` and `nightly.yml`.
 #
-# This is a pnpm + Turborepo monorepo (NestJS API + React UI built with Vite + a per-run
+# This is a pnpm + Turborepo monorepo (Express API + React UI built with Vite + a per-run
 # thread child + shared @prismalens/* packages). The jobs mirror the commands a
 # contributor runs locally (see CONTRIBUTING.md).
 #
@@ -704,7 +704,7 @@ jobs:
       # The launcher's .cmd shim is started through cmd.exe only on Windows.
       - name: Launcher mirror tests on Windows
         if: matrix.part == 'scripts'
-        run: node scripts/run-root.mjs node --test --test-timeout=300000 scripts/lib/launcher-mirror.test.mjs scripts/journeys/targets/packed.test.mjs
+        run: node scripts/run-root.mjs node --test --test-timeout=300000 scripts/lib/launcher-mirror.test.mjs scripts/lib/run-root.test.mjs scripts/journeys/targets/packed.test.mjs
 
       - name: Pester
         if: matrix.part == 'pester'

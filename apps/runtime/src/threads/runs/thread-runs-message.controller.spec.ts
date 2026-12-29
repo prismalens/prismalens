@@ -3,25 +3,16 @@
 
 /** POST /threads/:id/messages (#743). Mocked service + dispatch. */
 
-import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
-import type { ExecutionContext } from "@nestjs/common";
-import { GUARDS_METADATA } from "@nestjs/common/constants.js";
-import { Reflector } from "@nestjs/core";
-import { Test, type TestingModule } from "@nestjs/testing";
-import { ThrottlerException, ThrottlerStorageService } from "@nestjs/throttler";
-import { ORPCError } from "@orpc/nest";
-import { DispatchService } from "../dispatch/dispatch.service.js";
+import { ORPCError } from "@orpc/server";
 import { ThreadRunsController } from "./thread-runs.controller.js";
-import { ThreadRunsService } from "./thread-runs.service.js";
-import { AttachmentsService } from "./attachments.service.js";
-import { HarnessService } from "../../agents/harness/harness.service.js";
-import { SessionLifecycleService } from "../../automation/wakes/session-lifecycle.service.js";
-import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
-import { composerStubs, telemetryStub } from "../../../test/factories/index.js";
+import { threadRunsController } from "../../../test/factories/thread-runs-controller.factory.js";
+import { runHandlers } from "../../../test/support/run-handlers.js";
 import { onFakeTime } from "../../../test/support/fake-time.js";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Request, Response } from "express";
+import { throttle, writes } from "../../transport/http/throttle.js";
 
 const mockThreadRunsService = {
 	findById: vi.fn(),
@@ -69,22 +60,10 @@ describe("ThreadRunsController.message (#743)", () => {
 
 	beforeEach(async () => {
 		vi.clearAllMocks();
-		const module: TestingModule = await Test.createTestingModule({
-			controllers: [ThreadRunsController],
-			providers: [
-				...composerStubs(),
-				{ provide: ThreadRunsService, useValue: mockThreadRunsService },
-				{ provide: DispatchService, useValue: mockDispatchService },
-				{ provide: TelemetryService, useValue: telemetryStub() },
-				{ provide: AttachmentsService, useValue: { forJob: vi.fn(async () => []) } },
-				{ provide: HarnessService, useValue: { launchProbe: () => ({}) } },
-				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
-			],
-		})
-			.overrideGuard(MutationThrottleGuard)
-			.useValue({ canActivate: () => true })
-			.compile();
-		controller = module.get(ThreadRunsController);
+		controller = threadRunsController({
+			threadRuns: mockThreadRunsService,
+			dispatch: mockDispatchService,
+		});
 	});
 
 	type Input = { id: string; text: string; mode: "queue" | "now"; harness?: string; model?: string; draftScope?: string; draftRev?: number; compact?: boolean; fresh?: boolean; accessLevel?: string };
@@ -340,22 +319,10 @@ describe("messages on a live row (#673 w59, T15, OBJ-004)", () => {
 	let controller: ThreadRunsController;
 	beforeEach(async () => {
 		vi.clearAllMocks();
-		const module: TestingModule = await Test.createTestingModule({
-			controllers: [ThreadRunsController],
-			providers: [
-				...composerStubs(),
-				{ provide: ThreadRunsService, useValue: mockThreadRunsService },
-				{ provide: DispatchService, useValue: mockDispatchService },
-				{ provide: TelemetryService, useValue: telemetryStub() },
-				{ provide: AttachmentsService, useValue: { forJob: vi.fn(async () => []) } },
-				{ provide: HarnessService, useValue: { launchProbe: () => ({}) } },
-				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
-			],
-		})
-			.overrideGuard(MutationThrottleGuard)
-			.useValue({ canActivate: () => true })
-			.compile();
-		controller = module.get(ThreadRunsController);
+		controller = threadRunsController({
+			threadRuns: mockThreadRunsService,
+			dispatch: mockDispatchService,
+		});
 	});
 	// biome-ignore lint/suspicious/noExplicitAny: unwrap the oRPC procedure wrapper.
 	const send = (input: { id: string; text: string; mode: "queue" }): Promise<any> =>
@@ -387,22 +354,11 @@ describe("ThreadRunsController.handoff (#849)", () => {
 
 	beforeEach(async () => {
 		vi.clearAllMocks();
-		const module: TestingModule = await Test.createTestingModule({
-			controllers: [ThreadRunsController],
-			providers: [
-				...composerStubs(),
-				{ provide: ThreadRunsService, useValue: mockThreadRunsService },
-				{ provide: DispatchService, useValue: mockDispatchService },
-				{ provide: TelemetryService, useValue: telemetryStub() },
-				{ provide: AttachmentsService, useValue: { forJob: vi.fn(async () => []) } },
-				{ provide: HarnessService, useValue: {} },
-				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
-			],
-		})
-			.overrideGuard(MutationThrottleGuard)
-			.useValue({ canActivate: () => true })
-			.compile();
-		controller = module.get(ThreadRunsController);
+		controller = threadRunsController({
+			threadRuns: mockThreadRunsService,
+			dispatch: mockDispatchService,
+			harness: {},
+		});
 	});
 
 	function handoffHandler(): (a: { input: { id: string; harness?: string } }) => Promise<unknown> {
@@ -465,45 +421,33 @@ describe("ThreadRunsController.handoff (#849)", () => {
 });
 
 describe("ThreadRunsController rate limit", () => {
-	function contextFor(method: string, path: string): ExecutionContext {
-		return {
-			switchToHttp: () => ({
-				getRequest: () => ({ method, path, ip: "127.0.0.1", headers: {} }),
-				getResponse: () => ({ header: () => undefined }),
-			}),
-			getClass: () => ThreadRunsController,
-			getHandler: () => ThreadRunsController.prototype.threadRuns,
-		} as unknown as ExecutionContext;
+	/** One write a minute, answering whether the request got through. */
+	function limitAllowingOne(): (method: string, path: string) => Promise<boolean> {
+		const limit = throttle(writes, [{ name: "default", ttl: 60_000, limit: 1 }]);
+		return async (method, path) => {
+			await runHandlers(limit, { method, path, ip: "127.0.0.1", headers: {} });
+			return true;
+		};
 	}
 
-	async function guardAllowingOne(): Promise<MutationThrottleGuard> {
-		const guard = new MutationThrottleGuard(
-			{ throttlers: [{ name: "default", ttl: 60_000, limit: 1 }] },
-			new ThrottlerStorageService(),
-			new Reflector(),
-		);
-		await guard.onModuleInit();
-		return guard;
-	}
-
-	it("is guarded by the mutation throttle", () => {
-		expect(Reflect.getMetadata(GUARDS_METADATA, ThreadRunsController)).toEqual([MutationThrottleGuard]);
+	it("is limited as writes are", () => {
+		expect(ThreadRunsController.http.throttle).toBe(writes);
 	});
 
 	it("never throttles reading a run", async () => {
-		const guard = await guardAllowingOne();
+		const send = limitAllowingOne();
 		for (const path of ["/api/threads/inv-1", "/api/threads/inv-1/status", "/api/threads/inv-1/events"]) {
 			for (let i = 0; i < 5; i++) {
-				await expect(guard.canActivate(contextFor("GET", path))).resolves.toBe(true);
+				await expect(send("GET", path)).resolves.toBe(true);
 			}
 		}
 	});
 
 	it("throttles starting and steering a run", async () => {
-		const guard = await guardAllowingOne();
+		const send = limitAllowingOne();
 		for (const path of ["/api/thread-records", "/api/threads/inv-1/messages"]) {
-			await expect(guard.canActivate(contextFor("POST", path))).resolves.toBe(true);
-			await expect(guard.canActivate(contextFor("POST", path))).rejects.toBeInstanceOf(ThrottlerException);
+			await expect(send("POST", path)).resolves.toBe(true);
+			await expect(send("POST", path)).rejects.toMatchObject({ status: 429 });
 		}
 	});
 });

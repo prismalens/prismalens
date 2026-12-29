@@ -4,7 +4,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { Logger } from "@nestjs/common";
+import { Logger } from "../../host/logger/index.js";
 import { resolveMigrationsDir, runMigrations } from "../../store/migrator/index.js";
 import { installFakeAgent } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
 import { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
@@ -56,9 +56,7 @@ it("refuses OpenCode replaced by broken 1.20.1 after checking 1.19.4, but still 
 		mkdirSync(config, { recursive: true });
 		const path = join(config, "opencode.json");
 		writeFileSync(path, JSON.stringify({ mcp: { docs: { type: "local", command: ["docs-mcp"] } } }));
-		const credentials = new CredentialsService({
-			get: (key: string) => key === "PRISMALENS_ENCRYPTION_KEY" ? "ab".repeat(32) : undefined,
-		} as unknown as ConstructorParameters<typeof CredentialsService>[0]);
+		const credentials = new CredentialsService("ab".repeat(32));
 		const setup = new AgentSetupService(prisma, service, credentials, new HarnessModelsService());
 		const instructions = "Check the release notes.";
 		const set = await setup.updateSharedSet({ instructions, instructionsFor: ["opencode"] });

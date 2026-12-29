@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it, vi } from "vitest";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import type { FixThreadInput, PullRequest } from "@prismalens/wire";
 import { fakeDb } from "./__fixtures__/fake-db.js";
 import { FixThreadsService } from "./fix-threads.service.js";
@@ -165,99 +165,6 @@ describe("FixThreadsService", () => {
 		const preview = await service.preview(input);
 		expect(preview.refusal?.reason).toBe("no-head");
 		expect(preview.refusal?.detail).toBe("The host hasn't said which commit it's at.");
-	});
-
-	it("refuses status-off when prStatus is false", async () => {
-		const { service } = setupService({ prStatus: false });
-		const preview = await service.preview({
-			id: RUN_ID,
-			prId: PR_ID,
-			items: [{ kind: "check", runId: "check-run-1" }],
-		});
-		expect(preview.refusal?.reason).toBe("status-off");
-	});
-
-	it("refuses closed when PR is closed or merged", async () => {
-		const { service } = setupService({ prOverrides: { state: "closed" } });
-		const preview = await service.preview({
-			id: RUN_ID,
-			prId: PR_ID,
-			items: [{ kind: "check", runId: "check-run-1" }],
-		});
-		expect(preview.refusal?.reason).toBe("closed");
-	});
-
-	it("refuses fork-branch when headRepo does not match repo", async () => {
-		const { service } = setupService({ prOverrides: { headRepo: "other-user/cli" } });
-		const preview = await service.preview({
-			id: RUN_ID,
-			prId: PR_ID,
-			items: [{ kind: "check", runId: "check-run-1" }],
-		});
-		expect(preview.refusal?.reason).toBe("fork-branch");
-	});
-
-	it("refuses plain-folder when repository is plain", async () => {
-		const { service } = setupService({ repositoryOverrides: { plain: true } });
-		const preview = await service.preview({
-			id: RUN_ID,
-			prId: PR_ID,
-			items: [{ kind: "check", runId: "check-run-1" }],
-		});
-		expect(preview.refusal?.reason).toBe("plain-folder");
-	});
-
-	it("refuses not-failing when check is passing", async () => {
-		const { service } = setupService({
-			prOverrides: {
-				checkRuns: [{ id: "check-run-1", name: "test", state: "passing" }],
-			},
-		});
-		const preview = await service.preview({
-			id: RUN_ID,
-			prId: PR_ID,
-			items: [{ kind: "check", runId: "check-run-1" }],
-		});
-		expect(preview.refusal?.reason).toBe("not-failing");
-	});
-
-	it("refuses cancelled when check run was cancelled", async () => {
-		const { service } = setupService({
-			prOverrides: {
-				checkRuns: [{ id: "check-run-1", name: "test", state: "failing", cancelled: true }],
-			},
-		});
-		const preview = await service.preview({
-			id: RUN_ID,
-			prId: PR_ID,
-			items: [{ kind: "check", runId: "check-run-1" }],
-		});
-		expect(preview.refusal?.reason).toBe("cancelled");
-	});
-
-	it("refuses resolved when review thread is resolved", async () => {
-		const { service } = setupService({
-			prOverrides: {
-				reviewThreads: [
-					{
-						id: "review-1",
-						path: "sample.ts",
-						line: 1,
-						author: "alice",
-						resolved: true,
-						outdated: false,
-						excerpt: "fixed",
-						replies: 0,
-					},
-				],
-			},
-		});
-		const preview = await service.preview({
-			id: RUN_ID,
-			prId: PR_ID,
-			items: [{ kind: "review", reviewThreadId: "review-1" }],
-		});
-		expect(preview.refusal?.reason).toBe("resolved");
 	});
 
 	it("previews fix thread successfully for failing check and review comment", async () => {

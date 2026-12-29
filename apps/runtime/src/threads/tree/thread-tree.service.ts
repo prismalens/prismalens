@@ -2,12 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	Injectable,
-	type OnApplicationBootstrap,
-	type OnModuleDestroy,
-	Optional,
-} from "@nestjs/common";
-import {
 	type CanonicalEvent,
 	isWorkflowTerminal,
 	LIVE_WORKFLOW_STATUSES,
@@ -36,7 +30,7 @@ import {
 	type AccessLevel,
 } from "@prismalens/wire/config/harness";
 import { storedUseDefault } from "../../agents/harness/harness.service.js";
-import { InboxService } from "../../automation/wakes/inbox.service.js";
+import type { InboxService } from "../../automation/wakes/inbox.service.js";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import {
@@ -51,28 +45,28 @@ import type {
 	Thread,
 	ThreadMessage as ThreadMessageRow,
 } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { committedHeads } from "../committed-heads.js";
-import {
+import type {
 	DispatchService,
-	type LineWait,
+	LineWait,
 } from "../dispatch/dispatch.service.js";
 import { fromSystem } from "../dispatch/message-origin.js";
 import type { PromptNote } from "../queue/run-queue.js";
-import { RewindService } from "../rewind.service.js";
+import type { RewindService } from "../rewind.service.js";
 import {
 	isForeignKeyViolation,
-	ThreadRunsService,
+	type ThreadRunsService,
 } from "../runs/thread-runs.service.js";
 import { isSettled } from "../settled.js";
 import { fixOf, startedVia } from "../started-via.js";
 import { isGrouped, ROOTS_PROJECT } from "../thread-roots.js";
-import { ThreadStatusService } from "../thread-status.service.js";
-import { actionReason, ThreadsService } from "../threads.service.js";
+import type { ThreadStatusService } from "../thread-status.service.js";
+import { actionReason, type ThreadsService } from "../threads.service.js";
 import { raisesApp } from "./app-reach.js";
 import { changedLines, type MessageChangedEvent } from "./message-changes.js";
 import {
-	PendingActionsService,
+	type PendingActionsService,
 	STOPPED_CALLER,
 } from "./pending-actions.service.js";
 import { PutOff } from "./put-off.js";
@@ -86,8 +80,8 @@ import {
 	stopHow,
 	stopperOf,
 } from "./stop-notices.js";
-import { isDuplicate, TreeIo } from "./tree-io.service.js";
-import { TreeSettings } from "./tree-settings.service.js";
+import { isDuplicate, type TreeIo } from "./tree-io.service.js";
+import type { TreeSettings } from "./tree-settings.service.js";
 import {
 	NOT_AGENT_STARTED,
 	TREE_BRANCH,
@@ -318,10 +312,7 @@ const LINE_WAITS: Record<LineWait, string> = {
 	turn: "gets this when the turn it runs and the messages before yours are done.",
 };
 
-@Injectable()
-export class ThreadTreeService
-	implements OnApplicationBootstrap, OnModuleDestroy
-{
+export class ThreadTreeService {
 	private timer: ReturnType<typeof setInterval> | undefined;
 	private ticking: Promise<void> | null = null;
 	private readonly putOff = new PutOff();
@@ -351,9 +342,9 @@ export class ThreadTreeService
 		private readonly settings: TreeSettings,
 		private readonly actions: PendingActionsService,
 		private readonly io: TreeIo,
-		@Optional() private readonly inbox?: InboxService,
-		@Optional() private readonly statuses?: ThreadStatusService,
-		@Optional() private readonly rewinds?: RewindService,
+		private readonly inbox?: InboxService,
+		private readonly statuses?: ThreadStatusService,
+		private readonly rewinds?: RewindService,
 	) {
 		// The starter's next prompt carries what changed in the threads it started.
 		dispatch.addPromptNote?.(async (id) => {

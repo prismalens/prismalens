@@ -1,6 +1,6 @@
 # AGENTS.md
 
-PrismaLens is a local app for talking to the coding agents a person already uses, in threads; a thread can also work in a project's git worktree or checkout. It is a pnpm + Turborepo monorepo: NestJS API, React UI on Vite, Prisma on SQLite, and the `prismalens` CLI that bundles them. Read [docs/README.md](docs/README.md) first: what PrismaLens is and how it is built. [CONTRIBUTING.md](CONTRIBUTING.md) is the process, [docs/scale.md](docs/scale.md) the scale every choice is judged against.
+PrismaLens is a local app for talking to the coding agents a person already uses, in threads; a thread can also work in a project's git worktree or checkout. It is a pnpm + Turborepo monorepo: Express API, React UI on Vite, Prisma on SQLite, and the `prismalens` CLI that bundles them. Read [docs/README.md](docs/README.md) first: what PrismaLens is and how it is built. [CONTRIBUTING.md](CONTRIBUTING.md) is the process, [docs/scale.md](docs/scale.md) the scale every choice is judged against.
 
 ## Commands
 

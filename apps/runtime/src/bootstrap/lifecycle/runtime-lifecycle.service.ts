@@ -2,14 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { performance } from "node:perf_hooks";
-import {
-	type BeforeApplicationShutdown,
-	Injectable,
-	Logger,
-	type OnApplicationBootstrap,
-	type OnModuleInit,
-} from "@nestjs/common";
 import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 
 export const LIFECYCLE_KEY = "runtime.lifecycle";
@@ -54,10 +48,7 @@ export interface Woke {
  * whether it stopped cleanly, and which recent windows it was off or asleep.
  * Auto-resume (#981) and scheduled tasks (#979) both read it.
  */
-@Injectable()
-export class RuntimeLifecycleService
-	implements OnModuleInit, OnApplicationBootstrap, BeforeApplicationShutdown
-{
+export class RuntimeLifecycleService {
 	private readonly logger = new Logger(RuntimeLifecycleService.name);
 	private readonly restartHandlers: ((r: Restarted) => unknown)[] = [];
 	private readonly wakeHandlers: ((w: Woke) => unknown)[] = [];

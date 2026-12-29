@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	Injectable,
-	Logger,
-	OnApplicationShutdown,
-	OnModuleInit,
-} from "@nestjs/common";
+import { Logger } from "../../host/logger/index.js";
 import { liveChanges } from "../../transport/live/live-changes.js";
-import { Prisma, prisma } from "../index.js";
+import { type Prisma, prisma } from "../index.js";
 
 /** Every write is noted for the live change stream after it succeeds, a transaction's after it commits (walk f27). */
 const all = prisma.$extends({
@@ -86,8 +81,7 @@ export async function writeMany(
 	return written;
 }
 
-@Injectable()
-export class PrismaService implements OnModuleInit, OnApplicationShutdown {
+export class PrismaService {
 	private readonly logger = new Logger(PrismaService.name);
 
 	// Expose the prisma instance methods

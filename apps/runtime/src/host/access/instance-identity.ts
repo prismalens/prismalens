@@ -1,23 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
-// biome-ignore lint/style/useImportType: Nest DI needs the runtime class.
-import { ConfigService } from "@nestjs/config";
 import type { Request } from "express";
 import { deviceCookieName } from "../auth/index.js";
 import {
 	ensureAppDataDir,
+	type GlobalConfig,
+	getConfig,
 	type HomeMarker,
 	openHome,
 } from "../config/index.js";
 
 /** This instance's id from `<home>/home.json` (#763), and the names derived from it. */
-@Injectable()
 export class InstanceIdentity {
 	private instance?: HomeMarker;
 
-	constructor(private readonly config: ConfigService) {}
+	constructor(
+		private readonly config: () => Pick<
+			GlobalConfig,
+			"PRISMALENS_PUBLIC_URL" | "PRISMALENS_PROTOCOL"
+		> = getConfig,
+	) {}
 
 	get instanceId(): string {
 		this.instance ??= openHome(ensureAppDataDir());
@@ -30,9 +33,10 @@ export class InstanceIdentity {
 
 	/** `Secure` follows the resolved origin's scheme, never NODE_ENV. */
 	get secureCookies(): boolean {
-		const publicUrl = this.config.get<string>("PRISMALENS_PUBLIC_URL");
+		const { PRISMALENS_PUBLIC_URL: publicUrl, PRISMALENS_PROTOCOL } =
+			this.config();
 		if (publicUrl) return publicUrl.startsWith("https://");
-		return this.config.get<string>("PRISMALENS_PROTOCOL") === "https";
+		return PRISMALENS_PROTOCOL === "https";
 	}
 
 	/**

@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller, Get, Param, ParseUUIDPipe, Res } from "@nestjs/common";
-import { Implement, implement, ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import { repositoriesContract } from "@prismalens/wire";
 import type { Repository } from "@prismalens/wire/schemas";
 import type { Request, Response } from "express";
 import { isHostOwner, requireHostOwner } from "../../host/access/host.js";
 import { requireOperate, requireOwner } from "../../host/access/owner.js";
-import { Access } from "../../host/access/route-access.js";
+import { implement } from "../../shared/utils/implement.js";
 import type { Repository as PrismaRepository } from "../../store/index.js";
 import { sendImage } from "../../threads/images/images.controller.js";
+import { contract, type HttpFace, plain } from "../../transport/http/route.js";
+import { uuid } from "../../transport/http/uuid.js";
 import { browseFolders } from "./folder-browser.js";
 import {
 	type DialogDeps,
@@ -19,8 +20,8 @@ import {
 	systemDialogDeps,
 } from "./native-folder-dialog.js";
 import { projectScripts } from "./project-scripts.js";
-import { RepositoriesService } from "./repositories.service.js";
-import { RepositoryIconService } from "./repository-icon.service.js";
+import type { RepositoriesService } from "./repositories.service.js";
+import type { RepositoryIconService } from "./repository-icon.service.js";
 import { serializeRepository } from "./serialize-repository.js";
 
 const SCRIPTS_OWNER = "Only the owner adds project scripts.";
@@ -28,8 +29,17 @@ const SCRIPTS_OWNER = "Only the owner adds project scripts.";
 const SOURCE_VIEW_ONLY =
 	"This device can view and answer, not change projects.";
 
-@Controller()
 export class RepositoriesController {
+	static readonly http: HttpFace<RepositoriesController> = {
+		routes: {
+			icon: plain("GET", "/repositories/:id/icon", (req, res) => [
+				uuid(req.params.id),
+				res,
+			]),
+			repositories: contract,
+		},
+	};
+
 	/** The OS dialog runner; a test replaces it so no window opens. */
 	dialogDeps: DialogDeps = systemDialogDeps;
 
@@ -47,12 +57,7 @@ export class RepositoriesController {
 	}
 
 	/** `GET /repositories/{id}/icon`: the repo's own icon file, never any other path (#1024 E). */
-	@Access("view") // Keeps the icon it found.
-	@Get("repositories/:id/icon")
-	async icon(
-		@Param("id", ParseUUIDPipe) id: string,
-		@Res() res: Response,
-	): Promise<void> {
+	async icon(id: string, res: Response): Promise<void> {
 		const found = await this.icons.file(id);
 		if (!found) {
 			res.status(404).end();
@@ -61,7 +66,6 @@ export class RepositoriesController {
 		sendImage(res, found.bytes, found.type, 3600);
 	}
 
-	@Implement(repositoriesContract)
 	repositories() {
 		return {
 			// POST /repositories/source - Folder or URL from the service form

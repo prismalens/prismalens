@@ -2,11 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	Injectable,
-	type OnModuleDestroy,
-	type OnModuleInit,
-} from "@nestjs/common";
-import {
 	CRON_LIMIT_DEFAULTS,
 	CRON_USER_QUIET_DAYS,
 	type CronCreateInput,
@@ -19,7 +14,7 @@ import { commandOf } from "../../agents/engine/index.js";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import type { CronJob as CronJobRow } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	lastPersonMessageAt,
 	personSilent,
@@ -30,7 +25,7 @@ import {
 	type Recurrence,
 	recurrenceError,
 } from "../schedules/recurrence.js";
-import { type Wake, WakesService } from "../wakes/wakes.service.js";
+import type { Wake, WakesService } from "../wakes/wakes.service.js";
 
 const DAY_MS = 24 * 60 * 60_000;
 /** Jobs come due on the same 30 s beat as wakes. */
@@ -121,8 +116,7 @@ function nextBatch(pending: readonly CronJobRow[]): readonly CronJobRow[] {
  * once sent; a slash command rides alone, since an agent runs one only as a whole message.
  * A job is cleared only once its wake is done.
  */
-@Injectable()
-export class CronService implements OnModuleInit, OnModuleDestroy {
+export class CronService {
 	private readonly logger = new Logger({ context: "Cron" });
 	private timer: ReturnType<typeof setInterval> | undefined;
 	private boot: ReturnType<typeof setTimeout> | undefined;
@@ -149,7 +143,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 	async onModuleDestroy(): Promise<void> {
 		clock.clearTimeout(this.boot);
 		clock.clearInterval(this.timer);
-		await this.ticking?.catch(() => undefined);
+		await this.idle();
 	}
 
 	async create(
@@ -237,6 +231,11 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 			this.ticking = null;
 		});
 		await this.ticking;
+	}
+
+	/** Settles once no pass is in flight, whether or not the last one worked. */
+	async idle(): Promise<void> {
+		await this.ticking?.catch(() => undefined);
 	}
 
 	/** A wake that is over clears the jobs it carried. */

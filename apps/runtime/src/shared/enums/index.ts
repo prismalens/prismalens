@@ -5,7 +5,6 @@
  * Shared Enums for PrismaLens API
  *
  * Derived from @prismalens/wire/schemas (SSOT).
- * Runtime enum objects are compatible with class-validator @IsEnum() decorator.
  *
  * @module shared/enums
  */

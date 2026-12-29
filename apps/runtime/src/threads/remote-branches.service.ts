@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	Injectable,
-	type OnModuleDestroy,
-	type OnModuleInit,
-} from "@nestjs/common";
 import { PR_WATCH_EVERY_MS, RunWorkspaceSchema } from "@prismalens/wire";
 import * as clock from "../host/clock.js";
 import { Logger } from "../host/logger/index.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
-import { PrismaService } from "../store/prisma/prisma.service.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
 import {
 	lsRemoteHead,
 	remoteHeadOf,
@@ -26,8 +21,7 @@ const AT_ONCE = 4;
  * A pushed branch with no PR watch (#1101 bar 15.1): one `git ls-remote` per poll, on the
  * watch's cadence, so a branch deleted or moved on the remote shows without a fetch.
  */
-@Injectable()
-export class RemoteBranchesService implements OnModuleInit, OnModuleDestroy {
+export class RemoteBranchesService {
 	private readonly logger = new Logger({ context: "RemoteBranches" });
 	private timer: ReturnType<typeof setInterval> | undefined;
 	private ticking = false;

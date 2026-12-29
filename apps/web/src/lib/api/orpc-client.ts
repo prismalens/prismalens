@@ -7,7 +7,7 @@
  * Provides type-safe API calls using oRPC contracts.
  * Integrates with TanStack Query for data fetching.
  *
- * Uses OpenAPILink to match the NestJS @Implement decorator routes.
+ * Uses OpenAPILink to match the API's contract routes.
  */
 import { createORPCClient } from "@orpc/client";
 import type { ContractRouterClient } from "@orpc/contract";
@@ -43,7 +43,7 @@ export class ConnectionError extends Error {
 
 /**
  * OpenAPI Link for oRPC client
- * Uses OpenAPI-compatible paths that match the NestJS @Implement routes
+ * Uses OpenAPI-compatible paths that match the API's contract routes
  * (e.g., POST /api/setup instead of POST /api/setup/createOwner)
  */
 const link = new OpenAPILink(routes as unknown as Contract, {

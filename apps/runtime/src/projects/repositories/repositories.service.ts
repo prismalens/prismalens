@@ -3,14 +3,6 @@
 
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
-import {
-	BadRequestException,
-	ConflictException,
-	Injectable,
-	Logger,
-	NotFoundException,
-} from "@nestjs/common";
-import { ModuleRef } from "@nestjs/core";
 import { ORPCError } from "@orpc/server";
 import {
 	type AddRepositorySourceInput,
@@ -32,17 +24,19 @@ import {
 	displayNameFor,
 	NoHeadError,
 	PlainFolderError,
-	RepoSourceService,
+	type RepoSourceService,
 } from "../../agents/harness/repo-source.service.js";
 import * as clock from "../../host/clock.js";
-import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
+import { Logger } from "../../host/logger/index.js";
+import type { TelemetryService } from "../../host/telemetry/telemetry.service.js";
 import { supported } from "../../integrations/api/git-access.js";
 import {
-	GitCredentialService,
+	type GitCredentialService,
 	pickOf,
 } from "../../integrations/api/git-credential.service.js";
+import { HttpError } from "../../shared/utils/http-error.js";
 import type { Repository } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { checkoutWorktrees } from "../../threads/dispatch/checkout-lease.js";
 import {
 	CanonicalBusy,
@@ -53,7 +47,7 @@ import {
 	leaseNear,
 	liveIn,
 } from "../../threads/dispatch/folder-lock.js";
-import { ThreadLifecycleService } from "../../threads/thread-lifecycle.service.js";
+import type { ThreadLifecycleService } from "../../threads/thread-lifecycle.service.js";
 import { isGrouped } from "../../threads/thread-roots.js";
 import {
 	projectScripts,
@@ -108,12 +102,11 @@ function parseMetadata(metadata: string | null): Record<string, unknown> {
 async function requireFolder(path: string): Promise<void> {
 	const at = await stat(path).catch((e: NodeJS.ErrnoException) => {
 		if (e.code === "ENOENT" || e.code === "ENOTDIR") return null;
-		throw new BadRequestException(`Couldn't read ${path}: ${e.message}`);
+		throw new HttpError(400, `Couldn't read ${path}: ${e.message}`);
 	});
 	if (!at?.isDirectory()) throw new NoSuchFolder(path);
 }
 
-@Injectable()
 export class RepositoriesService {
 	private readonly logger = new Logger(RepositoriesService.name);
 
@@ -122,7 +115,7 @@ export class RepositoriesService {
 		private readonly repoSource: RepoSourceService,
 		private readonly gitCredentials: GitCredentialService,
 		private readonly telemetry: TelemetryService,
-		private readonly moduleRef?: ModuleRef,
+		private readonly lifecycle?: ThreadLifecycleService,
 	) {}
 
 	async addSource(input: AddRepositorySourceInput): Promise<Repository> {
@@ -145,7 +138,7 @@ export class RepositoriesService {
 		try {
 			classified = classifySource(input.source);
 		} catch (err) {
-			throw new BadRequestException((err as Error).message);
+			throw new HttpError(400, (err as Error).message);
 		}
 		const register = () => this.registerSource(input, classified, onlyNew);
 		return classified.kind === "url" ? registeringMirror(register) : register();
@@ -163,8 +156,7 @@ export class RepositoriesService {
 			try {
 				source = (await canonical(source)) ?? source;
 			} catch (e) {
-				if (e instanceof CanonicalBusy)
-					throw new BadRequestException(e.message);
+				if (e instanceof CanonicalBusy) throw new HttpError(400, e.message);
 				throw e;
 			}
 		let subPath = input.subPath ?? null;
@@ -216,12 +208,13 @@ export class RepositoriesService {
 			);
 			// The dialog saves an unreadable address on a host it has no sign-in for; an agent is told first.
 			if (sync.syncError && (dryRun || supported(source)))
-				throw new BadRequestException(sync.syncError);
+				throw new HttpError(400, sync.syncError);
 		}
 
 		// A plain folder's runs work in the folder itself, so a sub-path would be ignored (#1020).
 		if (plain && input.subPath)
-			throw new BadRequestException(
+			throw new HttpError(
+				400,
 				"A folder with no git takes no sub-path. Add the folder you mean.",
 			);
 		const own = subPath;
@@ -257,7 +250,7 @@ export class RepositoriesService {
 			},
 		);
 		if (repository)
-			this.logger.log(
+			this.logger.info(
 				`Project repository → ${kind} ${repoLabel(source)}${sync.syncError ? ` (git: ${sync.syncError})` : ""}`,
 			);
 		return { repository, syncError: sync.syncError };
@@ -266,9 +259,9 @@ export class RepositoriesService {
 	/** Start git here (#1020): a plain folder project becomes a Repo once its first commit lands. */
 	async startGit(id: string): Promise<Repository> {
 		const repo = await this.prisma.repository.findUnique({ where: { id } });
-		if (!repo) throw new NotFoundException("Repository not found");
+		if (!repo) throw new HttpError(404, "Repository not found");
 		if (!repo.plain || repo.sourceKind !== "folder")
-			throw new BadRequestException("Only a plain folder project starts git.");
+			throw new HttpError(400, "Only a plain folder project starts git.");
 		// Held first, then checked, released only once the row says Repo: a run in place
 		// keeps its folder plain until it ends, and none starts while it changes (#1020).
 		const release = holdConversion(repo.url);
@@ -280,12 +273,12 @@ export class RepositoriesService {
 					FOLDER_TX,
 				)
 			)
-				throw new ConflictException(FOLDER_BUSY);
+				throw new HttpError(409, FOLDER_BUSY);
 			try {
 				await startGit(repo.url);
 			} catch (err) {
 				if (err instanceof StartGitRefused)
-					throw new BadRequestException(err.message);
+					throw new HttpError(400, err.message);
 				throw err;
 			}
 			const sync: SyncFields = {
@@ -299,7 +292,7 @@ export class RepositoriesService {
 			} catch (err) {
 				sync.syncError = (err as Error).message;
 			}
-			this.logger.log(`Started git in project ${id}`);
+			this.logger.info(`Started git in project ${id}`);
 			return await this.prisma.repository.update({
 				where: { id },
 				data: { plain: false, ...sync, syncedAt: clock.date() },
@@ -319,14 +312,15 @@ export class RepositoriesService {
 		connectionId: string | null,
 	): Promise<Repository> {
 		const repo = await this.prisma.repository.findUnique({ where: { id } });
-		if (!repo) throw new NotFoundException("Repository not found");
+		if (!repo) throw new HttpError(404, "Repository not found");
 		if (repo.sourceKind !== "url")
-			throw new BadRequestException("A folder needs no credential");
+			throw new HttpError(400, "A folder needs no credential");
 		if (
 			connectionId &&
 			!(await this.gitCredentials.tokenFor(repo.url, connectionId))
 		)
-			throw new BadRequestException(
+			throw new HttpError(
+				400,
 				"That connection is not a git host token for this repository's host",
 			);
 		await this.swapMetadata(id, (m) => {
@@ -510,7 +504,7 @@ export class RepositoriesService {
 	) {
 		for (let attempt = 0; attempt < 5; attempt++) {
 			const repo = await this.prisma.repository.findUnique({ where: { id } });
-			if (!repo) throw new NotFoundException("Repository not found");
+			if (!repo) throw new HttpError(404, "Repository not found");
 			const metadata = next(repo.metadata);
 			if (metadata === null) return null;
 			const { count } = await this.prisma.repository.updateMany({
@@ -519,9 +513,7 @@ export class RepositoriesService {
 			});
 			if (count === 1) return { repo, metadata };
 		}
-		throw new ConflictException(
-			"This project changed while saving. Try again.",
-		);
+		throw new HttpError(409, "This project changed while saving. Try again.");
 	}
 
 	/** One edit to a project's stored scripts; the metadata's other keys are kept. */
@@ -529,15 +521,15 @@ export class RepositoriesService {
 		const saved = await this.swapMetadata(id, (m) => writeScripts(m, edit));
 		if (!saved)
 			throw edit.op === "add"
-				? new BadRequestException("This project holds 50 scripts already")
-				: new NotFoundException("Script not found");
+				? new HttpError(400, "This project holds 50 scripts already")
+				: new HttpError(404, "Script not found");
 		return projectScripts({ ...saved.repo, metadata: saved.metadata });
 	}
 
 	/** What Remove would stop and hide (spec-project-removal row 1). */
 	async removal(id: string): Promise<ProjectRemoval> {
 		const repo = await this.findById(id);
-		if (!repo) throw new NotFoundException("Project not found");
+		if (!repo) throw new HttpError(404, "Project not found");
 		const [threads, running, schedules] = await Promise.all([
 			this.prisma.thread.count({ where: { repositoryId: id } }),
 			this.prisma.thread.count({
@@ -554,7 +546,7 @@ export class RepositoriesService {
 	 */
 	async remove(id: string, opts: { stopRunning?: boolean } = {}) {
 		const repo = await this.findById(id);
-		if (!repo) throw new NotFoundException("Project not found");
+		if (!repo) throw new HttpError(404, "Project not found");
 		const live = () =>
 			this.prisma.thread.findMany({
 				where: { repositoryId: id, status: { in: LIVE } },
@@ -568,9 +560,7 @@ export class RepositoriesService {
 			});
 		const ids = running.map((r) => r.id);
 		if (ids.length) {
-			const lifecycle = this.moduleRef?.get(ThreadLifecycleService, {
-				strict: false,
-			});
+			const { lifecycle } = this;
 			if (!lifecycle) throw new Error("Thread lifecycle is not available");
 			try {
 				await lifecycle.stopRunning(ids);
@@ -600,7 +590,7 @@ export class RepositoriesService {
 				data: { removedAt: clock.date() },
 			});
 		});
-		this.logger.log(
+		this.logger.info(
 			`Removed project ${shownRepoName(repo.sourceKind, repo.fullName)} (${id}); ${ids.length} running stopped`,
 		);
 		return { stopped: ids.length };

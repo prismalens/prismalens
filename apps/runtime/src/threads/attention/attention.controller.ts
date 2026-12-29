@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller } from "@nestjs/common";
-import { Implement, implement, ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import { attentionContract } from "@prismalens/wire";
 import type { Request } from "express";
+import { implement } from "../../shared/utils/implement.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
 import { isLoopbackPeer } from "../../transport/terminal/local-request.js";
-import { AttentionService } from "./attention.service.js";
+import type { AttentionService } from "./attention.service.js";
 
 function deviceOf(request: Request | undefined): string {
 	const id = request?.operator?.device.id;
@@ -16,11 +17,13 @@ function deviceOf(request: Request | undefined): string {
 }
 
 /** Read state is the one operator's, on whichever device (#1101 category 3). */
-@Controller()
 export class AttentionController {
+	static readonly http: HttpFace<AttentionController> = {
+		routes: { routes: contract },
+	};
+
 	constructor(private readonly attention: AttentionService) {}
 
-	@Implement(attentionContract)
 	routes() {
 		return {
 			delivery: implement(attentionContract.delivery).handler(

@@ -3,7 +3,6 @@
 
 import { randomBytes } from "node:crypto";
 import type { AddressInfo } from "node:net";
-import { Injectable, type OnModuleDestroy, Optional } from "@nestjs/common";
 import {
 	type BrowserGuest,
 	type BrowserOwner,
@@ -78,8 +77,7 @@ interface Held {
  * Tabs the desktop app's window holds (#1411): the backend half of its IPC. Each tab's CDP goes
  * to Playwright through a one-connection socket on loopback, so no debugging port opens.
  */
-@Injectable()
-export class DesktopBrowser implements OnModuleDestroy {
+export class DesktopBrowser {
 	private window = false;
 	private readonly held = new Map<string, Held>();
 	private clearing: { id: number; settle: (ok: boolean) => void } | null = null;
@@ -90,7 +88,7 @@ export class DesktopBrowser implements OnModuleDestroy {
 	private serial = 0;
 	private readonly run = randomBytes(4).toString("hex");
 
-	constructor(@Optional() channel?: DesktopChannel) {
+	constructor(channel?: DesktopChannel) {
 		this.channel = channel ?? launcherChannel();
 		this.off = this.channel?.listen((message) => this.hear(message));
 		this.channel?.send({ type: "hello" });

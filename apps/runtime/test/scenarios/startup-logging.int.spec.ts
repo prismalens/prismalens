@@ -4,7 +4,6 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import type { INestApplication } from "@nestjs/common";
 import { resetConfig } from "../../src/host/config/index.js";
 import { Logger } from "../../src/host/logger/index.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -12,7 +11,7 @@ import { installFakeAgent } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 4 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
-// Set at import, before the app module reads the config. Both boots share one
+// Set at import, before the app reads the config. Both boots share one
 // migrated database and write to their own log directory.
 const WORKSPACE = mkdtempSync(join(tmpdir(), "pl-startup-logging-"));
 const originalEnv = { ...process.env };
@@ -37,7 +36,7 @@ function readRecords(logDir: string): LogRecord[] {
 		.map((line) => JSON.parse(line) as LogRecord);
 }
 
-/** One `AppModule` start as `main.ts` wires its logger; returns what reached the log file. */
+/** One start of the services as `main.ts` opens them; returns what reached the log file. */
 async function bootAndReadLog(level: "info" | "debug") {
 	const logDir = join(WORKSPACE, `logs-${level}`);
 	process.env.PRISMALENS_LOG_FILE_LOCATION = logDir;
@@ -47,19 +46,10 @@ async function bootAndReadLog(level: "info" | "debug") {
 
 	const { runMigrations } = await import("../../src/store/migrator/index.js");
 	await runMigrations({ log: () => {} });
-	const { NestFactory } = await import("@nestjs/core");
-	const { LoggerService } = await import("../../src/host/logger/integrations/nestjs/index.js");
-	const { API_ROUTE_OPTIONS } = await import("../../src/shared/constants/routes.js");
-	const { AppModule } = await import("../../src/bootstrap/app.module.js");
+	const { buildRuntime } = await import("../../src/bootstrap/services.js");
 
-	const app: INestApplication = await NestFactory.create(AppModule, {
-		...API_ROUTE_OPTIONS,
-		bufferLogs: true,
-		forceCloseConnections: true,
-	});
-	app.useLogger(await app.resolve(LoggerService));
-	await app.init();
-
+	const app = await buildRuntime();
+	await app.start();
 
 	// Records are written in order, so once this one is on disk all earlier ones are.
 	new Logger("StartupLoggingSentinel").warn("startup complete");
@@ -114,7 +104,7 @@ describe("Startup logging at the default info level", () => {
 		await boot?.app.close();
 	});
 
-	it("writes no info record while AppModule starts with no sources", () => {
+	it("writes no info record while the services start with no sources", () => {
 		const infoByContext: Record<string, number> = {};
 		for (const r of boot.records.filter((r) => r.level === INFO)) {
 			const context = r.context ?? "(none)";
@@ -145,33 +135,7 @@ describe("Startup logging at the debug level", () => {
 	});
 
 	it.each([
-		"NestFactory",
-		"InstanceLoader",
-		"RoutesResolver",
-		"RouterExplorer",
-		"NestApplication",
-	])("writes %s bootstrap records, all at debug", (context) => {
-		const levels = boot.records
-			.filter((r) => r.context === context)
-			.map((r) => r.level);
-
-		expect([...new Set(levels)]).toEqual([DEBUG]);
-	});
-
-	it.each([
-		["NestFactory", "Starting Nest application..."],
-		["InstanceLoader", "AppModule dependencies initialized"],
-		["NestApplication", "Nest application successfully started"],
-	])("writes %s '%s' once, at debug", (context, message) => {
-		expect(
-			boot.records
-				.filter((r) => r.msg === message)
-				.map((r) => [r.context, r.level]),
-		).toEqual([[context, DEBUG]]);
-	});
-
-	it.each([
-		["CredentialsService", "TokenVault initialized successfully", 2],
+		["CredentialsService", "TokenVault initialized successfully", 1],
 		["PrismaService", "Database connection established", 1],
 		["DispatchService", "Dispatch loop started", 1],
 		["TokenRefreshProcessor", "Token refresh sweep registered", 1],

@@ -1694,7 +1694,7 @@ describe("proposals refuse what cannot apply (#1024 spec F)", () => {
 		const root = await thread({ harness: "claude-code" });
 		const made = await p.propose(root.id, { kind: "schedule", name: "D", brief: "b", cron: "* * * * *", timezone: "UTC" }, "w");
 		if ("error" in made) throw new Error(made.error);
-		const { ORPCError } = await import("@orpc/nest");
+		const { ORPCError } = await import("@orpc/server");
 		const refused = await p.apply(root.id, made.id, null).catch((e: unknown) => e);
 		// The API answers it as a 400 with the reason, not as an internal error.
 		expect(refused).toBeInstanceOf(ORPCError);
