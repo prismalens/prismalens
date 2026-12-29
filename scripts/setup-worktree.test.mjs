@@ -4,9 +4,10 @@
 /** One-command setup and the reused build (#1133). */
 import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
+import { resolve } from "node:path";
 import { test } from "node:test";
-import { buildDecision } from "./build-cache.mjs";
-import { runSteps } from "./setup-worktree.mjs";
+import { buildDecision, hostDecision, ROOT } from "./build-cache.mjs";
+import { buildStep, runSteps } from "./setup-worktree.mjs";
 
 const KEY = "a1b2c3d4e5f6a7b8c9d0";
 const BUILT = { key: KEY, index: "idx-1", api: "api-1" };
@@ -185,4 +186,58 @@ test("setup runs every step and returns 0 with a timed line each", () => {
 		"[setup] build ok 1.0s",
 		"[setup] ready in 5.0s",
 	]);
+});
+
+test("a host matches only when its API build hashes the same as this checkout's", () => {
+	const host = resolve("other-checkout");
+	const hashes =
+		(/** @type {string} */ theirs) => (/** @type {string} */ root) =>
+			root === ROOT ? KEY : theirs;
+	assert.deepEqual(hostDecision(host, hashes(KEY)), {
+		match: true,
+		line: `web only: the host at ${host} has this checkout's API (a1b2c3d4e5f6)`,
+	});
+	assert.deepEqual(hostDecision(host, hashes("ffff0000")), {
+		match: false,
+		line: `full setup: the host at ${host} has a different API`,
+	});
+});
+
+test("a host that cannot be read is a mismatch", () => {
+	assert.deepEqual(
+		hostDecision("gone", () => {
+			throw new Error("no turbo there");
+		}),
+		{
+			match: false,
+			line: "full setup: could not compare the host at gone (no turbo there)",
+		},
+	);
+});
+
+test("a matching host builds only the API the web checks load; no host, a mismatch or --rebuild builds in full", () => {
+	const builds = (
+		/** @type {string | undefined} */ host,
+		/** @type {boolean} */ match,
+		/** @type {boolean} */ force,
+	) => {
+		/** @type {string[]} */
+		const built = [];
+		buildStep(
+			{ host, force, log: () => {} },
+			{
+				decide: () => ({ match, line: "" }),
+				build: (o) => {
+					built.push(o?.force === true ? "forced" : "full");
+					return "rebuilt";
+				},
+				api: () => built.push("api"),
+			},
+		);
+		return built;
+	};
+	assert.deepEqual(builds("h", true, false), ["api"]);
+	assert.deepEqual(builds("h", false, false), ["full"]);
+	assert.deepEqual(builds(undefined, true, false), ["full"]);
+	assert.deepEqual(builds("h", true, true), ["forced"]);
 });

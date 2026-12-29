@@ -192,11 +192,7 @@ test("a frontend-only change turns on the browser suite and the build the sim sp
 
 test("an engine change turns on the browser suite and the intake, and not the agent legs", () => {
 	const p = planFor(["apps/runtime/src/agents/engine/run/run-thread.ts"]);
-	assert.deepEqual(p.affected.sort(), [
-		"@prismalens/desktop",
-		"@prismalens/frontend",
-		"prismalens",
-	]);
+	assert.deepEqual(p.affected.sort(), ["@prismalens/desktop", "prismalens"]);
 	assert.deepEqual(tiers(p), [false, true, true, true, false, false]);
 });
 
@@ -503,12 +499,12 @@ test("a diff touching install.ps1 plans the Windows installer test, the release 
 	});
 });
 
-test("a diff touching only packages/ leaves the installer test off", () => {
+test("a runtime source change leaves the installer test off", () => {
 	const p = planFor(["apps/runtime/src/a.ts"]);
 	assert.deepEqual(
 		{ ...p, affected: p.affected.sort() },
 		{
-			affected: ["@prismalens/desktop", "@prismalens/frontend", "prismalens"],
+			affected: ["@prismalens/desktop", "prismalens"],
 			skip: false,
 			code: true,
 			e2e: true,
@@ -1348,6 +1344,15 @@ test("the sim specs and the tarball's pack and smoke run for the tarball's closu
 	assert.deepEqual([api.sim, api.ship, api.intake], [true, true, true]);
 	const desktop = planFor(["apps/desktop/src/main.ts"]);
 	assert.deepEqual(on(desktop), ["code", "ownership"]);
+});
+
+test("an API change also selects web tests even when no other package is affected", () => {
+	const p = pr({
+		files: ["apps/runtime/src/bootstrap/main.ts"],
+		packages: PACKAGES,
+		affected: ["prismalens"],
+	});
+	assert.deepEqual([p.units, p.api, p.packages], ["affected", true, true]);
 });
 
 test("a package-only change unit tests the affected packages, and skips the api's shards when the api is not one of them", () => {

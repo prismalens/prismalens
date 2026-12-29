@@ -86,7 +86,7 @@ Every worker owns an API, a Vite, and a workspace (its own SQLite database, pair
 
 ## Agents on PATH
 
-An agent installed on your machine would answer the harness gate and turn a scenario into a real run. So the servers and the tests get a PATH of small wrappers for `node`, `pnpm` and `git`, the fake agents, and the OS base directories. If a real agent binary sits in one of those directories, the run stops and names it. `PRISMALENS_E2E_KEEP_PATH=1` runs with your own PATH instead.
+An agent installed on your machine would answer the harness gate and turn a scenario into a real run. So the servers and the tests get a PATH of small wrappers for `node`, `pnpm` and `git`, the fake agents, and the OS base directories. If a real agent binary sits in one of those directories, the run stops and names it. `PRISMALENS_E2E_KEEP_PATH=1` runs with your own PATH instead. Each stack also has its own Claude folder, so your `~/.claude` settings never reach a test.
 
 ## The `pl up` mode
 
@@ -96,7 +96,7 @@ A green dev-stack run says nothing about the shipped artifact: it never exercise
 PL_UP_E2E=1 pnpm --filter @prismalens/frontend exec playwright test
 ```
 
-`scripts/pl-up-e2e.mjs` packs the tarball (or takes `PRISMALENS_TARBALL`), installs it into a throwaway prefix (`PL_UP_PREFIX`), and runs `pl up` on `PL_UP_PORT` (default 3100) against an empty workspace, so first run is genuinely first run. It uses one worker and its specs run serially. The first spec pairs through the startup link `pl up` printed; the rest start from that cookie.
+`scripts/pl-up-e2e.mjs` packs the tarball (or takes `PRISMALENS_TARBALL`), installs it into a throwaway prefix (`PL_UP_PREFIX`), and runs `pl up` on `PL_UP_PORT` (default 3100) against an empty workspace, so first run is genuinely first run. Its Claude and Codex folders sit in that prefix too, never your own. It uses one worker and its specs run serially. The first spec pairs through the startup link `pl up` printed; the rest start from that cookie.
 
 ## Sim specs
 

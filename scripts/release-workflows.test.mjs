@@ -835,16 +835,32 @@ test("the packages' unit tests are skipped only when the plan's `packages` is fa
 	assert.equal(step.env.PACKAGES, "${{ needs.changes.outputs.packages }}");
 	const off = runWithPnpm(step, { PACKAGES: "false", AFFECTED: "--affected" });
 	assert.deepEqual(off.calls, [""]);
-	assert.equal(
-		off.stdout,
-		"the plan's units are the affected packages, and none but the api is one\n",
-	);
+	assert.equal(off.stdout, "no package is affected\n");
 	// Any other value reaches the gated turbo run, its last line.
 	assert.equal(
 		step.run.trim().split("\n").at(-1),
 		"node scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter='!prismalens' $AFFECTED",
 	);
 	assert.match(step.run, /^if \[ "\$PACKAGES" = "false" \]; then/);
+});
+
+test("affected API runs include web tests once and leave full runs unfiltered by change", () => {
+	const step = ciStep("test", "Test with coverage thresholds");
+	assert.equal(step.env.API, "${{ needs.changes.outputs.api }}");
+	const args = (API, AFFECTED) =>
+		runStep(
+			step,
+			{ API, AFFECTED, PACKAGES: "true", TURBO_SCM_BASE: "HEAD^1" },
+			{ node: 'echo "$*"' },
+		).stdout.trim();
+	const base =
+		"scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter=!prismalens";
+	assert.equal(
+		args("true", "--affected"),
+		`${base} --filter=...[HEAD^1] --filter=@prismalens/frontend`,
+	);
+	assert.equal(args("false", "--affected"), `${base} --affected`);
+	assert.equal(args("true", ""), base);
 });
 
 test("the api's shard is skipped only when the plan's `api` is false; any other value runs its selection into its own blob", () => {
