@@ -24,7 +24,7 @@ let drawn: Drawn[];
 beforeEach(() => {
 	drawn = [];
 	sendFeedbackTo(
-		({ title, description, variant, duration, action, onOpenChange }) => {
+		({ title, description, variant, duration, action, onClosed }) => {
 			const d: Drawn = {
 				title,
 				description,
@@ -32,10 +32,9 @@ beforeEach(() => {
 				duration,
 				action,
 				open: true,
-				// The person's close: Radix reports it through onOpenChange.
 				close: () => {
 					d.open = false;
-					onOpenChange?.(false);
+					onClosed?.();
 				},
 			};
 			drawn.push(d);
@@ -44,7 +43,6 @@ beforeEach(() => {
 				dismiss: () => {
 					d.open = false;
 				},
-				update: () => {},
 			};
 		},
 	);

@@ -100,7 +100,9 @@ for (const [name, viewport] of [
 			});
 			await page.goto("/settings?tab=about");
 			const save = page.getByTestId("copy-save-file");
-			const close = page.locator('[data-float="toast"] [toast-close]');
+			const close = page.locator(
+				'[data-float="toast"] [data-slot="toast-close"]',
+			);
 			const fail = async () => {
 				await page.getByTestId("about-copy-diagnostics").tap();
 				await expect(save).toBeVisible();

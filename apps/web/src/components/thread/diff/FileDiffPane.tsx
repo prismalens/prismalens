@@ -37,7 +37,6 @@ import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";
 import { diffHunkBlock } from "@/components/thread/diff/file.blocks";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { ToastAction } from "@/components/ui/toast";
 import { orpc } from "@/lib/api/orpc-client";
 import { copyPath, copyText } from "@/lib/clipboard";
 import { notice } from "@/lib/feedback";
@@ -358,28 +357,24 @@ export function FileDiffPane({
 		};
 		notice({
 			...said,
-			action: (
-				<ToastAction
-					altText="Undo the revert"
-					onClick={() =>
-						void send(back, `Not undone: ${label}`).then(
-							(u) =>
-								u &&
-								notice(
-									revertToast(
-										u,
-										"Revert undone",
-										`Not undone: ${label}`,
-										revertKey(runId, back),
-									),
+			action: {
+				label: "Undo",
+				says: "Undo the revert",
+				onClick: () =>
+					void send(back, `Not undone: ${label}`).then(
+						(u) =>
+							u &&
+							notice(
+								revertToast(
+									u,
+									"Revert undone",
+									`Not undone: ${label}`,
+									revertKey(runId, back),
 								),
-						)
-					}
-					data-testid="diff-undo-revert"
-				>
-					Undo
-				</ToastAction>
-			),
+							),
+					),
+				testId: "diff-undo-revert",
+			},
 		});
 	};
 
