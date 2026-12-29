@@ -7,7 +7,8 @@
  * lands in, its bytes and file count against scripts/artifact-budgets.json, and a
  * licence text for every package it carries (#906). Upstream agent packages (the bundled
  * adapters and the Claude Agent SDK) are measured apart and only reported, so an agent pin
- * bump cannot fail our budget and our own growth still does (#1082 P1).
+ * bump cannot fail our budget and our own growth still does (#1082 P1). Fails on a test
+ * fixture of our own.
  *
  *   node scripts/check-artifact.mjs <file.tgz|file.tar.gz|file.zip> [--budgets <json>] [--write]
  * `bytes` and `files` are ceilings; `baseline` only warns with the change (#1353).
@@ -154,6 +155,11 @@ export const isUpstream = (entry, name) =>
 	(name === "@prismalens/agent-adapters" &&
 		entry.startsWith("package/THIRD_PARTY_LICENSES/"));
 
+/** Our own test fixtures; a third party's are its to ship. */
+const isOwnFixture = (entry) =>
+	/\/__fixtures__\//.test(entry) &&
+	!/node_modules\/(?!@prismalens\/)/.test(entry);
+
 /** `entries` compressed the way `file` compresses them: each apart in a zip, one stream in a tarball. */
 export function compressedBytes(file, root, entries) {
 	const bodies = entries.map((e) => readFileSync(join(root, e)));
@@ -192,6 +198,8 @@ export function checkArtifact(file, budgets, lowerWith = "--write") {
 					`${model}: ${length} chars is over ${LIMIT} for a 20-char username: ${prefix}${entry}`,
 				);
 		}
+		for (const entry of entries.filter(isOwnFixture).sort())
+			problems.push(`a test fixture is packed: ${entry}`);
 		const upstream = entries.filter((e) => isUpstream(e, info.name));
 		const own = entries.filter((e) => !isUpstream(e, info.name));
 		// Never the archive's size less an estimate of upstream's: that can reach 0 and hide our growth.
