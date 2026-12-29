@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { setTimeout as sleep } from "node:timers/promises";
-import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { type HeldLoops, holdLoops } from "./support/held-loops.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 
@@ -14,6 +14,8 @@ let loops: HeldLoops;
 const HOLD_MS = 1_000;
 /** The tables whose next read waits, and the reads waiting, each inside a pass and not yet sent to the database. */
 const hold = { tables: new Set<string>(), waiting: new Map<string, () => void>() };
+/** Told of each query before it is sent, so one that the closed database would refuse counts too. */
+let asked = (_sql: string) => {};
 const letGo = () => {
 	hold.tables.clear();
 	for (const go of hold.waiting.values()) go();
@@ -28,11 +30,34 @@ beforeAll(async () => {
 		this: InstanceType<typeof SqliteWorkerAdapter>,
 	) {
 		const adapter = await connect.call(this);
-		const read = adapter.queryRaw;
+		const { queryRaw, executeRaw, executeScript, startTransaction } = adapter;
 		adapter.queryRaw = async (query) => {
 			const table = /FROM `main`\.`(\w+)`/.exec(query.sql)?.[1];
 			if (table && hold.tables.delete(table)) await new Promise<void>((go) => hold.waiting.set(table, go));
-			return read(query);
+			asked(query.sql);
+			return queryRaw(query);
+		};
+		adapter.executeRaw = (query) => {
+			asked(query.sql);
+			return executeRaw(query);
+		};
+		adapter.executeScript = (script) => {
+			asked(script);
+			return executeScript(script);
+		};
+		adapter.startTransaction = async (level) => {
+			asked("BEGIN");
+			const tx = await startTransaction(level);
+			const inside = { queryRaw: tx.queryRaw, executeRaw: tx.executeRaw };
+			tx.queryRaw = (query) => {
+				asked(query.sql);
+				return inside.queryRaw(query);
+			};
+			tx.executeRaw = (query) => {
+				asked(query.sql);
+				return inside.executeRaw(query);
+			};
+			return tx;
 		};
 		return adapter;
 	});
@@ -47,8 +72,8 @@ afterAll(async () => {
 });
 
 describe("Stopping PrismaLens while every background loop is in a pass", () => {
-	it("Given the same home started three times, When each stop comes mid-pass, Then the database closes after the passes, no query follows it and the next start reads a clean stop", async () => {
-		const { observeSqliteCalls, SqliteWorkerAdapter } = await import("../../src/store/sqlite-worker-adapter.js");
+	it("Given the same home started three times, When each stop comes mid-pass, Then the database closes after the passes, no query is asked of it from then on and the next start reads a clean stop", async () => {
+		const { SqliteWorkerAdapter } = await import("../../src/store/sqlite-worker-adapter.js");
 		const { RuntimeLifecycleService } = await import("../../src/bootstrap/lifecycle/runtime-lifecycle.service.js");
 		const connect = vi.mocked(SqliteWorkerAdapter.prototype.connect);
 		const seen: { closedUnderPasses: boolean; late: string[]; reopened: number }[] = [];
@@ -65,15 +90,14 @@ describe("Stopping PrismaLens while every background loop is in a pass", () => {
 			const closes = new Promise<true>((r) => {
 				closing = () => r(true);
 			});
-			vi.spyOn(prisma, "onApplicationShutdown").mockImplementation(async () => {
-				closing();
-				await close();
+			vi.spyOn(prisma, "onApplicationShutdown").mockImplementation(() => {
 				closed = true;
+				closing();
+				return close();
 			});
-			const unobserve = observeSqliteCalls((kind, _waited, _ahead, { sql }) => {
-				if (closed) late.push(sql ?? kind);
-			});
-			onTestFinished(unobserve);
+			asked = (sql) => {
+				if (closed) late.push(sql);
+			};
 
 			// A draft, token refresh, push and thread pass each read one of these. Cron and the heartbeat
 			// are left out: the stop awaits their reads for its own work, whether or not it waits for passes.
@@ -88,7 +112,7 @@ describe("Stopping PrismaLens while every background loop is in a pass", () => {
 			await stopping;
 			// A pass that outlived the stop asks for the closed database within this time.
 			await sleep(1_000);
-			unobserve();
+			asked = () => {};
 			seen.push({ closedUnderPasses, late, reopened: connect.mock.calls.length - opened });
 		}
 
