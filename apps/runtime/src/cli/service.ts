@@ -531,7 +531,9 @@ export function upgradeLine(o: Outcome, running: boolean): string {
 	const what =
 		o.result === "rolled-back"
 			? `rolled back to ${o.from}`
-			: "database restored";
+			: o.restored === false
+				? "failed"
+				: "database restored";
 	return `${o.from} → ${o.to} ${what} on ${when}: ${o.reason ?? "no reason recorded"}`;
 }
 

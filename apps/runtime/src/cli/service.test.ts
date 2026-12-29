@@ -54,6 +54,12 @@ describe("upgradeLine", () => {
 		expect(upgradeLine({ ...update, result: "committed" }, false)).toBe("0.6.0 → 0.6.1 on 2026-12-28 10:20");
 	});
 
+	it("claims no restore when none was made", () => {
+		const stopped = { ...update, result: "restored-only" as const, reason: "crashed" };
+		expect(upgradeLine({ ...stopped, restored: false }, false)).toBe("0.6.0 → 0.6.1 failed on 2026-12-28 10:20: crashed");
+		expect(upgradeLine({ ...stopped, restored: true }, false)).toBe("0.6.0 → 0.6.1 database restored on 2026-12-28 10:20: crashed");
+	});
+
 	it("still names a rollback and its reason", () => {
 		expect(upgradeLine({ ...update, result: "rolled-back", reason: "crashed" }, true)).toBe(
 			"0.6.0 → 0.6.1 rolled back to 0.6.0 on 2026-12-28 10:20: crashed",

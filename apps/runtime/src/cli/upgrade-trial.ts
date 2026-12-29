@@ -66,8 +66,9 @@ export interface TrialRuntime {
 export interface Outcome {
 	from: string;
 	to: string;
-	result: "committed" | "rolled-back" | "restored-only";
-	/** False when stopping the failed trial failed, so no snapshot was restored yet. */
+	/** `superseded` is only an answer, never written: a later update has the home, so nothing was done. */
+	result: "committed" | "rolled-back" | "restored-only" | "superseded";
+	/** False when no snapshot was put back: the trial couldn't be stopped yet, or had already been closed. */
 	restored?: boolean;
 	/** On `committed`: why the version wasn't answering when it was judged. */
 	reason?: string;
@@ -175,6 +176,23 @@ export function pendingUpdate(
 export function updateCommitted(workspace: string, startedAt: string): boolean {
 	const outcome = readOutcome(workspace);
 	return outcome?.result === "committed" && outcome.startedAt === startedAt;
+}
+
+/**
+ * The version that an update begun after `since` left this home on, or is trying now; null when there
+ * is none. `startedAt` names the update that asks: its own commit is no later update.
+ */
+export function laterUpdate(
+	workspace: string,
+	startedAt: string,
+	since = startedAt,
+): string | null {
+	const now = readTrial(workspace);
+	if (now && now.startedAt > since) return now.to;
+	const last = readOutcome(workspace);
+	if (now || !last || last.startedAt === startedAt || last.at <= since)
+		return null;
+	return last.result === "committed" ? last.to : last.from;
 }
 
 /**
@@ -507,12 +525,19 @@ export interface TrialDeps {
 /**
  * Judges a started trial: commit, or stop it, restore, switch back and start the
  * previous version. A channel that can't switch back leaves the service stopped.
- * A version that committed is kept even when it doesn't answer.
+ * A version that committed is kept even when it doesn't answer, and so is a later update's.
  */
 export async function settleTrial(deps: TrialDeps): Promise<Outcome> {
 	const { workspace, trial } = deps;
 	const verdict = await deps.check();
 	const at = () => new Date().toISOString();
+	const superseded = (): Outcome => ({
+		...pick(trial),
+		result: "superseded",
+		at: at(),
+	});
+	const successor = () => laterUpdate(workspace, trial.startedAt);
+	if (successor() !== null) return superseded();
 	if (verdict.ok) {
 		const outcome: Outcome = {
 			...pick(trial),
@@ -529,6 +554,7 @@ export async function settleTrial(deps: TrialDeps): Promise<Outcome> {
 	if (committed()) return kept();
 	const unstopped = (): Outcome => {
 		if (committed()) return kept();
+		if (successor() !== null) return superseded();
 		// Restoring under a live SQLite writer corrupts it; keep the snapshot for a retry.
 		const outcome: Outcome = {
 			...pick(trial),
@@ -541,24 +567,35 @@ export async function settleTrial(deps: TrialDeps): Promise<Outcome> {
 		return outcome;
 	};
 	if (!(await deps.stop())) return unstopped();
+	let restored: boolean;
 	try {
-		underLock(workspace, () => {
+		restored = underLock(workspace, () => {
 			// No trial left: the version it came from has gone on, and its database is the newest.
-			if (!committed() && readTrial(workspace)) restoreSnapshot(workspace);
+			if (readTrial(workspace)?.startedAt !== trial.startedAt) return false;
+			restoreSnapshot(workspace);
+			return true;
 		});
 	} catch (error) {
 		if (error instanceof WorkspaceLockedError) return unstopped();
 		throw error;
 	}
+	// It took the home while the trial was being stopped, so that stop was for its version.
+	const later = successor();
+	if (later !== null) {
+		await deps.start(later);
+		return superseded();
+	}
 	if (committed()) {
-		if (!(await deps.start(trial.to))) return kept();
-		return { ...pick(trial), result: "committed", at: at() };
+		// It may be a later version than the trial was for.
+		const to = readOutcome(workspace)?.to ?? trial.to;
+		if (!(await deps.start(to))) return kept();
+		return { from: trial.from, to, result: "committed", at: at() };
 	}
 	const blocked = deps.switchBack();
 	const stopped: Outcome = {
 		...pick(trial),
 		result: "restored-only",
-		restored: true,
+		restored,
 		reason: `${verdict.reason}; ${blocked ?? `${trial.from} didn't start again`}, so the service is stopped`,
 		at: at(),
 	};
@@ -568,7 +605,7 @@ export async function settleTrial(deps: TrialDeps): Promise<Outcome> {
 	const outcome: Outcome = {
 		...pick(trial),
 		result: "rolled-back",
-		restored: true,
+		restored,
 		reason: verdict.reason,
 		at: at(),
 	};

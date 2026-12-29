@@ -28,6 +28,7 @@ import { Agent, fetch } from "undici";
 import {
 	failureLine,
 	keptText,
+	laterUpdate,
 	readLastLogLines,
 	recordKept,
 	updateCommitted,
@@ -304,6 +305,15 @@ function errorText(err: unknown): string {
 	return err instanceof Error ? err.message : String(err);
 }
 
+/** The log's size in bytes, or why it can't be read. */
+function logSize(path: string): number | string {
+	try {
+		return statSync(path, { throwIfNoEntry: false })?.size ?? 0;
+	} catch (error) {
+		return errorText(error);
+	}
+}
+
 /**
  * Milliseconds the machine was awake for. The waits check the time every few seconds at most, so
  * a longer step means it slept, and a version it was waiting for had no time to stop or start.
@@ -326,7 +336,20 @@ export async function runHandoff(
 	const at = () => new Date(system.now()).toISOString();
 	const deps = { ...system, now: awakeTime(system.now) };
 	const waitUntil = deps.now() + 60_000;
-	while (deps.alive(cfg.pid) && deps.now() < waitUntil) await deps.sleep(250);
+	// A service writes to its own log; only what the new version adds counts.
+	const log =
+		cfg.mode === "terminal"
+			? cfg.logPath
+			: join(cfg.workspaceDir, "logs", "service.log");
+	let logStart = logSize(log);
+	while (deps.now() < waitUntil) {
+		// Its manager may start the new version before the next look, so only a size from before
+		// the old one was last seen alive is sure to hold none of the new version's lines.
+		const size = logSize(log);
+		if (!deps.alive(cfg.pid)) break;
+		logStart = size;
+		await deps.sleep(250);
+	}
 	// It was called off, or never stopped: starting or stopping anything now would hit that version.
 	if (deps.alive(cfg.pid)) {
 		const kept: HandoffResult = {
@@ -346,18 +369,10 @@ export async function runHandoff(
 	} catch (error) {
 		console.warn(`Could not rotate ${cfg.logPath}: ${errorText(error)}`);
 	}
-
-	// A service writes to its own log; only what the new version adds from here counts.
-	const log =
-		cfg.mode === "terminal"
-			? cfg.logPath
-			: join(cfg.workspaceDir, "logs", "service.log");
-	let logStart: number | null = null;
-	try {
-		logStart = statSync(log, { throwIfNoEntry: false })?.size ?? 0;
-	} catch (error) {
-		console.warn(`Could not read ${log}: ${errorText(error)}`);
-	}
+	// Nothing writes here until the launch below, and it may just have been rotated.
+	if (cfg.mode === "terminal") logStart = logSize(log);
+	if (typeof logStart === "string")
+		console.warn(`Could not read ${log}: ${logStart}`);
 
 	let child: ReturnType<HandoffDeps["launch"]> | null = null;
 	let launchError: string | null = null;
@@ -395,7 +410,8 @@ export async function runHandoff(
 		await deps.sleep(1_000);
 	}
 	const exited = child?.exited() ?? false;
-	const lines = logStart === null ? [] : readLastLogLines(log, 20, logStart);
+	const lines =
+		typeof logStart === "string" ? [] : readLastLogLines(log, 20, logStart);
 	const line = failureLine(lines, !exited);
 	if (line) reason = `${reason}: ${line}`;
 	if (line || exited) reason = `${reason} (full log: ${log})`;
@@ -438,6 +454,13 @@ export async function runHandoff(
 		return kept;
 	};
 	const leftInPlace = `the database and ${cfg.to} were left in place`;
+	const later = laterUpdate(
+		cfg.workspaceDir,
+		String(cfg.startedAt),
+		new Date(cfg.startedAt).toISOString(),
+	);
+	// Whatever runs now is that update's: stopping it or going back would undo it.
+	if (later) return settle(`an update to ${later} has taken over since`);
 	// One that exited is started once more below: nothing else starts a terminal copy.
 	if (hasCommitted(cfg) && !child?.exited()) return keep();
 	child?.kill("SIGTERM");

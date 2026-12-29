@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { commitUpdate, readOutcome } from "../../cli/upgrade-trial.js";
+import { commitUpdate, readOutcome, readTrial, takeSnapshot } from "../../cli/upgrade-trial.js";
 import { openHome, readHomeMarker, serviceUnitPath, WORKSPACE_LOCK_FILE } from "../config/index.js";
 import { completePendingRestore } from "../../store/migrator/index.js";
 import { tmpdir } from "node:os";
@@ -248,6 +248,42 @@ describe("runHandoff", () => {
 		expect(readFileSync(join(cfg.workspaceDir, "data", "prismalens.db"), "utf8")).toBe("migrated by 0.6.0");
 		expect(readFileSync(join(cfg.binDir, "pl"), "utf8")).toContain(join(cfg.runtimeRoot, "0.6.0", "bin"));
 		expect(launched).toEqual(versions.map((v) => join(cfg.runtimeRoot, v)));
+	});
+
+	it("quotes an error the new service wrote before the old version was seen to be gone", async () => {
+		const log = join(cfg.workspaceDir, "logs", "service.log");
+		mkdirSync(dirname(log), { recursive: true });
+		writeFileSync(log, "ERROR: an earlier version's trouble\n");
+		const { d } = deps(() => null);
+		let wrote = false;
+		const result = await runHandoff(
+			{ ...cfg, mode: "systemd" },
+			{
+				...d,
+				sleep: async (ms) => {
+					await d.sleep(ms);
+					if (wrote || d.alive(cfg.pid)) return;
+					wrote = true;
+					writeFileSync(log, `ERROR: ${PORT_TAKEN}\n`, { flag: "a" });
+				},
+			},
+		);
+		expect(result.reason).toContain(`within 5s: ${PORT_TAKEN} (full log: ${log})`);
+	});
+
+	it("leaves a later update alone when its own version never answers", async () => {
+		const { d, launched, ran } = deps(() => null);
+		const trial = { from: "0.6.0", to: "0.7.0", channel: "installer", startedAt: new Date(2_000).toISOString() };
+		takeSnapshot(cfg.workspaceDir, trial);
+		const result = await runHandoff({ ...cfg, mode: "systemd" }, d);
+		expect(result).toMatchObject({
+			result: "failed",
+			reason: "0.6.0 didn't answer on http://127.0.0.1:3999/api/instance within 5s; an update to 0.7.0 has taken over since",
+		});
+		expect([launched, ran]).toEqual([[], []]);
+		expect(readTrial(cfg.workspaceDir)).toEqual(trial);
+		expect(readFileSync(join(cfg.workspaceDir, "data", "prismalens.db"), "utf8")).toBe("migrated by 0.6.0");
+		expect(readFileSync(join(cfg.binDir, "pl"), "utf8")).toContain(join(cfg.runtimeRoot, "0.6.0", "bin"));
 	});
 
 	it("never quotes an error the log already held", async () => {

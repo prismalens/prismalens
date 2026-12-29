@@ -437,19 +437,26 @@ export async function settleUpgradeTrial(input: {
 	const outcome = await settleTrial(deps);
 	if (outcome.result === "committed") {
 		if (!outcome.reason) return true;
-		log.error(keptText(deps.trial.to, outcome.reason, "pl service restart"));
+		log.error(keptText(outcome.to, outcome.reason, "pl service restart"));
+		return false;
+	}
+	if (outcome.result === "superseded") {
+		log.error(
+			`Another upgrade took over before ${deps.trial.to} was checked, so this one changed nothing more. See: pl service status`,
+		);
 		return false;
 	}
 	const restored = outcome.restored !== false;
+	const rolledBack = outcome.result === "rolled-back";
 	log.error(
-		outcome.result === "rolled-back"
-			? `${deps.trial.to} didn't come up (${outcome.reason}). The database is restored and ${deps.trial.from} runs again.`
+		rolledBack
+			? `${deps.trial.to} didn't come up (${outcome.reason}). ${restored ? `The database is restored and ${deps.trial.from} runs again` : `${deps.trial.from} runs again, on the database it was using`}.`
 			: restored
 				? `${deps.trial.to} didn't come up. The database is restored to before the upgrade, but ${outcome.reason}.`
 				: `${deps.trial.to} didn't come up (${outcome.reason}).`,
 	);
 	const note =
-		restored && deps.trial.channel === "installer"
+		(restored || rolledBack) && deps.trial.channel === "installer"
 			? desktopRollbackNote(
 					existsSync(receiptPath) ? readFileSync(receiptPath, "utf8") : null,
 					deps.trial.from,

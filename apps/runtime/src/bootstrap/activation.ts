@@ -25,6 +25,14 @@ import {
 	stageRestore,
 } from "../store/migrator/index.js";
 
+/** The new version committed, then failed: the home stays on it. */
+export class CommittedError extends Error {
+	constructor(cause: unknown) {
+		super(cause instanceof Error ? cause.message : String(cause), { cause });
+		this.name = "CommittedError";
+	}
+}
+
 /** Reading who holds the lock can start PowerShell or ps. */
 const LOCK_RETRY_MS = 1_000;
 
@@ -60,7 +68,7 @@ async function readEveryTable(): Promise<void> {
 /**
  * Commits `version` to the home, or throws with the database from before its migration back in
  * place. `backupFile` is that migration's backup, null once a start has read what it made. True when this
- * start updated the home, so a later failure can say that the update stays.
+ * start updated the home, so a later failure can say that the update stays; `CommittedError` says it here.
  */
 export async function activateUpdate(
 	home: string,
@@ -78,7 +86,8 @@ export async function activateUpdate(
 		// A commit can fail after its outcome is on disk; from there the new database is the one to keep.
 		const committed =
 			update !== null && updateCommitted(home, update.startedAt);
-		if (backupFile && !committed) await restore(backupFile);
+		if (committed) throw new CommittedError(error);
+		if (backupFile) await restore(backupFile);
 		throw error;
 	}
 }

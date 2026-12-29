@@ -363,6 +363,19 @@ describe("runMigrations — the backup of a migration no start has read yet", ()
 		expect((await runMigrations({ databaseFile: file, migrationsDir: next })).unprovenBackup).toBeNull();
 	});
 
+	it("is still named after a later migration fails and leaves the database at that one", async () => {
+		const file = dbFile();
+		const next = lineage([BASE, ADD_COLOUR]);
+		await runMigrations({ databaseFile: file, migrationsDir: lineage([BASE]) });
+		const upgraded = await runMigrations({ databaseFile: file, migrationsDir: next });
+		await expect(
+			runMigrations({ databaseFile: file, migrationsDir: lineage([BASE, ADD_COLOUR, BROKEN]) }),
+		).rejects.toThrow('near "THIS": syntax error');
+
+		const again = await runMigrations({ databaseFile: file, migrationsDir: next });
+		expect(again.unprovenBackup).toBe(upgraded.backupFile);
+	});
+
 	it("is not used for a database that went back to before that migration", async () => {
 		const file = dbFile();
 		const old = lineage([BASE]);

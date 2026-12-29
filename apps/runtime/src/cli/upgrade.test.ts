@@ -29,7 +29,7 @@ import {
 	upgradeArgv,
 	upgradeEnv,
 } from "./upgrade.js";
-import { commitUpdate, switchInstallerRuntime, type TrialDeps, takeSnapshot } from "./upgrade-trial.js";
+import { commitUpdate, readOutcome, switchInstallerRuntime, type TrialDeps, takeSnapshot } from "./upgrade-trial.js";
 
 describe("launcherSteps (#717)", () => {
 	const info = { node: "/n/node", launcher: "/usr/local/bin/pl", version: "0.5.6" };
@@ -516,6 +516,40 @@ exec "${target}" "$@"
 		expect(run.start).toHaveBeenCalledTimes(1);
 		expect(run.errors).toEqual([["0.5.7 didn't come up (crashed). The database is restored and 0.5.6 runs again."]]);
 		expect(run.warnings).toEqual([[note]]);
+	});
+
+	it("names the later version that committed when that one isn't answering", async () => {
+		commitUpdate(ws, "0.5.8");
+		const run = await settle();
+		expect(run.ok).toBe(false);
+		expect(run.errors).toEqual([
+			["0.5.8 is installed and your data is kept, but it isn't answering: crashed. Once that is fixed, run: pl service restart"],
+		]);
+		expect(run.start).not.toHaveBeenCalled();
+	});
+
+	it("doesn't claim a restore when the version it came from had already closed the trial", async () => {
+		commitUpdate(ws, "0.5.6");
+		writeFileSync(join(ws, "data", "prismalens.db"), "written since");
+		const run = await settle();
+		expect(run.ok).toBe(false);
+		expect(run.errors).toEqual([["0.5.7 didn't come up (crashed). 0.5.6 runs again, on the database it was using."]]);
+		expect(run.warnings).toEqual([[note]]);
+		expect(readOutcome(ws)).toMatchObject({ from: "0.5.6", to: "0.5.7", result: "rolled-back", restored: false });
+		expect(read(join(ws, "data"), "prismalens.db")).toBe("written since");
+	});
+
+	it("says another upgrade took over", async () => {
+		writeFileSync(join(ws, "data", "prismalens.db"), "kept");
+		const first = { ...trialOn("installer"), startedAt: "2026-01-01T00:00:00.000Z" };
+		commitUpdate(ws, "0.5.8");
+		const run = await settle({ trial: first });
+		expect(run.ok).toBe(false);
+		expect(run.errors).toEqual([
+			["Another upgrade took over before 0.5.7 was checked, so this one changed nothing more. See: pl service status"],
+		]);
+		expect(run.start).not.toHaveBeenCalled();
+		expect(read(join(ws, "data"), "prismalens.db")).toBe("kept");
 	});
 
 	it("still warns about the desktop app when the database is restored but the old CLI is gone", async () => {

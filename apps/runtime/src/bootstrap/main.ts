@@ -51,7 +51,7 @@ import {
 	resolveAllowedHostnames,
 } from "../transport/middlewares/host-allowlist.middleware.js";
 import { createSlowDiagnostics } from "../transport/middlewares/slow-request.middleware.js";
-import { activateUpdate, takeWorkspace } from "./activation.js";
+import { activateUpdate, CommittedError, takeWorkspace } from "./activation.js";
 import { buildRuntime, failureLines, type Runtime } from "./services.js";
 
 // Set service info for all loggers
@@ -175,43 +175,7 @@ async function bootstrap(): Promise<Runtime> {
 		);
 	}
 
-	/**
-	 * MIGRATE BEFORE ANYTHING OPENS THE DATABASE. `pl up` boots this process on
-	 * an end user's machine, where the migration SQL travels inside the package
-	 * and is applied programmatically (#335). A current database is a no-op.
-	 */
-	const migrationStart = performance.now();
-	let backupFile: string | null = null;
-	try {
-		// A rollback cut short finishes first (#766).
-		if (completePendingRestore(home))
-			logger.warn(
-				"Finished restoring the database from an interrupted upgrade rollback.",
-			);
-		const migration = await runMigrations({
-			log: (message) => logger.debug(message),
-		});
-		backupFile = migration.unprovenBackup;
-		if (migration.status === "applied") {
-			logger.info(
-				`Database migrated: ${migration.applied.join(", ")}${
-					migration.backupFile ? ` (backup: ${migration.backupFile})` : ""
-				}`,
-			);
-		}
-	} catch (error) {
-		if (error instanceof MigrationError) {
-			await exitWithError(
-				`Database migration refused [${error.code}]`,
-				error.message,
-			);
-		}
-		await exitWithError(
-			`Database migration failed: ${error instanceof Error ? error.message : String(error)}`,
-		);
-	}
-
-	const migrationMs = performance.now() - migrationStart;
+	// A setting that stops this start is refused before the migration, so the version before it can still run.
 	const protocol = getConfig().PRISMALENS_PROTOCOL || "http";
 	const https = protocol === "https";
 
@@ -270,6 +234,44 @@ async function bootstrap(): Promise<Runtime> {
 		);
 	}
 
+	/**
+	 * MIGRATE BEFORE ANYTHING OPENS THE DATABASE. `pl up` boots this process on
+	 * an end user's machine, where the migration SQL travels inside the package
+	 * and is applied programmatically (#335). A current database is a no-op.
+	 */
+	const migrationStart = performance.now();
+	let backupFile: string | null = null;
+	try {
+		// A rollback cut short finishes first (#766).
+		if (completePendingRestore(home))
+			logger.warn(
+				"Finished restoring the database from an interrupted upgrade rollback.",
+			);
+		const migration = await runMigrations({
+			log: (message) => logger.debug(message),
+		});
+		backupFile = migration.unprovenBackup;
+		if (migration.status === "applied") {
+			logger.info(
+				`Database migrated: ${migration.applied.join(", ")}${
+					migration.backupFile ? ` (backup: ${migration.backupFile})` : ""
+				}`,
+			);
+		}
+	} catch (error) {
+		if (error instanceof MigrationError) {
+			await exitWithError(
+				`Database migration refused [${error.code}]`,
+				error.message,
+			);
+		}
+		await exitWithError(
+			`Database migration failed: ${error instanceof Error ? error.message : String(error)}`,
+		);
+	}
+
+	const migrationMs = performance.now() - migrationStart;
+
 	// Building the services starts agents, schedules, recovery and cleanup, so an update commits first.
 	const version = resolveServiceVersion();
 	try {
@@ -277,6 +279,7 @@ async function bootstrap(): Promise<Runtime> {
 		// Left as starting, it would keep every later launcher waiting, so a failure ends this start.
 		markWorkspaceStarted();
 	} catch (error) {
+		updated ||= error instanceof CommittedError;
 		await exitWithError(`Startup failed: ${errorMessage(error)}`);
 	}
 

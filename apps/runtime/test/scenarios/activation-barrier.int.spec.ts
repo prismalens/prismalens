@@ -32,7 +32,7 @@ import {
 	takeSnapshot,
 } from "../../src/cli/upgrade-trial.js";
 import { settleUpgradeTrial } from "../../src/cli/upgrade.js";
-import { openHome, readWorkspaceLock, withoutLogFields, WorkspaceLockedError } from "../../src/host/config/index.js";
+import { openHome, readWorkspaceLock, withoutLogFields, WORKSPACE_LOCK_FILE } from "../../src/host/config/index.js";
 import { resolveServiceVersion } from "../../src/shared/utils/service-version.js";
 import {
 	readShippedMigrations,
@@ -52,6 +52,7 @@ const AT_COMMIT = pathToFileURL(resolve("test/scenarios/support/at-commit.mjs"))
 const shipped = resolveMigrationsDir();
 const all = readShippedMigrations(shipped).map((m) => m.name);
 const old = all.slice(0, -1);
+const KEPT = `PrismaLens ${TO} is installed and your data is kept, but it couldn't start. Fix the problem below, then start it again.`;
 const DUE = new Date(Date.now() - 3 * 60 * 60_000);
 
 let root: string;
@@ -183,6 +184,7 @@ async function start(home: string, name: string, at: Record<string, string> = {}
 		);
 	return {
 		child,
+		port,
 		answers,
 		output: () => output,
 		/** Its console's error lines, without the level and the record's fields. */
@@ -290,7 +292,7 @@ it.each([
 
 	expect(await app.exited()).toBe(1);
 
-	expect(app.output()).toContain(`Startup failed: ${error}`);
+	expect(app.errors()).toEqual([KEPT, `Startup failed: ${error}`]);
 	expect(readOutcome(pl.home)).toMatchObject({ from: FROM, to: TO, result: "committed", startedAt: trial.startedAt });
 	expect(pl.migrations()).toEqual(all);
 	expect(pl.kept()).toEqual(["proof.before"]);
@@ -328,7 +330,11 @@ it("a rollback cut short is not finished under the server that has the home", as
 	cpSync(before, join(snapshot, "prismalens.db"));
 	writeFileSync(join(snapshot, "RESTORE"), "");
 
-	expect(() => completePendingRestore(pl.home)).toThrow(WorkspaceLockedError);
+	const owner = readWorkspaceLock(pl.home);
+	expect(owner).toMatchObject({ pid: app.child.pid, port: app.port });
+	expect(() => completePendingRestore(pl.home)).toThrow(
+		expect.objectContaining({ name: "WorkspaceLockedError", lockPath: join(pl.home, WORKSPACE_LOCK_FILE), owner }),
+	);
 
 	expect(pl.kept()).toEqual(["proof.before", "proof.since"]);
 	expect(await app.answers()).toBe(200);
@@ -425,6 +431,25 @@ it("of two launchers at once the second waits, takes over when the first dies, a
 	expect(third.output()).toContain(`(pid ${second.child.pid}, port `);
 });
 
+it.each([
+	["a missing HTTPS file", { PRISMALENS_PROTOCOL: "https", PRISMALENS_SSL_KEY: "no.key", PRISMALENS_SSL_CERT: "no.crt" }, "SSL Key or Cert file not found. Key: no.key, Cert: no.crt"],
+	["any CORS origin", { PRISMALENS_CORS_ORIGIN: "*" }, 'PRISMALENS_CORS_ORIGIN="*" is not allowed with credentials. '],
+	["plain HTTP on the network", { PRISMALENS_HOST: "0.0.0.0" }, "0.0.0.0"],
+])("a new version refuses %s before it migrates, with no trial, so the old one can still run", async (what, at, error) => {
+	const name = `refused-${what.split(" ")[1]}`;
+	const pl = await homeAt(name, oldMigrations);
+	const app = await start(pl.home, name, at);
+
+	expect(await app.exited()).toBe(1);
+
+	expect(app.errors()).toEqual([expect.stringContaining(error)]);
+	const { status } = await runMigrations({ databaseFile: pl.databaseFile, migrationsDir: oldMigrations });
+	expect(status).toBe("up-to-date");
+	expect(pl.migrations()).toEqual(old);
+	expect(pl.kept()).toEqual(["proof.before"]);
+	expect(existsSync(join(pl.home, "data", "backups"))).toBe(false);
+});
+
 it("a new version that can't read the database it migrated puts the old one back and exits, with no trial", async () => {
 	const pl = await homeAt("unreadable", shipped);
 	const app = await start(pl.home, "unreadable", { PRISMALENS_MIGRATIONS_DIR: brokenMigrations });
@@ -468,7 +493,6 @@ it("a new version that died after its migration goes on from it, and nothing goe
 	expect(pl.kept()).toEqual(["proof.before"]);
 });
 
-const KEPT = `PrismaLens ${TO} is installed and your data is kept, but it couldn't start. Fix the problem below, then start it again.`;
 const MOVE_SERVICE = "Stop what uses it, or move the service with: pl service install --port <number>";
 
 it.each([
@@ -580,7 +604,8 @@ it("the version an update came from closes its trial, so a later judgement keeps
 
 	const { outcome, started } = await judge(pl.home, trial);
 
-	expect(outcome).toMatchObject({ result: "rolled-back", reason: "crashed" });
+	expect(outcome).toMatchObject({ result: "rolled-back", restored: false, reason: "crashed" });
+	expect(readOutcome(pl.home)).toMatchObject({ result: "rolled-back", restored: false });
 	expect(started).toEqual([FROM]);
 	expect(pl.kept()).toEqual(["proof.before", "proof.since"]);
 });

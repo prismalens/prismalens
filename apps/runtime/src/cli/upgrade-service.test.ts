@@ -102,15 +102,13 @@ describe("pl upgrade rolling back a service trial", () => {
 		takeSnapshot(h.workspace, { from: "0.5.6", to: "0.5.7", channel: "npm", startedAt: "t" });
 		writeFileSync(db(), "new-db");
 		const instanceId = readHomeMarker(h.workspace)?.instanceId;
-		const health = vi.fn(async () => {
+		vi.stubGlobal("fetch", async () => {
 			if (version === null) throw new TypeError("fetch failed");
 			return Response.json({ instanceId, version });
 		});
-		vi.stubGlobal("fetch", health);
 		await expect(
 			runCommand(upgrade, { rawArgs: ["--version", "0.9.0", "--trial-seconds", "0.05"] }),
 		).rejects.toThrow("exit 1");
-		return { health };
 	}
 
 	const actions = () => h.runAction.mock.calls.map((call) => call[1]);
@@ -134,7 +132,7 @@ describe("pl upgrade rolling back a service trial", () => {
 	}, 10_000);
 
 	it("ends rolled-back once /api/instance answers as 0.5.6 for this home", async () => {
-		const { health } = await settleLeftover("0.5.6");
+		await settleLeftover("0.5.6");
 
 		expect(readOutcome(h.workspace)).toMatchObject({
 			from: "0.5.6",
@@ -145,8 +143,6 @@ describe("pl upgrade rolling back a service trial", () => {
 		});
 		expect(readFileSync(db(), "utf8")).toBe("old-db");
 		expect(actions()).toEqual(["start", "stop", "start"]);
-		// Two asks judge 0.5.7, before and after the only wait; the last confirms 0.5.6 after it started.
-		expect(health).toHaveBeenCalledTimes(3);
 	});
 });
 

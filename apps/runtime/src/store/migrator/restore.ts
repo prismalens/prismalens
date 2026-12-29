@@ -27,7 +27,7 @@ import {
 /** Present while a restore was committed and hasn't finished. */
 export const stagedRestore = (databaseFile: string): string =>
 	`${databaseFile}.restore`;
-/** Names the backup of a migration that no start has read the database after yet. */
+/** Names, one a line, the backups of the migrations that no start has read the database after yet. */
 const unprovenRecord = (databaseFile: string): string =>
 	`${databaseFile}.unproven`;
 const HELD_TIMEOUT_MS = 5_000;
@@ -41,6 +41,20 @@ async function statIfPresent(path: string): Promise<Stats | null> {
 		throw error;
 	}
 }
+
+async function unprovenNames(databaseFile: string): Promise<string[]> {
+	try {
+		const text = await readFile(unprovenRecord(databaseFile), "utf8");
+		return text.split("\n").filter(Boolean);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+		throw error;
+	}
+}
+
+/** The migration that the backup `name` was made for: `prismalens.<from>-<to>.<time>.db`. */
+const migrationOf = (name: string): string | undefined =>
+	/-([^-]+)\.\d+\.db$/.exec(name)?.[1];
 
 async function fsyncPath(path: string, flags: "r" | "r+"): Promise<void> {
 	const file = await open(path, flags);
@@ -56,13 +70,20 @@ export async function fsyncFolderOf(file: string): Promise<void> {
 	if (process.platform !== "win32") await fsyncPath(dirname(file), "r");
 }
 
-/** Written before the migration commits, so a start cut short after it still knows the way back. */
+/**
+ * Written before the migration commits, so a start cut short after it still knows the way back.
+ * An earlier migration's backup stays named: this one may fail, and leave the database at that one.
+ */
 export async function recordUnproven(
 	databaseFile: string,
 	backupFile: string,
 ): Promise<void> {
 	const record = unprovenRecord(databaseFile);
-	await writeFile(`${record}.tmp`, basename(backupFile));
+	const name = basename(backupFile);
+	const others = (await unprovenNames(databaseFile)).filter(
+		(other) => migrationOf(other) !== migrationOf(name),
+	);
+	await writeFile(`${record}.tmp`, [...others, name].join("\n"));
 	await fsyncPath(`${record}.tmp`, "r+");
 	await rename(`${record}.tmp`, record);
 	await fsyncFolderOf(record);
@@ -77,19 +98,12 @@ export async function unprovenBackup(
 	databaseFile: string,
 	latest: string | undefined,
 ): Promise<string | null> {
-	const name = await readFile(unprovenRecord(databaseFile), "utf8").catch(
-		(error: NodeJS.ErrnoException) => {
-			if (error.code === "ENOENT") return null;
-			throw error;
-		},
+	const name = (await unprovenNames(databaseFile)).find(
+		(each) => latest && each.includes(`-${latest}.`),
 	);
-	if (name === null) return null;
+	if (!name) return null;
 	const backupFile = join(dirname(databaseFile), "backups", name);
-	return latest &&
-		name.includes(`-${latest}.`) &&
-		(await statIfPresent(backupFile))
-		? backupFile
-		: null;
+	return (await statIfPresent(backupFile)) ? backupFile : null;
 }
 
 /** This version read the migrated database: from here on it is the one to keep. */

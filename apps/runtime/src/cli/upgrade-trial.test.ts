@@ -15,7 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { generateToken } from "../host/auth/index.js";
-import { WORKSPACE_LOCK_FILE, WorkspaceLockedError } from "../host/config/index.js";
+import { WORKSPACE_LOCK_FILE } from "../host/config/index.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	awaitTrial,
@@ -23,6 +23,7 @@ import {
 	readLastLogLines,
 	commitUpdate,
 	completePendingRestore,
+	finish,
 	pendingUpdate,
 	readOutcome,
 	readTrial,
@@ -264,6 +265,71 @@ describe("settleTrial", () => {
 		expect(read("prismalens.db")).toBe("new-db");
 	});
 
+	describe("once a later update has the home", () => {
+		const first = { ...trial, startedAt: "2026-01-01T00:00:00.000Z" };
+		const second = { from: "0.5.2", to: "0.5.3", channel: "installer", startedAt: "2026-01-01T00:01:00.000Z" };
+		const tried = () => {
+			writeFileSync(join(ws, "data", "prismalens.db"), "0.5.2 wrote");
+			takeSnapshot(ws, second);
+			writeFileSync(join(ws, "data", "prismalens.db"), "0.5.3 wrote");
+		};
+		const failed = async () => ({ ok: false as const, reason: "timed out" });
+		/** Judges the first update, whose version committed or was closed before the second began. */
+		async function judgeFirst(over: Partial<Parameters<typeof settleTrial>[0]>) {
+			const did: string[] = [];
+			const outcome = await settleTrial({
+				workspace: ws,
+				trial: first,
+				check: failed,
+				stop: () => did.push("stop") > 0,
+				switchBack: () => {
+					did.push("switch back");
+					return null;
+				},
+				start: (version) => did.push(`start ${version}`) > 0,
+				...over,
+			});
+			return { result: outcome.result, did };
+		}
+
+		it.each([
+			["committed", failed, () => commitUpdate(ws, "0.5.3"), { to: "0.5.3", result: "committed" }],
+			["is still being tried", failed, () => {}, { to: "0.5.2", result: "committed" }],
+			["is still being tried and the first one answered", async () => ({ ok: true as const }), () => {}, { to: "0.5.2", result: "committed" }],
+			["was rolled back", failed, () => finish(ws, { from: "0.5.2", to: "0.5.3", result: "rolled-back", at: new Date().toISOString() }), { to: "0.5.3", result: "rolled-back" }],
+		])("the first one's judgement does nothing when the later one %s", async (_how, check, then, recorded) => {
+			takeSnapshot(ws, first);
+			commitUpdate(ws, "0.5.2");
+			tried();
+			then();
+			const open = readTrial(ws);
+
+			expect(await judgeFirst({ check })).toEqual({ result: "superseded", did: [] });
+
+			expect(readOutcome(ws)).toMatchObject(recorded);
+			expect(readTrial(ws)).toEqual(open);
+			expect(read("prismalens.db")).toBe("0.5.3 wrote");
+		});
+
+		it("starts the later version again when it took over while the first one was being stopped", async () => {
+			takeSnapshot(ws, first);
+			const did: string[] = [];
+			const { result } = await judgeFirst({
+				stop: () => {
+					commitUpdate(ws, "0.5.2");
+					tried();
+					commitUpdate(ws, "0.5.3");
+					return true;
+				},
+				start: (version) => did.push(version) > 0,
+			});
+
+			expect({ result, did }).toEqual({ result: "superseded", did: ["0.5.3"] });
+			expect(readOutcome(ws)).toMatchObject({ from: "0.5.2", to: "0.5.3", result: "committed" });
+			expect(read("prismalens.db")).toBe("0.5.3 wrote");
+		});
+	});
+
 	it("restores nothing while another process has the home", async () => {
 		takeSnapshot(ws, trial);
 		migrate();
@@ -387,7 +453,7 @@ describe("commitUpdate", () => {
 		expect(recordKept(ws, trial, "crashed")).toMatchObject({ to: "0.5.3", reason: "crashed" });
 	});
 
-	it("starts nothing while the snapshot can't be moved away, and the next start finishes that", () => {
+	it("throws while the snapshot can't be moved away, and the next commit moves it", () => {
 		takeSnapshot(ws, trial);
 		heldOpen.dir = join(ws, SNAPSHOT_DIR);
 		try {
@@ -408,7 +474,10 @@ describe("commitUpdate", () => {
 describe("snapshot", () => {
 	it("is not taken while another process has the home", () => {
 		holdElsewhere();
-		expect(() => takeSnapshot(ws, trial)).toThrow(WorkspaceLockedError);
+		const lock = join(ws, WORKSPACE_LOCK_FILE);
+		expect(() => takeSnapshot(ws, trial)).toThrow(
+			`Another PrismaLens process (pid ${process.ppid}, port 6473, started 2026-01-01T00:00:00.000Z) is using this workspace. Stop it first, or use --home for a separate one. Lock: ${lock}`,
+		);
 		expect(existsSync(join(ws, SNAPSHOT_DIR))).toBe(false);
 	});
 
