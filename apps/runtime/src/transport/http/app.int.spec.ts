@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type HTTPMethod, os } from "@orpc/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { DeviceConnections } from "../../host/access/device-connections.js";
 import { AuthGuard } from "../../host/access/auth.guard.js";
 import { httpRoutes, serveHttp } from "./app.js";
 import { contract as contractRoute, type HttpFace, plain } from "./route.js";
@@ -42,6 +43,7 @@ async function serve(site: string, ...more: object[]) {
 	await serveHttp({
 		controllers: [new ProbeController(), ...more],
 		guard: new AuthGuard({} as never),
+		deviceConnections: new DeviceConnections(),
 		outsideApps: { page: (_req, _res, next) => next() },
 		http: host,
 	});

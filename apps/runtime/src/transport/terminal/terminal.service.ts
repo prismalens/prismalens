@@ -6,6 +6,7 @@ import type { Server } from "node:http";
 import { join } from "node:path";
 import { RunWorkspaceSchema } from "@prismalens/wire";
 import type { Request } from "express";
+import type { DeviceConnections } from "../../host/access/device-connections.js";
 import type { OperatorResolver } from "../../host/access/operator.resolver.js";
 import { getOrCreateAuthSecret } from "../../host/config/index.js";
 import { atStop } from "../../host/lifetime.js";
@@ -37,6 +38,7 @@ export class TerminalService {
 	constructor(
 		private readonly operator: OperatorResolver,
 		private readonly prisma: PrismaService,
+		private readonly connections: DeviceConnections,
 	) {}
 
 	/** A thread's recorded workspace, or a local project's folder; null for anything else. */
@@ -74,6 +76,7 @@ export class TerminalService {
 	attach(server: Server): void {
 		this.sockets = new TerminalSocketServer({
 			gate: this.gate,
+			connections: this.connections,
 			authenticate: async (req) =>
 				(await this.operator.resolve(req as Request))?.device ?? null,
 			loadPty: () => this.loadPty(),

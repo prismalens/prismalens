@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { AuthGuard } from "../../host/access/auth.guard.js";
+import { DeviceConnections } from "../../host/access/device-connections.js";
 import { InstanceIdentity } from "../../host/access/instance-identity.js";
 import { OperatorResolver } from "../../host/access/operator.resolver.js";
 import { PreviewsService } from "../../host/previews/previews.service.js";
@@ -30,9 +31,10 @@ export function buildHost(http: HttpServerHost) {
 	const instanceIdentity = new InstanceIdentity();
 	const operators = new OperatorResolver(prisma, instanceIdentity);
 	const guard = new AuthGuard(operators, previews);
+	const deviceConnections = new DeviceConnections();
 	const push = new PushService(prisma);
 	const images = new ImagesService(prisma);
-	const terminal = new TerminalService(operators, prisma);
+	const terminal = new TerminalService(operators, prisma, deviceConnections);
 	const about = new AboutService();
 	const diagnostics = new DiagnosticsService();
 	return {
@@ -47,6 +49,7 @@ export function buildHost(http: HttpServerHost) {
 		instanceIdentity,
 		operators,
 		guard,
+		deviceConnections,
 		push,
 		images,
 		terminal,

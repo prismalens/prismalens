@@ -104,7 +104,8 @@ export interface PairingStore {
 	listDevices(): Promise<DeviceRecord[]>;
 	/** Null when there is no such device or it is revoked. */
 	renameDevice(id: string, name: string): Promise<DeviceRecord | null>;
-	revokeDevice(id: string, at: Date): Promise<DeviceRecord | null>;
+	/** True when this call removed it. Nothing is read after the write, whose failure would hide the removal. */
+	revokeDevice(id: string, at: Date): Promise<boolean>;
 }
 
 export function generateToken(): string {
@@ -386,9 +387,7 @@ export function prismaPairingStore(prisma: unknown): PairingStore {
 				where: { id, revokedAt: null },
 				data: { revokedAt: at },
 			});
-			if (revoked.count !== 1) return null;
-			const row = await db.deviceSession.findUnique({ where: { id } });
-			return row ? toDevice(row) : null;
+			return revoked.count === 1;
 		},
 	};
 }

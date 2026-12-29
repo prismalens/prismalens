@@ -9,12 +9,15 @@ import {
 	TerminalClientFrameSchema,
 } from "@prismalens/wire";
 import { type WebSocket, WebSocketServer } from "ws";
+import type { DeviceConnections } from "../../host/access/device-connections.js";
 import * as clock from "../../host/clock.js";
 import type { PtyFactory } from "./pty.js";
 import type { GateDevice, TerminalGate } from "./terminal-gate.js";
 
 export interface TerminalSocketOptions {
 	gate: TerminalGate;
+	/** Ends a socket when its device is removed; `recheckMs` covers a removal made by another process. */
+	connections: DeviceConnections;
 	/** The device behind the request's cookie, re-read on every check. */
 	authenticate: (req: IncomingMessage) => Promise<GateDevice | null>;
 	loadPty: () => Promise<PtyFactory | null>;
@@ -197,6 +200,7 @@ export class TerminalSocketServer {
 			}
 		});
 		ws.on("close", end);
+		ws.once("close", this.options.connections.hold(deviceId, cutOff));
 		ws.on("error", end);
 	}
 }
