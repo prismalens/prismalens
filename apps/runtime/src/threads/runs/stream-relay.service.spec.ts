@@ -452,8 +452,12 @@ describe("StreamRelayService", () => {
 			relay.onModuleDestroy();
 
 			relay.attach(ID);
+			const sub = collect();
+			vi.runOnlyPendingTimers();
 
-			expect(relay.isActive(ID)).toBe(false);
+			// A finished buffer would end this subscriber with `onDone`.
+			expect(sub.onUnknown).toHaveBeenCalledOnce();
+			expect(sub.onDone).not.toHaveBeenCalled();
 			expect(bus.subscriberCount(runEventsTopic(ID))).toBe(0);
 		});
 	});
