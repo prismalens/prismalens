@@ -136,10 +136,18 @@ async function renderStandIn(threadId?: string) {
 	expect(gate.release).not.toBeNull();
 }
 
-/** Makes the stand-in's text `text`, the caret left at `caret`, as a person's keys do. */
-const typeStandIn = (text: string, caret = text.length) =>
+/** Makes the stand-in's text `text`, over `selected` when given, the caret left at `caret`, as a person's keys do. */
+const typeStandIn = (
+	text: string,
+	caret = text.length,
+	selected?: [number, number],
+) =>
 	act(async () => {
 		const field = q("composer-stand-in") as HTMLTextAreaElement;
+		if (selected) {
+			field.setSelectionRange(...selected);
+			field.dispatchEvent(new Event("beforeinput", { bubbles: true }));
+		}
 		Object.getOwnPropertyDescriptor(
 			HTMLTextAreaElement.prototype,
 			"value",
@@ -393,6 +401,52 @@ it("words put before a sent message in the stand-in stay, also when they start t
 		vi.doUnmock("./composer/editor/load-kit");
 	}
 });
+
+it.each([
+	["other words", "xyz"],
+	["words that start the same way", "abc and more"],
+])(
+	"a sent message replaced in the stand-in with %s keeps the new words once the editor has arrived",
+	async (_, words) => {
+		let arrive = () => {};
+		const arrived = new Promise<void>((done) => {
+			arrive = done;
+		});
+		vi.doMock("./composer/editor/load-kit", async (importOriginal) => {
+			const real =
+				await importOriginal<typeof import("./composer/editor/load-kit")>();
+			return {
+				...real,
+				loadEditorKit: () => arrived.then(() => real.loadEditorKit()),
+			};
+		});
+		let land = (_: "sent") => {};
+		const onSend = vi.fn(
+			() =>
+				new Promise<"sent">((done) => {
+					land = done;
+				}),
+		);
+		try {
+			await mountStandIn(undefined, onSend);
+			await typeStandIn("abc");
+			await act(async () => q("composer-send")?.click());
+			expect(onSend).toHaveBeenCalledTimes(1);
+			await typeStandIn(words, words.length, [0, 3]);
+			arrive();
+			const box = await vi.waitFor(async () => {
+				await frames();
+				const el = q("composer-input");
+				if (!el) throw new Error("no editor");
+				return el;
+			});
+			await act(async () => land("sent"));
+			expect(getText(box)).toBe(words);
+		} finally {
+			vi.doUnmock("./composer/editor/load-kit");
+		}
+	},
+);
 
 it("a box that mounts while text on the page is selected leaves it selected, and does not take focus", async () => {
 	const line = selectLine();

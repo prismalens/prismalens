@@ -2353,6 +2353,16 @@ function EditorStandIn({
 		)
 			field.current?.focus();
 	}, []);
+	// Where the selection starts just before a change; React's own `onBeforeInput` skips deletes.
+	const selectedFrom = useRef(Number.POSITIVE_INFINITY);
+	useEffect(() => {
+		const el = field.current;
+		const mark = () => {
+			if (el) selectedFrom.current = el.selectionStart;
+		};
+		el?.addEventListener("beforeinput", mark);
+		return () => el?.removeEventListener("beforeinput", mark);
+	}, []);
 	return (
 		<div className="w-full min-w-0 px-3 pt-2.5" data-testid="composer-editor">
 			<textarea
@@ -2364,8 +2374,16 @@ function EditorStandIn({
 				value={docText(doc)}
 				onChange={(e) => {
 					const { value, selectionStart } = e.target;
-					const added = Math.max(0, value.length - docText(doc).length);
-					onDoc(textDoc(value), selectionStart - added);
+					const was = docText(doc);
+					const added = Math.max(0, value.length - was.length);
+					let same = 0;
+					while (same < was.length && was[same] === value[same]) same++;
+					// No one of them is enough: a repeated word, a delete and a replacement each fool one.
+					onDoc(
+						textDoc(value),
+						Math.min(selectedFrom.current, selectionStart - added, same),
+					);
+					selectedFrom.current = Number.POSITIVE_INFINITY;
 					onEngage();
 				}}
 				onFocus={() => onFocusChange(true)}
