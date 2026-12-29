@@ -6,13 +6,31 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { type HeldLoops, holdLoops } from "./support/held-loops.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 
-vi.setConfig({ testTimeout: 60_000 }); // three boots and stops of the whole app, each watched for a second
+vi.setConfig({ testTimeout: 60_000 }); // three boots and stops of the whole app, each held and watched for a second
 
 const pl = new ScenarioApp();
 let loops: HeldLoops;
+/** A stop with nothing to wait for reaches the database in about 130 ms. */
+const HOLD_MS = 1_000;
+/** The tables whose next read waits, and the reads waiting, each inside a pass and not yet sent to the database. */
+const hold = { tables: new Set<string>(), waiting: new Map<string, () => void>() };
 
 beforeAll(async () => {
 	loops = await holdLoops();
+	const { SqliteWorkerAdapter } = await import("../../src/store/sqlite-worker-adapter.js");
+	const connect = SqliteWorkerAdapter.prototype.connect;
+	vi.spyOn(SqliteWorkerAdapter.prototype, "connect").mockImplementation(async function (
+		this: InstanceType<typeof SqliteWorkerAdapter>,
+	) {
+		const adapter = await connect.call(this);
+		const read = adapter.queryRaw;
+		adapter.queryRaw = async (query) => {
+			const table = /FROM `main`\.`(\w+)`/.exec(query.sql)?.[1];
+			if (table && hold.tables.delete(table)) await new Promise<void>((go) => hold.waiting.set(table, go));
+			return read(query);
+		};
+		return adapter;
+	});
 	await pl.boot();
 }, 60_000);
 
@@ -22,11 +40,11 @@ afterAll(async () => {
 });
 
 describe("Stopping PrismaLens while every background loop is in a pass", () => {
-	it("Given the same home started three times, When each stop comes mid-pass, Then no query follows the database's close and the next start reads a clean stop", async () => {
+	it("Given the same home started three times, When each stop comes mid-pass, Then the database closes after the passes, no query follows it and the next start reads a clean stop", async () => {
 		const { observeSqliteCalls, SqliteWorkerAdapter } = await import("../../src/store/sqlite-worker-adapter.js");
 		const { RuntimeLifecycleService } = await import("../../src/bootstrap/lifecycle/runtime-lifecycle.service.js");
-		const connect = vi.spyOn(SqliteWorkerAdapter.prototype, "connect");
-		const seen: { late: string[]; reopened: number }[] = [];
+		const connect = vi.mocked(SqliteWorkerAdapter.prototype.connect);
+		const seen: { closedUnderPasses: boolean; late: string[]; reopened: number }[] = [];
 		const cleanly: (boolean | undefined)[] = [];
 
 		for (let round = 0; round < 3; round++) {
@@ -36,51 +54,38 @@ describe("Stopping PrismaLens while every background loop is in a pass", () => {
 			const close = prisma.onApplicationShutdown.bind(prisma);
 			const late: string[] = [];
 			let closed = false;
-			let releasedAt = Number.POSITIVE_INFINITY;
-			/** The tables read by what was asked while the database was held. */
-			const held = new Set<string | undefined>();
+			let closing!: () => void;
+			const closes = new Promise<true>((r) => {
+				closing = () => r(true);
+			});
 			vi.spyOn(prisma, "onApplicationShutdown").mockImplementation(async () => {
+				closing();
 				await close();
 				closed = true;
 			});
-			const unobserve = observeSqliteCalls((kind, waited, _ahead, { sql }) => {
+			const unobserve = observeSqliteCalls((kind, _waited, _ahead, { sql }) => {
 				if (closed) late.push(sql ?? kind);
-				else if (sql && performance.now() - waited < releasedAt) held.add(/FROM `main`\.`(\w+)`/.exec(sql)?.[1]);
-			});
-			let release!: () => void;
-			const released = new Promise<void>((r) => {
-				release = r;
-			});
-			// An open transaction holds every other query, so each pass is stuck at its first one.
-			await new Promise<void>((begun) => {
-				void prisma.$transaction(async () => {
-					begun();
-					await released;
-				});
 			});
 
+			// A draft, token refresh, push and thread pass each read one of these. Cron and the heartbeat
+			// are left out: the stop awaits their reads for its own work, whether or not it waits for passes.
+			hold.tables = new Set(["attachments", "connections", "push_outbox", "threads"]);
 			loops.fire();
+			await vi.waitFor(() => expect([...hold.tables]).toEqual([]));
 			const opened = connect.mock.calls.length;
-			let stopped = false;
-			const stopping = pl.stop().then(() => {
-				stopped = true;
-			});
-			await sleep(200);
-			expect(stopped).toBe(false);
-			releasedAt = performance.now();
-			release();
+			const stopping = pl.stop();
+			// The database is free meanwhile, so only the passes can keep the stop from closing it.
+			const closedUnderPasses = await Promise.race([closes, sleep(HOLD_MS, false)]);
+			for (const go of hold.waiting.values()) go();
+			hold.waiting.clear();
 			await stopping;
-			// Drafts, token refresh, cron, push, the heartbeat and the thread passes were all under way.
-			expect([...held]).toEqual(
-				expect.arrayContaining(["attachments", "connections", "cron_jobs", "push_outbox", "settings", "threads"]),
-			);
 			// A pass that outlived the stop asks for the closed database within this time.
 			await sleep(1_000);
 			unobserve();
-			seen.push({ late, reopened: connect.mock.calls.length - opened });
+			seen.push({ closedUnderPasses, late, reopened: connect.mock.calls.length - opened });
 		}
 
-		expect(seen).toEqual(Array(3).fill({ late: [], reopened: 0 }));
+		expect(seen).toEqual(Array(3).fill({ closedUnderPasses: false, late: [], reopened: 0 }));
 		expect(cleanly).toEqual([undefined, true, true]);
 	});
 });
