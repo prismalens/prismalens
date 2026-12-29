@@ -107,24 +107,31 @@ test("a killed run's root stays while a process that holds it lives", async () =
 	assert.deepEqual(readdirSync(temp).sort(), KEPT);
 });
 
-test("a killed run's root stays while a root made inside it lives", async () => {
+test("a killed run's root stays while a root made any depth inside it lives", async () => {
 	const { temp, env } = scratch();
+	/** An owner whose root is made inside `outer`, as a wrapper's command makes one. */
+	const ownerIn = async (outer) => {
+		const tmp = join(outer, "tmp");
+		const child = await start(owner, {
+			...env,
+			PRISMALENS_TEST_ROOT: outer,
+			TMPDIR: tmp,
+			TEMP: tmp,
+			TMP: tmp,
+		});
+		const [name] = readdirSync(tmp).filter((n) => !n.endsWith(".lock"));
+		return { child, root: join(tmp, name) };
+	};
 	const first = await start(owner, env);
 	const live = rootsIn(temp);
-	const outer = join(temp, live[0]);
-	const inner = join(outer, "tmp");
-	const nested = await start(owner, {
-		...env,
-		PRISMALENS_TEST_ROOT: outer,
-		TMPDIR: inner,
-		TEMP: inner,
-		TMP: inner,
-	});
+	const middle = await ownerIn(join(temp, live[0]));
+	const inner = await ownerIn(middle.root);
 	await end(first);
+	await end(middle.child);
 	nextRun(env);
 	assert.deepEqual(rootsIn(temp), live);
-	assert.equal(readdirSync(inner).length, 2);
-	await end(nested);
+	assert.equal(readdirSync(join(inner.root, "tmp")).length, 0);
+	await end(inner.child);
 	nextRun(env);
 	assert.deepEqual(readdirSync(temp).sort(), KEPT);
 });

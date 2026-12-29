@@ -16,12 +16,13 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { tryLock } from "fs-native-extensions";
 import { onExit } from "signal-exit";
 
 const PREFIX = "prismalens-test-";
 const MARKER = ".prismalens-run-root";
+const ROOT = /^prismalens-test-[A-Za-z0-9]{6}$/;
 const LOCK = /^prismalens-test-[A-Za-z0-9]{6}\.lock$/;
 const held = new Set();
 const remove = (path) =>
@@ -103,6 +104,13 @@ export function createRunRoot() {
  * A root without a lock file is its caller's own, and is left alone.
  */
 export function holdRunRoot(root) {
+	// A root made inside others lives in their tmp, so each of them has to stay live too.
+	for (let dir = dirname(root); dir !== dirname(dir); dir = dirname(dir))
+		if (ROOT.test(basename(dir))) holdOne(dir);
+	holdOne(root);
+}
+
+function holdOne(root) {
 	if (held.has(root)) return;
 	let fd;
 	try {
