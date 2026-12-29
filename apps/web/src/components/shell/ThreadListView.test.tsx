@@ -653,6 +653,10 @@ describe("a row's ask card", () => {
 			await point(document.querySelector('a[data-id="a"]'));
 			await waitForUi(() => expect(q("row-rest-card")).not.toBeNull());
 			if (pinned) await key(" ", document.querySelector('a[data-id="a"]'));
+			// Only a pinned preview takes the pointer.
+			expect(
+				q("row-rest-card")?.classList.contains("pointer-events-none"),
+			).toBe(!pinned);
 			await again({ model: listOf(a), asks: asksFor("a") });
 			await waitForUi(() => expect(q("row-ask-card")).not.toBeNull());
 			const pane = document.body.appendChild(document.createElement("div"));
