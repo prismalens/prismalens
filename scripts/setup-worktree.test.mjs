@@ -215,28 +215,29 @@ test("a host that cannot be read is a mismatch", () => {
 	);
 });
 
-test("only a matching host skips the build; no host, a mismatch or --rebuild builds in full", () => {
+test("a matching host builds only the API the web checks load; no host, a mismatch or --rebuild builds in full", () => {
 	const builds = (
 		/** @type {string | undefined} */ host,
 		/** @type {boolean} */ match,
 		/** @type {boolean} */ force,
 	) => {
-		/** @type {boolean[]} */
-		const forced = [];
+		/** @type {string[]} */
+		const built = [];
 		buildStep(
 			{ host, force, log: () => {} },
 			{
 				decide: () => ({ match, line: "" }),
 				build: (o) => {
-					forced.push(o?.force === true);
+					built.push(o?.force === true ? "forced" : "full");
 					return "rebuilt";
 				},
+				api: () => built.push("api"),
 			},
 		);
-		return forced;
+		return built;
 	};
-	assert.deepEqual(builds("h", true, false), []);
-	assert.deepEqual(builds("h", false, false), [false]);
-	assert.deepEqual(builds(undefined, true, false), [false]);
-	assert.deepEqual(builds("h", true, true), [true]);
+	assert.deepEqual(builds("h", true, false), ["api"]);
+	assert.deepEqual(builds("h", false, false), ["full"]);
+	assert.deepEqual(builds(undefined, true, false), ["full"]);
+	assert.deepEqual(builds("h", true, true), ["forced"]);
 });

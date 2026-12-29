@@ -44,6 +44,14 @@ function buildKey() {
 	return createHash("sha256").update(ids.join("\n")).digest("hex");
 }
 
+/** Builds the API alone, which web checks load; turbo's shared cache replays a matching one. */
+export function buildApi() {
+	turbo(
+		["run", "build", "--filter=prismalens", "--output-logs=errors-only"],
+		true,
+	);
+}
+
 /** Turbo's hash of the API build in checkout `root`, its workspace dependencies included. */
 function apiHash(/** @type {string} */ root) {
 	const out = turbo(

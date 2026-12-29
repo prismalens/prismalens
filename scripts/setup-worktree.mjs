@@ -5,12 +5,17 @@
 // Readies a checkout in one command: install, Prisma client, registry, and the build a built sim
 // serves, from turbo's cache, which worktrees of one clone share (#1133). Safe to run again.
 //   pnpm setup:worktree [--rebuild] [--host <checkout>]
-// `--host` names the checkout a running dev host was started from: when its API matches, nothing
-// more is built and the web dev server pairs with that host.
+// `--host` names the checkout a running dev host was started from: when its API matches, only the
+// API the web checks load is built, and the web dev server pairs with that host.
 import { execSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { buildForSim, hostDecision, ROOT } from "./build-cache.mjs";
+import {
+	buildApi,
+	buildForSim,
+	hostDecision,
+	ROOT,
+} from "./build-cache.mjs";
 
 /**
  * Runs the steps in order, printing one timed line each; stops at the first failure with its
@@ -48,17 +53,18 @@ export function runSteps(
 }
 
 /**
- * The last step: nothing for a matching `host`, else the full build.
+ * The last step: the API alone for a matching `host`, else the full build.
  * @param {{ host?: string, force: boolean, log: (m: string) => void }} o
  */
 export function buildStep(
 	{ host, force, log },
-	{ decide = hostDecision, build = buildForSim } = {},
+	{ decide = hostDecision, build = buildForSim, api = buildApi } = {},
 ) {
 	if (host !== undefined && !force) {
 		const { match, line } = decide(host);
 		log(line);
 		if (match) {
+			api();
 			log(
 				"start the UI with the host's PRISMALENS_HOME and PRISMALENS_PORT set: pnpm dev:frontend",
 			);
