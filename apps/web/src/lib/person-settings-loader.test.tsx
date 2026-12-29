@@ -2,7 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+	notifyManager,
+	QueryClient,
+	QueryClientProvider,
+} from "@tanstack/react-query";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -51,6 +55,9 @@ vi.mock("@/lib/api/orpc-client", () => ({
 		},
 	},
 }));
+
+// By default a query tells React on its own timer, which can fire after `act` has returned.
+notifyManager.setScheduler((tell) => tell());
 
 const settle = () => act(() => new Promise<void>((r) => setTimeout(r, 0)));
 const answerRead = async (values: Values) => {
