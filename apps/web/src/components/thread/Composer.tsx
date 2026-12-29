@@ -1289,7 +1289,7 @@ export function Composer({
 		setRefusal(why);
 	};
 
-	/** Whether the box still holds what was sent: a send that lands after more editing takes none of it. */
+	/** Whether the box holds just what was sent. */
 	const stillHolds = (sent: ComposerDoc) => {
 		// A phone keyboard commits its word or a space as Send is tapped: that is still the sent text (#1193).
 		// Quotes and references compare whole: their chip text is only a first line.
@@ -1310,11 +1310,11 @@ export function Composer({
 	};
 
 	const clear = (sent: ComposerDoc, sentKeys: Set<string>) => {
-		// After more editing, only the files it carried go.
+		const v = view();
+		// Words typed after the sent ones stay alone; after any other edit, only the files it carried go.
 		if (stillHolds(sent)) setContent(emptyDoc());
-		else
+		else if (!v || !editorKit().dropSent(v, sent))
 			for (const key of Array.from(sentKeys)) {
-				const v = view();
 				if (v)
 					editorKit().replaceChip(
 						v,
