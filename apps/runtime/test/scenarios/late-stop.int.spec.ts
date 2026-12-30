@@ -78,10 +78,10 @@ async function press(id: string, rootRequestId?: string | null) {
 	return { status: res.status, message, data };
 }
 /** A wake the thread's agent set for much later. */
-const later = async (threadId: string) =>
+const later = async (threadId: string, at = "2099-01-01T00:00:00Z") =>
 	(
 		await (await pl.prisma()).threadWake.create({
-			data: { threadId, kind: "agent", at: new Date("2099-01-01T00:00:00Z"), reason: "later" },
+			data: { threadId, kind: "agent", at: new Date(at), reason: "later" },
 		})
 	).id;
 const wakeState = async (id: string) =>
@@ -251,5 +251,30 @@ describe("The message a Stop names", () => {
 			`skipped · ${short(child)} "Child" /threads/${child} · that turn has ended and a newer one runs`,
 		);
 		expect(await row(child)).toMatchObject({ status: "running", stopRequestedAt: null });
+	});
+});
+
+describe("A wake that came due as the Stop was pressed", () => {
+	it("leaves nothing in the line for Continue to send", async () => {
+		await pl.api("/previews/message-queue", { method: "PUT", body: { on: true } });
+		const key = word();
+		const id = await start("queue-held", key);
+		const wake = await later(id, "2098-01-01T00:00:00Z");
+		const { dispatch } = pl.running();
+		const sendMessage = dispatch.sendMessage.bind(dispatch);
+		let stopped: number | undefined;
+		const sending = vi.spyOn(dispatch, "sendMessage").mockImplementationOnce(async (...args) => {
+			stopped = (await press(id, await shown(id))).status;
+			return sendMessage(...args);
+		});
+
+		await (await pl.sessions()).process(new Date("2098-01-02T00:00:00Z"));
+
+		expect(sending).toHaveBeenCalledWith(id, expect.anything(), "queue", [], wake);
+		expect(stopped).toBe(200);
+		expect(await wakeState(wake)).toBe("cancelled");
+		expect((await row(id)).pausedAt).toEqual(expect.any(Date));
+		expect(await (await pl.prisma()).queueItem.findMany({ where: { threadId: id, state: "waiting" } })).toEqual([]);
+		await ends(id, "cancelled");
 	});
 });

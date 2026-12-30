@@ -2710,6 +2710,14 @@ export class DispatchService {
 				return held.state === "waiting" || held.state === "handed_over"
 					? held
 					: null;
+			// A wake's message has the wake's id; a Stop may have ended the wake since it came due.
+			if (
+				with_.id &&
+				(await tx.threadWake.count({
+					where: { id: with_.id, state: "cancelled" },
+				}))
+			)
+				throw new FollowUpRefused("The wake was cancelled.");
 			const on = (await readPreview(tx, QUEUE_PREVIEW)) === "on";
 			if (
 				!(await queue.takes(tx, id, on, origin.kind)) &&
