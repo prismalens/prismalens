@@ -16,6 +16,7 @@ import {
 	type HookResult,
 	hasLocalWork,
 	madeHere,
+	personEnv,
 	protectedBy,
 	type RemovalRecord,
 	releaseWorkspace,
@@ -583,7 +584,7 @@ function isPlainClone(dir: string): boolean {
 
 /** Such a clone holding changes or commits of its own stays, as the default rule would keep it; any other goes. */
 async function keptClone(dir: string): Promise<boolean> {
-	if (!(await hasLocalWork(dir, gitEnv(process.env)).catch(() => true)))
+	if (!(await hasLocalWork(dir, gitEnv(personEnv())).catch(() => true)))
 		return false;
 	logger.warn(`Kept the earlier run's clone ${dir}: it holds changes`);
 	return true;
