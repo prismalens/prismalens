@@ -66,6 +66,7 @@ jobs:
       units: ${{ steps.plan.outputs.units }}
       api: ${{ steps.plan.outputs.api }}
       packages: ${{ steps.plan.outputs.packages }}
+      later_replay: ${{ steps.plan.outputs.later_replay }}
       full: ${{ steps.plan.outputs.full }}
       agents: ${{ steps.plan.outputs.agents }}
       scan: ${{ steps.plan.outputs.scan }}
@@ -435,16 +436,15 @@ jobs:
     runs-on: ubuntu-latest
     cache-mode: read
     timeout-minutes: 20
+    # The replay sets its own dates, so ahead of the clock it proves only the boot and the times the app does not
+    # fake. A PR that touches no schedule or clock code leaves it to main; any answer but `false` runs it.
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - part: api-1
-            vitest: --exclude test/scenarios/limits-replay.int.spec.ts --shard=1/2
-          - part: api-2
-            vitest: --exclude test/scenarios/limits-replay.int.spec.ts --shard=2/2
-          - part: api-replay
-            vitest: test/scenarios/limits-replay.int.spec.ts
+        include: >-
+          ${{ fromJSON(needs.changes.outputs.later_replay == 'false' &&
+          '[{"part":"api-1","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=1/2"},{"part":"api-2","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=2/2"}]' ||
+          '[{"part":"api-1","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=1/2"},{"part":"api-2","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=2/2"},{"part":"api-replay","vitest":"test/scenarios/limits-replay.int.spec.ts"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

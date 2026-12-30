@@ -863,14 +863,16 @@ test("affected API runs include web tests once and leave full runs unfiltered by
 	assert.equal(args("true", ""), base);
 });
 
-/** The `test` job's matrix for the plan's `api` output: `include` picks one of two JSON literals. */
-function testLegs(api) {
-	const { include } = workflow("ci.yml").jobs.test.strategy.matrix;
-	const [, off, on] = include.match(
-		/^\$\{\{ fromJSON\(needs\.changes\.outputs\.api == 'false' && '([^']+)' \|\|\s+'([^']+)'\) \}\}$/,
+/** A job's matrix for a plan output's value: `include` picks one of two JSON literals. */
+function legsOf(job, output, value) {
+	const { include } = workflow("ci.yml").jobs[job].strategy.matrix;
+	const [, name, off, on] = include.match(
+		/^\$\{\{ fromJSON\(needs\.changes\.outputs\.(\w+) == 'false' &&\s+'([^']+)' \|\|\s+'([^']+)'\) \}\}$/,
 	);
-	return JSON.parse(api === "false" ? off : on);
+	assert.equal(name, output);
+	return JSON.parse(value === "false" ? off : on);
 }
+const testLegs = (api) => legsOf("test", "api", api);
 
 test("the unit matrix drops the api's legs only when the plan's `api` is false", () => {
 	assert.deepEqual(testLegs("false"), [{ part: "packages" }]);
@@ -923,7 +925,7 @@ test("the api's floors are checked only once every api part's report is there", 
 		);
 });
 
-test("the limits replay runs in its own leg in both clock modes, and the api's other legs exclude it", () => {
+test("the limits replay runs in its own leg, ahead of the clock too unless the plan's `later_replay` is false, and the api's other legs exclude it", () => {
 	const { jobs } = workflow("ci.yml");
 	const replay = "test/scenarios/limits-replay.int.spec.ts";
 	const legs = {
@@ -935,9 +937,20 @@ test("the limits replay runs in its own leg in both clock modes, and the api's o
 		{ part: "packages" },
 		...Object.entries(legs).map(([part, vitest]) => ({ part, vitest })),
 	]);
+	const all = Object.entries(legs).map(([part, vitest]) => ({ part, vitest }));
+	for (const value of ["true", "", undefined])
+		assert.deepEqual(
+			legsOf("test-later", "later_replay", value),
+			all,
+			String(value),
+		);
 	assert.deepEqual(
-		jobs["test-later"].strategy.matrix.include,
-		Object.entries(legs).map(([part, vitest]) => ({ part, vitest })),
+		legsOf("test-later", "later_replay", "false"),
+		all.filter((l) => l.part !== "api-replay"),
+	);
+	assert.equal(
+		jobs.changes.outputs.later_replay,
+		"${{ steps.plan.outputs.later_replay }}",
 	);
 	const later = jobs["test-later"].steps.find((s) => s.name === "Test");
 	assert.equal(later.env.SELECT, "${{ matrix.vitest }}");
