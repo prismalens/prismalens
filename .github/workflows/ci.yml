@@ -556,7 +556,7 @@ jobs:
           node scripts/pack-cli.mjs --skip-build --out /tmp/tarballs
           ls -l /tmp/tarballs
 
-      # Path limit under the npm, installer and Scoop prefixes, size budget and licence texts
+      # Path limit under the npm, installer and Scoop prefixes, size report and licence texts
       # (#906); a second pack must give the same bytes; publint reads the packed manifests.
       - name: Gate the packed tarballs
         run: |

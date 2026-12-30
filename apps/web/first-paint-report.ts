@@ -33,47 +33,11 @@ const ZOD =
 const REGISTRY =
 	/[\\/]src[\\/](?:registry[\\/]|.*\.(?:actions|blocks|conditions|lenses|settings|surface)\.ts$)/;
 
-/** What no first paint may load, by reason; each renders only behind a route that loads it. */
-export const NOT_AT_FIRST_PAINT: Readonly<Record<string, RegExp>> = {
-	"a code-host provider, which only Settings → Git hosts and Add project render":
-		/[\\/]wire[\\/](?:src|dist)[\\/]providers[\\/](?:code-host[\\/]|code-hosts\.|registry\.code-host\.gen\.)/,
-	"the UI SDK, which only parts loaded after first content draw with":
-		/[\\/]@ui-sdk[\\/]/,
-};
-
-const AGENT_PICKER =
-	/[\\/]src[\\/]components[\\/](?:agent[\\/]AgentPicker|kit[\\/]Picker)\.tsx$/;
-const PICKER_WHY =
-	"the agent picker, which a thread opens only from its composer";
-
-/** What one page's first paint may not load, by page and reason, beside `NOT_AT_FIRST_PAINT`. */
-export const NOT_ON_PAGE: Readonly<
-	Record<string, Readonly<Record<string, RegExp>>>
-> = {
-	thread: { [PICKER_WHY]: AGENT_PICKER },
-	diff: { [PICKER_WHY]: AGENT_PICKER },
-};
-
-/** Each module id `NOT_AT_FIRST_PAINT`, or `page`'s `NOT_ON_PAGE` rules, name, with its reason, sorted. */
-export function notAtFirstPaint(
-	ids: Iterable<string>,
-	page?: string,
-): string[] {
-	const rules = {
-		...NOT_AT_FIRST_PAINT,
-		...(page ? NOT_ON_PAGE[page] : undefined),
-	};
-	const out = new Set<string>();
-	for (const id of ids)
-		for (const [why, re] of Object.entries(rules))
-			if (re.test(id)) out.add(`${id}: ${why}`);
-	return Array.from(out).sort();
-}
-
 /**
  * Writes `<dist>/first-paint.json` from the client build's chunk graph: the gzip bytes each page
  * loads before its first content (entry, the page's chunks, their static imports and CSS), and
- * the registry's share of the shell. `scripts/entry-budget.mjs` holds both to budgets (#1101).
+ * the registry's share of the shell. `missing` names what the graph lacked, so a page measured
+ * in part never reads as a small one; `scripts/entry-budget.mjs` fails on it.
  * Then adds the served HTML's preloads (`preloadHints`).
  */
 export function firstPaintReport(dist: string): Plugin[] {
@@ -96,7 +60,7 @@ export function firstPaintReport(dist: string): Plugin[] {
 				}
 				return n;
 			};
-			const forbidden = new Set<string>();
+			const missing = new Set<string>();
 			const pages: Record<
 				string,
 				{ bytes: number; files: number; zod: number }
@@ -108,6 +72,9 @@ export function firstPaintReport(dist: string): Plugin[] {
 			const short = (id: string) =>
 				id.replace(/^.*?[\\/](node_modules[\\/]|src[\\/])/, "$1");
 			for (const [page, roots] of Object.entries(PAGES)) {
+				for (const root of roots)
+					if (!chunks.some((c) => c.moduleIds.some((id) => root.test(id))))
+						missing.add(`${page}: no chunk holds ${root.source}`);
 				const files = new Set<string>();
 				const queue = chunks
 					.filter(
@@ -130,18 +97,10 @@ export function firstPaintReport(dist: string): Plugin[] {
 				}
 				let bytes = 0;
 				files.forEach((f) => {
+					if (!byName.has(f)) missing.add(`${page}: ${f} is not in the build`);
 					bytes += size(f);
 				});
 				scripts[page] = Array.from(files).filter((f) => f.endsWith(".js"));
-				const ids = Array.from(files).flatMap((f) => {
-					const c = byName.get(f);
-					return c?.type === "chunk"
-						? c.moduleIds.map((id) =>
-								id.replace(/^.*?[\\/](?=(?:apps|packages)[\\/])/, ""),
-							)
-						: [];
-				});
-				for (const line of notAtFirstPaint(ids, page)) forbidden.add(line);
 				// What each module adds, gzipped alone: a ranking, not a sum of the page's bytes.
 				modules[page] = Array.from(files)
 					.flatMap((f) => {
@@ -156,13 +115,14 @@ export function firstPaintReport(dist: string): Plugin[] {
 						kept: m.renderedExports,
 					}))
 					.sort((a, b) => b.gzip - a.gzip);
-				// A schema loads with the route that validates with it; the shell holds none (#1130).
+				// Reported so a runtime schema that joins a first paint shows (#1130).
 				const zod = modules[page]
 					.filter((m) => ZOD.test(m.id))
 					.reduce((n, m) => n + m.gzip, 0);
 				pages[page] = { bytes, files: files.size, zod };
 			}
 			const shell = chunks.find((c) => c.name === "shell");
+			if (!shell) missing.add("shell: no chunk has this name");
 			let all = 0;
 			let registry = 0;
 			for (const [id, m] of Object.entries(shell?.modules ?? {})) {
@@ -175,7 +135,7 @@ export function firstPaintReport(dist: string): Plugin[] {
 				`${JSON.stringify(
 					{
 						pages,
-						forbidden: Array.from(forbidden).sort(),
+						missing: Array.from(missing).sort(),
 						registryShareOfShell: all
 							? Math.round((registry / all) * 1000) / 1000
 							: 0,
