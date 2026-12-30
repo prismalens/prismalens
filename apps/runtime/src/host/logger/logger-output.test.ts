@@ -75,7 +75,7 @@ describe("Logger output", { timeout: FILE_WAIT_MS + 10_000 }, () => {
 			const messages = Array.from({ length: 200 }, (_, i) => `pending ${i}`);
 
 			for (const message of messages) logger.info(message);
-			await Logger.flush();
+			expect(await Logger.flush()).toBe(true);
 
 			expect(readRecords()).toEqual(
 				messages.map((message) => ["FlushTest", message, INFO]),
@@ -96,7 +96,7 @@ describe("Logger output", { timeout: FILE_WAIT_MS + 10_000 }, () => {
 			await vi.waitFor(() => expect(said()).toHaveLength(1), FILE_WAIT_MS);
 			logger.info("after");
 			Logger.mark("after");
-			await Logger.flush();
+			expect(await Logger.flush()).toBe(false);
 
 			expect(said()).toEqual([
 				expect.stringMatching(

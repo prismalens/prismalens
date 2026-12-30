@@ -70,7 +70,10 @@ export class SettingsController {
 				async ({ input, context }) => {
 					requireOwner(context.request, "Only the owner can mark the log.");
 					Logger.mark(`Log mark ${input.mark}`);
-					await Logger.flush();
+					if (!(await Logger.flush()))
+						throw new ORPCError("SERVICE_UNAVAILABLE", {
+							message: "The log file can't be written.",
+						});
 					return { written: true as const };
 				},
 			),

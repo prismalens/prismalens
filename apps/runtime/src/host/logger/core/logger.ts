@@ -38,6 +38,7 @@ interface FlushableStream {
 	flushSync?: () => void;
 	write?: (chunk: string) => void;
 	once?: (event: "error", done: () => void) => void;
+	off?: (event: "error", done: () => void) => void;
 }
 
 let rootPino: PinoLogger | null = null;
@@ -154,18 +155,23 @@ export class Logger {
 		);
 	}
 
-	/** Wait for the file transport worker to finish writing buffered records before exiting. */
-	static flush(): Promise<void> {
+	/** Waits for the log file to hold every record so far; false when there is no file to hold them. */
+	static flush(): Promise<boolean> {
 		const stream = fileTransportStream;
-		if (!stream) return Promise.resolve();
+		if (!stream) return Promise.resolve(false);
 		return new Promise((resolve) => {
+			const lost = () => resolve(false);
 			// A worker that ends while this waits never answers the flush.
-			stream.once?.("error", resolve);
+			stream.once?.("error", lost);
+			const done = (err?: Error) => {
+				stream.off?.("error", lost);
+				resolve(!err);
+			};
 			if (typeof stream.flush === "function") {
-				stream.flush(() => resolve());
+				stream.flush(done);
 			} else {
 				stream.flushSync?.();
-				resolve();
+				done();
 			}
 		});
 	}
