@@ -238,9 +238,9 @@ export class ResumableStream {
 	/** Acks live events whose rows sit at or below the cursor, which no pull reads (#1409). */
 	private async ackReplayed(): Promise<void> {
 		if (this.closed || this.unacked.size === 0) return;
-		const rows = await this.source
-			.committed(this.threadId, [...this.unacked.values()])
-			.catch((): { seq: number; branchId: string; ordinal: number }[] => []);
+		const rows = await this.source.committed(this.threadId, [
+			...this.unacked.values(),
+		]);
 		if (this.closed || rows.length === 0) return;
 		const frame: CommitFrame = {
 			gen: this.gen,
@@ -256,7 +256,16 @@ export class ResumableStream {
 
 	/** End after a final pull, so `through` covers every committed event (#1101 cat 12). */
 	private async finish(kind: "done" | "unknown"): Promise<void> {
-		await this.pull();
+		try {
+			await this.finalPull(kind);
+		} catch {
+			// `done` here would hide rows still unread: the reader reconnects from its cursor for them.
+			this.end(false);
+		}
+	}
+
+	private async finalPull(kind: "done" | "unknown"): Promise<void> {
+		await this.inTurn(() => this.pullOnce());
 		await this.ackReplayed();
 		if (this.closed) return;
 		if (kind === "unknown") {

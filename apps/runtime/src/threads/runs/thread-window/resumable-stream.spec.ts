@@ -585,6 +585,48 @@ describe("ResumableStream", () => {
 		stream.stop();
 	});
 
+	it.each([
+		{
+			read: "committed rows",
+			end: "onDoneCallback" as const,
+			fail: (s: FakeStreamSource) => {
+				s.revision = 3;
+				s.rows = async function* () {
+					throw new Error("database is locked");
+				};
+			},
+		},
+		{
+			read: "acks of live events",
+			end: "onDoneCallback" as const,
+			fail: (s: FakeStreamSource) => {
+				s.committed = () => Promise.reject(new Error("database is locked"));
+			},
+		},
+		{
+			read: "head",
+			end: "onUnknownCallback" as const,
+			fail: (s: FakeStreamSource) => {
+				s.head = () => Promise.reject(new Error("database is locked"));
+			},
+		},
+	])("A final read of the $read that fails closes unclean and sends no done, so the reader comes back for the rest", async ({ end, fail }) => {
+		const source = new FakeStreamSource();
+		source.revision = 2;
+		source.status = "completed";
+		const sink = new RecordingStreamSink();
+		const stream = new ResumableStream(source, "thread-1", { gen: 0, ordinal: 2 }, sink);
+		await stream.start();
+		source.onLiveCallback?.(makeEvent(3));
+		await vi.advanceTimersByTimeAsync(0);
+
+		fail(source);
+		source[end]?.();
+		await vi.advanceTimersByTimeAsync(10);
+
+		expect([sink.frames.map((f) => f.name), sink.closed]).toEqual([["live"], false]);
+	});
+
 	it("Stopping the stream while finish is awaiting its final pull prevents sending done", async () => {
 		const source = new FakeStreamSource();
 		source.gen = 0;

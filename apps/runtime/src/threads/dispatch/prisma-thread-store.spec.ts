@@ -3,7 +3,7 @@
 
 import type { CanonicalEvent } from "@prismalens/wire";
 import { Logger } from "../../host/logger/index.js";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createPrismaThreadStore } from "./prisma-thread-store.js";
 import type { RunPorts } from "./run-ports.js";
 import { onFakeTime } from "../../../test/support/fake-time.js";
@@ -394,6 +394,8 @@ describe("claim initialises liveTurn from each legacy payload form (#673 w59, T1
 	});
 
 	it("An appendEvents that fails once and then succeeds resends the failed batch in the next flush, and recordLostEvents is never called", async () => {
+		vi.useFakeTimers();
+		onTestFinished(() => void vi.useRealTimers());
 		let attempts = 0;
 		const appendEvents = vi.fn(async (_id: string, _events: CanonicalEvent[]) => {
 			attempts++;
@@ -409,8 +411,8 @@ describe("claim initialises liveTurn from each legacy payload form (#673 w59, T1
 		});
 
 		await store.append(evt(1));
-		// flush() triggers attempt 1 which fails and retains evt(1)
-		await flushOf(store)();
+		// The timer's flush is attempt 1, which fails and retains evt(1)
+		await vi.advanceTimersByTimeAsync(FLUSH_INTERVAL_MS);
 		expect(appendEvents).toHaveBeenCalledTimes(1);
 
 		// Second event appended and flushed -> both events resent in next flush
@@ -422,6 +424,37 @@ describe("claim initialises liveTurn from each legacy payload form (#673 w59, T1
 
 		await store.finish();
 		expect(ports.recordLostEvents).not.toHaveBeenCalled();
+	});
+
+	it("flush(), a cancelled run's or a follow-up's end, sends a batch that failed once again itself and loses nothing", async () => {
+		const appendEvents = vi
+			.fn(async (_id: string, _events: CanonicalEvent[]) => {})
+			.mockRejectedValueOnce(new Error("database is locked"));
+		const { store, ports } = makeStore(appendEvents, {}, [0, 0, 0]);
+
+		await store.append(evt(1));
+		await store.append(evt(2));
+		await onFakeTime(flushOf(store)());
+
+		expect(appendEvents.mock.calls.map(([, events]) => events)).toEqual([
+			[evt(1), evt(2)],
+			[evt(1), evt(2)],
+		]);
+		expect(ports.recordLostEvents).not.toHaveBeenCalled();
+	});
+
+	it("flush() counts what never landed after its last try", async () => {
+		const appendEvents = vi.fn(async () => {
+			throw new Error("persistent database error");
+		});
+		const { store, ports } = makeStore(appendEvents, {}, [0, 0, 0]);
+
+		await store.append(evt(1));
+		await store.append(evt(2));
+		await onFakeTime(flushOf(store)());
+
+		expect(appendEvents).toHaveBeenCalledTimes(4);
+		expect(vi.mocked(ports.recordLostEvents!).mock.calls).toEqual([[THREAD_ID, 2]]);
 	});
 
 	it("An appendEvents that always fails calls recordLostEvents(threadId, <count of events>) once at finish", async () => {

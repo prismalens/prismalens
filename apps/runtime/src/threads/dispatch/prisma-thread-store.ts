@@ -16,9 +16,9 @@ import { isBlockedMode } from "@prismalens/wire";
  * dispatch loop's EventBus (see the conductor's SINK port).
  *
  * Durability is BEST-EFFORT and must NEVER fail the run (mirrors the overlay's
- * fire-and-forget posture): a flush failure logs, DROPS the batch, and counts the
- * dropped events — it never throws. The terminal events (the error that the
- * conductor buffers via `append` before calling `finish`/`fail`) are drained by a
+ * fire-and-forget posture): a flush failure logs and keeps the batch for the next
+ * flush, the run's end retries it and counts what never landed — it never throws.
+ * The terminal events (the error that the conductor buffers via `append` before calling `finish`/`fail`) are drained by a
  * synchronous flush at the TOP of `finish`/`fail`, before the status/result writes,
  * so the durable record is complete when the row flips terminal. The conductor's
  * `cancelled` outcome calls neither finish nor fail, so it invokes {@link flush}
@@ -252,13 +252,9 @@ export function createPrismaThreadStore(
 		},
 
 		async flush() {
-			// Synchronous drain for the conductor's cancelled path (which calls neither
-			// finish nor fail): push the buffered tail — incl. the terminal CANCELLED
-			// `error` event — out now, so a cancelled run's durable record is complete
-			// instead of stranded on the unref'd timer. Reuses the same serial flush the
-			// timer/size triggers use, so it can never double-send a batch (doFlush takes
-			// the whole buffer synchronously).
-			await flush();
+			// The end of a cancelled run and of a follow-up, which call neither finish nor
+			// fail: no later flush would send a batch that failed here.
+			await drainForEnd();
 		},
 
 		async fail(error: string) {
