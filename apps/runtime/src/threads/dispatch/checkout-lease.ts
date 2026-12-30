@@ -23,7 +23,13 @@ import { inBatches } from "../../host/in-batches.js";
 import type { Prisma } from "../../store/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { checkoutStatus } from "./checkout-status.js";
-import { busyAt, CanonicalBusy, canonical, overlaps } from "./folder-lock.js";
+import {
+	busyAt,
+	CanonicalBusy,
+	canonical,
+	overlaps,
+	sameAsDisk,
+} from "./folder-lock.js";
 
 export const CHECKOUT_BUSY =
 	"A thread is already working in this checkout. Start this one in a new worktree instead.";
@@ -181,12 +187,12 @@ export async function isCheckoutOf(
 ): Promise<boolean> {
 	const own = await checkoutRoot(repo);
 	if (!own) return false;
-	if (sameCheckout(own, path)) return true;
+	if (sameAsDisk(own, path)) return true;
 	const now = await checkoutRoot(path);
 	if (!now || !sameCheckout(now, path)) return false;
 	// Git lists a deleted worktree's path until it is pruned, so another repository there is told by its git folder.
 	const [ours, theirs] = await Promise.all([gitFolder(own), gitFolder(path)]);
-	return sameCheckout(ours, theirs);
+	return sameAsDisk(ours, theirs);
 }
 
 /** The git folder every worktree of one repository shares. */
@@ -194,7 +200,12 @@ async function gitFolder(root: string): Promise<string> {
 	try {
 		const out = await checkoutGit(["rev-parse", "--git-common-dir"], root);
 		const dir = resolve(root, out.stdout.trim());
-		return (await canonical(dir)) ?? dir;
+		const real = await canonical(dir);
+		if (real === null)
+			throw new Error(
+				"Reading your checkout timed out. Try again in a moment.",
+			);
+		return real;
 	} catch (e) {
 		throw new CheckoutUnreadable(e instanceof Error ? e.message : String(e));
 	}

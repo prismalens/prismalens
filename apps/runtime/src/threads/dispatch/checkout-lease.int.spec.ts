@@ -871,6 +871,26 @@ describe("isCheckoutOf", () => {
 		expect(await lease.isCheckoutOf(dir, tree)).toBe(false);
 	});
 
+	// macOS folds case in most paths, but its disks can keep `Repo` and `repo` apart, as Linux's do.
+	it.runIf(process.platform === "linux")(
+		"refuses a worktree of a repository whose path differs only in letter case",
+		async () => {
+			const { dir, tree } = await shopWithTree("Cased");
+			const other = repo("cased");
+			git(dir, "worktree", "remove", "--force", tree);
+			git(other, "worktree", "add", "-q", "-b", "side", tree);
+
+			const platform = vi.spyOn(process, "platform", "get").mockReturnValue("darwin");
+			try {
+				expect(await lease.isCheckoutOf(dir, tree)).toBe(false);
+				expect(await lease.isCheckoutOf(other, tree)).toBe(true);
+				expect(await lease.isCheckoutOf(dir, other)).toBe(false);
+			} finally {
+				platform.mockRestore();
+			}
+		},
+	);
+
 	it("refuses another repository's checkout git does not list", async () => {
 		const { dir } = await shopWithTree("elsewhere");
 
