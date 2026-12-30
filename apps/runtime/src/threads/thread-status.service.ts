@@ -744,9 +744,27 @@ export interface SectionedThread<T> {
 	section: ThreadSection;
 }
 
+/**
+ * When each thread's last committed event was stored; a thread with none is left out.
+ * One index step a thread, where a grouped MAX(createdAt) reads every event of every thread.
+ */
+async function lastEventTimes(
+	prisma: Pick<PrismaService, "$queryRaw">,
+	ids: string[],
+): Promise<Map<string, Date>> {
+	const rows = await prisma.$queryRaw<{ threadId: string; createdAt: Date }[]>`
+		SELECT e."threadId", e."createdAt"
+		FROM json_each(${JSON.stringify(ids)}) i
+		JOIN "thread_events" e ON e."id" = (
+			SELECT "id" FROM "thread_events"
+			WHERE "threadId" = i.value ORDER BY "ordinal" DESC LIMIT 1
+		)`;
+	return new Map(rows.map((r) => [r.threadId, r.createdAt]));
+}
+
 /** Each thread with its status and section: the one reading behind the feed, a group's counts and its order. */
 export async function sectionThreads<T extends SectionRow>(
-	prisma: Pick<PrismaService, "thread" | "threadEvent">,
+	prisma: Pick<PrismaService, "thread" | "$queryRaw">,
 	status: ThreadStatusService | undefined,
 	all: readonly T[],
 	now: Date,
@@ -754,13 +772,9 @@ export async function sectionThreads<T extends SectionRow>(
 ): Promise<SectionedThread<T>[]> {
 	const out: SectionedThread<T>[] = [];
 	for (const rows of inBatches(all)) {
-		const lastEvents = await prisma.threadEvent.groupBy({
-			by: ["threadId"],
-			where: { threadId: { in: rows.map((r) => r.id) } },
-			_max: { createdAt: true },
-		});
-		const lastEventAt = new Map(
-			lastEvents.map((e) => [e.threadId, e._max.createdAt]),
+		const lastEventAt = await lastEventTimes(
+			prisma,
+			rows.map((r) => r.id),
 		);
 		const active = rows.map((row) => ({
 			...row,

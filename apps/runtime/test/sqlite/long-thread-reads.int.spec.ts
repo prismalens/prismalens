@@ -156,3 +156,48 @@ describe("Reading a long thread's stored events", () => {
 		expect(open.page.items.map((i) => i.key)).toEqual(["main:0"]);
 	});
 });
+
+describe("Reading when each listed thread was last active", () => {
+	const listed = async (ids: string[]) => {
+		// Imported late: it reads the config, which the scenario sets at boot.
+		const { sectionThreads } = await import(
+			"../../src/threads/thread-status.service.js"
+		);
+		const prisma = await pl.prisma();
+		const rows = await prisma.thread.findMany({ where: { id: { in: ids } } });
+		const read = await sectionThreads(prisma, undefined, rows, new Date(), 7);
+		return new Map(read.map((r) => [r.id, r.lastActivityAt]));
+	};
+
+	it("takes one index step a thread, not a read of its events", async () => {
+		const id = await make("Listed", [asked(0, "Look"), asked(1, "Again")]);
+		expect(await eventReads(() => listed([id]))).toEqual([
+			"sqlite_autoindex_thread_events_1", // the row of the one found below, by its id
+			BY_ORDINAL,
+		]);
+	});
+
+	it("moves with an event stored later, and is a thread's creation when it has none", async () => {
+		const [busy, empty] = [await make("Busy", [asked(0, "Look")]), await make("Empty")];
+		const prisma = await pl.prisma();
+		const later = new Date(Date.now() + 60_000);
+		await prisma.threadEvent.create({
+			data: {
+				threadId: busy,
+				seq: 1,
+				branchId: "main",
+				event: JSON.stringify(asked(1, "Late")),
+				createdAt: later,
+			},
+		});
+		const { createdAt } = await prisma.thread.findUniqueOrThrow({
+			where: { id: empty },
+		});
+		expect(await listed([busy, empty])).toEqual(
+			new Map([
+				[busy, later],
+				[empty, createdAt],
+			]),
+		);
+	});
+});
