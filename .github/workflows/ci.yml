@@ -188,11 +188,9 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
 
-      - name: Build
-        run: node scripts/warnings-gate.mjs build -- pnpm build
-
-      - name: Typecheck
-        run: pnpm typecheck
+      # One turbo graph: the runtime typechecks beside its own build, and the generators run once.
+      - name: Build and typecheck
+        run: node scripts/warnings-gate.mjs build -- pnpm build typecheck
 
       # Manifest/exports sanity for the packages that publish to npm (R0.c).
       - name: publint (publishable packages)
@@ -540,9 +538,12 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
 
+      # A replay of the build job's cache; every pack step below reads this one output.
+      - name: Restore the built packages
+        run: pnpm build
+
       - name: Agent adapters tarball
         run: |
-          pnpm --filter @prismalens/agent-adapters build
           node --test packages/agent-adapters/scripts/{pack,bundle,release}.test.mjs
 
       - name: Pack tarball
@@ -551,7 +552,7 @@ jobs:
         # app the archives and the desktop app are built from; npm gets the launcher (#717).
         run: |
           mkdir -p /tmp/tarballs
-          node scripts/pack-cli.mjs --out /tmp/tarballs
+          node scripts/pack-cli.mjs --skip-build --out /tmp/tarballs
           ls -l /tmp/tarballs
 
       # Path limit under the npm, installer and Scoop prefixes, size budget and licence texts

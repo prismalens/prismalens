@@ -213,6 +213,50 @@ test("build saves the pnpm store only on main and restores it elsewhere from pnp
 	);
 });
 
+const runs = (/** @type {string} */ job) =>
+	ci()
+		.jobs[job].steps.map((/** @type {any} */ s) => s.run ?? "")
+		.join("\n")
+		.split("\n");
+
+test("build runs the build and the typecheck of every package as one turbo graph, under the build's warnings gate", () => {
+	assert.deepEqual(
+		runs("build").filter((l) => /pnpm (build|typecheck|turbo)\b/.test(l)),
+		["node scripts/warnings-gate.mjs build -- pnpm build typecheck"],
+	);
+	// pnpm appends the extra task to the script, so `build` has to end in turbo's task list.
+	const { scripts } = JSON.parse(
+		readFileSync(join(dir, "..", "..", "package.json"), "utf8"),
+	);
+	assert.equal(scripts.build, "node scripts/clean-dist.mjs && turbo run build");
+});
+
+test("pack replays the build once, before anything reads dist, and packs the app twice from it to compare the bytes", () => {
+	const lines = runs("pack").map((l) => l.trim());
+	const at = (/** @type {string} */ line) => {
+		const found = lines.flatMap((l, i) => (l === line ? [i] : []));
+		assert.equal(found.length, 1, line);
+		return found[0];
+	};
+	const order = [
+		"pnpm build",
+		"node --test packages/agent-adapters/scripts/{pack,bundle,release}.test.mjs",
+		"node scripts/pack-cli.mjs --skip-build --out /tmp/tarballs",
+		"node packages/agent-adapters/scripts/pack.mjs",
+		"node scripts/pack-cli.mjs --skip-build --out /tmp/tarballs-2",
+		"cmp /tmp/tarballs/prismalens-*.tgz /tmp/tarballs-2/prismalens-*.tgz",
+		"pnpm publint:packed",
+	].map(at);
+	assert.deepEqual(
+		order,
+		[...order].sort((a, b) => a - b),
+	);
+	assert.deepEqual(
+		lines.filter((l) => /\bbuild$|pack-cli\.mjs(?!.*--skip-build)/.test(l)),
+		["pnpm build"],
+	);
+});
+
 const versionStep = (steps) => steps.find((s) => s.id === "playwright");
 
 test("build caches Playwright Chromium under its resolved version and installs only on a miss", () => {
