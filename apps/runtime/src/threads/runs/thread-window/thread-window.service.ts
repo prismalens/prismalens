@@ -59,6 +59,14 @@ export type PositionResolver = (
 	projection: Projection,
 ) => Promise<string | null>;
 
+interface StoredLight {
+	seq: number;
+	branchId: string;
+	ordinal: number;
+	bytes: number;
+	event: string;
+}
+
 interface Cached {
 	projection: Projection;
 	light: LightEntry[];
@@ -164,6 +172,35 @@ export class ThreadWindowService {
 		}
 	}
 
+	/**
+	 * {@link rows} for a projection, which reads no tool output: a large result comes without its
+	 * text, most of a long thread's bytes. `bytes` is the stored size, exact up to `EST_EVENT_BYTES`.
+	 */
+	private async *lightRows(
+		threadId: string,
+		after: number,
+		through: number,
+		signal?: AbortSignal,
+	): AsyncGenerator<StoredLight[]> {
+		for (let lo = after; lo < through; lo += SCAN_ROWS) {
+			if (signal?.aborted) throw new ORPCError("CLIENT_CLOSED_REQUEST");
+			const rows = await this.prisma.$queryRaw<
+				(Omit<StoredLight, "bytes"> & { size: bigint | number })[]
+			>`
+				SELECT "seq", "branchId", "ordinal", length("event") AS "size",
+					CASE WHEN length("event") > ${EST_EVENT_BYTES} AND json_valid("event")
+						AND json_extract("event", '$.kind') = 'tool_result'
+						THEN json_remove("event", '$.result.preview')
+						ELSE "event" END AS "event"
+				FROM "thread_events"
+				WHERE "threadId" = ${threadId} AND "foldedBy" IS NULL
+					AND "ordinal" > ${lo} AND "ordinal" <= ${Math.min(lo + SCAN_ROWS, through)}
+				ORDER BY "ordinal"`;
+			yield rows.map(({ size, ...row }) => ({ ...row, bytes: Number(size) }));
+			await yieldToLoop();
+		}
+	}
+
 	/** The committed rows of these events, at any ordinal; folded rows included, as acks only. */
 	async committed(
 		threadId: string,
@@ -197,13 +234,18 @@ export class ThreadWindowService {
 		const openers = reuse ? new Map(hit.openers) : new Map<string, string>();
 		const from = reuse ? hit.projection.revision : 0;
 		const seen = new Set(light.map((e) => e.key));
-		for await (const rows of this.rows(threadId, from, head.revision, signal))
+		for await (const rows of this.lightRows(
+			threadId,
+			from,
+			head.revision,
+			signal,
+		))
 			for (const row of rows) {
 				const event = this.lightRow(row.event);
 				if (!event) continue;
 				let entry: LightEntry;
 				try {
-					entry = lightEntry({ ...row, bytes: row.event.length }, event);
+					entry = lightEntry(row, event);
 				} catch {
 					this.logger.warn(
 						`Skipped a malformed stored event of thread ${threadId}`,
@@ -563,6 +605,23 @@ export class ThreadWindowService {
 		}
 	}
 
+	/**
+	 * The stored events at these ordinals, rewound ones left out here: asking SQLite for
+	 * `foldedBy IS NULL` makes it read the whole thread by that index instead.
+	 */
+	private async atOrdinals(
+		threadId: string,
+		ordinals: number[],
+	): Promise<Map<number, string>> {
+		const rows = await this.prisma.threadEvent.findMany({
+			where: { threadId, ordinal: { in: ordinals } },
+			select: { ordinal: true, event: true, foldedBy: true },
+		});
+		return new Map(
+			rows.flatMap((r) => (r.foldedBy === null ? [[r.ordinal, r.event]] : [])),
+		);
+	}
+
 	/** Read and cut the events at these entry indexes, in display order. */
 	async items(
 		threadId: string,
@@ -571,15 +630,7 @@ export class ThreadWindowService {
 	): Promise<PageItem[]> {
 		if (indexes.length === 0) return [];
 		const ordinals = indexes.map((i) => (p.entries[i] as LightEntry).ordinal);
-		const rows = await this.prisma.threadEvent.findMany({
-			where: {
-				foldedBy: null,
-				threadId: threadId,
-				ordinal: { in: ordinals },
-			},
-			select: { ordinal: true, event: true },
-		});
-		const byOrdinal = new Map(rows.map((r) => [r.ordinal, r.event]));
+		const byOrdinal = await this.atOrdinals(threadId, ordinals);
 		const out: PageItem[] = [];
 		for (const i of indexes) {
 			const e = p.entries[i] as LightEntry;
@@ -606,17 +657,10 @@ export class ThreadWindowService {
 		if (p.gen !== gen) throw new StaleGeneration(p.gen);
 		const i = p.at.get(key);
 		const e = i === undefined ? undefined : p.entries[i];
-		const row = e
-			? await this.prisma.threadEvent.findFirst({
-					where: {
-						foldedBy: null,
-						threadId: threadId,
-						ordinal: e.ordinal,
-					},
-					select: { event: true },
-				})
-			: null;
-		const event = row ? this.parseRow(threadId, row.event) : null;
+		const raw = e
+			? (await this.atOrdinals(threadId, [e.ordinal])).get(e.ordinal)
+			: undefined;
+		const event = raw ? this.parseRow(threadId, raw) : null;
 		if (!event)
 			throw new ORPCError("NOT_FOUND", { message: `No event ${key}` });
 		return { gen: p.gen, event };
@@ -634,16 +678,9 @@ export class ThreadWindowService {
 		const ordinals = indexes.map((i) => (p.entries[i] as LightEntry).ordinal);
 		const events: CanonicalEvent[] = [];
 		for (let k = 0; k < ordinals.length; k += SCAN_ROWS) {
-			const rows = await this.prisma.threadEvent.findMany({
-				where: {
-					foldedBy: null,
-					threadId: threadId,
-					ordinal: { in: ordinals.slice(k, k + SCAN_ROWS) },
-				},
-				select: { ordinal: true, event: true },
-			});
-			const by = new Map(rows.map((r) => [r.ordinal, r.event]));
-			for (const o of ordinals.slice(k, k + SCAN_ROWS)) {
+			const batch = ordinals.slice(k, k + SCAN_ROWS);
+			const by = await this.atOrdinals(threadId, batch);
+			for (const o of batch) {
 				const raw = by.get(o);
 				const e = raw ? this.parseRow(threadId, raw) : null;
 				if (e) events.push(e);

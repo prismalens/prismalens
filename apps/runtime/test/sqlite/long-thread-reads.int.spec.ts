@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import type { CanonicalEvent, OpenThread, ThreadIndex } from "@prismalens/wire";
+import { threadPath } from "@prismalens/wire/thread-paths";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { ScenarioApp } from "../scenarios/support/scenario-app.js";
+
+vi.setConfig({ testTimeout: 5_000 }); // slowest test ~0.4 s; 3x, rounded up to the second, at least 5 s (#1154)
+
+const pl = new ScenarioApp();
+const RUN = "0b3c2f1e-1111-4222-8333-444444444444";
+const BY_ORDINAL = "thread_events_threadId_ordinal_idx";
+const LONG = "é".repeat(20_000);
+
+const at = (n: number) => new Date(Date.UTC(2026, 10, 12, 8, 0, n)).toISOString();
+const base = (seq: number) => ({
+	runId: RUN,
+	branchId: "main",
+	path: [] as string[],
+	seq,
+	ts: at(seq),
+});
+const asked = (seq: number, text: string): CanonicalEvent => ({
+	kind: "operator_message",
+	...base(seq),
+	text,
+	mode: "queue",
+	delivered: true,
+});
+const called = (seq: number, id: string): CanonicalEvent => ({
+	kind: "agent_step",
+	...base(seq),
+	text: "",
+	toolCalls: [{ toolCallId: id, name: "Bash", args: { command: "ls" } }],
+});
+const result = (seq: number, id: string, preview: string): CanonicalEvent => ({
+	kind: "tool_result",
+	...base(seq),
+	result: {
+		name: "Bash",
+		toolCallId: id,
+		source: "ls",
+		ok: false,
+		error: "exit 1",
+		preview,
+	},
+});
+
+async function make(title: string, list: CanonicalEvent[] = []) {
+	const prisma = await pl.prisma();
+	const { id } = await prisma.thread.create({
+		data: { status: "completed", title, lastTurnOutcome: "answered" },
+	});
+	for (const e of list) await store(id, e);
+	return id;
+}
+
+async function store(threadId: string, e: CanonicalEvent, raw = JSON.stringify(e)) {
+	const prisma = await pl.prisma();
+	return prisma.threadEvent.create({
+		data: { threadId, seq: e.seq, branchId: e.branchId, event: raw },
+	});
+}
+
+/** The statements that read stored events while `work` runs, and the index SQLite picks for each. */
+async function eventReads(work: () => Promise<unknown>): Promise<string[]> {
+	const { observeSqliteCalls, prisma } = await import("../../src/store/index.js");
+	const read: string[] = [];
+	const stop = observeSqliteCalls((_kind, _waited, _ahead, { sql }) => {
+		if (sql && /^\s*SELECT/i.test(sql) && sql.includes("thread_events"))
+			read.push(sql);
+	});
+	await work().finally(stop);
+	const used: string[] = [];
+	for (const sql of read) {
+		const plan = await prisma.$queryRawUnsafe<{ detail: string }[]>(
+			`EXPLAIN QUERY PLAN ${sql}`,
+			...Array.from(sql.matchAll(/\?/g), () => null),
+		);
+		used.push(
+			...plan.flatMap(({ detail }) => detail.match(/(sqlite_autoindex_)?thread_events_\w+/)?.[0] ?? []),
+		);
+	}
+	return used;
+}
+
+beforeAll(async () => {
+	await pl.boot();
+}, 60_000);
+afterAll(async () => {
+	await pl.dispose();
+});
+
+describe("Reading a long thread's stored events", () => {
+	it("finds the events of an open, and one event in full, by their ordinals", async () => {
+		const id = await make("By ordinal", [
+			asked(0, "Look"),
+			called(1, "a"),
+			result(2, "a", LONG),
+		]);
+		const cold = await eventReads(() =>
+			pl.api<OpenThread>(`${threadPath(id)}/window`),
+		);
+		// The scan, the page and the thread's state.
+		expect(cold).toEqual([BY_ORDINAL, BY_ORDINAL, BY_ORDINAL]);
+		const full = await eventReads(() =>
+			pl.api(`${threadPath(id)}/window/event?gen=0&key=main%3A2`),
+		);
+		expect(full).toEqual([BY_ORDINAL]);
+	});
+
+	it("shows a long failed result beside its call, cut for the page and whole on request", async () => {
+		const id = await make("Long result", [
+			asked(0, "Look"),
+			called(1, "a"),
+			result(2, "a", LONG),
+		]);
+		const open = await pl.api<OpenThread>(`${threadPath(id)}/window`);
+		expect(open.index.turns[0]).toMatchObject({ steps: 1, failed: 1 });
+		const item = open.page.items.find((i) => i.key === "main:2");
+		expect(item?.cut).toEqual([
+			{ path: "result.preview", bytes: LONG.length },
+		]);
+		const full = await pl.api<{ event: CanonicalEvent }>(
+			`${threadPath(id)}/window/event?gen=0&key=main%3A2`,
+		);
+		expect(full.event).toEqual(result(2, "a", LONG));
+	});
+
+	it("leaves out a rewound event and a row that is not JSON, long or short", async () => {
+		const id = await make("Holes", [asked(0, "Look")]);
+		await store(id, asked(1, "rewound"));
+		await store(id, asked(2, "broken"), `{"kind":"tool_result",${LONG}`);
+		await store(id, asked(3, "broken"), "{");
+		await store(id, asked(4, "Again"));
+		const prisma = await pl.prisma();
+		await prisma.threadEvent.updateMany({
+			where: { threadId: id, seq: 1 },
+			data: { foldedBy: "rewind-1" },
+		});
+		const open = await pl.api<OpenThread>(`${threadPath(id)}/window`);
+		expect(open.page.items.map((i) => i.key)).toEqual(["main:0", "main:4"]);
+		expect(open.index.total).toBe(2);
+	});
+
+	it("stops showing an event rewound after the thread was read, though its place is known", async () => {
+		const id = await make("Rewound later", [asked(0, "Look"), asked(1, "Undo me")]);
+		await pl.api<ThreadIndex>(`${threadPath(id)}/window/index`);
+		const prisma = await pl.prisma();
+		await prisma.threadEvent.updateMany({
+			where: { threadId: id, seq: 1 },
+			data: { foldedBy: "rewind-1" },
+		});
+		const open = await pl.api<OpenThread>(`${threadPath(id)}/window`);
+		expect(open.page.items.map((i) => i.key)).toEqual(["main:0"]);
+	});
+});
