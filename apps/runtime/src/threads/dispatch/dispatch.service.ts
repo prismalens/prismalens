@@ -70,6 +70,7 @@ import type { AgentSetupService } from "../../agents/harness/agent-setup.service
 import type { HarnessService } from "../../agents/harness/harness.service.js";
 import type { RepoSourceService } from "../../agents/harness/repo-source.service.js";
 import type { ThreadNamerService } from "../../agents/harness/thread-namer.service.js";
+import { endAgentWakes } from "../../automation/wakes/agent-wakes.js";
 import type { AdmissionService } from "../../bootstrap/lifecycle/admission.service.js";
 import type { RuntimeLifecycleService } from "../../bootstrap/lifecycle/runtime-lifecycle.service.js";
 import { getConfig } from "../../host/config/index.js";
@@ -172,8 +173,10 @@ import {
 	FollowUpRefused,
 	type JobDelegate,
 	PrismaJobStore,
+	runsNow,
 	SCHEDULED_KIND,
 	STILL_FINISHING,
+	turnIdOf,
 } from "./job-store.js";
 import {
 	APP_TURN_CUT,
@@ -379,17 +382,6 @@ const SKIP_NOT_PROVIDER =
 const STALE_CUT =
 	"That turn is no longer the one to resume. Reload the thread.";
 const RESUMING_CUT = "This turn is already resuming.";
-
-/** The turn a job's payload runs; a payload from before turn ids gets one fixed per run (#1334 L3). */
-export function turnIdOf(payload: string, id: string): string {
-	try {
-		const turn = (JSON.parse(payload) as { turn?: { id?: unknown } }).turn;
-		if (typeof turn?.id === "string") return turn.id;
-	} catch {
-		// An unreadable payload is a legacy one.
-	}
-	return `legacy-${id}`;
-}
 
 /** The cut turn a continuation's job came from, else its own turn. */
 function fromTurnOf(payload: string): string | null {
@@ -2718,6 +2710,14 @@ export class DispatchService {
 				return held.state === "waiting" || held.state === "handed_over"
 					? held
 					: null;
+			// A wake's message has the wake's id; a Stop may have ended the wake since it came due.
+			if (
+				with_.id &&
+				(await tx.threadWake.count({
+					where: { id: with_.id, state: "cancelled" },
+				}))
+			)
+				throw new FollowUpRefused("The wake was cancelled.");
 			const on = (await readPreview(tx, QUEUE_PREVIEW)) === "on";
 			if (
 				!(await queue.takes(tx, id, on, origin.kind)) &&
@@ -2863,22 +2863,34 @@ export class DispatchService {
 		);
 	}
 
+	/** The message a Stop of this thread means now; null before its first job. */
+	rootNow(id: string): Promise<string | null> {
+		return this.store.rootOf(id);
+	}
+
 	/**
-	 * A Stop: what waits in the thread's line stays until Continue. `jobsEnded`: it ended the thread's
-	 * schedules too, so what those left waiting goes. With the preview off an empty line isn't held.
+	 * A Stop: what waits in the thread's line stays until Continue. `endJobs`: the agent's own wakes and
+	 * PR watches end too, with what they left waiting. With the preview off an empty line isn't held.
+	 * False when the message `root` is over: nothing was changed.
 	 */
 	async holdLine(
 		id: string,
 		by: MessageOrigin,
-		jobsEnded = false,
-	): Promise<void> {
-		const queue = this.queue;
-		if (!queue) return;
+		{ endJobs = false, root }: { endJobs?: boolean; root?: string } = {},
+	): Promise<boolean> {
+		const { queue } = this;
 		const on = await this.usesLine();
-		await this.prisma.$transaction(async (tx) => {
-			if (jobsEnded) await queue.takeBackJobs(tx, [id]);
-			if (on || (await queue.waits(id, tx)))
+		// One transaction with the check: the line can't hand over its next message in between.
+		return this.prisma.$transaction(async (tx) => {
+			if (root !== undefined && !(await runsNow(tx, id, root))) return false;
+			if (endJobs) {
+				// Before the sweep, so no wake adds a message behind it.
+				await endAgentWakes(tx, [id]);
+				await queue?.takeBackJobs(tx, [id]);
+			}
+			if (queue && (on || (await queue.waits(id, tx))))
 				await queue.pause(id, by, "stop", tx);
+			return true;
 		});
 	}
 
@@ -3804,6 +3816,7 @@ export class DispatchService {
 					? prev.priority
 					: (PRIORITY_ORDER[data.priority ?? "normal"] ?? 3),
 				runAt,
+				continues: true,
 				...(scheduled ? { kind: SCHEDULED_KIND } : {}),
 			});
 			return true;

@@ -7,6 +7,7 @@
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
+import { RootRequestIdSchema } from "./common.js";
 import { SUBAGENT_STATES } from "./thread-run-values.js";
 import { ThreadStatusSchema } from "./thread-status.js";
 import {
@@ -87,6 +88,8 @@ export const ThreadLinkSchema = /* @__PURE__ */ lazySchema(() =>
 		via: StartedByViaSchema.optional(),
 		fix: FixRefSchema.optional(),
 		endedAt: z.string().nullable().optional(),
+		/** The message a Stop of a started thread names; null when nothing runs. */
+		rootRequestId: RootRequestIdSchema.nullable().optional(),
 	}),
 );
 export type ThreadLink = z.infer<typeof ThreadLinkSchema>;

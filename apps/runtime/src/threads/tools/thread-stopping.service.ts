@@ -13,10 +13,8 @@ import {
 	type ToolOutcome,
 } from "../../integrations/harness/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
-import {
-	type DispatchService,
-	turnIdOf,
-} from "../dispatch/dispatch.service.js";
+import type { DispatchService } from "../dispatch/dispatch.service.js";
+import { rootOf } from "../dispatch/job-store.js";
 import { stopThread } from "../runs/stop-thread.js";
 import type { ThreadRunsService } from "../runs/thread-runs.service.js";
 import type { PendingActionsService } from "../tree/pending-actions.service.js";
@@ -216,11 +214,9 @@ export class ThreadStopping {
 	): Promise<Record<string, string>> {
 		const jobs = await this.prisma.job.findMany({
 			where: { threadId: { in: rows.map((r) => r.id) } },
-			select: { threadId: true, payload: true },
+			select: { threadId: true, payload: true, root: true },
 		});
-		const of = new Map(
-			jobs.map((j) => [j.threadId, turnIdOf(j.payload, j.threadId)]),
-		);
+		const of = new Map(jobs.map((j) => [j.threadId, rootOf(j, j.threadId)]));
 		return Object.fromEntries(rows.map((r) => [r.id, of.get(r.id) ?? "none"]));
 	}
 
@@ -269,16 +265,29 @@ export class ThreadStopping {
 				});
 				continue;
 			}
+			const turn = turns[row.id];
 			// A turn that began after the call was allowed is not the one that was meant.
-			if ((await this.turns([row]))[row.id] !== turns[row.id]) {
+			const heard =
+				(await this.turns([row]))[row.id] === turn
+					? await stopThread(
+							this.threadRuns,
+							this.dispatch,
+							row,
+							by,
+							turn === "none" ? undefined : turn,
+						)
+					: null;
+			if (!heard || (!heard.asked && heard.missed)) {
 				lines.push({
 					outcome: "skipped",
 					thread,
-					why: "that turn has ended and a newer one runs",
+					why:
+						heard && !heard.asked && heard.missed === "settled"
+							? "not running"
+							: "that turn has ended and a newer one runs",
 				});
 				continue;
 			}
-			const heard = await stopThread(this.threadRuns, this.dispatch, row, by);
 			await caller.noteStopped?.(row.id);
 			await this.actions.cancelFor(row.id);
 			done.push(row.id);

@@ -176,6 +176,9 @@ export function runQueue(
 			}
 		},
 		async started(ids, turnId) {
+			const last = ids.at(-1);
+			if (turnSeq !== null && last)
+				await queue.goesOnWith(last, { threadId, jobId });
 			turnSeq = turnId;
 			if (noted && ids.includes(noted.id))
 				for (const note of noted.notes) note.told?.();
