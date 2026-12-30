@@ -19,6 +19,8 @@ import {
 const PACK_LOG = [
 	"Pack npm tarball\tGate\t2026-12-08T07:42:09.4957678Z   prismalens: 5286078 bytes, reference 5498843 (-212.8 KB vs baseline)",
 	"Pack npm tarball\tGate\t2026-12-08T07:42:09.5039411Z   prismalens: 1600 files, reference 1549 (+51 files vs baseline)",
+	"Pack npm tarball\tGate\t2026-12-08T07:42:09.5100000Z ##[warning]prismalens-0.6.0.tgz: prismalens: 1600 files, reference 1549 (+51 files vs baseline)",
+	"::warning::prismalens-0.6.0.tgz: prismalens: 1600 files, reference 1549 (+51 files vs baseline)",
 	"unrelated line 12 bytes, 3 files",
 ].join("\n");
 

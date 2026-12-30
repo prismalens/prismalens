@@ -23,7 +23,9 @@ const ARTIFACT_LINE = /\s(\S+): (\d+) (bytes|files), reference (\d+) \(/;
 /** @param {string} log @returns {SizeRow[]} */
 export function artifactRows(log) {
 	return log.split("\n").flatMap((line) => {
-		const m = line.match(ARTIFACT_LINE);
+		// A grown measure is printed again as a warning.
+		const m =
+			!/::warning::|##\[warning\]/.test(line) && line.match(ARTIFACT_LINE);
 		if (!m) return [];
 		const [, key, measured, unit, reference] = m;
 		return [

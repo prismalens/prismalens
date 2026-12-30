@@ -96,13 +96,18 @@ test("below the reference the change prints plainly", () => {
 	assert.doesNotMatch(r.stdout, /::warning::/);
 });
 
-test("a missing or non-numeric reference fails", () => {
-	const r = checker({ files: 0 })("--base-files", "x");
-	assert.equal(r.status, 1, r.stdout + r.stderr);
-	assert.deepEqual(r.stderr.trim().split(/\r?\n/), [
-		"::error::no reference mb for this platform",
-		"::error::no reference files for this platform",
-	]);
+test("a missing or non-numeric reference fails, each on its own", () => {
+	const run = checker({ files: 0 });
+	for (const [args, unit] of [
+		[["--base-files", "1"], "mb"],
+		[["--base-mb", "1", "--base-files", "x"], "files"],
+	]) {
+		const r = run(...args);
+		assert.equal(r.status, 1, r.stdout + r.stderr);
+		assert.deepEqual(r.stderr.trim().split(/\r?\n/), [
+			`::error::no reference ${unit} for this platform`,
+		]);
+	}
 });
 
 test("another platform's prebuild fails whatever the sizes", () => {

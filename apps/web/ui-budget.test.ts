@@ -264,6 +264,20 @@ describe("ui-budget.mjs", () => {
 		expect(existsSync(join(dir, "ui-budget.json"))).toBe(false);
 	});
 
+	it("refuses a run that measured no state and writes nothing", () => {
+		const dir = runOf();
+		writeFileSync(
+			join(dir, "matrix.json"),
+			JSON.stringify({ report: {}, walk: WALK }),
+		);
+		const run = script("ui-budget.mjs", dir, dir);
+		expect(run.status).toBe(1);
+		expect(run.stderr).toContain(
+			"did not measure any state; take the matrix again with pnpm ui:shots",
+		);
+		expect(existsSync(join(dir, "ui-budget.json"))).toBe(false);
+	});
+
 	it("writes the run's states and names each it no longer requires", () => {
 		const dir = runOf();
 		writeFileSync(

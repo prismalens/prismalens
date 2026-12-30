@@ -17,6 +17,7 @@ const states = new Set();
 for (const dir of dirs) {
 	const run = readRun(dir);
 	const absent = unmeasured(run);
+	if (Object.keys(run.report).length === 0) absent.push("any state");
 	if (absent.length) {
 		console.error(
 			`${dir} did not measure ${absent.join("; ")}; take the matrix again with pnpm ui:shots`,

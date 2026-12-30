@@ -82,6 +82,11 @@ describe("the first-paint report", () => {
 			["thread", 3],
 			["diff", 4],
 		]);
+		const gz = (...of: number[]) =>
+			of.reduce((n, i) => n + gzipSync(whole()[i]?.code ?? "").length, 0);
+		expect(
+			Object.values(report.pages).map((p) => (p as { bytes: number }).bytes),
+		).toEqual([gz(0, 1, 2), gz(0, 1, 3), gz(0, 1, 3, 4)]);
 	});
 
 	it("lets a page load any library, and counts its bytes", () => {

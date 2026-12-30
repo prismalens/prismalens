@@ -397,6 +397,17 @@ test("checkArtifact: at or below the reference neither warns nor fails, and stil
 	]);
 });
 
+test("checkArtifact: measures equal to the reference neither warn nor fail, and report no change", () => {
+	const { tarball } = fixture();
+	const size = statSync(tarball).size;
+	const r = checkArtifact(tarball, held(4, size));
+	assert.deepEqual([r.problems, r.warnings], [[], []]);
+	assert.deepEqual(r.summary, [
+		`fixture: ${size} bytes, reference ${size} (${delta(size, size, "bytes")})`,
+		FILES(4, 4, "+0 files"),
+	]);
+});
+
 test("checkArtifact: a missing or unreadable reference is a problem, not a silent pass", () => {
 	const { tarball } = fixture();
 	const none = (unit) => `no reference ${unit} for fixture in the sizes file`;
