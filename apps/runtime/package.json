@@ -135,7 +135,7 @@
 		"cross-spawn-7": "npm:cross-spawn@7.1.2",
 		"dotenv-cli": "^11.1.0",
 		"jpeg-js": "0.4.4",
-		"prisma": "^7.10.1",
+		"prisma": "^8.0.1",
 		"selfsigned": "^5.5.0",
 		"tsx": "catalog:",
 		"typescript": "catalog:",
