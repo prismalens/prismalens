@@ -110,19 +110,22 @@ export function FaultNotice({
 						</Button>
 					))}
 			</div>
-			<details
-				className={cn("group w-full text-meta text-text-3", !pane && "pt-2")}
-				data-testid="fault-details"
-			>
-				<summary className="inline-flex min-h-6 cursor-pointer items-center hover:text-text-1">
-					Details
-				</summary>
-				<FaultDetail detail={detail}>
-					<pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-control bg-surface-2 p-2 pr-9 font-mono text-meta text-text-2">
-						{detail}
-					</pre>
-				</FaultDetail>
-			</details>
+			{/* Before the app runs there is no exception to show. */}
+			{place !== "boot" && (
+				<details
+					className={cn("group w-full text-meta text-text-3", !pane && "pt-2")}
+					data-testid="fault-details"
+				>
+					<summary className="inline-flex min-h-6 cursor-pointer items-center hover:text-text-1">
+						Details
+					</summary>
+					<FaultDetail detail={detail}>
+						<pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-control bg-surface-2 p-2 pr-9 font-mono text-meta text-text-2">
+							{detail}
+						</pre>
+					</FaultDetail>
+				</details>
+			)}
 		</div>
 	);
 }
