@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent, OpenThread, ThreadIndex } from "@prismalens/wire";
+import type { CanonicalEvent, OpenThread, ThreadFeed, ThreadIndex } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../scenarios/support/scenario-app.js";
@@ -164,6 +164,56 @@ describe("Reading a long thread's stored events", () => {
 		});
 		const open = await pl.api<OpenThread>(`${threadPath(id)}/window`);
 		expect(open.page.items.map((i) => i.key)).toEqual(["main:0"]);
+	});
+});
+
+describe("Reading what a listed thread asks", () => {
+	it("reads the waiting thread's asks once a refresh, and names the one still open", async () => {
+		const ASK = {
+			first: "a5c00000-0000-4000-8000-000000000001",
+			second: "a5c00000-0000-4000-8000-000000000002",
+			quoted: "a5c00000-0000-4000-8000-000000000003",
+		};
+		const ask = (seq: number, askId: keyof typeof ASK): CanonicalEvent => ({
+			kind: "permission_ask",
+			...base(seq),
+			askId: ASK[askId],
+			title: `Run ${askId}`,
+			detail: "ls",
+			toolKind: "execute",
+			options: [],
+		});
+		const id = await make("Waiting", [
+			asked(0, "Look"),
+			ask(1, "first"),
+			{ kind: "permission_answer", ...base(2), askId: ASK.first, outcome: "allowed" },
+			ask(3, "second"),
+			result(4, "a", JSON.stringify(ask(5, "quoted"))),
+		]);
+		const prisma = await pl.prisma();
+		await prisma.thread.update({
+			where: { id },
+			data: { status: "running", awaitingApprovalAt: new Date() },
+		});
+		let feed: ThreadFeed | undefined;
+		const reads = await eventReads(async () => {
+			feed = await pl.api<ThreadFeed>(`/threads/feed?id=${id}`);
+		});
+		const row = feed?.units[0]?.threads[0];
+		expect(row).toMatchObject({
+			id,
+			waitingAsk: { kind: "permission", title: "Run second" },
+			state: { status: "approval" },
+		});
+		const bySeq =
+			"SEARCH main.thread_events USING INDEX thread_events_threadId_seq_idx (threadId=?)";
+		expect(reads).toEqual([
+			"SCAN i VIRTUAL TABLE INDEX 1:", // when it was last active
+			"SEARCH e USING INDEX sqlite_autoindex_thread_events_1 (id=?)",
+			byOrdinal("thread_events", "threadId=?"),
+			bySeq, // its asks, for the status and the row alike
+			bySeq, // its latest text
+		]);
 	});
 });
 

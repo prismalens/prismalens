@@ -94,6 +94,7 @@ import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import type { Prisma, QueueItem, Thread } from "../../store/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import type { GatewayService } from "../../transport/gateway/gateway.service.js";
+import { ASK_EVENTS } from "../asks/ask-events.js";
 import { agentCommandsKey } from "../references/references.service.js";
 import { attachmentsDir } from "../runs/attachments.service.js";
 import type { InternalThreadResultDto } from "../runs/dto/index.js";
@@ -1707,10 +1708,7 @@ export class DispatchService {
 				where: {
 					threadId: id,
 					foldedBy: null,
-					OR: [
-						{ event: { contains: '"kind":"permission_' } },
-						{ event: { contains: '"kind":"ask_' } },
-					],
+					...ASK_EVENTS,
 				},
 				orderBy: { seq: "asc" },
 				select: { event: true },

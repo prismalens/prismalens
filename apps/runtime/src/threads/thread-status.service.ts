@@ -4,8 +4,6 @@
 import {
 	AccessLevelSchema,
 	type AskKind,
-	type CanonicalEvent,
-	CanonicalEventSchema,
 	DEFAULT_SETTLE_AFTER_DAYS,
 	FailureModeSchema,
 	HOST_STOPS,
@@ -37,6 +35,7 @@ import { Logger } from "../host/logger/index.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
 import type { Prisma, Thread } from "../store/index.js";
 import type { PrismaService } from "../store/prisma/prisma.service.js";
+import { askEventReader, type ReadAskEvents } from "./asks/ask-events.js";
 import type { AsksService } from "./asks/asks.service.js";
 import { shownAsk } from "./asks/shown-ask.js";
 import { OUTSTANDING } from "./outstanding.js";
@@ -93,11 +92,12 @@ export class ThreadStatusService {
 	async statuses(
 		rows: StatusRow[],
 		now = clock.date(),
+		askEvents = askEventReader(this.prisma),
 	): Promise<Map<string, ThreadStatusInfo>> {
 		const ids = rows.map((r) => r.id);
 		const [askKinds, stops, hosts, waiting, pickups, failing, cut, turns] =
 			await Promise.all([
-				this.askKinds(rows),
+				this.askKinds(rows, askEvents),
 				this.stops(ids),
 				this.hostStops(rows),
 				this.waitingOn(ids, now),
@@ -198,13 +198,16 @@ export class ThreadStatusService {
 	 * The newest open ask's kind per thread: a live run's asks from its record, and
 	 * a PrismaLens tool's open asks from their table, which outlive the run.
 	 */
-	private async askKinds(rows: StatusRow[]): Promise<Map<string, AskKind>> {
+	private async askKinds(
+		rows: StatusRow[],
+		askEvents: ReadAskEvents,
+	): Promise<Map<string, AskKind>> {
 		const out = new Map<string, AskKind>();
 		const live = rows
 			.filter((r) => isWorkflowLive(r.status) && r.awaitingApprovalAt)
 			.map((r) => r.id);
 		if (live.length) {
-			const byThread = await this.askEvents(live);
+			const byThread = await askEvents(live);
 			for (const id of live)
 				out.set(
 					id,
@@ -248,30 +251,6 @@ export class ThreadStatusService {
 				)
 				.map((a) => a.threadId),
 		);
-	}
-
-	private async askEvents(ids: string[]) {
-		const rows = await this.prisma.threadEvent.findMany({
-			where: {
-				foldedBy: null,
-				threadId: { in: ids },
-				OR: [
-					{ event: { contains: '"kind":"permission_' } },
-					{ event: { contains: '"kind":"ask_' } },
-				],
-			},
-			orderBy: { seq: "asc" },
-			select: { threadId: true, event: true },
-		});
-		const byThread = new Map<string, CanonicalEvent[]>();
-		for (const r of rows) {
-			const parsed = CanonicalEventSchema.safeParse(JSON.parse(r.event));
-			if (!parsed.success) continue;
-			const list = byThread.get(r.threadId) ?? [];
-			list.push(parsed.data);
-			byThread.set(r.threadId, list);
-		}
-		return byThread;
 	}
 
 	/** Failed threads the host stopped before their agent started (`endReason`, #1101). */
@@ -612,7 +591,9 @@ export class ThreadStatusService {
 			})
 		).filter((r) => !isWorkflowLive(r.status) && !listed.has(r.id));
 		if (endedRuns.length) {
-			const byThread = await this.askEvents(endedRuns.map((r) => r.id));
+			const byThread = await askEventReader(this.prisma)(
+				endedRuns.map((r) => r.id),
+			);
 			for (const r of endedRuns)
 				for (const { ask } of projectAsks(
 					r.id,
@@ -770,6 +751,7 @@ export async function sectionThreads<T extends SectionRow>(
 	all: readonly T[],
 	now: Date,
 	settleAfterDays: number,
+	askEvents?: ReadAskEvents,
 ): Promise<SectionedThread<T>[]> {
 	const out: SectionedThread<T>[] = [];
 	for (const rows of inBatches(all)) {
@@ -782,7 +764,7 @@ export async function sectionThreads<T extends SectionRow>(
 			lastActivityAt: activityOf(row, lastEventAt.get(row.id)),
 		}));
 		const statuses =
-			(await status?.statuses(active, now)) ??
+			(await status?.statuses(active, now, askEvents)) ??
 			new Map<string, ThreadStatusInfo>();
 		const holding = await holdingWork(
 			prisma,
