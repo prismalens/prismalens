@@ -4,6 +4,7 @@
 
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
+import { textFaults } from "./text-faults";
 
 type HarnessFixture = {
 	id: string;
@@ -154,12 +155,17 @@ async function serveHarnesses(
 		pinnedBy?: "env" | "settings" | null;
 		blockedReason: string | null;
 	},
+	instances: object[] = [],
 ): Promise<void> {
 	await page.route(isHarnessesUrl, async (route) => {
 		await route.fulfill({
 			status: 200,
 			contentType: "application/json",
-			body: JSON.stringify({ harnesses: withRunnable(harnesses), selection }),
+			body: JSON.stringify({
+				harnesses: withRunnable(harnesses),
+				selection,
+				instances,
+			}),
 		});
 	});
 }
@@ -547,6 +553,71 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 			"No program at /nope/opencode.",
 		);
 	});
+
+	for (const width of [390, 1280])
+		test(`a refused path and a login its agent can't run each say why in full at ${width} px`, async ({
+			page,
+		}) => {
+			const path =
+				"/Users/morgan/Library/Application Support/version-manager/installs/opencode/1.18.5/bin/opencode";
+			const why = `No program at ${path}.`;
+			const old =
+				"OpenCode 1.18.5 isolated instances need the tested 1.19 release.";
+			const login = {
+				id: "9f0c2f3e-6f0b-4c43-9a53-0d6f3a1c7b21",
+				harness: "opencode",
+				label: "Work",
+				home: "/Users/morgan/.prismalens/agent-instances/9f0c2f3e/home",
+				createdAt: "2026-12-01T00:00:00.000Z",
+				envModel: null,
+				localDefault: null,
+				modelFacts: {},
+				checked: null,
+				signIn: null,
+				signOut: null,
+				endpoint: null,
+				note: "Own saved logins. Your OpenCode config still applies, and these keys from your environment still reach it: GROQ_API_KEY.",
+				versionRefusal: old,
+				keychain: null,
+			};
+			await page.setViewportSize({ width, height: 900 });
+			await serveHarnesses(
+				page,
+				[OPENCODE_INSTALLED],
+				{
+					runnable: true,
+					harness: "opencode",
+					pinned: false,
+					pinnedBy: null,
+					blockedReason: null,
+				},
+				[login],
+			);
+			await serveHarnessSettings(page, { harness: "opencode" });
+			await page.route(isHarnessSettingsUrl, async (route) => {
+				if (route.request().method() !== "PATCH") return route.fallback();
+				await route.fulfill({
+					status: 400,
+					contentType: "application/json",
+					body: JSON.stringify({
+						defined: false,
+						code: "BAD_REQUEST",
+						status: 400,
+						message: why,
+					}),
+				});
+			});
+			await page.goto("/settings?tab=agent&agent=opencode");
+			const input = page.getByTestId("runtime-binary-input");
+			await input.fill(path);
+			await input.press("Enter");
+			await expect(page.getByTestId("runtime-binary-error")).toHaveText(why);
+			await expect(
+				page.getByTestId(`agent-instance-version-${login.id}`),
+			).toHaveText(old);
+			const cut = (await page.evaluate(textFaults)).map((f) => f.text);
+			expect(cut.filter((text) => text === why || text === old)).toEqual([]);
+		});
 
 	test("env variables read Not set, From environment or Key set; a value is never shown (#907)", async ({
 		page,

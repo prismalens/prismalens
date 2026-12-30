@@ -895,20 +895,19 @@ function PathField({
 	return (
 		<SettingRow
 			label={label}
-			description={
-				<>
-					{canEdit ? description : RUNTIME_HOST_ONLY}
-					{error && (
-						<span
-							className="mt-1 block text-danger"
-							data-testid={`${testId}-error`}
-						>
-							{error}
-						</span>
-					)}
-				</>
-			}
+			description={<span>{canEdit ? description : RUNTIME_HOST_ONLY}</span>}
 			testId={testId}
+			below={
+				error && (
+					<p
+						className="text-meta text-danger wrap-anywhere"
+						role="alert"
+						data-testid={`${testId}-error`}
+					>
+						{error}
+					</p>
+				)
+			}
 		>
 			<Input
 				value={text}
