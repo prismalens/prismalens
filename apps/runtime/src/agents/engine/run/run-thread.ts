@@ -2677,7 +2677,8 @@ async function* sessionRun(
 						return yield* ended({
 							error: "The agent stopped without an answer",
 						});
-					if (attempt > 1 && retried)
+					// A cancelled try says nothing about the provider: it is not recorded as gone through.
+					if (attempt > 1 && retried && end.stop !== "cancelled")
 						yield adapter.providerRetry(
 							retried,
 							attempt,
