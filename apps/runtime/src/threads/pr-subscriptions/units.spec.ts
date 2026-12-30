@@ -1159,17 +1159,17 @@ describe("reads.ts", () => {
 
 		// asRateLimited helper tests
 		const errRateLimited = new RateLimited(123456);
-		expect(asRateLimited(errRateLimited, now)?.retryAt).toBe(123456);
+		expect(asRateLimited(errRateLimited)?.retryAt).toBe(123456);
 
 		const errHostRetry = new HostReadError("refused", 429, 789000);
-		expect(asRateLimited(errHostRetry, now)?.retryAt).toBe(789000);
+		expect(asRateLimited(errHostRetry)?.retryAt).toBe(789000);
 
 		const errHost429NoRetry = new HostReadError("refused", 429);
-		expect(asRateLimited(errHost429NoRetry, now)?.retryAt).toBe(now.getTime() + 60_000);
+		expect(asRateLimited(errHost429NoRetry)?.retryAt).toBe(now.getTime() + 60_000);
 
 		const errHost500 = new HostReadError("internal", 500);
-		expect(asRateLimited(errHost500, now)).toBeNull();
-		expect(asRateLimited(new Error("generic"), now)).toBeNull();
+		expect(asRateLimited(errHost500)).toBeNull();
+		expect(asRateLimited(new Error("generic"))).toBeNull();
 	});
 
 	it("a tail list whose pages are all filtered out still advances its page (OBJ-038)", async () => {
@@ -2024,6 +2024,76 @@ describe("review follow-ups on #1185 (reads, own writes, hosts)", () => {
 		expect(res.snap.reviewsFull).toBe(true);
 		expect(res.snap.more).toBe(true);
 	});
+
+	const rerun = (workflowRuns: () => Response) => {
+		const job = (id: number, workflowRun: number, conclusion: string) => ({
+			id,
+			name: "build",
+			status: "completed",
+			conclusion,
+			html_url: `https://github.com/acme/subs/actions/runs/${workflowRun}/job/${id}`,
+			app: { id: 15368, slug: "github-actions" },
+		});
+		const req: AuthenticatedRequestFn = async (_m, path) => {
+			if (path.includes("/check-runs"))
+				return json({
+					check_runs: [job(1, 10, "cancelled"), job(2, 20, "success")],
+				});
+			return path.includes("/actions/runs?") ? workflowRuns() : json([]);
+		};
+		return readTick(
+			github({
+				req,
+				cursor: PollCursorSchema.parse({ v: 1, parts: ["checks"] }),
+				groups: new Set(["checks"] as const),
+			}) as never,
+		);
+	};
+	const checkStates = async (workflowRuns: () => Response) =>
+		(await rerun(workflowRuns)).snap.checks?.map((c) => [c.exec, c.state]);
+
+	it("leaves out a cancelled run that a newer run of its workflow replaced", async () => {
+		const sameWorkflow = () =>
+			json({
+				workflow_runs: [10, 20].map((id) => ({
+					id,
+					workflow_id: 1,
+					event: "pull_request",
+				})),
+			});
+		expect(await checkStates(sameWorkflow)).toEqual([["2", "passing"]]);
+	});
+
+	it("a plain 403 on the workflow runs keeps every run and is not a rate limit", async () => {
+		const refused = () => new Response(null, { status: 403 });
+		expect(await checkStates(refused)).toEqual([
+			["1", "failing"],
+			["2", "passing"],
+		]);
+	});
+
+	it.each([
+		["the 30 seconds the host asked for", 403, { "retry-after": "30" }, 30_000],
+		["a minute when the host named no time", 429, {}, 60_000],
+	])(
+		"a rate limit on the workflow runs waits %s, counted from its answer",
+		async (_, status, headers, wait) => {
+			vi.useFakeTimers({ toFake: ["Date"] });
+			onTestFinished(() => {
+				vi.useRealTimers();
+			});
+			const answeredAt = new Date("2026-11-18T10:00:20.000Z").getTime();
+			vi.setSystemTime(answeredAt - 20_000);
+			const limited = () => {
+				vi.setSystemTime(answeredAt);
+				return new Response(null, { status, headers });
+			};
+			await expect(rerun(limited)).rejects.toMatchObject({
+				name: "RateLimited",
+				retryAt: answeredAt + wait,
+			});
+		},
+	);
 
 	it("a check list cut at the page cap is partial: checks_done waits for the whole list", async () => {
 		const run = (n: number) => ({

@@ -616,7 +616,7 @@ export class PrSubscriptionsService {
 		e: unknown,
 		now: Date,
 	): Promise<"cooling" | "failed"> {
-		const limited = asRateLimited(e, now);
+		const limited = asRateLimited(e);
 		if (limited) {
 			await this.coolDown(url, limited.retryAt, now);
 			return "cooling";

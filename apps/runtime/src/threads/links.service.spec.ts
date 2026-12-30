@@ -166,7 +166,7 @@ describe("LinksService.resolve (#1024 decision 4)", () => {
 			state: "running",
 		});
 		expect(out.slice(5, 7)).toEqual([null, null]);
-		expect(out[7]).toEqual({ type: "artifact", id: "art-1", title: "Latency chart" });
+		expect(out[7]).toEqual({ type: "artifact", id: "art-1", title: "Latency chart", key: "root:4" });
 		expect(out.slice(8)).toEqual([null, null]);
 	});
 

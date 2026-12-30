@@ -21,6 +21,7 @@ import {
 	rateLimitRetryAt,
 	str,
 } from "../code-hosts/common.js";
+import { dropReplaced, workflowRunOf } from "../code-hosts/github-replaced.js";
 import type {
 	ListCursor,
 	ListName,
@@ -76,12 +77,11 @@ function refusal(res: Response): RateLimited | null {
 }
 
 /** A refusal thrown by a shared read (hand-off 32) as ours. */
-export function asRateLimited(e: unknown, now: Date): RateLimited | null {
+export function asRateLimited(e: unknown): RateLimited | null {
 	if (e instanceof RateLimited) return e;
 	if (e instanceof HostReadError && e.status !== undefined)
 		if (e.retryAt !== undefined) return new RateLimited(e.retryAt);
-		else if (e.status === 429)
-			return new RateLimited(now.getTime() + REFUSED_MS);
+		else if (e.status === 429) return new RateLimited(clock.now() + REFUSED_MS);
 	return null;
 }
 
@@ -352,6 +352,41 @@ function ghRun(raw: unknown): SnapCheck | null {
 				: null,
 		url: str(o.html_url) ?? str(o.details_url),
 	};
+}
+
+/**
+ * The check runs that still count. A refusal of the workflow runs keeps them all; a
+ * rate limit or a failed read fails the poll, so no replaced run is announced.
+ */
+async function currentRuns(
+	ctx: Ctx,
+	base: string,
+	sha: string,
+	runs: SnapCheck[],
+): Promise<SnapCheck[]> {
+	try {
+		return await dropReplaced(
+			runs,
+			(r) => ({
+				name: r.name,
+				id: Number(r.exec),
+				workflowRun: workflowRunOf(r.url),
+			}),
+			{
+				req: ctx.req,
+				base,
+				sha,
+				cache: ctx.cache,
+				onPath: (path) => ctx.touched.add(path),
+			},
+		);
+	} catch (e) {
+		const limited = asRateLimited(e);
+		if (limited) throw limited;
+		if (e instanceof HostReadError && (e.status === 403 || e.status === 404))
+			return runs;
+		throw e;
+	}
 }
 
 function ghStatus(raw: unknown): SnapCheck | null {
@@ -667,7 +702,10 @@ export async function readTick(
 			const byContext = new Map<string, SnapCheck>();
 			for (const s of statuses)
 				if (!byContext.has(s.key)) byContext.set(s.key, s);
-			checks = [...runs, ...byContext.values()];
+			checks = [
+				...(await currentRuns(ctx, base, head, runs)),
+				...byContext.values(),
+			];
 		}
 		if (g.has("review_threads"))
 			threads = await ghThreads(
