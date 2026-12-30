@@ -125,6 +125,17 @@ describe("ThreadRunsService — durable event record", () => {
 			expect(seen).toEqual([[1]]);
 		});
 
+		it("names each event whose row is there, new or already stored, when a later one fails", async () => {
+			mockPrisma.threadEvent.create
+				.mockResolvedValueOnce({})
+				.mockRejectedValueOnce(p2002())
+				.mockRejectedValueOnce(new Error("disk full"));
+			const events = [stepEvent(1), stepEvent(2), stepEvent(3)];
+			const there: CanonicalEvent[] = [];
+			await expect(service.appendEvents(INV_ID, events, (e) => there.push(e))).rejects.toThrow("disk full");
+			expect(there).toEqual(events.slice(0, 2));
+		});
+
 		it("inserts one row per event, JSON-encoding the full canonical event", async () => {
 			const result = await service.appendEvents(INV_ID, [
 				stepEvent(1),

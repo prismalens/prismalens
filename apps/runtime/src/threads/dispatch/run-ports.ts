@@ -267,7 +267,12 @@ export interface RunPorts {
 	} | null>;
 	/** The highest stored event `seq`, or -1 when none (#747). */
 	lastEventSeq(id: string): Promise<number>;
-	appendEvents(id: string, events: CanonicalEvent[]): Promise<void>;
+	/** Stores them in order; `onStored` names each one whose row is there, also when a later one fails. */
+	appendEvents(
+		id: string,
+		events: CanonicalEvent[],
+		onStored?: (event: CanonicalEvent) => void,
+	): Promise<void>;
 	/** The event as `appendEvents` stores it: a stopped turn's end names the app or thread that stopped it. */
 	signed(id: string, event: CanonicalEvent): Promise<CanonicalEvent>;
 	clearEvents(id: string): Promise<void>;

@@ -63,7 +63,7 @@ function makePorts(
 }
 
 function makeStore(
-	appendEvents: (id: string, events: CanonicalEvent[]) => Promise<void>,
+	appendEvents: RunPorts["appendEvents"],
 	portOverrides: Partial<RunPorts> = {},
 	retryDelaysMs?: readonly number[],
 ) {
@@ -454,6 +454,23 @@ describe("claim initialises liveTurn from each legacy payload form (#673 w59, T1
 		await onFakeTime(flushOf(store)());
 
 		expect(appendEvents).toHaveBeenCalledTimes(4);
+		expect(vi.mocked(ports.recordLostEvents!).mock.calls).toEqual([[THREAD_ID, 2]]);
+	});
+
+	it.each(["flush", "finish"] as const)("%s() counts only what never landed when part of a batch was stored before it failed", async (end) => {
+		const appendEvents = vi.fn(
+			async (_id: string, events: CanonicalEvent[], onStored?: (event: CanonicalEvent) => void) => {
+				onStored?.(events[0] as CanonicalEvent);
+				throw new Error("database is locked");
+			},
+		);
+		const { store, ports } = makeStore(appendEvents, {}, [0]);
+
+		await store.append(evt(1));
+		await store.append(evt(2));
+		await store.append(evt(3));
+		await onFakeTime(end === "flush" ? flushOf(store)() : store.finish());
+
 		expect(vi.mocked(ports.recordLostEvents!).mock.calls).toEqual([[THREAD_ID, 2]]);
 	});
 

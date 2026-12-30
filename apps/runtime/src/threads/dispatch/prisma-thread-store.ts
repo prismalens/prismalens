@@ -130,18 +130,22 @@ export function createPrismaThreadStore(
 	// A failed batch is kept and sent again with the next flush: appendEvents is
 	// idempotent per (branch, seq), so a resend never doubles a row (#1101 cat 12).
 	let retained: CanonicalEvent[] = [];
+	// A batch can fail with some of its rows stored: those are sent again, never counted as lost.
+	const stored = new WeakSet<CanonicalEvent>();
+	const lostOf = (events: CanonicalEvent[]) =>
+		events.filter((e) => !stored.has(e)).length;
 	const doFlush = async (): Promise<void> => {
 		if (buffer.length === 0 && retained.length === 0) return;
 		const batch = [...retained, ...buffer];
 		buffer = [];
 		retained = [];
 		try {
-			await ports.appendEvents(threadId, batch);
+			await ports.appendEvents(threadId, batch, (e) => stored.add(e));
 		} catch (err) {
 			retained = batch;
 			const over = retained.length - RETAINED_MAX;
 			if (over > 0) {
-				dropped += over;
+				dropped += lostOf(retained.slice(0, over));
 				retained = retained.slice(over);
 			}
 			const message = String(
@@ -171,7 +175,7 @@ export function createPrismaThreadStore(
 			await flush();
 		}
 		if (retained.length > 0) {
-			dropped += retained.length;
+			dropped += lostOf(retained);
 			retained = [];
 		}
 		if (dropped === 0) return;
