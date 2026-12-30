@@ -618,13 +618,18 @@ export class CronService {
 	private async openThread(threadId: string): Promise<void> {
 		const row = await this.prisma.thread.findUnique({
 			where: { id: threadId },
-			select: { settledAt: true, lastActivityAt: true, updatedAt: true },
+			select: {
+				settledAt: true,
+				lastActivityAt: true,
+				updatedAt: true,
+				teardownAt: true,
+			},
 		});
 		if (!row)
 			throw new ORPCError("NOT_FOUND", { message: "That thread is gone." });
-		if (isSettled(row))
+		if (isSettled(row) && row.teardownAt)
 			throw new ORPCError("CONFLICT", {
-				message: "This thread is settled; undo the settle first.",
+				message: "This thread is being settled. Try again in a few seconds.",
 			});
 	}
 
@@ -706,14 +711,15 @@ export class CronService {
 						settledAt: true,
 						lastActivityAt: true,
 						updatedAt: true,
+						teardownAt: true,
 					},
 				},
 			},
 		});
 		const threads = new Set<string>();
 		for (const job of due) {
-			// A settled thread's jobs wait for its teardown, or for Undo.
-			if (isSettled(job.thread)) continue;
+			// While a settle can be undone nothing fires; after that its schedules go on.
+			if (isSettled(job.thread) && job.thread.teardownAt) continue;
 			await this.fire(job, now, !isWorkflowTerminal(job.thread.status));
 			threads.add(job.threadId);
 		}
