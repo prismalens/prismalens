@@ -1121,3 +1121,81 @@ describe("an address being typed while the agent switches tabs (#1411)", () => {
 		});
 	});
 });
+
+describe("the browser's tabs and the page they show", () => {
+	const tab = (id: string): BrowserTab => ({
+		id,
+		threadId: "th-1",
+		url: `https://${id}.example.com`,
+		title: id,
+		loading: false,
+		owner: "human",
+		generation: 1,
+		lastAction: null,
+		busy: false,
+	});
+	const render = async (ids: string[]) => {
+		mockStatus.data = {
+			engine: "ready",
+			engineName: "Chromium",
+			canDrive: true,
+			tabs: ids.map(tab),
+			agentTab: null,
+		};
+		await act(async () => root.render(<HostBrowserPane threadId="th-1" />));
+	};
+	const panel = () =>
+		container.querySelector('[data-testid="browser-panel"]') as HTMLElement;
+	const links = () => ({
+		tabs: Array.from(container.querySelectorAll('[role="tab"]'), (t) => [
+			t.textContent,
+			t.getAttribute("aria-controls") === panel().id,
+		]),
+		panel: container.querySelector('[role="tabpanel"]') === panel(),
+		named: document.getElementById(
+			panel().getAttribute("aria-labelledby") ?? "",
+		)?.textContent,
+	});
+
+	it("name each other, and follow the tab picked", async () => {
+		await render(["t1", "t2"]);
+		expect(links()).toEqual({
+			tabs: [
+				["t1", false],
+				["t2", true],
+			],
+			panel: true,
+			named: "t2",
+		});
+		await act(async () => {
+			container
+				.querySelector('[data-testid="browser-tab-t1"]')
+				?.dispatchEvent(
+					new MouseEvent("mousedown", { bubbles: true, button: 0 }),
+				);
+		});
+		expect(links()).toEqual({
+			tabs: [
+				["t1", true],
+				["t2", false],
+			],
+			panel: true,
+			named: "t1",
+		});
+	});
+
+	it("keep the same page when a second tab opens behind it and closes again, and one tab alone is no tab panel", async () => {
+		await render(["t2"]);
+		const shown = () =>
+			container.querySelector('[data-testid="browser-control-strip"]');
+		const before = shown();
+		expect(before).not.toBeNull();
+		expect(container.querySelector('[role="tabpanel"]')).toBeNull();
+		await render(["t1", "t2"]);
+		expect(links().named).toBe("t2");
+		expect(shown()).toBe(before);
+		await render(["t2"]);
+		expect(shown()).toBe(before);
+		expect(container.querySelector('[role="tabpanel"]')).toBeNull();
+	});
+});
