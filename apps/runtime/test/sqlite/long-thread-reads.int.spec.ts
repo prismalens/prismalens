@@ -172,6 +172,7 @@ describe("Reading what a listed thread asks", () => {
 		const ASK = {
 			first: "a5c00000-0000-4000-8000-000000000001",
 			second: "a5c00000-0000-4000-8000-000000000002",
+			third: "a5c00000-0000-4000-8000-000000000004",
 			quoted: "a5c00000-0000-4000-8000-000000000003",
 		};
 		const ask = (seq: number, askId: keyof typeof ASK): CanonicalEvent => ({
@@ -183,12 +184,15 @@ describe("Reading what a listed thread asks", () => {
 			toolKind: "execute",
 			options: [],
 		});
+		// Answered asks on both sides of the open one, so a lost answer names another.
 		const id = await make("Waiting", [
 			asked(0, "Look"),
 			ask(1, "first"),
 			{ kind: "permission_answer", ...base(2), askId: ASK.first, outcome: "allowed" },
 			ask(3, "second"),
-			result(4, "a", JSON.stringify(ask(5, "quoted"))),
+			ask(4, "third"),
+			{ kind: "permission_answer", ...base(5), askId: ASK.third, outcome: "allowed" },
+			result(6, "a", JSON.stringify(ask(7, "quoted"))),
 		]);
 		const prisma = await pl.prisma();
 		await prisma.thread.update({

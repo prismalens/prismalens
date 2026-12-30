@@ -809,9 +809,10 @@ describe("A reader", () => {
 		const source = new FakeStreamSource();
 		source.revision = 2;
 		const range = held<StoredRow[]>();
+		const furtherRange = vi.fn();
 		const rows = vi.spyOn(source, "rows").mockImplementation(async function* () {
 			yield await range.answer;
-			throw new Error("a range was read for a reader that left");
+			furtherRange();
 		});
 		const head = vi.spyOn(source, "head");
 		const sink = new RecordingStreamSink();
@@ -829,6 +830,7 @@ describe("A reader", () => {
 		expect(sink.frames).toEqual([]);
 		expect(head).toHaveBeenCalledTimes(before);
 		expect(rows).toHaveBeenCalledTimes(1);
+		expect(furtherRange).not.toHaveBeenCalled();
 		expect(vi.getTimerCount()).toBe(0);
 	});
 
