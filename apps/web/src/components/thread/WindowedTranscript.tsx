@@ -122,6 +122,16 @@ const LAND_TOP = 96;
 /** How far up the reader's own scroll goes before the tail lets go of them. */
 const LEAVE_PX = 4;
 
+const UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
+
+/** Whether an input may scroll up; a finger's direction is not in its event. */
+function asksUp(e: Event): boolean {
+	if (e instanceof WheelEvent) return e.deltaY < 0;
+	if (e instanceof KeyboardEvent)
+		return UP_KEYS.has(e.key) || (e.key === " " && e.shiftKey);
+	return e.type === "touchmove";
+}
+
 /** The event key an item was derived from; null for rows no event made (queued, thinking, end). */
 export function itemEventKey(itemKey: string): string | null {
 	if (/^(queued|pending)-/.test(itemKey)) return null;
@@ -213,23 +223,35 @@ export function WindowedTranscript({
 	const atBottom = useRef(true);
 	// When the reader last scrolled by hand (wheel, touch, keys): only that leaves the tail.
 	const readerAt = useRef(0);
+	// A held scrollbar sends no further input, so the press itself counts until let go.
+	const held = useRef(false);
+	// The reader's last input was one that scrolls up.
+	const upward = useRef(false);
+	const byReader = useCallback(
+		() => held.current || Date.now() - readerAt.current < READER_MS,
+		[],
+	);
 	const lastTop = useRef(0);
-	// The tail is left by the reader's own input or any move up (a jump, Home, a link);
-	// rows growing below only lower the bottom, so they never leave it.
-	const leftTail = useCallback((el: HTMLElement) => {
-		const up = el.scrollTop < lastTop.current - 2;
-		lastTop.current = el.scrollTop;
-		return up || Date.now() - readerAt.current < READER_MS;
+	// Where a pin put the view since the last scroll event, and the rows' height then:
+	// rows that shrink move the view up too, and only these tell that from the reader.
+	const pinnedAt = useRef<number | null>(null);
+	const lastHeight = useRef(0);
+	const toEnd = useCallback((el: HTMLElement) => {
+		el.scrollTop = el.scrollHeight;
+		pinnedAt.current = el.scrollTop;
+		lastHeight.current = el.scrollHeight;
 	}, []);
 	const pinSoon = useCallback(
 		() =>
 			requestAnimationFrame(() => {
 				const el = scroller.current;
-				if (el && atBottom.current) el.scrollTop = el.scrollHeight;
+				if (el && atBottom.current) toEnd(el);
 			}),
-		[],
+		[toEnd],
 	);
 	const [away, setAway] = useState(false);
+	// One row at most: unmounting the focused control drops focus to the page.
+	const [focusedRow, setFocusedRow] = useState<string | null>(null);
 	const wasAway = useRef(false);
 	// The reader asked for earlier messages: the live tail holds until they come back (#1181).
 	const asked = useRef(false);
@@ -321,6 +343,8 @@ export function WindowedTranscript({
 	const shift = headMoved(drawn.current, keys);
 	useLayoutEffect(() => {
 		drawn.current = keys;
+		// React reports no blur for a control it removes with its row.
+		if (focusedRow && !keys.includes(focusedRow)) setFocusedRow(null);
 	});
 
 	// Read through refs, so reporting the range is one stable function, not one per render.
@@ -386,11 +410,11 @@ export function WindowedTranscript({
 				el.scrollHeight - offset - el.clientHeight < EDGE_PX &&
 				win.hasAfter &&
 				win.edges.after === "idle" &&
-				(!asked.current || Date.now() - readerAt.current < READER_MS)
+				(!asked.current || byReader())
 			)
 				win.onAfter();
 		},
-		[win, pinSoon],
+		[win, pinSoon, byReader],
 	);
 
 	// Rows that don't fill the scroller never scroll, so the earlier page loads by itself;
@@ -471,8 +495,8 @@ export function WindowedTranscript({
 			followAfterPage.current = false;
 			if (nearTail(el)) setFollowing(true);
 		}
-		if (atBottom.current) el.scrollTop = el.scrollHeight;
-	}, [win.hasAfter, setFollowing, land, holdPressed]);
+		if (atBottom.current) toEnd(el);
+	}, [win.hasAfter, setFollowing, land, holdPressed, toEnd]);
 	const lastKey = all[all.length - 1]?.key;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new last row or count is what moves the tail.
 	useLayoutEffect(() => {
@@ -484,7 +508,8 @@ export function WindowedTranscript({
 	useEffect(() => {
 		const el = scroller.current;
 		if (!el) return;
-		const mark = () => {
+		const mark = (e: Event) => {
+			upward.current = asksUp(e);
 			tailRequested.current = false;
 			holdingItem.current = false;
 			returning.current = false;
@@ -495,6 +520,17 @@ export function WindowedTranscript({
 		};
 		const kinds = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
 		for (const k of kinds) el.addEventListener(k, mark, { passive: true });
+		const press = () => {
+			held.current = true;
+		};
+		const release = () => {
+			if (!held.current) return;
+			held.current = false;
+			readerAt.current = Date.now();
+		};
+		const ends = ["pointerup", "pointercancel", "blur"] as const;
+		el.addEventListener("pointerdown", press, { passive: true });
+		for (const k of ends) window.addEventListener(k, release);
 		// Details opened on a message keep that message in place, not the tail under it.
 		const hold = () => {
 			holdingItem.current = true;
@@ -533,6 +569,8 @@ export function WindowedTranscript({
 			el.removeEventListener("click", onFold, { capture: true });
 			el.removeEventListener(HOLD_PLACE, hold);
 			for (const k of kinds) el.removeEventListener(k, mark);
+			el.removeEventListener("pointerdown", press);
+			for (const k of ends) window.removeEventListener(k, release);
 		};
 	}, [setFollowing]);
 	useEffect(() => {
@@ -610,9 +648,19 @@ export function WindowedTranscript({
 		const onNative = () => {
 			const near = nearTail(el);
 			const towardTail = !holdingItem.current && el.scrollTop > lastTop.current;
-			const byHand = Date.now() - readerAt.current < READER_MS;
-			const up = el.scrollTop < lastTop.current - 2;
-			const left = leftTail(el);
+			const byHand = byReader();
+			const wantsUp = held.current || (byHand && upward.current);
+			const resized = el.scrollHeight !== lastHeight.current;
+			const back = el.scrollTop < lastTop.current - 2;
+			const from = pinnedAt.current ?? lastTop.current;
+			// A move up leaves the tail (a jump, Home, a link), however small by hand. Unless
+			// the reader asked to go up, one that comes with a new height is the rows'.
+			const up =
+				el.scrollTop < from - 2 && (wantsUp || !atBottom.current || !resized);
+			const left = up || (wantsUp && el.scrollTop < from);
+			lastTop.current = el.scrollTop;
+			lastHeight.current = el.scrollHeight;
+			pinnedAt.current = null;
 			// Layout can scroll during a tail jump and after its new rows start measuring.
 			if (tailRequested.current) {
 				if (!hasAfter && el.scrollHeight - el.scrollTop - el.clientHeight > 1)
@@ -620,12 +668,15 @@ export function WindowedTranscript({
 				return;
 			}
 			if (hasAfter) {
-				if (towardTail || left) followAfterPage.current = towardTail && near;
+				if (towardTail || back || byHand)
+					followAfterPage.current = towardTail && near;
 				setFollowing(false);
 			} else if (
 				byHand &&
 				up &&
-				el.scrollHeight - el.scrollTop - el.clientHeight > LEAVE_PX
+				// Rows shrinking in the same frame can put the reader's scroll back on the end.
+				(el.scrollHeight - el.scrollTop - el.clientHeight > LEAVE_PX ||
+					(upward.current && resized))
 			)
 				setFollowing(false);
 			else if (
@@ -639,7 +690,7 @@ export function WindowedTranscript({
 		};
 		el.addEventListener("scroll", onNative, { passive: true });
 		return () => el.removeEventListener("scroll", onNative);
-	}, [hasAfter, leftTail, pinSoon, setFollowing]);
+	}, [hasAfter, pinSoon, setFollowing, byReader]);
 	// A box's own scroll moves no row, and does not bubble.
 	useEffect(() => {
 		const el = scroller.current;
@@ -665,8 +716,8 @@ export function WindowedTranscript({
 	);
 	// A row unmounted off screen cancels its own requests; kept rows load once and stay.
 	const keepMounted = useMemo(
-		() => all.flatMap((r, i) => (r.keep ? [i] : [])),
-		[all],
+		() => all.flatMap((r, i) => (r.keep || r.key === focusedRow ? [i] : [])),
+		[all, focusedRow],
 	);
 	return (
 		<div className="relative flex h-full min-h-0 flex-col">
@@ -706,6 +757,16 @@ export function WindowedTranscript({
 								key={r.key}
 								data-row={r.key}
 								data-at={r.at ?? undefined}
+								// React's focus events also bubble from a menu the row draws elsewhere.
+								onFocus={() => setFocusedRow(r.key)}
+								onBlur={(e) => {
+									// Another window taking the keyboard leaves the control active here.
+									if (
+										!e.currentTarget.contains(e.relatedTarget) &&
+										document.activeElement !== e.target
+									)
+										setFocusedRow(null);
+								}}
 								className={cn(
 									"m-0 flex list-none flex-col p-0",
 									// A line of work belongs to the words under it, not to the message above.
