@@ -252,11 +252,23 @@ test("A 5,000-item thread over Slow 3G with one drop: windowed, paged, jumpable,
 	).not.toBe("find-input");
 });
 
-test("With reduced motion, an earlier page landing never moves the row being read", async ({
+test("With reduced motion, an earlier page lands without moving the row being read or looping a resize", async ({
 	page,
 }) => {
 	test.setTimeout(120_000);
 	await page.emulateMedia({ reducedMotion: "reduce" });
+	const loops: string[] = [];
+	await page.exposeFunction("noteLoop", (message: string) => {
+		loops.push(message);
+	});
+	await page.addInitScript(() => {
+		window.addEventListener("error", (e) => {
+			if (e.message.includes("ResizeObserver"))
+				(window as unknown as { noteLoop(m: string): void }).noteLoop(
+					e.message,
+				);
+		});
+	});
 	const { id } = seedLongThread();
 	const asked = Promise.withResolvers<void>();
 	const land = Promise.withResolvers<void>();
@@ -311,6 +323,7 @@ test("With reduced motion, an earlier page landing never moves the row being rea
 			.poll(() => watch.evaluate((seen) => seen.frames), { timeout: 30_000 })
 			.toBeGreaterThan(30);
 		expect(await watch.evaluate((seen) => seen.worst)).toBeLessThan(2);
+		expect(loops).toEqual([]);
 	} finally {
 		land.resolve();
 	}

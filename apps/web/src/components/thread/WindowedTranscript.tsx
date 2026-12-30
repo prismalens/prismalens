@@ -437,7 +437,8 @@ export function WindowedTranscript({
 	// Follow the tail only while the reader is at it. Native scrolling, not
 	// scrollToIndex: virtua keeps chasing an index until rows are measured, which on a
 	// slow link drags back a reader who has already scrolled away (#1101 cat 12).
-	const content = useRef<HTMLDivElement>(null);
+	// Virtua reports its rows' sizes: observing the list too would loop the two observers.
+	const onRowsSized = useRef(() => {});
 	const landedNonce = useRef<number | undefined>(undefined);
 	const landing = useRef<
 		({ key: string; until: number } & Partial<ReadingPlace>) | null
@@ -595,12 +596,13 @@ export function WindowedTranscript({
 		// The range follows a frame later, once the list has its sizes: a thread short enough
 		// not to scroll reports it nowhere else, and would never count as read.
 		let frame = 0;
-		const ro = new ResizeObserver(() => {
+		const settle = () => {
 			pin();
 			cancelAnimationFrame(frame);
 			frame = requestAnimationFrame(reportRange);
-		});
-		if (content.current) ro.observe(content.current);
+		};
+		onRowsSized.current = settle;
+		const ro = new ResizeObserver(settle);
 		if (scroller.current) ro.observe(scroller.current);
 		return () => {
 			cancelAnimationFrame(frame);
@@ -754,7 +756,6 @@ export function WindowedTranscript({
 				}
 			>
 				<div
-					ref={content}
 					data-testid="transcript"
 					data-level={level}
 					data-copy-markdown
@@ -767,6 +768,7 @@ export function WindowedTranscript({
 						item={Item}
 						keepMounted={keepMounted}
 						shift={shift}
+						onResize={() => onRowsSized.current()}
 						onScroll={onScroll}
 						onScrollEnd={() => {
 							reportRange();
