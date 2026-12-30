@@ -5,7 +5,9 @@
 import { expect } from "@playwright/test";
 import type { CanonicalEvent } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
+import { promptsSince } from "../steps/agent-prompts";
 import { test } from "../steps/fixtures";
+import { visit } from "../steps/product";
 import {
 	deliverLive,
 	eventFactory,
@@ -120,4 +122,64 @@ test.describe("#752 — a follow-up on a finished chat", () => {
 
 		await expect(original).toBeVisible();
 	});
+});
+
+test("a message sent again after its answer was lost reaches the agent once and shows once", async ({
+	page,
+	agents,
+	unique,
+}) => {
+	agents.install(["claude-agent-acp", "claude"], "claude");
+	const start = await page.request.post("/api/threads", {
+		data: {
+			subject: { kind: "none" },
+			text: `Look at the pool ${unique("Start")}`,
+			harness: "claude-code",
+		},
+	});
+	expect(start.ok(), await start.text()).toBe(true);
+	const { threadId: id } = (await start.json()) as { threadId: string };
+	const status = async () => {
+		const res = await page.request.get(`/api${threadPath(id)}`);
+		return ((await res.json()) as { status: string }).status;
+	};
+	await expect.poll(status, { timeout: 30_000 }).toBe("completed");
+
+	const text = `Now the replica ${unique("Again")}`;
+	const answers: number[] = [];
+	await page.route(
+		(url) => url.pathname === `/api${threadPath(id)}/messages`,
+		async (route) => {
+			// A refetched request drops the header that says it came from this page.
+			const headers = {
+				...route.request().headers(),
+				"sec-fetch-site": "same-origin",
+			};
+			const res = await route.fetch({ headers });
+			answers.push(res.status());
+			if (answers.length === 1) await route.abort("connectionreset");
+			else await route.fulfill({ response: res });
+		},
+	);
+	await visit(page, `/threads/${id}`);
+	const input = page.getByTestId("composer-input");
+	await expect(input).toBeVisible();
+	await input.fill(text);
+	const since = Date.now();
+	await input.press("Enter");
+	await expect(
+		page.getByRole("alert").getByText("Unable to connect to API server"),
+	).toBeVisible();
+	await expect(input).toContainText(text);
+	await expect.poll(() => promptsSince(since).length).toBe(1);
+
+	await input.press("Enter");
+	await expect(input).toBeEmpty();
+	await expect.poll(status, { timeout: 30_000 }).toBe("completed");
+
+	expect(answers).toEqual([202, 202]);
+	await expect(
+		page.getByTestId("transcript-operator").filter({ hasText: text }),
+	).toHaveCount(1);
+	expect(promptsSince(since).filter((p) => p.includes(text))).toHaveLength(1);
 });

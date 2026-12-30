@@ -25,6 +25,7 @@ import {
 import { useThreadStream } from "@/lib/api/hooks/use-thread-stream";
 import { orpc } from "@/lib/api/orpc-client";
 import type { MessageFields } from "@/lib/composer-send";
+import { randomId } from "@/lib/random-id";
 import { deriveAsks } from "@/lib/run-asks";
 import {
 	type AttachmentView,
@@ -48,6 +49,12 @@ export function isConflict(error: unknown): boolean {
 /** Whether an error carries a sentence for the person, not only a status name. */
 const hasReason = (error: unknown): boolean =>
 	error instanceof Error && /\s/.test(error.message.trim());
+
+/** The API answered that it refused; any other failure may have come after it took the message. */
+const isRefusal = (error: unknown): boolean => {
+	const status = (error as { status?: unknown } | null)?.status;
+	return typeof status === "number" && status >= 400 && status < 500;
+};
 
 /**
  * The stored events, then the live ones, once each by `(branchId, seq)`: a
@@ -285,6 +292,10 @@ export function useThreadRun(
 	);
 
 	const { mutateAsync: messageSend } = message;
+	/** The last send whose answer was lost: what it said, and the id it went under. */
+	const unanswered = useRef<{ content: string; messageId: string } | null>(
+		null,
+	);
 	/**
 	 * Settles once the API answered: true when it took the message, false on a 409 without a reason (the text
 	 * waits as undeliverable); any other failure rejects so the box keeps what was typed and says why.
@@ -317,12 +328,27 @@ export function useThreadRun(
 			const from = lastSeqNow.current;
 			setUndeliverable(null);
 			setPending((p) => ({ runId: p.runId, items: [...p.items, local] }));
+			const { draftRev: _rev, ...said } = opts?.fields ?? {};
+			const content = JSON.stringify([
+				id,
+				text,
+				opts?.branchId,
+				said,
+				opts?.to,
+				attachments.map((a) => [a.name, a.size]),
+			]);
+			// The same words sent again after a lost answer keep their id, so the API takes them once.
+			const lost =
+				unanswered.current?.content === content ? unanswered.current : null;
+			unanswered.current = null;
+			const sentAs = lost?.messageId ?? randomId();
 			let result: Awaited<ReturnType<typeof messageSend>>;
 			try {
 				result = await messageSend({
 					id,
 					text,
 					mode,
+					messageId: sentAs,
 					branchId: opts?.branchId,
 					...opts?.to,
 					...opts?.fields,
@@ -331,6 +357,8 @@ export function useThreadRun(
 						: {}),
 				});
 			} catch (error) {
+				if (!isRefusal(error))
+					unanswered.current = { content, messageId: sentAs };
 				if (isConflict(error) && !hasReason(error)) {
 					setPending((p) => ({
 						runId: p.runId,
@@ -355,6 +383,11 @@ export function useThreadRun(
 						m.id === local.id ? { ...m, messageId } : m,
 					),
 				}));
+			// The lost send may have reopened the run.
+			if (lost) {
+				refresh();
+				catchUp().catch(() => {});
+			}
 			// A follow-up reopened the run: refetch so it reads live and the stream connects.
 			if (result.state !== "resumed") return true;
 			// A stop on the finished run must not read as a stop on its follow-up.
@@ -364,7 +397,7 @@ export function useThreadRun(
 			catchUp().catch(() => {});
 			return true;
 		},
-		[messageSend, id, queryClient, catchUp],
+		[messageSend, id, queryClient, catchUp, refresh],
 	);
 
 	const pendingItems = pending.runId === id ? pending.items : [];
