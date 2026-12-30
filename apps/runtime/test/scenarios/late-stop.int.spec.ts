@@ -191,6 +191,7 @@ describe("The message a Stop names", () => {
 
 		expect(await row(id)).toMatchObject({ status: "running", stopRequestedAt: null });
 		const own = await shown(id);
+		expect(own).toEqual(expect.any(String));
 		expect(own).not.toBe(before);
 		expect((await press(id, own)).status).toBe(200);
 		await ends(id, "cancelled");
