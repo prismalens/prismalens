@@ -57,6 +57,7 @@ import { Confirm } from "@/components/shared/Confirm";
 import { Hint } from "@/components/shared/Hint";
 import { InlineCode } from "@/components/shared/InlineCode";
 import { Mono } from "@/components/shared/Mono";
+import { MutationError } from "@/components/shared/MutationError";
 import { Pool, Row } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { Loading } from "@/components/shared/State";
@@ -899,13 +900,11 @@ function PathField({
 			testId={testId}
 			below={
 				error && (
-					<p
-						className="text-meta text-danger wrap-anywhere"
-						role="alert"
-						data-testid={`${testId}-error`}
-					>
-						{error}
-					</p>
+					<MutationError
+						error={error}
+						className="wrap-anywhere"
+						testId={`${testId}-error`}
+					/>
 				)
 			}
 		>
