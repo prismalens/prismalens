@@ -9,6 +9,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	symlinkSync,
@@ -645,12 +646,15 @@ test("every file the qualification scripts load qualifies an agent", () => {
 		"scripts/admission-fake.mjs",
 		"apps/runtime/scripts/engine/acp-admission.ts",
 		"apps/runtime/scripts/engine/acp-matrix.ts",
-		// Data the scripted model reads by a joined path, which the walk below cannot follow.
-		"scripts/fakes/scenarios/agents.json",
+		// Data the scripted model reads by joined paths, which the walk below cannot follow.
+		...readdirSync(join(ROOT, "scripts/fakes/scenarios"), { recursive: true })
+			.filter((f) => f.endsWith(".json"))
+			.map((f) => `scripts/fakes/scenarios/${f.replaceAll("\\", "/")}`),
 	];
 	for (let file = queue.pop(); file; file = queue.pop()) {
 		if (seen.has(file)) continue;
 		seen.add(file);
+		if (file.endsWith(".json")) continue;
 		const text = readFileSync(join(ROOT, file), "utf8").replace(
 			/^(import|export) type [^;]*;/gm,
 			"",
