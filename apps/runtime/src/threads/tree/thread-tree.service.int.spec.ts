@@ -2238,6 +2238,96 @@ describe("a thread that works for a connected app", () => {
 		expect((await prisma.threadMessage.findFirstOrThrow({ where: { requestId: "a4" } })).state).toBe("held");
 	});
 
+	describe("a message that waited", () => {
+		const above = { ...REST, accessLevel: "full-access" };
+		const outcome = async (requestId: string) =>
+			(await prisma.threadMessage.findFirstOrThrow({ where: { requestId } })).state;
+		/** A thread below `app`'s, sends while `to` is at its level; then `to` is raised to Full access. */
+		async function waiting(from: { id: string }, requestId: string) {
+			const to = await thread({ accessLevel: "supervised" });
+			expect(value(await tree.send(from.id, say(to.id, requestId))).status).toBe("queued");
+			await prisma.thread.update({ where: { id: to.id }, data: above });
+			build();
+			return to;
+		}
+		async function belowMiddle(level: string) {
+			const app = await toolClient(level);
+			const top = await thread({ accessLevel: "supervised" });
+			const middle = await messagedBy([app], { parentId: top.id, rootId: top.id });
+			const from = await thread({ accessLevel: "supervised", parentId: middle.id, rootId: top.id });
+			return { app, middle, from };
+		}
+
+		it("keeps every app behind it, from its sender up to its root", async () => {
+			const top = await startedByApp();
+			const [second, third] = [await toolClient(), await toolClient()];
+			const middle = await messagedBy([second], { parentId: top.id, rootId: top.id });
+			const from = await messagedBy([third], { parentId: middle.id, rootId: top.id });
+			await waiting(from, "b1");
+			const { behindApps } = await prisma.threadMessage.findFirstOrThrow({ where: { requestId: "b1" } });
+			expect(JSON.parse(behindApps as string).sort()).toEqual([top.toolClientId, second.id, third.id].sort());
+		});
+
+		it.each([
+			{ gone: "the middle thread its app messaged", ids: (m: string, _f: string) => [m] },
+			{ gone: "its sender", ids: (_m: string, f: string) => [f] },
+			{ gone: "both", ids: (m: string, f: string) => [f, m] },
+		])("is held above the app's limit with $gone deleted and the app's requests pruned", async ({ ids }) => {
+			const { middle, from } = await belowMiddle("supervised");
+			await waiting(from, "b2");
+			await prisma.thread.deleteMany({ where: { id: { in: ids(middle.id, from.id) } } });
+			await prisma.toolClientRequest.deleteMany();
+			await tree.drain();
+			expect(resumed).toEqual([]);
+			expect(await outcome("b2")).toBe("held");
+		});
+
+		it.each([
+			{ now: "full-access", state: "delivered" },
+			{ now: "auto", state: "held" },
+		])("goes by its app's limit as it is when it is delivered: $now, $state", async ({ now, state }) => {
+			const { app, from } = await belowMiddle(now === "auto" ? "full-access" : "supervised");
+			const to = await waiting(from, "b3");
+			await prisma.toolClient.update({ where: { id: app.id }, data: { level: now } });
+			await tree.drain();
+			expect(resumed.map((r) => r.id)).toEqual(state === "delivered" ? [to.id] : []);
+			expect(await outcome("b3")).toBe(state);
+		});
+
+		it("is refused when sent after the middle thread its app messaged was deleted", async () => {
+			const { middle, from } = await belowMiddle("supervised");
+			await prisma.thread.delete({ where: { id: middle.id } });
+			const to = await thread(above);
+			const r = await tree.send(from.id, say(to.id, "b4"));
+			expect(isFailure(r) && r.failure.error).toBe("above_level");
+		});
+
+		it.each([
+			{ about: "its sender deleted", gone: true, apps: true, state: "held" },
+			{ about: "its sender there and no app behind it", gone: false, apps: true, state: "delivered" },
+			{ about: "its sender deleted, where no app was ever connected", gone: true, apps: false, state: "delivered" },
+		])("stored before apps were kept with it, with $about, ends $state", async ({ gone, apps, state }) => {
+			await prisma.toolClient.deleteMany();
+			if (apps) await toolClient();
+			const from = await thread({ accessLevel: "supervised" });
+			await waiting(from, "b5");
+			await prisma.threadMessage.updateMany({ data: { behindApps: null } });
+			if (gone) await prisma.thread.delete({ where: { id: from.id } });
+			await tree.drain();
+			expect(await outcome("b5")).toBe(state);
+		});
+
+		it("still arrives from a deleted thread no app was behind, though an app is connected", async () => {
+			await startedByApp();
+			const from = await thread({ accessLevel: "supervised" });
+			const to = await waiting(from, "b6");
+			await prisma.thread.delete({ where: { id: from.id } });
+			await tree.drain();
+			expect(resumed.map((r) => [r.id, r.text])).toEqual([[to.id, "Push to main"]]);
+			expect(await outcome("b6")).toBe("delivered");
+		});
+	});
+
 	it("tells the person a waiting message was held for the receiver's higher level", async () => {
 		const from = await twoStartsBelow();
 		const to = await thread({ accessLevel: "supervised" });

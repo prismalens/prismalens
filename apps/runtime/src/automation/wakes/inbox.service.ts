@@ -26,6 +26,7 @@ import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { batchOf } from "../../threads/dispatch/message-origin.js";
 import type { StreamRelayService } from "../../threads/runs/stream-relay.service.js";
 import type { ThreadRunsService } from "../../threads/runs/thread-runs.service.js";
+import type { AppWords } from "../../threads/tree/app-reach.js";
 import { NOTICE } from "../../threads/tree/stop-notices.js";
 import { TREE_BRANCH, treeMessageText } from "../../threads/tree/tree-text.js";
 import { registryFacts } from "./session.js";
@@ -187,7 +188,7 @@ export class InboxService {
 	/** Tree messages queued for `threadId`, oldest first, as its agent reads them; one `refused` stays queued. */
 	async queuedTree(
 		threadId: string,
-		refused: (m: { fromId: string; rootId: string }) => Promise<boolean>,
+		refused: (m: AppWords) => Promise<boolean>,
 	): Promise<Array<{ id: string } & OutgoingMessage>> {
 		const rows = await this.prisma.threadMessage.findMany({
 			where: { toId: threadId, state: "queued" },
