@@ -9,6 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
+import { personEnv } from "@prismalens/agent-host";
 import {
 	HARNESS_IDS,
 	HARNESS_REGISTRY,
@@ -213,7 +214,7 @@ export class AgentSetupService {
 	private async envOf(id: HarnessId): Promise<Record<string, string>> {
 		const runtime = await this.harness.configurationFor(id);
 		const host = Object.fromEntries(
-			Object.entries(process.env).filter(
+			Object.entries(personEnv()).filter(
 				(e): e is [string, string] => typeof e[1] === "string",
 			),
 		);
@@ -304,7 +305,7 @@ export class AgentSetupService {
 		}
 		const source = input.from;
 		let env: Record<string, string> = Object.fromEntries(
-			Object.entries(process.env).filter(
+			Object.entries(personEnv()).filter(
 				(e): e is [string, string] => typeof e[1] === "string",
 			),
 		);

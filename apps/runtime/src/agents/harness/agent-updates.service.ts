@@ -8,6 +8,7 @@
  */
 import { execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
+import { personEnv } from "@prismalens/agent-host";
 import {
 	findOnPath,
 	pathOf,
@@ -95,7 +96,10 @@ export class AgentUpdatesService {
 					: args,
 				{
 					timeout: EXEC_TIMEOUT_MS,
-					env: { ...this.env, NoDefaultCurrentDirectoryInExePath: "1" },
+					env: {
+						...personEnv(this.env),
+						NoDefaultCurrentDirectoryInExePath: "1",
+					},
 					windowsHide: true,
 					windowsVerbatimArguments: batch,
 				},

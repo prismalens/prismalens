@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { personEnv } from "@prismalens/agent-host/own-env";
 import { withoutLogFields } from "prismalens/host/config";
 import type { WorkspaceLockState } from "prismalens/host/config";
 import { createServer } from "node:net";
@@ -314,6 +315,11 @@ describe("supervisor", () => {
 			expect(spawn.env.ELECTRON_RUN_AS_NODE).toBe("1");
 			expect(spawn.env.PRISMALENS_RUN_MODE).toBe("electron");
 			expect(spawn.env.CUSTOM_ENV).toBe("hello");
+			// The person's own children get neither of ours that the backend set.
+			expect(personEnv(spawn.env)).toEqual({
+				CUSTOM_ENV: "hello",
+				PRISMALENS_RUN_MODE: "electron",
+			});
 		});
 
 		it("replaces PATH with loginShellPath when given and leaves input PATH otherwise", () => {

@@ -370,9 +370,9 @@ describe("SettingsController log mark (#1372)", () => {
 		let flushed = () => {};
 		const flush = vi.spyOn(Logger, "flush").mockImplementation(
 			() =>
-				new Promise<void>((resolve) => {
+				new Promise<boolean>((resolve) => {
 					order.push("flush");
-					flushed = resolve;
+					flushed = () => resolve(true);
 				}),
 		);
 		try {
@@ -387,6 +387,19 @@ describe("SettingsController log mark (#1372)", () => {
 			expect([answered, order]).toEqual([false, ["mark Log mark teardown-1", "flush"]]);
 			flushed();
 			await expect(answer).resolves.toEqual({ written: true });
+		} finally {
+			mark.mockRestore();
+			flush.mockRestore();
+		}
+	});
+
+	it("answers with an error when the log file can't hold the mark", async () => {
+		const mark = vi.spyOn(Logger, "mark").mockImplementation(() => {});
+		const flush = vi.spyOn(Logger, "flush").mockResolvedValue(false);
+		try {
+			await expect(
+				logMark()({ input: { mark: "teardown-1" }, context: host }),
+			).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE", message: "The log file can't be written." });
 		} finally {
 			mark.mockRestore();
 			flush.mockRestore();

@@ -63,6 +63,17 @@ describe("probeCodexSandbox", () => {
 		expect(opts?.env.CODEX_HOME).toBe("/x/codex");
 	});
 
+	it("gives the command what it needs to start, over the run's env", async () => {
+		const seen: Parameters<ProbeRunner>[] = [];
+		await probeCodexSandbox({
+			locateCodex: () => ({ ...codex(), env: { ELECTRON_RUN_AS_NODE: "1" } }),
+			run: fakeRun(true, seen),
+			env: { CODEX_HOME: "/x/codex", ELECTRON_RUN_AS_NODE: "0" },
+			platform: "linux",
+		});
+		expect(seen[0]?.[2].env).toEqual({ CODEX_HOME: "/x/codex", ELECTRON_RUN_AS_NODE: "1" });
+	});
+
 	it("says none when the write lands, unknown without a codex or on Windows", async () => {
 		expect((await probeCodexSandbox({ locateCodex: codex, run: fakeRun(false), platform: "linux" })).state).toBe("none");
 		expect(await probeCodexSandbox({ locateCodex: () => null, platform: "linux" })).toEqual({
