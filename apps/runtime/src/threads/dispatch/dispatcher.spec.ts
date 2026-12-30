@@ -113,7 +113,7 @@ function controllableRunner() {
 	const killed: string[] = [];
 	const sinks = new Map<string, RunSink>();
 	const messages: string[] = [];
-	const asks: Array<{ askId: string; approve: boolean }> = [];
+	const asks: Array<{ to: string; askId: string; approve: boolean }> = [];
 
 
 	const runner: JobRunner = (j, sink) => {
@@ -128,13 +128,13 @@ function controllableRunner() {
 			done,
 			cancel: () => cancelled.push(j.id),
 			message: (said, mode) => {
-				messages.push(`${mode}:${said.text}`);
+				messages.push(`${j.id} ${mode}:${said.text}`);
 				return mode === "now" ? "sent" : "queued";
 			},
 			answer: (askId, answer) => {
 				const approve =
 					answer.kind === "permission" && answer.decision === "approve";
-				asks.push({ askId, approve });
+				asks.push({ to: j.id, askId, approve });
 				return { outcome: approve ? "approved" : "denied" };
 			},
 			kill: () => {
@@ -332,8 +332,8 @@ describe("Dispatcher", () => {
 			expect(dispatcher.run("inv-2")?.answer?.("ask-1", { kind: "permission", decision: "approve" })).toEqual({ outcome: "approved" });
 			dispatcher.run("inv-2")?.cancel();
 
-			expect(messages).toEqual(["now:check the TTL"]);
-			expect(asks).toEqual([{ askId: "ask-1", approve: true }]);
+			expect(messages).toEqual(["job-1 now:check the TTL"]);
+			expect(asks).toEqual([{ to: "job-2", askId: "ask-1", approve: true }]);
 			expect(cancelled).toEqual(["job-2"]);
 			await dispatcher.stop();
 		});
@@ -364,7 +364,7 @@ describe("Dispatcher", () => {
 			await dispatcher.stop();
 		});
 
-		it("still has the run of a thread while a stop waits for it, so a cancel then writes no end of its own", async () => {
+		it("still has the run of a thread while a stop waits for it", async () => {
 			const { runner } = controllableRunner();
 			store.pending = [job(1)];
 			let end = () => {};

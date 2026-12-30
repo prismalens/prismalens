@@ -12,10 +12,10 @@ import type { ThreadRunsService } from "./thread-runs.service.js";
 const logger = new Logger("StopThread");
 
 /** Long enough for a run that just took its job to start listening for a cancel. */
-export const CANCEL_PUBLISH_RETRY_MS = 250;
+export const CANCEL_RETRY_MS = 250;
 
 /**
- * `asked`: its run heard the cancel and ends on its own. Otherwise nobody held the run and the
+ * `asked`: its run was told and ends on its own. Otherwise nobody held the run and the
  * standing is written here; `row` is that write, null when a follow-up was put back or it was refused.
  * `by` is the app or thread that stops it, null for the user.
  */
@@ -57,7 +57,7 @@ export async function stopThread(
 	await threadRuns.markStopRequested(id, ...(by ? ([by] as const) : []));
 	let told = dispatch.requestCancel(id);
 	for (let attempt = 0; !told && attempt < 2; attempt++) {
-		await clock.sleep(CANCEL_PUBLISH_RETRY_MS);
+		await clock.sleep(CANCEL_RETRY_MS);
 		told = dispatch.requestCancel(id);
 	}
 	if (told) return { asked: true };

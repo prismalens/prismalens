@@ -100,7 +100,7 @@ import {
 } from "./follow-up-route.js";
 import { threadSubject } from "./run-scope.js";
 import { readRunDiff, readRunTree } from "./run-views.js";
-import { CANCEL_PUBLISH_RETRY_MS, stopThread } from "./stop-thread.js";
+import { CANCEL_RETRY_MS, stopThread } from "./stop-thread.js";
 import {
 	followUpBlockedReason,
 	type ThreadRunsService,
@@ -1042,7 +1042,7 @@ export class ThreadRunsController {
 							});
 					let state = await send();
 					for (let attempt = 0; state === null && attempt < 2; attempt++) {
-						await clock.sleep(CANCEL_PUBLISH_RETRY_MS);
+						await clock.sleep(CANCEL_RETRY_MS);
 						state = await send();
 					}
 					if (state === null) {

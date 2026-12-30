@@ -76,7 +76,7 @@ describe("ThreadLifecycleService seams (#1024 surface F)", () => {
 		expect(findMany.mock.calls[1]?.[0]).toMatchObject({ where: { id: { in: ["held"] } } });
 	});
 
-	it("Given a pending run whose cancel confirmed nothing and a zero-receiver run likewise, Then stopRunning waits on both and refuses while they stay live", async () => {
+	it("Given a pending run whose cancel confirmed nothing and a run nobody holds likewise, Then stopRunning waits on both and refuses while they stay live", async () => {
 		const live = [
 			{ id: "queued", status: "pending" },
 			{ id: "orphan", status: "running" },
