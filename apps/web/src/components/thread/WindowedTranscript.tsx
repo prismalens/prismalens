@@ -697,7 +697,7 @@ export function WindowedTranscript({
 				up &&
 				// Rows shrinking in the same frame can put the reader's scroll back on the end.
 				(el.scrollHeight - el.scrollTop - el.clientHeight > LEAVE_PX ||
-					(upward.current && resized))
+					(surelyUp.current && resized))
 			)
 				setFollowing(false);
 			else if (

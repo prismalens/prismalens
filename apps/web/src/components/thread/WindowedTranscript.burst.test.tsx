@@ -195,6 +195,12 @@ it.each([
 		calls: [],
 	},
 	{
+		input: "a finger, which may be going down,",
+		event: () => new Event("touchmove"),
+		top: 1300,
+		calls: [],
+	},
+	{
 		input: "a click",
 		event: () => new Event("pointerdown"),
 		top: 1300,
@@ -285,7 +291,7 @@ it.each([
 				const pressedAt = 1_000_000;
 				now.mockReturnValue(pressedAt);
 				act(() => {
-					el.dispatchEvent(new Event("pointerdown"));
+					el.dispatchEvent(pressBar());
 					if (up) window.dispatchEvent(new Event("pointerup"));
 				});
 				now.mockReturnValue(pressedAt + 2000);
