@@ -659,6 +659,62 @@ const THREAD_DELIVERY = /^\[Message from (.+?) \((\/[^)\s]+)\)\] ([\s\S]*)$/;
 const TREE_DELIVERY = /^\[FROM (.+?) #(\d+)\] ([a-z_]+): ([\s\S]*)$/;
 
 /**
+ * One message, one place: its arrival row until the agent has it, and its card or bubble from
+ * then on. A busy thread's record holds both while the message waits.
+ */
+function onceEach(
+	items: TranscriptItem[],
+	events: ReadonlyArray<CanonicalEvent>,
+): TranscriptItem[] {
+	const read = new Set<string>();
+	const readText = new Set<string>();
+	const cards = new Set<string>();
+	for (const e of events) {
+		if (e.kind === "thread_message" && e.messageId) cards.add(e.messageId);
+		if (e.kind !== "operator_message") continue;
+		if (e.messageId) read.add(e.messageId);
+		else {
+			// A reopen's message carries no id; its text names it.
+			const text = threadDelivery(e)?.text;
+			if (text) readText.add(text);
+		}
+	}
+	const arrived = new Map(
+		items.flatMap((i) =>
+			i.kind === "inbound" ? [[i.row.messageId, i.row.state] as const] : [],
+		),
+	);
+	const textOf = (i: TranscriptItem) =>
+		i.kind === "node" && i.event.kind === "thread_message" ? i.event.text : "";
+	const done = new Set(
+		items.flatMap((i) => {
+			const id = messageIdOf(i);
+			if (!id) return [];
+			return read.has(id) ||
+				readText.has(textOf(i)) ||
+				(arrived.get(id) === "delivered" && cards.has(id))
+				? [id]
+				: [];
+		}),
+	);
+	return items.filter((i) => {
+		const id = messageIdOf(i);
+		if (!id || !arrived.has(id)) return true;
+		return i.kind === "inbound" ? !done.has(id) : done.has(id);
+	});
+}
+
+/** The message a row draws; a row for the agent's own message to another thread draws none. */
+function messageIdOf(i: TranscriptItem): string | undefined {
+	if (i.kind === "inbound") return i.row.messageId;
+	// A line still queued; one the agent read is found by its event instead.
+	if (i.kind === "operator") return /^queued-(.+)$/.exec(i.key)?.[1];
+	if (i.kind === "node" && i.event.kind === "thread_message")
+		return i.event.direction === "received" ? i.event.messageId : undefined;
+	return undefined;
+}
+
+/**
  * A message another thread sent, by its recorded origin; null for any other message. One from
  * before messages recorded an origin is read from the text it was delivered as (#1101).
  */
@@ -1116,8 +1172,6 @@ export function deriveTranscript(
 			if (call) refused.add(call);
 		}
 	}
-	/** Incoming messages an operator message delivered: that message's card draws them. */
-	const byOperator = new Set<string>();
 	const subagents = new Map(
 		deriveSubagents(events, { ended: run ? !run.live : false }).map((s) => [
 			s.sessionId,
@@ -1357,7 +1411,7 @@ export function deriveTranscript(
 					(event.messageId && carried.has(event.messageId)) ||
 					(fromThread && carriedText.has(fromThread.text))
 				) {
-					turnOwner =
+					const card =
 						items.findLast(
 							(i): i is Extract<TranscriptItem, { kind: "node" }> =>
 								i.kind === "node" &&
@@ -1367,6 +1421,13 @@ export function deriveTranscript(
 									? i.event.messageId === event.messageId
 									: i.event.text === fromThread?.text),
 						) ?? null;
+					// Drawn where the agent read it, as any other message.
+					if (card && card !== items.at(-1)) {
+						closeGroup();
+						cutItem(items.indexOf(card));
+						items.push(card);
+					}
+					turnOwner = card;
 					if (!turnOwner)
 						awaiting = { messageId: event.messageId, text: fromThread?.text };
 					break;
@@ -1487,7 +1548,6 @@ export function deriveTranscript(
 					? inboundAt.get(event.messageId)
 					: undefined;
 				const host = inboundIdx === undefined ? undefined : items[inboundIdx];
-				if (host?.kind === "inbound") byOperator.add(host.row.messageId);
 				const item: Extract<TranscriptItem, { kind: "operator" }> = {
 					kind: "operator",
 					key,
@@ -1893,20 +1953,9 @@ export function deriveTranscript(
 		if (next) it.input = next.key;
 	}
 
-	// A delivered message's card says it all; its inbound row stays only while it waits (#1101 cat 10).
-	for (let i = items.length - 1; i >= 0; i--) {
-		const it = items[i];
-		if (
-			it?.kind === "inbound" &&
-			(byOperator.has(it.row.messageId) ||
-				(it.row.state === "delivered" && carried.has(it.row.messageId)))
-		)
-			cutItem(i);
-	}
-
 	if (!atTail) {
 		if (run && !run.live) endOpenCalls();
-		return items;
+		return onceEach(items, events);
 	}
 	for (const q of Array.from(queued.values())) {
 		const fromThread = threadDelivery(q);
@@ -1914,7 +1963,7 @@ export function deriveTranscript(
 			items.push({
 				kind: "node",
 				key: `queued-${q.messageId}`,
-				event: fromThread,
+				event: { ...fromThread, messageId: q.messageId },
 			});
 			continue;
 		}
@@ -1931,6 +1980,9 @@ export function deriveTranscript(
 			...(limited && { waitingOn: "limit" as const }),
 		});
 	}
+	const kept = new Set(onceEach(items, events));
+	for (let i = items.length - 1; i >= 0; i--)
+		if (!kept.has(items[i] as TranscriptItem)) cutItem(i);
 	for (const p of unmatchedPending(events, pending)) {
 		items.push({
 			kind: "operator",
