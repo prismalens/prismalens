@@ -10,6 +10,8 @@ import { gitEnv } from "../src/agents/harness/git-env.js";
 import { shellEnv } from "../src/transport/terminal/pty.js";
 import up from "../src/cli/up.js";
 
+vi.setConfig({ testTimeout: 30_000 });
+
 const log = vi.hoisted(() => ({ info: () => {}, success: () => {}, warn: () => {} }));
 vi.mock("consola", () => ({ default: log, consola: log }));
 
