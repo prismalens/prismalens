@@ -31,7 +31,6 @@ On every page, list, card, box, panel and dialog, at every width.
 
 Plugin headers cite these numbers.
 
-9. Empty-state text is five words or fewer: `scripts/ui-gates.sh`.
 10. No em dashes, sparkles, trailing arrows or uppercase mini-headings: `scripts/ui-gates.sh`.
 12. One status per row, from `thread-status.ts` in `@prismalens/wire`: `shell/ThreadListView.test.tsx`.
 13. Tokens only, from `styles/tokens.css`: Biome plugin `token-colours.grit` and `nursery/noTailwindRawColors`.
