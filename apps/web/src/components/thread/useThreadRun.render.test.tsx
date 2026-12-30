@@ -84,6 +84,7 @@ function Probe() {
 	return null;
 }
 
+type Opts = Parameters<ReturnType<typeof useThreadRun>["sendMessage"]>[2];
 let captured: ReturnType<typeof useThreadRun> | undefined;
 function Capture() {
 	captured = useThreadRun("inv");
@@ -202,6 +203,16 @@ describe("useThreadRun: an ended thread's own rows (#1193)", () => {
 });
 
 describe("useThreadRun: sending a message", () => {
+	const step = (n: number) => ({
+		kind: "agent_step",
+		runId: "inv",
+		branchId: "main",
+		path: [],
+		seq: n,
+		ts: "2026-11-26T05:00:00.000Z",
+		text: `step ${n}`,
+		toolCalls: [],
+	});
 	it("hands back the API's own sentence when a 409 carries one, keeps no second copy of the words, and the next send goes through", async () => {
 		const root = createRoot(document.createElement("div"));
 		h.status = "running";
@@ -236,16 +247,6 @@ describe("useThreadRun: sending a message", () => {
 	])(
 		"a finished run's follow-up whose events landed %s",
 		async (_, seq, pollMs) => {
-			const step = (n: number) => ({
-				kind: "agent_step",
-				runId: "inv",
-				branchId: "main",
-				path: [],
-				seq: n,
-				ts: "2026-11-26T05:00:00.000Z",
-				text: `step ${n}`,
-				toolCalls: [],
-			});
 			const root = createRoot(document.createElement("div"));
 			h.status = "completed";
 			h.history = [step(5)];
@@ -286,5 +287,93 @@ describe("useThreadRun: sending a message", () => {
 		h.send.mockRejectedValueOnce(new ORPCError("CONFLICT"));
 		expect(await sent()).toBe(false);
 		await act(async () => root.unmount());
+	});
+
+	/** The events the page held after each press. */
+	let seen: unknown[][] = [];
+	const sendsOf = async (
+		answers: (Error | { state: string })[],
+		presses: [text: string, opts?: Opts][],
+	) => {
+		const root = createRoot(document.createElement("div"));
+		h.status = "completed";
+		await act(async () => root.render(<Capture />));
+		h.send.mockReset();
+		// The catch-up reads the record: the lost send's row lands in the history.
+		h.history = [];
+		h.catchUp.mockReset();
+		h.catchUp.mockImplementation(async () => {
+			h.history = [step(5)];
+		});
+		seen = [];
+		for (const a of answers) {
+			if (a instanceof Error) h.send.mockRejectedValueOnce(a);
+			else h.send.mockResolvedValueOnce({ messageId: "m1", ...a });
+		}
+		for (const [text, opts] of presses) {
+			await act(async () => {
+				await captured?.sendMessage(text, "queue", opts).catch(() => {});
+			});
+			await act(async () => root.render(<Capture />));
+			seen.push(captured?.events ?? []);
+		}
+		await act(async () => root.unmount());
+		h.catchUp.mockReset();
+		h.catchUp.mockResolvedValue();
+		h.history = undefined;
+		h.status = "running";
+		return h.send.mock.calls.map((c) => c[0].messageId);
+	};
+	const file = (id: string) => ({
+		id,
+		name: "log.txt",
+		mimeType: "text/plain",
+		size: 9,
+	});
+
+	it.each([
+		["no connection", new TypeError("Failed to fetch")],
+		["a gateway error", new ORPCError("BAD_GATEWAY", { status: 502 })],
+	])(
+		"after a lost answer (%s) the same words and file go under the same id and the record is read, and later words under a new one",
+		async (_, lost) => {
+			const [first, again, later] = await sendsOf(
+				[lost, { state: "sent" }, { state: "queued" }],
+				[
+					["carry on", { attachments: [file("a1")], fields: { draftRev: 1 } }],
+					["carry on", { attachments: [file("a2")], fields: { draftRev: 2 } }],
+					["carry on", { attachments: [file("a3")] }],
+				],
+			);
+			expect(first).toMatch(/^[0-9a-f-]{36}$/);
+			expect(again).toBe(first);
+			expect(later).toMatch(/^[0-9a-f-]{36}$/);
+			expect(later).not.toBe(first);
+			expect(seen).toEqual([[], [step(5)], [step(5)]]);
+		},
+	);
+
+	it("the same words said anew after a lost answer go under a new id", async () => {
+		const ids = await sendsOf(
+			[new TypeError("Failed to fetch"), { state: "queued" }],
+			[["carry on"], ["carry on", { anew: true }]],
+		);
+		expect(new Set(ids).size).toBe(2);
+	});
+
+	it("other words after a lost answer, and the same words after a refusal, go under a new id", async () => {
+		const other = await sendsOf(
+			[new TypeError("Failed to fetch"), { state: "queued" }],
+			[["carry on"], ["and lint"]],
+		);
+		expect(new Set(other).size).toBe(2);
+		const refused = await sendsOf(
+			[
+				new ORPCError("CONFLICT", { status: 409, message: "It was removed." }),
+				{ state: "queued" },
+			],
+			[["carry on"], ["carry on"]],
+		);
+		expect(new Set(refused).size).toBe(2);
 	});
 });
