@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { act, useEffect } from "react";
+import { act, StrictMode, useEffect } from "react";
+import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithApp } from "@/test/render";
 import { createDock, type DockStore, GROUP_MIN, roomFor } from "./dock-store";
-import { PanelDock, type TabFace } from "./PanelDock";
+import { foldsTabs, PanelDock, type TabFace } from "./PanelDock";
 import {
 	type DockNode,
 	type DockTab,
@@ -43,11 +44,13 @@ function ui(
 	o: {
 		face?: (t: DockTab) => TabFace;
 		body?: (t: DockTab) => React.ReactNode;
+		focus?: { id: string };
 	} = {},
 ) {
 	return (
 		<PanelDock
 			dock={dock}
+			focus={o.focus}
 			face={o.face ?? face}
 			body={o.body ?? ((t) => <p>body of {nameOf(t)}</p>)}
 			plus={
@@ -137,6 +140,48 @@ const bodies = (app: App) =>
 	);
 const has = (app: App, testid: string) =>
 	app.container.querySelector(`[data-testid="${testid}"]`) !== null;
+
+describe("PanelDock: a narrow split", () => {
+	it.each([
+		["one tab", 256, 1, true, false],
+		["three that fit without the corner", 256, 3, false, false],
+		["three beside the corner", 256, 3, true, true],
+		["four", 256, 4, false, true],
+		["four in a roomy group", 420, 4, true, false],
+		["a group not measured yet", 0, 4, true, false],
+	])("folds its other tabs or not: %s", (_what, width, tabs, corner, folds) => {
+		expect(foldsTabs(width, tabs, corner)).toBe(folds);
+	});
+
+	it("lists the folded tabs behind their count, and shows the one pressed", async () => {
+		for (const prop of ["offsetWidth", "clientWidth"] as const)
+			vi.spyOn(HTMLElement.prototype, prop, "get").mockReturnValue(256);
+		const dock = makeDock();
+		const app = await draw(dock);
+		await stays(dock, "browser");
+		await file(dock, "a");
+		await file(dock, "b");
+		await file(dock, "c");
+		const count = app.container.querySelector<HTMLElement>(
+			'[data-testid="panel-tabs-folded"]',
+		);
+		expect(count?.textContent).toBe("4");
+		await step(() => count?.click());
+		const rows = [
+			...document.querySelectorAll<HTMLElement>(
+				'[data-testid="panel-tab-list-row"]',
+			),
+		];
+		expect(rows.map((r) => r.getAttribute("aria-current"))).toEqual([
+			null,
+			null,
+			null,
+			"true",
+		]);
+		await step(() => rows[1]?.click());
+		expect(activeName(dock)).toBe("N-a");
+	});
+});
 
 describe("PanelDock: empty", () => {
 	it("shows the empty page, plus and corner with no tabs, and draws the first tab's body", async () => {
@@ -247,7 +292,7 @@ describe("PanelDock: closing", () => {
 
 	it("closes the tab whose × is clicked, in a group without the focus", async () => {
 		const { dock, app, a, b, c } = await three();
-		await step(() => dock.split(c, "below"));
+		await step(() => dock.split(c));
 		expect(drawn(app, dock)).toEqual([["N-a", "N-b"], ["N-c"]]);
 		expect(dock.view().active).toBe(c);
 		const shownAbove = dock.view().shown.find((id) => id !== c);
@@ -308,8 +353,8 @@ describe("PanelDock: saved layout", () => {
 		const b = await file(first, "b");
 		const c = await file(first, "c");
 		const d = await file(first, "d");
-		await step(() => first.split(c, "below"));
-		await step(() => first.split(d, "below"));
+		await step(() => first.split(c));
+		await step(() => first.split(d));
 		await step(() => first.move(b, -1));
 		await step(() => first.show(b));
 
@@ -346,12 +391,12 @@ describe("PanelDock: saved layout", () => {
 		]);
 	});
 
-	it("stores two groups after a split below", async () => {
+	it("stores two groups side by side after a split", async () => {
 		const dock = makeDock();
 		const app = await draw(dock);
 		const a = await file(dock, "a");
 		const b = await file(dock, "b");
-		await step(() => dock.split(b, "below"));
+		await step(() => dock.split(b));
 		expect(drawn(app, dock)).toEqual([["N-a"], ["N-b"]]);
 
 		const leaves = (n: DockNode): string[][] =>
@@ -359,6 +404,12 @@ describe("PanelDock: saved layout", () => {
 		const saved = readLayout("thread-1").dock;
 		if (!saved) throw new Error("no places stored");
 		expect(leaves(saved.root)).toEqual([[a], [b]]);
+		// One level, running across: neither group is above the other.
+		expect(saved.across).toBe(true);
+		expect("split" in saved.root && saved.root.split.map(leaves)).toEqual([
+			[[a]],
+			[[b]],
+		]);
 	});
 
 	it("draws every valid tab of a stored layout with an unknown type, an empty place and a tab with no place", async () => {
@@ -625,6 +676,126 @@ describe("PanelDock: a narrow panel", () => {
 			expect(state()).toEqual(before);
 		},
 	);
+});
+
+/** Counts its effect's runs, so a test knows StrictMode replayed them. */
+let mounts = 0;
+function Probe() {
+	useEffect(() => {
+		mounts += 1;
+	}, []);
+	return null;
+}
+
+describe("PanelDock: under React.StrictMode", () => {
+	it("still splits into two groups when the split was asked for before the dock had a size", async () => {
+		const dock = makeDock();
+		await file(dock, "a");
+		const b = await file(dock, "b");
+		await step(() => dock.split(b));
+
+		mounts = 0;
+		// Outermost, as the app's entry has it: nested under providers it replays no effect here.
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const root = createRoot(container);
+		await step(() =>
+			root.render(
+				<StrictMode>
+					<Probe />
+					{ui(dock)}
+				</StrictMode>,
+			),
+		);
+		await step(() => dock.resize(1200, 800));
+
+		expect(mounts).toBe(2);
+		expect(drawn({ container } as App, dock)).toEqual([["N-a"], ["N-b"]]);
+		expect(dock.view().split).toBe(true);
+		expect(dock.view().shown).toEqual([b, dock.view().tabs[0]?.id]);
+
+		await act(async () => root.unmount());
+		container.remove();
+	});
+});
+
+describe("PanelDock: a drag", () => {
+	// happy-dom gives a drag no geometry, so the library's own drop-preview event is fired.
+	it.each([
+		["top", true],
+		["bottom", true],
+		["left", false],
+		["right", false],
+		["center", false],
+	])("over a group's %s is refused: %s", async (position, refused) => {
+		const dock = makeDock();
+		const attach = dock.attach;
+		let library: unknown;
+		dock.attach = (api) => {
+			library = api;
+			return attach(api);
+		};
+		await draw(dock);
+		await file(dock, "a");
+
+		const preventDefault = vi.fn();
+		const { component } = library as {
+			component: { _onWillShowOverlay: { fire: (e: unknown) => void } };
+		};
+		await step(() =>
+			component._onWillShowOverlay.fire({ position, preventDefault }),
+		);
+		expect(preventDefault.mock.calls.length).toBe(refused ? 1 : 0);
+	});
+});
+
+describe("PanelDock: focus for an opened tab", () => {
+	it("gives the body focus once it can take it, once per opened tab", async () => {
+		const dock = makeDock();
+		const app = await draw(dock);
+		const a = await file(dock, "a");
+		const b = await file(dock, "b");
+
+		// The library keeps a new body hidden for a while: its first focus() calls do nothing.
+		let refusals = 3;
+		const took: string[] = [];
+		const focus = HTMLElement.prototype.focus;
+		vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (
+			this: HTMLElement,
+			options?: FocusOptions,
+		) {
+			if (this.dataset.testid !== "panel-body")
+				return focus.call(this, options);
+			if (refusals > 0) {
+				refusals -= 1;
+				return;
+			}
+			took.push(this.textContent ?? "");
+			focus.call(this, options);
+		});
+		const open = async (id: string) => {
+			await app.rerender(ui(dock, { focus: { id } }));
+			await step(() => new Promise((r) => setTimeout(r, 0)));
+			await step(() => {});
+		};
+
+		await open(b);
+		expect(refusals).toBe(0);
+		expect(document.activeElement?.textContent).toBe("body of N-b");
+		expect(took).toEqual(["body of N-b"]);
+
+		// Hidden and shown again, it does not take focus a second time.
+		(document.activeElement as HTMLElement).blur();
+		await step(() => dock.show(a));
+		await step(() => dock.show(b));
+		expect(took).toEqual(["body of N-b"]);
+		expect(document.activeElement).toBe(document.body);
+
+		await step(() => dock.show(a));
+		await open(a);
+		expect(document.activeElement?.textContent).toBe("body of N-a");
+		expect(took).toEqual(["body of N-b", "body of N-a"]);
+	});
 });
 
 describe("roomFor", () => {

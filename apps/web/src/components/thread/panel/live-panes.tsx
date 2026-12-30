@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type ComponentProps, type ReactNode, useMemo } from "react";
+import { type ComponentProps, useMemo } from "react";
 import { Loading } from "@/components/shared/State";
 import { useLiveThread } from "@/components/thread/live-thread";
 import type { EvidenceFiles } from "@/components/thread/panel/FilesPane";
-import { readsOf } from "@/lib/evidence-files";
+import type { FileAt } from "@/lib/evidence-files";
 import { lazyPart } from "@/lib/lazy";
 import { touchedFiles } from "@/lib/run-panel";
 import { useFullFor } from "../use-transcript-jumps";
@@ -32,23 +32,15 @@ export function LiveSubagent(
 
 export function LiveFiles({
 	files,
-	children,
+	back,
 }: {
-	files: Omit<EvidenceFiles, "touched" | "reads">;
-	children: ReactNode;
+	files: Omit<EvidenceFiles, "touched">;
+	back: FileAt | null;
 }) {
 	const { steps } = useLiveThread().run;
-	const live = useMemo(() => {
-		const { workspace, viewing } = files;
-		return {
-			...files,
-			touched: touchedFiles(steps, workspace, []),
-			reads: viewing ? readsOf(viewing, steps, workspace) : [],
-		};
-	}, [files, steps]);
-	return (
-		<FilesPane files={live} onJump={() => {}}>
-			{children}
-		</FilesPane>
+	const live = useMemo(
+		() => ({ ...files, touched: touchedFiles(steps, files.workspace, []) }),
+		[files, steps],
 	);
+	return <FilesPane files={live} back={back} />;
 }

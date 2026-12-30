@@ -46,11 +46,14 @@ export interface DockStore {
 	/** Undoes the last close, or the one that closed `id`. */
 	undo: (id?: string) => void;
 	move: (id: string, by: -1 | 1) => void;
-	split: (id: string, to: "right" | "below") => void;
+	/** Moves a tab into a group of its own, to the right. */
+	split: (id: string) => void;
 	/** The ids in the same group, in the order of its row. */
 	row: (id: string) => readonly string[];
 	/** The dock's new size: one group at a time where two are too small, or the split back. */
 	resize: (width: number, height: number) => void;
+	/** A phone shows one group whatever its size; the split waits for a wider window. */
+	alone: (on: boolean) => void;
 }
 
 /** One thread's tabs: what each is, where it sits, and what was closed. It lives without a dock drawn. */
@@ -71,6 +74,9 @@ export function createDock(o: {
 	let active: string | null = saved.active ?? saved.tabs[0]?.id ?? null;
 	let api: DockviewApi | null = null;
 	let quiet = false;
+	let alone = false;
+	/** Splits asked for before the dock had a size to split. */
+	let waiting: (() => void)[] = [];
 	const listeners = new Set<() => void>();
 
 	const shownNow = (): string[] => {
@@ -153,7 +159,8 @@ export function createDock(o: {
 	const fit = () => {
 		if (!api || api.groups.length < 2) return;
 		const now = placesOf(api);
-		const room = !now || roomFor(now.root, now.across, api.width, api.height);
+		const room =
+			!alone && (!now || roomFor(now.root, now.across, api.width, api.height));
 		const panel = api.activePanel;
 		if (room && api.hasMaximizedGroup()) api.exitMaximizedGroup();
 		else if (!room && panel && !panel.api.isMaximized())
@@ -166,6 +173,24 @@ export function createDock(o: {
 			active = id;
 			state = markUsed(state, id);
 			api?.getPanel(id)?.api.setActive();
+			fit();
+		});
+	};
+
+	const split: DockStore["split"] = (id) => {
+		if (!api || api.width <= 0) {
+			waiting.push(() => split(id));
+			return;
+		}
+		const panel = api.getPanel(id);
+		if (!panel || row(id).length < 2) return;
+		once(() => {
+			state = keepTab(state, id);
+			panel.api.moveTo({
+				group: panel.api.group,
+				position: "right",
+			});
+			active = id;
 			fit();
 		});
 	};
@@ -195,6 +220,11 @@ export function createDock(o: {
 				fit();
 			});
 			const off = [
+				// Groups sit side by side; a drag cannot stack them.
+				next.onWillShowOverlay((e) => {
+					if (e.position === "top" || e.position === "bottom")
+						e.preventDefault();
+				}),
 				next.onDidActivePanelChange(() => {
 					if (quiet) return;
 					active = next.activePanel?.id ?? null;
@@ -277,20 +307,13 @@ export function createDock(o: {
 			if (!panel || at < 0 || at >= row(id).length) return;
 			once(() => panel.api.moveTo({ group: panel.api.group, index: at }));
 		},
-		split: (id, to) => {
-			const panel = api?.getPanel(id);
-			if (!panel || row(id).length < 2) return;
-			once(() => {
-				state = keepTab(state, id);
-				panel.api.moveTo({
-					group: panel.api.group,
-					position: to === "right" ? "right" : "bottom",
-				});
-				active = id;
-				fit();
-			});
-		},
+		split,
 		row,
+		alone: (on) => {
+			if (alone === on) return;
+			alone = on;
+			if (api) once(fit);
+		},
 		resize: (width, height) => {
 			if (!api || width <= 0 || height <= 0) return;
 			const one = api.hasMaximizedGroup();
@@ -301,6 +324,13 @@ export function createDock(o: {
 			fit();
 			quiet = false;
 			if (api.hasMaximizedGroup() !== one) changed();
+			const asked = waiting;
+			waiting = [];
+			if (!asked.length) return;
+			const was = active;
+			for (const run of asked) run();
+			// The split keeps the tab that was shown in front.
+			if (was) show(was);
 		},
 	};
 }

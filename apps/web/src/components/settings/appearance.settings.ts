@@ -48,6 +48,31 @@ export const appearancePanelWidth = define.setting({
 	sensitivity: "read",
 });
 
+/** Whether a glance from a list opens a tab the next one replaces. */
+export const appearanceTemporaryTabs = define.setting({
+	id: "appearance.temporaryTabs",
+	page: "appearance",
+	anchor: "appearance-temporary-tabs",
+	label: "Temporary tabs",
+	sentence:
+		"A file, pull request or sub-agent you open from a list is replaced by the next one until you keep it.",
+	also: "side panel preview glance italic keep open",
+	description:
+		"In the side panel, a file, pull request or sub-agent opened from a list takes a temporary tab that the next one replaces. Off, each opens a tab that stays. Follows you across devices.",
+	default: { value: "on" },
+	scope: "person",
+	store: {
+		kind: "settings",
+		key: "ui.person",
+		path: "values.pl.temporaryTabs",
+	},
+	sensitivity: "read",
+	options: [
+		{ value: "on", label: "On" },
+		{ value: "off", label: "Off" },
+	],
+});
+
 /** How much of a thread shows folded (#1101 category 12 item 6); the first option is the default. */
 export const appearanceTranscriptView = define.setting({
 	id: "appearance.transcriptView",

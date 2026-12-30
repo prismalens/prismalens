@@ -56,9 +56,16 @@ function Handler({ run }: { run: () => void }) {
 }
 
 describe("surfaceEntries of the panel's +", () => {
-	it("lists the same rows on a click and a right-click", () => {
-		expect(rowsOf("pane.open", "more", ALL)).toEqual(SIX);
-		expect(rowsOf("pane.open", "context", ALL)).toEqual(SIX);
+	it("lists the types on a click, and Reopen closed tab after them on a right-click", () => {
+		const closed = {
+			facts: { is: { ...ALL.facts.is, reopenTab: true } },
+		} as AppCtx;
+		expect(rowsOf("pane.open", "more", closed)).toEqual(SIX);
+		expect(rowsOf("pane.open", "context", closed)).toEqual([
+			...SIX,
+			"-",
+			"reopenTab",
+		]);
 	});
 
 	it("lists a row whose action cannot run only when it is told why", () => {
