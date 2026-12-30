@@ -18,39 +18,51 @@ import {
 } from "./health-report.mjs";
 
 const PACK_LOG = [
-	"Pack npm tarball\tGate\t2026-12-08T07:42:09.4957678Z   prismalens 5286078 bytes, 1540 files of our own (ceiling 5498843 bytes, 1544 files); upstream agent packages 2540151 bytes, 59 files, not budgeted",
-	"Pack npm tarball\tGate\t2026-12-08T07:42:09.5039411Z   prismalens-launcher 27007 bytes, 7 files of our own (ceiling 29695 bytes, 7 files); upstream 0 bytes",
+	"Pack npm tarball\tGate\t2026-12-08T07:42:09.4957678Z   prismalens: 5286078 bytes, reference 5498843 (-212.8 KB vs baseline)",
+	"Pack npm tarball\tGate\t2026-12-08T07:42:09.5039411Z   prismalens: 1600 files, reference 1549 (+51 files vs baseline)",
 	"unrelated line 12 bytes, 3 files",
 ].join("\n");
 
-test("artifactRows reads each measured artifact and its ceilings from a check-artifact log, bytes and files", () => {
+test("artifactRows reads each measured artifact and its reference from a check-artifact log, bytes and files", () => {
 	assert.deepEqual(artifactRows(PACK_LOG), [
-		{ budget: "prismalens bytes", measured: 5286078, ceiling: 5498843 },
-		{ budget: "prismalens files", measured: 1540, ceiling: 1544 },
-		{ budget: "prismalens-launcher bytes", measured: 27007, ceiling: 29695 },
-		{ budget: "prismalens-launcher files", measured: 7, ceiling: 7 },
+		{ name: "prismalens bytes", measured: 5286078, reference: 5498843 },
+		{ name: "prismalens files", measured: 1600, reference: 1549 },
 	]);
 });
 
-test("desktopRows reads each unpacked app's size and file count against its ceilings, keyed as artifact-budgets.json is", () => {
+test("desktopRows reads each unpacked app's size and file count against its reference, keyed as artifact-sizes.json is", () => {
 	assert.deepEqual(
 		desktopRows(
 			[
-				"2026-12-08T07:34:25.3146200Z mac-arm64: 297 files (budget 301), 466.6 MB (budget 487); longest entry 158 chars: x",
-				"2026-12-08T07:36:01.7567996Z win-unpacked: 95 files (budget 102), 574.6 MB (budget 579); longest entry 143 chars: x",
-				"2026-12-08T07:32:03.7724581Z linux-unpacked: 87 files (budget 93), 487.4 MB (budget 488); longest entry 129 chars: x",
-				"2026-12-08T07:32:03.7724581Z 487.4 MB unpacked, ceiling 488 MB, baseline 484 MB",
+				"2026-12-08T07:34:25.3146200Z mac-arm64: 297 files (reference 301), 466.6 MB (reference 487); longest entry 158 chars: x",
+				"2026-12-08T07:36:01.7567996Z win-unpacked: 95 files (reference 102), 574.6 MB (reference 579); longest entry 143 chars: x",
+				"2026-12-08T07:32:03.7724581Z linux-unpacked: 87 files (reference 87), 487.4 MB (reference 488.4647); longest entry 129 chars: x",
+				"2026-12-08T07:32:03.7724581Z 487.4 MB unpacked, reference 488.4647 MB",
 			].join("\n"),
 		),
 		[
-			{ budget: "desktop-macOS MB", measured: 466.6, ceiling: 487 },
-			{ budget: "desktop-macOS files", measured: 297, ceiling: 301 },
-			{ budget: "desktop-Windows MB", measured: 574.6, ceiling: 579 },
-			{ budget: "desktop-Windows files", measured: 95, ceiling: 102 },
-			{ budget: "desktop-Linux MB", measured: 487.4, ceiling: 488 },
-			{ budget: "desktop-Linux files", measured: 87, ceiling: 93 },
+			{ name: "desktop-macOS MB", measured: 466.6, reference: 487 },
+			{ name: "desktop-macOS files", measured: 297, reference: 301 },
+			{ name: "desktop-Windows MB", measured: 574.6, reference: 579 },
+			{ name: "desktop-Windows files", measured: 95, reference: 102 },
+			{ name: "desktop-Linux MB", measured: 487.4, reference: 488.4647 },
+			{ name: "desktop-Linux files", measured: 87, reference: 87 },
 		],
 	);
+});
+
+test("render shows each size's change against its reference and never puts growth under Needs action", () => {
+	const md = render({
+		window: "w",
+		budgets: [],
+		sizes: [{ name: "app bytes", measured: 300, reference: 100 }],
+		nightly: nightlyRows([]),
+		reruns: [],
+		skipped: [],
+		drift: [],
+	});
+	assert.ok(md.includes("### Needs action\nNothing."), md);
+	assert.ok(md.includes("| app bytes | 300 | 100 | 200.00% |"), md);
 });
 
 test("failedFirst keeps a rerun whose first attempt failed or timed out, and drops one whose first attempt passed or was cancelled", () => {

@@ -9,7 +9,7 @@ on:
       - "scripts/install/**"
       - "scripts/pack-cli.mjs"
       - "scripts/check-artifact.mjs"
-      - "scripts/artifact-budgets.json"
+      - "scripts/artifact-sizes.json"
       - "scripts/lib/**"
       - "packages/agent-adapters/scripts/**"
       # The archives ship every package's build and dependencies, so any of them can grow
@@ -75,14 +75,14 @@ jobs:
         with:
           ref: ${{ inputs.release-tag }}
 
-      # A tag build is judged by the dispatching commit's budgets, so a release can still be finished.
+      # A tag build is compared with the dispatching commit's reference sizes.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: .release-tools
           persist-credentials: false
           sparse-checkout: |
-            scripts/artifact-budgets.json
+            scripts/artifact-sizes.json
           sparse-checkout-cone-mode: false
 
       # A draft cut before the six-workspace move is rebuilt from its own tree, whose apps sit in packages/.
@@ -126,10 +126,10 @@ jobs:
       - name: Build standalone archive
         run: node scripts/build-standalone.mjs --out "$GITHUB_WORKSPACE/dist/standalone"
 
-      # Deepest path under the installer and Scoop prefixes (limit 220), size budget and
+      # Deepest path under the installer and Scoop prefixes (limit 220), size report and
       # licence texts (#906). It replaces #905's inline cap.
       - name: Gate the archive
-        run: node scripts/check-artifact.mjs dist/standalone/prismalens-* --budgets .release-tools/scripts/artifact-budgets.json
+        run: node scripts/check-artifact.mjs dist/standalone/prismalens-* --sizes .release-tools/scripts/artifact-sizes.json
 
       - name: install.ps1 parses under Windows PowerShell 5.1 -File
         if: runner.os == 'Windows'

@@ -290,7 +290,7 @@ const OUTSIDE = [
 	[/^scripts\/check-home-joins(\.test)?\.mjs$/, []],
 	// What the packed tarball, its proofs and the installers are made from.
 	[
-		/^scripts\/(check-artifact(\.test)?\.mjs|artifact-budgets\.json|packed-smoke\.sh)$/,
+		/^scripts\/(check-artifact(\.test)?\.mjs|artifact-sizes\.json|packed-smoke\.sh)$/,
 		["ship"],
 	],
 	[

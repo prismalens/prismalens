@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 // The weekly health report health.yml posts on the open `Repo health` issue: nightly failures by job,
-// every budget's headroom, runs that passed only on a rerun, tests skipped by name and positioning
+// every budget's headroom, artifact and app sizes, runs that passed only on a rerun, tests skipped by name and positioning
 // drift. Red, or under 1% headroom, lands under "Needs action". `--dry-run` prints instead of posting.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -18,49 +18,45 @@ const RERUN_WORKFLOWS = ["CI", "Nightly", "Standalone CLI build"];
 
 /** @typedef {{ budget: string, measured: number, ceiling: number }} BudgetRow */
 
-/** check-artifact.mjs prints one line per artifact: `<key> <n> bytes, <n> files of our own (ceiling <n> bytes, <n> files)`. */
-const ARTIFACT_LINE =
-	/\s(\S+) (\d+) bytes, (\d+) files of our own \(ceiling (\d+) bytes, (\d+) files\)/;
+/** @typedef {{ name: string, measured: number, reference: number }} SizeRow */
 
-/** @param {string} log @returns {BudgetRow[]} */
+/** check-artifact.mjs prints `<key>: <n> bytes, reference <n> (<change>)`, and the same for files. */
+const ARTIFACT_LINE = /\s(\S+): (\d+) (bytes|files), reference (\d+) \(/;
+
+/** @param {string} log @returns {SizeRow[]} */
 export function artifactRows(log) {
 	return log.split("\n").flatMap((line) => {
 		const m = line.match(ARTIFACT_LINE);
 		if (!m) return [];
-		const [, key, bytes, files, maxBytes, maxFiles] = m;
+		const [, key, measured, unit, reference] = m;
 		return [
 			{
-				budget: `${key} bytes`,
-				measured: Number(bytes),
-				ceiling: Number(maxBytes),
-			},
-			{
-				budget: `${key} files`,
-				measured: Number(files),
-				ceiling: Number(maxFiles),
+				name: `${key} ${unit}`,
+				measured: Number(measured),
+				reference: Number(reference),
 			},
 		];
 	});
 }
 
-/** check-release-paths.mjs prints `<unpacked dir>: <n> files (budget <n>), <n> MB (budget <n>)`. */
+/** check-release-paths.mjs prints `<unpacked dir>: <n> files (reference <n>), <n> MB (reference <n>)`. */
 const DESKTOP_LINE =
-	/\s(mac|win|linux)[\w-]*: (\d+) files \(budget (\d+)\), ([\d.]+) MB \(budget (\d+)\)/;
+	/\s(mac|win|linux)[\w-]*: (\d+) files \(reference (\d+)\), ([\d.]+) MB \(reference ([\d.]+)\)/;
 const DESKTOP_OS = { mac: "macOS", win: "Windows", linux: "Linux" };
 
-/** @param {string} log @returns {BudgetRow[]} */
+/** @param {string} log @returns {SizeRow[]} */
 export function desktopRows(log) {
 	return log.split("\n").flatMap((line) => {
 		const m = line.match(DESKTOP_LINE);
 		if (!m) return [];
-		const [, dir, files, maxFiles, mb, maxMb] = m;
+		const [, dir, files, baseFiles, mb, baseMb] = m;
 		const key = `desktop-${DESKTOP_OS[/** @type {"mac"} */ (dir)]}`;
 		return [
-			{ budget: `${key} MB`, measured: Number(mb), ceiling: Number(maxMb) },
+			{ name: `${key} MB`, measured: Number(mb), reference: Number(baseMb) },
 			{
-				budget: `${key} files`,
+				name: `${key} files`,
 				measured: Number(files),
-				ceiling: Number(maxFiles),
+				reference: Number(baseFiles),
 			},
 		];
 	});
@@ -161,10 +157,18 @@ const plural = (
 ) => `${n} ${n === 1 ? one : many}`;
 
 /**
- * @param {{ window: string, budgets: BudgetRow[], nightly: ReturnType<typeof nightlyRows>,
+ * @param {{ window: string, budgets: BudgetRow[], sizes: SizeRow[], nightly: ReturnType<typeof nightlyRows>,
  *   reruns: { name: string, url: string, failed: string[] }[], skipped: string[], drift: string[] }} report
  */
-export function render({ window, budgets, nightly, reruns, skipped, drift }) {
+export function render({
+	window,
+	budgets,
+	sizes = [],
+	nightly,
+	reruns,
+	skipped,
+	drift,
+}) {
 	const sorted = [...budgets].sort((a, b) => headroom(a) - headroom(b));
 	const action = [
 		...sorted.flatMap((r) =>
@@ -214,6 +218,18 @@ export function render({ window, budgets, nightly, reruns, skipped, drift }) {
 				`| ${r.budget} | ${r.measured} | ${r.ceiling} | ${headroom(r).toFixed(2)}% |`,
 		),
 		"",
+		...(sizes.length
+			? [
+					"### Sizes, against their reference",
+					"| Size | Measured | Reference | Change |",
+					"| --- | --- | --- | --- |",
+					...sizes.map(
+						(r) =>
+							`| ${r.name} | ${r.measured} | ${r.reference} | ${(((r.measured - r.reference) / r.reference) * 100).toFixed(2)}% |`,
+					),
+					"",
+				]
+			: []),
 		"### Reruns",
 		...list(
 			reruns.map(
@@ -311,7 +327,7 @@ function main() {
 	const { budgets: docBudgets } = JSON.parse(
 		readFileSync(join(root, "scripts", "docs-budgets.json"), "utf8"),
 	);
-	const budgets = [
+	const sizes = [
 		...measuredIn(repo, lastGreen(repo, "ci.yml"), /^Pack npm tarball$/),
 		...measuredIn(
 			repo,
@@ -324,6 +340,8 @@ function main() {
 			/^Build and smoke/,
 			desktopRows,
 		),
+	];
+	const budgets = [
 		...docRows(docBudgets, (f) =>
 			countWords(readFileSync(join(root, f), "utf8")),
 		),
@@ -379,6 +397,7 @@ function main() {
 	const body = render({
 		window,
 		budgets,
+		sizes,
 		nightly: nightlyRows(nights),
 		reruns,
 		skipped: skippedTests(files),
