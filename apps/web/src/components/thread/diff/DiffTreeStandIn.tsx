@@ -19,6 +19,9 @@ export interface DiffTreeProps {
 	outside: Set<string>;
 	selected: string | null;
 	onPick: (path: string) => void;
+	/** The row to focus once the tree draws it; `onFocused` says it was. */
+	focusOn?: string | null;
+	onFocused?: () => void;
 	rowCtx: (path: string) => import("./diff.actions").DiffFileCtx;
 }
 

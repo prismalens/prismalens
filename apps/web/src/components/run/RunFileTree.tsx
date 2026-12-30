@@ -7,6 +7,7 @@ import { useQueries } from "@tanstack/react-query";
 import { type CSSProperties, useEffect, useMemo, useRef } from "react";
 import { orpc } from "@/lib/api/orpc-client";
 import type { FileAt } from "@/lib/evidence-files";
+import { focusTreeRow, openFoldersOf } from "@/lib/focus-tree-row";
 import type { TouchedFile } from "@/lib/run-panel";
 
 const TREE_STYLE = {
@@ -150,28 +151,12 @@ export function RunFileTree({
 		if (!restore || restored.current || loading) return;
 		const path = many ? `${restore.repo}/${restore.path}` : restore.path;
 		if (model.getItem(path)) {
-			for (const match of path.matchAll(/\//g)) {
-				const folder = model.getItem(path.slice(0, match.index + 1));
-				if (folder && "expand" in folder) folder.expand();
-			}
+			openFoldersOf(model, path);
 			model.scrollToPath(path);
 		}
-		// The tree claims its first row during the initial layout pass.
-		let frame = requestAnimationFrame(() => {
-			frame = requestAnimationFrame(() => {
-				const tree = model
-					.getFileTreeContainer()
-					?.shadowRoot?.querySelector<HTMLElement>("[role=tree]");
-				if (!tree) return;
-				const row = tree.querySelector<HTMLElement>(
-					`[role=treeitem][data-item-path="${CSS.escape(path)}"]`,
-				);
-				if (!row) tree.tabIndex = -1;
-				(row ?? tree).focus();
-				restored.current = true;
-			});
+		return focusTreeRow(model, path, () => {
+			restored.current = true;
 		});
-		return () => cancelAnimationFrame(frame);
 	}, [model, restore, many, loading, key]);
 
 	const selectedPath = selected

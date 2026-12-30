@@ -154,6 +154,31 @@ describe("RunDock queued messages", () => {
 		) as HTMLInputElement | null;
 		expect(field?.value).toBe("check the pool");
 	});
+
+	it("keeps the edit field open on the Escape an input method takes", async () => {
+		await renderQueued([
+			{ key: "local-1", messageId: "srv-1", text: "check the pool" },
+		]);
+		await act(async () => queuedEdit.run(ctxOf(0)));
+		const field = () =>
+			container.querySelector<HTMLInputElement>(
+				'input[aria-label="Queued message"]',
+			);
+		const pressEscape = (isComposing: boolean) =>
+			act(async () => {
+				field()?.dispatchEvent(
+					new KeyboardEvent("keydown", {
+						key: "Escape",
+						bubbles: true,
+						isComposing,
+					}),
+				);
+			});
+		await pressEscape(true);
+		expect(field()?.value).toBe("check the pool");
+		await pressEscape(false);
+		expect(field()).toBeNull();
+	});
 });
 
 describe("RunDock asks (#820, #673 w5-43)", () => {
