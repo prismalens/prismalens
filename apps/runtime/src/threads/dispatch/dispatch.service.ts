@@ -2831,7 +2831,9 @@ export class DispatchService {
 		if (await queue.pauseOf(id)) return "paused";
 		if (item.nowOrder === null) return "turn";
 		if (this.askTurn(id)?.asking) return "question";
-		return (await queue.inAgentCutIn(id, this.prisma)) ? "cut_in" : "turn";
+		if (!(await queue.inAgentCutIn(id, this.prisma))) return "turn";
+		// The turn found may be this message's own, begun since it was read.
+		return (await queue.item(itemId))?.state === "waiting" ? "cut_in" : null;
 	}
 
 	/** Whether a message just sent waits in line, rather than opening the run that starts now. */
