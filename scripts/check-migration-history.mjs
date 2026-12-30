@@ -18,8 +18,8 @@ export const MARKER =
 
 /**
  * Files inside a migration directory that the merge base had and HEAD lost or changed.
- * @param {Map<string, string>} base path â†’ blob id at the merge base
- * @param {Map<string, string>} head path â†’ blob id at HEAD
+ * @param {Map<string, string>} base path → blob id at the merge base
+ * @param {Map<string, string>} head path → blob id at HEAD
  * @returns {{ path: string, change: "deleted" | "edited" }[]}
  */
 export function changedHistory(base, head) {
