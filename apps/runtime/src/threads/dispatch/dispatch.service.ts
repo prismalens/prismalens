@@ -124,22 +124,7 @@ import {
 	type DispatchLimits,
 	type RunOutcome,
 } from "./dispatcher.js";
-import {
-	type EventBus,
-	type MessageState,
-	type RunAskRequest,
-	type RunInterruptRequest,
-	type RunMessageRequest,
-	type RunQueueRequest,
-	type RunSubagentRequest,
-	runAgentTopic,
-	runAskTopic,
-	runCancelTopic,
-	runInterruptTopic,
-	runMessageTopic,
-	runQueueTopic,
-	runSubagentTopic,
-} from "./event-bus.js";
+import type { EventBus, MessageState } from "./event-bus.js";
 import { FOLDER_BUSY, FOLDER_TX, folderBusy } from "./folder-lock.js";
 import {
 	appOf,
@@ -1087,8 +1072,6 @@ export class DispatchService {
 				return true;
 			},
 			resolveHarness: (requested) => this.resolveHarness(requested),
-			startedOn: (id, harness) =>
-				this.bus.publish<string>(runAgentTopic(id), harness),
 			agentRuntime: (...args) => this.harnessService.runtimeFor(...args),
 			nameThread: (id, harness, first) => {
 				void this.threadNamer?.nameOnce(id, harness, first);
@@ -2764,18 +2747,8 @@ export class DispatchService {
 	}
 
 	/** The run's turn as it stands now, and with `stop` that turn ended for a Send now; null when nothing runs. */
-	private askTurn(
-		id: string,
-		stop?: { turnId: number },
-	): Parameters<RunInterruptRequest["reply"]>[0] | null {
-		let state: Parameters<RunInterruptRequest["reply"]>[0] | null = null;
-		this.bus.publish<RunInterruptRequest>(runInterruptTopic(id), {
-			...stop,
-			reply: (s) => {
-				state = s;
-			},
-		});
-		return state;
+	private askTurn(id: string, stop?: { turnId: number }) {
+		return this.dispatcher.run(id)?.interrupt?.(stop?.turnId) ?? null;
 	}
 
 	/**
@@ -3132,18 +3105,11 @@ export class DispatchService {
 		id?: string,
 		context?: JobMessageContext,
 	): MessageState {
-		let state: MessageState = null;
-		this.bus.publish<RunMessageRequest>(runMessageTopic(threadId), {
-			said,
-			mode,
-			attachments,
-			...(context ? { context } : {}),
-			...(id ? { id } : {}),
-			reply: (s) => {
-				state = s;
-			},
-		});
-		return state;
+		return (
+			this.dispatcher
+				.run(threadId)
+				?.message?.(said, mode, attachments, id, context) ?? null
+		);
 	}
 
 	/** The operator's answer to a live run's ask (#673 w21, #1024); null when it no longer waits. */
@@ -3152,27 +3118,12 @@ export class DispatchService {
 		askId: string,
 		answer: AskAnswer,
 	): AskResult | "invalid" | null {
-		let result: AskResult | "invalid" | null = null;
-		this.bus.publish<RunAskRequest>(runAskTopic(threadId), {
-			askId,
-			answer,
-			reply: (r) => {
-				result = r;
-			},
-		});
-		return result;
+		return this.dispatcher.run(threadId)?.answer?.(askId, answer) ?? null;
 	}
 
 	/** Stop one sub-agent of a live run (#1025): false when its agent refused, null when nothing holds the run. */
 	cancelSubagent(threadId: string, sessionId: string): boolean | null {
-		let result: boolean | null = null;
-		this.bus.publish<RunSubagentRequest>(runSubagentTopic(threadId), {
-			sessionId,
-			reply: (r) => {
-				result = r;
-			},
-		});
-		return result;
+		return this.dispatcher.run(threadId)?.cancelSubagent?.(sessionId) ?? null;
 	}
 
 	/** Edit (`text`) or withdraw (`null`) a queued message; `moved` while it is edited elsewhere, null once the run claimed it (#1024). */
@@ -3195,15 +3146,7 @@ export class DispatchService {
 			if (saved === "moved") return saved;
 			return saved === "saved" ? "edited" : null;
 		}
-		let state: "edited" | "withdrawn" | null = null;
-		this.bus.publish<RunQueueRequest>(runQueueTopic(threadId), {
-			messageId,
-			text,
-			reply: (s) => {
-				state = s;
-			},
-		});
-		return state;
+		return this.dispatcher.run(threadId)?.change?.(messageId, text) ?? null;
 	}
 
 	/** PrismaLens's own waiting message gets new text, or with null goes; false once the agent has it. */
@@ -3310,17 +3253,16 @@ export class DispatchService {
 	}
 
 	/**
-	 * Ask a running thread to stop. Returns how many receivers took the request: 0 means nobody
-	 * holds the run or will ever write its terminal state, so the caller must.
+	 * Asks a running thread to stop. False when nobody holds the run or will ever write its
+	 * terminal state, so the caller must.
 	 */
-	async requestCancel(threadId: string): Promise<number> {
-		const receivers = this.bus.publish(runCancelTopic(threadId), {
-			kind: "cancel",
-		});
+	requestCancel(threadId: string): boolean {
+		const run = this.dispatcher.run(threadId);
+		run?.cancel();
 		this.logger.info(
-			`Published cancel for thread ${threadId} (${receivers} receiver(s))`,
+			`Cancel of thread ${threadId}: ${run ? "its run was told" : "no run holds it"}`,
 		);
-		return receivers;
+		return run !== null;
 	}
 
 	/**

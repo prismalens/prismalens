@@ -277,8 +277,6 @@ export interface RunPorts {
 	recordTurnInput?(id: string, input: TurnInputWrite): Promise<void>;
 	/** False when the row refused the result; the same rule as `updateStatus`. */
 	writeResult(id: string, dto: InternalThreadResultDto): Promise<boolean>;
-	/** The agent a run resolved at start, so the dispatcher counts it there (#1334 L10). */
-	startedOn?(threadId: string, harness: string): void;
 	/** Detect-and-report verdict plus the model and effort: the run's own, else Settings', per field (#673 w52). */
 	resolveHarness(requested?: RunChoice): Promise<{
 		selection: HarnessSelection;

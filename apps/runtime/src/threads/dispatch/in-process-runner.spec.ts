@@ -25,7 +25,7 @@ function job(payload: unknown): ClaimedJob {
 }
 
 function sink(): RunSink {
-	return { onEvent: vi.fn(), onStreamDone: vi.fn(), onProgress: vi.fn() };
+	return { onEvent: vi.fn(), onStreamDone: vi.fn(), onAgent: vi.fn(), onProgress: vi.fn() };
 }
 
 const ports = {

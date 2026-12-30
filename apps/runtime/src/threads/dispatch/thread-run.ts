@@ -194,6 +194,8 @@ export interface ThreadResult {
 export interface JobIo {
 	emit(event: CanonicalEvent): void | Promise<void>;
 	streamDone(): void | Promise<void>;
+	/** Told the agent the run resolved. */
+	startedOn?(agent: string): void;
 	signal: AbortSignal;
 	steer?: SteerPort;
 	/** The thread's stored queue; this run takes its next messages from it. */
@@ -348,7 +350,7 @@ async function runJobInternal(
 		});
 		const { selection, model, modelSource, effort, customModel } = resolved;
 		if (!selection.runnable) throw new Error(selection.reason);
-		ports.startedOn?.(data.threadId, selection.harness);
+		io.startedOn?.(selection.harness);
 		const instance = data.agentInstance ?? null;
 		releaseProgram = useAgentProgram(selection.harness);
 		const runtime = await ports.agentRuntime(

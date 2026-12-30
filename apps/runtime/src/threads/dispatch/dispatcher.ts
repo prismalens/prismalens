@@ -34,19 +34,7 @@ import {
 	type EventBus,
 	type MessageState,
 	type RelayMessage,
-	type RunAskRequest,
-	type RunInterruptRequest,
-	type RunMessageRequest,
-	type RunQueueRequest,
-	type RunSubagentRequest,
-	runAgentTopic,
-	runAskTopic,
-	runCancelTopic,
 	runEventsTopic,
-	runInterruptTopic,
-	runMessageTopic,
-	runQueueTopic,
-	runSubagentTopic,
 } from "./event-bus.js";
 import type { ClaimedJob, JobStore } from "./job-store.js";
 
@@ -60,6 +48,8 @@ export interface RunOutcome {
 export interface RunSink {
 	onEvent(event: CanonicalEvent): void;
 	onStreamDone(): void;
+	/** The agent the run resolved at its start, which replaces the one counted at the claim (#1334 L10). */
+	onAgent(agent: string): void;
 	onProgress(percent: number, message: string): void;
 }
 
@@ -142,8 +132,11 @@ const NOOP_LOG = {
 export class Dispatcher {
 	private readonly owner: string;
 	private readonly inFlight = new Map<string, RunningJob>();
-	/** Each in-flight job's end, by thread. */
-	private readonly turns = new Map<string, Promise<void>>();
+	/** Each thread's run until its terminal write is done, past a stop too: a cancel that found none would end it itself. */
+	private readonly live = new Map<
+		string,
+		{ run: RunningJob; ended: Promise<void> }
+	>();
 	/** Each in-flight job's agent, for the per-agent caps. */
 	private readonly agents = new Map<string, string | null>();
 	private readonly log: NonNullable<DispatcherOptions["log"]>;
@@ -180,7 +173,12 @@ export class Dispatcher {
 
 	/** The end of the thread's running turn, or null with none running. */
 	turn(threadId: string): Promise<void> | null {
-		return this.turns.get(threadId) ?? null;
+		return this.live.get(threadId)?.ended ?? null;
+	}
+
+	/** The thread's run, to tell or ask it something; null when nothing holds one. */
+	run(threadId: string): RunningJob | null {
+		return this.live.get(threadId)?.run ?? null;
 	}
 
 	get working(): number {
@@ -328,6 +326,9 @@ export class Dispatcher {
 			onStreamDone: () => {
 				this.bus.publish<RelayMessage>(eventsTopic, { kind: "done" });
 			},
+			onAgent: (agent) => {
+				if (this.inFlight.has(job.id)) this.agents.set(job.id, agent);
+			},
 			onProgress: () => {
 				// Progress is advisory; the durable record is what the UI reads back.
 			},
@@ -348,53 +349,13 @@ export class Dispatcher {
 		}
 
 		this.inFlight.set(job.id, running);
-		const turn = running.done.then(
+		const ended = running.done.then(
 			() => {},
 			() => {},
 		);
-		this.turns.set(job.threadId, turn);
+		const entry = { run: running, ended };
+		this.live.set(job.threadId, entry);
 		this.options.onTurn?.(job.threadId);
-
-		// Cancel is out-of-band: the API publishes on the run's cancel topic and this
-		// subscription forwards it to the run. The subscriber count IS the answer to
-		// "did anyone hear it" — with no retention, zero receivers means nobody will act.
-		const cancelSub = this.bus.subscribe(runCancelTopic(job.threadId), () =>
-			running.cancel(),
-		);
-		// The agent the run actually resolved at start replaces the one counted at the claim.
-		const agentSub = this.bus.subscribe<string>(
-			runAgentTopic(job.threadId),
-			(agent) => {
-				if (this.inFlight.has(job.id)) this.agents.set(job.id, agent);
-			},
-		);
-		const messageSub = this.bus.subscribe<RunMessageRequest>(
-			runMessageTopic(job.threadId),
-			(m) =>
-				m.reply(
-					running.message?.(m.said, m.mode, m.attachments, m.id, m.context) ??
-						null,
-				),
-		);
-		const askSub = this.bus.subscribe<RunAskRequest>(
-			runAskTopic(job.threadId),
-			(a) => a.reply(running.answer?.(a.askId, a.answer) ?? null),
-		);
-		const subagentSub = this.bus.subscribe<RunSubagentRequest>(
-			runSubagentTopic(job.threadId),
-			(r) => r.reply(running.cancelSubagent?.(r.sessionId) ?? null),
-		);
-		const interruptSub = this.bus.subscribe<RunInterruptRequest>(
-			runInterruptTopic(job.threadId),
-			(i) => {
-				const state = running.interrupt?.(i.turnId);
-				if (state) i.reply(state);
-			},
-		);
-		const queueSub = this.bus.subscribe<RunQueueRequest>(
-			runQueueTopic(job.threadId),
-			(q) => q.reply(running.change?.(q.messageId, q.text) ?? null),
-		);
 
 		// onSettled follows the terminal write, so a listener never races the job row's end.
 		const settled = running.done.then(async (outcome) => {
@@ -432,16 +393,9 @@ export class Dispatcher {
 		void settled
 			.catch((error) => this.log.error(`Settling job ${job.id} failed`, error))
 			.finally(() => {
-				cancelSub.unsubscribe();
-				agentSub.unsubscribe();
-				messageSub.unsubscribe();
-				askSub.unsubscribe();
-				subagentSub.unsubscribe();
-				queueSub.unsubscribe();
-				interruptSub.unsubscribe();
 				this.inFlight.delete(job.id);
-				if (this.turns.get(job.threadId) === turn)
-					this.turns.delete(job.threadId);
+				if (this.live.get(job.threadId) === entry)
+					this.live.delete(job.threadId);
 				this.agents.delete(job.id);
 				// A freed slot is worth claiming into immediately rather than waiting for
 				// the next enqueue — but not from inside this callback's stack.

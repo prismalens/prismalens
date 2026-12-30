@@ -41,7 +41,7 @@ describe("ThreadLifecycleService seams (#1024 surface F)", () => {
 		];
 		const dispatch = {
 			cancelPendingJob: vi.fn().mockResolvedValue(true),
-			requestCancel: vi.fn(async (id: string) => (id === "held" ? 1 : 0)),
+			requestCancel: vi.fn((id: string) => id === "held"),
 			cancelOrphanedRun: vi.fn().mockResolvedValue(undefined),
 		};
 		const threadRuns = {
@@ -66,7 +66,7 @@ describe("ThreadLifecycleService seams (#1024 surface F)", () => {
 			.mockResolvedValueOnce([{ id: "held", status: "running" }])
 			.mockResolvedValueOnce([{ id: "held" }])
 			.mockResolvedValueOnce([]);
-		const dispatch = { requestCancel: vi.fn().mockResolvedValue(1) };
+		const dispatch = { requestCancel: vi.fn().mockReturnValue(true) };
 		const threadRuns = { markStopRequested: vi.fn().mockResolvedValue(undefined) };
 		const svc = lifecycle({ thread: { findMany } }, dispatch, threadRuns);
 
@@ -76,7 +76,7 @@ describe("ThreadLifecycleService seams (#1024 surface F)", () => {
 		expect(findMany.mock.calls[1]?.[0]).toMatchObject({ where: { id: { in: ["held"] } } });
 	});
 
-	it("Given a pending run whose cancel confirmed nothing and a zero-receiver run likewise, Then stopRunning waits on both and refuses while they stay live", async () => {
+	it("Given a pending run whose cancel confirmed nothing and a run nobody holds likewise, Then stopRunning waits on both and refuses while they stay live", async () => {
 		const live = [
 			{ id: "queued", status: "pending" },
 			{ id: "orphan", status: "running" },
@@ -87,7 +87,7 @@ describe("ThreadLifecycleService seams (#1024 surface F)", () => {
 			.mockResolvedValue([{ id: "queued" }, { id: "orphan" }]);
 		const dispatch = {
 			cancelPendingJob: vi.fn().mockResolvedValue(true),
-			requestCancel: vi.fn().mockResolvedValue(0),
+			requestCancel: vi.fn().mockReturnValue(false),
 			cancelOrphanedRun: vi.fn().mockResolvedValue(undefined),
 		};
 		const threadRuns = {
@@ -112,7 +112,7 @@ describe("ThreadLifecycleService seams (#1024 surface F)", () => {
 			.fn()
 			.mockResolvedValueOnce([{ id: "slow", status: "running" }])
 			.mockResolvedValue([{ id: "slow" }]);
-		const dispatch = { requestCancel: vi.fn().mockResolvedValue(1) };
+		const dispatch = { requestCancel: vi.fn().mockReturnValue(true) };
 		const threadRuns = { markStopRequested: vi.fn().mockResolvedValue(undefined) };
 		const svc = lifecycle({ thread: { findMany } }, dispatch, threadRuns);
 		svc.stopWaitMs = 0;
