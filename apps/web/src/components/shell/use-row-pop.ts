@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { listenKeys } from "@/hooks/use-global-shortcuts";
+import { takesKeys } from "@/lib/takes-keys";
 import type { RowAskState } from "./RowAsk";
 
 const CARDS = "[data-testid=row-ask-card],[data-testid=row-rest-card]";
@@ -77,7 +78,7 @@ export function useAskKeys(open: boolean, ask: RowAskState) {
 			if (e.repeat && e.key === "Enter" && at?.closest(CARDS))
 				return e.preventDefault();
 			if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
-			if (at?.closest("input,textarea,[contenteditable=true]")) return;
+			if (takesKeys(at)) return;
 			const a = now.current;
 			const k = e.key.toLowerCase();
 			if (a.ask?.kind === "permission") {

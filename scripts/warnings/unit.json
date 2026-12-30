@@ -27,7 +27,7 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^console: src/components/Sidebar\\.test\\.tsx: The tag <search> is unrecognized in this browser",
+			"match": "^console: src/(components/Sidebar|hooks/keyboard-ownership)\\.test\\.tsx: The tag <search> is unrecognized in this browser",
 			"why": "the test DOM does not know the HTML search element; browsers do",
 			"ref": "#1392"
 		},

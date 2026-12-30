@@ -3,6 +3,7 @@
 
 "use client";
 
+import { ORPCError } from "@orpc/client";
 import type { ThreadAsks, ThreadRunQuery } from "@prismalens/wire";
 import type { HarnessId } from "@prismalens/wire/config/harness";
 /**
@@ -83,17 +84,51 @@ export function useThreadStatus(
 	});
 }
 
+/** The Stop named a message that is over while the thread went on to another. */
+const isSuperseded = (error: unknown): boolean =>
+	error instanceof ORPCError &&
+	error.status === 409 &&
+	(error.data as { disposition?: unknown } | undefined)?.disposition ===
+		"superseded";
+
+interface StopThread {
+	id: string;
+	rootRequestId?: string;
+	/** Names the message to stop instead, asked for once when the first one is superseded. */
+	superseded?: () => string;
+}
+
 /**
- * Cancel a thread
+ * Stop a thread. With `rootRequestId` it stops only that message; a 409 then means that one is over and
+ * nothing was touched, so any refusal reads the thread again and what runs now gets its own Stop.
  */
 export function useCancelThread() {
 	const queryClient = useQueryClient();
+	const ask = orpc.threadRuns.cancel.call;
 
 	return useMutation({
-		...orpc.threadRuns.cancel.mutationOptions(),
+		...orpc.threadRuns.cancel.mutationOptions({
+			// A Stop that works answers one refused before it, whichever message each named.
+			meta: { saves: (v) => `stop:${(v as { id: string }).id}` },
+		}),
+		// One mutation for both requests, so only the last refusal is told.
+		mutationFn: async ({ superseded, ...input }: StopThread) => {
+			try {
+				return await ask(input);
+			} catch (error) {
+				if (!superseded || !isSuperseded(error)) throw error;
+				return ask({ ...input, rootRequestId: superseded() });
+			}
+		},
 		onSuccess: (thread) => {
 			queryClient.invalidateQueries({ queryKey: threadRunKeys.lists() });
 			queryClient.setQueryData(threadRunKeys.detail(thread.id), thread);
+		},
+		onError: (_error, { id }) => {
+			queryClient.invalidateQueries({ queryKey: threadRunKeys.detail(id) });
+			queryClient.invalidateQueries({ queryKey: threadRunKeys.lists() });
+			// A started thread's card stops it by what these links say.
+			queryClient.invalidateQueries({ queryKey: orpc.threadTree.links.key() });
 		},
 	});
 }

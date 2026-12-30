@@ -46,6 +46,12 @@ export function isConflict(error: unknown): boolean {
 	return e.status === 409 || e.code === "CONFLICT";
 }
 
+/** The id of the last message the agent was given, as the record shows it. */
+const lastMessageId = (events: CanonicalEvent[]): string | undefined => {
+	const last = events.findLast((e) => e.kind === "operator_message");
+	return last?.kind === "operator_message" ? last.messageId : undefined;
+};
+
 /** Whether an error carries a sentence for the person, not only a status name. */
 const hasReason = (error: unknown): boolean =>
 	error instanceof Error && /\s/.test(error.message.trim());
@@ -251,6 +257,9 @@ export function useThreadRun(
 	}, [windowed, stream.status, id, queryClient, catchUp]);
 
 	// Stop and messages belong to one run: another selection starts clean.
+	const root = thread?.rootRequestId ?? undefined;
+	/** The message Stop was pressed on, so the next one never reads as stopping. */
+	const stopKey = `${id}:${root ?? ""}`;
 	const [stopRequestedFor, setStopRequestedFor] = useState<string | null>(null);
 	const [pending, setPending] = useState<{
 		runId: string;
@@ -266,7 +275,7 @@ export function useThreadRun(
 	const message = useSendThreadMessage();
 
 	const stopRequested =
-		isActive && (stopRequestedFor === id || !!thread?.stopRequestedAt);
+		isActive && (stopRequestedFor === stopKey || !!thread?.stopRequestedAt);
 	const failed = !!thread && thread.status === "failed";
 	const state: RunState | null = thread
 		? runState(thread.status, {
@@ -284,11 +293,28 @@ export function useThreadRun(
 	);
 
 	const { mutate: cancelMutate } = cancel;
+	const shown = useRef<string | undefined>(undefined);
+	shown.current = useMemo(() => lastMessageId(events), [events]);
 	const stop = useCallback(
 		(opts?: { onSuccess?: () => void; onError?: (error: unknown) => void }) => {
-			setStopRequestedFor(id);
+			// The events can show a message before the thread's record names it. A press then means that one,
+			// so a refusal for the message before is asked again; the server still checks what runs.
+			const latest = shown.current;
+			const asking = (message: string | undefined) =>
+				setStopRequestedFor(`${id}:${message ?? ""}`);
+			asking(root);
 			cancelMutate(
-				{ id },
+				{
+					id,
+					rootRequestId: root,
+					superseded:
+						latest && latest !== root
+							? () => {
+									asking(latest);
+									return latest;
+								}
+							: undefined,
+				},
 				{
 					onSuccess: () => opts?.onSuccess?.(),
 					onError: (error) => {
@@ -298,7 +324,7 @@ export function useThreadRun(
 				},
 			);
 		},
-		[cancelMutate, id],
+		[cancelMutate, id, root],
 	);
 
 	const { mutateAsync: messageSend } = message;

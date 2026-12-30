@@ -106,6 +106,27 @@ describe("Logger output", { timeout: FILE_WAIT_MS + 10_000 }, () => {
 			expect(stdout).toContain("before");
 			expect(stdout).toContain("after");
 		});
+
+		it("is said once to an app too busy to hear of it before its next record", async () => {
+			mkdirSync(logFile(), { recursive: true });
+			process.env.PRISMALENS_LOG_CONSOLE = "quiet";
+			resetConfig();
+			const logger = new Logger("BusyApp");
+			const said = () => stderr.split("\n").filter((l) => l.includes("EISDIR"));
+			const idle = new Int32Array(new SharedArrayBuffer(4));
+
+			const until = Date.now() + FILE_WAIT_MS;
+			while (said().length === 0 && Date.now() < until) {
+				logger.info("busy");
+				// Holds the thread, so the file's failure lands between a record and the word of it.
+				Atomics.wait(idle, 0, 0, 5);
+				await new Promise((r) => setTimeout(r, 0));
+			}
+			logger.info("after");
+
+			expect(await Logger.flush()).toBe(false);
+			expect(said()).toHaveLength(1);
+		});
 	});
 
 	describe("Console routing", () => {

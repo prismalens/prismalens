@@ -145,6 +145,21 @@ describe("Run in terminal", () => {
 			"input",
 		) as HTMLInputElement;
 		act(() => {
+			for (const key of ["Enter", "Escape"])
+				input.dispatchEvent(
+					new KeyboardEvent("keydown", {
+						key,
+						bubbles: true,
+						isComposing: true,
+					}),
+				);
+		});
+		// Composing, neither key ran the line nor discarded it.
+		expect(send).not.toHaveBeenCalled();
+		expect(q("terminal-draft")?.querySelector("input")?.value).toBe(
+			"pl doctor",
+		);
+		act(() => {
 			input.dispatchEvent(
 				new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
 			);

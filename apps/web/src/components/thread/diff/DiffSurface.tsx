@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import {
 	type ComponentProps,
+	type Ref,
 	type SyntheticEvent,
 	useDeferredValue,
 	useEffect,
@@ -339,6 +340,8 @@ export function DiffSurface({
 			onSearch({ ...search, view: undefined });
 		}
 	}, [askedInDiff, search, onSearch]);
+	/** Back from the whole file: its View file button takes the focus Back had. */
+	const [cameBack, setCameBack] = useState(false);
 	const ok = repo?.state === "ok" ? repo : null;
 	const scoped = ok?.scoped;
 	// A turn with no snapshot answers with no turn list, so the whole diff's keeps the picker's choices.
@@ -519,7 +522,10 @@ export function DiffSurface({
 					path={search.path.slice(search.path.indexOf(":") + 1)}
 					line={search.line ?? null}
 					live={live}
-					onBack={() => onSearch({ ...search, view: undefined })}
+					onBack={() => {
+						setCameBack(true);
+						onSearch({ ...search, view: undefined });
+					}}
 					backLabel="Changes"
 				/>
 			) : query.isLoading ? (
@@ -569,6 +575,8 @@ export function DiffSurface({
 					search={search}
 					onSearch={onSearch}
 					autoFile={autoFile}
+					focusView={cameBack}
+					onViewFocused={() => setCameBack(false)}
 				/>
 			)}
 		</div>
@@ -619,6 +627,8 @@ function RepoDiff({
 	search,
 	onSearch,
 	autoFile,
+	focusView,
+	onViewFocused,
 }: {
 	runId: string;
 	threadId: string;
@@ -633,6 +643,8 @@ function RepoDiff({
 	onSearch: (next: PanelSearch) => void;
 	/** The path this diff itself opened whole, so it can come back to the diff. */
 	autoFile?: { current: AutoFile | null };
+	focusView: boolean;
+	onViewFocused: () => void;
 }) {
 	const scoped = repo.scoped;
 	const client = useQueryClient();
@@ -702,6 +714,13 @@ function RepoDiff({
 	useEffect(() => {
 		if (asked) setNarrowFile(true);
 	}, [asked]);
+	// Each turn hides the control that was pressed, so focus goes to its counterpart.
+	const filesButton = useRef<HTMLButtonElement>(null);
+	const [picked, setPicked] = useState(0);
+	useEffect(() => {
+		if (picked) filesButton.current?.focus();
+	}, [picked]);
+	const [focusOn, setFocusOn] = useState<string | null>(null);
 	const order = useMemo(
 		() =>
 			standInRows(visible, Number.POSITIVE_INFINITY, true).flatMap((r) =>
@@ -716,6 +735,7 @@ function RepoDiff({
 	const file = repo.files.find((f) => f.path === paneFile);
 	const patch = patches.find((p) => p.path === paneFile);
 	const pick = (p: string) => {
+		if (!narrowFile) setPicked((n) => n + 1);
 		setNarrowFile(true);
 		onSearch({ ...search, path: `${prefix}${p}`, line: undefined });
 	};
@@ -765,6 +785,8 @@ function RepoDiff({
 					outside={outside}
 					selected={shown}
 					onPick={pick}
+					focusOn={focusOn}
+					onFocused={() => setFocusOn(null)}
 					rowCtx={rowCtx}
 				/>
 			</div>
@@ -777,7 +799,11 @@ function RepoDiff({
 				<NarrowFileBar
 					at={at}
 					count={order.length}
-					onFiles={() => setNarrowFile(false)}
+					filesRef={filesButton}
+					onFiles={() => {
+						setNarrowFile(false);
+						setFocusOn(shown);
+					}}
 					onStep={(d) => {
 						const next = order[at + d];
 						if (next) pick(next);
@@ -800,6 +826,8 @@ function RepoDiff({
 						line={asked === file.path ? (search.line ?? null) : null}
 						style={style}
 						wrap={wrap}
+						focusView={focusView}
+						onViewFocused={onViewFocused}
 						onViewFile={(at) =>
 							onSearch({
 								...search,
@@ -819,11 +847,13 @@ function RepoDiff({
 function NarrowFileBar({
 	at,
 	count,
+	filesRef,
 	onFiles,
 	onStep,
 }: {
 	at: number;
 	count: number;
+	filesRef: Ref<HTMLButtonElement>;
 	onFiles: () => void;
 	onStep: (delta: -1 | 1) => void;
 }) {
@@ -835,6 +865,7 @@ function NarrowFileBar({
 			data-testid="diff-narrow-bar"
 		>
 			<button
+				ref={filesRef}
 				type="button"
 				onClick={onFiles}
 				className="inline-flex min-h-11 items-center gap-1 rounded-control px-2 text-body text-text-1 outline-none hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-accent"

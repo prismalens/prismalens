@@ -27,7 +27,6 @@ import {
 	TurnInputPartSchema,
 } from "@prismalens/wire/schemas";
 import { withAsk } from "../../automation/schedules/allowed-asks.js";
-import { endAgentWakes } from "../../automation/wakes/agent-wakes.js";
 import * as clock from "../../host/clock.js";
 import { deleteRunData, getAppDataDir } from "../../host/config/index.js";
 import { Logger } from "../../host/logger/index.js";
@@ -39,6 +38,7 @@ import {
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { Prisma, type Thread } from "../../store/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import { type JobDelegate, PrismaJobStore } from "../dispatch/job-store.js";
 import { instantTitle } from "../thread-titles.js";
 import type { InternalThreadResultDto } from "./dto/index.js";
 import { runScope, sharesAdmission } from "./run-scope.js";
@@ -375,22 +375,28 @@ export class ThreadRunsService {
 
 	/**
 	 * Record that a running run was asked to stop (#743), and by whom: null is the user. The first
-	 * one asked for names who stopped it.
+	 * one asked for names who stopped it. False when the thread is past the message `root`: nothing was written.
 	 */
 	async markStopRequested(
 		id: string,
 		by: StoppedBy | null = null,
-	): Promise<void> {
-		await this.prisma.thread.updateMany({
-			where: {
-				id,
-				stopRequestedAt: null,
-				status: { in: [...LIVE_WORKFLOW_STATUSES] },
-			},
-			data: {
-				stopRequestedAt: clock.date(),
-				stoppedBy: by && JSON.stringify(by),
-			},
+		root?: string,
+	): Promise<boolean> {
+		return this.prisma.$transaction(async (tx) => {
+			const jobs = new PrismaJobStore(tx.job as unknown as JobDelegate);
+			if (root !== undefined && (await jobs.rootOf(id)) !== root) return false;
+			await tx.thread.updateMany({
+				where: {
+					id,
+					stopRequestedAt: null,
+					status: { in: [...LIVE_WORKFLOW_STATUSES] },
+				},
+				data: {
+					stopRequestedAt: clock.date(),
+					stoppedBy: by && JSON.stringify(by),
+				},
+			});
+			return true;
 		});
 	}
 
@@ -698,11 +704,6 @@ export class ThreadRunsService {
 				await recordSubagent(this.prisma, threadId, event);
 			else await recordLane(this.prisma, threadId, event);
 		}
-	}
-
-	/** The user stopped this thread: its agent's own wakes and PR watches end. */
-	endAgentWakes(id: string): Promise<void> {
-		return endAgentWakes(this.prisma, [id]);
 	}
 
 	/** Every parked PR delivery of the thread goes out again, with its same id (#1179 D21). */

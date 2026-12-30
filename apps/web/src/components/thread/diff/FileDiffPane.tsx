@@ -84,9 +84,14 @@ export function FileDiffPane({
 	style,
 	wrap,
 	onViewFile,
+	focusView,
+	onViewFocused,
 }: {
 	/** Shows the whole file in the pane, at a line when one is named. */
 	onViewFile: (line?: number) => void;
+	/** Focus View file once, on the way back from the whole file. */
+	focusView?: boolean;
+	onViewFocused?: () => void;
 	runId: string;
 	threadId: string;
 	workspace: RunWorkspace;
@@ -107,6 +112,12 @@ export function FileDiffPane({
 	const { theme } = useTheme();
 	const client = useQueryClient();
 	const scoped = repo.scoped;
+	const viewButton = useRef<HTMLButtonElement>(null);
+	useEffect(() => {
+		if (!focusView) return;
+		viewButton.current?.focus();
+		onViewFocused?.();
+	}, [focusView, onViewFocused]);
 	const [loadAsked, setLoadAsked] = useState(false);
 	const readable = status !== "link" && status !== "submodule";
 	const remote = useFilePatch(
@@ -430,6 +441,7 @@ export function FileDiffPane({
 					{status !== "deleted" && (
 						<Hint label="View file">
 							<button
+								ref={viewButton}
 								type="button"
 								aria-label="View file"
 								onClick={() => onViewFile(line ?? undefined)}

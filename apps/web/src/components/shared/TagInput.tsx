@@ -5,6 +5,7 @@
 
 import { X } from "lucide-react";
 import { type KeyboardEvent, useState } from "react";
+import { composing } from "@/components/kit/edges";
 import { cn } from "@/lib/utils";
 
 export interface TagInputProps {
@@ -26,6 +27,7 @@ export function TagInput({
 	const [inputValue, setInputValue] = useState("");
 
 	const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+		if (composing(e)) return;
 		if (e.key === "Enter" || e.key === ",") {
 			e.preventDefault();
 			const newTag = inputValue.trim().toLowerCase();

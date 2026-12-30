@@ -9,6 +9,7 @@ import {
 	useEffect,
 	useRef,
 } from "react";
+import { composing } from "@/components/kit/edges";
 import { keyText } from "@/components/kit/menu-entries";
 import { Surface } from "@/components/kit/Surface";
 import { TabPanel, Tabs } from "@/components/kit/Tabs";
@@ -67,7 +68,7 @@ export function ThreadSidePanel({
 	const width = useRightPanelWidth();
 	// Esc brings an expanded panel back first; only a panel at its width closes (#1101 cat 21).
 	const onKeyDown = (e: KeyboardEvent) => {
-		if (e.key !== "Escape" || e.defaultPrevented) return;
+		if (e.key !== "Escape" || e.defaultPrevented || composing(e)) return;
 		e.stopPropagation();
 		if (width.full) width.setFull(false);
 		else onClose();

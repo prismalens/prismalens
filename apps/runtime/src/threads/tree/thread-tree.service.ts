@@ -53,6 +53,7 @@ import type {
 	DispatchService,
 	LineWait,
 } from "../dispatch/dispatch.service.js";
+import { rootOf } from "../dispatch/job-store.js";
 import { fromSystem } from "../dispatch/message-origin.js";
 import type { PromptNote } from "../queue/run-queue.js";
 import type { RewindService } from "../rewind.service.js";
@@ -647,6 +648,12 @@ export class ThreadTreeService {
 			select: ROW,
 		});
 		const subagents = await this.subagentLinks(row);
+		const live = started.filter((r) => (LIVE as string[]).includes(r.status));
+		const jobs = await this.prisma.job.findMany({
+			where: { threadId: { in: live.map((r) => r.id) } },
+			select: { threadId: true, payload: true, root: true },
+		});
+		const roots = new Map(jobs.map((j) => [j.threadId, rootOf(j, j.threadId)]));
 		const chainId = this.chainOf(row);
 		const allowance = await this.prisma.treeAllowance.findUnique({
 			where: { rootId: chainId },
@@ -680,6 +687,7 @@ export class ThreadTreeService {
 						via: startedVia(m),
 						...(fix ? { fix } : {}),
 						endedAt: m.completedAt?.toISOString() ?? null,
+						rootRequestId: roots.get(m.id) ?? null,
 					};
 				}),
 			),

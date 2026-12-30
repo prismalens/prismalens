@@ -4,6 +4,7 @@
 import type { TerminalUnavailableReason } from "@prismalens/wire";
 import { ChevronDown, ChevronUp, Plus, SquareTerminal, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
+import { composing } from "@/components/kit/edges";
 import { Ring } from "@/components/shared/Ring";
 import { Button } from "@/components/ui/button";
 import { CommandChip } from "@/components/ui/command-chip";
@@ -299,6 +300,7 @@ function TabFooter({ tabId }: { tabId: number }) {
 				value={tab.draft}
 				onChange={(e) => terminalStore.setDraft(tabId, e.target.value)}
 				onKeyDown={(e) => {
+					if (composing(e)) return;
 					if (e.key === "Enter") {
 						e.preventDefault();
 						terminalStore.runDraft(tabId);

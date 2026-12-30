@@ -18,6 +18,8 @@ const h = vi.hoisted(() => ({
 	/** How often the hook asks for the history to be read on, now. */
 	pollMs: false as number | false,
 	send: vi.fn(),
+	cancel: vi.fn(),
+	rootRequestId: undefined as string | undefined,
 	/** Succeeded mutations by key, as useMutationState reads them. */
 	succeeded: {} as Record<string, number[]>,
 }));
@@ -28,7 +30,12 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
 	useMutationState: (o: { filters: { mutationKey: string[] } }) =>
 		h.succeeded[o.filters.mutationKey[0] ?? ""] ?? [],
 	useQuery: () => ({
-		data: { id: "inv", status: h.status, workspace: null },
+		data: {
+			id: "inv",
+			status: h.status,
+			workspace: null,
+			rootRequestId: h.rootRequestId,
+		},
 		isLoading: false,
 		isRefetching: false,
 		refetch: vi.fn(),
@@ -68,7 +75,7 @@ vi.mock("@/lib/api/hooks/use-thread-stream", () => ({
 }));
 vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 	threadRunKeys: { detail: () => [], lists: () => [] },
-	useCancelThread: () => ({ mutate: vi.fn(), isPending: false }),
+	useCancelThread: () => ({ mutate: h.cancel, isPending: false }),
 	useSendThreadMessage: () => ({
 		mutateAsync: h.send,
 		isPending: false,
@@ -352,6 +359,26 @@ describe("useThreadRun: sending a message", () => {
 			expect(seen).toEqual([[], [step(5)], [step(5)]]);
 		},
 	);
+
+	it("Stop names the message on screen, and the next one does not read as stopping while it is unanswered", async () => {
+		h.cancel.mockReset();
+		h.rootRequestId = "first";
+		h.status = "running";
+		const page = createRoot(document.createElement("div"));
+		await act(async () => page.render(<Capture />));
+		await act(async () => captured?.stop());
+		expect(h.cancel.mock.calls.map(([input]) => input)).toEqual([
+			{ id: "inv", rootRequestId: "first" },
+		]);
+		expect(captured?.stopRequested).toBe(true);
+
+		h.rootRequestId = "second";
+		await act(async () => page.render(<Capture />));
+		expect(captured?.stopRequested).toBe(false);
+
+		h.rootRequestId = undefined;
+		await act(async () => page.unmount());
+	});
 
 	it("the same words said anew after a lost answer go under a new id", async () => {
 		const ids = await sendsOf(

@@ -6,6 +6,7 @@ import type { AccessLevel } from "@prismalens/wire/config/harness";
 import { FileText } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { CommandText } from "@/components/kit/CommandText";
+import { composing } from "@/components/kit/edges";
 import { Mark } from "@/components/kit/Mark";
 import { surfaceEntries } from "@/components/kit/registry";
 import { Surface } from "@/components/kit/Surface";
@@ -156,7 +157,9 @@ function QueuedList({
 									onChange={(e) =>
 										setEditing({ key: m.key, text: e.target.value })
 									}
-									onKeyDown={(e) => e.key === "Escape" && setEditing(null)}
+									onKeyDown={(e) =>
+										e.key === "Escape" && !composing(e) && setEditing(null)
+									}
 								/>
 								<Button
 									type="submit"
