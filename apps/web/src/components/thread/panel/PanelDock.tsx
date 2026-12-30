@@ -27,6 +27,7 @@ import {
 import { KitPopover } from "@/components/kit/Popover";
 import { ROW } from "@/components/kit/row";
 import { Hint } from "@/components/shared/Hint";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { type DockStore, tabIn } from "./dock-store";
 import type { DockTab } from "./panel-layout";
@@ -161,8 +162,8 @@ function Tab({ api }: IDockviewPanelHeaderProps) {
 				/>
 			)}
 			{on && (
-				<button
-					type="button"
+				<Button
+					variant="text"
 					// The tab closes with Delete; one stop per tab keeps the row short to walk.
 					tabIndex={-1}
 					aria-label={`Close ${f.name}`}
@@ -171,11 +172,12 @@ function Tab({ api }: IDockviewPanelHeaderProps) {
 						e.stopPropagation();
 						dock.close([tab.id]);
 					}}
-					className="grid size-6 shrink-0 place-items-center rounded-control text-text-3 hover:bg-surface-3 hover:text-text-1"
+					size="icon-sm"
+					className="text-text-3 hover:bg-surface-3"
 					data-testid="panel-tab-close"
 				>
 					<X aria-hidden className="size-3.5" />
-				</button>
+				</Button>
 			)}
 		</div>
 	);
@@ -298,15 +300,15 @@ function Folded({
 			tabs={tabs}
 			shown={shown}
 			trigger={
-				<button
-					type="button"
+				<Button
+					variant="text"
 					aria-label={`${tabs.length} tabs here`}
-					className="flex h-7 shrink-0 items-center gap-0.5 rounded-control px-1.5 text-meta text-text-3 tabular-nums hover:text-text-1 data-[state=open]:bg-surface-3"
+					className="gap-0.5 px-1.5 text-meta font-normal text-text-3 tabular-nums data-[state=open]:bg-surface-3"
 					data-testid="panel-tabs-folded"
 				>
 					{tabs.length}
 					<ChevronDown aria-hidden className="size-3.5" />
-				</button>
+				</Button>
 			}
 		/>
 	);
@@ -375,10 +377,10 @@ function PhoneHead() {
 					tabs={view.tabs}
 					shown={view.active}
 					trigger={
-						<button
-							type="button"
+						<Button
+							variant="text"
 							aria-label={`${f.name}, ${view.tabs.length} open ${view.tabs.length === 1 ? "tab" : "tabs"}`}
-							className="flex h-9 min-w-0 items-center gap-2 rounded-control px-2 text-body font-medium text-text-1 data-[state=open]:bg-surface-3"
+							className="h-9 min-w-0 shrink justify-start gap-2 px-2 text-text-1 data-[state=open]:bg-surface-3"
 							data-testid="panel-tab-list"
 						>
 							<span aria-hidden className="flex size-3.5 shrink-0">
@@ -396,7 +398,7 @@ function PhoneHead() {
 								aria-hidden
 								className="size-3.5 shrink-0 text-text-3"
 							/>
-						</button>
+						</Button>
 					}
 				/>
 			) : null}
@@ -423,14 +425,14 @@ function ListedTab({
 		<li
 			className={cn(ROW, "gap-0 px-0 hover:bg-surface-3", on && "bg-surface-3")}
 		>
-			<button
-				type="button"
+			<Button
+				variant="text"
 				aria-current={on ? "true" : undefined}
 				onClick={() => {
 					dock.show(tab.id);
 					done();
 				}}
-				className="flex h-full min-h-0! min-w-0 flex-1 items-center gap-2 rounded-control pl-2 text-left text-text-1 after:content-none"
+				className="h-full min-h-0! min-w-0 flex-1 justify-start gap-2 pr-0 pl-2 text-left font-normal text-text-1 after:content-none hover:bg-transparent"
 				data-testid="panel-tab-list-row"
 			>
 				<span aria-hidden className="flex size-3.5 shrink-0">
@@ -440,15 +442,15 @@ function ListedTab({
 					{f.name}
 				</span>
 				<span className="sr-only">{f.state}</span>
-			</button>
-			<button
-				type="button"
+			</Button>
+			<Button
+				variant="text"
 				aria-label={`Close ${f.name}`}
 				onClick={() => dock.close([tab.id])}
-				className="grid h-full min-h-0! w-7 min-w-0! shrink-0 place-items-center rounded-control text-text-3 after:content-none hover:text-text-1 pointer-coarse:w-11"
+				className="h-full min-h-0! w-7 min-w-0! p-0 text-text-3 after:content-none hover:bg-transparent pointer-coarse:w-11"
 			>
 				<X aria-hidden className="size-3.5" />
-			</button>
+			</Button>
 		</li>
 	);
 	return menu ? menu(tab, row) : row;
