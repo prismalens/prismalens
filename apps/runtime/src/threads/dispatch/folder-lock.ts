@@ -4,6 +4,7 @@
 import { realpath } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { LIVE_WORKFLOW_STATUSES } from "@prismalens/wire";
+import { inTime } from "../../agents/engine/index.js";
 import * as clock from "../../host/clock.js";
 import type { Prisma } from "../../store/index.js";
 
@@ -80,21 +81,9 @@ export async function canonical(
 ): Promise<string | null> {
 	if (pending < CANONICAL_MAX) pending++;
 	else await placeFrees();
-	let timer: NodeJS.Timeout | undefined;
-	const op = realpath(p);
-	op.catch(() => {}).finally(leavePlace);
-	try {
-		return await Promise.race([
-			op,
-			new Promise<null>((r) => {
-				timer = clock.setTimeout(() => r(null), ms);
-			}),
-		]);
-	} catch {
-		return null;
-	} finally {
-		clock.clearTimeout(timer);
-	}
+	const op = realpath(p).catch(() => null);
+	op.finally(leavePlace);
+	return inTime(ms, op, () => null);
 }
 
 const drive = (p: string) => p.replace(/^[a-z]:/, (d) => d.toUpperCase());

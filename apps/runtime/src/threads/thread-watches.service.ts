@@ -10,10 +10,10 @@ import {
 	type PullRequest,
 	RunWorkspaceSchema,
 } from "@prismalens/wire";
+import { inTime } from "../agents/engine/index.js";
 import type { WakesService } from "../automation/wakes/wakes.service.js";
 import * as clock from "../host/clock.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
-import { within } from "../shared/utils/within.js";
 import type { PrismaService } from "../store/prisma/prisma.service.js";
 import type {
 	OpenPins,
@@ -117,9 +117,10 @@ export class ThreadWatchesService implements WatchesData {
 	async toUndo(id: string, turn?: number) {
 		const found = await completedTurn(id, turn);
 		if ("error" in found) return found;
-		const place = await within(
+		const place = await inTime(
 			PLACE_MS,
-			turnPlace(id, found.active.ws, found.turn),
+			turnPlace(id, found.active.ws, found.turn).catch(() => null),
+			() => null,
 		);
 		return {
 			turn: found.turn,
@@ -181,7 +182,11 @@ export class ThreadWatchesService implements WatchesData {
 		// A failed read leaves it incomplete, which the approved finish would refuse.
 		if (stored?.complete === false)
 			stored =
-				(await within(PLACE_MS, this.prs.reread(id, input.prId))) ?? stored;
+				(await inTime(
+					PLACE_MS,
+					this.prs.reread(id, input.prId).catch(() => null),
+					() => null,
+				)) ?? stored;
 		if (!stored)
 			return {
 				error: "not_found",

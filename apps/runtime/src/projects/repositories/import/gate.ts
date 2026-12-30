@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { inTime } from "../../../agents/engine/index.js";
 import * as clock from "../../../host/clock.js";
 
 /**
@@ -107,18 +108,9 @@ export async function gated<T>(
 		() => gate.release(),
 	);
 	track(settled);
-	let timer: NodeJS.Timeout | undefined;
-	try {
-		return await Promise.race([
-			running,
-			new Promise<typeof TIMED_OUT>((resolve) => {
-				timer = clock.setTimeout(
-					() => resolve(TIMED_OUT),
-					Math.max(0, deadline - clock.now()),
-				);
-			}),
-		]);
-	} finally {
-		clock.clearTimeout(timer);
-	}
+	return inTime(
+		deadline - clock.now(),
+		running,
+		(): typeof TIMED_OUT => TIMED_OUT,
+	);
 }

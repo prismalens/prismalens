@@ -14,3 +14,19 @@ export const wait = (ms: number, idle = false): Effect.Effect<void> =>
 		if (idle) timer.unref();
 		return Effect.sync(() => clock.clearTimeout(timer));
 	});
+
+/**
+ * What `work` gives within `ms`, or what `late` gives or throws after that. `work` itself goes on:
+ * only its owner can stop it, for one with an abort in `late`.
+ */
+export const inTime = <T, L>(
+	ms: number,
+	work: Promise<T>,
+	late: () => L,
+): Promise<T | L> =>
+	Effect.runPromise(
+		Effect.raceFirst(
+			Effect.tryPromise({ try: () => work, catch: (error) => error }),
+			Effect.map(wait(Math.max(0, ms)), late),
+		),
+	);

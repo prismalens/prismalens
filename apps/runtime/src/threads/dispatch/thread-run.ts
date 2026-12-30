@@ -62,6 +62,7 @@ import {
 	conductRun,
 	HANDOFF_TRANSCRIPT_PATH,
 	type HandoffInput,
+	inTime,
 	newGatewayServerName,
 	type PermissionPolicy,
 	prismalensLaunchPolicy,
@@ -167,22 +168,6 @@ const CHECKOUT_CONCURRENCY = 3;
 /** Stops only pathological data: every repo below it is attempted (#848). */
 export const WORKSPACE_REPOS_GUARD = 32;
 const LATE = Symbol("late");
-
-/** `work`, or `LATE` once `ms` pass first. */
-async function within<T>(
-	ms: number,
-	work: Promise<T>,
-): Promise<T | typeof LATE> {
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	const late = new Promise<typeof LATE>((r) => {
-		timer = clock.setTimeout(() => r(LATE), ms);
-	});
-	try {
-		return await Promise.race([work, late]);
-	} finally {
-		clock.clearTimeout(timer);
-	}
-}
 
 /** What a run is about, for its gateway tools (#1020). */
 function toolScope(data: ThreadJobData, agent?: string): HarnessScope {
@@ -317,9 +302,10 @@ async function runJobInternal(
 		// The level the thread already runs at; undefined when its record could not be read.
 		let held: AccessLevel | null | undefined;
 		try {
-			const current = await within(
+			const current = await inTime(
 				ASSEMBLY_MS,
 				ports.findThread(data.threadId),
+				(): typeof LATE => LATE,
 			);
 			if (current === LATE)
 				logger.warn(

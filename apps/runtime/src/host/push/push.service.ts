@@ -21,6 +21,7 @@ import {
 	THREAD_NOTICES,
 } from "@prismalens/wire";
 import * as webpush from "web-push";
+import { inTime } from "../../agents/engine/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import * as clock from "../clock.js";
 import { getOrCreateVapidKeys } from "../config/index.js";
@@ -157,9 +158,9 @@ export class PushService {
 	): Promise<Subscription> {
 		const { publicKey, privateKey } = this.vapid();
 		const agent = new Agent();
-		let deadline: NodeJS.Timeout | undefined;
 		try {
-			await Promise.race([
+			await inTime(
+				SEND_TIMEOUT_MS,
 				webpush.sendNotification(
 					{
 						endpoint: sub.endpoint,
@@ -173,18 +174,12 @@ export class PushService {
 						agent,
 					},
 				),
-				new Promise<never>((_, late) => {
-					deadline = clock.setTimeout(
-						() =>
-							late(
-								new Error(
-									`The push service did not answer in ${SEND_TIMEOUT_MS / 1000} seconds`,
-								),
-							),
-						SEND_TIMEOUT_MS,
+				() => {
+					throw new Error(
+						`The push service did not answer in ${SEND_TIMEOUT_MS / 1000} seconds`,
 					);
-				}),
-			]);
+				},
+			);
 			return this.prisma.pushSubscription.update({
 				where: { id: sub.id },
 				data: { lastDeliveryAt: clock.date(), lastError: null },
@@ -205,7 +200,6 @@ export class PushService {
 				},
 			});
 		} finally {
-			clock.clearTimeout(deadline);
 			// Ends a request that is past the deadline.
 			agent.destroy();
 		}

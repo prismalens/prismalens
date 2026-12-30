@@ -35,3 +35,4 @@ export * from "./run/thread-folder.js";
 export * from "./run/usage-limit.js";
 export * from "./run/written-path.js";
 export * from "./runner/acp-client.js";
+export { inTime } from "./wait.js";
