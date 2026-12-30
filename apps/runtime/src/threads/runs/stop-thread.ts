@@ -55,12 +55,12 @@ export async function stopThread(
 	}
 	// Past here a dispatcher may have claimed the job; the run that holds it writes the end.
 	await threadRuns.markStopRequested(id, ...(by ? ([by] as const) : []));
-	let receivers = await dispatch.requestCancel(id);
-	for (let attempt = 0; receivers === 0 && attempt < 2; attempt++) {
+	let told = dispatch.requestCancel(id);
+	for (let attempt = 0; !told && attempt < 2; attempt++) {
 		await clock.sleep(CANCEL_PUBLISH_RETRY_MS);
-		receivers = await dispatch.requestCancel(id);
+		told = dispatch.requestCancel(id);
 	}
-	if (receivers) return { asked: true };
+	if (told) return { asked: true };
 	// The job first: a row left `running` would read as failed after the next restart.
 	await dispatch.cancelOrphanedRun(id);
 	return ended(STOPPED_UNHELD);

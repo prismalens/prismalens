@@ -78,7 +78,7 @@ describe("ThreadRunsController.cancel (CANCEL slice)", () => {
 	it("running run: publishes to the cancel channel and returns the run unchanged (no status flip)", async () => {
 		const run = thread("inv-1", "running");
 		mockThreadRunsService.findById.mockResolvedValue(run);
-		mockDispatchService.requestCancel.mockResolvedValue(1);
+		mockDispatchService.requestCancel.mockReturnValue(true);
 
 		const result = await cancelHandler()({ input: { id: "inv-1" } });
 
@@ -96,7 +96,7 @@ describe("ThreadRunsController.cancel (CANCEL slice)", () => {
 		const run = thread("inv-5", "running");
 		mockThreadRunsService.findById.mockResolvedValue(run);
 		// Zero receivers on every attempt: child crashed, or the record is stuck.
-		mockDispatchService.requestCancel.mockResolvedValue(0);
+		mockDispatchService.requestCancel.mockReturnValue(false);
 		mockThreadRunsService.cancelPending.mockResolvedValue(
 			thread("inv-5", "cancelled"),
 		);
@@ -112,7 +112,7 @@ describe("ThreadRunsController.cancel (CANCEL slice)", () => {
 	it("running run nobody hears: also cancels the orphaned job row, so a restart cannot mark it failed instead", async () => {
 		const run = thread("inv-7", "running");
 		mockThreadRunsService.findById.mockResolvedValue(run);
-		mockDispatchService.requestCancel.mockResolvedValue(0);
+		mockDispatchService.requestCancel.mockReturnValue(false);
 		mockThreadRunsService.cancelPending.mockResolvedValue(
 			thread("inv-7", "cancelled"),
 		);
@@ -125,10 +125,10 @@ describe("ThreadRunsController.cancel (CANCEL slice)", () => {
 	it("running run heard on a retry: no fallback write", async () => {
 		const run = thread("inv-6", "running");
 		mockThreadRunsService.findById.mockResolvedValue(run);
-		// First publish lands in the claim→subscribe window; the retry is heard.
+		// The first try lands between the claim and the run's start; the retry finds the run.
 		mockDispatchService.requestCancel
-			.mockResolvedValueOnce(0)
-			.mockResolvedValueOnce(1);
+			.mockReturnValueOnce(false)
+			.mockReturnValueOnce(true);
 
 		const result = await cancelHandler()({ input: { id: "inv-6" } });
 
@@ -215,7 +215,7 @@ describe("ThreadRunsController.cancel (CANCEL slice)", () => {
 		mockThreadRunsService.findById
 			.mockResolvedValueOnce(thread("inv-7", "running"))
 			.mockResolvedValueOnce(thread("inv-7", "completed"));
-		mockDispatchService.requestCancel.mockResolvedValue(0);
+		mockDispatchService.requestCancel.mockReturnValue(false);
 		mockDispatchService.restoreFollowUp.mockResolvedValueOnce(false);
 		mockThreadRunsService.cancelPending.mockResolvedValueOnce(null);
 
@@ -228,7 +228,7 @@ describe("ThreadRunsController.cancel (CANCEL slice)", () => {
 		mockThreadRunsService.findById
 			.mockResolvedValueOnce(thread("inv-6", "running"))
 			.mockResolvedValueOnce({ ...thread("inv-6", "completed"), lastTurnOutcome: "stopped" });
-		mockDispatchService.requestCancel.mockResolvedValue(0);
+		mockDispatchService.requestCancel.mockReturnValue(false);
 		mockDispatchService.restoreFollowUp.mockResolvedValueOnce(true);
 
 		const result = await cancelHandler()({ input: { id: "inv-6" } });
@@ -245,7 +245,7 @@ describe("ThreadRunsController.cancel (CANCEL slice)", () => {
 		);
 		// cancelPendingJob returns false when a dispatcher claimed the job mid-race.
 		mockDispatchService.cancelPendingJob.mockResolvedValue(false);
-		mockDispatchService.requestCancel.mockResolvedValue(1);
+		mockDispatchService.requestCancel.mockReturnValue(true);
 
 		await cancelHandler()({ input: { id: "inv-4" } });
 

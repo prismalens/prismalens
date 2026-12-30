@@ -160,7 +160,7 @@ export class ThreadLifecycleService {
 				continue;
 			}
 			await this.threadRuns.markStopRequested(row.id);
-			if ((await this.dispatch.requestCancel(row.id)) === 0) {
+			if (!this.dispatch.requestCancel(row.id)) {
 				await this.dispatch.cancelOrphanedRun(row.id);
 				if (!(await this.threadRuns.cancelPending(row.id))) asked.push(row.id);
 			} else asked.push(row.id);

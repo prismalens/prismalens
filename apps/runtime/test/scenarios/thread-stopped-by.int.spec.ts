@@ -143,7 +143,7 @@ describe("a thread an app stops", () => {
 	it("names the app on the end a run that heard the stop writes, and on no other error", async () => {
 		const claude = await app();
 		const id = await running("Heard");
-		vi.spyOn(dispatch, "requestCancel").mockResolvedValue(1);
+		vi.spyOn(dispatch, "requestCancel").mockReturnValue(true);
 		await stops(claude.caller, id);
 		const error = (seq: number, message: string) =>
 			({ kind: "error", runId: id, branchId: "run", path: [], ts: NOW.toISOString(), seq, message }) as never;
@@ -164,7 +164,7 @@ describe("a thread an app stops", () => {
 });
 
 describe("the first stop names who did it", () => {
-	const heard = () => vi.spyOn(dispatch, "requestCancel").mockResolvedValue(1);
+	const heard = () => vi.spyOn(dispatch, "requestCancel").mockReturnValue(true);
 
 	it("the user, then an app: the user", async () => {
 		const claude = await app();

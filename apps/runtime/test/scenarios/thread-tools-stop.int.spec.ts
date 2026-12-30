@@ -106,9 +106,9 @@ describe("A thread stops the ones it started", () => {
 	it("Given one whose run hears the stop, Then it is stopped when its turn ends in time and `stopping` when it doesn't", async () => {
 		const me = await caller();
 		const [quick, slow] = [await running("Quick", { parentId: me }), await running("Slow", { parentId: me })];
-		vi.spyOn(dispatch, "requestCancel").mockImplementation(async (id) => {
+		vi.spyOn(dispatch, "requestCancel").mockImplementation((id) => {
 			if (id === quick) setTimeout(() => void set(quick, { status: "cancelled" }), 300);
-			return 1;
+			return true;
 		});
 		const out = await stop(me, { threads: [quick, slow] });
 		expect(out.text.split("\n")[0]).toBe("1 stopped, 1 stopping.");

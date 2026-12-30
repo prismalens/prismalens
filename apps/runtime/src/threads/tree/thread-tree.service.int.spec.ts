@@ -111,7 +111,7 @@ const dispatch = {
 		return true;
 	}),
 	cancelPendingJob: vi.fn(async () => true),
-	requestCancel: vi.fn(async () => 1),
+	requestCancel: vi.fn(() => true),
 	cancelOrphanedRun: vi.fn(async () => true),
 	holdLine: vi.fn(async () => {}),
 };

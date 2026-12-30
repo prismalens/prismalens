@@ -138,6 +138,7 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 							: event,
 					),
 				streamDone: () => closeStream(),
+				startedOn: (agent) => sink.onAgent(agent),
 				signal: controller.signal,
 				steer: steer.port,
 				...(queue ? { queue } : {}),

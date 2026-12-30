@@ -158,7 +158,7 @@ let settings: InstanceType<typeof TreeSettings>;
 let tree: InstanceType<typeof ThreadTreeService>;
 let boot: () => Promise<void>;
 /** Runs that hear a Stop: 1 while the turn is held here, 0 when nothing holds it. */
-let holders = 1;
+let held = true;
 /** Outcomes that reached the agent as messages. */
 const heard: string[] = [];
 /** What each outcome says was decided, for the thread's own line about it. */
@@ -174,7 +174,7 @@ function start() {
 			boot = hook;
 		},
 		addPromptNote: () => {},
-		requestCancel: async () => holders,
+		requestCancel: () => held,
 		cancelOrphanedRun: async () => {},
 		holdLine: async () => {},
 		restoreFollowUp: async () => false,
@@ -305,7 +305,7 @@ beforeEach(async () => {
 	heard.length = 0;
 	about.length = 0;
 	tip = HEAD;
-	holders = 1;
+	held = true;
 	vi.clearAllMocks();
 	start();
 });
