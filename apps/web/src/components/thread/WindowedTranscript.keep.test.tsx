@@ -5,7 +5,7 @@
 import { act } from "react";
 import { createPortal } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	type TranscriptRowNode,
 	type TranscriptWindow,
@@ -136,12 +136,17 @@ describe("the windowed transcript's kept rows", () => {
 		focus(held);
 		show([]);
 		const next = button("a-2");
-		// The browser reports the blur, and React draws, before it focuses the next control.
+		// The browser reports the blur, and React draws, before it focuses the next control;
+		// until then nothing but the page is active.
+		const active = vi
+			.spyOn(document, "activeElement", "get")
+			.mockReturnValue(document.body);
 		act(() => {
 			held.dispatchEvent(
 				new FocusEvent("focusout", { bubbles: true, relatedTarget: next }),
 			);
 		});
+		active.mockRestore();
 		expect(next.isConnected).toBe(true);
 		focus(next);
 		expect(mounted()).toEqual(["a", "b", "c", "d"]);
