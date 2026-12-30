@@ -2302,6 +2302,21 @@ describe("a thread that works for a connected app", () => {
 			expect(isFailure(r) && r.failure.error).toBe("above_level");
 		});
 
+		it("sent after a thread of its chain was deleted isn't held to an app whose only thread is in a removed project", async () => {
+			await prisma.toolClient.deleteMany();
+			const project = await prisma.repository.create({
+				data: { fullName: "acme/removed", url: "https://example.com/acme/removed", removedAt: new Date() },
+			});
+			await messagedBy([await toolClient("supervised")], { repositoryId: project.id });
+			const top = await thread({ accessLevel: "supervised" });
+			const from = await thread({ accessLevel: "supervised", parentId: top.id, rootId: top.id });
+			await prisma.thread.delete({ where: { id: top.id } });
+			const to = await thread(above);
+			expect(isFailure(await tree.send(from.id, say(to.id, "b7")))).toBe(false);
+			const { behindApps } = await prisma.threadMessage.findFirstOrThrow({ where: { requestId: "b7" } });
+			expect(behindApps).toBe("[]");
+		});
+
 		it.each([
 			{ about: "its sender deleted", gone: true, apps: true, state: "held" },
 			{ about: "its sender there and no app behind it", gone: false, apps: true, state: "delivered" },

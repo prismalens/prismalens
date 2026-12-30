@@ -117,14 +117,13 @@ async function appsOfDeleted(db: Db): Promise<string[]> {
 		select: { toolClientId: true, targetId: true },
 		distinct: ["toolClientId", "targetId"],
 	});
-	const there = await db.thread.findMany({
-		where: { id: { in: reached.flatMap((r) => r.targetId ?? []) } },
-		select: { id: true },
-	});
-	const live = new Set(there.map((t) => t.id));
-	return reached
-		.filter((r) => r.targetId && !live.has(r.targetId))
-		.map((r) => r.toolClientId);
+	// By id: a list leaves out a removed project's threads, which are still there.
+	const there = await Promise.all(
+		reached.map(({ targetId: id }) =>
+			id ? db.thread.findUnique({ where: { id }, select: { id: true } }) : null,
+		),
+	);
+	return reached.filter((_, i) => !there[i]).map((r) => r.toolClientId);
 }
 
 /** The level limit of each app as it is now. */
