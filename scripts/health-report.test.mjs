@@ -10,7 +10,6 @@ import { parse } from "yaml";
 import {
 	artifactRows,
 	desktopRows,
-	docRows,
 	failedFirst,
 	nightlyRows,
 	render,
@@ -54,7 +53,6 @@ test("desktopRows reads each unpacked app's size and file count against its refe
 test("render shows each size's change against its reference and never puts growth under Needs action", () => {
 	const md = render({
 		window: "w",
-		budgets: [],
 		sizes: [{ name: "app bytes", measured: 300, reference: 100 }],
 		nightly: nightlyRows([]),
 		reruns: [],
@@ -85,18 +83,6 @@ test("the health workflow's report step runs under bash, whose pipefail keeps a 
 	);
 	const step = doc.jobs.report.steps.find((s) => s.run?.includes("| tee"));
 	assert.equal(step.shell, "bash");
-});
-
-test("docRows measures every doc budget from the word counts", () => {
-	assert.deepEqual(
-		docRows({ "README.md": 100, "AGENTS.md": 50 }, (f) =>
-			f === "README.md" ? 99 : 20,
-		),
-		[
-			{ budget: "README.md words", measured: 99, ceiling: 100 },
-			{ budget: "AGENTS.md words", measured: 20, ceiling: 50 },
-		],
-	);
 });
 
 test("nightlyRows counts failed nights per job, most failures first", () => {
@@ -154,14 +140,9 @@ test("skippedTests ignores skip and quarantine text inside strings and comments"
 	]);
 });
 
-test("render puts every red budget, any under 1% headroom, red nights, reruns, skips and drift under Needs action", () => {
+test("render puts red nights, reruns, skips and drift under Needs action", () => {
 	const md = render({
 		window: "2026-12-01 to 2026-12-08",
-		budgets: [
-			{ budget: "prismalens files", measured: 1540, ceiling: 1544 },
-			{ budget: "launcher bytes", measured: 31000, ceiling: 29695 },
-			{ budget: "README.md words", measured: 50, ceiling: 100 },
-		],
 		nightly: { nights: 7, red: 1, jobs: [["Live: intake", 1]] },
 		reruns: [
 			{ name: "CI 101", url: "https://x/101", failed: ["E2E / shard 3"] },
@@ -175,8 +156,6 @@ test("render puts every red budget, any under 1% headroom, red nights, reruns, s
 			"## Health, 2026-12-01 to 2026-12-08",
 			"",
 			"### Needs action",
-			"- Budget launcher bytes over: 31000 of 29695",
-			"- Budget prismalens files under 1% headroom: 1540 of 1544 (0.26%)",
 			"- Nightly red 1 of 7 nights",
 			"- 1 run passed only on a rerun",
 			"- 1 test skipped by name",
@@ -186,13 +165,6 @@ test("render puts every red budget, any under 1% headroom, red nights, reruns, s
 			"| Job | Red nights |",
 			"| --- | --- |",
 			"| Live: intake | 1 |",
-			"",
-			"### Budgets, least headroom first",
-			"| Budget | Measured | Ceiling | Headroom |",
-			"| --- | --- | --- | --- |",
-			"| launcher bytes | 31000 | 29695 | -4.39% |",
-			"| prismalens files | 1540 | 1544 | 0.26% |",
-			"| README.md words | 50 | 100 | 50.00% |",
 			"",
 			"### Reruns",
 			"- [CI 101](https://x/101): first attempt failed E2E / shard 3",
@@ -207,7 +179,6 @@ test("render puts every red budget, any under 1% headroom, red nights, reruns, s
 test("render says so when nothing needs action", () => {
 	const md = render({
 		window: "w",
-		budgets: [{ budget: "x words", measured: 1, ceiling: 100 }],
 		nightly: { nights: 7, red: 0, jobs: [] },
 		reruns: [],
 		skipped: [],

@@ -3,20 +3,17 @@
 // Copyright 2026 Sumit Patel
 
 // The weekly health report health.yml posts on the open `Repo health` issue: nightly failures by job,
-// every budget's headroom, artifact and app sizes, runs that passed only on a rerun, tests skipped by name and positioning
-// drift. Red, or under 1% headroom, lands under "Needs action". `--dry-run` prints instead of posting.
+// artifact and app sizes, runs that passed only on a rerun, tests skipped by name and positioning
+// drift. Red lands under "Needs action". `--dry-run` prints instead of posting.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import ts from "typescript";
-import { countWords } from "./docs-check.mjs";
 import { keywordDrift, readSource, repoDrift } from "./positioning.mjs";
 
 export const TITLE = "Repo health";
 const RERUN_WORKFLOWS = ["CI", "Nightly", "Standalone CLI build"];
-
-/** @typedef {{ budget: string, measured: number, ceiling: number }} BudgetRow */
 
 /** @typedef {{ name: string, measured: number, reference: number }} SizeRow */
 
@@ -61,18 +58,6 @@ export function desktopRows(log) {
 		];
 	});
 }
-
-/**
- * @param {Record<string, number>} budgets docs-budgets.json's words per file
- * @param {(file: string) => number} words
- * @returns {BudgetRow[]}
- */
-export const docRows = (budgets, words) =>
-	Object.entries(budgets).map(([file, ceiling]) => ({
-		budget: `${file} words`,
-		measured: words(file),
-		ceiling,
-	}));
 
 /** @param {{ conclusion: string, failed: string[] }[]} runs */
 export function nightlyRows(runs) {
@@ -147,9 +132,6 @@ export const skippedTests = (files) =>
 			.map((i) => `${file}:${i + 1} ${lines[i].trim()}`);
 	});
 
-const headroom = (/** @type {BudgetRow} */ r) =>
-	((r.ceiling - r.measured) / r.ceiling) * 100;
-
 const plural = (
 	/** @type {number} */ n,
 	/** @type {string} */ one,
@@ -157,29 +139,18 @@ const plural = (
 ) => `${n} ${n === 1 ? one : many}`;
 
 /**
- * @param {{ window: string, budgets: BudgetRow[], sizes: SizeRow[], nightly: ReturnType<typeof nightlyRows>,
+ * @param {{ window: string, sizes: SizeRow[], nightly: ReturnType<typeof nightlyRows>,
  *   reruns: { name: string, url: string, failed: string[] }[], skipped: string[], drift: string[] }} report
  */
 export function render({
 	window,
-	budgets,
 	sizes = [],
 	nightly,
 	reruns,
 	skipped,
 	drift,
 }) {
-	const sorted = [...budgets].sort((a, b) => headroom(a) - headroom(b));
 	const action = [
-		...sorted.flatMap((r) =>
-			r.measured > r.ceiling
-				? [`Budget ${r.budget} over: ${r.measured} of ${r.ceiling}`]
-				: headroom(r) < 1
-					? [
-							`Budget ${r.budget} under 1% headroom: ${r.measured} of ${r.ceiling} (${headroom(r).toFixed(2)}%)`,
-						]
-					: [],
-		),
 		...(nightly.red
 			? [
 					`Nightly red ${nightly.red} of ${plural(nightly.nights, "night", "nights")}`,
@@ -209,14 +180,6 @@ export function render({
 					...nightly.jobs.map(([job, n]) => `| ${job} | ${n} |`),
 				]
 			: ["No failed jobs."]),
-		"",
-		"### Budgets, least headroom first",
-		"| Budget | Measured | Ceiling | Headroom |",
-		"| --- | --- | --- | --- |",
-		...sorted.map(
-			(r) =>
-				`| ${r.budget} | ${r.measured} | ${r.ceiling} | ${headroom(r).toFixed(2)}% |`,
-		),
 		"",
 		...(sizes.length
 			? [
@@ -282,7 +245,7 @@ function lastGreen(/** @type {string} */ repo, /** @type {string} */ workflow) {
 	return run?.id ?? null;
 }
 
-/** Every budget line `parse` reads in the logs of a run's jobs whose name matches `jobName`. */
+/** Every size line `parse` reads in the logs of a run's jobs whose name matches `jobName`. */
 function measuredIn(
 	/** @type {string} */ repo,
 	/** @type {number | null} */ id,
@@ -324,9 +287,6 @@ function main() {
 		failed: r.conclusion === "success" ? [] : failedJobs(repo, r.id),
 	}));
 
-	const { budgets: docBudgets } = JSON.parse(
-		readFileSync(join(root, "scripts", "docs-budgets.json"), "utf8"),
-	);
 	const sizes = [
 		...measuredIn(repo, lastGreen(repo, "ci.yml"), /^Pack npm tarball$/),
 		...measuredIn(
@@ -339,11 +299,6 @@ function main() {
 			lastGreen(repo, "build-desktop-app.yml"),
 			/^Build and smoke/,
 			desktopRows,
-		),
-	];
-	const budgets = [
-		...docRows(docBudgets, (f) =>
-			countWords(readFileSync(join(root, f), "utf8")),
 		),
 	];
 
@@ -396,7 +351,6 @@ function main() {
 	]);
 	const body = render({
 		window,
-		budgets,
 		sizes,
 		nightly: nightlyRows(nights),
 		reruns,
