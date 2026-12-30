@@ -617,6 +617,7 @@ export class ThreadRunsService {
 	async appendEvents(
 		threadId: string,
 		events: CanonicalEvent[],
+		onStored?: (event: CanonicalEvent) => void,
 	): Promise<{ inserted: number; duplicates: number }> {
 		const stored: CanonicalEvent[] = [];
 		let inserted = 0;
@@ -625,6 +626,7 @@ export class ThreadRunsService {
 			await this.insertEach(threadId, events, stored, (n) => {
 				inserted += n.inserted;
 				duplicates += n.duplicates;
+				onStored?.(n.event);
 			});
 		} finally {
 			// Rows committed before a throw still reach the streams, the idle clock and the
@@ -654,7 +656,11 @@ export class ThreadRunsService {
 		threadId: string,
 		events: CanonicalEvent[],
 		stored: CanonicalEvent[],
-		count: (n: { inserted: number; duplicates: number }) => void,
+		count: (n: {
+			inserted: number;
+			duplicates: number;
+			event: CanonicalEvent;
+		}) => void,
 	): Promise<void> {
 		for (const raw of events) {
 			const event = await this.signed(threadId, raw);
@@ -675,7 +681,7 @@ export class ThreadRunsService {
 						await tx.threadEvent.create({ data });
 					});
 				else await this.prisma.threadEvent.create({ data });
-				count({ inserted: 1, duplicates: 0 });
+				count({ inserted: 1, duplicates: 0, event: raw });
 				stored.push(event);
 			} catch (error) {
 				if (
@@ -685,7 +691,7 @@ export class ThreadRunsService {
 					)
 				)
 					throw error;
-				count({ inserted: 0, duplicates: 1 });
+				count({ inserted: 0, duplicates: 1, event: raw });
 			}
 			// Also on a duplicate: the store retries a batch whose projection write failed (#1176).
 			if (event.kind === "subagent")

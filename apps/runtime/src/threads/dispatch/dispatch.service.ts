@@ -1052,8 +1052,8 @@ export class DispatchService {
 			},
 			lastEventSeq: (id) => this.threadRunsService.lastEventSeq(id),
 			signed: (id, event) => this.threadRunsService.signed(id, event),
-			appendEvents: async (id, events) => {
-				await this.threadRunsService.appendEvents(id, events);
+			appendEvents: async (id, events, onStored) => {
+				await this.threadRunsService.appendEvents(id, events, onStored);
 			},
 			clearEvents: async (id) => {
 				await this.threadRunsService.clearEvents(id);
