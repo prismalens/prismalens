@@ -2294,9 +2294,17 @@ describe("a thread that works for a connected app", () => {
 			expect(await outcome("b3")).toBe(state);
 		});
 
-		it("is refused when sent after the middle thread its app messaged was deleted", async () => {
+		it.each([
+			{ when: "was deleted", pruned: false },
+			{ when: "was deleted and the app's old requests pruned", pruned: true },
+		])("is refused when sent after the middle thread its app messaged $when", async ({ pruned }) => {
 			const { middle, from } = await belowMiddle("supervised");
 			await prisma.thread.delete({ where: { id: middle.id } });
+			if (pruned) {
+				await prisma.toolClientRequest.updateMany({ data: { createdAt: new Date(0), finishedAt: new Date(0) } });
+				const { OutsideAdmission } = await import("../../transport/tool-clients/outside-admission.service.js");
+				await OutsideAdmission.prototype.prune.call({ prisma } as never);
+			}
 			const to = await thread(above);
 			const r = await tree.send(from.id, say(to.id, "b4"));
 			expect(isFailure(r) && r.failure.error).toBe("above_level");
