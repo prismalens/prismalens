@@ -61,16 +61,16 @@
 
 import {
 	closeSync,
+	fstatSync,
 	linkSync,
 	mkdirSync,
 	openSync,
 	readFileSync,
 	statSync,
-	writeFileSync,
 	writeSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { renameSync, unlinkSync } from "../held-files.js";
+import { unlinkSync } from "../held-files.js";
 import {
 	installOwnerEntry,
 	isUpdateOwner,
@@ -506,14 +506,20 @@ export function acquireWorkspaceLock(
 /** This process now serves the home: a launcher that waited for it is told so, and gives up. */
 export function markWorkspaceStarted(): void {
 	if (!heldLockPath) return;
-	const owner = JSON.parse(
+	const { starting: _, ...owner } = JSON.parse(
 		readFileSync(heldLockPath, "utf8"),
 	) as WorkspaceLockOwner;
-	const tmp = `${heldLockPath}.${process.pid}.tmp`;
-	writeFileSync(tmp, JSON.stringify({ ...owner, starting: undefined }), {
-		mode: 0o600,
-	});
-	renameSync(tmp, heldLockPath);
+	// Windows can refuse for good to replace this file while a scan has it open. Written in place at
+	// the same length, it is never empty or cut short for a reader.
+	const fd = openSync(heldLockPath, "r+");
+	try {
+		const record = Buffer.alloc(fstatSync(fd).size, " ");
+		record.write(JSON.stringify(owner));
+		for (let at = 0; at < record.length; )
+			at += writeSync(fd, record, at, record.length - at, at);
+	} finally {
+		closeSync(fd);
+	}
 }
 
 /**
