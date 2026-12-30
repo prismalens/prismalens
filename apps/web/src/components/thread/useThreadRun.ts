@@ -251,6 +251,9 @@ export function useThreadRun(
 	}, [windowed, stream.status, id, queryClient, catchUp]);
 
 	// Stop and messages belong to one run: another selection starts clean.
+	const root = thread?.rootRequestId ?? undefined;
+	/** The message Stop was pressed on, so the next one never reads as stopping. */
+	const stopKey = `${id}:${root ?? ""}`;
 	const [stopRequestedFor, setStopRequestedFor] = useState<string | null>(null);
 	const [pending, setPending] = useState<{
 		runId: string;
@@ -266,7 +269,7 @@ export function useThreadRun(
 	const message = useSendThreadMessage();
 
 	const stopRequested =
-		isActive && (stopRequestedFor === id || !!thread?.stopRequestedAt);
+		isActive && (stopRequestedFor === stopKey || !!thread?.stopRequestedAt);
 	const failed = !!thread && thread.status === "failed";
 	const state: RunState | null = thread
 		? runState(thread.status, {
@@ -286,9 +289,9 @@ export function useThreadRun(
 	const { mutate: cancelMutate } = cancel;
 	const stop = useCallback(
 		(opts?: { onSuccess?: () => void; onError?: (error: unknown) => void }) => {
-			setStopRequestedFor(id);
+			setStopRequestedFor(stopKey);
 			cancelMutate(
-				{ id },
+				{ id, rootRequestId: root },
 				{
 					onSuccess: () => opts?.onSuccess?.(),
 					onError: (error) => {
@@ -298,7 +301,7 @@ export function useThreadRun(
 				},
 			);
 		},
-		[cancelMutate, id],
+		[cancelMutate, id, root, stopKey],
 	);
 
 	const { mutateAsync: messageSend } = message;
