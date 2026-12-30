@@ -20,6 +20,7 @@ let thread = "";
 /** Each round trip to the SQLite worker, by kind. */
 let calls: string[] = [];
 let warnings: string[] = [];
+let errors: string[] = [];
 
 const gates: (() => void)[] = [];
 function gate() {
@@ -117,10 +118,15 @@ beforeEach(async () => {
 	if (!pl["app"]) await pl.boot();
 	calls = [];
 	warnings = [];
-	const warn = Logger.prototype.warn;
+	errors = [];
+	const { warn, error } = Logger.prototype;
 	vi.spyOn(Logger.prototype, "warn").mockImplementation(function (this: Logger, ...args) {
 		warnings.push(String(args[0]));
 		return warn.apply(this, args);
+	});
+	vi.spyOn(Logger.prototype, "error").mockImplementation(function (this: Logger, ...args) {
+		errors.push(String(args[0]));
+		return error.apply(this, args);
 	});
 });
 afterEach(async () => {
@@ -225,22 +231,18 @@ describe("Stopping PrismaLens keeps what it accepted and takes nothing more", ()
 		const { rootRequestId } = await pl.api<{ rootRequestId?: string }>(threadPath(id));
 		const pressed = await pl.fetchAs("POST", `${threadPath(id)}/cancel`, { rootRequestId });
 		expect(pressed.status).toBe(200);
-		const { dispatch, prisma } = pl.running();
+		const { prisma } = pl.running();
 		const before = await prisma.thread.findUniqueOrThrow({ where: { id } });
 		expect({ status: before.status, asked: before.stopRequestedAt !== null }).toEqual({ status: "running", asked: true });
-		const run = dispatch["dispatcher"].run(id);
-		if (!run) throw new Error("the run ended before the stop");
 		// A stop soon after a start counts towards a boot loop, which would hold the next start's runs.
 		await pl.ranSince(new Date(Date.now() - 10 * 60_000));
-		let runEnded = false;
-		const over = run.done.finally(() => {
-			runEnded = true;
-		});
+		/** The run's own end, which it can no longer store. */
+		const lateEnds = async () => errors.filter((m) => m === `Failed to persist cancelled status: ${STOPPING}`).length;
 
 		const { ended } = await beginStop();
 		await ended;
-		expect(runEnded).toBe(false);
-		await over;
+		expect(await lateEnds()).toBe(0);
+		await eventually(lateEnds, (n) => n === 1, "the run to end after the stop", 30_000);
 		await settle();
 		expect(afterClose()).toEqual([]);
 

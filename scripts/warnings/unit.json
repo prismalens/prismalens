@@ -242,7 +242,7 @@
 			"ref": "#1928"
 		},
 		{
-			"match": "^pino: \\[ThreadProcessor\\] Failed to persist cancelled status$",
+			"match": "^pino: \\[ThreadProcessor\\] Failed to persist cancelled status: PrismaLens is stopping$",
 			"why": "stop-drains-writes.int.spec stops PrismaLens while a run's agent ignores its Stop, to show the run's late cancelled write is refused and the next start records it",
 			"ref": "#1928"
 		}
