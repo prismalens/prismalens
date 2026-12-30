@@ -384,6 +384,12 @@ const fileAttrs = (key: string, file: File, pasted?: string) => ({
 	...(pasted !== undefined ? { pasted } : {}),
 });
 
+/** What a person put in the box: a file's upload landing is no change to it. */
+const docWords = (doc: ComposerDoc) =>
+	JSON.stringify(doc, (_, v) =>
+		v?.chip === "file" ? { ...v, id: undefined } : v,
+	);
+
 const docHasFile = (doc: ComposerDoc, key: string) =>
 	docParts(doc).files.some((f) => f.key === key);
 
@@ -709,6 +715,13 @@ export function Composer({
 	// A deferred draft stays locked while it is unchanged; editing it makes a new send.
 	const draftId = JSON.stringify(doc);
 	const busy = sending || held.has(draftId) || !!pending;
+	/** The last send that failed, and whether the box has changed since. */
+	const failed = useRef<{ words: string; changed: boolean } | null>(null);
+	const words = useMemo(() => docWords(doc), [doc]);
+	useEffect(() => {
+		if (failed.current && failed.current.words !== words)
+			failed.current.changed = true;
+	}, [words]);
 	const sendable =
 		!busy &&
 		!blocked &&
@@ -1356,6 +1369,7 @@ export function Composer({
 			for (const key of Array.from(filesNow.current.keys()))
 				if (sentKeys.has(key) || !docHasFile(docNow.current, key))
 					void dropFile(scope, key);
+		failed.current = null;
 		setRefusal(null);
 		setHint(null);
 		// The server deleted the draft's uploads with the send; the next file starts a new key.
@@ -1504,6 +1518,7 @@ export function Composer({
 		if (!canSend) return;
 		accepted.current = rating?.broken ? rating.text : null;
 		const sentDocNow = docNow.current;
+		const anew = !!failed.current?.changed;
 		let sentText = parts.text;
 		let shift = 0;
 		// A picked command goes first in its own turn; typed, the app's command wins (#1024).
@@ -1570,6 +1585,15 @@ export function Composer({
 			writeStored(SENT_ANYWHERE, elsewhere);
 			setAnywhere(elsewhere);
 		};
+		const notSent = (e: unknown) => {
+			const sentWords = docWords(sentDocNow);
+			failed.current = {
+				words: sentWords,
+				changed: docWords(docNow.current) !== sentWords,
+			};
+			takeBack();
+			setRefusal(getErrorMessage(e));
+		};
 		try {
 			const fields = await draft.sendFields();
 			const reply = await to(
@@ -1585,6 +1609,7 @@ export function Composer({
 					references: parts.references,
 					...fields,
 					...extras,
+					...(anew ? { anew: true } : {}),
 					...(acceptRating ? { acceptRating: true } : {}),
 					...(compactNext
 						? contextAlternative(context) === "compact"
@@ -1621,14 +1646,12 @@ export function Composer({
 					},
 					(e: unknown) => {
 						setHeld(without(sentId));
-						takeBack();
-						setRefusal(getErrorMessage(e));
+						notSent(e);
 					},
 				);
 			} else takeBack();
 		} catch (e) {
-			takeBack();
-			setRefusal(getErrorMessage(e));
+			notSent(e);
 		} finally {
 			draft.release();
 			setSending(false);

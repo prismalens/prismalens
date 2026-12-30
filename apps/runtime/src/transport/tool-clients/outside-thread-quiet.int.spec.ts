@@ -50,14 +50,14 @@ describe("a message sent to a thread that sat idle", () => {
 			where: { threadId: id },
 		});
 		const fresh = `working since ${at(queued.runAt)} (under 1 min)`;
-		for (const answer of [
-			sent,
-			await call(app, "pl_thread_read", { thread: id }),
-			await call(app, "pl_thread_list", {}),
-		]) {
-			expect(answer.text).toContain(fresh);
-			expect(answer.text).not.toContain("no sign from its agent");
-		}
+		expect(sent.text).toContain(fresh);
+		expect(sent.text).not.toContain("no sign from its agent");
+		const read = await call(app, "pl_thread_read", { thread: id });
+		expect(read.text).toContain(fresh);
+		expect(read.text).not.toContain("no sign from its agent");
+		const list = await call(app, "pl_thread_list", {});
+		expect(list.text).toContain(fresh);
+		expect(list.text).not.toContain("no sign from its agent");
 		// What the app's own thread list reads.
 		const listed = await pl.api<{ statuses: Record<string, unknown> }>(
 			"/threads/statuses",

@@ -790,6 +790,7 @@ function ThreadView({ id }: { id: string }) {
 			);
 			const taken = await sendMessage(env.text, now ? "now" : "queue", {
 				attachments,
+				...(env.anew ? { anew: true } : {}),
 				fields: {
 					...messageFields(env),
 					...(retryFirst && env.attachmentsAt?.length

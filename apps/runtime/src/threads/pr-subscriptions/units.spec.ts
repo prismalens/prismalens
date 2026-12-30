@@ -1159,17 +1159,17 @@ describe("reads.ts", () => {
 
 		// asRateLimited helper tests
 		const errRateLimited = new RateLimited(123456);
-		expect(asRateLimited(errRateLimited, now)?.retryAt).toBe(123456);
+		expect(asRateLimited(errRateLimited)?.retryAt).toBe(123456);
 
 		const errHostRetry = new HostReadError("refused", 429, 789000);
-		expect(asRateLimited(errHostRetry, now)?.retryAt).toBe(789000);
+		expect(asRateLimited(errHostRetry)?.retryAt).toBe(789000);
 
 		const errHost429NoRetry = new HostReadError("refused", 429);
-		expect(asRateLimited(errHost429NoRetry, now)?.retryAt).toBe(now.getTime() + 60_000);
+		expect(asRateLimited(errHost429NoRetry)?.retryAt).toBe(now.getTime() + 60_000);
 
 		const errHost500 = new HostReadError("internal", 500);
-		expect(asRateLimited(errHost500, now)).toBeNull();
-		expect(asRateLimited(new Error("generic"), now)).toBeNull();
+		expect(asRateLimited(errHost500)).toBeNull();
+		expect(asRateLimited(new Error("generic"))).toBeNull();
 	});
 
 	it("a tail list whose pages are all filtered out still advances its page (OBJ-038)", async () => {
@@ -2072,13 +2072,28 @@ describe("review follow-ups on #1185 (reads, own writes, hosts)", () => {
 		]);
 	});
 
-	it("a rate limit on the workflow runs fails the poll as rate limited", async () => {
-		const limited = () =>
-			new Response(null, { status: 403, headers: { "retry-after": "30" } });
-		await expect(rerun(limited)).rejects.toMatchObject({
-			name: "RateLimited",
-		});
-	});
+	it.each([
+		["the 30 seconds the host asked for", 403, { "retry-after": "30" }, 30_000],
+		["a minute when the host named no time", 429, {}, 60_000],
+	])(
+		"a rate limit on the workflow runs waits %s, counted from its answer",
+		async (_, status, headers, wait) => {
+			vi.useFakeTimers({ toFake: ["Date"] });
+			onTestFinished(() => {
+				vi.useRealTimers();
+			});
+			const answeredAt = new Date("2026-11-18T10:00:20.000Z").getTime();
+			vi.setSystemTime(answeredAt - 20_000);
+			const limited = () => {
+				vi.setSystemTime(answeredAt);
+				return new Response(null, { status, headers });
+			};
+			await expect(rerun(limited)).rejects.toMatchObject({
+				name: "RateLimited",
+				retryAt: answeredAt + wait,
+			});
+		},
+	);
 
 	it("a check list cut at the page cap is partial: checks_done waits for the whole list", async () => {
 		const run = (n: number) => ({

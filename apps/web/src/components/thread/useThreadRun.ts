@@ -321,6 +321,8 @@ export function useThreadRun(
 				to?: RunChoice;
 				/** The envelope's quotes, references, draft and cold-dock choices (lib/composer-send.ts). */
 				fields?: MessageFields;
+				/** Not a repeat of a send whose answer was lost, whatever it says. */
+				anew?: boolean;
 			},
 		): Promise<boolean> => {
 			const places = opts?.fields?.attachmentsAt;
@@ -349,7 +351,9 @@ export function useThreadRun(
 			]);
 			// The same words sent again after a lost answer keep their id, so the API takes them once.
 			const lost =
-				unanswered.current?.content === content ? unanswered.current : null;
+				!opts?.anew && unanswered.current?.content === content
+					? unanswered.current
+					: null;
 			unanswered.current = null;
 			const sentAs = lost?.messageId ?? randomId();
 			let result: Awaited<ReturnType<typeof messageSend>>;

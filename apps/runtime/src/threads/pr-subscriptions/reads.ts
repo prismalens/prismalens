@@ -77,12 +77,11 @@ function refusal(res: Response): RateLimited | null {
 }
 
 /** A refusal thrown by a shared read (hand-off 32) as ours. */
-export function asRateLimited(e: unknown, now: Date): RateLimited | null {
+export function asRateLimited(e: unknown): RateLimited | null {
 	if (e instanceof RateLimited) return e;
 	if (e instanceof HostReadError && e.status !== undefined)
 		if (e.retryAt !== undefined) return new RateLimited(e.retryAt);
-		else if (e.status === 429)
-			return new RateLimited(now.getTime() + REFUSED_MS);
+		else if (e.status === 429) return new RateLimited(clock.now() + REFUSED_MS);
 	return null;
 }
 
@@ -364,7 +363,6 @@ async function currentRuns(
 	base: string,
 	sha: string,
 	runs: SnapCheck[],
-	now: Date,
 ): Promise<SnapCheck[]> {
 	try {
 		return await dropReplaced(
@@ -383,7 +381,7 @@ async function currentRuns(
 			},
 		);
 	} catch (e) {
-		const limited = asRateLimited(e, now);
+		const limited = asRateLimited(e);
 		if (limited) throw limited;
 		if (e instanceof HostReadError && (e.status === 403 || e.status === 404))
 			return runs;
@@ -705,7 +703,7 @@ export async function readTick(
 			for (const s of statuses)
 				if (!byContext.has(s.key)) byContext.set(s.key, s);
 			checks = [
-				...(await currentRuns(ctx, base, head, runs, input.now)),
+				...(await currentRuns(ctx, base, head, runs)),
 				...byContext.values(),
 			];
 		}
