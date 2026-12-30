@@ -1471,6 +1471,7 @@ test("a PR keeps the clock-ahead limits replay only when it changes schedule or 
 		"apps/runtime/src/automation/wakes/inbox.service.ts",
 		"apps/runtime/src/threads/pr-subscriptions/reads.ts",
 		"apps/runtime/src/threads/thread-watches.service.ts",
+		"apps/runtime/src/threads/person-clock.ts",
 		"apps/runtime/src/threads/code-hosts/__fixtures__/fake-code-host.ts",
 		"apps/runtime/src/host/clock.ts",
 		"apps/runtime/test/scenarios/limits-replay.int.spec.ts",

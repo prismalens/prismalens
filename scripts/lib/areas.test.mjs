@@ -286,7 +286,7 @@ test("the product sources the browser tests import are read through a build's pa
 			]),
 	));
 
-test("a source the browser tests import, or one it uses, reaches every area", () => {
+test("a source that one the browser tests import uses reaches every area", () => {
 	const ctx = {
 		areas: AREAS,
 		graph: GRAPH,

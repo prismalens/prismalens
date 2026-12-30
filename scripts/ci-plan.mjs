@@ -339,7 +339,7 @@ export const DATA = [
 /** What the limits replay drives with a clock: schedules, wakes, PR polls, the clock's door, and the replay's own files. */
 const LATER_REPLAY = [
 	/^apps\/runtime\/src\/(automation|threads\/pr-subscriptions|threads\/code-hosts\/__fixtures__)\//,
-	/^apps\/runtime\/src\/(host\/clock|threads\/thread-watches\.service)\.ts$/,
+	/^apps\/runtime\/src\/(host\/clock|threads\/(thread-watches\.service|person-clock))\.ts$/,
 	/^apps\/runtime\/test\/scenarios\/(limits-replay\.int\.spec|support\/(replay|scenario-app|held-loops))\.ts$/,
 ];
 

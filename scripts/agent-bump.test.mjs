@@ -645,6 +645,8 @@ test("every file the qualification scripts load qualifies an agent", () => {
 		"scripts/admission-fake.mjs",
 		"apps/runtime/scripts/engine/acp-admission.ts",
 		"apps/runtime/scripts/engine/acp-matrix.ts",
+		// Data the scripted model reads by a joined path, which the walk below cannot follow.
+		"scripts/fakes/scenarios/agents.json",
 	];
 	for (let file = queue.pop(); file; file = queue.pop()) {
 		if (seen.has(file)) continue;
@@ -661,12 +663,14 @@ test("every file the qualification scripts load qualifies an agent", () => {
 		}
 	}
 	// The walk went through the engine and the tools the stub gateway loads by path.
-	for (const reached of [
-		"apps/runtime/src/agents/engine/runner/acp-client.ts",
-		"apps/runtime/src/transport/gateway/tools/threads.ts",
-		"apps/runtime/src/threads/asks/ask-action.ts",
-	])
-		assert.equal(seen.has(reached), true, reached);
+	assert.deepEqual(
+		[
+			"apps/runtime/src/agents/engine/runner/acp-client.ts",
+			"apps/runtime/src/transport/gateway/tools/threads.ts",
+			"apps/runtime/src/threads/asks/ask-action.ts",
+		].filter((f) => !seen.has(f)),
+		[],
+	);
 	assert.deepEqual(
 		[...seen].filter((f) => qualified([f]).length === 0),
 		[],
