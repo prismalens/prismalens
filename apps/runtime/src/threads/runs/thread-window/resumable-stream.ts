@@ -94,7 +94,6 @@ export class ResumableStream {
 	>();
 	private readonly committedSent = new BoundedKeys();
 	private readonly inTurn = oneAtATime();
-	private tick: ReturnType<typeof setInterval> | null = null;
 	private unsubscribe: (() => void)[] = [];
 
 	constructor(
@@ -111,32 +110,46 @@ export class ResumableStream {
 			() => this.onTerminal("done"),
 			() => this.onTerminal("unknown"),
 		);
-		this.unsubscribe.push(relay.unsubscribe);
-		this.unsubscribe.push(
+		this.own(relay.unsubscribe);
+		this.own(
 			this.source.onCommit(this.threadId, (what) => {
-				if (what === "reset") void this.reset();
+				if (what === "reset") this.reset().catch(() => this.end(false));
 				else this.pull();
 			}),
 		);
-		const head = await this.source.head(this.threadId);
-		this.gen = head.gen;
-		this.lost = head.lost;
-		if (this.cursor && this.cursor.gen !== head.gen) return this.reset();
-		this.through = this.cursor ? this.cursor.ordinal : head.revision;
-		await this.pull();
+		// First in line: a commit that lands meanwhile is pulled once the cursor is known.
+		await this.inTurn(() => this.open());
+		if (this.closed) return;
 		this.replaying = false;
 		const held = this.buffered;
 		this.buffered = [];
 		for (const event of held) this.sendLive(event);
 		if (this.terminal) return this.finish(this.terminal);
-		this.tick = clock.setInterval(() => this.pull(), PULL_TICK_MS);
-		this.tick.unref?.();
+		const tick = clock.setInterval(() => this.pull(), PULL_TICK_MS);
+		tick.unref?.();
+		this.own(() => clock.clearInterval(tick));
+	}
+
+	private async open(): Promise<void> {
+		if (this.closed) return;
+		const head = await this.source.head(this.threadId);
+		if (this.closed) return;
+		this.gen = head.gen;
+		this.lost = head.lost;
+		if (this.cursor && this.cursor.gen !== head.gen) return this.reset();
+		this.through = this.cursor ? this.cursor.ordinal : head.revision;
+		await this.pullOnce().catch(() => {});
+	}
+
+	/** Released at the stop, or at once when that has already happened. */
+	private own(release: () => void): void {
+		if (this.closed) release();
+		else this.unsubscribe.push(release);
 	}
 
 	stop(): void {
 		if (this.closed) return;
 		this.closed = true;
-		if (this.tick) clock.clearInterval(this.tick);
 		for (const off of this.unsubscribe) off();
 		this.unsubscribe = [];
 	}
@@ -149,6 +162,7 @@ export class ResumableStream {
 
 	private async reset(): Promise<void> {
 		const head = await this.source.head(this.threadId);
+		if (this.closed) return;
 		this.sink.send("reset", { gen: head.gen });
 		this.end(true);
 	}
@@ -194,6 +208,7 @@ export class ResumableStream {
 	private async pullOnce(): Promise<void> {
 		if (this.closed) return;
 		const head = await this.source.head(this.threadId);
+		if (this.closed) return;
 		if (head.gen !== this.gen) return this.reset();
 		this.lost = head.lost;
 		if (head.revision <= this.through) return;
@@ -271,6 +286,7 @@ export class ResumableStream {
 		if (kind === "unknown") {
 			// No relay buffer: a finished-and-swept run and one mid-restart look alike here; the row decides.
 			const head = await this.source.head(this.threadId);
+			if (this.closed) return;
 			if (!isWorkflowTerminal(head.status)) return this.end(false);
 		}
 		this.sink.send("done", {
