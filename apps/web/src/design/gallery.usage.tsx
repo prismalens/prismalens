@@ -280,7 +280,8 @@ export const usageGallery: GallerySection[] = [
 		id: "usage-model-card",
 		title: "Usage: a model's card",
 		render: () => (
-			<div className="max-w-[480px]">
+			// The dialog's inner width.
+			<div className="max-w-[440px]">
 				<ModelCardBody model={sonnet} step="day" />
 			</div>
 		),
