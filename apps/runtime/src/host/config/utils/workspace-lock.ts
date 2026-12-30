@@ -509,13 +509,14 @@ export function markWorkspaceStarted(): void {
 	const { starting: _, ...owner } = JSON.parse(
 		readFileSync(heldLockPath, "utf8"),
 	) as WorkspaceLockOwner;
-	// Windows can refuse for good to replace this file while a scan has it open. One write of the
-	// same length changes it in place, and no reader finds it half written.
+	// Windows can refuse for good to replace this file while a scan has it open. Written in place at
+	// the same length, it is never empty or cut short for a reader.
 	const fd = openSync(heldLockPath, "r+");
 	try {
 		const record = Buffer.alloc(fstatSync(fd).size, " ");
 		record.write(JSON.stringify(owner));
-		writeSync(fd, record, 0, record.length, 0);
+		for (let at = 0; at < record.length; )
+			at += writeSync(fd, record, at, record.length - at, at);
 	} finally {
 		closeSync(fd);
 	}

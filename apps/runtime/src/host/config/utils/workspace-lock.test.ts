@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { spawn, spawnSync } from "node:child_process";
-import {
+import fs, {
 	closeSync,
 	existsSync,
 	mkdirSync,
@@ -13,6 +13,7 @@ import {
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -97,11 +98,11 @@ describe("workspace lock (#605 edge 5)", () => {
 		unlinkSync(lockIn(dir));
 	});
 
-	it("stops saying it is starting while another program has the lock file open", () => {
+	it("stops saying it is starting while the lock file is held open", () => {
 		const dir = workspace();
 		const release = acquireWorkspaceLock(dir, { port: 3162, starting: true });
 		const starting = JSON.parse(readFileSync(lockIn(dir), "utf8"));
-		expect(starting.starting).toBe(true);
+		expect(starting).toMatchObject({ pid: process.pid, port: 3162, starting: true });
 		const open = openSync(lockIn(dir), "r");
 		try {
 			markWorkspaceStarted();
@@ -114,6 +115,27 @@ describe("workspace lock (#605 edge 5)", () => {
 			release();
 		}
 		expect(existsSync(lockIn(dir))).toBe(false);
+	});
+
+	it("writes the whole record when the disk takes only part of a write", () => {
+		const dir = workspace();
+		const release = acquireWorkspaceLock(dir, { port: 3163, starting: true });
+		const { starting: _, ...serving } = JSON.parse(readFileSync(lockIn(dir), "utf8"));
+		const write = fs.writeSync as (fd: number, data: Buffer, from: number, length: number, at: number) => number;
+		const partly = vi
+			.spyOn(fs, "writeSync")
+			.mockImplementation(((fd: number, data: Buffer, from: number, length: number, at: number) =>
+				write(fd, data, from, Math.min(length, 10), at)) as typeof fs.writeSync);
+		syncBuiltinESMExports();
+		try {
+			markWorkspaceStarted();
+		} finally {
+			partly.mockRestore();
+			syncBuiltinESMExports();
+		}
+		expect(readWorkspaceLock(dir)).toEqual(serving);
+		expect(serving.port).toBe(3163);
+		release();
 	});
 
 	it("refuses a workspace held by another live process", () => {
