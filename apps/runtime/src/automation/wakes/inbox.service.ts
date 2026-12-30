@@ -32,8 +32,8 @@ import { TREE_BRANCH, treeMessageText } from "../../threads/tree/tree-text.js";
 import { registryFacts } from "./session.js";
 import type { Wake } from "./wakes.service.js";
 
-/** A removal, and the ends of the turn it was made in: they record one that could not be stored. */
-const SAYS_REMOVED: ReadonlySet<CanonicalEvent["kind"]> = new Set([
+/** A removal, and a turn's ends: they record a removal that could not be stored, and what a Stop dropped. */
+const ENDS_WAITING: ReadonlySet<CanonicalEvent["kind"]> = new Set([
 	"message_withdrawn",
 	"branch_done",
 	"error",
@@ -108,8 +108,8 @@ export class InboxService {
 		this.threadRuns.onEventsAppended(async (id, events) => {
 			await this.markDelivered(id, events);
 			// Not left to its wake, which a Stop or a settle may end first.
-			if (events.some((e) => SAYS_REMOVED.has(e.kind)))
-				await this.closeRemoved(id);
+			if (events.some((e) => ENDS_WAITING.has(e.kind)))
+				await this.closeEnded(id);
 		});
 	}
 
@@ -285,8 +285,8 @@ export class InboxService {
 		});
 	}
 
-	/** Ends every row still waiting for a message the person removed. */
-	private async closeRemoved(threadId: string): Promise<void> {
+	/** Ends every row still waiting for a message the person removed, or whose wake their Stop ended. */
+	private async closeEnded(threadId: string): Promise<void> {
 		const waiting = [...(await this.latest(threadId))].filter(
 			([, e]) => e.state === "waiting",
 		);
@@ -296,8 +296,26 @@ export class InboxService {
 				await this.threadRuns.allEvents(threadId, ["message_withdrawn"])
 			).flatMap((e) => (e.kind === "message_withdrawn" ? [e.messageId] : [])),
 		);
-		for (const [id] of waiting)
+		// An agent that deletes its own schedule cancels a wake too: only a stopped thread's reads as stopped.
+		const stopped = new Set(
+			(
+				await this.prisma.threadWake.findMany({
+					where: {
+						id: { in: waiting.map(([id]) => id) },
+						state: "cancelled",
+						thread: {
+							OR: [{ stopRequestedAt: { not: null } }, { status: "cancelled" }],
+						},
+					},
+					select: { id: true },
+				})
+			).map((w) => w.id),
+		);
+		for (const [id] of waiting) {
 			if (gone.has(id)) await this.failed(threadId, id, { cause: "removed" });
+			else if (stopped.has(id))
+				await this.failed(threadId, id, { cause: "stopped" });
+		}
 	}
 
 	/** Each message's latest state on this thread. */
