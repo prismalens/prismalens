@@ -60,8 +60,8 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			updateMany: ReturnType<typeof vi.fn>;
 		};
 		queueItem: { groupBy: ReturnType<typeof vi.fn> };
+		$queryRaw: ReturnType<typeof vi.fn>;
 		threadEvent: {
-			groupBy: ReturnType<typeof vi.fn>;
 			findFirst: ReturnType<typeof vi.fn>;
 			findMany: ReturnType<typeof vi.fn>;
 		};
@@ -134,8 +134,8 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 				updateMany: vi.fn(async () => ({ count: 1 })),
 			},
 			queueItem: { groupBy: vi.fn(async () => []) },
+			$queryRaw: vi.fn(async () => []),
 			threadEvent: {
-				groupBy: vi.fn(async () => []),
 				findFirst: vi.fn(async () => null),
 				findMany: vi.fn(async () => []),
 			},
@@ -259,11 +259,8 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		expect((await service().feed(query(), NOW)).units[0]?.section).toBe(
 			"settled",
 		);
-		prisma.threadEvent.groupBy.mockResolvedValue([
-			{
-				threadId: t.id,
-				_max: { createdAt: new Date("2026-11-10T11:20:00Z") },
-			},
+		prisma.$queryRaw.mockResolvedValue([
+			{ threadId: t.id, createdAt: new Date("2026-11-10T11:20:00Z") },
 		]);
 		expect((await service().feed(query(), NOW)).units[0]?.section).toBe(
 			"active",
