@@ -14,6 +14,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { personEnv, setOwnEnv } from "@prismalens/agent-host/own-env";
 import { defineCommand } from "citty";
 import consola from "consola";
 import { homePaths, isNightlyBuild } from "../host/config/index.js";
@@ -149,7 +150,8 @@ export default defineCommand({
 
 		// The packaged app always runs as production, whatever the shell exports;
 		// CI's packed smoke and app-boot runs set the same value.
-		process.env.NODE_ENV = "production";
+		// Recorded, so what runs for the person gets their own back.
+		setOwnEnv("NODE_ENV", "production");
 		if (args.port) process.env.PRISMALENS_PORT = String(args.port);
 		if (args.host) process.env.PRISMALENS_HOST = String(args.host);
 		if (args.lan || args["tailscale-serve"]) {
@@ -347,6 +349,7 @@ async function printStartupLink(
 		: null;
 	if (!command) return;
 	const child = spawn(command.file, command.args, {
+		env: personEnv(),
 		windowsHide: true,
 		detached: true,
 		stdio: "ignore",

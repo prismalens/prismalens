@@ -54,6 +54,8 @@ export interface CodexCommand {
 	command: string;
 	args: string[];
 	standIn: boolean;
+	/** What the command itself needs, over the run's env. */
+	env?: Record<string, string>;
 }
 
 export interface SandboxCheckOptions {
@@ -119,7 +121,15 @@ export function locateCodex(
 				if (name !== "@agentclientprotocol/codex-acp") continue;
 				// Without a selected companion, codex-acp runs its own dependency with Node.
 				const js = createRequire(pkg).resolve("@openai/codex/bin/codex.js");
-				return { command: process.execPath, args: [js], standIn: false };
+				return {
+					command: process.execPath,
+					args: [js],
+					standIn: false,
+					// The desktop app's own binary runs as Node only when told to.
+					...(process.versions.electron
+						? { env: { ELECTRON_RUN_AS_NODE: "1" } }
+						: {}),
+				};
 			}
 		} catch {
 			// No bundled codex to find: fall back to PATH.
@@ -178,7 +188,7 @@ export async function probeCodexSandbox(
 			reason: "PrismaLens does not check Codex's Windows sandbox",
 		};
 	const codex = opts.companionPath
-		? { command: opts.companionPath, args: [], standIn: false }
+		? { command: opts.companionPath, args: [], standIn: false, env: {} }
 		: (opts.locateCodex ?? locateCodex)();
 	if (!codex)
 		return {
@@ -209,11 +219,14 @@ export async function probeCodexSandbox(
 			],
 			{
 				cwd: workspace,
-				env: Object.fromEntries(
-					Object.entries(opts.env ?? process.env).filter(
-						(e): e is [string, string] => e[1] !== undefined,
+				env: {
+					...Object.fromEntries(
+						Object.entries(opts.env ?? process.env).filter(
+							(e): e is [string, string] => e[1] !== undefined,
+						),
 					),
-				),
+					...codex.env,
+				},
 				timeoutMs,
 			},
 		);

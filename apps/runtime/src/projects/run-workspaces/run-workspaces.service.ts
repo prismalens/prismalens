@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { spawn } from "node:child_process";
+import { personEnv } from "@prismalens/agent-host";
 import { windowsProgram } from "@prismalens/agent-host/path-lookup";
 import {
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
@@ -650,6 +651,7 @@ export class RunWorkspacesService {
 					: ["xdg-open", [target]];
 		try {
 			const child = spawn(cmd, args, {
+				env: personEnv(),
 				windowsHide: true,
 				detached: true,
 				stdio: "ignore",

@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
-import { AGENT_MARK } from "@prismalens/agent-host";
+import { AGENT_MARK, personEnv } from "@prismalens/agent-host";
 import { PRISMALENS_OWN_SECRETS } from "../../agents/engine/index.js";
 import { resolveWindowsPowerShell } from "../../host/config/index.js";
 
@@ -95,18 +95,17 @@ export function defaultShell(
 	return { file: shell, args: ["-l"], cwd };
 }
 
-/** The API's environment minus PrismaLens's own secrets and the agent mark. */
+/** The person's own environment minus PrismaLens's secrets and the agent mark. */
 export function shellEnv(
 	env: NodeJS.ProcessEnv = process.env,
 ): Record<string, string> {
 	const out: Record<string, string> = {};
-	for (const [key, value] of Object.entries(env)) {
+	for (const [key, value] of Object.entries(personEnv(env))) {
 		if (value === undefined) continue;
 		if (PRISMALENS_OWN_SECRETS.prefixes.some((p) => key.startsWith(p)))
 			continue;
 		if ((PRISMALENS_OWN_SECRETS.names as readonly string[]).includes(key))
 			continue;
-		if (key === "ELECTRON_RUN_AS_NODE") continue;
 		// An agent may have started this app; the person's own terminal is still not an agent.
 		if (key.toUpperCase() === AGENT_MARK) continue;
 		out[key] = value;
