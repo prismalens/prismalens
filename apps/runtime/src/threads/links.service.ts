@@ -9,7 +9,11 @@ import { realpath, stat } from "node:fs/promises";
 import { basename, isAbsolute, relative, resolve, sep } from "node:path";
 import { ORPCError } from "@orpc/server";
 import type { LinkCandidate, LinkTarget, RunWorkspace } from "@prismalens/wire";
-import { CanonicalEventSchema, RunWorkspaceSchema } from "@prismalens/wire";
+import {
+	CanonicalEventSchema,
+	RunWorkspaceSchema,
+	rowKey,
+} from "@prismalens/wire";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
 import type { PrismaService } from "../store/prisma/prisma.service.js";
 import type { ImagesService } from "./images/images.service.js";
@@ -136,7 +140,7 @@ export class LinksService {
 					const a = artifacts.find(
 						(x) => x.title.toLowerCase() === c.text.trim().toLowerCase(),
 					);
-					out.push(a ? { type: "artifact", id: a.id, title: a.title } : null);
+					out.push(a ? { type: "artifact", ...a } : null);
 					break;
 				}
 				default:
@@ -261,7 +265,7 @@ export class LinksService {
 	/** Pages this run published, newest title winning. */
 	private async artifacts(
 		id: string,
-	): Promise<{ id: string; title: string }[]> {
+	): Promise<{ id: string; title: string; key: string }[]> {
 		const rows = await this.prisma.threadEvent.findMany({
 			where: {
 				foldedBy: null,
@@ -271,7 +275,7 @@ export class LinksService {
 			orderBy: { seq: "desc" },
 			select: { event: true },
 		});
-		const out: { id: string; title: string }[] = [];
+		const out: { id: string; title: string; key: string }[] = [];
 		for (const r of rows) {
 			let raw: unknown;
 			try {
@@ -281,7 +285,11 @@ export class LinksService {
 			}
 			const e = CanonicalEventSchema.safeParse(raw).data;
 			if (e?.kind === "artifact_published")
-				out.push({ id: e.artifact.id, title: e.artifact.title });
+				out.push({
+					id: e.artifact.id,
+					title: e.artifact.title,
+					key: rowKey(e.branchId, e.seq),
+				});
 		}
 		return out;
 	}

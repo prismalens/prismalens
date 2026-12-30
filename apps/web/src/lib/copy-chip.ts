@@ -29,7 +29,11 @@ export function linkChipData(
 		return ref("thread", target.id, target.title ?? "Thread");
 	if (target.type === "file") return ref("file", target.path, target.path);
 	if (target.type === "artifact" && threadId)
-		return ref("artifact", `${threadId}/${target.id}`, target.title);
+		return ref(
+			"artifact",
+			`${threadId}/${target.key ?? target.id}`,
+			target.title,
+		);
 	if (target.type === "pull_request" && target.pullRequest.repositoryId) {
 		const { repositoryId, number, title } = target.pullRequest;
 		return ref(
