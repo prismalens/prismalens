@@ -233,7 +233,7 @@ test("nightly runs the macOS basic journeys that left the push to main at its re
 	assert.deepEqual(workflow("ci.yml").jobs.e2e.with, {
 		linux: "${{ needs.changes.outputs.e2e_linux }}",
 		area_bins: "${{ needs.changes.outputs.e2e_bins }}",
-		shadow: "${{ needs.changes.outputs.e2e_shadow }}",
+		selection: "${{ needs.changes.outputs.e2e_selection }}",
 	});
 	const checkout = workflow("e2e-browser.yml").jobs["e2e-macos"].steps.find(
 		(s) => String(s.uses).startsWith("actions/checkout@"),

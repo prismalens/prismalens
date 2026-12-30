@@ -495,7 +495,7 @@ test("a diff touching install.ps1 plans the Windows installer test, the release 
 		laterReplay: false,
 		e2eLinux: "",
 		e2eBins: "",
-		e2eShadow: "",
+		e2eSelection: "",
 		e2eAreas: "none",
 		draftShards: "",
 		draftSpecs: "",
@@ -527,7 +527,7 @@ test("a runtime source change leaves the installer test off", () => {
 			laterReplay: false,
 			e2eLinux: "",
 			e2eBins: "",
-			e2eShadow: "",
+			e2eSelection: "",
 			e2eAreas: "every spec on the numeric shards: no area plan",
 			draftShards: "",
 			draftSpecs: "",
@@ -562,7 +562,7 @@ test("the full tier runs the installer test: a full-ci label, a CLI source chang
 		laterReplay: true,
 		e2eLinux: "",
 		e2eBins: "",
-		e2eShadow: "",
+		e2eSelection: "",
 		e2eAreas: "every spec on the numeric shards: no area plan",
 		draftShards: "",
 		draftSpecs: "",
@@ -1024,7 +1024,7 @@ test("a release PR of release metadata reuses its base's push run: e2e off, ever
 		laterReplay: true,
 		e2eLinux: "",
 		e2eBins: "",
-		e2eShadow: "",
+		e2eSelection: "",
 		e2eAreas: "none",
 		draftShards: "",
 		draftSpecs: "",
@@ -1627,7 +1627,7 @@ test("CI gate fails a run whose job passed only on a rerun, after its every-job 
 	);
 });
 
-/** What scripts/lib/e2e-areas.mjs plans: every spec on area runners, and the change's shadow. */
+/** What scripts/lib/e2e-areas.mjs plans: every spec on area runners, and what the change selects. */
 const FULL = {
 	linux: [1, 2, "reset-1", "reset-2"],
 	bins: {
@@ -1640,11 +1640,12 @@ const FULL = {
 	},
 	minutes: 20,
 };
-const SETTINGS_SHADOW = {
+const SETTINGS_PLAN = {
 	full: FULL,
-	shadow: {
+	selection: {
 		areas: ["settings", "settings/about"],
 		specs: ["apps/web/e2e/journeys/a.spec.ts"],
+		skipped: ["apps/web/e2e/journeys/b.spec.ts"],
 		runners: {
 			linux: [1, "reset-1", "reset-2"],
 			bins: {
@@ -1661,93 +1662,111 @@ const settingsPr = (
 		files: ["apps/web/src/components/settings/AboutSettings.tsx"],
 		packages: PACKAGES,
 		affected: ["@prismalens/frontend"],
-		e2ePlan: SETTINGS_SHADOW,
+		e2ePlan: SETTINGS_PLAN,
 		...over,
 	});
 
-test("a ready PR runs every spec on the area runners and carries the shadow plan with the minutes it would save", () => {
-	const p = settingsPr();
+const browserRun = (/** @type {ReturnType<typeof plan>} */ p) => [
+	p.e2eLinux,
+	p.e2eBins,
+	p.e2eSelection,
+	p.e2eAreas,
+];
+const everySpec = (/** @type {string} */ why) => [
+	JSON.stringify(FULL.linux),
+	JSON.stringify(FULL.bins),
+	"",
+	`every spec (${why})`,
+];
+
+test("a ready PR runs the specs its change selects on their runners, and names what it skips", () => {
+	const { runners } = SETTINGS_PLAN.selection;
+	assert.deepEqual(browserRun(settingsPr()), [
+		JSON.stringify(runners.linux),
+		JSON.stringify(runners.bins),
+		JSON.stringify({
+			areas: ["settings", "settings/about"],
+			specs: ["apps/web/e2e/journeys/a.spec.ts"],
+			skipped: ["apps/web/e2e/journeys/b.spec.ts"],
+		}),
+		"1 of 2 specs (settings, settings/about) on 1 of 2 area runners, about 8.5 of 20 runner-minutes; the push to main runs the 1 skipped",
+	]);
+});
+
+test("a push, a merge group, full-ci, a release PR, the integration branch, and any doubt about the change run every spec and say why", () => {
+	const other = (/** @type {string} */ event) =>
+		plan({ event, files: [], e2ePlan: SETTINGS_PLAN });
 	assert.deepEqual(
 		{
-			linux: p.e2eLinux,
-			bins: p.e2eBins,
-			shadow: p.e2eShadow,
-			areas: p.e2eAreas,
+			push: browserRun(other("push")),
+			queue: browserRun(other("merge_group")),
+			label: browserRun(settingsPr({ labels: ["full-ci"] })),
+			release: browserRun(
+				settingsPr({ headRef: "release-please--branches--main" }),
+			),
+			integration: browserRun(settingsPr({ headRef: "arch/integration" })),
+			noTurbo: browserRun(settingsPr({ affected: null })),
+			turboDisagrees: browserRun(settingsPr({ affected: ["prismalens"] })),
+			core: browserRun(
+				settingsPr({
+					e2ePlan: {
+						full: FULL,
+						selection: { all: "Picker.tsx reaches core" },
+					},
+				}),
+			),
 		},
 		{
-			linux: JSON.stringify(FULL.linux),
-			bins: JSON.stringify(FULL.bins),
-			shadow: JSON.stringify({
-				areas: ["settings", "settings/about"],
-				specs: ["apps/web/e2e/journeys/a.spec.ts"],
-				minutes: 8.5,
-				fullMinutes: 20,
-			}),
-			areas:
-				"every spec; shadow: settings, settings/about, 1 specs on 1 runners, 8.5 of 20 min (11.5 saved)",
+			push: everySpec(
+				"push: the PR checks run; the release proofs run nightly",
+			),
+			queue: everySpec(
+				"merge_group: the PR checks run; the release proofs run nightly",
+			),
+			label: everySpec("label full-ci: everything runs"),
+			release: everySpec("release PR: everything runs"),
+			integration: everySpec("integration branch"),
+			noTurbo: everySpec(
+				"turbo could not list the affected packages: everything runs",
+			),
+			turboDisagrees: everySpec(
+				"turbo did not list @prismalens/frontend, whose files changed: everything runs",
+			),
+			core: everySpec("Picker.tsx reaches core"),
 		},
+	);
+	// A branch about integrations is not the integration branch.
+	assert.notEqual(
+		settingsPr({ headRef: "feat/integrations" }).e2eSelection,
+		"",
 	);
 });
 
-test("full-ci, a release PR and a shadow of every spec keep the area runners and name why nothing would be cut", () => {
-	const all = {
-		full: FULL,
-		shadow: {
-			all: "apps/web/src/components/kit/Picker.tsx reaches core",
-		},
-	};
-	const runs = {
-		label: settingsPr({ labels: ["full-ci"] }),
-		release: settingsPr({ headRef: "release-please--branches--main" }),
-		core: settingsPr({ e2ePlan: all }),
-	};
-	assert.deepEqual(
-		Object.fromEntries(
-			Object.entries(runs).map(([k, p]) => [
-				k,
-				[p.e2eBins, p.e2eShadow, p.e2eAreas],
-			]),
-		),
-		{
-			label: [
-				JSON.stringify(FULL.bins),
-				'{"all":"label full-ci"}',
-				"every spec; shadow: every spec (label full-ci)",
-			],
-			release: [
-				JSON.stringify(FULL.bins),
-				'{"all":"release PR"}',
-				"every spec; shadow: every spec (release PR)",
-			],
-			core: [
-				JSON.stringify(FULL.bins),
-				'{"all":"apps/web/src/components/kit/Picker.tsx reaches core"}',
-				"every spec; shadow: every spec (apps/web/src/components/kit/Picker.tsx reaches core)",
-			],
-		},
-	);
-});
-
-test("a push takes the area runners; a draft runs none; without an area plan the numeric shards run", () => {
-	const push = plan({
-		event: "push",
-		files: [],
-		e2ePlan: { full: FULL, shadow: { all: "push" } },
-	});
-	const draft = settingsPr({ draft: true });
-	const none = settingsPr({ e2ePlan: null });
+test("a draft takes no area runner; without an area plan the numeric shards run every spec", () => {
 	assert.deepEqual(
 		[
-			[push.e2eBins, push.e2eShadow],
-			[draft.e2eLinux, draft.e2eBins, draft.e2eShadow, draft.e2eAreas],
-			[none.e2eLinux, none.e2eBins, none.e2eShadow, none.e2eAreas],
+			browserRun(settingsPr({ draft: true })),
+			browserRun(settingsPr({ e2ePlan: null })),
 		],
 		[
-			[JSON.stringify(FULL.bins), ""],
 			["", "", "", "none: draft"],
 			["", "", "", "every spec on the numeric shards: no area plan"],
 		],
 	);
+});
+
+test("full-ci never stands on an earlier pass, which may have run only selected specs", () => {
+	for (const earlier of [
+		{ sameTreeAs: "abc123" },
+		{ readyOnPassedHead: true },
+	]) {
+		assert.equal(settingsPr(earlier).skip, true);
+		const forced = settingsPr({ ...earlier, labels: ["full-ci"] });
+		assert.deepEqual(
+			[forced.skip, ...browserRun(forced)],
+			[false, ...everySpec("label full-ci: everything runs")],
+		);
+	}
 });
 
 test("a path is free of e2e only where its path rule or its workflow jobs run no browser job", () => {
@@ -1783,9 +1802,9 @@ test("a path is free of e2e only where its path rule or its workflow jobs run no
 	);
 });
 
-test("ci.yml hands the area runners and the shadow plan to the browser workflow, which runs each runner's specs and basic share", () => {
+test("ci.yml hands the area runners and the selection to the browser workflow, which runs each runner's specs and basic share", () => {
 	const ci = parse(readFileSync(join(WORKFLOWS, "ci.yml"), "utf8"));
-	for (const out of ["e2e_linux", "e2e_bins", "e2e_shadow"])
+	for (const out of ["e2e_linux", "e2e_bins", "e2e_selection"])
 		assert.equal(
 			ci.jobs.changes.outputs[out],
 			`\${{ steps.plan.outputs.${out} }}`,
@@ -1794,7 +1813,7 @@ test("ci.yml hands the area runners and the shadow plan to the browser workflow,
 	assert.deepEqual(ci.jobs.e2e.with, {
 		linux: "${{ needs.changes.outputs.e2e_linux }}",
 		area_bins: "${{ needs.changes.outputs.e2e_bins }}",
-		shadow: "${{ needs.changes.outputs.e2e_shadow }}",
+		selection: "${{ needs.changes.outputs.e2e_selection }}",
 	});
 	// The plan job installs dependency-cruiser on every event, so a push plans area runners too.
 	for (const step of ci.jobs.changes.steps.filter((/** @type {any} */ s) =>
@@ -1805,7 +1824,7 @@ test("ci.yml hands the area runners and the shadow plan to the browser workflow,
 		readFileSync(join(WORKFLOWS, "e2e-browser.yml"), "utf8"),
 	);
 	assert.equal(browser.on.workflow_call.inputs.area_bins.default, "");
-	assert.equal(browser.on.workflow_call.inputs.shadow.default, "");
+	assert.equal(browser.on.workflow_call.inputs.selection.default, "");
 	const env = (/** @type {string} */ name) =>
 		browser.jobs.e2e.steps.find((/** @type {any} */ s) => s.name === name).env;
 	const bin = (/** @type {string} */ key) =>
@@ -1855,6 +1874,13 @@ test("ci.yml hands the area runners and the shadow plan to the browser workflow,
 				AREA_SHARD: "2/2",
 				SHARD: "--shard=2/8",
 			}),
+			selected: run("Run Playwright E2E Tests", {
+				AREA: "true",
+				SELECTED: "true",
+				AREA_SPECS: "e2e/journeys/first-use.spec.ts",
+				AREA_SHARD: "",
+				SHARD: "--shard=1/8",
+			}),
 			basicOnly: run("Run Playwright E2E Tests", {
 				AREA: "true",
 				AREA_SPECS: "",
@@ -1871,18 +1897,39 @@ test("ci.yml hands the area runners and the shadow plan to the browser workflow,
 				"pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys e2e/journeys/a.spec.ts e2e/features/b.feature --repeat-each=1",
 			heavy:
 				"pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --shard=2/2 e2e/journeys/picker-behaviour.spec.ts --repeat-each=1",
+			selected:
+				"pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --pass-with-no-tests e2e/journeys/first-use.spec.ts --repeat-each=1",
 			basicOnly: "this runner holds only basic journeys",
 			basic:
 				"pnpm --filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 --output=test-results/basic --shard=5/8 --repeat-each=1",
 		},
 	);
-	// Area runners run every spec, so behaviour coverage still judges the whole suite on them.
+	// Behaviour coverage judges the whole suite, so a selected run leaves it to the push to main; what a
+	// selected run planned is checked against what ran instead, and one or the other always runs.
 	assert.match(
 		browser.jobs.behaviour.if,
-		/^\(inputs\.linux == '' \|\| inputs\.area_bins != ''\) && /,
+		/^inputs\.selection == '' && \(inputs\.linux == '' \|\| inputs\.area_bins != ''\) && /,
 	);
-	assert.equal(
-		browser.jobs["shadow-recall"].if,
-		"${{ !cancelled() && inputs.shadow != '' }}",
+	const { selected } = browser.jobs;
+	assert.deepEqual(
+		[selected.if, selected.needs, selected["continue-on-error"]],
+		["${{ !cancelled() && inputs.selection != '' }}", "e2e", undefined],
 	);
+	const check = selected.steps.at(-1);
+	assert.deepEqual(
+		[check.env, check.run, check["continue-on-error"]],
+		[
+			{
+				AREA_BINS: "${{ inputs.area_bins }}",
+				SELECTION: "${{ inputs.selection }}",
+			},
+			'node scripts/e2e-areas.mjs ran "$RUNNER_TEMP/behaviour-e2e"',
+			undefined,
+		],
+	);
+	const kept = browser.jobs.e2e.steps.find(
+		(/** @type {any} */ s) =>
+			s.name === "Keep this shard's report for behaviour coverage",
+	);
+	assert.match(kept.with.path, /\/listed\.json$/m);
 });
