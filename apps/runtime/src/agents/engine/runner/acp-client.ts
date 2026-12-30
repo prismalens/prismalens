@@ -917,6 +917,8 @@ export class AcpSession {
 	private resultAfter: string | null = null;
 	private mainMessage = "";
 	private following = false;
+	/** A cancel already went out since the last turn ended. */
+	private cancelledBetween = false;
 	/** This turn's `tool_call` announcements by id, for an ask that carries only the id (#848, OBJ-011). */
 	private readonly toolCalls = new Map<string, Record<string, unknown>>();
 	agent: AcpAgentInfo = {};
@@ -1644,6 +1646,7 @@ export class AcpSession {
 			return;
 		}
 		this.prompted = true;
+		this.cancelledBetween = false;
 		this.turnOpen = true;
 		this.turnFailure = null;
 		this.turnStopped = Deferred.makeUnsafe<void>();
@@ -1783,6 +1786,7 @@ export class AcpSession {
 						return;
 					}
 					if (this.backgroundAgents.size === 0) {
+						this.following = false;
 						yield { kind: "done", stopReason: "end_turn" };
 						return;
 					}
@@ -1799,9 +1803,18 @@ export class AcpSession {
 	/** Cancel the in-flight turn; the harness answers with a done carrying stopReason "cancelled". */
 	cancel(reason?: unknown): void {
 		if (!this.currentSessionId) return;
-		if (this.following) this.push({ kind: "done", stopReason: "cancelled" });
+		// Once per wait: a second end would be read as the next turn's.
+		if (this.following) {
+			this.following = false;
+			this.push({ kind: "done", stopReason: "cancelled" });
+		}
 		// ACP: a cancelled turn's waiting asks are answered `cancelled`; the reason says why (#981).
 		for (const ask of this.asks) ask.abort(reason);
+		// `session/cancel` names no prompt: sent between turns it could end the next one.
+		if (this.prompted && !this.turnOpen) {
+			if (this.cancelledBetween || this.backgroundAgents.size === 0) return;
+			this.cancelledBetween = true;
+		}
 		this.send({
 			jsonrpc: "2.0",
 			method: "session/cancel",
