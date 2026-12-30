@@ -10,7 +10,7 @@ import {
 	useState,
 } from "react";
 import { Surface } from "@/components/kit/Surface";
-import { focusTreeRow } from "@/lib/focus-tree-row";
+import { focusTreeRow, openFoldersOf } from "@/lib/focus-tree-row";
 import { fileFlags, RISK_WORD } from "@/lib/turn-review";
 import { type DiffTreeProps, OPEN_TREE_MAX_FILES } from "./DiffTreeStandIn";
 
@@ -142,6 +142,7 @@ export function DiffTree({
 	focused.current = onFocused;
 	useEffect(() => {
 		if (!focusOn) return;
+		openFoldersOf(model, focusOn);
 		model.scrollToPath(focusOn, { focus: false });
 		return focusTreeRow(model, focusOn, () => focused.current?.());
 	}, [model, focusOn]);

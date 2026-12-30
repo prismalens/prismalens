@@ -382,55 +382,58 @@ for (const how of ["key", "mouse"])
 		await expect(row).toBeFocused();
 	});
 
+/** The thread's changes: one line added to each of these files. */
+const serveChanges = (page: Page, paths: string[]) =>
+	page.route(
+		(url) => url.pathname === `/api${threadPath(THREAD_ID)}/changes`,
+		(route) =>
+			route.fulfill({
+				json: {
+					repos: [
+						{
+							state: "ok",
+							repo: "repo",
+							base: SHA,
+							branch: "main",
+							files: paths.map((path) => ({
+								path,
+								status: "modified",
+								additions: 1,
+								deletions: 0,
+							})),
+							additions: paths.length,
+							deletions: 0,
+							patch: paths
+								.map(
+									(f) =>
+										`diff --git a/${f} b/${f}\n--- a/${f}\n+++ b/${f}\n@@ -1 +1,2 @@\n one\n+two\n`,
+								)
+								.join(""),
+							omitted: null,
+							truncated: false,
+							scoped: {
+								interrupted: [],
+								outside: [],
+								scope: "all",
+								from: SHA,
+								to: SHA,
+								turn: null,
+								live: false,
+							},
+						},
+					],
+					turns: [],
+				},
+			}),
+	);
+
 for (const how of ["key", "mouse"])
 	test(`On a phone, Files from a change opened by ${how} focuses that change in the list`, async ({
 		page,
 	}) => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		await openReadThread(page);
-		const change = (path: string) => ({
-			path,
-			status: "modified" as const,
-			additions: 1,
-			deletions: 0,
-		});
-		await page.route(
-			(url) => url.pathname === `/api${threadPath(THREAD_ID)}/changes`,
-			(route) =>
-				route.fulfill({
-					json: {
-						repos: [
-							{
-								state: "ok",
-								repo: "repo",
-								base: SHA,
-								branch: "main",
-								files: [change("src/a.ts"), change("src/b.ts")],
-								additions: 2,
-								deletions: 0,
-								patch: ["a", "b"]
-									.map(
-										(f) =>
-											`diff --git a/src/${f}.ts b/src/${f}.ts\n--- a/src/${f}.ts\n+++ b/src/${f}.ts\n@@ -1 +1,2 @@\n one\n+two\n`,
-									)
-									.join(""),
-								omitted: null,
-								truncated: false,
-								scoped: {
-									interrupted: [],
-									outside: [],
-									scope: "all",
-									from: SHA,
-									to: SHA,
-									turn: null,
-									live: false,
-								},
-							},
-						],
-						turns: [],
-					},
-				}),
-		);
+		await serveChanges(page, ["src/a.ts", "src/b.ts"]);
 		await page.goto(`${threadPath(THREAD_ID)}?panel=changes`);
 		const row = page
 			.getByTestId("diff-files")
@@ -458,3 +461,60 @@ for (const how of ["key", "mouse"])
 		await expect(files).toBeHidden();
 		await expect(row).toBeFocused();
 	});
+
+test("On a phone, Files from a change in a folder the list opened closed focuses that change", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await openReadThread(page);
+	// Over 200 files, the list opens two folders deep.
+	const top = Array.from({ length: 205 }, (_, i) => `z/f${100 + i}.ts`);
+	await serveChanges(page, [
+		"a/b/one.ts",
+		"a/b/c/d/deep.ts",
+		"a/b/c/e/other.ts",
+		...top,
+	]);
+	await page.goto(`${threadPath(THREAD_ID)}?panel=changes`);
+	const tree = page.getByTestId("diff-files");
+	const at = (path: string) =>
+		tree.locator(`[role="treeitem"][data-item-path="${path}"]`);
+	await expect(at("a/b/one.ts")).toBeVisible({ timeout: 15_000 });
+	await expect(at("a/b/c/d/deep.ts")).toHaveCount(0);
+	await at("a/b/one.ts").click();
+	await page.getByTestId("diff-narrow-prev").click();
+	await expect(page.getByTestId("diff-narrow-bar")).toContainText("2 of 208");
+	await page.getByTestId("diff-narrow-prev").click();
+	await expect(page.getByTestId("diff-narrow-bar")).toContainText("1 of 208");
+	await page.getByTestId("diff-narrow-files").click();
+	await expect(at("a/b/c/d/deep.ts")).toBeFocused();
+});
+
+test("On a phone, a change list that draws after the reader moved on leaves focus with them", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	let draw = () => {};
+	const held = new Promise<void>((resolve) => {
+		draw = resolve;
+	});
+	await page.route(/\/DiffTree(\.tsx|-[\w-]{8}\.js)/, async (route) => {
+		await held;
+		await route.continue();
+	});
+	await openReadThread(page);
+	await serveChanges(page, ["src/a.ts", "src/b.ts"]);
+	await page.goto(`${threadPath(THREAD_ID)}?panel=changes&path=repo:src/b.ts`);
+	await page.getByTestId("diff-narrow-files").click();
+	await expect(page.getByTestId("diff-files-stand-in")).toBeVisible();
+	const other = page.getByTestId("diff-view").getByRole("button").first();
+	await other.focus();
+	draw();
+	await expect(
+		page
+			.getByTestId("diff-files")
+			.locator('[role="treeitem"][data-item-path="src/b.ts"]'),
+	).toBeVisible();
+	await page.waitForTimeout(500);
+	await expect(other).toBeFocused();
+});

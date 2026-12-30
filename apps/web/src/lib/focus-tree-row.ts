@@ -8,7 +8,18 @@ type TreeModel = ReturnType<typeof useFileTree>["model"];
 /** Frames a tree just shown gets to draw the row before the tree itself takes focus. */
 const FRAMES = 10;
 
-/** Focuses `path`'s row in a file tree that was just shown or mounted; returns what cancels it. */
+/** Opens the folders `path` is in: a row in a closed one is never drawn. */
+export function openFoldersOf(model: TreeModel, path: string): void {
+	for (const match of path.matchAll(/\//g)) {
+		const folder = model.getItem(path.slice(0, match.index + 1));
+		if (folder && "expand" in folder) folder.expand();
+	}
+}
+
+/**
+ * Focuses `path`'s row in a file tree that was just shown or mounted, unless the reader has
+ * moved focus elsewhere by then; returns what cancels it.
+ */
 export function focusTreeRow(
 	model: TreeModel,
 	path: string,
@@ -16,9 +27,16 @@ export function focusTreeRow(
 ): () => void {
 	let left = FRAMES;
 	const look = () => {
-		const tree = model
-			.getFileTreeContainer()
-			?.shadowRoot?.querySelector<HTMLElement>("[role=tree]");
+		const host = model.getFileTreeContainer();
+		const at = document.activeElement;
+		// The control that led here is hidden or gone; the page or the sheet around may hold focus.
+		const elsewhere =
+			host && at?.checkVisibility() && !at.contains(host) && !host.contains(at);
+		if (elsewhere) {
+			onDone?.();
+			return;
+		}
+		const tree = host?.shadowRoot?.querySelector<HTMLElement>("[role=tree]");
 		const row = tree?.querySelector<HTMLElement>(
 			`[role=treeitem][data-item-path="${CSS.escape(path)}"]`,
 		);
