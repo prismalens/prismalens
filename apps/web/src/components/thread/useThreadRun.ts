@@ -179,6 +179,16 @@ export function useThreadRun(
 	useEffect(() => {
 		if (written) void catchUp();
 	}, [written, catchUp]);
+	// A turn sent from elsewhere can begin and end while this page is offline: the row never
+	// reads as live, and only its later activity says the record grew (#1101 cat 12).
+	const activeAt = thread?.session?.lastActivityAt ?? thread?.completedAt;
+	const readAt = useRef({ id, activeAt });
+	useEffect(() => {
+		const last = readAt.current;
+		readAt.current = { id, activeAt };
+		if (isActive || last.id !== id || !last.activeAt) return;
+		if (last.activeAt !== activeAt) catchUp().catch(() => {});
+	}, [id, activeAt, isActive, catchUp]);
 	const lastSeq = events[events.length - 1]?.seq ?? -1;
 	// Read when a message is sent, so an event never makes a new `sendMessage`.
 	const lastSeqNow = useRef(lastSeq);
