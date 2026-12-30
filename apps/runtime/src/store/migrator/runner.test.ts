@@ -30,9 +30,9 @@ const SCRATCH_ROOT = join(tmpdir(), "migrator-tests");
  * The one migration this repo ships and the checksum it records, re-pinned at the 0.6.0 cut (#1468).
  * Once history.json is frozen, a diff here means an edited shipped migration: revert the SQL, never re-pin.
  */
-const SHIPPED_INIT = "20261212000000_baseline_060";
+const SHIPPED_INIT = "20261231000000_baseline_060";
 const SHIPPED_INIT_CHECKSUM =
-	"fcc6962eb82b4fe0171012952b7c3a6efc3968e0b2f32515b1ba7744baa8a241";
+	"1d8ebef02bdeb5172743ba6bc90decc7eb1460c29a90c1d605061907da8a8c49";
 
 /** Prisma's own `_prisma_migrations` DDL, as SQLite stores it in sqlite_master. */
 const PRISMA_LEDGER_DDL = `CREATE TABLE "_prisma_migrations" (
@@ -53,6 +53,7 @@ const ADD_SHADE = "20260102000000_add-shade";
 const BROKEN_SHADE = "20260103000000_broken-shade";
 
 const FIXTURE_SQL: Record<string, string> = {
+	"20261212000000_baseline_060": `CREATE TABLE legacy (id TEXT PRIMARY KEY);`,
 	[RELEASE_05_INIT]: `CREATE TABLE "legacy" ("id" TEXT NOT NULL PRIMARY KEY);
 `,
 	[PRE_RELEASE_INIT]: `CREATE TABLE "legacy" ("id" TEXT NOT NULL PRIMARY KEY);
@@ -490,6 +491,7 @@ describe("runMigrations — refuses incompatible histories", () => {
 	it.each([
 		[PRE_RELEASE_INIT, "0.5.0"],
 		[RELEASE_05_INIT, "0.6.0"],
+		["20261212000000_baseline_060", "0.6.0"],
 	])("refuses legacy ledger %s with the %s recovery message and leaves the database untouched", async (legacyInit, version) => {
 		const file = dbFile();
 		await runMigrations({ databaseFile: file, migrationsDir: lineage([legacyInit]) });
