@@ -44,7 +44,7 @@ test("measures menu items while open and excludes them after the walk", async ({
 				style.parentNode?.removeChild(style);
 			});
 		},
-		{ wide: true },
+		{ wide: true, menuOnly: true },
 	);
 	await page.addStyleTag({ content: css });
 	expect(items).toEqual(["Rename", "Settle", "Archive"]);
