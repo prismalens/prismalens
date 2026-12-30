@@ -10,8 +10,13 @@ vi.setConfig({ testTimeout: 5_000 }); // slowest test ~0.4 s; 3x, rounded up to 
 
 const pl = new ScenarioApp();
 const RUN = "0b3c2f1e-1111-4222-8333-444444444444";
-const BY_ORDINAL = "thread_events_threadId_ordinal_idx";
+/** One step of the plan: a search of the events by thread and position, `on` those terms. */
+const byOrdinal = (table: string, on: string) =>
+	`SEARCH ${table} USING INDEX thread_events_threadId_ordinal_idx (${on})`;
+const AT_ORDINALS = byOrdinal("main.thread_events", "threadId=? AND ordinal=?");
 const LONG = "é".repeat(20_000);
+/** What a page shows of it. */
+const CUT = LONG.slice(0, 2048);
 
 const at = (n: number) => new Date(Date.UTC(2026, 10, 12, 8, 0, n)).toISOString();
 const base = (seq: number) => ({
@@ -63,7 +68,7 @@ async function store(threadId: string, e: CanonicalEvent, raw = JSON.stringify(e
 	});
 }
 
-/** The statements that read stored events while `work` runs, and the index SQLite picks for each. */
+/** How SQLite does each statement that reads stored events while `work` runs: every search, scan and sort. */
 async function eventReads(work: () => Promise<unknown>): Promise<string[]> {
 	const { observeSqliteCalls, prisma } = await import("../../src/store/index.js");
 	const read: string[] = [];
@@ -72,17 +77,17 @@ async function eventReads(work: () => Promise<unknown>): Promise<string[]> {
 			read.push(sql);
 	});
 	await work().finally(stop);
-	const used: string[] = [];
+	const steps: string[] = [];
 	for (const sql of read) {
 		const plan = await prisma.$queryRawUnsafe<{ detail: string }[]>(
 			`EXPLAIN QUERY PLAN ${sql}`,
 			...Array.from(sql.matchAll(/\?/g), () => null),
 		);
-		used.push(
-			...plan.flatMap(({ detail }) => detail.match(/(sqlite_autoindex_)?thread_events_\w+/)?.[0] ?? []),
+		steps.push(
+			...plan.flatMap(({ detail }) => (/^(SEARCH|SCAN|USE)/.test(detail) ? [detail] : [])),
 		);
 	}
-	return used;
+	return steps;
 }
 
 beforeAll(async () => {
@@ -102,12 +107,15 @@ describe("Reading a long thread's stored events", () => {
 		const cold = await eventReads(() =>
 			pl.api<OpenThread>(`${threadPath(id)}/window`),
 		);
-		// The scan, the page and the thread's state.
-		expect(cold).toEqual([BY_ORDINAL, BY_ORDINAL, BY_ORDINAL]);
+		expect(cold).toEqual([
+			byOrdinal("thread_events", "threadId=? AND ordinal>? AND ordinal<?"),
+			AT_ORDINALS, // the page
+			AT_ORDINALS, // the thread's state
+		]);
 		const full = await eventReads(() =>
 			pl.api(`${threadPath(id)}/window/event?gen=0&key=main%3A2`),
 		);
-		expect(full).toEqual([BY_ORDINAL]);
+		expect(full).toEqual([AT_ORDINALS]);
 	});
 
 	it("shows a long failed result beside its call, cut for the page and whole on request", async () => {
@@ -118,7 +126,9 @@ describe("Reading a long thread's stored events", () => {
 		]);
 		const open = await pl.api<OpenThread>(`${threadPath(id)}/window`);
 		expect(open.index.turns[0]).toMatchObject({ steps: 1, failed: 1 });
-		const item = open.page.items.find((i) => i.key === "main:2");
+		expect(open.page.items.map((i) => i.key)).toEqual(["main:0", "main:1", "main:2"]);
+		const item = open.page.items[2];
+		expect(item?.event).toEqual(result(2, "a", CUT));
 		expect(item?.cut).toEqual([
 			{ path: "result.preview", bytes: LONG.length },
 		]);
@@ -172,8 +182,9 @@ describe("Reading when each listed thread was last active", () => {
 	it("takes one index step a thread, not a read of its events", async () => {
 		const id = await make("Listed", [asked(0, "Look"), asked(1, "Again")]);
 		expect(await eventReads(() => listed([id]))).toEqual([
-			"sqlite_autoindex_thread_events_1", // the row of the one found below, by its id
-			BY_ORDINAL,
+			"SCAN i VIRTUAL TABLE INDEX 1:", // the ids asked for
+			"SEARCH e USING INDEX sqlite_autoindex_thread_events_1 (id=?)",
+			byOrdinal("thread_events", "threadId=?"),
 		]);
 	});
 
