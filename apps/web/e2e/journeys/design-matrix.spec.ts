@@ -895,9 +895,16 @@ it("design coverage matrix", async ({ page, agents }) => {
 
 		const live = await liveStreamOnce(page, long.id, "New answer below.");
 		await visit(page, longPath, "thread-page");
-		await page
-			.getByTestId("transcript-scroller")
-			.evaluate((el) => el.scrollBy(0, -1200));
+		// A message that lands before the page sees the reader leave the tail counts as read, and
+		// a page still settling scrolls back to it: release only once the reader is away.
+		await expect(async () => {
+			await page
+				.getByTestId("transcript-scroller")
+				.evaluate((el) => el.scrollBy(0, -1200), undefined, { timeout: 2000 });
+			await expect(page.getByTestId("transcript-to-end")).toBeVisible({
+				timeout: 1500,
+			});
+		}).toPass({ timeout: 20_000 });
 		live.release();
 		await expect(page.getByTestId("transcript-new")).toBeVisible({
 			timeout: 20_000,
