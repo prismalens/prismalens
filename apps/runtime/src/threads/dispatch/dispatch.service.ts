@@ -174,6 +174,7 @@ import {
 	PrismaJobStore,
 	SCHEDULED_KIND,
 	STILL_FINISHING,
+	turnIdOf,
 } from "./job-store.js";
 import {
 	APP_TURN_CUT,
@@ -379,17 +380,6 @@ const SKIP_NOT_PROVIDER =
 const STALE_CUT =
 	"That turn is no longer the one to resume. Reload the thread.";
 const RESUMING_CUT = "This turn is already resuming.";
-
-/** The turn a job's payload runs; a payload from before turn ids gets one fixed per run (#1334 L3). */
-export function turnIdOf(payload: string, id: string): string {
-	try {
-		const turn = (JSON.parse(payload) as { turn?: { id?: unknown } }).turn;
-		if (typeof turn?.id === "string") return turn.id;
-	} catch {
-		// An unreadable payload is a legacy one.
-	}
-	return `legacy-${id}`;
-}
 
 /** The cut turn a continuation's job came from, else its own turn. */
 function fromTurnOf(payload: string): string | null {
@@ -2863,22 +2853,34 @@ export class DispatchService {
 		);
 	}
 
+	/** The message a Stop of this thread means now; null before its first job. */
+	rootNow(
+		id: string,
+		db: Pick<Prisma.TransactionClient, "job"> | PrismaService = this.prisma,
+	): Promise<string | null> {
+		return new PrismaJobStore(db.job as unknown as JobDelegate).rootOf(id);
+	}
+
 	/**
 	 * A Stop: what waits in the thread's line stays until Continue. `jobsEnded`: it ended the thread's
 	 * schedules too, so what those left waiting goes. With the preview off an empty line isn't held.
+	 * False when the run is past the message `root`: nothing was held.
 	 */
 	async holdLine(
 		id: string,
 		by: MessageOrigin,
-		jobsEnded = false,
-	): Promise<void> {
-		const queue = this.queue;
-		if (!queue) return;
+		{ jobsEnded = false, root }: { jobsEnded?: boolean; root?: string } = {},
+	): Promise<boolean> {
+		const { queue } = this;
 		const on = await this.usesLine();
-		await this.prisma.$transaction(async (tx) => {
-			if (jobsEnded) await queue.takeBackJobs(tx, [id]);
-			if (on || (await queue.waits(id, tx)))
+		// One transaction with the check: the line can't hand over its next message in between.
+		return this.prisma.$transaction(async (tx) => {
+			if (root !== undefined && (await this.rootNow(id, tx)) !== root)
+				return false;
+			if (jobsEnded) await queue?.takeBackJobs(tx, [id]);
+			if (queue && (on || (await queue.waits(id, tx))))
 				await queue.pause(id, by, "stop", tx);
+			return true;
 		});
 	}
 
@@ -3804,6 +3806,7 @@ export class DispatchService {
 					? prev.priority
 					: (PRIORITY_ORDER[data.priority ?? "normal"] ?? 3),
 				runAt,
+				continues: true,
 				...(scheduled ? { kind: SCHEDULED_KIND } : {}),
 			});
 			return true;

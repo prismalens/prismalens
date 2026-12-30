@@ -18,6 +18,7 @@ import {
 import {
 	DateStringSchema,
 	QueryBooleanSchema,
+	RootRequestIdSchema,
 	ToolCategorySchema,
 	WorkflowStatusSchema,
 } from "./common.js";
@@ -542,6 +543,8 @@ export const ThreadRecordSchema = /* @__PURE__ */ lazySchema(() =>
 		usage: RunUsageSchema.nullable().optional(),
 		/** Set when the operator asked the run to stop, so Stopping survives a reload. */
 		stopRequestedAt: DateStringSchema.nullable().optional(),
+		/** The message a Stop names; null when nothing runs, absent where a list shows the thread. */
+		rootRequestId: RootRequestIdSchema.nullable().optional(),
 		/** Who started the thread: `manual` or `scheduled`. */
 		triggerType: z.string().nullable().optional(),
 		/** What the live turn owes (#673 w59); null when nothing runs, or a legacy claim. */

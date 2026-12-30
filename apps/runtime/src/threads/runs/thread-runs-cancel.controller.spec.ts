@@ -20,7 +20,8 @@ const mockDispatchService = {
 	getJobStatus: vi.fn(),
 	cancelPendingJob: vi.fn(),
 	cancelOrphanedRun: vi.fn(),
-	holdLine: vi.fn(async () => {}),
+	holdLine: vi.fn(async () => true),
+	rootNow: vi.fn(async () => "first"),
 	restoreFollowUp: vi.fn(async () => false),
 };
 
@@ -61,7 +62,7 @@ describe("ThreadRunsController.cancel (CANCEL slice)", () => {
 
 	// oRPC ImplementedProcedure → the real handler lives at ['~orpc'].handler.
 	// biome-ignore lint/suspicious/noExplicitAny: unwrap the oRPC procedure wrapper.
-	function cancelHandler(): (args: { input: { id: string }; context?: unknown }) => Promise<any> {
+	function cancelHandler(): (args: { input: { id: string; rootRequestId?: string }; context?: unknown }) => Promise<any> {
 		// biome-ignore lint/suspicious/noExplicitAny: procedure map is loosely typed.
 		const procs = controller.threadRuns() as Record<string, any>;
 		const h = procs.cancel["~orpc"].handler;
@@ -120,6 +121,23 @@ describe("ThreadRunsController.cancel (CANCEL slice)", () => {
 		await cancelHandler()({ input: { id: "inv-7" } });
 
 		expect(mockDispatchService.cancelOrphanedRun).toHaveBeenCalledWith("inv-7");
+	});
+
+	it("a message sent while a named stop looks for its run is not stopped with it", async () => {
+		mockThreadRunsService.findById.mockResolvedValue(thread("inv-8", "running"));
+		mockDispatchService.requestCancel.mockReturnValue(false);
+		mockDispatchService.rootNow.mockResolvedValueOnce("second");
+
+		await expect(
+			cancelHandler()({ input: { id: "inv-8", rootRequestId: "first" } }),
+		).rejects.toMatchObject({
+			code: "CONFLICT",
+			data: { disposition: "superseded" },
+		});
+
+		expect(mockDispatchService.requestCancel).toHaveBeenCalledTimes(1);
+		expect(mockDispatchService.cancelOrphanedRun).not.toHaveBeenCalled();
+		expect(mockThreadRunsService.cancelPending).not.toHaveBeenCalled();
 	});
 
 	it("running run found on a retry: no fallback write", async () => {

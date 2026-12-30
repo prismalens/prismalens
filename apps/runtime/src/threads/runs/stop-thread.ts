@@ -17,21 +17,26 @@ export const CANCEL_RETRY_MS = 250;
 /**
  * `asked`: its run was told and ends on its own. Otherwise nobody held the run and the
  * standing is written here; `row` is that write, null when a follow-up was put back or it was refused.
- * `by` is the app or thread that stops it, null for the user.
+ * `missed`: the message meant is over and the thread is at another, which goes on.
  */
 export type Stopped =
 	| { asked: true }
 	| {
 			asked: false;
 			row: Awaited<ReturnType<ThreadRunsService["cancelPending"]>> | null;
+			missed?: true;
 	  };
 
-/** Stops a live thread: the Stop button and an agent's stop alike. */
+/**
+ * Stops a live thread: the Stop button and an agent's stop alike. `by` is the app or thread that
+ * stops it, null for the user. With `root` it stops only that message.
+ */
 export async function stopThread(
 	threadRuns: ThreadRunsService,
 	dispatch: DispatchService,
 	thread: { id: string; status: string },
 	by: StoppedBy | null,
+	root?: string,
 ): Promise<Stopped> {
 	const { id } = thread;
 	// A follow-up is put back, never cancelled as a first run. It is retried once: a row it
@@ -40,9 +45,15 @@ export async function stopThread(
 		dispatch
 			.restoreFollowUp(id, reason, "stopped")
 			.catch(() => dispatch.restoreFollowUp(id, reason, "stopped"));
+	const missed: Stopped = { asked: false, row: null, missed: true };
+	const held = await dispatch.holdLine(
+		id,
+		by ? heldBy(by) : { kind: "person" },
+		{ jobsEnded: true, ...(root === undefined ? {} : { root }) },
+	);
+	if (!held) return missed;
 	// A stop ends what the agent asked for too: its own wakes and PR watches (#1024 spec B).
 	await threadRuns.endAgentWakes(id);
-	await dispatch.holdLine(id, by ? heldBy(by) : { kind: "person" }, true);
 	const ended = async (reason: string): Promise<Stopped> => ({
 		asked: false,
 		row: (await restore(reason))
@@ -58,6 +69,9 @@ export async function stopThread(
 	let told = dispatch.requestCancel(id);
 	for (let attempt = 0; !told && attempt < 2; attempt++) {
 		await clock.sleep(CANCEL_RETRY_MS);
+		// A message sent since is another's.
+		if (root !== undefined && (await dispatch.rootNow(id)) !== root)
+			return missed;
 		told = dispatch.requestCancel(id);
 	}
 	if (told) return { asked: true };
