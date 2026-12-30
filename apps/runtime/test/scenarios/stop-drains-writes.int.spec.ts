@@ -2,10 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { CanonicalEvent } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
+import Database from "better-sqlite3";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Logger } from "../../src/host/logger/index.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
@@ -39,7 +39,9 @@ const afterClose = () => (closed() ? calls.slice(calls.indexOf("dispose") + 1) :
 
 /** Reads the file itself, so the read is not one the app makes. */
 function rows(sql: string, ...values: string[]) {
-	const file = new DatabaseSync(join(pl.workspace, "data", "data", "prismalens.db"), { readOnly: true });
+	// The app's own SQLite: a second copy in one process ignores its locks and can crash it on Linux.
+	// https://sqlite.org/howtocorrupt.html#multiple_copies_of_sqlite_linked_into_the_same_application
+	const file = new Database(join(pl.workspace, "data", "data", "prismalens.db"), { readonly: true });
 	try {
 		return file.prepare(sql).all(...values);
 	} finally {

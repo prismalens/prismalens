@@ -5,9 +5,9 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import type { CanonicalEvent } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
+import Database from "better-sqlite3";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
@@ -36,9 +36,12 @@ afterAll(() => pl.dispose());
 
 /** The Stop as stored, read from the file itself: an uncommitted write does not show. */
 function stopStored(id: string): boolean {
-	const file = new DatabaseSync(join(data, "prismalens.db"), { readOnly: true });
+	// The app's own SQLite: a second copy in one process ignores its locks and can crash it on Linux.
+	// https://sqlite.org/howtocorrupt.html#multiple_copies_of_sqlite_linked_into_the_same_application
+	const file = new Database(join(data, "prismalens.db"), { readonly: true });
 	try {
-		return file.prepare("SELECT stopRequestedAt AS at FROM threads WHERE id = ?").get(id)?.at !== null;
+		const stop = file.prepare<[string], { at: number | string | null }>("SELECT stopRequestedAt AS at FROM threads WHERE id = ?");
+		return (stop.get(id)?.at ?? null) !== null;
 	} finally {
 		file.close();
 	}
