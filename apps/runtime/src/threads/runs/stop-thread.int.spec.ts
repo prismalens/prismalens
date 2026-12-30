@@ -6,7 +6,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import Database from "better-sqlite3";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { startService, stopService } from "../../../test/support/running.js";
 import { getConfig } from "../../host/config/index.js";
+import { observeSqliteCalls } from "../../store/index.js";
 import { resolveMigrationsDir, runMigrations } from "../../store/migrator/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { DispatchService } from "../dispatch/dispatch.service.js";
@@ -29,11 +31,12 @@ vi.mock(import("node:worker_threads"), async (original) => {
 });
 
 const prisma = new PrismaService();
-const runs = new ThreadRunsService(prisma, {
+const resets = {
 	isResetting: () => false,
 	resetGeneration: () => 0,
 	resetSince: () => false,
-} as never);
+} as never;
+const runs = new ThreadRunsService(prisma, resets);
 const db = getConfig().PRISMALENS_DB_URL.replace(/^file:/, "");
 const faults = join(dirname(db), "faults");
 /** An independent connection: only committed rows are visible to it. */
@@ -127,4 +130,36 @@ it("refuses a Stop that waited behind a transaction that could not be ended, and
 	await prisma.$connect();
 	expect(await b.stop()).toEqual({ asked: true });
 	expect([b.stopCommitted(), b.told.mock.calls.length]).toEqual([true, 1]);
+});
+
+it("ends a shutdown after a transaction that could not be ended: the append behind it is refused, nothing reopens SQLite, and the next start appends", async () => {
+	await startService(prisma);
+	await startService(runs);
+	const { id } = await prisma.thread.create({ data: { status: "running", harness: "opencode" } });
+	const append = (seq: number, on = runs) =>
+		on.appendEvents(id, [
+			{ kind: "agent_step", runId: id, branchId: "main", path: [], seq, ts: new Date().toISOString(), text: `step ${seq}`, toolCalls: [] },
+		]);
+	const stored = () => outside.prepare("SELECT seq FROM thread_events WHERE threadId = ? ORDER BY seq").pluck().all(id);
+	writeFileSync(faults, "ROLLBACK");
+
+	expect(await refusedCommit(() => append(1))).toEqual({
+		status: "rejected",
+		reason: expect.objectContaining({
+			message: expect.stringContaining("The SQLite connection was closed because a transaction could not be ended"),
+		}),
+	});
+	const calls: string[] = [];
+	const unobserve = observeSqliteCalls((kind) => calls.push(kind));
+	await stopService(runs);
+	await stopService(prisma);
+	await expect(append(2)).rejects.toThrow("PrismaLens is stopping");
+	await expect(prisma.thread.count()).rejects.toThrow("PrismaLens is stopping");
+	unobserve();
+	expect(calls).toEqual(["dispose"]);
+	expect(stored()).toEqual([]);
+
+	await startService(prisma);
+	expect(await append(3, new ThreadRunsService(prisma, resets))).toEqual({ inserted: 1, duplicates: 0 });
+	expect(stored()).toEqual([3]);
 });
