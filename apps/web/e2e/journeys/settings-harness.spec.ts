@@ -1347,6 +1347,65 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 		await page.keyboard.press("Escape");
 	});
 
+	for (const key of ["Enter", "Space"])
+		test(`Full access picked with ${key} asks first, on Cancel, and saves only once it is confirmed`, async ({
+			page,
+		}) => {
+			await serveHarnesses(page, RUNNABLE, {
+				runnable: true,
+				harness: "claude-code",
+				pinned: false,
+				pinnedBy: null,
+				blockedReason: null,
+			});
+			const patches: Record<string, unknown>[] = [];
+			await serveHarnessSettings(
+				page,
+				{
+					harness: "claude-code",
+					accessLevels: { "claude-code": "auto-edits" },
+				},
+				patches,
+			);
+			await openPermissions(page);
+			const select = page.getByTestId("permissions-agent-claude-code-select");
+			await expect(select).toHaveText("Auto-accept edits");
+			const confirm = page.getByTestId("permissions-full-access-confirm");
+			const pickFull = async () => {
+				await select.focus();
+				await page.keyboard.press(key);
+				await expect(page.getByRole("listbox")).toBeVisible();
+				await page.keyboard.press("End");
+				await expect(
+					page.getByRole("option", { name: "Full access", exact: true }),
+				).toBeFocused();
+				await page.keyboard.press(key);
+				await expect(confirm).toBeVisible();
+				// Long enough for a late close or a second activation to show.
+				await page.waitForTimeout(500);
+				await expect(confirm).toBeVisible();
+				await expect(
+					page.getByTestId("permissions-full-access-confirm-cancel"),
+				).toBeFocused();
+				expect(patches).toEqual([]);
+			};
+
+			await pickFull();
+			await page.keyboard.press("Escape");
+			await expect(confirm).toBeHidden();
+			await expect(select).toBeFocused();
+			await expect(select).toHaveText("Auto-accept edits");
+
+			await pickFull();
+			await page.getByTestId("permissions-full-access-confirm-ok").focus();
+			await page.keyboard.press("Enter");
+			await expect(confirm).toBeHidden();
+			expect(patches).toEqual([
+				{ accessLevels: { "claude-code": "full-access" } },
+			]);
+			await expect(select).toHaveText("Full access");
+		});
+
 	test("renders description line variants for Permission across harnesses (#673 w21)", async ({
 		page,
 	}) => {
