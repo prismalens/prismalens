@@ -136,6 +136,7 @@ function InstanceRow({ instance: i }: { instance: AgentInstance }) {
 					)}
 				</>
 			}
+			wholeDescription={!!i.versionRefusal}
 			testId={`agent-instance-${i.id}`}
 			below={
 				check.error ? (
