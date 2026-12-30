@@ -446,6 +446,8 @@ for (const how of ["key", "mouse"])
 		} else await row.click();
 		// The list is gone, so the way back to it has the focus.
 		await expect(files).toBeFocused();
+		// The pane shows the file before until this one draws, and View file opens what it shows.
+		await expect(page.getByTestId("diff-file-name")).toHaveText(/b\.ts/);
 		// The whole file and back: its button has the focus again.
 		const view = page.getByTestId("diff-view-file");
 		await view.focus();

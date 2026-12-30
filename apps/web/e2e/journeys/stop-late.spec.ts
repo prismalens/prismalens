@@ -29,9 +29,20 @@ test("a Stop pressed as the next message starts leaves that message running, wit
 		data: { text: second, mode: "queue" },
 	});
 	expect(sent.ok(), await sent.text()).toBe(true);
-	// The page still draws the first message: its reads of the thread are held at that moment.
+	// The page still draws the first message: its reads of the thread and its live events are held at that moment.
 	const old = await read();
 	let late = true;
+	let letEventsIn = () => {};
+	const pressed = new Promise<void>((done) => {
+		letEventsIn = done;
+	});
+	await page.route(
+		(url) => url.pathname === `${api}/stream`,
+		async (route) => {
+			await pressed;
+			await route.continue();
+		},
+	);
 	await page.route(
 		(url) => url.pathname === api,
 		(route) => (late ? route.fulfill({ json: old }) : route.fallback()),
@@ -40,6 +51,7 @@ test("a Stop pressed as the next message starts leaves that message running, wit
 		(url) => url.pathname === `${api}/cancel`,
 		async (route) => {
 			late = false;
+			letEventsIn();
 			await route.continue();
 		},
 	);
@@ -55,6 +67,10 @@ test("a Stop pressed as the next message starts leaves that message running, wit
 		})
 		.toEqual(["running", true, false]);
 	const { rootRequestId: after } = await read();
+	const next = page
+		.getByTestId("transcript-operator")
+		.filter({ hasText: second });
+	await expect(next).toContainText("waits for the next pause");
 
 	const answered = page.waitForResponse((r) =>
 		r.url().endsWith(`${api}/cancel`),
@@ -71,6 +87,7 @@ test("a Stop pressed as the next message starts leaves that message running, wit
 		rootRequestId: after,
 	});
 
+	await expect(next).toContainText("delivered at the next pause");
 	const own = page.waitForResponse((r) => r.url().endsWith(`${api}/cancel`));
 	await stop.click();
 	const stopped = await own;

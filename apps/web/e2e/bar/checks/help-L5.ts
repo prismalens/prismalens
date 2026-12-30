@@ -16,10 +16,7 @@ export async function firstVisibleRow(
 			document.querySelectorAll<HTMLElement>(
 				"[data-testid=transcript] [data-at]",
 			),
-		).find((r) => {
-			const b = r.getBoundingClientRect();
-			return b.top <= y && b.bottom > y;
-		});
+		).find((r) => r.getBoundingClientRect().bottom > y);
 		return {
 			text: (row?.textContent ?? "").trim().slice(0, 200),
 			top: row?.getBoundingClientRect().top ?? -1,

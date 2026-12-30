@@ -15,8 +15,6 @@ import {
 	AttentionKindSchema,
 	type AttentionSignal,
 	type AttentionThread,
-	type CanonicalEvent,
-	CanonicalEventSchema,
 	DEFAULT_NOTIFY_PREFS,
 	type DeliveryClient,
 	eligibleNotice,
@@ -41,6 +39,7 @@ import type { Prisma } from "../../store/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { liveChanges } from "../../transport/live/live-changes.js";
 import { stepText } from "../../transport/live/step-text.js";
+import { askEventReader } from "../asks/ask-events.js";
 import type { ThreadWindowService } from "../runs/thread-window/thread-window.service.js";
 import { SIDE_QUESTION } from "../side-question.js";
 import type { ThreadStatusService } from "../thread-status.service.js";
@@ -621,23 +620,7 @@ export class AttentionService {
 			const ask = PendingAskSchema.safeParse(JSON.parse(tool.ask));
 			if (ask.success) return ask.data.title;
 		}
-		const rows = await this.prisma.threadEvent.findMany({
-			where: {
-				foldedBy: null,
-				threadId: id,
-				OR: [
-					{ event: { contains: '"kind":"permission_' } },
-					{ event: { contains: '"kind":"ask_' } },
-				],
-			},
-			orderBy: { seq: "asc" },
-			select: { event: true },
-		});
-		const events: CanonicalEvent[] = [];
-		for (const r of rows) {
-			const parsed = CanonicalEventSchema.safeParse(JSON.parse(r.event));
-			if (parsed.success) events.push(parsed.data);
-		}
+		const events = (await askEventReader(this.prisma)([id])).get(id) ?? [];
 		return pendingAsks(id, events).at(-1)?.title ?? null;
 	}
 

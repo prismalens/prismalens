@@ -3,7 +3,14 @@
 	"extends": ["//"],
 	"tasks": {
 		"typecheck": {
-			"dependsOn": ["^build", "registry:gen", "prismalens#build"]
+			"dependsOn": ["^build", "registry:gen", "prismalens#build", "build"],
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/scripts/**/*.mjs",
+				"$TURBO_ROOT$/scripts/**/*.mts",
+				"$TURBO_ROOT$/scripts/**/*.json",
+				"$TURBO_ROOT$/tools/registry/src/**"
+			]
 		},
 		"test": {
 			"dependsOn": ["^build", "registry:gen", "prismalens#build"]
