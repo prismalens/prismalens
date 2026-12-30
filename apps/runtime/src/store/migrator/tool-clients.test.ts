@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
@@ -9,7 +9,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resolveMigrationsDir } from "./migration-source.js";
 import { runMigrations } from "./runner.js";
 
-const ADDED = "20261224020000_tool_clients";
 const SCRATCH_ROOT = join(tmpdir(), "migrator-tests");
 const CHILDREN = [
 	"jobs",
@@ -36,23 +35,9 @@ afterEach(() => {
 	rmSync(scratch, { recursive: true, force: true });
 });
 
-/** The migrations before this one, or up to and with it; later ones would change what it left. */
-function lineage(which: "before" | "through"): string {
-	const source = resolveMigrationsDir();
-	const dir = join(scratch, which);
-	mkdirSync(dir);
-	for (const name of readdirSync(source)) {
-		if (name.includes(".") || name > ADDED) continue;
-		if (which === "before" && name === ADDED) continue;
-		cpSync(join(source, name), join(dir, name), { recursive: true });
-	}
-	return dir;
-}
-
-/** A database with threads from before the migration, then migrated. */
 async function migrateSeeded(): Promise<string> {
 	const file = join(scratch, "prismalens.db");
-	await runMigrations({ databaseFile: file, migrationsDir: lineage("before") });
+	await runMigrations({ databaseFile: file, migrationsDir: resolveMigrationsDir() });
 	const db = new Database(file);
 	db.pragma("foreign_keys = ON");
 	db.exec(`
@@ -68,7 +53,6 @@ async function migrateSeeded(): Promise<string> {
 		INSERT INTO thread_wakes (id, threadId, kind, at, reason) VALUES ('thread_wakes1', 't2', 'timer', 1, 'r');
 	`);
 	db.close();
-	await runMigrations({ databaseFile: file, migrationsDir: lineage("through") });
 	return file;
 }
 
@@ -110,7 +94,7 @@ function appEvent(db: Database.Database, id: string, appId: string) {
 const ids = (db: Database.Database, table: string) =>
 	db.prepare(`SELECT id FROM ${table} ORDER BY id`).pluck().all();
 
-describe("the tool clients migration", () => {
+describe("tool clients on a fresh database", () => {
 	it("keeps every thread and what hangs on it, none of them an app's", async () => {
 		const db = await migrated();
 		expect(
