@@ -352,3 +352,109 @@ test.describe("Evidence file view resize (#874)", () => {
 		await expect(line1500).toBeInViewport({ timeout: 5000 });
 	});
 });
+
+for (const how of ["key", "mouse"])
+	test(`On a phone, Back from a file opened by ${how} focuses that file in the tree`, async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await openReadThread(page);
+		await expect(page.getByTestId("composer-input")).toBeVisible({
+			timeout: 15_000,
+		});
+		await page.goto(`${threadPath(THREAD_ID)}?panel=files`);
+		const row = page.locator('[role="treeitem"][data-item-path$="long.ts"]');
+		await expect(row).toBeVisible({ timeout: 15_000 });
+		const back = page.getByTestId("file-view-back");
+		if (how === "key") {
+			await row.focus();
+			await page.keyboard.press("Enter");
+			await back.focus();
+			await page.keyboard.press("Enter");
+		} else {
+			await row.click();
+			await back.click();
+		}
+		await expect(back).toBeHidden();
+		await expect(row).toBeFocused();
+		// It keeps the focus: nothing in the sheet takes it back.
+		await page.waitForTimeout(500);
+		await expect(row).toBeFocused();
+	});
+
+for (const how of ["key", "mouse"])
+	test(`On a phone, Files from a change opened by ${how} focuses that change in the list`, async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await openReadThread(page);
+		const change = (path: string) => ({
+			path,
+			status: "modified" as const,
+			additions: 1,
+			deletions: 0,
+		});
+		await page.route(
+			(url) => url.pathname === `/api${threadPath(THREAD_ID)}/changes`,
+			(route) =>
+				route.fulfill({
+					json: {
+						repos: [
+							{
+								state: "ok",
+								repo: "repo",
+								base: SHA,
+								branch: "main",
+								files: [change("src/a.ts"), change("src/b.ts")],
+								additions: 2,
+								deletions: 0,
+								patch: ["a", "b"]
+									.map(
+										(f) =>
+											`diff --git a/src/${f}.ts b/src/${f}.ts\n--- a/src/${f}.ts\n+++ b/src/${f}.ts\n@@ -1 +1,2 @@\n one\n+two\n`,
+									)
+									.join(""),
+								omitted: null,
+								truncated: false,
+								scoped: {
+									interrupted: [],
+									outside: [],
+									scope: "all",
+									from: SHA,
+									to: SHA,
+									turn: null,
+									live: false,
+								},
+							},
+						],
+						turns: [],
+					},
+				}),
+		);
+		await page.goto(`${threadPath(THREAD_ID)}?panel=changes`);
+		const row = page
+			.getByTestId("diff-files")
+			.locator('[role="treeitem"][data-item-path="src/b.ts"]');
+		await expect(row).toBeVisible({ timeout: 15_000 });
+		const files = page.getByTestId("diff-narrow-files");
+		if (how === "key") {
+			await row.focus();
+			await page.keyboard.press("Enter");
+		} else await row.click();
+		// The list is gone, so the way back to it has the focus.
+		await expect(files).toBeFocused();
+		// The whole file and back: its button has the focus again.
+		const view = page.getByTestId("diff-view-file");
+		await view.focus();
+		if (how === "key") await page.keyboard.press("Enter");
+		else await view.click();
+		await page.getByTestId("file-view-back").focus();
+		if (how === "key") await page.keyboard.press("Enter");
+		else await page.getByTestId("file-view-back").click();
+		await expect(view).toBeFocused();
+		await files.focus();
+		if (how === "key") await page.keyboard.press("Enter");
+		else await files.click();
+		await expect(files).toBeHidden();
+		await expect(row).toBeFocused();
+	});

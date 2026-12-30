@@ -10,6 +10,7 @@ import {
 	useState,
 } from "react";
 import { Surface } from "@/components/kit/Surface";
+import { focusTreeRow } from "@/lib/focus-tree-row";
 import { fileFlags, RISK_WORD } from "@/lib/turn-review";
 import { type DiffTreeProps, OPEN_TREE_MAX_FILES } from "./DiffTreeStandIn";
 
@@ -41,6 +42,8 @@ export function DiffTree({
 	outside,
 	selected,
 	onPick,
+	focusOn,
+	onFocused,
 	rowCtx,
 }: DiffTreeProps) {
 	const [menuAt, setMenuAt] = useState<string | null>(null);
@@ -135,6 +138,13 @@ export function DiffTree({
 		if (selected && selected !== pickedHere.current)
 			model.scrollToPath(selected, { focus: false });
 	}, [model, selected]);
+	const focused = useRef(onFocused);
+	focused.current = onFocused;
+	useEffect(() => {
+		if (!focusOn) return;
+		model.scrollToPath(focusOn, { focus: false });
+		return focusTreeRow(model, focusOn, () => focused.current?.());
+	}, [model, focusOn]);
 	const host = useRef<HTMLDivElement>(null);
 	// The tree renders `role=tree` in an open shadow root with no label (#973 OBJ-010).
 	useEffect(() => {
