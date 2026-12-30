@@ -176,7 +176,8 @@ function start() {
 		addPromptNote: () => {},
 		requestCancel: () => held,
 		cancelOrphanedRun: async () => {},
-		holdLine: async () => {},
+		holdLine: async () => true,
+		rootNow: async () => null,
 		restoreFollowUp: async () => false,
 		sendMessage: (_id: string, { text, origin }: { text: string; origin: { about?: string } }) => {
 			heard.push(text);

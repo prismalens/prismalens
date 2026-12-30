@@ -295,9 +295,11 @@ describe("A desktop window that cannot hold a tab (#1411)", () => {
 	it("Given a window that never attaches the tab, When 10 s pass, Then the tab is closed there and opens streamed", async () => {
 		const clock = await import("../../src/host/clock.js");
 		const armed: Array<() => void> = [];
+		// Only the tab's own wait: other work in the app, such as a git read, arms 10 s timers on this clock too.
+		const forTab = () => new Error().stack?.includes("desktop-browser.ts");
 		clock.useTimers({
 			setTimeout: ((fn: () => void, ms?: number) =>
-				ms === 10_000 ? armed.push(fn) : setTimeout(fn, ms)) as typeof setTimeout,
+				ms === 10_000 && forTab() ? armed.push(fn) : setTimeout(fn, ms)) as typeof setTimeout,
 			clearTimeout,
 			setInterval,
 			clearInterval,

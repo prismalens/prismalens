@@ -112,3 +112,13 @@ export type WorkflowStatus = z.infer<typeof WorkflowStatusSchema>;
 export type ToolCategory = z.infer<typeof ToolCategorySchema>;
 export type ConnectionStatus = z.infer<typeof ConnectionStatusSchema>;
 export type Pagination = z.infer<typeof PaginationSchema>;
+
+/** The message a run is at, which its Stop names; kept when the run is taken up again, replaced at the next message. */
+export const RootRequestIdSchema = /* @__PURE__ */ lazySchema(() =>
+	z.string().min(1).max(200),
+);
+
+/** `rootRequestId` absent means whatever runs when the request is read. */
+export const StopRequestSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ rootRequestId: RootRequestIdSchema.optional() }),
+);
