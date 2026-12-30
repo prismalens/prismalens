@@ -73,6 +73,37 @@ const command = (askId: string, openedAt: string) =>
 	});
 
 describe("AskDock (#1024)", () => {
+	it("stays up on the Escape an input method takes, and hides on the next", async () => {
+		await act(async () => {
+			root.render(
+				<TooltipProvider>
+					<AskDock
+						asks={[command("ask-ime", "2026-11-11T10:00:00.000Z")]}
+						threadId={THREAD}
+						agent="Claude Code"
+					/>
+				</TooltipProvider>,
+			);
+		});
+		const pressEscape = (isComposing: boolean) =>
+			act(async () => {
+				q("ask-dock")?.dispatchEvent(
+					new KeyboardEvent("keydown", {
+						key: "Escape",
+						bubbles: true,
+						isComposing,
+					}),
+				);
+			});
+		await pressEscape(true);
+		expect(q("ask-dock-hidden")).toBeNull();
+		await pressEscape(false);
+		expect(q("ask-dock")).toBeNull();
+		expect(q("ask-dock-hidden")?.getAttribute("data-testid")).toBe(
+			"ask-dock-hidden",
+		);
+	});
+
 	// adaaf52a6 moves the ask reason into a hint, so AskDock renders inside TooltipProvider.
 	it("question single-choice click answers with the chosen option", async () => {
 		const ask = baseAsk({

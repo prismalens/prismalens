@@ -8,6 +8,7 @@ import { ContextMenuAt } from "@/components/kit/MenuImpl";
 import { surfaceEntries } from "@/components/kit/registry";
 import { Button } from "@/components/ui/button";
 import { listenKeys } from "@/hooks/use-global-shortcuts";
+import { matches } from "@/lib/shortcuts";
 import {
 	type QuoteChip,
 	quoteOf,
@@ -94,7 +95,7 @@ export function QuotePopover({
 			frame = requestAnimationFrame(() => setSel(readSelection(threadId)));
 		};
 		const onKey = (e: KeyboardEvent) => {
-			if (e.key.toLowerCase() !== "l" || !(e.ctrlKey || e.metaKey)) return;
+			if (!matches(e, "selection.quote")) return;
 			const now = readSelection(threadId);
 			if (!now) return;
 			e.preventDefault();

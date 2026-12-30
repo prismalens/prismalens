@@ -11,6 +11,7 @@ import {
 	X,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { composing } from "@/components/kit/edges";
 import { Menu } from "@/components/kit/Menu";
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
@@ -71,6 +72,7 @@ export function FindBar({
 					maxLength={FIND_QUERY_MAX}
 					onChange={(e) => find.setQuery(e.target.value)}
 					onKeyDown={(e) => {
+						if (composing(e)) return;
 						if (e.key === "Enter" || e.key === "F3") {
 							e.preventDefault();
 							if (e.shiftKey) find.prev();

@@ -17,6 +17,10 @@ export interface TabItem {
 	testId?: string;
 }
 
+/** The id of `value`'s tab in a row that names its `panelId`. */
+export const tabId = (panelId: string, value: string) =>
+	`${panelId}-tab-${value}`;
+
 /**
  * The one tabs style (pattern sheet §0.2): plain words with the sliding
  * underline. PR view, palette and settings all use it; no pills, no boxes.
@@ -29,6 +33,7 @@ export function Tabs({
 	trailing,
 	fill,
 	children,
+	panelId,
 	wrap,
 }: {
 	items: TabItem[];
@@ -41,6 +46,8 @@ export function Tabs({
 	fill?: boolean;
 	/** `TabPanel`s, one per item. */
 	children?: ReactNode;
+	/** The one region that shows whichever tab is picked, kept outside this row so it never remounts. */
+	panelId?: string;
 	/** Puts each tab inside its object's registered surface, for its context menu. */
 	wrap?: (item: TabItem, tab: ReactElement) => ReactElement;
 }) {
@@ -58,8 +65,14 @@ export function Tabs({
 						key={t.value}
 						value={t.value}
 						data-testid={t.testId}
-						// A tab row with no panels (the palette's filter) points at none.
-						{...(children ? {} : { "aria-controls": undefined })}
+						// Only a panel on the page is named; the palette's filter has none.
+						{...(children
+							? {}
+							: {
+									"aria-controls":
+										panelId && t.value === value ? panelId : undefined,
+								})}
+						{...(panelId ? { id: tabId(panelId, t.value) } : {})}
 						className="group/tab min-w-6 shrink-0 whitespace-nowrap focus-visible:outline-none"
 					>
 						{/* Active is the word plus the underline; key focus outlines the label only (ui/tabs marks pointer presses). */}

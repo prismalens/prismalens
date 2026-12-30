@@ -748,6 +748,8 @@ model Job {
   /// One live job per thread — the dedupe key that replaced the queue's job id.
   threadId String @unique
   payload         String // JSON: ThreadJobData
+  /// The message the run is at, once it is another than the one its payload starts.
+  root            String?
   /// 1 critical … 4 low. Ordering only — NOT a fairness key.
   priority        Int    @default(3)
   /// pending, running, succeeded, failed, cancelled

@@ -3,6 +3,7 @@
 
 import type { RewindBlock } from "@prismalens/wire";
 import { createContext, type ReactNode, useContext, useState } from "react";
+import { composing } from "@/components/kit/edges";
 import type { MessageEdit } from "@/components/thread/message.actions";
 import { Button } from "@/components/ui/button";
 
@@ -82,7 +83,7 @@ export function EditableMessage({
 							state.setEditing({ key: itemKey, text: e.target.value })
 						}
 						onKeyDown={(e) => {
-							if (e.key === "Escape") state.setEditing(null);
+							if (e.key === "Escape" && !composing(e)) state.setEditing(null);
 						}}
 						data-testid="message-edit-text"
 					/>

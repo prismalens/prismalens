@@ -3,6 +3,7 @@
 
 import { Search, X } from "lucide-react";
 import { type KeyboardEvent, useRef } from "react";
+import { composing } from "@/components/kit/edges";
 import { setListSearch, useListSearch } from "@/lib/list-search";
 
 const firstRow = () =>
@@ -17,6 +18,7 @@ export function ListSearch({ onMore }: { onMore: (words: string) => void }) {
 	const q = useListSearch();
 	const input = useRef<HTMLInputElement>(null);
 	const onKeyDown = (e: KeyboardEvent) => {
+		if (composing(e)) return;
 		if (e.key === "Escape" && q) setListSearch("");
 		else if (e.key === "Escape") input.current?.blur();
 		else if (e.key === "ArrowDown") firstRow()?.focus();
