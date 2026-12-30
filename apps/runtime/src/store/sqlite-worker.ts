@@ -49,6 +49,29 @@ function transaction(id: number): Transaction {
 	return item;
 }
 
+/** SQLite's own words where there are any: the driver error's message can be only its kind. */
+const message = (error: unknown) =>
+	(error instanceof DriverAdapterError && error.cause.originalMessage) ||
+	(error instanceof Error ? error.message : String(error));
+
+/**
+ * The transaction, unless SQLite has ended it: some failed statements roll it all back, and a
+ * later one would then commit on its own. The driver's flag costs no SQL; its type is not exported.
+ */
+function openTransaction(id: number): Transaction {
+	const item = transaction(id);
+	const { client } = adapter as unknown as {
+		client: { inTransaction: boolean };
+	};
+	if (!client.inTransaction)
+		throw new Error(
+			failure === undefined
+				? "SQLite transaction has already ended"
+				: `SQLite ended the transaction when a statement failed: ${message(failure)}`,
+		);
+	return item;
+}
+
 /**
  * Prisma calls rollback even when its COMMIT or ROLLBACK failed, which can leave the transaction
  * open: the next caller's write would join it and be lost. Call before the connection is freed.
@@ -60,8 +83,6 @@ async function endOpenTransaction(): Promise<void> {
 		await adapter.executeRaw({ sql: "ROLLBACK", args: [], argTypes: [] });
 	} catch (error) {
 		const cause = first ?? error;
-		const message = (e: unknown) =>
-			e instanceof Error ? e.message : String(e);
 		// The usual case: Prisma's own ROLLBACK, or SQLite itself, has ended it.
 		if (message(error).includes("no transaction is active")) return;
 		lost = new Error(
@@ -149,7 +170,7 @@ async function execute(
 			};
 			if (command.transaction === undefined)
 				return alone<unknown>(() => run(adapter));
-			const item = transaction(command.transaction);
+			const item = openTransaction(command.transaction);
 			failure = undefined;
 			return run(item).catch((error: unknown) => {
 				failure = error;
@@ -188,7 +209,7 @@ async function execute(
 		case "createSavepoint":
 		case "rollbackToSavepoint":
 		case "releaseSavepoint":
-			return transaction(command.transaction)[command.kind]?.(command.name);
+			return openTransaction(command.transaction)[command.kind]?.(command.name);
 	}
 }
 

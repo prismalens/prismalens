@@ -29,6 +29,15 @@ let prisma: PrismaClient;
 /** An independent connection: only committed rows are visible to it. */
 let outside: Database.Database;
 
+const client = () =>
+	new PrismaClient({
+		adapter: new SqliteWorkerAdapter({
+			url: `file:${join(dir, "test.db")}`,
+			readonly: false,
+			fileMustExist: false,
+			timeout: 1_000,
+		}),
+	});
 const committed = () =>
 	outside.prepare("SELECT id FROM writes ORDER BY id").pluck().all();
 const fail = (...statements: string[]) =>
@@ -65,18 +74,10 @@ const messages = (results: PromiseSettledResult<unknown>[]) =>
 
 beforeEach(async () => {
 	dir = mkdtempSync(join(tmpdir(), "pl-sqlite-failed-tx-"));
-	const file = join(dir, "test.db");
-	prisma = new PrismaClient({
-		adapter: new SqliteWorkerAdapter({
-			url: `file:${file}`,
-			readonly: false,
-			fileMustExist: false,
-			timeout: 1_000,
-		}),
-	});
+	prisma = client();
 	await prisma.$executeRaw`CREATE TABLE writes (id INTEGER PRIMARY KEY)`;
 	await prisma.$executeRaw`CREATE TABLE children (parent INTEGER REFERENCES writes (id) DEFERRABLE INITIALLY DEFERRED)`;
-	outside = new Database(file, { timeout: 0 });
+	outside = new Database(join(dir, "test.db"), { timeout: 0 });
 });
 afterEach(async () => {
 	outside.close();
@@ -126,6 +127,103 @@ describe("a transaction whose end fails", () => {
 	});
 });
 
+describe("a transaction SQLite rolled back while its callback goes on", () => {
+	const ENDED =
+		"SQLite ended the transaction when a statement failed: UNIQUE constraint failed: writes.id";
+	/** Its error is caught by the callback, as code that tolerates a duplicate does. */
+	const rolledBack = (tx: Db) =>
+		tx.$executeRaw`INSERT OR ROLLBACK INTO writes VALUES (9)`.then(
+			() => "succeeded",
+			(error: Error) => error.message,
+		);
+
+	it.each([
+		{ name: "returns", end: () => {}, error: ENDED },
+		{
+			name: "throws",
+			end: () => {
+				throw new Error("given up");
+			},
+			error: "given up",
+		},
+	])("refuses its later writes and commits none of them when the callback $name, then serves the queued and later writes", async ({
+		end,
+		error,
+	}) => {
+		await write(prisma, 9);
+		let caught = "";
+		let later: PromiseSettledResult<unknown>[] = [];
+		let during: unknown[] = [];
+		const { transaction, queued } = await withQueue(async (tx) => {
+			caught = await rolledBack(tx);
+			later = [
+				...(await Promise.allSettled([write(tx, 10)])),
+				...(await Promise.allSettled([write(tx, 11)])),
+			];
+			during = committed();
+			end();
+		});
+
+		expect(caught).toContain("UNIQUE constraint failed: writes.id");
+		expect(during).toEqual([9]);
+		const refused = expect.stringContaining(ENDED);
+		expect(messages(later)).toEqual([refused, refused]);
+		expect(messages([transaction])).toEqual([expect.stringContaining(error)]);
+		expect(messages(queued)).toEqual(["succeeded", "succeeded", "succeeded"]);
+		await write(prisma, 4);
+		await prisma.$transaction((tx) => write(tx, 5));
+		expect(committed()).toEqual([2, 3, 4, 5, 9]);
+	});
+
+	it("refuses a savepoint, which would begin and commit a transaction of its own", async () => {
+		await write(prisma, 9);
+		const db = await new SqliteWorkerAdapter({
+			url: join(dir, "test.db"),
+			readonly: false,
+			fileMustExist: true,
+			timeout: 1_000,
+		}).connect();
+		const sql = (text: string) => ({ sql: text, args: [], argTypes: [] });
+		try {
+			const tx = await db.startTransaction();
+			const steps = [
+				() => tx.executeRaw(sql("INSERT OR ROLLBACK INTO writes VALUES (9)")),
+				() => tx.createSavepoint?.("nested"),
+				() => tx.executeRaw(sql("INSERT INTO writes VALUES (10)")),
+				() => tx.releaseSavepoint?.("nested"),
+			];
+			const results: PromiseSettledResult<unknown>[] = [];
+			for (const step of steps)
+				results.push(...(await Promise.allSettled([step()])));
+			await tx.rollback();
+			expect(committed()).toEqual([9]);
+			expect(messages(results)).toEqual([
+				"UniqueConstraintViolation",
+				ENDED,
+				ENDED,
+				ENDED,
+			]);
+			await db.executeRaw(sql("INSERT INTO writes VALUES (4)"));
+			expect(committed()).toEqual([4, 9]);
+		} finally {
+			await db.dispose();
+		}
+	});
+
+	it("keeps a transaction going after a caught error that SQLite did not roll back for", async () => {
+		await write(prisma, 9);
+		await prisma.$transaction(async (tx) => {
+			await write(tx, 1);
+			await expect(write(tx, 9)).rejects.toThrow(
+				"UNIQUE constraint failed: writes.id",
+			);
+			await write(tx, 10);
+			expect(committed()).toEqual([9]);
+		});
+		expect(committed()).toEqual([1, 9, 10]);
+	});
+});
+
 describe("a transaction that cannot be ended", () => {
 	const REFUSED =
 		"The SQLite connection was closed because a transaction could not be ended";
@@ -165,6 +263,29 @@ describe("a transaction that cannot be ended", () => {
 		await prisma.$disconnect();
 		await write(prisma, 7);
 		expect(committed()).toEqual([6, 7]);
+	});
+
+	it("stays refused until a restart: a fresh client commits while the lost one goes on refusing", async () => {
+		await withQueue(async () => {
+			fail("ROLLBACK", "ROLLBACK");
+			throw new Error("given up");
+		});
+		expect(faultsLeft()).toBe("");
+		await expect(write(prisma, 4)).rejects.toThrow(REFUSED);
+
+		const fresh = client();
+		try {
+			await write(fresh, 5);
+			await fresh.$transaction((tx) => write(tx, 6));
+			expect(committed()).toEqual([5, 6]);
+			await expect(write(prisma, 7)).rejects.toThrow(REFUSED);
+			await expect(
+				prisma.$transaction((tx) => write(tx, 8)),
+			).rejects.toThrow(REFUSED);
+			expect(committed()).toEqual([5, 6]);
+		} finally {
+			await fresh.$disconnect();
+		}
 	});
 
 	it("reports the statement that failed first to a caller that ends it itself", async () => {
