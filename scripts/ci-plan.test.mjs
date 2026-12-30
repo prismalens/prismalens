@@ -1329,7 +1329,7 @@ test("root files and scripts run the tiers whose jobs read them", () => {
 		["scripts/install-ownership-proof.mjs", ["ownership"]],
 		["scripts/lib/install-proof-github.mjs", ["ownership"]],
 		["scripts/packed-smoke.sh", ["code", "ship"]],
-		["scripts/artifact-budgets.json", ["code", "ship"]],
+		["scripts/artifact-sizes.json", ["code", "ship"]],
 		["scripts/packed-intake.mjs", ["code", "intake", "ship"]],
 		["scripts/sim/sim.mjs", ["code", "e2e", "sim"]],
 		[".github/workflows/e2e-browser.yml", ["code", "e2e"]],

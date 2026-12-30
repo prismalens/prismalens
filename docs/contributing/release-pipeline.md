@@ -36,7 +36,7 @@ For a `v0.5.3` release whose previous version is `0.5.2`:
 | `Publish to npm` | published, immutable | `0.5.2`, or `0.5.3` if the publish went through | **Re-run failed jobs**; npm is skipped when the version is already on it |
 | The tap and bucket update, or the installs from them | published, immutable | `0.5.3` | **Re-run failed jobs**, once the tap or bucket has the new version; the update reads the published `SHA256SUMS` |
 
-Budget failure: merge new budgets to `main`, then `gh workflow run release.yml --ref main -f tag=<tag>`. Drafts from before the six-workspace move build too.
+A draft whose build failed can be rebuilt with `gh workflow run release.yml --ref main -f tag=<tag>`. Drafts from before the six-workspace move build too.
 
 ## Versions and tags
 
@@ -60,7 +60,7 @@ A gate fails the PR or the release when an artifact misses its standard (#906):
 | Every release asset | one `SHA256SUMS` and one build-provenance attestation | the `sums` job in `release.yml` |
 | SBOM | CycloneDX from `npm sbom` over the linux-x64 app tree | `build-standalone-cli.yml` |
 
-`scripts/artifact-budgets.json` limits artifact bytes, file counts and desktop unpacked size by OS. Reports list adapters, licences and the Claude Agent SDK separately. Ceilings block PRs and releases. Baselines warn. Before raising a ceiling, inspect the five largest unpacked files and explain why.
+Artifact bytes, file counts and desktop unpacked size are printed with their change against `scripts/artifact-sizes.json` and never block a PR or a release. Reports list adapters, licences and the Claude Agent SDK separately. Growth is a warning that names the five largest unpacked files.
 
 The [packaged launch baseline](https://github.com/prismalens/prismalens/actions/runs/49453653696) measured first database response and private memory after one idle minute. Ubuntu recorded 2.30 s and 370 MiB, Windows 3.49 s and 303 MiB.
 

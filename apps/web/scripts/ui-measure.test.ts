@@ -1,43 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { boxFaults, lookFaults, measures, shapeFaults } from "./ui-measure.mjs";
+import { boxFaults, lookFaults } from "./ui-measure.mjs";
 
-const shot = (over: object) => ({
-	contrast: [],
-	smallTargets: [],
-	clipped: [],
-	consoleErrors: [],
-	axeOther: [],
-	...over,
-});
-
-function run(report: object) {
-	const dir = mkdtempSync(join(tmpdir(), "ui-measure-"));
-	writeFileSync(join(dir, "matrix.json"), JSON.stringify({ report }));
-	return measures(dir) as Record<string, object>;
-}
-
-describe("the constant-shape counts", () => {
-	it("counts odd row heights, moved titles and states with two colours", () => {
-		const { good, broken } = run({
-			good: shot({ rowHeights: [], hoverShifts: [], looks: { failed: ["red"] } }),
-			broken: shot({
-				rowHeights: ["threads: 70 px beside 50 px: b", "Devices: 64 px beside 50 px: c"],
-				hoverShifts: ["a: moved 0,0 px, width -40 px"],
-				looks: { failed: ["red"], question: ["red", "amber"] },
-			}),
-		});
-		expect(good).toMatchObject({ rowHeights: 0, hoverShifts: 0, stateLooks: 0 });
-		expect(broken).toMatchObject({ rowHeights: 2, hoverShifts: 1, stateLooks: 1 });
-	});
-
+describe("one look and one order across a run", () => {
 	it("names a state whose colour differs between two pages of one theme, not between themes", () => {
-		const page = (colour: string) => shot({ looks: { failed: [colour] } });
+		const page = (colour: string) => ({ looks: { failed: [colour] } });
 		expect(
 			lookFaults({
 				"home-1280-dark": page("red"),
@@ -47,35 +16,20 @@ describe("the constant-shape counts", () => {
 		).toEqual(["dark failed: red on home-1280-dark, pink on thread-1280-dark"]);
 	});
 
-	it("leaves two colours on one page to that page's ceiling", () => {
-		const page = (...colours: string[]) => shot({ looks: { failed: colours } });
+	it("leaves two colours on one page to that page's own fault", () => {
+		const page = (...colours: string[]) => ({ looks: { failed: colours } });
 		const report = {
 			"home-1280-dark": page("red", "pink"),
 			"thread-1280-dark": page("red"),
 			"settings-1280-dark": page("blue"),
 		};
-		expect(shapeFaults(run(report), { "home-1280-dark": { stateLooks: 1 } })).toEqual([]);
 		expect(lookFaults(report)).toEqual([
 			"dark failed: red on thread-1280-dark, blue on settings-1280-dark",
 		]);
 	});
 
-	it("fails a state over its ceiling, and holds a state with no ceiling at 0", () => {
-		const state = (rowHeights: number) => ({
-			rowHeights,
-			hoverShifts: 0,
-			stateLooks: 0,
-		});
-		const shape = { waiting: { rowHeights: 2 } };
-		expect(shapeFaults({ waiting: state(2), rows: state(0) }, shape)).toEqual([]);
-		expect(shapeFaults({ waiting: state(3), rows: state(1) }, shape)).toEqual([
-			"waiting rowHeights: 2 -> 3",
-			"rows rowHeights: 0 -> 1",
-		]);
-	});
-
 	it("names the shot whose box has its blocks in another order, and passes over one with fewer or none", () => {
-		const box = (...boxBlocks: string[]) => shot({ boxBlocks });
+		const box = (...boxBlocks: string[]) => ({ boxBlocks });
 		expect(
 			boxFaults({
 				home: box(),

@@ -46,6 +46,7 @@ const startRuntime = async () => {
 
 const ORDER = [
 	"prisma",
+	"threadRuns",
 	"outsideApps",
 	"terminal",
 	"http",
