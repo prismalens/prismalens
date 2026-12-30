@@ -11,6 +11,8 @@ A project is a folder the user added: usually a git repository, sometimes a plai
 
 ## How it works
 
+**A new worktree starts from the remote's default branch, fetched as it is made.** What the person has checked out may be old or half done, so it is not the start. When the remote can't be reached or isn't clear, the next best known default is used and the thread records why. The person's files, index and branches never change.
+
 **Worktrees, so the user's trust carries over.** Whatever trust the user gave a repository in their agent applies to its worktrees too.
 
 **Branch names are always valid.** They are `pl/<...>` or the set prefix, through a slug.
