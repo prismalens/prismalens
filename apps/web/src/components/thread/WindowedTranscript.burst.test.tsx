@@ -338,3 +338,35 @@ it.each([
 			expect(el.scrollTop).toBe(1300);
 		}),
 );
+
+it.each([
+	{
+		input: "wheeling up",
+		event: () => new WheelEvent("wheel", { deltaY: -100 }),
+		calls: [[false]],
+	},
+	{
+		input: "wheeling back down",
+		event: () => new WheelEvent("wheel", { deltaY: 100 }),
+		calls: [[false], [true]],
+	},
+	{
+		input: "a finger, which may be going down",
+		event: () => new Event("touchmove"),
+		calls: [[false], [true]],
+	},
+])(
+	"a view that reaches the end after leaving it, on $input, reports $calls",
+	({ event, calls }) =>
+		pinned(async ({ el, scrolled }, onFollow) => {
+			act(() => el.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 })));
+			el.scrollTop = 700;
+			scrolled();
+			act(() => el.dispatchEvent(event()));
+			// An earlier page moves the view by its rows' height before the list has grown.
+			el.scrollTop = 1800;
+			scrolled();
+			expect(el.scrollTop).toBe(1000);
+			expect(onFollow.mock.calls).toEqual(calls);
+		}),
+);

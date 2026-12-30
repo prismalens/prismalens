@@ -229,6 +229,8 @@ export function WindowedTranscript({
 	const onBar = useRef(false);
 	// The reader's last input was one that scrolls up.
 	const upward = useRef(false);
+	// The same, for a wheel or a key: a finger's direction is not known.
+	const surelyUp = useRef(false);
 	const byReader = useCallback(
 		() => held.current || Date.now() - readerAt.current < READER_MS,
 		[],
@@ -513,6 +515,7 @@ export function WindowedTranscript({
 		if (!el) return;
 		const mark = (e: Event) => {
 			upward.current = asksUp(e);
+			surelyUp.current = upward.current && e.type !== "touchmove";
 			tailRequested.current = false;
 			holdingItem.current = false;
 			returning.current = false;
@@ -660,8 +663,13 @@ export function WindowedTranscript({
 		if (!el) return;
 		const onNative = () => {
 			const near = nearTail(el);
-			const towardTail = !holdingItem.current && el.scrollTop > lastTop.current;
 			const byHand = byReader();
+			// An earlier page landing above moves the view down, even to the end for a frame,
+			// while the reader goes up.
+			const towardTail =
+				!holdingItem.current &&
+				!(byHand && surelyUp.current) &&
+				el.scrollTop > lastTop.current;
 			const wantsUp = held.current || (byHand && upward.current);
 			const resized = el.scrollHeight !== lastHeight.current;
 			const back = el.scrollTop < lastTop.current - 2;
