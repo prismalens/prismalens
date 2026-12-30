@@ -1769,6 +1769,20 @@ test("full-ci never stands on an earlier pass, which may have run only selected 
 	}
 });
 
+test("the integration branch never stands on an earlier pass, and keeps the limits replay", () => {
+	const head = { headRef: "arch/integration" };
+	for (const earlier of [
+		{ sameTreeAs: "abc123" },
+		{ readyOnPassedHead: true },
+	]) {
+		const again = settingsPr({ ...head, ...earlier });
+		assert.deepEqual(
+			[again.skip, again.laterReplay, ...browserRun(again)],
+			[false, true, ...everySpec("integration branch")],
+		);
+	}
+});
+
 test("a path is free of e2e only where its path rule or its workflow jobs run no browser job", () => {
 	const cases = {
 		"docs/ci.md": true,

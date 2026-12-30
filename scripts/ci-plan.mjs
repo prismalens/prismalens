@@ -472,6 +472,7 @@ export function plan(input) {
 		laterReplay:
 			!pr ||
 			result.units === "all" ||
+			INTEGRATION_HEAD.test(input.headRef ?? "") ||
 			input.files.some((f) => LATER_REPLAY.some((p) => p.test(f))),
 	};
 }
@@ -597,13 +598,15 @@ function planFull({
 		};
 	// An earlier pass may have run only the specs its change selected, so `full-ci` never stands on one.
 	const forced = labels.includes("full-ci");
+	// The integration branch is the last check of the parts together, so it never stands on one either.
+	const reusable = !forced && !INTEGRATION_HEAD.test(headRef);
 	// "Ready for review" starts a run; a head that already passed CI as a draft has nothing left to prove.
-	if (readyOnPassedHead && !forced)
+	if (readyOnPassedHead && reusable)
 		return {
 			...none,
 			reason: "marked ready for review: this head already passed CI",
 		};
-	if (sameTreeAs && !forced)
+	if (sameTreeAs && reusable)
 		return {
 			...none,
 			reason: `tree identical to ${sameTreeAs}, which already passed CI: nothing re-run. A head made with "git merge -s ours" lacks main's other changes (CONTRIBUTING.md, Landing a stack)`,
