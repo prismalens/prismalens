@@ -168,8 +168,9 @@ async function githubActions(
 			});
 		return new Response(null, { status: 201 });
 	}
-	// A failing job names its step, and its log is a file the API redirects to, as the real host's is.
-	const job = /^\/repos\/acme\/shop\/actions\/jobs\/\d+(\/logs)?$/.exec(
+	// The cancelled job names its step and has a log, a file the API redirects to as the real
+	// host does. Every other job answers 503: a proof reads what a failing host shows.
+	const job = /^\/repos\/acme\/shop\/actions\/jobs\/21(\/logs)?$/.exec(
 		url.pathname,
 	);
 	if ((init?.method ?? "GET") === "GET" && job)
