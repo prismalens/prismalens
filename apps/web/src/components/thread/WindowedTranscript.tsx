@@ -225,6 +225,8 @@ export function WindowedTranscript({
 	const readerAt = useRef(0);
 	// A held scrollbar sends no further input, so the press itself counts until let go.
 	const held = useRef(false);
+	// A pin in the frame of a scrollbar drag would undo the drag before its scroll event.
+	const onBar = useRef(false);
 	// The reader's last input was one that scrolls up.
 	const upward = useRef(false);
 	const byReader = useCallback(
@@ -237,6 +239,7 @@ export function WindowedTranscript({
 	const pinnedAt = useRef<number | null>(null);
 	const lastHeight = useRef(0);
 	const toEnd = useCallback((el: HTMLElement) => {
+		if (onBar.current) return;
 		el.scrollTop = el.scrollHeight;
 		pinnedAt.current = el.scrollTop;
 		lastHeight.current = el.scrollHeight;
@@ -520,17 +523,26 @@ export function WindowedTranscript({
 		};
 		const kinds = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
 		for (const k of kinds) el.addEventListener(k, mark, { passive: true });
-		const press = () => {
+		const press = (e: PointerEvent) => {
 			held.current = true;
+			onBar.current = e.target === el && e.offsetX >= el.clientWidth;
 		};
 		const release = () => {
 			if (!held.current) return;
 			held.current = false;
 			readerAt.current = Date.now();
+			if (!onBar.current) return;
+			onBar.current = false;
+			pinSoon();
+		};
+		// A browser that keeps the scrollbar's release to itself still shows it here.
+		const moved = (e: PointerEvent) => {
+			if (e.buttons === 0) release();
 		};
 		const ends = ["pointerup", "pointercancel", "blur"] as const;
 		el.addEventListener("pointerdown", press, { passive: true });
 		for (const k of ends) window.addEventListener(k, release);
+		window.addEventListener("pointermove", moved, { passive: true });
 		// Details opened on a message keep that message in place, not the tail under it.
 		const hold = () => {
 			holdingItem.current = true;
@@ -571,8 +583,9 @@ export function WindowedTranscript({
 			for (const k of kinds) el.removeEventListener(k, mark);
 			el.removeEventListener("pointerdown", press);
 			for (const k of ends) window.removeEventListener(k, release);
+			window.removeEventListener("pointermove", moved);
 		};
-	}, [setFollowing]);
+	}, [setFollowing, pinSoon]);
 	useEffect(() => {
 		// Rows measured taller than their estimate, and a view the composer shrinks, both
 		// move the tail after the first pin; each re-pins while the reader is at it (#1101 bar 5.3).

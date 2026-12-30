@@ -26,6 +26,13 @@ vi.mock("virtua", () => ({
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 const VIEW = 800;
+const WIDTH = 600;
+
+/** A press on the scrollbar, which starts where the rows' width ends. */
+const pressBar = () =>
+	Object.defineProperty(new Event("pointerdown"), "offsetX", {
+		value: WIDTH + 4,
+	});
 
 const frame = () =>
 	act(async () => {
@@ -91,6 +98,7 @@ async function pinned(
 		const clamp = (to: number) => Math.max(0, Math.min(to, height - VIEW));
 		Object.defineProperties(el, {
 			clientHeight: { get: () => VIEW },
+			clientWidth: { get: () => WIDTH },
 			scrollHeight: { get: () => height },
 			scrollTop: {
 				get: () => top,
@@ -291,5 +299,42 @@ it.each([
 			} finally {
 				now.mockRestore();
 			}
+		}),
+);
+
+it("a scrollbar dragged up in the frame a new row arrives leaves the tail", () =>
+	pinned(async ({ el, resize, scrolled, render }, onFollow) => {
+		act(() => el.dispatchEvent(pressBar()));
+		el.scrollTop = 700;
+		resize(2100);
+		render(["Prompt", "Step", "Reply"]);
+		await frame();
+		expect(el.scrollTop).toBe(700);
+		scrolled();
+		expect(onFollow.mock.calls).toEqual([[false]]);
+		act(() => window.dispatchEvent(new Event("pointerup")));
+		await frame();
+		expect(el.scrollTop).toBe(700);
+	}));
+
+it.each([
+	{ release: "pointerup", event: () => new Event("pointerup") },
+	{
+		release: "a move with no button down",
+		event: () => new PointerEvent("pointermove", { buttons: 0 }),
+	},
+])(
+	"a scrollbar held without a drag goes back to the end on $release",
+	({ event }) =>
+		pinned(async ({ el, resize, render }, onFollow) => {
+			act(() => el.dispatchEvent(pressBar()));
+			resize(2100);
+			render(["Prompt", "Step", "Reply"]);
+			await frame();
+			expect(el.scrollTop).toBe(1000);
+			act(() => window.dispatchEvent(event()));
+			await frame();
+			expect(onFollow.mock.calls).toEqual([]);
+			expect(el.scrollTop).toBe(1300);
 		}),
 );
