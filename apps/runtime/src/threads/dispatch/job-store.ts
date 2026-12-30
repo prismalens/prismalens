@@ -2,7 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
+import { isWorkflowLive } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
+import type { Prisma } from "../../store/index.js";
 
 /**
  * JobStore — the durable claim record behind the in-process dispatch loop
@@ -448,6 +450,21 @@ export function rootOf(
 		// An unreadable payload is a legacy one.
 	}
 	return turnIdOf(job.payload, id);
+}
+
+/** Whether the thread is live and at the message `root`. */
+export async function runsNow(
+	tx: Pick<Prisma.TransactionClient, "job" | "thread">,
+	id: string,
+	root: string,
+): Promise<boolean> {
+	const thread = await tx.thread.findUnique({
+		where: { id },
+		select: { status: true },
+	});
+	if (!thread || !isWorkflowLive(thread.status)) return false;
+	const jobs = new PrismaJobStore(tx.job as unknown as JobDelegate);
+	return (await jobs.rootOf(id)) === root;
 }
 
 /** A new turn gets its id here; a continuation's payload already carries its turn's (#1334 L3). */

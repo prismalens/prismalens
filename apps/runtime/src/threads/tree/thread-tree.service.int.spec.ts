@@ -129,7 +129,7 @@ const threadRuns = {
 	cancelPending: vi.fn(async (id: string) =>
 		prisma.thread.update({ where: { id }, data: { status: "cancelled", completedAt: new Date() } }),
 	),
-	markStopRequested: vi.fn(async () => {}),
+	markStopRequested: vi.fn(async () => true),
 	onEventsAppended: vi.fn(),
 };
 

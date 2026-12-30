@@ -524,7 +524,7 @@ export class ThreadRunsController {
 						input.rootRequestId,
 					);
 					if (!stopped.asked && stopped.missed)
-						throw alreadyFinished("superseded");
+						throw alreadyFinished(stopped.missed);
 					// Refused or put back: the row ended on its own meanwhile; say what it is now (#804 OBJ-025).
 					const now =
 						(!stopped.asked && stopped.row) ||

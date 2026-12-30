@@ -41,7 +41,7 @@ async function card(now: { root: string }, stop: () => unknown) {
 					started: [
 						{
 							id: CHILD,
-							title: "Check the pool",
+							title: `Check the ${now.root} pool`,
 							link: `/threads/${CHILD}`,
 							state: "running",
 							unread: 0,
@@ -57,12 +57,10 @@ async function card(now: { root: string }, stop: () => unknown) {
 			},
 		},
 	);
-	const reads = () => app.calls.filter((c) => c === "threadTree.links").length;
-	const read = (count: number) =>
-		waitForUi(() => {
-			expect(reads()).toBe(count);
-			expect(app.queryClient.isFetching()).toBe(0);
-		});
+	const shows = (root: string) =>
+		waitForUi(() =>
+			expect(app.container.textContent).toContain(`Check the ${root} pool`),
+		);
 	const pressStop = async () => {
 		await act(async () => {
 			app.container
@@ -78,8 +76,8 @@ async function card(now: { root: string }, stop: () => unknown) {
 		await waitForUi(() => expect(item()?.textContent).toBe("Stop"));
 		await act(async () => item()?.click());
 	};
-	await read(1);
-	return { app, asked, read, pressStop };
+	await shows("first");
+	return { app, asked, shows, pressStop };
 }
 
 const names = (rootRequestId: string) => ({
@@ -89,7 +87,7 @@ const names = (rootRequestId: string) => ({
 
 it("Stop on a started thread names the message its card shows, which the child's own hint moves on", async () => {
 	const now = { root: "first" };
-	const { app, asked, read, pressStop } = await card(now, () => ({
+	const { app, asked, shows, pressStop } = await card(now, () => ({
 		id: CHILD,
 		status: "running",
 	}));
@@ -98,7 +96,7 @@ it("Stop on a started thread names the message its card shows, which the child's
 	await act(async () =>
 		invalidateTopics(app.queryClient, ["threadRuns"], [CHILD]),
 	);
-	await read(2);
+	await shows("second");
 	await pressStop();
 
 	await waitForUi(() => expect(asked).toEqual([names("second")]));
@@ -107,17 +105,16 @@ it("Stop on a started thread names the message its card shows, which the child's
 it("a refused Stop reads the links again, so the next press names what runs now", async () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	const now = { root: "first" };
-	const { asked, read, pressStop } = await card(now, () => {
+	const { asked, shows, pressStop } = await card(now, () => {
 		throw new Error("That message has already finished.");
 	});
 
 	now.root = "second";
 	await pressStop();
-	await read(2);
+	await shows("second");
 	await pressStop();
 
 	await waitForUi(() =>
 		expect(asked).toEqual([names("first"), names("second")]),
 	);
-	await read(3);
 });

@@ -77,6 +77,15 @@ async function press(id: string, rootRequestId?: string | null) {
 	const { message, data } = (await res.json()) as { message?: string; data?: unknown };
 	return { status: res.status, message, data };
 }
+/** A wake the thread's agent set for much later. */
+const later = async (threadId: string) =>
+	(
+		await (await pl.prisma()).threadWake.create({
+			data: { threadId, kind: "agent", at: new Date("2099-01-01T00:00:00Z"), reason: "later" },
+		})
+	).id;
+const wakeState = async (id: string) =>
+	(await (await pl.prisma()).threadWake.findUniqueOrThrow({ where: { id } })).state;
 const finished = (disposition: string) => ({
 	status: 409,
 	message: "That message has already finished.",
@@ -126,6 +135,8 @@ describe("The message a Stop names", () => {
 		release(key);
 		await prompted(key, 2);
 
+		expect(before).toEqual(expect.any(String));
+		expect(await shown(id)).toBe(before);
 		expect((await press(id, before)).status).toBe(200);
 		await ends(id, "cancelled");
 	});
@@ -140,6 +151,68 @@ describe("The message a Stop names", () => {
 		expect(await press(id, before)).toEqual(finished("settled"));
 		expect((await row(id)).status).toBe("completed");
 		expect(await shown(id)).toBeNull();
+	});
+
+	it("is over when the thread ends as the Stop arrives: its wake and its line stay as they were", async () => {
+		const key = word();
+		const id = await start("queue-held", key);
+		const before = await shown(id);
+		const wake = await later(id);
+		const { dispatch } = pl.running();
+		const holdLine = dispatch.holdLine.bind(dispatch);
+		vi.spyOn(dispatch, "holdLine").mockImplementationOnce(async (...args) => {
+			release(key);
+			await ends(id, "completed");
+			return holdLine(...args);
+		});
+
+		expect(await press(id, before)).toEqual(finished("settled"));
+
+		expect(await row(id)).toMatchObject({ status: "completed", stopRequestedAt: null, pausedAt: null });
+		expect(await wakeState(wake)).toBe("pending");
+	});
+
+	it("is over when the next message starts before the Stop is written: that one runs, with no Stop on it", async () => {
+		await pl.api("/previews/message-queue", { method: "PUT", body: { on: false } });
+		const [first, next] = [word(), word()];
+		const id = await start("queue-held", first);
+		const before = await shown(id);
+		const { threadRuns } = pl.running();
+		const mark = threadRuns.markStopRequested.bind(threadRuns);
+		// The hold found an empty line, so a message sent now goes straight to the run.
+		vi.spyOn(threadRuns, "markStopRequested").mockImplementationOnce(async (...args) => {
+			await queue(id, `Then ${next}`);
+			release(first);
+			await prompted(next);
+			return mark(...args);
+		});
+
+		expect(await press(id, before)).toEqual(finished("superseded"));
+
+		expect(await row(id)).toMatchObject({ status: "running", stopRequestedAt: null });
+		const own = await shown(id);
+		expect(own).not.toBe(before);
+		expect((await press(id, own)).status).toBe(200);
+		await ends(id, "cancelled");
+	});
+
+	it("stops with its agent's wakes: they are over by the time the line is held", async () => {
+		const key = word();
+		const id = await start("queue-held", key);
+		const wake = await later(id);
+		const { dispatch } = pl.running();
+		const holdLine = dispatch.holdLine.bind(dispatch);
+		let whenHeld: string | undefined;
+		vi.spyOn(dispatch, "holdLine").mockImplementationOnce(async (...args) => {
+			const held = await holdLine(...args);
+			whenHeld = await wakeState(wake);
+			return held;
+		});
+
+		expect((await press(id, await shown(id))).status).toBe(200);
+
+		expect(whenHeld).toBe("cancelled");
+		await ends(id, "cancelled");
 	});
 
 	it("is also on the card of the thread that started it, while it runs", async () => {

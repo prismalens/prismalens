@@ -70,6 +70,7 @@ import type { AgentSetupService } from "../../agents/harness/agent-setup.service
 import type { HarnessService } from "../../agents/harness/harness.service.js";
 import type { RepoSourceService } from "../../agents/harness/repo-source.service.js";
 import type { ThreadNamerService } from "../../agents/harness/thread-namer.service.js";
+import { endAgentWakes } from "../../automation/wakes/agent-wakes.js";
 import type { AdmissionService } from "../../bootstrap/lifecycle/admission.service.js";
 import type { RuntimeLifecycleService } from "../../bootstrap/lifecycle/runtime-lifecycle.service.js";
 import { getConfig } from "../../host/config/index.js";
@@ -172,6 +173,7 @@ import {
 	FollowUpRefused,
 	type JobDelegate,
 	PrismaJobStore,
+	runsNow,
 	SCHEDULED_KIND,
 	STILL_FINISHING,
 	turnIdOf,
@@ -2854,30 +2856,30 @@ export class DispatchService {
 	}
 
 	/** The message a Stop of this thread means now; null before its first job. */
-	rootNow(
-		id: string,
-		db: Pick<Prisma.TransactionClient, "job"> | PrismaService = this.prisma,
-	): Promise<string | null> {
-		return new PrismaJobStore(db.job as unknown as JobDelegate).rootOf(id);
+	rootNow(id: string): Promise<string | null> {
+		return this.store.rootOf(id);
 	}
 
 	/**
-	 * A Stop: what waits in the thread's line stays until Continue. `jobsEnded`: it ended the thread's
-	 * schedules too, so what those left waiting goes. With the preview off an empty line isn't held.
-	 * False when the run is past the message `root`: nothing was held.
+	 * A Stop: what waits in the thread's line stays until Continue. `endJobs`: the agent's own wakes and
+	 * PR watches end too, with what they left waiting. With the preview off an empty line isn't held.
+	 * False when the message `root` is over: nothing was changed.
 	 */
 	async holdLine(
 		id: string,
 		by: MessageOrigin,
-		{ jobsEnded = false, root }: { jobsEnded?: boolean; root?: string } = {},
+		{ endJobs = false, root }: { endJobs?: boolean; root?: string } = {},
 	): Promise<boolean> {
 		const { queue } = this;
 		const on = await this.usesLine();
 		// One transaction with the check: the line can't hand over its next message in between.
 		return this.prisma.$transaction(async (tx) => {
-			if (root !== undefined && (await this.rootNow(id, tx)) !== root)
-				return false;
-			if (jobsEnded) await queue?.takeBackJobs(tx, [id]);
+			if (root !== undefined && !(await runsNow(tx, id, root))) return false;
+			if (endJobs) {
+				// Before the sweep, so no wake adds a message behind it.
+				await endAgentWakes(tx, [id]);
+				await queue?.takeBackJobs(tx, [id]);
+			}
 			if (queue && (on || (await queue.waits(id, tx))))
 				await queue.pause(id, by, "stop", tx);
 			return true;

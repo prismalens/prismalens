@@ -281,7 +281,10 @@ export class ThreadStopping {
 				lines.push({
 					outcome: "skipped",
 					thread,
-					why: "that turn has ended and a newer one runs",
+					why:
+						heard && !heard.asked && heard.missed === "settled"
+							? "not running"
+							: "that turn has ended and a newer one runs",
 				});
 				continue;
 			}
