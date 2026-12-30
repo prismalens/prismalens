@@ -68,8 +68,8 @@ describe("judge", () => {
 			base: { rows: was, known },
 		});
 		expect(errors).toEqual([
-			`a.tsx: raw-key rose from 1 to 2 (lines 3, 9). ${KINDS["raw-key"].use}`,
-			`b.tsx: raw-button rose from 0 to 1 (line 5). ${KINDS["raw-button"].use}`,
+			"a.tsx: raw-key rose from 1 to 2 (lines 3, 9). Use <Keys> from components/shared/Hint.",
+			"b.tsx: raw-button rose from 0 to 1 (line 5). Use <Button> from components/ui/button, or kit/ActionButton for a registered action.",
 		]);
 		expect(fell).toBe(0);
 	});

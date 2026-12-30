@@ -1500,6 +1500,7 @@ function ThreadView({ id }: { id: string }) {
 				<ThreadPrChip
 					pr={chipPr}
 					more={prs.length - 1}
+					listOpen={search.panel === "pull-requests" && !search.section}
 					onOpen={openPrPanel}
 					onRefresh={() => void context.refetch()}
 					own={context.data?.ownPrIds?.includes(chipPr.id)}
@@ -1516,6 +1517,7 @@ function ThreadView({ id }: { id: string }) {
 							checks: feedRow.pr.checks,
 						}}
 						more={(feedRow.pr.count ?? 1) - 1}
+						listOpen={search.panel === "pull-requests" && !search.section}
 						onOpen={() => openPanel({ panel: "pull-requests" })}
 					/>
 				)

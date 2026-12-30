@@ -14,7 +14,9 @@ import {
 	vi,
 } from "vitest";
 import { useAppCommand } from "@/lib/app-commands";
+import { takeComposeText } from "@/lib/compose-pending";
 import { EARLY_KEYS_SCRIPT, takeEarlyKeys } from "@/lib/early-keys";
+import { setRemaps } from "@/lib/shortcuts";
 import { useAppKeys, useGlobalShortcuts } from "./app-keys";
 import { listenKeys } from "./use-global-shortcuts";
 
@@ -320,9 +322,42 @@ describe("type to compose and a focused control's own keys (#1193 bar 14.6)", ()
 			cancelable: true,
 		});
 		rail.dispatchEvent(e);
+		const boxed: string[] = [];
+		takeComposeText((text) => boxed.push(text))();
 		rail.remove();
 		history.replaceState(null, "", "/");
 
-		expect(got).toEqual(["f"]);
+		expect([got, boxed]).toEqual([["f"], []]);
+	});
+
+	it("leaves a focused slider a plain key that an app or a go shortcut is remapped to", async () => {
+		const fold = vi.fn();
+		function Keys() {
+			useGlobalShortcuts(onHelp);
+			useAppCommand("foldSidebar", fold);
+			return null;
+		}
+		setRemaps({ "app.foldSidebar": "F", "go.home": "H" });
+		onTestFinished(() => setRemaps({}));
+		await act(async () => root.render(createElement(Keys)));
+		const rail = document.createElement("div");
+		rail.setAttribute("role", "slider");
+		rail.tabIndex = 0;
+		const got: string[] = [];
+		rail.addEventListener("keydown", (e) => got.push(e.key));
+		document.body.appendChild(rail);
+		rail.focus();
+
+		for (const key of ["f", "h"])
+			rail.dispatchEvent(
+				new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+			);
+		rail.remove();
+
+		expect([got, fold.mock.calls.length, navigate.mock.calls]).toEqual([
+			["f", "h"],
+			0,
+			[],
+		]);
 	});
 });

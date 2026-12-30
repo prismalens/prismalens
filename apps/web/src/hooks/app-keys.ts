@@ -57,6 +57,12 @@ function isTyping(target: EventTarget | null): boolean {
 	);
 }
 
+/** A focused slider (the transcript rail) owns its plain keys, remapped shortcuts included. */
+function sliderKey(e: KeyboardEvent): boolean {
+	if (e.metaKey || e.ctrlKey || e.altKey) return false;
+	return !!(e.target as HTMLElement | null)?.closest?.("[role=slider]");
+}
+
 /**
  * The `app.*` actions' keys, run first and on capture so a focused terminal or
  * editor cannot swallow them; a plain key waits while the operator types.
@@ -72,7 +78,7 @@ export function useAppKeys() {
 			const app = appKey(e);
 			if (!app) return;
 			const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
-			if (plain && isTyping(e.target)) return;
+			if (sliderKey(e) || (plain && isTyping(e.target))) return;
 			if (!keyAppCommand(app)) return;
 			e.preventDefault();
 			e.stopPropagation();
@@ -118,7 +124,7 @@ export function useGlobalShortcuts(onHelp: () => void) {
 		}
 		// On capture, like the app keys, so a focused terminal or editor cannot swallow them.
 		const onGoKey = (e: KeyboardEvent) => {
-			if (routedToCompose(e) || !go(e)) return;
+			if (routedToCompose(e) || sliderKey(e) || !go(e)) return;
 			e.preventDefault();
 			e.stopPropagation();
 		};

@@ -119,6 +119,38 @@ describe("ThreadPrChip (#1101)", () => {
 		]);
 	});
 
+	it("opens nothing when the list its stand-in opened was closed before the PR was known", async () => {
+		const openPr = vi.fn();
+		const standIn = {
+			id: "",
+			number: 412,
+			tone: "failing" as const,
+			checks: { state: "failing" as const, total: 10, failed: 2, pending: 1 },
+		};
+		const show = (id: string, listOpen: boolean) =>
+			act(async () => {
+				root.render(
+					<ThreadPrChip
+						pr={{ ...standIn, id }}
+						more={0}
+						listOpen={listOpen}
+						onOpen={openPr}
+					/>,
+				);
+			});
+		await show("", false);
+		await act(async () => {
+			container
+				.querySelector<HTMLButtonElement>('[data-testid="thread-pr-chip"]')
+				?.click();
+		});
+		await show("", true);
+		await show("", false);
+		await show("pr-412", false);
+
+		expect(openPr.mock.calls).toEqual([[""]]);
+	});
+
 	it("opens nothing when its stand-in gives way to the PR untapped", async () => {
 		const openPr = vi.fn();
 		const standIn = {

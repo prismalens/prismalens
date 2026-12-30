@@ -97,9 +97,12 @@ export function ThreadPrChip({
 	onOpen,
 	onRefresh,
 	own,
+	listOpen,
 }: {
 	pr: ChipPr;
 	own?: boolean;
+	/** The PR list is showing, as the stand-in's tap leaves it. */
+	listOpen?: boolean;
 	/** Other PRs the thread has; the panel lists them. */
 	more: number;
 	onOpen: (prId: string) => void;
@@ -117,6 +120,13 @@ export function ThreadPrChip({
 	const tappedEarly = useRef(false);
 	const open = useRef(onOpen);
 	open.current = onOpen;
+	// Closing or leaving that list withdraws the tap.
+	useEffect(() => {
+		if (!listOpen) return;
+		return () => {
+			tappedEarly.current = false;
+		};
+	}, [listOpen]);
 	useEffect(() => {
 		if (!pr.id || !tappedEarly.current) return;
 		tappedEarly.current = false;
