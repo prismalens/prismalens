@@ -238,7 +238,9 @@
 	*::after {
 		animation-duration: 0.01ms !important;
 		animation-iteration-count: 1 !important;
-		transition-duration: 0.01ms !important;
+		/* Not 0.01ms: an element without a transition of its own would gain one on every
+		   property, so a new height would lay out a frame late. */
+		transition-duration: 0s !important;
 	}
 	[data-pulse],
 	.ring-spin,
