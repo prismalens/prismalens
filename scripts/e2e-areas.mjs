@@ -2,27 +2,29 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-// The Linux browser runners' measured durations and the shadow plan's recall (#1419).
+// The Linux browser runners' measured durations and a selected run's completeness (#1419).
 //   durations <dir>        writes apps/web/e2e/durations.json from the json reports under <dir>
 //   fetch                  writes the durations main's latest full run recorded (its `e2e-durations` artifact)
-//   recall <dir> <shadow>  the failed specs under <dir> the shadow plan (JSON) left out, to the job summary
 //   listed <file>          fails when Playwright's --list report holds a test file no area runner (AREA_BINS) runs
+//                          and the selection (SELECTION), if any, does not name as skipped
+//   ran <dir>              fails when the reports under <dir> lack a test the selected run planned; the job summary
+//                          names what ran and what was skipped
 import { execFileSync } from "node:child_process";
 import {
 	appendFileSync,
+	existsSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
 	rmSync,
-	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	DURATIONS_FILE,
-	failedSpecs,
 	recordDurations,
 	unplanned,
+	unrun,
 } from "./lib/e2e-areas.mjs";
 import { writeJsonFormatted } from "./lib/write-json.mjs";
 
@@ -34,7 +36,11 @@ const reports = (/** @type {string} */ dir, /** @type {string} */ name) =>
 		.filter((f) => f.endsWith(name))
 		.map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")));
 
-const [command, dir, shadowJson] = process.argv.slice(2);
+/** What the plan selected, as ci.yml passes it; undefined on a full run. */
+const selection = () =>
+	process.env.SELECTION ? JSON.parse(process.env.SELECTION) : undefined;
+
+const [command, dir] = process.argv.slice(2);
 if (command === "durations") {
 	const durations = recordDurations(
 		reports(String(dir), "playwright-main.json"),
@@ -84,39 +90,54 @@ if (command === "durations") {
 	} finally {
 		rmSync(tmp, { recursive: true, force: true });
 	}
-} else if (command === "recall") {
-	/** @type {{ all?: string, specs?: string[], smoke?: { all?: string, specs?: string[] } }} */
-	const shadow = JSON.parse(String(shadowJson));
-	const failed = failedSpecs(reports(String(dir), "playwright-main.json"));
-	const missed = shadow.specs
-		? failed.filter((f) => !shadow.specs?.includes(f))
-		: [];
-	const line = shadow.all
-		? `**Shadow plan:** every spec (${shadow.all}); ${failed.length} spec(s) failed a first attempt.`
-		: `**Shadow plan:** ${shadow.specs?.length} specs; ${failed.length} spec(s) failed a first attempt, ${missed.length} outside the shadow plan${missed.length ? `: ${missed.join(", ")}` : ""}.`;
-	const { smoke } = shadow;
-	const smokeMissed = smoke?.specs
-		? failed.filter((f) => !smoke.specs?.includes(f))
-		: [];
-	const lines = smoke
-		? [
-				line,
-				smoke.all
-					? `**Smoke candidate:** every spec (${smoke.all}).`
-					: `**Smoke candidate:** ${smoke.specs?.length} specs; ${smokeMissed.length} failed spec(s) outside it${smokeMissed.length ? `: ${smokeMissed.join(", ")}` : ""}.`,
-			]
-		: [line];
-	console.log(lines.join("\n"));
-	writeFileSync(
-		"shadow-recall.json",
-		JSON.stringify({ shadow, failed, missed, smokeMissed }),
-	);
+} else if (command === "ran") {
+	const runners = JSON.parse(String(process.env.AREA_BINS));
+	const { areas, specs, skipped } = selection();
+	const read = (/** @type {string} */ runner, /** @type {string} */ name) => {
+		const file = join(String(dir), `behaviour-e2e-${runner}`, name);
+		return existsSync(file)
+			? JSON.parse(readFileSync(file, "utf8"))
+			: undefined;
+	};
+	const listing = read("1", "listed.json");
+	const missing = listing
+		? unrun({
+				listing,
+				runners,
+				reports: Object.fromEntries(
+					Object.keys(runners).map((id) => [
+						id,
+						{
+							main: read(id, "playwright-main.json"),
+							basic: read(id, "playwright-basic.json"),
+						},
+					]),
+				),
+			})
+		: ["runner 1 sent no listing of the tests"];
+	const list = (/** @type {string[]} */ files) =>
+		files.map((f) => `- \`${f}\``).join("\n");
+	const summary = [
+		`**Selected browser run:** ${specs.length} of ${specs.length + skipped.length} spec files, for ${areas.join(", ") || "no area beyond core"}; every basic journey and reset scenario too.`,
+		missing.length
+			? `**Planned and not run:** ${missing.length}\n\n${list(missing)}`
+			: "Every planned test ran.",
+		`<details><summary>${skipped.length} spec files skipped here; the push to main runs them, and the \`full-ci\` label runs them on the next push</summary>\n\n${list(skipped)}\n\n</details>`,
+	].join("\n\n");
+	console.log(summary);
 	if (process.env.GITHUB_STEP_SUMMARY)
-		appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join("\n\n")}\n`);
+		appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
+	if (missing.length) {
+		console.error(
+			`::error::the selected run did not run ${missing.length} planned item(s): ${missing.slice(0, 5).join("; ")}`,
+		);
+		process.exit(1);
+	}
 } else if (command === "listed") {
 	const missing = unplanned(
 		[JSON.parse(readFileSync(String(dir), "utf8"))],
 		JSON.parse(String(process.env.AREA_BINS)),
+		selection()?.skipped,
 	);
 	if (missing.length) {
 		console.error(
@@ -124,10 +145,12 @@ if (command === "durations") {
 		);
 		process.exit(1);
 	}
-	console.log("every listed test file is on an area runner");
+	console.log(
+		"every listed test file is on an area runner or named as skipped",
+	);
 } else {
 	console.error(
-		"usage: node scripts/e2e-areas.mjs durations <dir> | fetch | recall <dir> <shadow-json> | listed <file>",
+		"usage: node scripts/e2e-areas.mjs durations <dir> | fetch | listed <file> | ran <dir>",
 	);
 	process.exit(2);
 }
