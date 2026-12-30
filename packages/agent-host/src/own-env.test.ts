@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { personEnv, setOwnEnv } from "./own-env.js";
 
-it("keeps the person's value across our own restart", () => {
+it("keeps the person's value across our own restart", async () => {
 	const env: Record<string, string> = { NODE_ENV: "test" };
 	setOwnEnv("NODE_ENV", "production", env);
-	setOwnEnv("NODE_ENV", "production", env);
-	expect(personEnv(env)).toEqual({ NODE_ENV: "test" });
+	vi.resetModules();
+	const restarted = await import("./own-env.js");
+	expect(restarted.setOwnEnv).not.toBe(setOwnEnv);
+	restarted.setOwnEnv("NODE_ENV", "production", env);
+	expect(restarted.personEnv(env)).toEqual({ NODE_ENV: "test" });
 });
 
 it("leaves a variable changed since we set it", () => {

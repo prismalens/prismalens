@@ -68,7 +68,7 @@ describe("probeCodexSandbox", () => {
 		await probeCodexSandbox({
 			locateCodex: () => ({ ...codex(), env: { ELECTRON_RUN_AS_NODE: "1" } }),
 			run: fakeRun(true, seen),
-			env: { CODEX_HOME: "/x/codex" },
+			env: { CODEX_HOME: "/x/codex", ELECTRON_RUN_AS_NODE: "0" },
 			platform: "linux",
 		});
 		expect(seen[0]?.[2].env).toEqual({ CODEX_HOME: "/x/codex", ELECTRON_RUN_AS_NODE: "1" });

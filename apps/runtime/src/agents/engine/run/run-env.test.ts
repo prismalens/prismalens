@@ -67,7 +67,7 @@ describe("a run behind a proxy", () => {
 		["http://192.168.1.7:4000/api/mcp/runs/r1", "corp.example,127.0.0.1,localhost,::1,192.168.1.7"],
 		["http://[fd00::7]:4000/api/mcp/runs/r1", "corp.example,127.0.0.1,localhost,::1,fd00::7"],
 		["http://127.0.0.1:4000/api/mcp/runs/r1", "corp.example,127.0.0.1,localhost,::1"],
-	])("reaches PrismaLens directly at %s", (url, expected) => {
+	])("adds the host it is given for PrismaLens's tools to NO_PROXY: %s", (url, expected) => {
 		expect(planned(url)).toBe(expected);
 	});
 	it("keeps the person's own list when it has no gateway", () => {
