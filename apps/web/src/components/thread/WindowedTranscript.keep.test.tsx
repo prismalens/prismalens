@@ -73,8 +73,9 @@ describe("the windowed transcript's kept rows", () => {
 		expect(host.querySelector('[data-testid="row-r39"]')).toBeNull();
 	});
 
+	const KEYS = ["a", "b", "c", "d", "e", "f"];
 	// Without a viewport only kept rows mount, so dropping `keep` is a row going off screen.
-	const show = (kept: string[], keys = ["a", "b", "c", "d"]) =>
+	const show = (kept: string[], keys = KEYS) =>
 		act(() =>
 			root.render(
 				<WindowedTranscript
@@ -108,28 +109,47 @@ describe("the windowed transcript's kept rows", () => {
 			(r) => r.dataset.row,
 		);
 
-	it("keeps the row that holds focus mounted off screen with the same control focused, and only that row", () => {
-		show(["a", "b", "c", "d"]);
+	it("keeps the row that holds focus mounted off screen with the same control focused, and the three rows on each side for Tab", () => {
+		show(KEYS);
 		const held = button("b-1");
 		focus(held);
 		show([]);
-		expect(mounted()).toEqual(["b"]);
+		expect(mounted()).toEqual(["a", "b", "c", "d", "e"]);
 		expect(document.activeElement).toBe(held);
 	});
 
-	it("moves the kept row with focus, so passing through every row leaves one mounted", () => {
-		show(["a", "b", "c", "d"]);
-		for (const id of ["a-1", "b-1", "c-1", "d-1", "d-2"]) focus(button(id));
-		const held = button("d-2");
+	it("moves the kept row with focus, so passing through every row leaves only those by the last one mounted", () => {
+		show(KEYS);
+		for (const id of ["a-1", "b-1", "c-1", "d-1", "e-1", "f-1", "f-2"])
+			focus(button(id));
+		const held = button("f-2");
 		show([]);
-		expect(mounted()).toEqual(["d"]);
+		expect(mounted()).toEqual(["c", "d", "e", "f"]);
 		expect(document.activeElement).toBe(held);
-		focus(button("d-1"));
-		expect(mounted()).toEqual(["d"]);
+		focus(button("f-1"));
+		expect(mounted()).toEqual(["c", "d", "e", "f"]);
+	});
+
+	it("still has the next row drawn when the browser moves focus from the kept row to it", () => {
+		show(KEYS);
+		const held = button("b-1");
+		focus(held);
+		show([]);
+		const next = button("a-2");
+		// The browser reports the blur, and React draws, before it focuses the next control.
+		act(() => {
+			held.dispatchEvent(
+				new FocusEvent("focusout", { bubbles: true, relatedTarget: next }),
+			);
+		});
+		expect(next.isConnected).toBe(true);
+		focus(next);
+		expect(mounted()).toEqual(["a", "b", "c", "d"]);
+		expect(document.activeElement).toBe(next);
 	});
 
 	it("lets the row go once focus leaves the transcript", () => {
-		show(["a", "b", "c", "d"]);
+		show(KEYS);
 		focus(button("b-1"));
 		show([]);
 		const composer = document.createElement("textarea");
@@ -140,7 +160,7 @@ describe("the windowed transcript's kept rows", () => {
 	});
 
 	it("keeps the row while another app window has the keyboard", () => {
-		show(["a", "b", "c", "d"]);
+		show(KEYS);
 		const held = button("b-1");
 		focus(held);
 		show([]);
@@ -148,24 +168,24 @@ describe("the windowed transcript's kept rows", () => {
 		act(() => {
 			held.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
 		});
-		expect(mounted()).toEqual(["b"]);
+		expect(mounted()).toEqual(["a", "b", "c", "d", "e"]);
 		expect(document.activeElement).toBe(held);
 	});
 
 	it("keeps the row whose menu, drawn outside the transcript, holds focus", () => {
-		show(["a", "b", "c", "d"]);
+		show(KEYS);
 		focus(button("b-1"));
 		focus(button("b-menu"));
 		const menu = button("b-menu");
 		show([]);
-		expect(mounted()).toEqual(["b"]);
+		expect(mounted()).toEqual(["a", "b", "c", "d", "e"]);
 		expect(document.activeElement).toBe(menu);
 	});
 
 	it("does not keep a row that left the record while focused when it comes back", () => {
-		show(["a", "b", "c", "d"]);
+		show(KEYS);
 		focus(button("b-1"));
-		show([], ["a", "c", "d"]);
+		show([], ["a", "c", "d", "e", "f"]);
 		show([]);
 		expect(mounted()).toEqual([]);
 	});

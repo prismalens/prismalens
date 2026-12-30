@@ -122,6 +122,9 @@ const LAND_TOP = 96;
 /** How far up the reader's own scroll goes before the tail lets go of them. */
 const LEAVE_PX = 4;
 
+/** Rows drawn on each side of the focused one: some hold no control for Tab to stop at. */
+const TAB_ROWS = 3;
+
 const UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
 
 /** Whether an input may scroll up; a finger's direction is not in its event. */
@@ -255,7 +258,8 @@ export function WindowedTranscript({
 		[toEnd],
 	);
 	const [away, setAway] = useState(false);
-	// One row at most: unmounting the focused control drops focus to the page.
+	// Kept mounted with the rows beside it: unmounting the focused control drops focus to the
+	// page, and with no neighbour drawn Tab would leave the transcript.
 	const [focusedRow, setFocusedRow] = useState<string | null>(null);
 	const wasAway = useRef(false);
 	// The reader asked for earlier messages: the live tail holds until they come back (#1181).
@@ -738,10 +742,14 @@ export function WindowedTranscript({
 		[all, dividerKey],
 	);
 	// A row unmounted off screen cancels its own requests; kept rows load once and stay.
-	const keepMounted = useMemo(
-		() => all.flatMap((r, i) => (r.keep || r.key === focusedRow ? [i] : [])),
-		[all, focusedRow],
-	);
+	const keepMounted = useMemo(() => {
+		const focused = focusedRow
+			? all.findIndex((r) => r.key === focusedRow)
+			: -1;
+		return all.flatMap((r, i) =>
+			r.keep || (focused >= 0 && Math.abs(i - focused) <= TAB_ROWS) ? [i] : [],
+		);
+	}, [all, focusedRow]);
 	return (
 		<div className="relative flex h-full min-h-0 flex-col">
 			<div
@@ -783,6 +791,13 @@ export function WindowedTranscript({
 								// React's focus events also bubble from a menu the row draws elsewhere.
 								onFocus={() => setFocusedRow(r.key)}
 								onBlur={(e) => {
+									// A row about to take focus must still be drawn when it does; its own
+									// focus event moves the kept rows.
+									if (
+										e.relatedTarget?.closest("[data-row]") &&
+										scroller.current?.contains(e.relatedTarget)
+									)
+										return;
 									// Another window taking the keyboard leaves the control active here.
 									if (
 										!e.currentTarget.contains(e.relatedTarget) &&
