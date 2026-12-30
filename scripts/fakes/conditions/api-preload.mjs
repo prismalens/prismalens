@@ -168,6 +168,21 @@ async function githubActions(
 			});
 		return new Response(null, { status: 201 });
 	}
+	// A failing job names its step, and its log is a file the API redirects to, as the real host's is.
+	const job = /^\/repos\/acme\/shop\/actions\/jobs\/\d+(\/logs)?$/.exec(
+		url.pathname,
+	);
+	if ((init?.method ?? "GET") === "GET" && job)
+		return job[1]
+			? new Response(null, {
+					status: 302,
+					headers: { location: "https://api.github.com/fake-job.log" },
+				})
+			: json({ steps: [{ name: "Run tests", conclusion: "failure" }] });
+	if (url.pathname === "/fake-job.log")
+		return new Response(
+			"PASS src/cart.test.ts\nFAIL src/orders/query.test.ts > sorts by date\nError: expected 2 to be 1\n",
+		);
 	if (
 		(init?.method ?? "GET") === "GET" &&
 		/^\/repos\/acme\/shop\/pulls\/\d+\/files$/.test(url.pathname)
