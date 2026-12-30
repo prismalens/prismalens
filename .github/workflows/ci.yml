@@ -777,7 +777,7 @@ jobs:
         run: echo "PRISMALENS_LEGACY_HOME=$RUNNER_TEMP/legacy-home-0.5.11" >> "$GITHUB_ENV"
 
       # Read only: what the build job saved for earlier commits replays unchanged packages.
-      - name: Restore the Turbo cache
+      - name: Restore the turbo cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo-cache
