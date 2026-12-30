@@ -38,13 +38,20 @@ function press(target: EventTarget, init: KeyboardEventInit) {
 describe("keys an input method is composing with", () => {
 	it("never reach a shared key listener, while a dead key's chord still does", () => {
 		const seen: string[] = [];
-		const off = listenKeys((e) => seen.push(e.key));
+		const off = listenKeys((e) =>
+			seen.push(e.ctrlKey ? `Ctrl+${e.key}` : e.key),
+		);
 		press(window, { key: "Escape", isComposing: true });
 		press(window, { key: "Enter", keyCode: 229 });
-		press(window, { key: "Dead", code: "Backquote", keyCode: 229 });
+		press(window, {
+			key: "Dead",
+			code: "Backquote",
+			keyCode: 229,
+			ctrlKey: true,
+		});
 		press(window, { key: "a" });
 		off();
-		expect(seen).toEqual(["Dead", "a"]);
+		expect(seen).toEqual(["Ctrl+Dead", "a"]);
 	});
 
 	it("never reach a kit input's or textarea's own handler", async () => {

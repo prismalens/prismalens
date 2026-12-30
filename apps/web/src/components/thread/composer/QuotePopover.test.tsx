@@ -40,7 +40,7 @@ describe("QuotePopover (#1193 bar 6.7)", () => {
 		document.body.appendChild(transcript);
 		const onQuote = vi.fn();
 		await renderWithApp(<QuotePopover threadId="t1" onQuote={onQuote} />);
-		const press = (key: string, mods: KeyboardEventInit) => {
+		const press = (key: string, mods: KeyboardEventInit, altGr = false) => {
 			const range = document.createRange();
 			range.selectNodeContents(transcript.querySelector("p") as HTMLElement);
 			window.getSelection()?.removeAllRanges();
@@ -52,15 +52,22 @@ describe("QuotePopover (#1193 bar 6.7)", () => {
 				cancelable: true,
 				...mods,
 			});
+			if (altGr)
+				Object.defineProperty(e, "getModifierState", {
+					value: (name: string) => name === "AltGraph",
+				});
 			document.body.dispatchEvent(e);
 			return e.defaultPrevented;
 		};
-		expect(press("ł", { ctrlKey: true, altKey: true })).toBe(false);
 		expect(press("l", { ctrlKey: true })).toBe(true);
 		setRemaps({ "selection.quote": "Mod+J" });
 		expect(press("l", { ctrlKey: true })).toBe(false);
 		expect(press("j", { ctrlKey: true })).toBe(true);
+		setRemaps({ "selection.quote": "Mod+Alt+L" });
+		// Windows reports AltGr as Ctrl+Alt: only its own state tells the two apart.
+		expect(press("ł", { ctrlKey: true, altKey: true }, true)).toBe(false);
+		expect(press("l", { ctrlKey: true, altKey: true })).toBe(true);
 		setRemaps({});
-		expect(onQuote.mock.calls.length).toBe(2);
+		expect(onQuote.mock.calls.length).toBe(3);
 	});
 });
