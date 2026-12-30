@@ -39,16 +39,13 @@ const firstVisibleRow = (page: Page) =>
 		const box = document
 			.querySelector("[data-testid=transcript-scroller]")
 			?.getBoundingClientRect();
-		// Below the rows' top padding, so the point is inside a row.
+		// The point can fall in the gap between two rows: the one after it counts.
 		const y = (box?.top ?? 0) + 30;
 		const row = Array.from(
 			document.querySelectorAll<HTMLElement>(
 				"[data-testid=transcript] [data-at]",
 			),
-		).find((r) => {
-			const b = r.getBoundingClientRect();
-			return b.top <= y && b.bottom > y;
-		});
+		).find((r) => r.getBoundingClientRect().bottom > y);
 		return {
 			text: (row?.textContent ?? "").trim().slice(0, 200),
 			top: row?.getBoundingClientRect().top ?? -1,

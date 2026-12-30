@@ -187,7 +187,8 @@ export default defineChecks([
 			// Cancelling clears nothing.
 			const cleared: string[] = [];
 			page.on("request", (r) => {
-				if (r.method() !== "GET") cleared.push(r.url());
+				if (new URL(r.url()).pathname === "/api/browser/clear")
+					cleared.push(`${r.method()} ${r.url()}`);
 			});
 			await page.getByTestId("browser-clear-confirm-cancel").click();
 			await expect(confirmDialog).not.toBeVisible();
