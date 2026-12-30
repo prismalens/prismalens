@@ -509,7 +509,7 @@ describe("what a sending agent is told when its Send now stops nothing", () => {
 		const waitsFor = dispatch.waitsFor.bind(dispatch);
 		const staleReads: string[] = [];
 		const note = vi.spyOn(dispatch, "waitsFor").mockImplementation(async (id) => {
-			await gets([b], [[b]]);
+			await eventually(async () => sent(b), (s) => s.length > 0, "the agent to get the message", 20_000);
 			// The first read came just before the agent took the message.
 			const row = await queue.item(id);
 			staleReads.push(id);
@@ -524,6 +524,7 @@ describe("what a sending agent is told when its Send now stops nothing", () => {
 		expect(answer.note).toBeUndefined();
 		release(b);
 		await completes(t.id);
+		expect(sent(b)).toEqual([[b]]);
 	});
 
 	it("says the thread isn't its to stop, and leaves the turn running", async () => {
