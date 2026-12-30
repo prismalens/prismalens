@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { StoppingError } from "../../host/accepted.js";
 import { between } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import { liveChanges } from "../../transport/live/live-changes.js";
-import { type Prisma, prisma } from "../index.js";
+import { type Prisma, prisma, refuseConnections } from "../index.js";
 
 /** Every write is noted for the live change stream after it succeeds, a transaction's after it commits (walk f27). */
 const all = prisma.$extends({
@@ -335,6 +336,7 @@ export class PrismaService {
 	);
 
 	private async connect(): Promise<void> {
+		refuseConnections(undefined);
 		try {
 			await prisma.$connect();
 			this.logger.debug("Database connection established");
@@ -347,6 +349,7 @@ export class PrismaService {
 	}
 
 	async disconnect(): Promise<void> {
+		refuseConnections(new StoppingError());
 		await prisma.$disconnect();
 		this.logger.debug("Database connection closed");
 	}

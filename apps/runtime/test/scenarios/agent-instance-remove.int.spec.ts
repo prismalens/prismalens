@@ -152,6 +152,8 @@ it("a retry with the row gone deletes the folder a failed delete left behind", a
 
 it("a run starting at the same moment as a remove leaves one winner and no live run naming a missing login", async () => {
 	const seen: { outcome: string; rowThere: boolean; live: number }[] = [];
+	// The removes above share the 10-a-second throttle; a 429 is neither side winning.
+	await new Promise((r) => setTimeout(r, 1_100));
 	for (let i = 0; i < 6; i++) {
 		const a = await login(`Race ${i}`);
 		const [start, gone_] = await Promise.all([
@@ -162,7 +164,8 @@ it("a run starting at the same moment as a remove leaves one winner and no live 
 		seen.push({
 			outcome: `${start.status}/${gone_.status}`,
 			rowThere: (await listed()).includes(a.id),
-			live: await prisma.thread.count({ where: { agentInstance: a.id, status: { in: ["pending", "running"] } } }),
+			// Dispatch is paused, so an admitted start is a queued job with no thread row yet.
+			live: await prisma.job.count({ where: { payload: { contains: a.id }, status: { in: ["pending", "running"] } } }),
 		});
 	}
 	// Either the thread started and the remove was refused, or the remove won and the start was refused.
