@@ -353,6 +353,21 @@ test("a proofs job that builds from source for ci.yml restores that run's build 
 	}
 });
 
+test("lint restores the build job's turbo cache before it builds the CLI", () => {
+	const { steps } = workflow("ci.yml").jobs.lint;
+	const at = steps.findIndex((s) =>
+		/^pnpm turbo run build --filter=prismalens\.\.\.$/m.test(s.run ?? ""),
+	);
+	assert.notEqual(at, -1, "lint no longer builds the CLI");
+	const { uses, with: input } = steps[at - 1];
+	assert.match(uses, /^actions\/cache\/restore@/);
+	assert.deepEqual(input, {
+		path: ".turbo-cache",
+		key: "turbo-${{ runner.os }}-${{ github.sha }}",
+		"restore-keys": "turbo-${{ runner.os }}-",
+	});
+});
+
 test("proofs.yml sim-specs still installs msedge when Edge fails to launch", () => {
 	const step = workflow("proofs.yml").jobs["sim-specs"].steps.find((s) =>
 		/playwright install msedge/.test(s.run ?? ""),

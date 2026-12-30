@@ -9,7 +9,8 @@
 # Task ordering (Prisma generate -> config build -> package builds -> typecheck)
 # is encoded in turbo.json via `dependsOn`, so `pnpm build`, `pnpm typecheck`,
 # and `pnpm test` each self-order from a clean checkout — no manual prerequisite
-# steps needed here. Lint (Biome) only reads source, so it needs neither.
+# steps needed here. The lint job also runs the
+# script tests, which read the built CLI, so it builds that first.
 #
 # Only the aggregating `CI gate` job below is wired as a REQUIRED status check —
 # see .github/workflows/README.md for the full list and who publishes each. It
@@ -775,7 +776,15 @@ jobs:
       - name: Point the tests at the fixture
         run: echo "PRISMALENS_LEGACY_HOME=$RUNNER_TEMP/legacy-home-0.5.11" >> "$GITHUB_ENV"
 
-      # Script tests also read the built compatibility schema.
+      # Read only: what the build job saved for earlier commits replays unchanged packages.
+      - name: Restore the Turbo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo-cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+
+      # Script tests also read the built compatibility schema and the built CLI.
       - name: Agent facts name their pins
         run: |
           pnpm turbo run build --filter=prismalens...
