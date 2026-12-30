@@ -27,6 +27,7 @@ import {
 	TurnInputPartSchema,
 } from "@prismalens/wire/schemas";
 import { withAsk } from "../../automation/schedules/allowed-asks.js";
+import { Accepted } from "../../host/accepted.js";
 import * as clock from "../../host/clock.js";
 import { deleteRunData, getAppDataDir } from "../../host/config/index.js";
 import { Logger } from "../../host/logger/index.js";
@@ -596,6 +597,14 @@ export class ThreadRunsService {
 		this.commits.emit(threadId, what);
 	}
 
+	/** An append and its listeners: a stop waits for both before the database closes. */
+	private readonly accepted = new Accepted((count) =>
+		this.logger.warn(
+			`Stopping once ${count} thread write(s) under way have ended`,
+		),
+	);
+	readonly lifetime = this.accepted.lifetime;
+
 	/** Called with each batch's newly stored events, after they are stored; a failure is only logged. */
 	private readonly appended: Array<
 		(threadId: string, events: CanonicalEvent[]) => Promise<void>
@@ -618,9 +627,19 @@ export class ThreadRunsService {
 	 * client omits it), so a per-row insert that swallows the unique violation is
 	 * the idempotency path. Batches are small (≤25).
 	 *
+	 * Once PrismaLens is stopping, only an append made inside one already under way is taken.
+	 *
 	 * @returns how many rows were newly inserted vs skipped as duplicates.
 	 */
-	async appendEvents(
+	appendEvents(
+		threadId: string,
+		events: CanonicalEvent[],
+		onStored?: (event: CanonicalEvent) => void,
+	): Promise<{ inserted: number; duplicates: number }> {
+		return this.accepted.run(() => this.append(threadId, events, onStored));
+	}
+
+	private async append(
 		threadId: string,
 		events: CanonicalEvent[],
 		onStored?: (event: CanonicalEvent) => void,
