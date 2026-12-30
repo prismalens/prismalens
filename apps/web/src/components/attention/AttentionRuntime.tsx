@@ -22,6 +22,7 @@ import {
 	useTabFocused,
 	useUnreadAttention,
 } from "@/lib/attention/use-attention";
+import { focusMain } from "@/lib/focus-main";
 import { randomId } from "@/lib/random-id";
 import { ownError } from "@/lib/save-errors";
 
@@ -32,17 +33,6 @@ const THREAD_PATH = /^\/threads\/([0-9a-f-]{36})(?:\/|$)/i;
 
 export function threadOnScreen(pathname: string): string | null {
 	return THREAD_PATH.exec(pathname)?.[1] ?? null;
-}
-
-function focusMain() {
-	const main = document.querySelector("main");
-	if (!main || document.activeElement === main) return;
-	main.tabIndex = -1;
-	main.focus({ preventScroll: true });
-	const restore = () => main.removeAttribute("tabindex");
-	if (document.activeElement === main)
-		main.addEventListener("blur", restore, { once: true });
-	else restore();
 }
 
 function permission(): NotificationPermission | "unsupported" {
