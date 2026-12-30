@@ -3,12 +3,13 @@
 
 import * as React from "react";
 
+import { composing } from "@/components/kit/edges";
 import { cn } from "@/lib/utils";
 
 const Textarea = React.forwardRef<
 	HTMLTextAreaElement,
 	React.ComponentProps<"textarea">
->(({ className, ...props }, ref) => {
+>(({ className, onKeyDown, ...props }, ref) => {
 	return (
 		<textarea
 			className={cn(
@@ -17,6 +18,9 @@ const Textarea = React.forwardRef<
 			)}
 			ref={ref}
 			{...props}
+			onKeyDown={(e) => {
+				if (!composing(e)) onKeyDown?.(e);
+			}}
 		/>
 	);
 });

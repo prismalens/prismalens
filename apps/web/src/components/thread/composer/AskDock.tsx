@@ -15,6 +15,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { composing } from "@/components/kit/edges";
 import { fact } from "@/components/kit/fact";
 import { Mark } from "@/components/kit/Mark";
 import { markLook, reachOf } from "@/components/kit/marks";
@@ -330,7 +331,7 @@ export function AskDock({
 			}}
 			onKeyDown={(e) => {
 				// A popover of the card takes its own Escape first.
-				if (e.key === "Escape" && !e.defaultPrevented) {
+				if (e.key === "Escape" && !e.defaultPrevented && !composing(e)) {
 					e.stopPropagation();
 					setHidden(true);
 				}

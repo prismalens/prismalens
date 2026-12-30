@@ -97,6 +97,27 @@ const FIXED: readonly Shortcut[] = [
 		inField: true,
 	},
 	{
+		id: "ask-approve",
+		label: "Approve the agent's ask",
+		group: "Thread",
+		keys: "Alt+Y",
+		fixed: true,
+	},
+	{
+		id: "ask-decline",
+		label: "Decline the agent's ask",
+		group: "Thread",
+		keys: "Alt+N",
+		fixed: true,
+	},
+	{
+		id: "diff-compare",
+		label: "Choose what the Changes pane compares",
+		group: "Thread",
+		keys: "C",
+		fixed: true,
+	},
+	{
 		id: "newline",
 		label: "New line",
 		group: "Message box",
@@ -265,7 +286,7 @@ export const isMac = () =>
 type KeyFields = Pick<
 	KeyboardEvent,
 	"key" | "code" | "shiftKey" | "ctrlKey" | "metaKey" | "altKey"
->;
+> & { getModifierState?: KeyboardEvent["getModifierState"] };
 
 /** Modifier state from the event's flags, so replayed early keys and test events match too. */
 const view = (e: KeyFields) =>
@@ -291,6 +312,12 @@ function pressMatches(e: KeyFields, press: KeybindingPress): boolean {
 	if (matchKeybindingPress(v, press)) return true;
 	const [req, opt, key] = press;
 	const code = typeof key === "string" ? codeOf(key) : undefined;
+	// AltGr's ł, € or dead key is typing, though Windows reports it as Ctrl+Alt.
+	if (
+		e.getModifierState?.("AltGraph") &&
+		(e.key.length === 1 || e.key === "Dead")
+	)
+		return false;
 	const typedNothing =
 		e.key.length > 1 ? e.key === "Dead" : !/^[\x20-\x7e]$/.test(e.key);
 	return !!code && typedNothing && matchKeybindingPress(v, [req, opt, code]);

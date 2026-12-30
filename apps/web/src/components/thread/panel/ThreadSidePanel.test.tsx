@@ -160,7 +160,7 @@ describe("ThreadSidePanel (#1024)", () => {
 		expect(closeTab).toHaveBeenCalledTimes(1);
 	});
 
-	it("calls onClose when Escape key is pressed", async () => {
+	it("calls onClose when Escape key is pressed, not for the Escape an input method takes", async () => {
 		const onClose = vi.fn();
 		const tabs: PanelTab[] = [
 			{ id: "pull-requests", label: "Pull requests" },
@@ -178,6 +178,16 @@ describe("ThreadSidePanel (#1024)", () => {
 			);
 		});
 		const panelEl = container.querySelector("#thread-panel");
+		await act(async () => {
+			panelEl?.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: "Escape",
+					bubbles: true,
+					isComposing: true,
+				}),
+			);
+		});
+		expect(onClose).not.toHaveBeenCalled();
 		await act(async () => {
 			panelEl?.dispatchEvent(
 				new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
