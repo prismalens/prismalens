@@ -332,6 +332,27 @@ for (const [file, jobId] of RESTORERS) {
 	});
 }
 
+test("a proofs job that builds from source for ci.yml restores that run's build first, and the nightly builds its own", () => {
+	const { jobs } = workflow("proofs.yml");
+	for (const [id, build] of [
+		["update-ownership", "pnpm build"],
+		["harness-admission", "pnpm turbo run build --filter=prismalens..."],
+		["import-scan-trace", "pnpm turbo run build --filter=prismalens..."],
+	]) {
+		const { steps } = jobs[id];
+		const at = steps.findIndex((s) => s.run === build);
+		assert.notEqual(at, -1, `${id} no longer runs ${build}`);
+		const { uses, if: when, with: input } = steps[at - 1];
+		assert.match(uses, /^actions\/cache\/restore@/, id);
+		assert.equal(when, "inputs.ci", id);
+		assert.deepEqual(input, {
+			path: ".turbo-cache",
+			key: "turbo-${{ runner.os }}-${{ github.sha }}",
+			"restore-keys": "turbo-${{ runner.os }}-",
+		});
+	}
+});
+
 test("proofs.yml sim-specs still installs msedge when Edge fails to launch", () => {
 	const step = workflow("proofs.yml").jobs["sim-specs"].steps.find((s) =>
 		/playwright install msedge/.test(s.run ?? ""),
