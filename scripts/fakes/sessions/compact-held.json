@@ -1,0 +1,7 @@
+{
+	"description": "Turn 1 succeeds; the agent's own /compact command runs until the turn is cancelled, so a test can cancel a command turn.",
+	"agent": { "name": "claude-agent-acp", "version": "0.109.0" },
+	"turns": [[{ "say": "{{prompt}}" }]],
+	"followUp": [{ "say": "Ready: {{reply}}" }],
+	"compact": [{ "say": "Compacting." }, { "waitForCancel": true }]
+}
