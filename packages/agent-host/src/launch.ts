@@ -17,6 +17,7 @@ import { homedir } from "node:os";
 import { delimiter, dirname, join, resolve, win32 } from "node:path";
 import { type ParseError, parse as parseJsonc } from "jsonc-parser";
 import { AgentHostError } from "./errors.js";
+import { personEnv } from "./own-env.js";
 import {
 	type AccessLevel,
 	AGENT_REGISTRY,
@@ -513,7 +514,7 @@ export function instanceSideEnv(
 ): Record<string, string> {
 	const foreign = refusal(row.instanceCredentials?.unset ?? []);
 	const env: Record<string, string> = {};
-	for (const [key, value] of Object.entries(hostEnv))
+	for (const [key, value] of Object.entries(personEnv(hostEnv)))
 		if (value !== undefined && !foreign(key) && hostNameReaches(policy, key))
 			env[key] = value;
 	for (const [key, rel] of Object.entries(row.instanceCredentials?.dirs ?? {}))
@@ -529,7 +530,7 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
 			`userSetup "${policy.userSetup}" has no rows yet; it is decided with cloud work (#916)`,
 		);
 	const row = input.descriptor ?? AGENT_REGISTRY[input.agent];
-	const host = input.hostEnv;
+	const host = personEnv(input.hostEnv);
 	const stored = input.stored ?? {};
 	const runFile =
 		row.gatewayDelivery === "mcp-config-file" &&
