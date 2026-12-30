@@ -426,6 +426,7 @@ function launch(copy, childEnv, smoke = "") {
 	});
 	let log = "";
 	let exit;
+	let exitedAt;
 	let finished;
 	for (const stream of [child.stdout, child.stderr])
 		stream.on("data", (d) => {
@@ -434,6 +435,7 @@ function launch(copy, childEnv, smoke = "") {
 	const exited = new Promise((ok) => {
 		child.once("exit", (code, signal) => {
 			exit = { code, signal };
+			exitedAt = Date.now();
 			ok(exit);
 		});
 	});
@@ -449,6 +451,7 @@ function launch(copy, childEnv, smoke = "") {
 		exited,
 		exit: () => finished,
 		processExit: () => exit,
+		exitedAt: () => exitedAt,
 		log: () => log,
 	};
 }
@@ -475,11 +478,16 @@ async function windowsProcesses() {
 	return JSON.parse(out.slice(out.indexOf("[")));
 }
 
-async function stop({ child, from, exited, processExit }) {
-	if (!processExit() && child.pid) {
+async function stop({ child, from, exited, processExit, exitedAt }) {
+	if (child.pid) {
+		// A launcher that has exited can leave children behind on Windows.
 		if (win)
-			await stopWindowsTree(child.pid, { from, running: () => !processExit() });
-		else process.kill(-child.pid, "SIGKILL");
+			await stopWindowsTree(child.pid, {
+				from,
+				running: () => !processExit(),
+				until: exitedAt,
+			});
+		else if (!processExit()) process.kill(-child.pid, "SIGKILL");
 		await exited;
 	}
 	child.stdout.destroy();
@@ -495,6 +503,7 @@ async function stopWindowsTree(pid, launched) {
 	const root = rootOf(first, pid, {
 		from: launched.from,
 		running: launched.running(),
+		until: launched.until(),
 	});
 	const known = [root];
 	const holders = new Map();
