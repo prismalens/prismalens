@@ -386,9 +386,7 @@ const fileAttrs = (key: string, file: File, pasted?: string) => ({
 
 /** What a person put in the box: a file's upload landing is no change to it. */
 const docWords = (doc: ComposerDoc) =>
-	JSON.stringify(doc, (_, v) =>
-		v?.chip === "file" ? { ...v, id: undefined } : v,
-	);
+	JSON.stringify(doc, (_, v) => (v?.key ? { ...v, id: undefined } : v));
 
 const docHasFile = (doc: ComposerDoc, key: string) =>
 	docParts(doc).files.some((f) => f.key === key);
