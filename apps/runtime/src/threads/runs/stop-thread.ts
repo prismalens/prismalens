@@ -60,7 +60,7 @@ export async function stopThread(
 	const held = await dispatch.holdLine(
 		id,
 		by ? heldBy(by) : { kind: "person" },
-		{ endJobs: true, ...(root === undefined ? {} : { root }) },
+		{ holdJobs: true, ...(root === undefined ? {} : { root }) },
 	);
 	if (!held) return missed();
 	const ended = async (reason: string): Promise<Stopped> => ({

@@ -18,6 +18,7 @@ import {
 	outsideRepository,
 	spawnGit,
 } from "../agents/harness/git-spawn.js";
+import { OPEN_FIRES } from "../automation/wakes/stop-pause.js";
 import * as clock from "../host/clock.js";
 import { every } from "../host/lifetime.js";
 import { Logger } from "../host/logger/index.js";
@@ -264,6 +265,10 @@ export class ThreadLifecycleService {
 				now,
 			);
 			await tx.cronJob.deleteMany({ where: { threadId: { in: list } } });
+			await tx.cronFire.updateMany({
+				where: { threadId: { in: list }, outcome: { in: OPEN_FIRES } },
+				data: { outcome: "cancelled", heldBy: null },
+			});
 			await this.queue?.takeBackJobs(tx, list);
 			await tx.proposal.updateMany({
 				where: { threadId: { in: list }, state: "open" },

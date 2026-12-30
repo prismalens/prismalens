@@ -18,6 +18,8 @@ export interface Wake {
 	attempts: number;
 	createdAt: Date;
 	doneAt: Date | null;
+	/** Held by a Stop until Resume. */
+	stoppedAt: Date | null;
 }
 
 type Row = Omit<Wake, "kind" | "payload" | "state"> & {
@@ -151,6 +153,14 @@ export class WakesService {
 			},
 			orderBy: [{ at: "asc" }, { id: "asc" }],
 			take,
+		});
+		return rows.map(toWake);
+	}
+
+	/** The thread's wakes a Stop holds. */
+	async held(threadId: string): Promise<Wake[]> {
+		const rows = await this.prisma.threadWake.findMany({
+			where: { threadId, state: "pending", stoppedAt: { not: null } },
 		});
 		return rows.map(toWake);
 	}
