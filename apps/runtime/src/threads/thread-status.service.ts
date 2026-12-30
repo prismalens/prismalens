@@ -745,8 +745,9 @@ export interface SectionedThread<T> {
 }
 
 /**
- * When each thread's last committed event was stored; a thread with none is left out.
- * One index step a thread, where a grouped MAX(createdAt) reads every event of every thread.
+ * When each thread's last committed event was stored; a thread with none is left out. One index step
+ * a thread, where MAX(createdAt) reads every event. After the computer's clock is set back, a thread can
+ * read as seen, or be missed by "since", until its next event with a later time.
  */
 async function lastEventTimes(
 	prisma: Pick<PrismaService, "$queryRaw">,
