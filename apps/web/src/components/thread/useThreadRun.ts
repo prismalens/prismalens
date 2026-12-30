@@ -46,6 +46,18 @@ export function isConflict(error: unknown): boolean {
 	return e.status === 409 || e.code === "CONFLICT";
 }
 
+/** The Stop named a message that is over while the thread went on to another. */
+const isSuperseded = (error: unknown): boolean =>
+	isConflict(error) &&
+	(error as { data?: { disposition?: unknown } }).data?.disposition ===
+		"superseded";
+
+/** The id of the last message the agent was given, as the record shows it. */
+const lastMessageId = (events: CanonicalEvent[]): string | undefined => {
+	const last = events.findLast((e) => e.kind === "operator_message");
+	return last?.kind === "operator_message" ? last.messageId : undefined;
+};
+
 /** Whether an error carries a sentence for the person, not only a status name. */
 const hasReason = (error: unknown): boolean =>
 	error instanceof Error && /\s/.test(error.message.trim());
@@ -287,21 +299,30 @@ export function useThreadRun(
 	);
 
 	const { mutate: cancelMutate } = cancel;
+	const shown = useRef<string | undefined>(undefined);
+	shown.current = useMemo(() => lastMessageId(events), [events]);
 	const stop = useCallback(
 		(opts?: { onSuccess?: () => void; onError?: (error: unknown) => void }) => {
-			setStopRequestedFor(stopKey);
-			cancelMutate(
-				{ id, rootRequestId: root },
-				{
-					onSuccess: () => opts?.onSuccess?.(),
-					onError: (error) => {
-						setStopRequestedFor(null);
-						opts?.onError?.(error);
+			// The events can show a message before the thread's record names it. A press then means that one,
+			// so a refusal for the message before is asked again; the server still checks what runs.
+			const latest = shown.current;
+			const press = (message: string | undefined, again?: string) => {
+				setStopRequestedFor(`${id}:${message ?? ""}`);
+				cancelMutate(
+					{ id, rootRequestId: message },
+					{
+						onSuccess: () => opts?.onSuccess?.(),
+						onError: (error) => {
+							if (again && isSuperseded(error)) return press(again);
+							setStopRequestedFor(null);
+							opts?.onError?.(error);
+						},
 					},
-				},
-			);
+				);
+			};
+			press(root, latest !== root ? latest : undefined);
 		},
-		[cancelMutate, id, root, stopKey],
+		[cancelMutate, id, root],
 	);
 
 	const { mutateAsync: messageSend } = message;

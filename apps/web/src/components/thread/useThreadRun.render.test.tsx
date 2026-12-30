@@ -380,6 +380,83 @@ describe("useThreadRun: sending a message", () => {
 		await act(async () => page.unmount());
 	});
 
+	describe("Stop pressed while the events show a message the thread's record does not name yet", () => {
+		const said = (messageId: string, seq: number) => ({
+			kind: "operator_message",
+			runId: "inv",
+			branchId: "main",
+			path: [],
+			seq,
+			ts: "2026-11-26T05:00:00.000Z",
+			text: messageId,
+			mode: "now",
+			delivered: true,
+			messageId,
+		});
+		const over = (disposition: string) =>
+			new ORPCError("CONFLICT", {
+				status: 409,
+				message: "That message has already finished.",
+				data: { disposition },
+			});
+		/** One press, its requests answered in turn; `null` is a success. */
+		const press = async (events: unknown[], answers: (Error | null)[]) => {
+			h.cancel.mockReset();
+			h.rootRequestId = "first";
+			h.status = "running";
+			h.history = events;
+			const page = createRoot(document.createElement("div"));
+			await act(async () => page.render(<Capture />));
+			const told = { onSuccess: vi.fn(), onError: vi.fn() };
+			await act(async () => captured?.stop(told));
+			for (const [n, answer] of answers.entries())
+				await act(async () => {
+					const on = h.cancel.mock.calls[n]?.[1];
+					if (answer) on.onError(answer);
+					else on.onSuccess();
+				});
+			const asked = h.cancel.mock.calls.map(([i]) => i.rootRequestId);
+			h.rootRequestId = undefined;
+			h.history = undefined;
+			await act(async () => page.unmount());
+			return { asked, ...told };
+		};
+
+		it("is asked again for that message, and says nothing of the refusal", async () => {
+			const r = await press(
+				[said("first", 1), said("second", 2)],
+				[over("superseded"), null],
+			);
+			expect(r.asked).toEqual(["first", "second"]);
+			expect(r.onSuccess).toHaveBeenCalledTimes(1);
+			expect(r.onError).not.toHaveBeenCalled();
+		});
+
+		it("is asked once more only, then says why it was refused", async () => {
+			const last = over("superseded");
+			const r = await press(
+				[said("first", 1), said("second", 2)],
+				[over("superseded"), last],
+			);
+			expect(r.asked).toEqual(["first", "second"]);
+			expect(r.onError.mock.calls).toEqual([[last]]);
+		});
+
+		it.each([
+			["the page showed no later message", [said("first", 1)], "superseded"],
+			[
+				"the thread has ended",
+				[said("first", 1), said("second", 2)],
+				"settled",
+			],
+		])("is not asked again when %s", async (_, events, disposition) => {
+			const refusal = over(disposition);
+			const r = await press(events, [refusal]);
+			expect(r.asked).toEqual(["first"]);
+			expect(r.onError.mock.calls).toEqual([[refusal]]);
+		});
+	});
+
 	it("the same words said anew after a lost answer go under a new id", async () => {
 		const ids = await sendsOf(
 			[new TypeError("Failed to fetch"), { state: "queued" }],
