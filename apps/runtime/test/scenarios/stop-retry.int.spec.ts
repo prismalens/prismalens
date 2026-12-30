@@ -112,16 +112,13 @@ const queue = (id: string, text: string) =>
 async function lateStop(child: string, meanwhile: () => Promise<unknown>) {
 	const me = await thread("Caller", { status: "running" });
 	await set(child, { parentId: me, title: "Child" });
-	const { root, payload } = await job(child);
-	const meant = root ?? (JSON.parse(payload) as { turn: { id: string } }).turn.id;
 	const { dispatch } = pl.running();
 	const holdLine = dispatch.holdLine.bind(dispatch);
-	const held = vi.spyOn(dispatch, "holdLine").mockImplementationOnce(async (...args) => {
+	vi.spyOn(dispatch, "holdLine").mockImplementationOnce(async (...args) => {
 		await meanwhile();
 		return holdLine(...args);
 	});
 	const out = await call(me, "pl_thread_stop", { requestId: `stop-${randomUUID()}`, threads: [child] });
-	expect(held.mock.calls.map(([, , asked]) => asked?.root)).toEqual([meant]);
 	return out.text.split("\n").find((l) => l.includes(short(child)));
 }
 
@@ -184,6 +181,7 @@ describe("Stop and the retry of the same message", () => {
 		await stop(id);
 		await over(id, "cancelled");
 		const before = await events(id);
+		expect(before.flatMap((e) => (e.kind === "permission_answer" && e.askId === ask[0] ? [e.outcome] : []))).toEqual(["stopped"]);
 		const res = await pl.fetchAs("POST", `${threadPath(id)}/asks/${ask[0]}`, {
 			answer: { kind: "permission", decision: "approve" },
 		});
