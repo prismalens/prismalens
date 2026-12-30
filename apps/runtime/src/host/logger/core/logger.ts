@@ -37,6 +37,7 @@ interface FlushableStream {
 	flush?: (cb?: (err?: Error) => void) => void;
 	flushSync?: () => void;
 	write?: (chunk: string) => void;
+	once?: (event: "error", done: () => void) => void;
 }
 
 let rootPino: PinoLogger | null = null;
@@ -69,6 +70,21 @@ export function getRootPino(): PinoLogger {
 		},
 	});
 	fileTransportStream = fileTransport as FlushableStream;
+	// A full disk or a lost folder ends the file's worker. Unheard, its error would end the app.
+	let fileLost = false;
+	fileTransport.on("error", (err: Error) => {
+		if (fileLost) return;
+		fileLost = true;
+		if (fileTransportStream === fileTransport) fileTransportStream = null;
+		process.stderr.write(
+			`Could not write the log file, so nothing more is saved there until PrismaLens restarts: ${err.message}\n`,
+		);
+	});
+	const fileStream = {
+		write(chunk: string) {
+			if (!fileLost) fileTransport.write(chunk);
+		},
+	};
 
 	const pretty = prettyFactory({
 		ignore: "pid,hostname,time",
@@ -95,7 +111,7 @@ export function getRootPino(): PinoLogger {
 			redact: { paths: REDACT_PATHS, censor: "[redacted]" },
 		},
 		pino.multistream([
-			{ level: cfg.PRISMALENS_LOG_LEVEL, stream: fileTransport },
+			{ level: cfg.PRISMALENS_LOG_LEVEL, stream: fileStream },
 			{
 				level: isQuiet ? "warn" : cfg.PRISMALENS_LOG_LEVEL,
 				stream: consoleStream,
@@ -143,6 +159,8 @@ export class Logger {
 		const stream = fileTransportStream;
 		if (!stream) return Promise.resolve();
 		return new Promise((resolve) => {
+			// A worker that ends while this waits never answers the flush.
+			stream.once?.("error", resolve);
 			if (typeof stream.flush === "function") {
 				stream.flush(() => resolve());
 			} else {

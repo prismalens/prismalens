@@ -83,6 +83,31 @@ describe("Logger output", { timeout: FILE_WAIT_MS + 10_000 }, () => {
 		});
 	});
 
+	describe("A log file that can't be written", () => {
+		it("is said once, and the app goes on logging to the console", async () => {
+			mkdirSync(logFile(), { recursive: true });
+			process.env.PRISMALENS_LOG_CONSOLE = "verbose";
+			resetConfig();
+			const logger = new Logger("LostFile");
+			const said = () => stderr.split("\n").filter((l) => l.includes("EISDIR"));
+
+			logger.info("before");
+			await Logger.flush();
+			await vi.waitFor(() => expect(said()).toHaveLength(1), FILE_WAIT_MS);
+			logger.info("after");
+			Logger.mark("after");
+			await Logger.flush();
+
+			expect(said()).toEqual([
+				expect.stringMatching(
+					/^Could not write the log file, so nothing more is saved there until PrismaLens restarts: EISDIR/,
+				),
+			]);
+			expect(stdout).toContain("before");
+			expect(stdout).toContain("after");
+		});
+	});
+
 	describe("Console routing", () => {
 		const lines = (chunks: string) => chunks.split("\n").filter(Boolean);
 
