@@ -57,7 +57,7 @@
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
-		"@agentclientprotocol/sdk": "2.15.0",
+		"@agentclientprotocol/sdk": "2.16.0",
 		"cross-spawn": "^8.0.0",
 		"jsonc-parser": "3.3.1",
 		"smol-toml": "1.9.1",

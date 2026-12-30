@@ -80,7 +80,7 @@
 		"registry:gen": "node ../../tools/registry/src/cli.ts --config registry.config.json gen --own-host"
 	},
 	"dependencies": {
-		"@noble/hashes": "^2.5.0",
+		"@noble/hashes": "^2.5.1",
 		"@orpc/contract": "catalog:",
 		"@prismalens/agent-host": "workspace:*",
 		"semver": "^7.8.6",
