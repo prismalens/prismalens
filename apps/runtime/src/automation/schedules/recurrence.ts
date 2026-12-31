@@ -54,7 +54,7 @@ export function calendarError(
 		after?: Date;
 		sample: number;
 		minGapMinutes: number;
-		noun: "Runs" | "Fires";
+		noun: "Runs" | "Times";
 	},
 ): string | null {
 	if (r.expr.trim().split(/\s+/).length !== 5)

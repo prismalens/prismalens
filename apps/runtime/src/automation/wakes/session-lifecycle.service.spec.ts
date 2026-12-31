@@ -127,6 +127,8 @@ function harness(baseNow: Date = new Date("2026-11-11T12:00:00.000Z"), inboxStub
 						list = list.filter((x) => x.kind === w.kind);
 					}
 					if (w.state) list = list.filter((x) => x.state === w.state);
+					// Nothing here is held by a Stop.
+					if (w.stoppedAt) list = [];
 					if (w.at && typeof w.at === "object" && "lte" in (w.at as { lte: Date })) {
 						const lte = (w.at as { lte: Date }).lte;
 						list = list.filter((x) => x.at <= lte);

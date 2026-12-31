@@ -129,7 +129,7 @@ export function buildRuns(
 		threadRuns,
 		inbox,
 	);
-	const cron: CronService = new CronService(prisma, wakes);
+	const cron: CronService = new CronService(prisma, wakes, sessions);
 	const schedules = new SchedulesService(
 		prisma,
 		dispatch,
