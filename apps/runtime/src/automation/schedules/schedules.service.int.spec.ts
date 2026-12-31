@@ -176,14 +176,33 @@ describe("SchedulesService (#979)", () => {
 			expect(chosen.accessLevel).toBe("supervised");
 		});
 
-		it("stores none when the level could not be read, and the next save that can read one stores it", async () => {
+		const unread = {
+			code: "BAD_REQUEST",
+			message: "Your default permissions can't be read. Pick a permission level for this schedule.",
+		};
+
+		it("refuses a new schedule that names no level while the default can't be read, and takes one that names it", async () => {
 			levelToKeep.mockResolvedValue(null);
 			const s = scheduler();
-			const created = await s.create(input(), "host", at);
-			expect(await saved(created.id)).toBeNull();
-			levelToKeep.mockResolvedValue("auto");
-			await s.update(created.id, created.revision, input({ name: "Again" }), "host", at);
-			expect(await saved(created.id)).toBe("auto");
+			await expect(s.create(input(), "host", at)).rejects.toMatchObject(unread);
+			expect(await prisma.schedule.count()).toBe(0);
+
+			const chosen = await s.create(input({ accessLevel: "supervised" }), "host", at);
+			expect(await saved(chosen.id)).toBe("supervised");
+		});
+
+		it("keeps the stored level through an edit while the default can't be read, and refuses a new login without one", async () => {
+			const s = scheduler();
+			const created = await s.create(input({ accessLevel: "auto" }), "host", at);
+			levelToKeep.mockResolvedValue(null);
+
+			const renamed = await s.update(created.id, created.revision, input({ name: "Again" }), "host", at);
+			expect([renamed.name, renamed.accessLevel]).toEqual(["Again", "auto"]);
+			await expect(
+				s.update(created.id, renamed.revision, input({ harness: "codex" }), "host", at),
+			).rejects.toMatchObject(unread);
+			const row = await prisma.schedule.findUniqueOrThrow({ where: { id: created.id } });
+			expect([row.harness, row.accessLevel, row.revision]).toEqual(["claude-code", "auto", renamed.revision]);
 		});
 	});
 

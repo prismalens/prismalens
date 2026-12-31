@@ -465,6 +465,25 @@ function cleanAxis(
 	return out;
 }
 
+/** Whether the row holds a level for `id` this build can't read; `cleanAxis` answers Ask always for it, which nobody chose. */
+function levelLost(value: string | undefined, id: HarnessId): boolean {
+	if (value === undefined) return false;
+	try {
+		const levels = (JSON.parse(value) as { accessLevels?: unknown })
+			.accessLevels;
+		if (levels === undefined || levels === null) return false;
+		if (typeof levels !== "object" || Array.isArray(levels)) return true;
+		const stored = (levels as Record<string, unknown>)[id];
+		if (stored === undefined || stored === null) return false;
+		return !(
+			typeof stored === "string" &&
+			AXIS_VALUES.accessLevels.includes(stored.trim())
+		);
+	} catch {
+		return true;
+	}
+}
+
 /** The axis maps of `raw`, each cleaned, with empty maps left out. */
 function cleanAxes(
 	raw: Partial<Record<Axis, unknown>>,
@@ -1065,17 +1084,19 @@ export class HarnessService {
 	}
 
 	/**
-	 * The level a save that names none keeps, so a later default never moves it; null when a file
-	 * it comes from could not be read, which is no choice.
+	 * The level a save that names none keeps, so a later default never moves it; null when the
+	 * settings or the agent's own file could not be read, which is no choice.
 	 */
 	async levelToKeep(
 		id: HarnessId,
 		instance?: string | null,
 	): Promise<AccessLevel | null> {
-		const [settings, runtime] = await Promise.all([
-			this.getSettings(),
+		const [row, runtime] = await Promise.all([
+			this.prisma.setting.findUnique({ where: { key: SETTING_KEY } }),
 			this.runtimeFor(id, instance),
 		]);
+		if (levelLost(row?.value, id)) return null;
+		const settings = this.parseSettings(row?.value);
 		const { permission } = this.localDefaultOf(id, runtime.env);
 		const { level, from } = effectiveAccess(settings, id, permission);
 		return from === "prismalens" && permission?.unread ? null : level;

@@ -252,3 +252,7 @@ export const ScheduleIdSchema = /* @__PURE__ */ lazySchema(() =>
 /** Any device that may start threads may create, change or run a schedule; the others look (#982). */
 export const SCHEDULE_VIEW_ONLY =
 	"This device can view schedules, not change them.";
+
+/** A save that names no level, while the default it would keep can't be read. */
+export const SCHEDULE_LEVEL_UNREAD =
+	"Your default permissions can't be read. Pick a permission level for this schedule.";

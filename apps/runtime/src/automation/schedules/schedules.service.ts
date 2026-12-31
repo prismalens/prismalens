@@ -8,6 +8,7 @@ import {
 	type AllowedAsk,
 	type BuiltInJob,
 	LIVE_WORKFLOW_STATUSES,
+	SCHEDULE_LEVEL_UNREAD,
 	type Schedule as ScheduleDto,
 	type ScheduledRun,
 	type ScheduleInput,
@@ -770,8 +771,7 @@ export class SchedulesService {
 			const otherLogin =
 				before.harness !== asked.harness ||
 				before.agentInstance !== (asked.agentInstance ?? null);
-			const changed =
-				before.repositoryId !== asked.repositoryId || otherLogin;
+			const changed = before.repositoryId !== asked.repositoryId || otherLogin;
 			const grants = allowedAsks(before.alwaysAllow);
 			const identities = grants.filter(
 				(grant) =>
@@ -1059,7 +1059,7 @@ export class SchedulesService {
 
 	/**
 	 * The save with its permission level settled: the one named, else the one it had, else what a
-	 * thread on this login starts at now. A default changed later never moves it.
+	 * thread on this login starts at now. A default that can't be read refuses the save, never guesses.
 	 */
 	private async withLevel(
 		input: ScheduleInput,
@@ -1074,6 +1074,8 @@ export class SchedulesService {
 					if (e instanceof HarnessSettingsError) return null;
 					throw e;
 				}));
+		if (!accessLevel)
+			throw new ScheduleError("BAD_REQUEST", SCHEDULE_LEVEL_UNREAD);
 		return { ...input, accessLevel };
 	}
 
