@@ -79,7 +79,7 @@ export function SettingRow({
 			label={
 				explains && phone ? (
 					<span className="inline-flex min-w-0 items-center gap-1">
-						<span className="min-w-0 truncate">{label}</span>
+						<span className="min-w-0">{label}</span>
 						<Help
 							about={typeof label === "string" ? label : "This setting"}
 							text={description}
@@ -91,7 +91,7 @@ export function SettingRow({
 							// biome-ignore lint/a11y/noNoninteractiveTabindex: the label is focusable only to show its hint.
 							tabIndex={0}
 							aria-description={description}
-							className="min-w-0 cursor-help truncate rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+							className="cursor-help rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
 							data-testid="setting-about"
 						>
 							{label}

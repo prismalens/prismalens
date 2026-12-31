@@ -294,19 +294,20 @@ function SharedTool({
 				<Link
 					to="/settings"
 					search={{ tab: "tools", server: server.name }}
-					className="block truncate outline-none after:absolute after:inset-0 after:rounded-control focus-visible:after:outline-2 focus-visible:after:outline-focus"
+					className="block wrap-anywhere outline-none after:absolute after:inset-0 after:rounded-control focus-visible:after:outline-2 focus-visible:after:outline-focus"
 				>
 					{server.name}
 				</Link>
 			}
 			meta={
 				<>
-					<span className="block truncate">
+					<span className="block">
 						{`${serverLine(server)} · ${agentsLine(server.recipients, agents, labelOf)}`}
 					</span>
 					{problem && <span className="block">{problem}</span>}
 				</>
 			}
+			wholeMeta
 			stackOnPhone
 			trailing={
 				<>

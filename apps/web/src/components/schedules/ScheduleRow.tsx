@@ -3,9 +3,10 @@
 
 import { Link, useNavigate } from "@tanstack/react-router";
 import { MessageSquare, Pencil, TriangleAlert } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { modelName } from "@/components/agent/agent-choice";
+import { Clamp, estimateLines } from "@/components/kit/Clamp";
 import { fact } from "@/components/kit/fact";
 import { ContextMenu } from "@/components/kit/Menu";
 import { surfaceEntries } from "@/components/kit/registry";
@@ -14,6 +15,7 @@ import { Hint } from "@/components/shared/Hint";
 import { Press } from "@/components/shared/Press";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { useHarnesses } from "@/lib/api/hooks/use-settings-orpc";
 import { useRead } from "@/lib/api/read";
 import { cn } from "@/lib/utils";
@@ -65,6 +67,8 @@ export function ScheduleRow({
 	onDelete: () => void;
 }) {
 	const acts = useScheduleActs(s);
+	const [whole, setWhole] = useState(false);
+	const phone = useMediaQuery(PHONE);
 	const navigate = useNavigate();
 	const agents = useRead("agents", useHarnesses());
 	const on = s.state === "on";
@@ -154,14 +158,21 @@ export function ScheduleRow({
 						/>
 					)}
 				</div>
-				<p
+				<div
 					className={cn(
-						"col-span-2 m-0 line-clamp-1 text-pretty text-body max-sm:-mt-1.5 sm:col-span-1 sm:col-start-1 sm:line-clamp-2",
+						"col-span-2 text-pretty text-body max-sm:-mt-1.5 sm:col-span-1 sm:col-start-1",
 						quiet ? "text-text-3" : "text-text-2",
 					)}
 				>
-					{s.message}
-				</p>
+					<Clamp
+						lines={3}
+						over={estimateLines(s.message, phone ? 40 : 80) > 3}
+						open={whole}
+						onToggle={() => setWhole((w) => !w)}
+					>
+						<p className="m-0 wrap-anywhere">{s.message}</p>
+					</Clamp>
+				</div>
 				<div className="col-span-2 mt-1 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-meta text-text-3 max-sm:pb-1.5">
 					<span className="shrink-0">
 						<Hint label={words} when={on && !!words}>

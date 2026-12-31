@@ -26,6 +26,7 @@ import {
 } from "react";
 import { KitPopover } from "@/components/kit/Popover";
 import { ROW } from "@/components/kit/row";
+import { Text } from "@/components/kit/Text";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -150,9 +151,16 @@ function Tab({ api }: IDockviewPanelHeaderProps) {
 				{f.icon}
 			</span>
 			{named ? (
-				<span className={cn("min-w-0 truncate", tab.temporary && "italic")}>
+				<Text
+					overflow="truncate"
+					// The row is one line high on touch too, where the list of tabs has the whole name.
+					className={cn(
+						"pointer-coarse:whitespace-nowrap",
+						tab.temporary && "italic",
+					)}
+				>
 					{f.name}
-				</span>
+				</Text>
 			) : null}
 			<span className="sr-only">{named ? f.state : words}</span>
 			{f.unseen && (
@@ -438,9 +446,12 @@ function ListedTab({
 				<span aria-hidden className="flex size-3.5 shrink-0">
 					{f.icon}
 				</span>
-				<span className={cn("min-w-0 truncate", tab.temporary && "italic")}>
+				<Text
+					overflow="truncate"
+					className={tab.temporary ? "italic" : undefined}
+				>
 					{f.name}
-				</span>
+				</Text>
 				<span className="sr-only">{f.state}</span>
 			</Button>
 			<Button

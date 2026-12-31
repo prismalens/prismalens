@@ -3,11 +3,11 @@
 
 import type { ScheduleMessage } from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
+import { Text } from "@/components/kit/Text";
 import { Empty, Loading, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { useSentMessages } from "@/lib/api/hooks/use-schedules-orpc";
 import { getErrorMessage } from "@/lib/get-error-message";
-import { cn } from "@/lib/utils";
 import { clock, dayText } from "./schedule-time";
 
 /** What a schedule sent that still exists, by day: when, then the reply's first line or the thread it started. */
@@ -99,14 +99,16 @@ function SentRow({ m, opened }: { m: ScheduleMessage; opened: boolean }) {
 			data-testid="schedule-sent-row"
 		>
 			<span className="text-text-3 tabular-nums">{at}</span>
-			<span
-				className={cn(
-					"truncate",
-					opened ? "text-accent group-hover/sent:underline" : "text-text-1",
-				)}
-			>
-				{says}
-			</span>
+			{says && (
+				<Text
+					overflow="truncate"
+					className={
+						opened ? "text-accent group-hover/sent:underline" : "text-text-1"
+					}
+				>
+					{says}
+				</Text>
+			)}
 		</Link>
 	);
 }

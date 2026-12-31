@@ -71,7 +71,11 @@ function ScopeSelect({
 			onValueChange={(v) => onChange(v as ToolClientLimits["scope"])}
 			disabled={disabled}
 		>
-			<SelectTrigger aria-label="Threads" data-testid="app-scope">
+			<SelectTrigger
+				aria-label="Threads"
+				className="h-auto min-h-7 whitespace-normal text-right [&>span]:line-clamp-none"
+				data-testid="app-scope"
+			>
 				<SelectValue />
 			</SelectTrigger>
 			<SelectContent>
@@ -341,6 +345,7 @@ export function LimitRows({
 			<SettingRow
 				label="Highest permission"
 				testId="app-limit-level"
+				wholeDescription
 				description={
 					<>
 						{value.scope === "view"

@@ -81,6 +81,8 @@ test("no gallery state cuts words off past the ratchet", async ({
 	page.setDefaultTimeout(8_000);
 	// The gallery's running timers count from fixed dates, so on the real clock they gain digits and cut more.
 	await page.clock.setFixedTime(new Date("2026-12-16T12:00:00Z"));
+	// A box easing to a new height hides its overflow until it lands, which is no lasting cut.
+	await page.emulateMedia({ reducedMotion: "reduce" });
 	const { seen, examples } = await measure(page);
 	await info.attach("text-faults.json", {
 		body: JSON.stringify(seen, null, "\t"),
