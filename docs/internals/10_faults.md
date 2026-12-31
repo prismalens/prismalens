@@ -12,9 +12,9 @@ Things go wrong around a turn: a provider is overloaded, a sign-in has lapsed, t
 
 **Retry: it clears by itself in seconds.** An overloaded provider, a dropped connection, a short rate limit. PrismaLens sends the same request again, up to ten times and waiting longer after each, and the conversation shows that it is retrying and which attempt it is on.
 
-**Tell: only the person can clear it.** A lapsed sign-in, a refused request, an agent that won't start. PrismaLens shows one error row with the cause and what to do next, and does nothing by itself.
+**Tell: only the person can clear it.** A lapsed sign-in, a refused request, an empty balance, a network that stays down, an agent that won't start. PrismaLens shows one error row with the cause and what to do next, and does nothing by itself.
 
-**Help: a known event will clear it.** A restart finishing, the app updating, a usage limit resetting, credit being added, the network coming back. PrismaLens waits for the event, then acts on the person's behalf.
+**Help: an event PrismaLens can see will clear it.** A restart finishing, the app updating, a usage limit resetting. PrismaLens waits for the event, then acts on the person's behalf.
 
 **Help is never a surprise.** While it waits, the thread says what it is waiting for and what it will do then. What it does appears in the conversation as a message. Where it waits, the person can cancel it before it happens. It acts once for a cause: when the fault comes back on a turn that help already took up, it becomes Tell.
 

@@ -12,7 +12,7 @@ An agent is a coding CLI the user already has. PrismaLens starts it as a child p
 
 **One vocabulary for permission.** Every agent gets the same four levels: Ask always, Auto-accept edits, Auto and Full access. Each launch row maps a level to the agent's own mode, with a fallback when the agent refuses it, or a config patch. An agent with no modes of its own has every permission request answered by PrismaLens; see [trust](08_trust.md) for what each level and the `Auto` reviewer allow.
 
-**The environment is built in layers.** Who started the run decides the base environment—person-started threads inherit the user's environment minus PrismaLens's own secrets, while automated runs start from a safe floor plus the row's provider-key allowlist (never a wildcard); see [trust](08_trust.md). `launch.ts` then layers stored values, the row's settings and the caller's overrides.
+**The environment is built in layers.** Every run starts from the user's environment minus PrismaLens's own secrets; see [trust](08_trust.md). `launch.ts` then layers stored values, the row's settings and the caller's overrides.
 
 **Sign-ins carry their terms.** Each sign-in method records what its vendor's terms allow, with the quoted clause and a link. Before a run starts, the app checks those terms against who started it: a person, a schedule or something automatic. `pnpm agent:terms check` fails when a quoted clause has changed at the source.
 
