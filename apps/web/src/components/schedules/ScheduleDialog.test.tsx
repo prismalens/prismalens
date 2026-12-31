@@ -312,8 +312,8 @@ describe("ScheduleDialog (#979)", () => {
 			expect(create).not.toHaveBeenCalled();
 
 			await act(async () =>
-			(q("level-auto") as HTMLButtonElement | null)?.click(),
-		);
+				(q("level-auto") as HTMLButtonElement | null)?.click(),
+			);
 			await send();
 			expect(create.mock.calls.map(([s]) => s.accessLevel)).toEqual(["auto"]);
 		},
