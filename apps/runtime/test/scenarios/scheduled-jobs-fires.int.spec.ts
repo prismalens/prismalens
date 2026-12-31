@@ -58,6 +58,17 @@ describe("A fire's record", () => {
 		expect(await kit.prompts(id)).toEqual([`${said("shrink")}\n\n${said("rates")}`]);
 	});
 
+	it("goes out in the order the jobs came due, not the order they were made", async () => {
+		const id = await kit.finished();
+		const now = Date.now();
+		await kit.job(id, "rates", { nextAt: new Date(now - 1000), createdAt: new Date(now - DAY) });
+		await kit.job(id, "shrink", { nextAt: new Date(now - 2000), createdAt: new Date(now) });
+
+		await kit.beat(id);
+
+		expect(await kit.prompts(id)).toEqual([`${said("shrink")}\n\n${said("rates")}`]);
+	});
+
 	it("is `skipped_waiting` while the job's last fire still waits", async () => {
 		const { id, askId } = await kit.held();
 		const job = await kit.job(id, "hourly", { nextAt: hour(1) });

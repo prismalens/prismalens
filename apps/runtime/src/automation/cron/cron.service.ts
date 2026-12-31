@@ -233,6 +233,16 @@ const partOf = (j: CronJobRow): MessagePart => ({
 	text: j.prompt,
 });
 
+/** Jobs due in one pass share their `pendingSince`, so the time each fire was due orders them. */
+function inDueOrder(
+	waiting: readonly CronJobRow[],
+	dueOf: ReadonlyMap<string, number>,
+): CronJobRow[] {
+	const since = (j: CronJobRow) => j.pendingSince?.getTime() ?? 0;
+	const due = (j: CronJobRow) => dueOf.get(j.id) ?? since(j);
+	return [...waiting].sort((a, b) => since(a) - since(b) || due(a) - due(b));
+}
+
 /** The jobs the next wake carries: those before the first slash command, or that command alone. */
 function nextBatch(pending: readonly CronJobRow[]): readonly CronJobRow[] {
 	const command = pending.findIndex((j) => commandOf(partOf(j)));
@@ -950,8 +960,7 @@ export class CronService {
 				data: { outcome: "cancelled", heldBy: null },
 			});
 			if (sent) return;
-			// Jobs due in one pass share their `pendingSince`.
-			const pending = await tx.cronJob.findMany({
+			const waiting = await tx.cronJob.findMany({
 				where: {
 					threadId,
 					pendingSince: { not: null },
@@ -959,7 +968,15 @@ export class CronService {
 				},
 				orderBy: [{ pendingSince: "asc" }, { createdAt: "asc" }, { id: "asc" }],
 			});
-			const jobs = nextBatch(pending);
+			const openFires = await tx.cronFire.findMany({
+				where: { threadId, outcome: { in: OPEN_FIRES } },
+				orderBy: { dueAt: "desc" },
+				select: { jobId: true, dueAt: true },
+			});
+			const dueOf = new Map<string, number>(
+				openFires.map((f) => [f.jobId, f.dueAt.getTime()]),
+			);
+			const jobs = nextBatch(inDueOrder(waiting, dueOf));
 			const carried: CronWakeJob[] = jobs.map((j) => ({
 				id: j.id,
 				since: (j.pendingSince as Date).toISOString(),
