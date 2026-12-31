@@ -2,9 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { resolved } from "@/lib/feedback";
 import { stoppedLine } from "../../stopped-items";
 import { useLiveRefreshInterval } from "../live-refresh";
 import { orpc } from "../orpc-client";
+import { scheduleKey } from "./use-schedules-orpc";
 
 /** What will start a turn on the thread by itself, and Resume for what a Stop paused; null reads nothing. */
 export function useScheduledItems(threadId: string | null) {
@@ -44,5 +46,43 @@ export function useThreadJobs(threadId: string) {
 	return {
 		list,
 		remove: (jobId: string) => remove.mutateAsync({ id: threadId, jobId }),
+	};
+}
+
+/**
+ * The schedules that message one thread: add, change, run, delete. `refused` is the hook's, not one
+ * call's: it still runs once the row or page is gone.
+ */
+export function useThreadSchedules(
+	refused: Partial<Record<"run" | "update", (e: Error) => void>> = {},
+) {
+	const meta = { ownError: "Its dialog or its own toast names what failed" };
+	const queryClient = useQueryClient();
+	const onSettled = () =>
+		Promise.all([
+			queryClient.invalidateQueries({ queryKey: orpc.threads.key() }),
+			queryClient.invalidateQueries({ queryKey: orpc.schedules.key() }),
+		]);
+	return {
+		create: useMutation({
+			...orpc.threads.createCron.mutationOptions({ meta }),
+			onSettled,
+		}),
+		update: useMutation({
+			...orpc.threads.updateCron.mutationOptions({ meta }),
+			onError: refused.update,
+			onSuccess: (_, { jobId }) => resolved(scheduleKey(jobId, "enabled")),
+			onSettled,
+		}),
+		runNow: useMutation({
+			...orpc.threads.runCron.mutationOptions({ meta }),
+			onError: refused.run,
+			onSuccess: (_, { jobId }) => resolved(scheduleKey(jobId, "run")),
+			onSettled,
+		}),
+		remove: useMutation({
+			...orpc.threads.deleteCron.mutationOptions({ meta }),
+			onSettled,
+		}),
 	};
 }

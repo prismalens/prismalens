@@ -34,12 +34,12 @@ describe("cron seams (#1024 surface F)", () => {
 		);
 	});
 
-	it("Given fires that come close only at New Year, Then only the 60 fires after the supplied time are checked", () => {
+	it("Given fires that come close only at New Year, Then only the 200 fires after the supplied time are checked", () => {
 		const closeAtNewYear = "0,59 0,23 1-31/2 1,3,5,7,10,12 *";
 		vi.setSystemTime(new Date("2026-01-02T12:00:00Z"));
-		// Local times, as the check is. 31 Dec 23:59 and 1 Jan 00:00 are fires 60 and 61, then 59 and 60.
-		expect(cronScheduleError(closeAtNewYear, new Date(2026, 11, 2, 12))).toBeNull();
-		expect(cronScheduleError(closeAtNewYear, new Date(2026, 11, 3, 0, 30))).toBe(
+		// Local times, as the check is. 31 Dec 23:59 and 1 Jan 00:00 are fires 200 and 201, then 199 and 200.
+		expect(cronScheduleError(closeAtNewYear, new Date(2026, 4, 28, 12))).toBeNull();
+		expect(cronScheduleError(closeAtNewYear, new Date(2026, 4, 29, 0, 30))).toBe(
 			"Times must be at least 5 minutes apart.",
 		);
 	});
@@ -64,6 +64,8 @@ describe("cron seams (#1024 surface F)", () => {
 				threadId: "t1",
 				name: "once",
 				schedule: "0 9 * * *",
+				recurrence: null,
+				missedPolicy: "run_once",
 				prompt: "Check",
 				recurring: false,
 				nextAt: null,
@@ -81,6 +83,8 @@ describe("cron seams (#1024 surface F)", () => {
 			id: "j1",
 			name: "once",
 			schedule: "0 9 * * *",
+			recurrence: { type: "cron", expr: "0 9 * * *", timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+			missedPolicy: "run_once",
 			prompt: "Check",
 			recurring: false,
 			createdBy: "agent",

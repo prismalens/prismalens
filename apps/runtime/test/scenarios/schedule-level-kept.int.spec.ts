@@ -17,10 +17,10 @@ afterAll(async () => {
 	await pl.dispose();
 });
 
-const byDefault = (level: string) =>
+const byDefault = (level: string, harness = "claude-code") =>
 	pl.api("/settings/harness", {
 		method: "PATCH",
-		body: { harness: "claude-code", accessLevels: { "claude-code": level } },
+		body: { harness, accessLevels: { [harness]: level } },
 	});
 
 const input = (over: Partial<ScheduleInput> = {}): ScheduleInput => ({
@@ -70,31 +70,37 @@ describe("a schedule saved at the default level", () => {
 		expect(await ranAt(made.id)).toBe(saved);
 	});
 
+	// OpenCode's fake needs nothing from the settings row to start; an adapter's opt-in would be lost with it.
 	it.each([
 		["settings that are not JSON", "{not json"],
-		["a level this version doesn't know", JSON.stringify({ harness: "claude-code", accessLevels: { "claude-code": "newer-level" } })],
-	])("with %s, a new schedule must name its level, and an edit keeps the level already saved", async (_what, value) => {
-		await byDefault("full-access");
-		const made = await pl.api<Schedule>("/schedules", { method: "POST", body: input() });
+		["a level this version doesn't know", JSON.stringify({ harness: "opencode", accessLevels: { opencode: "newer-level" } })],
+	])("with %s, a new schedule must name its level, and one already saved keeps it through an edit and its run", async (_what, value) => {
+		const own = (over: Partial<ScheduleInput> = {}) => input({ harness: "opencode", ...over });
+		await byDefault("full-access", "opencode");
+		const made = await pl.api<Schedule>("/schedules", { method: "POST", body: own() });
+		expect(made.accessLevel).toBe("full-access");
 		const db = await pl.prisma();
 		const before = await db.schedule.count();
 		const { key, value: good } = await db.setting.findFirstOrThrow({ where: { value: { contains: '"accessLevels"' } } });
 		await db.setting.update({ where: { key }, data: { value } });
 		try {
-			const refused = await pl.fetchAs("POST", "/schedules", input());
+			const refused = await pl.fetchAs("POST", "/schedules", own());
 			expect([refused.status, ((await refused.json()) as { message: string }).message]).toEqual([
 				400,
 				"Your default permissions can't be read. Pick a permission level for this schedule.",
 			]);
 			expect(await db.schedule.count()).toBe(before);
 
-			const chosen = await pl.api<Schedule>("/schedules", { method: "POST", body: input({ accessLevel: "auto-edits" }) });
+			const chosen = await pl.api<Schedule>("/schedules", { method: "POST", body: own({ accessLevel: "auto-edits" }) });
 			expect(chosen.accessLevel).toBe("auto-edits");
 			const edited = await pl.api<Schedule>(`/schedules/${made.id}`, {
 				method: "PUT",
-				body: { revision: made.revision, schedule: input({ name: "Renamed" }) },
+				body: { revision: made.revision, schedule: own({ name: "Renamed" }) },
 			});
 			expect([edited.name, edited.accessLevel]).toEqual(["Renamed", "full-access"]);
+			expect([await ranAt(made.id), await ranAt(chosen.id)]).toEqual(["full-access", "auto-edits"]);
+			// Read last: a write that mended the row would have made the runs prove nothing.
+			expect((await db.setting.findUniqueOrThrow({ where: { key } })).value).toBe(value);
 		} finally {
 			await db.setting.update({ where: { key }, data: { value: good } });
 		}

@@ -33,7 +33,7 @@ describe("SCHEDULE_TEMPLATES (#1101)", () => {
 		const url = "https://github.com/prismalens/prismalens/pull/1101";
 		const prefillWithUrl = template.prefill(subject, url);
 		expect(prefillWithUrl.name).toBe("Re-check a PR");
-		expect(prefillWithUrl.when).toEqual({ preset: "hours", everyHours: 1 });
+		expect(prefillWithUrl.when).toEqual({ preset: "interval", everyMinutes: 60 });
 		expect(prefillWithUrl.subject).toEqual(subject);
 		expect(prefillWithUrl.brief).toBe(
 			`Re-check the pull request ${url}: its checks, open review threads and merge state. Say what blocks the merge and the next command.`,

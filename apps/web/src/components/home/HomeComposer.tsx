@@ -25,7 +25,7 @@ import { Picker, type PickerOption } from "@/components/kit/Picker";
 import { NoProjectSign } from "@/components/kit/signs";
 import { AddProjectFlow } from "@/components/projects/AddProjectFlow";
 import { ProjectsProblem } from "@/components/projects/ProjectsProblem";
-import type { SchedulePrefill } from "@/components/schedules/ScheduleDialog";
+import type { SchedulePrefill } from "@/components/schedules/ScheduleForm";
 import { Hint } from "@/components/shared/Hint";
 import { ProjectMark } from "@/components/shared/ProjectMark";
 import { RestartNotice } from "@/components/shell/RestartNotice";
@@ -52,8 +52,8 @@ import { AgentRecovery } from "./AgentRecovery";
 import { useImportHandOff } from "./use-import-handoff";
 
 /** Repeat's dialog loads when it opens (#1101 category 12). */
-const ScheduleDialog = lazyPart(() =>
-	import("@/components/schedules/ScheduleDialog").then((m) => m.ScheduleDialog),
+const ScheduleForm = lazyPart(() =>
+	import("@/components/schedules/ScheduleForm").then((m) => m.ScheduleForm),
 );
 
 /** Home's choices; on `/new` they live in the URL. */
@@ -267,13 +267,12 @@ export function HomeComposer({
 			{children}
 			<RestartNoticeInline />
 			{repeat && (
-				<ScheduleDialog
+				<ScheduleForm
 					open
 					onOpenChange={(open) => {
 						if (!open) setRepeat(null);
 					}}
 					prefill={repeat}
-					canSetHostZone
 				/>
 			)}
 		</div>

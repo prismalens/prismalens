@@ -68,7 +68,7 @@ describe("Settings tab search (w8-2)", () => {
 	});
 });
 
-describe("Projects and Triggers tabs", () => {
+describe("Projects and Schedules tabs", () => {
 	it("keeps projects and triggers as known tabs", () => {
 		expect(merged({ tab: "projects" }).tab).toBe("projects");
 		expect(merged({ tab: "triggers" }).tab).toBe("triggers");

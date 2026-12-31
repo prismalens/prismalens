@@ -153,7 +153,11 @@ function JobRow({
 }) {
 	const [open, setOpen] = useState(false);
 	const [asking, setAsking] = useState(false);
-	const repeats = j.recurring ? cronWords(j.schedule) : "Once";
+	const repeats = !j.recurring
+		? "Once"
+		: j.recurrence
+			? recurrenceLine(j.recurrence, (expr) => cronWords(expr))
+			: "Its saved times can't be read";
 	return (
 		<>
 			<BoxRow

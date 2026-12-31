@@ -179,6 +179,8 @@ const JOB: ThreadCron["jobs"][number] = {
 	id: "box-job",
 	name: "Watch the error rate",
 	schedule: "*/30 * * * *",
+	recurrence: { type: "cron", expr: "*/30 * * * *", timezone: "UTC" },
+	missedPolicy: "run_once",
 	prompt: "Read the error rate and say what changed",
 	recurring: true,
 	createdBy: "agent",

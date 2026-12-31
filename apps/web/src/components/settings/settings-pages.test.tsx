@@ -40,7 +40,7 @@ afterEach(() => {
 	host.remove();
 });
 
-describe("the Projects and Triggers settings pages", () => {
+describe("the Projects and Schedules settings pages", () => {
 	it("draws the project list on the projects page and hands it add", async () => {
 		const Page = SETTINGS_PAGES.projects;
 		await act(async () => {
@@ -60,7 +60,7 @@ describe("the Projects and Triggers settings pages", () => {
 		).toBe("undefined");
 	});
 
-	it("draws the automation page on the triggers page", async () => {
+	it("draws the Schedules page on the triggers tab", async () => {
 		const Page = SETTINGS_PAGES.triggers;
 		await act(async () => {
 			await Page.preload(true);
