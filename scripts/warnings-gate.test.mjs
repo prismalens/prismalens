@@ -179,6 +179,22 @@ test("a multi-line pino message is one line of text, so an entry names its whole
 	]);
 });
 
+test("a pino message that starts with a line break is named by its next line", () => {
+	assert.deepEqual(
+		findWarnings(
+			"ERROR: \nInvalid `tx.a.updateMany()` invocation in\n/x/stop.ts:61:26\nWARN: next",
+		),
+		[
+			{
+				kind: "pino",
+				message: "Invalid `tx.a.updateMany()` invocation in",
+				line: 1,
+			},
+			{ kind: "pino", message: "next", line: 4 },
+		],
+	);
+});
+
 test("every message in a batched Vitest stderr block counts, not only the first", () => {
 	const block = [
 		"stderr | src/launcher.test.ts > starts",
