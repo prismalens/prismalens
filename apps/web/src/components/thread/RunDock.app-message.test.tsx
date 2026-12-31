@@ -81,7 +81,7 @@ describe("a queued message", () => {
 	it("from an app cannot be edited, because an app wrote it", async () => {
 		const d = await dock(app);
 		expect(d.edit().getAttribute("aria-disabled")).toBe("true");
-		d.edit().focus();
+		await act(async () => d.edit().focus());
 		expect(document.activeElement).toBe(d.edit());
 		expect(await hintOf(d.edit())).toBe("Edit: An app wrote this");
 		await click(d.edit());

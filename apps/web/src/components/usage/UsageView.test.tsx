@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { act } from "react";
 import { expect, it, vi } from "vitest";
 import { type ApiMap, type ApiRequest, renderWithApp } from "@/test/render";
+import { sizedBoxes } from "@/test/sized-boxes";
 import { waitForUi } from "@/test/wait-for-ui";
 import { UsageView } from "./UsageView";
 
@@ -28,6 +29,8 @@ vi.mock("@tanstack/react-router", async (original) => ({
 		</a>
 	),
 }));
+
+sizedBoxes();
 
 const none = {
 	turns: 0,

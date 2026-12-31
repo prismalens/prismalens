@@ -7,7 +7,10 @@ import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { renderWithApp } from "@/test/render";
+import { sizedBoxes } from "@/test/sized-boxes";
 import { UsageReport } from "./UsageReport";
+
+sizedBoxes();
 
 vi.mock("@/lib/api/orpc-client", () => ({
 	orpc: {
