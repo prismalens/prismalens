@@ -10,7 +10,7 @@ Things go wrong around a turn: a provider is overloaded, a sign-in has lapsed, t
 
 ## How it works
 
-**Retry: it clears by itself in seconds.** An overloaded provider, a dropped connection, a short rate limit. PrismaLens sends the same request again, and the conversation shows that it is retrying and which attempt it is on.
+**Retry: it clears by itself in seconds.** An overloaded provider, a dropped connection, a short rate limit. PrismaLens sends the same request again, up to ten times and waiting longer after each, and the conversation shows that it is retrying and which attempt it is on.
 
 **Tell: only the person can clear it.** A lapsed sign-in, a refused request, an agent that won't start. PrismaLens shows one error row with the cause and what to do next, and does nothing by itself.
 
