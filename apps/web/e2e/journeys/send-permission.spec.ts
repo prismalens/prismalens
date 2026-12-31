@@ -178,3 +178,66 @@ for (const [source, byDefault] of [
 		await expect(page).not.toHaveURL(new RegExp(id));
 		expect(await openThreadLevel(page)).toBe(source);
 	});
+
+for (const by of ["Enter", "a click"] as const)
+	test(`a schedule saved by ${by} as the settings load shows the saved level before it is made, and its run takes that level`, async ({
+		page,
+	}) => {
+		await defaultLevel(page, "full-access");
+		const names = await recordNames(page);
+		const release = await holdSettings(page);
+		const saves: { accessLevel: string | null }[] = [];
+		page.on("request", (r) => {
+			if (
+				r.method() === "POST" &&
+				new URL(r.url()).pathname === "/api/schedules"
+			)
+				saves.push(r.postDataJSON());
+		});
+		const name = `Permission by ${by} ${Date.now()}`;
+		await visit(page, "/settings?tab=triggers");
+		await page.getByTestId("new-schedule").click();
+		const dialog = page.getByTestId("schedule-dialog");
+		await dialog.getByLabel("Name").fill(name);
+		const box = dialog.getByTestId("composer-input");
+		await box.fill("Summarise what changed this week");
+		const save = dialog.getByRole("button", { name: "Create schedule" });
+		// The agent is filled in from its own read, so only the settings are missing.
+		await expect(dialog.getByText("Pick an agent")).toHaveCount(0);
+		await expect(dialog.getByTestId("access-chip")).toBeVisible();
+		await expect(save).toBeDisabled();
+		if (by === "Enter") {
+			await box.press("Enter");
+			await expect(dialog.locator('[data-ring="busy"]')).toHaveCount(1);
+		}
+		expect(saves).toEqual([]);
+
+		release();
+		if (by === "a click") await save.click();
+		await expect(dialog).toBeHidden();
+		expect(saves.map((s) => s.accessLevel)).toEqual([null]);
+		expect((await names()).slice(0, 2)).toEqual([
+			"Permission: Loading",
+			NAMES["full-access"],
+		]);
+
+		const list = (await (await page.request.get("/api/schedules")).json()) as {
+			schedules: { id: string; name: string }[];
+		};
+		const id = list.schedules.find((s) => s.name === name)?.id;
+		const ran = await page.request.post(`/api/schedules/${id}/run`);
+		expect(ran.ok(), await ran.text()).toBe(true);
+		const tick = (await ran.json()) as { run: { id: string } };
+		const threadId = tick.run.id;
+		await waitForRun(
+			page,
+			threadId,
+			(r) => r.status === "completed",
+			"the schedule's run to finish",
+		);
+		const run = await page.request.get(`/api${threadPath(threadId)}`);
+		expect(((await run.json()) as { accessLevel: string }).accessLevel).toBe(
+			"full-access",
+		);
+		await page.request.delete(`/api/schedules/${id}`);
+	});
