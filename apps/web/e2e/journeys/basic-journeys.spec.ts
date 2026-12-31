@@ -451,15 +451,18 @@ for (const agentId of HARNESS_IDS) {
 
 				const always = agent.always;
 				if (always) {
-					await test.step("Always allow sends the agent's standing approval option and records its reply", async () => {
+					await test.step("Always allow is kept by PrismaLens, so the agent gets its one-time option", async () => {
 						await send(page, BASIC_JOURNEY.prompts.always);
-						await answer(page, id, "always", always, testInfo);
+						await answer(page, id, "always", agent.once, testInfo);
 						await page.reload();
 						await expect
 							.poll(() =>
-								storedReplyCount(page, id, BASIC_JOURNEY.reply(always)),
+								storedReplyCount(page, id, BASIC_JOURNEY.reply(agent.once)),
 							)
-							.toBe(1);
+							.toBe(2);
+						expect(
+							await storedReplyCount(page, id, BASIC_JOURNEY.reply(always)),
+						).toBe(0);
 					});
 				}
 
@@ -469,11 +472,19 @@ for (const agentId of HARNESS_IDS) {
 						`permissions-agent-${agentId}-select`,
 					);
 					await expect(setting).toHaveText("Ask always");
-					await expect(
-						page
-							.getByTestId("permissions-settings")
-							.getByText(COMMAND, { exact: true }),
-					).toHaveCount(0);
+					const named = page
+						.getByTestId("permissions-settings")
+						.getByText(COMMAND, { exact: true });
+					if (always) {
+						const kept = page.getByTestId("permissions-always-row");
+						await expect(kept).toHaveCount(1);
+						await expect(kept.getByText(COMMAND, { exact: true })).toHaveCount(
+							1,
+						);
+						await kept.getByTestId("permissions-always-remove").click();
+						await expect(kept).toHaveCount(0);
+					}
+					await expect(named).toHaveCount(0);
 					// Settings takes the whole window; the list is back on Home.
 					await page.getByRole("button", { name: "Back" }).click();
 					await rowOf(page, id).click();
@@ -481,7 +492,7 @@ for (const agentId of HARNESS_IDS) {
 					await expect(page.getByTestId("thread-page")).toBeVisible();
 				});
 				if (always) {
-					await test.step("A fresh request from the agent can still be denied", async () => {
+					await test.step("Once Always allow is taken back, the same command asks again and can be denied", async () => {
 						await send(page, BASIC_JOURNEY.prompts.again);
 						await answer(page, id, "deny", agent.reject, testInfo);
 					});
