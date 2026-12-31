@@ -6,7 +6,7 @@ A thread has one browser, which the person and its agent share. The agent works 
 
 - **Tabs and tools**: `apps/runtime/src/host/browser/`.
 - **The desktop's side**: `browser-guest.ts` and `cdp-relay.ts` in `apps/desktop/src/`.
-- **The panel**: `HostBrowserPane.tsx` and `BrowserGuestLayer.tsx` in the frontend.
+- **The panel**: `HostBrowserPane.tsx` and `BrowserGuestLayer.tsx` in `apps/web`.
 
 ## How it works
 

@@ -16,7 +16,7 @@ Things go wrong around a turn: a provider is overloaded, a sign-in has lapsed, t
 
 **Help: a known event will clear it.** A restart finishing, the app updating, a usage limit resetting, credit being added, the network coming back. PrismaLens waits for the event, then acts on the person's behalf.
 
-**Help is never a surprise.** While it waits, the thread says what it is waiting for and what it will do then. What it does appears in the conversation as a message. The person can cancel it before it happens. It acts once for a cause: help that fails twice on the same turn becomes Tell.
+**Help is never a surprise.** While it waits, the thread says what it is waiting for and what it will do then. What it does appears in the conversation as a message. Where it waits, the person can cancel it before it happens. It acts once for a cause: when the fault comes back on a turn that help already took up, it becomes Tell.
 
 **Safe to repeat is a separate question.** Once an agent has started acting on a message, sending that message again can run a command twice. A retry or a resume after that point doesn't resend it: it tells the agent what happened and to check what was already done before repeating anything.
 
