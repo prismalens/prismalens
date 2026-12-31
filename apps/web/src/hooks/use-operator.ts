@@ -28,6 +28,8 @@ export function useOperator() {
 		...query,
 		via: query.data?.via ?? null,
 		managesPairing: query.data?.scopes.includes("admin:access") ?? false,
+		/** Paired to work, not only to view: it may start, change and resume runs. */
+		canOperate: query.data?.scopes.includes("threads:operate") ?? false,
 		reason: query.data?.reason ?? null,
 	};
 }
