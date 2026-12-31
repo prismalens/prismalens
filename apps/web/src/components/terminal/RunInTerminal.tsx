@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { runnableCommand } from "@prismalens/wire";
-import { TerminalSign } from "lucide-react";
 import { createContext, useContext } from "react";
 import { TerminalSign } from "@/components/kit/signs";
 import { Hint } from "@/components/shared/Hint";
