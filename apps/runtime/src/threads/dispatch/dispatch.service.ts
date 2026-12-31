@@ -66,11 +66,14 @@ import {
 	type SteerLine,
 } from "../../agents/engine/index.js";
 import { missingInstance } from "../../agents/harness/agent-instance.service.js";
-import type { AgentSetupService } from "../../agents/harness/agent-setup.service.js";
+import type {
+	AgentSetupService,
+	SetRun,
+} from "../../agents/harness/agent-setup.service.js";
 import type { HarnessService } from "../../agents/harness/harness.service.js";
 import type { RepoSourceService } from "../../agents/harness/repo-source.service.js";
 import type { ThreadNamerService } from "../../agents/harness/thread-namer.service.js";
-import { endAgentWakes } from "../../automation/wakes/agent-wakes.js";
+import { pauseForStop } from "../../automation/wakes/stop-pause.js";
 import type { AdmissionService } from "../../bootstrap/lifecycle/admission.service.js";
 import type { RuntimeLifecycleService } from "../../bootstrap/lifecycle/runtime-lifecycle.service.js";
 import { getConfig } from "../../host/config/index.js";
@@ -111,6 +114,7 @@ import { forkSource } from "../runs/fork-source.js";
 import { runScope, runScopeKey, sharesAdmission } from "../runs/run-scope.js";
 import type { StreamRelayService } from "../runs/stream-relay.service.js";
 import type { ThreadRunsService } from "../runs/thread-runs.service.js";
+import { endWarmSummaries } from "../runs/worktree-scopes.js";
 import { endedNote } from "../settled.js";
 import {
 	busyReason,
@@ -199,6 +203,7 @@ import {
 	movedCheckout,
 	recordedCheckouts,
 	takeLeases,
+	withPicks,
 	worktreePorts,
 	worktreeRefusal,
 } from "./thread-worktrees.js";
@@ -928,19 +933,31 @@ export class DispatchService {
 			settleFollowUp: (id, end, opts) =>
 				this.threadRunsService.settleFollowUp(id, end, opts),
 			followUpStatus: async (id, state) => {
-				await this.prisma.thread.update({
-					where: { id },
-					data: {
-						status: state.status,
-						...(state.completedAt !== undefined
-							? { completedAt: state.completedAt }
-							: {}),
-						...(state.error !== undefined ? { error: state.error } : {}),
-						...(state.workspace !== undefined
-							? { workspace: state.workspace }
-							: {}),
-						...(state.startedAt ? { startedAt: state.startedAt } : {}),
-					},
+				const { workspace } = state;
+				const data = {
+					status: state.status,
+					...(state.completedAt !== undefined
+						? { completedAt: state.completedAt }
+						: {}),
+					...(state.error !== undefined ? { error: state.error } : {}),
+					...(state.startedAt ? { startedAt: state.startedAt } : {}),
+				};
+				if (workspace === undefined) {
+					await this.prisma.thread.update({ where: { id }, data });
+					return;
+				}
+				await this.prisma.$transaction(async (tx) => {
+					const stored = await tx.thread.findUnique({
+						where: { id },
+						select: { workspace: true },
+					});
+					await tx.thread.update({
+						where: { id },
+						data: {
+							...data,
+							workspace: withPicks(workspace, stored?.workspace),
+						},
+					});
 				});
 			},
 			recordSession: async (id, acpSessionId) => {
@@ -981,8 +998,9 @@ export class DispatchService {
 			},
 			...(this.agentSetup
 				? {
-						sharedSet: (harness: HarnessId, cwd: string) =>
-							this.agentSetup?.forRun(harness, cwd) ?? Promise.resolve(null),
+						sharedSet: (harness: HarnessId, cwd: string, run: SetRun) =>
+							this.agentSetup?.forRun(harness, cwd, run) ??
+							Promise.resolve(null),
 					}
 				: {}),
 			requestedSecrets: async (runId) => {
@@ -1507,6 +1525,7 @@ export class DispatchService {
 		// never saw the terminal's signal, so kill it before the API exits.
 		reapLiveHarnesses();
 		while (this.settling.size > 0) await Promise.all(this.settling);
+		await endWarmSummaries();
 	}
 
 	/** Wake the relay and dispatcher only after the caller's transaction commits. */
@@ -2248,7 +2267,7 @@ export class DispatchService {
 					await this.queue?.endEmptyHold(tx, id);
 				if (session.wakeId) {
 					const taken = await tx.threadWake.updateMany({
-						where: { id: session.wakeId, state: "pending" },
+						where: { id: session.wakeId, state: "pending", stoppedAt: null },
 						data: { state: "done", doneAt: session.wakeDoneAt ?? clock.date() },
 					});
 					// Another pass took this wake already: roll the admission back.
@@ -2712,14 +2731,17 @@ export class DispatchService {
 				return held.state === "waiting" || held.state === "handed_over"
 					? held
 					: null;
-			// A wake's message has the wake's id; a Stop may have ended the wake since it came due.
+			// A wake's message has the wake's id; a Stop may have held or ended the wake since it came due.
 			if (
 				with_.id &&
 				(await tx.threadWake.count({
-					where: { id: with_.id, state: "cancelled" },
+					where: {
+						id: with_.id,
+						OR: [{ state: "cancelled" }, { stoppedAt: { not: null } }],
+					},
 				}))
 			)
-				throw new FollowUpRefused("The wake was cancelled.");
+				throw new FollowUpRefused("The wake was cancelled or held.");
 			const on = (await readPreview(tx, QUEUE_PREVIEW)) === "on";
 			if (
 				!(await queue.takes(tx, id, on, origin.kind)) &&
@@ -2871,23 +2893,23 @@ export class DispatchService {
 	}
 
 	/**
-	 * A Stop: what waits in the thread's line stays until Continue. `endJobs`: the agent's own wakes and
-	 * PR watches end too, with what they left waiting. With the preview off an empty line isn't held.
+	 * A Stop holds the thread's line until Resume; an empty one only with the preview on. `holdJobs`: its
+	 * schedules, wakes and PR subscriptions wait too, and what they left in the line is dropped.
 	 * False when the message `root` is over: nothing was changed.
 	 */
 	async holdLine(
 		id: string,
 		by: MessageOrigin,
-		{ endJobs = false, root }: { endJobs?: boolean; root?: string } = {},
+		{ holdJobs = false, root }: { holdJobs?: boolean; root?: string } = {},
 	): Promise<boolean> {
 		const { queue } = this;
 		const on = await this.usesLine();
 		// One transaction with the check: the line can't hand over its next message in between.
 		return this.prisma.$transaction(async (tx) => {
 			if (root !== undefined && !(await runsNow(tx, id, root))) return false;
-			if (endJobs) {
+			if (holdJobs) {
 				// Before the sweep, so no wake adds a message behind it.
-				await endAgentWakes(tx, [id]);
+				await pauseForStop(tx, id);
 				await queue?.takeBackJobs(tx, [id]);
 			}
 			if (queue && (on || (await queue.waits(id, tx))))

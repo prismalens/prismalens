@@ -30,6 +30,7 @@ import {
 	type GatewayLinks,
 	GatewayService,
 } from "../../transport/gateway/gateway.service.js";
+import { ToolServersService } from "../../transport/tool-servers/tool-servers.service.js";
 import type { Agents } from "./agents.js";
 import type { Host } from "./host.js";
 
@@ -43,6 +44,7 @@ export function buildRuns(
 		credentials,
 		telemetry,
 		http,
+		instanceIdentity,
 		previews,
 		runtimeLifecycle,
 	}: Host,
@@ -101,6 +103,13 @@ export function buildRuns(
 		},
 		previews,
 	);
+	const toolServers = new ToolServersService(
+		agentSetup,
+		gateway,
+		instanceIdentity,
+		prisma,
+		credentials,
+	);
 	const runWorkspaces = new RunWorkspacesService(prisma);
 	const threadQueue = new ThreadQueue(prisma);
 	const dispatch: DispatchService = new DispatchService(
@@ -130,7 +139,7 @@ export function buildRuns(
 		threadRuns,
 		inbox,
 	);
-	const cron: CronService = new CronService(prisma, wakes);
+	const cron: CronService = new CronService(prisma, wakes, sessions);
 	const schedules = new SchedulesService(
 		prisma,
 		dispatch,
@@ -165,6 +174,7 @@ export function buildRuns(
 		hostRepositories,
 		sources,
 		gateway,
+		toolServers,
 		runWorkspaces,
 		threadQueue,
 		dispatch,

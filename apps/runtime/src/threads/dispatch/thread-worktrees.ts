@@ -96,6 +96,52 @@ export async function recordBranches(
 		reads.set(dir, read);
 		return read;
 	};
+	await rewriteRepos(db, id, async (repo) => {
+		const lastBranch = seen
+			? seen.find((s) => sameCheckout(s.dir, repo.dir))?.branch
+			: await branchNow(repo.dir);
+		return lastBranch === undefined ? repo : { ...repo, lastBranch };
+	});
+}
+
+/** Keeps the branch a person measures one repository's changes from; null goes back to automatic. */
+export function recordChangesBase(
+	db: Pick<PrismaService, "thread">,
+	id: string,
+	name: string,
+	branch: string | null,
+): Promise<void> {
+	return rewriteRepos(db, id, async (repo) => {
+		if (repo.name !== name) return repo;
+		const { changesBase: _, ...rest } = repo;
+		return branch ? { ...rest, changesBase: branch } : rest;
+	});
+}
+
+/** `next` with the picks `stored` holds: a turn writes back a workspace it read before a pick. */
+export function withPicks(
+	next: string | null,
+	stored: string | null | undefined,
+): string | null {
+	const ws = parseWorkspace(next);
+	if (!ws) return next;
+	const picks = new Map(
+		parseWorkspace(stored)?.repos.map((r) => [r.name, r.changesBase]),
+	);
+	const repos = ws.repos.map(({ changesBase: _, ...repo }) => {
+		const changesBase = picks.get(repo.name);
+		return changesBase ? { ...repo, changesBase } : repo;
+	});
+	return JSON.stringify({ ...ws, repos });
+}
+
+type WorkspaceRepo = RunWorkspace["repos"][number];
+
+async function rewriteRepos(
+	db: Pick<PrismaService, "thread">,
+	id: string,
+	change: (repo: WorkspaceRepo) => Promise<WorkspaceRepo>,
+): Promise<void> {
 	for (let tried = 0; tried < RECORD_TRIES; tried++) {
 		const row = await db.thread.findUnique({
 			where: { id },
@@ -104,14 +150,7 @@ export async function recordBranches(
 		const ws = parseWorkspace(row?.workspace);
 		if (!row || !ws || ws.layout === "folder" || ws.layout === "unmapped")
 			return;
-		const repos = await Promise.all(
-			ws.repos.map(async (repo) => {
-				const lastBranch = seen
-					? seen.find((s) => sameCheckout(s.dir, repo.dir))?.branch
-					: await branchNow(repo.dir);
-				return lastBranch === undefined ? repo : { ...repo, lastBranch };
-			}),
-		);
+		const repos = await Promise.all(ws.repos.map(change));
 		const workspace = JSON.stringify({ ...ws, repos });
 		if (workspace === JSON.stringify(ws)) return;
 		// Only over the row just read, and never as activity: that would unsettle the thread.

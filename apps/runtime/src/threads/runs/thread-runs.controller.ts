@@ -74,6 +74,9 @@ import type { AttachmentsService } from "./attachments.service.js";
 import { EvidenceRequestRefused, readEvidenceBlob } from "./evidence-blob.js";
 import { STOPPED_QUEUED, STOPPED_UNHELD } from "./stopped-by.js";
 
+/** Branches one read of the base picker lists; typing narrows the rest. */
+const CHANGES_BASES_SHOWN = 100;
+
 /** The row keeps the address a rebuild clones; an answer never carries a legacy credential (#938). */
 export function shownWorkspace(ws: RunWorkspace | null): RunWorkspace | null {
 	return ws
@@ -93,6 +96,7 @@ export function shownWorkspace(ws: RunWorkspace | null): RunWorkspace | null {
 import * as clock from "../../host/clock.js";
 import { type HttpContext, implement } from "../../shared/utils/implement.js";
 import { writes } from "../../transport/http/throttle.js";
+import { canMeasureFrom, changesBases } from "./changes-base.js";
 import {
 	agentSessionsOf,
 	inheritedLevel,
@@ -111,7 +115,12 @@ import {
 import type { ThreadSearchService } from "./thread-window/thread-search.service.js";
 import type { ThreadWindowService } from "./thread-window/thread-window.service.js";
 import type { ToolAsksService } from "./tool-asks.service.js";
-import { readWorktreeChanges } from "./worktree-changes.js";
+import {
+	baseEnv,
+	changesRoots,
+	readWorktreeChanges,
+	recordedRoot,
+} from "./worktree-changes.js";
 import {
 	readChangesFile,
 	readChangesPatch,
@@ -1204,6 +1213,42 @@ export class ThreadRunsController {
 					}),
 			),
 
+			// GET /threads/:id/changes/bases - What the changes can be measured from
+			getChangesBases: implement(threadRunsContract.getChangesBases).handler(
+				async ({ input }) =>
+					this.runView(input.id, async (ws) => {
+						const { root, repo } = await this.changesRepo(ws, input.repo);
+						return changesBases(
+							root,
+							repo,
+							baseEnv(),
+							input.query ?? "",
+							CHANGES_BASES_SHOWN,
+						);
+					}),
+			),
+
+			// PUT /threads/:id/changes/base - Measure the changes from another branch
+			setChangesBase: implement(threadRunsContract.setChangesBase).handler(
+				async ({ input, context }) => {
+					requireOperate(context.request);
+					const { branch } = input;
+					await this.runView(input.id, async (ws) => {
+						const { root, repo } = await this.changesRepo(ws, input.repo);
+						if (branch && !(await canMeasureFrom(root, branch, baseEnv())))
+							throw new ORPCError("BAD_REQUEST", {
+								message: `There is no branch ${branch} here that this thread shares a commit with.`,
+							});
+						await this.threadRunsService.setChangesBase(
+							input.id,
+							repo.name,
+							branch,
+						);
+					});
+					return { branch };
+				},
+			),
+
 			// GET /threads/:id/changes/patch - One file's patch of a scoped diff (#1101)
 			getChangesPatch: implement(threadRunsContract.getChangesPatch).handler(
 				async ({ input }) =>
@@ -1270,6 +1315,19 @@ export class ThreadRunsController {
 				throw new ORPCError("BAD_REQUEST", { message: error.message });
 			throw error;
 		}
+	}
+
+	/** The checkout of the repository a page calls `name`, found the way the changes are read. */
+	private async changesRepo(ws: RunWorkspace | null, name: string) {
+		const i = shownWorkspace(ws)?.repos.findIndex((r) => r.name === name) ?? -1;
+		const repo = ws?.layout === "folder" ? undefined : ws?.repos[i];
+		const root =
+			ws && repo ? await recordedRoot(repo.dir, changesRoots(ws)) : null;
+		if (!repo || !root)
+			throw new ORPCError("NOT_FOUND", {
+				message: "This thread's folder isn't here to compare.",
+			});
+		return { root, repo };
 	}
 
 	private parseWorkspace(raw: Thread["workspace"]) {

@@ -1707,7 +1707,7 @@ async function p11() {
 	);
 }
 
-/** P12: a Stop ends the subscription `run_stopped` and withdraws or counts the sealed wake. */
+/** P12: a Stop holds the subscription until Resume, and an unread sealed delivery waits again. */
 async function p12() {
 	const t = await newThread(BASE + 9, "pr-subscribe-slow");
 	const before = await lastDeliveryId(t.id);
@@ -1734,9 +1734,9 @@ async function p12() {
 	await api(`${threadPath(t.id)}/cancel`, { method: "POST" });
 	await idle(t.id);
 	await poll(t.id);
-	const s = await waitUntil("run_stopped", async () => {
+	const s = await waitUntil("held by the Stop", async () => {
 		const s = (await subsOf(t.id)).find((v) => v.id === t.agentSub);
-		return s?.state === "ended" ? s : null;
+		return s?.paused?.reason === "stopped" ? s : null;
 	});
 	note("P12 GET pr-subscriptions after Stop", s);
 	const rows = await deliveries(t.id, before);
@@ -1745,14 +1745,13 @@ async function p12() {
 		rows.map((d) => ({ id: d.id, state: d.state, reason: d.discardReason })),
 	);
 	const r = await record(t.id);
-	assert("P12 ended run_stopped", s.endReason === "run_stopped", s);
+	assert("P12 held, not ended", s.state === "active", s);
 	assert(
-		"P12 Y withdrawn from its sealed wake, or counted already sent",
-		(rows.find((d) => d.id === y.id)?.state === "discarded" &&
+		"P12 Y waits again, out of its sealed wake",
+		rows.find((d) => d.id === y.id)?.state === "queued" &&
 			!receipts(r)
 				.flat()
-				.includes(y.wakeId as string)) ||
-			s.counts.alreadySent > 0,
+				.includes(y.wakeId as string),
 		{ rows, counts: s.counts },
 	);
 	// X's turn was already in flight: a receipt there is the agent's real answer (D6), not a leak.
@@ -1762,7 +1761,7 @@ async function p12() {
 		rows,
 	);
 	note("P12 X (in flight at the Stop)", rows.find((d) => d.id === x.id)?.state);
-	await shot("panel-ended-run-stopped", t, "panel");
+	await shot("panel-held-by-stop", t, "panel");
 }
 
 /** P13: "Show pull request status" off reads nothing; on again delivers what came meanwhile. */

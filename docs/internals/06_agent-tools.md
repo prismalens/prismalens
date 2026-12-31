@@ -6,6 +6,12 @@ PrismaLens offers its own tools to every agent through one MCP server named `pri
 
 The same tools also work the other way round. With the Connected apps preview on (it is off by default), an app on this computer that is not one of PrismaLens's runs can use threads: it signs in, the user allows it, and it is served the thread tools only. What the user allowed limits it: whether it may only look or also start, message and stop threads, which projects, and the highest access level. What it starts or says carries its name, and its words approve nothing.
 
+## Shared tool servers
+
+A user shares their own MCP servers with their agents on the Tools page in Settings, and picks which agents get each one. An agent gets a shared server with the values saved for it.
+
+PrismaLens can also sign in to an HTTP server itself, or keep its key. That is in the code but switched off (`TOOL_SIGN_IN` in `apps/runtime/src/transport/tool-servers/switch.ts`): its routes answer 404 and agents get servers as above. With it on, an agent gets an address of PrismaLens and its run's own token, and PrismaLens adds the key or sign-in on the way out. [Trust](08_trust.md) has the limits.
+
 ## Where it lives
 
 - **The list**: `packages/wire/src/schemas/tools.ts` declares each tool's name, title, description and access level; `tool-labels-values.ts` holds how the UI shows it.

@@ -84,8 +84,26 @@ const later = async (threadId: string, at = "2099-01-01T00:00:00Z") =>
 			data: { threadId, kind: "agent", at: new Date(at), reason: "later" },
 		})
 	).id;
-const wakeState = async (id: string) =>
-	(await (await pl.prisma()).threadWake.findUniqueOrThrow({ where: { id } })).state;
+/** `held`: a Stop keeps it from starting a turn. */
+const wakeState = async (id: string) => {
+	const { state, stoppedAt } = await (await pl.prisma()).threadWake.findUniqueOrThrow({ where: { id } });
+	return stoppedAt ? "held" : state;
+};
+/** A schedule on the thread, not due for years. */
+const scheduled = async (threadId: string) =>
+	(
+		await (await pl.prisma()).cronJob.create({
+			data: {
+				threadId,
+				name: "rates",
+				prompt: "read the rates",
+				schedule: "0 0 1 1 *",
+				nextAt: new Date("2099-01-01T00:00:00Z"),
+			},
+		})
+	).id;
+const jobHeld = async (id: string) =>
+	(await (await pl.prisma()).cronJob.findUniqueOrThrow({ where: { id } })).stoppedAt !== null;
 const finished = (disposition: string) => ({
 	status: 409,
 	message: "That message has already finished.",
@@ -97,9 +115,11 @@ describe.each([true, false])("A late Stop, with the message queue on: %s", (on) 
 		await pl.api("/previews/message-queue", { method: "PUT", body: { on } });
 	});
 
-	it("leaves the next message running, whose own Stop works", async () => {
+	it("leaves the next message running and the schedules on; that message's own Stop holds them", async () => {
 		const [first, next] = [word(), word()];
 		const id = await start("queue-held", first);
+		const wake = await later(id);
+		const job = await scheduled(id);
 		await queue(id, `Then ${next}`);
 		const before = await shown(id);
 		release(first);
@@ -108,11 +128,13 @@ describe.each([true, false])("A late Stop, with the message queue on: %s", (on) 
 		expect(await press(id, before)).toEqual(finished("superseded"));
 
 		expect(await row(id)).toMatchObject({ status: "running", stopRequestedAt: null, pausedAt: null });
+		expect([await wakeState(wake), await jobHeld(job)]).toEqual(["pending", false]);
 		const own = await shown(id);
 		expect(own).toEqual(expect.any(String));
 		expect(own).not.toBe(before);
 		expect((await press(id, own)).status).toBe(200);
 		await ends(id, "cancelled");
+		expect([await wakeState(wake), await jobHeld(job)]).toEqual(["held", true]);
 	});
 
 	it("without a message named, stops whatever runs", async () => {
@@ -153,11 +175,12 @@ describe("The message a Stop names", () => {
 		expect(await shown(id)).toBeNull();
 	});
 
-	it("is over when the thread ends as the Stop arrives: its wake and its line stay as they were", async () => {
+	it("is over when the thread ends as the Stop arrives: its wake, its schedule and its line stay as they were", async () => {
 		const key = word();
 		const id = await start("queue-held", key);
 		const before = await shown(id);
 		const wake = await later(id);
+		const job = await scheduled(id);
 		const { dispatch } = pl.running();
 		const holdLine = dispatch.holdLine.bind(dispatch);
 		vi.spyOn(dispatch, "holdLine").mockImplementationOnce(async (...args) => {
@@ -169,7 +192,7 @@ describe("The message a Stop names", () => {
 		expect(await press(id, before)).toEqual(finished("settled"));
 
 		expect(await row(id)).toMatchObject({ status: "completed", stopRequestedAt: null, pausedAt: null });
-		expect(await wakeState(wake)).toBe("pending");
+		expect([await wakeState(wake), await jobHeld(job)]).toEqual(["pending", false]);
 	});
 
 	it("is over when the next message starts before the Stop is written: that one runs, with no Stop on it", async () => {
@@ -197,7 +220,7 @@ describe("The message a Stop names", () => {
 		await ends(id, "cancelled");
 	});
 
-	it("stops with its agent's wakes: they are over by the time the line is held", async () => {
+	it("stops with its agent's wakes: they are held by the time the line is", async () => {
 		const key = word();
 		const id = await start("queue-held", key);
 		const wake = await later(id);
@@ -212,7 +235,7 @@ describe("The message a Stop names", () => {
 
 		expect((await press(id, await shown(id))).status).toBe(200);
 
-		expect(whenHeld).toBe("cancelled");
+		expect(whenHeld).toBe("held");
 		await ends(id, "cancelled");
 	});
 
@@ -273,7 +296,7 @@ describe("A wake that came due as the Stop was pressed", () => {
 
 		expect(sending).toHaveBeenCalledWith(id, expect.anything(), "queue", [], wake);
 		expect(stopped).toBe(200);
-		expect(await wakeState(wake)).toBe("cancelled");
+		expect(await wakeState(wake)).toBe("held");
 		expect((await row(id)).pausedAt).toEqual(expect.any(Date));
 		expect(await (await pl.prisma()).queueItem.findMany({ where: { threadId: id, state: "waiting" } })).toEqual([]);
 		await ends(id, "cancelled");

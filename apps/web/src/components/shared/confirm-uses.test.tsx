@@ -21,7 +21,7 @@ import { DevicesTab } from "@/components/settings/DevicesTab";
 import { GitHostsSettings } from "@/components/settings/GitHostsSettings";
 import { PermissionsSettings } from "@/components/settings/PermissionsSettings";
 import { PreviewsSettings } from "@/components/settings/PreviewsSettings";
-import { SharedSetSettings } from "@/components/settings/SharedSetSettings";
+import { ToolsSettings } from "@/components/settings/ToolsSettings";
 import { SettleDialog } from "@/components/shell/SettleDialog";
 import { ScheduleRows } from "@/components/thread/box/BoxSchedules";
 import { useKeptRows } from "@/components/thread/box/turn-rows";
@@ -443,11 +443,12 @@ const USES: Use[] = [
 		opener: () => tid("device-revoke"),
 	},
 	{
-		name: "settings/SharedSetSettings",
-		file: "components/settings/SharedSetSettings.tsx",
-		mount: () => <SharedSetSettings />,
+		name: "settings/ToolDetail",
+		file: "components/settings/ToolDetail.tsx",
+		mount: () => <ToolsSettings server="docs" />,
 		api: {
 			...settingsApi,
+			"operator.whoami": { via: "token", scopes: ["admin:access"] },
 			"settings.agentSetup.sharedSources": [],
 			"settings.agentSetup.sharedSet": j(
 				'{"unreadable":false,"decided":"shared","instructions":"","instructionsFor":[],"revision":"r1","servers":[{"name":"docs","transport":"stdio","command":"node","argCount":0,"host":null,"valueNames":[],"missingValues":[],"recipients":[],"changedInSource":false,"fromAgent":null,"fromSource":null}]}',
@@ -527,7 +528,7 @@ const USES: Use[] = [
 		),
 		api: {
 			"threads.settlePreview": j(
-				'{"wakes":1,"watches":0,"crons":0,"running":0,"worktrees":[]}',
+				'{"wakes":1,"watches":0,"running":0,"worktrees":[]}',
 			),
 		},
 		route: "threads.settle",

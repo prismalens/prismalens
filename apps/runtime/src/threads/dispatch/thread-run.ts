@@ -72,6 +72,7 @@ import {
 	type ThreadSink,
 	withSender,
 } from "../../agents/engine/index.js";
+import type { SetRun } from "../../agents/harness/agent-setup.service.js";
 import {
 	AgentProgramChangingError,
 	useAgentProgram,
@@ -153,6 +154,7 @@ import { forgetRoots, noteRoot } from "./root-progress.js";
 import { isShutdown } from "./run-abort.js";
 import type { RunPorts, RunRepo } from "./run-ports.js";
 import { TurnSecretFiles } from "./secret-files.js";
+import { turnSender } from "./turn-sender.js";
 import {
 	goneReason,
 	missingWorktrees,
@@ -461,7 +463,16 @@ async function runJobInternal(
 				return null;
 			});
 		const usage = usageWriter(ports, runId);
-		const shared = await sharedOf(ports, selection.harness, workspace.cwd);
+		const sender = turnSender(
+			{ origin: openingOrigin(data) },
+			io.steer,
+			io.queue,
+		);
+		const shared = await sharedOf(ports, selection.harness, workspace.cwd, {
+			id: runId,
+			gateway: gateway ?? null,
+			attended: sender.person,
+		});
 		const warmed = warmWhileRunning(toRunWorkspace(workspace), runId);
 		const outcome = await conductRun(
 			{
@@ -514,8 +525,8 @@ async function runJobInternal(
 				},
 				onUsage: usage.onUsage,
 				signal: io.signal,
-				...(io.steer ? { steer: io.steer } : {}),
-				...(io.queue ? { queue: io.queue } : {}),
+				...(sender.steer ? { steer: sender.steer } : {}),
+				...(sender.queue ? { queue: sender.queue } : {}),
 				...(data.fromQueue ? { opensFromQueue: true } : {}),
 				...(io.permission ? { permission: io.permission } : {}),
 				...io.asks,
@@ -1155,7 +1166,14 @@ async function runFollowUp(
 		// The new session's first usage lands after the old one is cleared (ruling 13).
 		let handedOff: Promise<void> = Promise.resolve();
 		const usage = usageWriter(ports, id, () => handedOff);
-		const shared = await sharedOf(ports, harness, workspace.cwd, id);
+		const sender = turnSender(said, io.steer, io.queue);
+		const shared = await sharedOf(
+			ports,
+			harness,
+			workspace.cwd,
+			{ id, gateway: gateway ?? null, attended: sender.person },
+			id,
+		);
 		const warmed = warmWhileRunning(toRunWorkspace(workspace), id);
 		const outcome = await conductRun(
 			{
@@ -1202,8 +1220,8 @@ async function runFollowUp(
 				},
 				onUsage: usage.onUsage,
 				signal: io.signal,
-				...(io.steer ? { steer: io.steer } : {}),
-				...(io.queue ? { queue: io.queue } : {}),
+				...(sender.steer ? { steer: sender.steer } : {}),
+				...(sender.queue ? { queue: sender.queue } : {}),
 				...(data.fromQueue ? { opensFromQueue: true } : {}),
 				...(io.permission ? { permission: io.permission } : {}),
 				...io.asks,
@@ -1805,11 +1823,12 @@ export async function sharedOf(
 	ports: RunPorts,
 	harness: HarnessId,
 	cwd: string,
+	run: SetRun,
 	/** A follow-up's thread: its session keeps the revision it holds (§3.3). */
 	threadId?: string,
 ): Promise<RunThreadOptions["shared"] | null> {
 	const shared =
-		(await ports.sharedSet?.(harness, cwd).catch((e) => {
+		(await ports.sharedSet?.(harness, cwd, run).catch((e) => {
 			logger.warn("Could not read the PrismaLens set", e);
 			return null;
 		})) ?? null;
@@ -2458,6 +2477,7 @@ export async function resolveWorkspace(
 			head: snap.head,
 			branch: snap.branch,
 			...(snap.from ? { from: snap.from } : {}),
+			...(snap.base ? { base: snap.base } : {}),
 			credential,
 		});
 		logger.info(`Checked out ${whereFrom(repo)} with ${credential.label}`);
@@ -2659,6 +2679,7 @@ async function openRoots(
 			head: snap.head,
 			branch: snap.branch,
 			...(snap.from ? { from: snap.from } : {}),
+			...(snap.base ? { base: snap.base } : {}),
 			credential,
 			memberId: root.memberId,
 		});

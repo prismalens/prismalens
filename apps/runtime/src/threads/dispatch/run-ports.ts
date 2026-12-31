@@ -29,6 +29,7 @@ import type {
 	QueuePort,
 	RunThreadOptions,
 } from "../../agents/engine/index.js";
+import type { SetRun } from "../../agents/harness/agent-setup.service.js";
 import type { AgentRuntime } from "../../agents/harness/harness.service.js";
 import type {
 	RepoSource,
@@ -260,6 +261,7 @@ export interface RunPorts {
 	sharedSet?(
 		harness: HarnessId,
 		cwd: string,
+		run: SetRun,
 	): Promise<RunThreadOptions["shared"] | null>;
 	/**
 	 * The scope's newest run started after this one, with its `Run #N` and

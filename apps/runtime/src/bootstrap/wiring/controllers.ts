@@ -43,6 +43,10 @@ import {
 	ToolClientsController,
 	ToolClientsSignInController,
 } from "../../transport/tool-clients/tool-clients.controller.js";
+import {
+	ToolServersController,
+	ToolServersOpenController,
+} from "../../transport/tool-servers/tool-servers.controller.js";
 import { AppController } from "../app.controller.js";
 import type { Services } from "./services.js";
 
@@ -124,6 +128,7 @@ export function buildControllers(s: Services): readonly object[] {
 			s.rewind,
 			s.gitActions,
 			s.threadRoots,
+			s.issueLinks,
 		),
 		new ThreadContextSettingsController(s.prisma),
 		new PrSubscriptionsController(s.prSubscriptions),
@@ -136,6 +141,8 @@ export function buildControllers(s: Services): readonly object[] {
 			s.outsideAdmission,
 		),
 		new ToolClientsSignInController(s.connectedApps, s.operators),
+		new ToolServersController(s.toolServers),
+		new ToolServersOpenController(s.toolServers),
 		new BrowserController(s.browser, s.operators),
 		new PushController(s.push),
 		new AttentionController(s.attention),

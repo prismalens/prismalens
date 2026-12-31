@@ -159,7 +159,7 @@ import {
 import { permissionServer, SessionRules } from "./session-rules.js";
 import type { RunShared } from "./shared-set.js";
 import { checkStart, type StartRefusal } from "./start-check.js";
-import { sessionFolder, threadFolder } from "./thread-folder.js";
+import { ownRepos, sessionFolder, threadFolder } from "./thread-folder.js";
 
 const authenticateOf = (
 	row: Parameters<typeof authenticateMethod>[0],
@@ -1451,6 +1451,7 @@ async function* sessionRun(
 					folder: threadFolder(
 						opts.cwd,
 						(session.takesDirectories && opts.roots?.cwd) || opts.cwd,
+						ownRepos(opts.roots),
 					),
 				};
 	};

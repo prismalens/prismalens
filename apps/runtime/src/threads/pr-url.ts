@@ -133,7 +133,7 @@ export function destinationOf(
  * and repo are a configured repository's, compared exactly, so a look-alike host never matches.
  */
 export function trustedRemote<T extends KnownRemote>(
-	pr: PrUrl,
+	pr: Pick<PrUrl, "host" | "repo">,
 	remotes: readonly T[],
 ): T | null {
 	return (

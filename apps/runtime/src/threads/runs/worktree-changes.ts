@@ -39,6 +39,7 @@ import { rm, rmSync } from "../../host/config/held-files.js";
 import { homeTree } from "../../host/config/index.js";
 import { inBatches } from "../../host/in-batches.js";
 import { oneAtATime, type Turns } from "../../host/turns.js";
+import { changesBase } from "./changes-base.js";
 import {
 	type FilterGit,
 	filteredBy,
@@ -575,15 +576,26 @@ async function repoChanges(
 	const objects = await objectsOf(root);
 	if (!objects) return gone("not-a-workspace");
 	const config = await repoConfig(root);
+	// An unborn or unreadable HEAD has moved nowhere: the start commit stands.
+	const head = await spawnGit(["rev-parse", "--verify", "HEAD^{commit}"], {
+		cwd: root,
+		timeoutMs: GIT_PROBE_TIMEOUT_MS,
+		env: baseEnv(),
+	}).then(
+		(r) => r.stdout.trim(),
+		() => repo.head,
+	);
+	const { commit: base } = await changesBase(root, repo, head, baseEnv());
 	try {
 		return await withScratch(
 			root,
-			repo.head,
+			base,
 			objects,
 			config.mirrored,
 			(gitDir, fresh, memo) =>
 				readRepo(
 					repo,
+					base,
 					root,
 					roots,
 					gitDir,
@@ -606,6 +618,8 @@ class CommitGone extends Error {}
 /** One repo's changes through its kept scratch GIT_DIR; `fresh` reads the head into its index first. */
 async function readRepo(
 	repo: Repo,
+	/** Where the changes are measured from: `changesBase`. */
+	base: string,
 	root: string,
 	roots: readonly string[],
 	gitDir: string,
@@ -637,7 +651,7 @@ async function readRepo(
 	{
 		if (fresh) {
 			try {
-				await git(["read-tree", repo.head]);
+				await git(["read-tree", base]);
 			} catch {
 				throw new CommitGone();
 			}
@@ -780,7 +794,7 @@ async function readRepo(
 		const result: RepoRead = {
 			state: "ok",
 			repo: repo.name,
-			base: repo.head,
+			base,
 			branch: repo.branch,
 			files,
 			additions: sum("additions"),
@@ -857,6 +871,17 @@ async function fingerprintOf(
 	return parts.join("\n");
 }
 
+/** The folders a workspace's repositories may sit in: a borrowed checkout's own (#1024), else ours. */
+export function changesRoots(
+	workspace: RunWorkspace | null,
+	roots?: readonly string[],
+): readonly string[] {
+	const borrowed = workspace ? borrowedPaths(workspace) : [];
+	return borrowed.length
+		? borrowed.map((path) => dirname(path))
+		: (roots ?? worktreeRoots());
+}
+
 /** Each recorded repo of the run, in the order the workspace lists them. */
 export async function readWorktreeChanges(
 	workspace: RunWorkspace | null,
@@ -867,11 +892,7 @@ export async function readWorktreeChanges(
 	} = {},
 ): Promise<WorktreeChanges> {
 	const repos: WorktreeRepoChanges[] = [];
-	// A borrowed checkout (#1024) is read where the user keeps it, against the HEAD it had at start.
-	const borrowed = workspace ? borrowedPaths(workspace) : [];
-	const roots = borrowed.length
-		? borrowed.map((path) => dirname(path))
-		: (opts.roots ?? worktreeRoots());
+	const roots = changesRoots(workspace, opts.roots);
 	const deadlineMs = opts.deadlineMs ?? READ_TIMEOUT_MS;
 	for (const repo of workspace?.repos ?? [])
 		repos.push(

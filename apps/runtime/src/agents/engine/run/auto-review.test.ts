@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	opensPullRequest,
 	type ReviewedAction,
 	reviewedByRules,
 	type ThreadFolder,
@@ -30,6 +31,9 @@ function fakeFolder(o: {
 	sep: string;
 	links?: Record<string, string | null>;
 	scripts?: readonly string[] | null;
+	/** Repositories inside the root's own. */
+	nested?: readonly string[];
+	repos?: readonly string[];
 }): ThreadFolder {
 	const links = o.links ?? {};
 	return {
@@ -46,6 +50,8 @@ function fakeFolder(o: {
 		},
 		scripts: (dir) =>
 			dir === o.root ? (o.scripts === undefined ? SCRIPTS : o.scripts) : null,
+		repos: o.repos ?? [o.root],
+		repoOf: (dir) => o.nested?.find((n) => dir === n || dir.startsWith(n + o.sep)) ?? o.root,
 	};
 }
 
@@ -404,11 +410,86 @@ describe("threadFolder on the real disk", () => {
 		expect(reviewedByRules(run("pnpm test", root), threadFolder(root))).toBe(true);
 	});
 
+	it("finds the repository of a folder from its own .git, a folder or a submodule's file, and none above them all", () => {
+		const f = threadFolder(root);
+		mkdirSync(join(root, "vendor", "lib", "src"), { recursive: true });
+		expect(f.repoOf(root)).toBeNull();
+		mkdirSync(join(root, ".git"));
+		writeFileSync(join(root, "vendor", "lib", ".git"), "gitdir: ../../.git/modules/lib");
+		expect([root, join(root, "vendor"), join(root, "vendor", "lib", "src")].map(f.repoOf)).toEqual([
+			root,
+			root,
+			join(root, "vendor", "lib"),
+		]);
+	});
+
 	it("returns a missing path as it is and resolves a present one", () => {
 		const f = threadFolder(root);
 		expect(f.real(join(root, "missing.txt"))).toBe(join(root, "missing.txt"));
 		expect(f.real(join(root, "out"))).toBe(realpathSync.native(outside));
 		expect(f.roots).toEqual([root]);
 		expect(f.cwd).toBe(root);
+	});
+});
+
+describe("opensPullRequest", () => {
+	const words = (command: string[]): ReviewedAction => ({ kind: "execute", rawInput: { command, cwd: "/w/app" } });
+
+	it.each([
+		["a line", run('gh pr create --head feat --title "Fix the pool" --body "Why"')],
+		["a line that goes to a folder of the project first", run("cd api && gh pr create --head feat --fill")],
+		["a body file in the folder", run("gh pr create --head feat -t Fix -F notes/pr.md")],
+		["words", words(["gh", "pr", "create", "--head", "feat", "--fill"])],
+		["a shell given one line", words(["/bin/bash", "-lc", 'gh pr create --head feat --title "feat(db): pool" --draft'])],
+	])("passes %s", (_name, action) => {
+		expect(opensPullRequest(action, posix())).toBe(true);
+	});
+
+	it.each([
+		["a possible implicit push", run("gh pr create --fill")],
+		["a push before it", run("git push && gh pr create --head feat --fill")],
+		["a command after it", run("gh pr create --head feat --fill && rm -rf build")],
+		["another repository", run("gh pr create --head feat --fill --repo other/app")],
+		["a merge", run("gh pr merge 7")],
+		["a folder outside the project", run("cd .. && gh pr create --head feat --fill")],
+		["a start outside the project", run("gh pr create --head feat --fill", "/w")],
+		["a body file outside the project", run("gh pr create --head feat -t Fix -F ../notes.md")],
+		["a body file outside the folder it goes to", run("cd api && gh pr create --head feat -t Fix -F ../../notes.md")],
+		["a credential file as its body", run("gh pr create --head feat -t Fix -F .env")],
+		["an environment of its own", { ...run("gh pr create --head feat --fill"), rawInput: { command: "gh pr create --head feat --fill", env: { GH_REPO: "other/app" } } }],
+		["words a shell would read as its own", words(["gh", "pr", "create", "--head", "feat", "--title", "a; rm -rf build"])],
+		["a shell given more than one line", words(["bash", "-c", "gh pr create --head feat --fill", "x"])],
+		["an edit", { kind: "edit", rawInput: { path: "a.txt" } }],
+	])("leaves %s to the person", (_name, action) => {
+		expect(opensPullRequest(action, posix())).toBe(false);
+	});
+
+	describe("with another repository inside the thread's folder", () => {
+		const at = (o: Partial<Parameters<typeof fakeFolder>[0]> = {}) =>
+			fakeFolder({ platform: "linux", root: "/w/app", sep: "/", nested: ["/w/app/vendor/lib"], ...o });
+
+		it.each([
+			["going to it", run("cd vendor/lib && gh pr create --head feat --fill")],
+			["going to a folder in it", run("cd vendor/lib/src && gh pr create --head feat --fill")],
+			["starting in it", run("gh pr create --head feat --fill", "/w/app/vendor/lib")],
+		])("leaves %s to the person", (_name, action) => {
+			expect(opensPullRequest(action, at())).toBe(false);
+		});
+
+		it("leaves a link that leads to it to the person", () => {
+			const folder = at({ links: { "/w/app/lib": "/w/app/vendor/lib" } });
+			expect(opensPullRequest(run("cd lib && gh pr create --head feat --fill"), folder)).toBe(false);
+		});
+
+		it("passes a folder beside it, and the repository itself when it is one of the thread's own", () => {
+			expect(opensPullRequest(run("cd vendor && gh pr create --head feat --fill"), at())).toBe(true);
+			const several = at({ repos: ["/w/app", "/w/app/vendor/lib"] });
+			expect(opensPullRequest(run("cd vendor/lib && gh pr create --head feat --fill"), several)).toBe(true);
+		});
+	});
+
+	it("follows a body file's link out of the project", () => {
+		const action = run("gh pr create --head feat -t Fix -F notes.md");
+		expect(opensPullRequest(action, posix({ "/w/app/notes.md": "/etc/passwd" }))).toBe(false);
 	});
 });

@@ -29,6 +29,8 @@ export const LIVE_TOPICS = [
 	"browser",
 	/** A preview was turned on or off. */
 	"previews",
+	/** The person's tool servers changed, or how one is signed in to. */
+	"tools",
 	/** A connected app, a waiting sign-in or an app's record changed. */
 	"apps",
 	/** Something was always allowed, or taken back. */

@@ -26,6 +26,7 @@ import {
 	resolve,
 } from "node:path";
 import {
+	type ChangesAgainst,
 	type DiffScope,
 	isSafeRepoPath,
 	type KeepWhy,
@@ -51,7 +52,9 @@ import {
 	worktreeRoots,
 } from "../../agents/harness/run-worktree.js";
 import * as clock from "../../host/clock.js";
+import { changesBase } from "./changes-base.js";
 import {
+	baseEnv,
 	linkedPath,
 	nameStatus,
 	numstat,
@@ -147,6 +150,8 @@ interface Ends {
 	to: string;
 	turn: number | null;
 	live: boolean;
+	/** `all`: the branch `from` came from, null when none is known. */
+	against?: ChangesAgainst | null;
 }
 
 /** The scope's two commits; null when the run has no snapshot for it. */
@@ -155,21 +160,20 @@ async function endsOf(
 	scope: DiffScope,
 	turn: number | undefined,
 	now: string,
-	known: { turns?: TurnSnapshot[]; head?: string } = {},
+	known: { turns?: TurnSnapshot[]; head?: string; signal?: AbortSignal } = {},
 ): Promise<Ends | null> {
 	const head = known.head ?? (await store.git(["rev-parse", `${now}^`])).trim();
 	if (scope === "uncommitted")
 		return { from: head, to: now, turn: null, live: false };
 	if (scope === "all") {
-		// A HEAD still at the recorded commit is its own merge base: no git process.
-		const base =
-			head === store.repo.head
-				? head
-				: await store
-						.git(["merge-base", store.repo.head, head])
-						.then((o) => o.trim())
-						.catch(() => store.repo.head);
-		return { from: base || store.repo.head, to: now, turn: null, live: false };
+		const { commit, against } = await changesBase(
+			store.root,
+			store.repo,
+			head,
+			baseEnv(),
+			known.signal,
+		);
+		return { from: commit, to: now, turn: null, live: false, against };
 	}
 	const turns = known.turns ?? (await turnSnapshots(store));
 	if (scope === "turn") {
@@ -270,10 +274,32 @@ async function filesBetween(
  * The whole run's summary, worked out when a turn ends, so the diff a person opens next
  * reads it kept instead of diffing every changed file then (#1101 category 12).
  */
-async function warmSummary(store: SnapshotStore, end: string): Promise<void> {
-	const ends = await endsOf(store, "all", undefined, end);
+async function warmSummary(
+	opened: SnapshotStore,
+	end: string,
+	signal: AbortSignal,
+): Promise<void> {
+	const store: SnapshotStore = {
+		...opened,
+		git: (args, o) => opened.git(args, { ...o, signal }),
+	};
+	const ends = await endsOf(store, "all", undefined, end, { signal });
 	if (!ends) return;
 	await filesBetween(store, "all", ends.from, ends.to, true);
+}
+
+const newWarming = () => ({
+	stop: new AbortController(),
+	work: new Set<Promise<void>>(),
+});
+let warming = newWarming();
+
+/** Ends the summaries still worked out, and waits for their git: on Windows it blocks its worktree's removal. */
+export async function endWarmSummaries(): Promise<void> {
+	const { stop, work } = warming;
+	warming = newWarming();
+	stop.abort();
+	await Promise.all(work);
 }
 
 async function repoScoped(
@@ -348,7 +374,7 @@ async function repoScoped(
 		return {
 			state: "ok",
 			repo: repo.name,
-			base: repo.head,
+			base: scope === "all" || scope === "outside" ? from : repo.head,
 			branch: repo.branch,
 			files,
 			additions: sum("additions"),
@@ -362,6 +388,7 @@ async function repoScoped(
 				to,
 				turn: ends.turn,
 				live: ends.live,
+				...(ends.against === undefined ? {} : { against: ends.against }),
 				states: Object.fromEntries(states),
 				outside: [...outside],
 				skipped,
@@ -425,8 +452,13 @@ export async function snapshotTurn(
 				signal,
 			});
 		});
-		if (snap && phase === "end" && !signal.aborted)
-			void warmSummary(store, snap.commit).catch(() => {});
+		if (snap && phase === "end" && !signal.aborted) {
+			const { stop, work } = warming;
+			const warmed: Promise<void> = warmSummary(store, snap.commit, stop.signal)
+				.catch(() => {})
+				.finally(() => work.delete(warmed));
+			work.add(warmed);
+		}
 	};
 	// Side by side: a repo that fails or is slow costs no other repo its snapshot.
 	const failed = (await Promise.allSettled(ws.repos.map(one))).find(
