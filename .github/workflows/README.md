@@ -55,7 +55,7 @@ It probes each agent row at its channel's latest release and at its pin on Linux
 
 ## Review is advisory; unresolved threads block
 
-`claude-code-review.yml` and `claude.yml` are managed caller stubs: the logic lives in `gh-workflows:.github/workflows/claude-code-review.yml` and `claude.yml`, so do not add logic here. `.github/claude-review.yml` sets the lane's admission to label: only a PR labelled `claude_review` gets the Claude review. A CodeRabbit review starts with a maintainer's `@coderabbitai review` comment or the `coderabbit_review` label (`.coderabbit.yaml`). Any unresolved thread, from a reviewer or a human, blocks the merge.
+`claude-code-review.yml` and `claude.yml` are managed caller stubs: the logic lives in `gh-workflows:.github/workflows/claude-code-review.yml` and `claude.yml`, so do not add logic here. `.github/claude-review.yml` sets the lane's admission to label: only a PR labelled `claude_review` gets the Claude review. CodeRabbit automatically reviews eligible non-draft PRs targeting the default branch once. The `coderabbit_skip`, `blocked` and `parked` labels exclude PRs from automatic review. Existing title and path filters apply. A maintainer can request a follow-up with `@coderabbitai review`. Any unresolved thread, from a reviewer or a human, blocks the merge.
 
 A reviewer that posts nothing leaves a PR that merges unreviewed; the callee's `announce` job upserts one advisory comment per PR saying whether the reviewer published for that head; nothing gates on it.
 

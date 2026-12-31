@@ -3,14 +3,13 @@ language: en-US
 reviews:
   profile: chill
   auto_review:
-    # Automatic review is off: a review starts with an `@coderabbitai review` comment from a
-    # maintainer, or with the `coderabbit_review` label. Marking a PR ready starts nothing.
-    # CodeRabbit reads this file from the base branch, so a change here applies once it is on main.
-    enabled: false
+    enabled: true
+    drafts: false
+    auto_incremental_review: false
     labels:
-      - "coderabbit_review"
-    # Stops a fix-push loop from spending a review on every push: push fixes as a batch, then ask again.
-    auto_pause_after_reviewed_commits: 1
+      - "!coderabbit_skip"
+      - "!blocked"
+      - "!parked"
     ignore_title_keywords:
       - "WIP"
       - "Version Packages" # changesets release PR — generated churn, reviewed for zero value
