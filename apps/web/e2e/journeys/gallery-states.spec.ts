@@ -38,9 +38,9 @@ const blankStates = (page: Page) =>
 		els.flatMap((el) => {
 			const box = el as HTMLElement;
 			const [first, ...rest] = [...box.children];
-			// A stage leads with a caption, a section with a heading; a box with neither is all content.
+			// A stage leads with a caption, a section with a heading; the wrapper itself never counts.
 			const titled = first?.tagName === "SPAN" || first?.tagName === "H2";
-			const content = titled ? rest : [box];
+			const content = titled ? rest : [...box.children];
 			const drawn = content
 				.flatMap((c) => [c, ...c.querySelectorAll("*")])
 				.some((c) => {
