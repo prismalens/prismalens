@@ -84,7 +84,8 @@ const count = (v: unknown): number | undefined =>
 /**
  * The prompt response's `usage` (ACP, unstable) as one turn's consumption, or null
  * when the agent sent none. Claude Code, Gemini CLI and OpenCode send it; Codex
- * does not (#1101). The model is the one `_meta.quota.model_usage` names, if only one.
+ * does not (#1101). The model is the one `_meta.quota.model_usage` names, `mixed` when
+ * it names several, so the turn is never priced as one of them.
  */
 export function turnUsageOf(res: unknown): TurnUsage | null {
 	const r = res as {
@@ -104,7 +105,11 @@ export function turnUsageOf(res: unknown): TurnUsage | null {
 			]
 		: [];
 	const parsed = TurnUsageSchema.safeParse({
-		...(named.length === 1 ? { model: named[0] } : {}),
+		...(named.length === 1
+			? { model: named[0] }
+			: named.length > 1
+				? { model: "mixed" }
+				: {}),
 		inputTokens: count(u.inputTokens),
 		outputTokens: count(u.outputTokens),
 		cacheReadTokens: count(u.cachedReadTokens),
