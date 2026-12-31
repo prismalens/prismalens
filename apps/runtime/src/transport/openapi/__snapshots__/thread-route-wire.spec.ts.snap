@@ -5,22 +5,22 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "get",
     "/thread-records",
-    "62d7c16526b4f6838e413bf773145d1be32705817e51aeb43a98a69cc03a26f9",
+    "8c23239ea3cf4968b8cbfaf388f18394749abbe5a2d945fb758daf604dd3a968",
   ],
   [
     "get",
     "/threads/{id}",
-    "8a773748c397c0fe49fda07329352b66b71c6719e85451f2d25aad34527aee21",
+    "8e658ff6d6e868c0b3aafabc4ccaf2736bbf073a5ac66d9c233a49eb3919a974",
   ],
   [
     "get",
     "/threads/{id}/status",
-    "4924e61ae5bef9903ba47e9712c80f1243d6d7fd50702e74f657d2c197e2d78d",
+    "c4e53f802a92142f4870b201a9dbffca192984220ba1fddfd4673c77f4c7812c",
   ],
   [
     "patch",
     "/threads/{id}/status",
-    "0b39b7e45e5063026d3d26ec4c6d27bfe38657241d67b1ccceb0fd05b91bc722",
+    "c80959bd45192e70650eb763a88dafd773353422b53649af31320dbd7579662a",
   ],
   [
     "get",
@@ -60,7 +60,7 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "post",
     "/threads/{id}/cancel",
-    "e3f0f01899fc02319cebc0ed60e2cc29288c7ed5cb0bbbf3b14bd5ce16d0d951",
+    "00a4d64387053aa0c8c3304e0655cc1ae71cf19f8b53e1e5067bc05f2d032876",
   ],
   [
     "post",
@@ -150,7 +150,17 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "get",
     "/threads/{id}/changes",
-    "3f9d9796494827255090f899f36b30314602a08ce4e6a1eca60d492b07ee7325",
+    "b9727e2355c40e27577c01f47e0d352ef0c18089a277048bfb1c6c89d870a97c",
+  ],
+  [
+    "get",
+    "/threads/{id}/changes/bases",
+    "7aacce37bc3dcf4393209450b73e6182faa3836c9648d52b9fc7837b8f31a850",
+  ],
+  [
+    "put",
+    "/threads/{id}/changes/base",
+    "42c02fbc0221855ef975ad9d0e1cb35edda8ab160f8068622067729125732b70",
   ],
   [
     "get",
@@ -170,22 +180,22 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "post",
     "/threads/{id}/resume",
-    "4c68b3d122ebda97cdb4f7b3088b68e2503db16c92b585166b8aefa742012ef3",
+    "a15e7efe0c85b67b73efafd5dc8c38f1a094d3b72c0ba1b2dc64a47e344a1c50",
   ],
   [
     "post",
     "/threads/{id}/compact",
-    "eeeca6b851eb3d1bd7491e6b5344cd15ab4beeb721bf504e5d53409965f3dcad",
+    "ec861ab4aec34c4dd159dfcb7df1ba5d76ff25a4992548d9e1ae489d5cd78891",
   ],
   [
     "put",
     "/threads/{id}/auto-resume",
-    "c1439111fb5326bba392d170bb70e8dc14861f6f158021b5ca9f584ab966ec80",
+    "978afce9f22f334e359228f68a7448849b825c89e765d677cb18f0e7e5828d80",
   ],
   [
     "post",
     "/threads/{id}/retry-now",
-    "17274df1eb098ec20e03de3532a7443b45de6fd3a3938b58ad572700f85424f4",
+    "2703a285e13dffd283b7be1693e99fb3e9735e2b10ca8b15db6f089705f5a99a",
   ],
   [
     "get",
