@@ -23,7 +23,7 @@ import {
 	RunUsageSchema,
 	type RunWorkspace,
 	RunWorkspaceSchema,
-	SCHEDULE_VIEW_ONLY,
+	SCHEDULE_HOST_ONLY,
 	threadRunsContract,
 	toAskAnswer,
 	turnCutOf,
@@ -174,12 +174,15 @@ export class ThreadRunsController {
 		return { window: this.window, finder: this.finder };
 	}
 
-	/** The thread a queued message waits in. */
-	private async mustExist(id: string): Promise<void> {
-		if (!(await this.threadRunsService.findById(id)))
+	/** A queued message is the session's to change: a schedule's only on the host (#1024). */
+	private async queuedOwner(id: string, request: Request | undefined) {
+		const run = await this.threadRunsService.findById(id);
+		if (!run)
 			throw new ORPCError("NOT_FOUND", {
 				message: `Thread ${id} not found`,
 			});
+		scheduledRunHostOnly(run, request);
+		return run;
 	}
 
 	/** Sends in progress, by message. */
@@ -206,7 +209,7 @@ export class ThreadRunsController {
 			requireOperate(request);
 			const { id, messageId, mode } = a.input;
 			if (!messageId) return send({ ...a, messageId: randomUUID() });
-			await this.mustExist(id);
+			await this.queuedOwner(id, request);
 			const { sending } = ThreadRunsController;
 			for (
 				let first = sending.get(messageId);
@@ -406,6 +409,10 @@ export class ThreadRunsController {
 			resume: implement(threadRunsContract.resume).handler(
 				async ({ input, context }) => {
 					requireOperate(context.request);
+					// A missing run still gets resumeInterrupted's own CONFLICT.
+					const run = await this.threadRunsService.findById(input.id);
+					if (run)
+						scheduledRunHostOnly(run, context?.request as Request | undefined);
 					try {
 						await this.dispatchService.resumeInterrupted(
 							input.id,
@@ -434,6 +441,7 @@ export class ThreadRunsController {
 						throw new ORPCError("NOT_FOUND", {
 							message: `Thread ${input.id} not found`,
 						});
+					scheduledRunHostOnly(found, context?.request as Request | undefined);
 					const admitted = await this.sessions
 						.compact(input.id, input.instructions)
 						.catch((e: unknown) => {
@@ -457,6 +465,7 @@ export class ThreadRunsController {
 						throw new ORPCError("NOT_FOUND", {
 							message: `Thread ${input.id} not found`,
 						});
+					scheduledRunHostOnly(found, context?.request as Request | undefined);
 					await this.sessions.setAutoResume(input.id, input.on, input.message);
 					return this.withSession(input.id);
 				},
@@ -470,6 +479,7 @@ export class ThreadRunsController {
 						throw new ORPCError("NOT_FOUND", {
 							message: `Thread ${input.id} not found`,
 						});
+					scheduledRunHostOnly(found, context?.request as Request | undefined);
 					const fired = await this.sessions
 						.retryNow(input.id)
 						.catch((e: unknown) => {
@@ -623,7 +633,7 @@ export class ThreadRunsController {
 					const run = await this.threadRunsService.findById(input.id);
 					const rememberForSchedule = !input.answer && input.always === true;
 					// Always allow changes the schedule itself, so it needs whoever may change schedules.
-					if (rememberForSchedule) requireOperate(request, SCHEDULE_VIEW_ONLY);
+					if (rememberForSchedule) requireOwner(request, SCHEDULE_HOST_ONLY);
 					if (
 						rememberForSchedule &&
 						(input.decision !== "approve" || !run?.scheduleId)
@@ -756,7 +766,10 @@ export class ThreadRunsController {
 			editMessage: implement(threadRunsContract.editMessage).handler(
 				async ({ input, context, errors }) => {
 					requireOperate(context.request);
-					await this.mustExist(input.id);
+					await this.queuedOwner(
+						input.id,
+						context?.request as Request | undefined,
+					);
 					if (!hasMessage(input))
 						throw new ORPCError("BAD_REQUEST", { message: EMPTY_MESSAGE });
 					if (!input.editId && !input.now) {
@@ -796,7 +809,10 @@ export class ThreadRunsController {
 			openEdit: implement(threadRunsContract.openEdit).handler(
 				async ({ input, context, errors }) => {
 					requireOperate(context.request);
-					await this.mustExist(input.id);
+					await this.queuedOwner(
+						input.id,
+						context?.request as Request | undefined,
+					);
 					const edit = await this.dispatchService.openEdit(
 						input.id,
 						input.messageId,
@@ -812,7 +828,10 @@ export class ThreadRunsController {
 			keepEdit: implement(threadRunsContract.keepEdit).handler(
 				async ({ input, context, errors }) => {
 					requireOperate(context.request);
-					await this.mustExist(input.id);
+					await this.queuedOwner(
+						input.id,
+						context?.request as Request | undefined,
+					);
 					const state = await this.dispatchService.keepEdit(
 						input.id,
 						input.messageId,
@@ -829,7 +848,10 @@ export class ThreadRunsController {
 			cancelEdit: implement(threadRunsContract.cancelEdit).handler(
 				async ({ input, context, errors }) => {
 					requireOperate(context.request);
-					await this.mustExist(input.id);
+					await this.queuedOwner(
+						input.id,
+						context?.request as Request | undefined,
+					);
 					const state = await this.dispatchService.cancelEdit(
 						input.id,
 						input.messageId,
@@ -845,7 +867,10 @@ export class ThreadRunsController {
 			withdrawMessage: implement(threadRunsContract.withdrawMessage).handler(
 				async ({ input, context, errors }) => {
 					requireOperate(context.request);
-					await this.mustExist(input.id);
+					await this.queuedOwner(
+						input.id,
+						context?.request as Request | undefined,
+					);
 					const state = await this.dispatchService.changeQueued(
 						input.id,
 						input.messageId,
@@ -861,7 +886,10 @@ export class ThreadRunsController {
 			restoreMessage: implement(threadRunsContract.restoreMessage).handler(
 				async ({ input, context, errors }) => {
 					requireOperate(context.request);
-					await this.mustExist(input.id);
+					await this.queuedOwner(
+						input.id,
+						context?.request as Request | undefined,
+					);
 					const back = await this.dispatchService.restoreQueued(
 						input.id,
 						input.messageId,
@@ -885,7 +913,10 @@ export class ThreadRunsController {
 			sendMessageNow: implement(threadRunsContract.sendMessageNow).handler(
 				async ({ input, context, errors }) => {
 					requireOperate(context.request);
-					await this.mustExist(input.id);
+					await this.queuedOwner(
+						input.id,
+						context?.request as Request | undefined,
+					);
 					const sent = await this.dispatchService.sendNow(
 						input.id,
 						input.messageId,
@@ -905,6 +936,7 @@ export class ThreadRunsController {
 							message: `Thread ${input.id} not found`,
 						});
 					}
+					scheduledRunHostOnly(thread, context?.request as Request | undefined);
 					const refuse = () =>
 						new ORPCError("CONFLICT", {
 							message: "The run ended before your message reached it.",
@@ -1057,6 +1089,7 @@ export class ThreadRunsController {
 							message: `Thread ${input.id} not found`,
 						});
 					}
+					scheduledRunHostOnly(thread, context?.request as Request | undefined);
 					const updated = await this.threadRunsService.updateStatusInternal(
 						input.id,
 						input.status,
@@ -1356,4 +1389,15 @@ export class ThreadRunsController {
 	private async serializeThreadWithRelations(thread: ThreadWithRelations) {
 		return this.serializeThread(thread);
 	}
+}
+
+/**
+ * A scheduled run is a standing permission the host granted, so only the host's session may
+ * message it, rewrite its status or write its result; Stop stays open to every device (#979, #982).
+ */
+function scheduledRunHostOnly(
+	run: { scheduleId?: string | null },
+	request: Request | undefined,
+): void {
+	if (run.scheduleId) requireOwner(request, SCHEDULE_HOST_ONLY);
 }

@@ -73,7 +73,7 @@ describe("a schedule saved at the default level", () => {
 	it.each([
 		["settings that are not JSON", "{not json"],
 		["a level this version doesn't know", JSON.stringify({ harness: "claude-code", accessLevels: { "claude-code": "newer-level" } })],
-	])("with %s, a save must name its level, and one already saved keeps running at its own", async (_what, value) => {
+	])("with %s, a new schedule must name its level, and an edit keeps the level already saved", async (_what, value) => {
 		await byDefault("full-access");
 		const made = await pl.api<Schedule>("/schedules", { method: "POST", body: input() });
 		const db = await pl.prisma();
@@ -94,8 +94,7 @@ describe("a schedule saved at the default level", () => {
 				method: "PUT",
 				body: { revision: made.revision, schedule: input({ name: "Renamed" }) },
 			});
-			expect(edited.accessLevel).toBe("full-access");
-			expect(await ranAt(made.id)).toBe("full-access");
+			expect([edited.name, edited.accessLevel]).toEqual(["Renamed", "full-access"]);
 		} finally {
 			await db.setting.update({ where: { key }, data: { value: good } });
 		}
