@@ -69,6 +69,8 @@ export class ScenarioApp {
 			PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
 			PRISMALENS_TELEMETRY: "off",
 			PRISMALENS_LOG_CONSOLE: "quiet",
+			// A new worktree asks its remote: a fixture named after a real repository must not reach it.
+			GIT_ALLOW_PROTOCOL: "file:http",
 		});
 		// Another test process sweeps the system temp folder by its own clock, which a faked Date disagrees with (#1372).
 		const tmp = join(this.workspace, "tmp");

@@ -2456,6 +2456,7 @@ export async function resolveWorkspace(
 			head: snap.head,
 			branch: snap.branch,
 			...(snap.from ? { from: snap.from } : {}),
+			...(snap.base ? { base: snap.base } : {}),
 			credential,
 		});
 		logger.info(`Checked out ${whereFrom(repo)} with ${credential.label}`);
@@ -2657,6 +2658,7 @@ async function openRoots(
 			head: snap.head,
 			branch: snap.branch,
 			...(snap.from ? { from: snap.from } : {}),
+			...(snap.base ? { base: snap.base } : {}),
 			credential,
 			memberId: root.memberId,
 		});
