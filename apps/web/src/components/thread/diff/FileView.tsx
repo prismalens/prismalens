@@ -131,81 +131,86 @@ export function FileView({
 		>
 			{(chrome) => (
 				<>
-					<div className="flex shrink-0 items-center gap-1 px-2 py-1.5 max-md:gap-3 pointer-coarse:gap-3 shadow-[0_1px_0_var(--hairline)]">
-						<Button
-							ref={back}
-							variant="text"
-							size="sm"
-							onClick={onBack}
-							data-testid="file-view-back"
-						>
-							<ChevronLeft className="size-3.5" />
-							{backLabel}
-						</Button>
-						<span className="flex min-w-0 flex-1 font-mono text-mono text-text-1">
-							<PathTail path={path} className="min-w-0" />
-							{line ? <span className="text-text-3">:{line}</span> : null}
-						</span>
-						{onShowChanges && (
-							<Hint label="Show changes">
-								<Button
-									variant="text"
-									size="icon"
-									aria-label="Show changes"
-									onClick={onShowChanges}
-									data-testid="file-view-changes"
-								>
-									<FileDiff className="size-3.5" />
-								</Button>
-							</Hint>
-						)}
-						<Hint label="Open in editor">
+					{/* In a narrow split the path keeps the first row and the actions take one of their own. */}
+					<div className="@container shrink-0 shadow-[0_1px_0_var(--hairline)]">
+						<div className="flex flex-wrap items-center gap-1 px-2 py-1.5 max-md:gap-3 pointer-coarse:gap-3">
 							<Button
+								ref={back}
 								variant="text"
-								size="icon"
-								aria-label="Open in editor"
-								onClick={() =>
-									openInEditor(threadId, path, line ?? undefined, at.root)
-								}
-								data-testid="file-view-editor"
+								size="sm"
+								onClick={onBack}
+								data-testid="file-view-back"
 							>
-								<ExternalLink className="size-3.5" />
+								<ChevronLeft className="size-3.5" />
+								<span className="@max-sm:sr-only">{backLabel}</span>
 							</Button>
-						</Hint>
-						<Hint label="Copy path">
-							<Button
-								variant="text"
-								size="icon"
-								aria-label="Copy path"
-								onClick={() => void copyPath(fromCwd)}
-								data-testid="file-view-copy"
-							>
-								<Link2 className="size-3.5" />
-							</Button>
-						</Hint>
-						<Hint label="Attach to message">
-							<Button
-								variant="text"
-								size="icon"
-								aria-label="Attach to message"
-								onClick={() =>
-									sendReference(threadId, {
-										kind: "file",
-										id: fromCwd,
-										label: path.split("/").pop() ?? path,
-									})
-										? notice({ title: "Attached to your message" })
-										: notice({
-												title: "Open the composer to attach",
-												variant: "neutral",
+							<span className="flex min-w-0 flex-1 font-mono text-mono text-text-1">
+								<PathTail path={path} className="min-w-0" />
+								{line ? <span className="text-text-3">:{line}</span> : null}
+							</span>
+							<div className="flex items-center gap-1 @max-sm:basis-full @max-sm:justify-end max-md:gap-3 pointer-coarse:gap-3">
+								{onShowChanges && (
+									<Hint label="Show changes">
+										<Button
+											variant="text"
+											size="icon"
+											aria-label="Show changes"
+											onClick={onShowChanges}
+											data-testid="file-view-changes"
+										>
+											<FileDiff className="size-3.5" />
+										</Button>
+									</Hint>
+								)}
+								<Hint label="Open in editor">
+									<Button
+										variant="text"
+										size="icon"
+										aria-label="Open in editor"
+										onClick={() =>
+											openInEditor(threadId, path, line ?? undefined, at.root)
+										}
+										data-testid="file-view-editor"
+									>
+										<ExternalLink className="size-3.5" />
+									</Button>
+								</Hint>
+								<Hint label="Copy path">
+									<Button
+										variant="text"
+										size="icon"
+										aria-label="Copy path"
+										onClick={() => void copyPath(fromCwd)}
+										data-testid="file-view-copy"
+									>
+										<Link2 className="size-3.5" />
+									</Button>
+								</Hint>
+								<Hint label="Attach to message">
+									<Button
+										variant="text"
+										size="icon"
+										aria-label="Attach to message"
+										onClick={() =>
+											sendReference(threadId, {
+												kind: "file",
+												id: fromCwd,
+												label: path.split("/").pop() ?? path,
 											})
-								}
-								data-testid="file-view-attach"
-							>
-								<Paperclip className="size-3.5" />
-							</Button>
-						</Hint>
-						{contents && chrome}
+												? notice({ title: "Attached to your message" })
+												: notice({
+														title: "Open the composer to attach",
+														variant: "neutral",
+													})
+										}
+										data-testid="file-view-attach"
+									>
+										<Paperclip className="size-3.5" />
+									</Button>
+								</Hint>
+								{contents && chrome}
+							</div>
+						</div>
 					</div>
 					{file.isPending ? (
 						<div className="px-3 pt-3">

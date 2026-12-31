@@ -137,6 +137,20 @@ async function setup(page: Page, width = 1440, url = RUN_URL, reads = 1) {
 		(route) =>
 			route.fulfill({ json: { state: "ok", contents: content, stamp: null } }),
 	);
+	await page.route(
+		(url) => url.pathname === `${files}/search`,
+		(route) => {
+			const q = new URL(route.request().url()).searchParams.get("q") ?? "";
+			const found = [
+				"README.md",
+				"src/payments/client.ts",
+				"src/payments/other.ts",
+			]
+				.filter((path) => path.includes(q))
+				.map((path) => ({ root: "repo", path }));
+			return route.fulfill({ json: { files: found, total: found.length } });
+		},
+	);
 	await page.goto(url);
 	await expect(page.getByTestId("transcript")).toBeVisible({ timeout: 15_000 });
 }
@@ -577,10 +591,15 @@ test("a file is found by name in the Files tab, and Enter opens it", async ({
 	await setup(page, 1440, `${RUN_URL}?panel=files`);
 	const name = page.getByTestId("files-search");
 	await name.fill("client");
-	await expect(
-		page.getByRole("tree").getByRole("treeitem", { name: /client\.\s?ts/ }),
-	).toBeVisible();
+	const found = page
+		.getByRole("tree", { name: "Files found" })
+		.getByRole("treeitem", { name: /client\.\s?ts/ });
+	await expect(found).toBeVisible();
+	// Enter in the field moves into the results, whose first row is the file's folder.
 	await name.press("Enter");
+	await page.keyboard.press("ArrowDown");
+	await expect(found).toBeFocused();
+	await page.keyboard.press("Enter");
 	await expect(page.getByTestId("file-view-code")).toBeVisible();
 	await expect(page).toHaveURL(/path=repo%3Asrc%2Fpayments%2Fclient\.ts/);
 	await expect(page.getByTestId("file-view-back")).toHaveText("Files");
@@ -612,10 +631,24 @@ test("in a split at 1280 a file's name and every action fit its half", async ({
 		expect(box.x, id).toBeGreaterThanOrEqual(at.x);
 		expect(box.x + box.width, id).toBeLessThanOrEqual(at.x + at.width);
 	}
-	const cut = await half
-		.getByText("client.ts", { exact: true })
-		.evaluate((el) => el.scrollWidth - el.clientWidth);
-	expect(cut).toBe(0);
+	// The path may lose its front, never the file's name at its end.
+	const name = await half
+		.getByTitle("src/payments/client.ts", { exact: true })
+		.evaluate((el) => {
+			const text = el.querySelector("bdi")?.firstChild;
+			if (!text?.textContent) throw new Error("the path has no text");
+			const end = document.createRange();
+			end.setStart(text, text.textContent.lastIndexOf("/") + 1);
+			end.setEnd(text, text.textContent.length);
+			const box = el.getBoundingClientRect();
+			const at = end.getBoundingClientRect();
+			return {
+				says: end.toString(),
+				cutLeft: Math.max(0, Math.round(box.left - at.left)),
+				cutRight: Math.max(0, Math.round(at.right - box.right)),
+			};
+		});
+	expect(name).toEqual({ says: "client.ts", cutLeft: 0, cutRight: 0 });
 });
 
 for (const width of [1440, 390])

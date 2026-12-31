@@ -77,8 +77,11 @@ function Files({
 	// The file shown last, so Back returns to its row.
 	const left = useRef<Place | null>(null);
 	const returned = useRef<FileAt | null>(null);
+	// A tab kept behind the file's holds a tree already in place: each return builds it anew, at the row.
+	const returns = useRef(0);
 	if (returning && returned.current !== returning) {
 		returned.current = returning;
+		returns.current += 1;
 		left.current = { root: returning.repo, path: returning.path };
 	}
 	const search = (text: string) => {
@@ -161,6 +164,7 @@ function Files({
 			</div>
 			{!q ? (
 				<FolderTree
+					key={returns.current}
 					threadId={threadId}
 					roots={roots}
 					live={live}
@@ -186,6 +190,7 @@ function Files({
 						</p>
 					)}
 					<FoundTree
+						key={returns.current}
 						found={files}
 						roots={roots}
 						marks={marks}
