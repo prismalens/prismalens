@@ -103,6 +103,9 @@ export const declineLabel = (words: boolean) =>
 export const reasonHint = (ask: PendingAsk) =>
 	takesReason(ask) ? "Reason" : "Goes as the next message";
 
+/** The empty box while it takes the person's own answer to a question. */
+export const OWN_ANSWER_HINT = "Type your own answer";
+
 /** False when the agent offers only a standing allow, so a once-only approval cannot be sent (#1180). */
 export function onceOffered(ask: PendingAsk): boolean {
 	const p = ask.permission;

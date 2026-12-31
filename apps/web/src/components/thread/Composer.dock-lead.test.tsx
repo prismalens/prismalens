@@ -33,6 +33,10 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children: ReactNode }) => children,
 }));
+vi.mock("@/lib/api/hooks/use-previews-orpc", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	usePreview: () => false,
+}));
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ managesPairing: true }),
 }));
