@@ -13,6 +13,8 @@ A project is a folder the user added: usually a git repository, sometimes a plai
 
 **Worktrees, so the user's trust carries over.** Whatever trust the user gave a repository in their agent applies to its worktrees too.
 
+**Changes compares with a base branch.** That is the branch the person picks, else the one the worktree was cut from, else the default. It starts at the last commit the thread shares with that branch, so moving onto a newer base never shows other people's work as the thread's. The pick stays with the thread.
+
 **Branch names are always valid.** They are `pl/<...>` or the set prefix, through a slug.
 
 **Borrowing the user's checkout.** PrismaLens itself only reads it, with writes refused in code. One live run holds a checkout at a time, through a lease. A thread never switches between the two.

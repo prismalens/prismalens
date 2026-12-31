@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { resolveMigrationsDir, runMigrations } from "../../store/migrator/index.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { recordBranches } from "./thread-worktrees.js";
+import { recordBranches, recordChangesBase, withPicks } from "./thread-worktrees.js";
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -172,5 +172,31 @@ describe("recordBranches", () => {
 		const after = await read(id);
 		expect(JSON.parse(after.workspace as string)).toEqual(workspaceOf({ ...a, lastBranch: "pl/walk5-notes" } as never));
 		expect({ status: after.status, updatedAt: after.updatedAt }).toEqual({ status: "failed", updatedAt: NEWER });
+	});
+});
+
+describe("recordChangesBase", () => {
+	it("keeps the branch picked for one repository, without counting as activity, and null removes it", async () => {
+		const a = repoAt("a", join(root, "a"));
+		const b = repoAt("b", join(root, "b"));
+		const { id } = await thread(workspaceOf(a, b));
+
+		await recordChangesBase(prisma, id, "b", "release");
+		expect(await stored(id)).toEqual(workspaceOf(a, { ...b, changesBase: "release" } as never));
+		expect((await read(id)).updatedAt).toEqual(OLD);
+
+		await recordChangesBase(prisma, id, "b", null);
+		expect(await stored(id)).toEqual(workspaceOf(a, b));
+	});
+
+	it("a workspace read before a pick takes the stored pick, and drops one removed since", () => {
+		const a = repoAt("a", join(root, "a"));
+		const b = repoAt("b", join(root, "b"));
+		const next = workspaceOf({ ...a, changesBase: "old" } as never, { ...b, head: "def" });
+		const now = workspaceOf(a, { ...b, changesBase: "release" } as never);
+
+		expect(JSON.parse(withPicks(JSON.stringify(next), JSON.stringify(now)) as string)).toEqual(
+			workspaceOf(a, { ...b, head: "def", changesBase: "release" } as never),
+		);
 	});
 });

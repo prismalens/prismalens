@@ -96,6 +96,7 @@ export function PickerList({
 	actions,
 	emptyText,
 	searchPlaceholder,
+	onQuery,
 	listTestId,
 	pick,
 	rail,
@@ -109,6 +110,8 @@ export function PickerList({
 	actions?: PickerOption[];
 	emptyText: string;
 	searchPlaceholder?: string;
+	/** The caller searches; the rows then show unfiltered. */
+	onQuery?: (query: string) => void;
 	listTestId?: string;
 	pick: (o: PickerOption) => void;
 	rail?: PickerRail;
@@ -139,9 +142,9 @@ export function PickerList({
 		() => search?.(query.trim()) ?? tileOptions,
 		[query, search, tileOptions],
 	);
-	const searchable = always || !!rail || options.length >= SEARCH_FROM;
+	const searchable = always || !!onQuery || !!rail || options.length >= SEARCH_FROM;
 	const hits =
-		query && !rail?.search ? options.filter((o) => matches(o, query)) : options;
+		query && !rail?.search && !onQuery ? options.filter((o) => matches(o, query)) : options;
 	const groups = Array.from(new Set(hits.map((o) => o.group ?? "")));
 	// In the order the groups draw them, which is the order the arrows walk.
 	const drawn = groups.flatMap((g) =>
@@ -307,6 +310,7 @@ export function PickerList({
 			query={query}
 			onQueryChange={(q) => {
 				setQuery(q);
+				onQuery?.(q);
 				setHighlighted("");
 			}}
 			// `hits` is filtered already: a row the search drops leaves the page, as it does today.
