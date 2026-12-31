@@ -7,8 +7,7 @@ import {
 	type CodeViewHandle,
 	WorkerPoolContextProvider,
 } from "@pierre/diffs/react";
-import type { RunWorkspace } from "@prismalens/wire";
-import { useQuery } from "@tanstack/react-query";
+import { OWN_FOLDER, type RunWorkspace } from "@prismalens/wire";
 import {
 	ChevronLeft,
 	ExternalLink,
@@ -16,96 +15,85 @@ import {
 	Link2,
 	Paperclip,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Block } from "@/components/kit/Block";
-import { CODE_STYLE, POOL } from "@/components/run/EvidenceFileView";
+import { CODE_STYLE, POOL } from "@/components/run/code-view";
 import { Hint } from "@/components/shared/Hint";
-import { Empty, Loading } from "@/components/shared/State";
+import { PathTail } from "@/components/shared/PathTail";
+import { Empty, Loading, Problem } from "@/components/shared/State";
 import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";
 import { fileExcerptBlock } from "@/components/thread/diff/file.blocks";
 import { Button } from "@/components/ui/button";
-import { orpc } from "@/lib/api/orpc-client";
 import { copyPath } from "@/lib/clipboard";
 import { notice } from "@/lib/feedback";
 import { openInEditor } from "@/lib/open-on-host";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { sendReference } from "../composer/quote";
+import { Behind } from "../panel/Behind";
+import type { Place } from "../panel/folder-tree-paths";
+import { useDiskFile } from "../panel/use-folders";
 import { fileLines } from "./file.blocks";
-import { useScopedChanges } from "./use-scoped-changes";
 
 const UNAVAILABLE = {
-	absent: "Not in the worktree now",
+	gone: "This file was deleted",
+	outside: "Links outside this folder",
+	unreadable: "This file can't be opened",
+	"not-a-file": "Not a file",
 	binary: "Binary file",
 	"too-large": "Too large to show",
-	"no-workspace": "Worktree not available",
 } as const;
 
 /**
- * One file of the thread's worktree as it is now, the cited line selected (#1101 categories
+ * One file of the thread's folder as it is on disk now, the cited line selected (#1101 categories
  * 16 and 21): Open in editor at that line, Copy path, Attach to message, Show changes.
  */
 export function FileView({
-	runId,
 	threadId,
 	workspace,
-	repo,
-	path,
+	at,
 	line,
 	live,
 	onBack,
-	backLabel,
+	backLabel = "Files",
+	takesFocus = false,
 	onShowChanges,
 }: {
-	runId: string;
 	threadId: string;
 	workspace: RunWorkspace;
-	repo: string;
-	path: string;
+	at: Place;
 	line: number | null;
 	live: boolean;
-	onBack?: () => void;
+	onBack: () => void;
+	/** The tab Back returns to. */
 	backLabel?: string;
+	/** Opened from a row that is gone now, so Back takes the keyboard. */
+	takesFocus?: boolean;
+	/** Set when the thread's diff has this file. */
 	onShowChanges?: () => void;
 }) {
+	const { path } = at;
 	const { theme } = useTheme();
-	const now = useScopedChanges(runId, "uncommitted", undefined, live);
-	const latest = now.data?.repos.find((x) => x.repo === repo);
-	const [readable, setReadable] = useState<{
-		runId: string;
-		snapshot: Extract<NonNullable<typeof latest>, { state: "ok" }>;
-	} | null>(null);
-	if (
-		latest?.state === "ok" &&
-		(readable?.runId !== runId || readable.snapshot !== latest)
-	)
-		setReadable({ runId, snapshot: latest });
-	// A failed refresh cannot invalidate a commit already handed to the file query.
-	const r =
-		latest?.state === "unavailable" &&
-		latest.reason === "commit-gone" &&
-		readable?.runId === runId &&
-		readable.snapshot.repo === repo
-			? readable.snapshot
-			: latest;
-	const commit = r?.state === "ok" ? r.scoped?.to : undefined;
-	const changed = r?.state === "ok" && r.files.some((f) => f.path === path);
-	const file = useQuery({
-		...orpc.threadRuns.getChangesFile.queryOptions({
-			input: { id: runId, repo, commit: commit ?? "", path },
-		}),
-		enabled: !!commit,
-		retry: false,
-	});
+	const file = useDiskFile(threadId, at, live);
+	const text = file.data?.state === "ok" ? file.data.contents : null;
+	// The viewer redraws on a new version only, so this moves with the text.
+	const version = useRef({ text, n: 0 });
+	if (version.current.text !== text)
+		version.current = { text, n: version.current.n + 1 };
+	const { n } = version.current;
 	const view = useRef<CodeViewHandle<undefined, undefined>>(null);
+	const back = useRef<HTMLButtonElement>(null);
+	useEffect(() => {
+		if (takesFocus) back.current?.focus({ preventScroll: true });
+	}, [takesFocus]);
 	const items = useMemo(() => {
-		if (file.data?.state !== "ok" || !commit) return [];
+		if (text === null) return [];
 		const f: FileContents = {
 			name: path,
-			contents: file.data.contents,
-			cacheKey: `${commit}:${path}`,
+			contents: text,
+			cacheKey: `${threadId}:${at.root}:${path}:${n}`,
 		};
-		return [{ id: path, type: "file" as const, file: f }];
-	}, [file.data, commit, path]);
+		return [{ id: path, type: "file" as const, file: f, version: n }];
+	}, [text, n, threadId, at.root, path]);
 	const range = line ? { start: line, end: line } : null;
 	useEffect(() => {
 		if (!line || !items.length) return;
@@ -121,12 +109,21 @@ export function FileView({
 		);
 		return () => window.clearTimeout(t);
 	}, [line, items.length, path]);
-	const editorPath = workspace.layout === "multi" ? `${repo}/${path}` : path;
-	const contents = file.data?.state === "ok" ? file.data.contents : "";
+	/** From the folder the agent starts in: how a person or the agent would name it. */
+	const fromCwd =
+		workspace.layout === "multi" && at.root !== OWN_FOLDER
+			? `${at.root}/${path}`
+			: path;
+	const contents = text ?? "";
+	const behind = file.isError && !!file.data;
+	const again = () => {
+		back.current?.focus({ preventScroll: true });
+		void file.refetch();
+	};
 	return (
 		<Block
 			spec={fileExcerptBlock}
-			data={{ path: editorPath, contents, line: line ?? undefined }}
+			data={{ path: fromCwd, contents, line: line ?? undefined }}
 			className="flex min-h-0 flex-1 flex-col"
 			testId="file-view"
 			shadow
@@ -134,23 +131,22 @@ export function FileView({
 		>
 			{(chrome) => (
 				<>
-					<div className="flex shrink-0 items-center gap-1 px-2 py-1.5 shadow-[0_1px_0_var(--hairline)]">
-						{onBack && (
-							<Button
-								variant="text"
-								size="sm"
-								onClick={onBack}
-								data-testid="file-view-back"
-							>
-								<ChevronLeft className="size-3.5" />
-								{backLabel ?? "Back"}
-							</Button>
-						)}
-						<span className="min-w-0 flex-1 truncate font-mono text-mono text-text-1">
-							{path}
+					<div className="flex shrink-0 items-center gap-1 px-2 py-1.5 max-md:gap-3 pointer-coarse:gap-3 shadow-[0_1px_0_var(--hairline)]">
+						<Button
+							ref={back}
+							variant="text"
+							size="sm"
+							onClick={onBack}
+							data-testid="file-view-back"
+						>
+							<ChevronLeft className="size-3.5" />
+							{backLabel}
+						</Button>
+						<span className="flex min-w-0 flex-1 font-mono text-mono text-text-1">
+							<PathTail path={path} className="min-w-0" />
 							{line ? <span className="text-text-3">:{line}</span> : null}
 						</span>
-						{changed && onShowChanges && (
+						{onShowChanges && (
 							<Hint label="Show changes">
 								<Button
 									variant="text"
@@ -169,7 +165,7 @@ export function FileView({
 								size="icon"
 								aria-label="Open in editor"
 								onClick={() =>
-									openInEditor(runId, editorPath, line ?? undefined)
+									openInEditor(threadId, path, line ?? undefined, at.root)
 								}
 								data-testid="file-view-editor"
 							>
@@ -181,7 +177,7 @@ export function FileView({
 								variant="text"
 								size="icon"
 								aria-label="Copy path"
-								onClick={() => void copyPath(editorPath)}
+								onClick={() => void copyPath(fromCwd)}
 								data-testid="file-view-copy"
 							>
 								<Link2 className="size-3.5" />
@@ -195,7 +191,7 @@ export function FileView({
 								onClick={() =>
 									sendReference(threadId, {
 										kind: "file",
-										id: editorPath,
+										id: fromCwd,
 										label: path.split("/").pop() ?? path,
 									})
 										? notice({ title: "Attached to your message" })
@@ -211,7 +207,7 @@ export function FileView({
 						</Hint>
 						{contents && chrome}
 					</div>
-					{now.isLoading || file.isLoading ? (
+					{file.isPending ? (
 						<div className="px-3 pt-3">
 							<Loading rows={6} />
 						</div>
@@ -221,18 +217,24 @@ export function FileView({
 							text={UNAVAILABLE[file.data.reason]}
 							testId="file-view-unavailable"
 						/>
-					) : !items.length ? (
+					) : !file.data ? (
+						<Problem
+							className="px-3"
+							text="This file did not load."
+							onRetry={again}
+						/>
+					) : !text ? (
 						<Empty
 							className="px-3"
-							text="Worktree not available"
-							testId="file-view-unavailable"
+							text="This file is empty"
+							testId="file-view-empty"
 						/>
 					) : (
 						<WorkerPoolContextProvider {...POOL}>
 							<section
 								// biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must take focus to scroll by keyboard.
 								tabIndex={0}
-								aria-label={`${path} as it is now`}
+								aria-label={behind ? path : `${path} as it is now`}
 								className="flex min-h-0 flex-1 flex-col outline-none focus-visible:shadow-[0_0_0_2px_var(--accent)]"
 								style={CODE_STYLE}
 								data-testid="file-view-code"
@@ -253,6 +255,7 @@ export function FileView({
 							</section>
 						</WorkerPoolContextProvider>
 					)}
+					{behind && <Behind onRetry={again} />}
 				</>
 			)}
 		</Block>

@@ -4,7 +4,7 @@
 import { PatchDiff, WorkerPoolContextProvider } from "@pierre/diffs/react";
 import { WORKTREE_MAX_FILES, type WorktreeRepoChanges } from "@prismalens/wire";
 import { useMemo, useState } from "react";
-import { CODE_STYLE, POOL } from "@/components/run/EvidenceFileView";
+import { CODE_STYLE, POOL } from "@/components/run/code-view";
 import { Empty, Loading, Problem } from "@/components/shared/State";
 import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";
 import { useTheme } from "@/lib/providers/theme-provider";

@@ -539,7 +539,7 @@ export function mayHoldWork(dir: string): boolean {
 }
 
 /** Judged by its content: an agent may name a file of its own `*.workspace.json`. */
-function isOwnSidecar(path: string): boolean {
+export function isOwnSidecar(path: string): boolean {
 	if (!/\.workspace\.json(\.tmp)?$/.test(path)) return false;
 	try {
 		const side = JSON.parse(readFileSync(path, "utf8"));

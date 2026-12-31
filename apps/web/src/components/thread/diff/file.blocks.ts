@@ -3,7 +3,7 @@
 
 import { define } from "@/registry/define";
 
-/** A file shown read-only: the Files pane, or a file the run read at its commit. */
+/** A file of the thread's folder, shown read-only in the Files tab. */
 export interface FileExcerptData {
 	/** The path the agent and the editor use. */
 	path: string;
@@ -39,10 +39,9 @@ export const fileExcerptBlock = define.block<FileExcerptData>({
 	marks: ["code"],
 	states: { default: "block-file-excerpt", phone: "block-file-excerpt" },
 	data: [
-		"threadRuns.getChangesFile",
-		"threadRuns.getBlob",
+		"threadFiles.read",
 		"runWorkspaces.openInEditor",
-		"src/components/thread/diff/use-scoped-changes.ts#useScopedChanges",
+		"src/components/thread/panel/use-folders.ts#useDiskFile",
 	],
 	words: { conditions: ["huge.binary"] },
 	why: {

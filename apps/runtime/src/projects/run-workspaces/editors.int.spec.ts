@@ -258,6 +258,38 @@ describe("RunWorkspacesService.openInEditor", async () => {
 		expect(spawned.at(-1)?.args).toEqual([join(cwd, "a.ts")]);
 	});
 
+	it("opens a file of one of several checkouts by its folder's name", async () => {
+		const other = mkdtempSync(join(tmpdir(), "pl-editor-web-"));
+		try {
+			writeFileSync(join(other, "b.ts"), "x\n");
+			const repo = (name: string, dir: string) => ({
+				name,
+				dir,
+				sourceKind: "folder",
+				url: dir,
+				subPath: null,
+				connectionId: null,
+				head: "a".repeat(40),
+				branch: "main",
+			});
+			const two = {
+				layout: "in_place",
+				cwd,
+				repos: [repo("api", cwd), repo("web", other)],
+			};
+			await svc(two).openInEditor({ id: RUN, path: "b.ts", root: "web" });
+			expect(spawned.at(-1)?.args).toEqual([join(other, "b.ts")]);
+			await expect(
+				svc(two).openInEditor({ id: RUN, path: "b.ts", root: "api" }),
+			).rejects.toThrow(/No such file/);
+			await expect(
+				svc(two).openInEditor({ id: RUN, path: "b.ts", root: "none" }),
+			).rejects.toThrow(/No such file/);
+		} finally {
+			rmSync(other, { recursive: true, force: true });
+		}
+	});
+
 	it("refuses a path outside it, a missing file, no workspace and an editor not installed", async () => {
 		await expect(svc(ws).openInEditor({ id: RUN, path: "../x" })).rejects.toThrow(
 			/No such file/,

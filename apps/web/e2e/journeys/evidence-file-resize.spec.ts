@@ -174,8 +174,8 @@ async function openReadThread(page: Page, contents = buildContent()) {
 			}),
 	);
 	await page.route(
-		(url) => url.pathname === `${api}/changes/file`,
-		(route) => route.fulfill({ json: { state: "ok", contents } }),
+		(url) => url.pathname === `${api}/files/content`,
+		(route) => route.fulfill({ json: { state: "ok", contents, stamp: null } }),
 	);
 	await page.goto(threadPath(THREAD_ID));
 }

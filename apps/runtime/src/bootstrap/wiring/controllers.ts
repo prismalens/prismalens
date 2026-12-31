@@ -30,6 +30,7 @@ import {
 	DraftsController,
 	ReferencesController,
 } from "../../threads/composer/composer.controller.js";
+import { ThreadFilesController } from "../../threads/files/thread-files.controller.js";
 import { ImagesController } from "../../threads/images/images.controller.js";
 import { PrSubscriptionsController } from "../../threads/pr-subscriptions.controller.js";
 import { ThreadRunsController } from "../../threads/runs/thread-runs.controller.js";
@@ -106,6 +107,7 @@ export function buildControllers(s: Services): readonly object[] {
 			s.allowances,
 		),
 		new ThreadStreamController(s.streamRelay, s.threadRuns, s.threadWindow),
+		new ThreadFilesController(s.prisma),
 		new AllowancesController(s.allowances),
 		new DraftsController(s.drafts),
 		new ReferencesController(s.references),

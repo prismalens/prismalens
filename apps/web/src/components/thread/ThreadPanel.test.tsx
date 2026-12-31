@@ -55,11 +55,6 @@ vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 		isError: false,
 	}),
 }));
-vi.mock("@/components/run/EvidenceFileView", () => ({
-	EvidenceFileView: () => null,
-	CODE_STYLE: {},
-	POOL: { poolOptions: {}, highlighterOptions: {} },
-}));
 vi.mock("@pierre/diffs/react", () => ({
 	PatchDiff: ({ patch }: { patch: string }) => (
 		<pre data-testid="patch">{patch}</pre>
