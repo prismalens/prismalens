@@ -374,6 +374,14 @@ describe("a picked repository's starting branch", () => {
 				?.click(),
 		);
 		expect(reposChip()?.textContent).toBe("web, api");
+		// The menu gives focus back a tick after it closes; landing later, it would close the picker.
+		await act(() =>
+			vi.waitUntil(
+				() =>
+					document.activeElement?.getAttribute("data-testid") ===
+					"composer-workspace",
+			),
+		);
 		await openRepos();
 		expect(document.querySelector('[data-testid="repo-base"]')).toBeNull();
 		expect(
