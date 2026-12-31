@@ -3,6 +3,7 @@
 
 import {
 	isWorkflowLive,
+	LINE_PAGE,
 	type LineMessage,
 	type MessageAction,
 	type MessageOrigin,
@@ -32,12 +33,16 @@ export async function lineView(
 	queue: ThreadQueue,
 	thread: { id: string; status: string; agent: string },
 	providerStopped: boolean,
+	/** The last message of the page before; one that has left the line starts it over. */
+	after?: string,
 ): Promise<ThreadLine> {
 	const [pause, items] = await Promise.all([
 		queue.pauseOf(thread.id),
 		queue.inTurn(thread.id),
 	]);
 	const live = isWorkflowLive(thread.status);
+	const from = after ? items.findIndex((i) => i.id === after) + 1 : 0;
+	const page = items.slice(from, from + LINE_PAGE);
 	const why = (item: QueueItem, ahead: number): WaitingReason => {
 		if (pause && !item.passesHold) return "paused";
 		if (item.reason && item.reason in WAITING_REASONS)
@@ -54,7 +59,8 @@ export async function lineView(
 					since: pause.since.toISOString(),
 				}
 			: null,
-		messages: items.map((item, ahead): LineMessage => {
+		messages: page.map((item, at): LineMessage => {
+			const ahead = from + at;
 			const extras = extrasOf(item);
 			const code = why(item, ahead);
 			return {
@@ -82,5 +88,6 @@ export async function lineView(
 				can: canOf(item, !!pause),
 			};
 		}),
+		...(from + LINE_PAGE < items.length ? { after: page.at(-1)?.id } : {}),
 	};
 }

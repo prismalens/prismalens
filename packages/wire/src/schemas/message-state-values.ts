@@ -257,17 +257,12 @@ export const NOT_SENT_REASONS = {
 } as const satisfies Record<string, Words>;
 export type NotSentReason = keyof typeof NOT_SENT_REASONS;
 
-/** Messages that may wait in one thread; the next is refused. */
-export const MAX_WAITING_MESSAGES = 20;
-
 /** Why a send is refused before any message exists. */
 export const SEND_REFUSALS = {
 	...AUTHORITY_WORDS,
 	limit_reached: limitReached,
 	thread_settled: () =>
 		"This thread is settled. Send with reopen: true to bring it back",
-	queue_full: () =>
-		`${MAX_WAITING_MESSAGES} messages already wait in this thread`,
 	daily_cap: () => "Today's limit on calls is used up",
 	request_id_conflict: () =>
 		"This requestId was already used with other arguments. Use a new one",

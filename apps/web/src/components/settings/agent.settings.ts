@@ -191,10 +191,10 @@ export const agentRunsAtOncePerAgent = define.setting({
 	id: "agent.runsAtOncePerAgent",
 	page: "agent",
 	label: "Runs at once per agent",
-	sentence: "A lower cap on runs at once for one agent.",
+	sentence: "A cap on runs at once for one agent.",
 	also: "concurrency per agent limit",
 	description:
-		"Runs one agent may work at the same time, 1 to 100, below the total. Unset has no cap of its own.",
+		"Runs one agent may work at the same time. Unset has no cap of its own.",
 	default: { follows: "no cap" },
 	scope: "agent",
 	store: { kind: "settings", key: "HARNESS", path: "concurrency.perAgent" },

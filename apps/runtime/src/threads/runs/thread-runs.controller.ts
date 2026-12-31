@@ -949,7 +949,7 @@ export class ThreadRunsController {
 					throw new ORPCError("NOT_FOUND", {
 						message: `Thread ${input.id} not found`,
 					});
-				return this.dispatchService.line(thread);
+				return this.dispatchService.line(thread, input.after);
 			}),
 
 			// POST /threads/:id/messages/:messageId/now - Send a waiting message next (#1334).

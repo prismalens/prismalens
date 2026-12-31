@@ -106,7 +106,7 @@ export const cronExpiry = define.setting({
 	sensitivity: "read",
 });
 
-/** Runs past the cap wait in the queue; `PRISMALENS_DISPATCH_CONCURRENCY` wins when set. */
+/** Runs past a set number wait in the queue; `PRISMALENS_DISPATCH_CONCURRENCY` wins when set. */
 export const runsAtOnce = define.setting({
 	id: "agent.runsAtOnce",
 	page: "agent",
@@ -114,8 +114,8 @@ export const runsAtOnce = define.setting({
 	sentence: "How many runs work at the same time, in total and per agent.",
 	also: "concurrency parallel queue limit slots",
 	description:
-		"How many runs work at the same time across all agents, 1 to 100. Runs past it wait in the queue.",
-	default: { value: 5 },
+		"How many runs work at once across all agents. With none set, there is no limit.",
+	default: { follows: "no limit" },
 	scope: "server",
 	store: { kind: "settings", key: "HARNESS", path: "concurrency.total" },
 	sensitivity: "read",

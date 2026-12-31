@@ -51,7 +51,6 @@ import {
 	type OperatorMessageMode,
 	type PendingAsk,
 	PROVIDER_RETRY_ATTEMPTS,
-	QUESTION_ASK_TIMEOUT_MS,
 	type RunFailure,
 	type RunFidelity,
 	type RunRuntimeNote,
@@ -281,7 +280,7 @@ export interface RunThreadOptions {
 		ask: ElicitationAsk,
 		ctx: { signal: AbortSignal; timeoutMs: number },
 	) => Promise<HeldOutcome>;
-	/** How long a question waits (Settings → Agent); QUESTION_ASK_TIMEOUT_MS when absent, null waits until answered or stopped. */
+	/** How long a question waits; absent or null waits until answered or stopped. */
 	questionTimeoutMs?: number | null;
 	/** The agent's advertised commands, validated, each time it sends them (#1024). */
 	onCommands?: (commands: AgentCommand[]) => void;
@@ -1425,9 +1424,7 @@ async function* sessionRun(
 		// A held ask's 0 is no window.
 		const timeoutMs =
 			askWindow(
-				opts.questionTimeoutMs === undefined
-					? QUESTION_ASK_TIMEOUT_MS
-					: opts.questionTimeoutMs,
+				opts.questionTimeoutMs ?? null,
 				opts.limits?.wallClockMs,
 				Date.now() - spawnedAt,
 			).timeoutMs ?? 0;

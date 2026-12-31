@@ -7,7 +7,6 @@ import {
 	DEFAULT_NOTIFY_PREFS,
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
 	DEFAULT_THREAD_CONTEXT_SETTINGS,
-	DISPATCH_CONCURRENCY_DEFAULT,
 	THREAD_TITLE_LENGTH,
 	THREAD_TREE_DEFAULTS,
 } from "@prismalens/wire";
@@ -46,7 +45,6 @@ function stored(key: string, path: string | undefined): unknown {
 			return at(BROWSER_SETTINGS_DEFAULTS, path);
 		case "HARNESS":
 			if (path === "threadTitles.maxLength") return THREAD_TITLE_LENGTH.default;
-			if (path === "concurrency.total") return DISPATCH_CONCURRENCY_DEFAULT;
 			return NONE;
 		default:
 			return NONE;
@@ -72,7 +70,6 @@ describe("a setting's registered default", () => {
 		const missing = [
 			"organizer.perStarter",
 			"organizer.cronJobs",
-			"agent.runsAtOnce",
 			"agent.agentBrowser",
 			"models.titlesMaxLength",
 			"notifications.when",

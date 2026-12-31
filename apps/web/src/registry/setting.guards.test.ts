@@ -88,7 +88,7 @@ describe("setting's default-option guard", () => {
 			defaultOption?.check(
 				ctx([
 					entry("agent.model", { default: { follows: "the agent's own" }, options }),
-					entry("agent.runsAtOnce", { default: { value: 5 } }),
+					entry("agent.runsAtOnce", { default: { follows: "no limit" } }),
 				]),
 			),
 		).toEqual([]);
