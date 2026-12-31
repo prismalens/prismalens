@@ -11,6 +11,10 @@ import { AskDock } from "../composer/AskDock";
 import { LiveView } from "./HostBrowserPane";
 
 const answer = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api/hooks/use-previews-orpc", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	usePreview: () => false,
+}));
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ managesPairing: false }),
 }));

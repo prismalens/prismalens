@@ -43,6 +43,7 @@ const app = async (ask: PendingAsk, answerAsk: () => unknown) => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	await renderWithApp(<Dock ask={ask} />, {
 		api: {
+			"previews.list": () => [],
 			"threads.asks": () => ({ asks: [] }),
 			"operator.whoami": () => ({
 				via: "local",

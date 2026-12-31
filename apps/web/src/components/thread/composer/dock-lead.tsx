@@ -25,8 +25,19 @@ export function leadVariant(
 	return lead === role ? "primary" : "secondary";
 }
 
+/** The box holding the own answer to the card's question, a message draft set aside. */
+export interface OwnAnswer {
+	/** Another question, or words changed from the card: the box then reads them again. */
+	key: string;
+	words: () => string;
+	onWords: (words: string) => void;
+	/** The card's own Next or Send. */
+	onSend: () => void;
+}
+
 interface DockLeadState {
 	lead: DockLead;
+	setOwn?: (own: OwnAnswer | null) => void;
 	setAskWaiting: (waiting: boolean) => void;
 	/** Declines an ask with the words in the box; null when the box holds none it can take. */
 	declineWithWords?: ((askId: string) => void) | null;
@@ -37,6 +48,7 @@ const DockLeadContext = createContext<DockLeadState | null>(null);
 export function DockLeadProvider({
 	lead,
 	setAskWaiting,
+	setOwn,
 	declineWithWords,
 	children,
 }: DockLeadState & { children: ReactNode }) {
@@ -47,11 +59,12 @@ export function DockLeadProvider({
 		() => ({
 			lead,
 			setAskWaiting,
+			setOwn,
 			declineWithWords: words
 				? (askId: string) => latest.current?.(askId)
 				: null,
 		}),
-		[lead, setAskWaiting, words],
+		[lead, setAskWaiting, setOwn, words],
 	);
 	return (
 		<DockLeadContext.Provider value={value}>
@@ -69,6 +82,24 @@ export function useDockVariant(role: DockLead): "primary" | "secondary" {
 /** Set while the box holds words a Decline takes with it. */
 export function useDeclineWithWords(): ((askId: string) => void) | null {
 	return useContext(DockLeadContext)?.declineWithWords ?? null;
+}
+
+/** The card on screen offers the box its question's own answer, or none. */
+export function useOwnAnswer(own: OwnAnswer | null): void {
+	const setOwn = useContext(DockLeadContext)?.setOwn;
+	const now = useRef(own);
+	if (own) now.current = own;
+	const key = own?.key;
+	useLayoutEffect(() => {
+		if (!key || !setOwn) return;
+		setOwn({
+			key,
+			words: () => now.current?.words() ?? "",
+			onWords: (w) => now.current?.onWords(w),
+			onSend: () => now.current?.onSend(),
+		});
+		return () => setOwn(null);
+	}, [key, setOwn]);
 }
 
 /** An ask card that takes an answer marks the dock as waiting while it is shown. */

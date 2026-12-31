@@ -240,6 +240,10 @@ vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 	}),
 }));
 
+vi.mock("@/lib/api/hooks/use-previews-orpc", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	usePreview: () => false,
+}));
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ managesPairing: true }),
 }));
