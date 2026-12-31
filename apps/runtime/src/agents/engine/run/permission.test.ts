@@ -603,7 +603,7 @@ describe("levelPolicy", () => {
 
 		it.each(["edit", "delete", "move"])("%s naming no path opens a card at auto-edits", (kind) => {
 			const channel = createAskChannel({ timeoutMs: 5000 });
-			const folder: ThreadFolder = { roots: ["/w"], cwd: "/w", platform: "linux", real: (p) => p, scripts: () => null };
+			const folder: ThreadFolder = { roots: ["/w"], cwd: "/w", platform: "linux", real: (p) => p, scripts: () => null, repos: ["/w"], repoOf: () => "/w" };
 			const policy = levelPolicy("auto-edits", channel, { folder: () => folder });
 			const askCtx: AskContext = { askId: `ask_${kind}`, signal: new AbortController().signal };
 			void policy(makeReq(kind), askCtx);
@@ -669,6 +669,8 @@ describe("levelVerdict at Auto: who reviews", () => {
 		platform: "linux",
 		real: (p) => p,
 		scripts: (dir) => (dir === "/w/app" ? ["test", "build"] : null),
+		repos: ["/w/app"],
+		repoOf: () => "/w/app",
 	};
 	const agent: AutoReviewer = { by: "agent" };
 	const rules: AutoReviewer = { by: "rules", folder };
@@ -711,6 +713,21 @@ describe("levelVerdict at Auto: who reviews", () => {
 	])("full-access allows all four asks with %s", (_name, reviewer) => {
 		const got = Object.entries(actions).map(([k, a]) => [k, levelVerdict({ level: "full-access", reviewer }, a)]);
 		expect(got).toEqual(Object.keys(actions).map((k) => [k, allow]));
+	});
+
+	const openPr = command('gh pr create --head feat --title "Fix the pool" --body-file notes.md');
+	it.each([
+		["agent", { reviewer: agent, folder }],
+		["rules", { reviewer: rules }],
+	])("opening a pull request runs at auto with %s, and asks at every lower level", (_name, state) => {
+		expect(levelVerdict({ level: "auto", ...state }, openPr)).toEqual(allow);
+		expect(levelVerdict({ level: "auto-edits", ...state }, openPr)).toEqual({ verdict: "ask", why: "not_an_edit" });
+		expect(levelVerdict({ level: "supervised", ...state }, openPr)).toEqual({ verdict: "ask", why: "level" });
+	});
+
+	it("opening a pull request asks at auto when the thread's folder isn't known, or from an MCP tool", () => {
+		expect(levelVerdict({ level: "auto", reviewer: agent }, openPr)).toEqual(ask);
+		expect(levelVerdict({ level: "auto", reviewer: rules }, { ...openPr, _meta: { is_mcp_tool_call: true } })).toEqual(ask);
 	});
 
 	it("an unknown action asks at auto even with the rules reviewer", () => {
@@ -1201,6 +1218,8 @@ describe("levelPolicy bounds: edits stay in the folder, credential reads are ask
 		platform: "linux",
 		real: (p) => links[p] ?? p,
 		scripts: () => null,
+		repos: ["/w/app"],
+		repoOf: () => "/w/app",
 	};
 	const options = [
 		{ optionId: "allow_1", kind: "allow_once" },
