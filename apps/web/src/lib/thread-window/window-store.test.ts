@@ -1309,19 +1309,84 @@ describe("the text an agent is still writing", () => {
 
 	it("keeps both tails when a sub-agent's step arrives", () => {
 		const store = opened();
-		store.applyText(frame("text", "One.", 2));
+		store.applyText(frame("thought", "Hm", 2));
+		store.applyText(frame("text", "One.", 3));
 		store.applyLive(1, { ...reply(2, "Child words"), path: ["child"] });
-		expect(store.tailEvents(THREAD).map((e) => e.seq)).toEqual([3]);
+		expect(
+			store.tailEvents(THREAD).map((e) => [e.kind, e.seq, "text" in e && e.text]),
+		).toEqual([
+			["thought", 3, "Hm"],
+			["agent_step", 4, "One."],
+		]);
+	});
+
+	it("keeps the reply shown when the reader scrolls up while it is written, and shows it once when its step arrives", () => {
+		const store = opened();
+		store.applyText(frame("text", "One.\n\n", 2));
+		store.follow(false, true);
+		expect(shown(store)).toEqual(["agent_step 2: One.\n\n"]);
+
+		store.applyText(frame("text", "One.\n\nTwo.\n\n", 2));
+		expect(shown(store)).toEqual(["agent_step 2: One.\n\nTwo.\n\n"]);
+
+		store.applyLive(1, reply(2, "One.\n\nTwo.\n\nThree."));
+		expect(shown(store)).toEqual(["agent_step 2: One.\n\nTwo.\n\nThree."]);
+		expect(store.tailEvents(THREAD)).toEqual([]);
+		expect(store.sorted().map((i) => i.key)).toEqual(["run:1", "run:2"]);
+	});
+
+	it("leaves a later event out of a paused window, and from then on the tail and its step too", () => {
+		const store = opened();
+		store.follow(false, true);
+		store.applyLive(1, onRun(toolResult(2, "call-1")));
+		store.applyText(frame("text", "Later", 3));
+		expect(store.tailEvents(THREAD)).toEqual([]);
+
+		store.applyLive(1, reply(3, "Later on"));
+		expect(store.sorted().map((i) => i.key)).toEqual(["run:1"]);
+	});
+
+	it("shows the reply once when a page read after a missed stream holds its step, and keeps a tail newer than the page", () => {
+		const store = opened();
+		store.applyText(frame("text", "One.\n\n", 2));
+		const page = (text: string) =>
+			makePage(
+				1,
+				[
+					{ key: "run:1", ordinal: 1, event: onRun(operatorMessage(1, "Hi")) },
+					{ key: "run:2", ordinal: 2, event: reply(2, text) },
+				],
+				{ lo: "run:1", hi: "run:2", hasBefore: false, hasAfter: false },
+			);
+		store.applyOpen(makeOpen(1, page("One.\n\nTwo.")));
+		expect(shown(store)).toEqual(["agent_step 2: One.\n\nTwo."]);
+
+		store.applyText(frame("text", "Next.", 5));
+		store.applyOpen(makeOpen(1, page("One.\n\nTwo.")));
+		expect(shown(store)).toEqual([
+			"agent_step 2: One.\n\nTwo.",
+			"agent_step 5: Next.",
+		]);
 	});
 
 	it("drops every tail when the stream reconnects, when it ends, and for a frame of another generation", () => {
 		const store = opened();
-		store.applyText(frame("text", "One.", 2));
+		store.applyText(frame("thought", "Hm", 2));
+		store.applyText(frame("text", "One.", 3));
+		expect(store.tailEvents(THREAD).map((e) => e.kind)).toEqual([
+			"thought",
+			"agent_step",
+		]);
 		store.dropText();
 		expect(store.tailEvents(THREAD)).toEqual([]);
 		expect(store.change).toBe("update");
 
-		store.applyText(frame("text", "One.", 2));
+		store.applyText(frame("thought", "Hm", 2));
+		store.applyText(frame("text", "One.", 3));
+		expect(store.tailEvents(THREAD).map((e) => e.kind)).toEqual([
+			"thought",
+			"agent_step",
+		]);
 		store.applyDone({ gen: 1, through: 1, lost: 0 });
 		expect(store.tailEvents(THREAD)).toEqual([]);
 

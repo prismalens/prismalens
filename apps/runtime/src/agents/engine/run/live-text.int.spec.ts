@@ -10,8 +10,8 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import {
 	installFakeAgent,
 	releaseRun,
-} from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import { conductRun } from "../../src/agents/engine/index.js";
+} from "../../../../../../scripts/fakes/fake-acp-agent.mjs";
+import { conductRun } from "../index.js";
 
 vi.setConfig({ testTimeout: 7_000 }); // slowest test 2100 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -103,7 +103,7 @@ describe("a reply's text while it is written", () => {
 
 		expect(replyOf(run.stored)).toEqual([WHOLE]);
 		// Every frame was the reply's beginning, and the last says its step took the text.
-		for (const text of textFrames(run.frames)) expect(WHOLE.startsWith(text)).toBe(true);
+		expect(textFrames(run.frames).filter((t) => !WHOLE.startsWith(t))).toEqual([]);
 		expect(textFrames(run.frames.slice(before)).at(-1)).toBe("");
 		expect(run.frames.every((f) => f.lane === "text" || f.lane === "thought")).toBe(true);
 	});
@@ -145,7 +145,7 @@ describe("a reply's text while it is written", () => {
 		const shown = textFrames(run.frames);
 		// The pause let the first half go out on its own: the frame stops before it.
 		expect(shown[0]).toBe("The token is ");
-		for (const text of shown) expect(text).not.toContain("streamed");
+		expect(shown.filter((t) => t.includes("streamed"))).toEqual([]);
 		expect(replyOf(run.stored)).toEqual([
 			"The token is [redacted] and on.\n\nDone.",
 		]);

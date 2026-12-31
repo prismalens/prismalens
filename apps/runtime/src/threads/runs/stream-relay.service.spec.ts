@@ -512,9 +512,10 @@ describe("StreamRelayService", () => {
 			for (let i = 0; i < BUFFER_SIZE; i++) publish(`e${i}`, i);
 			for (let i = 0; i < BUFFER_SIZE; i++) publishText("text", `t${i}`);
 			const { got } = follow();
-			expect(got).toHaveLength(BUFFER_SIZE + 1);
-			expect(got[0]).toBe("event:e0");
-			expect(got.at(-1)).toBe(`text:t${BUFFER_SIZE - 1}`);
+			expect(got).toEqual([
+				...Array.from({ length: BUFFER_SIZE }, (_, i) => `event:e${i}`),
+				`text:t${BUFFER_SIZE - 1}`,
+			]);
 		});
 
 		it("lets a lane's text go when an empty one says its event took it", () => {

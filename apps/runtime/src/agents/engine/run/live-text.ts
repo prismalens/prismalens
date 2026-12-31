@@ -2,10 +2,18 @@
 // Copyright 2026 Sumit Patel
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { LiveText, LiveTextLane } from "@prismalens/wire/schemas";
+import {
+	LIVE_TEXT_MAX_CHARS,
+	type LiveText,
+	type LiveTextLane,
+} from "@prismalens/wire/schemas";
 import * as clock from "../clock.js";
-import { LIVE_TEXT_GAP_MS, paceLiveText } from "./live-text-pacing.js";
-import { scrubSoFar } from "./redact.js";
+import {
+	LIVE_TEXT_GAP_MS,
+	paceLiveText,
+	settledLength,
+} from "./live-text-pacing.js";
+import { scrubSoFar, secretStart } from "./redact.js";
 
 /** A lane's text no event carries yet, as the adapter holds it; "" once an event took it. */
 export interface HeldText {
@@ -55,6 +63,8 @@ interface LaneState {
  */
 export class LiveTextPacer {
 	private readonly lanes = new Map<LiveTextLane, LaneState>();
+	/** Per lane, the end of the text its last event took that begins a secret. */
+	private readonly carried = new Map<LiveTextLane, string>();
 
 	constructor(
 		private readonly out: LiveTextSink,
@@ -92,6 +102,7 @@ export class LiveTextPacer {
 	stop(): void {
 		for (const s of this.lanes.values()) clock.clearTimeout(s.timer);
 		this.lanes.clear();
+		this.carried.clear();
 	}
 
 	private clear(lane: LiveTextLane): void {
@@ -99,7 +110,34 @@ export class LiveTextPacer {
 		if (!s) return;
 		clock.clearTimeout(s.timer);
 		this.lanes.delete(lane);
+		const start = secretStart(
+			(this.carried.get(lane) ?? "") + s.text,
+			this.secretsOf(s),
+		);
+		if (start) this.carried.set(lane, start);
+		else this.carried.delete(lane);
 		if (s.shown) this.send(lane, "", s.seq);
+	}
+
+	private secretsOf(s: LaneState): string[] {
+		return [...s.secrets, ...this.secrets];
+	}
+
+	/**
+	 * A lane's text up to `length` as a frame may show it: scrubbed together with the secret
+	 * its last event may have begun, and stopped at a block boundary under the frame's cap.
+	 */
+	private shownOf(lane: LiveTextLane, s: LaneState, length: number): string {
+		const before = this.carried.get(lane) ?? "";
+		const all = scrubSoFar(before + s.text.slice(0, length), this.secretsOf(s));
+		// The event before showed `before` or masked it; only a finished secret keeps its place.
+		const shown = all.startsWith(before)
+			? all.slice(before.length)
+			: before.startsWith(all)
+				? ""
+				: all;
+		if (shown.length <= LIVE_TEXT_MAX_CHARS) return shown;
+		return shown.slice(0, settledLength(shown.slice(0, LIVE_TEXT_MAX_CHARS)));
 	}
 
 	private send(lane: LiveTextLane, text: string, seq: number): void {
@@ -116,10 +154,7 @@ export class LiveTextPacer {
 		if (release !== null) {
 			s.sent = release;
 			s.lastSentAt = at;
-			const shown = scrubSoFar(s.text.slice(0, release), [
-				...s.secrets,
-				...this.secrets,
-			]);
+			const shown = this.shownOf(lane, s, release);
 			if (shown && shown !== s.shown) {
 				s.shown = shown;
 				this.send(lane, shown, s.seq);

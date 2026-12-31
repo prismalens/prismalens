@@ -94,6 +94,29 @@ describe("LiveTextPacer", () => {
 		expect(shown().join("")).not.toContain(half);
 	});
 
+	it("redacts a secret whose first half a tool call's step took and whose rest starts the next text", () => {
+		const half = SECRET.slice(0, 10);
+		pacer.take(text(`The token is ${half}`));
+		vi.advanceTimersByTime(LIVE_TEXT_IDLE_MS);
+		pacer.take(text(""));
+		pacer.take(text(`${SECRET.slice(10)} and more.\n\n`));
+		vi.advanceTimersByTime(LIVE_TEXT_GAP_MS);
+		expect(shown()).toEqual(["The token is ", "", "[redacted] and more.\n\n"]);
+	});
+
+	it("shows the next text as written when it does not finish the secret the last step's end began", () => {
+		pacer.take(text(`Use ${SECRET.slice(0, 3)}`));
+		pacer.take(text(""));
+		pacer.take(text("ost of it.\n\n"));
+		vi.advanceTimersByTime(LIVE_TEXT_GAP_MS);
+		expect(shown()).toEqual(["ost of it.\n\n"]);
+	});
+
+	it("stops a frame that redaction made longer than the cap at the last block boundary under it", () => {
+		pacer.take(text("s3\n\n".repeat(12_000), ["s3"]));
+		expect(shown()).toEqual(["[redacted]\n\n".repeat(8_333)]);
+	});
+
 	it("redacts a secret only the adapter knows", () => {
 		pacer.take(text("Key: hunter2hunter2.\n\n", ["hunter2hunter2"]));
 		expect(shown()).toEqual(["Key: [redacted].\n\n"]);
