@@ -125,6 +125,7 @@ export function SettingRow({
 				)
 			}
 			below={below}
+			metaUnder
 			stackOnPhone={!besideOnPhone}
 			topOnPhone={besideOnPhone}
 			wholeMeta={wholeDescription}

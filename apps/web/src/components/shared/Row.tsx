@@ -17,6 +17,7 @@ export function Row({
 	stackOnPhone = false,
 	topOnPhone = false,
 	wholeMeta = false,
+	metaUnder = false,
 	className,
 	testId,
 	anchor,
@@ -35,6 +36,8 @@ export function Row({
 	topOnPhone?: boolean;
 	/** Show every line of `meta`: for text the row exists to show, such as a search result's sentence. */
 	wholeMeta?: boolean;
+	/** `meta` runs the whole row under the label and the control; not for a row with a `lead`. */
+	metaUnder?: boolean;
 	className?: string;
 	testId?: string;
 	/** An id a link can land on (Settings search); the row flashes when it is the target. */
@@ -58,6 +61,7 @@ export function Row({
 					"flex min-w-0 items-center gap-4",
 					stackOnPhone && "max-sm:flex-wrap max-sm:gap-y-1",
 					topOnPhone && "max-sm:items-start",
+					metaUnder && "sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-y-0.5",
 				)}
 			>
 				{lead && (
@@ -69,6 +73,7 @@ export function Row({
 					className={cn(
 						"min-w-0 max-w-[36rem] flex-1",
 						stackOnPhone && "max-sm:basis-40",
+						metaUnder && "sm:contents",
 					)}
 				>
 					<div data-row-label="" className="text-body font-medium text-text-1">
@@ -79,6 +84,7 @@ export function Row({
 							className={cn(
 								"text-meta text-text-3 wrap-anywhere",
 								!wholeMeta && "line-clamp-2",
+								metaUnder && "sm:col-span-2 sm:row-start-2",
 							)}
 						>
 							{meta}
@@ -91,6 +97,10 @@ export function Row({
 							"ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 sm:shrink-0 sm:flex-nowrap has-[[role=combobox]:last-child]:-mr-2",
 							// Half of what a 44 px target stands taller than the label's line.
 							topOnPhone && "max-sm:-mt-3.5",
+							// The label's line stays close to its description beside a taller control.
+							metaUnder && meta && "sm:-my-1",
+							// The cell is already short by the picker's own -mr-2: capped at it, the value is cut.
+							metaUnder && "sm:max-w-none",
 						)}
 					>
 						{trailing}
