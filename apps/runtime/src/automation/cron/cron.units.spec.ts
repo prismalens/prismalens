@@ -37,9 +37,9 @@ describe("cron seams (#1024 surface F)", () => {
 	it("Given fires that come close only at New Year, Then only the 60 fires after the supplied time are checked", () => {
 		const closeAtNewYear = "0,59 0,23 1-31/2 1,3,5,7,10,12 *";
 		vi.setSystemTime(new Date("2026-01-02T12:00:00Z"));
-		// 31 Dec 23:59 and 1 Jan 00:00 are fires 64 and 65 from here.
-		expect(cronScheduleError(closeAtNewYear, new Date("2026-11-24T12:00:00Z"))).toBeNull();
-		expect(cronScheduleError(closeAtNewYear, new Date("2026-12-20T12:00:00Z"))).toBe(
+		// Local times, as the check is. 31 Dec 23:59 and 1 Jan 00:00 are fires 60 and 61, then 59 and 60.
+		expect(cronScheduleError(closeAtNewYear, new Date(2026, 11, 2, 12))).toBeNull();
+		expect(cronScheduleError(closeAtNewYear, new Date(2026, 11, 3, 0, 30))).toBe(
 			"Fires must be at least 5 minutes apart.",
 		);
 	});

@@ -59,9 +59,9 @@ describe("calendar validation", () => {
 	it("checks the gaps between the next 200 runs from the clock's time", () => {
 		// One minute apart only where 31 Dec meets 1 Jan.
 		const closeAtNewYear = "0,59 0,23 1-31/2 1,3,5,7,10,12 *";
-		vi.setSystemTime(new Date("2026-11-24T12:00:00Z")); // the pair is runs 64 and 65
+		vi.setSystemTime(new Date("2026-05-29T00:30:00Z")); // the pair is runs 199 and 200
 		expect(error(closeAtNewYear)).toBe("Runs must be at least 15 minutes apart.");
-		vi.setSystemTime(new Date("2026-01-02T12:00:00Z")); // over 200 runs before the pair
+		vi.setSystemTime(new Date("2026-05-28T12:00:00Z")); // one run earlier: 200 and 201
 		expect(error(closeAtNewYear)).toBeNull();
 	});
 });
