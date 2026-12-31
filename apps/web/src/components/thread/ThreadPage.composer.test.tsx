@@ -388,6 +388,7 @@ vi.mock("./git/GitOutcome", async (importOriginal) => {
 
 vi.mock("@/lib/api/hooks/use-thread-pull-requests", () => ({
 	usePanelPullRequests: () => ({ data: undefined, watch: () => undefined }),
+	useWatchPullRequest: () => ({ set: () => undefined, wants: () => undefined }),
 }));
 
 vi.mock("@/hooks/use-page-title", () => ({
