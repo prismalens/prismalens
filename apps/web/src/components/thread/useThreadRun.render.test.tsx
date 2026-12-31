@@ -292,8 +292,15 @@ describe("useThreadRun: sending a message", () => {
 			await captured?.sendMessage("and the replica?", "queue");
 		});
 		// The message lands; the read of the run fails, so its time stands.
-		h.history = [step(5), step(7)];
+		const landed = {
+			...step(7),
+			kind: "operator_message",
+			messageId: "m1",
+			text: "and the replica?",
+		};
+		h.history = [step(5), landed];
 		await act(async () => root.render(<Capture />));
+		expect(captured?.events).toEqual([step(5), landed]);
 		expect(captured?.resuming).toBe(true);
 		h.readAt = 2;
 		await act(async () => root.render(<Capture />));
