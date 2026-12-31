@@ -137,7 +137,7 @@ async function main() {
 		);
 	const { api } = await connect(url);
 	const seen = [];
-	for (const c of cases) seen.push(await observe(api, c));
+	for (const c of cases) seen.push(await observe(api, url, c));
 	const loop = seen.find((o) => o.case === "message-loop");
 	const observed = loop
 		? { messages: loop.messages, pairCapAt: loop.pairCapAt, held: loop.held }
@@ -213,7 +213,7 @@ async function loopCase(api) {
 }
 
 /** Fires one case and waits for its thread to show what the case promises. */
-async function observe(api, name) {
+async function observe(api, url, name) {
 	if (name === "message-loop") return loopCase(api);
 	const id = await startThread(api, name, `Simulated ${name}`);
 	const live = LIVE_CASES.has(name);
