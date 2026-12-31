@@ -1,0 +1,38 @@
+{
+	"description": "Try 2 and every later message hold until released.",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.106.0-fake"
+	},
+	"turns": [
+		[
+			{
+				"error": {
+					"code": -32603,
+					"message": "Internal error: Rate limit reached for requests",
+					"data": {
+						"status": 429,
+						"type": "rate_limit_error",
+						"retryAfterSeconds": 1
+					}
+				}
+			}
+		],
+		[
+			{
+				"waitForRelease": true
+			},
+			{
+				"say": "Done."
+			}
+		]
+	],
+	"followUp": [
+		{
+			"waitForRelease": true
+		},
+		{
+			"say": "Done again."
+		}
+	]
+}

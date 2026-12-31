@@ -610,7 +610,7 @@ model ThreadEvent {
   id              String   @id @default(uuid())
   threadId String
   seq             Int // CanonicalEvent.seq (per-branch monotonic)
-  ordinal         Int      @default(0) // commit order, stamped by a trigger (migration 20261212000000_baseline_060)
+  ordinal         Int      @default(0) // commit order, stamped by a trigger (migration 20261231000000_baseline_060)
   branchId        String // CanonicalEvent.branchId
   event           String // JSON: the full CanonicalEvent
   foldedBy        String? // null = visible; a rewindId, or "undo:<rewindId>" (#1193)
@@ -748,6 +748,8 @@ model Job {
   /// One live job per thread — the dedupe key that replaced the queue's job id.
   threadId String @unique
   payload         String // JSON: ThreadJobData
+  /// The message the run is at, once it is another than the one its payload starts.
+  root            String?
   /// 1 critical … 4 low. Ordering only — NOT a fairness key.
   priority        Int    @default(3)
   /// pending, running, succeeded, failed, cancelled
@@ -865,6 +867,7 @@ model ThreadMessage {
   state       String    @default("queued") // queued | moved (it is a queue item) | delivered | withdrawn
   requestId   String // the sender's idempotency key; a result's is its child's end
   stoppedBy   String? // a stop notice's JSON StoppedBy, as it was when the thread stopped
+  behindApps  String? // JSON ToolClient ids behind the words when they were sent; null in a row older than this
   createdAt   DateTime  @default(now())
   deliveredAt DateTime?
 

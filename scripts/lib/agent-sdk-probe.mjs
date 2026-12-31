@@ -3,8 +3,8 @@
 // Copyright 2026 Sumit Patel
 
 // Probes the Claude Agent SDK in an installed app the way its consumers use it, with no
-// credentials (#1269): every symbol engine and the adapters import, with its exact type,
-// then accountInfo, the usage call and engine's readLimits against scripts/lib/fake-claude.mjs.
+// credentials (#1269): every symbol the runtime and the adapters import, with its exact type,
+// then accountInfo, the usage call and the runtime's readLimits against scripts/lib/fake-claude.mjs.
 // Usage: node scripts/lib/agent-sdk-probe.mjs <installed app dir>
 
 import { deepStrictEqual, strictEqual } from "node:assert/strict";
@@ -142,7 +142,6 @@ export async function checkSignedOut(query, base = bareEnv()) {
 }
 
 export async function probe(appDir) {
-	const engineDir = join(appDir, "node_modules", "@prismalens", "engine");
 	const adaptersDir = join(
 		appDir,
 		"node_modules",
@@ -152,10 +151,8 @@ export async function probe(appDir) {
 		"adapters",
 	);
 	const problems = [];
-	const engine = await symbolProblems(join(engineDir, "package.json"), [
-		"query",
-	]);
-	problems.push(...engine.problems.map((p) => `engine ${p}`));
+	const runtime = await symbolProblems(join(appDir, "package.json"), ["query"]);
+	problems.push(...runtime.problems.map((p) => `runtime ${p}`));
 	let symbols = 1;
 	for (const [file, names] of adapterImports(adaptersDir)) {
 		symbols += names.size;
@@ -165,14 +162,11 @@ export async function probe(appDir) {
 	if (problems.length) throw new Error(problems.join("\n"));
 
 	const base = bareEnv();
-	await checkSignedOut(engine.sdk.query, base);
+	await checkSignedOut(runtime.sdk.query, base);
 
-	const manifest = JSON.parse(
-		readFileSync(join(engineDir, "package.json"), "utf8"),
-	);
-	const entry = manifest.exports?.["."]?.import ?? manifest.main;
 	const { readLimits } = await import(
-		pathToFileURL(join(engineDir, entry)).href
+		pathToFileURL(join(appDir, "dist/src/agents/engine/run/limits-read.js"))
+			.href
 	);
 	const scratch = mkdtempSync(join(tmpdir(), "pl-sdk-probe-"));
 	try {

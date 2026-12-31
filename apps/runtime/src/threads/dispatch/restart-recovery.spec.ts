@@ -1,0 +1,351 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import type {
+	ThreadJobData,
+	RestartRecovery,
+} from "@prismalens/wire";
+import { describe, expect, it } from "vitest";
+import { recoveryPayload } from "./dispatch.service.js";
+import {
+	composeRestartMessage,
+	notResumedReason,
+	type RecoveryInput,
+	type RestartFacts,
+	span,
+} from "./restart-recovery.js";
+
+const NOW = new Date("2026-10-28T09:14:00Z");
+const min = 60_000;
+
+const input = (over: Partial<RecoveryInput> = {}): RecoveryInput => ({
+	enabled: true,
+	now: NOW,
+	lastActivityAt: new Date(NOW.getTime() - 22 * min),
+	attempt: 1,
+	bootLoop: false,
+	contained: true,
+	agent: "Codex",
+	preflight: null,
+	...over,
+});
+
+describe("notResumedReason (#981)", () => {
+	it("resumes a run cut off minutes ago", () => {
+		expect(notResumedReason(input())).toBeNull();
+	});
+
+	it("names each reason a run is left for the operator", () => {
+		expect(notResumedReason(input({ enabled: false }))).toBe(
+			"Resume after a restart is off in Settings.",
+		);
+		expect(notResumedReason(input({ contained: false }))).toMatch(
+			/^Codex from before the restart may still be running/,
+		);
+		expect(notResumedReason(input({ bootLoop: true }))).toMatch(/within 2 minutes/);
+		expect(notResumedReason(input({ attempt: 3 }))).toBeNull();
+		expect(notResumedReason(input({ attempt: 4 }))).toBe(
+			"PrismaLens stopped again during each of the last 3 resumes of this run, so it stopped trying.",
+		);
+		expect(
+			notResumedReason(
+				input({ lastActivityAt: new Date(NOW.getTime() - 50 * 60 * min) }),
+			),
+		).toMatch(/^PrismaLens was off for 2 days, and a run resumes on its own only within a day/);
+		expect(notResumedReason(input({ preflight: "Codex isn't signed in." }))).toBe(
+			"Codex isn't signed in.",
+		);
+	});
+
+	it("an agent that may still be running wins over every other reason: a second one is never started", () => {
+		expect(
+			notResumedReason(input({ contained: false, attempt: 9, preflight: "x" })),
+		).toMatch(/may still be running/);
+	});
+});
+
+describe("span", () => {
+	it("reads in minutes, hours or days", () => {
+		expect(span(22 * min)).toBe("22 minutes");
+		expect(span(1 * min)).toBe("1 minute");
+		expect(span(5 * 60 * min)).toBe("5 hours");
+		expect(span(63 * 60 * min)).toBe("3 days");
+	});
+});
+
+const facts = (over: Partial<RestartFacts> = {}): RestartFacts => ({
+	stoppedAt: new Date("2026-10-28T08:52:00Z"),
+	resumedAt: NOW,
+	timeZone: "UTC",
+	deniedAsks: [],
+	workspace: [{ repo: null, state: "as-was", head: "4f1c2ab9d0" }],
+	...over,
+});
+
+describe("composeRestartMessage (#981)", () => {
+	it("names the gap, the uncertain last command, the workspace and the next step", () => {
+		expect(composeRestartMessage(facts())).toBe(
+			"PrismaLens stopped at 28 Oct, 08:52 and started again at 28 Oct, 09:14 (times UTC), 22 minutes later. Your last command may or may not have completed: check before relying on its effect. Your workspace is at commit 4f1c2ab, as it was. Continue the thread from your last step.",
+		);
+	});
+
+	it("says only what git showed about the workspace (OBJ-011)", () => {
+		const text = composeRestartMessage(
+			facts({
+				workspace: [
+					{ repo: "api", state: "changed", head: "4f1c2ab9", changed: 3 },
+					{ repo: "web", state: "moved", head: "aaaaaaa1", recorded: "bbbbbbb2" },
+					{ repo: "infra", state: "rebuilt", head: "ccccccc3" },
+				],
+			}),
+		);
+		expect(text).toContain(
+			"Your workspace for api is at commit 4f1c2ab with 3 changed files (git status), which may include your edits from before the stop.",
+		);
+		expect(text).toContain("Your workspace for web is at commit aaaaaaa, not bbbbbbb as recorded.");
+		expect(text).toContain("changes you made to its files before the stop are gone.");
+	});
+
+	it("an interrupted answer is told the question, and a denied ask may be asked again", () => {
+		const text = composeRestartMessage(
+			facts({ question: "why did p99 jump?", deniedAsks: ["run kubectl rollout restart"] }),
+		);
+		expect(text).toContain(
+			"Your request to run kubectl rollout restart was closed unanswered because PrismaLens stopped; ask again if you still need it.",
+		);
+		expect(text.endsWith('You were answering: "why did p99 jump?". Answer it.')).toBe(true);
+	});
+});
+
+describe("composeRestartMessage after a provider refusal or a restart (#1334 L3-03)", () => {
+	it("a provider note says a tool had run, asks to confirm a state-changing command, never quotes the message, and ends Carry on from your last step.", () => {
+		const text = composeRestartMessage(
+			facts({ cause: "provider", question: "PL-SECRET refused words" }),
+		);
+		expect(
+			text.startsWith(
+				"Your model provider refused to go on with this turn at 28 Oct, 08:52 (times UTC), after some of its tools had run. Confirm a state-changing command did not take effect before repeating it.",
+			),
+		).toBe(true);
+		expect(text.endsWith("Carry on from your last step.")).toBe(true);
+		expect(text).not.toContain("PL-SECRET refused words");
+		expect(text).not.toContain("The message it refused was");
+	});
+
+	it("a provider note also never quotes the question and ends Carry on from your last step.", () => {
+		const text = composeRestartMessage(
+			facts({ cause: "provider", question: "why did p99 jump?" }),
+		);
+		expect(text).not.toContain("why did p99 jump?");
+		expect(text).not.toContain("The message it refused was");
+		expect(text.endsWith("Carry on from your last step.")).toBe(true);
+	});
+
+	it.each([undefined, "agent_exit"] as const)(
+		"a turn with a question (cause %s) ends You were answering the question and Answer it.",
+		(cause) => {
+			const text = composeRestartMessage(
+				facts({ ...(cause ? { cause } : {}), question: "PL-B resent words" }),
+			);
+			expect(text.endsWith('You were answering: "PL-B resent words". Answer it.')).toBe(true);
+			expect(text).not.toContain("The message it refused was");
+		},
+	);
+
+	it("a sign-in note says the sign-in expired, that PrismaLens is continuing, and to confirm a state-changing command did not take effect", () => {
+		const opening =
+			"Your sign-in expired during this turn, so it stopped part way, and PrismaLens is continuing it. Your last command may or may not have completed: confirm a state-changing command did not take effect before repeating it.";
+		expect(composeRestartMessage(facts({ cause: "sign_in" })).slice(0, opening.length)).toBe(opening);
+	});
+
+	it("a restart or agent exit keeps its own wording", () => {
+		expect(composeRestartMessage(facts({ cause: "agent_exit" }))).toBe(
+			"Your agent process exited at 28 Oct, 08:52 (times UTC) during this turn and PrismaLens started it again. Your last command may or may not have completed: confirm a state-changing command did not take effect before repeating it. Your workspace is at commit 4f1c2ab, as it was. Continue the thread from your last step.",
+		);
+	});
+});
+
+describe("observeWorkspace (#981 OBJ-011)", () => {
+	it("tells a kept, changed, moved and rebuilt workspace apart from what git shows", async () => {
+		const { observeWorkspace } = await import("./thread-run.js");
+		const H = "4f1c2ab9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f";
+		const git = (dir: string, args: string[]) =>
+			args[0] === "rev-parse"
+				? `${dir === "/moved" ? "aaaaaaa1111111111111111111111111111111111" : H}\n`
+				: dir === "/changed"
+					? " M src/pool.ts\n?? notes.md\n"
+					: "";
+		const repos = ["/kept", "/changed", "/moved", "/gone"].map((dir) => ({ name: dir.slice(1), dir, head: H }));
+		const existed = new Map([["/kept", true], ["/changed", true], ["/moved", true], ["/gone", false]]);
+		expect(await observeWorkspace(repos, existed, git)).toEqual([
+			{ repo: "kept", state: "as-was", head: H },
+			{ repo: "changed", state: "changed", head: H, changed: 2 },
+			{ repo: "moved", state: "moved", head: "aaaaaaa1111111111111111111111111111111111", recorded: H },
+			{ repo: "gone", state: "rebuilt", head: H },
+		]);
+		expect(await observeWorkspace([repos[0] as (typeof repos)[0]], existed, git)).toEqual([{ repo: null, state: "as-was", head: H }]);
+	});
+});
+
+describe("recoveryPayload (#1179 D6)", () => {
+	const plan = { route: "load" as const, harness: "codex" as const };
+	const restart: RestartRecovery = {
+		attempt: 1,
+		stoppedAt: NOW.toISOString(),
+		lastActivityAt: NOW.toISOString(),
+		by: "auto",
+	};
+
+
+	it("keeps wakeId, messageId and delivers on an answer turn", () => {
+		const original: ThreadJobData = {
+			threadId: "inv-1",
+			resume: {
+				text: "what is happening?",
+				mode: "queue",
+				restore: { status: "completed", completedAt: null, error: null },
+				wakeId: "wake-123",
+				messageId: "msg-456",
+				delivers: ["del-789", "del-012"],
+			},
+		};
+		const recovered = recoveryPayload(original, plan, restart);
+		expect(recovered.resume?.wakeId).toBe("wake-123");
+		expect(recovered.resume?.messageId).toBe("msg-456");
+		expect(recovered.resume?.delivers).toEqual(["del-789", "del-012"]);
+	});
+
+	it("asks an answer turn again with its attachments and context, so a fresh session gets the whole message (#1334 L3)", () => {
+		const attachment = {
+			id: "2f6f4a1e-8a1b-4c3d-9e0f-112233445566",
+			name: "worker.log",
+			mimeType: "text/plain",
+			size: 2048,
+			path: "/data/attachments/worker.log",
+		};
+		const context = { addendum: "Use the attached log.", quotes: [] };
+		const original: ThreadJobData = {
+			threadId: "inv-1",
+			resume: {
+				text: "why does the worker crash?",
+				mode: "queue",
+				restore: { status: "completed", completedAt: null, error: null },
+				attachments: [attachment],
+				context,
+			},
+		};
+
+		const recovered = recoveryPayload(original, plan, restart);
+
+		expect(recovered.resume?.text).toBe("why does the worker crash?");
+		expect(recovered.resume?.attachments).toEqual([attachment]);
+		expect(recovered.resume?.context).toEqual(context);
+	});
+
+	it("asks a cut first message again with its attachments and context from chat (#1334 L3)", () => {
+		const attachment = {
+			id: "2f6f4a1e-8a1b-4c3d-9e0f-112233445566",
+			name: "worker.log",
+			mimeType: "text/plain",
+			size: 2048,
+			path: "/data/attachments/worker.log",
+		};
+		const context = { addendum: "Use the attached log.", quotes: [] };
+		const original: ThreadJobData = {
+			threadId: "inv-1",
+			chat: { text: "why does the worker crash?", attachments: [attachment], context },
+		};
+
+		const recovered = recoveryPayload(original, plan, restart);
+
+		expect(recovered.resume?.text).toBe("why does the worker crash?");
+		expect(recovered.resume?.attachments).toEqual([attachment]);
+		expect(recovered.resume?.context).toEqual(context);
+	});
+
+	it("does not set wake fields when absent in original", () => {
+		const noWake: ThreadJobData = {
+			threadId: "inv-1",
+			resume: {
+				text: "what is happening?",
+				mode: "queue",
+				restore: { status: "completed", completedAt: null, error: null },
+			},
+		};
+		const recoveredNoWake = recoveryPayload(noWake, plan, restart);
+		expect(recoveredNoWake.resume?.wakeId).toBeUndefined();
+		expect(recoveredNoWake.resume?.messageId).toBeUndefined();
+		expect(recoveredNoWake.resume?.delivers).toBeUndefined();
+	});
+
+	const rewound = (
+		rewind: NonNullable<ThreadJobData["resume"]>["rewind"],
+		handoff: boolean,
+	): ThreadJobData => ({
+		threadId: "inv-1",
+		resume: {
+			text: "EDITED question",
+			mode: "queue",
+			restore: { status: "completed", completedAt: null, error: null },
+			...(handoff ? { handoff } : {}),
+			...(rewind ? { rewind } : {}),
+		},
+	});
+
+	it("keeps a replayed rewind and its handoff on the recovered answer turn (#1193)", () => {
+		const rewind = {
+			rewindId: "6f1c2a4e-1b7d-4c3e-9a2f-0d5e8b7c6a10",
+			fork: null,
+			why: "The agent cannot fork its session.",
+		};
+		const recovered = recoveryPayload(
+			rewound(rewind, true),
+			plan,
+			restart,
+		);
+		expect(recovered.resume?.rewind).toEqual(rewind);
+		expect(recovered.resume?.handoff).toBe(true);
+	});
+
+	it("keeps a forked rewind on the recovered turn without forcing a handoff (#1193)", () => {
+		const rewind = {
+			rewindId: "6f1c2a4e-1b7d-4c3e-9a2f-0d5e8b7c6a10",
+			fork: {
+				from: "session-1",
+				messageId: "msg-9",
+				adapter: "codex",
+				tail: { prompts: 1, text: "Last." },
+			},
+		};
+		const recovered = recoveryPayload(
+			rewound(rewind, false),
+			plan,
+			restart,
+		);
+		expect(recovered.resume?.rewind).toEqual(rewind);
+		expect(recovered.resume?.handoff).toBeUndefined();
+	});
+
+	it("keeps a fresh follow-up's handoff on the recovered turn (#1193)", () => {
+		const recovered = recoveryPayload(
+			rewound(undefined, true),
+			plan,
+			restart,
+		);
+		expect(recovered.resume?.handoff).toBe(true);
+	});
+
+	it(
+		"keeps the set-aside range of a skipped turn on the recovered turn (#1334 L3-03)",
+		() => {
+			const setAside = { fromSeq: 12, throughSeq: 19, fork: null };
+			const original = rewound(undefined, false);
+			if (!original.resume) throw new Error("no resume");
+			original.resume.setAside = setAside;
+
+			const recovered = recoveryPayload(original, plan, restart);
+
+			expect(recovered.resume?.setAside).toEqual(setAside);
+		},
+	);
+});

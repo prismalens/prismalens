@@ -50,7 +50,7 @@ export function installLauncher(dir, version = "0.5.6", pins = undefined) {
 		join(bin, "launcher.mjs"),
 	);
 	copyFileSync(
-		join(HERE, "../../packages/@prismalens/config/src/npm-network.mjs"),
+		join(HERE, "../../apps/runtime/src/host/config/npm-network.mjs"),
 		join(bin, "npm-network.mjs"),
 	);
 	copyFileSync(join(HERE, "ini.cjs"), join(bin, "ini.cjs"));
@@ -66,7 +66,7 @@ export function installLauncher(dir, version = "0.5.6", pins = undefined) {
 /**
  * The stand-in app: prints what it was started with, and with `--signals` logs every signal
  * to a file, finishing a slow shutdown on the first and exiting at once on a second, as
- * the API does (packages/api/src/main.ts, armForcedExitOnSecondSignal).
+ * the API does (apps/runtime/src/bootstrap/main.ts, armForcedExitOnSecondSignal).
  */
 const APP = `
 const fs = require("node:fs");
@@ -76,7 +76,7 @@ if (a[0] === "--signals") {
 	const log = a[1];
 	let natives = 0;
 	let stopping = false;
-	// As Nest does: hooks run, the listeners go, then the signal is raised again to die by it.
+	// As the app does: it stops, the listeners go, then the signal is raised again to die by it.
 	const shutdown = (why) => {
 		fs.appendFileSync(log, why + "\\n");
 		setTimeout(() => {

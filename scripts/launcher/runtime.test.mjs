@@ -1086,42 +1086,43 @@ test("retired migration histories explain that the database cannot upgrade", () 
 	);
 });
 
-test("a switch refuses a retired ledger without changing the pointer or database", async () => {
-	const { dir, bin, mirror, cache } = setup();
-	const { url } = release(mirror, "0.5.6", {
-		migrations: ["20261001000000_init"],
+for (const init of ["20260911192405_init", "20261212000000_baseline_060"])
+	test(`a switch refuses ${init} without changing the pointer or database`, async () => {
+		const { dir, bin, mirror, cache } = setup();
+		const { url } = release(mirror, "0.5.6", {
+			migrations: ["20261001000000_init"],
+		});
+		const env = {
+			PRISMALENS_INSTALL_DIR: dirname(cache),
+			PRISMALENS_RELEASE_BASE_URL: url,
+		};
+		assert.equal((await launch(bin, ["--exit", "0"], env)).status, 0);
+		const pointer = readPointer(cache, HOST);
+		const workspace = join(dir, "ws");
+		mkdirSync(join(workspace, "data"), { recursive: true });
+		writeFileSync(
+			join(workspace, "home.json"),
+			JSON.stringify({
+				format: 1,
+				instanceId: "00000000-0000-4000-8000-000000000001",
+				port: 3000,
+				createdBy: "0.5.0",
+				createdAt: "2026-01-01T00:00:00.000Z",
+			}),
+		);
+		const file = join(workspace, "data", "prismalens.db");
+		database(file, [init]);
+		const before = readFileSync(file);
+		const result = await launch(
+			bin,
+			["--launcher-switch", "stable", "--home", workspace],
+			env,
+		);
+		assert.equal(result.status, 1);
+		assert.equal(
+			result.stderr.trim(),
+			`prismalens: ${file} was created by a PrismaLens version whose migration history was replaced before 0.5.6; it does not upgrade. Nothing was changed: this copy stays on stable 0.5.6. To go to 0.5.6 anyway, move the file aside or point PRISMALENS_HOME at a different directory, then switch again.`,
+		);
+		assert.deepEqual(readPointer(cache, HOST), pointer);
+		assert.deepEqual(readFileSync(file), before);
 	});
-	const env = {
-		PRISMALENS_INSTALL_DIR: dirname(cache),
-		PRISMALENS_RELEASE_BASE_URL: url,
-	};
-	assert.equal((await launch(bin, ["--exit", "0"], env)).status, 0);
-	const pointer = readPointer(cache, HOST);
-	const workspace = join(dir, "ws");
-	mkdirSync(join(workspace, "data"), { recursive: true });
-	writeFileSync(
-		join(workspace, "home.json"),
-		JSON.stringify({
-			format: 1,
-			instanceId: "00000000-0000-4000-8000-000000000001",
-			port: 3000,
-			createdBy: "0.5.0",
-			createdAt: "2026-01-01T00:00:00.000Z",
-		}),
-	);
-	const file = join(workspace, "data", "prismalens.db");
-	database(file, ["20260911192405_init"]);
-	const before = readFileSync(file);
-	const result = await launch(
-		bin,
-		["--launcher-switch", "stable", "--home", workspace],
-		env,
-	);
-	assert.equal(result.status, 1);
-	assert.equal(
-		result.stderr.trim(),
-		`prismalens: ${file} was created by a PrismaLens version whose migration history was replaced before 0.5.6; it does not upgrade. Nothing was changed: this copy stays on stable 0.5.6. To go to 0.5.6 anyway, move the file aside or point PRISMALENS_HOME at a different directory, then switch again.`,
-	);
-	assert.deepEqual(readPointer(cache, HOST), pointer);
-	assert.deepEqual(readFileSync(file), before);
-});

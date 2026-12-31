@@ -1,0 +1,47 @@
+{
+	"description": "Try 2 is cancelled and still fails with a retryable 429 afterwards.",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.106.0-fake"
+	},
+	"turns": [
+		[
+			{
+				"error": {
+					"code": -32603,
+					"message": "Internal error: Rate limit reached for requests",
+					"data": {
+						"status": 429,
+						"type": "rate_limit_error",
+						"retryAfterSeconds": 1
+					}
+				}
+			}
+		],
+		[
+			{
+				"waitForCancel": true,
+				"keepGoing": true
+			},
+			{
+				"delayMs": 300
+			},
+			{
+				"error": {
+					"code": -32603,
+					"message": "Internal error: Rate limit reached for requests",
+					"data": {
+						"status": 429,
+						"type": "rate_limit_error",
+						"retryAfterSeconds": 1
+					}
+				}
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "Done."
+		}
+	]
+}

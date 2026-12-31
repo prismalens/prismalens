@@ -44,7 +44,7 @@ const PORT = process.env.PL_UP_PORT ?? "3100";
 
 function tarball() {
 	if (process.env.PRISMALENS_TARBALL) return process.env.PRISMALENS_TARBALL;
-	const out = join(ROOT, "packages", "cli", "dist-pack");
+	const out = join(ROOT, "apps", "runtime", "dist-pack");
 	// Pack by DEFAULT. Reusing a stale tarball would silently test yesterday's
 	// artifact and report it as today's — the exact failure mode this harness
 	// exists to catch. Reuse is an explicit opt-in.
@@ -55,6 +55,7 @@ function tarball() {
 	if (!reuse) {
 		console.log("[pl-up-e2e] packing the tarball under test");
 		execFileSync("node", [join(ROOT, "scripts", "pack-cli.mjs")], {
+			windowsHide: true,
 			cwd: ROOT,
 			stdio: "inherit",
 		});
@@ -121,6 +122,7 @@ const [cmd, args] =
 			]
 		: [bin, ["up", "--no-open"]];
 const child = spawn(cmd, args, {
+	windowsHide: true,
 	stdio: ["inherit", "pipe", "inherit"],
 	env: {
 		...process.env,
