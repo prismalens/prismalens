@@ -118,7 +118,7 @@ interface Picked {
 
 type NewThreadProps = Omit<
 	Parameters<typeof NewThreadBox>[0],
-	"seed" | "sourceLevel"
+	"seed" | "sourceLevel" | "sourceLogin"
 >;
 
 export function NewThread(props: NewThreadProps) {
@@ -141,7 +141,11 @@ function ForkBox({
 		? (knownAccessLevel(source.data.accessLevel) ?? "default")
 		: UNREAD_ACCESS_LEVEL;
 	return (
-		<NewThreadBox {...box} sourceLevel={source.isLoading ? "loading" : read} />
+		<NewThreadBox
+			{...box}
+			sourceLevel={source.isLoading ? "loading" : read}
+			sourceLogin={source.data}
+		/>
 	);
 }
 
@@ -152,6 +156,7 @@ function ForkBox({
 function NewThreadBox({
 	seed,
 	sourceLevel = "default",
+	sourceLogin,
 	subject,
 	scopeSubject,
 	draft,
@@ -176,6 +181,8 @@ function NewThreadBox({
 	seed: NewThreadSeed | null;
 	/** What a fork's source thread runs at; "default" where it names none, as the server reads it. */
 	sourceLevel?: AccessLevel | "loading" | "default";
+	/** The agent and sign-in a fork's source thread runs on. */
+	sourceLogin?: { harness?: string | null; agentInstance?: string | null };
 	subject: ThreadStartSubject;
 	/** The subject the box keeps its draft under, when that differs from the one the send starts on. */
 	scopeSubject?: ThreadStartSubject;
@@ -354,10 +361,15 @@ function NewThreadBox({
 				? (choice.efforts[hid] ?? null)
 				: null;
 	const levelLoading = choice.isLoading || sourceLevel === "loading";
+	// The server keeps the source's sign-in on a fork to the same agent, so its default level applies.
+	const levelAgent =
+		sourceLogin?.harness === hid
+			? forLogin(harness, choice.instances, sourceLogin?.agentInstance)
+			: harness;
 	const accessLevel =
 		picked.accessLevel ??
 		(sourceLevel === "default" || sourceLevel === "loading"
-			? defaultAccessOf(harness, choice.axes).level.level
+			? defaultAccessOf(levelAgent, choice.axes).level.level
 			: sourceLevel);
 	const shownLevel = picked.accessLevel ?? (levelLoading ? null : accessLevel);
 	const gate = harness && !choice.isLoading ? composerGate(harness, model) : {};

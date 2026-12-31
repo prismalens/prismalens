@@ -6,10 +6,13 @@
  * The permission the message box shows is the one its thread runs at: while the person's settings
  * still load it names no level, and a fork shows the level it takes from its source thread.
  */
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { test } from "../steps/fixtures";
 import { startChat, visit, waitForRun } from "../steps/product";
+import { forgetLevel } from "../steps/stack-rows";
 
 const AGENT = "claude-code";
 const NAMES = {
@@ -18,7 +21,7 @@ const NAMES = {
 } as const;
 type Level = keyof typeof NAMES;
 
-async function defaultLevel(page: Page, level: Level) {
+async function defaultLevel(page: Page, level: Level | null) {
 	await page.request.post("/api/settings/harness/check", {
 		data: { id: AGENT },
 	});
@@ -178,6 +181,68 @@ for (const [source, byDefault] of [
 		await expect(page).not.toHaveURL(new RegExp(id));
 		expect(await openThreadLevel(page)).toBe(source);
 	});
+
+test("a fork of a thread with no stored level shows and runs at its own sign-in's level, not the default sign-in's", async ({
+	page,
+}) => {
+	const workspace = process.env.PRISMALENS_E2E_WORKSPACE_DIR;
+	if (!workspace) throw new Error("The journey needs its own stack workspace");
+	const claudeMode = (folder: string, defaultMode: string) => {
+		mkdirSync(folder, { recursive: true });
+		const file = join(folder, "settings.json");
+		writeFileSync(file, JSON.stringify({ permissions: { defaultMode } }));
+		return file;
+	};
+	const wide = claudeMode(
+		join(workspace, "fake-agent-state", "external", ".claude"),
+		"bypassPermissions",
+	);
+	try {
+		await defaultLevel(page, null);
+		const made = await page.request.post("/api/settings/agent-instances", {
+			data: { harness: AGENT, label: "Work" },
+		});
+		expect(made.ok(), await made.text()).toBe(true);
+		const login = (await made.json()) as { id: string; home: string };
+		claudeMode(login.home, "default");
+		const started = await page.request.post("/api/threads", {
+			data: {
+				subject: { kind: "none" },
+				text: "Rename retryOnce to retry",
+				harness: AGENT,
+				agentInstance: login.id,
+			},
+		});
+		expect(started.ok(), await started.text()).toBe(true);
+		const { threadId: id } = (await started.json()) as { threadId: string };
+		await waitForRun(
+			page,
+			id,
+			(r) => r.status === "completed",
+			"the source thread to finish",
+		);
+		forgetLevel(id);
+
+		await visit(page, "/new?none=true");
+		await expect(page.getByTestId("access-chip")).toHaveAccessibleName(
+			NAMES["full-access"],
+		);
+		await visit(page, `/threads/${id}`);
+		await page.getByRole("main").getByTestId("thread-menu").click();
+		await page.getByRole("menuitem", { name: "Fork here" }).click();
+		await expect(page.getByTestId("carry-line")).toBeVisible();
+		await expect(page.getByTestId("access-chip")).toHaveAccessibleName(
+			NAMES.supervised,
+		);
+		const box = page.getByTestId("composer-input");
+		await box.fill("Carry on");
+		await box.press("Enter");
+		await expect(page).not.toHaveURL(/\/new\?/);
+		expect(await openThreadLevel(page)).toBe("supervised");
+	} finally {
+		rmSync(wide, { force: true });
+	}
+});
 
 for (const by of ["Enter", "a click"] as const)
 	test(`a schedule saved by ${by} as the settings load shows the saved level before it is made, and its run takes that level`, async ({

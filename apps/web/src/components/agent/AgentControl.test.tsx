@@ -179,6 +179,12 @@ describe("the closed control", () => {
 		await draw({ level: null });
 		expect(label("access-chip")).toBe("Permission: Loading");
 		await press("access-chip");
+		expect(names("access-menu")).toEqual([
+			"Ask always",
+			"Auto-accept edits",
+			"Auto",
+			"Full access",
+		]);
 		expect(checked("access-menu")).toEqual([]);
 	});
 
