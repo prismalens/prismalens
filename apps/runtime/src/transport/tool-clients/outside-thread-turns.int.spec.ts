@@ -121,7 +121,7 @@ describe("the turns an app set off", () => {
 	it("end at a Disconnect that stops them, which names each with what would still wake it, and again answers the same shape", async () => {
 		const app = await newApp({}, "Stops");
 		const [plain, waking] = [await takenTurn(app, "stops-1"), await takenTurn(app, "stops-2")];
-		// The Stop holds a wake the agent asked for itself; an idle compaction stays.
+		// The Stop holds a wake and a schedule the agent asked for itself; an idle compaction stays.
 		const wake = (threadId: string, kind: string) => ({
 			threadId,
 			kind,
@@ -131,6 +131,15 @@ describe("the turns an app set off", () => {
 		});
 		await prisma.threadWake.createMany({
 			data: [wake(plain, "agent"), wake(waking, "idle_compact")],
+		});
+		await prisma.cronJob.create({
+			data: {
+				threadId: plain,
+				name: "rates",
+				prompt: "Read the rates",
+				schedule: "0 0 1 1 *",
+				nextAt: new Date(Date.now() + 60 * 60_000),
+			},
 		});
 		expect(await runningOf(app)).toBe(2);
 		const { threads, ...rest } = await disconnected(app, true);

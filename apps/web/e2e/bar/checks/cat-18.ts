@@ -96,10 +96,10 @@ export default defineChecks([
 
 			// 3. A changed row shows Reset, and Reset restores the default
 			await open("/settings?tab=permissions");
-			const select = page.getByTestId("permissions-agent-codex-select");
+			const select = page.getByTestId("permissions-agent-claude-code-select");
 			await expect(select).toBeVisible();
 			const original = (await select.innerText()).trim();
-			const agentRow = page.getByTestId("permissions-agent-codex");
+			const agentRow = page.getByTestId("permissions-agent-claude-code");
 			const reset = agentRow.getByRole("button", { name: "Reset" });
 			await expect(reset).toHaveCount(0);
 			await select.click();
@@ -124,7 +124,7 @@ export default defineChecks([
 
 			return verdict(
 				fails,
-				`search across settings returned ${foundCount} items; all search rows read name, sentence and page; ${rowCount} General rows each have a name and a control; Codex permission "${original}" -> "${other}" showed Reset, which restored "${original}"`,
+				`search across settings returned ${foundCount} items; all search rows read name, sentence and page; ${rowCount} General rows each have a name and a control; Claude Code permission "${original}" -> "${other}" showed Reset, which restored "${original}"`,
 			);
 		},
 	},
@@ -225,7 +225,7 @@ export default defineChecks([
 			).trim();
 			await open("/settings?tab=permissions");
 			const perAgent = await Promise.all(
-				["opencode", "claude-code", "codex"].map(async (id) =>
+				["opencode", "claude-code"].map(async (id) =>
 					(
 						await page.getByTestId(`permissions-agent-${id}-select`).innerText()
 					).trim(),
@@ -255,9 +255,10 @@ export default defineChecks([
 					`composer permission "${accessText}" matches no Settings per-agent default [${perAgent.join(", ")}]`,
 				);
 			}
-			const composerEffort = (
-				await page.getByTestId("effort-chip").innerText()
-			).trim();
+			// Settings names the control itself for an agent with no effort levels; the box then shows none.
+			const chip = page.getByTestId("effort-chip");
+			const composerEffort =
+				(await chip.count()) > 0 ? (await chip.innerText()).trim() : "Effort";
 			if (composerEffort !== settingsEffort) {
 				fails.push(
 					`composer effort "${composerEffort}" does not match Settings "${settingsEffort}"`,
@@ -394,10 +395,10 @@ export default defineChecks([
 		async run({ page, open }) {
 			const fails: string[] = [];
 			await open("/settings?tab=permissions");
-			const select = page.getByTestId("permissions-agent-codex-select");
+			const select = page.getByTestId("permissions-agent-claude-code-select");
 			await expect(select).toBeVisible();
 			const original = (await select.innerText()).trim();
-			const row = page.getByTestId("permissions-agent-codex");
+			const row = page.getByTestId("permissions-agent-claude-code");
 
 			// At its default, the row's menu has no Reset.
 			await row.click({ button: "right", position: { x: 4, y: 4 } });
@@ -414,7 +415,7 @@ export default defineChecks([
 			await page.getByRole("option", { name: other, exact: true }).click();
 			// The row reads changed once the save lands; on the slow link that is after the click.
 			await expect(
-				page.getByTestId("permissions-agent-codex-reset"),
+				page.getByTestId("permissions-agent-claude-code-reset"),
 			).toBeVisible({
 				timeout: 15_000,
 			});

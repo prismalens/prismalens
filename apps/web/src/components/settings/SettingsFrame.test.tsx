@@ -89,7 +89,7 @@ describe("the Settings page list", () => {
 			],
 			[
 				"Agents and limits",
-				["Agents", "Models", "Permissions", "Limits", "Connected apps"],
+				["Agents", "Models", "Permissions", "Limits", "Tools", "Connected apps"],
 			],
 			[
 				"Projects and Git",

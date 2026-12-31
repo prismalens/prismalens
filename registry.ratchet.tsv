@@ -19,7 +19,7 @@ apps/runtime/src/threads/runs/thread-window/thread-search.service.ts	biome-ignor
 apps/runtime/src/threads/tree/thread-tree.service.ts	as-never	1
 apps/runtime/src/transport/gateway/gateway.controller.ts	as-never	1
 apps/runtime/src/transport/gateway/tools/asks.ts	agent-id-handmade	2
-apps/web/e2e/bar/checks/cat-18.ts	agent-id-handmade	3
+apps/web/e2e/bar/checks/cat-18.ts	agent-id-handmade	2
 apps/web/e2e/steps/fixtures.ts	agent-id-handmade	12
 apps/web/e2e/steps/settings.steps.ts	agent-id-handmade	7
 packages/wire/src/config/providers/agent-status.ts	biome-ignore	1

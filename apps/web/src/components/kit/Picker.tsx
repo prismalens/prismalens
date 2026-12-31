@@ -74,6 +74,7 @@ export function Picker({
 	actions,
 	emptyText = "No match",
 	searchPlaceholder,
+	onQuery,
 	side = "top",
 	compact,
 	short,
@@ -111,6 +112,8 @@ export function Picker({
 	actions?: PickerOption[];
 	emptyText?: string;
 	searchPlaceholder?: string;
+	/** The caller searches: it hears each typed query and answers with the options that match. */
+	onQuery?: (query: string) => void;
 	side?: "top" | "bottom";
 	/** On a phone the trigger is its icon alone; the name stays in its label. */
 	compact?: boolean;
@@ -266,6 +269,7 @@ export function Picker({
 					actions={actions}
 					emptyText={emptyText}
 					searchPlaceholder={searchPlaceholder}
+					onQuery={onQuery}
 					listTestId={listTestId}
 					pick={pick}
 					rail={rail}

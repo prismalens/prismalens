@@ -450,7 +450,7 @@ describe("A cron job whose prompt is a slash command", () => {
 		{ when: "before the next job is sent", queued: false },
 		{ when: "with the next job queued behind it", queued: true },
 	])(
-		"stopped by the user $when, neither the command nor the job behind it goes again, and a job shown waiting says the thread was stopped",
+		"stopped by the user $when, neither goes again until Resume, which sends the job behind it once; one shown waiting still says the thread was stopped",
 		async ({ queued }) => {
 			const { id, shrink, rates } = await commandThenText("compact-held");
 			// Only this test queues wakes before the cancel, once the app's own pass under way has ended.
@@ -483,24 +483,37 @@ describe("A cron job whose prompt is a slash command", () => {
 			expect(waiting.map((e) => e.text)).toEqual(["read the rates"].slice(0, Number(queued)));
 			await pl.api(`${threadPath(id)}/cancel`, { method: "POST" });
 
-			// A Stop ends the thread's schedules, and with them a job that was waiting to be sent.
+			// A Stop holds the thread's schedules and drops the message of one that was waiting to be sent.
 			expect(await runCron(id, 1)).toEqual(["/compact"]);
-			expect(await jobsOf(id)).toEqual([]);
+			expect(await jobsOf(id)).toEqual([
+				idle("shrink"),
+				{ name: "rates", pendingSince: expect.any(Date), skipped: 0 },
+			]);
 			expect(await cronWakes(id)).toEqual(
 				[
 					{ state: "done", jobs: [shrink] },
 					{ state: "cancelled", jobs: [rates] },
 				].slice(0, 1 + Number(queued)),
 			);
-			const shown = (await eventsOf(id)).flatMap((e) =>
-				e.kind === "message_inbound" && e.text.includes("read the rates") ? [[e.state, e.cause]] : [],
-			);
-			expect(shown).toEqual(
+			const shown = async () =>
+				(await eventsOf(id)).flatMap((e) =>
+					e.kind === "message_inbound" && e.text.includes("read the rates")
+						? [{ id: e.messageId, state: e.state, cause: e.cause }]
+						: [],
+				);
+			const dropped = await shown();
+			expect(dropped.map((e) => [e.state, e.cause])).toEqual(
 				[
 					["waiting", "busy"],
 					["failed", "stopped"],
 				].slice(0, 2 * Number(queued)),
 			);
+
+			await pl.api(`/threads/${id}/scheduled/resume`, { method: "POST" });
+			expect(await runCron(id, 2)).toEqual(["/compact", header("rates", "read the rates")]);
+			expect(await jobsOf(id)).toEqual([idle("shrink"), idle("rates")]);
+			const first = new Set(dropped.map((e) => e.id));
+			expect((await shown()).filter((e) => first.has(e.id))).toEqual(dropped);
 		},
 		400_000,
 	);

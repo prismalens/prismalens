@@ -19,8 +19,10 @@ import {
 	DiskDock,
 	GoneDock,
 	InterruptedDock,
+	PausedJobsDock,
 	RepoFailedDock,
 } from "@/components/thread/session/StopDocks";
+import { useScheduledItems } from "@/lib/api/hooks/use-scheduled-orpc";
 import {
 	useRetryNow,
 	useSetAutoResume,
@@ -91,6 +93,7 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 	const autoResume = useSetAutoResume(threadId ?? "");
 	const retry = useRetryNow(threadId ?? "");
 	const resume = useResumeThread("inline");
+	const scheduled = useScheduledItems(live ? null : (threadId ?? null));
 	const [resumeError, setResumeError] = useState<string | null>(null);
 	// One skip at a time: a second click inside the Undo window would outlive its Undo.
 	const skipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -338,6 +341,25 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 						id: "interrupted",
 						order: DOCK_ORDER.interrupted,
 						node: interruptedDock,
+						strip: true as const,
+					}
+				: null,
+			!live && scheduled.stopped
+				? {
+						id: "paused-jobs",
+						order: DOCK_ORDER.pausedJobs,
+						node: (
+							<PausedJobsDock
+								line={scheduled.stopped}
+								pending={scheduled.resume.isPending}
+								error={
+									scheduled.resume.error
+										? getErrorMessage(scheduled.resume.error)
+										: null
+								}
+								onResume={() => scheduled.resume.mutate()}
+							/>
+						),
 						strip: true as const,
 					}
 				: null,

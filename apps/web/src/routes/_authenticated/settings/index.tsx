@@ -47,6 +47,8 @@ const INTRO: Partial<Record<SettingsTab, string>> = {
 	browser: "The browser beside a thread, which you and its agent share.",
 	agent:
 		"The coding agent a run uses to read the code and the telemetry. It signs in on its own. Variables you add under an agent are stored encrypted and passed only to that agent.",
+	tools:
+		"Services your agents can use, such as an issue tracker. Each one is an MCP server.",
 	apps: "Apps that read and start your threads, such as Claude Code in a terminal. They connect over MCP.",
 	runs: "Where a run checks out the code, and what is left of it afterwards.",
 	pullRequests: "How threads follow pull requests and open new ones.",
@@ -64,6 +66,8 @@ function SettingsPage() {
 		tab: asked,
 		agent,
 		add,
+		server,
+		signIn,
 		app,
 	} = useSearch({
 		from: "/_authenticated/settings",
@@ -109,7 +113,13 @@ function SettingsPage() {
 			{open === "waiting" ? (
 				<Loading rows={3} />
 			) : (
-				<Page agent={agent} add={add === true} app={app} />
+				<Page
+					agent={agent}
+					add={add === true}
+					app={app}
+					server={server}
+					signIn={signIn}
+				/>
 			)}
 		</SettingsFrame>
 	);

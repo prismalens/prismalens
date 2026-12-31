@@ -22,7 +22,7 @@ import { DevicesTab } from "@/components/settings/DevicesTab";
 import { GitHostsSettings } from "@/components/settings/GitHostsSettings";
 import { PermissionsSettings } from "@/components/settings/PermissionsSettings";
 import { PreviewsSettings } from "@/components/settings/PreviewsSettings";
-import { SharedSetSettings } from "@/components/settings/SharedSetSettings";
+import { ToolsSettings } from "@/components/settings/ToolsSettings";
 import { SettleDialog } from "@/components/shell/SettleDialog";
 import { GitOutcome } from "@/components/thread/git/GitOutcome";
 import { KindTab } from "@/components/thread/panel/KindTab";
@@ -441,9 +441,9 @@ const USES: Use[] = [
 		opener: () => tid("device-revoke"),
 	},
 	{
-		name: "settings/SharedSetSettings",
-		file: "components/settings/SharedSetSettings.tsx",
-		mount: () => <SharedSetSettings />,
+		name: "settings/ToolDetail",
+		file: "components/settings/ToolDetail.tsx",
+		mount: () => <ToolsSettings server="docs" />,
 		api: {
 			...settingsApi,
 			"operator.whoami": { via: "token", scopes: ["admin:access"] },
@@ -526,7 +526,7 @@ const USES: Use[] = [
 		),
 		api: {
 			"threads.settlePreview": j(
-				'{"wakes":1,"watches":0,"crons":0,"running":0,"worktrees":[]}',
+				'{"wakes":1,"watches":0,"running":0,"worktrees":[]}',
 			),
 		},
 		route: "threads.settle",

@@ -18,6 +18,7 @@ import {
 	outsideRepository,
 	spawnGit,
 } from "../agents/harness/git-spawn.js";
+import { OPEN_FIRES } from "../automation/wakes/stop-pause.js";
 import * as clock from "../host/clock.js";
 import { every } from "../host/lifetime.js";
 import { Logger } from "../host/logger/index.js";
@@ -45,7 +46,7 @@ const LIVE = [...LIVE_WORKFLOW_STATUSES] as string[];
 
 const plural = (n: number, one: string, many = `${one}s`) =>
 	`${n} ${n === 1 ? one : many}`;
-const NOTHING_ENDED: Ended = { wakes: 0, watches: 0, crons: 0, cronNames: [] };
+const NOTHING_ENDED: Ended = { wakes: 0, watches: 0 };
 const isDue = (r: { teardownAt: Date | null }, now: Date) =>
 	r.teardownAt !== null && r.teardownAt <= now;
 
@@ -91,7 +92,7 @@ export class ThreadLifecycleService {
 	async preview(id: string): Promise<SettlePreview> {
 		// Threads the block started are siblings: settling never ends them (#1101 cat 20).
 		const all = await this.block(id);
-		const [wakes, subscriptions, crons, running, rows] = await Promise.all([
+		const [wakes, subscriptions, running, rows] = await Promise.all([
 			this.prisma.threadWake.count({
 				where: { threadId: { in: all }, state: "pending" },
 			}),
@@ -101,7 +102,6 @@ export class ThreadLifecycleService {
 					state: { in: [...LIVE_SUB_STATES] },
 				},
 			}),
-			this.prisma.cronJob.count({ where: { threadId: { in: all } } }),
 			this.prisma.thread.count({
 				where: { id: { in: all }, status: { in: LIVE } },
 			}),
@@ -115,7 +115,6 @@ export class ThreadLifecycleService {
 		return {
 			wakes,
 			watches: subscriptions,
-			crons,
 			running,
 			worktrees,
 		};
@@ -202,7 +201,7 @@ export class ThreadLifecycleService {
 
 	/**
 	 * Ends everything these threads started (#1024 surface F): every pending wake,
-	 * PR watch, feed and cron job, open proposals, old waits, and its chain's allowance.
+	 * PR watch and feed, open proposals, old waits, and its chain's allowance.
 	 * The summary rides the thread's next turn and is written into the thread.
 	 * Only a thread whose settle still stands and is due; one reopened since keeps everything.
 	 */
@@ -249,10 +248,6 @@ export class ThreadLifecycleService {
 					.map((r) => r.id);
 				if (!list.length) return NOTHING_ENDED;
 			}
-			const crons = await tx.cronJob.findMany({
-				where: { threadId: { in: list } },
-				select: { name: true },
-			});
 			const wakes = await tx.threadWake.updateMany({
 				where: { threadId: { in: list }, state: "pending" },
 				data: { state: "cancelled", doneAt: now },
@@ -263,7 +258,15 @@ export class ThreadLifecycleService {
 				"settled",
 				now,
 			);
-			await tx.cronJob.deleteMany({ where: { threadId: { in: list } } });
+			// Its schedules stay on: only what still waited to be sent is dropped.
+			await tx.cronJob.updateMany({
+				where: { threadId: { in: list } },
+				data: { pendingSince: null },
+			});
+			await tx.cronFire.updateMany({
+				where: { threadId: { in: list }, outcome: { in: OPEN_FIRES } },
+				data: { outcome: "cancelled", heldBy: null },
+			});
 			await this.queue?.takeBackJobs(tx, list);
 			await tx.proposal.updateMany({
 				where: { threadId: { in: list }, state: "open" },
@@ -278,8 +281,6 @@ export class ThreadLifecycleService {
 			const all: Ended = {
 				wakes: wakes.count,
 				watches: subs.length,
-				crons: crons.length,
-				cronNames: crons.map((c) => c.name).slice(0, 3),
 			};
 			const line = endedLine(all);
 			// Nothing was left to end after all: a promise to end it goes. Counts an earlier, unfinished pass ended stay.
@@ -304,7 +305,6 @@ export class ThreadLifecycleService {
 										settleEnds: JSON.stringify({
 											wakes: all.wakes,
 											watches: all.watches,
-											crons: all.crons,
 											doneAt: now.toISOString(),
 										} satisfies SettleEnds),
 									}
@@ -436,8 +436,16 @@ export class ThreadLifecycleService {
 			autoSettle: "default",
 			NOT: { OR: OUTSTANDING },
 		};
+		// Its schedules stay, so without something to end it would be picked on every pass.
+		const holds: Prisma.ThreadWhereInput = {
+			OR: [
+				{ wakes: { some: { state: "pending" } } },
+				{ prSubscriptions: { some: { state: { in: [...LIVE_SUB_STATES] } } } },
+				{ proposals: { some: { state: "open" } } },
+			],
+		};
 		const candidates = await this.prisma.thread.findMany({
-			where: idle,
+			where: { AND: [idle, holds] },
 			select: { id: true },
 			take: 50,
 		});

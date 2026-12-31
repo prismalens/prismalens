@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { listenKeys } from "@/hooks/use-global-shortcuts";
 import { takesKeys } from "@/lib/takes-keys";
 import type { RowAskState } from "./RowAsk";
@@ -60,6 +60,37 @@ export function useRowPop(live: boolean) {
 			set(false);
 		},
 	};
+}
+
+/**
+ * Runs `leave` once the pointer is over something outside `box`. An element replaced under the
+ * pointer, as a row is when its menu's code loads, may never send its own leave.
+ */
+export function useOutside(
+	box: RefObject<HTMLElement | null>,
+	leave: () => void,
+) {
+	const latest = useRef(leave);
+	latest.current = leave;
+	const off = useRef<(() => void) | null>(null);
+	const stop = () => {
+		off.current?.();
+		off.current = null;
+	};
+	useEffect(() => () => off.current?.(), []);
+	const watch = () => {
+		stop();
+		const over = (e: Event) => {
+			if (!(e.target instanceof Element)) return;
+			if (box.current?.contains(e.target) || e.target.closest(CARDS)) return;
+			stop();
+			latest.current();
+		};
+		document.addEventListener("pointerover", over, { capture: true });
+		off.current = () =>
+			document.removeEventListener("pointerover", over, { capture: true });
+	};
+	return { watch, stop };
 }
 
 /** What Enter presses by itself; a list row's own link is where a card's keys are typed. */

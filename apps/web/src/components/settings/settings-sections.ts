@@ -15,6 +15,7 @@ export type SettingsTab =
 	| "permissions"
 	| "organizer"
 	| "agent"
+	| "tools"
 	| "apps"
 	| "appearance"
 	| "notifications"
@@ -60,6 +61,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionItem[] = [
 	{ tab: "models", label: "Models", under: "Agents and limits" },
 	{ tab: "permissions", label: "Permissions", under: "Agents and limits" },
 	{ tab: "organizer", label: "Limits", under: "Agents and limits" },
+	{ tab: "tools", label: "Tools", under: "Agents and limits" },
 	{
 		tab: "apps",
 		label: "Connected apps",
