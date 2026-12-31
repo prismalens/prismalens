@@ -11,6 +11,7 @@
  */
 import { expect } from "@playwright/test";
 import { threadPath } from "@prismalens/wire/thread-paths";
+import { DEVICE_KEY_ITEM } from "../../src/lib/device-key-item";
 import { test } from "../steps/fixtures";
 import { defaultAgent, escapeRegExp } from "./default-agent";
 import {
@@ -30,12 +31,13 @@ test.describe("First use on a fresh workspace (#1239)", {
 	test.describe.configure({ retries: 0 });
 
 	test.beforeEach(async ({ page }) => {
-		// Keep pairing but start each tab with fresh preferences.
-		await page.addInitScript(() => {
+		// Keep pairing, whose device key is in this storage, but start each tab with fresh preferences.
+		await page.addInitScript((paired) => {
 			if (sessionStorage.getItem("pl-e2e-fresh")) return;
 			sessionStorage.setItem("pl-e2e-fresh", "1");
-			localStorage.clear();
-		});
+			for (const item of Object.keys(localStorage))
+				if (item !== paired) localStorage.removeItem(item);
+		}, DEVICE_KEY_ITEM);
 		await resetWorkspace(page);
 	});
 
