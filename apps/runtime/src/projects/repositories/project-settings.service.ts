@@ -120,10 +120,7 @@ export class ProjectSettingsService {
 			git(["status", "--porcelain=v1", "--untracked-files=normal"]),
 		]).catch((error) => {
 			this.logger.warn(`Branches of ${memberId} can't be read: ${error}`);
-			throw new HttpError(
-				422,
-				"Git couldn't read this repository.",
-			);
+			throw new HttpError(422, "Git couldn't read this repository.");
 		});
 		const lines = status ? status.split(/\r?\n/) : [];
 		return {
