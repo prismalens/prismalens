@@ -27,7 +27,7 @@
 		"@prismalens/agent-adapters": "workspace:*",
 		"@prismalens/agent-host": "workspace:*",
 		"@prismalens/wire": "workspace:*",
-		"builder-util-runtime": "10.0.0-alpha.16",
+		"builder-util-runtime": "10.0.0-alpha.17",
 		"electron-context-menu": "5.1.0",
 		"electron-updater": "6.8.12",
 		"electron-window-state": "5.0.3",

@@ -147,8 +147,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/wire
       builder-util-runtime:
-        specifier: 10.0.0-alpha.16
-        version: 10.0.0-alpha.16
+        specifier: 10.0.0-alpha.17
+        version: 10.0.0-alpha.17
       electron-context-menu:
         specifier: 5.1.0
         version: 5.1.0
@@ -4502,9 +4502,6 @@ packages:
     resolution: {integrity: sha512-nEh+kZOPY1w+gcCMobZ6ETUp9WfibndnosbpwB1iJk/8Gt5ZF2bhS6+B6bPYz424KtwsR6Rflc3tCz1/ghX2dQ==}
     engines: {node: '>=4.0'}
 
-  builder-util-runtime@10.0.0-alpha.16:
-    resolution: {integrity: sha512-wrXWckv51UDaOczrXuLb2CZsdBk8KepTrujeg34WzbNcK+nlEP4Khz+7UG1JU1q8Zhos7aAsu0wJkq5oxCeP8g==}
-    engines: {node: '>=22.12.0'}
 
   builder-util-runtime@10.0.0-alpha.17:
     resolution: {integrity: sha512-WiSn6+MMjsMxy6bS2ZM72BE1K9xh+UCJRUZH0rpq9yQt9I71Zw/PDnzzehboSftkx2YLKTRZ+0HKjRLkOEHf0A==}
@@ -12355,13 +12352,6 @@ snapshots:
     dependencies:
       '@types/node': 26.6.12
 
-  builder-util-runtime@10.0.0-alpha.16:
-    dependencies:
-      '@noble/hashes': 2.5.0
-      debug: 4.4.3
-      sax: 1.6.1
-    transitivePeerDependencies:
-      - supports-color
 
   builder-util-runtime@10.0.0-alpha.17:
     dependencies:
