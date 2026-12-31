@@ -12,6 +12,7 @@ import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import {
 	type FormEvent,
 	type ReactNode,
+	type RefObject,
 	useEffect,
 	useRef,
 	useState,
@@ -38,11 +39,21 @@ import {
 import { useAskKeys } from "@/hooks/use-ask-keys";
 import { listenKeys } from "@/hooks/use-global-shortcuts";
 import { useOperator } from "@/hooks/use-operator";
+import { usePreview } from "@/lib/api/hooks/use-previews-orpc";
 import {
 	useAnswerAsk,
 	useAnswerSecret,
 } from "@/lib/api/hooks/use-thread-runs-orpc";
 import { useAskError } from "@/lib/ask-errors";
+import {
+	give,
+	givenTo,
+	ownAnswerTo,
+	singlePick,
+	useAskForm,
+	useKeptPicks,
+} from "@/lib/ask-form";
+import { keep, readKept } from "@/lib/ask-kept";
 import {
 	allowanceAnchor,
 	alwaysCovers,
@@ -62,7 +73,9 @@ import {
 	useAskWaiting,
 	useDeclineWithWords,
 	useDockVariant,
+	useOwnAnswer,
 } from "./dock-lead";
+import { SidewaysQuestions } from "./SidewaysQuestions";
 
 export { type AutoDecision, decidedForYou, docksHere } from "./decided";
 
@@ -241,6 +254,8 @@ export function AskDock({
 	const onHost = onHostFixed ?? operator.managesPairing;
 	const [at, setAt] = useState(0);
 	const [hidden, setHidden] = useState(false);
+	const sideways = usePreview("sideways-questions");
+	const sendQuestion = useRef<(() => void) | null>(null);
 	const focusAt = focusAskId
 		? list.findIndex((a) => a.askId === focusAskId)
 		: -1;
@@ -270,10 +285,32 @@ export function AskDock({
 		},
 		[shown],
 	);
+	const inert = ended && ask?.source.kind !== "tool";
+	const refusal = ask && askRefusal(ask, onHost);
+	const form = useAskForm(ask?.askId);
+	useKeptPicks(sideways && ask?.kind === "question" ? ask.askId : undefined);
+	const ownQ =
+		sideways && ask && !hidden && !inert && !refusal
+			? ownAnswerTo(ask, form.step)
+			: null;
+	useOwnAnswer(
+		ask && ownQ
+			? {
+					key: `${ask.askId} ${ownQ.id} ${form.reads}`,
+					words: () => givenTo(ask, ownQ).other,
+					onWords: (other) => {
+						give(ask.askId, ownQ.id, { other });
+						// One pick and words of your own never stand together.
+						if (!other.trim() || ownQ.multiSelect) return;
+						if (ask.questions?.length === 1) setAskPicks(ask.askId, []);
+						else give(ask.askId, ownQ.id, { options: [] });
+					},
+					onSend: () => sendQuestion.current?.(),
+				}
+			: null,
+	);
 	if (!ask) return null;
-	const refusal = askRefusal(ask, onHost);
 	const subject = askSubject(ask);
-	const inert = ended && ask.source.kind !== "tool";
 	const corner = (
 		<span className="flex shrink-0 items-center gap-0.5 text-meta text-text-3">
 			{list.length > 1 && (
@@ -315,6 +352,10 @@ export function AskDock({
 		</span>
 	);
 	const heading = askHeading(ask);
+	const prompts = ask.questions?.map((q) => q.prompt) ?? [];
+	// Titled by one of its own questions: each then carries its heading along.
+	const slides =
+		sideways && !inert && prompts.length > 1 && prompts.includes(ask.title);
 	// The exact command or path: never an Approve without it (#1101 cat 8 item 2).
 	const what = subject && (
 		<div className="min-w-0" {...fact("cause")}>
@@ -359,19 +400,21 @@ export function AskDock({
 		>
 			<AskWho ask={ask} />
 			{/* The ask is the box's top line (#1105): its words, then the pager and fold. */}
-			<header className="flex items-start gap-2">
-				{heading ? (
-					<AskHeading
-						ask={ask}
-						wide={84}
-						className="flex-1"
-						testId="ask-dock-title"
-					/>
-				) : (
-					what
-				)}
-				{corner}
-			</header>
+			{!slides && (
+				<header className="flex items-start gap-2">
+					{heading ? (
+						<AskHeading
+							ask={ask}
+							wide={84}
+							className="flex-1"
+							testId="ask-dock-title"
+						/>
+					) : (
+						what
+					)}
+					{corner}
+				</header>
+			)}
 			{heading && what}
 			{inert ? (
 				<p className="text-meta text-text-2" data-testid="ask-dock-ended">
@@ -395,6 +438,9 @@ export function AskDock({
 						threadId={threadId}
 						project={project}
 						locked={!!refusal}
+						sideways={sideways}
+						corner={slides ? corner : undefined}
+						sendRef={sendQuestion}
 					/>
 				</>
 			)}
@@ -402,21 +448,23 @@ export function AskDock({
 	);
 }
 
-/** One question with one pick: a tap on an option answers it. */
-function singlePick(questions: readonly AskQuestion[]): boolean {
-	return questions.length === 1 && !questions[0]?.multiSelect;
-}
-
 function AskBody({
 	ask,
 	threadId,
 	project,
 	locked = false,
+	sideways,
+	corner,
+	sendRef,
 }: {
 	ask: PendingAsk;
 	threadId: string;
 	project: string | null;
 	locked?: boolean;
+	/** Its questions one at a time; a preview. */
+	sideways: boolean;
+	corner?: ReactNode;
+	sendRef: RefObject<(() => void) | null>;
 }) {
 	const answer = useAnswerAsk();
 	const secret = useAnswerSecret();
@@ -433,7 +481,15 @@ function AskBody({
 	if (ask.kind === "permission")
 		body = <Approval ask={ask} project={project} busy={busy} onAnswer={send} />;
 	else if (ask.kind === "question" && ask.questions)
-		body = (
+		body = sideways ? (
+			<SidewaysQuestions
+				ask={ask}
+				corner={corner}
+				sendRef={sendRef}
+				busy={busy}
+				onAnswer={send}
+			/>
+		) : (
 			<Questions
 				askId={ask.askId}
 				questions={ask.questions}
@@ -444,6 +500,7 @@ function AskBody({
 	else if (ask.kind === "input" && ask.input)
 		body = (
 			<InputForm
+				askId={sideways ? ask.askId : undefined}
 				fields={ask.input.schema.properties}
 				required={ask.input.schema.required ?? []}
 				busy={busy}
@@ -464,7 +521,7 @@ function AskBody({
 			/>
 		);
 	const skip =
-		ask.kind !== "secret" && ask.kind !== "permission" ? (
+		ask.kind === "input" || (ask.kind === "question" && !sideways) ? (
 			<Button
 				variant="text"
 				size="sm"
@@ -731,11 +788,14 @@ function Questions({
 }
 
 function InputForm({
+	askId,
 	fields,
 	required,
 	busy,
 	onAnswer,
 }: {
+	/** The request its values are kept for over a reload; absent keeps none. */
+	askId?: string;
 	fields: Record<string, ElicitField>;
 	required: string[];
 	busy: boolean;
@@ -744,19 +804,24 @@ function InputForm({
 	const variant = useDockVariant("ask");
 	const [values, setValues] = useState<
 		Record<string, string | number | boolean>
-	>(() =>
-		Object.fromEntries(
-			Object.entries(fields).flatMap(([k, f]) =>
-				f.default !== undefined ? [[k, f.default]] : [],
+	>(
+		() =>
+			(askId && readKept(askId)?.values) ||
+			Object.fromEntries(
+				Object.entries(fields).flatMap(([k, f]) =>
+					f.default !== undefined ? [[k, f.default]] : [],
+				),
 			),
-		),
 	);
 	const onSubmit = (e: FormEvent) => {
 		e.preventDefault();
 		onAnswer({ kind: "input", values });
 	};
-	const set = (k: string, v: string | number | boolean) =>
-		setValues((p) => ({ ...p, [k]: v }));
+	const set = (k: string, v: string | number | boolean) => {
+		const next = { ...values, [k]: v };
+		setValues(next);
+		if (askId) keep(askId, { values: next });
+	};
 	return (
 		<form
 			className="flex flex-col gap-2"

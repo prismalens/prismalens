@@ -47,6 +47,7 @@ import {
 	type ReactNode,
 	useCallback,
 	useEffect,
+	useEffectEvent,
 	useId,
 	useLayoutEffect,
 	useMemo,
@@ -93,6 +94,7 @@ import {
 	useResolveLinks,
 } from "@/lib/api/hooks/use-references-orpc";
 import { useCompactThread } from "@/lib/api/hooks/use-thread-runs-orpc";
+import { OWN_ANSWER_HINT } from "@/lib/ask-lines";
 import {
 	attachRefusal,
 	downscaleImage,
@@ -132,7 +134,12 @@ import {
 } from "./composer/ContextControl";
 import { ConflictLine, SendKeys } from "./composer/chips";
 import { menuResult } from "./composer/commands";
-import { DockLeadProvider, dockLead, leadVariant } from "./composer/dock-lead";
+import {
+	DockLeadProvider,
+	dockLead,
+	leadVariant,
+	type OwnAnswer,
+} from "./composer/dock-lead";
 import {
 	draftFileBytes,
 	dropFile,
@@ -214,6 +221,9 @@ export interface SlashCommand {
 	/** `args`: the text after the command, or null when there is none. */
 	run: (args: string | null) => void;
 }
+
+/** A key pressed this lately: the person is in the middle of a message. */
+const WRITING_MS = 3_000;
 
 export interface ComposerProps {
 	state: ComposerState;
@@ -543,7 +553,7 @@ export function Composer({
 	stopping,
 	onResume,
 	resuming,
-	placeholder,
+	placeholder: messagePlaceholder,
 	choice,
 	onChoice,
 	locked,
@@ -700,7 +710,14 @@ export function Composer({
 	const command = parts.command;
 	const hasText = !!parts.text;
 	const [askWaiting, setAskWaiting] = useState(false);
-	const lead = dockLead(askWaiting, hasText);
+	const [own, setOwn] = useState<OwnAnswer | null>(null);
+	// The message draft set aside while the box holds the own answer to a question.
+	const [aside, setAside] = useState<ComposerDoc | null>(null);
+	const answering = aside !== null;
+	const placeholder = answering ? OWN_ANSWER_HINT : messagePlaceholder;
+	const ownKey = own?.key;
+	const pressedAt = useRef(0);
+	const lead = dockLead(askWaiting, hasText && !answering);
 	const keptFiles = parts.files.flatMap((f, i) => {
 		const got = !f.refusal && files.get(f.key);
 		return got
@@ -979,19 +996,28 @@ export function Composer({
 		setContent(textDoc(keptText));
 	}, [keptText]);
 	useEffect(() => {
-		if (!onText || parts.text === emitted.current) return;
+		if (!onText || answering || parts.text === emitted.current) return;
 		emitted.current = parts.text;
 		onText(parts.text);
-	}, [parts.text, onText]);
+	}, [parts.text, onText, answering]);
 
 	// The draft: journal and server, restored once per scope.
 	const [draftKey, setDraftKey] = useState<string | null>(null);
 	const draftKeyNow = useRef(draftKey);
 	draftKeyNow.current = draftKey;
-	const content = useMemo(() => ({ doc, draftKey }), [doc, draftKey]);
+	// What is kept as the draft is always the message: an answer never overwrites it.
+	const draftDoc = aside ?? doc;
+	const content = useMemo(
+		() => ({ doc: draftDoc, draftKey }),
+		[draftDoc, draftKey],
+	);
+	const draftFiles = useMemo(
+		() => (aside ? docParts(aside).files : parts.files),
+		[aside, parts.files],
+	);
 	const pendingFiles = useMemo(
 		() =>
-			parts.files
+			draftFiles
 				.filter((f) => !f.refusal)
 				.map((f) => ({
 					key: f.key,
@@ -1000,7 +1026,7 @@ export function Composer({
 					...(f.id ? { id: f.id } : {}),
 					...(f.pasted ? { pasted: f.pasted } : {}),
 				})),
-		[parts.files],
+		[draftFiles],
 	);
 	const loadFiles = (list: PendingFile[]) => {
 		if (!scope || !list.length) return;
@@ -1032,11 +1058,12 @@ export function Composer({
 			// A restored draft keeps the seed the box opened with, such as an "Ask in a new thread" quote.
 			const opened = seeded.current;
 			seeded.current = null;
+			if (answering) setAside(c.doc);
 			// Letters typed while the draft loaded land after it, in order (#1101 bar 7.16).
 			const early = draft.loaded ? "" : typedText(docNow.current);
 			const typed = early.trim() !== "";
 			// An empty draft adds nothing: the box stays as it is, and so does an Enter that waits on it.
-			if (!(typed && !opened && isEmptyDoc(c.doc)))
+			if (!answering && !(typed && !opened && isEmptyDoc(c.doc)))
 				setContent(
 					withSeed(typed ? appendText(c.doc, early) : c.doc, opened),
 					typed,
@@ -1061,6 +1088,61 @@ export function Composer({
 	const setContentNow = useRef(setContent);
 	setContentNow.current = setContent;
 	const boxReady = !scope || draft.loaded;
+	const onKeyOf = useRef<string | undefined>(undefined);
+	// The question on screen and the box running empty decide; the rest is read as it is then.
+	const swapOwn = useEffectEvent(
+		(key: string | undefined, ready: boolean, _empty: boolean) => {
+			if (!ready) return;
+			const read = (next: ComposerDoc) =>
+				setContentNow.current(next, !!editorNow.current?.isFocused);
+			const was = onKeyOf.current;
+			onKeyOf.current = key;
+			if (!own) {
+				if (aside) {
+					read(aside);
+					setAside(null);
+				}
+				return;
+			}
+			if (aside) {
+				if (was !== key) read(textDoc(own.words()));
+				return;
+			}
+			// Letters on their way into a message stay one, until the box is empty or the card is used.
+			const writing =
+				!!editorNow.current?.isFocused &&
+				Date.now() - pressedAt.current < WRITING_MS;
+			const came = was === undefined;
+			if (!isEmptyDoc(docNow.current) && (came ? writing : was === key)) return;
+			setAside(docNow.current);
+			read(textDoc(own.words()));
+		},
+	);
+	const boxEmpty = isEmptyDoc(doc);
+	useLayoutEffect(
+		() => swapOwn(ownKey, boxReady, boxEmpty),
+		[ownKey, boxReady, boxEmpty],
+	);
+	// Runs for what is typed only.
+	const keepOwn = useEffectEvent((_typed: ComposerDoc) => {
+		if (!aside || !own || onKeyOf.current !== ownKey) return;
+		if (!hasChips && !command && !parts.files.length) {
+			const words = docText(docNow.current);
+			if (words !== own.words()) own.onWords(words);
+			return;
+		}
+		// An answer is words alone: with a file, a quote or a command the box is a message again.
+		own.onWords("");
+		setAside(null);
+		if (isEmptyDoc(aside)) return;
+		const added = docNow.current.content;
+		// A command runs only from the start of a message.
+		const content = command
+			? [...added, ...aside.content]
+			: [...aside.content, ...added];
+		setContentNow.current({ ...aside, content }, true);
+	});
+	useEffect(() => keepOwn(doc), [doc]);
 	useEffect(() => {
 		const due = (outside ?? []).filter((x) => x.id > taken.current);
 		const last = due.at(-1);
@@ -1505,6 +1587,12 @@ export function Composer({
 	// The warning the person chose to run past: another agent's, or a changed one, asks again.
 	const accepted = useRef<string | null>(null);
 	const submit = async (now: boolean, acceptRating = false, to = onSend) => {
+		if (answering) {
+			const app = /^\/([\w:.-]+)(?:\s+([\s\S]*))?$/.exec(parts.text);
+			if (app && runApp(app[1] as string, (app[2] ?? "").trim())) return;
+			if (hasText) own?.onSend();
+			return;
+		}
 		if (rating?.broken && (rating.fixed || !acceptRating)) return;
 		if (sendable && waits) {
 			if (sendNeeds?.failed) return;
@@ -1732,6 +1820,7 @@ export function Composer({
 	};
 
 	keys.current = (v, e) => {
+		pressedAt.current = Date.now();
 		const composing = composerKeyOf(e, v.composing).isComposing;
 		if (composing) return false;
 		if (menuOpen && trigger) {
@@ -1934,8 +2023,9 @@ export function Composer({
 				: null,
 	};
 
+	const sendName = answering ? "Send answer" : sendLabel;
 	const action =
-		live && !hasText && onStop ? (
+		live && (!hasText || answering) && onStop ? (
 			<Hint label="Stop" keys={["Esc"]} side="top">
 				<PromptInputButton
 					aria-label="Stop"
@@ -1947,7 +2037,7 @@ export function Composer({
 					<Square className="size-3 fill-current" />
 				</PromptInputButton>
 			</Hint>
-		) : state === "interrupted" && !hasText && onResume ? (
+		) : state === "interrupted" && !hasText && !answering && onResume ? (
 			<Hint label="Resume" side="top">
 				<PromptInputButton
 					aria-label={resuming ? "Resuming" : "Resume"}
@@ -1965,7 +2055,7 @@ export function Composer({
 			</Hint>
 		) : (
 			<>
-				{onRepeat && (
+				{onRepeat && !answering && (
 					<Hint label="Repeat…" side="top">
 						<PromptInputButton
 							aria-label="Repeat…"
@@ -1978,16 +2068,16 @@ export function Composer({
 						</PromptInputButton>
 					</Hint>
 				)}
-				{live && hasText && <SendKeys />}
-				<Hint label={sendLabel} keys={["Enter"]} side="top">
+				{live && hasText && !answering && <SendKeys />}
+				<Hint label={sendName} keys={["Enter"]} side="top">
 					<span className="inline-flex">
 						<PromptInputSubmit
 							// A press leaves focus in the box, which also keeps a phone's keyboard as it was.
 							onMouseDown={(e) => e.preventDefault()}
 							variant={leadVariant(lead, "send")}
 							status={busy || queued ? "submitted" : undefined}
-							disabled={!canSend || rating?.broken}
-							aria-label={sendLabel}
+							disabled={answering ? !hasText : !canSend || rating?.broken}
+							aria-label={sendName}
 							data-testid="composer-send"
 						/>
 					</span>
@@ -2030,6 +2120,7 @@ export function Composer({
 		<DockLeadProvider
 			lead={lead}
 			setAskWaiting={setAskWaiting}
+			setOwn={setOwn}
 			declineWithWords={declineWithWords}
 		>
 			<div

@@ -10,6 +10,7 @@ import type { DeviceConnections } from "../../host/access/device-connections.js"
 import type { OperatorResolver } from "../../host/access/operator.resolver.js";
 import { getOrCreateAuthSecret } from "../../host/config/index.js";
 import { atStop } from "../../host/lifetime.js";
+import { storedScripts } from "../../projects/repositories/project-scripts.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	defaultShell,
@@ -20,6 +21,8 @@ import {
 import { TerminalGate } from "./terminal-gate.js";
 import { devOrigin } from "./terminal-key-issue.js";
 import { TerminalSocketServer } from "./terminal-socket.js";
+
+const SCRIPTS_OF = { metadata: true, overrides: true } as const;
 
 const isDirectory = (dir: string) =>
 	stat(dir).then(
@@ -41,40 +44,66 @@ export class TerminalService {
 		private readonly connections: DeviceConnections,
 	) {}
 
-	/** A thread's recorded workspace, or a local project's folder or `member` repository; null for anything else. */
+	/**
+	 * A thread's recorded workspace, or a local project's folder; null for anything else. With a
+	 * script it is that script's own folder there, or `"missing"`.
+	 */
 	async folderOf(place: {
 		thread: string | null;
 		project: string | null;
+		script?: string | null;
 		member?: string | null;
-	}): Promise<string | null> {
-		let dir: string | null = null;
-		if (place.thread) {
-			const run = await this.prisma.thread.findUnique({
-				where: { id: place.thread },
-				select: { workspace: true },
-			});
-			dir = run?.workspace
-				? (RunWorkspaceSchema.safeParse(JSON.parse(run.workspace)).data?.cwd ??
-					null)
+	}): Promise<string | null | "missing"> {
+		const at = place.thread
+			? await this.threadPlace(place.thread)
+			: place.project
+				? await this.projectPlace(place.project)
 				: null;
-		} else if (place.project) {
-			const repo = await this.prisma.repository.findUnique({
-				where: { id: place.project },
-				select: {
-					sourceKind: true,
-					url: true,
-					subPath: true,
-					members: { select: { id: true, path: true } },
-				},
-			});
-			if (repo?.sourceKind === "folder")
-				dir = place.member
-					? (repo.members.find((m) => m.id === place.member)?.path ?? null)
-					: repo.subPath
-						? join(repo.url, repo.subPath)
-						: repo.url;
-		}
-		return dir && (await isDirectory(dir)) ? dir : null;
+		const folder =
+			at?.repo && place.script
+				? storedScripts(at.repo).find((s) => s.id === place.script)?.folder
+				: undefined;
+		const memberId = folder?.memberId ?? place.member;
+		const base = memberId ? at?.member(memberId) : at?.dir;
+		const dir = base && folder?.path ? join(base, folder.path) : base;
+		if (dir && (await isDirectory(dir))) return dir;
+		return place.script ? "missing" : null;
+	}
+
+	private async threadPlace(id: string) {
+		const run = await this.prisma.thread.findUnique({
+			where: { id },
+			select: { workspace: true, repository: { select: SCRIPTS_OF } },
+		});
+		const ws = run?.workspace
+			? RunWorkspaceSchema.safeParse(JSON.parse(run.workspace)).data
+			: null;
+		return {
+			dir: ws?.cwd ?? null,
+			repo: run?.repository,
+			member: (id: string) =>
+				ws?.repos.find((r) => r.memberId === id)?.dir ?? null,
+		};
+	}
+
+	private async projectPlace(id: string) {
+		const repo = await this.prisma.repository.findUnique({
+			where: { id },
+			select: {
+				sourceKind: true,
+				url: true,
+				subPath: true,
+				members: { select: { id: true, path: true } },
+				...SCRIPTS_OF,
+			},
+		});
+		if (repo?.sourceKind !== "folder") return null;
+		return {
+			dir: repo.subPath ? join(repo.url, repo.subPath) : repo.url,
+			repo,
+			member: (id: string) =>
+				repo.members.find((m) => m.id === id)?.path ?? null,
+		};
 	}
 
 	loadPty(): Promise<PtyFactory | null> {

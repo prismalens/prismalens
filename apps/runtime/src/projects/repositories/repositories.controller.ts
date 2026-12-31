@@ -3,8 +3,9 @@
 
 import { ORPCError } from "@orpc/server";
 import { repositoriesContract } from "@prismalens/wire";
-import type { Repository } from "@prismalens/wire/schemas";
+import type { ProjectScriptInput, Repository } from "@prismalens/wire/schemas";
 import type { Request, Response } from "express";
+import { settingsFor } from "../../agents/harness/run-worktree.js";
 import { isHostOwner, requireHostOwner } from "../../host/access/host.js";
 import { requireOperate, requireOwner } from "../../host/access/owner.js";
 import { implement } from "../../shared/utils/implement.js";
@@ -25,6 +26,20 @@ import { pictureOf, readSign } from "./project-sign.js";
 import type { RepositoriesService } from "./repositories.service.js";
 import type { RepositoryIconService } from "./repository-icon.service.js";
 import { serializeRepository } from "./serialize-repository.js";
+
+const scriptOf = ({
+	name,
+	command,
+	windows,
+	folder,
+	moments,
+}: ProjectScriptInput): ProjectScriptInput => ({
+	name,
+	command,
+	...(windows ? { windows } : {}),
+	...(folder?.memberId || folder?.path ? { folder } : {}),
+	...(moments?.length ? { moments } : {}),
+});
 
 const SCRIPTS_OWNER = "Only the owner adds project scripts.";
 /** A paired device may set up a project's code; one paired to view only may not. */
@@ -202,7 +217,7 @@ export class RepositoriesController {
 						throw new ORPCError("NOT_FOUND", {
 							message: "Repository not found",
 						});
-					return { scripts: await projectScripts(repo) };
+					return { scripts: await projectScripts(repo, settingsFor(null)) };
 				},
 			),
 
@@ -213,8 +228,7 @@ export class RepositoriesController {
 					return {
 						scripts: await this.repositoriesService.editScripts(input.id, {
 							op: "add",
-							name: input.name,
-							command: input.command,
+							...scriptOf(input),
 						}),
 					};
 				},
@@ -228,8 +242,8 @@ export class RepositoriesController {
 						scripts: await this.repositoriesService.editScripts(input.id, {
 							op: "update",
 							scriptId: input.scriptId,
-							name: input.name,
-							command: input.command,
+							...scriptOf(input),
+							...(input.to === undefined ? {} : { to: input.to }),
 						}),
 					};
 				},

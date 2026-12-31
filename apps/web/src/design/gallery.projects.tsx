@@ -11,11 +11,13 @@ import type {
 import { type Found, FoundCard } from "@/components/projects/FoundCard";
 import { FolderList } from "@/components/projects/ProjectFolders";
 import { ProjectRow } from "@/components/projects/ProjectList";
+import { ScriptList } from "@/components/projects/ProjectScripts";
 import {
 	MemberSettingsRows,
 	ProjectSettingsRows,
 } from "@/components/projects/ProjectSettings";
 import { Button } from "@/components/ui/button";
+import type { StoredScript } from "@/lib/script-moments";
 import type { GallerySection } from "./gallery";
 
 const noop = () => {};
@@ -221,6 +223,37 @@ const FOUND: Found[] = [
 	{ is: "denied", source: "/root", name: "root", adds: false },
 ];
 
+const script = (
+	id: string,
+	name: string,
+	command: string,
+	s: Partial<StoredScript> = {},
+): StoredScript => ({
+	id,
+	name,
+	command,
+	line: command,
+	runner: "custom",
+	...s,
+});
+const SCRIPTS = [
+	script("setup", "Setup", "pnpm install", {
+		moments: ["worktree-made"],
+		inherited: true,
+	}),
+	script(idOf(301), "Seed the database", "pnpm db:seed --size small", {
+		moments: ["worktree-made"],
+		folder: { memberId: idOf(1), path: "packages/db" },
+	}),
+	script(idOf(302), "Everything", "pnpm typecheck && pnpm test"),
+	script(
+		idOf(303),
+		"Stop the containers this worktree started and drop its database",
+		"docker compose --profile everything down --volumes --remove-orphans --timeout 30",
+		{ moments: ["worktree-made", "worktree-removed"] },
+	),
+];
+
 /** Projects (#1020): the list, a project's folders and settings, and what Add found. */
 export const projectsGallery: GallerySection[] = [
 	{
@@ -299,6 +332,38 @@ export const projectsGallery: GallerySection[] = [
 					settings={settings}
 					onAccess={noop}
 					edit={edit}
+				/>
+			</div>
+		),
+	},
+	{
+		id: "project-scripts",
+		title:
+			"Scripts: from the app, in a repository's folder, by a press only, long, one left out",
+		render: () => (
+			<div className={lane}>
+				<ScriptList
+					project={northwind}
+					scripts={SCRIPTS}
+					settings={{
+						...settings,
+						app: { ...app, teardown: { posix: "make clean" } },
+						override: { ...override, teardown: {} },
+						members: [member(1, "shop/api")],
+					}}
+				/>
+			</div>
+		),
+	},
+	{
+		id: "project-scripts-read-only",
+		title: "Scripts on a device that can't change them",
+		render: () => (
+			<div className={lane}>
+				<ScriptList
+					project={northwind}
+					scripts={SCRIPTS.slice(0, 2)}
+					settings={{ ...settings, canEdit: false }}
 				/>
 			</div>
 		),

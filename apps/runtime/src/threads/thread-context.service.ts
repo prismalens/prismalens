@@ -262,7 +262,7 @@ export class ThreadContextService {
 				...base,
 				project: { id: repo.id, name: shownFullName(repo) },
 				scripts: [
-					...storedScripts(repo.metadata),
+					...storedScripts(repo, settingsFor(null)),
 					...(folder ? await detectScripts(folder) : []),
 				],
 			};

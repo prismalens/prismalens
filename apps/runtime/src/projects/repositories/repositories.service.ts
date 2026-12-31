@@ -27,6 +27,7 @@ import {
 	PlainFolderError,
 	type RepoSourceService,
 } from "../../agents/harness/repo-source.service.js";
+import { settingsFor } from "../../agents/harness/run-worktree.js";
 import * as clock from "../../host/clock.js";
 import { once } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
@@ -51,14 +52,18 @@ import {
 } from "../../threads/dispatch/folder-lock.js";
 import type { ThreadLifecycleService } from "../../threads/thread-lifecycle.service.js";
 import { isGrouped } from "../../threads/thread-roots.js";
+import type { RunWorkspacesService } from "../run-workspaces/run-workspaces.service.js";
 import { forgetPlace } from "./project-place.js";
 import {
 	projectScripts,
 	type ScriptEdit,
+	storedScripts,
 	writeScripts,
 } from "./project-scripts.js";
 import { readSign, withSign } from "./project-sign.js";
 import { StartGitRefused, startGit } from "./start-git.js";
+
+const CHANGED = "This project changed while saving. Try again.";
 
 const LIVE = [...LIVE_WORKFLOW_STATUSES] as string[];
 
@@ -128,6 +133,7 @@ export class RepositoriesService {
 		private readonly gitCredentials: GitCredentialService,
 		private readonly telemetry: TelemetryService,
 		private readonly lifecycle?: ThreadLifecycleService,
+		private readonly workspaces?: RunWorkspacesService,
 	) {}
 
 	/** A project from before signs had a tone takes one now, so it never changes with its name. */
@@ -556,17 +562,33 @@ export class RepositoriesService {
 			});
 			if (count === 1) return { repo, metadata };
 		}
-		throw new HttpError(409, "This project changed while saving. Try again.");
+		throw new HttpError(409, CHANGED);
 	}
 
-	/** One edit to a project's stored scripts; the metadata's other keys are kept. */
+	/** One edit to a project's scripts, its Setup and Cleanup commands included; every other value is kept. */
 	async editScripts(id: string, edit: ScriptEdit): Promise<ProjectScript[]> {
-		const saved = await this.swapMetadata(id, (m) => writeScripts(m, edit));
-		if (!saved)
-			throw edit.op === "add"
-				? new HttpError(400, "This project holds 50 scripts already")
-				: new HttpError(404, "Script not found");
-		return projectScripts({ ...saved.repo, metadata: saved.metadata });
+		for (let attempt = 0; attempt < 5; attempt++) {
+			const repo = await this.prisma.repository.findUnique({ where: { id } });
+			if (!repo) throw new HttpError(404, "Repository not found");
+			const next = writeScripts(repo, edit);
+			if (!next)
+				throw edit.op === "remove" ||
+					(edit.op === "update" &&
+						storedScripts(repo, settingsFor(null)).every(
+							(s) => s.id !== edit.scriptId,
+						))
+					? new HttpError(404, "Script not found")
+					: new HttpError(400, "This project holds 50 scripts already");
+			const { count } = await this.prisma.repository.updateMany({
+				where: { id, metadata: repo.metadata, overrides: repo.overrides },
+				data: { ...next, settingsRevision: { increment: 1 } },
+			});
+			if (count !== 1) continue;
+			// The run path holds the scripts that have a moment.
+			await this.workspaces?.refreshProject(id);
+			return projectScripts({ ...repo, ...next }, settingsFor(null));
+		}
+		throw new HttpError(409, CHANGED);
 	}
 
 	/** What Remove would stop and hide (spec-project-removal row 1). */

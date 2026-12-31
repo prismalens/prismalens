@@ -14,6 +14,10 @@ const mockAnswerMutate = vi.fn();
 const mockSecretMutate = vi.fn();
 let mockOnHost = false;
 
+vi.mock("@/lib/api/hooks/use-previews-orpc", () => ({
+	usePreview: () => false,
+}));
+
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ managesPairing: mockOnHost }),
 }));

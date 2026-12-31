@@ -9,7 +9,9 @@ import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
 import { EDITOR_IDS, FOLDER_APP_IDS } from "./folder-app-values.js";
 import { GitStateSchema } from "./git-state.js";
+import { SCRIPT_MOMENTS } from "./project-script-values.js";
 import { PullRequestSchema } from "./pull-request.js";
+import { ScriptFolderSchema } from "./run-workspace.js";
 import { RecurrenceSchema } from "./schedule.js";
 import { RESOLVE_LINKS_MAX } from "./thread-context-values.js";
 import {
@@ -27,8 +29,17 @@ export const ProjectScriptSchema = /* @__PURE__ */ lazySchema(() =>
 		/** A stored script's id; detected ones have none. */
 		id: z.string().optional(),
 		name: z.string(),
-		/** What a terminal would run, e.g. `pnpm run test`; nothing runs it without a click. */
+		/** What runs, e.g. `pnpm run test`; `windows` in its place there when it is set. */
 		command: z.string(),
+		windows: z.string().optional(),
+		/** Absent: the project's own folder, and every worktree at a moment. */
+		folder: ScriptFolderSchema.optional(),
+		/** Absent or empty: only a person's press runs it. */
+		moments: z.array(z.enum(SCRIPT_MOMENTS)).optional(),
+		/** The line for the computer PrismaLens runs on. */
+		line: z.string().optional(),
+		/** A Setup or Cleanup command that comes from the app's Runs settings. */
+		inherited: z.boolean().optional(),
 	}),
 );
 export type ProjectScript = z.infer<typeof ProjectScriptSchema>;
