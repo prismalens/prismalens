@@ -200,6 +200,7 @@ describe("what a preview keeps running", () => {
 			"Preview connected-apps is off: its switch can't be read",
 			"Preview message-queue is off: its switch can't be read",
 			"Preview paired-hosts is off: its switch can't be read",
+			"Preview sideways-questions is off: its switch can't be read",
 		]);
 		expect(log).toEqual(["door start", "door stop"]);
 		expect(db.rows).toEqual({ "preview.alpha": "false" });

@@ -1085,19 +1085,26 @@ export class HarnessService {
 
 	/**
 	 * The level a save that names none keeps, so a later default never moves it; null when the
-	 * settings or the agent's own file could not be read, which is no choice.
+	 * settings or the agent's own file could not be read, which is no choice. It needs no
+	 * installed agent: the level belongs to the login, not to its program.
 	 */
 	async levelToKeep(
 		id: HarnessId,
 		instance?: string | null,
 	): Promise<AccessLevel | null> {
-		const [row, runtime] = await Promise.all([
+		const [row, inst, stored] = await Promise.all([
 			this.prisma.setting.findUnique({ where: { key: SETTING_KEY } }),
-			this.runtimeFor(id, instance),
+			this.instances.resolve({ harness: id, instance }),
+			this.readEnv(),
 		]);
 		if (levelLost(row?.value, id)) return null;
 		const settings = this.parseSettings(row?.value);
-		const { permission } = this.localDefaultOf(id, runtime.env);
+		const { env } = checkInputs(
+			inst,
+			settings,
+			this.decryptRows(rowsOf(stored, inst)),
+		);
+		const { permission } = this.localDefaultOf(id, env);
 		const { level, from } = effectiveAccess(settings, id, permission);
 		return from === "prismalens" && permission?.unread ? null : level;
 	}

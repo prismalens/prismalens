@@ -56,6 +56,10 @@ function write(files: Record<string, string | Buffer>, dir = top) {
 const settle = (path: string, at = 1_700_000_000) =>
 	utimesSync(join(top, path), at, at);
 
+/** Changed this moment by the app's clock, which CI also runs days ahead of the disk's. */
+const justNow = (path: string) =>
+	utimesSync(join(top, path), new Date(), new Date());
+
 const folder = (cwd = top): RunWorkspace => ({ layout: "folder", cwd, repos: [] });
 const repos = (
 	layout: RunWorkspace["layout"],
@@ -112,6 +116,7 @@ describe("what the system does not let PrismaLens read", () => {
 describe("listing a folder", () => {
 	it("names one folder's own entries, with no git involved and .git left out", async () => {
 		write({ "b.txt": "", "a/deep/c.txt": "", ".git/HEAD": "", ".env": "" });
+		justNow(".");
 		expect(await listThreadFolder(folder(), { root: "." })).toEqual({
 			state: "ok",
 			folders: ["a"],
@@ -125,6 +130,7 @@ describe("listing a folder", () => {
 
 	it("answers same until the folder changes, and never for one that changed a moment ago", async () => {
 		write({ "a.txt": "" });
+		justNow(".");
 		const fresh = await listThreadFolder(folder(), { root: "." });
 		expect(fresh).toMatchObject({ state: "ok", stamp: null });
 		settle(".");
@@ -212,6 +218,7 @@ describe("reading a file", () => {
 		});
 		expect(await read("1700000000000:3")).toEqual({ state: "same" });
 		write({ "a.txt": "two" });
+		justNow("a.txt");
 		expect(await read("1700000000000:3")).toEqual({
 			state: "ok",
 			contents: "two",

@@ -32,6 +32,8 @@ vi.setConfig({ testTimeout: 240_000 });
 
 const API = fileURLToPath(new URL("./support/outside-api.mjs", import.meta.url));
 const processes: ChildProcess[] = [];
+/** The ports the started app opens for outside apps, never the one it serves on. */
+let outside = { local: 0, https: 0 };
 const app = { clientId: "", signInId: randomUUID() };
 
 beforeAll(async () => {
@@ -39,7 +41,8 @@ beforeAll(async () => {
 	if (!existsSync(new URL("../../dist/src/bootstrap/main.js", import.meta.url)))
 		throw new Error("the api is not built: run tsc -p tsconfig.build.json");
 	await connectDatabase();
-	await storePorts(await freePair());
+	outside = await freePair();
+	await storePorts(outside);
 	const value = JSON.stringify({
 		harness: "claude-code",
 		ownAdapter: { "claude-code": true },
@@ -73,7 +76,9 @@ const gone = (child: ChildProcess) =>
 
 /** PrismaLens in a process of its own on the test's home, once it answers. */
 async function launch() {
-	const { local: port } = await freePair();
+	let { local: port } = await freePair();
+	while (port === outside.local || port === outside.https)
+		({ local: port } = await freePair());
 	const child = fork(API, [], {
 		env: { ...process.env, PRISMALENS_PORT: String(port) },
 		stdio: ["ignore", "ignore", "pipe", "ipc"],

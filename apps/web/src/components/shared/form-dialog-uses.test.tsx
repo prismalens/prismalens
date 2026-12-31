@@ -11,6 +11,7 @@ import { CustomModelDialog } from "@/components/settings/CustomModelDialog";
 import { ShareServerDialog } from "@/components/settings/ShareServerDialog";
 import { SourceConnectDialog } from "@/components/settings/SourceConnectDialog";
 import { useThreadCtx } from "@/components/shell/ThreadMenu";
+import { loadEditorKit } from "@/components/thread/composer/editor/load-kit";
 import { GitDialog } from "@/components/thread/panel/GitDialog";
 import { ScriptDialog } from "@/components/thread/panel/ScriptDialog";
 import { type ApiMap, type ApiRequest, renderWithApp } from "@/test/render";
@@ -121,6 +122,8 @@ interface Use {
 	/** The procedure the save calls; absent when the dialog hands the save to a prop. */
 	route?: string;
 	result?: unknown;
+	/** What the first field holds, where another element takes that field over. */
+	kept?: () => Promise<string | null | undefined>;
 	/** Seeds the cache before it renders, for a dialog that loads its own preview. */
 	queryClient?: () => QueryClient;
 	/** Drives the dialog to the step whose submit saves. */
@@ -228,6 +231,12 @@ const USES: Use[] = [
 		},
 		route: "schedules.create",
 		result: { id: "s1" },
+		// Typing starts the message box's editor, which replaces the plain field typed into.
+		kept: async () => {
+			await act(async () => void (await loadEditorKit()));
+			await until(() => tid("composer-input") !== null);
+			return tid("composer-input")?.textContent;
+		},
 	},
 	{
 		name: "settings/CustomModelDialog",
@@ -416,7 +425,7 @@ describe.each(USES)("FormDialog in $name", (use) => {
 		await press(buttonNamed("Cancel", discard() ?? document));
 		await until(() => discard() === null);
 		expect(dialog()).not.toBeNull();
-		expect(firstField()?.value).toBe("typed here");
+		expect(await (use.kept?.() ?? firstField()?.value)).toBe("typed here");
 	});
 
 	it(`holds Escape and Cancel and sets aria-busy while its save is working @behaviour:form-dialog#held-while-working`, async () => {
