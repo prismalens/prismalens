@@ -121,6 +121,7 @@ export function buildControllers(s: Services): readonly object[] {
 			s.rewind,
 			s.gitActions,
 			s.threadRoots,
+			s.cronMessages,
 		),
 		new ThreadContextSettingsController(s.prisma),
 		new PrSubscriptionsController(s.prSubscriptions),

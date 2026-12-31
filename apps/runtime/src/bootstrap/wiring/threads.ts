@@ -8,6 +8,7 @@ import { ProjectSettingsService } from "../../projects/repositories/project-sett
 import { RepositoriesService } from "../../projects/repositories/repositories.service.js";
 import { RepositoryIconService } from "../../projects/repositories/repository-icon.service.js";
 import { AttentionService } from "../../threads/attention/attention.service.js";
+import { CronMessagesService } from "../../threads/cron-messages.service.js";
 import { FixThreadsService } from "../../threads/fix-threads.service.js";
 import { GitActionsService } from "../../threads/git-actions.service.js";
 import { LinksService } from "../../threads/links.service.js";
@@ -174,6 +175,7 @@ export function buildThreads(
 		attachments,
 	);
 	const threadRoots = new ThreadRootsService(prisma, dispatch);
+	const cronMessages = new CronMessagesService(prisma, threadWindow, wakes);
 	const fixThreads = new FixThreadsService(prisma, pullRequests, threads);
 	const rewind = new RewindService(
 		prisma,
@@ -306,6 +308,7 @@ export function buildThreads(
 		threadGroups,
 		threadMenu,
 		threadRoots,
+		cronMessages,
 		fixThreads,
 		rewind,
 		treeSettings,

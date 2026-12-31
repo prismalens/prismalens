@@ -11,6 +11,7 @@ import { OPERATE_SCOPE } from "../host/auth/index.js";
 import { implement } from "../shared/utils/implement.js";
 import { contract, type HttpFace } from "../transport/http/route.js";
 import { sharedRead } from "../transport/live/shared-read.js";
+import type { CronMessagesService } from "./cron-messages.service.js";
 import { FollowUpRefused } from "./dispatch/dispatch.service.js";
 import type { FixThreadsService } from "./fix-threads.service.js";
 import type { GitActionsService } from "./git-actions.service.js";
@@ -56,6 +57,7 @@ export class ThreadsController {
 		private readonly rewinds?: RewindService,
 		private readonly gitActions?: GitActionsService,
 		private readonly roots?: ThreadRootsService,
+		private readonly cronSent?: CronMessagesService,
 	) {}
 
 	private need<T>(service: T | undefined): T {
@@ -423,6 +425,15 @@ export class ThreadsController {
 			),
 			cronFires: implement(threadsContract.cronFires).handler(({ input }) =>
 				this.cronJobs.fires(input.id, input.jobId, input.limit, input.cursor),
+			),
+			cronMessages: implement(threadsContract.cronMessages).handler(
+				({ input }) =>
+					this.need(this.cronSent).list(
+						input.id,
+						input.jobId,
+						input.limit,
+						input.cursor,
+					),
 			),
 			scheduled: implement(threadsContract.scheduled).handler(({ input }) =>
 				this.cronJobs.scheduled(input.id),

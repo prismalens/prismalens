@@ -1,0 +1,60 @@
+{
+	"description": "Answers a scheduled message in several shapes: a plan before the last text and a helper's text after it, no text, or one long line.",
+	"agent": { "name": "claude-agent-acp", "version": "0.99.1-fake" },
+	"turns": [[{ "say": "Ready." }]],
+	"followUpWhen": [
+		{
+			"match": "prompt of plan",
+			"steps": [
+				{ "say": "Let me look first." },
+				{
+					"tool": {
+						"id": "toolu_look",
+						"title": "`git status`",
+						"rawInput": { "command": "git status" },
+						"output": "clean"
+					}
+				},
+				{
+					"say": "\n  \n  The pool is fine.  \nTwelve of twenty connections are in use."
+				},
+				{
+					"tool": {
+						"id": "toolu_helper",
+						"title": "Task",
+						"rawInput": {
+							"description": "helper",
+							"prompt": "check",
+							"subagent_type": "general-purpose"
+						},
+						"output": "done"
+					}
+				},
+				{ "say": "Helper text, not the agent's.", "parent": "toolu_helper" }
+			]
+		},
+		{
+			"match": "prompt of quiet",
+			"steps": [
+				{
+					"tool": {
+						"id": "toolu_quiet",
+						"title": "`git status`",
+						"rawInput": { "command": "git status" },
+						"output": "clean"
+					}
+				}
+			]
+		},
+		{
+			"match": "prompt of long",
+			"steps": [
+				{
+					"say": "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789\nsecond"
+				}
+			]
+		},
+		{ "match": "A person asks", "steps": [{ "say": "Answer to the person." }] }
+	],
+	"followUp": [{ "say": "Looked." }]
+}
