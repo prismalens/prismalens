@@ -33,8 +33,11 @@ export const claudeCode = {
 				// Off, a cancel's interrupt stops background sub-agents too (fact `subagentsOnStop`).
 				perTaskStopAffordance:
 					(o?.subagentsOnStop ?? SUBAGENTS_ON_STOP_DEFAULT) === "finish",
-				// Its MCP servers go over stdin instead of its command line.
-				...(o?.serversOverStdin ? { mcpServersDelivery: "initialize" } : {}),
+				// Named because the adapter would use stdin, which fails the session on an older CLI.
+				mcpServersDelivery: o?.serversOverStdin ? "initialize" : "argv",
+				settingsDelivery: "argv",
+				// Auto refuses an action it cannot check; on, the adapter would ask about it.
+				askWhenAutoModeCannotCheck: false,
 			},
 		},
 	}),
@@ -49,13 +52,13 @@ export const claudeCode = {
 		serversOverStdin: {
 			value: { since: "2.1.326" },
 			via: "source",
-			verifiedAt: { cli: "2.1.329", adapter: "0.109.0" },
+			verifiedAt: { cli: "2.1.355", adapter: "0.120.1" },
 			where: "claude-agent-sdk sdk.d.ts mcpServersDelivery",
 		},
 		systemPromptVia: {
 			value: "claude-meta",
 			via: "source",
-			verifiedAt: { cli: "2.1.329", adapter: "0.109.0" },
+			verifiedAt: { cli: "2.1.355", adapter: "0.120.1" },
 			where: "src/v1/acp-agent.ts params._meta?.systemPrompt",
 		},
 		subagentsOnStop: {
@@ -65,7 +68,7 @@ export const claudeCode = {
 				note: "A sub-agent the turn waits on always stops with it; one running in the background follows this setting.",
 			},
 			via: "source",
-			verifiedAt: { cli: "2.1.329", adapter: "0.109.0" },
+			verifiedAt: { cli: "2.1.355", adapter: "0.120.1" },
 			where:
 				"src/v1/acp-agent.ts perTaskStopAffordance, stopsWorkflowsOnCancel",
 		},
@@ -73,7 +76,7 @@ export const claudeCode = {
 		rewindVia: {
 			value: "fork-at-message",
 			via: "source",
-			verifiedAt: { cli: "2.1.329", adapter: "0.109.0" },
+			verifiedAt: { cli: "2.1.355", adapter: "0.120.1" },
 			where:
 				"dist/fork-session.js forkPoint, forkTranscript; dist/sdk-to-acp.js applyMessageId",
 		},

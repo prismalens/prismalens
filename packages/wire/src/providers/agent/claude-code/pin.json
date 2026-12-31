@@ -1,18 +1,18 @@
 {
 	"cli": {
 		"package": "@anthropic-ai/claude-code",
-		"version": "2.1.329",
+		"version": "2.1.355",
 		"channel": "npm",
 		"bin": "claude"
 	},
 	"adapter": {
 		"package": "@agentclientprotocol/claude-agent-acp",
-		"version": "0.109.0"
+		"version": "0.120.1"
 	},
 	"tested": {
-		"version": "0.109.0",
-		"date": "2026-11-23",
-		"companion": "2.1.329"
+		"version": "0.120.1",
+		"date": "2026-12-31",
+		"companion": "2.1.355"
 	},
 	"tier": 1
 }

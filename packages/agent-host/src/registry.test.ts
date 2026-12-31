@@ -144,6 +144,9 @@ describe("registry facts", () => {
 					settingSources: ["user", "project", "local"],
 					disallowedTools: ["EnterPlanMode", "ExitPlanMode"],
 					perTaskStopAffordance: false,
+					mcpServersDelivery: "argv",
+					settingsDelivery: "argv",
+					askWhenAutoModeCannotCheck: false,
 				},
 			},
 		});

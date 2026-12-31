@@ -100,6 +100,9 @@ describe("harness config (#817: the repo's own agent config loads)", () => {
 					settingSources: ["user", "project", "local"],
 					disallowedTools: ["EnterPlanMode", "ExitPlanMode"],
 					perTaskStopAffordance: false,
+					mcpServersDelivery: "argv",
+					settingsDelivery: "argv",
+					askWhenAutoModeCannotCheck: false,
 				},
 			},
 		});
