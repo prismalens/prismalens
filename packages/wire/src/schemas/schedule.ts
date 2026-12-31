@@ -122,7 +122,7 @@ export const ScheduleInputSchema = /* @__PURE__ */ lazySchema(() =>
 		effort: z.string().min(1).max(64).nullable(),
 		/** The agent's Fast mode; null leaves it to the agent. */
 		fast: z.boolean().nullable().optional(),
-		/** Null: the level a thread the person starts would take. */
+		/** Null: a save keeps the level it had, else the one a thread on this login starts at now. */
 		accessLevel: AccessLevelSchema.nullable().default(null),
 		missedPolicy: MissedPolicySchema,
 		catchUpMinutes: z.number().int().min(15).max(1440),
@@ -170,11 +170,10 @@ export const BuiltInJobSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type BuiltInJob = z.infer<typeof BuiltInJobSchema>;
 
-/** Every device reads the same list; `canEdit` is true only on the host (#979, #982). */
+/** Every device reads the same list; `canEdit` is true on one that may start threads (#979, #982). */
 export const ScheduleAccessSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		canEdit: z.boolean(),
-		hostName: z.string(),
 	}),
 );
 
@@ -250,5 +249,10 @@ export const ScheduleIdSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({ id: z.string() }),
 );
 
-/** Only the owner may create, change or run a schedule (#979; the question is open in #982). */
-export const SCHEDULE_HOST_ONLY = "Only the owner can change schedules.";
+/** Any device that may start threads may create, change or run a schedule; the others look (#982). */
+export const SCHEDULE_VIEW_ONLY =
+	"This device can view schedules, not change them.";
+
+/** A save that names no level, while the default it would keep can't be read. */
+export const SCHEDULE_LEVEL_UNREAD =
+	"Your default permissions can't be read. Pick a permission level for this schedule.";

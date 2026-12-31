@@ -16,6 +16,7 @@ const ORDER = [
 	"threadRuns",
 	// These open later, and close once nothing they serve still runs.
 	"outsideApps",
+	"toolServers",
 	"terminal",
 	"http",
 	"runtimeLifecycle",

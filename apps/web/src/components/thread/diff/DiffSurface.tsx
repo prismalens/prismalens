@@ -47,6 +47,7 @@ import { noiseLine, reviewTurn } from "@/lib/turn-review";
 import { cn } from "@/lib/utils";
 import { sendReference } from "../composer/quote";
 import type { PanelSearch } from "../panel/panel-model";
+import type { ChangesBase as ChangesBaseImpl } from "./ChangesBase";
 import {
 	type DiffTreeProps,
 	DiffTreeStandIn,
@@ -101,6 +102,18 @@ function PatchWhileLoading(p: ComponentProps<typeof FileDiffPaneImpl>) {
 		p.inline ?? (remote.data?.state === "ok" ? remote.data.patch : null);
 	return patch ? <PatchStandIn patch={patch} wrap={p.wrap} /> : <Loading />;
 }
+const ChangesBase = lazyPart<ComponentProps<typeof ChangesBaseImpl>>(
+	() => import("./ChangesBase").then((m) => m.ChangesBase),
+	(p) => (
+		<span
+			className="inline-flex h-7 shrink-0 items-center rounded-control px-2 text-body font-medium text-text-2"
+			data-testid="changes-base"
+		>
+			{p.against ? `vs ${p.against.name}` : "vs start"}
+		</span>
+	),
+	{ now: true },
+);
 const FileView = lazyPart(
 	() => import("./FileView").then((m) => m.FileView),
 	<Loading />,
@@ -127,8 +140,8 @@ function TreeAfterPaint(p: DiffTreeProps) {
 export const SCOPE_WORDS: Record<DiffScope, { label: string; detail: string }> =
 	{
 		all: {
-			label: "All vs base",
-			detail: "Every change since the thread's base",
+			label: "All changes",
+			detail: "Every change since the branch it is compared with",
 		},
 		turn: { label: "This turn", detail: "What one agent turn changed" },
 		uncommitted: {
@@ -143,6 +156,9 @@ export const SCOPE_WORDS: Record<DiffScope, { label: string; detail: string }> =
 const SCOPES = ["all", "turn", "uncommitted", "outside"] as const;
 
 type TurnRef = { seq: number; ended?: boolean };
+
+/** The repository each thread's Changes tab showed last, by thread id. */
+const pickedRepo = new Map<string, string>();
 
 /**
  * The scope is one picker in the summary line (#1101 category 16): the latest turn reads
@@ -268,7 +284,12 @@ export function DiffSurface({
 		)
 			markFirstContent();
 	}, [settled, query.data]);
-	const [repoAt, setRepoAt] = useState(0);
+	// Kept per thread for this tab's life: switching panels drops the address's own fields.
+	const [repoName, setRepoNameState] = useState(() => pickedRepo.get(threadId));
+	const setRepoName = (name: string) => {
+		pickedRepo.set(threadId, name);
+		setRepoNameState(name);
+	};
 	const [prefs, setPrefsState] = useState(readPrefs);
 	const setPrefs = (next: Partial<typeof prefs>) =>
 		setPrefsState((p) => {
@@ -314,7 +335,8 @@ export function DiffSurface({
 	};
 	const fromPath = search.path?.split(":")[0];
 	const wanted = repos.findIndex((r) => r.repo === fromPath);
-	const repo = repos[wanted >= 0 ? wanted : repoAt] ?? repos[0];
+	const repo =
+		repos[wanted] ?? repos.find((r) => r.repo === repoName) ?? repos[0];
 	// The whole file this diff opened by itself (a revert took the asked file out of the diff)
 	// goes back to the diff once the file is in it again, as after an Undo (#1130).
 	const autoFile = useRef<AutoFile | null>(null);
@@ -404,8 +426,12 @@ export function DiffSurface({
 						label="Repository"
 						side="bottom"
 						value={repo?.repo ?? ""}
-						onChange={(r) => setRepoAt(repos.findIndex((x) => x.repo === r))}
-						options={repos.map((r) => ({ id: r.repo, name: r.repo }))}
+						onChange={setRepoName}
+						options={repos.map((r) => ({
+							id: r.repo,
+							name: r.repo,
+							testId: "diff-repo-option",
+						}))}
 					/>
 				)}
 				<span className="relative inline-flex shrink-0">
@@ -427,13 +453,16 @@ export function DiffSurface({
 						/>
 					)}
 				</span>
+				{ok && scoped?.against !== undefined && (
+					<ChangesBase runId={runId} repo={ok.repo} against={scoped.against} />
+				)}
 				<p
-					className="m-0 min-w-0 flex-1 truncate text-meta text-text-2 tabular-nums"
+					className="m-0 min-w-0 flex-1 truncate text-meta text-text-2 tabular-nums @max-sm:order-last @max-sm:basis-full @max-sm:px-2"
 					data-testid="diff-scope-named"
 				>
 					{ok && review && (
 						<>
-							{"· "}
+							<span className="@max-sm:hidden">{"· "}</span>
 							{ok.files.length} {ok.files.length === 1 ? "file" : "files"}{" "}
 							<span className="text-ok" data-testid="diff-total-add">
 								+{ok.additions}
@@ -498,6 +527,15 @@ export function DiffSurface({
 					})}
 				</fieldset>
 			</div>
+			{scoped?.against?.gone && (
+				<p
+					className="m-0 px-3 py-1 text-meta text-text-2"
+					data-testid="changes-base-gone"
+				>
+					{scoped.against.gone} no longer exists, so this compares with{" "}
+					{scoped.against.name}.
+				</p>
+			)}
 			{revertId && (
 				<div className="flex items-center gap-2 px-3 py-1 text-meta">
 					{interrupted
@@ -731,7 +769,15 @@ function RepoDiff({
 	);
 	if (repo.files.length === 0)
 		return (
-			<Empty className="px-3" text="No changes here" testId="diff-empty" />
+			<Empty
+				className="px-3"
+				text={
+					scoped?.scope === "all" && scoped.against?.contained
+						? `Everything here is already in ${scoped.against.name}`
+						: "No changes here"
+				}
+				testId="diff-empty"
+			/>
 		);
 	const file = repo.files.find((f) => f.path === paneFile);
 	const patch = patches.find((p) => p.path === paneFile);

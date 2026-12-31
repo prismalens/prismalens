@@ -16,6 +16,7 @@ import { RewindRowsProvider, rewindRowsOf } from "./transcript/nodes.rewind";
 import { hasTranscriptNode } from "./transcript/registry";
 
 vi.mock("@tanstack/react-router", () => ({
+	useNavigate: () => vi.fn(),
 	Link: ({
 		children,
 		to,
@@ -1596,5 +1597,55 @@ describe("what the agent got, from a message's details (#1166)", () => {
 			"What the agent got · about 510 tokens · exact",
 		);
 		await bodyShown();
+	});
+});
+
+describe("a message another thread sent, not read yet", () => {
+	it("is drawn once, as its arrival row with its words", async () => {
+		const peer = "cccccccc-0000-4000-8000-000000000003";
+		const base = { runId: "run-1", branchId: "main", path: [] };
+		const text = "check the pool";
+		await show(
+			<Transcript
+				agent="Agent"
+				items={deriveTranscript(
+					[
+						{
+							...base,
+							kind: "message_inbound",
+							seq: 1,
+							ts: "2026-11-12T00:00:01Z",
+							messageId: "m-1",
+							source: "thread",
+							state: "waiting",
+							arrivedAt: "2026-11-12T00:00:01Z",
+							from: { id: peer, name: "Alpha", link: `/threads/${peer}` },
+							text,
+							line: "Waiting",
+						},
+						{
+							...base,
+							kind: "thread_message",
+							seq: 2,
+							ts: "2026-11-12T00:00:02Z",
+							direction: "received",
+							mode: "queue",
+							messageId: "m-1",
+							peerId: peer,
+							peerTitle: "Alpha",
+							peerLink: `/threads/${peer}`,
+							text,
+						},
+					] as unknown as CanonicalEvent[],
+					{ nodes: hasTranscriptNode },
+				)}
+			/>,
+		);
+		const rows = container.querySelectorAll(
+			'[data-testid="transcript-inbound"]',
+		);
+		expect(rows).toHaveLength(1);
+		expect(rows[0]?.textContent).toContain(text);
+		expect(container.textContent?.split(text)).toHaveLength(2);
 	});
 });

@@ -27,10 +27,10 @@ describe("cron seams (#1024 surface F)", () => {
 
 	it("Given a minimum gap, Then fires exactly that far apart pass and closer ones are refused with it", () => {
 		expect(cronScheduleError(" */5 * * * * ", NOW)).toBeNull();
-		expect(cronScheduleError("*/4 * * * *", NOW)).toBe("Fires must be at least 5 minutes apart.");
+		expect(cronScheduleError("*/4 * * * *", NOW)).toBe("Times must be at least 5 minutes apart.");
 		expect(cronScheduleError("*/20 * * * *", NOW, 20)).toBeNull();
 		expect(cronScheduleError("*/20 * * * *", NOW, 21)).toBe(
-			"Fires must be at least 21 minutes apart.",
+			"Times must be at least 21 minutes apart.",
 		);
 	});
 
@@ -40,7 +40,7 @@ describe("cron seams (#1024 surface F)", () => {
 		// Local times, as the check is. 31 Dec 23:59 and 1 Jan 00:00 are fires 60 and 61, then 59 and 60.
 		expect(cronScheduleError(closeAtNewYear, new Date(2026, 11, 2, 12))).toBeNull();
 		expect(cronScheduleError(closeAtNewYear, new Date(2026, 11, 3, 0, 30))).toBe(
-			"Fires must be at least 5 minutes apart.",
+			"Times must be at least 5 minutes apart.",
 		);
 	});
 
@@ -83,6 +83,9 @@ describe("cron seams (#1024 surface F)", () => {
 			schedule: "0 9 * * *",
 			prompt: "Check",
 			recurring: false,
+			createdBy: "agent",
+			skipIfBusy: false,
+			paused: null,
 			next: null,
 			expires: null,
 			pending: false,

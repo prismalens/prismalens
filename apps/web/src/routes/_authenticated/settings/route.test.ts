@@ -187,3 +187,21 @@ describe("Legacy agent links (#911)", () => {
 		).toEqual({ tab: "agent", agent: "codex" });
 	});
 });
+
+describe("Settings ?server= opens one tool's page", () => {
+	it("keeps a server's name on the Tools tab", () => {
+		expect(merged({ tab: "tools", server: "docs-2" }).server).toBe("docs-2");
+	});
+
+	it.each([
+		["a number", 3],
+		["a list", ["docs"]],
+		["not a server name", "Docs Search"],
+	])("drops %s", (_what, server) => {
+		expect(merged({ tab: "tools", server }).server).toBeUndefined();
+	});
+
+	it("drops it on another tab", () => {
+		expect(merged({ tab: "general", server: "docs" }).server).toBeUndefined();
+	});
+});

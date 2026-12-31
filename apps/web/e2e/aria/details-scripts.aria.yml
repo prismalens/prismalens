@@ -1,0 +1,20 @@
+- text: The project's scripts, one of them running
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Create PR, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - text: acme/orders
+    - note "fix/orders-index. Its own worktree"
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+    - button "Dev server"
+    - button "Dev server runs. Open its terminal"
+    - button "Tests"
+    - button "Run Tests in a new terminal"
+  - status

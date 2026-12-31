@@ -8,6 +8,7 @@ import {
 	type AllowedAsk,
 	type BuiltInJob,
 	LIVE_WORKFLOW_STATUSES,
+	SCHEDULE_LEVEL_UNREAD,
 	type Schedule as ScheduleDto,
 	type ScheduledRun,
 	type ScheduleInput,
@@ -359,7 +360,7 @@ export class SchedulesService {
 		startBy: Date | null,
 		at: { slot: Date; now: Date },
 	): Promise<string> {
-		// None chosen: the run takes what a thread the person starts would, from Settings.
+		// None stored (its save could not read one): the run takes what a thread the person starts would.
 		const accessLevel = AccessLevelSchema.safeParse(s.accessLevel).data;
 		// The saved text is the first message of a chat that owes an answer (#1020).
 		const run = await tx.thread.create({
@@ -706,21 +707,22 @@ export class SchedulesService {
 		};
 	}
 
-	// --- writes (the controller lets only the host reach these) ----------------
+	// --- writes (the controller refuses a device that may only view) ----------------
 
 	create(
-		input: ScheduleInput,
+		asked: ScheduleInput,
 		deviceId: string | null,
 		now = clock.date(),
 	): Promise<ScheduleDto> {
 		return this.serial(async () => {
-			const r = this.validRecurrence(input);
+			const r = this.validRecurrence(asked);
 			if ((await this.prisma.schedule.count()) >= MAX_SCHEDULES)
 				throw new ScheduleError(
 					"BAD_REQUEST",
 					`PrismaLens keeps at most ${MAX_SCHEDULES} schedules.`,
 				);
-			const frozen = await this.saveable(input, "", 1, null);
+			const frozen = await this.saveable(asked, "", 1, null);
+			const input = await this.withLevel(asked);
 			const row = await this.prisma.$transaction(async (tx) => {
 				await this.loginStill(tx, input);
 				const created = await tx.schedule.create({
@@ -758,7 +760,7 @@ export class SchedulesService {
 			const before = await this.prisma.schedule.findUnique({ where: { id } });
 			if (!before) throw new ScheduleError("NOT_FOUND", "No such schedule.");
 			// An edit that omits the instance keeps the stored one while the agent stays the same (#1398).
-			const input: ScheduleInput =
+			const asked: ScheduleInput =
 				edited.agentInstance !== undefined
 					? edited
 					: {
@@ -766,10 +768,10 @@ export class SchedulesService {
 							agentInstance:
 								before.harness === edited.harness ? before.agentInstance : null,
 						};
-			const changed =
-				before.repositoryId !== input.repositoryId ||
-				before.harness !== input.harness ||
-				before.agentInstance !== (input.agentInstance ?? null);
+			const otherLogin =
+				before.harness !== asked.harness ||
+				before.agentInstance !== (asked.agentInstance ?? null);
+			const changed = before.repositoryId !== asked.repositoryId || otherLogin;
 			const grants = allowedAsks(before.alwaysAllow);
 			const identities = grants.filter(
 				(grant) =>
@@ -779,10 +781,14 @@ export class SchedulesService {
 			const kept = grants.filter((grant) => !identities.includes(grant));
 			const alwaysAllow = kept.length ? JSON.stringify(kept) : null;
 			const frozen = await this.saveable(
-				input,
+				asked,
 				id,
 				before.revision + 1,
 				alwaysAllow,
+			);
+			const input = await this.withLevel(
+				asked,
+				otherLogin ? null : before.accessLevel,
 			);
 			const row = await this.prisma.$transaction(async (tx) => {
 				await this.loginStill(tx, input);
@@ -1049,6 +1055,28 @@ export class SchedulesService {
 				return { ready: false, reason: err.message };
 			throw err;
 		}
+	}
+
+	/**
+	 * The save with its permission level settled: the one named, else the one it had, else what a
+	 * thread on this login starts at now. A default that can't be read refuses the save, never guesses.
+	 */
+	private async withLevel(
+		input: ScheduleInput,
+		had: string | null = null,
+	): Promise<ScheduleInput> {
+		const accessLevel =
+			input.accessLevel ??
+			AccessLevelSchema.safeParse(had).data ??
+			(await this.harness
+				.levelToKeep(input.harness, input.agentInstance)
+				.catch((e: unknown) => {
+					if (e instanceof HarnessSettingsError) return null;
+					throw e;
+				}));
+		if (!accessLevel)
+			throw new ScheduleError("BAD_REQUEST", SCHEDULE_LEVEL_UNREAD);
+		return { ...input, accessLevel };
 	}
 
 	private columns(input: ScheduleInput) {

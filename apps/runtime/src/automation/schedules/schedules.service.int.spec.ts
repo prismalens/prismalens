@@ -51,6 +51,7 @@ describe("SchedulesService (#979)", () => {
 		gapCovering: vi.fn((at: Date) => gaps.find((g) => g.from <= at && at <= g.to) ?? null),
 	};
 	const ready = vi.fn(async () => ({ ready: true as const }));
+	const levelToKeep = vi.fn(async (): Promise<string | null> => "auto-edits");
 	const started: string[] = [];
 
 	function scheduler() {
@@ -59,7 +60,7 @@ describe("SchedulesService (#979)", () => {
 			{
 				startAdmitted: (id: string) => started.push(id),
 			} as never,
-			{ ensureReady: ready } as never,
+			{ ensureReady: ready, levelToKeep } as never,
 			lifecycle as never,
 		);
 	}
@@ -107,6 +108,7 @@ describe("SchedulesService (#979)", () => {
 		started.length = 0;
 		lifecycle.observe.mockClear();
 		ready.mockResolvedValue({ ready: true });
+		levelToKeep.mockReset().mockResolvedValue("auto-edits");
 	});
 
 	describe("a login removed between a save's check and its write", () => {
@@ -119,6 +121,7 @@ describe("SchedulesService (#979)", () => {
 				{ startAdmitted: () => {} } as never,
 				{
 					ensureReady: ready,
+					levelToKeep,
 					resolveInstance: async (_harness: string, id: string) => {
 						await prisma.agentInstance.delete({ where: { id } });
 						return {};
@@ -152,6 +155,54 @@ describe("SchedulesService (#979)", () => {
 				.catch((e: unknown) => e);
 			expect(refusal(outcome)).toEqual({ type: ScheduleError, code: "BAD_REQUEST", message: gone(id) });
 			expect(await prisma.schedule.findUniqueOrThrow({ where: { id: created.id } })).toEqual(before);
+		});
+	});
+
+	describe("the level a save keeps", () => {
+		const at = new Date("2026-07-11T08:00:00Z");
+		const saved = async (id: string) => (await prisma.schedule.findUniqueOrThrow({ where: { id } })).accessLevel;
+
+		it("an edit that names no level keeps the stored one while the login stays, and takes the new login's when it changes", async () => {
+			const s = scheduler();
+			const created = await s.create(input(), "host", at);
+			expect(levelToKeep.mock.calls).toEqual([["claude-code", undefined]]);
+			levelToKeep.mockResolvedValue("full-access");
+
+			const renamed = await s.update(created.id, created.revision, input({ name: "Renamed" }), "host", at);
+			expect([renamed.name, renamed.accessLevel]).toEqual(["Renamed", "auto-edits"]);
+			const moved = await s.update(created.id, renamed.revision, input({ harness: "codex" }), "host", at);
+			expect(moved.accessLevel).toBe("full-access");
+			const chosen = await s.update(created.id, moved.revision, input({ harness: "codex", accessLevel: "supervised" }), "host", at);
+			expect(chosen.accessLevel).toBe("supervised");
+		});
+
+		const unread = {
+			code: "BAD_REQUEST",
+			message: "Your default permissions can't be read. Pick a permission level for this schedule.",
+		};
+
+		it("refuses a new schedule that names no level while the default can't be read, and takes one that names it", async () => {
+			levelToKeep.mockResolvedValue(null);
+			const s = scheduler();
+			await expect(s.create(input(), "host", at)).rejects.toMatchObject(unread);
+			expect(await prisma.schedule.count()).toBe(0);
+
+			const chosen = await s.create(input({ accessLevel: "supervised" }), "host", at);
+			expect(await saved(chosen.id)).toBe("supervised");
+		});
+
+		it("keeps the stored level through an edit while the default can't be read, and refuses a new login without one", async () => {
+			const s = scheduler();
+			const created = await s.create(input({ accessLevel: "auto" }), "host", at);
+			levelToKeep.mockResolvedValue(null);
+
+			const renamed = await s.update(created.id, created.revision, input({ name: "Again" }), "host", at);
+			expect([renamed.name, renamed.accessLevel]).toEqual(["Again", "auto"]);
+			await expect(
+				s.update(created.id, renamed.revision, input({ harness: "codex" }), "host", at),
+			).rejects.toMatchObject(unread);
+			const row = await prisma.schedule.findUniqueOrThrow({ where: { id: created.id } });
+			expect([row.harness, row.accessLevel, row.revision]).toEqual(["claude-code", "auto", renamed.revision]);
 		});
 	});
 
@@ -336,8 +387,8 @@ describe("SchedulesService (#979)", () => {
 		expect(job).toMatchObject({ kind: "scheduled", priority: 5 });
 		expect(job.startBy).toEqual(new Date("2026-06-01T15:00:00Z"));
 		const payload = JSON.parse(job.payload);
-		// No level chosen: the run takes the person's default from Settings, as their own threads do.
-		expect(payload).not.toHaveProperty("accessLevel");
+		// No level chosen: the save kept the person's default of that moment.
+		expect(payload.accessLevel).toBe("auto-edits");
 		expect(started).toEqual([tick?.threadId]);
 		const row = await prisma.schedule.findUniqueOrThrow({ where: { id: created.id } });
 		expect(row.nextRunAt).toEqual(new Date("2026-06-02T09:00:00Z"));
@@ -369,7 +420,7 @@ describe("SchedulesService (#979)", () => {
 		const s = new SchedulesService(
 			prisma,
 			{ startAdmitted: () => {} } as never,
-			{ ensureReady: ready } as never,
+			{ ensureReady: ready, levelToKeep } as never,
 			lifecycle as never,
 			{ process: () => held } as never,
 		);

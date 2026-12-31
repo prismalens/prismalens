@@ -1,0 +1,28 @@
+- 'heading "Connected apps: one app''s page" [level=2]'
+- heading "Claude Code" [level=2]
+- paragraph: /Connected Oct \d+, \d+ through localhost:\d+ · 2 running/
+- button "Disconnect"
+- heading "Name and limits" [level=3]
+- text: Name
+- textbox "Name": Claude Code
+- text: Threads
+- combobox "Threads": Read, start and reply
+- text: Highest permission The agent's reviewer or PrismaLens's rules pass routine actions; the rest waits for you.
+- combobox "Highest permission": Auto
+- text: Projects
+- 'button "Projects: All projects"'
+- heading "Activity" [level=3]
+- text: Started
+- link "Fix the flaky checkout test":
+  - /url: /threads/t-3
+- time: /[\d,.]+[bkmBKM]+/
+- text: /Read, \d+ times/
+- link "Fix the flaky checkout test":
+  - /url: /threads/t-3
+- time: /[\d,.]+[bkmBKM]+/
+- text: "Refused: above its highest permission"
+- time: /[\d,.]+[bkmBKM]+/
+- text: Limits changed You
+- time: /[\d,.]+[bkmBKM]+/
+- text: Connected You
+- time: /[\d,.]+[bkmBKM]+/

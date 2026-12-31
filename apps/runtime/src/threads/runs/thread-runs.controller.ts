@@ -14,6 +14,7 @@ import type {
 } from "@prismalens/wire";
 import {
 	AccessLevelSchema,
+	type AskAnswer,
 	EMPTY_MESSAGE,
 	hasMessage,
 	placeAttachments,
@@ -23,7 +24,7 @@ import {
 	RunUsageSchema,
 	type RunWorkspace,
 	RunWorkspaceSchema,
-	SCHEDULE_HOST_ONLY,
+	SCHEDULE_VIEW_ONLY,
 	threadRunsContract,
 	toAskAnswer,
 	turnCutOf,
@@ -54,6 +55,7 @@ import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import type { Thread } from "../../store/index.js";
 import { contract, type HttpFace } from "../../transport/http/route.js";
 import { sharedRead } from "../../transport/live/shared-read.js";
+import type { AllowancesService } from "../asks/allowances.service.js";
 import { AskConflict, AskForbidden } from "../asks/asks.contract.js";
 import { AskInvalid, type AsksService } from "../asks/asks.service.js";
 import {
@@ -71,6 +73,9 @@ import type { ReferencesService } from "../references/references.service.js";
 import type { AttachmentsService } from "./attachments.service.js";
 import { EvidenceRequestRefused } from "./evidence-blob.js";
 import { STOPPED_QUEUED, STOPPED_UNHELD } from "./stopped-by.js";
+
+/** Branches one read of the base picker lists; typing narrows the rest. */
+const CHANGES_BASES_SHOWN = 100;
 
 /** The row keeps the address a rebuild clones; an answer never carries a legacy credential (#938). */
 export function shownWorkspace(ws: RunWorkspace | null): RunWorkspace | null {
@@ -91,6 +96,7 @@ export function shownWorkspace(ws: RunWorkspace | null): RunWorkspace | null {
 import * as clock from "../../host/clock.js";
 import { type HttpContext, implement } from "../../shared/utils/implement.js";
 import { writes } from "../../transport/http/throttle.js";
+import { canMeasureFrom, changesBases } from "./changes-base.js";
 import {
 	agentSessionsOf,
 	inheritedLevel,
@@ -109,7 +115,12 @@ import {
 import type { ThreadSearchService } from "./thread-window/thread-search.service.js";
 import type { ThreadWindowService } from "./thread-window/thread-window.service.js";
 import type { ToolAsksService } from "./tool-asks.service.js";
-import { readWorktreeChanges } from "./worktree-changes.js";
+import {
+	baseEnv,
+	changesRoots,
+	readWorktreeChanges,
+	recordedRoot,
+} from "./worktree-changes.js";
 import {
 	readChangesFile,
 	readChangesPatch,
@@ -158,6 +169,7 @@ export class ThreadRunsController {
 		private readonly toolAsks?: ToolAsksService,
 		private readonly window?: ThreadWindowService,
 		private readonly finder?: ThreadSearchService,
+		private readonly allowances?: AllowancesService,
 	) {
 		// A refused message sent again carries the text its quotes and references add (#1334 L3-03).
 		dispatchService.composeContext = (input, threadId) =>
@@ -174,15 +186,39 @@ export class ThreadRunsController {
 		return { window: this.window, finder: this.finder };
 	}
 
-	/** A queued message is the session's to change: a schedule's only on the host (#1024). */
-	private async queuedOwner(id: string, request: Request | undefined) {
-		const run = await this.threadRunsService.findById(id);
-		if (!run)
+	/** "Always allow" on a plain command's ask: kept for the ask's project, and the ask answered once. */
+	private async standingYes(
+		threadId: string,
+		askId: string,
+		answer: AskAnswer,
+	) {
+		if (
+			!this.allowances ||
+			answer.kind !== "permission" ||
+			answer.scope !== "always" ||
+			answer.decision !== "approve"
+		)
+			return null;
+		const ask = (await this.asks.get(askId))?.ask;
+		const permission = ask?.threadId === threadId ? ask.permission : undefined;
+		if (!permission?.allow) return null;
+		if (!permission.options.some((o) => o.kind === "allow_once")) return null;
+		return {
+			answer: { ...answer, scope: "once" as const },
+			undo: await this.allowances.add({
+				threadId,
+				askId,
+				allow: permission.allow,
+			}),
+		};
+	}
+
+	/** The thread a queued message waits in. */
+	private async mustExist(id: string): Promise<void> {
+		if (!(await this.threadRunsService.findById(id)))
 			throw new ORPCError("NOT_FOUND", {
 				message: `Thread ${id} not found`,
 			});
-		scheduledRunHostOnly(run, request);
-		return run;
 	}
 
 	/** Sends in progress, by message. */
@@ -209,7 +245,7 @@ export class ThreadRunsController {
 			requireOperate(request);
 			const { id, messageId, mode } = a.input;
 			if (!messageId) return send({ ...a, messageId: randomUUID() });
-			await this.queuedOwner(id, request);
+			await this.mustExist(id);
 			const { sending } = ThreadRunsController;
 			for (
 				let first = sending.get(messageId);
@@ -409,10 +445,6 @@ export class ThreadRunsController {
 			resume: implement(threadRunsContract.resume).handler(
 				async ({ input, context }) => {
 					requireOperate(context.request);
-					// A missing run still gets resumeInterrupted's own CONFLICT.
-					const run = await this.threadRunsService.findById(input.id);
-					if (run)
-						scheduledRunHostOnly(run, context?.request as Request | undefined);
 					try {
 						await this.dispatchService.resumeInterrupted(
 							input.id,
@@ -441,7 +473,6 @@ export class ThreadRunsController {
 						throw new ORPCError("NOT_FOUND", {
 							message: `Thread ${input.id} not found`,
 						});
-					scheduledRunHostOnly(found, context?.request as Request | undefined);
 					const admitted = await this.sessions
 						.compact(input.id, input.instructions)
 						.catch((e: unknown) => {
@@ -465,7 +496,6 @@ export class ThreadRunsController {
 						throw new ORPCError("NOT_FOUND", {
 							message: `Thread ${input.id} not found`,
 						});
-					scheduledRunHostOnly(found, context?.request as Request | undefined);
 					await this.sessions.setAutoResume(input.id, input.on, input.message);
 					return this.withSession(input.id);
 				},
@@ -479,7 +509,6 @@ export class ThreadRunsController {
 						throw new ORPCError("NOT_FOUND", {
 							message: `Thread ${input.id} not found`,
 						});
-					scheduledRunHostOnly(found, context?.request as Request | undefined);
 					const fired = await this.sessions
 						.retryNow(input.id)
 						.catch((e: unknown) => {
@@ -633,7 +662,7 @@ export class ThreadRunsController {
 					const run = await this.threadRunsService.findById(input.id);
 					const rememberForSchedule = !input.answer && input.always === true;
 					// Always allow changes the schedule itself, so it needs whoever may change schedules.
-					if (rememberForSchedule) requireOwner(request, SCHEDULE_HOST_ONLY);
+					if (rememberForSchedule) requireOperate(request, SCHEDULE_VIEW_ONLY);
 					if (
 						rememberForSchedule &&
 						(input.decision !== "approve" || !run?.scheduleId)
@@ -642,13 +671,16 @@ export class ThreadRunsController {
 							message: "Always allow is for a schedule's runs.",
 						});
 					const host = isOwner(request);
+					const standing = rememberForSchedule
+						? null
+						: await this.standingYes(input.id, input.askId, answer);
 					const closed = await this.asks
 						.answer(
 							input.id,
 							input.askId,
 							rememberForSchedule && answer.kind === "permission"
 								? { ...answer, scope: "once" }
-								: answer,
+								: (standing?.answer ?? answer),
 							{
 								host,
 								via: "device",
@@ -662,7 +694,8 @@ export class ThreadRunsController {
 									: {}),
 							},
 						)
-						.catch((e: unknown) => {
+						.catch(async (e: unknown) => {
+							await standing?.undo();
 							if (e instanceof AskForbidden)
 								throw new ORPCError("FORBIDDEN", { message: e.message });
 							if (e instanceof AskInvalid)
@@ -766,10 +799,7 @@ export class ThreadRunsController {
 			editMessage: implement(threadRunsContract.editMessage).handler(
 				async ({ input, context, errors }) => {
 					requireOperate(context.request);
-					await this.queuedOwner(
-						input.id,
-						context?.request as Request | undefined,
-					);
+					await this.mustExist(input.id);
 					if (!hasMessage(input))
 						throw new ORPCError("BAD_REQUEST", { message: EMPTY_MESSAGE });
 					if (!input.editId && !input.now) {
@@ -809,10 +839,7 @@ export class ThreadRunsController {
 			openEdit: implement(threadRunsContract.openEdit).handler(
 				async ({ input, context, errors }) => {
 					requireOperate(context.request);
-					await this.queuedOwner(
-						input.id,
-						context?.request as Request | undefined,
-					);
+					await this.mustExist(input.id);
 					const edit = await this.dispatchService.openEdit(
 						input.id,
 						input.messageId,
@@ -828,10 +855,7 @@ export class ThreadRunsController {
 			keepEdit: implement(threadRunsContract.keepEdit).handler(
 				async ({ input, context, errors }) => {
 					requireOperate(context.request);
-					await this.queuedOwner(
-						input.id,
-						context?.request as Request | undefined,
-					);
+					await this.mustExist(input.id);
 					const state = await this.dispatchService.keepEdit(
 						input.id,
 						input.messageId,
@@ -848,10 +872,7 @@ export class ThreadRunsController {
 			cancelEdit: implement(threadRunsContract.cancelEdit).handler(
 				async ({ input, context, errors }) => {
 					requireOperate(context.request);
-					await this.queuedOwner(
-						input.id,
-						context?.request as Request | undefined,
-					);
+					await this.mustExist(input.id);
 					const state = await this.dispatchService.cancelEdit(
 						input.id,
 						input.messageId,
@@ -867,10 +888,7 @@ export class ThreadRunsController {
 			withdrawMessage: implement(threadRunsContract.withdrawMessage).handler(
 				async ({ input, context, errors }) => {
 					requireOperate(context.request);
-					await this.queuedOwner(
-						input.id,
-						context?.request as Request | undefined,
-					);
+					await this.mustExist(input.id);
 					const state = await this.dispatchService.changeQueued(
 						input.id,
 						input.messageId,
@@ -886,10 +904,7 @@ export class ThreadRunsController {
 			restoreMessage: implement(threadRunsContract.restoreMessage).handler(
 				async ({ input, context, errors }) => {
 					requireOperate(context.request);
-					await this.queuedOwner(
-						input.id,
-						context?.request as Request | undefined,
-					);
+					await this.mustExist(input.id);
 					const back = await this.dispatchService.restoreQueued(
 						input.id,
 						input.messageId,
@@ -913,10 +928,7 @@ export class ThreadRunsController {
 			sendMessageNow: implement(threadRunsContract.sendMessageNow).handler(
 				async ({ input, context, errors }) => {
 					requireOperate(context.request);
-					await this.queuedOwner(
-						input.id,
-						context?.request as Request | undefined,
-					);
+					await this.mustExist(input.id);
 					const sent = await this.dispatchService.sendNow(
 						input.id,
 						input.messageId,
@@ -936,7 +948,6 @@ export class ThreadRunsController {
 							message: `Thread ${input.id} not found`,
 						});
 					}
-					scheduledRunHostOnly(thread, context?.request as Request | undefined);
 					const refuse = () =>
 						new ORPCError("CONFLICT", {
 							message: "The run ended before your message reached it.",
@@ -1089,7 +1100,6 @@ export class ThreadRunsController {
 							message: `Thread ${input.id} not found`,
 						});
 					}
-					scheduledRunHostOnly(thread, context?.request as Request | undefined);
 					const updated = await this.threadRunsService.updateStatusInternal(
 						input.id,
 						input.status,
@@ -1135,6 +1145,42 @@ export class ThreadRunsController {
 							})),
 						};
 					}),
+			),
+
+			// GET /threads/:id/changes/bases - What the changes can be measured from
+			getChangesBases: implement(threadRunsContract.getChangesBases).handler(
+				async ({ input }) =>
+					this.runView(input.id, async (ws) => {
+						const { root, repo } = await this.changesRepo(ws, input.repo);
+						return changesBases(
+							root,
+							repo,
+							baseEnv(),
+							input.query ?? "",
+							CHANGES_BASES_SHOWN,
+						);
+					}),
+			),
+
+			// PUT /threads/:id/changes/base - Measure the changes from another branch
+			setChangesBase: implement(threadRunsContract.setChangesBase).handler(
+				async ({ input, context }) => {
+					requireOperate(context.request);
+					const { branch } = input;
+					await this.runView(input.id, async (ws) => {
+						const { root, repo } = await this.changesRepo(ws, input.repo);
+						if (branch && !(await canMeasureFrom(root, branch, baseEnv())))
+							throw new ORPCError("BAD_REQUEST", {
+								message: `There is no branch ${branch} here that this thread shares a commit with.`,
+							});
+						await this.threadRunsService.setChangesBase(
+							input.id,
+							repo.name,
+							branch,
+						);
+					});
+					return { branch };
+				},
 			),
 
 			// GET /threads/:id/changes/patch - One file's patch of a scoped diff (#1101)
@@ -1203,6 +1249,19 @@ export class ThreadRunsController {
 				throw new ORPCError("BAD_REQUEST", { message: error.message });
 			throw error;
 		}
+	}
+
+	/** The checkout of the repository a page calls `name`, found the way the changes are read. */
+	private async changesRepo(ws: RunWorkspace | null, name: string) {
+		const i = shownWorkspace(ws)?.repos.findIndex((r) => r.name === name) ?? -1;
+		const repo = ws?.layout === "folder" ? undefined : ws?.repos[i];
+		const root =
+			ws && repo ? await recordedRoot(repo.dir, changesRoots(ws)) : null;
+		if (!repo || !root)
+			throw new ORPCError("NOT_FOUND", {
+				message: "This thread's folder isn't here to compare.",
+			});
+		return { root, repo };
 	}
 
 	private parseWorkspace(raw: Thread["workspace"]) {
@@ -1356,15 +1415,4 @@ export class ThreadRunsController {
 	private async serializeThreadWithRelations(thread: ThreadWithRelations) {
 		return this.serializeThread(thread);
 	}
-}
-
-/**
- * A scheduled run is a standing permission the host granted, so only the host's session may
- * message it, rewrite its status or write its result; Stop stays open to every device (#979, #982).
- */
-function scheduledRunHostOnly(
-	run: { scheduleId?: string | null },
-	request: Request | undefined,
-): void {
-	if (run.scheduleId) requireOwner(request, SCHEDULE_HOST_ONLY);
 }

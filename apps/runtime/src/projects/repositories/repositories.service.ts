@@ -449,7 +449,9 @@ export class RepositoriesService {
 		} as const;
 		const base =
 			kind === "folder"
-				? await this.repoSource.runBase(source).catch(() => null)
+				? await this.repoSource
+						.runBase(source, undefined, { fetch: false })
+						.catch(() => null)
 				: await this.repoSource.runBase(source, undefined, {
 						fetch: false,
 						onMissing: async () =>
@@ -479,6 +481,7 @@ export class RepositoriesService {
 					? repo.defaultBranch
 					: repo.syncBranch,
 			head: base?.tip.head ?? repo.syncHead ?? "",
+			...(base?.base ? { base: base.base } : {}),
 			...(kind === "folder"
 				? await checkoutWorktrees(repo.url).then(
 						(worktrees) => ({ worktrees }),

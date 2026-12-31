@@ -66,6 +66,14 @@ function initRepo(dir: string, name = "a.txt", content = "v1"): string {
 	return git(["rev-parse", "HEAD"], dir);
 }
 
+/** One more commit where `dir` is, writing `name`. */
+function addCommit(dir: string, name: string, content: string): string {
+	writeFileSync(join(dir, name), content);
+	git(["add", name], dir);
+	git(["-c", "user.email=test@test.local", "-c", "user.name=Test", "commit", "-q", "-m", name], dir);
+	return git(["rev-parse", "HEAD"], dir);
+}
+
 /** Runs a git call expected to fail and returns its stderr. */
 function gitFails(args: string[], cwd: string): string {
 	try {
@@ -412,6 +420,76 @@ describe("repo-source.service", () => {
 
 			expect(snap.branch).toBeNull();
 			expect(snap.from).toBe("main");
+		});
+
+		/** A clone on `feature`, one commit past its remote's `main`, which has moved on since the clone. */
+		function behindItsRemote() {
+			const remote = tmp("pl-remote-");
+			const cloned = initRepo(remote);
+			const src = join(tmp("pl-clone-"), "app");
+			git(["clone", "-q", remote, src], tmpdir());
+			git(["checkout", "-q", "-b", "feature"], src);
+			const feature = addCommit(src, "feature.txt", "mine");
+			return { src, remote, cloned, feature, now: addCommit(remote, "a.txt", "v2") };
+		}
+		const cut = (src: string, run: string, at?: string) =>
+			new RepoSourceService().snapshot({ kind: "folder", source: src }, runWorktreeDir(run), undefined, at, run);
+
+		it("a folder's new worktree starts from its remote's default branch as it is now, not from what the folder is on", async () => {
+			const { src, feature, now } = behindItsRemote();
+
+			const snap = await cut(src, "run-base");
+
+			expect(snap).toMatchObject({ head: now, from: "main", base: { remote: "origin", branch: "main" } });
+			expect(snap.base).not.toHaveProperty("fallback");
+			expect(readFileSync(join(snap.path, "a.txt"), "utf8")).toBe("v2");
+			expect([git(["rev-parse", "HEAD"], src), git(["symbolic-ref", "--short", "HEAD"], src)]).toEqual([feature, "feature"]);
+		});
+
+		it("a folder's worktree starts from the default branch it last fetched, and says so, when its remote is gone", async () => {
+			const { src, remote, cloned } = behindItsRemote();
+			rmSync(remote, { recursive: true, force: true });
+
+			expect(await cut(src, "run-offline")).toMatchObject({
+				head: cloned,
+				from: "main",
+				base: { remote: "origin", branch: "main", fallback: "remote_unreachable" },
+			});
+		});
+
+		it("two linked worktrees of one repository ask its remote one after the other, and each gets the tip", async () => {
+			const { src, now } = behindItsRemote();
+			const linked = join(tmp("pl-linked-"), "app");
+			git(["worktree", "add", "-q", "--detach", linked], src);
+			const log = join(tmp("pl-asked-"), "log").replaceAll("\\", "/");
+			// Slow enough that two at once would overlap.
+			git(["config", "remote.origin.uploadpack", `f() { echo in >> '${log}'; sleep 0.3; git-upload-pack "$@"; echo out >> '${log}'; }; f`], src);
+			const service = new RepoSourceService();
+
+			const got = await Promise.all([src, linked].map((source) => service.runBase({ kind: "folder", source })));
+
+			const base = { remote: "origin", branch: "main" };
+			expect(got).toEqual([src, linked].map((repo) => ({ repo, tip: { head: now, branch: "main" }, base })));
+			// Each asks for the default branch, then fetches it.
+			expect(readFileSync(log, "utf8").trim().split("\n")).toEqual(Array(4).fill(["in", "out"]).flat());
+		});
+
+		it("a follow-up pinned to a commit keeps it and names no base", async () => {
+			const { src, feature } = behindItsRemote();
+			const snap = await cut(src, "run-pinned", feature);
+			expect(snap.head).toBe(feature);
+			expect(snap).not.toHaveProperty("base");
+		});
+
+		it("runBase() without a fetch leaves the remote's branch as it was", async () => {
+			const { src, cloned } = behindItsRemote();
+			const got = await new RepoSourceService().runBase({ kind: "folder", source: src }, undefined, { fetch: false });
+			expect(got).toEqual({
+				repo: src,
+				tip: { head: cloned, branch: "main" },
+				base: { remote: "origin", branch: "main", fallback: "not_fetched" },
+			});
+			expect(git(["rev-parse", "origin/main"], src)).toBe(cloned);
 		});
 
 		it("the user's post-checkout hook does not fire when the worktree is made (#918)", async () => {

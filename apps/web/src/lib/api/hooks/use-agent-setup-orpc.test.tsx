@@ -13,6 +13,7 @@ const remove = vi.hoisted(() => vi.fn());
 vi.mock("../orpc-client", () => ({
 	orpc: {
 		settings: {
+			toolServers: { definition: { key: () => ["toolServers", "definition"] } },
 			agentSetup: {
 				key: () => ["agentSetup"],
 				sharedSet: {

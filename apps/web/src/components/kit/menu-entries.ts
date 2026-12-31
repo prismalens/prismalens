@@ -35,6 +35,8 @@ export type MenuEntry =
 			blocked?: () => void;
 			/** A choice that is on: a tick at the row's end. */
 			checked?: boolean;
+			/** Its menu stays when it is chosen. */
+			staysOpen?: boolean;
 			/** The entry's binding from the shortcut registry (`bindingOf(id)`), shown at the row's end. */
 			keys?: string;
 	  }

@@ -149,6 +149,10 @@ const groups: Record<string, () => Call[]> = {
 	],
 	"schedules, worktrees and the browser": () => [
 		["POST", "/schedules", {}],
+		["PUT", `/schedules/${randomUUID()}`, {}],
+		["POST", `/schedules/${randomUUID()}/enabled`, { enabled: false }],
+		["POST", `/schedules/${randomUUID()}/run`, {}],
+		["DELETE", `/schedules/${randomUUID()}`],
 		["POST", "/settings/run-workspace/clean", {}],
 		["POST", "/browser/clear", {}],
 	],
@@ -273,10 +277,14 @@ describe("a device paired to view and answer", () => {
 		expect(status).toBe(403);
 	});
 
-	it("saves the person's two reading choices, and is refused any other key", async () => {
+	it("saves the person's reading choices, and is refused any other key", async () => {
 		const kept = async () => JSON.parse((await send(viewer, ["GET", "/settings/person"])).text);
 		// Pinned by name: a key added here is one that every paired device may change.
-		const values = { "pl.panelWidth": "480", "pl.transcriptView": "focus" };
+		const values = {
+			"pl.detailsBox": '{"order":[],"hidden":["schedules"]}',
+			"pl.panelWidth": "480",
+			"pl.transcriptView": "focus",
+		};
 		const { PERSON_SETTING_KEYS } = await import("@prismalens/wire");
 		expect([...PERSON_SETTING_KEYS].sort()).toEqual(Object.keys(values));
 
@@ -309,6 +317,17 @@ describe("a device paired to view and answer", () => {
 		expect([visited.status, JSON.parse(visited.text)]).toEqual([200, { lastVisitedAt }]);
 		expect([answered.status, JSON.parse(answered.text)]).toEqual([200, { outcome: "answered" }]);
 		expect(await asks()).toEqual([]);
+	});
+
+	it("reads what is always allowed and may change or end one, as it may answer the ask", async () => {
+		const gone = `/allowances/${randomUUID()}`;
+		const listed = await send(viewer, ["GET", "/allowances"]);
+		const moved = await send(viewer, ["PATCH", gone, { everywhere: true }]);
+		const removed = await send(viewer, ["DELETE", gone]);
+
+		expect([listed.status, listed.text]).toEqual([200, "[]"]);
+		expect([moved.status, moved.code]).toEqual([404, "NOT_FOUND"]);
+		expect([removed.status, removed.text]).toEqual([200, "[]"]);
 	});
 });
 
@@ -348,9 +367,34 @@ describe("a device paired to operate", () => {
 		expect((await db.repository.findUniqueOrThrow({ where: { id: project } })).fullName).toBe("renamed");
 	});
 
+	it("adds, changes, switches off and deletes a schedule", async () => {
+		const db = await pl.prisma();
+		const schedule = {
+			name: "From the phone",
+			repositoryId: null,
+			brief: "Look at the queue",
+			recurrence: { type: "cron", expr: "0 9 1 1 *", timezone: "UTC" },
+			harness: "opencode",
+			model: null,
+			effort: null,
+			missedPolicy: "run_once",
+			catchUpMinutes: 60,
+		};
+		const made = await send(operator, ["POST", "/schedules", schedule]);
+		const { id, revision } = JSON.parse(made.text) as { id: string; revision: number };
+		const row = () => db.schedule.findUnique({ where: { id } });
+		expect([made.status, (await row())?.name]).toEqual([200, "From the phone"]);
+
+		const changed = await send(operator, ["PUT", `/schedules/${id}`, { revision, schedule: { ...schedule, name: "Renamed" } }]);
+		expect([changed.status, (await row())?.name]).toEqual([200, "Renamed"]);
+		const off = await send(operator, ["POST", `/schedules/${id}/enabled`, { enabled: false }]);
+		expect([off.status, (await row())?.enabled]).toEqual([200, false]);
+		const deleted = await send(operator, ["DELETE", `/schedules/${id}`]);
+		expect([deleted.status, await row()]).toEqual([200, null]);
+	});
+
 	it("is refused FORBIDDEN on what is the owner's", async () => {
 		const got = [
-			await send(operator, ["POST", "/schedules", {}]),
 			await send(operator, ["PUT", "/settings/telemetry", { enabled: true }]),
 			await send(operator, ["POST", "/pairing/links", {}]),
 			await send(operator, ["POST", "/settings/update/install/cancel", {}]),
@@ -358,7 +402,6 @@ describe("a device paired to operate", () => {
 		].map((r) => [r.status, r.code]);
 
 		expect(got).toEqual([
-			[403, "FORBIDDEN"],
 			[403, "FORBIDDEN"],
 			[403, "FORBIDDEN"],
 			[403, "FORBIDDEN"],

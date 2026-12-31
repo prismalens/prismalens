@@ -22,7 +22,7 @@ const STORE = "shared-ui.ratchet.tsv";
 /** What is counted, and what to use instead. */
 export const KINDS = {
 	"raw-button": {
-		use: "Use <Button> from components/ui/button, or kit/ActionButton for a registered action.",
+		use: "Use <Button> from components/ui/button, kit/ActionButton for a registered action, or shared/Press for a row or chip with its own look.",
 	},
 	"raw-key": { use: "Use <Keys> from components/shared/Hint." },
 	"raw-input": {
@@ -47,6 +47,7 @@ const EXCEPTIONS: readonly [file: string, kind: Kind, reason: string][] = [
 	["src/components/shared/State.tsx", "raw-alert", "draws <Problem>"],
 	["src/components/settings/Field.tsx", "raw-alert", "draws a field's error"],
 	["src/components/shared/Ring.tsx", "raw-spin", "is the spinner"],
+	["src/components/shared/Press.tsx", "raw-button", "is the shared bare one"],
 ];
 
 const TAGS: Readonly<Record<string, Kind>> = {

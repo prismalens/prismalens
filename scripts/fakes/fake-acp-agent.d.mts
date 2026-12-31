@@ -26,6 +26,8 @@ export interface ToolStep {
 	/** With `ask`: the agent exits this many ms into the wait, so the run ends with its ask open. */
 	exitWhileAsking?: number;
 	output?: string;
+	/** An allowed call runs `rawInput.command` in a shell in the session's cwd. */
+	run?: boolean;
 	/** Ends the call failed with this text, unasked: a refusal stored before #673 w21. */
 	fail?: string;
 }
@@ -60,6 +62,8 @@ export interface SubagentStep {
 export interface Step {
 	/** A number, or a string filled from the prompt such as "{{delay-ms}}" (`delay-ms:<n>`). */
 	delayMs?: number | string;
+	/** Plays the steps the prompt carries as `pl-steps:<base64url JSON>`. */
+	fromPrompt?: boolean;
 	/** Stamps the step's updates with `_meta.claudeCode.parentToolUseId` (#1025). */
 	parent?: string;
 	subagent?: SubagentStep;
