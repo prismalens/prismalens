@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-// The area kind's ids, roots and test tags (packages/frontend/src/registry/kinds/area.ts, #1419),
+// The area kind's ids, roots and test tags (apps/web/src/registry/kinds/area.ts, #1419),
 // shared by its registry guards and scripts/lib/areas.mjs.
 
 /** @typedef {{ id: string, roots: readonly string[] }} Area */
@@ -11,7 +11,7 @@ export const CORE = "core";
 
 /** An e2e test file, repo-relative: the Linux runners' journeys and features. */
 export const SPEC =
-	/^packages\/frontend\/e2e\/(?:journeys\/[^/]+\.spec\.ts|features\/[^/]+\.feature)$/;
+	/^apps\/web\/e2e\/(?:journeys\/[^/]+\.spec\.ts|features\/[^/]+\.feature)$/;
 
 /** @param {string} id */
 export const parentOf = (id) =>

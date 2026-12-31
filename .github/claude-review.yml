@@ -10,4 +10,4 @@ review:
     - "packages/@prismalens/database/**"
     - ".github/workflows/**"
     # Playwright specs and their committed screenshots: the suite is the review.
-    - "packages/frontend/e2e/**"
+    - "apps/web/e2e/**"

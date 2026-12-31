@@ -8,6 +8,7 @@
  *
  *   agent-bump.mjs matrix                          the agents with a pin, as a JSON array
  *   agent-bump.mjs legs                            proofs.yml's qualification legs, one per pin
+ *   agent-bump.mjs affected-legs                   those legs, or on a pull request the ones its changes can affect
  *   agent-bump.mjs pick --agent <id>               the candidate as JSON, { agent, cli, adapter }, or null
  *   agent-bump.mjs apply --agent <id> [--cli <v>] [--adapter <v>] [--date <d>]
  *                                                  write the pin, the adapter dependency and tested
@@ -29,13 +30,8 @@ import { agentPins, pinFile, ROOT } from "./agent-pins.mjs";
 const require = createRequire(import.meta.url);
 
 const DAY = 86_400_000;
-const ADAPTERS = "packages/@prismalens/agent-adapters/package.json";
+const ADAPTERS = "packages/agent-adapters/package.json";
 
-/**
- * The newest stable release older than `days` and newer than `current`, or null. `times` maps a
- * version to its publish time; a version with no time is never picked (a registry that omits it
- * is not evidence of age).
- */
 /** One qualification leg per pin, in the shape proofs.yml's harness-admission matrix reads. */
 export const admissionLegs = (pins) =>
 	pins.map((p) => ({
@@ -45,6 +41,79 @@ export const admissionLegs = (pins) =>
 		tier: p.tier,
 	}));
 
+/**
+ * Paths no pinned agent's run reads; any other path, an unknown one included, runs every leg.
+ * The stub gateway loads the runtime's own tools, so transport/gateway and what it imports stay off this list.
+ */
+const UNQUALIFIED = [
+	/^(docs\/|[^/]+\.md$)/,
+	/^(apps|packages)\/.+\.(test|spec)\.tsx?$/,
+	/^apps\/(web|desktop)\/(?!package\.json$)/,
+	/^apps\/runtime\/(test|src\/(automation|cli|projects|store))\//,
+	/^apps\/runtime\/src\/threads\/(?!asks\/|thread-titles\.ts$)/,
+	/^apps\/runtime\/src\/transport\/(?!gateway\/)/,
+	/^packages\/@prismalens\/database\/prisma\//,
+	// The scripted ACP agent's sessions; the real agents' scripts are in scripts/fakes/scenarios/.
+	/^scripts\/fakes\/sessions\/[^/]+\.json$/,
+];
+
+/** The files that belong to one agent: its provider and pin, its registry row, its lock. */
+const agentFile = (pin) => (file) =>
+	file.startsWith(`packages/wire/src/providers/agent/${pin.agent}/`) ||
+	file === `packages/agent-host/src/registry/agents/${pin.agent}.ts` ||
+	file.startsWith(`scripts/agent-locks/${pin.cli.package.split("/").pop()}/`);
+
+/**
+ * The pins a pull request's changes can affect, and why. `files` is null when the change could not
+ * be read; that, an empty list, an opt-in or a path on no rule keeps every pin.
+ * @param {{ pins: any[], files: string[] | null, headRef?: string, labels?: string[] }} change
+ */
+export function affectedPins({ pins, files, headRef = "", labels = [] }) {
+	const all = (why) => ({ pins, why: `every agent: ${why}` });
+	const label = ["full-ci", "tool-search"].find((l) => labels.includes(l));
+	if (label) return all(`label ${label}`);
+	if (/^(release-please--|pin-bump\/)/.test(headRef))
+		return all(`branch ${headRef}`);
+	if (!files?.length) return all("the changed files could not be listed");
+	const hit = new Set();
+	for (const file of files) {
+		if (UNQUALIFIED.some((p) => p.test(file))) continue;
+		const pin = pins.find((p) => agentFile(p)(file));
+		if (!pin) return all(file);
+		hit.add(pin);
+	}
+	const kept = pins.filter((p) => hit.has(p));
+	return {
+		pins: kept,
+		why: kept.length
+			? `only ${kept.map((p) => p.agent).join(", ")}: the change is in its own files`
+			: "no agent: no changed file is one a pinned agent's run reads",
+	};
+}
+
+/** A PR merge commit's changes against its base, both names of a rename; null when HEAD is no readable merge. */
+export function mergeFiles(cwd = ROOT) {
+	const git = (...args) =>
+		execFileSync("git", args, {
+			cwd,
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "ignore"],
+		});
+	try {
+		git("rev-parse", "--verify", "HEAD^2");
+		return git("diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD")
+			.split("\0")
+			.filter(Boolean);
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The newest stable release older than `days` and newer than `current`, or null. `times` maps a
+ * version to its publish time; a version with no time is never picked (a registry that omits it
+ * is not evidence of age).
+ */
 export function pickVersion(times, { current, days, now }) {
 	const semver = require("semver");
 	const cutoff = now - days * DAY;
@@ -366,6 +435,20 @@ async function main() {
 		return console.log(JSON.stringify(pins.map((p) => p.agent)));
 	if (command === "legs")
 		return console.log(JSON.stringify(admissionLegs(pins)));
+	if (command === "affected-legs") {
+		const { env } = process;
+		const { pins: kept, why } =
+			env.GITHUB_EVENT_NAME === "pull_request"
+				? affectedPins({
+						pins,
+						files: mergeFiles(),
+						headRef: env.GITHUB_HEAD_REF,
+						labels: JSON.parse(env.LABELS || "[]"),
+					})
+				: { pins, why: "every agent: not a pull request" };
+		console.error(`qualification: ${why}`);
+		return console.log(JSON.stringify(admissionLegs(kept)));
+	}
 	if (command === "gate") {
 		const { verdict, failing } = bumpVerdict({
 			...readBump(values.legs),
@@ -431,7 +514,7 @@ async function main() {
 		);
 	}
 	console.error(
-		"usage: agent-bump.mjs matrix | legs | package|pick|probe|body --agent <id> | apply --agent <id> --cli <v> [--adapter <v>] | gate --legs <dir> --digest <d> | hold --agent <id> [--cli <v>] [--adapter <v>] --legs <dir> --digest <d> --run <url> | pr --branch <b> --title <t> --body-file <f>",
+		"usage: agent-bump.mjs matrix | legs | affected-legs | package|pick|probe|body --agent <id> | apply --agent <id> --cli <v> [--adapter <v>] | gate --legs <dir> --digest <d> | hold --agent <id> [--cli <v>] [--adapter <v>] --legs <dir> --digest <d> --run <url> | pr --branch <b> --title <t> --body-file <f>",
 	);
 	process.exit(2);
 }

@@ -38,7 +38,7 @@ async function main() {
 
 	// Pair as the host's own browser does: an operator link from `pl pair --operator`.
 	const out = execSync(
-		"pnpm --silent --filter prismalens dev pair --operator",
+		"pnpm --silent --filter prismalens cli pair --operator",
 		{
 			encoding: "utf8",
 			env: process.env,

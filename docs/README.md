@@ -33,5 +33,5 @@ Read in order.
 
 - [Scale and standards](scale.md): what every choice is judged against.
 - [Registry](contributing/registry.md), [migrations](contributing/migrations.md), [testing](contributing/testing.md), [journeys](contributing/journeys.md) and [realism](contributing/realism.md).
-- UI: [guidelines](../packages/frontend/design/GUIDELINES.md), [capabilities](../packages/frontend/design/CAPABILITIES.md) and [judging](../packages/frontend/design/JUDGE.md).
+- UI: [guidelines](../apps/web/design/GUIDELINES.md), [capabilities](../apps/web/design/CAPABILITIES.md) and [judging](../apps/web/design/JUDGE.md).
 - Releases: [RELEASING.md](../RELEASING.md), [VERSIONING.md](../VERSIONING.md) and the release pages under `contributing/`.

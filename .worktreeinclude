@@ -1,2 +1,2 @@
-packages/api/.env
+apps/runtime/.env
 AGENTS.local.md

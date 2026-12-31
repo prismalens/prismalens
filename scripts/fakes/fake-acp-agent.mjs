@@ -279,7 +279,7 @@ export function mcpReplyJson(body, contentType) {
 	return events.at(-1) ?? "";
 }
 
-const AGENT_PINS = join(HERE, "../../packages/@prismalens/providers/src/agent");
+const AGENT_PINS = join(HERE, "../../packages/wire/src/providers/agent");
 
 /** The pinned CLI version of the agent whose binary is `bin`, so a version probe sees a real one (#1392). */
 function pinnedCliVersion(/** @type {string} */ bin) {
@@ -1730,6 +1730,11 @@ function run() {
 					child();
 					return;
 				}
+				mkdirSync(PICKED_DIR, { recursive: true });
+				appendFileSync(
+					join(PICKED_DIR, "cancels.jsonl"),
+					`${JSON.stringify({ sessionId: target, at: Date.now() })}\n`,
+				);
 				cancelRequested = true;
 				onCancel?.();
 				onCancel = null;

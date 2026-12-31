@@ -18,11 +18,11 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 const ROOT = join(import.meta.dirname, "..");
-const ts = createRequire(
-	join(ROOT, "packages/@prismalens/registry/package.json"),
-)("typescript");
+const ts = createRequire(join(ROOT, "tools/registry/package.json"))(
+	"typescript",
+);
 
-const THREADS = "packages/api/src/modules/threads";
+const THREADS = "apps/runtime/src/threads";
 const WRITER = `${THREADS}/git-host-write.ts`;
 const SERVICE = `${THREADS}/git-actions.service.ts`;
 
@@ -99,14 +99,14 @@ export function composerUses(run) {
 }
 
 const frontendActions = () =>
-	sourceFiles("packages/frontend/src", /\.actions\.tsx?$/).flatMap((f) =>
+	sourceFiles("apps/web/src", /\.actions\.tsx?$/).flatMap((f) =>
 		actionsIn(f, read(f)),
 	);
 
 test("ActionDef declares an optional executor of exactly app | agent", () => {
 	const src = parse(
 		"actions.ts",
-		read("packages/frontend/src/components/kit/actions.ts"),
+		read("apps/web/src/components/kit/actions.ts"),
 	);
 	let member;
 	walk(src, (n) => {
@@ -270,7 +270,8 @@ export function hostWrites(file, text) {
 
 test("only git-host-write.ts creates or merges a change request or pushes", () => {
 	assert.ok(existsSync(join(ROOT, WRITER)), `${WRITER} does not exist`);
-	const stray = sourceFiles("packages", /\.(m?[jt]sx?)$/)
+	const stray = ["apps", "packages"]
+		.flatMap((dir) => sourceFiles(dir, /\.(m?[jt]sx?)$/))
 		.filter((f) => /\/src\//.test(f) && f !== WRITER)
 		.map((f) => [f, read(f)])
 		.filter(([, text]) => HOST_WRITE_LITERAL.test(text))

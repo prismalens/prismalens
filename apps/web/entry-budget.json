@@ -1,0 +1,10 @@
+{
+	"//": "What `pnpm entry:budget` last recorded, for the change it prints; no number here blocks (`--write` records the current build). Gzip bytes: initial is every chunk index.html loads or preloads; home, thread and diff are the scripts and CSS each page loads before its first content (first-paint-report.ts); homeZod and threadZod are zod's part of those. registryShare is the registry's own modules as a share of the shell chunk.",
+	"initial": 272005,
+	"home": 271248,
+	"thread": 406171,
+	"diff": 413606,
+	"registryShare": 0,
+	"homeZod": 0,
+	"threadZod": 0
+}

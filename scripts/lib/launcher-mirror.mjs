@@ -174,7 +174,7 @@ export function buildArchive(tgz) {
 }
 
 /** Where an app ships the migrations the launcher's switch compares a database against (#717). */
-const SCHEMA = "node_modules/@prismalens/database/dist/prisma/sqlite/schema";
+const SCHEMA = "dist/prisma/sqlite/schema";
 
 /**
  * An archive in the release layout whose app is `app` (a script's source) on this machine's node:

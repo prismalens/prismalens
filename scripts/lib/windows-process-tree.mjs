@@ -12,9 +12,11 @@
  * `all` was listed: Node frees the pid only as it records the exit, so the pid's holder is then
  * the root. Otherwise the root is gone, `pid` as of `launch.from`, read before `spawn`; being
  * gone, it never matches a listed process, and any holder of its pid bounds its children.
+ * `launch.until`, when Node recorded the exit, bounds them when a later holder went unseen.
  */
 export function rootOf(all, pid, launch) {
-	const gone = { ProcessId: pid, Created: launch.from, gone: true };
+	const { from: Created, until: Until } = launch;
+	const gone = { ProcessId: pid, Created, gone: true, ...(Until && { Until }) };
 	return launch.running ? (all.find((p) => p.ProcessId === pid) ?? gone) : gone;
 }
 
@@ -45,6 +47,7 @@ export function treeOf(all, known, holders = new Map()) {
 				p.ParentProcessId === parent.ProcessId &&
 				p.Created >= parent.Created &&
 				p.Created < bound &&
+				!(p.Created > parent.Until) &&
 				!parents.some((q) => same(p, q)),
 		);
 		tree.push(...children);

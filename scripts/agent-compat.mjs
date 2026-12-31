@@ -5,8 +5,8 @@ import {
 	AgentCompatSchema,
 	comparableAgentVersion,
 	validAgentVersion,
-} from "../packages/@prismalens/config/dist/agent-compat.js";
-import { managedComponents } from "../packages/@prismalens/config/dist/providers/harness.js";
+} from "../packages/wire/dist/config/agent-compat.js";
+import { managedComponents } from "../packages/wire/dist/config/providers/harness.js";
 
 const platforms = new Map([
 	["ubuntu-latest", "linux"],

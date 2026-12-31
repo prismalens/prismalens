@@ -8,31 +8,40 @@
 // dependency-cruiser's import graph of the UI and the API.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { areaTags, CORE, ownersOf, SPEC } from "./area-ids.mjs";
 
 export { CORE, related } from "./area-ids.mjs";
 
-const FRONTEND = "packages/frontend";
-const API = "packages/api";
+const FRONTEND = "apps/web";
+const API = "apps/runtime";
 const MANIFEST = `${FRONTEND}/src/registry/registry.manifest.json`;
 /** A generated module, by its path or its import specifier: `routeTree.gen.ts`, `./registry.agent.gen.ts`, `@/registry/registry.gen`. */
 const generated = (/** @type {string} */ f) => /\.gen(\.ts)?$/.test(f);
 /**
- * Wiring, not use: a generated file (the route tree, a registry) imports every entry, and a Nest module
- * file imports the modules it injects from. Following either would make every file reach every area; a change to one reaches its own owners.
+ * Wiring, not use: a generated file (the route tree, a registry) imports every entry, and the API's build
+ * files import every service. Following either would make every file reach every area; a change to one reaches its own owners.
  */
 const wiring = (/** @type {string} */ f) =>
-	generated(f) || (f.startsWith(`${API}/src/`) && f.endsWith(".module.ts"));
+	generated(f) || f.startsWith(`${API}/src/bootstrap/wiring/`);
+/** The Prisma client `prisma generate` writes from the schema: gitignored, and it imports no source of ours. */
+const PRISMA_CLIENT = `${API}/src/store/generated/`;
+const prismaClient = (
+	/** @type {string} */ from,
+	/** @type {string} */ specifier,
+) =>
+	posix.join(posix.dirname(from), specifier).startsWith(PRISMA_CLIENT) &&
+	specifier.startsWith(".");
 /** Test files: they import sources, and no page or request loads them. */
 const TEST =
-	/\.(test|spec)\.[cm]?[jt]sx?$|^packages\/frontend\/src\/(test\/|test-setup\.ts$)|^packages\/api\/test\//;
+	/\.(test|spec)\.[cm]?[jt]sx?$|^apps\/web\/src\/(test\/|test-setup\.ts$)|^apps\/runtime\/test\//;
 
 /** @typedef {import("./area-ids.mjs").Area} Area */
 /** @typedef {{ importers: Map<string, Set<string>>, unresolved: string[] }} Graph */
 /**
- * @typedef {{ areas: Area[], specs: Record<string, string[]>, surfaces: Record<string, string>, graph: Graph }} Areas
- * `specs` maps each e2e test file to its `@area:` tags; `surfaces` each surface id to its file, repo-relative.
+ * @typedef {{ areas: Area[], specs: Record<string, string[]>, surfaces: Record<string, string>, graph: Graph, harness: Set<string> }} Areas
+ * `specs` maps each e2e test file to its `@area:` tags; `surfaces` each surface id to its file, repo-relative;
+ * `harness` holds the product sources the browser tests import themselves.
  */
 
 /** The registry's generated manifest, when `pnpm registry gen` has written it; the surfaces come from it. */
@@ -48,7 +57,7 @@ function manifest(/** @type {string} */ root) {
  * @returns {Area[]}
  */
 export function loadAreas(root) {
-	// Loaded here: the shadow-recall job runs without an install and never reads areas.
+	// Loaded here: e2e-browser.yml's `selected` job runs without an install and never reads areas.
 	/** @type {typeof import("typescript")} */
 	const ts = createRequire(import.meta.url)("typescript");
 	/** @type {Area[]} */
@@ -97,8 +106,7 @@ export function loadAreas(root) {
 		};
 		visit(source);
 	}
-	if (areas.length === 0)
-		throw new Error("no define.area under packages/frontend/src");
+	if (areas.length === 0) throw new Error("no define.area under apps/web/src");
 	return areas.sort((a, b) => a.id.localeCompare(b.id));
 }
 
@@ -121,8 +129,46 @@ export function loadSpecs(root) {
 	);
 }
 
-/** The workspace packages with sources: `packages/@prismalens/<name>`. */
-const WORKSPACE = "packages/@prismalens";
+/**
+ * The product sources the browser tests, their helpers and the Playwright config import: a change to one
+ * changes the tests, in areas their tags do not name. A built file stands for the source it is built from.
+ * @param {string} root
+ * @returns {Set<string>}
+ */
+export function harnessSources(root) {
+	const files = readdirSync(join(root, FRONTEND, "e2e"), {
+		recursive: true,
+		encoding: "utf8",
+	})
+		.map((f) => `${FRONTEND}/e2e/${f.replaceAll("\\", "/")}`)
+		// Vitest runs `*.test.ts`; `bar` and `sim` have configs of their own.
+		.filter(
+			(f) =>
+				/(?<!\.test)\.[mc]?[jt]s$/.test(f) &&
+				!/\/(\.|e2e\/(bar|sim)\/)/.test(f),
+		);
+	/** @type {Set<string>} */
+	const found = new Set();
+	for (const file of [...files, `${FRONTEND}/playwright.config.ts`]) {
+		if (!existsSync(join(root, file))) continue;
+		const text = readFileSync(join(root, file), "utf8");
+		for (const [, specifier] of text.matchAll(
+			/(?:\bfrom|\bimport|\bimport\()\s*["'](\.[^"']+)["']/g,
+		)) {
+			const path = posix
+				.join(posix.dirname(file), String(specifier))
+				.replace(/^((?:apps|packages)\/[^/]+)\/dist\/(?:src\/)?/, "$1/src/");
+			if (!/^(apps|packages)\/[^/]+\/src\//.test(path)) continue;
+			const stem = path.replace(/\.[mc]?[jt]sx?$/, "");
+			for (const at of [path, `${stem}.ts`, `${stem}.tsx`, `${stem}/index.ts`])
+				if (/\.\w+$/.test(at) && existsSync(join(root, at))) found.add(at);
+		}
+	}
+	return found;
+}
+
+/** The workspace packages with sources: `packages/<name>`. */
+const WORKSPACE = "packages";
 
 /**
  * Each workspace package's import specifiers, by its `exports`, mapped to the source file its build comes
@@ -135,7 +181,11 @@ export function workspaceSources(root) {
 	const alias = {};
 	const packages = readdirSync(join(root, WORKSPACE))
 		.map((d) => `${WORKSPACE}/${d}`)
-		.filter((d) => existsSync(join(root, d, "src")));
+		.filter(
+			(d) =>
+				existsSync(join(root, d, "src")) &&
+				existsSync(join(root, d, "package.json")),
+		);
 	for (const dir of packages) {
 		const pkg = JSON.parse(
 			readFileSync(join(root, dir, "package.json"), "utf8"),
@@ -160,6 +210,22 @@ export function workspaceSources(root) {
 				.flatMap((r) => [".ts", ".tsx", ".mts"].map((e) => `${dir}/${r}${e}`))
 				.find((f) => existsSync(join(root, f)));
 			const name = `${pkg.name}${key === "." ? "" : key.slice(1)}$`;
+			// A `*` export names every source module under its folder.
+			if (key.includes("*")) {
+				const from = `${dir}/src/${rest.split("*")[0]}`;
+				for (const f of readdirSync(join(root, from), { recursive: true })) {
+					const stem = /^(.*)(?<!\.test|\.d)\.tsx?$/.exec(
+						String(f).replaceAll("\\", "/"),
+					)?.[1];
+					if (stem)
+						alias[`${pkg.name}${key.slice(1).replace("*", stem)}$`] = join(
+							root,
+							from,
+							String(f),
+						);
+				}
+				continue;
+			}
 			if (source) alias[name] = join(root, source);
 			else generated.push(name);
 		}
@@ -208,14 +274,16 @@ export async function dependencyGraph(root) {
 			if (!m.source.startsWith(`${pkg}/src/`)) continue;
 			if (!importers.has(m.source)) importers.set(m.source, new Set());
 			for (const d of m.dependencies) {
-				// A generated file absent before its build is wiring, which the walk never follows anyway.
+				// A generated file absent before its build is wiring, which the walk never follows anyway; the
+				// Prisma client leads to no source, and its schema is outside the graph.
 				if (
 					d.couldNotResolve &&
 					/^(\.|@\/|@prismalens\/)/.test(d.module) &&
-					!generated(d.module)
+					!generated(d.module) &&
+					!prismaClient(m.source, d.module)
 				)
 					unresolved.push(`${m.source} imports ${d.module}`);
-				if (!d.resolved.startsWith("packages/")) continue;
+				if (!/^(apps|packages)\//.test(d.resolved)) continue;
 				if (!importers.has(d.resolved)) importers.set(d.resolved, new Set());
 				importers.get(d.resolved)?.add(m.source);
 			}
@@ -239,6 +307,7 @@ export async function loadAll(root) {
 			surfaces.map((s) => [s.id, `${FRONTEND}/${s.file}`]),
 		),
 		graph: await dependencyGraph(root),
+		harness: harnessSources(root),
 	};
 }
 
@@ -265,11 +334,15 @@ function importersOf(/** @type {string} */ file, /** @type {Graph} */ graph) {
  * Which areas a change's paths reach. A path a test or doc alone holds reaches none; `ignore` names more
  * such paths (CI's path rules). Anything this cannot place reaches every area.
  * @param {string[]} paths repo-relative, both names of a rename
- * @param {Pick<Areas, "areas" | "graph">} ctx
+ * @param {Pick<Areas, "areas" | "graph"> & { harness?: Set<string> }} ctx
  * @param {(path: string) => boolean} [ignore]
  * @returns {Reach}
  */
-export function areasForPaths(paths, { areas, graph }, ignore = () => false) {
+export function areasForPaths(
+	paths,
+	{ areas, graph, harness = new Set() },
+	ignore = () => false,
+) {
 	/** @type {Set<string>} */
 	const reached = new Set();
 	/** @type {string[]} */
@@ -292,11 +365,13 @@ export function areasForPaths(paths, { areas, graph }, ignore = () => false) {
 		}
 		if (TEST.test(p)) continue;
 		if (p.startsWith(`${FRONTEND}/e2e/`)) return all(`${p} is e2e support`);
-		if (!/^packages\/(frontend|api|@prismalens\/[^/]+)\/src\//.test(p))
+		if (!/^(apps\/[^/]+|packages\/(@prismalens\/)?[^/]+)\/src\//.test(p))
 			return all(`${p} is in no area's sources`);
-		const owners = new Set(
-			[...importersOf(p, graph)].flatMap((f) => ownersOf(f, areas)),
-		);
+		const reaching = [...importersOf(p, graph)];
+		const tested = reaching.find((f) => harness.has(f));
+		if (tested)
+			return all(`${p} reaches ${tested}, which the e2e tests import`);
+		const owners = new Set(reaching.flatMap((f) => ownersOf(f, areas)));
 		if (owners.has(CORE)) return all(`${p} reaches ${CORE}`);
 		if (owners.size === 0)
 			return all(`${p} is in no area and no area imports it`);

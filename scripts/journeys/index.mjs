@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 // The core journeys, each written once and run by every target: a vitest spec in-process
-// (packages/api/test/journeys) and `scripts/packed-intake.mjs` on the packed tarball, scripted or live.
+// (apps/runtime/test/journeys) and `scripts/packed-intake.mjs` on the packed tarball, scripted or live.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { eventsOf } from "./lib.mjs";

@@ -61,7 +61,7 @@ test("readLists extracts scope, excludes, sync allowlist, and floating allowlist
 					includes: [
 						"packages/**",
 						"!**/dist/**",
-						"!packages/api/src/a.ts",
+						"!apps/runtime/src/a.ts",
 						"!packages/{cli,web}/**",
 					],
 				},
@@ -73,7 +73,7 @@ test("readLists extracts scope, excludes, sync allowlist, and floating allowlist
 					},
 				},
 				{
-					includes: ["packages/api/src/b.ts"],
+					includes: ["apps/runtime/src/b.ts"],
 					linter: { rules: { nursery: { noFloatingPromises: "off" } } },
 				},
 			],
@@ -81,8 +81,8 @@ test("readLists extracts scope, excludes, sync allowlist, and floating allowlist
 		{
 			scope: ["packages/**"],
 			excludes: ["!**/dist/**", "!packages/{cli,web}/**"],
-			sync: ["packages/api/src/a.ts"],
-			floating: ["packages/api/src/b.ts"],
+			sync: ["apps/runtime/src/a.ts"],
+			floating: ["apps/runtime/src/b.ts"],
 		},
 	);
 });

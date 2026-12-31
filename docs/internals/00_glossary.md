@@ -20,7 +20,7 @@ The words PrismaLens uses for its own concepts, in the code, the UI and reviews.
 
 **Agent**: a coding agent the user already has. The model is what an agent runs on; switching one doesn't switch the other.
 
-**Provider**: a descriptor in `@prismalens/providers` for an agent or a code host, stating what it is, how to reach it and what it can do.
+**Provider**: a descriptor in `@prismalens/wire/providers` for an agent or a code host, stating what it is, how to reach it and what it can do.
 
 **Instance**: an isolated profile for an agent with its own home folder, credentials and config, separate from the user's everyday setup.
 

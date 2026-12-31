@@ -45,9 +45,9 @@ export function registryGen() {
 	execFileSync(
 		process.execPath,
 		[
-			resolve(ROOT, "packages/@prismalens/registry/src/cli.ts"),
+			resolve(ROOT, "tools/registry/src/cli.ts"),
 			"--config",
-			resolve(ROOT, "packages/frontend/registry.config.json"),
+			resolve(ROOT, "apps/web/registry.config.json"),
 			"gen",
 		],
 		{ cwd: ROOT, stdio: "ignore", windowsHide: true },

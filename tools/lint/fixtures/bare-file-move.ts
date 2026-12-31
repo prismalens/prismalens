@@ -4,6 +4,6 @@ import { rm as remove } from "node:fs/promises";
 import { unlinkSync } from "fs";
 import { rmdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { rename } from "@prismalens/config/held-files";
+import { rename } from "prismalens/host/config/held-files";
 
 export { existsSync, readFileSync, remove, rename, renameSync, rmdir, unlinkSync };

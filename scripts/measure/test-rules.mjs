@@ -11,17 +11,14 @@ import { join } from "node:path";
 import { root, sh } from "./lib.mjs";
 
 function lint() {
-	const tsv = readFileSync(
-		join(root, "packages/frontend/registry.ratchet.tsv"),
-		"utf8",
-	);
+	const tsv = readFileSync(join(root, "apps/web/registry.ratchet.tsv"), "utf8");
 	const sum = { T1: 0, T2: 0, T3: 0 };
 	for (const l of tsv.split("\n")) {
 		const [, rule, n] = l.split("\t");
 		if (rule in sum) sum[rule] += Number(n);
 	}
 	console.log(
-		`tests.lint T1 ${sum.T1} T2 ${sum.T2} T3 ${sum.T3} (rows: packages/frontend/registry.ratchet.tsv; refresh with pnpm registry ratchet --write)`,
+		`tests.lint T1 ${sum.T1} T2 ${sum.T2} T3 ${sum.T3} (rows: apps/web/registry.ratchet.tsv; refresh with pnpm registry ratchet --write)`,
 	);
 }
 
@@ -59,12 +56,7 @@ function zeroMatch() {
 }
 
 function mutation() {
-	const dirs = [
-		"packages/api",
-		"packages/@prismalens/engine",
-		"packages/@prismalens/auth",
-		"packages/frontend",
-	];
+	const dirs = ["apps/runtime", "apps/web"];
 	for (const d of dirs) {
 		const f = join(root, d, "reports/mutation/mutation.json");
 		if (!existsSync(f)) {
@@ -84,7 +76,7 @@ function mutation() {
 }
 
 function thresholds() {
-	const tagged = sh("git", ["grep", "-l", "@cond:", "--", "packages"])
+	const tagged = sh("git", ["grep", "-l", "@cond:", "--", "apps", "packages"])
 		.split("\n")
 		.filter(Boolean);
 	const bad = tagged.filter(
