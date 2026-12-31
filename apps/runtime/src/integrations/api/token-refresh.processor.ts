@@ -10,24 +10,15 @@
  * OAuth connections could stay alive. It is a fixed-interval sweep over a table in the
  * application's own database; it never needed one. Scheduling it in-process is not a
  * downgrade — it removes an external dependency from a path that has no distributed
- * requirement. Overlap is prevented by a re-entrancy guard rather than a queue lock, and
- * a missed cycle is harmless: the next one picks up whatever is still expiring.
+ * requirement. Two sweeps never overlap, and a missed cycle is harmless: the next one
+ * picks up whatever is still expiring.
  */
-import {
-	Injectable,
-	Logger,
-	type OnModuleDestroy,
-	type OnModuleInit,
-} from "@nestjs/common";
 import * as clock from "../../host/clock.js";
-// Constructor-injected — Nest's reflection-based DI needs the runtime class
-// reference from a value import to populate emitDecoratorMetadata. `import
-// type` here breaks boot with UnknownDependenciesException.
-// biome-ignore lint/style/useImportType: see comment above
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { every, inOrder, once } from "../../host/lifetime.js";
+import { Logger } from "../../host/logger/index.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { getAllTemplates } from "../index.js";
-// biome-ignore lint/style/useImportType: same as PrismaService above
-import { IntegrationsService } from "./integrations.service.js";
+import type { IntegrationsService } from "./integrations.service.js";
 
 /** How often the refresh sweep runs */
 export const REFRESH_INTERVAL_MS = 15 * 60 * 1000;
@@ -49,55 +40,32 @@ const OAUTH2_TEMPLATE_IDS = getAllTemplates()
 	.filter((t) => t.authMode === "oauth2")
 	.map((t) => t.id);
 
-@Injectable()
-export class TokenRefreshProcessor implements OnModuleInit, OnModuleDestroy {
+export class TokenRefreshProcessor {
 	private readonly logger = new Logger(TokenRefreshProcessor.name);
-	private timer: NodeJS.Timeout | null = null;
-	private running = false;
 
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly integrationsService: IntegrationsService,
 	) {}
 
-	onModuleInit() {
-		this.timer = clock.setInterval(() => {
-			void this.runSweep();
-		}, REFRESH_INTERVAL_MS);
-		// A background sweep must never be the reason the process stays alive.
-		this.timer.unref?.();
-		this.logger.debug("Token refresh sweep registered (every 15 min)");
-	}
+	/** A provider can refuse a refresh token once it has replaced it, so a stop waits for the refresh under way. */
+	readonly lifetime = inOrder(
+		every(
+			REFRESH_INTERVAL_MS,
+			(stopping) => this.process(stopping),
+			(error) =>
+				this.logger.error(
+					`Token refresh sweep failed: ${
+						error instanceof Error ? error.message : "Unknown"
+					}`,
+				),
+		),
+		once(() =>
+			this.logger.debug("Token refresh sweep registered (every 15 min)"),
+		),
+	);
 
-	onModuleDestroy() {
-		if (this.timer) clock.clearInterval(this.timer);
-		this.timer = null;
-	}
-
-	/**
-	 * One refresh cycle. Re-entrancy guarded: a sweep that outlives its interval must not
-	 * have a second copy of itself racing it over the same connections.
-	 */
-	async runSweep(): Promise<void> {
-		if (this.running) {
-			this.logger.debug("Token refresh sweep already in progress — skipping");
-			return;
-		}
-		this.running = true;
-		try {
-			await this.process();
-		} catch (error) {
-			this.logger.error(
-				`Token refresh sweep failed: ${
-					error instanceof Error ? error.message : "Unknown"
-				}`,
-			);
-		} finally {
-			this.running = false;
-		}
-	}
-
-	async process(): Promise<void> {
+	async process(stopping?: AbortSignal): Promise<void> {
 		this.logger.debug("Starting proactive token refresh scan");
 
 		const cutoff = new Date(clock.now() + EXPIRY_BUFFER_MS);
@@ -118,7 +86,7 @@ export class TokenRefreshProcessor implements OnModuleInit, OnModuleDestroy {
 			return;
 		}
 
-		this.logger.log(
+		this.logger.info(
 			`Found ${expiringConnections.length} connections with expiring tokens`,
 		);
 
@@ -126,6 +94,7 @@ export class TokenRefreshProcessor implements OnModuleInit, OnModuleDestroy {
 		let failed = 0;
 
 		for (const conn of expiringConnections) {
+			if (stopping?.aborted) return;
 			try {
 				await this.integrationsService.resolveAccessToken(conn.id);
 				refreshed++;
@@ -160,7 +129,7 @@ export class TokenRefreshProcessor implements OnModuleInit, OnModuleDestroy {
 			}
 		}
 
-		this.logger.log(
+		this.logger.info(
 			`Token refresh complete: ${refreshed} refreshed, ${failed} failed`,
 		);
 	}

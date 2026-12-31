@@ -3,7 +3,6 @@
 
 import { randomBytes } from "node:crypto";
 import type { AddressInfo } from "node:net";
-import { Injectable, type OnModuleDestroy, Optional } from "@nestjs/common";
 import {
 	type BrowserGuest,
 	type BrowserOwner,
@@ -15,6 +14,7 @@ import type { Browser, Page } from "playwright-core";
 import { type WebSocket, WebSocketServer } from "ws";
 import * as clock from "../clock.js";
 import { DESKTOP_BROWSER } from "../config/index.js";
+import { atStop } from "../lifetime.js";
 
 /** How long the desktop's window has to show a new tab before it opens as frames instead. */
 export const ATTACH_MS = 10_000;
@@ -78,8 +78,7 @@ interface Held {
  * Tabs the desktop app's window holds (#1411): the backend half of its IPC. Each tab's CDP goes
  * to Playwright through a one-connection socket on loopback, so no debugging port opens.
  */
-@Injectable()
-export class DesktopBrowser implements OnModuleDestroy {
+export class DesktopBrowser {
 	private window = false;
 	private readonly held = new Map<string, Held>();
 	private clearing: { id: number; settle: (ok: boolean) => void } | null = null;
@@ -90,16 +89,16 @@ export class DesktopBrowser implements OnModuleDestroy {
 	private serial = 0;
 	private readonly run = randomBytes(4).toString("hex");
 
-	constructor(@Optional() channel?: DesktopChannel) {
+	constructor(channel?: DesktopChannel) {
 		this.channel = channel ?? launcherChannel();
 		this.off = this.channel?.listen((message) => this.hear(message));
 		this.channel?.send({ type: "hello" });
 	}
 
-	onModuleDestroy(): void {
+	readonly lifetime = atStop(() => {
 		this.off?.();
 		for (const tab of [...this.held.values()]) tab.gone();
-	}
+	});
 
 	/** The desktop app started this backend, whatever its window does now. */
 	get present(): boolean {

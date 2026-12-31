@@ -4,6 +4,7 @@
 import { rmSync } from "node:fs";
 import { type CanonicalEvent, inboundLine } from "@prismalens/wire";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { startService } from "../../../test/support/running.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 533 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -110,7 +111,7 @@ describe("InboxService (#1101)", () => {
 		await prisma.threadWake.deleteMany();
 		await prisma.thread.deleteMany();
 		inbox = new InboxService(prisma, threadRuns as never);
-		inbox.onModuleInit();
+		await startService(inbox);
 	});
 
 	it("providerStop is null for a running and for a completed thread; { mode: 'usage_limit', window: 'session' } for a failed thread whose last error event carries that failure; the pending limit wake's payload mode when the error event has none; { mode: 'usage_limit' } from endReason: 'limited' alone", async () => {

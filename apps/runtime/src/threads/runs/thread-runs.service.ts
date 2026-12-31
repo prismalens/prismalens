@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { EventEmitter } from "node:events";
-import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common";
 import type {
 	CanonicalEvent,
 	HelperPlace,
@@ -28,19 +27,21 @@ import {
 	TurnInputPartSchema,
 } from "@prismalens/wire/schemas";
 import { withAsk } from "../../automation/schedules/allowed-asks.js";
-import { endAgentWakes } from "../../automation/wakes/agent-wakes.js";
+import { Accepted } from "../../host/accepted.js";
 import * as clock from "../../host/clock.js";
 import { deleteRunData, getAppDataDir } from "../../host/config/index.js";
+import { Logger } from "../../host/logger/index.js";
 import { owePush, pushOwedBy } from "../../host/push/push-outbox.js";
 import {
 	ResetInProgressError,
-	SettingsService,
+	type SettingsService,
 } from "../../host/settings/settings.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { Prisma, type Thread } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import { type JobDelegate, PrismaJobStore } from "../dispatch/job-store.js";
 import { instantTitle } from "../thread-titles.js";
-import { type InternalThreadResultDto } from "./dto/index.js";
+import type { InternalThreadResultDto } from "./dto/index.js";
 import { runScope, sharesAdmission } from "./run-scope.js";
 import { isStopEnd, stoppedByOf } from "./stopped-by.js";
 import { recordLane, recordSubagent } from "./subagent-sessions.js";
@@ -87,7 +88,6 @@ function isBusyWrite(err: unknown): boolean {
 	);
 }
 
-@Injectable()
 export class ThreadRunsService {
 	private readonly logger = new Logger(ThreadRunsService.name);
 
@@ -183,7 +183,7 @@ export class ThreadRunsService {
 			throw error;
 		}
 		if (!result.created) return result;
-		this.logger.log(`Created thread ${result.thread.id}`);
+		this.logger.info(`Created thread ${result.thread.id}`);
 		return result;
 	}
 
@@ -375,24 +375,37 @@ export class ThreadRunsService {
 	}
 
 	/**
-	 * Record that a running run was asked to stop (#743), and by whom: null is the user. The first
-	 * one asked for names who stopped it.
+	 * Records the first Stop asked for (#743) and by whom, null the user; false when the thread is past `root`.
+	 * `endWaits`: its waits go with the mark, which no wait is made after. A settle keeps them for its Undo.
 	 */
 	async markStopRequested(
 		id: string,
 		by: StoppedBy | null = null,
-	): Promise<void> {
-		await this.prisma.thread.updateMany({
-			where: {
-				id,
-				stopRequestedAt: null,
-				status: { in: [...LIVE_WORKFLOW_STATUSES] },
-			},
-			data: {
-				stopRequestedAt: clock.date(),
-				stoppedBy: by && JSON.stringify(by),
-			},
+		root?: string,
+		{ endWaits = false }: { endWaits?: boolean } = {},
+	): Promise<boolean> {
+		return this.prisma.$transaction(async (tx) => {
+			const jobs = new PrismaJobStore(tx.job as unknown as JobDelegate);
+			if (root !== undefined && (await jobs.rootOf(id)) !== root) return false;
+			await tx.thread.updateMany({
+				where: {
+					id,
+					stopRequestedAt: null,
+					status: { in: [...LIVE_WORKFLOW_STATUSES] },
+				},
+				data: {
+					stopRequestedAt: clock.date(),
+					stoppedBy: by && JSON.stringify(by),
+				},
+			});
+			if (endWaits) await tx.threadWait.deleteMany({ where: { waiterId: id } });
+			return true;
 		});
+	}
+
+	/** Ends a stopped thread's waits. */
+	async endWaits(id: string): Promise<void> {
+		await this.prisma.threadWait.deleteMany({ where: { waiterId: id } });
 	}
 
 	/** Who stops a turn no agent has: written before its end, which no run is there to write. */
@@ -591,6 +604,14 @@ export class ThreadRunsService {
 		this.commits.emit(threadId, what);
 	}
 
+	/** An append and its listeners: a stop waits for both before the database closes. */
+	private readonly accepted = new Accepted((count) =>
+		this.logger.warn(
+			`Stopping once ${count} thread write(s) under way have ended`,
+		),
+	);
+	readonly lifetime = this.accepted.lifetime;
+
 	/** Called with each batch's newly stored events, after they are stored; a failure is only logged. */
 	private readonly appended: Array<
 		(threadId: string, events: CanonicalEvent[]) => Promise<void>
@@ -613,11 +634,22 @@ export class ThreadRunsService {
 	 * client omits it), so a per-row insert that swallows the unique violation is
 	 * the idempotency path. Batches are small (≤25).
 	 *
+	 * Once PrismaLens is stopping, only an append made inside one already under way is taken.
+	 *
 	 * @returns how many rows were newly inserted vs skipped as duplicates.
 	 */
-	async appendEvents(
+	appendEvents(
 		threadId: string,
 		events: CanonicalEvent[],
+		onStored?: (event: CanonicalEvent) => void,
+	): Promise<{ inserted: number; duplicates: number }> {
+		return this.accepted.run(() => this.append(threadId, events, onStored));
+	}
+
+	private async append(
+		threadId: string,
+		events: CanonicalEvent[],
+		onStored?: (event: CanonicalEvent) => void,
 	): Promise<{ inserted: number; duplicates: number }> {
 		const stored: CanonicalEvent[] = [];
 		let inserted = 0;
@@ -626,6 +658,7 @@ export class ThreadRunsService {
 			await this.insertEach(threadId, events, stored, (n) => {
 				inserted += n.inserted;
 				duplicates += n.duplicates;
+				onStored?.(n.event);
 			});
 		} finally {
 			// Rows committed before a throw still reach the streams, the idle clock and the
@@ -655,7 +688,11 @@ export class ThreadRunsService {
 		threadId: string,
 		events: CanonicalEvent[],
 		stored: CanonicalEvent[],
-		count: (n: { inserted: number; duplicates: number }) => void,
+		count: (n: {
+			inserted: number;
+			duplicates: number;
+			event: CanonicalEvent;
+		}) => void,
 	): Promise<void> {
 		for (const raw of events) {
 			const event = await this.signed(threadId, raw);
@@ -676,7 +713,7 @@ export class ThreadRunsService {
 						await tx.threadEvent.create({ data });
 					});
 				else await this.prisma.threadEvent.create({ data });
-				count({ inserted: 1, duplicates: 0 });
+				count({ inserted: 1, duplicates: 0, event: raw });
 				stored.push(event);
 			} catch (error) {
 				if (
@@ -686,18 +723,13 @@ export class ThreadRunsService {
 					)
 				)
 					throw error;
-				count({ inserted: 0, duplicates: 1 });
+				count({ inserted: 0, duplicates: 1, event: raw });
 			}
 			// Also on a duplicate: the store retries a batch whose projection write failed (#1176).
 			if (event.kind === "subagent")
 				await recordSubagent(this.prisma, threadId, event);
 			else await recordLane(this.prisma, threadId, event);
 		}
-	}
-
-	/** The user stopped this thread: its agent's own wakes and PR watches end. */
-	endAgentWakes(id: string): Promise<void> {
-		return endAgentWakes(this.prisma, [id]);
 	}
 
 	/** Every parked PR delivery of the thread goes out again, with its same id (#1179 D21). */
@@ -828,7 +860,7 @@ export class ThreadRunsService {
 		]);
 		this.notifyCommit(threadId, "reset");
 		if (count > 0) {
-			this.logger.log(
+			this.logger.info(
 				`Cleared ${count} durable event(s) for thread ${threadId} (retry)`,
 			);
 		}

@@ -218,7 +218,6 @@ const SAMPLE = {
 };
 
 function ObjectMenuStage() {
-	const [open, setOpen] = useState(true);
 	return (
 		<Stage
 			id="menu-object"
@@ -234,12 +233,8 @@ function ObjectMenuStage() {
 					kubectl get pods
 				</div>
 			</Surface>
-			<SurfaceMore
-				id="sample.row"
-				ctx={SAMPLE}
-				open={open}
-				onOpenChange={setOpen}
-			/>
+			{/* Held open: the gallery's later menus take focus as they mount, which would close it. */}
+			<SurfaceMore id="sample.row" ctx={SAMPLE} open />
 		</Stage>
 	);
 }

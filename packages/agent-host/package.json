@@ -28,6 +28,11 @@
 			"import": "./dist/spawn-program.js",
 			"default": "./dist/spawn-program.js"
 		},
+		"./own-env": {
+			"types": "./dist/own-env.d.ts",
+			"import": "./dist/own-env.js",
+			"default": "./dist/own-env.js"
+		},
 		"./held-files": {
 			"types": "./dist/held-files.d.ts",
 			"import": "./dist/held-files.js",

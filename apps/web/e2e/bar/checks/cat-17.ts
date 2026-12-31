@@ -506,9 +506,12 @@ export default defineChecks([
 					.toBe(3);
 
 				await open(`/threads/${id}`, "thread-page");
-				const state = (
-					(await page.getByTestId("thread-state").first().textContent()) ?? ""
-				).trim();
+				const header = page.getByTestId("thread-state").first();
+				// The header fills in after the page's first paint.
+				await expect(header)
+					.toHaveText(/\S/, { timeout: 15_000 })
+					.catch(() => undefined);
+				const state = ((await header.textContent()) ?? "").trim();
 				if (!/Limited/.test(state))
 					fails.push(
 						`the header reads "${state}" during the limit, not Limited`,

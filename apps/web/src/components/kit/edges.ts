@@ -5,7 +5,7 @@ import type { KeyboardEvent } from "react";
 
 /**
  * The kit's only hand-written key code (#1335, KIT1-2): the edges between composites, each from
- * one composite's boundary to a named neighbour. Inside a composite, cmdk (virtual focus) or
+ * one composite's boundary to a named neighbour. Inside a composite, the UI SDK (virtual focus) or
  * Radix's roving group (DOM focus) owns the keys.
  */
 export type Edge =

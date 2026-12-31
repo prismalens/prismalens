@@ -22,6 +22,7 @@ import {
 	pullRequestView,
 } from "./pull-requests.service.js";
 import { github } from "./code-hosts/github.js";
+import { startService } from "../../test/support/running.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 713 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -160,7 +161,7 @@ const branchWorkspace = (branch: string) => ({
 describe("PullRequestsService (#1024 decision 2)", () => {
 	it("registers for stored events on start", () => {
 		const { svc, threadRuns } = setup();
-		svc.onModuleInit();
+		void startService(svc);
 		expect(threadRuns.onEventsAppended).toHaveBeenCalledTimes(1);
 	});
 

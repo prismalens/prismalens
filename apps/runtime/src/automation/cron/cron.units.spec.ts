@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cronTools } from "../../transport/gateway/tools/cron.js";
 import { PrSubscriptionsService } from "../../threads/pr-subscriptions/pr-subscriptions.service.js";
 import { CronService, cronScheduleError, cronView } from "./cron.service.js";
+import { startService, stopService } from "../../../test/support/running.js";
 
 afterEach(() => vi.useRealTimers());
 
@@ -16,6 +17,31 @@ describe("cron seams (#1024 surface F)", () => {
 			"A cron expression has five fields: minute, hour, day of month, month, day of week.",
 		);
 		expect(cronScheduleError("0 9 30 2 *", NOW)).toBe("This cron expression never runs.");
+	});
+
+	it("Given an unreadable minute, Then the refusal carries the parser's reason", () => {
+		expect(cronScheduleError("61 9 * * *", NOW)).toBe(
+			"Not a cron expression PrismaLens can read: CronPattern: Invalid value for minute: 61",
+		);
+	});
+
+	it("Given a minimum gap, Then fires exactly that far apart pass and closer ones are refused with it", () => {
+		expect(cronScheduleError(" */5 * * * * ", NOW)).toBeNull();
+		expect(cronScheduleError("*/4 * * * *", NOW)).toBe("Fires must be at least 5 minutes apart.");
+		expect(cronScheduleError("*/20 * * * *", NOW, 20)).toBeNull();
+		expect(cronScheduleError("*/20 * * * *", NOW, 21)).toBe(
+			"Fires must be at least 21 minutes apart.",
+		);
+	});
+
+	it("Given fires that come close only at New Year, Then only the 60 fires after the supplied time are checked", () => {
+		const closeAtNewYear = "0,59 0,23 1-31/2 1,3,5,7,10,12 *";
+		vi.setSystemTime(new Date("2026-01-02T12:00:00Z"));
+		// Local times, as the check is. 31 Dec 23:59 and 1 Jan 00:00 are fires 60 and 61, then 59 and 60.
+		expect(cronScheduleError(closeAtNewYear, new Date(2026, 11, 2, 12))).toBeNull();
+		expect(cronScheduleError(closeAtNewYear, new Date(2026, 11, 3, 0, 30))).toBe(
+			"Fires must be at least 5 minutes apart.",
+		);
 	});
 
 	it("Given a thread that is gone, When pl_cron_create runs, Then it is refused as invalid input with next 'Finish without a cron job.'", async () => {
@@ -104,15 +130,15 @@ describe("cron seams (#1024 surface F)", () => {
 		);
 		const cronTick = vi.spyOn(cron, "tick").mockResolvedValue(undefined);
 		const subsTick = vi.spyOn(subs, "tick").mockResolvedValue(undefined);
-		cron.onModuleInit();
-		subs.onModuleInit();
+		await startService(cron);
+		await startService(subs);
 		await vi.advanceTimersByTimeAsync(1_000);
 		expect(cronTick).toHaveBeenCalledTimes(1);
 		await vi.advanceTimersByTimeAsync(119_000);
 		expect(cronTick).toHaveBeenCalledTimes(5);
 		expect(subsTick).toHaveBeenCalledTimes(1);
-		cron.onModuleDestroy();
-		subs.onModuleDestroy();
+		await stopService(cron);
+		await stopService(subs);
 		await vi.advanceTimersByTimeAsync(240_000);
 		expect(cronTick).toHaveBeenCalledTimes(5);
 		expect(subsTick).toHaveBeenCalledTimes(1);

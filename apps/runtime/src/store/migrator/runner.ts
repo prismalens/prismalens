@@ -47,11 +47,13 @@ import {
 	resolveMigrationsDir,
 	type ShippedMigration,
 } from "./migration-source.js";
-import { migratePrKeys } from "./pr-keys.js";
 import {
 	completePendingRestore,
+	forgetUnproven,
 	fsyncFolderOf,
+	recordUnproven,
 	stagedRestore,
+	unprovenBackup,
 } from "./restore.js";
 
 const MIGRATIONS_TABLE = "_prisma_migrations";
@@ -63,6 +65,7 @@ export const RELEASE_05_INIT = "20260911192405_init";
 const RETIRED_LINEAGES: ReadonlyArray<{ init: string; replacedAt: string }> = [
 	{ init: PRE_RELEASE_INIT, replacedAt: "0.5.0" },
 	{ init: RELEASE_05_INIT, replacedAt: "0.6.0" },
+	{ init: "20261212000000_baseline_060", replacedAt: "0.6.0" },
 ];
 
 /**
@@ -145,6 +148,8 @@ export interface MigrationRunResult {
 	alreadyApplied: string[];
 	/** Path of the pre-migration backup, when one was taken. */
 	backupFile: string | null;
+	/** The backup to go back to until a start has read the migrated database; an earlier run's too. */
+	unprovenBackup: string | null;
 }
 
 interface AppliedMigrationRow {
@@ -443,6 +448,10 @@ export async function runMigrations(
 				applied: [],
 				alreadyApplied,
 				backupFile: null,
+				unprovenBackup: await unprovenBackup(
+					databaseFile,
+					[...alreadyApplied].sort().at(-1),
+				),
 			};
 		}
 
@@ -493,16 +502,18 @@ export async function runMigrations(
 						lockedAlreadyApplied.at(-1) ?? "empty",
 						lockedPending.at(-1)?.name ?? "empty",
 					);
+					await recordUnproven(databaseFile, backupFile);
 					log(`Backed up ${databaseFile} to ${backupFile} before migrating.`);
+				} else {
+					// Left by a database that was deleted since.
+					await forgetUnproven(databaseFile);
 				}
 
 				db.exec(CREATE_MIGRATIONS_TABLE_SQL);
 				for (const migration of lockedPending) {
 					const startedAt = Date.now();
 					log(`Applying migration ${migration.name}…`);
-					if (migration.name === "20261218120000_pr_keys")
-						migratePrKeys(db, migration.sql);
-					else db.exec(migration.sql);
+					db.exec(migration.sql);
 					recordApplied(db, migration, startedAt);
 					applied.push(migration.name);
 				}
@@ -525,6 +536,10 @@ export async function runMigrations(
 				applied: [],
 				alreadyApplied: lockedAlreadyApplied,
 				backupFile,
+				unprovenBackup: await unprovenBackup(
+					databaseFile,
+					[...lockedAlreadyApplied].sort().at(-1),
+				),
 			};
 		}
 
@@ -536,6 +551,7 @@ export async function runMigrations(
 			applied,
 			alreadyApplied,
 			backupFile,
+			unprovenBackup: backupFile,
 		};
 	} finally {
 		db.close();

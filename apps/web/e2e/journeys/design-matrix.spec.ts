@@ -117,7 +117,7 @@ interface Measure {
 	sideways: string[];
 	/** The document or an open dialog scrolling as a whole (rule 20). */
 	windowScroll: string[];
-	/** The viewport the state was measured at: the budget holds window scroll from 768 up. */
+	/** The viewport the state was measured at: window scroll is held from 768 up. */
 	viewport: { width: number; height: number };
 	consoleErrors: string[];
 	axeOther: string[];
@@ -129,7 +129,7 @@ interface Measure {
 	boxBlocks: string[];
 	/** Rows whose title moved under the pointer (rule 23); read only where a shot loads its page. */
 	hoverShifts?: string[];
-	/** Visible controls in the page's main area, for the budget's control ceiling. */
+	/** Visible controls in the page's main area, reported and never held. */
 	controls: number;
 	/** From navigation to the page's first-paint frame, when the shot navigated. */
 	firstContentMs?: number;
@@ -497,13 +497,23 @@ it("design coverage matrix", async ({ page, agents }) => {
 	await page.keyboard.press("Escape");
 	await visit(page, "/settings?tab=permissions");
 	// The matrix's fake agents can run, so each lists a level select.
-	await page.locator('[data-testid$="-select"]').first().click();
+	const level = page.locator('[data-testid$="-select"]').first();
+	// An agent may start on Full access, and picking the level it has asks nothing.
+	await level.click();
+	await page.getByRole("option", { name: "Ask always" }).click();
+	await expect(level).toContainText("Ask always");
+	await level.click();
 	await page.getByRole("option", { name: "Full access" }).click();
 	await expect(
 		page.getByTestId("permissions-full-access-confirm"),
 	).toBeVisible();
 	await shotHere(`settings-dangerous-confirm-${DESK.w}-dark`);
 	await page.getByTestId("permissions-full-access-confirm-cancel").click();
+	// Back to the level it started on, which the shots after this one draw.
+	await page
+		.locator('[data-testid^="permissions-agent-"][data-testid$="-reset"]')
+		.click();
+	await expect(level).not.toContainText("Ask always");
 
 	// Interaction states at the desk width, in each theme.
 	for (const t of THEMES) {
@@ -885,9 +895,16 @@ it("design coverage matrix", async ({ page, agents }) => {
 
 		const live = await liveStreamOnce(page, long.id, "New answer below.");
 		await visit(page, longPath, "thread-page");
-		await page
-			.getByTestId("transcript-scroller")
-			.evaluate((el) => el.scrollBy(0, -1200));
+		// A message that lands before the page sees the reader leave the tail counts as read, and
+		// a page still settling scrolls back to it: release only once the reader is away.
+		await expect(async () => {
+			await page
+				.getByTestId("transcript-scroller")
+				.evaluate((el) => el.scrollBy(0, -1200), undefined, { timeout: 2000 });
+			await expect(page.getByTestId("transcript-to-end")).toBeVisible({
+				timeout: 1500,
+			});
+		}).toPass({ timeout: 20_000 });
 		live.release();
 		await expect(page.getByTestId("transcript-new")).toBeVisible({
 			timeout: 20_000,
@@ -1040,7 +1057,7 @@ async function projectThreadWithCommits(page: Page, commits: number) {
 				"user.email=e2e@example.com",
 				...a,
 			],
-			{ cwd, encoding: "utf8" },
+			{ windowsHide: true, cwd, encoding: "utf8" },
 		).trim();
 	const source = join(workspace, `matrix-badges-${Date.now()}`, "shop");
 	mkdirSync(source, { recursive: true });

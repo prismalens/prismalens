@@ -9,7 +9,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
 	InProcessEventBus,
-	runCancelTopic,
 	runEventsTopic,
 } from "./event-bus.js";
 
@@ -26,11 +25,8 @@ describe("InProcessEventBus", () => {
 		expect(b).toHaveBeenCalledWith({ n: 1 });
 	});
 
-	it("reports ZERO receivers on an empty topic — the cancel path's fallback signal", () => {
-		const bus = new InProcessEventBus();
-		// No retention: a publish nobody heard means nobody will ever act on it, which is
-		// exactly when the API must write the terminal state itself.
-		expect(bus.publish(runCancelTopic("inv-1"), { kind: "cancel" })).toBe(0);
+	it("reports no receivers on a topic nobody listens to", () => {
+		expect(new InProcessEventBus().publish(runEventsTopic("inv-1"), { kind: "done" })).toBe(0);
 	});
 
 	it("stops counting a subscriber once it unsubscribes", () => {

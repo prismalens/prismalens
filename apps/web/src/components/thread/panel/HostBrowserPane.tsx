@@ -30,13 +30,14 @@ import {
 	type FormEvent,
 	type KeyboardEvent,
 	useEffect,
+	useId,
 	useRef,
 	useState,
 } from "react";
 import { createPortal } from "react-dom";
 import { Status } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
-import { Tabs } from "@/components/kit/Tabs";
+import { Tabs, tabId } from "@/components/kit/Tabs";
 import { Text } from "@/components/kit/Text";
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
@@ -109,6 +110,7 @@ function pageKey(e: KeyboardEvent): BrowserInput | null {
  */
 export function HostBrowserPane({ threadId }: { threadId: string }) {
 	const status = useBrowserStatus(threadId);
+	const panel = useId();
 	const actions = useBrowserActions(threadId);
 	const tabs = status.data?.tabs ?? [];
 	const [picked, setPicked] = useState<string | null>(null);
@@ -179,6 +181,7 @@ export function HostBrowserPane({ threadId }: { threadId: string }) {
 				<div className="flex shrink-0 items-center px-2 pt-1">
 					<Tabs
 						label="Browser tabs"
+						panelId={panel}
 						value={current?.id ?? ""}
 						onValueChange={setPicked}
 						items={tabs.map((t) => ({
@@ -199,40 +202,50 @@ export function HostBrowserPane({ threadId }: { threadId: string }) {
 					/>
 				</div>
 			)}
-			<AddressBar
-				tab={current}
-				onTyping={setTyping}
-				onOpen={(url) =>
-					current
-						? actions.navigate.mutate({ tab: current.id, to: url })
-						: actions.open.mutate(url, { onSuccess: (t) => setPicked(t.id) })
-				}
-				onGo={(to) =>
-					current && actions.navigate.mutate({ tab: current.id, to })
-				}
-				onClose={() => current && actions.close.mutate(current.id)}
-			/>
-			{current ? (
-				<Live
-					// One per tab: each tab's page takes the pane's size when it is shown.
-					key={current.id}
-					threadId={threadId}
+			{/* One element whatever the count: a second tab must not remount the page or a typed address. */}
+			<div
+				id={panel}
+				{...(tabs.length > 1 && current
+					? { role: "tabpanel", "aria-labelledby": tabId(panel, current.id) }
+					: {})}
+				className="flex min-h-0 flex-1 flex-col"
+				data-testid="browser-panel"
+			>
+				<AddressBar
 					tab={current}
-					actions={actions}
-					menu={tabCtx(current)}
+					onTyping={setTyping}
+					onOpen={(url) =>
+						current
+							? actions.navigate.mutate({ tab: current.id, to: url })
+							: actions.open.mutate(url, { onSuccess: (t) => setPicked(t.id) })
+					}
+					onGo={(to) =>
+						current && actions.navigate.mutate({ tab: current.id, to })
+					}
+					onClose={() => current && actions.close.mutate(current.id)}
 				/>
-			) : actions.open.isPending ? (
-				// The engine can take seconds to start, and has no tab to show until then.
-				<p
-					role="status"
-					className="p-3 text-meta text-text-3"
-					data-testid="browser-opening"
-				>
-					Loading the page
-				</p>
-			) : (
-				<BrowserEmpty />
-			)}
+				{current ? (
+					<Live
+						// One per tab: each tab's page takes the pane's size when it is shown.
+						key={current.id}
+						threadId={threadId}
+						tab={current}
+						actions={actions}
+						menu={tabCtx(current)}
+					/>
+				) : actions.open.isPending ? (
+					// The engine can take seconds to start, and has no tab to show until then.
+					<p
+						role="status"
+						className="p-3 text-meta text-text-3"
+						data-testid="browser-opening"
+					>
+						Loading the page
+					</p>
+				) : (
+					<BrowserEmpty />
+				)}
+			</div>
 		</div>
 	);
 }

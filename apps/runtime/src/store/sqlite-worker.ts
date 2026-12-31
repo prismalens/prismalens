@@ -9,7 +9,8 @@ import {
 	type SqlDriverAdapter,
 	type Transaction,
 } from "@prisma/driver-adapter-utils";
-import { Mutex } from "async-mutex";
+import * as Effect from "effect/Effect";
+import * as Semaphore from "effect/Semaphore";
 import type {
 	Command,
 	Reply,
@@ -23,16 +24,76 @@ if (!port) throw new Error("SQLite worker requires a parent port");
 let adapter: SqlDriverAdapter;
 let nextTransaction = 0;
 // A transaction owns the SQLite connection until its commit or rollback has finished.
-const access = new Mutex();
-const transactions = new Map<
-	number,
-	{ item: Transaction; release: () => void }
->();
+const access = Semaphore.makeUnsafe(1);
+const transactions = new Map<number, Transaction>();
 
-function transaction(id: number) {
-	const entry = transactions.get(id);
-	if (!entry) throw new Error("SQLite transaction has already ended");
-	return entry;
+/** Why the connection was closed: a transaction on it could not be ended. */
+let lost: Error | undefined;
+/** What the open transaction's latest statement failed with. */
+let failure: unknown;
+
+/** Runs once the connection is free; everything still waiting when it is lost is refused. */
+const alone = <T>(work: () => Promise<T>): Promise<T> =>
+	Effect.runPromise(
+		access.withPermit(
+			Effect.promise(async () => {
+				if (lost) throw lost;
+				return work();
+			}),
+		),
+	);
+
+function transaction(id: number): Transaction {
+	const item = transactions.get(id);
+	if (!item) throw new Error("SQLite transaction has already ended");
+	return item;
+}
+
+/** SQLite's own words where there are any: the driver error's message can be only its kind. */
+const message = (error: unknown) =>
+	(error instanceof DriverAdapterError && error.cause.originalMessage) ||
+	(error instanceof Error ? error.message : String(error));
+
+/**
+ * The transaction, unless SQLite has ended it: some failed statements roll it all back, and a
+ * later one would then commit on its own. The driver's flag costs no SQL; its type is not exported.
+ */
+function openTransaction(id: number): Transaction {
+	const item = transaction(id);
+	const { client } = adapter as unknown as {
+		client: { inTransaction: boolean };
+	};
+	if (!client.inTransaction)
+		throw new Error(
+			failure === undefined
+				? "SQLite transaction has already ended"
+				: `SQLite ended the transaction when a statement failed: ${message(failure)}`,
+		);
+	return item;
+}
+
+/**
+ * Prisma calls rollback even when its COMMIT or ROLLBACK failed, which can leave the transaction
+ * open: the next caller's write would join it and be lost. Call before the connection is freed.
+ */
+async function endOpenTransaction(): Promise<void> {
+	const first = failure;
+	failure = undefined;
+	try {
+		await adapter.executeRaw({ sql: "ROLLBACK", args: [], argTypes: [] });
+	} catch (error) {
+		const cause = first ?? error;
+		// The usual case: Prisma's own ROLLBACK, or SQLite itself, has ended it.
+		if (message(error).includes("no transaction is active")) return;
+		lost = new Error(
+			`The SQLite connection was closed because a transaction could not be ended: ${message(cause)}`,
+		);
+		// Closing discards the transaction and its write lock; calls are refused even if it fails.
+		try {
+			await adapter.dispose();
+		} catch {}
+		throw cause;
+	}
 }
 
 /**
@@ -91,9 +152,11 @@ async function execute(
 			return adapter.getConnectionInfo?.();
 		}
 		case "dispose":
-			return access.runExclusive(() => adapter.dispose());
+			return Effect.runPromise(
+				access.withPermit(Effect.promise(() => adapter.dispose())),
+			);
 		case "executeScript":
-			return access.runExclusive(() => adapter.executeScript(command.script));
+			return alone(() => adapter.executeScript(command.script));
 		case "queryRaw":
 		case "executeRaw": {
 			const method = command.kind;
@@ -106,37 +169,47 @@ async function execute(
 				}
 			};
 			if (command.transaction === undefined)
-				return access.runExclusive<unknown>(() => run(adapter));
-			return run(transaction(command.transaction).item);
-		}
-		case "startTransaction": {
-			const release = await access.acquire();
-			try {
-				const item = await begin(command.isolationLevel);
-				const id = ++nextTransaction;
-				transactions.set(id, { item, release });
-				return { id, options: item.options };
-			} catch (error) {
-				release();
+				return alone<unknown>(() => run(adapter));
+			const item = openTransaction(command.transaction);
+			failure = undefined;
+			return run(item).catch((error: unknown) => {
+				failure = error;
 				throw error;
-			}
+			});
 		}
+		case "startTransaction":
+			return Effect.runPromise(
+				access.take(1).pipe(
+					Effect.andThen(
+						Effect.promise(async () => {
+							if (lost) throw lost;
+							return begin(command.isolationLevel);
+						}),
+					),
+					Effect.map((item) => {
+						const id = ++nextTransaction;
+						transactions.set(id, item);
+						return { id, options: item.options };
+					}),
+					Effect.onError(() => access.release(1)),
+				),
+			);
 		case "commit":
 		case "rollback": {
-			const { item, release } = transaction(command.transaction);
-			try {
-				return await item[command.kind]();
-			} finally {
-				transactions.delete(command.transaction);
-				release();
-			}
+			const item = transaction(command.transaction);
+			// Ended before it is awaited, so a second end cannot free the connection twice.
+			transactions.delete(command.transaction);
+			return Effect.runPromise(
+				Effect.promise(async () => {
+					await item[command.kind]();
+					if (command.kind === "rollback") await endOpenTransaction();
+				}).pipe(Effect.ensuring(access.release(1))),
+			);
 		}
 		case "createSavepoint":
 		case "rollbackToSavepoint":
 		case "releaseSavepoint":
-			return transaction(command.transaction).item[command.kind]?.(
-				command.name,
-			);
+			return openTransaction(command.transaction)[command.kind]?.(command.name);
 	}
 }
 

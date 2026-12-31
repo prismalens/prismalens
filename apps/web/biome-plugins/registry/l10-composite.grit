@@ -1,5 +1,5 @@
 // L10: a list, tabs, toolbar or menu comes from the kit (pnpm registry ls behaviour), whose owners
-// carry the keyboard and focus contract (#1335). Syntactic only: it sees cmdk and Radix composite
+// carry the keyboard and focus contract (#1335). Syntactic only: it sees cmdk, UI SDK list and Radix composite
 // imports, a composite role literal, aria-activedescendant and a roving tabIndex ternary; a role
 // built at runtime, a shadow-DOM tree and a role set through spread props are outside it.
 // Grit regexes take no groups, so each import form is its own pattern.
@@ -10,6 +10,8 @@ or {
 		not $i <: r"^import type[\s\S]*",
 		or {
 			$i <: r"[\s\S]*from\s+\x22cmdk\x22;?",
+			$i <: r"[\s\S]*from\s+\x22@ui-sdk/react/command\x22;?",
+			$i <: r"[\s\S]*from\s+\x22@ui-sdk/react/listbox\x22;?",
 			$i <: r"[\s\S]*from\s+\x22@/components/ui/command\x22;?",
 			$i <: r"[\s\S]*from\s+\x22@radix-ui/react-tabs\x22;?",
 			$i <: r"[\s\S]*from\s+\x22@radix-ui/react-toolbar\x22;?",
@@ -55,10 +57,10 @@ or {
 	},
 	JsxAttribute(name=$n) as $a where {
 		$n <: `aria-activedescendant`,
-		register_diagnostic(span=$a, message="[L10] aria-activedescendant written by hand. Fix: the kit Listbox owns virtual focus; pnpm registry brief picker.", severity="error")
+		register_diagnostic(span=$a, message="[L10] aria-activedescendant written by hand. Fix: the kit PickerList owns virtual focus; pnpm registry brief picker.", severity="error")
 	},
 	`"aria-activedescendant": $_` as $p where {
-		register_diagnostic(span=$p, message="[L10] aria-activedescendant written by hand. Fix: the kit Listbox owns virtual focus; pnpm registry brief picker.", severity="error")
+		register_diagnostic(span=$p, message="[L10] aria-activedescendant written by hand. Fix: the kit PickerList owns virtual focus; pnpm registry brief picker.", severity="error")
 	},
 	JsxAttribute(name=$n, initializer=$v) as $a where {
 		$n <: `tabIndex`,

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, createElement, Fragment } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,7 +16,6 @@ import { Sidebar } from "./Sidebar";
 
 const state = {
 	pathname: "/threads",
-	hydrated: true,
 	sidebarHidden: false,
 	toggleSidebar: vi.fn(),
 };
@@ -25,10 +26,6 @@ vi.mock("@tanstack/react-router", () => ({
 		const l = { pathname: state.pathname };
 		return o?.select ? o.select(l) : l;
 	},
-	useHydrated: () => state.hydrated,
-	useRouter: () => ({
-		buildLocation: ({ to }: { to: string }) => ({ href: `${to}#built` }),
-	}),
 	useMatch: () => undefined,
 	useSearch: () => ({}),
 	useNavigate: () => vi.fn(),
@@ -110,7 +107,6 @@ beforeEach(() => {
 	openSearch.mockClear();
 	needs.list = [];
 	state.pathname = "/threads";
-	state.hydrated = true;
 	state.sidebarHidden = false;
 	state.toggleSidebar = vi.fn();
 	container = document.createElement("div");
@@ -210,6 +206,35 @@ describe("Sidebar (case 2)", () => {
 			expect(bar()?.style.display).toBe("");
 		},
 	);
+});
+
+describe("the sidebar on a page without the app's frame", () => {
+	it("renders nothing at /pair", async () => {
+		state.pathname = "/pair";
+		await act(async () => root.render(createElement(Sidebar)));
+		expect(container.innerHTML).toBe("");
+	});
+});
+
+// The first client render has not read the saved prefs; the pre-paint script's mark has.
+describe("a saved hidden sidebar before the prefs are read", () => {
+	it("keeps the live bar hidden, leaves the phone strip, and shows the bar once the mark goes", async () => {
+		const css = readFileSync(join(process.cwd(), "src/app.css"), "utf8");
+		const rule = /([^{}/]*data-sidebar-hidden[^{}]*)\{\s*display:\s*none;/.exec(
+			css,
+		)?.[1];
+		// Asked of the document: happy-dom's `matches` keeps its answer when <html> changes.
+		const hidden = (testid: string) => {
+			const el = container.querySelector(`[data-testid="${testid}"]`);
+			if (!el) throw new Error(`no ${testid}`);
+			return [...document.querySelectorAll(rule?.trim() ?? "")].includes(el);
+		};
+		document.documentElement.setAttribute("data-sidebar-hidden", "");
+		await act(async () => root.render(createElement(Sidebar)));
+		const before = [hidden("sidebar"), hidden("topbar")];
+		document.documentElement.removeAttribute("data-sidebar-hidden");
+		expect([...before, hidden("sidebar")]).toEqual([true, false, false]);
+	});
 });
 
 describe("hiding the sidebar by its own button", () => {
@@ -330,33 +355,6 @@ describe("Sidebar doors (#1101 navigation)", () => {
 		expect(badge?.textContent).toBe("3");
 		// An ask is the warning colour; a failure alone is the danger one.
 		expect(badge?.classList.contains("bg-warn")).toBe(true);
-	});
-});
-
-// The built app's shell is prerendered at "/", so the first render must draw "/" too (#418).
-describe("Sidebar before hydration", () => {
-	it("draws the '/' shell on /settings: no current door, plain anchors with built hrefs", async () => {
-		state.hydrated = false;
-		state.pathname = "/settings";
-		await act(async () => root.render(createElement(Sidebar)));
-		const settings = container.querySelector('[data-testid="nav-settings"]');
-		expect(settings?.getAttribute("href")).toBe("/settings#built");
-		expect(settings?.getAttribute("aria-current")).toBeNull();
-		expect(
-			container.querySelector('[data-testid="nav-new"]')?.getAttribute("href"),
-		).toBe("/new#built");
-	});
-
-	it("draws the shell on /pair until hydrated, then hides itself there", async () => {
-		state.hydrated = false;
-		state.pathname = "/pair";
-		await act(async () => root.render(createElement(Sidebar)));
-		expect(container.querySelector('[data-testid="sidebar"]')).not.toBeNull();
-		state.hydrated = true;
-		await act(async () =>
-			root.render(createElement(Sidebar, { key: "after" })),
-		);
-		expect(container.querySelector('[data-testid="sidebar"]')).toBeNull();
 	});
 });
 

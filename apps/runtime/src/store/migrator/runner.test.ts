@@ -3,6 +3,7 @@
 
 import { createHash } from "node:crypto";
 import {
+	copyFileSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -21,7 +22,7 @@ import { defaultDatabaseFile, MigrationError, runMigrations,
 	PRE_RELEASE_INIT,
 	RELEASE_05_INIT,
 } from "./runner.js";
-import { stagedRestore, stageRestore } from "./restore.js";
+import { forgetUnproven, recordUnproven, stagedRestore, stageRestore, unprovenBackup } from "./restore.js";
 
 const SCRATCH_ROOT = join(tmpdir(), "migrator-tests");
 
@@ -29,9 +30,9 @@ const SCRATCH_ROOT = join(tmpdir(), "migrator-tests");
  * The one migration this repo ships and the checksum it records, re-pinned at the 0.6.0 cut (#1468).
  * Once history.json is frozen, a diff here means an edited shipped migration: revert the SQL, never re-pin.
  */
-const SHIPPED_INIT = "20261212000000_baseline_060";
+const SHIPPED_INIT = "20261231000000_baseline_060";
 const SHIPPED_INIT_CHECKSUM =
-	"fcc6962eb82b4fe0171012952b7c3a6efc3968e0b2f32515b1ba7744baa8a241";
+	"1d8ebef02bdeb5172743ba6bc90decc7eb1460c29a90c1d605061907da8a8c49";
 
 /** Prisma's own `_prisma_migrations` DDL, as SQLite stores it in sqlite_master. */
 const PRISMA_LEDGER_DDL = `CREATE TABLE "_prisma_migrations" (
@@ -48,8 +49,11 @@ const PRISMA_LEDGER_DDL = `CREATE TABLE "_prisma_migrations" (
 const BASE = "20260101000000_base";
 const ADD_COLOUR = "20260102000000_add_colour";
 const BROKEN = "20260103000000_broken";
+const ADD_SHADE = "20260102000000_add-shade";
+const BROKEN_SHADE = "20260103000000_broken-shade";
 
 const FIXTURE_SQL: Record<string, string> = {
+	"20261212000000_baseline_060": `CREATE TABLE legacy (id TEXT PRIMARY KEY);`,
 	[RELEASE_05_INIT]: `CREATE TABLE "legacy" ("id" TEXT NOT NULL PRIMARY KEY);
 `,
 	[PRE_RELEASE_INIT]: `CREATE TABLE "legacy" ("id" TEXT NOT NULL PRIMARY KEY);
@@ -65,6 +69,10 @@ ALTER TABLE "widget" ADD COLUMN "colour" TEXT;
 `,
 	// A valid statement followed by an invalid one: proves the whole pass is
 	// atomic, not just each statement.
+	[ADD_SHADE]: `CREATE TABLE "shade" ("id" TEXT NOT NULL PRIMARY KEY);
+`,
+	[BROKEN_SHADE]: `THIS IS NOT SQL;
+`,
 	[BROKEN]: `CREATE TABLE "gadget" ("id" TEXT NOT NULL PRIMARY KEY);
 THIS IS NOT SQL;
 `,
@@ -346,6 +354,95 @@ describe("runMigrations — partially migrated database", () => {
 	});
 });
 
+describe("runMigrations — the backup of a migration no start has read yet", () => {
+	it("is named by every later run until it is forgotten", async () => {
+		const file = dbFile();
+		const next = lineage([BASE, ADD_COLOUR]);
+		await runMigrations({ databaseFile: file, migrationsDir: lineage([BASE]) });
+		const upgraded = await runMigrations({ databaseFile: file, migrationsDir: next });
+		expect(upgraded.unprovenBackup).toBe(upgraded.backupFile);
+
+		const again = await runMigrations({ databaseFile: file, migrationsDir: next });
+		expect(again.backupFile).toBeNull();
+		expect(again.unprovenBackup).toBe(upgraded.backupFile);
+
+		await forgetUnproven(file);
+		expect((await runMigrations({ databaseFile: file, migrationsDir: next })).unprovenBackup).toBeNull();
+	});
+
+	it("is still named after a later migration fails and leaves the database at that one", async () => {
+		const file = dbFile();
+		const next = lineage([BASE, ADD_SHADE]);
+		await runMigrations({ databaseFile: file, migrationsDir: lineage([BASE]) });
+		const upgraded = await runMigrations({ databaseFile: file, migrationsDir: next });
+		// Its name ends like the other's after the last hyphen.
+		await expect(
+			runMigrations({ databaseFile: file, migrationsDir: lineage([BASE, ADD_SHADE, BROKEN_SHADE]) }),
+		).rejects.toThrow('near "THIS": syntax error');
+
+		const again = await runMigrations({ databaseFile: file, migrationsDir: next });
+		expect(again.unprovenBackup).toBe(upgraded.backupFile);
+	});
+
+	it("is none once its file is gone", async () => {
+		const file = dbFile();
+		const next = lineage([BASE, ADD_COLOUR]);
+		await runMigrations({ databaseFile: file, migrationsDir: lineage([BASE]) });
+		const upgraded = await runMigrations({ databaseFile: file, migrationsDir: next });
+		rmSync(upgraded.backupFile as string);
+
+		expect((await runMigrations({ databaseFile: file, migrationsDir: next })).unprovenBackup).toBeNull();
+	});
+
+	it("stops the start when its record can't be read, rather than counting as none", async () => {
+		const file = dbFile();
+		const next = lineage([BASE, ADD_COLOUR]);
+		await runMigrations({ databaseFile: file, migrationsDir: next });
+		// Reading a folder fails on every platform, whoever runs the test.
+		mkdirSync(`${file}.unproven`);
+
+		await expect(runMigrations({ databaseFile: file, migrationsDir: next })).rejects.toMatchObject({ code: "EISDIR" });
+	});
+
+	it("is not used for a database that went back to before that migration", async () => {
+		const file = dbFile();
+		const old = lineage([BASE]);
+		const next = lineage([BASE, ADD_COLOUR]);
+		await runMigrations({ databaseFile: file, migrationsDir: old });
+		const upgraded = await runMigrations({ databaseFile: file, migrationsDir: next });
+		await stageRestore(file, upgraded.backupFile as string);
+
+		expect((await runMigrations({ databaseFile: file, migrationsDir: old })).unprovenBackup).toBeNull();
+	});
+
+	it("survives a run that read the database just before another process migrated it", async () => {
+		const file = dbFile();
+		const old = lineage([BASE]);
+		await runMigrations({ databaseFile: file, migrationsDir: old });
+		// The other process has recorded its backup and not committed yet, so this run still finds the old schema.
+		const backups = join(scratch, "backups");
+		mkdirSync(backups, { recursive: true });
+		const backup = join(backups, `prismalens.${BASE}-${ADD_COLOUR}.1.db`);
+		copyFileSync(file, backup);
+		await recordUnproven(file, backup);
+		expect((await runMigrations({ databaseFile: file, migrationsDir: old })).unprovenBackup).toBeNull();
+
+		expect(await unprovenBackup(file, ADD_COLOUR)).toBe(backup);
+	});
+
+	it("is not one a deleted database left behind", async () => {
+		const file = dbFile();
+		const next = lineage([BASE, ADD_COLOUR]);
+		await runMigrations({ databaseFile: file, migrationsDir: lineage([BASE]) });
+		await runMigrations({ databaseFile: file, migrationsDir: next });
+		rmSync(file);
+
+		await runMigrations({ databaseFile: file, migrationsDir: next });
+
+		expect((await runMigrations({ databaseFile: file, migrationsDir: next })).unprovenBackup).toBeNull();
+	});
+});
+
 describe("runMigrations — refuses incompatible histories", () => {
 	it("hard-stops on version skew rather than partially applying", async () => {
 		const file = dbFile();
@@ -394,6 +491,7 @@ describe("runMigrations — refuses incompatible histories", () => {
 	it.each([
 		[PRE_RELEASE_INIT, "0.5.0"],
 		[RELEASE_05_INIT, "0.6.0"],
+		["20261212000000_baseline_060", "0.6.0"],
 	])("refuses legacy ledger %s with the %s recovery message and leaves the database untouched", async (legacyInit, version) => {
 		const file = dbFile();
 		await runMigrations({ databaseFile: file, migrationsDir: lineage([legacyInit]) });

@@ -399,4 +399,58 @@ describe("useThreadRun: a thread already ended when its row is first read", () =
 		expect(urls()).toEqual([streamUrl(id, 1), streamUrl(id, 3)]);
 		expect(result.current.events).toEqual(full);
 	});
+
+	const END = "2026-12-20T00:01:00.000Z";
+	const LATER = "2026-12-20T00:05:00.000Z";
+	// The row reads as ended before and after; a refused send puts the old end back.
+	it.each([
+		[
+			"a later end",
+			{ completedAt: END },
+			{ completedAt: LATER },
+			"aaaaaaaa-0000-4000-8000-000000000009",
+		],
+		[
+			"the same end and later activity",
+			{ completedAt: END, session: { lastActivityAt: END } },
+			{ completedAt: END, session: { lastActivityAt: LATER } },
+			"aaaaaaaa-0000-4000-8000-00000000000a",
+		],
+	])(
+		"reads only what an ended thread stored since when its row comes back with %s",
+		async (_name, before, after, id) => {
+			const full = [OPENED, ASKED, ANSWERED];
+			const more: CanonicalEvent[] = [
+				...full,
+				{ ...ASKED, seq: 3, text: "And the tests?" } as CanonicalEvent,
+				{ ...ANSWERED, seq: 4, text: "All pass." } as CanonicalEvent,
+			];
+			let row: object = before;
+			vi.mocked(client.threadRuns.get).mockImplementation(
+				async ({ id }) =>
+					({ id, status: "completed", workspace: null, ...row }) as never,
+			);
+			const queryClient = new QueryClient({
+				defaultOptions: { queries: { retry: false } },
+			});
+			const { result } = await openEndedThread(id, full, full, queryClient);
+			expect(result.current.events).toEqual(full);
+			expect(urls()).toEqual([streamUrl(id, 3)]);
+
+			record = more;
+			row = after;
+			await act(async () => {
+				await queryClient.invalidateQueries({
+					queryKey: threadRunKeys.detail(id),
+				});
+			});
+			// The new row draws first; what it asks for is read after.
+			await advance(0);
+			await advance(60_000);
+
+			expect(result.current.events).toEqual(more);
+			expect(urls()).toEqual([streamUrl(id, 3), streamUrl(id, 3)]);
+			expect(openWindow).toHaveBeenCalledTimes(1);
+		},
+	);
 });

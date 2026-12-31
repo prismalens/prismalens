@@ -4,12 +4,13 @@
 import { stat } from "node:fs/promises";
 import type { Server } from "node:http";
 import { join } from "node:path";
-import { Injectable, type OnApplicationShutdown } from "@nestjs/common";
 import { RunWorkspaceSchema } from "@prismalens/wire";
 import type { Request } from "express";
-import { OperatorResolver } from "../../host/access/operator.resolver.js";
+import type { DeviceConnections } from "../../host/access/device-connections.js";
+import type { OperatorResolver } from "../../host/access/operator.resolver.js";
 import { getOrCreateAuthSecret } from "../../host/config/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { atStop } from "../../host/lifetime.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	defaultShell,
 	loadPtyFactory,
@@ -26,8 +27,7 @@ const isDirectory = (dir: string) =>
 		() => false,
 	);
 
-@Injectable()
-export class TerminalService implements OnApplicationShutdown {
+export class TerminalService {
 	readonly gate = new TerminalGate({
 		secret: () => getOrCreateAuthSecret(),
 		devOrigin: devOrigin(),
@@ -38,6 +38,7 @@ export class TerminalService implements OnApplicationShutdown {
 	constructor(
 		private readonly operator: OperatorResolver,
 		private readonly prisma: PrismaService,
+		private readonly connections: DeviceConnections,
 	) {}
 
 	/** A thread's recorded workspace, or a local project's folder; null for anything else. */
@@ -75,6 +76,7 @@ export class TerminalService implements OnApplicationShutdown {
 	attach(server: Server): void {
 		this.sockets = new TerminalSocketServer({
 			gate: this.gate,
+			connections: this.connections,
 			authenticate: async (req) =>
 				(await this.operator.resolve(req as Request))?.device ?? null,
 			loadPty: () => this.loadPty(),
@@ -88,7 +90,5 @@ export class TerminalService implements OnApplicationShutdown {
 		});
 	}
 
-	onApplicationShutdown(): void {
-		this.sockets?.closeAll();
-	}
+	readonly lifetime = atStop(() => this.sockets?.closeAll());
 }

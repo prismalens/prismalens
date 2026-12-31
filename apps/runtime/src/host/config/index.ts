@@ -168,10 +168,12 @@ export {
 	updateActionText,
 	upgradeCommand,
 } from "./utils/install-channel.js";
+export { withoutLogFields } from "./utils/log-line.js";
 export {
 	NODE_PATCH_FLOORS,
 	nodeVersionProblem,
 } from "./utils/node-version.js";
+export { MOVE_SERVICE, portTakenText } from "./utils/port-taken.js";
 export {
 	linuxStartTicks,
 	ownProcessStart,
@@ -179,7 +181,11 @@ export {
 	processStart,
 	sameProcess,
 } from "./utils/process-start.js";
-export { requestRestartExit, restartExitCode } from "./utils/restart-exit.js";
+export {
+	requestRestartExit,
+	restartExitCode,
+	stopExitCode,
+} from "./utils/restart-exit.js";
 export type { SecretEnvVar } from "./utils/secrets.js";
 // Re-export secret constants
 export {
@@ -260,11 +266,13 @@ export {
 	disarmForcedExit,
 	LAUNCHER_STOP_MESSAGE,
 	LEGACY_LOCK_FILE,
+	markWorkspaceStarted,
 	readLockFileState,
 	readWorkspaceLock,
 	readWorkspaceLockState,
 	releaseWorkspaceLock,
 	requestStop,
+	STOP_DEADLINE_MS,
 	WORKSPACE_LOCK_FILE,
 	WorkspaceLockedError,
 	type WorkspaceLockOwner,

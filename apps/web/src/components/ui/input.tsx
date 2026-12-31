@@ -3,10 +3,11 @@
 
 import * as React from "react";
 
+import { composing } from "@/components/kit/edges";
 import { cn } from "@/lib/utils";
 
 const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
-	({ className, type, ...props }, ref) => {
+	({ className, type, onKeyDown, ...props }, ref) => {
 		return (
 			<input
 				type={type}
@@ -16,6 +17,9 @@ const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
 				)}
 				ref={ref}
 				{...props}
+				onKeyDown={(e) => {
+					if (!composing(e)) onKeyDown?.(e);
+				}}
 			/>
 		);
 	},

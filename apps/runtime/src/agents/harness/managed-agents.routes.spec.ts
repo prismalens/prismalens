@@ -2,12 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 // Host-only routes over the managed agent copies.
-import { RequestMethod } from "@nestjs/common";
 import { call } from "@orpc/server";
 import { ACCESS_SCOPE } from "../../host/auth/index.js";
 import { agentsContract } from "@prismalens/wire";
 import { describe, expect, it, vi } from "vitest";
 import { HOST_ONLY } from "../../host/access/host.js";
+import { routesOf } from "../../transport/http/app.js";
 import { ManagedAgentsController } from "./managed-agents.controller.js";
 import type { ManagedAgentsService } from "./managed-agents.service.js";
 
@@ -168,15 +168,10 @@ function invokeUpdate(method: "updates" | "update", req: unknown) {
 }
 
 describe("agent update routes", () => {
-	it.each(UPDATE_ROUTES)("binds %s() to POST /agents/updates/%s", (method, name) => {
-		const handler = ManagedAgentsController.prototype[method];
-		expect({
-			method: Reflect.getMetadata("method", handler),
-			path: Reflect.getMetadata("path", handler),
-		}).toEqual({
-			method: RequestMethod.POST,
-			path: `/agents/updates/${name}`,
-		});
+	it.each(UPDATE_ROUTES)("binds %s() to POST /agents/updates/%s", async (method, name) => {
+		const controller = new ManagedAgentsController({} as never, {} as never);
+		const served = (await routesOf(controller)).filter((r) => r.handler === method);
+		expect(served.map((r) => `${r.method} ${r.path}`)).toEqual([`POST /agents/updates/${name}`]);
 	});
 
 	describe.each(UPDATE_ROUTES)("%s", (method) => {

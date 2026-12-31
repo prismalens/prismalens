@@ -197,3 +197,71 @@ describe("observeSqliteCalls", () => {
 		expect(second).toEqual(["queryRaw"]);
 	});
 });
+
+describe("the connection a transaction holds", () => {
+	const count = async (db: Pick<SqlDriverAdapter, "queryRaw">) =>
+		(await db.queryRaw(select("SELECT count(*) FROM t"))).rows[0]?.[0];
+
+	it("keeps an unrelated statement and a second transaction waiting, in the order they came", async () => {
+		const db = await open();
+		await db.executeRaw(select("CREATE TABLE t (a INTEGER)"));
+		const tx = await db.startTransaction();
+		const order: string[] = [];
+		const outside = count(db).then((n) => order.push(`outside saw ${n}`));
+		const second = db.startTransaction().then(async (next) => {
+			order.push("second began");
+			await next.executeRaw(select("ROLLBACK"));
+			await next.rollback();
+		});
+		await tx.executeRaw(select("INSERT INTO t VALUES (1)"));
+		order.push(`inside saw ${await count(tx)}`);
+		await tx.executeRaw(select("COMMIT"));
+		await tx.commit();
+		await Promise.all([outside, second]);
+
+		expect(order).toEqual(["inside saw 1", "outside saw 1", "second began"]);
+	});
+
+	it("keeps a close waiting until the transaction has ended", async () => {
+		const db = await open();
+		const tx = await db.startTransaction();
+		const order: string[] = [];
+		const closed = db.dispose().then(() => order.push("closed"));
+		adapter = undefined;
+		await tx.queryRaw(select("SELECT 1"));
+		order.push("queried");
+		await tx.executeRaw(select("COMMIT"));
+		await tx.commit();
+		await closed;
+
+		expect(order).toEqual(["queried", "closed"]);
+	});
+
+	it("is free again after a transaction that could not begin", async () => {
+		const db = await open();
+		await expect(db.startTransaction("READ COMMITTED")).rejects.toMatchObject({
+			cause: { kind: "InvalidIsolationLevel", level: "READ COMMITTED" },
+		});
+
+		expect((await db.queryRaw(select("SELECT 7"))).rows).toEqual([[7]]);
+	});
+
+	it("goes to one waiter only when a transaction is ended twice", async () => {
+		const db = await open();
+		const tx = await db.startTransaction();
+		await tx.executeRaw(select("ROLLBACK"));
+		const ends = await Promise.allSettled([tx.rollback(), tx.rollback()]);
+		expect(ends.map((e) => e.status)).toEqual(["fulfilled", "rejected"]);
+
+		const next = await db.startTransaction();
+		let outside = "waiting";
+		const read = db.queryRaw(select("SELECT 1")).then(() => {
+			outside = "ran";
+		});
+		await next.queryRaw(select("SELECT 1"));
+		expect(outside).toBe("waiting");
+		await next.executeRaw(select("ROLLBACK"));
+		await next.rollback();
+		await read;
+	});
+});

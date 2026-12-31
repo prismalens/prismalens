@@ -8,6 +8,7 @@
 import { statSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { personEnv } from "@prismalens/agent-host";
 import { spawnProgram } from "@prismalens/agent-host/spawn";
 import type { Editor, EditorId } from "@prismalens/wire";
 
@@ -154,6 +155,7 @@ export function launch(command: string, args: string[]): Promise<boolean> {
 	return new Promise((done) => {
 		try {
 			const child = spawnProgram(command, args, {
+				env: personEnv(),
 				detached: true,
 				stdio: "ignore",
 			});

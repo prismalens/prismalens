@@ -19,6 +19,8 @@ export interface SendEnvelope {
 	/** The saved draft this send came from; the server deletes it when `draftRev` is current. */
 	draftScope?: ComposerScope;
 	draftRev?: number;
+	/** The box changed after a send that failed: another message, even in the same words. */
+	anew?: boolean;
 	/** The cold-conversation dock's choices. */
 	compact?: boolean;
 	fresh?: boolean;

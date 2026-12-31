@@ -55,6 +55,12 @@ function prisma() {
 					seq: 3,
 					artifact: { id: "a1", title: "Latency chart", html: "<p/>", at: base.ts },
 				}),
+				// A second run numbers its pages from a1 again.
+				ev({
+					kind: "artifact_published",
+					seq: 9,
+					artifact: { id: "a1", title: "Error budget", html: "<p/>", at: base.ts },
+				}),
 				ev({ kind: "agent_step", seq: 4, text: "The pool ran out.", toolCalls: [] }),
 			]),
 		},
@@ -85,7 +91,10 @@ describe("RecordsProvider (#1024)", () => {
 			ref: { id: "local:pull_request:331", label: "#331 Roll back the pool change" },
 			group: "Pull requests",
 		});
-		expect(hits.find((h) => h.ref.kind === "artifact")?.ref.id).toBe(`${RUN}/a1`);
+		expect(hits.filter((h) => h.ref.kind === "artifact").map((h) => [h.ref.id, h.ref.label])).toEqual([
+			[`${RUN}/run:3`, "Latency chart"],
+			[`${RUN}/run:9`, "Error budget"],
+		]);
 	});
 
 	it("finds a thread older than the newest 50 by its acronym", async () => {
@@ -131,7 +140,10 @@ describe("RecordsProvider (#1024)", () => {
 		expect(await snap("project", REPO)).toMatchObject({ outOfScope: false });
 		expect((await snap("schedule", SCH))?.text).toContain("Check the pool");
 		expect(await snap("attachment", ATT)).toMatchObject({ readTool: "pl_attachment_read" });
-		expect((await snap("artifact", `${RUN}/a1`))?.text).toContain("Latency chart");
+		expect((await snap("artifact", `${RUN}/run:9`))?.text).toBe(`Artifact "Error budget" published in thread ${RUN}.`);
+		// A reference sent before pages had keys.
+		expect((await snap("artifact", `${RUN}/a1`))?.text).toBe(`Artifact "Latency chart" published in thread ${RUN}.`);
+		expect(await snap("artifact", `${RUN}/run:4`)).toBeNull();
 		expect(await snap("command", "review")).toBeNull();
 	});
 

@@ -10,13 +10,13 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { Logger } from "@nestjs/common";
 import {
 	createWorkspace,
 	gitEnv,
 	type HookResult,
 	hasLocalWork,
 	madeHere,
+	personEnv,
 	protectedBy,
 	type RemovalRecord,
 	releaseWorkspace,
@@ -40,6 +40,7 @@ import { agentCommand } from "@prismalens/wire/config/harness";
 import * as clock from "../../host/clock.js";
 import { rmSync } from "../../host/config/held-files.js";
 import { homeTree } from "../../host/config/index.js";
+import { Logger } from "../../host/logger/index.js";
 import { folderBytes } from "../../projects/run-workspaces/disk-usage.js";
 import { HANDOFF_TRANSCRIPT_PATH } from "../engine/index.js";
 
@@ -48,7 +49,7 @@ const logger = new Logger("RunWorktree");
 export const WORKTREE_PREFIX = "pl-";
 const LOCK_PREFIX = "prismalens run ";
 
-/** Where the settings come from and where decisions go; the Nest service sets it at boot. */
+/** Where the settings come from and where decisions go; RunWorkspacesService sets it at boot. */
 export interface RunWorkspaceSource {
 	global(): RunWorkspaceSettings;
 	/** A project's own values, by its id. */
@@ -560,10 +561,13 @@ function isOwnHandoff(dir: string): boolean {
 }
 
 /** Deletes the clones without a sidecar that hold no work, and answers whether one stayed. */
-async function clearClones(clones: string[]): Promise<boolean> {
+async function clearClones(
+	clones: string[],
+	inUse = () => false,
+): Promise<boolean> {
 	let kept = false;
 	for (const dir of clones) {
-		if (mustStay(dir) || (await keptClone(dir))) kept = true;
+		if (mustStay(dir) || (await keptClone(dir)) || inUse()) kept = true;
 		else rmSync(dir, { recursive: true, force: true });
 	}
 	return kept;
@@ -580,7 +584,7 @@ function isPlainClone(dir: string): boolean {
 
 /** Such a clone holding changes or commits of its own stays, as the default rule would keep it; any other goes. */
 async function keptClone(dir: string): Promise<boolean> {
-	if (!(await hasLocalWork(dir, gitEnv(process.env)).catch(() => true)))
+	if (!(await hasLocalWork(dir, gitEnv(personEnv())).catch(() => true)))
 		return false;
 	logger.warn(`Kept the earlier run's clone ${dir}: it holds changes`);
 	return true;
@@ -683,8 +687,13 @@ async function sweepAll(opts: SweepOptions): Promise<string[]> {
 			for (const parent of new Set([dir, ...checkouts.map(dirname)]))
 				report(await sweepIn(parent, "", scoped), true);
 			try {
-				await clearClones(checkouts.filter((c) => existsSync(c)));
-				if (holdsWork(dir)) continue;
+				// Asked again before each removal: the run can resume, or PrismaLens stop, meanwhile.
+				const inUse = () => untouchable(scoped, runId);
+				await clearClones(
+					checkouts.filter((c) => existsSync(c)),
+					inUse,
+				);
+				if (inUse() || holdsWork(dir)) continue;
 				rmSync(dir, { recursive: true, force: true });
 				gone.push(runId);
 			} catch (e) {

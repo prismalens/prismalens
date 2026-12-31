@@ -23,7 +23,7 @@ export function git(cwd: string, ...args: string[]): string {
 	return execFileSync(
 		"git",
 		["-c", "user.email=e2e@example.test", "-c", "user.name=E2E", ...args],
-		{ cwd, encoding: "utf8" },
+		{ windowsHide: true, cwd, encoding: "utf8" },
 	).trim();
 }
 

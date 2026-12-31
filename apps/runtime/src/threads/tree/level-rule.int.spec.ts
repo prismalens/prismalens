@@ -15,6 +15,7 @@ import { resultValue } from "../../integrations/harness/index.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AskAction } from "../asks/ask-action.js";
 import type { AskAnswerer } from "../asks/asks.contract.js";
+import { startService } from "../../../test/support/running.js";
 
 vi.setConfig({ testTimeout: 10_000 });
 
@@ -146,13 +147,8 @@ const AGENTS = [
 ] as const;
 const ASKING: readonly AccessLevel[] = ["supervised", "auto-edits", "auto"];
 
-/** The app's modules as the gateway looks them up: only the pull request and undo actions are here. */
-const modules = {
-	get: (token: symbol) => {
-		if (token.description !== "THREAD_WATCHES") throw new Error("absent");
-		return watches;
-	},
-};
+/** What the gateway asks per call: only the pull request and undo actions are here. */
+const links = { watches: () => watches as never };
 
 let prisma: InstanceType<typeof PrismaService>;
 let gateway: InstanceType<typeof GatewayService>;
@@ -162,7 +158,7 @@ let settings: InstanceType<typeof TreeSettings>;
 let tree: InstanceType<typeof ThreadTreeService>;
 let boot: () => Promise<void>;
 /** Runs that hear a Stop: 1 while the turn is held here, 0 when nothing holds it. */
-let holders = 1;
+let held = true;
 /** Outcomes that reached the agent as messages. */
 const heard: string[] = [];
 /** What each outcome says was decided, for the thread's own line about it. */
@@ -178,9 +174,10 @@ function start() {
 			boot = hook;
 		},
 		addPromptNote: () => {},
-		requestCancel: async () => holders,
+		requestCancel: () => held,
 		cancelOrphanedRun: async () => {},
-		holdLine: async () => {},
+		holdLine: async () => true,
+		rootNow: async () => null,
 		restoreFollowUp: async () => false,
 		sendMessage: (_id: string, { text, origin }: { text: string; origin: { about?: string } }) => {
 			heard.push(text);
@@ -201,11 +198,11 @@ function start() {
 	actions = new PendingActionsService(prisma, settings, io, asks);
 	tree = new ThreadTreeService(prisma, {} as never, dispatch as never, threadRuns as never, settings, actions, io);
 	const http = {
-		httpAdapter: { getHttpServer: () => ({ address: () => ({ address: "127.0.0.1", family: "IPv4", port: 3001 }) }) },
+		server: { address: () => ({ address: "127.0.0.1", family: "IPv4", port: 3001 }) },
 	};
-	gateway = new GatewayService(prisma, http as never, modules as never);
+	gateway = new GatewayService(prisma, http as never, links);
 	const proposals = new ProposalsService(prisma, io, settings, {} as never, {} as never);
-	new TreeGateway(gateway, tree, actions, proposals, settings).onModuleInit();
+	void startService(new TreeGateway(gateway, tree, actions, proposals, settings));
 	const controller = new ThreadRunsController(new ThreadRunsService(prisma, {} as never), dispatch as never, ...([] as unknown as [never, never, never, never, never, never, never]));
 	stop = async (id) => {
 		const { cancel } = controller.threadRuns() as unknown as Record<string, { "~orpc": { handler: (call: unknown) => Promise<unknown> } }>;
@@ -309,7 +306,7 @@ beforeEach(async () => {
 	heard.length = 0;
 	about.length = 0;
 	tip = HEAD;
-	holders = 1;
+	held = true;
 	vi.clearAllMocks();
 	start();
 });
@@ -644,8 +641,8 @@ describe("without PrismaLens's approvals", () => {
 	it.each(ASKING)("nothing that needs one runs at %s", async (level) => {
 		const bare = new GatewayService(
 			prisma,
-			{ httpAdapter: { getHttpServer: () => ({ address: () => ({ address: "127.0.0.1", family: "IPv4", port: 3001 }) }) } } as never,
-			modules as never,
+			{ server: { address: () => ({ address: "127.0.0.1", family: "IPv4", port: 3001 }) } } as never,
+			links,
 		);
 		gateway = bare;
 		const id = await thread(level);

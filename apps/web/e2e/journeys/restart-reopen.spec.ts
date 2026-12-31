@@ -368,7 +368,7 @@ test("a project thread's uncommitted files and its commit are still in its folde
 		execFileSync(
 			"git",
 			["-c", "user.name=e2e", "-c", "user.email=e2e@example.com", ...args],
-			{ cwd, encoding: "utf8" },
+			{ windowsHide: true, cwd, encoding: "utf8" },
 		).trimEnd();
 	const source = join(
 		process.env.PRISMALENS_E2E_WORKSPACE_DIR ?? "",

@@ -8,8 +8,6 @@ import { join } from "node:path";
 import { homePaths } from "../config/index.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
-import type { ModuleRef } from "@nestjs/core";
-import { RUNS_IN_FLIGHT } from "../runs-in-flight.js";
 import { SettingsService } from "./settings.service.js";
 
 const removal = vi.hoisted(() => ({ failPath: "" }));
@@ -43,7 +41,7 @@ describe("SettingsService (#1066)", () => {
 		const tx = {
 			job: { count: vi.fn(async () => 0) },
 			thread: { ...del(), count: vi.fn(async () => 0) },
-			prDelivery: del(), prOwnWrite: del(),
+			prDelivery: del(), prOwnWrite: del(), threadBatch: del(),
 			attachment: del(), connection: del(),
 			integration: del(), setting: del(),
 			agentInstance: { deleteMany: vi.fn(async () => { const count = rows.length; rows = []; return { count }; }) },
@@ -67,7 +65,7 @@ describe("SettingsService (#1066)", () => {
 				deleteMany: vi.fn(async () => ({ count: 0 })),
 			},
 			prDelivery: { deleteMany: vi.fn(async () => ({ count: 0 })) },
-			prOwnWrite: { deleteMany: vi.fn(async () => ({ count: 0 })) },
+			prOwnWrite: { deleteMany: vi.fn(async () => ({ count: 0 })) }, threadBatch: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			attachment: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			connection: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			integration: { deleteMany: vi.fn(async () => ({ count: 0 })) },
@@ -104,7 +102,7 @@ describe("SettingsService (#1066)", () => {
 			thread: { ...del(), count: vi.fn(async () => 0) },
 			job: { count: vi.fn(async () => 0) },
 			prDelivery: del(),
-			prOwnWrite: del(),
+			prOwnWrite: del(), threadBatch: del(),
 			attachment: del(),
 		};
 		const prisma = {
@@ -158,19 +156,13 @@ describe("SettingsService (#1066)", () => {
 				async (cb: (tx: typeof fakeTx) => Promise<unknown>) => cb(fakeTx),
 			),
 		} as unknown as PrismaService;
-		const moduleRef = {
-			get: vi.fn(() => ({ runsInFlight: () => 2 })),
-		} as unknown as ModuleRef;
-		const service = new SettingsService(prisma, moduleRef);
+		const service = new SettingsService(prisma, () => ({ runsInFlight: () => 2, turn: () => null, onTurn: () => {} }));
 		const refusal =
 			"2 run(s) are queued or running. Cancel them, or wait for them to finish, then reset.";
 
 		await expect(service.resetData()).rejects.toThrow(refusal);
 		await expect(service.factoryReset()).rejects.toThrow(refusal);
 		await expect(service.activeRunCount()).resolves.toBe(2);
-		expect(moduleRef.get).toHaveBeenCalledWith(RUNS_IN_FLIGHT, {
-			strict: false,
-		});
 		expect(fakeTx.thread.deleteMany).not.toHaveBeenCalled();
 		expect(fakeTx.thread.deleteMany).not.toHaveBeenCalled();
 	});

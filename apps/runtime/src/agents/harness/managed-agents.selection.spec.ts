@@ -5,10 +5,9 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Logger } from "@nestjs/common";
-import type { ModuleRef } from "@nestjs/core";
-import { firstValueFrom } from "rxjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { nextOutcome } from "../../../test/support/agent-outcomes.js";
+import { Logger } from "../../host/logger/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { SettingsService } from "../../host/settings/settings.service.js";
 import type { AgentChannels } from "./agent-channels.js";
@@ -100,19 +99,19 @@ async function setup(initial?: object) {
 			artifact: { kind: "npm", size: 123 },
 		}),
 	} as unknown as AgentChannels;
-	const moduleRef = { get: () => settings } as unknown as ModuleRef;
 	const service = new ManagedAgentsService(
 		channels,
 		installs as AgentInstallService,
 		harness,
-		moduleRef,
+		db.prisma,
+		settings,
 	);
 	await service.offer("codex");
 	/** Starts the download; the returned call finishes it and waits for the outcome. */
 	const install = () => {
 		service.start("codex", "1.2.3");
 		return () => {
-			const outcome = firstValueFrom(service.outcomes);
+			const outcome = nextOutcome(service);
 			finish();
 			return outcome;
 		};

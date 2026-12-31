@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { type PullRequest, prHostTerms, prLabel } from "@prismalens/wire";
-import type { ReactElement } from "react";
+import { type ReactElement, useEffect, useRef } from "react";
 import { Status } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
 import { Hint } from "@/components/shared/Hint";
@@ -97,9 +97,12 @@ export function ThreadPrChip({
 	onOpen,
 	onRefresh,
 	own,
+	listOpen,
 }: {
 	pr: ChipPr;
 	own?: boolean;
+	/** The PR list is showing, as the stand-in's tap leaves it. */
+	listOpen?: boolean;
 	/** Other PRs the thread has; the panel lists them. */
 	more: number;
 	onOpen: (prId: string) => void;
@@ -113,11 +116,30 @@ export function ThreadPrChip({
 	const word = PR_TONE_WORD[pr.tone];
 	// "Failing" beside "1 failing" says it twice; the counts carry it.
 	const quietWord = pr.tone === "failing" && !!parts;
+	// The stand-in (no id yet) opens the PR list; once the PR is known, a tap on it opens the PR.
+	const tappedEarly = useRef(false);
+	const open = useRef(onOpen);
+	open.current = onOpen;
+	// Closing or leaving that list withdraws the tap.
+	useEffect(() => {
+		if (!listOpen) return;
+		return () => {
+			tappedEarly.current = false;
+		};
+	}, [listOpen]);
+	useEffect(() => {
+		if (!pr.id || !tappedEarly.current) return;
+		tappedEarly.current = false;
+		open.current(pr.id);
+	}, [pr.id]);
 	return (
 		<PrSurface pr={pr} onOpen={onOpen} onRefresh={onRefresh} own={own}>
 			<button
 				type="button"
-				onClick={() => onOpen(pr.id)}
+				onClick={() => {
+					tappedEarly.current = !pr.id;
+					onOpen(pr.id);
+				}}
 				className="inline-flex h-7 min-w-0 shrink items-center gap-1.5 rounded-control px-2 text-meta text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1"
 				aria-label={`${prLabel(pr.host, pr.number)}, ${word}${title ? `, ${title}` : ""}. Open it`}
 				data-testid="thread-pr-chip"

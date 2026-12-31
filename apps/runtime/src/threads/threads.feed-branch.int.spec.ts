@@ -90,8 +90,8 @@ async function listed(thread: ReturnType<typeof row>, query: { archived?: boolea
 			findUnique: async () => null,
 		},
 		queueItem: { groupBy: vi.fn(async () => []) },
+		$queryRaw: async () => [],
 		threadEvent: {
-			groupBy: async () => [],
 			findFirst: async () => null,
 			findMany: async () => [],
 		},

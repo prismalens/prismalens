@@ -10,8 +10,7 @@ import { isUtf8 } from "node:buffer";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Injectable } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import {
 	ATTACHMENT_IMAGE_TYPES,
 	ATTACHMENT_MAX_BYTES,
@@ -25,7 +24,7 @@ import { fileTypeFromBuffer } from "file-type";
 import { rmSync } from "../../host/config/held-files.js";
 import { homeTree } from "../../host/config/index.js";
 import type { Prisma } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 
 export function attachmentsDir(): string {
 	return homeTree.attachments();
@@ -87,7 +86,6 @@ const toAttachment = (r: Row): Attachment => ({
 /** Who a thread's file belongs to: its run, or a draft key before the run exists (#1020). */
 type ThreadOwner = { threadId: string } | { draftKey: string; threadId: null };
 
-@Injectable()
 export class AttachmentsService {
 	constructor(private readonly prisma: PrismaService) {}
 

@@ -11,6 +11,7 @@ import type { DispatchService } from "../../src/threads/dispatch/dispatch.servic
 import type { CronService } from "../../src/automation/cron/cron.service.js";
 import type { ThreadTreeService } from "../../src/threads/tree/thread-tree.service.js";
 import type { SessionLifecycleService } from "../../src/automation/wakes/session-lifecycle.service.js";
+import { onlyWhenAsked } from "./support/held-loops.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 20_000 }); // slowest test 6413 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -445,12 +446,73 @@ describe("A cron job whose prompt is a slash command", () => {
 		expect(await jobsOf(id)).toEqual([idle("shrink"), idle("rates")]);
 	}, 60_000);
 
+	it.each([
+		{ when: "before the next job is sent", queued: false },
+		{ when: "with the next job queued behind it", queued: true },
+	])(
+		"stopped by the user $when, neither the command nor the job behind it goes again, and a job shown waiting says the thread was stopped",
+		async ({ queued }) => {
+			const { id, shrink, rates } = await commandThenText("compact-held");
+			// Only this test queues wakes before the cancel, once the app's own pass under way has ended.
+			const beats = await cron();
+			onlyWhenAsked(beats, "tick");
+			await beats.idle();
+			await (await cron()).tick(new Date());
+			await eventually(
+				async () => {
+					await (await lifecycle()).process(new Date());
+					return { prompts: await promptsOf(id), wakes: await cronWakes(id) };
+				},
+				(r) => r.prompts.length >= 2 && r.wakes.every((w) => w.state === "done"),
+				"the command turn to be running",
+				STEP,
+			);
+			if (queued) {
+				await (await cron()).tick(new Date());
+				await eventually(
+					async () => {
+						await (await lifecycle()).process(new Date());
+						return eventsOf(id);
+					},
+					(all) => all.some((e) => e.kind === "message_queued"),
+					"the next job to be queued",
+					STEP,
+				);
+			}
+			const waiting = (await eventsOf(id)).filter((e) => e.kind === "message_queued");
+			expect(waiting.map((e) => e.text)).toEqual(["read the rates"].slice(0, Number(queued)));
+			await pl.api(`${threadPath(id)}/cancel`, { method: "POST" });
+
+			// A Stop ends the thread's schedules, and with them a job that was waiting to be sent.
+			expect(await runCron(id, 1)).toEqual(["/compact"]);
+			expect(await jobsOf(id)).toEqual([]);
+			expect(await cronWakes(id)).toEqual(
+				[
+					{ state: "done", jobs: [shrink] },
+					{ state: "cancelled", jobs: [rates] },
+				].slice(0, 1 + Number(queued)),
+			);
+			const shown = (await eventsOf(id)).flatMap((e) =>
+				e.kind === "message_inbound" && e.text.includes("read the rates") ? [[e.state, e.cause]] : [],
+			);
+			expect(shown).toEqual(
+				[
+					["waiting", "busy"],
+					["failed", "stopped"],
+				].slice(0, 2 * Number(queued)),
+			);
+		},
+		400_000,
+	);
+
 	it.each([1, 2])(
 		"after a restart that follows wake %i of three, the rest go in order, once each",
 		async (before) => {
 			const id = await finishedThread();
-			// The app's own cron timer is stopped, so only this test queues wakes before the restart.
-			await (await cron()).onModuleDestroy();
+			// Only this test queues wakes before the restart, once the app's own pass under way has ended.
+			const beats = await cron();
+			onlyWhenAsked(beats, "tick");
+			await beats.idle();
 			const [rates, shrink, errors] = await threeJobs(id);
 			// One cron pass a wake: a second one could queue the next before the restart.
 			for (const count of [1, 2].slice(0, before)) {

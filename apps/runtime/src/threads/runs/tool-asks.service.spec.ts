@@ -9,6 +9,7 @@ import { FOLDER_BUSY } from "../dispatch/folder-lock.js";
 import { AskConflict, AskForbidden } from "../asks/asks.contract.js";
 import { askQuestions, askTools } from "../../transport/gateway/tools/asks.js";
 import { answerText, secretNameRefusal, ToolAsksService } from "./tool-asks.service.js";
+import { startService } from "../../../test/support/running.js";
 
 const THREAD = "6a3b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 const ASK = "0b3c2f1e-1111-4222-8333-444455556666";
@@ -184,7 +185,7 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 
 	it("retries a file answer after a checkout becomes free and stops after admission", async () => {
 		const { svc, dispatch } = wired("completed", "queued", true);
-		svc.onModuleInit();
+		await startService(svc);
 		dispatch.resumeThread.mockRejectedValueOnce(new FollowUpRefused(CHECKOUT_BUSY)).mockResolvedValueOnce(false);
 		await svc.answerSecret(THREAD, ASK, "synthetic", true);
 		await dispatch.finish("other");
@@ -196,7 +197,7 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 
 	it.each(["false", "throw"])("retries exactly once when the holder settles before admission returns %s", async (refusal) => {
 		const { svc, dispatch } = wired("completed", "queued", true);
-		svc.onModuleInit();
+		await startService(svc);
 		dispatch.resumeThread.mockImplementationOnce(async () => {
 			await dispatch.finish("holder");
 			await dispatch.finish("other");

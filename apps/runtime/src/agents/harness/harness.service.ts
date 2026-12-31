@@ -5,16 +5,11 @@ import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import {
-	Injectable,
-	Logger,
-	type OnApplicationBootstrap,
-	Optional,
-} from "@nestjs/common";
-import {
 	hostNameReaches,
 	instanceSideEnv,
 	isolationContext,
 	type LaunchPolicy,
+	personEnv,
 	versionOf,
 } from "@prismalens/agent-host";
 import {
@@ -91,9 +86,11 @@ import {
 	listHarnessStatus,
 	resolveHarnessSelection,
 } from "../../host/config/index.js";
-import { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
+import { atStop, between } from "../../host/lifetime.js";
+import { Logger } from "../../host/logger/index.js";
+import type { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
 import { redactAddress } from "../../integrations/api/source-query.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	CheckNotIsolatedError,
 	localDefault,
@@ -101,7 +98,7 @@ import {
 } from "../engine/index.js";
 import { accountStopsOf, hostKeyOf, sharedStop } from "./account-stops.js";
 import { modelConfigPaths } from "./agent-config.js";
-import { AgentInstallService } from "./agent-install.service.js";
+import type { AgentInstallService } from "./agent-install.service.js";
 import {
 	type AgentInstanceRow,
 	AgentInstanceService,
@@ -117,7 +114,7 @@ import {
 	launchVerdict,
 	replacementNotice,
 } from "./agent-readiness.js";
-import { AgentUpdatesService } from "./agent-updates.service.js";
+import type { AgentUpdatesService } from "./agent-updates.service.js";
 import { useAgentProgram } from "./agent-use.js";
 import {
 	ChecksSnapshotSchema,
@@ -152,6 +149,7 @@ const CHECKS_KEY = "HARNESS_CHECKS";
 const ENV_KEY = "HARNESS_ENV";
 const MAX_ENV_NAMES = 50;
 
+import { oneAtATime, oneAtATimePerKey } from "../../host/turns.js";
 import { HarnessSettingsError } from "./harness-settings-error.js";
 
 export { HarnessSettingsError };
@@ -707,12 +705,11 @@ type LaunchSettings = HarnessSettings & {
 	unavailable?: HarnessSelectionInput["unavailable"];
 };
 
-@Injectable()
-export class HarnessService implements OnApplicationBootstrap {
+export class HarnessService {
 	private readonly logger = new Logger(HarnessService.name);
 	/** A sweep must not join an unrestricted check, so both can be active at once. */
-	/** By login, the last model check queued: each restores the model it found, so two never overlap. */
-	private readonly modelChecks = new Map<string, Promise<unknown>>();
+	/** Model checks, by login: each restores the model it found, so two never overlap. */
+	private readonly afterModelChecks = oneAtATimePerKey();
 	private readonly inFlight = new Map<
 		string,
 		{
@@ -739,8 +736,8 @@ export class HarnessService implements OnApplicationBootstrap {
 	/** Removed logins: a check already running for one never publishes. Ids are never reused. */
 	private readonly removed = new Set<string>();
 	/** HARNESS_CHECKS writes, one at a time; each writes the maps as they are then. */
-	private persisting: Promise<void> = Promise.resolve();
-	private settingsWrites: Promise<void> = Promise.resolve();
+	private readonly persisting = oneAtATime();
+	private readonly settingsWrites = oneAtATime();
 	private readonly sourceChoices = new Map<HarnessId, symbol>();
 
 	constructor(
@@ -749,26 +746,39 @@ export class HarnessService implements OnApplicationBootstrap {
 		private readonly probe: HarnessProbeService = new HarnessProbeService(
 			models,
 		),
-		@Optional() private readonly credentials?: CredentialsService,
-		@Optional() private readonly updates?: AgentUpdatesService,
-		@Optional()
+		private readonly credentials?: CredentialsService,
+		private readonly updates?: AgentUpdatesService,
 		private readonly instances: AgentInstanceService = new AgentInstanceService(
 			prisma,
 		),
-		@Optional() private readonly installs?: AgentInstallService,
+		private readonly installs?: AgentInstallService,
 	) {}
 
-	/** Check each installed agent once, in the background, so the picker is right on first open. */
-	onApplicationBootstrap(): void {
-		if (process.env.NODE_ENV === "test") return;
-		void this.restoreChecks().then(() => this.sweep());
-	}
+	private readonly quitting = new AbortController();
+	private booting: Promise<void> | undefined;
+
+	/** Check each installed agent once, in the background, so the picker is right on first open. A stop starts no other. */
+	readonly lifetime = between(
+		() => {
+			if (process.env.NODE_ENV === "test") return;
+			this.booting = this.restoreChecks()
+				.then(() => this.sweep(this.quitting.signal))
+				.catch((e) =>
+					this.logger.warn(`The checks at the start failed: ${String(e)}`),
+				);
+		},
+		() => this.quitting.abort(),
+	);
+
+	/** Closed after dispatch, whose stop ends the agent a check still runs. */
+	readonly checksEnd = atStop(() => this.booting);
 
 	/** At boot: each installed agent that is on and whose check runs isolated (#1180 R1). */
-	async sweep(): Promise<void> {
+	async sweep(quitting?: AbortSignal): Promise<void> {
 		const settings = await this.launchSettings();
 		const off = new Set(settings.off);
 		for (const h of listHarnessStatus(this.selectionInput(settings))) {
+			if (quitting?.aborted) return;
 			if (h.installed && !off.has(h.id) && checksInBackground(h.id))
 				await this.checkOnce(h.id, { requireIsolation: true });
 		}
@@ -878,7 +888,7 @@ export class HarnessService implements OnApplicationBootstrap {
 
 	/** Writes the kept checks; queued, so the last write holds the current maps. */
 	private persistChecks(): Promise<void> {
-		this.persisting = this.persisting.then(async () => {
+		return this.persisting(async () => {
 			const value = JSON.stringify(this.models.snapshot());
 			await this.prisma.setting
 				.upsert({
@@ -892,7 +902,6 @@ export class HarnessService implements OnApplicationBootstrap {
 					),
 				);
 		});
-		return this.persisting;
 	}
 
 	/** Auto prefers an agent whose provider login for its model is known; one it could not read waits behind. */
@@ -1010,7 +1019,7 @@ export class HarnessService implements OnApplicationBootstrap {
 						path,
 						5_000,
 						Object.fromEntries(
-							Object.entries(process.env).filter(([name]) =>
+							Object.entries(personEnv()).filter(([name]) =>
 								hostNameReaches(policy, name),
 							),
 						),
@@ -1071,9 +1080,9 @@ export class HarnessService implements OnApplicationBootstrap {
 				strict: settings.strictEnv === true,
 			});
 			return inst.home
-				? instanceSideEnv(row, inst.home, policy, process.env)
+				? instanceSideEnv(row, inst.home, policy, personEnv())
 				: Object.fromEntries(
-						Object.entries(process.env).filter(([name]) =>
+						Object.entries(personEnv()).filter(([name]) =>
 							hostNameReaches(policy, name),
 						),
 					);
@@ -1348,16 +1357,6 @@ export class HarnessService implements OnApplicationBootstrap {
 		});
 		running[mode] = result;
 		return result;
-	}
-
-	private afterModelChecks<T>(login: string, run: () => Promise<T>) {
-		const next = (this.modelChecks.get(login) ?? Promise.resolve()).then(run);
-		const tail = next.catch(() => undefined);
-		this.modelChecks.set(login, tail);
-		void tail.then(() => {
-			if (this.modelChecks.get(login) === tail) this.modelChecks.delete(login);
-		});
-		return next;
 	}
 
 	/**
@@ -1732,14 +1731,7 @@ export class HarnessService implements OnApplicationBootstrap {
 		patch: HarnessSettingsPatch,
 		opts: SettingsWriteOptions = { host: true },
 	): Promise<HarnessSettings> {
-		const write = this.settingsWrites.then(() =>
-			this.writeSettings(patch, opts),
-		);
-		this.settingsWrites = write.then(
-			() => undefined,
-			() => undefined,
-		);
-		return write;
+		return this.settingsWrites(() => this.writeSettings(patch, opts));
 	}
 
 	private async writeSettings(

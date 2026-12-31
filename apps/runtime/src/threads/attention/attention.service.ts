@@ -7,12 +7,6 @@
  * thread to and the per-device presence leases that silence a watched thread.
  */
 import {
-	type BeforeApplicationShutdown,
-	Injectable,
-	Logger,
-	type OnApplicationBootstrap,
-} from "@nestjs/common";
-import {
 	ATTENTION_PREFS_KEY,
 	type AttentionEvent,
 	type AttentionEvents,
@@ -21,8 +15,6 @@ import {
 	AttentionKindSchema,
 	type AttentionSignal,
 	type AttentionThread,
-	type CanonicalEvent,
-	CanonicalEventSchema,
 	DEFAULT_NOTIFY_PREFS,
 	type DeliveryClient,
 	eligibleNotice,
@@ -41,13 +33,16 @@ import {
 	threadNoticeBody,
 } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
+import { atStop, every, inOrder, once } from "../../host/lifetime.js";
+import { Logger } from "../../host/logger/index.js";
 import type { Prisma } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { liveChanges } from "../../transport/live/live-changes.js";
 import { stepText } from "../../transport/live/step-text.js";
-import { ThreadWindowService } from "../runs/thread-window/thread-window.service.js";
+import { askEventReader } from "../asks/ask-events.js";
+import type { ThreadWindowService } from "../runs/thread-window/thread-window.service.js";
 import { SIDE_QUESTION } from "../side-question.js";
-import { ThreadStatusService } from "../thread-status.service.js";
+import type { ThreadStatusService } from "../thread-status.service.js";
 import { attentionKindOf, mayNotify, staleKinds } from "./attention-rules.js";
 import { DELIVERY_LIMIT, DeliveryDesk } from "./delivery.js";
 import { PRESENCE_TTL_MS, PresenceLeases } from "./presence.js";
@@ -117,10 +112,7 @@ export function triggered(row: {
 	return !!t && t !== "manual";
 }
 
-@Injectable()
-export class AttentionService
-	implements OnApplicationBootstrap, BeforeApplicationShutdown
-{
+export class AttentionService {
 	private readonly logger = new Logger(AttentionService.name);
 	readonly presence = new PresenceLeases();
 	private readonly desk = new DeliveryDesk();
@@ -211,7 +203,7 @@ export class AttentionService
 		return { notice, active, body, ...(target ? { target } : {}) };
 	}
 	private readonly stop = new AbortController();
-	private timer: NodeJS.Timeout | undefined;
+	private covering: Promise<void> | undefined;
 	private scanning: Promise<number> | null = null;
 	private again = false;
 	private debounce: NodeJS.Timeout | undefined;
@@ -222,26 +214,36 @@ export class AttentionService
 		private readonly window: ThreadWindowService,
 	) {}
 
-	onApplicationBootstrap(): void {
+	/** A stop also waits for a scan under way. */
+	readonly lifetime = inOrder(
+		atStop(async () => {
+			await this.covering;
+			await this.scanning?.catch(() => undefined);
+		}),
+		once(() => this.begin()),
+		every(
+			TICK_MS,
+			() => this.soon(),
+			(e) => this.logger.warn(`Attention scan failed: ${String(e)}`),
+		),
+		atStop(() => {
+			this.stop.abort();
+			clock.clearTimeout(this.debounce);
+		}),
+	);
+
+	private begin(): void {
 		this.window.registerPosition("unread", (id, p) =>
 			this.firstUnseen(id, p).then((u) => u.key),
 		);
 		void this.follow();
-		void this.settleCovered(null, clock.date()).then(
-			(n) => n && liveChanges.noteTopic("attention"),
+		this.covering = this.settleCovered(null, clock.date()).then(
+			(n) => {
+				if (n) liveChanges.noteTopic("attention");
+			},
 			() => undefined,
 		);
-		this.timer = clock.setInterval(() => this.soon(), TICK_MS);
-		this.timer.unref();
 		this.soon();
-	}
-
-	/** The database closes after this, so a scan in flight ends first. */
-	async beforeApplicationShutdown(): Promise<void> {
-		this.stop.abort();
-		clock.clearInterval(this.timer);
-		clock.clearTimeout(this.debounce);
-		await this.scanning?.catch(() => undefined);
 	}
 
 	/** Re-scan on each change hint for runs and their events. */
@@ -618,23 +620,7 @@ export class AttentionService
 			const ask = PendingAskSchema.safeParse(JSON.parse(tool.ask));
 			if (ask.success) return ask.data.title;
 		}
-		const rows = await this.prisma.threadEvent.findMany({
-			where: {
-				foldedBy: null,
-				threadId: id,
-				OR: [
-					{ event: { contains: '"kind":"permission_' } },
-					{ event: { contains: '"kind":"ask_' } },
-				],
-			},
-			orderBy: { seq: "asc" },
-			select: { event: true },
-		});
-		const events: CanonicalEvent[] = [];
-		for (const r of rows) {
-			const parsed = CanonicalEventSchema.safeParse(JSON.parse(r.event));
-			if (parsed.success) events.push(parsed.data);
-		}
+		const events = (await askEventReader(this.prisma)([id])).get(id) ?? [];
 		return pendingAsks(id, events).at(-1)?.title ?? null;
 	}
 

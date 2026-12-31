@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import tsConfigPaths from "vite-tsconfig-paths";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-	plugins: [tsConfigPaths()],
+	resolve: { tsconfigPaths: true },
 	test: {
 		// CI fails a test that spends over VITEST_TIMEOUT_BUDGET of its timeout here (#1085).
 		...(process.env.VITEST_TIMEOUT_BUDGET

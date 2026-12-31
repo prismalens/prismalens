@@ -1,76 +1,46 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	type ExecutionContext,
-	ForbiddenException,
-	RequestMethod,
-	ServiceUnavailableException,
-	UnauthorizedException,
-} from "@nestjs/common";
-import type { Reflector } from "@nestjs/core";
 import { type DeviceRecord, READ_SCOPE } from "../auth/index.js";
+import { HttpError } from "../../shared/utils/http-error.js";
 import type { Request } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthGuard } from "./auth.guard.js";
 import type { OperatorResolver } from "./operator.resolver.js";
-import { IS_PUBLIC_KEY } from "./public.decorator.js";
+import type { HandlerRoute } from "./route-access.js";
 
-class FeedController {
-	read() {}
-}
-Reflect.defineMetadata("path", "feed", FeedController.prototype.read);
-Reflect.defineMetadata("method", RequestMethod.GET, FeedController.prototype.read);
+const feed: HandlerRoute = {
+	method: "GET",
+	path: "/feed",
+	access: "view",
+	refusal: "This device can't view runs.",
+	open: false,
+};
 
 describe("AuthGuard", () => {
 	let guard: AuthGuard;
-	let mockReflector: { getAllAndOverride: ReturnType<typeof vi.fn> };
 	let mockOperator: {
 		resolve: ReturnType<typeof vi.fn>;
 		resolveWithReason: ReturnType<typeof vi.fn>;
 	};
 	let request: Request;
-	let mockContext: ExecutionContext;
 
 	beforeEach(() => {
-		mockReflector = {
-			getAllAndOverride: vi.fn(),
-		};
 		mockOperator = {
 			resolve: vi.fn(),
 			resolveWithReason: vi.fn(),
 		};
-
 		request = {} as Request;
-		mockContext = {
-			getHandler: vi.fn().mockReturnValue(FeedController.prototype.read),
-			getClass: vi.fn().mockReturnValue(FeedController),
-			switchToHttp: vi.fn().mockReturnValue({
-				getRequest: vi.fn().mockReturnValue(request),
-			}),
-		} as unknown as ExecutionContext;
-
-		guard = new AuthGuard(
-			mockOperator as unknown as OperatorResolver,
-			mockReflector as unknown as Reflector,
-		);
+		guard = new AuthGuard(mockOperator as unknown as OperatorResolver);
 	});
 
-	it("@Public() handler -> true, resolver never called", async () => {
-		mockReflector.getAllAndOverride.mockReturnValue(true);
+	it("a public route -> admitted, resolver never called", async () => {
+		await guard.admit({ ...feed, open: true }, request);
 
-		const result = await guard.canActivate(mockContext);
-
-		expect(result).toBe(true);
-		expect(mockReflector.getAllAndOverride).toHaveBeenCalledWith(
-			IS_PUBLIC_KEY,
-			[mockContext.getHandler(), mockContext.getClass()],
-		);
-		expect(mockOperator.resolve).not.toHaveBeenCalled();
+		expect(mockOperator.resolveWithReason).not.toHaveBeenCalled();
 	});
 
-	it('resolver returns {via:"device", device} with threads:read -> true, request.operator set', async () => {
-		mockReflector.getAllAndOverride.mockReturnValue(false);
+	it('resolver returns {via:"device", device} with threads:read -> admitted, request.operator set', async () => {
 		const device = {
 			id: "device-1",
 			name: "Ada's phone",
@@ -84,14 +54,12 @@ describe("AuthGuard", () => {
 			operator: { via: "device", device },
 		});
 
-		const result = await guard.canActivate(mockContext);
+		await guard.admit(feed, request);
 
-		expect(result).toBe(true);
 		expect(request.operator).toEqual({ via: "device", device });
 	});
 
-	it("device with scopes [] gets 403 (ForbiddenException), not 401", async () => {
-		mockReflector.getAllAndOverride.mockReturnValue(false);
+	it("device with scopes [] gets 403, not 401", async () => {
 		const device = {
 			id: "device-1",
 			name: "Ada's phone",
@@ -105,61 +73,53 @@ describe("AuthGuard", () => {
 			operator: { via: "device", device },
 		});
 
-		await expect(guard.canActivate(mockContext)).rejects.toThrow(
-			ForbiddenException,
-		);
-		await expect(guard.canActivate(mockContext)).rejects.toThrow(
+		await expect(guard.admit(feed, request)).rejects.toMatchObject({ status: 403 });
+		await expect(guard.admit(feed, request)).rejects.toThrow(
 			"This device can't view runs.",
 		);
 	});
 
-	it("resolver returns null -> throws UnauthorizedException", async () => {
-		mockReflector.getAllAndOverride.mockReturnValue(false);
+	it("resolver returns null -> throws 401", async () => {
 		mockOperator.resolveWithReason.mockResolvedValue({ operator: null });
 
-		await expect(guard.canActivate(mockContext)).rejects.toThrow(
-			UnauthorizedException,
-		);
-		await expect(guard.canActivate(mockContext)).rejects.toThrow(
+		await expect(guard.admit(feed, request)).rejects.toMatchObject({ status: 401 });
+		await expect(guard.admit(feed, request)).rejects.toThrow(
 			"Authentication required",
 		);
 	});
 
-	it("resolver returns revoked reason -> throws UnauthorizedException with reason revoked", async () => {
-		mockReflector.getAllAndOverride.mockReturnValue(false);
+	it("resolver returns revoked reason -> throws 401 with reason revoked", async () => {
 		mockOperator.resolveWithReason.mockResolvedValue({
 			operator: null,
 			reason: "revoked",
 		});
 
 		try {
-			await guard.canActivate(mockContext);
-			expect.unreachable("Expected canActivate to throw");
+			await guard.admit(feed, request);
+			expect.unreachable("Expected admit to throw");
 		} catch (error) {
-			expect(error).toBeInstanceOf(UnauthorizedException);
-			expect((error as UnauthorizedException).getResponse()).toEqual({
+			expect(error).toBeInstanceOf(HttpError);
+			expect((error as HttpError).status).toBe(401);
+			expect((error as HttpError).body).toEqual({
 				message: "Authentication required",
 				reason: "revoked",
 			});
 		}
 	});
 
-	it("resolver throws a plain Error -> throws ServiceUnavailableException (503)", async () => {
-		mockReflector.getAllAndOverride.mockReturnValue(false);
+	it("resolver throws a plain Error -> throws 503", async () => {
 		const plainError = new Error("Database outage");
 		mockOperator.resolveWithReason.mockRejectedValue(plainError);
 
-		await expect(guard.canActivate(mockContext)).rejects.toThrow(
-			ServiceUnavailableException,
-		);
+		await expect(guard.admit(feed, request)).rejects.toMatchObject({ status: 503 });
 
 		try {
-			await guard.canActivate(mockContext);
-			expect.unreachable("Expected canActivate to throw");
+			await guard.admit(feed, request);
+			expect.unreachable("Expected admit to throw");
 		} catch (error) {
-			expect(error).toBeInstanceOf(ServiceUnavailableException);
-			expect((error as ServiceUnavailableException).getStatus()).toBe(503);
-			expect((error as ServiceUnavailableException).message).toBe(
+			expect(error).toBeInstanceOf(HttpError);
+			expect((error as HttpError).status).toBe(503);
+			expect((error as HttpError).message).toBe(
 				"PrismaLens could not check this device just now. Try again in a moment.",
 			);
 		}

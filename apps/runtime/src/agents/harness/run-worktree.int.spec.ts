@@ -635,6 +635,18 @@ describe("Codex pass (#925)", () => {
 		await releaseWorktreesIn(clone);
 		expect(existsSync(clone)).toBe(false);
 	});
+
+	it.each([
+		["in use again since the sweep reached it stays", 1, true],
+		["not in use goes", Number.POSITIVE_INFINITY, false],
+	])("an earlier version's clean clone whose run is %s", async (_, asksBefore, kept) => {
+		const repo = initRepo();
+		const clone = join(tmp, "app", "worktrees", "pl-r5", "repo");
+		git(["clone", "-q", repo.dir, clone], tmp);
+		let asked = 0;
+		await sweepRunWorktrees({ isLive: () => asked++ >= asksBefore });
+		expect(existsSync(clone)).toBe(kept);
+	});
 });
 
 describe("review round 3 (#925)", () => {

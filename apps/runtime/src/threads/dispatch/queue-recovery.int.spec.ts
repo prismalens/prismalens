@@ -8,6 +8,7 @@ import { join } from "node:path";
 import type { ThreadJobData, MessageOrigin } from "@prismalens/wire";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fromPerson } from "./message-origin.js";
+import { startService, stopService } from "../../../test/support/running.js";
 
 vi.setConfig({ testTimeout: 10_000 });
 
@@ -98,8 +99,8 @@ function dispatch(enabled = true) {
 
 async function boot(enabled = true) {
 	const service = dispatch(enabled);
-	await service.onModuleInit();
-	await service.beforeApplicationShutdown();
+	await startService(service);
+	await stopService(service);
 	return service;
 }
 

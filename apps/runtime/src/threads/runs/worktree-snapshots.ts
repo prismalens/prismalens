@@ -30,6 +30,7 @@ import { spawnGit } from "../../agents/harness/git-spawn.js";
 import * as clock from "../../host/clock.js";
 import { rename, rm } from "../../host/config/held-files.js";
 import { homeTree } from "../../host/config/index.js";
+import { oneAtATimePerKey } from "../../host/turns.js";
 import {
 	baseEnv,
 	gitPaths,
@@ -100,19 +101,8 @@ export interface SnapshotStore {
 	git: (args: string[], o?: GitOpts) => Promise<string>;
 }
 
-const locks = new Map<string, Promise<unknown>>();
-
 /** One snapshot or mutation at a time per store: they share its index and its refs. */
-export function withStoreLock<T>(gitDir: string, work: () => Promise<T>) {
-	const next = (locks.get(gitDir) ?? Promise.resolve())
-		.catch(() => {})
-		.then(work);
-	locks.set(
-		gitDir,
-		next.catch(() => {}),
-	);
-	return next;
-}
+export const withStoreLock = oneAtATimePerKey();
 
 const exists = async (p: string) => !!(await lstat(p).catch(() => null));
 

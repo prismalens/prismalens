@@ -2,7 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
+import { isWorkflowLive } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
+import type { Prisma } from "../../store/index.js";
 
 /**
  * JobStore — the durable claim record behind the in-process dispatch loop
@@ -11,7 +13,7 @@ import * as clock from "../../host/clock.js";
  * one caller ever writes it, since dispatch runs inside this one process.
  *
  * An API restart abandons any `running` row — nothing reclaims or reruns it.
- * `DispatchService.onModuleInit` calls {@link JobStore.failRunning} before the
+ * `DispatchService` calls {@link JobStore.failRunning} before the
  * loop starts, so an interrupted run is marked failed, never silently retried.
  */
 
@@ -51,6 +53,8 @@ export interface EnqueueJobInput {
 	startBy?: Date | null;
 	/** Not claimed before this. */
 	runAt?: Date;
+	/** It takes up the message the last run was cut off at, so a Stop shown for that still means it. */
+	continues?: boolean;
 }
 
 /** A schedule's job: it alone may expire unclaimed, at its `startBy` (#979). */
@@ -190,6 +194,7 @@ export class PrismaJobStore implements JobStore {
 
 	async enqueue(input: EnqueueJobInput): Promise<string> {
 		const payload = withTurn(input.payload);
+		const root = input.continues ? await this.rootOf(input.threadId) : null;
 		const { count } = await this.jobs.updateMany({
 			where: {
 				threadId: input.threadId,
@@ -198,6 +203,7 @@ export class PrismaJobStore implements JobStore {
 			data: {
 				kind: input.kind ?? "thread-run",
 				payload,
+				root,
 				priority: input.priority,
 				startBy: input.startBy ?? null,
 				status: "pending",
@@ -231,6 +237,24 @@ export class PrismaJobStore implements JobStore {
 			select: { id: true },
 		});
 		return created.id;
+	}
+
+	/** {@link rootOf} the thread's job as stored; null before its first. */
+	async rootOf(threadId: string): Promise<string | null> {
+		const job = await this.jobs.findUnique({
+			where: { threadId },
+			select: { payload: true, root: true },
+		});
+		return (
+			job &&
+			rootOf(
+				{
+					payload: String(job.payload),
+					root: (job.root as string | null) ?? null,
+				},
+				threadId,
+			)
+		);
 	}
 
 	async claim(
@@ -400,6 +424,47 @@ export class PrismaJobStore implements JobStore {
 				expired.push(row.threadId);
 		return expired;
 	}
+}
+
+/** The turn a job's payload runs; a payload from before turn ids gets one fixed per run (#1334 L3). */
+export function turnIdOf(payload: string, id: string): string {
+	try {
+		const turn = (JSON.parse(payload) as { turn?: { id?: unknown } }).turn;
+		if (typeof turn?.id === "string") return turn.id;
+	} catch {
+		// An unreadable payload is a legacy one.
+	}
+	return `legacy-${id}`;
+}
+
+/** What a Stop of the thread means now: the message its run is at, else the one its job starts with. */
+export function rootOf(
+	job: { payload: string; root: string | null },
+	id: string,
+): string {
+	if (job.root) return job.root;
+	try {
+		const { opensWith } = JSON.parse(job.payload) as { opensWith?: unknown };
+		if (typeof opensWith === "string") return opensWith;
+	} catch {
+		// An unreadable payload is a legacy one.
+	}
+	return turnIdOf(job.payload, id);
+}
+
+/** Whether the thread is live and at the message `root`. */
+export async function runsNow(
+	tx: Pick<Prisma.TransactionClient, "job" | "thread">,
+	id: string,
+	root: string,
+): Promise<boolean> {
+	const thread = await tx.thread.findUnique({
+		where: { id },
+		select: { status: true },
+	});
+	if (!thread || !isWorkflowLive(thread.status)) return false;
+	const jobs = new PrismaJobStore(tx.job as unknown as JobDelegate);
+	return (await jobs.rootOf(id)) === root;
 }
 
 /** A new turn gets its id here; a continuation's payload already carries its turn's (#1334 L3). */

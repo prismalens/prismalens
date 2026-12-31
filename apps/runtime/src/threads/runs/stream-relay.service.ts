@@ -2,11 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import { EventEmitter } from "node:events";
-import { Inject, Injectable, Logger, OnModuleDestroy } from "@nestjs/common";
 import type { CanonicalEvent } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
+import { atStop, every, inOrder } from "../../host/lifetime.js";
+import { Logger } from "../../host/logger/index.js";
 import {
-	EVENT_BUS,
 	type EventBus,
 	type RelayMessage,
 	runEventsTopic,
@@ -117,31 +117,33 @@ interface StreamBuffer {
  * FINISHED is entered by the run's own `done` sentinel or by the idle sweep. The TTL
  * timer armed at that point takes the topic back to UNKNOWN.
  */
-@Injectable()
-export class StreamRelayService implements OnModuleDestroy {
+export class StreamRelayService {
 	private readonly logger = new Logger(StreamRelayService.name);
 	private readonly emitter = new EventEmitter();
 	private readonly buffers = new Map<string, StreamBuffer>();
 	private readonly cleanupTimers = new Map<string, NodeJS.Timeout>();
 	/** Deferred terminal-outcome timers for subscribers with nothing live to attach to. */
 	private readonly terminalTimers = new Set<NodeJS.Timeout>();
-	private readonly sweepInterval: NodeJS.Timeout;
+	private stopped = false;
 	/** Live EventBus subscriptions, one per attached run. */
 	private readonly attached = new Map<string, () => void>();
 
-	constructor(@Inject(EVENT_BUS) private readonly bus: EventBus) {
+	constructor(private readonly bus: EventBus) {
 		// Intentionally unlimited — each SSE client adds 2 listeners
 		this.emitter.setMaxListeners(0);
-
-		// Periodic sweep for stale active buffers
-		this.sweepInterval = clock.setInterval(
-			() => this.sweepStaleBuffers(),
-			SWEEP_INTERVAL_MS,
-		);
 	}
 
-	onModuleDestroy() {
-		clock.clearInterval(this.sweepInterval);
+	readonly lifetime = inOrder(
+		atStop(() => this.release()),
+		every(
+			SWEEP_INTERVAL_MS,
+			() => this.sweepStaleBuffers(),
+			(e) => this.logger.warn(`A stale stream sweep failed: ${String(e)}`),
+		),
+	);
+
+	private release(): void {
+		this.stopped = true;
 		for (const detach of this.attached.values()) detach();
 		this.attached.clear();
 		this.emitter.removeAllListeners();
@@ -166,7 +168,8 @@ export class StreamRelayService implements OnModuleDestroy {
 	 * thread id (a retry), and it must start from a clean buffer: see below.
 	 */
 	attach(threadId: string): void {
-		if (this.attached.has(threadId)) return;
+		// Nothing would clear what an attach after the stop opens.
+		if (this.stopped || this.attached.has(threadId)) return;
 
 		// A previous attempt's buffer must NOT be carried into this one. It is `done`,
 		// its events belong to the old attempt, and its TTL cleanup is already ticking.

@@ -73,7 +73,7 @@ SelectScrollDownButton.displayName =
 const SelectContent = React.forwardRef<
 	React.ElementRef<typeof SelectPrimitive.Content>,
 	React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content>
->(({ className, children, position = "popper", ...props }, ref) => (
+>(({ className, children, position = "popper", onKeyDown, ...props }, ref) => (
 	<SelectPrimitive.Portal>
 		<SelectPrimitive.Content
 			ref={ref}
@@ -85,6 +85,11 @@ const SelectContent = React.forwardRef<
 				className,
 			)}
 			collisionPadding={{ top: titleRowHeight() }}
+			onKeyDown={(e) => {
+				onKeyDown?.(e);
+				// An Enter that picked would go on to press whatever the pick opened and focused.
+				if (e.key === "Enter") e.preventDefault();
+			}}
 			position={position}
 			{...props}
 		>

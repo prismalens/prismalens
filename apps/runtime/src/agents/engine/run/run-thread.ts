@@ -9,6 +9,7 @@ import {
 	AGENT_REGISTRY,
 	AgentHostError,
 	authenticateMethod,
+	directToThisComputer,
 	type LaunchPlan,
 	type LaunchPolicy,
 	type PlanLaunchInput,
@@ -88,6 +89,7 @@ import {
 	ULTRA,
 } from "../runner/acp-client.js";
 import { OpenStopped, ReopenRefused } from "../runner/reopen-refusal.js";
+import { inTime } from "../wait.js";
 import type { ThreadFolder } from "./auto-review.js";
 import type { ElicitationAsk } from "./elicitation.js";
 import { ATTACHED_IMAGE_GUARD, renderAttachment } from "./fence.js";
@@ -963,7 +965,11 @@ export function prepareRunEnv(
 	});
 	writeLaunchFiles(plan);
 	return {
-		env: plan.env,
+		env: opts.gateway
+			? directToThisComputer(plan.env, [
+					new URL(opts.gateway.url).hostname.replace(/^\[|\]$/g, ""),
+				])
+			: plan.env,
 		args: plan.args,
 		runEnv: plan.runEnv,
 		launch,
@@ -2402,12 +2408,9 @@ async function* sessionRun(
 			const hook = opts.onTurn;
 			if (!hook) return;
 			const stop = new AbortController();
-			const timer = clock.setTimeout(
-				() => stop.abort(),
-				phase === "start" ? TURN_START_SNAPSHOT_MS : TURN_END_SNAPSHOT_MS,
-			);
 			try {
-				await Promise.race([
+				await inTime(
+					phase === "start" ? TURN_START_SNAPSHOT_MS : TURN_END_SNAPSHOT_MS,
 					Promise.resolve()
 						.then(() => hook(phase, turnId, stop.signal))
 						.catch((e: unknown) =>
@@ -2415,12 +2418,9 @@ async function* sessionRun(
 								`Turn ${phase} snapshot failed: ${String(e)}`,
 							),
 						),
-					new Promise<void>((r) =>
-						stop.signal.addEventListener("abort", () => r(), { once: true }),
-					),
-				]);
+					() => undefined,
+				);
 			} finally {
-				clock.clearTimeout(timer);
 				stop.abort();
 			}
 		};
@@ -2677,7 +2677,8 @@ async function* sessionRun(
 						return yield* ended({
 							error: "The agent stopped without an answer",
 						});
-					if (attempt > 1 && retried)
+					// A cancelled try says nothing about the provider: it is not recorded as gone through.
+					if (attempt > 1 && retried && end.stop !== "cancelled")
 						yield adapter.providerRetry(
 							retried,
 							attempt,

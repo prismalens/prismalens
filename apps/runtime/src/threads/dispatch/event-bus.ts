@@ -1,40 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	AskAnswer,
-	JobAttachment,
-	JobMessageContext,
-} from "@prismalens/wire";
-import type { AskResult, OutgoingMessage } from "../../agents/engine/index.js";
-
-/**
- * EventBus — the dispatch-layer fan-out seam that replaced Redis pub/sub.
- *
- * Like {@link ./job-store.js JobStore}, this sits OUTSIDE the engine and is not a port on
- * `conductRun`. It carries the two things Redis pub/sub used to carry besides the queue
- * itself:
- *
- *   1. the **run event relay** — canonical events on their way from a run to the SSE
- *      subscribers (`thread:events:{id}`), and
- *   2. **cancel** — an out-of-band request that a live run stop
- *      (`thread:cancel:{id}`).
- *
- * Both are delivered in-process by {@link InProcessEventBus}. A broker driver is an
- * optional cloud concern and is deliberately not built here.
- *
- * `subscriberCount` is load-bearing, not diagnostics: the cancel path needs to know
- * whether ANYONE received the request. Pub/sub has no retention, so zero receivers means
- * nobody will ever act on it and the caller must write the terminal state itself. The
- * in-process bus keeps that semantic identical to the Redis one it replaced.
- */
-
 import type { CanonicalEvent } from "@prismalens/wire";
 
-export type EventBusHandler<T> = (message: T) => void;
+/**
+ * Carries each run's canonical events to whoever follows the thread. A run is told or asked
+ * something directly, through {@link ./dispatcher.js Dispatcher.run}.
+ */
 
-/** Nest DI token for the process's EventBus. */
-export const EVENT_BUS = Symbol("PRISMALENS_EVENT_BUS");
+export type EventBusHandler<T> = (message: T) => void;
 
 /**
  * What travels on a run's relay topic. `done` is the terminal sentinel that closes the
@@ -60,82 +34,6 @@ export interface EventBus {
 /** The relay topic for one thread's canonical event stream. */
 export function runEventsTopic(threadId: string): string {
 	return `thread:events:${threadId}`;
-}
-
-/** The out-of-band cancel topic for one thread. */
-export function runCancelTopic(threadId: string): string {
-	return `thread:cancel:${threadId}`;
-}
-
-/** The agent a run resolved at start; the dispatcher counts the run against it (#1334 L10). */
-export function runAgentTopic(threadId: string): string {
-	return `thread:agent:${threadId}`;
-}
-
-export function runMessageTopic(threadId: string): string {
-	return `thread:message:${threadId}`;
-}
-
-/** An operator message for a live run; the holder answers through `reply`. */
-export interface RunMessageRequest {
-	said: OutgoingMessage;
-	mode: "queue" | "now";
-	/** Files that go with it, as the job reads them (R4.3). */
-	attachments?: JobAttachment[];
-	/** A queued message's id, which its events carry (#820). */
-	id?: string;
-	/** Its quotes and references, and the text they add for the agent (#1024). */
-	context?: JobMessageContext;
-	reply(state: MessageState): void;
-}
-
-export function runAskTopic(threadId: string): string {
-	return `thread:ask:${threadId}`;
-}
-
-/** The operator's answer to one of the run's asks (#673 w21, #1024). */
-export interface RunAskRequest {
-	askId: string;
-	answer: AskAnswer;
-	/** null: no ask by that id waits, or the answer does not fit it. */
-	reply(result: AskResult | "invalid" | null): void;
-}
-
-export function runSubagentTopic(threadId: string): string {
-	return `thread:subagent:${threadId}`;
-}
-
-/** Stop one sub-agent of the run (#1025): `false` when the agent did not grant its cancel. */
-export interface RunSubagentRequest {
-	sessionId: string;
-	reply(result: boolean | null): void;
-}
-
-export function runInterruptTopic(threadId: string): string {
-	return `thread:interrupt:${threadId}`;
-}
-
-/** A Send now ends the turn that runs (#1334). */
-export interface RunInterruptRequest {
-	/** The turn it was asked for; absent, it only asks which turn runs. */
-	turnId?: number;
-	reply(state: {
-		turnId: number | null;
-		stopped: boolean;
-		asking: boolean;
-	}): void;
-}
-
-export function runQueueTopic(threadId: string): string {
-	return `thread:queue:${threadId}`;
-}
-
-/** Edit (`text`) or withdraw (`null`) a queued message before the run claims it (#1024). */
-export interface RunQueueRequest {
-	messageId: string;
-	text: string | null;
-	/** null: it was claimed, or never queued on this run. */
-	reply(state: "edited" | "withdrawn" | null): void;
 }
 
 /** `conflict`: the receiving turn owes something else than the message asks for. */

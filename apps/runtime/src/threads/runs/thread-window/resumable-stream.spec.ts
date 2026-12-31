@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
 	CanonicalEvent,
 	CommitFrame,
@@ -9,6 +9,7 @@ import type {
 	LiveFrame,
 } from "@prismalens/wire";
 import {
+	REPLAY_BUFFER_EVENTS,
 	ResumableStream,
 	type StreamSink,
 	type StreamSource,
@@ -585,6 +586,48 @@ describe("ResumableStream", () => {
 		stream.stop();
 	});
 
+	it.each([
+		{
+			read: "committed rows",
+			end: "onDoneCallback" as const,
+			fail: (s: FakeStreamSource) => {
+				s.revision = 3;
+				s.rows = async function* () {
+					throw new Error("database is locked");
+				};
+			},
+		},
+		{
+			read: "acks of live events",
+			end: "onDoneCallback" as const,
+			fail: (s: FakeStreamSource) => {
+				s.committed = () => Promise.reject(new Error("database is locked"));
+			},
+		},
+		{
+			read: "head",
+			end: "onUnknownCallback" as const,
+			fail: (s: FakeStreamSource) => {
+				s.head = () => Promise.reject(new Error("database is locked"));
+			},
+		},
+	])("A final read of the $read that fails closes unclean and sends no done, so the reader comes back for the rest", async ({ end, fail }) => {
+		const source = new FakeStreamSource();
+		source.revision = 2;
+		source.status = "completed";
+		const sink = new RecordingStreamSink();
+		const stream = new ResumableStream(source, "thread-1", { gen: 0, ordinal: 2 }, sink);
+		await stream.start();
+		source.onLiveCallback?.(makeEvent(3));
+		await vi.advanceTimersByTimeAsync(0);
+
+		fail(source);
+		source[end]?.();
+		await vi.advanceTimersByTimeAsync(10);
+
+		expect([sink.frames.map((f) => f.name), sink.closed]).toEqual([["live"], false]);
+	});
+
 	it("Stopping the stream while finish is awaiting its final pull prevents sending done", async () => {
 		const source = new FakeStreamSource();
 		source.gen = 0;
@@ -675,5 +718,158 @@ describe("ResumableStream", () => {
 			data: { gen: 0, through: 3, lost: 0 },
 			id: undefined,
 		});
+	});
+});
+
+describe("A reader", () => {
+	/** An answer the test gives when it chooses. */
+	function held<T>() {
+		let give!: (value: T) => void;
+		const answer = new Promise<T>((resolve) => {
+			give = resolve;
+		});
+		return { answer, give };
+	}
+	const headAt = (revision: number, gen = 0) => ({
+		gen,
+		revision,
+		lost: 0,
+		status: "running",
+	});
+	const stored = (ordinal: number): StoredRow => ({
+		seq: ordinal,
+		branchId: "main",
+		ordinal,
+		event: JSON.stringify(makeEvent(ordinal)),
+	});
+	/** What the stream still holds of its source. */
+	const listening = (source: FakeStreamSource) =>
+		[source.onLiveCallback, source.onDoneCallback, source.onCommitCallback].filter(Boolean)
+			.length;
+
+	beforeEach(() => void vi.useFakeTimers());
+	afterEach(() => void vi.useRealTimers());
+
+	it("that leaves during the first read leaves no timer, no listener and no later read", async () => {
+		const source = new FakeStreamSource();
+		source.rowList = [stored(1)];
+		const first = held<ReturnType<typeof headAt>>();
+		const head = vi.spyOn(source, "head").mockReturnValue(first.answer);
+		const rows = vi.spyOn(source, "rows");
+		const sink = new RecordingStreamSink();
+		const stream = new ResumableStream(source, "thread-1", { gen: 0, ordinal: 0 }, sink);
+		const started = stream.start();
+		await vi.waitFor(() => expect(head).toHaveBeenCalledTimes(1));
+
+		stream.stop();
+		first.give(headAt(1));
+		await started;
+
+		expect(vi.getTimerCount()).toBe(0);
+		expect(listening(source)).toBe(0);
+		expect(head).toHaveBeenCalledTimes(1);
+		expect(rows).not.toHaveBeenCalled();
+		expect(sink.frames).toEqual([]);
+	});
+
+	it("that leaves at once has nothing read for it", async () => {
+		const source = new FakeStreamSource();
+		const head = vi.spyOn(source, "head");
+		const stream = new ResumableStream(source, "thread-1", null, new RecordingStreamSink());
+
+		const started = stream.start();
+		stream.stop();
+		await started;
+
+		expect(head).not.toHaveBeenCalled();
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it("dropped inside the subscribe call, by a replay too long to hold, keeps no listener", async () => {
+		const source = new FakeStreamSource();
+		const subscribe = source.subscribe.bind(source);
+		vi.spyOn(source, "subscribe").mockImplementation((id, onEvent, onDone, onUnknown) => {
+			const subscribed = subscribe(id, onEvent, onDone, onUnknown);
+			for (let seq = 0; seq <= REPLAY_BUFFER_EVENTS; seq++) onEvent(makeEvent(seq));
+			return subscribed;
+		});
+		const head = vi.spyOn(source, "head");
+		const sink = new RecordingStreamSink();
+
+		await new ResumableStream(source, "thread-1", null, sink).start();
+
+		expect(sink.frames).toEqual([{ name: "resync", data: { gen: 0 }, id: undefined }]);
+		expect(sink.closed).toBe(true);
+		expect(listening(source)).toBe(0);
+		expect(head).not.toHaveBeenCalled();
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it("that leaves during a read of rows is sent none of them, and no further read starts", async () => {
+		const source = new FakeStreamSource();
+		source.revision = 2;
+		const range = held<StoredRow[]>();
+		const furtherRange = vi.fn();
+		const rows = vi.spyOn(source, "rows").mockImplementation(async function* () {
+			yield await range.answer;
+			furtherRange();
+		});
+		const head = vi.spyOn(source, "head");
+		const sink = new RecordingStreamSink();
+		const stream = new ResumableStream(source, "thread-1", { gen: 0, ordinal: 0 }, sink);
+		const started = stream.start();
+		await vi.waitFor(() => expect(rows).toHaveBeenCalledTimes(1));
+		const queued = stream.pull();
+		const before = head.mock.calls.length;
+
+		stream.stop();
+		range.give([stored(1)]);
+		await started;
+		await queued;
+
+		expect(sink.frames).toEqual([]);
+		expect(head).toHaveBeenCalledTimes(before);
+		expect(rows).toHaveBeenCalledTimes(1);
+		expect(furtherRange).not.toHaveBeenCalled();
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it("is told to reconnect when the read a reset needs fails", async () => {
+		const source = new FakeStreamSource();
+		const sink = new RecordingStreamSink();
+		await new ResumableStream(source, "thread-1", null, sink).start();
+		vi.spyOn(source, "head").mockRejectedValue(new Error("database is locked"));
+
+		source.onCommitCallback?.("reset");
+		await vi.waitFor(() => expect(sink.closed).toBe(false));
+
+		expect(sink.frames).toEqual([]);
+		expect(listening(source)).toBe(0);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it("gets a commit that lands while the stream opens once, whichever read is answered first", async () => {
+		const source = new FakeStreamSource();
+		source.gen = 4;
+		source.revision = 3;
+		source.rowList = [stored(1), stored(2), stored(3)];
+		const first = held<ReturnType<typeof headAt>>();
+		vi.spyOn(source, "head").mockReturnValueOnce(first.answer);
+		const sink = new RecordingStreamSink();
+		const stream = new ResumableStream(source, "thread-1", { gen: 4, ordinal: 2 }, sink);
+		const started = stream.start();
+
+		source.onCommitCallback?.("commit");
+		await vi.advanceTimersByTimeAsync(0);
+		expect(sink.frames).toEqual([]);
+		first.give(headAt(3, 4));
+		await started;
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(sink.frames.map((f) => [f.name, f.id, (f.data as CommitFrame).acks])).toEqual([
+			["commit", "4.3", [["main:3", 3]]],
+		]);
+		expect(sink.closed).toBeNull();
+		stream.stop();
 	});
 });

@@ -2,14 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import {
-	Inject,
-	Injectable,
-	Logger,
-	type OnModuleInit,
-	Optional,
-} from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import type {
 	CanonicalEvent,
 	PrCheckFullLog,
@@ -50,31 +43,33 @@ import {
 } from "@prismalens/wire";
 import { GitFailure } from "../agents/harness/git-failure.js";
 import * as clock from "../host/clock.js";
+import { once } from "../host/lifetime.js";
+import { Logger } from "../host/logger/index.js";
+import { oneAtATimePerKey } from "../host/turns.js";
 import { originOf } from "../integrations/api/git-access.js";
-import {
+import type {
 	GitCredentialService,
-	type GitRepoRef,
+	GitRepoRef,
 } from "../integrations/api/git-credential.service.js";
 import { sourceRequestFn } from "../integrations/api/source-request.js";
 import type { AuthenticatedRequestFn } from "../integrations/index.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
 import type { PullRequest as PullRequestRow } from "../store/index.js";
-import { PrismaService } from "../store/prisma/prisma.service.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
 import { liveChanges } from "../transport/live/live-changes.js";
 import { twgReads } from "./code-hosts/bitbucket.js";
 import { hostPlain } from "./code-hosts/common.js";
 import { codeHost } from "./code-hosts/registry.js";
 import { sameCheckout } from "./dispatch/checkout-lease.js";
-import { DispatchService } from "./dispatch/dispatch.service.js";
+import type { DispatchService } from "./dispatch/dispatch.service.js";
 import {
-	EVENT_BUS,
 	type EventBus,
 	type RelayMessage,
 	runEventsTopic,
 } from "./dispatch/event-bus.js";
 import { liveBranch } from "./fix-git.js";
 import { checkIdent } from "./fix-seed.js";
-import { ImagesService } from "./images/images.service.js";
+import type { ImagesService } from "./images/images.service.js";
 /**
  * A thread's pull requests (#1024, surface D): found in the agent's text, on the
  * workspace branch, or pasted; stored once per thread, and read from the git host
@@ -110,16 +105,13 @@ import {
 	setRemoteHead,
 	workspaceBranches,
 } from "./runs/remote-heads.js";
-import { ThreadRunsService } from "./runs/thread-runs.service.js";
+import type { ThreadRunsService } from "./runs/thread-runs.service.js";
 import { isSettled } from "./settled.js";
 import {
 	effectivePrSettings,
 	readThreadContextSettings,
 } from "./thread-context-settings.js";
 import { byNumber, search, workApiBase, workHostOf } from "./work-items.js";
-
-/** The fetch PR reads use; tests hand in recorded host answers. */
-export const PR_FETCH = Symbol("PR_FETCH");
 
 export const PR_CACHE_MS = 60_000;
 export const PR_TIMEOUT_MS = 10_000;
@@ -138,26 +130,6 @@ const KEPT_REASONS: ReadonlySet<string> = new Set([
 const keepable = (log: { lines: string[]; unavailable: string | null }) =>
 	log.lines.length > 0 ||
 	(log.unavailable !== null && KEPT_REASONS.has(log.unavailable));
-
-/** Calls with one key run one after another, in arrival order; other keys don't wait. */
-export function keyedQueue(): <T>(
-	key: string,
-	run: () => Promise<T>,
-) => Promise<T> {
-	const tails = new Map<string, Promise<unknown>>();
-	return <T>(key: string, run: () => Promise<T>): Promise<T> => {
-		const result = (tails.get(key) ?? Promise.resolve()).then(run);
-		const tail = result.then(
-			() => undefined,
-			() => undefined,
-		);
-		tails.set(key, tail);
-		void tail.then(() => {
-			if (tails.get(key) === tail) tails.delete(key);
-		});
-		return result;
-	};
-}
 
 const parseDetail = (raw: string | null | undefined): PrDetail =>
 	PrDetailSchema.safeParse(safeParseJsonObject(raw ?? null)).data ?? {};
@@ -314,8 +286,7 @@ export interface SharedRead {
 	apiBase: string;
 }
 
-@Injectable()
-export class PullRequestsService implements OnModuleInit {
+export class PullRequestsService {
 	private readonly logger = new Logger(PullRequestsService.name);
 	private remotesCache: { at: number; value: Promise<Remote[]> } | null = null;
 	/** Replies by client key, while a retry could still arrive. */
@@ -326,7 +297,7 @@ export class PullRequestsService implements OnModuleInit {
 	/** When each thread's branch was last looked up on the host. */
 	private readonly branchLookedUp = new Map<string, number>();
 	/** Every write of a row's `detail` re-reads it inside this, so none drops another's field (#1176 D9). */
-	private readonly rowQueue = keyedQueue();
+	private readonly rowQueue = oneAtATimePerKey();
 	/**
 	 * When a row's host last failed. A failed read rests as long as a good one: open pages list
 	 * again on every row write, so asking and writing each time would loop.
@@ -342,10 +313,10 @@ export class PullRequestsService implements OnModuleInit {
 		private readonly prisma: PrismaService,
 		private readonly credentials: GitCredentialService,
 		private readonly threadRuns: ThreadRunsService,
-		@Optional() @Inject(PR_FETCH) private readonly fetchImpl?: typeof fetch,
-		@Optional() private readonly images?: ImagesService,
-		@Optional() @Inject(EVENT_BUS) private readonly bus?: EventBus,
-		@Optional() private readonly dispatch?: DispatchService,
+		private readonly fetchImpl?: typeof fetch,
+		private readonly images?: ImagesService,
+		private readonly bus?: EventBus,
+		private readonly dispatch?: DispatchService,
 	) {}
 
 	/** A row as a read shows it, its avatars through the image proxy (#1024). */
@@ -353,7 +324,9 @@ export class PullRequestsService implements OnModuleInit {
 		return pullRequestView(row, imageFor(this.images));
 	}
 
-	onModuleInit(): void {
+	readonly lifetime = once(() => this.listen());
+
+	private listen(): void {
 		this.dispatch?.onRunSettled(async (id) => {
 			await this.settleMerged(id);
 		});
@@ -1343,7 +1316,7 @@ export class PullRequestsService implements OnModuleInit {
 		};
 	}
 
-	private readonly finishQueue = keyedQueue();
+	private readonly finishQueue = oneAtATimePerKey();
 
 	async finish(
 		input: PrFinishInput,

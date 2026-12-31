@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, type OnModuleInit } from "@nestjs/common";
+import { once } from "../../host/lifetime.js";
 import { fail, isFailure } from "../../integrations/harness/index.js";
-import {
+import type {
 	GatewayService,
-	type LevelArgs,
+	LevelArgs,
 } from "../../transport/gateway/gateway.service.js";
 import { withDoing } from "../asks/ask-action.js";
-import { PendingActionsService } from "./pending-actions.service.js";
-import { ProposalsService } from "./proposals.service.js";
-import { ThreadTreeService } from "./thread-tree.service.js";
-import { TreeSettings } from "./tree-settings.service.js";
+import type { PendingActionsService } from "./pending-actions.service.js";
+import type { ProposalsService } from "./proposals.service.js";
+import type { ThreadTreeService } from "./thread-tree.service.js";
+import type { TreeSettings } from "./tree-settings.service.js";
 
 const GONE = () =>
 	fail(
@@ -21,8 +21,7 @@ const GONE = () =>
 	);
 
 /** Gives the gateway's thread tools their data: this module depends on the gateway, not back. */
-@Injectable()
-export class TreeGateway implements OnModuleInit {
+export class TreeGateway {
 	constructor(
 		private readonly gateway: GatewayService,
 		private readonly tree: ThreadTreeService,
@@ -37,7 +36,9 @@ export class TreeGateway implements OnModuleInit {
 		return links?.chainId ?? null;
 	}
 
-	onModuleInit(): void {
+	readonly lifetime = once(() => this.bind());
+
+	private bind(): void {
 		for (const tool of this.gateway.tools)
 			if (tool.rule === "level")
 				this.actions.register(tool.name, {

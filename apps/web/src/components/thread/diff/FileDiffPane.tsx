@@ -37,7 +37,6 @@ import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";
 import { diffHunkBlock } from "@/components/thread/diff/file.blocks";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { ToastAction } from "@/components/ui/toast";
 import { orpc } from "@/lib/api/orpc-client";
 import { copyPath, copyText } from "@/lib/clipboard";
 import { notice } from "@/lib/feedback";
@@ -85,9 +84,14 @@ export function FileDiffPane({
 	style,
 	wrap,
 	onViewFile,
+	focusView,
+	onViewFocused,
 }: {
 	/** Shows the whole file in the pane, at a line when one is named. */
 	onViewFile: (line?: number) => void;
+	/** Focus View file once, on the way back from the whole file. */
+	focusView?: boolean;
+	onViewFocused?: () => void;
 	runId: string;
 	threadId: string;
 	workspace: RunWorkspace;
@@ -108,6 +112,12 @@ export function FileDiffPane({
 	const { theme } = useTheme();
 	const client = useQueryClient();
 	const scoped = repo.scoped;
+	const viewButton = useRef<HTMLButtonElement>(null);
+	useEffect(() => {
+		if (!focusView) return;
+		viewButton.current?.focus();
+		onViewFocused?.();
+	}, [focusView, onViewFocused]);
 	const [loadAsked, setLoadAsked] = useState(false);
 	const readable = status !== "link" && status !== "submodule";
 	const remote = useFilePatch(
@@ -358,28 +368,24 @@ export function FileDiffPane({
 		};
 		notice({
 			...said,
-			action: (
-				<ToastAction
-					altText="Undo the revert"
-					onClick={() =>
-						void send(back, `Not undone: ${label}`).then(
-							(u) =>
-								u &&
-								notice(
-									revertToast(
-										u,
-										"Revert undone",
-										`Not undone: ${label}`,
-										revertKey(runId, back),
-									),
+			action: {
+				label: "Undo",
+				says: "Undo the revert",
+				onClick: () =>
+					void send(back, `Not undone: ${label}`).then(
+						(u) =>
+							u &&
+							notice(
+								revertToast(
+									u,
+									"Revert undone",
+									`Not undone: ${label}`,
+									revertKey(runId, back),
 								),
-						)
-					}
-					data-testid="diff-undo-revert"
-				>
-					Undo
-				</ToastAction>
-			),
+							),
+					),
+				testId: "diff-undo-revert",
+			},
 		});
 	};
 
@@ -435,6 +441,7 @@ export function FileDiffPane({
 					{status !== "deleted" && (
 						<Hint label="View file">
 							<button
+								ref={viewButton}
 								type="button"
 								aria-label="View file"
 								onClick={() => onViewFile(line ?? undefined)}

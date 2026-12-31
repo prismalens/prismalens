@@ -4,14 +4,6 @@
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import {
-	Inject,
-	Injectable,
-	Logger,
-	type OnApplicationBootstrap,
-	type OnModuleDestroy,
-	Optional,
-} from "@nestjs/common";
-import {
 	AccessLevelSchema,
 	type AllowedAsk,
 	type BuiltInJob,
@@ -29,16 +21,19 @@ import {
 } from "@prismalens/wire/config/harness";
 import { missingInstance } from "../../agents/harness/agent-instance.service.js";
 import {
-	HarnessService,
+	type HarnessService,
 	HarnessSettingsError,
 	type Readiness,
 } from "../../agents/harness/harness.service.js";
-import { RuntimeLifecycleService } from "../../bootstrap/lifecycle/runtime-lifecycle.service.js";
+import type { RuntimeLifecycleService } from "../../bootstrap/lifecycle/runtime-lifecycle.service.js";
 import * as clock from "../../host/clock.js";
+import { atStop, every, inOrder, once } from "../../host/lifetime.js";
+import { Logger } from "../../host/logger/index.js";
+import { oneAtATime } from "../../host/turns.js";
 import { shownFullName } from "../../projects/repositories/serialize-repository.js";
 import type { Prisma } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { DispatchService } from "../../threads/dispatch/dispatch.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { DispatchService } from "../../threads/dispatch/dispatch.service.js";
 import {
 	CanonicalBusy,
 	canonical,
@@ -49,7 +44,7 @@ import {
 	PrismaJobStore,
 	SCHEDULED_KIND,
 } from "../../threads/dispatch/job-store.js";
-import { type OpeningJob } from "../../threads/dispatch/message-origin.js";
+import type { OpeningJob } from "../../threads/dispatch/message-origin.js";
 import {
 	isGrouped,
 	jobRepos,
@@ -61,7 +56,8 @@ import {
 	saveThreadRoots,
 } from "../../threads/thread-roots.js";
 import { isUnseen } from "../../threads/thread-sections.js";
-import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
+import type { CronService } from "../cron/cron.service.js";
+import type { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { allowedAsks } from "./allowed-asks.js";
 import { type Decision, decide } from "./decide.js";
 import {
@@ -145,54 +141,42 @@ function toRecurrence(input: ScheduleInput["recurrence"]): Recurrence {
 /** Recent runs a schedule counts toward its unread mark. */
 const UNREAD_WINDOW = 30;
 
-@Injectable()
-export class SchedulesService
-	implements OnApplicationBootstrap, OnModuleDestroy
-{
+export class SchedulesService {
 	private readonly logger = new Logger(SchedulesService.name);
-	private timer: NodeJS.Timeout | null = null;
 	/** One evaluation at a time; the interval, writes and Run now all queue here (adversary OBJ-006). */
-	private chain: Promise<unknown> = Promise.resolve();
+	private readonly serial = oneAtATime();
 
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly dispatch: DispatchService,
 		private readonly harness: HarnessService,
-		@Optional()
-		@Inject(RuntimeLifecycleService)
-		private readonly gaps?: RuntimeGaps,
-		@Optional()
+		private readonly gaps: RuntimeGaps,
 		private readonly sessions?: SessionLifecycleService,
+		private readonly cron?: Pick<CronService, "idle">,
 	) {}
 
-	onApplicationBootstrap(): void {
-		this.timer = clock.setInterval(() => void this.kick(), LOOP_MS);
-		this.timer.unref();
-		void this.kick();
-	}
-
-	/** The database closes after this, so an evaluation in flight ends first. */
-	async onModuleDestroy(): Promise<void> {
-		if (this.timer) clock.clearInterval(this.timer);
-		await this.chain;
-	}
+	/** A stop also waits for what is queued: evaluations, writes, Run now. */
+	readonly lifetime = inOrder(
+		atStop(() => this.serial.idle()),
+		once(() => void this.kick()),
+		every(
+			LOOP_MS,
+			() => this.kick(),
+			(e) => this.logger.error("Schedule evaluation failed", e as Error),
+		),
+	);
 
 	/** Queue one evaluation; resolves when it ran. */
 	kick(now?: Date): Promise<void> {
-		const run = this.chain.then(() => this.evaluate(now ?? clock.date()));
-		this.chain = run.catch((error) =>
-			this.logger.error("Schedule evaluation failed", error as Error),
+		return this.serial(() => this.evaluate(now ?? clock.date())).catch(
+			(error) =>
+				this.logger.error("Schedule evaluation failed", error as Error),
 		);
-		return this.chain.then(() => undefined);
-	}
-
-	private serial<T>(work: () => Promise<T>): Promise<T> {
-		const run = this.chain.then(work);
-		this.chain = run.catch(() => undefined);
-		return run;
 	}
 
 	async evaluate(now: Date): Promise<void> {
+		// Both loops share a beat: a cron pass writes its wake first, or its message waits for the next one.
+		await this.cron?.idle();
 		// Wakes share the pass: a wake missed while PrismaLens was off fires on the boot pass (#1024).
 		await this.sessions
 			?.process(now)
@@ -226,9 +210,9 @@ export class SchedulesService
 			},
 			now,
 			(at) => {
-				if (!observed) this.gaps?.observe(now);
+				if (!observed) this.gaps.observe(now);
 				observed = true;
-				return this.gaps?.gapCovering(at) ?? null;
+				return this.gaps.gapCovering(at);
 			},
 		);
 		if (!decision) return;

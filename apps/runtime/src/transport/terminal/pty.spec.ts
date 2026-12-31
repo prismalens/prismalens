@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { setOwnEnv } from "@prismalens/agent-host";
 import { describe, expect, it } from "vitest";
 import { shellEnv, unpackedPath } from "./pty.js";
 
@@ -27,11 +28,22 @@ describe("shellEnv", () => {
 			PRISMALENS_AUTH_SECRET: "s",
 			PRISMALENS_ENCRYPTION_KEY: "k",
 			PROMETHEUS_TOKEN: "p",
-			ELECTRON_RUN_AS_NODE: "1",
 		});
 		expect(env).toMatchObject({ PATH: "/bin", HOME: "/home/u", GITHUB_TOKEN: "gh", TERM: "xterm-256color" });
-		for (const key of ["PRISMALENS_AUTH_SECRET", "PRISMALENS_ENCRYPTION_KEY", "PROMETHEUS_TOKEN", "ELECTRON_RUN_AS_NODE"])
+		for (const key of ["PRISMALENS_AUTH_SECRET", "PRISMALENS_ENCRYPTION_KEY", "PROMETHEUS_TOKEN"])
 			expect(env).not.toHaveProperty(key);
+	});
+
+	it("gives back what the person had before PrismaLens set its own", () => {
+		const own = { NODE_ENV: "test", npm_config_x: "y" };
+		setOwnEnv("NODE_ENV", "production", own);
+		setOwnEnv("ELECTRON_RUN_AS_NODE", "1", own);
+		expect(shellEnv(own)).toEqual({
+			NODE_ENV: "test",
+			npm_config_x: "y",
+			TERM: "xterm-256color",
+			COLORTERM: "truecolor",
+		});
 	});
 
 	it("leaves out the agent mark in any letter case", () => {

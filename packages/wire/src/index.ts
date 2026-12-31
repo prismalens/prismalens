@@ -5,7 +5,7 @@
  * @prismalens/wire
  *
  * Shared API contracts and Zod schemas for PrismaLens.
- * Used by both the NestJS API and the Next.js frontend for end-to-end type safety.
+ * Used by both the API and the frontend for end-to-end type safety.
  *
  * @example
  * ```typescript

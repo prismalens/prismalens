@@ -6,6 +6,7 @@ import {
 	runningLine,
 	serviceFailed,
 	unitInTransition,
+	upgradeLine,
 	userManagerMissing,
 	windowsStatus,
 } from "./service.js";
@@ -35,6 +36,34 @@ describe("serviceFailed (#776 review)", () => {
 	it("reads a job the manager no longer knows as down", async () => {
 		expect(await serviceFailed("launchd", 501, reply("", false))).toBe(true);
 		expect(await serviceFailed("systemd", 1000, reply("", false))).toBe(true);
+	});
+});
+
+describe("upgradeLine", () => {
+	const update = { from: "0.6.0", to: "0.6.1", at: "2026-12-28T10:20:30.000Z" };
+	const kept = { ...update, result: "committed" as const, reason: "Port 6473 is in use" };
+
+	it("says a kept version that isn't running is installed, why it stopped and what to do", () => {
+		expect(upgradeLine(kept, false)).toBe(
+			"0.6.0 → 0.6.1 on 2026-12-28 10:20. 0.6.1 is installed and your data is kept, but it isn't answering: Port 6473 is in use. Once that is fixed, run: pl service restart",
+		);
+	});
+
+	it("is only the versions and the time once it runs, or when nothing went wrong", () => {
+		expect(upgradeLine(kept, true)).toBe("0.6.0 → 0.6.1 on 2026-12-28 10:20");
+		expect(upgradeLine({ ...update, result: "committed" }, false)).toBe("0.6.0 → 0.6.1 on 2026-12-28 10:20");
+	});
+
+	it("claims no restore when none was made", () => {
+		const stopped = { ...update, result: "restored-only" as const, reason: "crashed" };
+		expect(upgradeLine({ ...stopped, restored: false }, false)).toBe("0.6.0 → 0.6.1 failed on 2026-12-28 10:20: crashed");
+		expect(upgradeLine({ ...stopped, restored: true }, false)).toBe("0.6.0 → 0.6.1 database restored on 2026-12-28 10:20: crashed");
+	});
+
+	it("still names a rollback and its reason", () => {
+		expect(upgradeLine({ ...update, result: "rolled-back", reason: "crashed" }, true)).toBe(
+			"0.6.0 → 0.6.1 rolled back to 0.6.0 on 2026-12-28 10:20: crashed",
+		);
 	});
 });
 

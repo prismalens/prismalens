@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { imeKey } from "@/lib/takes-keys";
+
 export { GO_SHORTCUTS } from "@/lib/places";
 
 type KeyHandler = (e: KeyboardEvent) => void;
@@ -29,6 +31,7 @@ export function listenKeys(
 	if (!set) {
 		const handlers = new Set<KeyHandler>();
 		const fire = (e: Event) => {
+			if (type === "keydown" && imeKey(e as KeyboardEvent)) return;
 			for (const h of Array.from(handlers)) h(e as KeyboardEvent);
 		};
 		(handlers as Set<KeyHandler> & { fire?: (e: Event) => void }).fire = fire;

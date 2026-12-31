@@ -10,7 +10,8 @@ import {
 	parseTokenExpiration,
 } from "./integrations.service.js";
 import { repoPath } from "../../agents/harness/git-credential.js";
-import { TokenRefreshProcessor } from "./token-refresh.processor.js";
+import { REFRESH_INTERVAL_MS, TokenRefreshProcessor } from "./token-refresh.processor.js";
+import { startService, stopService } from "../../../test/support/running.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 1212 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -49,10 +50,7 @@ describe("IntegrationsService git credentials and legacy rows (#810)", () => {
 			},
 		};
 
-		const mockConfigService = {
-			get: vi.fn().mockReturnValue("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
-		};
-		credentialsService = new CredentialsService(mockConfigService as any);
+		credentialsService = new CredentialsService("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
 
 		mockTelemetry = {
 			capture: vi.fn(),
@@ -314,6 +312,35 @@ describe("IntegrationsService git credentials and legacy rows (#810)", () => {
 			await processor.process();
 
 			expect(resolveSpy).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("a stop during a token refresh sweep", () => {
+		it("waits for the connection being refreshed and leaves the next one", async () => {
+			vi.useFakeTimers();
+			using _ = { [Symbol.dispose]: () => void vi.useRealTimers() };
+			const processor = new TokenRefreshProcessor(
+				mockPrisma as unknown as PrismaService,
+				service,
+			);
+			mockPrisma.connection.findMany.mockResolvedValue([{ id: "first" }, { id: "second" }]);
+			let stored!: () => void;
+			const held = new Promise<never>((r) => {
+				stored = r as () => void;
+			});
+			const refresh = vi.spyOn(service, "resolveAccessToken").mockReturnValue(held);
+			await startService(processor);
+			await vi.advanceTimersByTimeAsync(REFRESH_INTERVAL_MS);
+
+			let ended = false;
+			const stopped = stopService(processor).then(() => {
+				ended = true;
+			});
+			await vi.advanceTimersByTimeAsync(1_000);
+			expect(ended).toBe(false);
+			stored();
+			await stopped;
+			expect(refresh.mock.calls).toEqual([["first"]]);
 		});
 	});
 

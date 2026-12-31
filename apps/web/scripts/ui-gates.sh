@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copy gates on the lines a change adds under src (vs a base, default origin/main): no em
-# dashes, sparkles or arrows, uppercase mini-headings, or empty-state copy over five words.
+# dashes, sparkles or arrows, or uppercase mini-headings.
 # Whole-file look rules are Biome plugins (biome-plugins/). Usage: scripts/ui-gates.sh [base].
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
@@ -24,8 +24,5 @@ gate "icon button filled at rest" 'size-[678] [^"]*justify-center rounded-contro
 # A letter inside a 16 or 20 px mark is part of the mark, so a mark's own class list is dropped first,
 # and so is mark-size.ts, which holds the letter sizes of the shared marks.
 gate "text under 12 px" 'text-\[([0-9]|1[01])px\]' '' "$(lines ':!src/components/shared/mark-size.ts' | sed -E 's/"[^"]*\bsize-[45]\b[^"]*"//g')"
-long=$(echo "$added" | grep -oE '<(Empty|Blank)[^>]*(text|title|description)="[^"]+"' | grep -oE '(text|title|description)="[^"]+"' \
-	| sed -E 's/^[a-z]+="//; s/"$//' | awk 'NF>5')
-[ -n "$long" ] && { printf 'empty-state copy over 5 words:\n%s\n\n' "$long"; fail=1; }
 [ $fail -eq 0 ] && echo "ui gates: pass"
 exit $fail

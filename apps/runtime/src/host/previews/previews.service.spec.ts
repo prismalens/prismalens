@@ -6,6 +6,7 @@ import { Logger } from "../logger/index.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { previewLines, readPreview } from "./preview-state.js";
 import { PreviewError, PreviewsService } from "./previews.service.js";
+import { startService } from "../../../test/support/running.js";
 
 const entry = (id: string, label: string) => ({
 	kind: "preview" as const,
@@ -157,14 +158,14 @@ describe("what a preview keeps running", () => {
 	])("at start-up runs what one %s needs", async (_, value, ran) => {
 		fresh({ "preview.alpha": value });
 		service.follow(ALPHA, follower("door"));
-		await service.onApplicationBootstrap();
+		await startService(service);
 		expect(log).toEqual(ran);
 	});
 
 	it("lets PrismaLens start when one can't, still on, and says it didn't start", async () => {
 		fresh({ "preview.alpha": "true" });
 		service.follow(ALPHA, follower("door", { start: true }));
-		await service.onApplicationBootstrap();
+		await startService(service);
 		expect(said()).toEqual(["Preview alpha did not start or stop cleanly"]);
 		expect(await alpha()).toMatchObject({ on: true, problem: "not_started" });
 	});

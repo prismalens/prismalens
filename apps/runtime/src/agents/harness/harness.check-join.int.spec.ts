@@ -16,9 +16,7 @@ import { HarnessService } from "./harness.service.js";
 vi.setConfig({ testTimeout: 60_000 });
 
 const prisma = new PrismaService();
-const credentials = new CredentialsService({
-	get: (key: string) => (key === "PRISMALENS_ENCRYPTION_KEY" ? "ab".repeat(32) : undefined),
-} as ConstructorParameters<typeof CredentialsService>[0]);
+const credentials = new CredentialsService("ab".repeat(32));
 const service = new HarnessService(prisma, undefined, undefined, credentials);
 
 beforeAll(async () => {
@@ -76,6 +74,20 @@ it("joins the startup sweep's in-flight probe: one process, and Check returns th
 		expect(agent.spawns()).toBe(2);
 	} finally {
 		agent.release();
+		rmSync(agent.bin, { recursive: true, force: true });
+	}
+});
+
+it("a stop that comes before the startup sweep reaches an agent starts no check", async () => {
+	const agent = countingAgent("1.19.6");
+	try {
+		await onlyOpenCode(agent.binaryPath);
+		await settled(agent);
+		await service.sweep(AbortSignal.abort());
+		expect(agent.spawns()).toBe(1);
+		await service.sweep();
+		expect(agent.spawns()).toBe(2);
+	} finally {
 		rmSync(agent.bin, { recursive: true, force: true });
 	}
 });

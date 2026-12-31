@@ -36,6 +36,29 @@ test.describe("Hint: the only tooltip", () => {
 		}).toPass({ timeout: 15_000 });
 	});
 
+	test("stays open each time the keyboard comes back to its button", async ({
+		page,
+	}) => {
+		await page.goto("/new");
+		await expect(page.getByTestId("thread-list")).toBeVisible();
+		const hide = page.getByTestId("sidebar").getByTestId("sidebar-hide");
+		const hint = page.getByTestId("hint");
+		// The first showing loads the tip's code; the next one opens inside the focus event itself.
+		await expect(async () => {
+			await hide.blur();
+			await hide.focus();
+			await expect(hint).toBeVisible({ timeout: 1_000 });
+		}).toPass({ timeout: 10_000 });
+		await page.keyboard.press("Tab");
+		await expect(hint).toHaveCount(0);
+		await page.keyboard.press("Shift+Tab");
+		await expect(hide).toBeFocused();
+		// A tip that shuts itself does so within a few frames of opening.
+		await page.waitForTimeout(500);
+		expect(await hint.count()).toBe(1);
+		await expect(hint).toBeVisible();
+	});
+
 	test("the shell carries no DOM title attribute anywhere", async ({
 		page,
 	}) => {
@@ -100,7 +123,9 @@ for (const [name, viewport] of [
 			});
 			await page.goto("/settings?tab=about");
 			const save = page.getByTestId("copy-save-file");
-			const close = page.locator('[data-float="toast"] [toast-close]');
+			const close = page.locator(
+				'[data-float="toast"] [data-slot="toast-close"]',
+			);
 			const fail = async () => {
 				await page.getByTestId("about-copy-diagnostics").tap();
 				await expect(save).toBeVisible();

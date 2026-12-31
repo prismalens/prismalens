@@ -349,7 +349,22 @@ describe("a thread's stored level", () => {
 });
 
 describe("finished requests past their age", () => {
-	it("keeps the newest of an app and a thread that is still there, which is what its limit reaches by", async () => {
+	it.each([
+		{ about: "that is still there", put: async (_id: string) => {} },
+		{
+			about: "deleted since, whose own threads may still send",
+			put: async (id: string) => void (await prisma.thread.delete({ where: { id } })),
+		},
+		{
+			about: "whose project was removed and can be added back",
+			put: async (id: string) => {
+				const project = await prisma.repository.create({
+					data: { fullName: "acme/gone", url: "https://example.com/acme/gone", removedAt: new Date() },
+				});
+				await prisma.thread.update({ where: { id }, data: { repositoryId: project.id } });
+			},
+		},
+	])("keeps the newest of an app and a thread $about, which is what its limit reaches by", async ({ put }) => {
 		const threadId = await restingThread();
 		await sendAs(app, threadId, {}, randomUUID());
 		const request = await prisma.toolClientRequest.findFirstOrThrow({ where: { targetId: threadId } });
@@ -359,6 +374,7 @@ describe("finished requests past their age", () => {
 			data: { ...request, id: randomUUID(), key: randomUUID(), createdAt: new Date(1), finishedAt: long },
 		});
 		await prisma.thread.update({ where: { id: threadId }, data: { status: "completed" } });
+		await put(threadId);
 		await resolved<OutsideAdmission>(OutsideAdmission).prune();
 		const left = await prisma.toolClientRequest.findMany({ where: { targetId: threadId }, select: { createdAt: true } });
 		expect(left).toEqual([{ createdAt: new Date(1) }]);

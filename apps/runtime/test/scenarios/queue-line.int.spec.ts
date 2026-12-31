@@ -498,6 +498,35 @@ describe("what a sending agent is told when its Send now stops nothing", () => {
 		await eventually(said, (text) => text.includes("→ Roll back"), "the agent to hear the answer", 20_000);
 	});
 
+	it("says nothing when the message starts its own turn while the note is worked out", async () => {
+		const t = await held();
+		const b = word();
+		const send = await agent(t.id);
+		const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
+		const dispatch = pl.resolve<InstanceType<typeof DispatchService>>(DispatchService) as InstanceType<typeof DispatchService>;
+		const queue = dispatch["queue"];
+		if (!queue) throw new Error("no thread queue");
+		const waitsFor = dispatch.waitsFor.bind(dispatch);
+		const staleReads: string[] = [];
+		const note = vi.spyOn(dispatch, "waitsFor").mockImplementation(async (id) => {
+			await eventually(async () => sent(b), (s) => s.length > 0, "the agent to get the message", 20_000);
+			// The first read came just before the agent took the message.
+			const row = await queue.item(id);
+			staleReads.push(id);
+			vi.spyOn(queue, "item").mockResolvedValueOnce(row && { ...row, state: "waiting" });
+			return waitsFor(id);
+		});
+		onTestFinished(() => note.mockRestore());
+
+		const answer = await send(`now ${b}`, "steer");
+
+		expect(staleReads).toContain(answer.messageId);
+		expect(answer.note).toBeUndefined();
+		release(b);
+		await completes(t.id);
+		expect(sent(b)).toEqual([[b]]);
+	});
+
 	it("says the thread isn't its to stop, and leaves the turn running", async () => {
 		const t = await held();
 		const b = word();

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-PrismaLens is a local app for talking to the coding agents a person already uses, in threads; a thread can also work in a project's git worktree or checkout. It is a pnpm + Turborepo monorepo: NestJS API, TanStack Start UI, Prisma on SQLite, and the `prismalens` CLI that bundles them. Read [docs/README.md](docs/README.md) first: what PrismaLens is and how it is built. [CONTRIBUTING.md](CONTRIBUTING.md) is the process, [docs/scale.md](docs/scale.md) the scale every choice is judged against.
+PrismaLens is a local app for talking to the coding agents a person already uses, in threads; a thread can also work in a project's git worktree or checkout. It is a pnpm + Turborepo monorepo: Express API, React UI on Vite, Prisma on SQLite, and the `prismalens` CLI that bundles them. Read [docs/README.md](docs/README.md) first: what PrismaLens is and how it is built. [CONTRIBUTING.md](CONTRIBUTING.md) is the process, [docs/scale.md](docs/scale.md) the scale every choice is judged against.
 
 ## Commands
 
@@ -29,12 +29,12 @@ Easy to break and expensive to undo.
 - Comments, test names, commits and PR text explain current behaviour to a reader who was not in the conversation. Cite a public issue when the story is long; never a review round, a chat or a board card.
 - A comment carries one non-obvious constraint in three lines or fewer.
 - Name other products only where a doc identifies an integration, such as the supported agents.
-- Docs say each rule once. `node scripts/docs-check.mjs` holds every Markdown file to paths and scripts that exist, and all but `docs/internals/` to a word budget.
+- Docs say each rule once. `node scripts/docs-check.mjs` holds every Markdown file to paths and scripts that exist, and keeps the required docs present.
 
 ## UI changes
 A change under `apps/web` follows [GUIDELINES.md](apps/web/design/GUIDELINES.md) and [CONTRIBUTING.md → UI changes](CONTRIBUTING.md#ui-changes).
 
 ## Docs
-docs.prismalens.io holds the user docs; they live outside this repo. A PR that changes what a user does links the website PR or a docs issue. `README.md` is the front page, `apps/runtime/README.md` the npm page with one line per command, and other package READMEs hold one line and the website link.
+docs.prismalens.io holds the user docs; they live outside this repo. A PR that changes what a user does links the website PR or a docs issue. `README.md` is the front page, `apps/runtime/README.md` the npm page with one line per command, and other package READMEs link the website.
 
 `docs/internals/` explains how PrismaLens is built: the decisions and their reasons, constraints that span packages, and what the code alone doesn't show. It never lists fields or files, narrates control flow or summarises PRs. When a decision changes, rewrite or delete its text; never append a second account. A rule a check can hold becomes the check. Read an area's page before changing it: agents 02, threads 03, projects 04, git 05, agent tools 06, CLI and desktop 07, trust 08, browser 09.

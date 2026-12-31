@@ -4,7 +4,6 @@
 		"ignoreUnknown": true,
 		"includes": ["**/*.ts", "**/*.tsx", "!**/*.d.ts", "!**/*.gen.ts"]
 	},
-	"javascript": { "parser": { "unsafeParameterDecoratorsEnabled": true } },
 	"linter": { "enabled": true, "rules": { "preset": "none" } },
 	"plugins": [
 		{

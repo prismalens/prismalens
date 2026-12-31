@@ -7,7 +7,7 @@ import {
 	redirect,
 	useLocation,
 } from "@tanstack/react-router";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { BrowserGuestLayer } from "@/components/run/BrowserGuestLayer";
 import { Loading, Problem } from "@/components/shared/State";
 import { PanelShell } from "@/components/shell/PanelShell";
@@ -57,7 +57,6 @@ const ShortcutSheet = lazyPart(() =>
 );
 
 export const Route = createFileRoute("/_authenticated")({
-	ssr: false,
 	beforeLoad: async ({ context, location }) => {
 		const whoami = await readOperator(context.queryClient);
 		if (!whoami.via) {
@@ -85,13 +84,22 @@ export const Route = createFileRoute("/_authenticated")({
 			});
 	},
 	component: AuthenticatedLayout,
-	// A slow link shows that the page is coming, never a blank one.
+	// At once, so the app's frame stands while the device check runs; the page's own rows wait.
 	pendingComponent: PagePending,
-	pendingMs: 400,
+	pendingMs: 0,
 	pendingMinMs: 0,
 });
 
+/** How long a page may take before it shows that it is coming. */
+const PENDING_ROWS_MS = 400;
+
 function PagePending() {
+	const [slow, setSlow] = useState(false);
+	useEffect(() => {
+		const timer = setTimeout(() => setSlow(true), PENDING_ROWS_MS);
+		return () => clearTimeout(timer);
+	}, []);
+	if (!slow) return null;
 	return (
 		<div className="mx-auto w-full max-w-(--lane-w) px-4 pt-16">
 			<Loading rows={5} />

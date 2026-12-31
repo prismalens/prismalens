@@ -131,6 +131,28 @@ describe("chunkLoader (#1334 L3)", () => {
 		expect(isChunkUnavailable(err)).toBe(true);
 	});
 
+	it("offers Reload within 20 s when PrismaLens answers but the file keeps failing", async () => {
+		const e = env(["same"]);
+		const err = await chunkLoader(e)(() => Promise.reject(FETCH_FAILED())).catch(
+			(x: unknown) => x,
+		);
+
+		expect((err as Error).message).toBe(
+			"PrismaLens answers, but this part of the page could not load.",
+		);
+		expect(e.slept).toEqual([500, 1_000, 2_000, 4_000, 5_000, 5_000]);
+		expect(e.reloads).toBe(0);
+	});
+
+	it("counts a file's failures again after a restart: time spent unreachable is not held against it", async () => {
+		const e = env(["same", ...Array(6).fill("unreachable"), "same"]);
+		const attempt = vi.fn<() => Promise<string>>();
+		for (let i = 0; i < 9; i++) attempt.mockRejectedValueOnce(FETCH_FAILED());
+		attempt.mockResolvedValueOnce("PopoverImpl");
+
+		await expect(chunkLoader(e)(attempt)).resolves.toBe("PopoverImpl");
+	});
+
 	it("never reloads without somewhere to record it, so a reload cannot loop", async () => {
 		const e = env(["new"]);
 		// The copy shares e's reload, which counts on e.

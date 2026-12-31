@@ -62,6 +62,7 @@ import {
 	conductRun,
 	HANDOFF_TRANSCRIPT_PATH,
 	type HandoffInput,
+	inTime,
 	newGatewayServerName,
 	type PermissionPolicy,
 	prismalensLaunchPolicy,
@@ -118,6 +119,7 @@ import {
 	CheckoutUnreadable,
 	checkoutRoot,
 	checkoutState,
+	isCheckoutOf,
 	NO_FSMONITOR,
 	sameCheckout,
 } from "./checkout-lease.js";
@@ -168,22 +170,6 @@ const CHECKOUT_CONCURRENCY = 3;
 export const WORKSPACE_REPOS_GUARD = 32;
 const LATE = Symbol("late");
 
-/** `work`, or `LATE` once `ms` pass first. */
-async function within<T>(
-	ms: number,
-	work: Promise<T>,
-): Promise<T | typeof LATE> {
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	const late = new Promise<typeof LATE>((r) => {
-		timer = clock.setTimeout(() => r(LATE), ms);
-	});
-	try {
-		return await Promise.race([work, late]);
-	} finally {
-		clock.clearTimeout(timer);
-	}
-}
-
 /** What a run is about, for its gateway tools (#1020). */
 function toolScope(data: ThreadJobData, agent?: string): HarnessScope {
 	// A schedule with no code gets what a no-subject thread gets (#1020).
@@ -209,6 +195,8 @@ export interface ThreadResult {
 export interface JobIo {
 	emit(event: CanonicalEvent): void | Promise<void>;
 	streamDone(): void | Promise<void>;
+	/** Told the agent the run resolved. */
+	startedOn?(agent: string): void;
 	signal: AbortSignal;
 	steer?: SteerPort;
 	/** The thread's stored queue; this run takes its next messages from it. */
@@ -222,6 +210,9 @@ export interface JobIo {
 }
 
 /** Where the agent's advertised commands are kept (#1024). */
+const notCancelled = (e: unknown) =>
+	`Failed to persist cancelled status: ${e instanceof Error ? e.message : String(e)}`;
+
 function commandOptions(
 	ports: RunPorts,
 	runId: string,
@@ -317,9 +308,10 @@ async function runJobInternal(
 		// The level the thread already runs at; undefined when its record could not be read.
 		let held: AccessLevel | null | undefined;
 		try {
-			const current = await within(
+			const current = await inTime(
 				ASSEMBLY_MS,
 				ports.findThread(data.threadId),
+				(): typeof LATE => LATE,
 			);
 			if (current === LATE)
 				logger.warn(
@@ -362,7 +354,7 @@ async function runJobInternal(
 		});
 		const { selection, model, modelSource, effort, customModel } = resolved;
 		if (!selection.runnable) throw new Error(selection.reason);
-		ports.startedOn?.(data.threadId, selection.harness);
+		io.startedOn?.(selection.harness);
 		const instance = data.agentInstance ?? null;
 		releaseProgram = useAgentProgram(selection.harness);
 		const runtime = await ports.agentRuntime(
@@ -546,7 +538,7 @@ async function runJobInternal(
 			try {
 				await persistCancelled(data, ports);
 			} catch (e) {
-				logger.error("Failed to persist cancelled status", e);
+				logger.error(notCancelled(e), e);
 			}
 			return cancelledResult(data);
 		}
@@ -571,7 +563,7 @@ async function runJobInternal(
 			try {
 				await persistCancelled(parsed.data, ports);
 			} catch (e) {
-				logger.error("Failed to persist cancelled status", e);
+				logger.error(notCancelled(e), e);
 			}
 			return cancelledResult(parsed.data);
 		}
@@ -2766,8 +2758,7 @@ async function reopenCheckout(
 		};
 	}
 	const root = ws.borrowed?.path;
-	const now = folder ? await checkoutRoot(folder) : null;
-	if (!root || !now || !sameCheckout(now, root))
+	if (!root || !folder || !(await isCheckoutOf(folder, root)))
 		throw new Error(checkoutGoneReason(root ?? ws.cwd));
 	onDisk(root, ws.cwd, relative(root, ws.cwd));
 	return {
@@ -2810,9 +2801,9 @@ async function borrowedWorkspace(
 	root: string,
 	repo: RunRepo,
 ): Promise<Workspace> {
-	let now: string | null;
+	let held: boolean;
 	try {
-		now = await checkoutRoot(repo.url);
+		held = await isCheckoutOf(repo.url, root);
 	} catch (e) {
 		if (!(e instanceof CheckoutUnreadable)) throw e;
 		return unmappedWorkspace(
@@ -2820,7 +2811,7 @@ async function borrowedWorkspace(
 			`Ran without code: your checkout ${root} could not be read (${e.message}).`,
 		);
 	}
-	if (!now || !sameCheckout(now, root))
+	if (!held)
 		return unmappedWorkspace(
 			runDir,
 			`Ran without code: your checkout ${root} is gone or is now somewhere else.`,

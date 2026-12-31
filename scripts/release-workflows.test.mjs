@@ -233,7 +233,7 @@ test("nightly runs the macOS basic journeys that left the push to main at its re
 	assert.deepEqual(workflow("ci.yml").jobs.e2e.with, {
 		linux: "${{ needs.changes.outputs.e2e_linux }}",
 		area_bins: "${{ needs.changes.outputs.e2e_bins }}",
-		shadow: "${{ needs.changes.outputs.e2e_shadow }}",
+		selection: "${{ needs.changes.outputs.e2e_selection }}",
 	});
 	const checkout = workflow("e2e-browser.yml").jobs["e2e-macos"].steps.find(
 		(s) => String(s.uses).startsWith("actions/checkout@"),
@@ -835,10 +835,7 @@ test("the packages' unit tests are skipped only when the plan's `packages` is fa
 	assert.equal(step.env.PACKAGES, "${{ needs.changes.outputs.packages }}");
 	const off = runWithPnpm(step, { PACKAGES: "false", AFFECTED: "--affected" });
 	assert.deepEqual(off.calls, [""]);
-	assert.equal(
-		off.stdout,
-		"the plan's units are the affected packages, and none but the api is one\n",
-	);
+	assert.equal(off.stdout, "no package is affected\n");
 	// Any other value reaches the gated turbo run, its last line.
 	assert.equal(
 		step.run.trim().split("\n").at(-1),
@@ -847,43 +844,67 @@ test("the packages' unit tests are skipped only when the plan's `packages` is fa
 	assert.match(step.run, /^if \[ "\$PACKAGES" = "false" \]; then/);
 });
 
-test("the api's shard is skipped only when the plan's `api` is false; any other value runs its selection into its own blob", () => {
+test("affected API runs include web tests once and leave full runs unfiltered by change", () => {
+	const step = ciStep("test", "Test with coverage thresholds");
+	assert.equal(step.env.API, "${{ needs.changes.outputs.api }}");
+	const args = (API, AFFECTED) =>
+		runStep(
+			step,
+			{ API, AFFECTED, PACKAGES: "true", TURBO_SCM_BASE: "HEAD^1" },
+			{ node: 'echo "$*"' },
+		).stdout.trim();
+	const base =
+		"scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter=!prismalens";
+	assert.equal(
+		args("true", "--affected"),
+		`${base} --filter=...[HEAD^1] --filter=@prismalens/frontend`,
+	);
+	assert.equal(args("false", "--affected"), `${base} --affected`);
+	assert.equal(args("true", ""), base);
+});
+
+/** A job's matrix for a plan output's value: `include` picks one of two JSON literals. */
+function legsOf(job, output, value) {
+	const { include } = workflow("ci.yml").jobs[job].strategy.matrix;
+	const [, name, off, on] = include.match(
+		/^\$\{\{ fromJSON\(needs\.changes\.outputs\.(\w+) == 'false' &&\s+'([^']+)' \|\|\s+'([^']+)'\) \}\}$/,
+	);
+	assert.equal(name, output);
+	return JSON.parse(value === "false" ? off : on);
+}
+const testLegs = (api) => legsOf("test", "api", api);
+
+test("the unit matrix drops the api's legs only when the plan's `api` is false", () => {
+	assert.deepEqual(testLegs("false"), [{ part: "packages" }]);
+	for (const api of ["true", "", undefined])
+		assert.deepEqual(
+			testLegs(api).map((m) => m.part),
+			["packages", "api-1", "api-2", "api-replay"],
+			String(api),
+		);
+});
+
+test("an api leg runs its selection into its own blob", () => {
 	const dir = mkdtempSync(join(tmpdir(), "pl-shard-"));
 	mkdirSync(join(dir, "apps", "runtime"), { recursive: true });
 	const step = ciStep("test", "Test the api's shard");
 	const replay = "test/scenarios/limits-replay.int.spec.ts";
-	const off = runWithPnpm(
+	const { calls, stdout } = runWithPnpm(
 		step,
-		{ API: "false", PART: "api-1", SELECT: "" },
+		{ PART: "api-replay", SELECT: replay },
 		dir,
 	);
-	assert.deepEqual(off.calls, [""]);
-	assert.equal(
-		off.stdout,
-		"the plan's units are the affected packages, and the api is not one\n",
-	);
-	for (const api of ["true", ""]) {
-		const { calls, stdout } = runWithPnpm(
-			step,
-			{ API: api, PART: "api-replay", SELECT: replay },
-			dir,
-		);
-		assert.deepEqual(
-			calls,
-			[
-				"turbo run build --filter=prismalens...",
-				`exec vitest run --coverage ${replay} --outputFile.blob=.vitest/blob/api-replay.json --reporter=default --reporter=blob --reporter=../../scripts/lib/timeout-budget-reporter.mjs`,
-			],
-			api,
-		);
-		assert.equal(stdout, "", api);
-	}
+	assert.deepEqual(calls, [
+		"turbo run build --filter=prismalens...",
+		`exec vitest run --coverage ${replay} --outputFile.blob=.vitest/blob/api-replay.json --reporter=default --reporter=blob --reporter=../../scripts/lib/timeout-budget-reporter.mjs`,
+	]);
+	assert.equal(stdout, "");
 });
 
 test("the api's floors are checked only once every api part's report is there", () => {
 	const step = ciStep("test-coverage", "Merge the shards and check the floors");
-	const parts = workflow("ci.yml")
-		.jobs.test.strategy.matrix.include.map((m) => m.part)
+	const parts = testLegs("true")
+		.map((m) => m.part)
 		.filter((p) => p !== "packages");
 	const merge = (present) => {
 		const dir = mkdtempSync(join(tmpdir(), "pl-floors-"));
@@ -904,7 +925,7 @@ test("the api's floors are checked only once every api part's report is there", 
 		);
 });
 
-test("the limits replay runs in its own leg in both clock modes, and the api's other legs exclude it", () => {
+test("the limits replay runs in its own leg, ahead of the clock too unless the plan's `later_replay` is false, and the api's other legs exclude it", () => {
 	const { jobs } = workflow("ci.yml");
 	const replay = "test/scenarios/limits-replay.int.spec.ts";
 	const legs = {
@@ -912,130 +933,83 @@ test("the limits replay runs in its own leg in both clock modes, and the api's o
 		"api-2": `--exclude ${replay} --shard=2/2`,
 		"api-replay": replay,
 	};
-	assert.deepEqual(jobs.test.strategy.matrix.include, [
+	assert.deepEqual(testLegs("true"), [
 		{ part: "packages" },
 		...Object.entries(legs).map(([part, vitest]) => ({ part, vitest })),
 	]);
+	const all = Object.entries(legs).map(([part, vitest]) => ({ part, vitest }));
+	for (const value of ["true", "", undefined])
+		assert.deepEqual(
+			legsOf("test-later", "later_replay", value),
+			all,
+			String(value),
+		);
 	assert.deepEqual(
-		jobs["test-later"].strategy.matrix.include,
-		Object.entries(legs).map(([part, vitest]) => ({ part, vitest })),
+		legsOf("test-later", "later_replay", "false"),
+		all.filter((l) => l.part !== "api-replay"),
+	);
+	assert.equal(
+		jobs.changes.outputs.later_replay,
+		"${{ steps.plan.outputs.later_replay }}",
 	);
 	const later = jobs["test-later"].steps.find((s) => s.name === "Test");
 	assert.equal(later.env.SELECT, "${{ matrix.vitest }}");
 	assert.match(later.run, /vitest run \$SELECT --exclude /);
 });
 
-/** A git repo with a frontend e2e tree, committed as `base`, and a helper to commit a change on top. */
-function draftRepo() {
-	const repo = mkdtempSync(join(tmpdir(), "pl-draft-e2e-"));
-	const git = (...args) => {
-		const r = spawnSync(
-			"git",
-			["-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
-			{ cwd: repo, encoding: "utf8" },
-		);
-		assert.equal(r.status, 0, r.stderr);
-	};
-	const e2e = join(repo, "apps", "web", "e2e");
-	mkdirSync(join(e2e, "journeys"), { recursive: true });
-	git("init", "-q");
-	for (const f of [
-		"journeys/wipe.spec.ts",
-		"journeys/other.spec.ts",
-		"steps.ts",
-	])
-		writeFileSync(join(e2e, f), "// base\n");
-	git("add", ".");
-	git("commit", "-qm", "base");
-	const change = (
-		/** @type {Record<string, string | null>} */ files,
-		shards = [1],
-	) => {
-		for (const [f, text] of Object.entries(files))
-			if (text === null) git("rm", "-q", join(e2e, f));
-			else writeFileSync(join(e2e, f), text);
-		git("add", "-A");
-		git("commit", "-qm", "change");
-		const step = ciStep("e2e-changed", "Specs this PR changes");
-		return shards
-			.map((n) => runStep(step, { SHARD: String(n) }, {}, repo).out)
-			.join("");
-	};
-	return { repo, change };
-}
-
-test("a draft runs the spec files it changes by name, not every spec that imports a changed module", () => {
-	const { repo, change } = draftRepo();
-	assert.equal(
-		change({
-			"journeys/wipe.spec.ts": 'test("wipes @reset-data", () => {});\n',
-		}),
-		"count=1\nselect=e2e/journeys/wipe.spec.ts\n",
-	);
-	const run = ciStep("e2e-changed", "Run the changed specs");
-	assert.equal(run.if, "steps.specs.outputs.count != '0'");
-	assert.equal(run.env.SELECT, "${{ steps.specs.outputs.select }}");
-	assert.deepEqual(
-		runWithPnpm(run, { SELECT: "e2e/journeys/wipe.spec.ts" }, repo).calls,
-		[
-			"build",
-			"--filter @prismalens/frontend exec playwright install chromium",
-			"--filter @prismalens/frontend test:e2e --project=chromium --project=journeys e2e/journeys/wipe.spec.ts --pass-with-no-tests",
-			"--filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 e2e/journeys/wipe.spec.ts --pass-with-no-tests",
-		],
-	);
-	const basic = ciStep("e2e-changed", "Run the changed basic journeys");
-	assert.equal(basic.env.SELECT, "${{ steps.specs.outputs.select }}");
-	assert.deepEqual(
-		runWithPnpm(basic, { ...basic.env, SELECT: "e2e/a.spec.ts" }).calls,
-		[
-			"--filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 e2e/a.spec.ts --pass-with-no-tests",
-		],
-	);
-});
-
-test("a draft that changes an e2e helper or fixture runs the specs that import it; one that only deletes a spec runs none", () => {
-	const { change } = draftRepo();
-	assert.equal(
-		change({ "steps.ts": "// helper\n", "journeys/wipe.spec.ts": "// b\n" }),
-		"count=2\nselect=--only-changed=HEAD^1 --shard=1/4\n",
-	);
-	assert.equal(
-		change({ "journeys/other.spec.ts": null }),
-		"count=0\nselect=\n",
-	);
-});
-
-test("a draft's four browser shards split a helper's specs; specs by name all run on the first", () => {
+test("a draft takes the browser runners the plan names, and four when it names none", () => {
 	const job = workflow("ci.yml").jobs["e2e-changed"];
-	const { shard } = job.strategy.matrix;
-	assert.deepEqual(shard, [1, 2, 3, 4]);
 	assert.equal(
-		ciStep("e2e-changed", "Specs this PR changes").env.SHARD,
-		"${{ matrix.shard }}",
+		job.if,
+		"needs.changes.outputs.draft == 'true' && needs.changes.outputs.code == 'true' && needs.changes.outputs.draft_shards != '[]'",
 	);
 	assert.equal(
-		draftRepo().change({ "steps.ts": "// helper\n" }, shard),
-		shard
-			.map((n) => `count=1\nselect=--only-changed=HEAD^1 --shard=${n}/4\n`)
-			.join(""),
+		job.strategy.matrix.shard,
+		"${{ fromJSON(needs.changes.outputs.draft_shards || '[1,2,3,4]') }}",
 	);
 	assert.equal(
-		draftRepo().change({ "journeys/wipe.spec.ts": "// b\n" }, shard),
-		`count=1\nselect=e2e/journeys/wipe.spec.ts\n${"count=0\nselect=\n".repeat(3)}`,
+		job.env.SELECT,
+		"${{ needs.changes.outputs.draft_specs || format('--only-changed=HEAD^1 --shard={0}/{1}', matrix.shard, strategy.job-total) }}",
 	);
+	for (const out of ["draft_shards", "draft_specs"])
+		assert.equal(
+			workflow("ci.yml").jobs.changes.outputs[out],
+			`\${{ steps.plan.outputs.${out} }}`,
+		);
 });
 
-test("draft E2E runs changed basic journeys separately in built mode", () => {
-	const step = ciStep("e2e-changed", "Run the changed basic journeys");
-	assert.ok(step, "e2e-changed has no basic journeys step");
-	assert.equal(step.if, "steps.specs.outputs.count != '0'");
-	assert.deepEqual(step.env, {
+test("the gate lets a draft skip its browser check only when the plan names no runner", () => {
+	const results = { ...DRAFT_RESULTS, "e2e-changed": "skipped" };
+	assert.equal(
+		runGate(results, { ...DRAFT_PLAN, draft_shards: "[]" }).status,
+		0,
+	);
+	for (const draft_shards of ["[1]", "[1,2,3,4]", "", undefined]) {
+		const r = runGate(results, { ...DRAFT_PLAN, draft_shards });
+		assert.equal(r.status, 1, String(draft_shards));
+		assert.match(r.out, /e2e-changed=skipped/);
+	}
+});
+
+test("draft E2E runs the plan's selection, its basic journeys separately in built mode", () => {
+	const run = ciStep("e2e-changed", "Run the changed specs");
+	const basic = ciStep("e2e-changed", "Run the changed basic journeys");
+	assert.deepEqual(basic.env, {
 		PRISMALENS_E2E_BUILT: "1",
 		PRISMALENS_SIM_PREBUILT: "1",
 		PRISMALENS_E2E_BASIC_ONLY: "1",
-		SELECT: "${{ steps.specs.outputs.select }}",
 	});
+	const repo = mkdtempSync(join(tmpdir(), "pl-draft-e2e-"));
+	const SELECT = "e2e/journeys/wipe.spec.ts";
+	assert.deepEqual(runWithPnpm(run, { SELECT }, repo).calls, [
+		"build",
+		"--filter @prismalens/frontend exec playwright install chromium",
+		"--filter @prismalens/frontend test:e2e --project=chromium --project=journeys e2e/journeys/wipe.spec.ts --pass-with-no-tests",
+		"--filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 e2e/journeys/wipe.spec.ts --pass-with-no-tests",
+	]);
+	assert.deepEqual(runWithPnpm(basic, { ...basic.env, SELECT }, repo).calls, [
+		"--filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 e2e/journeys/wipe.spec.ts --pass-with-no-tests",
+	]);
 });
 
 test("the registry guard skips its steps only on a release PR of release metadata", () => {
@@ -3381,7 +3355,7 @@ test("release.yml's inventory passes on a draft holding exactly the tagged revis
 
 // A tag's budgets can't be changed after it is cut, so a build from one is judged by the
 // dispatching commit's (run 47560230288, v0.5.10).
-const TOOLS_BUDGETS = ".release-tools/scripts/artifact-budgets.json";
+const TOOLS_BUDGETS = ".release-tools/scripts/artifact-sizes.json";
 const BUDGET_GATES = {
 	"build-standalone-cli.yml": "Gate the archive",
 	"build-desktop-app.yml": "Check the app's size, file count and path lengths",
@@ -3422,7 +3396,7 @@ const TAG_THEN_TOOLS_CHECKOUT = [
 		with: {
 			ref: "${{ github.sha }}",
 			path: ".release-tools",
-			"sparse-checkout": ["scripts/artifact-budgets.json"],
+			"sparse-checkout": ["scripts/artifact-sizes.json"],
 			"sparse-checkout-cone-mode": false,
 			"persist-credentials": false,
 		},
@@ -3479,7 +3453,7 @@ test("the desktop build checks out the dispatching commit's budgets and stock-Li
 			with: {
 				...tools.with,
 				"sparse-checkout": [
-					"scripts/artifact-budgets.json",
+					"scripts/artifact-sizes.json",
 					"apps/desktop/scripts/smoke-stock-linux.sh",
 				],
 			},
@@ -3522,28 +3496,22 @@ test("the standalone gate hands check-artifact.mjs the archive and the .release-
 	assert.deepEqual(out.trim().split("\n"), [
 		"scripts/check-artifact.mjs",
 		archive,
-		"--budgets",
+		"--sizes",
 		TOOLS_BUDGETS,
 	]);
 });
 
-test("the desktop gate takes its four numbers from the .release-tools budgets, not the tag's", () => {
+test("the desktop gate takes its two reference numbers from the .release-tools file, not the tag's", () => {
 	const box = mkdtempSync(join(tmpdir(), "pl-budgets-"));
-	const budgets = (path, mb, files, baseMb, baseFiles) => {
+	const budgets = (path, mb, files) => {
 		mkdirSync(dirname(join(box, path)), { recursive: true });
 		writeFileSync(
 			join(box, path),
-			JSON.stringify({
-				"desktop-Linux": {
-					mb,
-					files,
-					baseline: { mb: baseMb, files: baseFiles },
-				},
-			}),
+			JSON.stringify({ "desktop-Linux": { mb, files } }),
 		);
 	};
-	budgets("scripts/artifact-budgets.json", 1, 2, 3, 4);
-	budgets(TOOLS_BUDGETS, 11, 22, 33, 44);
+	budgets("scripts/artifact-sizes.json", 1, 2);
+	budgets(TOOLS_BUDGETS, 11, 22);
 	const gate = "apps/desktop/scripts/check-release-paths.mjs";
 	mkdirSync(dirname(join(box, gate)), { recursive: true });
 	writeFileSync(
@@ -3560,16 +3528,7 @@ test("the desktop gate takes its four numbers from the .release-tools budgets, n
 		RUNNER_OS: "Linux",
 		DESKTOP_DIR: "apps/desktop",
 	});
-	assert.deepEqual(JSON.parse(out), [
-		"--max-mb",
-		"11",
-		"--max-files",
-		"22",
-		"--base-mb",
-		"33",
-		"--base-files",
-		"44",
-	]);
+	assert.deepEqual(JSON.parse(out), ["--base-mb", "11", "--base-files", "22"]);
 });
 
 const FIND_APPS = "Find the apps in the checked-out tree";
@@ -3785,16 +3744,16 @@ test("a PR builds the desktop app when any workspace's dependencies change", () 
 	);
 });
 
-test("no step in either build workflow reads the tag checkout's artifact-budgets.json, by path or by check-artifact.mjs's default", () => {
+test("no step in either build workflow reads the tag checkout's artifact-sizes.json, by path or by check-artifact.mjs's default", () => {
 	const readers = Object.keys(BUDGET_GATES).flatMap((file) =>
 		Object.entries(workflow(file).jobs).flatMap(([job, { steps = [] }]) =>
 			steps
 				.filter(({ run = "" }) => {
 					const byPath =
-						/(?<!\.release-tools\/)scripts\/artifact-budgets\.json/.test(run);
+						/(?<!\.release-tools\/)scripts\/artifact-sizes\.json/.test(run);
 					const byDefault =
 						run.includes("check-artifact.mjs") &&
-						!run.includes(`--budgets ${TOOLS_BUDGETS}`);
+						!run.includes(`--sizes ${TOOLS_BUDGETS}`);
 					return byPath || byDefault;
 				})
 				.map((s) => `${file} ${job}: ${s.name}`),

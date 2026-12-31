@@ -2,10 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { act, createElement } from "react";
-import { createRoot } from "react-dom/client";
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useToast } from "@/hooks/use-toast";
+import { toaster } from "@/lib/toast";
 import { copyPending, copyText } from "./clipboard";
 
 (
@@ -20,7 +19,6 @@ vi.mock("./clipboard-toast", () => {
 let saved: string[];
 let blobs: Blob[];
 let shown: () => string[];
-let unmount: () => Promise<void>;
 
 beforeEach(async () => {
 	Object.defineProperty(navigator, "clipboard", {
@@ -45,21 +43,12 @@ beforeEach(async () => {
 			saved.push(`${this.download} ${this.href}`);
 		},
 	);
-	// What the toast store holds, read the way the toast layer reads it.
-	let toasts: string[] = [];
-	function Reader() {
-		toasts = useToast().toasts.map((t) => `${t.title}: ${t.description}`);
-		return null;
-	}
-	const el = document.createElement("div");
-	const root = createRoot(el);
-	await act(async () => root.render(createElement(Reader)));
-	shown = () => toasts;
-	unmount = () => act(async () => root.unmount());
+	// What the toast layer would draw.
+	shown = () => toaster.toasts().map((t) => `${t.title}: ${t.description}`);
 });
 
 afterEach(async () => {
-	await unmount();
+	toaster.dismiss();
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 });

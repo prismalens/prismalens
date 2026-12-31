@@ -20,6 +20,7 @@ import { test } from "node:test";
 import {
 	missingExports,
 	nativeCopyOffenders,
+	PINNED,
 	resolveBuildSha,
 	resolvePublishTag,
 	stagedManifest,
@@ -272,4 +273,31 @@ test("a packed package names its optional peers with a real range, and no other 
 	assert.deepEqual(staged.peerDependencies, { vitest: "vitest from catalog:" });
 	assert.deepEqual(staged.peerDependenciesMeta, { vitest: { optional: true } });
 	assert.equal("peerDependencies" in stagedManifest({ name: "x" }), false);
+});
+
+test("the runtime, the root override, the pack and the app lock pin one better-sqlite3", () => {
+	const read = (path) =>
+		JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+	const version = read("../apps/runtime/package.json").dependencies[
+		"better-sqlite3"
+	];
+	const lock = read("../apps/runtime/npm-shrinkwrap.json").packages;
+	assert.match(version, /^\d+\.\d+\.\d+$/);
+	assert.deepEqual(
+		{
+			override:
+				read("../package.json").pnpm.overrides[
+					"@prisma/adapter-better-sqlite3>better-sqlite3"
+				],
+			pack: PINNED["better-sqlite3"],
+			lockRoot: lock[""].dependencies["better-sqlite3"],
+			lockInstalled: lock["node_modules/better-sqlite3"].version,
+		},
+		{
+			override: version,
+			pack: version,
+			lockRoot: version,
+			lockInstalled: version,
+		},
+	);
 });

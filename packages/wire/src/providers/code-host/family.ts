@@ -27,7 +27,7 @@ export interface CodeHostFacts {
 	readonly tokenPage: string;
 	/**
 	 * The form fields, the token marked secret. Plain data, not zod: the UI's first paint loads
-	 * this barrel and must stay zod-free (entry-budget homeZod, #1130).
+	 * this barrel and must stay zod-free (#1130; `entry:budget` reports it).
 	 */
 	readonly fields: readonly CodeHostField[];
 }

@@ -2,12 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	Injectable,
-	type OnApplicationBootstrap,
-	type OnModuleDestroy,
-	Optional,
-} from "@nestjs/common";
-import {
 	type CanonicalEvent,
 	isWorkflowTerminal,
 	LIVE_WORKFLOW_STATUSES,
@@ -36,9 +30,11 @@ import {
 	type AccessLevel,
 } from "@prismalens/wire/config/harness";
 import { storedUseDefault } from "../../agents/harness/harness.service.js";
-import { InboxService } from "../../automation/wakes/inbox.service.js";
+import type { InboxService } from "../../automation/wakes/inbox.service.js";
 import * as clock from "../../host/clock.js";
+import { atStop, every, inOrder, once } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
+import { oneAtATime } from "../../host/turns.js";
 import {
 	type Failure,
 	fail,
@@ -51,28 +47,29 @@ import type {
 	Thread,
 	ThreadMessage as ThreadMessageRow,
 } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { committedHeads } from "../committed-heads.js";
-import {
+import type {
 	DispatchService,
-	type LineWait,
+	LineWait,
 } from "../dispatch/dispatch.service.js";
+import { rootOf } from "../dispatch/job-store.js";
 import { fromSystem } from "../dispatch/message-origin.js";
 import type { PromptNote } from "../queue/run-queue.js";
-import { RewindService } from "../rewind.service.js";
+import type { RewindService } from "../rewind.service.js";
 import {
 	isForeignKeyViolation,
-	ThreadRunsService,
+	type ThreadRunsService,
 } from "../runs/thread-runs.service.js";
 import { isSettled } from "../settled.js";
 import { fixOf, startedVia } from "../started-via.js";
 import { isGrouped, ROOTS_PROJECT } from "../thread-roots.js";
-import { ThreadStatusService } from "../thread-status.service.js";
-import { actionReason, ThreadsService } from "../threads.service.js";
-import { raisesApp } from "./app-reach.js";
+import type { ThreadStatusService } from "../thread-status.service.js";
+import { actionReason, type ThreadsService } from "../threads.service.js";
+import { appsBehind, raisesApp } from "./app-reach.js";
 import { changedLines, type MessageChangedEvent } from "./message-changes.js";
 import {
-	PendingActionsService,
+	type PendingActionsService,
 	STOPPED_CALLER,
 } from "./pending-actions.service.js";
 import { PutOff } from "./put-off.js";
@@ -86,8 +83,8 @@ import {
 	stopHow,
 	stopperOf,
 } from "./stop-notices.js";
-import { isDuplicate, TreeIo } from "./tree-io.service.js";
-import { TreeSettings } from "./tree-settings.service.js";
+import { isDuplicate, type TreeIo } from "./tree-io.service.js";
+import type { TreeSettings } from "./tree-settings.service.js";
 import {
 	NOT_AGENT_STARTED,
 	TREE_BRANCH,
@@ -318,18 +315,15 @@ const LINE_WAITS: Record<LineWait, string> = {
 	turn: "gets this when the turn it runs and the messages before yours are done.",
 };
 
-@Injectable()
-export class ThreadTreeService
-	implements OnApplicationBootstrap, OnModuleDestroy
-{
-	private timer: ReturnType<typeof setInterval> | undefined;
+export class ThreadTreeService {
+	private resuming: Promise<void> | undefined;
 	private ticking: Promise<void> | null = null;
 	private readonly putOff = new PutOff();
 	/** Refused or failed reopens per message; past REOPEN_TRIES it waits for a running receiver. */
 	private readonly refused = new Map<string, number>();
 	/** Turns that ended without reading a message they had taken, per message. */
 	private readonly unread = new Map<string, number>();
-	private draining: Promise<void> = Promise.resolve();
+	private readonly draining = oneAtATime();
 	/** Set by the thread tools; until then only linked threads are readable. */
 	canRead: CanRead = (a, b) => this.linked(a, b);
 	/** Set by the thread tools: tells each thread about the ones it waits for. */
@@ -351,9 +345,9 @@ export class ThreadTreeService
 		private readonly settings: TreeSettings,
 		private readonly actions: PendingActionsService,
 		private readonly io: TreeIo,
-		@Optional() private readonly inbox?: InboxService,
-		@Optional() private readonly statuses?: ThreadStatusService,
-		@Optional() private readonly rewinds?: RewindService,
+		private readonly inbox?: InboxService,
+		private readonly statuses?: ThreadStatusService,
+		private readonly rewinds?: RewindService,
 	) {
 		// The starter's next prompt carries what changed in the threads it started.
 		dispatch.addPromptNote?.(async (id) => {
@@ -479,7 +473,8 @@ export class ThreadTreeService
 			fromId: callerId,
 			rootId: caller ? this.chainOf(caller) : callerId,
 		};
-		return (await raisesApp(this.prisma, from, target.id))
+		const behindApps = await appsBehind(this.prisma, from);
+		return (await raisesApp(this.prisma, { ...from, behindApps }, target.id))
 			? ABOVE_APP(target)
 			: null;
 	}
@@ -554,20 +549,23 @@ export class ThreadTreeService
 		};
 	}
 
-	onApplicationBootstrap(): void {
-		void this.actions
-			.resume()
-			.catch((e) => logger.warn(`Resuming pending actions failed: ${e}`));
-		this.timer = clock.setInterval(() => void this.tick(), TICK_MS);
-		this.timer.unref?.();
-	}
-
-	/** The database closes after this, so a tick in flight ends first. */
-	async onModuleDestroy(): Promise<void> {
-		clock.clearInterval(this.timer);
-		this.actions.stop();
-		await this.ticking;
-	}
+	readonly lifetime = inOrder(
+		atStop(async () => {
+			await this.ticking;
+			await this.resuming;
+			this.actions.stop();
+		}),
+		once(() => {
+			this.resuming = this.actions
+				.resume()
+				.catch((e) => logger.warn(`Resuming pending actions failed: ${e}`));
+		}),
+		every(
+			TICK_MS,
+			() => this.tick(),
+			(e) => logger.warn(`Thread tick failed: ${String(e)}`),
+		),
+	);
 
 	/** One pass: cancelled callers, every queued delivery, then approved actions. */
 	tick(): Promise<void> {
@@ -650,6 +648,12 @@ export class ThreadTreeService
 			select: ROW,
 		});
 		const subagents = await this.subagentLinks(row);
+		const live = started.filter((r) => (LIVE as string[]).includes(r.status));
+		const jobs = await this.prisma.job.findMany({
+			where: { threadId: { in: live.map((r) => r.id) } },
+			select: { threadId: true, payload: true, root: true },
+		});
+		const roots = new Map(jobs.map((j) => [j.threadId, rootOf(j, j.threadId)]));
 		const chainId = this.chainOf(row);
 		const allowance = await this.prisma.treeAllowance.findUnique({
 			where: { rootId: chainId },
@@ -683,6 +687,7 @@ export class ThreadTreeService
 						via: startedVia(m),
 						...(fix ? { fix } : {}),
 						endedAt: m.completedAt?.toISOString() ?? null,
+						rootRequestId: roots.get(m.id) ?? null,
 					};
 				}),
 			),
@@ -1068,14 +1073,12 @@ export class ThreadTreeService
 				`No thread "${args.to}" that this thread can read.`,
 				"Pass a link from pl_thread_list, or `starter`.",
 			);
-		const [s, above] = await Promise.all([
+		const from = { fromId: callerId, rootId: this.chainOf(self) };
+		const [s, behindApps] = await Promise.all([
 			this.settings.get(),
-			raisesApp(
-				this.prisma,
-				{ fromId: callerId, rootId: this.chainOf(self) },
-				to.id,
-			),
+			appsBehind(this.prisma, from),
 		]);
+		const above = await raisesApp(this.prisma, { ...from, behindApps }, to.id);
 		// Counted and written in one transaction, so two sends at a cap admit only one.
 		const wrote = await this.prisma.$transaction(async (tx) => {
 			const seen = await tx.threadMessage.findUnique({
@@ -1108,8 +1111,8 @@ export class ThreadTreeService
 			const held = pair >= s.pairPerDay;
 			const message = await tx.threadMessage.create({
 				data: {
-					rootId: this.chainOf(self),
-					fromId: callerId,
+					...from,
+					behindApps,
 					toId: to.id,
 					type: "message",
 					text: args.text,
@@ -1254,12 +1257,7 @@ export class ThreadTreeService
 
 	/** Tick and send both drain; passes run one after another, so no message is sent twice. */
 	drain(): Promise<void> {
-		const pass = this.draining.then(
-			() => this.drainOnce(),
-			() => this.drainOnce(),
-		);
-		this.draining = pass.catch(() => {});
-		return pass;
+		return this.draining(() => this.drainOnce());
 	}
 
 	/** Hands every queued message to its receiver: at a running one's next pause, reopening an idle one. */

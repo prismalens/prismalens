@@ -7,7 +7,6 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Logger } from "@nestjs/common";
 import { DEFAULT_RUN_WORKSPACE_SETTINGS } from "@prismalens/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -20,8 +19,10 @@ import {
 	setRunWorkspaceSource,
 	unbindRun,
 } from "../../agents/harness/run-worktree.js";
+import { Logger } from "../../host/logger/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { RunWorkspacesService } from "./run-workspaces.service.js";
+import { startService, stopService } from "../../../test/support/running.js";
 
 vi.setConfig({ testTimeout: 30_000 }); // real git; 3x the slowest expected case, at least 5 s (#1154)
 
@@ -72,7 +73,7 @@ describe("RunWorkspacesService.sweep", () => {
 			},
 		};
 		const service = new RunWorkspacesService(prisma as unknown as PrismaService);
-		await service.onModuleInit();
+		await startService(service);
 		try {
 			const repo = join(tmp, "repo");
 			git(["init", "-q", "-b", "main", repo], tmp);
@@ -96,7 +97,7 @@ describe("RunWorkspacesService.sweep", () => {
 			expect(warn.mock.calls).toEqual([]);
 			expect([existsSync(done), existsSync(live)]).toEqual([true, true]);
 		} finally {
-			await service.onModuleDestroy();
+			await stopService(service);
 		}
 	});
 
@@ -131,7 +132,7 @@ describe("RunWorkspacesService.sweep", () => {
 			},
 		};
 		const service = new RunWorkspacesService(prisma as unknown as PrismaService);
-		await service.onModuleInit();
+		await startService(service);
 		try {
 			const repo = join(tmp, "repo");
 			git(["init", "-q", "-b", "main", repo], tmp);
@@ -147,7 +148,7 @@ describe("RunWorkspacesService.sweep", () => {
 
 			expect([dir, existsSync(join(dir, "a.txt"))]).toEqual([join(location, "pl-kept"), true]);
 		} finally {
-			await service.onModuleDestroy();
+			await stopService(service);
 		}
 	});
 });
@@ -173,7 +174,7 @@ describe("RunWorkspacesService: a folder kept only for loose files", () => {
 			},
 		};
 		const service = new RunWorkspacesService(prisma as unknown as PrismaService);
-		await service.onModuleInit();
+		await startService(service);
 		try {
 			const dir = runWorktreeDir("loose");
 			mkdirSync(dir, { recursive: true });
@@ -191,7 +192,7 @@ describe("RunWorkspacesService: a folder kept only for loose files", () => {
 			expect(existsSync(dir)).toBe(false);
 			expect(await service.listForRun("loose")).toEqual([]);
 		} finally {
-			await service.onModuleDestroy();
+			await stopService(service);
 		}
 	});
 });
@@ -217,7 +218,7 @@ describe("RunWorkspacesService: the scratch folder of a thread with no repositor
 			},
 		};
 		const service = new RunWorkspacesService(prisma as unknown as PrismaService);
-		await service.onModuleInit();
+		await startService(service);
 		try {
 			const dir = join(tmp, "app", "state", "runs", "scratch", "unmapped");
 			mkdirSync(dir, { recursive: true });
@@ -233,8 +234,60 @@ describe("RunWorkspacesService: the scratch folder of a thread with no repositor
 			expect(await service.remove("scratch", dir)).toEqual({ removed: true, reason: "removed-by-user" });
 			expect(existsSync(dir)).toBe(false);
 		} finally {
-			await service.onModuleDestroy();
+			await stopService(service);
 		}
+	});
+});
+
+describe("RunWorkspacesService: a stop during a sweep", () => {
+	it("removes nothing the sweep had not reached: neither a finished run's workspace nor one no run is stored for", async () => {
+		let stopped: Promise<void> | undefined;
+		const asked: string[] = [];
+		const prisma = {
+			withRemoved: { repository: { findMany: async () => [] } },
+			setting: {
+				findMany: async () => [
+					{ key: "runWorkspace.global", value: JSON.stringify({ retention: { kind: "always-remove" } }) },
+				],
+				findUnique: async () => null,
+				upsert: async () => ({}),
+				deleteMany: async () => ({ count: 0 }),
+			},
+			service: { findUnique: async () => null },
+			repository: { findMany: async () => [] },
+			threadRoot: { findMany: async () => [] },
+			thread: {
+				updateMany: async () => ({ count: 0 }),
+				findMany: async () => [],
+				findUnique: async ({ where, select }: { where: { id: string }; select: object }) => {
+					// The sweep asks which runs exist by id alone, `a-done` first, so `b-orphan` comes after the stop.
+					if (Object.keys(select).join() === "id") {
+						asked.push(where.id);
+						stopped = stopService(service);
+					}
+					return where.id === "a-done" ? { id: where.id, status: "completed", endReason: null } : null;
+				},
+			},
+		};
+		const service = new RunWorkspacesService(prisma as unknown as PrismaService);
+		await startService(service);
+		const repo = join(tmp, "repo");
+		git(["init", "-q", "-b", "main", repo], tmp);
+		git(["-c", "user.email=t@t.local", "-c", "user.name=T", "commit", "-q", "--allow-empty", "-m", "init"], repo);
+		const dirs: string[] = [];
+		for (const id of ["a-done", "b-orphan"]) {
+			await addRunWorktree(repo, runWorktreeDir(id), git(["rev-parse", "HEAD"], repo), id);
+			unbindRun(id);
+			dirs.push(runWorktreeDir(id));
+		}
+
+		expect(dirs.map((dir) => existsSync(dir))).toEqual([true, true]);
+
+		await service.sweep();
+		await stopped;
+
+		expect(asked).toEqual(["a-done"]);
+		expect(dirs.map((dir) => existsSync(dir))).toEqual([true, true]);
 	});
 });
 
@@ -267,7 +320,7 @@ describe("RunWorkspacesService.record", () => {
 		};
 		vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
 		const service = new RunWorkspacesService(prisma as unknown as PrismaService);
-		await service.onModuleInit();
+		await startService(service);
 		try {
 			const repo = join(tmp, "repo");
 			git(["init", "-q", "-b", "main", repo], tmp);
@@ -288,7 +341,7 @@ describe("RunWorkspacesService.record", () => {
 			expect(JSON.parse(thread.keptWorktrees)).toEqual([join(tmp, "other")]);
 			expect((await service.removals()).filter((r) => r.removed).map((r) => r.dir)).toEqual([dir]);
 		} finally {
-			await service.onModuleDestroy();
+			await stopService(service);
 		}
 	});
 });

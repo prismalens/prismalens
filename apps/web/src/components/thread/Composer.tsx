@@ -150,7 +150,7 @@ import {
 	type ChipContextValue,
 	type ChipFile,
 } from "./composer/editor/chip-context";
-import type { DocTrigger } from "./composer/editor/commands";
+import type { DocTrigger, Outgoing } from "./composer/editor/commands";
 import {
 	type EditorKit,
 	editorKit,
@@ -384,8 +384,23 @@ const fileAttrs = (key: string, file: File, pasted?: string) => ({
 	...(pasted !== undefined ? { pasted } : {}),
 });
 
+/** What a person put in the box: a file's upload landing is no change to it. */
+const docWords = (doc: ComposerDoc) =>
+	JSON.stringify(doc, (_, v) => (v?.key ? { ...v, id: undefined } : v));
+
 const docHasFile = (doc: ComposerDoc, key: string) =>
 	docParts(doc).files.some((f) => f.key === key);
+
+/** Where a document's words end, inside its last paragraph, as the editor counts. */
+const docEnd = (doc: ComposerDoc) =>
+	doc.content.reduce(
+		(n, p) =>
+			(p.content ?? []).reduce(
+				(m, i) => m + (i.type === "text" ? i.text.length : 1),
+				n + 2,
+			),
+		-1,
+	);
 
 /** The editor's document in the contract's shape: text, line breaks and chips. */
 function readDoc(node: PMNode): ComposerDoc {
@@ -698,6 +713,13 @@ export function Composer({
 	// A deferred draft stays locked while it is unchanged; editing it makes a new send.
 	const draftId = JSON.stringify(doc);
 	const busy = sending || held.has(draftId) || !!pending;
+	/** The last send that failed, and whether the box has changed since. */
+	const failed = useRef<{ words: string; changed: boolean } | null>(null);
+	const words = useMemo(() => docWords(doc), [doc]);
+	useEffect(() => {
+		if (failed.current && failed.current.words !== words)
+			failed.current.changed = true;
+	}, [words]);
 	const sendable =
 		!busy &&
 		!blocked &&
@@ -887,6 +909,17 @@ export function Composer({
 			editorKit().focusEnd(editor.view);
 		handOff.current = false;
 	}, [editor]);
+	/** The messages on their way, so what is typed meanwhile can be told from their words. */
+	const outgoing = useRef(new Set<Outgoing>());
+	const goesOut = (): Outgoing => {
+		const out = {
+			doc: docNow.current,
+			end: docEnd(docNow.current),
+			edited: false,
+		};
+		outgoing.current.add(out);
+		return out;
+	};
 	const editorOptions = {
 		content: doc,
 		immediatelyRender: false,
@@ -907,7 +940,8 @@ export function Composer({
 				},
 			},
 		},
-		onUpdate: ({ editor: ed }) => {
+		onUpdate: ({ editor: ed, transaction: tr }) => {
+			for (const out of outgoing.current) editorKit().followSent(out, tr);
 			const next = readDoc(ed.state.doc);
 			setDoc(next);
 			setTrigger(ed.view.composing ? null : editorKit().triggerAt(ed.state));
@@ -1289,7 +1323,7 @@ export function Composer({
 		setRefusal(why);
 	};
 
-	/** Whether the box still holds what was sent: a send that lands after more editing takes none of it. */
+	/** Whether the box holds just what was sent. */
 	const stillHolds = (sent: ComposerDoc) => {
 		// A phone keyboard commits its word or a space as Send is tapped: that is still the sent text (#1193).
 		// Quotes and references compare whole: their chip text is only a first line.
@@ -1309,24 +1343,31 @@ export function Composer({
 		);
 	};
 
-	const clear = (sent: ComposerDoc, sentKeys: Set<string>) => {
-		// After more editing, only the files it carried go.
-		if (stillHolds(sent)) setContent(emptyDoc());
-		else
-			for (const key of Array.from(sentKeys)) {
-				const v = view();
-				if (v)
-					editorKit().replaceChip(
-						v,
-						(a) => a.chip === "file" && a.key === key,
-						() => null,
-						false,
-					);
-			}
+	const clear = (out: Outgoing, sentKeys: Set<string>) => {
+		const sent = out.doc;
+		outgoing.current.delete(out);
+		// The editor can arrive while a send from the stand-in is on its way.
+		const v = editorNow.current?.view;
+		// Words typed after the sent ones stay alone; after any other edit, only the files it carried go.
+		if (stillHolds(sent)) setContentNow.current(emptyDoc());
+		else if (!v) {
+			const text = docText(docNow.current);
+			const was = docText(sent);
+			if (!out.edited && text.startsWith(was))
+				setDoc(textDoc(text.slice(was.length).replace(/^ *\n*/, "")));
+		} else if (!editorKit().dropSent(v, out))
+			for (const key of Array.from(sentKeys))
+				editorKit().replaceChip(
+					v,
+					(a) => a.chip === "file" && a.key === key,
+					() => null,
+					false,
+				);
 		if (scope)
 			for (const key of Array.from(filesNow.current.keys()))
 				if (sentKeys.has(key) || !docHasFile(docNow.current, key))
 					void dropFile(scope, key);
+		failed.current = null;
 		setRefusal(null);
 		setHint(null);
 		// The server deleted the draft's uploads with the send; the next file starts a new key.
@@ -1353,15 +1394,18 @@ export function Composer({
 				setRefusal("Once the agent pauses");
 				return true;
 			}
-			const sent = docNow.current;
+			const out = goesOut();
 			compact.mutate(
 				{
 					id: threadId,
 					...(facts.compactTakesFocus && args ? { instructions: args } : {}),
 				},
 				{
-					onSuccess: () => clear(sent, new Set()),
-					onError: (e) => setRefusal(getErrorMessage(e)),
+					onSuccess: () => clear(out, new Set()),
+					onError: (e) => {
+						outgoing.current.delete(out);
+						setRefusal(getErrorMessage(e));
+					},
 				},
 			);
 			return true;
@@ -1472,6 +1516,7 @@ export function Composer({
 		if (!canSend) return;
 		accepted.current = rating?.broken ? rating.text : null;
 		const sentDocNow = docNow.current;
+		const anew = !!failed.current?.changed;
 		let sentText = parts.text;
 		let shift = 0;
 		// A picked command goes first in its own turn; typed, the app's command wins (#1024).
@@ -1486,6 +1531,7 @@ export function Composer({
 		}
 		const tooLong = textProblem(sentText);
 		if (tooLong) return setRefusal(tooLong);
+		const out = goesOut();
 		setSending(true);
 		// Send by its button: the button goes dim or becomes Stop, and focus would fall to the page.
 		const at = document.activeElement;
@@ -1531,10 +1577,20 @@ export function Composer({
 			setAnywhere(all);
 		}
 		const takeBack = () => {
+			outgoing.current.delete(out);
 			if (!recorded) return;
 			record(before);
 			writeStored(SENT_ANYWHERE, elsewhere);
 			setAnywhere(elsewhere);
+		};
+		const notSent = (e: unknown) => {
+			const sentWords = docWords(sentDocNow);
+			failed.current = {
+				words: sentWords,
+				changed: docWords(docNow.current) !== sentWords,
+			};
+			takeBack();
+			setRefusal(getErrorMessage(e));
 		};
 		try {
 			const fields = await draft.sendFields();
@@ -1551,6 +1607,7 @@ export function Composer({
 					references: parts.references,
 					...fields,
 					...extras,
+					...(anew ? { anew: true } : {}),
 					...(acceptRating ? { acceptRating: true } : {}),
 					...(compactNext
 						? contextAlternative(context) === "compact"
@@ -1568,32 +1625,31 @@ export function Composer({
 				receipt.keepsFiles &&
 				parts.files.length
 			) {
+				outgoing.current.delete(out);
 				// The cursor returns to the box only if you never left it.
 				if (stillHolds(sentDocNow))
 					setContent(filesOnly(docNow.current), !!editorNow.current?.isFocused);
 				setRefusal(null);
 				setHint("Your files are still here. A side question can't take files.");
 			} else if (receipt.result === "sent") {
-				clear(sentDocNow, sentKeys);
+				clear(out, sentKeys);
 				setCompactNext(false);
 			} else if (receipt.result === "deferred") {
 				setHeld((h) => new Set(h).add(sentId));
 				void receipt.settled?.then(
 					(r) => {
 						setHeld(without(sentId));
-						if (r === "sent") clear(sentDocNow, sentKeys);
+						if (r === "sent") clear(out, sentKeys);
 						else takeBack();
 					},
 					(e: unknown) => {
 						setHeld(without(sentId));
-						takeBack();
-						setRefusal(getErrorMessage(e));
+						notSent(e);
 					},
 				);
 			} else takeBack();
 		} catch (e) {
-			takeBack();
-			setRefusal(getErrorMessage(e));
+			notSent(e);
 		} finally {
 			draft.release();
 			setSending(false);
@@ -2101,7 +2157,11 @@ export function Composer({
 											doc={doc}
 											placeholder={placeholder}
 											autoFocus={autoFocus}
-											onDoc={setDoc}
+											onDoc={(next, from) => {
+												for (const out of outgoing.current)
+													if (from < docText(out.doc).length) out.edited = true;
+												setDoc(next);
+											}}
 											keyMode={keyMode}
 											onSendKey={(now) => void submit(now)}
 											onFocusChange={(on) => {
@@ -2295,7 +2355,8 @@ function EditorStandIn({
 	doc: ComposerDoc;
 	placeholder: string;
 	autoFocus?: boolean;
-	onDoc: (doc: ComposerDoc) => void;
+	/** `from` is where in the text the change starts. */
+	onDoc: (doc: ComposerDoc, from: number) => void;
 	keyMode: ComposerMode;
 	onSendKey: (now: boolean) => void;
 	onFocusChange: (focused: boolean) => void;
@@ -2313,6 +2374,16 @@ function EditorStandIn({
 		)
 			field.current?.focus();
 	}, []);
+	// Where the selection starts just before a change; React's own `onBeforeInput` skips deletes.
+	const selectedFrom = useRef(Number.POSITIVE_INFINITY);
+	useEffect(() => {
+		const el = field.current;
+		const mark = () => {
+			if (el) selectedFrom.current = el.selectionStart;
+		};
+		el?.addEventListener("beforeinput", mark);
+		return () => el?.removeEventListener("beforeinput", mark);
+	}, []);
 	return (
 		<div className="w-full min-w-0 px-3 pt-2.5" data-testid="composer-editor">
 			<textarea
@@ -2323,7 +2394,17 @@ function EditorStandIn({
 				rows={1}
 				value={docText(doc)}
 				onChange={(e) => {
-					onDoc(textDoc(e.target.value));
+					const { value, selectionStart } = e.target;
+					const was = docText(doc);
+					const added = Math.max(0, value.length - was.length);
+					let same = 0;
+					while (same < was.length && was[same] === value[same]) same++;
+					// No one of them is enough: a repeated word, a delete and a replacement each fool one.
+					onDoc(
+						textDoc(value),
+						Math.min(selectedFrom.current, selectionStart - added, same),
+					);
+					selectedFrom.current = Number.POSITIVE_INFINITY;
 					onEngage();
 				}}
 				onFocus={() => onFocusChange(true)}

@@ -9,6 +9,7 @@ import { isFailure, type ToolOutcome } from "../../integrations/harness/index.js
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AsksPort, ClosedAsk, OpenAsk } from "../asks/asks.contract.js";
 import { fromPerson } from "../dispatch/message-origin.js";
+import { startService } from "../../../test/support/running.js";
 
 vi.setConfig({ testTimeout: 6_000 }); // slowest test 1753 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -110,9 +111,9 @@ const dispatch = {
 		return true;
 	}),
 	cancelPendingJob: vi.fn(async () => true),
-	requestCancel: vi.fn(async () => 1),
+	requestCancel: vi.fn(() => true),
 	cancelOrphanedRun: vi.fn(async () => true),
-	holdLine: vi.fn(async () => {}),
+	holdLine: vi.fn(async () => true),
 };
 
 const threadRuns = {
@@ -128,7 +129,7 @@ const threadRuns = {
 	cancelPending: vi.fn(async (id: string) =>
 		prisma.thread.update({ where: { id }, data: { status: "cancelled", completedAt: new Date() } }),
 	),
-	markStopRequested: vi.fn(async () => {}),
+	markStopRequested: vi.fn(async () => true),
 	onEventsAppended: vi.fn(),
 };
 
@@ -1538,7 +1539,7 @@ describe("proposals are claimed before they apply (#1024 spec F)", () => {
 			return made.id;
 		};
 		const atBoot = await stuck();
-		await p.onApplicationBootstrap();
+		await startService(p);
 		const settled = await prisma.proposal.findUniqueOrThrow({ where: { id: atBoot } });
 		expect(settled).toMatchObject({ state: "dismissed", outcome: expect.stringContaining("Check whether it happened") });
 		expect((await events(root.id)).some((e) => e.kind === "action_resolved" && e.proposalId === atBoot)).toBe(true);
@@ -1694,7 +1695,7 @@ describe("proposals refuse what cannot apply (#1024 spec F)", () => {
 		const root = await thread({ harness: "claude-code" });
 		const made = await p.propose(root.id, { kind: "schedule", name: "D", brief: "b", cron: "* * * * *", timezone: "UTC" }, "w");
 		if ("error" in made) throw new Error(made.error);
-		const { ORPCError } = await import("@orpc/nest");
+		const { ORPCError } = await import("@orpc/server");
 		const refused = await p.apply(root.id, made.id, null).catch((e: unknown) => e);
 		// The API answers it as a 400 with the reason, not as an internal error.
 		expect(refused).toBeInstanceOf(ORPCError);
@@ -2235,6 +2236,119 @@ describe("a thread that works for a connected app", () => {
 		expect(resumed.map((r) => [r.id, r.text])).toEqual([[to.id, "from other"]]);
 		expect(sent).toEqual([]);
 		expect((await prisma.threadMessage.findFirstOrThrow({ where: { requestId: "a4" } })).state).toBe("held");
+	});
+
+	describe("a message that waited", () => {
+		const above = { ...REST, accessLevel: "full-access" };
+		const outcome = async (requestId: string) =>
+			(await prisma.threadMessage.findFirstOrThrow({ where: { requestId } })).state;
+		/** A thread below `app`'s, sends while `to` is at its level; then `to` is raised to Full access. */
+		async function waiting(from: { id: string }, requestId: string) {
+			const to = await thread({ accessLevel: "supervised" });
+			expect(value(await tree.send(from.id, say(to.id, requestId))).status).toBe("queued");
+			await prisma.thread.update({ where: { id: to.id }, data: above });
+			build();
+			return to;
+		}
+		async function belowMiddle(level: string) {
+			const app = await toolClient(level);
+			const top = await thread({ accessLevel: "supervised" });
+			const middle = await messagedBy([app], { parentId: top.id, rootId: top.id });
+			const from = await thread({ accessLevel: "supervised", parentId: middle.id, rootId: top.id });
+			return { app, middle, from };
+		}
+
+		it("keeps every app behind it, from its sender up to its root", async () => {
+			const top = await startedByApp();
+			const [second, third] = [await toolClient(), await toolClient()];
+			const middle = await messagedBy([second], { parentId: top.id, rootId: top.id });
+			const from = await messagedBy([third], { parentId: middle.id, rootId: top.id });
+			await waiting(from, "b1");
+			const { behindApps } = await prisma.threadMessage.findFirstOrThrow({ where: { requestId: "b1" } });
+			expect(JSON.parse(behindApps as string).sort()).toEqual([top.toolClientId, second.id, third.id].sort());
+		});
+
+		it.each([
+			{ gone: "the middle thread its app messaged", ids: (m: string, _f: string) => [m] },
+			{ gone: "its sender", ids: (_m: string, f: string) => [f] },
+			{ gone: "both", ids: (m: string, f: string) => [f, m] },
+		])("is held above the app's limit with $gone deleted and the app's requests pruned", async ({ ids }) => {
+			const { middle, from } = await belowMiddle("supervised");
+			await waiting(from, "b2");
+			await prisma.thread.deleteMany({ where: { id: { in: ids(middle.id, from.id) } } });
+			await prisma.toolClientRequest.deleteMany();
+			await tree.drain();
+			expect(resumed).toEqual([]);
+			expect(await outcome("b2")).toBe("held");
+		});
+
+		it.each([
+			{ now: "full-access", state: "delivered" },
+			{ now: "auto", state: "held" },
+		])("goes by its app's limit as it is when it is delivered: $now, $state", async ({ now, state }) => {
+			const { app, from } = await belowMiddle(now === "auto" ? "full-access" : "supervised");
+			const to = await waiting(from, "b3");
+			await prisma.toolClient.update({ where: { id: app.id }, data: { level: now } });
+			await tree.drain();
+			expect(resumed.map((r) => r.id)).toEqual(state === "delivered" ? [to.id] : []);
+			expect(await outcome("b3")).toBe(state);
+		});
+
+		it.each([
+			{ when: "was deleted", pruned: false },
+			{ when: "was deleted and the app's old requests pruned", pruned: true },
+		])("is refused when sent after the middle thread its app messaged $when", async ({ pruned }) => {
+			const { middle, from } = await belowMiddle("supervised");
+			await prisma.thread.delete({ where: { id: middle.id } });
+			if (pruned) {
+				await prisma.toolClientRequest.updateMany({ data: { createdAt: new Date(0), finishedAt: new Date(0) } });
+				const { OutsideAdmission } = await import("../../transport/tool-clients/outside-admission.service.js");
+				await OutsideAdmission.prototype.prune.call({ prisma } as never);
+			}
+			const to = await thread(above);
+			const r = await tree.send(from.id, say(to.id, "b4"));
+			expect(isFailure(r) && r.failure.error).toBe("above_level");
+		});
+
+		it("sent after a thread of its chain was deleted isn't held to an app whose only thread is in a removed project", async () => {
+			await prisma.toolClient.deleteMany();
+			const project = await prisma.repository.create({
+				data: { fullName: "acme/removed", url: "https://example.com/acme/removed", removedAt: new Date() },
+			});
+			await messagedBy([await toolClient("supervised")], { repositoryId: project.id });
+			const top = await thread({ accessLevel: "supervised" });
+			const from = await thread({ accessLevel: "supervised", parentId: top.id, rootId: top.id });
+			await prisma.thread.delete({ where: { id: top.id } });
+			const to = await thread(above);
+			expect(isFailure(await tree.send(from.id, say(to.id, "b7")))).toBe(false);
+			const { behindApps } = await prisma.threadMessage.findFirstOrThrow({ where: { requestId: "b7" } });
+			expect(behindApps).toBe("[]");
+		});
+
+		it.each([
+			{ about: "its sender deleted", gone: true, apps: true, state: "held" },
+			{ about: "its sender there and no app behind it", gone: false, apps: true, state: "delivered" },
+			{ about: "its sender deleted, where no app was ever connected", gone: true, apps: false, state: "delivered" },
+		])("stored before apps were kept with it, with $about, ends $state", async ({ gone, apps, state }) => {
+			await prisma.toolClient.deleteMany();
+			if (apps) await toolClient();
+			const from = await thread({ accessLevel: "supervised" });
+			await waiting(from, "b5");
+			await prisma.threadMessage.updateMany({ data: { behindApps: null } });
+			if (gone) await prisma.thread.delete({ where: { id: from.id } });
+			await tree.drain();
+			expect(await outcome("b5")).toBe(state);
+		});
+
+		it("still arrives from a deleted thread no app was behind, though an app is connected", async () => {
+			await startedByApp();
+			const from = await thread({ accessLevel: "supervised" });
+			const to = await waiting(from, "b6");
+			await prisma.thread.delete({ where: { id: from.id } });
+			await tree.drain();
+			expect(resumed.map((r) => [r.id, r.text])).toEqual([[to.id, "Push to main"]]);
+			expect(await outcome("b6")).toBe("delivered");
+		});
 	});
 
 	it("tells the person a waiting message was held for the receiver's higher level", async () => {

@@ -11,6 +11,7 @@ import {
 import type { Request } from "express";
 import { describe, expect, it, vi } from "vitest";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import { DeviceConnections } from "./device-connections.js";
 import { PairingController } from "./pairing.controller.js";
 
 const host: DeviceRecord = {
@@ -62,7 +63,7 @@ const prisma = {
 		findUnique: vi.fn(async () => null),
 	},
 } as unknown as PrismaService;
-const controller = new PairingController(prisma);
+const controller = new PairingController(prisma, new DeviceConnections());
 const as = (device: DeviceRecord) =>
 	({ operator: { device } }) as unknown as Request;
 

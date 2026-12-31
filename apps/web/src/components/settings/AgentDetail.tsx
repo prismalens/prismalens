@@ -57,6 +57,7 @@ import { Confirm } from "@/components/shared/Confirm";
 import { Hint } from "@/components/shared/Hint";
 import { InlineCode } from "@/components/shared/InlineCode";
 import { Mono } from "@/components/shared/Mono";
+import { MutationError } from "@/components/shared/MutationError";
 import { Pool, Row } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { Loading } from "@/components/shared/State";
@@ -895,20 +896,17 @@ function PathField({
 	return (
 		<SettingRow
 			label={label}
-			description={
-				<>
-					{canEdit ? description : RUNTIME_HOST_ONLY}
-					{error && (
-						<span
-							className="mt-1 block text-danger"
-							data-testid={`${testId}-error`}
-						>
-							{error}
-						</span>
-					)}
-				</>
-			}
+			description={<span>{canEdit ? description : RUNTIME_HOST_ONLY}</span>}
 			testId={testId}
+			below={
+				error && (
+					<MutationError
+						error={error}
+						className="wrap-anywhere"
+						testId={`${testId}-error`}
+					/>
+				)
+			}
 		>
 			<Input
 				value={text}

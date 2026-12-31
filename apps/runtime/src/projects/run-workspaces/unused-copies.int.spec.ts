@@ -10,12 +10,13 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { Logger } from "@nestjs/common";
 import { MIRROR_TIPS } from "@prismalens/agent-host";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setMirrorLocations, sweepUnusedMirrors } from "../../agents/harness/mirror-location.js";
+import { Logger } from "../../host/logger/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { RunWorkspacesService } from "./run-workspaces.service.js";
+import { startService, stopService } from "../../../test/support/running.js";
 
 vi.setConfig({ testTimeout: 60_000 }); // a real start of the API; 3x the slowest expected case (#1154)
 
@@ -154,12 +155,12 @@ describe("while git is still looking at an unused copy", () => {
 		// Its own copy of the module: `release` undoes the hold, and a cached import would not hold again.
 		const { release } = await import(`${pathToFileURL(HOLD).href}?moved=${moved}`);
 		try {
-			await service.ready();
+			await startService(service);
 			const cleaning = moved ? service.sweep() : service.retainFiles();
 			await vi.waitFor(() => expect(held()).toBeGreaterThan(0), { timeout: 15_000 });
 			expect(alive(held())).toBe(true);
 
-			await service.onModuleDestroy();
+			await stopService(service);
 			await cleaning;
 
 			expect(alive(held())).toBe(false);

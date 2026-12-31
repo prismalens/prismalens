@@ -8,7 +8,7 @@
  */
 import { execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { Injectable, Logger } from "@nestjs/common";
+import { personEnv } from "@prismalens/agent-host";
 import {
 	findOnPath,
 	pathOf,
@@ -35,8 +35,9 @@ import {
 	isNewer,
 	refreshAgentReleases,
 } from "../../host/config/index.js";
+import { Logger } from "../../host/logger/index.js";
 import { updateChecksOn } from "../../host/settings/update.service.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 
 const RELEASES_KEY = "AGENT_RELEASES";
 const EXEC_TIMEOUT_MS = 5_000;
@@ -59,7 +60,6 @@ export interface CommandSettings
 	envNames?: Partial<Record<HarnessId, string[]>>;
 }
 
-@Injectable()
 export class AgentUpdatesService {
 	private readonly logger = new Logger(AgentUpdatesService.name);
 	private prefixes: Promise<{
@@ -68,7 +68,7 @@ export class AgentUpdatesService {
 	}> | null = null;
 	private refreshing: Promise<void> | null = null;
 
-	// Fields rather than constructor parameters: Nest would try to inject them. Tests set them.
+	// Tests set these.
 	platform: NodeJS.Platform = process.platform;
 	env: NodeJS.ProcessEnv = process.env;
 	fetchImpl: typeof fetch = fetch;
@@ -96,7 +96,10 @@ export class AgentUpdatesService {
 					: args,
 				{
 					timeout: EXEC_TIMEOUT_MS,
-					env: { ...this.env, NoDefaultCurrentDirectoryInExePath: "1" },
+					env: {
+						...personEnv(this.env),
+						NoDefaultCurrentDirectoryInExePath: "1",
+					},
 					windowsHide: true,
 					windowsVerbatimArguments: batch,
 				},

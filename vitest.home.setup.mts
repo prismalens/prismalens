@@ -5,12 +5,14 @@
 // run root, so code reading os.homedir(), AppData or XDG dirs never reaches the real profile.
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
+import { holdRunRoot } from "./scripts/lib/run-root.mjs";
 
 const root = process.env.PRISMALENS_TEST_ROOT;
 if (!root)
 	throw new Error(
 		"PRISMALENS_TEST_ROOT is unset: vitest.home.global.mts must be this project's globalSetup",
 	);
+holdRunRoot(root);
 process.env.PRISMALENS_HOME = mkdtempSync(join(root, "home-"));
 process.env.PRISMALENS_INSTALL_DIR = mkdtempSync(join(root, "install-"));
 

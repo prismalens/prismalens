@@ -3,14 +3,6 @@
 
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import {
-	BeforeApplicationShutdown,
-	Inject,
-	Injectable,
-	Logger,
-	OnModuleInit,
-	Optional,
-} from "@nestjs/common";
 import type {
 	AskAnswer,
 	CanonicalEvent,
@@ -74,32 +66,36 @@ import {
 	type SteerLine,
 } from "../../agents/engine/index.js";
 import { missingInstance } from "../../agents/harness/agent-instance.service.js";
-import { AgentSetupService } from "../../agents/harness/agent-setup.service.js";
-import { HarnessService } from "../../agents/harness/harness.service.js";
-import { RepoSourceService } from "../../agents/harness/repo-source.service.js";
-import { ThreadNamerService } from "../../agents/harness/thread-namer.service.js";
-import { AdmissionService } from "../../bootstrap/lifecycle/admission.service.js";
-import { RuntimeLifecycleService } from "../../bootstrap/lifecycle/runtime-lifecycle.service.js";
+import type { AgentSetupService } from "../../agents/harness/agent-setup.service.js";
+import type { HarnessService } from "../../agents/harness/harness.service.js";
+import type { RepoSourceService } from "../../agents/harness/repo-source.service.js";
+import type { ThreadNamerService } from "../../agents/harness/thread-namer.service.js";
+import { endAgentWakes } from "../../automation/wakes/agent-wakes.js";
+import type { AdmissionService } from "../../bootstrap/lifecycle/admission.service.js";
+import type { RuntimeLifecycleService } from "../../bootstrap/lifecycle/runtime-lifecycle.service.js";
 import { getConfig } from "../../host/config/index.js";
 import { THREAD_DEFAULTS } from "../../host/config/thread-run.js";
+import { atStop, between, every, inOrder } from "../../host/lifetime.js";
+import { Logger } from "../../host/logger/index.js";
 import {
-	TelemetryService,
+	type TelemetryService,
 	triggerFor,
 } from "../../host/telemetry/telemetry.service.js";
-import { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
+import type { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
 import {
-	GitCredentialService,
+	type GitCredentialService,
 	pickOf,
 } from "../../integrations/api/git-credential.service.js";
 import { shownFullName } from "../../projects/repositories/serialize-repository.js";
 import {
 	interruptedRunIds,
-	RunWorkspacesService,
+	type RunWorkspacesService,
 } from "../../projects/run-workspaces/run-workspaces.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import type { Prisma, QueueItem, Thread } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { GatewayService } from "../../transport/gateway/gateway.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { GatewayService } from "../../transport/gateway/gateway.service.js";
+import { ASK_EVENTS } from "../asks/ask-events.js";
 import { agentCommandsKey } from "../references/references.service.js";
 import { attachmentsDir } from "../runs/attachments.service.js";
 import type { InternalThreadResultDto } from "../runs/dto/index.js";
@@ -113,40 +109,23 @@ import {
 } from "../runs/follow-up-route.js";
 import { forkSource } from "../runs/fork-source.js";
 import { runScope, runScopeKey, sharesAdmission } from "../runs/run-scope.js";
-import { StreamRelayService } from "../runs/stream-relay.service.js";
-import { ThreadRunsService } from "../runs/thread-runs.service.js";
+import type { StreamRelayService } from "../runs/stream-relay.service.js";
+import type { ThreadRunsService } from "../runs/thread-runs.service.js";
 import { endedNote } from "../settled.js";
 import {
 	busyReason,
 	CHECKOUT_BUSY,
 	CheckoutUnreadable,
-	checkoutRoot,
+	isCheckoutOf,
 	releaseIfGone,
 	releaseLease,
-	sameCheckout,
 } from "./checkout-lease.js";
 import {
 	Dispatcher,
 	type DispatchLimits,
 	type RunOutcome,
 } from "./dispatcher.js";
-import {
-	EVENT_BUS,
-	type EventBus,
-	type MessageState,
-	type RunAskRequest,
-	type RunInterruptRequest,
-	type RunMessageRequest,
-	type RunQueueRequest,
-	type RunSubagentRequest,
-	runAgentTopic,
-	runAskTopic,
-	runCancelTopic,
-	runInterruptTopic,
-	runMessageTopic,
-	runQueueTopic,
-	runSubagentTopic,
-} from "./event-bus.js";
+import type { EventBus, MessageState } from "./event-bus.js";
 import { FOLDER_BUSY, FOLDER_TX, folderBusy } from "./folder-lock.js";
 import {
 	appOf,
@@ -165,6 +144,7 @@ export const QUESTION_TIMEOUT_SETTING = "agents.questionTimeoutMinutes";
 
 import * as clock from "../../host/clock.js";
 import { readPreview } from "../../host/previews/preview-state.js";
+import { oneAtATimePerKey } from "../../host/turns.js";
 import { lineView } from "../queue/line-view.js";
 import {
 	extrasOf,
@@ -179,7 +159,7 @@ import {
 	type EditRefusal,
 	type ItemWords,
 	QUEUE_PREVIEW,
-	ThreadQueue,
+	type ThreadQueue,
 	UNDO_TAKE_BACK_MS,
 } from "../queue/thread-queue.js";
 import {
@@ -194,8 +174,10 @@ import {
 	FollowUpRefused,
 	type JobDelegate,
 	PrismaJobStore,
+	runsNow,
 	SCHEDULED_KIND,
 	STILL_FINISHING,
+	turnIdOf,
 } from "./job-store.js";
 import {
 	APP_TURN_CUT,
@@ -401,17 +383,6 @@ const SKIP_NOT_PROVIDER =
 const STALE_CUT =
 	"That turn is no longer the one to resume. Reload the thread.";
 const RESUMING_CUT = "This turn is already resuming.";
-
-/** The turn a job's payload runs; a payload from before turn ids gets one fixed per run (#1334 L3). */
-export function turnIdOf(payload: string, id: string): string {
-	try {
-		const turn = (JSON.parse(payload) as { turn?: { id?: unknown } }).turn;
-		if (typeof turn?.id === "string") return turn.id;
-	} catch {
-		// An unreadable payload is a legacy one.
-	}
-	return `legacy-${id}`;
-}
 
 /** The cut turn a continuation's job came from, else its own turn. */
 function fromTurnOf(payload: string): string | null {
@@ -704,16 +675,14 @@ type ThreadMessageListener = (
 /** `turn`: the one that runs, or earlier messages. `cut_in`: a turn another agent's Send now started. */
 export type LineWait = "paused" | "question" | "cut_in" | "turn";
 
-@Injectable()
-export class DispatchService
-	implements OnModuleInit, BeforeApplicationShutdown
-{
+export class DispatchService {
 	private readonly logger = new Logger(DispatchService.name);
 	private readonly store: PrismaJobStore;
 	private readonly dispatcher: Dispatcher;
 	private readonly turnListeners: ((threadId: string) => void)[] = [];
-	private recheckTimer: ReturnType<typeof setInterval> | undefined;
-	private leaseRetry?: ReturnType<typeof setTimeout>;
+	/** What the start read, kept while its recoveries could not be checked; nothing is claimed until then. */
+	private unchecked: BootContext | null = null;
+	private leasesLeft = false;
 	/** Lines another module adds to a thread's next follow-up prompt, such as its started threads' status. */
 	private readonly messageListeners: ThreadMessageListener[] = [];
 	private readonly promptNotes: {
@@ -766,7 +735,7 @@ export class DispatchService
 	}
 
 	constructor(
-		@Inject(EVENT_BUS) private readonly bus: EventBus,
+		private readonly bus: EventBus,
 		private readonly streamRelay: StreamRelayService,
 		private readonly threadRunsService: ThreadRunsService,
 		private readonly harnessService: HarnessService,
@@ -774,14 +743,14 @@ export class DispatchService
 		private readonly prisma: PrismaService,
 		private readonly gitCredentials: GitCredentialService,
 		private readonly telemetry: TelemetryService,
-		@Optional() private readonly gateway?: GatewayService,
-		@Optional() private readonly runWorkspaces?: RunWorkspacesService,
-		@Optional() private readonly lifecycle?: RuntimeLifecycleService,
-		@Optional() admission?: AdmissionService,
-		@Optional() private readonly credentials?: CredentialsService,
-		@Optional() private readonly threadNamer?: ThreadNamerService,
-		@Optional() private readonly agentSetup?: AgentSetupService,
-		@Optional() private readonly queue?: ThreadQueue,
+		private readonly gateway?: GatewayService,
+		private readonly runWorkspaces?: RunWorkspacesService,
+		private readonly lifecycle?: RuntimeLifecycleService,
+		admission?: AdmissionService,
+		private readonly credentials?: CredentialsService,
+		private readonly threadNamer?: ThreadNamerService,
+		private readonly agentSetup?: AgentSetupService,
+		private readonly queue?: ThreadQueue,
 	) {
 		// The store takes the delegate structurally (narrowed to the calls it
 		// makes), so it stays testable without a database. `PrismaService` forwards
@@ -1075,8 +1044,8 @@ export class DispatchService
 			},
 			lastEventSeq: (id) => this.threadRunsService.lastEventSeq(id),
 			signed: (id, event) => this.threadRunsService.signed(id, event),
-			appendEvents: async (id, events) => {
-				await this.threadRunsService.appendEvents(id, events);
+			appendEvents: async (id, events, onStored) => {
+				await this.threadRunsService.appendEvents(id, events, onStored);
 			},
 			clearEvents: async (id) => {
 				await this.threadRunsService.clearEvents(id);
@@ -1095,8 +1064,6 @@ export class DispatchService
 				return true;
 			},
 			resolveHarness: (requested) => this.resolveHarness(requested),
-			startedOn: (id, harness) =>
-				this.bus.publish<string>(runAgentTopic(id), harness),
 			agentRuntime: (...args) => this.harnessService.runtimeFor(...args),
 			nameThread: (id, harness, first) => {
 				void this.threadNamer?.nameOnce(id, harness, first);
@@ -1162,7 +1129,7 @@ export class DispatchService
 					for (const listener of this.turnListeners) listener(threadId);
 				},
 				onSettled: (job, outcome) => {
-					this.logger.log(`Job ${job.id} settled (${job.threadId})`);
+					this.logger.info(`Job ${job.id} settled (${job.threadId})`);
 					// Tracked with the listeners, so shutdown waits for its cut before the database closes.
 					const exiting = this.afterAgentExit(job, outcome)
 						.then(() => this.afterReopenRefused(job, outcome))
@@ -1188,7 +1155,7 @@ export class DispatchService
 					}
 				},
 				log: {
-					info: (m) => this.logger.log(m),
+					info: (m) => this.logger.info(m),
 					warn: (m) => this.logger.warn(m),
 					error: (m, e) => this.logger.error(m, e),
 				},
@@ -1360,8 +1327,6 @@ export class DispatchService
 	}
 
 	private readonly bootHooks: (() => Promise<void>)[] = [];
-	/** Per-thread admission (#1193 R8): a rewind, an admission and a re-arm never interleave. */
-	private readonly admissions = new Map<string, Promise<unknown>>();
 
 	/** Why the app that set off this thread's turn may not have it run now, by its sign-in and limits; null when it may. */
 	appRefusal: (
@@ -1399,20 +1364,41 @@ export class DispatchService
 		this.bootHooks.push(hook);
 	}
 
-	/** One admission at a time per thread; in-process, as the event bus is (single process). */
-	withAdmission<T>(id: string, work: () => Promise<T>): Promise<T> {
-		const next = (this.admissions.get(id) ?? Promise.resolve())
-			.catch(() => {})
-			.then(work);
-		const tail = next.catch(() => {});
-		this.admissions.set(id, tail);
-		void tail.then(() => {
-			if (this.admissions.get(id) === tail) this.admissions.delete(id);
-		});
-		return next;
-	}
+	/**
+	 * One admission at a time per thread, so a rewind, an admission and a re-arm never interleave
+	 * (#1193 R8); in-process, as the event bus is (single process).
+	 */
+	readonly withAdmission = oneAtATimePerKey();
 
-	async onModuleInit(): Promise<void> {
+	/** The end of dispatch and its runs, once a stop began it. */
+	private ending: Promise<void> | null = null;
+
+	/** Stopping runs writes their ends, so the database closes after it. */
+	readonly lifetime = inOrder(
+		atStop(() => this.ending),
+		every(
+			RECHECK_MS,
+			(stopping) => this.recheckRecoveries(stopping),
+			(e) => this.logger.warn(`Could not check recoveries: ${String(e)}`),
+		),
+		every(
+			LEASE_RETRY_MS,
+			(stopping) =>
+				this.leasesLeft ? this.releaseEndedLeases(null, stopping) : undefined,
+			(e) => this.logger.warn(`Could not release leases: ${String(e)}`),
+		),
+		// Last, so a stop kills the runs before it ends the passes above, which can then start none.
+		// Awaited only after them: a run's last writes can wait behind a pass's open transaction.
+		between(
+			() => this.start(),
+			() => {
+				this.ending = this.stop();
+				this.ending.catch(() => {});
+			},
+		),
+	);
+
+	private async start(): Promise<void> {
 		sweepSecretFiles();
 		for (const hook of this.bootHooks)
 			await hook().catch((e) =>
@@ -1491,15 +1477,7 @@ export class DispatchService
 		// Fail closed: with recoveries neither checked nor parked, nothing is claimed until a check succeeds (#981 OBJ-013).
 		if (!checked && boot) {
 			this.dispatcher.hold();
-			this.recheckTimer = clock
-				.setInterval(() => {
-					void this.checkRecoveries(boot).then((ok) => {
-						if (!ok) return;
-						clock.clearInterval(this.recheckTimer);
-						this.dispatcher.unhold();
-					});
-				}, RECHECK_MS)
-				.unref();
+			this.unchecked = boot;
 		}
 		this.dispatcher.start();
 		if (process.env.PRISMALENS_DESKTOP_SMOKE_CONTROL)
@@ -1509,10 +1487,17 @@ export class DispatchService
 		);
 	}
 
-	/** Stopping runs writes their ends, so it finishes before the database closes (PrismaService). */
-	async beforeApplicationShutdown(): Promise<void> {
-		clock.clearInterval(this.recheckTimer);
-		clock.clearTimeout(this.leaseRetry);
+	private async recheckRecoveries(stopping: AbortSignal): Promise<void> {
+		if (
+			!this.unchecked ||
+			!(await this.checkRecoveries(this.unchecked, stopping))
+		)
+			return;
+		this.unchecked = null;
+		this.dispatcher.unhold();
+	}
+
+	private async stop(): Promise<void> {
 		await this.dispatcher.stop();
 		// Aborting a run only asks the harness to stop; its own process group
 		// never saw the terminal's signal, so kill it before the API exits.
@@ -1581,7 +1566,7 @@ export class DispatchService
 			// Attach the relay at enqueue time, exactly as the Redis subscription used to
 			// be opened here: the buffer must exist before the run's first event.
 			this.streamRelay.attach(data.threadId);
-			this.logger.log(
+			this.logger.info(
 				`Enqueued thread job ${jobId} for thread ${data.threadId}`,
 			);
 			// Don't wait for the next tick to notice work that just arrived.
@@ -1715,10 +1700,7 @@ export class DispatchService
 				where: {
 					threadId: id,
 					foldedBy: null,
-					OR: [
-						{ event: { contains: '"kind":"permission_' } },
-						{ event: { contains: '"kind":"ask_' } },
-					],
+					...ASK_EVENTS,
 				},
 				orderBy: { seq: "asc" },
 				select: { event: true },
@@ -2360,16 +2342,15 @@ export class DispatchService
 					select: { url: true },
 				})
 			: null;
-		const now = repo
-			? await checkoutRoot(repo.url).catch((e: unknown) => {
-					// Retryable, unlike a checkout that is gone: a wake tries again.
-					if (e instanceof CheckoutUnreadable)
-						throw new FollowUpRefused(e.message);
-					throw e;
-				})
-			: null;
-		if (!now || !sameCheckout(now, recorded))
-			throw new CheckoutGone(checkoutGoneReason(recorded));
+		const held =
+			!!repo &&
+			(await isCheckoutOf(repo.url, recorded).catch((e: unknown) => {
+				// Retryable, unlike a checkout that is gone: a wake tries again.
+				if (e instanceof CheckoutUnreadable)
+					throw new FollowUpRefused(e.message);
+				throw e;
+			}));
+		if (!held) throw new CheckoutGone(checkoutGoneReason(recorded));
 		return paths;
 	}
 
@@ -2421,11 +2402,16 @@ export class DispatchService
 	 */
 	private async releaseEndedLeases(
 		boot: { contained: Map<string, boolean> } | null,
+		stopping?: AbortSignal,
 	): Promise<void> {
 		const { released, failed } = await releaseIfGone(
 			this.prisma,
 			async (id, session, signal) =>
 				boot?.contained.get(id) ?? this.previousGone(id, session, signal),
+			null,
+			undefined,
+			undefined,
+			stopping,
 		).catch((e) => {
 			this.logger.warn(
 				`Could not release ended checkout leases: ${(e as Error).message}`,
@@ -2433,18 +2419,13 @@ export class DispatchService
 			return { released: 0, failed: 1 };
 		});
 		if (released > 0)
-			this.logger.log(`Released ${released} checkout lease(s) of ended runs`);
-		if (failed > 0) {
+			this.logger.info(`Released ${released} checkout lease(s) of ended runs`);
+		if (failed > 0 && !stopping?.aborted) {
 			this.logger.warn(
 				`Could not release ${failed} checkout lease(s); retrying in a minute`,
 			);
-			clock.clearTimeout(this.leaseRetry);
-			this.leaseRetry = clock.setTimeout(
-				() => void this.releaseEndedLeases(null),
-				LEASE_RETRY_MS,
-			);
-			this.leaseRetry.unref?.();
 		}
+		this.leasesLeft = failed > 0;
 	}
 
 	/** Before an admission: a lease on `path` whose run ended and whose agent is proven gone is released (#1024). */
@@ -2727,6 +2708,14 @@ export class DispatchService
 				return held.state === "waiting" || held.state === "handed_over"
 					? held
 					: null;
+			// A wake's message has the wake's id; a Stop may have ended the wake since it came due.
+			if (
+				with_.id &&
+				(await tx.threadWake.count({
+					where: { id: with_.id, state: "cancelled" },
+				}))
+			)
+				throw new FollowUpRefused("The wake was cancelled.");
 			const on = (await readPreview(tx, QUEUE_PREVIEW)) === "on";
 			if (
 				!(await queue.takes(tx, id, on, origin.kind)) &&
@@ -2754,18 +2743,8 @@ export class DispatchService
 	}
 
 	/** The run's turn as it stands now, and with `stop` that turn ended for a Send now; null when nothing runs. */
-	private askTurn(
-		id: string,
-		stop?: { turnId: number },
-	): Parameters<RunInterruptRequest["reply"]>[0] | null {
-		let state: Parameters<RunInterruptRequest["reply"]>[0] | null = null;
-		this.bus.publish<RunInterruptRequest>(runInterruptTopic(id), {
-			...stop,
-			reply: (s) => {
-				state = s;
-			},
-		});
-		return state;
+	private askTurn(id: string, stop?: { turnId: number }) {
+		return this.dispatcher.run(id)?.interrupt?.(stop?.turnId) ?? null;
 	}
 
 	/**
@@ -2821,7 +2800,9 @@ export class DispatchService
 		if (await queue.pauseOf(id)) return "paused";
 		if (item.nowOrder === null) return "turn";
 		if (this.askTurn(id)?.asking) return "question";
-		return (await queue.inAgentCutIn(id, this.prisma)) ? "cut_in" : "turn";
+		if (!(await queue.inAgentCutIn(id, this.prisma))) return "turn";
+		// The turn found may be this message's own, begun since it was read.
+		return (await queue.item(itemId))?.state === "waiting" ? "cut_in" : null;
 	}
 
 	/** Whether a message just sent waits in line, rather than opening the run that starts now. */
@@ -2880,22 +2861,34 @@ export class DispatchService
 		);
 	}
 
+	/** The message a Stop of this thread means now; null before its first job. */
+	rootNow(id: string): Promise<string | null> {
+		return this.store.rootOf(id);
+	}
+
 	/**
-	 * A Stop: what waits in the thread's line stays until Continue. `jobsEnded`: it ended the thread's
-	 * schedules too, so what those left waiting goes. With the preview off an empty line isn't held.
+	 * A Stop: what waits in the thread's line stays until Continue. `endJobs`: the agent's own wakes and
+	 * PR watches end too, with what they left waiting. With the preview off an empty line isn't held.
+	 * False when the message `root` is over: nothing was changed.
 	 */
 	async holdLine(
 		id: string,
 		by: MessageOrigin,
-		jobsEnded = false,
-	): Promise<void> {
-		const queue = this.queue;
-		if (!queue) return;
+		{ endJobs = false, root }: { endJobs?: boolean; root?: string } = {},
+	): Promise<boolean> {
+		const { queue } = this;
 		const on = await this.usesLine();
-		await this.prisma.$transaction(async (tx) => {
-			if (jobsEnded) await queue.takeBackJobs(tx, [id]);
-			if (on || (await queue.waits(id, tx)))
+		// One transaction with the check: the line can't hand over its next message in between.
+		return this.prisma.$transaction(async (tx) => {
+			if (root !== undefined && !(await runsNow(tx, id, root))) return false;
+			if (endJobs) {
+				// Before the sweep, so no wake adds a message behind it.
+				await endAgentWakes(tx, [id]);
+				await queue?.takeBackJobs(tx, [id]);
+			}
+			if (queue && (on || (await queue.waits(id, tx))))
 				await queue.pause(id, by, "stop", tx);
+			return true;
 		});
 	}
 
@@ -3122,18 +3115,11 @@ export class DispatchService
 		id?: string,
 		context?: JobMessageContext,
 	): MessageState {
-		let state: MessageState = null;
-		this.bus.publish<RunMessageRequest>(runMessageTopic(threadId), {
-			said,
-			mode,
-			attachments,
-			...(context ? { context } : {}),
-			...(id ? { id } : {}),
-			reply: (s) => {
-				state = s;
-			},
-		});
-		return state;
+		return (
+			this.dispatcher
+				.run(threadId)
+				?.message?.(said, mode, attachments, id, context) ?? null
+		);
 	}
 
 	/** The operator's answer to a live run's ask (#673 w21, #1024); null when it no longer waits. */
@@ -3142,27 +3128,12 @@ export class DispatchService
 		askId: string,
 		answer: AskAnswer,
 	): AskResult | "invalid" | null {
-		let result: AskResult | "invalid" | null = null;
-		this.bus.publish<RunAskRequest>(runAskTopic(threadId), {
-			askId,
-			answer,
-			reply: (r) => {
-				result = r;
-			},
-		});
-		return result;
+		return this.dispatcher.run(threadId)?.answer?.(askId, answer) ?? null;
 	}
 
 	/** Stop one sub-agent of a live run (#1025): false when its agent refused, null when nothing holds the run. */
 	cancelSubagent(threadId: string, sessionId: string): boolean | null {
-		let result: boolean | null = null;
-		this.bus.publish<RunSubagentRequest>(runSubagentTopic(threadId), {
-			sessionId,
-			reply: (r) => {
-				result = r;
-			},
-		});
-		return result;
+		return this.dispatcher.run(threadId)?.cancelSubagent?.(sessionId) ?? null;
 	}
 
 	/** Edit (`text`) or withdraw (`null`) a queued message; `moved` while it is edited elsewhere, null once the run claimed it (#1024). */
@@ -3185,15 +3156,7 @@ export class DispatchService
 			if (saved === "moved") return saved;
 			return saved === "saved" ? "edited" : null;
 		}
-		let state: "edited" | "withdrawn" | null = null;
-		this.bus.publish<RunQueueRequest>(runQueueTopic(threadId), {
-			messageId,
-			text,
-			reply: (s) => {
-				state = s;
-			},
-		});
-		return state;
+		return this.dispatcher.run(threadId)?.change?.(messageId, text) ?? null;
 	}
 
 	/** PrismaLens's own waiting message gets new text, or with null goes; false once the agent has it. */
@@ -3300,17 +3263,16 @@ export class DispatchService
 	}
 
 	/**
-	 * Ask a running thread to stop. Returns how many receivers took the request: 0 means nobody
-	 * holds the run or will ever write its terminal state, so the caller must.
+	 * Asks a running thread to stop. False when nobody holds the run or will ever write its
+	 * terminal state, so the caller must.
 	 */
-	async requestCancel(threadId: string): Promise<number> {
-		const receivers = this.bus.publish(runCancelTopic(threadId), {
-			kind: "cancel",
-		});
-		this.logger.log(
-			`Published cancel for thread ${threadId} (${receivers} receiver(s))`,
+	requestCancel(threadId: string): boolean {
+		const run = this.dispatcher.run(threadId);
+		run?.cancel();
+		this.logger.info(
+			`Cancel of thread ${threadId}: ${run ? "its run was told" : "no run holds it"}`,
 		);
-		return receivers;
+		return run !== null;
 	}
 
 	/**
@@ -3852,6 +3814,7 @@ export class DispatchService
 					? prev.priority
 					: (PRIORITY_ORDER[data.priority ?? "normal"] ?? 3),
 				runAt,
+				continues: true,
 				...(scheduled ? { kind: SCHEDULED_KIND } : {}),
 			});
 			return true;
@@ -3863,9 +3826,12 @@ export class DispatchService
 	 * this boot's rules before it may run (#981 OBJ-013).
 	 */
 	/** True once every pending recovery is checked, refused or parked; false leaves dispatch held. */
-	private async checkRecoveries(boot: BootContext): Promise<boolean> {
+	private async checkRecoveries(
+		boot: BootContext,
+		stopping?: AbortSignal,
+	): Promise<boolean> {
 		try {
-			return await this.revalidateRecoveries(boot);
+			return await this.revalidateRecoveries(boot, stopping);
 		} catch (e) {
 			this.logger.warn(
 				`Could not re-check recoveries left pending; holding them for the next start: ${(e as Error).message}`,
@@ -3877,13 +3843,18 @@ export class DispatchService
 		}
 	}
 
-	private async revalidateRecoveries(boot: BootContext): Promise<boolean> {
+	private async revalidateRecoveries(
+		boot: BootContext,
+		stopping?: AbortSignal,
+	): Promise<boolean> {
 		let settled = true;
 		const pending = await this.prisma.job.findMany({
 			where: { status: "pending" },
 			select: { threadId: true, payload: true },
 		});
 		for (const job of pending) {
+			// What is left stays pending, and the next start checks it.
+			if (stopping?.aborted) return false;
 			const id = job.threadId;
 			const resume = jobResume(job.payload);
 			const restart = resume?.restart;
@@ -4933,7 +4904,7 @@ export class DispatchService
 		try {
 			const cancelled = await this.store.cancelIfPending(threadId);
 			if (cancelled) {
-				this.logger.log(`Cancelled unclaimed thread job for ${threadId}`);
+				this.logger.info(`Cancelled unclaimed thread job for ${threadId}`);
 			}
 			return cancelled;
 		} catch (error) {
@@ -4954,7 +4925,7 @@ export class DispatchService
 		try {
 			const cancelled = await this.store.cancelOrphanedRun(threadId);
 			if (cancelled) {
-				this.logger.log(`Cancelled the orphaned thread job for ${threadId}`);
+				this.logger.info(`Cancelled the orphaned thread job for ${threadId}`);
 			}
 			return cancelled;
 		} catch (error) {

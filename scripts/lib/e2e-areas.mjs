@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-// The Linux browser runners by area (#1419), for scripts/ci-plan.mjs. Every run packs every spec onto
-// eight runners grouped by area. A PR also gets a shadow plan: the specs the areas its change reaches would
-// run (scripts/lib/areas.mjs), the runners they would take and the minutes saved. Nothing is skipped yet.
-import { readFileSync } from "node:fs";
+// The Linux browser runners by area (#1419), for scripts/ci-plan.mjs. A full run packs every spec onto
+// eight runners grouped by area. A ready PR whose change can be placed runs only the specs of the areas it
+// reaches (scripts/lib/areas.mjs), on fewer runners; anything it cannot place runs them all.
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { areasForPaths, CORE, loadAll, loadSpecs, related } from "./areas.mjs";
 
@@ -13,7 +13,7 @@ export const DURATIONS_FILE = "apps/web/e2e/durations.json";
 /** A Linux runner's Playwright workers; the runners a full run takes, as the numeric shards did. */
 const WORKERS = 4;
 const FULL_RUNNERS = 8;
-/** Seconds of tests a shadow runner should take, and the minutes a runner spends before its first test. */
+/** Seconds of tests a selected run's runner should take, and the minutes a runner spends before its first test. */
 const TARGET = 320;
 const SETUP_MINUTES = 4;
 const FRONTEND = "apps/web/";
@@ -202,53 +202,133 @@ export function recordDurations(main, basic) {
 	};
 }
 
-/** The test files holding a test whose first attempt failed, in Playwright json reports. */
-export function failedSpecs(/** @type {any[]} */ reports) {
-	const failed = new Set();
-	for (const report of reports)
-		for (const { file, test } of tests(report)) {
-			const id = specId(file);
-			const first = test.results?.[0]?.status;
-			if (id && first && first !== "passed" && first !== "skipped")
-				failed.add(id);
-		}
-	return [...failed].sort();
-}
+/** A listed or run test file as the runners name it, relative to apps/web. */
+const localId = (/** @type {string} */ file) =>
+	specId(file)?.slice(FRONTEND.length) ?? `e2e/${file.replaceAll("\\", "/")}`;
+
+/** The specs a runner holds, relative to apps/web. */
+const specsOf = (/** @type {Runner} */ runner) =>
+	runner.specs.split(" ").filter(Boolean);
 
 /**
- * The test files Playwright lists that no runner holds: a spec outside the dirs the planner reads.
- * The listing's files are relative to the config's testDir; a basic journey runs in its own step.
+ * The test files Playwright lists that no runner holds and the selection does not name as skipped: a spec
+ * outside the dirs the planner reads. A basic journey runs in its own step.
  * @param {any[]} listings `playwright test --list --reporter=json` reports
  * @param {Record<string, Runner>} runners
+ * @param {string[]} [skipped] repo-relative
  */
-export function unplanned(listings, runners) {
-	const held = new Set(
-		Object.values(runners).flatMap((r) => r.specs.split(" ").filter(Boolean)),
-	);
+export function unplanned(listings, runners, skipped = []) {
+	const held = new Set([
+		...Object.values(runners).flatMap(specsOf),
+		...skipped.map((s) => s.slice(FRONTEND.length)),
+	]);
 	const files = new Set();
 	for (const listing of listings)
 		for (const { file, test } of tests(listing)) {
 			if (test.projectName === "pair") continue;
-			const id = specId(file);
-			const local = id
-				? id.slice(FRONTEND.length)
-				: `e2e/${file.replaceAll("\\", "/")}`;
+			const local = localId(file);
 			if (!held.has(local)) files.add(local);
 		}
 	return [...files].sort();
 }
 
+/** Every test of a report by what names it in a listing and in a run alike, with its file. */
+function* named(/** @type {any} */ suite, /** @type {string[]} */ path = []) {
+	for (const spec of suite.specs ?? [])
+		for (const t of spec.tests ?? []) {
+			if (t.projectName === "pair") continue;
+			const file = localId(spec.file ?? suite.file);
+			yield {
+				file,
+				id: [t.projectName, file, ...path, spec.title].join(" › "),
+				results: t.results ?? [],
+			};
+		}
+	for (const child of suite.suites ?? [])
+		yield* named(child, child.title ? [...path, child.title] : path);
+}
+
 /**
- * @typedef {{ all: string } | { areas: string[], specs: string[], runners: Runners }} Shadow
- * @typedef {{ full: Runners, shadow: Shadow }} E2EPlan
+ * What a selected run did not run of what its plan promised, from Playwright's own listing and each runner's
+ * reports: a runner that sent no report, or a listed test of a planned spec that no runner ran.
+ * A spec whose every test is `@reset-data` or quarantined is not in the listing; the reset legs run it.
+ * @param {{ listing: any, reports: Record<string, { main?: any, basic?: any }>, runners: Record<string, Runner> }} input
+ * @returns {string[]}
+ */
+export function unrun({ listing, reports, runners }) {
+	const planned = new Set(Object.values(runners).flatMap(specsOf));
+	const listed = [...named(listing)].filter((t) => planned.has(t.file));
+	if (listed.length === 0) return ["the listing holds no test of the plan"];
+	const files = new Set(listed.map((t) => t.file));
+	/** @type {string[]} */
+	const missing = [];
+	/** @type {Set<string>} */
+	const ran = new Set();
+	for (const [id, runner] of Object.entries(runners)) {
+		const { main, basic } = reports[id] ?? {};
+		if (!main && specsOf(runner).some((s) => files.has(s)))
+			missing.push(`runner ${id} sent no report of its specs`);
+		if (![...(basic ? named(basic) : [])].some((t) => t.results.length > 0))
+			missing.push(`runner ${id} ran no basic journey`);
+		for (const t of main ? named(main) : [])
+			if (t.results.length > 0) ran.add(t.id);
+	}
+	return [...missing, ...listed.map((t) => t.id).filter((t) => !ran.has(t))];
+}
+
+const JOURNEYS = `${FRONTEND}e2e/journeys/`;
+/** A first start and a thread in a project: a selected run always holds them, whatever the change reaches. */
+const SMOKE = [
+	`${JOURNEYS}first-run.spec.ts`,
+	`${JOURNEYS}project-thread.spec.ts`,
+];
+/** Every gallery state's words and roles, which any page or component can change. */
+const GALLERY = `${JOURNEYS}gallery-aria.spec.ts`;
+/** GitHub lists no more of a PR's files than this. */
+const LISTED_MAX = 3000;
+/** A test that covers a registered behaviour row; `behaviour` in e2e-browser.yml needs every spec's report. */
+const BEHAVIOUR = /@behaviour:/;
+
+/**
+ * Why a change must run every spec whatever areas it reaches, or null: a deleted or renamed-away file, whose
+ * importers are gone from the graph, or a test file that covers a behaviour row on either side of the change.
+ * @param {{ files: string[], ignore: (file: string) => boolean, now: (file: string) => string | null, was: (file: string) => string | null }} input
+ * `now` and `was` read a file after and before the change; null when it is not there.
+ * @returns {string | null}
+ */
+export function wholeSuite({ files, ignore, now, was }) {
+	for (const file of files) {
+		if (ignore(file) || file.endsWith(".md")) continue;
+		const text = now(file);
+		if (text === null) return `${file} is deleted or renamed`;
+		if (
+			/\.(test|spec)\.tsx?$|\.feature$/.test(file) &&
+			(BEHAVIOUR.test(text) || BEHAVIOUR.test(was(file) ?? ""))
+		)
+			return `${file} covers a behaviour row`;
+	}
+	return null;
+}
+
+/**
+ * @typedef {{ all: string } | { areas: string[], specs: string[], skipped: string[], runners: Runners }} Selection
+ * `all` says why every spec runs; else the specs that run, repo-relative, and those left to main's run.
+ * @typedef {{ full: Runners, selection: Selection }} E2EPlan
  */
 
 /**
- * Every spec on eight area runners, and the shadow plan for a PR's change (`all` for any other event).
- * @param {{ root: string, files: string[], event: string, ignore: (file: string) => boolean }} input
+ * Every spec on eight area runners, and what a PR's change selects of them (`all` for any other event).
+ * @param {{ root: string, files: string[], event: string, ignore: (file: string) => boolean, was: (file: string) => string | null, load?: typeof loadAll }} input
  * @returns {Promise<E2EPlan>}
  */
-export async function planE2e({ root, files, event, ignore }) {
+export async function planE2e({
+	root,
+	files,
+	event,
+	ignore,
+	was,
+	load = loadAll,
+}) {
 	/** @type {Durations} */
 	const durations = JSON.parse(
 		readFileSync(join(root, DURATIONS_FILE), "utf8"),
@@ -256,18 +336,48 @@ export async function planE2e({ root, files, event, ignore }) {
 	const tags = loadSpecs(root);
 	const every = Object.keys(tags);
 	const full = bins({ specs: every, tags, durations, runners: FULL_RUNNERS });
-	if (event !== "pull_request") return { full, shadow: { all: event } };
-	const reach = areasForPaths(files, await loadAll(root), ignore);
-	if (reach.all) return { full, shadow: { all: reach.all } };
-	const specs = selectSpecs({ ...reach, tags });
-	if (specs.length === every.length)
-		return { full, shadow: { all: "the change reaches every spec" } };
+	const all = (/** @type {string} */ why) => ({
+		full,
+		selection: { all: why },
+	});
+	if (event !== "pull_request") return all(event);
+	if (files.length === 0) return all("no changed files listed");
+	if (files.length >= LISTED_MAX)
+		return all("the changed files list is cut short");
+	const whole = wholeSuite({
+		files,
+		ignore,
+		was,
+		now: (f) =>
+			existsSync(join(root, f)) ? readFileSync(join(root, f), "utf8") : null,
+	});
+	if (whole) return all(whole);
+	const reach = areasForPaths(files, await load(root), ignore);
+	if (reach.all) return all(reach.all);
+	const always = [
+		...SMOKE,
+		...(files.some((f) => f.startsWith(`${FRONTEND}src/`)) ? [GALLERY] : []),
+	];
+	const gone = always.find((s) => !every.includes(s));
+	if (gone) return all(`${gone}, which every selected run holds, is missing`);
+	const specs = selectSpecs({
+		areas: reach.areas,
+		specs: [...reach.specs, ...always],
+		tags,
+	});
+	const runners = bins({ specs, tags, durations });
+	if (
+		specs.length === every.length ||
+		Object.keys(runners.bins).length >= FULL_RUNNERS
+	)
+		return all("the change reaches too many specs to save a runner");
 	return {
 		full,
-		shadow: {
+		selection: {
 			areas: reach.areas,
 			specs,
-			runners: bins({ specs, tags, durations }),
+			skipped: every.filter((s) => !specs.includes(s)),
+			runners,
 		},
 	};
 }

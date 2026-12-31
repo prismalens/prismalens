@@ -5,7 +5,7 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
-import { toast } from "@/hooks/use-toast";
+import { toast } from "@/lib/toast";
 import { Toaster } from "./toaster";
 
 (

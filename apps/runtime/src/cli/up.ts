@@ -3,7 +3,7 @@
 
 /**
  * `pl up` — boot the whole app as ONE process on ONE port, with no external
- * services: the NestJS API, the SPA it serves from its own static dir, and a
+ * services: the API, the SPA it serves from its own static dir, and a
  * SQLite database created on first run.
  *
  * Every path below is resolved from the INSTALLED package's own folder: the
@@ -14,6 +14,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { personEnv, setOwnEnv } from "@prismalens/agent-host/own-env";
 import { defineCommand } from "citty";
 import consola from "consola";
 import { homePaths, isNightlyBuild } from "../host/config/index.js";
@@ -51,7 +52,6 @@ import {
 	watchPairings,
 } from "./up-console.js";
 import { updateNotice } from "./update-notice.js";
-import { completePendingRestore } from "./upgrade-trial.js";
 import { cliVersion } from "./version.js";
 
 /** The ready line names a nightly build, so a pasted terminal shows which one ran (#1024). */
@@ -75,7 +75,7 @@ export async function bootPackagedApi(main: string): Promise<void> {
 }
 
 interface PackagedApi {
-	/** Absolute path to the compiled Nest entrypoint. */
+	/** Absolute path to the compiled API entrypoint. */
 	main: string;
 	/** Absolute path to the built SPA it serves. */
 	staticDir: string;
@@ -150,7 +150,8 @@ export default defineCommand({
 
 		// The packaged app always runs as production, whatever the shell exports;
 		// CI's packed smoke and app-boot runs set the same value.
-		process.env.NODE_ENV = "production";
+		// Recorded, so what runs for the person gets their own back.
+		setOwnEnv("NODE_ENV", "production");
 		if (args.port) process.env.PRISMALENS_PORT = String(args.port);
 		if (args.host) process.env.PRISMALENS_HOST = String(args.host);
 		if (args.lan || args["tailscale-serve"]) {
@@ -190,15 +191,9 @@ export default defineCommand({
 		ensureAppDataDir();
 		const workspaceDir = getAppDataDir();
 		mkdirSync(workspaceDir, { recursive: true });
-		// Before the API opens the database: a rollback cut short finishes first (#766).
-		if (completePendingRestore(workspaceDir)) {
-			consola.warn(
-				"Finished restoring the database from an interrupted upgrade rollback.",
-			);
-		}
 
 		// NO migration code here. The API bootstrap runs the shipped migration
-		// runner (`store/migrator`) before Nest starts, and `pl up`
+		// runner (`store/migrator`) before its services start, and `pl up`
 		// boots the API by importing it below — in THIS process, so that runner
 		// covers this path too. `pl up` migrating first would be a second,
 		// redundant pass over the same ledger (issue #335).
@@ -225,6 +220,7 @@ export default defineCommand({
 				portInUseLine(
 					bind.port,
 					holder.kind === "different-instance" && holder.instanceId !== null,
+					process.env.PRISMALENS_SERVICE === "1",
 				),
 			);
 			process.exit(1);
@@ -353,6 +349,7 @@ async function printStartupLink(
 		: null;
 	if (!command) return;
 	const child = spawn(command.file, command.args, {
+		env: personEnv(),
 		windowsHide: true,
 		detached: true,
 		stdio: "ignore",

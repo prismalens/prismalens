@@ -6,8 +6,10 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
 	cpSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	symlinkSync,
@@ -15,17 +17,19 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { test } from "node:test";
 import { parse } from "yaml";
 import {
 	admissionLegs,
+	affectedPins,
 	applied,
 	bumpVerdict,
 	CANDIDATE_ERROR,
 	gateVerdict,
 	HELD_TITLE,
 	heldComment,
+	mergeFiles,
 	moves,
 	pick,
 	pickVersion,
@@ -530,8 +534,215 @@ test("proofs.yml fails the legs step when the script fails, never an empty matri
 	// An assignment carries the command's exit status; `echo "$(…)"` drops it.
 	assert.equal(
 		wf.jobs["agent-legs"].steps.find((st) => st.id === "legs").run,
-		'legs=$(node scripts/agent-bump.mjs legs)\necho "legs=$legs" >> "$GITHUB_OUTPUT"\n',
+		'legs=$(node scripts/agent-bump.mjs affected-legs)\necho "legs=$legs" >> "$GITHUB_OUTPUT"\n',
 	);
+});
+
+test("proofs.yml reads the PR's merge commit and labels for its legs, and skips the matrix only on an exact []", () => {
+	const { jobs } = parse(
+		readFileSync(join(ROOT, ".github/workflows/proofs.yml"), "utf8"),
+	);
+	const steps = jobs["agent-legs"].steps;
+	assert.equal(steps[0].with["fetch-depth"], 2);
+	assert.deepEqual(steps.find((st) => st.id === "legs").env, {
+		LABELS: "${{ toJSON(github.event.pull_request.labels.*.name) }}",
+	});
+	assert.equal(
+		jobs["harness-admission"].if,
+		"needs.agent-legs.outputs.legs != '[]'",
+	);
+});
+
+const qualified = (files, over = {}) =>
+	affectedPins({ pins: agentPins(), files, ...over }).pins.map((p) => p.agent);
+const EVERY_AGENT = ["claude-code", "codex", "opencode"];
+const MIGRATION =
+	"packages/@prismalens/database/prisma/sqlite/schema/20261227010000_message_behind_apps/migration.sql";
+
+test("a migration, a scripted session, the UI, tests and docs qualify no agent", () => {
+	assert.deepEqual(
+		qualified([
+			MIGRATION,
+			"packages/@prismalens/database/prisma/sqlite/schema/app.prisma",
+			"apps/runtime/src/automation/wakes/inbox.service.ts",
+			"apps/runtime/src/threads/tree/thread-tree.service.ts",
+			"apps/runtime/src/transport/tool-clients/outside-admission.service.ts",
+			"apps/runtime/src/agents/engine/runner/acp-client.test.ts",
+			"apps/runtime/test/scenarios/message-origin.int.spec.ts",
+			"apps/web/src/routes/index.tsx",
+			"scripts/fakes/sessions/compact-held.json",
+			"docs/internals/03_threads.md",
+		]),
+		[],
+	);
+});
+
+test("one agent's own files qualify that agent, and two agents' files both", () => {
+	const own = [
+		"packages/wire/src/providers/agent/codex/pin.json",
+		"packages/agent-host/src/registry/agents/codex.ts",
+		"scripts/agent-locks/codex/package-lock.json",
+	];
+	assert.deepEqual(
+		own.map((f) => qualified([f, MIGRATION])),
+		[["codex"], ["codex"], ["codex"]],
+	);
+	assert.deepEqual(
+		qualified([
+			"scripts/agent-locks/opencode-ai/plugin-deps/package.json",
+			"packages/agent-host/src/registry/agents/claude-code.ts",
+		]),
+		["claude-code", "opencode"],
+	);
+});
+
+test("a file every agent runs through, or one on no rule, qualifies every agent whatever changes beside it", () => {
+	const shared = [
+		"apps/runtime/src/agents/engine/run/run-thread.ts",
+		"apps/runtime/src/transport/gateway/tools/threads.ts",
+		"apps/runtime/src/threads/asks/ask-action.ts",
+		"apps/runtime/scripts/engine/acp-matrix.ts",
+		"apps/runtime/package.json",
+		"packages/wire/src/schemas/thread-run.ts",
+		"packages/wire/src/providers/agent/family.ts",
+		"packages/agent-host/src/registry/agents/cursor.ts",
+		"packages/agent-host/src/registry/facts.ts",
+		"scripts/fakes/scenarios/admission.json",
+		"scripts/lib/windows-process-tree.mjs",
+		".github/workflows/proofs.yml",
+		"pnpm-lock.yaml",
+		"a-new-folder/file.ts",
+	];
+	assert.deepEqual(
+		shared.map((f) =>
+			qualified([
+				MIGRATION,
+				"packages/wire/src/providers/agent/codex/pin.json",
+				f,
+			]),
+		),
+		shared.map(() => EVERY_AGENT),
+	);
+});
+
+test("an unreadable change, a release, a pin bump and an opt-in label qualify every agent", () => {
+	assert.deepEqual(
+		[
+			qualified(null),
+			qualified([]),
+			qualified([MIGRATION], { headRef: "release-please--branches--main" }),
+			qualified([MIGRATION], { headRef: "pin-bump/codex" }),
+			qualified([MIGRATION], { labels: ["full-ci"] }),
+			qualified([MIGRATION], { labels: ["tool-search"] }),
+		],
+		Array(6).fill(EVERY_AGENT),
+	);
+	assert.deepEqual(qualified([MIGRATION], { labels: ["other"] }), []);
+});
+
+test("every file the qualification scripts load qualifies an agent", () => {
+	const seen = new Set();
+	const queue = [
+		"scripts/admission-fake.mjs",
+		"apps/runtime/scripts/engine/acp-admission.ts",
+		"apps/runtime/scripts/engine/acp-matrix.ts",
+		// Data the scripted model reads by joined paths, which the walk below cannot follow.
+		...readdirSync(join(ROOT, "scripts/fakes/scenarios"), { recursive: true })
+			.filter((f) => f.endsWith(".json"))
+			.map((f) => `scripts/fakes/scenarios/${f.replaceAll("\\", "/")}`),
+	];
+	for (let file = queue.pop(); file; file = queue.pop()) {
+		if (seen.has(file)) continue;
+		seen.add(file);
+		if (file.endsWith(".json")) continue;
+		const text = readFileSync(join(ROOT, file), "utf8").replace(
+			/^(import|export) type [^;]*;/gm,
+			"",
+		);
+		// Any quoted relative module, so a path given to `new URL` counts beside an import.
+		for (const [, to] of text.matchAll(/"(\.\.?\/[^"\s]+\.m?[jt]s)"/g)) {
+			const at = join(ROOT, dirname(file), to);
+			const found = [at, at.replace(/\.js$/, ".ts")].find((p) => existsSync(p));
+			if (found) queue.push(relative(ROOT, found).replaceAll("\\", "/"));
+		}
+	}
+	// The walk went through the engine and the tools the stub gateway loads by path.
+	assert.deepEqual(
+		[
+			"apps/runtime/src/agents/engine/runner/acp-client.ts",
+			"apps/runtime/src/transport/gateway/tools/threads.ts",
+			"apps/runtime/src/threads/asks/ask-action.ts",
+		].filter((f) => !seen.has(f)),
+		[],
+	);
+	assert.deepEqual(
+		[...seen].filter((f) => qualified([f]).length === 0),
+		[],
+	);
+});
+
+test("affected-legs reads a PR's merge commit, and gives every leg for a plain commit or another event", (t) => {
+	const repo = mkdtempSync(join(tmpdir(), "agent-bump-merge-"));
+	t.after(() => rmSync(repo, { recursive: true, force: true }));
+	mkdirSync(join(repo, "scripts"));
+	for (const f of [
+		"scripts/agent-bump.mjs",
+		"scripts/agent-pins.mjs",
+		AGENTS_DIR,
+	])
+		cpSync(join(ROOT, f), join(repo, f), { recursive: true });
+	const git = (...args) =>
+		execFileSync(
+			"git",
+			["-c", "user.name=t", "-c", "user.email=t@t", ...args],
+			{ cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+		);
+	const legs = (GITHUB_EVENT_NAME, LABELS = "[]") =>
+		JSON.parse(
+			execFileSync(
+				process.execPath,
+				[join(repo, "scripts/agent-bump.mjs"), "affected-legs"],
+				{
+					encoding: "utf8",
+					stdio: ["ignore", "pipe", "pipe"],
+					env: {
+						...process.env,
+						GITHUB_EVENT_NAME,
+						GITHUB_HEAD_REF: "x",
+						LABELS,
+					},
+				},
+			),
+		);
+	const every = admissionLegs(agentPins());
+	git("init", "-q", "-b", "main");
+	writeFileSync(join(repo, "engine.ts"), "a\nb\nc\n");
+	git("add", ".");
+	git("commit", "-q", "-m", "base");
+	assert.equal(mergeFiles(repo), null);
+	assert.deepEqual(legs("pull_request"), every);
+
+	git("checkout", "-q", "-b", "pr");
+	mkdirSync(join(repo, "docs"));
+	writeFileSync(join(repo, "docs/a.md"), "a");
+	git("add", ".");
+	git("commit", "-q", "-m", "docs");
+	git("checkout", "-q", "main");
+	git("commit", "-q", "--allow-empty", "-m", "main moved");
+	git("merge", "-q", "--no-ff", "-m", "merge", "pr");
+	assert.deepEqual(mergeFiles(repo), ["docs/a.md"]);
+	assert.deepEqual(legs("pull_request"), []);
+	assert.deepEqual(legs("pull_request", '["full-ci"]'), every);
+	assert.deepEqual(legs("schedule"), every);
+
+	// A file moved into docs still counts under the name it left.
+	git("checkout", "-q", "-b", "move");
+	git("mv", "engine.ts", "docs/engine.ts");
+	git("commit", "-q", "-m", "move");
+	git("checkout", "-q", "main");
+	git("merge", "-q", "--no-ff", "-m", "merge move", "move");
+	assert.deepEqual(mergeFiles(repo), ["docs/engine.ts", "engine.ts"]);
+	assert.deepEqual(legs("pull_request"), every);
 });
 
 test("a candidate publishes only past the product's launch path on Linux and a spaced install on Windows (classes L, P)", () => {

@@ -4,7 +4,7 @@
 
 import type { ThreadRow } from "@prismalens/wire";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, createElement, type ReactElement } from "react";
+import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -40,7 +40,7 @@ interface Said {
 	title: string;
 	description?: string;
 	gone: boolean;
-	action?: ReactElement<{ onClick: () => void }>;
+	action?: { onClick: () => void };
 }
 const said = vi.hoisted(() => [] as Said[]);
 const say = vi.hoisted(() => (t: Omit<Said, "gone">) => {
@@ -52,7 +52,7 @@ const say = vi.hoisted(() => (t: Omit<Said, "gone">) => {
 		},
 	};
 });
-vi.mock("@/hooks/use-toast", () => ({ toast: say }));
+vi.mock("@/lib/toast", () => ({ toast: say }));
 vi.mock("@/lib/api/hooks/use-threads-orpc", async (real) => ({
 	...(await real<object>()),
 	threadMenuMutations: {
@@ -296,7 +296,7 @@ describe("archiving from a row's menu", () => {
 		await ids(thread());
 		await act(async () => ctx.toggleArchive());
 		expect(said.map((s) => s.title)).toEqual(["Thread archived"]);
-		await act(async () => said[0]?.action?.props.onClick());
+		await act(async () => said[0]?.action?.onClick());
 	};
 
 	it("says the thread is still archived when Undo fails, and tries again", async () => {
@@ -319,7 +319,7 @@ describe("archiving from a row's menu", () => {
 			["Still archived", "No connection", false],
 		]);
 		refuse = false;
-		await act(async () => said[1]?.action?.props.onClick());
+		await act(async () => said[1]?.action?.onClick());
 		expect(archives.calls).toEqual([true, false, false]);
 		expect(said.map((s) => s.gone)).toEqual([true, true]);
 	});
@@ -418,7 +418,7 @@ describe("pinning from the row's button, its menu and its shortcut", () => {
 			{ title: "Not pinned", description: "The host is offline", gone: false },
 		]);
 		pins.answer = () => Promise.resolve({});
-		await act(async () => said[0]?.action?.props.onClick());
+		await act(async () => said[0]?.action?.onClick());
 		expect(said).toMatchObject([{ gone: true }]);
 		expect(pins.calls).toEqual([
 			{ id: "t-1", on: true },

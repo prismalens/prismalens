@@ -3,14 +3,6 @@
 
 import { randomUUID } from "node:crypto";
 import {
-	forwardRef,
-	Inject,
-	Injectable,
-	Logger,
-	type OnModuleInit,
-	Optional,
-} from "@nestjs/common";
-import {
 	type BlockedMode,
 	type CanonicalEvent,
 	COLD_RESUME_TOKENS,
@@ -32,14 +24,17 @@ import {
 	parseReset,
 	retryDelayMs,
 } from "../../agents/engine/index.js";
-import { HarnessService } from "../../agents/harness/harness.service.js";
+import type { HarnessService } from "../../agents/harness/harness.service.js";
 import * as clock from "../../host/clock.js";
+import { once } from "../../host/lifetime.js";
+import { Logger } from "../../host/logger/index.js";
+import { oneAtATimePerKey } from "../../host/turns.js";
 import type { Prisma } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	AppGone,
 	CheckoutGone,
-	DispatchService,
+	type DispatchService,
 	FollowUpRefused,
 	type FollowUpSession,
 } from "../../threads/dispatch/dispatch.service.js";
@@ -49,10 +44,10 @@ import {
 } from "../../threads/dispatch/message-origin.js";
 import {
 	followUpBlockedReason,
-	ThreadRunsService,
+	type ThreadRunsService,
 } from "../../threads/runs/thread-runs.service.js";
 import { raisesApp } from "../../threads/tree/app-reach.js";
-import { InboxService, wakeMessage, wakeSource } from "./inbox.service.js";
+import { type InboxService, wakeMessage, wakeSource } from "./inbox.service.js";
 import {
 	type AgentSessionFacts,
 	compactCommandOf,
@@ -70,7 +65,7 @@ import {
 	threadSession,
 	usedOf,
 } from "./session.js";
-import { type Wake, WakesService } from "./wakes.service.js";
+import type { Wake, WakesService } from "./wakes.service.js";
 
 /** A wake whose resume keeps being refused (a busy folder, a held checkout) gives up after this long. */
 const REFUSED_FOR_MS = 24 * 60 * 60_000;
@@ -127,8 +122,7 @@ type ThreadRow = {
  * evidenced, and the cold-session choices reach the follow-up. Wakes fire from
  * the schedules loop's 30 s pass.
  */
-@Injectable()
-export class SessionLifecycleService implements OnModuleInit {
+export class SessionLifecycleService {
 	private readonly logger = new Logger(SessionLifecycleService.name);
 	/** Injectable for tests: an agent that qualifies for idle compaction exists in none of today's rows. */
 	facts: (harness: string | null) => AgentSessionFacts | null = registryFacts;
@@ -139,12 +133,13 @@ export class SessionLifecycleService implements OnModuleInit {
 		private readonly wakes: WakesService,
 		private readonly dispatch: DispatchService,
 		private readonly harness: HarnessService,
-		@Inject(forwardRef(() => ThreadRunsService))
 		private readonly threadRuns: ThreadRunsService,
-		@Optional() private readonly inbox?: InboxService,
+		private readonly inbox?: InboxService,
 	) {}
 
-	onModuleInit(): void {
+	readonly lifetime = once(() => this.listen());
+
+	private listen(): void {
 		this.dispatch.providerStopped = (id) => this.limited(id);
 		this.dispatch.onRunSettled(async (id, outcome) => {
 			await this.onSettled(id, outcome);
@@ -716,23 +711,11 @@ export class SessionLifecycleService implements OnModuleInit {
 		);
 	}
 
-	private readonly locks = new Map<string, Promise<void>>();
-
 	/**
 	 * One admission at a time per thread, so two never pass the ceiling together; the PR
 	 * bundler and rebuild hold it too (#1179 D23). Not re-entrant: never call it from `fn`.
 	 */
-	async withThreadLock(id: string, fn: () => Promise<void>): Promise<void> {
-		const prior = this.locks.get(id) ?? Promise.resolve();
-		const next = prior.then(fn, fn);
-		const settled = next.catch(() => undefined);
-		this.locks.set(id, settled);
-		try {
-			await next;
-		} finally {
-			if (this.locks.get(id) === settled) this.locks.delete(id);
-		}
-	}
+	readonly withThreadLock = oneAtATimePerKey();
 
 	private async fireLimit(
 		due: Wake,

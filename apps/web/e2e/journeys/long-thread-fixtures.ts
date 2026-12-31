@@ -10,6 +10,7 @@ import type { Page } from "@playwright/test";
  */
 export function seedLongThread(items?: number): { id: string; root: string } {
 	const out = execSync("pnpm --silent --filter prismalens seed:long-thread", {
+		windowsHide: true,
 		encoding: "utf8",
 		env: {
 			...process.env,

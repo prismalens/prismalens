@@ -103,6 +103,7 @@ function descendantPids(/** @type {number} */ root) {
 		let out = "";
 		try {
 			out = execFileSync("pgrep", ["-P", String(queue.shift())], {
+				windowsHide: true,
 				encoding: "utf8",
 			});
 		} catch {
@@ -124,6 +125,7 @@ function killTree(/** @type {number | undefined} */ pid) {
 	if (WIN) {
 		try {
 			execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], {
+				windowsHide: true,
 				stdio: "ignore",
 			});
 		} catch {
@@ -151,7 +153,12 @@ const sleep = (/** @type {number} */ ms) =>
  */
 export function runLauncher(bin, args, options = {}) {
 	const { command, args: rest, shell } = launcherCommand(bin, args);
-	return execFileSync(command, rest, { encoding: "utf8", shell, ...options });
+	return execFileSync(command, rest, {
+		encoding: "utf8",
+		shell,
+		windowsHide: true,
+		...options,
+	});
 }
 
 /**
@@ -342,6 +349,7 @@ export async function openPackedTarget(config, log = console.log) {
 				const { command, args, shell } = launcherCommand(bin, ["up"]);
 				return spawn(command, args, {
 					shell,
+					windowsHide: true,
 					stdio: ["ignore", "pipe", "pipe"],
 					env: {
 						...process.env,

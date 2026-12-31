@@ -163,17 +163,9 @@ function createInMemoryPairingStore() {
 		},
 		revokeDevice: async (id: string, at: Date) => {
 			const device = devices.get(id);
-			if (!device || device.revokedAt !== null) return null;
+			if (!device || device.revokedAt !== null) return false;
 			device.revokedAt = at;
-			return {
-				id: device.id,
-				name: device.name,
-				scopes: [...device.scopes],
-				userAgent: device.userAgent,
-				createdAt: device.createdAt,
-				lastSeenAt: device.lastSeenAt,
-				revokedAt: device.revokedAt,
-			};
+			return true;
 		},
 	};
 

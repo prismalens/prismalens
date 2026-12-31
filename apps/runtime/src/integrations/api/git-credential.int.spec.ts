@@ -32,6 +32,7 @@ const { RepositoriesService } = await import("../../projects/repositories/reposi
 const { RepoSourceService } = await import("../../agents/harness/repo-source.service.js");
 const { TelemetryService } = await import("../../host/telemetry/telemetry.service.js");
 import type { GitHttpServer } from "../../agents/harness/__fixtures__/git-http-server.js";
+import { startService } from "../../../test/support/running.js";
 
 vi.setConfig({ testTimeout: 42_000 }); // slowest test 13895 ms; 3x, rounded up to the second, at least 5 s (#1154)
 const { startGitHttpServer } = await import(
@@ -107,15 +108,7 @@ describe("Git Credential Integration Scenarios (S1-S8, S8b, S11, S13)", { timeou
 		prisma = new PrismaService();
 		await prisma.$connect();
 
-		// Configure mock ConfigService for CredentialsService with encryption key
-		const mockConfigService = {
-			get: (key: string) => {
-				if (key === "PRISMALENS_ENCRYPTION_KEY")
-					return "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-				return undefined;
-			},
-		};
-		credentialsService = new CredentialsService(mockConfigService as any);
+		credentialsService = new CredentialsService("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
 
 		telemetryService = {
 			capture: vi.fn(async () => {}),
@@ -126,7 +119,7 @@ describe("Git Credential Integration Scenarios (S1-S8, S8b, S11, S13)", { timeou
 			credentialsService,
 			telemetryService,
 		);
-		integrationsService.onModuleInit();
+		await startService(integrationsService);
 
 		gitCredentialService = new GitCredentialService(
 			prisma,

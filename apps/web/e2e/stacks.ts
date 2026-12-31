@@ -12,10 +12,10 @@ import {
 	resolve,
 } from "node:path";
 import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
-import { resolveOnPath } from "prismalens/host/config/harness-selection";
 import systemTools from "../../../scripts/system-tools.json" with {
 	type: "json",
 };
+import { resolveOnPath } from "../../runtime/dist/src/host/config/harness-selection.js";
 
 /** One API + one Vite on their own ports and workspace, owned by one Playwright worker. */
 export interface Stack {
@@ -50,6 +50,75 @@ export function stackFor(
 			process.env.PRISMALENS_E2E_BUILT === "1"
 				? `http://localhost:${String(apiBase + index * 2)}`
 				: `http://localhost:${frontendPort}`,
+	};
+}
+
+/** Where the stack's fake agents keep their state. */
+export const fakeAgentStateDir = (stack: Stack) =>
+	join(stack.workspaceDir, "fake-agent-state");
+
+const inherited = (env: NodeJS.ProcessEnv): Record<string, string> =>
+	Object.fromEntries(
+		Object.entries(env).filter(
+			(e): e is [string, string] => e[1] !== undefined,
+		),
+	);
+
+/** The environment of a stack's servers, over what this process inherited. */
+export function stackEnv(
+	stack: Stack,
+	toolsPath: string,
+	env: NodeJS.ProcessEnv = process.env,
+): Record<string, string> {
+	// The fake ACP agent on PATH as `opencode`, `claude-agent-acp` and `claude`: the server's
+	// harness gate passes and a run replays scripts/fakes/sessions/success.json
+	// (or the session a `fake-session:<name>` in the prompt picks).
+	const harnessBinDir = join(stack.workspaceDir, "harness-bin");
+	return {
+		...inherited(env),
+		PATH: `${harnessBinDir}${delimiter}${toolsPath}`,
+		// The server reads permissions from Claude's settings, so never the developer's own. The
+		// fake `claude` signs in to this same folder when no folder is named (fake-acp-agent.mjs).
+		CLAUDE_CONFIG_DIR: join(fakeAgentStateDir(stack), "external", ".claude"),
+		PRISMALENS_HOME: stack.workspaceDir,
+		PRISMALENS_SEED_DEMO: "1",
+		// Both servers read these: the API binds PRISMALENS_PORT, and Vite both
+		// binds PRISMALENS_FRONTEND_PORT and proxies /api to PRISMALENS_PORT.
+		PRISMALENS_PORT: stack.apiPort,
+		// The suite pairs itself (e2e/pair.setup.ts); the dev auto-pair would double it.
+		PRISMALENS_DEV_PAIR: "off",
+		PRISMALENS_FRONTEND_PORT: stack.frontendPort,
+		// Better Auth rejects a sign-in from an origin it does not trust, and the
+		// browser's origin here is Vite's. Moving the port without this yields
+		// "Invalid origin" on every login.
+		PRISMALENS_FRONTEND_URL: stack.frontendURL,
+		PRISMALENS_CORS_ORIGIN: stack.frontendURL,
+		// Separate optimizer caches: concurrent Vites rewriting one would race.
+		PRISMALENS_VITE_CACHE_DIR: join(
+			import.meta.dirname,
+			"..",
+			"node_modules",
+			`.vite-e2e-${stack.index}`,
+		),
+	};
+}
+
+/**
+ * The environment of the packed app (`PL_UP_E2E=1`), whose install prefix is its own root. No
+ * fake agent is on its PATH, so Codex's folder is set here too; the sim sets it for a stack.
+ */
+export function packedEnv(
+	prefix: string,
+	port: string,
+	env: NodeJS.ProcessEnv = process.env,
+): Record<string, string> {
+	return {
+		...inherited(env),
+		CLAUDE_CONFIG_DIR: join(prefix, "agent-config", "claude"),
+		CODEX_HOME: join(prefix, "agent-config", "codex"),
+		PL_UP_PORT: port,
+		PL_UP_PREFIX: prefix,
+		PRISMALENS_SIM_DIR: join(prefix, "sim"),
 	};
 }
 

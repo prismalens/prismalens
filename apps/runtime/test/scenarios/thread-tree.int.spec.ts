@@ -12,7 +12,6 @@ import {
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import { ASKS_PORT } from "../../src/threads/asks/asks.contract.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { type ToolAnswer, toolClient } from "./support/tool-client.js";
 import { threadPath } from "@prismalens/wire/thread-paths";
@@ -234,7 +233,6 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 	});
 
 	it("Given Ask each time, Then a start's host-only card outlives the caller's turn, and a later approval starts the thread and reopens the caller", async () => {
-		expect(pl.resolve(ASKS_PORT)).toBeDefined();
 		await setTree("ask");
 		const hold = `tree-ask-${randomUUID()}`;
 		const { threadId: asker } = await pl.api<{ threadId: string }>("/threads", {

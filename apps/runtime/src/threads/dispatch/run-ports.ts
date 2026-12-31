@@ -10,7 +10,7 @@ import type {
 } from "@prismalens/wire";
 /**
  * What one thread run needs from the API, as functions, so the run is
- * testable without NestJS. Wired in dispatch.service.ts.
+ * testable without the services. Wired in dispatch.service.ts.
  */
 import type {
 	AccessLevel,
@@ -267,7 +267,12 @@ export interface RunPorts {
 	} | null>;
 	/** The highest stored event `seq`, or -1 when none (#747). */
 	lastEventSeq(id: string): Promise<number>;
-	appendEvents(id: string, events: CanonicalEvent[]): Promise<void>;
+	/** Stores them in order; `onStored` names each one whose row is there, also when a later one fails. */
+	appendEvents(
+		id: string,
+		events: CanonicalEvent[],
+		onStored?: (event: CanonicalEvent) => void,
+	): Promise<void>;
 	/** The event as `appendEvents` stores it: a stopped turn's end names the app or thread that stopped it. */
 	signed(id: string, event: CanonicalEvent): Promise<CanonicalEvent>;
 	clearEvents(id: string): Promise<void>;
@@ -277,8 +282,6 @@ export interface RunPorts {
 	recordTurnInput?(id: string, input: TurnInputWrite): Promise<void>;
 	/** False when the row refused the result; the same rule as `updateStatus`. */
 	writeResult(id: string, dto: InternalThreadResultDto): Promise<boolean>;
-	/** The agent a run resolved at start, so the dispatcher counts it there (#1334 L10). */
-	startedOn?(threadId: string, harness: string): void;
 	/** Detect-and-report verdict plus the model and effort: the run's own, else Settings', per field (#673 w52). */
 	resolveHarness(requested?: RunChoice): Promise<{
 		selection: HarnessSelection;

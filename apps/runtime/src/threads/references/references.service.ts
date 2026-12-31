@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { isAbsolute, relative, sep } from "node:path";
-import { Inject, Injectable, Optional } from "@nestjs/common";
 import {
 	type AgentCommand,
 	AgentCommandsSchema,
@@ -32,14 +31,13 @@ import {
 	registryFacts,
 } from "../../automation/wakes/session.js";
 import * as clock from "../../host/clock.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { threadIdOf } from "../tree/tree-text.js";
 import { Citations, citationBlock } from "./citations.js";
 import { FILE_LIST_TIMED_OUT } from "./file-list.js";
 import { rank, refKey } from "./ranking.js";
 import { RecordsProvider } from "./records.provider.js";
 import {
-	REFERENCE_PROVIDERS,
 	type ReferenceCandidate,
 	type ReferenceContext,
 	type ReferenceProvider,
@@ -127,7 +125,6 @@ function agentCommandsGroup(harness: string | null): string {
 const idAfter = (scope: string, prefix: string) =>
 	scope.slice(prefix.length, prefix.length + 36);
 
-@Injectable()
 export class ReferencesService {
 	readonly records: RecordsProvider;
 	readonly citations: Citations;
@@ -135,8 +132,6 @@ export class ReferencesService {
 
 	constructor(
 		private readonly prisma: PrismaService,
-		@Optional()
-		@Inject(REFERENCE_PROVIDERS)
 		extra: ReferenceProvider[] | null = null,
 	) {
 		this.records = new RecordsProvider(prisma);

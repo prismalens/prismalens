@@ -2,14 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { existsSync } from "node:fs";
-import {
-	Inject,
-	Injectable,
-	type OnModuleDestroy,
-	type OnModuleInit,
-	Optional,
-} from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import {
 	DEFAULT_SETTLE_AFTER_DAYS,
 	isWorkflowTerminal,
@@ -26,18 +19,19 @@ import {
 	spawnGit,
 } from "../agents/harness/git-spawn.js";
 import * as clock from "../host/clock.js";
+import { every } from "../host/lifetime.js";
 import { Logger } from "../host/logger/index.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
 import type { Prisma } from "../store/index.js";
-import { PrismaService } from "../store/prisma/prisma.service.js";
-import { DispatchService } from "./dispatch/dispatch.service.js";
-import { EVENT_BUS, type EventBus } from "./dispatch/event-bus.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
+import type { DispatchService } from "./dispatch/dispatch.service.js";
+import type { EventBus } from "./dispatch/event-bus.js";
 import { endLeftovers } from "./dispatch/harness-receipt.js";
 import { releaseSettledWorkspace, runDirFor } from "./dispatch/thread-run.js";
 import { OUTSTANDING } from "./outstanding.js";
 import { endSubscriptions, LIVE_SUB_STATES } from "./pr-subscriptions/ends.js";
-import { ThreadQueue } from "./queue/thread-queue.js";
-import { ThreadRunsService } from "./runs/thread-runs.service.js";
+import type { ThreadQueue } from "./queue/thread-queue.js";
+import type { ThreadRunsService } from "./runs/thread-runs.service.js";
 import { type Ended, endedLine, isSettled } from "./settled.js";
 import { readSettleAfterDays, settleEndsOf } from "./thread-status.service.js";
 import { recordWatchEvent } from "./watch-events.js";
@@ -60,53 +54,28 @@ const isDue = (r: { teardownAt: Date | null }, now: Date) =>
  * stop it needs, and the teardown once Undo's window closes. Jobs live in the
  * database and run on the server's loops, never on a session or an open window.
  */
-@Injectable()
-export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
+export class ThreadLifecycleService {
 	private readonly logger = new Logger({ context: "ThreadLifecycle" });
-	private timer: ReturnType<typeof setInterval> | undefined;
-	private boot: ReturnType<typeof setTimeout> | undefined;
-	private ticking: Promise<void> | null = null;
 
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly dispatch: DispatchService,
 		private readonly threadRuns: ThreadRunsService,
-		@Inject(EVENT_BUS) private readonly bus: EventBus,
-		@Optional() private readonly queue?: ThreadQueue,
+		private readonly bus: EventBus,
+		private readonly queue?: ThreadQueue,
 	) {}
 
-	onModuleInit(): void {
-		// The boot pass ends what a restart inside an Undo window left waiting.
-		const run = () => {
-			// The loop skips its turn while a pass runs, so a slow one never collects waiters.
-			if (this.ticking) return;
-			void this.tick().catch((e) =>
-				this.logger.warn(`A settle teardown pass failed: ${String(e)}`),
-			);
-		};
-		this.boot = clock.setTimeout(run, 1_000);
-		this.boot.unref?.();
-		this.timer = clock.setInterval(run, TEARDOWN_EVERY_MS);
-		this.timer.unref?.();
-	}
-
-	/** The database closes after this, so a pass in flight ends first. */
-	async onModuleDestroy(): Promise<void> {
-		clock.clearTimeout(this.boot);
-		clock.clearInterval(this.timer);
-		await this.ticking?.catch(() => undefined);
-	}
+	/** The first pass ends what a restart inside an Undo window left waiting. */
+	readonly lifetime = every(
+		TEARDOWN_EVERY_MS,
+		() => this.tick(),
+		(e) => this.logger.warn(`A settle teardown pass failed: ${String(e)}`),
+		{ first: 1_000 },
+	);
 
 	async tick(now: Date = clock.date()): Promise<void> {
-		// One pass at a time; a caller that waits gets the end of the one in flight.
-		if (this.ticking) return this.ticking;
-		this.ticking = (async () => {
-			await this.teardownDue(now);
-			await this.autoSettle(now);
-		})().finally(() => {
-			this.ticking = null;
-		});
-		await this.ticking;
+		await this.teardownDue(now);
+		await this.autoSettle(now);
 	}
 
 	/** The settle's block: the thread alone, or nothing when it is gone. */
@@ -191,7 +160,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 				continue;
 			}
 			await this.threadRuns.markStopRequested(row.id);
-			if ((await this.dispatch.requestCancel(row.id)) === 0) {
+			if (!this.dispatch.requestCancel(row.id)) {
 				await this.dispatch.cancelOrphanedRun(row.id);
 				if (!(await this.threadRuns.cancelPending(row.id))) asked.push(row.id);
 			} else asked.push(row.id);

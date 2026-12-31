@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import { isWorkflowLive, LIVE_WORKFLOW_STATUSES } from "@prismalens/wire";
 import { sanitizeUntrustedLine } from "../../agents/engine/index.js";
 import * as clock from "../../host/clock.js";
@@ -13,11 +12,12 @@ import {
 	type ToolContext,
 	type ToolOutcome,
 } from "../../integrations/harness/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { DispatchService, turnIdOf } from "../dispatch/dispatch.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { DispatchService } from "../dispatch/dispatch.service.js";
+import { rootOf } from "../dispatch/job-store.js";
 import { stopThread } from "../runs/stop-thread.js";
-import { ThreadRunsService } from "../runs/thread-runs.service.js";
-import { PendingActionsService } from "../tree/pending-actions.service.js";
+import type { ThreadRunsService } from "../runs/thread-runs.service.js";
+import type { PendingActionsService } from "../tree/pending-actions.service.js";
 import { threadLink } from "../tree/tree-text.js";
 import type { ThreadCaller } from "./caller.js";
 import { AGENT_STARTED_ROLE } from "./inside-callers.service.js";
@@ -25,7 +25,7 @@ import type { ThreadSets } from "./kept.js";
 import { said } from "./said.js";
 import {
 	shortId,
-	ThreadFacts,
+	type ThreadFacts,
 	type ThreadRow,
 	targetOf,
 	titleOf,
@@ -60,7 +60,6 @@ interface Named {
 }
 
 /** `pl_thread_stop`: ends the running turn of each thread named, as the user's Stop does. */
-@Injectable()
 export class ThreadStopping {
 	constructor(
 		private readonly prisma: PrismaService,
@@ -215,11 +214,9 @@ export class ThreadStopping {
 	): Promise<Record<string, string>> {
 		const jobs = await this.prisma.job.findMany({
 			where: { threadId: { in: rows.map((r) => r.id) } },
-			select: { threadId: true, payload: true },
+			select: { threadId: true, payload: true, root: true },
 		});
-		const of = new Map(
-			jobs.map((j) => [j.threadId, turnIdOf(j.payload, j.threadId)]),
-		);
+		const of = new Map(jobs.map((j) => [j.threadId, rootOf(j, j.threadId)]));
 		return Object.fromEntries(rows.map((r) => [r.id, of.get(r.id) ?? "none"]));
 	}
 
@@ -268,16 +265,29 @@ export class ThreadStopping {
 				});
 				continue;
 			}
+			const turn = turns[row.id];
 			// A turn that began after the call was allowed is not the one that was meant.
-			if ((await this.turns([row]))[row.id] !== turns[row.id]) {
+			const heard =
+				(await this.turns([row]))[row.id] === turn
+					? await stopThread(
+							this.threadRuns,
+							this.dispatch,
+							row,
+							by,
+							turn === "none" ? undefined : turn,
+						)
+					: null;
+			if (!heard || (!heard.asked && heard.missed)) {
 				lines.push({
 					outcome: "skipped",
 					thread,
-					why: "that turn has ended and a newer one runs",
+					why:
+						heard && !heard.asked && heard.missed === "settled"
+							? "not running"
+							: "that turn has ended and a newer one runs",
 				});
 				continue;
 			}
-			const heard = await stopThread(this.threadRuns, this.dispatch, row, by);
 			await caller.noteStopped?.(row.id);
 			await this.actions.cancelFor(row.id);
 			done.push(row.id);
@@ -286,6 +296,7 @@ export class ThreadStopping {
 		}
 		const slow = await this.stillLive(
 			asked.map((r) => r.id),
+			turns,
 			ctx.signal,
 		);
 		for (const r of asked)
@@ -328,9 +339,10 @@ export class ThreadStopping {
 		return null;
 	}
 
-	/** The threads still running after a short wait for their turns to end. */
+	/** The threads still on the turn that was stopped, after a short wait for it to end. */
 	private async stillLive(
 		ids: string[],
+		stopped: Record<string, string>,
 		signal: AbortSignal,
 	): Promise<ReadonlySet<string>> {
 		const until = clock.now() + CONFIRM_MS;
@@ -341,7 +353,10 @@ export class ThreadStopping {
 						select: { id: true, status: true },
 					})
 				: [];
-			const live = rows.filter((r) => isWorkflowLive(r.status));
+			const now = await this.turns(rows);
+			const live = rows.filter(
+				(r) => isWorkflowLive(r.status) && now[r.id] === stopped[r.id],
+			);
 			if (!live.length || clock.now() >= until || signal.aborted)
 				return new Set(live.map((r) => r.id));
 			await clock.sleep(CONFIRM_EVERY_MS);

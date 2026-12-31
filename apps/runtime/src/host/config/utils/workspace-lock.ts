@@ -33,8 +33,8 @@
  * does not run `exit` listeners for a signal-terminated process, so an `exit`
  * listener alone left the file behind on every `SIGTERM` and `SIGINT` — which
  * made the stale-reclaim path below the common case rather than the rare one.
- * The API therefore enables Nest's shutdown hooks and releases the lock from
- * one, so the release happens **after** the app has finished closing: releasing
+ * The API therefore listens for the signal and releases the lock itself, so
+ * the release happens **after** the app has finished closing: releasing
  * earlier would let a second `pl up` in while this one is still writing.
  * {@link releaseWorkspaceLock} is idempotent, never throws, and refuses to
  * unlink a lock whose recorded pid is not ours — the same identity check
@@ -61,6 +61,7 @@
 
 import {
 	closeSync,
+	fstatSync,
 	linkSync,
 	mkdirSync,
 	openSync,
@@ -104,6 +105,8 @@ export interface WorkspaceLockOwner {
 	/** This process's {@link processStart} token; absent in a lock written before #1356. */
 	processStart?: string;
 	installOwner?: UpdateOwner;
+	/** It has not committed to serving this home yet, so another launcher waits for it instead of giving up. */
+	starting?: true;
 }
 
 /** What the lock file says right now. */
@@ -135,6 +138,9 @@ const SIGNAL_NUMBERS: Readonly<Record<string, number>> = {
 /** Why the last `reclaim` could not take the sidecar, for the refusal text. */
 let lastStealRefusal: StealRefusal | null = null;
 
+/** How long a stop may take before the process ends anyway. */
+export const STOP_DEADLINE_MS = 10_000;
+
 /** Removes the listeners armed by {@link armForcedExitOnSecondSignal}. */
 let disarmForcedExitFn: (() => void) | null = null;
 /** A stop is under way, from a signal or a request; later requests are dropped. */
@@ -146,13 +152,18 @@ export class WorkspaceLockedError extends Error {
 	constructor(
 		readonly lockPath: string,
 		readonly detail: string,
+		/** The live process that has the lock, when that is why. */
+		readonly owner?: WorkspaceLockOwner,
 	) {
 		super(detail);
 		this.name = "WorkspaceLockedError";
 	}
 }
 
-function ownerBusy(lockPath: string, owner: WorkspaceLockOwner): Error {
+function ownerBusy(
+	lockPath: string,
+	owner: WorkspaceLockOwner,
+): WorkspaceLockedError {
 	const label = isUpdateOwner(owner.installOwner)
 		? installOwnerEntry(owner.installOwner).label
 		: null;
@@ -162,6 +173,7 @@ function ownerBusy(lockPath: string, owner: WorkspaceLockOwner): Error {
 	return new WorkspaceLockedError(
 		lockPath,
 		`${processName} (pid ${owner.pid}, port ${owner.port}, started ${owner.startedAt}) is using this workspace. Stop it first, or use --home for a separate one. Lock: ${lockPath}`,
+		owner,
 	);
 }
 
@@ -413,7 +425,12 @@ function reclaim(
  */
 export function acquireWorkspaceLock(
 	workspaceDir: string,
-	options: { port: number; host?: string; installOwner?: UpdateOwner },
+	options: {
+		port: number;
+		host?: string;
+		installOwner?: UpdateOwner;
+		starting?: true;
+	},
 ): () => void {
 	const lockPath = join(workspaceDir, WORKSPACE_LOCK_FILE);
 	mkdirSync(dirname(lockPath), { recursive: true, mode: 0o700 });
@@ -425,6 +442,7 @@ export function acquireWorkspaceLock(
 		port: options.port,
 		...(options.host ? { host: options.host } : {}),
 		...(options.installOwner ? { installOwner: options.installOwner } : {}),
+		...(options.starting ? { starting: true } : {}),
 		startedAt: new Date().toISOString(),
 		...ownStart(),
 	};
@@ -466,25 +484,42 @@ export function acquireWorkspaceLock(
 		// Losing this race is a refusal, never an EEXIST stack trace out of boot.
 		if (tryCreateLock(lockPath, owner)) return take();
 		const now = readWorkspaceLockState(workspaceDir);
+		if (now.kind === "held") throw ownerBusy(lockPath, now.owner);
 		throw new WorkspaceLockedError(
 			lockPath,
-			now.kind === "held"
-				? ownerBusy(lockPath, now.owner).message
-				: `Another process took the workspace lock at ${lockPath} while this one was starting. Retry in a few seconds.`,
+			`Another process took the workspace lock at ${lockPath} while this one was starting. Retry in a few seconds.`,
 		);
 	}
 	if (!reclaim(workspaceDir, lockPath, owner)) {
 		const now = readWorkspaceLockState(workspaceDir);
+		if (now.kind === "held") throw ownerBusy(lockPath, now.owner);
 		throw new WorkspaceLockedError(
 			lockPath,
-			now.kind === "held"
-				? ownerBusy(lockPath, now.owner).message
-				: lastStealRefusal === "orphaned"
-					? `A previous reclaim of the workspace lock was interrupted and left ${lockPath}${STEAL_SUFFIX} behind. No process holds it. Remove that file, then start again.`
-					: `Another process is reclaiming the workspace lock at ${lockPath}. Retry in a few seconds. If this persists with no PrismaLens running, remove ${lockPath}${STEAL_SUFFIX}.`,
+			lastStealRefusal === "orphaned"
+				? `A previous reclaim of the workspace lock was interrupted and left ${lockPath}${STEAL_SUFFIX} behind. No process holds it. Remove that file, then start again.`
+				: `Another process is reclaiming the workspace lock at ${lockPath}. Retry in a few seconds. If this persists with no PrismaLens running, remove ${lockPath}${STEAL_SUFFIX}.`,
 		);
 	}
 	return take();
+}
+
+/** This process now serves the home: a launcher that waited for it is told so, and gives up. */
+export function markWorkspaceStarted(): void {
+	if (!heldLockPath) return;
+	const { starting: _, ...owner } = JSON.parse(
+		readFileSync(heldLockPath, "utf8"),
+	) as WorkspaceLockOwner;
+	// Windows can refuse for good to replace this file while a scan has it open. Written in place at
+	// the same length, it is never empty or cut short for a reader.
+	const fd = openSync(heldLockPath, "r+");
+	try {
+		const record = Buffer.alloc(fstatSync(fd).size, " ");
+		record.write(JSON.stringify(owner));
+		for (let at = 0; at < record.length; )
+			at += writeSync(fd, record, at, record.length - at, at);
+	} finally {
+		closeSync(fd);
+	}
 }
 
 /**
@@ -535,7 +570,7 @@ export function releaseWorkspaceLock(): boolean {
  */
 export function armForcedExitOnSecondSignal(
 	signals: readonly NodeJS.Signals[],
-	deadlineMs = 10_000,
+	deadlineMs = STOP_DEADLINE_MS,
 ): () => void {
 	let received = 0;
 	let deadline: NodeJS.Timeout | null = null;

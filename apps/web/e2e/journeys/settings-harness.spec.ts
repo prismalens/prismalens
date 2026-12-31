@@ -4,6 +4,7 @@
 
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
+import { textFaults } from "./text-faults";
 
 type HarnessFixture = {
 	id: string;
@@ -154,12 +155,17 @@ async function serveHarnesses(
 		pinnedBy?: "env" | "settings" | null;
 		blockedReason: string | null;
 	},
+	instances: object[] = [],
 ): Promise<void> {
 	await page.route(isHarnessesUrl, async (route) => {
 		await route.fulfill({
 			status: 200,
 			contentType: "application/json",
-			body: JSON.stringify({ harnesses: withRunnable(harnesses), selection }),
+			body: JSON.stringify({
+				harnesses: withRunnable(harnesses),
+				selection,
+				instances,
+			}),
 		});
 	});
 }
@@ -320,7 +326,7 @@ async function show(page: Page, tile: string): Promise<boolean> {
 	await expect(tab).toHaveAttribute("aria-selected", "true");
 	return true;
 }
-/** A model's row on one tile: cmdk keys it by its provider heading, then `<agent>::<model>`. */
+/** A model's row on one tile: its value is its provider heading, then `<agent>::<model>`. */
 const option = async (
 	page: Page,
 	tile: string,
@@ -547,6 +553,71 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 			"No program at /nope/opencode.",
 		);
 	});
+
+	for (const width of [390, 1280])
+		test(`a refused path and a login its agent can't run each say why in full at ${width} px`, async ({
+			page,
+		}) => {
+			const path =
+				"/Users/morgan/Library/Application Support/version-manager/installs/opencode/1.18.5/bin/opencode";
+			const why = `No program at ${path}.`;
+			const old =
+				"OpenCode 1.18.5 isolated instances need the tested 1.19 release.";
+			const login = {
+				id: "9f0c2f3e-6f0b-4c43-9a53-0d6f3a1c7b21",
+				harness: "opencode",
+				label: "Work",
+				home: "/Users/morgan/.prismalens/agent-instances/9f0c2f3e/home",
+				createdAt: "2026-12-01T00:00:00.000Z",
+				envModel: null,
+				localDefault: null,
+				modelFacts: {},
+				checked: null,
+				signIn: null,
+				signOut: null,
+				endpoint: null,
+				note: "Own saved logins. Your OpenCode config still applies, and these keys from your environment still reach it: GROQ_API_KEY.",
+				versionRefusal: old,
+				keychain: null,
+			};
+			await page.setViewportSize({ width, height: 900 });
+			await serveHarnesses(
+				page,
+				[OPENCODE_INSTALLED],
+				{
+					runnable: true,
+					harness: "opencode",
+					pinned: false,
+					pinnedBy: null,
+					blockedReason: null,
+				},
+				[login],
+			);
+			await serveHarnessSettings(page, { harness: "opencode" });
+			await page.route(isHarnessSettingsUrl, async (route) => {
+				if (route.request().method() !== "PATCH") return route.fallback();
+				await route.fulfill({
+					status: 400,
+					contentType: "application/json",
+					body: JSON.stringify({
+						defined: false,
+						code: "BAD_REQUEST",
+						status: 400,
+						message: why,
+					}),
+				});
+			});
+			await page.goto("/settings?tab=agent&agent=opencode");
+			const input = page.getByTestId("runtime-binary-input");
+			await input.fill(path);
+			await input.press("Enter");
+			await expect(page.getByTestId("runtime-binary-error")).toHaveText(why);
+			await expect(
+				page.getByTestId(`agent-instance-version-${login.id}`),
+			).toHaveText(old);
+			const cut = (await page.evaluate(textFaults)).map((f) => f.text);
+			expect(cut.filter((text) => text === why || text === old)).toEqual([]);
+		});
 
 	test("env variables read Not set, From environment or Key set; a value is never shown (#907)", async ({
 		page,
@@ -843,7 +914,7 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 		await page.keyboard.press("ArrowRight");
 		await expect(search).toBeFocused();
 		const first = list(page).locator(
-			'[data-testid="model-option"][data-selected="true"]',
+			'[data-testid="model-option"][data-active="true"]',
 		);
 		await expect(first).toHaveCount(1);
 		// The one toggle outside the options is named for the highlighted row and follows its star.
@@ -1275,6 +1346,65 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 		).toHaveCount(0);
 		await page.keyboard.press("Escape");
 	});
+
+	for (const key of ["Enter", "Space"])
+		test(`Full access picked with ${key} asks first, on Cancel, and saves only once it is confirmed`, async ({
+			page,
+		}) => {
+			await serveHarnesses(page, RUNNABLE, {
+				runnable: true,
+				harness: "claude-code",
+				pinned: false,
+				pinnedBy: null,
+				blockedReason: null,
+			});
+			const patches: Record<string, unknown>[] = [];
+			await serveHarnessSettings(
+				page,
+				{
+					harness: "claude-code",
+					accessLevels: { "claude-code": "auto-edits" },
+				},
+				patches,
+			);
+			await openPermissions(page);
+			const select = page.getByTestId("permissions-agent-claude-code-select");
+			await expect(select).toHaveText("Auto-accept edits");
+			const confirm = page.getByTestId("permissions-full-access-confirm");
+			const pickFull = async () => {
+				await select.focus();
+				await page.keyboard.press(key);
+				await expect(page.getByRole("listbox")).toBeVisible();
+				await page.keyboard.press("End");
+				await expect(
+					page.getByRole("option", { name: "Full access", exact: true }),
+				).toBeFocused();
+				await page.keyboard.press(key);
+				await expect(confirm).toBeVisible();
+				// Long enough for a late close or a second activation to show.
+				await page.waitForTimeout(500);
+				await expect(confirm).toBeVisible();
+				await expect(
+					page.getByTestId("permissions-full-access-confirm-cancel"),
+				).toBeFocused();
+				expect(patches).toEqual([]);
+			};
+
+			await pickFull();
+			await page.keyboard.press("Escape");
+			await expect(confirm).toBeHidden();
+			await expect(select).toBeFocused();
+			await expect(select).toHaveText("Auto-accept edits");
+
+			await pickFull();
+			await page.getByTestId("permissions-full-access-confirm-ok").focus();
+			await page.keyboard.press("Enter");
+			await expect(confirm).toBeHidden();
+			expect(patches).toEqual([
+				{ accessLevels: { "claude-code": "full-access" } },
+			]);
+			await expect(select).toHaveText("Full access");
+		});
 
 	test("renders description line variants for Permission across harnesses (#673 w21)", async ({
 		page,

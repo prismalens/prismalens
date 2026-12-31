@@ -2,12 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { spawn } from "node:child_process";
-import {
-	Injectable,
-	Logger,
-	type OnModuleDestroy,
-	type OnModuleInit,
-} from "@nestjs/common";
+import { personEnv } from "@prismalens/agent-host";
 import { windowsProgram } from "@prismalens/agent-host/path-lookup";
 import {
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
@@ -48,9 +43,11 @@ import {
 	setRunWorkspaceSource,
 	sweepRunWorktrees,
 } from "../../agents/harness/run-worktree.js";
-import * as clock from "../../host/clock.js";
 import { ensureAppDataDir, getAppDataDir } from "../../host/config/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { atStop, every, inOrder, once } from "../../host/lifetime.js";
+import { Logger } from "../../host/logger/index.js";
+import { oneAtATime } from "../../host/turns.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { sameCheckout } from "../../threads/dispatch/checkout-lease.js";
 import { recordBranches } from "../../threads/dispatch/thread-worktrees.js";
 import { readThreadContextSettings } from "../../threads/thread-context-settings.js";
@@ -96,8 +93,7 @@ export class RunWorkspaceNotFoundError extends Error {}
  * memory for the run path and the sweeps, which read them synchronously. Sweeps at boot
  * (from dispatch, once these are loaded) and hourly.
  */
-@Injectable()
-export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
+export class RunWorkspacesService {
 	private readonly logger = new Logger(RunWorkspacesService.name);
 	private global: RunWorkspaceSettings = DEFAULT_RUN_WORKSPACE_SETTINGS;
 	private serviceOverrides = new Map<string, RunWorkspaceOverride>();
@@ -112,17 +108,31 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 		previous: [],
 	};
 	private loaded: Promise<void> | null = null;
-	private timer: NodeJS.Timeout | null = null;
 	private sweeping: Promise<void> | null = null;
 	private retaining: Promise<number> | null = null;
 	private readonly quitting = new AbortController();
 	private pending: WorkspaceRemoval[] = [];
-	private writing: Promise<void> = Promise.resolve();
+	private readonly writing = oneAtATime();
 	private writeError: string | null = null;
 
 	constructor(private readonly prisma: PrismaService) {}
 
-	onModuleInit(): Promise<void> {
+	/** A stop tells removals to end first, then waits for the sweep and what it still writes. */
+	readonly lifetime = inOrder(
+		atStop(async () => {
+			await this.retaining;
+			await this.writing.idle();
+		}),
+		once(() => this.begin()),
+		every(
+			HOUR_MS,
+			() => this.sweep(),
+			(e) => this.logger.warn(`Could not sweep run workspaces: ${String(e)}`),
+		),
+		atStop(() => this.quitting.abort()),
+	);
+
+	private begin(): Promise<void> {
 		setRunWorkspaceSource({
 			global: () => this.global,
 			override: (id) => this.overrideOf(id),
@@ -149,16 +159,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 				),
 			settled: () => this.settled(),
 		});
-		this.timer = clock.setInterval(() => void this.sweep(), HOUR_MS);
-		this.timer.unref();
 		return this.ready();
-	}
-
-	async onModuleDestroy(): Promise<void> {
-		if (this.timer) clock.clearInterval(this.timer);
-		this.quitting.abort();
-		await this.retaining;
-		await this.writing;
 	}
 
 	async clean(mode: "automatic" | "manual" | "inspect") {
@@ -303,18 +304,21 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 			try {
 				await this.retainFiles();
 				await this.ready();
+				if (this.quitting.signal.aborted) return;
 				const liveIds = await this.liveIds();
 				const interrupted = await interruptedRunIds(this.prisma);
 				await sweepRunWorktrees({
 					hasRun: async (id) =>
+						!this.quitting.signal.aborted &&
 						!!(await this.prisma.thread.findUnique({
 							where: { id },
 							select: { id: true },
 						})),
-					isLive: (id) => liveIds.has(id),
+					// A stop keeps what is left for the next start.
+					isLive: (id) => this.quitting.signal.aborted || liveIds.has(id),
 					isInterrupted: (id) => interrupted.has(id),
 				});
-				await this.sweepCopies();
+				if (!this.quitting.signal.aborted) await this.sweepCopies();
 			} catch (e) {
 				this.logger.warn(
 					`Could not sweep run workspaces: ${(e as Error).message}`,
@@ -405,7 +409,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	async removals(): Promise<WorkspaceRemoval[]> {
-		await this.writing;
+		await this.writing.idle();
 		const row = await this.prisma.setting.findUnique({
 			where: { key: REMOVALS_KEY },
 		});
@@ -417,10 +421,10 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 
 	/** Every removal stored; one whose write failed is tried again, and fails this if it must wait. */
 	private async settled(): Promise<void> {
-		await this.writing;
+		await this.writing.idle();
 		if (!this.pending.length) return;
 		this.record([]);
-		await this.writing;
+		await this.writing.idle();
 		if (this.pending.length)
 			throw new Error(
 				`Could not record workspace removals: ${this.writeError ?? "try again"}`,
@@ -430,55 +434,57 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	/** Newest first, the last {@link REMOVALS_KEPT}; writes are queued so none is lost. */
 	private record(removals: WorkspaceRemoval[]): void {
 		this.pending.push(...removals);
-		this.writing = this.writing
-			.then(async () => {
-				const batch = [...this.pending];
-				if (!batch.length) return;
-				// A folder PrismaLens removed itself is made again in silence, never reported as gone.
-				for (const r of batch) {
-					if (!r.removed || !r.runId || r.reason === "gone") continue;
-					if (r.branch !== undefined)
-						await recordBranches(this.prisma, r.runId, [
-							{ dir: r.dir, branch: r.branch },
-						]);
-					const row = await this.prisma.thread.findUnique({
-						where: { id: r.runId },
-						select: { keptWorktrees: true },
-					});
-					if (!row?.keptWorktrees) continue;
-					const left = readKept(row.keptWorktrees).filter(
-						(dir) => !sameCheckout(dir, r.dir),
-					);
-					await this.prisma.thread.updateMany({
-						where: { id: r.runId },
-						data: { keptWorktrees: JSON.stringify(left) },
-					});
-				}
-				const row = await this.prisma.setting.findUnique({
-					where: { key: REMOVALS_KEY },
-				});
-				const before = z
-					.array(WorkspaceRemovalSchema)
-					.safeParse(parseJson(row?.value ?? "[]"));
-				const value = JSON.stringify(
-					[...batch.toReversed(), ...(before.success ? before.data : [])].slice(
-						0,
-						REMOVALS_KEPT,
-					),
-				);
-				await this.prisma.setting.upsert({
-					where: { key: REMOVALS_KEY },
-					create: { key: REMOVALS_KEY, value, type: "json", category: "runs" },
-					update: { value },
-				});
-				this.pending.splice(0, batch.length);
-			})
-			.catch((e) => {
+		void this.writing(() =>
+			this.recordPending().catch((e) => {
 				this.writeError = (e as Error).message;
 				this.logger.warn(
 					`Could not record workspace removals: ${this.writeError}`,
 				);
+			}),
+		);
+	}
+
+	private async recordPending(): Promise<void> {
+		const batch = [...this.pending];
+		if (!batch.length) return;
+		// A folder PrismaLens removed itself is made again in silence, never reported as gone.
+		for (const r of batch) {
+			if (!r.removed || !r.runId || r.reason === "gone") continue;
+			if (r.branch !== undefined)
+				await recordBranches(this.prisma, r.runId, [
+					{ dir: r.dir, branch: r.branch },
+				]);
+			const row = await this.prisma.thread.findUnique({
+				where: { id: r.runId },
+				select: { keptWorktrees: true },
 			});
+			if (!row?.keptWorktrees) continue;
+			const left = readKept(row.keptWorktrees).filter(
+				(dir) => !sameCheckout(dir, r.dir),
+			);
+			await this.prisma.thread.updateMany({
+				where: { id: r.runId },
+				data: { keptWorktrees: JSON.stringify(left) },
+			});
+		}
+		const row = await this.prisma.setting.findUnique({
+			where: { key: REMOVALS_KEY },
+		});
+		const before = z
+			.array(WorkspaceRemovalSchema)
+			.safeParse(parseJson(row?.value ?? "[]"));
+		const value = JSON.stringify(
+			[...batch.toReversed(), ...(before.success ? before.data : [])].slice(
+				0,
+				REMOVALS_KEPT,
+			),
+		);
+		await this.prisma.setting.upsert({
+			where: { key: REMOVALS_KEY },
+			create: { key: REMOVALS_KEY, value, type: "json", category: "runs" },
+			update: { value },
+		});
+		this.pending.splice(0, batch.length);
 	}
 
 	/** A finished run's workspaces still on disk, kept by its rule or by a guard, with the latest reason recorded. */
@@ -652,6 +658,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 					: ["xdg-open", [target]];
 		try {
 			const child = spawn(cmd, args, {
+				env: personEnv(),
 				windowsHide: true,
 				detached: true,
 				stdio: "ignore",

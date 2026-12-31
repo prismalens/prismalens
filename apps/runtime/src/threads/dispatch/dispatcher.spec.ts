@@ -13,10 +13,7 @@ import {
 import {
 	InProcessEventBus,
 	type RelayMessage,
-	runAskTopic,
-	runCancelTopic,
 	runEventsTopic,
-	runMessageTopic,
 } from "./event-bus.js";
 import type { ClaimedJob, JobFields, JobStore } from "./job-store.js";
 
@@ -116,7 +113,7 @@ function controllableRunner() {
 	const killed: string[] = [];
 	const sinks = new Map<string, RunSink>();
 	const messages: string[] = [];
-	const asks: Array<{ askId: string; approve: boolean }> = [];
+	const asks: Array<{ to: string; askId: string; approve: boolean }> = [];
 
 
 	const runner: JobRunner = (j, sink) => {
@@ -131,13 +128,13 @@ function controllableRunner() {
 			done,
 			cancel: () => cancelled.push(j.id),
 			message: (said, mode) => {
-				messages.push(`${mode}:${said.text}`);
+				messages.push(`${j.id} ${mode}:${said.text}`);
 				return mode === "now" ? "sent" : "queued";
 			},
 			answer: (askId, answer) => {
 				const approve =
 					answer.kind === "permission" && answer.decision === "approve";
-				asks.push({ askId, approve });
+				asks.push({ to: j.id, askId, approve });
 				return { outcome: approve ? "approved" : "denied" };
 			},
 			kill: () => {
@@ -284,7 +281,7 @@ describe("Dispatcher", () => {
 		});
 	});
 
-	describe("relay + cancel over the EventBus", () => {
+	describe("what a run says and is told", () => {
 		it("publishes run events on the run's relay topic", async () => {
 			const { runner, started, finish, sinks } = controllableRunner();
 			store.pending = [job(1)];
@@ -323,90 +320,75 @@ describe("Dispatcher", () => {
 			await dispatcher.stop();
 		});
 
-		it("forwards a cancel published on the run's topic to the running job", async () => {
-			const { runner, cancelled, finish } = controllableRunner();
-			store.pending = [job(1)];
+		it("hands out a thread's own run, to cancel, message and answer (#743)", async () => {
+			const { runner, cancelled, messages, asks } = controllableRunner();
+			store.pending = [job(1), job(2)];
 			const dispatcher = new Dispatcher(store, bus, runner, OPTS);
+			expect(dispatcher.run("inv-1")).toBeNull();
 
 			await dispatcher.tick();
-			const receivers = bus.publish(runCancelTopic("inv-1"), { kind: "cancel" });
+			const said = { text: "check the TTL", origin: { kind: "person" as const } };
+			expect(dispatcher.run("inv-1")?.message?.(said, "now")).toBe("sent");
+			expect(dispatcher.run("inv-2")?.answer?.("ask-1", { kind: "permission", decision: "approve" })).toEqual({ outcome: "approved" });
+			dispatcher.run("inv-2")?.cancel();
 
-			// The receiver count is the cancel path's contract: zero means nobody holds
-			// the run and the API must write the terminal state itself.
-			expect(receivers).toBe(1);
-			expect(cancelled).toEqual(["job-1"]);
-
-			finish.get("job-1")?.({ outcome: "cancelled" });
-			await vi.waitFor(() => expect(store.completed).toHaveLength(1));
+			expect(messages).toEqual(["job-1 now:check the TTL"]);
+			expect(asks).toEqual([{ to: "job-2", askId: "ask-1", approve: true }]);
+			expect(cancelled).toEqual(["job-2"]);
 			await dispatcher.stop();
 		});
 
-		it("hands an operator message to the running job and relays its answer (#743)", async () => {
-			const { runner, messages, finish } = controllableRunner();
-			store.pending = [job(1)];
-			const dispatcher = new Dispatcher(store, bus, runner, OPTS);
-
-			await dispatcher.tick();
-			const answers: Array<string | null> = [];
-			bus.publish(runMessageTopic("inv-1"), {
-				said: { text: "check the TTL", origin: { kind: "person" } },
-				mode: "now",
-				reply: (s: string | null) => answers.push(s),
-			});
-			expect(messages).toEqual(["now:check the TTL"]);
-			expect(answers).toEqual(["sent"]);
-
-			finish.get("job-1")?.({ outcome: "succeeded" });
-			await vi.waitFor(() => expect(store.completed).toHaveLength(1));
-			expect(
-				bus.publish(runMessageTopic("inv-1"), { text: "late", mode: "queue", reply: () => {} }),
-			).toBe(0);
-			await dispatcher.stop();
-		});
-
-		it("drops the cancel subscription once the run settles — a late cancel finds nobody", async () => {
+		it("has no run for a thread once its terminal write is done", async () => {
 			const { runner, finish } = controllableRunner();
 			store.pending = [job(1)];
 			const dispatcher = new Dispatcher(store, bus, runner, OPTS);
+			let write = () => {};
+			const complete = store.complete.bind(store);
+			store.complete = async (...args) => {
+				await new Promise<void>((resolve) => {
+					write = resolve;
+				});
+				return complete(...args);
+			};
 
 			await dispatcher.tick();
+			const run = dispatcher.run("inv-1");
+			expect(run).not.toBeNull();
 			finish.get("job-1")?.({ outcome: "succeeded" });
-			await vi.waitFor(() => expect(store.completed).toHaveLength(1));
+			await run?.done;
+			expect(dispatcher.run("inv-1")).toBe(run);
 
-			expect(bus.publish(runCancelTopic("inv-1"), { kind: "cancel" })).toBe(0);
+			write();
+			await vi.waitFor(() => expect(dispatcher.run("inv-1")).toBeNull());
+			expect(store.completed).toEqual([{ id: "job-1", status: "succeeded" }]);
 			await dispatcher.stop();
 		});
 
-		it("an ask published on runAskTopic reaches running.answer and the reply carries its return; after the job settles nobody is subscribed", async () => {
-			const { runner, finish, asks } = controllableRunner();
+		it("still has the run of a thread while a stop waits for it", async () => {
+			const { runner } = controllableRunner();
 			store.pending = [job(1)];
-			const dispatcher = new Dispatcher(store, bus, runner, OPTS);
-
-			await dispatcher.tick();
-			const replies: Array<string | null> = [];
-			const receivers = bus.publish(runAskTopic("inv-1"), {
-				askId: "ask-1",
-				answer: { kind: "permission", decision: "approve" },
-				reply: (o: { outcome: string } | null) =>
-					replies.push(o?.outcome ?? null),
-			});
-
-			expect(receivers).toBe(1);
-			expect(asks).toEqual([{ askId: "ask-1", approve: true }]);
-			expect(replies).toEqual(["approved"]);
-
-			finish.get("job-1")?.({ outcome: "succeeded" });
-			await vi.waitFor(() => expect(store.completed).toHaveLength(1));
-
-			expect(bus.subscriberCount(runAskTopic("inv-1"))).toBe(0);
-			expect(
-				bus.publish(runAskTopic("inv-1"), {
-					askId: "ask-2",
-					answer: { kind: "permission", decision: "approve" },
-					reply: () => {},
+			let end = () => {};
+			const dispatcher = new Dispatcher(
+				store,
+				bus,
+				(j, sink) => ({
+					...runner(j, sink),
+					done: new Promise((resolve) => {
+						end = () => resolve({ outcome: "cancelled" });
+					}),
+					kill: () => {},
 				}),
-			).toBe(0);
-			await dispatcher.stop();
+				OPTS,
+			);
+			await dispatcher.tick();
+			const run = dispatcher.run("inv-1");
+
+			const stopped = dispatcher.stop();
+			expect(dispatcher.running).toBe(0);
+			expect(run).not.toBeNull();
+			expect(dispatcher.run("inv-1")).toBe(run);
+			end();
+			await stopped;
 		});
 	});
 

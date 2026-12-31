@@ -314,7 +314,7 @@ jobs:
   # here", and conflating them would hide which of the two a red cell means.
   # It is also the only job in the repo that installs the artifact the way a
   # user does — `npm i -g` — and the only cross-platform coverage of
-  # better-sqlite3's native binding and Nest's single-origin SPA serving.
+  # better-sqlite3's native binding and the API's single-origin SPA serving.
   app-boot:
     name: App boot (${{ matrix.os }})
     needs: [mode, pack]

@@ -7,7 +7,7 @@
  * run) is the owner's to change; a paired device uses the instance.
  */
 
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import type { Request } from "express";
 import { ACCESS_SCOPE, OPERATE_SCOPE } from "../auth/index.js";
 

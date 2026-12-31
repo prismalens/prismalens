@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, type OnApplicationBootstrap } from "@nestjs/common";
 import type { Preview } from "@prismalens/wire";
 import { type PreviewId, previews } from "@prismalens/wire/config/previews";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { liveChanges } from "../../transport/live/live-changes.js";
+import { once } from "../lifetime.js";
 import { Logger } from "../logger/index.js";
+import { oneAtATimePerKey } from "../turns.js";
 import { type PreviewState, previewKey, readPreview } from "./preview-state.js";
 
 const logger = new Logger({ context: "Previews" });
@@ -36,12 +37,12 @@ export class PreviewError extends Error {
  * Whether each preview is on: the one answer routes, agent tools, background work and
  * screens follow. A switch that can't be read counts as off.
  */
-@Injectable()
-export class PreviewsService implements OnApplicationBootstrap {
+export class PreviewsService {
 	private readonly followers = new Map<string, PreviewFollower[]>();
 	/** Absent until known: a quit between "off" and `stop` may have left work behind. */
 	private readonly work = new Map<string, "running" | "stopped">();
-	private readonly lines = new Map<string, Promise<unknown>>();
+	/** Each switch's presses in order; one preview slow to start or stop never holds another. */
+	private readonly next = oneAtATimePerKey();
 	private wipes = 0;
 
 	constructor(private readonly prisma: PrismaService) {}
@@ -56,15 +57,13 @@ export class PreviewsService implements OnApplicationBootstrap {
 		return (await this.state(id)) === "on";
 	}
 
-	/** Runs `follower` while the preview is on. Call it before the app has started, from a constructor or `onModuleInit`. */
+	/** Runs `follower` while the preview is on. Call it from a constructor, before the app starts. */
 	follow(id: PreviewId, follower: PreviewFollower): void {
 		this.followers.set(id, [...(this.followers.get(id) ?? []), follower]);
 	}
 
 	/** PrismaLens itself starts whether or not a preview can. */
-	async onApplicationBootstrap(): Promise<void> {
-		await this.reconcile();
-	}
+	readonly lifetime = once(() => this.reconcile());
 
 	/** Starts and stops followers to match the switches, after the settings changed under them. */
 	async reconcile(): Promise<void> {
@@ -198,15 +197,5 @@ export class PreviewsService implements OnApplicationBootstrap {
 		if (failed.length)
 			throw new AggregateError(failed, `preview ${id} did not stop`);
 		this.work.set(id, "stopped");
-	}
-
-	/** Each switch's presses in order; one preview slow to start or stop never holds another. */
-	private next<T>(id: string, work: () => Promise<T>): Promise<T> {
-		const done = (this.lines.get(id) ?? Promise.resolve()).then(work);
-		this.lines.set(
-			id,
-			done.catch(() => {}),
-		);
-		return done;
 	}
 }

@@ -89,23 +89,29 @@ export async function until(what, cond, { ms = 120_000, detail } = {}) {
 	}
 }
 
-// Test-only. Matches the run workspace sweep's hourly timer alone, which keeps its schedule.
+// Test-only. The service's loops share one timer function, so a tick runs every hourly loop: the
+// run workspace sweep, and the telemetry check, which the proofs turn off. Each keeps its schedule.
+// Main thread only: the logger's worker has an hourly timer too, and would take the request first.
 const preloadSource = (
 	request,
 ) => `import { readFileSync, unlinkSync } from "node:fs";
+import { isMainThread } from "node:worker_threads";
 const real = globalThis.setInterval;
+const hourly = [];
 globalThis.setInterval = function (callback, delay, ...args) {
-	const timer = real.call(this, callback, delay, ...args);
-	if (delay === 3_600_000 && String(callback).includes("this.sweep(")) {
+	const armed = isMainThread && delay === 3_600_000 && hourly.push(() => callback(...args));
+	if (armed) process.stdout.write("service-proof hourly loop " + armed + " armed " + Math.round(process.uptime() * 1000) + "ms into pid " + process.pid + "\\n");
+	if (armed === 1) {
 		real(() => {
 			let ask;
 			try { ask = readFileSync(${JSON.stringify(request)}, "utf8"); } catch { return; }
 			unlinkSync(${JSON.stringify(request)});
-			if (ask === "tick") callback(...args);
-			else process.stdout.write(ask);
+			if (ask !== "tick") return process.stdout.write(ask);
+			process.stdout.write("service-proof tick runs " + hourly.length + " hourly loops in pid " + process.pid + "\\n");
+			for (const run of hourly) run();
 		}, 250).unref();
 	}
-	return timer;
+	return real.call(this, callback, delay, ...args);
 };
 `;
 
@@ -148,6 +154,14 @@ export function logProof({ work, logPath, ok }) {
 		ok(`${start}: capped in place, ${live.length} bytes, tail kept`);
 	}
 
+	/** The live log without the seeded filler, for a failure to show what the sweep did. */
+	function whatTheServiceLogged() {
+		const lines = readFileSync(logPath, "utf8")
+			.split("\n")
+			.filter((line) => line && !line.startsWith("xxx"));
+		return `service.log is ${statSync(logPath).size} bytes; its last lines:\n${lines.slice(-30).join("\n")}`;
+	}
+
 	/** Hands the service's sweep process one request and waits for it to be taken. */
 	async function ask(text) {
 		writeFileSync(`${request}.tmp`, text);
@@ -175,6 +189,7 @@ export function logProof({ work, logPath, ok }) {
 		await until(
 			`${name} to cap service.log`,
 			() => statSync(logPath).size <= LOG_CAP + START_OUTPUT,
+			{ detail: whatTheServiceLogged },
 		);
 		const line = `service-proof swept ${Date.now()}`;
 		// Written by the service on its own stdout, so it lands where that descriptor appends.
@@ -183,6 +198,12 @@ export function logProof({ work, logPath, ok }) {
 			readFileSync(logPath, "utf8").includes(line),
 		);
 		checkCapped(name, seeded);
+		const ran = readFileSync(`${logPath}.1`, "utf8").match(
+			/tick runs \d+ hourly loops/,
+		);
+		ok(
+			`${name}: ${ran?.[0] ?? "the tick's loop count is not in the kept tail"}`,
+		);
 		check((await pid()) === before, `${name}: the service restarted`);
 	}
 

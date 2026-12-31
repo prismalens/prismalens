@@ -1,3 +1,5 @@
+/* The UI SDK writes its defaults at run time: declared first, every rule here wins over them. */
+@layer ui-sdk;
 @import 'tailwindcss';
 @import './styles/font-fallback.css';
 @import '@fontsource/ibm-plex-mono/400.css';
@@ -269,4 +271,11 @@
 /* The text amber reads brown in a thin icon on a light surface. */
 svg.text-warn {
   color: var(--warn-icon);
+}
+
+/* The pre-paint marks hold before the app knows: a saved hidden bar until the prefs are read,
+   and the pages index.html's boot frame (drawn at "/") has no bar or strip on. */
+:root[data-sidebar-hidden] [data-testid="sidebar"],
+:root[data-frameless] #boot :is([data-testid="sidebar"], [data-testid="topbar"]) {
+	display: none;
 }

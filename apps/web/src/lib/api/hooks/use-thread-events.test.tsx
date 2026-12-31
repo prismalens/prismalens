@@ -317,6 +317,30 @@ describe("use-thread-events (#874)", () => {
 			expect(mockedGetEvents).toHaveBeenCalledTimes(0);
 		});
 
+		it("stops the reads of a mounted page when pollMs turns false", async () => {
+			vi.useFakeTimers();
+			mockedGetEvents.mockImplementation(
+				async () =>
+					({ events: [makeStepEvent(5)], nextCursor: null }) satisfies Page,
+			);
+			function PollingComponent({ pollMs }: { pollMs: number | false }) {
+				useThreadEventsHistory("inv-1", { pollMs });
+				return null;
+			}
+
+			await show(<PollingComponent pollMs={2000} />);
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(4000);
+			});
+			expect(mockedGetEvents).toHaveBeenCalledTimes(3);
+
+			await show(<PollingComponent pollMs={false} />);
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(8000);
+			});
+			expect(mockedGetEvents).toHaveBeenCalledTimes(3);
+		});
+
 		it("does not refetch on window focus or remount within the same QueryClient (staleTime is Infinity)", async () => {
 			const initialEvents = [makeStepEvent(1)];
 			mockedGetEvents.mockImplementationOnce(async () => {

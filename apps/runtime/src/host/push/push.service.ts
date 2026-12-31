@@ -8,12 +8,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import {
-	Injectable,
-	Logger,
-	type OnApplicationBootstrap,
-	type OnApplicationShutdown,
-} from "@nestjs/common";
+import { Agent } from "node:https";
 import {
 	ATTENTION_PREFS_KEY,
 	DEFAULT_NOTIFY_PREFS,
@@ -26,14 +21,19 @@ import {
 	THREAD_NOTICES,
 } from "@prismalens/wire";
 import * as webpush from "web-push";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { inTime } from "../../agents/engine/index.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import * as clock from "../clock.js";
 import { getOrCreateVapidKeys } from "../config/index.js";
+import { every, inOrder, once } from "../lifetime.js";
+import { Logger } from "../logger/index.js";
 import { askLinkState } from "./ask-state.js";
 
 // Apple's push service refuses a VAPID subject that is not mailto: or https:.
 const VAPID_SUBJECT = "https://prismalens.io";
 const TICK_MS = 5_000;
+/** For the whole answer: web-push's own `timeout` only counts silence, and a stop waits for the send. */
+const SEND_TIMEOUT_MS = 10_000;
 const KEEP_DELIVERED_MS = 7 * 24 * 60 * 60 * 1000;
 /** A row is retried when a push service answers with an error that is not an expiry: tries, each at least this old. */
 const RETRY_AFTER_MS = [0, 5_000, 30_000, 120_000, 600_000];
@@ -60,14 +60,9 @@ export function pushHealth(sub: Subscription): PushHealth {
 	};
 }
 
-@Injectable()
-export class PushService
-	implements OnApplicationBootstrap, OnApplicationShutdown
-{
+export class PushService {
 	private readonly logger = new Logger(PushService.name);
 	private keys: { publicKey: string; privateKey: string } | null = null;
-	private timer: NodeJS.Timeout | undefined;
-	private flushing: Promise<number> | null = null;
 
 	constructor(private readonly prisma: PrismaService) {}
 
@@ -80,31 +75,21 @@ export class PushService
 		return this.keys;
 	}
 
-	async onApplicationBootstrap(): Promise<void> {
-		await this.flush().catch((error: unknown) =>
-			this.logger.warn(`Boot push reconciliation failed: ${String(error)}`),
-		);
-		this.timer = clock.setInterval(() => {
+	readonly lifetime = inOrder(
+		once(() =>
 			this.flush().catch((error: unknown) =>
-				this.logger.warn(`Push send failed: ${String(error)}`),
-			);
-		}, TICK_MS);
-		this.timer.unref();
-	}
-
-	onApplicationShutdown(): void {
-		clock.clearInterval(this.timer);
-	}
+				this.logger.warn(`Boot push reconciliation failed: ${String(error)}`),
+			),
+		),
+		every(
+			TICK_MS,
+			(stopping) => this.flush(stopping),
+			(error) => this.logger.warn(`Push send failed: ${String(error)}`),
+		),
+	);
 
 	/** Send every undelivered row once to every live subscription; resolves to the rows settled. */
-	flush(): Promise<number> {
-		this.flushing ??= this.drain().finally(() => {
-			this.flushing = null;
-		});
-		return this.flushing;
-	}
-
-	private async drain(): Promise<number> {
+	async flush(stopping?: AbortSignal): Promise<number> {
 		const rows = await this.prisma.pushOutbox.findMany({
 			where: { deliveredAt: null },
 			orderBy: { createdAt: "asc" },
@@ -135,6 +120,7 @@ export class PushService
 		const gone = new Set<string>();
 		let settled = 0;
 		for (const row of due) {
+			if (stopping?.aborted) return settled;
 			const payload: PushPayload = {
 				id: row.id,
 				kind: row.kind as PushKind,
@@ -171,17 +157,27 @@ export class PushService
 		payload: PushPayload,
 	): Promise<Subscription> {
 		const { publicKey, privateKey } = this.vapid();
+		const agent = new Agent();
 		try {
-			await webpush.sendNotification(
-				{
-					endpoint: sub.endpoint,
-					keys: { p256dh: sub.p256dh, auth: sub.auth },
-				},
-				JSON.stringify(payload),
-				{
-					vapidDetails: { subject: VAPID_SUBJECT, publicKey, privateKey },
-					TTL: 24 * 60 * 60,
-					urgency: "high",
+			await inTime(
+				SEND_TIMEOUT_MS,
+				webpush.sendNotification(
+					{
+						endpoint: sub.endpoint,
+						keys: { p256dh: sub.p256dh, auth: sub.auth },
+					},
+					JSON.stringify(payload),
+					{
+						vapidDetails: { subject: VAPID_SUBJECT, publicKey, privateKey },
+						TTL: 24 * 60 * 60,
+						urgency: "high",
+						agent,
+					},
+				),
+				() => {
+					throw new Error(
+						`The push service did not answer in ${SEND_TIMEOUT_MS / 1000} seconds`,
+					);
 				},
 			);
 			return this.prisma.pushSubscription.update({
@@ -203,6 +199,9 @@ export class PushService
 					...(expired ? { expiredAt: clock.date() } : {}),
 				},
 			});
+		} finally {
+			// Ends a request that is past the deadline.
+			agent.destroy();
 		}
 	}
 

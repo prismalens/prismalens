@@ -2,13 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { join } from "node:path";
-import {
-	Injectable,
-	Logger,
-	type OnApplicationBootstrap,
-	type OnModuleDestroy,
-} from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import {
 	type ComposerDraft,
 	DRAFT_FILE_ORPHAN_AFTER_MS,
@@ -29,13 +23,17 @@ import {
 } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
 import { rmSync } from "../../host/config/held-files.js";
+import { every, inOrder, once } from "../../host/lifetime.js";
+import { Logger } from "../../host/logger/index.js";
 import type { Prisma } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	attachmentsDir,
 	draftAttachmentRows,
 	servedDraftAttachment,
 } from "../runs/attachments.service.js";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 type Tx = Prisma.TransactionClient;
 type Row = {
@@ -96,32 +94,27 @@ function toDraft(row: Row): ComposerDraft {
  * 409 with the current draft. A send leaves a tombstone (generation bumped, body
  * cleared but its run choices), so a late autosave cannot resurrect what was sent.
  */
-@Injectable()
-export class DraftsService implements OnApplicationBootstrap, OnModuleDestroy {
+export class DraftsService {
 	private readonly logger = new Logger(DraftsService.name);
-	private orphanTimer: NodeJS.Timeout | null = null;
 
 	constructor(private readonly prisma: PrismaService) {}
 
-	async onApplicationBootstrap(): Promise<void> {
-		await this.sweep().catch((e) =>
-			this.logger.warn(`Could not sweep old drafts: ${String(e)}`),
-		);
-		const sweepFiles = () =>
-			this.sweepOrphanFiles().catch((e) =>
-				this.logger.warn(`Could not sweep orphaned draft files: ${String(e)}`),
-			);
-		await sweepFiles();
-		this.orphanTimer = clock.setInterval(
-			() => void sweepFiles(),
-			24 * 60 * 60 * 1000,
-		);
-		this.orphanTimer.unref();
-	}
+	readonly lifetime = inOrder(
+		once(() =>
+			this.sweep().catch((e) =>
+				this.logger.warn(`Could not sweep old drafts: ${String(e)}`),
+			),
+		),
+		once(() => this.sweepOrphanFiles().catch(this.filesFailed)),
+		every(
+			DAY_MS,
+			() => this.sweepOrphanFiles(),
+			(e) => this.filesFailed(e),
+		),
+	);
 
-	onModuleDestroy(): void {
-		if (this.orphanTimer) clock.clearInterval(this.orphanTimer);
-	}
+	private readonly filesFailed = (e: unknown) =>
+		this.logger.warn(`Could not sweep orphaned draft files: ${String(e)}`);
 
 	async get(scope: string): Promise<ComposerDraft | null> {
 		const row = await this.prisma.composerDraft.findUnique({

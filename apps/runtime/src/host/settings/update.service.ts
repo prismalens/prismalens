@@ -12,14 +12,6 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
-import {
-	Inject,
-	Injectable,
-	Logger,
-	type OnModuleDestroy,
-	type OnModuleInit,
-	Optional,
-} from "@nestjs/common";
 import type {
 	About,
 	QuitCheck,
@@ -28,12 +20,11 @@ import type {
 	UpdateInstallStatus,
 	UpdatePrefs,
 } from "@prismalens/wire";
-import { AgentInstallService } from "../../agents/harness/agent-install.service.js";
+import type { AgentInstallService } from "../../agents/harness/agent-install.service.js";
 import type { ManagedAgentsService } from "../../agents/harness/managed-agents.service.js";
-import { MANAGED_AGENTS } from "../../agents/harness/managed-agents.token.js";
-import { AdmissionService } from "../../bootstrap/lifecycle/admission.service.js";
+import type { AdmissionService } from "../../bootstrap/lifecycle/admission.service.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import * as clock from "../clock.js";
 import { rm } from "../config/held-files.js";
 import {
@@ -62,7 +53,9 @@ import {
 	upgradeCommand,
 	writeUpdateChannel,
 } from "../config/index.js";
-import { AboutService, resolveLogDir } from "./about.service.js";
+import { every } from "../lifetime.js";
+import { Logger } from "../logger/index.js";
+import { type AboutService, resolveLogDir } from "./about.service.js";
 import {
 	type HandoffConfig,
 	RESULT_FILE,
@@ -136,8 +129,7 @@ export async function updateChecksOn(
 	return checksOnFor(await updatePrefs(prisma), env);
 }
 
-@Injectable()
-export class UpdateService implements OnModuleInit, OnModuleDestroy {
+export class UpdateService {
 	private readonly logger = new Logger(UpdateService.name);
 	private readonly version = resolveServiceVersion();
 	private status: Omit<UpdateInstallStatus, "draining" | "upgradeCommand"> = {
@@ -149,15 +141,14 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 	/** Install when idle, chosen on About; held in memory, so a restart drops it. */
 	private idleFor: string | null = null;
 	private cutting = false;
-	private timer: NodeJS.Timeout | undefined;
 
-	// Fields rather than constructor parameters: Nest would try to inject them. Tests set them.
+	// Tests set these.
 	env: NodeJS.ProcessEnv = process.env;
 	platform: NodeJS.Platform = process.platform;
 	fetchImpl: typeof fetch = fetch;
 	now: () => number = clock.now;
 	spawnImpl: typeof spawn = spawn;
-	/** Starts Nest's ordinary shutdown; the lock hook then exits with the restart code. */
+	/** Starts the ordinary shutdown, which then exits with the restart code. */
 	shutdown: () => void = () => {
 		clock.setTimeout(() => process.emit("SIGTERM", "SIGTERM"), 500).unref();
 	};
@@ -169,24 +160,20 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly about: AboutService,
-		@Optional() private readonly admission?: AdmissionService,
-		@Optional() private readonly agents?: AgentInstallService,
-		@Optional()
-		@Inject(MANAGED_AGENTS)
+		private readonly admission: AdmissionService,
+		private readonly agents?: AgentInstallService,
 		private readonly managed?: ManagedAgentsService,
 	) {}
 
-	onModuleInit(): void {
-		this.timer = clock.setInterval(
-			() => void this.autoInstallTick(),
-			AUTO_CHECK_MS,
-		);
-		this.timer.unref();
-	}
+	private readonly tickFailed = (error: unknown) =>
+		this.logger.warn(`The automatic update check failed: ${String(error)}`);
 
-	onModuleDestroy(): void {
-		clock.clearInterval(this.timer);
-	}
+	/** Not waited for: an install it started stops PrismaLens itself, and a check may wait on the network. */
+	readonly lifetime = every(
+		AUTO_CHECK_MS,
+		() => void this.autoInstallTick().catch(this.tickFailed),
+		this.tickFailed,
+	);
 
 	async prefs(): Promise<StoredPrefs> {
 		return updatePrefs(this.prisma);
@@ -224,7 +211,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 	 * the desktop stops the backend right after asking.
 	 */
 	async quitCheck(): Promise<QuitCheck> {
-		this.admission?.drain();
+		this.admission.drain();
 		return { decision: (await this.live()) ? "busy" : "idle" };
 	}
 
@@ -234,7 +221,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	private async liveTurns(): Promise<number> {
-		const held = this.admission?.running() ?? 0;
+		const held = this.admission.running();
 		const running = await this.prisma.thread.count({
 			where: { status: "running" },
 		});
@@ -316,7 +303,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		const channel = installChannel(this.env);
 		const base = {
 			...this.status,
-			draining: this.admission?.draining ?? false,
+			draining: this.admission.draining,
 			upgradeCommand: upgradeCommand(
 				channel,
 				this.platform,
@@ -435,7 +422,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 	private start(version: string, cutting = false): boolean {
 		if (this.inProgress()) return false;
 		this.cutting = cutting;
-		this.admission?.drain();
+		this.admission.drain();
 		this.status = { phase: "downloading", version };
 		void this.runInstall(version);
 		return true;
@@ -462,7 +449,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			);
 			if (back) error = `${error} (${back})`;
 		}
-		this.admission?.restore();
+		this.admission.restore();
 		this.cutting = false;
 		this.status = { phase: "failed", version, error };
 		this.logger.warn(`Update to ${version} failed: ${error}`);
@@ -541,7 +528,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				`Couldn't start the restart: ${(e as Error).message}`,
 			);
 		}
-		this.logger.log(`Installed ${version}; restarting into it`);
+		this.logger.info(`Installed ${version}; restarting into it`);
 		requestRestartExit(managed ? RESTART_EXIT_CODE : 0);
 		this.shutdown();
 	}
@@ -720,7 +707,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		)
 			return false;
 		this.idleFor = null;
-		this.logger.log(`Installing ${version}: the turns it waited for ended`);
+		this.logger.info(`Installing ${version}: the turns it waited for ended`);
 		return true;
 	}
 
@@ -795,7 +782,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			!this.start(update.latest)
 		)
 			return false;
-		this.logger.log(
+		this.logger.info(
 			`Installing ${update.latest} automatically; nothing has run for 15 minutes`,
 		);
 		return true;

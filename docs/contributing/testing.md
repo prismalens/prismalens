@@ -11,7 +11,7 @@ Test behaviour once its shape settles. The app changes weekly, so a test pins wh
 - A change cleans up the test files it touches: cut tests of DOM, framework or language basics, type-checker guarantees, implementation details, or another test's claim at the same seam; move a slow or timer-based test that guards real behaviour to a fake clock or an event wait; keep real-time race guards, coverage floors and any test that alone kills a mutant; list each cut in the PR body.
 - Coverage shows a reviewer what is untested. Each package's floor in its `vitest.config.ts` is a ratchet: raise it, never lower it. On a PR, the *Unit tests* job lists the added lines no test runs, in its summary and as notices on the diff (`scripts/changed-line-coverage.mjs`); it never fails.
 
-Each test file gets a home: `vitest.home.global.mts`. A test file under `scripts/` imports `scripts/lib/test-temp.mjs` first: its temp folder is then removed when it ends, and a leftover fails it.
+Each test file gets a home: `vitest.home.global.mts`. A test file under `scripts/` imports `scripts/lib/test-temp.mjs` first: its temp folder is then removed when it ends, and a leftover fails it. Run roots are OS-locked, so the next run removes a killed run's root (`scripts/lib/run-root.mjs`).
 
 A frontend unit test that reaches the API fails (`apps/web/src/test-setup.ts`): mock the hook or give the component the data it reads. Every PR touching `apps/web` ships or extends a spec covering its changed surface.
 
@@ -19,7 +19,7 @@ A frontend unit test that reaches the API fails (`apps/web/src/test-setup.ts`): 
 
 On CI, an api or frontend test that spends over 40% of its timeout fails (`VITEST_TIMEOUT_BUDGET`, read by `scripts/lib/timeout-budget-reporter.mjs`; each turbo test task passes the variable through).
 
-`test-later` in `ci.yml` runs the api's tests again with the clock 40 days ahead (libfaketime). It skips the browser specs, whose real browser has no coherent clock. So a test written against today's date fails on its PR: use fake timers or a measured timeout.
+`test-later` in `ci.yml` runs the api's tests with the clock 40 days ahead (libfaketime). It skips browser specs (no coherent clock) and, on most PRs, the limits replay. A test written against today's date fails on its PR: use fake timers or a measured timeout.
 
 API code reads time and signals through `apps/runtime/src/host/clock.ts` and `apps/runtime/src/threads/dispatch/process-signals.ts`; Biome forbids direct calls.
 
@@ -60,7 +60,7 @@ A PR never waits on a live model, and nothing here spends money on one.
 | Check | Model | Runs |
 | --- | --- | --- |
 | `test`, `packed-intake`, `gate-side-checks` | the scripted ACP agent, `scripts/fakes/fake-acp-agent.mjs` | on a PR that changes what they read (`ci.yml`, `proofs.yml`); side checks on three OSes nightly, Linux only on a release PR |
-| `harness-admission`: the admission (R1-R11) and the behaviour matrix, one leg per agent | the real pinned agent, its model calls served by aimock from `scripts/fakes/scenarios/` | nightly; non-draft PRs with the `agents` tier on: release, pin-bump, no-code, `full-ci` or `tool-search` (`proofs.yml`) |
+| `harness-admission`: the admission (R1-R11) and the behaviour matrix, one leg per agent | the real pinned agent, its model calls served by aimock from `scripts/fakes/scenarios/` | nightly; ready PRs with `agents` on: release, pin-bump, no-code, `full-ci` or `tool-search` (`proofs.yml`), see `agent-bump.mjs affected-legs` |
 | protocol probe and pin bump | none | nightly and daily (`agent-release-watch.yml`) |
 | `harness-admission-live`, `packed-intake-live` | the real pinned OpenCode on its free model | on dispatch with `live`, and before a release (`nightly.yml`) |
 

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Inject, Injectable, Optional } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import type { CreatePr } from "@prismalens/wire";
 import {
 	CRON_USER_QUIET_DAYS,
@@ -11,25 +10,25 @@ import {
 	type PullRequest,
 	RunWorkspaceSchema,
 } from "@prismalens/wire";
-import { WakesService } from "../automation/wakes/wakes.service.js";
+import { inTime } from "../agents/engine/index.js";
+import type { WakesService } from "../automation/wakes/wakes.service.js";
 import * as clock from "../host/clock.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
-import { within } from "../shared/utils/within.js";
-import { PrismaService } from "../store/prisma/prisma.service.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
 import type {
 	OpenPins,
 	PrUpdate,
 	WatchesData,
 } from "../transport/gateway/tools/watches.js";
-import { EVENT_BUS, type EventBus } from "./dispatch/event-bus.js";
-import { GitActionsService } from "./git-actions.service.js";
+import type { EventBus } from "./dispatch/event-bus.js";
+import type { GitActionsService } from "./git-actions.service.js";
 import { lastPersonMessageAt, personSilent } from "./person-clock.js";
-import {
+import type {
 	PrSubscriptionsService,
-	type SubscribeInput,
-	type ToolAnswer,
+	SubscribeInput,
+	ToolAnswer,
 } from "./pr-subscriptions/pr-subscriptions.service.js";
-import { PullRequestsService } from "./pull-requests.service.js";
+import type { PullRequestsService } from "./pull-requests.service.js";
 import {
 	activeTurns,
 	completedTurn,
@@ -61,15 +60,14 @@ const FINISH_KINDS = {
  * #1179). A wake is surface C's `agent` kind, delivered at the thread's next pause or by a
  * resume; a subscription is `PrSubscriptionsService`'s.
  */
-@Injectable()
 export class ThreadWatchesService implements WatchesData {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly prs: PullRequestsService,
 		private readonly wakes: WakesService,
 		private readonly subs: PrSubscriptionsService,
-		@Inject(EVENT_BUS) private readonly bus: EventBus,
-		@Optional() private readonly gitActions?: GitActionsService,
+		private readonly bus: EventBus,
+		private readonly gitActions?: GitActionsService,
 	) {}
 
 	async supportsPr(
@@ -119,9 +117,10 @@ export class ThreadWatchesService implements WatchesData {
 	async toUndo(id: string, turn?: number) {
 		const found = await completedTurn(id, turn);
 		if ("error" in found) return found;
-		const place = await within(
+		const place = await inTime(
 			PLACE_MS,
-			turnPlace(id, found.active.ws, found.turn),
+			turnPlace(id, found.active.ws, found.turn).catch(() => null),
+			() => null,
 		);
 		return {
 			turn: found.turn,
@@ -183,7 +182,11 @@ export class ThreadWatchesService implements WatchesData {
 		// A failed read leaves it incomplete, which the approved finish would refuse.
 		if (stored?.complete === false)
 			stored =
-				(await within(PLACE_MS, this.prs.reread(id, input.prId))) ?? stored;
+				(await inTime(
+					PLACE_MS,
+					this.prs.reread(id, input.prId).catch(() => null),
+					() => null,
+				)) ?? stored;
 		if (!stored)
 			return {
 				error: "not_found",

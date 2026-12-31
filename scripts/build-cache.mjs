@@ -18,9 +18,9 @@ const API_MAIN = join(ROOT, "apps/runtime/dist/src/bootstrap/main.js");
 const FILTERS = ["--filter=@prismalens/frontend", "--filter=prismalens"];
 
 /** Runs turbo from the repo root; when `quiet`, its output shows only if it fails. */
-function turbo(/** @type {string[]} */ args, quiet = false) {
+function turbo(/** @type {string[]} */ args, quiet = false, cwd = ROOT) {
 	const out = execFileSync(process.execPath, [TURBO, ...args], {
-		cwd: ROOT,
+		cwd,
 		windowsHide: true,
 		encoding: "utf8",
 		stdio: quiet ? ["ignore", "pipe", "pipe"] : "inherit",
@@ -42,6 +42,55 @@ function buildKey() {
 		.map((t) => `${t.taskId}=${t.hash}`)
 		.sort();
 	return createHash("sha256").update(ids.join("\n")).digest("hex");
+}
+
+/** Builds the API alone, which web checks load; turbo's shared cache replays a matching one. */
+export function buildApi() {
+	turbo(
+		["run", "build", "--filter=prismalens", "--output-logs=errors-only"],
+		true,
+	);
+}
+
+/** Turbo's hash of the API build in checkout `root`, its workspace dependencies included. */
+function apiHash(/** @type {string} */ root) {
+	const out = turbo(
+		["run", "build", "--filter=prismalens", "--dry=json"],
+		true,
+		root,
+	);
+	/** @type {{ tasks: { taskId: string, hash: string }[] }} */
+	const plan = JSON.parse(out);
+	const task = plan.tasks.find((t) => t.taskId === "prismalens#build");
+	if (!task?.hash) throw new Error(`no API build hash in ${root}`);
+	return task.hash;
+}
+
+/**
+ * Whether the host run from checkout `host` has the API this checkout would build. Anything
+ * unreadable is a mismatch, so setup falls back to the full build.
+ * @param {string} host
+ * @param {(root: string) => string} [hashOf]
+ * @returns {{ match: boolean, line: string }}
+ */
+export function hostDecision(host, hashOf = apiHash) {
+	try {
+		const theirs = hashOf(resolve(host));
+		return theirs === hashOf(ROOT)
+			? {
+					match: true,
+					line: `web only: the host at ${host} has this checkout's API (${theirs.slice(0, 12)})`,
+				}
+			: {
+					match: false,
+					line: `full setup: the host at ${host} has a different API`,
+				};
+	} catch (e) {
+		return {
+			match: false,
+			line: `full setup: could not compare the host at ${host} (${e instanceof Error ? e.message : e})`,
+		};
+	}
 }
 
 const sha = (/** @type {string} */ file) =>

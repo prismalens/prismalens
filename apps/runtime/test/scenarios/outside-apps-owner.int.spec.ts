@@ -6,9 +6,8 @@
  * the host allowlist and the cross-site check out, so this file runs the real entry point.
  */
 import { createServer } from "node:net";
-import type { INestApplication } from "@nestjs/common";
-import { NestFactory } from "@nestjs/core";
 import { createPairingLink, DEVICE_SCOPES, OPERATOR_SCOPES, prismaPairingStore } from "../../src/host/auth/index.js";
+import type { Runtime } from "../../src/bootstrap/services.js";
 import { prisma as database } from "../../src/store/index.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
@@ -31,7 +30,7 @@ import {
 
 vi.setConfig({ testTimeout: 30_000 });
 
-let app: INestApplication;
+let app: Runtime | undefined;
 let port = 0;
 let here: Side;
 let owner = "";
@@ -68,17 +67,10 @@ beforeAll(async () => {
 	do port = await anyPort();
 	while (port >= 3000 && port < 3100);
 	process.env.PRISMALENS_PORT = String(port);
-	const create = NestFactory.create.bind(NestFactory);
-	const spy = vi.spyOn(NestFactory, "create").mockImplementation((async (...args: Parameters<typeof create>) => {
-		app = await create(...args);
-		return app;
-	}) as typeof NestFactory.create);
 	const { startup } = await import("../../src/bootstrap/main.js");
-	await startup;
-	spy.mockRestore();
-	const { OutsideAppsService } = await import("../../src/transport/tool-clients/outside-apps.service.js");
+	app = await startup;
 	here = local(
-		{ service: app.get(OutsideAppsService), pagePort: port, pageOrigin: origin() } as Running,
+		{ service: app.services.outsideApps, pagePort: port, pageOrigin: origin() } as Running,
 		ports,
 	);
 	owner = await pair(OPERATOR_SCOPES);
@@ -192,7 +184,7 @@ describe("managing connected apps", () => {
 
 describe("the owner's device cookie", () => {
 	it("is in no redirect or Set-Cookie of either outside port, and buys nothing there", async () => {
-		await app.get((await import("../../src/transport/tool-clients/outside-apps.service.js")).OutsideAppsService).open(
+		await app?.services.outsideApps.open(
 			"https://box.example.test",
 		);
 		const stored = JSON.parse(

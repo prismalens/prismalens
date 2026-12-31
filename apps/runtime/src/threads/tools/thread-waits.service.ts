@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, Optional } from "@nestjs/common";
+import { LIVE_WORKFLOW_STATUSES } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import {
@@ -10,13 +10,14 @@ import {
 	isFailure,
 	type ToolOutcome,
 } from "../../integrations/harness/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { liveChanges } from "../../transport/live/live-changes.js";
+import { type JobDelegate, PrismaJobStore } from "../dispatch/job-store.js";
 import { fromSystem } from "../dispatch/message-origin.js";
-import { ThreadTreeService } from "../tree/thread-tree.service.js";
-import { TreeIo } from "../tree/tree-io.service.js";
+import type { ThreadTreeService } from "../tree/thread-tree.service.js";
+import type { TreeIo } from "../tree/tree-io.service.js";
 import type { ThreadCaller } from "./caller.js";
-import { InsideCallers } from "./inside-callers.service.js";
+import type { InsideCallers } from "./inside-callers.service.js";
 import { Kept } from "./kept.js";
 import { said } from "./said.js";
 import {
@@ -24,7 +25,7 @@ import {
 	isPlainWork,
 	shortId,
 	type ThreadFact,
-	ThreadFacts,
+	type ThreadFacts,
 	targetOf,
 } from "./thread-facts.service.js";
 
@@ -65,7 +66,6 @@ const logger = new Logger({ context: "ThreadWaits" });
  * `pl_thread_wait`. A run is sent one message when a thread changes, which survives its turn and a
  * restart; an app's call is held until something changes, as it can't be sent anything.
  */
-@Injectable()
 export class ThreadWaits {
 	private readonly told = new Kept<Told>("w");
 	private readonly refused = new Map<string, number>();
@@ -76,7 +76,7 @@ export class ThreadWaits {
 		private readonly facts: ThreadFacts,
 		private readonly callers: InsideCallers,
 		private readonly io: TreeIo,
-		@Optional() private readonly tree?: ThreadTreeService,
+		private readonly tree: ThreadTreeService,
 	) {}
 
 	wait(
@@ -131,6 +131,9 @@ export class ThreadWaits {
 		runId: string,
 		input: WaitInput,
 	): Promise<ToolOutcome> {
+		const rootNow = (db: Pick<PrismaService, "job">) =>
+			new PrismaJobStore(db.job as unknown as JobDelegate).rootOf(runId);
+		const root = await rootNow(this.prisma);
 		const got = await this.targets(caller, input.threads);
 		if (isFailure(got)) return got;
 		// Before the state is read: a thread that ends in between ended after the wait began.
@@ -139,14 +142,30 @@ export class ThreadWaits {
 		const open = facts.filter((f) => !hasEnded(f));
 		const ended = facts.filter(hasEnded);
 		const ids = open.map((f) => f.row.id);
-		await this.prisma.$transaction([
-			this.prisma.threadWait.deleteMany({
+		const kept = await this.prisma.$transaction(async (tx) => {
+			// With the write: a stop ends the waits it finds, and would miss one made after it.
+			const going = await tx.thread.count({
+				where: {
+					id: runId,
+					stopRequestedAt: null,
+					status: { in: [...LIVE_WORKFLOW_STATUSES] },
+				},
+			});
+			if (!going || (await rootNow(tx)) !== root) return false;
+			await tx.threadWait.deleteMany({
 				where: { waiterId: runId, targetId: { in: ids } },
-			}),
-			this.prisma.threadWait.createMany({
+			});
+			await tx.threadWait.createMany({
 				data: ids.map((targetId) => ({ waiterId: runId, targetId, createdAt })),
-			}),
-		]);
+			});
+			return true;
+		});
+		if (!kept)
+			return fail(
+				"invalid_input",
+				"This thread was stopped, so it waits for nothing.",
+				"End your turn.",
+			);
 		const lines = await this.facts.lines(caller, [...open, ...ended]);
 		const list = (from: number, to: number) =>
 			lines.slice(from, to).map((l) => `- ${l}`);
@@ -264,7 +283,7 @@ export class ThreadWaits {
 			),
 		]);
 		if (got.state === "delivered")
-			await this.tree?.told(waiter, [...changed.map((f) => f.row.id), ...gone]);
+			await this.tree.told(waiter, [...changed.map((f) => f.row.id), ...gone]);
 		return true;
 	}
 

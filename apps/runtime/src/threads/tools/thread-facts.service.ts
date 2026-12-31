@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
 import {
 	type CanonicalEvent,
 	failureLine,
@@ -22,10 +21,13 @@ import {
 import { shownFullName } from "../../projects/repositories/serialize-repository.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import type { Prisma } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { SIDE_QUESTION } from "../side-question.js";
-import { ThreadStatusService } from "../thread-status.service.js";
-import { ThreadsService } from "../threads.service.js";
+import {
+	type ThreadStatusService,
+	turnStartOf,
+} from "../thread-status.service.js";
+import type { ThreadsService } from "../threads.service.js";
 import { threadIdOf, threadLink } from "../tree/tree-text.js";
 import type { ThreadCaller, ThreadTarget } from "./caller.js";
 import { levelOf } from "./level.js";
@@ -208,7 +210,6 @@ function whyOf(
 }
 
 /** What the thread tools say about threads, read once for every tool. */
-@Injectable()
 export class ThreadFacts {
 	constructor(
 		private readonly prisma: PrismaService,
@@ -314,7 +315,13 @@ export class ThreadFacts {
 			}),
 			this.prisma.job.findMany({
 				where: { threadId: { in: ids } },
-				select: { threadId: true, claimedAt: true, finishedAt: true },
+				select: {
+					threadId: true,
+					status: true,
+					runAt: true,
+					claimedAt: true,
+					finishedAt: true,
+				},
 			}),
 		]);
 		// Ordered newest first, so the oldest open ask is the one kept: how long the user has been waited for.
@@ -337,7 +344,7 @@ export class ThreadFacts {
 					info,
 					since: quiet
 						? quietAt
-						: sinceOf(row, info, askedAt.get(row.id), ran.get(row.id)),
+						: sinceOf(row, info, askedAt.get(row.id), ran.get(row.id), now),
 					why:
 						[
 							whyOf(row, info, now, step),
@@ -487,12 +494,22 @@ function sinceOf(
 	row: ThreadRow,
 	info: ThreadStatusInfo,
 	askedAt: Date | undefined,
-	job: { claimedAt: Date | null; finishedAt: Date | null } | undefined,
+	job:
+		| {
+				status: string;
+				runAt: Date;
+				claimedAt: Date | null;
+				finishedAt: Date | null;
+		  }
+		| undefined,
+	now: Date,
 ): Date | null {
 	if (info.status === "approval" || info.status === "question")
 		return askedAt ?? row.awaitingApprovalAt ?? activityOf(row);
 	if (info.status === "working") {
-		return job?.claimedAt ?? row.startedAt ?? row.createdAt;
+		// `startedAt` is the first turn's: a queued message counts from when it was queued.
+		const turn = job ? turnStartOf(job, now) : null;
+		return turn ?? job?.claimedAt ?? row.startedAt ?? row.createdAt;
 	}
 	// A stopped follow-up puts back the end of the turn before it, so the job says when this one ended.
 	const ends = [row.completedAt, job?.finishedAt].filter((d) => !!d);

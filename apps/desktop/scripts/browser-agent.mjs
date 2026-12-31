@@ -98,7 +98,7 @@ async function windowsTypist(win) {
 			Buffer.from(TYPIST, "utf16le").toString("base64"),
 		],
 		// PowerShell keeps its caches in the working folder when the profile is a scratch one.
-		{ cwd: tmpdir(), stdio: ["pipe", "pipe", "ignore"] },
+		{ cwd: tmpdir(), stdio: ["pipe", "pipe", "ignore"], windowsHide: true },
 	);
 	const lines = createInterface({ input: shell.stdout })[
 		Symbol.asyncIterator

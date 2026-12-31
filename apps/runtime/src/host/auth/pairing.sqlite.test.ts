@@ -40,7 +40,7 @@ describe("device pairing on real migrated SQLite", () => {
 		rmSync(dir, { recursive: true, force: true });
 	});
 
-	it("the full flow: createPairingLink → redeemPairingLink → authenticateDevice → listDevices shows it → revokeDevice → authenticateDevice null → listDevices empty; revokeDevice on an unknown id returns null", async () => {
+	it("the full flow: createPairingLink → redeemPairingLink → authenticateDevice → listDevices shows it → revokeDevice → authenticateDevice null → listDevices empty; revokeDevice on an unknown id returns false", async () => {
 		const store = prismaPairingStore(prisma);
 
 		// createPairingLink
@@ -67,10 +67,7 @@ describe("device pairing on real migrated SQLite", () => {
 		expect(devices[0]?.id).toBe(redeemed.device.id);
 
 		// revokeDevice
-		const revoked = await store.revokeDevice(redeemed.device.id, new Date());
-		expect(revoked).not.toBeNull();
-		expect(revoked?.id).toBe(redeemed.device.id);
-		expect(revoked?.revokedAt).not.toBeNull();
+		expect(await store.revokeDevice(redeemed.device.id, new Date())).toBe(true);
 
 		// authenticateDevice null
 		const unauthenticated = await authenticateDevice(store, redeemed.token);
@@ -80,12 +77,29 @@ describe("device pairing on real migrated SQLite", () => {
 		const devicesAfterRevoke = await store.listDevices();
 		expect(devicesAfterRevoke).toHaveLength(0);
 
-		// revokeDevice on an unknown id returns null
+		// revokeDevice on an unknown id returns false
 		const unknownRevoke = await store.revokeDevice(
 			"unknown-device-id",
 			new Date(),
 		);
-		expect(unknownRevoke).toBeNull();
+		expect(unknownRevoke).toBe(false);
+	});
+
+	it("says a device was removed even when nothing can be read any more", async () => {
+		const store = prismaPairingStore(prisma);
+		const { token } = await createPairingLink(store, { label: "tab" });
+		const { device } = await redeemPairingLink(store, { token, name: "tab" });
+		const unreadable = {
+			...prisma,
+			deviceSession: {
+				updateMany: (args: Parameters<typeof prisma.deviceSession.updateMany>[0]) => prisma.deviceSession.updateMany(args),
+				findUnique: async () => {
+					throw new Error("database is busy");
+				},
+			},
+		} as unknown as typeof prisma;
+
+		expect(await prismaPairingStore(unreadable).revokeDevice(device.id, new Date())).toBe(true);
 	});
 
 	it("five concurrent redemptions of one link: exactly one fulfilled, four rejected with reason used, and prisma.deviceSession.count() is 1", async () => {

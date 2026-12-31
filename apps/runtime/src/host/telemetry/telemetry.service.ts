@@ -28,12 +28,6 @@
  * and `$process_person_profile: false`.
  */
 import { randomUUID } from "node:crypto";
-import {
-	Injectable,
-	Logger,
-	type OnApplicationBootstrap,
-	type OnModuleDestroy,
-} from "@nestjs/common";
 import type {
 	TELEMETRY_EVENTS,
 	TelemetrySettings,
@@ -42,13 +36,16 @@ import type {
 import { HARNESS_IDS } from "@prismalens/wire/config/harness";
 import { z } from "zod";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import * as clock from "../clock.js";
 import {
 	INSTALL_CHANNELS,
 	type InstallChannel,
 	installChannel,
 } from "../config/index.js";
+import { atStop, every, inOrder, once } from "../lifetime.js";
+import { Logger } from "../logger/index.js";
+import { oneAtATime } from "../turns.js";
 
 const SETTING_KEY = "TELEMETRY";
 /** PostHog project key: a public, ingest-only key meant to ship in clients. */
@@ -300,10 +297,7 @@ export function telemetryForcedOff(
 	return env.CI !== undefined && env.CI !== "";
 }
 
-@Injectable()
-export class TelemetryService
-	implements OnApplicationBootstrap, OnModuleDestroy
-{
+export class TelemetryService {
 	private readonly logger = new Logger(TelemetryService.name);
 	/**
 	 * Per-entity "already reported" markers, with the time each was recorded, so
@@ -320,14 +314,12 @@ export class TelemetryService
 		payload: Record<string, unknown>;
 	}> = [];
 
-	private activeInterval?: NodeJS.Timeout;
-
 	/**
 	 * Every read-modify-write of the row, and every send decision, runs here in
 	 * call order, so a marker write never restores a stale `choice` and nothing
 	 * is sent after an opt-out was saved (#1243).
 	 */
-	private queue: Promise<unknown> = Promise.resolve();
+	private readonly serial = oneAtATime();
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -337,23 +329,21 @@ export class TelemetryService
 		private readonly version: string = resolveServiceVersion(),
 	) {}
 
-	async onApplicationBootstrap(): Promise<void> {
-		await this.ensureRow().catch((e: unknown) =>
-			this.logger.debug(`telemetry row skipped: ${String(e)}`),
-		);
-		await this.checkInstallActive();
-		this.activeInterval = clock.setInterval(() => {
-			void this.checkInstallActive();
-		}, 60 * 60_000);
-		this.activeInterval.unref();
-	}
-
-	onModuleDestroy(): void {
-		if (this.activeInterval) {
-			clock.clearInterval(this.activeInterval);
-			this.activeInterval = undefined;
-		}
-	}
+	/** A stop also waits for a queued send, which gives up after SEND_TIMEOUT_MS. */
+	readonly lifetime = inOrder(
+		atStop(() => this.serial.idle()),
+		once(() =>
+			this.ensureRow().catch((e: unknown) =>
+				this.logger.debug(`telemetry row skipped: ${String(e)}`),
+			),
+		),
+		once(() => this.checkInstallActive()),
+		every(
+			60 * 60_000,
+			() => this.checkInstallActive(),
+			(e) => this.logger.debug(`telemetry skipped: ${String(e)}`),
+		),
+	);
 
 	/** A fresh install gets a row with no answer yet; an existing row is left as it is. */
 	private ensureRow(): Promise<void> {
@@ -393,12 +383,6 @@ export class TelemetryService
 		} catch (e) {
 			this.logger.debug(`telemetry skipped: ${String(e)}`);
 		}
-	}
-
-	private serial<T>(task: () => Promise<T>): Promise<T> {
-		const run = this.queue.then(task, task);
-		this.queue = run.catch(() => undefined);
-		return run;
 	}
 
 	/**

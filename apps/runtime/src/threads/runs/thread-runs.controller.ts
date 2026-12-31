@@ -2,14 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { Controller, Optional, UseGuards } from "@nestjs/common";
-import {
-	Implement,
-	implement,
-	ORPCError,
-	type ORPCGlobalContext,
-} from "@orpc/nest";
 import type { Router } from "@orpc/server";
+import { ORPCError } from "@orpc/server";
 import type {
 	AnswerAskResult,
 	LiveTurn,
@@ -42,36 +36,39 @@ import {
 	shownRepoUrl,
 	UNSHOWN_REPO,
 } from "../../agents/harness/git-credential.js";
-import { HarnessService } from "../../agents/harness/harness.service.js";
+import type { HarnessService } from "../../agents/harness/harness.service.js";
 import { HarnessSettingsError } from "../../agents/harness/harness-settings-error.js";
 import {
 	compactCommandOf,
 	registryFacts,
 } from "../../automation/wakes/session.js";
-import { SessionLifecycleService } from "../../automation/wakes/session-lifecycle.service.js";
+import type { SessionLifecycleService } from "../../automation/wakes/session-lifecycle.service.js";
 import {
 	isOwner,
 	requireOperate,
 	requireOwner,
 } from "../../host/access/owner.js";
 import { OPERATE_SCOPE } from "../../host/auth/index.js";
-import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
+import type { TelemetryService } from "../../host/telemetry/telemetry.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import type { Thread } from "../../store/index.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
 import { sharedRead } from "../../transport/live/shared-read.js";
-import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
 import { AskConflict, AskForbidden } from "../asks/asks.contract.js";
-import { AskInvalid, AsksService } from "../asks/asks.service.js";
-import { consumeAfterSend, DraftsService } from "../composer/drafts.service.js";
+import { AskInvalid, type AsksService } from "../asks/asks.service.js";
 import {
-	DispatchService,
+	consumeAfterSend,
+	type DraftsService,
+} from "../composer/drafts.service.js";
+import {
+	type DispatchService,
 	FollowUpRefused,
 	type FollowUpSession,
 } from "../dispatch/dispatch.service.js";
 import { fromPerson } from "../dispatch/message-origin.js";
 import type { ItemWords } from "../queue/thread-queue.js";
-import { ReferencesService } from "../references/references.service.js";
-import { AttachmentsService } from "./attachments.service.js";
+import type { ReferencesService } from "../references/references.service.js";
+import type { AttachmentsService } from "./attachments.service.js";
 import { EvidenceRequestRefused } from "./evidence-blob.js";
 import { STOPPED_QUEUED, STOPPED_UNHELD } from "./stopped-by.js";
 
@@ -92,6 +89,8 @@ export function shownWorkspace(ws: RunWorkspace | null): RunWorkspace | null {
 }
 
 import * as clock from "../../host/clock.js";
+import { type HttpContext, implement } from "../../shared/utils/implement.js";
+import { writes } from "../../transport/http/throttle.js";
 import {
 	agentSessionsOf,
 	inheritedLevel,
@@ -101,15 +100,15 @@ import {
 } from "./follow-up-route.js";
 import { threadSubject } from "./run-scope.js";
 import { readRunDiff } from "./run-views.js";
-import { CANCEL_PUBLISH_RETRY_MS, stopThread } from "./stop-thread.js";
+import { CANCEL_RETRY_MS, stopThread } from "./stop-thread.js";
 import {
 	followUpBlockedReason,
-	ThreadRunsService,
+	type ThreadRunsService,
 	type ThreadWithRelations,
 } from "./thread-runs.service.js";
-import { ThreadSearchService } from "./thread-window/thread-search.service.js";
-import { ThreadWindowService } from "./thread-window/thread-window.service.js";
-import { ToolAsksService } from "./tool-asks.service.js";
+import type { ThreadSearchService } from "./thread-window/thread-search.service.js";
+import type { ThreadWindowService } from "./thread-window/thread-window.service.js";
+import type { ToolAsksService } from "./tool-asks.service.js";
 import { readWorktreeChanges } from "./worktree-changes.js";
 import {
 	readChangesFile,
@@ -118,6 +117,13 @@ import {
 	revertChanges,
 	type ScopeContext,
 } from "./worktree-scopes.js";
+
+/** A Stop that named a message whose turn is over: nothing was touched. */
+const alreadyFinished = (disposition: "superseded" | "settled") =>
+	new ORPCError("CONFLICT", {
+		message: "That message has already finished.",
+		data: { disposition },
+	});
 
 /** Statuses a run cannot be cancelled from — it has already stopped. */
 const TERMINAL_STATUSES: ReadonlySet<string> = new Set([
@@ -133,9 +139,12 @@ const TERMINAL_STATUSES: ReadonlySet<string> = new Set([
  */
 
 // Reads pass: a record view reads its run three ways, and a 429 left it "did not load".
-@Controller()
-@UseGuards(MutationThrottleGuard)
 export class ThreadRunsController {
+	static readonly http: HttpFace<ThreadRunsController> = {
+		throttle: writes,
+		routes: { threadRuns: contract },
+	};
+
 	constructor(
 		private readonly threadRunsService: ThreadRunsService,
 		private readonly dispatchService: DispatchService,
@@ -146,9 +155,9 @@ export class ThreadRunsController {
 		private readonly drafts: DraftsService,
 		private readonly references: ReferencesService,
 		private readonly sessions: SessionLifecycleService,
-		@Optional() private readonly toolAsks?: ToolAsksService,
-		@Optional() private readonly window?: ThreadWindowService,
-		@Optional() private readonly finder?: ThreadSearchService,
+		private readonly toolAsks?: ToolAsksService,
+		private readonly window?: ThreadWindowService,
+		private readonly finder?: ThreadSearchService,
 	) {
 		// A refused message sent again carries the text its quotes and references add (#1334 L3-03).
 		dispatchService.composeContext = (input, threadId) =>
@@ -176,7 +185,7 @@ export class ThreadRunsController {
 		return run;
 	}
 
-	/** Sends in progress, by message. Static: Nest makes this controller anew for each request. */
+	/** Sends in progress, by message. */
 	private static readonly sending = new Map<
 		string,
 		{
@@ -261,9 +270,8 @@ export class ThreadRunsController {
 		};
 	}
 
-	@Implement(threadRunsContract)
 	// Named: the inferred router type is too long for declaration emit (TS7056).
-	threadRuns(): Router<typeof threadRunsContract, ORPCGlobalContext> {
+	threadRuns(): Router<typeof threadRunsContract, HttpContext> {
 		return {
 			// GET /thread-records - List threads with filtering
 			list: implement(threadRunsContract.list).handler(async ({ input }) => {
@@ -503,6 +511,7 @@ export class ThreadRunsController {
 					// Reject cancel for a run that already reached a terminal state — there
 					// is nothing to stop, and a stale cancel must not resurrect/relabel it.
 					if (TERMINAL_STATUSES.has(thread.status)) {
+						if (input.rootRequestId) throw alreadyFinished("settled");
 						throw new ORPCError("CONFLICT", {
 							message: `Thread ${input.id} is already ${thread.status}`,
 						});
@@ -512,13 +521,19 @@ export class ThreadRunsController {
 						this.dispatchService,
 						thread,
 						null,
+						input.rootRequestId,
 					);
+					if (!stopped.asked && stopped.missed)
+						throw alreadyFinished(stopped.missed);
 					// Refused or put back: the row ended on its own meanwhile; say what it is now (#804 OBJ-025).
-					return this.serializeThread(
+					const now =
 						(!stopped.asked && stopped.row) ||
-							(await this.threadRunsService.findById(input.id)) ||
-							thread,
-					);
+						(await this.threadRunsService.findById(input.id)) ||
+						thread;
+					return {
+						...(await this.serializeThread(now)),
+						rootRequestId: await this.stopNames(now),
+					};
 				},
 			),
 
@@ -1041,7 +1056,7 @@ export class ThreadRunsController {
 							});
 					let state = await send();
 					for (let attempt = 0; state === null && attempt < 2; attempt++) {
-						await clock.sleep(CANCEL_PUBLISH_RETRY_MS);
+						await clock.sleep(CANCEL_RETRY_MS);
 						state = await send();
 					}
 					if (state === null) {
@@ -1243,6 +1258,7 @@ export class ThreadRunsController {
 			});
 		return {
 			...(await this.serializeThread(now)),
+			rootRequestId: await this.stopNames(now),
 			session: await this.sessions.sessionOf(now),
 		};
 	}
@@ -1267,6 +1283,13 @@ export class ThreadRunsController {
 			resumable: reason === null,
 			resumeBlockedReason: reason,
 		};
+	}
+
+	/** What the page's Stop sends back, so a late press never reaches the next message. */
+	private async stopNames(thread: Thread): Promise<string | null> {
+		return TERMINAL_STATUSES.has(thread.status)
+			? null
+			: this.dispatchService.rootNow(thread.id);
 	}
 
 	private async serializeThread(thread: Thread) {
@@ -1320,6 +1343,7 @@ export class ThreadRunsController {
 		const agentMode = base.agentMode ?? null;
 		return {
 			...base,
+			rootRequestId: await this.stopNames(thread),
 			session: await this.sessions.sessionOf(thread),
 			agentMode,
 			agentModeName: this.harnessService.modeName(

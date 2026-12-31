@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { createHash, randomUUID } from "node:crypto";
-import { Inject, Injectable } from "@nestjs/common";
 import {
 	type AttachmentRef,
 	isWorkflowLive,
@@ -20,7 +19,8 @@ import {
 } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
 import type { Prisma, QueueItem } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import { liveChanges } from "../../transport/live/live-changes.js";
 import type { ItemExtras, ItemOpening } from "./run-queue.js";
 
 export type QueueTx = Prisma.TransactionClient | PrismaService;
@@ -209,11 +209,10 @@ export const LIMIT_CUT = "usage_limit";
  * Every message a thread still has to get, from whoever sends it (#1334): one stored row each. A
  * state changes only by a move of the contract, compared with the stored state as it is written.
  */
-@Injectable()
 export class ThreadQueue {
 	private readonly checks = new Map<MessageOriginKind, HandOverCheck>();
 
-	constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+	constructor(private readonly prisma: PrismaService) {}
 
 	/** Asked right before a message of this sender is handed over. */
 	checkBefore(sender: MessageOriginKind, check: HandOverCheck): void {
@@ -466,9 +465,14 @@ export class ThreadQueue {
 		threadId: string,
 		at: { jobId: string; turnSeq?: number; running: boolean },
 	): Promise<QueueItem | null> {
-		return this.prisma.$transaction(async (tx) => {
+		const item = await this.prisma.$transaction(async (tx) => {
 			const item = await this.next(tx, threadId, { running: at.running });
 			if (!item || !(await this.move(tx, item.id, "hand_over"))) return null;
+			// With the hand-over, so a Stop meant for the message before never reaches this one.
+			await tx.job.updateMany({
+				where: { id: at.jobId },
+				data: { root: item.id },
+			});
 			await tx.queueAttempt.create({
 				data: {
 					itemId: item.id,
@@ -479,6 +483,24 @@ export class ThreadQueue {
 			});
 			return item;
 		});
+		// The page's Stop names the message, so it hears of a new one at once.
+		if (item) liveChanges.noteTopic("threadRuns", threadId);
+		return item;
+	}
+
+	/** The run goes on with a message that never waited in the line. */
+	async goesOnWith(
+		messageId: string,
+		run: { threadId: string; jobId: string },
+	): Promise<void> {
+		const { count } = await this.prisma.job.updateMany({
+			where: {
+				id: run.jobId,
+				OR: [{ root: null }, { root: { not: messageId } }],
+			},
+			data: { root: messageId },
+		});
+		if (count) liveChanges.noteTopic("threadRuns", run.threadId);
 	}
 
 	/** The turn that carries these messages, stored before the agent is called. */

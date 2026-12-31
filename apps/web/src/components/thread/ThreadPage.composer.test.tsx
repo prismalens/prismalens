@@ -104,9 +104,8 @@ vi.mock("@/components/agent/use-model-facts", () => ({
 vi.mock("@/components/usage/UsageLimitsPanel", () => ({
 	ComposerUsageRing: () => null,
 }));
-vi.mock("@/hooks/use-toast", () => ({
+vi.mock("@/lib/toast", () => ({
 	toast: h.toast,
-	useToast: () => ({ toast: h.toast }),
 }));
 vi.mock("@/lib/api/hooks/use-references-orpc", async (importOriginal) => ({
 	...(await importOriginal<
@@ -1022,6 +1021,84 @@ describe("a draft the server refuses", () => {
 
 		expect(container.textContent?.split(why)).toHaveLength(2);
 		expect(q("composer-input")?.textContent).toBe("carry on");
+	});
+});
+
+describe("sending again after a send failed", () => {
+	const send = () =>
+		act(async () => {
+			q("composer-send")?.click();
+			await vi.dynamicImportSettled();
+		});
+	const box = () => q("composer-input") as HTMLElement;
+	const clear = () =>
+		act(async () => {
+			getEditor(box()).commands.clearContent(true);
+		});
+	const attach = async () => {
+		const input = q("composer-file-input") as HTMLInputElement;
+		Object.defineProperty(input, "files", {
+			value: [new File(["p99"], "latency.txt", { type: "text/plain" })],
+			configurable: true,
+		});
+		await act(async () => {
+			input.dispatchEvent(new Event("change", { bubbles: true }));
+		});
+	};
+	/** Whether each send was marked as another message than the one that failed. */
+	const marks = () =>
+		sendMessage.mock.calls.map(([text, , opts]) => [text, !!opts.anew]);
+
+	it.each([
+		["the box as it was is the same message", async () => {}, false],
+		[
+			"the same words typed again are another message",
+			async () => {
+				await clear();
+				await typeIn(box(), "continue");
+				await attach();
+			},
+			true,
+		],
+	])("%s", async (_, between, anew) => {
+		finished();
+		await render();
+		await typeIn(box(), "continue");
+		await attach();
+		sendMessage.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+		await send();
+		await waitForUi(() => expect(sendMessage).toHaveBeenCalledTimes(1));
+		await between();
+		await send();
+		await waitForUi(() => expect(sendMessage).toHaveBeenCalledTimes(2));
+		expect(marks()).toEqual([
+			["continue", false],
+			["continue", anew],
+		]);
+	});
+
+	it("the same words with the file replaced by another of its name and size are another message", async () => {
+		finished();
+		await render();
+		await typeIn(box(), "continue");
+		await attach();
+		sendMessage.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+		await send();
+		await waitForUi(() => expect(sendMessage).toHaveBeenCalledTimes(1));
+		await act(async () => {
+			const editor = getEditor(box());
+			editor.state.doc.descendants((n, at) => {
+				if (n.type.name === "chip")
+					editor.commands.deleteRange({ from: at, to: at + n.nodeSize });
+			});
+		});
+		await attach();
+		await send();
+		await waitForUi(() => expect(sendMessage).toHaveBeenCalledTimes(2));
+		expect(marks()).toEqual([
+			["continue", false],
+			["continue", true],
+		]);
 	});
 });
 

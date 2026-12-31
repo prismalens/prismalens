@@ -7,7 +7,8 @@
  * (a terminal copy) or lets the service manager do it, and watches `/api/instance`.
  * If the new version never reports itself, it stops it, takes the workspace lock
  * and puts the previous runtime, and the database backup the new version's
- * migration took, back, then starts the previous version again.
+ * migration took, back, then starts the previous version again. Once the new version
+ * has committed to the home, nothing is put back.
  */
 
 import { type ChildProcess, spawnSync } from "node:child_process";
@@ -16,6 +17,7 @@ import {
 	lstatSync,
 	openSync,
 	readFileSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { basename, join, sep } from "node:path";
@@ -23,6 +25,14 @@ import { pathToFileURL } from "node:url";
 import { killProcessTree } from "@prismalens/agent-host";
 import { spawnProgram } from "@prismalens/agent-host/spawn";
 import { Agent, fetch } from "undici";
+import {
+	failureLine,
+	keptText,
+	laterUpdate,
+	readLastLogLines,
+	recordKept,
+	updateCommitted,
+} from "../../cli/upgrade-trial.js";
 import {
 	completePendingRestore,
 	stageRestore,
@@ -85,6 +95,8 @@ export interface HandoffResult {
 	result: "done" | "failed";
 	reason?: string;
 	at: string;
+	/** On disk: the `startedAt` of the install it judges. Older versions don't write it. */
+	startedAt?: number;
 }
 
 export interface HandoffDeps {
@@ -153,11 +165,17 @@ export async function stageBackup(
 	return newest.name;
 }
 
-function writeResult(workspaceDir: string, result: HandoffResult): void {
+/** Leaves the file to a later install once that one has replaced this handoff's config. */
+function writeResult(cfg: HandoffConfig, result: HandoffResult): void {
 	try {
+		const file = join(cfg.workspaceDir, UPDATE_PATHS.handoff);
+		const latest = existsSync(file)
+			? (JSON.parse(readFileSync(file, "utf8")) as HandoffConfig)
+			: cfg;
+		if (latest.startedAt !== cfg.startedAt) return;
 		writeFileSync(
-			join(workspaceDir, RESULT_FILE),
-			`${JSON.stringify(result)}\n`,
+			join(cfg.workspaceDir, RESULT_FILE),
+			`${JSON.stringify({ ...result, startedAt: cfg.startedAt })}\n`,
 		);
 	} catch {
 		// The next About read simply shows no outcome.
@@ -253,7 +271,10 @@ async function claimWorkspace(
 	for (;;) {
 		if (!release)
 			try {
-				release = acquireWorkspaceLock(cfg.workspaceDir, { port: 0 });
+				release = acquireWorkspaceLock(cfg.workspaceDir, {
+					port: 0,
+					starting: true,
+				});
 				heldBy = `${cfg.to} didn't stop`;
 			} catch (error) {
 				heldBy = errorText(error);
@@ -292,6 +313,15 @@ function errorText(err: unknown): string {
 	return err instanceof Error ? err.message : String(err);
 }
 
+/** The log's size in bytes, or why it can't be read. */
+function logSize(path: string): number | string {
+	try {
+		return statSync(path, { throwIfNoEntry: false })?.size ?? 0;
+	} catch (error) {
+		return errorText(error);
+	}
+}
+
 /**
  * Milliseconds the machine was awake for. The waits check the time every few seconds at most, so
  * a longer step means it slept, and a version it was waiting for had no time to stop or start.
@@ -314,7 +344,20 @@ export async function runHandoff(
 	const at = () => new Date(system.now()).toISOString();
 	const deps = { ...system, now: awakeTime(system.now) };
 	const waitUntil = deps.now() + 60_000;
-	while (deps.alive(cfg.pid) && deps.now() < waitUntil) await deps.sleep(250);
+	// A service writes to its own log; only what the new version adds counts.
+	const log =
+		cfg.mode === "terminal"
+			? cfg.logPath
+			: join(cfg.workspaceDir, "logs", "service.log");
+	let logStart = logSize(log);
+	while (deps.now() < waitUntil) {
+		// Its manager may start the new version before the next look, so only a size from before
+		// the old one was last seen alive is sure to hold none of the new version's lines.
+		const size = logSize(log);
+		if (!deps.alive(cfg.pid)) break;
+		logStart = size;
+		await deps.sleep(250);
+	}
 	// It was called off, or never stopped: starting or stopping anything now would hit that version.
 	if (deps.alive(cfg.pid)) {
 		const kept: HandoffResult = {
@@ -324,7 +367,7 @@ export async function runHandoff(
 			reason: `${cfg.from} kept running, so ${cfg.to} wasn't started`,
 			at: at(),
 		};
-		writeResult(cfg.workspaceDir, kept);
+		writeResult(cfg, kept);
 		return kept;
 	}
 	try {
@@ -334,6 +377,10 @@ export async function runHandoff(
 	} catch (error) {
 		console.warn(`Could not rotate ${cfg.logPath}: ${errorText(error)}`);
 	}
+	// Nothing writes here until the launch below, and it may just have been rotated.
+	if (cfg.mode === "terminal") logStart = logSize(log);
+	if (typeof logStart === "string")
+		console.warn(`Could not read ${log}: ${logStart}`);
 
 	let child: ReturnType<HandoffDeps["launch"]> | null = null;
 	let launchError: string | null = null;
@@ -349,7 +396,7 @@ export async function runHandoff(
 	let reason =
 		launchError ??
 		`${cfg.to} didn't answer on ${cfg.healthUrl} within ${Math.round(cfg.deadlineMs / 1000)}s`;
-	while (!launchError && deps.now() < deadline) {
+	while (!launchError) {
 		const server = await deps.health(cfg.healthUrl);
 		// Another home's server can be on the port, on the same version.
 		if (server?.version === cfg.to && server.instanceId === instanceId) {
@@ -359,15 +406,23 @@ export async function runHandoff(
 				result: "done",
 				at: at(),
 			};
-			writeResult(cfg.workspaceDir, done);
+			writeResult(cfg, done);
 			return done;
 		}
 		if (child?.exited()) {
-			reason = `${cfg.to} exited before it was ready; see ${cfg.logPath}`;
+			reason = `${cfg.to} exited before it was ready`;
 			break;
 		}
+		// Judged after the last wait too: it may have become ready during it.
+		if (deps.now() >= deadline) break;
 		await deps.sleep(1_000);
 	}
+	const exited = child?.exited() ?? false;
+	const lines =
+		typeof logStart === "string" ? [] : readLastLogLines(log, 20, logStart);
+	const line = failureLine(lines, !exited);
+	if (line) reason = `${reason}: ${line}`;
+	if (line || exited) reason = `${reason} (full log: ${log})`;
 
 	const settle = (...notes: (string | null)[]): HandoffResult => {
 		const failed: HandoffResult = {
@@ -377,32 +432,84 @@ export async function runHandoff(
 			reason: [reason, ...notes].filter(Boolean).join("; "),
 			at: at(),
 		};
-		writeResult(cfg.workspaceDir, failed);
+		writeResult(cfg, failed);
 		return failed;
 	};
-	child?.kill("SIGTERM");
+	/** The new version stays: says so with the reason, here and to `pl service status`. */
+	const keep = (...notes: string[]): HandoffResult => {
+		const why = [reason, ...notes].join("; ");
+		try {
+			recordKept(
+				cfg.workspaceDir,
+				{ from: cfg.from, to: cfg.to, startedAt: String(cfg.startedAt) },
+				why,
+			);
+		} catch (error) {
+			console.warn(`Could not record why: ${errorText(error)}`);
+		}
+		const kept: HandoffResult = {
+			from: cfg.from,
+			to: cfg.to,
+			result: "failed",
+			reason: keptText(
+				cfg.to,
+				why,
+				cfg.mode === "terminal" ? "pl up" : "pl service restart",
+			),
+			at: at(),
+		};
+		writeResult(cfg, kept);
+		return kept;
+	};
 	const leftInPlace = `the database and ${cfg.to} were left in place`;
+	/** Whatever runs since is that update's: stopping it or going back would undo it. */
+	const takenOver = (): string | null => {
+		const later = laterUpdate(
+			cfg.workspaceDir,
+			String(cfg.startedAt),
+			new Date(cfg.startedAt).toISOString(),
+		);
+		return later && `an update to ${later} has taken over since`;
+	};
+	const replaced = takenOver();
+	if (replaced) return settle(replaced);
+	// One that exited is started once more below: nothing else starts a terminal copy.
+	if (hasCommitted(cfg) && !child?.exited()) return keep();
+	child?.kill("SIGTERM");
 	const stopFailed = await manage(cfg, deps, "stop");
 	if (stopFailed) return settle(stopFailed, leftInPlace);
 	const claim = await claimWorkspace(cfg, deps, child);
 	if ("heldBy" in claim) return settle(claim.heldBy, leftInPlace);
 
+	const replacedMeanwhile = takenOver();
+	if (replacedMeanwhile) {
+		claim.release();
+		// The stop above was for its version. A terminal copy is that person's to start.
+		return settle(
+			replacedMeanwhile,
+			cfg.mode === "terminal" ? null : await manage(cfg, deps, "start"),
+		);
+	}
+
 	const rollback = await rollBack(cfg, settle).finally(claim.release);
-	const failed = settle(...rollback.notes);
+	const record = (...notes: string[]) =>
+		rollback.kept ? keep(...notes) : settle(...rollback.notes, ...notes);
+	const failed = record();
 	if (cfg.mode !== "terminal") {
 		const startFailed = await manage(cfg, deps, "start");
-		return startFailed ? settle(...rollback.notes, startFailed) : failed;
+		return startFailed ? record(startFailed) : failed;
 	}
 	try {
 		deps.launch(join(cfg.runtimeRoot, rollback.start), cfg);
 		return failed;
 	} catch (err) {
-		return settle(
-			...rollback.notes,
-			`could not restart ${rollback.start}: ${errorText(err)}`,
-		);
+		return record(`could not restart ${rollback.start}: ${errorText(err)}`);
 	}
 }
+
+/** Past its commit people and agents write to the new version's database, so no backup goes over it. */
+const hasCommitted = (cfg: HandoffConfig) =>
+	updateCommitted(cfg.workspaceDir, String(cfg.startedAt));
 
 /** The script's entry point. A handoff that was called off has no config left, so it fails here. */
 export async function startHandoff(
@@ -421,7 +528,8 @@ export async function startHandoff(
 async function rollBack(
 	cfg: HandoffConfig,
 	settle: (...notes: string[]) => void,
-): Promise<{ start: string; notes: (string | null)[] }> {
+): Promise<{ start: string; notes: (string | null)[]; kept?: true }> {
+	if (hasCommitted(cfg)) return { start: cfg.to, notes: [], kept: true };
 	const databaseFile = join(cfg.workspaceDir, DATABASE_FILE);
 	let backup: string | null;
 	try {

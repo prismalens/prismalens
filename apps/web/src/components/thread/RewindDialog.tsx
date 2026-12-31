@@ -12,7 +12,6 @@ import { Confirm } from "@/components/shared/Confirm";
 import { useFilePatch } from "@/components/thread/diff/use-scoped-changes";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { ToastAction } from "@/components/ui/toast";
 import { notice } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 import {
@@ -398,14 +397,11 @@ function OpenDialog({
 		if (!r.sent) onKept({ text: edit.text, why: r.why ?? "It was not sent." });
 		notice({
 			title: rewoundWords(r.reverted.length, r.kept.length),
-			action: (
-				<ToastAction
-					altText="Undo the edit"
-					onClick={() => void undoNow(r.rewindId)}
-				>
-					Undo
-				</ToastAction>
-			),
+			action: {
+				label: "Undo",
+				says: "Undo the edit",
+				onClick: () => void undoNow(r.rewindId),
+			},
 		});
 	};
 

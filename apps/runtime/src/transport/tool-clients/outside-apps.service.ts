@@ -2,12 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { Injectable, type OnApplicationShutdown } from "@nestjs/common";
-import { HttpAdapterHost } from "@nestjs/core";
 import { z } from "zod";
-import * as clock from "../../host/clock.js";
+import { atStop, every, Running } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
-import { PreviewsService } from "../../host/previews/previews.service.js";
+import type { PreviewsService } from "../../host/previews/previews.service.js";
 import {
 	type HarnessTool,
 	harnessMcpServer,
@@ -15,12 +13,13 @@ import {
 	type ToolContext,
 } from "../../integrations/harness/index.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { DispatchService } from "../../threads/dispatch/dispatch.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { DispatchService } from "../../threads/dispatch/dispatch.service.js";
 import { liveReceipts } from "../../threads/dispatch/thread-run.js";
 import type { ThreadCaller } from "../../threads/tools/caller.js";
-import { ThreadTools } from "../../threads/tools/thread-tools.service.js";
+import type { ThreadTools } from "../../threads/tools/thread-tools.service.js";
 import { jsonMcpHandler } from "../gateway/json-mcp-handler.js";
+import type { HttpServerHost } from "../http/server-host.js";
 import { liveChanges } from "../live/live-changes.js";
 import { type CallerHost, isInsideAgent } from "./caller.js";
 import { callerHost } from "./caller-host.js";
@@ -28,8 +27,8 @@ import {
 	type LoopbackListener,
 	listenOnLoopback,
 } from "./loopback-listener.js";
-import { OutsideAdmission } from "./outside-admission.service.js";
-import { OutsideCallers } from "./outside-callers.service.js";
+import type { OutsideAdmission } from "./outside-admission.service.js";
+import type { OutsideCallers } from "./outside-callers.service.js";
 import { type AppCall, OutsideDoor } from "./outside-door.js";
 import {
 	localOrigin,
@@ -43,8 +42,8 @@ import {
 } from "./sign-in-records.js";
 import { SignInRequests } from "./sign-in-requests.js";
 import { SignInServer } from "./sign-in-server.js";
-import {
-	type ToolClientLimits,
+import type {
+	ToolClientLimits,
 	ToolClientsService,
 } from "./tool-clients.service.js";
 
@@ -67,13 +66,12 @@ export type OutsideState = "off" | "open" | "port_taken";
  * Opens PrismaLens to the apps a person connects: a loopback port of its own for each address, with
  * a sign-in server of its own. Nothing opens while the `connected-apps` preview is off.
  */
-@Injectable()
-export class OutsideAppsService implements OnApplicationShutdown {
+export class OutsideAppsService {
 	readonly requests = new SignInRequests(() => liveChanges.noteTopic("apps"));
 	private readonly servers = new Map<SignInAddress, SignInServer>();
 	private doors: OutsideDoor[] = [];
 	private listeners: LoopbackListener[] = [];
-	private timer: ReturnType<typeof clock.setInterval> | null = null;
+	private tidying: Running | null = null;
 	private now: OutsideState = "off";
 	private endedApplied = false;
 	private readonly caller: CallerHost = callerHost();
@@ -92,7 +90,7 @@ export class OutsideAppsService implements OnApplicationShutdown {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly clients: ToolClientsService,
-		private readonly http: HttpAdapterHost,
+		private readonly http: HttpServerHost,
 		private readonly admission: OutsideAdmission,
 		private readonly callers: OutsideCallers,
 		private readonly threads: ThreadTools,
@@ -139,9 +137,8 @@ export class OutsideAppsService implements OnApplicationShutdown {
 		return this.previews.isOn("connected-apps");
 	}
 
-	async onApplicationShutdown(): Promise<void> {
-		await this.close();
-	}
+	/** Its preview opens the ports; the stop closes them whether or not it still can. */
+	readonly lifetime = atStop(() => this.close());
 
 	/**
 	 * Opens the ports, or tries again after `port_taken`. `httpsOrigin` is the address other devices
@@ -165,8 +162,14 @@ export class OutsideAppsService implements OnApplicationShutdown {
 			return this.now;
 		}
 		await this.tidy();
-		this.timer = clock.setInterval(() => void this.tidy(), TIDY_MS);
-		this.timer.unref?.();
+		this.tidying = new Running(
+			every(
+				TIDY_MS,
+				() => this.tidy(),
+				(e) => logger.warn("Could not tidy connected apps", e),
+			),
+		);
+		await this.tidying.start();
 		return this.now;
 	}
 
@@ -177,15 +180,15 @@ export class OutsideAppsService implements OnApplicationShutdown {
 
 	/** Keeps the ports named, so an agent started while they reopen still leaves them out. */
 	private async shut(): Promise<void> {
-		if (this.timer) clock.clearInterval(this.timer);
-		this.timer = null;
+		const { tidying } = this;
+		this.tidying = null;
 		const open = this.listeners;
 		this.listeners = [];
 		this.servers.clear();
 		this.doors = [];
 		this.requests.clear();
 		this.now = "off";
-		await Promise.all(open.map((l) => l.close()));
+		await Promise.all([tidying?.stop(), ...open.map((l) => l.close())]);
 	}
 
 	/** The sign-in server of an address, for the pages the app itself serves. */
@@ -193,13 +196,8 @@ export class OutsideAppsService implements OnApplicationShutdown {
 		return this.servers.get(address) ?? null;
 	}
 
-	/** Not a route: a route's own 404 would tell a build with outside apps off from an unknown path. */
-	servePage(): void {
-		this.http.httpAdapter.use(this.page);
-	}
-
 	/** Where an outside app sends the person's browser, and where it comes back with the answer. */
-	private readonly page = (
+	readonly page = (
 		req: IncomingMessage,
 		res: ServerResponse,
 		next: () => void,
@@ -291,8 +289,8 @@ export class OutsideAppsService implements OnApplicationShutdown {
 
 	/** The app's own address, once it listens. */
 	private appOrigin(): string | null {
-		const server = this.http.httpAdapter?.getHttpServer?.();
-		const address = server?.address?.();
+		const { server } = this.http;
+		const address = server.address();
 		if (!address || typeof address === "string") return null;
 		const protocol = "setSecureContext" in server ? "https" : "http";
 		return `${protocol}://localhost:${address.port}`;

@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, Optional } from "@nestjs/common";
-import { ModuleRef } from "@nestjs/core";
 import { removeInstanceDirs } from "../../agents/harness/agent-instance.service.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { removeAllAttachmentFiles } from "../../threads/runs/attachments.service.js";
-import { RUNS_IN_FLIGHT, type RunsInFlight } from "../runs-in-flight.js";
+import type { RunsInFlight } from "../runs-in-flight.js";
 
 /** Raised inside the reset transaction, so a run that starts mid-reset still stops it. */
 export class ActiveRunsError extends Error {
@@ -40,21 +38,16 @@ export class ResetInProgressError extends Error {
 	}
 }
 
-@Injectable()
 export class SettingsService {
 	constructor(
 		private prisma: PrismaService,
-		// Resolved per reset by token: dispatch reads the resetting flag, so importing it would loop.
-		@Optional() private readonly moduleRef?: ModuleRef,
+		// Called per reset: dispatch is built after this, on runs that read the resetting flag.
+		private readonly inFlight?: () => RunsInFlight,
 	) {}
 
 	/** Runs this process still holds; a test builds the service without a dispatcher. */
 	private runsInFlight(): number {
-		return (
-			this.moduleRef
-				?.get<RunsInFlight>(RUNS_IN_FLIGHT, { strict: false })
-				.runsInFlight() ?? 0
-		);
+		return this.inFlight?.().runsInFlight() ?? 0;
 	}
 
 	/**
@@ -140,6 +133,8 @@ export class SettingsService {
 			await tx.prOwnWrite.deleteMany({});
 			await tx.thread.deleteMany({});
 			await tx.attachment.deleteMany({});
+			// No relation reaches it: it names threads and who asked.
+			await tx.threadBatch.deleteMany({});
 		});
 		removeAllAttachmentFiles();
 
@@ -161,6 +156,7 @@ export class SettingsService {
 			await tx.prOwnWrite.deleteMany({});
 			await tx.thread.deleteMany({});
 			await tx.attachment.deleteMany({});
+			await tx.threadBatch.deleteMany({});
 			// Integrations
 			await tx.connection.deleteMany({});
 			// Registered integrations hold encrypted OAuth client secrets.

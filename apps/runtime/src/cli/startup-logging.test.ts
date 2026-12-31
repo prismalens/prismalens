@@ -33,8 +33,6 @@ const INFO = 30;
 const WARN = 40;
 const ERROR = 50;
 
-const FRAMEWORK = /^(Nest\w*|InstanceLoader|RoutesResolver|RouterExplorer|MiddlewareModule|LazyModuleLoader|ExpressAdapter)$/;
-
 interface LogRecord {
 	level: number;
 	context?: string;
@@ -167,7 +165,7 @@ const lines = (text: string) => text.split(/\r?\n/).filter(Boolean);
 const readyRecords = (run: Run) => run.records.filter((r) => READY.test(r.msg));
 const startupLog = (run: Run) => run.records.filter((r) => !(
 	r.level === INFO &&
-	r.context === "WorkspaceLockShutdownService" &&
+	r.context === "Bootstrap" &&
 	r.msg === "Workspace lock released on SIGTERM"
 ));
 
@@ -207,12 +205,6 @@ describe("API startup on the real entrypoint, at the default level", { timeout: 
 		expect(cold.records.filter((r) => r.level < INFO)).toEqual([]);
 	});
 
-	it("writes no framework bootstrap record at info or below", () => {
-		expect(
-			cold.records.filter((r) => FRAMEWORK.test(r.context ?? "") && r.level < WARN),
-		).toEqual([]);
-	});
-
 	it("puts only the ready line and warnings or errors on the desktop's stderr, and nothing on stdout", () => {
 		// A fresh workspace's first boot also announces its generated secrets; the warm one shows the steady state.
 		const err = lines(warm.stderr);
@@ -222,7 +214,6 @@ describe("API startup on the real entrypoint, at the default level", { timeout: 
 		expect(err.filter((l) => !/^(WARN|ERROR):/.test(l))).toEqual([
 			expect.stringMatching(/^INFO: PrismaLens API running on http:\/\/127\.0\.0\.1:\d+ /),
 		]);
-		expect(cold.stderr).not.toContain("[Nest]");
 	});
 
 	it("on a warm restart writes the ready line and no migration summary", () => {
@@ -235,8 +226,15 @@ describe("API startup on the real entrypoint, at the default level", { timeout: 
 	});
 });
 
+/** Two debug records every start writes, in their order. */
+const DETAIL = ["TokenVault initialized successfully", "Database connection established"];
+const detailLines = (output: string) =>
+	lines(output)
+		.map((l) => l.replace(/ \{"service":.*\}$/, ""))
+		.filter((l) => DETAIL.some((msg) => l.endsWith(msg)));
+
 describe("API startup with full detail requested", { timeout: BOOT_MS + 30_000 }, () => {
-	it("PRISMALENS_LOG_LEVEL=debug writes framework bootstrap records and captures records after readiness", async () => {
+	it("PRISMALENS_LOG_LEVEL=debug writes the services' own debug records and captures records after readiness", async () => {
 		const late = { level: INFO, msg: "late fixture record" };
 		const run = await boot({ PRISMALENS_LOG_LEVEL: "debug" }, {
 			onReady(logDir) {
@@ -244,13 +242,9 @@ describe("API startup with full detail requested", { timeout: BOOT_MS + 30_000 }
 			},
 		});
 		expect(run.records.filter((r) => r.msg === late.msg)).toEqual([late]);
-		const framework = run.records.filter((r) => FRAMEWORK.test(r.context ?? ""));
-
-		expect(framework.length).toBeGreaterThan(50);
-		expect([...new Set(framework.map((r) => r.level))]).toEqual([DEBUG]);
-		expect(
-			run.records.filter((r) => r.context === "RouterExplorer").length,
-		).toBeGreaterThan(100);
+		expect(run.records.filter((r) => DETAIL.includes(r.msg)).map((r) => [r.msg, r.level])).toEqual(
+			DETAIL.map((msg) => [msg, DEBUG]),
+		);
 	});
 
 	it("debug with a verbose electron console sends them to stderr, never stdout", async () => {
@@ -261,12 +255,10 @@ describe("API startup with full detail requested", { timeout: BOOT_MS + 30_000 }
 		});
 
 		expect(lines(run.stdout)).toEqual([]);
-		expect(
-			lines(run.stderr).filter((l) => l.includes("InstanceLoader")).length,
-		).toBeGreaterThan(10);
+		expect(detailLines(run.stderr)).toEqual(DETAIL.map((msg) => `DEBUG: ${msg}`));
 	});
 
-	it("a verbose console alone stays at info: no framework lines, one ready line", async () => {
+	it("a verbose console alone stays at info: no debug lines, one ready line", async () => {
 		const run = await boot({
 			PRISMALENS_LOG_CONSOLE: "verbose",
 			PRISMALENS_RUN_MODE: "electron",
@@ -274,18 +266,17 @@ describe("API startup with full detail requested", { timeout: BOOT_MS + 30_000 }
 		const err = lines(run.stderr);
 
 		expect(lines(run.stdout)).toEqual([]);
-		expect(err.filter((l) => /InstanceLoader|RouterExplorer|RoutesResolver/.test(l))).toEqual([]);
+		expect(err.filter((l) => l.startsWith("DEBUG:"))).toEqual([]);
 		expect(err.filter((l) => READY.test(l))).toHaveLength(1);
 	});
 });
 
 describe("API startup that fails", { timeout: BOOT_MS + 30_000 }, () => {
-	it("a provider that fails to construct exits 1 with its error in the log file and no framework lines on the console", async () => {
+	it("a service that fails to construct exits 1 with its error in the log file", async () => {
 		const run = await boot(
 			{ PRISMALENS_ENCRYPTION_KEY: "abcd" },
 			{ expectExit: true },
 		);
-		const console = `${run.stdout}${run.stderr}`;
 
 		expect(run.code).toBe(1);
 		expect(
@@ -294,7 +285,6 @@ describe("API startup that fails", { timeout: BOOT_MS + 30_000 }, () => {
 			"Bootstrap",
 			"Startup failed: Hex key must be 64 characters (32 bytes)",
 		]);
-		expect(console).not.toMatch(/\[Nest\]|InstanceLoader|RoutesResolver/);
 	});
 
 	it("a workspace another live process holds exits 1 with the refusal in the log file", async () => {
@@ -360,7 +350,7 @@ describe("the compiled API with no SQL beside it, as `pnpm dev` runs it", { time
 		const run = await boot({ NODE_ENV: "development" }, { main: join(out, "src/bootstrap/main.js") });
 
 		expect(run.records.map((r) => r.msg)).toContainEqual(
-			expect.stringMatching(/^Database migrated: 20261212000000_baseline_060/),
+			expect.stringMatching(/^Database migrated: 20261231000000_baseline_060/),
 		);
 		expect(readyRecords(run).map((r) => r.level)).toEqual([INFO]);
 	});

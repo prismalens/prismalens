@@ -22,6 +22,7 @@ import type {
 	ImportCandidate,
 	ProjectImportScan,
 } from "@prismalens/wire";
+import { inTime } from "../../../agents/engine/index.js";
 import { WORKTREE_PREFIX } from "../../../agents/harness/run-worktree.js";
 import * as clock from "../../../host/clock.js";
 import { resolveWindowsPowerShell } from "../../../host/config/index.js";
@@ -256,12 +257,11 @@ export class ProjectScanner {
 		};
 		// Two at a time: the gate caps file operations at 2 anyway.
 		const workers = Promise.all([worker(), worker()]);
-		await Promise.race([
+		await inTime(
+			deadline - clock.now(),
 			Promise.all([readersDone, workers]),
-			new Promise((r) =>
-				clock.setTimeout(r, Math.max(0, deadline - clock.now())),
-			),
-		]);
+			() => undefined,
+		);
 
 		for (const { agent, run } of runs)
 			if (!results.has(agent.id)) {
@@ -470,12 +470,8 @@ export async function localContext(
 	};
 	if (d.platform === "win32") {
 		// Its own 3 s timeout is the child's; this one holds even if a list never settles.
-		const out = await Promise.race([
-			d.listVolumes(),
-			new Promise<null>((r) =>
-				clock.setTimeout(() => r(null), Math.max(0, deadline - clock.now())),
-			),
-		]);
+		const list = d.listVolumes();
+		const out = await inTime(deadline - clock.now(), list, () => null);
 		const fresh = out === null ? null : parseVolumes(out);
 		if (fresh) lastFixedDrives = fresh;
 		return { ...base, fixedDrives: fresh ?? lastFixedDrives };

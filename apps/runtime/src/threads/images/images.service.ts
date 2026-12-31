@@ -17,11 +17,12 @@ import {
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { lutimes } from "node:fs/promises";
 import { join } from "node:path";
-import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
 import * as clock from "../../host/clock.js";
 import { homeTree } from "../../host/config/index.js";
+import { once } from "../../host/lifetime.js";
+import { Logger } from "../../host/logger/index.js";
 import { API_GLOBAL_PREFIX } from "../../shared/constants/routes.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	allowedImageUrl,
 	type FetchedImage,
@@ -44,24 +45,21 @@ interface Claim {
 
 export type ServedImage = { bytes: Buffer; type: string } | null;
 
-@Injectable()
-export class ImagesService implements OnModuleInit {
+export class ImagesService {
 	private readonly logger = new Logger(ImagesService.name);
 	private secret: Buffer | null = null;
 	private hostImages = true;
 	private hosts: { at: number; value: string[] } | null = null;
 	private readonly inFlight = new Map<string, Promise<ServedImage>>();
 
-	// Fields rather than constructor parameters: Nest would try to inject them. Tests set them.
+	// Tests set these.
 	fetchImpl: typeof fetch = fetch;
 	now: () => number = clock.now;
 	cacheDir = (): string => homeTree.imageCache();
 
 	constructor(private readonly prisma: PrismaService) {}
 
-	async onModuleInit(): Promise<void> {
-		await this.load();
-	}
+	readonly lifetime = once(() => this.load());
 
 	/** Reads the signing key (made once per workspace) and the setting. */
 	async load(): Promise<void> {

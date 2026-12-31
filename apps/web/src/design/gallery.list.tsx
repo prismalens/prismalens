@@ -23,7 +23,7 @@ import { ThreadMenu } from "@/components/shell/ThreadMenu";
 import { StatusLabel, StatusMark } from "@/components/shell/ThreadStatus";
 import type { ThreadCtx } from "@/components/shell/thread.actions";
 import { threadList } from "@/lib/thread-list";
-import { infoReason } from "@/lib/thread-status";
+import { infoReason, useCronWords } from "@/lib/thread-status";
 import type { GallerySection } from "./gallery";
 
 const NOW = Date.parse("2026-11-12T15:15:00Z");
@@ -476,6 +476,28 @@ const LABELS: {
 	{ info: st("done"), kind: "settled" },
 ];
 
+function StatusLabels() {
+	useCronWords();
+	return (
+		<ul
+			className="m-0 grid list-none gap-1.5 p-0 text-body"
+			data-kit-state="status-labels"
+		>
+			{LABELS.map(({ info, kind }) => (
+				<li
+					key={JSON.stringify([info, kind])}
+					className="flex min-w-0 items-center gap-3"
+				>
+					<StatusLabel info={info} now={NOW} kind={kind} className="shrink-0" />
+					<span className="min-w-0 break-words text-meta text-text-3">
+						{infoReason(info, NOW) ?? "No reason"}
+					</span>
+				</li>
+			))}
+		</ul>
+	);
+}
+
 /** The thread list, statuses, a row's ask and the thread menu (#1101 categories 1, 2, 8, 20). */
 export const listGallery: GallerySection[] = [
 	{
@@ -495,32 +517,7 @@ export const listGallery: GallerySection[] = [
 	{
 		id: "thread-status-labels",
 		title: "The header's status label: each status with its reason",
-		render: () => (
-			<ul
-				className="m-0 grid list-none gap-1.5 p-0 text-body"
-				data-kit-state="status-labels"
-			>
-				{LABELS.map(({ info, kind }) => {
-					const reason = infoReason(info, NOW);
-					return (
-						<li
-							key={JSON.stringify([info, kind])}
-							className="flex min-w-0 items-center gap-3"
-						>
-							<StatusLabel
-								info={info}
-								now={NOW}
-								kind={kind}
-								className="shrink-0"
-							/>
-							<span className="min-w-0 break-words text-meta text-text-3">
-								{reason ?? "No reason"}
-							</span>
-						</li>
-					);
-				})}
-			</ul>
-		),
+		render: () => <StatusLabels />,
 	},
 	{
 		id: "thread-list-started",

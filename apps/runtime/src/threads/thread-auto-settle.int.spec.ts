@@ -13,6 +13,7 @@ import { PrSubscriptionsService } from "./pr-subscriptions/pr-subscriptions.serv
 import { PullRequestsService } from "./pull-requests.service.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 import { ThreadsService } from "./threads.service.js";
+import { onlyWhenAsked } from "../../test/scenarios/support/held-loops.js";
 
 vi.setConfig({ testTimeout: 7_000 }); // slowest test 2240 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -61,8 +62,8 @@ const GITHUB: Record<string, unknown> = {
 
 beforeAll(async () => {
 	// These scenarios drive the passes that can consume their retired cron rows (#1334).
-	using cron = vi.spyOn(CronService.prototype, "onModuleInit").mockImplementation(() => {});
-	using settle = vi.spyOn(ThreadLifecycleService.prototype, "onModuleInit").mockImplementation(() => {});
+	onlyWhenAsked(CronService.prototype, "tick");
+	onlyWhenAsked(ThreadLifecycleService.prototype, "tick");
 	vi.stubGlobal("fetch", (async (input: string | URL | Request, init?: RequestInit) => {
 		const url = new URL(input instanceof Request ? input.url : String(input));
 		if (url.host !== "api.github.com") return realFetch(input, init);

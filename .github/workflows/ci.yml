@@ -2,14 +2,15 @@
 # decided by its plan (scripts/ci-plan.mjs); the proofs a PR does not need on every push, and the
 # live agent check, are in `proofs.yml` and `nightly.yml`.
 #
-# This is a pnpm + Turborepo monorepo (NestJS API + TanStack Start UI + a per-run
+# This is a pnpm + Turborepo monorepo (Express API + React UI built with Vite + a per-run
 # thread child + shared @prismalens/* packages). The jobs mirror the commands a
 # contributor runs locally (see CONTRIBUTING.md).
 #
 # Task ordering (Prisma generate -> config build -> package builds -> typecheck)
 # is encoded in turbo.json via `dependsOn`, so `pnpm build`, `pnpm typecheck`,
 # and `pnpm test` each self-order from a clean checkout — no manual prerequisite
-# steps needed here. Lint (Biome) only reads source, so it needs neither.
+# steps needed here. The lint job also runs the
+# script tests, which read the built CLI, so it builds that first.
 #
 # Only the aggregating `CI gate` job below is wired as a REQUIRED status check —
 # see .github/workflows/README.md for the full list and who publishes each. It
@@ -66,13 +67,16 @@ jobs:
       units: ${{ steps.plan.outputs.units }}
       api: ${{ steps.plan.outputs.api }}
       packages: ${{ steps.plan.outputs.packages }}
+      later_replay: ${{ steps.plan.outputs.later_replay }}
       full: ${{ steps.plan.outputs.full }}
       agents: ${{ steps.plan.outputs.agents }}
       scan: ${{ steps.plan.outputs.scan }}
       installer: ${{ steps.plan.outputs.installer }}
       e2e_linux: ${{ steps.plan.outputs.e2e_linux }}
       e2e_bins: ${{ steps.plan.outputs.e2e_bins }}
-      e2e_shadow: ${{ steps.plan.outputs.e2e_shadow }}
+      e2e_selection: ${{ steps.plan.outputs.e2e_selection }}
+      draft_shards: ${{ steps.plan.outputs.draft_shards }}
+      draft_specs: ${{ steps.plan.outputs.draft_specs }}
       defer: ${{ steps.plan.outputs.defer }}
       draft: ${{ steps.plan.outputs.draft }}
       reused: ${{ steps.plan.outputs.reused }}
@@ -185,11 +189,9 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
 
-      - name: Build
-        run: node scripts/warnings-gate.mjs build -- pnpm build
-
-      - name: Typecheck
-        run: pnpm typecheck
+      # One turbo graph: the runtime typechecks beside its own build, and the generators run once.
+      - name: Build and typecheck
+        run: node scripts/warnings-gate.mjs build -- pnpm build typecheck
 
       # Manifest/exports sanity for the packages that publish to npm (R0.c).
       - name: publint (publishable packages)
@@ -260,17 +262,13 @@ jobs:
     # Under coverage the replay took 13 to 18 minutes on five runs of one suite (#1867).
     timeout-minutes: ${{ matrix.part == 'api-replay' && 30 || 20 }}
     # The limits replay is the api's long pole, so it runs beside the rest, itself in two shards; `test-coverage` holds the floors.
+    # No api runner is taken when the plan says `api` is `false`; any other value takes all three.
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - part: packages
-          - part: api-1
-            vitest: --exclude test/scenarios/limits-replay.int.spec.ts --shard=1/2
-          - part: api-2
-            vitest: --exclude test/scenarios/limits-replay.int.spec.ts --shard=2/2
-          - part: api-replay
-            vitest: test/scenarios/limits-replay.int.spec.ts
+        include: >-
+          ${{ fromJSON(needs.changes.outputs.api == 'false' && '[{"part":"packages"}]' ||
+          '[{"part":"packages"},{"part":"api-1","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=1/2"},{"part":"api-2","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=2/2"},{"part":"api-replay","vitest":"test/scenarios/limits-replay.int.spec.ts"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -315,10 +313,15 @@ jobs:
           TURBO_SCM_BASE: HEAD^1
           AFFECTED: ${{ needs.changes.outputs.units == 'affected' && '--affected' || '' }}
           PACKAGES: ${{ needs.changes.outputs.packages }}
+          API: ${{ needs.changes.outputs.api }}
         # A warning scripts/warnings/unit.json does not name fails the step (#1372).
         run: |
           if [ "$PACKAGES" = "false" ]; then
-            echo "the plan's units are the affected packages, and none but the api is one"; exit 0
+            echo "no package is affected"; exit 0
+          fi
+          # Web tests read the API even though the web build is independent.
+          if [ -n "$AFFECTED" ] && [ "$API" = "true" ]; then
+            AFFECTED="--filter=...[$TURBO_SCM_BASE] --filter=@prismalens/frontend"
           fi
           node scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter='!prismalens' $AFFECTED
 
@@ -339,11 +342,7 @@ jobs:
           VITEST_SHARDED: "1"
           PART: ${{ matrix.part }}
           SELECT: ${{ matrix.vitest }}
-          API: ${{ needs.changes.outputs.api }}
         run: |
-          if [ "$API" = "false" ]; then
-            echo "the plan's units are the affected packages, and the api is not one"; exit 0
-          fi
           pnpm turbo run build --filter=prismalens...
           cd apps/runtime
           set -o pipefail
@@ -436,16 +435,15 @@ jobs:
     runs-on: ubuntu-latest
     cache-mode: read
     timeout-minutes: 20
+    # The replay sets its own dates, so ahead of the clock it proves only the boot and the times the app does not
+    # fake. A PR that touches no schedule or clock code leaves it to main; any answer but `false` runs it.
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - part: api-1
-            vitest: --exclude test/scenarios/limits-replay.int.spec.ts --shard=1/2
-          - part: api-2
-            vitest: --exclude test/scenarios/limits-replay.int.spec.ts --shard=2/2
-          - part: api-replay
-            vitest: test/scenarios/limits-replay.int.spec.ts
+        include: >-
+          ${{ fromJSON(needs.changes.outputs.later_replay == 'false' &&
+          '[{"part":"api-1","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=1/2"},{"part":"api-2","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=2/2"}]' ||
+          '[{"part":"api-1","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=1/2"},{"part":"api-2","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=2/2"},{"part":"api-replay","vitest":"test/scenarios/limits-replay.int.spec.ts"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -541,9 +539,12 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
 
+      # A replay of the build job's cache; every pack step below reads this one output.
+      - name: Restore the built packages
+        run: pnpm build
+
       - name: Agent adapters tarball
         run: |
-          pnpm --filter @prismalens/agent-adapters build
           node --test packages/agent-adapters/scripts/{pack,bundle,release}.test.mjs
 
       - name: Pack tarball
@@ -552,10 +553,10 @@ jobs:
         # app the archives and the desktop app are built from; npm gets the launcher (#717).
         run: |
           mkdir -p /tmp/tarballs
-          node scripts/pack-cli.mjs --out /tmp/tarballs
+          node scripts/pack-cli.mjs --skip-build --out /tmp/tarballs
           ls -l /tmp/tarballs
 
-      # Path limit under the npm, installer and Scoop prefixes, size budget and licence texts
+      # Path limit under the npm, installer and Scoop prefixes, size report and licence texts
       # (#906); a second pack must give the same bytes; publint reads the packed manifests.
       - name: Gate the packed tarballs
         run: |
@@ -699,7 +700,7 @@ jobs:
       # The launcher's .cmd shim is started through cmd.exe only on Windows.
       - name: Launcher mirror tests on Windows
         if: matrix.part == 'scripts'
-        run: node scripts/run-root.mjs node --test --test-timeout=300000 scripts/lib/launcher-mirror.test.mjs scripts/journeys/targets/packed.test.mjs
+        run: node scripts/run-root.mjs node --test --test-timeout=300000 scripts/lib/launcher-mirror.test.mjs scripts/lib/run-root.test.mjs scripts/journeys/targets/packed.test.mjs
 
       - name: Pester
         if: matrix.part == 'pester'
@@ -775,7 +776,15 @@ jobs:
       - name: Point the tests at the fixture
         run: echo "PRISMALENS_LEGACY_HOME=$RUNNER_TEMP/legacy-home-0.5.11" >> "$GITHUB_ENV"
 
-      # Script tests also read the built compatibility schema.
+      # Read only: what the build job saved for earlier commits replays unchanged packages.
+      - name: Restore the turbo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo-cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+
+      # Script tests also read the built compatibility schema and the built CLI.
       - name: Agent facts name their pins
         run: |
           pnpm turbo run build --filter=prismalens...
@@ -804,65 +813,48 @@ jobs:
     uses: ./.github/workflows/e2e-browser.yml
     cache-mode: read
     # macOS journeys run nightly (#1412); a PR changing them dispatches e2e-browser.yml with `macos`.
-    # Every spec on area runners (scripts/lib/e2e-areas.mjs); the shadow plan is measured against the run, never applied.
+    # A ready PR runs the specs its change selects, or every spec (scripts/lib/e2e-areas.mjs); a push to main runs them all.
     with:
       linux: ${{ needs.changes.outputs.e2e_linux }}
       area_bins: ${{ needs.changes.outputs.e2e_bins }}
-      shadow: ${{ needs.changes.outputs.e2e_shadow }}
+      selection: ${{ needs.changes.outputs.e2e_selection }}
 
   # A draft's browser check: only the specs the PR changes. The whole suite runs once it is ready.
+  # The plan picks the runners (`draftE2e` in scripts/ci-plan.mjs); any answer but `[]` takes some.
   e2e-changed:
-    name: E2E (changed specs, draft, ${{ matrix.shard }}/4)
+    name: E2E (changed specs, draft, ${{ matrix.shard }}/${{ strategy.job-total }})
     needs: [build, changes]
-    if: needs.changes.outputs.draft == 'true' && needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.draft == 'true' && needs.changes.outputs.code == 'true' && needs.changes.outputs.draft_shards != '[]'
     runs-on: ubuntu-latest
     cache-mode: read
     timeout-minutes: 20
-    # A changed helper can select the whole suite, about 40 minutes on one runner; specs by name stay on shard 1.
+    # A changed helper can select the whole suite, about 40 minutes on one runner.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: ${{ fromJSON(needs.changes.outputs.draft_shards || '[1,2,3,4]') }}
+    # The spec files by name: `--only-changed` also takes every spec importing a changed module, which
+    # for a shared UI module is most of the suite (#1410). A changed helper or fixture still needs it.
+    env:
+      SELECT: ${{ needs.changes.outputs.draft_specs || format('--only-changed=HEAD^1 --shard={0}/{1}', matrix.shard, strategy.job-total) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
 
-      # The spec files by name: `--only-changed` also takes every spec importing a changed module, which
-      # for a shared UI module is most of the suite (#1410). A changed helper or fixture still needs it.
-      - name: Specs this PR changes
-        id: specs
-        env:
-          SHARD: ${{ matrix.shard }}
-        run: |
-          changed=$(git diff --name-only --diff-filter=d HEAD^1 -- apps/web/e2e)
-          if printf '%s\n' "$changed" | grep -v '\.spec\.ts$' | grep -q .; then
-            select="--only-changed=HEAD^1 --shard=$SHARD/4"
-          elif [ "$SHARD" != 1 ]; then
-            changed="" select=""
-          else
-            select=$(printf '%s\n' "$changed" | sed -n 's#^apps/web/##p' | tr '\n' ' ' | sed 's/ $//')
-          fi
-          echo "count=$(printf '%s' "$changed" | grep -c . || true)" >> "$GITHUB_OUTPUT"
-          echo "select=$select" >> "$GITHUB_OUTPUT"
-
       - name: Setup pnpm
-        if: steps.specs.outputs.count != '0'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        if: steps.specs.outputs.count != '0'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
 
       - name: Install dependencies
-        if: steps.specs.outputs.count != '0'
         run: pnpm install --frozen-lockfile
 
       - name: Restore the build from the build job
-        if: steps.specs.outputs.count != '0'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo-cache
@@ -870,9 +862,6 @@ jobs:
           restore-keys: turbo-${{ runner.os }}-
 
       - name: Run the changed specs
-        if: steps.specs.outputs.count != '0'
-        env:
-          SELECT: ${{ steps.specs.outputs.select }}
         run: |
           pnpm build
           pnpm --filter @prismalens/frontend exec playwright install chromium
@@ -880,12 +869,10 @@ jobs:
           pnpm --filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 $SELECT --pass-with-no-tests
 
       - name: Run the changed basic journeys
-        if: steps.specs.outputs.count != '0'
         env:
           PRISMALENS_E2E_BUILT: "1"
           PRISMALENS_SIM_PREBUILT: "1"
           PRISMALENS_E2E_BASIC_ONLY: "1"
-          SELECT: ${{ steps.specs.outputs.select }}
         run: pnpm --filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 $SELECT --pass-with-no-tests
 
   # The proofs a release PR, or a change to what they read, needs on its own commit (proofs.yml, #1052).
@@ -975,7 +962,7 @@ jobs:
             | def tier: if $p.reused == "true" and (. == "test" or . == "test-later" or . == "test-coverage" or . == "lint") then "false"
                 elif . == "base-run" then (if $p.reused == "true" then "true" else "false" end)
                 elif . == "build" or . == "test" then $p.code
-                elif . == "e2e-changed" then (if $p.draft == "true" then $p.code else "false" end)
+                elif . == "e2e-changed" then (if $p.draft != "true" or $p.draft_shards == "[]" then "false" else $p.code end)
                 elif . == "pack" or . == "packed-smoke" then $p.ship
                 elif . == "packed-intake" then $p.intake
                 elif . == "e2e" then $p.e2e

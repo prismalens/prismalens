@@ -2,14 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	forwardRef,
-	Inject,
-	Injectable,
-	Logger,
-	type OnModuleInit,
-	Optional,
-} from "@nestjs/common";
-import {
 	type CanonicalEvent,
 	FAILURE_MODES,
 	type FailureMode,
@@ -28,17 +20,20 @@ import {
 } from "@prismalens/wire";
 import type { OutgoingMessage } from "../../agents/engine/index.js";
 import * as clock from "../../host/clock.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { once } from "../../host/lifetime.js";
+import { Logger } from "../../host/logger/index.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { batchOf } from "../../threads/dispatch/message-origin.js";
-import { StreamRelayService } from "../../threads/runs/stream-relay.service.js";
-import { ThreadRunsService } from "../../threads/runs/thread-runs.service.js";
+import type { StreamRelayService } from "../../threads/runs/stream-relay.service.js";
+import type { ThreadRunsService } from "../../threads/runs/thread-runs.service.js";
+import type { AppWords } from "../../threads/tree/app-reach.js";
 import { NOTICE } from "../../threads/tree/stop-notices.js";
 import { TREE_BRANCH, treeMessageText } from "../../threads/tree/tree-text.js";
 import { registryFacts } from "./session.js";
 import type { Wake } from "./wakes.service.js";
 
-/** A removal, and the ends of the turn it was made in: they record one that could not be stored. */
-const SAYS_REMOVED: ReadonlySet<CanonicalEvent["kind"]> = new Set([
+/** A removal, and a turn's ends: they record a removal that could not be stored, and what a Stop dropped. */
+const ENDS_WAITING: ReadonlySet<CanonicalEvent["kind"]> = new Set([
 	"message_withdrawn",
 	"branch_done",
 	"error",
@@ -98,25 +93,23 @@ const windowOf = (v: unknown): LimitWindow | undefined =>
  * Messages a thread did not write itself (#1101 category 17 item 9): each keeps its
  * own outcome as `message_inbound` events, and none reopens a thread a provider stopped.
  */
-@Injectable()
-export class InboxService implements OnModuleInit {
+export class InboxService {
 	private readonly logger = new Logger(InboxService.name);
 
 	constructor(
 		private readonly prisma: PrismaService,
-		@Inject(forwardRef(() => ThreadRunsService))
 		private readonly threadRuns: ThreadRunsService,
-		@Optional()
-		@Inject(forwardRef(() => StreamRelayService))
 		private readonly relay?: StreamRelayService,
 	) {}
 
-	onModuleInit(): void {
+	readonly lifetime = once(() => this.listen());
+
+	private listen(): void {
 		this.threadRuns.onEventsAppended(async (id, events) => {
 			await this.markDelivered(id, events);
 			// Not left to its wake, which a Stop or a settle may end first.
-			if (events.some((e) => SAYS_REMOVED.has(e.kind)))
-				await this.closeRemoved(id);
+			if (events.some((e) => ENDS_WAITING.has(e.kind)))
+				await this.closeEnded(id);
 		});
 	}
 
@@ -195,7 +188,7 @@ export class InboxService implements OnModuleInit {
 	/** Tree messages queued for `threadId`, oldest first, as its agent reads them; one `refused` stays queued. */
 	async queuedTree(
 		threadId: string,
-		refused: (m: { fromId: string; rootId: string }) => Promise<boolean>,
+		refused: (m: AppWords) => Promise<boolean>,
 	): Promise<Array<{ id: string } & OutgoingMessage>> {
 		const rows = await this.prisma.threadMessage.findMany({
 			where: { toId: threadId, state: "queued" },
@@ -292,8 +285,8 @@ export class InboxService implements OnModuleInit {
 		});
 	}
 
-	/** Ends every row still waiting for a message the person removed. */
-	private async closeRemoved(threadId: string): Promise<void> {
+	/** Ends every row still waiting for a message the person removed, or whose wake their Stop ended. */
+	private async closeEnded(threadId: string): Promise<void> {
 		const waiting = [...(await this.latest(threadId))].filter(
 			([, e]) => e.state === "waiting",
 		);
@@ -303,8 +296,26 @@ export class InboxService implements OnModuleInit {
 				await this.threadRuns.allEvents(threadId, ["message_withdrawn"])
 			).flatMap((e) => (e.kind === "message_withdrawn" ? [e.messageId] : [])),
 		);
-		for (const [id] of waiting)
+		// An agent that deletes its own schedule cancels a wake too: only a stopped thread's reads as stopped.
+		const stopped = new Set(
+			(
+				await this.prisma.threadWake.findMany({
+					where: {
+						id: { in: waiting.map(([id]) => id) },
+						state: "cancelled",
+						thread: {
+							OR: [{ stopRequestedAt: { not: null } }, { status: "cancelled" }],
+						},
+					},
+					select: { id: true },
+				})
+			).map((w) => w.id),
+		);
+		for (const [id] of waiting) {
 			if (gone.has(id)) await this.failed(threadId, id, { cause: "removed" });
+			else if (stopped.has(id))
+				await this.failed(threadId, id, { cause: "stopped" });
+		}
 	}
 
 	/** Each message's latest state on this thread. */

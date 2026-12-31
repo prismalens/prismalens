@@ -12,7 +12,7 @@
  * 1. **`script-src 'unsafe-inline'`.** TanStack's `<Scripts />` emits inline
  *    hydration/router-state scripts, and the theme pre-paint script is inline by
  *    design (deleted the cookie server functions in favour of it).
- *    A nonce cannot be applied: Nest serves the SPA as *static files*, so there
+ *    A nonce cannot be applied: the API serves the SPA as *static files*, so there
  *    is no per-request template pass to stamp one into. `'unsafe-inline'` on
  *    `script-src` is the price of static-file SPA serving.
  * 2. **No `upgrade-insecure-requests`.** helmet's default CSP includes it; on

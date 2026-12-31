@@ -21,7 +21,10 @@ function tree() {
 	mkdirSync(join(root, "shop", "api"), { recursive: true });
 	mkdirSync(join(root, "shop", "web"), { recursive: true });
 	writeFileSync(join(root, "secret-plans.txt"), "x");
-	execFileSync("git", ["init", "-q"], { cwd: join(root, "shop") });
+	execFileSync("git", ["init", "-q"], {
+		windowsHide: true,
+		cwd: join(root, "shop"),
+	});
 	return root;
 }
 

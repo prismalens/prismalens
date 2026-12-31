@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { Inject, Injectable, Optional } from "@nestjs/common";
 import {
 	type AskAnswer,
 	type AskPermission,
@@ -12,6 +11,7 @@ import {
 } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
+import { oneAtATime, oneAtATimePerKey } from "../../host/turns.js";
 import {
 	type Failure,
 	fail,
@@ -19,21 +19,20 @@ import {
 	type ToolOutcome,
 } from "../../integrations/harness/index.js";
 import type { PendingAction, Prisma } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import type {
 	AskUserCall,
 	LevelArgs,
 } from "../../transport/gateway/gateway.service.js";
 import {
-	ASKS_PORT,
 	AskConflict,
 	type AsksPort,
 	type ClosedAsk,
 } from "../asks/asks.contract.js";
 import { withShared } from "../thread-gate.js";
 import { PutOff } from "./put-off.js";
-import { type Delivery, isDuplicate, TreeIo } from "./tree-io.service.js";
-import { TreeSettings } from "./tree-settings.service.js";
+import { type Delivery, isDuplicate, type TreeIo } from "./tree-io.service.js";
+import type { TreeSettings } from "./tree-settings.service.js";
 
 /** What one `act` tool does once allowed; `check` runs at the call and again at approval. */
 export interface ActExecutor {
@@ -120,14 +119,13 @@ export const requestIdConflict = (requestId: string) =>
  * once; the row is durable, so execution and delivery survive a restart. An approval
  * still waiting closes on restart and the row expires (#1365).
  */
-@Injectable()
 export class PendingActionsService {
 	private readonly executors = new Map<string, ActExecutor>();
 	private readonly listening = new Map<string, () => void>();
 	/** One check-then-run at a time per lane (`laneOf`), so concurrent calls cannot both pass a cap. */
-	private readonly lanes = new Map<string, Promise<unknown>>();
+	private readonly serial = oneAtATimePerKey();
 	private readonly reopenTries = new Map<string, number>();
-	private delivering: Promise<void> = Promise.resolve();
+	private readonly delivering = oneAtATime();
 	private readonly putOff = new PutOff();
 	/** Outcomes whose caller would not reopen; they go out when it next runs. */
 	private readonly gaveUp = new Set<string>();
@@ -136,7 +134,7 @@ export class PendingActionsService {
 		private readonly prisma: PrismaService,
 		private readonly settings: TreeSettings,
 		private readonly io: TreeIo,
-		@Optional() @Inject(ASKS_PORT) private readonly asks?: AsksPort,
+		private readonly asks?: AsksPort,
 	) {}
 
 	register(tool: string, executor: ActExecutor): void {
@@ -290,18 +288,6 @@ export class PendingActionsService {
 		});
 		this.listen(askId);
 		return this.answerFor({ ...row, askId });
-	}
-
-	/** Runs `work` after every earlier one queued for `key`. */
-	private serial<T>(key: string, work: () => Promise<T>): Promise<T> {
-		const before = this.lanes.get(key) ?? Promise.resolve();
-		const next = before.then(work, work);
-		const tail = next.catch(() => {});
-		this.lanes.set(key, tail);
-		void tail.then(() => {
-			if (this.lanes.get(key) === tail) this.lanes.delete(key);
-		});
-		return next;
 	}
 
 	/** Writes the call's row; a racing retry with the same key gets the first row's answer. */
@@ -617,12 +603,7 @@ export class PendingActionsService {
 	 * approval and boot all deliver; passes run one after another, so no row is sent twice.
 	 */
 	deliverOutcomes(): Promise<void> {
-		const pass = this.delivering.then(
-			() => this.deliverOnce(),
-			() => this.deliverOnce(),
-		);
-		this.delivering = pass.catch(() => {});
-		return pass;
+		return this.delivering(() => this.deliverOnce());
 	}
 
 	private async deliverOnce(): Promise<void> {

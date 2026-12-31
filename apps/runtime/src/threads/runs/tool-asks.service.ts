@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { Injectable } from "@nestjs/common";
 import { SAFE_ENV_ALLOWLIST } from "@prismalens/agent-host";
 import {
 	ASK_REFUSAL,
@@ -13,25 +12,26 @@ import {
 } from "@prismalens/wire";
 import type { OutgoingMessage } from "../../agents/engine/index.js";
 import * as clock from "../../host/clock.js";
+import { once } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
-import { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	ASK_USER,
 	AskConflict,
 	AskForbidden,
 	type ClosedAsk,
 } from "../asks/asks.contract.js";
-import { AsksService } from "../asks/asks.service.js";
+import type { AsksService } from "../asks/asks.service.js";
 import { CHECKOUT_BUSY } from "../dispatch/checkout-lease.js";
 import {
-	DispatchService,
+	type DispatchService,
 	FollowUpRefused,
 	QUESTION_TIMEOUT_SETTING,
 } from "../dispatch/dispatch.service.js";
 import { FOLDER_BUSY } from "../dispatch/folder-lock.js";
 import { fromPerson, fromSystem } from "../dispatch/message-origin.js";
-import { ThreadRunsService } from "./thread-runs.service.js";
+import type { ThreadRunsService } from "./thread-runs.service.js";
 
 const logger = new Logger({ context: "ToolAsks" });
 
@@ -77,7 +77,6 @@ export function answerText(closed: ClosedAsk): string {
 	return `The user answered your question (pl_ask_user):\n${lines.join("\n")}`;
 }
 
-@Injectable()
 export class ToolAsksService {
 	private settlementRevision = 0;
 	private readonly pendingFiles = new Map<
@@ -93,7 +92,9 @@ export class ToolAsksService {
 		private readonly credentials: CredentialsService,
 	) {}
 
-	onModuleInit(): void {
+	readonly lifetime = once(() => this.listen());
+
+	private listen(): void {
 		this.dispatch.onRunSettled(async (id, result) => {
 			this.settlementRevision++;
 			const blocked = [...this.pendingFiles].filter(

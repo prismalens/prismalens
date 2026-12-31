@@ -5,19 +5,17 @@
 import { QueryClient, useMutation } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useToast } from "@/hooks/use-toast";
 import { ConnectionError } from "@/lib/api/orpc-client";
 import { resetFeedback } from "@/lib/feedback";
 import { BANNER_WAIT_MS, saveErrors } from "@/lib/save-errors";
+import { toaster } from "@/lib/toast";
 import { queryClient as appClient } from "@/router";
 import { type RenderedApp, renderWithApp } from "@/test/render";
 
 const REFUSAL = "This device can view and answer, not change this.";
 
-let toasts: ReturnType<typeof useToast>;
 let saved: string[];
 function Save({ error, ownError }: { error?: Error; ownError?: string }) {
-	toasts = useToast();
 	const save = useMutation({
 		mutationFn: async () => {
 			if (error) throw error;
@@ -39,9 +37,7 @@ const press = (app: RenderedApp) =>
 	});
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const open = () =>
-	toasts.toasts
-		.filter((t) => t.open !== false)
-		.map((t) => ({ id: t.id, title: t.title, variant: t.variant }));
+	toaster.toasts().map((t) => ({ id: t.id, title: t.title, type: t.type }));
 
 beforeEach(() => {
 	vi.useFakeTimers();
@@ -50,7 +46,7 @@ beforeEach(() => {
 afterEach(() => {
 	act(() => {
 		resetFeedback();
-		toasts.dismiss();
+		toaster.dismiss();
 	});
 	document.documentElement.removeAttribute("data-reconnecting");
 	vi.useRealTimers();
@@ -63,9 +59,9 @@ describe("a save that fails", () => {
 		});
 		await press(app);
 		expect(open()).toEqual([
-			{ id: expect.any(String), title: REFUSAL, variant: "destructive" },
+			{ id: expect.any(String), title: REFUSAL, type: "error" },
 		]);
-		expect(toasts.toasts[0]?.description).toBeUndefined();
+		expect(toaster.toasts()[0]?.description).toBeUndefined();
 	});
 
 	it("on the app's own client shows the same toast", async () => {
@@ -85,8 +81,7 @@ describe("a save that fails", () => {
 		await press(app);
 		expect(open().map((t) => t.id)).toEqual([first]);
 
-		// The person's close: Radix reports it through onOpenChange.
-		act(() => toasts.toasts[0]?.onOpenChange?.(false));
+		act(() => toaster.dismiss(first));
 		expect(open()).toEqual([]);
 		await press(app);
 		expect(open().map((t) => t.title)).toEqual([REFUSAL]);

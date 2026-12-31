@@ -13,6 +13,7 @@ import {
 	areaOf,
 	areasForPaths,
 	dependencyGraph,
+	harnessSources,
 	loadAll,
 	workspaceSources,
 } from "./areas.mjs";
@@ -20,7 +21,10 @@ import {
 const FE = "apps/web/src";
 const API = "apps/runtime/src";
 const AREAS = [
-	{ id: "core", roots: [`${FE}/components/kit`, `${API}/core`] },
+	{
+		id: "core",
+		roots: [`${FE}/components/kit`, `${API}/core`, `${API}/bootstrap/wiring`],
+	},
 	{
 		id: "thread",
 		roots: [`${FE}/components/thread`, `${API}/modules/threads`],
@@ -47,7 +51,7 @@ const GRAPH = graphOf([
 	[`${FE}/registry/registry.gen.ts`, `${FE}/lib/entry-only.ts`],
 	[`${FE}/components/kit/Menu.tsx`, `${FE}/registry/registry.gen.ts`],
 	[`${API}/modules/threads/threads.service.ts`, `${API}/lib/tree.ts`],
-	[`${API}/core/settings/settings.module.ts`, `${API}/lib/tree.ts`],
+	[`${API}/bootstrap/wiring/host.ts`, `${API}/lib/tree.ts`],
 	[
 		`${FE}/components/settings/Form.tsx`,
 		"packages/wire/src/contracts/schedules.ts",
@@ -73,7 +77,7 @@ test("a changed file, in a workspace package too, reaches the areas whose roots 
 	);
 });
 
-test("a Nest module file, the route tree and the generated registry are wiring, not use, so an import through them reaches no area", () => {
+test("the API's build files, the route tree and the generated registry are wiring, not use, so an import through them reaches no area", () => {
 	assert.deepEqual(reach([`${API}/lib/tree.ts`]), {
 		areas: ["thread"],
 		specs: [],
@@ -218,25 +222,86 @@ test("a workspace import resolves to the source its export is built from, and a 
 	);
 });
 
-test("the graph leaves out an unresolved import of a generated module, and keeps any other", async () => {
+/** A repo of these files, under temp; `use` gets its root. */
+const withRepo = async (
+	/** @type {Record<string, string>} */ files,
+	/** @type {(root: string) => unknown} */ use,
+) => {
 	const root = mkdtempSync(join(tmpdir(), "pl-areas-"));
-	const write = (/** @type {string} */ f, /** @type {string} */ text) => {
+	mkdirSync(join(root, "packages/@prismalens"), { recursive: true });
+	for (const [f, text] of Object.entries(files)) {
 		mkdirSync(dirname(join(root, f)), { recursive: true });
 		writeFileSync(join(root, f), text);
-	};
-	write(
-		`${FE}/a.ts`,
-		'import "./registry.gen";\nimport "@/registry/registry.gen";\nimport "./gone";\n',
-	);
-	write(`${API}/b.ts`, "export {};\n");
-	mkdirSync(join(root, "packages/@prismalens"), { recursive: true });
+	}
 	try {
-		assert.deepEqual((await dependencyGraph(root)).unresolved, [
-			`${FE}/a.ts imports ./gone`,
-		]);
+		await use(root);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
+};
+
+test("on a checkout nothing was generated in, the graph leaves out imports of a generated module and the Prisma client, and keeps any other", () =>
+	withRepo(
+		{
+			[`${FE}/a.ts`]:
+				'import "./registry.gen";\nimport "@/registry/registry.gen";\nimport "./gone";\nimport "./generated/client.js";\n',
+			[`${API}/store/index.ts`]:
+				'export * from "./generated/client.js";\nexport * from "./generated-by-hand/client.js";\n',
+			[`${API}/store/prisma/service.ts`]:
+				'import type { A } from "../generated/client.js";\nexport type B = A;\n',
+		},
+		async (root) =>
+			assert.deepEqual((await dependencyGraph(root)).unresolved.sort(), [
+				`${API}/store/index.ts imports ./generated-by-hand/client.js`,
+				`${FE}/a.ts imports ./generated/client.js`,
+				`${FE}/a.ts imports ./gone`,
+			]),
+	));
+
+test("the product sources the browser tests import are read through a build's path too, and vitest's, bar's and sim's imports are left out", () =>
+	withRepo(
+		{
+			"apps/web/e2e/steps/shell.ts":
+				'import { a } from "../../src/lib/device-name";\nimport "./product";\n',
+			"apps/web/e2e/journeys/x.spec.ts":
+				'const m = await import("../../src/lib/lazy");\n',
+			"apps/web/e2e/stacks.test.ts": 'import "../src/lib/unit";\n',
+			"apps/web/e2e/bar/check.ts": 'import "../../src/lib/bar";\n',
+			"apps/web/e2e/sim/check.ts": 'import "../../src/lib/sim";\n',
+			"apps/web/playwright.config.ts":
+				'import { h } from "../runtime/dist/src/host/config/index.js";\n',
+			...Object.fromEntries(
+				["device-name", "lazy", "unit", "bar", "sim"].map((n) => [
+					`${FE}/lib/${n}.ts`,
+					"",
+				]),
+			),
+			[`${API}/host/config/index.ts`]: "",
+		},
+		(root) =>
+			assert.deepEqual([...harnessSources(root)].sort(), [
+				`${API}/host/config/index.ts`,
+				`${FE}/lib/device-name.ts`,
+				`${FE}/lib/lazy.ts`,
+			]),
+	));
+
+test("a source that one the browser tests import uses reaches every area", () => {
+	const ctx = {
+		areas: AREAS,
+		graph: GRAPH,
+		harness: new Set([`${FE}/components/settings/Form.tsx`]),
+	};
+	assert.deepEqual(
+		[
+			areasForPaths([`${FE}/lib/shared.ts`], ctx).all,
+			areasForPaths([`${FE}/lib/pane-model.ts`], ctx).all,
+		],
+		[
+			`${FE}/lib/shared.ts reaches ${FE}/components/settings/Form.tsx, which the e2e tests import`,
+			null,
+		],
+	);
 });
 
 test("an area tag is read whole, so a malformed one stays malformed for the unknown-area guard", () => {

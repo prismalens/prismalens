@@ -4,8 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { access } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
-import { Injectable, Logger, Optional } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import type {
 	AutoPause,
 	JobAttachment,
@@ -29,7 +28,6 @@ import {
 	type AskKind,
 	AutoPauseSchema,
 	type CanonicalEvent,
-	CanonicalEventSchema,
 	DEFAULT_SETTLE_AFTER_DAYS,
 	FAILURE_NEEDS_MS,
 	FailureModeSchema,
@@ -43,20 +41,25 @@ import {
 	ThreadSettingsSchema,
 	WorkInSchema,
 } from "@prismalens/wire";
-import { HarnessService } from "../agents/harness/harness.service.js";
+import type { HarnessService } from "../agents/harness/harness.service.js";
 import { requireReadyHarness } from "../agents/harness/ready-harness.js";
 import { limitResetOf, nextTryOf } from "../automation/wakes/session.js";
 import { VIEW_ONLY } from "../host/access/owner.js";
 import * as clock from "../host/clock.js";
-import { ProjectSettingsService } from "../projects/repositories/project-settings.service.js";
+import { Logger } from "../host/logger/index.js";
+import type { ProjectSettingsService } from "../projects/repositories/project-settings.service.js";
 import { shownFullName } from "../projects/repositories/serialize-repository.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
 import { hasWildcard, likePattern } from "../shared/utils/literal-like.js";
 import { Prisma, type Thread } from "../store/index.js";
-import { PrismaService } from "../store/prisma/prisma.service.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
 import { liveChanges } from "../transport/live/live-changes.js";
 import { stepText } from "../transport/live/step-text.js";
-import { consumeAfterSend, DraftsService } from "./composer/drafts.service.js";
+import { askEventReader, type ReadAskEvents } from "./asks/ask-events.js";
+import {
+	consumeAfterSend,
+	type DraftsService,
+} from "./composer/drafts.service.js";
 import {
 	busyReason,
 	CheckoutUnreadable,
@@ -64,21 +67,21 @@ import {
 	checkoutWorktrees,
 	sameCheckout,
 } from "./dispatch/checkout-lease.js";
-import { DispatchService } from "./dispatch/dispatch.service.js";
+import type { DispatchService } from "./dispatch/dispatch.service.js";
 import { canonical, FOLDER_BUSY, folderBusy } from "./dispatch/folder-lock.js";
 import { takeLeases } from "./dispatch/thread-worktrees.js";
-import { PullRequestsService } from "./pull-requests.service.js";
-import { ReferencesService } from "./references/references.service.js";
-import { AttachmentsService } from "./runs/attachments.service.js";
+import type { PullRequestsService } from "./pull-requests.service.js";
+import type { ReferencesService } from "./references/references.service.js";
+import type { AttachmentsService } from "./runs/attachments.service.js";
 import { workspaceCommits } from "./runs/branch-commits.js";
 import { workspaceGitState } from "./runs/git-state.js";
 import { workspaceBranches } from "./runs/remote-heads.js";
 import { threadSubject } from "./runs/run-scope.js";
-import { ThreadRunsService } from "./runs/thread-runs.service.js";
+import type { ThreadRunsService } from "./runs/thread-runs.service.js";
 import { isSettled } from "./settled.js";
 import { SIDE_QUESTION } from "./side-question.js";
 import { startedVia } from "./started-via.js";
-import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
+import type { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 import { listedUnits } from "./thread-order.js";
 import {
 	inherited,
@@ -104,7 +107,7 @@ import {
 	sectionThreads,
 	settledByOf,
 	settleEndsOf,
-	ThreadStatusService,
+	type ThreadStatusService,
 } from "./thread-status.service.js";
 import { renameThread } from "./thread-titles.js";
 import { threadLink } from "./tree/tree-text.js";
@@ -259,7 +262,6 @@ export const LISTED = {
 	OR: [{ role: null }, { role: { not: SIDE_QUESTION } }],
 };
 
-@Injectable()
 export class ThreadsService {
 	private readonly logger = new Logger(ThreadsService.name);
 
@@ -273,8 +275,8 @@ export class ThreadsService {
 		private readonly references: ReferencesService,
 		private readonly pullRequests: PullRequestsService,
 		private readonly lifecycle: ThreadLifecycleService,
-		@Optional() private readonly status?: ThreadStatusService,
-		@Optional() private readonly projects?: ProjectSettingsService,
+		private readonly status?: ThreadStatusService,
+		private readonly projects?: ProjectSettingsService,
 	) {}
 
 	workingCount(): number {
@@ -861,8 +863,16 @@ export class ThreadsService {
 			});
 			rows.push(...pinned.filter((r) => !have.has(r.id)));
 		}
+		const askEvents = askEventReader(this.prisma);
 		const sectioned = (
-			await sectionThreads(this.prisma, this.status, rows, now, settleAfterDays)
+			await sectionThreads(
+				this.prisma,
+				this.status,
+				rows,
+				now,
+				settleAfterDays,
+				askEvents,
+			)
 		).filter((r) => !q.since || r.lastActivityAt >= q.since);
 		const units = q.groupId ? listedUnits(sectioned) : unitsOf(sectioned);
 		const counts = {
@@ -906,6 +916,7 @@ export class ThreadsService {
 			page.flatMap((u) =>
 				u.threads.filter((t) => t.row.awaitingApprovalAt).map((t) => t.id),
 			),
+			askEvents,
 		);
 		const drafts = await this.drafts.withDrafts(
 			pageIds.map((id) => `thread:${id}`),
@@ -1130,30 +1141,10 @@ export class ThreadsService {
 	/** Each thread's newest waiting ask, from its ask events, legacy and new (#1024). */
 	private async waitingAsks(
 		ids: string[],
+		askEvents: ReadAskEvents,
 	): Promise<Map<string, { kind: AskKind; title: string }>> {
 		const out = new Map<string, { kind: AskKind; title: string }>();
-		if (ids.length === 0) return out;
-		const rows = await this.prisma.threadEvent.findMany({
-			where: {
-				foldedBy: null,
-				threadId: { in: ids },
-				OR: [
-					{ event: { contains: '"kind":"permission_' } },
-					{ event: { contains: '"kind":"ask_' } },
-				],
-			},
-			orderBy: { seq: "asc" },
-			select: { threadId: true, event: true },
-		});
-		const byThread = new Map<string, CanonicalEvent[]>();
-		for (const r of rows) {
-			const parsed = CanonicalEventSchema.safeParse(JSON.parse(r.event));
-			if (!parsed.success) continue;
-			const list = byThread.get(r.threadId) ?? [];
-			list.push(parsed.data);
-			byThread.set(r.threadId, list);
-		}
-		for (const [id, events] of byThread) {
+		for (const [id, events] of await askEvents(ids)) {
 			const newest = pendingAsks(id, events).at(-1);
 			if (newest) out.set(id, { kind: newest.kind, title: newest.title });
 		}

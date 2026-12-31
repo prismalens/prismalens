@@ -27,10 +27,10 @@ import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { call as orpcCall } from "@orpc/server";
-import { ConfigService } from "@nestjs/config";
 import type { Request } from "express";
 import { telemetryStub } from "../../../test/factories/index.js";
 import type { RepositoryIconService } from "./repository-icon.service.js";
+import { startService } from "../../../test/support/running.js";
 
 const { PrismaService } = await import("../../store/prisma/prisma.service.js");
 const { CredentialsService } = await import("../../integrations/api/crypto/credentials.service.js");
@@ -68,10 +68,10 @@ beforeAll(async () => {
 	await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 	prisma = new PrismaService();
 	await prisma.$connect();
-	const creds = new CredentialsService(new ConfigService({ PRISMALENS_ENCRYPTION_KEY: "0123456789abcdef".repeat(4) }));
+	const creds = new CredentialsService("0123456789abcdef".repeat(4));
 	const telemetry = telemetryStub();
 	const integrations = new IntegrationsService(prisma, creds, telemetry);
-	integrations.onModuleInit();
+	await startService(integrations);
 	gitCreds = new GitCredentialService(prisma, creds, integrations);
 	repos = new RepositoriesService(prisma, new RepoSourceService(), gitCreds, telemetry);
 	// runBase reads no icon; the controller's second collaborator is never touched.

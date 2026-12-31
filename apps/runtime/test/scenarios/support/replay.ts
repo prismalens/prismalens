@@ -4,6 +4,7 @@
 import { PR_WATCH_EVERY_MS } from "@prismalens/wire";
 import { vi } from "vitest";
 import type { FakeCodeHost } from "../../../src/threads/code-hosts/__fixtures__/fake-code-host.js";
+import { onlyWhenAsked } from "./held-loops.js";
 import type { ScenarioApp } from "./scenario-app.js";
 
 /** Something the test does at `at`: a person's message, an agent's tool call. */
@@ -13,7 +14,7 @@ export interface ReplayAction {
 }
 
 /**
- * Days of a running PrismaLens on a fake `Date`. It stops the product's loop timers and runs
+ * Days of a running PrismaLens on a fake `Date`. It takes the product's loops over from their timers and runs
  * the same loops itself (`SchedulesService.kick`, `CronService.tick`, `PrSubscriptionsService.tick`),
  * jumping the clock to the next instant anything is due: a cron fire, a wake, a host event at
  * the next 2-minute poll, or an action. Every admitted turn runs on the fake agent to its end
@@ -24,9 +25,9 @@ export class Replay {
 	turns = 0;
 	private now: number;
 	private loops!: {
-		schedules: { kick(now?: Date): Promise<void>; onModuleDestroy(): void };
-		cron: { tick(now?: Date): Promise<void>; onModuleDestroy(): void };
-		prs: { tick(now?: Date): Promise<void>; onModuleDestroy(): void };
+		schedules: { kick(now?: Date): Promise<void> };
+		cron: { tick(now?: Date): Promise<void>; idle(): Promise<void> };
+		prs: { tick(now?: Date): Promise<void> };
 	};
 
 	constructor(
@@ -58,7 +59,13 @@ export class Replay {
 			cron: get(CronService),
 			prs: get(PrSubscriptionsService),
 		};
-		for (const loop of Object.values(this.loops)) loop.onModuleDestroy();
+		const { schedules, cron, prs } = this.loops;
+		onlyWhenAsked(schedules, "kick");
+		onlyWhenAsked(cron, "tick");
+		onlyWhenAsked(prs, "tick");
+		// Each waits for the pass of its own that is under way.
+		await cron.idle();
+		await schedules.kick(new Date());
 		vi.useFakeTimers({ toFake: ["Date"], now: this.start });
 	}
 

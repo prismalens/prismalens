@@ -12,6 +12,8 @@ import {
 	type RefreshMinutes,
 	type RefreshPort,
 } from "./harness-refresh.service.js";
+import { startService, stopService } from "../../../test/support/running.js";
+import { Running } from "../../host/lifetime.js";
 
 const mocks = vi.hoisted(() => ({ probeHarness: vi.fn() }));
 
@@ -64,15 +66,14 @@ describe("HarnessRefreshService (#1180 §1.4)", () => {
 		vi.setSystemTime(new Date("2026-11-26T10:00:00Z"));
 	});
 	afterEach(() => {
-		svc?.stop();
 		svc = null;
 		vi.useRealTimers();
 	});
 
 	it("Check every Off runs no pass", async () => {
 		const { p, checked } = port({ minutes: async () => 0 });
-		svc = new HarnessRefreshService(p);
-		svc.start();
+		svc = new HarnessRefreshService(p, true);
+		await startService(svc);
 		for (let i = 0; i < 120; i++) {
 			await vi.advanceTimersByTimeAsync(MIN);
 			await settle();
@@ -82,8 +83,8 @@ describe("HarnessRefreshService (#1180 §1.4)", () => {
 
 	it("every 15 minutes runs a pass at 15 and at 30, checks first, then reads limits", async () => {
 		const { p, checked, read, order } = port({ targets: async () => ["codex", "claude-code", "cursor"] });
-		svc = new HarnessRefreshService(p);
-		svc.start();
+		svc = new HarnessRefreshService(p, true);
+		await startService(svc);
 		await vi.advanceTimersByTimeAsync(14 * MIN);
 		await settle();
 		expect(checked).toEqual([]);
@@ -96,6 +97,32 @@ describe("HarnessRefreshService (#1180 §1.4)", () => {
 			["codex", "claude-code", "codex", "claude-code"],
 			["codex", "claude-code", "codex", "claude-code"],
 		]);
+	});
+
+	it("a stop during a check starts no other, and is over once the agent under way answered", async () => {
+		const order: string[] = [];
+		let answer = () => {};
+		const { p, read } = port({
+			targets: async () => ["codex", "claude-code"],
+			check: (id) => {
+				order.push(`check ${id}`);
+				return new Promise((r) => {
+					answer = () => r(answered(id));
+				});
+			},
+		});
+		svc = new HarnessRefreshService(p, true);
+		const checks = new Running(svc.checksEnd);
+		await checks.start();
+		await startService(svc);
+		await vi.advanceTimersByTimeAsync(15 * MIN);
+		await stopService(svc);
+		const ended = checks.stop().then(() => order.push("ended"));
+		await settle();
+		expect(order).toEqual(["check codex"]);
+		answer();
+		await ended;
+		expect({ order, read }).toEqual({ order: ["check codex", "ended"], read: [] });
 	});
 
 	it("Check all waits for a running pass, so one agent never has two checks at once", async () => {

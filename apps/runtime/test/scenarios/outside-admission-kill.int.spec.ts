@@ -48,6 +48,11 @@ beforeAll(async () => {
 	await prisma.setting.create({
 		data: { key: "HARNESS", value, type: "json", category: "ai" },
 	});
+	// On before the first start, whose boot records which sign-ins ended: with no record, the next
+	// start signs every app out and cancels what it queued.
+	await prisma.setting.create({
+		data: { key: "preview.connected-apps", value: "true", type: "boolean", category: "previews" },
+	});
 }, 60_000);
 
 afterAll(async () => {

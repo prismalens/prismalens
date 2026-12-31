@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller, Logger, UseGuards } from "@nestjs/common";
-import { Implement, implement, ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import { terminalContract } from "@prismalens/wire";
 import type { Request } from "express";
 import {
@@ -10,14 +9,20 @@ import {
 	PairingError,
 	prismaPairingStore,
 } from "../../host/auth/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { MutationThrottleGuard } from "../throttle/mutation-throttle.guard.js";
-import { TerminalService } from "./terminal.service.js";
+import { Logger } from "../../host/logger/index.js";
+import { implement } from "../../shared/utils/implement.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import { contract, type HttpFace } from "../http/route.js";
+import { writes } from "../http/throttle.js";
+import type { TerminalService } from "./terminal.service.js";
 import { issueTerminalKey } from "./terminal-key-issue.js";
 
-@UseGuards(MutationThrottleGuard)
-@Controller()
 export class TerminalController {
+	static readonly http: HttpFace<TerminalController> = {
+		throttle: writes,
+		routes: { terminalRoutes: contract },
+	};
+
 	private readonly logger = new Logger(TerminalController.name);
 
 	constructor(
@@ -25,7 +30,6 @@ export class TerminalController {
 		private readonly prisma: PrismaService,
 	) {}
 
-	@Implement(terminalContract)
 	terminalRoutes() {
 		return {
 			availability: implement(terminalContract.availability).handler(

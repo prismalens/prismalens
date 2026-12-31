@@ -23,6 +23,7 @@ import {
 	runEventsTopic,
 } from "../dispatch/event-bus.js";
 import { StreamRelayService } from "./stream-relay.service.js";
+import { startService, stopService } from "../../../test/support/running.js";
 
 const ID = "inv-1";
 const RUN_ID = "11111111-1111-4111-8111-111111111111";
@@ -97,15 +98,15 @@ describe("StreamRelayService", () => {
 	}
 
 	beforeEach(() => {
-		// Fake timers before construction: the service arms its sweep interval in the
-		// constructor, and the TTL cleanup this suite asserts on is minutes out.
+		// Fake timers first: the relay sweeps on an interval, and the TTL cleanup asserted on is minutes out.
 		vi.useFakeTimers();
 		bus = new InProcessEventBus();
 		relay = new StreamRelayService(bus);
+		void startService(relay);
 	});
 
-	afterEach(() => {
-		relay.onModuleDestroy();
+	afterEach(async () => {
+		await stopService(relay);
 		vi.useRealTimers();
 	});
 
@@ -329,10 +330,10 @@ describe("StreamRelayService", () => {
 			expect(collect().events).toEqual(["attempt2"]);
 		});
 
-		it("ages the stale sweep from attempt 2's start, not attempt 1's", () => {
+		it("ages the stale sweep from attempt 2's start, not attempt 1's", async () => {
 			relay.attach(ID);
 			// Attempt 1 hangs and is swept, which completes it and schedules its TTL.
-			vi.advanceTimersByTime(MAX_ACTIVE_BUFFER_AGE_MS + SWEEP_INTERVAL_MS);
+			await vi.advanceTimersByTimeAsync(MAX_ACTIVE_BUFFER_AGE_MS + SWEEP_INTERVAL_MS);
 			expect(relay.isActive(ID)).toBe(false);
 
 			relay.attach(ID);
@@ -340,7 +341,7 @@ describe("StreamRelayService", () => {
 
 			// A sweep tick that would have condemned attempt 1's createdAt must leave
 			// this attempt alone.
-			vi.advanceTimersByTime(SWEEP_INTERVAL_MS * 2);
+			await vi.advanceTimersByTimeAsync(SWEEP_INTERVAL_MS * 2);
 
 			expect(relay.isActive(ID)).toBe(true);
 			expect(collect().events).toEqual(["attempt2"]);
@@ -375,12 +376,12 @@ describe("StreamRelayService", () => {
 	});
 
 	describe("stale sweep", () => {
-		it("force-completes a run that never sent done", () => {
+		it("force-completes a run that never sent done", async () => {
 			relay.attach(ID);
 			publish("a1", 0);
 			const sub = collect();
 
-			vi.advanceTimersByTime(MAX_ACTIVE_BUFFER_AGE_MS + SWEEP_INTERVAL_MS);
+			await vi.advanceTimersByTimeAsync(MAX_ACTIVE_BUFFER_AGE_MS + SWEEP_INTERVAL_MS);
 
 			expect(sub.onDone).toHaveBeenCalledOnce();
 			expect(relay.isActive(ID)).toBe(false);
@@ -389,16 +390,16 @@ describe("StreamRelayService", () => {
 			expect(bus.subscriberCount(runEventsTopic(ID))).toBe(0);
 		});
 
-		it("leaves a young unfinished run alone", () => {
+		it("leaves a young unfinished run alone", async () => {
 			relay.attach(ID);
 			publish("a1", 0);
 
-			vi.advanceTimersByTime(SWEEP_INTERVAL_MS * 2);
+			await vi.advanceTimersByTimeAsync(SWEEP_INTERVAL_MS * 2);
 
 			expect(relay.isActive(ID)).toBe(true);
 		});
 
-		it("never truncates a run that keeps emitting past the idle threshold", () => {
+		it("never truncates a run that keeps emitting past the idle threshold", async () => {
 			relay.attach(ID);
 			const sub = collect();
 
@@ -407,7 +408,7 @@ describe("StreamRelayService", () => {
 			// minute ten while the child was still working, and nothing re-attaches.
 			const ticks = (MAX_ACTIVE_BUFFER_AGE_MS / SWEEP_INTERVAL_MS) * 2;
 			for (let i = 0; i < ticks; i++) {
-				vi.advanceTimersByTime(SWEEP_INTERVAL_MS);
+				await vi.advanceTimersByTimeAsync(SWEEP_INTERVAL_MS);
 				publish(`e${i}`, i);
 			}
 
@@ -418,15 +419,15 @@ describe("StreamRelayService", () => {
 			expect(bus.subscriberCount(runEventsTopic(ID))).toBe(1);
 		});
 
-		it("sweeps a run that has gone silent for longer than the idle threshold", () => {
+		it("sweeps a run that has gone silent for longer than the idle threshold", async () => {
 			relay.attach(ID);
 			publish("a1", 0);
 			const sub = collect();
 
 			// Emits for a while, then wedges.
-			vi.advanceTimersByTime(MAX_ACTIVE_BUFFER_AGE_MS / 2);
+			await vi.advanceTimersByTimeAsync(MAX_ACTIVE_BUFFER_AGE_MS / 2);
 			publish("a2", 1);
-			vi.advanceTimersByTime(MAX_ACTIVE_BUFFER_AGE_MS + SWEEP_INTERVAL_MS);
+			await vi.advanceTimersByTimeAsync(MAX_ACTIVE_BUFFER_AGE_MS + SWEEP_INTERVAL_MS);
 
 			expect(sub.onDone).toHaveBeenCalledOnce();
 			expect(relay.isActive(ID)).toBe(false);
@@ -435,17 +436,30 @@ describe("StreamRelayService", () => {
 	});
 
 	describe("teardown", () => {
-		it("onModuleDestroy drops subscriptions, buffers and every pending timer", () => {
+		it("a stop drops subscriptions, buffers and every pending timer", async () => {
 			relay.attach(ID);
 			publish("a1", 0);
 			relay.complete(ID);
 			expect(bus.subscriberCount(runEventsTopic(ID))).toBe(1);
 
-			relay.onModuleDestroy();
+			await stopService(relay);
 
 			expect(bus.subscriberCount(runEventsTopic(ID))).toBe(0);
 			expect(relay.isActive(ID)).toBe(false);
 			expect(vi.getTimerCount()).toBe(0);
+		});
+
+		it("a run admitted after the relay stopped opens no buffer and no subscription", async () => {
+			await stopService(relay);
+
+			relay.attach(ID);
+			const sub = collect();
+			vi.runOnlyPendingTimers();
+
+			// A finished buffer would end this subscriber with `onDone`.
+			expect(sub.onUnknown).toHaveBeenCalledOnce();
+			expect(sub.onDone).not.toHaveBeenCalled();
+			expect(bus.subscriberCount(runEventsTopic(ID))).toBe(0);
 		});
 	});
 });

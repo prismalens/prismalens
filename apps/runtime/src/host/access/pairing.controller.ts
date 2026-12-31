@@ -9,13 +9,14 @@
  * mint another device or revoke one (the non-escalation rule).
  */
 
-import { Controller, Logger, UseGuards } from "@nestjs/common";
-import { Implement, implement, ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import { type PushHealth, pairingContract } from "@prismalens/wire";
 import type { Request } from "express";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { implement } from "../../shared/utils/implement.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
+import { writes } from "../../transport/http/throttle.js";
 import { issueTerminalKey } from "../../transport/terminal/terminal-key-issue.js";
-import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
 import {
 	buildPairingUrl,
 	createPairingLink,
@@ -27,21 +28,27 @@ import {
 	redeemPairingLink,
 } from "../auth/index.js";
 import * as clock from "../clock.js";
+import { Logger } from "../logger/index.js";
 import { pushHealth } from "../push/push.service.js";
+import type { DeviceConnections } from "./device-connections.js";
 import { deviceCookieHeader } from "./device-cookie.js";
-import { InstanceIdentity } from "./instance-identity.js";
+import type { InstanceIdentity } from "./instance-identity.js";
 import { requireOwner } from "./owner.js";
-import { Public } from "./public.decorator.js";
 
-@Controller()
 export class PairingController {
-	constructor(private readonly prisma: PrismaService) {}
+	static readonly http: HttpFace<PairingController> = {
+		routes: { manage: contract },
+	};
+
+	constructor(
+		private readonly prisma: PrismaService,
+		private readonly connections: DeviceConnections,
+	) {}
 
 	private get store() {
 		return prismaPairingStore(this.prisma);
 	}
 
-	@Implement(pairingContract.manage)
 	manage() {
 		return {
 			createLink: implement(pairingContract.manage.createLink).handler(
@@ -99,13 +106,15 @@ export class PairingController {
 
 			revokeDevice: implement(pairingContract.manage.revokeDevice).handler(
 				async ({ input, context }) => {
-					operatorOnly(context.request as Request);
+					const request = context.request as Request;
+					operatorOnly(request);
 					const revoked = await this.store.revokeDevice(input.id, clock.date());
 					if (!revoked) {
 						throw new ORPCError("NOT_FOUND", {
 							message: "No such device, or it is already revoked.",
 						});
 					}
+					this.connections.end(input.id, request.res);
 					return { revoked: true };
 				},
 			),
@@ -131,14 +140,16 @@ function deviceOut(
 }
 
 /**
- * The public half, on its own controller so `@Public()` cannot leak onto the
- * operator routes above (class-level is the only level that reaches the
- * handlers `@Implement` generates).
+ * The public half, on its own controller because `open` holds for every route
+ * of one.
  */
-@Public()
-@UseGuards(MutationThrottleGuard)
-@Controller()
 export class PairingRedeemController {
+	static readonly http: HttpFace<PairingRedeemController> = {
+		open: true,
+		throttle: writes,
+		routes: { redeem: contract },
+	};
+
 	private readonly logger = new Logger(PairingRedeemController.name);
 
 	constructor(
@@ -146,7 +157,6 @@ export class PairingRedeemController {
 		private readonly instance: InstanceIdentity,
 	) {}
 
-	@Implement(pairingContract.redeem)
 	redeem() {
 		return implement(pairingContract.redeem).handler(
 			async ({ input, context }) => {

@@ -2,11 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	Injectable,
-	type OnModuleDestroy,
-	type OnModuleInit,
-} from "@nestjs/common";
-import {
 	CRON_LIMIT_DEFAULTS,
 	CRON_USER_QUIET_DAYS,
 	type CronCreateInput,
@@ -17,20 +12,21 @@ import {
 } from "@prismalens/wire";
 import { commandOf } from "../../agents/engine/index.js";
 import * as clock from "../../host/clock.js";
+import { every } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import type { CronJob as CronJobRow } from "../../store/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	lastPersonMessageAt,
 	personSilent,
 } from "../../threads/person-clock.js";
 import { isSettled } from "../../threads/settled.js";
 import {
+	type CalendarRecurrence,
+	calendarError,
 	nextSlots,
-	type Recurrence,
-	recurrenceError,
 } from "../schedules/recurrence.js";
-import { type Wake, WakesService } from "../wakes/wakes.service.js";
+import type { Wake, WakesService } from "../wakes/wakes.service.js";
 
 const DAY_MS = 24 * 60 * 60_000;
 /** Jobs come due on the same 30 s beat as wakes. */
@@ -49,7 +45,7 @@ export function hostTimeZone(): string {
 	return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 }
 
-const recurrenceOf = (schedule: string): Recurrence => ({
+const recurrenceOf = (schedule: string): CalendarRecurrence => ({
 	type: "cron",
 	expr: schedule.trim(),
 	timezone: hostTimeZone(),
@@ -61,18 +57,12 @@ export function cronScheduleError(
 	now: Date,
 	minGapMinutes: number = CRON_LIMIT_DEFAULTS.minGapMinutes,
 ): string | null {
-	const r = recurrenceOf(schedule);
-	const base = recurrenceError(r);
-	if (base && !/minutes apart/.test(base)) return base;
-	const slots = nextSlots(r, now, GAP_SAMPLE);
-	if (!slots.length) return "This cron expression never runs.";
-	for (let i = 1; i < slots.length; i++)
-		if (
-			(slots[i] as Date).getTime() - (slots[i - 1] as Date).getTime() <
-			minGapMinutes * 60_000
-		)
-			return `Fires must be at least ${minGapMinutes} minutes apart.`;
-	return null;
+	return calendarError(recurrenceOf(schedule), {
+		after: now,
+		sample: GAP_SAMPLE,
+		minGapMinutes,
+		noun: "Fires",
+	});
 }
 
 function nextFire(schedule: string, after: Date): Date | null {
@@ -121,11 +111,8 @@ function nextBatch(pending: readonly CronJobRow[]): readonly CronJobRow[] {
  * once sent; a slash command rides alone, since an agent runs one only as a whole message.
  * A job is cleared only once its wake is done.
  */
-@Injectable()
-export class CronService implements OnModuleInit, OnModuleDestroy {
+export class CronService {
 	private readonly logger = new Logger({ context: "Cron" });
-	private timer: ReturnType<typeof setInterval> | undefined;
-	private boot: ReturnType<typeof setTimeout> | undefined;
 	private ticking: Promise<void> | null = null;
 
 	constructor(
@@ -133,24 +120,13 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		private readonly wakes: WakesService,
 	) {}
 
-	onModuleInit(): void {
-		// The first pass at boot turns fires missed while PrismaLens was off into one each.
-		const run = () =>
-			void this.tick().catch((e) =>
-				this.logger.warn(`A cron pass failed: ${String(e)}`),
-			);
-		this.boot = clock.setTimeout(run, 1_000);
-		this.boot.unref?.();
-		this.timer = clock.setInterval(run, CRON_EVERY_MS);
-		this.timer.unref?.();
-	}
-
-	/** The database closes after this, so a pass in flight ends first. */
-	async onModuleDestroy(): Promise<void> {
-		clock.clearTimeout(this.boot);
-		clock.clearInterval(this.timer);
-		await this.ticking?.catch(() => undefined);
-	}
+	/** The first pass, a second after the start, turns fires missed while PrismaLens was off into one each. */
+	readonly lifetime = every(
+		CRON_EVERY_MS,
+		() => this.tick(),
+		(e) => this.logger.warn(`A cron pass failed: ${String(e)}`),
+		{ first: 1_000 },
+	);
 
 	async create(
 		threadId: string,
@@ -237,6 +213,11 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 			this.ticking = null;
 		});
 		await this.ticking;
+	}
+
+	/** Settles once no pass is in flight, whether or not the last one worked. */
+	async idle(): Promise<void> {
+		await this.ticking?.catch(() => undefined);
 	}
 
 	/** A wake that is over clears the jobs it carried. */

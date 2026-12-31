@@ -9,6 +9,7 @@ import {
 	rowKey,
 } from "@prismalens/wire";
 import * as clock from "../../../host/clock.js";
+import { oneAtATime } from "../../../host/turns.js";
 
 /** Live events held while the gap replays; past this the client reloads its window instead. */
 export const REPLAY_BUFFER_EVENTS = 1_000;
@@ -92,8 +93,7 @@ export class ResumableStream {
 		{ branchId: string; seq: number }
 	>();
 	private readonly committedSent = new BoundedKeys();
-	private chain: Promise<void> = Promise.resolve();
-	private tick: ReturnType<typeof setInterval> | null = null;
+	private readonly inTurn = oneAtATime();
 	private unsubscribe: (() => void)[] = [];
 
 	constructor(
@@ -110,32 +110,46 @@ export class ResumableStream {
 			() => this.onTerminal("done"),
 			() => this.onTerminal("unknown"),
 		);
-		this.unsubscribe.push(relay.unsubscribe);
-		this.unsubscribe.push(
+		this.own(relay.unsubscribe);
+		this.own(
 			this.source.onCommit(this.threadId, (what) => {
-				if (what === "reset") void this.reset();
+				if (what === "reset") this.reset().catch(() => this.end(false));
 				else this.pull();
 			}),
 		);
-		const head = await this.source.head(this.threadId);
-		this.gen = head.gen;
-		this.lost = head.lost;
-		if (this.cursor && this.cursor.gen !== head.gen) return this.reset();
-		this.through = this.cursor ? this.cursor.ordinal : head.revision;
-		await this.pull();
+		// First in line: a commit that lands meanwhile is pulled once the cursor is known.
+		await this.inTurn(() => this.open());
+		if (this.closed) return;
 		this.replaying = false;
 		const held = this.buffered;
 		this.buffered = [];
 		for (const event of held) this.sendLive(event);
 		if (this.terminal) return this.finish(this.terminal);
-		this.tick = clock.setInterval(() => this.pull(), PULL_TICK_MS);
-		this.tick.unref?.();
+		const tick = clock.setInterval(() => this.pull(), PULL_TICK_MS);
+		tick.unref?.();
+		this.own(() => clock.clearInterval(tick));
+	}
+
+	private async open(): Promise<void> {
+		if (this.closed) return;
+		const head = await this.source.head(this.threadId);
+		if (this.closed) return;
+		this.gen = head.gen;
+		this.lost = head.lost;
+		if (this.cursor && this.cursor.gen !== head.gen) return this.reset();
+		this.through = this.cursor ? this.cursor.ordinal : head.revision;
+		await this.pullOnce().catch(() => {});
+	}
+
+	/** Released at the stop, or at once when that has already happened. */
+	private own(release: () => void): void {
+		if (this.closed) release();
+		else this.unsubscribe.push(release);
 	}
 
 	stop(): void {
 		if (this.closed) return;
 		this.closed = true;
-		if (this.tick) clock.clearInterval(this.tick);
 		for (const off of this.unsubscribe) off();
 		this.unsubscribe = [];
 	}
@@ -148,6 +162,7 @@ export class ResumableStream {
 
 	private async reset(): Promise<void> {
 		const head = await this.source.head(this.threadId);
+		if (this.closed) return;
 		this.sink.send("reset", { gen: head.gen });
 		this.end(true);
 	}
@@ -187,13 +202,13 @@ export class ResumableStream {
 
 	/** Read committed rows past what was sent; serialized, so frames leave in ordinal order. */
 	pull(): Promise<void> {
-		this.chain = this.chain.then(() => this.pullOnce()).catch(() => {});
-		return this.chain;
+		return this.inTurn(() => this.pullOnce()).catch(() => {});
 	}
 
 	private async pullOnce(): Promise<void> {
 		if (this.closed) return;
 		const head = await this.source.head(this.threadId);
+		if (this.closed) return;
 		if (head.gen !== this.gen) return this.reset();
 		this.lost = head.lost;
 		if (head.revision <= this.through) return;
@@ -238,9 +253,9 @@ export class ResumableStream {
 	/** Acks live events whose rows sit at or below the cursor, which no pull reads (#1409). */
 	private async ackReplayed(): Promise<void> {
 		if (this.closed || this.unacked.size === 0) return;
-		const rows = await this.source
-			.committed(this.threadId, [...this.unacked.values()])
-			.catch((): { seq: number; branchId: string; ordinal: number }[] => []);
+		const rows = await this.source.committed(this.threadId, [
+			...this.unacked.values(),
+		]);
 		if (this.closed || rows.length === 0) return;
 		const frame: CommitFrame = {
 			gen: this.gen,
@@ -256,12 +271,22 @@ export class ResumableStream {
 
 	/** End after a final pull, so `through` covers every committed event (#1101 cat 12). */
 	private async finish(kind: "done" | "unknown"): Promise<void> {
-		await this.pull();
+		try {
+			await this.finalPull(kind);
+		} catch {
+			// `done` here would hide rows still unread: the reader reconnects from its cursor for them.
+			this.end(false);
+		}
+	}
+
+	private async finalPull(kind: "done" | "unknown"): Promise<void> {
+		await this.inTurn(() => this.pullOnce());
 		await this.ackReplayed();
 		if (this.closed) return;
 		if (kind === "unknown") {
 			// No relay buffer: a finished-and-swept run and one mid-restart look alike here; the row decides.
 			const head = await this.source.head(this.threadId);
+			if (this.closed) return;
 			if (!isWorkflowTerminal(head.status)) return this.end(false);
 		}
 		this.sink.send("done", {

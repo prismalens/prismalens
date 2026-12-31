@@ -12,9 +12,11 @@
 //           or the PR changes only data the app reads (DATA), such as the model catalogue.
 //   sim     "false": nothing the sim's proof specs drive changed: the tarball's closure, the UI, the sim.
 //   proofs  "false": no `proofs.yml` job would run, so it is not called.
-//   units   "affected": every `code` reason is a package, so unit tests run for turbo's affected packages only;
+//   units   "affected": test affected packages plus the frontend when its tests read a changed API.
 //           `api` "false" then skips the api's shards, its floors and its clock-ahead run, and `packages` "false" the
 //           other packages' unit tests.
+//   later_replay "false": an ordinary PR that touches none of LATER_REPLAY; its clock-ahead run leaves out the limits
+//           replay, which every push to main, merge group, full run and `units=all` PR keeps.
 //   full    "true": a release PR, a change to the CLI itself, or a path the release proofs read; `proofs.yml` runs its OS and service proofs.
 //   agents  "true": run the agent qualification legs (`proofs.yml`).
 //   reused  "true": a release PR that changes only release metadata (manifests: their version); unit tests, the clock-ahead
@@ -30,10 +32,11 @@
 // A renamed file counts under both its names. A push to main or a merge group runs every PR tier but full, agents and scan,
 // which run on the PR and nightly (#1023).
 // ci.yml's `CI gate` allows a skip only where the plan says `false` in so many words.
-// The Linux browser suite runs on eight area runners (`e2e_linux`, `e2e_bins`, scripts/lib/e2e-areas.mjs);
-// `e2e_shadow` is what a ready PR's change alone would run, measured and never applied (#1419).
+// The Linux browser suite runs on area runners (`e2e_linux`, `e2e_bins`, scripts/lib/e2e-areas.mjs): every spec
+// on eight, or for a ready PR whose change can be placed, the specs of the areas it reaches on fewer (#1419).
+// `e2e_selection` then names what runs and what is skipped; it is empty on a full run.
 import { execFileSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { checkEncoding } from "./check-encoding.mjs";
 
@@ -255,7 +258,7 @@ const OUTSIDE = [
 		[],
 	],
 	[
-		/^scripts\/((workflow-publishers|docs-budgets)\.json$|cross-os-smoke\.sh$|measure\/|release-journey\/)/,
+		/^scripts\/((workflow-publishers|docs-required)\.json$|cross-os-smoke\.sh$|measure\/|release-journey\/)/,
 		[],
 	],
 	// The Windows installer job runs the release workflow tests.
@@ -290,7 +293,7 @@ const OUTSIDE = [
 	[/^scripts\/check-home-joins(\.test)?\.mjs$/, []],
 	// What the packed tarball, its proofs and the installers are made from.
 	[
-		/^scripts\/(check-artifact(\.test)?\.mjs|artifact-budgets\.json|packed-smoke\.sh)$/,
+		/^scripts\/(check-artifact(\.test)?\.mjs|artifact-sizes\.json|packed-smoke\.sh)$/,
 		["ship"],
 	],
 	[
@@ -331,6 +334,13 @@ const OUTSIDE = [
 /** Data the app reads at run time; a PR of these alone installs nothing differently (#1408 ran 81 minutes of ownership proofs). */
 export const DATA = [
 	/^packages\/wire\/src\/config\/(acp-registry|providers\/[^/]+)\.json$/,
+];
+
+/** What the limits replay drives with a clock: schedules, wakes, PR polls, the clock's door, and the replay's own files. */
+const LATER_REPLAY = [
+	/^apps\/runtime\/src\/(automation|threads\/pr-subscriptions|threads\/code-hosts\/__fixtures__)\//,
+	/^apps\/runtime\/src\/(host\/clock|threads\/(thread-watches\.service|person-clock))\.ts$/,
+	/^apps\/runtime\/test\/scenarios\/(limits-replay\.int\.spec|support\/(replay|scenario-app|held-loops))\.ts$/,
 ];
 
 /** @param {string} file @returns {Tier[]} */
@@ -381,7 +391,7 @@ const directlyChangesCli = (/** @type {string[]} */ files) =>
  * }} PlanInput `affected` is turbo's list of changed packages and their dependents; `null` when turbo could not say.
  * `workflows` holds `workflowNeeds` for each changed workflow in WORKFLOW_JOBS.
  * `e2ePlan` is scripts/lib/e2e-areas.mjs's `planE2e` for the change; null when it could not be computed.
- * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, ship: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, ownership: boolean, sim: boolean, proofs: boolean, units: "all" | "affected", api: boolean, packages: boolean, e2eLinux: string, e2eBins: string, e2eShadow: string, e2eAreas: string, reason: string, defer?: boolean, draft?: boolean, reused?: boolean }} PlanResult
+ * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, ship: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, ownership: boolean, sim: boolean, proofs: boolean, units: "all" | "affected", api: boolean, packages: boolean, laterReplay: boolean, e2eLinux: string, e2eBins: string, e2eSelection: string, e2eAreas: string, draftShards: string, draftSpecs: string, reason: string, defer?: boolean, draft?: boolean, reused?: boolean }} PlanResult
  */
 
 /** What release-please writes (release-please-config.json), and nothing else. */
@@ -424,7 +434,8 @@ const gitShow = (/** @type {string} */ rev, /** @type {string} */ file) =>
  * @returns {PlanResult}
  */
 export function plan(input) {
-	let result = planFull(input);
+	const { whole, ...tiers } = planFull(input);
+	let result = tiers;
 	const pr = input.event === "pull_request";
 	// A draft keeps `code` and `ownership` as computed and drops the tiers that cost a runner each; ready_for_review plans the rest.
 	if (input.draft && pr && !result.skip)
@@ -438,14 +449,16 @@ export function plan(input) {
 			scan: false,
 			installer: false,
 			sim: false,
-			units: input.affected ? "affected" : result.units,
 			draft: true,
 			reason: DRAFT_REASON,
 		};
 	const affected = input.affected ?? [];
 	return {
 		...result,
-		...e2eRunners(input, result),
+		...e2eRunners(input, { ...result, whole }),
+		...(result.draft && result.code
+			? draftE2e(input.files, input.exists)
+			: { draftShards: "", draftSpecs: "" }),
 		proofs:
 			!result.skip &&
 			(!pr ||
@@ -455,67 +468,83 @@ export function plan(input) {
 				result.scan ||
 				result.agents),
 		api: result.units === "all" || affected.includes("prismalens"),
-		packages:
-			result.units === "all" || affected.some((p) => p !== "prismalens"),
+		packages: result.units === "all" || affected.length > 0,
+		laterReplay:
+			!pr ||
+			result.units === "all" ||
+			INTEGRATION_HEAD.test(input.headRef ?? "") ||
+			input.files.some((f) => LATER_REPLAY.some((p) => p.test(f))),
 	};
 }
 
 /**
- * The Linux runners the browser suite runs, every spec on area runners, and the shadow plan: what the change
- * alone would run. Empty runners run the numeric shards; the shadow is never applied (#1419).
+ * The runners a draft's browser check takes: none when it changes no file under the e2e tree, one when
+ * every changed file is a spec, which run by name, else four over what imports the change. A file list or
+ * a tree that cannot be read takes the four. A deleted file is not there to run.
+ * @param {string[]} files
+ * @param {((file: string) => boolean) | undefined} exists
+ */
+export function draftE2e(files, exists) {
+	const changed = exists
+		? files.filter((f) => f.startsWith("apps/web/e2e/") && exists(f))
+		: null;
+	if (changed?.length === 0) return { draftShards: "[]", draftSpecs: "" };
+	// By name only what a shell passes on as one word: `--only-changed` imports the rest.
+	if (changed?.every((f) => /^[\w./-]+\.spec\.ts$/.test(f)))
+		return {
+			draftShards: "[1]",
+			draftSpecs: changed.map((f) => f.slice("apps/web/".length)).join(" "),
+		};
+	return { draftShards: "[1,2,3,4]", draftSpecs: "" };
+}
+
+/** A branch that gathers other work (`arch/integration`): its PR is the last check of the parts together. */
+const INTEGRATION_HEAD = /(^|\/)integration$/;
+
+/**
+ * The Linux runners the browser suite runs: the specs a PR's change selects, or every spec. Empty runners run
+ * the numeric shards, which hold every spec too.
  * @param {PlanInput} input
- * @param {{ e2e: boolean, draft?: boolean }} result
+ * @param {{ e2e: boolean, draft?: boolean, whole?: boolean, reason: string }} result `whole`: every tier runs, for `reason`
  */
 function e2eRunners(input, result) {
 	const plan = input.e2ePlan;
+	const none = { e2eLinux: "", e2eBins: "", e2eSelection: "" };
 	if (!result.e2e)
-		return {
-			e2eLinux: "",
-			e2eBins: "",
-			e2eShadow: "",
-			e2eAreas: result.draft ? "none: draft" : "none",
-		};
+		return { ...none, e2eAreas: result.draft ? "none: draft" : "none" };
 	if (!plan)
 		return {
-			e2eLinux: "",
-			e2eBins: "",
-			e2eShadow: "",
+			...none,
 			e2eAreas: "every spec on the numeric shards: no area plan",
 		};
-	const forced = (input.labels ?? []).includes("full-ci")
-		? "label full-ci"
-		: (input.headRef ?? "").startsWith("release-please--")
-			? "release PR"
+	const { selection } = plan;
+	const all = result.whole
+		? result.reason
+		: INTEGRATION_HEAD.test(input.headRef ?? "")
+			? "integration branch"
 			: null;
-	const shadow = forced ? { all: forced } : plan.shadow;
-	const runners = {
-		e2eLinux: JSON.stringify(plan.full.linux),
-		e2eBins: JSON.stringify(plan.full.bins),
-	};
-	if ("all" in shadow)
+	if (all !== null || "all" in selection)
 		return {
-			...runners,
-			e2eShadow: JSON.stringify({ all: shadow.all }),
-			e2eAreas: `every spec; shadow: every spec (${shadow.all})`,
+			e2eLinux: JSON.stringify(plan.full.linux),
+			e2eBins: JSON.stringify(plan.full.bins),
+			e2eSelection: "",
+			e2eAreas: `every spec (${all ?? ("all" in selection && selection.all)})`,
 		};
-	const saved =
-		Math.round((plan.full.minutes - shadow.runners.minutes) * 10) / 10;
+	const { areas, specs, skipped, runners } = selection;
+	const count = (/** @type {{ bins: object }} */ r) =>
+		Object.keys(r.bins).length;
 	return {
-		...runners,
-		e2eShadow: JSON.stringify({
-			areas: shadow.areas,
-			specs: shadow.specs,
-			minutes: shadow.runners.minutes,
-			fullMinutes: plan.full.minutes,
-		}),
-		e2eAreas: `every spec; shadow: ${shadow.areas.join(", ") || "core only"}, ${shadow.specs.length} specs on ${shadow.runners.linux.length - 2} runners, ${shadow.runners.minutes} of ${plan.full.minutes} min (${saved} saved)`,
+		e2eLinux: JSON.stringify(runners.linux),
+		e2eBins: JSON.stringify(runners.bins),
+		e2eSelection: JSON.stringify({ areas, specs, skipped }),
+		e2eAreas: `${specs.length} of ${specs.length + skipped.length} specs (${areas.join(", ") || "core only"}) on ${count(runners)} of ${count(plan.full)} area runners, about ${runners.minutes} of ${plan.full.minutes} runner-minutes; the push to main runs the ${skipped.length} skipped`,
 	};
 }
 
 /**
  * The plan's tiers before the draft cut and the derived `proofs` and `api`.
  * @param {PlanInput} input
- * @returns {Omit<PlanResult, "proofs" | "api" | "packages">}
+ * @returns {Omit<PlanResult, "proofs" | "api" | "packages" | "laterReplay"> & { whole?: boolean }}
  */
 function planFull({
 	event,
@@ -548,6 +577,7 @@ function planFull({
 	const none = { skip: true, ...on([]), units: /** @type {const} */ ("all") };
 	const everything = {
 		skip: false,
+		whole: true,
 		...on(ALL),
 		units: /** @type {const} */ ("all"),
 	};
@@ -566,13 +596,17 @@ function planFull({
 			defer: true,
 			reason: "draft release PR: CI waits until it is marked ready for review",
 		};
+	// An earlier pass may have run only the specs its change selected, so `full-ci` never stands on one.
+	const forced = labels.includes("full-ci");
+	// The integration branch is the last check of the parts together, so it never stands on one either.
+	const reusable = !forced && !INTEGRATION_HEAD.test(headRef);
 	// "Ready for review" starts a run; a head that already passed CI as a draft has nothing left to prove.
-	if (readyOnPassedHead)
+	if (readyOnPassedHead && reusable)
 		return {
 			...none,
 			reason: "marked ready for review: this head already passed CI",
 		};
-	if (sameTreeAs)
+	if (sameTreeAs && reusable)
 		return {
 			...none,
 			reason: `tree identical to ${sameTreeAs}, which already passed CI: nothing re-run. A head made with "git merge -s ours" lacks main's other changes (CONTRIBUTING.md, Landing a stack)`,
@@ -585,7 +619,6 @@ function planFull({
 			reason: "no changed files listed: everything runs",
 		};
 	const release = headRef.startsWith("release-please--");
-	const forced = labels.includes("full-ci");
 	if (release && !forced && metadataOnly)
 		return {
 			...everything,
@@ -905,6 +938,10 @@ async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 				files,
 				event,
 				ignore: (f) => e2eFree(f, packages, workflows),
+				was: (f) =>
+					git(["ls-tree", "--name-only", "HEAD^1", "--", f]).trim()
+						? gitShow("HEAD^1", f)
+						: null,
 			});
 		} catch (error) {
 			console.log(`area plan failed, running the numeric shards: ${error}`);
@@ -922,6 +959,7 @@ async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 		headRef: env.HEAD_REF || "",
 		sameTreeAs,
 		draft: env.DRAFT === "true",
+		exists: existsSync,
 		readyOnPassedHead,
 	});
 	const lines = [
@@ -936,14 +974,17 @@ async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 		`units=${result.units}`,
 		`api=${result.api}`,
 		`packages=${result.packages}`,
+		`later_replay=${result.laterReplay}`,
 		`full=${result.full}`,
 		`agents=${result.agents}`,
 		`scan=${result.scan}`,
 		`installer=${result.installer}`,
 		`e2e_linux=${result.e2eLinux}`,
 		`e2e_bins=${result.e2eBins}`,
-		`e2e_shadow=${result.e2eShadow}`,
+		`e2e_selection=${result.e2eSelection}`,
 		`e2e_areas=${result.e2eAreas}`,
+		`draft_shards=${result.draftShards}`,
+		`draft_specs=${result.draftSpecs}`,
 		`defer=${Boolean(result.defer)}`,
 		`draft=${Boolean(result.draft)}`,
 		`reused=${Boolean(result.reused)}`,
@@ -956,7 +997,7 @@ async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 	if (env.GITHUB_STEP_SUMMARY)
 		appendFileSync(
 			env.GITHUB_STEP_SUMMARY,
-			`**CI plan:** ${result.reason} (code=${result.code}, e2e=${result.e2e}, intake=${result.intake}, ship=${result.ship}, full=${result.full}, agents=${result.agents}, scan=${result.scan}, installer=${result.installer}, ownership=${result.ownership}, sim=${result.sim}, proofs=${result.proofs}, units=${result.units}, api=${result.api})\n\n**E2E runners:** ${result.e2eAreas}\n`,
+			`**CI plan:** ${result.reason} (code=${result.code}, e2e=${result.e2e}, intake=${result.intake}, ship=${result.ship}, full=${result.full}, agents=${result.agents}, scan=${result.scan}, installer=${result.installer}, ownership=${result.ownership}, sim=${result.sim}, proofs=${result.proofs}, units=${result.units}, api=${result.api}, later_replay=${result.laterReplay})\n\n**E2E runners:** ${result.e2eAreas}\n`,
 		);
 }
 

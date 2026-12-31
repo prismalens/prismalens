@@ -10,9 +10,11 @@
  */
 
 import { createServer } from "node:net";
-import type {
-	InstalledService,
-	WorkspaceLockState,
+import { setOwnEnv } from "@prismalens/agent-host/own-env";
+import {
+	type InstalledService,
+	type WorkspaceLockState,
+	withoutLogFields,
 } from "prismalens/host/config";
 import { newerServerDialog, olderServerDialog } from "./connection.js";
 
@@ -253,32 +255,6 @@ export async function nextFreePort(
 	return null;
 }
 
-const LOG_LEVEL = /^(ERROR|WARN|FATAL|INFO):\s+/;
-
-/**
- * A logger line ends with its record's fields as JSON, after its level word;
- * a dialog shows only the sentence (#673 w50).
- */
-export function withoutLogFields(line: string): string {
-	const text = line.replace(LOG_LEVEL, "");
-	const open = ' {"';
-	for (let at = text.indexOf(open); at >= 0; at = text.indexOf(open, at + 1)) {
-		try {
-			const record: unknown = JSON.parse(text.slice(at + 1));
-			// Only the logger's record (service/context); JSON inside a message stays.
-			if (
-				record &&
-				typeof record === "object" &&
-				("service" in record || "context" in record)
-			)
-				return text.slice(0, at).trimEnd();
-		} catch {
-			// A brace inside the message, not the record's tail.
-		}
-	}
-	return text;
-}
-
 /** Keep the last `max` stderr lines across chunk boundaries. */
 export function appendTail(tail: string[], chunk: string, max = 20): string[] {
 	const lines = chunk.split(/\r?\n/).filter((l) => l.trim() !== "");
@@ -318,11 +294,12 @@ export function backendSpawn(input: {
 	const env: NodeJS.ProcessEnv = {
 		...input.env,
 		...input.loginShellEnv,
-		ELECTRON_RUN_AS_NODE: "1",
 		PRISMALENS_RUN_MODE: "electron",
 		// A GUI-launched app inherits no shell rc; the harness must still resolve.
 		...(input.loginShellPath ? { PATH: input.loginShellPath } : {}),
 	};
+	// The backend needs it; the person's agents and terminals do not.
+	setOwnEnv("ELECTRON_RUN_AS_NODE", "1", env);
 	return { command: input.execPath, args, env };
 }
 

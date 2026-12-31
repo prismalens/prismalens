@@ -11,7 +11,6 @@ import { randomUUID } from "node:crypto";
 import { on } from "node:events";
 import { release as osRelease, type as osType } from "node:os";
 import { join } from "node:path";
-import { Injectable } from "@nestjs/common";
 import type { About } from "@prismalens/wire";
 import {
 	resolveServiceBuild,
@@ -87,7 +86,6 @@ async function checkWithDesktop(
 	return undefined;
 }
 
-@Injectable()
 export class AboutService {
 	private readonly version = resolveServiceVersion();
 	/** Stamped at pack time; null when run from a source checkout, which no release replaces. */
@@ -101,7 +99,7 @@ export class AboutService {
 	} | null = null;
 	private readonly desktopCache = new Map<UpdateChannel, UpdateCheckCache>();
 
-	// Fields rather than constructor parameters: Nest would try to inject them. Tests set them.
+	// Tests set these.
 	env: NodeJS.ProcessEnv = process.env;
 	fetchImpl: typeof fetch = fetch;
 	now: () => number = clock.now;

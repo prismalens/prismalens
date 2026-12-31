@@ -3,11 +3,11 @@
 // Areas (#1419): @area:thread
 
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { writeFileSync } from "node:fs";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { loadSession } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { promptsSince } from "../steps/agent-prompts";
 import { test } from "../steps/fixtures";
 import { visit } from "../steps/product";
 
@@ -23,23 +23,6 @@ const FILE_TEXT = "checkout p99 climbed to 4s at 14:02";
 
 type Agents = { install: (binaries: string[], session: string) => void };
 type Thread = { status: string; model: string | null; error: string | null };
-
-/** Every prompt the agent itself got since `since`; the thread namer's own are not turns. */
-function promptsSince(since: number): string[] {
-	const log = join(
-		process.env.PRISMALENS_E2E_WORKSPACE_DIR ?? "",
-		"fake-agent-state",
-		"prompts.jsonl",
-	);
-	if (!existsSync(log)) return [];
-	return readFileSync(log, "utf8")
-		.split("\n")
-		.filter(Boolean)
-		.map((l) => JSON.parse(l) as { at: number; prompt: { text?: string }[] })
-		.filter((l) => l.at >= since)
-		.map((l) => l.prompt.map((b) => b.text ?? "").join(""))
-		.filter((t) => !t.startsWith("You name threads."));
-}
 
 async function thread(page: Page, id: string): Promise<Thread> {
 	const res = await page.request.get(`/api${threadPath(id)}`);

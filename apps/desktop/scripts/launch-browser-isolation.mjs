@@ -59,7 +59,8 @@ try {
 				file,
 				phase,
 			],
-			{ env, stdio: "inherit" },
+			// The fixtures show and focus their window; hiding the start hides that too.
+			{ env, stdio: "inherit", windowsHide: false },
 		);
 		if (child.error) throw child.error;
 		if (child.status !== 0) process.exitCode = child.status ?? 1;
@@ -79,7 +80,7 @@ try {
 		const holder = spawnSync(
 			process.execPath,
 			["--input-type=module", "-e", crashedHolder, configEntry, home],
-			{ env, encoding: "utf8" },
+			{ env, encoding: "utf8", windowsHide: true },
 		);
 		if (holder.status !== 0 || holder.stdout.trim() !== "held")
 			throw new Error(`the crashed holder did not hold: ${holder.stderr}`);

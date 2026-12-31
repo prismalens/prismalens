@@ -79,9 +79,8 @@ beforeAll(async () => {
 			leaves: { tracks: "#1", when: "never" },
 		},
 	]);
-	const { PartOfPreview } = await import("../../src/host/access/route-access.js");
 	const { AttentionController } = await import("../../src/threads/attention/attention.controller.js");
-	PartOfPreview(ID)(AttentionController);
+	AttentionController.http.preview = ID;
 	TOOL.preview = ID;
 	const { PreviewsService } = await import("../../src/host/previews/previews.service.js");
 	await pl.boot();

@@ -6,7 +6,7 @@
  * and one lease per canonical working tree admits one live run at a time.
  */
 import { randomUUID } from "node:crypto";
-import { relative } from "node:path";
+import { relative, resolve } from "node:path";
 import type { BorrowedCheckout } from "@prismalens/wire";
 import { LIVE_WORKFLOW_STATUSES } from "@prismalens/wire";
 import { gitEnv } from "../../agents/harness/git-env.js";
@@ -23,7 +23,13 @@ import { inBatches } from "../../host/in-batches.js";
 import type { Prisma } from "../../store/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { checkoutStatus } from "./checkout-status.js";
-import { busyAt, CanonicalBusy, canonical, overlaps } from "./folder-lock.js";
+import {
+	busyAt,
+	CanonicalBusy,
+	canonical,
+	overlaps,
+	sameAsDisk,
+} from "./folder-lock.js";
 
 export const CHECKOUT_BUSY =
 	"A thread is already working in this checkout. Start this one in a new worktree instead.";
@@ -171,6 +177,40 @@ export async function checkoutWorktrees(
 	return trees.filter((t) => t.path !== self);
 }
 
+/**
+ * Whether `path`, a checkout root, is still there and `repo`'s: its own checkout, or another
+ * worktree of the same repository. A read that failed throws CheckoutUnreadable.
+ */
+export async function isCheckoutOf(
+	repo: string,
+	path: string,
+): Promise<boolean> {
+	const own = await checkoutRoot(repo);
+	if (!own) return false;
+	if (sameAsDisk(own, path)) return true;
+	const now = await checkoutRoot(path);
+	if (!now || !sameCheckout(now, path)) return false;
+	// Git lists a deleted worktree's path until it is pruned, so another repository there is told by its git folder.
+	const [ours, theirs] = await Promise.all([gitFolder(own), gitFolder(path)]);
+	return sameAsDisk(ours, theirs);
+}
+
+/** The git folder every worktree of one repository shares. */
+async function gitFolder(root: string): Promise<string> {
+	try {
+		const out = await checkoutGit(["rev-parse", "--git-common-dir"], root);
+		const dir = resolve(root, out.stdout.trim());
+		const real = await canonical(dir);
+		if (real === null)
+			throw new Error(
+				"Reading your checkout timed out. Try again in a moment.",
+			);
+		return real;
+	} catch (e) {
+		throw new CheckoutUnreadable(e instanceof Error ? e.message : String(e));
+	}
+}
+
 /** Counts from `git status --porcelain=v2`; no path or content is kept (#1024). */
 export function dirtyCounts(porcelain: string): BorrowedCheckout["dirty"] {
 	const dirty = { staged: 0, unstaged: 0, untracked: 0 };
@@ -276,12 +316,14 @@ export async function releaseIfGone(
 	path: string | null = null,
 	now: Date = clock.date(),
 	containMs: number = CONTAINMENT_TIMEOUT_MS,
+	stopping?: AbortSignal,
 ): Promise<{ released: number; failed: number }> {
 	const rows = await db.checkoutLease.findMany();
 	let released = 0;
 	let failed = 0;
 	let unfinished = 0;
 	for (const r of rows) {
+		if (stopping?.aborted) break;
 		if (path && !overlaps(r.canonicalPath, path)) continue;
 		// One lease that cannot be read or released must not keep the others.
 		released += await db
@@ -314,6 +356,7 @@ export async function releaseIfGone(
 					const proof = await withinContainment(
 						(signal) => gone(r.threadId, run.acpSessionId, signal),
 						containMs,
+						stopping,
 					);
 					if (proof === "timed-out") unfinished++;
 					if (proof !== true) return 0;
@@ -340,20 +383,26 @@ export const CONTAINMENT_TIMEOUT_MS = 20_000;
 async function withinContainment(
 	contain: (signal: AbortSignal) => Promise<boolean>,
 	ms = CONTAINMENT_TIMEOUT_MS,
+	stopping?: AbortSignal,
 ): Promise<boolean | "timed-out"> {
 	// The abort stops containment killing anything once the transaction stops fencing it.
 	const stop = new AbortController();
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	let cut = () => {};
 	const late = new Promise<"timed-out">((resolve) => {
-		timer = clock.setTimeout(() => {
+		cut = () => {
 			stop.abort();
 			resolve("timed-out");
-		}, ms);
+		};
+		timer = clock.setTimeout(cut, ms);
+		if (stopping?.aborted) cut();
+		else stopping?.addEventListener("abort", cut, { once: true });
 	});
 	try {
 		return await Promise.race([contain(stop.signal), late]);
 	} finally {
 		clock.clearTimeout(timer);
+		stopping?.removeEventListener("abort", cut);
 	}
 }
 

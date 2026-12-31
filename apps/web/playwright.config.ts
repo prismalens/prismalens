@@ -8,10 +8,18 @@ import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
 import { defineBddConfig } from "playwright-bdd";
-import { openHome } from "prismalens/host/config";
 import { installFakeAgent } from "../../scripts/fakes/fake-acp-agent.mjs";
+import { holdRunRoot, ownRunRoot } from "../../scripts/lib/run-root.mjs";
+import { openHome } from "../runtime/dist/src/host/config/index.js";
 import { seedOwnAdapters } from "./e2e/own-adapters";
-import { agentFreePath, type Stack, stackFor, workerCount } from "./e2e/stacks";
+import {
+	agentFreePath,
+	fakeAgentStateDir,
+	packedEnv,
+	stackEnv,
+	stackFor,
+	workerCount,
+} from "./e2e/stacks";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -51,11 +59,24 @@ const BASIC_ONLY =
 	process.env.PRISMALENS_SIM_PREBUILT === "1" &&
 	process.env.PRISMALENS_E2E_BASIC_ONLY === "1";
 const PL_UP_PORT = process.env.PL_UP_PORT ?? "3100";
+// One run root per invocation holds the OS temp, the stacks and the install prefix. Its creator
+// removes it as it exits, after the servers; workers hold it. A caller's own paths are kept.
+if (process.env.PRISMALENS_TEST_ROOT)
+	holdRunRoot(process.env.PRISMALENS_TEST_ROOT);
+else {
+	const run = ownRunRoot();
+	Object.assign(process.env, run.env);
+	// Beside `tmp`, not in it: the servers' socket paths have a length limit.
+	process.env.PRISMALENS_E2E_ROOT ??= join(run.root, "e2e");
+	mkdirSync(process.env.PRISMALENS_E2E_ROOT, { recursive: true });
+	if (PL_UP) process.env.PL_UP_PREFIX ??= join(run.root, "up");
+}
 // `pl-up-e2e.mjs` installs into this prefix and runs its workspace under it;
 // the pl-up spec reads the same variable to pair with `pl pair --operator`.
 if (PL_UP) {
 	process.env.PL_UP_PREFIX ??= mkdtempSync(join(tmpdir(), "pl-up-e2e-"));
 }
+const PL_UP_PREFIX = process.env.PL_UP_PREFIX ?? "";
 
 // Validated, not coerced: a junk value would otherwise reach Vite as NaN, which
 // makes it bind a random port and every later failure point at the wrong thing.
@@ -101,41 +122,8 @@ process.env.PRISMALENS_E2E_TOOLS_PATH ??=
 		: agentFreePath(join(e2eRoot, "tools-bin"));
 const toolsPath = process.env.PRISMALENS_E2E_TOOLS_PATH;
 
-function stackEnv(stack: Stack): Record<string, string> {
-	// The fake ACP agent on PATH as `opencode`, `claude-agent-acp` and `claude`: the server's
-	// harness gate passes and a run replays scripts/fakes/sessions/success.json
-	// (or the session a `fake-session:<name>` in the prompt picks).
-	const harnessBinDir = join(stack.workspaceDir, "harness-bin");
-	const inherited = Object.entries(process.env).filter(
-		(e): e is [string, string] => e[1] !== undefined,
-	);
-	return {
-		...Object.fromEntries(inherited),
-		PATH: `${harnessBinDir}${delimiter}${toolsPath}`,
-		PRISMALENS_HOME: stack.workspaceDir,
-		PRISMALENS_SEED_DEMO: "1",
-		// Both servers read these: the API binds PRISMALENS_PORT, and Vite both
-		// binds PRISMALENS_FRONTEND_PORT and proxies /api to PRISMALENS_PORT.
-		PRISMALENS_PORT: stack.apiPort,
-		// The suite pairs itself (e2e/pair.setup.ts); the dev auto-pair would double it.
-		PRISMALENS_DEV_PAIR: "off",
-		PRISMALENS_FRONTEND_PORT: stack.frontendPort,
-		// Better Auth rejects a sign-in from an origin it does not trust, and the
-		// browser's origin here is Vite's. Moving the port without this yields
-		// "Invalid origin" on every login.
-		PRISMALENS_FRONTEND_URL: stack.frontendURL,
-		PRISMALENS_CORS_ORIGIN: stack.frontendURL,
-		// Separate optimizer caches: concurrent Vites rewriting one would race.
-		PRISMALENS_VITE_CACHE_DIR: join(
-			__dirname,
-			"node_modules",
-			`.vite-e2e-${stack.index}`,
-		),
-	};
-}
-
 // The test process runs the fakes the scenario installs, and `pnpm` for pairing.
-if (!PL_UP) process.env.PATH = stackEnv(ownStack).PATH;
+if (!PL_UP) process.env.PATH = stackEnv(ownStack, toolsPath).PATH;
 
 // `bddgen` loads this file only to read the BDD config: no stacks to prepare.
 if (!PL_UP && isRunner && !process.env.PLAYWRIGHT_BDD_GEN) {
@@ -148,18 +136,20 @@ if (!PL_UP && isRunner && !process.env.PLAYWRIGHT_BDD_GEN) {
 		mkdirSync(join(stack.workspaceDir, "harness-bin"), { recursive: true });
 		installFakeAgent(join(stack.workspaceDir, "harness-bin"), {
 			session: "success",
-			stateDir: join(stack.workspaceDir, "fake-agent-state"),
+			stateDir: fakeAgentStateDir(stack),
 		});
 		execSync("pnpm db:init", {
+			windowsHide: true,
 			cwd: repoRoot,
-			env: stackEnv(stack),
+			env: stackEnv(stack, toolsPath),
 			stdio: "inherit",
 		});
 		seedOwnAdapters(stack.workspaceDir);
 	}
-	// Built once and run from dist: `nest start` per stack would rebuild one outDir concurrently.
+	// Built once and run from dist: a build per stack would write one outDir concurrently.
 	if (!BASIC_ONLY)
 		execSync("pnpm --filter prismalens build", {
+			windowsHide: true,
 			cwd: repoRoot,
 			stdio: "inherit",
 		});
@@ -260,14 +250,7 @@ export default defineConfig({
 					command: `node "${join(repoRoot, "scripts/sim/sim.mjs")}" up --profile bare --foreground`,
 					cwd: repoRoot,
 					url: `http://localhost:${PL_UP_PORT}/health`,
-					env: {
-						...process.env,
-						PL_UP_PORT,
-						PRISMALENS_SIM_DIR: join(
-							process.env.PL_UP_PREFIX ?? repoRoot,
-							"sim",
-						),
-					},
+					env: packedEnv(PL_UP_PREFIX, PL_UP_PORT),
 					reuseExistingServer: false,
 					// Packing + a cold npm install of the tarball.
 					timeout: 300_000,
@@ -283,7 +266,7 @@ export default defineConfig({
 					cwd: repoRoot,
 					wait: { stdout: /sim: ready/ },
 					env: {
-						...stackEnv(stack),
+						...stackEnv(stack, toolsPath),
 						NODE_OPTIONS:
 							`${process.env.NODE_OPTIONS ?? ""} --import ${HOSTS_PRELOAD}`.trim(),
 						PRISMALENS_E2E_OWNED_ROOTS: [e2eRoot, OUTPUT_DIR].join(delimiter),

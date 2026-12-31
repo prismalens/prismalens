@@ -28,7 +28,7 @@ import { homeTree } from "../../../host/config/index.js";
  * the Agent SDK driving the user's own `claude`. No prompt, no model call; PrismaLens reads
  * no credential, the CLI reads its own. Hooks and the MCP servers found are off for the read.
  */
-import * as clock from "../clock.js";
+import { inTime } from "../wait.js";
 import { foundMcpNames } from "./agent-config.js";
 import { withCodexAppServer } from "./codex-app-server.js";
 import { removeRunDir } from "./harness-doctor.js";
@@ -364,9 +364,10 @@ async function readClaude(
 		};
 	};
 	try {
-		return await withBudget(
-			read().catch(() => null),
+		return await inTime(
 			budget,
+			read().catch(() => null),
+			() => null,
 		);
 	} finally {
 		release();
@@ -470,12 +471,4 @@ function isoFromString(v: unknown): string | null {
 	if (typeof v !== "string") return null;
 	const t = Date.parse(v);
 	return Number.isNaN(t) ? null : new Date(t).toISOString();
-}
-
-function withBudget<T>(work: Promise<T | null>, ms: number): Promise<T | null> {
-	let timer: NodeJS.Timeout | undefined;
-	const late = new Promise<null>((resolve) => {
-		timer = clock.setTimeout(() => resolve(null), ms);
-	});
-	return Promise.race([work, late]).finally(() => clock.clearTimeout(timer));
 }

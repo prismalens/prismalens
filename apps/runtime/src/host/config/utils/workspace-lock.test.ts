@@ -2,15 +2,18 @@
 // Copyright 2026 Sumit Patel
 
 import { spawn, spawnSync } from "node:child_process";
-import {
+import fs, {
+	closeSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	openSync,
 	readFileSync,
 	unlinkSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -23,6 +26,7 @@ vi.mock("./process-start.js", async (importOriginal) => {
 import {
 	acquireWorkspaceLock,
 	MALFORMED_GRACE_MS,
+	markWorkspaceStarted,
 	readWorkspaceLock,
 	readWorkspaceLockState,
 	WORKSPACE_LOCK_FILE,
@@ -92,6 +96,46 @@ describe("workspace lock (#605 edge 5)", () => {
 		expect(readWorkspaceLock(dir)).toMatchObject({ port: 3001 });
 		expect(readWorkspaceLock(dir)?.host).toBeUndefined();
 		unlinkSync(lockIn(dir));
+	});
+
+	it("stops saying it is starting while the lock file is held open", () => {
+		const dir = workspace();
+		const release = acquireWorkspaceLock(dir, { port: 3162, starting: true });
+		const starting = JSON.parse(readFileSync(lockIn(dir), "utf8"));
+		expect(starting).toMatchObject({ pid: process.pid, port: 3162, starting: true });
+		const open = openSync(lockIn(dir), "r");
+		try {
+			markWorkspaceStarted();
+			// The file already open is the lock itself: replacing it is what Windows refuses.
+			const { starting: _, ...serving } = starting;
+			expect(JSON.parse(readFileSync(open, "utf8"))).toEqual(serving);
+			expect(readWorkspaceLock(dir)).toEqual(serving);
+		} finally {
+			closeSync(open);
+			release();
+		}
+		expect(existsSync(lockIn(dir))).toBe(false);
+	});
+
+	it("writes the whole record when the disk takes only part of a write", () => {
+		const dir = workspace();
+		const release = acquireWorkspaceLock(dir, { port: 3163, starting: true });
+		const { starting: _, ...serving } = JSON.parse(readFileSync(lockIn(dir), "utf8"));
+		const write = fs.writeSync as (fd: number, data: Buffer, from: number, length: number, at: number) => number;
+		const partly = vi
+			.spyOn(fs, "writeSync")
+			.mockImplementation(((fd: number, data: Buffer, from: number, length: number, at: number) =>
+				write(fd, data, from, Math.min(length, 10), at)) as typeof fs.writeSync);
+		syncBuiltinESMExports();
+		try {
+			markWorkspaceStarted();
+		} finally {
+			partly.mockRestore();
+			syncBuiltinESMExports();
+		}
+		expect(readWorkspaceLock(dir)).toEqual(serving);
+		expect(serving.port).toBe(3163);
+		release();
 	});
 
 	it("refuses a workspace held by another live process", () => {

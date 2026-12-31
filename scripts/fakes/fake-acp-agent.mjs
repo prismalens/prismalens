@@ -1730,6 +1730,11 @@ function run() {
 					child();
 					return;
 				}
+				mkdirSync(PICKED_DIR, { recursive: true });
+				appendFileSync(
+					join(PICKED_DIR, "cancels.jsonl"),
+					`${JSON.stringify({ sessionId: target, at: Date.now() })}\n`,
+				);
 				cancelRequested = true;
 				onCancel?.();
 				onCancel = null;

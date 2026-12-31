@@ -2,14 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import { performance } from "node:perf_hooks";
-import {
-	type BeforeApplicationShutdown,
-	Injectable,
-	Logger,
-	type OnApplicationBootstrap,
-	type OnModuleInit,
-} from "@nestjs/common";
 import * as clock from "../../host/clock.js";
+import { between, every, inOrder, type Lifetime } from "../../host/lifetime.js";
+import { Logger } from "../../host/logger/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 
 export const LIFECYCLE_KEY = "runtime.lifecycle";
@@ -54,18 +49,13 @@ export interface Woke {
  * whether it stopped cleanly, and which recent windows it was off or asleep.
  * Auto-resume (#981) and scheduled tasks (#979) both read it.
  */
-@Injectable()
-export class RuntimeLifecycleService
-	implements OnModuleInit, OnApplicationBootstrap, BeforeApplicationShutdown
-{
+export class RuntimeLifecycleService {
 	private readonly logger = new Logger(RuntimeLifecycleService.name);
-	private readonly restartHandlers: ((r: Restarted) => unknown)[] = [];
 	private readonly wakeHandlers: ((w: Woke) => unknown)[] = [];
 	private restarted: Restarted | null = null;
 	private gaps: Gap[] = [];
 	private startedAt = new Date(0);
 	private last = { wall: 0, mono: 0 };
-	private timer: ReturnType<typeof setInterval> | null = null;
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -73,11 +63,6 @@ export class RuntimeLifecycleService
 		private readonly monotonic: () => number = () => performance.now(),
 		private readonly heartbeat = true,
 	) {}
-
-	/** Runs once per boot, after every module's init (so after dispatch has settled its leftover runs). */
-	onRestart(handler: (r: Restarted) => unknown): void {
-		this.restartHandlers.push(handler);
-	}
 
 	onWake(handler: (w: Woke) => unknown): void {
 		this.wakeHandlers.push(handler);
@@ -95,7 +80,24 @@ export class RuntimeLifecycleService
 		);
 	}
 
-	async onModuleInit(): Promise<void> {
+	/** Every beat ends before the clean-stop stamp: a later one would say again that this process runs. */
+	get lifetime(): Lifetime {
+		const life = between(
+			() => this.begin(),
+			() => this.stamp(),
+		);
+		if (!this.heartbeat) return life;
+		return inOrder(
+			life,
+			every(
+				HEARTBEAT_MS,
+				() => this.beat(),
+				(e) => this.logger.warn(`A heartbeat failed: ${String(e)}`),
+			),
+		);
+	}
+
+	private async begin(): Promise<void> {
 		const booted = this.now();
 		const prev = await this.read();
 		const previous = prev
@@ -119,21 +121,9 @@ export class RuntimeLifecycleService
 		this.last = { wall: booted.getTime(), mono: this.monotonic() };
 		// Awaited, so a crash in the first minute leaves this boot's time, not the last run's.
 		await this.write(null);
-		if (this.heartbeat) {
-			this.timer = clock.setInterval(() => void this.beat(), HEARTBEAT_MS);
-			this.timer.unref();
-		}
 	}
 
-	async onApplicationBootstrap(): Promise<void> {
-		if (!this.restarted) return;
-		await this.publish(this.restartHandlers, this.restarted, "restart");
-	}
-
-	/** The clean-stop stamp: before the database closes in the last shutdown phase. */
-	async beforeApplicationShutdown(): Promise<void> {
-		if (this.timer) clock.clearInterval(this.timer);
-		this.timer = null;
+	private async stamp(): Promise<void> {
 		const at = this.now();
 		this.last = { wall: at.getTime(), mono: this.monotonic() };
 		await this.write(at);
@@ -143,7 +133,7 @@ export class RuntimeLifecycleService
 	async beat(): Promise<void> {
 		const woke = this.detect(this.now());
 		await this.write(null);
-		if (woke) await this.publish(this.wakeHandlers, woke, "wake");
+		if (woke) await this.announce(woke);
 	}
 
 	/**
@@ -152,10 +142,7 @@ export class RuntimeLifecycleService
 	 */
 	observe(now: Date = this.now()): Woke | null {
 		const woke = this.detect(now);
-		if (woke)
-			void this.write(null).then(() =>
-				this.publish(this.wakeHandlers, woke, "wake"),
-			);
+		if (woke) void this.write(null).then(() => this.announce(woke));
 		return woke;
 	}
 
@@ -180,16 +167,12 @@ export class RuntimeLifecycleService
 			.slice(-MAX_GAPS);
 	}
 
-	private async publish<T>(
-		handlers: ((v: T) => unknown)[],
-		value: T,
-		what: string,
-	): Promise<void> {
-		for (const handler of handlers) {
+	private async announce(woke: Woke): Promise<void> {
+		for (const handler of this.wakeHandlers) {
 			try {
-				await handler(value);
+				await handler(woke);
 			} catch (e) {
-				this.logger.warn(`A ${what} handler failed: ${(e as Error).message}`);
+				this.logger.warn(`A wake handler failed: ${(e as Error).message}`);
 			}
 		}
 	}

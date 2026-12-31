@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Logger } from "@nestjs/common";
-import type { MessageOrigin, StoppedBy } from "@prismalens/wire";
+import {
+	isWorkflowLive,
+	type MessageOrigin,
+	type StoppedBy,
+} from "@prismalens/wire";
 import { CANCELLED_MESSAGE } from "../../agents/engine/index.js";
 import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import type { DispatchService } from "../dispatch/dispatch.service.js";
 import { STOPPED_QUEUED, STOPPED_UNHELD } from "./stopped-by.js";
 import type { ThreadRunsService } from "./thread-runs.service.js";
@@ -12,26 +16,31 @@ import type { ThreadRunsService } from "./thread-runs.service.js";
 const logger = new Logger("StopThread");
 
 /** Long enough for a run that just took its job to start listening for a cancel. */
-export const CANCEL_PUBLISH_RETRY_MS = 250;
+export const CANCEL_RETRY_MS = 250;
 
 /**
- * `asked`: its run heard the cancel and ends on its own. Otherwise nobody held the run and the
+ * `asked`: its run was told and ends on its own. Otherwise nobody held the run and the
  * standing is written here; `row` is that write, null when a follow-up was put back or it was refused.
- * `by` is the app or thread that stops it, null for the user.
+ * `missed`: the message meant is over, and the thread with it or at another, which goes on.
  */
 export type Stopped =
 	| { asked: true }
 	| {
 			asked: false;
 			row: Awaited<ReturnType<ThreadRunsService["cancelPending"]>> | null;
+			missed?: "superseded" | "settled";
 	  };
 
-/** Stops a live thread: the Stop button and an agent's stop alike. */
+/**
+ * Stops a live thread: the Stop button and an agent's stop alike. `by` is the app or thread that
+ * stops it, null for the user. With `root` it stops only that message.
+ */
 export async function stopThread(
 	threadRuns: ThreadRunsService,
 	dispatch: DispatchService,
 	thread: { id: string; status: string },
 	by: StoppedBy | null,
+	root?: string,
 ): Promise<Stopped> {
 	const { id } = thread;
 	// A follow-up is put back, never cancelled as a first run. It is retried once: a row it
@@ -40,9 +49,20 @@ export async function stopThread(
 		dispatch
 			.restoreFollowUp(id, reason, "stopped")
 			.catch(() => dispatch.restoreFollowUp(id, reason, "stopped"));
-	// A stop ends what the agent asked for too: its own wakes and PR watches (#1024 spec B).
-	await threadRuns.endAgentWakes(id);
-	await dispatch.holdLine(id, by ? heldBy(by) : { kind: "person" }, true);
+	const missed = async (): Promise<Stopped> => {
+		const now = await threadRuns.findById(id);
+		return {
+			asked: false,
+			row: null,
+			missed: now && isWorkflowLive(now.status) ? "superseded" : "settled",
+		};
+	};
+	const held = await dispatch.holdLine(
+		id,
+		by ? heldBy(by) : { kind: "person" },
+		{ endJobs: true, ...(root === undefined ? {} : { root }) },
+	);
+	if (!held) return missed();
 	const ended = async (reason: string): Promise<Stopped> => ({
 		asked: false,
 		row: (await restore(reason))
@@ -51,16 +71,24 @@ export async function stopThread(
 	});
 	if (thread.status === "pending" && (await dispatch.cancelPendingJob(id))) {
 		if (by) await threadRuns.noteStopper(id, by);
-		return ended(STOPPED_QUEUED);
+		const stopped = await ended(STOPPED_QUEUED);
+		// One made since the line was held; none can be once the end is written.
+		await threadRuns.endWaits(id);
+		return stopped;
 	}
 	// Past here a dispatcher may have claimed the job; the run that holds it writes the end.
-	await threadRuns.markStopRequested(id, ...(by ? ([by] as const) : []));
-	let receivers = await dispatch.requestCancel(id);
-	for (let attempt = 0; receivers === 0 && attempt < 2; attempt++) {
-		await clock.sleep(CANCEL_PUBLISH_RETRY_MS);
-		receivers = await dispatch.requestCancel(id);
+	if (!(await threadRuns.markStopRequested(id, by, root, { endWaits: true })))
+		return missed();
+	// Nothing awaited since that check, so no later message has reached the agent.
+	let told = dispatch.requestCancel(id);
+	for (let attempt = 0; !told && attempt < 2; attempt++) {
+		await clock.sleep(CANCEL_RETRY_MS);
+		// A message sent since is another's.
+		if (root !== undefined && (await dispatch.rootNow(id)) !== root)
+			return missed();
+		told = dispatch.requestCancel(id);
 	}
-	if (receivers) return { asked: true };
+	if (told) return { asked: true };
 	// The job first: a row left `running` would read as failed after the next restart.
 	await dispatch.cancelOrphanedRun(id);
 	return ended(STOPPED_UNHELD);

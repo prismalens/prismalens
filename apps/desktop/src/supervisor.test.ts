@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { personEnv } from "@prismalens/agent-host/own-env";
+import { withoutLogFields } from "prismalens/host/config";
 import type { WorkspaceLockState } from "prismalens/host/config";
 import { createServer } from "node:net";
 import { describe, expect, it } from "vitest";
@@ -18,7 +20,6 @@ import {
 	refusalIcon,
 	serviceStartCommands,
 	stopDialog,
-	withoutLogFields,
 } from "./supervisor.js";
 
 describe("supervisor", () => {
@@ -134,6 +135,21 @@ describe("supervisor", () => {
 			expect(d.message).toContain("exit code 3");
 			expect(d.detail).toBe("a\nb");
 			expect(d.buttons).toEqual(["Restart", "Quit"]);
+		});
+	});
+
+	it("a new version that is installed but found its port taken says both, and offers Restart", () => {
+		const fields = '{"service":{"name":"prismalens-api"},"context":"Bootstrap"}';
+		const lines = [
+			"PrismaLens 0.6.1 is installed and your data is kept, but it couldn't start. Fix the problem below, then start it again.",
+			"Port 6473 on 127.0.0.1 is already in use. Press Restart to try again or to pick a free port.",
+		];
+		const d = stopDialog({ owned: true, code: 1, stderrTail: lines.map((line) => `ERROR: ${line} ${fields}`) });
+		expect(d).toEqual({
+			kind: "crashed",
+			message: "PrismaLens stopped (exit code 1)",
+			detail: lines.join("\n"),
+			buttons: ["Restart", "Quit"],
 		});
 	});
 
@@ -299,6 +315,11 @@ describe("supervisor", () => {
 			expect(spawn.env.ELECTRON_RUN_AS_NODE).toBe("1");
 			expect(spawn.env.PRISMALENS_RUN_MODE).toBe("electron");
 			expect(spawn.env.CUSTOM_ENV).toBe("hello");
+			// The person's own children get neither of ours that the backend set.
+			expect(personEnv(spawn.env)).toEqual({
+				CUSTOM_ENV: "hello",
+				PRISMALENS_RUN_MODE: "electron",
+			});
 		});
 
 		it("replaces PATH with loginShellPath when given and leaves input PATH otherwise", () => {

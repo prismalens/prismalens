@@ -7,8 +7,7 @@
  */
 import { hostname } from "node:os";
 import { join } from "node:path";
-import { Injectable } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import { unblockedBranch } from "@prismalens/agent-host";
 import type { RunWorkspace, ThreadContext } from "@prismalens/wire";
 import {
@@ -33,11 +32,11 @@ import {
 	storedScripts,
 } from "../projects/repositories/project-scripts.js";
 import { shownFullName } from "../projects/repositories/serialize-repository.js";
-import { RunWorkspacesService } from "../projects/run-workspaces/run-workspaces.service.js";
+import type { RunWorkspacesService } from "../projects/run-workspaces/run-workspaces.service.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
-import { PrismaService } from "../store/prisma/prisma.service.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
 import { destinationOf, remoteOf } from "./pr-url.js";
-import { PullRequestsService } from "./pull-requests.service.js";
+import type { PullRequestsService } from "./pull-requests.service.js";
 import { workspaceGitState } from "./runs/git-state.js";
 import { gitDirOf, workspaceBranches } from "./runs/remote-heads.js";
 import { runScope, threadSubject } from "./runs/run-scope.js";
@@ -157,7 +156,6 @@ function parseJson(text: string | null): unknown {
 	}
 }
 
-@Injectable()
 export class ThreadContextService {
 	constructor(
 		private readonly prisma: PrismaService,

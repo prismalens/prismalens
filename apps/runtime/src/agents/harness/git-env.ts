@@ -4,10 +4,10 @@
 /**
  * The environment of every git child (#673): no prompt, no dialog, no inherited
  * trace or config override, English messages for the failure taxonomy, and the
- * credential config that says who authenticates. Pure: no spawn, no Nest.
+ * credential config that says who authenticates. Pure: no spawn, no service.
  */
 import { basename } from "node:path";
-import { gitChildEnv } from "@prismalens/agent-host";
+import { gitChildEnv, personEnv } from "@prismalens/agent-host";
 import { isWsl } from "../../host/config/index.js";
 
 /** Who authenticates a git call: a saved token, the machine's own git, or nobody. */
@@ -99,7 +99,7 @@ export function gitEnv(
 ): Record<string, string>;
 export function gitEnv(input: GitEnvInput): TokenEnv;
 export function gitEnv(input: GitEnvInput): Record<string, string> | TokenEnv {
-	const parent = input.parent ?? process.env;
+	const parent = input.parent ?? personEnv();
 	const env = stripped(parent);
 	Object.assign(env, {
 		GIT_TERMINAL_PROMPT: "0",

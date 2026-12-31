@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller } from "@nestjs/common";
-import { Implement, implement, ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import {
 	CanonicalEventSchema,
 	type RunWorkspace,
@@ -10,8 +9,10 @@ import {
 	threadFilesContract,
 } from "@prismalens/wire";
 import { namedWorkspace } from "../../agents/harness/git-credential.js";
+import { implement } from "../../shared/utils/implement.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
 import {
 	editedThreadFiles,
 	listThreadFolder,
@@ -20,11 +21,13 @@ import {
 } from "./thread-files.js";
 
 /** The Files tab's reads: any paired device sees what the computer the agent works on has. */
-@Controller()
 export class ThreadFilesController {
+	static readonly http: HttpFace<ThreadFilesController> = {
+		routes: { threadFiles: contract },
+	};
+
 	constructor(private readonly prisma: PrismaService) {}
 
-	@Implement(threadFilesContract)
 	threadFiles() {
 		return {
 			list: implement(threadFilesContract.list).handler(async ({ input }) => {

@@ -17,8 +17,6 @@ export interface SlotContext {
 	asks: PendingAsk[];
 	/** Calls the run's mode approved or blocked without asking, newest first (#1101). */
 	decided?: AutoDecision[];
-	/** The composer's draft, for a dock that sends it later (#1101). */
-	draft?: string;
 	/** Sends a message to this thread with another model or agent (#1101). */
 	send?: (
 		text: string,

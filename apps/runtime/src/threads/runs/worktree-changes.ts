@@ -22,6 +22,7 @@ import {
 	type WorktreeFile,
 	type WorktreeRepoChanges,
 } from "@prismalens/wire";
+import { inTime } from "../../agents/engine/index.js";
 import { copyIndex } from "../../agents/harness/copy-index.js";
 import { gitEnv } from "../../agents/harness/git-env.js";
 import {
@@ -37,6 +38,7 @@ import * as clock from "../../host/clock.js";
 import { rm, rmSync } from "../../host/config/held-files.js";
 import { homeTree } from "../../host/config/index.js";
 import { inBatches } from "../../host/in-batches.js";
+import { oneAtATime, type Turns } from "../../host/turns.js";
 import {
 	type FilterGit,
 	filteredBy,
@@ -284,7 +286,7 @@ async function scratchRepo(objects: string, config: string): Promise<string> {
  */
 interface Scratch {
 	gitDir: Promise<string>;
-	turn: Promise<unknown>;
+	inTurn: Turns;
 	used: number;
 	memo: Memo;
 }
@@ -317,7 +319,7 @@ async function dropScratch(key: string): Promise<void> {
 	const s = scratches.get(key);
 	if (!s) return;
 	scratches.delete(key);
-	await s.turn.catch(() => {});
+	await s.inTurn.idle();
 	const dir = await s.gitDir.catch(() => null);
 	if (!dir) return;
 	made.delete(dir);
@@ -347,7 +349,7 @@ async function withScratch<T>(
 		}
 		s = {
 			gitDir: scratchRepo(objects, config),
-			turn: Promise.resolve(),
+			inTurn: oneAtATime(),
 			used: clock.now(),
 			memo: {},
 		};
@@ -355,7 +357,7 @@ async function withScratch<T>(
 	}
 	s.used = clock.now();
 	const mine = s;
-	const run = mine.turn.then(async () => {
+	const run = mine.inTurn(async () => {
 		const dir = await mine.gitDir;
 		if (fresh || (await lstat(dir).catch(() => null))?.isDirectory())
 			return use(dir, fresh, mine.memo);
@@ -364,7 +366,6 @@ async function withScratch<T>(
 		mine.memo = {};
 		return use(await mine.gitDir, true, mine.memo);
 	});
-	mine.turn = run.catch(() => {});
 	try {
 		return await run;
 	} catch (e) {
@@ -472,13 +473,7 @@ export async function linkedPath(root: string, path: string): Promise<boolean> {
 
 /** The work's result, or null once the request's deadline passes first. */
 function beforeDeadline<T>(work: Promise<T>, until: number): Promise<T | null> {
-	const left = until - clock.now();
-	if (left <= 0) return Promise.resolve(null);
-	let timer: NodeJS.Timeout | undefined;
-	const late = new Promise<null>((resolve) => {
-		timer = clock.setTimeout(() => resolve(null), left);
-	});
-	return Promise.race([work, late]).finally(() => clock.clearTimeout(timer));
+	return inTime(until - clock.now(), work, () => null);
 }
 
 /** A new file past this is listed with no count, as a binary one is. */

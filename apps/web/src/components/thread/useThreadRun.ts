@@ -10,7 +10,6 @@ import {
 	runState,
 } from "@prismalens/wire";
 import {
-	replaceEqualDeep,
 	useMutationState,
 	useQuery,
 	useQueryClient,
@@ -26,6 +25,7 @@ import {
 import { useThreadStream } from "@/lib/api/hooks/use-thread-stream";
 import { orpc } from "@/lib/api/orpc-client";
 import type { MessageFields } from "@/lib/composer-send";
+import { randomId } from "@/lib/random-id";
 import { deriveAsks } from "@/lib/run-asks";
 import {
 	type AttachmentView,
@@ -35,6 +35,9 @@ import {
 } from "@/lib/thread-events";
 import { overlayAsks, queueEvents } from "@/lib/thread-window/overlay";
 import { useThreadWindow } from "@/lib/thread-window/use-thread-window";
+import { useShared } from "@/lib/use-shared";
+
+export { useShared } from "@/lib/use-shared";
 
 /** The API answered 409: the run ended before the message reached it. */
 export function isConflict(error: unknown): boolean {
@@ -43,9 +46,21 @@ export function isConflict(error: unknown): boolean {
 	return e.status === 409 || e.code === "CONFLICT";
 }
 
+/** The id of the last message the agent was given, as the record shows it. */
+const lastMessageId = (events: CanonicalEvent[]): string | undefined => {
+	const last = events.findLast((e) => e.kind === "operator_message");
+	return last?.kind === "operator_message" ? last.messageId : undefined;
+};
+
 /** Whether an error carries a sentence for the person, not only a status name. */
 const hasReason = (error: unknown): boolean =>
 	error instanceof Error && /\s/.test(error.message.trim());
+
+/** The API answered that it refused; any other failure may have come after it took the message. */
+const isRefusal = (error: unknown): boolean => {
+	const status = (error as { status?: unknown } | null)?.status;
+	return typeof status === "number" && status >= 400 && status < 500;
+};
 
 /**
  * The stored events, then the live ones, once each by `(branchId, seq)`: a
@@ -64,20 +79,6 @@ export function mergeRunEvents(
 		out.push(e);
 	}
 	return out.sort((a, b) => a.seq - b.seq);
-}
-
-/** `next`, keeping each part of the previous value it deep-equals, so unchanged steps keep identity (#874). */
-export function useShared<T>(next: T): T {
-	// Written after commit, never in render: a discarded render must not leave its input behind.
-	const last = useRef({ next, shared: next });
-	const shared =
-		last.current.next === next
-			? last.current.shared
-			: replaceEqualDeep(last.current.shared, next);
-	useEffect(() => {
-		last.current = { next, shared };
-	});
-	return shared;
 }
 
 /** How many calls under `mutationKey` have succeeded. */
@@ -184,7 +185,20 @@ export function useThreadRun(
 	useEffect(() => {
 		if (written) void catchUp();
 	}, [written, catchUp]);
+	// A turn sent from elsewhere can begin and end while this page is offline: the row never
+	// reads as live, and only its later activity says the record grew (#1101 cat 12).
+	const activeAt = thread?.session?.lastActivityAt ?? thread?.completedAt;
+	const readAt = useRef({ id, activeAt });
+	useEffect(() => {
+		const last = readAt.current;
+		readAt.current = { id, activeAt };
+		if (isActive || last.id !== id || !last.activeAt) return;
+		if (last.activeAt !== activeAt) catchUp().catch(() => {});
+	}, [id, activeAt, isActive, catchUp]);
 	const lastSeq = events[events.length - 1]?.seq ?? -1;
+	// Read when a message is sent, so an event never makes a new `sendMessage`.
+	const lastSeqNow = useRef(lastSeq);
+	lastSeqNow.current = lastSeq;
 	const ended = !!thread && isWorkflowTerminal(thread.status);
 	useEffect(() => {
 		if (!awaitingFollowUp || isActive || !ended) return;
@@ -243,6 +257,9 @@ export function useThreadRun(
 	}, [windowed, stream.status, id, queryClient, catchUp]);
 
 	// Stop and messages belong to one run: another selection starts clean.
+	const root = thread?.rootRequestId ?? undefined;
+	/** The message Stop was pressed on, so the next one never reads as stopping. */
+	const stopKey = `${id}:${root ?? ""}`;
 	const [stopRequestedFor, setStopRequestedFor] = useState<string | null>(null);
 	const [pending, setPending] = useState<{
 		runId: string;
@@ -258,7 +275,7 @@ export function useThreadRun(
 	const message = useSendThreadMessage();
 
 	const stopRequested =
-		isActive && (stopRequestedFor === id || !!thread?.stopRequestedAt);
+		isActive && (stopRequestedFor === stopKey || !!thread?.stopRequestedAt);
 	const failed = !!thread && thread.status === "failed";
 	const state: RunState | null = thread
 		? runState(thread.status, {
@@ -276,11 +293,28 @@ export function useThreadRun(
 	);
 
 	const { mutate: cancelMutate } = cancel;
+	const shown = useRef<string | undefined>(undefined);
+	shown.current = useMemo(() => lastMessageId(events), [events]);
 	const stop = useCallback(
 		(opts?: { onSuccess?: () => void; onError?: (error: unknown) => void }) => {
-			setStopRequestedFor(id);
+			// The events can show a message before the thread's record names it. A press then means that one,
+			// so a refusal for the message before is asked again; the server still checks what runs.
+			const latest = shown.current;
+			const asking = (message: string | undefined) =>
+				setStopRequestedFor(`${id}:${message ?? ""}`);
+			asking(root);
 			cancelMutate(
-				{ id },
+				{
+					id,
+					rootRequestId: root,
+					superseded:
+						latest && latest !== root
+							? () => {
+									asking(latest);
+									return latest;
+								}
+							: undefined,
+				},
 				{
 					onSuccess: () => opts?.onSuccess?.(),
 					onError: (error) => {
@@ -290,10 +324,14 @@ export function useThreadRun(
 				},
 			);
 		},
-		[cancelMutate, id],
+		[cancelMutate, id, root],
 	);
 
 	const { mutateAsync: messageSend } = message;
+	/** The last send whose answer was lost: what it said, and the id it went under. */
+	const unanswered = useRef<{ content: string; messageId: string } | null>(
+		null,
+	);
 	/**
 	 * Settles once the API answered: true when it took the message, false on a 409 without a reason (the text
 	 * waits as undeliverable); any other failure rejects so the box keeps what was typed and says why.
@@ -309,6 +347,8 @@ export function useThreadRun(
 				to?: RunChoice;
 				/** The envelope's quotes, references, draft and cold-dock choices (lib/composer-send.ts). */
 				fields?: MessageFields;
+				/** Not a repeat of a send whose answer was lost, whatever it says. */
+				anew?: boolean;
 			},
 		): Promise<boolean> => {
 			const places = opts?.fields?.attachmentsAt;
@@ -322,14 +362,33 @@ export function useThreadRun(
 				at: new Date().toISOString(),
 				attachments,
 			};
+			// The follow-up can land before its send is answered, so it counts from here.
+			const from = lastSeqNow.current;
 			setUndeliverable(null);
 			setPending((p) => ({ runId: p.runId, items: [...p.items, local] }));
+			const { draftRev: _rev, ...said } = opts?.fields ?? {};
+			const content = JSON.stringify([
+				id,
+				text,
+				opts?.branchId,
+				said,
+				opts?.to,
+				attachments.map((a) => [a.name, a.size]),
+			]);
+			// The same words sent again after a lost answer keep their id, so the API takes them once.
+			const lost =
+				!opts?.anew && unanswered.current?.content === content
+					? unanswered.current
+					: null;
+			unanswered.current = null;
+			const sentAs = lost?.messageId ?? randomId();
 			let result: Awaited<ReturnType<typeof messageSend>>;
 			try {
 				result = await messageSend({
 					id,
 					text,
 					mode,
+					messageId: sentAs,
 					branchId: opts?.branchId,
 					...opts?.to,
 					...opts?.fields,
@@ -338,6 +397,8 @@ export function useThreadRun(
 						: {}),
 				});
 			} catch (error) {
+				if (!isRefusal(error))
+					unanswered.current = { content, messageId: sentAs };
 				if (isConflict(error) && !hasReason(error)) {
 					setPending((p) => ({
 						runId: p.runId,
@@ -362,16 +423,21 @@ export function useThreadRun(
 						m.id === local.id ? { ...m, messageId } : m,
 					),
 				}));
+			// The lost send may have reopened the run.
+			if (lost) {
+				refresh();
+				catchUp().catch(() => {});
+			}
 			// A follow-up reopened the run: refetch so it reads live and the stream connects.
 			if (result.state !== "resumed") return true;
 			// A stop on the finished run must not read as a stop on its follow-up.
 			setStopRequestedFor(null);
-			setFollowUpFrom({ runId: id, seq: lastSeq });
+			setFollowUpFrom({ runId: id, seq: from });
 			queryClient.invalidateQueries({ queryKey: threadRunKeys.detail(id) });
 			catchUp().catch(() => {});
 			return true;
 		},
-		[messageSend, id, queryClient, lastSeq, catchUp],
+		[messageSend, id, queryClient, catchUp, refresh],
 	);
 
 	const pendingItems = pending.runId === id ? pending.items : [];
