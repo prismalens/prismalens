@@ -210,6 +210,16 @@ export class ThreadsController {
 				data: await this.threads.list(input),
 			})),
 
+			// GET /threads/projects - What each project's threads are doing
+			byProject: implement(threadsContract.byProject).handler(({ context }) =>
+				sharedRead(
+					"byProject",
+					{},
+					() => this.threads.byProject(),
+					context.request,
+				),
+			),
+
 			// GET /threads/feed - Every thread in its section (#1020)
 			feed: implement(threadsContract.feed).handler(({ input, context }) =>
 				sharedRead(

@@ -7,7 +7,13 @@ import {
 	QueryClient,
 	QueryClientProvider,
 } from "@tanstack/react-query";
-import { act } from "react";
+import {
+	createMemoryHistory,
+	createRootRoute,
+	createRouter,
+	RouterProvider,
+} from "@tanstack/react-router";
+import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { HostRepoPicker } from "./HostRepoPicker";
@@ -26,9 +32,28 @@ vi.mock("@/lib/api/orpc-client", () => ({
 	},
 }));
 vi.mock("@/components/shared/ProjectMark", () => ({ ProjectMark: () => null }));
-vi.mock("@/components/settings/SourceConnectDialog", () => ({
-	SourceConnectDialog: () => null,
-}));
+
+let signInAs: (account: string) => void = () => {};
+/** The picker under an account the test can change in place. */
+function Picker() {
+	const [account, setAccount] = useState("alice");
+	signInAs = setAccount;
+	return (
+		<HostRepoPicker
+			choice={{
+				host: "github.com",
+				label: "GitHub",
+				kindId: "github",
+				connected: true,
+				access: { state: "ready", account, via: "gh" },
+			}}
+			picked=""
+			onPick={() => {}}
+			onToken={() => {}}
+			projects={[]}
+		/>
+	);
+}
 
 it("hides the previous account's cached repositories while the next account loads", async () => {
 	vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -36,24 +61,11 @@ it("hides the previous account's cached repositories while the next account load
 	const client = new QueryClient();
 	const container = document.createElement("div");
 	const root = createRoot(container);
-	const show = (account: string) =>
-		act(async () => {
-			root.render(
-				<QueryClientProvider client={client}>
-					<HostRepoPicker
-						choice={{
-							host: "github.com",
-							label: "GitHub",
-							kindId: "github",
-							connected: true,
-							access: { state: "ready", account, via: "gh" },
-						}}
-						pending={false}
-						onChoose={vi.fn()}
-					/>
-				</QueryClientProvider>,
-			);
-		});
+	const router = createRouter({
+		routeTree: createRootRoute({ component: Picker }),
+		history: createMemoryHistory(),
+	});
+	await router.load();
 	const page = (account: string) => ({
 		credential: "resolved",
 		repositories: [
@@ -68,11 +80,17 @@ it("hides the previous account's cached repositories while the next account load
 	const next = Promise.withResolvers<ReturnType<typeof page>>();
 	list.mockResolvedValueOnce(page("alice")).mockReturnValueOnce(next.promise);
 	try {
-		await show("alice");
+		await act(async () => {
+			root.render(
+				<QueryClientProvider client={client}>
+					<RouterProvider router={router} />
+				</QueryClientProvider>,
+			);
+		});
 		await vi.waitFor(() =>
 			expect(container.textContent).toContain("alice/private"),
 		);
-		await show("bob");
+		await act(async () => signInAs("bob"));
 		expect(container.textContent).not.toContain("alice/private");
 		await act(async () => next.resolve(page("bob")));
 		await vi.waitFor(() =>

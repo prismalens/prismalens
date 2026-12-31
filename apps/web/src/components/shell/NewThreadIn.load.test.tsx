@@ -34,6 +34,7 @@ it("says the list did not load when its code can't, and Retry loads it", async (
 					data: [{ id: "r1", fullName: "acme/api" }],
 					total: 1,
 				},
+				"sources.hostImages": { enabled: false },
 			},
 		},
 	);

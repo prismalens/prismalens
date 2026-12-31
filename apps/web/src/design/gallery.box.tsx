@@ -181,6 +181,9 @@ const JOB: ThreadCron["jobs"][number] = {
 	schedule: "*/30 * * * *",
 	prompt: "Read the error rate and say what changed",
 	recurring: true,
+	createdBy: "agent",
+	skipIfBusy: false,
+	paused: null,
 	next: LATER,
 	expires: null,
 	pending: false,
@@ -519,7 +522,9 @@ export function BoxStage({
 			state.cron ?? { jobs: [] },
 		);
 		q.setQueryData(orpc.settings.editors.list.queryKey({ input: {} }), {
-			editors: [{ id: "vscode", label: "VS Code", command: "code" }],
+			editors: [
+				{ id: "vscode", label: "VS Code", kind: "editor", command: "code" },
+			],
 		});
 		q.setQueryData(orpc.settings.threadContext.get.queryKey({ input: {} }), {
 			prStatus: true,

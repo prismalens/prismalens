@@ -165,6 +165,10 @@ export const HostRepositorySchema = /* @__PURE__ */ lazySchema(() =>
 		private: z.boolean(),
 		pushedAt: z.string().nullable(),
 		description: z.string().optional(),
+		/** What the host's list answer already holds; absent where a host does not send it. */
+		language: z.string().optional(),
+		topics: z.array(z.string()).optional(),
+		archived: z.boolean().optional(),
 		ownerAvatarUrl: z.string().optional(),
 	}),
 );

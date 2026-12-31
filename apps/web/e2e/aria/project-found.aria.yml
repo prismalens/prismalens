@@ -1,0 +1,20 @@
+- 'heading "Add project: what stands behind a pick, and a refusal" [level=2]'
+- text: storefront northwind/storefront main
+- button "Add project"
+- text: platform 4 repositories /home/sam/code/platform
+- button "Add project"
+- text: notes No git /home/sam/code/notes
+- button "Add project"
+- text: web Inside northwind/storefront
+- button "Add project"
+- text: billing Already a project
+- button "Add project" [disabled]
+- text: Looking /home/sam/code/shop
+- button "Add project" [disabled]
+- text: Not found /home/sam/code/shpo
+- button "Add project" [disabled]
+- text: No access here /root
+- button "Add project" [disabled]
+- text: Failed storefront
+- alert: Git could not read this folder.
+- button "Add project"

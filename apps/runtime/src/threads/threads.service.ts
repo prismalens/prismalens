@@ -9,6 +9,9 @@ import type {
 	AutoPause,
 	JobAttachment,
 	MessageOrigin,
+	ProjectActivities,
+	ProjectActivity,
+	PrTone,
 	RunChoice,
 	SettledBy,
 	SettledState,
@@ -33,6 +36,7 @@ import {
 	FailureModeSchema,
 	isWorkflowTerminal,
 	MESSAGE_ADDENDUM_MAX_CHARS,
+	PROJECT_PULLS_MAX,
 	pendingAsks,
 	placeAttachments,
 	RunWorkspaceSchema,
@@ -70,7 +74,10 @@ import {
 import type { DispatchService } from "./dispatch/dispatch.service.js";
 import { canonical, FOLDER_BUSY, folderBusy } from "./dispatch/folder-lock.js";
 import { takeLeases } from "./dispatch/thread-worktrees.js";
-import type { PullRequestsService } from "./pull-requests.service.js";
+import {
+	type PullRequestsService,
+	pullRequestView,
+} from "./pull-requests.service.js";
 import type { ReferencesService } from "./references/references.service.js";
 import type { AttachmentsService } from "./runs/attachments.service.js";
 import { workspaceCommits } from "./runs/branch-commits.js";
@@ -119,6 +126,16 @@ const NOT_A_CHECKOUT =
 	"Only a project on a local git repository can work in its checkout.";
 /** The newest threads the list ranks; older ones stay reachable by search. */
 const FEED_CAP = 500;
+
+/** Which pull request of a project shows first: the one that needs most. */
+const PULL_ORDER: readonly PrTone[] = [
+	"failing",
+	"attention",
+	"ready",
+	"open",
+	"draft",
+	"unknown",
+];
 
 /** The stored group a `groupId` filter names. */
 const groupOf = (id: string) => (id === "none" ? null : id);
@@ -802,10 +819,12 @@ export class ThreadsService {
 		return rows.map(threadView);
 	}
 
-	/**
-	 * Every thread in its section (#1020), paged by unit.
-	 */
-	async feed(q: ThreadFeedQuery, now = clock.date()): Promise<ThreadFeed> {
+	/** The newest threads a query finds, each in its section; `plain` when it filters nothing. */
+	private async sectioned(
+		q: Omit<ThreadFeedQuery, "cursor" | "limit">,
+		now: Date,
+		askEvents = askEventReader(this.prisma),
+	) {
 		const { settleAfterDays } = await this.getSettings();
 		const search = q.search?.trim();
 		// The holds come first, so no cap on the threads read can leave one out.
@@ -863,7 +882,6 @@ export class ThreadsService {
 			});
 			rows.push(...pinned.filter((r) => !have.has(r.id)));
 		}
-		const askEvents = askEventReader(this.prisma);
 		const sectioned = (
 			await sectionThreads(
 				this.prisma,
@@ -874,6 +892,15 @@ export class ThreadsService {
 				askEvents,
 			)
 		).filter((r) => !q.since || r.lastActivityAt >= q.since);
+		return { sectioned, plain };
+	}
+
+	/**
+	 * Every thread in its section (#1020), paged by unit.
+	 */
+	async feed(q: ThreadFeedQuery, now = clock.date()): Promise<ThreadFeed> {
+		const askEvents = askEventReader(this.prisma);
+		const { sectioned, plain } = await this.sectioned(q, now, askEvents);
 		const units = q.groupId ? listedUnits(sectioned) : unitsOf(sectioned);
 		const counts = {
 			needs: 0,
@@ -1004,6 +1031,68 @@ export class ThreadsService {
 			},
 		};
 	}
+
+	/** What each project's threads are doing; its counts are the sidebar's own. */
+	async byProject(now = clock.date()): Promise<ProjectActivities> {
+		const inProject = { AND: [LISTED], repositoryId: { not: null } };
+		const [last, { sectioned: listed }, pulls] = await Promise.all([
+			this.prisma.thread.groupBy({
+				by: ["repositoryId"],
+				where: inProject,
+				_max: { createdAt: true, startedAt: true, completedAt: true },
+			}),
+			this.sectioned({}, now),
+			this.prisma.pullRequest.findMany({
+				where: {
+					state: { in: ["open", "draft"] },
+					thread: { ...inProject, archivedAt: null },
+				},
+				include: { thread: { select: { repositoryId: true } } },
+				orderBy: { createdAt: "desc" },
+			}),
+		]);
+		const out = new Map<string, ProjectActivity>();
+		for (const { repositoryId, _max } of last) {
+			if (!repositoryId) continue;
+			const times = [_max.createdAt, _max.startedAt, _max.completedAt];
+			out.set(repositoryId, {
+				repositoryId,
+				lastUsedAt: new Date(
+					Math.max(...times.map((t) => t?.getTime() ?? 0)),
+				).toISOString(),
+				waits: 0,
+				works: 0,
+				pulls: [],
+				pullCount: 0,
+			});
+		}
+		for (const t of listed) {
+			const of = out.get(t.row.repositoryId ?? "");
+			if (!of) continue;
+			if (t.section === "needs") of.waits++;
+			if (t.section === "working") of.works++;
+			const at = t.lastActivityAt.toISOString();
+			if (at > of.lastUsedAt) of.lastUsedAt = at;
+		}
+		// Two threads may hold one pull request.
+		const seen = new Set<string>();
+		for (const row of pulls) {
+			const id = row.thread.repositoryId ?? "";
+			const of = out.get(id);
+			if (!of || seen.has(`${id} ${row.url}`)) continue;
+			seen.add(`${id} ${row.url}`);
+			of.pullCount++;
+			const { url, number, title, tone } = pullRequestView(row);
+			of.pulls.push({ url, number, title, tone });
+		}
+		const rank = (p: { tone: PrTone }) => PULL_ORDER.indexOf(p.tone);
+		for (const of of out.values())
+			of.pulls = of.pulls
+				.sort((a, b) => rank(a) - rank(b))
+				.slice(0, PROJECT_PULLS_MAX);
+		return { projects: [...out.values()] };
+	}
+
 	/** How many messages wait in each thread's line, in one query; a thread with none is left out. */
 	private async waitingCounts(ids: string[]): Promise<Map<string, number>> {
 		const rows = await this.prisma.queueItem.groupBy({
@@ -1154,7 +1243,7 @@ export class ThreadsService {
 	/** The newest threads holding `search` as typed, `%` and `_` included, before the cap (#1020). */
 	private async literalThreadIds(
 		search: string,
-		q: ThreadFeedQuery,
+		q: Omit<ThreadFeedQuery, "cursor" | "limit">,
 		held: string[] | null,
 	): Promise<string[]> {
 		const like = likePattern(search);

@@ -8,7 +8,7 @@ Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`, and `u
 
 1. **Vocabulary.** A *thread* is any conversation with an agent, whoever started it. A *trigger* is what started it: you or a schedule. A *run* is one agent session in a thread. A *project* is code the agent works in.
 2. **A count comes before the name it counts**, so truncation cuts the name.
-3. **One thing calls for attention.** What waits for you tops the list, marked on its row and counted in the tab's title. Colour marks only state.
+3. **One thing calls for attention.** What waits for you tops the list, marked there and counted in the tab's title. Colour marks only state, or a project's sign, never in a state's tone.
 4. **A finding is qualified where it is stated.** A cause that rests on code alone says so beside it; "likely" is never dropped.
 5. **The sidebar is the thread list**, the same on every page: Search and New, then pinned threads, groups, the rest and closed Settled. Below 1280 px it folds to a labelled rail; on a phone it is a Menu drawer.
 6. **The thread page is transcript first.** A thread with a run opens on its transcript. Its facts live in the floating box. Completion never moves a reader or steals focus.
@@ -45,7 +45,7 @@ Plugin headers cite these numbers.
 22. The rows of a list share one height, whatever their state: design matrix `rowHeights`, reported only. A conversation, prose and card grids are not lists.
 23. Pointing at a row never moves, narrows or covers its title: design matrix `hoverShifts`.
 24. A state's mark has one colour on every page of a theme: design matrix `looks`.
-25. Agent, project and code host marks: 14 px in list rows, menus and the message box; 16 in page rows; 20 in Settings lists and page titles (`size`, `shared/mark-size`).
+25. Agent, project and code host marks: 14 px in list rows, menus and the message box; 16 in page rows; 20 in Settings lists and page titles (`size`, `shared/mark-size`). Larger: only a project's sign, in the project list and page title (`LARGE_SIGN`).
 26. No new raw button, key, input, alert, `<pre>`, title or spin: `scripts/shared-ui.ts`.
 
 Plugins live in `biome-plugins/`. A plugin's exclusions in `biome.json` only shrink; a new one names its reason in the PR. `nursery/noTailwindRestyledComponents` keeps classes on a design-system component to layout only.

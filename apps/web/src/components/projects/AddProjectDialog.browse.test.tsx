@@ -22,6 +22,13 @@ vi.mock("@/hooks/use-operator", () => ({
 vi.mock("@tanstack/react-query", () => ({
 	useQuery: () => ({ data: undefined }),
 }));
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => () => {} }));
+vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
+	useAllRepositories: () => ({ data: undefined }),
+}));
+vi.mock("@/lib/api/hooks/use-project-import", () => ({
+	useImportAvailability: () => ({ data: undefined }),
+}));
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -49,10 +56,15 @@ afterEach(async () => {
 	container.remove();
 });
 
-const render = () =>
+const render = (folderOnly = false) =>
 	act(async () => {
 		root.render(
-			<AddProjectDialog open onOpenChange={vi.fn()} onChoose={onChoose} />,
+			<AddProjectDialog
+				open
+				folderOnly={folderOnly}
+				onOpenChange={vi.fn()}
+				onChoose={onChoose}
+			/>,
 		);
 	});
 
@@ -75,19 +87,25 @@ describe("AddProjectDialog Browse… (#1216)", () => {
 		expect(byId("add-project-source")).not.toBeNull();
 	});
 
-	it("fills the folder path and hands it to the caller when a folder is picked", async () => {
+	it("fills the folder path with the pick, and waits for Add", async () => {
 		await render();
 		await press();
 		expect(pick).toHaveBeenCalledTimes(1);
-		expect(onChoose).toHaveBeenCalledExactlyOnceWith("C:\\work\\app");
+		expect(onChoose).not.toHaveBeenCalled();
 		expect((byId("add-project-source") as HTMLInputElement).value).toBe(
 			"C:\\work\\app",
 		);
 	});
 
+	it("hands the pick to the caller at once when only a folder is asked for", async () => {
+		await render(true);
+		await press();
+		expect(onChoose).toHaveBeenCalledExactlyOnceWith("C:\\work\\app");
+	});
+
 	it("changes nothing when the dialog is cancelled", async () => {
 		answer = { status: "cancelled" };
-		await render();
+		await render(true);
 		await press();
 		expect(pick).toHaveBeenCalledTimes(1);
 		expect(onChoose).not.toHaveBeenCalled();
@@ -96,7 +114,7 @@ describe("AddProjectDialog Browse… (#1216)", () => {
 
 	it("changes nothing when the dialog turns out unavailable", async () => {
 		answer = { status: "unavailable" };
-		await render();
+		await render(true);
 		await press();
 		expect(onChoose).not.toHaveBeenCalled();
 		expect((byId("add-project-source") as HTMLInputElement).value).toBe("");

@@ -26,6 +26,7 @@ export interface TerminalSocketOptions {
 	folder?: (place: {
 		thread: string | null;
 		project: string | null;
+		member: string | null;
 	}) => Promise<string | null>;
 	env: () => Record<string, string>;
 	/** Unacknowledged output bytes that pause the shell, and resume it. */
@@ -96,6 +97,7 @@ export class TerminalSocketServer {
 				.folder?.({
 					thread: url.searchParams.get("thread"),
 					project: url.searchParams.get("project"),
+					member: url.searchParams.get("member"),
 				})
 				.catch(() => null);
 			this.wss.handleUpgrade(req, socket, head, (ws) =>
