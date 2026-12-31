@@ -168,6 +168,22 @@ async function githubActions(
 			});
 		return new Response(null, { status: 201 });
 	}
+	// The cancelled job names its step and has a log, a file the API redirects to as the real
+	// host does. Every other job answers 503: a proof reads what a failing host shows.
+	const job = /^\/repos\/acme\/shop\/actions\/jobs\/21(\/logs)?$/.exec(
+		url.pathname,
+	);
+	if ((init?.method ?? "GET") === "GET" && job)
+		return job[1]
+			? new Response(null, {
+					status: 302,
+					headers: { location: "https://api.github.com/fake-job.log" },
+				})
+			: json({ steps: [{ name: "Run tests", conclusion: "failure" }] });
+	if (url.pathname === "/fake-job.log")
+		return new Response(
+			"PASS src/cart.test.ts\nFAIL src/orders/query.test.ts > sorts by date\nError: expected 2 to be 1\n",
+		);
 	if (
 		(init?.method ?? "GET") === "GET" &&
 		/^\/repos\/acme\/shop\/pulls\/\d+\/files$/.test(url.pathname)
