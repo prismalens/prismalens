@@ -276,6 +276,31 @@ test.describe
 			await api?.dispose();
 		});
 
+		test("A1 the box says how full the context is and opens Usage", async ({
+			page,
+		}) => {
+			await page.goto(`/threads/${thread}?box=machine`);
+			const box = page.getByTestId("details-card");
+			await expect(box.getByTestId("details-context")).toHaveText("Context24%");
+			await shot(page, "a1-usage");
+			await box.getByTestId("details-context").click();
+			await expect(page).toHaveURL(/\/settings\?tab=usage$/);
+		});
+
+		test("A2 a failed context read says so and retries", async ({ page }) => {
+			await failUntilRetry(
+				page,
+				`**/api/threads/${thread}/context`,
+				"details-failed",
+			);
+			await page.goto(`/threads/${thread}`);
+			const failed = page.getByTestId("details-failed");
+			await expect(failed).toContainText("Details didn't load");
+			await shot(page, "a2-context-failed");
+			await failed.getByRole("button", { name: /Retry/ }).click();
+			await expect(page.getByTestId("details-branch")).toBeVisible();
+		});
+
 		test("A3 a failed links read says so and retries", async ({ page }) => {
 			await failUntilRetry(
 				page,
@@ -955,20 +980,30 @@ test.describe
 			await shot(page, "a24-subagent-pane");
 		});
 
-		test("A25 the box has one Started row that opens the Sub-agents tab", async ({
+		test("A25 the box lists the last message's sub-agents, not the threads its agent started", async ({
 			page,
 		}) => {
 			const l = await links();
-			const n = l.started.length + (l.subagents?.length ?? 0);
-			const r =
-				(l.subagents?.filter((s) => s.state === "running").length ?? 0) +
-				l.started.filter((s) => s.state === "running").length;
+			expect(l.started.map((s) => s.id)).toContain(fixChild);
 			await page.goto(`/threads/${thread}`);
-			const row = page.getByTestId("details-row-started");
-			await expect(row).toContainText(r ? `${n} · ${r} running` : `${n}`);
-			await expect(page.getByTestId("details-row-subagents")).toHaveCount(0);
-			await shot(page, "a25-box-started");
-			await row.click();
-			await expect(page.getByTestId("started-section")).toBeVisible();
+			const box = page.getByTestId("details-card");
+			const listed = box.locator('[data-block="subagents"] [data-subagent]');
+			// No turn runs, so the stored running one reads as cancelled.
+			await expect(listed).toHaveCount(4);
+			// They start at the same instant, so their order is not claimed.
+			for (const [title, state] of [
+				["Search the logs", "cancelled"],
+				["Read the schema", "failed"],
+				["List the indexes", "completed"],
+				["readiness check", "completed"],
+			] as const)
+				await expect(listed.filter({ hasText: title })).toHaveAttribute(
+					"data-subagent",
+					state,
+				);
+			await expect(box.locator(`a[href="/threads/${fixChild}"]`)).toHaveCount(
+				0,
+			);
+			await shot(page, "a25-box-subagents");
 		});
 	});

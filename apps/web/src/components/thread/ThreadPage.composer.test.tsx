@@ -157,6 +157,8 @@ const slotState = vi.hoisted(() => ({
 }));
 
 // The header's parent crumb reads the thread tree, outside what these tests cover.
+vi.mock("./box/DetailsBox", () => ({ DetailsBox: () => null }));
+vi.mock("./box/DetailsButton", () => ({ DetailsButton: () => null }));
 vi.mock("./ParentLink", () => ({ ParentLink: () => null }));
 vi.mock("./use-shared-set-line", () => ({ useSharedSetLine: () => null }));
 

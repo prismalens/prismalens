@@ -237,6 +237,9 @@ export function useContextTrigger(nativeOnLinks = false) {
 				native.current = link || selectedWithin(e.currentTarget);
 			} else if (e.pointerType === "touch") {
 				unpress();
+				// The press bubbles: only the nearest object's menu opens, or two would close each other.
+				if ((e.target as Element).closest(`[${MENU_ATTR}]`) !== e.currentTarget)
+					return;
 				const point = { x: e.clientX, y: e.clientY };
 				press.current = window.setTimeout(() => {
 					press.current = null;
