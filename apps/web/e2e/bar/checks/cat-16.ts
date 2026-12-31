@@ -37,6 +37,17 @@ async function menuRows(page: Page): Promise<string[]> {
 		);
 }
 
+/** A changed file of the staged thread, as the page's address names it. */
+const QUERY_TS = "shop:apps/runtime/src/orders/query.ts";
+
+/** Opens the first turn: its Undo and its changes link are inside. */
+async function openTurn(page: Page) {
+	const turn = page.getByTestId("turn-fold").first();
+	await expect(turn).toBeVisible({ timeout: 45_000 });
+	if ((await turn.getAttribute("aria-expanded")) === "false")
+		await turn.click();
+}
+
 /** #1101 category 16, Diff and files. */
 export default defineChecks([
 	{
@@ -97,7 +108,7 @@ export default defineChecks([
 
 			// Split and unified on one file's patch, with expandable context
 			await open(
-				`${sim.thread("huge.diff", 2)}?panel=changes&path=shop:src/orders/query.ts`,
+				`${sim.thread("huge.diff", 2)}?panel=changes&path=${QUERY_TS}`,
 			);
 			const pane = page.getByTestId("diff-file-pane");
 			await expect(pane).toBeVisible();
@@ -114,7 +125,7 @@ export default defineChecks([
 			// Unified automatically when narrow (on a 390 px phone)
 			const phone = await device({ width: 390, height: 844 });
 			await phone.goto(
-				`${sim.thread("huge.diff", 2)}?panel=changes&path=shop:src/orders/query.ts`,
+				`${sim.thread("huge.diff", 2)}?panel=changes&path=${QUERY_TS}`,
 			);
 			await expect(phone.getByTestId("diff-file-pane")).toHaveAttribute(
 				"data-split",
@@ -175,7 +186,7 @@ export default defineChecks([
 		async run({ page, open, sim }) {
 			// Open diff for PR #412 with specific path loaded in patch
 			await open(
-				`${sim.thread("huge.diff", 2)}?panel=changes&path=shop:src/orders/query.ts`,
+				`${sim.thread("huge.diff", 2)}?panel=changes&path=${QUERY_TS}`,
 			);
 			await expect(page.getByTestId("diff-surface")).toBeVisible({
 				timeout: 45_000,
@@ -233,7 +244,7 @@ export default defineChecks([
 		async run({ page, open, sim }) {
 			// Open PR thread diff with loaded patch to check per-file and per-hunk revert
 			await open(
-				`${sim.thread("huge.diff", 2)}?panel=changes&path=shop:src/orders/query.ts`,
+				`${sim.thread("huge.diff", 2)}?panel=changes&path=${QUERY_TS}`,
 			);
 			await expect(page.getByTestId("diff-surface")).toBeVisible();
 			// In the narrow panel the tree and the patch take turns: a pick opens the file (#1101 cat 16).
@@ -269,10 +280,14 @@ export default defineChecks([
 			}
 
 			await open(sim.thread("huge.diff", 1));
+			await openTurn(page);
 			const undoBtn = page.getByTestId("turn-undo").first();
 			await expect(undoBtn).toBeVisible();
 			await undoBtn.click();
-			const redo = page.getByRole("button", { name: "Redo" });
+			// The notice's own Redo; the turn's row offers one too.
+			const redo = page
+				.getByRole("button", { name: "Redo" })
+				.and(page.locator(":not([data-testid=turn-redo])"));
 			await expect(redo).toBeVisible();
 			await redo.click();
 			await expect(page.getByText("Turn's changes back").first()).toBeVisible();
@@ -348,6 +363,7 @@ export default defineChecks([
 
 			// The diff the turn row opens marks the user's own edit as outside, and the agent's files not
 			await open(sim.thread("huge.diff", 1));
+			await openTurn(page);
 			await page.getByTestId("turn-changes-open").first().click();
 			await expect(page.getByTestId("diff-surface")).toBeVisible();
 			await expect(page.getByTestId("diff-scope-named")).toContainText(
@@ -444,7 +460,7 @@ export default defineChecks([
 		async run({ page, open, sim, context }) {
 			await context.grantPermissions(["clipboard-read", "clipboard-write"]);
 			await open(
-				`${sim.thread("huge.diff", 2)}?panel=changes&path=shop:src/orders/query.ts`,
+				`${sim.thread("huge.diff", 2)}?panel=changes&path=${QUERY_TS}`,
 			);
 			const fails: string[] = [];
 			const patch = page.getByTestId("diff-patch");
