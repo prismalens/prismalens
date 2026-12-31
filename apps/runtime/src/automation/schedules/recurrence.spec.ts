@@ -59,7 +59,7 @@ describe("calendar validation", () => {
 			"Not a cron expression PrismaLens can read: CronPattern: Invalid value for minute: 61",
 		);
 		expect(error("0 9 30 2 *")).toBe("This cron expression never runs.");
-		expect(error("*/14 * * * *")).toBe("Runs must be at least 15 minutes apart.");
+		expect(error("*/14 * * * *")).toBe("Runs must be at least 5 minutes apart.");
 		expect(error("*/15 * * * *")).toBeNull();
 	});
 
@@ -67,7 +67,7 @@ describe("calendar validation", () => {
 		// One minute apart only where 31 Dec meets 1 Jan.
 		const closeAtNewYear = "0,59 0,23 1-31/2 1,3,5,7,10,12 *";
 		vi.setSystemTime(new Date("2026-05-29T00:30:00Z")); // the pair is runs 199 and 200
-		expect(error(closeAtNewYear)).toBe("Runs must be at least 15 minutes apart.");
+		expect(error(closeAtNewYear)).toBe("Runs must be at least 5 minutes apart.");
 		vi.setSystemTime(new Date("2026-05-28T12:00:00Z")); // one run earlier: 200 and 201
 		expect(error(closeAtNewYear)).toBeNull();
 	});

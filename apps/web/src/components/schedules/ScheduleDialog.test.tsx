@@ -32,6 +32,7 @@ let agents: {
 	instances?: AgentInstance[];
 	effective: Agent | undefined;
 	model: string;
+	unread?: boolean;
 };
 let reposFailure: RepositoriesFailure | null = null;
 const create = vi.fn();
@@ -291,6 +292,45 @@ describe("ScheduleDialog (#979)", () => {
 		},
 	);
 
+	const noFile: Agent = {
+		...claude,
+		localDefault: {
+			permission: { level: null, unread: true },
+		} as Agent["localDefault"],
+	};
+	it.each([
+		["the settings can't be read", { harnesses: [claude], unread: true }],
+		["the agent's own file can't be read", { harnesses: [noFile] }],
+	])(
+		"while %s, shows no level and saves only once one is picked",
+		async (_why, over) => {
+			agents = { ...agents, ...over };
+			await render({ copyOf: { ...source, accessLevel: null } as Schedule });
+			expect(q("access-chip")?.textContent).toBe("");
+			expect(document.body.textContent).toContain("Pick a permission level");
+			await send();
+			expect(create).not.toHaveBeenCalled();
+
+			await act(async () =>
+			(q("level-auto") as HTMLButtonElement | null)?.click(),
+		);
+			await send();
+			expect(create.mock.calls.map(([s]) => s.accessLevel)).toEqual(["auto"]);
+		},
+	);
+
+	it("an edit keeps and saves the stored level while the settings can't be read", async () => {
+		agents = { ...agents, unread: true };
+		await render({
+			editing: { ...source, accessLevel: "full-access" } as Schedule,
+		});
+		expect(q("access-chip")?.textContent).toBe("full-access");
+		await save();
+		expect(update.mock.calls.map(([u]) => u.schedule.accessLevel)).toEqual([
+			"full-access",
+		]);
+	});
+
 	it("Duplicate keeps the source's Fast, and a schedule with no speed picked saves null", async () => {
 		await render({ copyOf: { ...source, fast: true } as Schedule });
 		await send();
@@ -399,7 +439,7 @@ describe("a schedule is a saved composer (#1020)", () => {
 		);
 	});
 
-	it("never saves on a Folder project, and says why", async () => {
+	it("saves a schedule on a Folder project", async () => {
 		agents = { ...agents, effective: claude, model: "sonnet" };
 		await render({
 			prefill: {
@@ -408,8 +448,9 @@ describe("a schedule is a saved composer (#1020)", () => {
 			},
 		});
 		await send();
-		expect(create).not.toHaveBeenCalled();
-		expect(document.body.textContent).toContain("Folder needs git first");
+		expect(create).toHaveBeenCalledWith(
+			expect.objectContaining({ repositoryId: FOLDER }),
+		);
 	});
 
 	it("never saves a copied schedule that uses Cursor (legacy), and says its terms bar automated use", async () => {

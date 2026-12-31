@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	projectKindOf,
-	type Schedule,
-	type ScheduleInput,
-	type ThreadStartSubject,
+import type {
+	Schedule,
+	ScheduleInput,
+	ThreadStartSubject,
 } from "@prismalens/wire";
 import {
 	type AccessLevel,
@@ -273,12 +272,16 @@ export function ScheduleDialog({
 	const repositoryId = kind === "project" ? aboutId : null;
 	const dropped =
 		source && about !== aboutOf(source) ? droppedBy(source, !editing) : null;
-	const project = projects.find((r) => r.id === repositoryId);
-	// A Folder project runs only in a thread you start (#1020 R26).
-	const folder = !!project && projectKindOf(project) === "folder";
+	const fallback = defaultAccessOf(agent, agents.axes).level;
+	// A default that can't be read is no choice: none is shown, and the person picks one.
+	const unknownLevel =
+		!accessLevel &&
+		!agents.isLoading &&
+		(agents.unread ||
+			(fallback.from === "prismalens" &&
+				!!agent?.localDefault?.permission?.unread));
 	const level =
-		accessLevel ??
-		(agents.isLoading ? null : defaultAccessOf(agent, agents.axes).level.level);
+		accessLevel ?? (agents.isLoading || unknownLevel ? null : fallback.level);
 	const sent = sentChoices(agent, model, { effort, fast });
 	// What the agent offers can change or be unread; an edit elsewhere leaves the saved speed alone.
 	const sameSpeed =
@@ -287,12 +290,7 @@ export function ScheduleDialog({
 		(source.model ?? "") === model &&
 		(source.fast ?? null) === fast;
 	const input = (text: string): ScheduleInput | null =>
-		recurrence &&
-		name.trim() &&
-		text.trim() &&
-		harness &&
-		!folder &&
-		!unavailable
+		recurrence && name.trim() && text.trim() && harness && !unavailable
 			? {
 					name: name.trim(),
 					repositoryId,
@@ -310,12 +308,12 @@ export function ScheduleDialog({
 			: null;
 	const missing = !name.trim()
 		? "Name it first"
-		: folder
-			? "Folder needs git first"
-			: !harness
-				? "Pick an agent"
-				: !recurrence
-					? "Pick when it runs"
+		: !harness
+			? "Pick an agent"
+			: !recurrence
+				? "Pick when it runs"
+				: unknownLevel
+					? "Pick a permission level"
 					: null;
 
 	const navigate = useNavigate();
@@ -421,8 +419,12 @@ export function ScheduleDialog({
 								create.isPending ||
 								update.isPending
 							}
-							// Unpicked, a run takes the saved level, so a save waits until the box can show it.
-							sendNeeds={{ loading: agents.isLoading, failed: agents.unread }}
+							// Unpicked, the save stores the default, so it waits until the box can show it.
+							sendNeeds={
+								accessLevel
+									? undefined
+									: { loading: agents.isLoading, failed: agents.unread }
+							}
 							scheduled
 							notice={
 								unavailable ??
@@ -471,7 +473,6 @@ export function ScheduleDialog({
 															key={r.id}
 															value={`project:${r.id}`}
 															textValue={r.fullName}
-															disabled={projectKindOf(r) === "folder"}
 															data-testid={`schedule-subject-project-${r.id}`}
 														>
 															<span className="flex min-w-0 items-center gap-2">
