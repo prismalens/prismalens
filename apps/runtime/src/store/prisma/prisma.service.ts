@@ -219,6 +219,10 @@ export class PrismaService {
 		return db.pullRequest;
 	}
 
+	get issueLink() {
+		return db.issueLink;
+	}
+
 	/** The dispatch JobStore's table (claim / heartbeat / reclaim). */
 	get job() {
 		return db.job;
