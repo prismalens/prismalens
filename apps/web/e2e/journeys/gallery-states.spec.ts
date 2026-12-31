@@ -32,14 +32,15 @@ const stateBox = (page: Page, id: string) =>
 		.locator(`[data-kit-state="${id}"], [data-gallery-state="${id}"]`)
 		.first();
 
-/** The states that show only their caption: nothing inside has a visible size. */
+/** The states that show only their title: nothing else inside has a visible size. */
 const blankStates = (page: Page) =>
 	page.locator("[data-kit-state], [data-gallery-state]").evaluateAll((els) =>
 		els.flatMap((el) => {
 			const box = el as HTMLElement;
 			const [first, ...rest] = [...box.children];
-			// A stage's caption is its leading span; a box without one is all content.
-			const content = first?.tagName === "SPAN" && rest.length ? rest : [box];
+			// A stage leads with a caption, a section with a heading; a box with neither is all content.
+			const titled = first?.tagName === "SPAN" || first?.tagName === "H2";
+			const content = titled ? rest : [box];
 			const drawn = content
 				.flatMap((c) => [c, ...c.querySelectorAll("*")])
 				.some((c) => {
