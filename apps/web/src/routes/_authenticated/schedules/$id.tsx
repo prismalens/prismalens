@@ -36,8 +36,8 @@ function ScheduleRoute() {
 	const s = now ?? (asking && shown.current?.id === id ? shown.current : null);
 	usePageTitle(s?.name ?? "Schedule");
 	return (
-		<div className="h-full overflow-y-auto bg-canvas">
-			<div className="mx-auto w-full max-w-[42rem] px-4 pb-12">
+		<div className="h-full overflow-y-auto bg-canvas pr-4 pb-12 pl-[calc(1rem+var(--page-shift))]">
+			<div className="mx-auto max-w-(--lane-w)">
 				{s && data ? (
 					<SchedulePage
 						key={id}
