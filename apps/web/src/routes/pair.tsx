@@ -20,6 +20,7 @@ import { OuterPage } from "@/components/shell/OuterPage";
 import { operatorQueryOptions, useOperator } from "@/hooks/use-operator";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { client, orpc } from "@/lib/api/orpc-client";
+import { deviceKey, storeDeviceKey } from "@/lib/device-key";
 import { pairingName } from "@/lib/device-name";
 import { ownError } from "@/lib/save-errors";
 import { storeTerminalKey, terminalKey } from "@/lib/terminal/key";
@@ -35,6 +36,7 @@ function PairPage() {
 	const [token, setToken] = useState<string | null>(null);
 	const operator = useOperator();
 	const attempted = useRef<string | null>(null);
+	const [stopped, setStopped] = useState<Error | null>(null);
 
 	useEffect(() => {
 		const readFragment = () => {
@@ -56,6 +58,7 @@ function PairPage() {
 			meta: { ownError: "The pairing page says why" },
 		}),
 		onSuccess: async (data) => {
+			storeDeviceKey(data.deviceKey);
 			if (data.terminalKey) storeTerminalKey(data.terminalKey);
 			await queryClient.invalidateQueries({
 				queryKey: operatorQueryOptions().queryKey,
@@ -68,25 +71,32 @@ function PairPage() {
 		// Keyed on the token, so a new link pasted after a failed one is redeemed.
 		if (!token || operator.isPending || attempted.current === token) return;
 		attempted.current = token;
-		// `pl up` prints a fresh link on every start. A browser that already
-		// holds this machine's session leaves it unused rather than pairing twice.
-		if (operator.managesPairing) {
-			// A host browser paired before the terminal existed, or that lost its
-			// key, spends this link on the key instead of pairing again (#931).
-			if (!terminalKey()) {
-				void ownError(
-					"Quiet: a terminal asks for the key itself",
-					client.terminal.claimKey({ token }),
-				)
-					.then(({ key }) => storeTerminalKey(key))
-					.catch(() => {})
-					.finally(() => navigate({ to: "/" }));
-				return;
-			}
-			navigate({ to: "/" });
-			return;
-		}
 		void (async () => {
+			// `pl up` prints a fresh link on every start. A browser that already
+			// holds this machine's session leaves it unused rather than pairing twice.
+			if (operator.managesPairing) {
+				// One that lacks either key spends the link on both (#931).
+				let refused: unknown = null;
+				if (!terminalKey() || !deviceKey())
+					refused = await ownError(
+						"The pairing page says why",
+						client.terminal.claimKey({ token }),
+					).then(
+						(keys) => {
+							storeTerminalKey(keys.key);
+							storeDeviceKey(keys.deviceKey);
+							return null;
+						},
+						(error: unknown) => error,
+					);
+				if (deviceKey()) {
+					navigate({ to: "/" });
+					return;
+				}
+				const why = claimStops(refused);
+				setStopped(why);
+				if (why) return;
+			}
 			const name =
 				typeof navigator === "undefined"
 					? undefined
@@ -96,18 +106,36 @@ function PairPage() {
 	}, [token, operator.isPending, operator.managesPairing, navigate, redeem]);
 
 	return (
-		<PairView token={token} operatorReason={operator.reason} redeem={redeem} />
+		<PairView
+			token={token}
+			operatorReason={operator.reason}
+			redeem={stopped ? { isError: true, error: stopped } : redeem}
+		/>
 	);
 }
 
 type LinkProblem = "used" | "expired" | "invalid";
 
+const reasonOf = (error: unknown): unknown =>
+	(error as { data?: { reason?: unknown } } | null)?.data?.reason;
+
 function linkProblem(error: unknown): LinkProblem | null {
-	const reason = (error as { data?: { reason?: unknown } } | null)?.data
-		?.reason;
+	const reason = reasonOf(error);
 	return reason === "used" || reason === "expired" || reason === "invalid"
 		? reason
 		: null;
+}
+
+/**
+ * Why a browser that manages pairing stops instead of pairing anew, after its claim was refused:
+ * a device's link would take its access away. Null for an operator's link, opened away from the host.
+ */
+export function claimStops(refused: unknown): Error | null {
+	const reason = reasonOf(refused);
+	if (reason === "not-host") return null;
+	const error = refused instanceof Error ? refused : new Error(String(refused));
+	// Not an operator's link, which may still be a good one for the device it was made for.
+	return reason === "invalid" ? new Error(error.message) : error;
 }
 
 const PROBLEM_TITLE: Record<LinkProblem, string> = {

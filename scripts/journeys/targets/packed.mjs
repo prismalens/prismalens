@@ -29,6 +29,7 @@ import {
 
 export { cmdLine, launcherCommand } from "../../lib/launcher-mirror.mjs";
 
+import { deviceHeaders } from "../../lib/device-headers.mjs";
 import { installWithRetry } from "../../lib/npm-install-retry.mjs";
 
 /** @import { Target } from "../types.mjs" */
@@ -272,7 +273,8 @@ export async function openPackedTarget(config, log = console.log) {
 	const base = `http://127.0.0.1:${config.port}`;
 	/** @type {ReturnType<typeof upServer> | undefined} */
 	let server;
-	let cookie = "";
+	/** @type {Record<string, string>} */
+	let device = {};
 	let cleaned = false;
 
 	const cleanup = async () => {
@@ -382,7 +384,7 @@ export async function openPackedTarget(config, log = console.log) {
 					...(init?.headers ?? {}),
 				},
 			});
-		cookie = await pairDevice({
+		device = await pairDevice({
 			bin,
 			workspace,
 			raw,
@@ -394,7 +396,7 @@ export async function openPackedTarget(config, log = console.log) {
 		const api = async (path, init = {}) => {
 			const res = await raw(`/api${path}`, {
 				method: init.method ?? "GET",
-				headers: { cookie },
+				headers: device,
 				body: init.body === undefined ? undefined : JSON.stringify(init.body),
 			});
 			const text = await res.text();
@@ -429,7 +431,7 @@ export async function openPackedTarget(config, log = console.log) {
 /**
  * Pairs a device the way an operator does, `pl pair`, and checks what the pairing promises.
  * @param {{ bin: string, workspace: string, raw: (path: string, init?: RequestInit) => Promise<Response>, log: (m: string) => void, operator?: boolean }} p
- * @returns {Promise<string>} the device cookie
+ * @returns {Promise<Record<string, string>>} the headers the device signs in with
  */
 async function pairDevice({ bin, workspace, raw, log, operator = false }) {
 	const pairOut = runLauncher(bin, [
@@ -446,19 +448,15 @@ async function pairDevice({ bin, workspace, raw, log, operator = false }) {
 		});
 
 	const first = await redeem();
-	const setCookie = first.headers.getSetCookie?.() ?? [];
-	const deviceCookie = setCookie.find((c) =>
-		c.startsWith("prismalens.device."),
-	);
-	const cookie = deviceCookie ? deviceCookie.split(";")[0] : "";
-	if (first.status !== 200 || !cookie) {
+	const device = await deviceHeaders(first);
+	if (!device) {
 		throw new Error(
-			`POST /api/pairing/redeem failed: status ${first.status}, cookies ${setCookie.length}`,
+			`POST /api/pairing/redeem failed: status ${first.status}, cookies ${first.headers.getSetCookie().length}`,
 		);
 	}
 	log("OK   POST /api/pairing/redeem 200 with device cookie");
 
-	const withCookie = await raw("/api/operator/whoami", { headers: { cookie } });
+	const withCookie = await raw("/api/operator/whoami", { headers: device });
 	const withBody = await withCookie.json().catch(() => ({}));
 	if (withCookie.status !== 200 || withBody.via !== "device") {
 		throw new Error(
@@ -482,7 +480,7 @@ async function pairDevice({ bin, workspace, raw, log, operator = false }) {
 			`POST /api/pairing/redeem again failed: status ${again.status}`,
 		);
 	}
-	const devices = await raw("/api/pairing/devices", { headers: { cookie } });
+	const devices = await raw("/api/pairing/devices", { headers: device });
 	if (devices.status !== (operator ? 200 : 403)) {
 		throw new Error(
 			`GET /api/pairing/devices with device cookie failed: status ${devices.status}`,
@@ -491,7 +489,7 @@ async function pairDevice({ bin, workspace, raw, log, operator = false }) {
 	log(
 		`OK   a link redeems once, and the device ${operator ? "can" : "cannot"} list devices`,
 	);
-	return cookie;
+	return device;
 }
 
 /**

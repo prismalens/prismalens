@@ -28,10 +28,12 @@ import { threadPath } from "@prismalens/wire/thread-paths";
 import {
 	type Api,
 	connect,
+	type Device,
 	events,
 	sleep,
 	stateDir,
 } from "../../../scripts/fakes/conditions/lib.mjs";
+import { signInContext } from "../../../scripts/lib/device-headers.mjs";
 import { prisma } from "../src/store/index.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -162,12 +164,12 @@ const writePr = (n: number, pr: FakePr) =>
 	writeFileSync(prFileOf(n), JSON.stringify(pr, null, 1));
 
 let api: Api;
-let cookie = "";
+let device: Device;
 
 async function reconnect() {
 	for (let i = 0; i < 90; i++) {
 		try {
-			({ api, cookie } = await connect(url));
+			({ api, device } = await connect(url));
 			return;
 		} catch {
 			await sleep(2000);
@@ -178,7 +180,7 @@ async function reconnect() {
 
 /**
  * `pnpm sim restart`: the server stops and starts on the same port and workspace. The paired
- * device's cookie outlives it; a new pairing would not, once standby has moved the API's
+ * device outlives it; a new pairing would not, once standby has moved the API's
  * clock past the link's 15 minutes (the CLI mints it on the real clock).
  */
 async function restart() {
@@ -560,9 +562,6 @@ async function shot(
 		};
 		browser = await chromium.launch();
 	}
-	const eq = cookie.indexOf("=");
-	const cname = cookie.slice(0, eq);
-	const cvalue = cookie.slice(eq + 1);
 	const host = new URL(url).hostname;
 	for (const theme of ["light", "dark"]) {
 		const ctx = await browser.newContext({
@@ -570,9 +569,9 @@ async function shot(
 			colorScheme: theme,
 		});
 		await ctx.addCookies([
-			{ name: cname, value: cvalue, domain: host, path: "/" },
 			{ name: "prismalens-theme", value: theme, domain: host, path: "/" },
 		]);
+		await signInContext(ctx, url, device);
 		const page = await ctx.newPage();
 		try {
 			if (what === "panel") {

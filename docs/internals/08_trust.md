@@ -13,7 +13,7 @@ PrismaLens runs the user's own agents on the user's own machine, with no sandbox
 
 ## How it works
 
-**No accounts; devices pair.** The host mints a one-time link and a device exchanges it for a token it keeps until revoked. Only hashes are stored, and the link token travels in the URL fragment so it never reaches a server log. Home-wide settings and credentials belong to the host's own session.
+**No accounts; devices pair.** The host mints a one-time link and a device exchanges it for a token it keeps until revoked, and a key of its own. Reading takes the token; every route above `view` takes both. Only hashes of tokens are stored, and the link token travels in the URL fragment so it never reaches a server log. Home-wide settings and credentials belong to the host's own session.
 
 **Every route is closed unless marked public.** `AuthGuard` denies by default; only pairing and health are open. A host-header allowlist stops DNS rebinding, and cross-site requests that change state are refused.
 

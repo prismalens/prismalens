@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { DEVICE_KEY_HEADER } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { createPairingLink, DEVICE_SCOPES, OPERATOR_SCOPES, prismaPairingStore, READ_SCOPE } from "../../src/host/auth/index.js";
@@ -37,6 +38,7 @@ let base = "";
 interface Device {
 	id: string;
 	cookie: string;
+	key: string;
 	terminalKey?: string;
 }
 let owner: Device;
@@ -62,8 +64,8 @@ async function pair(scopes: readonly string[]): Promise<Device> {
 	});
 	const cookie = res.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."));
 	if (res.status !== 200 || !cookie) throw new Error(`pairing failed: ${res.status}`);
-	const body = (await res.json()) as { device: { id: string }; terminalKey?: string };
-	return { id: body.device.id, cookie: cookie.split(";")[0] as string, terminalKey: body.terminalKey };
+	const body = (await res.json()) as { device: { id: string }; deviceKey: string; terminalKey?: string };
+	return { id: body.device.id, cookie: cookie.split(";")[0] as string, key: body.deviceKey, terminalKey: body.terminalKey };
 }
 
 beforeAll(async () => {
@@ -151,7 +153,7 @@ const send = (path: string, ask: Ask = {}) => {
 		headers: {
 			origin: base,
 			...(typeof ask.body === "string" ? { "content-type": "application/json" } : {}),
-			...(as ? { cookie: as.cookie } : {}),
+			...(as ? { cookie: as.cookie, [DEVICE_KEY_HEADER]: as.key } : {}),
 			...ask.headers,
 		},
 		...(ask.body === undefined ? {} : { body: ask.body }),

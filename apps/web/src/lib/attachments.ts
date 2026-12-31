@@ -9,6 +9,7 @@ import {
 	attachmentKind,
 	MAX_ATTACHMENTS_PER_MESSAGE,
 } from "@prismalens/wire";
+import { hostFetch } from "@/lib/device-key";
 import { ownError } from "@/lib/save-errors";
 import { uploadProblem } from "./send-problems";
 
@@ -120,12 +121,7 @@ async function uploadTo(
 	body.append("file", file, file.name);
 	const res = await ownError(
 		"The file's chip says why",
-		fetch(url, {
-			method: "POST",
-			body,
-			credentials: "include",
-			signal,
-		}),
+		hostFetch(url, { method: "POST", body, signal }),
 	);
 	const data = (await res.json().catch(() => ({}))) as
 		| Attachment

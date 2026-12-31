@@ -12,6 +12,7 @@
 import { execSync } from "node:child_process";
 import { join } from "node:path";
 import { expect, test as setup } from "@playwright/test";
+import { keyOfPage, sendKey } from "./device-key";
 import type { Stack } from "./stacks";
 import { setFirstRunDone } from "./steps/product";
 
@@ -47,6 +48,7 @@ for (const stack of stacks) {
 
 			await page.goto(`/pair#${token}`);
 			await page.waitForURL(/\/(new|welcome)/);
+			sendKey(page.request, await keyOfPage(page));
 			// The usage strip sits above the board and lands after it, moving every
 			// card under a drag; telemetry-consent.spec serves its own choices.
 			const choice = await page.request.put("/api/settings/telemetry", {

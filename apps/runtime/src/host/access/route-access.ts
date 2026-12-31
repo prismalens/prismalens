@@ -31,6 +31,8 @@ export interface HandlerRoute {
 	open: boolean;
 	/** The preview it belongs to; the guard refuses it while that is off. */
 	preview?: PreviewId;
+	/** The caller has to send its device key (contracts/access.ts). */
+	needsKey: boolean;
 }
 
 /**
@@ -52,6 +54,7 @@ export function routeOf(
 		refusal: meta?.refusal ?? (access ? LEVELS[access].refusal : NO_LEVEL),
 		open: face.open ?? false,
 		...(preview ? { preview } : {}),
+		needsKey: access !== null && access !== "view" && !meta?.givesKey,
 	};
 }
 

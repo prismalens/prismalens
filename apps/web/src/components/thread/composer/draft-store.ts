@@ -13,6 +13,7 @@ import {
 } from "@prismalens/wire";
 import { createStore, del, get, keys, set } from "idb-keyval";
 import { readStored, writeStored } from "@/hooks/use-persisted-state";
+import { hostFetch } from "@/lib/device-key";
 import { ownError } from "@/lib/save-errors";
 
 /** What the box holds, as the journal and the server keep it: the editor document (#1101). */
@@ -140,11 +141,10 @@ export function keepaliveSave(scope: ComposerScope, body: unknown): boolean {
 	try {
 		void ownError(
 			"Quiet: the page is leaving, and this browser keeps the draft",
-			fetch(`/api/drafts/${encodeURIComponent(scope)}`, {
+			hostFetch(`/api/drafts/${encodeURIComponent(scope)}`, {
 				method: "PUT",
 				body: json,
 				headers: { "content-type": "application/json" },
-				credentials: "include",
 				keepalive: true,
 			}),
 		).catch(() => {});

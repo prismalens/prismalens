@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import type { CanonicalEvent, PendingAsk } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { type DeviceHeaders, redeem } from "./support/device.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 320 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -13,7 +14,7 @@ const pl = new ScenarioApp({ mcp: true });
 /** A value only the host types, unique to this run, so any copy of it in an answer is a leak. */
 const token = `synthetic-host-token-${randomUUID()}`;
 /** A phone: paired to view and answer, without `admin:access`. */
-let device: string;
+let device: DeviceHeaders;
 /** The echo session says its whole prompt back, so the page's words land in the transcript. */
 let pageId: string;
 /** The secret session asks for a token, then prints it in prose, a tool's output and stderr. */
@@ -33,7 +34,7 @@ const DONE_FRAME = /"type":"done"[^\n]*\n\n/;
 
 const asDevice = (path: string, signal?: AbortSignal) =>
 	fetch(`${pl.url}/api${path}`, {
-		headers: { origin: pl.url, cookie: device },
+		headers: { origin: pl.url, ...device },
 		...(signal ? { signal } : {}),
 	});
 
@@ -75,19 +76,12 @@ async function readStream(id: string, ms: number): Promise<Stream> {
 	}
 }
 
-async function pairPhone(): Promise<string> {
+async function pairPhone(): Promise<DeviceHeaders> {
 	const link = await pl.api<{ url: string }>("/pairing/links", {
 		method: "POST",
 		body: { label: "phone", canStartRuns: true },
 	});
-	const res = await fetch(`${pl.url}/api/pairing/redeem`, {
-		method: "POST",
-		headers: { "content-type": "application/json", origin: pl.url },
-		body: JSON.stringify({ token: new URL(link.url).hash.slice(1), name: "phone" }),
-	});
-	const cookie = res.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."));
-	if (res.status !== 200 || !cookie) throw new Error(`pairing failed: ${res.status}`);
-	return cookie.split(";")[0] ?? "";
+	return redeem(pl.url, new URL(link.url).hash.slice(1), "phone");
 }
 
 /** A helper thread as the empty Scheduled prompts page starts one. */

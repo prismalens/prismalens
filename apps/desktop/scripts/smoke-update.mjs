@@ -322,7 +322,12 @@ async function update(
 					async api(path, init = {}) {
 						const res = await raw(`/api${path}`, {
 							method: init.method,
-							headers: { authorization: `Bearer ${running.token}` },
+							headers: {
+								authorization: `Bearer ${running.token}`,
+								...(running.deviceKey
+									? { "x-prismalens-device-key": running.deviceKey }
+									: {}),
+							},
 							body:
 								init.body === undefined ? undefined : JSON.stringify(init.body),
 						});
