@@ -296,6 +296,7 @@ export class ThreadStopping {
 		}
 		const slow = await this.stillLive(
 			asked.map((r) => r.id),
+			turns,
 			ctx.signal,
 		);
 		for (const r of asked)
@@ -338,9 +339,10 @@ export class ThreadStopping {
 		return null;
 	}
 
-	/** The threads still running after a short wait for their turns to end. */
+	/** The threads still on the turn that was stopped, after a short wait for it to end. */
 	private async stillLive(
 		ids: string[],
+		stopped: Record<string, string>,
 		signal: AbortSignal,
 	): Promise<ReadonlySet<string>> {
 		const until = clock.now() + CONFIRM_MS;
@@ -351,7 +353,10 @@ export class ThreadStopping {
 						select: { id: true, status: true },
 					})
 				: [];
-			const live = rows.filter((r) => isWorkflowLive(r.status));
+			const now = await this.turns(rows);
+			const live = rows.filter(
+				(r) => isWorkflowLive(r.status) && now[r.id] === stopped[r.id],
+			);
 			if (!live.length || clock.now() >= until || signal.aborted)
 				return new Set(live.map((r) => r.id));
 			await clock.sleep(CONFIRM_EVERY_MS);
