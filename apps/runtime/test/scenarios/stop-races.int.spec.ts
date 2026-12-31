@@ -42,12 +42,12 @@ afterAll(async () => {
 const running = (title: string, data: Record<string, unknown> = {}) =>
 	thread(title, { repositoryId: shared, status: "running", ...data });
 /** The job that names the turn a thread runs now. */
-async function turn(id: string, turnId: string): Promise<void> {
+async function turn(id: string, turnId: string, status = "running"): Promise<void> {
 	const payload = JSON.stringify({ threadId: id, turn: { id: turnId } });
 	await (await pl.prisma()).job.upsert({
 		where: { threadId: id },
-		create: { threadId: id, payload, status: "running", claimedAt: new Date() },
-		update: { payload, status: "running", claimedAt: new Date() },
+		create: { threadId: id, payload, status, claimedAt: status === "running" ? new Date() : null },
+		update: { payload, status, claimedAt: status === "running" ? new Date() : null },
 	});
 }
 const row = async (id: string) =>
@@ -115,6 +115,33 @@ describe("A thread stopped while it registers a wait", () => {
 		expect((await row(me)).status).toBe("cancelled");
 		const db = await pl.prisma();
 		expect(await db.threadWait.findMany({ where: { waiterId: me } })).toEqual([]);
+		await set(other, { status: "completed", completedAt: new Date(), lastActivityAt: new Date() });
+		await tree.tick();
+		await tree.tick();
+		expect(sent.mock.calls.filter(([to]) => to === me)).toEqual([]);
+	});
+
+	it.each([
+		["running", "its Stop is marked"],
+		["pending", "its job is taken back"],
+	])("Given a wait made on a %s turn after its line is held and before %s, Then the Stop ends it and nothing is sent to the stopped thread", async (status) => {
+		const me = await thread("Waiter", { repositoryId: shared, status });
+		await turn(me, "turn-waiting", status);
+		const other = await running("Other");
+		const sent = vi.spyOn(dispatch, "sendMessage").mockResolvedValue("queued");
+		const holdLine = dispatch.holdLine.bind(dispatch);
+		let answer = "";
+		vi.spyOn(dispatch, "holdLine").mockImplementationOnce(async (...args) => {
+			const held = await holdLine(...args);
+			answer = (await call(me, "pl_thread_wait", { threads: [other] })).text;
+			return held;
+		});
+
+		await pl.api(`${threadPath(me)}/cancel`, { method: "POST" });
+
+		expect(answer).toContain("Waiting for 1 thread.");
+		expect((await row(me)).status).toBe("cancelled");
+		expect(await (await pl.prisma()).threadWait.findMany({ where: { waiterId: me } })).toEqual([]);
 		await set(other, { status: "completed", completedAt: new Date(), lastActivityAt: new Date() });
 		await tree.tick();
 		await tree.tick();

@@ -375,13 +375,14 @@ export class ThreadRunsService {
 	}
 
 	/**
-	 * Record that a running run was asked to stop (#743), and by whom: null is the user. The first
-	 * one asked for names who stopped it. False when the thread is past the message `root`: nothing was written.
+	 * Records the first Stop asked for (#743) and by whom, null the user; false when the thread is past `root`.
+	 * `endWaits`: its waits go with the mark, which no wait is made after. A settle keeps them for its Undo.
 	 */
 	async markStopRequested(
 		id: string,
 		by: StoppedBy | null = null,
 		root?: string,
+		{ endWaits = false }: { endWaits?: boolean } = {},
 	): Promise<boolean> {
 		return this.prisma.$transaction(async (tx) => {
 			const jobs = new PrismaJobStore(tx.job as unknown as JobDelegate);
@@ -397,8 +398,14 @@ export class ThreadRunsService {
 					stoppedBy: by && JSON.stringify(by),
 				},
 			});
+			if (endWaits) await tx.threadWait.deleteMany({ where: { waiterId: id } });
 			return true;
 		});
+	}
+
+	/** Ends a stopped thread's waits. */
+	async endWaits(id: string): Promise<void> {
+		await this.prisma.threadWait.deleteMany({ where: { waiterId: id } });
 	}
 
 	/** Who stops a turn no agent has: written before its end, which no run is there to write. */
