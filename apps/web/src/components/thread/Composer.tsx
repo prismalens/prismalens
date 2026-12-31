@@ -2239,7 +2239,7 @@ export function Composer({
 						<PromptInput
 							data-live={live ? "" : undefined}
 							className="[&>[data-slot=input-group]]:bg-transparent"
-							onSubmit={() => void submit(false)}
+							onSubmit={scheduled ? undefined : () => void submit(false)}
 						>
 							<PromptInputBody>
 								{!agentless && (

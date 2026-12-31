@@ -531,7 +531,9 @@ describe("a schedule is a saved composer (#1020)", () => {
 	it("puts the project above the box, the agent chips inside it, and no attach or Send", async () => {
 		agents = { ...agents, effective: claude };
 		await render();
-		const box = q("composer-input")?.closest("form");
+		// The box is a field of the dialog's form: a form can't hold another.
+		expect(document.querySelectorAll("form form")).toHaveLength(0);
+		const box = q("composer-input")?.closest("[data-slot=input-group]");
 		expect(box?.contains(q("chip"))).toBe(true);
 		expect(box?.contains(q("access-chip"))).toBe(true);
 		expect(q("access-chip")?.textContent).toBe("full-access");
