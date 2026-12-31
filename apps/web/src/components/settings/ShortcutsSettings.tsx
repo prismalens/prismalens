@@ -108,7 +108,9 @@ function ShortcutRow({
 						? "Press the new keys. Esc cancels."
 						: row.changed
 							? "Remapped"
-							: "Default"
+							: row.keys
+								? "Default"
+								: "No keys until you set them"
 			}
 			testId={`shortcut-${row.id}`}
 			changed={row.changed}
@@ -121,7 +123,7 @@ function ShortcutRow({
 				)
 			}
 		>
-			<Keys keys={row.current} />
+			{row.current && <Keys keys={row.current} />}
 			{!row.fixed && (
 				<Button
 					variant="secondary"
@@ -134,7 +136,7 @@ function ShortcutRow({
 					}}
 					data-testid={`shortcut-${row.id}-remap`}
 				>
-					{recording ? "Recording" : "Remap"}
+					{recording ? "Recording" : row.current ? "Remap" : "Set keys"}
 				</Button>
 			)}
 		</SettingRow>

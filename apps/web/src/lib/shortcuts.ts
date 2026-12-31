@@ -420,7 +420,7 @@ export function shortcutForAction(
 // Menu rows show the keys their action is bound to, remaps included.
 setActionKeys((id) => {
 	const s = shortcutForAction(id);
-	return s ? bindingOf(s.id) : undefined;
+	return (s && bindingOf(s.id)) || undefined;
 });
 
 export { setPageSurface } from "@/components/kit/active-surface";

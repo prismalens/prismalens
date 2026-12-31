@@ -5,7 +5,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setActiveSurface } from "@/components/kit/registry";
 import type { SampleCtx } from "@/design/sample.actions";
-import { type Shortcut, runActionKey, shortcutForAction } from "./shortcuts";
+import {
+	currentRemaps,
+	matches,
+	runActionKey,
+	type Shortcut,
+	setRemaps,
+	shortcutForAction,
+	shortcutRows,
+} from "./shortcuts";
 
 /** The gallery's sample surface, bound to Ctrl+F through the `app.find` shortcut. */
 const BOUND: Shortcut[] = [
@@ -57,5 +65,35 @@ describe("shortcuts bound to registry actions (#1125)", () => {
 		outside.focus();
 		expect(runActionKey(ctrlF(), BOUND)).toBe(false);
 		expect(log.mock.calls).toEqual([]);
+	});
+});
+
+describe("the panel's tab actions", () => {
+	const TABS = [
+		"app.closeTab",
+		"app.reopenTab",
+		"app.nextTab",
+		"app.previousTab",
+	];
+	afterEach(() => setRemaps({}));
+
+	it("have no keys by default, and no other action is without", () => {
+		expect(
+			shortcutRows()
+				.filter((r) => !r.current)
+				.map((r) => r.id),
+		).toEqual(TABS);
+	});
+
+	it("take the keys a person sets, and only then", () => {
+		const altW = new KeyboardEvent("keydown", {
+			key: "w",
+			code: "KeyW",
+			altKey: true,
+		});
+		expect(matches(altW, "app.closeTab")).toBe(false);
+		setRemaps({ "app.closeTab": "Alt+W" });
+		expect(currentRemaps()).toEqual({ "app.closeTab": "Alt+W" });
+		expect(matches(altW, "app.closeTab")).toBe(true);
 	});
 });

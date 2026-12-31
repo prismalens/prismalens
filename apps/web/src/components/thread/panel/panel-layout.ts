@@ -121,6 +121,21 @@ export function layoutOf(raw: unknown): PanelLayout {
 	};
 }
 
+const idsOf = (node: DockNode): string[] =>
+	"tabs" in node ? node.tabs : node.split.flatMap(idsOf);
+
+/** The layout with every group's tabs in one, in the order they read. */
+export function oneGroup(layout: PanelLayout): PanelLayout {
+	if (!layout.dock) return layout;
+	const tabs = idsOf(layout.dock.root);
+	const shown = layout.active ?? tabs[0];
+	if (shown === undefined) return layout;
+	return {
+		...layout,
+		dock: { ...layout.dock, root: { size: 1, tabs, shown } },
+	};
+}
+
 const LAYOUT_KEY = "pl.panel.dock.";
 const RECENT_KEY = "pl.panel.docks";
 
