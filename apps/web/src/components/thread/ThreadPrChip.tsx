@@ -36,7 +36,9 @@ export const prCtx = (
 	onOpen: (prId: string) => void,
 	onRefresh?: () => void,
 	own?: boolean,
+	watch?: PrCtx["watch"],
 ): PrCtx => ({
+	...(watch ? { watch } : {}),
 	url: pr.url ?? "",
 	openPanel: () => onOpen(pr.id),
 	refresh: () => onRefresh?.(),
@@ -50,6 +52,7 @@ export const prCtx = (
 			refreshable: !!onRefresh,
 			failing: pr.checks?.state === "failing",
 			own: !!own,
+			watchable: !!watch,
 			comments: !!pr.reviewThreads?.some((t) => !t.resolved),
 		},
 	},
@@ -61,6 +64,7 @@ export function PrSurface({
 	onOpen,
 	onRefresh,
 	own,
+	watch,
 	children,
 }: {
 	pr: ChipPr;
@@ -68,12 +72,13 @@ export function PrSurface({
 	onRefresh?: () => void;
 	/** This thread is on the PR's branch (`context.ownPrIds`), so it may be asked to fix it (#1176 D5). */
 	own?: boolean;
+	watch?: PrCtx["watch"];
 	children: ReactElement;
 }) {
 	return (
 		<Surface
 			id="pr.chip"
-			ctx={prCtx(useAgentRequest(), pr, onOpen, onRefresh, own)}
+			ctx={prCtx(useAgentRequest(), pr, onOpen, onRefresh, own, watch)}
 		>
 			{children}
 		</Surface>

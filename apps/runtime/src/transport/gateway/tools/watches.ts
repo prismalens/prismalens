@@ -197,6 +197,7 @@ export function watchTools(data: WatchesData): HarnessTool[] {
 		defineHarnessTool({
 			...base,
 			...registered("pl_pr_create"),
+			runsAt: "auto",
 			world: "open",
 			input: CreatePrSchema,
 			askFirst: async (input, ctx) => {

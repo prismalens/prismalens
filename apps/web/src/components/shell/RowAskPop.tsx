@@ -127,6 +127,7 @@ export function RowAskPop({
 				now={now}
 				count={count}
 				openHref={onOpen}
+				project={t.projectName}
 			/>
 		</>
 	);

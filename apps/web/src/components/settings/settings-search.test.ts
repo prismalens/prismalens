@@ -42,12 +42,9 @@ describe("settings search, read from the registry", () => {
 		expect(searchSettings("   ")).toEqual([]);
 	});
 
-	it("says Always allow can cover requests in later sessions", () => {
-		const row = searchSettings("always allow").find(
-			(r) => r.anchor === "permissions-agents",
-		);
-		expect(row?.sentence).toBe(
-			"New threads start at this level. Change a thread’s level in its message box. Always allow lets the agent decide which future requests your approval covers. The approval can also cover requests in later sessions.",
+	it("finds what was always allowed", () => {
+		expect(searchSettings("always allow").map((r) => r.anchor)).toContain(
+			"permissions-always",
 		);
 	});
 
@@ -84,5 +81,26 @@ describe("settings search, read from the registry", () => {
 		expect(names()).toEqual(["harness-compact-idle-row"]);
 		mockIdleCompaction = false;
 		expect(names()).toEqual([]);
+	});
+});
+
+describe("where the MCP servers and shared instructions are", () => {
+	it("finds Tools for 'mcp'", () => {
+		expect(searchSettings("mcp").map((r) => r.anchor)).toContain(
+			"tools-shared",
+		);
+	});
+
+	it("keeps the old anchor on Shared instructions and puts tools-shared on Tools", () => {
+		expect(
+			settingRows()
+				.filter((r) =>
+					["agent-shared-set", "tools-shared"].includes(r.anchor ?? ""),
+				)
+				.map((r) => [r.anchor, r.tab, r.name]),
+		).toEqual([
+			["agent-shared-set", "agent", "Shared instructions"],
+			["tools-shared", "tools", "Shared with your agents"],
+		]);
 	});
 });

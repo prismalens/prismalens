@@ -326,6 +326,58 @@ test("a page's title stays in line with its rows when the sidebar was hidden", a
 	);
 });
 
+test.describe("the managing pages' widths", () => {
+	test.use({ viewport: { width: 1440, height: 900 } });
+
+	test("General, a project and a schedule share a 232 px list and stand at a thread's width and place, with no picked value cut", async ({
+		page,
+	}) => {
+		await page.goto("/settings?tab=projects&add=1");
+		await page.getByTestId("add-project-source").fill(process.cwd());
+		await page.getByTestId("add-project-submit").click();
+		await expect(page.getByTestId("project-page")).toBeVisible();
+		const project = new URL(page.url()).pathname;
+		const made = await page.request.post("/api/schedules", {
+			data: {
+				name: "Width check",
+				serviceId: null,
+				runbook: null,
+				brief: "Check the checkout",
+				recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
+				harness: "opencode",
+				model: null,
+				effort: null,
+				missedPolicy: "run_once",
+				catchUpMinutes: 60,
+			},
+		});
+		expect(made.ok(), await made.text()).toBe(true);
+		const { id } = (await made.json()) as { id: string };
+		for (const path of ["/settings?tab=general", project, `/schedules/${id}`]) {
+			await page.goto(path);
+			await expect(page.getByTestId("page-header")).toBeVisible({
+				timeout: 15_000,
+			});
+			const box = (id: string) => page.getByTestId(id).boundingBox();
+			// A thread's column: 760 px in the middle of what its 320 px sidebar leaves.
+			expect
+				.soft(await box("page-header"), path)
+				.toMatchObject({ x: 500, width: 760 });
+			expect.soft((await box("pages-column"))?.width, path).toBe(232);
+			// Each picked value shows whole beside its chevron.
+			const cut = await page
+				.locator("main [role=combobox] > span")
+				.evaluateAll((els) =>
+					els
+						.filter((e) => e.scrollWidth > e.clientWidth)
+						.map((e) => e.textContent),
+				);
+			expect.soft(cut, path).toEqual([]);
+		}
+		await page.request.delete(`/api/schedules/${id}`);
+	});
+});
+
 test.describe("Settings on a phone", () => {
 	test.use({ viewport: { width: 390, height: 844 } });
 

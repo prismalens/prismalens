@@ -70,6 +70,7 @@ it("opens a fresh home and returns the data, state, cache and workspace paths", 
 		expect(homeTree.endedAppSignIns()).toBe(join(home, "state", "ended-sign-ins.json"));
 		expect(statSync(join(home, "state")).isDirectory()).toBe(true);
 		expect(homeTree.attachments()).toBe(join(home, "data", "attachments"));
+		expect(homeTree.endedToolSignIns()).toBe(join(home, "state", "ended-tool-sign-ins.json"));
 		expect(homeTree.snapshots()).toBe(join(home, "data", "snapshots"));
 		expect(homeTree.imageCache()).toBe(join(home, "cache", "images"));
 		expect(homeTree.repos()).toBe(join(home, "repos"));

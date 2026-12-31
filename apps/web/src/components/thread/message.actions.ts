@@ -184,13 +184,14 @@ export function messageCtx(
 export interface QueuedCtx {
 	edit: () => void;
 	withdraw: () => void;
-	facts: Facts<"claimable" | "pending">;
+	facts: Facts<"claimable" | "pending" | "byApp">;
 }
 
 /** The queued object: the context its actions run with and the states they test. */
-export const queuedObject = defineObject<QueuedCtx, "claimable" | "pending">(
-	"queued",
-);
+export const queuedObject = defineObject<
+	QueuedCtx,
+	"claimable" | "pending" | "byApp"
+>("queued");
 
 const queuedWait = (f: Facts<"claimable" | "pending">) =>
 	!f.is?.claimable ? "Not saved yet" : f.is?.pending ? "Working on it" : false;
@@ -199,7 +200,8 @@ export const queuedEdit = defineAction({
 	id: "queued.edit",
 	label: "Edit",
 	icon: Pencil,
-	disabled: queuedWait,
+	// An edit would keep the app's name over the person's words.
+	disabled: (f) => (f.is?.byApp ? "An app wrote this" : queuedWait(f)),
 	run: (c) => c.edit(),
 });
 
@@ -218,6 +220,7 @@ export function queuedCtx(
 	pending: boolean,
 	edit: () => void,
 	withdraw: () => void,
+	byApp = false,
 ): QueuedCtx {
-	return { edit, withdraw, facts: { is: { claimable, pending } } };
+	return { edit, withdraw, facts: { is: { claimable, pending, byApp } } };
 }

@@ -10,6 +10,7 @@ import { RepositoryIconService } from "../../projects/repositories/repository-ic
 import { AttentionService } from "../../threads/attention/attention.service.js";
 import { FixThreadsService } from "../../threads/fix-threads.service.js";
 import { GitActionsService } from "../../threads/git-actions.service.js";
+import { IssueLinksService } from "../../threads/issue-links.service.js";
 import { LinksService } from "../../threads/links.service.js";
 import { PrFeedService } from "../../threads/pr-feed.service.js";
 import { PrSubscriptionsService } from "../../threads/pr-subscriptions/pr-subscriptions.service.js";
@@ -117,6 +118,7 @@ export function buildThreads(
 		bus,
 		dispatch,
 	);
+	const issueLinks = new IssueLinksService(prisma, pullRequests);
 	const references = new ReferencesService(prisma, [
 		new MessagesProvider(() => threadSearch),
 		new WorkItemsProvider(() => pullRequests),
@@ -294,6 +296,7 @@ export function buildThreads(
 		threadStatus,
 		attention,
 		pullRequests,
+		issueLinks,
 		references,
 		gitActions,
 		threads,

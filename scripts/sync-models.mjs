@@ -60,13 +60,15 @@ export function build(api, sources, date) {
 				if (Date.parse(m.release_date ?? date) < cutoff) continue;
 				const free = m.cost?.input === 0 && m.cost?.output === 0;
 				// Each fact is its own field: a deprecated free model is both legacy and training.
+				const id = src.prefixed ? `${provider}/${m.id}` : m.id;
 				models.push({
-					id: src.prefixed ? `${provider}/${m.id}` : m.id,
+					id,
 					name: m.name,
 					status: m.status === "deprecated" ? "legacy" : "current",
 					...(src.freeIsTraining && free ? { training: true } : {}),
 					maker: maker(m.canonical_model_id?.split("/")[0] ?? provider),
 					...(priceOf(m.cost) ? { price: priceOf(m.cost) } : {}),
+					...(id === src.naming ? { naming: true } : {}),
 				});
 			}
 		}

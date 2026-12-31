@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { Allowance } from "@prismalens/wire";
 /** Tool rows, child threads and context (#1101 cat 9-11): their states from fixtures. */
 import {
 	type CanonicalEvent,
 	callWork,
 	type FoldedTurn,
 	type SessionOpening,
+	type StoppedBy,
 } from "@prismalens/wire";
 import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
 import { ArtifactCard } from "@/components/run/ArtifactCard";
 import type { RunStep } from "@/components/run/run-steps";
 import { StepCard } from "@/components/run/StepCard";
+import { AlwaysLine } from "@/components/thread/AlwaysLine";
 import { CitedInLine } from "@/components/thread/composer/citations";
 import { SubagentNode } from "@/components/thread/SubagentNode";
 import { SubagentPane } from "@/components/thread/SubagentPane";
@@ -35,6 +38,7 @@ import { contextBreakdown } from "@/lib/context-breakdown";
 import { handoffRecord } from "@/lib/handoff-line";
 import type { InboundRow } from "@/lib/inbound-rows";
 import { sessionLine } from "@/lib/session-boundary";
+import { stoppedWords } from "@/lib/stopped-by";
 import type { SubagentView } from "@/lib/subagents";
 import {
 	sessionConfigLine,
@@ -463,6 +467,12 @@ const end = (
 	at: "2026-11-05T14:02:00Z",
 	...p,
 });
+
+const STOPPERS: StoppedBy[] = [
+	{ by: "app", id: "app-claude", name: "Claude Code" },
+	{ by: "thread", id: fixtureId("t-1"), title: "Fix the flaky test" },
+	{ by: "thread", id: fixtureId("t-2"), title: null, gone: true },
+];
 
 /** One raw error per failure `failureWords` names, then none and one it does not know; the stage reads its error from `title`. */
 const FAILURES: { id: string; key: string; title: string | null }[] = [
@@ -1114,6 +1124,26 @@ const shot = (
 	</Stage>
 );
 
+const allowed = (n: number, over: Partial<Allowance>): Allowance => ({
+	id: fixtureId(`always-${n}`),
+	rule: "npm test",
+	label: "npm test",
+	place: { kind: "project", id: fixtureId("p"), name: "demo-shop" },
+	everywhere: false,
+	at: "2026-11-13T09:40:00Z",
+	...over,
+});
+
+const ALWAYS = [
+	allowed(1, {}),
+	allowed(2, {
+		label:
+			'node scripts/import-orders.mjs --from 2026-01-01 --to 2026-03-31 --region eu-central --dry-run | grep "skipped" | sort | uniq -c',
+		place: { kind: "thread", id: fixtureId("t"), name: "Orders import" },
+	}),
+	allowed(3, { label: "git status", everywhere: true }),
+];
+
 const GRID = "grid gap-4 md:grid-cols-2";
 
 const artifact = (html: string) => ({
@@ -1131,6 +1161,17 @@ export const transcriptGallery: GallerySection[] = [
 			<div className="h-[320px] rounded-pool bg-canvas">
 				<Transcript items={PLACED} agent="The agent" />
 			</div>
+		),
+	},
+	{
+		id: "always-lines",
+		title: "What Always allow holds: a project, a thread, every project",
+		render: () => (
+			<ul className="flex list-none flex-col gap-2 p-0">
+				{ALWAYS.map((a) => (
+					<AlwaysLine key={a.id} allowed={a} />
+				))}
+			</ul>
 		),
 	},
 	{
@@ -1349,6 +1390,15 @@ export const transcriptGallery: GallerySection[] = [
 						title: `Started thread ${i + 1}`,
 						link: `/threads/00000000-0000-4000-8000-00000000000${i}`,
 						reason,
+						...(reason === "user_stop"
+							? {
+									stoppedBy: {
+										by: "app" as const,
+										id: "app-claude",
+										name: "Claude Code",
+									},
+								}
+							: {}),
 					})),
 				}}
 			/>
@@ -1469,6 +1519,20 @@ export const transcriptGallery: GallerySection[] = [
 						}),
 					])}
 					{shot(
+						{
+							id: "run-end-stopped-by",
+							title: "Stopped by an app, a thread, and a thread since deleted",
+						},
+						STOPPERS.map((by, i) =>
+							end(`stopped-by-${i}`, {
+								tone: "stale",
+								text: `${stoppedWords(by)} at 14:02`,
+								stoppedBy: by,
+								at: null,
+							}),
+						),
+					)}
+					{shot(
 						{ id: "run-end-provider-stop", title: "A provider stop's end" },
 						[
 							end("provider-stop", {
@@ -1539,6 +1603,33 @@ export const transcriptGallery: GallerySection[] = [
 						briefBy: "Pool size review",
 						briefFrom: "22222222-2222-4222-8222-222222222222",
 					},
+				)}
+				{shot(
+					{
+						id: "message-from-app",
+						title:
+							"A connected app's messages, and a batch it shares with yours",
+					},
+					[
+						op("app-1", {
+							state: "started",
+							text: "List the open pull requests that touch checkout.",
+							senders: [{ at: 0, name: "Claude Code", app: "app-claude" }],
+						}),
+						op("app-2", {
+							state: "not_delivered",
+							text: "Then rank them by risk.",
+							senders: [{ at: 0, name: "Claude Code", app: "app-claude" }],
+						}),
+						op("app-3", {
+							text: "Skip the drafts.\n\nAdd who owns each one.",
+							senders: [
+								{ at: 0, name: "You", you: true },
+								{ at: 18, name: "Claude Code", app: "app-claude" },
+							],
+						}),
+					],
+					{ h: "h-[260px]" },
 				)}
 				{shot(
 					{ id: "message-long", title: "Twelve lines: clamped with Show more" },

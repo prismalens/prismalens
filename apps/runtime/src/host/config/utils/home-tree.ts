@@ -84,6 +84,8 @@ export const homeTree = {
 		mkdirSync(at("state"), { recursive: true });
 		return at("state", "ended-sign-ins.json");
 	},
+	/** `H/state/ended-tool-sign-ins.json`: the same for sign-ins to tool servers. */
+	endedToolSignIns: (): string => at("state", "ended-tool-sign-ins.json"),
 	/** `H/data/snapshots`: git snapshot stores, one folder per run. */
 	snapshots: (): string => at("data", "snapshots"),
 	/** `H/data/browser/web/<instanceId>`: the built-in browser's Playwright profile. */

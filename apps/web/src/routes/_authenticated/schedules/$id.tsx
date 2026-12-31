@@ -125,8 +125,8 @@ function ScheduleHistoryPage({ id }: { id: string }) {
 
 	return (
 		<div className="flex h-full min-h-0 flex-col">
-			<div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 @container">
-				<div className="mx-auto grid max-w-(--reading-w) gap-5">
+			<div className="min-h-0 flex-1 overflow-y-auto pr-4 pb-6 pl-[calc(1rem+var(--page-shift))]">
+				<div className="mx-auto grid max-w-(--lane-w) gap-5 @container">
 					<ScheduleHeader
 						name={s.name}
 						ctx={headerCtx}

@@ -8,7 +8,6 @@ import type {
 	Quote,
 	ReferenceRef,
 	SettledInfo,
-	ThreadContext,
 } from "@prismalens/wire";
 import { act, type ReactNode, useContext } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -125,6 +124,9 @@ const slotState = vi.hoisted(() => ({
 	},
 }));
 
+// The box reads the thread's own routes; DetailsBox.test.tsx covers it.
+vi.mock("./box/DetailsBox", () => ({ DetailsBox: () => null }));
+vi.mock("./box/DetailsButton", () => ({ DetailsButton: () => null }));
 // The header's parent crumb reads the thread tree, outside what these tests cover.
 vi.mock("./ParentLink", () => ({ ParentLink: () => null }));
 vi.mock("./use-shared-set-line", () => ({ useSharedSetLine: () => null }));
@@ -141,7 +143,6 @@ const navigate = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 /** The URL's search, the side panel's tab actions, and the layout updates the page made. */
 const panelState = vi.hoisted(() => ({
 	search: {} as Record<string, unknown>,
-	context: undefined as ThreadContext | undefined,
 	paneCtx: null as null | ((p: string) => { closeTab: () => void }),
 	tabs: [] as Array<{ id: string; label: string }>,
 	tab: null as string | null,
@@ -218,6 +219,9 @@ vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
 }));
 
 // 3d891b694: the header reads who answered from the answer calls.
+vi.mock("@/lib/api/hooks/use-allowances-orpc", () => ({
+	useAllowances: () => ({ data: undefined }),
+}));
 vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 	useAnsweredHere: () => [],
 	useAnswerAsk: () => ({
@@ -289,7 +293,7 @@ vi.mock("@/lib/api/hooks/use-thread-tree-orpc", () => ({
 	useRevokeTreeAllowance: () => ({ mutate: vi.fn() }),
 }));
 vi.mock("@/lib/api/hooks/use-thread-context-orpc", () => ({
-	useThreadContext: () => ({ data: panelState.context, isLoading: false }),
+	useThreadContext: () => ({ data: undefined, isLoading: false }),
 }));
 
 vi.mock("@/lib/api/hooks/use-thread-pull-requests", () => ({
@@ -431,7 +435,6 @@ let root: Root;
 beforeAll(async () => {
 	await import("./Composer");
 	await import("./panel/ThreadSidePanel");
-	await import("./panel/DetailsActions");
 });
 
 beforeEach(() => {
@@ -445,7 +448,6 @@ beforeEach(() => {
 	forkThread.mockClear();
 	navigate.mockClear();
 	panelState.search = {};
-	panelState.context = undefined;
 	panelState.paneCtx = null;
 	panelState.tabs = [];
 	panelState.tab = null;
@@ -472,41 +474,6 @@ it("gives the terminal the thread's folder once its workspace exists, and none b
 		thread: "inv-1",
 		folder: "/app",
 	});
-});
-
-it("with the panel open, the header's Details shows a non-host viewer the workspace name and no folder opener", async () => {
-	panelState.search = { panel: "sub-agents" };
-	panelState.context = {
-		kind: "none",
-		threadId: "inv-1",
-		title: "Checkout thread",
-		helperPlace: null,
-		machine: { hostName: "workstation", os: "linux", isHost: false },
-		agent: { harness: null, model: null, effort: null },
-		workspace: {
-			layout: "folder",
-			cwd: "/home/user/release-notes",
-			repos: [],
-			kept: [],
-		},
-		lineage: [],
-		plan: null,
-		pullRequests: [],
-	};
-	await act(async () => root.render(<ThreadPage id="inv-1" />));
-	const button = container.querySelector<HTMLButtonElement>(
-		'[data-testid="phone-facts"]',
-	);
-	expect(button?.getAttribute("aria-label")).toBe("Details");
-	await act(async () => button?.click());
-	const card = () =>
-		document.querySelector('[role="dialog"] [data-testid="details-card"]');
-	await vi.waitFor(() =>
-		expect(
-			card()?.querySelector('[data-testid="details-place-name"]')?.textContent,
-		).toBe("release-notes"),
-	);
-	expect(card()?.querySelectorAll("button")).toHaveLength(0);
 });
 
 describe("ThreadPage send handling (#1024)", () => {
@@ -1002,7 +969,6 @@ describe("a settled thread says so on the message box", () => {
 		ends: {
 			wakes: 0,
 			watches: 1,
-			crons: 0,
 			doneAt: "2026-12-16T10:00:30.000Z",
 		},
 	};

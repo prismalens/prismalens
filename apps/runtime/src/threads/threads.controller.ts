@@ -14,6 +14,7 @@ import { sharedRead } from "../transport/live/shared-read.js";
 import { FollowUpRefused } from "./dispatch/dispatch.service.js";
 import type { FixThreadsService } from "./fix-threads.service.js";
 import type { GitActionsService } from "./git-actions.service.js";
+import type { IssueLinksService } from "./issue-links.service.js";
 import type { LinksService } from "./links.service.js";
 import type { PrFeedService } from "./pr-feed.service.js";
 import type { PullRequestsService } from "./pull-requests.service.js";
@@ -56,12 +57,27 @@ export class ThreadsController {
 		private readonly rewinds?: RewindService,
 		private readonly gitActions?: GitActionsService,
 		private readonly roots?: ThreadRootsService,
+		private readonly issueLinks?: IssueLinksService,
 	) {}
 
 	private need<T>(service: T | undefined): T {
 		if (!service)
 			throw new ORPCError("NOT_IMPLEMENTED", { message: "Not available" });
 		return service;
+	}
+
+	/**
+	 * Resume: the waiting messages go on and what Stop paused comes back. `since` names the hold on
+	 * screen; once another Stop took its place, neither happens.
+	 */
+	private async resumeStopped(
+		id: string,
+		since?: string,
+	): Promise<{ resumed: number }> {
+		const line = await this.lifecycle.continueThread(id, since);
+		if (since && !line.resumed) return line;
+		const jobs = await this.cronJobs.resumeStopped(id);
+		return { resumed: line.resumed + jobs.resumed };
 	}
 
 	routes() {
@@ -389,12 +405,37 @@ export class ThreadsController {
 				},
 			),
 
+			createCron: implement(threadsContract.createCron).handler(
+				({ input: { id, ...job }, context }) => {
+					requireOperate(context.request);
+					return this.cronJobs.createForUser(id, job);
+				},
+			),
+			updateCron: implement(threadsContract.updateCron).handler(
+				({ input, context }) => {
+					requireOperate(context.request);
+					return this.cronJobs.update(input);
+				},
+			),
+			runCron: implement(threadsContract.runCron).handler(
+				({ input, context }) => {
+					requireOperate(context.request);
+					return this.cronJobs.runNow(input.id, input.jobId);
+				},
+			),
+			cronFires: implement(threadsContract.cronFires).handler(({ input }) =>
+				this.cronJobs.fires(input.id, input.jobId, input.limit, input.cursor),
+			),
+			scheduled: implement(threadsContract.scheduled).handler(({ input }) =>
+				this.cronJobs.scheduled(input.id),
+			),
 			resumeScheduled: implement(threadsContract.resumeScheduled).handler(
 				({ input, context }) => {
 					requireOperate(context.request);
-					return this.lifecycle.continueThread(input.id, input.since);
+					return this.resumeStopped(input.id, input.since);
 				},
 			),
+
 			// POST /threads/:id/title - The user names it; the agent never renames it after
 			rename: implement(threadsContract.rename).handler(({ input }) =>
 				this.threads.rename(input.id, input.title),
@@ -509,6 +550,37 @@ export class ThreadsController {
 					input.id,
 					await this.pullRequests.list(input.id, { force: true }),
 				),
+			),
+
+			// GET /threads/:id/issues
+			issues: implement(threadsContract.issues).handler(({ input, context }) =>
+				sharedRead(
+					"issues",
+					input.id,
+					() => this.need(this.issueLinks).list(input.id),
+					context.request,
+				),
+			),
+
+			// POST /threads/:id/issues
+			linkIssue: implement(threadsContract.linkIssue).handler(({ input }) =>
+				this.need(this.issueLinks).link(input.id, input.url),
+			),
+
+			// DELETE /threads/:id/issues/:issueId
+			unlinkIssue: implement(threadsContract.unlinkIssue).handler(
+				async ({ input }) => ({
+					removed: await this.need(this.issueLinks).unlink(
+						input.id,
+						input.issueId,
+					),
+				}),
+			),
+
+			// POST /threads/:id/issues/refresh
+			refreshIssues: implement(threadsContract.refreshIssues).handler(
+				({ input }) =>
+					this.need(this.issueLinks).list(input.id, { force: true }),
 			),
 
 			// POST /threads/:id/links/resolve

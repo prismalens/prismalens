@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent, PendingAsk } from "@prismalens/wire";
+import type { CanonicalEvent, PendingAsk, ThreadState } from "@prismalens/wire";
 import {
 	createContext,
 	type ReactNode,
@@ -111,6 +111,8 @@ export interface PageFields
 	decided: AutoDecision[];
 	subagents: SubagentView[];
 	recallable: string[];
+	/** When the person last wrote; a message from an app, a thread or a restart is not theirs. */
+	lastMessageAt: string | null;
 	/** The agent is starting, and no event says more yet. */
 	starting: boolean;
 	/** A failed turn's last words, and its error as the record holds it. */
@@ -120,6 +122,8 @@ export interface PageFields
 	restingEvents: CanonicalEvent[];
 	/** The record this moment, for a press; reading it redraws nothing. */
 	eventsNow: () => CanonicalEvent[];
+	/** Whether PrismaLens's tools reached the agent, by turn. */
+	toolConnections: ThreadState["toolConnections"];
 	pull: (() => void) | undefined;
 	hasBefore: boolean;
 }
@@ -146,11 +150,14 @@ function usePageOf(
 		[events, isActive],
 	);
 	const sent = useMemo(
-		() => items.flatMap((i) => (i.kind === "operator" ? [i] : [])),
+		() =>
+			items.flatMap((i) => (i.kind === "operator" && !i.senders ? [i] : [])),
 		[items],
 	);
 	// Up in an empty box recalls the thread's own messages too, on a restored thread (#1101 row 13).
 	const recallable = useMemo(() => sent.map((i) => i.text).reverse(), [sent]);
+	const lastMessageAt =
+		sent.findLast((i) => !i.inbound && !i.system && !i.restart)?.at ?? null;
 	const failed = !!thread && failedTurnOf(thread, isActive);
 	const last = failed
 		? items.findLast((i) => i.kind === "prose" || i.kind === "line")
@@ -178,11 +185,13 @@ function usePageOf(
 		decided,
 		subagents,
 		recallable,
+		lastMessageAt,
 		starting: items.some((i) => i.kind === "line" && i.key === "starting"),
 		lastSaid,
 		lastError,
 		restingEvents: isActive ? NO_EVENTS : events,
 		eventsNow,
+		toolConnections: win?.state?.toolConnections,
 		pull: win?.pull,
 		hasBefore: !!win?.hasBefore,
 	});

@@ -41,6 +41,10 @@ vi.mock("@/components/shell/ThreadList", () => ({
 	}),
 }));
 
+vi.mock("@/lib/api/hooks/use-tool-clients-orpc", () => ({
+	useAppsWaiting: () => 0,
+}));
+
 const previews = vi.hoisted(() => ({
 	data: [] as { id: string; on: boolean }[],
 	status: "success",

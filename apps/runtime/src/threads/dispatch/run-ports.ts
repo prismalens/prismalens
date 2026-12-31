@@ -29,6 +29,7 @@ import type {
 	QueuePort,
 	RunThreadOptions,
 } from "../../agents/engine/index.js";
+import type { SetRun } from "../../agents/harness/agent-setup.service.js";
 import type { AgentRuntime } from "../../agents/harness/harness.service.js";
 import type {
 	RepoSource,
@@ -250,12 +251,17 @@ export interface RunPorts {
 		harness: HarnessId,
 		commands: AgentCommand[],
 	): Promise<void>;
+	/** What stands always allowed in the thread's project, read anew at each call. */
+	allowances?(
+		runId: string,
+	): Promise<NonNullable<RunThreadOptions["allowances"]>>;
 	/** The secrets the user gave this thread through `pl_secret_request`, by variable name, decrypted (#1024 spec B). */
 	requestedSecrets?(runId: string): Promise<RequestedSecrets>;
 	/** The PrismaLens set as one run on `harness` in `cwd` receives it (#1180 §3.3). */
 	sharedSet?(
 		harness: HarnessId,
 		cwd: string,
+		run: SetRun,
 	): Promise<RunThreadOptions["shared"] | null>;
 	/**
 	 * The scope's newest run started after this one, with its `Run #N` and

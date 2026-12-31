@@ -37,6 +37,8 @@ const ModelEntrySchema = /* @__PURE__ */ lazySchema(() =>
 				cacheWrite: z.number().nonnegative().optional(),
 			})
 			.optional(),
+		/** The one model that writes this agent's thread names (`catalogue-sources.json`). */
+		naming: z.boolean().optional(),
 	}),
 );
 export type ModelEntry = z.infer<typeof ModelEntrySchema>;
@@ -103,6 +105,24 @@ export function catalogueModels(
 	harnessId: string,
 ): ModelEntry[] {
 	return catalogue.harnesses[harnessId]?.models ?? [];
+}
+
+/**
+ * The entry of an agent's own list that is its naming model: the marked id, else an alias
+ * that is one word of it, as `haiku` is of `claude-haiku-5-5`.
+ */
+export function namingModelId(
+	catalogue: ModelCatalogue,
+	harnessId: string,
+	offered: readonly string[],
+): string | undefined {
+	const marked = catalogueModels(catalogue, harnessId).find(
+		(m) => m.naming,
+	)?.id;
+	if (!marked) return undefined;
+	if (offered.includes(marked)) return marked;
+	const words = marked.split("-");
+	return offered.find((id) => words.includes(id));
 }
 
 /** What the catalogue says about `modelId`; `known: false` is a note, never a refusal. */

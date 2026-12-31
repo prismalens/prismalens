@@ -1,0 +1,13 @@
+- text: Push
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Push, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - text: acme/orders
+    - note "fix/orders-index. Its own worktree"
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status

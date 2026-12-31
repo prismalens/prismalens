@@ -264,6 +264,48 @@ describe("Menu and ContextMenu", () => {
 		}
 	});
 
+	it("ContextMenu: a touch held in a nested row opens only that row's menu", async () => {
+		await act(async () => {
+			root.render(
+				<ContextMenu
+					entries={[{ id: "move", label: "Move", onSelect: vi.fn() }]}
+					label="Section actions"
+				>
+					<div>
+						<ContextMenu
+							entries={[{ id: "run", label: "Run", onSelect: vi.fn() }]}
+							label="Row actions"
+						>
+							<div>
+								<button type="button">Row</button>
+							</div>
+						</ContextMenu>
+					</div>
+				</ContextMenu>,
+			);
+		});
+		const row = container.querySelector("button") as HTMLButtonElement;
+		vi.useFakeTimers();
+		try {
+			await act(async () => {
+				row.dispatchEvent(
+					new PointerEvent("pointerdown", {
+						bubbles: true,
+						pointerType: "touch",
+					}),
+				);
+			});
+			await act(async () => void (await vi.advanceTimersByTimeAsync(700)));
+			expect(
+				[...document.querySelectorAll("[role=menu]")].map((m) =>
+					m.getAttribute("aria-label"),
+				),
+			).toEqual(["Row actions"]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("Menu and ContextMenu given the same entries render the same menu-<id> test ids in the same order", async () => {
 		const entries: MenuEntry[] = [
 			{ id: "cut", label: "Cut", onSelect: () => {} },
