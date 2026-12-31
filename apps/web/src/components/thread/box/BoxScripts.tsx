@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ProjectScript } from "@prismalens/wire";
 import { useState } from "react";
 import { Surface } from "@/components/kit/Surface";
 import { TerminalSign } from "@/components/kit/signs";
 import { Arrive } from "@/components/shared/Stay";
 import { lazyPart } from "@/lib/lazy";
+import type { StoredScript } from "@/lib/script-moments";
 import type { TerminalStore } from "@/lib/terminal/store";
 import type { DetailsCtx } from "../panel/details.actions";
 import { ScriptPlay, useScript } from "../ScriptPlay";
@@ -18,11 +18,6 @@ const ScriptDialog = lazyPart(() =>
 const RemoveScript = lazyPart(() =>
 	import("../panel/KindTab").then((m) => m.RemoveScript),
 );
-
-export type StoredScript = ProjectScript & { id: string };
-/** The project's own; the ones its folder declares stay in the panel's list. */
-export const storedScripts = (all: readonly ProjectScript[]) =>
-	all.filter((s): s is StoredScript => !!s.id);
 
 export interface ScriptRowsProps {
 	/** The thread's details, which a script's menu acts on. */
@@ -102,20 +97,26 @@ function Runnable({
 	onRemove: () => void;
 }) {
 	const run = useScript(terminal, threadId, s);
+	const command = s.line ?? s.command;
 	return (
 		<Surface
 			id="thread.script"
 			ctx={{
 				...ctx,
 				script: {
-					command: s.command,
+					command,
 					press: run.press,
 					stop: run.stop,
 					edit: onEdit,
 					remove: onRemove,
 				},
 				facts: {
-					is: { script: true, scriptRunning: run.running, ownScript: owner },
+					is: {
+						script: true,
+						scriptRunnable: run.can,
+						scriptRunning: run.running,
+						ownScript: owner,
+					},
 				},
 			}}
 		>
@@ -126,9 +127,11 @@ function Runnable({
 					is={run.running ? "running" : "idle"}
 					icon={TerminalSign}
 					label={s.name}
-					hint={s.command}
+					hint={command}
 					onOpen={owner ? onEdit : undefined}
-					act={<ScriptPlay name={s.name} run={run} className="mr-1" />}
+					act={
+						run.can && <ScriptPlay name={s.name} run={run} className="mr-1" />
+					}
 				/>
 			</div>
 		</Surface>

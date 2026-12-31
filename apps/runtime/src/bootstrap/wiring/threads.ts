@@ -95,6 +95,7 @@ export function buildThreads(
 		gitCredentials,
 		telemetry,
 		threadLifecycle,
+		runWorkspaces,
 	);
 	const repositoryIcons = new RepositoryIconService(
 		prisma,

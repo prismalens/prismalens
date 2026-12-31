@@ -5,6 +5,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { terminalStore } from "@/lib/terminal/store";
 import { TerminalView } from "./TerminalView";
 
 (
@@ -135,5 +136,68 @@ describe("TerminalView font wait", () => {
 		});
 		expect(terminalCtor).toHaveBeenCalledTimes(1);
 		expect(ticketMock).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("the script a terminal's socket names", () => {
+	let container: HTMLDivElement;
+	let root: Root;
+	let urls: URL[];
+	let realFonts: PropertyDescriptor | undefined;
+
+	beforeEach(() => {
+		urls = [];
+		ticketMock.mockReset();
+		ticketMock.mockResolvedValue({ ticket: "ticket-1" });
+		realFonts = Object.getOwnPropertyDescriptor(document, "fonts");
+		Object.defineProperty(document, "fonts", {
+			configurable: true,
+			value: { load: vi.fn(async () => []) },
+		});
+		vi.stubGlobal(
+			"WebSocket",
+			class {
+				static OPEN = 1;
+				readyState = 0;
+				constructor(url: string) {
+					urls.push(new URL(url));
+				}
+				send() {}
+				close() {}
+			},
+		);
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				observe() {}
+				unobserve() {}
+				disconnect() {}
+			},
+		);
+		container = document.createElement("div");
+		document.body.appendChild(container);
+		root = createRoot(container);
+	});
+
+	afterEach(async () => {
+		await act(async () => root.unmount());
+		container.remove();
+		for (const t of terminalStore.get().tabs) terminalStore.closeTab(t.id);
+		vi.unstubAllGlobals();
+		if (realFonts) Object.defineProperty(document, "fonts", realFonts);
+		else Reflect.deleteProperty(document, "fonts");
+	});
+
+	it.each([
+		["a saved script by its id", "s-1", "s-1"],
+		["a declared script as 1", undefined, "1"],
+		["no script for a plain shell", null, null],
+	])("names %s", async (_name, id, named) => {
+		if (id === null) terminalStore.newTab();
+		else terminalStore.runScript("t1:dev", "dev", "pnpm dev", id);
+		const tab = terminalStore.get().tabs.at(-1)?.id ?? 0;
+		await act(async () => root.render(<TerminalView tabId={tab} active />));
+		await vi.waitFor(() => expect(urls).toHaveLength(1));
+		expect(urls[0]?.searchParams.get("script")).toBe(named);
 	});
 });

@@ -41,10 +41,10 @@ import {
 } from "../../threads/dispatch/folder-lock.js";
 import { isGrouped, lastRootIds } from "../../threads/thread-roots.js";
 import {
-	type RunWorkspacesService,
 	readMemberOverride,
 	readProjectOverride,
-} from "../run-workspaces/run-workspaces.service.js";
+} from "../run-workspaces/project-overrides.js";
+import type { RunWorkspacesService } from "../run-workspaces/run-workspaces.service.js";
 import {
 	below,
 	destinationFor,

@@ -84,6 +84,10 @@ export function useUpdateProjectSettings(id: string) {
 			void queryClient.invalidateQueries({
 				queryKey: orpc.repositories.runBase.key({ input: { id } }),
 			});
+			// Its Setup and Cleanup commands are listed as scripts.
+			void queryClient.invalidateQueries({
+				queryKey: orpc.repositories.scripts.key({ input: { id } }),
+			});
 		},
 		// A refused edit was made on old values: read the new ones, the draft stays.
 		onError: () => void queryClient.invalidateQueries({ queryKey: keyOf(id) }),

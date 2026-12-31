@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { personEnv } from "@prismalens/agent-host";
 import { windowsProgram } from "@prismalens/agent-host/path-lookup";
 import {
@@ -9,10 +10,6 @@ import {
 	type DiskWorkspace,
 	type FolderAppId,
 	type KeptWorkspace,
-	type MemberOverride,
-	MemberOverrideSchema,
-	type ProjectOverride,
-	ProjectOverrideSchema,
 	type RunWorkspaceGlobal,
 	type RunWorkspaceOverride,
 	RunWorkspaceOverrideSchema,
@@ -37,6 +34,7 @@ import {
 	defaultWorktreeRoot,
 	isRunBound,
 	keptWorkspaces,
+	type RecordedRemoval,
 	readKept,
 	removeKeptWorkspace,
 	runIdOf,
@@ -49,8 +47,12 @@ import { Logger } from "../../host/logger/index.js";
 import { oneAtATime } from "../../host/turns.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { sameCheckout } from "../../threads/dispatch/checkout-lease.js";
+import type { EventBus } from "../../threads/dispatch/event-bus.js";
+import { scriptRunBody } from "../../threads/dispatch/script-runs.js";
 import { recordBranches } from "../../threads/dispatch/thread-worktrees.js";
 import { readThreadContextSettings } from "../../threads/thread-context-settings.js";
+import { recordWatchEvent } from "../../threads/watch-events.js";
+import { momentScripts } from "../repositories/project-scripts.js";
 import { cleanStorage, LOCATIONS_KEY } from "./clean-storage.js";
 import { folderBytes, freeBytesAt } from "./disk-usage.js";
 import {
@@ -59,6 +61,10 @@ import {
 	existingInsideRoot,
 	launch,
 } from "./editors.js";
+import {
+	readMemberOverride,
+	readProjectOverride,
+} from "./project-overrides.js";
 
 const GLOBAL_KEY = "runWorkspace.global";
 // Read only: a service's saved override still governs the workspaces it kept (#1673).
@@ -74,16 +80,20 @@ const HOUR_MS = 60 * 60_000;
 const PROJECT_OWN = {
 	id: true,
 	url: true,
+	subPath: true,
+	metadata: true,
 	overrides: true,
 	settingsRevision: true,
-	members: { select: { path: true, overrides: true } },
+	members: { select: { id: true, path: true, overrides: true } },
 } as const;
 interface ProjectOwn {
 	id: string;
 	url: string;
+	subPath: string | null;
+	metadata: string | null;
 	overrides: string | null;
 	settingsRevision: number;
-	members: { path: string; overrides: string | null }[];
+	members: { id: string; path: string; overrides: string | null }[];
 }
 
 export class RunWorkspaceNotFoundError extends Error {}
@@ -111,11 +121,14 @@ export class RunWorkspacesService {
 	private sweeping: Promise<void> | null = null;
 	private retaining: Promise<number> | null = null;
 	private readonly quitting = new AbortController();
-	private pending: WorkspaceRemoval[] = [];
+	private pending: RecordedRemoval[] = [];
 	private readonly writing = oneAtATime();
 	private writeError: string | null = null;
 
-	constructor(private readonly prisma: PrismaService) {}
+	constructor(
+		private readonly prisma: PrismaService,
+		private readonly bus?: EventBus,
+	) {}
 
 	/** A stop tells removals to end first, then waits for the sweep and what it still writes. */
 	readonly lifetime = inOrder(
@@ -247,6 +260,7 @@ export class RunWorkspacesService {
 			where: {
 				OR: [
 					{ overrides: { not: null } },
+					{ metadata: { contains: '"moments"' } },
 					{ members: { some: { overrides: { not: null } } } },
 				],
 			},
@@ -286,7 +300,11 @@ export class RunWorkspacesService {
 		const self = row.members.find((m) => m.path === row.url);
 		this.projects.set(row.id, {
 			revision: row.settingsRevision,
-			own: { ...project, ...readMemberOverride(self?.overrides ?? null) },
+			own: {
+				...project,
+				...readMemberOverride(self?.overrides ?? null),
+				scripts: momentScripts(row, self),
+			},
 		});
 	}
 
@@ -432,7 +450,7 @@ export class RunWorkspacesService {
 	}
 
 	/** Newest first, the last {@link REMOVALS_KEPT}; writes are queued so none is lost. */
-	private record(removals: WorkspaceRemoval[]): void {
+	private record(removals: RecordedRemoval[]): void {
 		this.pending.push(...removals);
 		void this.writing(() =>
 			this.recordPending().catch((e) => {
@@ -474,10 +492,10 @@ export class RunWorkspacesService {
 			.array(WorkspaceRemovalSchema)
 			.safeParse(parseJson(row?.value ?? "[]"));
 		const value = JSON.stringify(
-			[...batch.toReversed(), ...(before.success ? before.data : [])].slice(
-				0,
-				REMOVALS_KEPT,
-			),
+			[
+				...batch.toReversed().map(({ ran: _ran, ...r }) => r),
+				...(before.success ? before.data : []),
+			].slice(0, REMOVALS_KEPT),
 		);
 		await this.prisma.setting.upsert({
 			where: { key: REMOVALS_KEY },
@@ -485,6 +503,33 @@ export class RunWorkspacesService {
 			update: { value },
 		});
 		this.pending.splice(0, batch.length);
+		for (const r of batch) await this.tellThread(r);
+	}
+
+	/** What ran before a worktree was removed, in its thread, dated at the thread's last event so it doesn't read as activity. */
+	private async tellThread(r: RecordedRemoval): Promise<void> {
+		if (!r.runId || !r.ran?.length || !this.bus) return;
+		try {
+			const last = await this.prisma.threadEvent.findFirst({
+				where: { threadId: r.runId },
+				orderBy: { seq: "desc" },
+				select: { createdAt: true },
+			});
+			if (!last) return;
+			const batch = randomUUID();
+			for (const [i, result] of r.ran.entries())
+				await recordWatchEvent(
+					this.prisma,
+					this.bus,
+					r.runId,
+					await scriptRunBody(r.runId, "worktree-removed", batch, i, result),
+					last.createdAt,
+				);
+		} catch (e) {
+			this.logger.warn(
+				`Could not record what ran before ${r.dir} was removed: ${(e as Error).message}`,
+			);
+		}
 	}
 
 	/** A finished run's workspaces still on disk, kept by its rule or by a guard, with the latest reason recorded. */
@@ -710,14 +755,6 @@ function keptReason(s: RunWorkspaceSettings): string {
 		s.retention.kind === "keep-until-resolved"
 		? s.retention.kind
 		: "changed";
-}
-
-export function readProjectOverride(json: string | null): ProjectOverride {
-	return ProjectOverrideSchema.safeParse(parseJson(json ?? "")).data ?? {};
-}
-
-export function readMemberOverride(json: string | null): MemberOverride {
-	return MemberOverrideSchema.safeParse(parseJson(json ?? "")).data ?? {};
 }
 
 function parseJson(text: string): unknown {

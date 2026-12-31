@@ -110,7 +110,7 @@ export function buildRuns(
 		prisma,
 		credentials,
 	);
-	const runWorkspaces = new RunWorkspacesService(prisma);
+	const runWorkspaces = new RunWorkspacesService(prisma, bus);
 	const threadQueue = new ThreadQueue(prisma);
 	const dispatch: DispatchService = new DispatchService(
 		bus,
