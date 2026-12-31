@@ -54,7 +54,8 @@ export class ScenarioApp {
 	private app: ReturnType<typeof lookup> | null = null;
 	/** The running app's Express app: a scenario reads what it registered. */
 	express: Express | null = null;
-	private device: DeviceHeaders | undefined;
+	/** What this paired device signs in with; set by the first boot. */
+	device: DeviceHeaders | undefined;
 	url = "";
 
 	/** `mcp`: the fake agent takes the gateway, so its sessions can call PrismaLens's tools. */

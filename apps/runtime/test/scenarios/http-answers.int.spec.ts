@@ -8,11 +8,9 @@ import { ScenarioApp } from "./support/scenario-app.js";
 vi.setConfig({ testTimeout: 60_000 });
 
 const pl = new ScenarioApp();
-let cookie = "";
 
 beforeAll(async () => {
 	await pl.boot();
-	cookie = (pl as unknown as { cookie: string }).cookie;
 }, 60_000);
 
 afterAll(async () => {
@@ -32,7 +30,7 @@ const send = (path: string, ask: Ask = {}) =>
 		headers: {
 			origin: pl.url,
 			"content-type": ask.type ?? "application/json",
-			...(ask.signedOut ? {} : { cookie }),
+			...(ask.signedOut ? {} : pl.device),
 		},
 		...(ask.body === undefined ? {} : { body: ask.body }),
 	});
@@ -198,6 +196,7 @@ describe("The server's own answers", () => {
 		expect((await rpc(first.url, first.token)).status).toBe(200);
 		expect((await rpc(second.url, second.token)).status).toBe(200);
 		const crossed = [await rpc(first.url, second.token), await rpc(second.url, first.token)];
+		const cookie = pl.device?.cookie ?? "";
 		const device = await rpc(first.url, decodeURIComponent(cookie.slice(cookie.indexOf("=") + 1)));
 
 		const refusal = async (res: Response) => ({
