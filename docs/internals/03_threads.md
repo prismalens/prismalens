@@ -1,5 +1,7 @@
 # Threads
 
+**For chat, [docs/blocks/01_chat.md](../blocks/01_chat.md) is the authority; where this page differs, it wins.**
+
 A thread is a conversation with one agent at a time. The user sends a message, the agent works through a turn, and the thread rests until the next message, a scheduled wake or a watched event. Every turn is recorded as a stream of canonical events, and the app derives the rest from it.
 
 ## Where it lives

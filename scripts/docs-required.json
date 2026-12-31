@@ -15,6 +15,7 @@
 		"SECURITY.md",
 		"VERSIONING.md",
 		"docs/README.md",
+		"docs/blocks/01_chat.md",
 		"docs/contributing/journeys.md",
 		"docs/contributing/migrations.md",
 		"docs/contributing/previews.md",
