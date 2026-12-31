@@ -2,15 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import type { FolderAppId } from "@prismalens/wire";
-import {
-	AppWindow,
-	Folder,
-	FolderOpen,
-	Lock,
-	SquareTerminal,
-} from "lucide-react";
+import { AppWindow, Folder, FolderOpen, Lock } from "lucide-react";
 import { AppMark } from "@/components/icons/app-marks";
 import type { MenuEntry } from "./menu-entries";
+import { TerminalSign } from "./signs";
 
 /** Where a folder opens: an app on this computer, or its file manager. */
 export type AppChoice = FolderAppId | "system";
@@ -48,7 +43,7 @@ export const openInRow = {
 };
 export const openTerminalRow = {
 	label: "Open terminal here",
-	icon: SquareTerminal,
+	icon: TerminalSign,
 	when: (f: { is?: { terminal?: boolean } }) => !!f.is?.terminal,
 	run: (c: { folder?: FolderOpener | undefined }) => c.folder?.terminal?.(),
 };

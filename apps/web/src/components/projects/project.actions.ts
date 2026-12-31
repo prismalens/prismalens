@@ -10,7 +10,6 @@ import {
 	MessagesSquare,
 	Palette,
 	SquarePen,
-	SquareTerminal,
 	Trash2,
 } from "lucide-react";
 import {
@@ -24,6 +23,7 @@ import {
 	openInRow,
 	openTerminalRow,
 } from "@/components/kit/folder-opener";
+import { TerminalSign } from "@/components/kit/signs";
 import { copyText } from "@/lib/clipboard";
 
 /** A project in the list. */
@@ -160,7 +160,7 @@ export const folderOpenHost = defineAction({
 export const folderCommands = defineAction({
 	id: "projectFolder.commands",
 	label: "Its own commands…",
-	icon: SquareTerminal,
+	icon: TerminalSign,
 	when: (f) => !!f.is?.several && !f.is.leftOut,
 	run: (c) => c.commands(),
 });
