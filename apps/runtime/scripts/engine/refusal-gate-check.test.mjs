@@ -10,6 +10,11 @@ import { beforeEach, test } from "node:test";
 
 import { assertRefusalGate } from "./refusal-gate-check.mjs";
 
+const DEVICE = {
+	cookie: "prismalens.device.synthetic=abc",
+	"x-prismalens-device-key": "synthetic-key",
+};
+
 beforeEach((t) => {
 	t.mock.timers.enable({ apis: ["setTimeout"] });
 	const tick = setImmediate(() => t.mock.timers.runAll());
@@ -39,7 +44,7 @@ const response = (status, body) => ({
  * @param {object} [opts]
  * @param {string} [opts.refusalBody] Body for POST /api/threads.
  * @param {number} [opts.refusalStatus]
- * @param {string} [opts.cookie]
+ * @param {Record<string, string> | null} [opts.device]
  * @param {object} [opts.verdict] What resolveExpected() returns.
  * @param {string} [opts.log] Boot-log contents the fork gate reads.
  */
@@ -57,7 +62,7 @@ async function run(opts = {}) {
 				opts.refusalBody ?? REFUSAL_412,
 			);
 		},
-		cookie: opts.cookie ?? "prismalens.session=abc",
+		device: opts.device === undefined ? DEVICE : opts.device,
 		resolveExpected: async () => {
 			resolveExpectedCalls++;
 			return opts.verdict ?? VERDICT;
@@ -152,7 +157,7 @@ test("the error-path-only LiveThreadRun context also trips the fork gate", async
 });
 
 test("no session short-circuits before any request", async () => {
-	const r = await run({ cookie: "" });
+	const r = await run({ device: null });
 	assert.deepEqual(r.names, ["bad:refusal"]);
 	assert.deepEqual(r.requests, []);
 	assert.equal(r.partBLogOffset, 0);
@@ -168,7 +173,7 @@ test("sample is optional — omitting it does not throw", async () => {
 	const events = [];
 	await assertRefusalGate({
 		json: async () => response(412, REFUSAL_412),
-		cookie: "s=1",
+		device: DEVICE,
 		resolveExpected: async () => VERDICT,
 		readLog: () => "",
 		getLogOffset: () => 0,

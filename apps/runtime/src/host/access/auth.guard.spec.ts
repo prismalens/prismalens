@@ -15,6 +15,7 @@ const feed: HandlerRoute = {
 	access: "view",
 	refusal: "This device can't view runs.",
 	open: false,
+	needsKey: false,
 };
 
 describe("AuthGuard", () => {

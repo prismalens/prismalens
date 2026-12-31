@@ -7,12 +7,13 @@ import { threadPath } from "@prismalens/wire/thread-paths";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { type DeviceHeaders, redeem } from "./support/device.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 120_000 });
 
 const pl = new ScenarioApp({ mcp: true });
-let device = "";
+let device: DeviceHeaders;
 
 beforeAll(async () => {
 	await pl.boot();
@@ -26,25 +27,18 @@ afterAll(async () => {
 });
 
 /** A second device paired to view, answer and operate, without `admin:access`. */
-async function pairDevice(): Promise<string> {
+async function pairDevice(): Promise<DeviceHeaders> {
 	const link = await createPairingLink(prismaPairingStore(await pl.prisma()), {
 		label: "phone",
 		scopes: DEVICE_SCOPES,
 	});
-	const res = await fetch(`${pl.url}/api/pairing/redeem`, {
-		method: "POST",
-		headers: { "content-type": "application/json", origin: pl.url },
-		body: JSON.stringify({ token: link.token, name: "phone" }),
-	});
-	const cookie = res.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."));
-	if (res.status !== 200 || !cookie) throw new Error(`pairing failed: ${res.status}`);
-	return cookie.split(";")[0] ?? "";
+	return redeem(pl.url, link.token, "phone");
 }
 
 const asDevice = (path: string, body?: unknown) =>
 	fetch(`${pl.url}/api${path}`, {
 		method: body === undefined ? "GET" : "POST",
-		headers: { "content-type": "application/json", origin: pl.url, cookie: device },
+		headers: { "content-type": "application/json", origin: pl.url, ...device },
 		...(body === undefined ? {} : { body: JSON.stringify(body) }),
 	});
 

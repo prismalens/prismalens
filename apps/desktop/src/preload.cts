@@ -36,6 +36,8 @@ contextBridge.exposeInMainWorld("prismalensDesktop", {
 		ipcRenderer.invoke("prismalens:pick-folder"),
 	terminalKey: (): string | undefined =>
 		ipcRenderer.sendSync("prismalens:terminal-key") ?? undefined,
+	deviceKey: (): string | undefined =>
+		ipcRenderer.sendSync("prismalens:device-key") ?? undefined,
 	onTerminalKey: (listener: () => void) => {
 		const on = () => listener();
 		ipcRenderer.on("prismalens:terminal-key-changed", on);

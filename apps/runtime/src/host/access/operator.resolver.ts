@@ -10,13 +10,16 @@
  * own browser is a device too, paired through the startup link `pl up` prints.
  */
 
+import { DEVICE_KEY_HEADER } from "@prismalens/wire";
 import type { Request } from "express";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	authenticateDeviceToken,
 	type DeviceRecord,
+	deviceKeyMatches,
 	prismaPairingStore,
 } from "../auth/index.js";
+import { getOrCreateAuthSecret } from "../config/index.js";
 import {
 	type DeviceCredential,
 	readDeviceCredential,
@@ -46,6 +49,15 @@ export class OperatorResolver {
 	async resolve(request: Request): Promise<Operator | null> {
 		const { operator } = await this.resolveWithReason(request);
 		return operator;
+	}
+
+	/** Whether the request carries its device's key. */
+	holdsKey(request: Request, device: DeviceRecord): boolean {
+		const sent = request.headers[DEVICE_KEY_HEADER];
+		return (
+			typeof sent === "string" &&
+			deviceKeyMatches(sent, device.id, getOrCreateAuthSecret())
+		);
 	}
 
 	async resolveWithReason(request: Request): Promise<OperatorResolution> {

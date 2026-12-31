@@ -66,6 +66,8 @@ const RedeemInputSchema = /* @__PURE__ */ lazySchema(() =>
 const RedeemResponseSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		device: z.object({ id: z.string(), name: z.string() }),
+		/** Sent back as `x-prismalens-device-key` with every request that changes something. */
+		deviceKey: z.string(),
 		/** Only for an operator link redeemed on the host itself: the terminal's second credential (#931). */
 		terminalKey: z.string().optional(),
 	}),

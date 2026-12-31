@@ -159,6 +159,7 @@ export class SettingsService {
 			await tx.threadBatch.deleteMany({});
 			// Integrations
 			await tx.connection.deleteMany({});
+			await tx.pairedHost.deleteMany({});
 			// Registered integrations hold encrypted OAuth client secrets.
 			await tx.integration.deleteMany({});
 			await tx.setting.deleteMany({});

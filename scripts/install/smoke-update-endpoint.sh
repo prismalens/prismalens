@@ -81,12 +81,14 @@ link=$(env -i HOME="$work/home" PATH="$clean_path" "$bin/pl" pair --operator --h
 token=${link#*#}
 [ "$token" != "$link" ] || token=
 [ -n "$token" ] || fail "no operator token in: $link"
-cookie=$(curl -s -o /dev/null -D - -H "content-type: application/json" -H "origin: $url" \
+cookie=$(curl -s -o "$work/redeem.json" -D - -H "content-type: application/json" -H "origin: $url" \
 	-d "{\"token\":\"$token\",\"name\":\"smoke\"}" "$url/api/pairing/redeem" |
 	sed -n 's/^[Ss]et-[Cc]ookie: \(prismalens\.device\.[^;]*\).*/\1/p' | head -n 1)
 [ -n "$cookie" ] || fail "pairing as the operator"
+key=$(sed -n 's/.*"deviceKey":"\([^"]*\)".*/\1/p' "$work/redeem.json")
+[ -n "$key" ] || fail "pairing gave no device key"
 
-status=$(curl -s -o "$work/install.json" -w '%{http_code}' -H "cookie: $cookie" -H "content-type: application/json" \
+status=$(curl -s -o "$work/install.json" -w '%{http_code}' -H "cookie: $cookie" -H "x-prismalens-device-key: $key" -H "content-type: application/json" \
 	-H "origin: $url" -d "{\"version\":\"$next\"}" "$url/api/settings/update/install")
 [ "$status" = 202 ] || { cat "$work/install.json" >&2; fail "install answered $status"; }
 

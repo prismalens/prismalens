@@ -232,16 +232,12 @@ async function redeemLinkToken(
 	return { token: deviceToken, device, linkId: link.id };
 }
 
-/**
- * An already-paired host browser trades a fresh operator link for its
- * terminal key (#931) without pairing a second device. Only a link that
- * grants `admin:access` counts; it is used up like a redeemed one.
- */
-export async function claimOperatorLink(
+/** The unused operator link behind a token. Only one that grants `admin:access` counts. */
+export async function findOperatorLink(
 	store: PairingStore,
 	token: string,
 	now: Date = new Date(),
-): Promise<void> {
+): Promise<{ id: string }> {
 	const link = await store.findLinkByHash(hashToken(token));
 	if (!link || !parseScopes(link.scopes).includes(ACCESS_SCOPE)) {
 		throw new PairingError(
@@ -261,6 +257,19 @@ export async function claimOperatorLink(
 			"This link has expired. Run `pl pair --operator` for another.",
 		);
 	}
+	return link;
+}
+
+/**
+ * An already-paired host browser trades a fresh operator link for its
+ * keys (#931) without pairing a second device. The link is used up like a redeemed one.
+ */
+export async function claimOperatorLink(
+	store: PairingStore,
+	token: string,
+	now: Date = new Date(),
+): Promise<void> {
+	const link = await findOperatorLink(store, token, now);
 	if (!(await store.claimLink(link.id))) {
 		throw new PairingError(
 			"used",

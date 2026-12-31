@@ -52,10 +52,10 @@ export const terminalContract = {
 			method: "POST",
 			path: "/terminal/key",
 			summary:
-				"Exchange an unused operator link for this device's terminal key",
+				"Exchange an unused operator link for this device's terminal key and device key",
 			tags: ["terminal"],
 		})
-		.meta(OWNER)
+		.meta({ ...OWNER, givesKey: true })
 		.input(TerminalClaimKeyInputSchema)
-		.output(z.object({ key: z.string() })),
+		.output(z.object({ key: z.string(), deviceKey: z.string() })),
 };

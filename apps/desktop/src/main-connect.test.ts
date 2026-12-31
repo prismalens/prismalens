@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { deviceCookieName } from "prismalens/host/auth/device-cookie";
@@ -593,7 +593,7 @@ it("pairs this computer's window on a fresh pairing, redeeming a fresh operator 
 				origin: new Headers(init?.headers).get("origin"),
 				body: JSON.parse(String(init?.body)),
 			});
-			return new Response("{}", {
+			return Response.json({ deviceKey: "dk", terminalKey: "tk" }, {
 				headers: { "set-cookie": `${deviceCookieName("instance")}=device-from-redeem; Path=/` },
 			});
 		};
@@ -601,10 +601,14 @@ it("pairs this computer's window on a fresh pairing, redeeming a fresh operator 
 	expect({
 		redeems,
 		cookies: h.cookieSets.map(({ url, name, value, httpOnly, sameSite, path: at }) => ({ url, name, value, httpOnly, sameSite, path: at })),
+		keys: ["device-keys.json", "terminal-keys.json"].map((name) =>
+			JSON.parse(readFileSync(path.join(h.paths.get("userData") ?? "", name), "utf8")),
+		),
 		loads: window.loads,
 	}).toEqual({
 		redeems: [{ url: `${LOCAL}/api/pairing/redeem`, origin: LOCAL, body: { token: "operator-link", name: "Desktop app" } }],
 		cookies: [{ url: LOCAL, name: deviceCookieName("instance"), value: "device-from-redeem", httpOnly: true, sameSite: "lax", path: "/" }],
+		keys: [{ instance: "dk" }, { instance: "tk" }],
 		loads: [`${LOCAL}/`],
 	});
 }, 60_000);

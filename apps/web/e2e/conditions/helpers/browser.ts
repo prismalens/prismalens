@@ -2,19 +2,18 @@
 // Copyright 2026 Sumit Patel
 
 import type { Browser, BrowserContextOptions } from "@playwright/test";
+import type { Device } from "../../../../../scripts/fakes/conditions/lib.mjs";
+import { signInContext } from "../../../../../scripts/lib/device-headers.mjs";
 
 /** A browser context already paired with the server at `url`, as the host's own browser is. */
 export async function pairedContext(
 	browser: Browser,
 	url: string,
-	cookie: string,
+	device: Device,
 	options: BrowserContextOptions = {},
 ) {
 	const context = await browser.newContext({ baseURL: url, ...options });
-	const [name, ...value] = cookie.split("=");
-	await context.addCookies([
-		{ name: name as string, value: value.join("="), url },
-	]);
+	await signInContext(context, url, device);
 	return context;
 }
 

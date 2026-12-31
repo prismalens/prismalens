@@ -83,15 +83,15 @@ export async function quitAfterBackend<C extends QuitChild>(
 	act.stop(child);
 }
 
-/** `POST /api/settings/update/quit-check` with the owner's token. */
+/** `POST /api/settings/update/quit-check` as the owner's device. */
 export async function askBackend(
 	baseUrl: string,
-	token: string,
+	headers: Record<string, string>,
 	fetchImpl: typeof fetch = fetch,
 ): Promise<QuitDecision> {
 	const res = await fetchImpl(`${baseUrl}/api/settings/update/quit-check`, {
 		method: "POST",
-		headers: { authorization: `Bearer ${token}` },
+		headers,
 	});
 	if (!res.ok) throw new Error(`quit-check answered ${res.status}`);
 	const body = (await res.json()) as { decision?: unknown };

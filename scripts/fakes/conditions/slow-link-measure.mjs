@@ -188,7 +188,11 @@ async function signIn(browser, base, viewport) {
 	await p0.evaluate(() =>
 		fetch("/api/settings/telemetry", {
 			method: "PUT",
-			headers: { "content-type": "application/json" },
+			headers: {
+				"content-type": "application/json",
+				"x-prismalens-device-key":
+					localStorage.getItem("prismalens.device.key") ?? "",
+			},
 			body: JSON.stringify({ choice: "off" }),
 		}),
 	);
@@ -196,7 +200,11 @@ async function signIn(browser, base, viewport) {
 	await p0.evaluate(() =>
 		fetch("/api/projects/import/dismiss", {
 			method: "POST",
-			headers: { "content-type": "application/json" },
+			headers: {
+				"content-type": "application/json",
+				"x-prismalens-device-key":
+					localStorage.getItem("prismalens.device.key") ?? "",
+			},
 			body: JSON.stringify({ dismissed: true }),
 		}),
 	);

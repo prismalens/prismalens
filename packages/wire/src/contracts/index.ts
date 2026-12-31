@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-export type { RouteAccess, RouteMeta } from "./access.js";
+export {
+	DEVICE_KEY_HEADER,
+	DEVICE_KEY_REASON,
+	type RouteAccess,
+	type RouteMeta,
+} from "./access.js";
 export * from "./agents.js";
 export {
 	type Allowance,
@@ -12,6 +17,18 @@ export {
 export { attentionContract } from "./attention.js";
 export { browserContract } from "./browser.js";
 export { draftsContract, referencesContract } from "./composer.js";
+export {
+	HOME_HOST,
+	HOST_STATES,
+	type HostFrame,
+	HostFrameSchema,
+	HostLiveSchema,
+	type HostState,
+	HostStateSchema,
+	hostsContract,
+	type PairedHost,
+	PairedHostSchema,
+} from "./hosts.js";
 export { type InstanceInfo, instanceContract } from "./instance.js";
 export { integrationsContract } from "./integrations.js";
 export {
@@ -79,6 +96,7 @@ import { allowancesContract } from "./allowances.js";
 import { attentionContract } from "./attention.js";
 import { browserContract } from "./browser.js";
 import { draftsContract, referencesContract } from "./composer.js";
+import { hostsContract } from "./hosts.js";
 import { instanceContract } from "./instance.js";
 import { integrationsContract } from "./integrations.js";
 import { liveContract } from "./live.js";
@@ -128,6 +146,7 @@ export type Contract = {
 	sources: typeof sourcesContract;
 	setup: typeof setupContract;
 	operator: typeof operatorContract;
+	hosts: typeof hostsContract;
 	instance: typeof instanceContract;
 	pairing: typeof pairingContract;
 	push: typeof pushContract;
@@ -160,6 +179,7 @@ export const contract: Contract = {
 	sources: sourcesContract,
 	setup: setupContract,
 	operator: operatorContract,
+	hosts: hostsContract,
 	instance: instanceContract,
 	pairing: pairingContract,
 	push: pushContract,

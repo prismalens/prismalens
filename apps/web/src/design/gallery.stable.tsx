@@ -53,7 +53,12 @@ const pair =
 			className="relative h-[420px] overflow-hidden [transform:translateZ(0)]"
 			data-testid={`gallery-${id}`}
 		>
-			<PairView token={token} operatorReason={operatorReason} redeem={redeem} />
+			<PairView
+				token={token}
+				operatorReason={operatorReason}
+				redeem={redeem}
+				onPaste={() => undefined}
+			/>
 		</div>
 	);
 

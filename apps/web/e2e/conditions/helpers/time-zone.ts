@@ -21,14 +21,14 @@ import { cliArg, DESK, pairedContext, ZONE } from "./browser";
 
 async function main() {
 	const url = (cliArg("--url") ?? "http://127.0.0.1:3000").replace(/\/$/, "");
-	const { api, cookie } = await connect(url);
+	const { api, device } = await connect(url);
 	const id =
 		cliArg("--thread") ??
 		(await startThread(api, "success", "Checkout 502s at night"));
 	await waitFor(api, id, (r) => !ACTIVE.includes(r.status));
 	const browser = await chromium.launch();
 	try {
-		const context = await pairedContext(browser, url, cookie, {
+		const context = await pairedContext(browser, url, device, {
 			...DESK,
 			...ZONE,
 		});

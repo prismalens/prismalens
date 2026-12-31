@@ -36,6 +36,8 @@ interface DesktopBridge {
 	>;
 	/** The terminal key the launcher got when it paired (#931); absent in older builds. */
 	terminalKey?: () => string | undefined;
+	/** The key this window sends with every request that changes something; absent in older builds. */
+	deviceKey?: () => string | undefined;
 	/** Main stored a key it claimed after boot; the listener reads `terminalKey` again. */
 	onTerminalKey?: (listener: () => void) => () => void;
 }

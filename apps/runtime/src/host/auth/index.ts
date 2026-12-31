@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 export { DEVICE_COOKIE_PREFIX, deviceCookieName } from "./device-cookie.js";
+export { deviceKeyFor, deviceKeyMatches } from "./device-key.js";
 export {
 	ACCESS_SCOPE,
 	authenticateDevice,
@@ -15,6 +16,7 @@ export {
 	type DeviceRecord,
 	type DeviceScope,
 	deviceNameFor,
+	findOperatorLink,
 	generateToken,
 	hashToken,
 	OPERATE_SCOPE,

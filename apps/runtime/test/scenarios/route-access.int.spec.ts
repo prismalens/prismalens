@@ -11,42 +11,36 @@ import { createPairingLink, DEVICE_SCOPES, prismaPairingStore, READ_SCOPE } from
 import type { PendingAsk } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { type DeviceHeaders, redeem } from "./support/device.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 120_000 });
 
 const pl = new ScenarioApp({ mcp: true });
-let viewer = "";
-let operator = "";
+let viewer: DeviceHeaders;
+let operator: DeviceHeaders;
 let thread = "";
 let project = "";
 let prId = "";
 
-async function pairDevice(name: string, scopes: readonly string[]): Promise<string> {
+async function pairDevice(name: string, scopes: readonly string[]): Promise<DeviceHeaders> {
 	const link = await createPairingLink(prismaPairingStore(await pl.prisma()), {
 		label: name,
 		scopes: scopes as typeof DEVICE_SCOPES,
 	});
-	const res = await fetch(`${pl.url}/api/pairing/redeem`, {
-		method: "POST",
-		headers: { "content-type": "application/json", origin: pl.url },
-		body: JSON.stringify({ token: link.token, name }),
-	});
-	const cookie = res.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."));
-	if (res.status !== 200 || !cookie) throw new Error(`pairing failed: ${res.status}`);
-	return cookie.split(";")[0] ?? "";
+	return redeem(pl.url, link.token, name);
 }
 
 type Call = [method: string, path: string, body?: unknown];
 
-async function send(cookie: string, [method, path, body]: Call, headers: Record<string, string> = {}) {
+async function send(device: DeviceHeaders, [method, path, body]: Call, headers: Record<string, string> = {}) {
 	const form = body instanceof FormData;
 	const res = await fetch(`${pl.url}/api${path}`, {
 		method,
 		headers: {
 			...(form || body === undefined ? {} : { "content-type": "application/json" }),
 			origin: pl.url,
-			cookie,
+			...device,
 			...headers,
 		},
 		...(body === undefined ? {} : { body: form ? body : JSON.stringify(body) }),
@@ -263,7 +257,7 @@ describe("a device paired to view and answer", () => {
 			// The body is announced and never sent, so only an answer that did not wait for it arrives.
 			const req = httpRequest(url, {
 				method: "POST",
-				headers: { "content-type": "application/json", "content-length": "11", origin: pl.url, cookie: viewer },
+				headers: { "content-type": "application/json", "content-length": "11", origin: pl.url, ...viewer },
 			});
 			req.setTimeout(10_000, () => req.destroy(new Error("no answer before the body")));
 			req.on("response", (res) => {

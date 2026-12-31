@@ -495,7 +495,7 @@ export async function runJourney(platform) {
 	async function importProjects() {
 		// Settings → About → Updates: Never. The agent release lookup ignores PRISMALENS_UPDATE_CHECK.
 		const off = await app.evaluate(
-			`fetch('/api/settings/update', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ checkForUpdates: false }) }).then((r) => r.status)`,
+			`fetch('/api/settings/update', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-prismalens-device-key': window.prismalensDesktop?.deviceKey?.() ?? '' }, body: JSON.stringify({ checkForUpdates: false }) }).then((r) => r.status)`,
 		);
 		if (off !== 200)
 			throw new Error(`turning the update checks off answered ${off}`);

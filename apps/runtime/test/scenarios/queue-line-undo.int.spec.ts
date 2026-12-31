@@ -9,6 +9,7 @@ import { createPairingLink, prismaPairingStore } from "../../src/host/auth/index
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { redeem } from "./support/device.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -163,16 +164,11 @@ describe("Undo of a withdrawn message", () => {
 			label: "phone",
 			scopes: ["threads:read"] as never,
 		});
-		const paired = await fetch(`${pl.url}/api/pairing/redeem`, {
-			method: "POST",
-			headers: { "content-type": "application/json", origin: pl.url },
-			body: JSON.stringify({ token: link.token, name: "phone" }),
-		});
-		const cookie = paired.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."))?.split(";")[0] ?? "";
+		const device = await redeem(pl.url, link.token, "phone");
 
 		const res = await fetch(`${pl.url}/api${threadPath(t.id)}/messages/${t.ids[1]}/restore`, {
 			method: "POST",
-			headers: { "content-type": "application/json", origin: pl.url, cookie },
+			headers: { "content-type": "application/json", origin: pl.url, ...device },
 			body: "{}",
 		});
 

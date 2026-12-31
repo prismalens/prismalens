@@ -4,7 +4,7 @@
 import "./home-creator.js";
 import { access, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { LIVE_CURSOR_HEADER } from "@prismalens/wire";
+import { DEVICE_KEY_HEADER, LIVE_CURSOR_HEADER } from "@prismalens/wire";
 import compression from "compression";
 import cors from "cors";
 import type { Express, NextFunction, Request, Response } from "express";
@@ -351,7 +351,12 @@ async function bootstrap(): Promise<Runtime> {
 					origin: allowedOrigins,
 					credentials: true, // Allow cookies for dashboard authentication
 					methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-					allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
+					allowedHeaders: [
+						"Content-Type",
+						"Authorization",
+						"X-Requested-With",
+						DEVICE_KEY_HEADER,
+					],
 				}),
 			);
 

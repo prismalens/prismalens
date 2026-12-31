@@ -68,7 +68,12 @@ export async function routesOf(instance: object): Promise<HttpRoute[]> {
 		const shared = { controller, handler, ...(throttle ? { throttle } : {}) };
 		if (source.kind === "plain") {
 			found.push({
-				...routeOf(face, source.method, source.path),
+				...routeOf(
+					face,
+					source.method,
+					source.path,
+					source.access && { access: source.access },
+				),
 				...shared,
 				name: `${controller.name}.${handler}`,
 				keys: [],

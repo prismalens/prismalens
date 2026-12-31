@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** What a controller declares about its HTTP face; `app.ts` reads it. */
+import type { RouteAccess } from "@prismalens/wire";
 import type { PreviewId } from "@prismalens/wire/config/previews";
 import type { Request, Response } from "express";
 
@@ -14,6 +15,8 @@ export type RouteSource =
 			path: string;
 			/** Served at the site root instead of under the API's prefix. */
 			root: boolean;
+			/** Absent: `view` for a GET, and no level for anything else. */
+			access?: RouteAccess;
 			args: (req: Request, res: Response) => unknown[];
 	  };
 
@@ -26,8 +29,15 @@ export const plain = (
 	method: "GET" | "ALL",
 	path: string,
 	args: (req: Request, res: Response) => unknown[] = () => [],
-	{ root = false } = {},
-): RouteSource => ({ kind: "plain", method, path, root, args });
+	{ root = false, access }: { root?: boolean; access?: RouteAccess } = {},
+): RouteSource => ({
+	kind: "plain",
+	method,
+	path,
+	root,
+	args,
+	...(access ? { access } : {}),
+});
 
 /** A controller's HTTP face, the static `http` of its class. */
 export interface HttpFace<Controller> {
