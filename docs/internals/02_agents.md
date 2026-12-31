@@ -18,17 +18,13 @@ An agent is a coding CLI the user already has. PrismaLens starts it as a child p
 
 **Isolated instances sign in on their own.** An agent instance can get its own home folder, apart from the user's everyday setup. The row says which host variables never reach it and which versions isolation holds for; others are refused.
 
-**Readiness means "answers ACP".** The check never calls the model, so a pass doesn't prove a sign-in.
+**A health check starts the agent as a thread would.** It runs with the user's own setup and passes when the agent answers ACP. It never calls the model, so a pass doesn't prove a sign-in or that the provider is up.
 
 **An agent that can't run says why.** An agent that isn't installed can't be chosen. One that turns out not to be signed in when a turn starts shows a sign-in prompt, and one that fails to start shows one error row with the cause; either way the message is kept ([faults](10_faults.md)). Every supported agent gives the same conversation, and one that can't do a part of it, such as reopening a session, says so.
 
-**An account that stopped a run is skipped by default.** No check sees an empty balance; the run's end records it. The default agent and model avoid that account until a run succeeds or the user checks.
-
 **Options belong to a model.** An agent lists options only for the selected model, so a check switches, reads and switches back (some reuse the last session's model). Changes unconfirm them.
 
-**An agent copy PrismaLens installed changes only between runs.** Updates follow the vendor's newest release unless our compatibility manifest rates it broken. The old copy stays for a rollback. An agent and its adapter change together when needed.
-
-**The user's setup stays out of checks.** Health checks and "Clean profile" turn off the user's and the repository's hooks, plugins and MCP servers; PrismaLens's own tool server stays on.
+**An agent copy PrismaLens installed changes only between runs.** Updates follow the vendor's newest release. The old copy stays for a rollback. An agent and its adapter change together when needed.
 
 ## Adding an agent
 

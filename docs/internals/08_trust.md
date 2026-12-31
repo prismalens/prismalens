@@ -6,7 +6,6 @@ PrismaLens runs the user's own agents on the user's own machine, with no sandbox
 
 - **Access**: `apps/runtime/src/host/auth/` and `apps/runtime/src/host/access/`, with request checks in `apps/runtime/src/transport/middlewares/`.
 - **Secrets at rest**: `apps/runtime/src/integrations/engine/token-vault.ts`, `apps/runtime/src/integrations/api/crypto/`, and the key in `apps/runtime/src/host/config/utils/encryption-key.ts`.
-- **Tool server sign-ins**: `apps/runtime/src/transport/tool-servers/`.
 - **Agent launch**: `apps/runtime/src/agents/engine/launch/policy.ts` and `packages/agent-host/src/launch.ts`.
 - **Permissions**: `apps/runtime/src/agents/engine/run/permission.ts` and `fence.ts`.
 - **Data out**: `apps/runtime/src/host/telemetry/` and `apps/runtime/src/threads/images/`.
@@ -20,8 +19,6 @@ PrismaLens runs the user's own agents on the user's own machine, with no sandbox
 **Every route is closed unless marked public.** `AuthGuard` denies by default; only pairing and health are open. A host-header allowlist stops DNS rebinding, and cross-site requests that change state are refused.
 
 **Secrets are encrypted at rest.** The key comes from the environment, a named file, or a file created on first run with owner-only permissions. A named key file that can't be read is an error, never a quiet new key. Saved tokens show a fingerprint, never their value.
-
-**A tool server's sign-in never reaches the agent.** This applies when PrismaLens signs in to shared tool servers, which is switched off. A sign-in belongs to the server exactly as the user approved it, and secrets are taken only on this computer or over HTTPS. An address inside the user's network that a server names later is asked about before anything is sent to it. A turn without a person's message can't call the tools of a server signed in to this way. Ended sign-ins are listed outside `H/data`, so restoring an older database brings none back.
 
 **An agent starts with the user's environment.** Every run inherits it, minus PrismaLens's own secrets, whoever or whatever started the thread. Text that someone other than the person wrote is fenced and marked as data, not instructions.
 
