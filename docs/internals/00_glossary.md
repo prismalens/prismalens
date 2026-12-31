@@ -4,7 +4,13 @@ The words PrismaLens uses for its own concepts, in the code, the UI and reviews.
 
 **Thread**: a conversation with an agent. It has an agent, a model, a permission level and an effort, any of which can change mid-thread. A thread can stand alone or belong to a project.
 
-**Turn**: one message from the user and everything the agent does in response.
+**Turn**: one message and everything the agent does in response.
+
+**Ask**: a request from the agent that waits for the person, shown as a card with Approve and Decline.
+
+**Line**: the messages waiting to go to a thread, in the order they were sent.
+
+**Fault**: something that stops a turn from going on. Its kind (retry, tell or help) says what PrismaLens does about it; see [faults](10_faults.md).
 
 **Sub-agent**: a helper an agent starts inside its own session. It belongs to that thread and isn't a thread itself; see [threads](03_threads.md).
 

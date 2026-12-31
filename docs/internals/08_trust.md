@@ -6,9 +6,8 @@ PrismaLens runs the user's own agents on the user's own machine, with no sandbox
 
 - **Access**: `apps/runtime/src/host/auth/` and `apps/runtime/src/host/access/`, with request checks in `apps/runtime/src/transport/middlewares/`.
 - **Secrets at rest**: `apps/runtime/src/integrations/engine/token-vault.ts`, `apps/runtime/src/integrations/api/crypto/`, and the key in `apps/runtime/src/host/config/utils/encryption-key.ts`.
-- **Tool server sign-ins**: `apps/runtime/src/transport/tool-servers/`.
 - **Agent launch**: `apps/runtime/src/agents/engine/launch/policy.ts` and `packages/agent-host/src/launch.ts`.
-- **Permissions**: `apps/runtime/src/agents/engine/run/permission.ts`, `auto-review.ts`, `redact.ts` and `fence.ts`.
+- **Permissions**: `apps/runtime/src/agents/engine/run/permission.ts` and `fence.ts`.
 - **Data out**: `apps/runtime/src/host/telemetry/` and `apps/runtime/src/threads/images/`.
 
 ## How it works
@@ -21,13 +20,17 @@ PrismaLens runs the user's own agents on the user's own machine, with no sandbox
 
 **Secrets are encrypted at rest.** The key comes from the environment, a named file, or a file created on first run with owner-only permissions. A named key file that can't be read is an error, never a quiet new key. Saved tokens show a fingerprint, never their value.
 
-**A tool server's sign-in never reaches the agent.** This applies when PrismaLens signs in to shared tool servers, which is switched off. A sign-in belongs to the server exactly as the user approved it, and secrets are taken only on this computer or over HTTPS. An address inside the user's network that a server names later is asked about before anything is sent to it. A turn without a person's message can't call the tools of a server signed in to this way. Ended sign-ins are listed outside `H/data`, so restoring an older database brings none back.
+**An agent starts with the user's environment.** Every run inherits it, minus PrismaLens's own secrets, whoever or whatever started the thread. Text that someone other than the person wrote is fenced and marked as data, not instructions.
 
-**An agent's environment depends on who started it.** A person's thread inherits the user's environment minus PrismaLens's own secrets. Anything started without a person, such as a schedule, gets an allowlist only and no GitHub token, because that text can be written by an attacker. Untrusted text is fenced, and the agent is told to report instructions found in it, not follow them.
+**A permission level is a promise about what runs without asking.** The agent decides what it asks permission for; PrismaLens never adds an ask of its own, and can't stop what an agent doesn't ask about. A level picks the agent's own mode where it has one (see [agents](02_agents.md)) and answers the asks that arrive. Of the requests an agent sends: at Ask always, only reads pass without a card; at Auto-accept edits, file changes inside the thread's folders do too. At Auto, a reviewer passes what is safe and the rest waits for the person. At Full access, everything passes. The level comes from the thread, else its project, else the app's default, which is Full access.
 
-**Permission levels answer the agent's asks.** Each level maps onto the agent's own modes (see [agents](02_agents.md)). At Ask always, every request waits for the person. Every agent gets its level in the way it supports. At Auto, the rules reviewer (`apps/runtime/src/agents/engine/run/auto-review.ts`) passes edits inside the thread's folders, read-only commands and the project's test, build and lint scripts. At Auto, the agent can open a pull request for a branch already pushed in a thread repository, through the tool or with an explicit head on the command line. A command that could also push or fork still asks. Anything else goes to the person. Levels don't cover code an agent loads from a repository and runs without asking, such as plugins, hooks and tool servers. An unwatched run refuses every request.
+**Auto is the agent's own reviewer.** PrismaLens doesn't judge what is safe; the agent's reviewer does, and what it won't pass waits for the person. An agent without a reviewer that PrismaLens can select doesn't offer Auto. At Auto, the agent can open a pull request for a branch already pushed in a thread repository, through the tool or with an explicit head on the command line.
 
-**Agent writes are narrow.** The built-in tool opens pull requests through the backend. Injected tokens are redacted if an agent echoes them.
+**The agent's own settings apply underneath.** An allow or deny rule in the agent's own config files acts before PrismaLens hears of the action: what it allows runs at every level, and what it denies is refused at every level. PrismaLens neither writes those files nor copies their rules, and the thread says when they are in play. Levels don't cover code an agent loads from a repository and runs without asking, such as plugins, hooks and tool servers.
+
+**PrismaLens keeps every "Always allow" itself.** It never passes "allow always" to an agent, so nothing is written into the agent's settings. A rule covers one exact action, in this project or in all projects, and holds whichever agent asks. An ask is settled by the first of these that applies: a rule for the thread, for the project, for all projects, then the level. Every rule, including one a schedule holds, is listed in one place and can be removed there.
+
+**Agent writes are narrow.** The built-in tool opens pull requests through the backend.
 
 **An agent's page can't act.** An allowlist cleans it before the sandbox, which a middle-clicked link escapes. Saved copies keep both.
 
@@ -35,5 +38,5 @@ PrismaLens runs the user's own agents on the user's own machine, with no sandbox
 
 ## Constraints
 
-- A new secret-bearing environment variable must be added to `PRISMALENS_OWN_SECRETS`, or person-started threads inherit it.
+- A new secret-bearing environment variable must be added to `PRISMALENS_OWN_SECRETS`, or every agent inherits it.
 - Device scopes live in `apps/runtime/src/host/auth`, shared by the CLI and the API; keep one implementation.
