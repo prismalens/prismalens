@@ -5,9 +5,10 @@
     - button "Commit, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - text: acme/orders
-    - button "Changes didn't load. Read again"
-    - note "fix/orders-index. Its own worktree"
+    - group "acme/orders":
+      - text: ""
+      - button "Changes didn't load. Read again"
+      - note "fix/orders-index. Its own worktree"
   - region "Context":
     - link /Context \d+%/:
       - /url: /settings?tab=usage
