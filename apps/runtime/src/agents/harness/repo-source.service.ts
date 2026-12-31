@@ -38,7 +38,7 @@ import {
 } from "./git-spawn.js";
 import { mirrorRoot } from "./mirror-location.js";
 import { addRunWorktree } from "./run-worktree.js";
-import { type BaseCommit, worktreeBase } from "./worktree-base.js";
+import { type BaseCommit, refsDirOf, worktreeBase } from "./worktree-base.js";
 
 export { tokenUsernameFor } from "./git-credential.js";
 
@@ -201,6 +201,7 @@ export class RepoSourceService {
 	private readonly inFlight = new Map<string, Promise<string>>();
 	private readonly pathTail = new Map<string, Promise<string>>();
 	private readonly folderBases = new Map<string, Promise<BaseCommit>>();
+	private readonly refsTail = new Map<string, Promise<BaseCommit>>();
 
 	/** What save shows: the branch and commit the next snapshot would take, or why git could not. */
 	async validate(src: RepoSource): Promise<SourceCheck> {
@@ -352,13 +353,22 @@ export class RepoSourceService {
 		return { repo, tip: await this.headOf(repo, src.defaultBranch, true) };
 	}
 
-	/** Runs that start together share one fetch: two at once in a repository fail on its ref locks. */
+	/** Runs that start together share a folder's fetch, and linked worktrees take turns: two at once fail on the ref locks. */
 	private folderBase(folder: string): Promise<BaseCommit> {
 		const pending = this.folderBases.get(folder);
 		if (pending) return pending;
-		const op = worktreeBase(folder, { fetch: true }).finally(() =>
-			this.folderBases.delete(folder),
-		);
+		const op = refsDirOf(folder)
+			.then((refs) => {
+				const turn = (this.refsTail.get(refs) ?? Promise.resolve())
+					.catch(() => undefined)
+					.then(() => worktreeBase(folder, { fetch: true }))
+					.finally(() => {
+						if (this.refsTail.get(refs) === turn) this.refsTail.delete(refs);
+					});
+				this.refsTail.set(refs, turn);
+				return turn;
+			})
+			.finally(() => this.folderBases.delete(folder));
 		this.folderBases.set(folder, op);
 		return op;
 	}

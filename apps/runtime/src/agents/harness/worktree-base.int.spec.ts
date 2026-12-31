@@ -3,9 +3,10 @@
 
 /** Where a new worktree starts, on real repositories whose remote is another folder on this disk. */
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { NoCommitsError, worktreeBase } from "./worktree-base.js";
@@ -109,7 +110,40 @@ describe("a folder with a remote", () => {
 		});
 	});
 
+	it("moves no local branch, though the folder's own fetch rule writes them", async () => {
+		git(folder, "config", "remote.origin.fetch", "+refs/heads/*:refs/heads/*");
+		const mine = commit(folder, "only here");
+		git(folder, "switch", "-qc", "feature");
+		const tip = commit(remote, "two");
+
+		expect(await worktreeBase(folder, { fetch: true })).toEqual({ head: tip, branch: "trunk", remote: "origin" });
+		expect(git(folder, "rev-parse", "trunk")).toBe(mine);
+	});
+
+	it("says the fetch failed when git keeps the old tip of a shallow remote, or cannot lock the ref", async () => {
+		const known = git(folder, "rev-parse", "origin/trunk");
+		commit(remote, "two");
+		const tip = commit(remote, "three");
+		const shallow = join(root, "shallow");
+		git(root, "clone", "-q", "--depth=1", pathToFileURL(remote).href, shallow);
+		git(folder, "remote", "set-url", "origin", shallow);
+		const stale = { head: known, branch: "trunk", remote: "origin", fallback: "fetch_failed" };
+		expect(await worktreeBase(folder, { fetch: true })).toEqual(stale);
+
+		git(folder, "remote", "set-url", "origin", remote);
+		const lock = join(folder, ".git", "refs", "remotes", "origin", "trunk.lock");
+		writeFileSync(lock, "");
+		expect(await worktreeBase(folder, { fetch: true })).toEqual(stale);
+		rmSync(lock);
+		expect(await worktreeBase(folder, { fetch: true })).toEqual({ head: tip, branch: "trunk", remote: "origin" });
+	});
+
 	it("asked not to fetch, answers with the last known tip and asks the remote nothing", async () => {
+		const asked = join(root, "asked");
+		git(folder, "config", "remote.origin.uploadpack", `touch '${asked.replaceAll("\\", "/")}' && git-upload-pack`);
+		await worktreeBase(folder, { fetch: true });
+		expect(existsSync(asked)).toBe(true);
+		rmSync(asked);
 		const known = git(folder, "rev-parse", "origin/trunk");
 		commit(remote, "two");
 
@@ -120,6 +154,7 @@ describe("a folder with a remote", () => {
 			fallback: "not_fetched",
 		});
 		expect(git(folder, "rev-parse", "origin/trunk")).toBe(known);
+		expect(existsSync(asked)).toBe(false);
 	});
 
 	it("gives a folder with no commit of its own the remote's", async () => {
@@ -210,7 +245,11 @@ describe("a folder with no remote", () => {
 	});
 
 	it("with no commit, says to make one and makes none itself", async () => {
-		await expect(worktreeBase(own, { fetch: true })).rejects.toThrow(NoCommitsError);
+		const refused = await worktreeBase(own, { fetch: true }).catch((e: unknown) => e);
+		expect(refused).toBeInstanceOf(NoCommitsError);
+		expect((refused as Error).message).toBe(
+			"This repository has no commits yet. Make a first commit, then start the thread.",
+		);
 		expect(git(own, "for-each-ref")).toBe("");
 	});
 });

@@ -105,6 +105,8 @@ export const WorktreeBaseSchema = /* @__PURE__ */ lazySchema(() =>
 				"remote_unclear",
 				/** The remote did not answer. */
 				"remote_unreachable",
+				/** The remote answered, but its branch could not be fetched. */
+				"fetch_failed",
 				/** The remote names no default branch with a commit. */
 				"remote_has_no_default",
 				/** A preview, which doesn't ask the remote. */

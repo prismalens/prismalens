@@ -457,6 +457,23 @@ describe("repo-source.service", () => {
 			});
 		});
 
+		it("two linked worktrees of one repository ask its remote one after the other, and each gets the tip", async () => {
+			const { src, now } = behindItsRemote();
+			const linked = join(tmp("pl-linked-"), "app");
+			git(["worktree", "add", "-q", "--detach", linked], src);
+			const log = join(tmp("pl-asked-"), "log").replaceAll("\\", "/");
+			// Slow enough that two at once would overlap.
+			git(["config", "remote.origin.uploadpack", `f() { echo in >> '${log}'; sleep 0.3; git-upload-pack "$@"; echo out >> '${log}'; }; f`], src);
+			const service = new RepoSourceService();
+
+			const got = await Promise.all([src, linked].map((source) => service.runBase({ kind: "folder", source })));
+
+			const base = { remote: "origin", branch: "main" };
+			expect(got).toEqual([src, linked].map((repo) => ({ repo, tip: { head: now, branch: "main" }, base })));
+			// Each asks for the default branch, then fetches it.
+			expect(readFileSync(log, "utf8").trim().split("\n")).toEqual(Array(4).fill(["in", "out"]).flat());
+		});
+
 		it("a follow-up pinned to a commit keeps it and names no base", async () => {
 			const { src, feature } = behindItsRemote();
 			const snap = await cut(src, "run-pinned", feature);
