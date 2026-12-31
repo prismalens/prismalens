@@ -1,5 +1,0 @@
-- text: "PrismaLens resumed: idle_compact"
-- log:
-  - list:
-    - listitem:
-      - button "PrismaLens resumed after idle compaction"

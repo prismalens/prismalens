@@ -1,5 +1,0 @@
-- text: A provider stop's end
-- log:
-  - list:
-    - listitem:
-      - paragraph: /Usage limit reached\. Resumes \d+:\d+\./

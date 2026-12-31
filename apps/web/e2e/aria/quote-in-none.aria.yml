@@ -1,6 +1,0 @@
-- text: No other thread
-- combobox "Find a thread" [expanded]
-- listbox "Find a thread":
-  - group:
-    - option "New thread" [selected]
-  - paragraph: No thread

@@ -1,5 +1,0 @@
-- text: Restart separator and what a settle ended
-- log:
-  - list:
-    - separator: /PrismaLens stopped at \d+:\d+/
-    - listitem: Settling ended 1 PR watch

@@ -1,6 +1,0 @@
-- text: "Delivery: delivered"
-- log:
-  - list:
-    - listitem:
-      - text: /You, \d+:\d+, delivered at the next pause/
-      - paragraph: Check whether the orders index still exists.

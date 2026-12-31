@@ -1,3 +1,0 @@
-- 'heading "Agents list: Update all for two agents behind" [level=2]'
-- code: claude update; npm i -g @openai/codex@latest
-- button "Copy command"

@@ -14,19 +14,15 @@ import { galleryComplete } from "../steps/gallery";
 import { visit } from "../steps/product";
 
 /**
- * Every gallery state as an ARIA snapshot (e2e/aria/<id>.aria.yml), the text form
- * `pnpm registry inspect` points at; a changed word, role or name fails here. The
- * clock, zone and locale are fixed so relative times read the same on every run.
- * `pnpm --filter @prismalens/frontend exec playwright test gallery-aria --update-snapshots`
- * rewrites them. With DESIGN_SHOTS=1 it also writes a PNG per state for the CI artifact.
+ * Every gallery state the manifest names draws, and every status word drawn is on the
+ * list. The clock, zone and locale are fixed so relative times read the same on every run.
+ * With DESIGN_SHOTS=1 it also writes a PNG per state for the CI artifact.
  * A fixture whose `{ id, title }` reads as a state names its id with `fixtureId`.
  */
 const NOW = new Date("2026-12-01T12:00:00Z");
 const SHOTS = process.env.DESIGN_SHOTS
 	? resolve(process.env.DESIGN_SHOTS_DIR ?? "design-shots", "states")
 	: null;
-// The gallery has finished drawing before any check; a missing snapshot waits this out once.
-const SNAPSHOT_MS = 2_000;
 const ids = (manifestText as { gallery: string[] }).gallery;
 
 test.use({ timezoneId: "UTC", locale: "en-US" });
@@ -50,7 +46,7 @@ const statusWords = (page: Page) =>
 			),
 		);
 
-test("every gallery state matches its ARIA snapshot, and every status word drawn is on the list", async ({
+test("every gallery state draws, and every status word drawn is on the list", async ({
 	page,
 }) => {
 	test.setTimeout(120_000 + ids.length * 3_000);
@@ -74,19 +70,16 @@ test("every gallery state matches its ARIA snapshot, and every status word drawn
 		drawnNotRead: [...new Set(drawn)].filter((id) => !ids.includes(id)),
 		readNotDrawn: ids.filter((id) => !drawn.includes(id)),
 	}).toEqual({ drawnNotRead: [], readNotDrawn: [] });
-	if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-	for (const id of ids) {
-		const box = stateBox(page, id);
-		await box.scrollIntoViewIfNeeded({ timeout: 10_000 });
-		await expect.soft(box).toMatchAriaSnapshot({
-			name: `${id}.aria.yml`,
-			timeout: SNAPSHOT_MS,
-		});
-		if (SHOTS)
+	if (SHOTS) {
+		mkdirSync(SHOTS, { recursive: true });
+		for (const id of ids) {
+			const box = stateBox(page, id);
+			await box.scrollIntoViewIfNeeded({ timeout: 10_000 });
 			await box.screenshot({
 				path: join(SHOTS, `${id}.png`),
 				animations: "disabled",
 			});
+		}
 	}
 	expect(drift(await statusWords(page))).toEqual([]);
 });

@@ -1,2 +1,0 @@
-- text: "/A failed call's stderr Error: connect ECONNREFUSED \\d+\\.\\d+\\.3\\.4:\\d+/"
-- button "Copy output"

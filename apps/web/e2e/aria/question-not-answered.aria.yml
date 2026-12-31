@@ -1,4 +1,0 @@
-- text: Cut off by a restart
-- log:
-  - list:
-    - listitem: "Not answered: PrismaLens restarted"

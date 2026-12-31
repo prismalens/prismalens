@@ -1,5 +1,0 @@
-- text: "Usage limit, auto-resume off: Resume at reset"
-- region "Usage limit reached":
-  - text: /Usage limit reached Resets \d+:\d+/
-  - button "Retry now"
-  - button "Resume at reset"

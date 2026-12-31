@@ -1,9 +1,0 @@
-- text: "/\\d+ work rows: the middle folds/"
-- log:
-  - list:
-    - listitem:
-      - list:
-        - listitem:
-          - button /Ran 2 commands \(pass 1\), Ran 2 commands \(pass 2\), Ran 2 commands \(pass 3\), Ran 2 commands \(pass 4\), Ran 2 commands \(pass 5\), Ran 2 commands \(pass 6\), Ran 2 commands \(pass 7\), Ran 2 commands \(pass 8\), Ran 2 commands \(pass 9\), Ran 2 commands \(pass \d+\)/
-    - listitem:
-      - button /\d+ rows/

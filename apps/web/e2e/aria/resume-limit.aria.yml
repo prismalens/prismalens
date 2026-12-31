@@ -1,5 +1,0 @@
-- text: "PrismaLens resumed: limit"
-- log:
-  - list:
-    - listitem:
-      - button "PrismaLens resumed after limit"

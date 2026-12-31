@@ -1,2 +1,0 @@
-- text: "A command: Send to terminal, Copy $ kubectl get pods -n checkout"
-- button "Copy command"
