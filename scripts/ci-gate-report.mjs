@@ -96,6 +96,7 @@ const INFRA_STEP_NAMES = new Set([
 	"Keep this shard's report for behaviour coverage",
 	"Playwright browsers (saved for the jobs that run them)",
 	"Restore Playwright's browsers",
+	"Restore the build from the caller's build job",
 	"Restore main's pnpm store",
 	"Restore the 0.5.11 home fixture",
 	"Restore the build from the build job",

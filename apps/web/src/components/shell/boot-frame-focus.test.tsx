@@ -24,7 +24,9 @@ function App() {
 			<a data-testid="nav-settings" href="/settings">
 				Settings
 			</a>
-			<input data-testid="composer" />
+			<main>
+				<input data-testid="composer" />
+			</main>
 		</>
 	);
 }
@@ -45,6 +47,15 @@ it("keeps the keyboard on the control it was on when the app replaces the boot f
 	await drawApp();
 	expect(document.getElementById("boot")).toBeNull();
 	expect(document.activeElement).toBe(at("#root", "nav-settings"));
+});
+
+it("moves the keyboard to the page when a late app replaces the notice whose Reload had it", async () => {
+	document.body.innerHTML =
+		'<div id="root"></div><div id="boot"><button data-testid="fault-retry">Reload</button></div>';
+	at("#boot", "fault-retry")?.focus();
+	await drawApp();
+	expect(document.getElementById("boot")).toBeNull();
+	expect(document.activeElement).toBe(document.querySelector("#root main"));
 });
 
 it("moves no focus when the boot frame had none", async () => {

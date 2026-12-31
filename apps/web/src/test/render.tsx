@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { ORPCError } from "@orpc/client";
 import routes from "@prismalens/wire/contract.min.json";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
@@ -19,7 +20,7 @@ export interface ApiRequest {
 	body: unknown;
 }
 
-/** A route's answer: a value, or a function of the request (a thrown or rejected error answers 500). */
+/** A route's answer: a value, or a function of the request (a thrown or rejected error answers 500, an ORPCError its own status). */
 export type ApiFn = (req: ApiRequest) => unknown;
 export type ApiHandler = ApiFn | object | string | number | boolean | null;
 /** Keyed by procedure id, e.g. `threadRuns.get`. */
@@ -123,6 +124,7 @@ function fakeFetch(api: ApiMap, calls: string[], unmocked: string[]) {
 					: handler;
 			return json(200, value);
 		} catch (error) {
+			if (error instanceof ORPCError) return json(error.status, error.toJSON());
 			return json(500, {
 				defined: false,
 				code: "INTERNAL_SERVER_ERROR",

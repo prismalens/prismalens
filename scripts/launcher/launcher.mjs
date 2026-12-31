@@ -1258,7 +1258,11 @@ export async function migrationSkew(runtimeDir, dbFile) {
 }
 
 /** First migrations of the lineages cut at 0.5.0 and 0.6.0; a database holding one never upgrades (#1468). */
-const RETIRED_INITS = new Set(["20260803122809_init", "20260911192405_init"]);
+const RETIRED_INITS = new Set([
+	"20260803122809_init",
+	"20260911192405_init",
+	"20261212000000_baseline_060",
+]);
 
 export function skewMessage(dbFile, want, skew, current) {
 	const stays = `Nothing was changed: this copy stays on ${current ? `${current.channel} ${current.version}` : "its current version"}.`;

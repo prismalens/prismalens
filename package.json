@@ -43,7 +43,7 @@
 		"new": "node tools/registry/src/cli.ts --config apps/web/registry.config.json new"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "2.6.11",
+		"@biomejs/biome": "2.6.12",
 		"@copilotkit/aimock": "1.49.4",
 		"@lydell/node-pty": "1.2.0-beta.19",
 		"@prismalens/agent-host": "workspace:*",

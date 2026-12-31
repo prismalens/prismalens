@@ -47,6 +47,8 @@ export function HintTip({
 					sideOffset={6}
 					onOpenAutoFocus={(e) => e.preventDefault()}
 					onCloseAutoFocus={(e) => e.preventDefault()}
+					// The focus that opened it still reaches the popover's own listener; the trigger's blur closes it.
+					onFocusOutside={(e) => e.preventDefault()}
 					onEscapeKeyDown={(e) => {
 						claimEscape(e);
 						onEscape();

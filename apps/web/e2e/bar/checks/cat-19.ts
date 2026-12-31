@@ -131,9 +131,15 @@ export default defineChecks([
 			await page.keyboard.press("Control+k");
 			await expect(page.getByTestId("thread-search-input")).toBeVisible();
 
-			// Verify footer lists the keys
+			// Open row actions with Alt+Enter on the selected thread
+			const threadItems = page.getByTestId("thread-search-result");
+			await expect(threadItems.first()).toBeVisible({ timeout: 10_000 });
+			await threadItems.first().hover();
+
+			// The footer lists the keys, the actions one while a thread is picked
 			const footer = page.getByTestId("palette-keys");
 			await expect(footer).toBeVisible();
+			await expect(footer).toContainText("Actions", { timeout: 10_000 });
 			const footerText = await footer.innerText();
 			const expectedKeys = ["Enter", "Alt", "Tab", "Esc"];
 			for (const key of expectedKeys) {
@@ -141,11 +147,6 @@ export default defineChecks([
 					fails.push(`footer missing shortcut key "${key}": "${footerText}"`);
 				}
 			}
-
-			// Open row actions with Alt+Enter on the selected thread
-			const threadItems = page.getByTestId("thread-search-result");
-			await expect(threadItems.first()).toBeVisible({ timeout: 10_000 });
-			await threadItems.first().hover();
 
 			await page.keyboard.press("Alt+Enter");
 

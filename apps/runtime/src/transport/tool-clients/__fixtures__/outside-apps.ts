@@ -188,8 +188,17 @@ async function isFree(port: number): Promise<boolean> {
 	return found.length === HOSTS.length;
 }
 
-/** Below the ports systems hand out themselves, so no other test's connection takes one meanwhile. */
-const somePort = () => 20_000 + Math.floor(Math.random() * 12_000);
+const WORKERS = 32;
+const PORTS_EACH = 375;
+
+/**
+ * A port from the share of one test worker, so no file running beside this one opens it between
+ * `freePair` and the app. All are below the ports systems hand out themselves.
+ */
+export const somePort = (
+	worker = Number(process.env.VITEST_POOL_ID),
+	at = Math.random(),
+) => 20_000 + (worker % WORKERS) * PORTS_EACH + Math.floor(at * PORTS_EACH);
 
 export async function freePair(): Promise<{ local: number; https: number }> {
 	for (;;) {

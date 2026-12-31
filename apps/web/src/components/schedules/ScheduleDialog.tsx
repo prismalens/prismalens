@@ -273,7 +273,9 @@ export function ScheduleDialog({
 	const project = projects.find((r) => r.id === repositoryId);
 	// A Folder project runs only in a thread you start (#1020 R26).
 	const folder = !!project && projectKindOf(project) === "folder";
-	const level = accessLevel ?? defaultAccessOf(agent, agents.axes).level.level;
+	const level =
+		accessLevel ??
+		(agents.isLoading ? null : defaultAccessOf(agent, agents.axes).level.level);
 	const sent = sentChoices(agent, model, { effort, fast });
 	// What the agent offers can change or be unread; an edit elsewhere leaves the saved speed alone.
 	const sameSpeed =
@@ -416,6 +418,8 @@ export function ScheduleDialog({
 								create.isPending ||
 								update.isPending
 							}
+							// Unpicked, a run takes the saved level, so a save waits until the box can show it.
+							sendNeeds={{ loading: agents.isLoading, failed: agents.unread }}
 							scheduled
 							notice={
 								unavailable ??

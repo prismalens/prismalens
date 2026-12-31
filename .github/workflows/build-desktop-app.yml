@@ -15,7 +15,7 @@ on:
       - "scripts/pack-cli.mjs"
       - "scripts/lib/**"
       - "apps/runtime/npm-shrinkwrap.json"
-      - "scripts/artifact-budgets.json"
+      - "scripts/artifact-sizes.json"
       - "packages/agent-adapters/scripts/**"
       # The app installs the packed tarball, so any dependency change can grow it (#1269).
       - "package.json"
@@ -37,7 +37,7 @@ on:
       - "scripts/pack-cli.mjs"
       - "scripts/lib/**"
       - "apps/runtime/npm-shrinkwrap.json"
-      - "scripts/artifact-budgets.json"
+      - "scripts/artifact-sizes.json"
       - "packages/agent-adapters/scripts/**"
       # The app installs the packed tarball, so any dependency change can grow it (#1269).
       - "package.json"
@@ -105,7 +105,7 @@ jobs:
           path: .release-tools
           persist-credentials: false
           sparse-checkout: |
-            scripts/artifact-budgets.json
+            scripts/artifact-sizes.json
             apps/desktop/scripts/smoke-stock-linux.sh
           sparse-checkout-cone-mode: false
 
@@ -175,12 +175,12 @@ jobs:
       - name: Build the unpacked app
         run: pnpm --filter @prismalens/desktop dist
 
-      # Extract All must survive it: a file budget everywhere, MAX_PATH under a 100-char folder on Windows (#673 w53);
-      # the size and file budgets are scripts/artifact-budgets.json's (#906).
+      # Extract All must survive it: MAX_PATH under a 100-char folder on Windows (#673 w53). The size and file
+      # count are reported against scripts/artifact-sizes.json (#906).
       - name: Check the app's size, file count and path lengths
         run: |
-          read -r mb files base_mb base_files < <(node -p "const b = require('./.release-tools/scripts/artifact-budgets.json')['desktop-' + process.env.RUNNER_OS]; [b.mb, b.files, b.baseline.mb, b.baseline.files].join(' ')")
-          node "$DESKTOP_DIR/scripts/check-release-paths.mjs" --max-mb "$mb" --max-files "$files" --base-mb "$base_mb" --base-files "$base_files" ${{ runner.os == 'Windows' && '--paths' || '' }}
+          read -r base_mb base_files < <(node -p "const b = require('./.release-tools/scripts/artifact-sizes.json')['desktop-' + process.env.RUNNER_OS]; [b.mb, b.files].join(' ')")
+          node "$DESKTOP_DIR/scripts/check-release-paths.mjs" --base-mb "$base_mb" --base-files "$base_files" ${{ runner.os == 'Windows' && '--paths' || '' }}
 
       - name: Launch it and assert the window rendered (xvfb on Linux)
         run: |

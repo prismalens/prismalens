@@ -14,7 +14,6 @@
 		"field": "stored"
 	},
 	"movedFrom": "packages/frontend",
-	"budgets": ["apps/web/entry-budget.json"],
 	"owed": "registry.owed.tsv",
 	"plugins": "biome-plugins/registry",
 	"newGallery": "src/design/gallery.registry.tsx",

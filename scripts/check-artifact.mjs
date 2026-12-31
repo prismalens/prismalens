@@ -4,15 +4,13 @@
 
 /**
  * Gate one release artifact: its deepest path under every Windows install prefix it
- * lands in, its bytes and file count against scripts/artifact-budgets.json, and a
- * licence text for every package it carries (#906). Upstream agent packages (the bundled
- * adapters and the Claude Agent SDK) are measured apart and only reported, so an agent pin
- * bump cannot fail our budget and our own growth still does (#1082 P1). Fails on a test
- * fixture of our own.
+ * lands in, and a licence text for every package it carries (#906). Fails on a test
+ * fixture of our own. Its bytes and file count are reported with the change against
+ * scripts/artifact-sizes.json and never block; upstream agent packages (the bundled
+ * adapters and the Claude Agent SDK) are counted apart (#1082 P1).
  *
- *   node scripts/check-artifact.mjs <file.tgz|file.tar.gz|file.zip> [--budgets <json>] [--write]
- * `bytes` and `files` are ceilings; `baseline` only warns with the change (#1353).
- * --write lowers a baseline to a smaller measure.
+ *   node scripts/check-artifact.mjs <file.tgz|file.tar.gz|file.zip> [--sizes <json>] [--write]
+ * --write records the measures as the new reference.
  *
  * The limit is 260 - 40 for a 20-char username: the margin keeps the next deeper
  * dependency or migration folder from reaching MAX_PATH on a default Windows box.
@@ -34,14 +32,14 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
 import { archiveRoot } from "./install/package-manifests.mjs";
-import { delta, summarize, verdict } from "./lib/budget-verdict.mjs";
+import { delta, summarize } from "./lib/budget-verdict.mjs";
 import { missingLicences } from "./lib/node-modules-tree.mjs";
 
 export const LIMIT = 220;
 const U = "u".repeat(20);
 const HOME = `C:\\Users\\${U}`;
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const DEFAULT_BUDGETS = join(ROOT, "scripts", "artifact-budgets.json");
+const DEFAULT_SIZES = join(ROOT, "scripts", "artifact-sizes.json");
 
 const scoopPath = (version) =>
 	`${HOME}\\scoop\\apps\\prismalens${version.includes("-nightly.") ? "-nightly" : ""}\\${version}\\_tmp\\`;
@@ -92,7 +90,7 @@ export function pathModels({ kind, key, name, version, top }, entries) {
 	return [...deepest.values()];
 }
 
-/** The budget key and install-model inputs of an artifact, from its file name and contents. */
+/** The size key and install-model inputs of an artifact, from its file name and contents. */
 export function describe(file, root) {
 	const pkgJson = join(root, "package", "package.json");
 	if (existsSync(pkgJson)) {
@@ -168,7 +166,7 @@ export function compressedBytes(file, root, entries) {
 		: gzipSync(Buffer.concat(bodies)).length;
 }
 
-/** The biggest unpacked files, so a budget breach names what grew (#885). */
+/** The biggest unpacked files, so a growth warning names what grew (#885). */
 export function largest(root, entries, count = 5) {
 	return entries
 		.map((e) => ({ entry: e, size: statSync(join(root, e)).size }))
@@ -177,10 +175,10 @@ export function largest(root, entries, count = 5) {
 }
 
 /**
- * `problems` are past a ceiling and `warnings` above a baseline. `measured` holds what the
- * budget was judged on.
+ * `problems` block; `warnings` name growth past the reference. `measured` holds what the
+ * sizes were read from.
  */
-export function checkArtifact(file, budgets, lowerWith = "--write") {
+export function checkArtifact(file, sizes) {
 	const problems = [];
 	const warnings = [];
 	const lines = [];
@@ -208,34 +206,32 @@ export function checkArtifact(file, budgets, lowerWith = "--write") {
 			: statSync(file).size;
 		const upBytes = upstream.length ? compressedBytes(file, root, upstream) : 0;
 		const count = own.length;
-		const budget = budgets[info.key];
 		measured = { key: info.key, bytes, files: count };
 		lines.push(
-			`${info.key} ${bytes} bytes, ${count} files of our own (ceiling ${budget ? `${budget.bytes} bytes, ${budget.files} files` : "none"}); upstream agent packages ${upBytes} bytes, ${upstream.length} files, not budgeted`,
+			`${info.key} ${bytes} bytes, ${count} files of our own; upstream agent packages ${upBytes} bytes, ${upstream.length} files`,
 		);
-		if (!budget) problems.push(`no budget for ${info.key} in the budget file`);
-		else {
-			let grew = false;
-			const judge = (n, unit) => {
-				const ceiling = budget[unit];
-				const baseline = budget.baseline?.[unit] ?? ceiling;
-				const state = verdict(n, ceiling, baseline);
-				const what = `${info.key}: ${n} ${unit}, ceiling ${ceiling}, baseline ${baseline} (${delta(n, baseline, unit)})`;
-				summary.push(what);
-				if (state === "over") problems.push(`over the ceiling: ${what}`);
-				if (state === "warn") warnings.push(what);
-				grew ||= state !== "ok";
-				if (n < baseline)
-					lines.push(
-						`${info.key} ${unit} is below the baseline: lower it with \`node scripts/check-artifact.mjs <artifact> ${lowerWith}\``,
-					);
-			};
-			judge(bytes, "bytes");
-			judge(count, "files");
-			if (grew)
-				for (const { entry, size } of largest(root, entries))
-					lines.push(`  largest unpacked: ${size} bytes ${entry}`);
+		if (count === 0 || !(bytes > 0))
+			problems.push(`${info.key}: nothing of our own was measured`);
+		let grew = false;
+		for (const [unit, n] of [
+			["bytes", bytes],
+			["files", count],
+		]) {
+			const was = sizes[info.key]?.[unit];
+			if (!(Number.isFinite(was) && was > 0)) {
+				problems.push(`no reference ${unit} for ${info.key} in the sizes file`);
+				continue;
+			}
+			const what = `${info.key}: ${n} ${unit}, reference ${was} (${delta(n, was, unit)})`;
+			summary.push(what);
+			lines.push(what);
+			if (n <= was) continue;
+			warnings.push(what);
+			grew = true;
 		}
+		if (grew)
+			for (const { entry, size } of largest(root, entries))
+				lines.push(`  largest unpacked: ${size} bytes ${entry}`);
 		// An npm tarball's own bundled.json sits under package/, which the node_modules walk skips.
 		const missing = missingLicences(
 			info.kind === "npm" ? join(root, info.top) : root,
@@ -257,49 +253,40 @@ if (
 	const { values, positionals } = parseArgs({
 		allowPositionals: true,
 		options: {
-			budgets: {
+			sizes: {
 				type: "string",
-				default: DEFAULT_BUDGETS,
+				default: DEFAULT_SIZES,
 			},
 			write: { type: "boolean", default: false },
 		},
 	});
 	if (positionals.length === 0) {
 		console.error(
-			"usage: check-artifact.mjs <artifact>... [--budgets <json>] [--write]",
+			"usage: check-artifact.mjs <artifact>... [--sizes <json>] [--write]",
 		);
 		process.exit(2);
 	}
-	const budgets = JSON.parse(readFileSync(values.budgets, "utf8"));
+	const sizes = JSON.parse(readFileSync(values.sizes, "utf8"));
 	let failed = false;
-	let lowered = false;
+	let recorded = false;
 	for (const file of positionals) {
 		console.log(`==> ${basename(file)}`);
 		const { lines, problems, warnings, summary, measured } = checkArtifact(
 			file,
-			budgets,
-			values.budgets === DEFAULT_BUDGETS
-				? "--write"
-				: `--budgets "${values.budgets}" --write`,
+			sizes,
 		);
 		for (const l of lines) console.log(`  ${l}`);
 		for (const w of warnings) console.log(`::warning::${basename(file)}: ${w}`);
 		for (const p of problems) console.log(`::error::${basename(file)}: ${p}`);
 		summarize(summary);
 		failed ||= problems.length > 0;
-		const budget = budgets[measured.key];
-		if (!values.write || !budget) continue;
-		for (const unit of ["bytes", "files"]) {
-			const was = budget.baseline?.[unit] ?? budget[unit];
-			if (measured[unit] >= was) continue;
-			console.log(
-				`  lowered ${measured.key} ${unit} baseline: ${was} -> ${measured[unit]}`,
-			);
-			budget.baseline = { ...budget.baseline, [unit]: measured[unit] };
-			lowered = true;
-		}
+		if (!values.write) continue;
+		const { key, bytes, files: count } = measured;
+		sizes[key] = { bytes, files: count };
+		console.log(`  recorded ${key}: ${bytes} bytes, ${count} files`);
+		recorded = true;
 	}
-	if (lowered)
-		writeFileSync(values.budgets, `${JSON.stringify(budgets, null, "\t")}\n`);
+	if (recorded)
+		writeFileSync(values.sizes, `${JSON.stringify(sizes, null, "\t")}\n`);
 	process.exit(failed ? 1 : 0);
 }

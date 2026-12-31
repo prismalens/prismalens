@@ -210,6 +210,9 @@ export interface JobIo {
 }
 
 /** Where the agent's advertised commands are kept (#1024). */
+const notCancelled = (e: unknown) =>
+	`Failed to persist cancelled status: ${e instanceof Error ? e.message : String(e)}`;
+
 function commandOptions(
 	ports: RunPorts,
 	runId: string,
@@ -535,7 +538,7 @@ async function runJobInternal(
 			try {
 				await persistCancelled(data, ports);
 			} catch (e) {
-				logger.error("Failed to persist cancelled status", e);
+				logger.error(notCancelled(e), e);
 			}
 			return cancelledResult(data);
 		}
@@ -560,7 +563,7 @@ async function runJobInternal(
 			try {
 				await persistCancelled(parsed.data, ports);
 			} catch (e) {
-				logger.error("Failed to persist cancelled status", e);
+				logger.error(notCancelled(e), e);
 			}
 			return cancelledResult(parsed.data);
 		}

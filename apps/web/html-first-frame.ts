@@ -7,10 +7,11 @@ import { HEAD_SCRIPTS } from "./src/lib/head-scripts.ts";
 
 const CHARSET = '<meta charset="utf-8" />';
 const BOOT = '<div id="boot">';
-const FRAME = new URL(
-	"./src/components/shell/boot-frame.html",
-	import.meta.url,
-);
+const shell = (file: string) =>
+	readFileSync(
+		new URL(`./src/components/shell/${file}`, import.meta.url),
+		"utf8",
+	);
 
 const after = (html: string, mark: string, put: string) => {
 	const at = html.indexOf(mark);
@@ -24,9 +25,10 @@ const after = (html: string, mark: string, put: string) => {
  * ahead of every file the page asks for, so the landing page's API calls never queue behind
  * them on HTTP/1.1's six connections (#1101).
  */
-export function firstFrame(html: string, frame: string): string {
+export function firstFrame(html: string, frame: string, fault: string): string {
 	const scripts = HEAD_SCRIPTS.map((s) => `<script>${s}</script>`).join("");
-	return after(after(html, CHARSET, scripts), BOOT, frame.trim());
+	const boot = `${frame.trim()}<template id="boot-fault">${fault.trim()}</template>`;
+	return after(after(html, CHARSET, scripts), BOOT, boot);
 }
 
 export function htmlFirstFrame(): Plugin {
@@ -35,7 +37,8 @@ export function htmlFirstFrame(): Plugin {
 		// After Vite's own pass, which would otherwise treat an inline script as source.
 		transformIndexHtml: {
 			order: "post",
-			handler: (html) => firstFrame(html, readFileSync(FRAME, "utf8")),
+			handler: (html) =>
+				firstFrame(html, shell("boot-frame.html"), shell("boot-fault.html")),
 		},
 	};
 }

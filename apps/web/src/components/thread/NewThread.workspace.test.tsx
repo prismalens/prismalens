@@ -55,6 +55,9 @@ vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useForkThread: () => ({ mutateAsync: vi.fn() }),
 	useThreadSettings: () => ({ data: h.settings }),
 }));
+vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
+	useThread: () => ({ data: { accessLevel: "supervised" }, isLoading: false }),
+}));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("./CarryLine", () => ({
 	CarryLine: ({ threadId }: { threadId: string }) => (
