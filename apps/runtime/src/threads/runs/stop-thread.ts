@@ -71,10 +71,14 @@ export async function stopThread(
 	});
 	if (thread.status === "pending" && (await dispatch.cancelPendingJob(id))) {
 		if (by) await threadRuns.noteStopper(id, by);
-		return ended(STOPPED_QUEUED);
+		const stopped = await ended(STOPPED_QUEUED);
+		// One made since the line was held; none can be once the end is written.
+		await threadRuns.endWaits(id);
+		return stopped;
 	}
 	// Past here a dispatcher may have claimed the job; the run that holds it writes the end.
-	if (!(await threadRuns.markStopRequested(id, by, root))) return missed();
+	if (!(await threadRuns.markStopRequested(id, by, root, { endWaits: true })))
+		return missed();
 	// Nothing awaited since that check, so no later message has reached the agent.
 	let told = dispatch.requestCancel(id);
 	for (let attempt = 0; !told && attempt < 2; attempt++) {
