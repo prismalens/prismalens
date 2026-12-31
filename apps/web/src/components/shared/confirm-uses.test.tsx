@@ -720,7 +720,7 @@ const USES: Use[] = [
 		api: {
 			...chrome,
 			"schedules.get": j(
-				'{"schedule":{"id":"id-1","name":"Check","enabled":true,"subject":"none","description":"Daily","recurrence":{"type":"interval","everyMinutes":60,"anchorAt":"2026-11-10T00:00:00.000Z"},"missedPolicy":"skip"},"canEdit":true,"hostName":"host","ticks":[],"nextCursor":null}',
+				'{"schedule":{"id":"id-1","name":"Check","enabled":true,"subject":"none","description":"Daily","recurrence":{"type":"interval","everyMinutes":60,"anchorAt":"2026-11-10T00:00:00.000Z"},"missedPolicy":"skip"},"canEdit":true,"ticks":[],"nextCursor":null}',
 			),
 		},
 		route: "schedules.remove",

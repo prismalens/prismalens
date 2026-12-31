@@ -13,6 +13,7 @@ interface MemCronJob {
 	recurring: boolean;
 	nextAt: Date | null;
 	expiresAt: Date | null;
+	pausedAt?: Date | null;
 	pendingSince: Date | null;
 	lastFiredAt: Date | null;
 	skipped: number;
@@ -156,6 +157,7 @@ function harness(now: Date = new Date("2026-11-11T12:00:00.000Z")) {
 					if (matchTime !== curTime) return { count: 0 };
 				}
 				if ("nextAt" in data) j.nextAt = data.nextAt as Date | null;
+				if ("pausedAt" in data) j.pausedAt = data.pausedAt as Date | null;
 				if ("pendingSince" in data) j.pendingSince = data.pendingSince as Date | null;
 				if ("lastFiredAt" in data) j.lastFiredAt = data.lastFiredAt as Date | null;
 				if (data.skipped && typeof data.skipped === "object" && "increment" in data.skipped) {
@@ -410,7 +412,7 @@ describe("CronService (#1024 surface F)", () => {
 		expect(remaining).toEqual([]);
 	});
 
-	it("a recurring job past expiresAt gets one last fire then is deleted", async () => {
+	it("an agent's recurring job gets its last fire before expiresAt, then switches itself off and stays", async () => {
 		const t0 = new Date("2026-11-11T08:00:00.000Z");
 		const h = harness(t0);
 		const res = await h.svc.create(h.THREAD, { schedule: "0 * * * *", prompt: "Expiring recurring", recurring: true }, t0);
@@ -424,7 +426,6 @@ describe("CronService (#1024 surface F)", () => {
 		await h.svc.tick(due);
 
 		expect(job.pendingSince).toEqual(due);
-		expect(job.nextAt).toBeNull();
 
 		const wake = h.wakes.find((w) => w.kind === "cron" && w.state === "pending")!;
 		wake.state = "done";
@@ -432,10 +433,10 @@ describe("CronService (#1024 surface F)", () => {
 
 		await h.svc.sync(h.THREAD, due);
 		const remaining = await h.svc.list(h.THREAD);
-		expect(remaining).toEqual([]);
+		expect(remaining.map((j) => [j.id, j.paused, j.next, j.pending])).toEqual([[res.id, "paused", null, false]]);
 	});
 
-	it("a job whose stored nextAt lies past its expiresAt is retired without a fire", async () => {
+	it("a job whose stored nextAt lies past its expiresAt switches off without a fire and stays", async () => {
 		const t0 = new Date("2026-11-11T08:00:00.000Z");
 		const h = harness(t0);
 		const res = await h.svc.create(h.THREAD, { schedule: "0 * * * *", prompt: "Monthly check", recurring: true }, t0);
@@ -448,9 +449,8 @@ describe("CronService (#1024 surface F)", () => {
 		await h.svc.tick(due);
 
 		expect(job.pendingSince).toBeNull();
-		expect(job.nextAt).toBeNull();
 		expect(h.wakes.filter((w) => w.kind === "cron")).toEqual([]);
-		expect(await h.svc.list(h.THREAD)).toEqual([]);
+		expect((await h.svc.list(h.THREAD)).map((j) => [j.id, j.paused, j.next])).toEqual([[res.id, "paused", null]]);
 	});
 
 	it("removing a job returns whether it existed, and removing the only pending one cancels its unsent wake", async () => {

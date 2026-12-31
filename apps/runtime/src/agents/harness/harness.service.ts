@@ -1064,6 +1064,23 @@ export class HarnessService {
 		return effectiveAccess(settings, id, local.permission).level;
 	}
 
+	/**
+	 * The level a save that names none keeps, so a later default never moves it; null when a file
+	 * it comes from could not be read, which is no choice.
+	 */
+	async levelToKeep(
+		id: HarnessId,
+		instance?: string | null,
+	): Promise<AccessLevel | null> {
+		const [settings, runtime] = await Promise.all([
+			this.getSettings(),
+			this.runtimeFor(id, instance),
+		]);
+		const { permission } = this.localDefaultOf(id, runtime.env);
+		const { level, from } = effectiveAccess(settings, id, permission);
+		return from === "prismalens" && permission?.unread ? null : level;
+	}
+
 	async runtimeFor(
 		id: HarnessId,
 		instance?: string | null,

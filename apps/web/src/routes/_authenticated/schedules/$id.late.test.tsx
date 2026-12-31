@@ -68,7 +68,6 @@ it.each([
 						pausedReason: null,
 					},
 					canEdit: true,
-					hostName: "host",
 					ticks: [],
 					nextCursor: null,
 				}),

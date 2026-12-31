@@ -2,18 +2,19 @@
 // Copyright 2026 Sumit Patel
 
 import { ORPCError } from "@orpc/server";
-import { SCHEDULE_HOST_ONLY, schedulesContract } from "@prismalens/wire";
+import { SCHEDULE_VIEW_ONLY, schedulesContract } from "@prismalens/wire";
 import type { Request } from "express";
-import { isOwner, requireOwner } from "../../host/access/owner.js";
-import { STARTUP_LINK_LABEL } from "../../host/auth/index.js";
+import { mayOperate, requireOperate } from "../../host/access/owner.js";
 import { implement } from "../../shared/utils/implement.js";
 import { contract, type HttpFace } from "../../transport/http/route.js";
 import { writes } from "../../transport/http/throttle.js";
 import { ScheduleError, type SchedulesService } from "./schedules.service.js";
 
-/** Every device reads; only the owner writes (#979, #982). */
-const hostOnly = (request: Request) =>
-	requireOwner(request, SCHEDULE_HOST_ONLY);
+/** Every device reads; one that may start threads writes. Answers its id. */
+const writer = (request: Request): string | null => {
+	requireOperate(request, SCHEDULE_VIEW_ONLY);
+	return request.operator?.device.id ?? null;
+};
 
 async function mapped<T>(work: () => Promise<T>): Promise<T> {
 	try {
@@ -35,8 +36,7 @@ export class SchedulesController {
 
 	routes() {
 		const access = (request: Request) => ({
-			canEdit: isOwner(request),
-			hostName: STARTUP_LINK_LABEL,
+			canEdit: mayOperate(request),
 		});
 		return {
 			list: implement(schedulesContract.list).handler(async ({ context }) => ({
@@ -54,13 +54,13 @@ export class SchedulesController {
 			),
 			create: implement(schedulesContract.create).handler(
 				async ({ input, context }) => {
-					const device = hostOnly(context.request);
+					const device = writer(context.request);
 					return mapped(() => this.schedules.create(input, device));
 				},
 			),
 			update: implement(schedulesContract.update).handler(
 				async ({ input, context }) => {
-					const device = hostOnly(context.request);
+					const device = writer(context.request);
 					return mapped(() =>
 						this.schedules.update(
 							input.id,
@@ -75,7 +75,7 @@ export class SchedulesController {
 			),
 			setEnabled: implement(schedulesContract.setEnabled).handler(
 				async ({ input, context }) => {
-					const device = hostOnly(context.request);
+					const device = writer(context.request);
 					return mapped(() =>
 						this.schedules.setEnabled(input.id, input.enabled, device),
 					);
@@ -83,13 +83,13 @@ export class SchedulesController {
 			),
 			runNow: implement(schedulesContract.runNow).handler(
 				async ({ input, context }) => {
-					const device = hostOnly(context.request);
+					const device = writer(context.request);
 					return mapped(() => this.schedules.runNow(input.id, device));
 				},
 			),
 			remove: implement(schedulesContract.remove).handler(
 				async ({ input, context }) => {
-					const device = hostOnly(context.request);
+					const device = writer(context.request);
 					return mapped(() => this.schedules.remove(input.id, device));
 				},
 			),
