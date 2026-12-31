@@ -114,6 +114,7 @@ import { forkSource } from "../runs/fork-source.js";
 import { runScope, runScopeKey, sharesAdmission } from "../runs/run-scope.js";
 import type { StreamRelayService } from "../runs/stream-relay.service.js";
 import type { ThreadRunsService } from "../runs/thread-runs.service.js";
+import { endWarmSummaries } from "../runs/worktree-scopes.js";
 import { endedNote } from "../settled.js";
 import {
 	busyReason,
@@ -202,6 +203,7 @@ import {
 	movedCheckout,
 	recordedCheckouts,
 	takeLeases,
+	withPicks,
 	worktreePorts,
 	worktreeRefusal,
 } from "./thread-worktrees.js";
@@ -928,19 +930,31 @@ export class DispatchService {
 			settleFollowUp: (id, end, opts) =>
 				this.threadRunsService.settleFollowUp(id, end, opts),
 			followUpStatus: async (id, state) => {
-				await this.prisma.thread.update({
-					where: { id },
-					data: {
-						status: state.status,
-						...(state.completedAt !== undefined
-							? { completedAt: state.completedAt }
-							: {}),
-						...(state.error !== undefined ? { error: state.error } : {}),
-						...(state.workspace !== undefined
-							? { workspace: state.workspace }
-							: {}),
-						...(state.startedAt ? { startedAt: state.startedAt } : {}),
-					},
+				const { workspace } = state;
+				const data = {
+					status: state.status,
+					...(state.completedAt !== undefined
+						? { completedAt: state.completedAt }
+						: {}),
+					...(state.error !== undefined ? { error: state.error } : {}),
+					...(state.startedAt ? { startedAt: state.startedAt } : {}),
+				};
+				if (workspace === undefined) {
+					await this.prisma.thread.update({ where: { id }, data });
+					return;
+				}
+				await this.prisma.$transaction(async (tx) => {
+					const stored = await tx.thread.findUnique({
+						where: { id },
+						select: { workspace: true },
+					});
+					await tx.thread.update({
+						where: { id },
+						data: {
+							...data,
+							workspace: withPicks(workspace, stored?.workspace),
+						},
+					});
 				});
 			},
 			recordSession: async (id, acpSessionId) => {
@@ -1507,6 +1521,7 @@ export class DispatchService {
 		// never saw the terminal's signal, so kill it before the API exits.
 		reapLiveHarnesses();
 		while (this.settling.size > 0) await Promise.all(this.settling);
+		await endWarmSummaries();
 	}
 
 	/** Wake the relay and dispatcher only after the caller's transaction commits. */

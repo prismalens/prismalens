@@ -202,6 +202,8 @@ export const RunWorkspaceRepoSchema = /* @__PURE__ */ lazySchema(() =>
 		from: z.string().optional(),
 		/** Where its worktree started; absent for a URL, a run from before or a pinned follow-up. */
 		base: WorktreeBaseSchema.optional(),
+		/** The branch the person measures its changes from; absent is automatic. */
+		changesBase: z.string().optional(),
 		/** Which credential cloned it (#673); absent on a run from before. */
 		credential: RunCredentialSchema.optional(),
 		/** The project's repository it is, in a thread that opened several. */

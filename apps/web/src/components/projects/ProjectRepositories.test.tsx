@@ -58,6 +58,8 @@ const settings = (over: Partial<ProjectSettings> = {}): ProjectSettings => {
 		defaultLocation: "/default/worktrees",
 		missing: false,
 		members: [],
+		grouped: false,
+		lastRoots: null,
 		partial: false,
 		canEdit: true,
 		...over,

@@ -39,6 +39,9 @@ vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
 	useRunBase: () => ({ data: undefined }),
 	runBaseLabel: () => "",
 }));
+vi.mock("@/lib/api/hooks/use-project-settings-orpc", () => ({
+	useProjectSettings: () => ({ data: undefined }),
+}));
 vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 	useSchedules: () => ({ data: undefined }),
 }));
