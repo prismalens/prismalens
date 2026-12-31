@@ -72,6 +72,12 @@ vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useForkThread: () => ({ mutateAsync: forkThread }),
 	useThreadSettings: () => ({ data: undefined }),
 }));
+vi.mock("@/lib/api/hooks/use-thread-runs-orpc", async (importOriginal) => ({
+	...(await importOriginal<
+		typeof import("@/lib/api/hooks/use-thread-runs-orpc")
+	>()),
+	useThread: () => ({ data: { accessLevel: "auto-edits" }, isLoading: false }),
+}));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("@/components/usage/UsageLimitsPanel", () => ({
 	ComposerUsageRing: () => null,
@@ -247,6 +253,7 @@ it("Run anyway on a Claude Code fork warns about the selected OpenCode version a
 				mode: "fork",
 				text: "continue",
 				harness: "opencode",
+				accessLevel: "auto-edits",
 				acceptRating: true,
 			},
 		],

@@ -175,6 +175,19 @@ describe("the closed control", () => {
 		expect(q("speed-chip")).toBeNull();
 	});
 
+	it("names no permission and picks none in the panel while the level is still read", async () => {
+		await draw({ level: null });
+		expect(label("access-chip")).toBe("Permission: Loading");
+		await press("access-chip");
+		expect(names("access-menu")).toEqual([
+			"Ask always",
+			"Auto-accept edits",
+			"Auto",
+			"Full access",
+		]);
+		expect(checked("access-menu")).toEqual([]);
+	});
+
 	it("shows Fast only while it is on", async () => {
 		await draw({ fast: true });
 		expect(label("speed-chip")).toBe("Speed: Fast");

@@ -53,7 +53,7 @@ import {
 	shownStatus,
 } from "@/lib/thread-status";
 import { cn } from "@/lib/utils";
-import { intoCard, stageHeld, useRowPop } from "./use-row-pop";
+import { intoCard, stageHeld, useOutside, useRowPop } from "./use-row-pop";
 
 // A row's menus, cards and rename field are not on screen at first paint, so their code
 // loads after it (#1101 category 12); the ⋯ stays disabled until then, so no click is lost.
@@ -231,6 +231,10 @@ function ListRowView({
 	// A stopped row's card holds its fix, so it opens and stays as an answer's does.
 	const holds = !entry && needs && !isAskStatus(status);
 	const pop = useRowPop(!!entry || holds);
+	const outside = useOutside(box, () => {
+		rest.leave();
+		pop.leave();
+	});
 	const askOpen = answering && !!entry;
 	const askSeen = !!entry && (askOpen || pop.on);
 	const fixSeen = holds && pop.on;
@@ -276,6 +280,7 @@ function ListRowView({
 		if (e.pointerType !== "mouse" || !box.current) return;
 		// The open thread's page says the rest, so its row opens a card only for a cut title.
 		if (on && !isCut(box.current)) return;
+		outside.watch();
 		const answers = !on && (!!entry || holds);
 		// A row can say it asks before its question has loaded: the preview stands in until then.
 		if (answers || (!on && asks)) pop.enter();
@@ -339,6 +344,7 @@ function ListRowView({
 					hover(e);
 				}}
 				onPointerLeave={() => {
+					outside.stop();
 					rest.leave();
 					pop.leave();
 				}}
