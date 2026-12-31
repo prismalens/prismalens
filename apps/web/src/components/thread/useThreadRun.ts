@@ -139,7 +139,13 @@ export function useThreadRun(
 		seq: number;
 	} | null>(null);
 	const awaitingFollowUp = followUpFrom?.runId === id;
-	const [resumingRun, setResumingRun] = useState<string | null>(null);
+	// A follow-up the API took, until the run is next read: a read that fails changes nothing.
+	const [resumed, setResumed] = useState<{
+		runId: string;
+		readAt: number;
+	} | null>(null);
+	const detailReadAt = useRef(0);
+	detailReadAt.current = query.dataUpdatedAt;
 	const refresh = useCallback(() => {
 		queryClient.invalidateQueries({ queryKey: threadRunKeys.detail(id) });
 		queryClient.invalidateQueries({ queryKey: threadRunKeys.lists() });
@@ -434,12 +440,8 @@ export function useThreadRun(
 			// A stop on the finished run must not read as a stop on its follow-up.
 			setStopRequestedFor(null);
 			setFollowUpFrom({ runId: id, seq: from });
-			setResumingRun(id);
-			Promise.resolve(
-				queryClient.invalidateQueries({ queryKey: threadRunKeys.detail(id) }),
-			)
-				.catch(() => {})
-				.finally(() => setResumingRun(null));
+			setResumed({ runId: id, readAt: detailReadAt.current });
+			queryClient.invalidateQueries({ queryKey: threadRunKeys.detail(id) });
 			catchUp().catch(() => {});
 			return true;
 		},
@@ -517,7 +519,7 @@ export function useThreadRun(
 		sendMessage,
 		isSending: message.isPending,
 		/** A follow-up the API took whose run has not been read again yet. */
-		resuming: resumingRun === id,
+		resuming: resumed?.runId === id && resumed.readAt === query.dataUpdatedAt,
 		pending: pendingItems,
 		/** Messages waiting for the agent's next pause, across reloads (#820). */
 		queued,

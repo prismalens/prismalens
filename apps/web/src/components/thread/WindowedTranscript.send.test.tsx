@@ -47,7 +47,8 @@ it("keeps the sent message near the top as the reply grows, and takes the reader
 	const host = document.createElement("div");
 	document.body.append(host);
 	const root = createRoot(host);
-	let rows = [row("b:1"), row("b:2")];
+	const earlier = Array.from({ length: 10 }, (_, i) => row(`b:${i + 1}`));
+	let rows = earlier;
 	const render = (sent: TranscriptWindow["sent"]) => {
 		const win: TranscriptWindow = { ...wholeWindow(1), sent };
 		return act(async () =>
@@ -62,18 +63,22 @@ it("keeps the sent message near the top as the reply grows, and takes the reader
 		'[data-testid="transcript-room"]',
 	);
 	if (!scroller || !room) throw new Error("no transcript");
-	let top = 1000;
+	const content = () => rows.length * 100;
+	const height = () => content() + Number.parseFloat(room.style.height || "0");
+	let top = 400;
 	Object.defineProperties(scroller, {
 		clientHeight: { value: 600 },
-		scrollHeight: { get: () => 2000 },
+		scrollHeight: { get: height },
 		scrollTop: {
 			get: () => top,
 			set: (v: number) => {
-				top = Math.min(v, 1400);
+				top = Math.min(v, height() - 600);
 			},
 		},
 	});
-	Object.defineProperty(room, "offsetTop", { get: () => rows.length * 100 });
+	Object.defineProperty(room, "offsetTop", { get: content });
+	// Where the eleventh row, the sent one, stands under the top of the view.
+	const sentAt = () => 1000 - top;
 	const down = () => host.querySelector('[data-testid="transcript-to-end"]');
 	await frame();
 	expect(room.style.height).toBe("0px");
@@ -92,12 +97,14 @@ it("keeps the sent message near the top as the reply grows, and takes the reader
 	expect(down()).toBeNull();
 	// 600 of view, less the 100 px row and the 8 px above it.
 	expect(room.style.height).toBe("492px");
+	expect(sentAt()).toBe(8);
 
 	// The record takes it under another key, and the reply follows.
-	rows = [...rows.slice(0, 2), row("main-3"), row("b:4"), row("b:5")];
-	await render({ id: "1", row: "main-3" });
+	rows = [...earlier, row("main-11"), row("b:12"), row("b:13")];
+	await render({ id: "1", row: "main-11" });
 	await frame();
 	expect(room.style.height).toBe("292px");
+	expect(sentAt()).toBe(8);
 	await act(async () => root.unmount());
 	host.remove();
 });
