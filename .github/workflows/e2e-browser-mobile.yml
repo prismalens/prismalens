@@ -39,7 +39,7 @@ jobs:
 
       - name: Resolve the Playwright version
         id: playwright
-        working-directory: packages/frontend
+        working-directory: apps/web
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Restore Playwright's browsers
@@ -53,7 +53,7 @@ jobs:
       # xvfb, and twice in one day the apt mirror served them at 20-80 kB/s (#885). No test compares
       # pixels, so apt runs only when the browser cannot launch.
       - name: Install Playwright Chromium Browser
-        working-directory: packages/frontend
+        working-directory: apps/web
         env:
           BROWSERS_CACHED: ${{ steps.browsers.outputs.cache-hit }}
         run: |
@@ -72,7 +72,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report-responsive
-          path: packages/frontend/playwright-report/
+          path: apps/web/playwright-report/
           retention-days: 7
 
   # A red night opens one issue; the next green one closes it (#1154). A superseded run is no signal.

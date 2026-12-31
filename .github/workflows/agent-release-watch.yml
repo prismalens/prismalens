@@ -38,21 +38,24 @@ on:
       - ".github/workflows/agent-bump.yml"
       - "scripts/agent-locks.mjs"
       - "scripts/agent-locks/**"
-      - "packages/@prismalens/agent-host/src/registry/agents.ts"
-      - "packages/@prismalens/agent-host/src/registry/agents/**"
-      - "packages/@prismalens/agent-host/src/registry/row.ts"
-      - "packages/@prismalens/agent-host/src/registry/facts.ts"
-      - "packages/@prismalens/agent-host/src/probe.ts"
-      - "packages/@prismalens/agent-host/src/launch.ts"
-      - "packages/@prismalens/agent-host/src/process.ts"
-      - "packages/@prismalens/config/src/providers/harness.ts"
-      - "packages/@prismalens/providers/src/agent/**"
-      - "packages/@prismalens/providers/src/agents.ts"
+      - "packages/agent-host/src/registry/agents.ts"
+      - "packages/agent-host/src/registry/agents/**"
+      - "packages/agent-host/src/registry/row.ts"
+      - "packages/agent-host/src/registry/facts.ts"
+      - "packages/agent-host/src/probe.ts"
+      - "packages/agent-host/src/launch.ts"
+      - "packages/agent-host/src/registry/opencode.ts"
+      - "apps/runtime/src/agents/engine/run/start-check.ts"
+      - "apps/runtime/scripts/engine/opencode-levels.ts"
+      - "packages/agent-host/src/process.ts"
+      - "packages/wire/src/config/providers/harness.ts"
+      - "packages/wire/src/providers/agent/**"
+      - "packages/wire/src/providers/agents.ts"
       - "scripts/sync-models.mjs"
-      - "packages/@prismalens/agent-adapters/**"
-      - "packages/api/src/core/harness/agent-install.service.ts"
-      - "packages/api/src/core/harness/agent-artifact.ts"
-      - "packages/api/src/core/harness/agent-channels.ts"
+      - "packages/agent-adapters/**"
+      - "apps/runtime/src/agents/harness/agent-install.service.ts"
+      - "apps/runtime/src/agents/harness/agent-artifact.ts"
+      - "apps/runtime/src/agents/harness/agent-channels.ts"
 
 permissions:
   contents: read
@@ -91,7 +94,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Build the managed installer and its launch dependencies
-        run: pnpm exec turbo run build --filter="@prismalens/api..."
+        run: pnpm exec turbo run build --filter="prismalens..."
 
       - name: Qualify every managed component at its newest release
         shell: bash
@@ -130,6 +133,45 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # OpenCode 2.x has no channel pin: its oldest supported release and its newest each run every permission
+  # level against a scripted model, the bytes checked against the release's own digest.
+  opencode-levels:
+    name: OpenCode 2.x permission levels (${{ matrix.release }})
+    if: github.repository == 'prismalens/prismalens'
+    strategy:
+      fail-fast: false
+      matrix:
+        release: [tags/v2.6.7, latest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec turbo run build --filter="prismalens..."
+      - name: Download the release and check its digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ matrix.release }}
+        run: |
+          gh api "repos/anomalyco/opencode/releases/$RELEASE" > "$RUNNER_TEMP/release.json"
+          asset() { jq -er ".assets[] | select(.name == \"opencode-linux-x64.tar.gz\") | .$1" "$RUNNER_TEMP/release.json"; }
+          mkdir "$RUNNER_TEMP/opencode"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/opencode.tar.gz" "$(asset browser_download_url)"
+          digest=$(asset digest)
+          echo "${digest#sha256:}  $RUNNER_TEMP/opencode.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/opencode.tar.gz" -C "$RUNNER_TEMP/opencode"
+      - name: Run every permission level
+        run: pnpm --filter prismalens exec tsx scripts/engine/opencode-levels.ts "$RUNNER_TEMP/opencode/opencode"
+
   # The harness registry's models, makers and ACP agents with their marks (#1101, #848): one rolling PR when they change.
   # Started by hand, before a release: nearly every night changes something, and each PR costs a full CI run.
   models:
@@ -158,19 +200,19 @@ jobs:
       - name: Refresh the bundled compatibility fallback
         run: |
           git fetch --depth=1 origin refs/heads/agent-compat
-          git show FETCH_HEAD:agent-compat.json > packages/@prismalens/config/src/agent-compat.json
+          git show FETCH_HEAD:agent-compat.json > packages/wire/src/config/agent-compat.json
       # The ACP registry snapshot rides here, not in the release path, so an upstream entry can't block a release.
       - name: Open or update the catalogue PR
-        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        uses: peter-evans/create-pull-request@e5b5aa8e18f676760a46ca8f5678522165749f77 # v8.1.5
         with:
           token: ${{ secrets.RELEASE_PAT }}
           branch: chore/model-catalogue
           add-paths: |
-            packages/@prismalens/config/src/providers/model-catalogue.json
-            packages/@prismalens/config/src/providers/model-makers.json
-            packages/@prismalens/config/src/acp-registry.json
-            packages/@prismalens/config/src/acp-marks.json
-            packages/@prismalens/config/src/agent-compat.json
+            packages/wire/src/config/providers/model-catalogue.json
+            packages/wire/src/config/providers/model-makers.json
+            packages/wire/src/config/acp-registry.json
+            packages/wire/src/config/acp-marks.json
+            packages/wire/src/config/agent-compat.json
           commit-message: "chore(config): model catalogue and ACP registry"
           committer: github-actions[bot] <41898729+github-actions[bot]@users.noreply.github.com>
           author: github-actions[bot] <41898729+github-actions[bot]@users.noreply.github.com>
@@ -180,7 +222,7 @@ jobs:
 
   report:
     name: Report failing agents
-    needs: [probe, bump]
+    needs: [probe, bump, opencode-levels]
     if: >-
       always() && github.repository == 'prismalens/prismalens' &&
       (github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch')
@@ -199,7 +241,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: pnpm --filter "@prismalens/config..." build
+      - run: pnpm turbo run build --filter=prismalens...
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: agent-compat
@@ -249,6 +291,17 @@ jobs:
         with:
           ok: "false"
           batch: ${{ runner.temp }}/batch.json
+
+      - uses: ./.github/actions/report-failure
+        if: ${{ !cancelled() && !inputs.dry-run && (github.event_name == 'workflow_run' || inputs.file-issues) }}
+        with:
+          title: "OpenCode 2.x permission levels failing"
+          labels: bug
+          ok: ${{ needs.opencode-levels.result == 'success' }}
+          body: |
+            A supported OpenCode 2.x release no longer holds a permission level: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            The job log names the release and the level. This issue closes itself on the next green run.
 
   # One bump per agent (#1082 P1): each runs its own candidate, conformance legs and publish gate,
   # so one agent's break holds only that agent.

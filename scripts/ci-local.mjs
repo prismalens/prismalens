@@ -5,12 +5,13 @@
 // `pnpm ci:local <job|file:job> [--shard N] [-- act args]`: runs one Linux CI job under act, in the image
 // .actrc pins. Defaults that made act match CI on #1377: host network, Playwright at 2 workers (act shows
 // the host's CPU count) and a Docker credential config of its own. docs/contributing/testing.md.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
 	existsSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -111,7 +112,7 @@ export function actVersionProblem(out) {
 		: `act ${found} found, ${ACT_VERSION} is pinned; install it (docs/contributing/testing.md, Linux CI jobs locally)`;
 }
 
-function main() {
+async function main() {
 	const root = dirname(import.meta.dirname);
 	const { values, positionals } = parseArgs({
 		options: { shard: { type: "string" } },
@@ -142,19 +143,34 @@ function main() {
 		console.error(problem);
 		process.exit(1);
 	}
+	// A cancel must not end this process before act: the scratch is removed once act exits. A terminal
+	// signals act itself, and a second signal would force it, so only SIGTERM is passed on.
+	let run;
+	process.on("SIGINT", () => {});
+	process.on("SIGHUP", () => {});
+	process.on("SIGTERM", () => {
+		if (process.platform !== "win32") run?.kill("SIGTERM");
+	});
 	// A config of its own: the host's credential helper (wincred, a desktop keychain) fails inside WSL.
 	const dockerConfig = mkdtempSync(join(tmpdir(), "ci-local-docker-"));
-	writeFileSync(join(dockerConfig, "config.json"), "{}\n");
-	const workflow = join(dockerConfig, target.file);
-	writeFileSync(workflow, stringify(forAct(workflows[target.file])));
-	const args = actArgs(target, { workflow, shard: values.shard, rest });
-	console.log(`act ${args.join(" ")}`);
-	const run = spawnSync(act, args, {
-		cwd: root,
-		stdio: "inherit",
-		env: { ...env, DOCKER_CONFIG: dockerConfig },
-	});
-	process.exit(run.status ?? 1);
+	try {
+		writeFileSync(join(dockerConfig, "config.json"), "{}\n");
+		const workflow = join(dockerConfig, target.file);
+		writeFileSync(workflow, stringify(forAct(workflows[target.file])));
+		const args = actArgs(target, { workflow, shard: values.shard, rest });
+		console.log(`act ${args.join(" ")}`);
+		process.exitCode = await new Promise((resolve, reject) => {
+			run = spawn(act, args, {
+				cwd: root,
+				stdio: "inherit",
+				env: { ...env, DOCKER_CONFIG: dockerConfig },
+			});
+			run.on("error", reject);
+			run.on("exit", (code) => resolve(code ?? 1));
+		});
+	} finally {
+		rmSync(dockerConfig, { recursive: true, force: true, maxRetries: 10 });
+	}
 }
 
-if (import.meta.main) main();
+if (import.meta.main) await main();

@@ -32,9 +32,8 @@ const kinds = (/** @type {any[]} */ evs) =>
 async function agentFacts() {
 	const { tsImport } = await import("tsx/esm/api");
 	const { AGENT_REGISTRY } = await tsImport(
-		pathToFileURL(
-			join(REPO_ROOT, "packages/@prismalens/agent-host/src/registry/agents.ts"),
-		).href,
+		pathToFileURL(join(REPO_ROOT, "packages/agent-host/src/registry/agents.ts"))
+			.href,
 		import.meta.url,
 	);
 	const row = AGENT_REGISTRY["claude-code"];

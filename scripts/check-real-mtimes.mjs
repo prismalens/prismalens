@@ -12,9 +12,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const ts = createRequire(
-	join(ROOT, "packages/@prismalens/registry/package.json"),
-)("typescript");
+const ts = createRequire(join(ROOT, "tools/registry/package.json"))(
+	"typescript",
+);
 const TESTS = ["*.test.*", "*.spec.*"];
 /** A call that reads the real file system's stat record. */
 const REAL_STAT = /\b(?:fs\.|fsp\.|promises\.)?(?:l|f)?stat(?:Sync)?\(/;

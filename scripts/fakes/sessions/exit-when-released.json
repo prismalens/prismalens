@@ -1,0 +1,36 @@
+{
+	"description": "Runs a tool, waits to be released, then its process exits mid-turn; continued, it answers.",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.85.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"say": "Reading worker/consumer.py to see how the queue is drained.\n"
+			},
+			{
+				"tool": {
+					"id": "toolu_live",
+					"title": "`sed -n 1,80p worker/consumer.py`",
+					"rawInput": {
+						"command": "sed -n 1,80p worker/consumer.py"
+					},
+					"ask": false,
+					"output": "def drain(queue):\n    for item in queue.poll(batch=1):"
+				}
+			},
+			{
+				"waitForRelease": true
+			},
+			{
+				"exit": 1
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "Going on after the exit: the queue drains one item at a time."
+		}
+	]
+}

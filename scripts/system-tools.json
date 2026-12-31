@@ -1,5 +1,5 @@
 {
-	"//": "The OS tools PrismaLens launches, and the minimal PATH it must find them on (#1372). packages/api/src/infrastructure/system-tools.int.spec.ts spawns each on that PATH; scripts/check-spawn-hidden.test.mjs holds every literal spawned command to an entry here. The E2E stacks use `path` too (packages/frontend/e2e/stacks.ts).",
+	"//": "The OS tools PrismaLens launches, and the minimal PATH it must find them on (#1372). apps/runtime/src/host/system-tools.int.spec.ts spawns each on that PATH; scripts/check-spawn-hidden.test.mjs holds every literal spawned command to an entry here. The E2E stacks use `path` too (apps/web/e2e/stacks.ts).",
 	"path": {
 		"linux": ["/usr/bin", "/bin"],
 		"darwin": ["/usr/bin", "/bin", "/usr/sbin", "/sbin"],
@@ -44,7 +44,7 @@
 			"platforms": [],
 			"why": "`pnpm registry` quality runs, a contributor tool, not the product"
 		},
-		"pnpm --silent --filter prismalens dev pair --operator": {
+		"pnpm --silent --filter prismalens cli pair --operator": {
 			"platforms": [],
 			"why": "the sim, a contributor tool"
 		},

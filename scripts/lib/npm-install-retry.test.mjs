@@ -61,3 +61,16 @@ test("the retries are bounded", () => {
 	assert.equal(f.calls.length, 3);
 	assert.deepEqual(f.slept, [1, 2]);
 });
+
+test("the install's child is started with its console window hidden", () => {
+	let seen;
+	installWithRetry("npm", ["install"], {
+		stdout: "ignore",
+		windowsHide: false,
+		run: (_cmd, _args, options) => {
+			seen = options.windowsHide;
+			return ok;
+		},
+	});
+	assert.equal(seen, true);
+});

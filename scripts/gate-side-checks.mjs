@@ -763,7 +763,7 @@ async function checkLock() {
 	const stopped = await holder.stop("SIGTERM");
 	// Windows has no SIGTERM: the holder is ended outright, so its lock is stale for the next boot.
 	if (!WIN) {
-		// Nest re-raises the signal after its shutdown hooks, so a shell reads 128+15.
+		// The app raises the signal again after its shutdown, so a shell reads 128+15.
 		const exit143 = stopped.code === 143 || stopped.signal === "SIGTERM";
 		assert(exit143, `SIGTERM exit ${JSON.stringify(stopped)}`);
 		assert(!existsSync(lockFile), "lock file left after SIGTERM");
@@ -820,13 +820,13 @@ async function checkReset() {
 			);
 			return row.body;
 		};
-		const settle = async (investigationId) => {
-			await call(`/api${threadPath(investigationId)}/cancel`, {
+		const settle = async (threadId) => {
+			await call(`/api${threadPath(threadId)}/cancel`, {
 				method: "POST",
 				body: "{}",
 			});
 			for (let i = 0; i < 120; i++) {
-				const thread = await readThread(investigationId);
+				const thread = await readThread(threadId);
 				if (
 					!["queued", "running", "pending"].includes(
 						thread.status.toLowerCase(),
@@ -835,7 +835,7 @@ async function checkReset() {
 					return;
 				await sleep(500);
 			}
-			throw new Error(`run ${investigationId} never left running`);
+			throw new Error(`run ${threadId} never left running`);
 		};
 
 		const started = await start("gate reset: held run");
@@ -849,8 +849,8 @@ async function checkReset() {
 				/queued or running/.test(JSON.stringify(refused.body)),
 			`reset during a run: ${refused.status} ${JSON.stringify(refused.body).slice(0, 300)}`,
 		);
-		await readThread(started.body.investigationId);
-		await settle(started.body.investigationId);
+		await readThread(started.body.threadId);
+		await settle(started.body.threadId);
 
 		const outcomes = [];
 		// Staggered so both orders occur: a negative delay holds the reset back, a positive one the run.
@@ -870,10 +870,10 @@ async function checkReset() {
 			const wiped = rst.status < 300;
 			assert(
 				ran || wiped,
-				`race round ${round}: investigate ${inv.status}, reset ${rst.status}`,
+				`race round ${round}: start ${inv.status}, reset ${rst.status}`,
 			);
 			// Reset may finish before admission. Both may succeed only if the new thread survives.
-			if (ran && wiped) await readThread(inv.body.investigationId);
+			if (ran && wiped) await readThread(inv.body.threadId);
 			outcomes.push(
 				ran
 					? wiped
@@ -881,7 +881,7 @@ async function checkReset() {
 						: "run won"
 					: "reset won (run " + inv.status + ")",
 			);
-			if (ran) await settle(inv.body.investigationId);
+			if (ran) await settle(inv.body.threadId);
 		}
 		const final = await reset();
 		assert(final.status === 200, `final reset ${final.status}`);
@@ -893,11 +893,8 @@ async function checkReset() {
 			);
 			return page.body.data;
 		};
-		const investigations = await list("/api" + THREAD_RECORDS_PATH);
-		assert(
-			investigations.length === 0,
-			`not clean: ${investigations.length} investigations`,
-		);
+		const threadRuns = await list("/api" + THREAD_RECORDS_PATH);
+		assert(threadRuns.length === 0, `not clean: ${threadRuns.length} threads`);
 		await p.stop();
 		return `reset during a running run → 409 "queued or running", thread kept; ${delays.length} races (${outcomes.join(", ")}), no 5xx, no admitted thread lost; final reset leaves 0 runs`;
 	} catch (err) {

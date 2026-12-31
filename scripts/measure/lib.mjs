@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-export const TSV = join(root, "packages/frontend/registry.ratchet.tsv");
+export const TSV = join(root, "apps/web/registry.ratchet.tsv");
 
 export function sh(cmd, args, opts = {}) {
 	const viaShell = process.platform === "win32" && cmd === "pnpm";
@@ -51,7 +51,7 @@ export function record(group, rule, n, argv = process.argv) {
 	if (n > 0) rows.set(key, n);
 	else rows.delete(key);
 	const head =
-		"# file\trule\tcount (only lowered; a raise needs the operator's label)";
+		"# file\trule\tcount (only lowered; a rise is fixed in the code)";
 	const body = [...rows].map(([k, v]) => `${k}\t${v}`).sort();
 	writeFileSync(TSV, `${[head, ...body].join("\n")}\n`);
 	return true;

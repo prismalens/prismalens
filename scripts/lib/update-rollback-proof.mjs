@@ -3,8 +3,9 @@
 // Copyright 2026 Sumit Patel
 
 // Install and restart under `pl service`, on real systemd or launchd. The first update works. The
-// second migrates the database and then can't serve, so the handoff must outlive the service it
-// stops, put the database and the previous version back, and leave the service running it.
+// second migrates the database and fails before it commits to the home, so the handoff must outlive
+// the service it stops, put the database and the previous version back, and leave the service
+// running it.
 //   node scripts/lib/update-rollback-proof.mjs <dir-with-app-tarball>
 import { execFile, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -178,7 +179,7 @@ function release(archive, v) {
 	writeFileSync(join(to, "SHA256SUMS"), `${sum}  ${archiveFile(v)}\n`);
 }
 
-/** This build as `bad`, with one more migration and a server that can't listen. */
+/** This build as `bad`, with one more migration, failing before its commit: past that, an update stays. */
 function broken(archive) {
 	const retagged = retagArchive(archive, bad, work);
 	const root = archiveRoot(bad, ownTarget());
@@ -187,26 +188,22 @@ function broken(archive) {
 		check(r.status === 0, `tar ${args[0]}: ${r.stderr}`);
 	};
 	tar("-xzf", basename(retagged));
-	const modules = join(work, root, "app", "node_modules", "@prismalens");
-	const migration = join(
-		modules,
-		"database/dist/prisma/sqlite/schema",
-		MIGRATION,
-	);
+	const app = join(work, root, "app");
+	const migration = join(app, "dist/prisma/sqlite/schema", MIGRATION);
 	check(existsSync(dirname(migration)), "the archive has no migrations folder");
 	mkdirSync(migration);
 	writeFileSync(
 		join(migration, "migration.sql"),
 		'CREATE TABLE "rollback_proof" ("id" TEXT NOT NULL PRIMARY KEY);\n',
 	);
-	const main = join(modules, "api/dist/src/main.js");
+	const main = join(app, "dist/src/bootstrap/main.js");
 	const patched = readFileSync(main, "utf8").replace(
-		"await app.listen(port, host);",
-		'throw new Error("this release cannot listen");',
+		"updated = await activateUpdate(home, version, backupFile);",
+		'throw new Error("this release cannot read the database");',
 	);
 	check(
-		patched.includes("this release cannot listen"),
-		"main.js no longer starts the server the same way",
+		patched.includes("this release cannot read the database"),
+		"main.js no longer commits an update the same way",
 	);
 	writeFileSync(main, patched);
 	tar("-czf", basename(retagged), root);
@@ -335,7 +332,7 @@ async function main() {
 	release(retagArchive(archive, good, work), good);
 	release(broken(archive), bad);
 	ok(
-		`mirror holds ${version}, ${good}, and a ${bad} that migrates and then can't listen`,
+		`mirror holds ${version}, ${good}, and a ${bad} that migrates and then fails before its commit`,
 	);
 
 	mkdirSync(userHome, { recursive: true });

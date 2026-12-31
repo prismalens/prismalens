@@ -28,7 +28,7 @@ The `changes` job runs `scripts/ci-plan.mjs`, whose header lists the tiers and w
 - A draft release PR plans `defer`: nothing runs and `CI gate` is red on purpose until the PR is marked ready, which starts the run.
 - A draft PR plans `draft`. It runs lint, `build`, affected unit tests, `e2e-changed` and, when planned, the Linux ownership proof; the rest waits for the ready run. Its plan job, `Plan (draft)`, never counts as a ready pass.
 - A PR check shows the job's `name:`; `needs:` uses the job id. Every check that runs the packed tarball starts with `Tarball:`.
-- One build per run (#885): `build` saves turbo's cache under `turbo-<os>-<sha>`; `test`, `pack` and `e2e` restore it. `test-coverage` holds the api legs' floors. `proofs.yml` and `cli-smoke-cross-os.yml` reuse `Pack npm tarball`'s artifact.
+- One build per run (#885): `build` saves turbo's cache under `turbo-<os>-<sha>`; `test`, `pack`, `e2e`, proofs restore it. `test-coverage` holds the api legs' floors. `proofs.yml` and `cli-smoke-cross-os.yml` reuse `Pack npm tarball`'s artifact.
 - PRs prove install ownership on Linux; macOS and Windows run nightly until INSTALL1 lands.
 - `ci-rerun-unstarted.yml` reruns a failed `CI`, `Standalone CLI build`, `Nightly` or `Cross-OS CLI smoke` run once, when its only red jobs never got a runner or failed on a network fault their log names.
 
@@ -40,7 +40,7 @@ The suite runs as 8 shards plus two reset legs, each on its own runner with its 
 
 - The schedule does nothing until the repository variable `NIGHTLY_ENABLED` is `true`. `agent-release-watch.yml`, then `cli-smoke-cross-os.yml`, follow it by `workflow_run`. Publishing the nightly prerelease needs `NIGHTLY_PUBLISH` (RELEASING.md, "Nightly").
 - Its `report` job keeps one issue titled `Nightly CI failing`, found by that exact title: a red night opens or rewrites it, a recurrence reopens it, a green night closes it. A cancelled or skipped `proofs` run and a failed `Live:` job count as red. On dispatch `report` only prints what it would do unless its input is on.
-- The `Live:` jobs check that the pinned OpenCode and its own free model still complete an investigation, keyless (#1085). The intake passes on 2 valid reports of 3, then one run cut off by a restart must resume. They run every scheduled night and on dispatch with `live`; the agent version is its pin, not the latest release (#639, #712).
+- The `Live:` jobs check that the pinned OpenCode and its own free model still complete a thread, keyless (#1085). The intake passes on 2 valid reports of 3, then one run cut off by a restart must resume. They run every scheduled night and on dispatch with `live`; the agent version is its pin, not the latest release (#639, #712).
 - Release gate: dispatch on `main`, not on a PR branch, with `ref` set to the release PR's base SHA, and link the run from the PR: `gh workflow run nightly.yml --ref main -f ref=<sha> -f live=true`.
 - Each packed-intake attempt uploads its event stream as `intake-events-attempt-<n>`, kept 30 days.
 - Agent qualification runs its 3 admissions one at a time, because each writes a probe file into the checkout. Its 3 behaviour matrices run at once on Linux only, where `/proc` lets the `cancel` row tell its own tool process from another run's (#885).

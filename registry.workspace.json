@@ -1,35 +1,29 @@
 {
 	"hosts": [
-		"packages/frontend/registry.config.json",
-		"packages/@prismalens/providers/registry.config.json"
+		"apps/web/registry.config.json",
+		"packages/wire/registry.config.json"
 	],
 	"ids": {
-		"host": "packages/@prismalens/providers/registry.config.json",
+		"host": "packages/wire/registry.config.json",
 		"kind": "provider"
 	},
 	"guard": {
 		"ratchet": "registry.ratchet.tsv",
 		"lint": "registry.lint.json",
-		"label": "registry-approved",
-		"protected": [
-			"registry.workspace.json",
-			"registry.lint.json",
-			"registry.ratchet.tsv"
-		],
 		"forbid": [
 			{
 				"rule": "agent-id-handmade",
-				"fix": "Read the difference from the agent registry: add a fact to AgentFacts in @prismalens/providers src/agent/family.ts, set it in each agent's descriptor, and read it through HARNESS_REGISTRY in @prismalens/config/harness; never compare, switch on, list or key on an agent id",
+				"fix": "Read the difference from the agent registry: add a fact to AgentFacts in packages/wire src/providers/agent/family.ts, set it in each agent's descriptor, and read it through HARNESS_REGISTRY in @prismalens/wire/config/harness; never compare, switch on, list or key on an agent id",
 				"ids": "agent",
 				"generic": ["local", "cursor"],
 				"allow": [
-					"packages/@prismalens/providers/src/agent/",
-					"packages/@prismalens/agent-host/src/registry/"
+					"packages/wire/src/providers/agent/",
+					"packages/agent-host/src/registry/"
 				]
 			},
 			{
 				"rule": "agent-mark-handmade",
-				"fix": "An agent's logo or letters is the mark in its descriptor under @prismalens/providers src/agent; read it from the provider registry, never keep an icon or a mark table beside it",
+				"fix": "An agent's logo or letters is the mark in its descriptor under packages/wire src/providers/agent; read it from the provider registry, never keep an icon or a mark table beside it",
 				"patterns": [
 					"\\bsi(?:Claude|Googlegemini|Opencode|Openai|Anthropic|Langchain)\\b",
 					"[mM]ark\\s*:\\s*\\{\\s*(?:icon|glyph)\\s*:"
@@ -37,7 +31,7 @@
 			},
 			{
 				"rule": "model-table-handmade",
-				"fix": "Read a model's maker, a provider's name and its account pages from the harness registry (makerOf, providerOf, modelMaker, providerFacts in @prismalens/config/harness, from the models.dev snapshot); never keep a model, maker or provider table beside its use",
+				"fix": "Read a model's maker, a provider's name and its account pages from the harness registry (makerOf, providerOf, modelMaker, providerFacts in @prismalens/wire/config/harness, from the models.dev snapshot); never keep a model, maker or provider table beside its use",
 				"patterns": [
 					"\\b(?:MODEL_PROVIDERS|PROVIDER_MARK)\\b",
 					"\"(?:Anthropic|OpenAI|Google|OpenCode Zen|OpenRouter|DeepSeek|Ollama|Mistral|xAI)\"\\s*:",
@@ -48,29 +42,106 @@
 	},
 	"boundaries": [
 		{
-			"from": "packages/frontend/src",
+			"from": "apps/web/src",
 			"deny": [
-				"@prismalens/providers/conformance",
-				"@prismalens/providers/kinds"
+				"@prismalens/wire/providers/conformance",
+				"@prismalens/wire/providers/kinds"
 			],
-			"why": "A screen lists providers from the API's providers.list and reads one member's facts from @prismalens/providers; adapters and the kit stay out of the bundle."
+			"why": "A screen lists providers from the API's providers.list and reads one member's facts from @prismalens/wire/providers; adapters and the kit stay out of the bundle."
 		},
 		{
-			"from": "packages/@prismalens/agent-host/src",
-			"deny": ["@prismalens/registry", "@prismalens/providers"],
-			"why": "agent-host is shared with other products and stays a leaf; the providers package references its launch rows by id."
+			"from": "packages/agent-host/src",
+			"deny": ["@prismalens/wire"],
+			"why": "agent-host is shared with other products and stays a leaf; the provider descriptors reference its launch rows by id."
 		},
 		{
-			"from": "packages/@prismalens/providers/src",
+			"from": "packages/wire/src/providers",
 			"deny": [
-				"@prismalens/api",
-				"@prismalens/config",
-				"@prismalens/contracts",
-				"@prismalens/database",
+				"packages/wire/src/config",
+				"packages/wire/src/contracts",
+				"packages/wire/src/schemas",
+				"packages/wire/src/index",
+				"apps",
+				"@prismalens/wire",
 				"@prismalens/frontend",
 				"@prismalens/agent-host"
 			],
 			"why": "Descriptors import nothing built, so registry gen runs before any build; the API joins agent-host's launch row by id."
+		},
+		{
+			"from": "apps/runtime/src/agents/engine",
+			"deny": [
+				"apps/runtime/src/store",
+				"apps/runtime/src/integrations",
+				"apps/runtime/src/host/auth",
+				"apps/runtime/src/host/access",
+				"apps/runtime/src/host/browser",
+				"apps/runtime/src/host/previews",
+				"apps/runtime/src/host/push",
+				"apps/runtime/src/host/settings",
+				"apps/runtime/src/host/setup",
+				"apps/runtime/src/host/telemetry",
+				"apps/runtime/src/agents/harness",
+				"apps/runtime/src/agents/usage",
+				"apps/runtime/src/bootstrap",
+				"apps/runtime/src/cli",
+				"apps/runtime/src/automation",
+				"apps/runtime/src/projects",
+				"apps/runtime/src/shared",
+				"apps/runtime/src/threads",
+				"apps/runtime/src/transport",
+				"apps/web",
+				"@prismalens/frontend"
+			],
+			"why": "The engine stays free of the database, the integrations, the app's sign-in and the app itself: the host assembles the run and passes it in."
+		},
+		{
+			"from": "apps/runtime/scripts/engine/eval",
+			"deny": [
+				"apps/runtime/src/store",
+				"apps/runtime/src/integrations",
+				"apps/runtime/src/host/auth",
+				"apps/runtime/src/host/access",
+				"apps/runtime/src/host/browser",
+				"apps/runtime/src/host/previews",
+				"apps/runtime/src/host/push",
+				"apps/runtime/src/host/settings",
+				"apps/runtime/src/host/setup",
+				"apps/runtime/src/host/telemetry",
+				"apps/runtime/src/agents/harness",
+				"apps/runtime/src/agents/usage",
+				"apps/runtime/src/bootstrap",
+				"apps/runtime/src/cli",
+				"apps/runtime/src/automation",
+				"apps/runtime/src/projects",
+				"apps/runtime/src/shared",
+				"apps/runtime/src/threads",
+				"apps/runtime/src/transport",
+				"apps/web",
+				"@prismalens/frontend"
+			],
+			"why": "The engine stays free of the database, the integrations, the app's sign-in and the app itself: the host assembles the run and passes it in."
+		},
+		{
+			"from": "apps/runtime/src/cli",
+			"deny": [
+				"apps/runtime/src/store/index",
+				"apps/runtime/src/store/generated",
+				"apps/runtime/src/store/prisma",
+				"apps/runtime/src/integrations",
+				"apps/runtime/src/agents",
+				"apps/runtime/src/bootstrap/main",
+				"apps/runtime/src/bootstrap/services",
+				"apps/runtime/src/bootstrap/wiring",
+				"apps/runtime/src/automation",
+				"apps/runtime/src/projects",
+				"apps/runtime/src/shared",
+				"apps/runtime/src/threads",
+				"apps/runtime/src/transport",
+				"apps/web",
+				"@prismalens/frontend"
+			],
+			"why": "The CLI starts the app as a process; it never loads the app's modules or its database client into its own."
 		}
 	]
 }

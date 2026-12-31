@@ -31,9 +31,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm --filter @prismalens/agent-adapters build
-      - run: node --test packages/@prismalens/agent-adapters/scripts/{pack,release}.test.mjs
+      - run: node --test packages/agent-adapters/scripts/{pack,release}.test.mjs
       - id: bundle
-        run: node packages/@prismalens/agent-adapters/scripts/release.mjs
+        run: node packages/agent-adapters/scripts/release.mjs
       - if: steps.bundle.outputs.tarball != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

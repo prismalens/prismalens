@@ -4,7 +4,7 @@
 
 // `pnpm areas affected <path…>`: the areas a change reaches, or why it reaches all of them.
 // `pnpm areas of <path | surface:id>…`: the areas a file, a test file or a registered surface belongs to.
-// Areas are the registry's `area` kind (packages/frontend/src/registry/areas, #1419).
+// Areas are the registry's `area` kind (apps/web/src/registry/areas, #1419).
 import { join } from "node:path";
 import { areaOf, areasForPaths, loadAll } from "./lib/areas.mjs";
 

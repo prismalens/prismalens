@@ -5,7 +5,7 @@
 // it loads, while it idles, and while another thread's agent works; how stale its thread list gets;
 // and whether a fresh tab still loads beside several live ones. slow-link-measure.mjs drives it.
 
-/** @typedef {import("../../../packages/frontend/e2e/journeys/slow-link.ts").RequestLog} RequestLog */
+/** @typedef {import("../../../apps/web/e2e/journeys/slow-link.ts").RequestLog} RequestLog */
 
 const isApi = (/** @type {{ url: string }} */ r) =>
 	new URL(r.url).pathname.startsWith("/api/");
@@ -74,7 +74,7 @@ export function loadCensus(
 
 /** The routes every tab re-reads on a hint, which the server may share across tabs (#1181). */
 const SHARED =
-	/^\/api\/(threads\/(feed|asks|statuses|[^/]+\/(context|pull-requests|links))|investigations\/[^/]+)$/;
+	/^\/api\/(threads\/(feed|asks|statuses|[^/]+\/(context|pull-requests|links))|threads\/[^/]+)$/;
 
 /** Shared reads the server computed (`server-timing` miss) per minute, and misses over all answered. */
 export function sharedComputes(

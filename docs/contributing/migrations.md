@@ -2,7 +2,7 @@
 
 Migration history is append-only (`AGENTS.md` → *Invariants*): never delete, edit, rename or squash a migration under `packages/@prismalens/database/prisma/sqlite/schema/`, and never tell anyone to delete `prismalens.db`. Installed databases record each migration's checksum, and the runner refuses an edited history rather than guess (#335).
 
-The history was cut to one migration twice, while no database had to upgrade: `init` at 0.5.0 (#337), `baseline_060` at 0.6.0 (#1468). Once `packages/@prismalens/database/prisma/sqlite/history.json` says `frozen` on the base branch, `scripts/check-migration-history.mjs` fails a change to an existing migration, and a new one not later than the base's newest: rename it.
+0.6.0 starts fresh. Neither 0.5 databases nor experimental 0.6 databases from before the final baseline upgrade. The freeze stays on. Every later migration must follow the newest on the base branch.
 
 ## The lifecycle
 
@@ -11,7 +11,7 @@ The app migrates its own SQLite database at boot, where there is no `pnpm`, `pri
 | Stage | Who | Where |
 | --- | --- | --- |
 | Author | you, once per schema change: `pnpm db:migrate` | `packages/@prismalens/database/prisma/sqlite/schema/<timestamp>_<name>/migration.sql` |
-| Ship | `pnpm build`; `packages/@prismalens/database/scripts/copy-migrations.mjs` stages the SQL next to the compiled runner | `packages/@prismalens/database/dist/prisma/sqlite/schema/` |
+| Ship | `pnpm build`; `apps/runtime/scripts/db/copy-migrations.mjs` stages the SQL next to the compiled runner | `apps/runtime/dist/prisma/sqlite/schema/` |
 | Detect | the runner, on every start: shipped migrations minus the rows in `_prisma_migrations` | `pnpm db:init` prints what it will apply |
 | Apply and record | the runner, in one `BEGIN IMMEDIATE` transaction per migration, so nothing is half-applied | `pnpm exec prisma migrate status` agrees with it |
 
@@ -23,7 +23,7 @@ It never partially applies; each refusal leaves the database as found.
 
 | `MigrationError.code` | What happened | What to do |
 | --- | --- | --- |
-| `pre-release-database` | created by a version before 0.6.0, whose lineage does not upgrade | move the file aside, or point `PRISMALENS_HOME` elsewhere |
+| `pre-release-database` | created before the final 0.6.0 baseline | move the file aside, or point `PRISMALENS_HOME` elsewhere |
 | `version-skew` | the database records a migration this build does not ship: a newer PrismaLens wrote it | upgrade PrismaLens, or point `PRISMALENS_HOME` elsewhere |
 | `checksum-mismatch` | a shipped migration's SQL differs from what was applied: an edited history | restore the migration file; never delete the database |
 | `history-gap` | the recorded migrations are not an ordered prefix of the shipped ones | restore a validated backup |

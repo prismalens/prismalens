@@ -1,0 +1,461 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { describe, expect, it } from "vitest";
+import { StartThreadSchema } from "./thread.js";
+import {
+	AnswerAskSchema,
+	CanonicalEventSchema,
+	ThreadJobDataSchema,
+	ThreadRecordSchema,
+	LiveTurnSchema,
+	RunChoiceSchema,
+	RunFidelitySchema,
+	SendThreadMessageSchema,
+	SendThreadMessageResultSchema,
+} from "./thread-run.js";
+import {
+	fidelityAccess,
+	isPlServerName,
+	PL_LEGACY_TOOL_NAMES,
+	plToolName,
+} from "./thread-run-values.js";
+import { PL_TOOLS } from "./tools.js";
+
+describe("RunFidelitySchema", () => {
+	it("parses a fidelity record with a model, and strips keys older records carry", () => {
+		const parsed = RunFidelitySchema.parse({
+			harness: "opencode",
+			mode: "read-only",
+			fidelity: "cooperative",
+			mechanism: "native permission flags",
+			placement: "server",
+			model: "opencode/muse-spark-1.3-contributor-free",
+			sandbox: { requested: "auto", actual: "process-floor", fidelity: "cooperative" },
+			runMode: "plan",
+		});
+		expect(parsed.model).toBe("opencode/muse-spark-1.3-contributor-free");
+		expect("placement" in parsed).toBe(false);
+		expect("sandbox" in parsed).toBe(false);
+		expect("runMode" in parsed).toBe(false);
+	});
+
+	it("keeps a #778 level id and any agent mode id as stored (#673 w21)", () => {
+		const base = { harness: "codex", fidelity: "cooperative" as const, mechanism: "agent" };
+		expect(RunFidelitySchema.parse({ ...base, mode: "read-only-tools" }).mode).toBe("read-only-tools");
+		expect(RunFidelitySchema.parse({ ...base, mode: "workspace-write" }).mode).toBe("workspace-write");
+		expect(RunFidelitySchema.parse({ ...base, mode: "acceptEdits" }).mode).toBe("acceptEdits");
+	});
+
+	it("parses a #778 report (mode: 'read-only-tools') and a #808 report (mode: 'default')", () => {
+		const report778 = {
+			harness: "codex",
+			mode: "read-only-tools",
+			fidelity: "enforced" as const,
+			mechanism: "codex-sandbox",
+		};
+		const parsed778 = RunFidelitySchema.parse(report778);
+		expect(parsed778.mode).toBe("read-only-tools");
+		expect(parsed778.fidelity).toBe("enforced");
+
+		const report808 = {
+			harness: "claude-code",
+			mode: "default",
+			fidelity: "cooperative" as const,
+			mechanism: "acp",
+			model: "claude-3-7-sonnet",
+		};
+		const parsed808 = RunFidelitySchema.parse(report808);
+		expect(parsed808.mode).toBe("default");
+		expect(parsed808.fidelity).toBe("cooperative");
+	});
+
+	it("maps fidelityAccess by agentMode null-ness", () => {
+		// When agentMode is null or undefined (predates #808 / #778 legacy row):
+		// maps #778 mode strings to AccessLevel via LEGACY_ACCESS_LEVEL
+		expect(
+			fidelityAccess(
+				{ mode: "read-only-tools" },
+				null,
+			),
+		).toBe("supervised");
+		expect(
+			fidelityAccess(
+				{ mode: "read-only" },
+				undefined,
+			),
+		).toBe("supervised");
+		expect(
+			fidelityAccess(
+				{ mode: "workspace-write" },
+				null,
+			),
+		).toBe("auto-edits");
+		expect(
+			fidelityAccess(
+				{ mode: "full-access" },
+				null,
+			),
+		).toBe("full-access");
+
+		// If agentMode is non-null (a #808 row where mode is an agent mode, not a #778 level id):
+		// legacy mapping does not apply; returns undefined unless ranAccess or access is set
+		expect(
+			fidelityAccess(
+				{ mode: "default" },
+				"default",
+			),
+		).toBeUndefined();
+
+		// ranAccess wins over access and legacy mapping
+		expect(
+			fidelityAccess(
+				{ mode: "acceptEdits", access: "auto", ranAccess: "auto-edits" },
+				"acceptEdits",
+			),
+		).toBe("auto-edits");
+
+		// access is used when ranAccess is absent
+		expect(
+			fidelityAccess(
+				{ mode: "default", access: "supervised" },
+				"default",
+			),
+		).toBe("supervised");
+	});
+});
+
+describe("ThreadRecordSchema envelope record identity stamps", () => {
+	const validUUID1 = "123e4567-e89b-12d3-a456-426614174000";
+
+	it("defaults schemaVersion to 1 and origin to 'local'", () => {
+		const rawRecord = {
+			id: validUUID1,
+			status: "completed",
+			startedAt: "2026-07-31T00:00:00.000Z",
+			completedAt: "2026-07-31T00:05:00.000Z",
+			summary: "Done",
+			error: null,
+			createdAt: "2026-07-31T00:00:00.000Z",
+			updatedAt: "2026-07-31T00:05:00.000Z",
+		};
+		const parsed = ThreadRecordSchema.parse(rawRecord);
+		expect(parsed.origin).toBe("local");
+		expect(parsed.schemaVersion).toBe(1);
+	});
+
+	it("preserves explicit origin and schemaVersion when provided", () => {
+		const rawRecord = {
+			id: validUUID1,
+			status: "completed",
+			startedAt: null,
+			completedAt: null,
+			summary: null,
+			error: null,
+			origin: "cloud-cluster-us-east",
+			schemaVersion: 2,
+			createdAt: "2026-07-31T00:00:00.000Z",
+			updatedAt: "2026-07-31T00:05:00.000Z",
+		};
+		const parsed = ThreadRecordSchema.parse(rawRecord);
+		expect(parsed.origin).toBe("cloud-cluster-us-east");
+		expect(parsed.schemaVersion).toBe(2);
+	});
+
+	it("old-shaped record without new fields still parses (back-compat)", () => {
+		const oldRecord = {
+			id: validUUID1,
+			status: "pending",
+			startedAt: null,
+			completedAt: null,
+			summary: null,
+			error: null,
+			createdAt: "2026-07-31T00:00:00.000Z",
+			updatedAt: "2026-07-31T00:00:00.000Z",
+		};
+		expect(() => ThreadRecordSchema.parse(oldRecord)).not.toThrow();
+	});
+});
+
+
+describe("follow-up on a finished run (#747)", () => {
+	const runId = "11111111-1111-4111-8111-111111111111";
+	const message = {
+		kind: "operator_message",
+		runId,
+		branchId: "run",
+		path: [],
+		seq: 7,
+		ts: "2026-09-30T10:00:00.000Z",
+		text: "why the pool?",
+		mode: "queue",
+		delivered: true,
+	};
+
+	it("parses a job payload with resume", () => {
+		const parsed = ThreadJobDataSchema.parse({
+			threadId: "v",
+			resume: {
+				text: "why the pool?",
+				mode: "now",
+				restore: { status: "completed", completedAt: null, error: null },
+			},
+		});
+		expect(parsed.resume?.mode).toBe("now");
+	});
+
+	it("reads a job queued with a brief as its chat message", () => {
+		const file = {
+			id: "00000000-0000-4000-8000-000000000001",
+			name: "log.txt",
+			mimeType: "text/plain",
+			size: 3,
+			path: "/files/log.txt",
+		};
+		const parsed = ThreadJobDataSchema.parse({
+			threadId: "v",
+			brief: "check the pool",
+			attachments: [file],
+			briefContext: { addendum: "pool full" },
+		});
+		expect(parsed.chat).toEqual({
+			text: "check the pool",
+			attachments: [file],
+			context: { addendum: "pool full" },
+		});
+		expect(parsed.attachments).toBeUndefined();
+	});
+
+	it("keeps a job's own chat message over a stray brief", () => {
+		const parsed = ThreadJobDataSchema.parse({
+			threadId: "v",
+			brief: "old",
+			chat: { text: "new" },
+		});
+		expect(parsed.chat).toEqual({ text: "new" });
+	});
+
+	it("parses state resumed", () => {
+		expect(
+			SendThreadMessageResultSchema.parse({ state: "resumed" }).state,
+		).toBe("resumed");
+	});
+
+	it("keeps resumed optional on operator_message", () => {
+		expect(CanonicalEventSchema.parse(message)).toEqual(message);
+		const first = { ...message, resumed: [{ name: "api", head: "1a2b3c4" }] };
+		expect(CanonicalEventSchema.parse(first)).toEqual(first);
+	});
+
+	it("parses operator_message with valid followUp and rejects unknown followUp (#673 walk 4)", () => {
+		// Valid followUp values parse as expected, and followUp is optional
+		expect(CanonicalEventSchema.parse({ ...message, followUp: "chat" })).toMatchObject({ followUp: "chat" });
+		expect(CanonicalEventSchema.parse(message).followUp).toBeUndefined();
+		expect(() => CanonicalEventSchema.parse({ ...message, followUp: "other" })).toThrow();
+	});
+});
+
+describe("LiveTurnSchema", () => {
+	it("holds an answer and refuses any other turn", () => {
+		expect(LiveTurnSchema.parse("answer")).toBe("answer");
+		expect(LiveTurnSchema.safeParse("report").success).toBe(false);
+	});
+});
+
+describe("a run's own chips (#673 w52)", () => {
+	it("takes a known agent, a model or null, an effort or null, on a run choice, chat and the job", () => {
+		const choice = { harness: "claude-code", model: "opus[1m]", effort: null };
+		expect(RunChoiceSchema.parse(choice)).toMatchObject(choice);
+		const chat = { subject: { kind: "none" }, text: "hi", ...choice, model: null };
+		expect(StartThreadSchema.parse(chat)).toEqual(chat);
+		expect(
+			ThreadJobDataSchema.parse({
+				threadId: "v",
+				...choice,
+			}),
+		).toMatchObject(choice);
+	});
+
+	it("refuses an agent this build does not know and an empty model, and takes Cursor and Antigravity", () => {
+		expect(
+			RunChoiceSchema.safeParse({ harness: "not-an-agent" }).success,
+		).toBe(false);
+		expect(
+			[
+				RunChoiceSchema.safeParse({ harness: "cursor" }).success,
+				RunChoiceSchema.safeParse({ harness: "antigravity" }).success,
+			],
+		).toEqual([true, true]);
+		expect(RunChoiceSchema.safeParse({ model: "" }).success).toBe(
+			false,
+		);
+	});
+});
+
+describe("permission_ask and permission_answer events (#673 w21)", () => {
+	const runId = "11111111-1111-4111-8111-111111111111";
+	const askId = "22222222-2222-4222-8222-222222222222";
+	const base = {
+		runId,
+		branchId: "run",
+		path: [],
+		seq: 8,
+		ts: "2026-10-09T10:00:00.000Z",
+	};
+
+	it("parses permission_ask and permission_answer canonical events", () => {
+		const ask = {
+			...base,
+			kind: "permission_ask" as const,
+			askId,
+			title: "Run command",
+			detail: "rm -rf /tmp/build",
+			toolKind: "bash",
+			expiresAt: "2026-10-09T10:10:00.000Z",
+		};
+		expect(CanonicalEventSchema.parse(ask)).toEqual(ask);
+
+		const answer = {
+			...base,
+			kind: "permission_answer" as const,
+			askId,
+			outcome: "approved" as const,
+		};
+		expect(CanonicalEventSchema.parse(answer)).toEqual(answer);
+	});
+
+	it("parses permission_answer with allowed and mode_kept", () => {
+		const allowed = {
+			...base,
+			kind: "permission_answer" as const,
+			askId,
+			outcome: "allowed" as const,
+			title: "Edit file",
+			toolKind: "edit",
+		};
+		expect(CanonicalEventSchema.parse(allowed)).toEqual(allowed);
+
+
+		const modeKept = {
+			...base,
+			kind: "permission_answer" as const,
+			askId,
+			outcome: "mode_kept" as const,
+			title: "Enter Plan Mode",
+			toolKind: "switch_mode",
+		};
+		expect(CanonicalEventSchema.parse(modeKept)).toEqual(modeKept);
+	});
+
+	it("parses permission_ask with nullable detail and toolKind", () => {
+		const ask = {
+			...base,
+			kind: "permission_ask" as const,
+			askId,
+			title: "Proceed",
+			detail: null,
+			toolKind: null,
+			expiresAt: "2026-10-09T10:10:00.000Z",
+		};
+		expect(CanonicalEventSchema.parse(ask)).toEqual(ask);
+	});
+
+	it("parses a permission_ask with no expiresAt, which waits until it is answered or the turn ends (#1334)", () => {
+		const ask = {
+			...base,
+			kind: "permission_ask" as const,
+			askId,
+			title: "Run command",
+			detail: "rm -rf /tmp/build",
+			toolKind: "bash",
+		};
+		const parsed = CanonicalEventSchema.parse(ask);
+		expect(parsed).toEqual(ask);
+		expect(parsed).not.toHaveProperty("expiresAt");
+		expect(
+			CanonicalEventSchema.safeParse({ ...ask, expiresAt: "not a time" }).success,
+		).toBe(false);
+	});
+
+	it("parses AnswerAskSchema input", () => {
+		const input = { askId, decision: "approve" as const };
+		expect(AnswerAskSchema.parse(input)).toEqual(input);
+	});
+
+	it("parses harness_tool_call and harness_tools (#848)", () => {
+		const call = {
+			...base,
+			kind: "harness_tool_call" as const,
+			server: "prismalens-abcdefgh23",
+			name: "pl_thread_list",
+			at: "2026-10-24T10:00:00.000Z",
+			turn: "first" as const,
+		};
+		expect(CanonicalEventSchema.parse(call)).toEqual(call);
+
+		const summary = {
+			...base,
+			kind: "harness_tools" as const,
+			server: "prismalens-abcdefgh23",
+			turn: "first" as const,
+			connected: true,
+			calls: [{ name: "pl_thread_list", firstCalledAt: "2026-10-24T10:00:00.000Z", count: 1 }],
+		};
+		expect(CanonicalEventSchema.parse(summary)).toEqual(summary);
+	});
+
+	it("session_config.option admits only model and effort, tools option no longer parses (#848)", () => {
+		const modelConfig = { ...base, kind: "session_config" as const, option: "model" as const, value: "gpt-4", accepted: true };
+		expect(CanonicalEventSchema.parse(modelConfig)).toEqual(modelConfig);
+		const effortConfig = { ...base, kind: "session_config" as const, option: "effort" as const, value: "high", accepted: true };
+		expect(CanonicalEventSchema.parse(effortConfig)).toEqual(effortConfig);
+		expect(() => CanonicalEventSchema.parse({ ...base, kind: "session_config", option: "tools", value: "p", accepted: true })).toThrow();
+	});
+});
+
+
+describe("plToolName, isPlServerName, and PL_TOOLS (#1101; labels moved to PL_TOOLS by #1125)", () => {
+	it("plToolName maps every PL_LEGACY_TOOL_NAMES entry to pl_+name, and the removed cancel to stop, and leaves pl_cron_list and Bash as they are", () => {
+		for (const name of PL_LEGACY_TOOL_NAMES) {
+			expect(plToolName(name)).toBe(name === "thread_cancel" ? "pl_thread_stop" : `pl_${name}`);
+		}
+		expect(plToolName("pl_thread_cancel")).toBe("pl_thread_stop");
+		expect(plToolName("pl_cron_list")).toBe("pl_cron_list");
+		expect(plToolName("Bash")).toBe("Bash");
+	});
+
+	it("isPlServerName is true for prismalens and prismalens-abcdefgh23, false for prismalens-x, my-prismalens, undefined", () => {
+		expect(isPlServerName("prismalens")).toBe(true);
+		expect(isPlServerName("prismalens-abcdefgh23")).toBe(true);
+		expect(isPlServerName("prismalens-x")).toBe(false);
+		expect(isPlServerName("my-prismalens")).toBe(false);
+		expect(isPlServerName(undefined)).toBe(false);
+	});
+
+	it("every PL_TOOLS key starts with pl_ and is its entry's name", () => {
+		const keys = Object.keys(PL_TOOLS);
+		expect(keys).toContain("pl_cron_list");
+		for (const key of keys) {
+			expect(key.startsWith("pl_")).toBe(true);
+			expect(PL_TOOLS[key as keyof typeof PL_TOOLS].name).toBe(key);
+		}
+	});
+});
+
+describe("a follow-up's permission level (COMP1)", () => {
+	it.each(["supervised", "auto-edits", "auto", "full-access"])(
+		"RunChoiceSchema keeps accessLevel %s",
+		(accessLevel) => {
+			expect(RunChoiceSchema.parse({ accessLevel })).toEqual({ accessLevel });
+		},
+	);
+
+	it("SendThreadMessageSchema keeps accessLevel", () => {
+		expect(
+			SendThreadMessageSchema.parse({
+				text: "go on",
+				accessLevel: "full-access",
+			}),
+		).toEqual({ text: "go on", mode: "queue", accessLevel: "full-access" });
+	});
+});

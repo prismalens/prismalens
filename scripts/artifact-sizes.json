@@ -1,0 +1,47 @@
+{
+	"//": "Reference sizes, to show each build's change against (#906). Bytes and files per artifact are printed by scripts/check-artifact.mjs; desktop entries are the unpacked app in MB, printed by apps/desktop/scripts/check-release-paths.mjs. Nothing here blocks. `node scripts/check-artifact.mjs <artifact> --write` records a new measure.",
+	"prismalens": {
+		"bytes": 5498843,
+		"files": 1549
+	},
+	"prismalens-launcher": {
+		"bytes": 29695,
+		"files": 7
+	},
+	"@prismalens/agent-adapters": {
+		"bytes": 5763,
+		"files": 7
+	},
+	"linux-x64": {
+		"bytes": 93311943,
+		"files": 11490
+	},
+	"linux-arm64": {
+		"bytes": 93176884,
+		"files": 11490
+	},
+	"darwin-arm64": {
+		"bytes": 86533315,
+		"files": 11490
+	},
+	"darwin-x64": {
+		"bytes": 87764088,
+		"files": 11490
+	},
+	"win32-x64": {
+		"bytes": 86936305,
+		"files": 11523
+	},
+	"desktop-Linux": {
+		"mb": 488.4647,
+		"files": 87
+	},
+	"desktop-Windows": {
+		"mb": 579,
+		"files": 102
+	},
+	"desktop-macOS": {
+		"mb": 487,
+		"files": 301
+	}
+}

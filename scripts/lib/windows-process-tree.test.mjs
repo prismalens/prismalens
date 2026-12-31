@@ -123,3 +123,12 @@ test("a process of the tree that took an exited member's pid keeps its own child
 	const gone = { ProcessId: 30, ParentProcessId: 10, Created: spawnedAt + 40 };
 	assert.deepEqual(ids(treeOf(all, [root, gone])), [10, 30, 31]);
 });
+
+test("a child created after the root exited belongs to a later holder of its pid, even one never listed", () => {
+	const all = [
+		{ ProcessId: 20, ParentProcessId: 10, Created: spawnedAt + 50 },
+		{ ProcessId: 70, ParentProcessId: 10, Created: spawnedAt + 900 },
+	];
+	const root = rootOf(all, 10, { ...launch, until: spawnedAt + 100 });
+	assert.deepEqual(ids(treeOf(all, [root])), [20]);
+});

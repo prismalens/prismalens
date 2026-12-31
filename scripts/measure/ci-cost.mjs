@@ -84,7 +84,7 @@ function fakes() {
 		(f) => /\.ya?ml$/.test(f) && !BOTS.has(f),
 	))
 		scan(join(root, ".github/workflows", f), `.github/workflows/${f}`);
-	for (const dir of ["packages/frontend/e2e"])
+	for (const dir of ["apps/web/e2e"])
 		for (const f of walk(join(root, dir)))
 			scan(
 				f,
@@ -94,8 +94,8 @@ function fakes() {
 					.join("/"),
 			);
 	scan(
-		join(root, "packages/frontend/playwright.config.ts"),
-		"packages/frontend/playwright.config.ts",
+		join(root, "apps/web/playwright.config.ts"),
+		"apps/web/playwright.config.ts",
 	);
 	for (const h of hits) console.log(h);
 	console.log(`ci.real-agent-refs ${hits.length}`);

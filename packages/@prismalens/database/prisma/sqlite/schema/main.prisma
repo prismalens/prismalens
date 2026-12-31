@@ -9,7 +9,7 @@
 
 generator client {
   provider = "prisma-client"
-  output   = "../../generated"
+  output   = "../../../../../../apps/runtime/src/store/generated"
 }
 
 datasource db {

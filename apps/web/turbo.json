@@ -1,0 +1,25 @@
+{
+	"$schema": "https://turborepo.com/schema.json",
+	"extends": ["//"],
+	"tasks": {
+		"typecheck": {
+			"dependsOn": ["^build", "registry:gen", "prismalens#build", "build"],
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/scripts/**/*.mjs",
+				"$TURBO_ROOT$/scripts/**/*.mts",
+				"$TURBO_ROOT$/scripts/**/*.json",
+				"$TURBO_ROOT$/tools/registry/src/**"
+			]
+		},
+		"test": {
+			"dependsOn": ["^build", "registry:gen", "prismalens#build"]
+		},
+		"test:e2e": {
+			"dependsOn": ["^build", "registry:gen", "prismalens#build"]
+		},
+		"ui:check": {
+			"dependsOn": ["^build", "registry:gen", "prismalens#build"]
+		}
+	}
+}

@@ -208,10 +208,10 @@ function engineScript(script, args, env, live = false) {
 	return new Promise((resolveRun) => {
 		const all = [
 			"--filter",
-			"@prismalens/engine",
+			"prismalens",
 			"exec",
 			"tsx",
-			`scripts/${script}`,
+			`scripts/engine/${script}`,
 			...args,
 		];
 		const options = { cwd: ROOT, env: { ...process.env, ...env } };
@@ -430,6 +430,7 @@ async function main() {
 					],
 					{
 						...agentEnv(args.harness, model, runHome, SCRIPTED_KEY, pluginTree),
+						PL_MATRIX_MODEL: model.url,
 						PL_MATRIX_SIGNED_OUT: JSON.stringify(overrides),
 						PL_MATRIX_WORKDIR: mkdtempSync(join(workdir, `run-${i + 1}-`)),
 					},

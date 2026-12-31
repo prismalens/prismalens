@@ -25,13 +25,13 @@ const source = {
 function checkout(keywords) {
 	const root = mkdtempSync(join(tmpdir(), "positioning-"));
 	mkdirSync(join(root, ".github"));
-	mkdirSync(join(root, "packages", "cli"), { recursive: true });
+	mkdirSync(join(root, "apps", "runtime"), { recursive: true });
 	writeFileSync(
 		join(root, ".github", "positioning.json"),
 		JSON.stringify(source),
 	);
 	writeFileSync(
-		join(root, "packages", "cli", "package.json"),
+		join(root, "apps", "runtime", "package.json"),
 		`${JSON.stringify({ name: "prismalens", keywords, version: "1.0.0" }, null, "\t")}\n`,
 	);
 	return root;
@@ -46,13 +46,13 @@ test("keywordDrift is empty when the npm keywords match the source in order", ()
 
 test("keywordDrift names the keywords the package adds and lacks against the source", () => {
 	assert.deepEqual(keywordDrift(checkout(["coding-agents", "sre"])), [
-		'packages/cli/package.json keywords drift from .github/positioning.json npmKeywords: extra "sre"; missing "local-first". Run node scripts/positioning.mjs sync',
+		'apps/runtime/package.json keywords drift from .github/positioning.json npmKeywords: extra "sre"; missing "local-first". Run node scripts/positioning.mjs sync',
 	]);
 });
 
 test("keywordDrift fails a reordered list, since sync writes the source's order", () => {
 	assert.deepEqual(keywordDrift(checkout(["local-first", "coding-agents"])), [
-		"packages/cli/package.json keywords drift from .github/positioning.json npmKeywords: order differs. Run node scripts/positioning.mjs sync",
+		"apps/runtime/package.json keywords drift from .github/positioning.json npmKeywords: order differs. Run node scripts/positioning.mjs sync",
 	]);
 });
 
@@ -60,7 +60,7 @@ test("syncKeywords writes the source's keywords and keeps the manifest's other f
 	const root = checkout(["sre"]);
 	syncKeywords(root);
 	assert.equal(
-		readFileSync(join(root, "packages", "cli", "package.json"), "utf8"),
+		readFileSync(join(root, "apps", "runtime", "package.json"), "utf8"),
 		'{\n\t"name": "prismalens",\n\t"keywords": [\n\t\t"coding-agents",\n\t\t"local-first"\n\t],\n\t"version": "1.0.0"\n}\n',
 	);
 	assert.deepEqual(keywordDrift(root), []);

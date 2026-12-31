@@ -25,21 +25,12 @@ updates:
       # 1.49.4 only. Lift this when that row can script a drop the CLI reports as an error.
       - dependency-name: "@copilotkit/aimock"
         versions: [">=1.50.0"]
-      # 1.6 inlines +3.8 MB into the diff worker and busts the prismalens tarball
-      # budget (scripts/artifact-budgets.json); move it with a budget re-base.
+      # 1.6 inlines +3.8 MB into the diff worker, which every download would carry.
       - dependency-name: "@pierre/diffs"
       # Carries patches/react-resizable-panels@4.18.1.patch, which applies to 4.18.1 only;
       # rework the patch for the new version, then drop this entry.
       - dependency-name: "react-resizable-panels"
     groups:
-      # One Nest major moves every @nestjs/* package at once; split bumps can
-      # never pass (@nestjs/common 12 against @nestjs/core 11). Listed first
-      # because the first matching group wins.
-      nestjs-major:
-        patterns:
-          - "@nestjs/*"
-        update-types:
-          - major
       # Group only low-risk minor/patch bumps so they can be reviewed and merged
       # in bulk. Majors are deliberately excluded here, so Dependabot opens them
       # individually — one reviewable PR per potentially-breaking change instead

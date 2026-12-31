@@ -4,10 +4,10 @@ A project is a folder the user added: usually a git repository, sometimes a plai
 
 ## Where it lives
 
-- **Projects**: `packages/api/src/modules/repositories/`.
-- **Workspaces**: `packages/api/src/modules/run-workspaces/` for settings and cleanup; `packages/api/src/core/harness/run-worktree.ts` for paths and branches; `packages/@prismalens/agent-host/src/workspace/` for git.
-- **Sharing a checkout**: `packages/api/src/infrastructure/dispatch/checkout-lease.ts` and `folder-lock.ts`.
-- **Shapes**: `packages/@prismalens/contracts/src/schemas/repository.ts`.
+- **Projects**: `apps/runtime/src/projects/repositories/`.
+- **Workspaces**: `apps/runtime/src/projects/run-workspaces/` for settings and cleanup; `apps/runtime/src/agents/harness/run-worktree.ts` for paths and branches; `packages/agent-host/src/workspace/` for git.
+- **Sharing a checkout**: `apps/runtime/src/threads/dispatch/checkout-lease.ts` and `folder-lock.ts`.
+- **Shapes**: `packages/wire/src/schemas/repository.ts`.
 
 ## How it works
 
@@ -43,4 +43,4 @@ A project is a folder the user added: usually a git repository, sometimes a plai
 
 ## Names
 
-The UI says "project"; the database, routes and files say "repository". Services, from the alert side, can still link several repositories.
+The UI says "project"; the database, routes and files say "repository".

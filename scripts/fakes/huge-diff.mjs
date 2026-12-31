@@ -90,7 +90,7 @@ async function main() {
 	);
 
 	const out = execSync(
-		"pnpm --silent --filter prismalens dev pair --operator",
+		"pnpm --silent --filter prismalens cli pair --operator",
 		{ encoding: "utf8", env: process.env },
 	);
 	const token = out.match(/\/pair#([^\s#]+)/)?.[1];
@@ -168,7 +168,7 @@ async function main() {
 	}
 
 	const key = `huge-diff-${Date.now()}`;
-	const { investigationId: id } = await api("/threads", {
+	const { threadId: id } = await api("/threads", {
 		method: "POST",
 		body: {
 			subject: { kind: "project", repositoryId: project.id },

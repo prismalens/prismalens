@@ -1,0 +1,19 @@
+{
+	"description": "Turns hold until released; a message holding \"Break this\" is refused by the provider, once.",
+	"agent": { "name": "opencode", "version": "1.18.30-fake" },
+	"turns": [[{ "waitForRelease": true }, { "say": "Done." }]],
+	"followUpWhen": [
+		{
+			"match": "Break this",
+			"steps": [
+				{
+					"error": {
+						"code": -32603,
+						"message": "Provider refused request (400): bad message"
+					}
+				}
+			]
+		}
+	],
+	"followUp": [{ "waitForRelease": true }, { "say": "Done again." }]
+}

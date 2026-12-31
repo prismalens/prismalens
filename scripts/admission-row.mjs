@@ -120,7 +120,7 @@ export const legacyMessage = (home) =>
 export function nm01Expectation(kind, home) {
 	if (kind === "cli")
 		return { exit: 1, stderr: `[error] ${legacyMessage(home)}` };
-	// The desktop's release-smoke exit for a refused home: SMOKE_REFUSED_EXIT in packages/desktop/src/main.ts.
+	// The desktop's release-smoke exit for a refused home: SMOKE_REFUSED_EXIT in apps/desktop/src/main.ts.
 	if (kind === "desktop") return { exit: 3, stderr: legacyMessage(home) };
 	throw new Error(`unknown NM-01 kind ${kind}`);
 }
