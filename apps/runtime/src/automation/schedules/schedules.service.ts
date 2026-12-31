@@ -63,6 +63,7 @@ import {
 } from "../../threads/thread-roots.js";
 import { isUnseen } from "../../threads/thread-sections.js";
 import type { CronService } from "../cron/cron.service.js";
+import { cronView, timesText } from "../cron/cron.service.js";
 import type { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { allowedAsks } from "./allowed-asks.js";
 import { type Decision, decide } from "./decide.js";
@@ -73,7 +74,6 @@ import {
 	recurrenceError,
 	toRecurrence,
 } from "./recurrence.js";
-import { cronView, timesText } from "../cron/cron.service.js";
 import {
 	describeRecurrence,
 	dstNote,

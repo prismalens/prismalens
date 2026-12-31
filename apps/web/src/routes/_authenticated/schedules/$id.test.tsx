@@ -345,7 +345,10 @@ describe("a schedule's facts", () => {
 			schedules: [fresh({ model: null, effort: null, accessLevel: null })],
 		});
 		await waitForUi(() =>
-			expect(facts()[2]).toEqual(["Runs with", "OpenCode, Auto access"]),
+			expect(facts()[2]).toEqual([
+				"Runs with",
+				"OpenCode, Your default access",
+			]),
 		);
 	});
 

@@ -21,6 +21,9 @@ const h = vi.hoisted(() => ({
 	copy: vi.fn(),
 }));
 
+vi.mock("@/lib/api/live-refresh", () => ({
+	useLiveRefreshInterval: () => false,
+}));
 vi.mock("@/lib/api/orpc-client", () => {
 	const mutation = (endpoint: string) => ({
 		mutationOptions: () => ({
