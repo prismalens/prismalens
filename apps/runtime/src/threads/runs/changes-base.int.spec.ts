@@ -15,6 +15,7 @@ import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { canMeasureFrom, changesBases } from "./changes-base.js";
 import { baseEnv, readWorktreeChanges } from "./worktree-changes.js";
 import { readScopedChanges } from "./worktree-scopes.js";
+import { forgetNow, openStore } from "./worktree-snapshots.js";
 
 vi.setConfig({ testTimeout: 71_000 }); // slowest test 23460 ms; 3x, rounded up to the second (#1154)
 
@@ -145,6 +146,8 @@ describe("What a thread's changes are measured from", () => {
 		expect(await against()).toEqual({ name: "main", picked: false, contained: true });
 
 		writeFileSync(join(run, "new.txt"), "new\n");
+		// Reads under two seconds apart share a snapshot, taken here before the file was.
+		forgetNow(await openStore(runId, 0, workspace().repos[0]!, [loc]));
 		expect(await changes()).toEqual(both(mine, ["new.txt"]));
 	});
 

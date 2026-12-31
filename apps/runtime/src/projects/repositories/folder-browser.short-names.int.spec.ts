@@ -5,8 +5,10 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { browseFolders } from "./folder-browser.js";
+
+vi.setConfig({ testTimeout: 5_000 }); // slowest test 97 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
 let root: string;
 beforeEach(() => {
