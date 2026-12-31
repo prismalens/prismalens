@@ -276,7 +276,9 @@ describe("a device paired to view and answer", () => {
 		// Pinned by name: a key added here is one that every paired device may change.
 		const values = {
 			"pl.detailsBox": '{"order":[],"hidden":["schedules"]}',
+			"pl.movableTabs": "on",
 			"pl.panelWidth": "480",
+			"pl.temporaryTabs": "off",
 			"pl.transcriptView": "focus",
 		};
 		const { PERSON_SETTING_KEYS } = await import("@prismalens/wire");

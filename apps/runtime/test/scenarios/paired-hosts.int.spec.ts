@@ -14,6 +14,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { createPairingLink, deviceCookieName, prismaPairingStore, READ_SCOPE } from "../../src/host/auth/index.js";
 import { type DeviceHeaders, redeem } from "./support/device.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { scheduledKit } from "./support/scheduled.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -100,8 +101,10 @@ afterAll(async () => {
 	}
 });
 
-const preview = (on: boolean) => pl.api("/previews/paired-hosts", { method: "PUT", body: { on } });
-const pair = () => pl.api<PairedHost>("/hosts", { method: "POST", body: { link: `${other.origin}/pair#good`, name: "Desk" } });
+// Each test writes both, and a fast run passes the limit of 10 writes a second: these wait it out.
+const { call, send } = scheduledKit(pl);
+const preview = (on: boolean) => call("PUT", "/previews/paired-hosts", { on });
+const pair = () => call<PairedHost>("POST", "/hosts", { link: `${other.origin}/pair#good`, name: "Desk" });
 /** What reached the other computer beside the questions asked to recognise it. */
 const passed = () =>
 	other.arrived.filter((a) => !/\/(instance|whoami|redeem)$/.test(a.url)).map((a) => `${a.method} ${a.url}`);
@@ -116,12 +119,12 @@ beforeEach(async () => {
 });
 afterEach(async () => {
 	await preview(true);
-	for (const h of await pl.api<PairedHost[]>("/hosts")) await pl.fetchAs("DELETE", `/hosts/${h.id}`, undefined);
+	for (const h of await pl.api<PairedHost[]>("/hosts")) await send("DELETE", `/hosts/${h.id}`);
 });
 
 /** A GET whose path is sent as written: fetch would resolve its dots first. */
-const rawStatus = async (path: string) => {
-	const { cookie } = await deviceOf(["threads:read", "threads:operate", "admin:access"]);
+const rawStatus = (path: string) => {
+	const { cookie } = pl.owner;
 	return new Promise<number | undefined>((resolve, reject) => {
 		const { port } = new URL(pl.url);
 		request({ host: "127.0.0.1", port, path, headers: { cookie } }, (res) => {
@@ -151,9 +154,9 @@ describe("pairing with another computer", () => {
 	});
 
 	it("refuses a used link and this computer's own, and pairs nothing", async () => {
-		await pl.fetchAs("DELETE", `/hosts/${host.id}`, undefined);
+		await send("DELETE", `/hosts/${host.id}`);
 		const said = async (link: string) => {
-			const res = await pl.fetchAs("POST", "/hosts", { link });
+			const res = await send("POST", "/hosts", { link });
 			return [res.status, ((await res.json()) as { message: string }).message];
 		};
 		expect([await said(`${other.origin}/pair#used`), await said(`${pl.url}/pair#good`), await said("ftp://desk/pair#good")]).toEqual([

@@ -30,7 +30,7 @@ const send = (path: string, ask: Ask = {}) =>
 		headers: {
 			origin: pl.url,
 			"content-type": ask.type ?? "application/json",
-			...(ask.signedOut ? {} : pl.device),
+			...(ask.signedOut ? {} : pl.owner),
 		},
 		...(ask.body === undefined ? {} : { body: ask.body }),
 	});
@@ -196,8 +196,7 @@ describe("The server's own answers", () => {
 		expect((await rpc(first.url, first.token)).status).toBe(200);
 		expect((await rpc(second.url, second.token)).status).toBe(200);
 		const crossed = [await rpc(first.url, second.token), await rpc(second.url, first.token)];
-		const cookie = pl.device?.cookie ?? "";
-		const device = await rpc(first.url, decodeURIComponent(cookie.slice(cookie.indexOf("=") + 1)));
+		const device = await rpc(first.url, decodeURIComponent(pl.owner.cookie.split("=").slice(1).join("=")));
 
 		const refusal = async (res: Response) => ({
 			challenge: res.headers.get("www-authenticate"),

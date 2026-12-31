@@ -484,7 +484,7 @@ describe("who may ask, and for which server", () => {
 		const name = "board";
 		const res = await fetch(`${pl.url}/api/settings/tool-servers/sign-in`, {
 			method: "POST",
-			headers: { "content-type": "application/json", origin: pl.url, ...pl.device, "x-forwarded-for": "192.168.1.9", ...more },
+			headers: { "content-type": "application/json", origin: pl.url, ...pl.owner, "x-forwarded-for": "192.168.1.9", ...more },
 			body: JSON.stringify({ name, revision: revision(await row(name)) }),
 		});
 		expect(res.status).toBe(status);
