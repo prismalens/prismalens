@@ -186,7 +186,7 @@ const openRepos = async () => {
 const option = (name: string) =>
 	[...document.querySelectorAll<HTMLLabelElement>("label")]
 		.find((l) => l.textContent === name)
-		?.querySelector("input") as HTMLInputElement;
+		?.querySelector<HTMLElement>('[role="checkbox"]') as HTMLElement;
 const sent = () => h.startThread.mock.calls[0]?.[0] as Record<string, unknown>;
 const blocked = () =>
 	container.querySelector('[data-testid="blocked"]')?.textContent ?? null;
