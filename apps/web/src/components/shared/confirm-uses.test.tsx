@@ -5,6 +5,7 @@
 import { resolveSpec, type ThreadContext } from "@prismalens/wire";
 import { act, type ReactNode, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { ConnectedApps } from "@/components/apps/ConnectedApps";
 import { RemoveProject } from "@/components/projects/RemoveProject";
 import { KeptWorkspaces } from "@/components/run/KeptWorkspaces";
 import {
@@ -34,6 +35,7 @@ import type { RewindTarget } from "@/components/thread/use-rewind";
 import { useThreadJobs } from "@/lib/api/hooks/use-scheduled-orpc";
 import { Route as ScheduleRoute } from "@/routes/_authenticated/schedules/$id";
 import { type ApiMap, type ApiRequest, renderWithApp } from "@/test/render";
+import { api, appList, choose, client, limits } from "@/test/tool-clients";
 
 vi.mock("@tanstack/react-router", () => ({
 	createFileRoute: () => (options: object) => ({
@@ -311,6 +313,37 @@ const USES: Use[] = [
 		open: async () => {
 			await press(tid("details-job-delete"));
 			await until(() => dialog() !== null);
+		},
+	},
+	{
+		name: "apps/AppDetail disconnect",
+		file: "components/apps/AppDetail.tsx",
+		mount: () => <ConnectedApps app="app-1" />,
+		api: api({
+			"toolClients.manage.list": appList({
+				clients: [client({ running: 2 })],
+			}),
+		}),
+		route: "toolClients.manage.disconnect",
+		result: {
+			client: client({ state: "off", offReason: "disconnected" }),
+			threads: [],
+		},
+		sends: { id: "app-1", stopRunning: false },
+		opener: () => tid("app-disconnect"),
+	},
+	{
+		name: "apps/Limits full access",
+		file: "components/apps/Limits.tsx",
+		mount: () => <ConnectedApps app="app-1" />,
+		api: api({ "toolClients.manage.list": appList({ clients: [client()] }) }),
+		route: "toolClients.manage.update",
+		result: client({ limits: limits({ level: "full-access" }) }),
+		sends: { id: "app-1", limits: limits({ level: "full-access" }) },
+		opener: () => tid("app-level"),
+		open: async () => {
+			await choose("app-level", "Full access");
+			await wait();
 		},
 	},
 	{

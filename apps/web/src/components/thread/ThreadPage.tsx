@@ -462,6 +462,8 @@ function ThreadView({ id }: { id: string }) {
 			!!context.data?.workspace?.repos.some((r) => r.branch),
 	);
 	const prLinks = pulls.prLinks;
+	const statuses = useThreadStatuses([id]);
+	const stoppedBy = statuses.data?.statuses[id]?.stoppedBy;
 	const viewing = useMemo(() => {
 		if (!search.path) return null;
 		const f = fileFromParam(search.path, workspace);
@@ -589,7 +591,6 @@ function ThreadView({ id }: { id: string }) {
 				orpc.threads.settlePreview.queryOptions({ input: { id } }),
 			);
 	}, [idle, queryClient, id]);
-	const statuses = useThreadStatuses([id]);
 	const settle = useSettled(
 		id,
 		{

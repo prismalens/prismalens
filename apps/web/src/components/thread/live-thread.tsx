@@ -150,7 +150,8 @@ function usePageOf(
 		[events, isActive],
 	);
 	const sent = useMemo(
-		() => items.flatMap((i) => (i.kind === "operator" ? [i] : [])),
+		() =>
+			items.flatMap((i) => (i.kind === "operator" && !i.senders ? [i] : [])),
 		[items],
 	);
 	// Up in an empty box recalls the thread's own messages too, on a restored thread (#1101 row 13).

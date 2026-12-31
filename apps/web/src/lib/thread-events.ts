@@ -12,20 +12,22 @@ import type {
 	Quote,
 	ReferenceRef,
 	RunCredential,
+	SaidMessage,
 	SessionOpening,
+	StoppedBy,
 	StreamToolResult,
 } from "@prismalens/wire";
 import {
 	ACCESS_LEVEL_LABEL,
 	askTime,
 	authorOf,
-	deliveryEnvelope,
 	type FileVerb,
 	fileVerb,
 	HARNESS_DATA_NOTE,
 	INTERRUPT_CAUSES,
 	interruptedAt,
 	isOwnStop,
+	outcomeOf,
 	plToolName,
 	stopReasonOf,
 	systemWritten,
@@ -50,11 +52,12 @@ import { handoffRecord } from "./handoff-line";
 import { addRetry, foldInbound, type InboundRow } from "./inbound-rows";
 import { isQuietCall, plToolOf } from "./pl-tools";
 import { NOT_RESUMED, type RestartVia } from "./restart";
-import { isStopMessage, messageEndLine } from "./run-end-line";
+import { isStopMessage, messageEndLine, stopLine } from "./run-end-line";
 import { STALE_AFTER_S } from "./run-staleness";
-import { senderName } from "./sender";
+import { appSenders, type MessageSender, senderName } from "./sender";
 import { sessionNotice, startsOver } from "./session-boundary";
 import { gatewayNode, matchGateway, type NodeKind, outcomeLine } from "./spine";
+import { stillHere, stoppedWords } from "./stopped-by";
 import {
 	deriveSubagents,
 	isSubagentStep,
@@ -474,6 +477,8 @@ export interface TranscriptRun {
 	live: boolean;
 	/** How the last follow-up ended; read when its own events were dropped (#804 OBJ-028). */
 	lastTurnOutcome?: string | null;
+	/** Who stopped its last turn, from its status: a stop in the queue leaves no event. */
+	stoppedBy?: StoppedBy;
 	stopRequested?: boolean;
 	error?: string | null;
 	startedAt?: string | null;
@@ -595,6 +600,8 @@ export type TranscriptItem =
 			inputs?: TurnInputRef[];
 			/** A wake, schedule, PR or thread delivered it: drawn as that source, never "You". */
 			inbound?: InboundRow;
+			/** Set when a connected app wrote any of it: never labelled "You" or edited as yours. */
+			senders?: MessageSender[];
 			/** Its event's seq: where its turn starts, for the turn's snapshot (#1110). */
 			seq?: number;
 			/** When its turn's last work came, once the turn is over: the server times a folded turn so too. */
@@ -608,6 +615,8 @@ export type TranscriptItem =
 			/** A failed run's raw error, for the one failure sentence (failure-sentence.ts). */
 			error?: string | null;
 			at?: string | null;
+			/** The app or thread that stopped it: `text` starts with its `stoppedWords`. */
+			stoppedBy?: StoppedBy;
 			detail?: string;
 			path?: string;
 			/** A restart cut the run off and nothing took it up: the card offers Resume (#981). */
@@ -918,6 +927,7 @@ function providerStopEnd(
 function stoppedLine(
 	run: TranscriptRun,
 	fallback: string | null,
+	by?: StoppedBy,
 ): Extract<TranscriptItem, { kind: "end" }> {
 	const at = run.completedAt ?? fallback;
 	const took =
@@ -928,7 +938,8 @@ function stoppedLine(
 		kind: "end",
 		key: "stopped",
 		tone: "stale",
-		text: at ? `Stopped by you at ${formatClock(at)}` : "Stopped by you",
+		text: stopLine(at, by),
+		...(by ? { stoppedBy: by } : {}),
 		detail: took !== null ? `after ${formatElapsed(took)}` : undefined,
 	};
 }
@@ -1360,11 +1371,8 @@ export function deriveTranscript(
 						awaiting = { messageId: event.messageId, text: fromThread?.text };
 					break;
 				}
-				const env =
-					authorOf(event) === "system"
-						? deliveryEnvelope(event.text, event.origin?.about)
-						: null;
-				if (env?.from === "outcome") {
+				const env = outcomeOf(event);
+				if (env) {
 					closeGroup();
 					items.push({
 						kind: "outcome",
@@ -1490,6 +1498,7 @@ export function deriveTranscript(
 					attachments: event.attachments ?? [],
 					...(event.quotes?.length ? { quotes: event.quotes } : {}),
 					...(event.references?.length ? { references: event.references } : {}),
+					...withSenders(event),
 					restart: via?.restart,
 					...(!via?.restart && systemWritten(event) && via?.cause
 						? { system: via.cause }
@@ -1709,7 +1718,13 @@ export function deriveTranscript(
 				// A stopped run's own stop reads once, where it happened, as the standing (walk f26).
 				if (first && run?.status === "cancelled") {
 					standingAt = items.length;
-					items.push(stoppedLine(run, event.ts));
+					items.push(
+						stoppedLine(
+							run,
+							event.ts,
+							stillHere(event.stoppedBy, run.stoppedBy),
+						),
+					);
 					break;
 				}
 				// A provider stop's own line says it once; the turn adds no end of its own (sheet §10).
@@ -1729,11 +1744,21 @@ export function deriveTranscript(
 					(isOwnStop(event.message) || event.message.includes(NOT_RESUMED))
 				)
 					break;
+				const by = isStopMessage(event.message)
+					? stillHere(event.stoppedBy, run?.stoppedBy)
+					: undefined;
 				items.push({
 					kind: "end",
 					key,
 					tone: "stale",
-					text: messageEndLine(event.message, event.ts, event.failure),
+					text: messageEndLine(
+						event.message,
+						event.ts,
+						event.failure,
+						undefined,
+						by,
+					),
+					...(by ? { stoppedBy: by } : {}),
 					// Without PrismaLens's own notice, which the bar above the box says.
 					...(isStopMessage(event.message)
 						? {}
@@ -1900,6 +1925,7 @@ export function deriveTranscript(
 			at: q.ts,
 			mode: "queue",
 			attachments: q.attachments ?? [],
+			...withSenders(q),
 			// The run ended without reading it, and no record says so: it never arrived.
 			state: run && !run.live && !limited ? "not_delivered" : "queued",
 			...(limited && { waitingOn: "limit" as const }),
@@ -1963,7 +1989,7 @@ export function deriveTranscript(
 		isStopMessage(lastError.message);
 	if (run?.status === "cancelled" && standingAt < 0 && !recordedStop) {
 		standingAt = items.length;
-		items.push(stoppedLine(run, lastTs));
+		items.push(stoppedLine(run, lastTs, run.stoppedBy));
 	} else if (
 		run?.status === "failed" &&
 		standingAt < 0 &&
@@ -2044,10 +2070,12 @@ export function deriveTranscript(
 			kind: "end",
 			key: "last-message",
 			tone: "stale",
-			text:
-				run.lastTurnOutcome === "stopped"
-					? "Stopped by you"
-					: "The agent stopped on your last message",
+			...(run.lastTurnOutcome === "stopped"
+				? {
+						text: stoppedWords(run.stoppedBy),
+						...(run.stoppedBy ? { stoppedBy: run.stoppedBy } : {}),
+					}
+				: { text: "The agent stopped on your last message" }),
 		});
 	const lastSaid = items.findLastIndex((i) => i.kind === "operator");
 	items.forEach((it, i) => {
@@ -2184,6 +2212,11 @@ export function unmatchedPending(
 	});
 }
 
+const withSenders = (m: SaidMessage) => {
+	const senders = appSenders(m);
+	return senders ? { senders } : {};
+};
+
 /** Messages waiting for the agent's next pause, recorded by the run or just sent (#820). */
 export function queuedMessages(
 	events: ReadonlyArray<CanonicalEvent>,
@@ -2194,6 +2227,8 @@ export function queuedMessages(
 	messageId?: string;
 	/** Who sent it, when that isn't you. */
 	from?: string;
+	/** Another program's words: withdrawn whole, never reworded under its name. */
+	app?: boolean;
 	text: string;
 	attachments: AttachmentView[];
 }[] {
@@ -2217,6 +2252,7 @@ export function queuedMessages(
 			key: q.messageId,
 			messageId: q.messageId,
 			...(authorOf(q) === "you" ? {} : { from: senderName(q) }),
+			...(authorOf(q) === "app" ? { app: true } : {}),
 			text: q.text,
 			attachments: q.attachments ?? [],
 		})),

@@ -6,6 +6,7 @@ import { useMemo } from "react";
 import { modelName, useAgentChoice } from "@/components/agent/agent-choice";
 import { hasTranscriptNode } from "@/components/thread/transcript/registry";
 import type { LiveThreadRun } from "@/components/thread/useThreadRun";
+import { useThreadStatuses } from "@/lib/api/hooks/use-threads-orpc";
 import { formatClock } from "@/lib/format-time";
 import { deriveTranscript, type TranscriptItem } from "@/lib/thread-events";
 
@@ -15,6 +16,10 @@ export function useThreadItems(run: LiveThreadRun) {
 	const inv = run.thread;
 	const win = run.window;
 	const harness = harnesses.find((h) => h.id === inv?.harness);
+	const statuses = useThreadStatuses(inv ? [inv.id] : []);
+	const stoppedBy = inv
+		? statuses.data?.statuses[inv.id]?.stoppedBy
+		: undefined;
 	const all = useMemo(
 		() =>
 			deriveTranscript(run.events, {
@@ -42,6 +47,7 @@ export function useThreadItems(run: LiveThreadRun) {
 							startedAt: inv.startedAt,
 							completedAt: inv.completedAt,
 							lastTurnOutcome: inv.lastTurnOutcome,
+							stoppedBy,
 							accessLevel: inv.accessLevel,
 							endReason: inv.endReason,
 							cut: inv.cut ?? null,
@@ -54,6 +60,7 @@ export function useThreadItems(run: LiveThreadRun) {
 			run.pending,
 			run.isActive,
 			run.stopRequested,
+			stoppedBy,
 			win?.context,
 			win?.hasAfter,
 			inv,

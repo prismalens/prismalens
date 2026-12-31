@@ -24,6 +24,7 @@ import { relTime, spanWord } from "@/components/kit/rel-time";
 import { stopMode, stopRowWords } from "@/lib/provider-stop";
 import { stopCause } from "@/lib/stop-causes";
 import { threadFailureLine } from "./failure-words";
+import { stoppedWords } from "./stopped-by";
 
 /**
  * A row's status: the server's, or, for a row from before it sent one, read from
@@ -155,7 +156,7 @@ export function statusReason(
 		case "interrupted":
 			return interruptedStatus(info.cause);
 		case "stopped":
-			return "Stopped by you";
+			return stoppedWords(info.stoppedBy);
 		case "done":
 			return null;
 	}
@@ -311,7 +312,7 @@ export function infoReason(info: ThreadStatusInfo, now: number): string | null {
 	if (info.status === "blocked" && info.host) return stopCause(info.host).name;
 	if ((info.status === "blocked" || info.status === "limited") && info.mode)
 		return stopRowWords({ mode: info.mode, resetsAt: null }).detail;
-	if (info.status === "stopped") return "Stopped by you";
+	if (info.status === "stopped") return stoppedWords(info.stoppedBy);
 	return null;
 }
 

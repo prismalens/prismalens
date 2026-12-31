@@ -42,6 +42,8 @@ export const validateSettingsSearch = (
 	server?: string;
 	/** A sign-in to a server came back from the service. */
 	signIn?: "done" | "failed";
+	/** Connected apps opens one app's page. */
+	app?: string;
 	legacy?: string;
 	legacyAgent?: string;
 	q?: string;
@@ -71,6 +73,10 @@ export const validateSettingsSearch = (
 		tab === "tools" && (search.signIn === "done" || search.signIn === "failed")
 			? search.signIn
 			: undefined;
+	const app =
+		tab === "apps" && typeof search.app === "string" && search.app
+			? search.app.slice(0, 100)
+			: undefined;
 	const asked = search.add;
 	const add =
 		(tab === "projects" || (tab === "agent" && !agent)) &&
@@ -83,6 +89,7 @@ export const validateSettingsSearch = (
 		add: add ? (true as const) : undefined,
 		server,
 		signIn,
+		app,
 		...(q ? { q } : {}),
 		...(legacy ? { legacy: old } : {}),
 		...(legacy && typeof search.agent === "string"
