@@ -102,7 +102,7 @@ describe("Why a thread is settled", () => {
 		});
 		return id;
 	}
-	const WILL_END = { wakes: 2, watches: 0, crons: 0 };
+	const WILL_END = { wakes: 2, watches: 0 };
 
 	it("names what a settle will end while it can be undone, then what it did end", async () => {
 		const prisma = await pl.prisma();
@@ -124,7 +124,6 @@ describe("Why a thread is settled", () => {
 		expect(after?.ends).toEqual({
 			wakes: 1,
 			watches: 0,
-			crons: 0,
 			doneAt: due.toISOString(),
 		});
 		expect(after).not.toHaveProperty("undoUntil");

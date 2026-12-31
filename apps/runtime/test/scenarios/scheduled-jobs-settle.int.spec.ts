@@ -145,16 +145,15 @@ describe("settling a thread with schedules", () => {
 		await kit.job(id, "nightly");
 		await wake(id, hour(2));
 		const preview = await kit.call<SettlePreview>("GET", `/threads/${id}/settle-preview`);
-		expect(preview).toEqual({ wakes: 1, watches: 0, crons: 0, running: 0, worktrees: expect.any(Array) });
+		expect(preview).toEqual({ wakes: 1, watches: 0, running: 0, worktrees: expect.any(Array) });
 
 		const s = await settle(id);
-		expect((await status(id))?.settled?.ends).toEqual({ wakes: 1, watches: 0, crons: 0 });
+		expect((await status(id))?.settled?.ends).toEqual({ wakes: 1, watches: 0 });
 		await s.end();
 
 		expect((await status(id))?.settled?.ends).toEqual({
 			wakes: 1,
 			watches: 0,
-			crons: 0,
 			doneAt: new Date(s.deadline + 1).toISOString(),
 		});
 		expect((await kit.row(id)).endedNote).toBe(

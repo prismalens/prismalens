@@ -13,6 +13,7 @@ import { useState } from "react";
 import { actionById } from "@/components/kit/registry";
 import { Status } from "@/components/kit/Status";
 import { Strip, StripAction } from "@/components/kit/Strip";
+import { MutationError } from "@/components/shared/MutationError";
 import { useNow } from "@/hooks/use-now";
 import { agentFacts } from "@/lib/agent-facts";
 import { useRunScheduleNow } from "@/lib/api/hooks/use-schedules-orpc";
@@ -157,13 +158,7 @@ export function PausedJobsDock({
 				head={line}
 				label={line}
 				title="Stop paused these. A message doesn't bring them back; Resume does."
-				detail={
-					error ? (
-						<span className="text-danger" role="alert">
-							{error}
-						</span>
-					) : null
-				}
+				detail={error ? <MutationError error={error} /> : null}
 				actions={
 					<StripAction
 						disabled={pending}

@@ -1409,7 +1409,6 @@ export class ThreadsService {
 						? JSON.stringify({
 								wakes: ended.wakes,
 								watches: ended.watches,
-								crons: 0,
 							} satisfies SettleEnds)
 						: null,
 				// A thread settled before keeps its own teardown, as Undo keeps its own state.

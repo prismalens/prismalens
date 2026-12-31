@@ -311,7 +311,7 @@ describe.each([true, false])("What the running turn was about to be sent, with t
 
 	it("goes on by Resume alone, with no message sent first", async () => {
 		const { id } = await kit.held();
-		const job = await kit.job(id, "rates", { nextAt: new Date(Date.now() - 1000) });
+		const job = await kit.job(id, "rates", { schedule: "0 0 1 1 *", nextAt: new Date(Date.now() - 1000) });
 		await kit.tick(new Date());
 		await (await pl.sessions()).process(new Date());
 		await kit.stop(id);

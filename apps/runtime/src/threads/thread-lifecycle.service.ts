@@ -115,8 +115,6 @@ export class ThreadLifecycleService {
 		return {
 			wakes,
 			watches: subscriptions,
-			// Schedules stay on; the field remains for clients that read it.
-			crons: 0,
 			running,
 			worktrees,
 		};
@@ -307,7 +305,6 @@ export class ThreadLifecycleService {
 										settleEnds: JSON.stringify({
 											wakes: all.wakes,
 											watches: all.watches,
-											crons: 0,
 											doneAt: now.toISOString(),
 										} satisfies SettleEnds),
 									}
