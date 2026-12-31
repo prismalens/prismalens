@@ -14,6 +14,18 @@ PrismaLens is a local app for working with the coding agents you already use: Cl
 
 **Obvious to use.** A first message gets an answer in seconds. Adding a project and getting to a first pull request takes minutes, not a setup guide.
 
+## Not PrismaLens
+
+- Nothing from monitoring or on-call work: no alerts, no services to watch, no outages to look into.
+- No caps on turns, messages or time.
+- No Plan or Steps tab.
+
+## Block contracts
+
+A block is a slice of the product worked on at one time. Its contract outranks existing code, tests and the pages below. Read it first.
+
+- [01 · Chat](blocks/01_chat.md)
+
 ## How it is built
 
 Read in order.
