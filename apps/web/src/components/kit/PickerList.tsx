@@ -142,9 +142,12 @@ export function PickerList({
 		() => search?.(query.trim()) ?? tileOptions,
 		[query, search, tileOptions],
 	);
-	const searchable = always || !!onQuery || !!rail || options.length >= SEARCH_FROM;
+	const searchable =
+		always || !!onQuery || !!rail || options.length >= SEARCH_FROM;
 	const hits =
-		query && !rail?.search && !onQuery ? options.filter((o) => matches(o, query)) : options;
+		query && !rail?.search && !onQuery
+			? options.filter((o) => matches(o, query))
+			: options;
 	const groups = Array.from(new Set(hits.map((o) => o.group ?? "")));
 	// In the order the groups draw them, which is the order the arrows walk.
 	const drawn = groups.flatMap((g) =>

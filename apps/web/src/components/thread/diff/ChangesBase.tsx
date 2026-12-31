@@ -10,7 +10,7 @@ import {
 } from "@tanstack/react-query";
 import { useDeferredValue, useState } from "react";
 import { Picker } from "@/components/kit/Picker";
-import { useHost } from "@/lib/host/session";
+import { orpc } from "@/lib/api/orpc-client";
 
 /** The row that lets PrismaLens find the base; a branch can't be named with a space. */
 const AUTOMATIC = "automatic base";
@@ -25,7 +25,6 @@ export function ChangesBase({
 	repo: string;
 	against: ChangesAgainst | null;
 }) {
-	const { orpc } = useHost();
 	const client = useQueryClient();
 	const [open, setOpen] = useState(false);
 	const [typed, setTyped] = useState("");
