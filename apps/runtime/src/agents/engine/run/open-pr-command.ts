@@ -56,22 +56,24 @@ export function prCreateFiles(words: readonly string[]): string[] | null {
 	if (gh !== "gh" || pr !== "pr" || (create !== "create" && create !== "new"))
 		return null;
 	const files: string[] = [];
+	let explicitHead = false;
 	for (let i = 0; i < args.length; i++) {
 		const word = args[i] ?? "";
 		if (FLAGS.has(word)) continue;
 		const eq = word.startsWith("--") ? word.indexOf("=") : -1;
-		const kind = VALUE_FLAGS.get(
-			(eq > 0 ? word.slice(0, eq) : word) as "--title",
-		);
+		const flag = eq > 0 ? word.slice(0, eq) : word;
+		const kind = VALUE_FLAGS.get(flag as "--title");
 		const value = eq > 0 ? word.slice(eq + 1) : args[++i];
 		if (!kind || value === undefined) return null;
 		if (kind === "branch" && !BRANCH.test(value)) return null;
+		if (flag === "--head" || flag === "-H") explicitHead = true;
 		if (kind === "file") {
 			if (value === "" || value.startsWith("-")) return null;
 			files.push(value);
 		}
 	}
-	return files;
+	// Without --head, gh may push or fork (https://cli.github.com/manual/gh_pr_create).
+	return explicitHead ? files : null;
 }
 
 /** Reads one shell line. `win`: PowerShell or cmd may run it, so it must mean the same there. */

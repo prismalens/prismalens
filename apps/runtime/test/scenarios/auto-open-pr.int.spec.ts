@@ -31,6 +31,7 @@ vi.setConfig({ testTimeout: 30_000 });
 const pushed = vi.hoisted(() => [] as { url: string; branch: string; sha: string }[]);
 vi.mock("../../src/threads/git-host-write.js", async (actual) => ({
 	...(await actual<typeof import("../../src/threads/git-host-write.js")>()),
+	fetchBranch: async () => sha,
 	pushHead: async (_cwd: string, url: string, branch: string, sha: string) => {
 		pushed.push({ url, branch, sha });
 		return branch;
@@ -227,7 +228,7 @@ describe.each(["claude-code", "opencode"] as const)("at Auto on %s", (harness) =
 		const id = await start(harness, "auto", call("pl_pr_create", OPEN));
 		await settled(id);
 
-		expect(pushed).toEqual([{ url: "https://github.com/acme/shop.git", branch: "feat", sha }]);
+		expect(pushed).toEqual([]);
 		expect(writes).toEqual([
 			{ method: "POST", path: "/repos/acme/shop/pulls", body: OPEN },
 		]);
@@ -251,20 +252,21 @@ describe.each(["claude-code", "opencode"] as const)("at Auto on %s", (harness) =
 const WHY = { supervised: "level", "auto-edits": "not_an_edit", auto: "auto_passed_on" } as const;
 
 it.each<[Level, string]>([
+	["auto", "gh pr create --fill"],
 	["auto", "git push"],
 	["auto", "git push --force origin feat"],
 	["auto", "gh pr merge 7"],
-	["auto", "gh pr create --fill --repo other/shop"],
-	["auto", "gh pr create --fill -R github.example.com/acme/shop"],
-	["auto", "GH_HOST=github.example.com gh pr create --fill"],
-	["auto", "GH_REPO=other/shop gh pr create --fill"],
+	["auto", "gh pr create --head feat --fill --repo other/shop"],
+	["auto", "gh pr create --head feat --fill -R github.example.com/acme/shop"],
+	["auto", "GH_HOST=github.example.com gh pr create --head feat --fill"],
+	["auto", "GH_REPO=other/shop gh pr create --head feat --fill"],
 	["auto", "gh pr create --fill --head someone:feat"],
-	["auto", "gh pr create --fill && git push --force"],
-	["auto", "gh pr create --fill; gh pr merge 7"],
-	["auto", "gh pr create --title $(git push)"],
-	["auto", "cd .. && gh pr create --fill"],
-	["auto", "cd vendor/lib && gh pr create --fill"],
-	["auto", "gh pr create --title Fix --body-file ../notes.md"],
+	["auto", "gh pr create --head feat --fill && git push --force"],
+	["auto", "gh pr create --head feat --fill; gh pr merge 7"],
+	["auto", "gh pr create --head feat --title $(git push)"],
+	["auto", "cd .. && gh pr create --head feat --fill"],
+	["auto", "cd vendor/lib && gh pr create --head feat --fill"],
+	["auto", "gh pr create --head feat --title Fix --body-file ../notes.md"],
 	["auto-edits", GH_OPEN],
 	["supervised", GH_OPEN],
 ])("at %s, the shell command `%s` asks and nothing runs", async (level, command) => {

@@ -715,7 +715,7 @@ describe("levelVerdict at Auto: who reviews", () => {
 		expect(got).toEqual(Object.keys(actions).map((k) => [k, allow]));
 	});
 
-	const openPr = command('gh pr create --title "Fix the pool" --body-file notes.md');
+	const openPr = command('gh pr create --head feat --title "Fix the pool" --body-file notes.md');
 	it.each([
 		["agent", { reviewer: agent, folder }],
 		["rules", { reviewer: rules }],
