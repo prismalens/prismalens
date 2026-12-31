@@ -5,8 +5,10 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { DEVICE_KEY_HEADER } from "@prismalens/wire";
 import { THREAD_RECORDS_PATH } from "@prismalens/wire/thread-paths";
 import { readSim } from "../bar/bar";
+import { keyInState } from "../device-key";
 import { openNewThread } from "../new-thread";
 
 /**
@@ -16,6 +18,10 @@ import { openNewThread } from "../new-thread";
  */
 const SIM_DIR = resolve(process.env.BAR_SIM_DIR ?? "../../.sim");
 const SHOTS = resolve(process.env.B_SHOTS ?? "test-results/thread-panel-b");
+const STORAGE = resolve(
+	process.env.BAR_OUT ?? "test-results/bar",
+	"paired-state.json",
+);
 const sim = readSim(SIM_DIR);
 const LOOP = /#185|Maximum update depth/;
 
@@ -32,7 +38,11 @@ async function api<T = Json>(
 ): Promise<T> {
 	const res = await page.request.fetch(`${sim.url}/api${path}`, {
 		method: init.method ?? "GET",
-		headers: { origin: sim.url, "sec-fetch-site": "same-origin" },
+		headers: {
+			origin: sim.url,
+			"sec-fetch-site": "same-origin",
+			[DEVICE_KEY_HEADER]: keyInState(STORAGE),
+		},
 		...(init.data === undefined ? {} : { data: init.data }),
 	});
 	expect(res.status(), `${init.method ?? "GET"} ${path}`).toBeLessThan(300);

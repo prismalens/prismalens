@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { buildOpenApiSpec } from "./build-spec.js";
 
-// The thread API includes 45 oRPC operations and one raw stream, covered by the HTTP scenarios.
+// The thread API includes 43 oRPC operations and one raw stream, covered by the HTTP scenarios.
 const routes = [
 	["get", "/thread-records"],
 	["get", "/threads/{id}"],
@@ -32,8 +32,6 @@ const routes = [
 	["post", "/threads/{id}/subagents/{sessionId}/cancel"],
 	["get", "/threads/{id}/subagents/{sessionId}/events"],
 	["post", "/threads/{id}/secrets/{requestId}"],
-	["get", "/threads/{id}/blob"],
-	["get", "/threads/{id}/tree"],
 	["get", "/threads/{id}/diff"],
 	["get", "/threads/{id}/changes"],
 	["get", "/threads/{id}/changes/bases"],

@@ -8,24 +8,15 @@
  * answer to a local redeem and the app keeps in its own origin's storage.
  */
 
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { derivedKey, sameKey } from "./device-key.js";
 
 const LABEL = "prismalens terminal key v1:";
 
-export function terminalKeyFor(deviceId: string, secret: string): string {
-	if (!secret) throw new Error("A terminal key needs the auth secret.");
-	return createHmac("sha256", secret)
-		.update(LABEL + deviceId)
-		.digest("base64url");
-}
+export const terminalKeyFor = (deviceId: string, secret: string): string =>
+	derivedKey(LABEL, deviceId, secret);
 
-export function terminalKeyMatches(
+export const terminalKeyMatches = (
 	presented: string | undefined,
 	deviceId: string,
 	secret: string,
-): boolean {
-	if (!presented) return false;
-	const expected = Buffer.from(terminalKeyFor(deviceId, secret));
-	const given = Buffer.from(presented);
-	return given.length === expected.length && timingSafeEqual(given, expected);
-}
+): boolean => sameKey(presented, terminalKeyFor(deviceId, secret));

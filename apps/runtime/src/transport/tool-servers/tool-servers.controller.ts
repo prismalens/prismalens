@@ -3,6 +3,7 @@
 
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import type { ReadableStream as WebStream } from "node:stream/web";
 import { ORPCError } from "@orpc/server";
 import { settingsContract } from "@prismalens/wire";
 import type {
@@ -243,9 +244,10 @@ export class ToolServersOpenController {
 		// The agent sees that a live answer has begun before its first event.
 		res.flushHeaders();
 		// A service that hangs up, or an agent that does, ends the other side.
-		await pipeline(Readable.fromWeb(answer.body as never), res).catch(
-			() => undefined,
-		);
+		await pipeline(
+			Readable.fromWeb(answer.body as WebStream<Uint8Array>),
+			res,
+		).catch(() => undefined);
 	}
 }
 

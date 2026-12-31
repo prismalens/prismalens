@@ -5,6 +5,7 @@ import { AuthGuard } from "../../host/access/auth.guard.js";
 import { DeviceConnections } from "../../host/access/device-connections.js";
 import { InstanceIdentity } from "../../host/access/instance-identity.js";
 import { OperatorResolver } from "../../host/access/operator.resolver.js";
+import { PairedHostsService } from "../../host/paired-hosts/paired-hosts.service.js";
 import { PreviewsService } from "../../host/previews/previews.service.js";
 import { PushService } from "../../host/push/push.service.js";
 import { AboutService } from "../../host/settings/about.service.js";
@@ -30,6 +31,12 @@ export function buildHost(http: HttpServerHost) {
 	const admission = new AdmissionService();
 	const instanceIdentity = new InstanceIdentity();
 	const operators = new OperatorResolver(prisma, instanceIdentity);
+	const pairedHosts = new PairedHostsService(
+		prisma,
+		credentials,
+		instanceIdentity,
+		previews,
+	);
 	const guard = new AuthGuard(operators, previews);
 	const deviceConnections = new DeviceConnections();
 	const push = new PushService(prisma);
@@ -48,6 +55,7 @@ export function buildHost(http: HttpServerHost) {
 		admission,
 		instanceIdentity,
 		operators,
+		pairedHosts,
 		guard,
 		deviceConnections,
 		push,

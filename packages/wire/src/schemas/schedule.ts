@@ -170,7 +170,7 @@ export const BuiltInJobSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type BuiltInJob = z.infer<typeof BuiltInJobSchema>;
 
-/** Every device reads the same list; `canEdit` is true on one that may start threads (#979, #982). */
+/** Every device reads the same list; `canEdit` is true only for the owner (#979, #982). */
 export const ScheduleAccessSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		canEdit: z.boolean(),
@@ -249,10 +249,10 @@ export const ScheduleIdSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({ id: z.string() }),
 );
 
-/** What a schedule's run does with no one there is the owner's: messages to it and its Always allow (#979, #982). */
+/** Only the owner may create, change, run or delete a schedule, message its run or keep its Always allow (#979, #982). */
 export const SCHEDULE_HOST_ONLY = "Only the owner can change schedules.";
 
-/** Any device that may start threads may create, change or run a schedule; the others look (#982). */
+/** What every other device reads above the schedules, which it can only view (#982). */
 export const SCHEDULE_VIEW_ONLY =
 	"This device can view schedules, not change them.";
 

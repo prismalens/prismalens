@@ -11,6 +11,7 @@ import {
 	extractWWWAuthenticateParams,
 	isStrictScopeSuperset,
 	OAuthError,
+	type OAuthMetadata,
 	refreshAuthorization,
 	selectClientAuthMethod,
 } from "@modelcontextprotocol/client";
@@ -463,8 +464,8 @@ export class ToolRelay {
 		let tokens: Tokens;
 		try {
 			tokens = (await refreshAuthorization(now.service.url, {
-				metadata: now.service.metadata as never,
-				clientInformation: now.client as never,
+				metadata: now.service.metadata,
+				clientInformation: now.client,
 				refreshToken: now.tokens.refresh_token,
 				...(now.service.resource ? { resource: now.service.resource } : {}),
 				fetchFn: async (url, init) => {
@@ -715,17 +716,11 @@ export async function revoke(
 	place: ServerPlace,
 	{ client, service, tokens }: Held,
 ): Promise<boolean> {
-	const said = service.metadata as
-		| {
-				revocation_endpoint?: string;
-				revocation_endpoint_auth_methods_supported?: string[];
-				token_endpoint_auth_methods_supported?: string[];
-		  }
-		| undefined;
+	const said: Partial<OAuthMetadata> | undefined = service.metadata;
 	if (!said?.revocation_endpoint) return false;
 	const { client_id: id, client_secret: secret } = client;
 	const how = selectClientAuthMethod(
-		client as never,
+		client,
 		said.revocation_endpoint_auth_methods_supported ??
 			said.token_endpoint_auth_methods_supported ??
 			[],

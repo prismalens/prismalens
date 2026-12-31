@@ -18,6 +18,7 @@ import {
 import { createRequire } from "node:module";
 import { join, relative, resolve } from "node:path";
 import { connect, events, sleep, waitFor } from "../fakes/conditions/lib.mjs";
+import { signInContext } from "../lib/device-headers.mjs";
 import { threadPath } from "../lib/thread-paths.mjs";
 import { ROOT, simClientEnv } from "./lib.mjs";
 
@@ -173,7 +174,7 @@ export function similarNames(count = 100, tag = "") {
 
 /** F1-H: 100 near-identical and RTL repos; the thread lands in the one picked by name. */
 async function caseH(/** @type {SimInfo} */ sim, /** @type {string} */ out) {
-	const { api: call, cookie } = await api(sim);
+	const { api: call, device } = await api(sim);
 	const root = join(sim.workspace, `f1h-${Date.now()}`);
 	const template = join(root, "_template");
 	mkdirSync(template, { recursive: true });
@@ -229,8 +230,7 @@ async function caseH(/** @type {SimInfo} */ sim, /** @type {string} */ out) {
 		const ctx = await browser.newContext({
 			viewport: { width: 1280, height: 800 },
 		});
-		const [name, value] = cookie.split(/=(.*)/s);
-		await ctx.addCookies([{ name, value, url: sim.url }]);
+		await signInContext(ctx, sim.url, device);
 		const page = await ctx.newPage();
 		await page.goto(`${sim.url}/new`);
 		const trigger = page.getByRole("button", { name: /^Subject:/ });

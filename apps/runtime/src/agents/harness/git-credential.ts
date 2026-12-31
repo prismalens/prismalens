@@ -3,6 +3,7 @@
 
 import { isAbsolute } from "node:path";
 import { inspect } from "node:util";
+import type { RunWorkspace } from "@prismalens/wire";
 import {
 	apiBaseOf,
 	applyAuth,
@@ -125,6 +126,16 @@ export function hiddenWorkspaceRepo(r: {
 		holdsRemoved(raw, r.name + "\0" + r.dir) ||
 		shownRepoName(r.sourceKind, r.name) !== r.name
 	);
+}
+
+/** Where a workspace's folders are, each by the name the app shows it under (`shownWorkspace`). */
+export function namedWorkspace(ws: RunWorkspace): RunWorkspace {
+	return {
+		...ws,
+		repos: ws.repos.map((r, i) =>
+			hiddenWorkspaceRepo(r) ? { ...r, name: `repo-${i + 1}` } : r,
+		),
+	};
 }
 
 export function workspaceRepoName(

@@ -11,6 +11,7 @@ import {
 	releaseDir,
 	releaseRun,
 } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { keyInState, sendKey } from "../device-key";
 import { hideQueryDevtools } from "../journeys/live-stream-fixtures";
 import { markRows, removeRowsSince } from "./stack-rows";
 
@@ -47,6 +48,7 @@ export const test = base.extend<Fixtures & { isolated: undefined }>({
 	isolated: [async ({ page: _ }, use) => use(undefined), { auto: true }],
 	page: async ({ page }, use, testInfo) => {
 		await hideQueryDevtools(page);
+		sendKey(page.request, keyInState(join(workspace(), "paired-state.json")));
 		const before = markRows();
 		const person = await personSettings(page);
 		await use(page);

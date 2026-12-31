@@ -2,10 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * What the run's panel reads beside a file (#973): one directory of a
- * recorded commit's tree, and the diff of a commit pair the run recorded when
- * it started. Both come out of git objects; a caller never names a commit
- * the run did not record.
+ * The diff of a commit pair the run recorded when it started (#973), out of git
+ * objects; a caller never names a commit the run did not record.
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
@@ -34,59 +32,6 @@ export const RunComparisonSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 export type RunComparison = z.infer<typeof RunComparisonSchema>;
-
-export const RunTreeQuerySchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		id: z.string().uuid(),
-		sha: CommitShaSchema,
-		/** A directory from the repository's top; absent for the top itself. */
-		prefix: RepoPathSchema.optional(),
-		/** "true": every file under it at once, not one level. */
-		recursive: z.enum(["true"]).optional(),
-	}),
-);
-export type RunTreeQuery = z.infer<typeof RunTreeQuerySchema>;
-
-/** Above this many entries a directory is cut and says so. */
-export const RUN_TREE_MAX_ENTRIES = 2000;
-/** A recursive listing stops here and says so. */
-export const RUN_TREE_MAX_FILES = 20_000;
-
-export const RunTreeEntrySchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		name: z.string(),
-		path: z.string(),
-		type: z.enum(["file", "dir", "symlink", "submodule"]),
-	}),
-);
-export type RunTreeEntry = z.infer<typeof RunTreeEntrySchema>;
-
-export const RUN_VIEW_UNAVAILABLE = [
-	"source-removed",
-	"commit-gone",
-	"not-a-dir",
-] as const;
-
-export const RunTreeSchema = /* @__PURE__ */ lazySchema(() =>
-	z.discriminatedUnion("state", [
-		z.object({
-			state: z.literal("ok"),
-			repo: z.string(),
-			sha: CommitShaSchema,
-			prefix: z.string().nullable(),
-			entries: z.array(RunTreeEntrySchema),
-			truncated: z.boolean(),
-		}),
-		z.object({
-			state: z.literal("unavailable"),
-			repo: z.string(),
-			sha: CommitShaSchema,
-			prefix: z.string().nullable(),
-			reason: z.enum(RUN_VIEW_UNAVAILABLE),
-		}),
-	]),
-);
-export type RunTree = z.infer<typeof RunTreeSchema>;
 
 export const RunDiffQuerySchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({

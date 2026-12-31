@@ -2,6 +2,9 @@
 - text: PrismaLens
 - heading "Nothing to pair" [level=1]
 - paragraph: This page opens a pairing link, and none came with it.
+- text: Paste a pairing link
+- textbox "Paste a pairing link"
+- button "Pair" [disabled]
 - heading "Get a new one" [level=2]
 - text: On the machine running PrismaLens, open Settings, Devices, and press Create a link. Or run
 - code: pl pair --tailscale

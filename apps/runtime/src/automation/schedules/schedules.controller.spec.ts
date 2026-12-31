@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { SCHEDULE_HOST_ONLY } from "@prismalens/wire";
 import { describe, expect, it, vi } from "vitest";
+import { ACCESS_SCOPE } from "../../host/auth/index.js";
 import { decide, type Gap } from "./decide.js";
 import type { Recurrence } from "./recurrence.js";
 import { SchedulesController } from "./schedules.controller.js";
@@ -13,7 +15,7 @@ const device = (scopes: string[]) => ({
 	operator: { device: { id: "dev-1", scopes } },
 });
 const PHONE = device(["threads:read", "threads:operate"]);
-const VIEWER = device(["threads:read"]);
+const HOST = device(["threads:read", "threads:operate", ACCESS_SCOPE]);
 
 function handlers(service: Partial<SchedulesService>) {
 	const routes = new SchedulesController(service as SchedulesService).routes() as unknown as Record<
@@ -23,7 +25,7 @@ function handlers(service: Partial<SchedulesService>) {
 	return (name: string) => routes[name]?.["~orpc"].handler as Handler;
 }
 
-describe("schedule writes need a device that may start threads (#979)", () => {
+describe("schedule writes are the owner's (#979)", () => {
 	const writes = {
 		create: {},
 		update: { id: "s", revision: 1, schedule: {} },
@@ -39,24 +41,24 @@ describe("schedule writes need a device that may start threads (#979)", () => {
 		remove: vi.fn(async () => ({})),
 	});
 
-	it.each(Object.entries(writes))("refuses %s from a device that may only view and answer, and changes nothing", async (name, input) => {
+	it.each(Object.entries(writes))("refuses %s from a paired device that may start threads, and changes nothing", async (name, input) => {
 		const service = spies();
-		await expect(handlers(service as never)(name)({ input, context: { request: VIEWER } })).rejects.toMatchObject({
+		await expect(handlers(service as never)(name)({ input, context: { request: PHONE } })).rejects.toMatchObject({
 			code: "FORBIDDEN",
-			message: "This device can view schedules, not change them.",
+			message: SCHEDULE_HOST_ONLY,
 		});
 		for (const fn of Object.values(service)) expect(fn).not.toHaveBeenCalled();
 	});
 
-	it.each(Object.entries(writes))("lets a paired device with the operate scope %s", async (name, input) => {
+	it.each(Object.entries(writes))("lets the owner %s", async (name, input) => {
 		const service = spies();
-		await handlers(service as never)(name)({ input, context: { request: PHONE } });
+		await handlers(service as never)(name)({ input, context: { request: HOST } });
 		expect(service[name as keyof typeof service]).toHaveBeenCalledTimes(1);
 	});
 
 	it("records the writing device", async () => {
 		const service = spies();
-		await handlers(service as never)("setEnabled")({ input: writes.setEnabled, context: { request: PHONE } });
+		await handlers(service as never)("setEnabled")({ input: writes.setEnabled, context: { request: HOST } });
 		expect(service.setEnabled).toHaveBeenCalledWith("s", false, "dev-1");
 	});
 
@@ -68,8 +70,8 @@ describe("schedule writes need a device that may start threads (#979)", () => {
 		const h = handlers(service as never);
 		const read = async (name: string, request: unknown) =>
 			((await h(name)({ input: { id: "s" }, context: { request } })) as { canEdit: boolean }).canEdit;
-		expect([await read("list", VIEWER), await read("list", PHONE)]).toEqual([false, true]);
-		expect([await read("get", VIEWER), await read("get", PHONE)]).toEqual([false, true]);
+		expect([await read("list", PHONE), await read("list", HOST)]).toEqual([false, true]);
+		expect([await read("get", PHONE), await read("get", HOST)]).toEqual([false, true]);
 	});
 });
 

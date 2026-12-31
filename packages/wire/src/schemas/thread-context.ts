@@ -270,8 +270,10 @@ export const OpenInEditorSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		/** The run whose workspace holds the file. */
 		id: z.string().uuid(),
-		/** Relative to the workspace's cwd; absent opens the cwd. */
+		/** Relative to `root`, or to the workspace's cwd without one; absent opens that folder. */
 		path: z.string().max(1000).optional(),
+		/** A folder `threadFolders` names. */
+		root: z.string().min(1).optional(),
 		line: z.number().int().positive().optional(),
 		/** Absent uses Settings → "Open files in". */
 		editor: z.union([FolderAppIdSchema, z.literal("system")]).optional(),

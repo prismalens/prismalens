@@ -8,6 +8,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdir, open, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import type { AuthorizationServerMetadata } from "@modelcontextprotocol/client";
 import { z } from "zod";
 import * as clock from "../../host/clock.js";
 import { rename } from "../../host/config/held-files.js";
@@ -35,7 +36,11 @@ const SignInSchema = z.object({
 	}),
 	service: z.object({
 		url: z.string(),
-		metadata: z.unknown().optional(),
+		metadata: z
+			.custom<AuthorizationServerMetadata>(
+				(v) => typeof v === "object" && v !== null,
+			)
+			.optional(),
 		resource: z.string().nullable(),
 	}),
 	tokens: TokensSchema,

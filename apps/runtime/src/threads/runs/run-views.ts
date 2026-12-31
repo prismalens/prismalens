@@ -2,21 +2,16 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * The panel's tree and diff reads (#973), out of the same git objects as
- * readEvidenceBlob and behind the same fences: a commit the run recorded, a
- * path that stays inside it, and a diff only for a pair recorded at run start.
+ * The panel's diff read (#973), out of the source's git objects: a path that
+ * stays inside the repository, and only a commit pair recorded at run start.
  */
 import {
 	CommitShaSchema,
 	isSafeRepoPath,
 	RUN_DIFF_MAX_BYTES,
-	RUN_TREE_MAX_ENTRIES,
-	RUN_TREE_MAX_FILES,
 	type RunComparison,
 	type RunDiff,
 	type RunDiffFile,
-	type RunTree,
-	type RunTreeEntry,
 	type RunWorkspace,
 } from "@prismalens/wire";
 import { gitEnv } from "../../agents/harness/git-env.js";
@@ -86,125 +81,6 @@ async function hasCommit(dir: string, sha: string): Promise<boolean> {
 	} catch {
 		return false;
 	}
-}
-
-const TYPE: Record<string, RunTreeEntry["type"]> = {
-	tree: "dir",
-	commit: "submodule",
-};
-
-/**
- * One directory of a recorded commit, directories first, then git's order;
- * or with `recursive`, every file under it at once (#975 OBJ-012).
- */
-export async function readRunTree(
-	workspace: RunWorkspace | null,
-	sha: string,
-	prefix: string | undefined,
-	opts: { mirrorRoot?: string; recursive?: boolean } = {},
-): Promise<RunTree> {
-	if (
-		!CommitShaSchema.safeParse(sha).success ||
-		(prefix !== undefined && !isSafeRepoPath(prefix))
-	)
-		throw new EvidenceRequestRefused("Not a commit and path this run can read");
-	const repo = workspace?.repos.find((r) => r.head === sha);
-	if (!repo)
-		throw new EvidenceRequestRefused("This run did not record that commit");
-	const at = { repo: repo.name, sha, prefix: prefix ?? null };
-	const dir = await usable(objectDirFor(repo, opts.mirrorRoot));
-	if (!dir) return { state: "unavailable", ...at, reason: "source-removed" };
-	if (!(await hasCommit(dir, sha)))
-		return { state: "unavailable", ...at, reason: "commit-gone" };
-	if (prefix !== undefined) {
-		// The prefix must itself be a directory of the commit; a symlink is a blob.
-		const { stdout } = await git(
-			["ls-tree", "-z", "--full-tree", sha, "--", prefix],
-			dir,
-		);
-		const self = stdout
-			.split("\0")
-			.map((l) => /^\d{6} (\w+) [0-9a-f]+\t([\s\S]*)$/.exec(l))
-			.find((m) => m?.[2] === prefix);
-		if (self?.[1] !== "tree")
-			return { state: "unavailable", ...at, reason: "not-a-dir" };
-	}
-	if (!opts.recursive) {
-		const entries = await listLevel(dir, sha, prefix, false);
-		const sorted = [
-			...entries.filter((e) => e.type === "dir"),
-			...entries.filter((e) => e.type !== "dir"),
-		];
-		return {
-			state: "ok",
-			...at,
-			entries: sorted.slice(0, RUN_TREE_MAX_ENTRIES),
-			truncated: sorted.length > RUN_TREE_MAX_ENTRIES,
-		};
-	}
-	// Every file, one top-level folder at a time, so a huge repository is cut at the cap
-	// instead of failing past spawnGit's output limit (#975 OBJ-016).
-	const files: RunTreeEntry[] = [];
-	let truncated = false;
-	for (const e of await listLevel(dir, sha, prefix, false)) {
-		if (files.length >= RUN_TREE_MAX_FILES) {
-			truncated = true;
-			break;
-		}
-		if (e.type !== "dir") {
-			files.push(e);
-			continue;
-		}
-		try {
-			files.push(...(await listLevel(dir, sha, e.path, true)));
-		} catch {
-			truncated = true;
-			break;
-		}
-	}
-	return {
-		state: "ok",
-		...at,
-		entries: files.slice(0, RUN_TREE_MAX_FILES),
-		truncated: truncated || files.length > RUN_TREE_MAX_FILES,
-	};
-}
-
-async function listLevel(
-	dir: string,
-	sha: string,
-	prefix: string | undefined,
-	recursive: boolean,
-): Promise<RunTreeEntry[]> {
-	const { stdout } = await git(
-		[
-			"ls-tree",
-			"-z",
-			"--full-tree",
-			...(recursive ? ["-r"] : []),
-			sha,
-			"--",
-			...(prefix ? [`${prefix}/`] : []),
-		],
-		dir,
-	);
-	const entries: RunTreeEntry[] = [];
-	for (const line of stdout.split("\0")) {
-		const m = /^(\d{6}) (\w+) [0-9a-f]+\t([\s\S]*)$/.exec(line);
-		if (!m) continue;
-		const [, mode, type, path] = m as unknown as [
-			string,
-			string,
-			string,
-			string,
-		];
-		entries.push({
-			name: path.slice(path.lastIndexOf("/") + 1),
-			path,
-			type: TYPE[type] ?? (mode === "120000" ? "symlink" : "file"),
-		});
-	}
-	return entries;
 }
 
 type Run = (args: string[]) => ReturnType<typeof gitIn>;

@@ -31,6 +31,8 @@ export const LIVE_TOPICS = [
 	"previews",
 	/** The person's tool servers changed, or how one is signed in to. */
 	"tools",
+	/** A paired computer was added, renamed or removed. */
+	"hosts",
 	/** A connected app, a waiting sign-in or an app's record changed. */
 	"apps",
 	/** Something was always allowed, or taken back. */

@@ -345,9 +345,8 @@ async function assertFolderOpen(page: Page, id: string, dir: string) {
 
 async function openFile(page: Page) {
 	await page.getByTestId("panel-tab-files").click();
-	await page.getByTestId("files-mode-all").click();
 	await page
-		.getByRole("tree", { name: /All files at/ })
+		.getByRole("tree", { name: "Files", exact: true })
 		.getByRole("treeitem", { name: "README.txt" })
 		.click();
 	await expect(

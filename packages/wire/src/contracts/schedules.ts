@@ -3,7 +3,7 @@
 
 import { z } from "zod";
 import {
-	SCHEDULE_VIEW_ONLY,
+	SCHEDULE_HOST_ONLY,
 	ScheduleDetailQuerySchema,
 	ScheduleDetailSchema,
 	ScheduleEnabledSchema,
@@ -24,7 +24,7 @@ import {
  */
 import { oc } from "./access.js";
 
-const OPERATE = { access: "operate", refusal: SCHEDULE_VIEW_ONLY } as const;
+const OWNER = { access: "owner", refusal: SCHEDULE_HOST_ONLY } as const;
 
 export const schedulesContract = {
 	list: oc
@@ -75,7 +75,7 @@ export const schedulesContract = {
 			summary: "Create a schedule",
 			tags: ["schedules"],
 		})
-		.meta(OPERATE)
+		.meta(OWNER)
 		.input(ScheduleInputSchema)
 		.output(ScheduleSchema),
 
@@ -86,7 +86,7 @@ export const schedulesContract = {
 			summary: "Change a schedule",
 			tags: ["schedules"],
 		})
-		.meta(OPERATE)
+		.meta(OWNER)
 		.input(ScheduleUpdateSchema)
 		.output(ScheduleUpdatedSchema),
 
@@ -97,7 +97,7 @@ export const schedulesContract = {
 			summary: "Pause or resume a schedule",
 			tags: ["schedules"],
 		})
-		.meta(OPERATE)
+		.meta(OWNER)
 		.input(ScheduleEnabledSchema)
 		.output(ScheduleSchema),
 
@@ -108,7 +108,7 @@ export const schedulesContract = {
 			summary: "Run a schedule now",
 			tags: ["schedules"],
 		})
-		.meta(OPERATE)
+		.meta(OWNER)
 		.input(ScheduleIdSchema)
 		.output(ScheduleTickSchema),
 
@@ -119,7 +119,7 @@ export const schedulesContract = {
 			summary: "Delete a schedule",
 			tags: ["schedules"],
 		})
-		.meta(OPERATE)
+		.meta(OWNER)
 		.input(ScheduleIdSchema)
 		.output(z.object({ ok: z.literal(true) })),
 };

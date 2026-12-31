@@ -46,6 +46,11 @@ export class OperatorController {
 					return {
 						via: operator?.via ?? null,
 						scopes: operator?.device.scopes ?? [],
+						...(operator && {
+							deviceKey: this.operator.holdsKey(request, operator.device)
+								? ("held" as const)
+								: ("missing" as const),
+						}),
 						...(resolution.reason ? { reason: resolution.reason } : {}),
 					};
 				},

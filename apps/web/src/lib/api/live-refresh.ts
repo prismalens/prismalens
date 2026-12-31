@@ -133,17 +133,15 @@ const KEYS_BY_TOPIC: Record<LiveTopic, () => unknown[][]> = {
 	browser: () => [orpc.browser.status.key()],
 	previews: () => [orpc.previews.key()],
 	tools: () => [orpc.settings.agentSetup.sharedSet.key()],
+	hosts: () => [orpc.hosts.list.key()],
 	apps: () => [orpc.toolClients.key()],
 	allowances: () => [orpc.allowances.key()],
 };
 
 export const ALL_TOPICS = Object.keys(KEYS_BY_TOPIC) as LiveTopic[];
 
-/** A run's event record and its files at a commit never change; the stream and catch-up extend the record (#874). */
-const IMMUTABLE: readonly unknown[][] = [
-	orpc.threadRuns.getEvents.key(),
-	orpc.threadRuns.getBlob.key(),
-];
+/** A run's event record never changes; the stream and catch-up extend the record (#874). */
+const IMMUTABLE: readonly unknown[][] = [orpc.threadRuns.getEvents.key()];
 
 /** Read only their own thread's row, so a hint scoped to other threads skips them (#1181). */
 const PER_THREAD: readonly unknown[][] = [

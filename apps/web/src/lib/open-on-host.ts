@@ -25,14 +25,23 @@ export async function openOnHost(
 	}
 }
 
-/** Opens a workspace path in the host's editor; off the host it says to copy the path. */
-export function openInEditor(runId: string, path: string, at?: number) {
+/**
+ * Opens a file in the host's editor, off the host it says to copy the path. `path` is from `root`,
+ * one of the thread's folders, else from the folder the agent starts in.
+ */
+export function openInEditor(
+	runId: string,
+	path: string,
+	at?: number,
+	root?: string,
+) {
 	void openOnHost(
 		ownError(
 			"openOnHost says what failed",
 			orpc.runWorkspaces.openInEditor.call({
 				id: runId,
 				path,
+				...(root ? { root } : {}),
 				...(at ? { line: at } : {}),
 			}),
 		),

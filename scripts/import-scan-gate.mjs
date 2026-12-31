@@ -223,10 +223,10 @@ function breakBuild(control, outsideFile) {
 }
 
 /**
- * @param {{ port: number, path: string, cookie?: string, body?: unknown }} p
+ * @param {{ port: number, path: string, device?: Record<string, string>, body?: unknown }} p
  * @returns {Promise<{ status: number, headers: import("node:http").IncomingHttpHeaders, body: string }>}
  */
-function call({ port, path, cookie, body }) {
+function call({ port, path, device, body }) {
 	const authority = `127.0.0.1:${port}`;
 	const payload = body === undefined ? undefined : JSON.stringify(body);
 	return new Promise((res, rej) => {
@@ -244,7 +244,7 @@ function call({ port, path, cookie, body }) {
 					origin: `http://${authority}`,
 					connection: "close",
 					...(payload !== undefined && { "content-type": "application/json" }),
-					...(cookie && { cookie }),
+					...device,
 				},
 			},
 			(r) => {
@@ -447,6 +447,10 @@ async function main(env) {
 			throw new Error(
 				`pairing answered ${redeem.status}: ${redeem.body.slice(0, 300)}`,
 			);
+		const device = {
+			cookie,
+			"x-prismalens-device-key": JSON.parse(redeem.body).deviceKey,
+		};
 		log(
 			`API ${api.child.pid} healthy on ${port}; paired as the host's own session`,
 		);
@@ -508,7 +512,7 @@ async function main(env) {
 		const scan = await call({
 			port,
 			path: "/api/projects/import/scan",
-			cookie,
+			device,
 			body: {},
 		});
 		const scanText = await scanTrace.stop();
@@ -541,7 +545,7 @@ async function main(env) {
 			const commit = await call({
 				port,
 				path: "/api/projects/import/commit",
-				cookie,
+				device,
 				body: { paths },
 			});
 			const commitText = await commitTrace.stop();

@@ -13,6 +13,7 @@ import {
 	extractWWWAuthenticateParams,
 	OAuthClientFlowError,
 	type OAuthClientProvider,
+	type OAuthDiscoveryState,
 	OAuthError,
 	RegistrationRejectedError,
 } from "@modelcontextprotocol/client";
@@ -346,7 +347,7 @@ export class SignInFlow {
 	): Provider {
 		const back = attempt.origin + returnPath(attempt.server.id);
 		let verifier = "";
-		let discovered: unknown = found;
+		let discovered: OAuthDiscoveryState = found;
 		const made: Provider["made"] = {
 			client: own
 				? {
@@ -371,7 +372,7 @@ export class SignInFlow {
 				token_endpoint_auth_method: "none",
 			},
 			state: () => attempt.id,
-			clientInformation: () => made.client as never,
+			clientInformation: () => made.client,
 			saveClientInformation: (c) => {
 				made.client = c as NewSignIn["client"];
 			},
@@ -391,7 +392,7 @@ export class SignInFlow {
 			saveDiscoveryState: (d) => {
 				discovered = d;
 			},
-			discoveryState: () => discovered as never,
+			discoveryState: () => discovered,
 		};
 	}
 

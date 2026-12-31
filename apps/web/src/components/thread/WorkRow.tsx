@@ -25,6 +25,7 @@ import { failLine, StepCard, stepWords } from "@/components/run/StepCard";
 import { Ring } from "@/components/shared/Ring";
 import { clockNow, subscribeClock, useSecondClock } from "@/hooks/use-clock";
 import { shortPath } from "@/lib/command-text";
+import type { FileAt } from "@/lib/evidence-files";
 import { formatElapsed } from "@/lib/format-time";
 import { plLabel, plSummary } from "@/lib/pl-tools";
 import { useRenderProbe } from "@/lib/render-probe";
@@ -65,7 +66,7 @@ export interface RowSteps {
 	highlight: number | null;
 	onToggle?: (n: number) => void;
 	onSeeFlag?: () => void;
-	fileOf?: (s: RunStep) => { sha: string } | null;
+	fileOf?: (s: RunStep) => FileAt | null;
 	onOpenFile?: (s: RunStep) => void;
 }
 
@@ -412,7 +413,7 @@ export const WorkRow = memo(function WorkRow({
 			flagged={steps.flagged.has(s.n)}
 			onSeeFlag={steps.onSeeFlag}
 			ask={askOf(s)}
-			fileSha={steps.fileOf?.(s)?.sha}
+			hasFile={!!steps.fileOf?.(s)}
 			onOpenFile={steps.onOpenFile ? () => steps.onOpenFile?.(s) : undefined}
 		/>
 	);

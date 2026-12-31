@@ -105,7 +105,7 @@ import {
 	type SendEnvelope,
 	uploadEach,
 } from "@/lib/composer-send";
-import { type FileAt, stepFile } from "@/lib/evidence-files";
+import type { FileAt } from "@/lib/evidence-files";
 import { resolved } from "@/lib/feedback";
 import {
 	firstContentOf,
@@ -147,7 +147,7 @@ import { useOpenBox } from "./open-box";
 import { notOpenedLine, openingLine } from "./opening";
 import { OVER_ROOM } from "./over/room";
 import { ParentLink } from "./ParentLink";
-import { LiveFiles, LiveSubagent } from "./panel/live-panes";
+import { LiveSubagent } from "./panel/live-panes";
 import { subagentOf, useTabHost } from "./panel/open-tab";
 import { PanelStack } from "./panel/PanelStack";
 import type { PullRequestView } from "./panel/PullRequests";
@@ -289,6 +289,11 @@ const KindTab = lazyPart(
 	<Loading />,
 	{ now: true },
 );
+const FilesPane = lazyPart(
+	() => import("./panel/FilesPane").then((m) => m.FilesPane),
+	<Loading />,
+	{ now: true },
+);
 const DiffSurface = lazyPart(
 	() => import("./diff/DiffSurface").then((m) => m.DiffSurface),
 	<Loading />,
@@ -302,11 +307,6 @@ const DiffParts = lazyPart(() =>
 		await m.preloadDiffParts();
 		return () => null;
 	}),
-);
-const FileView = lazyPart(
-	() => import("./diff/FileView").then((m) => m.FileView),
-	<Loading />,
-	{ now: true },
 );
 const PrView = lazyPart(
 	() => import("./panel/PrView").then((m) => m.PrView),
@@ -543,20 +543,6 @@ function ThreadView({ id }: { id: string }) {
 			openPanel(searchOfTab({ type: "sub-agent", key: sessionId }) ?? {}),
 		[openPanel],
 	);
-	const files = useMemo(
-		() => ({
-			runId: id,
-			workspace,
-			viewing,
-			onOpen: openFile,
-			onClose: () => openPanel({ panel: "changes" }),
-			backLabel: "Back to files",
-			codeHost: null,
-			stepFile: (s: RunStep) => stepFile(s, workspace),
-		}),
-		[id, workspace, viewing, openFile, openPanel],
-	);
-
 	const { sendMessage } = run;
 	const sendWith = useCallback(
 		async (text: string, fields: { model?: string; harness?: HarnessId }) => {
@@ -1218,7 +1204,7 @@ function ThreadView({ id }: { id: string }) {
 			!workspace || workspace.layout === "folder" ? (
 				<PaneUnavailable
 					title="No diff for a folder"
-					why="A plain folder has no git history to compare. Files shows what it touched."
+					why="A plain folder has no git history to compare. Files marks what the agent changed."
 					testId="changes-folder"
 				/>
 			) : (
@@ -1238,28 +1224,21 @@ function ThreadView({ id }: { id: string }) {
 				/>
 			)
 		) : at === "files" ? (
-			<LiveFiles files={files}>
-				{workspace && at === tab && viewing ? (
-					<FileView
-						runId={id}
-						threadId={id}
-						workspace={workspace}
-						repo={viewing.repo}
-						path={viewing.path}
-						line={viewing.line}
-						live={run.isActive}
-						onBack={() => openPanel({ panel: "files" })}
-						backLabel="Files"
-						onShowChanges={() =>
-							openPanel({
-								panel: "changes",
-								path: `${viewing.repo}:${viewing.path}`,
-								...(viewing.line ? { line: viewing.line } : {}),
-							})
-						}
-					/>
-				) : null}
-			</LiveFiles>
+			<FilesPane
+				threadId={id}
+				workspace={workspace}
+				live={run.isActive}
+				viewing={at === tab ? viewing : null}
+				onOpen={openFile}
+				onBack={() => openPanel({ panel: "files" })}
+				onShowChanges={(f) =>
+					openPanel({
+						panel: "changes",
+						path: `${f.repo}:${f.path}`,
+						...(f.line ? { line: f.line } : {}),
+					})
+				}
+			/>
 		) : at === "browser" ? (
 			<ThreadBrowser threadId={id} />
 		) : at === "sub-agents" ? (

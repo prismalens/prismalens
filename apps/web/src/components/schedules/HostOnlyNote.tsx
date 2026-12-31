@@ -4,7 +4,7 @@
 import { SCHEDULE_VIEW_ONLY } from "@prismalens/wire";
 import { Lock } from "lucide-react";
 
-/** Why a device paired to view and answer sees no controls (#982). */
+/** Why a device that is not the owner's sees no controls (#982). */
 export function HostOnlyNote() {
 	return (
 		<p

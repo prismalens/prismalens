@@ -7,7 +7,7 @@ import { lookup as dnsLookup } from "node:dns/promises";
  * socket opens, on the addresses it then uses, so a changed name or a redirect can't pass it.
  */
 import { readFile } from "node:fs/promises";
-import { BlockList, isIP, isIPv4, isIPv6 } from "node:net";
+import { BlockList, isIP, isIPv4, isIPv6, type LookupFunction } from "node:net";
 import { networkInterfaces } from "node:os";
 import { getCACertificates } from "node:tls";
 import {
@@ -372,17 +372,16 @@ function dialChecked(
 		address,
 		family: isIPv4(address) ? 4 : 6,
 	}));
+	const lookup: LookupFunction = (host, o, cb) => {
+		const [first] = all;
+		if (o.all) cb(null, all);
+		else if (first) cb(null, first.address, first.family);
+		else cb(new Error(`No address for ${host}`), "");
+	};
 	return buildConnector({
 		...tls,
 		timeout: 10_000,
 		autoSelectFamily: true,
-		lookup: ((
-			_host: string,
-			o: { all?: boolean },
-			cb: (e: Error | null, a: unknown, family?: number) => void,
-		) =>
-			o.all
-				? cb(null, all)
-				: cb(null, all[0]?.address, all[0]?.family)) as never,
+		lookup,
 	});
 }

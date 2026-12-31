@@ -11,42 +11,36 @@ import { createPairingLink, DEVICE_SCOPES, prismaPairingStore, READ_SCOPE } from
 import type { PendingAsk } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { type DeviceHeaders, redeem } from "./support/device.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 120_000 });
 
 const pl = new ScenarioApp({ mcp: true });
-let viewer = "";
-let operator = "";
+let viewer: DeviceHeaders;
+let operator: DeviceHeaders;
 let thread = "";
 let project = "";
 let prId = "";
 
-async function pairDevice(name: string, scopes: readonly string[]): Promise<string> {
+async function pairDevice(name: string, scopes: readonly string[]): Promise<DeviceHeaders> {
 	const link = await createPairingLink(prismaPairingStore(await pl.prisma()), {
 		label: name,
 		scopes: scopes as typeof DEVICE_SCOPES,
 	});
-	const res = await fetch(`${pl.url}/api/pairing/redeem`, {
-		method: "POST",
-		headers: { "content-type": "application/json", origin: pl.url },
-		body: JSON.stringify({ token: link.token, name }),
-	});
-	const cookie = res.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."));
-	if (res.status !== 200 || !cookie) throw new Error(`pairing failed: ${res.status}`);
-	return cookie.split(";")[0] ?? "";
+	return redeem(pl.url, link.token, name);
 }
 
 type Call = [method: string, path: string, body?: unknown];
 
-async function send(cookie: string, [method, path, body]: Call, headers: Record<string, string> = {}) {
+async function send(device: DeviceHeaders, [method, path, body]: Call, headers: Record<string, string> = {}) {
 	const form = body instanceof FormData;
 	const res = await fetch(`${pl.url}/api${path}`, {
 		method,
 		headers: {
 			...(form || body === undefined ? {} : { "content-type": "application/json" }),
 			origin: pl.url,
-			cookie,
+			...device,
 			...headers,
 		},
 		...(body === undefined ? {} : { body: form ? body : JSON.stringify(body) }),
@@ -263,7 +257,7 @@ describe("a device paired to view and answer", () => {
 			// The body is announced and never sent, so only an answer that did not wait for it arrives.
 			const req = httpRequest(url, {
 				method: "POST",
-				headers: { "content-type": "application/json", "content-length": "11", origin: pl.url, cookie: viewer },
+				headers: { "content-type": "application/json", "content-length": "11", origin: pl.url, ...viewer },
 			});
 			req.setTimeout(10_000, () => req.destroy(new Error("no answer before the body")));
 			req.on("response", (res) => {
@@ -367,10 +361,10 @@ describe("a device paired to operate", () => {
 		expect((await db.repository.findUniqueOrThrow({ where: { id: project } })).fullName).toBe("renamed");
 	});
 
-	it("adds, changes, switches off and deletes a schedule", async () => {
+	it("is refused every schedule write, which changes nothing, and the owner makes the same ones", async () => {
 		const db = await pl.prisma();
 		const schedule = {
-			name: "From the phone",
+			name: "Queue check",
 			repositoryId: null,
 			brief: "Look at the queue",
 			recurrence: { type: "cron", expr: "0 9 1 1 *", timezone: "UTC" },
@@ -380,17 +374,39 @@ describe("a device paired to operate", () => {
 			missedPolicy: "run_once",
 			catchUpMinutes: 60,
 		};
-		const made = await send(operator, ["POST", "/schedules", schedule]);
-		const { id, revision } = JSON.parse(made.text) as { id: string; revision: number };
-		const row = () => db.schedule.findUnique({ where: { id } });
-		expect([made.status, (await row())?.name]).toEqual([200, "From the phone"]);
+		const refused = [403, "FORBIDDEN", "Only the owner can change schedules."];
+		const phone = async (...call: Call) => {
+			const r = await send(operator, call);
+			return [r.status, r.code, (JSON.parse(r.text) as { message?: string }).message];
+		};
+		const owner = (path: string, method: string, body?: unknown) => pl.api<{ id: string; revision: number }>(path, { method, body });
 
-		const changed = await send(operator, ["PUT", `/schedules/${id}`, { revision, schedule: { ...schedule, name: "Renamed" } }]);
-		expect([changed.status, (await row())?.name]).toEqual([200, "Renamed"]);
-		const off = await send(operator, ["POST", `/schedules/${id}/enabled`, { enabled: false }]);
-		expect([off.status, (await row())?.enabled]).toEqual([200, false]);
-		const deleted = await send(operator, ["DELETE", `/schedules/${id}`]);
-		expect([deleted.status, await row()]).toEqual([200, null]);
+		expect(await phone("POST", "/schedules", schedule)).toEqual(refused);
+		expect(await db.schedule.count()).toBe(0);
+		const { id, revision } = await owner("/schedules", "POST", schedule);
+		const path = `/schedules/${id}`;
+		const renamed = { revision, schedule: { ...schedule, name: "Renamed" } };
+		const row = () => db.schedule.findUnique({ where: { id } });
+		const ticks = () => db.scheduleTick.count({ where: { scheduleId: id } });
+		const made = await row();
+
+		const got = [
+			await phone("PUT", path, renamed),
+			await phone("POST", `${path}/enabled`, { enabled: false }),
+			await phone("POST", `${path}/run`, {}),
+			await phone("DELETE", path),
+		];
+		expect(got).toEqual([refused, refused, refused, refused]);
+		expect([await row(), await ticks()]).toEqual([made, 0]);
+
+		await owner(path, "PUT", renamed);
+		expect((await row())?.name).toBe("Renamed");
+		await owner(`${path}/run`, "POST", {});
+		expect(await ticks()).toBe(1);
+		await owner(`${path}/enabled`, "POST", { enabled: false });
+		expect((await row())?.enabled).toBe(false);
+		await owner(path, "DELETE");
+		expect(await row()).toBeNull();
 	});
 
 	it("is refused FORBIDDEN on what is the owner's", async () => {

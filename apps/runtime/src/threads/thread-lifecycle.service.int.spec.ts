@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPairingLink, READ_SCOPE, prismaPairingStore } from "../host/auth/index.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { type DeviceHeaders, redeem } from "../../test/scenarios/support/device.js";
 import { eventually, ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
 import { TreeIo } from "./tree/tree-io.service.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
@@ -52,19 +53,13 @@ async function createThread(title = "test thread", status = "completed", over: R
 	return row.id;
 }
 
-async function redeemViewOnlyCookie(): Promise<string> {
+async function pairViewOnly(): Promise<DeviceHeaders> {
 	const prisma = await pl.prisma();
 	const link = await createPairingLink(prismaPairingStore(prisma), {
 		label: "view-only-device",
 		scopes: [READ_SCOPE],
 	});
-	const res = await fetch(`${pl.url}/api/pairing/redeem`, {
-		method: "POST",
-		headers: { "content-type": "application/json", origin: pl.url },
-		body: JSON.stringify({ token: link.token, name: "view-only-device" }),
-	});
-	const cookie = res.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."));
-	return cookie!.split(";")[0]!;
+	return redeem(pl.url, link.token, "view-only-device");
 }
 
 describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => {
@@ -733,10 +728,10 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 				nextAt: new Date(),
 			},
 		});
-		const viewCookie = await redeemViewOnlyCookie();
+		const viewer = await pairViewOnly();
 		const viewRes = await fetch(`${pl.url}/api/threads/${viewOnlyThreadId}/settle`, {
 			method: "POST",
-			headers: { "content-type": "application/json", origin: pl.url, cookie: viewCookie },
+			headers: { "content-type": "application/json", origin: pl.url, ...viewer },
 			body: JSON.stringify({ settled: true }),
 		});
 		expect(viewRes.status).toBe(403);

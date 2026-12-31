@@ -5,9 +5,10 @@
  * Every route the server registered declares the access it needs: a writing route without a level is
  * named here and refused by the guard, and no handler asks for more than its route declares.
  */
-import { ACCESS_SCOPE, createPairingLink, OPERATE_SCOPE, prismaPairingStore, READ_SCOPE } from "../../src/host/auth/index.js";
+import { ACCESS_SCOPE, createPairingLink, OPERATE_SCOPE, OPERATOR_SCOPES, prismaPairingStore, READ_SCOPE } from "../../src/host/auth/index.js";
 import { previews } from "@prismalens/wire/config/previews";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { redeem } from "./support/device.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -79,6 +80,16 @@ afterAll(async () => {
 	await pl.dispose();
 });
 
+/** A route of a preview that is off answers 404 before its level is looked at. */
+async function previewsOn(): Promise<void> {
+	const db = await pl.prisma();
+	const { previewKey } = await import("../../src/host/previews/preview-state.js");
+	for (const { id } of previews.list()) {
+		const row = { value: "true", type: "boolean", category: "previews" };
+		await db.setting.upsert({ where: { key: previewKey(id) }, create: { key: previewKey(id), ...row }, update: row });
+	}
+}
+
 describe("the access each route declares", () => {
 	it("covers exactly the writing routes the server registered", async () => {
 		const server = pl.express as unknown as { router: { stack: ServerLayer[] } };
@@ -89,14 +100,16 @@ describe("the access each route declares", () => {
 						.map((m) => `${m.toUpperCase()} ${route.path.slice("/api".length)}`)
 				: [],
 		);
-		// An all-methods route is registered once per method; the gateway's two are public and check their own token.
+		// An all-methods route is registered once per method; the gateway's two are public and check their own
+		// token, and a paired computer's holds each request to the level of the route it names.
 		const every = routes.filter((r) => r.method === "ALL");
 		const walked = routes
 			.filter((r) => r.method !== "GET" && r.method !== "ALL")
 			.map((r) => `${r.method} ${r.path}`);
 
 		expect(walked).toContain("POST /threads/:id/pin");
-		expect(every.map((r) => [r.path, r.open])).toEqual([
+		expect(every.map((r) => [r.path, r.open]).sort()).toEqual([
+			["/hosts/:id/*path", false],
 			["/mcp/runs/:runId", true],
 			["/mcp/runs/:runId/servers/:name", true],
 		]);
@@ -161,29 +174,43 @@ describe("the access each route declares", () => {
 		]);
 	});
 
-	it("refuses a view-and-answer device FORBIDDEN on every route above its level, by request", async () => {
-		const db = await pl.prisma();
-		// A route of a preview that is off answers 404 before its level is looked at.
-		const { previewKey } = await import("../../src/host/previews/preview-state.js");
-		for (const { id } of previews.list()) {
-			const row = { value: "true", type: "boolean", category: "previews" };
-			await db.setting.upsert({ where: { key: previewKey(id) }, create: { key: previewKey(id), ...row }, update: row });
+	it("takes the device's key on every level above view, and never to give a key", () => {
+		const signedIn = routes.filter((r) => !r.open);
+		const keyless = signedIn.filter((r) => !r.needsKey && r.access !== "view");
+
+		expect(signedIn.filter((r) => r.needsKey && r.access === "view")).toEqual([]);
+		expect(keyless.map((r) => `${r.method} ${r.path} (${r.access})`)).toEqual(["POST /terminal/key (owner)"]);
+	});
+
+	it("refuses the owner's own device without its key on every route that takes one, by request", async () => {
+		await previewsOn();
+		const link = await createPairingLink(prismaPairingStore(await pl.prisma()), { label: "desk", scopes: OPERATOR_SCOPES });
+		const { cookie } = await redeem(pl.url, link.token, "desk");
+		const keyed = routes.filter((r) => !r.open && r.needsKey);
+		const got: string[] = [];
+		for (const r of keyed) {
+			const path = r.path.replace(/:\w+/g, "00000000-0000-4000-8000-000000000000");
+			const res = await fetch(`${pl.url}/api${path}`, { method: r.method, headers: { origin: pl.url, cookie } });
+			const body = (await res.json()) as { code?: string; data?: { reason?: string } };
+			got.push(`${r.name} ${res.status} ${body.code} ${body.data?.reason}`);
 		}
-		const link = await createPairingLink(prismaPairingStore(db), {
+
+		expect(keyed.map((r) => r.name)).toContain("ThreadsController.routes_start");
+		expect(got).toEqual(keyed.map((r) => `${r.name} 403 FORBIDDEN device-key`));
+	});
+
+	it("refuses a view-and-answer device FORBIDDEN on every route above its level, by request", async () => {
+		await previewsOn();
+		const link = await createPairingLink(prismaPairingStore(await pl.prisma()), {
 			label: "tablet",
 			scopes: [READ_SCOPE],
 		});
-		const paired = await fetch(`${pl.url}/api/pairing/redeem`, {
-			method: "POST",
-			headers: { "content-type": "application/json", origin: pl.url },
-			body: JSON.stringify({ token: link.token, name: "tablet" }),
-		});
-		const cookie = paired.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."))?.split(";")[0] ?? "";
+		const device = await redeem(pl.url, link.token, "tablet");
 		const above = routes.filter((r) => !r.open && (r.access === "operate" || r.access === "owner"));
 		const got: string[] = [];
 		for (const r of above) {
 			const path = r.path.replace(/:\w+/g, "00000000-0000-4000-8000-000000000000");
-			const res = await fetch(`${pl.url}/api${path}`, { method: r.method, headers: { origin: pl.url, cookie } });
+			const res = await fetch(`${pl.url}/api${path}`, { method: r.method, headers: { origin: pl.url, ...device } });
 			const body = (await res.json()) as { code?: string; message?: string };
 			got.push(`${r.name} ${res.status} ${body.code} ${body.message}`);
 		}
