@@ -42,6 +42,6 @@ test("every turbo test task lists VITEST_TIMEOUT_BUDGET, so the budget reaches v
 	const { tasks } = JSON.parse(
 		readFileSync(new URL("../../turbo.json", import.meta.url), "utf8"),
 	);
-	for (const name of ["test", "test:cov", "@prismalens/database#test"])
+	for (const name of ["test", "test:cov", "prismalens#test"])
 		assert.deepEqual(tasks[name].env, ["VITEST_TIMEOUT_BUDGET"], name);
 });

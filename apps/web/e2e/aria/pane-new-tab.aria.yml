@@ -1,0 +1,8 @@
+- 'heading "The empty panel: the rows of + as a list" [level=2]'
+- toolbar "Open a tab":
+  - button "Browser"
+  - button "Terminal Only on the host" [disabled]
+  - button "Changes"
+  - button "Files"
+  - button "Pull requests"
+  - button "Sub-agents"

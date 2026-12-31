@@ -9,7 +9,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { resolveWindowsPowerShell } from "../../packages/@prismalens/config/src/utils/windows-powershell.ts";
+import { resolveWindowsPowerShell } from "../../apps/runtime/src/host/config/utils/windows-powershell.ts";
 import {
 	APP_PORT,
 	DEBUG_PORT,

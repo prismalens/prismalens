@@ -15,21 +15,10 @@
 				}
 			},
 			{
-				"say": "Mode switch was refused, proceeding with investigation.\n\n"
+				"say": "Mode switch was refused, proceeding with thread.\n\n"
 			},
 			{
-				"report": {
-					"summary": "Report ready after refused mode switch.",
-					"rootCause": "Commit d37d888 dropped ix_books_owner_lower_title, so GET /books scans the table.",
-					"rootCauseCategory": "code",
-					"hypotheses": [],
-					"ruledOut": [],
-					"coverage": {
-						"queried": ["git log"],
-						"notQueried": ["prometheus"]
-					},
-					"nextSteps": []
-				}
+				"say": "Answer ready after refused mode switch.\n\nCommit d37d888 dropped ix_books_owner_lower_title, so GET /books scans the table.\n"
 			}
 		]
 	],

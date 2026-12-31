@@ -25,12 +25,12 @@ import {
 	factRules,
 	factTotal,
 	repeatsIn,
-} from "../../packages/frontend/scripts/fact-repeats.mjs";
+} from "../../apps/web/scripts/fact-repeats.mjs";
 import { buildForSim } from "../build-cache.mjs";
 import { freePort } from "../fakes/conditions/lib.mjs";
 import { ROOT, registryGen, runNode } from "./lib.mjs";
 
-const FRONTEND = join(ROOT, "packages/frontend");
+const FRONTEND = join(ROOT, "apps/web");
 const WIDTHS = "1440x900,390x844";
 const SPECS = [
 	"e2e/journeys/design-matrix.spec.ts",
@@ -133,7 +133,7 @@ async function runMatrix(
 	);
 }
 
-/** @typedef {{ contrast: { ratio: string, text: string }[], smallTargets: { name: string, w: number, h: number }[], clipped: string[], sideways: string[], consoleErrors: string[], axeOther: string[], firstContentMs?: number, longestTaskMs?: number, facts?: import("../../packages/frontend/scripts/fact-repeats.mjs").ShownFact[] }} Measure */
+/** @typedef {{ contrast: { ratio: string, text: string }[], smallTargets: { name: string, w: number, h: number }[], clipped: string[], sideways: string[], consoleErrors: string[], axeOther: string[], firstContentMs?: number, longestTaskMs?: number, facts?: import("../../apps/web/scripts/fact-repeats.mjs").ShownFact[] }} Measure */
 
 const cellText = (/** @type {string} */ t) =>
 	t.replace(/\|/g, "\\|").replace(/\s+/g, " ").slice(0, 80);
@@ -373,7 +373,7 @@ export async function main(argv) {
 	mkdirSync(out, { recursive: true });
 	let stats = null;
 	if (!argv.includes("--compare-only")) {
-		// A built sim serves packages/frontend/dist: rebuilding under it would break its pages.
+		// A built sim serves apps/web/dist: rebuilding under it would break its pages.
 		const simState = join(
 			resolve(process.env.PRISMALENS_SIM_DIR ?? join(ROOT, ".sim")),
 			"state.json",

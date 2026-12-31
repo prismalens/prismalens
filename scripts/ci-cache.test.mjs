@@ -213,6 +213,50 @@ test("build saves the pnpm store only on main and restores it elsewhere from pnp
 	);
 });
 
+const runs = (/** @type {string} */ job) =>
+	ci()
+		.jobs[job].steps.map((/** @type {any} */ s) => s.run ?? "")
+		.join("\n")
+		.split("\n");
+
+test("build runs the build and the typecheck of every package as one turbo graph, under the build's warnings gate", () => {
+	assert.deepEqual(
+		runs("build").filter((l) => /pnpm (build|typecheck|turbo)\b/.test(l)),
+		["node scripts/warnings-gate.mjs build -- pnpm build typecheck"],
+	);
+	// pnpm appends the extra task to the script, so `build` has to end in turbo's task list.
+	const { scripts } = JSON.parse(
+		readFileSync(join(dir, "..", "..", "package.json"), "utf8"),
+	);
+	assert.equal(scripts.build, "node scripts/clean-dist.mjs && turbo run build");
+});
+
+test("pack replays the build once, before anything reads dist, and packs the app twice from it to compare the bytes", () => {
+	const lines = runs("pack").map((l) => l.trim());
+	const at = (/** @type {string} */ line) => {
+		const found = lines.flatMap((l, i) => (l === line ? [i] : []));
+		assert.equal(found.length, 1, line);
+		return found[0];
+	};
+	const order = [
+		"pnpm build",
+		"node --test packages/agent-adapters/scripts/{pack,bundle,release}.test.mjs",
+		"node scripts/pack-cli.mjs --skip-build --out /tmp/tarballs",
+		"node packages/agent-adapters/scripts/pack.mjs",
+		"node scripts/pack-cli.mjs --skip-build --out /tmp/tarballs-2",
+		"cmp /tmp/tarballs/prismalens-*.tgz /tmp/tarballs-2/prismalens-*.tgz",
+		"pnpm publint:packed",
+	].map(at);
+	assert.deepEqual(
+		order,
+		[...order].sort((a, b) => a - b),
+	);
+	assert.deepEqual(
+		lines.filter((l) => /\bbuild$|pack-cli\.mjs(?!.*--skip-build)/.test(l)),
+		["pnpm build"],
+	);
+});
+
 const versionStep = (steps) => steps.find((s) => s.id === "playwright");
 
 test("build caches Playwright Chromium under its resolved version and installs only on a miss", () => {
@@ -287,6 +331,42 @@ for (const [file, jobId] of RESTORERS) {
 		);
 	});
 }
+
+test("a proofs job that builds from source for ci.yml restores that run's build first, and the nightly builds its own", () => {
+	const { jobs } = workflow("proofs.yml");
+	for (const [id, build] of [
+		["update-ownership", "pnpm build"],
+		["harness-admission", "pnpm turbo run build --filter=prismalens..."],
+		["import-scan-trace", "pnpm turbo run build --filter=prismalens..."],
+	]) {
+		const { steps } = jobs[id];
+		const at = steps.findIndex((s) => s.run === build);
+		assert.notEqual(at, -1, `${id} no longer runs ${build}`);
+		const { uses, if: when, with: input } = steps[at - 1];
+		assert.match(uses, /^actions\/cache\/restore@/, id);
+		assert.equal(when, "inputs.ci", id);
+		assert.deepEqual(input, {
+			path: ".turbo-cache",
+			key: "turbo-${{ runner.os }}-${{ github.sha }}",
+			"restore-keys": "turbo-${{ runner.os }}-",
+		});
+	}
+});
+
+test("lint restores the build job's turbo cache before it builds the CLI", () => {
+	const { steps } = workflow("ci.yml").jobs.lint;
+	const at = steps.findIndex((s) =>
+		/^pnpm turbo run build --filter=prismalens\.\.\.$/m.test(s.run ?? ""),
+	);
+	assert.notEqual(at, -1, "lint no longer builds the CLI");
+	const { uses, with: input } = steps[at - 1];
+	assert.match(uses, /^actions\/cache\/restore@/);
+	assert.deepEqual(input, {
+		path: ".turbo-cache",
+		key: "turbo-${{ runner.os }}-${{ github.sha }}",
+		"restore-keys": "turbo-${{ runner.os }}-",
+	});
+});
 
 test("proofs.yml sim-specs still installs msedge when Edge fails to launch", () => {
 	const step = workflow("proofs.yml").jobs["sim-specs"].steps.find((s) =>
@@ -433,17 +513,24 @@ test("proofs.yml runs windows-tests beside macos-tests nightly with the api alon
 	const test = win.steps.findIndex(
 		(st) =>
 			st.run ===
-			"pnpm turbo run test --continue --log-order=stream --concurrency=2 --filter=!@prismalens/api",
+			"pnpm turbo run test --continue --log-order=stream --concurrency=2 --filter=!prismalens",
 	);
 	assert.equal(install >= 0 && test > install, true);
 	const temp = { TEMP: "${{ runner.temp }}", TMP: "${{ runner.temp }}" };
 	assert.deepEqual(win.steps[test].env, temp);
-	// The api's suite runs after the rest, alone, even when the rest failed.
+	// The registry kernel is no workspace package, so turbo's test run does not reach it.
 	assert.deepEqual(win.steps[test + 1], {
+		name: "Test the registry kernel",
+		if: "${{ !cancelled() }}",
+		env: temp,
+		run: "pnpm test:registry",
+	});
+	// The api's suite runs after the rest, alone, even when the rest failed.
+	assert.deepEqual(win.steps[test + 2], {
 		name: "Test the api, alone on the runner",
 		if: "${{ !cancelled() }}",
 		env: temp,
-		run: "pnpm turbo run test --log-order=stream --filter=@prismalens/api",
+		run: "pnpm turbo run test --log-order=stream --filter=prismalens",
 	});
 	assert.equal(
 		jobs["macos-tests"].steps.find((st) => st.name === "Test").env,
@@ -453,14 +540,19 @@ test("proofs.yml runs windows-tests beside macos-tests nightly with the api alon
 		jobs["macos-tests"].steps.some(
 			(st) =>
 				st.run ===
-				"pnpm turbo run test --continue --concurrency=2 --filter=!@prismalens/api",
+				"pnpm turbo run test --continue --concurrency=2 --filter=!prismalens",
 		),
 		true,
 	);
+	assert.deepEqual(jobs["macos-tests"].steps.at(-2), {
+		name: "Test the registry kernel",
+		if: "${{ !cancelled() }}",
+		run: "pnpm test:registry",
+	});
 	assert.deepEqual(jobs["macos-tests"].steps.at(-1), {
 		name: "Test the api, alone on the runner",
 		if: "${{ !cancelled() }}",
-		run: "pnpm turbo run test --filter=@prismalens/api",
+		run: "pnpm turbo run test --filter=prismalens",
 	});
 
 	// No separate launchd job: its command is a macOS-only step of the side checks' own matrix leg.

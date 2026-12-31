@@ -1,0 +1,362 @@
+{
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.85.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"say": "Reading every route.\n\n"
+			},
+			{
+				"tool": {
+					"id": "toolu_m01",
+					"title": "`cat api/routes/part01.py`",
+					"rawInput": {
+						"command": "cat api/routes/part01.py"
+					},
+					"output": "part 01"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m02",
+					"title": "`cat api/routes/part02.py`",
+					"rawInput": {
+						"command": "cat api/routes/part02.py"
+					},
+					"output": "part 02"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m03",
+					"title": "`cat api/routes/part03.py`",
+					"rawInput": {
+						"command": "cat api/routes/part03.py"
+					},
+					"output": "part 03"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m04",
+					"title": "`cat api/routes/part04.py`",
+					"rawInput": {
+						"command": "cat api/routes/part04.py"
+					},
+					"output": "part 04"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m05",
+					"title": "`cat api/routes/part05.py`",
+					"rawInput": {
+						"command": "cat api/routes/part05.py"
+					},
+					"output": "part 05"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m06",
+					"title": "`cat api/routes/part06.py`",
+					"rawInput": {
+						"command": "cat api/routes/part06.py"
+					},
+					"output": "part 06"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m07",
+					"title": "`cat api/routes/part07.py`",
+					"rawInput": {
+						"command": "cat api/routes/part07.py"
+					},
+					"output": "part 07"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m08",
+					"title": "`cat api/routes/part08.py`",
+					"rawInput": {
+						"command": "cat api/routes/part08.py"
+					},
+					"output": "part 08"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m09",
+					"title": "`cat api/routes/part09.py`",
+					"rawInput": {
+						"command": "cat api/routes/part09.py"
+					},
+					"output": "part 09"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m10",
+					"title": "`cat api/routes/part10.py`",
+					"rawInput": {
+						"command": "cat api/routes/part10.py"
+					},
+					"output": "part 10"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m11",
+					"title": "`cat api/routes/part11.py`",
+					"rawInput": {
+						"command": "cat api/routes/part11.py"
+					},
+					"output": "part 11"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m12",
+					"title": "`cat api/routes/part12.py`",
+					"rawInput": {
+						"command": "cat api/routes/part12.py"
+					},
+					"output": "part 12"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m13",
+					"title": "`cat api/routes/part13.py`",
+					"rawInput": {
+						"command": "cat api/routes/part13.py"
+					},
+					"output": "part 13"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m14",
+					"title": "`cat api/routes/part14.py`",
+					"rawInput": {
+						"command": "cat api/routes/part14.py"
+					},
+					"output": "part 14"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m15",
+					"title": "`cat api/routes/part15.py`",
+					"rawInput": {
+						"command": "cat api/routes/part15.py"
+					},
+					"output": "part 15"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m16",
+					"title": "`cat api/routes/part16.py`",
+					"rawInput": {
+						"command": "cat api/routes/part16.py"
+					},
+					"output": "part 16"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m17",
+					"title": "`cat api/routes/part17.py`",
+					"rawInput": {
+						"command": "cat api/routes/part17.py"
+					},
+					"output": "part 17"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m18",
+					"title": "`cat api/routes/part18.py`",
+					"rawInput": {
+						"command": "cat api/routes/part18.py"
+					},
+					"output": "part 18"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m19",
+					"title": "`cat api/routes/part19.py`",
+					"rawInput": {
+						"command": "cat api/routes/part19.py"
+					},
+					"output": "part 19"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m20",
+					"title": "`cat api/routes/part20.py`",
+					"rawInput": {
+						"command": "cat api/routes/part20.py"
+					},
+					"output": "part 20"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m21",
+					"title": "`cat api/routes/part21.py`",
+					"rawInput": {
+						"command": "cat api/routes/part21.py"
+					},
+					"output": "part 21"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m22",
+					"title": "`cat api/routes/part22.py`",
+					"rawInput": {
+						"command": "cat api/routes/part22.py"
+					},
+					"output": "part 22"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m23",
+					"title": "`cat api/routes/part23.py`",
+					"rawInput": {
+						"command": "cat api/routes/part23.py"
+					},
+					"output": "part 23"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m24",
+					"title": "`cat api/routes/part24.py`",
+					"rawInput": {
+						"command": "cat api/routes/part24.py"
+					},
+					"output": "part 24"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m25",
+					"title": "`cat api/routes/part25.py`",
+					"rawInput": {
+						"command": "cat api/routes/part25.py"
+					},
+					"output": "part 25"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m26",
+					"title": "`cat api/routes/part26.py`",
+					"rawInput": {
+						"command": "cat api/routes/part26.py"
+					},
+					"output": "part 26"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m27",
+					"title": "`cat api/routes/part27.py`",
+					"rawInput": {
+						"command": "cat api/routes/part27.py"
+					},
+					"output": "part 27"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m28",
+					"title": "`cat api/routes/part28.py`",
+					"rawInput": {
+						"command": "cat api/routes/part28.py"
+					},
+					"output": "part 28"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m29",
+					"title": "`cat api/routes/part29.py`",
+					"rawInput": {
+						"command": "cat api/routes/part29.py"
+					},
+					"output": "part 29"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m30",
+					"title": "`cat api/routes/part30.py`",
+					"rawInput": {
+						"command": "cat api/routes/part30.py"
+					},
+					"output": "part 30"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m31",
+					"title": "`cat api/routes/part31.py`",
+					"rawInput": {
+						"command": "cat api/routes/part31.py"
+					},
+					"output": "part 31"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m32",
+					"title": "`cat api/routes/part32.py`",
+					"rawInput": {
+						"command": "cat api/routes/part32.py"
+					},
+					"output": "part 32"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m33",
+					"title": "`cat api/routes/part33.py`",
+					"rawInput": {
+						"command": "cat api/routes/part33.py"
+					},
+					"output": "part 33"
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_m34",
+					"title": "`cat api/routes/part34.py`",
+					"rawInput": {
+						"command": "cat api/routes/part34.py"
+					},
+					"output": "part 34"
+				}
+			},
+			{
+				"say": "All 34 routes read.\n"
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "Nothing changed since."
+		}
+	],
+	"images": true
+}

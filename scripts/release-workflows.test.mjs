@@ -22,7 +22,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, join, matchesGlob } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse } from "yaml";
@@ -233,7 +233,7 @@ test("nightly runs the macOS basic journeys that left the push to main at its re
 	assert.deepEqual(workflow("ci.yml").jobs.e2e.with, {
 		linux: "${{ needs.changes.outputs.e2e_linux }}",
 		area_bins: "${{ needs.changes.outputs.e2e_bins }}",
-		shadow: "${{ needs.changes.outputs.e2e_shadow }}",
+		selection: "${{ needs.changes.outputs.e2e_selection }}",
 	});
 	const checkout = workflow("e2e-browser.yml").jobs["e2e-macos"].steps.find(
 		(s) => String(s.uses).startsWith("actions/checkout@"),
@@ -781,6 +781,39 @@ test("CI gate accepts skipped api floors, clock-ahead run and proofs only when t
 	}
 });
 
+test("every step runs in a folder, and runs a script, that this repository holds", () => {
+	const missing = [];
+	let scripts = 0;
+	for (const file of readdirSync(".github/workflows").filter((f) =>
+		f.endsWith(".yml"),
+	))
+		for (const job of Object.values(workflow(file)?.jobs ?? {}))
+			for (const step of job.steps ?? []) {
+				const dir = step["working-directory"] ?? "";
+				// Another checkout, or a folder the job makes.
+				if (dir && !/^(apps|packages|tools)\//.test(dir)) continue;
+				if (dir && !existsSync(dir)) missing.push(`${file}: ${dir}`);
+				let cwd = dir;
+				const run = (step.run ?? "")
+					.replace(/"\$DESKTOP_DIR(\/[^"]*)?"/g, "apps/desktop$1")
+					.replace(/"\$RUNTIME_DIR(\/[^"]*)?"/g, "apps/runtime$1");
+				for (const line of run.split("\n")) {
+					cwd = line.match(/^\s*cd ((?:apps|packages)\/\S+)$/)?.[1] ?? cwd;
+					// `pnpm --filter … exec` runs in the package it names.
+					if (line.includes("--filter")) continue;
+					for (const [, script] of line.matchAll(
+						/(?:node|tsx|bash|sh) ((?:apps|packages|tools|scripts)\/\S+\.(?:mjs|ts|sh))/g,
+					)) {
+						scripts++;
+						if (!existsSync(join(cwd, script)))
+							missing.push(`${file}: ${join(cwd, script)}`);
+					}
+				}
+			}
+	assert.ok(scripts > 50, `the search found only ${scripts} scripts`);
+	assert.deepEqual(missing, []);
+});
+
 const ciStep = (job, name) =>
 	workflow("ci.yml").jobs[job].steps.find((s) => s.name === name);
 
@@ -802,153 +835,181 @@ test("the packages' unit tests are skipped only when the plan's `packages` is fa
 	assert.equal(step.env.PACKAGES, "${{ needs.changes.outputs.packages }}");
 	const off = runWithPnpm(step, { PACKAGES: "false", AFFECTED: "--affected" });
 	assert.deepEqual(off.calls, [""]);
-	assert.equal(
-		off.stdout,
-		"the plan's units are the affected packages, and none but the api is one\n",
-	);
+	assert.equal(off.stdout, "no package is affected\n");
 	// Any other value reaches the gated turbo run, its last line.
 	assert.equal(
 		step.run.trim().split("\n").at(-1),
-		"node scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter='!@prismalens/api' $AFFECTED",
+		"node scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter='!prismalens' $AFFECTED",
 	);
 	assert.match(step.run, /^if \[ "\$PACKAGES" = "false" \]; then/);
 });
 
-test("the api's shard is skipped only when the plan's `api` is false; any other value runs its selection into its own blob", () => {
-	const dir = mkdtempSync(join(tmpdir(), "pl-shard-"));
-	mkdirSync(join(dir, "packages", "api"), { recursive: true });
-	const step = ciStep("test", "Test the api's shard");
-	const replay = "test/scenarios/limits-replay.int.spec.ts";
-	const off = runWithPnpm(step, { API: "false", PART: "api", SELECT: "" }, dir);
-	assert.deepEqual(off.calls, [""]);
-	assert.equal(
-		off.stdout,
-		"the plan's units are the affected packages, and the api is not one\n",
-	);
-	for (const api of ["true", ""]) {
-		const { calls, stdout } = runWithPnpm(
+test("affected API runs include web tests once and leave full runs unfiltered by change", () => {
+	const step = ciStep("test", "Test with coverage thresholds");
+	assert.equal(step.env.API, "${{ needs.changes.outputs.api }}");
+	const args = (API, AFFECTED) =>
+		runStep(
 			step,
-			{ API: api, PART: "api-replay", SELECT: replay },
-			dir,
-		);
-		assert.deepEqual(
-			calls,
-			[
-				"turbo run build --filter=@prismalens/api...",
-				`exec vitest run --coverage ${replay} --outputFile.blob=.vitest/blob/api-replay.json --reporter=default --reporter=blob --reporter=../../scripts/lib/timeout-budget-reporter.mjs`,
-			],
-			api,
-		);
-		assert.equal(stdout, "", api);
-	}
+			{ API, AFFECTED, PACKAGES: "true", TURBO_SCM_BASE: "HEAD^1" },
+			{ node: 'echo "$*"' },
+		).stdout.trim();
+	const base =
+		"scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter=!prismalens";
+	assert.equal(
+		args("true", "--affected"),
+		`${base} --filter=...[HEAD^1] --filter=@prismalens/frontend`,
+	);
+	assert.equal(args("false", "--affected"), `${base} --affected`);
+	assert.equal(args("true", ""), base);
 });
 
-test("the limits replay runs in its own leg in both clock modes, and the api's other legs exclude it", () => {
+/** A job's matrix for a plan output's value: `include` picks one of two JSON literals. */
+function legsOf(job, output, value) {
+	const { include } = workflow("ci.yml").jobs[job].strategy.matrix;
+	const [, name, off, on] = include.match(
+		/^\$\{\{ fromJSON\(needs\.changes\.outputs\.(\w+) == 'false' &&\s+'([^']+)' \|\|\s+'([^']+)'\) \}\}$/,
+	);
+	assert.equal(name, output);
+	return JSON.parse(value === "false" ? off : on);
+}
+const testLegs = (api) => legsOf("test", "api", api);
+
+test("the unit matrix drops the api's legs only when the plan's `api` is false", () => {
+	assert.deepEqual(testLegs("false"), [{ part: "packages" }]);
+	for (const api of ["true", "", undefined])
+		assert.deepEqual(
+			testLegs(api).map((m) => m.part),
+			["packages", "api-1", "api-2", "api-replay"],
+			String(api),
+		);
+});
+
+test("an api leg runs its selection into its own blob", () => {
+	const dir = mkdtempSync(join(tmpdir(), "pl-shard-"));
+	mkdirSync(join(dir, "apps", "runtime"), { recursive: true });
+	const step = ciStep("test", "Test the api's shard");
+	const replay = "test/scenarios/limits-replay.int.spec.ts";
+	const { calls, stdout } = runWithPnpm(
+		step,
+		{ PART: "api-replay", SELECT: replay },
+		dir,
+	);
+	assert.deepEqual(calls, [
+		"turbo run build --filter=prismalens...",
+		`exec vitest run --coverage ${replay} --outputFile.blob=.vitest/blob/api-replay.json --reporter=default --reporter=blob --reporter=../../scripts/lib/timeout-budget-reporter.mjs`,
+	]);
+	assert.equal(stdout, "");
+});
+
+test("the api's floors are checked only once every api part's report is there", () => {
+	const step = ciStep("test-coverage", "Merge the shards and check the floors");
+	const parts = testLegs("true")
+		.map((m) => m.part)
+		.filter((p) => p !== "packages");
+	const merge = (present) => {
+		const dir = mkdtempSync(join(tmpdir(), "pl-floors-"));
+		const blobs = join(dir, ".vitest", "blob");
+		mkdirSync(blobs, { recursive: true });
+		for (const part of present)
+			writeFileSync(join(blobs, `${part}.json`), "[]");
+		return runWithPnpm(step, {}, dir);
+	};
+	assert.deepEqual(merge(parts).calls, [
+		"exec vitest run --merge-reports --coverage",
+	]);
+	for (const lost of parts)
+		assert.throws(
+			() => merge(parts.filter((p) => p !== lost)),
+			{ message: new RegExp(`^::error::no test report from ${lost}\\n`) },
+			lost,
+		);
+});
+
+test("the limits replay runs in its own leg, ahead of the clock too unless the plan's `later_replay` is false, and the api's other legs exclude it", () => {
 	const { jobs } = workflow("ci.yml");
 	const replay = "test/scenarios/limits-replay.int.spec.ts";
 	const legs = {
-		api: `--exclude ${replay}`,
+		"api-1": `--exclude ${replay} --shard=1/2`,
+		"api-2": `--exclude ${replay} --shard=2/2`,
 		"api-replay": replay,
 	};
-	assert.deepEqual(jobs.test.strategy.matrix.include, [
+	assert.deepEqual(testLegs("true"), [
 		{ part: "packages" },
 		...Object.entries(legs).map(([part, vitest]) => ({ part, vitest })),
 	]);
+	const all = Object.entries(legs).map(([part, vitest]) => ({ part, vitest }));
+	for (const value of ["true", "", undefined])
+		assert.deepEqual(
+			legsOf("test-later", "later_replay", value),
+			all,
+			String(value),
+		);
 	assert.deepEqual(
-		jobs["test-later"].strategy.matrix.include,
-		Object.entries(legs).map(([part, vitest]) => ({ part, vitest })),
+		legsOf("test-later", "later_replay", "false"),
+		all.filter((l) => l.part !== "api-replay"),
+	);
+	assert.equal(
+		jobs.changes.outputs.later_replay,
+		"${{ steps.plan.outputs.later_replay }}",
 	);
 	const later = jobs["test-later"].steps.find((s) => s.name === "Test");
 	assert.equal(later.env.SELECT, "${{ matrix.vitest }}");
 	assert.match(later.run, /vitest run \$SELECT --exclude /);
 });
 
-/** A git repo with a frontend e2e tree, committed as `base`, and a helper to commit a change on top. */
-function draftRepo() {
-	const repo = mkdtempSync(join(tmpdir(), "pl-draft-e2e-"));
-	const git = (...args) => {
-		const r = spawnSync(
-			"git",
-			["-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
-			{ cwd: repo, encoding: "utf8" },
+test("a draft takes the browser runners the plan names, and four when it names none", () => {
+	const job = workflow("ci.yml").jobs["e2e-changed"];
+	assert.equal(
+		job.if,
+		"needs.changes.outputs.draft == 'true' && needs.changes.outputs.code == 'true' && needs.changes.outputs.draft_shards != '[]'",
+	);
+	assert.equal(
+		job.strategy.matrix.shard,
+		"${{ fromJSON(needs.changes.outputs.draft_shards || '[1,2,3,4]') }}",
+	);
+	assert.equal(
+		job.env.SELECT,
+		"${{ needs.changes.outputs.draft_specs || format('--only-changed=HEAD^1 --shard={0}/{1}', matrix.shard, strategy.job-total) }}",
+	);
+	for (const out of ["draft_shards", "draft_specs"])
+		assert.equal(
+			workflow("ci.yml").jobs.changes.outputs[out],
+			`\${{ steps.plan.outputs.${out} }}`,
 		);
-		assert.equal(r.status, 0, r.stderr);
-	};
-	const e2e = join(repo, "packages", "frontend", "e2e");
-	mkdirSync(join(e2e, "journeys"), { recursive: true });
-	git("init", "-q");
-	for (const f of [
-		"journeys/wipe.spec.ts",
-		"journeys/other.spec.ts",
-		"steps.ts",
-	])
-		writeFileSync(join(e2e, f), "// base\n");
-	git("add", ".");
-	git("commit", "-qm", "base");
-	const change = (/** @type {Record<string, string | null>} */ files) => {
-		for (const [f, text] of Object.entries(files))
-			if (text === null) git("rm", "-q", join(e2e, f));
-			else writeFileSync(join(e2e, f), text);
-		git("add", "-A");
-		git("commit", "-qm", "change");
-		return runStep(ciStep("e2e-changed", "Specs this PR changes"), {}, {}, repo)
-			.out;
-	};
-	return { repo, change };
-}
+});
 
-test("a draft runs the spec files it changes by name, not every spec that imports a changed module", () => {
-	const { repo, change } = draftRepo();
+test("the gate lets a draft skip its browser check only when the plan names no runner", () => {
+	const results = { ...DRAFT_RESULTS, "e2e-changed": "skipped" };
 	assert.equal(
-		change({
-			"journeys/wipe.spec.ts": 'test("wipes @reset-data", () => {});\n',
-		}),
-		"count=1\nselect=e2e/journeys/wipe.spec.ts\n",
+		runGate(results, { ...DRAFT_PLAN, draft_shards: "[]" }).status,
+		0,
 	);
+	for (const draft_shards of ["[1]", "[1,2,3,4]", "", undefined]) {
+		const r = runGate(results, { ...DRAFT_PLAN, draft_shards });
+		assert.equal(r.status, 1, String(draft_shards));
+		assert.match(r.out, /e2e-changed=skipped/);
+	}
+});
+
+test("draft E2E runs the plan's selection, its basic journeys separately in built mode", () => {
 	const run = ciStep("e2e-changed", "Run the changed specs");
-	assert.equal(run.if, "steps.specs.outputs.count != '0'");
-	assert.equal(run.env.SELECT, "${{ steps.specs.outputs.select }}");
-	assert.deepEqual(
-		runWithPnpm(run, { SELECT: "e2e/journeys/wipe.spec.ts" }, repo).calls,
-		[
-			"build",
-			"--filter @prismalens/frontend exec playwright install chromium",
-			"--filter @prismalens/frontend test:e2e --project=chromium --project=journeys e2e/journeys/wipe.spec.ts --pass-with-no-tests",
-			"--filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 e2e/journeys/wipe.spec.ts --pass-with-no-tests",
-		],
-	);
 	const basic = ciStep("e2e-changed", "Run the changed basic journeys");
-	assert.equal(basic.env.SELECT, "${{ steps.specs.outputs.select }}");
-	assert.deepEqual(
-		runWithPnpm(basic, { ...basic.env, SELECT: "e2e/a.spec.ts" }).calls,
-		[
-			"--filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 e2e/a.spec.ts --pass-with-no-tests",
-		],
-	);
-});
-
-test("a draft that changes an e2e helper or fixture runs the specs that import it; one that only deletes a spec runs none", () => {
-	const { change } = draftRepo();
-	assert.equal(
-		change({ "steps.ts": "// helper\n", "journeys/wipe.spec.ts": "// b\n" }),
-		"count=2\nselect=--only-changed=HEAD^1\n",
-	);
-	assert.equal(
-		change({ "journeys/other.spec.ts": null }),
-		"count=0\nselect=\n",
-	);
-});
-
-test("draft E2E runs changed basic journeys separately in built mode", () => {
-	const step = ciStep("e2e-changed", "Run the changed basic journeys");
-	assert.ok(step, "e2e-changed has no basic journeys step");
-	assert.equal(step.if, "steps.specs.outputs.count != '0'");
-	assert.deepEqual(step.env, {
+	assert.deepEqual(basic.env, {
 		PRISMALENS_E2E_BUILT: "1",
 		PRISMALENS_SIM_PREBUILT: "1",
 		PRISMALENS_E2E_BASIC_ONLY: "1",
-		SELECT: "${{ steps.specs.outputs.select }}",
 	});
+	const repo = mkdtempSync(join(tmpdir(), "pl-draft-e2e-"));
+	const SELECT = "e2e/journeys/wipe.spec.ts";
+	assert.deepEqual(runWithPnpm(run, { SELECT }, repo).calls, [
+		"build",
+		"--filter @prismalens/frontend exec playwright install chromium",
+		"--filter @prismalens/frontend test:e2e --project=chromium --project=journeys e2e/journeys/wipe.spec.ts --pass-with-no-tests",
+		"--filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 e2e/journeys/wipe.spec.ts --pass-with-no-tests",
+	]);
+	assert.deepEqual(runWithPnpm(basic, { ...basic.env, SELECT }, repo).calls, [
+		"--filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 e2e/journeys/wipe.spec.ts --pass-with-no-tests",
+	]);
 });
 
 test("the registry guard skips its steps only on a release PR of release metadata", () => {
@@ -3106,11 +3167,11 @@ test("the native build follows the tagged artifact list and requires signing for
 	const run = (files, key) => {
 		const box = ghSandbox("exit 1");
 		mkdirSync(join(box.dir, "scripts"));
-		mkdirSync(join(box.dir, "packages", "desktop", "scripts"), {
+		mkdirSync(join(box.dir, "apps", "desktop", "scripts"), {
 			recursive: true,
 		});
 		writeFileSync(
-			join(box.dir, "packages", "desktop", "package.json"),
+			join(box.dir, "apps", "desktop", "package.json"),
 			'{"version":"0.5.11"}',
 		);
 		writeFileSync(
@@ -3118,13 +3179,14 @@ test("the native build follows the tagged artifact list and requires signing for
 			"console.log(process.env.TEST_DESKTOP_FILES);",
 		);
 		writeFileSync(
-			join(box.dir, "packages", "desktop", "scripts", "build-app.mjs"),
+			join(box.dir, "apps", "desktop", "scripts", "build-app.mjs"),
 			'import { appendFileSync, mkdirSync } from "node:fs"; mkdirSync("native", { recursive: true }); appendFileSync("builds", process.argv[2] + "\\n");',
 		);
 		const root = box.dir.replaceAll("\\", "/");
 		const result = box.run(step, {
 			GITHUB_WORKSPACE: root,
 			GITHUB_OUTPUT: `${root}/output`,
+			DESKTOP_DIR: "apps/desktop",
 			RUNNER_OS: "Linux",
 			RELEASE_TAG: "v0.5.11",
 			CHANNEL: "release",
@@ -3293,7 +3355,7 @@ test("release.yml's inventory passes on a draft holding exactly the tagged revis
 
 // A tag's budgets can't be changed after it is cut, so a build from one is judged by the
 // dispatching commit's (run 47560230288, v0.5.10).
-const TOOLS_BUDGETS = ".release-tools/scripts/artifact-budgets.json";
+const TOOLS_BUDGETS = ".release-tools/scripts/artifact-sizes.json";
 const BUDGET_GATES = {
 	"build-standalone-cli.yml": "Gate the archive",
 	"build-desktop-app.yml": "Check the app's size, file count and path lengths",
@@ -3334,7 +3396,7 @@ const TAG_THEN_TOOLS_CHECKOUT = [
 		with: {
 			ref: "${{ github.sha }}",
 			path: ".release-tools",
-			"sparse-checkout": ["scripts/artifact-budgets.json"],
+			"sparse-checkout": ["scripts/artifact-sizes.json"],
 			"sparse-checkout-cone-mode": false,
 			"persist-credentials": false,
 		},
@@ -3359,7 +3421,7 @@ test("the standalone build runs each installer smoke once, as a fresh install of
 	);
 	const { stdout } = runStep(
 		unix,
-		{ GITHUB_WORKSPACE: "/ws" },
+		{ GITHUB_WORKSPACE: "/ws", RUNTIME_DIR: "apps/runtime" },
 		{ uname: "echo Darwin", node: "echo 0.6.0", sh: "printf '%s\\n' \"$@\"" },
 	);
 	assert.deepEqual(stdout.trim().split("\n"), [
@@ -3391,8 +3453,8 @@ test("the desktop build checks out the dispatching commit's budgets and stock-Li
 			with: {
 				...tools.with,
 				"sparse-checkout": [
-					"scripts/artifact-budgets.json",
-					"packages/desktop/scripts/smoke-stock-linux.sh",
+					"scripts/artifact-sizes.json",
+					"apps/desktop/scripts/smoke-stock-linux.sh",
 				],
 			},
 		},
@@ -3434,29 +3496,23 @@ test("the standalone gate hands check-artifact.mjs the archive and the .release-
 	assert.deepEqual(out.trim().split("\n"), [
 		"scripts/check-artifact.mjs",
 		archive,
-		"--budgets",
+		"--sizes",
 		TOOLS_BUDGETS,
 	]);
 });
 
-test("the desktop gate takes its four numbers from the .release-tools budgets, not the tag's", () => {
+test("the desktop gate takes its two reference numbers from the .release-tools file, not the tag's", () => {
 	const box = mkdtempSync(join(tmpdir(), "pl-budgets-"));
-	const budgets = (path, mb, files, baseMb, baseFiles) => {
+	const budgets = (path, mb, files) => {
 		mkdirSync(dirname(join(box, path)), { recursive: true });
 		writeFileSync(
 			join(box, path),
-			JSON.stringify({
-				"desktop-Linux": {
-					mb,
-					files,
-					baseline: { mb: baseMb, files: baseFiles },
-				},
-			}),
+			JSON.stringify({ "desktop-Linux": { mb, files } }),
 		);
 	};
-	budgets("scripts/artifact-budgets.json", 1, 2, 3, 4);
-	budgets(TOOLS_BUDGETS, 11, 22, 33, 44);
-	const gate = "packages/desktop/scripts/check-release-paths.mjs";
+	budgets("scripts/artifact-sizes.json", 1, 2);
+	budgets(TOOLS_BUDGETS, 11, 22);
+	const gate = "apps/desktop/scripts/check-release-paths.mjs";
 	mkdirSync(dirname(join(box, gate)), { recursive: true });
 	writeFileSync(
 		join(box, gate),
@@ -3470,29 +3526,234 @@ test("the desktop gate takes its four numbers from the .release-tools budgets, n
 	// The Actions expression adds --paths on Windows only; on Linux it is empty.
 	const out = runInCheckout(step.run.replace(/\$\{\{.*?\}\}/g, ""), box, {
 		RUNNER_OS: "Linux",
+		DESKTOP_DIR: "apps/desktop",
 	});
-	assert.deepEqual(JSON.parse(out), [
-		"--max-mb",
-		"11",
-		"--max-files",
-		"22",
-		"--base-mb",
-		"33",
-		"--base-files",
-		"44",
-	]);
+	assert.deepEqual(JSON.parse(out), ["--base-mb", "11", "--base-files", "22"]);
 });
 
-test("no step in either build workflow reads the tag checkout's artifact-budgets.json, by path or by check-artifact.mjs's default", () => {
+const FIND_APPS = "Find the apps in the checked-out tree";
+const BEFORE_MOVE = ["packages/cli", "packages/desktop"];
+const AFTER_MOVE = ["apps/runtime", "apps/desktop"];
+
+/** A tree holding a manifest in each of `dirs`, and what the find step puts in the job's environment there. */
+function checkedOut(file, dirs) {
+	const tree = mkdtempSync(join(tmpdir(), "pl-layout-"));
+	for (const dir of dirs) {
+		mkdirSync(join(tree, dir), { recursive: true });
+		writeFileSync(
+			join(tree, dir, "package.json"),
+			'{"name":"x","version":"0.6.1"}',
+		);
+	}
+	writeFileSync(join(tree, "env"), "");
+	runInCheckout(stepOf(file, "build", FIND_APPS).run, tree, {
+		GITHUB_ENV: "env",
+	});
+	const lines = readFileSync(join(tree, "env"), "utf8").trim().split("\n");
+	return { tree, env: Object.fromEntries(lines.map((l) => l.split("="))) };
+}
+
+test("a release build finds the apps of a draft cut before the six-workspace move, and of one cut after", () => {
+	const found = (file, dirs) => checkedOut(file, dirs).env;
+	assert.deepEqual(
+		[BEFORE_MOVE, AFTER_MOVE].map((dirs) => [
+			found("build-standalone-cli.yml", dirs),
+			found("build-desktop-app.yml", dirs),
+		]),
+		[
+			[
+				{ RUNTIME_DIR: "packages/cli", BUNDLED_LIBRARY: "@prismalens/api" },
+				{ RUNTIME_DIR: "packages/cli", DESKTOP_DIR: "packages/desktop" },
+			],
+			[
+				{ RUNTIME_DIR: "apps/runtime", BUNDLED_LIBRARY: "@prismalens/wire" },
+				{ RUNTIME_DIR: "apps/runtime", DESKTOP_DIR: "apps/desktop" },
+			],
+		],
+	);
+	for (const file of Object.keys(BUDGET_GATES))
+		assert.throws(() => found(file, ["elsewhere"]), { code: "ERR_ASSERTION" });
+});
+
+test("the release builds look for the apps right after the checkouts, and no later step names either layout's folder", () => {
+	const named = Object.keys(BUDGET_GATES).flatMap((file) => {
+		const { steps } = workflow(file).jobs.build;
+		assert.equal(
+			steps.findIndex((s) => s.name === FIND_APPS),
+			2,
+			file,
+		);
+		return steps
+			.slice(3)
+			.filter((s) =>
+				/(?<!\.release-tools\/)\b(apps|packages)[\\/](runtime|desktop|cli|wire|@prismalens)\b/.test(
+					`${s.run ?? ""}\n${s["working-directory"] ?? ""}`,
+				),
+			)
+			.map((s) => `${file}: ${s.name}`);
+	});
+	assert.deepEqual(named, []);
+});
+
+test("the nightly stamp and the packed version come from the layout's own manifest and tarball", () => {
+	for (const dirs of [BEFORE_MOVE, AFTER_MOVE]) {
+		const versions = (file, stamped) => {
+			const { tree, env } = checkedOut(file, dirs);
+			runInCheckout(
+				stepOf(file, "build", "Stamp the nightly version").run,
+				tree,
+				{ ...env, VERSION: "0.6.2" },
+			);
+			return stamped.map(
+				(dir) =>
+					JSON.parse(readFileSync(join(tree, dir, "package.json"), "utf8"))
+						.version,
+			);
+		};
+		assert.deepEqual(
+			[
+				versions("build-standalone-cli.yml", dirs),
+				versions("build-desktop-app.yml", dirs),
+			],
+			[
+				["0.6.2", "0.6.1"],
+				["0.6.2", "0.6.2"],
+			],
+		);
+	}
+});
+
+test("the SBOM must hold the first-party library its layout bundles, and no other will do", () => {
+	const step = stepOf(
+		"build-standalone-cli.yml",
+		"build",
+		"CycloneDX SBOM of the shipped tree (linux-x64)",
+	);
+	const sbom = (dirs, component) => {
+		const { tree, env } = checkedOut("build-standalone-cli.yml", dirs);
+		mkdirSync(join(tree, "dist/standalone"), { recursive: true });
+		writeFileSync(
+			join(tree, "dist/standalone/prismalens-0.6.1-linux-x64.tar.gz"),
+			"",
+		);
+		return runStep(
+			step,
+			{
+				...env,
+				GITHUB_WORKSPACE: tree,
+				BOM: JSON.stringify({
+					bomFormat: "CycloneDX",
+					components: [{ name: component }],
+				}),
+			},
+			{
+				tar: 'mkdir -p "$4/prismalens-0.6.1-linux-x64/app"',
+				npm: 'printf %s "$BOM"',
+			},
+			tree,
+		).stdout.trim();
+	};
+	assert.equal(sbom(BEFORE_MOVE, "@prismalens/api"), "1 components");
+	assert.equal(sbom(AFTER_MOVE, "@prismalens/wire"), "1 components");
+	assert.throws(
+		() => sbom(BEFORE_MOVE, "@prismalens/wire"),
+		/no @prismalens\/api component/,
+	);
+	assert.throws(
+		() => sbom(AFTER_MOVE, "@prismalens/api"),
+		/no @prismalens\/wire component/,
+	);
+});
+
+test("the AppArmor job runs its smoke from whichever folder the tag keeps the desktop app in", () => {
+	const step = stepOf(
+		"build-desktop-app.yml",
+		"apparmor",
+		"Install, load the printed profile, reinstall and open the app from its menu entry (xvfb)",
+	);
+	const script = (dirs) =>
+		runStep(
+			step,
+			{ GITHUB_WORKSPACE: "/work" },
+			{ "xvfb-run": 'echo "$3"' },
+			checkedOut("build-desktop-app.yml", dirs).tree,
+		).stdout.trim();
+	assert.deepEqual(
+		[script(BEFORE_MOVE), script(AFTER_MOVE)],
+		[
+			"packages/desktop/scripts/smoke-apparmor.sh",
+			"apps/desktop/scripts/smoke-apparmor.sh",
+		],
+	);
+});
+
+/** Whether a PR changing only `path` starts the workflow: its last matching `paths` pattern decides. */
+const startsOn = (file, path) =>
+	workflow(file).on.pull_request.paths.reduce(
+		(on, p) =>
+			matchesGlob(path, p.replace(/^!/, "")) ? !p.startsWith("!") : on,
+		false,
+	);
+
+test("a PR builds the archives when it changes shipped source, and not for its tests or docs alone", () => {
+	const on = (paths) =>
+		paths.filter((p) => startsOn("build-standalone-cli.yml", p));
+	const shipped = [
+		"apps/runtime/src/bootstrap/main.ts",
+		"apps/runtime/package.json",
+		"apps/web/src/router.tsx",
+		"packages/wire/src/index.ts",
+		"packages/agent-host/src/launch.ts",
+		"packages/@prismalens/database/prisma/sqlite/schema/main.prisma",
+		// The archive copies these texts in, and `wire` ships what the registry tool generates.
+		"apps/desktop/licences/sources.json",
+		"tools/registry/src/gen/extract.ts",
+	];
+	assert.deepEqual(on(shipped), shipped);
+	assert.deepEqual(
+		on([
+			"apps/runtime/src/cli/startup-logging.test.ts",
+			"apps/runtime/test/tiers.spec.ts",
+			"apps/runtime/README.md",
+			"apps/web/design/GUIDELINES.md",
+			"apps/web/e2e/stacks.ts",
+			"packages/wire/README.md",
+			"packages/agent-host/src/launch.test.ts",
+			"apps/desktop/licences/README.md",
+			"apps/desktop/licences/sources.test.mjs",
+			"apps/desktop/src/main.ts",
+			"tools/registry/README.md",
+			"tools/registry/src/gen/README.md",
+			"tools/registry/src/gen/extract.test.ts",
+			"tools/registry/src/gen/extract.spec.ts",
+			"docs/README.md",
+		]),
+		[],
+	);
+});
+
+test("a PR builds the desktop app when any workspace's dependencies change", () => {
+	const manifests = [
+		"apps/runtime/package.json",
+		"apps/web/package.json",
+		"packages/wire/package.json",
+	];
+	assert.deepEqual(
+		manifests.filter((p) => startsOn("build-desktop-app.yml", p)),
+		manifests,
+	);
+});
+
+test("no step in either build workflow reads the tag checkout's artifact-sizes.json, by path or by check-artifact.mjs's default", () => {
 	const readers = Object.keys(BUDGET_GATES).flatMap((file) =>
 		Object.entries(workflow(file).jobs).flatMap(([job, { steps = [] }]) =>
 			steps
 				.filter(({ run = "" }) => {
 					const byPath =
-						/(?<!\.release-tools\/)scripts\/artifact-budgets\.json/.test(run);
+						/(?<!\.release-tools\/)scripts\/artifact-sizes\.json/.test(run);
 					const byDefault =
 						run.includes("check-artifact.mjs") &&
-						!run.includes(`--budgets ${TOOLS_BUDGETS}`);
+						!run.includes(`--sizes ${TOOLS_BUDGETS}`);
 					return byPath || byDefault;
 				})
 				.map((s) => `${file} ${job}: ${s.name}`),
@@ -3568,16 +3829,16 @@ function factsStep(verifiedAt) {
 		writeFileSync(join(box, path), text);
 	};
 	put(
-		"packages/@prismalens/providers/src/agent/opencode/pin.json",
+		"packages/wire/src/providers/agent/opencode/pin.json",
 		JSON.stringify({
 			cli: { package: "opencode-ai", version: "0.72.1", channel: "npm" },
 		}),
 	);
 	put(
-		"packages/@prismalens/agent-adapters/package.json",
+		"packages/agent-adapters/package.json",
 		JSON.stringify({ devDependencies: {} }),
 	);
-	// Only the stub `pnpm --filter "@prismalens/config..." build` puts the registry in dist.
+	// Only the stub `pnpm turbo run build --filter=prismalens...` puts the registry in dist.
 	put(
 		"fixture/harness.js",
 		`export const HARNESS_REGISTRY = { opencode: { id: "opencode", channel: { npm: "opencode-ai" }, facts: { rewindVia: { value: "replay", via: "source", verifiedAt: { cli: ${JSON.stringify(verifiedAt)}, adapter: null }, where: "acpRpcDispatcher.ts initialize" } } } };
@@ -3590,9 +3851,9 @@ export const staleFacts = (facts, at) => Object.entries(facts).filter(([, f]) =>
 		join(bin, "pnpm"),
 		[
 			"#!/usr/bin/env bash",
-			'[ "$*" = "--filter @prismalens/config... build" ] || { echo "unexpected: pnpm $*" >&2; exit 2; }',
-			"mkdir -p packages/@prismalens/config/dist/providers",
-			"cp fixture/harness.js packages/@prismalens/config/dist/providers/harness.js",
+			'[ "$*" = "turbo run build --filter=prismalens..." ] || { echo "unexpected: pnpm $*" >&2; exit 2; }',
+			"mkdir -p packages/wire/dist/config/providers",
+			"cp fixture/harness.js packages/wire/dist/config/providers/harness.js",
 			"",
 		].join("\n"),
 	);
@@ -4430,12 +4691,22 @@ test("launcher packs rehearsal drafts only in the rehearsal tag arm", () => {
 	);
 });
 
+test("every shell script in the repository parses", () => {
+	const scripts = spawnSync("git", ["ls-files", "*.sh"], { encoding: "utf8" })
+		.stdout.trim()
+		.split("\n");
+	assert.ok(scripts.includes("apps/desktop/scripts/smoke-stock-linux.sh"));
+	const { stdout, stderr } = spawnSync(
+		"bash",
+		["-c", 'for f; do bash -n "$f" || echo "$f"; done', "parse", ...scripts],
+		{ encoding: "utf8" },
+	);
+	assert.equal(stdout, "", stderr);
+});
+
 test("stock Ubuntu requires an AppImage only when the tagged desktop contract lists one", () => {
 	const source = readFileSync(
-		new URL(
-			"../packages/desktop/scripts/smoke-stock-linux.sh",
-			import.meta.url,
-		),
+		new URL("../apps/desktop/scripts/smoke-stock-linux.sh", import.meta.url),
 		"utf8",
 	);
 	// Exercise the launch logic without changing the host's AppArmor settings.
@@ -4453,8 +4724,10 @@ set -u
 ${launch}
 )`,
 			},
-			{ CONTRACT: contract },
-			{ node: 'echo "smoke $*"' },
+			{ CONTRACT: contract, DESKTOP_DIR: "packages/desktop" },
+			{
+				node: '[ "$1" = packages/desktop/scripts/smoke-native.mjs ] || exit 1',
+			},
 		).out;
 	const deb =
 		"Ubuntu restricted user namespaces — DEB: PASS (installed, rendered, quit and uninstalled)\n";
@@ -4465,7 +4738,7 @@ ${launch}
 test("the desktop build smokes the native installer on stock Ubuntu before anything relaxes its protections, and Windows and macOS keep smoke-native.mjs", () => {
 	const wf = workflow("build-desktop-app.yml");
 	const { steps } = wf.jobs.build;
-	const script = "packages/desktop/scripts/smoke-stock-linux.sh";
+	const script = "apps/desktop/scripts/smoke-stock-linux.sh";
 	const stock = steps.filter((entry) =>
 		String(entry.run ?? "").includes(script),
 	);
@@ -4512,6 +4785,7 @@ test("the desktop build smokes the native installer on stock Ubuntu before anyth
 			target,
 			{
 				RUNNER_OS: os,
+				DESKTOP_DIR: "apps/desktop",
 				GITHUB_WORKSPACE: "/work",
 				INSTALLER: "/work/native/the installer",
 			},
@@ -4534,7 +4808,7 @@ test("the desktop build smokes the native installer on stock Ubuntu before anyth
 	assert.deepEqual(
 		systems.map((os) => calls(native, os)),
 		systems.map((os) => [
-			`node|packages/desktop/scripts/smoke-native.mjs|/work/native/the installer|/work/desktop-native-${os}.png|`,
+			`node|apps/desktop/scripts/smoke-native.mjs|/work/native/the installer|/work/desktop-native-${os}.png|`,
 		]),
 	);
 });

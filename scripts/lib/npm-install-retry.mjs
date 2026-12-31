@@ -41,6 +41,7 @@ export function installWithRetry(
 			...options,
 			encoding: "utf8",
 			stdio: ["ignore", "pipe", "pipe"],
+			windowsHide: true,
 		});
 		if (r.error) throw r.error;
 		if (stdout === "inherit" && r.stdout) process.stdout.write(r.stdout);

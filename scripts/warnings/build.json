@@ -13,7 +13,7 @@
 		},
 		{
 			"match": "^vite: \\[PLUGIN_TIMINGS\\] JavaScript callbacks ran for ",
-			"why": "Rolldown reports slow JS plugins (TanStack Start, React, Tailwind) when the runner is slow; a timing note, not a defect",
+			"why": "Rolldown reports slow JS plugins (TanStack Router, React, Tailwind) when the runner is slow; a timing note, not a defect",
 			"ref": "#1392"
 		}
 	]

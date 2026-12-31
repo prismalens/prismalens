@@ -8,8 +8,8 @@
 # undeclared dependencies, broken bin/shebang wiring, ESM resolution against
 # the published layout, engines mismatches.
 #
-# Since #237 this is also the `pl up` gate: the tarball carries the NestJS API,
-# the forked investigation child and the built SPA, so the smoke boots the whole
+# Since #237 this is also the `pl up` gate: the tarball carries the API,
+# the forked thread child and the built SPA, so the smoke boots the whole
 # application from the INSTALLED package and drives it over HTTP. A boot log
 # without the `PrismaLens API running` ready record means it never listened, so
 # that record is asserted FIRST and hard, before any HTTP assertion.
@@ -30,7 +30,7 @@ TARBALLS=$(cd "${1:?usage: packed-smoke.sh <dir-with-tarball>}" && pwd)
 # only reach the shared Part A module (#551) by absolute path. This is the second
 # entry in this job's sparse-checkout list in .github/workflows/ci.yml.
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
-REFUSAL_GATE_LIB="$SCRIPT_DIR/../packages/@prismalens/engine/scripts/refusal-gate-check.mjs"
+REFUSAL_GATE_LIB="$SCRIPT_DIR/../apps/runtime/scripts/engine/refusal-gate-check.mjs"
 [ -f "$REFUSAL_GATE_LIB" ] || {
 	echo "SMOKE FAIL: $REFUSAL_GATE_LIB is missing — widen the job's sparse-checkout" >&2
 	exit 1
@@ -118,12 +118,12 @@ GOT=$("$BIN/prismalens" --version) || fail "--version failed"
 echo "    $GOT"
 
 echo "==> the copied first-party closure survived into the runtime"
-# `pl up` resolves @prismalens/api from the archive's app; if it lost the closure,
+# `pl up` boots the archive's app, which imports these; if it lost the closure,
 # the launcher still runs and `pl up` fails at the first user's first command.
-for p in api database engine config contracts logger auth integrations; do
+for p in wire agent-host agent-adapters; do
 	[ -d "$PKG/node_modules/@prismalens/$p" ] || fail "@prismalens/$p is missing from the installed package"
 done
-[ -f "$PKG/node_modules/@prismalens/api/public/index.html" ] || fail "the SPA is missing from the installed package"
+[ -f "$PKG/public/index.html" ] || fail "the SPA is missing from the installed package"
 # Installing must send nothing anywhere: @scarf/scarf reports installs from its postinstall (#637 O4).
 [ -z "$(find "$SCRATCH/node_modules" "$PKG" -type d -path '*/@scarf/scarf' -print -quit)" ] || fail "@scarf/scarf is in the install tree; it phones home on npm install"
 
@@ -152,14 +152,11 @@ echo "==> a machine with no agent is told it is not installed, never to run 'cla
 # rather than injected. The advice must name the gap the machine actually has.
 #
 # Loaded as a real .mjs INSIDE the packed install, not via createRequire:
-# @prismalens/config is "type": "module" and its ./harness-auth subpath declares
-# only an "import" condition, so the CJS loader cannot reach it
-# (ERR_PACKAGE_PATH_NOT_EXPORTED). Anchoring the file in $PKG keeps the bare
-# specifier resolving through the package's own exports map — the same door
-# the API process goes through — instead of deep-linking past it into dist/.
+# a file in $PKG may import `prismalens/…` by the package's own name, through its
+# exports map, instead of deep-linking past it into dist/.
 PROBE_MJS="$PKG/prismalens-smoke-verdicts.mjs"
 cat > "$PROBE_MJS" <<'VERDICTS'
-import { listHarnessStatus } from "@prismalens/config/harness-selection";
+import { listHarnessStatus } from "prismalens/host/config/harness-selection";
 
 for (const h of listHarnessStatus()) {
 	console.log(`${h.id}|${h.installed ? "installed" : "not-installed"}|${h.install}`);
@@ -190,7 +187,7 @@ mkdir -p "$UP_DIR"
 UP_LOG="$UP_DIR/up.log"
 PORT=${PRISMALENS_SMOKE_PORT:-3931}
 
-# `pl up` FORKS a child per investigation, and this smoke starts one. Killing
+# `pl up` FORKS a child per thread, and this smoke starts one. Killing
 # only the parent orphans it, which then holds the port and the scratch dir. So
 # run the whole thing in its own process group and kill the group.
 if command -v setsid >/dev/null 2>&1; then
@@ -228,8 +225,7 @@ while [ "$i" -lt 120 ]; do
 	sleep 1
 done
 
-# THE gate (#327): the ready record is written only once the server listens, and
-# Nest's route and start records are debug, absent at the default level.
+# THE gate (#327): the ready record is written only once the server listens.
 if ! grep -q "PrismaLens API running" "$UP_LOG" 2>/dev/null; then
 	echo "----- boot log -----" >&2
 	tail -60 "$UP_LOG" >&2
@@ -260,7 +256,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
-import { resolveHarnessSelection } from "@prismalens/config/harness-selection";
+import { resolveHarnessSelection } from "prismalens/host/config/harness-selection";
 
 const base = process.env.PRISMALENS_SMOKE_BASE;
 const bootLog = process.argv[2];
@@ -432,25 +428,11 @@ const json = (path, init) =>
 	}
 
 	// Use the operator session so a live handler cannot pass through an auth refusal.
-	const retired = [
-		["POST", "/api/webhooks/generic", { title: "Probe", severity: "high" }],
-		["POST", "/api/webhooks/prometheus", { alerts: [] }],
-		["POST", "/api/alerts/test", { serviceName: "probe" }],
-		["POST", "/api/alerts", { title: "Probe", severity: "high" }],
-		["POST", "/api/events", { source: "probe", eventType: "alert", payload: {} }],
-		["GET", "/api/webhooks/token"],
-		["GET", "/api/webhooks/last-delivery"],
-		["GET", "/api/alerts"],
-		["GET", "/api/alerts/stats"],
-		["GET", "/api/alerts/uncorrelated"],
-		["GET", "/api/alerts/00000000-0000-0000-0000-000000000000"],
-		["PATCH", "/api/alerts/00000000-0000-0000-0000-000000000000", {}],
-		["DELETE", "/api/alerts/00000000-0000-0000-0000-000000000000"],
-		["POST", "/api/alerts/00000000-0000-0000-0000-000000000000/acknowledge", {}],
-		["POST", "/api/alerts/00000000-0000-0000-0000-000000000000/resolve", {}],
-		["POST", "/api/alerts/00000000-0000-0000-0000-000000000000/correlate", {}],
+	const unknown = [
+		["GET", "/api/no-such-route"],
+		["POST", "/api/no-such-route", {}],
 	];
-	for (const [method, path, body] of retired) {
+	for (const [method, path, body] of unknown) {
 		const res = await json(path, { method, headers: { cookie: hostCookie }, body: JSON.stringify(body) });
 		const expected = { statusCode: 404, message: "Cannot " + method + " " + path, error: "Not Found" };
 		if (res.status === 404 && res.headers.get("content-type")?.split(";")[0] === "application/json"
@@ -465,7 +447,7 @@ const json = (path, init) =>
 		for (const table of ["threads", "jobs"]) {
 			const { n } = db.prepare("SELECT count(*) AS n FROM " + table).get();
 			if (n !== 0) bad(table, "expected no admission, found " + n);
-			else ok(table + " empty after retired requests");
+			else ok(table + " empty after unknown requests");
 		}
 	} finally {
 		db.close();
@@ -476,12 +458,12 @@ const json = (path, init) =>
 		? ok("authenticated GET /api/thread-records 200")
 		: bad("authenticated GET /api/thread-records", `status ${threads.status}`);
 
-	// --- unrunnable investigation refused server-side (#520) ------------------
+	// --- unrunnable thread refused server-side (#520) ------------------
 	// Only the refusal: starting a run needs a harness binary on PATH, and this
 	// gate asserts the opposite (a runnable machine fails its clean-machine
 	// precondition), so both cannot share one `pl up`. The run path is covered
 	// against real OpenCode by the `harness-admission` CI job.
-	// The sequence itself lives in packages/@prismalens/engine/scripts/refusal-gate-check.mjs (#551);
+	// The sequence itself lives in apps/runtime/scripts/engine/refusal-gate-check.mjs (#551);
 	// what stays here is what is genuinely container-specific — a bare specifier
 	// that resolves through the installed package, and a log that is a file.
 	await assertRefusalGate({

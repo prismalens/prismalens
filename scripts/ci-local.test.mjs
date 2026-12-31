@@ -4,7 +4,18 @@
 /** `pnpm ci:local <job> [--shard N]`: one Linux CI job under act, with the defaults that made it match CI. */
 import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { actArgs, actVersionProblem, findJob, forAct } from "./ci-local.mjs";
 
 const WORKFLOWS = {
@@ -156,3 +167,105 @@ test("forAct drops each job's cache-mode, which act rejects (nektos/act#6249), a
 		},
 	);
 });
+
+const here = import.meta.dirname;
+
+// Runs the real CLI on the real `lint` job against the fake act, with an OS temp of its own.
+function ciLocal(env = {}, options = {}) {
+	const box = mkdtempSync(join(tmpdir(), "ci-local-"));
+	const temp = join(box, "temp");
+	const other = join(temp, "ci-local-docker-other");
+	mkdirSync(other, { recursive: true });
+	writeFileSync(join(other, "keep"), "theirs");
+	const log = join(box, "act.json");
+	const child = spawn(
+		process.execPath,
+		[
+			"--import",
+			pathToFileURL(join(here, "fakes", "act.mjs")).href,
+			join(here, "ci-local.mjs"),
+			"lint",
+		],
+		{
+			...options,
+			env: {
+				...process.env,
+				TMPDIR: temp,
+				TEMP: temp,
+				TMP: temp,
+				ACT: join(box, "no-such-act"),
+				FAKE_ACT_LOG: log,
+				FAKE_ACT_EXIT: "0",
+				...env,
+			},
+		},
+	);
+	let stderr = "";
+	child.stderr.on("data", (chunk) => {
+		stderr += chunk;
+	});
+	const done = new Promise((resolve) => {
+		child.on("close", (code) => resolve({ code, stderr }));
+	});
+	return {
+		child,
+		done,
+		act: () => JSON.parse(readFileSync(log, "utf8")),
+		// The other run's folder is all that may be left.
+		assertCleared: () => {
+			assert.deepEqual(readdirSync(temp), ["ci-local-docker-other"]);
+			assert.equal(readFileSync(join(other, "keep"), "utf8"), "theirs");
+		},
+	};
+}
+
+for (const exit of [0, 7])
+	test(`ci:local exits ${exit} as act did and removes only its own scratch`, async () => {
+		const run = ciLocal({ FAKE_ACT_EXIT: String(exit) });
+		assert.equal((await run.done).code, exit);
+		const { scratch, ...seen } = run.act();
+		assert.deepEqual(seen, { config: "{}\n", workflow: true, signals: [] });
+		assert.match(scratch, /ci-local-docker-\w{6}$/);
+		run.assertCleared();
+	});
+
+for (const file of ["config.json", "ci.yml"])
+	test(`ci:local removes its scratch when writing ${file} fails`, async () => {
+		const run = ciLocal({ FAKE_ACT_FAIL: file });
+		const { code, stderr } = await run.done;
+		assert.equal(code, 1);
+		assert.ok(stderr.includes(`refused to write ${file}`), stderr);
+		run.assertCleared();
+	});
+
+test("ci:local removes its scratch and exits 1 when act cannot be started", async () => {
+	const run = ciLocal({ FAKE_ACT_FAIL: "spawn" });
+	const { code, stderr } = await run.done;
+	assert.equal(code, 1);
+	assert.ok(stderr.includes("ENOENT"), stderr);
+	run.assertCleared();
+});
+
+// A terminal signals the whole group; `kill <pid>` reaches ci:local alone.
+for (const [signal, group] of [
+	["SIGINT", true],
+	["SIGTERM", false],
+])
+	test(`ci:local on ${signal} waits for act, which gets it once, then removes its scratch`, {
+		skip:
+			process.platform === "win32" && "Windows cannot send a process a signal",
+	}, async () => {
+		const run = ciLocal(
+			{ FAKE_ACT_WAIT: "1", FAKE_ACT_EXIT: "7" },
+			{ detached: true },
+		);
+		await new Promise((resolve) => {
+			run.child.stdout.on("data", (chunk) => {
+				if (String(chunk).includes("waiting")) resolve();
+			});
+		});
+		process.kill(group ? -run.child.pid : run.child.pid, signal);
+		assert.equal((await run.done).code, 7);
+		assert.deepEqual(run.act().signals, [signal]);
+		run.assertCleared();
+	});

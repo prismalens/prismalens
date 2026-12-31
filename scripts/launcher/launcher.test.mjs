@@ -234,7 +234,7 @@ test("a publish reached any other way is refused: an added script, a composite a
 		"cwd.yaml": [
 			"cli.yaml",
 			job(
-				"  ship:\n    runs-on: ubuntu-latest\n    steps:\n      - working-directory: packages/cli\n        run: npm publish --access public\n",
+				"  ship:\n    runs-on: ubuntu-latest\n    steps:\n      - working-directory: apps/runtime\n        run: npm publish --access public\n",
 			),
 		],
 		"reusable-no-token.yml": [

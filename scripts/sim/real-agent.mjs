@@ -121,9 +121,7 @@ export async function main(argv) {
 	const kase = opt(argv, "--case");
 	if (kase && kase !== "rewind") throw new Error(`no case ${kase}`);
 	const candidates = wanted ? [wanted] : AGENTS;
-	const built = existsSync(
-		join(ROOT, "packages/frontend/dist/client/index.html"),
-	);
+	const built = existsSync(join(ROOT, "apps/web/dist/client/index.html"));
 	const env = {
 		...process.env,
 		PRISMALENS_SIM_DIR: sim,
@@ -185,7 +183,7 @@ export async function main(argv) {
 			body: { source: repo },
 		});
 		const started = Date.now();
-		const { investigationId: id } = await api("/threads", {
+		const { threadId: id } = await api("/threads", {
 			method: "POST",
 			body: {
 				subject: { kind: "project", repositoryId: project.id },
@@ -246,7 +244,7 @@ export async function main(argv) {
 		};
 
 		const token = execSync(
-			"pnpm --silent --filter prismalens dev pair --operator",
+			"pnpm --silent --filter prismalens cli pair --operator",
 			{
 				cwd: ROOT,
 				windowsHide: true,
@@ -254,9 +252,9 @@ export async function main(argv) {
 				env: { ...process.env, PRISMALENS_HOME: state.workspace },
 			},
 		).match(/\/pair#([^\s#]+)/)?.[1];
-		const { chromium } = createRequire(
-			join(ROOT, "packages/frontend/package.json"),
-		)("@playwright/test");
+		const { chromium } = createRequire(join(ROOT, "apps/web/package.json"))(
+			"@playwright/test",
+		);
 		const browser = await chromium.launch();
 		try {
 			const page = await browser.newPage({

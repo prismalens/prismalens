@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse } from "yaml";
-import { managedComponents } from "../packages/@prismalens/config/dist/providers/harness.js";
+import { managedComponents } from "../packages/wire/dist/config/providers/harness.js";
 import { agentPins } from "./agent-pins.mjs";
 import { finished, OSES, rowsToBatch } from "./agent-report-rows.mjs";
 
@@ -50,9 +50,13 @@ test("the probe job probes pins and product installs of every agent, read-only",
 	assert.deepEqual(probe.permissions, { contents: "read" });
 });
 
-test("the report job waits on probe and bump, and applies both kinds of evidence", () => {
+test("the report job waits on every job it reports, and applies both kinds of evidence", () => {
 	const { report } = watch.jobs;
-	assert.deepEqual([report.needs].flat().sort(), ["bump", "probe"]);
+	assert.deepEqual([report.needs].flat().sort(), [
+		"bump",
+		"opencode-levels",
+		"probe",
+	]);
 	const applying = steps(report).find((step) =>
 		/node \S*scripts\/agent-compat\.mjs apply/.test(step.run ?? ""),
 	);
@@ -91,13 +95,32 @@ test("a dry run neither pushes the manifest nor files issues", () => {
 		filing.map((step) => step.if),
 		[
 			`\${{ !inputs.dry-run && (github.event_name == 'workflow_run' || inputs.file-issues) }}`,
+			`\${{ !cancelled() && !inputs.dry-run && (github.event_name == 'workflow_run' || inputs.file-issues) }}`,
 		],
+	);
+});
+
+test("OpenCode 2.x runs every level on its oldest supported and its newest release, and a failure is filed", () => {
+	const levels = watch.jobs["opencode-levels"];
+	assert.deepEqual(levels.strategy.matrix.release, ["tags/v2.6.7", "latest"]);
+	assert.match(
+		runs(levels),
+		/scripts\/engine\/opencode-levels\.ts "\$RUNNER_TEMP\/opencode\/opencode"$/m,
+	);
+	assert.match(runs(levels), /sha256sum -c -/);
+	assert.deepEqual(levels.permissions, { contents: "read" });
+	const filed = steps(watch.jobs.report).find(
+		(step) => step.with?.title === "OpenCode 2.x permission levels failing",
+	);
+	assert.equal(
+		filed?.with.ok,
+		`\${{ needs.opencode-levels.result == 'success' }}`,
 	);
 });
 
 test("the catalogue PR copies the compat branch's manifest into the bundled fallback", () => {
 	const { models } = watch.jobs;
-	const bundled = "packages/@prismalens/config/src/agent-compat.json";
+	const bundled = "packages/wire/src/config/agent-compat.json";
 	assert.ok(
 		steps(models).some(
 			({ run = "" }) => /\bagent-compat\b/.test(run) && run.includes(bundled),
@@ -164,7 +187,7 @@ export class AgentChannels {
 	async newest(component) {
 		if (component === "codex") {
 			if (process.env.FAULT === "network") throw new TypeError("fetch failed");
-			return { version: "0.180.0" };
+			return { version: "0.9990.0" };
 		}
 		return component === "opencode" ? { version: "1.2.3" } : null;
 	}
@@ -214,7 +237,7 @@ function probeAll(t, fault) {
 		return pathToFileURL(join(dir, name)).href;
 	};
 	const config = new URL(
-		"../packages/@prismalens/config/dist/index.js",
+		"../apps/runtime/dist/src/host/config/index.js",
 		import.meta.url,
 	).href;
 	const stubs = {
@@ -227,7 +250,7 @@ function probeAll(t, fault) {
 const stubs = ${JSON.stringify(stubs)};
 registerHooks({
 	resolve(specifier, context, nextResolve) {
-		const url = specifier.includes("/api/dist/") && stubs[specifier.split("/").at(-1)];
+		const url = specifier.includes("/runtime/dist/") && stubs[specifier.split("/").at(-1)];
 		return url ? { url, shortCircuit: true } : nextResolve(specifier, context);
 	},
 });
@@ -264,7 +287,7 @@ test("a managed initialize fact mismatch fails only the affected component", (t)
 	const result = probeAll(t, "facts");
 	assert.deepEqual(
 		result.rows.filter(([id]) => id === "codex"),
-		[["codex", "0.180.0", "fail", "images: registry true, agent false"]],
+		[["codex", "0.9990.0", "fail", "images: registry true, agent false"]],
 	);
 	assert.deepEqual(
 		result.rows.filter(([id]) => id === "opencode"),
@@ -273,7 +296,7 @@ test("a managed initialize fact mismatch fails only the affected component", (t)
 	assert.equal(result.status, 1);
 	assert.equal(
 		result.failing,
-		`codex\tmanaged install 0.180.0\timages: registry true, agent false\n${finished("managed install")}`,
+		`codex\tmanaged install 0.9990.0\timages: registry true, agent false\n${finished("managed install")}`,
 	);
 });
 
@@ -281,23 +304,23 @@ for (const [fault, name, reported] of [
 	[
 		"eperm",
 		"an EPERM during qualification",
-		"0.180.0\tqualification: EPERM: install failed",
+		"0.9990.0\tqualification: EPERM: install failed",
 	],
 	[
 		"ebusy",
 		"an EBUSY during qualification",
-		"0.180.0\tqualification: EBUSY: install failed",
+		"0.9990.0\tqualification: EBUSY: install failed",
 	],
 	[
 		"qualification-timeout",
 		"a qualification timeout",
-		"0.180.0\tqualification: initialize timed out",
+		"0.9990.0\tqualification: initialize timed out",
 	],
-	["version-timeout", "a version check with no answer", "0.180.0\tversion"],
+	["version-timeout", "a version check with no answer", "0.9990.0\tversion"],
 	[
 		"download",
 		"a failed download",
-		"0.180.0\tunavailable: ECONNRESET: install failed",
+		"0.9990.0\tunavailable: ECONNRESET: install failed",
 	],
 	["network", "a network error reading the channel", "newest\tfetch failed"],
 ]) {
@@ -311,7 +334,7 @@ for (const [fault, name, reported] of [
 		);
 		assert.deepEqual(
 			result.rows.filter(([component]) => component === "codex"),
-			fault === "network" ? [] : [["codex", "0.180.0", "unrated", ""]],
+			fault === "network" ? [] : [["codex", "0.9990.0", "unrated", ""]],
 		);
 		assert.equal(
 			result.failing,
@@ -348,11 +371,11 @@ for (const [name, registry, status, expected] of [
 			["agent-host/dist/index.js", ""],
 			["agent-adapters/dist/index.js", ""],
 			[
-				"config/dist/providers/harness.js",
+				"wire/dist/config/providers/harness.js",
 				`export const HARNESS_REGISTRY = ${registry};`,
 			],
 		]) {
-			const path = join(dir, "packages/@prismalens", file);
+			const path = join(dir, "packages", file);
 			mkdirSync(dirname(path), { recursive: true });
 			writeFileSync(path, source);
 		}
@@ -429,7 +452,7 @@ function recordVerdict(t, env, logs) {
 			RUNNER_TEMP: dir,
 			AGENT: "codex",
 			OS: "windows-latest",
-			CLI: "0.180.0",
+			CLI: "0.9990.0",
 			ADAPTER: "1.9.0",
 			...env,
 		},
@@ -447,7 +470,7 @@ const codexTier = agentPins().find((pin) => pin.agent === "codex").tier;
 const verdicts = (tier, ok, note) =>
 	Object.fromEntries(
 		[
-			["codex", "0.180.0"],
+			["codex", "0.9990.0"],
 			[managedComponents.codex.adapter, "1.9.0"],
 		].map(([component, version]) => [
 			`leg-${component}.json`,

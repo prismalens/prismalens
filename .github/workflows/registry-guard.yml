@@ -47,6 +47,6 @@ jobs:
       - name: Build the frontend
         if: steps.release.outputs.metadata != 'true'
         run: pnpm turbo run build --filter=@prismalens/frontend
-      - name: The first paint stays in budget
+      - name: Measure the first paint
         if: steps.release.outputs.metadata != 'true'
         run: pnpm --filter @prismalens/frontend entry:budget

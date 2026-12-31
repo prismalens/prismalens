@@ -125,7 +125,7 @@ test("moving verified versions preserves nested fact values and rejects missing 
 	);
 	assert.equal(
 		factsFile("opencode"),
-		"packages/@prismalens/agent-host/src/registry/agents/opencode.ts",
+		"packages/agent-host/src/registry/agents/opencode.ts",
 	);
 });
 

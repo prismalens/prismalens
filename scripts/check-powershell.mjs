@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
 
 const root = new URL("../", import.meta.url);
-const resolver = "packages/@prismalens/config/src/utils/windows-powershell.ts";
+const resolver = "apps/runtime/src/host/config/utils/windows-powershell.ts";
 
 // A command string counts only as the first argument of a shell-launching call.
 const SHELL_LAUNCHERS =
@@ -36,7 +36,7 @@ export function findBarePowerShell(file, source) {
 			const declaration = node.parent.parent?.parent;
 			// The shell-language set holds Markdown labels for syntax highlighting.
 			const isShellLabel =
-				file === "packages/frontend/src/components/ai/message.tsx" &&
+				file === "apps/web/src/components/ai/message.tsx" &&
 				ts.isArrayLiteralExpression(node.parent) &&
 				declaration &&
 				ts.isVariableDeclaration(declaration) &&

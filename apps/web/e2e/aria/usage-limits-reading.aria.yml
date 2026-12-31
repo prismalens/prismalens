@@ -1,0 +1,23 @@
+- 'heading "Usage: limits while Refresh reads the first agent" [level=2]'
+- tablist "Usage":
+  - tab "Tokens"
+  - tab "Cost"
+  - tab "Limits" [selected]
+- tabpanel "Limits":
+  - region "Claude Code":
+    - heading "Claude Code" [level=3]
+    - text: /\d+:\d+/
+    - button "Reading…" [disabled]
+    - text: /Session, 5 hours \d+% used/
+    - 'button /Session, 5 hours: \d+% used, \d+% of the window has passed/'
+    - paragraph: /Runs out in \d+[hmsp]+ [\d,.]+[bkmBKM]+/
+    - text: /Resets in \d+[hmsp]+ [\d,.]+[bkmBKM]+ \d+:\d+ Weekly \d+% used/
+    - 'button /Weekly: \d+% used, \d+% of the window has passed/'
+    - paragraph: Lasts to the reset
+    - text: /Resets in 3d \d+[hmsp]+ Sun \d+:\d+ Weekly, Opus Not reported/
+    - 'button /Weekly, Opus: not reported, \d+% of the window has passed/'
+    - text: /Resets in 3d \d+[hmsp]+ Sun \d+:\d+/
+  - region "Codex":
+    - heading "Codex" [level=3]
+    - time: /Last try failed \d+[hmsp]+ ago/
+    - button "Refresh"

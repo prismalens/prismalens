@@ -13,11 +13,11 @@ import { execSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { slowLink } from "../../packages/frontend/e2e/journeys/slow-link.ts";
+import { slowLink } from "../../apps/web/e2e/journeys/slow-link.ts";
 import { stampDir, writeStamp } from "./conditions/stamp.mjs";
 
 const require = createRequire(
-	new URL("../../packages/frontend/package.json", import.meta.url),
+	new URL("../../apps/web/package.json", import.meta.url),
 );
 const { chromium } = require("@playwright/test");
 
@@ -86,7 +86,7 @@ try {
 	const p0 = await pairing.newPage();
 	await p0.goto("/");
 	const pair = execSync(
-		"pnpm --silent --filter prismalens dev pair --operator",
+		"pnpm --silent --filter prismalens cli pair --operator",
 		{ encoding: "utf8", env: process.env },
 	);
 	const token = pair.match(/\/pair#([^\s#]+)/)?.[1];

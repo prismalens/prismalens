@@ -11,20 +11,20 @@
 			"package-name": "prismalens",
 			"versioning": "always-bump-patch",
 			"release-as": "0.6.0",
-			"exclude-paths": ["docs", ".github", "packages/desktop"],
+			"exclude-paths": ["docs", ".github", "apps/desktop"],
 			"extra-files": [
 				{
 					"type": "json",
-					"path": "packages/cli/package.json",
+					"path": "apps/runtime/package.json",
 					"jsonpath": "$.version"
 				},
 				{
 					"type": "json",
-					"path": "packages/desktop/package.json",
+					"path": "apps/desktop/package.json",
 					"jsonpath": "$.version"
 				}
 			],
-			"changelog-path": "packages/cli/CHANGELOG.md"
+			"changelog-path": "apps/runtime/CHANGELOG.md"
 		}
 	}
 }
