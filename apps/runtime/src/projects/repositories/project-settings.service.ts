@@ -5,6 +5,7 @@ import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { repairWorktrees } from "@prismalens/agent-host";
 import {
+	type MemberBranches,
 	type ProjectSettings,
 	type ProjectValues,
 	resolveProjectValues,
@@ -13,6 +14,12 @@ import {
 	type UpdateProjectSettingsInput,
 	WorkInSchema,
 } from "@prismalens/wire";
+import { gitEnv } from "../../agents/harness/git-env.js";
+import {
+	GIT_PROBE_TIMEOUT_MS,
+	GitSpawnError,
+	spawnGit,
+} from "../../agents/harness/git-spawn.js";
 import {
 	type FolderCheck,
 	NoHeadError,
@@ -21,6 +28,7 @@ import {
 } from "../../agents/harness/repo-source.service.js";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
+import { readPreview } from "../../host/previews/preview-state.js";
 import { HttpError } from "../../shared/utils/http-error.js";
 import type { Prisma, ProjectMember, Repository } from "../../store/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
@@ -28,6 +36,7 @@ import {
 	CanonicalBusy,
 	canonical,
 } from "../../threads/dispatch/folder-lock.js";
+import { isGrouped, lastRootIds } from "../../threads/thread-roots.js";
 import {
 	type RunWorkspacesService,
 	readMemberOverride,
@@ -81,6 +90,52 @@ export class ProjectSettingsService {
 
 	async get(id: string): Promise<View> {
 		return this.view(await this.project(id));
+	}
+
+	/** Local branches, newest commit first, and uncommitted work; refuses a folder git can't read. */
+	async branches(id: string, memberId: string): Promise<MemberBranches> {
+		const member = (await this.project(id)).members.find(
+			(m) => m.id === memberId,
+		);
+		if (!member) throw new HttpError(404, "No such repository here.");
+		const git = (args: string[]) =>
+			spawnGit(args, {
+				cwd: member.path,
+				env: gitEnv({ source: "machine" }),
+				timeoutMs: GIT_PROBE_TIMEOUT_MS,
+			}).then((o) => o.stdout.trimEnd());
+		const [current, list, status] = await Promise.all([
+			// Exit 1 is a detached HEAD.
+			git(["symbolic-ref", "--quiet", "--short", "HEAD"]).catch((error) => {
+				if (error instanceof GitSpawnError && error.exitCode === 1) return "";
+				throw error;
+			}),
+			git([
+				"for-each-ref",
+				"--sort=-committerdate",
+				"--count=200",
+				"--format=%(refname:short)",
+				"refs/heads",
+			]),
+			git(["status", "--porcelain=v1", "--untracked-files=normal"]),
+		]).catch((error) => {
+			this.logger.warn(`Branches of ${memberId} can't be read: ${error}`);
+			throw new HttpError(
+				422,
+				"Git couldn't read this repository.",
+			);
+		});
+		const lines = status ? status.split(/\r?\n/) : [];
+		return {
+			current: current || null,
+			branches: list ? list.split(/\r?\n/) : [],
+			changes: {
+				staged: lines.filter((l) => !l.startsWith("??") && l[0] !== " ").length,
+				unstaged: lines.filter((l) => !l.startsWith("??") && l[1] !== " ")
+					.length,
+				untracked: lines.filter((l) => l.startsWith("??")).length,
+			},
+		};
 	}
 
 	/** One edit; a revision that is no longer the latest changes nothing. */
@@ -492,16 +547,21 @@ export class ProjectSettingsService {
 			defaultLocation,
 			missing: !!project.missingAt,
 			partial,
-			members: project.members.map((m) => ({
-				id: m.id,
-				path: m.path,
-				relative: below(project.url, m.path),
-				added: m.added,
-				ignored: m.ignored,
-				missing: !!m.missingAt,
-				destination: m.destination,
-				override: readMemberOverride(m.overrides),
-			})),
+			...((await readPreview(this.prisma, "choose-repositories")) === "on"
+				? { grouped: isGrouped(project), lastRoots: lastRootIds(project) }
+				: {}),
+			members: [...project.members]
+				.sort((a, b) => a.position - b.position)
+				.map((m) => ({
+					id: m.id,
+					path: m.path,
+					relative: below(project.url, m.path),
+					added: m.added,
+					ignored: m.ignored,
+					missing: !!m.missingAt,
+					destination: m.destination,
+					override: readMemberOverride(m.overrides),
+				})),
 		};
 	}
 
