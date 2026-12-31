@@ -15,6 +15,8 @@ PrismaLens runs the user's own agents on the user's own machine, with no sandbox
 
 **No accounts; devices pair.** The host mints a one-time link and a device exchanges it for a token it keeps until revoked, and a key of its own. Reading takes the token; every route above `view` takes both. Only hashes of tokens are stored, and the link token travels in the URL fragment so it never reaches a server log. Home-wide settings and credentials belong to the host's own session.
 
+**A paired computer is reached through this one.** This is a preview, off until the owner turns it on. The owner pastes a link made on the other computer, and this one becomes its device, with the token and key stored encrypted. The page only ever talks to its own server, which passes a request on when this device could make it here and the other computer lets this one make it there. Pairing, the owner's routes and a third computer are never passed on, and a redirect is refused.
+
 **Every route is closed unless marked public.** `AuthGuard` denies by default; only pairing and health are open. A host-header allowlist stops DNS rebinding, and cross-site requests that change state are refused.
 
 **Secrets are encrypted at rest.** The key comes from the environment, a named file, or a file created on first run with owner-only permissions. A named key file that can't be read is an error, never a quiet new key. Saved tokens show a fingerprint, never their value.

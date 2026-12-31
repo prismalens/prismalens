@@ -100,14 +100,16 @@ describe("the access each route declares", () => {
 						.map((m) => `${m.toUpperCase()} ${route.path.slice("/api".length)}`)
 				: [],
 		);
-		// An all-methods route is registered once per method; the gateway's two are public and check their own token.
+		// An all-methods route is registered once per method; the gateway's two are public and check their own
+		// token, and a paired computer's holds each request to the level of the route it names.
 		const every = routes.filter((r) => r.method === "ALL");
 		const walked = routes
 			.filter((r) => r.method !== "GET" && r.method !== "ALL")
 			.map((r) => `${r.method} ${r.path}`);
 
 		expect(walked).toContain("POST /threads/:id/pin");
-		expect(every.map((r) => [r.path, r.open])).toEqual([
+		expect(every.map((r) => [r.path, r.open]).sort()).toEqual([
+			["/hosts/:id/*path", false],
 			["/mcp/runs/:runId", true],
 			["/mcp/runs/:runId/servers/:name", true],
 		]);

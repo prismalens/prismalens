@@ -323,6 +323,9 @@ export class PrismaService {
 	get deviceSession() {
 		return db.deviceSession;
 	}
+	get pairedHost() {
+		return db.pairedHost;
+	}
 
 	get verification() {
 		return db.verification;

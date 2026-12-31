@@ -11,6 +11,10 @@ import {
 	PairingRedeemController,
 } from "../../host/access/pairing.controller.js";
 import { BrowserController } from "../../host/browser/browser.controller.js";
+import {
+	HostRelayController,
+	PairedHostsController,
+} from "../../host/paired-hosts/paired-hosts.controller.js";
 import { PreviewsController } from "../../host/previews/previews.controller.js";
 import { PushController } from "../../host/push/push.controller.js";
 import { SettingsController } from "../../host/settings/settings.controller.js";
@@ -61,6 +65,8 @@ export function buildControllers(s: Services): readonly object[] {
 		new OperatorController(s.operators, s.instanceIdentity),
 		new PairingController(s.prisma, s.deviceConnections),
 		new PairingRedeemController(s.prisma, s.instanceIdentity),
+		new PairedHostsController(s.pairedHosts),
+		new HostRelayController(s.pairedHosts, s.operators),
 		new SetupController(s.prisma, s.harness),
 		new ManagedAgentsController(s.managedAgents, s.harness),
 		new SettingsController(
