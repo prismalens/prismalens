@@ -20,15 +20,9 @@ PrismaLens is a local app for working with the coding agents you already use: Cl
 - No caps on turns, messages or time.
 - No Plan or Steps tab.
 
-## Block contracts
+## What it does and how it is built
 
-A block is a slice of the product worked on at one time. Its contract outranks existing code, tests and the pages below. Read it first.
-
-- [01 · Chat](blocks/01_chat.md)
-
-## How it is built
-
-Read in order.
+These pages are the authority on what PrismaLens does. Read in order.
 
 - [00 · Glossary](internals/00_glossary.md)
 - [01 · Architecture](internals/01_architecture.md)
@@ -40,6 +34,7 @@ Read in order.
 - [07 · CLI and desktop](internals/07_cli-and-desktop.md)
 - [08 · Trust](internals/08_trust.md)
 - [09 · The thread's browser](internals/09_browser.md)
+- [10 · Faults](internals/10_faults.md)
 
 ## Working on it
 

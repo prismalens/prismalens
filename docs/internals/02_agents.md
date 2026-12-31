@@ -20,6 +20,8 @@ An agent is a coding CLI the user already has. PrismaLens starts it as a child p
 
 **Readiness means "answers ACP".** The check never calls the model, so a pass doesn't prove a sign-in.
 
+**An agent that can't run says why.** An agent that isn't installed can't be chosen. One that isn't signed in shows a sign-in prompt, and one that fails to start shows one error row with the cause; either way the message is kept ([faults](10_faults.md)). Every supported agent gives the same conversation, and one that can't do a part of it, such as reopening a session, says so.
+
 **An account that stopped a run is skipped by default.** No check sees an empty balance; the run's end records it. The default agent and model avoid that account until a run succeeds or the user checks.
 
 **Options belong to a model.** An agent lists options only for the selected model, so a check switches, reads and switches back (some reuse the last session's model). Changes unconfirm them.
