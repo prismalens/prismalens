@@ -26,7 +26,7 @@ vi.mock("./run-thread.js", () => ({
 }));
 
 const { conductRun } = await import("./conductor.js");
-const { injectedSecrets, RecordScrubber, redactEvent, redactLine, requestedSecrets, scrub, StreamScrubber } = await import(
+const { injectedSecrets, RecordScrubber, redactEvent, redactLine, requestedSecrets, scrub, scrubSoFar, StreamScrubber } = await import(
 	"./redact.js"
 );
 
@@ -72,6 +72,27 @@ describe("the run's own credentials never reach its events (#1020, CP4 OBJ-015)"
 			expect(e).not.toContain(BEARER);
 		}
 		expect(append).toHaveBeenCalled();
+	});
+});
+
+describe("scrubSoFar: a text still being written", () => {
+	it("replaces a whole secret and keeps the text around it", () => {
+		expect(scrubSoFar(`key ${TOKEN} set`, [TOKEN])).toBe("key [redacted] set");
+	});
+
+	it("leaves out an end that begins a secret, however short, and keeps an end that does not", () => {
+		expect(scrubSoFar(`key ${TOKEN.slice(0, 9)}`, [TOKEN])).toBe("key ");
+		expect(scrubSoFar(`key ${TOKEN.slice(0, 1)}`, [TOKEN])).toBe("key ");
+		expect(scrubSoFar("key is next", [TOKEN])).toBe("key is next");
+	});
+
+	it("redacts a whole secret at the very end, though its own end begins it again", () => {
+		expect(scrubSoFar("id abcabc", ["abcabc"])).toBe("id [redacted]");
+	});
+
+	it("leaves out the escaped form's beginning too", () => {
+		const odd = 'pa"ss-word-long';
+		expect(scrubSoFar('say pa\\"ss', [odd])).toBe("say ");
 	});
 });
 

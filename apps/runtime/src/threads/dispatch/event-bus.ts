@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent } from "@prismalens/wire";
+import type { CanonicalEvent, LiveText } from "@prismalens/wire";
 
 /**
  * Carries each run's canonical events to whoever follows the thread. A run is told or asked
@@ -16,7 +16,10 @@ export type EventBusHandler<T> = (message: T) => void;
  * relay used to carry.
  */
 export type RelayMessage =
-	{ kind: "event"; event: CanonicalEvent } | { kind: "done" };
+	| { kind: "event"; event: CanonicalEvent }
+	/** A lane's text so far, for whoever watches now; no record holds it. */
+	| { kind: "text"; text: LiveText }
+	| { kind: "done" };
 
 export interface EventBus {
 	publish<T>(

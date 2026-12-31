@@ -19,8 +19,11 @@ import {
 	type FoldedTurn,
 	type IndexEntry,
 	indexEntryOf,
+	type LiveText,
+	type LiveTextLane,
 	type OpenThread,
 	type PageContext,
+	type TextFrame,
 	type ThreadIndex,
 	type ThreadPage,
 	type ThreadState,
@@ -62,6 +65,9 @@ const DELTA_MAX = 2_000;
 /** While the reader follows a live tail, the window keeps this many events; older ones page back in (#1181). */
 export const LIVE_KEEP = 400;
 const LIVE_SLACK = 100;
+
+/** The branch the main agent's events are on; its text tails take their place there. */
+const TAIL_BRANCH = "run";
 
 const NO_CONTEXT: PageContext = {
 	stepsBefore: 0,
@@ -125,6 +131,12 @@ export class ThreadWindowStore {
 	/** The head dropped while following: earlier pages wait for the reader to ask. */
 	trimmed = false;
 
+	/** What the agent is still writing, by lane: shown past the window's end, never kept or counted. */
+	private tails = new Map<LiveTextLane, LiveText>();
+	private tailRead: { runId: string; events: CanonicalEvent[] } | null = null;
+	/** The reader paused at the end and nothing was left out since: the tails still follow the window. */
+	private pausedAtEnd = false;
+
 	private openers = new Map<string, string>();
 	private listeners = new Set<() => void>();
 
@@ -142,6 +154,7 @@ export class ThreadWindowStore {
 	}
 
 	private emit(change: WindowChange): void {
+		this.tailRead = null;
 		this.change = change;
 		this.version++;
 		for (const fn of Array.from(this.listeners)) fn();
@@ -156,6 +169,73 @@ export class ThreadWindowStore {
 	}
 	/** The window in display order, kept until an item changes: sorting parses every key. */
 	private order: WindowItem[] | null = null;
+
+	/**
+	 * The text being written as the events that will carry it, thinking first: each takes the
+	 * seq its frame expects, moved past the window's last, so its row is the stored one's.
+	 */
+	tailEvents(runId: string): readonly CanonicalEvent[] {
+		if (this.tailRead?.runId === runId) return this.tailRead.events;
+		const events: CanonicalEvent[] = [];
+		if (this.tails.size && (!this.hasAfter || this.pausedAtEnd)) {
+			let seq = -1;
+			for (const it of this.items.values())
+				if (it.event.branchId === TAIL_BRANCH)
+					seq = Math.max(seq, it.event.seq);
+			for (const lane of ["thought", "text"] as const) {
+				const tail = this.tails.get(lane);
+				if (!tail) continue;
+				seq = Math.max(seq + 1, tail.seq);
+				const base = {
+					runId,
+					branchId: TAIL_BRANCH,
+					path: [],
+					seq,
+					label: null,
+					ts: tail.ts,
+				};
+				events.push(
+					lane === "thought"
+						? { kind: "thought", ...base, text: tail.text }
+						: { kind: "agent_step", ...base, text: tail.text, toolCalls: [] },
+				);
+			}
+		}
+		this.tailRead = { runId, events };
+		return events;
+	}
+
+	/** A lane's text so far, whole: it replaces what the lane showed. */
+	applyText(frame: TextFrame): void {
+		if (frame.gen !== this.gen) return;
+		const { gen: _gen, ...text } = frame;
+		if (text.text) this.tails.set(text.lane, text);
+		else if (!this.tails.delete(text.lane)) return;
+		this.emit("append");
+	}
+
+	/** A new stream sends each lane's text again; what the last one showed may be stale. */
+	dropText(): void {
+		if (!this.tails.size) return;
+		this.tails.clear();
+		this.emit("update");
+	}
+
+	/**
+	 * The main agent's event that carries a lane's text arrived: the lane's tail is that event
+	 * now. An event from before the frame, read late, has a seq below the frame's and is not it.
+	 */
+	private settle(event: CanonicalEvent): boolean {
+		if (!this.tails.size || event.path.length) return false;
+		const lane =
+			event.kind === "thought"
+				? "thought"
+				: event.kind === "agent_step" && event.text
+					? "text"
+					: null;
+		const tail = lane && this.tails.get(lane);
+		return !!(lane && tail && event.seq >= tail.seq && this.tails.delete(lane));
+	}
 
 	/** Live rows a reconnect dropped, until a replay or a save resolves them; the rest count at `done`. */
 	private droppedLive = new Set<string>();
@@ -181,6 +261,9 @@ export class ThreadWindowStore {
 	): void {
 		if (page.gen !== this.gen && this.gen !== -1 && mode !== "replace") return;
 		if (mode !== "after") this.trimmed = false;
+		if (mode !== "before") this.pausedAtEnd = false;
+		// A page can hold the event a missed stream never sent: its tail is that event.
+		for (const it of page.items) this.settle(it.event);
 		if (mode === "replace") {
 			this.clearWindow();
 			this.lo = page.lo;
@@ -219,8 +302,12 @@ export class ThreadWindowStore {
 		key: string,
 		event: CanonicalEvent,
 		ordinal: number | null,
+		carrier = false,
 	): "in" | "after" | "out" {
-		const where = this.belongs(key, event);
+		let where = this.belongs(key, event);
+		// The event a shown tail becomes stays in a paused window; the first one left out ends that.
+		if (where === "after" && carrier && this.pausedAtEnd) where = "in";
+		if (where === "after") this.pausedAtEnd = false;
 		if (where !== "in") return where;
 		const had = this.items.get(key);
 		this.remember({ key, ordinal: ordinal ?? had?.ordinal ?? null, event });
@@ -232,6 +319,7 @@ export class ThreadWindowStore {
 	/** The first answer: index, a page at a position, thread-wide state and the cursor. */
 	applyOpen(open: OpenThread): void {
 		const later = open.gen === this.gen ? this.arrivedPast(open.revision) : [];
+		if (open.gen !== this.gen) this.tails.clear();
 		this.gen = open.gen;
 		this.through = open.revision;
 		this.index = open.index;
@@ -317,6 +405,7 @@ export class ThreadWindowStore {
 		ordinal: number | null,
 	): "in" | "after" | "out" {
 		const key = eventKey(event);
+		const carrier = this.settle(event);
 		const entry = indexEntryOf(event);
 		if (entry) this.upsertEntry(entry);
 		if (turnAuthorOf(event)) this.indexStale = true;
@@ -330,7 +419,7 @@ export class ThreadWindowStore {
 				},
 			};
 		}
-		const where = this.place(key, event, ordinal);
+		const where = this.place(key, event, ordinal, carrier);
 		// A stream resends what it cannot know arrived: counted once.
 		if (where === "after" && entry && !this.received.has(key)) this.newCount++;
 		this.receive(key, event, ordinal);
@@ -449,6 +538,7 @@ export class ThreadWindowStore {
 		this.following = on;
 		if (on || !live || this.hasAfter || !this.hi) return;
 		this.hasAfter = true;
+		this.pausedAtEnd = true;
 		this.emit("update");
 	}
 
@@ -518,6 +608,7 @@ export class ThreadWindowStore {
 			}
 		this.unsaved += dropped + this.droppedLive.size;
 		this.droppedLive.clear();
+		this.tails.clear();
 		this.emit("update");
 	}
 

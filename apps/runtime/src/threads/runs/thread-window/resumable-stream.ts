@@ -6,6 +6,8 @@ import {
 	type CommitFrame,
 	eventKey,
 	isWorkflowTerminal,
+	type LiveText,
+	type LiveTextLane,
 	rowKey,
 } from "@prismalens/wire";
 import * as clock from "../../../host/clock.js";
@@ -42,6 +44,8 @@ export interface StreamSource {
 		onEvent: (event: CanonicalEvent) => void,
 		onDone: () => void,
 		onUnknown: () => void,
+		/** A lane's text so far; empty once the lane's event took it. */
+		onText?: (text: LiveText) => void,
 	): { unsubscribe: () => void };
 	onCommit(
 		threadId: string,
@@ -85,6 +89,8 @@ export class ResumableStream {
 	private closed = false;
 	private buffered: CanonicalEvent[] = [];
 	private bufferedBytes = 0;
+	/** Each lane's latest text so far while the gap replays; it follows the held events. */
+	private heldText = new Map<LiveTextLane, LiveText>();
 	private terminal: "done" | "unknown" | null = null;
 	private readonly liveSent = new BoundedKeys();
 	/** Sent live and not yet acked: the relay can replay events committed at or below the cursor. */
@@ -109,6 +115,7 @@ export class ResumableStream {
 			(event) => this.onLive(event),
 			() => this.onTerminal("done"),
 			() => this.onTerminal("unknown"),
+			(text) => this.onText(text),
 		);
 		this.own(relay.unsubscribe);
 		this.own(
@@ -124,6 +131,9 @@ export class ResumableStream {
 		const held = this.buffered;
 		this.buffered = [];
 		for (const event of held) this.sendLive(event);
+		const texts = this.heldText;
+		this.heldText = new Map();
+		for (const text of texts.values()) this.sendText(text);
 		if (this.terminal) return this.finish(this.terminal);
 		const tick = clock.setInterval(() => this.pull(), PULL_TICK_MS);
 		tick.unref?.();
@@ -185,6 +195,18 @@ export class ResumableStream {
 		this.sendLive(event);
 		// A writer that publishes after its commit pings no one: its live event does.
 		this.pull();
+	}
+
+	private onText(text: LiveText): void {
+		if (this.closed) return;
+		if (!this.replaying) this.sendText(text);
+		else if (text.text) this.heldText.set(text.lane, text);
+		else this.heldText.delete(text.lane);
+	}
+
+	/** Whole text each time, so nothing is keyed or de-duplicated; the lane's event clears it on the page. */
+	private sendText(text: LiveText): void {
+		if (text.text) this.sink.send("text", { gen: this.gen, ...text });
 	}
 
 	private sendLive(event: CanonicalEvent): void {

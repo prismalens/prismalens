@@ -16,7 +16,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CanonicalEvent } from "@prismalens/wire";
+import type { CanonicalEvent, LiveText } from "@prismalens/wire";
 import {
 	InProcessEventBus,
 	type RelayMessage,
@@ -460,6 +460,90 @@ describe("StreamRelayService", () => {
 			expect(sub.onUnknown).toHaveBeenCalledOnce();
 			expect(sub.onDone).not.toHaveBeenCalled();
 			expect(bus.subscriberCount(runEventsTopic(ID))).toBe(0);
+		});
+	});
+	describe("a lane's text so far", () => {
+		const frame = (lane: "text" | "thought", text: string): LiveText => ({
+			lane,
+			text,
+			seq: 4,
+			ts: new Date(0).toISOString(),
+		});
+		const publishText = (lane: "text" | "thought", text: string): void => {
+			bus.publish<RelayMessage>(runEventsTopic(ID), {
+				kind: "text",
+				text: frame(lane, text),
+			});
+		};
+		/** Events and texts in the order one subscriber got them. */
+		function follow() {
+			const got: string[] = [];
+			const sub = relay.subscribe(
+				ID,
+				(e) => got.push(`event:${marker(e)}`),
+				() => got.push("done"),
+				() => got.push("unknown"),
+				(t) => got.push(`${t.lane}:${t.text}`),
+			);
+			return { got, ...sub };
+		}
+
+		it("reaches a live subscriber, every frame of it, in order with the events", () => {
+			relay.attach(ID);
+			const { got } = follow();
+			publishText("text", "One.");
+			publishText("text", "One. Two.");
+			publish("step", 1);
+			expect(got).toEqual(["text:One.", "text:One. Two.", "event:step"]);
+		});
+
+		it("gives a late joiner only each lane's latest, after the buffered events", () => {
+			relay.attach(ID);
+			publish("first", 1);
+			publishText("thought", "Hm");
+			publishText("text", "One.");
+			publishText("text", "One. Two.");
+			const { got } = follow();
+			expect(got).toEqual(["event:first", "thought:Hm", "text:One. Two."]);
+		});
+
+		it("stays out of the event ring: a full ring of events still replays whole beside it", () => {
+			relay.attach(ID);
+			for (let i = 0; i < BUFFER_SIZE; i++) publish(`e${i}`, i);
+			for (let i = 0; i < BUFFER_SIZE; i++) publishText("text", `t${i}`);
+			const { got } = follow();
+			expect(got).toEqual([
+				...Array.from({ length: BUFFER_SIZE }, (_, i) => `event:e${i}`),
+				`text:t${BUFFER_SIZE - 1}`,
+			]);
+		});
+
+		it("lets a lane's text go when an empty one says its event took it", () => {
+			relay.attach(ID);
+			publishText("text", "One.");
+			publishText("thought", "Hm");
+			publishText("text", "");
+			publish("the step", 1);
+			const { got } = follow();
+			expect(got).toEqual(["event:the step", "thought:Hm"]);
+		});
+
+		it("is gone once the run is done: a late joiner replays the events and the end only", () => {
+			relay.attach(ID);
+			publish("the step", 1);
+			publishText("text", "Left over");
+			publishDone();
+			const { got } = follow();
+			vi.advanceTimersByTime(TERMINAL_DELAY_MS);
+			expect(got).toEqual(["event:the step", "done"]);
+		});
+
+		it("is dropped for a thread nothing is relaying", () => {
+			relay.text(ID, frame("text", "No one listens"));
+			expect(relay.isActive(ID)).toBe(false);
+			const { got } = follow();
+			vi.advanceTimersByTime(TERMINAL_DELAY_MS);
+			expect(got).toEqual(["unknown"]);
 		});
 	});
 });

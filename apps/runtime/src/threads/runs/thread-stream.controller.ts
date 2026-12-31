@@ -153,8 +153,8 @@ export class ThreadStreamController {
 				rows: (t, a, b) => window.rows(t, a, b),
 				parseRow: (t, raw) => window.parseRow(t, raw),
 				committed: (t, keys) => window.committed(t, keys),
-				subscribe: (t, onEvent, onDone, onUnknown) =>
-					relay.subscribe(t, onEvent, onDone, onUnknown),
+				subscribe: (t, onEvent, onDone, onUnknown, onText) =>
+					relay.subscribe(t, onEvent, onDone, onUnknown, onText),
 				onCommit: (t, fn) => threadRuns.onCommit(t, fn),
 			},
 			id,

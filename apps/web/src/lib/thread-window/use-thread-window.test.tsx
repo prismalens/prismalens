@@ -341,6 +341,89 @@ describe("useThreadWindow", () => {
 		unmount();
 	});
 
+	it("a text frame ends the events as the reply's step until that step arrives, and a reconnect drops it until the new stream sends it again", async () => {
+		const runId = "6ef16e05-6fe1-4e41-b7ad-054860c22368";
+		mockedOpenWindow.mockResolvedValueOnce({
+			gen: 0,
+			revision: 1,
+			index: { gen: 0, revision: 1, total: 0, lost: 0, turns: [], entries: [] },
+			page: {
+				gen: 0,
+				revision: 1,
+				lo: "main:0",
+				hi: "main:0",
+				hasBefore: false,
+				hasAfter: false,
+				items: [{ key: "main:0", ordinal: 0, event: makeStepEvent(0) }],
+				context: {
+					stepsBefore: 0,
+					endsBefore: 0,
+					operatorsBefore: 0,
+					agentBefore: false,
+				},
+				folded: [],
+				target: null,
+			},
+			state: { openAsks: [], queue: [] },
+			landing: null,
+		});
+		await act(async () => {
+			loadThreadSchemas();
+			await schemasLoad.release?.();
+		});
+		const { result, unmount } = renderHook(() =>
+			useThreadWindow(runId, { enabled: true, live: true }),
+		);
+		const texts = () =>
+			result.current.events.flatMap((e) =>
+				e.kind === "agent_step" && e.branchId === "run" ? [e.text] : [],
+			);
+		const text = (t: string) => ({
+			gen: 0,
+			lane: "text",
+			text: t,
+			seq: 1,
+			ts: "2026-11-12T00:00:05.000Z",
+		});
+		await vi.waitFor(() => expect(MockEventSource.instances).toHaveLength(1));
+		const first = MockEventSource.instances[0]!;
+		act(() => {
+			first.onopen?.();
+			first.emit("text", text("One.\n\n"));
+		});
+		await vi.waitFor(() => expect(texts()).toEqual(["One.\n\n"]));
+		expect(result.current.events.at(-1)).toMatchObject({ runId, seq: 1 });
+		expect(result.current.items.map((i) => i.key)).toEqual(["main:0"]);
+
+		act(() => first.onerror?.());
+		await vi.waitFor(() => expect(MockEventSource.instances).toHaveLength(2), {
+			timeout: 3_000,
+		});
+		const second = MockEventSource.instances[1]!;
+		act(() => second.onopen?.());
+		await vi.waitFor(() => expect(texts()).toEqual([]));
+
+		act(() => second.emit("text", text("One.\n\nTwo.\n\n")));
+		await vi.waitFor(() => expect(texts()).toEqual(["One.\n\nTwo.\n\n"]));
+
+		act(() =>
+			second.emit("live", {
+				gen: 0,
+				event: {
+					...makeStepEvent(1),
+					runId,
+					branchId: "run",
+					kind: "agent_step",
+					text: "One.\n\nTwo.\n\nThree.",
+					toolCalls: [],
+				},
+			}),
+		);
+		await vi.waitFor(() => expect(texts()).toEqual(["One.\n\nTwo.\n\nThree."]));
+		expect(result.current.items.map((i) => i.key)).toEqual(["main:0", "run:1"]);
+		unmount();
+	});
+
 	describe("a message stored while the window is being read again is on the page after it", () => {
 		const runId = "6ef16e05-6fe1-4e41-b7ad-054860c22368";
 		const page = (seqs: number[], hasAfter: boolean) => ({

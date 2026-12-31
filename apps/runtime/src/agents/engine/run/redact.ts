@@ -293,6 +293,35 @@ export function scrub(text: string, secrets: readonly string[]): string {
 	return out;
 }
 
+/**
+ * A text still being written, scrubbed, without an end that begins a secret: the next piece
+ * may finish it, and what was already shown cannot be taken back.
+ */
+export function scrubSoFar(text: string, secrets: readonly string[]): string {
+	const all = secretForms(secrets.filter((s) => s.length > 0));
+	const out = scrub(text, all);
+	return out.slice(0, out.length - startOfSecret(out, all));
+}
+
+/** How much of `text`'s end begins one of `forms` without finishing it. */
+function startOfSecret(text: string, forms: readonly string[]): number {
+	let hold = 0;
+	for (const s of forms)
+		for (let n = Math.min(s.length - 1, text.length); n > hold; n--)
+			if (text.endsWith(s.slice(0, n))) {
+				hold = n;
+				break;
+			}
+	return hold;
+}
+
+/** The end of a finished text that begins a secret: the text after it may hold the rest. */
+export function secretStart(text: string, secrets: readonly string[]): string {
+	const all = secretForms(secrets.filter((s) => s.length > 0));
+	const out = scrub(text, all);
+	return out.slice(out.length - startOfSecret(out, all));
+}
+
 /** A piece of a unit; pieces of one channel (say, an agent's message text) are read as one text. */
 export type StreamPiece = string | { text: string; channel: string };
 

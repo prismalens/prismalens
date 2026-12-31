@@ -33,6 +33,7 @@ import {
 	THOUGHT_MAX_BYTES,
 } from "@prismalens/wire/schemas";
 import type { GatewayCall } from "../run/gateway.js";
+import { type HeldTextPort, heldTextPort } from "../run/live-text.js";
 import { askIdentity, type PermissionOption } from "../run/permission.js";
 import { scrub } from "../run/redact.js";
 import { saidOfCall } from "../run/said.js";
@@ -124,6 +125,8 @@ export interface AdapterContext {
 	outputSecrets?: readonly string[];
 	/** First `seq`; a follow-up continues after the stored events (#747). */
 	seqStart?: number;
+	/** Told the main agent's text and thinking as they grow; the async context's port when absent. */
+	onLiveText?: HeldTextPort;
 }
 
 /** A longer tool result is recorded as this many characters and an ellipsis. */
@@ -185,8 +188,10 @@ export class AcpAdapter {
 	/** UTF-8 bytes of thinking this turn has kept; past THOUGHT_MAX_BYTES the rest is dropped. */
 	private thoughtBytes = 0;
 	private thoughtCut = false;
+	private readonly live: HeldTextPort | undefined;
 
 	constructor(private readonly ctx: AdapterContext) {
+		this.live = ctx.onLiveText ?? heldTextPort();
 		this.now = ctx.now ?? (() => new Date());
 		this.previewLimit = ctx.previewLimit ?? RESULT_PREVIEW_CHARS;
 		this.seqCounter = ctx.seqStart ?? 0;
@@ -318,6 +323,20 @@ export class AcpAdapter {
 		}
 		this.pendingThought += kept;
 		this.thoughtBytes = THOUGHT_MAX_BYTES - room;
+		this.tellLive("thought");
+	}
+
+	/** The main agent's held text or thinking, as it stands; empty once an event took it. */
+	private tellLive(lane: "text" | "thought"): void {
+		if (!this.live) return;
+		const thought = lane === "thought";
+		this.live({
+			lane,
+			text: thought ? this.pendingThought : this.top.text,
+			// Held thinking goes out first, so the text's step takes the seq after it.
+			seq: this.seqCounter + (!thought && this.pendingThought ? 1 : 0),
+			secrets: this.ctx.outputSecrets ?? [],
+		});
 	}
 
 	/** The thinking held since the last step, as one event; null when there is none. */
@@ -325,6 +344,7 @@ export class AcpAdapter {
 		if (!this.pendingThought) return null;
 		const text = this.pendingThought;
 		this.pendingThought = "";
+		this.tellLive("thought");
 		return {
 			kind: "thought",
 			...this.base(),
@@ -360,6 +380,7 @@ export class AcpAdapter {
 		if (lane.text.length === 0) return null;
 		const text = lane.text;
 		lane.text = "";
+		if (lane === this.top) this.tellLive("text");
 		const acpMessageId = lane.messageId;
 		lane.messageId = undefined;
 		const was = this.lane;
@@ -383,6 +404,7 @@ export class AcpAdapter {
 		if (!chunk) return [];
 		if (lane === this.top) {
 			lane.text += chunk;
+			this.tellLive("text");
 			return [];
 		}
 		if (lane.capped) return [];
@@ -909,6 +931,7 @@ export class AcpAdapter {
 		// The text the model produced before deciding on this call becomes the step's text.
 		const text = this.lane.text;
 		this.lane.text = "";
+		if (text && this.lane === this.top) this.tellLive("text");
 		const acpMessageId = this.lane.messageId;
 		this.lane.messageId = undefined;
 		return {

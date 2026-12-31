@@ -17,6 +17,11 @@ export * from "./run/gateway.js";
 export * from "./run/handoff.js";
 export * from "./run/harness-doctor.js";
 export * from "./run/limits-read.js";
+export {
+	type LiveTextSink,
+	liveTextSink,
+	withLiveText,
+} from "./run/live-text.js";
 export * from "./run/local-default.js";
 export * from "./run/name-thread.js";
 export {

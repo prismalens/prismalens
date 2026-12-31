@@ -409,6 +409,7 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 				alive.open();
 				attempt = 0;
 				store.dropLive();
+				store.dropText();
 				setConnection("live");
 			};
 			const current = () => !stopped && source === es;
@@ -418,6 +419,14 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 				withSchemas((s) => {
 					const f = current() && parse(s.LiveFrameSchema, raw);
 					if (f) store.applyLive(f.gen, f.event as CanonicalEvent);
+				});
+			});
+			es.addEventListener("text", (m) => {
+				alive.beat();
+				const raw = (m as MessageEvent).data;
+				withSchemas((s) => {
+					const f = current() && parse(s.TextFrameSchema, raw);
+					if (f) store.applyText(f);
 				});
 			});
 			es.addEventListener("commit", (m) => {
@@ -504,11 +513,16 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 	const pull = useCallback(() => setCatchUp((n) => n + 1), []);
 
 	const items = useMemo(() => store.sorted(), [version, store]);
+	const tails = useMemo(() => store.tailEvents(id), [version, store, id]);
 	return {
 		store,
 		version,
 		items,
-		events: useMemo(() => items.map((i) => i.event), [items]),
+		// What the agent is still writing ends the list as the events that will carry it.
+		events: useMemo(
+			() => [...items.map((i) => i.event), ...tails],
+			[items, tails],
+		),
 		index: store.index,
 		state: store.state,
 		delta: store.delta,

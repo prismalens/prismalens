@@ -16,6 +16,7 @@ import {
 	runEventsTopic,
 } from "./event-bus.js";
 import type { ClaimedJob, JobFields, JobStore } from "./job-store.js";
+import { liveTextSink } from "../../agents/engine/index.js";
 
 /** A JobStore stub with just enough behaviour to drive the loop. */
 class StubStore implements JobStore {
@@ -225,6 +226,39 @@ describe("Dispatcher", () => {
 			]);
 			expect(settledWith).toEqual(["job-1"]);
 			expect(stopped).toBe(true);
+		});
+	});
+
+	describe("the reply's text so far", () => {
+		it("reaches the thread's topic as a text message from a run that reads its sink after it started", async () => {
+			const got: RelayMessage[] = [];
+			bus.subscribe<RelayMessage>(runEventsTopic("inv-1"), (m) => got.push(m));
+			const frame = {
+				lane: "text" as const,
+				text: "So far.\n\n",
+				seq: 3,
+				ts: "2026-07-01T00:00:00.000Z",
+			};
+			let finish!: (o: RunOutcome) => void;
+			const runner: JobRunner = () => ({
+				done: (async () => {
+					await Promise.resolve();
+					liveTextSink()?.(frame);
+					return new Promise<RunOutcome>((r) => {
+						finish = r;
+					});
+				})(),
+				cancel: () => {},
+				kill: () => {},
+			});
+			store.pending = [job(1)];
+			const dispatcher = new Dispatcher(store, bus, runner, OPTS);
+
+			await dispatcher.tick();
+			await vi.waitFor(() => expect(got).toEqual([{ kind: "text", text: frame }]));
+
+			finish({ outcome: "succeeded" });
+			await dispatcher.stop();
 		});
 	});
 

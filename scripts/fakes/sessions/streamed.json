@@ -1,0 +1,42 @@
+{
+	"description": "A reply written a piece at a time, held half way: a test sees its first paragraph before the turn ends (fake-session:streamed).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.85.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"chunks": {
+					"think": true,
+					"parts": ["The list query ", "lost its index.\n\n"]
+				}
+			},
+			{
+				"chunks": {
+					"everyMs": 20,
+					"parts": [
+						"The first para",
+						"graph is written.\n\n",
+						"- one\n",
+						"- two\n\n"
+					]
+				}
+			},
+			{
+				"waitForRelease": true
+			},
+			{
+				"chunks": {
+					"everyMs": 20,
+					"parts": ["The second paragraph ", "ends the reply."]
+				}
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "Nothing further."
+		}
+	]
+}

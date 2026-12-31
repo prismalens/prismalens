@@ -1,0 +1,47 @@
+{
+	"prompt": "Write a long reply",
+	"description": "A long reply written over several seconds with no hold, for watching it arrive in the running app.",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.85.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"repeat": {
+					"times": 12,
+					"steps": [
+						{
+							"chunks": {
+								"everyMs": 120,
+								"parts": [
+									"Paragraph {{i}} starts here, ",
+									"runs on for a few more words, ",
+									"and then comes to its end.\n\n"
+								]
+							}
+						}
+					]
+				}
+			},
+			{
+				"chunks": {
+					"everyMs": 120,
+					"parts": [
+						"```ts\n",
+						"const done = true;\n",
+						"```\n\n",
+						"- a first point\n",
+						"- a second point\n\n",
+						"That is the whole reply."
+					]
+				}
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "Nothing further."
+		}
+	]
+}

@@ -10,7 +10,15 @@ import {
 	ResumeCutSchema,
 	SessionOpeningSchema,
 } from "./thread-run.js";
-import { EventKeySchema, parseCursor, QueryFlagSchema, searchableText } from "./thread-window.js";
+import {
+	EventKeySchema,
+	LIVE_TEXT_MAX_CHARS,
+	parseCursor,
+	QueryFlagSchema,
+	STREAM_FRAMES,
+	searchableText,
+	TextFrameSchema,
+} from "./thread-window.js";
 import {
 	compareKeys,
 	findOccurrences,
@@ -747,5 +755,44 @@ describe("withoutSetAside and the turn_set_aside event (#1334 L3-03)", () => {
 		const parsed = CanonicalEventSchema.parse(aside(5, 2, 3));
 
 		expect(parsed).toMatchObject({ kind: "turn_set_aside", fromSeq: 2, throughSeq: 3, turnId: "turn-9" });
+	});
+});
+
+describe("the text frame: a lane's text so far", () => {
+	const frame = {
+		gen: 2,
+		lane: "text",
+		text: "One.\n\n",
+		seq: 4,
+		ts: "2026-11-12T00:00:05.000Z",
+	};
+
+	it("is one of the stream's frame names", () => {
+		expect(STREAM_FRAMES).toContain("text");
+	});
+
+	it("takes the reply lane and the thinking lane, and no other", () => {
+		expect(TextFrameSchema.parse(frame)).toEqual(frame);
+		expect(TextFrameSchema.parse({ ...frame, lane: "thought" }).lane).toBe(
+			"thought",
+		);
+		expect(TextFrameSchema.safeParse({ ...frame, lane: "tool" }).success).toBe(
+			false,
+		);
+	});
+
+	it("takes a text of the cap's length and refuses one character more", () => {
+		const most = "x".repeat(LIVE_TEXT_MAX_CHARS);
+		expect(TextFrameSchema.safeParse({ ...frame, text: most }).success).toBe(
+			true,
+		);
+		expect(
+			TextFrameSchema.safeParse({ ...frame, text: `${most}x` }).success,
+		).toBe(false);
+	});
+
+	it("needs its generation", () => {
+		const { gen: _gen, ...rest } = frame;
+		expect(TextFrameSchema.safeParse(rest).success).toBe(false);
 	});
 });

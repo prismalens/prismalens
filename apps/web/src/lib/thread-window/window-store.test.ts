@@ -6,6 +6,7 @@ import type {
 	CommitFrame,
 	DoneFrame,
 	OpenThread,
+	TextFrame,
 	ThreadPage,
 } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
@@ -1163,5 +1164,243 @@ describe("an event that arrives while the server's answer is on its way", () => 
 		store.dropLive();
 		store.applyOpen(openOf([1, 2, 3]));
 		expect(shown(store)).toEqual(all.slice(0, 3));
+	});
+});
+
+describe("the text an agent is still writing", () => {
+	const THREAD = "00000000-0000-0000-0000-0000000000aa";
+	const AT = "2026-11-12T00:00:05.000Z";
+	const onRun = (e: CanonicalEvent): CanonicalEvent => ({ ...e, branchId: "run" });
+	const reply = (
+		seq: number,
+		text: string,
+		toolCallId?: string,
+	): CanonicalEvent => ({
+		kind: "agent_step",
+		runId: RUN_ID,
+		branchId: "run",
+		path: [],
+		seq,
+		label: null,
+		text,
+		toolCalls: toolCallId
+			? [{ toolCallId, name: "read_file", args: {} }]
+			: [],
+		ts: "2026-11-12T00:00:00Z",
+	});
+	const frame = (
+		lane: "text" | "thought",
+		text: string,
+		seq: number,
+	): TextFrame => ({ gen: 1, lane, text, seq, ts: AT });
+	/** A window at the record's end holding the person's message as event 1. */
+	function opened(hasAfter = false): ThreadWindowStore {
+		const store = new ThreadWindowStore();
+		const page = makePage(
+			1,
+			[{ key: "run:1", ordinal: 1, event: onRun(operatorMessage(1, "Hi")) }],
+			{ lo: "run:1", hi: "run:1", hasBefore: false, hasAfter },
+		);
+		store.applyOpen(makeOpen(1, page));
+		return store;
+	}
+	const shown = (store: ThreadWindowStore) =>
+		[...store.sorted().map((i) => i.event), ...store.tailEvents(THREAD)].flatMap(
+			(e) =>
+				e.kind === "agent_step" || e.kind === "thought"
+					? [`${e.kind} ${e.seq}: ${e.text}`]
+					: [],
+		);
+
+	it("shows a text frame as the step that will carry it: the thread's run, its branch top, the frame's seq and time, no tool calls", () => {
+		const store = opened();
+		store.applyText(frame("text", "One.\n\n", 2));
+		expect(store.tailEvents(THREAD)).toEqual([
+			{
+				kind: "agent_step",
+				runId: THREAD,
+				branchId: "run",
+				path: [],
+				seq: 2,
+				label: null,
+				ts: AT,
+				text: "One.\n\n",
+				toolCalls: [],
+			},
+		]);
+		expect(store.change).toBe("append");
+		expect(store.sorted().map((i) => i.key)).toEqual(["run:1"]);
+	});
+
+	it("replaces a lane's text with each frame, and shows thinking before the reply with the seq after it", () => {
+		const store = opened();
+		store.applyText(frame("text", "One.", 2));
+		store.applyText(frame("thought", "Hm", 2));
+		store.applyText(frame("text", "One. Two.", 2));
+		expect(shown(store)).toEqual(["thought 2: Hm", "agent_step 3: One. Two."]);
+	});
+
+	it("moves a frame's seq past the window's last event when the frame expected an earlier one", () => {
+		const store = opened();
+		store.applyLive(1, reply(2, "Earlier"));
+		store.applyLive(1, onRun(toolResult(3, "call-1")));
+		store.applyText(frame("text", "Later", 2));
+		expect(shown(store)).toEqual(["agent_step 2: Earlier", "agent_step 4: Later"]);
+	});
+
+	it("shows the reply once when its step arrives live: the step, and no tail", () => {
+		const store = opened();
+		store.applyText(frame("text", "One.\n\n", 2));
+		store.applyLive(1, reply(2, "One.\n\nTwo."));
+		expect(shown(store)).toEqual(["agent_step 2: One.\n\nTwo."]);
+		expect(store.tailEvents(THREAD)).toEqual([]);
+	});
+
+	it("shows the reply once when its step arrives in a commit, as after a reload in the middle", () => {
+		const store = opened();
+		store.applyText(frame("text", "One.\n\n", 2));
+		store.applyCommit({
+			gen: 1,
+			through: 2,
+			events: [{ ordinal: 2, event: reply(2, "One.\n\nTwo.") }],
+			acks: [["run:2", 2]],
+		});
+		expect(shown(store)).toEqual(["agent_step 2: One.\n\nTwo."]);
+	});
+
+	it("keeps the reply's tail when the thinking's event arrives, and the thinking's when a step with no text does", () => {
+		const store = opened();
+		store.applyText(frame("thought", "Hm", 2));
+		store.applyText(frame("text", "One.", 3));
+		store.applyLive(1, reply(2, "", "call-1"));
+		expect(shown(store)).toEqual([
+			"agent_step 2: ",
+			"thought 3: Hm",
+			"agent_step 4: One.",
+		]);
+		store.applyLive(1, {
+			kind: "thought",
+			runId: RUN_ID,
+			branchId: "run",
+			path: [],
+			seq: 3,
+			text: "Hm",
+			ts: AT,
+		});
+		expect(shown(store)).toEqual([
+			"agent_step 2: ",
+			"thought 3: Hm",
+			"agent_step 4: One.",
+		]);
+		expect(store.tailEvents(THREAD)).toHaveLength(1);
+	});
+
+	it("keeps the reply's tail when a step from before its frame is read late, in a commit", () => {
+		const store = opened();
+		store.applyText(frame("text", "Newer", 5));
+		store.applyCommit({
+			gen: 1,
+			through: 2,
+			events: [{ ordinal: 2, event: reply(2, "Older") }],
+			acks: [["run:2", 2]],
+		});
+		expect(shown(store)).toEqual(["agent_step 2: Older", "agent_step 5: Newer"]);
+	});
+
+	it("keeps both tails when a sub-agent's step arrives", () => {
+		const store = opened();
+		store.applyText(frame("thought", "Hm", 2));
+		store.applyText(frame("text", "One.", 3));
+		store.applyLive(1, { ...reply(2, "Child words"), path: ["child"] });
+		expect(
+			store.tailEvents(THREAD).map((e) => [e.kind, e.seq, "text" in e && e.text]),
+		).toEqual([
+			["thought", 3, "Hm"],
+			["agent_step", 4, "One."],
+		]);
+	});
+
+	it("keeps the reply shown when the reader scrolls up while it is written, and shows it once when its step arrives", () => {
+		const store = opened();
+		store.applyText(frame("text", "One.\n\n", 2));
+		store.follow(false, true);
+		expect(shown(store)).toEqual(["agent_step 2: One.\n\n"]);
+
+		store.applyText(frame("text", "One.\n\nTwo.\n\n", 2));
+		expect(shown(store)).toEqual(["agent_step 2: One.\n\nTwo.\n\n"]);
+
+		store.applyLive(1, reply(2, "One.\n\nTwo.\n\nThree."));
+		expect(shown(store)).toEqual(["agent_step 2: One.\n\nTwo.\n\nThree."]);
+		expect(store.tailEvents(THREAD)).toEqual([]);
+		expect(store.sorted().map((i) => i.key)).toEqual(["run:1", "run:2"]);
+	});
+
+	it("leaves a later event out of a paused window, and from then on the tail and its step too", () => {
+		const store = opened();
+		store.follow(false, true);
+		store.applyLive(1, onRun(toolResult(2, "call-1")));
+		store.applyText(frame("text", "Later", 3));
+		expect(store.tailEvents(THREAD)).toEqual([]);
+
+		store.applyLive(1, reply(3, "Later on"));
+		expect(store.sorted().map((i) => i.key)).toEqual(["run:1"]);
+	});
+
+	it("shows the reply once when a page read after a missed stream holds its step, and keeps a tail newer than the page", () => {
+		const store = opened();
+		store.applyText(frame("text", "One.\n\n", 2));
+		const page = (text: string) =>
+			makePage(
+				1,
+				[
+					{ key: "run:1", ordinal: 1, event: onRun(operatorMessage(1, "Hi")) },
+					{ key: "run:2", ordinal: 2, event: reply(2, text) },
+				],
+				{ lo: "run:1", hi: "run:2", hasBefore: false, hasAfter: false },
+			);
+		store.applyOpen(makeOpen(1, page("One.\n\nTwo.")));
+		expect(shown(store)).toEqual(["agent_step 2: One.\n\nTwo."]);
+
+		store.applyText(frame("text", "Next.", 5));
+		store.applyOpen(makeOpen(1, page("One.\n\nTwo.")));
+		expect(shown(store)).toEqual([
+			"agent_step 2: One.\n\nTwo.",
+			"agent_step 5: Next.",
+		]);
+	});
+
+	it("drops every tail when the stream reconnects, when it ends, and for a frame of another generation", () => {
+		const store = opened();
+		store.applyText(frame("thought", "Hm", 2));
+		store.applyText(frame("text", "One.", 3));
+		expect(store.tailEvents(THREAD).map((e) => e.kind)).toEqual([
+			"thought",
+			"agent_step",
+		]);
+		store.dropText();
+		expect(store.tailEvents(THREAD)).toEqual([]);
+		expect(store.change).toBe("update");
+
+		store.applyText(frame("thought", "Hm", 2));
+		store.applyText(frame("text", "One.", 3));
+		expect(store.tailEvents(THREAD).map((e) => e.kind)).toEqual([
+			"thought",
+			"agent_step",
+		]);
+		store.applyDone({ gen: 1, through: 1, lost: 0 });
+		expect(store.tailEvents(THREAD)).toEqual([]);
+
+		store.applyText({ ...frame("text", "Stale", 2), gen: 0 });
+		expect(store.tailEvents(THREAD)).toEqual([]);
+	});
+
+	it("shows no tail in a window that stops before the record's end, and keeps it out of the snapshot", () => {
+		const store = opened(true);
+		store.applyText(frame("text", "One.", 2));
+		expect(store.tailEvents(THREAD)).toEqual([]);
+
+		const atEnd = opened();
+		atEnd.applyText(frame("text", "One.", 2));
+		expect(atEnd.snapshot()?.items.map((i) => i.key)).toEqual(["run:1"]);
 	});
 });
