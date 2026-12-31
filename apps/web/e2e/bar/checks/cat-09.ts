@@ -35,7 +35,7 @@ export default defineChecks([
 
 			const fails: string[] = [];
 			if (
-				!/^Worked\b.*(\b(Ran|Read|Searched|Used|Edited) \d+|\d+ steps?)/.test(
+				!/^Worked\b.*(\b(ran|read|searched|used|edited) \d+|\d+ steps?)/i.test(
 					work,
 				)
 			)
@@ -46,7 +46,7 @@ export default defineChecks([
 				);
 			if (work.includes("PrismaLens"))
 				fails.push("PrismaLens actions are counted inside the ordinary half");
-			if (/\b(Ran|Read|Searched|Used) \d+/.test(pl))
+			if (/\b(ran|read|searched|used) \d+/i.test(pl))
 				fails.push("ordinary work is counted inside the PrismaLens half");
 
 			return verdict(
@@ -145,15 +145,10 @@ export default defineChecks([
 			made.push(askId);
 			await waitForAsk(page, askId);
 			await open(`/threads/${askId}`);
-			const waiting = page.locator('[data-testid="step"]', {
-				has: page.locator('[data-testid="step-verb"]', { hasText: "Waiting" }),
-			});
-			await expect(waiting.first()).toBeVisible({ timeout: 20_000 });
-			const doing =
-				(
-					await waiting.first().getByTestId("step-toggle").textContent()
-				)?.trim() ?? "";
-			if (!/^Waiting\s*\S/.test(doing))
+			const waiting = page.getByTestId("transcript-ask-ref");
+			await expect(waiting).toBeVisible({ timeout: 20_000 });
+			const doing = (await waiting.textContent())?.trim() ?? "";
+			if (!doing.startsWith("Asked for approval"))
 				fails.push(`the waiting row reads "${doing}", not what it waits on`);
 
 			return verdict(
@@ -168,6 +163,11 @@ export default defineChecks([
 			await open(sim.thread("huge.diff", 1));
 			await expect(page.getByTestId("thread-page")).toBeVisible();
 
+			// The Standard view holds a finished turn's card inside its "Worked for" line.
+			const turn = page.getByTestId("turn-fold").first();
+			await expect(turn).toBeVisible({ timeout: 45_000 });
+			if ((await turn.getAttribute("aria-expanded")) === "false")
+				await turn.click();
 			const card = page.getByTestId("turn-changes").first();
 			await expect(card).toBeVisible({ timeout: 15_000 });
 			const label =
@@ -196,107 +196,53 @@ export default defineChecks([
 	},
 	{
 		item: "9.5",
-		async run({ page, open, sim }) {
+		run: tracked(async ({ page, open }, made) => {
 			const fails: string[] = [];
-			// A tool group of more than 8 steps shows 3 at each end and folds the rest into "N more".
-			let group = "";
-			let folded = 0;
-			let revealed = 0;
-			// The view level is one setting per person; reset it before the page loads (Full draws no fold and is slow to click).
-			const saved = (await (
-				await page.request.get("/api/settings/person")
-			).json()) as { values: Record<string, string> };
-			await page.request.put("/api/settings/person", {
-				data: { values: { ...saved.values, "pl.transcriptView": "standard" } },
+			// A tool group of more than 30 steps shows 10 at each end and folds the rest into "N more" (#811).
+			const id = await createChatThread(
+				page,
+				"fake-session:many-tools test-9-5",
+			);
+			made.push(id);
+			await open(`/threads/${id}`);
+			await expect(page.getByText("All 34 routes read.")).toBeVisible({
+				timeout: 45_000,
 			});
-			for (const path of [
-				sim.thread("seed: long-thread"),
-				sim.thread("agent.runaway"),
-			]) {
-				await open(path);
-				await expect(page.getByTestId("thread-page")).toBeVisible();
-				// Folds exist at the Standard view only; the level is one setting per person, so another check may have left it on Full (#1101 cat 12.6).
-				const headers = page.getByTestId("tools-expand");
-				const n = await headers.count();
-				for (let i = 0; i < n && !group; i++) {
-					const header = headers.nth(i);
-					const text = (await header.textContent()) ?? "";
-					const size = (text.match(/\d+/g) ?? []).reduce(
-						(s, m) => s + Number(m),
-						0,
-					);
-					if (size < 9) continue;
-					await header.scrollIntoViewIfNeeded();
-					await header.click();
-					const unfold = page.getByTestId("steps-unfold").first();
-					if (!(await unfold.isVisible())) continue;
-					group = `"${text.trim()}"`;
-					folded = Number(
-						/(\d+) more/.exec((await unfold.textContent()) ?? "")?.[1] ?? 0,
-					);
-					const before = await page.getByTestId("step").count();
-					await unfold.click();
-					await expect(unfold).toBeHidden();
-					revealed = (await page.getByTestId("step").count()) - before;
-					if (folded <= 0 || revealed < folded)
-						fails.push(
-							`the fold named ${folded} steps and opening showed ${revealed}`,
-						);
-				}
-				if (group) break;
-			}
+			// A finished turn holds its steps inside its "Worked for" line.
+			const turn = page.getByTestId("turn-fold").first();
+			await expect(turn).toBeVisible({ timeout: 15_000 });
+			if ((await turn.getAttribute("aria-expanded")) === "false")
+				await turn.click();
+			const group = page.getByTestId("tools-expand").first();
+			await expect(group.or(page.getByTestId("step").first())).toBeVisible();
+			if ((await group.count()) > 0) await group.click();
 
-			// Otherwise the runaway thread's long run: its ends stay in view around one fold line.
-			let run = "";
-			if (!group) {
-				// The runaway thread is still open from the search above; a third load does not fit the check's 180 s on the slow link.
-				// The Standard view folds a finished turn into one "Worked for" line; open it to reach the run's own fold.
-				const turn = page.getByTestId("turn-fold").first();
-				await turn.waitFor({ timeout: 30_000 }).catch(() => undefined);
-				if (
-					(await turn.getAttribute("aria-expanded").catch(() => null)) ===
-					"false"
-				)
-					await turn.evaluate((el) => (el as HTMLElement).click());
-				const fold = page.getByTestId("run-fold").first();
-				await expect(fold).toBeVisible({ timeout: 30_000 });
-				run = (await fold.textContent())?.trim() ?? "";
-				const around = fold.locator("xpath=ancestor::li[1]");
-				// The ends draw as the earlier rows load, later on the slow link (#1101 cat 9).
-				await around
-					.locator("xpath=following-sibling::li")
-					.first()
-					.waitFor({ timeout: 30_000 })
-					.catch(() => undefined);
-				await around
-					.locator("xpath=preceding-sibling::li")
-					.first()
-					.waitFor({ timeout: 30_000 })
-					.catch(() => undefined);
-				if ((await around.locator("xpath=preceding-sibling::li").count()) === 0)
-					fails.push("no row shows before the fold");
-				if ((await around.locator("xpath=following-sibling::li").count()) === 0)
-					fails.push("no row shows after the fold");
-				const rows = Number(/(\d+) rows/.exec(run)?.[1] ?? 0);
-				const listed = () => page.locator("li").count();
-				const before = await listed();
-				// The list re-renders while it loads, so a pointer click never finds the button stable on the slow link.
-				await fold.evaluate((el) => (el as HTMLElement).click());
-				await expect
-					.poll(async () => (await listed()) - before, { timeout: 30_000 })
-					.toBeGreaterThan(0)
-					.catch(() => undefined);
-				revealed = (await listed()) - before;
-				if (rows === 0 || revealed < 1)
-					fails.push(`"${run}" opened to ${revealed} more rows`);
-			}
+			const titles = async () =>
+				(await page.getByTestId("step-title").allTextContents()).map(
+					(t) => /part\d\d/.exec(t)?.[0] ?? t,
+				);
+			const unfold = page.getByTestId("steps-unfold");
+			await expect(unfold).toBeVisible();
+			const line = (await unfold.textContent())?.trim() ?? "";
+			const ends = await titles();
+			if (line !== "14 more")
+				fails.push(`the fold reads "${line}", not 14 more`);
+			const parts = Array.from(
+				{ length: 34 },
+				(_, i) => `part${String(i + 1).padStart(2, "0")}`,
+			);
+			if (ends.join() !== [...parts.slice(0, 10), ...parts.slice(-10)].join())
+				fails.push(`the group's ends read ${ends.join(", ")}`);
+			await unfold.click();
+			await expect(unfold).toBeHidden();
+			const all = await titles();
+			if (all.join() !== parts.join())
+				fails.push(`opening it showed ${all.length} of 34, or out of order`);
 
 			return verdict(
 				fails,
-				group
-					? `tool group ${group} showed its ends and folded ${folded} steps into "N more"; opening it showed ${revealed} more`
-					: `no tool group of 9 or more steps is staged; the runaway run read "${run}" with rows on both sides, and opening it showed ${revealed} more rows; a flagged or asked step staying in view was not exercised`,
+				`34 steps showed ${ends.length} at the ends around "${line}"; opening it showed ${all.length}; a flagged or asked step staying in view was not exercised`,
 			);
-		},
+		}),
 	},
 ]);
