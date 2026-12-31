@@ -289,3 +289,11 @@ svg.text-warn {
 :root[data-frameless] #boot :is([data-testid="sidebar"], [data-testid="topbar"]) {
 	display: none;
 }
+
+/* Each block of a reply has its own wrapper; its paragraphs keep the margins between blocks. */
+[data-md-block]:not(:first-child) > p:first-child {
+	margin-top: 0.375rem;
+}
+[data-md-block]:not(:last-child) > p:last-child {
+	margin-bottom: 0.375rem;
+}

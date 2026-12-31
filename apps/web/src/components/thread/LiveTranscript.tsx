@@ -213,6 +213,15 @@ export const LiveTranscript = memo(function LiveTranscript({
 			stop();
 		};
 	}, [find, box]);
+	// A send to a resting agent moves the view; one that waits its turn leaves it alone.
+	const newest = run.pending.at(-1)?.id ?? null;
+	const [sent, setSent] = useState<string | null>(null);
+	const counted = useRef(newest);
+	if (newest !== counted.current) {
+		counted.current = newest;
+		if (!newest) setSent(null);
+		else if (!run.isActive) setSent(newest);
+	}
 	const transcriptWindow: TranscriptWindow | undefined = useMemo(
 		() =>
 			win
@@ -231,6 +240,7 @@ export const LiveTranscript = memo(function LiveTranscript({
 						earlier: earlierCount(win.index?.entries, win.store.lo),
 						onToTail: () => void win.toTail(),
 						onFollow: win.follow,
+						sent,
 						connection: win.connection,
 						unsaved: win.unsaved,
 						lost: win.lost,
@@ -248,6 +258,7 @@ export const LiveTranscript = memo(function LiveTranscript({
 			divider,
 			leftAt,
 			keepPlace,
+			sent,
 		],
 	);
 	if (!inv) return null;
@@ -263,26 +274,18 @@ export const LiveTranscript = memo(function LiveTranscript({
 			forkOf: { id },
 		});
 	};
+	// A send to a resting agent reads Thinking from the press, before the run reads as live.
+	const unheard =
+		!run.isActive && (run.isSending || run.awaitingFollowUp)
+			? run.pending.findLast((p) => !p.undelivered)
+			: undefined;
+	const working = run.isActive || !!unheard;
 	// The live line is always last; only it takes the status's quiet time.
 	const tail = items.at(-1);
-	// A start the status already calls quiet reads Quiet, as the header does.
-	const quietStart =
-		tail?.kind === "line" &&
-		tail.key === "starting" &&
-		!opening &&
-		statusRead?.status === "working" &&
-		statusRead.quietSince
-			? statusRead.quietSince
-			: null;
-	const kept: TranscriptItem[] = quietStart
+	const kept: TranscriptItem[] = unheard
 		? [
-				...items.slice(0, -1),
-				{
-					kind: "thinking",
-					key: "thinking",
-					since: quietStart,
-					quiet: quietStart,
-				},
+				...items,
+				{ kind: "thinking", key: "thinking", since: unheard.at, quiet: null },
 			]
 		: tail?.kind === "thinking" && statusRead
 			? [
@@ -302,13 +305,13 @@ export const LiveTranscript = memo(function LiveTranscript({
 		...(notOpened
 			? [{ kind: "divider" as const, key: "not-opened", text: notOpened }]
 			: []),
-		...kept
-			.slice(first + 1)
-			.map((i) =>
-				opening && i.kind === "line" && i.key === "starting"
-					? { ...i, text: opening }
+		...kept.slice(first + 1).map(
+			(i): TranscriptItem =>
+				// Repositories still opening say which; the start otherwise reads Thinking.
+				opening && i.kind === "thinking" && i.starting
+					? { kind: "line", key: "starting", text: opening }
 					: i,
-			),
+		),
 	];
 	// Another thread's words open one an agent started or one holding copied work: never "You" (#1101 cat 10).
 	const openedOn = run.events.find((e) => e.kind === "operator_message");
@@ -367,7 +370,7 @@ export const LiveTranscript = memo(function LiveTranscript({
 						briefFrom={briefFrom}
 						steps={steps}
 						runId={id}
-						foldTurns={{ live: run.isActive }}
+						foldTurns={{ live: working }}
 						onOpenSubagent={onOpenSubagent}
 						links={links}
 						window={transcriptWindow}

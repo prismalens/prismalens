@@ -510,6 +510,8 @@ export function useThreadRun(
 		isStopping: cancel.isPending,
 		sendMessage,
 		isSending: message.isPending,
+		/** A follow-up the API took whose run has not read as live yet. */
+		awaitingFollowUp,
 		pending: pendingItems,
 		/** Messages waiting for the agent's next pause, across reloads (#820). */
 		queued,

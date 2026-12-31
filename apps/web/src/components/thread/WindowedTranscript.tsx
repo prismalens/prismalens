@@ -24,6 +24,7 @@ import { TOOL_LINE, ToolLineChevron } from "@/components/kit/ToolLine";
 import { Ring } from "@/components/shared/Ring";
 import { HOLD_PLACE } from "@/components/thread/session/TurnInput";
 import type { ReadingPlace } from "@/lib/reading-place";
+import { sentRowIndex, tailRoom } from "@/lib/tail-room";
 import type { TranscriptItem } from "@/lib/thread-events";
 import type { Connection } from "@/lib/thread-window/use-thread-window";
 import type { EdgeState } from "@/lib/thread-window/window-store";
@@ -41,6 +42,8 @@ export interface TranscriptRowNode {
 	keep?: boolean;
 	/** A row of work: the next one sits right under it. */
 	work?: boolean;
+	/** A message of yours: a send anchors the view on it. */
+	sent?: boolean;
 }
 
 export interface TranscriptWindow {
@@ -71,6 +74,8 @@ export interface TranscriptWindow {
 	/** Messages in the whole thread, for the "N new" count. */
 	messages: number;
 	onToTail: () => void;
+	/** The last message sent from this page to a resting agent: it is put near the top. */
+	sent?: string | null;
 	/** The reader reached or left the live tail. */
 	onFollow?: (on: boolean) => void;
 	connection: Connection;
@@ -124,6 +129,9 @@ const LEAVE_PX = 4;
 
 /** Rows drawn on each side of the focused one: some hold no control for Tab to stop at. */
 const TAB_ROWS = 3;
+
+/** Where a sent message sits under the top of the view. */
+const SENT_TOP = 8;
 
 const UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
 
@@ -482,8 +490,27 @@ export function WindowedTranscript({
 		if (Math.abs(moved) >= 1) el.scrollTop += moved;
 		return true;
 	}, []);
+	// The message just sent, while the room under it keeps it near the top.
+	const anchor = useRef<{ lastBefore: string | null } | null>(null);
+	const room = useRef<HTMLDivElement>(null);
+	const sizeRoom = useCallback(() => {
+		const el = scroller.current;
+		const pad = room.current;
+		const h = v.current;
+		if (!el || !pad) return;
+		let height = 0;
+		const at = anchor.current;
+		const i = at ? sentRowIndex(allRef.current, at.lastBefore) : -1;
+		if (i >= 0 && h)
+			height = tailRoom(
+				el.clientHeight,
+				pad.offsetTop - h.getItemOffset(i) + SENT_TOP,
+			);
+		if (pad.style.height !== `${height}px`) pad.style.height = `${height}px`;
+	}, []);
 	const pin = useCallback(() => {
 		const el = scroller.current;
+		sizeRoom();
 		for (const [row, top] of boxes.current) {
 			const box = el?.querySelector(`[data-row="${CSS.escape(row)}"] ${BOX}`);
 			if (!box) continue;
@@ -506,8 +533,39 @@ export function WindowedTranscript({
 			if (nearTail(el)) setFollowing(true);
 		}
 		if (atBottom.current) toEnd(el);
-	}, [win.hasAfter, setFollowing, land, holdPressed, toEnd]);
+	}, [win.hasAfter, setFollowing, land, holdPressed, toEnd, sizeRoom]);
 	const lastKey = all[all.length - 1]?.key;
+	// The last recorded row, so a send knows which message is the new one.
+	const lastRecorded = useRef<string | null>(null);
+	const sent = win.sent ?? null;
+	const sentBefore = useRef(sent);
+	const { onToTail, hasAfter: later } = win;
+	useLayoutEffect(() => {
+		if (sent === sentBefore.current) return;
+		sentBefore.current = sent;
+		if (!sent) {
+			anchor.current = null;
+			sizeRoom();
+			return;
+		}
+		anchor.current = { lastBefore: lastRecorded.current };
+		// Sending is asking to see the answer, from wherever the reader was.
+		holdingItem.current = false;
+		returning.current = false;
+		landing.current = null;
+		pressed.current = null;
+		readerAt.current = 0;
+		asked.current = false;
+		setFollowing(true);
+		if (later) {
+			tailRequested.current = true;
+			onToTail();
+		}
+		pinSoon();
+	}, [sent, later, onToTail, setFollowing, pinSoon, sizeRoom]);
+	useLayoutEffect(() => {
+		lastRecorded.current = all.findLast((r) => r.at)?.at ?? null;
+	});
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new last row or count is what moves the tail.
 	useLayoutEffect(() => {
 		// In the frame, before its paint: reading the height here in the commit would force a
@@ -831,6 +889,7 @@ export function WindowedTranscript({
 							: `${win.unsaved + win.lost} events not saved`}
 					</p>
 				)}
+				<div ref={room} aria-hidden data-testid="transcript-room" />
 			</div>
 			{win.connection === "reconnecting" && live && (
 				// The page's own line says it once the whole connection is down.

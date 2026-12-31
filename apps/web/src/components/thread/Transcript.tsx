@@ -447,6 +447,11 @@ export const Transcript = memo(function Transcript({
 	useAppCommand("expandAll", () => setExpandAll((e) => !e), answersKeys);
 	const level = expandAll ? "full" : view;
 	const fold = useFoldState(level, foldsOf);
+	const [since] = useState(() => Date.now());
+	const fadeScope = useMemo(
+		() => ({ scope: foldsOf ?? "", since }),
+		[foldsOf, since],
+	);
 	const { turnStarts, turnKey, openedStep } = useMemo(() => {
 		const turnStarts = items.flatMap((it, i) =>
 			it.kind === "operator" && it.state !== "queued" ? [i] : [],
@@ -855,6 +860,7 @@ export const Transcript = memo(function Transcript({
 			});
 		} else if (shown && !inSegment.has(i))
 			push(i, {
+				sent: item.kind === "operator" && !item.inbound && !item.system,
 				key: item.key,
 				at,
 				node: (
@@ -1001,45 +1007,49 @@ export const Transcript = memo(function Transcript({
 		}
 	if (win)
 		return (
+			<FadeContext.Provider value={fadeScope}>
+				<FoldProvider value={fold}>
+					<TranscriptLinksContext.Provider value={linkValue}>
+						<EditProvider edit={edit}>
+							<WindowedTranscript
+								rows={rows}
+								win={win}
+								live={!!live}
+								level={level}
+							/>
+						</EditProvider>
+					</TranscriptLinksContext.Provider>
+				</FoldProvider>
+			</FadeContext.Provider>
+		);
+	return (
+		<FadeContext.Provider value={fadeScope}>
 			<FoldProvider value={fold}>
 				<TranscriptLinksContext.Provider value={linkValue}>
 					<EditProvider edit={edit}>
-						<WindowedTranscript
-							rows={rows}
-							win={win}
-							live={!!live}
-							level={level}
-						/>
+						<Conversation className="h-full" data-testid="transcript-scroller">
+							<ConversationContent className="pt-5 pr-4 pb-2 pl-(--lane-pl)">
+								<ol
+									className="mx-auto flex w-full max-w-(--lane-w) min-w-0 list-none flex-col gap-3 p-0"
+									data-testid="transcript"
+									data-level={level}
+									data-copy-markdown
+									data-empty={empty ? "" : undefined}
+								>
+									{rows.map((r) => (
+										<Fragment key={r.key}>{r.node}</Fragment>
+									))}
+								</ol>
+							</ConversationContent>
+							<ConversationScrollButton />
+							<ReleaseOnUnfold open={turns.some((t) => fold.isOpen(t.key))} />
+							{/* A jump to a step unfolds its group; the growth must not pull the reader back to the bottom. */}
+							<ReleaseOnUnfold open={(steps?.highlight ?? null) !== null} />
+						</Conversation>
 					</EditProvider>
 				</TranscriptLinksContext.Provider>
 			</FoldProvider>
-		);
-	return (
-		<FoldProvider value={fold}>
-			<TranscriptLinksContext.Provider value={linkValue}>
-				<EditProvider edit={edit}>
-					<Conversation className="h-full" data-testid="transcript-scroller">
-						<ConversationContent className="pt-5 pr-4 pb-2 pl-(--lane-pl)">
-							<ol
-								className="mx-auto flex w-full max-w-(--lane-w) min-w-0 list-none flex-col gap-3 p-0"
-								data-testid="transcript"
-								data-level={level}
-								data-copy-markdown
-								data-empty={empty ? "" : undefined}
-							>
-								{rows.map((r) => (
-									<Fragment key={r.key}>{r.node}</Fragment>
-								))}
-							</ol>
-						</ConversationContent>
-						<ConversationScrollButton />
-						<ReleaseOnUnfold open={turns.some((t) => fold.isOpen(t.key))} />
-						{/* A jump to a step unfolds its group; the growth must not pull the reader back to the bottom. */}
-						<ReleaseOnUnfold open={(steps?.highlight ?? null) !== null} />
-					</Conversation>
-				</EditProvider>
-			</TranscriptLinksContext.Provider>
-		</FoldProvider>
+		</FadeContext.Provider>
 	);
 });
 
@@ -1132,10 +1142,29 @@ const TranscriptLinksContext = createContext<
 const NO_TARGETS: ReadonlyMap<string, LinkTarget> = new Map();
 
 /** One agent message; with a page's links, they resolve once it has settled. */
-function ProseText({ id, text }: { id: string; text: string }) {
+/** Whose replies these are, and since when this transcript has been watched. */
+const FadeContext = createContext({ scope: "", since: 0 });
+
+function ProseText({
+	id,
+	text,
+	at,
+}: {
+	id: string;
+	text: string;
+	at?: string;
+}) {
 	const links = useContext(TranscriptLinksContext);
-	if (!links) return <MessageResponse>{text}</MessageResponse>;
-	return <LinkedProse id={id} text={text} links={links} />;
+	const { scope, since } = useContext(FadeContext);
+	const fade = useMemo(
+		() => ({
+			key: `${scope}:${id}`,
+			fresh: !!at && Date.parse(at) >= since,
+		}),
+		[scope, id, at, since],
+	);
+	if (!links) return <MessageResponse fade={fade}>{text}</MessageResponse>;
+	return <LinkedProse id={id} text={text} links={links} fade={fade} />;
 }
 
 /** One `links/resolve` call per message, cached by its key. */
@@ -1143,10 +1172,12 @@ function LinkedProse({
 	id,
 	text,
 	links,
+	fade,
 }: {
 	id: string;
 	text: string;
 	links: TranscriptLinks & { liveProse?: string };
+	fade: { key: string; fresh: boolean };
 }) {
 	const candidates = useMemo(() => linkCandidates(text), [text]);
 	const resolved = useResolvedLinks(
@@ -1172,7 +1203,11 @@ function LinkedProse({
 		}),
 		[links.href, links.open, links.threadId, targets],
 	);
-	return <MessageResponse links={value}>{shown}</MessageResponse>;
+	return (
+		<MessageResponse links={value} fade={fade}>
+			{shown}
+		</MessageResponse>
+	);
 }
 
 /** Unfolding grows the log; without this the follow-the-tail lock pulls a jump back to the bottom. */
@@ -1527,7 +1562,7 @@ const TranscriptRow = memo(function TranscriptRow({
 			return withMenu(
 				item.text,
 				<li
-					className={cn(ENTER, hoverActions && "group/msg relative")}
+					className={cn(hoverActions && "group/msg relative")}
 					data-testid="transcript-agent"
 				>
 					{/* In its own row's top gap: a later row would paint over it below. */}
@@ -1541,7 +1576,7 @@ const TranscriptRow = memo(function TranscriptRow({
 					)}
 					{item.text && (
 						<div data-testid="transcript-prose" className="leading-[22px]">
-							<ProseText id={item.key} text={item.text} />
+							<ProseText id={item.key} text={item.text} at={item.at} />
 						</div>
 					)}
 					<CitedIn eventKey={itemEventKey(item.key)} />

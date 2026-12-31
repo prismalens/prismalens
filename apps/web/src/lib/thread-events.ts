@@ -568,6 +568,8 @@ export type TranscriptItem =
 			kind: "thinking";
 			key: string;
 			since: string;
+			/** Nothing has come back yet: the run is only starting. */
+			starting?: boolean;
 			/** The agent's own question it stopped for, answered in the dock. */
 			question?: { askId: string; title: string };
 			/** The thread status's quiet start, the header's one source; null when it is not quiet. */
@@ -2032,7 +2034,17 @@ export function deriveTranscript(
 			!items.some((i) => i.kind !== "operator")
 		) {
 			// Only a run with nothing past its first message is starting; after a tool call it is working.
-			items.push({ kind: "line", key: "starting", text: "Starting…" });
+			// The same row the wait between steps draws, so nothing changes under the reader.
+			items.push({
+				kind: "thinking",
+				key: "thinking",
+				starting: true,
+				since:
+					lastTs ??
+					run.startedAt ??
+					items.findLast((i) => i.kind === "operator")?.at ??
+					new Date().toISOString(),
+			});
 		} else if (lastTs && waiting.length === 0 && (!toolRunning || question)) {
 			items.push({
 				kind: "thinking",

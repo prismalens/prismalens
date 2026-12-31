@@ -2,7 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import type { Components } from "hast-util-to-jsx-runtime";
-import { memo, startTransition, useEffect, useState } from "react";
+import { memo, startTransition, useEffect, useRef, useState } from "react";
+import type { MarkdownBlock, MarkdownBlocks } from "@/lib/markdown-blocks";
+import { blockBirths, fadeDelay } from "@/lib/reply-fade";
 
 export type { Components as MarkdownComponents };
 
@@ -42,15 +44,45 @@ export function bareMarkdown(md: string): string {
 		.replace(/^\s{0,3}>\s?/gm, "");
 }
 
-/** A block of rendered markdown; re-parses only when the text changes. */
+/** Which reply this is, and whether it arrived while the reader watched. */
+export interface ReplyFade {
+	key: string;
+	fresh: boolean;
+}
+
+const TopBlock = memo(function TopBlock({
+	block,
+	components,
+	birth,
+}: {
+	block: MarkdownBlock;
+	components: Components;
+	birth: number;
+}) {
+	// Read once: a delay that changed under a running fade would make it jump.
+	const [delay] = useState(() => fadeDelay(birth, Date.now()));
+	return (
+		<div
+			data-md-block
+			className={delay === null ? undefined : "reply-fade"}
+			style={delay === null ? undefined : { animationDelay: `${delay}ms` }}
+		>
+			{renderer?.renderTree(block.tree, components)}
+		</div>
+	);
+});
+
+/** Rendered markdown, block by block: growing text re-parses only its open last block. */
 export const Markdown = memo(function Markdown({
 	children,
 	components,
 	className,
+	fade,
 }: {
 	children: string;
 	components: Components;
 	className?: string;
+	fade?: ReplyFade;
 }) {
 	// The renderer swaps in from a transition: a long transcript re-renders its prose in
 	// slices that yield, not in one task.
@@ -68,10 +100,26 @@ export const Markdown = memo(function Markdown({
 			live = false;
 		};
 	}, [ready]);
+	const last = useRef<MarkdownBlocks>(undefined);
+	if (ready && last.current?.text !== children)
+		last.current = ready.splitBlocks(children, last.current);
+	const blocks = ready ? (last.current?.blocks ?? []) : null;
+	const births =
+		fade && blocks
+			? blockBirths(fade.key, blocks.length, fade.fresh, Date.now())
+			: null;
 	return (
 		<div className={className}>
-			{ready ? (
-				ready.renderMarkdown(children, components)
+			{blocks ? (
+				blocks.map((b, i) => (
+					<TopBlock
+						// Where a block starts does not move while the text grows.
+						key={b.start}
+						block={b}
+						components={components}
+						birth={births?.[i] ?? 0}
+					/>
+				))
 			) : (
 				<p className="whitespace-pre-wrap">{bareMarkdown(children)}</p>
 			)}
