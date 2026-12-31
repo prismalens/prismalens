@@ -12,11 +12,12 @@ import {
 	type HarnessId,
 } from "@prismalens/wire/config/harness";
 import { Link } from "@tanstack/react-router";
-import { Lock, Moon, Pencil, Play, TriangleAlert } from "lucide-react";
+import { Lock, Moon, Pencil, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import type { SurfaceCtx } from "@/components/kit/actions";
 import { Status } from "@/components/kit/Status";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
+import { PlaySign } from "@/components/kit/signs";
 import { spanText } from "@/components/schedules/schedule-form";
 import {
 	clock,
@@ -91,7 +92,7 @@ export function LatestNote({
 					</Button>
 					{canEdit && (
 						<Button variant="ghost" onClick={onRun}>
-							<Play />
+							<PlaySign />
 							Run now
 						</Button>
 					)}
@@ -251,7 +252,7 @@ export function ScheduleHeader({
 				{canEdit ? (
 					<>
 						<Button variant="secondary" onClick={ctx.runNow} disabled={running}>
-							<Play />
+							<PlaySign />
 							<span className="max-sm:sr-only">Run now</span>
 						</Button>
 						<Button variant="secondary" onClick={ctx.edit}>

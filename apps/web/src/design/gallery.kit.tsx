@@ -11,7 +11,6 @@ import {
 	Pencil,
 	Pin,
 	Plus,
-	SquareTerminal,
 	Star,
 } from "lucide-react";
 import { type ComponentProps, type ReactNode, useState } from "react";
@@ -28,6 +27,7 @@ import { Rail, type RailBreak, type RailItem } from "@/components/kit/Rail";
 import { ResponseActions } from "@/components/kit/ResponseActions";
 import { Status, type StatusKind, statusKinds } from "@/components/kit/Status";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
+import { CommandSign } from "@/components/kit/signs";
 import { TabPanel, Tabs } from "@/components/kit/Tabs";
 import { Text } from "@/components/kit/Text";
 import { type ToolCall, ToolGroup, ToolLine } from "@/components/kit/ToolLine";
@@ -506,7 +506,7 @@ const CALLS: ToolCall[] = [
 	},
 	{
 		id: "r2",
-		icon: SquareTerminal,
+		icon: CommandSign,
 		verb: "Ran",
 		subject: "kubectl logs checkout-241-0 --tail=200",
 		mono: true,
@@ -549,7 +549,7 @@ function Tools() {
 				<ToolLine
 					call={{
 						id: "fail",
-						icon: SquareTerminal,
+						icon: CommandSign,
 						verb: "Ran",
 						subject: "pnpm test",
 						mono: true,

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { MessageSquare, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { type PickerOption, pickerList } from "@/components/kit/Picker";
+import { NoProjectSign } from "@/components/kit/signs";
 import { ProjectsProblem } from "@/components/projects/ProjectsProblem";
 import { Loading } from "@/components/shared/State";
 import { ProjectMarkPart } from "@/components/shell/RowLines";
@@ -68,7 +69,7 @@ export function NewThreadInList({
 					{
 						id: "none",
 						name: "No project",
-						icon: MessageSquare,
+						icon: NoProjectSign,
 						testId: "new-in-none",
 					},
 				]}

@@ -2,8 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import { runnableCommand } from "@prismalens/wire";
-import { SquareTerminal } from "lucide-react";
+import { TerminalSign } from "lucide-react";
 import { createContext, useContext } from "react";
+import { TerminalSign } from "@/components/kit/signs";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
 import { terminalStore, useTerminalState } from "@/lib/terminal/store";
@@ -66,7 +67,7 @@ function WhenAvailable({
 						onSent?.();
 					}}
 				>
-					<SquareTerminal aria-hidden className="size-3.5" />
+					<TerminalSign aria-hidden className="size-3.5" />
 				</button>
 			</Hint>
 		);

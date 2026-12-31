@@ -8,14 +8,7 @@ import {
 } from "@prismalens/wire";
 import type { HarnessId } from "@prismalens/wire/config/harness";
 import { Link, useNavigate } from "@tanstack/react-router";
-import {
-	Bot,
-	Clock,
-	FolderGit2,
-	MessageSquare,
-	Plus,
-	Settings2,
-} from "lucide-react";
+import { Bot, Clock, FolderGit2, Plus, Settings2 } from "lucide-react";
 import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import {
@@ -28,6 +21,7 @@ import { forLogin, providerState } from "@/components/agent/agent-choice";
 import { agentReadiness } from "@/components/agent/agent-readiness";
 import { markLook } from "@/components/kit/marks";
 import { Picker, type PickerOption } from "@/components/kit/Picker";
+import { NoProjectSign } from "@/components/kit/signs";
 import { AddProjectFlow } from "@/components/projects/AddProjectFlow";
 import { ProjectsProblem } from "@/components/projects/ProjectsProblem";
 import type { SchedulePrefill } from "@/components/schedules/ScheduleDialog";
@@ -307,7 +301,7 @@ function SubjectPicker({
 		{
 			id: "none",
 			name: "No project",
-			icon: MessageSquare,
+			icon: NoProjectSign,
 			testId: "subject-none",
 		},
 		...menu.projects.map((p) => ({
