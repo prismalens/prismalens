@@ -38,23 +38,6 @@ export function changedHistory(base, head) {
 }
 
 /**
- * Pre-release builds already recorded these files, by blob id, so they keep their names although
- * the base has a later one. The list goes when 0.6.0 ships.
- */
-const RECORDED_EARLY = new Map([
-	["20261224020000_tool_clients", "c30062c7632ccec51887f762e374fdf0aa404914"],
-	["20261224030000_thread_batches", "53f8b0f3bdff5adb9454bb4b609c12aac30d7667"],
-	["20261224040000_cron_fires", "4f9e242aaceb4745e4fc382c75b7a4eeb73c1135"],
-	["20261224050000_thread_reports", "ffd6e4c8fe0874c4a81246307eb5d1e63003a095"],
-	[
-		"20261224060000_thread_commands",
-		"41bf103e542f486e3609a77d8eecc5ffe6bf6a0f",
-	],
-	["20261225000000_message_queue", "e8dc6cd871266a0af51a73cbc3b1134f080daa18"],
-	["20261225130000_queue_hold", "d065282d27f80ee345b5ba7da40a7923dd5ac730"],
-]);
-
-/**
  * Migrations the base ref lacks that are not later than its newest one. The same time counts as
  * misplaced: the rest of the name would decide the order.
  * @param {string[]} base migration names on the base ref
@@ -67,7 +50,7 @@ export function misplacedMigrations(base, head) {
 	return {
 		newest,
 		misplaced: head
-			.filter((name) => !base.includes(name) && !RECORDED_EARLY.has(name))
+			.filter((name) => !base.includes(name))
 			.filter((name) => name < newest || time(name) === time(newest))
 			.sort(),
 	};
@@ -138,6 +121,23 @@ function main() {
 				git(["hash-object", "--no-filters", "--", path]).trim(),
 			]),
 	);
+	// Only the final 0.6.0 cut may replace the experimental schema. Both trees
+	// are pinned so the exception expires as soon as the base takes the cut.
+	const experimental = "283eef599954785e6225f5299c068204429ce53f";
+	const baseline = "931e41d00cce2c8406a0b586f6135bb8ce165c49";
+	const tree = (rev) => git(["rev-parse", `${rev}:${SCHEMA_DIR}`]).trim();
+	const sql = `${SCHEMA_DIR}/20261231000000_baseline_060/migration.sql`;
+	if (
+		tree(mergeBase) === experimental &&
+		tree(ref) === experimental &&
+		tree("HEAD") === baseline &&
+		git(["status", "--porcelain", "--", SCHEMA_DIR]) === "" &&
+		git(["hash-object", "--no-filters", "--", sql]).trim() ===
+			git(["rev-parse", `HEAD:${sql}`]).trim()
+	) {
+		console.log("migration-history: verified the final 0.6.0 baseline");
+		return;
+	}
 	const bad = changedHistory(base, head);
 	for (const b of bad) console.error(`${b.path}: ${b.change} after the freeze`);
 	if (bad.length) {
@@ -153,24 +153,12 @@ function main() {
 		.filter((entry) => entry.isDirectory())
 		.map((entry) => entry.name);
 	const { newest, misplaced } = misplacedMigrations(onBase, here);
-	const differs = here.filter((name) => {
-		const recorded = RECORDED_EARLY.get(name);
-		if (!recorded || onBase.includes(name)) return false;
-		const path = `${SCHEMA_DIR}/${name}/migration.sql`;
-		return (
-			tryGit(["hash-object", "--no-filters", "--", path])?.trim() !== recorded
-		);
-	});
-	for (const name of differs)
-		console.error(
-			`${SCHEMA_DIR}/${name}/migration.sql: not the file pre-release builds recorded; restore it byte for byte`,
-		);
 	for (const name of misplaced)
 		console.error(
 			`${SCHEMA_DIR}/${name}: not later than ${newest}, the newest on ${ref}; rename it to a later time`,
 		);
-	if (misplaced.length || differs.length) process.exitCode = 1;
-	if (!bad.length && !misplaced.length && !differs.length)
+	if (misplaced.length) process.exitCode = 1;
+	if (!bad.length && !misplaced.length)
 		console.log(`migration-history: every migration on ${ref} is unchanged`);
 }
 

@@ -49,23 +49,27 @@ const TO = resolveServiceVersion();
 // The api package's `test` script builds dist first, so this spawns the current build.
 const MAIN = resolve("dist/src/bootstrap/main.js");
 const AT_COMMIT = pathToFileURL(resolve("test/scenarios/support/at-commit.mjs")).href;
-const shipped = resolveMigrationsDir();
-const all = readShippedMigrations(shipped).map((m) => m.name);
-const old = all.slice(0, -1);
+// Exercise a real upgrade even when the only shipped migration is the baseline.
+const oldMigrations = resolveMigrationsDir();
+const old = readShippedMigrations(oldMigrations).map((m) => m.name);
+const next = "29980101000000_activation";
+const all = [...old, next];
 const KEPT = `PrismaLens ${TO} is installed and your data is kept, but it couldn't start. Fix the problem below, then start it again.`;
 const DUE = new Date(Date.now() - 3 * 60 * 60_000);
 
 let root: string;
-let oldMigrations: string;
+let newMigrations: string;
 let brokenMigrations: string;
 const children: ChildProcess[] = [];
 
 beforeAll(() => {
 	root = mkdtempSync(join(tmpdir(), "pl-activation-"));
-	oldMigrations = join(root, "migrations-old");
-	for (const name of old) cpSync(join(shipped, name), join(oldMigrations, name), { recursive: true });
+	newMigrations = join(root, "migrations-new");
+	for (const name of old) cpSync(join(oldMigrations, name), join(newMigrations, name), { recursive: true });
+	mkdirSync(join(newMigrations, next));
+	writeFileSync(join(newMigrations, next, "migration.sql"), 'CREATE TABLE "activation_probe" ("id" INTEGER PRIMARY KEY);\n');
 	brokenMigrations = join(root, "migrations-broken");
-	for (const name of all) cpSync(join(shipped, name), join(brokenMigrations, name), { recursive: true });
+	cpSync(newMigrations, brokenMigrations, { recursive: true });
 	mkdirSync(join(brokenMigrations, "29990101000000_broken"));
 	writeFileSync(join(brokenMigrations, "29990101000000_broken", "migration.sql"), 'DROP TABLE "push_outbox";\n');
 });
@@ -167,6 +171,7 @@ async function start(home: string, name: string, at: Record<string, string> = {}
 			REACHED: file("reached"),
 			RELEASE: file("release"),
 			LOCK_TRIES: file("tries"),
+			PRISMALENS_MIGRATIONS_DIR: newMigrations,
 			...at,
 		},
 		stdio: ["ignore", "pipe", "pipe"],
@@ -318,7 +323,7 @@ it("a version that served and then stopped answering keeps what was written to i
 });
 
 it("a rollback cut short is not finished under the server that has the home", async () => {
-	const pl = await homeAt("owned", shipped);
+	const pl = await homeAt("owned", newMigrations);
 	const before = join(root, "owned.db");
 	cpSync(pl.databaseFile, before);
 	const app = await start(pl.home, "owned");
@@ -341,7 +346,7 @@ it("a rollback cut short is not finished under the server that has the home", as
 });
 
 it("a due schedule and an interrupted run wait for the commit, then each is taken up once", async () => {
-	const pl = await homeAt("effects", shipped);
+	const pl = await homeAt("effects", newMigrations);
 	const prisma = new PrismaClient({
 		adapter: new SqliteWorkerAdapter({
 			url: `file:${pl.databaseFile}`,
@@ -451,7 +456,7 @@ it.each([
 });
 
 it("a new version that can't read the database it migrated puts the old one back and exits, with no trial", async () => {
-	const pl = await homeAt("unreadable", shipped);
+	const pl = await homeAt("unreadable", newMigrations);
 	const app = await start(pl.home, "unreadable", { PRISMALENS_MIGRATIONS_DIR: brokenMigrations });
 	expect(await app.exited()).toBe(1);
 	expect(app.output()).toContain("Startup failed: ");
@@ -464,7 +469,7 @@ it("a new version that can't read the database it migrated puts the old one back
 });
 
 it("a new version that died after its migration still puts the old database back when it can't read it", async () => {
-	const pl = await homeAt("unreadable-again", shipped);
+	const pl = await homeAt("unreadable-again", newMigrations);
 	// The start that migrated and was killed before it read anything.
 	const cut = await runMigrations({ databaseFile: pl.databaseFile, migrationsDir: brokenMigrations });
 	expect(cut.applied).toEqual(["29990101000000_broken"]);
@@ -480,14 +485,14 @@ it("a new version that died after its migration still puts the old database back
 
 it("a new version that died after its migration goes on from it, and nothing goes back to the backup later", async () => {
 	const pl = await homeAt("readable-again", oldMigrations);
-	const cut = await runMigrations({ databaseFile: pl.databaseFile, migrationsDir: shipped });
+	const cut = await runMigrations({ databaseFile: pl.databaseFile, migrationsDir: newMigrations });
 	expect(cut.unprovenBackup).toBe(cut.backupFile);
 
 	const app = await start(pl.home, "readable-again");
 	await app.serves();
 	await kill(app.child);
 
-	const { status, unprovenBackup } = await runMigrations({ databaseFile: pl.databaseFile, migrationsDir: shipped });
+	const { status, unprovenBackup } = await runMigrations({ databaseFile: pl.databaseFile, migrationsDir: newMigrations });
 	expect({ status, unprovenBackup }).toEqual({ status: "up-to-date", unprovenBackup: null });
 	expect(pl.migrations()).toEqual(all);
 	expect(pl.kept()).toEqual(["proof.before"]);

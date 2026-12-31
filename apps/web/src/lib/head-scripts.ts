@@ -3,6 +3,7 @@
 
 // Relative imports only: vite.config.ts loads this file, and `@/` does not resolve there.
 import { FONT_COOKIE, SYSTEM_FONT_STACK } from "./appearance.ts";
+import { BOOT_FAULT_SCRIPT } from "./boot-fault.ts";
 import { EARLY_KEYS_SCRIPT } from "./early-keys.ts";
 import { EARLY_FETCH_SCRIPT } from "./first-paint.ts";
 import { FRAMELESS, MANAGING } from "./managing.ts";
@@ -29,4 +30,5 @@ export const HEAD_SCRIPTS: readonly string[] = [
 	EARLY_FETCH_SCRIPT,
 	PRE_PAINT,
 	EARLY_KEYS_SCRIPT,
+	BOOT_FAULT_SCRIPT,
 ];

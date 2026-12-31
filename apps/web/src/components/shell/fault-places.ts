@@ -5,10 +5,11 @@ import { defineClosed } from "@prismalens/wire/registry";
 
 /**
  * Where a crash is caught: the whole app, a page, a thread, or one pane of it. `restarted`
- * is any of them when a part of the page could not load across a restart (#1334 L3).
+ * is any of them when a part of the page could not load across a restart (#1334 L3). `boot`
+ * is the page before any script of the app has run.
  */
 export type FaultPlace =
-	"app" | "page" | "thread" | "transcript" | "panel" | "restarted";
+	"app" | "page" | "thread" | "transcript" | "panel" | "restarted" | "boot";
 
 export interface FaultView {
 	/** The plain sentence's head: what stopped, never the exception. */
@@ -65,6 +66,13 @@ const FAULT_PLACES: Record<FaultPlace, FaultView> = {
 		retry: "Reload",
 		home: false,
 		size: "pane",
+	},
+	boot: {
+		title: "PrismaLens has not loaded",
+		line: "It may be restarting, or part of it did not arrive. Your threads and drafts are kept. Reload to try again.",
+		retry: "Reload",
+		home: false,
+		size: "page",
 	},
 };
 
