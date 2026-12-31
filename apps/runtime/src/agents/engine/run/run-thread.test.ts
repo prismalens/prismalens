@@ -4215,8 +4215,8 @@ describe("Claude Code's tool servers over stdin", () => {
 		return file;
 	};
 	const claudeRow = () => {
-		const { facts, sessionMeta } = HARNESS_REGISTRY["claude-code"];
-		return { ...opts("ok").descriptor, companionBinary: "claude", facts, sessionMeta };
+		const { facts, sessionMeta, serversOverStdinMeta } = HARNESS_REGISTRY["claude-code"];
+		return { ...opts("ok").descriptor, companionBinary: "claude", facts, sessionMeta, serversOverStdinMeta };
 	};
 	const shared = {
 		servers: [{ name: "pl-docs", command: "/bin/docs", args: [], env: [{ name: "TOKEN", value: "tok-0123456789abcdef" }] }],

@@ -34,13 +34,17 @@ export const claudeCode = {
 				perTaskStopAffordance:
 					(o?.subagentsOnStop ?? SUBAGENTS_ON_STOP_DEFAULT) === "finish",
 				// Named because the adapter would use stdin, which fails the session on an older CLI.
-				mcpServersDelivery: o?.serversOverStdin ? "initialize" : "argv",
+				mcpServersDelivery: "argv",
 				settingsDelivery: "argv",
 				// Auto refuses an action it cannot check; on, the adapter would ask about it.
 				askWhenAutoModeCannotCheck: false,
 			},
 		},
 	}),
+	// For a CLI that reads them there (fact `serversOverStdin`); applied last, over an isolation layer.
+	serversOverStdinMeta: {
+		claudeCode: { options: { mcpServersDelivery: "initialize" } },
+	},
 	facts: {
 		...probed({
 			loadSession: true,
@@ -52,13 +56,13 @@ export const claudeCode = {
 		serversOverStdin: {
 			value: { since: "2.1.326" },
 			via: "source",
-			verifiedAt: { cli: "2.1.355", adapter: "0.120.1" },
+			verifiedAt: { cli: "2.1.329", adapter: "0.120.1" },
 			where: "claude-agent-sdk sdk.d.ts mcpServersDelivery",
 		},
 		systemPromptVia: {
 			value: "claude-meta",
 			via: "source",
-			verifiedAt: { cli: "2.1.355", adapter: "0.120.1" },
+			verifiedAt: { cli: "2.1.329", adapter: "0.120.1" },
 			where: "src/v1/acp-agent.ts params._meta?.systemPrompt",
 		},
 		subagentsOnStop: {
@@ -68,7 +72,7 @@ export const claudeCode = {
 				note: "A sub-agent the turn waits on always stops with it; one running in the background follows this setting.",
 			},
 			via: "source",
-			verifiedAt: { cli: "2.1.355", adapter: "0.120.1" },
+			verifiedAt: { cli: "2.1.329", adapter: "0.120.1" },
 			where:
 				"src/v1/acp-agent.ts perTaskStopAffordance, stopsWorkflowsOnCancel",
 		},
@@ -76,7 +80,7 @@ export const claudeCode = {
 		rewindVia: {
 			value: "fork-at-message",
 			via: "source",
-			verifiedAt: { cli: "2.1.355", adapter: "0.120.1" },
+			verifiedAt: { cli: "2.1.329", adapter: "0.120.1" },
 			where:
 				"dist/fork-session.js forkPoint, forkTranscript; dist/sdk-to-acp.js applyMessageId",
 		},

@@ -509,7 +509,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		setFakeCapability("fork", true, pl.fakeState);
 		// Only Claude has a verified fork-at-message fact; the default harness never forks.
 		await pl.api("/settings/harness", { method: "PATCH", body: { harness: "claude-code" } });
-		setFakeAgentVersion("0.109.0", pl.fakeState);
+		setFakeAgentVersion("0.120.1", pl.fakeState);
 		try {
 			const mark = `PL-MARK-fork${Date.now()}`;
 			const poison = `PL-POISON-fork-${Date.now()}`;
@@ -1430,7 +1430,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 	it("a refusal on the second turn of a skip job, then Resume, loads the session the skip job opened and forks no new one", async () => {
 		setFakeCapability("fork", true, pl.fakeState);
 		await pl.api("/settings/harness", { method: "PATCH", body: { harness: "claude-code" } });
-		setFakeAgentVersion("0.109.0", pl.fakeState);
+		setFakeAgentVersion("0.120.1", pl.fakeState);
 		try {
 			const initial = await startOn("provider-skip-slow", `PL-MARK-skipfork${Date.now()}`);
 			await send(initial.id, { text: `PL-POISON-skipfork-B-${Date.now()}` });

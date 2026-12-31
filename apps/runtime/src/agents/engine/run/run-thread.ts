@@ -194,7 +194,7 @@ export interface RunThreadOptions {
 		| "sessionMeta"
 		| "companionBinary"
 	> &
-		Partial<Pick<HarnessDescriptor, "authenticate">> &
+		Partial<Pick<HarnessDescriptor, "authenticate" | "serversOverStdinMeta">> &
 		Partial<
 			Pick<
 				HarnessDescriptor,
@@ -1523,15 +1523,22 @@ async function* sessionRun(
 			const onStop = opts.subagentLimits?.onStop;
 			const rowMeta = descriptor.sessionMeta?.({
 				...(onStop ? { subagentsOnStop: onStop } : {}),
-				...(overStdin ? { serversOverStdin: true } : {}),
 			});
+			const merged = cleanMeta
+				? mergeConfigPatch(
+						(rowMeta ?? {}) as Parameters<typeof mergeConfigPatch>[0],
+						cleanMeta as Parameters<typeof mergeConfigPatch>[1],
+					)
+				: rowMeta;
 			return sessionMetaOf(
-				cleanMeta
+				overStdin && descriptor.serversOverStdinMeta
 					? mergeConfigPatch(
-							(rowMeta ?? {}) as Parameters<typeof mergeConfigPatch>[0],
-							cleanMeta as Parameters<typeof mergeConfigPatch>[1],
+							(merged ?? {}) as Parameters<typeof mergeConfigPatch>[0],
+							descriptor.serversOverStdinMeta as Parameters<
+								typeof mergeConfigPatch
+							>[1],
 						)
-					: rowMeta,
+					: merged,
 				inSystemPrompt && sharedText ? [sharedText] : [],
 				reportsInit && !!opts.shared,
 			);

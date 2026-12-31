@@ -1,7 +1,7 @@
 {
 	"cli": {
 		"package": "@anthropic-ai/claude-code",
-		"version": "2.1.355",
+		"version": "2.1.329",
 		"channel": "npm",
 		"bin": "claude"
 	},
@@ -12,7 +12,7 @@
 	"tested": {
 		"version": "0.120.1",
 		"date": "2026-12-31",
-		"companion": "2.1.355"
+		"companion": "2.1.329"
 	},
 	"tier": 1
 }
