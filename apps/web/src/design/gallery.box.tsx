@@ -564,9 +564,8 @@ export function BoxStage({
 			rerunChecks: false,
 		});
 		q.setQueryData(operatorQueryOptions().queryKey, {
-			via: "local",
+			via: "device",
 			scopes: ["threads:read", "threads:operate", "admin:access"],
-			reason: null,
 		});
 		q.setQueryData(orpc.sources.hostImages.queryKey({ input: {} }), {
 			enabled: true,

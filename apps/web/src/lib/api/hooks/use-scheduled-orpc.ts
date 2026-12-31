@@ -17,6 +17,7 @@ export function useScheduledItems(threadId: string | null) {
 		enabled: !!threadId,
 	});
 	const resume = useMutation({
+		meta: { ownError: "The notice over the message box that holds Resume" },
 		mutationFn: () => orpc.threads.resumeScheduled.call({ id }),
 		onSettled: () =>
 			Promise.all([
