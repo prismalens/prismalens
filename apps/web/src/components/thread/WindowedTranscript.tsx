@@ -31,6 +31,7 @@ import { turnWords } from "@/lib/transcript-work";
 import { cn } from "@/lib/utils";
 import { FailMark } from "./FailMark";
 import { FoldLine } from "./FoldLine";
+import type { SentRow } from "./use-sent-row";
 
 /** One rendered row; `at` is the event key it shows, for jumps, find and the rail. */
 export interface TranscriptRowNode {
@@ -71,6 +72,8 @@ export interface TranscriptWindow {
 	/** Messages in the whole thread, for the "N new" count. */
 	messages: number;
 	onToTail: () => void;
+	/** The last message sent from this page to a resting agent: it is put near the top. */
+	sent?: SentRow | null;
 	/** The reader reached or left the live tail. */
 	onFollow?: (on: boolean) => void;
 	connection: Connection;
@@ -124,6 +127,9 @@ const LEAVE_PX = 4;
 
 /** Rows drawn on each side of the focused one: some hold no control for Tab to stop at. */
 const TAB_ROWS = 3;
+
+/** Where a sent message sits under the top of the view. */
+const SENT_TOP = 8;
 
 const UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
 
@@ -482,8 +488,31 @@ export function WindowedTranscript({
 		if (Math.abs(moved) >= 1) el.scrollTop += moved;
 		return true;
 	}, []);
+	// The message just sent, while the room under it keeps it near the top.
+	const anchor = useRef<string | null>(null);
+	anchor.current = win.sent?.row ?? null;
+	const room = useRef<HTMLDivElement>(null);
+	const sizeRoom = useCallback(() => {
+		const el = scroller.current;
+		const pad = room.current;
+		const h = v.current;
+		if (!el || !pad) return;
+		const row = anchor.current;
+		const i = row ? allRef.current.findIndex((r) => r.key === row) : -1;
+		// Between the pending row and the recorded one, the room stays as it is.
+		if (row && (i < 0 || !h)) return;
+		const height =
+			row && h
+				? Math.max(
+						0,
+						el.clientHeight - (pad.offsetTop - h.getItemOffset(i) + SENT_TOP),
+					)
+				: 0;
+		if (pad.style.height !== `${height}px`) pad.style.height = `${height}px`;
+	}, []);
 	const pin = useCallback(() => {
 		const el = scroller.current;
+		sizeRoom();
 		for (const [row, top] of boxes.current) {
 			const box = el?.querySelector(`[data-row="${CSS.escape(row)}"] ${BOX}`);
 			if (!box) continue;
@@ -506,8 +535,32 @@ export function WindowedTranscript({
 			if (nearTail(el)) setFollowing(true);
 		}
 		if (atBottom.current) toEnd(el);
-	}, [win.hasAfter, setFollowing, land, holdPressed, toEnd]);
+	}, [win.hasAfter, setFollowing, land, holdPressed, toEnd, sizeRoom]);
 	const lastKey = all[all.length - 1]?.key;
+	const sent = win.sent?.id ?? null;
+	const sentBefore = useRef(sent);
+	const { onToTail, hasAfter: later } = win;
+	useLayoutEffect(() => {
+		if (sent === sentBefore.current) return;
+		sentBefore.current = sent;
+		if (!sent) {
+			sizeRoom();
+			return;
+		}
+		// Sending is asking to see the answer, from wherever the reader was.
+		holdingItem.current = false;
+		returning.current = false;
+		landing.current = null;
+		pressed.current = null;
+		readerAt.current = 0;
+		asked.current = false;
+		setFollowing(true);
+		if (later) {
+			tailRequested.current = true;
+			onToTail();
+		}
+		pinSoon();
+	}, [sent, later, onToTail, setFollowing, pinSoon, sizeRoom]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new last row or count is what moves the tail.
 	useLayoutEffect(() => {
 		// In the frame, before its paint: reading the height here in the commit would force a
@@ -831,6 +884,7 @@ export function WindowedTranscript({
 							: `${win.unsaved + win.lost} events not saved`}
 					</p>
 				)}
+				<div ref={room} aria-hidden data-testid="transcript-room" />
 			</div>
 			{win.connection === "reconnecting" && live && (
 				// The page's own line says it once the whole connection is down.

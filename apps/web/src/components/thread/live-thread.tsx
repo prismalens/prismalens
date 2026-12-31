@@ -186,7 +186,7 @@ function usePageOf(
 		subagents,
 		recallable,
 		lastMessageAt,
-		starting: items.some((i) => i.kind === "line" && i.key === "starting"),
+		starting: items.some((i) => i.kind === "thinking" && !!i.starting),
 		lastSaid,
 		lastError,
 		restingEvents: isActive ? NO_EVENTS : events,

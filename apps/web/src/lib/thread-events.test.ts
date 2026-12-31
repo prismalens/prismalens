@@ -1955,3 +1955,34 @@ describe("a thread's message that was never read", () => {
 		).toEqual([["prose"], ["card", "m-1"]]);
 	});
 });
+
+describe("deriveTranscript: the first feedback after a send", () => {
+	const run = { id: RUN_ID, status: "running", live: true, error: null };
+	const sent = [
+		{ id: "p", text: "Go", mode: "queue" as const, at: "2026-08-22T00:00:00Z" },
+	];
+	const working = (events: CanonicalEvent[]) =>
+		deriveTranscript(events, { run, pending: sent }).filter(
+			(i) => i.kind === "thinking",
+		);
+
+	it("is one Thinking item while nothing has come back", () => {
+		expect(working([])).toEqual([
+			{
+				kind: "thinking",
+				key: "thinking",
+				starting: true,
+				since: "2026-08-22T00:00:00Z",
+			},
+		]);
+	});
+
+	it("is the same item, no longer starting, once a step arrives", () => {
+		expect(
+			working([agentStep("main", 1, "Reading")]).map((i) => [
+				i.key,
+				i.kind === "thinking" && !!i.starting,
+			]),
+		).toEqual([["thinking", false]]);
+	});
+});

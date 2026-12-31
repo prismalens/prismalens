@@ -284,3 +284,8 @@
 		background: var(--surface-2);
 	}
 }
+
+/* A new block of reply text (lib/reply-fade.ts): opacity only, once. */
+.reply-fade {
+	animation: pl-fade-in 600ms var(--ease-out) both;
+}

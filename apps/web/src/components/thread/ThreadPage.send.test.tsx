@@ -329,11 +329,19 @@ vi.mock("@/components/shared/Hint", () => ({
 vi.mock("@/components/thread/Transcript", () => ({
 	Transcript: (props: {
 		edit?: { send: (seq: number, text: string) => void };
-		items?: { kind: string; text?: string }[];
+		items?: { kind: string; text?: string; state?: string }[];
+		foldTurns?: { live: boolean };
 	}) => {
 		rewindState.edit = props.edit ?? null;
 		return (
-			<div data-testid="transcript">
+			<div
+				data-testid="transcript"
+				data-live={String(props.foldTurns?.live)}
+				data-tail={props.items
+					?.slice(-2)
+					.map((i) => `${i.kind}:${i.state ?? ""}`)
+					.join(" ")}
+			>
 				{props.items?.map((i) => i.kind === "divider" && i.text)}
 				<SendTurnProbe />
 			</div>
@@ -510,6 +518,30 @@ describe("ThreadPage send handling (#1024)", () => {
 			},
 		});
 		expect(receipt).toEqual({ result: "sent" });
+	});
+
+	it("reads Thinking from the press on a resting thread, as the start of a new turn", async () => {
+		const before = { ...invState };
+		Object.assign(invState, {
+			isActive: false,
+			isSending: true,
+			thread: { ...before.thread, status: "completed" },
+			pending: [
+				{ id: "p1", text: "Again", mode: "queue", at: "2026-10-11T17:00:00Z" },
+			],
+		});
+		try {
+			await act(async () => {
+				root.render(<ThreadPage id="inv-1" />);
+			});
+			const transcript = container.querySelector('[data-testid="transcript"]');
+			expect(transcript?.getAttribute("data-tail")).toBe(
+				"operator:started thinking:",
+			);
+			expect(transcript?.getAttribute("data-live")).toBe("true");
+		} finally {
+			Object.assign(invState, before, { isSending: false });
+		}
 	});
 
 	it("resolves result deferred and does not call sendMessage when an interceptor defers", async () => {

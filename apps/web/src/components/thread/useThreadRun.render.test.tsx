@@ -20,6 +20,8 @@ const h = vi.hoisted(() => ({
 	send: vi.fn(),
 	cancel: vi.fn(),
 	rootRequestId: undefined as string | undefined,
+	/** When the run was last read. */
+	readAt: 1,
 	/** Succeeded mutations by key, as useMutationState reads them. */
 	succeeded: {} as Record<string, number[]>,
 }));
@@ -36,6 +38,7 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
 			workspace: null,
 			rootRequestId: h.rootRequestId,
 		},
+		dataUpdatedAt: h.readAt,
 		isLoading: false,
 		isRefetching: false,
 		refetch: vi.fn(),
@@ -278,6 +281,34 @@ describe("useThreadRun: sending a message", () => {
 			h.status = "running";
 		},
 	);
+
+	it("says it is resuming until the run is read again, also once its message has landed and a read has failed", async () => {
+		const root = createRoot(document.createElement("div"));
+		h.status = "completed";
+		h.history = [step(5)];
+		await act(async () => root.render(<Capture />));
+		h.send.mockResolvedValueOnce({ state: "resumed", messageId: "m1" });
+		await act(async () => {
+			await captured?.sendMessage("and the replica?", "queue");
+		});
+		// The message lands; the read of the run fails, so its time stands.
+		const landed = {
+			...step(7),
+			kind: "operator_message",
+			messageId: "m1",
+			text: "and the replica?",
+		};
+		h.history = [step(5), landed];
+		await act(async () => root.render(<Capture />));
+		expect(captured?.events).toEqual([step(5), landed]);
+		expect(captured?.resuming).toBe(true);
+		h.readAt = 2;
+		await act(async () => root.render(<Capture />));
+		expect(captured?.resuming).toBe(false);
+		await act(async () => root.unmount());
+		h.history = undefined;
+		h.status = "running";
+	});
 
 	it("answers true when the API took it, and false when a 409 without a reason refused it", async () => {
 		const root = createRoot(document.createElement("div"));

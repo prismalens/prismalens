@@ -28,7 +28,11 @@ import { linkChipData } from "@/lib/copy-chip";
 import { READ_BLOCK_HEAD, READ_BLOCK_OVER } from "@/lib/fold";
 import { LAYOUT } from "@/lib/layout";
 import { linkKey } from "@/lib/link-candidates";
-import { Markdown, type MarkdownComponents } from "@/lib/markdown-render";
+import {
+	Markdown,
+	type MarkdownComponents,
+	type ReplyFade,
+} from "@/lib/markdown-render";
 import { cn } from "@/lib/utils";
 
 /** A message's resolved links and where each opens (#1024). */
@@ -392,10 +396,12 @@ export interface MessageResponseProps {
 	children: string;
 	className?: string;
 	links?: MessageLinks;
+	/** Set for a reply in a transcript, so its new blocks fade in. */
+	fade?: ReplyFade;
 }
 
 export const MessageResponse = memo(
-	({ className, links, children }: MessageResponseProps) => (
+	({ className, links, fade, children }: MessageResponseProps) => (
 		<LinksContext.Provider value={links ?? null}>
 			<Markdown
 				className={cn(
@@ -403,6 +409,7 @@ export const MessageResponse = memo(
 					className,
 				)}
 				components={components}
+				fade={fade}
 			>
 				{children}
 			</Markdown>
