@@ -249,6 +249,9 @@ export const ScheduleIdSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({ id: z.string() }),
 );
 
+/** What a schedule's run does with no one there is the owner's: messages to it and its Always allow (#979, #982). */
+export const SCHEDULE_HOST_ONLY = "Only the owner can change schedules.";
+
 /** Any device that may start threads may create, change or run a schedule; the others look (#982). */
 export const SCHEDULE_VIEW_ONLY =
 	"This device can view schedules, not change them.";

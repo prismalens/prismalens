@@ -3,7 +3,7 @@
 
 /** POST /threads/:id/asks/:askId (#673 w21). Mocked service + dispatch. */
 
-import { type AskAnswer, SCHEDULE_VIEW_ONLY } from "@prismalens/wire";
+import { type AskAnswer, SCHEDULE_HOST_ONLY } from "@prismalens/wire";
 import { createAskChannel } from "../../agents/engine/index.js";
 import { threadRunsController } from "../../../test/factories/thread-runs-controller.factory.js";
 import type { ThreadRunsController } from "./thread-runs.controller.js";
@@ -77,25 +77,25 @@ describe("ThreadRunsController.answerAsk (#673 w21)", () => {
 
 	describe("a run PrismaLens started (#1020 R33)", () => {
 		type Full = { input: Input & { always?: boolean }; context: { request: unknown } };
-		const call = (input: Input & { always?: boolean }, operates: boolean) =>
+		const call = (input: Input & { always?: boolean }, host: boolean) =>
 			(answerAskHandler() as unknown as (a: Full) => Promise<unknown>)({
 				input,
-				context: { request: { operator: { device: { id: "d", scopes: operates ? ["threads:operate"] : [] } } } },
+				context: { request: { operator: { device: { id: "d", scopes: host ? ["admin:access"] : [] } } } },
 			});
 		const ask = { id: "inv-1", askId: "ask-1", decision: "approve" as const };
 
-		it.each([true, false])("a schedule's run is answered like a person's thread (may start threads: %s)", async (operates) => {
+		it.each([true, false])("a schedule's run is answered like a person's thread (host: %s)", async (host) => {
 			mockDispatchService.answerAsk.mockReturnValue({ outcome: "approved" });
 			mockThreadRunsService.findById.mockResolvedValue({ id: "inv-1", scheduleId: "sch-1", scheduleRevision: 1, triggerType: "scheduled" });
-			await expect(call(ask, operates)).resolves.toEqual({ outcome: "approved" });
+			await expect(call(ask, host)).resolves.toEqual({ outcome: "approved" });
 			mockThreadRunsService.findById.mockResolvedValue({ id: "inv-1", scheduleId: null, triggerType: "manual" });
-			await expect(call(ask, operates)).resolves.toEqual({ outcome: "approved" });
+			await expect(call(ask, host)).resolves.toEqual({ outcome: "approved" });
 		});
 
-		it("a device that may only view and answer may not make a schedule remember an answer", async () => {
+		it("a paired device may not make a schedule remember an answer", async () => {
 			mockDispatchService.answerAsk.mockReturnValue({ outcome: "approved" });
 			mockThreadRunsService.findById.mockResolvedValue({ id: "inv-1", scheduleId: "sch-1", scheduleRevision: 1, triggerType: "scheduled" });
-			await expect(call({ ...ask, always: true }, false)).rejects.toMatchObject({ code: "FORBIDDEN", message: SCHEDULE_VIEW_ONLY });
+			await expect(call({ ...ask, always: true }, false)).rejects.toMatchObject({ code: "FORBIDDEN", message: SCHEDULE_HOST_ONLY });
 			expect(mockThreadRunsService.rememberAsk).not.toHaveBeenCalled();
 			expect(mockDispatchService.answerAsk).not.toHaveBeenCalled();
 		});
