@@ -890,6 +890,8 @@ it("says a linked cron schedule's repeat in words", async () => {
 it("says when a timer runs next, or that no run is planned", async () => {
 	const timer = {
 		schedule: "*/30 * * * *",
+		recurrence: { type: "cron", expr: "*/30 * * * *", timezone: "UTC" },
+		missedPolicy: "run_once",
 		prompt: "Read the error rate",
 		recurring: true,
 		next: null,
