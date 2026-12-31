@@ -78,6 +78,15 @@ describe("the host's folder listing (#1020)", () => {
 		expect(fine.ok).toBe(true);
 	});
 
+	it.runIf(process.platform === "win32")("on Windows, lists a folder typed in another letter case, by its name on disk", async () => {
+		mkdirSync(join(root, "Shop", ".git"), { recursive: true });
+		expect(await browseFolders(join(root, "sHOP"))).toMatchObject({
+			ok: true,
+			path: join(root, "Shop"),
+			git: true,
+		});
+	});
+
 	it("marks git folders and says when the folder itself is in a repo", async () => {
 		mkdirSync(join(root, "shop", ".git"), { recursive: true });
 		mkdirSync(join(root, "shop", "api"));

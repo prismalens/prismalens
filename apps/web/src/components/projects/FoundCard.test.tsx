@@ -95,6 +95,11 @@ describe("what stands behind a folder", () => {
 			{ ok: false, path: "/work/shop", error: "timeout" } as const,
 			{ is: "unreadable", why: "Took too long", adds: false },
 		],
+		[
+			"a folder reached through a link, which Add saves by its name on disk",
+			{ ok: false, path: "/work/shop", error: "link" } as const,
+			{ is: "linked", why: "Goes through a link", adds: true },
+		],
 		["a read still on its way", undefined, { is: "looking", adds: false }],
 	])("is %s", (_, read, expected) => {
 		expect(at(read)).toMatchObject({
@@ -221,6 +226,11 @@ describe("the card under the pick", () => {
 			"unreadable",
 			{ ...base, is: "unreadable", why: "Took too long" },
 			"FailedNo answerTook too long",
+		],
+		[
+			"linked",
+			{ ...base, is: "linked", why: "Goes through a link" },
+			"shopGoes through a link",
 		],
 		["looking", { ...base, is: "looking" }, "Looking/work/shop"],
 		["repo", { ...base, is: "repo", already: "p1" }, "shopAlready a project"],

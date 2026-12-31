@@ -74,6 +74,15 @@ async function repoRoot(dir: string, b: Budget): Promise<string | null> {
 	return null;
 }
 
+/** Whether `path` or a folder above it is a link or junction. */
+async function throughLink(path: string, b: Budget): Promise<boolean> {
+	for (let at = path; ; at = dirname(at)) {
+		const st = await timed(() => lstat(at), b);
+		if (st.isSymbolicLink()) return true;
+		if (dirname(at) === at) return false;
+	}
+}
+
 function failed(path: string, e: unknown): BrowseFoldersResult {
 	if (e instanceof ReadTimeout) return { ok: false, path, error: "timeout" };
 	if (e instanceof Busy) return { ok: false, path, error: "busy" };
@@ -122,7 +131,7 @@ export async function browseFolders(
 				: typed;
 	if (!isAbsolute(expanded))
 		return { ok: false, path: typed, error: "not-absolute" };
-	const path = resolve(expanded);
+	let path = resolve(expanded);
 	if (outstanding >= (opts.maxReads ?? MAX_READS))
 		return { ok: false, path, error: "busy" };
 	outstanding++;
@@ -138,7 +147,11 @@ export async function browseFolders(
 			return { ok: false, path, error: "not-folder" };
 		// A linked parent would list somewhere else under this name (#1020).
 		const real = await timed(() => realpath(path), b);
-		if (!sameAsDisk(path, real)) return { ok: false, path, error: "link" };
+		if (!sameAsDisk(path, real)) {
+			if (await throughLink(path, b)) return { ok: false, path, error: "link" };
+			// Another letter case or a short 8.3 name: the same folder, by its name on disk.
+			path = real;
+		}
 		const open = await timed(async () => {
 			dir = await opendir(path);
 			return dir;

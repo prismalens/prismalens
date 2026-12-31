@@ -28,6 +28,7 @@ export interface Found {
 		| "inside"
 		| "missing"
 		| "denied"
+		| "linked"
 		| "unreadable";
 	/** What Add is given. */
 	source: string;
@@ -72,6 +73,9 @@ export function foundAt(
 	if (!read) return typing ? null : { ...base, is: "looking" };
 	if (!read.ok) {
 		if (typing) return null;
+		// Add saves a linked folder by its name on disk; only this listing stops at links.
+		if (read.error === "link")
+			return { ...base, is: "linked", why: BROWSE_ERROR.link, adds: true };
 		return read.error === "missing"
 			? { ...base, is: "missing" }
 			: read.error === "denied"

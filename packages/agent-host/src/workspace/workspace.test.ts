@@ -849,7 +849,8 @@ describe("the user's scripts at a moment", () => {
 		expect(said()).toBe("a;b;");
 		expect(got.map((r) => [r.name, r.status, r.exitCode])).toEqual([
 			["fails", "failed", 3],
-			["silent", "silent", expect.anything()],
+			// A process killed by a signal has no exit code; Windows' kill leaves 1.
+			["silent", "silent", process.platform === "win32" ? 1 : null],
 			["lost", "not-started", null],
 			["after", "ok", 0],
 		]);
