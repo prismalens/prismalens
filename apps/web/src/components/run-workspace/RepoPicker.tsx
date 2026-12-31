@@ -3,9 +3,12 @@
 
 import { THREAD_ROOTS_MAX } from "@prismalens/wire";
 import { ChevronDown, FolderGit2 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { KitPopover } from "@/components/kit/Popover";
+import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import {
 	Select,
 	SelectContent,
@@ -46,6 +49,7 @@ export function RepoPicker({
 	checkout?: { projectId: string };
 	disabled?: boolean;
 }) {
+	const list = useId();
 	const [open, setOpen] = useState(false);
 	const [filter, setFilter] = useState("");
 	const ordered = (ids: Set<string>) =>
@@ -70,12 +74,12 @@ export function RepoPicker({
 			open={disabled ? false : open}
 			onOpenChange={setOpen}
 			trigger={
-				<button
-					type="button"
+				<Button
+					variant="text"
 					disabled={disabled}
 					aria-label={`Repositories: ${summary}`}
 					data-testid="composer-repos"
-					className="inline-flex h-7 max-w-[220px] min-w-0 shrink-0 items-center gap-1.5 rounded-control px-2 text-body font-medium text-text-2 hover:bg-surface-3 hover:text-text-1 disabled:text-text-3 data-[state=open]:bg-surface-3 data-[state=open]:text-text-1 max-sm:h-11"
+					className="max-w-[220px] min-w-0 data-[state=open]:bg-surface-3 data-[state=open]:text-text-1"
 				>
 					<FolderGit2 aria-hidden className="size-4 shrink-0 stroke-[1.75]" />
 					<span className="truncate">{summary}</span>
@@ -83,18 +87,17 @@ export function RepoPicker({
 						aria-hidden
 						className="size-3.5 shrink-0 stroke-[1.75] text-text-3"
 					/>
-				</button>
+				</Button>
 			}
 		>
 			<div className="flex flex-col gap-1 p-1.5" data-testid="repo-list">
 				{here.length > FILTER_FROM && (
-					<input
+					<Input
 						type="search"
 						value={filter}
 						onChange={(e) => setFilter(e.target.value)}
 						placeholder="Filter repositories"
 						aria-label="Filter repositories"
-						className="h-8 rounded-control bg-surface-2 px-2 text-body outline-none focus-visible:ring-2 focus-visible:ring-accent"
 						data-testid="repo-filter"
 					/>
 				)}
@@ -139,18 +142,20 @@ export function RepoPicker({
 				</div>
 				{shown.map((r) => (
 					<div key={r.id} className="flex min-w-0 items-center gap-1">
-						<label
-							title={r.path}
-							className="flex min-h-8 min-w-0 grow cursor-pointer items-center gap-2 rounded-control px-2 text-body hover:bg-surface-3"
-						>
-							<input
-								type="checkbox"
-								checked={value.includes(r.id)}
-								onChange={() => toggle(r.id)}
-								data-testid="repo-option"
-							/>
-							<span className="truncate">{r.name}</span>
-						</label>
+						<Hint label={r.path}>
+							<label
+								htmlFor={`${list}-${r.id}`}
+								className="flex min-h-8 min-w-0 grow cursor-pointer items-center gap-2 rounded-control px-2 text-body hover:bg-surface-3"
+							>
+								<Checkbox
+									id={`${list}-${r.id}`}
+									checked={value.includes(r.id)}
+									onCheckedChange={() => toggle(r.id)}
+									data-testid="repo-option"
+								/>
+								<span className="truncate">{r.name}</span>
+							</label>
+						</Hint>
 						{checkout && value.includes(r.id) && (
 							<CheckoutState projectId={checkout.projectId} row={r} />
 						)}
@@ -184,13 +189,14 @@ function CheckoutState({
 	const state = read.data;
 	if (!state) return <BranchesFailed row={row} read={read} />;
 	return (
-		<span
-			className="max-w-[140px] shrink-0 truncate px-1 text-meta text-text-3"
-			title={checkoutLine(state)}
-			data-testid="repo-checkout"
-		>
-			{checkoutLine(state)}
-		</span>
+		<Hint label={checkoutLine(state)}>
+			<span
+				className="max-w-[140px] shrink-0 truncate px-1 text-meta text-text-3"
+				data-testid="repo-checkout"
+			>
+				{checkoutLine(state)}
+			</span>
+		</Hint>
 	);
 }
 
@@ -282,7 +288,7 @@ export function MissingRepos({
 			{missing.map((r) => (
 				<div
 					key={r.id}
-					role="alert"
+					role="status"
 					className="flex flex-wrap items-center gap-1 text-meta text-text-2"
 				>
 					<span className="truncate">{r.name} is not on this computer.</span>
