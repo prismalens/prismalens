@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { CRON_LIMIT_DEFAULTS } from "@prismalens/wire";
 import { Cron } from "croner";
 
 export type CalendarRecurrence = {
@@ -16,7 +17,7 @@ export type Recurrence =
 
 export type CronShape = "fixed" | "repeating";
 
-export const MIN_GAP_MINUTES = 15;
+export const MIN_GAP_MINUTES = CRON_LIMIT_DEFAULTS.minGapMinutes;
 export const DUE_WALK_BOUND = 5000;
 
 const cronOf = (expr: string, timezone?: string) =>
