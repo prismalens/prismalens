@@ -61,6 +61,16 @@ export function formatClock(value: string | number | Date): string {
 	return clock.format(new Date(value));
 }
 
+/** The time of day in `timeZone` as a time field holds it: `09:05`, whatever the viewer's locale. */
+export function clockIn(timeZone: string, value: string | Date): string {
+	return new Intl.DateTimeFormat("en-GB", {
+		timeZone,
+		hour: "2-digit",
+		minute: "2-digit",
+		hourCycle: "h23",
+	}).format(new Date(value));
+}
+
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" });
 const WEEK = 6 * 86_400_000;
 

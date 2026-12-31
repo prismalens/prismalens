@@ -6,6 +6,7 @@ import { useState } from "react";
 import { HostOnlyNote } from "@/components/schedules/HostOnlyNote";
 import { ScheduleForm } from "@/components/schedules/ScheduleForm";
 import { ScheduleTemplates } from "@/components/schedules/schedule-templates";
+import { Press } from "@/components/shared/Press";
 import { Empty, Loading, Problem } from "@/components/shared/State";
 import { HelperThread } from "@/components/thread/HelperThread";
 import { Button } from "@/components/ui/button";
@@ -91,8 +92,11 @@ export function SchedulesList({
 	list: Scheduled[];
 	canEdit: boolean;
 }) {
-	const { data } = useAllRepositories();
-	const icons = new Map(data?.data.map((p) => [p.id, p.iconUrl] as const));
+	const projects = useAllRepositories();
+	// A project with no icon yet still shows its name.
+	const icons = new Map(
+		projects.data?.data.map((p) => [p.id, p.iconUrl] as const),
+	);
 	const [query, setQuery] = useState("");
 	const [shut, setShut] = useState<readonly string[]>([]);
 	const [all, setAll] = useState(false);
@@ -144,8 +148,7 @@ export function SchedulesList({
 				return (
 					<section key={key} aria-label={name ?? "No project"}>
 						<h2 className="relative m-0 text-body font-semibold after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-hairline">
-							<button
-								type="button"
+							<Press
 								aria-expanded={open}
 								disabled={!!typed}
 								onClick={() =>
@@ -168,7 +171,7 @@ export function SchedulesList({
 										typed && "invisible",
 									)}
 								/>
-							</button>
+							</Press>
 						</h2>
 						{open && rows(name ?? "No project", of)}
 					</section>

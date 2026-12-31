@@ -11,10 +11,12 @@ import {
 	useState,
 } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
+import { fact } from "@/components/kit/fact";
 import { Listbox } from "@/components/kit/Listbox";
 import { KitPopover } from "@/components/kit/Popover";
 import { relTime } from "@/components/kit/rel-time";
 import { statusWord } from "@/components/kit/Status";
+import { Press } from "@/components/shared/Press";
 import { Loading, Problem } from "@/components/shared/State";
 import { StatusMark } from "@/components/shell/ThreadStatus";
 import { Button } from "@/components/ui/button";
@@ -61,8 +63,7 @@ export function ThreadPick({
 	const { statusFor } = useThreadAskState();
 	const row = value?.row;
 	const trigger = (
-		<button
-			type="button"
+		<Press
 			aria-label={row ? `Thread: ${titleOf(row)}` : "Pick a thread"}
 			aria-describedby={fault ? faultId : undefined}
 			aria-invalid={!!fault || undefined}
@@ -75,15 +76,17 @@ export function ThreadPick({
 			data-testid="schedule-thread"
 		>
 			{row && (
-				<StatusMark
-					status={shownStatus(row, statusFor(row.id, statusOf(row)).status)}
-				/>
+				<span className="flex" {...fact("status")}>
+					<StatusMark
+						status={shownStatus(row, statusFor(row.id, statusOf(row)).status)}
+					/>
+				</span>
 			)}
 			<span className="min-w-0 truncate">
 				{row ? titleOf(row) : value ? "Loading…" : "Pick a thread"}
 			</span>
 			<ChevronDown aria-hidden className="size-3.5 shrink-0 text-text-3" />
-		</button>
+		</Press>
 	);
 	const list = (
 		<ThreadList
@@ -213,7 +216,9 @@ function ThreadList({
 					className="grid cursor-default grid-cols-[1rem_minmax(0,1fr)] gap-x-2.5 rounded-control px-2 py-2 data-[picked]:bg-surface-3 data-[highlighted]:bg-row-hover"
 					data-testid="schedule-thread-option"
 				>
-					<StatusMark status={status} className="h-5" />
+					<span className="flex h-5" {...fact("status")}>
+						<StatusMark status={status} className="h-5" />
+					</span>
 					<span className="line-clamp-2 text-body text-text-1">
 						{titleOf(t)}
 						{t.id === picked && <span className="sr-only">, picked</span>}
@@ -228,7 +233,9 @@ function ThreadList({
 							· {relTime(t.lastActivityAt, now, { past: true })}
 						</span>
 						{status !== "done" && status !== "settled" && (
-							<span className="shrink-0">· {statusWord(status)}</span>
+							<span className="shrink-0" {...fact("status")}>
+								· {statusWord(status)}
+							</span>
 						)}
 					</span>
 				</Listbox.Option>

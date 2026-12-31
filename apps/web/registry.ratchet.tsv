@@ -64,7 +64,6 @@ src/components/settings/ShortcutsSettings.tsx	biome-ignore	1
 src/components/settings/SourceConnectDialog.tsx	biome-ignore	1
 src/components/settings/TelemetrySettings.tsx	L12	2
 src/components/settings/TelemetrySettings.tsx	biome-ignore	1
-src/components/settings/TriggersSettings.tsx	biome-ignore	1
 src/components/settings/about/UpdatesPanel.tsx	L12	2
 src/components/settings/about/UpdatesPanel.tsx	copy-handrolled	1
 src/components/settings/agent-checks.tsx	L13	1

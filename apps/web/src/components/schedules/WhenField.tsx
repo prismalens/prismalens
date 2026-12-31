@@ -3,6 +3,7 @@
 
 import { useId } from "react";
 import { Picker, type PickerOption } from "@/components/kit/Picker";
+import { Press } from "@/components/shared/Press";
 import { Input } from "@/components/ui/input";
 import {
 	Select,
@@ -170,19 +171,16 @@ export function WhenField({
 				)}
 			</div>
 			{when.preset === "weekly" && (
-				// biome-ignore lint/a11y/useSemanticElements: a fieldset inside a fieldset would read "When" twice.
-				<div
-					role="group"
+				<fieldset
 					aria-label="Days"
 					aria-describedby={line}
-					className="grid grid-cols-7 gap-1 sm:flex"
+					className="grid min-w-0 grid-cols-7 gap-1 sm:flex"
 				>
 					{DAYS.map(([d, name]) => {
 						const on = when.days.includes(d);
 						return (
-							<button
+							<Press
 								key={d}
-								type="button"
 								aria-pressed={on}
 								aria-label={name}
 								onClick={() =>
@@ -200,10 +198,10 @@ export function WhenField({
 								)}
 							>
 								{name.slice(0, 3)}
-							</button>
+							</Press>
 						);
 					})}
-				</div>
+				</fieldset>
 			)}
 			<p
 				id={line}

@@ -7,6 +7,7 @@ import { ChevronLeft, Lock, Pencil } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { modelName } from "@/components/agent/agent-choice";
+import { fact } from "@/components/kit/fact";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
 import { PlaySign } from "@/components/kit/signs";
 import { BackMark, PageTop } from "@/components/settings/PageTop";
@@ -15,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useAllRepositories } from "@/lib/api/hooks";
 import { useHarnesses } from "@/lib/api/hooks/use-settings-orpc";
+import { useRead } from "@/lib/api/read";
 import { scheduleWhen } from "@/lib/format-time";
 import { HostOnlyNote } from "./HostOnlyNote";
 import { ProjectName } from "./ProjectName";
@@ -167,9 +169,13 @@ export function SchedulePage({
 }
 
 function Facts({ s }: { s: Scheduled }) {
-	const { data } = useHarnesses();
+	const agents = useRead("agents", useHarnesses());
 	const projects = useAllRepositories();
-	const agent = data?.harnesses.find((h) => h.id === s.agent?.harness);
+	// Until these load, the agent goes by its stored id and the project has no icon.
+	const agent =
+		agents.status === "ready"
+			? agents.data.harnesses.find((h) => h.id === s.agent?.harness)
+			: undefined;
 	const icon = projects.data?.data.find((p) => p.id === s.project.id)?.iconUrl;
 	const times =
 		s.of.kind === "new"
@@ -196,7 +202,7 @@ function Facts({ s }: { s: Scheduled }) {
 			)}
 			{s.agent && (
 				<Fact term="Runs with">
-					<span className="flex items-start gap-1.5">
+					<span className="flex items-start gap-1.5" {...fact("model")}>
 						<span className="mt-0.75 flex">
 							<AgentMark id={s.agent.harness} size="row" />
 						</span>

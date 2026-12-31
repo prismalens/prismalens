@@ -34,6 +34,7 @@ import { sentChoices } from "@/components/agent/run-choices";
 import { Picker } from "@/components/kit/Picker";
 import { ProjectsProblem } from "@/components/projects/ProjectsProblem";
 import { FormDialog } from "@/components/shared/FormDialog";
+import { Press } from "@/components/shared/Press";
 import { Composer } from "@/components/thread/Composer";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -518,7 +519,7 @@ function Body(props: ScheduleFormProps) {
 					/>
 					<p
 						id={faultId}
-						role={boxLine ? "alert" : undefined}
+						aria-live="polite"
 						className="min-h-4 px-3 text-meta text-danger"
 						data-testid="schedule-box-fault"
 					>
@@ -537,8 +538,7 @@ function Body(props: ScheduleFormProps) {
 					onName={(name) => set({ name })}
 				/>
 				<div>
-					<button
-						type="button"
+					<Press
 						aria-expanded={fold}
 						onClick={() => setFold(!fold)}
 						className="-ml-1 flex min-h-8 items-center gap-1.5 rounded-control px-1 text-body font-medium text-text-2 hover:text-text-1 max-sm:min-h-11"
@@ -552,7 +552,7 @@ function Body(props: ScheduleFormProps) {
 							)}
 						/>
 						If it can't be sent on time
-					</button>
+					</Press>
 					{fold && (
 						<div className="grid gap-1 pt-1 max-sm:gap-2">
 							<Choice

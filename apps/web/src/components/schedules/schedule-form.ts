@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { RecurrenceInput } from "@prismalens/wire";
+import { clockIn } from "@/lib/format-time";
 
 export type Preset =
 	"daily" | "weekdays" | "weekly" | "interval" | "once" | "cron";
@@ -108,26 +109,19 @@ export function defaultWhen(timezone: string, now = new Date()): WhenForm {
 
 /** A stored recurrence back into the preset it came from; anything else opens as Cron. */
 export function formOf(r: RecurrenceInput, hostZone = "UTC"): WhenForm {
-	const clockOf = (at: string) =>
-		new Intl.DateTimeFormat("en-GB", {
-			timeZone: hostZone,
-			hour: "2-digit",
-			minute: "2-digit",
-			hourCycle: "h23",
-		}).format(new Date(at));
 	if (r.type === "once")
 		return {
 			...defaultWhen(hostZone),
 			preset: "once",
 			date: dayIn(hostZone, new Date(r.at)),
-			time: clockOf(r.at),
+			time: clockIn(hostZone, r.at),
 		};
 	if (r.type === "interval") {
 		return {
 			...defaultWhen(hostZone),
 			preset: "interval",
 			everyMinutes: r.everyMinutes,
-			startAt: clockOf(r.anchorAt),
+			startAt: clockIn(hostZone, r.anchorAt),
 		};
 	}
 	const base = { ...defaultWhen(r.timezone), cron: r.expr };

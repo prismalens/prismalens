@@ -6,13 +6,16 @@ import { MessageSquare, Pencil, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { modelName } from "@/components/agent/agent-choice";
+import { fact } from "@/components/kit/fact";
 import { ContextMenu } from "@/components/kit/Menu";
 import { surfaceEntries } from "@/components/kit/registry";
 import { PlaySign } from "@/components/kit/signs";
 import { Hint } from "@/components/shared/Hint";
+import { Press } from "@/components/shared/Press";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useHarnesses } from "@/lib/api/hooks/use-settings-orpc";
+import { useRead } from "@/lib/api/read";
 import { cn } from "@/lib/utils";
 import { whenText } from "./schedule-time";
 import type { Scheduled } from "./scheduled";
@@ -63,11 +66,15 @@ export function ScheduleRow({
 }) {
 	const acts = useScheduleActs(s);
 	const navigate = useNavigate();
-	const { data } = useHarnesses();
+	const agents = useRead("agents", useHarnesses());
 	const on = s.state === "on";
 	const quiet = s.state === "off" || s.state === "sent";
 	const stuck = s.state === "stuck";
-	const agent = data?.harnesses.find((h) => h.id === s.agent?.harness);
+	// Until the agents load, the row names its agent by the id it is stored with.
+	const agent =
+		agents.status === "ready"
+			? agents.data.harnesses.find((h) => h.id === s.agent?.harness)
+			: undefined;
 	const icon = "text-text-3 touch:size-11 max-sm:size-11";
 	const words = nextWords(s);
 	return (
@@ -175,7 +182,7 @@ export function ScheduleRow({
 					{s.agent && (
 						<span className="inline-flex min-w-0 items-center gap-1.5">
 							<AgentMark id={s.agent.harness} size="row" />
-							<span className="truncate">
+							<span className="truncate" {...fact("model")}>
 								<span className="sr-only">
 									{agent?.label ?? s.agent.harness}{" "}
 								</span>
@@ -217,9 +224,9 @@ export function ScheduleNote({
 			<Line mark={<TriangleAlert aria-hidden className="text-warn" />}>
 				Can't send. {s.stuck}{" "}
 				{canEdit && (
-					<button type="button" className={LINK} onClick={onEdit}>
+					<Press className={LINK} onClick={onEdit}>
 						Edit
-					</button>
+					</Press>
 				)}
 			</Line>
 		);
@@ -228,14 +235,13 @@ export function ScheduleNote({
 			<Line>
 				Off since you stopped the thread.{" "}
 				{canEdit && (
-					<button
-						type="button"
+					<Press
 						className={LINK}
 						disabled={acts.busy}
 						onClick={() => acts.setEnabled(true)}
 					>
 						Resume
-					</button>
+					</Press>
 				)}
 			</Line>
 		);
