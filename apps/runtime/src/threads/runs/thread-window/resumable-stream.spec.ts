@@ -7,6 +7,7 @@ import type {
 	CommitFrame,
 	DoneFrame,
 	LiveFrame,
+	LiveText,
 } from "@prismalens/wire";
 import {
 	REPLAY_BUFFER_EVENTS,
@@ -45,6 +46,12 @@ class FakeStreamSource implements StreamSource {
 	onLiveCallback: ((event: CanonicalEvent) => void) | null = null;
 	onDoneCallback: (() => void) | null = null;
 	onUnknownCallback: (() => void) | null = null;
+	onTextCallback: ((text: LiveText) => void) | null = null;
+	/** What the relay holds when a subscriber joins: replayed inside `subscribe`, as the relay does. */
+	replay: { events: CanonicalEvent[]; texts: LiveText[] } = {
+		events: [],
+		texts: [],
+	};
 	onCommitCallback: ((what: "commit" | "reset") => void) | null = null;
 	onBeforeYield: ((after: number, through: number) => void) | null = null;
 
@@ -86,10 +93,14 @@ class FakeStreamSource implements StreamSource {
 		onEvent: (event: CanonicalEvent) => void,
 		onDone: () => void,
 		onUnknown: () => void,
+		onText?: (text: LiveText) => void,
 	): { unsubscribe: () => void } {
 		this.onLiveCallback = onEvent;
 		this.onDoneCallback = onDone;
 		this.onUnknownCallback = onUnknown;
+		this.onTextCallback = onText ?? null;
+		for (const event of this.replay.events) onEvent(event);
+		for (const text of this.replay.texts) onText?.(text);
 		return {
 			unsubscribe: () => {
 				this.onLiveCallback = null;
@@ -871,5 +882,102 @@ describe("A reader", () => {
 		]);
 		expect(sink.closed).toBeNull();
 		stream.stop();
+	});
+	describe("text frames", () => {
+		const text = (t: string, lane: "text" | "thought" = "text"): LiveText => ({
+			lane,
+			text: t,
+			seq: 3,
+			ts: "2026-07-05T00:00:00.000Z",
+		});
+		const named = (sink: RecordingStreamSink, name: string) =>
+			sink.frames.filter((f) => f.name === name).map((f) => f.data);
+
+		it("sends each lane's text as a text frame with the generation, and sends the same text again when it comes again", async () => {
+			const source = new FakeStreamSource();
+			source.gen = 4;
+			const sink = new RecordingStreamSink();
+			const stream = new ResumableStream(source, "thread-1", null, sink);
+			await stream.start();
+
+			source.onTextCallback?.(text("One."));
+			source.onTextCallback?.(text("One."));
+			source.onTextCallback?.(text("Hm", "thought"));
+
+			expect(sink.frames.map((f) => f.name)).toEqual(["text", "text", "text"]);
+			expect(named(sink, "text")).toEqual([
+				{ gen: 4, ...text("One.") },
+				{ gen: 4, ...text("One.") },
+				{ gen: 4, ...text("Hm", "thought") },
+			]);
+			expect(sink.frames.every((f) => f.id === undefined)).toBe(true);
+			stream.stop();
+		});
+
+		it("does not send the empty text that says a lane's event took it", async () => {
+			const source = new FakeStreamSource();
+			const sink = new RecordingStreamSink();
+			const stream = new ResumableStream(source, "thread-1", null, sink);
+			await stream.start();
+
+			source.onTextCallback?.(text(""));
+
+			expect(sink.frames).toEqual([]);
+			stream.stop();
+		});
+
+		it("sends what the relay replays at the join after the replayed events: the latest text of each lane, once", async () => {
+			const source = new FakeStreamSource();
+			source.replay = {
+				events: [makeEvent(1), makeEvent(2)],
+				texts: [text("Hm", "thought"), text("One. Two.")],
+			};
+			const sink = new RecordingStreamSink();
+			const stream = new ResumableStream(source, "thread-1", null, sink);
+			await stream.start();
+
+			expect(sink.frames.map((f) => f.name)).toEqual([
+				"live",
+				"live",
+				"text",
+				"text",
+			]);
+			expect(named(sink, "text")).toEqual([
+				{ gen: 0, ...text("Hm", "thought") },
+				{ gen: 0, ...text("One. Two.") },
+			]);
+			stream.stop();
+		});
+
+		it("drops a text held during the replay when its lane's event took it before the replay ended", async () => {
+			const source = new FakeStreamSource();
+			source.revision = 1;
+			source.rowList.push({
+				seq: 1,
+				branchId: "main",
+				ordinal: 1,
+				event: JSON.stringify(makeEvent(1)),
+			});
+			source.onBeforeYield = () => {
+				source.onTextCallback?.(text("Half"));
+				source.onTextCallback?.(text("Thinking", "thought"));
+				source.onTextCallback?.(text(""));
+				source.onLiveCallback?.(makeEvent(2));
+			};
+			const sink = new RecordingStreamSink();
+			const stream = new ResumableStream(
+				source,
+				"thread-1",
+				{ gen: 0, ordinal: 0 },
+				sink,
+			);
+			await stream.start();
+
+			expect(sink.frames.map((f) => f.name)).toEqual(["commit", "live", "text"]);
+			expect(named(sink, "text")).toEqual([
+				{ gen: 0, ...text("Thinking", "thought") },
+			]);
+			stream.stop();
+		});
 	});
 });

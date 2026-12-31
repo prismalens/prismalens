@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { EventEmitter } from "node:events";
-import type { CanonicalEvent } from "@prismalens/wire";
+import type { CanonicalEvent, LiveText, LiveTextLane } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
 import { atStop, every, inOrder } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
@@ -42,6 +42,8 @@ const TERMINAL_DELAY_MS = 50;
 
 interface StreamBuffer {
 	events: CanonicalEvent[];
+	/** Each lane's latest text so far, outside the ring: a late joiner gets it after the events. */
+	texts: Map<LiveTextLane, LiveText>;
 	done: boolean;
 	/**
 	 * Last proof of life for this topic: set when the buffer is opened, bumped by every
@@ -184,6 +186,7 @@ export class StreamRelayService {
 		// absent one, and both `isActive` and `subscribe` key on the buffer's existence.
 		this.buffers.set(threadId, {
 			events: [],
+			texts: new Map(),
 			done: false,
 			lastActivityAt: clock.now(),
 		});
@@ -195,6 +198,7 @@ export class StreamRelayService {
 					this.detach(threadId);
 					return;
 				}
+				if (message.kind === "text") return this.text(threadId, message.text);
 				this.emit(threadId, message.event);
 			},
 		);
@@ -225,7 +229,12 @@ export class StreamRelayService {
 	emit(threadId: string, event: CanonicalEvent): void {
 		let buffer = this.buffers.get(threadId);
 		if (!buffer) {
-			buffer = { events: [], done: false, lastActivityAt: clock.now() };
+			buffer = {
+				events: [],
+				texts: new Map(),
+				done: false,
+				lastActivityAt: clock.now(),
+			};
 			this.buffers.set(threadId, buffer);
 		}
 
@@ -242,6 +251,19 @@ export class StreamRelayService {
 	}
 
 	/**
+	 * A lane's text so far: only the latest is kept, and an empty one (the lane's event took
+	 * the text) lets it go. A topic with no open buffer has no one to show it to.
+	 */
+	text(threadId: string, text: LiveText): void {
+		const buffer = this.buffers.get(threadId);
+		if (!buffer || buffer.done) return;
+		if (text.text) buffer.texts.set(text.lane, text);
+		else buffer.texts.delete(text.lane);
+		buffer.lastActivityAt = clock.now();
+		this.emitter.emit(`text:${threadId}`, text);
+	}
+
+	/**
 	 * Mark a stream as complete. Late-joining subscribers will get
 	 * buffered events followed by an immediate done signal.
 	 */
@@ -249,6 +271,7 @@ export class StreamRelayService {
 		const buffer = this.buffers.get(threadId);
 		if (buffer) {
 			buffer.done = true;
+			buffer.texts.clear();
 		}
 
 		this.emitter.emit(`done:${threadId}`);
@@ -291,6 +314,8 @@ export class StreamRelayService {
 	 *   the stream finished. Separate from `onDone`, and required, so that no caller can
 	 *   collapse the two onto one wire frame by omission — which is exactly the defect
 	 *   this parameter exists to prevent (#388).
+	 * @param onText Each lane's text so far while ACTIVE: the kept ones after the replay,
+	 *   then live; an empty text means the lane's event took it.
 	 * @returns Cleanup function to call on unsubscribe
 	 */
 	subscribe(
@@ -298,6 +323,7 @@ export class StreamRelayService {
 		handler: (event: CanonicalEvent) => void,
 		onDone: () => void,
 		onUnknown: () => void,
+		onText?: (text: LiveText) => void,
 	): { unsubscribe: () => void } {
 		const buffer = this.buffers.get(threadId);
 
@@ -316,11 +342,14 @@ export class StreamRelayService {
 		const onComplete = () => onDone();
 		this.emitter.on(`event:${threadId}`, onEvent);
 		this.emitter.once(`done:${threadId}`, onComplete);
+		if (onText) this.emitter.on(`text:${threadId}`, onText);
 
 		for (const event of buffer.events) handler(event);
+		if (onText) for (const text of buffer.texts.values()) onText(text);
 
 		return {
 			unsubscribe: () => {
+				if (onText) this.emitter.off(`text:${threadId}`, onText);
 				this.emitter.off(`event:${threadId}`, onEvent);
 				this.emitter.off(`done:${threadId}`, onComplete);
 			},

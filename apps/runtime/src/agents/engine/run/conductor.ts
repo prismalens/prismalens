@@ -2,11 +2,18 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * `conductRun` has exactly two ports: a live sink that may drop
- * and a durable store that must be complete. It drives one thread and
+ * `conductRun` has exactly two ports for events: a live sink that may drop
+ * and a durable store that must be complete. Text still being written goes
+ * to a third, which only shows it. It drives one thread and
  * classifies the outcome; the API owns concurrency above it.
  */
 import type { CanonicalEvent } from "@prismalens/wire/schemas";
+import {
+	LiveTextPacer,
+	type LiveTextSink,
+	liveTextSink,
+	withHeldText,
+} from "./live-text.js";
 import { isShutdown } from "./permission.js";
 import { injectedSecrets, redactEvent } from "./redact.js";
 import {
@@ -34,7 +41,12 @@ export interface ConductedOutcome {
 
 export async function conductRun(
 	opts: RunThreadOptions,
-	io: { sink: ThreadSink; store: ThreadStore },
+	io: {
+		sink: ThreadSink;
+		store: ThreadStore;
+		/** Takes the reply's text so far; the async context's sink when absent. */
+		liveText?: LiveTextSink;
+	},
 ): Promise<ConductedOutcome> {
 	const { runId } = opts;
 	await io.store.create();
@@ -45,7 +57,10 @@ export async function conductRun(
 		{ ...(opts.hostEnv ?? process.env), ...(opts.env ?? {}) },
 		[opts.gateway?.token],
 	);
-	try {
+	// The reply as it is written, paced and scrubbed like its events; shown, never stored.
+	const out = io.liveText ?? liveTextSink();
+	const pacer = out ? new LiveTextPacer(out, secrets) : null;
+	const drive = async (): Promise<void> => {
 		for await (const raw of runThread(opts)) {
 			const event = redactEvent(raw, secrets);
 			// PrismaLens closing is not the person's stop: the turn records no end, and boot marks it cut.
@@ -65,10 +80,15 @@ export async function conductRun(
 				if (isCancelledError(event.message)) cancelled = true;
 			}
 		}
+	};
+	try {
+		await withHeldText(pacer ? (held) => pacer.take(held) : undefined, drive);
 	} catch (err) {
 		const msg = String((err as { message?: unknown } | null)?.message ?? err);
 		await io.store.fail(msg);
 		return { runId, error: msg, failureKind: "error" };
+	} finally {
+		pacer?.stop();
 	}
 	if (cancelled) {
 		await io.store.flush?.();

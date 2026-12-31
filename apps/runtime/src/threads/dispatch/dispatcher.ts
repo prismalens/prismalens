@@ -28,6 +28,7 @@ import {
 	type AskResult,
 	inTime,
 	type OutgoingMessage,
+	withLiveText,
 } from "../../agents/engine/index.js";
 import * as clock from "../../host/clock.js";
 import {
@@ -336,7 +337,12 @@ export class Dispatcher {
 
 		let running: RunningJob;
 		try {
-			running = this.runner(job, sink);
+			// The run's conductor reads this from the async context it starts in.
+			running = withLiveText(
+				(text) =>
+					this.bus.publish<RelayMessage>(eventsTopic, { kind: "text", text }),
+				() => this.runner(job, sink),
+			);
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
 			this.log.error(`Failed to start job ${job.id}`, error);

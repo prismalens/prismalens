@@ -819,6 +819,28 @@ function run() {
 					content: text(fill(step.think, prompt)),
 				});
 			}
+			// One message, or one stretch of thinking, sent a piece at a time as a model writes it.
+			if (step.chunks) {
+				const messageId = `${sessionId}-a${turns}-${segment}`;
+				const parts = step.chunks.parts.map((p) => fill(p, prompt));
+				for (const [i, part] of parts.entries()) {
+					if (i > 0 && step.chunks.everyMs) await sleep(step.chunks.everyMs);
+					if (cancelRequested) return "cancelled";
+					notify(
+						sessionId,
+						step.chunks.think
+							? { sessionUpdate: "agent_thought_chunk", content: text(part) }
+							: {
+									sessionUpdate: "agent_message_chunk",
+									content: text(part),
+									...(forking() || childUpdates ? { messageId } : {}),
+									...meta,
+								},
+					);
+				}
+				if (!step.chunks.think)
+					logHistory(sessionId, "agent", messageId, parts.join(""));
+			}
 			if (step.update) notify(sessionId, step.update);
 			// A file the agent writes in its cwd, as an edit tool would (#1024).
 			if (step.write)

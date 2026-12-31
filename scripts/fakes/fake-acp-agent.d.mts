@@ -69,6 +69,8 @@ export interface Step {
 	subagent?: SubagentStep;
 	say?: string;
 	think?: string;
+	/** `parts` sent one chunk each, `everyMs` apart, as one message; `think` sends them as thinking. A cancel stops it. */
+	chunks?: { parts: string[]; everyMs?: number; think?: boolean };
 	update?: Record<string, unknown>;
 	tool?: ToolStep;
 	call?: CallStep;

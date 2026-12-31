@@ -422,6 +422,7 @@ export type SearchMessages = z.infer<typeof SearchMessagesSchema>;
 /** Frame names the resumable stream writes; the data of each is JSON. */
 export const STREAM_FRAMES = [
 	"live",
+	"text",
 	"commit",
 	"reset",
 	"resync",
@@ -433,6 +434,27 @@ export const LiveFrameSchema = /* @__PURE__ */ lazySchema(() =>
 		gen: z.number().int(),
 		event: CanonicalEventSchema,
 	}),
+);
+/** What an agent writes before an event carries it: its reply, or its thinking. */
+export const LIVE_TEXT_LANES = ["text", "thought"] as const;
+export type LiveTextLane = (typeof LIVE_TEXT_LANES)[number];
+/** A text frame holds at most this many characters; past it the frame stops growing and the event brings the rest. */
+export const LIVE_TEXT_MAX_CHARS = 100_000;
+
+const liveTextShape = () => ({
+	lane: z.enum(LIVE_TEXT_LANES),
+	text: z.string().max(LIVE_TEXT_MAX_CHARS),
+	/** The seq the event that will carry this text is expected to take. */
+	seq: z.number().int().nonnegative(),
+	ts: z.string(),
+});
+/** A lane's text so far, whole each time and never stored; the lane's next event replaces it. */
+export const LiveTextSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object(liveTextShape()),
+);
+export type LiveText = z.infer<typeof LiveTextSchema>;
+export const TextFrameSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ gen: z.number().int(), ...liveTextShape() }),
 );
 export const CommitFrameSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -460,5 +482,6 @@ export const ResetFrameSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({ gen: z.number().int() }),
 );
 export type LiveFrame = z.infer<typeof LiveFrameSchema>;
+export type TextFrame = z.infer<typeof TextFrameSchema>;
 export type CommitFrame = z.infer<typeof CommitFrameSchema>;
 export type DoneFrame = z.infer<typeof DoneFrameSchema>;
