@@ -32,6 +32,7 @@ import {
 type Breakdown = "model" | "day";
 const rowKey = (m: UsageModel) => JSON.stringify([m.agent, m.model]);
 const ESTIMATE = "Estimate, from what the agents reported";
+const LIST_PRICES = "Estimated at list prices, not a bill";
 
 function Headline({
 	summary,
@@ -63,9 +64,7 @@ function Headline({
 				{countOf(summary.threads, "thread")}
 			</span>
 			{measure === "cost" && totals.cost.estimate !== null && (
-				<Hint
-					label={`Your prices, over ${countOf(totals.cost.estimatedTurns, "unpriced turn")}`}
-				>
+				<Hint label={LIST_PRICES}>
 					<span
 						className="text-body text-text-2 tabular-nums"
 						data-testid="usage-api-estimate"
@@ -132,7 +131,7 @@ function TokenCells({
 			<TableCell className={num}>{formatShare(part)}</TableCell>
 			<TableCell className={num} {...fact("cost")}>
 				{bucket.cost.amount === null && bucket.cost.estimate !== null ? (
-					<Hint label="API estimate">
+					<Hint label={LIST_PRICES}>
 						<span data-testid="usage-row-estimate">
 							{`≈ ${formatCost(bucket.cost.estimate, bucket.cost.currency)}`}
 						</span>
