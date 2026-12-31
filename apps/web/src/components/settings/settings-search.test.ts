@@ -86,3 +86,24 @@ describe("settings search, read from the registry", () => {
 		expect(names()).toEqual([]);
 	});
 });
+
+describe("where the MCP servers and shared instructions are", () => {
+	it("finds Tools for 'mcp'", () => {
+		expect(searchSettings("mcp").map((r) => r.anchor)).toContain(
+			"tools-shared",
+		);
+	});
+
+	it("keeps the old anchor on Shared instructions and puts tools-shared on Tools", () => {
+		expect(
+			settingRows()
+				.filter((r) =>
+					["agent-shared-set", "tools-shared"].includes(r.anchor ?? ""),
+				)
+				.map((r) => [r.anchor, r.tab, r.name]),
+		).toEqual([
+			["agent-shared-set", "agent", "Shared instructions"],
+			["tools-shared", "tools", "Shared with your agents"],
+		]);
+	});
+});
