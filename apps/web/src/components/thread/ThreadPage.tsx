@@ -114,6 +114,7 @@ import { movableTabs, useMovableTabs } from "@/lib/movable-tabs";
 import { openAsksOf } from "@/lib/run-asks";
 import { fileFromParam, fileParam } from "@/lib/run-panel";
 import { settledWhy } from "@/lib/settled-words";
+import { terminalStore } from "@/lib/terminal/store";
 import { useThreadTerminalPlace } from "@/lib/terminal/thread-place";
 import { putDraftText } from "@/lib/thread-drafts";
 import { threadLogin } from "@/lib/thread-login";
@@ -932,6 +933,9 @@ function ThreadView({ id }: { id: string }) {
 			toast({ title: result.message });
 		}
 	};
+	const opensTerminal = panes.tools.some(
+		(t) => t.id === "terminal" && !t.unavailable,
+	);
 	const card = useDetailsCard({
 		sendTurn,
 		execute,
@@ -941,7 +945,7 @@ function ThreadView({ id }: { id: string }) {
 		context: context.data,
 		workspace,
 		pulls: pulls.data,
-		terminal: panes.tools.some((t) => t.id === "terminal" && !t.unavailable),
+		terminal: opensTerminal,
 		openPr: (pr) =>
 			openPanel({
 				panel: "pull-requests",
@@ -999,8 +1003,7 @@ function ThreadView({ id }: { id: string }) {
 			? HARNESS_REGISTRY[inv.harness as HarnessId]?.autoCompactPercent
 			: null,
 		first: firstTurn,
-		// The API can't start a terminal on a script yet, so the box lists them without Play.
-		terminal: null,
+		terminal: opensTerminal ? terminalStore : null,
 		...(workspace ? { onOpenDiff: () => openPanel({ panel: "changes" }) } : {}),
 		onOpenPr: (prId) =>
 			openPanel({ panel: "pull-requests", section: `pull-requests:${prId}` }),

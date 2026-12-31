@@ -26,9 +26,11 @@ import { runAppCommand } from "@/lib/app-commands";
 import { compose } from "@/lib/compose";
 import type { SendInterceptor } from "@/lib/composer-send";
 import { formatClock } from "@/lib/format-time";
+import { terminalStore } from "@/lib/terminal/store";
 import { setTranscriptView } from "@/lib/transcript-view";
 import { waitForUi } from "@/test/wait-for-ui";
 import { primeAside } from "./aside-bus";
+import type { DetailsBoxProps } from "./box/DetailsBox";
 import { AskDock } from "./composer/AskDock";
 import { loadEditorKit } from "./composer/editor/load-kit";
 import {
@@ -45,6 +47,7 @@ import {
 import { useShownTabs } from "./panel/open-tab";
 import type { ThreadPanelProps } from "./panel/ThreadPanel";
 import { useDetailsCard } from "./panel/use-details-card";
+import type { PaneTool } from "./panel/use-thread-panes";
 import { ThreadPage } from "./ThreadPage";
 
 vi.mock("./panel/use-details-card", { spy: true });
@@ -78,6 +81,9 @@ const h = vi.hoisted(() => ({
 	saveDraft: vi.fn(async () => ({ rev: 1, generation: 0 })),
 	answer: vi.fn(),
 	onHost: true,
+	tools: [] as PaneTool[],
+	/** The terminals the page handed the details box. */
+	boxTerminal: undefined as DetailsBoxProps["terminal"] | undefined,
 }));
 
 // The real control over a list of one: the agent and model the composer runs next, and Codex.
@@ -158,7 +164,12 @@ const slotState = vi.hoisted(() => ({
 }));
 
 // The header's parent crumb reads the thread tree, outside what these tests cover.
-vi.mock("./box/DetailsBox", () => ({ DetailsBox: () => null }));
+vi.mock("./box/DetailsBox", () => ({
+	DetailsBox: (p: DetailsBoxProps) => {
+		h.boxTerminal = p.terminal;
+		return null;
+	},
+}));
 vi.mock("./box/DetailsButton", () => ({ DetailsButton: () => null }));
 vi.mock("./ParentLink", () => ({ ParentLink: () => null }));
 vi.mock("./use-shared-set-line", () => ({ useSharedSetLine: () => null }));
@@ -458,7 +469,7 @@ vi.mock("./panel/ThreadPanel", () => ({
 }));
 
 vi.mock("./panel/use-thread-panes", () => ({
-	useThreadPanes: () => ({ tools: [], open: () => {} }),
+	useThreadPanes: () => ({ tools: h.tools, open: () => {} }),
 }));
 
 vi.mock("./diff/DiffSurface", () => ({ DiffSurface: () => null }));
@@ -559,6 +570,8 @@ beforeEach(() => {
 	h.sideFork.mockClear();
 	h.answer.mockReset().mockResolvedValue({});
 	h.onHost = true;
+	h.tools = [];
+	h.boxTerminal = undefined;
 	invState.asks = [];
 	delete (invState as { openAsks?: unknown }).openAsks;
 	panelState.subagents = undefined;
@@ -1342,6 +1355,23 @@ describe("the thread page's Summarize / Compact / Keep control (COMP1)", () => {
 		(invState as { window?: unknown }).window = windowOf({ hasBefore: true });
 		await render();
 		expect(q("context-control")?.textContent).toContain("Keep");
+	});
+});
+
+describe("the terminals the details box runs a script in", () => {
+	const terminal = { id: "terminal", label: "Terminal" } as PaneTool;
+
+	it("are this page's own where this device opens one", async () => {
+		h.tools = [terminal];
+		await render();
+		await waitForUi(() => expect(h.boxTerminal).toBe(terminalStore));
+	});
+
+	it("are none where this device opens none", async () => {
+		const unavailable = { why: "why", next: "next", short: "short" };
+		h.tools = [{ ...terminal, unavailable }];
+		await render();
+		await waitForUi(() => expect(h.boxTerminal).toBeNull());
 	});
 });
 
