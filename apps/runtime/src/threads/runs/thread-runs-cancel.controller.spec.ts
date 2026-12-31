@@ -12,6 +12,7 @@ const mockThreadRunsService = {
 	updateStatus: vi.fn(),
 	cancelPending: vi.fn(),
 	markStopRequested: vi.fn(async () => true),
+	endWaits: vi.fn(async () => {}),
 };
 
 const mockDispatchService = {

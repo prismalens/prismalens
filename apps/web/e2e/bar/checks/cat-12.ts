@@ -403,9 +403,8 @@ export default defineChecks([
 			// 1. Alt+V alone steps through three distinct levels and returns to the first
 			const initial = (await transcriptEl.getAttribute("data-level")) ?? "";
 			const seen = [initial];
-			for (let i = 0; i < 3; i++) {
-				const before = seen[seen.length - 1] ?? "";
-				// The key binds once the page's facts load, late on the slow link: press until it acts.
+			// The key binds once the page's facts load, late on the slow link: press until it acts.
+			const step = async (before: string) => {
 				let now = before;
 				for (let t = 0; t < 12 && now === before; t++) {
 					await page.keyboard.press("Alt+v");
@@ -414,8 +413,10 @@ export default defineChecks([
 						.catch(() => undefined);
 					now = (await transcriptEl.getAttribute("data-level")) ?? "";
 				}
-				seen.push(now);
-			}
+				return now;
+			};
+			for (let i = 0; i < 3; i++)
+				seen.push(await step(seen[seen.length - 1] ?? ""));
 			const levels = new Set(seen.slice(0, 3));
 			if (levels.size !== 3 || seen[3] !== initial) {
 				fails.push(
@@ -424,16 +425,17 @@ export default defineChecks([
 			}
 
 			// 2. The level is saved: it survives a reload
-			await page.keyboard.press("Alt+v");
-			const changed = (await transcriptEl.getAttribute("data-level")) ?? "";
+			const changed = await step(seen[3] ?? "");
 			await page.reload();
 			await expect(page.getByTestId("transcript").first()).toHaveAttribute(
 				"data-level",
 				changed,
 				{ timeout: 20_000 },
 			);
-			await page.keyboard.press("Alt+v");
-			await page.keyboard.press("Alt+v");
+			// Presses made while the page still loads can all act at once, so step until it is back.
+			let level = changed;
+			for (let i = 0; i < 6 && level !== initial; i++)
+				level = await step(level);
 			await expect(page.getByTestId("transcript").first()).toHaveAttribute(
 				"data-level",
 				initial,
@@ -443,27 +445,41 @@ export default defineChecks([
 			await expect(page.getByText("Turn 242:").first()).toBeVisible({
 				timeout: 30_000,
 			});
-			const fold = page.getByTestId("turn-fold-remote").first();
-			await expect(fold).toBeVisible({ timeout: 20_000 });
-			const anchor = await fold.evaluate((el) => {
-				const top = el.getBoundingClientRect().top;
-				document
-					.querySelector("[data-bar-anchor]")
-					?.removeAttribute("data-bar-anchor");
+			await expect(page.getByTestId("turn-fold-remote").first()).toBeVisible({
+				timeout: 20_000,
+			});
+			// The first fold drawn can be the window's first row: take one in view with a row above it.
+			const anchor = await page.evaluate(() => {
+				const view = document
+					.querySelector("[data-testid=transcript-scroller]")
+					?.getBoundingClientRect();
+				if (!view) return null;
 				const rows = Array.from(
 					document.querySelectorAll<HTMLElement>(
 						"[data-testid=transcript] [data-at]",
 					),
-				).filter((r) => r.getBoundingClientRect().bottom <= top + 1);
-				const row = rows[rows.length - 1];
-				if (!row) return null;
-				row.setAttribute("data-bar-anchor", "1");
-				return row.getBoundingClientRect().top;
+				);
+				for (const fold of document.querySelectorAll<HTMLElement>(
+					"[data-testid=turn-fold-remote]",
+				)) {
+					const { top, bottom } = fold.getBoundingClientRect();
+					const above = rows
+						.filter((r) => {
+							const b = r.getBoundingClientRect();
+							return b.bottom <= top + 1 && b.bottom > view.top;
+						})
+						.at(-1);
+					if (!above || bottom > view.bottom) continue;
+					fold.setAttribute("data-bar-fold", "1");
+					above.setAttribute("data-bar-anchor", "1");
+					return above.getBoundingClientRect().top;
+				}
+				return null;
 			});
 			if (anchor === null) {
-				fails.push("no transcript row sits above the first visible fold");
+				fails.push("no fold in view has a transcript row above it");
 			} else {
-				await fold.click();
+				await page.locator("[data-bar-fold]").click();
 				await page.waitForTimeout(1500);
 				const after = await page.evaluate(
 					() =>

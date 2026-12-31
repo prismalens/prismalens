@@ -94,13 +94,16 @@
 				"$TURBO_DEFAULT$",
 				"$TURBO_ROOT$/packages/@prismalens/database/prisma/**"
 			],
-			"outputs": ["dist/**"]
+			"outputs": ["dist/**", "!dist/tsconfig.tsbuildinfo"]
 		},
 		"prismalens#typecheck": {
 			"dependsOn": ["^build", "db:generate"],
 			"inputs": [
 				"$TURBO_DEFAULT$",
-				"$TURBO_ROOT$/packages/@prismalens/database/prisma/**"
+				"$TURBO_ROOT$/packages/@prismalens/database/prisma/**",
+				"$TURBO_ROOT$/scripts/**/*.mjs",
+				"$TURBO_ROOT$/scripts/**/*.mts",
+				"$TURBO_ROOT$/scripts/**/*.json"
 			]
 		},
 		"prismalens#test": {

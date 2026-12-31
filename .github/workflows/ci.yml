@@ -9,7 +9,8 @@
 # Task ordering (Prisma generate -> config build -> package builds -> typecheck)
 # is encoded in turbo.json via `dependsOn`, so `pnpm build`, `pnpm typecheck`,
 # and `pnpm test` each self-order from a clean checkout — no manual prerequisite
-# steps needed here. Lint (Biome) only reads source, so it needs neither.
+# steps needed here. The lint job also runs the
+# script tests, which read the built CLI, so it builds that first.
 #
 # Only the aggregating `CI gate` job below is wired as a REQUIRED status check —
 # see .github/workflows/README.md for the full list and who publishes each. It
@@ -66,13 +67,14 @@ jobs:
       units: ${{ steps.plan.outputs.units }}
       api: ${{ steps.plan.outputs.api }}
       packages: ${{ steps.plan.outputs.packages }}
+      later_replay: ${{ steps.plan.outputs.later_replay }}
       full: ${{ steps.plan.outputs.full }}
       agents: ${{ steps.plan.outputs.agents }}
       scan: ${{ steps.plan.outputs.scan }}
       installer: ${{ steps.plan.outputs.installer }}
       e2e_linux: ${{ steps.plan.outputs.e2e_linux }}
       e2e_bins: ${{ steps.plan.outputs.e2e_bins }}
-      e2e_shadow: ${{ steps.plan.outputs.e2e_shadow }}
+      e2e_selection: ${{ steps.plan.outputs.e2e_selection }}
       draft_shards: ${{ steps.plan.outputs.draft_shards }}
       draft_specs: ${{ steps.plan.outputs.draft_specs }}
       defer: ${{ steps.plan.outputs.defer }}
@@ -187,11 +189,9 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
 
-      - name: Build
-        run: node scripts/warnings-gate.mjs build -- pnpm build
-
-      - name: Typecheck
-        run: pnpm typecheck
+      # One turbo graph: the runtime typechecks beside its own build, and the generators run once.
+      - name: Build and typecheck
+        run: node scripts/warnings-gate.mjs build -- pnpm build typecheck
 
       # Manifest/exports sanity for the packages that publish to npm (R0.c).
       - name: publint (publishable packages)
@@ -435,16 +435,15 @@ jobs:
     runs-on: ubuntu-latest
     cache-mode: read
     timeout-minutes: 20
+    # The replay sets its own dates, so ahead of the clock it proves only the boot and the times the app does not
+    # fake. A PR that touches no schedule or clock code leaves it to main; any answer but `false` runs it.
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - part: api-1
-            vitest: --exclude test/scenarios/limits-replay.int.spec.ts --shard=1/2
-          - part: api-2
-            vitest: --exclude test/scenarios/limits-replay.int.spec.ts --shard=2/2
-          - part: api-replay
-            vitest: test/scenarios/limits-replay.int.spec.ts
+        include: >-
+          ${{ fromJSON(needs.changes.outputs.later_replay == 'false' &&
+          '[{"part":"api-1","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=1/2"},{"part":"api-2","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=2/2"}]' ||
+          '[{"part":"api-1","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=1/2"},{"part":"api-2","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=2/2"},{"part":"api-replay","vitest":"test/scenarios/limits-replay.int.spec.ts"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -540,9 +539,12 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
 
+      # A replay of the build job's cache; every pack step below reads this one output.
+      - name: Restore the built packages
+        run: pnpm build
+
       - name: Agent adapters tarball
         run: |
-          pnpm --filter @prismalens/agent-adapters build
           node --test packages/agent-adapters/scripts/{pack,bundle,release}.test.mjs
 
       - name: Pack tarball
@@ -551,10 +553,10 @@ jobs:
         # app the archives and the desktop app are built from; npm gets the launcher (#717).
         run: |
           mkdir -p /tmp/tarballs
-          node scripts/pack-cli.mjs --out /tmp/tarballs
+          node scripts/pack-cli.mjs --skip-build --out /tmp/tarballs
           ls -l /tmp/tarballs
 
-      # Path limit under the npm, installer and Scoop prefixes, size budget and licence texts
+      # Path limit under the npm, installer and Scoop prefixes, size report and licence texts
       # (#906); a second pack must give the same bytes; publint reads the packed manifests.
       - name: Gate the packed tarballs
         run: |
@@ -774,7 +776,15 @@ jobs:
       - name: Point the tests at the fixture
         run: echo "PRISMALENS_LEGACY_HOME=$RUNNER_TEMP/legacy-home-0.5.11" >> "$GITHUB_ENV"
 
-      # Script tests also read the built compatibility schema.
+      # Read only: what the build job saved for earlier commits replays unchanged packages.
+      - name: Restore the turbo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo-cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+
+      # Script tests also read the built compatibility schema and the built CLI.
       - name: Agent facts name their pins
         run: |
           pnpm turbo run build --filter=prismalens...
@@ -803,11 +813,11 @@ jobs:
     uses: ./.github/workflows/e2e-browser.yml
     cache-mode: read
     # macOS journeys run nightly (#1412); a PR changing them dispatches e2e-browser.yml with `macos`.
-    # Every spec on area runners (scripts/lib/e2e-areas.mjs); the shadow plan is measured against the run, never applied.
+    # A ready PR runs the specs its change selects, or every spec (scripts/lib/e2e-areas.mjs); a push to main runs them all.
     with:
       linux: ${{ needs.changes.outputs.e2e_linux }}
       area_bins: ${{ needs.changes.outputs.e2e_bins }}
-      shadow: ${{ needs.changes.outputs.e2e_shadow }}
+      selection: ${{ needs.changes.outputs.e2e_selection }}
 
   # A draft's browser check: only the specs the PR changes. The whole suite runs once it is ready.
   # The plan picks the runners (`draftE2e` in scripts/ci-plan.mjs); any answer but `[]` takes some.

@@ -60,7 +60,8 @@ test("the web build leaves the API out, and the web checks that read it build it
 	const checks = ["^build", "registry:gen", "prismalens#build"];
 	assert.deepEqual(tasks.test.dependsOn, checks);
 	assert.deepEqual(tasks["test:e2e"].dependsOn, checks);
-	assert.deepEqual(tasks.typecheck.dependsOn, checks);
+	// The web build writes the route tree the typecheck reads.
+	assert.deepEqual(tasks.typecheck.dependsOn, [...checks, "build"]);
 	assert.deepEqual(tasks["ui:check"].dependsOn, checks);
 	const root = read("turbo.json").tasks;
 	assert.deepEqual(root.build.dependsOn, ["^build", "registry:gen"]);

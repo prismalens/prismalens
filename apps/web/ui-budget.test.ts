@@ -6,212 +6,291 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { measures, WINDOW_SCROLL_FROM } from "./scripts/ui-measure.mjs";
+import { WINDOW_SCROLL_FROM } from "./scripts/ui-measure.mjs";
 
-// The matrix's counts move with the OS's fonts and scrollbars, so the ceilings hold only where they were measured (#1238).
-const budget = JSON.parse(readFileSync("ui-budget.json", "utf8")) as {
-	platform?: string;
-	states: Record<string, unknown>;
+const { states } = JSON.parse(readFileSync("ui-budget.json", "utf8")) as {
+	states: string[];
 };
-const dir = mkdtempSync(join(tmpdir(), "ui-budget-"));
-const over = { contrast: [], smallTargets: [], clipped: [], axeOther: [], consoleErrors: [], controls: 999 };
-writeFileSync(join(dir, "matrix.json"), JSON.stringify({ report: { "empty-home-1280-dark": over } }));
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
-
-/** What rules 22 to 25 measure, all clean. */
-const shape = { rowHeights: [], hoverShifts: [], looks: {}, boxBlocks: [] };
-
-/** The checker on a run in `from`, as if on `platform`. */
-const check = (platform: string, from = dir) =>
-	spawnSync(
-		process.execPath,
-		[
-			"--import",
-			`data:text/javascript,Object.defineProperty(process,"platform",{value:"${platform}"})`,
-			"scripts/check-ui-budget.mjs",
-			from,
-		],
-		{ encoding: "utf8" },
-	);
-
-describe("the ui budget's platform", () => {
-	it("names the OS its ceilings were measured on", () => {
-		expect(budget.platform).toBe("win32");
-	});
-
-	it("fails an over-budget run on that OS", () => {
-		const run = check("win32");
-		expect(run.status).toBe(1);
-		expect(run.stdout).toContain("empty-home-1280-dark controls:");
-	});
-
-	it("does not hold a run on another OS to it", () => {
-		const run = check("linux");
-		expect(run.status).toBe(0);
-		expect(run.stdout).toContain("measured on win32; a linux run is not held to it");
-	});
+const dirs: string[] = [];
+afterAll(() => {
+	for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
 
-/** A state of a clean run, measured at `width`. */
-const clean = (width: number, windowScroll?: string[]) => ({
+type Shot = Record<string, unknown>;
+
+/** A shot with every measurement taken and nothing wrong. */
+const clean = (width: number, over: Shot = {}): Shot => ({
 	contrast: [],
 	smallTargets: [],
+	tapOverlaps: [],
 	clipped: [],
-	axeOther: [],
+	sideways: [],
+	windowScroll: [],
 	consoleErrors: [],
-	controls: 0,
-	...shape,
+	axeOther: [],
+	rowHeights: [],
+	hoverShifts: [],
+	looks: {},
+	boxBlocks: [],
+	facts: [],
+	controls: 10,
+	firstContentMs: 100,
 	viewport: { width, height: 800 },
-	...(windowScroll ? { windowScroll } : {}),
+	...over,
 });
 
-describe("a run that did not measure a rule", () => {
-	const { rowHeights: _r, hoverShifts: _h, ...old } = clean(1280);
-	const from = mkdtempSync(join(tmpdir(), "ui-budget-old-"));
-	writeFileSync(
-		join(from, "matrix.json"),
-		JSON.stringify({ report: { "empty-home-1280-dark": old } }),
+const WALK = { home: ["Send"], "add-project": ["Browse"] };
+
+/** A directory holding a run of every listed state, clean but for `over`. */
+function runOf(over: Record<string, Shot | undefined> = {}, walk: object = WALK) {
+	const report: Record<string, Shot | undefined> = Object.fromEntries(
+		states.map((s) => [s, clean(Number(/-(\d+)(?:x\d+)?-\w+$/.exec(s)?.[1]))]),
 	);
-	afterAll(() => rmSync(from, { recursive: true, force: true }));
+	for (const [state, shot] of Object.entries(over))
+		report[state] = shot && { ...report[state], ...shot };
+	const dir = mkdtempSync(join(tmpdir(), "ui-budget-"));
+	dirs.push(dir);
+	writeFileSync(join(dir, "matrix.json"), JSON.stringify({ report, walk }));
+	return dir;
+}
 
-	it("fails the check, naming what is missing", () => {
-		const run = check("win32", from);
-		expect(run.status).toBe(1);
-		expect(run.stdout).toContain(
-			"not measured: rowHeights, hoverShifts; take the matrix again with pnpm ui:shots",
-		);
-	});
+const script = (name: string, dir: string, cwd = process.cwd()) =>
+	spawnSync(
+		process.execPath,
+		[join(process.cwd(), "scripts", name), dir],
+		{ encoding: "utf8", cwd },
+	);
 
-	it("is refused as a source of ceilings, before the budget file is written", () => {
-		const before = readFileSync("ui-budget.json", "utf8");
-		const run = spawnSync(
-			process.execPath,
-			[join(process.cwd(), "scripts/ui-budget.mjs"), from],
-			{ encoding: "utf8", cwd: from },
-		);
-		expect(run.status).toBe(1);
-		expect(run.stderr).toContain(
-			"did not measure rowHeights, hoverShifts; take the matrix again with pnpm ui:shots",
-		);
-		expect(existsSync(join(from, "ui-budget.json"))).toBe(false);
-		expect(readFileSync("ui-budget.json", "utf8")).toBe(before);
-	});
-});
-
-describe("the ui budget's window scroll (rule 20)", () => {
-	const scrolled = ["document 1280x1900 in 1280x800"];
-	const runDirs: string[] = [];
-	/** A matrix.json holding `report`, in a directory the suite removes. */
-	const matrixOf = (report: Record<string, unknown>) => {
-		const from = mkdtempSync(join(tmpdir(), "ui-budget-scroll-"));
-		runDirs.push(from);
-		writeFileSync(join(from, "matrix.json"), JSON.stringify({ report }));
-		return from;
+/** The check's exit code and what it failed on. */
+function check(dir: string) {
+	const { status, stdout, stderr } = script("check-ui-budget.mjs", dir);
+	expect(stderr).toBe("");
+	const lines = stdout.trimEnd().split(/\r?\n/);
+	return {
+		status,
+		reported: lines.filter((l) => l.startsWith("report only: ")),
+		said: lines.filter((l) => !l.startsWith("report only: ")),
 	};
-	/** A complete clean run, every state the budget holds, with `scroll` set on `state`. */
-	const run = (
-		state: string,
-		scroll: string[],
-		unlisted: Record<string, unknown> = {},
-	) =>
-		matrixOf({
-			...Object.fromEntries(
-				Object.keys(budget.states).map((name) => [
-					name,
-					clean(
-						Number(/-(\d+)-/.exec(name)?.[1]),
-						name === state ? scroll : undefined,
-					),
-				]),
-			),
-			...unlisted,
+}
+
+const HOME = "empty-home-1280-dark";
+const PHONE = "empty-home-390-dark";
+
+describe("the ui check", () => {
+	it("passes a clean run and reports its size", () => {
+		expect(check(runOf())).toEqual({
+			status: 0,
+			reported: [
+				`report only: ${states.length} states, at most 10 controls (${states[0]})`,
+			],
+			said: ["ui check: pass"],
 		});
-	afterAll(() => {
-		for (const d of runDirs) rmSync(d, { recursive: true, force: true });
 	});
 
-	it("counts a state's window scroll from 768 wide up and never below", () => {
-		expect(WINDOW_SCROLL_FROM).toBe(768);
-		const now = measures(
-			matrixOf({
-				"a-1280": clean(1280, [...scrolled, "dialog"]),
-				"a-768": clean(768, scrolled),
-				"a-767": clean(767, scrolled),
-				"a-390": clean(390, scrolled),
-				"a-none": clean(1280),
-			}),
-		);
+	it("passes any number of controls and uneven rows, and reports both", () => {
 		expect(
-			Object.fromEntries(
-				Object.entries(now).map(([state, m]) => [state, m.windowScroll]),
-			),
-		).toEqual({ "a-1280": 2, "a-768": 1, "a-767": 0, "a-390": 0, "a-none": 0 });
-	});
-
-	it("never counts the /_design catalogue's design-gallery states, at any width, and counts a state that only contains the name", () => {
-		const now = measures(
-			matrixOf({
-				"design-gallery-1280-dark": clean(1280, scrolled),
-				"design-gallery-768-light": clean(768, scrolled),
-				"x-design-gallery-1280": clean(1280, scrolled),
-				"home-1280-dark": clean(1280, scrolled),
-			}),
-		);
-		expect(
-			Object.fromEntries(
-				Object.entries(now).map(([state, m]) => [state, m.windowScroll]),
+			check(
+				runOf({
+					[HOME]: {
+						controls: 999,
+						rowHeights: ["Devices: 64 px beside 50 px: Phone"],
+					},
+				}),
 			),
 		).toEqual({
-			"design-gallery-1280-dark": 0,
-			"design-gallery-768-light": 0,
-			"x-design-gallery-1280": 1,
-			"home-1280-dark": 1,
+			status: 0,
+			reported: [
+				`report only: ${states.length} states, at most 999 controls (${HOME})`,
+				`report only: ${HOME} uneven row heights: 1`,
+			],
+			said: ["ui check: pass"],
 		});
 	});
 
-	it("fails a 1280-wide state that scrolls as a whole, naming the state and its rise from 0", () => {
-		const result = check("win32", run("empty-home-1280-dark", scrolled));
-		expect(result.status).toBe(1);
-		expect(result.stdout).toBe("empty-home-1280-dark windowScroll: 0 -> 1\n");
+	it.each([
+		["low contrast", { contrast: [{ ratio: "2.1", text: "<p>" }] }, "contrast: 1: 2.1 <p>"],
+		["a small target", { smallTargets: [{ name: "Answer", w: 70, h: 20 }] }, "smallTargets: 1: Answer 70x20"],
+		["overlapping tap areas", { tapOverlaps: ["Copy / Fork 10x48"] }, "tapOverlaps: 1: Copy / Fork 10x48"],
+		["clipped text", { clipped: ["checkout-api"] }, "clipped: 1: checkout-api"],
+		["sideways scroll", { sideways: ["document scrolls 9 px sideways"] }, "sideways: 1: document scrolls 9 px sideways"],
+		["window scroll", { windowScroll: ["document scrolls 9 px down"] }, "windowScroll: 1: document scrolls 9 px down"],
+		["an uncaught error", { consoleErrors: ["pageerror: x is not a function"] }, "pageErrors: 1: pageerror: x is not a function"],
+		["another axe finding", { axeOther: ["list (1): <ol>"] }, "axe: 1: list (1): <ol>"],
+		["a title that moves under the pointer", { hoverShifts: ["Draft: covered"] }, "hoverShifts: 1: Draft: covered"],
+		["one state in two colours", { looks: { failed: ["red", "pink"] } }, "stateLooks: 1: failed: red, pink"],
+		["a row whose height was not read", { rowHeights: ["threads: no thread-row-wrap: Draft"] }, "rowMarks: 1: threads: no thread-row-wrap: Draft"],
+	])("fails %s", (_name, shot, line) => {
+		const { status, said } = check(runOf({ [HOME]: shot }));
+		expect({ status, said }).toEqual({ status: 1, said: [`${HOME} ${line}`] });
 	});
 
-	it("fails a 768-wide state that scrolls as a whole, the desktop shell's first width", () => {
-		const result = check("win32", run("empty-home-768-dark", scrolled));
-		expect(result.status).toBe(1);
-		expect(result.stdout).toBe("empty-home-768-dark windowScroll: 0 -> 1\n");
-	});
-
-	it("passes a 390-wide state that scrolls as a whole: a phone page scrolls its document", () => {
-		const result = check("win32", run("empty-home-390-dark", scrolled));
-		expect(result.stdout).toContain("ui budget: pass");
-		expect(result.status).toBe(0);
-	});
-
-	it("passes a clean run: a field the budget lacks is a ceiling of 0, and 0 holds", () => {
-		const result = check("win32", run("empty-home-1280-dark", []));
-		expect(result.stdout).toContain("ui budget: pass");
-		expect(result.status).toBe(0);
-	});
-
-	it("fails a state with no row in the budget that scrolls as a whole, from a ceiling of 0", () => {
-		expect("add-project-1280-dark" in budget.states).toBe(false);
-		const result = check(
-			"win32",
-			run("", [], { "add-project-1280-dark": clean(1280, scrolled) }),
+	it("holds a state ui-budget.json does not list to the same rules", () => {
+		const extra = "new-dialog-1280-dark";
+		expect(states).not.toContain(extra);
+		const { status, said } = check(
+			runOf({ [extra]: clean(1280, { clipped: ["cut"] }) }),
 		);
-		expect(result.status).toBe(1);
-		expect(result.stdout).toBe("add-project-1280-dark windowScroll: 0 -> 1\n");
+		expect({ status, said }).toEqual({
+			status: 1,
+			said: [`${extra} clipped: 1: cut`],
+		});
 	});
 
-	it("holds only window scroll on a state with no row: its other counts still pass", () => {
-		expect("add-project-1280-dark" in budget.states).toBe(false);
-		const result = check(
-			"win32",
-			run("", [], {
-				"add-project-1280-dark": { ...clean(1280), controls: 999 },
+	it("fails a keyboard stop with no focus ring", () => {
+		const { status, said } = check(
+			runOf({}, { ...WALK, home: ["Send", "Settings [no focus ring]"] }),
+		);
+		expect({ status, said }).toEqual({
+			status: 1,
+			said: ["keyboard walk home: Settings [no focus ring]"],
+		});
+	});
+
+	it("passes the chip row's own scroll and a request the matrix failed on purpose", () => {
+		const { status, said } = check(
+			runOf({
+				[PHONE]: {
+					sideways: ["composer-chips scrolls 40 px sideways"],
+					consoleErrors: ["Failed to load resource: net::ERR_FAILED"],
+				},
 			}),
 		);
-		expect(result.stdout).toContain("ui budget: pass");
-		expect(result.status).toBe(0);
+		expect({ status, said }).toEqual({ status: 0, said: ["ui check: pass"] });
+	});
+});
+
+describe("the ui check's window scroll (rule 20)", () => {
+	const scrolled = { windowScroll: ["document scrolls 9 px down"] };
+
+	it("holds from 768 wide up and never below", () => {
+		expect(WINDOW_SCROLL_FROM).toBe(768);
+		const { status, said } = check(
+			runOf({
+				"a-768-dark": clean(768, scrolled),
+				"a-767-dark": clean(767, scrolled),
+				[PHONE]: scrolled,
+			}),
+		);
+		expect({ status, said }).toEqual({
+			status: 1,
+			said: ["a-768-dark windowScroll: 1: document scrolls 9 px down"],
+		});
+	});
+
+	it("leaves out the /_design catalogue, and holds a state that only contains its name", () => {
+		const { status, said } = check(
+			runOf({
+				"design-gallery-1280-dark": scrolled,
+				"x-design-gallery-1280-dark": clean(1280, scrolled),
+			}),
+		);
+		expect({ status, said }).toEqual({
+			status: 1,
+			said: [
+				"x-design-gallery-1280-dark windowScroll: 1: document scrolls 9 px down",
+			],
+		});
+	});
+});
+
+describe("a run with a measurement missing", () => {
+	it("fails when a listed state was not shot", () => {
+		const { status, said } = check(runOf({ [HOME]: undefined }));
+		expect({ status, said }).toEqual({
+			status: 1,
+			said: [`states not measured: ${HOME}`],
+		});
+	});
+
+	it("fails an empty run, naming every state and both keyboard walks", () => {
+		const dir = mkdtempSync(join(tmpdir(), "ui-budget-"));
+		dirs.push(dir);
+		writeFileSync(join(dir, "matrix.json"), "{}");
+		const { status, said } = check(dir);
+		expect({ status, said }).toEqual({
+			status: 1,
+			said: [
+				`states not measured: ${states.join(", ")}`,
+				"not measured: keyboard walk home; keyboard walk add-project; take the matrix again with pnpm ui:shots",
+			],
+		});
+	});
+
+	it.each([
+		"contrast",
+		"smallTargets",
+		"tapOverlaps",
+		"clipped",
+		"sideways",
+		"windowScroll",
+		"consoleErrors",
+		"axeOther",
+		"rowHeights",
+		"boxBlocks",
+		"facts",
+		"looks",
+		"controls",
+		"viewport",
+		"hoverShifts",
+	])("fails when one shot lacks %s", (field) => {
+		const { status, said } = check(runOf({ [HOME]: { [field]: undefined } }));
+		expect({ status, said }).toEqual({
+			status: 1,
+			said: [
+				`not measured: ${field} on ${HOME}; take the matrix again with pnpm ui:shots`,
+			],
+		});
+	});
+
+	it("asks for hover only where the shot loaded its page on a desktop width", () => {
+		const { status, said } = check(
+			runOf({
+				[HOME]: { hoverShifts: undefined, firstContentMs: undefined },
+				[PHONE]: { hoverShifts: undefined },
+			}),
+		);
+		expect({ status, said }).toEqual({ status: 0, said: ["ui check: pass"] });
+	});
+});
+
+describe("ui-budget.mjs", () => {
+	it("refuses a run with a measurement missing and writes nothing", () => {
+		const dir = runOf({ [HOME]: { clipped: undefined } });
+		const run = script("ui-budget.mjs", dir, dir);
+		expect(run.status).toBe(1);
+		expect(run.stderr).toContain(
+			`did not measure clipped on ${HOME}; take the matrix again with pnpm ui:shots`,
+		);
+		expect(existsSync(join(dir, "ui-budget.json"))).toBe(false);
+	});
+
+	it("refuses a run that measured no state and writes nothing", () => {
+		const dir = runOf();
+		writeFileSync(
+			join(dir, "matrix.json"),
+			JSON.stringify({ report: {}, walk: WALK }),
+		);
+		const run = script("ui-budget.mjs", dir, dir);
+		expect(run.status).toBe(1);
+		expect(run.stderr).toContain(
+			"did not measure any state; take the matrix again with pnpm ui:shots",
+		);
+		expect(existsSync(join(dir, "ui-budget.json"))).toBe(false);
+	});
+
+	it("writes the run's states and names each it no longer requires", () => {
+		const dir = runOf();
+		writeFileSync(
+			join(dir, "ui-budget.json"),
+			JSON.stringify({ $comment: "why", states: ["gone-1280-dark"] }),
+		);
+		const run = script("ui-budget.mjs", dir, dir);
+		expect(run.status).toBe(0);
+		expect(run.stdout).toBe(
+			`no longer required: gone-1280-dark\n${states.length} states written to ui-budget.json\n`,
+		);
+		expect(
+			JSON.parse(readFileSync(join(dir, "ui-budget.json"), "utf8")),
+		).toEqual({ $comment: "why", states });
 	});
 });

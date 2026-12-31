@@ -233,7 +233,7 @@ test("nightly runs the macOS basic journeys that left the push to main at its re
 	assert.deepEqual(workflow("ci.yml").jobs.e2e.with, {
 		linux: "${{ needs.changes.outputs.e2e_linux }}",
 		area_bins: "${{ needs.changes.outputs.e2e_bins }}",
-		shadow: "${{ needs.changes.outputs.e2e_shadow }}",
+		selection: "${{ needs.changes.outputs.e2e_selection }}",
 	});
 	const checkout = workflow("e2e-browser.yml").jobs["e2e-macos"].steps.find(
 		(s) => String(s.uses).startsWith("actions/checkout@"),
@@ -863,14 +863,16 @@ test("affected API runs include web tests once and leave full runs unfiltered by
 	assert.equal(args("true", ""), base);
 });
 
-/** The `test` job's matrix for the plan's `api` output: `include` picks one of two JSON literals. */
-function testLegs(api) {
-	const { include } = workflow("ci.yml").jobs.test.strategy.matrix;
-	const [, off, on] = include.match(
-		/^\$\{\{ fromJSON\(needs\.changes\.outputs\.api == 'false' && '([^']+)' \|\|\s+'([^']+)'\) \}\}$/,
+/** A job's matrix for a plan output's value: `include` picks one of two JSON literals. */
+function legsOf(job, output, value) {
+	const { include } = workflow("ci.yml").jobs[job].strategy.matrix;
+	const [, name, off, on] = include.match(
+		/^\$\{\{ fromJSON\(needs\.changes\.outputs\.(\w+) == 'false' &&\s+'([^']+)' \|\|\s+'([^']+)'\) \}\}$/,
 	);
-	return JSON.parse(api === "false" ? off : on);
+	assert.equal(name, output);
+	return JSON.parse(value === "false" ? off : on);
 }
+const testLegs = (api) => legsOf("test", "api", api);
 
 test("the unit matrix drops the api's legs only when the plan's `api` is false", () => {
 	assert.deepEqual(testLegs("false"), [{ part: "packages" }]);
@@ -923,7 +925,7 @@ test("the api's floors are checked only once every api part's report is there", 
 		);
 });
 
-test("the limits replay runs in its own leg in both clock modes, and the api's other legs exclude it", () => {
+test("the limits replay runs in its own leg, ahead of the clock too unless the plan's `later_replay` is false, and the api's other legs exclude it", () => {
 	const { jobs } = workflow("ci.yml");
 	const replay = "test/scenarios/limits-replay.int.spec.ts";
 	const legs = {
@@ -935,9 +937,20 @@ test("the limits replay runs in its own leg in both clock modes, and the api's o
 		{ part: "packages" },
 		...Object.entries(legs).map(([part, vitest]) => ({ part, vitest })),
 	]);
+	const all = Object.entries(legs).map(([part, vitest]) => ({ part, vitest }));
+	for (const value of ["true", "", undefined])
+		assert.deepEqual(
+			legsOf("test-later", "later_replay", value),
+			all,
+			String(value),
+		);
 	assert.deepEqual(
-		jobs["test-later"].strategy.matrix.include,
-		Object.entries(legs).map(([part, vitest]) => ({ part, vitest })),
+		legsOf("test-later", "later_replay", "false"),
+		all.filter((l) => l.part !== "api-replay"),
+	);
+	assert.equal(
+		jobs.changes.outputs.later_replay,
+		"${{ steps.plan.outputs.later_replay }}",
 	);
 	const later = jobs["test-later"].steps.find((s) => s.name === "Test");
 	assert.equal(later.env.SELECT, "${{ matrix.vitest }}");
@@ -3342,7 +3355,7 @@ test("release.yml's inventory passes on a draft holding exactly the tagged revis
 
 // A tag's budgets can't be changed after it is cut, so a build from one is judged by the
 // dispatching commit's (run 47560230288, v0.5.10).
-const TOOLS_BUDGETS = ".release-tools/scripts/artifact-budgets.json";
+const TOOLS_BUDGETS = ".release-tools/scripts/artifact-sizes.json";
 const BUDGET_GATES = {
 	"build-standalone-cli.yml": "Gate the archive",
 	"build-desktop-app.yml": "Check the app's size, file count and path lengths",
@@ -3383,7 +3396,7 @@ const TAG_THEN_TOOLS_CHECKOUT = [
 		with: {
 			ref: "${{ github.sha }}",
 			path: ".release-tools",
-			"sparse-checkout": ["scripts/artifact-budgets.json"],
+			"sparse-checkout": ["scripts/artifact-sizes.json"],
 			"sparse-checkout-cone-mode": false,
 			"persist-credentials": false,
 		},
@@ -3440,7 +3453,7 @@ test("the desktop build checks out the dispatching commit's budgets and stock-Li
 			with: {
 				...tools.with,
 				"sparse-checkout": [
-					"scripts/artifact-budgets.json",
+					"scripts/artifact-sizes.json",
 					"apps/desktop/scripts/smoke-stock-linux.sh",
 				],
 			},
@@ -3483,28 +3496,22 @@ test("the standalone gate hands check-artifact.mjs the archive and the .release-
 	assert.deepEqual(out.trim().split("\n"), [
 		"scripts/check-artifact.mjs",
 		archive,
-		"--budgets",
+		"--sizes",
 		TOOLS_BUDGETS,
 	]);
 });
 
-test("the desktop gate takes its four numbers from the .release-tools budgets, not the tag's", () => {
+test("the desktop gate takes its two reference numbers from the .release-tools file, not the tag's", () => {
 	const box = mkdtempSync(join(tmpdir(), "pl-budgets-"));
-	const budgets = (path, mb, files, baseMb, baseFiles) => {
+	const budgets = (path, mb, files) => {
 		mkdirSync(dirname(join(box, path)), { recursive: true });
 		writeFileSync(
 			join(box, path),
-			JSON.stringify({
-				"desktop-Linux": {
-					mb,
-					files,
-					baseline: { mb: baseMb, files: baseFiles },
-				},
-			}),
+			JSON.stringify({ "desktop-Linux": { mb, files } }),
 		);
 	};
-	budgets("scripts/artifact-budgets.json", 1, 2, 3, 4);
-	budgets(TOOLS_BUDGETS, 11, 22, 33, 44);
+	budgets("scripts/artifact-sizes.json", 1, 2);
+	budgets(TOOLS_BUDGETS, 11, 22);
 	const gate = "apps/desktop/scripts/check-release-paths.mjs";
 	mkdirSync(dirname(join(box, gate)), { recursive: true });
 	writeFileSync(
@@ -3521,16 +3528,7 @@ test("the desktop gate takes its four numbers from the .release-tools budgets, n
 		RUNNER_OS: "Linux",
 		DESKTOP_DIR: "apps/desktop",
 	});
-	assert.deepEqual(JSON.parse(out), [
-		"--max-mb",
-		"11",
-		"--max-files",
-		"22",
-		"--base-mb",
-		"33",
-		"--base-files",
-		"44",
-	]);
+	assert.deepEqual(JSON.parse(out), ["--base-mb", "11", "--base-files", "22"]);
 });
 
 const FIND_APPS = "Find the apps in the checked-out tree";
@@ -3746,16 +3744,16 @@ test("a PR builds the desktop app when any workspace's dependencies change", () 
 	);
 });
 
-test("no step in either build workflow reads the tag checkout's artifact-budgets.json, by path or by check-artifact.mjs's default", () => {
+test("no step in either build workflow reads the tag checkout's artifact-sizes.json, by path or by check-artifact.mjs's default", () => {
 	const readers = Object.keys(BUDGET_GATES).flatMap((file) =>
 		Object.entries(workflow(file).jobs).flatMap(([job, { steps = [] }]) =>
 			steps
 				.filter(({ run = "" }) => {
 					const byPath =
-						/(?<!\.release-tools\/)scripts\/artifact-budgets\.json/.test(run);
+						/(?<!\.release-tools\/)scripts\/artifact-sizes\.json/.test(run);
 					const byDefault =
 						run.includes("check-artifact.mjs") &&
-						!run.includes(`--budgets ${TOOLS_BUDGETS}`);
+						!run.includes(`--sizes ${TOOLS_BUDGETS}`);
 					return byPath || byDefault;
 				})
 				.map((s) => `${file} ${job}: ${s.name}`),

@@ -28,7 +28,7 @@ The `changes` job runs `scripts/ci-plan.mjs`, whose header lists the tiers and w
 - A draft release PR plans `defer`: nothing runs and `CI gate` is red on purpose until the PR is marked ready, which starts the run.
 - A draft PR plans `draft`. It runs lint, `build`, affected unit tests, `e2e-changed` and, when planned, the Linux ownership proof; the rest waits for the ready run. Its plan job, `Plan (draft)`, never counts as a ready pass.
 - A PR check shows the job's `name:`; `needs:` uses the job id. Every check that runs the packed tarball starts with `Tarball:`.
-- One build per run (#885): `build` saves turbo's cache under `turbo-<os>-<sha>`; `test`, `pack` and `e2e` restore it. `test-coverage` holds the api legs' floors. `proofs.yml` and `cli-smoke-cross-os.yml` reuse `Pack npm tarball`'s artifact.
+- One build per run (#885): `build` saves turbo's cache under `turbo-<os>-<sha>`; `test`, `pack`, `e2e`, proofs restore it. `test-coverage` holds the api legs' floors. `proofs.yml` and `cli-smoke-cross-os.yml` reuse `Pack npm tarball`'s artifact.
 - PRs prove install ownership on Linux; macOS and Windows run nightly until INSTALL1 lands.
 - `ci-rerun-unstarted.yml` reruns a failed `CI`, `Standalone CLI build`, `Nightly` or `Cross-OS CLI smoke` run once, when its only red jobs never got a runner or failed on a network fault their log names.
 

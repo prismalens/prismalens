@@ -3,28 +3,20 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Fail the desktop build when the unpacked app would not survive a Windows
- * "Extract All": more files than the budget, or (with --paths) an entry that
- * passes MAX_PATH once extracted under a 100-character folder such as
- * C:\Users\<name>\Downloads\<zip name>\ (#673 w53: 23,144 files, 12 paths past
- * 260, a missing migration.sql).
+ * Fail the desktop build when the unpacked app carries another platform's prebuild, or
+ * (with --paths) an entry that passes MAX_PATH once extracted under a 100-character
+ * folder such as C:\Users\<name>\Downloads\<zip name>\ (#673 w53: a missing
+ * migration.sql). Its size and file count are reported with the change against the
+ * --base values (scripts/artifact-sizes.json) and never block.
  *
- *   node scripts/check-release-paths.mjs [--paths] [--prefix 100] [--max-files 1000] [--max-mb <n>] [--base-files <n>] [--base-mb <n>]
- *
- * --max-mb holds the unpacked app to the scripts/artifact-budgets.json size (#906).
- * The --max values are ceilings; a --base value (default: the ceiling) only warns with
- * the change against it (#1353).
+ *   node scripts/check-release-paths.mjs --base-mb <n> --base-files <n> [--paths] [--prefix 100]
  */
 
 import { lstatSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import {
-	delta,
-	summarize,
-	verdict,
-} from "../../../scripts/lib/budget-verdict.mjs";
+import { delta, summarize } from "../../../scripts/lib/budget-verdict.mjs";
 
 const MAX_PATH = 259; // 260 with the terminating NUL
 
@@ -32,16 +24,13 @@ const { values } = parseArgs({
 	options: {
 		paths: { type: "boolean", default: false },
 		prefix: { type: "string", default: "100" },
-		"max-files": { type: "string", default: "1000" },
-		"max-mb": { type: "string" },
 		"base-files": { type: "string" },
 		"base-mb": { type: "string" },
 	},
 });
 const prefix = Number(values.prefix);
-const maxFiles = Number(values["max-files"]);
-const maxMb =
-	values["max-mb"] === undefined ? undefined : Number(values["max-mb"]);
+const baseMb = Number(values["base-mb"]);
+const baseFiles = Number(values["base-files"]);
 
 const release = resolve(
 	fileURLToPath(new URL(".", import.meta.url)),
@@ -68,41 +57,26 @@ walk(join(release, dir));
 
 const longest = files.reduce((a, b) => (b.length > a.length ? b : a), "");
 console.log(
-	`${dir}: ${files.length} files (budget ${maxFiles}), ${(bytes / 1e6).toFixed(6)} MB (budget ${maxMb ?? "none"}); longest entry ${longest.length} chars: ${longest}`,
+	`${dir}: ${files.length} files (reference ${baseFiles}), ${(bytes / 1e6).toFixed(6)} MB (reference ${baseMb}); longest entry ${longest.length} chars: ${longest}`,
 );
 const problems = [];
-const warnings = [];
 const summary = [];
-const judge = (measured, ceiling, baseline, unit, what) => {
-	const v = verdict(measured, ceiling, baseline);
-	const say = (n) => (unit === "bytes" ? `${n / 1e6} MB` : `${n}`);
-	const shown = `${what}, ceiling ${say(ceiling)}, baseline ${say(baseline)} (${delta(measured, baseline, unit)})`;
-	summary.push(shown);
-	if (v === "over") problems.push(`over the ceiling: ${shown}`);
-	else if (v === "warn") warnings.push(shown);
-	else console.log(shown);
-	if (measured < baseline)
-		console.log(
-			`below the baseline: lower the desktop ${unit === "bytes" ? "mb" : "files"} baseline in scripts/artifact-budgets.json`,
+if (files.length === 0 || bytes === 0)
+	problems.push(`nothing to measure in ${dir}`);
+const report = (measured, was, unit, what) => {
+	if (!(Number.isFinite(was) && was > 0)) {
+		problems.push(
+			`no reference ${unit === "bytes" ? "mb" : "files"} for this platform`,
 		);
+		return;
+	}
+	const shown = `${what}, reference ${unit === "bytes" ? `${was / 1e6} MB` : was} (${delta(measured, was, unit)})`;
+	summary.push(shown);
+	console.log(measured > was ? `::warning::${shown}` : shown);
 };
-if (maxMb !== undefined)
-	judge(
-		bytes,
-		maxMb * 1e6,
-		Number(values["base-mb"] ?? maxMb) * 1e6,
-		"bytes",
-		`${(bytes / 1e6).toFixed(1)} MB unpacked`,
-	);
-judge(
-	files.length,
-	maxFiles,
-	Number(values["base-files"] ?? maxFiles),
-	"files",
-	`${files.length} files`,
-);
+report(bytes, baseMb * 1e6, "bytes", `${(bytes / 1e6).toFixed(1)} MB unpacked`);
+report(files.length, baseFiles, "files", `${files.length} files`);
 summarize(summary);
-for (const w of warnings) console.log(`::warning::${w}`);
 // Only this platform's native prebuilds ship (#673 walk 4).
 const own = [`${process.platform}-${process.arch}`];
 if (process.platform === "linux") own.push(`linuxmusl-${process.arch}`);

@@ -3,6 +3,8 @@
 
 /** How long a chunk waits for an unreachable server before the page offers Reload. */
 export const CHUNK_DEADLINE_MS = 120_000;
+/** How long a file may keep failing while PrismaLens answers: nothing is restarting, so waiting longer is a blank page. */
+const FILE_DEADLINE_MS = 15_000;
 const RELOAD_KEY = "prismalens:chunk-reload";
 /** A second reload this soon after the first means the build is not what broke the load. */
 const RELOAD_GUARD_MS = 60_000;
@@ -35,8 +37,8 @@ export interface ChunkEnv {
 
 /**
  * Loads a chunk across a restart (#1334 L3). It tries again, 0.5 s doubling to 5 s apart, while
- * PrismaLens is unreachable or serves this same build. A new build renamed its chunks: the page
- * reloads once.
+ * PrismaLens is unreachable, and for a short while when it answers with this same build. A new
+ * build renamed its chunks: the page reloads once.
  */
 export function chunkLoader(env: ChunkEnv) {
 	const reloadOnce = () => {
@@ -62,19 +64,29 @@ export function chunkLoader(env: ChunkEnv) {
 			throw unreachable();
 		});
 		const bounded = <V>(p: Promise<V>) => Promise.race([p, deadline]);
+		let answeredSince: number | null = null;
 		for (let wait = 500; ; wait = Math.min(wait * 2, 5_000)) {
 			try {
 				return await bounded(attempt());
 			} catch (error) {
 				if (isChunkUnavailable(error)) throw error;
 				if (!FETCH_FAILED.test(String((error as Error)?.message))) throw error;
-				if ((await bounded(env.build())) === "new") {
+				const build = await bounded(env.build());
+				if (build === "new") {
 					if (reloadOnce()) return new Promise<never>(() => {});
 					throw new ChunkUnavailable(
 						"PrismaLens was updated and this part of the page could not load.",
 					);
 				}
 				if (env.now() - start >= CHUNK_DEADLINE_MS) throw unreachable();
+				answeredSince = build === "same" ? (answeredSince ?? env.now()) : null;
+				if (
+					answeredSince !== null &&
+					env.now() - answeredSince >= FILE_DEADLINE_MS
+				)
+					throw new ChunkUnavailable(
+						"PrismaLens answers, but this part of the page could not load.",
+					);
 				await bounded(env.sleep(wait));
 			}
 		}

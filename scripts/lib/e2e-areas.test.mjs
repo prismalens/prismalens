@@ -6,15 +6,15 @@ import "./test-temp.mjs";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { loadSpecs } from "./areas.mjs";
+import { areasForPaths, loadAll } from "./areas.mjs";
 import {
 	bins,
-	failedSpecs,
 	planE2e,
 	recordDurations,
 	selectSpecs,
-	smokeSpecs,
 	unplanned,
+	unrun,
+	wholeSuite,
 } from "./e2e-areas.mjs";
 
 const J = "apps/web/e2e/journeys";
@@ -174,27 +174,14 @@ test("durations sum each spec's first attempts, name features by their source, a
 	);
 });
 
-test("the failed specs are those with a test whose first attempt did not pass, a flaky one included", () => {
-	assert.deepEqual(
-		failedSpecs([
-			report([
-				["journeys/a.spec.ts", "passed", 1],
-				["journeys/b.spec.ts", "failed", 1],
-				["journeys/c.spec.ts", "timedOut", 1],
-				["journeys/d.spec.ts", "skipped", 1],
-			]),
-		]),
-		[`${J}/b.spec.ts`, `${J}/c.spec.ts`],
-	);
-});
-
-test("on this repo, every spec and every basic-journey share runs exactly once across the eight full-run runners, and a push has no shadow subset", async () => {
+test("on this repo, every spec and every basic-journey share runs exactly once across the eight full-run runners, and a push selects none", async () => {
 	const root = join(import.meta.dirname, "..", "..");
 	const plan = await planE2e({
 		root,
 		files: [],
 		event: "push",
 		ignore: () => false,
+		was: () => null,
 	});
 	// Each spec runs whole on one runner, or as Playwright shards 1/n..n/n on n runners: no gap, no overlap.
 	/** @type {Map<string, string[]>} */
@@ -221,7 +208,7 @@ test("on this repo, every spec and every basic-journey share runs exactly once a
 			[...parts].filter(([, got]) => !once(got)),
 			[...basic].sort(),
 			plan.full.linux.length,
-			plan.shadow,
+			plan.selection,
 		],
 		[
 			every.sort(),
@@ -233,28 +220,158 @@ test("on this repo, every spec and every basic-journey share runs exactly once a
 	);
 });
 
-test("on this repo, a PR changing the About settings shadows the settings and core specs onto fewer runners", async () => {
-	const root = join(import.meta.dirname, "..", "..");
-	const plan = await planE2e({
-		root,
-		files: ["apps/web/src/components/settings/AboutSettings.tsx"],
+const ROOT = join(import.meta.dirname, "..", "..");
+/** @type {ReturnType<typeof loadAll> | undefined} */
+let repo;
+/** The repo's graph, read once for the file. */
+const loadRepo = () => {
+	repo ??= loadAll(ROOT);
+	return repo;
+};
+const planPr = (/** @type {string[]} */ files, over = {}) =>
+	planE2e({
+		root: ROOT,
+		files,
 		event: "pull_request",
-		ignore: () => false,
+		ignore: (f) => f === "scripts/ci-plan.mjs",
+		was: () => null,
+		load: loadRepo,
+		...over,
 	});
-	assert.ok("areas" in plan.shadow, JSON.stringify(plan.shadow));
-	if (!("areas" in plan.shadow)) return;
-	assert.deepEqual(plan.shadow.areas, ["settings", "settings/about"]);
-	assert.ok(plan.shadow.specs.includes(`${J}/release-channel.spec.ts`));
-	assert.ok(!plan.shadow.specs.includes(`${J}/thread-list.spec.ts`));
-	assert.ok(plan.shadow.runners.minutes < plan.full.minutes);
-	assert.deepEqual(plan.shadow.smoke, {
-		specs: [
-			"apps/web/e2e/features/first-run.feature",
-			`${J}/first-run.spec.ts`,
-			`${J}/gallery-aria.spec.ts`,
-			`${J}/project-thread.spec.ts`,
+const ABOUT = "apps/web/src/components/settings/AboutSettings.tsx";
+
+test("on this repo, a PR changing the About settings runs the settings, core and always-run specs on fewer runners, and names every other spec as skipped", async () => {
+	const { full, selection } = await planPr([ABOUT, "scripts/ci-plan.mjs"]);
+	assert.ok(!("all" in selection), JSON.stringify(selection));
+	const { loadSpecs } = await import("./areas.mjs");
+	const tags = loadSpecs(ROOT);
+	const always = ["first-run", "project-thread", "gallery-aria"].map(
+		(n) => `${J}/${n}.spec.ts`,
+	);
+	const want = Object.keys(tags).filter(
+		(s) =>
+			always.includes(s) ||
+			tags[s].length === 0 ||
+			tags[s].some((t) => t === "core" || /^settings(\/about)?$/.test(t)) ||
+			// Siblings under settings: the change reaches `settings` itself, which holds them.
+			tags[s].some((t) => t.startsWith("settings/")),
+	);
+	const held = Object.values(selection.runners.bins)
+		.flatMap((b) => b.specs.split(" "))
+		.filter(Boolean)
+		.map((s) => `apps/web/${s}`);
+	assert.deepEqual(
+		{
+			areas: selection.areas,
+			specs: selection.specs,
+			all: [...selection.specs, ...selection.skipped].sort(),
+			held: [...new Set(held)].sort(),
+			legs: selection.runners.linux.slice(-2),
+		},
+		{
+			areas: ["settings", "settings/about"],
+			specs: want,
+			all: Object.keys(tags).sort(),
+			held: [...want].sort(),
+			legs: ["reset-1", "reset-2"],
+		},
+	);
+	assert.ok(selection.skipped.includes(`${J}/thread-list.spec.ts`));
+	assert.ok(
+		Object.keys(selection.runners.bins).length < Object.keys(full.bins).length,
+	);
+});
+
+test("a change that cannot be placed runs every spec and says why", async () => {
+	const why = async (/** @type {string[]} */ files, over = {}) => {
+		const { selection } = await planPr([ABOUT, ...files], over);
+		return "all" in selection ? selection.all : selection;
+	};
+	const { graph, ...rest } = await loadRepo();
+	assert.deepEqual(
+		{
+			shared: await why(["apps/web/src/components/kit/Picker.tsx"]),
+			support: await why(["apps/web/e2e/steps/fixtures.ts"]),
+			config: await why(["apps/web/playwright.config.ts"]),
+			lock: await why(["pnpm-lock.yaml"]),
+			fake: await why(["scripts/fakes/fake-acp-agent.mjs"]),
+			deleted: await why(["apps/web/src/components/settings/Gone.tsx"]),
+			deletedSpec: await why([`${J}/gone.spec.ts`]),
+			helper: await why(["apps/web/src/lib/device-name.ts"]),
+			behaviour: await why([`${J}/picker-behaviour.spec.ts`]),
+			graph: await why([], {
+				load: async () => ({
+					...rest,
+					graph: { ...graph, unresolved: ["a.ts imports ./gone"] },
+				}),
+			}),
+			push: await why([], { event: "push" }),
+			queue: await why([], { event: "merge_group" }),
+			cut: await why(Array(3000).fill(ABOUT)),
+		},
+		{
+			shared: "apps/web/src/components/kit/Picker.tsx reaches core",
+			support: "apps/web/e2e/steps/fixtures.ts is e2e support",
+			config: "apps/web/playwright.config.ts is in no area's sources",
+			lock: "pnpm-lock.yaml is in no area's sources",
+			fake: "scripts/fakes/fake-acp-agent.mjs is in no area's sources",
+			deleted:
+				"apps/web/src/components/settings/Gone.tsx is deleted or renamed",
+			deletedSpec: `${J}/gone.spec.ts is deleted or renamed`,
+			helper:
+				"apps/web/src/lib/device-name.ts reaches apps/web/src/lib/device-name.ts, which the e2e tests import",
+			behaviour: `${J}/picker-behaviour.spec.ts covers a behaviour row`,
+			graph:
+				"the import graph is incomplete: a.ts imports ./gone does not resolve",
+			push: "push",
+			queue: "merge_group",
+			cut: "the changed files list is cut short",
+		},
+	);
+	const none = await planPr([]);
+	assert.deepEqual(none.selection, { all: "no changed files listed" });
+});
+
+test("a behaviour row's test counts on either side of the change; docs, ignored paths and other tests do not", () => {
+	const tag = 'test("@behaviour:menu.keys opens", () => {});';
+	const of = (
+		/** @type {string} */ file,
+		/** @type {string | null} */ now,
+		/** @type {string | null} */ was,
+	) =>
+		wholeSuite({
+			files: [file],
+			ignore: (f) => f.startsWith("scripts/"),
+			now: () => now,
+			was: () => was,
+		});
+	assert.deepEqual(
+		[
+			of("apps/web/src/a.test.tsx", tag, null),
+			of("apps/web/src/a.test.tsx", "", tag),
+			of("apps/web/src/a.test.tsx", "", ""),
+			of("apps/web/src/a.ts", tag, tag),
+			of("docs/gone.md", null, ""),
+			of("scripts/gone.mjs", null, ""),
 		],
-	});
+		[
+			"apps/web/src/a.test.tsx covers a behaviour row",
+			"apps/web/src/a.test.tsx covers a behaviour row",
+			null,
+			null,
+			null,
+			null,
+		],
+	);
+});
+
+test("on this repo, the graph is complete enough to place a service that reads the database", async () => {
+	const ctx = await loadRepo();
+	assert.deepEqual(
+		areasForPaths(["apps/runtime/src/threads/thread-status.service.ts"], ctx)
+			.areas,
+		["home", "projects", "thread"],
+	);
 });
 
 test("a test file Playwright lists that no runner holds is unplanned; the pairing setup is not a test file", () => {
@@ -270,81 +387,130 @@ test("a test file Playwright lists that no runner holds is unplanned; the pairin
 			{ file: "pair.setup.ts", tests: [{ projectName: "pair", results: [] }] },
 		],
 	});
-	assert.deepEqual(
-		unplanned([listing], {
-			1: {
-				name: "thread",
-				specs: "e2e/journeys/thread-list.spec.ts",
-				basic: "1/2",
-			},
-			2: {
-				name: "thread/composer",
-				specs: "e2e/features/picker.feature",
-				basic: "2/2",
-			},
-		}),
-		["e2e/extra/stray.spec.ts", "e2e/journeys/brand-new.spec.ts"],
-	);
+	const runners = {
+		1: {
+			name: "thread",
+			specs: "e2e/journeys/thread-list.spec.ts",
+			basic: "1/2",
+		},
+		2: {
+			name: "thread/composer",
+			specs: "e2e/features/picker.feature",
+			basic: "2/2",
+		},
+	};
+	assert.deepEqual(unplanned([listing], runners), [
+		"e2e/extra/stray.spec.ts",
+		"e2e/journeys/brand-new.spec.ts",
+	]);
+	// A selection's skipped specs are accounted for; a file it does not name still is not.
+	assert.deepEqual(unplanned([listing], runners, [`${J}/brand-new.spec.ts`]), [
+		"e2e/extra/stray.spec.ts",
+	]);
 });
 
-test("the smoke candidate adds what a change calls for to a first start and a project thread, or runs everything", () => {
-	const root = join(import.meta.dirname, "..", "..");
-	const specs = Object.keys(loadSpecs(root));
-	const of = (/** @type {string[]} */ ...files) =>
-		smokeSpecs({ files, specs, ignore: (f) => f.endsWith(".md") });
-	const base = [
-		"apps/web/e2e/features/first-run.feature",
-		`${J}/first-run.spec.ts`,
-		`${J}/project-thread.spec.ts`,
-	];
-	const plus = (/** @type {string[]} */ ...more) => ({
-		specs: [...base, ...more].sort(),
-	});
-	const gallery = `${J}/gallery-aria.spec.ts`;
-	const approval = `${J}/ask-long-command.spec.ts`;
-	for (const spec of [...base, gallery, approval])
-		assert.ok(specs.includes(spec), spec);
-	// The entry, route and build files of the change that renamed a gallery label (#1871).
-	for (const file of [
-		"apps/web/index.html",
-		"apps/web/package.json",
-		"apps/web/vite.config.ts",
-		"apps/web/chunk-plan.ts",
-		"apps/web/src/main.tsx",
-		"apps/web/src/router.tsx",
-		"apps/web/src/routeTree.gen.ts",
-		"apps/web/src/routes/__root.tsx",
-		"apps/web/src/design/gallery.kit.tsx",
-		"apps/web/e2e/aria/status-labels.aria.yml",
-	])
-		assert.deepEqual(of(file), plus(gallery), file);
-	for (const file of [
-		"apps/web/src/components/shared/AskCommand.tsx",
-		"apps/web/src/components/thread/composer/AskDock.tsx",
-		"apps/web/src/components/thread/AskAgent.tsx",
-	])
-		assert.deepEqual(of(file), plus(gallery, approval), file);
-	for (const file of [
-		"apps/runtime/src/bootstrap/main.ts",
-		"apps/runtime/src/agents/x.ts",
-		"apps/web/src/a.test.tsx",
-		"docs/a.md",
-	])
-		assert.deepEqual(of(file), plus(), file);
-	assert.deepEqual(
-		of(`${J}/thread-list.spec.ts`),
-		plus(`${J}/thread-list.spec.ts`),
+/** A Playwright report: each row a file, a describe block, a test title and its results. */
+const results = (
+	/** @type {[string, string, string, string[]][]} */ rows,
+	project = "chromium",
+) => ({
+	suites: rows.map(([file, block, title, statuses]) => ({
+		title: file,
+		file,
+		suites: [
+			{
+				title: block,
+				file,
+				specs: [
+					{
+						title,
+						file,
+						tests: [
+							{
+								projectName: project,
+								results: statuses.map((status) => ({ status })),
+							},
+						],
+					},
+				],
+			},
+		],
+	})),
+});
+
+test("a selected run is complete only when each runner reported and every listed test of a planned spec ran", () => {
+	const A = "journeys/a.spec.ts";
+	const B = "journeys/b.spec.ts";
+	const listing = results([
+		[A, "menu", "opens", []],
+		[A, "picker", "opens", []],
+		[B, "list", "scrolls", []],
+		["journeys/skipped.spec.ts", "x", "y", []],
+	]);
+	const runners = {
+		1: { name: "a", specs: "e2e/journeys/a.spec.ts", basic: "1/2" },
+		// The reset legs run first-use, so the listing holds none of it and no report is owed for it.
+		2: {
+			name: "b",
+			specs: "e2e/journeys/b.spec.ts e2e/journeys/first-use.spec.ts",
+			basic: "2/2",
+		},
+	};
+	const basic = results(
+		[["journeys/basic-journeys.spec.ts", "b", "c", ["passed"]]],
+		"basic-journeys",
 	);
-	for (const file of [
-		"apps/web/e2e/steps/fixtures.ts",
-		"apps/runtime/src/threads/x.ts",
-		"packages/wire/src/index.ts",
-		"pnpm-lock.yaml",
-		"some/new/path.ts",
-	])
-		assert.deepEqual(
-			of("apps/web/src/main.tsx", file),
-			{ all: `no smoke rule names ${file}` },
-			file,
-		);
+	const a = results([
+		[A, "menu", "opens", ["passed"]],
+		[A, "picker", "opens", ["failed", "passed"]],
+	]);
+	const b = results([[B, "list", "scrolls", ["skipped"]]]);
+	const of = (/** @type {any} */ reports, over = {}) =>
+		unrun({ listing, runners, reports, ...over });
+	const ok = { 1: { main: a, basic }, 2: { main: b, basic } };
+	const scrolls =
+		"chromium › e2e/journeys/b.spec.ts › journeys/b.spec.ts › list › scrolls";
+	assert.deepEqual(
+		{
+			complete: of(ok),
+			runnerGone: of({ 1: ok[1] }),
+			noMain: of({ ...ok, 2: { basic } }),
+			noBasic: of({ ...ok, 2: { main: b, basic: { suites: [] } } }),
+			neverStarted: of({
+				...ok,
+				2: { main: results([[B, "list", "scrolls", []]]), basic },
+			}),
+			// Two tests of one title in one file are told apart by their block.
+			oneOfTwo: of({
+				...ok,
+				1: { main: results([[A, "menu", "opens", ["passed"]]]), basic },
+			}),
+			emptyListing: of(ok, { listing: { suites: [] } }),
+			resetOnly: of(
+				{ 1: ok[1], 2: { basic } },
+				{
+					runners: {
+						1: runners[1],
+						2: { ...runners[2], specs: "e2e/journeys/first-use.spec.ts" },
+					},
+				},
+			),
+		},
+		{
+			complete: [],
+			runnerGone: [
+				"runner 2 sent no report of its specs",
+				"runner 2 ran no basic journey",
+				scrolls,
+			],
+			noMain: ["runner 2 sent no report of its specs", scrolls],
+			noBasic: ["runner 2 ran no basic journey"],
+			neverStarted: [scrolls],
+			oneOfTwo: [
+				"chromium › e2e/journeys/a.spec.ts › journeys/a.spec.ts › picker › opens",
+			],
+			emptyListing: ["the listing holds no test of the plan"],
+			resetOnly: [],
+		},
+	);
 });

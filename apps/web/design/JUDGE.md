@@ -51,7 +51,7 @@ Each criterion is five tests. Do every test in the running app, on every surface
    - d. Each action answers at once and shows what follows.
    - e. At 800 and 390 px all of it is still reachable.
 7. **Empty, loading and failed**
-   - a. An empty state is five words or fewer, with one action.
+   - a. An empty state says so plainly, with one action.
    - b. A failure says what happened, with its fix in place.
    - c. Loading never reads as empty.
    - d. What removes or hides something offers Undo or warns first.

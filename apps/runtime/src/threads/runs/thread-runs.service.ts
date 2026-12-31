@@ -27,6 +27,7 @@ import {
 	TurnInputPartSchema,
 } from "@prismalens/wire/schemas";
 import { withAsk } from "../../automation/schedules/allowed-asks.js";
+import { Accepted } from "../../host/accepted.js";
 import * as clock from "../../host/clock.js";
 import { deleteRunData, getAppDataDir } from "../../host/config/index.js";
 import { Logger } from "../../host/logger/index.js";
@@ -374,13 +375,14 @@ export class ThreadRunsService {
 	}
 
 	/**
-	 * Record that a running run was asked to stop (#743), and by whom: null is the user. The first
-	 * one asked for names who stopped it. False when the thread is past the message `root`: nothing was written.
+	 * Records the first Stop asked for (#743) and by whom, null the user; false when the thread is past `root`.
+	 * `endWaits`: its waits go with the mark, which no wait is made after. A settle keeps them for its Undo.
 	 */
 	async markStopRequested(
 		id: string,
 		by: StoppedBy | null = null,
 		root?: string,
+		{ endWaits = false }: { endWaits?: boolean } = {},
 	): Promise<boolean> {
 		return this.prisma.$transaction(async (tx) => {
 			const jobs = new PrismaJobStore(tx.job as unknown as JobDelegate);
@@ -396,8 +398,14 @@ export class ThreadRunsService {
 					stoppedBy: by && JSON.stringify(by),
 				},
 			});
+			if (endWaits) await tx.threadWait.deleteMany({ where: { waiterId: id } });
 			return true;
 		});
+	}
+
+	/** Ends a stopped thread's waits. */
+	async endWaits(id: string): Promise<void> {
+		await this.prisma.threadWait.deleteMany({ where: { waiterId: id } });
 	}
 
 	/** Who stops a turn no agent has: written before its end, which no run is there to write. */
@@ -596,6 +604,14 @@ export class ThreadRunsService {
 		this.commits.emit(threadId, what);
 	}
 
+	/** An append and its listeners: a stop waits for both before the database closes. */
+	private readonly accepted = new Accepted((count) =>
+		this.logger.warn(
+			`Stopping once ${count} thread write(s) under way have ended`,
+		),
+	);
+	readonly lifetime = this.accepted.lifetime;
+
 	/** Called with each batch's newly stored events, after they are stored; a failure is only logged. */
 	private readonly appended: Array<
 		(threadId: string, events: CanonicalEvent[]) => Promise<void>
@@ -618,9 +634,19 @@ export class ThreadRunsService {
 	 * client omits it), so a per-row insert that swallows the unique violation is
 	 * the idempotency path. Batches are small (≤25).
 	 *
+	 * Once PrismaLens is stopping, only an append made inside one already under way is taken.
+	 *
 	 * @returns how many rows were newly inserted vs skipped as duplicates.
 	 */
-	async appendEvents(
+	appendEvents(
+		threadId: string,
+		events: CanonicalEvent[],
+		onStored?: (event: CanonicalEvent) => void,
+	): Promise<{ inserted: number; duplicates: number }> {
+		return this.accepted.run(() => this.append(threadId, events, onStored));
+	}
+
+	private async append(
 		threadId: string,
 		events: CanonicalEvent[],
 		onStored?: (event: CanonicalEvent) => void,

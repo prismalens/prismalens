@@ -3,9 +3,15 @@
 
 import { Cron } from "croner";
 
+export type CalendarRecurrence = {
+	type: "cron";
+	expr: string;
+	timezone: string;
+};
+
 /** A calendar schedule in a time zone, or an elapsed interval that DST never touches (#979). */
 export type Recurrence =
-	| { type: "cron"; expr: string; timezone: string }
+	| CalendarRecurrence
 	| { type: "interval"; everyMinutes: number; anchorAt: Date };
 
 export type CronShape = "fixed" | "repeating";
@@ -29,11 +35,33 @@ export function recurrenceError(r: Recurrence): string | null {
 			? null
 			: `Runs must be at least ${MIN_GAP_MINUTES} minutes apart.`;
 	}
+	return calendarError(r, {
+		sample: 200,
+		minGapMinutes: MIN_GAP_MINUTES,
+		noun: "Runs",
+	});
+}
+
+/** Why a calendar can't be used, or null. Checks `sample` runs after `after`, or after the clock's time. */
+export function calendarError(
+	r: CalendarRecurrence,
+	{
+		after,
+		sample,
+		minGapMinutes,
+		noun,
+	}: {
+		after?: Date;
+		sample: number;
+		minGapMinutes: number;
+		noun: "Runs" | "Fires";
+	},
+): string | null {
 	if (r.expr.trim().split(/\s+/).length !== 5)
 		return "A cron expression has five fields: minute, hour, day of month, month, day of week.";
 	let slots: Date[];
 	try {
-		slots = cronOf(r.expr, r.timezone).nextRuns(200);
+		slots = cronOf(r.expr, r.timezone).nextRuns(sample, after);
 	} catch (error) {
 		return `Not a cron expression PrismaLens can read: ${(error as Error).message}`;
 	}
@@ -41,9 +69,9 @@ export function recurrenceError(r: Recurrence): string | null {
 	for (let i = 1; i < slots.length; i++) {
 		if (
 			(slots[i] as Date).getTime() - (slots[i - 1] as Date).getTime() <
-			MIN_GAP_MINUTES * 60_000
+			minGapMinutes * 60_000
 		)
-			return `Runs must be at least ${MIN_GAP_MINUTES} minutes apart.`;
+			return `${noun} must be at least ${minGapMinutes} minutes apart.`;
 	}
 	return null;
 }

@@ -5,6 +5,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { type CSSProperties, type ReactNode, useLayoutEffect } from "react";
 import { Sidebar } from "@/components/Sidebar";
 import { ReconnectLine } from "@/components/shell/ReconnectLine";
+import { focusMain } from "@/lib/focus-main";
 import { managing } from "@/lib/managing";
 
 /** Everything measures the left bar by `--sidebar-w`; a managing page has none. */
@@ -27,19 +28,23 @@ export function AppFrame({ children }: { children?: ReactNode }) {
 /**
  * Takes away the frame index.html draws before any script runs (`boot-frame.html`), in the same
  * commit that draws the real one, so the page never shows both or neither. A person already
- * tabbing through it stays on the same control.
+ * tabbing through it stays on the same control, or moves to the page when it has no such control.
  */
 export function useBootFrameGone(): void {
 	useLayoutEffect(() => {
 		const boot = document.getElementById("boot");
 		const at = boot?.contains(document.activeElement)
-			? document.activeElement?.getAttribute("data-testid")
+			? document.activeElement
 			: null;
+		const id = at?.getAttribute("data-testid");
 		boot?.remove();
-		if (at)
-			document
-				.querySelector<HTMLElement>(`[data-testid="${at}"]`)
-				?.focus({ preventScroll: true });
+		if (at) {
+			const same = id
+				? document.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+				: null;
+			if (same) same.focus({ preventScroll: true });
+			else focusMain();
+		}
 		document.documentElement.removeAttribute("data-managing");
 	}, []);
 }

@@ -117,7 +117,7 @@ interface Measure {
 	sideways: string[];
 	/** The document or an open dialog scrolling as a whole (rule 20). */
 	windowScroll: string[];
-	/** The viewport the state was measured at: the budget holds window scroll from 768 up. */
+	/** The viewport the state was measured at: window scroll is held from 768 up. */
 	viewport: { width: number; height: number };
 	consoleErrors: string[];
 	axeOther: string[];
@@ -129,7 +129,7 @@ interface Measure {
 	boxBlocks: string[];
 	/** Rows whose title moved under the pointer (rule 23); read only where a shot loads its page. */
 	hoverShifts?: string[];
-	/** Visible controls in the page's main area, for the budget's control ceiling. */
+	/** Visible controls in the page's main area, reported and never held. */
 	controls: number;
 	/** From navigation to the page's first-paint frame, when the shot navigated. */
 	firstContentMs?: number;
