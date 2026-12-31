@@ -469,9 +469,12 @@ function ThreadView({ id }: { id: string }) {
 		});
 	}, [phone, panelOpen, closePanel, addToBox]);
 	const [fileBack, setFileBack] = useState<FileAt | null>(null);
+	/** The file a row of the tree opened last, as its tab's key. */
+	const [treeFile, setTreeFile] = useState<string | null>(null);
 	const openFile = useCallback(
 		(f: FileAt) => {
 			const path = fileParam({ ...f, line: null, end: null });
+			setTreeFile(null);
 			openPanel(
 				{ panel: "files", path, ...(f.line ? { line: f.line } : {}) },
 				{ from: "list" },
@@ -479,6 +482,10 @@ function ThreadView({ id }: { id: string }) {
 		},
 		[openPanel],
 	);
+	const openTreeFile = (f: FileAt) => {
+		openFile(f);
+		setTreeFile(fileParam({ ...f, line: null, end: null }));
+	};
 	const openSubagent = useCallback(
 		(sessionId: string) =>
 			openPanel(searchOfTab({ type: "sub-agent", key: sessionId }) ?? {}),
@@ -1042,6 +1049,7 @@ function ThreadView({ id }: { id: string }) {
 					workspace={workspace}
 					live={run.isActive}
 					viewing={{ ...file, line: at.line ?? file.line }}
+					fromTree={tab.key === treeFile}
 					onOpen={openFile}
 					onBack={() => {
 						setFileBack({ ...file });
@@ -1090,7 +1098,7 @@ function ThreadView({ id }: { id: string }) {
 						live={run.isActive}
 						viewing={null}
 						returning={fileBack}
-						onOpen={openFile}
+						onOpen={openTreeFile}
 						onBack={() => {}}
 						onShowChanges={showChangesOf}
 					/>

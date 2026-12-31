@@ -15,6 +15,7 @@ import { dirname, join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
 import { visit } from "../steps/product";
+import { panelTab } from "./panel-tabs";
 
 /** The Files tab on a real folder: the API reads the disk this test writes. */
 function write(dir: string, files: Record<string, string>) {
@@ -250,7 +251,7 @@ test("Files marks what the agent changed in its worktree, and lists files git do
 		"timeout = 30",
 	);
 	await page.getByTestId("file-view-changes").click();
-	await expect(page.getByTestId("panel-tab-changes")).toHaveAttribute(
+	await expect(panelTab(page, "changes")).toHaveAttribute(
 		"aria-selected",
 		"true",
 	);

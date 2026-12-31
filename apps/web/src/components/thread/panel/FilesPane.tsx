@@ -32,6 +32,8 @@ interface FilesPaneProps {
 	workspace: RunWorkspace | null | undefined;
 	live: boolean;
 	viewing: FileAt | null;
+	/** The file was opened from a row of the tree in another tab, so Back takes the keyboard. */
+	fromTree?: boolean;
 	/** The file a tab of its own just closed on, whose row takes the keyboard. */
 	returning?: FileAt | null;
 	onOpen: (f: FileAt) => void;
@@ -56,6 +58,7 @@ function Files({
 	workspace,
 	live,
 	viewing,
+	fromTree = false,
 	returning = null,
 	onOpen,
 	onBack,
@@ -112,7 +115,7 @@ function Files({
 					fromRow.current = false;
 					onBack();
 				}}
-				takesFocus={fromRow.current}
+				takesFocus={fromTree || fromRow.current}
 				onShowChanges={
 					workspace.repos.some((r) => r.name === at.root) &&
 					marks.some((m) => m.path === row)

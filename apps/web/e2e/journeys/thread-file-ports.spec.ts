@@ -602,7 +602,24 @@ test("a file is found by name in the Files tab, and Enter opens it", async ({
 	await page.keyboard.press("Enter");
 	await expect(page.getByTestId("file-view-code")).toBeVisible();
 	await expect(page).toHaveURL(/path=repo%3Asrc%2Fpayments%2Fclient\.ts/);
-	await expect(page.getByTestId("file-view-back")).toHaveText("Files");
+	const back = page.getByTestId("file-view-back");
+	await expect(back).toHaveText("Files");
+	await expect(back).toBeFocused();
+	await page.keyboard.press("Enter");
+	await expect(found).toBeFocused();
+	// The file's tab, shown again from the row of tabs, leaves the keyboard on the tab.
+	await page.keyboard.press("Enter");
+	await expect(back).toBeFocused();
+	await panelTab(page, "files").click();
+	await expect(found).toBeVisible();
+	await panelTab(page, "file").click();
+	await expect(back).toBeVisible();
+	await page.waitForTimeout(300);
+	await expect(back).not.toBeFocused();
+	await panelTab(page, "files").click();
+	await name.press("Escape");
+	await expect(name).toHaveValue("");
+	await expect(name).toBeFocused();
 });
 
 test("in a split at 1280 a file's name and every action fit its half", async ({

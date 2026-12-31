@@ -82,8 +82,11 @@ export function FileView({
 	const { n } = version.current;
 	const view = useRef<CodeViewHandle<undefined, undefined>>(null);
 	const back = useRef<HTMLButtonElement>(null);
+	// Once per opening: a tab shown again later leaves the keyboard where it is.
+	const taken = useRef(false);
 	useEffect(() => {
-		if (takesFocus) back.current?.focus({ preventScroll: true });
+		if (takesFocus && !taken.current)
+			back.current?.focus({ preventScroll: true });
 	}, [takesFocus]);
 	const items = useMemo(() => {
 		if (text === null) return [];
@@ -139,13 +142,21 @@ export function FileView({
 								variant="text"
 								size="sm"
 								onClick={onBack}
+								onFocus={() => {
+									taken.current = true;
+								}}
+								data-takes-focus={takesFocus || undefined}
 								data-testid="file-view-back"
 							>
 								<ChevronLeft className="size-3.5" />
 								<span className="@max-sm:sr-only">{backLabel}</span>
 							</Button>
 							<span className="flex min-w-0 flex-1 font-mono text-mono text-text-1">
-								<PathTail path={path} className="min-w-0" />
+								<PathTail
+									path={path}
+									className="min-w-0"
+									testId="file-view-path"
+								/>
 								{line ? <span className="text-text-3">:{line}</span> : null}
 							</span>
 							<div className="flex items-center gap-1 @max-sm:basis-full @max-sm:justify-end max-md:gap-3 pointer-coarse:gap-3">

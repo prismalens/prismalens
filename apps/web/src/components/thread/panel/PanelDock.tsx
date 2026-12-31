@@ -216,7 +216,9 @@ function Body({ api }: IDockviewPanelProps) {
 		const take = (tries: number) => {
 			const body = el.current;
 			if (!body?.contains(document.activeElement))
-				body?.focus({ preventScroll: true });
+				(body?.querySelector<HTMLElement>("[data-takes-focus]") ?? body)?.focus(
+					{ preventScroll: true },
+				);
 			if (body?.contains(document.activeElement)) took.current = focus;
 			else if (tries) frame = requestAnimationFrame(() => take(tries - 1));
 		};
