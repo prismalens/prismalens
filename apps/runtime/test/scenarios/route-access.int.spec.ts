@@ -361,10 +361,10 @@ describe("a device paired to operate", () => {
 		expect((await db.repository.findUniqueOrThrow({ where: { id: project } })).fullName).toBe("renamed");
 	});
 
-	it("adds, changes, switches off and deletes a schedule", async () => {
+	it("is refused every schedule write, which changes nothing, and the owner makes the same ones", async () => {
 		const db = await pl.prisma();
 		const schedule = {
-			name: "From the phone",
+			name: "Queue check",
 			repositoryId: null,
 			brief: "Look at the queue",
 			recurrence: { type: "cron", expr: "0 9 1 1 *", timezone: "UTC" },
@@ -374,17 +374,39 @@ describe("a device paired to operate", () => {
 			missedPolicy: "run_once",
 			catchUpMinutes: 60,
 		};
-		const made = await send(operator, ["POST", "/schedules", schedule]);
-		const { id, revision } = JSON.parse(made.text) as { id: string; revision: number };
-		const row = () => db.schedule.findUnique({ where: { id } });
-		expect([made.status, (await row())?.name]).toEqual([200, "From the phone"]);
+		const refused = [403, "FORBIDDEN", "Only the owner can change schedules."];
+		const phone = async (...call: Call) => {
+			const r = await send(operator, call);
+			return [r.status, r.code, (JSON.parse(r.text) as { message?: string }).message];
+		};
+		const owner = (path: string, method: string, body?: unknown) => pl.api<{ id: string; revision: number }>(path, { method, body });
 
-		const changed = await send(operator, ["PUT", `/schedules/${id}`, { revision, schedule: { ...schedule, name: "Renamed" } }]);
-		expect([changed.status, (await row())?.name]).toEqual([200, "Renamed"]);
-		const off = await send(operator, ["POST", `/schedules/${id}/enabled`, { enabled: false }]);
-		expect([off.status, (await row())?.enabled]).toEqual([200, false]);
-		const deleted = await send(operator, ["DELETE", `/schedules/${id}`]);
-		expect([deleted.status, await row()]).toEqual([200, null]);
+		expect(await phone("POST", "/schedules", schedule)).toEqual(refused);
+		expect(await db.schedule.count()).toBe(0);
+		const { id, revision } = await owner("/schedules", "POST", schedule);
+		const path = `/schedules/${id}`;
+		const renamed = { revision, schedule: { ...schedule, name: "Renamed" } };
+		const row = () => db.schedule.findUnique({ where: { id } });
+		const ticks = () => db.scheduleTick.count({ where: { scheduleId: id } });
+		const made = await row();
+
+		const got = [
+			await phone("PUT", path, renamed),
+			await phone("POST", `${path}/enabled`, { enabled: false }),
+			await phone("POST", `${path}/run`, {}),
+			await phone("DELETE", path),
+		];
+		expect(got).toEqual([refused, refused, refused, refused]);
+		expect([await row(), await ticks()]).toEqual([made, 0]);
+
+		await owner(path, "PUT", renamed);
+		expect((await row())?.name).toBe("Renamed");
+		await owner(`${path}/run`, "POST", {});
+		expect(await ticks()).toBe(1);
+		await owner(`${path}/enabled`, "POST", { enabled: false });
+		expect((await row())?.enabled).toBe(false);
+		await owner(path, "DELETE");
+		expect(await row()).toBeNull();
 	});
 
 	it("is refused FORBIDDEN on what is the owner's", async () => {
