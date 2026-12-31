@@ -38,8 +38,7 @@ import {
 	ResumeAfterLimitRow,
 } from "./ConversationSettings";
 import { installText } from "./install-text";
-import { SharedSetOffer } from "./SharedSetOffer";
-import { SharedSetSettings } from "./SharedSetSettings";
+import { SharedInstructions } from "./SharedInstructions";
 import { SignInButton } from "./SignInButton";
 import { accountLine, useForNewRuns } from "./use-for-new-runs";
 
@@ -148,7 +147,6 @@ export function HarnessSettings({ add }: { add?: boolean } = {}) {
 				</p>
 			)}
 
-			<SharedSetOffer />
 			<PageActions>
 				<AgentListActions agents={listed}>
 					<CheckAllButton agents={listed} />
@@ -211,7 +209,7 @@ export function HarnessSettings({ add }: { add?: boolean } = {}) {
 				</Pool>
 			</section>
 
-			<SharedSetSettings />
+			<SharedInstructions />
 
 			<SubagentsGroup />
 

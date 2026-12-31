@@ -8,7 +8,7 @@ The same tools also work the other way round. With the Connected apps preview on
 
 ## Shared tool servers
 
-A user can share their own MCP servers with several agents. Each agent gets a shared server with the values saved for it.
+A user shares their own MCP servers with their agents on the Tools page in Settings, and picks which agents get each one. An agent gets a shared server with the values saved for it.
 
 PrismaLens can also sign in to an HTTP server itself, or keep its key. That is in the code but switched off (`TOOL_SIGN_IN` in `apps/runtime/src/transport/tool-servers/switch.ts`): its routes answer 404 and agents get servers as above. With it on, an agent gets an address of PrismaLens and its run's own token, and PrismaLens adds the key or sign-in on the way out. [Trust](08_trust.md) has the limits.
 
