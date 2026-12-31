@@ -258,7 +258,7 @@ const OUTSIDE = [
 		[],
 	],
 	[
-		/^scripts\/((workflow-publishers|docs-budgets)\.json$|cross-os-smoke\.sh$|measure\/|release-journey\/)/,
+		/^scripts\/((workflow-publishers|docs-required)\.json$|cross-os-smoke\.sh$|measure\/|release-journey\/)/,
 		[],
 	],
 	// The Windows installer job runs the release workflow tests.
@@ -293,7 +293,7 @@ const OUTSIDE = [
 	[/^scripts\/check-home-joins(\.test)?\.mjs$/, []],
 	// What the packed tarball, its proofs and the installers are made from.
 	[
-		/^scripts\/(check-artifact(\.test)?\.mjs|artifact-budgets\.json|packed-smoke\.sh)$/,
+		/^scripts\/(check-artifact(\.test)?\.mjs|artifact-sizes\.json|packed-smoke\.sh)$/,
 		["ship"],
 	],
 	[

@@ -235,6 +235,16 @@
 			"match": "^pino: \\[ThreadProcessor\\] Job failed: Connected apps can't use Claude Code on ",
 			"why": "a spec starts an app's turn on a plan key whose terms forbid it, to show the run is refused",
 			"ref": "#1837"
+		},
+		{
+			"match": "^pino: \\[ThreadRunsService\\] Status write \"cancelled\" for thread \\S+ failed: PrismaLens is stopping$",
+			"why": "stop-drains-writes.int.spec stops PrismaLens while a run's agent ignores its Stop, to show the run's late cancelled write is refused and the next start records it",
+			"ref": "#1928"
+		},
+		{
+			"match": "^pino: \\[ThreadProcessor\\] Failed to persist cancelled status: PrismaLens is stopping$",
+			"why": "stop-drains-writes.int.spec stops PrismaLens while a run's agent ignores its Stop, to show the run's late cancelled write is refused and the next start records it",
+			"ref": "#1928"
 		}
 	]
 }

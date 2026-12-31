@@ -2,7 +2,7 @@
 
 The app's counterpart to the site's `design/GUIDELINES.md` in `prismalens/prismalens.io`. It inherits rules 8 to 15. Review: `JUDGE.md`.
 
-Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`, and `ui:check` when a screen changes: it runs the design matrix and lets no count in `ui-budget.json` rise.
+Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`, and `ui:check` when a screen changes: it runs the design matrix and names each fault, on any state. A state in `ui-budget.json` that was not shot, or not measured, also fails. Control counts and sizes are only reported.
 
 ## Judgement rules
 
@@ -31,7 +31,6 @@ On every page, list, card, box, panel and dialog, at every width.
 
 Plugin headers cite these numbers.
 
-9. Empty-state text is five words or fewer: `scripts/ui-gates.sh`.
 10. No em dashes, sparkles, trailing arrows or uppercase mini-headings: `scripts/ui-gates.sh`.
 12. One status per row, from `thread-status.ts` in `@prismalens/wire`: `shell/ThreadListView.test.tsx`.
 13. Tokens only, from `styles/tokens.css`: Biome plugin `token-colours.grit` and `nursery/noTailwindRawColors`.
@@ -40,10 +39,10 @@ Plugin headers cite these numbers.
 16. One page header, `shell/PageHeader`, or managing `settings/PageTop`: `one-page-header.grit`.
 17. Tool calls fold to one line per group: `Transcript.test.tsx`.
 18. Reduced motion shows the final state: design matrix frame `frames-live-reduced`.
-19. AA contrast, a visible focus ring, targets of 24 px, no sideways scroll at 390 px except a row marked `data-scroll-x`: design matrix with `ui-budget.json`. On touch a button draws 36 px in a 48 px tap area (`tapOverlaps`).
-20. From 768 px no window scrolls whole: not the document, not a dialog's box; a region inside scrolls (`DialogBody`). Design matrix `windowScroll`, budget 0.
+19. AA contrast, a visible focus ring, targets of 24 px, no sideways scroll at 390 px except a row marked `data-scroll-x`: design matrix. On touch a button draws 36 px in a 48 px tap area (`tapOverlaps`).
+20. From 768 px no window scrolls whole: not the document, not a dialog's box; a region inside scrolls (`DialogBody`). Design matrix `windowScroll`.
 21. Only `shared/Confirm` imports the alert dialog: `one-confirm.grit`.
-22. The rows of a list share one height, whatever their state: design matrix `rowHeights`. A conversation, prose and card grids are not lists.
+22. The rows of a list share one height, whatever their state: design matrix `rowHeights`, reported only. A conversation, prose and card grids are not lists.
 23. Pointing at a row never moves, narrows or covers its title: design matrix `hoverShifts`.
 24. A state's mark has one colour on every page of a theme: design matrix `looks`.
 25. Agent, project and code host marks: 14 px in list rows, menus and the message box; 16 in page rows; 20 in Settings lists and page titles (`size`, `shared/mark-size`).

@@ -76,7 +76,7 @@ class KeepFocus extends Component<{ part: unknown; children: ReactNode }> {
 /**
  * A component whose code loads on its first render, so a page's first paint ships only
  * what it shows (#1101 category 12, 500 KB on the slow link). The fallback holds its
- * place meanwhile; `entry-budget.json` holds each route's first-paint scripts.
+ * place meanwhile; `pnpm entry:budget` reports each route's first-paint size.
  * `afterFirstContent` waits for the page's first content before it starts the load; `now`
  * swaps the part in at once, for a pane the user opened, which is the page's content.
  */

@@ -47,7 +47,6 @@ import {
 	resolveMigrationsDir,
 	type ShippedMigration,
 } from "./migration-source.js";
-import { migratePrKeys } from "./pr-keys.js";
 import {
 	completePendingRestore,
 	forgetUnproven,
@@ -66,6 +65,7 @@ export const RELEASE_05_INIT = "20260911192405_init";
 const RETIRED_LINEAGES: ReadonlyArray<{ init: string; replacedAt: string }> = [
 	{ init: PRE_RELEASE_INIT, replacedAt: "0.5.0" },
 	{ init: RELEASE_05_INIT, replacedAt: "0.6.0" },
+	{ init: "20261212000000_baseline_060", replacedAt: "0.6.0" },
 ];
 
 /**
@@ -513,9 +513,7 @@ export async function runMigrations(
 				for (const migration of lockedPending) {
 					const startedAt = Date.now();
 					log(`Applying migration ${migration.name}…`);
-					if (migration.name === "20261218120000_pr_keys")
-						migratePrKeys(db, migration.sql);
-					else db.exec(migration.sql);
+					db.exec(migration.sql);
 					recordApplied(db, migration, startedAt);
 					applied.push(migration.name);
 				}

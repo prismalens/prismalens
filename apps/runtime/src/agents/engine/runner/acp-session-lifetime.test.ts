@@ -4,6 +4,7 @@
 /** What a session starts, and that all of it is gone once the session is: processes, waits and turns. */
 import { spawn } from "node:child_process";
 import { EventEmitter, once } from "node:events";
+import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { PassThrough, Readable, Writable } from "node:stream";
@@ -293,7 +294,8 @@ describe("a turn's own end", () => {
 		const session = new AcpSession({
 			command: process.execPath,
 			args: [FAKE],
-			cwd: tmpdir(),
+			// The fake reports a cwd that differs from its own, and macOS links the temp folder.
+			cwd: realpathSync(tmpdir()),
 			env: { ...process.env, FAKE_ACP_MODE: "deaf" },
 			permission: denyAllPolicy,
 			limits: { wallClockMs: TEN_MINUTES },
