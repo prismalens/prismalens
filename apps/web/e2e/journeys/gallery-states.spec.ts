@@ -32,6 +32,30 @@ const stateBox = (page: Page, id: string) =>
 		.locator(`[data-kit-state="${id}"], [data-gallery-state="${id}"]`)
 		.first();
 
+/** The states that show only their caption: nothing inside has a visible size. */
+const blankStates = (page: Page) =>
+	page.locator("[data-kit-state], [data-gallery-state]").evaluateAll((els) =>
+		els.flatMap((el) => {
+			const box = el as HTMLElement;
+			const [first, ...rest] = [...box.children];
+			// A stage's caption is its leading span; a box without one is all content.
+			const content = first?.tagName === "SPAN" && rest.length ? rest : [box];
+			const drawn = content
+				.flatMap((c) => [c, ...c.querySelectorAll("*")])
+				.some((c) => {
+					const r = c.getBoundingClientRect();
+					return (
+						r.width > 0 &&
+						r.height > 0 &&
+						c.checkVisibility({ visibilityProperty: true })
+					);
+				});
+			return drawn
+				? []
+				: [box.dataset.kitState ?? box.dataset.galleryState ?? ""];
+		}),
+	);
+
 /** Each word a kit Status draws, with the list it is checked against (`vocab`); a caption has none. */
 const statusWords = (page: Page) =>
 	page
@@ -70,6 +94,7 @@ test("every gallery state draws, and every status word drawn is on the list", as
 		drawnNotRead: [...new Set(drawn)].filter((id) => !ids.includes(id)),
 		readNotDrawn: ids.filter((id) => !drawn.includes(id)),
 	}).toEqual({ drawnNotRead: [], readNotDrawn: [] });
+	expect(await blankStates(page)).toEqual([]);
 	if (SHOTS) {
 		mkdirSync(SHOTS, { recursive: true });
 		for (const id of ids) {
