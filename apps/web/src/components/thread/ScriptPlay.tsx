@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import type { ProjectScript } from "@prismalens/wire";
-import { Play } from "lucide-react";
 import { useSyncExternalStore } from "react";
+import { PlaySign } from "@/components/kit/signs";
 import { Hint } from "@/components/shared/Hint";
 import { Press } from "@/components/shared/Press";
 import { Ring } from "@/components/shared/Ring";
@@ -65,7 +65,7 @@ export function ScriptPlay({
 					{run.running ? (
 						<Ring className="size-3.5 text-accent" />
 					) : (
-						<Play aria-hidden className="size-3.5" />
+						<PlaySign aria-hidden className="size-3.5" />
 					)}
 				</Swap>
 			</Press>

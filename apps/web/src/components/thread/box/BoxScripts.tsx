@@ -2,9 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import type { ProjectScript } from "@prismalens/wire";
-import { SquareTerminal } from "lucide-react";
 import { useState } from "react";
 import { Surface } from "@/components/kit/Surface";
+import { TerminalSign } from "@/components/kit/signs";
 import { Arrive } from "@/components/shared/Stay";
 import { lazyPart } from "@/lib/lazy";
 import type { TerminalStore } from "@/lib/terminal/store";
@@ -59,7 +59,7 @@ export function ScriptRows({ adding, onAdded, ...p }: ScriptRowsProps) {
 							id="script"
 							part="script"
 							is="read"
-							icon={SquareTerminal}
+							icon={TerminalSign}
 							label={s.name}
 							hint={s.command}
 						/>
@@ -124,7 +124,7 @@ function Runnable({
 					id="script"
 					part="script"
 					is={run.running ? "running" : "idle"}
-					icon={SquareTerminal}
+					icon={TerminalSign}
 					label={s.name}
 					hint={s.command}
 					onOpen={owner ? onEdit : undefined}

@@ -10,10 +10,11 @@ import type {
 	ToolServerCan,
 } from "@prismalens/wire";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ChevronRight, Plug, Plus, SquareTerminal } from "lucide-react";
+import { ChevronRight, Plug, Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Read } from "@/components/kit/Read";
 import { settingOf } from "@/components/kit/registry";
+import { CommandSign } from "@/components/kit/signs";
 import { MutationError } from "@/components/shared/MutationError";
 import { Pool, Row } from "@/components/shared/Row";
 import { SettingGroup } from "@/components/shared/SettingRow";
@@ -59,7 +60,7 @@ export type ToolSource = SharedSource & {
 };
 
 export function ToolMark({ transport }: { transport: string | null }) {
-	const Icon = transport === "stdio" ? SquareTerminal : Plug;
+	const Icon = transport === "stdio" ? CommandSign : Plug;
 	return (
 		<span className="inline-flex size-8 shrink-0 items-center justify-center rounded-pool bg-surface-3">
 			<Icon aria-hidden className="size-[18px] text-text-2" />

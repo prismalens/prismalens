@@ -12,12 +12,11 @@ import {
 	Info,
 	MessageSquarePlus,
 	Pencil,
-	Play,
 	RotateCcw,
-	SquareTerminal,
 	Trash2,
 } from "lucide-react";
 import { defineAction } from "@/components/kit/actions";
+import { PlaySign, TerminalSign } from "@/components/kit/signs";
 import { copyText } from "@/lib/clipboard";
 import { compose } from "@/lib/compose";
 import type { DetailsCtx } from "../panel/details.actions";
@@ -119,7 +118,7 @@ export const boxReset = defineAction({
 export const scriptRun = defineAction({
 	id: "details.runScript",
 	label: "Run",
-	icon: Play,
+	icon: PlaySign,
 	when: (f) => !!f.is?.script && !f.is.scriptRunning,
 	run: (c) => c.script?.press(),
 });
@@ -127,7 +126,7 @@ export const scriptRun = defineAction({
 export const scriptTerminal = defineAction({
 	id: "details.openScript",
 	label: "Open its terminal",
-	icon: SquareTerminal,
+	icon: TerminalSign,
 	when: (f) => !!f.is?.scriptRunning,
 	run: (c) => c.script?.press(),
 });
