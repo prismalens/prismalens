@@ -48,6 +48,7 @@ const ORDER = [
 	"prisma",
 	"threadRuns",
 	"outsideApps",
+	"toolServers",
 	"terminal",
 	"http",
 	"runtimeLifecycle",
