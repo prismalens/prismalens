@@ -8,6 +8,7 @@ import { useState } from "react";
 import { Text } from "@/components/kit/Text";
 import { Arrive } from "@/components/shared/Stay";
 import { useNow } from "@/hooks/use-now";
+import { useOperator } from "@/hooks/use-operator";
 import type { useThreadJobs } from "@/lib/api/hooks/use-scheduled-orpc";
 import { formatClock, formatDate, formatDateTime } from "@/lib/format-time";
 import { lazyPart } from "@/lib/lazy";
@@ -138,7 +139,16 @@ function Line({
 	);
 }
 
-/** A timed job on this thread: what it says and Delete behind it. */
+/** What a pause leaves in place of the next run, and what lifts it. */
+const PAUSED = {
+	stopped: {
+		meta: "Paused when the thread was stopped",
+		hint: "Resume everything the stop paused on this thread",
+	},
+	paused: { meta: "Paused, so no next run", hint: null },
+} as const;
+
+/** A timed job on this thread: Resume beside a paused one, what it says and Delete behind it. */
 function JobRow({
 	job: j,
 	now,
@@ -151,6 +161,8 @@ function JobRow({
 	/** The person deletes it, so its row goes at once. */
 	onRemove: () => void;
 }) {
+	const { canOperate } = useOperator();
+	const paused = j.paused && PAUSED[j.paused];
 	const [open, setOpen] = useState(false);
 	const [asking, setAsking] = useState(false);
 	const repeats = !j.recurring
@@ -164,14 +176,30 @@ function JobRow({
 				id="schedule"
 				factId="schedule"
 				part="schedule"
-				is="on"
+				is={paused ? "paused" : "on"}
 				icon={CalendarClock}
 				label={j.name}
-				value={nextWord(j.next, now)}
+				value={paused ? "Paused" : nextWord(j.next, now)}
 				hint={`${j.name} · ${repeats}`}
-				meta={j.next ? nextRun(j.next) : "No next run"}
+				meta={paused ? paused.meta : j.next ? nextRun(j.next) : "No next run"}
 				open={open}
 				onOpen={() => setOpen((o) => !o)}
+				act={
+					paused &&
+					canOperate && (
+						<BoxAct
+							label="Resume"
+							hint={paused.hint ?? `Resume ${j.name}`}
+							off={actions.resuming}
+							testId="details-job-resume"
+							onSelect={() =>
+								j.paused === "stopped"
+									? actions.resumeStopped()
+									: actions.resume(j.id)
+							}
+						/>
+					)
+				}
 			>
 				<div
 					className="flex flex-col gap-1 py-1 pr-2 pl-8"

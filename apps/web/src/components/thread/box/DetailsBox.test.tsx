@@ -191,6 +191,8 @@ async function show(
 	o: {
 		links?: ThreadLinks;
 		cron?: unknown;
+		/** What this device was paired to do. */
+		scopes?: string[];
 		props?: Partial<DetailsBoxProps>;
 		running?: boolean;
 		send?: (text: string) => Promise<unknown>;
@@ -209,6 +211,15 @@ async function show(
 				"threads.watchPullRequest": writes("threads.watchPullRequest", {}),
 				"threads.unwatchPullRequest": writes("threads.unwatchPullRequest", {}),
 				"threads.cron": o.cron ?? { jobs: [] },
+				"threads.updateCron": writes("threads.updateCron", {}),
+				"threads.resumeScheduled": writes("threads.resumeScheduled", {
+					resumed: 1,
+				}),
+				"operator.whoami": {
+					via: "token",
+					scopes: o.scopes ?? ["threads:read", "threads:operate"],
+					reason: null,
+				},
 				"threads.deleteCron": writes("threads.deleteCron", { removed: true }),
 				"settings.editors.list": { editors: [] },
 				"settings.threadContext.get": { prStatus: true, editor: "system" },
@@ -935,6 +946,47 @@ describe("a timed job on the thread", () => {
 		createdAt: "2026-11-04T09:00:00Z",
 		...p,
 	});
+	it.each([
+		[
+			"the person paused says so and comes back alone",
+			"paused",
+			"Resume Error rate",
+			["threads.updateCron", { id: "t1", jobId: "j1", paused: false }],
+		],
+		[
+			"a Stop holds says so and comes back with all it paused",
+			"stopped",
+			"Resume everything the stop paused on this thread",
+			["threads.resumeScheduled", { id: "t1" }],
+		],
+	])("that %s", async (_case, paused, hint, sent) => {
+		const app = await show(contextOf([repo()]), {
+			cron: { jobs: [job({ paused, next: null })] },
+		});
+		expect(text(app, "schedule")).toBe("Error ratePaused");
+		expect(row(app, "schedule")?.dataset.is).toBe("paused");
+		expect(text(app, "job-resume")).toBe("Resume");
+		expect(row(app, "job-resume")?.getAttribute("aria-label")).toBe(hint);
+		await press(row(app, "job-resume"));
+		await settle();
+		expect(written).toEqual([sent]);
+	});
+
+	it("that is paused offers no Resume to a device that may only view", async () => {
+		const app = await show(contextOf([repo()]), {
+			cron: { jobs: [job({ paused: "paused", next: null })] },
+			scopes: ["threads:read"],
+		});
+		expect(text(app, "schedule")).toBe("Error ratePaused");
+		expect(row(app, "job-resume")).toBeNull();
+	});
+
+	it("that is not paused offers no Resume", async () => {
+		const app = await show(contextOf([repo()]), { cron: { jobs: [job()] } });
+		expect(text(app, "schedule")).toMatch(/^Error ratenext /);
+		expect(row(app, "job-resume")).toBeNull();
+	});
+
 	it("opened, says what it tells the agent, and is deleted only once confirmed", async () => {
 		const app = await show(contextOf([repo()]), { cron: { jobs: [job()] } });
 		expect(row(app, "job-more")).toBeNull();

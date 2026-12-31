@@ -21,6 +21,7 @@ import {
 import { DetailsButton } from "@/components/thread/box/DetailsButton";
 import type { threadDetails } from "@/components/thread/box/details.surface";
 import { useDetailsCard } from "@/components/thread/panel/use-details-card";
+import { operatorQueryOptions } from "@/hooks/use-operator";
 import { orpc } from "@/lib/api/orpc-client";
 import { saveErrors } from "@/lib/save-errors";
 import { createTerminalStore, scriptKey } from "@/lib/terminal/store";
@@ -367,6 +368,23 @@ const CASES = {
 		title: "The context is full",
 		context: inRepo([repo(CLEAN)], { usage: reading(191_000) }),
 	},
+	"details-paused": {
+		id: "details-paused",
+		title: "Timers: one the person paused, one a Stop holds",
+		context: inRepo([repo(CLEAN)], { usage }),
+		cron: {
+			jobs: [
+				{ ...JOB, paused: "paused", next: null },
+				{
+					...JOB,
+					id: "box-job-stopped",
+					name: "Count the queue",
+					paused: "stopped",
+					next: null,
+				},
+			],
+		},
+	},
 	"details-scripts": {
 		id: "details-scripts",
 		title: "The project's scripts, one of them running",
@@ -544,6 +562,11 @@ export function BoxStage({
 			prStatus: true,
 			editor: "vscode",
 			rerunChecks: false,
+		});
+		q.setQueryData(operatorQueryOptions().queryKey, {
+			via: "local",
+			scopes: ["threads:read", "threads:operate", "admin:access"],
+			reason: null,
 		});
 		q.setQueryData(orpc.sources.hostImages.queryKey({ input: {} }), {
 			enabled: true,

@@ -231,11 +231,12 @@ export const threadDetails = defineSurface({
 			why: "It sends this thread a message without the person.",
 			states: {
 				on: "details-full",
+				paused: "details-paused",
 				absent: "details-clean",
 			},
 			reach: {
-				hover: "How often, and the next time",
-				press: "What it says, with Delete",
+				hover: "How often, and the next time or why there is none",
+				press: "What it says, with Delete; Resume beside a paused one",
 				menu: "The section's",
 				drag: "Nothing: their order has no meaning; the heading moves the section",
 				keys: KEYS,

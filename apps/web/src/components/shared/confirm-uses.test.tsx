@@ -301,6 +301,7 @@ const USES: Use[] = [
 			"threads.cron": j(
 				'{"jobs":[{"id":"j1","name":"Error rate","schedule":"*/30 * * * *","prompt":"Read the error rate","recurring":true,"createdBy":"agent","skipIfBusy":false,"paused":null,"next":"2099-11-05T09:00:00Z","expires":null,"pending":false,"lastFiredAt":null,"skipped":0,"createdAt":"2026-11-04T09:00:00Z"}]}',
 			),
+			"operator.whoami": { via: "token", scopes: ["admin:access"] },
 		},
 		route: "threads.deleteCron",
 		result: { removed: true },

@@ -28,7 +28,7 @@ export function useScheduledItems(threadId: string | null) {
 	return { items, stopped: stoppedLine(items), resume };
 }
 
-/** The timed jobs a thread's agent or person set on it, and Delete for one. */
+/** The timed jobs a thread's agent or person set on it, with Resume and Delete. */
 export function useThreadJobs(threadId: string) {
 	const queryClient = useQueryClient();
 	const down = useLiveRefreshInterval() !== false;
@@ -36,6 +36,23 @@ export function useThreadJobs(threadId: string) {
 		...orpc.threads.cron.queryOptions({ input: { id: threadId } }),
 		refetchInterval: down ? 10_000 : false,
 	});
+	const resume = useMutation(
+		orpc.threads.updateCron.mutationOptions({
+			onSettled: () =>
+				queryClient.invalidateQueries({ queryKey: orpc.threads.key() }),
+		}),
+	);
+	const resumeStopped = useMutation(
+		orpc.threads.resumeScheduled.mutationOptions({
+			onSettled: () =>
+				Promise.all([
+					queryClient.invalidateQueries({ queryKey: orpc.threads.key() }),
+					queryClient.invalidateQueries({
+						queryKey: orpc.prSubscriptions.key(),
+					}),
+				]),
+		}),
+	);
 	const remove = useMutation(
 		orpc.threads.deleteCron.mutationOptions({
 			meta: { ownError: "The confirm that asked for it" },
@@ -45,6 +62,12 @@ export function useThreadJobs(threadId: string) {
 	);
 	return {
 		list,
+		resuming: resume.isPending || resumeStopped.isPending,
+		/** One job its person switched off. */
+		resume: (jobId: string) =>
+			resume.mutate({ id: threadId, jobId, paused: false }),
+		/** Everything a Stop paused on the thread comes back together. */
+		resumeStopped: () => resumeStopped.mutate({ id: threadId }),
 		remove: (jobId: string) => remove.mutateAsync({ id: threadId, jobId }),
 	};
 }
