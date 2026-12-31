@@ -5,22 +5,22 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "get",
     "/thread-records",
-    "28537bc461bd7c78131f8db1f5ef3f4b1d6ad6cd8e68348e53734b85d90db152",
+    "8ecd4408c23de13ee6045d4ac6d599405dd0fd9812219cfc296d033b5c27044e",
   ],
   [
     "get",
     "/threads/{id}",
-    "60bc5218d730a4642e7adaaa56d175002a19473ed31388ae8023598dd6d46783",
+    "e96d2002a56d227f9b1b37c87b9a4a3d99e46ddb2431795c870b5679463d19ec",
   ],
   [
     "get",
     "/threads/{id}/status",
-    "6b82efdff42d879dbeb0609cc6be168214263311374a56d0bcdc6d973d463821",
+    "9aa1db6c25014ac99ed662f1815f9962e78b8a05170afdf9841cff37db96d660",
   ],
   [
     "patch",
     "/threads/{id}/status",
-    "4d22ee4fac328dfa7c1a2cab805ebfe017efddbc32aeb6e208023e932a8d7506",
+    "c01407b8940b1b50630ad0ec75157352a9af5699fdba5163a6cf3aee0d9be10b",
   ],
   [
     "get",
@@ -60,7 +60,7 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "post",
     "/threads/{id}/cancel",
-    "94448e08af238190a29959eab3cec4d11756c4c284c02967fa9de0c06ba8cdd3",
+    "96d3d38ae9b67a29332cfa459e193d46af479ab1f58d65293c19d182e4a14f9f",
   ],
   [
     "post",
@@ -170,22 +170,22 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "post",
     "/threads/{id}/resume",
-    "510b1b3d02393b5c7d7eaf095e01d580cc0e0d03141245fbfec1ea2f1a652c3a",
+    "f7947d27fdb325aa6667ff40f074c544c4bd01f4be04407995e9594a0e5655d1",
   ],
   [
     "post",
     "/threads/{id}/compact",
-    "0e7c9004458fef66ce7d89cda29bbf8b39de6cbf6e08be37f264a05b24486313",
+    "9cf092ca6af0e5c1477f4b8a0c633aa10422ca741e7bd7d938e8221f23689d80",
   ],
   [
     "put",
     "/threads/{id}/auto-resume",
-    "f50e1c6ecca2506703f3cb5c41894fb9485c01e372d076a6856eae78395a3041",
+    "2677f43a2ace4bbb90fad01fd4f548c651cbc931aff76db52e1717a3e180b315",
   ],
   [
     "post",
     "/threads/{id}/retry-now",
-    "47f99a470889bc3eafdc7970d06a7f39b3e22594dc21e28ca34974f5cf7f22d3",
+    "2004548de3606eb936459f9000ddbe967d9550f63083106d0aa2627178ca0b47",
   ],
   [
     "get",

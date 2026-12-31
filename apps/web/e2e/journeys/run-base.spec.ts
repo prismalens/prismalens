@@ -3,8 +3,8 @@
 // Areas (#1419): @area:thread
 
 /**
- * The box shows the base a run will copy (#1239 PR D): a folder on master reads "Run copy of
- * master" on New thread in every tab that shows it, follows the folder to feat when the box is focused,
+ * The box shows the base a run will copy (#1239 PR D): the folder's default branch, whichever
+ * branch is checked out, on New thread in every tab that shows it. Focusing the box reads it again,
  * and the thread panel after Send says the same with the commit.
  */
 import { writeFileSync } from "node:fs";
@@ -14,7 +14,7 @@ import { THREAD_RECORDS_PATH } from "@prismalens/wire/thread-paths";
 import { test } from "../steps/fixtures";
 import { fixtureRepo, git } from "./fresh-workspace";
 
-test("a folder project shows Run copy of its checked-out branch in two tabs, refreshed on focus, and the thread panel agrees", async ({
+test("a folder project shows Run copy of its default branch, not its checked-out one, in two tabs, refreshed on focus, and the thread panel agrees", async ({
 	page,
 	context,
 }) => {
@@ -36,28 +36,29 @@ test("a folder project shows Run copy of its checked-out branch in two tabs, ref
 		"Run copy of master",
 	);
 
+	const sha = git(dir, "rev-parse", "--short=7", "master");
 	git(dir, "switch", "-q", "-c", "feat");
 	writeFileSync(join(dir, "feat.txt"), "on feat\n");
 	git(dir, "add", "feat.txt");
 	git(dir, "commit", "-q", "-m", "on feat");
-	const sha = git(dir, "rev-parse", "--short=7", "HEAD");
+	git(dir, "branch", "-m", "master", "main");
 
 	await home.getByRole("heading").first().click();
 	await home.getByTestId("composer-input").click();
 	await expect(home.getByTestId("composer-branch")).toHaveText(
-		"Run copy of feat",
+		"Run copy of main",
 	);
 	await second.getByRole("heading").first().click();
 	await second.getByTestId("composer-input").click();
 	await expect(second.getByTestId("composer-branch")).toHaveText(
-		"Run copy of feat",
+		"Run copy of main",
 	);
 
 	await home.getByTestId("composer-input").fill("Tidy the retry helper");
 	await home.getByTestId("composer-send").click();
 	await expect(home).toHaveURL(/\/threads\/[^/]+$/);
 	await expect(home.getByTestId("details-detached").first()).toHaveText(
-		`Run copy of feat at ${sha}`,
+		`Run copy of main at ${sha}`,
 		{ timeout: 30_000 },
 	);
 });
