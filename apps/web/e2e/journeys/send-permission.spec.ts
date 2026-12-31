@@ -244,8 +244,8 @@ test("a fork of a thread with no stored level shows and runs at its own sign-in'
 	}
 });
 
-for (const by of ["Enter", "a click"] as const)
-	test(`a schedule saved by ${by} as the settings load shows the saved level before it is made, and its run takes that level`, async ({
+for (const by of ["Ctrl or Cmd+Enter", "a click"] as const)
+	test(`a schedule saved by ${by} waits for the settings, shows the saved level before it is made, and its run takes that level`, async ({
 		page,
 	}) => {
 		await defaultLevel(page, "full-access");
@@ -262,7 +262,7 @@ for (const by of ["Enter", "a click"] as const)
 		const name = `Permission by ${by} ${Date.now()}`;
 		await visit(page, "/settings?tab=triggers");
 		await page.getByTestId("new-schedule").click();
-		const dialog = page.getByTestId("schedule-dialog");
+		const dialog = page.getByTestId("schedule-form");
 		await dialog.getByLabel("Name").fill(name);
 		const box = dialog.getByTestId("composer-input");
 		await box.fill("Summarise what changed this week");
@@ -271,14 +271,15 @@ for (const by of ["Enter", "a click"] as const)
 		await expect(dialog.getByText("Pick an agent")).toHaveCount(0);
 		await expect(dialog.getByTestId("access-chip")).toBeVisible();
 		await expect(save).toBeDisabled();
-		if (by === "Enter") {
-			await box.press("Enter");
-			await expect(dialog.locator('[data-ring="busy"]')).toHaveCount(1);
-		}
+		// The keys save nothing yet either: the form stays open with what was typed.
+		if (by !== "a click") await box.press("ControlOrMeta+Enter");
+		await expect(dialog.getByLabel("Name")).toHaveValue(name);
 		expect(saves).toEqual([]);
 
 		release();
+		await expect(save).toBeEnabled();
 		if (by === "a click") await save.click();
+		else await box.press("ControlOrMeta+Enter");
 		await expect(dialog).toBeHidden();
 		expect(saves.map((s) => s.accessLevel)).toEqual([null]);
 		expect((await names()).slice(0, 2)).toEqual([
