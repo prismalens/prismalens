@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { ThreadContext } from "@prismalens/wire";
+import { formatDateTime } from "./format-time";
 
 export type Recurrence = Extract<
 	ThreadContext,
@@ -16,6 +17,7 @@ export function recurrenceLine(
 ): string {
 	if (!r) return "Runs only when started";
 	if (r.type === "cron") return cron(r.expr, r.timezone);
+	if (r.type === "once") return `Once, ${formatDateTime(new Date(r.at))}`;
 	const m = r.everyMinutes;
 	if (m % 1440 === 0)
 		return m === 1440 ? "Every day" : `Every ${m / 1440} days`;

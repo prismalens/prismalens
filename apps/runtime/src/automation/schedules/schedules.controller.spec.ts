@@ -64,13 +64,18 @@ describe("schedule writes are the owner's (#979)", () => {
 
 	it("lets every device read, and tells it whether it can edit", async () => {
 		const service = {
-			list: vi.fn(async () => ({ schedules: [], builtIns: [] })),
+			list: vi.fn(async () => ({ schedules: [], inThreads: [] })),
 			get: vi.fn(async () => ({})),
 		};
 		const h = handlers(service as never);
 		const read = async (name: string, request: unknown) =>
 			((await h(name)({ input: { id: "s" }, context: { request } })) as { canEdit: boolean }).canEdit;
 		expect([await read("list", PHONE), await read("list", HOST)]).toEqual([false, true]);
+		await expect(h("list")({ input: {}, context: { request: HOST } })).resolves.toStrictEqual({
+			canEdit: true,
+			schedules: [],
+			inThreads: [],
+		});
 		expect([await read("get", PHONE), await read("get", HOST)]).toEqual([false, true]);
 	});
 });

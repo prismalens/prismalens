@@ -28,6 +28,7 @@ const TOPIC_BY_MODEL: Readonly<Record<string, LiveTopic>> = {
 	ScheduleTick: "schedules",
 	ToolClient: "apps",
 	ToolClientEvent: "apps",
+	CronJob: "schedules",
 };
 
 /** An agent's events come fast; the thread list re-reads for them at most once per slower window. */

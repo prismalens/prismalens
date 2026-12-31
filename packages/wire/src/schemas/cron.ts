@@ -15,6 +15,12 @@ import {
 	CRON_NAME_MAX,
 	CRON_PROMPT_MAX,
 } from "./cron-values.js";
+import {
+	MissedPolicySchema,
+	RecurrenceSchema,
+	ScheduleAccessSchema,
+	ScheduleSchema,
+} from "./schedule.js";
 
 export const CronCreateInputSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -37,7 +43,11 @@ export const CronJobSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string(),
 		name: z.string(),
+		/** Five cron fields; words for an interval or one time, which cron can't say. */
 		schedule: z.string(),
+		/** When it sends. Null: the stored times can't be read, so nothing is sent until they are set again. */
+		recurrence: RecurrenceSchema.nullable(),
+		missedPolicy: MissedPolicySchema,
 		prompt: z.string(),
 		recurring: z.boolean(),
 		createdBy: z.enum(["agent", "user"]),
@@ -58,6 +68,28 @@ export const CronJobSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type CronJob = z.infer<typeof CronJobSchema>;
 
+/** A schedule that messages one existing thread, with that thread. */
+export const ThreadScheduleSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		job: CronJobSchema,
+		/** "Every weekday at 09:00"; null when its times can't be read. */
+		description: z.string().nullable(),
+		threadId: z.string(),
+		title: z.string().nullable(),
+		repositoryId: z.string().nullable(),
+		repositoryName: z.string().nullable(),
+	}),
+);
+export type ThreadSchedule = z.infer<typeof ThreadScheduleSchema>;
+
+/** `GET /schedules`: those that start a new thread each time, and those of every thread. */
+export const ScheduleListResponseSchema = /* @__PURE__ */ lazySchema(() =>
+	ScheduleAccessSchema.extend({
+		schedules: z.array(ScheduleSchema),
+		inThreads: z.array(ThreadScheduleSchema),
+	}),
+);
+
 /** `GET /threads/{id}/cron`: the thread's Scheduled section. */
 export const ThreadCronSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -73,15 +105,26 @@ export const DeleteCronJobSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 
-/** `POST /threads/{id}/cron`. */
+/** `POST /threads/{id}/cron`: its times as `recurrence`, or as five cron fields in the host's zone. */
 export const CreateCronJobSchema = /* @__PURE__ */ lazySchema(() =>
-	CronCreateInputSchema.extend({ id: z.string().uuid() }),
+	CronCreateInputSchema.extend({
+		id: z.string().uuid(),
+		schedule: z.string().trim().min(9).max(100).optional(),
+		recurrence: RecurrenceSchema.optional(),
+		missedPolicy: MissedPolicySchema.optional(),
+	}).refine((j) => !j.schedule !== !j.recurrence, {
+		message: "Pass either schedule or recurrence.",
+	}),
 );
+export type CreateCronJob = z.infer<typeof CreateCronJobSchema>;
 
 /** `PATCH /threads/{id}/cron/{jobId}`: an absent field keeps its value. */
 export const UpdateCronJobSchema = /* @__PURE__ */ lazySchema(() =>
 	DeleteCronJobSchema.extend({
 		schedule: z.string().trim().min(9).max(100).optional(),
+		/** Takes the place of `schedule` when both are given. */
+		recurrence: RecurrenceSchema.optional(),
+		missedPolicy: MissedPolicySchema.optional(),
 		prompt: z.string().trim().min(1).max(CRON_PROMPT_MAX).optional(),
 		name: z.string().trim().min(1).max(CRON_NAME_MAX).optional(),
 		skipIfBusy: z.boolean().optional(),

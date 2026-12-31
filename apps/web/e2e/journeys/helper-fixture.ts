@@ -22,7 +22,7 @@ export async function emptySchedules(
 			contentType: "application/json",
 			body: JSON.stringify({
 				schedules: [],
-				builtIns: [],
+				inThreads: [],
 				canEdit,
 				hostName: "localhost",
 			}),
