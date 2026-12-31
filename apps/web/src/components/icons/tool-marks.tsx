@@ -13,7 +13,7 @@ import {
 	siTerraform,
 	siYarn,
 } from "simple-icons";
-import { TerminalSign } from "@/components/kit/signs";
+import { CommandSign } from "@/components/kit/signs";
 import { cn } from "@/lib/utils";
 
 /** By a command's first word. simple-icons: CC0 paths, trademarks of their owners, shown only to name the tool. */
@@ -47,7 +47,7 @@ export function ToolMark({
 	const mark = Object.hasOwn(TOOLS, word) ? TOOLS[word] : undefined;
 	if (!mark)
 		return (
-			<TerminalSign
+			<CommandSign
 				aria-hidden
 				className={cn("size-4 shrink-0 text-text-3", className)}
 			/>

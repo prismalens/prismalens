@@ -13,7 +13,7 @@ import { ToolMark } from "@/components/icons/tool-marks";
 import { ActionButton } from "@/components/kit/ActionButton";
 import { Read } from "@/components/kit/Read";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
-import { PlaySign, TerminalSign } from "@/components/kit/signs";
+import { PlaySign, CommandSign } from "@/components/kit/signs";
 import { Text } from "@/components/kit/Text";
 import { MutationError } from "@/components/shared/MutationError";
 import { Press } from "@/components/shared/Press";
@@ -323,7 +323,7 @@ function LeftOut({
 			className={cn(ROW, "first:after:hidden")}
 			data-testid="project-script-out"
 		>
-			<TerminalSign
+			<CommandSign
 				aria-hidden
 				className="mx-0.5 size-4 shrink-0 text-text-3"
 			/>
