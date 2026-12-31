@@ -1297,6 +1297,13 @@ async function smokeNativeUpdate(control: string): Promise<void> {
 			await boot();
 			if (!owned || child?.pid === undefined)
 				throw new Error("The smoke app did not start its own backend");
+			// A session an older app paired claims its key after boot (claimTerminalKeyInBackground).
+			const deadline = Date.now() + 60_000;
+			while (!deviceKey) {
+				if (Date.now() >= deadline)
+					throw new Error("The window's session claimed no device key");
+				await delay(100);
+			}
 			writeFileSync(
 				journey.ready,
 				JSON.stringify({
