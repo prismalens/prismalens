@@ -22,6 +22,7 @@ import { OptionGroup } from "@/components/kit/OptionGroup";
 import { type PickerOption, pickerList } from "@/components/kit/Picker";
 import { KitPopover } from "@/components/kit/Popover";
 import { Hint } from "@/components/shared/Hint";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import {
 	heldLine,
@@ -86,7 +87,8 @@ export function AgentControl({
 	/** Fast as picked; null leaves it to the agent. */
 	fast: boolean | null;
 	onFast: (on: boolean) => void;
-	level: AccessLevel;
+	/** Null while it is still being read. */
+	level: AccessLevel | null;
 	onLevel: (level: AccessLevel) => void;
 	/** The agent and model alone: an empty page's quick question. */
 	lean?: boolean;
@@ -128,11 +130,11 @@ export function AgentControl({
 	// A "Default" level names no level, so it has no place in the strip.
 	const ownEffort = levels.find(isAgentDefault);
 	const isFast = fastNow(harness, fast, model.model);
-	const held = levelHeld(harness, level)?.level ?? level;
-	const lowered = heldLine(harness, level);
+	const held = level && (levelHeld(harness, level)?.level ?? level);
+	const lowered = level && heldLine(harness, level);
 	const offered = levelsOffered(harness);
 	const noFast = offersFast(harness, model.model) === false;
-	const permission = markLook("permission", held);
+	const permission = held && markLook("permission", held);
 
 	const focusPart = (part: Section) => {
 		const root = panel.current;
@@ -299,16 +301,19 @@ export function AgentControl({
 				})}
 			{!lean &&
 				button("access", {
-					label: `Permission: ${ACCESS_LEVEL_LABEL[held]}${lowered ? ` · ${lowered}` : ""}`,
+					label: `Permission: ${held ? ACCESS_LEVEL_LABEL[held] : "Loading"}${lowered ? ` · ${lowered}` : ""}`,
 					testId: "access-chip",
 					fact: "access",
 					className: "min-w-7 max-sm:min-w-11",
-					body: (
-						<permission.icon
-							aria-hidden
-							className={cn("size-3.5 stroke-[1.75]", levelClass(held))}
-						/>
-					),
+					body:
+						held && permission ? (
+							<permission.icon
+								aria-hidden
+								className={cn("size-3.5 stroke-[1.75]", levelClass(held))}
+							/>
+						) : (
+							<Skeleton className="size-3.5" />
+						),
 				})}
 		</fieldset>
 	);
@@ -450,7 +455,7 @@ export function AgentControl({
 									testId: `access-level-${l}`,
 								};
 							})}
-							value={held}
+							value={held ?? ""}
 							onChange={(id) => onLevel(id as AccessLevel)}
 							locked={permissionLocked}
 							testId="access-menu"

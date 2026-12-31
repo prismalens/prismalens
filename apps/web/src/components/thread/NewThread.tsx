@@ -8,7 +8,11 @@ import type {
 	ThreadStartSubject,
 } from "@prismalens/wire";
 import { THREAD_ROOTS_MAX } from "@prismalens/wire";
-import type { AccessLevel, HarnessId } from "@prismalens/wire/config/harness";
+import {
+	type AccessLevel,
+	type HarnessId,
+	UNREAD_ACCESS_LEVEL,
+} from "@prismalens/wire/config/harness";
 import { useNavigate } from "@tanstack/react-router";
 import {
 	type ReactNode,
@@ -38,6 +42,8 @@ import {
 import type { SchedulePrefill } from "@/components/schedules/ScheduleDialog";
 import { Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
+import { knownAccessLevel } from "@/lib/access-levels";
+import { useThread } from "@/lib/api/hooks/use-thread-runs-orpc";
 import {
 	useForkThread,
 	useStartThread,
@@ -54,7 +60,11 @@ import { randomId } from "@/lib/random-id";
 import { useTerminalPlace } from "@/lib/terminal/store";
 import { CarryLine } from "./CarryLine";
 import { Composer, type ComposerProps, type SlashCommand } from "./Composer";
-import { dropSeedChips, peekNewThreadSeed } from "./composer/quote";
+import {
+	dropSeedChips,
+	type NewThreadSeed,
+	peekNewThreadSeed,
+} from "./composer/quote";
 import { openedBySend } from "./thread-landing";
 
 /** The draft scope a new thread's box keeps its text under (#1024). */
@@ -106,11 +116,42 @@ interface Picked {
 	fast?: boolean;
 }
 
+type NewThreadProps = Omit<
+	Parameters<typeof NewThreadBox>[0],
+	"seed" | "sourceLevel"
+>;
+
+export function NewThread(props: NewThreadProps) {
+	// "Ask in a new thread" and `/new` hand over a quote, a linked thread and the agent (#1024).
+	const [seed] = useState(() => peekNewThreadSeed(props.draft));
+	return seed?.forkOf ? (
+		<ForkBox {...props} seed={seed} sourceId={seed.forkOf.id} />
+	) : (
+		<NewThreadBox {...props} seed={seed} />
+	);
+}
+
+/** A fork runs at its source thread's level, so the box reads it to show it. */
+function ForkBox({
+	sourceId,
+	...box
+}: NewThreadProps & { seed: NewThreadSeed; sourceId: string }) {
+	const source = useThread(sourceId);
+	const read = source.data
+		? (knownAccessLevel(source.data.accessLevel) ?? "default")
+		: UNREAD_ACCESS_LEVEL;
+	return (
+		<NewThreadBox {...box} sourceLevel={source.isLoading ? "loading" : read} />
+	);
+}
+
 /**
  * The shared composer on a new thread (#1020): the first message starts it on `subject`,
  * then the thread's page opens. Files ride under a draft key until the run claims them.
  */
-export function NewThread({
+function NewThreadBox({
+	seed,
+	sourceLevel = "default",
 	subject,
 	scopeSubject,
 	draft,
@@ -132,6 +173,9 @@ export function NewThread({
 	agent: switchTo,
 	quiet,
 }: {
+	seed: NewThreadSeed | null;
+	/** What a fork's source thread runs at; "default" where it names none, as the server reads it. */
+	sourceLevel?: AccessLevel | "loading" | "default";
 	subject: ThreadStartSubject;
 	/** The subject the box keeps its draft under, when that differs from the one the send starts on. */
 	scopeSubject?: ThreadStartSubject;
@@ -179,8 +223,6 @@ export function NewThread({
 	const choice = useAgentChoice();
 	const start = useStartThread();
 	const threadSettings = useThreadSettings();
-	// "Ask in a new thread" and `/new` hand over a quote, a linked thread and the agent (#1024).
-	const [seed] = useState(() => peekNewThreadSeed(draft));
 	useEffect(() => dropSeedChips(draft), [draft]);
 	const projectId =
 		subject.kind === "project" ? subject.repositoryId : undefined;
@@ -311,8 +353,13 @@ export function NewThread({
 			: hid
 				? (choice.efforts[hid] ?? null)
 				: null;
+	const levelLoading = choice.isLoading || sourceLevel === "loading";
 	const accessLevel =
-		picked.accessLevel ?? defaultAccessOf(harness, choice.axes).level.level;
+		picked.accessLevel ??
+		(sourceLevel === "default" || sourceLevel === "loading"
+			? defaultAccessOf(harness, choice.axes).level.level
+			: sourceLevel);
+	const shownLevel = picked.accessLevel ?? (levelLoading ? null : accessLevel);
 	const gate = harness && !choice.isLoading ? composerGate(harness, model) : {};
 
 	// The chip's agent, picked or Auto's: a check landing before Send never swaps it (#1239).
@@ -339,10 +386,10 @@ export function NewThread({
 				id: seed.forkOf.id,
 				mode: "fork",
 				...(hid ? { harness: hid } : {}),
-				// Unpicked, a fork keeps what its source thread ran at.
+				// Unpicked, a fork keeps its source thread's model and effort; its level is the one shown.
 				...(picked.model ? { model: picked.model } : {}),
 				...sentChoices(harness, model, picked),
-				...(picked.accessLevel ? { accessLevel: picked.accessLevel } : {}),
+				accessLevel,
 				...(env.acceptRating ? { acceptRating: true } : {}),
 				text,
 				...(quotes ? { quotes } : {}),
@@ -487,7 +534,7 @@ export function NewThread({
 			holdSend={!!harness?.replacementNotice}
 			// Until the agent, its model and the workspace show, a send could use one the person never saw.
 			sendNeeds={{
-				loading: reserveWorkspace || choice.isLoading,
+				loading: reserveWorkspace || levelLoading,
 				failed: runBaseFailed || choice.unread,
 			}}
 			usageRing
@@ -567,7 +614,13 @@ export function NewThread({
 			}
 			seed={seed}
 			placeholder={placeholder ?? "Ask or describe a change"}
-			choice={{ harness, model, effort, accessLevel, fast: picked.fast }}
+			choice={{
+				harness,
+				model,
+				effort,
+				accessLevel: shownLevel,
+				fast: picked.fast,
+			}}
 			onChoice={pickAgent.current}
 			// "Run copy of <branch>" is true only of a new worktree; a checkout or an existing worktree is no copy.
 			branch={
