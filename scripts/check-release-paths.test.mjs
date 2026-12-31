@@ -26,7 +26,7 @@ after(() => {
  * The desktop checker walks `../release` beside its own file, so it runs from a copy in a
  * scratch tree: `apps/desktop/scripts/` and `scripts/lib/budget-verdict.mjs` as in the repo.
  */
-function checker({ files, size = 1 }) {
+function checker({ files, size = 1, prebuild }) {
 	const root = mkdtempSync(join(tmpdir(), "check-release-paths-"));
 	made.push(root);
 	const scripts = join(root, "apps", "desktop", "scripts");
@@ -45,6 +45,10 @@ function checker({ files, size = 1 }) {
 	for (let i = 0; i < files; i++) writeFileSync(join(app, `f${i}.txt`), "");
 	// Every byte of the unpacked size sits in one file.
 	writeFileSync(join(app, "big.bin"), Buffer.alloc(size));
+	if (prebuild) {
+		mkdirSync(join(app, "prebuilds", prebuild), { recursive: true });
+		writeFileSync(join(app, "prebuilds", prebuild, "a.node"), "x");
+	}
 	return (...args) =>
 		spawnSync(
 			process.execPath,
@@ -58,66 +62,66 @@ function checker({ files, size = 1 }) {
 }
 
 // `big.bin` counts as a file, so `files: 104` is 105 files in the app.
-const FILES = (n, ceiling, baseline, change) =>
-	`${n} files, ceiling ${ceiling}, baseline ${baseline} (${change} vs baseline)`;
-const HINT = (unit) =>
-	`below the baseline: lower the desktop ${unit} baseline in scripts/artifact-budgets.json`;
+const FILES = (n, reference, change) =>
+	`${n} files, reference ${reference} (${change} vs baseline)`;
 const out = (r) => r.stdout.trimEnd().split(/\r?\n/);
+const base = (files, mb = 1) => [
+	"--base-mb",
+	`${mb}`,
+	"--base-files",
+	`${files}`,
+];
 
-test("above --base-files and at --max-files: a ::warning:: line with the change, and it passes", () => {
-	const r = checker({ files: 104 })(
-		"--max-files",
-		"105",
-		"--base-files",
-		"100",
-	);
+test("growth far past the reference is a ::warning:: line with the change, and it passes", () => {
+	const r = checker({ files: 1104, size: 3_000_000 })(...base(100));
 	assert.equal(r.status, 0, r.stdout + r.stderr);
 	assert.ok(
-		out(r).includes(`::warning::${FILES(105, 105, 100, "+5 files")}`),
+		out(r).includes(`::warning::${FILES(1105, 100, "+1005 files")}`),
+		r.stdout,
+	);
+	assert.ok(
+		out(r).includes(
+			"::warning::3.0 MB unpacked, reference 1 MB (+2.0 MB vs baseline)",
+		),
 		r.stdout,
 	);
 	assert.equal(out(r).at(-1), "ok");
 	assert.equal(r.stderr, "");
 });
 
-test("one file over --max-files fails on stderr with the exact ::error:: line", () => {
-	const r = checker({ files: 104 })("--max-files", "104");
-	assert.equal(r.status, 1, r.stdout + r.stderr);
-	assert.equal(
-		r.stderr.trim(),
-		`::error::over the ceiling: ${FILES(105, 104, 104, "+1 files")}`,
-	);
+test("below the reference the change prints plainly", () => {
+	const r = checker({ files: 99 })(...base(105));
+	assert.equal(r.status, 0, r.stdout + r.stderr);
+	assert.ok(out(r).includes(FILES(100, 105, "-5 files")), r.stdout);
 	assert.doesNotMatch(r.stdout, /::warning::/);
 });
 
-test("below the baseline: the line prints plainly with how to lower it", () => {
-	const r = checker({ files: 99 })("--max-files", "105");
-	assert.equal(r.status, 0, r.stdout + r.stderr);
-	assert.deepEqual(out(r).slice(1), [
-		FILES(100, 105, 105, "-5 files"),
-		HINT("files"),
-		"ok",
-	]);
+test("a missing or non-numeric reference fails, each on its own", () => {
+	const run = checker({ files: 0 });
+	for (const [args, unit] of [
+		[["--base-files", "1"], "mb"],
+		[["--base-mb", "1", "--base-files", "x"], "files"],
+	]) {
+		const r = run(...args);
+		assert.equal(r.status, 1, r.stdout + r.stderr);
+		assert.deepEqual(r.stderr.trim().split(/\r?\n/), [
+			`::error::no reference ${unit} for this platform`,
+		]);
+	}
 });
 
-test("unpacked size above --base-mb warns, and one byte over --max-mb fails", () => {
-	const warned = checker({ files: 0, size: 1_040_000 })(
-		"--max-mb",
-		"2",
-		"--base-mb",
-		"1",
-	);
-	assert.equal(warned.status, 0, warned.stdout + warned.stderr);
-	assert.ok(
-		out(warned).includes(
-			"::warning::1.0 MB unpacked, ceiling 2 MB, baseline 1 MB (+40.0 KB vs baseline)",
-		),
-		warned.stdout,
-	);
-	const past = checker({ files: 0, size: 1_000_001 })("--max-mb", "1");
-	assert.equal(past.status, 1, past.stdout + past.stderr);
-	assert.equal(
-		past.stderr.trim(),
-		"::error::over the ceiling: 1.0 MB unpacked, ceiling 1 MB, baseline 1 MB (+1 B vs baseline)",
+test("another platform's prebuild fails whatever the sizes", () => {
+	const run = checker({ files: 0, prebuild: "aix-ppc64" });
+	const r = run(...base(100));
+	assert.equal(r.status, 1, r.stdout + r.stderr);
+	assert.match(r.stderr, /::error::a prebuild for another platform ships: /);
+});
+
+test("--paths fails an entry past MAX_PATH once extracted", () => {
+	const r = checker({ files: 0 })(...base(100), "--paths", "--prefix", "250");
+	assert.equal(r.status, 1, r.stdout + r.stderr);
+	assert.match(
+		r.stderr,
+		/::error::\d+ chars once extracted under a 250-char folder: /,
 	);
 });

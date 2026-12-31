@@ -3,7 +3,7 @@
 
 import type { RequestListener } from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { acceptsOn, freePair, hold, HOSTS, letGo, send } from "./__fixtures__/outside-apps.js";
+import { acceptsOn, freePair, hold, HOSTS, letGo, send, somePort } from "./__fixtures__/outside-apps.js";
 import { type LoopbackListener, listenOnLoopback } from "./loopback-listener.js";
 
 vi.setConfig({ testTimeout: 15_000 }); // real sockets; far over the slowest test alone (#1154)
@@ -44,5 +44,16 @@ describe("listenOnLoopback", () => {
 		await hold(port, host);
 		expect(await listen(port)).toBeNull();
 		expect(await acceptsOn(port)).toEqual(left);
+	});
+});
+
+describe("the ports a test file may pick", () => {
+	it("are its own worker's, so two files running at once never pick the same one", () => {
+		const share = (worker: number) => [somePort(worker, 0), somePort(worker, 0.9999)];
+		expect([share(1), share(2), share(31)]).toEqual([
+			[20_375, 20_749],
+			[20_750, 21_124],
+			[31_625, 31_999],
+		]);
 	});
 });

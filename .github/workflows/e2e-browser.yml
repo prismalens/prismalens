@@ -32,8 +32,8 @@ on:
         description: 'Each numbered Linux leg''s specs, Playwright shard and basic-journey share as JSON, {"1": {"name", "specs", "shard"?, "basic"}}; empty runs the numeric shards'
         type: string
         default: ""
-      shadow:
-        description: "What the PR's change alone would run, as JSON; `shadow-recall` checks the run's failures against it"
+      selection:
+        description: 'What a PR''s change selected, as JSON, {"areas", "specs", "skipped"}: `area_bins` then holds only those specs; empty is a full run'
         type: string
         default: ""
   workflow_dispatch:
@@ -164,20 +164,24 @@ jobs:
           SHARD: ${{ (inputs.specs != '' || inputs.grep != '') && '--pass-with-no-tests' || format('--shard={0}/8', matrix.shard) }}
           # An area runner names its specs, and a shard of them when one spec outgrows a runner.
           AREA: ${{ inputs.area_bins != '' }}
+          SELECTED: ${{ inputs.selection != '' }}
           AREA_SPECS: ${{ inputs.area_bins != '' && fromJSON(inputs.area_bins)[format('{0}', matrix.shard)].specs || '' }}
           AREA_SHARD: ${{ inputs.area_bins != '' && fromJSON(inputs.area_bins)[format('{0}', matrix.shard)].shard || '' }}
         run: |
           if [ "$AREA" = "true" ]; then
             if [ -z "$AREA_SPECS" ]; then echo "this runner holds only basic journeys"; exit 0; fi
             SHARD="${AREA_SHARD:+--shard=$AREA_SHARD}" PWTEST_SHARD_WEIGHTS=""
+            # A small runner may hold only specs the reset legs run; `selected` checks each planned test ran.
+            if [ "$SELECTED" = "true" ]; then SHARD="$SHARD --pass-with-no-tests"; fi
           fi
           pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys $SHARD $AREA_SPECS --repeat-each="$E2E_REPEAT" ${E2E_GREP:+"--grep=$E2E_GREP"} $E2E_FILTER
 
-      # Playwright's own listing, against the area runners: a test file none runs fails here.
+      # Playwright's own listing, against the area runners: a test file none runs, and no selection names as skipped, fails here.
       - name: Every listed test file is on an area runner
         if: ${{ !cancelled() && inputs.area_bins != '' && matrix.shard == 1 }}
         env:
           AREA_BINS: ${{ inputs.area_bins }}
+          SELECTION: ${{ inputs.selection }}
           # The config's stack setup prints to stdout, so the listing goes to a file of its own.
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/listed.json
         run: |
@@ -265,7 +269,7 @@ jobs:
           body-file: ${{ runner.temp }}/quarantine-summary.md
 
       # The basic journeys' report times them for the area runners (scripts/e2e-areas.mjs); a failed shard's
-      # report is kept too, for `shadow-recall`.
+      # report is kept too, for `selected`, which also reads runner 1's listing.
       - name: Keep this shard's report for behaviour coverage
         if: ${{ !cancelled() && !startsWith(matrix.shard, 'reset-') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -274,6 +278,7 @@ jobs:
           path: |
             ${{ runner.temp }}/playwright-main.json
             ${{ runner.temp }}/playwright-basic.json
+            ${{ runner.temp }}/listed.json
           retention-days: 1
 
       - name: Keep a focused run's reports
@@ -519,8 +524,8 @@ jobs:
   behaviour:
     name: Behaviour coverage
     needs: e2e
-    # A focused dispatch runs a slice, so it proves no coverage; area runners run every spec.
-    if: (inputs.linux == '' || inputs.area_bins != '') && inputs.specs == '' && inputs.grep == '' && fromJSON(inputs.repeat_each || 1) == 1
+    # A focused dispatch or a selected run holds a slice, so it proves no coverage; the push to main does.
+    if: inputs.selection == '' && (inputs.linux == '' || inputs.area_bins != '') && inputs.specs == '' && inputs.grep == '' && fromJSON(inputs.repeat_each || 1) == 1
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -573,12 +578,12 @@ jobs:
           path: apps/web/e2e/durations.json
           retention-days: 30
 
-  # Measures the shadow plan (#1419): a spec that failed here but sat outside what the PR's change alone would
-  # run is a miss. Reports, never fails; `e2e-shadow` keeps the numbers for the rollout's cohort.
-  shadow-recall:
-    name: Shadow plan recall
+  # A selected run is complete only when every test its plan promised ran (#1419): a runner with no report, or
+  # a planned spec no runner picked up, fails. The summary names the specs left to the push to main.
+  selected:
+    name: Selected specs ran
     needs: e2e
-    if: ${{ !cancelled() && inputs.shadow != '' }}
+    if: ${{ !cancelled() && inputs.selection != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -594,14 +599,8 @@ jobs:
           pattern: behaviour-e2e-*
           path: ${{ runner.temp }}/behaviour-e2e
 
-      - name: Failed specs against the shadow plan
+      - name: Every planned test ran
         env:
-          SHADOW: ${{ inputs.shadow }}
-        run: node scripts/e2e-areas.mjs recall "$RUNNER_TEMP/behaviour-e2e" "$SHADOW"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: e2e-shadow
-          path: shadow-recall.json
-          retention-days: 90
-
+          AREA_BINS: ${{ inputs.area_bins }}
+          SELECTION: ${{ inputs.selection }}
+        run: node scripts/e2e-areas.mjs ran "$RUNNER_TEMP/behaviour-e2e"

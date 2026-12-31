@@ -350,7 +350,7 @@ describe("the compiled API with no SQL beside it, as `pnpm dev` runs it", { time
 		const run = await boot({ NODE_ENV: "development" }, { main: join(out, "src/bootstrap/main.js") });
 
 		expect(run.records.map((r) => r.msg)).toContainEqual(
-			expect.stringMatching(/^Database migrated: 20261212000000_baseline_060/),
+			expect.stringMatching(/^Database migrated: 20261231000000_baseline_060/),
 		);
 		expect(readyRecords(run).map((r) => r.level)).toEqual([INFO]);
 	});

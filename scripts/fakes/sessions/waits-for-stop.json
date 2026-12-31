@@ -1,0 +1,25 @@
+{
+	"description": "Runs one tool, then does nothing until it is cancelled.",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.85.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"tool": {
+					"id": "toolu_waits",
+					"title": "`sleep 600`",
+					"rawInput": {
+						"command": "sleep 600"
+					},
+					"ask": false,
+					"output": "still running"
+				}
+			},
+			{
+				"waitForCancel": true
+			}
+		]
+	]
+}

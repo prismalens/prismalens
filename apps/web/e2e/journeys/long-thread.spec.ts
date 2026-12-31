@@ -39,16 +39,13 @@ const firstVisibleRow = (page: Page) =>
 		const box = document
 			.querySelector("[data-testid=transcript-scroller]")
 			?.getBoundingClientRect();
-		// Below the rows' top padding, so the point is inside a row.
+		// The point can fall in the gap between two rows: the one after it counts.
 		const y = (box?.top ?? 0) + 30;
 		const row = Array.from(
 			document.querySelectorAll<HTMLElement>(
 				"[data-testid=transcript] [data-at]",
 			),
-		).find((r) => {
-			const b = r.getBoundingClientRect();
-			return b.top <= y && b.bottom > y;
-		});
+		).find((r) => r.getBoundingClientRect().bottom > y);
 		return {
 			text: (row?.textContent ?? "").trim().slice(0, 200),
 			top: row?.getBoundingClientRect().top ?? -1,
@@ -250,6 +247,83 @@ test("A 5,000-item thread over Slow 3G with one drop: windowed, paged, jumpable,
 			document.activeElement?.getAttribute("data-testid"),
 		),
 	).not.toBe("find-input");
+});
+
+test("With reduced motion, an earlier page lands without moving the row being read or looping a resize", async ({
+	page,
+}) => {
+	test.setTimeout(120_000);
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	const loops: string[] = [];
+	await page.exposeFunction("noteLoop", (message: string) => {
+		loops.push(message);
+	});
+	await page.addInitScript(() => {
+		window.addEventListener("error", (e) => {
+			if (e.message.includes("ResizeObserver"))
+				(window as unknown as { noteLoop(m: string): void }).noteLoop(
+					e.message,
+				);
+		});
+	});
+	const { id } = seedLongThread();
+	const asked = Promise.withResolvers<void>();
+	const land = Promise.withResolvers<void>();
+	await page.route(
+		(url) =>
+			url.pathname === `/api${threadPath(id)}/window/page` &&
+			url.searchParams.has("before"),
+		async (route) => {
+			asked.resolve();
+			await land.promise;
+			await route.continue();
+		},
+		{ times: 1 },
+	);
+	await visit(page, `/threads/${id}`, "thread-page");
+	await expect(turnRow(page, "Turn 242:").first()).toBeVisible({
+		timeout: 60_000,
+	});
+	const scroller = page.getByTestId("transcript-scroller");
+	try {
+		await scroller.evaluate((el) => {
+			el.scrollTop = 200;
+		});
+		await asked.promise;
+		// The rows at the new offset are measured over the next frames.
+		await page.waitForTimeout(500);
+		const { text, top } = await firstVisibleRow(page);
+		expect(text).not.toBe("");
+		// Every frame counts: a jump put right a frame later is still seen.
+		const watch = await scroller.evaluateHandle(
+			(el, row) => {
+				const height = el.scrollHeight;
+				const seen = { frames: 0, worst: 0 };
+				const look = () => {
+					const now = Array.from(
+						el.querySelectorAll<HTMLElement>("[data-at]"),
+					).find((r) => (r.textContent ?? "").trim().startsWith(row.text));
+					const off = now
+						? Math.abs(now.getBoundingClientRect().top - row.top)
+						: Number.MAX_SAFE_INTEGER;
+					seen.worst = Math.max(seen.worst, off);
+					if (el.scrollHeight > height + 400) seen.frames++;
+					requestAnimationFrame(look);
+				};
+				look();
+				return seen;
+			},
+			{ text, top },
+		);
+		land.resolve();
+		await expect
+			.poll(() => watch.evaluate((seen) => seen.frames), { timeout: 30_000 })
+			.toBeGreaterThan(30);
+		expect(await watch.evaluate((seen) => seen.worst)).toBeLessThan(2);
+		expect(loops).toEqual([]);
+	} finally {
+		land.resolve();
+	}
 });
 
 test("A live thread's dropped stream shows a reconnect line, and new messages below the reader show as N new", async ({

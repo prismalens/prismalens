@@ -40,7 +40,7 @@ describe("resolveMigrationsDir", () => {
 			),
 		);
 		expect(readShippedMigrations(dir).map((m) => m.name)).toContain(
-			"20261212000000_baseline_060",
+			"20261231000000_baseline_060",
 		);
 	});
 

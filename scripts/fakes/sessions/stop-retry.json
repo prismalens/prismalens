@@ -1,0 +1,35 @@
+{
+	"description": "Try 1 fails with a 429 when released; try 2 holds until cancelled.",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.106.0-fake"
+	},
+	"turns": [
+		[
+			{
+				"waitForRelease": true
+			},
+			{
+				"error": {
+					"code": -32603,
+					"message": "Internal error: Rate limit reached for requests",
+					"data": {
+						"status": 429,
+						"type": "rate_limit_error",
+						"retryAfterSeconds": 1
+					}
+				}
+			}
+		],
+		[
+			{
+				"waitForCancel": true
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "Done."
+		}
+	]
+}

@@ -12,6 +12,8 @@ type Living = {
 /** What starts, one after another; a stop goes through it backwards. */
 const ORDER = [
 	"prisma",
+	// Every service below may append; what they were promised ends before the database closes.
+	"threadRuns",
 	// These open later, and close once nothing they serve still runs.
 	"outsideApps",
 	"terminal",

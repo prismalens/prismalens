@@ -1,0 +1,45 @@
+{
+	"description": "Try 2 asks to run a command and holds on the answer.",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.106.0-fake"
+	},
+	"turns": [
+		[
+			{
+				"error": {
+					"code": -32603,
+					"message": "Internal error: Rate limit reached for requests",
+					"data": {
+						"status": 429,
+						"type": "rate_limit_error",
+						"retryAfterSeconds": 1
+					}
+				}
+			}
+		],
+		[
+			{
+				"tool": {
+					"id": "toolu_stop_ask",
+					"title": "`pnpm publish`",
+					"kind": "execute",
+					"rawInput": {
+						"command": "pnpm publish"
+					},
+					"ask": true,
+					"effect": true,
+					"output": "published"
+				}
+			},
+			{
+				"stop": "cancelled"
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "Done."
+		}
+	]
+}

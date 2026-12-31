@@ -11,14 +11,32 @@ const config = getConfig();
 // This stores the SQLite database file and other application data
 ensureAppDataDir();
 
-const adapter = new SqliteWorkerAdapter({
+const globalForPrisma = global as unknown as {
+	prisma: PrismaClient;
+	refusal: Error | undefined;
+};
+
+/**
+ * Prisma reconnects on any query after a disconnect, so a late one would reopen SQLite.
+ * Given a reason, every new connection fails with it; `undefined` allows them again.
+ */
+export function refuseConnections(reason: Error | undefined): void {
+	globalForPrisma.refusal = reason;
+}
+
+class RuntimeAdapter extends SqliteWorkerAdapter {
+	override async connect() {
+		if (globalForPrisma.refusal) throw globalForPrisma.refusal;
+		return super.connect();
+	}
+}
+
+const adapter = new RuntimeAdapter({
 	url: config.PRISMALENS_DB_URL,
 	readonly: config.PRISMALENS_DB_SQLITE_READONLY,
 	fileMustExist: config.PRISMALENS_DB_SQLITE_FILE_MUST_EXIST,
 	timeout: config.PRISMALENS_DB_SQLITE_TIMEOUT,
 });
-
-const globalForPrisma = global as unknown as { prisma: PrismaClient };
 
 export const prisma =
 	globalForPrisma.prisma ||

@@ -28,7 +28,6 @@ import {
 	type AskKind,
 	AutoPauseSchema,
 	type CanonicalEvent,
-	CanonicalEventSchema,
 	DEFAULT_SETTLE_AFTER_DAYS,
 	FAILURE_NEEDS_MS,
 	FailureModeSchema,
@@ -56,6 +55,7 @@ import { Prisma, type Thread } from "../store/index.js";
 import type { PrismaService } from "../store/prisma/prisma.service.js";
 import { liveChanges } from "../transport/live/live-changes.js";
 import { stepText } from "../transport/live/step-text.js";
+import { askEventReader, type ReadAskEvents } from "./asks/ask-events.js";
 import {
 	consumeAfterSend,
 	type DraftsService,
@@ -863,8 +863,16 @@ export class ThreadsService {
 			});
 			rows.push(...pinned.filter((r) => !have.has(r.id)));
 		}
+		const askEvents = askEventReader(this.prisma);
 		const sectioned = (
-			await sectionThreads(this.prisma, this.status, rows, now, settleAfterDays)
+			await sectionThreads(
+				this.prisma,
+				this.status,
+				rows,
+				now,
+				settleAfterDays,
+				askEvents,
+			)
 		).filter((r) => !q.since || r.lastActivityAt >= q.since);
 		const units = q.groupId ? listedUnits(sectioned) : unitsOf(sectioned);
 		const counts = {
@@ -908,6 +916,7 @@ export class ThreadsService {
 			page.flatMap((u) =>
 				u.threads.filter((t) => t.row.awaitingApprovalAt).map((t) => t.id),
 			),
+			askEvents,
 		);
 		const drafts = await this.drafts.withDrafts(
 			pageIds.map((id) => `thread:${id}`),
@@ -1132,30 +1141,10 @@ export class ThreadsService {
 	/** Each thread's newest waiting ask, from its ask events, legacy and new (#1024). */
 	private async waitingAsks(
 		ids: string[],
+		askEvents: ReadAskEvents,
 	): Promise<Map<string, { kind: AskKind; title: string }>> {
 		const out = new Map<string, { kind: AskKind; title: string }>();
-		if (ids.length === 0) return out;
-		const rows = await this.prisma.threadEvent.findMany({
-			where: {
-				foldedBy: null,
-				threadId: { in: ids },
-				OR: [
-					{ event: { contains: '"kind":"permission_' } },
-					{ event: { contains: '"kind":"ask_' } },
-				],
-			},
-			orderBy: { seq: "asc" },
-			select: { threadId: true, event: true },
-		});
-		const byThread = new Map<string, CanonicalEvent[]>();
-		for (const r of rows) {
-			const parsed = CanonicalEventSchema.safeParse(JSON.parse(r.event));
-			if (!parsed.success) continue;
-			const list = byThread.get(r.threadId) ?? [];
-			list.push(parsed.data);
-			byThread.set(r.threadId, list);
-		}
-		for (const [id, events] of byThread) {
+		for (const [id, events] of await askEvents(ids)) {
 			const newest = pendingAsks(id, events).at(-1);
 			if (newest) out.set(id, { kind: newest.kind, title: newest.title });
 		}

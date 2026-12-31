@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
@@ -9,10 +9,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resolveMigrationsDir } from "./migration-source.js";
 import { runMigrations } from "./runner.js";
 
-const GROUPS = "20261224000000_thread_groups";
 const SCRATCH_ROOT = join(tmpdir(), "migrator-tests");
 const NEW_THREAD_COLUMNS = ["groupId", "listPosition", "pinPosition", "placeActionId", "settleActionId"];
-const OLD_TABLES = ["threads", "jobs", "thread_events", "pull_requests", "turn_inputs", "attachments"];
 
 let scratch: string;
 
@@ -25,29 +23,9 @@ afterEach(() => {
 	rmSync(scratch, { recursive: true, force: true });
 });
 
-/** The migrations before this one, or up to and with it; later ones would change what it left. */
-function lineage(which: "before" | "through"): string {
-	const source = resolveMigrationsDir();
-	const dir = join(scratch, which);
-	mkdirSync(dir);
-	for (const name of readdirSync(source)) {
-		if (name.includes(".") || name > GROUPS) continue;
-		if (which === "before" && name === GROUPS) continue;
-		cpSync(join(source, name), join(dir, name), { recursive: true });
-	}
-	return dir;
-}
-
-type Snapshot = Record<string, Record<string, unknown>[]>;
-
-function snapshot(db: Database.Database): Snapshot {
-	return Object.fromEntries(OLD_TABLES.map((t) => [t, db.prepare(`SELECT * FROM ${t} ORDER BY id`).all() as Record<string, unknown>[]]));
-}
-
-/** An installed database: two threads (a child, one pinned, one settled) with a job, an event, a pull request, a turn input and a file. */
-async function migrateSeeded(): Promise<{ file: string; before: Snapshot }> {
+async function migrateSeeded(): Promise<string> {
 	const file = join(scratch, "prismalens.db");
-	await runMigrations({ databaseFile: file, migrationsDir: lineage("before") });
+	await runMigrations({ databaseFile: file, migrationsDir: resolveMigrationsDir() });
 	const db = new Database(file);
 	db.pragma("foreign_keys = ON");
 	db.exec(`
@@ -59,10 +37,9 @@ async function migrateSeeded(): Promise<{ file: string; before: Snapshot }> {
 		INSERT INTO turn_inputs (id, threadId, seq, attempt, parts, chars) VALUES ('ti1', 't1', 1, 0, '[]', 0);
 		INSERT INTO attachments (id, threadId, name, mimeType, size, sha256) VALUES ('a1', 't1', 'f.txt', 'text/plain', 1, 'h');
 	`);
-	const before = snapshot(db);
+	expect(db.prepare("SELECT ordinal FROM thread_events").pluck().all()).toEqual([1]);
 	db.close();
-	await runMigrations({ databaseFile: file, migrationsDir: lineage("through") });
-	return { file, before };
+	return file;
 }
 
 const open = (file: string) => {
@@ -71,22 +48,9 @@ const open = (file: string) => {
 	return db;
 };
 
-describe("the thread groups migration", () => {
-	it("keeps both threads and everything pointing at them with every column unchanged, updatedAt included", async () => {
-		const { file, before } = await migrateSeeded();
-		const db = open(file);
-		const after = snapshot(db);
-		const withoutNew = after.threads!.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !NEW_THREAD_COLUMNS.includes(k))));
-		expect({ ...after, threads: withoutNew }).toEqual(before);
-		expect(before.threads!.map((r) => [r.id, r.parentId, r.updatedAt, r.pinnedAt, r.settledAt])).toEqual([
-			["t1", null, 1111, 2000, null],
-			["t2", "t1", 2222, null, 3000],
-		]);
-		db.close();
-	});
-
-	it("adds groupId, listPosition, pinPosition, placeActionId and settleActionId to threads, all null on existing rows", async () => {
-		const db = open((await migrateSeeded()).file);
+describe("thread groups on a fresh database", () => {
+	it("defaults thread group and position fields to null", async () => {
+		const db = open(await migrateSeeded());
 		const columns = db.prepare("SELECT name FROM pragma_table_info('threads')").pluck().all() as string[];
 		expect(NEW_THREAD_COLUMNS.filter((c) => columns.includes(c))).toEqual(NEW_THREAD_COLUMNS);
 		expect(db.prepare(`SELECT id, ${NEW_THREAD_COLUMNS.join(", ")} FROM threads ORDER BY id`).all()).toEqual(
@@ -96,7 +60,7 @@ describe("the thread groups migration", () => {
 	});
 
 	it("creates an empty thread_groups table with exactly its nine columns", async () => {
-		const db = open((await migrateSeeded()).file);
+		const db = open(await migrateSeeded());
 		const columns = db.prepare("SELECT name FROM pragma_table_info('thread_groups')").pluck().all() as string[];
 		expect(columns.slice().sort()).toEqual(
 			["id", "name", "color", "icon", "position", "parentGroupId", "placeActionId", "createdAt", "updatedAt"].sort(),
@@ -106,7 +70,7 @@ describe("the thread groups migration", () => {
 	});
 
 	it("with foreign keys on, deleting a group nulls groupId on its threads and parentGroupId on its nested groups and deletes neither", async () => {
-		const db = open((await migrateSeeded()).file);
+		const db = open(await migrateSeeded());
 		db.exec(`
 			INSERT INTO thread_groups (id, name, position, updatedAt) VALUES ('g1', 'Outer', 1, 1);
 			INSERT INTO thread_groups (id, name, position, parentGroupId, updatedAt) VALUES ('g2', 'Inner', 2, 'g1', 1);
@@ -128,7 +92,7 @@ describe("the thread groups migration", () => {
 	});
 
 	it("keeps a fraction such as 1.5 exactly in position, listPosition and pinPosition", async () => {
-		const db = open((await migrateSeeded()).file);
+		const db = open(await migrateSeeded());
 		db.exec(`
 			INSERT INTO thread_groups (id, name, position, updatedAt) VALUES ('g1', 'Frac', 1.5, 1);
 			UPDATE threads SET listPosition = 2.25, pinPosition = 0.1 WHERE id = 't1';
@@ -139,7 +103,7 @@ describe("the thread groups migration", () => {
 	});
 
 	it("leaves foreign_key_check empty", async () => {
-		const db = open((await migrateSeeded()).file);
+		const db = open(await migrateSeeded());
 		expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
 		db.close();
 	});

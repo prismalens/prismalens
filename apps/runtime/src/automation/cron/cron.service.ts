@@ -35,9 +35,9 @@ import {
 import { LIVE_SUB_STATES } from "../../threads/pr-subscriptions/ends.js";
 import { isSettled } from "../../threads/settled.js";
 import {
+	type CalendarRecurrence,
+	calendarError,
 	nextSlots,
-	type Recurrence,
-	recurrenceError,
 } from "../schedules/recurrence.js";
 import type { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { forgetStop, OPEN_FIRES } from "../wakes/stop-pause.js";
@@ -67,7 +67,7 @@ export function hostTimeZone(): string {
 	return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 }
 
-const recurrenceOf = (schedule: string): Recurrence => ({
+const recurrenceOf = (schedule: string): CalendarRecurrence => ({
 	type: "cron",
 	expr: schedule.trim(),
 	timezone: hostTimeZone(),
@@ -79,18 +79,12 @@ export function cronScheduleError(
 	now: Date,
 	minGapMinutes: number = CRON_LIMIT_DEFAULTS.minGapMinutes,
 ): string | null {
-	const r = recurrenceOf(schedule);
-	const base = recurrenceError(r);
-	if (base && !/minutes apart/.test(base)) return base;
-	const slots = nextSlots(r, now, GAP_SAMPLE);
-	if (!slots.length) return "This cron expression never runs.";
-	for (let i = 1; i < slots.length; i++)
-		if (
-			(slots[i] as Date).getTime() - (slots[i - 1] as Date).getTime() <
-			minGapMinutes * 60_000
-		)
-			return `Times must be at least ${minGapMinutes} minutes apart.`;
-	return null;
+	return calendarError(recurrenceOf(schedule), {
+		after: now,
+		sample: GAP_SAMPLE,
+		minGapMinutes,
+		noun: "Times",
+	});
 }
 
 function nextFire(schedule: string, after: Date): Date | null {

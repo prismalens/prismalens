@@ -122,6 +122,9 @@ const LAND_TOP = 96;
 /** How far up the reader's own scroll goes before the tail lets go of them. */
 const LEAVE_PX = 4;
 
+/** Rows drawn on each side of the focused one: some hold no control for Tab to stop at. */
+const TAB_ROWS = 3;
+
 const UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
 
 /** Whether an input may scroll up; a finger's direction is not in its event. */
@@ -255,7 +258,8 @@ export function WindowedTranscript({
 		[toEnd],
 	);
 	const [away, setAway] = useState(false);
-	// One row at most: unmounting the focused control drops focus to the page.
+	// Kept mounted with the rows beside it: unmounting the focused control drops focus to the
+	// page, and with no neighbour drawn Tab would leave the transcript.
 	const [focusedRow, setFocusedRow] = useState<string | null>(null);
 	const wasAway = useRef(false);
 	// The reader asked for earlier messages: the live tail holds until they come back (#1181).
@@ -437,7 +441,8 @@ export function WindowedTranscript({
 	// Follow the tail only while the reader is at it. Native scrolling, not
 	// scrollToIndex: virtua keeps chasing an index until rows are measured, which on a
 	// slow link drags back a reader who has already scrolled away (#1101 cat 12).
-	const content = useRef<HTMLDivElement>(null);
+	// Virtua reports its rows' sizes: observing the list too would loop the two observers.
+	const onRowsSized = useRef(() => {});
 	const landedNonce = useRef<number | undefined>(undefined);
 	const landing = useRef<
 		({ key: string; until: number } & Partial<ReadingPlace>) | null
@@ -595,12 +600,13 @@ export function WindowedTranscript({
 		// The range follows a frame later, once the list has its sizes: a thread short enough
 		// not to scroll reports it nowhere else, and would never count as read.
 		let frame = 0;
-		const ro = new ResizeObserver(() => {
+		const settle = () => {
 			pin();
 			cancelAnimationFrame(frame);
 			frame = requestAnimationFrame(reportRange);
-		});
-		if (content.current) ro.observe(content.current);
+		};
+		onRowsSized.current = settle;
+		const ro = new ResizeObserver(settle);
 		if (scroller.current) ro.observe(scroller.current);
 		return () => {
 			cancelAnimationFrame(frame);
@@ -736,10 +742,14 @@ export function WindowedTranscript({
 		[all, dividerKey],
 	);
 	// A row unmounted off screen cancels its own requests; kept rows load once and stay.
-	const keepMounted = useMemo(
-		() => all.flatMap((r, i) => (r.keep || r.key === focusedRow ? [i] : [])),
-		[all, focusedRow],
-	);
+	const keepMounted = useMemo(() => {
+		const focused = focusedRow
+			? all.findIndex((r) => r.key === focusedRow)
+			: -1;
+		return all.flatMap((r, i) =>
+			r.keep || (focused >= 0 && Math.abs(i - focused) <= TAB_ROWS) ? [i] : [],
+		);
+	}, [all, focusedRow]);
 	return (
 		<div className="relative flex h-full min-h-0 flex-col">
 			<div
@@ -754,7 +764,6 @@ export function WindowedTranscript({
 				}
 			>
 				<div
-					ref={content}
 					data-testid="transcript"
 					data-level={level}
 					data-copy-markdown
@@ -767,6 +776,7 @@ export function WindowedTranscript({
 						item={Item}
 						keepMounted={keepMounted}
 						shift={shift}
+						onResize={() => onRowsSized.current()}
 						onScroll={onScroll}
 						onScrollEnd={() => {
 							reportRange();
@@ -781,6 +791,13 @@ export function WindowedTranscript({
 								// React's focus events also bubble from a menu the row draws elsewhere.
 								onFocus={() => setFocusedRow(r.key)}
 								onBlur={(e) => {
+									// A row about to take focus must still be drawn when it does; its own
+									// focus event moves the kept rows.
+									if (
+										e.relatedTarget?.closest("[data-row]") &&
+										scroller.current?.contains(e.relatedTarget)
+									)
+										return;
 									// Another window taking the keyboard leaves the control active here.
 									if (
 										!e.currentTarget.contains(e.relatedTarget) &&
