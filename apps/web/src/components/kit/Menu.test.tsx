@@ -204,6 +204,42 @@ describe("Menu and ContextMenu", () => {
 		expect(renderedIds).toEqual(["menu-first", "menu-second", "menu-remove"]);
 	});
 
+	it("releasing the right button over a newly opened menu item leaves it for a left click", async () => {
+		const chosen = vi.fn();
+		await act(async () => {
+			root.render(
+				<ContextMenu
+					entries={[{ id: "open", label: "Open", onSelect: chosen }]}
+					label="Row actions"
+				>
+					<button type="button">Row</button>
+				</ContextMenu>,
+			);
+		});
+		const row = container.querySelector("button") as HTMLButtonElement;
+		await act(async () => {
+			row.dispatchEvent(
+				new MouseEvent("contextmenu", { bubbles: true, button: 2 }),
+			);
+		});
+		const item = document.querySelector(
+			'[data-testid="menu-open"]',
+		) as HTMLElement;
+		await act(async () => {
+			item.dispatchEvent(
+				new PointerEvent("pointerup", {
+					bubbles: true,
+					button: 2,
+					cancelable: true,
+				}),
+			);
+		});
+		expect(chosen).not.toHaveBeenCalled();
+		expect(item.isConnected).toBe(true);
+		await act(async () => item.click());
+		expect(chosen).toHaveBeenCalledTimes(1);
+	});
+
 	it("ContextMenu: a touch held 700 ms opens the menu and lifting it clicks nothing under it; a shorter touch stays a tap", async () => {
 		const clicked = vi.fn();
 		const chosen = vi.fn();

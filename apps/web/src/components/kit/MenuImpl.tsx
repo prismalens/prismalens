@@ -87,6 +87,10 @@ function Items({
 				data-danger={e.danger || undefined}
 				data-testid={testId}
 				aria-keyshortcuts={e.disabled ? undefined : ariaKeys(e.keys)}
+				// Radix clicks a row on release even when the right press opened the menu elsewhere.
+				onPointerUp={(ev) => {
+					if (ev.button !== 0) ev.preventDefault();
+				}}
 				onSelect={(ev) => {
 					if (e.staysOpen) ev.preventDefault();
 					(says ?? e.onSelect)();
