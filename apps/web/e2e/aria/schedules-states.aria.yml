@@ -1,0 +1,96 @@
+- 'heading "Schedules: every state a row can be in" [level=2]'
+- list "Can't send":
+  - listitem:
+    - link "Check the payment test":
+      - /url: /schedules/p2
+    - button "Run Check the payment test now" [disabled]
+    - button "Edit Check the payment test"
+    - switch "Check the payment test on" [disabled]
+    - paragraph: Check for outdated dependencies and open a PR.
+    - text: /Every \d+ h Claude Code claude-haiku-5-5/
+    - paragraph:
+      - text: Can't send. The project's folder is not where it was saved. Save the schedule again to confirm.
+      - button "Edit"
+  - listitem:
+    - link "Read the log":
+      - /url: /schedules/j5
+    - button "Run Read the log now" [disabled]
+    - button "Edit Read the log"
+    - switch "Read the log on" [disabled]
+    - paragraph: Sum up what changed in this thread today, in five lines.
+    - text: /Every day at \d+:\d+/
+    - link "Fix the checkout timeout":
+      - /url: /threads/t1
+    - paragraph:
+      - text: Can't send. Its saved times can't be read.
+      - button "Edit"
+- region "acme/checkout":
+  - heading "checkout" [level=2]:
+    - button "checkout" [expanded]
+  - list "acme/checkout":
+    - listitem:
+      - link "Dependency check":
+        - /url: /schedules/p0
+      - button "Run Dependency check now"
+      - button "Edit Dependency check"
+      - switch "Dependency check on" [checked]
+      - paragraph: Check for outdated dependencies and open a PR.
+      - text: /Every \d+ h \. Next Thu 5 Nov, \d+:\d+ Claude Code claude-haiku-5-5/
+    - listitem:
+      - link "Look for slow queries":
+        - /url: /schedules/p1
+      - button "Run Look for slow queries now"
+      - button "Edit Look for slow queries"
+      - switch "Look for slow queries on" [checked]
+      - paragraph: Check for outdated dependencies and open a PR.
+      - text: /Every \d+ h \. Next Thu 5 Nov, \d+:\d+ Claude Code claude-haiku-5-5/
+      - paragraph:
+        - text: "Waits: its last thread failed."
+        - link "Look for slow queries":
+          - /url: /threads/t2
+    - listitem:
+      - link "Tidy the notes":
+        - /url: /schedules/p3
+      - button "Run Tidy the notes now"
+      - button "Edit Tidy the notes"
+      - switch "Tidy the notes on"
+      - paragraph: Check for outdated dependencies and open a PR.
+      - text: /Every \d+ h Claude Code claude-haiku-5-5/
+- region "No project":
+  - heading "No project" [level=2]:
+    - button "No project" [expanded]
+  - list "No project":
+    - listitem:
+      - link "Watch the error rate":
+        - /url: /schedules/j2
+      - button "Run Watch the error rate now"
+      - button "Edit Watch the error rate"
+      - switch "Watch the error rate on" [checked]
+      - paragraph: Sum up what changed in this thread today, in five lines.
+      - text: /Daily \d+:\d+ \. Next Thu 5 Nov, \d+:\d+\. A message waits for the thread/
+      - link "Fix the checkout timeout":
+        - /url: /threads/t1
+    - listitem:
+      - link "Write the daily summary":
+        - /url: /schedules/j1
+      - button "Run Write the daily summary now"
+      - button "Edit Write the daily summary"
+      - switch "Write the daily summary on" [checked]
+      - paragraph: Sum up what changed in this thread today, in five lines.
+      - text: /Daily \d+:\d+ \. Next Thu 5 Nov, \d+:\d+/
+      - link "Fix the checkout timeout":
+        - /url: /threads/t1
+    - listitem:
+      - link "Ask for a review":
+        - /url: /schedules/j3
+      - button "Run Ask for a review now"
+      - button "Edit Ask for a review"
+      - switch "Ask for a review on"
+      - paragraph: Sum up what changed in this thread today, in five lines.
+      - text: /Daily \d+:\d+/
+      - link "Fix the checkout timeout":
+        - /url: /threads/t1
+      - paragraph:
+        - text: Off since you stopped the thread.
+        - button "Resume"
+- button "Show finished"

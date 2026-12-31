@@ -1,5 +1,7 @@
-- 'heading "Open: the default app''s logo, every app found behind the chevron (owner, then another device)" [level=2]'
+- 'heading "Open with: the default in words, the rest behind the chevron (owner, then another device)" [level=2]'
 - button "Open in VS Code"
-- button "Open in"
+- button "Open with"
+- button "Details actions"
 - button "Open in VS Code"
-- button "Open in"
+- button "Open with"
+- button "Details actions"
