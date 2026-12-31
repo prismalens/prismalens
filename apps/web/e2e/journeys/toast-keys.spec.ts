@@ -99,9 +99,23 @@ test("another thread's ask shows a notice where threads always notify, and a cli
 		).status(),
 	).toBe(200);
 	try {
+		// A reset treats existing asks as history. Wait for the live poll on this thread.
+		const live = page.waitForResponse(
+			(response) => {
+				if (
+					new URL(response.url()).pathname !== "/api/attention/delivery" ||
+					!response.ok()
+				)
+					return false;
+				const poll = response.request().postDataJSON();
+				return (
+					poll?.focused && poll.viewing === reading && poll.reset === false
+				);
+			},
+			{ timeout: 45_000 },
+		);
 		await visit(page, threadPath(reading));
-		// What is there when the app opens is history; the next event is news.
-		await page.waitForTimeout(1_500);
+		await live;
 		const asking = await startChat(
 			page,
 			`${unique("The one that asks")} fake-session:ask`,
