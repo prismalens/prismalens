@@ -27,15 +27,13 @@ const shape = (s: MarkdownBlocks) =>
 	]);
 
 it("splits a text grown one character at a time the same as parsing it whole", () => {
-	let grown: MarkdownBlocks | undefined;
-	for (let n = 1; n <= DOC.length; n++) {
-		const text = DOC.slice(0, n);
-		grown = splitBlocks(text, grown);
-		expect({ n, blocks: shape(grown) }).toEqual({
-			n,
-			blocks: shape(splitBlocks(text)),
-		});
-	}
+	const texts = Array.from(DOC, (_, i) => DOC.slice(0, i + 1));
+	let last: MarkdownBlocks | undefined;
+	const grown = texts.map((text) => {
+		last = splitBlocks(text, last);
+		return shape(last);
+	});
+	expect(grown).toEqual(texts.map((text) => shape(splitBlocks(text))));
 });
 
 it("parses only the open last block as the text grows, and keeps the blocks before", () => {

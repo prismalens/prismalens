@@ -42,6 +42,7 @@ import type { FindView } from "./find/find-highlight";
 import { useLiveThread } from "./live-thread";
 import { useKeptPlace } from "./thread-landing";
 import type { RewindTarget } from "./use-rewind";
+import { useSentRow } from "./use-sent-row";
 import type { useSettled } from "./use-settled";
 import { failedTurnOf } from "./use-thread-items";
 import { useTranscriptJumps } from "./use-transcript-jumps";
@@ -213,15 +214,7 @@ export const LiveTranscript = memo(function LiveTranscript({
 			stop();
 		};
 	}, [find, box]);
-	// A send to a resting agent moves the view; one that waits its turn leaves it alone.
-	const newest = run.pending.at(-1)?.id ?? null;
-	const [sent, setSent] = useState<string | null>(null);
-	const counted = useRef(newest);
-	if (newest !== counted.current) {
-		counted.current = newest;
-		if (!newest) setSent(null);
-		else if (!run.isActive) setSent(newest);
-	}
+	const sent = useSentRow(run.pending, run.isActive, run.events);
 	const transcriptWindow: TranscriptWindow | undefined = useMemo(
 		() =>
 			win
@@ -276,7 +269,7 @@ export const LiveTranscript = memo(function LiveTranscript({
 	};
 	// A send to a resting agent reads Thinking from the press, before the run reads as live.
 	const unheard =
-		!run.isActive && (run.isSending || run.awaitingFollowUp)
+		!run.isActive && (run.isSending || run.resuming)
 			? run.pending.findLast((p) => !p.undelivered)
 			: undefined;
 	const working = run.isActive || !!unheard;
@@ -284,7 +277,13 @@ export const LiveTranscript = memo(function LiveTranscript({
 	const tail = items.at(-1);
 	const kept: TranscriptItem[] = unheard
 		? [
-				...items,
+				// It starts the next turn, so the finished one above stays closed.
+				...items.map(
+					(i): TranscriptItem =>
+						i.kind === "operator" && i.key === `pending-${unheard.id}`
+							? { ...i, state: "started" }
+							: i,
+				),
 				{ kind: "thinking", key: "thinking", since: unheard.at, quiet: null },
 			]
 		: tail?.kind === "thinking" && statusRead

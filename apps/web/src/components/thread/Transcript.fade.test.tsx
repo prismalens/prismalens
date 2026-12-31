@@ -51,3 +51,27 @@ it("does not fade a block again when the row is drawn anew after the fade", asyn
 	expect(again.faded()).toEqual([false]);
 	await again.close();
 });
+
+it("fades a block added after two have merged", async () => {
+	const row = await draw("t:merge", "Intro.\n\n1. a\n\n2", false);
+	await row.grow("Intro.\n\n1. a\n\n2. b");
+	await row.grow("Intro.\n\n1. a\n\n2. b\n\nEnd.");
+	expect(row.faded()).toEqual([false, false, true]);
+	await row.close();
+});
+
+it("keeps a link whose definition sits in a quote", async () => {
+	const host = document.createElement("div");
+	const root = createRoot(host);
+	await act(async () =>
+		root.render(
+			<MessageResponse>
+				{"See [it][ref].\n\n> [ref]: https://example.com/"}
+			</MessageResponse>,
+		),
+	);
+	expect(host.querySelector("a")?.getAttribute("href")).toBe(
+		"https://example.com/",
+	);
+	await act(async () => root.unmount());
+});

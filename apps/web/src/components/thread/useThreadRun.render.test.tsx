@@ -20,13 +20,14 @@ const h = vi.hoisted(() => ({
 	send: vi.fn(),
 	cancel: vi.fn(),
 	rootRequestId: undefined as string | undefined,
+	invalidate: vi.fn((): Promise<void> | undefined => undefined),
 	/** Succeeded mutations by key, as useMutationState reads them. */
 	succeeded: {} as Record<string, number[]>,
 }));
 
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@tanstack/react-query")>()),
-	useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+	useQueryClient: () => ({ invalidateQueries: h.invalidate }),
 	useMutationState: (o: { filters: { mutationKey: string[] } }) =>
 		h.succeeded[o.filters.mutationKey[0] ?? ""] ?? [],
 	useQuery: () => ({
@@ -278,6 +279,31 @@ describe("useThreadRun: sending a message", () => {
 			h.status = "running";
 		},
 	);
+
+	it("says it is resuming until the run is read again, also once its message has landed", async () => {
+		const root = createRoot(document.createElement("div"));
+		h.status = "completed";
+		h.history = [step(5)];
+		await act(async () => root.render(<Capture />));
+		let read = () => {};
+		h.invalidate.mockReturnValueOnce(
+			new Promise<void>((done) => {
+				read = done;
+			}),
+		);
+		h.send.mockResolvedValueOnce({ state: "resumed", messageId: "m1" });
+		await act(async () => {
+			await captured?.sendMessage("and the replica?", "queue");
+		});
+		h.history = [step(5), step(7)];
+		await act(async () => root.render(<Capture />));
+		expect(captured?.resuming).toBe(true);
+		await act(async () => read());
+		expect(captured?.resuming).toBe(false);
+		await act(async () => root.unmount());
+		h.history = undefined;
+		h.status = "running";
+	});
 
 	it("answers true when the API took it, and false when a 409 without a reason refused it", async () => {
 		const root = createRoot(document.createElement("div"));

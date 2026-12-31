@@ -113,8 +113,8 @@ export const Markdown = memo(function Markdown({
 			{blocks ? (
 				blocks.map((b, i) => (
 					<TopBlock
-						// Where a block starts does not move while the text grows.
-						key={b.start}
+						// Its place holds while the text grows; where it starts does not.
+						key={b.n}
 						block={b}
 						components={components}
 						birth={births?.[i] ?? 0}

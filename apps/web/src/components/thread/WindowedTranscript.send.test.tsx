@@ -34,49 +34,70 @@ vi.mock("virtua", () => ({
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
-const row = (key: string, sent = false): TranscriptRowNode => ({
+const row = (key: string): TranscriptRowNode => ({
 	key,
 	at: key.startsWith("pending") ? null : key,
-	sent,
 	node: <li>{key}</li>,
 });
 
 const frame = () =>
 	act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
 
-it("makes room under a sent message, takes it back as the reply grows, and hides the way down", async () => {
+it("keeps the sent message near the top as the reply grows, and takes the reader back to it", async () => {
 	const host = document.createElement("div");
 	document.body.append(host);
 	const root = createRoot(host);
-	let rows = [row("b:1", true), row("b:2")];
-	const render = (sent: string | null) => {
+	let rows = [row("b:1"), row("b:2")];
+	const render = (sent: TranscriptWindow["sent"]) => {
 		const win: TranscriptWindow = { ...wholeWindow(1), sent };
 		return act(async () =>
 			root.render(<WindowedTranscript rows={rows} win={win} live />),
 		);
 	};
 	await render(null);
-	const scroller = host.querySelector('[data-testid="transcript-scroller"]');
+	const scroller = host.querySelector<HTMLElement>(
+		'[data-testid="transcript-scroller"]',
+	);
 	const room = host.querySelector<HTMLElement>(
 		'[data-testid="transcript-room"]',
 	);
 	if (!scroller || !room) throw new Error("no transcript");
-	Object.defineProperty(scroller, "clientHeight", { value: 600 });
+	let top = 1000;
+	Object.defineProperties(scroller, {
+		clientHeight: { value: 600 },
+		scrollHeight: { get: () => 2000 },
+		scrollTop: {
+			get: () => top,
+			set: (v: number) => {
+				top = Math.min(v, 1400);
+			},
+		},
+	});
 	Object.defineProperty(room, "offsetTop", { get: () => rows.length * 100 });
+	const down = () => host.querySelector('[data-testid="transcript-to-end"]');
 	await frame();
 	expect(room.style.height).toBe("0px");
+	// The reader scrolls up, so the way down shows.
+	await act(async () => {
+		scroller.dispatchEvent(new Event("scroll"));
+		scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -200 }));
+		top = 100;
+		scroller.dispatchEvent(new Event("scroll"));
+	});
+	expect(down()).not.toBeNull();
 
-	rows = [...rows, row("pending-1", true)];
-	await render("1");
+	rows = [...rows, row("pending-1")];
+	await render({ id: "1", row: "pending-1" });
 	await frame();
+	expect(down()).toBeNull();
 	// 600 of view, less the 100 px row and the 8 px above it.
 	expect(room.style.height).toBe("492px");
 
-	rows = [...rows, row("b:4"), row("b:5")];
-	await render("1");
+	// The record takes it under another key, and the reply follows.
+	rows = [...rows.slice(0, 2), row("main-3"), row("b:4"), row("b:5")];
+	await render({ id: "1", row: "main-3" });
 	await frame();
 	expect(room.style.height).toBe("292px");
-	expect(host.querySelector('[data-testid="transcript-to-end"]')).toBeNull();
 	await act(async () => root.unmount());
 	host.remove();
 });

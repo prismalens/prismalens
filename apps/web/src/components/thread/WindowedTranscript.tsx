@@ -24,7 +24,6 @@ import { TOOL_LINE, ToolLineChevron } from "@/components/kit/ToolLine";
 import { Ring } from "@/components/shared/Ring";
 import { HOLD_PLACE } from "@/components/thread/session/TurnInput";
 import type { ReadingPlace } from "@/lib/reading-place";
-import { sentRowIndex, tailRoom } from "@/lib/tail-room";
 import type { TranscriptItem } from "@/lib/thread-events";
 import type { Connection } from "@/lib/thread-window/use-thread-window";
 import type { EdgeState } from "@/lib/thread-window/window-store";
@@ -32,6 +31,7 @@ import { turnWords } from "@/lib/transcript-work";
 import { cn } from "@/lib/utils";
 import { FailMark } from "./FailMark";
 import { FoldLine } from "./FoldLine";
+import type { SentRow } from "./use-sent-row";
 
 /** One rendered row; `at` is the event key it shows, for jumps, find and the rail. */
 export interface TranscriptRowNode {
@@ -42,8 +42,6 @@ export interface TranscriptRowNode {
 	keep?: boolean;
 	/** A row of work: the next one sits right under it. */
 	work?: boolean;
-	/** A message of yours: a send anchors the view on it. */
-	sent?: boolean;
 }
 
 export interface TranscriptWindow {
@@ -75,7 +73,7 @@ export interface TranscriptWindow {
 	messages: number;
 	onToTail: () => void;
 	/** The last message sent from this page to a resting agent: it is put near the top. */
-	sent?: string | null;
+	sent?: SentRow | null;
 	/** The reader reached or left the live tail. */
 	onFollow?: (on: boolean) => void;
 	connection: Connection;
@@ -491,21 +489,25 @@ export function WindowedTranscript({
 		return true;
 	}, []);
 	// The message just sent, while the room under it keeps it near the top.
-	const anchor = useRef<{ lastBefore: string | null } | null>(null);
+	const anchor = useRef<string | null>(null);
+	anchor.current = win.sent?.row ?? null;
 	const room = useRef<HTMLDivElement>(null);
 	const sizeRoom = useCallback(() => {
 		const el = scroller.current;
 		const pad = room.current;
 		const h = v.current;
 		if (!el || !pad) return;
-		let height = 0;
-		const at = anchor.current;
-		const i = at ? sentRowIndex(allRef.current, at.lastBefore) : -1;
-		if (i >= 0 && h)
-			height = tailRoom(
-				el.clientHeight,
-				pad.offsetTop - h.getItemOffset(i) + SENT_TOP,
-			);
+		const row = anchor.current;
+		const i = row ? allRef.current.findIndex((r) => r.key === row) : -1;
+		// Between the pending row and the recorded one, the room stays as it is.
+		if (row && (i < 0 || !h)) return;
+		const height =
+			row && h
+				? Math.max(
+						0,
+						el.clientHeight - (pad.offsetTop - h.getItemOffset(i) + SENT_TOP),
+					)
+				: 0;
 		if (pad.style.height !== `${height}px`) pad.style.height = `${height}px`;
 	}, []);
 	const pin = useCallback(() => {
@@ -535,20 +537,16 @@ export function WindowedTranscript({
 		if (atBottom.current) toEnd(el);
 	}, [win.hasAfter, setFollowing, land, holdPressed, toEnd, sizeRoom]);
 	const lastKey = all[all.length - 1]?.key;
-	// The last recorded row, so a send knows which message is the new one.
-	const lastRecorded = useRef<string | null>(null);
-	const sent = win.sent ?? null;
+	const sent = win.sent?.id ?? null;
 	const sentBefore = useRef(sent);
 	const { onToTail, hasAfter: later } = win;
 	useLayoutEffect(() => {
 		if (sent === sentBefore.current) return;
 		sentBefore.current = sent;
 		if (!sent) {
-			anchor.current = null;
 			sizeRoom();
 			return;
 		}
-		anchor.current = { lastBefore: lastRecorded.current };
 		// Sending is asking to see the answer, from wherever the reader was.
 		holdingItem.current = false;
 		returning.current = false;
@@ -563,9 +561,6 @@ export function WindowedTranscript({
 		}
 		pinSoon();
 	}, [sent, later, onToTail, setFollowing, pinSoon, sizeRoom]);
-	useLayoutEffect(() => {
-		lastRecorded.current = all.findLast((r) => r.at)?.at ?? null;
-	});
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new last row or count is what moves the tail.
 	useLayoutEffect(() => {
 		// In the frame, before its paint: reading the height here in the commit would force a

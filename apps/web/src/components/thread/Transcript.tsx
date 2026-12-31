@@ -860,7 +860,6 @@ export const Transcript = memo(function Transcript({
 			});
 		} else if (shown && !inSegment.has(i))
 			push(i, {
-				sent: item.kind === "operator" && !item.inbound && !item.system,
 				key: item.key,
 				at,
 				node: (

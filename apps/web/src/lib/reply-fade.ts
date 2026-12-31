@@ -18,6 +18,8 @@ export function blockBirths(
 	now: number,
 ): readonly number[] {
 	const list = born.get(key) ?? [];
+	// Blocks that merged give up their places, so later text is new again.
+	list.length = Math.min(list.length, count);
 	while (list.length < count) list.push(fresh ? now : 0);
 	born.set(key, list);
 	return list;
