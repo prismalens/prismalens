@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { resolve } from "node:path";
 import type { WorktreeBase } from "@prismalens/wire";
 import { gitEnv } from "./git-env.js";
 import {
@@ -45,6 +46,12 @@ export async function worktreeBase(
 	return { ...(known ?? (await ownDefault(git))), fallback };
 }
 
+/** Where a folder's refs are: every linked worktree of a repository shares one. */
+export async function refsDirOf(repo: string): Promise<string> {
+	const dir = await localGit(repo)("rev-parse", "--git-common-dir");
+	return dir ? resolve(repo, dir) : repo;
+}
+
 type Git = (...args: string[]) => Promise<string | null>;
 
 /** A local read: its trimmed output, or null when git says no. A timeout or a stop still throws. */
@@ -83,6 +90,7 @@ async function fetchDefault(
 	remote: string,
 	signal?: AbortSignal,
 ): Promise<BaseCommit | BaseFallback> {
+	const git = localGit(repo, signal);
 	const env = await remoteGitEnv({ source: "machine" }, repo);
 	const ask = (args: string[], timeoutMs: number) =>
 		spawnGit(args, {
@@ -91,15 +99,20 @@ async function fetchDefault(
 			timeoutMs,
 			...(signal ? { signal } : {}),
 		});
+	let failed: BaseFallback = "remote_unreachable";
 	try {
 		const { stdout } = await ask(
 			["ls-remote", "--symref", "--", remote, "HEAD"],
 			GIT_LS_REMOTE_TIMEOUT_MS,
 		);
 		const branch = /^ref: refs\/heads\/(.+)\tHEAD$/m.exec(stdout)?.[1];
-		if (!branch || !/^[0-9a-f]{40,64}\tHEAD$/m.test(stdout))
-			return "remote_has_no_default";
+		const named = /^([0-9a-f]{40,64})\tHEAD$/m.exec(stdout)?.[1];
+		if (!branch || !named) return "remote_has_no_default";
+		failed = "fetch_failed";
 		const tracking = `refs/remotes/${remote}/${branch}`;
+		const tip = () =>
+			git("rev-parse", "--verify", "--quiet", `${tracking}^{commit}`);
+		const before = await tip();
 		await ask(
 			[
 				"-c",
@@ -111,21 +124,23 @@ async function fetchDefault(
 				"--no-tags",
 				"--no-write-fetch-head",
 				"--no-recurse-submodules",
+				// Without it git also applies the folder's own fetch rules, which may name local branches.
+				"--refmap=",
 				"--",
 				remote,
 				`+${HEADS}${branch}:${tracking}`,
 			],
 			GIT_TIMEOUT_MS,
 		);
-		const git = localGit(repo, signal);
-		const head = await git("rev-parse", "--verify", `${tracking}^{commit}`);
-		if (!head) return "remote_has_no_default";
+		const head = await tip();
+		// git exits 0 when it refuses a shallow remote's tip; one that moved since it was named is newer.
+		if (!head || (head === before && head !== named)) return failed;
 		// Kept for the next time it cannot be reached; another git holding the ref only loses that.
 		await git("symbolic-ref", `refs/remotes/${remote}/HEAD`, tracking);
 		return { head, branch, remote };
 	} catch (e) {
 		if (signal?.aborted) throw signal.reason;
-		if (e instanceof GitSpawnError) return "remote_unreachable";
+		if (e instanceof GitSpawnError) return failed;
 		throw e;
 	}
 }
@@ -169,9 +184,15 @@ async function ownDefault(git: Git): Promise<BaseCommit> {
 	// Both names in one repository: neither is known to be the default.
 	const [only, other] = found;
 	if (only && !other) return only;
-	const head = await git("rev-parse", "--verify", "--quiet", "HEAD^{commit}");
-	if (!head) throw new NoCommitsError();
+	// The commit comes from the ref just read: a checkout between the calls can't pair them wrong.
 	const on = await git("symbolic-ref", "--quiet", "HEAD");
+	const head = await git(
+		"rev-parse",
+		"--verify",
+		"--quiet",
+		`${on ?? "HEAD"}^{commit}`,
+	);
+	if (!head) throw new NoCommitsError();
 	return {
 		head,
 		branch: on?.startsWith(HEADS) ? on.slice(HEADS.length) : null,

@@ -65,6 +65,8 @@ async function repoCommits(
 				"HEAD",
 				"--not",
 				...bases,
+				// The remote may be rewound: what the thread started on is never its own.
+				...(repo.base ? [repo.head] : []),
 			]),
 		);
 		return Number.isFinite(n) ? n : null;
