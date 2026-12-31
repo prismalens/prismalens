@@ -54,6 +54,19 @@ export function markRows(): RowMarks {
 	}
 }
 
+/** Makes a thread one from before levels were stored. */
+export function forgetLevel(threadId: string): void {
+	const db = open();
+	try {
+		const { changes } = db
+			.prepare(`UPDATE "threads" SET "accessLevel" = NULL WHERE "id" = ?`)
+			.run(threadId);
+		if (changes !== 1) throw new Error(`No thread ${threadId} to change`);
+	} finally {
+		db.close();
+	}
+}
+
 function older(db: DatabaseSync, before: RowMarks): Map<string, number> {
 	return new Map(
 		[...before].map(([table, mark]) => [

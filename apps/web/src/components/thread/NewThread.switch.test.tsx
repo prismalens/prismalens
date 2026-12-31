@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AgentInstance } from "@prismalens/wire";
+import type { AgentInstance, HarnessStatus } from "@prismalens/wire";
+import type { AccessLevel } from "@prismalens/wire/config/harness";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,9 +14,10 @@ import { NewThread } from "./NewThread";
 
 let instances: AgentInstance[] = [];
 let harnesses: object[] = [];
+let defaultLevel = "supervised";
 let box: Pick<
 	ComposerProps,
-	"top" | "onSend" | "onChoice" | "choice" | "slash"
+	"top" | "onSend" | "onChoice" | "choice" | "slash" | "sendNeeds"
 > | null = null;
 const forkThread = vi.fn(async (_: Record<string, unknown>) => ({
 	threadId: "t2",
@@ -41,7 +43,9 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 		axes: { accessLevels: {} },
 		isLoading: false,
 	}),
-	defaultAccessOf: () => ({ level: { level: "supervised" } }),
+	defaultAccessOf: (agent?: HarnessStatus) => ({
+		level: { level: agent?.localDefault?.permission?.level ?? defaultLevel },
+	}),
 }));
 vi.mock("@/lib/api/hooks", () => ({}));
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
@@ -54,6 +58,18 @@ vi.mock("./CarryLine", () => ({
 		<span data-testid="carry-line">{threadId}</span>
 	),
 }));
+/** The fork's source thread, as `useThread` answers it. */
+let source: {
+	data?: {
+		accessLevel: string | null;
+		harness?: string;
+		agentInstance?: string | null;
+	};
+	isLoading: boolean;
+};
+vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
+	useThread: () => source,
+}));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 
 (
@@ -64,8 +80,10 @@ let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
 	box = null;
+	source = { data: { accessLevel: "full-access" }, isLoading: false };
 	instances = [];
 	harnesses = [];
+	defaultLevel = "supervised";
 	startThread.mockClear();
 	forkThread.mockClear();
 	localStorage.clear();
@@ -312,7 +330,7 @@ describe("NewThread instance choice (#1398)", () => {
 	});
 
 	it.each([true, false])(
-		"sends a fork's picks, Fast %s among them, and nothing it did not pick",
+		"sends a fork's picks, Fast %s among them, and of the rest only its agent and the level shown",
 		async (fast) => {
 			seedNewThread("fork-draft", {
 				quotes: [],
@@ -327,7 +345,13 @@ describe("NewThread instance choice (#1398)", () => {
 			await act(async () => box?.onChoice({ fast }));
 			await send();
 			expect(forkThread.mock.calls.map(([a]) => a)).toStrictEqual([
-				{ id: "t0", mode: "fork", harness: "claude-code", text: "hello" },
+				{
+					id: "t0",
+					mode: "fork",
+					harness: "claude-code",
+					accessLevel: "full-access",
+					text: "hello",
+				},
 				{
 					id: "t0",
 					mode: "fork",
@@ -338,6 +362,75 @@ describe("NewThread instance choice (#1398)", () => {
 					accessLevel: "auto",
 					text: "hello",
 				},
+			]);
+		},
+	);
+
+	it.each([
+		["the source's own", { accessLevel: "full-access" }, "full-access"],
+		["the default where the source names none", { accessLevel: null }, "auto"],
+		["Ask always where the source can't be read", undefined, "supervised"],
+	] as const)("a fork shows and sends %s", async (_, data, level) => {
+		defaultLevel = "auto";
+		source = { isLoading: true };
+		seedNewThread("fork-draft", {
+			quotes: [],
+			references: [],
+			forkOf: { id: "t0" },
+		});
+		await draw("claude-code", { draft: "fork-draft" });
+		expect([box?.choice.accessLevel, box?.sendNeeds?.loading]).toEqual([
+			null,
+			true,
+		]);
+		source = { data, isLoading: false };
+		await draw("claude-code", { draft: "fork-draft" });
+		expect([box?.choice.accessLevel, box?.sendNeeds?.loading]).toEqual([
+			level,
+			false,
+		]);
+		await send();
+		expect(forkThread.mock.calls.map(([a]) => a.accessLevel)).toEqual([level]);
+	});
+
+	it.each([
+		["the source's sign-in on the same agent", "claude-code", "supervised"],
+		["the new agent's own sign-in on another agent", "codex", "auto"],
+	] as const)(
+		"a fork of a thread with no stored level shows and sends the default of %s",
+		async (_, agent, level) => {
+			const mode = (at: AccessLevel) => ({
+				permission: { level: at, file: "settings.json", value: at },
+			});
+			const own = {
+				label: "Agent",
+				installed: true,
+				checked: null,
+				models: { source: "harness", asOf: "", entries: [] },
+			} as const;
+			harnesses = [
+				{ ...own, id: "claude-code", localDefault: mode("full-access") },
+				{ ...own, id: "codex", localDefault: mode("auto") },
+			];
+			instances = [{ ...claudeWork, localDefault: mode("supervised") }];
+			source = {
+				data: {
+					accessLevel: null,
+					harness: "claude-code",
+					agentInstance: "claude-work",
+				},
+				isLoading: false,
+			};
+			seedNewThread("fork-draft", {
+				quotes: [],
+				references: [],
+				forkOf: { id: "t0" },
+			});
+			await draw(agent, { draft: "fork-draft" });
+			expect(box?.choice.accessLevel).toBe(level);
+			await send();
+			expect(forkThread.mock.calls.map(([a]) => a.accessLevel)).toEqual([
+				level,
 			]);
 		},
 	);
