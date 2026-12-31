@@ -531,8 +531,12 @@ async function realStorage() {
 	const source = (path) => new URL(`../${path}`, import.meta.url).href;
 	const redirects = {
 		"../lazy-schema.js": source("packages/wire/src/config/lazy-schema.ts"),
-		"./tool-server-live.js": source("packages/wire/src/schemas/tool-server-live.ts"),
-		"./tool-server-values.js": source("packages/wire/src/schemas/tool-server-values.ts"),
+		"./tool-server-live.js": source(
+			"packages/wire/src/schemas/tool-server-live.ts",
+		),
+		"./tool-server-values.js": source(
+			"packages/wire/src/schemas/tool-server-values.ts",
+		),
 	};
 	const hooks = registerHooks({
 		resolve: (specifier, context, next) =>
