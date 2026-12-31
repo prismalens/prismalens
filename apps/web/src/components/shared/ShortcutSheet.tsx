@@ -29,7 +29,7 @@ function Sheet({
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 }) {
-	const rows = useShortcutRows();
+	const rows = useShortcutRows().filter((r) => r.current);
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent size="sm" data-testid="shortcut-sheet">

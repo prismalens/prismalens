@@ -43,6 +43,7 @@ import {
 	sendReference,
 } from "./composer/quote";
 import { useShownTabs } from "./panel/open-tab";
+import type { ThreadPanelProps } from "./panel/ThreadPanel";
 import { useDetailsCard } from "./panel/use-details-card";
 import { ThreadPage } from "./ThreadPage";
 
@@ -174,10 +175,6 @@ const navigate = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 /** The URL's search, the side panel's tab actions, and the layout updates the page made. */
 const panelState = vi.hoisted(() => ({
 	search: {} as Record<string, unknown>,
-	paneCtx: null as null | ((p: string) => { closeTab: () => void }),
-	layouts: [] as ((l: { closed: string[]; split: string | null }) => unknown)[],
-	/** The pane this thread keeps tiled under its shown one. */
-	split: null as string | null,
 	/** What the page handed the browser mark, and the sub-agents the thread stored. */
 	showBrowser: null as null | (() => void),
 	subagents: undefined as undefined | Array<Record<string, unknown>>,
@@ -444,42 +441,22 @@ vi.mock("@/components/shell/PanelShell", () => ({
 	useRightPanelWidth: () => ({ can: false, wide: false, setWide: () => {} }),
 }));
 
-vi.mock("./panel/ThreadSidePanel", () => ({
-	ThreadSidePanel: (props: {
-		paneCtx?: (p: string) => { closeTab: () => void };
-		override?: ReactNode;
-		content?: ReactNode;
-		tab?: string;
-	}) => {
-		panelState.paneCtx = props.paneCtx ?? null;
+vi.mock("./panel/ThreadPanel", () => ({
+	ThreadPanel: ({ panel, body }: ThreadPanelProps) => {
+		const tab = panel.view.tabs.find((t) => t.id === panel.view.active);
 		return (
-			<div data-testid="thread-panel" data-tab={props.tab}>
-				{props.override || (props.tab === "browser" && props.content)}
+			<div data-testid="thread-panel" data-tab={tab?.type}>
+				{tab && body(tab)}
 			</div>
 		);
 	},
-	PanelStack: ({ children }: { children: ReactNode }) => children,
 }));
 
 vi.mock("./panel/use-thread-panes", () => ({
-	useThreadPanes: () => ({
-		tools: [],
-		layout: {
-			split: panelState.split,
-			ratio: 0.5,
-			opened: [],
-			closed: [],
-			order: [],
-			browserUrl: null,
-		},
-		setLayout: (
-			u: (l: { closed: string[]; split: string | null }) => unknown,
-		) => {
-			panelState.layouts.push(u);
-		},
-		open: () => {},
-	}),
+	useThreadPanes: () => ({ tools: [], open: () => {} }),
 }));
+
+vi.mock("./diff/DiffSurface", () => ({ DiffSurface: () => null }));
 
 vi.mock("./panel/KindTab", () => ({
 	KindTab: () => null,
@@ -581,7 +558,6 @@ beforeEach(() => {
 	delete (invState as { openAsks?: unknown }).openAsks;
 	panelState.subagents = undefined;
 	panelState.startedBy = undefined;
-	panelState.split = null;
 	sendMessage.mockClear();
 	invState.events = [];
 	invState.isActive = true;
@@ -1768,7 +1744,7 @@ it("a sub-agent opened from the transcript is named in the address, and another 
 	};
 	await render();
 	expect(q("subagent-pane")).toBeNull();
-	expect(q("thread-panel")?.dataset.tab).toBe("pull-requests");
+	expect(q("thread-panel")?.dataset.tab).toBe("pull-request");
 });
 
 it("an address that names a sub-agent shows it and stays as it is", async () => {
@@ -1792,7 +1768,7 @@ it("Open a tab opens a closed panel", async () => {
 	expect(q("panel-shell")?.dataset.open).toBe("true");
 });
 
-it("what the panel shows includes the pane the thread keeps tiled, and the list in place of an unknown pull request", async () => {
+it("a row elsewhere on the page reads the tab the panel shows, and not one opened behind it", async () => {
 	const shown = { current: [] as unknown };
 	const Reader = () => {
 		shown.current = useShownTabs("inv-1");
@@ -1803,14 +1779,10 @@ it("what the panel shows includes the pane the thread keeps tiled, and the list 
 	await act(async () => second.render(<Reader />));
 	panelState.search = { panel: "pull-requests", section: "pull-requests:gone" };
 	await render();
-	expect(shown.current).toEqual([{ type: "pull-requests" }]);
-	panelState.split = "sub-agents";
+	expect(shown.current).toEqual([{ type: "pull-request", key: "gone" }]);
 	panelState.search = { panel: "sub-agents", split: "pull-requests" };
 	await render();
-	expect(shown.current).toEqual([
-		{ type: "sub-agents" },
-		{ type: "pull-requests" },
-	]);
+	expect(shown.current).toEqual([{ type: "sub-agents" }]);
 	await act(async () => second.unmount());
 });
 

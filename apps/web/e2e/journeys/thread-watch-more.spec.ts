@@ -13,7 +13,7 @@ import {
 	serveThreadContext,
 	serveThreadWindow,
 } from "./live-stream-fixtures";
-import { openChanges } from "./panel-tabs";
+import { openFromList } from "./panel-tabs";
 
 /**
  * #1020 S2: thread watch journeys on the standalone thread page (/threads/$id).
@@ -211,7 +211,7 @@ const DELETED_WORKSPACE_CHANGES: WorktreeChanges = {
 test.describe("#1020 S2 — watch a thread work (more journeys)", () => {
 	test.beforeEach(({ page }) => hideQueryDevtools(page));
 
-	test("1. the right panel never opens itself: closed after load and reload, opens on toggle with its offers and Files", async ({
+	test("1. the right panel never opens itself: closed after load and reload, opens on toggle at the list of what it can show", async ({
 		page,
 	}) => {
 		seq = 0;
@@ -244,13 +244,21 @@ test.describe("#1020 S2 — watch a thread work (more journeys)", () => {
 		await panelToggle.click();
 		await expect(page.getByTestId("thread-panel")).toBeVisible();
 
-		// It opens empty, offering what it can hold; no Details, and no Suspects on a chat.
-		await expect(page.getByTestId("panel-empty")).toBeVisible();
-		await expect(page.getByTestId("panel-open-paneChanges")).toBeVisible();
-		await expect(page.getByTestId("panel-open-paneFiles")).toBeVisible();
-		await expect(page.getByRole("tab", { name: "Details" })).toHaveCount(0);
-		await expect(page.getByRole("tab", { name: "Browser" })).toHaveCount(0);
-		await expect(page.getByRole("tab", { name: "Suspects" })).toHaveCount(0);
+		// Nothing opens on its own: the list names every type, and no tab stands beside it.
+		await expect(page.getByTestId("thread-panel").getByRole("tab")).toHaveCount(
+			0,
+		);
+		for (const name of [
+			"paneBrowser",
+			"terminal",
+			"paneChanges",
+			"paneFiles",
+			"panePulls",
+			"paneSubagents",
+		])
+			await page
+				.getByTestId(`panel-open-${name}`)
+				.waitFor({ state: "visible", timeout: 5_000 });
 	});
 
 	test("2. the details box beside the transcript names the project, its folder and the branch", async ({
@@ -297,7 +305,7 @@ test.describe("#1020 S2 — watch a thread work (more journeys)", () => {
 		// Open panel and select Changes: files and the diff together (#1024)
 		await page.getByTestId("panel-toggle").click();
 		await expect(page.getByTestId("thread-panel")).toBeVisible();
-		await openChanges(page);
+		await openFromList(page, "changes");
 		await expect(page.getByTestId("diff-surface")).toBeVisible();
 
 		// The edited file and the untracked new one are both listed, each with its counts.
@@ -331,7 +339,10 @@ test.describe("#1020 S2 — watch a thread work (more journeys)", () => {
 		);
 		await expect(page.getByTestId("state-problem")).toHaveCount(0);
 		await expect(page.getByTestId("state-not-found")).toHaveCount(0);
-		await expect(page.getByRole("alert")).toHaveCount(0);
+		// The dock and the toasts each keep an empty alert region to announce from.
+		await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(
+			0,
+		);
 	});
 
 	test("4. untrusted text in title or step line renders as plain text without creating elements or dialogs", async ({
