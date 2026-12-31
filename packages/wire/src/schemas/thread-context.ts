@@ -7,8 +7,11 @@
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
+import { EDITOR_IDS, FOLDER_APP_IDS } from "./folder-app-values.js";
 import { GitStateSchema } from "./git-state.js";
+import { SCRIPT_MOMENTS } from "./project-script-values.js";
 import { PullRequestSchema } from "./pull-request.js";
+import { ScriptFolderSchema } from "./run-workspace.js";
 import { RecurrenceSchema } from "./schedule.js";
 import { RESOLVE_LINKS_MAX } from "./thread-context-values.js";
 import {
@@ -26,8 +29,17 @@ export const ProjectScriptSchema = /* @__PURE__ */ lazySchema(() =>
 		/** A stored script's id; detected ones have none. */
 		id: z.string().optional(),
 		name: z.string(),
-		/** What a terminal would run, e.g. `pnpm run test`; nothing runs it without a click. */
+		/** What runs, e.g. `pnpm run test`; `windows` in its place there when it is set. */
 		command: z.string(),
+		windows: z.string().optional(),
+		/** Absent: the project's own folder, and every worktree at a moment. */
+		folder: ScriptFolderSchema.optional(),
+		/** Absent or empty: only a person's press runs it. */
+		moments: z.array(z.enum(SCRIPT_MOMENTS)).optional(),
+		/** The line for the computer PrismaLens runs on. */
+		line: z.string().optional(),
+		/** A Setup or Cleanup command that comes from the app's Runs settings. */
+		inherited: z.boolean().optional(),
 	}),
 );
 export type ProjectScript = z.infer<typeof ProjectScriptSchema>;
@@ -56,6 +68,8 @@ const ContextRepoSchema = /* @__PURE__ */ lazySchema(() =>
 		/** A worktree of the user's folder whose one push URL is the project's remote. */
 		pushable: z.boolean().optional(),
 		dirty: z.boolean().optional(),
+		/** Its folder is no longer on disk: only what was recorded is known. */
+		missing: z.boolean().optional(),
 		gitRepo: z.string().optional(),
 		gitHost: z
 			.enum(["github", "gitlab", "bitbucket", "other"])
@@ -242,22 +256,19 @@ export const ResolvedLinksSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type ResolvedLinks = z.infer<typeof ResolvedLinksSchema>;
 
-export const EDITOR_IDS = [
-	"vscode",
-	"cursor",
-	"zed",
-	"jetbrains",
-	"sublime",
-] as const;
 export const EditorIdSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(EDITOR_IDS),
 );
-export type EditorId = z.infer<typeof EditorIdSchema>;
+export const FolderAppIdSchema = /* @__PURE__ */ lazySchema(() =>
+	z.enum(FOLDER_APP_IDS),
+);
+/** An editor or a terminal found on this computer. */
 export const EditorSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		id: EditorIdSchema,
+		id: FolderAppIdSchema,
 		label: z.string(),
-		/** The executable found on PATH. */
+		kind: z.enum(["editor", "terminal"]),
+		/** The executable found. */
 		command: z.string(),
 	}),
 );
@@ -270,17 +281,19 @@ export const OpenInEditorSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		/** The run whose workspace holds the file. */
 		id: z.string().uuid(),
-		/** Relative to the workspace's cwd; absent opens the cwd. */
+		/** Relative to `root`, or to the workspace's cwd without one; absent opens that folder. */
 		path: z.string().max(1000).optional(),
+		/** A folder `threadFolders` names. */
+		root: z.string().min(1).optional(),
 		line: z.number().int().positive().optional(),
 		/** Absent uses Settings → "Open files in". */
-		editor: z.union([EditorIdSchema, z.literal("system")]).optional(),
+		editor: z.union([FolderAppIdSchema, z.literal("system")]).optional(),
 	}),
 );
 export const OpenInEditorResultSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		opened: z.boolean(),
-		editor: z.union([EditorIdSchema, z.literal("system")]),
+		editor: z.union([FolderAppIdSchema, z.literal("system")]),
 	}),
 );
 

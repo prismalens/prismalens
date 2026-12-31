@@ -6,17 +6,11 @@ import { act } from "react";
 import { expect, it, vi } from "vitest";
 import { resetFeedback } from "@/lib/feedback";
 import { feedbackScreen } from "@/test/feedback-screen";
-import { type ApiRequest, renderWithApp } from "@/test/render";
+import { renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
 import { Route } from "./$id";
 
 const address = vi.hoisted(() => ({ id: "a" }));
-const header = vi.hoisted(() => ({
-	ctx: null as null | {
-		runNow: () => void;
-		setEnabled: (on: boolean) => void;
-	},
-}));
 vi.mock("@tanstack/react-router", async (original) => ({
 	...(await original<typeof import("@tanstack/react-router")>()),
 	createFileRoute: () => (options: { component: React.ComponentType }) => ({
@@ -26,52 +20,67 @@ vi.mock("@tanstack/react-router", async (original) => ({
 	useNavigate: () => vi.fn(),
 	Link: () => null,
 }));
-vi.mock("@/components/schedules/ScheduleParts", async (original) => ({
-	...(await original<typeof import("@/components/schedules/ScheduleParts")>()),
-	ScheduleHeader: ({ name, ctx }: { name: string; ctx: never }) => {
-		header.ctx = ctx;
-		return <h1>{name}</h1>;
+/** The page draws each control for a phone and for a wide window: the first will do. */
+const press = (query: string, words?: string) =>
+	act(async () => {
+		const at = Array.from(document.querySelectorAll<HTMLElement>(query)).find(
+			(el) => !words || el.textContent?.trim() === words,
+		);
+		if (!at) throw new Error(`nothing to press: ${query}`);
+		at.click();
+	});
+
+const schedule = (id: string) => ({
+	id,
+	name: `Check ${id}`,
+	brief: "Look",
+	repositoryId: null,
+	repositoryName: null,
+	recurrence: {
+		type: "interval",
+		everyMinutes: 60,
+		anchorAt: "2026-11-10T00:00:00.000Z",
 	},
-}));
+	description: "Every hour",
+	harness: "claude-code",
+	model: null,
+	effort: null,
+	accessLevel: "auto",
+	enabled: true,
+	pausedReason: null,
+	nextRunAt: "2099-11-10T00:00:00.000Z",
+	lastTick: null,
+	liveRunId: null,
+	waitsFor: null,
+	missedPolicy: "skip",
+});
 
 it.each([
 	{
 		route: "schedules.runNow",
-		press: () => header.ctx?.runNow(),
+		use: () => press("button", "Run now"),
 		says: "Run not started: Check a: It was refused.",
 	},
 	{
 		route: "schedules.setEnabled",
-		press: () => header.ctx?.setEnabled(false),
+		use: () => press("[role=switch]"),
 		says: "Schedule not updated: Check a: It was refused.",
 	},
 ])(
 	"a refused $route names the schedule it was pressed on after another one opens",
-	async ({ route, press, says }) => {
+	async ({ route, use, says }) => {
 		address.id = "a";
 		const screen = feedbackScreen();
 		let refuse = () => {};
 		const Page = Route.options.component as React.ComponentType;
 		const app = await renderWithApp(<Page />, {
 			api: {
-				"schedules.get": ({ params }: ApiRequest) => ({
-					schedule: {
-						id: params.id,
-						name: `Check ${params.id}`,
-						enabled: true,
-						subject: "none",
-						description: "Daily",
-						recurrence: { type: "interval", everyMs: 3_600_000 },
-						missedPolicy: "skip",
-						liveRunId: null,
-						nextRunAt: null,
-						pausedReason: null,
-					},
+				"schedules.list": {
+					schedules: ["a", "b"].map(schedule),
+					inThreads: [],
 					canEdit: true,
-					hostName: "host",
-					ticks: [],
-					nextCursor: null,
-				}),
+				},
+				"schedules.messages": { messages: [], nextCursor: null },
 				"threads.asks": { asks: [] },
 				"settings.harnesses.getHarnesses": { harnesses: [] },
 				"settings.harnesses.getSettings": {},
@@ -85,7 +94,7 @@ it.each([
 		});
 		const title = () => app.container.querySelector("h1")?.textContent;
 		await waitForUi(() => expect(title()).toBe("Check a"));
-		await act(async () => press());
+		await use();
 		address.id = "b";
 		await app.rerender(<Page />);
 		await waitForUi(() => expect(title()).toBe("Check b"));

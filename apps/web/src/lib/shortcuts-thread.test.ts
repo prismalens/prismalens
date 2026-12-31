@@ -64,7 +64,7 @@ describe("thread action keys in the one registry (#1101 bar 20.1)", () => {
 	});
 
 	it("gives no two remappable shortcuts the same keys", () => {
-		const keys = shortcuts().filter((s) => !s.fixed).map((s) => s.keys);
+		const keys = shortcuts().flatMap((s) => (s.fixed || !s.keys ? [] : [s.keys]));
 		expect(keys.filter((k, i) => keys.indexOf(k) !== i)).toEqual([]);
 	});
 

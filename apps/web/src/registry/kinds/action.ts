@@ -19,7 +19,8 @@ export const action = defineKind({
 		destructive: z.optional(z.boolean()),
 		keys: z.optional(
 			z.object({
-				combo: text,
+				// Empty: no keys until the person sets them in Keyboard shortcuts.
+				combo: z.union([text, z.literal("")]),
 				label: text,
 				group: z.enum(["App", "Go to", "Thread", "Message box"]),
 				inField: z.optional(z.boolean()),

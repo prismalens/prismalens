@@ -38,6 +38,12 @@ export const validateSettingsSearch = (
 	repositoryId?: string;
 	/** Projects opens Add project: Add project in the palette and elsewhere lands here. */
 	add?: true;
+	/** Tools opens one server's page. */
+	server?: string;
+	/** A sign-in to a server came back from the service. */
+	signIn?: "done" | "failed";
+	/** Connected apps opens one app's page. */
+	app?: string;
 	legacy?: string;
 	legacyAgent?: string;
 	q?: string;
@@ -57,6 +63,20 @@ export const validateSettingsSearch = (
 		typeof search.q === "string" && search.q.trim()
 			? search.q.slice(0, 100)
 			: undefined;
+	const server =
+		tab === "tools" &&
+		typeof search.server === "string" &&
+		/^[a-z0-9][a-z0-9-]{0,39}$/.test(search.server)
+			? search.server
+			: undefined;
+	const signIn =
+		tab === "tools" && (search.signIn === "done" || search.signIn === "failed")
+			? search.signIn
+			: undefined;
+	const app =
+		tab === "apps" && typeof search.app === "string" && search.app
+			? search.app.slice(0, 100)
+			: undefined;
 	const asked = search.add;
 	const add =
 		(tab === "projects" || (tab === "agent" && !agent)) &&
@@ -67,6 +87,9 @@ export const validateSettingsSearch = (
 		// Named even when refused: the router merges search over the raw query, so a dropped key
 		// would let `add=0` through.
 		add: add ? (true as const) : undefined,
+		server,
+		signIn,
+		app,
 		...(q ? { q } : {}),
 		...(legacy ? { legacy: old } : {}),
 		...(legacy && typeof search.agent === "string"
@@ -101,7 +124,7 @@ export const Route = createFileRoute("/_authenticated/settings")({
 					...(search.legacyAgent ? { agent: search.legacyAgent } : {}),
 				})}`
 			: location.searchStr;
-		// Schedules moved to Triggers (#1020); old links still land there.
+		// Schedules moved to Settings (#1020); old links still land there.
 		if (new URLSearchParams(raw).get("tab")?.replace(/"/g, "") === "schedules")
 			throw redirect({
 				to: "/settings",
@@ -130,8 +153,8 @@ function SettingsPending() {
 			aria-busy
 			data-testid="settings-pending"
 		>
-			<div className="flex min-h-0 flex-1">
-				<div className="mx-auto flex w-full max-w-[42rem] flex-col gap-3 px-4 pt-6">
+			<div className="flex min-h-0 flex-1 pr-4 pl-[calc(1rem+var(--page-shift))]">
+				<div className="mx-auto flex w-full max-w-(--lane-w) flex-col gap-3 pt-6">
 					<div className="shimmer h-8 w-1/3 rounded-[4px]" />
 					<div className="shimmer h-40 rounded-pool" />
 					<div className="shimmer h-24 rounded-pool" />

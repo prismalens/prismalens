@@ -12,20 +12,22 @@ import type {
 	Quote,
 	ReferenceRef,
 	RunCredential,
+	SaidMessage,
 	SessionOpening,
+	StoppedBy,
 	StreamToolResult,
 } from "@prismalens/wire";
 import {
 	ACCESS_LEVEL_LABEL,
 	askTime,
 	authorOf,
-	deliveryEnvelope,
 	type FileVerb,
 	fileVerb,
 	HARNESS_DATA_NOTE,
 	INTERRUPT_CAUSES,
 	interruptedAt,
 	isOwnStop,
+	outcomeOf,
 	plToolName,
 	stopReasonOf,
 	systemWritten,
@@ -50,11 +52,12 @@ import { handoffRecord } from "./handoff-line";
 import { addRetry, foldInbound, type InboundRow } from "./inbound-rows";
 import { isQuietCall, plToolOf } from "./pl-tools";
 import { NOT_RESUMED, type RestartVia } from "./restart";
-import { isStopMessage, messageEndLine } from "./run-end-line";
+import { isStopMessage, messageEndLine, stopLine } from "./run-end-line";
 import { STALE_AFTER_S } from "./run-staleness";
-import { senderName } from "./sender";
+import { appSenders, type MessageSender, senderName } from "./sender";
 import { sessionNotice, startsOver } from "./session-boundary";
 import { gatewayNode, matchGateway, type NodeKind, outcomeLine } from "./spine";
+import { stillHere, stoppedWords } from "./stopped-by";
 import {
 	deriveSubagents,
 	isSubagentStep,
@@ -289,6 +292,7 @@ export const EVENT_VIEWS = {
 	plan: hidden,
 	thought: builtIn,
 	jobs_ended: builtIn,
+	script_run: node,
 	auto_paused: hidden,
 	pull_request_linked: hidden,
 	agent_loadout: hidden,
@@ -474,6 +478,8 @@ export interface TranscriptRun {
 	live: boolean;
 	/** How the last follow-up ended; read when its own events were dropped (#804 OBJ-028). */
 	lastTurnOutcome?: string | null;
+	/** Who stopped its last turn, from its status: a stop in the queue leaves no event. */
+	stoppedBy?: StoppedBy;
 	stopRequested?: boolean;
 	error?: string | null;
 	startedAt?: string | null;
@@ -595,6 +601,8 @@ export type TranscriptItem =
 			inputs?: TurnInputRef[];
 			/** A wake, schedule, PR or thread delivered it: drawn as that source, never "You". */
 			inbound?: InboundRow;
+			/** Set when a connected app wrote any of it: never labelled "You" or edited as yours. */
+			senders?: MessageSender[];
 			/** Its event's seq: where its turn starts, for the turn's snapshot (#1110). */
 			seq?: number;
 			/** When its turn's last work came, once the turn is over: the server times a folded turn so too. */
@@ -608,6 +616,8 @@ export type TranscriptItem =
 			/** A failed run's raw error, for the one failure sentence (failure-sentence.ts). */
 			error?: string | null;
 			at?: string | null;
+			/** The app or thread that stopped it: `text` starts with its `stoppedWords`. */
+			stoppedBy?: StoppedBy;
 			detail?: string;
 			path?: string;
 			/** A restart cut the run off and nothing took it up: the card offers Resume (#981). */
@@ -648,6 +658,62 @@ const DELEGATE_TOOL = /^(task|agent|delegate)/i;
 /** How another thread's message reaches this one's agent (`treeMessageText`); older rows used the tree form. */
 const THREAD_DELIVERY = /^\[Message from (.+?) \((\/[^)\s]+)\)\] ([\s\S]*)$/;
 const TREE_DELIVERY = /^\[FROM (.+?) #(\d+)\] ([a-z_]+): ([\s\S]*)$/;
+
+/**
+ * One message, one place: its arrival row until the agent has it, and its card or bubble from
+ * then on. A busy thread's record holds both while the message waits.
+ */
+function onceEach(
+	items: TranscriptItem[],
+	events: ReadonlyArray<CanonicalEvent>,
+): TranscriptItem[] {
+	const read = new Set<string>();
+	const readText = new Set<string>();
+	const cards = new Set<string>();
+	for (const e of events) {
+		if (e.kind === "thread_message" && e.messageId) cards.add(e.messageId);
+		if (e.kind !== "operator_message") continue;
+		if (e.messageId) read.add(e.messageId);
+		else {
+			// A reopen's message carries no id; its text names it.
+			const text = threadDelivery(e)?.text;
+			if (text) readText.add(text);
+		}
+	}
+	const arrived = new Map(
+		items.flatMap((i) =>
+			i.kind === "inbound" ? [[i.row.messageId, i.row.state] as const] : [],
+		),
+	);
+	const textOf = (i: TranscriptItem) =>
+		i.kind === "node" && i.event.kind === "thread_message" ? i.event.text : "";
+	const done = new Set(
+		items.flatMap((i) => {
+			const id = messageIdOf(i);
+			if (!id) return [];
+			return read.has(id) ||
+				readText.has(textOf(i)) ||
+				(arrived.get(id) === "delivered" && cards.has(id))
+				? [id]
+				: [];
+		}),
+	);
+	return items.filter((i) => {
+		const id = messageIdOf(i);
+		if (!id || !arrived.has(id)) return true;
+		return i.kind === "inbound" ? !done.has(id) : done.has(id);
+	});
+}
+
+/** The message a row draws; a row for the agent's own message to another thread draws none. */
+function messageIdOf(i: TranscriptItem): string | undefined {
+	if (i.kind === "inbound") return i.row.messageId;
+	// A line still queued; one the agent read is found by its event instead.
+	if (i.kind === "operator") return /^queued-(.+)$/.exec(i.key)?.[1];
+	if (i.kind === "node" && i.event.kind === "thread_message")
+		return i.event.direction === "received" ? i.event.messageId : undefined;
+	return undefined;
+}
 
 /**
  * A message another thread sent, by its recorded origin; null for any other message. One from
@@ -918,6 +984,7 @@ function providerStopEnd(
 function stoppedLine(
 	run: TranscriptRun,
 	fallback: string | null,
+	by?: StoppedBy,
 ): Extract<TranscriptItem, { kind: "end" }> {
 	const at = run.completedAt ?? fallback;
 	const took =
@@ -928,7 +995,8 @@ function stoppedLine(
 		kind: "end",
 		key: "stopped",
 		tone: "stale",
-		text: at ? `Stopped by you at ${formatClock(at)}` : "Stopped by you",
+		text: stopLine(at, by),
+		...(by ? { stoppedBy: by } : {}),
 		detail: took !== null ? `after ${formatElapsed(took)}` : undefined,
 	};
 }
@@ -957,9 +1025,11 @@ function levelLine(
 		return {
 			kind: "level",
 			outcome,
-			text: level
-				? `Allowed at ${ACCESS_LEVEL_LABEL[level]}: ${title}`
-				: `Allowed: ${title}`,
+			text: event.allowanceId
+				? `Always allowed: ${title}`
+				: level
+					? `Allowed at ${ACCESS_LEVEL_LABEL[level]}: ${title}`
+					: `Allowed: ${title}`,
 		};
 	}
 	if (outcome === "unattended")
@@ -1103,8 +1173,6 @@ export function deriveTranscript(
 			if (call) refused.add(call);
 		}
 	}
-	/** Incoming messages an operator message delivered: that message's card draws them. */
-	const byOperator = new Set<string>();
 	const subagents = new Map(
 		deriveSubagents(events, { ended: run ? !run.live : false }).map((s) => [
 			s.sessionId,
@@ -1344,7 +1412,7 @@ export function deriveTranscript(
 					(event.messageId && carried.has(event.messageId)) ||
 					(fromThread && carriedText.has(fromThread.text))
 				) {
-					turnOwner =
+					const card =
 						items.findLast(
 							(i): i is Extract<TranscriptItem, { kind: "node" }> =>
 								i.kind === "node" &&
@@ -1354,15 +1422,19 @@ export function deriveTranscript(
 									? i.event.messageId === event.messageId
 									: i.event.text === fromThread?.text),
 						) ?? null;
+					// Drawn where the agent read it, as any other message.
+					if (card && card !== items.at(-1)) {
+						closeGroup();
+						cutItem(items.indexOf(card));
+						items.push(card);
+					}
+					turnOwner = card;
 					if (!turnOwner)
 						awaiting = { messageId: event.messageId, text: fromThread?.text };
 					break;
 				}
-				const env =
-					authorOf(event) === "system"
-						? deliveryEnvelope(event.text, event.origin?.about)
-						: null;
-				if (env?.from === "outcome") {
+				const env = outcomeOf(event);
+				if (env) {
 					closeGroup();
 					items.push({
 						kind: "outcome",
@@ -1477,7 +1549,6 @@ export function deriveTranscript(
 					? inboundAt.get(event.messageId)
 					: undefined;
 				const host = inboundIdx === undefined ? undefined : items[inboundIdx];
-				if (host?.kind === "inbound") byOperator.add(host.row.messageId);
 				const item: Extract<TranscriptItem, { kind: "operator" }> = {
 					kind: "operator",
 					key,
@@ -1488,6 +1559,7 @@ export function deriveTranscript(
 					attachments: event.attachments ?? [],
 					...(event.quotes?.length ? { quotes: event.quotes } : {}),
 					...(event.references?.length ? { references: event.references } : {}),
+					...withSenders(event),
 					restart: via?.restart,
 					...(!via?.restart && systemWritten(event) && via?.cause
 						? { system: via.cause }
@@ -1707,7 +1779,13 @@ export function deriveTranscript(
 				// A stopped run's own stop reads once, where it happened, as the standing (walk f26).
 				if (first && run?.status === "cancelled") {
 					standingAt = items.length;
-					items.push(stoppedLine(run, event.ts));
+					items.push(
+						stoppedLine(
+							run,
+							event.ts,
+							stillHere(event.stoppedBy, run.stoppedBy),
+						),
+					);
 					break;
 				}
 				// A provider stop's own line says it once; the turn adds no end of its own (sheet §10).
@@ -1727,16 +1805,36 @@ export function deriveTranscript(
 					(isOwnStop(event.message) || event.message.includes(NOT_RESUMED))
 				)
 					break;
+				const by = isStopMessage(event.message)
+					? stillHere(event.stoppedBy, run?.stoppedBy)
+					: undefined;
 				items.push({
 					kind: "end",
 					key,
 					tone: "stale",
-					text: messageEndLine(event.message, event.ts, event.failure),
+					text: messageEndLine(
+						event.message,
+						event.ts,
+						event.failure,
+						undefined,
+						by,
+					),
+					...(by ? { stoppedBy: by } : {}),
 					// Without PrismaLens's own notice, which the bar above the box says.
 					...(isStopMessage(event.message)
 						? {}
 						: { error: event.message.split(` ${NOT_RESUMED}`)[0] }),
 				});
+				// A schedule may try for days: the same reason stands once, under the message.
+				const [before, unsent, last] = items.slice(-3);
+				if (
+					before?.kind === "end" &&
+					unsent?.kind === "operator" &&
+					unsent.state === "not_delivered" &&
+					last?.kind === "end" &&
+					before.text === last.text
+				)
+					cutItem(items.length - 3);
 				break;
 			}
 			case "message_inbound": {
@@ -1866,20 +1964,9 @@ export function deriveTranscript(
 		if (next) it.input = next.key;
 	}
 
-	// A delivered message's card says it all; its inbound row stays only while it waits (#1101 cat 10).
-	for (let i = items.length - 1; i >= 0; i--) {
-		const it = items[i];
-		if (
-			it?.kind === "inbound" &&
-			(byOperator.has(it.row.messageId) ||
-				(it.row.state === "delivered" && carried.has(it.row.messageId)))
-		)
-			cutItem(i);
-	}
-
 	if (!atTail) {
 		if (run && !run.live) endOpenCalls();
-		return items;
+		return onceEach(items, events);
 	}
 	for (const q of Array.from(queued.values())) {
 		const fromThread = threadDelivery(q);
@@ -1887,7 +1974,7 @@ export function deriveTranscript(
 			items.push({
 				kind: "node",
 				key: `queued-${q.messageId}`,
-				event: fromThread,
+				event: { ...fromThread, messageId: q.messageId },
 			});
 			continue;
 		}
@@ -1898,11 +1985,15 @@ export function deriveTranscript(
 			at: q.ts,
 			mode: "queue",
 			attachments: q.attachments ?? [],
+			...withSenders(q),
 			// The run ended without reading it, and no record says so: it never arrived.
 			state: run && !run.live && !limited ? "not_delivered" : "queued",
 			...(limited && { waitingOn: "limit" as const }),
 		});
 	}
+	const kept = new Set(onceEach(items, events));
+	for (let i = items.length - 1; i >= 0; i--)
+		if (!kept.has(items[i] as TranscriptItem)) cutItem(i);
 	for (const p of unmatchedPending(events, pending)) {
 		items.push({
 			kind: "operator",
@@ -1961,7 +2052,7 @@ export function deriveTranscript(
 		isStopMessage(lastError.message);
 	if (run?.status === "cancelled" && standingAt < 0 && !recordedStop) {
 		standingAt = items.length;
-		items.push(stoppedLine(run, lastTs));
+		items.push(stoppedLine(run, lastTs, run.stoppedBy));
 	} else if (
 		run?.status === "failed" &&
 		standingAt < 0 &&
@@ -2042,10 +2133,12 @@ export function deriveTranscript(
 			kind: "end",
 			key: "last-message",
 			tone: "stale",
-			text:
-				run.lastTurnOutcome === "stopped"
-					? "Stopped by you"
-					: "The agent stopped on your last message",
+			...(run.lastTurnOutcome === "stopped"
+				? {
+						text: stoppedWords(run.stoppedBy),
+						...(run.stoppedBy ? { stoppedBy: run.stoppedBy } : {}),
+					}
+				: { text: "The agent stopped on your last message" }),
 		});
 	const lastSaid = items.findLastIndex((i) => i.kind === "operator");
 	items.forEach((it, i) => {
@@ -2182,6 +2275,11 @@ export function unmatchedPending(
 	});
 }
 
+const withSenders = (m: SaidMessage) => {
+	const senders = appSenders(m);
+	return senders ? { senders } : {};
+};
+
 /** Messages waiting for the agent's next pause, recorded by the run or just sent (#820). */
 export function queuedMessages(
 	events: ReadonlyArray<CanonicalEvent>,
@@ -2192,6 +2290,8 @@ export function queuedMessages(
 	messageId?: string;
 	/** Who sent it, when that isn't you. */
 	from?: string;
+	/** Another program's words: withdrawn whole, never reworded under its name. */
+	app?: boolean;
 	text: string;
 	attachments: AttachmentView[];
 }[] {
@@ -2215,6 +2315,7 @@ export function queuedMessages(
 			key: q.messageId,
 			messageId: q.messageId,
 			...(authorOf(q) === "you" ? {} : { from: senderName(q) }),
+			...(authorOf(q) === "app" ? { app: true } : {}),
 			text: q.text,
 			attachments: q.attachments ?? [],
 		})),

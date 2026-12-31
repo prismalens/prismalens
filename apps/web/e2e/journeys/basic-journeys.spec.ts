@@ -42,6 +42,7 @@ import { BASIC_JOURNEY, prepareBasicAgent } from "./basic-journey-agent";
 import { advanceBasicJourneyClock } from "./basic-journey-clock";
 import { escapeRegExp } from "./default-agent";
 import { git } from "./fresh-workspace";
+import { openFromList } from "./panel-tabs";
 
 const {
 	ready: START_REPLY,
@@ -282,14 +283,12 @@ async function openAndAssertPr(
 	expect(pr).toMatchObject({ number: NUMBER, url: canonicalUrl });
 	await page.reload();
 	await page.getByTestId("panel-toggle").click();
-	await page.getByTestId("panel-plus").click();
-	await page.getByTestId("menu-panePulls").click();
+	await openFromList(page, "pull-requests");
 	await page.getByTestId("pr-row").getByRole("button").click();
 	await expect(page.getByTestId("pr-view-title")).toHaveText(HOSTED_TITLE);
 	await expect(
 		page.getByRole("link", { name: "Open on the host" }),
 	).toHaveAttribute("href", canonicalUrl);
-	await page.getByTestId("pr-view-back").click();
 }
 
 function staleRemoteError(kind: "merge request" | "pull request") {
@@ -344,10 +343,9 @@ async function assertFolderOpen(page: Page, id: string, dir: string) {
 }
 
 async function openFile(page: Page) {
-	await page.getByTestId("panel-tab-files").click();
-	await page.getByTestId("files-mode-all").click();
+	await openFromList(page, "files");
 	await page
-		.getByRole("tree", { name: /All files at/ })
+		.getByRole("tree", { name: "Files", exact: true })
 		.getByRole("treeitem", { name: "README.txt" })
 		.click();
 	await expect(
@@ -453,15 +451,18 @@ for (const agentId of HARNESS_IDS) {
 
 				const always = agent.always;
 				if (always) {
-					await test.step("Always allow sends the agent's standing approval option and records its reply", async () => {
+					await test.step("Always allow is kept by PrismaLens, so the agent gets its one-time option", async () => {
 						await send(page, BASIC_JOURNEY.prompts.always);
-						await answer(page, id, "always", always, testInfo);
+						await answer(page, id, "always", agent.once, testInfo);
 						await page.reload();
 						await expect
 							.poll(() =>
-								storedReplyCount(page, id, BASIC_JOURNEY.reply(always)),
+								storedReplyCount(page, id, BASIC_JOURNEY.reply(agent.once)),
 							)
-							.toBe(1);
+							.toBe(2);
+						expect(
+							await storedReplyCount(page, id, BASIC_JOURNEY.reply(always)),
+						).toBe(0);
 					});
 				}
 
@@ -471,11 +472,19 @@ for (const agentId of HARNESS_IDS) {
 						`permissions-agent-${agentId}-select`,
 					);
 					await expect(setting).toHaveText("Ask always");
-					await expect(
-						page
-							.getByTestId("permissions-settings")
-							.getByText(COMMAND, { exact: true }),
-					).toHaveCount(0);
+					const named = page
+						.getByTestId("permissions-settings")
+						.getByText(COMMAND, { exact: true });
+					if (always) {
+						const kept = page.getByTestId("permissions-always-row");
+						await expect(kept).toHaveCount(1);
+						await expect(kept.getByText(COMMAND, { exact: true })).toHaveCount(
+							1,
+						);
+						await kept.getByTestId("permissions-always-remove").click();
+						await expect(kept).toHaveCount(0);
+					}
+					await expect(named).toHaveCount(0);
 					// Settings takes the whole window; the list is back on Home.
 					await page.getByRole("button", { name: "Back" }).click();
 					await rowOf(page, id).click();
@@ -483,7 +492,7 @@ for (const agentId of HARNESS_IDS) {
 					await expect(page.getByTestId("thread-page")).toBeVisible();
 				});
 				if (always) {
-					await test.step("A fresh request from the agent can still be denied", async () => {
+					await test.step("Once Always allow is taken back, the same command asks again and can be denied", async () => {
 						await send(page, BASIC_JOURNEY.prompts.again);
 						await answer(page, id, "deny", agent.reject, testInfo);
 					});
@@ -513,16 +522,10 @@ for (const agentId of HARNESS_IDS) {
 					});
 				}
 
-				await test.step("With the panel open, the header's Details keeps the local folder action", async () => {
-					await page.getByTestId("panel-toggle").click();
-					const panel = page.getByTestId("thread-panel");
-					await expect(panel).toBeVisible();
-					await page.getByTestId("phone-facts").click();
-					await expect(page.getByTestId("details-open-with")).toBeVisible();
-					await page.keyboard.press("Escape");
-					await panel
-						.getByRole("button", { name: "Close the panel", exact: true })
-						.click();
+				await test.step("The details box offers the local folder action", async () => {
+					await expect(
+						page.getByTestId("details-dock").getByTestId("details-open-with"),
+					).toBeVisible();
 				});
 
 				await test.step("Open the folder through the docked details action", async () => {
@@ -539,10 +542,12 @@ for (const agentId of HARNESS_IDS) {
 						openAndAssertPr(page, id, `${remote}/${path}`, testInfo));
 				} else {
 					await test.step("A folder without a code host has no change request", async () => {
-						await page.goto(`/threads/${id}?panel=pull-requests`);
-						await expect(page.getByTestId("panel-body")).toHaveText(
-							"No pull requests",
-						);
+						await page.getByTestId("panel-toggle").click();
+						await openFromList(page, "pull-requests");
+						await expect(
+							page.locator('[data-tab="pull-requests"]'),
+						).toContainText("No pull requests");
+						await expect(page.getByTestId("pr-row")).toHaveCount(0);
 					});
 				}
 				await test.step("Open the checkout's committed file from the right panel", () =>

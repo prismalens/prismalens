@@ -1,0 +1,18 @@
+- text: While the agent works, Git steps wait in the menu, which says why
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - group "acme/orders":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-index. Its own worktree"
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status

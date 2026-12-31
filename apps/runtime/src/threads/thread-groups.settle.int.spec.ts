@@ -12,6 +12,7 @@ import type {
 import { SETTLE_UNDO_MS } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
+import { onThreadTerminal } from "../agents/harness/thread-scripts.js";
 import { ThreadGroupsService } from "./thread-groups.service.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 
@@ -284,18 +285,22 @@ describe("Settle finished", () => {
 		expect((await pl.api<{ groups: Array<{ id: string; settled: number }> }>("/thread-groups")).groups.find((x) => x.id === g)?.settled).toBe(1);
 	});
 
-	it("A settle's deadline ends the cron job a settled thread took on inside the window and leaves the job of one that was reopened inside the window alone", async () => {
+	it("A settle's deadline ends the wake a settled thread took on inside the window, leaves that of one reopened inside the window, and keeps both cron jobs", async () => {
 		const g = await group("Teardown");
 		const prisma = await pl.prisma();
 		const t: Ids = { stays: await threadIn(g, "stays", 10), reopened: await threadIn(g, "reopened", 11) };
 		expect((await settleGroup(g)).ids.slice().sort()).toEqual(Object.values(t).sort());
 		for (const [title, id] of Object.entries(t))
 			await prisma.cronJob.create({ data: { threadId: id, name: `job of ${title}`, schedule: "0 * * * *", prompt: "done", recurring: true, nextAt: new Date("2099-01-01T00:00:00.000Z") } });
+		for (const id of Object.values(t))
+			await prisma.threadWake.create({ data: { threadId: id, kind: "agent", at: new Date("2099-01-01T00:00:00.000Z"), reason: "later", payload: "{}" } });
 		await pl.api<SettleResponse>(`/threads/${t.reopened}/settle`, { method: "POST", body: { settled: false } });
 		await pl.resolve<ThreadLifecycleService>(ThreadLifecycleService)!.teardownDue(new Date(Date.now() + 60 * 60_000));
 
 		const crons = await prisma.cronJob.findMany({ where: { threadId: { in: Object.values(t) } }, select: { threadId: true } });
-		expect(crons).toEqual([{ threadId: t.reopened }]);
+		expect(crons.map((c) => c.threadId).sort()).toEqual(Object.values(t).sort());
+		const state = async (id: string) => (await prisma.threadWake.findFirstOrThrow({ where: { threadId: id } })).state;
+		expect([await state(t.stays), await state(t.reopened)]).toEqual(["cancelled", "pending"]);
 	});
 });
 
@@ -362,5 +367,25 @@ describe("A settle whose write fails or whose threads change under it", () => {
 		expect(res.left).toEqual([{ id: changing, reason }]);
 		expect((await row(changing)).settledAt).toBeNull();
 		expect((await row(steady)).settledAt).not.toBeNull();
+	});
+});
+
+describe("settling a group with scripts running", () => {
+	it("stops its threads' scripts at once, leaving their plain shells and another thread's script running", async () => {
+		const g = await group("scripts");
+		const inside = [await threadIn(g, "one", 1), await threadIn(g, "two", 2)];
+		const outside = await threadIn(null, "elsewhere", 3);
+		const open = [...inside, outside].map((id) => {
+			const script = vi.fn();
+			const shell = vi.fn();
+			onThreadTerminal(id, { script: true, stop: script });
+			onThreadTerminal(id, { script: false, stop: shell });
+			return { script, shell };
+		});
+
+		const res = await settleGroup(g);
+
+		expect([...res.ids].sort()).toEqual([...inside].sort());
+		expect(open.map((o) => [o.script.mock.calls.length, o.shell.mock.calls.length])).toEqual([[1, 0], [1, 0], [0, 0]]);
 	});
 });

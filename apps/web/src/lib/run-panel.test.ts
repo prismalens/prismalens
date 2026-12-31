@@ -3,7 +3,6 @@
 
 import type { RunWorkspace } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
-import type { RunStep } from "@/components/run/run-steps";
 import {
 	changeNote,
 	fileFromParam,
@@ -11,7 +10,6 @@ import {
 	panelSearch,
 	panelTab,
 	splitPatch,
-	touchedFiles,
 } from "./run-panel";
 
 const SHA = "a".repeat(40);
@@ -48,42 +46,32 @@ const multi: RunWorkspace = {
 	],
 };
 
-function step(n: number, verb: string, path: string, line?: number): RunStep {
-	return {
-		n,
-		callId: `c${n}`,
-		title: path,
-		command: path,
-		kind: "file",
-		verb,
-		ok: true,
-		unfinished: false,
-		output: null,
-		at: new Date(0).toISOString(),
-		took: null,
-		input: null,
-		path,
-		line: line ?? null,
-	};
-}
-
 describe("fileParam / fileFromParam", () => {
 	it("round-trips a file with its cited range, including a name with no extension", () => {
 		for (const f of [
-			{ repo: "repo", sha: SHA, path: "src/payments/client.ts", line: 41, end: 44 },
-			{ repo: "repo", sha: SHA, path: "Dockerfile", line: null, end: null },
+			{ repo: "repo", path: "src/payments/client.ts", line: 41, end: 44 },
+			{ repo: "repo", path: "Dockerfile", line: null, end: null },
 		]) {
 			expect(fileFromParam(fileParam(f), single)).toEqual(f);
 		}
 	});
 
-	it("resolves the commit from the run, never from the URL", () => {
+	it("names a file in the second of several repositories", () => {
 		expect(fileFromParam("web:src/app.ts", multi)).toEqual({
 			repo: "web",
-			sha: B,
 			path: "src/app.ts",
 			line: null,
 			end: null,
+		});
+	});
+
+	it("names a file of a folder with no repository", () => {
+		const plain: RunWorkspace = { layout: "folder", cwd: "/w/notes", repos: [] };
+		expect(fileFromParam(".:todo.md#L3", plain)).toEqual({
+			repo: ".",
+			path: "todo.md",
+			line: 3,
+			end: 3,
 		});
 	});
 
@@ -108,38 +96,6 @@ describe("panelTab", () => {
 			expect(panelTab(t)).toBe(t);
 		expect(panelTab("evidence")).toBeUndefined();
 		expect(panelTab(3)).toBeUndefined();
-	});
-});
-
-describe("touchedFiles", () => {
-	it("lists each file once with the strongest mark: cited, then edited or wrote, then read", () => {
-		const rows = touchedFiles(
-			[
-				step(1, "Read", "src/a.ts", 3),
-				step(2, "Edited", "src/a.ts"),
-				step(3, "Read", "src/b.ts", 10),
-				step(4, "Read", "/elsewhere/c.ts"),
-			],
-			single,
-			[{ repo: "repo", sha: SHA, path: "src/b.ts", line: 12, end: 14 }],
-		);
-		expect(rows).toEqual([
-			{
-				path: "src/a.ts",
-				mark: "Edited",
-				file: { repo: "repo", sha: SHA, path: "src/a.ts", line: 3, end: 3 },
-			},
-			{
-				path: "src/b.ts",
-				mark: "Cited",
-				file: { repo: "repo", sha: SHA, path: "src/b.ts", line: 12, end: 14 },
-			},
-		]);
-	});
-
-	it("puts each repo's files under its name when the run has several", () => {
-		const rows = touchedFiles([step(1, "Read", "web/src/app.ts")], multi, []);
-		expect(rows.map((r) => r.path)).toEqual(["web/src/app.ts"]);
 	});
 });
 

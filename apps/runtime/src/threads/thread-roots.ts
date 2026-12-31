@@ -18,10 +18,11 @@ import {
 	type ThreadRootChoice,
 } from "@prismalens/wire";
 import { settingsFor } from "../agents/harness/run-worktree.js";
+import { momentScripts } from "../projects/repositories/project-scripts.js";
 import {
 	readMemberOverride,
 	readProjectOverride,
-} from "../projects/run-workspaces/run-workspaces.service.js";
+} from "../projects/run-workspaces/project-overrides.js";
 import type {
 	Prisma,
 	ProjectMember,
@@ -34,7 +35,14 @@ type Tx = Prisma.TransactionClient;
 type JobRepo = ScheduledRun["repos"][number];
 export type RootsProject = Pick<
 	Repository,
-	"id" | "sourceKind" | "url" | "subPath" | "plain" | "overrides" | "lastRoots"
+	| "id"
+	| "sourceKind"
+	| "url"
+	| "subPath"
+	| "plain"
+	| "metadata"
+	| "overrides"
+	| "lastRoots"
 > & { members: ProjectMember[] };
 
 /** What a root row holds, before it belongs to a thread or a schedule. */
@@ -106,6 +114,14 @@ const readLast = (json: string | null): string[] | typeof EVERY | null => {
 		return null;
 	}
 };
+
+/** The members the last thread opened; null before the first one chose. */
+export function lastRootIds(project: RootsProject): string[] | null {
+	const saved = readLast(project.lastRoots);
+	return saved === EVERY
+		? project.members.filter((m) => !m.ignored).map((m) => m.id)
+		: saved;
+}
 
 /**
  * The repositories to open, in order: those asked for, else the person's last selection here, else
@@ -192,8 +208,8 @@ export function pickRoots(
 
 /** The commands and files this repository uses now, saved with the thread. */
 export function rootSettings(
-	project: Pick<RootsProject, "overrides">,
-	member: Pick<ProjectMember, "overrides">,
+	project: Pick<RootsProject, "metadata" | "overrides">,
+	member: Pick<ProjectMember, "id" | "overrides">,
 ): RunWorkspaceOverride {
 	const { workIn: _, ...own } = readProjectOverride(project.overrides);
 	const { location, setup, teardown, copyIn, submodules, branchPrefix } =
@@ -201,7 +217,15 @@ export function rootSettings(
 			...own,
 			...readMemberOverride(member.overrides),
 		}).effective;
-	return { location, setup, teardown, copyIn, submodules, branchPrefix };
+	return {
+		location,
+		setup,
+		teardown,
+		copyIn,
+		submodules,
+		branchPrefix,
+		scripts: momentScripts(project, member),
+	};
 }
 
 /** One repository alone, as a Fix thread opens it at its pull request. */
@@ -303,6 +327,7 @@ export const ROOTS_PROJECT = {
 	url: true,
 	subPath: true,
 	plain: true,
+	metadata: true,
 	overrides: true,
 	lastRoots: true,
 	settingsRevision: true,

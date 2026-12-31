@@ -19,6 +19,8 @@ import {
 	setThreadOpener,
 } from "@/components/thread/composer/quote";
 import { useQuoteTarget } from "@/components/thread/composer/quote-target";
+import { usePreview } from "@/lib/api/hooks/use-previews-orpc";
+import { useRepository } from "@/lib/api/hooks/use-repositories-orpc";
 import { useAnswerAsk, useThread } from "@/lib/api/hooks/use-thread-runs-orpc";
 import { askSubject } from "@/lib/ask-lines";
 import { askPicks } from "@/lib/ask-picks";
@@ -66,6 +68,7 @@ const QuotePopover = lazyPart(() =>
 export function useComposerSlots(ctx: SlotContext): LaneSlots {
 	const { threadId } = ctx;
 	const inv = useThread(threadId ?? "").data;
+	const project = useRepository(inv?.repositoryId ?? "").data?.fullName ?? null;
 	const { harnesses } = useAgentChoice();
 	const navigate = useNavigate();
 	const focusAsk = useRouterState({
@@ -75,6 +78,7 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 		harnesses.find((h) => h.id === inv?.harness)?.label ?? "The agent";
 	const asks = ctx.asks.filter(docksHere);
 	const answer = useAnswerAsk();
+	const sideways = usePreview("sideways-questions");
 	// The oldest docked ask, when it is one question that takes typed words: Send answers it.
 	const typed = [...asks].sort((a, b) =>
 		a.openedAt.localeCompare(b.openedAt),
@@ -150,7 +154,7 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 	if (!threadId) return {};
 	return {
 		interceptor:
-			typed && typedQ && ctx.live
+			typed && typedQ && ctx.live && !sideways
 				? async (env) => {
 						const text = env.text.trim();
 						if (!text) return null;
@@ -183,6 +187,7 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 								asks={asks}
 								threadId={threadId}
 								agent={agent}
+								project={project}
 								focusAskId={typeof focusAsk === "string" ? focusAsk : null}
 								ended={!ctx.live}
 							/>

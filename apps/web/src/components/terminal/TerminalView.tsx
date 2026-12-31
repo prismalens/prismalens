@@ -142,6 +142,7 @@ export function TerminalView({
 					const place = terminalStore.placeFor(tabId);
 					// The tab now waits for that folder; its shell starts with the next view.
 					if (isSoon(place)) return;
+					const tab = terminalStore.get().tabs.find((t) => t.id === tabId);
 					const query = new URLSearchParams({
 						ticket,
 						cols: String(xterm.cols),
@@ -149,12 +150,17 @@ export function TerminalView({
 						...(place &&
 							("thread" in place
 								? { thread: place.thread }
-								: { project: place.project })),
+								: {
+										project: place.project,
+										...(place.member ? { member: place.member } : {}),
+									})),
+						...(tab?.starting ? { script: tab.scriptId ?? "1" } : {}),
 					});
 					socket = new WebSocket(
 						`${scheme}://${location.host}${TERMINAL_SOCKET_PATH}?${query}`,
 					);
 					socket.binaryType = "arraybuffer";
+					socket.onopen = () => terminalStore.connected(tabId);
 					socket.onmessage = (event) => {
 						if (typeof event.data === "string") {
 							const frame = TerminalServerFrameSchema.safeParse(

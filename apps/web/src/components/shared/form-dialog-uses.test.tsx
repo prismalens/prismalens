@@ -5,11 +5,13 @@
 import { QueryClient } from "@tanstack/react-query";
 import { act, type ReactNode, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { ScheduleForm } from "@/components/schedules/ScheduleForm";
 import { AddAgentDialog } from "@/components/settings/AddAgentDialog";
 import { CustomModelDialog } from "@/components/settings/CustomModelDialog";
-import { ShareServerDialog } from "@/components/settings/SharedSetSettings";
+import { ShareServerDialog } from "@/components/settings/ShareServerDialog";
 import { SourceConnectDialog } from "@/components/settings/SourceConnectDialog";
 import { useThreadCtx } from "@/components/shell/ThreadMenu";
+import { loadEditorKit } from "@/components/thread/composer/editor/load-kit";
 import { GitDialog } from "@/components/thread/panel/GitDialog";
 import { ScriptDialog } from "@/components/thread/panel/ScriptDialog";
 import { type ApiMap, type ApiRequest, renderWithApp } from "@/test/render";
@@ -82,7 +84,7 @@ const typeInto_ = (id: string, value: string) =>
 /** The first field a person would type into: an editable input or a textarea. */
 const firstField = () =>
 	dialog()?.querySelector<Field>(
-		"form input:not([type=hidden]):not([readonly]), form textarea",
+		"form input:not([type=hidden]):not([readonly]):not([aria-hidden]), form textarea",
 	) ?? null;
 const submitButton = () =>
 	dialog()?.querySelector<HTMLElement>("button[type=submit]") ?? null;
@@ -120,6 +122,8 @@ interface Use {
 	/** The procedure the save calls; absent when the dialog hands the save to a prop. */
 	route?: string;
 	result?: unknown;
+	/** What the first field holds, where another element takes that field over. */
+	kept?: () => Promise<string | null | undefined>;
 	/** Seeds the cache before it renders, for a dialog that loads its own preview. */
 	queryClient?: () => QueryClient;
 	/** Drives the dialog to the step whose submit saves. */
@@ -184,6 +188,12 @@ function RenameFromMenu() {
 	);
 }
 
+const shareSource = j(
+	'{"agent":"claude-code","path":"~/.claude.json","key":"docs"}',
+);
+const sharePreview = j(
+	'{"source":{"agent":"claude-code","path":"~/.claude.json","key":"docs"},"transport":"stdio","command":"node","args":[],"origin":null,"hasPath":false,"removed":[],"env":[],"headers":[],"revision":"rev-1"}',
+);
 const gitPreview = j(
 	'{"files":["a.ts"],"message":"Fix the thing","head":"abcdef1234","branch":"feat","base":"main","title":"","body":"","host":"github","destination":"origin","revision":"r1","accounts":[]}',
 );
@@ -196,6 +206,38 @@ const template = j(
 );
 
 const USES: Use[] = [
+	{
+		name: "schedules/ScheduleForm",
+		file: "components/schedules/ScheduleForm.tsx",
+		mount: () => (
+			<Opener>
+				{(open, set) => (
+					<ScheduleForm
+						open={open}
+						onOpenChange={set}
+						prefill={{
+							brief: "Check it",
+							subject: { kind: "none" },
+							harness: "claude-code",
+						}}
+					/>
+				)}
+			</Opener>
+		),
+		api: {
+			...harnessApi([harness]),
+			"repositories.list": { data: [], meta: { total: 0 } },
+			"schedules.preview": { next: [], error: null, dstNote: null },
+		},
+		route: "schedules.create",
+		result: { id: "s1" },
+		// Typing starts the message box's editor, which replaces the plain field typed into.
+		kept: async () => {
+			await act(async () => void (await loadEditorKit()));
+			await until(() => tid("composer-input") !== null);
+			return tid("composer-input")?.textContent;
+		},
+	},
 	{
 		name: "settings/CustomModelDialog",
 		file: "components/settings/CustomModelDialog.tsx",
@@ -229,7 +271,7 @@ const USES: Use[] = [
 				}
 			</Opener>
 		),
-		api: {},
+		api: { "projectSettings.get": { members: [] } },
 		route: "repositories.addScript",
 		fill: async () => {
 			await typeInto_("script-name", "unit tests");
@@ -268,21 +310,29 @@ const USES: Use[] = [
 		},
 	},
 	{
-		name: "settings/SharedSetSettings ShareServerDialog",
-		file: "components/settings/SharedSetSettings.tsx",
+		name: "settings/ShareServerDialog",
+		file: "components/settings/ShareServerDialog.tsx",
 		mount: () => (
 			<Opener>
-				{(open, set) => <ShareServerDialog open={open} onOpenChange={set} />}
+				{(open, set) => (
+					<ShareServerDialog
+						request={open ? { source: shareSource } : null}
+						onClose={() => set(false)}
+					/>
+				)}
 			</Opener>
 		),
 		api: {
 			...harnessApi([harness]),
-			"settings.agentSetup.sharedSources": [],
+			"settings.agentSetup.sharedSet": j(
+				'{"unreadable":false,"decided":"shared","instructions":"","instructionsFor":[],"revision":"r1","servers":[]}',
+			),
+			"settings.agentSetup.previewSharedServer": sharePreview,
 		},
 		route: "settings.agentSetup.approveSharedServer",
+		// Share is off until the source has been read.
 		fill: async () => {
-			await typeInto_("share-name", "docs");
-			await typeInto_("share-typed-command", "node");
+			await until(() => submitButton()?.hasAttribute("disabled") === false);
 		},
 	},
 	{
@@ -375,7 +425,7 @@ describe.each(USES)("FormDialog in $name", (use) => {
 		await press(buttonNamed("Cancel", discard() ?? document));
 		await until(() => discard() === null);
 		expect(dialog()).not.toBeNull();
-		expect(firstField()?.value).toBe("typed here");
+		expect(await (use.kept?.() ?? firstField()?.value)).toBe("typed here");
 	});
 
 	it(`holds Escape and Cancel and sets aria-busy while its save is working @behaviour:form-dialog#held-while-working`, async () => {

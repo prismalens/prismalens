@@ -13,7 +13,6 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import {
 	createWorkspace,
 	gitEnv,
-	type HookResult,
 	hasLocalWork,
 	madeHere,
 	personEnv,
@@ -22,6 +21,7 @@ import {
 	releaseWorkspace,
 	removeOrphanWorktree,
 	resumeWorkspace,
+	type SetupRun,
 	sweepWorkspaces,
 	type WorkspaceInfo,
 	type WorkspaceOwner,
@@ -43,6 +43,7 @@ import { homeTree } from "../../host/config/index.js";
 import { Logger } from "../../host/logger/index.js";
 import { folderBytes } from "../../projects/run-workspaces/disk-usage.js";
 import { HANDOFF_TRANSCRIPT_PATH } from "../engine/index.js";
+import { stopThreadTerminals } from "./thread-scripts.js";
 
 const logger = new Logger("RunWorktree");
 
@@ -56,7 +57,7 @@ export interface RunWorkspaceSource {
 	override(ownerId: string): RunWorkspaceOverride | undefined;
 	/** Every location a project names or any setting ever named, so a sweep still finds their workspaces. */
 	locations(): string[];
-	record(removals: WorkspaceRemoval[]): void;
+	record(removals: RecordedRemoval[]): void;
 	/** What each repository of a thread that opened several uses, by its folder in the thread's, as saved at its start. */
 	rootSettings?(
 		runId: string,
@@ -86,7 +87,9 @@ export function setRunWorkspaceSource(next: RunWorkspaceSource | null): void {
 	source = next ?? NO_SOURCE;
 }
 
-export function settingsFor(ownerId?: string | null): RunWorkspaceSettings {
+export function settingsFor(
+	ownerId?: string | null,
+): RunWorkspaceSettings & Pick<RunWorkspaceOverride, "scripts"> {
 	return resolveRunWorkspaceSettings(
 		source.global(),
 		ownerId ? source.override(ownerId) : undefined,
@@ -115,7 +118,7 @@ export function worktreeRoots(): string[] {
 interface RunBinding {
 	/** The project or service whose settings these are; null is the app's. */
 	ownerId: string | null;
-	settings: RunWorkspaceSettings;
+	settings: ReturnType<typeof settingsFor>;
 	root: string;
 	branch: string;
 	roots: ReadonlyMap<string, RunWorkspaceOverride>;
@@ -223,7 +226,7 @@ export function runWorktreeDir(runId: string): string {
 }
 
 export function toPolicy(
-	s: RunWorkspaceSettings,
+	s: RunWorkspaceSettings & Pick<RunWorkspaceOverride, "scripts">,
 	branch?: string,
 ): WorkspacePolicy {
 	return {
@@ -233,6 +236,14 @@ export function toPolicy(
 		keptPerProject: Number.MAX_SAFE_INTEGER,
 		setup: s.setup,
 		teardown: s.teardown,
+		...(s.scripts
+			? {
+					scripts: {
+						made: s.scripts["worktree-made"],
+						removed: s.scripts["worktree-removed"],
+					},
+				}
+			: {}),
 		copyIn: s.copyIn,
 		submodules: s.submodules,
 		branch:
@@ -323,7 +334,10 @@ function runDirOf(dir: string): string {
 	return top;
 }
 
-function toRemoval(r: RemovalRecord, reason?: string): WorkspaceRemoval {
+/** A removal with everything that ran before it, for its thread; the stored history keeps only `teardown`. */
+export type RecordedRemoval = WorkspaceRemoval & Pick<RemovalRecord, "ran">;
+
+function toRemoval(r: RemovalRecord, reason?: string): RecordedRemoval {
 	return {
 		runId: runIdOf(r.dir),
 		dir: r.dir,
@@ -331,6 +345,7 @@ function toRemoval(r: RemovalRecord, reason?: string): WorkspaceRemoval {
 		reason: reason ?? r.reason,
 		at: r.at,
 		teardown: r.teardown ?? null,
+		...(r.ran ? { ran: r.ran } : {}),
 		...(r.branch !== undefined ? { branch: r.branch } : {}),
 	};
 }
@@ -344,11 +359,11 @@ function report(records: RemovalRecord[], sweep: boolean): void {
 			r.reason !== "keep-until-resolved"
 		)
 			logger.warn(`Kept the run workspace ${r.dir}: ${r.reason}`);
-	// A sweep repeats every kept workspace's standing hourly; only what changed is worth a line.
+	// A sweep repeats every kept workspace's standing hourly; only what changed or ran is worth a line.
 	const worth = records.filter(
 		(r) =>
 			r.reason !== "superseded" &&
-			(r.removed || !sweep || r.reason === "remove-failed") &&
+			(r.removed || !sweep || r.ran || r.reason === "remove-failed") &&
 			!(r.removed && r.reason === "gone"),
 	);
 	if (worth.length) source.record(worth.map((r) => toRemoval(r)));
@@ -356,7 +371,7 @@ function report(records: RemovalRecord[], sweep: boolean): void {
 
 export interface AddedWorktree {
 	lock: string;
-	setup?: HookResult;
+	setup?: SetupRun;
 }
 
 /**
@@ -539,7 +554,7 @@ export function mayHoldWork(dir: string): boolean {
 }
 
 /** Judged by its content: an agent may name a file of its own `*.workspace.json`. */
-function isOwnSidecar(path: string): boolean {
+export function isOwnSidecar(path: string): boolean {
 	if (!/\.workspace\.json(\.tmp)?$/.test(path)) return false;
 	try {
 		const side = JSON.parse(readFileSync(path, "utf8"));
@@ -937,6 +952,7 @@ export async function removeKeptWorkspace(
 ): Promise<{ removed: boolean; reason: string }> {
 	const run = runIdOf(dir);
 	if (run && runs.has(run)) return { removed: false, reason: "live" };
+	if (run) stopThreadTerminals(run);
 	if (
 		run &&
 		(scratchRunOf(dir) || (runDirOf(dir) === resolve(dir) && !isWorkspace(dir)))

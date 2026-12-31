@@ -25,17 +25,17 @@ const STEER = "Stop looping and check the test fixture";
 
 async function main() {
 	const url = (cliArg("--url") ?? "http://127.0.0.1:3000").replace(/\/$/, "");
-	const { api, cookie } = await connect(url);
+	const { api, device } = await connect(url);
 	// The runaway session keeps the turn going, so the steer lands mid-turn.
 	const id = await startThread(api, "runaway", "Fix the flaky retry test");
 	await waitFor(api, id, (r) => r.status === "running", 30_000, "running");
 	const browser = await chromium.launch();
 	try {
 		const desk = await (
-			await pairedContext(browser, url, cookie, DESK)
+			await pairedContext(browser, url, device, DESK)
 		).newPage();
 		const phone = await (
-			await pairedContext(browser, url, cookie, PHONE)
+			await pairedContext(browser, url, device, PHONE)
 		).newPage();
 		await Promise.all([
 			desk.goto(`/threads/${id}`),

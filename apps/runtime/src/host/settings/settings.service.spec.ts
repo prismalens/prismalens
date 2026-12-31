@@ -42,7 +42,7 @@ describe("SettingsService (#1066)", () => {
 			job: { count: vi.fn(async () => 0) },
 			thread: { ...del(), count: vi.fn(async () => 0) },
 			prDelivery: del(), prOwnWrite: del(), threadBatch: del(),
-			attachment: del(), connection: del(),
+			attachment: del(), connection: del(), pairedHost: del(),
 			integration: del(), setting: del(),
 			agentInstance: { deleteMany: vi.fn(async () => { const count = rows.length; rows = []; return { count }; }) },
 		};
@@ -68,6 +68,7 @@ describe("SettingsService (#1066)", () => {
 			prOwnWrite: { deleteMany: vi.fn(async () => ({ count: 0 })) }, threadBatch: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			attachment: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			connection: { deleteMany: vi.fn(async () => ({ count: 0 })) },
+			pairedHost: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			integration: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			setting: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			agentInstance: { deleteMany: vi.fn(async () => ({ count: 0 })) },
@@ -87,6 +88,7 @@ describe("SettingsService (#1066)", () => {
 		expect(result).toEqual({ success: true, message: "Factory reset complete" });
 		expect(fakeTx.prDelivery.deleteMany).toHaveBeenCalled();
 		expect(fakeTx.prOwnWrite.deleteMany).toHaveBeenCalled();
+		expect(fakeTx.pairedHost.deleteMany).toHaveBeenCalled();
 		expect(fakeTx.setting.deleteMany).toHaveBeenCalled();
 		expect(fakeTx.agentInstance.deleteMany).toHaveBeenCalled();
 		expect("session" in fakeTx).toBe(false);

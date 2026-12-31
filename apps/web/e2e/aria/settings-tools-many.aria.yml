@@ -1,0 +1,99 @@
+- 'heading "Tools: the most it holds, with a long name and a long address" [level=2]'
+- button "Add an MCP server"
+- heading /Shared with your agents \d+/ [level=3]
+- link "internal-knowledge-base-search-staging-2":
+  - /url: /settings?tab=tools&server=internal-knowledge-base-search-staging-2
+- text: knowledge-base-search.staging.internal.eu-central-1.example-corporation.com · All agents Needs values
+- link "server-2":
+  - /url: /settings?tab=tools&server=server-2
+- text: mcp.example.com · All agents
+- link "server-3":
+  - /url: /settings?tab=tools&server=server-3
+- text: mcp.example.com · All agents
+- link "server-4":
+  - /url: /settings?tab=tools&server=server-4
+- text: mcp.example.com · All agents
+- link "server-5":
+  - /url: /settings?tab=tools&server=server-5
+- text: mcp.example.com · All agents
+- link "server-6":
+  - /url: /settings?tab=tools&server=server-6
+- text: mcp.example.com · All agents
+- link "server-7":
+  - /url: /settings?tab=tools&server=server-7
+- text: mcp.example.com · All agents
+- link "server-8":
+  - /url: /settings?tab=tools&server=server-8
+- text: mcp.example.com · All agents
+- link "server-9":
+  - /url: /settings?tab=tools&server=server-9
+- text: mcp.example.com · All agents
+- link /server-\d+/:
+  - /url: /settings?tab=tools&server=server-10
+- text: mcp.example.com · All agents
+- link /server-\d+/:
+  - /url: /settings?tab=tools&server=server-11
+- text: mcp.example.com · All agents
+- link /server-\d+/:
+  - /url: /settings?tab=tools&server=server-12
+- text: mcp.example.com · All agents
+- link /server-\d+/:
+  - /url: /settings?tab=tools&server=server-13
+- text: mcp.example.com · All agents
+- link /server-\d+/:
+  - /url: /settings?tab=tools&server=server-14
+- text: mcp.example.com · All agents
+- link /server-\d+/:
+  - /url: /settings?tab=tools&server=server-15
+- text: mcp.example.com · All agents
+- link /server-\d+/:
+  - /url: /settings?tab=tools&server=server-16
+- text: mcp.example.com · All agents
+- link /server-\d+/:
+  - /url: /settings?tab=tools&server=server-17
+- text: mcp.example.com · All agents
+- link /server-\d+/:
+  - /url: /settings?tab=tools&server=server-18
+- text: mcp.example.com · All agents
+- link /server-\d+/:
+  - /url: /settings?tab=tools&server=server-19
+- text: mcp.example.com · All agents
+- link /server-\d+/:
+  - /url: /settings?tab=tools&server=server-20
+- text: mcp.example.com · All agents
+- link /server-\d+/:
+  - /url: /settings?tab=tools&server=server-21
+- text: mcp.example.com · All agents
+- link /server-\d+/:
+  - /url: /settings?tab=tools&server=server-22
+- text: mcp.example.com · All agents
+- link /server-\d+/:
+  - /url: /settings?tab=tools&server=server-23
+- text: mcp.example.com · All agents
+- link /server-\d+/:
+  - /url: /settings?tab=tools&server=server-24
+- text: mcp.example.com · All agents
+- link /server-\d+/:
+  - /url: /settings?tab=tools&server=server-25
+- text: mcp.example.com · All agents
+- link /server-\d+/:
+  - /url: /settings?tab=tools&server=server-26
+- text: mcp.example.com · All agents
+- link /server-\d+/:
+  - /url: /settings?tab=tools&server=server-27
+- text: mcp.example.com · All agents
+- link /server-\d+/:
+  - /url: /settings?tab=tools&server=server-28
+- text: mcp.example.com · All agents
+- link /server-\d+/:
+  - /url: /settings?tab=tools&server=server-29
+- text: mcp.example.com · All agents
+- link /server-\d+/:
+  - /url: /settings?tab=tools&server=server-30
+- text: mcp.example.com · All agents
+- link /server-\d+/:
+  - /url: /settings?tab=tools&server=server-31
+- text: mcp.example.com · All agents
+- link /server-\d+/:
+  - /url: /settings?tab=tools&server=server-32
+- text: mcp.example.com · All agents

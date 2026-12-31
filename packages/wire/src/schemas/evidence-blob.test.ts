@@ -2,10 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import {
-	CommitShaSchema,
-	EvidenceBlobQuerySchema,
-} from "./evidence-blob.js";
+import { CommitShaSchema } from "./evidence-blob.js";
 import { isSafeRepoPath } from "./evidence-blob-values.js";
 
 const SHA = "3f2a9c1d4e5b6a7980f1e2d3c4b5a69788796a5b";
@@ -54,22 +51,5 @@ describe("CommitShaSchema", () => {
 			`${SHA}:README.md`,
 		])
 			expect(CommitShaSchema.safeParse(bad).success, bad).toBe(false);
-	});
-});
-
-describe("EvidenceBlobQuerySchema", () => {
-	it("needs a run id, a sha and a safe path", () => {
-		const id = "00000000-0000-4000-8000-000000000001";
-		expect(
-			EvidenceBlobQuerySchema.safeParse({ id, sha: SHA, path: "a.ts" }).success,
-		).toBe(true);
-		expect(
-			EvidenceBlobQuerySchema.safeParse({ id: "x", sha: SHA, path: "a.ts" })
-				.success,
-		).toBe(false);
-		expect(
-			EvidenceBlobQuerySchema.safeParse({ id, sha: SHA, path: "../a.ts" })
-				.success,
-		).toBe(false);
 	});
 });

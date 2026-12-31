@@ -11,6 +11,10 @@ import {
 	PairingRedeemController,
 } from "../../host/access/pairing.controller.js";
 import { BrowserController } from "../../host/browser/browser.controller.js";
+import {
+	HostRelayController,
+	PairedHostsController,
+} from "../../host/paired-hosts/paired-hosts.controller.js";
 import { PreviewsController } from "../../host/previews/previews.controller.js";
 import { PushController } from "../../host/push/push.controller.js";
 import { SettingsController } from "../../host/settings/settings.controller.js";
@@ -20,11 +24,13 @@ import { ProjectImportController } from "../../projects/repositories/import/proj
 import { ProjectSettingsController } from "../../projects/repositories/project-settings.controller.js";
 import { RepositoriesController } from "../../projects/repositories/repositories.controller.js";
 import { RunWorkspacesController } from "../../projects/run-workspaces/run-workspaces.controller.js";
+import { AllowancesController } from "../../threads/asks/allowances.controller.js";
 import { AttentionController } from "../../threads/attention/attention.controller.js";
 import {
 	DraftsController,
 	ReferencesController,
 } from "../../threads/composer/composer.controller.js";
+import { ThreadFilesController } from "../../threads/files/thread-files.controller.js";
 import { ImagesController } from "../../threads/images/images.controller.js";
 import { PrSubscriptionsController } from "../../threads/pr-subscriptions.controller.js";
 import { ThreadRunsController } from "../../threads/runs/thread-runs.controller.js";
@@ -42,6 +48,10 @@ import {
 	ToolClientsController,
 	ToolClientsSignInController,
 } from "../../transport/tool-clients/tool-clients.controller.js";
+import {
+	ToolServersController,
+	ToolServersOpenController,
+} from "../../transport/tool-servers/tool-servers.controller.js";
 import { AppController } from "../app.controller.js";
 import type { Services } from "./services.js";
 
@@ -56,6 +66,8 @@ export function buildControllers(s: Services): readonly object[] {
 		new OperatorController(s.operators, s.instanceIdentity),
 		new PairingController(s.prisma, s.deviceConnections),
 		new PairingRedeemController(s.prisma, s.instanceIdentity),
+		new PairedHostsController(s.pairedHosts),
+		new HostRelayController(s.pairedHosts, s.operators),
 		new SetupController(s.prisma, s.harness),
 		new ManagedAgentsController(s.managedAgents, s.harness),
 		new SettingsController(
@@ -92,8 +104,11 @@ export function buildControllers(s: Services): readonly object[] {
 			s.toolAsks,
 			s.threadWindow,
 			s.threadSearch,
+			s.allowances,
 		),
 		new ThreadStreamController(s.streamRelay, s.threadRuns, s.threadWindow),
+		new ThreadFilesController(s.prisma),
+		new AllowancesController(s.allowances),
 		new DraftsController(s.drafts),
 		new ReferencesController(s.references),
 		new GatewayController(s.gateway),
@@ -121,6 +136,8 @@ export function buildControllers(s: Services): readonly object[] {
 			s.rewind,
 			s.gitActions,
 			s.threadRoots,
+			s.issueLinks,
+			s.cronMessages,
 		),
 		new ThreadContextSettingsController(s.prisma),
 		new PrSubscriptionsController(s.prSubscriptions),
@@ -133,6 +150,8 @@ export function buildControllers(s: Services): readonly object[] {
 			s.outsideAdmission,
 		),
 		new ToolClientsSignInController(s.connectedApps, s.operators),
+		new ToolServersController(s.toolServers),
+		new ToolServersOpenController(s.toolServers),
 		new BrowserController(s.browser, s.operators),
 		new PushController(s.push),
 		new AttentionController(s.attention),

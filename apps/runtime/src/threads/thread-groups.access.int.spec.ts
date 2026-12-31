@@ -4,13 +4,14 @@
 import { createPairingLink, DEVICE_SCOPES, OPERATE_SCOPE, prismaPairingStore } from "../host/auth/index.js";
 import type { SettleGroupResponse, ThreadGroupInfo, ThreadOrderResponse } from "@prismalens/wire";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { type DeviceHeaders, redeem } from "../../test/scenarios/support/device.js";
 import { ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 13_000 });
 
 const pl = new ScenarioApp();
-let viewer = "";
-let operator = "";
+let viewer: DeviceHeaders;
+let operator: DeviceHeaders;
 
 beforeAll(async () => {
 	await pl.boot();
@@ -22,16 +23,9 @@ afterAll(async () => {
 	await pl.dispose();
 });
 
-async function pairDevice(scopes: string[]): Promise<string> {
+async function pairDevice(scopes: string[]): Promise<DeviceHeaders> {
 	const link = await createPairingLink(prismaPairingStore(await pl.prisma()), { label: "phone", scopes });
-	const res = await fetch(`${pl.url}/api/pairing/redeem`, {
-		method: "POST",
-		headers: { "content-type": "application/json", origin: pl.url },
-		body: JSON.stringify({ token: link.token, name: "phone" }),
-	});
-	const cookie = res.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."));
-	if (res.status !== 200 || !cookie) throw new Error(`pairing failed: ${res.status}`);
-	return cookie.split(";")[0] ?? "";
+	return redeem(pl.url, link.token, "phone");
 }
 
 const post = <T>(path: string, body: unknown) => pl.api<T>(path, { method: "POST", body });
@@ -137,10 +131,10 @@ const ROUTES: Array<[string, (s: Seeded) => Request | Promise<Request>, (s: Seed
 	}],
 ];
 
-const send = (cookie: string, [method, path, body]: Request) =>
+const send = (device: DeviceHeaders, [method, path, body]: Request) =>
 	fetch(`${pl.url}/api${path}`, {
 		method,
-		headers: { "content-type": "application/json", origin: pl.url, cookie },
+		headers: { "content-type": "application/json", origin: pl.url, ...device },
 		...(body === undefined ? {} : { body: JSON.stringify(body) }),
 	});
 

@@ -203,7 +203,7 @@ describe("Search from the keyboard", () => {
 		await press("Enter", { altKey: true });
 		expect(input().placeholder).toBe("Actions for Why the cache");
 		await press("Escape");
-		expect(input().placeholder).toBe("Search threads, messages, triggers");
+		expect(input().placeholder).toBe("Search threads, messages, schedules");
 		expect(highlighted()).toBe("Why the cache");
 		await press("Escape");
 		await settle();
@@ -295,7 +295,7 @@ describe("Search while its code loads", () => {
 			runAppCommand("search");
 		});
 		expect(find("thread-search-loading")?.textContent).toBe(
-			"Search threads, messages, triggers",
+			"Search threads, messages, schedules",
 		);
 		const field = document.activeElement as HTMLInputElement;
 		const prevented = [false, true].map(

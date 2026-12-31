@@ -158,8 +158,9 @@ const personWidth = (framePx = 0) => {
 const asShare = (px: number, framePx: number) =>
 	`${((px / framePx) * 100).toFixed(2)}%`;
 const WIDE_SIZE = "85%";
-// Wide leaves the page this much, so its header keeps a readable title (#1101 category 16).
-const PAGE_KEEP_PX = 440;
+// Wide leaves the page its floor and no less: a wider ask is cut to it, and the panel would never
+// read as wide again.
+const PAGE_KEEP_PX = MIN_PAGE_PX;
 const widePx = (framePx: number) =>
 	Math.max(DEFAULT_RIGHT_PX, framePx - PAGE_KEEP_PX);
 const isWide = (px: number, framePx: number) =>

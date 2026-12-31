@@ -90,6 +90,7 @@ import {
 } from "../runner/acp-client.js";
 import { OpenStopped, ReopenRefused } from "../runner/reopen-refusal.js";
 import { inTime } from "../wait.js";
+import { allowanceOf } from "./allowance.js";
 import type { ThreadFolder } from "./auto-review.js";
 import type { ElicitationAsk } from "./elicitation.js";
 import { ATTACHED_IMAGE_GUARD, renderAttachment } from "./fence.js";
@@ -109,6 +110,7 @@ import {
 	withSender,
 } from "./origin.js";
 import {
+	type Allowed,
 	type AutoReviewer,
 	abortOutcome,
 	askWindow,
@@ -157,7 +159,7 @@ import {
 import { permissionServer, SessionRules } from "./session-rules.js";
 import type { RunShared } from "./shared-set.js";
 import { checkStart, type StartRefusal } from "./start-check.js";
-import { sessionFolder, threadFolder } from "./thread-folder.js";
+import { ownRepos, sessionFolder, threadFolder } from "./thread-folder.js";
 
 const authenticateOf = (
 	row: Parameters<typeof authenticateMethod>[0],
@@ -260,6 +262,8 @@ export interface RunThreadOptions {
 	toolFree?: boolean;
 	/** A schedule's asks a person allowed always; allowed again without a card (#1020). */
 	alwaysAllow?: readonly RememberedAsk[];
+	/** What a person allowed always in this project or thread, read at each ask. */
+	allowances?: () => ReturnType<Allowed["now"]>;
 	/** Whether the agent's own sandbox holds the run's mode here (#673 w51). */
 	sandboxCheck?: typeof checkSandbox;
 	/** Operator messages to the live session (#743). */
@@ -294,6 +298,8 @@ export interface RunThreadOptions {
 	origin?: MessageOrigin;
 	/** Appended to the prompt. Used by the registry admission script to provoke a write; never by the API. */
 	promptSuffix?: string;
+	/** What the host tells the agent before the first message, e.g. what the worktree's scripts did. */
+	hostNote?: string | null;
 	/** Harness stderr, chunk by chunk, for the host's logger (#600). */
 	onHarnessStderr?: (chunk: string) => void;
 	/** A permission the policy allowed without naming its kind; the host logs it at warn. */
@@ -1248,6 +1254,10 @@ async function* sessionRun(
 	// The level asks are answered at: a run lowered to a narrower level answers at that one.
 	let answerLevel: AccessLevel = keepMode ? "supervised" : level;
 	let ranAt = level;
+	const standing: Allowed | undefined = opts.allowances && {
+		cwd: opts.cwd,
+		now: opts.allowances,
+	};
 	const policies = new Map<AccessLevel, PermissionPolicy>();
 	const answerAt = (at: AccessLevel): PermissionPolicy => {
 		const known = policies.get(at);
@@ -1261,6 +1271,7 @@ async function* sessionRun(
 					sessionFolder(opts, session.takesDirectories),
 				...(opts.gateway ? { gateway: opts.gateway } : {}),
 				...(opts.alwaysAllow?.length ? { remembered: opts.alwaysAllow } : {}),
+				...(standing ? { allowed: standing } : {}),
 			},
 		);
 		policies.set(at, made);
@@ -1442,6 +1453,7 @@ async function* sessionRun(
 					folder: threadFolder(
 						opts.cwd,
 						(session.takesDirectories && opts.roots?.cwd) || opts.cwd,
+						ownRepos(opts.roots),
 					),
 				};
 	};
@@ -1751,6 +1763,8 @@ async function* sessionRun(
 					item.request.sessionId,
 					item.request.options,
 					item.why,
+					(opts.allowances && allowanceOf(item.request.toolCall, opts.cwd)) ||
+						undefined,
 				);
 			} else if (item.kind === "permission") {
 				wire(
@@ -1775,6 +1789,7 @@ async function* sessionRun(
 					item.askId,
 					item.outcome,
 					item.sync ? item.request.toolCall : undefined,
+					item.allowanceId,
 				);
 			} else if (item.kind === "elicit_asked") {
 				const flushed = adapter.flushText();
@@ -2995,6 +3010,7 @@ async function* sessionRun(
 			carrying = !!missed;
 			const sayResumed = say(resume, context, attachments, {
 				before: [
+					...(opts.hostNote ? [opts.hostNote] : []),
 					...(opts.resume.afterRestart && !handoff ? [RESTART_NOTE] : []),
 					...(missed ? [missed.text] : []),
 				],
@@ -3050,6 +3066,7 @@ async function* sessionRun(
 				origin: queued ? queued.origin : briefSender(),
 			};
 			outcome = yield* say(opening, first.messageContext, first.attachments, {
+				...(opts.hostNote ? { before: [opts.hostNote] } : {}),
 				wrap: (said) =>
 					buildChatPrompt(opts.context, said, {
 						noNetwork,

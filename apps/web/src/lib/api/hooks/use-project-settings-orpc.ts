@@ -25,10 +25,11 @@ function keep(queryClient: QueryClient, next: ProjectSettings) {
 }
 
 /** A project's settings, read again on open and focus so an app value is never an old one. */
-export function useProjectSettings(id: string) {
+export function useProjectSettings(id: string, enabled = true) {
 	const queryClient = useQueryClient();
 	return useQuery({
 		...orpc.projectSettings.get.queryOptions({ input: { id } }),
+		enabled,
 		// A read sent before a save can answer after it; the revision says which is newer.
 		queryFn: async ({ signal }) => {
 			const read = await orpc.projectSettings.get.call({ id }, { signal });
@@ -37,6 +38,17 @@ export function useProjectSettings(id: string) {
 		},
 		refetchOnMount: "always",
 		refetchOnWindowFocus: "always",
+	});
+}
+
+/** A repository's local branches, read while its row is open in the picker. */
+export function useMemberBranches(id: string, memberId: string) {
+	return useQuery({
+		...orpc.projectSettings.branches.queryOptions({
+			input: { id, memberId },
+		}),
+		// My checkout shows uncommitted work from this, so each opening reads it again.
+		staleTime: 0,
 	});
 }
 
@@ -71,6 +83,10 @@ export function useUpdateProjectSettings(id: string) {
 			// The composer starts on the project's own "New threads work in".
 			void queryClient.invalidateQueries({
 				queryKey: orpc.repositories.runBase.key({ input: { id } }),
+			});
+			// Its Setup and Cleanup commands are listed as scripts.
+			void queryClient.invalidateQueries({
+				queryKey: orpc.repositories.scripts.key({ input: { id } }),
 			});
 		},
 		// A refused edit was made on old values: read the new ones, the draft stays.
@@ -145,4 +161,21 @@ export function useOpenProjectFolder() {
 			meta: { ownError: "The line on the project's page" },
 		}),
 	);
+}
+
+/** The sign shows at once in the page's own cache; every list reads it again. */
+export function useSetProjectSign() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		...orpc.projectSettings.setSign.mutationOptions({
+			meta: { ownError: "The line in the sign's panel" },
+		}),
+		onSuccess: () =>
+			queryClient.invalidateQueries({ queryKey: repositoryKeys.all() }),
+	});
+}
+
+/** Each project's waits, works, pull requests and last use; the thread list's own live topic reads it again. */
+export function useProjectActivity() {
+	return useQuery(orpc.threads.byProject.queryOptions({ input: {} }));
 }

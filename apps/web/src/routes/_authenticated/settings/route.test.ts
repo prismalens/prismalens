@@ -68,7 +68,7 @@ describe("Settings tab search (w8-2)", () => {
 	});
 });
 
-describe("Projects and Triggers tabs", () => {
+describe("Projects and Schedules tabs", () => {
 	it("keeps projects and triggers as known tabs", () => {
 		expect(merged({ tab: "projects" }).tab).toBe("projects");
 		expect(merged({ tab: "triggers" }).tab).toBe("triggers");
@@ -185,5 +185,23 @@ describe("Legacy agent links (#911)", () => {
 		expect(
 			(thrown as { options?: { search?: unknown } }).options?.search,
 		).toEqual({ tab: "agent", agent: "codex" });
+	});
+});
+
+describe("Settings ?server= opens one tool's page", () => {
+	it("keeps a server's name on the Tools tab", () => {
+		expect(merged({ tab: "tools", server: "docs-2" }).server).toBe("docs-2");
+	});
+
+	it.each([
+		["a number", 3],
+		["a list", ["docs"]],
+		["not a server name", "Docs Search"],
+	])("drops %s", (_what, server) => {
+		expect(merged({ tab: "tools", server }).server).toBeUndefined();
+	});
+
+	it("drops it on another tab", () => {
+		expect(merged({ tab: "general", server: "docs" }).server).toBeUndefined();
 	});
 });

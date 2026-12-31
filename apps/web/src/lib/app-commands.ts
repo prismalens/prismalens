@@ -20,6 +20,10 @@ export type AppCommand =
 	| "panePulls"
 	| "paneSubagents"
 	| "paneAll"
+	| "closeTab"
+	| "reopenTab"
+	| "nextTab"
+	| "previousTab"
 	| "panelExpand"
 	| "transcriptView"
 	| "expandAll";

@@ -191,6 +191,10 @@ export class PrismaService {
 		return db.toolClientRecord;
 	}
 
+	get cronFire() {
+		return db.cronFire;
+	}
+
 	get cronJob() {
 		return db.cronJob;
 	}
@@ -217,6 +221,10 @@ export class PrismaService {
 
 	get pullRequest() {
 		return db.pullRequest;
+	}
+
+	get issueLink() {
+		return db.issueLink;
 	}
 
 	/** The dispatch JobStore's table (claim / heartbeat / reclaim). */
@@ -314,6 +322,9 @@ export class PrismaService {
 
 	get deviceSession() {
 		return db.deviceSession;
+	}
+	get pairedHost() {
+		return db.pairedHost;
 	}
 
 	get verification() {

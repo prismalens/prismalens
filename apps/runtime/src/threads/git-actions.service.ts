@@ -102,6 +102,7 @@ export class GitActionsService {
 				repositoryId: true,
 				workspace: true,
 				status: true,
+				accessLevel: true,
 				titleSetBy: true,
 				title: true,
 			},
@@ -114,6 +115,7 @@ export class GitActionsService {
 			borrowed: ws?.layout === "in_place",
 			draft: run?.titleSetBy === "agent" ? run.title : null,
 			status: run?.status,
+			accessLevel: run?.accessLevel,
 			repos: ws?.repos ?? [],
 		};
 	}
@@ -169,7 +171,7 @@ export class GitActionsService {
 		if (!release) return failure(busy);
 		try {
 			return await this.dispatch.withAdmission(id, async () => {
-				const { repos, status, draft, borrowed, repositoryId } =
+				const { repos, status, draft, borrowed, repositoryId, accessLevel } =
 					await this.workspace(id);
 				const repo = pick(repos, repository);
 				if (typeof repo === "string") return failure(repo);
@@ -450,8 +452,21 @@ export class GitActionsService {
 							((await tip()) !== sha || (await current()) !== branch)
 						)
 							return failure(progress + tipChanged);
-						await pushHead(cwd, url, branch, sha, credential, signal);
-						progress = "Pushed " + branch + ". ";
+						if (source === "agent" && accessLevel !== "full-access") {
+							const remoteHead = await fetchBranch(
+								cwd,
+								url,
+								branch,
+								credential,
+							);
+							if (remoteHead !== sha)
+								return failure(
+									"Push the current commit with permission before opening a pull request.",
+								);
+						} else {
+							await pushHead(cwd, url, branch, sha, credential, signal);
+							progress = "Pushed " + branch + ". ";
+						}
 						if (command.action !== "createPr") return { message: progress };
 						if (signal?.aborted) return failure(progress + "This turn ended.");
 						progress += "Request not confirmed. ";

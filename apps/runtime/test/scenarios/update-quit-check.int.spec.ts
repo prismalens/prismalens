@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { redeem } from "./support/device.js";
 import { ScenarioApp, eventually } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -15,11 +16,8 @@ afterAll(() => pl.dispose());
 it("checks the owner's running and idle state and refuses a paired non-owner", async () => {
  const link = await pl.api<{ url: string }>("/pairing/links", { method: "POST", body: { label: "non-owner" } });
  const token = new URL(link.url).hash.slice(1);
- const paired = await fetch(`${pl.url}/api/pairing/redeem`, { method: "POST", headers: { "content-type": "application/json", origin: pl.url }, body: JSON.stringify({ token, name: "non-owner" }) });
- expect(paired.status).toBe(200);
- const cookie = paired.headers.getSetCookie().find((value) => value.startsWith("prismalens.device."));
- if (!cookie) throw new Error("pairing did not set a device cookie");
- const denied = await fetch(`${pl.url}/api/settings/update/quit-check`, { method: "POST", headers: { "content-type": "application/json", origin: pl.url, cookie: cookie.split(";")[0] }, body: "{}" });
+ const device = await redeem(pl.url, token, "non-owner");
+ const denied = await fetch(`${pl.url}/api/settings/update/quit-check`, { method: "POST", headers: { "content-type": "application/json", origin: pl.url, ...device }, body: "{}" });
  expect(denied.status).toBe(403);
  expect(await denied.json()).toMatchObject({ code: "FORBIDDEN", message: "Only the owner's app can ask before quitting." });
 

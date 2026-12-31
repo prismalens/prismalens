@@ -24,11 +24,9 @@ import { cn } from "@/lib/utils";
 /** The registry's `ChatStatus` from `ai`, without the dependency. */
 export type PromptInputStatus = "ready" | "submitted" | "streaming" | "error";
 
-export type PromptInputProps = Omit<
-	HTMLAttributes<HTMLFormElement>,
-	"onSubmit"
-> & {
-	onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+export type PromptInputProps = Omit<HTMLAttributes<HTMLElement>, "onSubmit"> & {
+	/** Left out where the box is one field of a form around it: a form can't hold another. */
+	onSubmit?: (event: FormEvent<HTMLFormElement>) => void;
 };
 
 export function PromptInput({
@@ -37,6 +35,13 @@ export function PromptInput({
 	children,
 	...props
 }: PromptInputProps) {
+	const box = <InputGroup className="px-3 pt-2.5 pb-2">{children}</InputGroup>;
+	if (!onSubmit)
+		return (
+			<div className={cn("w-full", className)} {...props}>
+				{box}
+			</div>
+		);
 	return (
 		<form
 			className={cn("w-full", className)}
@@ -46,7 +51,7 @@ export function PromptInput({
 			}}
 			{...props}
 		>
-			<InputGroup className="px-3 pt-2.5 pb-2">{children}</InputGroup>
+			{box}
 		</form>
 	);
 }

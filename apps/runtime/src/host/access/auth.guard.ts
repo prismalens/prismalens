@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { ORPCError } from "@orpc/server";
+import { DEVICE_KEY_REASON } from "@prismalens/wire";
 import type { Request } from "express";
 import { HttpError } from "../../shared/utils/http-error.js";
 import type { PreviewsService } from "../previews/previews.service.js";
@@ -10,6 +11,10 @@ import { type HandlerRoute, refusalOf } from "./route-access.js";
 
 /** What a route of a preview that is off answers, to anyone. */
 export const PREVIEW_OFF = "This isn't available.";
+
+/** What a device without its key is told. */
+export const KEY_MISSING =
+	"This device needs its key to do that. Reload the page, or pair this device again.";
 
 /** Signs the caller in, then holds each route to the level it declares (route-access.ts). */
 export class AuthGuard {
@@ -44,6 +49,17 @@ export class AuthGuard {
 				throw new HttpError(
 					403,
 					new ORPCError("FORBIDDEN", { message: refusal }).toJSON(),
+				);
+			if (
+				route.needsKey &&
+				!this.operator.holdsKey(request, resolution.operator.device)
+			)
+				throw new HttpError(
+					403,
+					new ORPCError("FORBIDDEN", {
+						message: KEY_MISSING,
+						data: { reason: DEVICE_KEY_REASON },
+					}).toJSON(),
 				);
 			request.operator = resolution.operator;
 		} catch (error) {

@@ -33,12 +33,12 @@ const AttentionRuntime = lazyPart(() =>
 const PagesColumn = lazyPart(
 	() => import("@/components/settings/PagesColumn").then((m) => m.PagesColumn),
 	// Its own width while it loads, so the page beside it never shifts.
-	<div className="w-60 shrink-0 bg-sidebar xl:w-72 min-[1440px]:w-80" />,
+	<div className="w-(--pages-w) shrink-0 bg-sidebar" />,
 	{
 		now: true,
 		failed: (retry) => (
 			<div
-				className="w-60 shrink-0 bg-sidebar px-3 xl:w-72 min-[1440px]:w-80"
+				className="w-(--pages-w) shrink-0 bg-sidebar px-3"
 				data-testid="pages-column-failed"
 			>
 				<Problem text="This list didn't load." onRetry={retry} />
@@ -62,6 +62,8 @@ export const Route = createFileRoute("/_authenticated")({
 		if (!whoami.via) {
 			throw redirect({ to: "/pair" });
 		}
+		// Welcome links to Settings, so it never sends that page back to itself.
+		if (/^\/settings(\/|$)/.test(location.pathname)) return;
 		// First run opens on its one-time screen; a failed or stalled check never holds the app back.
 		const owed = async () => {
 			const avail = await context.queryClient.ensureQueryData(

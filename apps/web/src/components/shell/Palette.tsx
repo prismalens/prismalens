@@ -41,6 +41,7 @@ import {
 } from "@/components/kit/registry";
 import { statusWord } from "@/components/kit/Status";
 import { Tabs } from "@/components/kit/Tabs";
+import { ProjectMark } from "@/components/shared/ProjectMark";
 import { useThreadCtx } from "@/components/shell/ThreadMenu";
 import { StatusMark, wordTone } from "@/components/shell/ThreadStatus";
 import { checksParts } from "@/components/thread/panel/PullRequests";
@@ -265,11 +266,25 @@ export function Palette({
 					tab: "projects",
 					label: r.fullName,
 					icon: FolderGit2,
+					glyph: (
+						<ProjectMark
+							name={r.fullName}
+							iconUrl={r.iconUrl}
+							sign={r.sign}
+							size="row"
+						/>
+					),
 					run: () => void navigate({ to: "/new", search: { project: r.id } }),
 					testId: "thread-search-project",
 				}),
 			),
-		...(q || tab === "schedules" ? (schedules.data?.schedules ?? []) : [])
+		...(q || tab === "schedules"
+			? [
+					...(schedules.data?.schedules ?? []),
+					...(schedules.data?.inThreads ?? []).map((s) => s.job),
+				]
+			: []
+		)
 			.filter((s) => named(s.name))
 			.slice(0, 8)
 			.map(
@@ -430,7 +445,7 @@ export function Palette({
 				placeholder={
 					actionsFor
 						? `Actions for ${actionsFor.title ?? "thread"}`
-						: "Search threads, messages, triggers"
+						: "Search threads, messages, schedules"
 				}
 				data-testid="thread-search-input"
 			/>

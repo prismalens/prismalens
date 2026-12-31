@@ -29,11 +29,13 @@ const PAGE_WORDS: Record<SettingsTab, string> = {
 	general: "general",
 	projects: "projects",
 	pullRequests: "pull requests",
-	triggers: "triggers",
+	triggers: "schedules",
 	models: "models",
 	permissions: "permissions",
 	organizer: "organizer limits",
 	agent: "agents",
+	tools: "tools",
+	apps: "connected apps",
 	appearance: "appearance",
 	notifications: "notifications",
 	shortcuts: "keyboard shortcuts",
@@ -76,7 +78,9 @@ export function settingRows(
 		name: s.label,
 		sentence: s.fixed
 			? "Keyboard shortcut, fixed."
-			: "Keyboard shortcut; remap it.",
+			: s.keys
+				? "Keyboard shortcut; remap it."
+				: "Keyboard shortcut; set its keys.",
 		also: `shortcut key keyboard ${s.keys}`,
 	}));
 	const switches = previews.map((p) => ({

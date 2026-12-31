@@ -21,6 +21,7 @@ import {
 } from "@tanstack/react-query";
 import { useRef } from "react";
 import { setAskError } from "@/lib/ask-errors";
+import { dropKept } from "@/lib/ask-kept";
 import { resolved } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { resumeFailed, resumeKey } from "@/lib/restart";
@@ -205,6 +206,9 @@ export function useAnswerAsk() {
 		onError: (e, { askId }, ctx) => {
 			setAskError(askId, getErrorMessage(e));
 			if (ctx?.before) client.setQueryData(asksKey, ctx.before);
+		},
+		onSuccess: (_, { askId }) => {
+			dropKept(askId);
 		},
 		onSettled: () => client.invalidateQueries({ queryKey: orpc.threads.key() }),
 	});

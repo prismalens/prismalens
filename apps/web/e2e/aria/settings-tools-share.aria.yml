@@ -1,0 +1,21 @@
+- 'heading "Tools: sharing a server, every argument as dots until revealed" [level=2]'
+- text: Name
+- textbox "Name": docs-2
+- text: You already have docs. It stays as it is. Command /usr/local/bin/node
+- button "Show arguments"
+- text: Argument 1 ••••••
+- button "Keep argument 1 secret": Secret
+- text: Argument 2 ••••••
+- button "Keep argument 2 secret": Secret
+- text: DOCS_TOKEN Never read from the agent's file.
+- textbox "Value for DOCS_TOKEN":
+  - /placeholder: Secret
+- group "Agents":
+  - text: ""
+  - checkbox "OpenCode" [checked]
+  - text: OpenCode
+  - checkbox "Claude Code" [checked]
+  - text: Claude Code
+  - checkbox "Codex" [checked]
+  - text: Codex
+- paragraph: Starts in each thread's folder. A script needs its full path.

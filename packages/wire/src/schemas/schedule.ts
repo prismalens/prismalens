@@ -21,16 +21,18 @@ export const RecurrenceSchema = /* @__PURE__ */ lazySchema(() =>
 		}),
 		z.object({
 			type: z.literal("interval"),
-			everyMinutes: z.number().int().min(15).max(10_080),
+			everyMinutes: z.number().int().min(5).max(10_080),
 			anchorAt: DateStringSchema,
 		}),
+		/** One time, then the schedule is finished. */
+		z.object({ type: z.literal("once"), at: DateStringSchema }),
 	]),
 );
 export type RecurrenceInput = z.infer<typeof RecurrenceSchema>;
 
 /** Fixed: one minute and hour, so a repeated autumn hour runs once. Repeating: lists, ranges, steps. */
 export const RecurrenceShapeSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["fixed", "repeating", "interval"]),
+	z.enum(["fixed", "repeating", "interval", "once"]),
 );
 
 export const MissedPolicySchema = /* @__PURE__ */ lazySchema(() =>
@@ -122,13 +124,22 @@ export const ScheduleInputSchema = /* @__PURE__ */ lazySchema(() =>
 		effort: z.string().min(1).max(64).nullable(),
 		/** The agent's Fast mode; null leaves it to the agent. */
 		fast: z.boolean().nullable().optional(),
-		/** Null: the level a thread the person starts would take. */
+		/** Null: a save keeps the level it had, else the one a thread on this login starts at now. */
 		accessLevel: AccessLevelSchema.nullable().default(null),
 		missedPolicy: MissedPolicySchema,
 		catchUpMinutes: z.number().int().min(15).max(1440),
 	}),
 );
 export type ScheduleInput = z.infer<typeof ScheduleInputSchema>;
+
+export const ScheduleWaitSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		threadId: z.string(),
+		title: z.string().nullable(),
+		failed: z.boolean(),
+	}),
+);
+export type ScheduleWait = z.infer<typeof ScheduleWaitSchema>;
 
 export const ScheduleSchema = /* @__PURE__ */ lazySchema(() =>
 	ScheduleInputSchema.extend({
@@ -146,8 +157,8 @@ export const ScheduleSchema = /* @__PURE__ */ lazySchema(() =>
 		lastTick: ScheduleTickSchema.nullable(),
 		/** The run still going, if any; a tick due meanwhile is skipped. */
 		liveRunId: z.string().nullable(),
-		/** Its recent runs whose threads finished unopened (#1101 category 22). */
-		unreadRuns: z.number().int().nonnegative().optional(),
+		/** Its newest thread while that holds the next message: still working, or failed with no answer. */
+		waitsFor: ScheduleWaitSchema.nullable(),
 		revision: z.number().int(),
 		createdAt: DateStringSchema,
 		updatedAt: DateStringSchema,
@@ -155,33 +166,10 @@ export const ScheduleSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type Schedule = z.infer<typeof ScheduleSchema>;
 
-/** Housekeeping PrismaLens runs itself; shown, never edited. */
-export const BuiltInJobSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		id: z.string(),
-		name: z.string(),
-		description: z.string(),
-		cadence: z.string(),
-		lastRunAt: DateStringSchema.nullable(),
-		lastResult: z.string().nullable(),
-		ok: z.boolean().nullable(),
-		nextRunAt: DateStringSchema.nullable(),
-	}),
-);
-export type BuiltInJob = z.infer<typeof BuiltInJobSchema>;
-
-/** Every device reads the same list; `canEdit` is true only on the host (#979, #982). */
+/** Every device reads the same list; `canEdit` is true only for the owner (#979, #982). */
 export const ScheduleAccessSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		canEdit: z.boolean(),
-		hostName: z.string(),
-	}),
-);
-
-export const ScheduleListResponseSchema = /* @__PURE__ */ lazySchema(() =>
-	ScheduleAccessSchema.extend({
-		schedules: z.array(ScheduleSchema),
-		builtIns: z.array(BuiltInJobSchema),
 	}),
 );
 
@@ -250,5 +238,13 @@ export const ScheduleIdSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({ id: z.string() }),
 );
 
-/** Only the owner may create, change or run a schedule (#979; the question is open in #982). */
+/** Only the owner may create, change, run or delete a schedule, message its run or keep its Always allow (#979, #982). */
 export const SCHEDULE_HOST_ONLY = "Only the owner can change schedules.";
+
+/** What every other device reads above the schedules, which it can only view (#982). */
+export const SCHEDULE_VIEW_ONLY =
+	"This device can view schedules, not change them.";
+
+/** A save that names no level, while the default it would keep can't be read. */
+export const SCHEDULE_LEVEL_UNREAD =
+	"Your default permissions can't be read. Pick a permission level for this schedule.";

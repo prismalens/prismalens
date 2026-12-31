@@ -27,6 +27,7 @@ import { homedir } from "node:os";
 import { dirname, join, matchesGlob, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { deviceHeaders } from "./lib/device-headers.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 export const INVENTORY = join(here, "survival", "writer-inventory.json");
@@ -174,17 +175,13 @@ async function approveConnector(node, script, home, port, env) {
 		body: JSON.stringify({ token, name: "Survival fixture" }),
 		signal: AbortSignal.timeout(15_000),
 	});
-	const cookie = redeemed.headers
-		.getSetCookie()
-		.find((entry) => entry.startsWith("prismalens.device."))
-		?.split(";")[0];
-	if (!redeemed.ok || !cookie)
-		throw new Error(`producer redeem returned ${redeemed.status}`);
+	const device = await deviceHeaders(redeemed);
+	if (!device) throw new Error(`producer redeem returned ${redeemed.status}`);
 	const approved = await fetch(
 		`${origin}/api/settings/agents/shared-set/servers`,
 		{
 			method: "PUT",
-			headers: { ...headers, cookie },
+			headers: { ...headers, ...device },
 			body: JSON.stringify({
 				name: "survival",
 				def: {

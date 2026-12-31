@@ -17,6 +17,7 @@ import {
 } from "./SettingsSearch";
 import { type SettingsTab, shownNav } from "./settings-sections";
 import { useHiddenPages } from "./use-hidden-pages";
+import { useWaits, WaitsMark } from "./use-waits";
 
 /** One Settings page: its heading, then its rows, or what the search found. */
 export function SettingsFrame({
@@ -39,14 +40,17 @@ export function SettingsFrame({
 	const [slot, setSlot] = useState<HTMLElement | null>(null);
 	return (
 		<div
-			className="h-full overflow-y-auto bg-canvas"
+			className={cn(
+				"h-full overflow-y-auto bg-canvas pr-4",
+				wide ? "pl-4" : "pl-[calc(1rem+var(--page-shift))]",
+			)}
 			ref={frame}
 			data-testid="settings-frame"
 		>
 			<div
 				className={cn(
-					"mx-auto w-full px-4 pb-12",
-					wide ? "max-w-[64rem]" : "max-w-[42rem]",
+					"mx-auto w-full pb-12",
+					wide ? "max-w-[62rem]" : "max-w-(--lane-w)",
 				)}
 			>
 				<PageTop
@@ -126,6 +130,7 @@ function SavedMark() {
 /** Every Settings page, flat under plain headings, beside whichever managing page is open. */
 export function SectionList({ current }: { current?: SettingsTab }) {
 	const query = useSettingsQuery();
+	const waits = useWaits();
 	// Results stand where the page was, so no page is the open one.
 	const open = query ? undefined : current;
 	const hidden = useHiddenPages();
@@ -159,6 +164,7 @@ export function SectionList({ current }: { current?: SettingsTab }) {
 							)}
 						>
 							<span className="truncate">{label}</span>
+							<WaitsMark count={waits(tab)} />
 						</Link>
 					))}
 				</section>

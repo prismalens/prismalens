@@ -197,6 +197,16 @@ export default defineChecks([
 			await expect(rail).toBeVisible();
 
 			const fails: string[] = [];
+			// The rail draws from the first turn until the thread settles at its tail (#1193 bar 14.4).
+			const max = (await rail.getAttribute("aria-valuemax")) ?? "";
+			const atTail = await expect(rail)
+				.toHaveAttribute("aria-valuenow", max, { timeout: 20_000 })
+				.then(() => true)
+				.catch(() => false);
+			if (!atTail)
+				fails.push(
+					`the rail stayed at turn ${await rail.getAttribute("aria-valuenow")} of ${max}, never the tail`,
+				);
 			const dashes = rail.locator("[data-rail-item]");
 			const count = await dashes.count();
 			if (count !== 15) {

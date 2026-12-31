@@ -64,15 +64,16 @@ export function smallestModel(
 	return models.find((m) => SMALL_MODEL.test(`${m.id} ${m.name}`))?.id ?? null;
 }
 
-/** The title model to suggest: only from the agent's own list; the bundled catalogue is a placeholder. */
+/** The title model to suggest, marked before smallest: only from the agent's own list; the bundled catalogue is a placeholder. */
 export function titleModelOf(models: ChoosableModels): string | null {
-	return smallestModel(choosableModels(models));
+	const offered = choosableModels(models);
+	return offered.find((m) => m.naming)?.id ?? smallestModel(offered);
 }
 
 type ChoosableModels = {
 	source: "harness" | "catalogue";
 	state?: "unknown" | "empty" | "stale" | "confirmed";
-	entries: readonly { id: string; name: string }[];
+	entries: readonly { id: string; name: string; naming?: boolean }[];
 };
 
 /** The rows a model may be picked from unasked: the agent's own list, unless a config edit made it stale. */

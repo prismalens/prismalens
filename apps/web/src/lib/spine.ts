@@ -28,10 +28,10 @@ import {
 	type LucideIcon,
 	PanelsTopLeft,
 	Pin,
-	SquareTerminal,
 	TextSearch,
 	Wrench,
 } from "lucide-react";
+import { CommandSign } from "@/components/kit/signs";
 import { mcpTool } from "./command-text";
 import { foldClassOf } from "./fold";
 import { formatElapsed } from "./format-time";
@@ -51,7 +51,7 @@ export type NodeKind =
 	| "tool";
 
 export const NODE_ICON: Record<NodeKind, LucideIcon> = {
-	command: SquareTerminal,
+	command: CommandSign,
 	read: FileText,
 	edit: FilePen,
 	search: TextSearch,

@@ -13,6 +13,7 @@ import {
 import { PullRequestsService } from "./pull-requests.service.js";
 
 const hoisted = vi.hoisted(() => ({
+	fetchBranch: vi.fn(),
 	pushHead: vi.fn(),
 	openRequest: vi.fn(),
 	publishRepository: vi.fn(),
@@ -26,6 +27,7 @@ const defaultGit = async (_cwd: string, args: string[]) =>
 
 vi.mock("./git-host-write.js", async (orig) => ({
 	...(await orig<typeof import("./git-host-write.js")>()),
+	fetchBranch: hoisted.fetchBranch,
 	pushHead: hoisted.pushHead,
 	openRequest: hoisted.openRequest,
 	publishRepository: hoisted.publishRepository,
@@ -70,6 +72,7 @@ const ready = { state: "ready", canPush: true, canOpenPr: true, account: "alice"
 function harness(
 	opts: {
 		status?: string;
+		accessLevel?: string;
 		url?: string;
 		jobs?: number;
 		repos?: unknown[];
@@ -84,6 +87,7 @@ function harness(
 				opts.noWorkspace
 					? null
 					: {
+							accessLevel: opts.accessLevel ?? "auto",
 							status: opts.status ?? "idle",
 							repositoryId: opts.repositoryId,
 							workspace: JSON.stringify({ layout: "single", cwd: "C:/work", repos }),
@@ -478,7 +482,20 @@ describe("GitActionsService.execute: agent createPr", () => {
 		expect(await h.service.execute(ID, APPROVED, undefined, "approved")).toEqual({ message: `Opened ${PR}${says}`, url: PR });
 	});
 
+	it("at Auto an unpublished commit neither pushes nor opens a request", async () => {
+		const h = harness({ status: "running" });
+		h.credentials.checkAccess.mockResolvedValue(access);
+		hoisted.fetchBranch.mockResolvedValueOnce("def456");
+		expect(await h.service.execute(ID, CREATE_PR, undefined, "agent")).toEqual({
+			error: true,
+			message: "Push the current commit with permission before opening a pull request.",
+		});
+		expect(hoisted.pushHead).not.toHaveBeenCalled();
+		expect(hoisted.openRequest).not.toHaveBeenCalled();
+	});
+
 	it("opens and links the request while the agent turn is running", async () => {
+		hoisted.fetchBranch.mockResolvedValueOnce("abc123");
 		const h = harness({ status: "running" });
 		h.credentials.checkAccess.mockResolvedValue(access);
 		expect(await h.service.execute(ID, CREATE_PR, undefined, "agent")).toEqual({
@@ -890,7 +907,7 @@ describe("GitActionsService.execute: write lookup", () => {
 
 describe("GitActionsService.execute: stopped during the push", () => {
 	it("opens no request when the signal aborts while the push runs", async () => {
-		const h = harness({ status: "running" });
+		const h = harness({ status: "running", accessLevel: "full-access" });
 		h.credentials.checkAccess.mockResolvedValue({ credential: cred("a"), access: ready });
 		const stop = new AbortController();
 		hoisted.pushHead.mockImplementation(async () => {

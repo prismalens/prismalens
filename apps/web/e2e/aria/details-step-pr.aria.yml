@@ -1,0 +1,14 @@
+- text: Create PR
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Create PR, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - group "acme/orders":
+      - text: ""
+      - note "fix/orders-index. Its own worktree"
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status

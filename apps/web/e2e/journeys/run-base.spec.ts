@@ -57,8 +57,8 @@ test("a folder project shows Run copy of its default branch, not its checked-out
 	await home.getByTestId("composer-input").fill("Tidy the retry helper");
 	await home.getByTestId("composer-send").click();
 	await expect(home).toHaveURL(/\/threads\/[^/]+$/);
-	await expect(home.getByTestId("details-detached").first()).toHaveText(
-		`Run copy of main at ${sha}`,
+	await expect(home.getByTestId("details-branch").first()).toHaveText(
+		`at ${sha}`,
 		{ timeout: 30_000 },
 	);
 });
@@ -104,8 +104,8 @@ test("Enter pressed on New while the project's workspaces load starts one thread
 
 	answer();
 	await expect(page).toHaveURL(/\/threads\/[^/]+$/);
-	await expect(page.getByTestId("details-detached").first()).toHaveText(
-		`Run copy of master at ${sha}`,
+	await expect(page.getByTestId("details-branch").first()).toHaveText(
+		`at ${sha}`,
 		{ timeout: 30_000 },
 	);
 	expect(starts).toEqual([

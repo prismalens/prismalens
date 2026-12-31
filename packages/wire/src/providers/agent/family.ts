@@ -230,6 +230,8 @@ export interface AgentFacts {
 	catalogue?: CatalogueSource;
 	/** What its adapter forwards over ACP besides tokens (pattern sheet §7); absent, unknown. */
 	usageReports?: readonly ("cache" | "cost" | "limits")[];
+	/** Its adapter says how full the context is (ACP `usage_update`); absent, unknown. */
+	reportsContext?: boolean;
 	lines: Lines;
 }
 

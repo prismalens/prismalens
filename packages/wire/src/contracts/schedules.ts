@@ -10,6 +10,7 @@ import {
 	ScheduleIdSchema,
 	ScheduleInputSchema,
 	ScheduleListResponseSchema,
+	ScheduleMessagePageSchema,
 	SchedulePreviewInputSchema,
 	SchedulePreviewSchema,
 	ScheduleSchema,
@@ -30,7 +31,7 @@ export const schedulesContract = {
 		.route({
 			method: "GET",
 			path: "/schedules",
-			summary: "List schedules and built-in jobs",
+			summary: "List every schedule, those of threads too",
 			tags: ["schedules"],
 		})
 		.input(z.object({}).optional())
@@ -45,6 +46,16 @@ export const schedulesContract = {
 		})
 		.input(ScheduleDetailQuerySchema)
 		.output(ScheduleDetailSchema),
+
+	messages: oc
+		.route({
+			method: "GET",
+			path: "/schedules/{id}/messages",
+			summary: "List the threads a schedule started",
+			tags: ["schedules"],
+		})
+		.input(ScheduleDetailQuerySchema)
+		.output(ScheduleMessagePageSchema),
 
 	preview: oc
 		.route({
@@ -61,7 +72,7 @@ export const schedulesContract = {
 		.route({
 			method: "POST",
 			path: "/schedules",
-			summary: "Create a schedule (host only)",
+			summary: "Create a schedule",
 			tags: ["schedules"],
 		})
 		.meta(OWNER)
@@ -72,7 +83,7 @@ export const schedulesContract = {
 		.route({
 			method: "PUT",
 			path: "/schedules/{id}",
-			summary: "Change a schedule (host only)",
+			summary: "Change a schedule",
 			tags: ["schedules"],
 		})
 		.meta(OWNER)
@@ -83,7 +94,7 @@ export const schedulesContract = {
 		.route({
 			method: "POST",
 			path: "/schedules/{id}/enabled",
-			summary: "Pause or resume a schedule (host only)",
+			summary: "Pause or resume a schedule",
 			tags: ["schedules"],
 		})
 		.meta(OWNER)
@@ -94,7 +105,7 @@ export const schedulesContract = {
 		.route({
 			method: "POST",
 			path: "/schedules/{id}/run",
-			summary: "Run a schedule now (host only)",
+			summary: "Run a schedule now",
 			tags: ["schedules"],
 		})
 		.meta(OWNER)
@@ -105,7 +116,7 @@ export const schedulesContract = {
 		.route({
 			method: "DELETE",
 			path: "/schedules/{id}",
-			summary: "Delete a schedule (host only)",
+			summary: "Delete a schedule",
 			tags: ["schedules"],
 		})
 		.meta(OWNER)

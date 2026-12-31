@@ -4,6 +4,7 @@
 import {
 	ChevronsDownUp,
 	ChevronsUpDown,
+	Eye,
 	Link2,
 	MessageSquare,
 	PanelRight,
@@ -32,8 +33,12 @@ export interface PrCtx {
 	fixChecks: () => void;
 	/** Opens its open review comments, where a new thread can address them. */
 	fixComments: () => void;
-	facts: Facts<"hasUrl" | "refreshable" | "failing" | "own" | "comments">;
+	/** Whether its checks and reviews wake the thread, where that can be switched. */
+	watch?: { on: boolean; flip: () => void };
+	facts: Facts<PrFact>;
 }
+type PrFact =
+	"hasUrl" | "refreshable" | "failing" | "own" | "comments" | "watchable";
 
 declare module "@/components/kit/actions" {
 	interface IntegrationCapabilities {
@@ -137,10 +142,7 @@ export const reviewOpenHost = defineAction({
 });
 
 /** The pr object: the context its actions run with and the states they test. */
-export const prObject = defineObject<
-	PrCtx,
-	"hasUrl" | "refreshable" | "failing" | "own" | "comments"
->("pr");
+export const prObject = defineObject<PrCtx, PrFact>("pr");
 
 /** The check object: the context its actions run with and the states they test. */
 export const checkObject = defineObject<CheckCtx, CheckFact>("check");
@@ -183,6 +185,14 @@ export const prFixComments = defineAction({
 	icon: Wrench,
 	when: (f) => !!f.is?.comments,
 	run: (c) => c.fixComments(),
+});
+
+export const prWatch = defineAction({
+	id: "pr.watch",
+	label: (c) => (c.watch?.on ? "Stop watching" : "Watch"),
+	icon: Eye,
+	when: (f) => !!f.is?.watchable,
+	run: (c) => c.watch?.flip(),
 });
 
 export const prOpenHost = defineAction({

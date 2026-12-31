@@ -1,104 +1,387 @@
-- 'heading "Kit: details card" [level=2]'
-- text: Chat thread, full
+- 'heading "Details box: its states" [level=2]'
+- text: A failing check, sub-agents, a timer
 - region "Details":
-  - text: fix/orders-index 2 1 2 to push, 1 to pull
-  - button /Changes \+\d+ −4/
-  - 'button /#\d+ · Failing · 7\/9 Fix the slow orders query Review: Changes requested Merge: Merge conflict/':
-    - text: ""
-    - 'img "Review: Changes requested"'
-    - 'img "Merge: Merge conflict"'
-  - text: acme/orders DESKTOP-B5 · Windows
-  - button "Ask the agent to fix checks"
-  - button "More Git actions"
-  - text: /Started 6 · 2 running Every weekday \d+:\d+ Watching checks/
-- text: "Fresh thread: quiet slots, same size"
-- region "Details": No code changes yet scratch DESKTOP-B5 · Windows
-- text: Compact, outside the box
+  - region "Project":
+    - note: orders
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - group "acme/orders":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-index. Its own worktree"
+      - 'button /PR #\d+, unit tests failed, and 1 more/': /#\d+ \+1/
+      - 'button /Watch PR #\d+/'
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Schedules":
+    - heading "Schedules" [level=3]
+    - button /Watch the error rate next Nov 9, \d+/
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - region "Sub-agents":
+    - heading "Sub-agents" [level=3]
+    - button "Read the pool settings Failed"
+    - button "Scan the slow log Done"
+    - button "Compare the last two releases of the orders service Working"
+    - button "Try the index on a copy Stopped"
+  - status
+- text: A new chat with no project
 - region "Details":
-  - text: fix/orders-index 2 1 2 to push, 1 to pull
-  - button /Changes \+\d+ −4/
-  - 'button /#\d+ · Failing · 7\/9 Fix the slow orders query Review: Changes requested Merge: Merge conflict/':
-    - text: ""
-    - 'img "Review: Changes requested"'
-    - 'img "Merge: Merge conflict"'
-  - text: acme/orders DESKTOP-B5 · Windows
-  - button "Ask the agent to fix checks"
-  - button "More Git actions"
-  - text: Started 6 · 2 running
-- text: "Primary: push"
-- button "Push"
-- text: "Primary: createPr"
-- button "Create MR"
-- text: "Primary: fixChecks"
-- button "Ask the agent to fix checks"
-- button "More Git actions"
-- text: "Primary: resolveConflicts"
-- button "Resolve conflicts"
-- text: "Primary: markReady"
-- button "Mark ready"
-- text: "Primary: viewPr"
-- button "View MR"
-- text: "Primary: update"
-- button "Update from main"
-- text: "Primary: compare"
-- button "Compare"
-- text: "Primary: publish"
-- button "Publish"
-- text: "Primary: commit"
-- button "Commit"
-- text: "Primary: createBranch"
-- button "Create branch"
-- text: "Primary: restoreBranch"
-- button "Restore branch"
-- text: "Primary: reread"
-- button "Re-read diff and checks"
-- text: "Push while a turn runs: inert, its hint says why"
-- button "Push" [disabled]
-- button "More Git actions"
-- text: "Another device: the owner's default, locked, under the chevron"
-- button "Push"
-- button "More Git actions"
-- text: "Started: failed first, then running, finished folded"
-- link "Failed Agent Check the orders index":
-  - /url: /threads/c1
-  - text: ""
-  - img "Agent"
-  - text: ""
-- button /Failed Sub-agent Read the pool settings [\d,.]+[bkmBKM]+ \d+[hmsp]+/:
-  - text: ""
-  - img "Sub-agent"
-  - text: ""
-- link "Working Agent Bisect the deploy 2 unread":
-  - /url: /threads/c2
-  - text: ""
-  - img "Agent"
-  - text: ""
-- link "Working Agent Draft the rollback":
-  - /url: /threads/c4
-  - text: ""
-  - img "Agent"
-  - text: ""
-- link "Waiting Agent Read the pool settings":
-  - /url: /threads/c3
-  - text: ""
-  - img "Agent"
-  - text: ""
-- button "Finished 3"
-- text: /Docked beside a \d+ px area/
-- paragraph: The orders list query lost its index in the last migration.
-- paragraph: "/I restored it and opened #\\d+; unit tests fail on one timing assertion\\./"
+  - region "Project":
+    - note: No project
+  - status
+- text: In the person's own folder
 - region "Details":
-  - text: fix/orders-index 2 1 2 to push, 1 to pull
-  - button /Changes \+\d+ −4/
-  - 'button /#\d+ · Failing · 7\/9 Fix the slow orders query Review: Changes requested Merge: Merge conflict/':
-    - text: ""
-    - 'img "Review: Changes requested"'
-    - 'img "Merge: Merge conflict"'
-  - text: acme/orders DESKTOP-B5 · Windows
-  - button "Ask the agent to fix checks"
-  - button "More Git actions"
-  - text: /Started 6 · 2 running Every weekday \d+:\d+ Watching checks/
-- text: "A narrow area: the card is a button"
-- paragraph: The orders list query lost its index in the last migration.
-- paragraph: "/I restored it and opened #\\d+; unit tests fail on one timing assertion\\./"
-- button "Details"
+  - region "Project":
+    - note: orders
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - group "acme/orders":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-index. Your own folder"
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status
+- text: Nothing changed, no pull request
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Create PR, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - group "acme/orders":
+      - text: ""
+      - note "fix/orders-index. Its own worktree"
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status
+- text: Changes that could not be read
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - group "acme/orders":
+      - text: ""
+      - button "Changes didn't load. Read again"
+      - note "fix/orders-index. Its own worktree"
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status
+- text: "Its folder was removed: nothing offers to act in it"
+- region "Details":
+  - region "Project":
+    - note: orders
+    - img "The folder was removed"
+    - group "acme/orders":
+      - text: ""
+      - note "fix/orders-index. The folder was removed"
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status
+- text: On no branch
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - group "acme/orders":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "On no branch, at 9f3c2ab, from main. Its own worktree"
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status
+- text: "On another computer: no Git step, no opener"
+- region "Details":
+  - region "Project":
+    - note: orders
+    - 'img "On another computer: build-box · Linux"'
+    - group "acme/orders":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-index. Its own worktree"
+  - status
+- text: While the agent works, Git steps wait in the menu, which says why
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - group "acme/orders":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-index. Its own worktree"
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status
+- text: Changes to commit
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - group "acme/orders":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-index. Its own worktree"
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status
+- text: Several repositories, each with an open pull request
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - group "acme/orders":
+      - text: ""
+      - button "0 lines added, 4 removed. Since this thread started, at 9f3c2ab. Committed or not": −4
+      - note "fix/orders-orders. Its own worktree"
+      - 'button /PR #\d+, Open/'
+      - 'button /Watch PR #\d+/'
+    - group "acme/storefront":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-storefront. Its own worktree"
+      - 'button /PR #\d+, Checks running/'
+      - 'button /Watch PR #\d+/'
+    - group "acme/payments":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-payments. Its own worktree"
+      - 'button /PR #\d+, Ready/'
+      - 'button /Watch PR #\d+/'
+    - group "acme/mailer":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-mailer. Its own worktree"
+      - 'button /PR #\d+, 2 failing/'
+      - 'button /Watch PR #\d+/ [pressed]'
+    - group "acme/warehouse":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-warehouse. Its own worktree"
+      - 'button /PR #\d+, Merge conflict/'
+      - 'button /Watch PR #\d+/ [pressed]'
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status
+- text: A draft, and pull requests that ended or could not be read
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - group "acme/orders":
+      - text: ""
+      - button "0 lines added, 4 removed. Since this thread started, at 9f3c2ab. Committed or not": −4
+      - note "fix/orders-orders. Its own worktree"
+      - 'button /PR #\d+, Draft/'
+      - 'button /Watch PR #\d+/'
+    - group "acme/storefront":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-storefront. Its own worktree"
+      - 'button /PR #\d+, Merged/'
+    - group "acme/payments":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-payments. Its own worktree"
+      - 'button /PR #\d+, Closed/'
+    - group "acme/mailer":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-mailer. Its own worktree"
+      - 'button /PR #\d+, Unknown/'
+      - 'button /Watch PR #\d+/'
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status
+- text: "The first message: the context's first number is on its way"
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - group "acme/orders":
+      - text: ""
+      - note "fix/orders-index. Its own worktree"
+  - region "Context":
+    - link "Context":
+      - /url: /settings?tab=usage
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status
+- text: "The first message: the worktree is still being made"
+- region "Details":
+  - region "Project":
+    - note: orders
+  - region "Context":
+    - link "Context":
+      - /url: /settings?tab=usage
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status
+- text: Near where the agent compacts by itself
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Create PR, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - group "acme/orders":
+      - text: ""
+      - note "fix/orders-index. Its own worktree"
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status
+- text: The context is full
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Create PR, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - group "acme/orders":
+      - text: ""
+      - note "fix/orders-index. Its own worktree"
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status
+- text: The project's scripts, one of them running
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Create PR, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - group "acme/orders":
+      - text: ""
+      - note "fix/orders-index. Its own worktree"
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+    - button "Dev server"
+    - button "Dev server runs. Open its terminal"
+    - button "Tests"
+    - button "Run Tests in a new terminal"
+  - status
+- text: Scripts on a device that opens no terminal
+- region "Details":
+  - region "Project":
+    - note: orders
+    - 'img "On another computer: build-box · Linux"'
+    - group "acme/orders":
+      - text: ""
+      - note "fix/orders-index. Its own worktree"
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - text: Dev server Tests
+  - status
+- text: "Loading: the project's name, and no more than it can keep"
+- region "Details":
+  - note: orders
+- text: Its read failed
+- region "Details":
+  - alert:
+    - text: Details didn't load
+    - button "Retry"
+- text: "Long names before anything changed: cut where they stay cut"
+- region "Details":
+  - region "Project":
+    - note: orders-and-fulfilment-service-platform
+    - button "Create PR, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - group "acme/orders":
+      - text: ""
+      - note "feat/checkout-retries-with-exponential-backoff-and-jitter. Its own worktree"
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status
+- text: Long names cut, their hints whole
+- region "Details":
+  - region "Project":
+    - note: orders-and-fulfilment-service-platform
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - group "acme/orders":
+      - text: ""
+      - button /\d+ lines added, \d+ removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+[\d,.]+[bkmBKM]+ −\d+/
+      - note "feat/checkout-retries-with-exponential-backoff-and-jitter. Its own worktree"
+      - 'button /PR #\d+, unit tests failed/'
+      - 'button /Watch PR #\d+/'
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - region "Sub-agents":
+    - heading "Sub-agents" [level=3]
+    - button "Compare release 1 of the orders service with the one before it Working"
+    - button "Compare release 2 of the orders service with the one before it Working"
+    - button "Compare release 3 of the orders service with the one before it Working"
+    - button "Compare release 4 of the orders service with the one before it Working"
+    - button "Compare release 5 of the orders service with the one before it Working"
+    - button "Compare release 6 of the orders service with the one before it Working"
+    - button "3 more sub-agents": 3 more Failed
+  - status

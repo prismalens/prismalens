@@ -22,7 +22,6 @@ import {
 	Lock,
 	PanelRightOpen,
 	RefreshCw,
-	SquareTerminal,
 	Wrench,
 } from "lucide-react";
 import {
@@ -30,6 +29,8 @@ import {
 	defineObject,
 	type Facts,
 } from "@/components/kit/actions";
+import { TerminalSign } from "@/components/kit/signs";
+import type { BoxBlockId } from "../box/box-blocks";
 import type { GitAction } from "./git-action";
 
 /** Where the folder opens: an editor on this computer's PATH, or its file manager. */
@@ -40,6 +41,25 @@ type DetailsState =
 	| "folder"
 	| "terminal"
 	| "notOwner"
+	/** Which chip over the message box a menu is for, and that it has words to copy. */
+	| "commands"
+	| "watches"
+	| "plan"
+	| "copies"
+	/** What a section of the details box holds, and where it can move. */
+	| "inProject"
+	| "hasPath"
+	| "context"
+	| "section"
+	| "lastSection"
+	| "canUp"
+	| "canDown"
+	| "changedBox"
+	/** A project's script, whether it runs, and that this person may change it. */
+	| "script"
+	| "scriptRunnable"
+	| "scriptRunning"
+	| "ownScript"
 	| `has.${EditorId}`;
 
 export type DialogAction =
@@ -80,6 +100,31 @@ export interface DetailsCtx {
 		read?: "loading" | "failed";
 	};
 	openIn?: (e: EditorChoice) => void;
+	/** One chip over the message box: `copy` is the newest command, or the plan as a list. */
+	over?: { show: () => void; copy?: string; unwatchAll?: () => void };
+	/** A section of the details box, and which of them show. */
+	box?: {
+		openProject?: () => void;
+		path?: string;
+		openUsage?: () => void;
+		whatFills?: () => void;
+		move?: (by: -1 | 1) => void;
+		shows: (id: BoxBlockId) => boolean;
+		toggle: (id: BoxBlockId) => void;
+		reset: () => void;
+	};
+	script?: {
+		command: string;
+		/** Runs it, or shows its terminal while it runs. */
+		press: () => void;
+		stop: () => void;
+		edit: () => void;
+		remove: () => void;
+		/** Its place among the project's own, where the page offers it. */
+		move?: (by: -1 | 1) => void;
+	};
+	/** An app command this project does without, on the project's page. */
+	appScript?: { id: string; putBack: () => Promise<unknown> };
 	facts: Facts<DetailsState>;
 }
 
@@ -252,7 +297,7 @@ export const detailsOpenFolder = defineAction({
 export const detailsOpenTerminal = defineAction({
 	id: "details.openTerminal",
 	label: "Terminal",
-	icon: SquareTerminal,
+	icon: TerminalSign,
 	when: (f) => !!f.is?.terminal,
 	run: (c) => c.openTerminal(),
 });

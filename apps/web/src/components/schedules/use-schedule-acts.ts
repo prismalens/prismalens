@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { useThreadSchedules } from "@/lib/api/hooks/use-scheduled-orpc";
+import {
+	scheduleKey,
+	useDeleteSchedule,
+	useRunScheduleNow,
+	useSetScheduleEnabled,
+} from "@/lib/api/hooks/use-schedules-orpc";
+import { notice } from "@/lib/feedback";
+import { getErrorMessage } from "@/lib/get-error-message";
+import type { Scheduled } from "./scheduled";
+
+/** Run now, the switch and Delete, the same for a schedule of either kind. */
+export function useScheduleActs(s: Scheduled) {
+	const failed = (act: "enabled" | "run", title: string) => (error: unknown) =>
+		notice({
+			key: scheduleKey(s.id, act),
+			title: `${title}: ${s.name}`,
+			description: getErrorMessage(error),
+			variant: "destructive",
+		});
+	const refused = {
+		run: failed("run", "Run not started"),
+		update: failed("enabled", "Schedule not updated"),
+	};
+	const toggle = useSetScheduleEnabled(refused.update);
+	const start = useRunScheduleNow(refused.run);
+	const drop = useDeleteSchedule();
+	const jobs = useThreadSchedules(refused);
+	const done = { onSuccess: () => notice({ title: "Run started" }) };
+	return {
+		busy:
+			toggle.isPending ||
+			start.isPending ||
+			jobs.update.isPending ||
+			jobs.runNow.isPending,
+		runNow: () =>
+			s.of.kind === "new"
+				? start.mutate({ id: s.of.schedule.id }, done)
+				: jobs.runNow.mutate(
+						{ id: s.of.schedule.threadId, jobId: s.of.schedule.job.id },
+						done,
+					),
+		setEnabled: (enabled: boolean) =>
+			s.of.kind === "new"
+				? toggle.mutate({ id: s.of.schedule.id, enabled })
+				: jobs.update.mutate({
+						id: s.of.schedule.threadId,
+						jobId: s.of.schedule.job.id,
+						paused: !enabled,
+					}),
+		remove: (): Promise<unknown> =>
+			s.of.kind === "new"
+				? drop.mutateAsync({ id: s.of.schedule.id })
+				: jobs.remove.mutateAsync({
+						id: s.of.schedule.threadId,
+						jobId: s.of.schedule.job.id,
+					}),
+	};
+}

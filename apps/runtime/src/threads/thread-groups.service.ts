@@ -19,6 +19,7 @@ import {
 	type UnsettleGroupResponse,
 	type UpdateThreadGroupInput,
 } from "@prismalens/wire";
+import { stopThreadScripts } from "../agents/harness/thread-scripts.js";
 import * as clock from "../host/clock.js";
 import { Prisma, type ThreadGroup } from "../store/index.js";
 import {
@@ -1042,6 +1043,7 @@ export class ThreadGroupsService {
 				);
 			return { ...checked, undoUntil: until, seq: w.seq };
 		});
+		stopThreadScripts(ids);
 		left.push(...late);
 		if (!ids.length) return { settled: null, ids, undoUntil: null, left };
 		this.remember(settleActionId, {

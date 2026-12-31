@@ -22,6 +22,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
 /** "Every weekday at 09:00": the dialog's own words for its presets, cronstrue for the rest. */
 export function describeRecurrence(r: Recurrence): string {
+	if (r.type === "once") return "Once";
 	if (r.type === "interval") {
 		const m = r.everyMinutes;
 		if (m % 60 === 0) return m === 60 ? "Every hour" : `Every ${m / 60} hours`;
@@ -101,7 +102,7 @@ function nextChange(timeZone: string, from: Date) {
 
 /** What the next clock change does to this schedule, in a sentence; null when nothing changes (#979). */
 export function dstNote(r: Recurrence, now: Date): string | null {
-	if (r.type === "interval") return null;
+	if (r.type !== "cron") return null;
 	const change = nextChange(r.timezone, now);
 	if (!change) return null;
 	const day = new Intl.DateTimeFormat("en-GB", {

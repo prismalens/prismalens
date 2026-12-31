@@ -3,6 +3,8 @@
 
 import {
 	Bot,
+	ChevronLeft,
+	ChevronRight,
 	CircleHelp,
 	FileCode2,
 	FolderTree,
@@ -18,11 +20,13 @@ import {
 	Rows3,
 	Search,
 	SquarePen,
-	SquareTerminal,
 	TextSearch,
+	Undo2,
 	UnfoldVertical,
+	X,
 } from "lucide-react";
 import { defineObject, type Facts } from "@/components/kit/actions";
+import { CommandSign, TerminalSign } from "@/components/kit/signs";
 import { type AppCommand, runAppCommand } from "@/lib/app-commands";
 import { define } from "@/registry/define";
 
@@ -76,7 +80,7 @@ export const appFoldSidebar = define.action({
 export const appTerminal = define.action({
 	id: "app.terminal",
 	label: "Show or hide the terminal",
-	icon: SquareTerminal,
+	icon: TerminalSign,
 	keys: { combo: "Ctrl+`", label: "Show or hide the terminal", group: "App" },
 	when: (f) => !!f.is?.terminal,
 	run: () => runAppCommand("terminal"),
@@ -215,6 +219,50 @@ export const appPaneAll = define.action({
 	run: () => runAppCommand("paneAll"),
 });
 
+export const appCloseTab = define.action({
+	id: "app.closeTab",
+	label: "Close the panel's tab",
+	icon: X,
+	keys: { combo: "", label: "Close the panel's tab", group: "Thread" },
+	when: (f) => !!f.is?.closeTab,
+	run: () => runAppCommand("closeTab"),
+});
+
+export const appReopenTab = define.action({
+	id: "app.reopenTab",
+	label: "Reopen closed tab",
+	icon: Undo2,
+	keys: { combo: "", label: "Reopen closed tab", group: "Thread" },
+	when: (f) => !!f.is?.reopenTab,
+	run: () => runAppCommand("reopenTab"),
+});
+
+export const appNextTab = define.action({
+	id: "app.nextTab",
+	label: "Next tab in the panel",
+	icon: ChevronRight,
+	keys: {
+		combo: "",
+		label: "Next tab in the panel",
+		group: "Thread",
+	},
+	when: (f) => !!f.is?.nextTab,
+	run: () => runAppCommand("nextTab"),
+});
+
+export const appPreviousTab = define.action({
+	id: "app.previousTab",
+	label: "Previous tab in the panel",
+	icon: ChevronLeft,
+	keys: {
+		combo: "",
+		label: "Previous tab in the panel",
+		group: "Thread",
+	},
+	when: (f) => !!f.is?.previousTab,
+	run: () => runAppCommand("previousTab"),
+});
+
 /** Widens the open right panel over the main column, or brings it back (#1101 category 21 item 5). */
 export const appPanelExpand = define.action({
 	id: "app.panelExpand",
@@ -232,7 +280,7 @@ export const appPanelExpand = define.action({
 export const appAgentProgram = define.action({
 	id: "app.agentProgram",
 	label: "Change agent program",
-	icon: SquareTerminal,
+	icon: CommandSign,
 	placement: "form",
 	target: (c) => c.program?.agent ?? "",
 	run: (c) => c.program?.save(),

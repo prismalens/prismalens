@@ -37,6 +37,42 @@ const row = () => {
 // Runs while the page is still mounted, so it re-renders the rows.
 afterEach(() => act(() => setRemaps({})));
 
+describe("a shortcut with no keys by default", () => {
+	it("offers Set keys, then saves and shows the keys a person presses", async () => {
+		let saved: unknown;
+		const app = await renderWithApp(<ShortcutsSettings />, {
+			api: {
+				"settings.shortcuts.update": (input) => {
+					saved = input.body;
+					return input.body;
+				},
+			},
+		});
+		const id = "app.closeTab";
+		const caps = () =>
+			[...(byId(app, `shortcut-${id}`)?.querySelectorAll("kbd") ?? [])].map(
+				(k) => k.textContent,
+			);
+		expect(caps()).toEqual([]);
+		expect(byId(app, `shortcut-${id}-remap`)?.textContent).toBe("Set keys");
+		await click(app, `shortcut-${id}-remap`);
+		await act(async () => {
+			window.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: "w",
+					code: "KeyW",
+					altKey: true,
+					bubbles: true,
+					cancelable: true,
+				}),
+			);
+		});
+		await settle();
+		expect(saved).toEqual({ keys: { [id]: "Alt+W" } });
+		expect(caps()).toEqual(["Alt", "W"]);
+	});
+});
+
 describe("a shortcut whose save is refused", () => {
 	it("says why on its row after Remap, and keeps its keys", async () => {
 		const { id, current } = row();

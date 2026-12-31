@@ -48,6 +48,7 @@ import {
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
 	type ProjectValues,
 	type RunWorkspaceSettings,
+	signToneFor,
 } from "@prismalens/wire";
 import { startService, stopService } from "../../../test/support/running.js";
 
@@ -56,6 +57,8 @@ const { RepoSourceService } = await import("../../agents/harness/repo-source.ser
 const { RunWorkspacesService } = await import("../run-workspaces/run-workspaces.service.js");
 const { DraftsService } = await import("../../threads/composer/drafts.service.js");
 const { ProjectSettingsService } = await import("./project-settings.service.js");
+const { RepositoriesService } = await import("./repositories.service.js");
+const { telemetryStub } = await import("../../../test/factories/index.js");
 const {
 	addRunWorktree,
 	bindRun,
@@ -95,12 +98,18 @@ let prisma: InstanceType<typeof PrismaService>;
 let workspaces: InstanceType<typeof RunWorkspacesService>;
 let service: InstanceType<typeof ProjectSettingsService>;
 
+/** The logo "found" for every project; the real finder would reach the network. */
+let foundLogo: string | undefined;
+const icons = {
+	view: () => ({ iconUrl: foundLogo, iconSource: "monogram" as const }),
+} as unknown as ConstructorParameters<typeof ProjectSettingsService>[3];
+
 /** New services over the same database, loaded as at boot. */
 async function restart() {
 	if (workspaces) await stopService(workspaces);
 	workspaces = new RunWorkspacesService(prisma);
 	await startService(workspaces);
-	service = new ProjectSettingsService(prisma, workspaces, new RepoSourceService());
+	service = new ProjectSettingsService(prisma, workspaces, new RepoSourceService(), icons);
 }
 
 async function project(url: string, plain: boolean, name = `p${n}`) {
@@ -119,6 +128,16 @@ async function appWorkIn(value: "checkout" | "worktree") {
 		where: { key: "threads.list" },
 		create: { key: "threads.list", value: json, type: "json", category: "threads" },
 		update: { value: json },
+	});
+}
+
+async function choosing(state: "on" | "off") {
+	const key = "preview.choose-repositories";
+	const value = String(state === "on");
+	await prisma.setting.upsert({
+		where: { key },
+		create: { key, value, type: "boolean", category: "previews" },
+		update: { value },
 	});
 }
 
@@ -146,6 +165,7 @@ beforeAll(async () => {
 beforeEach(async () => {
 	n++;
 	env.unreadable.clear();
+	foundLogo = undefined;
 	await prisma.setting.deleteMany({});
 	await restart();
 });
@@ -338,6 +358,89 @@ describe("repositories in a project's folder", () => {
 		expect(second.members.map((m) => m.path)).toEqual([one, two, three]);
 		expect(second.members.slice(0, 2).map((m) => m.id)).toEqual(first.members.map((m) => m.id));
 		expect(await prisma.composerDraft.findUnique({ where: { scope } })).toEqual(draft);
+	});
+
+	it("reads grouped once a repository besides the folder is found, and the last selection in its saved order", async () => {
+		await choosing("on");
+		const parent = folder("parent");
+		const id = await project(parent, true);
+		const empty = await service.scan(id);
+		expect([empty.grouped, empty.lastRoots]).toEqual([false, null]);
+		repo("parent", "web");
+		repo("parent", "api");
+		const found = await service.scan(id);
+		expect(found.grouped).toBe(true);
+		const [api, web] = found.members.map((m) => m.id);
+		await prisma.repository.update({
+			where: { id },
+			data: { lastRoots: JSON.stringify([web, api]) },
+		});
+		expect((await service.get(id)).lastRoots).toEqual([web, api]);
+	});
+
+	it("lists a repository's local branches newest first with the one checked out, and refuses a folder git can't read", async () => {
+		const parent = folder("parent");
+		const web = repo("parent", "web");
+		// Newer than main and later in the alphabet, so only the date order puts it first.
+		git(web, "checkout", "-q", "-b", "zeta");
+		writeFileSync(join(web, "b.txt"), "v2");
+		git(web, "add", "b.txt");
+		execFileSync("git", ["-c", "user.email=t@t.local", "-c", "user.name=T", "commit", "-q", "-m", "fix"], {
+			cwd: web,
+			env: { ...process.env, GIT_COMMITTER_DATE: "2030-01-01T00:00:00Z" },
+		});
+		git(web, "checkout", "-q", "main");
+		const id = await project(parent, true);
+		const [member] = (await service.scan(id)).members;
+		expect(await service.branches(id, member?.id as string)).toEqual({
+			current: "main",
+			branches: ["zeta", "main"],
+			changes: { staged: 0, unstaged: 0, untracked: 0 },
+		});
+		writeFileSync(join(web, "a.txt"), "edited");
+		expect((await service.branches(id, member?.id as string)).changes).toEqual({
+			staged: 0,
+			unstaged: 1,
+			untracked: 0,
+		});
+		// a.txt staged then edited again (in both counts), c.txt edited only, new.txt untracked.
+		writeFileSync(join(web, "c.txt"), "c");
+		git(web, "add", "c.txt");
+		git(web, "commit", "-q", "-m", "c");
+		writeFileSync(join(web, "a.txt"), "v2");
+		git(web, "add", "a.txt");
+		writeFileSync(join(web, "a.txt"), "v3");
+		writeFileSync(join(web, "c.txt"), "c2");
+		writeFileSync(join(web, "new.txt"), "n");
+		expect((await service.branches(id, member?.id as string)).changes).toEqual({
+			staged: 1,
+			unstaged: 2,
+			untracked: 1,
+		});
+		git(web, "checkout", "-q", "--detach");
+		expect((await service.branches(id, member?.id as string)).current).toBe(null);
+		rmSync(join(web, ".git"), { recursive: true, force: true });
+		await expect(service.branches(id, member?.id as string)).rejects.toMatchObject({
+			status: 422,
+			message: "Git couldn't read this repository.",
+		});
+	});
+
+	it("leaves the repository choice out of its answers while that preview is off, and brings it back", async () => {
+		const id = await project(folder("parent"), true);
+		repo("parent", "web");
+		const chosen = async () => {
+			const { grouped, lastRoots } = await service.scan(id);
+			return [grouped, lastRoots];
+		};
+		// Never chosen counts as off.
+		expect(await chosen()).toEqual([undefined, undefined]);
+		await choosing("on");
+		expect(await chosen()).toEqual([true, null]);
+		await choosing("off");
+		expect(await chosen()).toEqual([undefined, undefined]);
+		await choosing("on");
+		expect(await chosen()).toEqual([true, null]);
 	});
 
 	it("keeps two clones named api, each with its own destination, and .claude gets no dot", async () => {
@@ -605,6 +708,186 @@ describe("repositories in a project's folder", () => {
 		const located = await service.locate(id, moved, memberId);
 		expect(located.members.map((m) => [m.id, m.path, m.relative, m.added, m.missing])).toEqual([
 			[memberId, moved, null, true, false],
+		]);
+	});
+});
+
+/** A real PNG header, so the bytes are what the type says. */
+const PNG = `data:image/png;base64,${Buffer.from("\x89PNG\r\n\x1a\n", "latin1").toString("base64")}`;
+
+const stored = async (id: string) =>
+	JSON.parse(
+		(await prisma.repository.findUniqueOrThrow({ where: { id } })).overrides ??
+			"null",
+	);
+
+describe("a project's sign", () => {
+	it("saves each kind, and keeps the tone when an icon, emoji or picture is chosen", async () => {
+		const id = await project(folder("sign"), true, `sign${n}`);
+		foundLogo = "https://x/logo.png";
+
+		const letter = await service.setSign(id, { kind: "letter", tone: 5 });
+		const icon = await service.setSign(id, { kind: "icon", icon: "rocket" });
+		const emoji = await service.setSign(id, {
+			kind: "emoji",
+			emoji: "\u{1F680}",
+		});
+		const picture = await service.setSign(id, { kind: "picture", picture: PNG });
+		const logo = await service.setSign(id, { kind: "logo" });
+
+		const base = { tone: 5, foundLogo: "https://x/logo.png" };
+		expect([letter, icon, emoji, picture, logo]).toEqual([
+			{ ...base, kind: "letter" },
+			{ ...base, kind: "icon", icon: "rocket" },
+			{ ...base, kind: "emoji", emoji: "\u{1F680}" },
+			{ ...base, kind: "picture" },
+			{ ...base, kind: "logo" },
+		]);
+		expect((await stored(id)).sign).toEqual({ tone: 5, kind: "logo" });
+	});
+
+	it("an icon chosen with its own tone takes that tone", async () => {
+		const id = await project(folder("toned"), true, `toned${n}`);
+		await service.setSign(id, { kind: "letter", tone: 5 });
+		expect(
+			await service.setSign(id, { kind: "icon", icon: "bug", tone: 1 }),
+		).toEqual({ kind: "icon", icon: "bug", tone: 1 });
+	});
+
+	it("leaves the project's own settings alone, and a later settings edit leaves the sign", async () => {
+		const id = await project(folder("both"), true, `both${n}`);
+		await set(id, { branchPrefix: "mine" });
+		await service.setSign(id, { kind: "letter", tone: 3 });
+		expect((await service.get(id)).override).toEqual({ branchPrefix: "mine" });
+
+		await set(id, { branchPrefix: "other" });
+		expect((await stored(id)).sign).toEqual({ tone: 3, kind: "letter" });
+		await service.update({
+			id,
+			revision: await revision(id),
+			reset: ["branchPrefix"],
+		});
+		expect(await stored(id)).toEqual({ sign: { tone: 3, kind: "letter" } });
+	});
+
+	it("says Project not found for a project that isn't there", async () => {
+		await expect(
+			service.setSign("00000000-0000-4000-8000-00000000dead", {
+				kind: "logo",
+			}),
+		).rejects.toMatchObject({ status: 404, message: "Project not found" });
+	});
+
+	it.each([
+		[
+			"larger than the limit",
+			`data:image/png;base64,${Buffer.concat([Buffer.from("\x89PNG", "latin1"), Buffer.alloc(64 * 1024)]).toString("base64")}`,
+		],
+		[
+			"that is not what it says it is",
+			`data:image/png;base64,${Buffer.from("<svg/>").toString("base64")}`,
+		],
+		["of a type that is not taken", "data:image/svg+xml;base64,PHN2Zy8+"],
+		["that is no data URL", "https://x/a.png"],
+	])("refuses a picture %s with 400 and keeps the sign", async (_, data) => {
+		const id = await project(folder("pic"), true, `pic${n}`);
+		await service.setSign(id, { kind: "letter", tone: 2 });
+
+		await expect(
+			service.setSign(id, { kind: "picture", picture: data }),
+		).rejects.toMatchObject({
+			status: 400,
+			message: "That picture could not be read. Use a PNG, JPEG or WebP.",
+		});
+		expect((await stored(id)).sign).toEqual({ tone: 2, kind: "letter" });
+	});
+});
+
+describe("a project's tone", () => {
+	const repositories = () =>
+		new RepositoriesService(
+			prisma,
+			new RepoSourceService(),
+			{} as never,
+			telemetryStub(),
+		);
+
+	it("is kept when the project is added, and is the same after a restart and a rename", async () => {
+		const added = await repositories().addSource({ source: folder("toneful") });
+		const others = (await prisma.repository.findMany())
+			.filter((r) => r.id !== added.id)
+			.flatMap((r) => JSON.parse(r.overrides ?? "{}").sign?.tone ?? []);
+		const tone = signToneFor("toneful", others);
+		expect((await stored(added.id)).sign).toEqual({ tone });
+
+		await prisma.repository.update({
+			where: { id: added.id },
+			data: { fullName: "renamed" },
+		});
+		await startService(repositories());
+		expect((await stored(added.id)).sign).toEqual({ tone });
+	});
+
+	it("is given at start to a project without one, keeping its other settings", async () => {
+		const id = await project(folder("old"), true, `old${n}`);
+		await prisma.repository.update({
+			where: { id },
+			data: { overrides: JSON.stringify({ branchPrefix: "kept" }) },
+		});
+
+		await startService(repositories());
+		const first = await stored(id);
+		await startService(repositories());
+
+		expect(Object.keys(first).sort()).toEqual(["branchPrefix", "sign"]);
+		expect(first.branchPrefix).toBe("kept");
+		expect(Object.keys(first.sign)).toEqual(["tone"]);
+		expect(await stored(id)).toEqual(first);
+	});
+});
+
+describe("opening a project's folder", () => {
+	it("opens its own folder, or the one repository asked for, in the editor picked", async () => {
+		const dir = folder("open");
+		const web = repo("open", "web");
+		const id = await project(dir, true, `open${n}`);
+		const member = at(await service.scan(id), web);
+		const openAt = vi
+			.spyOn(workspaces, "openAt")
+			.mockResolvedValue({ opened: true, editor: "system" });
+
+		expect(await service.openFolder({ id })).toEqual({ opened: true });
+		expect(
+			await service.openFolder({ id, memberId: member.id, editor: "system" }),
+		).toEqual({ opened: true });
+
+		expect(openAt.mock.calls).toEqual([
+			[dir, { editor: undefined }],
+			[member.path, { editor: "system" }],
+		]);
+	});
+
+	it("says Repository not found for a repository the project doesn't have", async () => {
+		const id = await project(folder("nomember"), true, `nomember${n}`);
+		const openAt = vi.spyOn(workspaces, "openAt");
+
+		await expect(
+			service.openFolder({ id, memberId: "nope" }),
+		).rejects.toMatchObject({ status: 404, message: "Repository not found" });
+		expect(openAt).not.toHaveBeenCalled();
+	});
+});
+
+describe("where a project's repositories stand", () => {
+	it("gives each repository's place in the settings view", async () => {
+		const dir = folder("stands");
+		repo("stands", "web");
+		const id = await project(dir, true, `stands${n}`);
+
+		const view = await service.scan(id);
+
+		expect(view.members.map((m) => m.place)).toEqual([
+			{ state: "here", branch: "main" },
 		]);
 	});
 });

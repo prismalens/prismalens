@@ -5,6 +5,7 @@
 import { resolveSpec, type ThreadContext } from "@prismalens/wire";
 import { act, type ReactNode, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { ConnectedApps } from "@/components/apps/ConnectedApps";
 import { RemoveProject } from "@/components/projects/RemoveProject";
 import { KeptWorkspaces } from "@/components/run/KeptWorkspaces";
 import {
@@ -21,16 +22,20 @@ import { DevicesTab } from "@/components/settings/DevicesTab";
 import { GitHostsSettings } from "@/components/settings/GitHostsSettings";
 import { PermissionsSettings } from "@/components/settings/PermissionsSettings";
 import { PreviewsSettings } from "@/components/settings/PreviewsSettings";
-import { SharedSetSettings } from "@/components/settings/SharedSetSettings";
+import { ToolsSettings } from "@/components/settings/ToolsSettings";
 import { SettleDialog } from "@/components/shell/SettleDialog";
+import { ScheduleRows } from "@/components/thread/box/BoxSchedules";
+import { useKeptRows } from "@/components/thread/box/turn-rows";
 import { GitOutcome } from "@/components/thread/git/GitOutcome";
 import { KindTab } from "@/components/thread/panel/KindTab";
 import { PrFinish } from "@/components/thread/panel/PrFinish";
 import { PrSubscriptions } from "@/components/thread/panel/PrSubscriptions";
 import { RewindDialog } from "@/components/thread/RewindDialog";
 import type { RewindTarget } from "@/components/thread/use-rewind";
+import { useThreadJobs } from "@/lib/api/hooks/use-scheduled-orpc";
 import { Route as ScheduleRoute } from "@/routes/_authenticated/schedules/$id";
 import { type ApiMap, type ApiRequest, renderWithApp } from "@/test/render";
+import { api, appList, choose, client, limits } from "@/test/tool-clients";
 
 vi.mock("@tanstack/react-router", () => ({
 	createFileRoute: () => (options: object) => ({
@@ -130,6 +135,8 @@ interface Use {
 	/** The control that opens it. */
 	opener: () => HTMLElement | null;
 	word?: string;
+	/** Brings the opener into view first. */
+	ready?: () => Promise<void>;
 	/** For an opener that is not a plain press, such as a select's option. */
 	open?: () => Promise<void>;
 }
@@ -178,7 +185,7 @@ const sub = {
 		once: false,
 	}),
 };
-const projectContext: ThreadContext = j(
+const projectContext: Extract<ThreadContext, { kind: "project" }> = j(
 	'{"threadId":"th-1","title":"Thread","machine":{"hostName":"h","os":"linux","isHost":true,"isOwner":true},"agent":{"harness":"agent","model":"m","effort":null},"workspace":null,"lineage":[],"plan":null,"pullRequests":[],"kind":"project","project":{"id":"proj-1","name":"Webapp"},"scripts":[{"id":"s-1","runner":"custom","name":"unit tests","command":"pnpm test:unit"}]}',
 );
 const rewindRepo = j(
@@ -277,7 +284,69 @@ const openMenu = async () => {
 	await press(tid("menu-delete"));
 };
 
+function Jobs() {
+	const actions = useThreadJobs(THREAD);
+	const kept = useKeptRows(actions.list.data?.jobs ?? [], "turn-1");
+	return (
+		<ScheduleRows actions={actions} context={projectContext} kept={kept} />
+	);
+}
+
 const USES: Use[] = [
+	{
+		name: "thread/box/BoxSchedules",
+		file: "components/thread/box/BoxSchedules.tsx",
+		mount: () => <Jobs />,
+		api: {
+			"threads.cron": j(
+				'{"jobs":[{"id":"j1","name":"Error rate","schedule":"*/30 * * * *","prompt":"Read the error rate","recurring":true,"createdBy":"agent","skipIfBusy":false,"paused":null,"next":"2099-11-05T09:00:00Z","expires":null,"pending":false,"lastFiredAt":null,"skipped":0,"createdAt":"2026-11-04T09:00:00Z"}]}',
+			),
+			"operator.whoami": { via: "token", scopes: ["admin:access"] },
+		},
+		route: "threads.deleteCron",
+		result: { removed: true },
+		sends: { id: THREAD, jobId: "j1" },
+		ready: async () => {
+			await until(() => tid("details-schedule") !== null);
+			await press(tid("details-schedule"));
+		},
+		opener: () => tid("details-job-delete"),
+		open: async () => {
+			await press(tid("details-job-delete"));
+			await until(() => dialog() !== null);
+		},
+	},
+	{
+		name: "apps/AppDetail disconnect",
+		file: "components/apps/AppDetail.tsx",
+		mount: () => <ConnectedApps app="app-1" />,
+		api: api({
+			"toolClients.manage.list": appList({
+				clients: [client({ running: 2 })],
+			}),
+		}),
+		route: "toolClients.manage.disconnect",
+		result: {
+			client: client({ state: "off", offReason: "disconnected" }),
+			threads: [],
+		},
+		sends: { id: "app-1", stopRunning: false },
+		opener: () => tid("app-disconnect"),
+	},
+	{
+		name: "apps/Limits full access",
+		file: "components/apps/Limits.tsx",
+		mount: () => <ConnectedApps app="app-1" />,
+		api: api({ "toolClients.manage.list": appList({ clients: [client()] }) }),
+		route: "toolClients.manage.update",
+		result: client({ limits: limits({ level: "full-access" }) }),
+		sends: { id: "app-1", limits: limits({ level: "full-access" }) },
+		opener: () => tid("app-level"),
+		open: async () => {
+			await choose("app-level", "Full access");
+			await wait();
+		},
+	},
 	{
 		name: "thread/GitOutcome abort merge",
 		file: "components/thread/git/GitOutcome.tsx",
@@ -408,11 +477,12 @@ const USES: Use[] = [
 		opener: () => tid("device-revoke"),
 	},
 	{
-		name: "settings/SharedSetSettings",
-		file: "components/settings/SharedSetSettings.tsx",
-		mount: () => <SharedSetSettings />,
+		name: "settings/ToolDetail",
+		file: "components/settings/ToolDetail.tsx",
+		mount: () => <ToolsSettings server="docs" />,
 		api: {
 			...settingsApi,
+			"operator.whoami": { via: "token", scopes: ["admin:access"] },
 			"settings.agentSetup.sharedSources": [],
 			"settings.agentSetup.sharedSet": j(
 				'{"unreadable":false,"decided":"shared","instructions":"","instructionsFor":[],"revision":"r1","servers":[{"name":"docs","transport":"stdio","command":"node","argCount":0,"host":null,"valueNames":[],"missingValues":[],"recipients":[],"changedInSource":false,"fromAgent":null,"fromSource":null}]}',
@@ -492,7 +562,7 @@ const USES: Use[] = [
 		),
 		api: {
 			"threads.settlePreview": j(
-				'{"wakes":1,"watches":0,"crons":0,"running":0,"worktrees":[]}',
+				'{"wakes":1,"watches":0,"running":0,"worktrees":[]}',
 			),
 		},
 		route: "threads.settle",
@@ -577,9 +647,12 @@ const USES: Use[] = [
 		name: "settings/PermissionsSettings",
 		file: "components/settings/PermissionsSettings.tsx",
 		mount: () => <PermissionsSettings />,
-		api: agentApi(harness(), {
-			accessLevels: { "claude-code": "supervised" },
-		}),
+		api: {
+			...agentApi(harness(), {
+				accessLevels: { "claude-code": "supervised" },
+			}),
+			"allowances.list": [],
+		},
 		route: UPDATE,
 		sends: { accessLevels: { "claude-code": "full-access" } },
 		opener: () => tid("permissions-agent-claude-code-select"),
@@ -714,14 +787,20 @@ const USES: Use[] = [
 		opener: () => buttonNamed("Remove"),
 	},
 	{
-		name: "routes/schedules/$id",
-		file: "routes/_authenticated/schedules/$id.tsx",
+		name: "schedules/ScheduleDialogs delete, on the schedule's page",
+		file: "components/schedules/ScheduleDialogs.tsx",
 		mount: routePage(ScheduleRoute),
 		api: {
 			...chrome,
-			"schedules.get": j(
-				'{"schedule":{"id":"id-1","name":"Check","enabled":true,"subject":"none","description":"Daily","recurrence":{"type":"interval","everyMinutes":60,"anchorAt":"2026-11-10T00:00:00.000Z"},"missedPolicy":"skip"},"canEdit":true,"hostName":"host","ticks":[],"nextCursor":null}',
+			"schedules.list": j(
+				'{"canEdit":true,"schedules":[{"id":"id-1","name":"Check","brief":"Look","repositoryId":null,"repositoryName":null,"recurrence":{"type":"interval","everyMinutes":60,"anchorAt":"2026-11-10T00:00:00.000Z"},"description":"Every hour","enabled":true,"pausedReason":null,"nextRunAt":"2027-03-03T09:00:00.000Z","lastTick":null,"waitsFor":null,"harness":"opencode","model":null,"effort":null,"accessLevel":null}],"inThreads":[]}',
 			),
+			"schedules.messages": { messages: [], nextCursor: null },
+			"settings.harnesses.getHarnesses": {
+				harnesses: [],
+				instances: [],
+				selection: { harness: "opencode" },
+			},
 		},
 		route: "schedules.remove",
 		sends: { id: "id-1" },
@@ -757,6 +836,7 @@ async function show(use: Use) {
 	const app = await renderWithApp(use.mount(), {
 		api: { ...use.api, [use.route]: failing.handler },
 	});
+	await use.ready?.();
 	await until(() => use.opener() !== null);
 	return { app, ...failing };
 }

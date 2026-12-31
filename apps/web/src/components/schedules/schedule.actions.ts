@@ -6,7 +6,6 @@ import {
 	Link2,
 	Pause,
 	Pencil,
-	Play,
 	SquareArrowOutUpRight,
 	Trash2,
 	Zap,
@@ -16,7 +15,12 @@ import {
 	defineObject,
 	type Facts,
 } from "@/components/kit/actions";
+import { PlaySign } from "@/components/kit/signs";
 import { copyText } from "@/lib/clipboard";
+
+/** `over`: its one time was sent, so there is nothing to pause or resume. `inThread`: it messages one thread. */
+type ScheduleFact =
+	"enabled" | "editable" | "busy" | "page" | "over" | "inThread";
 
 /** A schedule's card in the Schedules list, or its own page's header. */
 export interface ScheduleCtx {
@@ -28,14 +32,13 @@ export interface ScheduleCtx {
 	edit?: () => void;
 	duplicate?: () => void;
 	remove?: () => void;
-	facts: Facts<"enabled" | "editable" | "busy" | "page">;
+	facts: Facts<ScheduleFact>;
 }
 
 /** The schedule object: the context its actions run with and the states they test. */
-export const scheduleObject = defineObject<
-	ScheduleCtx,
-	"enabled" | "editable" | "busy" | "page"
->("schedule");
+export const scheduleObject = defineObject<ScheduleCtx, ScheduleFact>(
+	"schedule",
+);
 
 export const scheduleOpen = defineAction({
 	id: "schedule.open",
@@ -65,8 +68,8 @@ export const schedulePause = defineAction({
 export const scheduleResume = defineAction({
 	id: "schedule.resume",
 	label: "Resume",
-	icon: Play,
-	when: (f) => !!f.is?.editable && !f.is?.enabled,
+	icon: PlaySign,
+	when: (f) => !!f.is?.editable && !f.is?.enabled && !f.is?.over,
 	disabled: (f) => !!f.is?.busy,
 	run: (c) => c.setEnabled(true),
 });
@@ -90,7 +93,7 @@ export const scheduleDuplicate = defineAction({
 	id: "schedule.duplicate",
 	label: "Duplicate",
 	icon: Copy,
-	when: (f) => !!f.is?.editable && !!f.is?.page,
+	when: (f) => !!f.is?.editable && !!f.is?.page && !f.is?.inThread,
 	run: (c) => c.duplicate?.(),
 });
 

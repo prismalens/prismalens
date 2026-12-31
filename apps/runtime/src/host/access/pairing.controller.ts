@@ -21,6 +21,7 @@ import {
 	buildPairingUrl,
 	createPairingLink,
 	type DeviceRecord,
+	deviceKeyFor,
 	OPERATE_SCOPE,
 	PairingError,
 	prismaPairingStore,
@@ -28,6 +29,7 @@ import {
 	redeemPairingLink,
 } from "../auth/index.js";
 import * as clock from "../clock.js";
+import { getOrCreateAuthSecret } from "../config/index.js";
 import { Logger } from "../logger/index.js";
 import { pushHealth } from "../push/push.service.js";
 import type { DeviceConnections } from "./device-connections.js";
@@ -180,6 +182,10 @@ export class PairingRedeemController {
 					const terminalKey = issueTerminalKey(request, redeemed.device);
 					return {
 						device: { id: redeemed.device.id, name: redeemed.device.name },
+						deviceKey: deviceKeyFor(
+							redeemed.device.id,
+							getOrCreateAuthSecret(),
+						),
 						...(terminalKey ? { terminalKey } : {}),
 					};
 				} catch (error) {

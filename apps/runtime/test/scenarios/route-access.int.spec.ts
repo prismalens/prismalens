@@ -11,42 +11,36 @@ import { createPairingLink, DEVICE_SCOPES, prismaPairingStore, READ_SCOPE } from
 import type { PendingAsk } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { type DeviceHeaders, redeem } from "./support/device.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 120_000 });
 
 const pl = new ScenarioApp({ mcp: true });
-let viewer = "";
-let operator = "";
+let viewer: DeviceHeaders;
+let operator: DeviceHeaders;
 let thread = "";
 let project = "";
 let prId = "";
 
-async function pairDevice(name: string, scopes: readonly string[]): Promise<string> {
+async function pairDevice(name: string, scopes: readonly string[]): Promise<DeviceHeaders> {
 	const link = await createPairingLink(prismaPairingStore(await pl.prisma()), {
 		label: name,
 		scopes: scopes as typeof DEVICE_SCOPES,
 	});
-	const res = await fetch(`${pl.url}/api/pairing/redeem`, {
-		method: "POST",
-		headers: { "content-type": "application/json", origin: pl.url },
-		body: JSON.stringify({ token: link.token, name }),
-	});
-	const cookie = res.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."));
-	if (res.status !== 200 || !cookie) throw new Error(`pairing failed: ${res.status}`);
-	return cookie.split(";")[0] ?? "";
+	return redeem(pl.url, link.token, name);
 }
 
 type Call = [method: string, path: string, body?: unknown];
 
-async function send(cookie: string, [method, path, body]: Call, headers: Record<string, string> = {}) {
+async function send(device: DeviceHeaders, [method, path, body]: Call, headers: Record<string, string> = {}) {
 	const form = body instanceof FormData;
 	const res = await fetch(`${pl.url}/api${path}`, {
 		method,
 		headers: {
 			...(form || body === undefined ? {} : { "content-type": "application/json" }),
 			origin: pl.url,
-			cookie,
+			...device,
 			...headers,
 		},
 		...(body === undefined ? {} : { body: form ? body : JSON.stringify(body) }),
@@ -149,6 +143,10 @@ const groups: Record<string, () => Call[]> = {
 	],
 	"schedules, worktrees and the browser": () => [
 		["POST", "/schedules", {}],
+		["PUT", `/schedules/${randomUUID()}`, {}],
+		["POST", `/schedules/${randomUUID()}/enabled`, { enabled: false }],
+		["POST", `/schedules/${randomUUID()}/run`, {}],
+		["DELETE", `/schedules/${randomUUID()}`],
 		["POST", "/settings/run-workspace/clean", {}],
 		["POST", "/browser/clear", {}],
 	],
@@ -259,7 +257,7 @@ describe("a device paired to view and answer", () => {
 			// The body is announced and never sent, so only an answer that did not wait for it arrives.
 			const req = httpRequest(url, {
 				method: "POST",
-				headers: { "content-type": "application/json", "content-length": "11", origin: pl.url, cookie: viewer },
+				headers: { "content-type": "application/json", "content-length": "11", origin: pl.url, ...viewer },
 			});
 			req.setTimeout(10_000, () => req.destroy(new Error("no answer before the body")));
 			req.on("response", (res) => {
@@ -273,10 +271,16 @@ describe("a device paired to view and answer", () => {
 		expect(status).toBe(403);
 	});
 
-	it("saves the person's two reading choices, and is refused any other key", async () => {
+	it("saves the person's reading choices, and is refused any other key", async () => {
 		const kept = async () => JSON.parse((await send(viewer, ["GET", "/settings/person"])).text);
 		// Pinned by name: a key added here is one that every paired device may change.
-		const values = { "pl.panelWidth": "480", "pl.transcriptView": "focus" };
+		const values = {
+			"pl.detailsBox": '{"order":[],"hidden":["schedules"]}',
+			"pl.movableTabs": "on",
+			"pl.panelWidth": "480",
+			"pl.temporaryTabs": "off",
+			"pl.transcriptView": "focus",
+		};
 		const { PERSON_SETTING_KEYS } = await import("@prismalens/wire");
 		expect([...PERSON_SETTING_KEYS].sort()).toEqual(Object.keys(values));
 
@@ -309,6 +313,17 @@ describe("a device paired to view and answer", () => {
 		expect([visited.status, JSON.parse(visited.text)]).toEqual([200, { lastVisitedAt }]);
 		expect([answered.status, JSON.parse(answered.text)]).toEqual([200, { outcome: "answered" }]);
 		expect(await asks()).toEqual([]);
+	});
+
+	it("reads what is always allowed and may change or end one, as it may answer the ask", async () => {
+		const gone = `/allowances/${randomUUID()}`;
+		const listed = await send(viewer, ["GET", "/allowances"]);
+		const moved = await send(viewer, ["PATCH", gone, { everywhere: true }]);
+		const removed = await send(viewer, ["DELETE", gone]);
+
+		expect([listed.status, listed.text]).toEqual([200, "[]"]);
+		expect([moved.status, moved.code]).toEqual([404, "NOT_FOUND"]);
+		expect([removed.status, removed.text]).toEqual([200, "[]"]);
 	});
 });
 
@@ -348,9 +363,56 @@ describe("a device paired to operate", () => {
 		expect((await db.repository.findUniqueOrThrow({ where: { id: project } })).fullName).toBe("renamed");
 	});
 
+	it("is refused every schedule write, which changes nothing, and the owner makes the same ones", async () => {
+		const db = await pl.prisma();
+		const schedule = {
+			name: "Queue check",
+			repositoryId: null,
+			brief: "Look at the queue",
+			recurrence: { type: "cron", expr: "0 9 1 1 *", timezone: "UTC" },
+			harness: "opencode",
+			model: null,
+			effort: null,
+			missedPolicy: "run_once",
+			catchUpMinutes: 60,
+		};
+		const refused = [403, "FORBIDDEN", "Only the owner can change schedules."];
+		const phone = async (...call: Call) => {
+			const r = await send(operator, call);
+			return [r.status, r.code, (JSON.parse(r.text) as { message?: string }).message];
+		};
+		const owner = (path: string, method: string, body?: unknown) => pl.api<{ id: string; revision: number }>(path, { method, body });
+
+		expect(await phone("POST", "/schedules", schedule)).toEqual(refused);
+		expect(await db.schedule.count()).toBe(0);
+		const { id, revision } = await owner("/schedules", "POST", schedule);
+		const path = `/schedules/${id}`;
+		const renamed = { revision, schedule: { ...schedule, name: "Renamed" } };
+		const row = () => db.schedule.findUnique({ where: { id } });
+		const ticks = () => db.scheduleTick.count({ where: { scheduleId: id } });
+		const made = await row();
+
+		const got = [
+			await phone("PUT", path, renamed),
+			await phone("POST", `${path}/enabled`, { enabled: false }),
+			await phone("POST", `${path}/run`, {}),
+			await phone("DELETE", path),
+		];
+		expect(got).toEqual([refused, refused, refused, refused]);
+		expect([await row(), await ticks()]).toEqual([made, 0]);
+
+		await owner(path, "PUT", renamed);
+		expect((await row())?.name).toBe("Renamed");
+		await owner(`${path}/run`, "POST", {});
+		expect(await ticks()).toBe(1);
+		await owner(`${path}/enabled`, "POST", { enabled: false });
+		expect((await row())?.enabled).toBe(false);
+		await owner(path, "DELETE");
+		expect(await row()).toBeNull();
+	});
+
 	it("is refused FORBIDDEN on what is the owner's", async () => {
 		const got = [
-			await send(operator, ["POST", "/schedules", {}]),
 			await send(operator, ["PUT", "/settings/telemetry", { enabled: true }]),
 			await send(operator, ["POST", "/pairing/links", {}]),
 			await send(operator, ["POST", "/settings/update/install/cancel", {}]),
@@ -358,7 +420,6 @@ describe("a device paired to operate", () => {
 		].map((r) => [r.status, r.code]);
 
 		expect(got).toEqual([
-			[403, "FORBIDDEN"],
 			[403, "FORBIDDEN"],
 			[403, "FORBIDDEN"],
 			[403, "FORBIDDEN"],

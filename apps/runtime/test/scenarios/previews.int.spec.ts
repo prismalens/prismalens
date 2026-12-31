@@ -10,6 +10,7 @@ import type { Preview } from "@prismalens/wire";
 import { Logger } from "../../src/host/logger/index.js";
 import { PL_TOOLS } from "@prismalens/wire/schemas";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { redeem } from "./support/device.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -147,15 +148,10 @@ describe("a preview, from off to on and back", () => {
 			label: "phone",
 			scopes: DEVICE_SCOPES,
 		});
-		const paired = await fetch(`${pl.url}/api/pairing/redeem`, {
-			method: "POST",
-			headers: { "content-type": "application/json", origin: pl.url },
-			body: JSON.stringify({ token: link.token, name: "phone" }),
-		});
-		const cookie = paired.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."))?.split(";")[0] ?? "";
+		const device = await redeem(pl.url, link.token, "phone");
 		const res = await fetch(`${pl.url}/api/previews/${ID}`, {
 			method: "PUT",
-			headers: { "content-type": "application/json", origin: pl.url, cookie },
+			headers: { "content-type": "application/json", origin: pl.url, ...device },
 			body: JSON.stringify({ on: true }),
 		});
 		expect([res.status, ((await res.json()) as { message: string }).message]).toEqual([

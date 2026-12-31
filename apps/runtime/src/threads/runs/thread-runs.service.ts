@@ -26,6 +26,7 @@ import {
 	type TurnInputPart,
 	TurnInputPartSchema,
 } from "@prismalens/wire/schemas";
+import { stopThreadScripts } from "../../agents/harness/thread-scripts.js";
 import { withAsk } from "../../automation/schedules/allowed-asks.js";
 import { Accepted } from "../../host/accepted.js";
 import * as clock from "../../host/clock.js";
@@ -40,6 +41,7 @@ import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { Prisma, type Thread } from "../../store/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { type JobDelegate, PrismaJobStore } from "../dispatch/job-store.js";
+import { recordChangesBase } from "../dispatch/thread-worktrees.js";
 import { instantTitle } from "../thread-titles.js";
 import type { InternalThreadResultDto } from "./dto/index.js";
 import { runScope, sharesAdmission } from "./run-scope.js";
@@ -190,6 +192,15 @@ export class ThreadRunsService {
 	/** By id with its relations; null for a thread of a removed project, which findFirst hides. */
 	async findById(id: string): Promise<ThreadWithRelations | null> {
 		return this.prisma.thread.findFirst({ where: { id } });
+	}
+
+	/** Keeps the branch a repository's changes are measured from; null is the automatic one. */
+	setChangesBase(
+		id: string,
+		repo: string,
+		branch: string | null,
+	): Promise<void> {
+		return recordChangesBase(this.prisma, id, repo, branch);
 	}
 
 	/**
@@ -1039,6 +1050,7 @@ export class ThreadRunsService {
 	 */
 	async delete(id: string): Promise<boolean> {
 		try {
+			stopThreadScripts([id]);
 			// pr_deliveries has no FK to the thread, so its payloads (host text) go explicitly (#1185).
 			await this.prisma.$transaction([
 				this.prisma.prDelivery.deleteMany({ where: { threadId: id } }),

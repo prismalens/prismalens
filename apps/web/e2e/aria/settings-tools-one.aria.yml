@@ -1,0 +1,14 @@
+- 'heading "Tools: one tool''s page" [level=2]'
+- heading "docs" [level=2]
+- paragraph: node, 2 arguments · Copied from Claude Code
+- text: Needs values
+- button "Add values for docs"
+- button "Show command"
+- button "Remove"
+- heading "Agents that get it" [level=3]
+- text: OpenCode
+- switch "docs for OpenCode" [checked]
+- text: Claude Code
+- switch "docs for Claude Code" [checked]
+- text: Codex
+- switch "docs for Codex"

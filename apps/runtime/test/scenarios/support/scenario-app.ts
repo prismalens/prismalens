@@ -13,6 +13,7 @@ import type {
 	RunningServices,
 	Runtime,
 } from "../../../src/bootstrap/services.js";
+import { type DeviceHeaders, redeem } from "./device.js";
 
 // Set at import, before anything reads the config: a spec that imports app code
 // first would otherwise open ~/.prismalens. `boot()` refuses if that happened.
@@ -53,7 +54,12 @@ export class ScenarioApp {
 	private app: ReturnType<typeof lookup> | null = null;
 	/** The running app's Express app: a scenario reads what it registered. */
 	express: Express | null = null;
-	private cookie = "";
+	private device: DeviceHeaders | undefined;
+	/** What this app's own paired device signs in with, for a request a scenario writes itself. */
+	get owner(): DeviceHeaders {
+		if (!this.device) throw new Error("The app has paired no device yet");
+		return this.device;
+	}
 	url = "";
 
 	/** `mcp`: the fake agent takes the gateway, so its sessions can call PrismaLens's tools. */
@@ -107,7 +113,7 @@ export class ScenarioApp {
 		const { port } = server.address() as { port: number };
 		this.url = `http://127.0.0.1:${port}`;
 		// The first boot only: a restart reads what the workspace already stored.
-		if (!this.cookie) {
+		if (!this.device) {
 			await this.pair();
 			await this.seedFakeAdapters();
 		}
@@ -242,7 +248,7 @@ export class ScenarioApp {
 				headers: {
 					"content-type": "application/json",
 					origin: this.url,
-					cookie: this.cookie,
+					...this.device,
 				},
 				body: init.body === undefined ? undefined : JSON.stringify(init.body),
 			});
@@ -275,7 +281,7 @@ export class ScenarioApp {
 		);
 		const res = await fetch(`${this.url}/api${path}`, {
 			method: "POST",
-			headers: { origin: this.url, cookie: this.cookie },
+			headers: { origin: this.url, ...this.device },
 			body,
 		});
 		const out = await res.text();
@@ -298,7 +304,7 @@ export class ScenarioApp {
 		body.append("file", file);
 		const res = await fetch(`${this.url}/api${path}`, {
 			method: "POST",
-			headers: { origin: this.url, cookie: this.cookie },
+			headers: { origin: this.url, ...this.device },
 			body,
 		});
 		const out = await res.text();
@@ -330,7 +336,7 @@ export class ScenarioApp {
 			headers: {
 				"content-type": "application/json",
 				origin: this.url,
-				cookie: this.cookie,
+				...this.device,
 			},
 			body: JSON.stringify(body),
 		});
@@ -351,7 +357,7 @@ export class ScenarioApp {
 		headers?: Record<string, string>,
 	): Promise<Response> {
 		return fetch(`${this.url}/api${path}`, {
-			headers: { ...headers, origin: this.url, cookie: this.cookie },
+			headers: { ...headers, origin: this.url, ...this.device },
 			...(signal ? { signal } : {}),
 		});
 	}
@@ -366,17 +372,7 @@ export class ScenarioApp {
 				scopes: OPERATOR_SCOPES,
 			},
 		);
-		const res = await fetch(`${this.url}/api/pairing/redeem`, {
-			method: "POST",
-			headers: { "content-type": "application/json", origin: this.url },
-			body: JSON.stringify({ token: link.token, name: "scenario" }),
-		});
-		const cookie = res.headers
-			.getSetCookie()
-			.find((c) => c.startsWith("prismalens.device."));
-		if (res.status !== 200 || !cookie)
-			throw new Error(`pairing failed: ${res.status}`);
-		this.cookie = cookie.split(";")[0];
+		this.device = await redeem(this.url, link.token, "scenario");
 	}
 
 	localRepo(name: string): string {

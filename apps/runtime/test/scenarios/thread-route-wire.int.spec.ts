@@ -17,6 +17,7 @@ describe("Thread route precedence", () => {
 	it.each([
 		["/threads/feed", { units: [] }],
 		["/threads/asks", { asks: [] }],
+		["/threads/projects", { projects: [] }],
 		["/threads/settings", { settleAfterDays: 7 }],
 		["/threads/search-messages?q=x", { hits: [] }],
 		["/threads/tree-settings", { agentsStartThreads: "ask" }],
@@ -90,8 +91,6 @@ describe("Thread route wire inventory", () => {
 		["POST", "/thread-runs/invalid/subagents/invalid/cancel", "/threads/invalid/subagents/invalid/cancel", 400],
 		["GET", "/thread-runs/invalid/subagents/invalid/events", "/threads/invalid/subagents/invalid/events", 400],
 		["POST", "/thread-runs/invalid/secrets/invalid", "/threads/invalid/secrets/invalid", 400],
-		["GET", "/thread-runs/invalid/blob", "/threads/invalid/blob", 400],
-		["GET", "/thread-runs/invalid/tree", "/threads/invalid/tree", 400],
 		["GET", "/thread-runs/invalid/diff", "/threads/invalid/diff", 400],
 		["GET", "/thread-runs/invalid/changes", "/threads/invalid/changes", 400],
 		["GET", "/thread-runs/invalid/changes/file", "/threads/invalid/changes/file", 400],

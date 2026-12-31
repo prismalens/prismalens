@@ -5,7 +5,6 @@ import { ORPCError } from "@orpc/server";
 import { SCHEDULE_HOST_ONLY, schedulesContract } from "@prismalens/wire";
 import type { Request } from "express";
 import { isOwner, requireOwner } from "../../host/access/owner.js";
-import { STARTUP_LINK_LABEL } from "../../host/auth/index.js";
 import { implement } from "../../shared/utils/implement.js";
 import { contract, type HttpFace } from "../../transport/http/route.js";
 import { writes } from "../../transport/http/throttle.js";
@@ -36,7 +35,6 @@ export class SchedulesController {
 	routes() {
 		const access = (request: Request) => ({
 			canEdit: isOwner(request),
-			hostName: STARTUP_LINK_LABEL,
 		});
 		return {
 			list: implement(schedulesContract.list).handler(async ({ context }) => ({
@@ -48,6 +46,11 @@ export class SchedulesController {
 					...access(context.request),
 					...(await this.schedules.get(input.id, input.cursor, input.limit)),
 				})),
+			),
+			messages: implement(schedulesContract.messages).handler(({ input }) =>
+				mapped(() =>
+					this.schedules.messages(input.id, input.limit, input.cursor),
+				),
 			),
 			preview: implement(schedulesContract.preview).handler(({ input }) =>
 				this.schedules.preview(input.recurrence),

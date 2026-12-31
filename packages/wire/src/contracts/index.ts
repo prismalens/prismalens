@@ -1,12 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-export type { RouteAccess, RouteMeta } from "./access.js";
+export {
+	DEVICE_KEY_HEADER,
+	DEVICE_KEY_REASON,
+	type RouteAccess,
+	type RouteMeta,
+} from "./access.js";
 export * from "./agents.js";
+export {
+	type Allowance,
+	AllowanceSchema,
+	allowancesContract,
+} from "./allowances.js";
 // Import individual contracts
 export { attentionContract } from "./attention.js";
 export { browserContract } from "./browser.js";
 export { draftsContract, referencesContract } from "./composer.js";
+export {
+	HOME_HOST,
+	HOST_STATES,
+	type HostFrame,
+	HostFrameSchema,
+	HostLiveSchema,
+	type HostState,
+	HostStateSchema,
+	hostsContract,
+	type PairedHost,
+	PairedHostSchema,
+} from "./hosts.js";
 export { type InstanceInfo, instanceContract } from "./instance.js";
 export { integrationsContract } from "./integrations.js";
 export {
@@ -61,6 +83,7 @@ export {
 } from "./setup.js";
 export { sourcesContract } from "./sources.js";
 export { terminalContract } from "./terminal.js";
+export { threadFilesContract } from "./thread-files.js";
 export { ARRANGE_THREADS, threadGroupsContract } from "./thread-groups.js";
 export { threadRunsContract } from "./thread-runs.js";
 export { threadTreeContract } from "./thread-tree.js";
@@ -69,10 +92,12 @@ export * from "./tool-clients.js";
 export { usageContract } from "./usage.js";
 
 import { agentsContract } from "./agents.js";
+import { allowancesContract } from "./allowances.js";
 // Re-import for combined contract
 import { attentionContract } from "./attention.js";
 import { browserContract } from "./browser.js";
 import { draftsContract, referencesContract } from "./composer.js";
+import { hostsContract } from "./hosts.js";
 import { instanceContract } from "./instance.js";
 import { integrationsContract } from "./integrations.js";
 import { liveContract } from "./live.js";
@@ -90,6 +115,7 @@ import { settingsContract } from "./settings.js";
 import { setupContract } from "./setup.js";
 import { sourcesContract } from "./sources.js";
 import { terminalContract } from "./terminal.js";
+import { threadFilesContract } from "./thread-files.js";
 import { threadGroupsContract } from "./thread-groups.js";
 import { threadRunsContract } from "./thread-runs.js";
 import { threadTreeContract } from "./thread-tree.js";
@@ -108,7 +134,9 @@ export type Contract = {
 	drafts: typeof draftsContract;
 	references: typeof referencesContract;
 	threadRuns: typeof threadRunsContract;
+	threadFiles: typeof threadFilesContract;
 	live: typeof liveContract;
+	allowances: typeof allowancesContract;
 	previews: typeof previewsContract;
 	projectImport: typeof projectImportContract;
 	projectSettings: typeof projectSettingsContract;
@@ -121,6 +149,7 @@ export type Contract = {
 	sources: typeof sourcesContract;
 	setup: typeof setupContract;
 	operator: typeof operatorContract;
+	hosts: typeof hostsContract;
 	instance: typeof instanceContract;
 	pairing: typeof pairingContract;
 	push: typeof pushContract;
@@ -139,7 +168,9 @@ export const contract: Contract = {
 	drafts: draftsContract,
 	references: referencesContract,
 	threadRuns: threadRunsContract,
+	threadFiles: threadFilesContract,
 	live: liveContract,
+	allowances: allowancesContract,
 	previews: previewsContract,
 	projectImport: projectImportContract,
 	projectSettings: projectSettingsContract,
@@ -152,6 +183,7 @@ export const contract: Contract = {
 	sources: sourcesContract,
 	setup: setupContract,
 	operator: operatorContract,
+	hosts: hostsContract,
 	instance: instanceContract,
 	pairing: pairingContract,
 	push: pushContract,

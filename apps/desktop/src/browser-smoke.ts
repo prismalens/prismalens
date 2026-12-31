@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { DEVICE_KEY_HEADER } from "@prismalens/wire";
 import {
 	type BrowserWindow,
 	clipboard,
@@ -25,10 +26,10 @@ export async function runBrowserSmoke(
 	if (command.op === "api") {
 		const { method, path, body } = command;
 		return window.webContents.executeJavaScript(
-			`fetch(${JSON.stringify(path)}, { method: ${JSON.stringify(method)}, ${
+			`fetch(${JSON.stringify(path)}, { method: ${JSON.stringify(method)}, headers: { "content-type": "application/json", ${JSON.stringify(DEVICE_KEY_HEADER)}: window.prismalensDesktop.deviceKey() ?? "" }, ${
 				body === undefined
 					? ""
-					: `headers: { "content-type": "application/json" }, body: ${JSON.stringify(JSON.stringify(body))}`
+					: `body: ${JSON.stringify(JSON.stringify(body))}`
 			} }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }))`,
 		);
 	}

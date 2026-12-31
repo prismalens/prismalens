@@ -224,7 +224,11 @@ async function make(/** @type {string[]} */ argv) {
 		const dismissed = await page.evaluate(() =>
 			fetch("/api/projects/import/dismiss", {
 				method: "POST",
-				headers: { "content-type": "application/json" },
+				headers: {
+					"content-type": "application/json",
+					"x-prismalens-device-key":
+						localStorage.getItem("prismalens.device.key") ?? "",
+				},
 				body: JSON.stringify({ dismissed: true }),
 			}).then((r) => r.status),
 		);

@@ -142,7 +142,10 @@ export function findWarnings(text) {
 			const m = l.match(re);
 			if (m) {
 				const context = kind === "pino" && l.match(/"context":"([^"]+)"/);
-				const message = (m[1] ?? "").trim();
+				// A Prisma error's text starts with a line break: its next line names it.
+				const message =
+					(m[1] ?? "").trim() ||
+					(lines.slice(i + 1).find((x) => x.trim() !== "") ?? "").trim();
 				found.push({
 					kind,
 					message: context ? `[${context[1]}] ${message}` : message,

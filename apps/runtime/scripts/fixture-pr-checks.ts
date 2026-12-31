@@ -15,6 +15,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { threadPath } from "@prismalens/wire/thread-paths";
+import { deviceHeaders } from "../../../scripts/lib/device-headers.mjs";
 import { firstSlotAtOrAfter } from "../src/automation/schedules/recurrence.js";
 import { scheduledRunTitle } from "../src/automation/schedules/schedule-text.js";
 import { prisma } from "../src/store/index.js";
@@ -82,11 +83,8 @@ async function connect(url: string): Promise<Api> {
 		headers: { "content-type": "application/json", origin: url },
 		body: JSON.stringify({ token, name: "PR checks fixture" }),
 	});
-	const cookie = redeemed.headers
-		.getSetCookie()
-		.find((c) => c.startsWith("prismalens.device."))
-		?.split(";")[0];
-	if (!redeemed.ok || !cookie)
+	const device = await deviceHeaders(redeemed);
+	if (!device)
 		throw new Error(
 			`Pairing failed: ${redeemed.status} ${await redeemed.text()}`,
 		);
@@ -99,7 +97,7 @@ async function connect(url: string): Promise<Api> {
 			headers: {
 				"content-type": "application/json",
 				origin: url,
-				cookie,
+				...device,
 				"sec-fetch-site": "same-origin",
 			},
 			body: init.body === undefined ? undefined : JSON.stringify(init.body),
@@ -543,7 +541,9 @@ async function sessionLanes(id: string): Promise<void> {
 			event: JSON.stringify(e),
 		})),
 	});
-	const at = (n: number) => new Date(start + n * 1000);
+	// After the thread's message, as the agent that answers it would start them.
+	const now = Date.now();
+	const at = (n: number) => new Date(now + n);
 	const rows = [
 		["s-run", "Search the logs", "running", null],
 		["s-fail", "Read the schema", "failed", at(20)],

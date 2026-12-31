@@ -92,7 +92,7 @@ export function StepCard({
 	flagged,
 	onSeeFlag,
 	ask,
-	fileSha,
+	hasFile,
 	onOpenFile,
 	nested,
 	rest,
@@ -107,8 +107,8 @@ export function StepCard({
 	onSeeFlag?: () => void;
 	/** The agent asked before this call; the ask itself waits in the dock (#820). */
 	ask?: AskRecord;
-	/** The commit a read step's file is shown at; absent when it is outside the run's code. */
-	fileSha?: string;
+	/** The step read a file in one of the thread's folders. */
+	hasFile?: boolean;
 	onOpenFile?: () => void;
 	/** Under its group's line: indented one icon's width. */
 	nested?: boolean;
@@ -142,7 +142,7 @@ export function StepCard({
 			: step.unfinished
 				? "The turn ended before this call answered."
 				: null;
-	const canOpenFile = !!fileSha && !!onOpenFile;
+	const canOpenFile = !!hasFile && !!onOpenFile;
 	const exit = exitCode(step);
 	const change = open && step.change ? changeText(step.change) : null;
 	const whole =
@@ -298,7 +298,7 @@ export function StepCard({
 								shell={!!step.shell}
 							/>
 						)}
-						{fileSha && onOpenFile && (
+						{canOpenFile && (
 							<button
 								type="button"
 								id={`open-step-${step.n}`}
@@ -306,7 +306,7 @@ export function StepCard({
 								className="self-start text-meta text-accent underline underline-offset-[3px] decoration-[oklch(from_var(--accent)_l_c_h/0.4)] hover:decoration-current"
 								data-testid="step-open-file"
 							>
-								Open the file at {fileSha.slice(0, 7)}
+								Open the file
 							</button>
 						)}
 						{step.html && step.ok === true ? (

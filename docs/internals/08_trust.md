@@ -6,23 +6,28 @@ PrismaLens runs the user's own agents on the user's own machine, with no sandbox
 
 - **Access**: `apps/runtime/src/host/auth/` and `apps/runtime/src/host/access/`, with request checks in `apps/runtime/src/transport/middlewares/`.
 - **Secrets at rest**: `apps/runtime/src/integrations/engine/token-vault.ts`, `apps/runtime/src/integrations/api/crypto/`, and the key in `apps/runtime/src/host/config/utils/encryption-key.ts`.
+- **Tool server sign-ins**: `apps/runtime/src/transport/tool-servers/`.
 - **Agent launch**: `apps/runtime/src/agents/engine/launch/policy.ts` and `packages/agent-host/src/launch.ts`.
 - **Permissions**: `apps/runtime/src/agents/engine/run/permission.ts`, `auto-review.ts`, `redact.ts` and `fence.ts`.
 - **Data out**: `apps/runtime/src/host/telemetry/` and `apps/runtime/src/threads/images/`.
 
 ## How it works
 
-**No accounts; devices pair.** The host mints a one-time link and a device exchanges it for a token it keeps until revoked. Only hashes are stored, and the link token travels in the URL fragment so it never reaches a server log. Home-wide settings and credentials belong to the host's own session.
+**No accounts; devices pair.** The host mints a one-time link and a device exchanges it for a token it keeps until revoked, and a key of its own. Reading takes the token; every route above `view` takes both. Only hashes of tokens are stored, and the link token travels in the URL fragment so it never reaches a server log. Home-wide settings and credentials belong to the host's own session.
+
+**A paired computer is reached through this one.** This is a preview, off until the owner turns it on. The owner pastes a link made on the other computer, and this one becomes its device, with the token and key stored encrypted. The page only ever talks to its own server, which passes a request on when this device could make it here and the other computer lets this one make it there. Pairing, the owner's routes and a third computer are never passed on, and a redirect is refused.
 
 **Every route is closed unless marked public.** `AuthGuard` denies by default; only pairing and health are open. A host-header allowlist stops DNS rebinding, and cross-site requests that change state are refused.
 
 **Secrets are encrypted at rest.** The key comes from the environment, a named file, or a file created on first run with owner-only permissions. A named key file that can't be read is an error, never a quiet new key. Saved tokens show a fingerprint, never their value.
 
+**A tool server's sign-in never reaches the agent.** This applies when PrismaLens signs in to shared tool servers, which is switched off. A sign-in belongs to the server exactly as the user approved it, and secrets are taken only on this computer or over HTTPS. An address inside the user's network that a server names later is asked about before anything is sent to it. A turn without a person's message can't call the tools of a server signed in to this way. Ended sign-ins are listed outside `H/data`, so restoring an older database brings none back.
+
 **An agent's environment depends on who started it.** A person's thread inherits the user's environment minus PrismaLens's own secrets. Anything started without a person, such as a schedule, gets an allowlist only and no GitHub token, because that text can be written by an attacker. Untrusted text is fenced, and the agent is told to report instructions found in it, not follow them.
 
-**Permission levels answer the agent's asks.** Each level maps onto the agent's own modes (see [agents](02_agents.md)). At Ask always, every request waits for the person. Every agent gets its level in the way it supports. At Auto, the rules reviewer (`apps/runtime/src/agents/engine/run/auto-review.ts`) passes edits inside the thread's folders, read-only commands and the project's test, build and lint scripts, and sends anything else to the person. Levels don't cover code an agent loads from a repository and runs without asking, such as plugins, hooks and tool servers. An unwatched run refuses every request.
+**Permission levels answer the agent's asks.** Each level maps onto the agent's own modes (see [agents](02_agents.md)). At Ask always, every request waits for the person. Every agent gets its level in the way it supports. At Auto, the rules reviewer (`apps/runtime/src/agents/engine/run/auto-review.ts`) passes edits inside the thread's folders, read-only commands and the project's test, build and lint scripts. At Auto, the agent can open a pull request for a branch already pushed in a thread repository, through the tool or with an explicit head on the command line. A command that could also push or fork still asks. Anything else goes to the person. Levels don't cover code an agent loads from a repository and runs without asking, such as plugins, hooks and tool servers. An unwatched run refuses every request.
 
-**Agent writes are narrow.** An agent opens pull requests only through the backend, and only mid-turn. Injected tokens are redacted if an agent echoes them.
+**Agent writes are narrow.** The built-in tool opens pull requests through the backend. Injected tokens are redacted if an agent echoes them.
 
 **An agent's page can't act.** An allowlist cleans it before the sandbox, which a middle-clicked link escapes. Saved copies keep both.
 

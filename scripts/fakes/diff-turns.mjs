@@ -9,6 +9,7 @@
 import { execFileSync, execSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { deviceHeaders } from "../lib/device-headers.mjs";
 import { threadPath } from "../lib/thread-paths.mjs";
 import { installFakeAgent, loadSession } from "./fake-acp-agent.mjs";
 
@@ -51,11 +52,8 @@ async function main() {
 		headers: { "content-type": "application/json", origin: url },
 		body: JSON.stringify({ token, name: "diff-turns fixture" }),
 	});
-	const cookie = redeemed.headers
-		.getSetCookie()
-		.find((c) => c.startsWith("prismalens.device."))
-		?.split(";")[0];
-	if (!redeemed.ok || !cookie)
+	const device = await deviceHeaders(redeemed);
+	if (!device)
 		throw new Error(
 			`Pairing failed: ${redeemed.status} ${await redeemed.text()}`,
 		);
@@ -65,7 +63,7 @@ async function main() {
 			headers: {
 				"content-type": "application/json",
 				origin: url,
-				cookie,
+				...device,
 				"sec-fetch-site": "same-origin",
 			},
 			body: init.body === undefined ? undefined : JSON.stringify(init.body),

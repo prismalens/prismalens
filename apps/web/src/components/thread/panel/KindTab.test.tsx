@@ -6,7 +6,10 @@ import type { ThreadContext } from "@prismalens/wire";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { KindTab, recurrenceLine } from "./KindTab";
+import { terminalStore } from "@/lib/terminal/store";
+import { KindTab } from "./KindTab";
+
+type ProjectContext = Extract<ThreadContext, { kind: "project" }>;
 
 const { removeSpy } = vi.hoisted(() => ({ removeSpy: vi.fn() }));
 
@@ -49,10 +52,8 @@ vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children: ReactNode }) => children,
 }));
 
-vi.mock("@/components/terminal/RunInTerminal", () => ({
-	RunInTerminal: ({ command }: { command: string }) => (
-		<span data-testid="run-terminal">{command}</span>
-	),
+vi.mock("@/lib/terminal/use-terminal-availability", () => ({
+	useTerminalAvailability: () => ({ available: true }),
 }));
 
 (
@@ -85,71 +86,9 @@ const baseContext = {
 	pullRequests: [],
 };
 
-describe("recurrenceLine (#1024)", () => {
-	it.each([
-		[
-			{ type: "cron" as const, expr: "0 9 * * 1-5", timezone: "UTC" },
-			"0 9 * * 1-5 (UTC)",
-		],
-		[
-			{
-				type: "interval" as const,
-				everyMinutes: 60,
-				anchorAt: "2026-11-10T00:00:00.000Z",
-			},
-			"Every hour",
-		],
-		[
-			{
-				type: "interval" as const,
-				everyMinutes: 1440,
-				anchorAt: "2026-11-10T00:00:00.000Z",
-			},
-			"Every day",
-		],
-		[
-			{
-				type: "interval" as const,
-				everyMinutes: 90,
-				anchorAt: "2026-11-10T00:00:00.000Z",
-			},
-			"Every 90 minutes",
-		],
-		[null, "Runs only when started"],
-	])("recurrenceLine for %j returns %s", (recurrence, expected) => {
-		expect(recurrenceLine(recurrence)).toBe(expected);
-	});
-});
-
 describe("KindTab (#1024)", () => {
-	it("renders kind-tab-schedule with recurrence line and last runs", async () => {
-		const context: ThreadContext = {
-			...baseContext,
-			kind: "schedule",
-			schedule: {
-				id: "sch-1",
-				name: "Morning check",
-				recurrence: {
-					type: "cron",
-					expr: "0 9 * * 1-5",
-					timezone: "UTC",
-				},
-				nextRunAt: null,
-				lastRuns: [],
-			},
-		};
-
-		await act(async () => {
-			root.render(<KindTab context={context} />);
-		});
-
-		const el = container.querySelector('[data-testid="kind-tab-schedule"]');
-		expect(el).not.toBeNull();
-		expect(container.textContent).toContain("0 9 * * 1-5 (UTC)");
-	});
-
 	it("renders kind-tab-project with a script command", async () => {
-		const context: ThreadContext = {
+		const context: ProjectContext = {
 			...baseContext,
 			kind: "project",
 			project: {
@@ -169,8 +108,37 @@ describe("KindTab (#1024)", () => {
 		expect(container.textContent).toContain("pnpm build");
 	});
 
+	it("runs a declared script at one press; a second shows the same terminal", async () => {
+		const leave = terminalStore.registerHost();
+		const context: ProjectContext = {
+			...baseContext,
+			kind: "project",
+			project: { id: "proj-1", name: "Webapp" },
+			scripts: [{ runner: "pnpm", name: "build", command: "pnpm build" }],
+		};
+		await act(async () => root.render(<KindTab context={context} />));
+		const play = () =>
+			container.querySelector<HTMLElement>('[data-testid="script-play"]');
+		expect(play()?.getAttribute("aria-label")).toBe(
+			"Run build in a new terminal",
+		);
+		await act(async () => play()?.click());
+		expect(play()?.getAttribute("aria-label")).toBe(
+			"build runs. Open its terminal",
+		);
+		await act(async () => play()?.click());
+		const { tabs } = terminalStore.get();
+		expect(tabs.map((t) => [t.title, t.script])).toEqual([
+			["build", "th-1:pnpm:build"],
+		]);
+		await act(async () => {
+			terminalStore.closeTab(tabs[0].id);
+			leave();
+		});
+	});
+
 	it("renders stored scripts with edit and remove buttons for machine owner", async () => {
-		const context: ThreadContext = {
+		const context: ProjectContext = {
 			...baseContext,
 			machine: { ...baseContext.machine, isOwner: true },
 			kind: "project",
@@ -216,8 +184,40 @@ describe("KindTab (#1024)", () => {
 		).toBeNull();
 	});
 
+	it("offers no play for a saved script with no command for this computer", async () => {
+		const leave = terminalStore.registerHost();
+		const stored = {
+			runner: "custom" as const,
+			name: "seed",
+			command: "make seed",
+		};
+		const context: ProjectContext = {
+			...baseContext,
+			kind: "project",
+			project: { id: "proj-1", name: "Webapp" },
+			scripts: [
+				{ ...stored, id: "s-1" },
+				{ ...stored, id: "s-2", name: "build", line: "make.exe build" },
+				{ runner: "pnpm", name: "lint", command: "pnpm lint" },
+			],
+		};
+		await act(async () => root.render(<KindTab context={context} />));
+		expect(
+			[...container.querySelectorAll('[data-testid="script-row"]')].map((row) =>
+				row
+					.querySelector('[data-testid="script-play"]')
+					?.getAttribute("aria-label"),
+			),
+		).toEqual([
+			undefined,
+			"Run build in a new terminal",
+			"Run lint in a new terminal",
+		]);
+		await act(async () => leave());
+	});
+
 	it("renders empty state 'No scripts yet' when scripts list is empty", async () => {
-		const context: ThreadContext = {
+		const context: ProjectContext = {
 			...baseContext,
 			kind: "project",
 			project: {
@@ -235,7 +235,7 @@ describe("KindTab (#1024)", () => {
 	});
 
 	it("renders Add script button only for machine owner and opens ScriptDialog", async () => {
-		const nonOwnerContext: ThreadContext = {
+		const nonOwnerContext: ProjectContext = {
 			...baseContext,
 			machine: { ...baseContext.machine, isOwner: false },
 			kind: "project",
@@ -252,7 +252,7 @@ describe("KindTab (#1024)", () => {
 
 		expect(container.querySelector('[data-testid="script-add"]')).toBeNull();
 
-		const ownerContext: ThreadContext = {
+		const ownerContext: ProjectContext = {
 			...baseContext,
 			machine: { ...baseContext.machine, isOwner: true },
 			kind: "project",
@@ -295,7 +295,7 @@ describe("KindTab (#1024)", () => {
 	});
 
 	it("opens ScriptDialog with script when edit button is clicked", async () => {
-		const context: ThreadContext = {
+		const context: ProjectContext = {
 			...baseContext,
 			machine: { ...baseContext.machine, isOwner: true },
 			kind: "project",
@@ -335,7 +335,7 @@ describe("KindTab (#1024)", () => {
 	});
 
 	it("opens remove confirmation and calls remove mutation on confirm", async () => {
-		const context: ThreadContext = {
+		const context: ProjectContext = {
 			...baseContext,
 			machine: { ...baseContext.machine, isOwner: true },
 			kind: "project",
@@ -373,19 +373,5 @@ describe("KindTab (#1024)", () => {
 		});
 
 		expect(removeSpy).toHaveBeenCalledWith({ op: "remove", scriptId: "s-1" });
-	});
-
-	it("renders nothing when context kind is none", async () => {
-		const context: ThreadContext = {
-			...baseContext,
-			kind: "none",
-			helperPlace: null,
-		};
-
-		await act(async () => {
-			root.render(<KindTab context={context} />);
-		});
-
-		expect(container.innerHTML).toBe("");
 	});
 });

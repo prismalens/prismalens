@@ -5,8 +5,10 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { DEVICE_KEY_HEADER } from "@prismalens/wire";
 import { THREAD_RECORDS_PATH } from "@prismalens/wire/thread-paths";
 import { readSim } from "../bar/bar";
+import { keyInState } from "../device-key";
 import { openNewThread } from "../new-thread";
 
 /**
@@ -16,6 +18,10 @@ import { openNewThread } from "../new-thread";
  */
 const SIM_DIR = resolve(process.env.BAR_SIM_DIR ?? "../../.sim");
 const SHOTS = resolve(process.env.B_SHOTS ?? "test-results/thread-panel-b");
+const STORAGE = resolve(
+	process.env.BAR_OUT ?? "test-results/bar",
+	"paired-state.json",
+);
 const sim = readSim(SIM_DIR);
 const LOOP = /#185|Maximum update depth/;
 
@@ -32,7 +38,11 @@ async function api<T = Json>(
 ): Promise<T> {
 	const res = await page.request.fetch(`${sim.url}/api${path}`, {
 		method: init.method ?? "GET",
-		headers: { origin: sim.url, "sec-fetch-site": "same-origin" },
+		headers: {
+			origin: sim.url,
+			"sec-fetch-site": "same-origin",
+			[DEVICE_KEY_HEADER]: keyInState(STORAGE),
+		},
 		...(init.data === undefined ? {} : { data: init.data }),
 	});
 	expect(res.status(), `${init.method ?? "GET"} ${path}`).toBeLessThan(300);
@@ -219,10 +229,47 @@ test("B3: Add script stores a custom script before the detected ones, and Run st
 		.getByTestId("script-row")
 		.filter({ hasText: "pnpm db:seed" });
 	await expect(row).toHaveAttribute("data-runner", "custom");
-	await row.getByTestId("run-in-terminal").click();
-	await expect(page.locator("[data-testid=terminal-draft] input")).toHaveValue(
-		"pnpm db:seed",
+	const play = row.getByTestId("script-play");
+	await play.click();
+	// Its folder has no such script, so it ends at once, in a tab named after it.
+	await expect(page.getByRole("tab", { name: "seed" })).toBeVisible();
+	await expect(play).toHaveAttribute("data-is", "idle");
+	// The details box runs one the same way, and leads back to its tab while it runs.
+	const added = await api<{ scripts: Script[] }>(
+		page,
+		`/repositories/${fixture.project}/scripts`,
+		{
+			method: "POST",
+			data: {
+				name: "wait",
+				command: 'node -e "setTimeout(() => {}, 120000)"',
+			},
+		},
 	);
+	const wait = added.scripts.find((s) => s.name === "wait");
+	await openThread(page);
+	const box = page.getByTestId("details-card");
+	const terminal = page.getByTestId("terminal-panel");
+	const press = (name: string) =>
+		box.getByRole("button", { name: `Run ${name} in a new terminal` });
+	await press("wait").click();
+	const tab = terminal.getByRole("tab", { name: "wait" });
+	await expect(tab).toHaveAttribute("aria-selected", "true");
+	const running = box.getByRole("button", {
+		name: "wait runs. Open its terminal",
+	});
+	await expect(running).toHaveAttribute("data-is", "running");
+	await terminal.getByRole("button", { name: "Hide the terminal" }).click();
+	await expect(terminal).toBeHidden();
+	await running.click();
+	await expect(tab).toHaveAttribute("aria-selected", "true");
+	await expect(tab).toHaveCount(1);
+	await terminal.locator(".xterm:visible").click();
+	await page.keyboard.press("Control+c");
+	await expect(press("wait")).toHaveAttribute("data-is", "idle");
+	await api(page, `/repositories/${fixture.project}/scripts/${wait?.id}`, {
+		method: "DELETE",
+	});
 	await shot(page, "03", "script-added");
 });
 
@@ -328,33 +375,43 @@ test("B6: a commit on the detached worktree shows its tip and offers a branch th
 	);
 	expect(branch.length).toBeLessThanOrEqual(50);
 	await openThread(page);
-	await expect(page.getByTestId("details-detached").first()).toHaveText(
-		`Run copy of main at ${repo?.tip?.slice(0, 7)}`,
+	await expect(page.getByTestId("details-branch").first()).toHaveText(
+		`at ${repo?.tip?.slice(0, 7)}`,
 	);
-	const action = page.getByTestId("details-git-action").first();
+	const action = page.getByTestId("details-git").first();
 	await expect(action).toHaveAttribute("data-action", "branchAndPush");
-	await expect(action).toHaveText("Create branch and push");
+	await expect(action).toHaveText("Create branch");
 	await action.click();
+	await page.getByTestId("menu-branchAndPush").click();
 	const dialog = page.getByRole("dialog");
 	await expect(dialog.getByLabel("Branch name")).toHaveValue(branch);
 	await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();
 	// The action runs the shared operation; it no longer writes a prompt into the composer.
 	await expect(page.getByTestId("composer-input").first()).toHaveText("");
 	await shot(page, "06", "detached");
-	// The docked box gives the place name its whole width; the split folds to an icon first.
-	const place = page.getByTestId("details-place-name").first();
-	const fit = await place.evaluate((el) => {
-		const box = el.parentElement as HTMLElement;
-		return { scroll: box.scrollWidth, client: box.clientWidth };
-	});
-	expect(fit.scroll).toBeLessThanOrEqual(fit.client);
-	// This name needs the room, so the openers fold into one button naming the default.
-	await expect(page.getByTestId("details-open-with").first()).toHaveAttribute(
+	await expect(page.getByTestId("details-open-folder").first()).toHaveAttribute(
 		"aria-label",
-		/^Open with \(.+ by default\)$/,
+		/^Open in .+$/,
 	);
+	// The project's line holds its long name and both openers inside the dock.
+	const dock = page.getByTestId("details-dock");
+	await expect(dock.getByTestId("details-open-folder")).toBeVisible();
+	await expect(dock.getByTestId("details-open-with")).toBeVisible();
+	const fit = await dock.getByTestId("details-place").evaluate((place) => {
+		const line = place.parentElement as HTMLElement;
+		const edge = line.closest('[data-testid="details-dock"]') as HTMLElement;
+		const end = line.querySelector('[data-testid="details-open-with"]');
+		return {
+			overflow: line.scrollWidth - line.clientWidth,
+			past:
+				(end?.getBoundingClientRect().right ?? Number.POSITIVE_INFINITY) -
+				edge.getBoundingClientRect().right,
+		};
+	});
+	expect(fit.overflow).toBe(0);
+	expect(fit.past).toBeLessThanOrEqual(0);
 	await page
-		.getByTestId("details-place")
+		.getByTestId("details-card")
 		.first()
 		.screenshot({ path: `${SHOTS}/b-06-docked-place.png` });
 });

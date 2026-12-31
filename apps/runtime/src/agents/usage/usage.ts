@@ -63,7 +63,10 @@ export function readTurnUsage(event: string) {
 		const raw = JSON.parse(event) as { kind?: unknown; usage?: unknown };
 		if (raw.kind !== "turn_usage") return null;
 		const parsed = TurnUsageSchema.safeParse(raw.usage);
-		return parsed.success ? parsed.data : null;
+		if (!parsed.success) return null;
+		// The schema strips `identity`; turnIdentity reads it when the turn recorded one.
+		const identity = (raw.usage as { identity?: unknown }).identity;
+		return identity === undefined ? parsed.data : { ...parsed.data, identity };
 	} catch {
 		return null;
 	}

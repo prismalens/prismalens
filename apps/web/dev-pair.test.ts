@@ -3,7 +3,7 @@
 
 import type { IncomingMessage } from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isLocalRequest, isPaired } from "./dev-pair.ts";
+import { isLocalRequest, isPaired, keepKeyPage } from "./dev-pair.ts";
 
 function request(remoteAddress: string, host: string): IncomingMessage {
 	return { socket: { remoteAddress }, headers: { host } } as IncomingMessage;
@@ -53,5 +53,24 @@ describe("isPaired", () => {
 		await expect(isPaired("http://api", undefined)).rejects.toThrow(
 			"whoami 500",
 		);
+	});
+});
+
+describe("keepKeyPage", () => {
+	it("stores the key where the app reads it, then opens the page asked for, whatever its address holds", () => {
+		const page = keepKeyPage("k1", "/threads?q=</script>\"");
+		const script = page.slice(
+			page.indexOf("<script>") + "<script>".length,
+			page.lastIndexOf("</script>"),
+		);
+		const stored: string[][] = [];
+		const opened: string[] = [];
+		new Function("localStorage", "location", script)(
+			{ setItem: (...item: string[]) => stored.push(item) },
+			{ replace: (url: string) => opened.push(url) },
+		);
+		expect(stored).toEqual([["prismalens.device.key", "k1"]]);
+		expect(opened).toEqual(["/threads?q=</script>\""]);
+		expect(script).not.toContain("</script>");
 	});
 });

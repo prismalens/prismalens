@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
 	chmodSync,
@@ -24,6 +24,7 @@ import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { generateUpdateSigningKeypair } from "builder-util";
 import { verifyManifestSignatures } from "builder-util-runtime";
 import { buildSync } from "esbuild";
@@ -32,6 +33,7 @@ import { installFakeAgent } from "../../../scripts/fakes/fake-acp-agent.mjs";
 import { restartResumes } from "../../../scripts/journeys/restart-resumes.mjs";
 import { requireDisposableWindowsRunner } from "../../../scripts/lib/desktop-control.mjs";
 import { resolveWindowsPowerShell } from "../../runtime/src/host/config/utils/windows-powershell.ts";
+import { unpackedApp } from "./unpacked-app.mjs";
 
 requireDisposableWindowsRunner();
 
@@ -217,6 +219,33 @@ function replaced(executable, to) {
 	}
 }
 
+/** The key an app from before device keys never keeps, claimed the way today's window claims its own. */
+async function claimDeviceKey({ baseUrl, token }) {
+	// Loaded here: the refusal above has to work before the app is compiled.
+	const { claimTerminalKey } = await import("../dist/session.js");
+	const { pairOperatorSpawn } = await import("../dist/supervisor.js");
+	const app = unpackedApp();
+	const { command, args, env } = pairOperatorSpawn({
+		execPath: app,
+		// Inside the archive, which only Electron can read into.
+		backendMain: join(
+			dirname(app),
+			"resources/prismalens.asar/prismalens/dist/bin/prismalens.js",
+		),
+		workspaceDir: workspace,
+		env: process.env,
+	});
+	const keys = await claimTerminalKey({
+		baseUrl,
+		token,
+		pairOperator: async () =>
+			(await promisify(execFile)(command, args, { env, timeout: 60_000 }))
+				.stdout,
+	});
+	assert.ok(keys, "The running app's session was given no device key");
+	return keys.deviceKey;
+}
+
 async function update(
 	executable,
 	directory,
@@ -304,6 +333,7 @@ async function update(
 			const backend = () => JSON.parse(readFileSync(journey.ready, "utf8"));
 			let running = backend();
 			assert.equal(running.version, from);
+			running.deviceKey ??= await claimDeviceKey(running);
 			const raw = (path, init) =>
 				fetch(running.baseUrl + path, {
 					signal: AbortSignal.timeout(10_000),
@@ -322,7 +352,10 @@ async function update(
 					async api(path, init = {}) {
 						const res = await raw(`/api${path}`, {
 							method: init.method,
-							headers: { authorization: `Bearer ${running.token}` },
+							headers: {
+								authorization: `Bearer ${running.token}`,
+								"x-prismalens-device-key": running.deviceKey,
+							},
 							body:
 								init.body === undefined ? undefined : JSON.stringify(init.body),
 						});
@@ -342,6 +375,7 @@ async function update(
 						const next = backend();
 						assert.equal(next.version, to);
 						assert.notEqual(next.pid, running.pid);
+						assert.ok(next.deviceKey, `${to} holds no device key`);
 						console.log(
 							`Updater relaunched ${to} with a new backend (PID ${running.pid} → ${next.pid})`,
 						);

@@ -14,6 +14,7 @@ import type {
 } from "@prismalens/wire";
 import {
 	AccessLevelSchema,
+	type AskAnswer,
 	EMPTY_MESSAGE,
 	hasMessage,
 	placeAttachments,
@@ -54,6 +55,7 @@ import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import type { Thread } from "../../store/index.js";
 import { contract, type HttpFace } from "../../transport/http/route.js";
 import { sharedRead } from "../../transport/live/shared-read.js";
+import type { AllowancesService } from "../asks/allowances.service.js";
 import { AskConflict, AskForbidden } from "../asks/asks.contract.js";
 import { AskInvalid, type AsksService } from "../asks/asks.service.js";
 import {
@@ -69,8 +71,11 @@ import { fromPerson } from "../dispatch/message-origin.js";
 import type { ItemWords } from "../queue/thread-queue.js";
 import type { ReferencesService } from "../references/references.service.js";
 import type { AttachmentsService } from "./attachments.service.js";
-import { EvidenceRequestRefused, readEvidenceBlob } from "./evidence-blob.js";
+import { EvidenceRequestRefused } from "./evidence-blob.js";
 import { STOPPED_QUEUED, STOPPED_UNHELD } from "./stopped-by.js";
+
+/** Branches one read of the base picker lists; typing narrows the rest. */
+const CHANGES_BASES_SHOWN = 100;
 
 /** The row keeps the address a rebuild clones; an answer never carries a legacy credential (#938). */
 export function shownWorkspace(ws: RunWorkspace | null): RunWorkspace | null {
@@ -91,6 +96,7 @@ export function shownWorkspace(ws: RunWorkspace | null): RunWorkspace | null {
 import * as clock from "../../host/clock.js";
 import { type HttpContext, implement } from "../../shared/utils/implement.js";
 import { writes } from "../../transport/http/throttle.js";
+import { canMeasureFrom, changesBases } from "./changes-base.js";
 import {
 	agentSessionsOf,
 	inheritedLevel,
@@ -99,7 +105,7 @@ import {
 	sessionsOf,
 } from "./follow-up-route.js";
 import { threadSubject } from "./run-scope.js";
-import { readRunDiff, readRunTree } from "./run-views.js";
+import { readRunDiff } from "./run-views.js";
 import { CANCEL_RETRY_MS, stopThread } from "./stop-thread.js";
 import {
 	followUpBlockedReason,
@@ -109,7 +115,12 @@ import {
 import type { ThreadSearchService } from "./thread-window/thread-search.service.js";
 import type { ThreadWindowService } from "./thread-window/thread-window.service.js";
 import type { ToolAsksService } from "./tool-asks.service.js";
-import { readWorktreeChanges } from "./worktree-changes.js";
+import {
+	baseEnv,
+	changesRoots,
+	readWorktreeChanges,
+	recordedRoot,
+} from "./worktree-changes.js";
 import {
 	readChangesFile,
 	readChangesPatch,
@@ -158,6 +169,7 @@ export class ThreadRunsController {
 		private readonly toolAsks?: ToolAsksService,
 		private readonly window?: ThreadWindowService,
 		private readonly finder?: ThreadSearchService,
+		private readonly allowances?: AllowancesService,
 	) {
 		// A refused message sent again carries the text its quotes and references add (#1334 L3-03).
 		dispatchService.composeContext = (input, threadId) =>
@@ -172,6 +184,33 @@ export class ThreadRunsController {
 		if (!this.window || !this.finder)
 			throw new ORPCError("NOT_IMPLEMENTED", { message: "No thread window" });
 		return { window: this.window, finder: this.finder };
+	}
+
+	/** "Always allow" on a plain command's ask: kept for the ask's project, and the ask answered once. */
+	private async standingYes(
+		threadId: string,
+		askId: string,
+		answer: AskAnswer,
+	) {
+		if (
+			!this.allowances ||
+			answer.kind !== "permission" ||
+			answer.scope !== "always" ||
+			answer.decision !== "approve"
+		)
+			return null;
+		const ask = (await this.asks.get(askId))?.ask;
+		const permission = ask?.threadId === threadId ? ask.permission : undefined;
+		if (!permission?.allow) return null;
+		if (!permission.options.some((o) => o.kind === "allow_once")) return null;
+		return {
+			answer: { ...answer, scope: "once" as const },
+			undo: await this.allowances.add({
+				threadId,
+				askId,
+				allow: permission.allow,
+			}),
+		};
 	}
 
 	/** A queued message is the session's to change: a schedule's only on the host (#1024). */
@@ -642,13 +681,16 @@ export class ThreadRunsController {
 							message: "Always allow is for a schedule's runs.",
 						});
 					const host = isOwner(request);
+					const standing = rememberForSchedule
+						? null
+						: await this.standingYes(input.id, input.askId, answer);
 					const closed = await this.asks
 						.answer(
 							input.id,
 							input.askId,
 							rememberForSchedule && answer.kind === "permission"
 								? { ...answer, scope: "once" }
-								: answer,
+								: (standing?.answer ?? answer),
 							{
 								host,
 								via: "device",
@@ -662,7 +704,8 @@ export class ThreadRunsController {
 									: {}),
 							},
 						)
-						.catch((e: unknown) => {
+						.catch(async (e: unknown) => {
+							await standing?.undo();
 							if (e instanceof AskForbidden)
 								throw new ORPCError("FORBIDDEN", { message: e.message });
 							if (e instanceof AskInvalid)
@@ -1101,39 +1144,6 @@ export class ThreadRunsController {
 				},
 			),
 
-			// GET /threads/:id/blob - A file the run read, at its recorded commit
-			getBlob: implement(threadRunsContract.getBlob).handler(
-				async ({ input }) => {
-					const thread = await this.threadRunsService.findById(input.id);
-					if (!thread) {
-						throw new ORPCError("NOT_FOUND", {
-							message: `Thread ${input.id} not found`,
-						});
-					}
-					try {
-						return await readEvidenceBlob(
-							this.parseWorkspace(thread.workspace),
-							input.sha,
-							input.path,
-						);
-					} catch (error) {
-						if (error instanceof EvidenceRequestRefused)
-							throw new ORPCError("BAD_REQUEST", { message: error.message });
-						throw error;
-					}
-				},
-			),
-
-			// GET /threads/:id/tree - One directory at a recorded commit (#973)
-			getTree: implement(threadRunsContract.getTree).handler(
-				async ({ input }) =>
-					this.runView(input.id, (ws) =>
-						readRunTree(ws, input.sha, input.prefix, {
-							recursive: input.recursive === "true",
-						}),
-					),
-			),
-
 			// GET /threads/:id/diff - A commit pair recorded at run start (#973)
 			getDiff: implement(threadRunsContract.getDiff).handler(
 				async ({ input }) =>
@@ -1168,6 +1178,42 @@ export class ThreadRunsController {
 							})),
 						};
 					}),
+			),
+
+			// GET /threads/:id/changes/bases - What the changes can be measured from
+			getChangesBases: implement(threadRunsContract.getChangesBases).handler(
+				async ({ input }) =>
+					this.runView(input.id, async (ws) => {
+						const { root, repo } = await this.changesRepo(ws, input.repo);
+						return changesBases(
+							root,
+							repo,
+							baseEnv(),
+							input.query ?? "",
+							CHANGES_BASES_SHOWN,
+						);
+					}),
+			),
+
+			// PUT /threads/:id/changes/base - Measure the changes from another branch
+			setChangesBase: implement(threadRunsContract.setChangesBase).handler(
+				async ({ input, context }) => {
+					requireOperate(context.request);
+					const { branch } = input;
+					await this.runView(input.id, async (ws) => {
+						const { root, repo } = await this.changesRepo(ws, input.repo);
+						if (branch && !(await canMeasureFrom(root, branch, baseEnv())))
+							throw new ORPCError("BAD_REQUEST", {
+								message: `There is no branch ${branch} here that this thread shares a commit with.`,
+							});
+						await this.threadRunsService.setChangesBase(
+							input.id,
+							repo.name,
+							branch,
+						);
+					});
+					return { branch };
+				},
 			),
 
 			// GET /threads/:id/changes/patch - One file's patch of a scoped diff (#1101)
@@ -1236,6 +1282,19 @@ export class ThreadRunsController {
 				throw new ORPCError("BAD_REQUEST", { message: error.message });
 			throw error;
 		}
+	}
+
+	/** The checkout of the repository a page calls `name`, found the way the changes are read. */
+	private async changesRepo(ws: RunWorkspace | null, name: string) {
+		const i = shownWorkspace(ws)?.repos.findIndex((r) => r.name === name) ?? -1;
+		const repo = ws?.layout === "folder" ? undefined : ws?.repos[i];
+		const root =
+			ws && repo ? await recordedRoot(repo.dir, changesRoots(ws)) : null;
+		if (!repo || !root)
+			throw new ORPCError("NOT_FOUND", {
+				message: "This thread's folder isn't here to compare.",
+			});
+		return { root, repo };
 	}
 
 	private parseWorkspace(raw: Thread["workspace"]) {

@@ -173,9 +173,22 @@ async function openReadThread(page: Page, contents = buildContent()) {
 				},
 			}),
 	);
+	const folders: Record<string, { folders: string[]; files: string[] }> = {
+		"": { folders: ["src"], files: [] },
+		src: { folders: [], files: ["long.ts"] },
+	};
 	await page.route(
-		(url) => url.pathname === `${api}/changes/file`,
-		(route) => route.fulfill({ json: { state: "ok", contents } }),
+		(url) => url.pathname === `${api}/files`,
+		(route) => {
+			const at = new URL(route.request().url()).searchParams.get("path") ?? "";
+			return route.fulfill({
+				json: { state: "ok", ...folders[at], stamp: null },
+			});
+		},
+	);
+	await page.route(
+		(url) => url.pathname === `${api}/files/content`,
+		(route) => route.fulfill({ json: { state: "ok", contents, stamp: null } }),
 	);
 	await page.goto(threadPath(THREAD_ID));
 }
@@ -363,15 +376,18 @@ for (const how of ["key", "mouse"])
 			timeout: 15_000,
 		});
 		await page.goto(`${threadPath(THREAD_ID)}?panel=files`);
-		const row = page.locator('[role="treeitem"][data-item-path$="long.ts"]');
-		await expect(row).toBeVisible({ timeout: 15_000 });
+		const folder = page.locator('[role="treeitem"][data-item-path="src/"]');
+		await expect(folder).toBeVisible({ timeout: 15_000 });
+		const row = page.locator('[role="treeitem"][data-item-path="src/long.ts"]');
 		const back = page.getByTestId("file-view-back");
 		if (how === "key") {
+			await folder.press("ArrowRight");
 			await row.focus();
 			await page.keyboard.press("Enter");
 			await back.focus();
 			await page.keyboard.press("Enter");
 		} else {
+			await folder.click();
 			await row.click();
 			await back.click();
 		}

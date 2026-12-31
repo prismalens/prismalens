@@ -11,7 +11,9 @@ import type {
 	TestCase,
 	TestResult,
 } from "@playwright/test/reporter";
+import { DEVICE_KEY_HEADER } from "@prismalens/wire";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { DEVICE_KEY_ITEM } from "../src/lib/device-key-item";
 import ServerWarningsReporter from "./server-warnings";
 import serverWarningsTeardown from "./server-warnings.teardown";
 
@@ -33,14 +35,14 @@ const passed = { status: "passed" } as FullResult;
 const record = (level: number, context: string, msg: string) =>
 	`${JSON.stringify({ level, time: 1, context, msg })}\n`;
 
-/** A fake API that acknowledges a log mark at once and writes it, after a pending warning, later. */
+/** A fake API that takes the paired browser's cookie and key, acknowledges a log mark at once and writes it, after a pending warning, later. */
 const APP = `
 const [log, warn] = process.argv.slice(1);
 const server = require("node:http").createServer((q, r) => {
 	let body = "";
 	q.on("data", (c) => (body += c));
 	q.on("end", () => {
-		if (q.url !== "/api/settings/about/log-mark" || q.headers.cookie !== "pl_device=owner") {
+		if (q.url !== "/api/settings/about/log-mark" || q.headers.cookie !== "pl_device=owner" || q.headers["${DEVICE_KEY_HEADER.toLowerCase()}"] !== "owner-key") {
 			r.writeHead(403).end();
 			return;
 		}
@@ -187,6 +189,9 @@ it("keeps a warning the app had not yet flushed when the run ended: the teardown
 			join(root, "stack-0", "paired-state.json"),
 			JSON.stringify({
 				cookies: [{ name: "pl_device", value: "owner", domain: "localhost" }],
+				origins: [
+					{ localStorage: [{ name: DEVICE_KEY_ITEM, value: "owner-key" }] },
+				],
 			}),
 		);
 		const reporter = new ServerWarningsReporter({ allowlist });

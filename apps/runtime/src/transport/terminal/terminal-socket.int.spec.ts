@@ -8,7 +8,8 @@ import { DeviceConnections } from "../../host/access/device-connections.js";
 import { terminalKeyFor } from "../../host/auth/index.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
-import type { Pty, PtyFactory } from "./pty.js";
+import { type Pty, type PtyFactory, scriptArgs } from "./pty.js";
+import { stopThreadScripts, stopThreadTerminals } from "../../agents/harness/thread-scripts.js";
 import { type GateDevice, TerminalGate } from "./terminal-gate.js";
 import { TerminalSocketServer } from "./terminal-socket.js";
 
@@ -61,11 +62,13 @@ let server: Server;
 let port: number;
 let gate: TerminalGate;
 let ptys: FakePty[];
+let spawned: Parameters<PtyFactory>[0][];
 let cookieDevice: GateDevice | null;
 let peer: string;
 let sockets: TerminalSocketServer;
 
-const factory: PtyFactory = () => {
+const factory: PtyFactory = (o) => {
+	spawned.push(o);
 	const p = new FakePty();
 	ptys.push(p);
 	return p;
@@ -73,6 +76,7 @@ const factory: PtyFactory = () => {
 
 beforeEach(async () => {
 	ptys = [];
+	spawned = [];
 	cookieDevice = HOST_DEVICE;
 	peer = "127.0.0.1";
 	server = createServer();
@@ -259,6 +263,50 @@ describe("TerminalSocketServer", () => {
 		ws.close();
 	});
 
+	it("starts a script's shell with its line and nothing else, once the line came", async () => {
+		const { ws } = await open(await ticketFor(), {}, "script=1&cols=90&rows=20");
+		expect(ptys).toHaveLength(0);
+		ws.send(JSON.stringify({ t: "run", d: "pnpm dev" }));
+		await vi.waitFor(() => expect(spawned).toHaveLength(1));
+		expect(spawned[0]).toMatchObject({ file: "sh", args: scriptArgs({ file: "sh", args: [] }, "pnpm dev"), cols: 90, rows: 20 });
+		ws.send(JSON.stringify({ t: "in", d: "q" }));
+		await vi.waitFor(() => expect(ptys[0].written).toEqual(["q"]));
+		const got = new Promise<string>((r) => ws.once("message", (d) => r(String(d))));
+		ptys[0].end(130);
+		expect(JSON.parse(await got)).toEqual({ t: "exit", code: 130 });
+	});
+
+	it.each([
+		["typed input", { t: "in", d: "ls\r" }],
+		["a line with control characters", { t: "run", d: "ls\nrm -rf ~" }],
+	])("closes a script's socket that starts with %s, and starts no shell", async (_, frame) => {
+		const { ws } = await open(await ticketFor(), {}, "script=1");
+		const closed = new Promise((r) => ws.once("close", r));
+		ws.send(JSON.stringify(frame));
+		await closed;
+		expect(spawned).toEqual([]);
+	});
+
+	it("closes a script's socket that waits for its line when its device is removed, and starts no shell", async () => {
+		const connections = new DeviceConnections();
+		rebuild({ connections });
+		const { ws, status } = await open(await ticketFor(), {}, "script=1");
+		expect(status).toBe("open");
+		connections.end(HOST_DEVICE.id);
+		await vi.waitFor(() => expect(ws.readyState).toBe(WebSocket.CLOSED));
+		expect(spawned).toEqual([]);
+	});
+
+	it("counts a script's socket that waits for its line among the open terminals", async () => {
+		rebuild({ maxSessions: 1 });
+		const { ws } = await open(await ticketFor(), {}, "script=1");
+		expect((await open(await ticketFor())).status).toBe(429);
+		const closed = new Promise((r) => ws.once("close", r));
+		ws.terminate();
+		await closed;
+		await vi.waitFor(async () => expect((await open(await ticketFor())).status).toBe("open"));
+	});
+
 	it("pauses the shell while the browser has too much unacknowledged output", async () => {
 		const { ws } = await open(await ticketFor());
 		ws.on("message", () => {});
@@ -340,7 +388,7 @@ describe("TerminalSocketServer", () => {
 		expect(sockets.handleUpgrade(req, {} as never, Buffer.alloc(0))).toBe(false);
 	});
 
-	it("passes thread and project query params to folder() and uses its result as pty cwd", async () => {
+	it("passes thread, project and member query params to folder() and uses its result as pty cwd", async () => {
 		const cwds: string[] = [];
 		const folder = vi.fn(async () => "/repo/worktree-1");
 		rebuild({
@@ -350,9 +398,14 @@ describe("TerminalSocketServer", () => {
 				return factory(opts);
 			},
 		});
-		const { status } = await open(await ticketFor(), {}, "thread=t-42&project=p-7");
+		const { status } = await open(await ticketFor(), {}, "thread=t-42&project=p-7&member=m-2");
 		expect(status).toBe("open");
-		expect(folder).toHaveBeenCalledWith({ thread: "t-42", project: "p-7" });
+		expect(folder).toHaveBeenCalledWith({
+			thread: "t-42",
+			project: "p-7",
+			member: "m-2",
+			script: null,
+		});
 		expect(cwds).toEqual(["/repo/worktree-1"]);
 	});
 
@@ -372,5 +425,77 @@ describe("TerminalSocketServer", () => {
 		const { status } = await open(await ticketFor(), {}, "thread=t-1");
 		expect(status).toBe("open");
 		expect(cwds).toEqual(["/shell/default"]);
+	});
+});
+
+describe("a project script's terminal", () => {
+	it.each([
+		["its folder is not there", async () => "missing" as const],
+		["finding its folder fails", async () => { throw new Error("boom"); }],
+	])("is refused with 404 when %s, and no shell starts", async (_, folder) => {
+		rebuild({ folder });
+
+		const { status } = await open(await ticketFor(), {}, "thread=t-1&script=s-1");
+
+		expect(status).toBe(404);
+		expect(spawned).toEqual([]);
+	});
+
+	it("asks for the script's folder and starts its line there", async () => {
+		const folder = vi.fn(async () => "/repo/web");
+		rebuild({ folder });
+		const { ws } = await open(await ticketFor(), {}, "project=p-1&script=s-1");
+		ws.send(JSON.stringify({ t: "run", d: "pnpm dev" }));
+		await vi.waitFor(() => expect(spawned).toHaveLength(1));
+
+		expect(folder).toHaveBeenCalledWith({ thread: null, project: "p-1", member: null, script: "s-1" });
+		expect(spawned[0]?.cwd).toBe("/repo/web");
+		ws.close();
+	});
+
+	it("is killed when its thread ends, and another thread's and a plain terminal are not", async () => {
+		const script = await open(await ticketFor(), {}, "thread=end-1&script=s");
+		script.ws.send(JSON.stringify({ t: "run", d: "a" }));
+		await vi.waitFor(() => expect(ptys).toHaveLength(1));
+		const other = await open(await ticketFor(), {}, "thread=end-2&script=s");
+		other.ws.send(JSON.stringify({ t: "run", d: "b" }));
+		await vi.waitFor(() => expect(ptys).toHaveLength(2));
+		const plain = await open(await ticketFor(), {}, "thread=end-1");
+		await vi.waitFor(() => expect(ptys).toHaveLength(3));
+
+		stopThreadScripts(["end-1"]);
+
+		expect(ptys.map((p) => p.killed)).toEqual([true, false, false]);
+		for (const { ws } of [script, other, plain]) ws.close();
+	});
+
+	it("goes with every other terminal of a thread whose folder goes, another thread's left alone", async () => {
+		const script = await open(await ticketFor(), {}, "thread=go-1&script=s");
+		script.ws.send(JSON.stringify({ t: "run", d: "a" }));
+		await vi.waitFor(() => expect(ptys).toHaveLength(1));
+		const plain = await open(await ticketFor(), {}, "thread=go-1");
+		await vi.waitFor(() => expect(ptys).toHaveLength(2));
+		const other = await open(await ticketFor(), {}, "thread=go-2");
+		await vi.waitFor(() => expect(ptys).toHaveLength(3));
+
+		stopThreadTerminals("go-1");
+
+		expect(ptys.map((p) => p.killed)).toEqual([true, true, false]);
+		for (const { ws } of [script, plain, other]) ws.close();
+	});
+
+	it("is no longer held once it has ended", async () => {
+		const { ws } = await open(await ticketFor(), {}, "thread=end-3&script=s");
+		ws.send(JSON.stringify({ t: "run", d: "a" }));
+		await vi.waitFor(() => expect(ptys).toHaveLength(1));
+		const got = new Promise<string>((r) => ws.once("message", (d) => r(String(d))));
+		ptys[0]?.end(0);
+		await got;
+		const pty = ptys[0] as FakePty;
+		pty.killed = false;
+
+		stopThreadScripts(["end-3"]);
+
+		expect(pty.killed).toBe(false);
 	});
 });

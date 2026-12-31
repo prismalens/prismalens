@@ -12,19 +12,17 @@ import {
 const emptyPreview: SettlePreview = {
 	running: 0,
 	watches: 0,
-	crons: 0,
 	worktrees: [],
 };
 
 describe("settleLine (#1024)", () => {
-	it("returns Ends 2 watches and 1 cron for 2 watches + 1 cron", () => {
+	it("returns Ends 2 watches for 2 watches", () => {
 		const p: SettlePreview = {
 			...emptyPreview,
 			watches: 2,
-			crons: 1,
 		};
 		expect(settleLine("Fix login", p)).toBe(
-			"Settled Fix login. Ends 2 watches and 1 cron",
+			"Settled Fix login. Ends 2 watches",
 		);
 	});
 

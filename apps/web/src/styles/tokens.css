@@ -12,8 +12,14 @@
 
 	--sidebar-w: 288px;
 	--rail-w: 64px;
+	/* The details box beside a thread; `kit/details.ts` reads it to decide when it fits. */
+	--box-w: 280px;
 	--header-h: 44px;
 	--reading-w: 52rem;
+	/* The list of pages beside Settings, a project and a schedule. Those pages take --lane-w, and
+	   --page-shift makes up for this list being narrower than the sidebar, so they stand where a thread does. */
+	--pages-w: 14.5rem;
+	--page-shift: max(0px, var(--sidebar-w) - var(--pages-w));
 	/* The thread's column (#1101, w2-research transcript-column): blocks take the lane,
 	   prose stops at a readable measure, your message at a share of the lane. */
 	--lane-w: 760px;
@@ -273,6 +279,7 @@
 		0 0 0 1px oklch(0.25 0.03 235 / 0.09),
 		0 6px 12px -6px oklch(0.25 0.03 235 / 0.16),
 		0 20px 36px -12px oklch(0.25 0.03 235 / 0.22);
+	--shadow-outline: inset 0 0 0 1px oklch(0.25 0.03 235 / 0.14);
 	--shadow-inset:
 		inset 0 1px 2px oklch(0.25 0.03 235 / 0.1),
 		inset 0 0 0 1px oklch(0.25 0.03 235 / 0.05);
@@ -339,6 +346,7 @@
 	--shadow-float:
 		inset 0 1px 0 oklch(1 0 0 / 0.08), 0 0 0 1px oklch(1 0 0 / 0.1),
 		0 4px 10px oklch(0 0 0 / 0.35), 0 20px 40px -10px oklch(0 0 0 / 0.6);
+	--shadow-outline: inset 0 0 0 1px oklch(1 0 0 / 0.13);
 	--shadow-inset:
 		inset 0 1px 3px oklch(0 0 0 / 0.35), inset 0 0 0 1px oklch(1 0 0 / 0.03);
 	--shadow-button:

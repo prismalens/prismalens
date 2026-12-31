@@ -9,7 +9,6 @@ export interface SettlePreview {
 	/** Agents running in the thread, its run block or its descendants. */
 	running: number;
 	watches: number;
-	crons: number;
 	worktrees: { name: string; removed: boolean; reason?: string | null }[];
 }
 
@@ -31,10 +30,7 @@ export function settleLine(
 	p: SettlePreview,
 	stopped = 0,
 ): string {
-	const ends = [
-		...(p.watches ? [n(p.watches, "watch", "watches")] : []),
-		...(p.crons ? [n(p.crons, "cron")] : []),
-	];
+	const ends = [...(p.watches ? [n(p.watches, "watch", "watches")] : [])];
 	const parts = [
 		...(ends.length ? [`Ends ${ends.join(" and ")}`] : []),
 		...p.worktrees.map((w) =>
@@ -55,6 +51,6 @@ export function settleBlocked(
 	p: SettlePreview,
 	canStop: boolean,
 ): string | null {
-	const ends = p.running + p.watches + p.crons + p.worktrees.length;
+	const ends = p.running + p.watches + p.worktrees.length;
 	return !canStop && ends > 0 ? "Settle on a device that can stop runs" : null;
 }

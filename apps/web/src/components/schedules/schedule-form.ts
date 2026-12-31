@@ -2,10 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 import type { RecurrenceInput } from "@prismalens/wire";
+import { clockIn } from "@/lib/format-time";
 
-export type Preset = "daily" | "weekdays" | "weekly" | "hours" | "cron";
+export type Preset =
+	"daily" | "weekdays" | "weekly" | "interval" | "once" | "cron";
 
-/** The dialog's When section; every preset compiles to one stored recurrence (#979). */
+/** The form's When section; every preset compiles to one stored recurrence (#979). */
 export interface WhenForm {
 	preset: Preset;
 	/** HH:MM in `timezone`. */
@@ -13,8 +15,10 @@ export interface WhenForm {
 	timezone: string;
 	/** 0 Sunday … 6 Saturday. */
 	days: number[];
-	everyHours: number;
+	everyMinutes: number;
 	startAt: string;
+	/** YYYY-MM-DD in `timezone`, for one time. */
+	date: string;
 	cron: string;
 }
 
@@ -23,29 +27,60 @@ const hm = (time: string) => {
 	return { h: Number(h), m: Number(m) };
 };
 
-/** Today's `time` in `timeZone`, as an instant: the interval's anchor. */
-function todayAt(time: string, timeZone: string, now: Date): Date {
-	const { h, m } = hm(time);
-	const parts = new Intl.DateTimeFormat("en-CA", {
+/** The day of `at` in `timeZone`, as a date field holds it. */
+const dayIn = (timeZone: string, at: Date) =>
+	new Intl.DateTimeFormat("en-CA", {
 		timeZone,
 		year: "numeric",
 		month: "2-digit",
 		day: "2-digit",
-	}).format(now);
-	const guess = new Date(
-		`${parts}T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00Z`,
+	}).format(at);
+
+/** How far `timeZone` is ahead of UTC at `at`, in milliseconds. */
+function zoneOffset(at: Date, timeZone: string): number {
+	const parts = new Intl.DateTimeFormat("en-US", {
+		timeZone,
+		hourCycle: "h23",
+		year: "numeric",
+		month: "numeric",
+		day: "numeric",
+		hour: "numeric",
+		minute: "numeric",
+	}).formatToParts(at);
+	const n = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+	return (
+		Date.UTC(n("year"), n("month") - 1, n("day"), n("hour"), n("minute")) -
+		at.getTime()
 	);
-	const wall = new Date(guess.toLocaleString("en-US", { timeZone }));
-	const utc = new Date(guess.toLocaleString("en-US", { timeZone: "UTC" }));
-	return new Date(guess.getTime() - (wall.getTime() - utc.getTime()));
+}
+
+/** The wall clock's `date` and `time` in `timeZone`, as an instant; a time the clock skips lands after the gap. */
+function instantAt(date: string, time: string, timeZone: string): Date {
+	const { h, m } = hm(time);
+	const wall = Date.parse(
+		`${date}T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00Z`,
+	);
+	const near = new Date(wall - zoneOffset(new Date(wall), timeZone));
+	const offset = zoneOffset(near, timeZone);
+	const at = new Date(wall - offset);
+	return zoneOffset(at, timeZone) === offset ? at : near;
 }
 
 export function recurrenceOf(f: WhenForm, now = new Date()): RecurrenceInput {
-	if (f.preset === "hours")
+	if (f.preset === "once")
+		return {
+			type: "once",
+			at: instantAt(f.date, f.time, f.timezone).toISOString(),
+		};
+	if (f.preset === "interval")
 		return {
 			type: "interval",
-			everyMinutes: f.everyHours * 60,
-			anchorAt: todayAt(f.startAt, f.timezone, now).toISOString(),
+			everyMinutes: f.everyMinutes,
+			anchorAt: instantAt(
+				dayIn(f.timezone, now),
+				f.startAt,
+				f.timezone,
+			).toISOString(),
 		};
 	if (f.preset === "cron")
 		return { type: "cron", expr: f.cron.trim(), timezone: f.timezone };
@@ -59,33 +94,34 @@ export function recurrenceOf(f: WhenForm, now = new Date()): RecurrenceInput {
 	return { type: "cron", expr: `${m} ${h} * * ${dow}`, timezone: f.timezone };
 }
 
-export function defaultWhen(timezone: string): WhenForm {
+export function defaultWhen(timezone: string, now = new Date()): WhenForm {
 	return {
 		preset: "weekdays",
 		time: "09:00",
 		timezone,
 		days: [1, 2, 3, 4, 5],
-		everyHours: 6,
+		everyMinutes: 60,
 		startAt: "00:00",
+		date: dayIn(timezone, new Date(now.getTime() + 86_400_000)),
 		cron: "0 9 * * 1-5",
 	};
 }
 
 /** A stored recurrence back into the preset it came from; anything else opens as Cron. */
 export function formOf(r: RecurrenceInput, hostZone = "UTC"): WhenForm {
-	if (r.type === "interval") {
-		const startAt = new Intl.DateTimeFormat("en-GB", {
-			timeZone: hostZone,
-			hour: "2-digit",
-			minute: "2-digit",
-			hourCycle: "h23",
-		}).format(new Date(r.anchorAt));
+	if (r.type === "once")
 		return {
 			...defaultWhen(hostZone),
-			preset: "hours",
-			// Exact, so an edit of a 15-minute schedule saves 15 minutes, not a rounded hour.
-			everyHours: r.everyMinutes / 60,
-			startAt,
+			preset: "once",
+			date: dayIn(hostZone, new Date(r.at)),
+			time: clockIn(hostZone, r.at),
+		};
+	if (r.type === "interval") {
+		return {
+			...defaultWhen(hostZone),
+			preset: "interval",
+			everyMinutes: r.everyMinutes,
+			startAt: clockIn(hostZone, r.anchorAt),
 		};
 	}
 	const base = { ...defaultWhen(r.timezone), cron: r.expr };
@@ -112,6 +148,26 @@ export function formOf(r: RecurrenceInput, hostZone = "UTC"): WhenForm {
 
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+const CRON_FIELDS: [string, number, number][] = [
+	["minute", 0, 59],
+	["hour", 0, 23],
+	["day", 1, 31],
+	["month", 1, 12],
+	["weekday", 0, 7],
+];
+
+/** What is wrong with a cron expression made of numbers, in plain words; the server judges the rest. */
+export function cronFault(expr: string): string | null {
+	const parts = expr.trim().split(/\s+/).filter(Boolean);
+	if (parts.length !== 5)
+		return `This has ${parts.length} ${parts.length === 1 ? "part" : "parts"}. It needs 5: minute, hour, day, month, weekday.`;
+	for (const [i, [what, low, high]] of CRON_FIELDS.entries())
+		for (const n of (parts[i] ?? "").replace(/\/\d+/g, "").match(/\d+/g) ?? [])
+			if (Number(n) < low || Number(n) > high)
+				return `The ${what} is ${n}. It goes from ${low} to ${high}.`;
+	return null;
+}
+
 /** "6 h" for whole hours, "15 min" for anything else. */
 export function shortSpan(minutes: number): string {
 	return minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`;
@@ -126,6 +182,7 @@ export function spanText(minutes: number): string {
 
 /** A recurrence as a card's few words (#1101 bar 22.1): "Weekdays 09:00", "Every 15 min"; null for a custom cron. */
 export function cadenceText(r: RecurrenceInput): string | null {
+	if (r.type === "once") return "Once";
 	if (r.type === "interval") return `Every ${shortSpan(r.everyMinutes)}`;
 	const f = formOf(r);
 	switch (f.preset) {

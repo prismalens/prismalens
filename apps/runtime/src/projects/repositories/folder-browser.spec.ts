@@ -78,6 +78,15 @@ describe("the host's folder listing (#1020)", () => {
 		expect(fine.ok).toBe(true);
 	});
 
+	it.runIf(process.platform === "win32")("on Windows, lists a folder typed in another letter case, by its name on disk", async () => {
+		mkdirSync(join(root, "Shop", ".git"), { recursive: true });
+		expect(await browseFolders(join(root, "sHOP"))).toMatchObject({
+			ok: true,
+			path: join(root, "Shop"),
+			git: true,
+		});
+	});
+
 	it("marks git folders and says when the folder itself is in a repo", async () => {
 		mkdirSync(join(root, "shop", ".git"), { recursive: true });
 		mkdirSync(join(root, "shop", "api"));
@@ -89,6 +98,9 @@ describe("the host's folder listing (#1020)", () => {
 		]);
 		const inner = await browseFolders(join(root, "shop", "api"));
 		expect(inner.ok && inner.git).toBe(true);
+		expect(inner.ok && inner.root).toBe(join(root, "shop"));
+		const shop = await browseFolders(join(root, "shop"));
+		expect(shop.ok && [shop.git, "root" in shop]).toEqual([true, false]);
 		expect(inner.ok && inner.parent).toBe(join(root, "shop"));
 	});
 
@@ -168,5 +180,30 @@ describe("host-only folder routes (#1020)", () => {
 		expect(got.ok && got.entries.map((e: { name: string }) => e.name)).toEqual([
 			"api",
 		]);
+	});
+
+	it("says where the repository holding a listed folder stands", async () => {
+		mkdirSync(join(root, "shop", ".git"), { recursive: true });
+		writeFileSync(join(root, "shop", ".git", "HEAD"), "ref: refs/heads/dev\n");
+		writeFileSync(
+			join(root, "shop", ".git", "config"),
+			'[remote "origin"]\n\turl = git@github.com:Acme/Shop.git\n',
+		);
+		mkdirSync(join(root, "shop", "api"));
+		const got = await procs.browseFolders["~orpc"].handler({
+			input: { path: join(root, "shop", "api") },
+			context: { request: host },
+		});
+		expect(got.root).toBe(join(root, "shop"));
+		expect(got.place).toEqual({
+			state: "here",
+			branch: "dev",
+			empty: true,
+			remote: {
+				host: "github.com",
+				name: "Acme/Shop",
+				url: "https://github.com/acme/shop",
+			},
+		});
 	});
 });

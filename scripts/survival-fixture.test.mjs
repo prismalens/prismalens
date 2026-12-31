@@ -126,16 +126,16 @@ const server = http.createServer((req, res) => {
  let text = "";
  req.on("data", (chunk) => { text += chunk; });
  req.on("end", () => {
-  const reply = (status, headers = {}) => { res.writeHead(status, headers); res.end("{}"); };
+  const reply = (status, headers = {}, body = "{}") => { res.writeHead(status, headers); res.end(body); };
   if (req.url === "/health/ready") return reply(200);
   const sameOrigin = req.headers.origin === "http://" + req.headers.host;
   if (req.method === "POST" && req.url === "/api/pairing/redeem") {
    if (!sameOrigin || JSON.parse(text).token !== "synthetic-token") return reply(401);
    requests.push("redeem");
-   return reply(200, { "set-cookie": "prismalens.device.synthetic=cookie; Path=/; HttpOnly" });
+   return reply(200, { "set-cookie": "prismalens.device.synthetic=cookie; Path=/; HttpOnly" }, JSON.stringify({ deviceKey: "synthetic-key" }));
   }
   if (req.method === "PUT" && req.url === "/api/settings/agents/shared-set/servers") {
-   if (!sameOrigin || req.headers.cookie !== "prismalens.device.synthetic=cookie") return reply(401);
+   if (!sameOrigin || req.headers.cookie !== "prismalens.device.synthetic=cookie" || req.headers["x-prismalens-device-key"] !== "synthetic-key") return reply(401);
    const body = JSON.parse(text);
    requests.push(body);
    row = seal([{ ...body, files: [], hash: "synthetic-hash", valuesFor: "synthetic-hash" }]);
@@ -531,6 +531,12 @@ async function realStorage() {
 	const source = (path) => new URL(`../${path}`, import.meta.url).href;
 	const redirects = {
 		"../lazy-schema.js": source("packages/wire/src/config/lazy-schema.ts"),
+		"./tool-server-live.js": source(
+			"packages/wire/src/schemas/tool-server-live.ts",
+		),
+		"./tool-server-values.js": source(
+			"packages/wire/src/schemas/tool-server-values.ts",
+		),
 	};
 	const hooks = registerHooks({
 		resolve: (specifier, context, next) =>

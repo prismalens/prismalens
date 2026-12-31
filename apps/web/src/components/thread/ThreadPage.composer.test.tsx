@@ -26,9 +26,11 @@ import { runAppCommand } from "@/lib/app-commands";
 import { compose } from "@/lib/compose";
 import type { SendInterceptor } from "@/lib/composer-send";
 import { formatClock } from "@/lib/format-time";
+import { terminalStore } from "@/lib/terminal/store";
 import { setTranscriptView } from "@/lib/transcript-view";
 import { waitForUi } from "@/test/wait-for-ui";
 import { primeAside } from "./aside-bus";
+import type { DetailsBoxProps } from "./box/DetailsBox";
 import { AskDock } from "./composer/AskDock";
 import { loadEditorKit } from "./composer/editor/load-kit";
 import {
@@ -43,7 +45,9 @@ import {
 	sendReference,
 } from "./composer/quote";
 import { useShownTabs } from "./panel/open-tab";
+import type { ThreadPanelProps } from "./panel/ThreadPanel";
 import { useDetailsCard } from "./panel/use-details-card";
+import type { PaneTool } from "./panel/use-thread-panes";
 import { ThreadPage } from "./ThreadPage";
 
 vi.mock("./panel/use-details-card", { spy: true });
@@ -77,6 +81,9 @@ const h = vi.hoisted(() => ({
 	saveDraft: vi.fn(async () => ({ rev: 1, generation: 0 })),
 	answer: vi.fn(),
 	onHost: true,
+	tools: [] as PaneTool[],
+	/** The terminals the page handed the details box. */
+	boxTerminal: undefined as DetailsBoxProps["terminal"] | undefined,
 }));
 
 // The real control over a list of one: the agent and model the composer runs next, and Codex.
@@ -157,6 +164,13 @@ const slotState = vi.hoisted(() => ({
 }));
 
 // The header's parent crumb reads the thread tree, outside what these tests cover.
+vi.mock("./box/DetailsBox", () => ({
+	DetailsBox: (p: DetailsBoxProps) => {
+		h.boxTerminal = p.terminal;
+		return null;
+	},
+}));
+vi.mock("./box/DetailsButton", () => ({ DetailsButton: () => null }));
 vi.mock("./ParentLink", () => ({ ParentLink: () => null }));
 vi.mock("./use-shared-set-line", () => ({ useSharedSetLine: () => null }));
 
@@ -172,10 +186,6 @@ const navigate = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 /** The URL's search, the side panel's tab actions, and the layout updates the page made. */
 const panelState = vi.hoisted(() => ({
 	search: {} as Record<string, unknown>,
-	paneCtx: null as null | ((p: string) => { closeTab: () => void }),
-	layouts: [] as ((l: { closed: string[]; split: string | null }) => unknown)[],
-	/** The pane this thread keeps tiled under its shown one. */
-	split: null as string | null,
 	/** What the page handed the browser mark, and the sub-agents the thread stored. */
 	showBrowser: null as null | (() => void),
 	subagents: undefined as undefined | Array<Record<string, unknown>>,
@@ -254,6 +264,9 @@ vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
 }));
 
 // 3d891b694: the header reads who answered from the answer calls.
+vi.mock("@/lib/api/hooks/use-allowances-orpc", () => ({
+	useAllowances: () => ({ data: undefined }),
+}));
 vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 	useAnsweredHere: () => [],
 	useAnswerAsk: () => ({
@@ -276,6 +289,10 @@ vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 	}),
 }));
 
+vi.mock("@/lib/api/hooks/use-previews-orpc", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	usePreview: () => false,
+}));
 vi.mock("@/hooks/use-operator", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/hooks/use-operator")>()),
 	useOperator: () => ({ managesPairing: h.onHost }),
@@ -382,6 +399,7 @@ vi.mock("./git/GitOutcome", async (importOriginal) => {
 
 vi.mock("@/lib/api/hooks/use-thread-pull-requests", () => ({
 	usePanelPullRequests: () => ({ data: undefined, watch: () => undefined }),
+	useWatchPullRequest: () => ({ set: () => undefined, wants: () => undefined }),
 }));
 
 vi.mock("@/hooks/use-page-title", () => ({
@@ -439,42 +457,22 @@ vi.mock("@/components/shell/PanelShell", () => ({
 	useRightPanelWidth: () => ({ can: false, wide: false, setWide: () => {} }),
 }));
 
-vi.mock("./panel/ThreadSidePanel", () => ({
-	ThreadSidePanel: (props: {
-		paneCtx?: (p: string) => { closeTab: () => void };
-		override?: ReactNode;
-		content?: ReactNode;
-		tab?: string;
-	}) => {
-		panelState.paneCtx = props.paneCtx ?? null;
+vi.mock("./panel/ThreadPanel", () => ({
+	ThreadPanel: ({ panel, body }: ThreadPanelProps) => {
+		const tab = panel.view.tabs.find((t) => t.id === panel.view.active);
 		return (
-			<div data-testid="thread-panel" data-tab={props.tab}>
-				{props.override || (props.tab === "browser" && props.content)}
+			<div data-testid="thread-panel" data-tab={tab?.type}>
+				{tab && body(tab)}
 			</div>
 		);
 	},
-	PanelStack: ({ children }: { children: ReactNode }) => children,
 }));
 
 vi.mock("./panel/use-thread-panes", () => ({
-	useThreadPanes: () => ({
-		tools: [],
-		layout: {
-			split: panelState.split,
-			ratio: 0.5,
-			opened: [],
-			closed: [],
-			order: [],
-			browserUrl: null,
-		},
-		setLayout: (
-			u: (l: { closed: string[]; split: string | null }) => unknown,
-		) => {
-			panelState.layouts.push(u);
-		},
-		open: () => {},
-	}),
+	useThreadPanes: () => ({ tools: h.tools, open: () => {} }),
 }));
+
+vi.mock("./diff/DiffSurface", () => ({ DiffSurface: () => null }));
 
 vi.mock("./panel/KindTab", () => ({
 	KindTab: () => null,
@@ -572,11 +570,12 @@ beforeEach(() => {
 	h.sideFork.mockClear();
 	h.answer.mockReset().mockResolvedValue({});
 	h.onHost = true;
+	h.tools = [];
+	h.boxTerminal = undefined;
 	invState.asks = [];
 	delete (invState as { openAsks?: unknown }).openAsks;
 	panelState.subagents = undefined;
 	panelState.startedBy = undefined;
-	panelState.split = null;
 	sendMessage.mockClear();
 	invState.events = [];
 	invState.isActive = true;
@@ -1359,6 +1358,23 @@ describe("the thread page's Summarize / Compact / Keep control (COMP1)", () => {
 	});
 });
 
+describe("the terminals the details box runs a script in", () => {
+	const terminal = { id: "terminal", label: "Terminal" } as PaneTool;
+
+	it("are this page's own where this device opens one", async () => {
+		h.tools = [terminal];
+		await render();
+		await waitForUi(() => expect(h.boxTerminal).toBe(terminalStore));
+	});
+
+	it("are none where this device opens none", async () => {
+		const unavailable = { why: "why", next: "next", short: "short" };
+		h.tools = [{ ...terminal, unavailable }];
+		await render();
+		await waitForUi(() => expect(h.boxTerminal).toBeNull());
+	});
+});
+
 describe("the thread page's view level (COMP1)", () => {
 	it("draws no view-level switch in the header", async () => {
 		finished();
@@ -1763,7 +1779,7 @@ it("a sub-agent opened from the transcript is named in the address, and another 
 	};
 	await render();
 	expect(q("subagent-pane")).toBeNull();
-	expect(q("thread-panel")?.dataset.tab).toBe("pull-requests");
+	expect(q("thread-panel")?.dataset.tab).toBe("pull-request");
 });
 
 it("an address that names a sub-agent shows it and stays as it is", async () => {
@@ -1787,7 +1803,7 @@ it("Open a tab opens a closed panel", async () => {
 	expect(q("panel-shell")?.dataset.open).toBe("true");
 });
 
-it("what the panel shows includes the pane the thread keeps tiled, and the list in place of an unknown pull request", async () => {
+it("a row elsewhere on the page reads the tab the panel shows, and not one opened behind it", async () => {
 	const shown = { current: [] as unknown };
 	const Reader = () => {
 		shown.current = useShownTabs("inv-1");
@@ -1798,14 +1814,10 @@ it("what the panel shows includes the pane the thread keeps tiled, and the list 
 	await act(async () => second.render(<Reader />));
 	panelState.search = { panel: "pull-requests", section: "pull-requests:gone" };
 	await render();
-	expect(shown.current).toEqual([{ type: "pull-requests" }]);
-	panelState.split = "sub-agents";
+	expect(shown.current).toEqual([{ type: "pull-request", key: "gone" }]);
 	panelState.search = { panel: "sub-agents", split: "pull-requests" };
 	await render();
-	expect(shown.current).toEqual([
-		{ type: "sub-agents" },
-		{ type: "pull-requests" },
-	]);
+	expect(shown.current).toEqual([{ type: "sub-agents" }]);
 	await act(async () => second.unmount());
 });
 

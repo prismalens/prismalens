@@ -1,127 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadContext } from "@prismalens/wire";
+import type { ProjectScript, ThreadContext } from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Mark } from "@/components/kit/Mark";
 import { Confirm } from "@/components/shared/Confirm";
 import { Hint } from "@/components/shared/Hint";
-import { Ring } from "@/components/shared/Ring";
 import { Empty, Loading } from "@/components/shared/State";
-import { RunInTerminal } from "@/components/terminal/RunInTerminal";
 import { Button } from "@/components/ui/button";
 import { useEditProjectScript } from "@/lib/api/hooks/use-project-scripts";
 import { lazyPart } from "@/lib/lazy";
+import { type StoredScript, storedScripts } from "@/lib/script-moments";
+import { terminalStore, useTerminalState } from "@/lib/terminal/store";
+import { useTerminalAvailability } from "@/lib/terminal/use-terminal-availability";
+import { ScriptPlay, useScript } from "../ScriptPlay";
 import { PanelSection } from "./ThreadSections";
-
-type Of<K extends ThreadContext["kind"]> = Extract<ThreadContext, { kind: K }>;
-
-const when = new Intl.DateTimeFormat(undefined, {
-	month: "short",
-	day: "numeric",
-	hour: "numeric",
-	minute: "2-digit",
-});
-
-/** A schedule's recurrence in one line. */
-export function recurrenceLine(
-	r: Of<"schedule">["schedule"]["recurrence"],
-): string {
-	if (!r) return "Runs only when started";
-	if (r.type === "cron") return `${r.expr} (${r.timezone})`;
-	const m = r.everyMinutes;
-	if (m % 1440 === 0)
-		return m === 1440 ? "Every day" : `Every ${m / 1440} days`;
-	if (m % 60 === 0) return m === 60 ? "Every hour" : `Every ${m / 60} hours`;
-	return `Every ${m} minutes`;
-}
-
-const RUN_WORD: Record<string, string> = {
-	running: "Running",
-	pending: "Queued",
-	completed: "Completed",
-	failed: "Failed",
-};
-
-function Rows({ children }: { children: ReactNode }) {
-	return (
-		<dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 px-2 text-meta">
-			{children}
-		</dl>
-	);
-}
-
-function Row({ term, children }: { term: string; children: ReactNode }) {
-	return (
-		<>
-			<dt className="text-text-3">{term}</dt>
-			<dd className="m-0 min-w-0 text-text-1">{children}</dd>
-		</>
-	);
-}
-
-export function KindTab({ context }: { context: ThreadContext }) {
-	switch (context.kind) {
-		case "schedule":
-			return <RunsKind context={context} />;
-		case "project":
-			return <ProjectKind context={context} />;
-		case "none":
-			return null;
-	}
-}
-
-function RunsKind({ context }: { context: Of<"schedule"> }) {
-	const { schedule } = context;
-	return (
-		<div className="flex flex-col gap-4" data-testid="kind-tab-schedule">
-			<PanelSection id="schedule" title={schedule.name}>
-				<Rows>
-					<Row term="Repeats">{recurrenceLine(schedule.recurrence)}</Row>
-					<Row term="Next run">
-						{schedule.nextRunAt
-							? when.format(new Date(schedule.nextRunAt))
-							: "None planned"}
-					</Row>
-				</Rows>
-			</PanelSection>
-			{schedule.lastRuns.length > 0 && (
-				<PanelSection id="last-runs" title="Last runs">
-					<ul className="m-0 flex list-none flex-col p-0">
-						{schedule.lastRuns.map((r) => (
-							<li key={r.id}>
-								<Link
-									to="/threads/$id"
-									params={{ id: r.id }}
-									className="flex items-center gap-2 rounded-control px-2 py-1 text-meta hover:bg-surface-3"
-								>
-									<Mark
-										id="run"
-										state={r.status}
-										word={RUN_WORD[r.status] ?? r.status}
-										glyph={r.status === "running" ? <Ring /> : undefined}
-									/>
-									<span className="flex-1 text-text-1">
-										{when.format(new Date(r.at))}
-									</span>
-								</Link>
-							</li>
-						))}
-					</ul>
-				</PanelSection>
-			)}
-		</div>
-	);
-}
 
 const ScriptDialog = lazyPart(
 	() => import("./ScriptDialog").then((m) => m.ScriptDialog),
 	<Loading rows={2} />,
 );
-
-type Stored = { id: string; name: string; command: string };
 
 function IconButton({
 	label,
@@ -149,11 +48,17 @@ function IconButton({
 	);
 }
 
-function ProjectKind({ context }: { context: Of<"project"> }) {
+/** The thread's project and its scripts. */
+export function KindTab({
+	context,
+}: {
+	context: Extract<ThreadContext, { kind: "project" }>;
+}) {
 	const { project, scripts } = context;
 	const owner = !!context.machine.isOwner;
-	const [dialog, setDialog] = useState<{ script?: Stored } | null>(null);
-	const [removing, setRemoving] = useState<Stored | null>(null);
+	const hasTerminal = useTerminalState((s) => s.hosts > 0);
+	const [dialog, setDialog] = useState<{ script?: StoredScript } | null>(null);
+	const [removing, setRemoving] = useState<StoredScript | null>(null);
 	return (
 		<div className="flex flex-col gap-4" data-testid="kind-tab-project">
 			<PanelSection id="project" title={project.name}>
@@ -189,9 +94,7 @@ function ProjectKind({ context }: { context: Of<"project"> }) {
 				) : (
 					<ul className="m-0 flex list-none flex-col gap-0.5 p-0 px-2">
 						{scripts.map((s) => {
-							const stored = s.id
-								? { id: s.id, name: s.name, command: s.command }
-								: null;
+							const [stored] = storedScripts([s]);
 							return (
 								<li
 									key={s.id ?? `${s.runner}:${s.name}`}
@@ -204,7 +107,9 @@ function ProjectKind({ context }: { context: Of<"project"> }) {
 											{s.command}
 										</code>
 									</Hint>
-									<RunInTerminal command={s.command} compact />
+									{hasTerminal && (
+										<PlayWhereAllowed threadId={context.threadId} script={s} />
+									)}
 									{owner && stored && (
 										<>
 											<IconButton
@@ -248,13 +153,13 @@ function ProjectKind({ context }: { context: Of<"project"> }) {
 }
 
 /** Confirms a stored script's removal; mounted only while asking. */
-function RemoveScript({
+export function RemoveScript({
 	projectId,
 	script,
 	onClose,
 }: {
 	projectId: string;
-	script: Stored;
+	script: StoredScript;
 	onClose: () => void;
 }) {
 	const edit = useEditProjectScript(projectId);
@@ -263,10 +168,28 @@ function RemoveScript({
 			open
 			onOpenChange={(o) => !o && onClose()}
 			title={`Remove ${script.name}?`}
-			description="The project stops listing it. Nothing else changes."
+			description={
+				script.moments?.length
+					? "The project stops listing it and no longer runs it by itself."
+					: "The project stops listing it. Nothing else changes."
+			}
 			confirmLabel="Remove"
 			onConfirm={() => edit.mutateAsync({ op: "remove", scriptId: script.id })}
 			testId="script-remove"
 		/>
 	);
+}
+
+/** Asks the API only where a terminal panel exists, so a page with none makes no request. */
+function PlayWhereAllowed({
+	threadId,
+	script,
+}: {
+	threadId: string;
+	script: ProjectScript;
+}) {
+	const run = useScript(terminalStore, threadId, script);
+	return useTerminalAvailability()?.available && run.can ? (
+		<ScriptPlay name={script.name} run={run} />
+	) : null;
 }

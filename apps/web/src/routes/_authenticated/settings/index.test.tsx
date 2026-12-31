@@ -73,6 +73,9 @@ vi.mock("@/components/settings/GeneralSettings", () => ({
 vi.mock("@/components/settings/PreviewsSettings", () => ({
 	PreviewsSettings: () => <div data-testid="previews-page" />,
 }));
+vi.mock("@/components/apps/ConnectedApps", () => ({
+	ConnectedApps: () => <div data-testid="apps-page" />,
+}));
 vi.mock("@/components/projects/AddProjectFlow", () => ({
 	AddProjectFlow: () => <div data-testid="add-project-dialog" />,
 }));
@@ -97,7 +100,23 @@ vi.mock("@/lib/api/hooks/use-repositories-orpc", () => {
 	});
 	return { useRepositories, useAllRepositories: useRepositories };
 });
-vi.mock("@/components/shared/ProjectMark", () => ({ ProjectMark: () => null }));
+vi.mock("@/components/shared/ProjectMarkView", () => ({
+	ProjectMarkView: () => null,
+}));
+vi.mock("@/components/projects/use-open-project", () => ({
+	useOpenProject: () => undefined,
+}));
+vi.mock("@/hooks/use-operator", () => ({
+	useOperator: () => ({ operates: true, managesPairing: true }),
+}));
+vi.mock("@/lib/api/hooks/use-sources-orpc", () => ({
+	useHostImages: () => false,
+}));
+vi.mock("@/lib/api/hooks/use-project-settings-orpc", async (real) => ({
+	...(await real<object>()),
+	useProjectActivity: () => ({ data: { projects: [] }, isLoading: false }),
+	useLocateProject: () => ({ mutate: () => {}, isPending: false }),
+}));
 
 let host: HTMLDivElement;
 let root: Root;
@@ -197,5 +216,29 @@ describe("the address of Settings, Previews", () => {
 		await page({ tab: "previews" });
 		expect(shown()).toEqual(want);
 		Object.assign(previews, { data: [], status: "success" });
+	});
+});
+
+describe("the address of Settings, Connected apps", () => {
+	it.each([
+		[
+			"opens General while its preview is off",
+			false,
+			"General",
+			"general-page",
+		],
+		["opens it while its preview is on", true, "Connected apps", "apps-page"],
+	])("%s", async (_, on, title, shown) => {
+		Object.assign(previews, { data: [{ id: "connected-apps", on }] });
+		await page({ tab: "apps" });
+		expect(host.querySelector("[data-page]")?.getAttribute("data-page")).toBe(
+			title,
+		);
+		expect(
+			["general-page", "apps-page"].filter((id) =>
+				host.querySelector(`[data-testid="${id}"]`),
+			),
+		).toEqual([shown]);
+		Object.assign(previews, { data: [] });
 	});
 });

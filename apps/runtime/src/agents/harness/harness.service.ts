@@ -465,6 +465,25 @@ function cleanAxis(
 	return out;
 }
 
+/** Whether the row holds a level for `id` this build can't read; `cleanAxis` answers Ask always for it, which nobody chose. */
+function levelLost(value: string | undefined, id: HarnessId): boolean {
+	if (value === undefined) return false;
+	try {
+		const levels = (JSON.parse(value) as { accessLevels?: unknown })
+			.accessLevels;
+		if (levels === undefined || levels === null) return false;
+		if (typeof levels !== "object" || Array.isArray(levels)) return true;
+		const stored = (levels as Record<string, unknown>)[id];
+		if (stored === undefined || stored === null) return false;
+		return !(
+			typeof stored === "string" &&
+			AXIS_VALUES.accessLevels.includes(stored.trim())
+		);
+	} catch {
+		return true;
+	}
+}
+
 /** The axis maps of `raw`, each cleaned, with empty maps left out. */
 function cleanAxes(
 	raw: Partial<Record<Axis, unknown>>,
@@ -1062,6 +1081,32 @@ export class HarnessService {
 		]);
 		const local = this.localDefaultOf(id, runtime.env);
 		return effectiveAccess(settings, id, local.permission).level;
+	}
+
+	/**
+	 * The level a save that names none keeps, so a later default never moves it; null when the
+	 * settings or the agent's own file could not be read, which is no choice. It needs no
+	 * installed agent: the level belongs to the login, not to its program.
+	 */
+	async levelToKeep(
+		id: HarnessId,
+		instance?: string | null,
+	): Promise<AccessLevel | null> {
+		const [row, inst, stored] = await Promise.all([
+			this.prisma.setting.findUnique({ where: { key: SETTING_KEY } }),
+			this.instances.resolve({ harness: id, instance }),
+			this.readEnv(),
+		]);
+		if (levelLost(row?.value, id)) return null;
+		const settings = this.parseSettings(row?.value);
+		const { env } = checkInputs(
+			inst,
+			settings,
+			this.decryptRows(rowsOf(stored, inst)),
+		);
+		const { permission } = this.localDefaultOf(id, env);
+		const { level, from } = effectiveAccess(settings, id, permission);
+		return from === "prismalens" && permission?.unread ? null : level;
 	}
 
 	async runtimeFor(

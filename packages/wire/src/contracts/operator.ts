@@ -18,6 +18,8 @@ const WhoamiSchema = /* @__PURE__ */ lazySchema(() =>
 		scopes: z.array(z.string()),
 		/** When via is null, why authentication failed if known (e.g. "revoked"). */
 		reason: z.enum(["revoked"]).optional(),
+		/** Whether this request carried its device's key; absent when `via` is null. */
+		deviceKey: z.enum(["held", "missing"]).optional(),
 	}),
 );
 export type Whoami = z.infer<typeof WhoamiSchema>;

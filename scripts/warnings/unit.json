@@ -32,11 +32,6 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^console: src/components/usage/UsageReport\\.test\\.tsx: The width\\(-?\\d+\\) and height\\(-?\\d+\\) of chart should be greater than 0",
-			"why": "jsdom lays out no size, so the chart library warns",
-			"ref": "#1392"
-		},
-		{
 			"match": "^console: src/updates\\.test\\.ts: Stable desktop update check failed",
 			"why": "the spec drives this failure path on purpose",
 			"ref": "#1392"
@@ -245,6 +240,36 @@
 			"match": "^pino: \\[ThreadProcessor\\] Failed to persist cancelled status: PrismaLens is stopping$",
 			"why": "stop-drains-writes.int.spec stops PrismaLens while a run's agent ignores its Stop, to show the run's late cancelled write is refused and the next start records it",
 			"ref": "#1928"
+		},
+		{
+			"match": "^pino: \\[ProjectSettingsService\\] Branches of [0-9a-f-]{36} can't be read: GitSpawnError: git (symbolic-ref|for-each-ref|status) failed \\(exit 128\\)$",
+			"why": "project-settings.int.spec breaks a repository on purpose, to show its branches answer that git couldn't read it",
+			"ref": "#1858"
+		},
+		{
+			"match": "^pino: oRPC Error: POST /threads/\\{id\\}/cancel:$",
+			"why": "scheduled-jobs-stop.int.spec refuses the hold's write with a trigger, to show a Stop that can't hold the thread's jobs fails whole",
+			"ref": "#1858"
+		},
+		{
+			"match": "^pino: Invalid `tx\\.prSubscription\\.updateMany\\(\\)` invocation in$",
+			"why": "the same refused write in scheduled-jobs-stop.int.spec, as the exceptions handler logs it",
+			"ref": "#1858"
+		},
+		{
+			"match": "^pino: \\[ThreadProcessor\\] Job failed: Agent instance clunknowninstance12345678 does not exist\\. Choose another agent in Settings → Agents\\.$",
+			"why": "agent-instance-refusal.int.spec starts a run on an agent instance that does not exist, to show it is refused",
+			"ref": "#1858"
+		},
+		{
+			"match": "^console: (test/scenarios/tool-server-sign-in|src/transport/tool-servers/sign-in-flow)\\.int\\.spec\\.ts: \\[mcp-sdk\\] SEP-2352: stored OAuth credential has no 'issuer' stamp ",
+			"why": "the specs sign in with a client the person typed in, which names no issuer until the library stamps it on that first use",
+			"ref": "#1858"
+		},
+		{
+			"match": "^console: src/transport/tool-servers/sign-in-flow\\.int\\.spec\\.ts: \\[mcp-sdk\\] OAuth \"(invalid_client|invalid_grant)\" — retrying authorization without discarding ",
+			"why": "the spec's service refuses the exchange on purpose, to show why on the server's row",
+			"ref": "#1858"
 		}
 	]
 }
