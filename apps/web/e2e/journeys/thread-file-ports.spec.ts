@@ -609,6 +609,17 @@ test("in a split at 1280 a file's name and every action fit its half", async ({
 	page,
 }) => {
 	await withMovableTabs(page);
+	let letRead = () => {};
+	const held = new Promise<void>((done) => {
+		letRead = done;
+	});
+	await page.route(
+		(url) => url.pathname === "/api/settings/person",
+		async (route) => {
+			if (route.request().method() === "GET") await held;
+			await route.continue();
+		},
+	);
 	await setup(
 		page,
 		1280,
@@ -623,6 +634,23 @@ test("in a split at 1280 a file's name and every action fit its half", async ({
 	await expect
 		.poll(async () => (await half.boundingBox())?.width ?? 0)
 		.toBeLessThan(300);
+	// The settings read lands after the split, and leaves the widened panel as it is.
+	const read = page.waitForResponse(
+		(r) =>
+			new URL(r.url()).pathname === "/api/settings/person" &&
+			r.request().method() === "GET",
+	);
+	letRead();
+	await (await read).finished();
+	const widest = await half.evaluate(async (el) => {
+		let most = 0;
+		for (let i = 0; i < 30; i++) {
+			await new Promise(requestAnimationFrame);
+			most = Math.max(most, el.getBoundingClientRect().width);
+		}
+		return most;
+	});
+	expect(widest).toBeLessThan(300);
 	const at = await half.boundingBox();
 	if (!at) throw new Error("the split half has no box");
 	for (const id of ["back", "editor", "copy", "attach"]) {
@@ -633,9 +661,11 @@ test("in a split at 1280 a file's name and every action fit its half", async ({
 	}
 	// The path may lose its front, never the file's name at its end.
 	const name = await half
-		.getByTitle("src/payments/client.ts", { exact: true })
-		.evaluate((el) => {
-			const text = el.querySelector("bdi")?.firstChild;
+		.getByText("src/payments/client.ts", { exact: true })
+		.evaluate((bdi) => {
+			const el = bdi.parentElement;
+			const text = bdi.firstChild;
+			if (!el) throw new Error("the path has no line");
 			if (!text?.textContent) throw new Error("the path has no text");
 			const end = document.createRange();
 			end.setStart(text, text.textContent.lastIndexOf("/") + 1);

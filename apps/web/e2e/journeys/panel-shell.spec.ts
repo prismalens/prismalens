@@ -11,7 +11,7 @@ import {
 	serveChat,
 	THREAD_ID,
 } from "./live-stream-fixtures";
-import { openFromList } from "./panel-tabs";
+import { openFromList, withMovableTabs } from "./panel-tabs";
 import {
 	serveWatchThread,
 	WATCH_THREAD_ID,
@@ -427,6 +427,7 @@ test.describe("Panel width is kept after every kind of resize (#973)", () => {
 	test("1280 px: a split shows each side's open tab with its whole name, and lists the rest behind a count", async ({
 		page,
 	}) => {
+		await withMovableTabs(page);
 		await page.setViewportSize({ width: 1280, height: 840 });
 		await hideQueryDevtools(page);
 		await installStreamDouble(page);
