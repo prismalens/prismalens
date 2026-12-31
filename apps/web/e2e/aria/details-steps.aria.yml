@@ -6,8 +6,9 @@
     - button "Push, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - text: acme/orders
-    - note "fix/orders-index. Its own worktree"
+    - group "acme/orders":
+      - text: ""
+      - note "fix/orders-index. Its own worktree"
   - region "Scripts":
     - heading "Scripts" [level=3]
     - button "Add a script"
@@ -19,8 +20,9 @@
     - button "Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - text: acme/orders
-    - note "fix/orders-index. Its own worktree"
+    - group "acme/orders":
+      - text: ""
+      - note "fix/orders-index. Its own worktree"
   - region "Scripts":
     - heading "Scripts" [level=3]
     - button "Add a script"
@@ -32,8 +34,9 @@
     - button "Create PR, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - text: acme/orders
-    - note "fix/orders-index. Its own worktree"
+    - group "acme/orders":
+      - text: ""
+      - note "fix/orders-index. Its own worktree"
   - region "Scripts":
     - heading "Scripts" [level=3]
     - button "Add a script"
@@ -45,10 +48,11 @@
     - button "Mark ready, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - text: acme/orders
-    - note "fix/orders-index. Its own worktree"
-    - 'button /PR #\d+, Draft/'
-    - 'button /Watch PR #\d+/'
+    - group "acme/orders":
+      - text: ""
+      - note "fix/orders-index. Its own worktree"
+      - 'button /PR #\d+, Draft/'
+      - 'button /Watch PR #\d+/'
   - region "Scripts":
     - heading "Scripts" [level=3]
     - button "Add a script"
@@ -60,12 +64,14 @@
     - button "Commit, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - text: acme/orders
-    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
-    - note "fix/orders-index. Its own worktree"
-    - text: acme/orders
-    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
-    - note "fix/orders-list. Its own worktree"
+    - group "acme/orders":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-index. Its own worktree"
+    - group "acme/orders":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-list. Its own worktree"
   - region "Scripts":
     - heading "Scripts" [level=3]
     - button "Add a script"

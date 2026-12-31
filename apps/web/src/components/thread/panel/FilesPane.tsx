@@ -32,6 +32,8 @@ interface FilesPaneProps {
 	workspace: RunWorkspace | null | undefined;
 	live: boolean;
 	viewing: FileAt | null;
+	/** The file a tab of its own just closed on, whose row takes the keyboard. */
+	returning?: FileAt | null;
 	onOpen: (f: FileAt) => void;
 	onBack: () => void;
 	onShowChanges: (f: FileAt) => void;
@@ -54,6 +56,7 @@ function Files({
 	workspace,
 	live,
 	viewing,
+	returning = null,
 	onOpen,
 	onBack,
 	onShowChanges,
@@ -73,6 +76,11 @@ function Files({
 	const intoFound = useRef<(() => void) | null>(null);
 	// The file shown last, so Back returns to its row.
 	const left = useRef<Place | null>(null);
+	const returned = useRef<FileAt | null>(null);
+	if (returning && returned.current !== returning) {
+		returned.current = returning;
+		left.current = { root: returning.repo, path: returning.path };
+	}
 	const search = (text: string) => {
 		// The keyboard is in the field now, so no tree takes it back.
 		left.current = null;

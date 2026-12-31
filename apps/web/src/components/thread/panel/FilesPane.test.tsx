@@ -50,6 +50,28 @@ const pane = async (threadId: string, api: ApiMap) => {
 	return { ...app, at, field, type };
 };
 
+it.each([
+	["loading while its first turn runs", true, "state-loading"],
+	["there is none yet once it is idle", false, "files-none"],
+])("a thread with no folder says %s", async (_, live, shown) => {
+	const app = await renderWithApp(
+		<FilesPane
+			threadId="s0"
+			workspace={null}
+			live={live}
+			viewing={null}
+			onOpen={() => {}}
+			onBack={() => {}}
+			onShowChanges={() => {}}
+		/>,
+	);
+	expect(
+		[...app.container.querySelectorAll("[data-testid]")].map((el) =>
+			el.getAttribute("data-testid"),
+		),
+	).toEqual([shown]);
+});
+
 const found = (path: string) => ({ files: [{ root: ".", path }], total: 1 });
 
 it("results of an earlier search can't be opened while the next one is found", async () => {

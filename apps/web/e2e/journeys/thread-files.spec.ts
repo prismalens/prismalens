@@ -215,7 +215,7 @@ test("Files marks what the agent changed in its worktree, and lists files git do
 		execFileSync(
 			"git",
 			["-c", "user.email=t@t.local", "-c", "user.name=T", ...args],
-			{ cwd: dir },
+			{ cwd: dir, windowsHide: true },
 		);
 	write(dir, {
 		"src/app.txt": "line 1\ntimeout = 5\n",

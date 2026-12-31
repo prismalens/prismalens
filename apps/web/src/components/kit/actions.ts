@@ -74,7 +74,7 @@ export type ShortcutGroup = "App" | "Go to" | "Thread" | "Message box";
 
 /** The key that runs an action: its default combo, and how the sheet lists it. */
 export interface ActionKeys {
-	/** `Mod+K`, `Alt+Shift+P`, `F2`; Mod is Ctrl, or Cmd on a Mac. */
+	/** `Mod+K`, `Alt+Shift+P`, `F2`; Mod is Ctrl, or Cmd on a Mac. Empty: none until the person sets one. */
 	combo: string;
 	/** The sheet's words for it, e.g. "Rename the focused thread". */
 	label: string;

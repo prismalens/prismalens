@@ -340,8 +340,6 @@ test.describe("the managing pages' widths", () => {
 		const made = await page.request.post("/api/schedules", {
 			data: {
 				name: "Width check",
-				serviceId: null,
-				runbook: null,
 				brief: "Check the checkout",
 				recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
 				harness: "opencode",

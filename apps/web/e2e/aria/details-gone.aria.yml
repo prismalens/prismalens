@@ -3,8 +3,9 @@
   - region "Project":
     - note: orders
     - img "The folder was removed"
-    - text: acme/orders
-    - note "fix/orders-index. The folder was removed"
+    - group "acme/orders":
+      - text: ""
+      - note "fix/orders-index. The folder was removed"
   - region "Scripts":
     - heading "Scripts" [level=3]
     - button "Add a script"
