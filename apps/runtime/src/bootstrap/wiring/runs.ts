@@ -15,6 +15,7 @@ import { IntegrationsService } from "../../integrations/api/integrations.service
 import { SourcesService } from "../../integrations/api/sources.service.js";
 import { TokenRefreshProcessor } from "../../integrations/api/token-refresh.processor.js";
 import { RunWorkspacesService } from "../../projects/run-workspaces/run-workspaces.service.js";
+import { AllowancesService } from "../../threads/asks/allowances.service.js";
 import { AsksService } from "../../threads/asks/asks.service.js";
 import { DraftsService } from "../../threads/composer/drafts.service.js";
 import { DispatchService } from "../../threads/dispatch/dispatch.service.js";
@@ -155,6 +156,7 @@ export function buildRuns(
 		threadRuns,
 		credentials,
 	);
+	const allowances = new AllowancesService(prisma, dispatch);
 	const threadWindow = new ThreadWindowService(prisma, asks);
 	const threadSearch = new ThreadSearchService(prisma, threadWindow);
 	const attachments = new AttachmentsService(prisma);
@@ -182,6 +184,7 @@ export function buildRuns(
 		schedules,
 		asks,
 		toolAsks,
+		allowances,
 		threadWindow,
 		threadSearch,
 		attachments,

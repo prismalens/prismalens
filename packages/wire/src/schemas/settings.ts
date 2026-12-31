@@ -1200,6 +1200,7 @@ export type ShortcutRemaps = z.infer<typeof ShortcutRemapsSchema>;
  * device may write them.
  */
 export const PERSON_SETTING_KEYS = [
+	"pl.detailsBox",
 	"pl.panelWidth",
 	"pl.transcriptView",
 ] as const;

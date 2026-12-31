@@ -33,6 +33,8 @@ export const LIVE_TOPICS = [
 	"tools",
 	/** A connected app, a waiting sign-in or an app's record changed. */
 	"apps",
+	/** Something was always allowed, or taken back. */
+	"allowances",
 ] as const;
 export const LiveTopicSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(LIVE_TOPICS),

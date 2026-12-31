@@ -72,10 +72,11 @@ const hearCron = (heard: () => void) => {
 	};
 };
 const cronReady = () => cronstrue !== null;
-/** Redraws its component when the cron words land; for any that draws a status reason. */
+/** Redraws its component when the cron words land; for any that draws `cronWords` or a status reason. */
 export const useCronWords = () =>
 	useSyncExternalStore(hearCron, cronReady, () => false);
-function cronWords(schedule: string): string {
+/** A cron expression in words, once `loadCronWords` has landed. */
+export function cronWords(schedule: string): string {
 	if (!cronstrue) loadCronWords().catch(() => {});
 	try {
 		if (cronstrue)

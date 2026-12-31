@@ -6,7 +6,7 @@ import { ThreadRunsController } from "../../src/threads/runs/thread-runs.control
 import { telemetryStub } from "./telemetry.factory.js";
 
 type Deps = ConstructorParameters<typeof ThreadRunsController>;
-type AsksDeps = ConstructorParameters<typeof AsksService>;
+type AskDeps = ConstructorParameters<typeof AsksService>;
 
 export interface ThreadRunsControllerSeams {
 	threadRuns: object;
@@ -15,6 +15,7 @@ export interface ThreadRunsControllerSeams {
 	harness?: object;
 	sessions?: object;
 	asks?: AsksService;
+	allowances?: Deps[12];
 }
 
 /** Asks answered straight through `dispatch`, with no row and no event log behind them. */
@@ -23,10 +24,10 @@ export function asksThrough(dispatch: object): AsksService {
 		{
 			toolAsk: { findUnique: async () => null },
 			schedule: { findUnique: async () => ({ revision: 1 }) },
-		} as unknown as AsksDeps[0],
-		{ onBoot: () => {}, ...dispatch } as unknown as AsksDeps[1],
-		{ allEvents: async () => [] } as unknown as AsksDeps[2],
-		{ publish: () => 0 } as unknown as AsksDeps[3],
+		} as unknown as AskDeps[0],
+		{ onBoot: () => {}, ...dispatch } as unknown as AskDeps[1],
+		{ allEvents: async () => [] } as unknown as AskDeps[2],
+		{ publish: () => 0 } as unknown as AskDeps[3],
 	);
 }
 
@@ -38,6 +39,7 @@ export function threadRunsController({
 	harness = { launchProbe: () => ({}) },
 	sessions = { sessionOf: async () => undefined },
 	asks = asksThrough(dispatch),
+	allowances,
 }: ThreadRunsControllerSeams): ThreadRunsController {
 	return new ThreadRunsController(
 		threadRuns as Deps[0],
@@ -52,5 +54,9 @@ export function threadRunsController({
 			cite: async () => undefined,
 		} as unknown as Deps[7],
 		sessions as Deps[8],
+		undefined,
+		undefined,
+		undefined,
+		allowances,
 	);
 }

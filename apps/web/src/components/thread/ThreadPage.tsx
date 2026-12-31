@@ -19,16 +19,8 @@ import {
 	useNavigate,
 	useSearch,
 } from "@tanstack/react-router";
+import { ChevronLeft, FolderGit2, Layers, TriangleAlert } from "lucide-react";
 import {
-	ChevronLeft,
-	FileDiff,
-	FolderGit2,
-	Info,
-	Layers,
-	TriangleAlert,
-} from "lucide-react";
-import {
-	type ReactElement,
 	type ReactNode,
 	startTransition,
 	useCallback,
@@ -46,15 +38,9 @@ import {
 import { sentChoices } from "@/components/agent/run-choices";
 import { useThreadFollow } from "@/components/attention/thread-follow";
 import { BlockThread } from "@/components/kit/blocks";
-import { DetailsCard, DetailsDock } from "@/components/kit/DetailsCard";
+import { DetailsDock } from "@/components/kit/DetailsDock";
 import { dockFor } from "@/components/kit/details";
-import {
-	BOX_H,
-	DETAILS_LAYOUT,
-	detailsRows,
-} from "@/components/kit/details-registry";
 import { fact } from "@/components/kit/fact";
-import { KitPopover } from "@/components/kit/Popover";
 import {
 	Status,
 	type StatusKind,
@@ -139,8 +125,14 @@ import { threadLogin } from "@/lib/thread-login";
 import { onPullThread } from "@/lib/thread-pull";
 import { runStatusInfo, statusOf, statusWithAsks } from "@/lib/thread-status";
 import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
 import { askAside, btwQuestion, onPrimeAside } from "./aside-bus";
 import { BrowserMark } from "./BrowserMark";
+import { BoxStandIn } from "./box/BoxStandIn";
+import { useBoxPrefs } from "./box/box-prefs";
+import { awaitsContext } from "./box/box-readings";
+import type { DetailsBoxProps } from "./box/DetailsBox";
+import { DetailsButton } from "./box/DetailsButton";
 import type { ComposerState } from "./Composer";
 import { ComposerStandIn } from "./ComposerStandIn";
 import type { OutsideAdd, OutsideItem } from "./composer/outside";
@@ -151,7 +143,9 @@ import type { GitStateCtx } from "./git/git-state.actions";
 import { useGitAction } from "./git/use-git-action";
 import { LiveTranscript, type TranscriptJumps } from "./LiveTranscript";
 import { LiveThreadProvider, usePageRun } from "./live-thread";
+import { useOpenBox } from "./open-box";
 import { notOpenedLine, openingLine } from "./opening";
+import { OVER_ROOM } from "./over/room";
 import { ParentLink } from "./ParentLink";
 import { LiveFiles, LiveSubagent } from "./panel/live-panes";
 import { subagentOf, useTabHost } from "./panel/open-tab";
@@ -172,7 +166,6 @@ import {
 } from "./panel/panel-model";
 import { searchOfTab } from "./panel/panel-places";
 import { openBeside } from "./panel/thread-browser";
-import { detailsOf } from "./panel/thread-details";
 import { useDetailsCard } from "./panel/use-details-card";
 import { useThreadPanes } from "./panel/use-thread-panes";
 import { SettledLine } from "./SettledLine";
@@ -184,7 +177,7 @@ import {
 	signInOf,
 } from "./session/StopDocks";
 import { usePageSlots } from "./slots";
-import { headerPr, PrSurface, ThreadPrChip } from "./ThreadPrChip";
+import { headerPr, ThreadPrChip } from "./ThreadPrChip";
 import { wasOpenedBySend } from "./thread-landing";
 import { useRewind } from "./use-rewind";
 import { useSentSwitch } from "./use-sent-switch";
@@ -228,6 +221,10 @@ const Composer = lazyPart(
 		/>
 	),
 );
+const DetailsBox = lazyPart(
+	() => import("./box/DetailsBox").then((m) => m.DetailsBox),
+	(p) => <BoxStandIn className={p.className} project={p.project} />,
+);
 const FollowButton = lazyPart(
 	() =>
 		import("@/components/attention/FollowButton").then((m) => m.FollowButton),
@@ -238,6 +235,11 @@ const RunDock = lazyPart(() =>
 	import("@/components/thread/RunDock").then((m) => m.RunDock),
 );
 const AsideHost = lazyPart(() => import("./aside").then((m) => m.AsideHost));
+const OverLine = lazyPart(
+	() => import("./over/OverLine").then((m) => m.OverLine),
+	null,
+	{ afterFirstContent: true },
+);
 /** How long the header waits for the list's status before it shows the run's own. */
 const STATUS_WAIT_MS = 1500;
 // A pane's own body draws only once the pane opens (#1130).
@@ -468,7 +470,7 @@ function ThreadView({ id }: { id: string }) {
 			: null;
 	}, [search.path, search.line, workspace]);
 
-	const { recallable, subagents, starting } = run;
+	const { recallable, subagents, starting, lastMessageAt } = run;
 
 	// Opening pushes, so Back closes the panel; moving inside it replaces (#1024).
 	// A pane opens in a transition: its first render yields instead of blocking the click (#1130).
@@ -669,7 +671,22 @@ function ThreadView({ id }: { id: string }) {
 		};
 		return listenKeys(onKey);
 	}, [findOpen]);
+	// Too narrow to dock the box beside the transcript: the header's button opens it instead.
+	const [areaW, setAreaW] = useState(0);
+	const areaRef = useCallback((el: HTMLDivElement | null) => {
+		if (!el || typeof ResizeObserver === "undefined") return;
+		new ResizeObserver(([e]) => setAreaW(e.contentRect.width)).observe(el);
+	}, []);
+	const boxShown = !phone && (areaW === 0 || dockFor(areaW) === "docked");
+	const oneMessage = recallable.length <= 1 && !run.hasBefore;
+	const firstTurn = oneMessage && (run.isActive || !inv?.startedAt);
+	const { shows: boxShows } = useBoxPrefs();
+	const agent = inv?.harness ?? context.data?.agent.harness ?? null;
 	const slots = usePageSlots({
+		contextInBox:
+			boxShown &&
+			boxShows("context") &&
+			(!!inv?.usage?.size || awaitsContext(agent, firstTurn)),
 		page: "thread",
 		threadId: inv?.id ?? null,
 		live: run.isActive,
@@ -984,13 +1001,6 @@ function ThreadView({ id }: { id: string }) {
 	useEffect(() => {
 		if (tab && search.panel) rememberTab(id, tab);
 	}, [id, tab, search.panel]);
-	// Too narrow to dock the box beside the transcript: the header's button opens it instead.
-	const [areaW, setAreaW] = useState(0);
-	const areaRef = useCallback((el: HTMLDivElement | null) => {
-		if (!el || typeof ResizeObserver === "undefined") return;
-		new ResizeObserver(([e]) => setAreaW(e.contentRect.width)).observe(el);
-	}, []);
-	const wide = areaW === 0 || dockFor(areaW) === "docked";
 	// The box is always there beside the transcript; this toggle opens and closes the panel (#1101 cat 21).
 	const toggleDetails = () =>
 		panelOpen
@@ -1054,54 +1064,65 @@ function ThreadView({ id }: { id: string }) {
 			}),
 		openTerminal: () => panes.open("terminal"),
 	});
-	const detailRows = context.data
-		? detailsRows(
-				detailsOf({
-					context: context.data,
-					links: startLinks.data,
-					// Git trouble's step is the composer's strip; the box never says it twice.
-					actions: context.data.git ? undefined : card.actions,
-					folder: card.folder,
-					project: repo.data?.fullName ?? null,
-					source: workspace?.repos[0]?.url ?? null,
-					open: {
-						diff: workspace ? () => openPanel({ panel: "changes" }) : undefined,
-						// The PR row lands on that PR's checks, as the header chip does (#1101 category 15).
-						pr: () => {
-							const own = headerPr(context.data?.pullRequests ?? []);
-							openPanel({
-								panel: "pull-requests",
-								...(own ? { section: `pull-requests:${own.id}` } : {}),
-							});
-						},
-						startedBy: startLinks.data?.startedBy
-							? () => {
-									const by = startLinks.data?.startedBy;
-									if (by)
-										void navigate({
-											to: "/threads/$id",
-											params: { id: by.id },
-										});
-								}
-							: undefined,
-						kind: () => openPanel({ panel: "kind" }),
-						started: () => openPanel({ panel: "sub-agents" }),
-					},
-				}),
-			)
-		: null;
-	const boxLayout = DETAILS_LAYOUT.thread;
-	const counted = (context.data?.workspace?.repos ?? []).filter(
-		(r) => r.additions !== null && r.deletions !== null,
-	);
-	const phoneTotals = counted.length
-		? {
-				added: counted.reduce((n, r) => n + (r.additions ?? 0), 0),
-				removed: counted.reduce((n, r) => n + (r.deletions ?? 0), 0),
-			}
-		: null;
 	// The box holds the PR on wide screens; the header carries it when the box gives way.
-	const boxShown = !phone && !panelOpen && wide;
+	const box = useOpenBox({
+		asked: search.box,
+		docked: boxShown,
+		onLanded: () =>
+			void navigate({
+				to: ".",
+				search: (s: Record<string, unknown>) => ({ ...s, box: undefined }),
+				replace: true,
+			}),
+	});
+	// A schedule once had a panel tab, `panel=kind`; the box's row holds it.
+	const oldRuns = search.panel === "kind" && context.data?.kind === "schedule";
+	useEffect(() => {
+		if (!oldRuns) return;
+		void navigate({
+			to: ".",
+			search: (s: Record<string, unknown>) => ({
+				...s,
+				panel: undefined,
+				box: "scheduled" as const,
+			}),
+			replace: true,
+		});
+	}, [oldRuns, navigate]);
+	const boxProps: DetailsBoxProps = {
+		threadId: id,
+		live: run.isActive,
+		context: context.data,
+		failed: context.isError,
+		onRetry: () => void context.refetch(),
+		card,
+		project: repo.data
+			? {
+					id: repo.data.id,
+					name: repo.data.fullName,
+					iconUrl: repo.data.iconUrl ?? null,
+					plain: repo.data.plain,
+				}
+			: context.data?.kind === "project"
+				? context.data.project
+				: null,
+		lastMessageAt,
+		agent,
+		usage: inv?.usage,
+		autoAt: inv?.harness
+			? HARNESS_REGISTRY[inv.harness as HarnessId]?.autoCompactPercent
+			: null,
+		first: firstTurn,
+		// The API can't start a terminal on a script yet, so the box lists them without Play.
+		terminal: null,
+		...(workspace ? { onOpenDiff: () => openPanel({ panel: "changes" }) } : {}),
+		onOpenPr: (prId) =>
+			openPanel({ panel: "pull-requests", section: `pull-requests:${prId}` }),
+		onOpenSubagent: openSubagent,
+		onOpenSubagents: () => openPanel({ panel: "sub-agents" }),
+		subagentsListed: panelOpen && [tab, splitId].includes("sub-agents"),
+		onDrawn: box.onDrawn,
+	};
 	// Held here, so the palette's "Open a tab" works with the panel closed.
 	const [choosing, setChoosing] = useState(false);
 	useEffect(() => {
@@ -1187,7 +1208,7 @@ function ThreadView({ id }: { id: string }) {
 	}
 	// One renderer per pane, so a tiled pane shows the same body as its tab (#1101 category 21).
 	const paneBody = (at: PanelId | null) =>
-		at === "kind" && context.data ? (
+		at === "kind" && context.data?.kind === "project" ? (
 			<PanelStack>
 				<KindTab context={context.data} />
 			</PanelStack>
@@ -1258,7 +1279,7 @@ function ThreadView({ id }: { id: string }) {
 				}
 				failed={context.isError}
 				onRetry={() => void context.refetch()}
-				onOpen={openPrPanel}
+				onOpen={boxProps.onOpenPr}
 			/>
 		);
 
@@ -1292,25 +1313,6 @@ function ThreadView({ id }: { id: string }) {
 			void DiffParts.preload().catch(() => {});
 		});
 	}, [gitWorkspace, queryClient, id]);
-	const openPrPanel = (prId: string) =>
-		openPanel({ panel: "pull-requests", section: `pull-requests:${prId}` });
-	const cardRows = detailRows?.map((r) =>
-		r.id === "pr" && chipPr
-			? {
-					...r,
-					wrap: (row: ReactElement) => (
-						<PrSurface
-							pr={chipPr}
-							onOpen={openPrPanel}
-							onRefresh={() => void context.refetch()}
-							own={context.data?.ownPrIds?.includes(chipPr.id)}
-						>
-							{row}
-						</PrSurface>
-					),
-				}
-			: r,
-	);
 	// A review thread's path:line lands on that file and line in the diff (cp1 L6a item 1).
 	const openPrFile = (
 		pr: PullRequestView,
@@ -1502,7 +1504,7 @@ function ThreadView({ id }: { id: string }) {
 					pr={chipPr}
 					more={prs.length - 1}
 					listOpen={search.panel === "pull-requests" && !search.section}
-					onOpen={openPrPanel}
+					onOpen={boxProps.onOpenPr}
 					onRefresh={() => void context.refetch()}
 					own={context.data?.ownPrIds?.includes(chipPr.id)}
 				/>
@@ -1562,43 +1564,15 @@ function ThreadView({ id }: { id: string }) {
 			{!phone && inv && (
 				<FollowButton threadId={inv.id} running={run.isActive} />
 			)}
-			{!boxShown && detailRows && (
-				// Where the box isn't docked its facts ride the header: the change totals, the whole box on a press.
-				<KitPopover
-					family="picker"
-					align="end"
-					label="Details"
-					hint="Details"
-					trigger={
-						<button
-							type="button"
-							aria-label="Details"
-							className="flex h-7 shrink-0 items-center gap-1 rounded-control px-1.5 font-mono text-mono text-text-2 tabular-nums outline-none hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:bg-surface-3 max-sm:h-auto max-sm:min-h-11"
-							data-testid="phone-facts"
-						>
-							{phone ? (
-								<FileDiff className="size-4 text-text-3" aria-hidden />
-							) : (
-								<Info className="size-3.5" aria-hidden />
-							)}
-							{phone && phoneTotals ? (
-								<span>
-									<span className="text-ok">+{phoneTotals.added}</span>{" "}
-									<span className="text-danger">−{phoneTotals.removed}</span>
-								</span>
-							) : null}
-						</button>
-					}
+			{!boxShown && inv && (
+				<DetailsButton
+					box={boxProps}
+					phone={phone}
+					open={box.open}
+					onOpenChange={box.setOpen}
 				>
-					{card.wrap(
-						<DetailsCard
-							rows={cardRows ?? []}
-							layout={boxLayout}
-							fit
-							className="bg-transparent p-0"
-						/>,
-					)}
-				</KitPopover>
+					<DetailsBox {...boxProps} />
+				</DetailsButton>
 			)}
 			{/* One ⋯ at every width; a phone also folds the header's own controls into it. */}
 			{inv && (
@@ -1819,7 +1793,10 @@ function ThreadView({ id }: { id: string }) {
 					}}
 				/>
 			)}
-			<div className="@container relative min-h-0 flex-1" ref={transcriptBox}>
+			<div
+				className={cn("@container relative min-h-0 flex-1", OVER_ROOM)}
+				ref={transcriptBox}
+			>
 				<FaultBoundary place="transcript">
 					<LiveTranscript
 						ref={jumps}
@@ -1841,6 +1818,22 @@ function ThreadView({ id }: { id: string }) {
 						rewind={rewind.open}
 						onOpenFile={openFile}
 						onOpenSubagent={openSubagent}
+					/>
+				</FaultBoundary>
+				<FaultBoundary place="panel">
+					<OverLine
+						threadId={id}
+						live={run.isActive}
+						agent={inv.harness}
+						plan={context.data?.plan}
+						pulls={pulls.data?.pullRequests as PullRequestView[] | undefined}
+						toolConnections={run.toolConnections}
+						onOpenPr={(prId) =>
+							openPanel({
+								panel: "pull-requests",
+								section: `pull-requests:${prId}`,
+							})
+						}
 					/>
 				</FaultBoundary>
 			</div>
@@ -1996,8 +1989,7 @@ function ThreadView({ id }: { id: string }) {
 							// One short exchange has nothing to summarize; the control waits for a second message.
 							// A long first turn near the window counts too: the next send may need room.
 							inv.usage &&
-							(recallable.length > 1 ||
-								run.hasBefore ||
+							(!oneMessage ||
 								(!!inv.usage.size && inv.usage.used * 2 >= inv.usage.size))
 								? {
 										used: inv.usage.used,
@@ -2052,12 +2044,13 @@ function ThreadView({ id }: { id: string }) {
 					<div ref={areaRef} className="flex min-h-0 flex-1 flex-col">
 						{/* Always the dock, so opening a pane never remounts the transcript and composer (#1130). */}
 						<DetailsDock
-							off={phone || panelOpen}
-							button={false}
-							rows={cardRows ?? null}
-							layout={boxLayout}
-							height={BOX_H}
-							wrapCard={card.wrap}
+							docked={boxShown}
+							card={
+								<DetailsBox
+									{...boxProps}
+									className="outlined max-h-full rounded-dialog"
+								/>
+							}
 							className="pr-3"
 						>
 							{/* Under 54rem the centred lane leaves the turn marks no room, so it keeps them a gutter. */}

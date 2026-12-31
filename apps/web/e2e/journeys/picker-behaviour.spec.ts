@@ -87,8 +87,6 @@ const PICKERS: Record<
 	},
 };
 
-type FocusMark = { testId: string; label: string; role: string; text: string };
-
 function pop(label: string) {
 	return `[data-float="pop"][aria-label="${label}"]`;
 }
@@ -144,18 +142,6 @@ async function walk(
 		await page.keyboard.press(key);
 		await expectSelected(popup, name);
 	}
-}
-
-async function focusMark(page: Page): Promise<FocusMark> {
-	return page.evaluate(() => {
-		const el = document.activeElement as HTMLElement | null;
-		return {
-			testId: el?.getAttribute("data-testid") ?? "",
-			label: el?.getAttribute("aria-label") ?? "",
-			role: el?.getAttribute("role") ?? "",
-			text: (el?.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40),
-		};
-	});
 }
 
 async function focusInside(
@@ -296,7 +282,7 @@ const NEIGHBOURS: Record<PickerId, { before: string; after: string }> = {
 	"picker-model": { before: "kit-picker-locked", after: "kit-picker-effort" },
 	"picker-effort": { before: "kit-picker-model", after: "kit-picker-rail" },
 	"picker-rail": { before: "kit-picker-effort", after: "kit-picker-mode" },
-	"picker-mode": { before: "kit-picker-rail", after: "details-changes" },
+	"picker-mode": { before: "kit-picker-rail", after: "tool-line" },
 };
 
 async function tabs(page: Page, id: PickerId, dir: 1 | -1) {
@@ -305,7 +291,14 @@ async function tabs(page: Page, id: PickerId, dir: 1 | -1) {
 	await expect(page.locator(pop(meta.label))).toHaveCount(0);
 	await expect(trigger).toHaveAccessibleName(meta.value);
 	const stop = NEIGHBOURS[id][dir === 1 ? "after" : "before"];
-	expect((await focusMark(page)).testId).toBe(stop);
+	// The gallery's next section starts with a line whose toggle carries no test id.
+	const neighbour =
+		stop === "tool-line"
+			? page
+					.locator('[data-kit-state="tool-lines"]')
+					.getByRole("button", { name: /^Ran kubectl logs checkout-241-0/ })
+			: page.getByTestId(stop);
+	await expect(neighbour).toBeFocused();
 }
 
 async function caretMid(page: Page, id: "picker-model" | "picker-rail") {

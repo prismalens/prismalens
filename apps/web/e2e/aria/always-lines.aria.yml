@@ -1,0 +1,17 @@
+- 'heading "What Always allow holds: a project, a thread, every project" [level=2]'
+- list:
+  - listitem:
+    - text: "Always allowed in this project:"
+    - button "npm test"
+    - button "In every project"
+    - button "Undo"
+  - listitem:
+    - text: "Always allowed in this thread:"
+    - button /node scripts\/import-orders\.mjs --from \d+-\d+-\d+ --to \d+-\d+-\d+ --region eu-central --dry-run \| grep "skipped" \| sort \| uniq -c/
+    - button "In every project"
+    - button "Undo"
+  - listitem:
+    - text: "Always allowed in every project:"
+    - button "git status"
+    - button "Only in this project"
+    - button "Undo"

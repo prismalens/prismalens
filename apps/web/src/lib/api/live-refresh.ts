@@ -134,6 +134,7 @@ const KEYS_BY_TOPIC: Record<LiveTopic, () => unknown[][]> = {
 	previews: () => [orpc.previews.key()],
 	tools: () => [orpc.settings.agentSetup.sharedSet.key()],
 	apps: () => [orpc.toolClients.key()],
+	allowances: () => [orpc.allowances.key()],
 };
 
 export const ALL_TOPICS = Object.keys(KEYS_BY_TOPIC) as LiveTopic[];

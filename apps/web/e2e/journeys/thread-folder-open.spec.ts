@@ -9,7 +9,7 @@ import { expect } from "@playwright/test";
 import { test } from "../steps/fixtures";
 import { visit } from "../steps/product";
 
-test("the header's Details opens the thread's local folder in the system file manager", async ({
+test("the details box opens the thread's local folder in the system file manager", async ({
 	page,
 }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
@@ -60,13 +60,11 @@ test("the header's Details opens the thread's local folder in the system file ma
 		(route) => route.fulfill({ json: { opened: true, editor: "system" } }),
 	);
 	await visit(page, `/threads/${threadId}`);
-	await page.getByTestId("panel-toggle").click();
-	await page.getByTestId("phone-facts").click();
-	const place = page.getByRole("dialog").getByTestId("details-place");
-	await expect(place.getByTestId("details-place-name")).toHaveText(
-		project.fullName,
+	const box = page.getByTestId("details-dock");
+	await expect(box.getByTestId("details-place")).toContainText(
+		project.fullName.split("/").pop() ?? "",
 	);
-	await place.getByTestId("details-open-with").click();
+	await box.getByTestId("details-open-with").click();
 	const sent = page.waitForRequest(
 		(r) => new URL(r.url()).pathname === endpoint,
 	);

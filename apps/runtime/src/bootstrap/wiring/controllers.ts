@@ -20,6 +20,7 @@ import { ProjectImportController } from "../../projects/repositories/import/proj
 import { ProjectSettingsController } from "../../projects/repositories/project-settings.controller.js";
 import { RepositoriesController } from "../../projects/repositories/repositories.controller.js";
 import { RunWorkspacesController } from "../../projects/run-workspaces/run-workspaces.controller.js";
+import { AllowancesController } from "../../threads/asks/allowances.controller.js";
 import { AttentionController } from "../../threads/attention/attention.controller.js";
 import {
 	DraftsController,
@@ -96,8 +97,10 @@ export function buildControllers(s: Services): readonly object[] {
 			s.toolAsks,
 			s.threadWindow,
 			s.threadSearch,
+			s.allowances,
 		),
 		new ThreadStreamController(s.streamRelay, s.threadRuns, s.threadWindow),
+		new AllowancesController(s.allowances),
 		new DraftsController(s.drafts),
 		new ReferencesController(s.references),
 		new GatewayController(s.gateway),

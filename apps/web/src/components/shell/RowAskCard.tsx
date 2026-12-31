@@ -8,7 +8,12 @@ import { Status } from "@/components/kit/Status";
 import { AskAnswers } from "@/components/shared/AskAnswers";
 import { AskCommand, AskHeading, AskWho } from "@/components/shared/AskCommand";
 import { Button } from "@/components/ui/button";
-import { alwaysLine, askSubject, reasonHint, waitedFor } from "@/lib/ask-lines";
+import {
+	alwaysCovers,
+	askSubject,
+	reasonHint,
+	waitedFor,
+} from "@/lib/ask-lines";
 import { askRefusal } from "@/lib/ask-refusal";
 import { cn } from "@/lib/utils";
 import { Kbd, type RowAskState } from "./RowAsk";
@@ -28,6 +33,7 @@ export function RowAsk({
 	now,
 	count,
 	openHref,
+	project = null,
 }: {
 	state: RowAskState;
 	ended: boolean;
@@ -35,13 +41,15 @@ export function RowAsk({
 	/** Asks this thread holds; the card shows the oldest. */
 	count: number;
 	openHref: () => void;
+	/** The thread's project by name, where an always counts. */
+	project?: string | null;
 }) {
 	const { ask } = state;
 	const [reason, setReason] = useState<string | null>(null);
 	const [typed, setTyped] = useState("");
 	if (!ask) return null;
 	const subject = askSubject(ask);
-	const covers = alwaysLine(ask);
+	const covers = alwaysCovers(ask, !!project);
 	return (
 		<div
 			className="flex flex-col gap-2"
