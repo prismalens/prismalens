@@ -9,6 +9,7 @@ import {
 	mkdtempSync,
 	realpathSync,
 	rmSync,
+	statSync,
 	symlinkSync,
 	utimesSync,
 	writeFileSync,
@@ -31,9 +32,17 @@ import {
 
 vi.setConfig({ testTimeout: 15_000 });
 
+// Files carry the file system's time, which the suite's own clock may run days ahead of.
+const disk = vi.hoisted(() => ({ now: 0 }));
+vi.mock("../../host/clock.js", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../../host/clock.js")>()),
+	now: () => disk.now,
+}));
+
 let top: string;
 beforeEach(() => {
 	top = realpathSync(mkdtempSync(join(tmpdir(), "pl-thread-files-")));
+	disk.now = statSync(top).mtimeMs;
 });
 afterEach(() => rmSync(top, { recursive: true, force: true }));
 
