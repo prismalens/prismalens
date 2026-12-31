@@ -65,6 +65,7 @@ const ORDER = [
 	"update",
 	"toolAsks",
 	"runWorkspaces",
+	"repositories",
 	"cron",
 	"remoteBranches",
 	"pullRequests",

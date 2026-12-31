@@ -149,7 +149,10 @@ export function TerminalView({
 						...(place &&
 							("thread" in place
 								? { thread: place.thread }
-								: { project: place.project })),
+								: {
+										project: place.project,
+										...(place.member ? { member: place.member } : {}),
+									})),
 						...(terminalStore
 							.get()
 							.tabs.some((t) => t.id === tabId && t.starting)

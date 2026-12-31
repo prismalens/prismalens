@@ -69,7 +69,7 @@ describe("judge", () => {
 		});
 		expect(errors).toEqual([
 			"a.tsx: raw-key rose from 1 to 2 (lines 3, 9). Use <Keys> from components/shared/Hint.",
-			"b.tsx: raw-button rose from 0 to 1 (line 5). Use <Button> from components/ui/button, or kit/ActionButton for a registered action.",
+			"b.tsx: raw-button rose from 0 to 1 (line 5). Use <Button> from components/ui/button, kit/ActionButton for a registered action, or shared/Press for a row or chip with its own look.",
 		]);
 		expect(fell).toBe(0);
 	});

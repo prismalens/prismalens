@@ -48,6 +48,7 @@ const serve = (rows: typeof REPOS) =>
 		{
 			api: {
 				"repositories.list": { data: rows, total: rows.length },
+				"sources.hostImages": { enabled: false },
 			},
 		},
 	);
@@ -158,6 +159,7 @@ describe("New thread asks which project first", () => {
 					"repositories.list": () => {
 						throw new Error("offline");
 					},
+					"sources.hostImages": { enabled: false },
 				},
 			},
 		);

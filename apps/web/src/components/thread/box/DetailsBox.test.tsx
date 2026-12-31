@@ -361,6 +361,19 @@ describe("the project line", () => {
 		expect(text(none, "place")).toBe("No project");
 	});
 
+	it("draws the sign chosen for the project", async () => {
+		const app = await show(contextOf([repo()]), {
+			props: {
+				project: {
+					id: "p1",
+					name: "acme/orders",
+					sign: { kind: "emoji", tone: 2, emoji: "🚀" },
+				},
+			},
+		});
+		expect(text(app, "place")).toBe("🚀orders");
+	});
+
 	it("on a device that isn't the host names the computer, with no opener and no Git step", async () => {
 		const app = await show({
 			...contextOf([repo()]),
