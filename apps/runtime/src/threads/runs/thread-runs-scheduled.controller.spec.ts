@@ -62,8 +62,9 @@ describe("ThreadRunsController on a scheduled run (#979)", () => {
 		});
 	const VIEW = ["threads:read"];
 	const OPERATE = [...VIEW, "threads:operate"];
+	const HOST = [...OPERATE, "admin:access"];
 
-	it("takes a message from any device that may start threads, and refuses one that may only view and answer", async () => {
+	it("takes a message from the host, and refuses a paired device, even one that may start threads", async () => {
 		service.findById.mockResolvedValue(check({ workspace: process.cwd() }));
 		const message = { text: "hello", mode: "queue" };
 
@@ -71,9 +72,13 @@ describe("ThreadRunsController on a scheduled run (#979)", () => {
 			code: "FORBIDDEN",
 			message: "This device can view and answer, not start runs.",
 		});
+		await expect(as("message", message, OPERATE)).rejects.toMatchObject({
+			code: "FORBIDDEN",
+			message: "Only the owner can change schedules.",
+		});
 		expect(dispatch.resumeThread).not.toHaveBeenCalled();
 
-		await expect(as("message", message, OPERATE)).resolves.toEqual({ state: "resumed" });
+		await expect(as("message", message, HOST)).resolves.toEqual({ state: "resumed" });
 		expect(dispatch.resumeThread.mock.calls.map((sent) => sent[0])).toEqual(["inv-check"]);
 	});
 
