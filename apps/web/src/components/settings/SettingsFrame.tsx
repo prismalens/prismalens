@@ -39,14 +39,17 @@ export function SettingsFrame({
 	const [slot, setSlot] = useState<HTMLElement | null>(null);
 	return (
 		<div
-			className="h-full overflow-y-auto bg-canvas"
+			className={cn(
+				"h-full overflow-y-auto bg-canvas pr-4",
+				wide ? "pl-4" : "pl-[calc(1rem+var(--page-shift))]",
+			)}
 			ref={frame}
 			data-testid="settings-frame"
 		>
 			<div
 				className={cn(
-					"mx-auto w-full px-4 pb-12",
-					wide ? "max-w-[64rem]" : "max-w-[42rem]",
+					"mx-auto w-full pb-12",
+					wide ? "max-w-[62rem]" : "max-w-(--lane-w)",
 				)}
 			>
 				<PageTop
