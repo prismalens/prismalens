@@ -1,0 +1,18 @@
+- 'heading "Scripts: from the app, in a repository''s folder, by a press only, long, one left out" [level=2]'
+- heading "Scripts" [level=3]
+- button "Add script"
+- text: Setup When a worktree is made
+- code: pnpm install
+- text: From Runs settings
+- button "Setup actions"
+- text: Seed the database When a worktree is made shop/api/packages/db
+- code: pnpm db:seed --size small
+- button "Seed the database actions"
+- text: Everything
+- code: pnpm typecheck && pnpm test
+- button "Everything actions"
+- text: Stop the containers this worktree started and drop its database When a worktree is made, Before a worktree is removed
+- code: /docker compose --profile everything down --volumes --remove-orphans --timeout \d+/
+- button "Stop the containers this worktree started and drop its database actions"
+- text: Cleanup Left out From Runs settings
+- button "Put back Cleanup"

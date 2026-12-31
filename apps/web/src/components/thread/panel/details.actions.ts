@@ -57,6 +57,7 @@ type DetailsState =
 	| "changedBox"
 	/** A project's script, whether it runs, and that this person may change it. */
 	| "script"
+	| "scriptRunnable"
 	| "scriptRunning"
 	| "ownScript"
 	| `has.${EditorId}`;
@@ -119,7 +120,11 @@ export interface DetailsCtx {
 		stop: () => void;
 		edit: () => void;
 		remove: () => void;
+		/** Its place among the project's own, where the page offers it. */
+		move?: (by: -1 | 1) => void;
 	};
+	/** An app command this project does without, on the project's page. */
+	appScript?: { id: string; putBack: () => Promise<unknown> };
 	facts: Facts<DetailsState>;
 }
 

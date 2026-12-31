@@ -18,6 +18,7 @@ import {
 	outsideRepository,
 	spawnGit,
 } from "../agents/harness/git-spawn.js";
+import { stopThreadScripts } from "../agents/harness/thread-scripts.js";
 import { OPEN_FIRES } from "../automation/wakes/stop-pause.js";
 import * as clock from "../host/clock.js";
 import { every } from "../host/lifetime.js";
@@ -170,6 +171,7 @@ export class ThreadLifecycleService {
 
 	/** Ends at once what these threads' runs left running, by the trees they recorded (#1101 settle.cleanup). */
 	async endProcesses(ids: readonly string[]): Promise<number> {
+		stopThreadScripts(ids);
 		let ended = 0;
 		for (const id of ids)
 			ended += await endLeftovers(runDirFor(id)).catch((e) => {
@@ -315,6 +317,7 @@ export class ThreadLifecycleService {
 			return all;
 		});
 		if (!ended) return null;
+		stopThreadScripts(list);
 		const line = endedLine(ended);
 		if (line)
 			for (const id of list) {

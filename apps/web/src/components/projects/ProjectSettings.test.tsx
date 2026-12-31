@@ -253,18 +253,7 @@ async function open(over: Partial<Server> = {}, kind: ProjectKind = "repo") {
 	};
 }
 
-const KEYS = [
-	"workIn",
-	"branchPrefix",
-	"location",
-	"copyIn",
-	"submodules",
-	"setup",
-	"teardown",
-];
-
-const SETUP = "Setup command on macOS and Linux";
-const TEARDOWN = "Teardown command on macOS and Linux";
+const KEYS = ["workIn", "branchPrefix", "location", "copyIn", "submodules"];
 
 describe("which values are the project's own", () => {
 	it("offers no Reset on a value with no override", async () => {
@@ -281,10 +270,15 @@ describe("which values are the project's own", () => {
 		);
 	});
 
-	it("counts an empty setup as an override", async () => {
-		const p = await open({ override: { setup: {} } });
-		expect(p.byId("project-setting-setup-reset")?.textContent).toBe("Reset");
-		expect(p.input(SETUP).value).toBe("");
+	it("counts an empty list of copied files as an override", async () => {
+		const p = await open({
+			app: { ...APP, copyIn: [".env"] },
+			override: { copyIn: [] },
+		});
+		expect(p.byId("project-setting-copyIn-reset")?.textContent).toBe("Reset");
+		expect(
+			p.row("copyIn")?.querySelectorAll('[data-testid="copy-in"]'),
+		).toHaveLength(0);
 	});
 });
 
@@ -292,13 +286,17 @@ describe("changing a project's settings", () => {
 	it("sends Reset as the current revision and that key only", async () => {
 		const p = await open({
 			revision: 7,
-			override: { setup: {}, branchPrefix: "feat" },
+			override: { submodules: "recursive", branchPrefix: "feat" },
 		});
-		await p.click(p.byId("project-setting-setup-reset"));
+		await p.click(p.byId("project-setting-submodules-reset"));
 		await p.settled();
-		expect(p.server.patches).toStrictEqual([{ revision: 7, reset: ["setup"] }]);
-		expect(p.input(SETUP).value).toBe("pnpm install");
-		expect(p.byId("project-setting-setup-reset")).toBeNull();
+		expect(p.server.patches).toStrictEqual([
+			{ revision: 7, reset: ["submodules"] },
+		]);
+		expect(
+			p.row("submodules")?.querySelector('[role="combobox"]')?.textContent,
+		).toBe("Skip");
+		expect(p.byId("project-setting-submodules-reset")).toBeNull();
 		expect(p.byId("project-setting-branchPrefix-reset")).not.toBeNull();
 	});
 
@@ -352,19 +350,6 @@ describe("changing a project's settings", () => {
 		await p.settled();
 		expect(p.server.patches).toStrictEqual([
 			{ revision: 3, reset: ["branchPrefix"] },
-		]);
-	});
-
-	it("saves a command when focus leaves its row, not when it moves between its two fields", async () => {
-		const p = await open();
-		await p.type(SETUP, "make");
-		await p.focus("Setup command on Windows");
-		await p.settled();
-		expect(p.server.patches).toStrictEqual([]);
-		await p.focus("Branch prefix");
-		await p.settled();
-		expect(p.server.patches).toStrictEqual([
-			{ revision: 3, set: { setup: { posix: "make" } } },
 		]);
 	});
 
@@ -506,18 +491,20 @@ describe("changing a project's settings", () => {
 	});
 
 	it("shows a changed app value on an inherited row, keeps an override's value and keeps a draft", async () => {
-		const p = await open({ override: { setup: { posix: "make" } } });
-		await p.type(TEARDOWN, "make clean");
+		const p = await open({ override: { submodules: "top-level" } });
+		await p.type("Branch prefix", "mine");
 		p.server.app = {
 			...APP,
 			branchPrefix: "next",
-			setup: { posix: "npm ci" },
-			teardown: { posix: "docker compose down" },
+			submodules: "recursive",
+			workIn: "checkout",
 		};
 		await p.reread();
-		expect(p.input("Branch prefix").value).toBe("next");
-		expect(p.input(SETUP).value).toBe("make");
-		expect(p.input(TEARDOWN).value).toBe("make clean");
+		const picked = (key: string) =>
+			p.row(key)?.querySelector('[role="combobox"]')?.textContent;
+		expect(picked("workIn")).toBe("My checkout");
+		expect(picked("submodules")).toBe("Top level");
+		expect(p.input("Branch prefix").value).toBe("mine");
 		expect(p.server.patches).toStrictEqual([]);
 	});
 });
@@ -578,17 +565,14 @@ describe("which settings a project has", () => {
 				(e) => e.getAttribute("data-testid"),
 			).filter((id) => KEYS.some((k) => id === `project-setting-${k}`)),
 		).toEqual(KEYS.map((k) => `project-setting-${k}`));
+		// Setup and Teardown are among the project's scripts, not here.
+		expect(p.row("setup")).toBeNull();
+		expect(p.row("teardown")).toBeNull();
 	});
 
 	it('hides "Files copied in" and "Work in" for a git URL', async () => {
 		const p = await open({}, "remote");
-		expect(shown(p)).toEqual([
-			"branchPrefix",
-			"location",
-			"submodules",
-			"setup",
-			"teardown",
-		]);
+		expect(shown(p)).toEqual(["branchPrefix", "location", "submodules"]);
 	});
 
 	const api: ProjectMember = {
@@ -640,7 +624,7 @@ describe("which settings a project has", () => {
 			override: { branchPrefix: "feat", workIn: "checkout", copyIn: [".env"] },
 		});
 		expect(p.byId("project-settings")?.querySelector("p")?.textContent).toBe(
-			"Only the owner can change these: setup and teardown run commands on the host.",
+			"Only the owner can change these.",
 		);
 		const controls = Array.from(
 			p.container.querySelectorAll<HTMLInputElement>(
@@ -654,10 +638,6 @@ describe("which settings a project has", () => {
 			["Branch prefix", true],
 			["Add a file to copy", true],
 			["Submodules", true],
-			["Setup command on macOS and Linux", true],
-			["Setup command on Windows", true],
-			["Teardown command on macOS and Linux", true],
-			["Teardown command on Windows", true],
 		]);
 		expect(p.input("Don't copy .env").disabled).toBe(true);
 		expect(

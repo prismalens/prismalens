@@ -120,7 +120,7 @@ export const scriptRun = defineAction({
 	id: "details.runScript",
 	label: "Run",
 	icon: Play,
-	when: (f) => !!f.is?.script && !f.is.scriptRunning,
+	when: (f) => !!f.is?.scriptRunnable && !f.is.scriptRunning,
 	run: (c) => c.script?.press(),
 });
 
@@ -162,6 +162,31 @@ export const scriptEdit = defineAction({
 	icon: Pencil,
 	when: (f) => !!f.is?.script && !!f.is.ownScript,
 	run: (c) => c.script?.edit(),
+});
+
+export const scriptMoveUp = defineAction({
+	id: "details.moveScriptUp",
+	label: "Move up",
+	icon: ArrowUp,
+	when: (f) => !!f.is?.script && !!f.is.canUp,
+	run: (c) => c.script?.move?.(-1),
+});
+
+export const scriptMoveDown = defineAction({
+	id: "details.moveScriptDown",
+	label: "Move down",
+	icon: ArrowDown,
+	when: (f) => !!f.is?.script && !!f.is.canDown,
+	run: (c) => c.script?.move?.(1),
+});
+
+export const scriptPutBack = defineAction({
+	id: "details.putBackScript",
+	label: "Put back",
+	icon: RotateCcw,
+	placement: "form",
+	target: (c) => c.appScript?.id ?? "",
+	run: (c) => c.appScript?.putBack(),
 });
 
 export const scriptRemove = defineAction({
