@@ -66,7 +66,10 @@ import {
 	type SteerLine,
 } from "../../agents/engine/index.js";
 import { missingInstance } from "../../agents/harness/agent-instance.service.js";
-import type { AgentSetupService } from "../../agents/harness/agent-setup.service.js";
+import type {
+	AgentSetupService,
+	SetRun,
+} from "../../agents/harness/agent-setup.service.js";
 import type { HarnessService } from "../../agents/harness/harness.service.js";
 import type { RepoSourceService } from "../../agents/harness/repo-source.service.js";
 import type { ThreadNamerService } from "../../agents/harness/thread-namer.service.js";
@@ -978,8 +981,9 @@ export class DispatchService {
 			},
 			...(this.agentSetup
 				? {
-						sharedSet: (harness: HarnessId, cwd: string) =>
-							this.agentSetup?.forRun(harness, cwd) ?? Promise.resolve(null),
+						sharedSet: (harness: HarnessId, cwd: string, run: SetRun) =>
+							this.agentSetup?.forRun(harness, cwd, run) ??
+							Promise.resolve(null),
 					}
 				: {}),
 			requestedSecrets: async (runId) => {

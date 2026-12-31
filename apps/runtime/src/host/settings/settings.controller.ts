@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { ORPCError } from "@orpc/server";
-import { settingsContract } from "@prismalens/wire";
+import { type SharedSet, settingsContract } from "@prismalens/wire";
 import type { HarnessId } from "@prismalens/wire/config/harness";
 import {
 	AgentSetupError,
@@ -337,33 +337,39 @@ export class SettingsController {
 				throw error;
 			}
 		};
+		const shown = (
+			context: { request: unknown },
+			run: () => Promise<SharedSet>,
+		) => guard(async () => s.show(await run(), context.request));
 		return {
 			loadout: implement(c.loadout).handler(({ input }) =>
 				guard(() => s.loadout(input)),
 			),
-			sharedSet: implement(c.sharedSet).handler(() => s.sharedSet()),
+			sharedSet: implement(c.sharedSet).handler(({ context }) =>
+				shown(context, () => s.sharedSet()),
+			),
 			updateSharedSet: implement(c.updateSharedSet).handler(
 				({ input, context }) => {
 					requireOwner(context.request);
-					return guard(() => s.updateSharedSet(input));
+					return shown(context, () => s.updateSharedSet(input));
 				},
 			),
 			approveSharedServer: implement(c.approveSharedServer).handler(
 				({ input, context }) => {
 					requireHostOwner(context.request);
-					return guard(() => s.approveSharedServer(input));
+					return shown(context, () => s.approveSharedServer(input));
 				},
 			),
 			removeSharedServer: implement(c.removeSharedServer).handler(
 				({ input, context }) => {
 					requireOwner(context.request);
-					return guard(() => s.removeSharedServer(input.name));
+					return shown(context, () => s.removeSharedServer(input.name));
 				},
 			),
 			setSharedMembership: implement(c.setSharedMembership).handler(
 				({ input, context }) => {
 					requireOwner(context.request);
-					return guard(() => s.setMembership(input.id, input.member));
+					return shown(context, () => s.setMembership(input.id, input.member));
 				},
 			),
 			sharedSources: implement(c.sharedSources).handler(() =>
