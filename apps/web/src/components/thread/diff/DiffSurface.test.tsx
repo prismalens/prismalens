@@ -99,7 +99,7 @@ it("Changes names both repositories and offers Restore files for a group interru
 it("keeps the repository picked in Changes when the tab is left and opened again", async () => {
 	const repos = ["alpha", "beta"].map((name) => ({ name }));
 	const api = {
-		"investigations.getChanges": () => ({
+		"threadRuns.getChanges": () => ({
 			repos: repos.map(({ name }) => ({
 				state: "ok",
 				repo: name,
