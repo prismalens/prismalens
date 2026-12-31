@@ -27,19 +27,23 @@ const git = async (cwd: string, args: string[]): Promise<string> =>
  * The base's tips, remote and local: either may be behind the other. A thread working on the
  * base branch itself is measured against the remote alone, or it would hold nothing of its own.
  */
-async function basesOf(dir: string, from: string): Promise<string[]> {
+async function basesOf(
+	dir: string,
+	from: string,
+	remote = "origin",
+): Promise<string[]> {
 	const tip = (ref: string) =>
 		git(dir, ["rev-parse", "--verify", "-q", ref]).catch(() => "");
-	const [upstream, origin, local, now] = await Promise.all([
+	const [upstream, tracked, local, now] = await Promise.all([
 		tip(`${from}@{upstream}`),
-		tip(`refs/remotes/origin/${from}`),
+		tip(`refs/remotes/${remote}/${from}`),
 		tip(`refs/heads/${from}`),
 		branchAt(dir),
 	]);
-	const remote = [upstream, origin].filter(Boolean);
-	return now === from && remote.length
-		? remote
-		: [...remote, local].filter(Boolean);
+	const known = [upstream, tracked].filter(Boolean);
+	return now === from && known.length
+		? known
+		: [...known, local].filter(Boolean);
 }
 
 async function repoCommits(
@@ -47,7 +51,11 @@ async function repoCommits(
 ): Promise<number | null> {
 	if (!repo.from) return null;
 	try {
-		const bases = await basesOf(repo.dir, repo.from);
+		const bases = await basesOf(
+			repo.dir,
+			repo.from,
+			repo.base?.remote ?? undefined,
+		);
 		if (!bases.length) return null;
 		const n = Number(
 			await git(repo.dir, [
@@ -57,6 +65,8 @@ async function repoCommits(
 				"HEAD",
 				"--not",
 				...bases,
+				// The remote may be rewound: what the thread started on is never its own.
+				...(repo.base ? [repo.head] : []),
 			]),
 		);
 		return Number.isFinite(n) ? n : null;

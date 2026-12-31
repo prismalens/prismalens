@@ -1,0 +1,32 @@
+- 'heading "Connected apps: a wrong code, a name already connected, and one allowed that hasn''t finished" [level=2]'
+- button "Connect an app"
+- heading "Wants to connect 3" [level=3]
+- text: Claude Code
+- time: /Asked [\d,.]+[bkmBKM]+ ago/
+- text: /· Through localhost:\d+ Threads/
+- combobox "Threads": Read, start and reply
+- text: Highest permission
+- combobox "Highest permission": Auto
+- text: Projects
+- 'button "Projects: All projects"'
+- alert: Wrong code. 3 tries left.
+- text: Code on the sign-in page
+- textbox "Code on the sign-in page":
+  - /placeholder: 6 digits
+- button "Refuse Claude Code"
+- button "Allow Claude Code" [disabled]
+- text: Codex
+- time: /Asked [\d,.]+[bkmBKM]+ ago/
+- text: /· Through localhost:\d+ Threads/
+- combobox "Threads": Read, start and reply
+- text: Highest permission
+- combobox "Highest permission": Auto
+- text: Projects
+- 'button "Projects: All projects"'
+- paragraph: You already have a Codex connected.
+- button "Refuse Codex"
+- button "Allow Codex"
+- text: Release bot
+- time: /Asked [\d,.]+[bkmBKM]+ ago/
+- text: /· Through localhost:\d+/
+- status: Allowed. Waiting for the app to finish.

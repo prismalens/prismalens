@@ -34,6 +34,8 @@ vi.mock("@tanstack/react-router", () => ({
 	useNavigate: () => vi.fn(),
 }));
 vi.mock("@tanstack/react-query", () => ({
+	// Nothing has answered: the list draws without what a server says.
+	useQuery: () => ({ data: undefined }),
 	useQueryClient: () => ({
 		getMutationCache: () => ({ subscribe: () => () => undefined }),
 	}),
@@ -65,7 +67,7 @@ vi.mock("@/lib/api/hooks/use-previews-orpc", async (real) => ({
 
 describe("the Settings page list", () => {
 	it("puts every page under one plain heading, in this order", async () => {
-		previews.data = [{ id: "groups", on: false }];
+		previews.data = [{ id: "connected-apps", on: true }];
 		const container = document.createElement("div");
 		const root = createRoot(container);
 		await act(async () => root.render(<SectionList />));
@@ -85,7 +87,17 @@ describe("the Settings page list", () => {
 					"Devices",
 				],
 			],
-			["Agents and limits", ["Agents", "Models", "Permissions", "Limits"]],
+			[
+				"Agents and limits",
+				[
+					"Agents",
+					"Models",
+					"Permissions",
+					"Limits",
+					"Tools",
+					"Connected apps",
+				],
+			],
 			[
 				"Projects and Git",
 				[

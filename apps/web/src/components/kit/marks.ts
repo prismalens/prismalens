@@ -59,6 +59,7 @@ import {
 	OctagonAlert,
 	PauseCircle,
 	Pencil,
+	Plug,
 	Puzzle,
 	RefreshCw,
 	RotateCcw,
@@ -69,7 +70,6 @@ import {
 	ShieldCheck,
 	ShieldOff,
 	ShieldX,
-	SquareTerminal,
 	Trash2,
 	TriangleAlert,
 	UnfoldVertical,
@@ -78,6 +78,7 @@ import {
 	Wrench,
 	Zap,
 } from "lucide-react";
+import { CommandSign } from "@/components/kit/signs";
 import type { FactId } from "@/registry/closed/fact";
 
 /**
@@ -404,6 +405,7 @@ export const MARKS = {
 			schedule: CalendarClock,
 			pr: GitPullRequest,
 			wake: AlarmClock,
+			app: Plug,
 		},
 		label: "Sent by",
 		words: {
@@ -412,8 +414,10 @@ export const MARKS = {
 			schedule: "Your schedule",
 			pr: "Pull request update",
 			wake: "Wake-up",
+			app: "A connected app",
 		},
 		tones: {
+			app: "muted",
 			child: "muted",
 			thread: "muted",
 			schedule: "muted",
@@ -577,7 +581,7 @@ export const MARKS = {
 		icons: {
 			write: Pencil,
 			delete: Trash2,
-			run: SquareTerminal,
+			run: CommandSign,
 			network: Globe,
 			other: CircleHelp,
 		},

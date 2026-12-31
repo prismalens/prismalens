@@ -17,10 +17,12 @@ import { Transcript } from "@/components/thread/Transcript";
 import { appGallery } from "@/design/gallery.app";
 import { attentionGallery } from "@/design/gallery.attention";
 import { blocksGallery } from "@/design/gallery.blocks";
+import { boxGallery } from "@/design/gallery.box";
 import { composerGallery } from "@/design/gallery.composer";
 import { importGallery } from "@/design/gallery.import";
 import { kitGallery } from "@/design/gallery.kit";
 import { listGallery } from "@/design/gallery.list";
+import { overSections } from "@/design/gallery.over";
 import { panelGallery } from "@/design/gallery.panel";
 import { phoneGallery } from "@/design/gallery.phone";
 import { prGallery } from "@/design/gallery.pr";
@@ -48,6 +50,8 @@ const LANES = {
 	blocks: blocksGallery,
 	composer: composerGallery,
 	panel: panelGallery,
+	box: boxGallery,
+	over: overSections,
 	app: appGallery,
 	transcript: transcriptGallery,
 	list: listGallery,
@@ -71,7 +75,6 @@ const laneOnly = (): (typeof LANE_SECTIONS)[number][] | null => {
 };
 
 const NOW = Date.parse("2026-11-05T12:00:00Z");
-const ago = (m: number) => new Date(NOW - m * 60_000).toISOString();
 
 const ITEMS: TranscriptItem[] = [
 	{ kind: "prose", key: "p1", text: "Looking at **recent commits** first." },

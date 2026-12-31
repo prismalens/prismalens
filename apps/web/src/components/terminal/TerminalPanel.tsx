@@ -2,9 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import type { TerminalUnavailableReason } from "@prismalens/wire";
-import { ChevronDown, ChevronUp, Plus, SquareTerminal, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Plus, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { composing } from "@/components/kit/edges";
+import { TerminalSign } from "@/components/kit/signs";
 import { Ring } from "@/components/shared/Ring";
 import { Button } from "@/components/ui/button";
 import { CommandChip } from "@/components/ui/command-chip";
@@ -105,10 +106,7 @@ export function TerminalPanel({
 										className="flex h-full max-w-56 items-center gap-1.5 truncate pr-1 pl-2.5"
 										onClick={() => terminalStore.activate(tab.id)}
 									>
-										<SquareTerminal
-											className="size-3.5 flex-none"
-											aria-hidden
-										/>
+										<TerminalSign className="size-3.5 flex-none" aria-hidden />
 										<span className="truncate">{tab.title}</span>
 									</button>
 									<button

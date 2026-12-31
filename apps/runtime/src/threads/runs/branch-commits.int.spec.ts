@@ -68,6 +68,21 @@ describe("workspaceCommits", () => {
 		expect(await read(ws("main"))).toBe(2);
 	});
 
+	it("counts nothing the thread did not make when the remote's branch is rewound", async () => {
+		commit(source, "later");
+		git(clone, "fetch", "-q");
+		const dir = join(root, "worktree");
+		git(clone, "worktree", "add", "-q", "--detach", dir, "origin/main");
+		const cut = ws("main", dir);
+		const started = { ...cut, repos: cut.repos.map((r) => ({ ...r, base: { remote: "origin", branch: "main" } })) };
+		git(source, "reset", "-q", "--hard", "HEAD~1");
+		git(clone, "fetch", "-q");
+
+		expect(await read(started)).toBe(0);
+		commit(dir, "mine");
+		expect(await read(started)).toBe(1);
+	});
+
 	it("keeps the count when the base moves on", async () => {
 		commit(source, "d");
 		git(clone, "fetch", "-q");

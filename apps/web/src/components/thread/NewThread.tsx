@@ -4,16 +4,22 @@
 import type {
 	ComposerScope,
 	HelperPlace,
+	ProjectSettings,
 	RunBase,
 	ThreadStartSubject,
 } from "@prismalens/wire";
 import { THREAD_ROOTS_MAX } from "@prismalens/wire";
-import type { AccessLevel, HarnessId } from "@prismalens/wire/config/harness";
+import {
+	type AccessLevel,
+	type HarnessId,
+	UNREAD_ACCESS_LEVEL,
+} from "@prismalens/wire/config/harness";
 import { useNavigate } from "@tanstack/react-router";
 import {
 	type ReactNode,
 	useEffect,
 	useLayoutEffect,
+	useMemo,
 	useRef,
 	useState,
 } from "react";
@@ -30,6 +36,11 @@ import {
 import { InstancePicker } from "@/components/agent/InstancePicker";
 import { sentChoices } from "@/components/agent/run-choices";
 import {
+	MissingRepos,
+	RepoPicker,
+} from "@/components/run-workspace/RepoPicker";
+import { firstRoots, repoRows } from "@/components/run-workspace/repo-choice";
+import {
 	defaultWorkspace,
 	type WorkspacePick,
 	WorkspacePicker,
@@ -38,6 +49,8 @@ import {
 import type { SchedulePrefill } from "@/components/schedules/ScheduleDialog";
 import { Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
+import { knownAccessLevel } from "@/lib/access-levels";
+import { useThread } from "@/lib/api/hooks/use-thread-runs-orpc";
 import {
 	useForkThread,
 	useStartThread,
@@ -54,7 +67,11 @@ import { randomId } from "@/lib/random-id";
 import { useTerminalPlace } from "@/lib/terminal/store";
 import { CarryLine } from "./CarryLine";
 import { Composer, type ComposerProps, type SlashCommand } from "./Composer";
-import { dropSeedChips, peekNewThreadSeed } from "./composer/quote";
+import {
+	dropSeedChips,
+	type NewThreadSeed,
+	peekNewThreadSeed,
+} from "./composer/quote";
 import { openedBySend } from "./thread-landing";
 
 /** The draft scope a new thread's box keeps its text under (#1024). */
@@ -106,16 +123,53 @@ interface Picked {
 	fast?: boolean;
 }
 
+type NewThreadProps = Omit<
+	Parameters<typeof NewThreadBox>[0],
+	"seed" | "sourceLevel" | "sourceLogin"
+>;
+
+export function NewThread(props: NewThreadProps) {
+	// "Ask in a new thread" and `/new` hand over a quote, a linked thread and the agent (#1024).
+	const [seed] = useState(() => peekNewThreadSeed(props.draft));
+	return seed?.forkOf ? (
+		<ForkBox {...props} seed={seed} sourceId={seed.forkOf.id} />
+	) : (
+		<NewThreadBox {...props} seed={seed} />
+	);
+}
+
+/** A fork runs at its source thread's level, so the box reads it to show it. */
+function ForkBox({
+	sourceId,
+	...box
+}: NewThreadProps & { seed: NewThreadSeed; sourceId: string }) {
+	const source = useThread(sourceId);
+	const read = source.data
+		? (knownAccessLevel(source.data.accessLevel) ?? "default")
+		: UNREAD_ACCESS_LEVEL;
+	return (
+		<NewThreadBox
+			{...box}
+			sourceLevel={source.isLoading ? "loading" : read}
+			sourceLogin={source.data}
+		/>
+	);
+}
+
 /**
  * The shared composer on a new thread (#1020): the first message starts it on `subject`,
  * then the thread's page opens. Files ride under a draft key until the run claims them.
  */
-export function NewThread({
+function NewThreadBox({
+	seed,
+	sourceLevel = "default",
+	sourceLogin,
 	subject,
 	scopeSubject,
 	draft,
 	branch,
 	runBase,
+	repos,
 	runBaseLoading,
 	onRetryRunBase,
 	onFocusBox,
@@ -132,6 +186,11 @@ export function NewThread({
 	agent: switchTo,
 	quiet,
 }: {
+	seed: NewThreadSeed | null;
+	/** What a fork's source thread runs at; "default" where it names none, as the server reads it. */
+	sourceLevel?: AccessLevel | "loading" | "default";
+	/** The agent and sign-in a fork's source thread runs on. */
+	sourceLogin?: { harness?: string | null; agentInstance?: string | null };
 	subject: ThreadStartSubject;
 	/** The subject the box keeps its draft under, when that differs from the one the send starts on. */
 	scopeSubject?: ThreadStartSubject;
@@ -140,6 +199,8 @@ export function NewThread({
 	branch: string | null;
 	/** A project's run base: on a local git project the box offers where the thread works. */
 	runBase?: RunBase;
+	/** The project's settings: on a project of several repositories the box picks which open. */
+	repos?: ProjectSettings;
 	/** A local git project's run base is loading: the chip's row is held so the box doesn't shift. */
 	runBaseLoading?: boolean;
 	/** The run base failed to load: the box says so and offers this retry in the chip's place. */
@@ -179,8 +240,6 @@ export function NewThread({
 	const choice = useAgentChoice();
 	const start = useStartThread();
 	const threadSettings = useThreadSettings();
-	// "Ask in a new thread" and `/new` hand over a quote, a linked thread and the agent (#1024).
-	const [seed] = useState(() => peekNewThreadSeed(draft));
 	useEffect(() => dropSeedChips(draft), [draft]);
 	const projectId =
 		subject.kind === "project" ? subject.repositoryId : undefined;
@@ -241,6 +300,53 @@ export function NewThread({
 	// Taken by the next send that goes out: a warned agent holds Open all until Run anyway.
 	const openAll = useRef(false);
 	const many = choose?.projectId === projectId ? choose : null;
+	// Which repositories open, kept per project like the workspace pick; untouched, the default shows.
+	const repoList = useMemo(
+		() => (repos?.grouped ? repoRows(repos) : null),
+		[repos],
+	);
+	const [ownRoots, setOwnRoots] = useState<{
+		projectId?: string;
+		ids: string[];
+	} | null>(null);
+	const offersRepos =
+		!!repoList &&
+		offersWorkspace &&
+		!("worktree" in workspaceNow) &&
+		repos?.id === projectId;
+	const rootIds =
+		ownRoots?.projectId === projectId
+			? (ownRoots?.ids ?? [])
+			: repos
+				? firstRoots(repos)
+				: [];
+	const setRootIds = (ids: string[]) => setOwnRoots({ projectId, ids });
+	// A starting branch matters only to a new worktree; My checkout starts from the files as they are.
+	const [ownBases, setOwnBases] = useState<{
+		projectId?: string;
+		refs: Record<string, string>;
+	}>({ refs: {} });
+	const newWorktree =
+		"workIn" in workspaceNow && workspaceNow.workIn === "worktree";
+	const bases =
+		newWorktree && ownBases.projectId === projectId ? ownBases.refs : {};
+	const setBase = (id: string, ref: string | null) => {
+		const { [id]: _, ...rest } = bases;
+		setOwnBases({ projectId, refs: ref ? { ...rest, [id]: ref } : rest });
+	};
+	const missingNames = (repoList ?? [])
+		.filter((r) => r.missing && rootIds.includes(r.id))
+		.map((r) => r.name);
+	const repoBlock = !offersRepos
+		? undefined
+		: missingNames.length
+			? `${missingNames.join(", ")} ${missingNames.length > 1 ? "are" : "is"} not on this computer. Locate it or remove it from here.`
+			: rootIds.length
+				? undefined
+				: "Pick at least one repository.";
+	const locateRepos = () =>
+		projectId &&
+		void navigate({ to: "/projects/$id", params: { id: projectId } });
 	const fork = useForkThread();
 	// Each `void navigate` is not awaited: the box clears its kept draft when onSend settles,
 	// and a page that unloads mid-navigation must not keep the sent text in it (#1100).
@@ -311,8 +417,18 @@ export function NewThread({
 			: hid
 				? (choice.efforts[hid] ?? null)
 				: null;
+	const levelLoading = choice.isLoading || sourceLevel === "loading";
+	// The server keeps the source's sign-in on a fork to the same agent, so its default level applies.
+	const levelAgent =
+		sourceLogin?.harness === hid
+			? forLogin(harness, choice.instances, sourceLogin?.agentInstance)
+			: harness;
 	const accessLevel =
-		picked.accessLevel ?? defaultAccessOf(harness, choice.axes).level.level;
+		picked.accessLevel ??
+		(sourceLevel === "default" || sourceLevel === "loading"
+			? defaultAccessOf(levelAgent, choice.axes).level.level
+			: sourceLevel);
+	const shownLevel = picked.accessLevel ?? (levelLoading ? null : accessLevel);
 	const gate = harness && !choice.isLoading ? composerGate(harness, model) : {};
 
 	// The chip's agent, picked or Auto's: a check landing before Send never swaps it (#1239).
@@ -339,10 +455,10 @@ export function NewThread({
 				id: seed.forkOf.id,
 				mode: "fork",
 				...(hid ? { harness: hid } : {}),
-				// Unpicked, a fork keeps what its source thread ran at.
+				// Unpicked, a fork keeps its source thread's model and effort; its level is the one shown.
 				...(picked.model ? { model: picked.model } : {}),
 				...sentChoices(harness, model, picked),
-				...(picked.accessLevel ? { accessLevel: picked.accessLevel } : {}),
+				accessLevel,
 				...(env.acceptRating ? { acceptRating: true } : {}),
 				text,
 				...(quotes ? { quotes } : {}),
@@ -366,14 +482,22 @@ export function NewThread({
 						...(workspace ? {} : { rememberWorkIn: false }),
 					}
 				: {}),
-			...(all
+			...(offersRepos && repos
 				? {
-						roots: all.roots,
-						...(all.revision === undefined
-							? {}
-							: { projectRevision: all.revision }),
+						roots: rootIds.map((memberId) => ({
+							memberId,
+							...(bases[memberId] ? { baseRef: bases[memberId] } : {}),
+						})),
+						projectRevision: repos.revision,
 					}
-				: {}),
+				: all
+					? {
+							roots: all.roots,
+							...(all.revision === undefined
+								? {}
+								: { projectRevision: all.revision }),
+						}
+					: {}),
 			...run,
 		};
 		// A draft can autosave between Cancel and retry even though the message didn't change.
@@ -487,7 +611,7 @@ export function NewThread({
 			holdSend={!!harness?.replacementNotice}
 			// Until the agent, its model and the workspace show, a send could use one the person never saw.
 			sendNeeds={{
-				loading: reserveWorkspace || choice.isLoading,
+				loading: reserveWorkspace || levelLoading,
 				failed: runBaseFailed || choice.unread,
 			}}
 			usageRing
@@ -567,7 +691,13 @@ export function NewThread({
 			}
 			seed={seed}
 			placeholder={placeholder ?? "Ask or describe a change"}
-			choice={{ harness, model, effort, accessLevel, fast: picked.fast }}
+			choice={{
+				harness,
+				model,
+				effort,
+				accessLevel: shownLevel,
+				fast: picked.fast,
+			}}
 			onChoice={pickAgent.current}
 			// "Run copy of <branch>" is true only of a new worktree; a checkout or an existing worktree is no copy.
 			branch={
@@ -576,8 +706,8 @@ export function NewThread({
 					? null
 					: branch
 			}
-			blockedReason={gate.blockedReason}
-			blockedByAgent
+			blockedReason={gate.blockedReason ?? repoBlock}
+			blockedByAgent={!!gate.blockedReason}
 			notice={harness?.replacementNotice || (quiet ? undefined : gate.warning)}
 			autoFocus={autoFocus}
 			top={
@@ -615,6 +745,29 @@ export function NewThread({
 								value={workspaceNow}
 								onChange={setWorkspace}
 							/>
+						)}
+						{offersRepos && repoList && (
+							<>
+								<RepoPicker
+									rows={repoList}
+									value={rootIds}
+									onChange={setRootIds}
+									bases={
+										newWorktree && projectId
+											? { projectId, value: bases, onChange: setBase }
+											: undefined
+									}
+									checkout={
+										!newWorktree && projectId ? { projectId } : undefined
+									}
+								/>
+								<MissingRepos
+									rows={repoList}
+									value={rootIds}
+									onChange={setRootIds}
+									onLocate={locateRepos}
+								/>
+							</>
 						)}
 						{gone && (
 							<Problem

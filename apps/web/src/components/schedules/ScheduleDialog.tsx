@@ -20,7 +20,10 @@ import {
 import { forLogin } from "@/components/agent/agent-choice";
 import { InstancePicker } from "@/components/agent/InstancePicker";
 import { sentChoices } from "@/components/agent/run-choices";
+import { NoProjectSign } from "@/components/kit/signs";
 import { ProjectsProblem } from "@/components/projects/ProjectsProblem";
+import { MARK_SIZE } from "@/components/shared/mark-size";
+import { ProjectMarkView } from "@/components/shared/ProjectMarkView";
 import { Composer } from "@/components/thread/Composer";
 import { Button } from "@/components/ui/button";
 import {
@@ -269,7 +272,16 @@ export function ScheduleDialog({
 	const repositoryId = kind === "project" ? aboutId : null;
 	const dropped =
 		source && about !== aboutOf(source) ? droppedBy(source, !editing) : null;
-	const level = accessLevel ?? defaultAccessOf(agent, agents.axes).level.level;
+	const fallback = defaultAccessOf(agent, agents.axes).level;
+	// A default that can't be read is no choice: none is shown, and the person picks one.
+	const unknownLevel =
+		!accessLevel &&
+		!agents.isLoading &&
+		(agents.unread ||
+			(fallback.from === "prismalens" &&
+				!!agent?.localDefault?.permission?.unread));
+	const level =
+		accessLevel ?? (agents.isLoading || unknownLevel ? null : fallback.level);
 	const sent = sentChoices(agent, model, { effort, fast });
 	// What the agent offers can change or be unread; an edit elsewhere leaves the saved speed alone.
 	const sameSpeed =
@@ -300,7 +312,9 @@ export function ScheduleDialog({
 			? "Pick an agent"
 			: !recurrence
 				? "Pick when it runs"
-				: null;
+				: unknownLevel
+					? "Pick a permission level"
+					: null;
 
 	const navigate = useNavigate();
 	const save = async (text: string) => {
@@ -405,6 +419,12 @@ export function ScheduleDialog({
 								create.isPending ||
 								update.isPending
 							}
+							// Unpicked, the save stores the default, so it waits until the box can show it.
+							sendNeeds={
+								accessLevel
+									? undefined
+									: { loading: agents.isLoading, failed: agents.unread }
+							}
 							scheduled
 							notice={
 								unavailable ??
@@ -434,9 +454,16 @@ export function ScheduleDialog({
 										<SelectContent>
 											<SelectItem
 												value="none"
+												textValue="No project"
 												data-testid="schedule-subject-none"
 											>
-												No project
+												<span className="flex min-w-0 items-center gap-2">
+													<NoProjectSign
+														aria-hidden
+														className={cn(MARK_SIZE.row, "shrink-0")}
+													/>
+													No project
+												</span>
 											</SelectItem>
 											{projects.length > 0 && (
 												<SelectGroup>
@@ -445,9 +472,17 @@ export function ScheduleDialog({
 														<SelectItem
 															key={r.id}
 															value={`project:${r.id}`}
+															textValue={r.fullName}
 															data-testid={`schedule-subject-project-${r.id}`}
 														>
-															{r.fullName}
+															<span className="flex min-w-0 items-center gap-2">
+																<ProjectMarkView
+																	name={r.fullName}
+																	images={false}
+																	size="row"
+																/>
+																<span className="truncate">{r.fullName}</span>
+															</span>
 														</SelectItem>
 													))}
 												</SelectGroup>

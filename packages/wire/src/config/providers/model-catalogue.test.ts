@@ -6,6 +6,7 @@ import {
 	annotateModel,
 	BUNDLED_MODEL_CATALOGUE,
 	type ModelCatalogue,
+	namingModelId,
 	parseModelCatalogue,
 	pickModelCatalogue,
 } from "./model-catalogue.js";
@@ -63,5 +64,23 @@ describe("model catalogue (#639)", () => {
 		expect(annotateModel(base, "alpha", "alpha/old")).toMatchObject({ known: true, entry: { status: "legacy" } });
 		expect(annotateModel(base, "alpha", "alpha/typed-by-hand")).toEqual({ known: false });
 		expect(annotateModel(base, "beta", "anything")).toEqual({ known: false });
+	});
+
+	it("finds the naming model in an agent's list by its id, else by its family alias", () => {
+		const marked: ModelCatalogue = {
+			...base,
+			harnesses: { alpha: { models: [{ id: "alpha-tiny-2", name: "Tiny 2", status: "current", naming: true }] } },
+		};
+		expect(namingModelId(marked, "alpha", ["big", "tiny", "alpha-tiny-2"])).toBe("alpha-tiny-2");
+		expect(namingModelId(marked, "alpha", ["default", "big", "tiny"])).toBe("tiny");
+		expect(namingModelId(marked, "alpha", ["big", "alpha-tiny-1"])).toBeUndefined();
+		expect(namingModelId(marked, "beta", ["alpha-tiny-2"])).toBeUndefined();
+	});
+
+	it("no listed agent marks two naming models, or a legacy one", () => {
+		const bad = Object.values(BUNDLED_MODEL_CATALOGUE.harnesses)
+			.map((h) => h.models.filter((m) => m.naming))
+			.filter((marked) => marked.length > 1 || marked.some((m) => m.status !== "current"));
+		expect(bad).toEqual([]);
 	});
 });

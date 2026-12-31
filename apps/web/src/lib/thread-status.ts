@@ -24,6 +24,7 @@ import { relTime, spanWord } from "@/components/kit/rel-time";
 import { stopMode, stopRowWords } from "@/lib/provider-stop";
 import { stopCause } from "@/lib/stop-causes";
 import { threadFailureLine } from "./failure-words";
+import { stoppedWords } from "./stopped-by";
 
 /**
  * A row's status: the server's, or, for a row from before it sent one, read from
@@ -72,10 +73,11 @@ const hearCron = (heard: () => void) => {
 	};
 };
 const cronReady = () => cronstrue !== null;
-/** Redraws its component when the cron words land; for any that draws a status reason. */
+/** Redraws its component when the cron words land; for any that draws `cronWords` or a status reason. */
 export const useCronWords = () =>
 	useSyncExternalStore(hearCron, cronReady, () => false);
-function cronWords(schedule: string): string {
+/** A cron expression in words, once `loadCronWords` has landed. */
+export function cronWords(schedule: string): string {
 	if (!cronstrue) loadCronWords().catch(() => {});
 	try {
 		if (cronstrue)
@@ -154,7 +156,7 @@ export function statusReason(
 		case "interrupted":
 			return interruptedStatus(info.cause);
 		case "stopped":
-			return "Stopped by you";
+			return stoppedWords(info.stoppedBy);
 		case "done":
 			return null;
 	}
@@ -310,7 +312,7 @@ export function infoReason(info: ThreadStatusInfo, now: number): string | null {
 	if (info.status === "blocked" && info.host) return stopCause(info.host).name;
 	if ((info.status === "blocked" || info.status === "limited") && info.mode)
 		return stopRowWords({ mode: info.mode, resetsAt: null }).detail;
-	if (info.status === "stopped") return "Stopped by you";
+	if (info.status === "stopped") return stoppedWords(info.stoppedBy);
 	return null;
 }
 

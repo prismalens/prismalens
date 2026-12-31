@@ -169,8 +169,8 @@ export const modelsTitlesModel = define.setting({
 	sentence: "The model that names threads on each agent.",
 	also: "title model",
 	description:
-		"The model that writes titles, per agent. Unset is the agent's smallest listed model; an agent with none writes no title.",
-	default: { follows: "the agent's smallest model" },
+		"The model that writes titles, per agent. Unset is the agent's naming model, else its smallest listed one; an agent that lists neither writes no title.",
+	default: { follows: "the agent's naming model" },
 	scope: "agent",
 	store: { kind: "settings", key: "HARNESS", path: "threadTitles.models" },
 	sensitivity: "read",

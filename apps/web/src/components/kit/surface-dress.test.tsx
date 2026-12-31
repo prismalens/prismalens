@@ -8,6 +8,7 @@ import type { AppCtx } from "@/components/shell/app.actions";
 import { useAppCommand } from "@/lib/app-commands";
 import { renderWithApp } from "@/test/render";
 import { ariaKeys } from "./MenuRow";
+import { orderEntries } from "./menu-entries";
 import { surfaceEntries } from "./registry";
 import { SurfaceList, SurfaceMore } from "./Surface";
 
@@ -34,7 +35,7 @@ const SIX = [
 ];
 
 const rowsOf = (...args: Parameters<typeof surfaceEntries<"pane.open">>) =>
-	surfaceEntries(...args).map((e) => {
+	orderEntries(surfaceEntries(...args)).map((e) => {
 		if ("separator" in e) return "-";
 		return e.id;
 	});

@@ -1,0 +1,6 @@
+- 'heading "The page an app opens: any other browser" [level=2]'
+- text: PrismaLens
+- heading "Allow Claude Code?" [level=1]
+- paragraph: Answer in PrismaLens, under Settings, Connected apps. It asks for this code.
+- paragraph: /Code \d+ \d+/
+- status: Waiting for your answer

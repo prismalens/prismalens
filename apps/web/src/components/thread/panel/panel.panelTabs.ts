@@ -9,8 +9,8 @@ import {
 	GitPullRequest,
 	Globe,
 	Layers,
-	SquareTerminal,
 } from "lucide-react";
+import { TerminalSign } from "@/components/kit/signs";
 import { define } from "@/registry/define";
 import { PANEL_PLACES } from "./panel-places";
 
@@ -65,7 +65,7 @@ export const browserTab = define.panelTab({
 export const terminalTab = define.panelTab({
 	id: "terminal",
 	label: "Terminal",
-	icon: SquareTerminal,
+	icon: TerminalSign,
 	...PANEL_PLACES.terminal,
 	offer: {
 		action: "app.terminal",
@@ -101,7 +101,7 @@ export const subagentsTab = define.panelTab({
 	icon: Bot,
 	...PANEL_PLACES["sub-agents"],
 	offer: { action: "app.paneSubagents" },
-	states: { default: "details-started", phone: "details-started" },
+	states: { default: "thread-links", phone: "thread-links" },
 	stored: [{ column: "panel", value: "sub-agents" }],
 });
 

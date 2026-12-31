@@ -80,6 +80,10 @@ vi.mock("@/lib/desktop", () => ({
 	titleRowHeight: () => 0,
 }));
 
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => () => {} }));
+vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
+	useAllRepositories: () => ({ data: undefined }),
+}));
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
@@ -114,10 +118,16 @@ const openImport = async () => {
 			</TooltipProvider>,
 		),
 	);
-	await act(async () => q("add-project-row-agents")?.click());
+	await act(async () => {
+		const tile = q("add-project-row-agents");
+		tile?.dispatchEvent(
+			new MouseEvent("mousedown", { bubbles: true, button: 0 }),
+		);
+		tile?.click();
+	});
 };
 
-describe("Add project → From your agents, with 36 projects found", () => {
+describe("Add project → Your agents, with 36 projects found", () => {
 	it("puts Add 36 projects and Choose a folder in the footer beside Cancel, outside the body", async () => {
 		await openImport();
 		const add = q("import-add");
@@ -127,15 +137,18 @@ describe("Add project → From your agents, with 36 projects found", () => {
 		const body = q("add-project-body") as HTMLElement;
 		expect(body.contains(add)).toBe(false);
 		expect(body.contains(choose)).toBe(false);
-		const footer = body.nextElementSibling as HTMLElement;
-		expect(footer.contains(add)).toBe(true);
-		expect(footer.contains(choose)).toBe(true);
+		const footer =
+			add?.closest('[data-testid="add-project-dialog"] > div') ?? null;
+		expect(footer?.contains(choose)).toBe(true);
 		expect(
-			Array.from(footer.querySelectorAll("button"), (b) => b.textContent),
+			Array.from(
+				footer?.querySelectorAll("button") ?? [],
+				(b) => b.textContent,
+			),
 		).toEqual(["Cancel", "Choose a folder", "Add 36 projects"]);
 	});
 
-	it("leaves the body the only scroller: the Projects found list has no cap of its own", async () => {
+	it("has one scroller in the body: the Projects found list has no cap of its own", async () => {
 		await openImport();
 		const body = q("add-project-body") as HTMLElement;
 		const list = body.querySelector('ul[aria-label="Projects found"]');
@@ -144,12 +157,11 @@ describe("Add project → From your agents, with 36 projects found", () => {
 		);
 		expect(list?.className).not.toContain("overflow-y-auto");
 		expect(list?.className).not.toContain("max-h-80");
-		expect(
-			Array.from(
-				q("add-project-dialog")?.querySelectorAll(
-					'[class~="overflow-y-auto"]',
-				) ?? [],
-			),
-		).toEqual([body]);
+		const scrollers = q("add-project-dialog")?.querySelectorAll(
+			'[class~="overflow-y-auto"]',
+		);
+		expect(scrollers).toHaveLength(1);
+		expect(body.contains(scrollers?.[0] ?? null)).toBe(true);
+		expect(scrollers?.[0]?.contains(list ?? null)).toBe(true);
 	});
 });

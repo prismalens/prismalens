@@ -15,9 +15,11 @@ import {
  * the operator's Approve or Deny, and nobody answering denies it.
  */
 import * as clock from "../clock.js";
+import { type Standing, standingFor } from "./allowance.js";
 import {
 	fileChangeInside,
 	namesCredential,
+	opensPullRequest,
 	type ReviewedAction,
 	reviewedByRules,
 	type ThreadFolder,
@@ -51,6 +53,8 @@ export type PermissionDecision =
 			optionId: string;
 			outcome: "approved" | "allowed";
 			warn?: string;
+			/** The standing allowance that answered it. */
+			allowanceId?: string;
 	  }
 	| {
 			allow: false;
@@ -152,6 +156,7 @@ function allowed(
 	req: PermissionRequest,
 	ctx: AskContext,
 	card: PermissionPolicy,
+	allowanceId?: string,
 ): PermissionDecision | Promise<PermissionDecision> {
 	// Once-only first, so an approval never becomes a standing rule in the agent.
 	const allow = optionOf(req, "allow");
@@ -159,7 +164,12 @@ function allowed(
 		ctx.why = "no_allow_option";
 		return card(req, ctx);
 	}
-	return { allow: true, optionId: allow.optionId, outcome: "allowed" };
+	return {
+		allow: true,
+		optionId: allow.optionId,
+		outcome: "allowed",
+		...(allowanceId ? { allowanceId } : {}),
+	};
 }
 
 /** An ask a person answered "Always allow" on: its kind and the operation's identity. */
@@ -344,7 +354,7 @@ const isMcpCall = (a: ReviewedAction & { _meta?: unknown }): boolean => {
 
 /**
  * The level's own verdict on an action: reads and searches run unless they name a credential
- * file; Ask always asks; Auto-accept edits allows file changes inside the folder; Auto allows what its reviewer passes; Full access allows.
+ * file; Ask always asks; Auto-accept edits allows file changes inside the folder; Auto allows what its reviewer passes and opening a pull request; Full access allows.
  */
 export function levelVerdict(
 	state: LevelState,
@@ -354,14 +364,17 @@ export function levelVerdict(
 	const read = !!kind && READS.has(kind);
 	if (read && !namesCredential(action)) return { verdict: "allow" };
 	if (read) return { verdict: "ask", why: "credential" };
+	const folder =
+		state.reviewer?.by === "rules" ? state.reviewer.folder : state.folder;
 	switch (state.level) {
 		case "full-access":
 			return { verdict: "allow" };
 		case "auto":
-			// What the agent's own reviewer still asks, it left to the person.
-			return state.reviewer?.by === "rules" &&
-				!isMcpCall(action) &&
-				reviewedByRules(action, state.reviewer.folder)
+			// What the agent's own reviewer still asks, it left to the person, except opening a pull request.
+			return !isMcpCall(action) &&
+				((state.reviewer?.by === "rules" &&
+					reviewedByRules(action, state.reviewer.folder)) ||
+					(folder && opensPullRequest(action, folder)))
 				? { verdict: "allow" }
 				: { verdict: "ask", why: "auto_passed_on" };
 		case "auto-edits":
@@ -392,6 +405,12 @@ export function neededAsk(
 	);
 }
 
+/** What stands always allowed, read at each ask so one taken back stops counting at once. */
+export interface Allowed {
+	cwd: string;
+	now(): readonly Standing[];
+}
+
 /**
  * How the run answers an ask, in this order (#673 w21 ruling 2026-10-10): a request to
  * switch mode is refused at every level; PrismaLens's own read-only tools on the confirmed
@@ -409,6 +428,8 @@ export function levelPolicy(
 		folder?: () => ThreadFolder;
 		/** Asks a person allowed always on this schedule; matched on kind and title exactly (#1020). */
 		remembered?: readonly RememberedAsk[];
+		/** What a person allowed always in this project or thread; a scheduled run counts too. */
+		allowed?: Allowed;
 	} = {},
 ): PermissionPolicy {
 	const card = channel.policy;
@@ -418,6 +439,10 @@ export function levelPolicy(
 		if (isGatewayToolCall(req, opts.gateway)) return allowed(req, ctx, card);
 		// Only the exact operation a person allowed; anything else goes on to the card below.
 		if (isRemembered(req, opts.remembered)) return allowed(req, ctx, card);
+		const standing = opts.allowed
+			? standingFor(req.toolCall, opts.allowed.cwd, opts.allowed.now())
+			: undefined;
+		if (standing) return allowed(req, ctx, card, standing.id);
 		const answer = levelVerdict(
 			{
 				level,

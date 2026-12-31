@@ -36,7 +36,6 @@ import {
 	CircleAlert,
 	GitBranch,
 	Paperclip,
-	Play,
 	Plus,
 	Repeat,
 	Square,
@@ -64,6 +63,7 @@ import {
 	PromptInputTools,
 } from "@/components/ai/prompt-input";
 import { isMenuKey } from "@/components/kit/Menu";
+import { PlaySign } from "@/components/kit/signs";
 import { Hint } from "@/components/shared/Hint";
 import { MutationError } from "@/components/shared/MutationError";
 import { Ring } from "@/components/shared/Ring";
@@ -197,7 +197,8 @@ export interface ComposerChoice {
 	harness: HarnessStatus | undefined;
 	model: string;
 	effort: string | null;
-	accessLevel: AccessLevel;
+	/** Null until it is known: the box names no level rather than one the send won't use. */
+	accessLevel: AccessLevel | null;
 	/** Fast as picked; null or absent leaves it to the agent. */
 	fast?: boolean | null;
 	/** The agent and model a thread recorded, named before the agent list loads. */
@@ -1452,12 +1453,13 @@ export function Composer({
 
 	/** Shift+Tab: the next permission level, said in one line (#1101 category 6 item 5). */
 	const cyclePermission = () => {
-		const now = levelHeld(harness, choice.accessLevel)?.level;
+		const level = choice.accessLevel;
+		const now = level && (levelHeld(harness, level)?.level ?? level);
 		const why = accessHint ?? lockedWhy;
 		if (why) {
 			// Names the level it stays on, so the key visibly answered (#1101 category 6).
 			setHint(
-				`${ACCESS_LEVEL_LABEL[now ?? choice.accessLevel]}: ${why.charAt(0).toLowerCase()}${why.slice(1)}`,
+				`${now ? ACCESS_LEVEL_LABEL[now] : "Permission"}: ${why.charAt(0).toLowerCase()}${why.slice(1)}`,
 			);
 			return;
 		}
@@ -1957,7 +1959,7 @@ export function Composer({
 					{resuming ? (
 						<Ring className="size-3.5" />
 					) : (
-						<Play className="size-3 fill-current" />
+						<PlaySign className="size-3 fill-current" />
 					)}
 				</PromptInputButton>
 			</Hint>

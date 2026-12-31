@@ -77,6 +77,7 @@ export const cursor = defineAgent({
 		compactTakesFocus: false,
 		acpRegistryIds: ["cursor"],
 		usageReports: [],
+		reportsContext: false,
 		// Its `acp` command is hidden and unversioned: the install it was written against (#1235).
 		installUrl: "https://cursor.com/docs/cli/installation",
 		install:

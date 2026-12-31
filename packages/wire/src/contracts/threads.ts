@@ -19,6 +19,8 @@ import {
 	GetAttachmentSchema,
 	GitCommandSchema,
 	GitResultSchema,
+	IssueLinkSchema,
+	LinkIssueSchema,
 	LinkPullRequestSchema,
 	ListCronFiresSchema,
 	OpenedThreadSchema,
@@ -28,6 +30,7 @@ import {
 	PrFilesSchema,
 	PrFinishInputSchema,
 	PrFinishResultSchema,
+	ProjectActivitiesSchema,
 	PrRerunInputSchema,
 	PrRerunResultSchema,
 	PrReviewReplyInputSchema,
@@ -69,6 +72,7 @@ import {
 	ThreadFlagResponseSchema,
 	ThreadFlagSchema,
 	ThreadIdSchema,
+	ThreadIssuesSchema,
 	ThreadListQuerySchema,
 	ThreadListSchema,
 	ThreadPullRequestsSchema,
@@ -78,6 +82,7 @@ import {
 	ThreadSettingsSchema,
 	ThreadStatusesInputSchema,
 	ThreadStatusesSchema,
+	UnlinkIssueSchema,
 	UnlinkPullRequestSchema,
 	UpdateCronJobSchema,
 	UploadDraftAttachmentSchema,
@@ -205,6 +210,19 @@ export const threadsContract = {
 		})
 		.input(ThreadFeedQuerySchema)
 		.output(ThreadFeedSchema),
+
+	/**
+	 * What each project's threads are doing, for the project list
+	 * GET /threads/projects
+	 */
+	byProject: oc
+		.route({
+			method: "GET",
+			path: "/threads/projects",
+			summary: "What each project's threads are doing",
+			tags: ["threads"],
+		})
+		.output(ProjectActivitiesSchema),
 
 	/**
 	 * Every open ask across threads, for answering from the list (#1101 category 8)
@@ -924,6 +942,64 @@ export const threadsContract = {
 		.meta({ access: "operate" })
 		.input(ThreadIdSchema)
 		.output(ThreadPullRequestsSchema),
+
+	/**
+	 * GET /threads/:id/issues
+	 */
+	issues: oc
+		.route({
+			method: "GET",
+			path: "/threads/{id}/issues",
+			summary: "List the issues linked to a thread with their state",
+			tags: ["threads"],
+		})
+		.meta({ access: "view" })
+		.input(ThreadIdSchema)
+		.output(ThreadIssuesSchema),
+
+	/**
+	 * Link an issue URL the user pasted
+	 * POST /threads/:id/issues
+	 */
+	linkIssue: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/issues",
+			summary: "Link a GitHub or GitLab issue to a thread",
+			tags: ["threads"],
+		})
+		.meta({ access: "operate" })
+		.input(LinkIssueSchema)
+		.output(IssueLinkSchema),
+
+	/**
+	 * DELETE /threads/:id/issues/:issueId
+	 */
+	unlinkIssue: oc
+		.route({
+			method: "DELETE",
+			path: "/threads/{id}/issues/{issueId}",
+			summary: "Unlink an issue from a thread",
+			tags: ["threads"],
+		})
+		.meta({ access: "operate" })
+		.input(UnlinkIssueSchema)
+		.output(z.object({ removed: z.boolean() })),
+
+	/**
+	 * Read every linked issue from its host now
+	 * POST /threads/:id/issues/refresh
+	 */
+	refreshIssues: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/issues/refresh",
+			summary: "Refresh a thread's issues from the git host",
+			tags: ["threads"],
+		})
+		.meta({ access: "operate" })
+		.input(ThreadIdSchema)
+		.output(ThreadIssuesSchema),
 
 	/**
 	 * Which of the names the agent wrote exist, and what each opens

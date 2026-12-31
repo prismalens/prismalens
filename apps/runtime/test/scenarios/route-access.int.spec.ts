@@ -277,10 +277,14 @@ describe("a device paired to view and answer", () => {
 		expect(status).toBe(403);
 	});
 
-	it("saves the person's two reading choices, and is refused any other key", async () => {
+	it("saves the person's reading choices, and is refused any other key", async () => {
 		const kept = async () => JSON.parse((await send(viewer, ["GET", "/settings/person"])).text);
 		// Pinned by name: a key added here is one that every paired device may change.
-		const values = { "pl.panelWidth": "480", "pl.transcriptView": "focus" };
+		const values = {
+			"pl.detailsBox": '{"order":[],"hidden":["schedules"]}',
+			"pl.panelWidth": "480",
+			"pl.transcriptView": "focus",
+		};
 		const { PERSON_SETTING_KEYS } = await import("@prismalens/wire");
 		expect([...PERSON_SETTING_KEYS].sort()).toEqual(Object.keys(values));
 
@@ -313,6 +317,17 @@ describe("a device paired to view and answer", () => {
 		expect([visited.status, JSON.parse(visited.text)]).toEqual([200, { lastVisitedAt }]);
 		expect([answered.status, JSON.parse(answered.text)]).toEqual([200, { outcome: "answered" }]);
 		expect(await asks()).toEqual([]);
+	});
+
+	it("reads what is always allowed and may change or end one, as it may answer the ask", async () => {
+		const gone = `/allowances/${randomUUID()}`;
+		const listed = await send(viewer, ["GET", "/allowances"]);
+		const moved = await send(viewer, ["PATCH", gone, { everywhere: true }]);
+		const removed = await send(viewer, ["DELETE", gone]);
+
+		expect([listed.status, listed.text]).toEqual([200, "[]"]);
+		expect([moved.status, moved.code]).toEqual([404, "NOT_FOUND"]);
+		expect([removed.status, removed.text]).toEqual([200, "[]"]);
 	});
 });
 

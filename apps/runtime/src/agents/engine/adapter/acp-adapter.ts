@@ -4,6 +4,7 @@
 import type {
 	AgentLoadoutReport,
 	Artifact,
+	AskAllowance,
 	AskAnswer,
 	AskClosedOutcome,
 	AskWhy,
@@ -680,6 +681,8 @@ export class AcpAdapter {
 		sessionId?: string,
 		options: readonly PermissionOption[] = [],
 		why?: AskWhy,
+		/** What Always would cover. */
+		allow?: AskAllowance,
 	): CanonicalEvent {
 		const meta = toolCall?.toolCallId
 			? this.toolMeta.get(toolCall.toolCallId)
@@ -728,6 +731,7 @@ export class AcpAdapter {
 			...(offered.length ? { options: offered } : {}),
 			...(why ? { why } : {}),
 			...(says ? { says } : {}),
+			...(allow ? { allow } : {}),
 			...(sessionId ? { source: this.askSource(sessionId) } : {}),
 		};
 	}
@@ -796,6 +800,8 @@ export class AcpAdapter {
 		askId: string,
 		outcome: PermissionAskOutcome,
 		asked?: { title?: string; toolCallId?: string; kind?: string },
+		/** The standing allowance that answered. */
+		allowanceId?: string,
 	): CanonicalEvent {
 		const meta = asked?.toolCallId
 			? this.toolMeta.get(asked.toolCallId)
@@ -805,6 +811,7 @@ export class AcpAdapter {
 			...this.base(),
 			askId,
 			outcome,
+			...(allowanceId ? { allowanceId } : {}),
 			...(asked
 				? {
 						title: asked.title?.trim() || meta?.name || "A tool call",

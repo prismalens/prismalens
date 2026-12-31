@@ -787,7 +787,7 @@ export const barItems = defineClosed(
 		"16.2": {
 			category: "16",
 			mark: "checked",
-			text: "Scopes: all vs base, this turn, and uncommitted. The active scope is named.",
+			text: "Scopes: all changes, this turn, and uncommitted. The active scope is named, and so is the branch it is compared with, which the person can change.",
 		},
 		"16.3": {
 			category: "16",
@@ -997,7 +997,7 @@ export const barItems = defineClosed(
 		"21.6": {
 			category: "21",
 			mark: "checked",
-			text: "On wide screens the thread's top-right box is always present at a fixed place and size; only its contents change. It gives way to the open panel.",
+			text: "On wide screens the details box stands beside the conversation, at one place and width on every thread, its sections in the person's order. An open panel keeps it while the conversation has 560 px; else a header button opens it.",
 		},
 		"21.7": {
 			category: "21",

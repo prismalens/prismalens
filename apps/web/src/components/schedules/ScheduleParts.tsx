@@ -12,11 +12,12 @@ import {
 	type HarnessId,
 } from "@prismalens/wire/config/harness";
 import { Link } from "@tanstack/react-router";
-import { Lock, Moon, Pencil, Play, TriangleAlert } from "lucide-react";
+import { Lock, Moon, Pencil, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import type { SurfaceCtx } from "@/components/kit/actions";
 import { Status } from "@/components/kit/Status";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
+import { PlaySign } from "@/components/kit/signs";
 import { spanText } from "@/components/schedules/schedule-form";
 import {
 	clock,
@@ -91,7 +92,7 @@ export function LatestNote({
 					</Button>
 					{canEdit && (
 						<Button variant="ghost" onClick={onRun}>
-							<Play />
+							<PlaySign />
 							Run now
 						</Button>
 					)}
@@ -138,7 +139,7 @@ export function Facts({ schedule: s }: { schedule: Schedule }) {
 		],
 	];
 	return (
-		<dl className="grid grid-cols-1 gap-0.5 overflow-hidden rounded-pool bg-surface-2 @lg:grid-cols-2 @3xl:grid-cols-4">
+		<dl className="grid grid-cols-1 gap-0.5 overflow-hidden rounded-pool bg-surface-2 @lg:grid-cols-2">
 			{items.map(([k, v, sub]) => (
 				<div key={k} className="px-3.5 py-3">
 					<dt className="text-meta text-text-3">{k}</dt>
@@ -181,7 +182,7 @@ export function TickRow({
 	const unseen = tick.run?.unseen === true;
 	return (
 		<div
-			className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-1 py-1.5 @3xl:grid-cols-[150px_minmax(0,1fr)_80px_auto]"
+			className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-1 py-1.5 @xl:grid-cols-[150px_minmax(0,1fr)_80px_auto]"
 			data-testid="schedule-tick"
 			data-unseen={unseen}
 		>
@@ -194,7 +195,7 @@ export function TickRow({
 				{whenText(tick.scheduledFor)}
 				{unseen && <span className="sr-only">, unread</span>}
 			</span>
-			<span className="col-start-1 flex min-w-0 text-body @3xl:col-start-auto">
+			<span className="col-start-1 flex min-w-0 text-body @xl:col-start-auto">
 				<Status
 					kind={line.status}
 					word={line.text}
@@ -202,13 +203,13 @@ export function TickRow({
 					className="min-w-0"
 				/>
 			</span>
-			<span className="hidden text-meta text-text-3 @3xl:block">
+			<span className="hidden text-meta text-text-3 @xl:block">
 				{durationText(
 					tick.run?.startedAt ?? null,
 					tick.run?.completedAt ?? null,
 				)}
 			</span>
-			<span className="col-start-2 row-span-2 row-start-1 @3xl:col-start-auto @3xl:row-span-1 @3xl:row-start-auto">
+			<span className="col-start-2 row-span-2 row-start-1 @xl:col-start-auto @xl:row-span-1 @xl:row-start-auto">
 				{line.link && (
 					<Link
 						to="/threads/$id"
@@ -251,7 +252,7 @@ export function ScheduleHeader({
 				{canEdit ? (
 					<>
 						<Button variant="secondary" onClick={ctx.runNow} disabled={running}>
-							<Play />
+							<PlaySign />
 							<span className="max-sm:sr-only">Run now</span>
 						</Button>
 						<Button variant="secondary" onClick={ctx.edit}>

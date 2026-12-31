@@ -43,7 +43,7 @@ function createService() {
 		modelsFor: vi.fn(() => ({
 			source: "harness",
 			state: "confirmed",
-			entries: [{ id: "claude-haiku-4", name: "Claude Haiku" }],
+			entries: [{ id: "claude-haiku-4", name: "Claude Haiku", naming: true }],
 		})),
 	};
 
@@ -174,7 +174,7 @@ describe("ThreadNamerService (#1101)", () => {
 		);
 	});
 
-	it("returns no-model when no small model is listed and none is set", async () => {
+	it("returns no-model when no naming model is listed and none is set", async () => {
 		const { svc, models } = createService();
 		models.modelsFor.mockReturnValue({
 			source: "harness",
@@ -189,7 +189,7 @@ describe("ThreadNamerService (#1101)", () => {
 		expect(svc.name).not.toHaveBeenCalled();
 	});
 
-	it("set per-agent model wins over the smallest listed one", async () => {
+	it("set per-agent model wins over the naming model", async () => {
 		const { svc, harness, models } = createService();
 		harness.getSettings.mockResolvedValue({
 			threadTitles: {
@@ -199,7 +199,7 @@ describe("ThreadNamerService (#1101)", () => {
 		});
 		models.modelsFor.mockReturnValue({
 			source: "harness",
-			entries: [{ id: "claude-haiku-4", name: "Claude Haiku" }],
+			entries: [{ id: "claude-haiku-4", name: "Claude Haiku", naming: true }],
 		} as never);
 		const outcome = await svc.nameOnce(
 			"run-1",
@@ -341,7 +341,7 @@ describe("ThreadNamerService edges (#1101)", () => {
 		models.modelsFor.mockReturnValue({
 			source: "catalogue",
 			state: "unknown",
-			entries: [{ id: "claude-haiku-4", name: "Claude Haiku" }],
+			entries: [{ id: "claude-haiku-4", name: "Claude Haiku", naming: true }],
 		} as never);
 		expect(svc.modelFor("claude-code", {})).toBeNull();
 	});

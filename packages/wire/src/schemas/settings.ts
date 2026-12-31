@@ -335,6 +335,8 @@ export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 					training: z.boolean().optional(),
 					/** Its maker's models.dev id, from the harness registry; null when unknown (#1101). */
 					maker: z.string().nullable().optional(),
+					/** The catalogue names this entry as the agent's thread-name writer. */
+					naming: z.boolean().optional(),
 					/** The agent's own line for the entry; a `default` entry's names the model it runs (#907). */
 					description: z.string().optional(),
 				}),
@@ -486,7 +488,7 @@ export const ThreadTitleSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		/** Absent is on. */
 		enabled: z.boolean().optional(),
-		/** Per agent; absent is the agent's smallest listed model, else no generated title. */
+		/** Per agent; absent is the agent's naming model, else its smallest listed one, else no generated title. */
 		models: z.partialRecord(z.enum(HARNESS_IDS), ModelIdSchema).optional(),
 		maxLength: z
 			.number()
@@ -1198,6 +1200,7 @@ export type ShortcutRemaps = z.infer<typeof ShortcutRemapsSchema>;
  * device may write them.
  */
 export const PERSON_SETTING_KEYS = [
+	"pl.detailsBox",
 	"pl.panelWidth",
 	"pl.transcriptView",
 ] as const;

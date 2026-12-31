@@ -4,18 +4,12 @@
 import {
 	type HarnessStatus,
 	projectKindOf,
+	type Repository,
 	type ThreadStartSubject,
 } from "@prismalens/wire";
 import type { HarnessId } from "@prismalens/wire/config/harness";
 import { Link, useNavigate } from "@tanstack/react-router";
-import {
-	Bot,
-	Clock,
-	FolderGit2,
-	MessageSquare,
-	Plus,
-	Settings2,
-} from "lucide-react";
+import { Bot, Clock, Plus, Settings2 } from "lucide-react";
 import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import {
@@ -28,14 +22,17 @@ import { forLogin, providerState } from "@/components/agent/agent-choice";
 import { agentReadiness } from "@/components/agent/agent-readiness";
 import { markLook } from "@/components/kit/marks";
 import { Picker, type PickerOption } from "@/components/kit/Picker";
+import { NoProjectSign } from "@/components/kit/signs";
 import { AddProjectFlow } from "@/components/projects/AddProjectFlow";
 import { ProjectsProblem } from "@/components/projects/ProjectsProblem";
 import type { SchedulePrefill } from "@/components/schedules/ScheduleDialog";
 import { Hint } from "@/components/shared/Hint";
+import { ProjectMark } from "@/components/shared/ProjectMark";
 import { RestartNotice } from "@/components/shell/RestartNotice";
 import { peekNewThreadSeed } from "@/components/thread/composer/quote";
 import { NewThread } from "@/components/thread/NewThread";
 import { useAllRepositories, useCheckHarness } from "@/lib/api/hooks";
+import { useProjectSettings } from "@/lib/api/hooks/use-project-settings-orpc";
 import {
 	runBaseLabel,
 	useRunBase,
@@ -161,6 +158,7 @@ export function HomeComposer({
 	}, [onlyId]);
 	const repo = repos.find((r) => r.id === picked.project);
 	const runBase = useRunBase(repo?.id);
+	const repoSettings = useProjectSettings(repo?.id ?? "", !!repo);
 	const subject = subjectOf(picked);
 	const pick = (v: string) => {
 		const [kind, id] = v.split(":");
@@ -216,7 +214,12 @@ export function HomeComposer({
 				What should we work on{" "}
 				<SubjectPicker
 					value={picked.project ? `project:${picked.project}` : "none"}
-					projects={repos.map((r) => ({ id: r.id, name: r.fullName }))}
+					projects={repos.map((r) => ({
+						id: r.id,
+						name: r.fullName,
+						iconUrl: r.iconUrl,
+						sign: r.sign,
+					}))}
 					onPick={pick}
 					onAddProject={() => setAdding(true)}
 				/>
@@ -231,6 +234,7 @@ export function HomeComposer({
 				draft={search.draft}
 				branch={runBaseLabel(runBase.data)}
 				runBase={runBase.data ?? undefined}
+				repos={repo ? repoSettings.data : undefined}
 				// A project named before the list arrives may be a git one: hold its row until either answers.
 				runBaseLoading={
 					repo
@@ -284,19 +288,25 @@ function SubjectPicker({
 	onAddProject,
 }: {
 	value: string;
-	projects: { id: string; name: string }[];
+	projects: (Pick<Repository, "id" | "iconUrl" | "sign"> & { name: string })[];
 	onPick: (value: string) => void;
 	onAddProject: () => void;
 }) {
 	// Read when the menu renders, so a send in this tab shows up next time.
 	const menu = subjectMenu(projects, lastSubject());
+	const signOf = (id: string) => {
+		const p = projects.find((x) => `project:${x.id}` === id);
+		return p ? (
+			<ProjectMark name={p.name} iconUrl={p.iconUrl} sign={p.sign} size="row" />
+		) : undefined;
+	};
 	const options: PickerOption[] = [
 		...(menu.first
 			? [
 					{
 						id: menu.first.value,
 						name: menu.first.name,
-						icon: FolderGit2,
+						mark: signOf(menu.first.value),
 						testId: "subject-last",
 					},
 				]
@@ -304,13 +314,13 @@ function SubjectPicker({
 		{
 			id: "none",
 			name: "No project",
-			icon: MessageSquare,
+			icon: NoProjectSign,
 			testId: "subject-none",
 		},
 		...menu.projects.map((p) => ({
 			id: `project:${p.id}`,
 			name: p.name,
-			icon: FolderGit2,
+			mark: signOf(`project:${p.id}`),
 			group: "Projects",
 			testId: `subject-project-${p.id}`,
 		})),

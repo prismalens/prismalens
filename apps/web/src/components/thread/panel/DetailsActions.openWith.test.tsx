@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type RenderedApp, renderWithApp } from "@/test/render";
 import { DetailsFolder, useOpenWith } from "./DetailsActions";
 import "./details.actions";
-import "./details.surface";
+import "../box/details.surface";
 import type { DetailsCtx, EditorChoice } from "./details.actions";
 
 const h = vi.hoisted(() => ({
@@ -235,39 +235,64 @@ describe("the folder split names no provisional default (#1176)", () => {
 	const folderButton = (c: HTMLElement) =>
 		c.querySelector<HTMLButtonElement>('[data-testid="details-open-folder"]');
 
-	const openWith = (c: HTMLElement) =>
-		c.querySelector<HTMLButtonElement>('[data-testid="details-open-with"]');
-
-	/** Inside a place row that leaves the name no slack, so the split folds to one control. */
-	async function renderNarrow() {
-		const { container } = await renderWithApp(
-			<div data-testid="details-place">
-				<div>
-					<span data-testid="details-place-name" />
-				</div>
-				<DetailsFolder
-					ctx={{
-						...baseCtx,
-						facts: { is: { folder: true, terminal: true } },
-						opener: { os: "linux", owner: true, open: vi.fn() },
-					}}
-				/>
-			</div>,
-		);
-		return container;
-	}
-
 	async function renderSplit() {
 		const { container } = await renderWithApp(
 			<DetailsFolder
 				ctx={{
 					...baseCtx,
+					facts: { is: { folder: true, terminal: true } },
 					opener: { os: "linux", owner: true, open: vi.fn() },
 				}}
 			/>,
 		);
 		return container;
 	}
+
+	/** What the folder button's hint says once a pointer rests on it. */
+	const hinted = async (button: HTMLButtonElement | null) => {
+		await act(async () => {
+			button?.dispatchEvent(
+				new PointerEvent("pointermove", {
+					bubbles: true,
+					pointerType: "mouse",
+				}),
+			);
+			await new Promise((r) => setTimeout(r, 450));
+		});
+		return document.querySelector('[data-testid="hint"]')?.textContent;
+	};
+
+	it("explains a pending read in the button's hint", async () => {
+		h.settings.mockReturnValue(new Promise(() => {}));
+		const container = await renderSplit();
+		expect(await hinted(folderButton(container))).toBe("Reading editors");
+	});
+
+	it("explains a failed read in the button's hint", async () => {
+		h.editors.mockRejectedValue(new Error("no editors"));
+		const container = await renderSplit();
+		await settle();
+		expect(await hinted(folderButton(container))).toBe(
+			"Editors unavailable; saved default opens",
+		);
+	});
+
+	it("keeps the button's element when the read lands", async () => {
+		const read = defer();
+		h.settings.mockReturnValue(read.promise);
+		const container = await renderSplit();
+		const before = folderButton(container);
+		expect(before?.getAttribute("data-read")).toBe("loading");
+		await act(async () => {
+			read.resolve({ editor: "vscode", keep: 1 });
+		});
+		await settle();
+		expect(folderButton(container)?.getAttribute("aria-label")).toBe(
+			"Open in VS Code",
+		);
+		expect(folderButton(container)).toBe(before);
+		expect(before?.isConnected).toBe(true);
+	});
 
 	it("says 'Open folder', not Files, while a read is pending", async () => {
 		h.settings.mockReturnValue(new Promise(() => {}));
@@ -308,60 +333,12 @@ describe("the folder split names no provisional default (#1176)", () => {
 		expect(folderButton(container)?.hasAttribute("data-read")).toBe(false);
 	});
 
-	it("shows a pending read on the folded control, with no expanded button", async () => {
+	it("opens the list of openers while the editors are still read", async () => {
 		h.settings.mockReturnValue(new Promise(() => {}));
-		const container = await renderNarrow();
-		expect(folderButton(container)).toBeNull();
-		expect(openWith(container)?.getAttribute("data-read")).toBe("loading");
-		expect(openWith(container)?.getAttribute("aria-busy")).toBe("true");
-		expect(openWith(container)?.getAttribute("aria-label")).toContain(
-			"Reading editors",
+		const container = await renderSplit();
+		const button = container.querySelector<HTMLButtonElement>(
+			'[data-testid="details-open-with"]',
 		);
-	});
-
-	it("shows a failed read on the folded control", async () => {
-		h.editors.mockRejectedValue(new Error("no editors"));
-		const container = await renderNarrow();
-		await settle();
-		expect(folderButton(container)).toBeNull();
-		expect(openWith(container)?.getAttribute("data-read")).toBe("failed");
-		expect(openWith(container)?.getAttribute("aria-busy")).toBe("false");
-		expect(openWith(container)?.getAttribute("aria-label")).toContain(
-			"Editors unavailable",
-		);
-	});
-
-	it("names the saved editor on the folded control once both reads land", async () => {
-		h.settings.mockResolvedValue({ editor: "vscode" });
-		const container = await renderNarrow();
-		await settle();
-		expect(openWith(container)?.getAttribute("aria-label")).toBe(
-			"Open with (VS Code by default)",
-		);
-		expect(openWith(container)?.hasAttribute("data-read")).toBe(false);
-	});
-
-	it("keeps the folded control's element when the read lands, so a held locator stays attached", async () => {
-		let land: (v: { editor: string }) => void = () => {};
-		h.settings.mockReturnValue(
-			new Promise((r) => {
-				land = r;
-			}),
-		);
-		const container = await renderNarrow();
-		const before = openWith(container);
-		expect(before?.getAttribute("data-read")).toBe("loading");
-		land({ editor: "vscode" });
-		await settle();
-		expect(openWith(container)?.hasAttribute("data-read")).toBe(false);
-		expect(openWith(container)).toBe(before);
-		expect(before?.isConnected).toBe(true);
-	});
-
-	it("opens the menu from the folded control while a hint is showing", async () => {
-		h.settings.mockReturnValue(new Promise(() => {}));
-		const container = await renderNarrow();
-		const button = openWith(container);
 		expect(button?.getAttribute("aria-haspopup")).toBe("menu");
 		await act(async () => {
 			button?.dispatchEvent(
@@ -373,6 +350,6 @@ describe("the folder split names no provisional default (#1176)", () => {
 			);
 		});
 		await settle();
-		expect(openWith(container)?.getAttribute("aria-expanded")).toBe("true");
+		expect(button?.getAttribute("aria-expanded")).toBe("true");
 	});
 });

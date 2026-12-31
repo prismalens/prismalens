@@ -12,7 +12,7 @@ describe("the diff scope picker (#1101 category 16)", () => {
 		expect(
 			scopeOptions(TURNS).map((o) => [o.id, o.name, o.group ?? ""]),
 		).toEqual([
-			["all", "All vs base", ""],
+			["all", "All changes", ""],
 			["turn", "This turn", ""],
 			["uncommitted", "Uncommitted", ""],
 			["outside", "Outside turns", ""],

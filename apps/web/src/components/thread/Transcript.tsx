@@ -111,8 +111,10 @@ import {
 	askWho,
 	refusedVerb,
 } from "@/lib/run-asks";
+import type { MessageSender } from "@/lib/sender";
 import { type RunFold, runFolds, type TurnFold, turnFolds } from "@/lib/spine";
 import { STOP_SOURCE_WORDS } from "@/lib/stop-causes";
+import { stoppedWords } from "@/lib/stopped-by";
 import type { TurnInputRef } from "@/lib/thread-events";
 import {
 	type AttachmentView,
@@ -142,10 +144,12 @@ import { type ChangedFile, reviewTurn } from "@/lib/turn-review";
 import { type TurnSummary, turnSummary } from "@/lib/turn-summary";
 import { cn } from "@/lib/utils";
 import { stopReasons } from "@/registry/closed/stop-reason";
+import { AlwaysLine } from "./AlwaysLine";
 import { FailMark } from "./FailMark";
 import { FoldLine } from "./FoldLine";
 import { FoldProvider, useFold, useFoldState } from "./fold-state";
 import { TurnEnd, type TurnSeq, useTurnFiles } from "./TurnEnd";
+import { AppName, AUTHOR_LINK, Stopper } from "./transcript/Author";
 import { InboundRowView } from "./transcript/InboundRow";
 import { MessageMeta, useMessageMeta } from "./transcript/MessageMeta";
 import { TranscriptNode } from "./transcript/registry";
@@ -790,6 +794,18 @@ export const Transcript = memo(function Transcript({
 					/>
 				),
 			});
+		const always =
+			item.kind === "ask"
+				? steps?.asks?.find((a) => a.askId === item.askId)?.always
+				: undefined;
+		if (always) {
+			push(i, {
+				key: `always-${item.key}`,
+				at,
+				node: <AlwaysLine allowed={always} />,
+			});
+			return;
+		}
 		const shown = !turnHidden.has(i) && !runHidden.has(i);
 		if (shown && seg)
 			push(i, {
@@ -1270,6 +1286,7 @@ function RestartNote({
 	restart,
 	stopSaid,
 	text,
+	senders,
 	session,
 	inputs,
 	agent,
@@ -1279,6 +1296,8 @@ function RestartNote({
 	restart?: RestartVia;
 	stopSaid?: boolean;
 	text: string;
+	/** Set when it carries an app's words again: each sender is named where its words start. */
+	senders?: MessageSender[];
 	session?: string;
 	inputs?: TurnInputRef[];
 	agent: string;
@@ -1296,7 +1315,9 @@ function RestartNote({
 				title={
 					restart
 						? `PrismaLens${restartSent(restart, Date.now())}`
-						: "PrismaLens wrote this message"
+						: senders
+							? "PrismaLens sent this again"
+							: "PrismaLens wrote this message"
 				}
 				data-testid="transcript-restart-label"
 			>
@@ -1310,8 +1331,17 @@ function RestartNote({
 			{open && inputs?.length ? (
 				<TurnInputs inputs={inputs} agent={agent} onToggle={toggle} />
 			) : open ? (
-				<p className="mt-1 whitespace-pre-wrap border-border border-l-2 pl-3 text-meta text-text-2">
-					{text}
+				<p className="mt-1 whitespace-pre-wrap border-border border-l-2 pl-3 text-meta text-text-2 [overflow-wrap:anywhere]">
+					{senders
+						? senders.map((s, i) => (
+								<Fragment key={s.at}>
+									<span className="block text-text-3">
+										<SenderName sender={s} />
+									</span>
+									{text.slice(s.at, senders[i + 1]?.at)}
+								</Fragment>
+							))
+						: text}
 				</p>
 			) : null}
 		</li>
@@ -1609,6 +1639,7 @@ const TranscriptRow = memo(function TranscriptRow({
 						stopSaid={item.stopSaid}
 						text={item.text}
 						session={item.session}
+						senders={item.senders}
 						inputs={item.inputs}
 						agent={agent}
 					/>
@@ -1619,6 +1650,7 @@ const TranscriptRow = memo(function TranscriptRow({
 						itemKey={item.key}
 						cause={item.system}
 						text={item.text}
+						senders={item.senders}
 						inputs={item.inputs}
 						agent={agent}
 					/>
@@ -1636,8 +1668,9 @@ const TranscriptRow = memo(function TranscriptRow({
 						/>
 					</TurnInputAside>
 				);
-			// Only the user's own sent words can be edited (#1193): never a queued one, never a starter's message.
+			// Only the user's own sent words can be edited (#1193): never a queued one, a starter's message or an app's.
 			const own =
+				!item.senders &&
 				!item.key.startsWith("queued-") &&
 				(item.state !== "started" || !briefFrom);
 			return (
@@ -1708,7 +1741,14 @@ const TranscriptRow = memo(function TranscriptRow({
 										className="mr-2 inline size-3.5 align-[-2px] stroke-[2] text-danger"
 									/>
 								)}
-								{item.text}
+								{item.stoppedBy ? (
+									<>
+										Stopped by <Stopper by={item.stoppedBy} />
+										{item.text.slice(stoppedWords(item.stoppedBy).length)}
+									</>
+								) : (
+									item.text
+								)}
 								{item.detail ? ` ${item.detail}` : ""}
 								{/[.!?]$/.test(item.detail ?? item.text) ? "" : "."}
 							</span>
@@ -1852,18 +1892,17 @@ function OperatorMessage({
 	received?: { open: boolean; onToggle: () => void };
 } & ComponentPropsWithRef<"li">) {
 	const meta = useMessageMeta();
-	const who = item.state === "started" ? briefBy : "You";
+	const from = item.senders?.[0];
+	const starter = item.state === "started" && !from ? briefFrom : undefined;
+	const who = from?.name ?? (item.state === "started" ? briefBy : "You");
 	const word =
 		item.state === "started"
 			? "sent"
 			: deliveryWord(item.state, item.mode, item.waitingOn);
 	const steered = word === STEERED_WORD;
-	const text =
-		item.state === "started" && briefFrom
-			? withoutStartedByLine(item.text)
-			: item.text;
+	const text = starter ? withoutStartedByLine(item.text) : item.text;
 	const sender = META_SENDER.get(
-		item.state === "started" && briefFrom ? "thread" : "you",
+		from ? "app" : starter ? "thread" : "you",
 	).place;
 	const verb = META_STATE.get(item.state);
 	const lead = [sender === "hover" ? who : null, formatClock(item.at)]
@@ -1916,11 +1955,12 @@ function OperatorMessage({
 			</MessageMeta>
 			{(sender === "shown" || verb === "shown") && (
 				<span className="text-meta text-text-3">
-					{sender === "shown" && briefFrom && (
+					{from && <SenderName sender={from} />}
+					{starter && (
 						<Link
 							to="/threads/$id"
-							params={{ id: briefFrom }}
-							className="text-text-2 underline decoration-hairline underline-offset-[3px] hover:text-text-1 hover:decoration-current focus-visible:outline-1 focus-visible:outline-accent"
+							params={{ id: starter }}
+							className={AUTHOR_LINK}
 							data-testid="transcript-starter"
 						>
 							{who}
@@ -1943,12 +1983,28 @@ function OperatorMessage({
 					files={item.attachments}
 					quotes={item.quotes}
 					references={item.references}
+					senders={item.senders?.slice(1)}
 					here={runId}
 					base={runId ? `/api/threads/${runId}/attachments` : null}
 				/>
 			</OwnClamp>
 			<CitedIn eventKey={itemEventKey(item.key)} />
 		</li>
+	);
+}
+
+/** Who wrote the words below it: a connected app links to its page; your own part of a batch says "You". */
+function SenderName({ sender }: { sender: MessageSender }) {
+	if (sender.you) return <>You</>;
+	return (
+		<>
+			From{" "}
+			{sender.app ? (
+				<AppName id={sender.app} name={sender.name} />
+			) : (
+				sender.name
+			)}
+		</>
 	);
 }
 
@@ -1982,6 +2038,7 @@ function OperatorBody({
 	files,
 	quotes = [],
 	references = [],
+	senders = [],
 	here,
 	base,
 }: {
@@ -1989,6 +2046,8 @@ function OperatorBody({
 	files: AttachmentView[];
 	quotes?: Quote[];
 	references?: ReferenceRef[];
+	/** Later senders in a batch, each named where its words start. */
+	senders?: MessageSender[];
 	/** This transcript's thread: a quote or message from any other one links to its source (#1195). */
 	here?: string;
 	base: string | null;
@@ -2010,6 +2069,15 @@ function OperatorBody({
 		/>
 	);
 	const marks = [
+		...senders.map((s) => ({
+			at: s.at,
+			end: s.at,
+			node: (
+				<span key={`from-${s.at}`} className="block text-meta text-text-3">
+					<SenderName sender={s} />
+				</span>
+			),
+		})),
 		...placed.map((f) => ({
 			at: f.at ?? 0,
 			end: f.at ?? 0,

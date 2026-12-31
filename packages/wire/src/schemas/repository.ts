@@ -11,6 +11,7 @@ import {
 	PROJECT_SCRIPT_COMMAND_MAX,
 	PROJECT_SCRIPT_NAME_MAX,
 } from "./project-script-values.js";
+import { ProjectSignSchema } from "./project-sign.js";
 import { runnableCommand } from "./terminal-values.js";
 
 // =============================================================================
@@ -90,6 +91,33 @@ export const WORK_IN = ["checkout", "worktree"] as const;
 export const WorkInSchema = /* @__PURE__ */ lazySchema(() => z.enum(WORK_IN));
 export type WorkIn = z.infer<typeof WorkInSchema>;
 
+/** Where a folder's new worktree starts: the default branch of its remote, fetched as it is made. */
+export const WorktreeBaseSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/** Null when it is the folder's own branch or commit. */
+		remote: z.string().nullable(),
+		branch: z.string().nullable(),
+		/** Why it is not that branch as it is on the remote now; absent when it is. */
+		fallback: z
+			.enum([
+				/** The repository has no remote. */
+				"no_remote",
+				/** Several remotes, and nothing says which one is meant. */
+				"remote_unclear",
+				/** The remote did not answer. */
+				"remote_unreachable",
+				/** The remote answered, but its branch could not be fetched. */
+				"fetch_failed",
+				/** The remote names no default branch with a commit. */
+				"remote_has_no_default",
+				/** A preview, which doesn't ask the remote. */
+				"not_fetched",
+			])
+			.optional(),
+	}),
+);
+export type WorktreeBase = z.infer<typeof WorktreeBaseSchema>;
+
 /** What a new thread's copy starts from, in the thread panel's own words before Send (#1239). */
 export const RunBaseSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -99,6 +127,8 @@ export const RunBaseSchema = /* @__PURE__ */ lazySchema(() =>
 		branch: z.string().nullable(),
 		/** The commit the copy starts at; empty for a plain folder or a mirror not yet fetched. */
 		head: z.string(),
+		/** Where a local git project's next worktree starts, as far as is known without asking its remote. */
+		base: WorktreeBaseSchema.optional(),
 		/** A local git project's other working trees, which a thread may work in instead. */
 		worktrees: z
 			.array(z.object({ path: z.string(), branch: z.string().nullable() }))
@@ -128,6 +158,24 @@ export const RemoveProjectSchema = /* @__PURE__ */ lazySchema(() =>
 		stopRunning: z.boolean().optional(),
 	}),
 );
+
+/** What stands behind a project or a repository on this computer, read from its folder's git files. */
+export const PLACE_STATES = ["here", "gone", "away", "unknown"] as const;
+export const ProjectPlaceSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/** `away`: the drive that holds it is not connected. `unknown`: it did not answer in time. */
+		state: z.enum(PLACE_STATES),
+		/** The branch checked out; null when detached, without git, or for a git URL. */
+		branch: z.string().nullable(),
+		/** Git without a first commit. */
+		empty: z.boolean().optional(),
+		/** `origin`, else the first remote, as `owner/repository` on its host; absent when never pushed. */
+		remote: z
+			.object({ host: z.string(), name: z.string(), url: z.string() })
+			.optional(),
+	}),
+);
+export type ProjectPlace = z.infer<typeof ProjectPlaceSchema>;
 
 export const RepositorySchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -164,6 +212,10 @@ export const RepositorySchema = /* @__PURE__ */ lazySchema(() =>
 		iconSource: IconSourceSchema.optional(),
 		/** A GitHub repo's custom social preview, through the image proxy. */
 		previewUrl: z.string().optional(),
+		sign: ProjectSignSchema.optional(),
+		place: ProjectPlaceSchema.optional(),
+		/** How many repositories it opens as a set; absent for one repository or a plain folder. */
+		repositories: z.number().int().optional(),
 	}),
 );
 
@@ -221,6 +273,10 @@ export const BrowseFoldersResultSchema = /* @__PURE__ */ lazySchema(() =>
 			path: z.string(),
 			parent: z.string().nullable(),
 			git: z.boolean(),
+			/** The repository around it, when that is a folder above. */
+			root: z.string().optional(),
+			/** Where the listed folder, or the repository around it, stands. */
+			place: ProjectPlaceSchema.optional(),
 			entries: z.array(FolderEntrySchema),
 			/** More folders than FOLDER_LIST_MAX, or the read ran out of time part way. */
 			truncated: z.boolean(),
