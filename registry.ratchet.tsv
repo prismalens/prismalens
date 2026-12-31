@@ -30,5 +30,4 @@ packages/wire/src/contracts/threads.ts	L9	1
 packages/wire/src/providers/registry.ts	biome-ignore	1
 packages/wire/src/registry/ratchet.ts	biome-ignore	2
 packages/wire/src/schemas/evidence-blob-values.ts	biome-ignore	1
-packages/wire/src/schemas/folder-app-values.ts	L9	1
 packages/wire/src/schemas/pr-subscription.ts	biome-ignore	1
