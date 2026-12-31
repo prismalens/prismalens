@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import "./test-temp.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -41,6 +42,6 @@ test("every turbo test task lists VITEST_TIMEOUT_BUDGET, so the budget reaches v
 	const { tasks } = JSON.parse(
 		readFileSync(new URL("../../turbo.json", import.meta.url), "utf8"),
 	);
-	for (const name of ["test", "test:cov", "@prismalens/database#test"])
+	for (const name of ["test", "test:cov", "prismalens#test"])
 		assert.deepEqual(tasks[name].env, ["VITEST_TIMEOUT_BUDGET"], name);
 });

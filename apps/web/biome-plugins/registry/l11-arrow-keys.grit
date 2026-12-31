@@ -1,0 +1,23 @@
+// L11: arrow, Home, End and Page keys belong to a kit composite or its edges (kit/edges.ts, #1335).
+// Syntactic only: it sees a JSX onKeyDown or onKeyUp whose handler names one of those keys; a named
+// handler defined elsewhere escapes it. Warn and ratcheted: the transcript Rail, diff panes and the
+// terminal keep theirs (see the behaviour inventory on #1335).
+language js
+
+JsxAttribute(name=$n, initializer=$v) as $a where {
+	$n <: or {
+		`onKeyDown`,
+		`onKeyUp`
+	},
+	$v <: contains or {
+		`"ArrowUp"`,
+		`"ArrowDown"`,
+		`"ArrowLeft"`,
+		`"ArrowRight"`,
+		`"Home"`,
+		`"End"`,
+		`"PageUp"`,
+		`"PageDown"`
+	},
+	register_diagnostic(span=$a, message="[L11] Arrow or Home/End keys handled outside the kit. Fix: use the kit composite (pnpm registry ls behaviour) or add an edge in kit/edges.ts.", severity="warn")
+}

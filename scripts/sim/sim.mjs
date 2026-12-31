@@ -15,22 +15,33 @@
 //   pnpm sim recall make|score    (scripts/sim/recall.mjs: the judges' planted-defect test)
 //   pnpm sim real-agent           (scripts/sim/real-agent.mjs: one small task with an installed agent)
 //   pnpm sim report [--base <dir|sha>] [--compare <old> <new>]   (scripts/sim/report.mjs)
+//   pnpm sim f1 [--case h|f|all]  (scripts/sim/f1.mjs: the F1 first-run journeys, stamped)
+//   pnpm sim baseline             (scripts/sim/baseline.mjs: up, report, judge-evidence, f1, down)
 import { execFileSync, execSync, spawn } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
 	openSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { cpuLoad } from "../../packages/@prismalens/registry/src/ui/stamp.ts";
+import { cpuLoad } from "../../tools/registry/src/ui/stamp.ts";
 import { buildForSim } from "../build-cache.mjs";
-import { freePort } from "../fakes/conditions/lib.mjs";
+import { freePort, pairClient } from "../fakes/conditions/lib.mjs";
 import { installFakeAgent } from "../fakes/fake-acp-agent.mjs";
-import { liveLinks, readyTail, renderSheet, runLine, runNode } from "./lib.mjs";
+import {
+	liveLinks,
+	readyTail,
+	renderSheet,
+	runLine,
+	runNode,
+	simClientEnv,
+	simDevEnv,
+} from "./lib.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const SIM = resolve(process.env.PRISMALENS_SIM_DIR ?? join(ROOT, ".sim"));
@@ -61,9 +72,9 @@ const registry = (/** @type {string[]} */ args) =>
 		execFileSync(
 			process.execPath,
 			[
-				"packages/@prismalens/registry/src/cli.ts",
+				"tools/registry/src/cli.ts",
 				"--config",
-				"packages/frontend/registry.config.json",
+				"apps/web/registry.config.json",
 				...args,
 			],
 			{ windowsHide: true, cwd: ROOT, encoding: "utf8" },
@@ -85,7 +96,7 @@ function pairLink(
 ) {
 	try {
 		const out = execSync(
-			"pnpm --silent --filter prismalens dev pair --operator",
+			"pnpm --silent --filter prismalens cli pair --operator",
 			{ windowsHide: true, cwd: ROOT, env, encoding: "utf8" },
 		);
 		const token = out.match(/\/pair#([^\s#]+)/)?.[1];
@@ -93,6 +104,25 @@ function pairLink(
 	} catch {
 		return null;
 	}
+}
+
+/** Opts each agent whose adapter is one of the `installed` fakes into the copy on PATH. */
+async function useFakeAdapters(
+	/** @type {string} */ url,
+	/** @type {Record<string, string | undefined>} */ env,
+	/** @type {string[]} */ installed,
+) {
+	// Built output, so imported only once a sim needs it.
+	const { HARNESS_REGISTRY } = await import(
+		"../../packages/wire/dist/config/harness.js"
+	);
+	const ownAdapter = Object.fromEntries(
+		Object.values(HARNESS_REGISTRY)
+			.filter((h) => h.adapterPackage && installed.includes(h.binary))
+			.map((h) => [h.id, true]),
+	);
+	const { api } = await pairClient(url, env);
+	await api("/settings/harness", { method: "PATCH", body: { ownAdapter } });
 }
 
 /** The selected conditions, read from the registry. @returns {SimCondition[]} */
@@ -211,6 +241,7 @@ function background(
  * Children the caller (Playwright) owns through this process: they end with it, also on a
  * force-kill, which on Windows runs no exit handler.
  */
+/** Ends `kids` with this process, however it ends; returns how to add a child started later. */
 function ownChildren(/** @type {number[]} */ kids) {
 	const stop = () => {
 		for (const pid of kids) killTree(pid);
@@ -218,21 +249,58 @@ function ownChildren(/** @type {number[]} */ kids) {
 	process.on("exit", stop);
 	// A force-kill (Windows) runs no exit handler, so a watchdog outlives this process
 	// and ends the servers once it is gone.
-	spawn(
-		process.execPath,
-		[
-			"-e",
-			`const [sim,...kids]=process.argv.slice(1).map(Number);const t=setInterval(()=>{try{process.kill(sim,0)}catch{clearInterval(t);for(const k of kids)try{require("node:child_process").execFileSync(process.platform==="win32"?"taskkill":"kill",process.platform==="win32"?["/PID",String(k),"/T","/F"]:["-9",String(-k)],{stdio:"ignore"})}catch{}}},1000)`,
-			String(process.pid),
-			...kids.map(String),
-		],
-		{ detached: true, stdio: "ignore", windowsHide: true },
-	).unref();
+	const watchdog = (/** @type {number[]} */ pids) =>
+		spawn(
+			process.execPath,
+			[
+				"-e",
+				`const [sim,...kids]=process.argv.slice(1).map(Number);const t=setInterval(()=>{try{process.kill(sim,0)}catch{clearInterval(t);for(const k of kids)try{require("node:child_process").execFileSync(process.platform==="win32"?"taskkill":"kill",process.platform==="win32"?["/PID",String(k),"/T","/F"]:["-9",String(-k)],{stdio:"ignore",windowsHide:true})}catch{}}},1000)`,
+				String(process.pid),
+				...pids.map(String),
+			],
+			{ detached: true, stdio: "ignore", windowsHide: true },
+		).unref();
+	watchdog(kids);
 	for (const sig of ["SIGINT", "SIGTERM"])
 		process.on(sig, () => {
 			stop();
 			process.exit(143);
 		});
+	return (/** @type {number} */ pid) => {
+		kids.push(pid);
+		watchdog([pid]);
+	};
+}
+
+/**
+ * A foreground sim restarts its API when a test writes `<sim>/restart-request`, and answers
+ * in `<sim>/restart-done` with the old and new pids (`e2e/journeys/restart-reopen.spec.ts`).
+ */
+function watchRestartRequest(
+	/** @type {() => Promise<{ oldPid?: number; newPid?: number }>} */ restartApi,
+) {
+	const request = join(SIM, "restart-request");
+	const done = join(SIM, "restart-done");
+	mkdirSync(SIM, { recursive: true });
+	rmSync(request, { force: true });
+	let busy = false;
+	setInterval(() => {
+		if (busy || !existsSync(request)) return;
+		busy = true;
+		rmSync(request, { force: true });
+		rmSync(done, { force: true });
+		// Written whole, then renamed: the test reads it as soon as it exists.
+		const answer = (/** @type {unknown} */ body) => {
+			writeFileSync(`${done}.tmp`, JSON.stringify(body));
+			renameSync(`${done}.tmp`, done);
+		};
+		restartApi()
+			.then(answer)
+			.catch((e) => answer({ error: String(e) }))
+			.finally(() => {
+				busy = false;
+			});
+	}, 200).unref();
 }
 
 /**
@@ -253,7 +321,7 @@ async function bootPacked(env, pids, foreground) {
 			"--rebuild packs anew, but PRISMALENS_TARBALL names an exact tarball: drop one of them.",
 		);
 	if (flag("--rebuild"))
-		rmSync(join(ROOT, "packages/cli/dist-pack"), {
+		rmSync(join(ROOT, "apps/runtime/dist-pack"), {
 			recursive: true,
 			force: true,
 		});
@@ -292,7 +360,7 @@ async function bootPacked(env, pids, foreground) {
  * sources are unchanged (build-cache.mjs); --rebuild forces it, PRISMALENS_SIM_PREBUILT=1 skips it.
  */
 async function bootBuilt(env, pids, foreground) {
-	const dist = join(ROOT, "packages/frontend/dist/client");
+	const dist = join(ROOT, "apps/web/dist/client");
 	if (env.PRISMALENS_SIM_PREBUILT !== "1")
 		buildForSim({ force: flag("--rebuild"), quiet: foreground, log });
 	if (!existsSync(join(dist, "index.html")))
@@ -317,24 +385,22 @@ async function bootDev(env, pids, foreground, apiOnly = false) {
 	const api = env.PRISMALENS_PORT ?? String(await freePort());
 	const ui = env.PRISMALENS_FRONTEND_PORT ?? String(await freePort());
 	const url = env.PRISMALENS_FRONTEND_URL ?? `http://localhost:${ui}`;
-	const workspace = env.PRISMALENS_WORKSPACE_DIR ?? join(SIM, "workspace");
+	const full = simDevEnv(env, SIM, { api, ui, url });
+	const workspace = full.PRISMALENS_HOME;
 	mkdirSync(workspace, { recursive: true });
-	const full = {
-		...env,
-		PRISMALENS_PORT: api,
-		PRISMALENS_FRONTEND_PORT: ui,
-		PRISMALENS_FRONTEND_URL: url,
-		PRISMALENS_CORS_ORIGIN: env.PRISMALENS_CORS_ORIGIN ?? url,
-		PRISMALENS_WORKSPACE_DIR: workspace,
-	};
 	const lines = [
-		["api", process.execPath, ["dist/src/main.js"], join(ROOT, "packages/api")],
+		[
+			"api",
+			process.execPath,
+			["dist/src/bootstrap/main.js"],
+			join(ROOT, "apps/runtime"),
+		],
 		// Vite straight from node: through pnpm and a PATH shim, a tree kill missed it.
 		[
 			"ui",
 			process.execPath,
 			["node_modules/vite/bin/vite.js", "dev", "--strictPort"],
-			join(ROOT, "packages/frontend"),
+			join(ROOT, "apps/web"),
 		],
 	].filter(([name]) => !apiOnly || name === "api");
 	if (foreground) {
@@ -349,7 +415,11 @@ async function bootDev(env, pids, foreground, apiOnly = false) {
 		const both = new Promise((r) => {
 			allSeen = () => r(undefined);
 		});
-		const children = lines.map(([name, cmd, args, cwd]) => {
+		/** @type {Set<import("node:child_process").ChildProcess>} */
+		const restarting = new Set();
+		const run = (/** @type {(typeof lines)[number]} */ line) => {
+			const [name, cmd, args, cwd] = line;
+			const key = /** @type {"api" | "ui"} */ (name);
 			const c = spawn(
 				/** @type {string} */ (cmd),
 				/** @type {string[]} */ (args),
@@ -360,23 +430,42 @@ async function bootDev(env, pids, foreground, apiOnly = false) {
 					stdio: ["ignore", "pipe", "pipe"],
 				},
 			);
-			c.stdout.on("data", (d) => {
+			tail[key] = "";
+			c.stdout?.on("data", (d) => {
 				process.stdout.write(d);
-				const key = /** @type {"api" | "ui"} */ (name);
 				// Colour codes split "Local:"; a ready line may also straddle two chunks.
 				const r = readyTail(tail[key], String(d), want[key]);
 				tail[key] = r.tail;
-				if (r.ready) seen.add(key);
+				if (r.ready) {
+					seen.add(key);
+					c.emit("ready");
+				}
 				if (seen.size === lines.length) allSeen();
 			});
-			c.stderr.on("data", (d) => process.stderr.write(d));
+			c.stderr?.on("data", (d) => process.stderr.write(d));
 			c.on("exit", (code) => {
+				if (restarting.delete(c)) return;
 				log(`${name} exited with ${code}`);
 				process.exit(code ?? 1);
 			});
 			return c;
+		};
+		const children = lines.map(run);
+		const own = ownChildren(children.flatMap((c) => (c.pid ? [c.pid] : [])));
+		const apiAt = lines.findIndex(([name]) => name === "api");
+		// A journey restarts the API as a crash does (#1334 L3-06): the agent tree it started is left behind.
+		watchRestartRequest(async () => {
+			const old = children[apiAt];
+			restarting.add(old);
+			const exited = new Promise((r) => old.once("exit", r));
+			old.kill("SIGKILL");
+			await exited;
+			const fresh = run(lines[apiAt]);
+			children[apiAt] = fresh;
+			if (fresh.pid) own(fresh.pid);
+			await new Promise((r) => fresh.once("ready", r));
+			return { oldPid: old.pid, newPid: fresh.pid };
 		});
-		ownChildren(children.flatMap((c) => (c.pid ? [c.pid] : [])));
 		await both;
 		return {
 			url,
@@ -475,7 +564,11 @@ async function up() {
 	mkdirSync(fakebin, { recursive: true });
 	// --real-agents: the agents installed on this machine answer, not the fakes (pnpm sim real-agent).
 	const fakeAgents = !foreground && !flag("--real-agents");
-	if (fakeAgents) installFakeAgent(fakebin, { mcp: true, stateDir: fakes });
+	const installed = fakeAgents
+		? installFakeAgent(fakebin, { mcp: true, stateDir: fakes }).map((p) =>
+				basename(p),
+			)
+		: [];
 	// The caller's PRISMALENS_CONDITIONS add preload-only fakes no condition names, e.g. fake-code-host.
 	const api = [
 		...new Set([
@@ -541,12 +634,14 @@ async function up() {
 	/** @type {Record<string, string | undefined>} */
 	const stageEnv = {
 		...(booted.env ?? env),
-		PRISMALENS_WORKSPACE_DIR: booted.workspace,
+		...simClientEnv(booted.workspace),
 		// Stages are clients, never the server: the preload stays out of them.
 		NODE_OPTIONS: process.env.NODE_OPTIONS,
 	};
 	const url = booted.url;
 	save({ url, health: booted.health, workspace: booted.workspace });
+	// A run takes an adapter on PATH only when opted in; before any stage starts one.
+	if (fakeAgents) await useFakeAdapters(url, stageEnv, installed);
 	log(`app ready on ${url}; staging ${conditions.length} condition(s)`);
 
 	const rows = [];
@@ -596,7 +691,8 @@ async function up() {
 			"{slowUrl}",
 			slowUrl ?? "no slow link in this profile",
 		);
-	const seeds = profileSeeds(profile);
+	// --no-seeds: a caller that makes its own fixtures (the basic-journeys Windows leg) skips them.
+	const seeds = flag("--no-seeds") ? [] : profileSeeds(profile);
 	for (const seed of seeds) {
 		log(`seed ${seed.id}`);
 		const r = runLine(
@@ -690,7 +786,7 @@ function pair() {
 			[join(state.delegate, "scripts/sim/sim.mjs"), "pair"],
 			{ windowsHide: true, cwd: state.delegate, stdio: "inherit" },
 		);
-	const env = { ...process.env, PRISMALENS_WORKSPACE_DIR: state.workspace };
+	const env = { ...process.env, ...simClientEnv(state.workspace) };
 	const slow = state.slowUrl ? pairLink(env, state.slowUrl) : null;
 	const direct = pairLink(env, state.url);
 	if (!slow && !direct) throw new Error("the pair command printed no link");
@@ -733,7 +829,7 @@ async function restart() {
 	const port = new URL(state.health).port;
 	const own = {
 		...(port ? { PRISMALENS_PORT: port } : {}),
-		...(state.workspace ? { PRISMALENS_WORKSPACE_DIR: state.workspace } : {}),
+		...(state.workspace ? { PRISMALENS_HOME: state.workspace } : {}),
 	};
 	/** @type {Proc[]} */
 	const fresh = [];
@@ -753,7 +849,7 @@ async function restart() {
 	await ready(state.health, 600_000, pid);
 	// The lock still names the killed server, so `pl pair` saw no live owner: hand it on (#1133).
 	const lockFile = state.workspace
-		? join(state.workspace, "prismalens.lock")
+		? join(state.workspace, "run", "prismalens.lock")
 		: "";
 	if (lockFile && existsSync(lockFile)) {
 		const lock = JSON.parse(readFileSync(lockFile, "utf8"));
@@ -836,6 +932,16 @@ else if (cmd === "recall")
 			console.error(`[sim] ${e instanceof Error ? e.message : String(e)}`);
 			process.exitCode = 2;
 		});
+else if (cmd === "f1" || cmd === "baseline")
+	import(cmd === "f1" ? "./f1.mjs" : "./baseline.mjs")
+		.then((m) => m.main(process.argv.slice(3)))
+		.then((code) => {
+			process.exitCode = code;
+		})
+		.catch((e) => {
+			console.error(`[sim] ${e instanceof Error ? e.message : String(e)}`);
+			process.exitCode = 2;
+		});
 else if (cmd === "judge-evidence")
 	import("./judge-evidence.mjs")
 		.then((m) => m.main(process.argv.slice(3)))
@@ -870,7 +976,7 @@ else if (cmd === "sheet" && existsSync(join(SIM, "sheet.md")))
 	console.log(readFileSync(join(SIM, "sheet.md"), "utf8"));
 else {
 	console.log(
-		"Usage: pnpm sim up [--profile bare|ci|all|<condition>] [--only a,b] [--ref <branch|sha>] [--mode packed|built|dev] [--rebuild] [--measure] [--foreground] [--real-agents]\n       pnpm sim down\n       pnpm sim sheet\n       pnpm sim pair\n       pnpm sim restart\n       pnpm sim judge-evidence [--out <dir>] [--references <dir>] [--themes dark,light] [--no-checks] [--checks-sim <dir>]\n       pnpm sim bar-checks [--out <dir>] [--sim <dir>] [--only 1,7] [--fast] [--report-only]\n       pnpm sim recall make --out <dir> --key <key.json> | score --key <key.json> --answers <result.md>\n       pnpm sim real-agent [--agent claude-code|codex] [--case rewind] [--out <dir>]\n       pnpm sim report [--stamps <dir>] [--out <dir>] [--base <dir|sha>] [--compare <old-sha> <new-sha> [--allow-noisy]]",
+		"Usage: pnpm sim up [--profile bare|ci|all|<condition>] [--only a,b] [--ref <branch|sha>] [--mode packed|built|dev] [--rebuild] [--measure] [--foreground] [--real-agents] [--no-seeds]\n       pnpm sim down\n       pnpm sim sheet\n       pnpm sim pair\n       pnpm sim restart\n       pnpm sim judge-evidence [--out <dir>] [--references <dir>] [--themes dark,light] [--no-checks] [--checks-sim <dir>]\n       pnpm sim bar-checks [--out <dir>] [--sim <dir>] [--only 1,7] [--fast] [--report-only]\n       pnpm sim recall make --out <dir> --key <key.json> | score --key <key.json> --answers <result.md>\n       pnpm sim real-agent [--agent claude-code|codex] [--case rewind] [--out <dir>]\n       pnpm sim report [--stamps <dir>] [--out <dir>] [--base <dir|sha>] [--compare <old-sha> <new-sha> [--allow-noisy]]\n       pnpm sim f1 [--case h|f|all] [--out <dir>]\n       pnpm sim baseline [--out <dir>] [--profile all] [--themes dark,light] [--skip-walk] [--skip-judge] [--skip-f1] [--allow-dirty]",
 	);
 	process.exitCode = cmd ? 1 : 0;
 }

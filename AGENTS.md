@@ -1,6 +1,6 @@
 # AGENTS.md
 
-PrismaLens is a local-first incident investigator: alerts come in by webhook, a coding agent the user already runs (Claude Code, Codex, OpenCode, Gemini CLI) investigates through ACP, and the user gets a report with a cause and a next command. It is a pnpm + Turborepo monorepo: NestJS API, TanStack Start UI, Prisma on SQLite, and the `prismalens` CLI that bundles them. [CONTRIBUTING.md](CONTRIBUTING.md) is the process; references under `docs/contributing/` hold the detail.
+PrismaLens is a local app for talking to the coding agents a person already uses, in threads; a thread can also work in a project's git worktree or checkout. It is a pnpm + Turborepo monorepo: Express API, React UI on Vite, Prisma on SQLite, and the `prismalens` CLI that bundles them. Read [docs/README.md](docs/README.md) first: what PrismaLens is and how it is built. [CONTRIBUTING.md](CONTRIBUTING.md) is the process, [docs/scale.md](docs/scale.md) the scale every choice is judged against.
 
 ## Commands
 
@@ -16,10 +16,8 @@ pnpm db:init && pnpm dev         # local API + UI
 Easy to break and expensive to undo.
 
 - **Migrations are append-only.** Installed databases exist, so never delete, edit, rename or squash a migration under `packages/@prismalens/database/prisma/sqlite/schema/`; a schema change is a new one (`pnpm db:migrate`). [docs/contributing/migrations.md](docs/contributing/migrations.md).
-- **No non-free capability lands here**, not even disabled behind a flag. Paid capabilities load as separate modules through the capability-flag seam (#264); the flags and UI shells here stay inert without one.
-- **One report shape.** What an agent returns and the UI renders is `ModelReportSchema` in `packages/@prismalens/contracts/src/schemas/investigation.ts`. Change it there, not in a copy.
 - **Registries, not lists.** Anything a user can see, run, set or bind is declared once, as an entry of a registry kind. The rules apply repo-wide. Run `pnpm registry where <thing>` before adding one; `ls [kind]` lists entries, `brief <surface>` a surface's rules. `pnpm agent:terms [agent]` answers which runs each agent's sign-ins may start, from its vendor's terms. Adding a kind, entry, guard or provider: [docs/contributing/registry.md](docs/contributing/registry.md).
-- **Tests ship with code, at its seams, once its shape settles.** A bug fix starts with a test that fails on the bug, at the highest seam that shows it. A feature may start as a spike; before its PR is ready it has tests at its public seam or a journey, not on internals. Coverage floors are a ratchet, not a target. Fix the implementation, not the test. Every test:
+- **Tests ship with code, at its seams, once its shape settles.** A bug fix starts with a test that fails on the bug, at the highest seam that shows it; that includes a behaviour defect a reviewer finds in an open PR, while a finding about style, copy, naming or visuals needs none. A feature may start as a spike; before its PR is ready it has tests at its public seam or a journey, not on internals. Coverage floors are a ratchet, not a target. Fix the implementation, not the test. Every test:
   - asserts every claim in its name, and every value a step takes as a parameter;
   - asserts the exact value, code or message, with a fixture the broken code would fail on: no bare `toBeInstanceOf`, `toBeDefined` or `>= 1`, no `expect` inside an `if`, a loop or a mock;
   - fails, or is skipped by name with its cause, when it cannot set up its condition; an assertion gated to one platform needs a CI leg on that platform.
@@ -31,10 +29,12 @@ Easy to break and expensive to undo.
 - Comments, test names, commits and PR text explain current behaviour to a reader who was not in the conversation. Cite a public issue when the story is long; never a review round, a chat or a board card.
 - A comment carries one non-obvious constraint in three lines or fewer.
 - Name other products only where a doc identifies an integration, such as the supported agents.
-- Docs say each rule once. `node scripts/docs-check.mjs` holds every Markdown file to its word budget and to paths and scripts that exist.
+- Docs say each rule once. `node scripts/docs-check.mjs` holds every Markdown file to paths and scripts that exist, and keeps the required docs present.
 
 ## UI changes
-A change under `packages/frontend` follows [GUIDELINES.md](packages/frontend/design/GUIDELINES.md) and [CONTRIBUTING.md → UI changes](CONTRIBUTING.md#ui-changes).
+A change under `apps/web` follows [GUIDELINES.md](apps/web/design/GUIDELINES.md) and [CONTRIBUTING.md → UI changes](CONTRIBUTING.md#ui-changes).
 
 ## Docs
-docs.prismalens.io documents a short contract: install and upgrade, the basic use of `pl up`, `pl doctor` and `pl upgrade`, the alert webhook contract, the report's structure, and the trust and data guarantees (`prismalens.io:docs/POLICY.md`). A PR that changes one links the website PR or a docs issue; anything else is described by `--help`, the UI and the release notes ("Docs: none, not on the contract"). `README.md` is the front page, `packages/cli/README.md` the npm page with one line per command, and other package READMEs hold one line and the website link.
+docs.prismalens.io holds the user docs; they live outside this repo. A PR that changes what a user does links the website PR or a docs issue. `README.md` is the front page, `apps/runtime/README.md` the npm page with one line per command, and other package READMEs link the website.
+
+`docs/internals/` explains how PrismaLens is built: the decisions and their reasons, constraints that span packages, and what the code alone doesn't show. It never lists fields or files, narrates control flow or summarises PRs. When a decision changes, rewrite or delete its text; never append a second account. A rule a check can hold becomes the check. Read an area's page before changing it: agents 02, threads 03, projects 04, git 05, agent tools 06, CLI and desktop 07, trust 08, browser 09.

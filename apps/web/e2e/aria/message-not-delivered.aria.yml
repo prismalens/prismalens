@@ -1,0 +1,6 @@
+- text: "Delivery: not_delivered"
+- log:
+  - list:
+    - listitem:
+      - text: /You, \d+:\d+ not delivered/
+      - paragraph: Check whether the orders index still exists.

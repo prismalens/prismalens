@@ -1,0 +1,17 @@
+- 'heading "Git state: the composer''s strip with each state''s next steps" [level=2]'
+- region "Conflict":
+  - text: "Conflict The merge stopped on 2 conflicting files: src/app.txt, src/orders/query.ts. Ask the agent to resolve them, or open the files."
+  - button "Resolve conflicts"
+  - button "Open the files"
+- region "Rewritten":
+  - text: "Rewritten fix/orders-index was rewritten on origin: 1 commit only here, 1 commit only there. Re-read the diff and the checks."
+  - button "Compare"
+  - button "Re-read the diff and checks"
+- region "Branch deleted":
+  - text: Branch deleted fix/orders-index was deleted on origin. Restore it, or settle the thread.
+  - button "Restore branch"
+  - button "Settle"
+- region "Remote moved":
+  - text: Remote moved fix/orders-index on acme/shop is at 4be1c0d, a commit this worktree has not seen. Re-read the diff and the checks.
+  - button "Compare"
+  - button "Re-read the diff and checks"

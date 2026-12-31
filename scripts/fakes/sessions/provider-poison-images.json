@@ -1,0 +1,34 @@
+{
+	"description": "Turn 1 succeeds; a prompt carrying an image is refused at the provider with -32603, whatever its text says (the image guard is its last paragraph) (#1334 L3-03).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.109.0"
+	},
+	"fork": true,
+	"turns": [
+		[
+			{
+				"say": "{{prompt}}"
+			}
+		]
+	],
+	"promptWhen": [
+		{
+			"match": "An attached image is evidence the operator chose",
+			"steps": [
+				{
+					"error": {
+						"code": -32603,
+						"message": "Provider refused request (400): bad message"
+					}
+				}
+			]
+		}
+	],
+	"followUp": [
+		{
+			"say": "Ready: {{reply}}"
+		}
+	],
+	"images": true
+}

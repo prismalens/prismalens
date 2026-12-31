@@ -1,4 +1,4 @@
-// ini 6.0.0 (https://github.com/npm/ini), the parser npm 11 reads .npmrc with, vendored unchanged
+// ini 7.0.0 (https://github.com/npm/ini), the parser npm 11 reads .npmrc with, vendored unchanged
 // below so the launcher keeps no dependencies (#717).
 //
 // The ISC License

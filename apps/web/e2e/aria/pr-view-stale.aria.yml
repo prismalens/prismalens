@@ -1,0 +1,38 @@
+- text: "The last read failed: Refresh failed, with the age of what shows"
+- heading "Restore the orders index the checkout query lost" [level=2]
+- link "Open on the host":
+  - /url: https://example.com/acme/shop/pull/412
+- paragraph: "/Failing #\\d+ 7\\/9 checks Merge blocked Changes requested/"
+- status: /Refresh failed \d+[hmsp]+/
+- button "Refresh"
+- link "See all 9 checks on host":
+  - /url: https://example.com/acme/shop/pull/412
+- alert:
+  - text: Subscriptions didn't load
+  - button "Retry"
+- paragraph: fix/orders-index into main
+- tablist "Pull request":
+  - tab "Checks 2" [selected]
+  - tab "Reviews"
+  - tab "Files"
+- tabpanel "Checks 2":
+  - region "Failing 2":
+    - text: ""
+    - button "Fix 2 in one thread"
+    - list:
+      - listitem:
+        - button "unit tests" [expanded]
+        - text: Failed at Run pnpm test
+        - region "Log tail": "/FAIL src\\/orders\\/query\\.test\\.ts > lists a customer's orders by date AssertionError: expected \\d+ ms to be below \\d+ ms ❯ src\\/orders\\/query\\.test\\.ts:\\d+:\\d+ Test Files 1 failed \\| \\d+ passed \\(\\d+\\) ##\\[error\\]Process completed with exit code 1\\./"
+        - button "Copy log"
+        - button "Fix in a new thread"
+        - button "Full log"
+        - button "Re-run" [disabled]
+      - listitem:
+        - button "visual diff Optional"
+  - list "Waiting checks":
+    - listitem:
+      - link "e2e, Running. Open its log":
+        - /url: https://example.com/acme/shop/actions/runs/3
+        - text: ""
+  - button "7 other checks"

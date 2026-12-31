@@ -7,8 +7,9 @@ prismalens is open source (Apache-2.0) and **not accepting outside code contribu
 Node 24 (`.nvmrc`) and pnpm through `corepack enable`. The commands every change runs are in [AGENTS.md](AGENTS.md#commands). Beyond them:
 
 - `pnpm setup:worktree` makes a fresh clone or worktree ready: install, Prisma client, registry, build. It is safe to rerun, and a worktree on the same commit restores the build from the shared turbo cache.
-- `pnpm db:init && pnpm dev` runs the API and UI locally. In dev the browser pairs itself on its first request (`PRISMALENS_DEV_PAIR=off` to pair by hand), and an empty database gets demo data (`PRISMALENS_SEED_DEMO=1` forces it outside development).
+- `pnpm db:init && pnpm dev` runs the API and UI locally. In dev the browser pairs itself on its first request (`PRISMALENS_DEV_PAIR=off` to pair by hand). A fresh database starts empty: `db:init` only applies migrations.
 - `pnpm dev:desktop` runs the Electron app against the dev server, with hot reload.
+- A source checkout uses its own dev home, `~/.prismalens-dev/<checkout>-<hash>`; `PRISMALENS_HOME` moves it.
 - Export `PRISMALENS_TELEMETRY=internal` in your shell profile, so your own testing is never counted as an install. `pnpm dev` and the test scripts that boot the app default to it.
 
 ## Making a change
@@ -18,6 +19,7 @@ Node 24 (`.nvmrc`) and pnpm through `corepack enable`. The commands every change
 3. Run `pnpm typecheck && pnpm test` and `pnpm format-and-lint`. CI runs them too, on Linux, plus the checks named in [.github/workflows/README.md](.github/workflows/README.md). A local failure that the base branch shows too is not yours: name it in the PR's proof and let CI rule.
 4. Title the PR as a [Conventional Commit](https://www.conventionalcommits.org/); a required check enforces it. A single PR squash-merges, so its title becomes the commit on `main`. The body follows `.github/PULL_REQUEST_TEMPLATE.md`, including with `gh pr create --body`.
 5. Never commit secrets or private content. Fixtures and log excerpts are synthetic.
+6. A fix that touches turn snapshots or turn start passes the api suite three times before merge (`gh workflow run proofs.yml -f suite=api-repeat --ref <branch>`), and its PR says so.
 
 A schema change is a new migration: [docs/contributing/migrations.md](docs/contributing/migrations.md).
 
@@ -31,19 +33,19 @@ A stack is PRs based on each other's branches. Land it with **Create a merge com
 
 ## UI changes
 
-The look is held by checks first and review second; the rules are in [packages/frontend/design/GUIDELINES.md](packages/frontend/design/GUIDELINES.md).
+The look is held by checks first and review second; the rules are in [apps/web/design/GUIDELINES.md](apps/web/design/GUIDELINES.md).
 
 - Always: `pnpm --filter @prismalens/frontend ui:check:static`.
-- When a screen changes: `pnpm --filter @prismalens/frontend ui:check`, which renders every screen and state and holds them to `packages/frontend/ui-budget.json`.
-- A structural change (navigation, the composer, a whole screen) also gets the review in [JUDGE.md](packages/frontend/design/JUDGE.md).
+- When a screen changes: `pnpm --filter @prismalens/frontend ui:check`, which renders every screen and state. It fails on an accessibility, clipping, reach or focus fault, an uncaught error, a fact shown twice, and a state listed in `apps/web/ui-budget.json` or a measurement that is missing; counts are reported.
+- A structural change (navigation, the composer, a whole screen) also gets the review in [JUDGE.md](apps/web/design/JUDGE.md).
 
-The PR body lists the before and after shots from `ui:shots`, any `ui-budget.json` change with its reason, every user-facing string added or changed, and whether [CAPABILITIES.md](packages/frontend/design/CAPABILITIES.md) changed.
+The PR body lists the before and after shots from `ui:shots`, any state added to or removed from `ui-budget.json`, every user-facing string added or changed, and whether [CAPABILITIES.md](apps/web/design/CAPABILITIES.md) changed.
 
 ## Releases and docs
 
 Releases, milestones and the phase-gate walk: [RELEASING.md](RELEASING.md); the pipeline behind them: [docs/contributing/release-pipeline.md](docs/contributing/release-pipeline.md). Product docs live on [docs.prismalens.io](https://docs.prismalens.io), built from `prismalens.io:docs/`; `AGENTS.md` → *Docs* says which changes need them.
 
-Every Markdown file here has a word budget and may name only paths and scripts that exist (`node scripts/docs-check.mjs`). A doc over budget is cut, or its detail moves to a reference under `docs/contributing/` that the core links.
+Every Markdown file here may name only paths and scripts that exist, and each doc listed in `scripts/docs-required.json` must be present (`node scripts/docs-check.mjs`).
 
 ## License
 

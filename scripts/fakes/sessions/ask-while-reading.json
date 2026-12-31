@@ -1,0 +1,53 @@
+{
+	"description": "A long answer, a hold, then an approval (e2e/journeys/ask-while-reading.spec.ts).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.85.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"repeat": {
+					"times": 60,
+					"steps": [
+						{
+							"say": "Survey line {{i}} holds.\n\n"
+						}
+					]
+				}
+			},
+			{
+				"tool": {
+					"id": "s0",
+					"title": "`make survey`",
+					"rawInput": {
+						"command": "make survey"
+					},
+					"output": "survey done"
+				}
+			},
+			{
+				"waitForRelease": true
+			},
+			{
+				"tool": {
+					"id": "s1",
+					"title": "`make release`",
+					"rawInput": {
+						"command": "make release"
+					},
+					"ask": true,
+					"output": "released"
+				}
+			},
+			{
+				"say": "All done."
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "Noted: {{prompt}}."
+		}
+	]
+}

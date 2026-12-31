@@ -1,0 +1,9 @@
+- 'heading "Agent page: Update when behind, Change account and Sign out" [level=2]'
+- code: npm i -g @openai/codex@latest
+- button "Copy command"
+- code: codex login
+- button "Copy command"
+- code: codex logout
+- button "Copy command"
+- code: Update it the way you installed it
+- button "Copy command"

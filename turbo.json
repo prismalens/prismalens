@@ -11,7 +11,8 @@
 		"PL_UP_PORT",
 		"PL_UP_PREFIX",
 		"PRISMALENS_SMOKE_PORT",
-		"PRISMALENS_TARBALL"
+		"PRISMALENS_TARBALL",
+		"XDG_*"
 	],
 	"tasks": {
 		"clean": {
@@ -66,37 +67,91 @@
 		},
 		"db:generate": {
 			"cache": false,
-			"dependsOn": ["@prismalens/config#build"]
+			"dependsOn": [
+				"@prismalens/wire#build",
+				"@prismalens/agent-host#build",
+				"@prismalens/agent-adapters#build"
+			]
 		},
-		"@prismalens/database#build": {
-			"dependsOn": ["^build", "db:generate"],
-			"outputs": ["dist/**"]
+		"@prismalens/wire#build": {
+			"dependsOn": ["^build", "registry:gen"],
+			"inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/registry/src/**"],
+			"outputs": [".next/**", "!.next/cache/**", "dist/**"]
 		},
-		"@prismalens/database#typecheck": {
-			"dependsOn": ["^build", "db:generate"]
+		"@prismalens/wire#typecheck": {
+			"dependsOn": ["^build", "registry:gen"],
+			"inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/registry/src/**"]
 		},
-		"@prismalens/database#test": {
+		"@prismalens/wire#test": {
 			"env": ["VITEST_TIMEOUT_BUDGET"],
+			"dependsOn": ["^build", "registry:gen"],
+			"inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/registry/src/**"],
+			"outputs": ["coverage/**", "*.xml"]
+		},
+		"prismalens#build": {
 			"dependsOn": ["^build", "db:generate"],
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/packages/@prismalens/database/prisma/**"
+			],
+			"outputs": ["dist/**", "!dist/tsconfig.tsbuildinfo"]
+		},
+		"prismalens#typecheck": {
+			"dependsOn": ["^build", "db:generate"],
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/packages/@prismalens/database/prisma/**",
+				"$TURBO_ROOT$/scripts/**/*.mjs",
+				"$TURBO_ROOT$/scripts/**/*.mts",
+				"$TURBO_ROOT$/scripts/**/*.json"
+			]
+		},
+		"prismalens#test": {
+			"env": ["VITEST_TIMEOUT_BUDGET"],
+			"dependsOn": ["build", "^build", "db:generate"],
 			"outputs": ["coverage/**", "*.xml"]
 		},
 		"db:migrate": {
 			"cache": false,
 			"persistent": true,
-			"passThroughEnv": ["PRISMALENS_WORKSPACE_DIR", "PRISMALENS_DB_URL"]
+			"passThroughEnv": [
+				"PRISMALENS_HOME",
+				"PRISMALENS_OPEN_INSTALLED_HOME",
+				"PRISMALENS_INSTALL_DIR",
+				"PRISMALENS_WORKSPACE_DIR",
+				"PRISMALENS_DB_URL"
+			]
 		},
 		"db:init": {
 			"cache": false,
-			"passThroughEnv": ["PRISMALENS_WORKSPACE_DIR", "PRISMALENS_SEED_DEMO"]
+			"passThroughEnv": [
+				"PRISMALENS_HOME",
+				"PRISMALENS_OPEN_INSTALLED_HOME",
+				"PRISMALENS_INSTALL_DIR",
+				"PRISMALENS_WORKSPACE_DIR",
+				"PRISMALENS_SEED_DEMO"
+			]
 		},
 		"db:studio": {
 			"cache": false,
 			"persistent": true,
-			"passThroughEnv": ["PRISMALENS_WORKSPACE_DIR", "PRISMALENS_DB_URL"]
+			"passThroughEnv": [
+				"PRISMALENS_HOME",
+				"PRISMALENS_OPEN_INSTALLED_HOME",
+				"PRISMALENS_INSTALL_DIR",
+				"PRISMALENS_WORKSPACE_DIR",
+				"PRISMALENS_DB_URL"
+			]
 		},
 		"db:reset": {
 			"cache": false,
-			"passThroughEnv": ["PRISMALENS_WORKSPACE_DIR", "PRISMALENS_DB_URL"]
+			"passThroughEnv": [
+				"PRISMALENS_HOME",
+				"PRISMALENS_OPEN_INSTALLED_HOME",
+				"PRISMALENS_INSTALL_DIR",
+				"PRISMALENS_WORKSPACE_DIR",
+				"PRISMALENS_DB_URL"
+			]
 		},
 		"//#format-and-lint": {},
 		"//#format-and-lint:fix": {

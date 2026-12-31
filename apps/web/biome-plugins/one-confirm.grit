@@ -1,0 +1,8 @@
+// A confirm is shared/Confirm (design/GUIDELINES.md, rule 21): it owns focus, the working
+// state and the failure, so nothing else imports the alert dialog's parts.
+language js
+
+JsModuleSource() as $source where {
+	$source <: r"[\"'].*alert-dialog(?:-impl)?[\"']",
+	register_diagnostic(span=$source, message="A confirm is shared/Confirm; what can be undone runs at once with an Undo notice.")
+}

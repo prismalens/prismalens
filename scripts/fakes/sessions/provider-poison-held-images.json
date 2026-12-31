@@ -1,0 +1,51 @@
+{
+	"description": "Turn 1 runs a command, then holds until released; a prompt carrying an image is refused at the provider with -32603, whatever its text says (#1334 L3-03).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.109.0"
+	},
+	"fork": true,
+	"turns": [
+		[
+			{
+				"say": "Holding the first turn.\n"
+			},
+			{
+				"tool": {
+					"id": "toolu_held",
+					"title": "`ls`",
+					"rawInput": {
+						"command": "ls"
+					},
+					"ask": false,
+					"output": "README.md"
+				}
+			},
+			{
+				"waitForRelease": true
+			},
+			{
+				"say": "{{prompt}}"
+			}
+		]
+	],
+	"promptWhen": [
+		{
+			"match": "An attached image is evidence the operator chose",
+			"steps": [
+				{
+					"error": {
+						"code": -32603,
+						"message": "Provider refused request (400): bad message"
+					}
+				}
+			]
+		}
+	],
+	"followUp": [
+		{
+			"say": "Ready: {{reply}}"
+		}
+	],
+	"images": true
+}

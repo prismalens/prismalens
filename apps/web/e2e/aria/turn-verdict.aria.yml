@@ -1,0 +1,12 @@
+- 'heading "A turn''s verdict: tests, risk flags, too big to judge" [level=2]'
+- button "Changed 2 files"
+- button /\+\d+ −4/
+- text: /· 1 lockfile Tests passed \(\d+\)/
+- button "Changed 5 files"
+- button /\+\d+ −\d+/
+- text: /Removes a check Tests failed \(2 of \d+\) Tests, CI config, Coverage, Migration/
+- button "Changed 7 files"
+- button /\+\d+ −\d+/
+- text: /No tests run Too big to judge \d+,\d+ lines in 7 areas/
+- button "Ask the agent to split"
+- button "Edit first"

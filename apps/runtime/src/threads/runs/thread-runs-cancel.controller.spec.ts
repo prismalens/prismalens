@@ -1,0 +1,297 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+
+import { ORPCError } from "@orpc/server";
+import type { ThreadRunsController } from "./thread-runs.controller.js";
+import { threadRunsController } from "../../../test/factories/thread-runs-controller.factory.js";
+import { onFakeTime } from "../../../test/support/fake-time.js";
+
+const mockThreadRunsService = {
+	findById: vi.fn(),
+	updateStatus: vi.fn(),
+	cancelPending: vi.fn(),
+	markStopRequested: vi.fn(async () => true),
+	endWaits: vi.fn(async () => {}),
+};
+
+const mockDispatchService = {
+	requestCancel: vi.fn(),
+	getJobStatus: vi.fn(),
+	cancelPendingJob: vi.fn(),
+	cancelOrphanedRun: vi.fn(),
+	holdLine: vi.fn(async () => true),
+	rootNow: vi.fn(async () => "first"),
+	restoreFollowUp: vi.fn(async () => false),
+};
+
+function thread(id: string, status: string) {
+	const now = new Date("2026-07-05T00:00:00.000Z");
+	return {
+		id,
+		status,
+		startedAt: status === "pending" ? null : now,
+		completedAt: null,
+		summary: null,
+		overlay: null,
+		error: null,
+		createdAt: now,
+		updatedAt: now,
+	};
+}
+
+describe("ThreadRunsController.cancel (CANCEL slice)", () => {
+	let controller: ThreadRunsController;
+
+	beforeEach(async () => {
+		vi.clearAllMocks();
+		controller = threadRunsController({
+			threadRuns: mockThreadRunsService,
+			dispatch: mockDispatchService,
+		});
+	});
+
+	const operateRequest = {
+		operator: {
+			device: {
+				id: "dev-operate",
+				scopes: ["threads:read", "threads:operate"],
+			},
+		},
+	};
+
+	// oRPC ImplementedProcedure → the real handler lives at ['~orpc'].handler.
+	// biome-ignore lint/suspicious/noExplicitAny: unwrap the oRPC procedure wrapper.
+	function cancelHandler(): (args: { input: { id: string; rootRequestId?: string }; context?: unknown }) => Promise<any> {
+		// biome-ignore lint/suspicious/noExplicitAny: procedure map is loosely typed.
+		const procs = controller.threadRuns() as Record<string, any>;
+		const h = procs.cancel["~orpc"].handler;
+		// The handler retries on a timer; the fake clock runs it so the test waits on none.
+		return (args) =>
+			onFakeTime(
+				h({
+					context: { request: operateRequest },
+					...args,
+				}),
+			);
+	}
+
+	it("running run: asks it to cancel and returns the run unchanged (no status flip)", async () => {
+		const run = thread("inv-1", "running");
+		mockThreadRunsService.findById.mockResolvedValue(run);
+		mockDispatchService.requestCancel.mockReturnValue(true);
+
+		const result = await cancelHandler()({ input: { id: "inv-1" } });
+
+		expect(mockDispatchService.requestCancel).toHaveBeenCalledWith("inv-1");
+		// A dispatcher received the cancel — it owns the terminal write, not this endpoint.
+		expect(mockThreadRunsService.cancelPending).not.toHaveBeenCalled();
+		// A running run is never cancelled at the row level (it is already claimed).
+		expect(mockDispatchService.cancelPendingJob).not.toHaveBeenCalled();
+		expect(result.status).toBe("running");
+	});
+
+	it("running run nobody holds: asks again, then writes the terminal record itself", async () => {
+		const run = thread("inv-5", "running");
+		mockThreadRunsService.findById.mockResolvedValue(run);
+		// No run holds it on any attempt: child crashed, or the record is stuck.
+		mockDispatchService.requestCancel.mockReturnValue(false);
+		mockThreadRunsService.cancelPending.mockResolvedValue(
+			thread("inv-5", "cancelled"),
+		);
+
+		const result = await cancelHandler()({ input: { id: "inv-5" } });
+
+		expect(mockDispatchService.requestCancel).toHaveBeenCalledTimes(3);
+		// Nobody will ever act on the cancel — the API owns the write.
+		expect(mockThreadRunsService.cancelPending).toHaveBeenCalledWith("inv-5");
+		expect(result.status).toBe("cancelled");
+	});
+
+	it("running run nobody hears: also cancels the orphaned job row, so a restart cannot mark it failed instead", async () => {
+		const run = thread("inv-7", "running");
+		mockThreadRunsService.findById.mockResolvedValue(run);
+		mockDispatchService.requestCancel.mockReturnValue(false);
+		mockThreadRunsService.cancelPending.mockResolvedValue(
+			thread("inv-7", "cancelled"),
+		);
+
+		await cancelHandler()({ input: { id: "inv-7" } });
+
+		expect(mockDispatchService.cancelOrphanedRun).toHaveBeenCalledWith("inv-7");
+	});
+
+	it("a message sent while a named stop looks for its run is not stopped with it", async () => {
+		mockThreadRunsService.findById.mockResolvedValue(thread("inv-8", "running"));
+		mockDispatchService.requestCancel.mockReturnValue(false);
+		mockDispatchService.rootNow.mockResolvedValueOnce("second");
+
+		await expect(
+			cancelHandler()({ input: { id: "inv-8", rootRequestId: "first" } }),
+		).rejects.toMatchObject({
+			code: "CONFLICT",
+			data: { disposition: "superseded" },
+		});
+
+		expect(mockDispatchService.requestCancel).toHaveBeenCalledTimes(1);
+		expect(mockDispatchService.cancelOrphanedRun).not.toHaveBeenCalled();
+		expect(mockThreadRunsService.cancelPending).not.toHaveBeenCalled();
+	});
+
+	it("running run found on a retry: no fallback write", async () => {
+		const run = thread("inv-6", "running");
+		mockThreadRunsService.findById.mockResolvedValue(run);
+		// The first try lands between the claim and the run's start; the retry finds the run.
+		mockDispatchService.requestCancel
+			.mockReturnValueOnce(false)
+			.mockReturnValueOnce(true);
+
+		const result = await cancelHandler()({ input: { id: "inv-6" } });
+
+		expect(mockDispatchService.requestCancel).toHaveBeenCalledTimes(2);
+		expect(mockThreadRunsService.cancelPending).not.toHaveBeenCalled();
+		expect(result.status).toBe("running");
+	});
+
+	it("pending run: cancels the unclaimed job and writes the terminal 'cancelled' record (no run is asked)", async () => {
+		mockThreadRunsService.findById.mockResolvedValue(
+			thread("inv-2", "pending"),
+		);
+		mockDispatchService.cancelPendingJob.mockResolvedValue(true);
+		mockThreadRunsService.cancelPending.mockResolvedValue(
+			thread("inv-2", "cancelled"),
+		);
+
+		const result = await cancelHandler()({ input: { id: "inv-2" } });
+
+		// No run holds a pending thread — cancelling the row is the reliable stop.
+		expect(mockDispatchService.cancelPendingJob).toHaveBeenCalledWith("inv-2");
+		// The API owns the terminal write for a pending cancel (nobody holds the run).
+		expect(mockThreadRunsService.cancelPending).toHaveBeenCalledWith("inv-2");
+		// There is no run to ask.
+		expect(mockDispatchService.requestCancel).not.toHaveBeenCalled();
+		expect(result.status).toBe("cancelled");
+	});
+
+	it("Stop on an unclaimed follow-up: restoreFollowUp(..., stopped), standing kept, lastTurnOutcome stopped, liveTurn null (#673 w59, T7)", async () => {
+		mockThreadRunsService.findById
+			.mockResolvedValueOnce(thread("inv-5", "pending"))
+			.mockResolvedValueOnce({
+				...thread("inv-5", "completed"),
+				lastTurnOutcome: "stopped",
+				liveTurn: null,
+			});
+		mockDispatchService.cancelPendingJob.mockResolvedValue(true);
+		mockDispatchService.restoreFollowUp.mockResolvedValueOnce(true);
+
+		const result = await cancelHandler()({ input: { id: "inv-5" } });
+
+		expect(mockDispatchService.restoreFollowUp).toHaveBeenCalledWith(
+			"inv-5",
+			expect.stringContaining("before the follow-up started"),
+			"stopped",
+		);
+		expect(mockThreadRunsService.cancelPending).not.toHaveBeenCalled();
+		expect(mockThreadRunsService.markStopRequested).not.toHaveBeenCalled();
+		expect(result).toMatchObject({
+			status: "completed",
+			lastTurnOutcome: "stopped",
+			liveTurn: null,
+		});
+	});
+
+	it("a restore that throws once is retried, never turned into a plain cancel (#804 OBJ-031)", async () => {
+		mockThreadRunsService.findById
+			.mockResolvedValueOnce(thread("inv-8", "pending"))
+			.mockResolvedValueOnce({ ...thread("inv-8", "completed"), lastTurnOutcome: "stopped" });
+		mockDispatchService.cancelPendingJob.mockResolvedValue(true);
+		mockDispatchService.restoreFollowUp
+			.mockRejectedValueOnce(new Error("SQLITE_BUSY"))
+			.mockResolvedValueOnce(true);
+
+		const result = await cancelHandler()({ input: { id: "inv-8" } });
+
+		expect(mockDispatchService.restoreFollowUp).toHaveBeenCalledTimes(2);
+		expect(mockThreadRunsService.cancelPending).not.toHaveBeenCalled();
+		expect(result).toMatchObject({ status: "completed", lastTurnOutcome: "stopped" });
+	});
+
+	it("a restore that keeps throwing leaves the row for boot, never cancelled (#804 OBJ-031)", async () => {
+		mockThreadRunsService.findById.mockResolvedValueOnce(thread("inv-9", "pending"));
+		mockDispatchService.cancelPendingJob.mockResolvedValue(true);
+		mockDispatchService.restoreFollowUp
+			.mockRejectedValueOnce(new Error("SQLITE_BUSY"))
+			.mockRejectedValueOnce(new Error("SQLITE_BUSY"));
+
+		await expect(cancelHandler()({ input: { id: "inv-9" } })).rejects.toThrow("SQLITE_BUSY");
+		expect(mockThreadRunsService.cancelPending).not.toHaveBeenCalled();
+	});
+
+	it("a Stop whose run finished meanwhile answers with the finished run, never a stale live one (#804 OBJ-025)", async () => {
+		mockThreadRunsService.findById
+			.mockResolvedValueOnce(thread("inv-7", "running"))
+			.mockResolvedValueOnce(thread("inv-7", "completed"));
+		mockDispatchService.requestCancel.mockReturnValue(false);
+		mockDispatchService.restoreFollowUp.mockResolvedValueOnce(false);
+		mockThreadRunsService.cancelPending.mockResolvedValueOnce(null);
+
+		const result = await cancelHandler()({ input: { id: "inv-7" } });
+
+		expect(result).toMatchObject({ status: "completed" });
+	});
+
+	it("an orphaned follow-up (no run holds it) puts the standing back as a stop, not cancelled (#673 w59)", async () => {
+		mockThreadRunsService.findById
+			.mockResolvedValueOnce(thread("inv-6", "running"))
+			.mockResolvedValueOnce({ ...thread("inv-6", "completed"), lastTurnOutcome: "stopped" });
+		mockDispatchService.requestCancel.mockReturnValue(false);
+		mockDispatchService.restoreFollowUp.mockResolvedValueOnce(true);
+
+		const result = await cancelHandler()({ input: { id: "inv-6" } });
+
+		expect(mockDispatchService.cancelOrphanedRun).toHaveBeenCalledWith("inv-6");
+		expect(mockDispatchService.restoreFollowUp).toHaveBeenCalledWith("inv-6", expect.any(String), "stopped");
+		expect(mockThreadRunsService.cancelPending).not.toHaveBeenCalled();
+		expect(result).toMatchObject({ status: "completed", lastTurnOutcome: "stopped" });
+	});
+
+	it("pending run but a dispatcher won the race: row cancel fails → falls through to asking the run", async () => {
+		mockThreadRunsService.findById.mockResolvedValue(
+			thread("inv-4", "pending"),
+		);
+		// cancelPendingJob returns false when a dispatcher claimed the job mid-race.
+		mockDispatchService.cancelPendingJob.mockResolvedValue(false);
+		mockDispatchService.requestCancel.mockReturnValue(true);
+
+		await cancelHandler()({ input: { id: "inv-4" } });
+
+		expect(mockDispatchService.cancelPendingJob).toHaveBeenCalledWith("inv-4");
+		// The run is live, so it is asked (the run owns the terminal write).
+		expect(mockDispatchService.requestCancel).toHaveBeenCalledWith("inv-4");
+		expect(mockThreadRunsService.cancelPending).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		"completed",
+		"failed",
+		"cancelled",
+	])("rejects cancel for a terminal run (%s) and asks no run", async (status) => {
+		mockThreadRunsService.findById.mockResolvedValue(
+			thread("inv-3", status),
+		);
+
+		await expect(
+			cancelHandler()({ input: { id: "inv-3" } }),
+		).rejects.toBeInstanceOf(ORPCError);
+		expect(mockDispatchService.requestCancel).not.toHaveBeenCalled();
+	});
+
+	it("unknown thread: NOT_FOUND, and no run is asked", async () => {
+		mockThreadRunsService.findById.mockResolvedValue(null);
+
+		await expect(
+			cancelHandler()({ input: { id: "missing" } }),
+		).rejects.toBeInstanceOf(ORPCError);
+		expect(mockDispatchService.requestCancel).not.toHaveBeenCalled();
+	});
+});

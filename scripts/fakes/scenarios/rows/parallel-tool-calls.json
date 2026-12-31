@@ -19,7 +19,7 @@
 		},
 		{
 			"match": { "inConversation": "[row:parallel-tool-calls]" },
-			"response": { "content": "$report" }
+			"response": { "content": "SCENARIO-OK" }
 		}
 	]
 }

@@ -1,47 +1,78 @@
 # The desktop app (#83): build the unpacked Electron app on each OS from the
 # app tarball scripts/pack-cli.mjs packs (npm ships only the launcher, #717), launch it on an empty
-# workspace, and assert the window rendered the app. When release.yml calls it
-# with a draft release's tag, the three unpacked apps are zipped and attached to
-# that draft, unsigned (signing is #697).
+# workspace, and assert the window rendered the app; then this OS's native installer (#1239), installed,
+# opened and uninstalled. Called with a draft's tag, it attaches the names scripts/release-artifacts.mjs
+# lists for the channel, unsigned (signing is #697).
 name: Desktop app build
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - "packages/desktop/**"
+      - "apps/desktop/**"
+      # The desktop smoke reads how this names an adapter inside the packed archive.
+      - "apps/runtime/src/agents/harness/agent-readiness.ts"
       - "scripts/pack-cli.mjs"
       - "scripts/lib/**"
-      - "scripts/artifact-budgets.json"
-      - "packages/@prismalens/agent-adapters/scripts/**"
+      - "apps/runtime/npm-shrinkwrap.json"
+      - "scripts/artifact-sizes.json"
+      - "packages/agent-adapters/scripts/**"
       # The app installs the packed tarball, so any dependency change can grow it (#1269).
       - "package.json"
+      - "apps/**/package.json"
       - "packages/**/package.json"
       - ".nvmrc"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - ".github/workflows/build-desktop-app.yml"
+      - "scripts/install/install.sh"
+      - "scripts/install/install.ps1"
+      - "scripts/release-artifacts.mjs"
   push:
     branches: [main]
     paths:
-      - "packages/desktop/**"
+      - "apps/desktop/**"
+      # The desktop smoke reads how this names an adapter inside the packed archive.
+      - "apps/runtime/src/agents/harness/agent-readiness.ts"
       - "scripts/pack-cli.mjs"
       - "scripts/lib/**"
-      - "scripts/artifact-budgets.json"
-      - "packages/@prismalens/agent-adapters/scripts/**"
+      - "apps/runtime/npm-shrinkwrap.json"
+      - "scripts/artifact-sizes.json"
+      - "packages/agent-adapters/scripts/**"
       # The app installs the packed tarball, so any dependency change can grow it (#1269).
       - "package.json"
+      - "apps/**/package.json"
       - "packages/**/package.json"
       - ".nvmrc"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - ".github/workflows/build-desktop-app.yml"
+      - "scripts/install/install.sh"
+      - "scripts/install/install.ps1"
+      - "scripts/release-artifacts.mjs"
   workflow_call:
+    secrets:
+      ELECTRON_BUILDER_UPDATE_SIGN_KEY:
+        required: false
     inputs:
       release-tag:
         type: string
         required: true
+      channel:
+        type: string
+        required: false
+        default: release
+      # nightly.yml's version; a release builds the version its tag carries.
+      version:
+        type: string
+        required: false
+        default: ""
   workflow_dispatch:
+    inputs:
+      verify-release-signing:
+        description: Verify both Windows update channels with the repository signing key
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -53,15 +84,12 @@ concurrency:
 jobs:
   build:
     name: Build and smoke (${{ matrix.os }})
-    # A draft release PR is rebuilt on every push to main; it builds only after it is marked ready (#1052).
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 70
     strategy:
       fail-fast: false
       matrix:
-        # A PR builds on Linux only; main, a release and dispatch build all three.
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest","windows-2022"]') }}
+        os: ${{ fromJSON(inputs.verify-release-signing && '["windows-2022"]' || github.event_name == 'pull_request' && '["ubuntu-latest","windows-2022"]' || '["ubuntu-latest","macos-latest","windows-2022"]') }}
     defaults:
       run:
         shell: bash
@@ -70,17 +98,76 @@ jobs:
         with:
           ref: ${{ inputs.release-tag }}
 
+      # Older draft tags may lack the current smoke wrapper and budgets.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .release-tools
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/artifact-sizes.json
+            apps/desktop/scripts/smoke-stock-linux.sh
+          sparse-checkout-cone-mode: false
+
+      # A draft cut before the six-workspace move is rebuilt from its own tree, whose apps sit in packages/.
+      - name: Find the apps in the checked-out tree
+        run: |
+          if [ -f apps/runtime/package.json ]; then
+            runtime=apps/runtime desktop=apps/desktop
+          elif [ -f packages/cli/package.json ]; then
+            runtime=packages/cli desktop=packages/desktop
+          else
+            echo "::error::neither apps/runtime nor packages/cli is in this tree"
+            exit 1
+          fi
+          { echo "RUNTIME_DIR=$runtime"; echo "DESKTOP_DIR=$desktop"; } >> "$GITHUB_ENV"
+
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
 
+      # electron-builder downloads the Electron zip into @electron/get's default cache and its toolsets into
+      # ELECTRON_BUILDER_CACHE; electron_config_cache points Electron's postinstall at that same default (#1434).
+      - name: Electron cache folders and key
+        id: electron-cache
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux) electron="${XDG_CACHE_HOME:-$HOME/.cache}/electron" ;;
+            macOS) electron="$HOME/Library/Caches/electron" ;;
+            Windows) electron="$LOCALAPPDATA/electron/Cache" ;;
+          esac
+          echo "electron_config_cache=$electron" >> "$GITHUB_ENV"
+          echo "ELECTRON_BUILDER_CACHE=$RUNNER_TEMP/electron-builder-cache" >> "$GITHUB_ENV"
+          echo "electron=$electron" >> "$GITHUB_OUTPUT"
+          e=$(sed -nE 's/^  electron@([0-9][^:(]*):$/\1/p' pnpm-lock.yaml | head -1)
+          b=$(sed -nE 's/^  electron-builder@([0-9][^:(]*):$/\1/p' pnpm-lock.yaml | head -1)
+          [ -n "$e" ] && [ -n "$b" ] || { echo "::error::pnpm-lock.yaml names no electron or electron-builder version"; exit 1; }
+          echo "key=electron-$RUNNER_OS-$RUNNER_ARCH-$e-builder-$b" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.electron-cache.outputs.electron }}
+            ${{ runner.temp }}/electron-builder-cache
+          key: ${{ steps.electron-cache.outputs.key }}
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Stamp the nightly version
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          for f in "$RUNTIME_DIR/package.json" "$DESKTOP_DIR/package.json"; do
+            node -e 'const fs = require("fs"); const f = process.argv[1]; const m = JSON.parse(fs.readFileSync(f, "utf8")); m.version = process.env.VERSION; fs.writeFileSync(f, JSON.stringify(m, null, "\t") + "\n")' "$f"
+          done
 
       - name: Build the workspace
         run: pnpm build
@@ -88,12 +175,12 @@ jobs:
       - name: Build the unpacked app
         run: pnpm --filter @prismalens/desktop dist
 
-      # Extract All must survive it: a file budget everywhere, MAX_PATH under a 100-char folder on Windows (#673 w53);
-      # the size and file budgets are scripts/artifact-budgets.json's (#906).
+      # Extract All must survive it: MAX_PATH under a 100-char folder on Windows (#673 w53). The size and file
+      # count are reported against scripts/artifact-sizes.json (#906).
       - name: Check the app's size, file count and path lengths
         run: |
-          read -r mb files < <(node -p "const b = require('./scripts/artifact-budgets.json')['desktop-' + process.env.RUNNER_OS]; b.mb + ' ' + b.files")
-          node packages/desktop/scripts/check-release-paths.mjs --max-mb "$mb" --max-files "$files" ${{ runner.os == 'Windows' && '--paths' || '' }}
+          read -r base_mb base_files < <(node -p "const b = require('./.release-tools/scripts/artifact-sizes.json')['desktop-' + process.env.RUNNER_OS]; [b.mb, b.files].join(' ')")
+          node "$DESKTOP_DIR/scripts/check-release-paths.mjs" --base-mb "$base_mb" --base-files "$base_files" ${{ runner.os == 'Windows' && '--paths' || '' }}
 
       - name: Launch it and assert the window rendered (xvfb on Linux)
         run: |
@@ -103,17 +190,26 @@ jobs:
             pnpm --filter @prismalens/desktop smoke "$GITHUB_WORKSPACE/desktop-smoke-${RUNNER_OS}.png"
           fi
 
-      # The run panel's browser shares nothing with the app (#973): cookie, Node, bridge, file: and the window's origin.
-      # --no-sandbox as in the smoke: the runner's chrome-sandbox is not setuid; the isolation under test is the view's own preferences.
-      - name: The panel's browser is isolated from the app (xvfb on Linux)
+      # The Linux runner's chrome-sandbox is not setuid, as in the desktop smoke (#1411).
+      - name: Check guest isolation and sign-ins across two Electron launches
         run: |
-          cd packages/desktop
+          cd "$DESKTOP_DIR"
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run --auto-servernum npx electron --no-sandbox scripts/browser-isolation.mjs || { cat dist/browser-isolation.txt; exit 1; }
+            xvfb-run --auto-servernum node scripts/launch-browser-isolation.mjs --no-sandbox || { cat dist/browser-isolation.txt; exit 1; }
           else
-            npx electron scripts/browser-isolation.mjs || { cat dist/browser-isolation.txt; exit 1; }
+            node scripts/launch-browser-isolation.mjs || { cat dist/browser-isolation.txt; exit 1; }
           fi
           cat dist/browser-isolation.txt
+
+      - name: Type, paste, hand over and stay signed in, in the packed app's browser tab
+        run: |
+          # A budget-recovery rebuild of an older tag has no such smoke.
+          [ -f "$DESKTOP_DIR/scripts/smoke-browser.mjs" ] || { echo "No browser smoke in this revision"; exit 0; }
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run --auto-servernum node "$DESKTOP_DIR/scripts/smoke-browser.mjs"
+          else
+            node "$DESKTOP_DIR/scripts/smoke-browser.mjs"
+          fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -125,24 +221,280 @@ jobs:
       - name: Zip the unpacked app
         id: zip
         run: |
-          cd packages/desktop/release
-          # electron-builder also leaves its .icon-ico / .icon-icns cache here (#745).
-          dir=$(find . -mindepth 1 -maxdepth 1 -type d ! -name '.*' | head -1)
           name="PrismaLens-${RUNNER_OS}-${RUNNER_ARCH}-unsigned.zip"
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            7z a -tzip "$GITHUB_WORKSPACE/$name" "$dir" >/dev/null
-          else
-            # ditto keeps the .app bundle's symlinks and modes on macOS.
-            if [ "$RUNNER_OS" = "macOS" ]; then ditto -c -k --keepParent "$dir" "$GITHUB_WORKSPACE/$name"; else zip -qry "$GITHUB_WORKSPACE/$name" "$dir"; fi
-          fi
-          size=$(wc -c < "$GITHUB_WORKSPACE/$name")
-          if [ "$size" -lt 50000000 ]; then echo "::error::$name is $size bytes; $dir is not the app"; exit 1; fi
+          node "$DESKTOP_DIR/scripts/build-app.mjs" zip --out "$GITHUB_WORKSPACE/$name"
           echo "name=$name" >> "$GITHUB_OUTPUT"
 
+      # The stamp tells the app which artifact packed it (#1239); a zip copy keeps today's launcher plans.
+      - name: The zip's app is stamped zip
+        env:
+          ZIP: ${{ steps.zip.outputs.name }}
+        run: |
+          # Python's zipfile, which every hosted image has: windows-2022's Git Bash dropped unzip.
+          for py in python3 python; do "$py" -c 'import zipfile' 2>/dev/null && break; py=; done
+          [ -n "$py" ] || { echo "::error::no Python on this runner to read $ZIP"; exit 1; }
+          rc=0
+          stamp=$("$py" - "$ZIP" <<'PY'
+          import sys, zipfile
+          names = zipfile.ZipFile(sys.argv[1]).namelist()
+          want = "resources/app-owner.json"
+          hit = [n for n in names if ("/" + n.replace(chr(92), "/").lower()).endswith("/" + want)]
+          if not hit:
+              print("\n".join(n for n in names if "resources" in n.lower())[:2000], file=sys.stderr)
+              sys.exit(3)
+          sys.stdout.write(zipfile.ZipFile(sys.argv[1]).read(hit[0]).decode())
+          PY
+          ) || rc=$?
+          [ "$rc" != 3 ] || { echo "::error::no resources/app-owner.json in $ZIP"; exit 1; }
+          [ "$rc" = 0 ] || { echo "::error::could not read $ZIP (exit $rc)"; exit 1; }
+          [ "$stamp" = '{"kind":"zip"}' ] || { echo "::error::the zip's stamp is '$stamp'"; exit 1; }
+          echo "ok: $stamp"
+
+      - name: The zip's bundle carries a valid ad-hoc signature (macOS)
+        if: runner.os == 'macOS'
+        env:
+          ZIP: ${{ steps.zip.outputs.name }}
+        run: |
+          dir="$RUNNER_TEMP/zip-app"
+          rm -rf "$dir" && mkdir -p "$dir" && ditto -x -k "$ZIP" "$dir"
+          # The zip keeps electron-builder's platform folder (mac-arm64/PrismaLens.app).
+          app=$(find "$dir" -maxdepth 2 -type d -name PrismaLens.app | head -n1)
+          [ -n "$app" ] || { echo "::error::no PrismaLens.app in $ZIP"; find "$dir" -maxdepth 2; exit 1; }
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | tee "$RUNNER_TEMP/sig.txt"
+          grep -q 'Signature=adhoc' "$RUNNER_TEMP/sig.txt" || { echo "::error::the zip's bundle is not ad-hoc signed"; exit 1; }
+          find "$app" \( -name '*.app' -o -name '*.node' \) -print0 | xargs -0 -n1 codesign --verify --strict
+
+      # What a user of the official installer gets: the app and its launcher in the OS's usual place,
+      # opened through that launcher to the first screen, then uninstalled.
+      - name: Install it with the official installer and open it from its launcher (xvfb on Linux)
+        run: |
+          zip="$GITHUB_WORKSPACE/${{ steps.zip.outputs.name }}"
+          png="$GITHUB_WORKSPACE/desktop-installed-${RUNNER_OS}.png"
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run --auto-servernum node "$DESKTOP_DIR/scripts/smoke-installed.mjs" "$zip" "$png"
+          else
+            node "$DESKTOP_DIR/scripts/smoke-installed.mjs" "$zip" "$png"
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: desktop-installed-${{ runner.os }}
+          path: desktop-installed-*.png
+          retention-days: 7
+
+      # The app's own package-manager entries, from this build's zip on a local server.
+      - name: Smoke the prismalens-app cask (macOS)
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          set -eu
+          version=$(node -p "require('./$DESKTOP_DIR/package.json').version")
+          dir="$RUNNER_TEMP/app-base"
+          mkdir -p "$dir"
+          cp "$GITHUB_WORKSPACE/${{ steps.zip.outputs.name }}" "$dir/"
+          (cd "$dir" && shasum -a 256 ./*.zip | sed 's# \./# #' > SHA256SUMS)
+          python3 -m http.server 8766 --bind 127.0.0.1 --directory "$dir" >/dev/null 2>&1 &
+          server=$!
+          node scripts/install/package-manifests.mjs --version "$version" --sums "$dir/SHA256SUMS" \
+            --out "$RUNNER_TEMP/app-manifests" --base-url "http://127.0.0.1:8766" --allow-missing
+          brew tap-new --no-git local/prismalens-app-test
+          tap="$(brew --repository local/prismalens-app-test)"
+          mkdir -p "$tap/Casks"
+          cp "$RUNNER_TEMP/app-manifests/Casks/"*.rb "$tap/Casks/"
+          package=prismalens-app
+          app=/Applications/PrismaLens.app
+          case "$version" in *-nightly.*) package=prismalens-app@nightly; app="/Applications/PrismaLens Nightly.app" ;; esac
+          brew install --cask "local/prismalens-app-test/$package"
+          kill "$server"
+          [ -x "$app/Contents/MacOS/PrismaLens" ] || { echo "::error::no $app"; exit 1; }
+          echo "quarantine on the cask's app: $(xattr -p com.apple.quarantine "$app" 2>/dev/null || echo none)"
+          brew uninstall --cask "$package"
+          [ ! -e "$app" ] || { echo "::error::uninstall left $app"; exit 1; }
+          brew untap local/prismalens-app-test
+
+      - name: Smoke the prismalens-app Scoop manifest (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = (Get-Content "$env:DESKTOP_DIR\package.json" -Raw | ConvertFrom-Json).version
+          $dir = "$env:RUNNER_TEMP\app-base"
+          New-Item -ItemType Directory $dir -Force | Out-Null
+          $zip = Copy-Item "$env:GITHUB_WORKSPACE\${{ steps.zip.outputs.name }}" $dir -PassThru
+          "$((Get-FileHash $zip.FullName -Algorithm SHA256).Hash.ToLower())  $($zip.Name)" | Out-File "$dir\SHA256SUMS" -Encoding ascii
+          $server = Start-Process python -ArgumentList "-m", "http.server", "8766", "--bind", "127.0.0.1", "--directory", $dir -PassThru -WindowStyle Hidden
+          node scripts/install/package-manifests.mjs --version $version --sums "$dir\SHA256SUMS" `
+            --out "$env:RUNNER_TEMP\app-manifests" --base-url "http://127.0.0.1:8766" --allow-missing
+          Invoke-RestMethod https://raw.githubusercontent.com/ScoopInstaller/Install/1e2f334083d609986d8c8bc9e31ae8e87c39fab4/install.ps1 -OutFile "$env:RUNNER_TEMP\install-scoop.ps1"
+          & "$env:RUNNER_TEMP\install-scoop.ps1" -RunAsAdmin
+          $env:Path = "$env:USERPROFILE\scoop\shims;$env:Path"
+          $nightly = $version -like '*-nightly.*'
+          $package = if ($nightly) { 'prismalens-app-nightly' } else { 'prismalens-app' }
+          $shortcut = if ($nightly) { 'PrismaLens Nightly' } else { 'PrismaLens' }
+          scoop install "$env:RUNNER_TEMP\app-manifests\bucket\$package.json"
+          if ($LASTEXITCODE -ne 0) { Write-Error "scoop install failed"; exit 1 }
+          Stop-Process -Id $server.Id -Force
+          $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) "Scoop Apps\$shortcut.lnk"
+          if (-not (Test-Path $lnk)) { Write-Error "no Start menu shortcut at $lnk"; exit 1 }
+          $target = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath
+          if (-not (Test-Path $target) -or (Split-Path $target -Leaf) -ne 'PrismaLens.exe') { Write-Error "the shortcut opens $target"; exit 1 }
+          "ok: $lnk opens $target"
+          # Opened from Scoop's shortcut, the app renders and adds no launcher of its own beside Scoop's.
+          $png = "$env:GITHUB_WORKSPACE\desktop-scoop.png"
+          $env:PRISMALENS_DESKTOP_SMOKE = $png; $env:PRISMALENS_DESKTOP_SMOKE_LAUNCHER = "1"
+          $env:PRISMALENS_HOME = "$env:RUNNER_TEMP\scoop-ws"; $env:PRISMALENS_TELEMETRY = "off"
+          Remove-Item $png -ErrorAction SilentlyContinue
+          Start-Process $lnk
+          for ($i = 0; $i -lt 180 -and -not ((Test-Path $png) -and (Get-Item $png).Length -gt 10000); $i++) { Start-Sleep 1 }
+          if (-not ((Test-Path $png) -and (Get-Item $png).Length -gt 10000)) { Write-Error "the app opened from Scoop's shortcut rendered no full screenshot"; exit 1 }
+          Start-Sleep 10
+          $own = Join-Path ([Environment]::GetFolderPath('Programs')) 'PrismaLens.lnk'
+          if (Test-Path $own) { Write-Error "the app added $own beside Scoop's shortcut"; exit 1 }
+          "ok: rendered from Scoop's shortcut, no second shortcut"
+          scoop uninstall $package
+          if (Test-Path $lnk) { Write-Error "uninstall left $lnk"; exit 1 }
+
+      # The second electron-builder run: this OS's installer, stamped with its kind, named from the matrix.
+      - name: Build the native installer
+        id: native
+        env:
+          CHANNEL: ${{ inputs.channel || 'release' }}
+          RELEASE_TAG: ${{ inputs.release-tag }}
+          ELECTRON_BUILDER_UPDATE_SIGN_KEY: ${{ inputs.release-tag != '' && secrets.ELECTRON_BUILDER_UPDATE_SIGN_KEY || '' }}
+        run: |
+          version=$(node -p "require('./$DESKTOP_DIR/package.json').version")
+          platform=$(node -p 'process.platform')
+          expected=$(node scripts/release-artifacts.mjs desktop "$version" "$CHANNEL" "$platform")
+          printf '%s\n' "$expected" > "$RUNNER_TEMP/desktop-$platform.txt"
+          if [ -n "$RELEASE_TAG" ] && grep -q '\.yml$' <<< "$expected" && [ -z "$ELECTRON_BUILDER_UPDATE_SIGN_KEY" ]; then
+            echo "::error::Set the repository Actions secret ELECTRON_BUILDER_UPDATE_SIGN_KEY to the base64-encoded Ed25519 PKCS#8 private key."
+            exit 1
+          fi
+          node "$DESKTOP_DIR/scripts/build-app.mjs" native --channel "$CHANNEL" --out "$GITHUB_WORKSPACE/native"
+          echo "file=$(find "$GITHUB_WORKSPACE/native" -type f ! -name '*.yml')" >> "$GITHUB_OUTPUT"
+          if grep -q '\.AppImage$' <<< "$expected"; then
+            node "$DESKTOP_DIR/scripts/build-app.mjs" appimage --channel "$CHANNEL" --out "$GITHUB_WORKSPACE/native"
+          fi
+
+      # Over an existing app the smoke must stop before it touches it (#1239).
+      - name: The smoke refuses an existing /Applications/PrismaLens.app (macOS)
+        if: runner.os == 'macOS'
+        env:
+          INSTALLER: ${{ steps.native.outputs.file }}
+        run: |
+          app=/Applications/PrismaLens.app
+          [ ! -e "$app" ] || { echo "::error::$app already exists on the runner"; exit 1; }
+          mkdir -p "$app/Contents" && echo keep > "$app/Contents/marker"
+          set +e
+          node "$DESKTOP_DIR/scripts/smoke-native.mjs" "$INSTALLER" "$RUNNER_TEMP/refused.png" 2> "$RUNNER_TEMP/refused.err"
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/refused.err"
+          marker=$(cat "$app/Contents/marker")
+          rm -rf "$app"
+          [ "$status" = 1 ] || { echo "::error::the smoke exited $status, not 1"; exit 1; }
+          grep -qF "Error: $app is already installed; remove it before running the smoke" "$RUNNER_TEMP/refused.err" || { echo "::error::no refusal message"; exit 1; }
+          [ "$marker" = keep ] || { echo "::error::the marker changed to '$marker'"; exit 1; }
+          echo "ok: refused, marker kept"
+
+      - name: Install the process memory sampler for the packaged baseline
+        run: |
+          python=python3
+          if [ "$RUNNER_OS" = Windows ]; then python=python; fi
+          "$python" -m pip install --only-binary=:all: --no-deps --target "$RUNNER_TEMP/baseline" psutil==7.2.2
+
+      - name: Install the native installer, open the app and uninstall it (xvfb on Linux)
+        env:
+          PYTHONPATH: ${{ runner.temp }}/baseline
+          INSTALLER: ${{ steps.native.outputs.file }}
+        run: |
+          png="$GITHUB_WORKSPACE/desktop-native-${RUNNER_OS}.png"
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run --auto-servernum bash .release-tools/apps/desktop/scripts/smoke-stock-linux.sh "$INSTALLER" "$png"
+          else
+            node "$DESKTOP_DIR/scripts/smoke-native.mjs" "$INSTALLER" "$png"
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: desktop-native-${{ runner.os }}
+          path: desktop-native-*.png
+          retention-days: 7
+
+      # One folder, so the artifact holds both files at its root under their matrix names.
+      - name: Stage the zip and the native installer side by side
+        env:
+          ZIP: ${{ steps.zip.outputs.name }}
+        run: mkdir -p upload && cp "$ZIP" native/* "$RUNNER_TEMP"/desktop-*.txt upload/ && ls -l upload
+
+      # The zip always rides along (the AppArmor job installs it); attach uploads only the channel's names.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-${{ runner.os }}
-          path: ${{ steps.zip.outputs.name }}
+          path: upload/*
+          retention-days: 7
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: inputs.release-tag == '' && !inputs.verify-release-signing
+        with:
+          ref: 0090753eef32a90015e9eda6e992090ab7c0c94b
+          path: .alpha
+          persist-credentials: false
+
+      - name: Compile the alpha desktop against its frozen dependencies
+        if: inputs.release-tag == '' && !inputs.verify-release-signing
+        working-directory: .alpha
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec turbo run build --filter='@prismalens/desktop...'
+
+      - name: Prove signed native updates in both channel directions
+        if: inputs.release-tag == ''
+        env:
+          VERIFY_RELEASE_SIGNING: ${{ github.event_name == 'workflow_dispatch' && inputs.verify-release-signing }}
+          ELECTRON_BUILDER_UPDATE_SIGN_KEY: ${{ github.event_name == 'workflow_dispatch' && inputs.verify-release-signing && secrets.ELECTRON_BUILDER_UPDATE_SIGN_KEY || '' }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+            xvfb-run --auto-servernum node "$DESKTOP_DIR/scripts/smoke-update.mjs"
+          else
+            node "$DESKTOP_DIR/scripts/smoke-update.mjs"
+          fi
+
+  # Ubuntu's user-namespace restriction for real (#1279): no profile, the installer skips the app and
+  # says why; its printed command loads one; a rerun installs the app, whose entry opens it sandboxed.
+  apparmor:
+    name: AppArmor userns restriction (ubuntu-24.04)
+    if: '!inputs.verify-release-signing'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.release-tag }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-Linux
+          path: app
+
+      - name: Install, load the printed profile, reinstall and open the app from its menu entry (xvfb)
+        run: |
+          # As the build job finds it: an older draft's tree has the app in packages/.
+          DESKTOP_DIR=apps/desktop
+          [ -d "$DESKTOP_DIR" ] || DESKTOP_DIR=packages/desktop
+          xvfb-run --auto-servernum sh "$DESKTOP_DIR/scripts/smoke-apparmor.sh" app/PrismaLens-Linux-X64-unsigned.zip "$GITHUB_WORKSPACE/desktop-apparmor.png"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: desktop-apparmor
+          path: desktop-apparmor.png
           retention-days: 7
 
   attach:
@@ -154,14 +506,41 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/release-artifacts.mjs
+          sparse-checkout-cone-mode: false
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: desktop-*
           path: apps
           merge-multiple: true
 
-      - name: Upload the unsigned apps
+      # Only the matrix's names for this channel go up; anything else the build made stays behind.
+      - name: Upload the unsigned apps and installers
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.release-tag }}
-        run: gh release upload "$TAG" apps/*.zip --repo "$GITHUB_REPOSITORY" --clobber
+          CHANNEL: ${{ inputs.channel || 'release' }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -eu
+          version="${VERSION:-${TAG#v}}"
+          mkdir stage
+          for os in win32 darwin linux; do
+            contract="apps/desktop-$os.txt"
+            [ -f "$contract" ] || { echo "::error::the build made no $contract"; exit 1; }
+            for name in $(node scripts/release-artifacts.mjs desktop "$version" "$CHANNEL" "$os"); do
+              case "$name" in
+                *.AppImage|*.yml) grep -Fxq "$name" "$contract" || continue ;;
+              esac
+              [ -f "apps/$name" ] || { echo "::error::the build made no $name"; exit 1; }
+              cp "apps/$name" stage/
+            done
+          done
+          ls -l stage
+          gh release upload "$TAG" stage/* --repo "$GITHUB_REPOSITORY" --clobber

@@ -1,0 +1,3 @@
+- text: resume-at-reset
+- list:
+  - listitem: /Resumes at \d+:\d+/

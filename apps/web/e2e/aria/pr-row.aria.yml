@@ -1,0 +1,7 @@
+- heading "PR chip (a GitLab MR last) and the panel's one-line PR row" [level=2]
+- 'button /PR #\d+, Failing, 7 of 9 checks passing · 1 failing · 1 running\. Open it/': "/Failing #\\d+ 7\\/9 checks · 1 failing · 1 running/"
+- 'button /PR #\d+, Ready, 6 of 6 checks passing\. Open it/': "/Ready #\\d+ 6\\/6 checks \\+1/"
+- button /MR !\d+, Failing, 7 of 9 jobs passing · 1 failing · 1 running\. Open it/: /Failing !\d+ 7\/9 jobs · 1 failing · 1 running/
+- list:
+  - listitem:
+    - 'button /PR #\d+, 1 failing · 1 running\. Open it/': /#\d+ Restore the orders index the checkout query lost 1 failing · 1 running/

@@ -1,0 +1,12 @@
+- text: Two panes tiled, the lower one flagged
+- tablist "Panes":
+  - tab "Changes" [selected]
+  - tab "Files 2"
+- button "Close panel"
+- tabpanel "Changes":
+  - paragraph: The diff
+  - separator "Resize panes"
+  - region "Terminal":
+    - heading "Terminal" [level=3]
+    - button "Close Terminal"
+    - paragraph: $ pnpm test

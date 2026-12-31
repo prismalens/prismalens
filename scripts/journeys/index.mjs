@@ -2,17 +2,17 @@
 // Copyright 2026 Sumit Patel
 
 // The core journeys, each written once and run by every target: a vitest spec in-process
-// (packages/api/test/journeys) and `scripts/packed-intake.mjs` on the packed tarball, scripted or live.
+// (apps/runtime/test/journeys) and `scripts/packed-intake.mjs` on the packed tarball, scripted or live.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { alertToReport } from "./alert-to-report.mjs";
 import { eventsOf } from "./lib.mjs";
 import { restartResumes } from "./restart-resumes.mjs";
+import { scheduledRun } from "./scheduled-run.mjs";
 
 /** @import { Journey, Target } from "./types.mjs" */
 
 /** @type {Journey[]} */
-export const journeys = [alertToReport, restartResumes];
+export const journeys = [scheduledRun, restartResumes];
 
 /**
  * Runs each journey in turn on one target and stops at the first failure.
@@ -29,16 +29,16 @@ export async function runJourneys(
 ) {
 	for (const journey of list) {
 		/** @type {string[]} */
-		const investigations = [];
-		started.set(journey.name, investigations);
+		const threadRuns = [];
+		started.set(journey.name, threadRuns);
 		log(`[journey] ${journey.name} on ${target.name} (${target.agent} agent)`);
 		try {
 			await journey.run(target, {
 				log: (message) => log(`[${journey.name}] ${message}`),
-				investigations,
+				threadRuns,
 			});
 		} catch (error) {
-			await explainStall(target, investigations, log);
+			await explainStall(target, threadRuns, log);
 			const why = error instanceof Error ? error.message : String(error);
 			throw new Error(
 				`journey ${journey.name} failed on ${target.name}: ${why}`,
@@ -67,7 +67,7 @@ async function explainStall(
 		}
 		// The agent's side of the wire: a model that never answered reads differently from a stuck pipeline.
 		const wire = target.workspace
-			? join(target.workspace, "runs", id, "transcript.jsonl")
+			? join(target.workspace, "data", "runs", id, "transcript.jsonl")
 			: "";
 		if (!wire || !existsSync(wire)) continue;
 		const lines = readFileSync(wire, "utf8").trimEnd().split("\n");

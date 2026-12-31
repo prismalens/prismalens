@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import "../../lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import {
@@ -35,12 +36,12 @@ test("on Windows the launcher path and each argument are quoted into one command
 	assert.deepEqual(
 		launcherCommand(
 			"C:/Users/a b/pl-intake/node_modules/.bin/pl.cmd",
-			["pair", "--workspace", "C:/Users/a b/workspace"],
+			["pair", "--home", "C:/Users/a b/workspace"],
 			true,
 		),
 		{
 			command:
-				'"C:/Users/a b/pl-intake/node_modules/.bin/pl.cmd" "pair" "--workspace" "C:/Users/a b/workspace"',
+				'"C:/Users/a b/pl-intake/node_modules/.bin/pl.cmd" "pair" "--home" "C:/Users/a b/workspace"',
 			args: [],
 			shell: true,
 		},

@@ -1,0 +1,14 @@
+- 'heading "Welcome: the scan ran out of time, nothing found" [level=2]'
+- region "Start from the projects you already work in":
+  - text: PrismaLens
+  - heading "Start from the projects you already work in" [level=1]
+  - paragraph: From OpenCode, Claude Code and Codex history · Stays on this computer
+  - text: No projects found
+  - button "Open PrismaLens"
+  - button "Choose a folder"
+  - list "What each agent's history gave":
+    - listitem: "OpenCode: no projects in its history·"
+    - listitem: "Claude Code: stopped, out of time·"
+    - listitem: "Codex: stopped, out of time·"
+    - listitem: 2 on other drives, not read·
+    - listitem: 2 not checked in time

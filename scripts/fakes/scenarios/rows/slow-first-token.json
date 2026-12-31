@@ -28,7 +28,7 @@
 				"inConversation": "[row:slow-first-token]"
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			},
 			"streamingProfile": {
 				"ttft": 45000

@@ -1,0 +1,18 @@
+- 'heading "Pull requests: every tone, each with its word" [level=2]'
+- list:
+  - listitem:
+    - 'button /PR #\d+, Ready\. Open it/': /#\d+ Pull request ready Ready/
+  - listitem:
+    - 'button /PR #\d+, Open\. Open it/': /#\d+ Pull request open Open/
+  - listitem:
+    - 'button /PR #\d+, Draft\. Open it/': /#\d+ Pull request draft Draft/
+  - listitem:
+    - 'button /PR #\d+, Needs attention\. Open it/': /#\d+ Pull request attention Needs attention/
+  - listitem:
+    - 'button /PR #\d+, Failing\. Open it/': /#\d+ Pull request failing Failing/
+  - listitem:
+    - 'button /PR #\d+, Merged\. Open it/': /#\d+ Pull request merged Merged/
+  - listitem:
+    - 'button /PR #\d+, Closed\. Open it/': /#\d+ Pull request closed Closed/
+  - listitem:
+    - 'button /PR #\d+, Unknown\. Open it/': /#\d+ Pull request unknown Unknown/

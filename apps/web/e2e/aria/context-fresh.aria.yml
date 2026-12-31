@@ -1,0 +1,2 @@
+- text: "Summarize: no compact command, a fresh start instead"
+- button /Summarize [\d,.]+[bkmBKM]+/ [pressed]

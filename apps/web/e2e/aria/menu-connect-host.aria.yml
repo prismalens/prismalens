@@ -1,0 +1,5 @@
+- text: "/# untyped, no git host connected A number, a key or words: #\\d+, PROJ-\\d+/"
+- listbox "Suggestions"
+- text: Connect a git host
+- link "Settings, Git hosts":
+  - /url: /settings?tab=gitHosts

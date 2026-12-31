@@ -1,0 +1,26 @@
+- 'heading "Usage: limits near and at the limit, with the threads they hold" [level=2]'
+- tablist "Usage":
+  - tab "Tokens"
+  - tab "Cost"
+  - tab "Limits" [selected]
+- tabpanel "Limits":
+  - region "Claude Code":
+    - heading "Claude Code" [level=3]
+    - text: /\d+:\d+/
+    - button "Refresh"
+    - text: /Session, 5 hours \d+% used Limit reached/
+    - 'button /Session, 5 hours: \d+% used, \d+% of the window has passed/'
+    - text: /Resets in \d+[hmsp]+ [\d,.]+[bkmBKM]+ \d+:\d+ Weekly \d+% used Near the limit/
+    - 'button /Weekly: \d+% used, \d+% of the window has passed/'
+    - paragraph: /Runs out in \d+[hmsp]+ [\d,.]+[bkmBKM]+/
+    - text: /Resets in 1d \d+[hmsp]+ Fri \d+:\d+ Weekly, Opus \d+% used/
+    - 'button /Weekly, Opus: \d+% used, \d+% of the window has passed/'
+    - paragraph: Lasts to the reset
+    - text: /Resets in 1d \d+[hmsp]+ Fri \d+:\d+/
+    - list:
+      - listitem:
+        - link /Nightly flaky test triage \d+:\d+ · in \d+[hmsp]+ [\d,.]+[bkmBKM]+/:
+          - /url: /threads/t-limited
+      - listitem:
+        - link "Why are checkouts failing Blocked":
+          - /url: /threads/t-blocked

@@ -1,0 +1,22 @@
+- 'heading "A published page: empty, too large, and parts left out" [level=2]'
+- text: Empty
+- list:
+  - listitem:
+    - text: /Pool usage Published at \d+:\d+\./
+    - button "Copy source"
+    - alert: This page is empty or too large to draw.
+- text: Over the size cap
+- list:
+  - listitem:
+    - text: /Pool usage Published at \d+:\d+\./
+    - button "Copy source"
+    - alert: This page is empty or too large to draw.
+- text: Parts the page cannot keep, named
+- list:
+  - listitem:
+    - text: /Pool usage Published at \d+:\d+\./
+    - button "Save Pool usage as HTML"
+    - button "Open Pool usage larger"
+    - button "Copy source"
+    - iframe
+    - paragraph: "Left out of this page: links, scripts, remote files."

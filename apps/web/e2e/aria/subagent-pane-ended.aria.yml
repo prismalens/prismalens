@@ -1,0 +1,25 @@
+- text: Its pane once it is done
+- 'img "Run: Done"'
+- heading "Check the orders index" [level=2]
+- text: Done
+- button "Continue as thread"
+- log "Transcript":
+  - list:
+    - listitem:
+      - list:
+        - listitem:
+          - paragraph: Looking for the index in the schema.
+    - listitem:
+      - list:
+        - listitem:
+          - list:
+            - listitem:
+              - button "Ran rg -n orders_idx db/"
+    - listitem:
+      - list:
+        - listitem:
+          - paragraph: It is defined in db/schema.sql but missing on the primary.
+    - listitem:
+      - list:
+        - listitem:
+          - button "Copy"

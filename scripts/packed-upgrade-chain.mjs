@@ -6,14 +6,15 @@
  * Upgrade chain (#920): does every release already on npm upgrade, through its own
  * `pl upgrade`, to the build under test, with the workspace's data intact?
  *
- * The releases come from `npm view prismalens versions` (stable, 0.5.0 and later), never
+ * The releases come from `npm view prismalens versions` (stable, 0.6.0 and later), never
  * from a list in this repo. A local registry proxies npmjs and carries the candidate's npm
  * launcher; a local release mirror carries this runner's archives of the candidate and of a
  * nightly after it (#717), and each published launcher release's own archive, which its pinned
- * digest admits alone (#1154). The chain installs the oldest release, boots it and writes an
- * incident, upgrades release by release up to the candidate launcher, then switches it to the
- * nightly and back to stable, booting after each step to check the incident survived. A second
- * install of the oldest release upgrades straight to the candidate.
+ * digest admits alone (#1154). The chain installs the oldest release, boots it and writes a
+ * thread, upgrades release by release up to the candidate launcher, then switches it to the
+ * nightly and back to stable, booting after each step to check the thread survived. A second
+ * install of the oldest release upgrades straight to the candidate. The first release, 0.6.0, has
+ * none: the chain cold-installs it into an empty prefix and workspace, then switches channels.
  *
  * Usage: packed-upgrade-chain.mjs <dir-with-tarball>
  *        packed-upgrade-chain.mjs --assets <dir> --launcher <pinned launcher.tgz>
@@ -26,6 +27,7 @@
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
@@ -36,7 +38,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parseArgs, stripVTControlCharacters } from "node:util";
-import crossSpawn from "cross-spawn";
+import { spawnSync as crossSpawnSync } from "cross-spawn";
 import { baseEnv, homeDirs, killTree } from "./lib/gate-portable.mjs";
 import {
 	archiveFile,
@@ -48,12 +50,7 @@ import {
 	tarballVersion,
 } from "./lib/launcher-mirror.mjs";
 import { startLocalRegistry } from "./lib/local-registry.mjs";
-import {
-	candidateVersion,
-	draftPlan,
-	hops,
-	releasesFrom,
-} from "./lib/upgrade-chain.mjs";
+import { chainPlan, hops } from "./lib/upgrade-chain.mjs";
 
 const WIN = process.platform === "win32";
 const BASE_PORT = Number(process.env.PACKED_CHAIN_PORT ?? "3107");
@@ -71,7 +68,7 @@ const cleanEnv = Object.fromEntries(
 );
 
 function npm(args, { env = cleanEnv, cwd, capture = false } = {}) {
-	const r = crossSpawn.sync("npm", args, {
+	const r = crossSpawnSync("npm", args, {
 		env,
 		cwd,
 		encoding: "utf8",
@@ -149,7 +146,7 @@ function lineage(name, registry, port, mirror) {
 		PRISMALENS_UPDATE_CHECK: "off",
 		PRISMALENS_HOST: "127.0.0.1",
 		PRISMALENS_RELEASE_BASE_URL: mirror.baseUrl,
-		PRISMALENS_LAUNCHER_DIR: join(dir, "launcher-cache"),
+		PRISMALENS_INSTALL_DIR: join(dir, "launcher-cache"),
 		CI: "true",
 	};
 	for (const d of [...homeDirs(env), workspace])
@@ -175,7 +172,7 @@ async function bootAndStop(line) {
 			"up",
 			"--port",
 			String(line.port),
-			"--workspace",
+			"--home",
 			line.workspace,
 			"--no-open",
 		],
@@ -212,7 +209,11 @@ async function bootAndStop(line) {
 
 /** The workspace's database, opened with node:sqlite so no version's native module is involved. */
 const withDatabase = (line, fn) => {
-	const db = new DatabaseSync(join(line.workspace, "prismalens.db"));
+	// A 0.6 home keeps it in data/; an older version's workspace at its top.
+	const file = ["data/prismalens.db", "prismalens.db"]
+		.map((f) => join(line.workspace, f))
+		.find((f) => existsSync(f));
+	const db = new DatabaseSync(file ?? join(line.workspace, "prismalens.db"));
 	try {
 		return fn(db);
 	} finally {
@@ -228,16 +229,15 @@ const filler = (col) =>
 			? Date.now()
 			: "x";
 
-/** Boots the release once so it migrates its database, then writes the incident later boots must still hold. */
+/** Boots the release once so it migrates its database, then writes the thread later boots must still hold. */
 async function seed(line, version) {
 	await bootAndStop(line);
 	withDatabase(line, (db) => {
-		const cols = db.prepare('PRAGMA table_info("incidents")').all();
+		const cols = db.prepare('PRAGMA table_info("threads")').all();
 		const set = {
 			id: randomUUID(),
 			title: `written by ${version}`,
-			status: "investigating",
-			number: 1,
+			status: "completed",
 			createdAt: Date.now(),
 			updatedAt: Date.now(),
 		};
@@ -250,17 +250,17 @@ async function seed(line, version) {
 		);
 		const names = Object.keys(row);
 		db.prepare(
-			`INSERT INTO "incidents" (${names.map((n) => `"${n}"`).join(",")}) VALUES (${names.map(() => "?").join(",")})`,
+			`INSERT INTO "threads" (${names.map((n) => `"${n}"`).join(",")}) VALUES (${names.map(() => "?").join(",")})`,
 		).run(...Object.values(row));
 	});
 }
 
-/** Boots the upgraded release, which migrates, and checks every incident written so far is still there. */
+/** Boots the upgraded release, which migrates, and checks every thread written so far is still there. */
 async function survives(line, written) {
 	await bootAndStop(line);
 	const titles = withDatabase(line, (db) =>
 		db
-			.prepare('SELECT "title" FROM "incidents"')
+			.prepare('SELECT "title" FROM "threads"')
 			.all()
 			.map((r) => r.title),
 	);
@@ -299,16 +299,13 @@ async function versionOf(line) {
 	return (await exec(cliOf(line.prefix), ["--version"], line.env)).out.trim();
 }
 
-/** stable -> nightly -> stable inside the app (#717): each switch fetches, verifies and boots. */
+/** stable -> nightly -> refused downgrade -> opt-in stable (#717, #1239): each switch fetches, verifies and boots. */
 async function switchChannels(line, stable, nightly, written) {
-	for (const [channel, version] of [
-		["nightly", nightly],
-		["stable", stable],
-	]) {
+	const switchTo = async (channel, version, env, via) => {
 		const r = await exec(
 			cliOf(line.prefix),
 			["upgrade", "--channel", channel, "--version", version],
-			line.env,
+			env,
 		);
 		if (r.code !== 0)
 			throw new Error(
@@ -321,9 +318,51 @@ async function switchChannels(line, stable, nightly, written) {
 			);
 		await survives(line, written);
 		ok(
-			`channel: ${channel} ${version} through pl upgrade --channel; booted, ${written.length} earlier incident(s) kept`,
+			`channel: ${channel} ${version} through ${via}; booted, ${written.length} earlier thread(s) kept`,
 		);
-	}
+	};
+
+	await switchTo("nightly", nightly, line.env, "pl upgrade --channel");
+
+	const refused = await exec(
+		cliOf(line.prefix),
+		["upgrade", "--channel", "stable", "--version", stable],
+		line.env,
+	);
+	if (
+		refused.code !== 1 ||
+		!refused.out.includes("is older than") ||
+		!refused.out.includes("PRISMALENS_ALLOW_DOWNGRADE=1")
+	)
+		throw new Error(
+			`pl upgrade --channel stable --version ${stable} on ${nightly} should refuse downgrade; exited ${refused.code}: ${refused.out.slice(-800)}`,
+		);
+	const still = await versionOf(line);
+	if (still !== nightly)
+		throw new Error(
+			`pl --version printed ${still} after refused downgrade from ${nightly} to ${stable}`,
+		);
+	const channelPath = join(
+		line.env.HOME,
+		".prismalens",
+		"config",
+		"channel.json",
+	);
+	const saved = JSON.parse(readFileSync(channelPath, "utf8"));
+	if (saved?.channel !== "stable")
+		throw new Error(
+			`${channelPath} holds ${JSON.stringify(saved)}, expected channel "stable"`,
+		);
+	ok(
+		`channel: stable --version ${stable} on ${nightly} refused as a downgrade; still ${nightly}, channel saved as stable`,
+	);
+
+	await switchTo(
+		"stable",
+		stable,
+		{ ...line.env, PRISMALENS_ALLOW_DOWNGRADE: "1" },
+		"PRISMALENS_ALLOW_DOWNGRADE=1",
+	);
 }
 
 async function walk(line, plan, written, label) {
@@ -337,7 +376,7 @@ async function walk(line, plan, written, label) {
 				);
 			await survives(line, written);
 			ok(
-				`${label}: ${hop.from} -> ${hop.to} through ${how}; booted, ${written.length} earlier incident(s) kept`,
+				`${label}: ${hop.from} -> ${hop.to} through ${how}; booted, ${written.length} earlier thread(s) kept`,
 			);
 		} catch (e) {
 			bad(`${label}: ${hop.from} -> ${hop.to}: ${e?.message ?? e}`);
@@ -366,17 +405,12 @@ async function main() {
 	const published = JSON.parse(
 		npm(["view", "prismalens", "versions", "--json"], { capture: true }),
 	);
-	const { candidate, releases } = draft
-		? draftPlan(own, published)
-		: {
-				candidate: candidateVersion(own, published),
-				releases: releasesFrom(published),
-			};
+	const { candidate, releases, first } = chainPlan(own, published, {
+		draft: Boolean(draft),
+	});
 	console.log(
-		`[upgrade-chain] tarball ${own}${candidate === own ? "" : `, published locally as ${candidate}`}; releases from npm: ${releases.join(", ") || "none"}`,
+		`[upgrade-chain] tarball ${own}${candidate === own ? "" : `, published locally as ${candidate}`}; releases from npm: ${first ? `none, ${candidate} is the first release` : releases.join(", ")}`,
 	);
-	if (releases.length === 0)
-		throw new Error("npm lists no release to upgrade from");
 	const plan = hops(releases, candidate);
 	const nightly = nightlyAfter(candidate);
 	const mirror = draft
@@ -421,7 +455,8 @@ async function main() {
 				NPM_CONFIG_REGISTRY: registry.registry,
 			},
 		});
-		const [oldest] = releases;
+		// The first release has no predecessor: the chain starts from a cold install of the candidate.
+		const oldest = first ? candidate : releases[0];
 
 		const chain = lineage("chain", registry, BASE_PORT, mirror);
 		npm(
@@ -437,11 +472,11 @@ async function main() {
 		);
 		await seed(chain, oldest);
 		ok(
-			`chain: ${oldest} installed from npm, booted and migrated, incident written`,
+			`chain: ${oldest} installed from ${first ? "the local registry into an empty prefix and workspace" : "npm"}, booted and migrated, thread written`,
 		);
 		const written = [oldest];
 		const steps = plan.filter((h) => h.kind === "step");
-		// Each hop is one release further, so the incident written first must outlive them all.
+		// Each hop is one release further, so the thread written first must outlive them all.
 		if (await walk(chain, steps, written, "chain")) {
 			try {
 				await switchChannels(chain, candidate, nightly, written);

@@ -1,0 +1,4 @@
+- text: A thread with no messages
+- log:
+  - list:
+    - listitem: No messages yet. Write below.

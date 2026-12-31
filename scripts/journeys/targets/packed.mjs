@@ -14,13 +14,21 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
-	readFileSync,
 	rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { installFakeAgent } from "../../fakes/fake-acp-agent.mjs";
-import { prepareLauncher, tarballVersion } from "../../lib/launcher-mirror.mjs";
+import {
+	cmdLine,
+	launcherCommand,
+	prepareLauncher,
+	tarballVersion,
+	warmLauncher,
+} from "../../lib/launcher-mirror.mjs";
+
+export { cmdLine, launcherCommand } from "../../lib/launcher-mirror.mjs";
+
 import { installWithRetry } from "../../lib/npm-install-retry.mjs";
 
 /** @import { Target } from "../types.mjs" */
@@ -52,7 +60,7 @@ export function packedConfig(env) {
 			: { name: "packed", agent: "scripted" };
 	return {
 		...kind,
-		/** A checkout to investigate; absent: the built-in fixture. */
+		/** A checkout to run on; absent: the built-in fixture. */
 		repo: repo && repo !== "fixture" ? resolve(repo) : undefined,
 		port: env.PACKED_INTAKE_PORT ?? "3102",
 		model: env.PRISMALENS_HARNESS_MODEL,
@@ -95,6 +103,7 @@ function descendantPids(/** @type {number} */ root) {
 		let out = "";
 		try {
 			out = execFileSync("pgrep", ["-P", String(queue.shift())], {
+				windowsHide: true,
 				encoding: "utf8",
 			});
 		} catch {
@@ -116,6 +125,7 @@ function killTree(/** @type {number | undefined} */ pid) {
 	if (WIN) {
 		try {
 			execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], {
+				windowsHide: true,
 				stdio: "ignore",
 			});
 		} catch {
@@ -136,25 +146,6 @@ const sleep = (/** @type {number} */ ms) =>
 	new Promise((r) => setTimeout(r, ms));
 
 /**
- * One cmd.exe command line from a program and its arguments. Every part is quoted, so a space or a
- * shell character such as `&` in a path stays part of it; a .cmd shim reads each with `%~1`.
- * @param {string[]} parts
- */
-export const cmdLine = (parts) => parts.map((a) => `"${a}"`).join(" ");
-
-/**
- * How to start the `pl` launcher. On Windows it is a .cmd shim that only a shell starts, and a shell takes
- * one string (`cmdLine`); elsewhere it runs directly.
- * @param {string} bin
- * @param {string[]} args
- * @param {boolean} [win]
- */
-export function launcherCommand(bin, args, win = WIN) {
-	if (!win) return { command: bin, args, shell: false };
-	return { command: cmdLine([bin, ...args]), args: [], shell: true };
-}
-
-/**
  * Runs the launcher to its end and returns its stdout.
  * @param {string} bin
  * @param {string[]} args
@@ -162,7 +153,12 @@ export function launcherCommand(bin, args, win = WIN) {
  */
 export function runLauncher(bin, args, options = {}) {
 	const { command, args: rest, shell } = launcherCommand(bin, args);
-	return execFileSync(command, rest, { encoding: "utf8", shell, ...options });
+	return execFileSync(command, rest, {
+		encoding: "utf8",
+		shell,
+		windowsHide: true,
+		...options,
+	});
 }
 
 /**
@@ -260,7 +256,10 @@ ${bootLog.slice(-4000)}`);
 
 /**
  * Installs the tarball's launcher, boots `pl up` and pairs a device.
- * @param {ReturnType<typeof packedConfig> & { tgz: string }} config
+ * @param {ReturnType<typeof packedConfig> & { tgz: string, env?: Record<string, string>, fetchTimeoutMs?: number, operator?: boolean }} config
+ *   `env` applies to every `pl` command once the launcher is installed, not to npm. `fetchTimeoutMs`
+ *   bounds each API call, for a caller whose calls reach a code host; `operator` pairs as the
+ *   machine's own browser, which may also change Settings.
  * @param {(message: string) => void} [log]
  * @returns {Promise<Target>}
  */
@@ -303,21 +302,26 @@ export async function openPackedTarget(config, log = console.log) {
 			"--loglevel=error",
 			release.launchers[version],
 		];
-		// npm is a .cmd shim on Windows, which only a shell starts; a shell takes one string.
-		if (WIN)
-			installWithRetry(cmdLine(["npm", ...install]), [], { shell: true });
+		// npm is a .cmd shim on Windows, started by a shell with one string; a quoted bare
+		// "npm" would make the shim look for its own files under the cwd.
+		if (WIN) installWithRetry(`npm ${cmdLine(install)}`, [], { shell: true });
 		else installWithRetry("npm", install);
 
 		const bin = join(prefix, "node_modules", ".bin", WIN ? "pl.cmd" : "pl");
 		if (!existsSync(bin)) throw new Error(`pl bin not linked at ${bin}`);
 		const launcherEnv = {
 			PRISMALENS_RELEASE_BASE_URL: release.baseUrl,
-			PRISMALENS_LAUNCHER_DIR: join(prefix, "launcher-cache"),
+			PRISMALENS_INSTALL_DIR: join(prefix, "launcher-cache"),
 		};
 		Object.assign(process.env, launcherEnv);
-		const printed = runLauncher(bin, ["--version"], {
-			timeout: 600_000,
-		}).trim();
+		if (config.env)
+			Object.assign(process.env, config.env, { PRISMALENS_HOME: workspace });
+		await warmLauncher(
+			(args) => runLauncher(bin, args, { timeout: 600_000 }),
+			launcherEnv.PRISMALENS_INSTALL_DIR,
+			version,
+		);
+		const printed = runLauncher(bin, ["--version"]).trim();
 		if (printed !== version)
 			throw new Error(
 				`the launcher's first run printed ${printed}, not ${version}`,
@@ -345,6 +349,7 @@ export async function openPackedTarget(config, log = console.log) {
 				const { command, args, shell } = launcherCommand(bin, ["up"]);
 				return spawn(command, args, {
 					shell,
+					windowsHide: true,
 					stdio: ["ignore", "pipe", "pipe"],
 					env: {
 						...process.env,
@@ -353,7 +358,7 @@ export async function openPackedTarget(config, log = console.log) {
 						PRISMALENS_TELEMETRY:
 							process.env.PRISMALENS_TELEMETRY || "internal",
 						PATH: agentPath,
-						PRISMALENS_WORKSPACE_DIR: workspace,
+						PRISMALENS_HOME: workspace,
 						// The default (quiet) console level keeps the readiness line out of stdout (#610).
 						PRISMALENS_LOG_CONSOLE: "verbose",
 						PRISMALENS_HOST: "127.0.0.1",
@@ -369,7 +374,7 @@ export async function openPackedTarget(config, log = console.log) {
 		/** @param {string} path @param {RequestInit} [init] */
 		const raw = (path, init) =>
 			fetch(base + path, {
-				signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+				signal: AbortSignal.timeout(config.fetchTimeoutMs ?? FETCH_TIMEOUT_MS),
 				...init,
 				headers: {
 					"content-type": "application/json",
@@ -377,7 +382,13 @@ export async function openPackedTarget(config, log = console.log) {
 					...(init?.headers ?? {}),
 				},
 			});
-		cookie = await pairDevice({ bin, workspace, raw, log });
+		cookie = await pairDevice({
+			bin,
+			workspace,
+			raw,
+			log,
+			operator: config.operator ?? false,
+		});
 
 		/** @type {Target["api"]} */
 		const api = async (path, init = {}) => {
@@ -405,15 +416,8 @@ export async function openPackedTarget(config, log = console.log) {
 			...(config.repo ? { repo: config.repo } : {}),
 			runTimeoutMs: config.agent === "real" ? 600_000 : 180_000,
 			api,
-			sendAlert: (body) =>
-				raw("/api/webhooks/prometheus", {
-					method: "POST",
-					headers: {
-						authorization: `Bearer ${readFileSync(join(workspace, "PRISMALENS_WEBHOOK_SECRET_FILE"), "utf8").trim()}`,
-					},
-					body: JSON.stringify(body),
-				}),
 			restart: () => up.restart(),
+			stop: () => up.stop(),
 			cleanup,
 		};
 	} catch (error) {
@@ -424,14 +428,14 @@ export async function openPackedTarget(config, log = console.log) {
 
 /**
  * Pairs a device the way an operator does, `pl pair`, and checks what the pairing promises.
- * @param {{ bin: string, workspace: string, raw: (path: string, init?: RequestInit) => Promise<Response>, log: (m: string) => void }} p
+ * @param {{ bin: string, workspace: string, raw: (path: string, init?: RequestInit) => Promise<Response>, log: (m: string) => void, operator?: boolean }} p
  * @returns {Promise<string>} the device cookie
  */
-async function pairDevice({ bin, workspace, raw, log }) {
+async function pairDevice({ bin, workspace, raw, log, operator = false }) {
 	const pairOut = runLauncher(bin, [
 		"pair",
-		"--start-runs",
-		"--workspace",
+		operator ? "--operator" : "--start-runs",
+		"--home",
 		workspace,
 	]);
 	const token = pairOut.match(/\/pair#([^\s#]+)/)?.[1] ?? "";
@@ -479,12 +483,14 @@ async function pairDevice({ bin, workspace, raw, log }) {
 		);
 	}
 	const devices = await raw("/api/pairing/devices", { headers: { cookie } });
-	if (devices.status !== 403) {
+	if (devices.status !== (operator ? 200 : 403)) {
 		throw new Error(
 			`GET /api/pairing/devices with device cookie failed: status ${devices.status}`,
 		);
 	}
-	log("OK   a link redeems once, and a device cannot list devices");
+	log(
+		`OK   a link redeems once, and the device ${operator ? "can" : "cannot"} list devices`,
+	);
 	return cookie;
 }
 

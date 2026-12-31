@@ -1,0 +1,5 @@
+- text: "Failed turn: the agent is signed out, Sign in then Retry"
+- region "Turn failed":
+  - text: Failed Claude Code is not signed in. Run claude /login, then Retry.
+  - button "Sign in"
+  - button "Retry"

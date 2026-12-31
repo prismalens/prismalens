@@ -1,0 +1,11 @@
+- 'heading "Keyboard shortcuts: default, remapped, recording, fixed" [level=2]'
+- text: Search Ctrl K
+- button "Remap"
+- text: New thread
+- button "Reset"
+- text: Ctrl Shift N
+- button "Remap"
+- text: Go to Home Alt H
+- button "Recording" [pressed]
+- alert: Alt+H already does Go to Home. Try another key.
+- text: Send, at the agent's next pause Enter

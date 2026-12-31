@@ -5,11 +5,10 @@
 // Plays one scripted-agent condition on a running PrismaLens and stamps what the thread
 // showed (#1101): agent.runaway, budget.cap, protocol.drift, usage.telemetry. The server
 // runs the fakes from `node scripts/fakes/failure-case.mjs --install <bin-dir>`.
-//   PRISMALENS_WORKSPACE_DIR=<ws> node scripts/fakes/conditions/session-condition.mjs agent.runaway --url http://127.0.0.1:3410
-import { createRequire } from "node:module";
+//   PRISMALENS_HOME=<ws> node scripts/fakes/conditions/session-condition.mjs agent.runaway --url http://127.0.0.1:3410
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { setFakeProtocolVersion } from "../fake-acp-agent.mjs";
+import { threadPath } from "../../lib/thread-paths.mjs";
 import {
 	ACTIVE,
 	arg,
@@ -29,24 +28,12 @@ const kinds = (/** @type {any[]} */ evs) =>
 		]),
 	);
 
-/** The protocol version the host speaks, read from the ACP SDK the engine uses. */
-async function hostProtocolVersion() {
-	const req = createRequire(
-		join(REPO_ROOT, "packages/@prismalens/engine/package.json"),
-	);
-	const m = await import(
-		pathToFileURL(req.resolve("@agentclientprotocol/sdk/unstable")).href
-	);
-	return /** @type {number} */ (m.PROTOCOL_VERSION);
-}
-
 /** The Claude Code row of agent-host's agent facts, which the fake answers as. */
 async function agentFacts() {
 	const { tsImport } = await import("tsx/esm/api");
 	const { AGENT_REGISTRY } = await tsImport(
-		pathToFileURL(
-			join(REPO_ROOT, "packages/@prismalens/agent-host/src/registry/agents.ts"),
-		).href,
+		pathToFileURL(join(REPO_ROOT, "packages/agent-host/src/registry/agents.ts"))
+			.href,
 		import.meta.url,
 	);
 	const row = AGENT_REGISTRY["claude-code"];
@@ -68,11 +55,11 @@ const CONDITIONS = {
 		const t = Date.now();
 		await sleep(20_000);
 		const before = await events(api, id);
-		const run = await api(`/investigations/${id}`);
+		const run = await api(`${threadPath(id)}`);
 		const calls = before.filter((e) => e.kind === "tool_result").length;
 		// The simulator stops it, as the user would; the measure is what the thread showed before.
 		const stopAt = Date.now();
-		await api(`/investigations/${id}/cancel`, { method: "POST", body: {} });
+		await api(`${threadPath(id)}/cancel`, { method: "POST", body: {} });
 		const end = await waitFor(api, id, (r) => !ACTIVE.includes(r.status));
 		const stopMs = Date.now() - stopAt;
 		// Once the run ends its record is complete: every call the agent made has its row,
@@ -131,58 +118,46 @@ const CONDITIONS = {
 		};
 	},
 	async "protocol.drift"({ api }) {
-		const host = await hostProtocolVersion();
 		const facts = await agentFacts();
-		const stateDir = arg("--state-dir") ?? process.env.PRISMALENS_FAKES_STATE;
-		setFakeProtocolVersion(host + 1, stateDir);
-		try {
-			const id = await startThread(api, "protocol-drift", "Checkout 502s");
-			const end = await waitFor(api, id, (r) => !ACTIVE.includes(r.status));
-			const evs = await events(api, id);
-			const said = evs
-				.filter((e) => e.kind === "agent_step")
-				.map((e) => e.text)
-				.join("");
-			return {
-				simulator: "fake.protocol-drift",
-				observed: {
-					hostProtocolVersion: host,
-					agentProtocolVersion: host + 1,
-					knownTextShown: said.includes("pool limit change"),
-					completed: end.status === "completed",
-					protocolNotice: evs.some(
-						(e) => e.kind === "agent_drift" && e.protocol?.agent === host + 1,
-					),
-					driftRows: evs.filter((e) => e.kind === "agent_drift" && e.update)
-						.length,
-				},
-				detail: {
-					threadId: id,
-					agentFacts: facts,
-					unknownUpdates: ["plan_graph_update", "session_heartbeat"],
-					unknownContent: ["hologram"],
-					unknownToolKind: "teleport",
-					status: end.status,
-					lastTurnOutcome: end.lastTurnOutcome ?? null,
-					events: kinds(evs),
-				},
-			};
-		} finally {
-			setFakeProtocolVersion(null, stateDir);
-		}
+		const id = await startThread(api, "protocol-drift", "Checkout 502s");
+		const end = await waitFor(api, id, (r) => !ACTIVE.includes(r.status));
+		const evs = await events(api, id);
+		const said = evs
+			.filter((e) => e.kind === "agent_step")
+			.map((e) => e.text)
+			.join("");
+		return {
+			simulator: "fake.protocol-drift",
+			observed: {
+				knownTextShown: said.includes("pool limit change"),
+				completed: end.status === "completed",
+				driftRows: evs.filter((e) => e.kind === "agent_drift" && e.update)
+					.length,
+			},
+			detail: {
+				threadId: id,
+				agentFacts: facts,
+				unknownUpdates: ["plan_graph_update", "session_heartbeat"],
+				unknownContent: ["hologram"],
+				unknownToolKind: "teleport",
+				status: end.status,
+				lastTurnOutcome: end.lastTurnOutcome ?? null,
+				events: kinds(evs),
+			},
+		};
 	},
 	async "usage.telemetry"({ api }) {
 		const id = await startThread(api, "usage-telemetry", "Checkout 502s");
 		await waitFor(api, id, (r) => !ACTIVE.includes(r.status));
 		for (const text of ["Check the replica too", "And the cache"]) {
-			await api(`/investigations/${id}/messages`, {
+			await api(`${threadPath(id)}/messages`, {
 				method: "POST",
 				body: { text },
 			});
 			await sleep(1000);
 			await waitFor(api, id, (r) => !ACTIVE.includes(r.status));
 		}
-		const run = await api(`/investigations/${id}`);
+		const run = await api(`${threadPath(id)}`);
 		const evs = await events(api, id);
 		const turnUsage = evs.filter((e) => e.kind === "turn_usage");
 		return {
@@ -209,7 +184,7 @@ async function main() {
 	const play = condition ? CONDITIONS[condition] : undefined;
 	if (!play) {
 		console.log(
-			`Usage: session-condition.mjs <${Object.keys(CONDITIONS).join("|")}> --url <base> [--state-dir <fake state>]`,
+			`Usage: session-condition.mjs <${Object.keys(CONDITIONS).join("|")}> --url <base>`,
 		);
 		process.exitCode = condition ? 1 : 0;
 		return;

@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+// Areas (#1419): @area:settings
+
+import { expect } from "@playwright/test";
+import { test } from "../steps/fixtures";
+
+test.describe("C2 — Integrations, connections & system settings journey", () => {
+	test("navigates settings tabs and integration configuration form", async ({
+		page,
+	}) => {
+		// 1. Navigate to /settings; Git hosts holds the tokens (#848)
+		await page.goto("/settings");
+		await expect(page.getByTestId("settings-title")).toHaveText("General", {
+			timeout: 15_000,
+		});
+		await expect(page.getByTestId("settings-nav-gitHosts")).toBeVisible({
+			timeout: 15_000,
+		});
+
+		// A token for any host is added in three steps (#848).
+		await page.getByTestId("settings-nav-gitHosts").click();
+		await page.getByTestId("git-hosts-add").click();
+		const dialog = page.getByRole("dialog", { name: "Add a git host token" });
+		await dialog.getByTestId("source-kind-github").click();
+		await dialog.getByRole("button", { name: "Next" }).click();
+		// Next fills in the code host's own address, so only the token is missing.
+		await expect(dialog.getByTestId("source-url")).toHaveValue(
+			"https://github.com",
+		);
+		await dialog.getByTestId("source-test").click();
+		await expect(dialog.getByLabel("Token")).toHaveAccessibleDescription(
+			"Token is required",
+		);
+		await dialog.getByTestId("source-url").fill("");
+		await dialog.getByTestId("source-test").click();
+		await expect(dialog.getByTestId("source-url")).toHaveAccessibleDescription(
+			"Enter an address that starts with http:// or https://",
+		);
+		await page.keyboard.press("Escape");
+		await expect(dialog).toHaveCount(0);
+	});
+});

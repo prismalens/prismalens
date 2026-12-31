@@ -1,0 +1,7 @@
+- text: Tabs, as the PR view uses them
+- tablist "Pull request":
+  - tab "Checks 2" [selected]
+  - tab "Reviews 1"
+  - tab /Files \d+/
+- tabpanel "Checks 2":
+  - paragraph: unit tests, e2e

@@ -4,6 +4,7 @@
 // What npm serves and when (#717): the packed launcher's guards, the publish refusals, the
 // release completeness check, and an install through a registry that drops bundle metadata
 // the way a JFrog Artifactory remote did.
+import "../lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -14,6 +15,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseDocument } from "yaml";
 import {
+	assertAssets,
 	assertLauncherEntries,
 	assertLauncherManifest,
 	assertPinned,
@@ -21,6 +23,7 @@ import {
 	ENTRIES,
 	launcherManifest,
 	packLauncher,
+	publishPacked,
 } from "../pack-launcher.mjs";
 import {
 	archiveName,
@@ -231,7 +234,7 @@ test("a publish reached any other way is refused: an added script, a composite a
 		"cwd.yaml": [
 			"cli.yaml",
 			job(
-				"  ship:\n    runs-on: ubuntu-latest\n    steps:\n      - working-directory: packages/cli\n        run: npm publish --access public\n",
+				"  ship:\n    runs-on: ubuntu-latest\n    steps:\n      - working-directory: apps/runtime\n        run: npm publish --access public\n",
 			),
 		],
 		"reusable-no-token.yml": [
@@ -389,7 +392,7 @@ test("the packed launcher installs through it, then fetches, verifies and runs i
 	const { url } = release(join(work, "mirror"), "0.5.6");
 	const env = {
 		...process.env,
-		PRISMALENS_LAUNCHER_DIR: join(work, "cache"),
+		PRISMALENS_INSTALL_DIR: work,
 		PRISMALENS_RELEASE_BASE_URL: url,
 	};
 	const ran = sh(pl, ["hello", "--exit", "7"], { env });
@@ -518,9 +521,9 @@ test("the app tarball must be private, and npm refuses a private package before 
 	);
 });
 
-test("the vendored ini is npm's ini 6.0.0, byte for byte under its licence header", () => {
+test("the vendored ini is npm's ini 7.0.0, byte for byte under its licence header", () => {
 	const text = readFileSync(new URL("./ini.cjs", import.meta.url), "utf8");
-	assert.match(text, /^\/\/ ini 6\.0\.0 \(https:\/\/github\.com\/npm\/ini\)/);
+	assert.match(text, /^\/\/ ini 7\.0\.0 \(https:\/\/github\.com\/npm\/ini\)/);
 	assert.match(text, /\/\/ The ISC License/);
 	const body = text.split("\n").slice(19).join("\n");
 	assert.equal(
@@ -563,4 +566,208 @@ test("an allowed step with changed inputs or env is refused: checkout from anoth
 		writeFileSync(join(dir, "release.yml"), doc.toString());
 		assert.notDeepEqual(unexpectedPublishers(dir), [], label);
 	}
+});
+
+const rehearsalVersion = "0.6.0-nightly.20261213.9005";
+function rehearsalAssets(name) {
+	const dir = join(work, name);
+	mkdirSync(dir, { recursive: true });
+	const names = TARGETS.map((target) => archiveName(rehearsalVersion, target));
+	for (const file of names) writeFileSync(join(dir, file), `bytes of ${file}`);
+	writeFileSync(
+		join(dir, "SHA256SUMS"),
+		names
+			.map((file) => `${sha(readFileSync(join(dir, file)))}  ${file}`)
+			.join("\n"),
+	);
+	return dir;
+}
+test("rehearsal assets pack a nightly launcher with five pinned digests and remain stable-only without the flag", async () => {
+	const dir = rehearsalAssets("rehearsal-pack");
+	const tgz = await packLauncher([
+		"--assets",
+		dir,
+		"--out",
+		join(work, "rehearsal-out"),
+		"--version",
+		rehearsalVersion,
+		"--rehearsal",
+	]);
+	assert.equal(basename(tgz), `prismalens-${rehearsalVersion}.tgz`);
+	const manifest = JSON.parse(
+		execFileSync("tar", ["-xzOf", basename(tgz), "package/package.json"], {
+			cwd: dirname(tgz),
+			encoding: "utf8",
+		}),
+	);
+	const { sha256, ...identity } = manifest.prismalens.release;
+	assert.deepEqual(identity, {
+		channel: "nightly",
+		tag: `v${rehearsalVersion}`,
+		version: rehearsalVersion,
+	});
+	assert.deepEqual(
+		sha256,
+		Object.fromEntries(
+			TARGETS.map((target) => [
+				target,
+				sha(readFileSync(join(dir, archiveName(rehearsalVersion, target)))),
+			]),
+		),
+	);
+	await assert.rejects(
+		packLauncher([
+			"--assets",
+			dir,
+			"--out",
+			join(work, "ordinary-out"),
+			"--version",
+			rehearsalVersion,
+		]),
+		{
+			message: `npm carries stable launchers only; ${rehearsalVersion} is a nightly version`,
+		},
+	);
+});
+test("rehearsal asset validation retains digest verification", async () => {
+	const dir = rehearsalAssets("rehearsal-invalid");
+	const manifest = launcherManifest(cli, { version: rehearsalVersion });
+	const pins = await assertAssets(manifest, dir, { rehearsal: true });
+	assert.deepEqual(
+		pins,
+		Object.fromEntries(
+			TARGETS.map((target) => [
+				target,
+				sha(readFileSync(join(dir, archiveName(rehearsalVersion, target)))),
+			]),
+		),
+	);
+	writeFileSync(
+		join(dir, archiveName(rehearsalVersion, TARGETS[0])),
+		"changed",
+	);
+	await assert.rejects(
+		assertAssets(manifest, dir, { rehearsal: true }),
+		/not the complete release/,
+	);
+});
+test("rehearsal refuses a stable version", async () => {
+	await assert.rejects(
+		packLauncher([
+			"--assets",
+			join(work, "unused"),
+			"--version",
+			"0.6.0",
+			"--rehearsal",
+		]),
+		{
+			message:
+				"--rehearsal needs a nightly --version (x.y.z-nightly.<yyyymmdd>.<run>), not 0.6.0",
+		},
+	);
+});
+test("rehearsal refuses a rehearsal-suffixed version", async () => {
+	await assert.rejects(
+		packLauncher([
+			"--assets",
+			join(work, "unused"),
+			"--version",
+			"0.6.0-rehearsal.1",
+			"--rehearsal",
+		]),
+		{
+			message:
+				"--rehearsal needs a nightly --version (x.y.z-nightly.<yyyymmdd>.<run>), not 0.6.0-rehearsal.1",
+		},
+	);
+});
+test("rehearsal refuses a missing version", async () => {
+	await assert.rejects(
+		packLauncher(["--assets", join(work, "unused"), "--rehearsal"]),
+		{
+			message:
+				"--rehearsal needs a nightly --version (x.y.z-nightly.<yyyymmdd>.<run>), not none",
+		},
+	);
+});
+test("rehearsal refuses publish dry run", async () => {
+	await assert.rejects(
+		packLauncher([
+			...["--assets", join(work, "unused"), "--publish-dry-run"],
+			"--version",
+			rehearsalVersion,
+			"--rehearsal",
+		]),
+		{
+			message:
+				"--rehearsal packs a rehearsal draft's launcher from --assets only",
+		},
+	);
+});
+test("rehearsal refuses tarball and publish", async () => {
+	await assert.rejects(
+		packLauncher([
+			...["--tarball", join(work, "unused.tgz"), "--publish"],
+			"--version",
+			rehearsalVersion,
+			"--rehearsal",
+		]),
+		{
+			message:
+				"--rehearsal packs a rehearsal draft's launcher from --assets only",
+		},
+	);
+});
+test("rehearsal refuses missing assets", async () => {
+	await assert.rejects(
+		packLauncher([...[], "--version", rehearsalVersion, "--rehearsal"]),
+		{
+			message:
+				"--rehearsal packs a rehearsal draft's launcher from --assets only",
+		},
+	);
+});
+test("rehearsal refuses publish", async () => {
+	await assert.rejects(
+		packLauncher([
+			...["--assets", join(work, "unused"), "--publish"],
+			"--version",
+			rehearsalVersion,
+			"--rehearsal",
+		]),
+		{
+			message:
+				"--rehearsal packs a rehearsal draft's launcher from --assets only",
+		},
+	);
+});
+test("rehearsal refuses pin", async () => {
+	await assert.rejects(
+		packLauncher([
+			...["--assets", join(work, "unused"), "--pin"],
+			"--version",
+			rehearsalVersion,
+			"--rehearsal",
+		]),
+		{
+			message:
+				"--rehearsal packs a rehearsal draft's launcher from --assets only",
+		},
+	);
+});
+test("publishing a rehearsal launcher refuses its nightly version", async () => {
+	const dir = rehearsalAssets("rehearsal-publish");
+	const tgz = await packLauncher([
+		"--assets",
+		dir,
+		"--out",
+		join(work, "rehearsal-publish-out"),
+		"--version",
+		rehearsalVersion,
+		"--rehearsal",
+	]);
+	await assert.rejects(
+		publishPacked(tgz, { dryRun: true }),
+		/npm carries stable launchers only/,
+	);
 });

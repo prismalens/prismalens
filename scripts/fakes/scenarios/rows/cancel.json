@@ -3,17 +3,15 @@
 	"kind": "happy",
 	"title": "Cancel mid-tool",
 	"run": {
-		"cancelWhenRunning": "299700"
+		"cancelWhenRunning": "299700",
+		"answer": "allow"
 	},
 	"expect": "cancelled",
 	"agents": {
 		"codex": {
 			"expect": "cancelled-orphaned",
-			"why": "Codex's interrupt ends the outer sandbox helper only; the inner codex-linux-sandbox and the tool re-parent to init on ubuntu-26.04 (#1153)"
-		},
-		"deepagents": {
-			"expect": "cancelled-orphaned",
-			"why": "deepagents-acp's cancel() only sets a flag, so the running command is not killed (langchain-ai/deepagents#5907)"
+			"why": "Codex's interrupt ends the outer sandbox helper only; the inner codex-linux-sandbox and the tool re-parent to init on ubuntu-26.04 (#1153)",
+			"until": "0.178.0"
 		}
 	},
 	"fixtures": [
@@ -38,7 +36,7 @@
 				"inConversation": "[row:cancel]"
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			}
 		}
 	]

@@ -1,0 +1,14 @@
+- 'heading "Retry itself failed: the rows stay, with why" [level=2]'
+- region "Start from the projects you already work in":
+  - text: PrismaLens
+  - button "Skip"
+  - heading "Start from the projects you already work in" [level=1]
+  - paragraph: From Claude Code, Codex and OpenCode history · Stays on this computer
+  - status: 1 of 3 could not be added.
+  - button "Retry"
+  - list:
+    - listitem: checkout-api Added
+    - listitem: web-dashboard Already added
+    - listitem: billing-service This folder is gone.
+  - alert: "Retry did not go through: Could not reach PrismaLens."
+  - button "Continue"

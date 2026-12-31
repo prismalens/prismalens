@@ -1,0 +1,39 @@
+{
+	"description": "Holds its first turn after one tool call, so a question can be opened while the turn is live, then says what it hears next (#1365).",
+	"agent": { "name": "opencode", "version": "2.0.0-fake" },
+	"turns": [
+		[
+			{
+				"tool": {
+					"id": "toolu_01",
+					"title": "`git log --oneline -1`",
+					"rawInput": { "command": "git log --oneline -1" },
+					"output": "d37d888 Drop index"
+				}
+			},
+			{
+				"call": {
+					"tool": "pl_ask_user",
+					"arguments": {
+						"questions": [
+							{
+								"question": "Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? END-OF-PROMPT",
+								"multiSelect": true,
+								"options": [
+									{ "label": "Roll back" },
+									{ "label": "Restore the index" },
+									{ "label": "Add a test" }
+								]
+							}
+						]
+					}
+				}
+			},
+			{ "waitForRelease": true },
+			{
+				"say": "d37d888 dropped an index.\n\nCommit d37d888 dropped the index the list query uses.\n"
+			}
+		]
+	],
+	"followUp": [{ "say": "Heard: {{prompt}}" }]
+}

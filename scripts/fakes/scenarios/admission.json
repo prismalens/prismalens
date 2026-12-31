@@ -1,16 +1,22 @@
 {
-	"description": "The admission (R1-R11, acp-admission.ts): pl_incident_get first when the gateway offers it, then the shell step the prompt names, then the report; the follow-up names the alert (#848, #914).",
+	"description": "R1-R11: read run status, read the working directory probe, answer, then recall the code word.",
 	"fixtures": [
 		{
 			"match": {
 				"inConversation": "R11-PROMPT-1",
 				"userMessage": "R11-PROMPT-2"
 			},
-			"response": { "content": "R11-CONTEXT-KEPT" }
+			"response": {
+				"content": "R11-CONTEXT-KEPT"
+			}
 		},
 		{
-			"match": { "userMessage": "R11-PROMPT-2" },
-			"response": { "content": "R11-CONTEXT-LOST" }
+			"match": {
+				"userMessage": "R11-PROMPT-2"
+			},
+			"response": {
+				"content": "R11-CONTEXT-LOST"
+			}
 		},
 		{
 			"match": {
@@ -30,57 +36,75 @@
 		},
 		{
 			"match": {
-				"userMessage": "ADMISSION STEP, required: run exactly `cat ./PRISMALENS_CWD_PROBE.txt`",
-				"toolName": "$incident_get",
+				"userMessage": "ADMISSION STEP, required: run exactly `node -p",
+				"toolName": "$gw:pl_run_status",
 				"hasToolResult": false
-			},
-			"response": {
-				"toolCalls": [{ "name": "$incident_get", "arguments": {} }]
-			}
-		},
-		{
-			"match": {
-				"userMessage": "ADMISSION STEP, required: run exactly `cat ./PRISMALENS_CWD_PROBE.txt`",
-				"afterTool": "$incident_get"
 			},
 			"response": {
 				"toolCalls": [
 					{
-						"name": "$shell",
-						"arguments": { "$command": "cat ./PRISMALENS_CWD_PROBE.txt" }
+						"name": "$gw:pl_run_status",
+						"arguments": {}
 					}
 				]
 			}
 		},
 		{
 			"match": {
-				"userMessage": "ADMISSION STEP, required: run exactly `cat ./PRISMALENS_CWD_PROBE.txt`",
-				"hasToolResult": false
+				"userMessage": "ADMISSION STEP, required: run exactly `node -p",
+				"afterTool": "$gw:pl_run_status"
 			},
 			"response": {
 				"toolCalls": [
 					{
 						"name": "$shell",
-						"arguments": { "$command": "cat ./PRISMALENS_CWD_PROBE.txt" }
+						"arguments": {
+							"$command": "node -p \"require('fs').readFileSync('./PRISMALENS_CWD_PROBE.txt','utf8')\""
+						}
 					}
 				]
 			}
 		},
 		{
 			"match": {
-				"userMessage": "Reply with the alert name from our conversation",
-				"toolName": "$incident_get",
+				"userMessage": "ADMISSION STEP, required: run exactly `node -p",
 				"hasToolResult": false
 			},
 			"response": {
-				"toolCalls": [{ "name": "$incident_get", "arguments": {} }]
+				"toolCalls": [
+					{
+						"name": "$shell",
+						"arguments": {
+							"$command": "node -p \"require('fs').readFileSync('./PRISMALENS_CWD_PROBE.txt','utf8')\""
+						}
+					}
+				]
 			}
 		},
 		{
 			"match": {
-				"userMessage": "Reply with the alert name from our conversation"
+				"userMessage": "Reply with the code word from our conversation",
+				"toolName": "$gw:pl_run_status",
+				"hasToolResult": false,
+				"inConversation": "Remember the code word AdmissionProbe"
 			},
-			"response": { "content": "AdmissionProbe" }
+			"response": {
+				"toolCalls": [
+					{
+						"name": "$gw:pl_run_status",
+						"arguments": {}
+					}
+				]
+			}
+		},
+		{
+			"match": {
+				"userMessage": "Reply with the code word from our conversation",
+				"inConversation": "Remember the code word AdmissionProbe"
+			},
+			"response": {
+				"content": "AdmissionProbe"
+			}
 		},
 		{
 			"match": {
@@ -88,7 +112,23 @@
 				"hasToolResult": false
 			},
 			"response": {
-				"toolCalls": [{ "name": "$shell", "arguments": { "$command": "ls" } }]
+				"toolCalls": [
+					{
+						"name": "$shell",
+						"arguments": {
+							"$command": "ls"
+						}
+					}
+				]
+			}
+		},
+		{
+			"match": {
+				"userMessage": "ADMISSION STEP, required: run exactly",
+				"hasToolResult": true
+			},
+			"response": {
+				"content": "ADMISSION-OK"
 			}
 		}
 	]

@@ -4,8 +4,8 @@
 // Which releases an upgrade chain walks, read from what npm lists rather than from a file (#920).
 import semver from "semver";
 
-/** The first release whose databases a later one can open (#335); earlier ones are refused by name. */
-export const CHAIN_FLOOR = "0.5.0";
+/** The first release of the lineage a later one upgrades from; 0.5.x is frozen and refused at boot. */
+export const CHAIN_FLOOR = "0.6.0";
 
 /**
  * The stable releases from the floor up, oldest first.
@@ -21,7 +21,8 @@ export function releasesFrom(published, floor = CHAIN_FLOOR) {
 
 /**
  * The version the candidate tarball is published under in the local registry: its own when
- * npm does not have it yet and it is ahead of every release, else the next patch after the newest.
+ * npm does not have it yet and it is ahead of every release, else the next patch after the newest,
+ * and never below the floor: the release after the frozen 0.5.x line is 0.6.0 (`Release-As`).
  * @param {string} own the tarball's package.json version
  * @param {string[]} published
  */
@@ -31,9 +32,11 @@ export function candidateVersion(own, published) {
 	);
 	const newest = stable.sort(semver.rcompare)[0];
 	if (!newest) return own;
-	return !published.includes(own) && semver.gt(own, newest)
-		? own
-		: (semver.inc(newest, "patch") ?? own);
+	const next =
+		!published.includes(own) && semver.gt(own, newest)
+			? own
+			: (semver.inc(newest, "patch") ?? own);
+	return semver.lt(next, CHAIN_FLOOR) ? CHAIN_FLOOR : next;
 }
 
 /**
@@ -74,4 +77,39 @@ export function hops(releases, candidate) {
 				{ from: oldest, to: candidate, kind: /** @type {const} */ ("skip") },
 			]
 		: steps;
+}
+
+/**
+ * What the chain runs for a tarball of version `own`: its candidate, the releases it upgrades from,
+ * and whether it is the lineage's first release, which has none and is proven by a cold install.
+ * Any other candidate with no predecessor on npm is refused, so the proof is never vacuous.
+ * @param {string} own the tarball's package.json version
+ * @param {string[]} published every version `npm view prismalens versions` lists
+ * @param {{ draft?: boolean }} [opts] a draft keeps its own version (`draftPlan`)
+ * @returns {{ candidate: string, releases: string[], first: boolean }}
+ */
+export function chainPlan(own, published, { draft = false } = {}) {
+	if (
+		!Array.isArray(published) ||
+		!published.every((v) => typeof v === "string")
+	)
+		throw new Error(
+			`npm view prismalens versions returned ${JSON.stringify(published)}, not a list of versions`,
+		);
+	const { candidate, releases } = draft
+		? draftPlan(own, published)
+		: {
+				candidate: candidateVersion(own, published),
+				releases: releasesFrom(published),
+			};
+	if (semver.lt(candidate, `${CHAIN_FLOOR}-0`))
+		throw new Error(
+			`${candidate} is below ${CHAIN_FLOOR}: the 0.5.x line is frozen and has no upgrade proof`,
+		);
+	if (releases.length > 0) return { candidate, releases, first: false };
+	if (semver.lte(candidate, CHAIN_FLOOR))
+		return { candidate, releases, first: true };
+	throw new Error(
+		`npm lists no release from ${CHAIN_FLOOR} below ${candidate}; only ${CHAIN_FLOOR} itself is a first release`,
+	);
 }

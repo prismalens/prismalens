@@ -8,16 +8,16 @@
 // Point --ui at a built UI (the API serving PRISMALENS_STATIC_DIR): a dev server's unbundled modules
 // cost a round trip each on this link. Wrap it in a hard timeout; it prints one JSON line per surface.
 // `--stamp` writes the huge.diff stamp (scripts/fakes/conditions/stamp.mjs) from the Changes pane.
-//   PRISMALENS_WORKSPACE_DIR=<ws> node scripts/fakes/huge-diff-measure.mjs --ui http://127.0.0.1:3420 --thread <id> [--out <dir>] [--width 1440] [--fast] [--stamp]
+//   PRISMALENS_HOME=<ws> node scripts/fakes/huge-diff-measure.mjs --ui http://127.0.0.1:3420 --thread <id> [--out <dir>] [--width 1440] [--fast] [--stamp]
 import { execSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { slowLink } from "../../packages/frontend/e2e/journeys/slow-link.ts";
+import { slowLink } from "../../apps/web/e2e/journeys/slow-link.ts";
 import { stampDir, writeStamp } from "./conditions/stamp.mjs";
 
 const require = createRequire(
-	new URL("../../packages/frontend/package.json", import.meta.url),
+	new URL("../../apps/web/package.json", import.meta.url),
 );
 const { chromium } = require("@playwright/test");
 
@@ -86,7 +86,7 @@ try {
 	const p0 = await pairing.newPage();
 	await p0.goto("/");
 	const pair = execSync(
-		"pnpm --silent --filter prismalens dev pair --operator",
+		"pnpm --silent --filter prismalens cli pair --operator",
 		{ encoding: "utf8", env: process.env },
 	);
 	const token = pair.match(/\/pair#([^\s#]+)/)?.[1];
@@ -96,8 +96,16 @@ try {
 		timeout: 60_000,
 	});
 	await p0.request.put("/api/settings/telemetry", {
-		data: { noticed: true, dismissed: true },
+		data: { choice: "off" },
 	});
+	// Past first run's one-time screen (#1239); host-only, so sent from the page with its Origin.
+	await p0.evaluate(() =>
+		fetch("/api/projects/import/dismiss", {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ dismissed: true }),
+		}),
+	);
 	const storageState = await pairing.storageState();
 	await pairing.close();
 	if (out) mkdirSync(out, { recursive: true });
@@ -159,7 +167,7 @@ try {
 				),
 			);
 		const changesApi = (link?.transfers() ?? [])
-			.filter((t) => /\/api\/investigations\/[^/]+\/changes/.test(t.url))
+			.filter((t) => /\/api\/threads\/[^/]+\/changes/.test(t.url))
 			.map((t) => ({
 				url: t.url.replace(/^.*\/changes/, "changes").slice(0, 60),
 				bytes: t.bytes,

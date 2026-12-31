@@ -1,0 +1,8 @@
+- text: Same session, with What it got
+- log:
+  - list:
+    - listitem:
+      - text: Same session · Claude Code · Opus 5.5 · resumed · after the usage limit reset
+      - button "What it got"
+    - listitem:
+      - button /What the agent got · about \d+,\d+ tokens · exact/

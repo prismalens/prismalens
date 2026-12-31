@@ -1,0 +1,66 @@
+// A sync child process or fs call in a long-running server package stalls every request on the
+// event loop until it returns (#1605). killProcessTree's sync branch is exempt: an `exit` listener
+// cannot await. Older files are allowlisted in biome.json; scripts/check-async-ratchet.mjs shrinks it.
+language js
+
+pattern sync_name() {
+	or {
+		"spawnSync",
+		"execSync",
+		"execFileSync",
+		"readFileSync",
+		"writeFileSync",
+		"appendFileSync",
+		"existsSync",
+		"statSync",
+		"lstatSync",
+		"fstatSync",
+		"readdirSync",
+		"opendirSync",
+		"mkdirSync",
+		"mkdtempSync",
+		"rmSync",
+		"rmdirSync",
+		"unlinkSync",
+		"renameSync",
+		"copyFileSync",
+		"cpSync",
+		"accessSync",
+		"realpathSync",
+		"readlinkSync",
+		"symlinkSync",
+		"linkSync",
+		"openSync",
+		"closeSync",
+		"readSync",
+		"writeSync",
+		"fsyncSync",
+		"truncateSync",
+		"ftruncateSync",
+		"chmodSync",
+		"chownSync",
+		"utimesSync",
+		"globSync"
+	}
+}
+
+or {
+	or {
+		`$obj.$name.native($...)`,
+		`$name.native($...)`,
+		`$obj.$name($...)`,
+		`$name($...)`
+	} as $call where {
+		$name <: sync_name(),
+		not $call <: within or {
+			`function killProcessTree($...) { $... }`,
+			`function killProcessTree($...): $_ { $... }`
+		}
+	},
+	JsNamedImportSpecifier() as $call where {
+		$call <: `$imported as $_`,
+		$imported <: sync_name()
+	}
+} as $hit where {
+	register_diagnostic(span=$hit, message="Use the async form (node:fs/promises, spawn or execFile); a sync call blocks the server's event loop for every request until it returns.", severity="error")
+}

@@ -1,0 +1,45 @@
+{
+	"description": "Turn 1 succeeds; a prompt holding PL-POISON first meets a 1 s rate limit, then the provider refuses the same prompt with -32603 (#1334 L3-03).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.109.0"
+	},
+	"fork": true,
+	"turns": [
+		[
+			{
+				"say": "{{prompt}}"
+			}
+		]
+	],
+	"promptWhen": [
+		{
+			"match": "PL-POISON",
+			"steps": [
+				{
+					"error": {
+						"code": -32603,
+						"message": "Internal error: Rate limit reached for requests",
+						"data": {
+							"status": 429,
+							"type": "rate_limit_error",
+							"retryAfterSeconds": 1
+						}
+					},
+					"onlyOnce": true
+				},
+				{
+					"error": {
+						"code": -32603,
+						"message": "Provider refused request (400): bad message"
+					}
+				}
+			]
+		}
+	],
+	"followUp": [
+		{
+			"say": "Ready: {{reply}}"
+		}
+	]
+}

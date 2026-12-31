@@ -4,7 +4,7 @@
 
 // Session boundaries and turn inputs (#1166), and returns to an agent's own session (#1168),
 // asserted against a running sim; exits 1 on any failed assertion.
-//   W=<workspace> PRISMALENS_WORKSPACE_DIR=$W node scripts/fakes/conditions/session-boundaries.mjs \
+//   W=<workspace> PRISMALENS_HOME=$W node scripts/fakes/conditions/session-boundaries.mjs \
 //     --url <url> --state-dir .sim/fakes-state
 import { execFileSync } from "node:child_process";
 import {
@@ -15,6 +15,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
+import { threadPath } from "../../lib/thread-paths.mjs";
 import { setFakeCapability } from "../fake-acp-agent.mjs";
 import {
 	ACTIVE,
@@ -32,7 +33,7 @@ const RETRY_NOTE =
 	"The model provider asked to wait; continue where you left off.";
 const url = (arg("--url") ?? "").replace(/\/$/, "");
 const fakes = resolve(arg("--state-dir") ?? ".sim/fakes-state");
-const workspace = process.env.PRISMALENS_WORKSPACE_DIR ?? "";
+const workspace = process.env.PRISMALENS_HOME ?? "";
 /** @type {(p: string, i?: any) => Promise<any>} */
 let api;
 /** Every thread the run made, for the body check at the end. */
@@ -57,7 +58,7 @@ async function openingsAfter(
 	/** @type {number} */ from,
 ) {
 	for (let i = 0; i < 360; i++) {
-		const run = await api(`/investigations/${id}`);
+		const run = await api(`${threadPath(id)}`);
 		const evs = await events(api, id);
 		const opened = evs.filter((e) => e.kind === "session_opened");
 		if (opened.length > from && !ACTIVE.includes(run.status))
@@ -77,107 +78,69 @@ async function followUp(
 	text = "What changed since?",
 ) {
 	const from = await openedCount(id);
-	await api(`/investigations/${id}/messages`, {
+	await api(`${threadPath(id)}/messages`, {
 		method: "POST",
-		body: { text, mode: "queue", kind: "chat", ...body },
+		body: { text, mode: "queue", ...body },
 	});
 	return openingsAfter(id, from);
 }
 
 /** @param {string} id */
 async function body(id, /** @type {any} */ input) {
-	return api(`/investigations/${id}/turn-inputs/${input.inputId}`);
+	return api(`${threadPath(id)}/turn-inputs/${input.inputId}`);
 }
 
 function cap(/** @type {Parameters<typeof setFakeCapability>[0]} */ name, on) {
 	setFakeCapability(name, on, fakes);
 }
 
-async function fire() {
-	const token = readFileSync(
-		join(workspace, "PRISMALENS_WEBHOOK_SECRET_FILE"),
-		"utf8",
-	).trim();
-	const labels = {
-		alertname: `Session boundaries ${Date.now()} fake-session:${SESSION}`,
-		severity: "warning",
-		service: "simulated",
-	};
-	const res = await fetch(`${url}/api/webhooks/prometheus`, {
+async function scheduledCase() {
+	const { selection } = await api("/settings/harnesses");
+	const schedule = await api("/schedules", {
 		method: "POST",
-		headers: {
-			"content-type": "application/json",
-			"user-agent": "Alertmanager/0.28.1",
-			authorization: `Bearer ${token}`,
+		body: {
+			name: `Session boundaries ${Date.now()}`,
+			repositoryId: null,
+			brief: `fake-session:${SESSION}`,
+			recurrence: { type: "cron", expr: "0 9 1 1 *", timezone: "UTC" },
+			harness: selection.harness,
+			model: null,
+			effort: null,
+			accessLevel: null,
+			missedPolicy: "run_once",
+			catchUpMinutes: 60,
 		},
-		body: JSON.stringify({
-			version: "4",
-			groupKey: `{}:{alertname="${labels.alertname}"}`,
-			truncatedAlerts: 0,
-			status: "firing",
-			receiver: "prismalens",
-			groupLabels: { alertname: labels.alertname },
-			commonLabels: labels,
-			commonAnnotations: {},
-			externalURL: url,
-			alerts: [
-				{
-					status: "firing",
-					labels,
-					annotations: { summary: "p99 latency rose after a deploy" },
-					startsAt: new Date().toISOString(),
-					endsAt: "0001-01-01T00:00:00Z",
-					generatorURL: url,
-					fingerprint: `${SESSION}-${Date.now()}`,
-				},
-			],
-		}),
 	});
-	if (res.status >= 300)
-		throw new Error(`webhook ${res.status}: ${await res.text()}`);
-	const { alertIds } = await res.json();
-	const { incidentId } = await api(`/alerts/${alertIds[0]}`);
+	// The schedule exists only to start this run; it goes once the run ends.
 	let id;
-	for (let i = 0; i < 10 && !id; i++) {
-		const list = await api(`/investigations?incidentId=${incidentId}&limit=5`);
-		id = list.data?.[0]?.id;
-		if (!id) await sleep(500);
+	try {
+		const tick = await api(`/schedules/${schedule.id}/run`, { method: "POST" });
+		id = tick.run.id;
+		threads.add(id);
+		await ended(id);
+	} finally {
+		await api(`/schedules/${schedule.id}`, { method: "DELETE" });
 	}
-	if (!id)
-		({ investigationId: id } = await api(
-			`/incidents/${incidentId}/investigate`,
-			{
-				method: "POST",
-				body: {},
-			},
-		));
-	return /** @type {string} */ (id);
-}
-
-async function alertCase() {
-	const id = await fire();
-	threads.add(id);
-	await ended(id);
 	const evs = await events(api, id);
 	const first = evs.find((e) => e.kind === "session_opened");
 	check(
-		"alert run: how new, cause first",
+		"scheduled run: how new, cause first",
 		first?.how === "new" && first?.cause === "first",
 		first && { how: first.how, cause: first.cause },
 	);
 	const firstInput = evs.find((e) => e.kind === "turn_input");
 	check(
-		"alert run: session_opened before its first turn_input",
+		"scheduled run: session_opened before its first turn_input",
 		evs.indexOf(first) < evs.indexOf(firstInput),
 	);
 	const b = await body(id, firstInput);
 	check(
-		"alert run: the first body has a non-empty system part",
+		"scheduled run: the first body has a non-empty system part",
 		b.parts.some((p) => p.type === "system" && p.text.trim()),
 		b.parts.map((p) => p.type),
 	);
 	const t1 = (await events(api, id)).find((e) => e.kind === "turn_input");
-	check("alert run: attempt 1", t1.attempt === 1);
+	check("scheduled run: attempt 1", t1.attempt === 1);
 
 	let o = (await followUp(id, {})).opened[0];
 	check(
@@ -235,7 +198,7 @@ async function alertCase() {
 	);
 
 	const from = await openedCount(id);
-	await api(`/investigations/${id}/compact`, { method: "POST", body: {} });
+	await api(`${threadPath(id)}/compact`, { method: "POST", body: {} });
 	r = await openingsAfter(id, from);
 	o = r.opened[0];
 	const at = r.evs.indexOf(o);
@@ -296,7 +259,7 @@ async function alertCase() {
 		"start fresh: compaction summary stored",
 		summary?.phase === "completed" && !!summary.summary?.trim(),
 	);
-	const row = await api(`/investigations/${id}`);
+	const row = await api(`${threadPath(id)}`);
 	check(
 		"start fresh: session.compaction is summary",
 		row.session?.compaction === "summary",
@@ -337,7 +300,7 @@ async function agentSwitchCase() {
 	await ended(id);
 	await followUp(id, {}, "First follow-up");
 	await followUp(id, {}, "Second follow-up");
-	const before = await api(`/investigations/${id}`);
+	const before = await api(`${threadPath(id)}`);
 	await api("/settings/harness/check", {
 		method: "POST",
 		body: { id: "opencode" },
@@ -402,7 +365,7 @@ async function brokenLoadModelCase() {
 	check(
 		"broken load + model switch: the thread starts on an explicit other model",
 		start.opened[0]?.model === m0 &&
-			(await api(`/investigations/${id}`)).model === m0,
+			(await api(`${threadPath(id)}`)).model === m0,
 		{ opened: start.opened[0]?.model, target: model },
 	);
 	cap("brokenLoad", true);
@@ -420,7 +383,7 @@ async function brokenLoadModelCase() {
 	);
 	check(
 		"broken load + model switch: the thread stores the new model",
-		(await api(`/investigations/${id}`)).model === model,
+		(await api(`${threadPath(id)}`)).model === model,
 	);
 	r = await followUp(id, {}, "And after that?");
 	o = r.opened[0];
@@ -462,7 +425,7 @@ async function limitCase() {
 	const id = await startThread(api, "limit-mid-turn", "Limit then resume");
 	threads.add(id);
 	await ended(id);
-	await api(`/investigations/${id}/auto-resume`, {
+	await api(`${threadPath(id)}/auto-resume`, {
 		method: "PUT",
 		body: { on: true },
 	});
@@ -475,7 +438,7 @@ async function limitCase() {
 		"the limit's wake",
 	);
 	const from = await openedCount(id);
-	await api(`/investigations/${id}/retry-now`, { method: "POST", body: {} });
+	await api(`${threadPath(id)}/retry-now`, { method: "POST", body: {} });
 	const o = (await openingsAfter(id, from)).opened[0];
 	check("limit resume: cause limit", o.cause === "limit", o);
 }
@@ -522,9 +485,7 @@ async function snapshotCase() {
 	const first = (await events(api, id)).find(
 		(e) => e.kind === "turn_input" && e.attempt === 1,
 	);
-	const changes = await api(
-		`/investigations/${id}/changes?scope=all&patch=none`,
-	);
+	const changes = await api(`${threadPath(id)}/changes?scope=all&patch=none`);
 	const turns = (changes.repos ?? [])
 		.flatMap((r) => r.scoped?.turns ?? [])
 		.map((t) => t.seq);
@@ -583,7 +544,7 @@ async function restartCase() {
 			"the interrupted end",
 		);
 		const from = await openedCount(id);
-		await api(`/investigations/${id}/resume`, { method: "POST", body: {} });
+		await api(`${threadPath(id)}/resume`, { method: "POST", body: {} });
 		let o;
 		for (let i = 0; i < 120 && !o; i++) {
 			o = (await events(api, id)).filter((e) => e.kind === "session_opened")[
@@ -603,7 +564,7 @@ async function restartCase() {
 			`restart (${how}): its message carries the opening`,
 			m?.via?.session?.cause === "restart",
 		);
-		await api(`/investigations/${id}/cancel`, {
+		await api(`${threadPath(id)}/cancel`, {
 			method: "POST",
 			body: {},
 			ok: [404, 409],
@@ -721,13 +682,13 @@ async function sendAndEnd(
 	ms = 180_000,
 ) {
 	const before = (await events(api, id)).length;
-	await api(`/investigations/${id}/messages`, {
+	await api(`${threadPath(id)}/messages`, {
 		method: "POST",
-		body: { text, mode: "queue", kind: "chat", ...fields },
+		body: { text, mode: "queue", ...fields },
 	});
 	const until = Date.now() + ms;
 	while (Date.now() < until) {
-		const run = await api(`/investigations/${id}`);
+		const run = await api(`${threadPath(id)}`);
 		const evs = await events(api, id);
 		if (evs.length > before && !ACTIVE.includes(run.status))
 			return { evs: evs.slice(before), run };
@@ -737,7 +698,7 @@ async function sendAndEnd(
 }
 
 const seenOf = async (/** @type {string} */ id, harness = "opencode") =>
-	(await api(`/investigations/${id}`)).sessions?.find(
+	(await api(`${threadPath(id)}`)).sessions?.find(
 		(/** @type {any} */ s) => s.harness === harness,
 	);
 
@@ -760,7 +721,7 @@ async function leftOpenCode(/** @type {string} */ title, early0 = {}) {
 		});
 	}
 	await ended(id);
-	const first = await api(`/investigations/${id}`);
+	const first = await api(`${threadPath(id)}`);
 	if (first.harness !== "opencode")
 		throw new Error(`${title}: started on ${first.harness}, not OpenCode`);
 	const tag = Date.now().toString(36);
@@ -836,12 +797,11 @@ async function p1() {
 		const before = await seenOf(t.id);
 		cap("holdSetMode", true);
 		try {
-			await api(`/investigations/${t.id}/messages`, {
+			await api(`${threadPath(t.id)}/messages`, {
 				method: "POST",
 				body: {
 					text: "Back, then stopped",
 					mode: "queue",
-					kind: "chat",
 					harness: "opencode",
 				},
 			});
@@ -852,7 +812,7 @@ async function p1() {
 				60_000,
 				"the return's reopen",
 			);
-			await api(`/investigations/${t.id}/cancel`, {
+			await api(`${threadPath(t.id)}/cancel`, {
 				method: "POST",
 				body: {},
 				ok: [404, 409],
@@ -893,12 +853,11 @@ async function p2() {
 				const t = await leftOpenCode(`P2 ${auto ? "auto" : "operator"}`);
 				cap("holdSetMode", true);
 				try {
-					await api(`/investigations/${t.id}/messages`, {
+					await api(`${threadPath(t.id)}/messages`, {
 						method: "POST",
 						body: {
 							text: "Back before the crash",
 							mode: "queue",
-							kind: "chat",
 							harness: "opencode",
 						},
 					});
@@ -928,7 +887,7 @@ async function p2() {
 				for (let i = 0; ; i++) {
 					try {
 						({ api } = await connect(url));
-						await api(`/investigations/${t.id}`);
+						await api(`${threadPath(t.id)}`);
 						break;
 					} catch (e) {
 						if (i >= 30) throw e;
@@ -945,12 +904,11 @@ async function p2() {
 					);
 					// An interrupted follow-up is put back, not left to POST /resume (409): the
 					// operator's way back is sending it again (#1168).
-					await api(`/investigations/${t.id}/messages`, {
+					await api(`${threadPath(t.id)}/messages`, {
 						method: "POST",
 						body: {
 							text: "Back before the crash, again",
 							mode: "queue",
-							kind: "chat",
 							harness: "opencode",
 						},
 					});
@@ -1056,9 +1014,7 @@ async function p3() {
 async function p4() {
 	await proof("P4 a send planned before the last switch", async () => {
 		const t = await leftOpenCode("P4 stale plan");
-		const preview = await api(
-			`/investigations/${t.id}/handoff?harness=opencode`,
-		);
+		const preview = await api(`${threadPath(t.id)}/handoff?harness=opencode`);
 		check(
 			"P4: the earlier preview said return",
 			preview.route === "return",
@@ -1127,9 +1083,9 @@ async function p6() {
 			model: "claude-sonnet-5-5",
 		});
 		const preview = await api(
-			`/investigations/${t.id}/handoff?harness=opencode&defaultModel=true`,
+			`${threadPath(t.id)}/handoff?harness=opencode&defaultModel=true`,
 		);
-		const named = (await api(`/investigations/${t.id}`)).sessions?.find(
+		const named = (await api(`${threadPath(t.id)}`)).sessions?.find(
 			(/** @type {any} */ s) => s.harness === "opencode",
 		);
 		check(
@@ -1188,7 +1144,7 @@ async function p7() {
 			cap("refuseEffort", false);
 		}
 		const from = await openedCount(id);
-		await api(`/investigations/${id}/compact`, { method: "POST", body: {} });
+		await api(`${threadPath(id)}/compact`, { method: "POST", body: {} });
 		const c = await openingsAfter(id, from);
 		check(
 			"P7: the compact ran on Claude Code's own session",
@@ -1223,7 +1179,7 @@ async function p8() {
 			model: "claude-opus-5-5",
 			effort: "high",
 		});
-		const row = await api(`/investigations/${t.id}`);
+		const row = await api(`${threadPath(t.id)}`);
 		check(
 			"P8: the return's row holds what OpenCode accepted",
 			back.o.how === "return" &&
@@ -1245,7 +1201,7 @@ async function p8() {
 				config.includes("effort=high"),
 			{ how: again.o.how, config },
 		);
-		const later = await api(`/investigations/${t.id}`);
+		const later = await api(`${threadPath(t.id)}`);
 		check(
 			"P8: and the thread still shows them",
 			later.model === "claude-opus-5-5" && later.effort === "high",
@@ -1266,7 +1222,7 @@ async function returnProofs() {
 }
 
 function dbSize() {
-	const db = join(workspace, "prismalens.db");
+	const db = join(workspace, "data", "prismalens.db");
 	return ["", "-wal"].reduce(
 		(n, s) => n + (existsSync(db + s) ? statSync(db + s).size : 0),
 		0,
@@ -1275,10 +1231,10 @@ function dbSize() {
 
 async function main() {
 	if (!url) throw new Error("Pass --url <the sim's app URL>.");
-	if (!workspace) throw new Error("Set PRISMALENS_WORKSPACE_DIR.");
+	if (!workspace) throw new Error("Set PRISMALENS_HOME.");
 	({ api } = await connect(url));
 	started = Date.now();
-	// Claude Code takes the brief as its system prompt, so the alert case can see a system part.
+	// Claude Code takes the brief as its system prompt, so the scheduled case can see a system part.
 	await api("/settings/harness/check", {
 		method: "POST",
 		body: { id: "claude-code" },
@@ -1293,7 +1249,7 @@ async function main() {
 		return;
 	}
 	const before = dbSize();
-	await alertCase();
+	await scheduledCase();
 	await chatCase();
 	await agentSwitchCase();
 	await brokenLoadCase();

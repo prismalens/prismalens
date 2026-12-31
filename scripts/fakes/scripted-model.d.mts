@@ -33,28 +33,35 @@ export interface RowRun {
 	isolation?: "probe" | "clean";
 	/** Gives the run a shared stdio marker server, then takes the session up again with `session/load` (#1180 §3.3). */
 	sharedSet?: boolean;
+	/** Puts PrismaLens's outside address in the person's config and reads the tools a thread is offered. */
+	outsideEntry?: boolean;
 }
 
 export type Expectation =
-	| "report"
-	| "tool-report"
+	| "first-message"
+	| "answer"
+	| "tool-answer"
 	| "allowed"
 	| "declined"
 	| "cancelled"
 	/** Known failure: cancelled, but the tool's process outlives the run; fails once the agent fixes it. */
 	| "cancelled-orphaned"
 	| "error"
+	| "empty"
+	| "refused"
 	| "fault"
 	/** The agent exits before it answers anything, and PrismaLens says so. */
 	| "exited"
 	| "modes"
 	| "parallel"
-	/** PrismaLens's own tools were called as `gateway` says, and the run reported (#848). */
+	/** PrismaLens's own tools were called as `gateway` says, and the run answered (#848). */
 	| "gateway"
 	/** No seeded marker fired under isolation, after the same markers fired without it (#1180). */
 	| "no-user-code"
 	/** The shared server's tool was called beside PrismaLens's, on the first session and after a load (#1180). */
-	| "shared-set";
+	| "shared-set"
+	/** A thread is offered none of the outside address's tools, and keeps its own and the person's others. */
+	| "outside-left-out";
 
 /** What a `gateway` row expects PrismaLens's tools to have recorded, in order. */
 export interface GatewayExpectation {
@@ -65,17 +72,6 @@ export interface GatewayExpectation {
 		outputHas?: string;
 		input?: Record<string, unknown>;
 	}[];
-	records?: { evidence?: string[]; hypotheses?: string[] };
-	/** Words each recorded evidence item's observation must hold, by id. */
-	evidenceHas?: Record<string, string>;
-	/** Each recorded evidence item's exact quote and source, by id. */
-	evidenceQuote?: Record<string, string>;
-	evidenceSource?: Record<string, string>;
-	/** Each recorded hypothesis's status and the evidence ids it links, by id. */
-	hypothesisIs?: Record<
-		string,
-		{ status: string; evidenceIds: string[]; statement?: string }
-	>;
 	/** Titles of the HTML pages the run must have published (#871). */
 	artifacts?: string[];
 }
@@ -86,10 +82,16 @@ export interface Row {
 	title: string;
 	run: RowRun;
 	expect: Expectation;
-	/** Where an agent legitimately differs: its outcome and the one-line reason. */
+	terminalFailure?: string[];
+	/** Where an agent legitimately differs: its outcome, the one-line reason, and the CLI version that ends it. */
 	agents?: Record<
 		string,
-		{ expect: Expectation; why: string; failure?: string | null }
+		{
+			expect: Expectation;
+			why: string;
+			failure?: string | null;
+			until?: string;
+		}
 	>;
 	/** The provider stop the run's last error is classified as (#1101): `key_rejected`, `out_of_credit`... */
 	failure?: string;
@@ -116,7 +118,6 @@ export interface ScriptedModel {
 
 export const SCENARIOS_DIR: string;
 export const SCRIPTED_KEY: string;
-export const SCRIPTED_REPORT: Record<string, unknown>;
 export function agentTools(): Record<string, AgentTools>;
 export function matrixRows(): Row[];
 export function resolveEntry(

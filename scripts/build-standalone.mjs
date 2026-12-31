@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+
 // Build standalone CLI archive with bundled Node runtime (#717).
 // Native addons require building on the target platform; no new dependencies.
 
@@ -12,7 +13,6 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
-	renameSync,
 	rmSync,
 	statSync,
 	writeFileSync,
@@ -20,6 +20,9 @@ import {
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolveWindowsPowerShell } from "../apps/runtime/src/host/config/utils/windows-powershell.ts";
+import { archiveRoot } from "./install/package-manifests.mjs";
+import { installApp } from "./lib/app-lock.mjs";
 import {
 	addLicences,
 	agentSdkProblems,
@@ -68,12 +71,12 @@ function resolveTarball(argTarball) {
 		}
 		return abs;
 	}
-	const tarballTxt = join(REPO_ROOT, "packages/cli/dist-pack/tarball.txt");
+	const tarballTxt = join(REPO_ROOT, "apps/runtime/dist-pack/tarball.txt");
 	if (existsSync(tarballTxt)) {
 		const p = readFileSync(tarballTxt, "utf8").trim();
 		if (existsSync(p)) return p;
 	}
-	const distPack = join(REPO_ROOT, "packages/cli/dist-pack");
+	const distPack = join(REPO_ROOT, "apps/runtime/dist-pack");
 	if (existsSync(distPack)) {
 		const f = readdirSync(distPack).find((e) => e.endsWith(".tgz"));
 		if (f) return join(distPack, f);
@@ -242,7 +245,7 @@ function extractNodeArchive(archivePath, destDir) {
 			}
 			if (!extracted) {
 				execFileSync(
-					"powershell",
+					resolveWindowsPowerShell(),
 					[
 						"-NoProfile",
 						"-Command",
@@ -320,7 +323,7 @@ if exist "%SCRIPT_DIR%..\\node\\node.exe" (
 	}
 }
 
-function packageArchive(stageDir, bundleName, outDir, isWindows) {
+function packageArchive(stageDir, bundleName, rootName, outDir, isWindows) {
 	mkdirSync(outDir, { recursive: true });
 	const archiveName = isWindows ? `${bundleName}.zip` : `${bundleName}.tar.gz`;
 	const archivePath = join(outDir, archiveName);
@@ -332,7 +335,7 @@ function packageArchive(stageDir, bundleName, outDir, isWindows) {
 	if (isWindows) {
 		let zipped = false;
 		try {
-			execFileSync("7z", ["a", "-tzip", archivePath, bundleName], {
+			execFileSync("7z", ["a", "-tzip", archivePath, rootName], {
 				cwd: stageDir,
 				stdio: "pipe",
 			});
@@ -342,7 +345,7 @@ function packageArchive(stageDir, bundleName, outDir, isWindows) {
 		}
 		if (!zipped) {
 			try {
-				execFileSync("tar", ["-a", "-cf", archivePath, bundleName], {
+				execFileSync("tar", ["-a", "-cf", archivePath, rootName], {
 					cwd: stageDir,
 					stdio: "pipe",
 				});
@@ -353,17 +356,17 @@ function packageArchive(stageDir, bundleName, outDir, isWindows) {
 		}
 		if (!zipped) {
 			execFileSync(
-				"powershell",
+				resolveWindowsPowerShell(),
 				[
 					"-NoProfile",
 					"-Command",
-					`Compress-Archive -Path '${join(stageDir, bundleName)}' -DestinationPath '${archivePath}' -Force`,
+					`Compress-Archive -Path '${join(stageDir, rootName)}' -DestinationPath '${archivePath}' -Force`,
 				],
 				{ stdio: "inherit" },
 			);
 		}
 	} else {
-		execFileSync("tar", ["-czf", archivePath, "-C", stageDir, bundleName], {
+		execFileSync("tar", ["-czf", archivePath, "-C", stageDir, rootName], {
 			stdio: "inherit",
 		});
 	}
@@ -408,7 +411,8 @@ async function main() {
 	const stage = mkdtempSync(join(tmpdir(), "pl-standalone-stage-"));
 	try {
 		const bundleName = `prismalens-${version}-${target}`;
-		const bundleDir = join(stage, bundleName);
+		const rootName = archiveRoot(version, target);
+		const bundleDir = join(stage, rootName);
 		mkdirSync(bundleDir, { recursive: true });
 
 		// 1. Extract Node into <stage>/node/
@@ -445,9 +449,8 @@ async function main() {
 			throw new Error(`Bundled npm-cli.js not found in ${nodeDir}`);
 		}
 
-		// 2. Install the tarball globally with the BUNDLED node's npm, then relocate the
-		// package to <bundle>/app: the npm global tree, minus the lib/node_modules prefix (#906).
-		const globalDir = join(stage, ".g");
+		// 2. Unpack the tarball to <bundle>/app and install its locked tree there with the
+		// BUNDLED node's npm: the layout a global install gives, without its prefix (#906).
 		console.log(`==> Installing ${tarballPath} with bundled node npm`);
 		const nodeBinDir = dirname(bundledNode);
 		const rawPath =
@@ -465,47 +468,25 @@ async function main() {
 			env.Path = env.PATH;
 		}
 
-		installWithRetry(
-			bundledNode,
-			[
-				bundledNpmCli,
-				"install",
-				"-g",
-				"--prefix",
-				globalDir,
-				"--omit=dev",
-				"--no-audit",
-				"--no-fund",
-				tarballPath,
-			],
-			{
-				stdio: "inherit",
-				env,
-			},
-		);
-		const installed = [
-			join(globalDir, "lib", "node_modules", "prismalens"),
-			join(globalDir, "node_modules", "prismalens"),
-		].find((p) => existsSync(p));
-		if (!installed)
-			throw new Error(`npm installed no prismalens under ${globalDir}`);
+		// --allow-missing-licences: only for an already-published version rebuilt as an upgrade fixture,
+		// whose tree predates licences/ entries added for newer dependencies, and may predate the lock.
+		const oldRelease = process.argv.includes("--allow-missing-licences");
 		const appDir = join(bundleDir, "app");
-		renameSync(installed, appDir);
-		rmSync(globalDir, { recursive: true, force: true });
+		installApp(tarballPath, appDir, {
+			npm: { command: bundledNode, args: [bundledNpmCli] },
+			install: installWithRetry,
+			env,
+			unlocked: oldRelease,
+		});
 
 		const hollow = hollowPackages(appDir);
 		if (hollow.length > 0) {
 			throw new Error(`npm left packages empty: ${hollow.join(", ")}`);
 		}
 		const appModules = join(appDir, "node_modules");
-		// --allow-missing-licences: only for an already-published version rebuilt as an upgrade fixture,
-		// whose tree predates licences/ entries added for newer dependencies.
-		const oldRelease = process.argv.includes("--allow-missing-licences");
-		addLicences(
-			appModules,
-			join(REPO_ROOT, "packages", "desktop", "licences"),
-			{ skipAbsent: oldRelease },
-		);
+		addLicences(appModules, join(REPO_ROOT, "apps", "desktop", "licences"), {
+			skipAbsent: oldRelease,
+		});
 		const pruned = prune(appModules);
 		const sdk = agentSdkProblems(appDir);
 		if (sdk.length > 0) throw new Error(sdk.join("\n"));
@@ -542,7 +523,7 @@ async function main() {
 
 		// 4. Package as prismalens-<version>-<target>.tar.gz or .zip
 		console.log(`==> Packaging standalone archive in ${outDir}`);
-		packageArchive(stage, bundleName, outDir, isWindows);
+		packageArchive(stage, bundleName, rootName, outDir, isWindows);
 	} finally {
 		rmSync(stage, { recursive: true, force: true });
 	}

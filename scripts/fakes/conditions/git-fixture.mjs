@@ -6,7 +6,7 @@
 // git.branch-deleted, git.worktree-disk. Each makes a fresh repo with a bare remote, runs a
 // thread on it (fake session diff-turns), then induces the state and stamps what git shows.
 // worktree-disk needs the API started with api-preload.mjs and PRISMALENS_CONDITIONS=low-disk.
-//   PRISMALENS_WORKSPACE_DIR=<ws> node scripts/fakes/conditions/git-fixture.mjs git.conflict --url http://127.0.0.1:3410
+//   PRISMALENS_HOME=<ws> node scripts/fakes/conditions/git-fixture.mjs git.conflict --url http://127.0.0.1:3410
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -245,7 +245,7 @@ async function main() {
 		process.exitCode = condition ? 1 : 0;
 		return;
 	}
-	const workspace = process.env.PRISMALENS_WORKSPACE_DIR ?? "";
+	const workspace = process.env.PRISMALENS_HOME ?? "";
 	const url = (arg("--url") ?? "http://127.0.0.1:3000").replace(/\/$/, "");
 	const { api } = await connect(url);
 	const detail = await withNamedBranches(api, () => make({ api, workspace }));

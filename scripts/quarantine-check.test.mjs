@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -137,8 +138,8 @@ test("the repository's own e2e tree passes with its current tags", () => {
 	const root = join(
 		dirname(fileURLToPath(import.meta.url)),
 		"..",
-		"packages",
-		"frontend",
+		"apps",
+		"web",
 		"e2e",
 	);
 	const tags = findTags(root);

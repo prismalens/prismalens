@@ -1,0 +1,7 @@
+- text: A long message, clamped to three lines
+- list:
+  - listitem:
+    - 'img "Sent by: Another thread"'
+    - text: /Payments \d+[hmsp]+ 9:\d+ AM/
+    - paragraph: Retries from checkout double the load on the pool. Retries from checkout double the load on the pool. Retries from checkout double the load on the pool. Retries from checkout double the load on the pool. Retries from checkout double the load on the pool. Retries from checkout double the load on the pool. Retries from checkout double the load on the pool. Retries from checkout double the load on the pool. Retries from checkout double the load on the pool. Retries from checkout double the load on the pool.
+    - button "Show more"

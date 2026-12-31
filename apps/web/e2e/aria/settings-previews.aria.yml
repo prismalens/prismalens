@@ -1,0 +1,12 @@
+- 'heading "Previews: on, off, one that asks first, one that can''t be read" [level=2]'
+- heading "Try features before they're finished. You can turn each one off again." [level=3]
+- text: "Groups Put threads in named groups in the sidebar. When you turn it off: Nothing is lost."
+- link "Tell us what's wrong":
+  - /url: https://github.com/prismalens/prismalens/issues
+- switch "Groups" [checked]
+- text: "Commands that keep running after the agent's turn ends Let an agent leave a command running, such as a dev server, after its turn ends. When you turn it off: Commands still running are stopped. Their output is kept."
+- switch "Commands that keep running after the agent's turn ends" [checked]
+- text: "Queue Line up messages while an agent works. When you turn it off: Nothing is lost."
+- switch "Queue"
+- text: "Jobs See and pause scheduled jobs. When you turn it off: Nothing is lost. This switch couldn't be read, so the feature is off."
+- switch "Jobs"

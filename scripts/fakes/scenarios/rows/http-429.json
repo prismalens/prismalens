@@ -3,7 +3,7 @@
 	"kind": "negative",
 	"title": "429 with Retry-After",
 	"run": {},
-	"expect": "report",
+	"expect": "answer",
 	"fixtures": [
 		{
 			"match": {
@@ -40,7 +40,7 @@
 				"inConversation": "[row:http-429]"
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			}
 		}
 	]

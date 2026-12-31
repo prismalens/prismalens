@@ -1,0 +1,5 @@
+- 'heading "Agents: Check all, the kept check''s time and a newer failed try" [level=2]'
+- heading "Agents" [level=3]
+- button "Check all"
+- time: /Checked [\d,.]+[bkmBKM]+ ago/
+- time: /Last try failed [\d,.]+[bkmBKM]+ ago/

@@ -42,7 +42,7 @@
 				"resultContains": "ScenarioProposal"
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			}
 		}
 	]

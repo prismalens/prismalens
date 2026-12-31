@@ -1,0 +1,55 @@
+{
+	"description": "A scripted turn for the transcript journeys (e2e/journeys/transcript.spec.ts).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.85.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"say": "Running the checks.\n\n"
+			},
+			{
+				"tool": {
+					"id": "f1",
+					"title": "`make lint`",
+					"rawInput": {
+						"command": "make lint"
+					},
+					"output": "lint is clean"
+				}
+			},
+			{
+				"tool": {
+					"id": "f2",
+					"title": "`make check`",
+					"rawInput": {
+						"command": "make check"
+					},
+					"fail": "queue is full\nexit code 2"
+				}
+			},
+			{
+				"tool": {
+					"id": "f3",
+					"title": "`make notes`",
+					"rawInput": {
+						"command": "make notes"
+					},
+					"output": "notes written"
+				}
+			},
+			{
+				"delayMs": 700
+			},
+			{
+				"say": "One check failed."
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "Noted: {{prompt}}."
+		}
+	]
+}

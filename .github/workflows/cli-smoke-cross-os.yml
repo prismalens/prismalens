@@ -37,7 +37,9 @@ name: Cross-OS CLI smoke
 
 on:
   # A PR runs it only when it changes this smoke itself or is a release PR (#1052): the
-  # packaged CLI on three OSes is proved on every merge to main and nightly instead.
+  # packaged CLI and the app boot on three OSes are proved on every push to main (#1372) and nightly.
+  push:
+    branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
@@ -45,9 +47,13 @@ on:
       - "scripts/cross-os-smoke.sh"
       - "scripts/cross-os-app-boot.mjs"
       - "scripts/lib/app-boot-retry.mjs"
+      - "apps/runtime/src/host/config/utils/windows-powershell.ts"
       - ".release-please-manifest.json"
-  schedule:
-    - cron: "11 4 * * *"
+  # Daily after the agent probe, which itself runs after Nightly: one scheduled fanout at a time.
+  workflow_run:
+    workflows: ["Agent releases (probe and pin bumps)"]
+    types: [completed]
+    branches: [main]
   release:
     types: [published]
   workflow_dispatch:
@@ -60,8 +66,9 @@ on:
 permissions:
   contents: read
 
+# A newer push to main cancels the smoke it supersedes, as in ci.yml (#1412).
 concurrency:
-  group: cross-os-smoke-${{ github.workflow }}-${{ github.ref }}
+  group: cross-os-smoke-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -145,8 +152,10 @@ jobs:
     steps:
       # ci.yml's `Pack npm tarball` job packs the same commit; wait for it and take its
       # artifact (#885). Anything but a green pack there falls through to packing below.
+      # Only a push or a PR has a ci.yml run on its commit; a daily smoke packs at once.
       - name: Reuse the tarball from ci.yml's pack job
         id: reuse
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -180,7 +189,7 @@ jobs:
 
       - name: Setup Node
         if: steps.reuse.outputs.found != 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -240,7 +249,7 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
 
@@ -305,7 +314,7 @@ jobs:
   # here", and conflating them would hide which of the two a red cell means.
   # It is also the only job in the repo that installs the artifact the way a
   # user does — `npm i -g` — and the only cross-platform coverage of
-  # better-sqlite3's native binding and Nest's single-origin SPA serving.
+  # better-sqlite3's native binding and the API's single-origin SPA serving.
   app-boot:
     name: App boot (${{ matrix.os }})
     needs: [mode, pack]
@@ -317,7 +326,7 @@ jobs:
       needs.pack.result != 'failure' &&
       needs.pack.result != 'cancelled'
     runs-on: ${{ matrix.os }}
-    # Boot + first-run migration + a forked investigation child, on the slowest
+    # Boot + first-run migration + a forked thread child, on the slowest
     # of the three runners. Generous, but bounded — a hung `pl up` must not sit
     # on the default 360-minute ceiling.
     timeout-minutes: 30
@@ -345,12 +354,13 @@ jobs:
             scripts/cross-os-app-boot.mjs
             scripts/lib/app-boot-retry.mjs
             scripts/lib/npm-install-retry.mjs
-            packages/@prismalens/engine/scripts/refusal-gate-check.mjs
+            apps/runtime/src/host/config/utils/windows-powershell.ts
+            apps/runtime/scripts/engine/refusal-gate-check.mjs
             .nvmrc
           sparse-checkout-cone-mode: false
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
 

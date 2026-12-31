@@ -8,11 +8,12 @@
 // The server must run the fake agent first on its PATH (`node scripts/fakes/huge-diff.mjs --install <bin-dir>`).
 // Keep the workspace path short on Windows: the branch has paths near 110 characters.
 // `--measure` then times it on the slow link and writes the huge.diff stamp (huge-diff-measure.mjs).
-//   PRISMALENS_WORKSPACE_DIR=<server's workspace> node scripts/fakes/huge-diff.mjs --url http://127.0.0.1:3000 [--measure [--ui <ui url>]]
+//   PRISMALENS_HOME=<server's workspace> node scripts/fakes/huge-diff.mjs --url http://127.0.0.1:3000 [--measure [--ui <ui url>]]
 import { execFileSync, execSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { threadPath } from "../lib/thread-paths.mjs";
 import { installFakeAgent, releaseRun } from "./fake-acp-agent.mjs";
 
 const TITLE = "Review the integration branch";
@@ -76,9 +77,9 @@ async function main() {
 		return;
 	}
 	const url = (arg("--url") ?? "http://127.0.0.1:3000").replace(/\/$/, "");
-	const workspace = process.env.PRISMALENS_WORKSPACE_DIR;
+	const workspace = process.env.PRISMALENS_HOME;
 	if (!workspace)
-		throw new Error("Set PRISMALENS_WORKSPACE_DIR to the server's workspace.");
+		throw new Error("Set PRISMALENS_HOME to the server's workspace.");
 	const here = gitIn(resolve(HERE, "../.."));
 	const head = here("rev-parse", arg("--head") ?? "origin/feat/w2-cp");
 	const base = here("merge-base", arg("--base") ?? "origin/main", head);
@@ -89,7 +90,7 @@ async function main() {
 	);
 
 	const out = execSync(
-		"pnpm --silent --filter prismalens dev pair --operator",
+		"pnpm --silent --filter prismalens cli pair --operator",
 		{ encoding: "utf8", env: process.env },
 	);
 	const token = out.match(/\/pair#([^\s#]+)/)?.[1];
@@ -167,7 +168,7 @@ async function main() {
 	}
 
 	const key = `huge-diff-${Date.now()}`;
-	const { investigationId: id } = await api("/threads", {
+	const { threadId: id } = await api("/threads", {
 		method: "POST",
 		body: {
 			subject: { kind: "project", repositoryId: project.id },
@@ -176,7 +177,7 @@ async function main() {
 	});
 	let cwd;
 	for (let i = 0; i < 240 && !cwd; i++) {
-		const run = await api(`/investigations/${id}`);
+		const run = await api(`${threadPath(id)}`);
 		cwd = run.status === "running" ? run.workspace?.cwd : undefined;
 		if (!cwd) await sleep(500);
 	}
@@ -187,7 +188,7 @@ async function main() {
 	wt("reset", "-q");
 	releaseRun(key, process.env.PRISMALENS_FAKES_STATE);
 	for (let i = 0; i < 240; i++) {
-		const run = await api(`/investigations/${id}`);
+		const run = await api(`${threadPath(id)}`);
 		if (!["pending", "running", "queued"].includes(run.status)) {
 			// Named last: a thread that has the title is one the head was applied to and the run released.
 			await api(`/threads/${id}/title`, {

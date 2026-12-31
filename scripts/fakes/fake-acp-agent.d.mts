@@ -1,13 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+/** One ACP `session/request_permission` option, as an agent offers it. */
+export interface PermissionOption {
+	optionId: string;
+	name: string;
+	kind: "allow_once" | "allow_always" | "reject_once" | "reject_always";
+}
+
 export interface ToolStep {
+	/** `{{call}}` is filled with an id unique to this process's call. */
 	id: string;
 	title: string;
 	kind?: string;
 	rawInput: Record<string, unknown>;
-	/** true: send a permission request first; the run waits on the operator's answer (#673 w21). */
-	ask?: boolean;
+	/**
+	 * true: send a permission request first; the run waits on the operator's answer (#673 w21).
+	 * "config": ask only when the launch's opencode.json rule for the tool asks, as OpenCode does.
+	 */
+	ask?: boolean | "config";
+	/** With `ask`: the options offered instead of the default three; an answer naming none of them fails the call. */
+	permissionOptions?: PermissionOption[];
+	/** With `ask`: says `Permission reply: <optionId>.` (or `cancelled`, or `<id> was not offered`) once answered. */
+	permissionReceipt?: boolean;
 	/** With `ask`: the agent exits this many ms into the wait, so the run ends with its ask open. */
 	exitWhileAsking?: number;
 	output?: string;
@@ -59,6 +74,21 @@ export interface Step {
 	stderr?: string;
 	exit?: number;
 	waitForCancel?: boolean;
+	/** With `waitForCancel`: the steps after it play on, so the cancelled turn can end `end_turn`. */
+	keepGoing?: boolean;
+	/** Publishes OpenCode's `session.status` on the `--port` server's event streams. */
+	sessionStatus?: {
+		/** Absent: the session being prompted. */
+		sessionID?: string;
+		type: "busy" | "retry";
+		attempt?: number;
+		message?: string;
+		action?: Record<string, string>;
+		/** Sent as `next`, this many ms after the event is published. */
+		retryInMs?: number;
+	};
+	/** Removes the file the named env variable points at, as a consumer acknowledging it (#1365). */
+	unlinkEnvFile?: string;
 	/** Hold until `releaseRun(key)` names a key the first prompt contains. */
 	waitForRelease?: boolean;
 	stop?: string;
@@ -68,6 +98,8 @@ export interface Step {
 	readLinks?: boolean;
 	/** Ends the turn with this JSON-RPC error instead of a stop reason. */
 	error?: RpcErrorStep;
+	/** With `error`: only the first arrival of this exact prompt is refused; steps after it play on a repeat. */
+	onlyOnce?: boolean;
 	/** Fields the prompt's answer carries beside its stop reason, such as `usage` (#1101). */
 	respond?: Record<string, unknown>;
 	/** Plays `steps` up to `times` times, `{{i}}` filled with the pass; a cancel stops it (#1101). */
@@ -90,15 +122,19 @@ export interface FakeSession {
 		| { name: string; description: string; input?: { hint: string } }[]
 		| false;
 	configOptions?: unknown[];
-	/** `session/new`'s `modes`; absent advertises Claude Code's modes and OpenCode's agents (#673 w21). */
+	/** `session/new`'s `modes`; absent advertises Claude Code's modes and OpenCode's agents (#673 w21); null, none. */
 	modes?: {
 		currentModeId: string;
 		availableModes: { id: string; name: string; description?: string }[];
-	};
+	} | null;
 	turns?: Step[][];
 	followUp?: Step[];
 	/** A follow-up whose prompt contains `match` plays `steps` instead of `followUp` (#1024). */
 	followUpWhen?: { match: string; steps: Step[] }[];
+	/** Any turn, a fresh process's first too: the `match` latest in the prompt's last paragraph plays its `steps`. */
+	promptWhen?: { match: string; steps: Step[] }[];
+	/** A prompt holding this text (the agent's own earlier reply, restated by a handoff) skips `turns`. */
+	resumedWhen?: string;
 	load?: Step[];
 	/** Answers a message to the run still in this process; `followUp` answers one after session/load. */
 	steer?: Step[];
@@ -121,11 +157,12 @@ export const FAKE_AGENT_PATH: string;
 export function loadSession(nameOrPath: string): FakeSession;
 export function mcpReplyJson(body: string, contentType: string): string;
 export function releaseDir(stateDir?: string): string;
-export function setFakeProtocolVersion(
-	version: number | null,
+export function releaseRun(key: string, stateDir?: string): void;
+/** How the fakes answer `session/load` and `session/resume`: an error, no answer, or as usual (#1334 L3-04). */
+export function setFakeOpenError(
+	err: { code: number; message: string; data?: unknown } | "hang" | null,
 	stateDir?: string,
 ): void;
-export function releaseRun(key: string, stateDir?: string): void;
 export function setFakeCapability(
 	name:
 		| "additionalDirectories"
@@ -140,7 +177,9 @@ export function setFakeCapability(
 		| "refuseEffort"
 		| "holdSetMode"
 		| "fork"
-		| "ignoreForkPoint",
+		| "ignoreForkPoint"
+		| "exitOnOpen"
+		| "exitOnEveryOpen",
 	on: boolean,
 	stateDir?: string,
 ): void;
@@ -156,6 +195,11 @@ export function fakeForks(stateDir?: string): {
 	kept: number;
 	at: number;
 }[];
+export function fakeEffects(stateDir?: string): {
+	toolCallId: string;
+	sessionId: string;
+	at: number;
+}[];
 export function installFakeAgent(
 	binDir: string,
 	opts?: {
@@ -164,5 +208,7 @@ export function installFakeAgent(
 		stateDir?: string;
 		/** Advertise HTTP MCP, so runs offer the gateway and `call` steps work. */
 		mcp?: boolean;
+		/** Printed by `<bin> --version` and reported at initialize; absent, `--version` starts the agent as before. */
+		version?: string;
 	},
 ): string[];

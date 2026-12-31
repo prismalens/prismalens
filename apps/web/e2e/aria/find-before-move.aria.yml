@@ -1,0 +1,13 @@
+- text: Counted, no move yet; Match case on, Tools only
+- search "Find in thread":
+  - searchbox "Find in thread": orders_created_at
+  - text: /…\/\d+/
+  - group "Find in":
+    - button "All"
+    - button "Mine"
+    - button "Agent"
+    - button "Tools" [pressed]
+  - button "Match case" [pressed]
+  - button "Previous match"
+  - button "Next match"
+  - button "Close find"

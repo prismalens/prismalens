@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-export const AGENTS_DIR = "packages/@prismalens/providers/src/agent";
+export const AGENTS_DIR = "packages/wire/src/providers/agent";
 /** Days a release soaks before its pin moves, unless its pin.json says otherwise. */
 export const DEFAULT_RELEASE_AGE_DAYS = 3;
 
@@ -49,6 +49,14 @@ export const pythonPins = (root = ROOT) =>
 		agentPins(root)
 			.filter((p) => p.cli.channel === "pypi")
 			.map((p) => [p.cli.package, p.with ?? []]),
+	);
+
+/** What an npm CLI installs at its own version into a folder holding plugins: `{ [cli package]: packages }`. */
+export const pluginDeps = (root = ROOT) =>
+	Object.fromEntries(
+		agentPins(root)
+			.filter((p) => p.pluginDeps?.length)
+			.map((p) => [p.cli.package, p.pluginDeps]),
 	);
 
 /** What a Python pin needs that its channel does not cap: `{ [cli package]: constraints }`. */

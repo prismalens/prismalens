@@ -1,0 +1,74 @@
+{
+	"description": "A scripted turn for the transcript journeys (e2e/journeys/transcript.spec.ts).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.85.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"say": "Looking at the handler first.\n\n"
+			},
+			{
+				"tool": {
+					"id": "t1",
+					"title": "Edit src/app.py",
+					"kind": "edit",
+					"rawInput": {
+						"file_path": "src/app.py",
+						"old_string": "limit = 1",
+						"new_string": "limit = 5"
+					},
+					"output": "Updated."
+				}
+			},
+			{
+				"tool": {
+					"id": "t2",
+					"title": "`make build`",
+					"rawInput": {
+						"command": "make build"
+					},
+					"output": "build finished"
+				}
+			},
+			{
+				"delayMs": 700
+			},
+			{
+				"say": "Now the checks.\n\n"
+			},
+			{
+				"tool": {
+					"id": "step-3",
+					"title": "`make lint`",
+					"rawInput": {
+						"command": "make lint"
+					},
+					"output": "lint is clean"
+				}
+			},
+			{
+				"tool": {
+					"id": "t4",
+					"title": "`make check`",
+					"rawInput": {
+						"command": "make check"
+					},
+					"output": "checks passed"
+				}
+			},
+			{
+				"delayMs": 700
+			},
+			{
+				"say": "Both pass."
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "Noted: {{prompt}}."
+		}
+	]
+}

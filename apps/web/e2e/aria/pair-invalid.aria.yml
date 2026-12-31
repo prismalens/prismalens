@@ -1,0 +1,8 @@
+- 'heading "Pair: the link is not valid" [level=2]'
+- text: PrismaLens
+- heading "This link is not valid." [level=1]
+- paragraph: /A pairing link works once, for \d+ minutes\./
+- heading "Get a new one" [level=2]
+- text: On the machine running PrismaLens, open Settings, Devices, and press Create a link. Or run
+- code: pl pair --tailscale
+- text: there and open the link it prints on this device.

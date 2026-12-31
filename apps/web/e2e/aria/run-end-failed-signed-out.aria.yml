@@ -1,0 +1,6 @@
+- text: "Failed: Not logged in · Please run /login"
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Failed at \\d+:\\d+: Claude Code is not signed in to its model provider\\. Sign in with its own CLI, then retry\\./"
+      - group: The agent's error

@@ -1,0 +1,68 @@
+{
+	"description": "provider-refuse-once, but the resent PL-POISON prompt is held until released, so a test can stop PrismaLens while it runs (#1334 L3-03).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.109.0"
+	},
+	"turns": [
+		[
+			{
+				"say": "Holding the first turn.\n"
+			},
+			{
+				"tool": {
+					"id": "toolu_held",
+					"title": "`ls`",
+					"rawInput": {
+						"command": "ls"
+					},
+					"ask": false,
+					"output": "README.md"
+				}
+			},
+			{
+				"waitForRelease": true
+			},
+			{
+				"say": "Done with the first turn.\n"
+			},
+			{
+				"say": "The p99 rise follows d37d888, which dropped the index the book list query uses.\n\nCommit d37d888 dropped ix_books_owner_lower_title, so GET /books scans the table.\n"
+			}
+		]
+	],
+	"promptWhen": [
+		{
+			"match": "PL-POISON",
+			"steps": [
+				{
+					"error": {
+						"code": -32603,
+						"message": "Provider refused request (400): bad message"
+					},
+					"onlyOnce": true
+				},
+				{
+					"say": "Holding the resent message.\n"
+				},
+				{
+					"waitForRelease": true
+				},
+				{
+					"say": "Back on the thread.\n"
+				},
+				{
+					"say": "The p99 rise follows d37d888, which dropped the index the book list query uses.\n\nCommit d37d888 dropped ix_books_owner_lower_title, so GET /books scans the table.\n"
+				}
+			]
+		}
+	],
+	"followUp": [
+		{
+			"say": "Carrying on from the last step.\n"
+		},
+		{
+			"say": "The p99 rise follows d37d888, which dropped the index the book list query uses.\n\nCommit d37d888 dropped ix_books_owner_lower_title, so GET /books scans the table.\n"
+		}
+	]
+}

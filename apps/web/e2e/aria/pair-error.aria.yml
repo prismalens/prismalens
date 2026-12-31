@@ -1,0 +1,8 @@
+- 'heading "Pair: the server failed" [level=2]'
+- text: PrismaLens
+- heading "Could not pair" [level=1]
+- alert: PrismaLens is not answering.
+- heading "Get a new one" [level=2]
+- text: On the machine running PrismaLens, open Settings, Devices, and press Create a link. Or run
+- code: pl pair --tailscale
+- text: there and open the link it prints on this device.

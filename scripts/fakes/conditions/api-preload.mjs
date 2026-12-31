@@ -22,7 +22,9 @@ import { stateDir } from "./lib.mjs";
 // run's children see NODE_OPTIONS too and must stay real.
 const server =
 	process.argv.slice(2).includes("up") ||
-	/[\\/]dist[\\/]src[\\/]main(\.js)?$/.test(process.argv[1] ?? "");
+	/[\\/]dist[\\/]src[\\/]bootstrap[\\/]main(\.js)?$/.test(
+		process.argv[1] ?? "",
+	);
 const on = new Set(
 	server
 		? (process.env.PRISMALENS_CONDITIONS ?? "").split(",").filter(Boolean)
@@ -204,6 +206,12 @@ async function fakeGithub(
 		new Response(JSON.stringify(body), {
 			status,
 			headers: { "content-type": "application/json" },
+		});
+	if ((init?.method ?? "GET") === "GET" && url.pathname === "/repos/acme/shop")
+		return json({
+			full_name: "acme/shop",
+			archived: false,
+			permissions: { pull: true, push: true },
 		});
 	const own = await githubActions(url, init, dir, json);
 	if (own) return own;

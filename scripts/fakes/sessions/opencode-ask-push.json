@@ -1,0 +1,27 @@
+{
+	"description": "OpenCode's shape: a shell call to run `git push` always asks. Each run of it is counted, so a proof sees one effect per approval and none before it.",
+	"agent": {
+		"name": "opencode",
+		"version": "2.5.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"tool": {
+					"id": "call_push_1",
+					"title": "git push",
+					"kind": "execute",
+					"rawInput": {
+						"command": "git push"
+					},
+					"ask": true,
+					"effect": true,
+					"output": "Everything up-to-date"
+				}
+			},
+			{
+				"say": "Pushed."
+			}
+		]
+	]
+}

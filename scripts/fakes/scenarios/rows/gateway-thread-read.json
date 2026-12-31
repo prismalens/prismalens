@@ -9,7 +9,7 @@
 			{
 				"name": "pl_thread_read",
 				"ok": true,
-				"outputHas": "ScenarioThreadCause"
+				"outputHas": "ScenarioPriorSummary"
 			}
 		]
 	},
@@ -25,7 +25,7 @@
 					{
 						"name": "$gw:pl_thread_read",
 						"arguments": {
-							"threadId": "00000000-0000-4000-8000-0000000000c1"
+							"thread": "00000000-0000-4000-8000-0000000000c1"
 						}
 					}
 				]
@@ -61,7 +61,7 @@
 						"arguments": {
 							"name": "pl_thread_read",
 							"arguments": {
-								"threadId": "00000000-0000-4000-8000-0000000000c1"
+								"thread": "00000000-0000-4000-8000-0000000000c1"
 							}
 						}
 					}
@@ -71,10 +71,10 @@
 		{
 			"match": {
 				"inConversation": "[row:gateway-thread-read]",
-				"resultContains": "ScenarioThreadCause"
+				"resultContains": "ScenarioPriorSummary"
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			}
 		}
 	]

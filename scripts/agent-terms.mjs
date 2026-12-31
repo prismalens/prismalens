@@ -16,8 +16,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** Every agent's sign-in data, by its launch id. */
 export async function loadAgents() {
 	const { agents } = await import(
-		pathToFileURL(join(ROOT, "packages/@prismalens/providers/src/agents.ts"))
-			.href
+		pathToFileURL(join(ROOT, "packages/wire/src/providers/agents.ts")).href
 	);
 	return agents().map((a) => ({ id: a.launch, auth: a.auth ?? {} }));
 }
@@ -33,6 +32,9 @@ export function termsLines(agents, only) {
 		...(auth.methods ?? []).flatMap((m) => [
 			`  ${m.id} (${m.label}): ${m.terms.runs}`,
 			`    ${quote(m.terms.source)}`,
+			...(m.terms.usagePolicy
+				? [`    usage policy: ${m.terms.usagePolicy}`]
+				: []),
 			...(m.terms.against ? [`    against: ${quote(m.terms.against)}`] : []),
 			...(m.terms.gaps?.length
 				? [`    not read: ${m.terms.gaps.join("; ")}`]

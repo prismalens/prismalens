@@ -1,0 +1,8 @@
+- 'heading "Started-by mark: started by a thread''s agent, or forked from it" [level=2]'
+- list:
+  - listitem:
+    - img /Started by Checkout \d+[hmsp]+ after deploy/
+    - text: /Started by Checkout \d+[hmsp]+ after deploy/
+  - listitem:
+    - img /Forked from Checkout \d+[hmsp]+ after deploy/
+    - text: /Forked from Checkout \d+[hmsp]+ after deploy/

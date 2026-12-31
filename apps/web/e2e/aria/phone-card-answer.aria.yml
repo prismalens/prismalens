@@ -1,0 +1,28 @@
+- heading "Phone Home, approve from the card" [level=2]
+- heading "Home" [level=1]
+- button "Show the terminal"
+- button "No panel on this page" [disabled]
+- region "Needs you":
+  - heading "Needs you 4" [level=2]
+  - list:
+    - listitem:
+      - link /\d+[hmsp]+ on checkout [\d,.]+[bkmBKM]+ Approval needed Run kubectl rollout restart checkout-api/:
+        - /url: /threads/00000000-0000-4000-8000-000000000001
+      - button "Approve"
+      - button "Deny"
+    - listitem:
+      - link /Disk pressure on db-2 [\d,.]+[bkmBKM]+ Approval needed Delete \/var\/log\/old/:
+        - /url: /threads/00000000-0000-4000-8000-000000000001
+      - status "Waiting for the host": Sending
+    - listitem:
+      - link /Release notes [\d,.]+[bkmBKM]+ Approval needed Tag v0\.6\.0 checkout-api/:
+        - /url: /threads/00000000-0000-4000-8000-000000000001
+      - status "Approved, the host has it"
+    - listitem:
+      - link /Cache hit rate drop [\d,.]+[bkmBKM]+ Approval needed Restart redis-0/:
+        - /url: /threads/00000000-0000-4000-8000-000000000001
+      - alert: "Not delivered : The host did not answer"
+      - button "Retry"
+      - button "Approve"
+- link "All threads":
+  - /url: /threads

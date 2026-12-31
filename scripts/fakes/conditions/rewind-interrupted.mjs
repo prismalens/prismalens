@@ -11,6 +11,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { threadPath } from "../../lib/thread-paths.mjs";
 import { loadSession } from "../fake-acp-agent.mjs";
 import { ACTIVE, arg, connect, events, startThread, waitFor } from "./lib.mjs";
 import { REPO_ROOT, writeStamp } from "./stamp.mjs";
@@ -54,9 +55,9 @@ function snapshot(
 async function main() {
 	const url = (arg("--url") ?? "").replace(/\/$/, "");
 	if (!url) throw new Error("Pass --url <the sim's app URL>.");
-	const workspace = process.env.PRISMALENS_WORKSPACE_DIR;
+	const workspace = process.env.PRISMALENS_HOME;
 	if (!workspace)
-		throw new Error("Set PRISMALENS_WORKSPACE_DIR to the server's workspace.");
+		throw new Error("Set PRISMALENS_HOME to the server's workspace.");
 	let { api } = await connect(url);
 
 	const source = join(workspace, `rewind-shop-${Date.now()}`);
@@ -82,7 +83,7 @@ async function main() {
 	if (!cwd || !repo) throw new Error("The thread has no worktree");
 	writeFileSync(join(cwd, "README.md"), "# shop\n\nEdited by hand.\n");
 	for (const text of ["Set the retries to 3", "Set the retries to 4"]) {
-		await api(`/investigations/${id}/messages`, {
+		await api(`${threadPath(id)}/messages`, {
 			method: "POST",
 			body: { text },
 		});
@@ -90,7 +91,7 @@ async function main() {
 	}
 
 	// The crash: backup and target recorded, the file written, nothing settled.
-	const gitDir = join(workspace, "snapshots", id, "0.git");
+	const gitDir = join(workspace, "data", "snapshots", id, "0.git");
 	const scratch = join(workspace, `rewind-fixture-${process.pid}.index`);
 	const backup = snapshot(gitDir, cwd, scratch);
 	const app = join(cwd, "src", "app.txt");

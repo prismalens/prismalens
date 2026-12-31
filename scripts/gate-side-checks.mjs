@@ -7,17 +7,19 @@
  * in a second terminal. Each check gets its own throwaway HOME, workspace and
  * port, an agent-free PATH, and a minimal env (no keys or logins leak in).
  *
- *   telemetry  the first TTY `pl up` prints the usage-data notice and sends
- *              nothing; PRISMALENS_TELEMETRY=off, DO_NOT_TRACK=1, CI=1 and
- *              --telemetry=off each send nothing; the next plain start sends
- *              `install_active` (build, run_mode, UTC-midnight timestamp).
+ *   telemetry  a TTY `pl up` with no choice says how to choose and sends
+ *              nothing; after choosing on, PRISMALENS_TELEMETRY=off,
+ *              the opt-in itself sends `install_active` (build, run_mode,
+ *              UTC-midnight timestamp); PRISMALENS_TELEMETRY=off,
+ *              DO_NOT_TRACK=1, CI=1 and --telemetry=off each send nothing; the
+ *              next plain start the same day sends no second one.
  *   update     no line until the newer release's SHA256SUMS exists; then the
  *              next TTY start prints `Run: pl upgrade` without asking again;
  *              non-TTY, CI, DO_NOT_TRACK and PRISMALENS_UPDATE_CHECK=off hide it.
  *   lock       a second `pl up` on the workspace is refused naming the holder's
  *              pid and port; SIGTERM exits 143 and removes the lock; the next
  *              boot takes it fresh.
- *   reset      reset-data and a starting investigation refuse each other
+ *   reset      reset-data cannot erase an admitted thread
  *              (fake ACP agent holds the run), and the end state is empty.
  *   hosts      a Host off the allowlist is refused with the
  *              PRISMALENS_ALLOWED_HOSTS line; an IP literal pairs.
@@ -29,6 +31,10 @@
  *              holds no token. Needs a systemd user manager and no loaded
  *              prismalens.service, else SKIP. The unit stays in the sandbox,
  *              linked from $XDG_RUNTIME_DIR, memory-capped.
+ *   optout     (Linux) `pl service install` under DO_NOT_TRACK=1 keeps it in
+ *              the unit and sends nothing; after a Settings opt-out and
+ *              `pl service restart`, saving a git host token sends nothing,
+ *              though it sends integration_configured when on (#1243).
  *
  * PostHog and the GitHub releases endpoint are never reached: a preload
  * (NODE_OPTIONS=--import) points fetch() for those hosts at a local stub,
@@ -62,12 +68,11 @@ import {
 	writeFileSync,
 } from "node:fs";
 import http from "node:http";
-import net from "node:net";
 import { hostname, tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs, stripVTControlCharacters } from "node:util";
-import crossSpawn from "cross-spawn";
+import { spawnSync as crossSpawnSync } from "cross-spawn";
 import { installFakeAgent } from "./fakes/fake-acp-agent.mjs";
 import {
 	baseEnv,
@@ -78,6 +83,7 @@ import {
 	notApplicable,
 	resolveOnPath,
 	systemDirs,
+	unsafePathError,
 } from "./lib/gate-portable.mjs";
 import { isolateService, UNIT } from "./lib/gate-service-sandbox.mjs";
 import {
@@ -86,9 +92,11 @@ import {
 	launcherPins,
 	prepareLauncher,
 	tarballVersion,
+	warmLauncher,
 } from "./lib/launcher-mirror.mjs";
 import { freePort, startLocalRegistry } from "./lib/local-registry.mjs";
 import { installWithRetry } from "./lib/npm-install-retry.mjs";
+import { THREAD_RECORDS_PATH, threadPath } from "./lib/thread-paths.mjs";
 
 // pnpm's npm_config_* would reach the npm we spawn as unknown-config warnings.
 const CLEAN_ENV = Object.fromEntries(
@@ -105,7 +113,7 @@ const AGENT_BINARIES = [
 	"gemini",
 	"cursor-agent",
 ];
-const NOTICE = /Usage data: PrismaLens counts feature use/;
+const NOTICE = /Usage counts are off until you choose/;
 const READY = /It works once, for 15 minutes|Once it is listening/;
 
 const WIN = process.platform === "win32";
@@ -120,10 +128,10 @@ const { values: opts } = parseArgs({
 	},
 });
 if (opts.help) {
-	console.log(`Usage: gate-side-checks.mjs [--tarball <path> | --archive <path> [--launcher <path>]] [--only telemetry,update,lock,reset,hosts,upgrade,rollback] [--no-skip]
+	console.log(`Usage: gate-side-checks.mjs [--tarball <path> | --archive <path> [--launcher <path>]] [--only telemetry,update,lock,reset,hosts,upgrade,rollback,optout] [--no-skip]
   With neither, packs the built CLI (pack-cli.mjs --skip-build).
   --archive is a release's own archive for this OS; --launcher the launcher pinned to that release.
-  --no-skip fails the run when a check SKIPs. rollback is N/A off Linux.`);
+  --no-skip fails the run when a check SKIPs. rollback and optout are N/A off Linux.`);
 	process.exit(0);
 }
 
@@ -169,9 +177,18 @@ function findOrPackTarball() {
 	return join(out, found);
 }
 
+/** cross-spawn 8 throws a path-less error for an npm shim with ^ or % in its path; say which PATH entry. */
+function spawnNpmSync(command, args, options) {
+	try {
+		return crossSpawnSync(command, args, options);
+	} catch (err) {
+		throw unsafePathError(err, command, options.env ?? process.env) ?? err;
+	}
+}
+
 /** npm through cross-spawn, which finds `npm.cmd` on Windows; throws on a failed exit. */
 function npm(args, { env = CLEAN_ENV, cwd, capture = false } = {}) {
-	const r = crossSpawn.sync("npm", args, {
+	const r = spawnNpmSync("npm", args, {
 		env,
 		cwd,
 		encoding: "utf8",
@@ -197,7 +214,7 @@ function npmInstall(prefix, spec, extraEnv = {}) {
 		],
 		{
 			stdout: "ignore",
-			run: crossSpawn.sync,
+			run: spawnNpmSync,
 			env: { ...CLEAN_ENV, ...extraEnv },
 		},
 	);
@@ -362,7 +379,7 @@ function up(sb, { tty = false, env = {}, args = [], port = sb.port } = {}) {
 		"up",
 		"--port",
 		String(port),
-		"--workspace",
+		"--home",
 		sb.workspace,
 		"--no-open",
 		...args,
@@ -487,7 +504,7 @@ const NPM_INSTALL_MS = 600_000;
 
 /** `pl pair --operator`, then POST /api/pairing/redeem: the cookie a browser would get. */
 async function pairOperator(sb, base, address) {
-	const args = ["pair", "--operator", "--workspace", sb.workspace];
+	const args = ["pair", "--operator", "--home", sb.workspace];
 	if (address) args.push("--address", address);
 	const { code, out } = await runPl(args, sb.env);
 	const token = out.match(/\/pair#([^\s#]+)/)?.[1];
@@ -528,9 +545,6 @@ function api(base, cookie) {
 	};
 }
 
-const rows = (body) =>
-	Array.isArray(body) ? body : (body?.data ?? body?.items ?? []);
-
 /** Raw HTTP so the Host header is ours; fetch() will not set it. */
 function rawPost(address, port, host, path, body) {
 	return new Promise((r, reject) => {
@@ -557,46 +571,35 @@ function rawPost(address, port, host, path, body) {
 
 // ---------- checks ----------
 
-async function checkTelemetry() {
-	const sb = await sandbox("telemetry");
-	const env = { PRISMALENS_UPDATE_CHECK: "off" };
-	const sent = () => ctx.stub.state.captures.length;
-	const before = sent();
+/** Answers the usage-data choice "on" through the owner's API, as the Inbox row would. */
+async function chooseOn(base, sb, { enabled = true } = {}) {
+	const call = api(base, await pairOperator(sb, base));
+	const on = await call("/api/settings/telemetry", {
+		method: "PUT",
+		body: JSON.stringify({ choice: "on" }),
+	});
+	assert(
+		on.status === 200 &&
+			on.body?.choice === "on" &&
+			on.body?.enabled === enabled,
+		`PUT telemetry on: ${on.status} ${JSON.stringify(on.body).slice(0, 200)}`,
+	);
+	return call;
+}
 
-	const first = up(sb, { tty: true, env });
-	await first.ready();
-	assert(NOTICE.test(first.out()), "first TTY start printed no usage notice");
-	await sleep(2000);
-	assert(sent() === before, `first start sent ${sent() - before} event(s)`);
-	await first.stop();
+/**
+ * The app's `build` for a version: a pre-release such as 0.6.0-nightly.* counts as dev
+ * (telemetry.service.ts `build`, #1021), so only a stable candidate sends `release`.
+ */
+export function expectedBuild(version) {
+	return /^\d+\.\d+\.\d+$/.test(version) ? "release" : "dev";
+}
 
-	const overrides = [
-		["PRISMALENS_TELEMETRY=off", { PRISMALENS_TELEMETRY: "off" }, []],
-		["DO_NOT_TRACK=1", { DO_NOT_TRACK: "1" }, []],
-		["CI=1", { CI: "1" }, []],
-		["--telemetry=off", {}, ["--telemetry", "off"]],
-	];
-	for (const [label, extra, args] of overrides) {
-		const p = up(sb, { tty: true, env: { ...env, ...extra }, args });
-		await p.ready();
-		await sleep(2000);
-		assert(sent() === before, `${label} start still sent an event`);
-		assert(!NOTICE.test(p.out()), `${label} start printed the notice again`);
-		await p.stop();
-	}
-
-	const next = up(sb, { tty: true, env });
-	await next.ready();
-	let active;
-	for (let i = 0; i < 40 && !active; i++) {
-		active = ctx.stub.state.captures
-			.slice(before)
-			.find((c) => c.event === "install_active");
-		if (!active) await sleep(250);
-	}
-	assert(active, "second plain start sent no install_active");
+/** The `install_active` an npm install of `version` sends on opting in; throws on the first mismatch. */
+export function checkInstallActive(active, version) {
 	const p = active.properties ?? {};
-	assert(p.build === "release", `install_active build=${p.build}`);
+	const want = expectedBuild(version);
+	assert(p.build === want, `install_active build=${p.build}, not ${want}`);
 	assert(
 		/^internal-/.test(active.distinct_id ?? ""),
 		`install_active distinct_id=${active.distinct_id}`,
@@ -606,8 +609,30 @@ async function checkTelemetry() {
 		/T00:00:00\.000Z$/.test(active.timestamp ?? ""),
 		`install_active timestamp=${active.timestamp}`,
 	);
-	assert(!NOTICE.test(next.out()), "second start printed the notice again");
-	const call = api(next.base, await pairOperator(sb, next.base));
+}
+
+async function checkTelemetry() {
+	const sb = await sandbox("telemetry");
+	const env = { PRISMALENS_UPDATE_CHECK: "off" };
+	const sent = () => ctx.stub.state.captures.length;
+	const before = sent();
+
+	const first = up(sb, { tty: true, env });
+	await first.ready();
+	assert(NOTICE.test(first.out()), "first TTY start did not say how to choose");
+	await sleep(2000);
+	assert(sent() === before, `first start sent ${sent() - before} event(s)`);
+	const call = await chooseOn(first.base, sb);
+	// Opting in reports the day's activity at once, not at the next boot.
+	let active;
+	for (let i = 0; i < 40 && !active; i++) {
+		active = ctx.stub.state.captures
+			.slice(before)
+			.find((c) => c.event === "install_active");
+		if (!active) await sleep(250);
+	}
+	assert(active, "choosing on sent no install_active");
+	checkInstallActive(active, ctx.version);
 	const settings = await call("/api/settings/telemetry");
 	const recent = (settings.body?.recentlySent ?? []).map(
 		(e) => e.payload?.event,
@@ -616,13 +641,43 @@ async function checkTelemetry() {
 		recent.includes("install_active"),
 		`Recently sent lacks install_active: ${JSON.stringify(recent)}`,
 	);
+	await sleep(1000);
+	await first.stop();
+	const chosen = sent();
+
+	const overrides = [
+		["PRISMALENS_TELEMETRY=off", { PRISMALENS_TELEMETRY: "off" }, []],
+		["DO_NOT_TRACK=1", { DO_NOT_TRACK: "1" }, []],
+		["CI=1", { CI: "1" }, []],
+		["--telemetry=off", {}, ["--telemetry", "off"]],
+	];
+	for (const [label, extra, args] of overrides) {
+		const o = up(sb, { tty: true, env: { ...env, ...extra }, args });
+		await o.ready();
+		await sleep(2000);
+		assert(sent() === chosen, `${label} start still sent an event`);
+		assert(!NOTICE.test(o.out()), `${label} start printed the choice line`);
+		await o.stop();
+	}
+
+	const next = up(sb, { tty: true, env });
+	await next.ready();
+	await sleep(2000);
+	const again = ctx.stub.state.captures
+		.slice(chosen)
+		.filter((c) => c.event === "install_active").length;
+	assert(again === 0, `the same day's next start sent install_active again`);
+	assert(
+		!NOTICE.test(next.out()),
+		"a start after choosing printed the choice line",
+	);
 	await next.stop();
-	return `notice on 1st start, 0 sent; 4 overrides sent 0; next start sent install_active (build=release, run_mode=npm, internal- id, ts=${active.timestamp}); Recently sent shows it`;
+	return `choice line on 1st start, 0 sent; choosing on sent install_active (build=${active.properties.build}, run_mode=npm, internal- id, ts=${active.timestamp}) and Recently sent shows it; 4 overrides sent 0; next start that day sent no second one`;
 }
 
 async function checkUpdate() {
 	const sb = await sandbox("update");
-	const cache = join(sb.workspace, "update-check.json");
+	const cache = join(sb.workspace, "cache", "update", "check.json");
 	// The runtime is cached, so no mirror: readiness is asked of the stubbed GitHub (#717).
 	const env = { PRISMALENS_TELEMETRY: "off", PRISMALENS_RELEASE_BASE_URL: "" };
 	const LINE =
@@ -687,7 +742,7 @@ async function checkUpdate() {
 async function checkLock() {
 	const sb = await sandbox("lock");
 	const env = { PRISMALENS_TELEMETRY: "off", PRISMALENS_UPDATE_CHECK: "off" };
-	const lockFile = join(sb.workspace, "prismalens.lock");
+	const lockFile = join(sb.workspace, "run", "prismalens.lock");
 	const holder = up(sb, { env });
 	await holder.ready();
 	const holderPid = JSON.parse(readFileSync(lockFile, "utf8")).pid;
@@ -708,7 +763,7 @@ async function checkLock() {
 	const stopped = await holder.stop("SIGTERM");
 	// Windows has no SIGTERM: the holder is ended outright, so its lock is stale for the next boot.
 	if (!WIN) {
-		// Nest re-raises the signal after its shutdown hooks, so a shell reads 128+15.
+		// The app raises the signal again after its shutdown, so a shell reads 128+15.
 		const exit143 = stopped.code === 143 || stopped.signal === "SIGTERM";
 		assert(exit143, `SIGTERM exit ${JSON.stringify(stopped)}`);
 		assert(!existsSync(lockFile), "lock file left after SIGTERM");
@@ -748,44 +803,45 @@ async function checkReset() {
 				method: "POST",
 				body: JSON.stringify({ confirmation: "RESET" }),
 			});
-		const service = await call("/api/services", {
-			method: "POST",
-			body: JSON.stringify({ name: "gate-reset" }),
-		});
-		assert(service.status < 300, `POST /api/services ${service.status}`);
-		const incident = async (title) => {
-			const r = await call("/api/incidents", {
+		const start = (text) =>
+			call("/api/threads", {
 				method: "POST",
-				body: JSON.stringify({ title, serviceId: service.body.id }),
+				body: JSON.stringify({ text, subject: { kind: "none" } }),
 			});
-			assert(r.status < 300, `POST /api/incidents ${r.status}`);
-			return r.body.id;
+		const readThread = async (id) => {
+			assert(
+				typeof id === "string" && id.length > 0,
+				"start returned no thread ID",
+			);
+			const row = await call("/api" + threadPath(id));
+			assert(
+				row.status === 200 && row.body?.id === id,
+				"lost admitted thread " + id,
+			);
+			return row.body;
 		};
-		const investigate = (id) =>
-			call(`/api/incidents/${id}/investigate`, { method: "POST", body: "{}" });
-		const settle = async (investigationId) => {
-			await call(`/api/investigations/${investigationId}/cancel`, {
+		const settle = async (threadId) => {
+			await call(`/api${threadPath(threadId)}/cancel`, {
 				method: "POST",
 				body: "{}",
 			});
 			for (let i = 0; i < 120; i++) {
-				const s = await call(`/api/investigations/${investigationId}`);
+				const thread = await readThread(threadId);
 				if (
 					!["queued", "running", "pending"].includes(
-						String(s.body?.status).toLowerCase(),
+						thread.status.toLowerCase(),
 					)
 				)
 					return;
 				await sleep(500);
 			}
-			throw new Error(`run ${investigationId} never left running`);
+			throw new Error(`run ${threadId} never left running`);
 		};
 
-		const held = await incident("gate reset: held run");
-		const started = await investigate(held);
+		const started = await start("gate reset: held run");
 		assert(
 			started.status < 300,
-			`investigate ${started.status}: ${JSON.stringify(started.body).slice(0, 300)}`,
+			`start ${started.status}: ${JSON.stringify(started.body).slice(0, 300)}`,
 		);
 		const refused = await reset();
 		assert(
@@ -793,18 +849,18 @@ async function checkReset() {
 				/queued or running/.test(JSON.stringify(refused.body)),
 			`reset during a run: ${refused.status} ${JSON.stringify(refused.body).slice(0, 300)}`,
 		);
-		const kept = await call(`/api/incidents/${held}`);
-		assert(kept.status === 200, "the refused reset still deleted the incident");
-		await settle(started.body.investigationId);
+		await readThread(started.body.threadId);
+		await settle(started.body.threadId);
 
 		const outcomes = [];
 		// Staggered so both orders occur: a negative delay holds the reset back, a positive one the run.
 		const delays = [-40, -10, -2, 0, 2, 10];
 		for (const [round, delay] of delays.entries()) {
-			const id = await incident(`gate reset: race ${round}`);
 			const [rst, inv] = await Promise.all([
 				sleep(Math.max(0, -delay)).then(reset),
-				sleep(Math.max(0, delay)).then(() => investigate(id)),
+				sleep(Math.max(0, delay)).then(() =>
+					start("gate reset: race " + round),
+				),
 			]);
 			assert(
 				inv.status < 500 && rst.status < 500,
@@ -813,22 +869,34 @@ async function checkReset() {
 			const ran = inv.status < 300;
 			const wiped = rst.status < 300;
 			assert(
-				ran !== wiped,
-				`race round ${round}: investigate ${inv.status}, reset ${rst.status}`,
+				ran || wiped,
+				`race round ${round}: start ${inv.status}, reset ${rst.status}`,
 			);
-			outcomes.push(ran ? "run won" : `reset won (run ${inv.status})`);
-			if (ran) await settle(inv.body.investigationId);
+			// Reset may finish before admission. Both may succeed only if the new thread survives.
+			if (ran && wiped) await readThread(inv.body.threadId);
+			outcomes.push(
+				ran
+					? wiped
+						? "run after reset"
+						: "run won"
+					: "reset won (run " + inv.status + ")",
+			);
+			if (ran) await settle(inv.body.threadId);
 		}
 		const final = await reset();
 		assert(final.status === 200, `final reset ${final.status}`);
-		const incidents = rows((await call("/api/incidents")).body);
-		const investigations = rows((await call("/api/investigations")).body);
-		assert(
-			incidents.length === 0 && investigations.length === 0,
-			`not clean: ${incidents.length} incidents, ${investigations.length} investigations`,
-		);
+		const list = async (path) => {
+			const page = await call(path);
+			assert(
+				page.status === 200 && Array.isArray(page.body?.data),
+				"expected a page at " + path,
+			);
+			return page.body.data;
+		};
+		const threadRuns = await list("/api" + THREAD_RECORDS_PATH);
+		assert(threadRuns.length === 0, `not clean: ${threadRuns.length} threads`);
 		await p.stop();
-		return `reset during a running run → 409 "queued or running", incident kept; ${delays.length} races (${outcomes.join(", ")}), no 5xx, never both; final reset leaves 0 incidents, 0 runs`;
+		return `reset during a running run → 409 "queued or running", thread kept; ${delays.length} races (${outcomes.join(", ")}), no 5xx, no admitted thread lost; final reset leaves 0 runs`;
 	} catch (err) {
 		const code = err?.cause?.code ? ` (${err.cause.code})` : "";
 		throw new Error(
@@ -884,7 +952,7 @@ async function checkHosts() {
 			[
 				"pair",
 				"--operator",
-				"--workspace",
+				"--home",
 				sb.workspace,
 				"--address",
 				`http://${name}:${sb.port}`,
@@ -938,10 +1006,14 @@ async function startRegistry(sb) {
  * of each in a mirror of its own. With `broken`, the next archive's app prints its version and
  * refuses to start `up`, leaking a pairing token in its reason.
  */
+export function nextPatch(version) {
+	const [ma, mi, pa] = version.split("-")[0].split(".").map(Number);
+	return `${ma}.${mi}.${pa + 1}`;
+}
+
 function publishCopies(sb, npmEnv, { broken, token = "G".repeat(43) }) {
 	const current = ctx.version;
-	const [ma, mi, pa] = current.split(".").map(Number);
-	const next = `${ma}.${mi}.${pa + 1}`;
+	const next = nextPatch(current);
 	const refuseUp = `if (process.argv.includes("up")) {
 	console.log("Open: http://127.0.0.1:1/pair#${token}");
 	console.error("error: gate-side-checks fake ${next} refuses to start token=${token}");
@@ -963,7 +1035,7 @@ console.log("${next}");
 		});
 	const launcherEnv = {
 		PRISMALENS_RELEASE_BASE_URL: release.baseUrl,
-		PRISMALENS_LAUNCHER_DIR: join(sb.dir, "launcher-cache"),
+		PRISMALENS_INSTALL_DIR: join(sb.dir, "launcher-cache"),
 	};
 	Object.assign(npmEnv, launcherEnv);
 	return { current, next, token };
@@ -1040,7 +1112,8 @@ async function checkUpgrade() {
 	return `${current} -> ${next} through npm by pl upgrade; pl --version prints ${next}; an older version is refused`;
 }
 
-async function checkRollback() {
+/** The real systemctl, once a user manager runs and holds no prismalens.service of the operator's. */
+async function userSystemd(why) {
 	const sysd = await run(
 		"systemctl",
 		["--user", "show-environment"],
@@ -1048,7 +1121,7 @@ async function checkRollback() {
 	);
 	if (sysd.code !== 0)
 		throw new Skip(
-			`no systemd user manager (systemctl --user: ${sysd.out.trim().split("\n")[0]}); pl upgrade only trials and rolls back under pl service, which needs one (sudo loginctl enable-linger $USER, then a login session)`,
+			`no systemd user manager (systemctl --user: ${sysd.out.trim().split("\n")[0]}); ${why} (sudo loginctl enable-linger $USER, then a login session)`,
 		);
 	const loaded = await run(
 		"systemctl",
@@ -1061,6 +1134,13 @@ async function checkRollback() {
 		);
 	const systemctl = resolveOnPath("systemctl", process.env.PATH ?? "");
 	if (!systemctl) throw new Skip("systemctl is not on PATH");
+	return systemctl;
+}
+
+async function checkRollback() {
+	const systemctl = await userSystemd(
+		"pl upgrade only trials and rolls back under pl service, which needs one",
+	);
 	const verdaccioOk = await run(
 		"npx",
 		["-y", "verdaccio@6", "--version"],
@@ -1095,14 +1175,7 @@ async function checkRollback() {
 	try {
 		const inst = await run(
 			pl,
-			[
-				"service",
-				"install",
-				"--workspace",
-				sb.workspace,
-				"--port",
-				String(port),
-			],
+			["service", "install", "--home", sb.workspace, "--port", String(port)],
 			npmEnv,
 		);
 		assert(inst.code === 0, `pl service install: ${inst.out.slice(-400)}`);
@@ -1152,6 +1225,164 @@ async function checkRollback() {
 	}
 }
 
+/**
+ * Opt-out under `pl service` (#1243): the unit keeps the installing shell's DO_NOT_TRACK, and a
+ * Settings opt-out holds across a restart. A drop-in points the unit's fetch() at the stub.
+ */
+async function checkOptOut() {
+	const systemctl = await userSystemd(
+		"the opt-out check runs under pl service, which needs one",
+	);
+	const sb = await sandbox("optout");
+	const runtimeDir =
+		process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid()}`;
+	const env = {
+		...sb.env,
+		XDG_RUNTIME_DIR: runtimeDir,
+		DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS ?? "",
+		PRISMALENS_UPDATE_CHECK: "off",
+	};
+	const base = `http://127.0.0.1:${sb.port}`;
+	const mark = () => ctx.stub.state.captures.length;
+	const since = (n) => ctx.stub.state.captures.slice(n).map((c) => c.event);
+	const pl = (args, extra = {}) => runPl(args, { ...env, ...extra });
+	const healthy = async () => {
+		for (let i = 0; i < 240; i++) {
+			const ok = await fetch(`${base}/health`, {
+				signal: AbortSignal.timeout(2000),
+			}).then(
+				(r) => r.ok,
+				() => false,
+			);
+			if (ok) return;
+			await sleep(500);
+		}
+		throw new Error(`the service never answered ${base}/health`);
+	};
+	const install = async (extra) => {
+		const r = await pl(
+			["service", "install", "--home", sb.workspace, "--port", String(sb.port)],
+			extra,
+		);
+		assert(r.code === 0, `pl service install: ${r.out.slice(-400)}`);
+		await healthy();
+	};
+	const sent = async (event, from) => {
+		for (let i = 0; i < 80 && !since(from).includes(event); i++)
+			await sleep(250);
+		assert(
+			since(from).includes(event),
+			`the service sent no ${event}: ${JSON.stringify(since(from))}`,
+		);
+	};
+	// Saving a git host token is a person's own action that sends integration_configured when on.
+	let integrationId = null;
+	const addToken = async (call, label) => {
+		if (!integrationId) {
+			const i = await call("/api/integrations", {
+				method: "POST",
+				body: JSON.stringify({
+					templateId: "git-host-token",
+					label: "Git host",
+				}),
+			});
+			assert(i.status < 300, `POST /api/integrations ${i.status}`);
+			integrationId = i.body.id;
+		}
+		const r = await call("/api/integrations/connections", {
+			method: "POST",
+			body: JSON.stringify({
+				integrationId,
+				label,
+				credentials: { token: "gate-token" },
+				connectionConfig: { host: "github.com" },
+			}),
+		});
+		assert(r.status < 300, `POST /api/integrations/connections ${r.status}`);
+	};
+
+	// Choose on first, so the service's own boots may send. Under DO_NOT_TRACK this app can't send, so
+	// it never uses up the day's one install_active that the service must send below.
+	const first = up(sb, { tty: true, env: { ...env, DO_NOT_TRACK: "1" } });
+	await first.ready();
+	await chooseOn(first.base, sb, { enabled: false });
+	await first.stop();
+
+	const service = isolateService({
+		configHome: sb.env.XDG_CONFIG_HOME,
+		runtimeDir,
+		tools: join(sb.dir, "tools"),
+		systemctl,
+	});
+	try {
+		writeFileSync(
+			join(
+				runtimeDir,
+				"systemd",
+				"user",
+				`${UNIT}.d`,
+				"60-gate-collector.conf",
+			),
+			`[Service]\nEnvironment="NODE_OPTIONS=--import=${ctx.preload}" "GATE_STUB_URL=${ctx.stub.url}"\n`,
+		);
+		const atDnt = mark();
+		await install({ DO_NOT_TRACK: "1" });
+		await sleep(5000);
+		assert(
+			readFileSync(service.unitPath, "utf8").includes("DO_NOT_TRACK=1"),
+			"the unit lacks DO_NOT_TRACK=1",
+		);
+		assert(
+			since(atDnt).length === 0,
+			`installed under DO_NOT_TRACK=1, the service sent ${JSON.stringify(since(atDnt))}`,
+		);
+
+		// Control: the same unit without it sends, so the silence above is the switch, not the stub.
+		const atOn = mark();
+		await install({});
+		await sent("install_active", atOn);
+		const call = api(base, await pairOperator(sb, base));
+		const atToken = mark();
+		await addToken(call, "on");
+		await sent("integration_configured", atToken);
+
+		const off = await call("/api/settings/telemetry", {
+			method: "PUT",
+			body: JSON.stringify({ choice: "off" }),
+		});
+		assert(
+			off.status === 200 && off.body?.enabled === false,
+			`PUT telemetry off: ${off.status} ${JSON.stringify(off.body).slice(0, 200)}`,
+		);
+		const atOff = mark();
+		const restart = await pl(["service", "restart"]);
+		assert(
+			restart.code === 0,
+			`pl service restart: ${restart.out.slice(-400)}`,
+		);
+		await healthy();
+		const after = api(base, await pairOperator(sb, base));
+		await addToken(after, "off");
+		await sleep(5000);
+		assert(
+			since(atOff).length === 0,
+			`opted out and restarted, the service sent ${JSON.stringify(since(atOff))}`,
+		);
+		const settings = await after("/api/settings/telemetry");
+		assert(
+			settings.body?.enabled === false &&
+				settings.body?.recentlySent?.length === 0,
+			`Settings after the restart: ${JSON.stringify(settings.body).slice(0, 300)}`,
+		);
+		return "unit installed under DO_NOT_TRACK=1 keeps it and sent 0; without it install_active and integration_configured arrive; opted out in Settings, restarted, saved a token: 0 sent, Recently sent empty";
+	} finally {
+		await pl(["service", "uninstall"]);
+		await run(systemctl, ["--user", "stop", UNIT], env);
+		service.remove();
+		await run(systemctl, ["--user", "daemon-reload"], env);
+	}
+}
+
 const CHECKS = [
 	["telemetry", checkTelemetry],
 	["update", checkUpdate],
@@ -1160,6 +1391,7 @@ const CHECKS = [
 	["hosts", checkHosts],
 	["upgrade", checkUpgrade],
 	["rollback", checkRollback],
+	["optout", checkOptOut],
 ];
 
 function cleanup() {
@@ -1206,6 +1438,11 @@ async function main() {
 		results.push(["N/A", name, NOT_APPLICABLE[name]]);
 	const runnable = checksFor(wanted);
 	if (runnable.length === 0) return printResults();
+	// cross-spawn 8 refuses to run the npm.cmd shim written under TEMP when its path has ^ or %.
+	if (WIN && /[\^%]/.test(tmpdir()))
+		throw new Error(
+			`TEMP (${tmpdir()}) has ^ or % in it; set TEMP to a path without them.`,
+		);
 	root = mkdtempSync(join(tmpdir(), "pl-gate-side-"));
 	const { source, version } = appSource();
 	const launcher = opts.launcher && resolve(opts.launcher);
@@ -1227,22 +1464,27 @@ async function main() {
 		cli: cliOf(join(prefix, "node_modules", "prismalens")),
 		launcherEnv: {
 			PRISMALENS_RELEASE_BASE_URL: release.baseUrl,
-			PRISMALENS_LAUNCHER_DIR: join(root, "launcher-cache"),
+			PRISMALENS_INSTALL_DIR: join(root, "launcher-cache"),
 		},
 		ptySpawn: (pty.default ?? pty).spawn,
 		stub: await startStub(),
 		preload: writePreload(),
 	};
 	// The first run unpacks the runtime; no check's readiness clock should pay for it.
-	const warm = await runPl(
+	await warmLauncher(
+		(args) =>
+			runPl(args, { ...CLEAN_ENV, ...ctx.launcherEnv }, ctx.cli, 600_000),
+		ctx.launcherEnv.PRISMALENS_INSTALL_DIR,
+		version,
+	);
+	const printed = await runPl(
 		["--version"],
 		{ ...CLEAN_ENV, ...ctx.launcherEnv },
 		ctx.cli,
-		600_000,
 	);
 	assert(
-		warm.code === 0 && warm.out.trim().endsWith(version),
-		`the launcher's first run: ${warm.code} ${warm.out.slice(-800)}`,
+		printed.code === 0 && printed.out.trim() === version,
+		`--version after the launcher's first run: ${printed.code} ${printed.out}`,
 	);
 	for (const [name, fn] of CHECKS) {
 		if (!runnable.includes(name)) continue;
@@ -1276,13 +1518,14 @@ function printResults() {
 		: 0;
 }
 
-main()
-	.then((code) => {
-		cleanup();
-		process.exit(code);
-	})
-	.catch((e) => {
-		console.error(`gate-side-checks: ${e?.stack ?? e}`);
-		cleanup();
-		process.exit(1);
-	});
+if (process.argv[1] === fileURLToPath(import.meta.url))
+	main()
+		.then((code) => {
+			cleanup();
+			process.exit(code);
+		})
+		.catch((e) => {
+			console.error(`gate-side-checks: ${e?.stack ?? e}`);
+			cleanup();
+			process.exit(1);
+		});

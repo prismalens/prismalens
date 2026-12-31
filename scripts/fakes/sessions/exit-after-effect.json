@@ -1,0 +1,36 @@
+{
+	"description": "Writes a counted file, then its process exits mid-turn; continued, it confirms the write landed and does not repeat it (#1334 L3-05).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.85.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"say": "Writing the probe file.\n\n"
+			},
+			{
+				"tool": {
+					"id": "toolu_exit_write",
+					"title": "Write /tmp/pl-exit-probe.txt",
+					"kind": "edit",
+					"rawInput": {
+						"file_path": "/tmp/pl-exit-probe.txt",
+						"content": "probe"
+					},
+					"ask": false,
+					"effect": true,
+					"output": "Wrote /tmp/pl-exit-probe.txt"
+				}
+			},
+			{
+				"exit": 1
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "The probe file is already written, so I did not write it again."
+		}
+	]
+}

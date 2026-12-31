@@ -1,0 +1,5 @@
+- text: Stopped by you
+- log:
+  - list:
+    - listitem:
+      - paragraph: /Stopped by you at \d+:\d+ after [\d,.]+[bkmBKM]+ \d+[hmsp]+\./

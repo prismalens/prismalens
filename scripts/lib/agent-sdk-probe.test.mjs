@@ -3,6 +3,7 @@
 
 // Tests scripts/lib/agent-sdk-probe.mjs (#1269).
 
+import "./test-temp.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -82,7 +83,7 @@ test("symbolProblems names a symbol of the wrong type and one with no listed typ
 
 test("symbolProblems passes the workspace SDK's own exports for every listed symbol", async () => {
 	const { problems } = await symbolProblems(
-		join(ROOT, "packages", "@prismalens", "agent-adapters", "package.json"),
+		join(ROOT, "packages", "agent-adapters", "package.json"),
 		Object.keys(SYMBOL_TYPES),
 	);
 	assert.deepEqual(problems, []);
@@ -90,7 +91,7 @@ test("symbolProblems passes the workspace SDK's own exports for every listed sym
 
 test("checkSignedOut drives accountInfo and the usage call of the workspace SDK against the fake agent", async () => {
 	const { sdk } = await symbolProblems(
-		join(ROOT, "packages", "@prismalens", "agent-adapters", "package.json"),
+		join(ROOT, "packages", "agent-adapters", "package.json"),
 		["query"],
 	);
 	await checkSignedOut(sdk.query);

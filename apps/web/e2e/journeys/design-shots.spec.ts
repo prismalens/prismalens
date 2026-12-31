@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+// Areas (#1419): @area:design
+
+import { mkdirSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, type Page } from "@playwright/test";
+import { test } from "../steps/fixtures";
+import { visit } from "../steps/product";
+import { designChat, fresh as it, waitForChat } from "./design-chat";
+
+/**
+ * The design pass's screenshots (#673 D1), compared by hand against
+ * ux-v2/shots. Run on purpose: `DESIGN_SHOTS=1 playwright test design-shots`.
+ * Writes to design-shots/ (gitignored) or DESIGN_SHOTS_DIR.
+ */
+const OUT = resolve(
+	process.env.DESIGN_SHOTS_DIR ??
+		join(dirname(fileURLToPath(import.meta.url)), "../../design-shots"),
+);
+const SIZES = [
+	{ width: 1280, height: 900, themes: ["dark", "light"] },
+	{ width: 1440, height: 900, themes: ["dark", "light"] },
+	{ width: 1920, height: 1080, themes: ["dark", "light"] },
+	{ width: 390, height: 844, themes: ["dark"] },
+] as const;
+
+test.skip(!process.env.DESIGN_SHOTS, "design shots run on purpose only");
+test.setTimeout(15 * 60_000);
+
+async function theme(page: Page, value: string) {
+	await page
+		.context()
+		.addCookies([
+			{ name: "prismalens-theme", value, domain: "localhost", path: "/" },
+		]);
+}
+
+async function shot(page: Page, name: string) {
+	// The breathing dots and the transcript's fade must not catch a mid-frame.
+	await page.waitForTimeout(400);
+	await page.screenshot({
+		path: join(OUT, `${name}.png`),
+		animations: "disabled",
+	});
+}
+
+test("ordinary thread and composer shots", async ({ page, agents }) => {
+	mkdirSync(OUT, { recursive: true });
+	agents.install(["claude-agent-acp"], "claude");
+	let res = await page.request.post("/api/settings/harness/check", {
+		data: { id: "claude-code" },
+	});
+	expect(res.ok(), await res.text()).toBe(true);
+	res = await page.request.patch("/api/settings/harness", {
+		data: {
+			harness: "claude-code",
+			models: { "claude-code": "claude-sonnet-5-5" },
+			efforts: { "claude-code": "high" },
+		},
+	});
+	expect(res.ok(), await res.text()).toBe(true);
+	const done = await designChat(
+		page,
+		"Explain the cache policy fake-session:success",
+		"completed",
+	);
+	const stopped = await designChat(
+		page,
+		"Check queue lag fake-session:live",
+		"running",
+	);
+	expect((await page.request.post(`/api${stopped}/cancel`)).ok()).toBe(true);
+	await waitForChat(page, stopped, "cancelled");
+	const live = await designChat(
+		page,
+		"Check cache misses fake-session:live",
+		"running",
+	);
+	for (const size of SIZES) {
+		await page.setViewportSize({ width: size.width, height: size.height });
+		for (const t of size.themes) {
+			await theme(page, t);
+			const tag = `thread-${size.width}-${t}`;
+			await visit(page, live);
+			await expect(page.getByTestId("transcript")).toBeVisible();
+			await shot(page, `live-${tag}`);
+			await visit(page, done);
+			await expect(page.getByTestId("thread-state")).toContainText("Done");
+			await expect(page.getByTestId("transcript")).toContainText("d37d888");
+			await shot(page, `done-${tag}`);
+			await visit(page, stopped);
+			await expect(page.getByTestId("composer-input")).toHaveAttribute(
+				"aria-label",
+				"Reply",
+			);
+			await expect(page.getByTestId("composer-mode")).toHaveCount(0);
+			await shot(page, `stopped-${tag}`);
+			await visit(page, "/new");
+			const input = page.getByTestId("composer-input");
+			await input.fill("/");
+			await expect(page.getByTestId("composer-menu")).toBeVisible();
+			await shot(page, `commands-${tag}`);
+			await input.press("Escape");
+			await input.fill("");
+			// One panel holds the models, effort, speed and permission.
+			await page.getByTestId("agent-picker").click();
+			await expect(page.getByTestId("agent-picker-list")).toBeVisible();
+			await expect(page.getByTestId("access-menu")).toBeVisible();
+			await shot(page, `picker-${tag}`);
+			await page.keyboard.press("Escape");
+			await expect(page.getByTestId("access-menu")).toBeHidden();
+		}
+	}
+});
+/** The usage row prompts for a choice on a fresh install. */
+async function freshTelemetry(page: Page) {
+	await page.route("**/api/settings/telemetry", (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: "application/json",
+			body: JSON.stringify({
+				choice: null,
+				enabled: false,
+				forcedOff: false,
+				recentlySent: [],
+			}),
+		}),
+	);
+}
+
+it("design shots D2", async ({ page, agents }) => {
+	mkdirSync(OUT, { recursive: true });
+	agents.install(["claude-agent-acp"], "claude");
+	const res = await page.request.post("/api/settings/harness/check", {
+		data: { id: "claude-code" },
+	});
+	expect(res.ok(), await res.text()).toBe(true);
+	const set = await page.request.patch("/api/settings/harness", {
+		data: { harness: "claude-code" },
+	});
+	expect(set.ok(), await set.text()).toBe(true);
+
+	const shots = async (name: string, path: string, ready: string) => {
+		for (const size of SIZES) {
+			await page.setViewportSize({ width: size.width, height: size.height });
+			for (const t of size.themes) {
+				await theme(page, t);
+				await visit(page, path);
+				await expect(page.getByTestId(ready).first()).toBeVisible();
+				await shot(page, `${name}-${size.width}-${t}`);
+			}
+		}
+	};
+
+	// First run: an empty workspace, before anything below fires.
+	await freshTelemetry(page);
+	await shots("first-run", "/new", "telemetry-consent");
+	await page.unrouteAll();
+
+	await page.request.put("/api/settings/telemetry", {
+		data: { choice: "off" },
+	});
+
+	await shots("settings-agent", "/settings?tab=agent", "harness-settings");
+	await shots("settings-usage", "/settings?tab=telemetry", "telemetry-switch");
+});

@@ -5,7 +5,7 @@
 // settle.cleanup (#1101): a project thread in its own worktree leaves a wake, a cron and a
 // running process (fake session settle-cleanup), then is settled. Once the undo window
 // passes, none may remain. Needs the fakes with the gateway (`failure-case.mjs --install`).
-//   PRISMALENS_WORKSPACE_DIR=<ws> node scripts/fakes/conditions/settle-cleanup.mjs --url http://127.0.0.1:3410 --state-dir <fakes' state dir>
+//   PRISMALENS_HOME=<ws> node scripts/fakes/conditions/settle-cleanup.mjs --url http://127.0.0.1:3410 --state-dir <fakes' state dir>
 import { execFileSync } from "node:child_process";
 import {
 	existsSync,
@@ -15,6 +15,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { threadPath } from "../../lib/thread-paths.mjs";
 import { arg, connect, sleep, startThread } from "./lib.mjs";
 import { writeStamp } from "./stamp.mjs";
 
@@ -33,7 +34,7 @@ function alive(pid) {
 
 async function main() {
 	const url = (arg("--url") ?? "http://127.0.0.1:3000").replace(/\/$/, "");
-	const workspace = process.env.PRISMALENS_WORKSPACE_DIR ?? "";
+	const workspace = process.env.PRISMALENS_HOME ?? "";
 	const { api } = await connect(url);
 
 	const source = join(workspace, `settle-cleanup-${Date.now()}`);
@@ -87,7 +88,7 @@ async function main() {
 		throw new Error(
 			"The fake never started its process; pass the fakes' --state-dir.",
 		);
-	const run = await api(`/investigations/${id}`);
+	const run = await api(`${threadPath(id)}`);
 	const worktree = run.workspace?.cwd ?? null;
 	const before = await api(`/threads/${id}/settle-preview`);
 	const processBefore = alive(pid);

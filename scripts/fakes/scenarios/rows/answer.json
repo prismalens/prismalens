@@ -1,0 +1,33 @@
+{
+	"row": "answer",
+	"kind": "happy",
+	"title": "Answer",
+	"run": {},
+	"expect": "answer",
+	"fixtures": [
+		{
+			"match": {
+				"inConversation": "[row:answer]",
+				"hasToolResult": false
+			},
+			"response": {
+				"toolCalls": [
+					{
+						"name": "$shell",
+						"arguments": {
+							"$command": "cat package.json"
+						}
+					}
+				]
+			}
+		},
+		{
+			"match": {
+				"inConversation": "[row:answer]"
+			},
+			"response": {
+				"content": "SCENARIO-OK"
+			}
+		}
+	]
+}

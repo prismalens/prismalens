@@ -1,11 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	globSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { parse } from "yaml";
 import {
 	buildBatch,
 	classify,
@@ -84,27 +93,12 @@ test("a file that is not a Stryker JSON report throws", () => {
 	assert.throws(() => survivors("{}"), /not a Stryker JSON report/);
 });
 
-const strykerConfig = (/** @type {string} */ pkg) =>
-	readFileSync(
-		new URL(`../packages/${pkg}/stryker.config.mjs`, import.meta.url),
+// The summary reads the JSON report from where the shard uploads it.
+test("the runtime's stryker config writes the JSON report the summary reads", () => {
+	const config = readFileSync(
+		new URL("../apps/runtime/stryker.config.mjs", import.meta.url),
 		"utf8",
 	);
-
-// The summary reads the JSON report from where the shard uploads it.
-test("the auth stryker config writes the JSON report the summary reads", () => {
-	const config = strykerConfig("@prismalens/auth");
-	assert.match(config, /reporters: \[[^\]]*"json"/);
-	assert.doesNotMatch(config, /jsonReporter/);
-});
-
-test("the engine stryker config writes the JSON report the summary reads", () => {
-	const config = strykerConfig("@prismalens/engine");
-	assert.match(config, /reporters: \[[^\]]*"json"/);
-	assert.doesNotMatch(config, /jsonReporter/);
-});
-
-test("the api stryker config writes the JSON report the summary reads", () => {
-	const config = strykerConfig("api");
 	assert.match(config, /reporters: \[[^\]]*"json"/);
 	assert.doesNotMatch(config, /jsonReporter/);
 });
@@ -173,5 +167,60 @@ test("main joins the jobs file and the shards' reports", () => {
 	assert.match(
 		body,
 		/Survived mutants: 1\n- `src\/a.ts:9` ConditionalExpression/,
+	);
+});
+
+const { mutate } = parse(
+	readFileSync(
+		new URL("../.github/workflows/mutation.yml", import.meta.url),
+		"utf8",
+	),
+).jobs;
+
+test("a mutation shard builds the package it mutates, not only its dependencies: that build generates the Prisma client its tests load", () => {
+	assert.deepEqual(
+		mutate.steps
+			.map((s) => s.run)
+			.filter((run) => run?.includes("turbo run build")),
+		[`pnpm turbo run build --filter="\${{ matrix.package }}..."`],
+	);
+});
+
+test("a mutation shard's Stryker runs under a PID 1 that reaps orphans, on the shard's own tests when it names them", () => {
+	const { env, run } = mutate.steps.find((s) => s.name === "Run Stryker");
+	assert.equal(env.PACKAGE, `\${{ matrix.package }}`);
+	assert.equal(env.TESTS, `\${{ matrix.tests }}`);
+	assert.match(
+		run,
+		/ --pid --fork [^\n]*\\\n +bash -c 'pnpm [^']*; exit \$\?'\n?$/,
+	);
+	assert.match(run, / \$\{TESTS:\+--testFiles "\$TESTS"\}; exit/);
+});
+
+test("the auth and permission shards name the specs that alone reach some mutants", () => {
+	const cwd = fileURLToPath(new URL("../apps/runtime", import.meta.url));
+	const testsOf = (shard) =>
+		mutate.strategy.matrix.include
+			.find((row) => row.shard === shard)
+			.tests.split(",")
+			.flatMap((pattern) => globSync(pattern, { cwd }))
+			.map((file) => file.replaceAll("\\", "/"));
+	const missing = (shard, files) =>
+		files.filter((file) => !testsOf(shard).includes(file));
+	assert.deepEqual(
+		missing("auth", [
+			"src/host/auth/pairing.sqlite.test.ts",
+			"src/host/auth/pairing.test.ts",
+			"src/host/auth/terminal-key.test.ts",
+			"src/host/access/device-cookie.spec.ts",
+		]),
+		[],
+	);
+	assert.deepEqual(
+		missing("permission", [
+			"src/agents/engine/run/permission.test.ts",
+			"src/threads/runs/thread-runs-ask-standing.controller.spec.ts",
+		]),
+		[],
 	);
 });

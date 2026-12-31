@@ -7,7 +7,7 @@ body:
     attributes:
       label: What problem are you trying to solve?
       description: Describe the use case or pain point, not just the solution.
-      placeholder: When investigating an incident I ...
+      placeholder: When working in a thread I ...
     validations:
       required: true
   - type: textarea

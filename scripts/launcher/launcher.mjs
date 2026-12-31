@@ -7,14 +7,15 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import tls from "node:tls";
 import { fileURLToPath } from "node:url";
 
-const ini = createRequire(import.meta.url)("./ini.cjs");
+import { networkSettings } from "./npm-network.mjs";
+
+export { networkSettings, parseNpmrc, readNpmConfig } from "./npm-network.mjs";
 
 export const TARGETS = [
 	"darwin-arm64",
@@ -23,7 +24,7 @@ export const TARGETS = [
 	"linux-x64",
 	"win32-x64",
 ];
-/** packages/@prismalens/config's LAUNCHER_STOP_MESSAGE; the app shuts down once on it. */
+/** apps/runtime/src/host/config's LAUNCHER_STOP_MESSAGE; the app shuts down once on it. */
 const STOP_MESSAGE = "prismalens:stop";
 export const DEFAULT_BASE =
 	"https://github.com/prismalens/prismalens/releases/download";
@@ -37,6 +38,203 @@ const HOUR = 3_600_000;
 
 export class LauncherError extends Error {}
 class NotFound extends LauncherError {}
+
+// --- versions ----------------------------------------------------------------------------------
+
+// apps/runtime/src/host/config's version-order.ts, inlined: the launcher has no dependencies (#1239).
+const VERSION =
+	/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-nightly\.([2-9]\d{7})\.(0|[1-9]\d*))?$/;
+
+/** Semver precedence over the one release grammar; null when either is outside it. */
+export function compareVersions(a, b) {
+	const x = VERSION.exec(a);
+	const y = VERSION.exec(b);
+	if (!x || !y) return null;
+	for (let i = 1; i <= 3; i++)
+		if (x[i] !== y[i]) return Number(x[i]) - Number(y[i]);
+	if (x[4] === undefined || y[4] === undefined)
+		return (x[4] === undefined ? 0 : -1) - (y[4] === undefined ? 0 : -1);
+	return Number(x[4]) - Number(y[4]) || Number(x[5]) - Number(y[5]);
+}
+
+const older = (a, b) => (compareVersions(a, b) ?? 0) < 0;
+
+/**
+ * A move to `want` from the committed `current` that would go back a version, refused unless the
+ * user opted in or it restores a failed trial's runtime: an older build can't open a workspace
+ * a newer one migrated.
+ */
+export function downgradeRefusal(
+	want,
+	current,
+	{ restore = false, env = process.env } = {},
+) {
+	if (!current || restore || env.PRISMALENS_ALLOW_DOWNGRADE === "1")
+		return null;
+	if (!older(want.version, current.version)) return null;
+	return `${want.channel} ${want.version} is older than the ${current.channel} ${current.version} this copy runs, and a workspace ${current.version} migrated may not open in it; nothing was changed. Set PRISMALENS_ALLOW_DOWNGRADE=1 to go back anyway, after restoring the backup in data/backups made before those migrations.`;
+}
+
+/**
+ * `H` and `I` as `homePaths()` in apps/runtime/src/host/config resolves them for a packed build
+ * (scripts/install/home-roots.json pins the two): `--home`, then PRISMALENS_HOME, else
+ * ~/.prismalens; PRISMALENS_INSTALL_DIR, else the OS data folder. Refused before any lock or download.
+ */
+export function launcherRoots(
+	env = process.env,
+	platform = process.platform,
+	{ home: flag, homedir = os.homedir() } = {},
+) {
+	const p = platform === "win32" ? path.win32 : path.posix;
+	if (env.PRISMALENS_WORKSPACE_DIR)
+		throw new LauncherError(
+			`PRISMALENS_WORKSPACE_DIR is retired in 0.6.0 and is set to ${env.PRISMALENS_WORKSPACE_DIR}; unset it. 0.6.0 starts with a new home and does not open a 0.5.x workspace; pass --home or set PRISMALENS_HOME only to choose a folder other than the default`,
+		);
+	if (env.PRISMALENS_LAUNCHER_DIR)
+		throw new LauncherError(
+			`PRISMALENS_LAUNCHER_DIR was removed in 0.6.0; set PRISMALENS_INSTALL_DIR to a folder and runtimes go in its npm folder`,
+		);
+	const set = flag === undefined ? env.PRISMALENS_HOME : p.resolve(flag);
+	if (set && !p.isAbsolute(set))
+		throw new LauncherError(
+			`PRISMALENS_HOME must be an absolute path, got "${set}"`,
+		);
+	const home = set ? p.normalize(set) : p.join(homedir, ".prismalens");
+	const installDir = env.PRISMALENS_INSTALL_DIR
+		? p.resolve(env.PRISMALENS_INSTALL_DIR)
+		: platform === "win32"
+			? p.join(
+					env.LOCALAPPDATA ?? p.join(homedir, "AppData", "Local"),
+					"prismalens",
+				)
+			: p.join(
+					env.XDG_DATA_HOME ?? p.join(homedir, ".local", "share"),
+					"prismalens",
+				);
+	if (within(home, installDir, platform) || within(installDir, home, platform))
+		throw new LauncherError(
+			`The home (${home}) and the install folder (${installDir}) overlap; choose two separate folders with --home (or PRISMALENS_HOME) and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed.`,
+		);
+	return { home, installDir, npmDir: p.join(installDir, "npm") };
+}
+
+const LEGACY_ENTRIES = [
+	"prismalens.db",
+	"instance.json",
+	"prismalens.lock",
+	"PRISMALENS_ENCRYPTION_KEY_FILE",
+	"PRISMALENS_AUTH_SECRET_FILE",
+	"PRISMALENS_VAPID_KEYS_FILE",
+];
+
+/**
+ * `inspectHome()` in apps/runtime/src/host/config, read-only: why this version won't open `home`, or
+ * null for a fresh or format-1 home. A switch checks it before claiming a runtime.
+ */
+export function homeRefusal(home) {
+	let entries;
+	try {
+		if (!fs.statSync(home).isDirectory())
+			return `${home} is a file, not a folder; choose a folder with --home or PRISMALENS_HOME. Nothing was changed.`;
+		entries = fs.readdirSync(home);
+	} catch (error) {
+		if (error.code === "ENOENT") return null;
+		return `${home} cannot be read: ${error.message}. Nothing was changed.`;
+	}
+	if (entries.includes("home.json")) {
+		const file = path.join(home, "home.json");
+		const damaged = (why) =>
+			`${file} ${why}; set PRISMALENS_HOME to another folder, or restore the file. Nothing was changed.`;
+		let raw;
+		try {
+			raw = fs.readFileSync(file, "utf8");
+		} catch (error) {
+			return damaged(`cannot be read (${error.code ?? error.message})`);
+		}
+		let m;
+		try {
+			m = JSON.parse(raw);
+		} catch {
+			return damaged("is not JSON");
+		}
+		const format = m?.format;
+		if (Number.isInteger(format) && format > 1)
+			return `This PrismaLens home at ${home} was made by a newer version (format ${format}); open it with that version or set PRISMALENS_HOME to another folder. Nothing was changed.`;
+		const port = m?.port;
+		if (
+			format !== 1 ||
+			typeof m.instanceId !== "string" ||
+			!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+				m.instanceId,
+			) ||
+			!Number.isInteger(port) ||
+			port < 1 ||
+			port > 65535 ||
+			typeof m.createdBy !== "string" ||
+			typeof m.createdAt !== "string"
+		)
+			return damaged(
+				'must hold {"format": 1, "instanceId": "<uuid>", "port": <1-65535>, "createdBy", "createdAt"}',
+			);
+		return null;
+	}
+	if (entries.every((name) => /^home\.json\.\d+\.tmp$/.test(name))) return null;
+	if (entries.some((name) => LEGACY_ENTRIES.includes(name)))
+		return `${home} holds a PrismaLens 0.5 workspace, which 0.6.0 doesn't open. Nothing was changed. To start fresh, move it aside with "pl reset --set-aside" (renames it to ${home}-0.5-<yyyymmdd>), or set PRISMALENS_HOME to another folder. To keep using it, install PrismaLens 0.5 again.`;
+	return `${home} isn't empty and isn't a PrismaLens home; choose a new or empty folder. Nothing was changed.`;
+}
+
+/** `child` is `parent` or below it, by real path where one exists, case-folded on Windows. */
+function within(child, parent, platform) {
+	const p = platform === "win32" ? path.win32 : path.posix;
+	const real = (value) => {
+		let dir = p.resolve(value);
+		const rest = [];
+		if (platform !== process.platform) return dir;
+		while (!fs.existsSync(dir)) {
+			const up = p.dirname(dir);
+			if (up === dir) return p.resolve(value);
+			rest.unshift(p.basename(dir));
+			dir = up;
+		}
+		try {
+			return p.join(fs.realpathSync.native(dir), ...rest);
+		} catch {
+			return p.resolve(value);
+		}
+	};
+	const fold = (s) => (platform === "win32" ? s.toLowerCase() : s);
+	const rel = p.relative(fold(real(parent)), fold(real(child)));
+	const up = rel === ".." || rel.startsWith(`..${p.sep}`);
+	return rel === "" || (!up && !p.isAbsolute(rel));
+}
+
+const RELEASES_API =
+	"https://api.github.com/repos/prismalens/prismalens/releases?per_page=30";
+
+/**
+ * The newest nightly on GitHub with this target's archive and SHA256SUMS attached, not older than
+ * `floor`; null when none is.
+ */
+export function newestNightly(releases, target, floor = null) {
+	return (
+		releases
+			.filter((r) => r && r.draft === false && typeof r.tag_name === "string")
+			.map((r) => ({
+				version: r.tag_name.replace(/^v/, ""),
+				names: new Set((r.assets ?? []).map((a) => a?.name)),
+			}))
+			.filter(
+				({ version, names }) =>
+					VERSION.exec(version)?.[4] !== undefined &&
+					names.has("SHA256SUMS") &&
+					names.has(archiveName(version, target)) &&
+					!(floor && older(version, floor)),
+			)
+			.map(({ version }) => version)
+			.sort((a, b) => compareVersions(b, a))[0] ?? null
+	);
+}
 
 /** `{target}` or `{error}`; musl is told apart by the C library node itself was built against. */
 export function detectTarget({
@@ -61,13 +259,7 @@ export function detectTarget({
 }
 
 export function cacheRoot(env = process.env, platform = process.platform) {
-	if (env.PRISMALENS_LAUNCHER_DIR)
-		return path.resolve(env.PRISMALENS_LAUNCHER_DIR);
-	const data =
-		platform === "win32"
-			? (env.LOCALAPPDATA ?? path.join(os.homedir(), "AppData", "Local"))
-			: (env.XDG_DATA_HOME ?? path.join(os.homedir(), ".local", "share"));
-	return path.join(data, "prismalens", "npm");
+	return launcherRoots(env, platform).npmDir;
 }
 
 // --- the release server ------------------------------------------------------------------
@@ -223,129 +415,11 @@ function unreachable(url, error, net) {
 	);
 }
 
-/** npm's proxy and CA settings stand in for unset env; read only when a download is needed. */
-export function networkSettings(env = process.env, npmConfig = readNpmConfig) {
-	const keys = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"];
-	const out = {};
-	const fromNpm =
-		keys.some((k) => env[k]) && env.NODE_EXTRA_CA_CERTS ? {} : npmConfig(env);
-	const proxy =
-		keys.map((k) => env[k]).find(Boolean) ??
-		fromNpm["https-proxy"] ??
-		fromNpm.proxy;
-	if (proxy) {
-		out.HTTPS_PROXY = proxy;
-		out.HTTP_PROXY = proxy;
-		const noProxy = env.NO_PROXY ?? env.no_proxy ?? fromNpm.noproxy;
-		if (noProxy) out.NO_PROXY = noProxy;
-	}
-	const ca = env.NODE_EXTRA_CA_CERTS ? null : fromNpm.cafile;
-	if (ca) out.NODE_EXTRA_CA_CERTS = ca;
-	return out;
-}
-
-const NPM_KEYS = ["https-proxy", "proxy", "noproxy", "cafile"];
-
-/** @npmcli/config's env-replace: ${VAR}, ${VAR?} (empty when unset), backslash escapes. */
-function envReplace(value, env) {
-	return value.replace(
-		/(?<!\\)(\\*)\$\{([^${}?]+)(\?)?\}/g,
-		(orig, esc, name, modifier) => {
-			const fallback = modifier === "?" ? "" : `\${${name}}`;
-			const val = env[name] !== undefined ? env[name] : fallback;
-			if (esc.length % 2) return orig.slice((esc.length + 1) / 2);
-			return esc.slice(esc.length / 2) + val;
-		},
-	);
-}
-
-/** One npmrc's values for `NPM_KEYS`, parsed with npm's own ini and its value rules; {} when unreadable. */
-export function parseNpmrc(text, env = process.env) {
-	const out = {};
-	let parsed;
-	try {
-		parsed = ini.parse(text);
-	} catch {
-		return out;
-	}
-	for (const key of NPM_KEYS) {
-		const raw = parsed[key];
-		if (
-			raw === undefined ||
-			raw === null ||
-			(typeof raw === "object" && !Array.isArray(raw))
-		)
-			continue;
-		const value = (Array.isArray(raw) ? raw : [raw])
-			.map((v) => envReplace(String(v), env).trim())
-			.filter(Boolean)
-			.join(",");
-		// cafile is a path to npm: a leading ~ is the home folder, and it is resolved.
-		if (value && key === "cafile")
-			out[key] = path.resolve(value.replace(/^~(?=$|[/\\])/, os.homedir()));
-		else if (value) out[key] = value;
-	}
-	return out;
-}
-
-/** npm's local prefix: the nearest folder up from `cwd` with a package.json or node_modules. */
-function localPrefix(cwd) {
-	for (let dir = path.resolve(cwd); ; dir = path.dirname(dir)) {
-		if (
-			fs.existsSync(path.join(dir, "package.json")) ||
-			fs.existsSync(path.join(dir, "node_modules"))
-		)
-			return dir;
-		if (path.dirname(dir) === dir) return null;
-	}
-}
-
-/**
- * npm's resolution for these keys, read from its files rather than `npm config get`, which
- * npm 11.19 refuses for proxy keys as protected: npm_config_* env, then the project, user and
- * global npmrc (https://docs.npmjs.com/cli/configuring-npm/npmrc).
- */
-export function readNpmConfig(
-	env = process.env,
-	execPath = process.execPath,
-	cwd = process.cwd(),
-) {
-	const read = (file) => {
-		try {
-			return parseNpmrc(fs.readFileSync(file, "utf8"), env);
-		} catch {
-			return {};
-		}
-	};
-	const lower = Object.fromEntries(
-		Object.entries(env).map(([k, v]) => [k.toLowerCase(), v]),
-	);
-	const prefix =
-		lower.npm_config_prefix ??
-		(process.platform === "win32"
-			? path.dirname(execPath)
-			: path.dirname(path.dirname(execPath)));
-	const global = read(
-		lower.npm_config_globalconfig ?? path.join(prefix, "etc", "npmrc"),
-	);
-	const user = read(
-		lower.npm_config_userconfig ?? path.join(os.homedir(), ".npmrc"),
-	);
-	const projectDir = localPrefix(cwd);
-	const project = projectDir ? read(path.join(projectDir, ".npmrc")) : {};
-	const fromEnv = {};
-	for (const key of NPM_KEYS) {
-		const value = lower[`npm_config_${key.replace("-", "_")}`];
-		if (value) fromEnv[key] = value;
-	}
-	return { ...global, ...user, ...project, ...fromEnv };
-}
-
 function applyNetwork(settings) {
 	if (settings.HTTPS_PROXY) {
 		if (!http.setGlobalProxyFromEnv)
 			throw new LauncherError(
-				`downloading through a proxy needs Node 24.14 or later (http.setGlobalProxyFromEnv); this is ${process.version}`,
+				`downloading through a proxy needs Node 24.15 or later (http.setGlobalProxyFromEnv); this is ${process.version}`,
 			);
 		http.setGlobalProxyFromEnv({ ...process.env, ...settings });
 	}
@@ -389,9 +463,12 @@ export function makeNet({
 		...bases[0],
 		stallMs: 0,
 		bases,
-		/** The proxy/CA settings in force, applied once before the first request. */
-		ready() {
-			if (!applied && !parsed.base.startsWith("file:")) {
+		/**
+		 * The proxy/CA settings in force, applied once before the first request. A file: base needs
+		 * none for its artifacts; `remote` asks for them anyway, for a request to GitHub itself.
+		 */
+		ready(remote = false) {
+			if (!applied && (remote || !parsed.base.startsWith("file:"))) {
 				applied = networkSettings(env);
 				applyNetwork(applied);
 			}
@@ -566,7 +643,7 @@ function cachedAll(root, { version, target, sha256, pinned }) {
 
 function aside(dir, why) {
 	const to = `${dir}.${why}-${Date.now()}`;
-	fs.renameSync(dir, to);
+	renameRetrying(dir, to);
 	return to;
 }
 
@@ -978,7 +1055,7 @@ async function install(root, want, net) {
 		);
 		// Leased before it is visible, so no prune removes it before its pointer moves.
 		lease(staging, dir);
-		fs.renameSync(staging, dir);
+		renameRetrying(staging, dir);
 		return { dir, sha256 };
 	} finally {
 		fs.rmSync(staging, { recursive: true, force: true });
@@ -1127,24 +1204,31 @@ async function ensureClaimed(root, want, net, change) {
 
 // --- migrations ------------------------------------------------------------------------------
 
-const SCHEMA = [
-	"app",
-	"node_modules",
-	"@prismalens",
-	"database",
-	"dist",
-	"prisma",
-	"sqlite",
-	"schema",
+/** Where a version ships its migrations: this layout, then the one before it. */
+const SCHEMAS = [
+	["app", "dist", "prisma", "sqlite", "schema"],
+	// prettier-ignore
+	[
+		"app",
+		"node_modules",
+		"@prismalens",
+		"database",
+		"dist",
+		"prisma",
+		"sqlite",
+		"schema",
+	],
 ];
 
 /** The applied migrations a runtime does not ship: what its migration runner refuses on. */
 export async function migrationSkew(runtimeDir, dbFile) {
 	if (!fs.existsSync(dbFile)) return [];
-	const schema = path.join(runtimeDir, ...SCHEMA);
-	if (!fs.existsSync(schema))
+	const schema = SCHEMAS.map((s) => path.join(runtimeDir, ...s)).find((d) =>
+		fs.existsSync(d),
+	);
+	if (!schema)
 		throw new LauncherError(
-			`can't read the migrations ${runtimeDir} ships (no ${SCHEMA.join("/")}); nothing was changed`,
+			`can't read the migrations ${runtimeDir} ships (no ${SCHEMAS[0].join("/")}); nothing was changed`,
 		);
 	const shipped = new Set(
 		fs
@@ -1173,8 +1257,18 @@ export async function migrationSkew(runtimeDir, dbFile) {
 	}
 }
 
+/** First migrations of the lineages cut at 0.5.0 and 0.6.0; a database holding one never upgrades (#1468). */
+const RETIRED_INITS = new Set([
+	"20260803122809_init",
+	"20260911192405_init",
+	"20261212000000_baseline_060",
+]);
+
 export function skewMessage(dbFile, want, skew, current) {
-	return `${dbFile} records ${skew.length === 1 ? "a migration" : "migrations"} PrismaLens ${want.version} does not ship (${skew.join(", ")}). Switching would leave pl up refusing to start ("migrations this build does not ship"). Nothing was changed: this copy stays on ${current ? `${current.channel} ${current.version}` : "its current version"}. To go to ${want.version} anyway, restore the prismalens.db.bak-* file made before those migrations, then switch again.`;
+	const stays = `Nothing was changed: this copy stays on ${current ? `${current.channel} ${current.version}` : "its current version"}.`;
+	if (skew.some((name) => RETIRED_INITS.has(name)))
+		return `${dbFile} was created by a PrismaLens version whose migration history was replaced before ${want.version}; it does not upgrade. ${stays} To go to ${want.version} anyway, move the file aside or point PRISMALENS_HOME at a different directory, then switch again.`;
+	return `${dbFile} records ${skew.length === 1 ? "a migration" : "migrations"} PrismaLens ${want.version} does not ship (${skew.join(", ")}). Switching would leave pl up refusing to start ("migrations this build does not ship"). Nothing was changed: this copy stays on ${current ? `${current.channel} ${current.version}` : "its current version"}. To go to ${want.version} anyway, restore the backup in ${path.dirname(dbFile)}/backups made before those migrations, then switch again.`;
 }
 
 // --- commands ------------------------------------------------------------------------------
@@ -1182,14 +1276,18 @@ export function skewMessage(dbFile, want, skew, current) {
 export function help(release, root, target) {
 	return `PrismaLens launcher ${release.version}
 
-pl from npm is a launcher. On first run it downloads PrismaLens ${release.version} for
+The npm launcher needs Node.js 24.15.0 or later; proxy downloads use
+http.setGlobalProxyFromEnv. pl doctor checks the bundled runtime separately.
+
+On first run it downloads PrismaLens ${release.version} (about 100 MB) for
 ${target} from ${new URL(MIRROR_BASE).host}, or from its GitHub release when that
 has no copy, checks it against the SHA256SUMS of its GitHub release,
 keeps it in ${root}, and runs it. Later runs start from that copy offline.
 
 npm carries stable releases. Inside the app, pl upgrade --channel nightly moves this
-copy to the newest nightly and pl upgrade --channel stable moves it back; the
-switch refuses when the workspace database is newer than the target.
+copy to the newest nightly, and pl upgrade --channel stable moves it back once a
+stable release newer than that nightly is out. No switch goes to an older version,
+and a switch refuses when the workspace database is newer than the target.
 
 Commands
   pl --launcher-help     This text.
@@ -1204,12 +1302,14 @@ Environment
                                then ${DEFAULT_BASE}; SHA256SUMS always from the latter.
                                https://user:token@host/... sends an Authorization header;
                                the credentials are never printed.
-  PRISMALENS_LAUNCHER_DIR      Where runtimes are kept. Default: ${root}
+  PRISMALENS_INSTALL_DIR       Runtimes are kept in its npm folder. Default: ${root}
+  PRISMALENS_HOME              The PrismaLens home a switch checks. Default: ~/.prismalens
   PRISMALENS_LAUNCHER_TIMEOUT_SECONDS
                                How long a download may take, retries included. Default: 900
   HTTPS_PROXY, NO_PROXY        Proxy for the download; npm's https-proxy, proxy and
                                noproxy are used when these are unset.
   NODE_EXTRA_CA_CERTS          Extra CA certificates; npm's cafile when unset.
+  PRISMALENS_ALLOW_DOWNGRADE=1 Let a switch or this launcher go to an older version.
 
 Behind Artifactory, Nexus or another registry proxy
   1. Create a generic remote repository whose URL is
@@ -1226,22 +1326,49 @@ Offline
 }
 
 function option(argv, name) {
-	const i = argv.indexOf(name);
-	return i === -1 ? undefined : argv[i + 1];
+	const i = argv.findIndex((a) => a === name || a.startsWith(`${name}=`));
+	if (i === -1) return undefined;
+	return argv[i] === name ? argv[i + 1] : argv[i].slice(name.length + 1);
 }
 
 /** `--launcher-switch stable|nightly|previous`: verify first, flip the pointer last. */
 async function switchTo(argv, ctx) {
 	const { root, target, own, net } = ctx;
+	const refusedHome = homeRefusal(ctx.home);
+	if (refusedHome) throw new LauncherError(refusedHome);
 	const kind = option(argv, "--launcher-switch");
+	const restore = argv.includes("--restore");
 	const pointer = readPointer(root, target);
 	let want;
 	if (kind === "stable") want = own;
 	else if (kind === "nightly") {
-		const version = option(argv, "--version");
-		if (!version?.includes("-nightly."))
+		let version = option(argv, "--version");
+		if (version === undefined) {
+			// The proxy and CA settings apply before the first request, as install() does for its own.
+			net.ready(true);
+			const trusted = net.bases?.at(-1) ?? net;
+			let releases;
+			try {
+				releases = await (await get(RELEASES_API, trusted)).json();
+			} catch (error) {
+				if (!(error instanceof LauncherError)) throw error;
+				throw new LauncherError(
+					`couldn't list the nightlies on GitHub (${error.message}); pass --version <nightly version>`,
+				);
+			}
+			version = newestNightly(
+				Array.isArray(releases) ? releases : [],
+				target,
+				pointer?.current?.version,
+			);
+			if (!version)
+				throw new LauncherError(
+					`no nightly for ${target} is newer than ${pointer?.current?.version ?? "this copy"}; nothing was changed`,
+				);
+		}
+		if (VERSION.exec(version)?.[4] === undefined)
 			throw new LauncherError(
-				"--launcher-switch nightly needs --version <nightly version>",
+				`--launcher-switch nightly takes a nightly version like 0.5.2-nightly.20261111.1, not "${version}"`,
 			);
 		// A nightly this copy verified before must keep the digest it was verified with.
 		const known = [pointer?.current, pointer?.previous].find(
@@ -1258,49 +1385,69 @@ async function switchTo(argv, ctx) {
 		if (!pointer?.previous)
 			throw new LauncherError("there is no previous runtime to switch to");
 		want = pointer.previous;
+		// Refused before the npm advice below, which an older launcher would only meet again at start.
+		const refused = downgradeRefusal(want, pointer.current, { restore });
+		if (refused) throw new LauncherError(refused);
 		// A stable runtime is this launcher's own version; another one comes from npm.
 		if (want.channel === "stable" && want.version !== own.version)
 			throw new LauncherError(
-				`the previous runtime is stable ${want.version}, but this launcher runs stable ${own.version}; install that launcher with npm install -g prismalens@${want.version}, then run pl again`,
+				`the previous runtime is stable ${want.version}, but this launcher runs stable ${own.version}; install that launcher with npm install -g prismalens@${want.version}, then run prismalens --launcher-switch previous${older(want.version, pointer.current.version) ? " with PRISMALENS_ALLOW_DOWNGRADE=1 set" : ""}`,
 			);
 	} else
 		throw new LauncherError(
 			`--launcher-switch takes stable, nightly or previous, not "${kind}"`,
 		);
+	// Checked before any download, then again under the pointer lock against what is committed then.
+	const early = downgradeRefusal(want, pointer?.current, { restore });
+	if (early) throw new LauncherError(early);
 	const rt = await ensureRuntime(root, want, net);
 	if (!(await claim(root, target, net, rt)))
 		throw new LauncherError(
 			`the ${want.version} runtime changed while switching; run the switch again`,
 		);
-	const workspace = option(argv, "--workspace");
-	if (workspace) {
-		const dbFile = path.join(workspace, "prismalens.db");
-		const skew = await migrationSkew(rt.dir, dbFile);
-		if (skew.length)
-			throw new LauncherError(
-				skewMessage(dbFile, want, skew, pointer?.current),
-			);
-	}
+	const dbFile = path.join(ctx.home, "data", "prismalens.db");
+	const skew = await migrationSkew(rt.dir, dbFile);
+	if (skew.length)
+		throw new LauncherError(skewMessage(dbFile, want, skew, pointer?.current));
 	const current = record(want, rt);
-	await claim(root, target, net, rt, (now) => ({
-		current,
-		previous:
-			(same(now?.current, current) ? now?.previous : now?.current) ?? null,
-	}));
+	await claim(root, target, net, rt, (now) => {
+		const refused = downgradeRefusal(want, now?.current, { restore });
+		if (refused) throw new LauncherError(refused);
+		return {
+			current,
+			previous:
+				(same(now?.current, current) ? now?.previous : now?.current) ?? null,
+		};
+	});
 	net.log(`now running ${current.channel} ${current.version}`);
 	process.stdout.write(`${JSON.stringify(current)}\n`);
 }
 
 /**
- * The runtime to run now: the pointer's nightly, else this launcher's own stable version.
- * A nightly that is gone runs the recorded previous this once and leaves the pointer alone;
- * the app's migration runner still refuses a database newer than that runtime.
+ * The runtime to run now: the pointer's nightly, else this launcher's own stable version, never
+ * older than the committed pointer. A nightly that is gone and not cached starts nothing.
  */
+/**
+ * The version `pl --version` prints: the one a launch would run, read from the pointer without
+ * installing anything, so a probe such as pl doctor's never downloads a runtime.
+ */
+function versionOf({ root, target, own }) {
+	const pointer = readPointer(root, target);
+	const want = pointer?.current?.channel === "nightly" ? pointer.current : own;
+	if (!pointer?.current)
+		process.stderr.write(
+			`prismalens: the ${want.version} runtime is not installed in ${root} yet; the first pl command installs it\n`,
+		);
+	return want.version;
+}
+
 async function resolveRuntime({ root, target, own, net }) {
 	for (let attempt = 0; ; attempt++) {
 		const pointer = readPointer(root, target);
 		const want =
 			pointer?.current?.channel === "nightly" ? pointer.current : own;
+		const stale = downgradeRefusal(want, pointer?.current);
+		if (stale) throw new LauncherError(staleLauncher(stale, own));
 		let moved = false;
 		try {
 			const rt = await ensureClaimed(root, want, net, (now, claimed) => {
@@ -1331,12 +1478,9 @@ async function resolveRuntime({ root, target, own, net }) {
 		} catch (error) {
 			if (!(error instanceof NotFound) || want.channel !== "nightly")
 				throw error;
-			const fallback = pointer.previous ?? own;
-			net.log(
-				`nightly ${want.version} is no longer on the release server (nightlies are pruned) and is not cached here. Running ${fallback.channel} ${fallback.version}, recorded as previous, this once; if the nightly migrated this workspace, pl up refuses to start it and says how to restore. pl upgrade --channel nightly moves to the newest nightly, --channel stable stays on stable.`,
+			throw new LauncherError(
+				`nightly ${want.version} is no longer on the release server (nightlies are pruned) and is not cached here, so nothing was started. Run prismalens --launcher-switch nightly to move to a newer nightly, or install a stable newer than it with npm install -g prismalens@latest and run prismalens --launcher-switch stable. If neither is out yet, wait for one.`,
 			);
-			const rt = await ensureClaimed(root, fallback, net);
-			return { ...rt, current: record(fallback, rt) };
 		}
 	}
 }
@@ -1349,6 +1493,8 @@ async function resolveRuntime({ root, target, own, net }) {
 async function repair({ root, target, own, net }) {
 	const pointer = readPointer(root, target);
 	const want = pointer?.current?.channel === "nightly" ? pointer.current : own;
+	const stale = downgradeRefusal(want, pointer?.current);
+	if (stale) throw new LauncherError(staleLauncher(stale, own));
 	const old = cachedAll(root, want);
 	for (const f of old) {
 		const problems = damage(f.dir, target, f.meta, { full: true });
@@ -1368,16 +1514,23 @@ async function repair({ root, target, own, net }) {
 		unlock();
 	}
 	const current = record(want, rt);
-	await claim(root, target, net, rt, (now) =>
-		now?.current?.dir === current.dir
+	await claim(root, target, net, rt, (now) => {
+		// A switch that landed during the download wins: repair rewrites only the runtime it repaired.
+		if (now?.current && !same(now.current, current)) {
+			net.log(
+				`the pointer moved to ${now.current.channel} ${now.current.version} while repairing ${want.version}; it was left as it is`,
+			);
+			return null;
+		}
+		return now?.current?.dir === current.dir
 			? null
 			: {
 					current,
 					previous:
 						(same(now?.current, current) ? now?.previous : now?.current) ??
 						null,
-				},
-	);
+				};
+	});
 	for (const f of old) {
 		if (!fs.existsSync(f.dir)) net.log(`removed ${f.dir}`);
 		else if (leased(f.dir))
@@ -1387,6 +1540,11 @@ async function repair({ root, target, own, net }) {
 		else net.log(`moved ${aside(f.dir, "damaged")} aside`);
 	}
 	net.log(`repaired ${want.channel} ${want.version} in ${rt.dir}`);
+}
+
+/** A launcher older than the runtime its pointer commits: npm put an older prismalens in place. */
+function staleLauncher(refusal, own) {
+	return `this launcher is prismalens ${own.version}. ${refusal} Or install the newer launcher with npm install -g prismalens@latest.`;
 }
 
 function run(rt, ctx, args) {
@@ -1399,7 +1557,7 @@ function run(rt, ctx, args) {
 		PRISMALENS_RUNTIME_CHANNEL: rt.current.channel,
 	};
 	// The archive's own bin scripts say "installer"; through npm the channel is npm.
-	delete env.PRISMALENS_INSTALL;
+	env.PRISMALENS_INSTALL = "npm";
 	const child = spawn(node, [app, ...args], {
 		stdio: ["inherit", "inherit", "inherit", "ipc"],
 		env,
@@ -1446,7 +1604,17 @@ export async function main(argv = process.argv.slice(2)) {
 		const detected = detectTarget();
 		if (detected.error) throw new LauncherError(detected.error);
 		const { target } = detected;
-		const root = cacheRoot();
+		if (argv.some((a) => a === "--workspace" || a.startsWith("--workspace=")))
+			throw new LauncherError(
+				"--workspace was replaced by --home in 0.6.0; pass --home <same folder>",
+			);
+		const { home, npmDir: root } = launcherRoots(
+			process.env,
+			process.platform,
+			{
+				home: option(argv, "--home"),
+			},
+		);
 		const net = makeNet({
 			log: (m) => process.stderr.write(`prismalens: ${redact(m, secrets)}\n`),
 		});
@@ -1458,7 +1626,7 @@ export async function main(argv = process.argv.slice(2)) {
 			target,
 			pinned: release.sha256?.[target],
 		};
-		const ctx = { root, target, own, net };
+		const ctx = { root, home, target, own, net };
 		if (argv[0] === "--launcher-help") {
 			process.stdout.write(help(release, root, target));
 			return;
@@ -1469,6 +1637,10 @@ export async function main(argv = process.argv.slice(2)) {
 		}
 		if (argv[0] === "--launcher-repair") {
 			await repair(ctx);
+			return;
+		}
+		if (argv.length === 1 && (argv[0] === "--version" || argv[0] === "-v")) {
+			process.stdout.write(`${versionOf(ctx)}\n`);
 			return;
 		}
 		run(await resolveRuntime(ctx), ctx, argv);

@@ -15,6 +15,7 @@
 		"*.d.mts",
 		"targets/*.mjs",
 		"targets/*.d.mts",
-		"../packed-intake.mjs"
+		"../packed-intake.mjs",
+		"../packed-layout.mjs"
 	]
 }

@@ -1,0 +1,17 @@
+- text: "A table in a message: scrolls, copies as Markdown"
+- table:
+  - rowgroup:
+    - row "Pod Restarts Last exit":
+      - columnheader "Pod"
+      - columnheader "Restarts"
+      - columnheader "Last exit"
+  - rowgroup:
+    - row /checkout-7f9c \d+ OOMKilled/:
+      - cell "checkout-7f9c"
+      - cell /\d+/
+      - cell "OOMKilled"
+    - row "checkout-2b1d 3 Error":
+      - cell "checkout-2b1d"
+      - cell "3"
+      - cell "Error"
+- button "Copy as Markdown"

@@ -1,0 +1,15 @@
+- 'heading "Usage: an empty range" [level=2]'
+- group "Range":
+  - button /\d+[hmsp]+/
+  - button "7d" [pressed]
+  - button "30d"
+- 'button "Project: All projects"'
+- 'button "Agent: All agents"'
+- tablist "Usage":
+  - tab "Tokens" [selected]
+  - tab "Cost"
+  - tab "Limits"
+- tabpanel "Tokens": No usage in this range.
+- list:
+  - listitem: Codex Nothing reported
+  - listitem: Cursor (legacy) Tokens only

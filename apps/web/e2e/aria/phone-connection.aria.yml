@@ -1,0 +1,14 @@
+- heading "Phone header connection word" [level=2]
+- text: Menu
+- 'button "Connection: Connected"'
+- 'img "Waiting for you: 3 waiting for you"'
+- text: New Menu
+- 'button /Connection: Reconnecting \(as of 2:\d+ PM\)/'
+- 'img "Waiting for you: 3 waiting for you"'
+- text: New
+- paragraph: Connection lost, retrying.
+- text: Menu
+- 'button "Connection: Host unreachable"'
+- 'img "Waiting for you: 3 waiting for you"'
+- text: New
+- paragraph: Your computer may be asleep; reconnects when it's back.

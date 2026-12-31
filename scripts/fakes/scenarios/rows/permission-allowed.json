@@ -24,7 +24,7 @@
 		},
 		{
 			"match": { "inConversation": "[row:permission-allowed]" },
-			"response": { "content": "$report" }
+			"response": { "content": "SCENARIO-OK" }
 		}
 	]
 }

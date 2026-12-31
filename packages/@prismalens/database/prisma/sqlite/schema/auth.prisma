@@ -5,9 +5,6 @@
 //
 // To regenerate this file when updating Better Auth:
 //   npx @better-auth/cli generate --output prisma/sqlite/schema/auth.prisma
-//
-// NOTE: After regeneration, manually add app-specific User relations back:
-//   - assignedIncidents, timelineEntries, postmortems
 // =============================================================================
 
 /// User account - managed by Better Auth with PrismaLens extensions
@@ -28,10 +25,6 @@ model User {
   // Relations (Better Auth)
   sessions Session[]
   accounts Account[]
-
-  // Relations (PrismaLens) - ADD THESE BACK AFTER REGENERATION
-  assignedIncidents Incident[]      @relation("AssignedTo")
-  timelineEntries   TimelineEntry[]
 
   @@map("user")
 }
@@ -99,7 +92,7 @@ model Verification {
 }
 
 // =============================================================================
-// DEVICE PAIRING (ADR 0004 §8)
+// DEVICE PAIRING
 // =============================================================================
 // A device that is not the host gets in by pairing: the operator mints a
 // one-time link on the host, the device that opens it holds a session until
@@ -110,7 +103,7 @@ model PairingLink {
   id        String    @id @default(uuid())
   tokenHash String    @unique
   label     String?
-  scopes    String    @default("[\"investigate:read\",\"investigate:operate\"]") // JSON array the redeemed device gets
+  scopes    String    @default("[\"threads:read\",\"threads:operate\"]") // JSON array the redeemed device gets
   createdAt DateTime  @default(now())
   expiresAt DateTime
   usedAt    DateTime?
@@ -125,7 +118,7 @@ model DeviceSession {
   id            String    @id @default(uuid())
   tokenHash     String    @unique
   name          String
-  scopes        String // JSON array of scope names (ADR 0004 §8)
+  scopes        String
   userAgent     String?
   createdAt     DateTime  @default(now())
   lastSeenAt    DateTime?
@@ -164,8 +157,8 @@ model PushSubscription {
 /// A notification owed, written in the same transaction as the state change it reports
 model PushOutbox {
   id              String    @id @default(uuid())
-  kind            String // finding_ready | run_failed | ask_waiting | ask_refused
-  investigationId String
+  kind            String // run_failed | ask_waiting | ask_refused
+  threadId String
   askId           String?
   createdAt       DateTime  @default(now())
   deliveredAt     DateTime?

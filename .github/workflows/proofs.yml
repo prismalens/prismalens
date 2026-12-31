@@ -1,12 +1,19 @@
 # The proofs a PR does not run on every push: the release side checks on Linux, macOS and Windows, the
-# systemd service, the npm upgrade chain, macOS unit tests, the sim's Playwright proof specs and the five
-# agent qualification legs.
-# `ci.yml` calls this when its plan says `full` or `agents` (a release PR, a path these read; #1052);
-# `nightly.yml` calls it every night with both on. Each job packs or builds its own inputs, so a nightly
-# needs nothing from another run.
+# systemd service, macOS and Windows unit tests, install ownership, the sim's Playwright proof specs, the five
+# agent qualification legs, and the import scan's strace gate.
+# `ci.yml` calls this when its plan's `proofs` says one of these jobs runs (a release PR, a path they read; #1052, #1238);
+# `nightly.yml` calls it every night with every input on. A nightly packs and builds its own inputs.
 name: Proofs
 
 on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: What to run on the selected branch
+        type: choice
+        options: [windows-tests, macos-tests, api-repeat, launchd-update]
+        default: windows-tests
+        required: true
   workflow_call:
     inputs:
       ref:
@@ -25,10 +32,40 @@ on:
         type: boolean
         default: true
       code:
-        description: Run the macOS unit tests and the sim's proof specs, which a code change needs on its PR (#1085)
+        description: Off a pull request, run the macOS and Windows unit tests and the side checks (#1085)
         required: false
         type: boolean
         default: true
+      scan:
+        description: Run the import scan's strace gate (#1239 (d) 5)
+        required: false
+        type: boolean
+        default: true
+      ownership:
+        description: Run the install-ownership proof (its own selector in ci-plan.mjs)
+        required: false
+        type: boolean
+        default: true
+      sim:
+        description: Run the sim's Playwright proof specs on the packed tarball (its own selector in ci-plan.mjs)
+        required: false
+        type: boolean
+        default: true
+      ci:
+        description: A ci.yml run (a PR or a push to main), which leaves the macOS and Windows unit tests, the macOS and Windows side checks and the agent legs to the nightly
+        required: false
+        type: boolean
+        default: false
+      ownership_os:
+        description: The runners install ownership runs on, as a JSON list; ci.yml passes Linux only
+        required: false
+        type: string
+        default: '["ubuntu-latest","macos-latest","windows-latest"]'
+      tarballs:
+        description: The caller run's artifact holding this commit's packed tarball; empty packs here
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -37,9 +74,10 @@ env:
   TURBO_CACHE_DIR: ${{ github.workspace }}/.turbo-cache
 
 jobs:
+  # A caller that packed this commit in the same run passes its artifact, and no second pack runs.
   pack:
     name: Pack the tarball for the proofs
-    if: inputs.full || inputs.code
+    if: (inputs.full || inputs.sim || (inputs.code && !inputs.ci) || inputs.suite == 'launchd-update') && !github.event.pull_request.draft && (inputs.tarballs == '' || inputs.ref != '')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -52,7 +90,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -72,13 +110,16 @@ jobs:
           path: /tmp/tarballs/*.tgz
           retention-days: 3
 
-  # macOS runs the unit tests on a code PR too: 5 of 11 timing failures in a month showed only here (#1085).
-  # macos-latest is 3 or 5 CPUs, so turbo runs two tasks at a time (#885).
+  # Nightly only: a third of PR macOS jobs got no runner since 11-01 (#1292), and on every push to main
+  # they held runners the day's PRs waited on (#1412). A red night opens the `Nightly CI failing` issue.
+  # Routine checks use Intel so Apple Silicon stays available for the desktop and arm64 artifacts.
   macos-tests:
-    name: Unit tests (macos-latest)
-    if: inputs.full || inputs.code
-    runs-on: macos-latest
-    timeout-minutes: 30
+    name: Unit tests (macos-26-intel)
+    if: inputs.suite == 'macos-tests' || ((inputs.full || inputs.code) && !inputs.ci)
+    # No retirement date announced for 26 Intel. Track https://github.com/actions/runner-images#image-deprecation-policy
+    runs-on: macos-26-intel
+    # The suite took 45 minutes on Intel against 35 on Apple Silicon; a tight limit cuts it off mid-run (#1085).
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -89,7 +130,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -98,16 +139,202 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Test
-        run: pnpm turbo run test --concurrency=2
+        run: pnpm turbo run test --continue --concurrency=2 --filter=!prismalens
+
+      - name: Test the registry kernel
+        if: ${{ !cancelled() }}
+        run: pnpm test:registry
+
+      # Beside another package's test pool the api's SQLite specs ran 20-100x slower and timed out (#1412).
+      - name: Test the api, alone on the runner
+        if: ${{ !cancelled() }}
+        run: pnpm turbo run test --filter=prismalens
+
+  # Same schedule as macos-tests; windows-latest is 4 CPUs, so two tasks at a time (#1303), and the api alone.
+  windows-tests:
+    name: Unit tests (windows-latest)
+    if: inputs.suite == 'windows-tests' || ((inputs.full || inputs.code) && !inputs.ci)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test
+        # The runner's default temp is a RUNNER~1 alias, which git and the app spell differently (#937).
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: pnpm turbo run test --continue --log-order=stream --concurrency=2 --filter=!prismalens
+
+      - name: Test the registry kernel
+        if: ${{ !cancelled() }}
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: pnpm test:registry
+
+      - name: Test the api, alone on the runner
+        if: ${{ !cancelled() }}
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: pnpm turbo run test --log-order=stream --filter=prismalens
+
+  # CONTRIBUTING.md rule 6's three api runs, in parallel on Linux; dispatch only.
+  api-repeat:
+    name: API suite, run ${{ matrix.run }} of 3
+    if: inputs.suite == 'api-repeat'
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test the api
+        run: pnpm turbo run test --log-order=stream --force --filter=prismalens
+
+  # macOS and Windows run nightly and on a nightly dispatch only, until the installer rewrite (INSTALL1) lands.
+  update-ownership:
+    name: Install ownership (${{ matrix.os }})
+    if: inputs.ownership
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.ownership_os) }}
+    runs-on: ${{ matrix.os }}
+    # Windows takes 42 to 48 minutes on a normal night.
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Restore the build from the caller's build job
+        if: inputs.ci
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo-cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+
+      - name: Build the CLI and portable app
+        run: pnpm build
+
+      - name: Check the Scoop switch command in Windows PowerShell
+        if: runner.os == 'Windows'
+        run: pnpm --filter prismalens exec vitest run src/host/config/utils/install-channel.test.ts
+
+      - name: Prepare the package artifacts
+        shell: bash
+        run: |
+          set -eu
+          version=$(node -p "require('./apps/runtime/package.json').version")
+          root="$RUNNER_TEMP/ownership-assets"
+          node scripts/pack-cli.mjs --skip-build --out "$root/cli"
+          node scripts/build-standalone.mjs --tarball "$root/cli/prismalens-$version.tgz" --out "$root/release/v$version"
+          node scripts/pack-launcher.mjs --out "$root/launcher"
+          pnpm --filter @prismalens/desktop dist
+          node apps/desktop/scripts/build-app.mjs zip --out "$root/portable.zip"
+          nightly="$version-nightly.20260101.1"
+          prior=0.0.1
+          echo "$nightly" > "$root/nightly-version"
+          echo "$prior" > "$root/prior-version"
+          manifest=apps/runtime/package.json
+          cp "$manifest" "$root/cli-manifest.json"
+          desktop=apps/desktop/package.json
+          cp "$desktop" "$root/desktop-manifest.json"
+          trap 'cp "$root/cli-manifest.json" "$manifest"; cp "$root/desktop-manifest.json" "$desktop"' EXIT
+          stamp_version() {
+            node -e 'const fs = require("node:fs"); const [file, version] = process.argv.slice(1); const pkg = JSON.parse(fs.readFileSync(file)); pkg.version = version; fs.writeFileSync(file, JSON.stringify(pkg))' "$1" "$2"
+          }
+          stamp_version "$manifest" "$prior"
+          node scripts/pack-cli.mjs --skip-build --out "$root/prior-cli"
+          node scripts/build-standalone.mjs --tarball "$root/prior-cli/prismalens-$prior.tgz" --out "$root/release/v$prior"
+          stamp_version "$manifest" "$nightly"
+          node scripts/pack-cli.mjs --skip-build --out "$root/cli"
+          node scripts/build-standalone.mjs --tarball "$root/cli/prismalens-$nightly.tgz" --out "$root/release/v$nightly"
+          if [ "$RUNNER_OS" != Linux ]; then
+            stamp_version "$desktop" "$nightly"
+            pnpm --filter @prismalens/desktop dist
+            node apps/desktop/scripts/build-app.mjs zip --out "$root/nightly-portable.zip"
+          fi
+
+      - name: Install Scoop on the Windows runner
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'install-scoop.ps1'
+          Invoke-RestMethod https://raw.githubusercontent.com/ScoopInstaller/Install/1e2f334083d609986d8c8bc9e31ae8e87c39fab4/install.ps1 -OutFile $installer
+          & $installer -RunAsAdmin
+
+      - name: Install and check every ordered pair
+        shell: bash
+        env:
+          PRISMALENS_PROOF_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          version=$(node -p "require('./apps/runtime/package.json').version")
+          root="$RUNNER_TEMP/ownership-assets"
+          nightly=$(cat "$root/nightly-version")
+          prior=$(cat "$root/prior-version")
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run --auto-servernum node scripts/install-ownership-proof.mjs "$root/release" "$root/launcher/prismalens-$version.tgz" "$root/portable.zip" "$nightly" "$prior"
+          else
+            node scripts/install-ownership-proof.mjs "$root/release" "$root/launcher/prismalens-$version.tgz" "$root/portable.zip" "$nightly" "$prior"
+          fi
 
   packed-service:
     # `pl service` on a real systemd user manager (#732), installed through the npm launcher with
     # this runner's archives in a local mirror (#717): ExecStart, systemd-analyze, a channel switch
-    # across restarts, and one SIGTERM per stop (scripts/lib/service-proof.mjs).
+    # across restarts, and one SIGTERM per stop (scripts/lib/service-proof.mjs). Then Install and
+    # restart, once working and once rolled back (update-rollback-proof.mjs).
     # Blocking on a release PR: `ci.yml`'s `CI gate` waits on the `proofs` job that calls this (#920).
     name: "Tarball: pl service under systemd"
     needs: pack
-    if: inputs.full
+    if: ${{ !cancelled() && (needs.pack.result == 'success' || (needs.pack.result == 'skipped' && inputs.tarballs != '' && inputs.ref == '')) && inputs.full }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -117,7 +344,53 @@ jobs:
           persist-credentials: false
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.pack.result == 'success' && 'proofs-tarballs' || inputs.tarballs }}
+          path: tarballs
+
+      - name: Install, verify, switch channel, stop and uninstall the service
+        run: |
+          set -euo pipefail
+          sudo useradd --create-home --shell /bin/bash plproof
+          sudo loginctl enable-linger plproof
+          proof=/home/plproof
+          sudo -u plproof mkdir "$proof/source" "$proof/tmp"
+          git archive HEAD | sudo -u plproof tar -x -C "$proof/source"
+          tar -cf - tarballs | sudo -u plproof tar -x -C "$proof/source"
+          sudo -Hu plproof env PATH="$(dirname "$(command -v node)"):/usr/bin:/bin" \
+            USERPROFILE="$proof" XDG_RUNTIME_DIR="/run/user/$(id -u plproof)" Y4_SCRATCH_SERVICE_USER=1 \
+            bash -eu <<'PROOF'
+          cd "$HOME/source"
+          export TEMP="$HOME/tmp" TMP="$HOME/tmp" TMPDIR="$HOME/tmp"
+          export XDG_CONFIG_HOME="$HOME/.config" XDG_STATE_HOME="$HOME/.local/state" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache"
+          export LOCALAPPDATA="$HOME/local" APPDATA="$HOME/app" PRISMALENS_HOME="$HOME/app-home" CODEX_HOME="$HOME/codex" TURBO_CONFIG_DIR_PATH="$HOME/turbo"
+          for _ in $(seq 1 20); do systemctl --user show-environment >/dev/null 2>&1 && break; sleep 1; done
+          # The image's /etc/environment points every user's services at the runner's own XDG folders.
+          systemctl --user import-environment XDG_RUNTIME_DIR XDG_CONFIG_HOME
+          node scripts/lib/service-proof.mjs tarballs
+          node scripts/lib/update-rollback-proof.mjs tarballs
+          PROOF
+
+  launchd-update:
+    # Install and restart under a real launchd agent, once working and once rolled back. Nightly, or by hand.
+    name: "Tarball: update under launchd"
+    needs: pack
+    if: ${{ !cancelled() && needs.pack.result == 'success' && (inputs.suite == 'launchd-update' || (inputs.full && !inputs.ci)) }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
 
@@ -126,14 +399,7 @@ jobs:
           name: proofs-tarballs
           path: tarballs
 
-      - name: Install, verify, switch channel, stop and uninstall the service
-        run: |
-          set -eu
-          # A runner has no login session; lingering gives this user a systemd manager.
-          sudo loginctl enable-linger "$(id -un)"
-          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
-          for _ in $(seq 1 20); do systemctl --user show-environment >/dev/null 2>&1 && break; sleep 1; done
-          node scripts/lib/service-proof.mjs tarballs
+      - run: node scripts/lib/update-rollback-proof.mjs tarballs
 
   gate-side-checks:
     # The release gate's side checks (#673), scripted: telemetry, update notice, lock,
@@ -142,15 +408,16 @@ jobs:
     # script runs on all three OSes and `--no-skip` makes a SKIP a failure (#920).
     #
     # Blocking on a release PR: `ci.yml`'s `CI gate` waits on the `proofs` job that calls this (#920).
+    # CI runs the Linux leg. Nightly runs all three.
     name: "Tarball: release side checks (${{ matrix.os }})"
     needs: pack
-    if: inputs.full
+    if: ${{ !cancelled() && (needs.pack.result == 'success' || (needs.pack.result == 'skipped' && inputs.tarballs != '' && inputs.ref == '')) && (inputs.full || (inputs.code && !inputs.ci)) }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 50
+    timeout-minutes: 70
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(inputs.ci && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest","windows-latest"]') }}
     defaults:
       run:
         shell: bash
@@ -164,7 +431,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -175,7 +442,7 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: proofs-tarballs
+          name: ${{ needs.pack.result == 'success' && 'proofs-tarballs' || inputs.tarballs }}
           path: tarballs
 
       - name: Give the runner user a systemd manager (Linux)
@@ -192,29 +459,51 @@ jobs:
           if [ "$RUNNER_OS" = "Linux" ]; then export XDG_RUNTIME_DIR="/run/user/$(id -u)"; fi
           node scripts/gate-side-checks.mjs --no-skip --tarball "$(ls tarballs/prismalens-[0-9]*.tgz | head -1)"
 
+      # Use the same Apple Silicon runner and tarballs even when a side check failed.
+      - name: Install the launchd agent, check /health, uninstall it
+        if: ${{ !cancelled() && runner.os == 'macOS' && inputs.full && !inputs.ci }}
+        run: node scripts/lib/service-proof-launchd.mjs tarballs
+
+      - name: Install the Windows task, crash it, stop it, upgrade it, uninstall it
+        if: ${{ !cancelled() && runner.os == 'Windows' && inputs.full && !inputs.ci }}
+        run: node scripts/lib/service-proof-schtasks.mjs tarballs
+
   agent-legs:
     name: Agents with a pin
     if: inputs.agents
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      legs: ${{ steps.legs.outputs.legs }}
+      legs: ${{ steps.split.outputs.legs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
+          # A PR's merge commit and its base, which say what it changes.
+          fetch-depth: 2
           persist-credentials: false
+      # A PR runs the agents its changes can affect, all of them when that is unclear; the nightly runs every one.
       - id: legs
+        env:
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: |
-          legs=$(node scripts/agent-bump.mjs legs)
+          legs=$(node scripts/agent-bump.mjs affected-legs)
+          echo "legs=$legs" >> "$GITHUB_OUTPUT"
+      # The slow agent runs its matrix rows as two halves.
+      - id: split
+        env:
+          LEGS: ${{ steps.legs.outputs.legs }}
+        run: |
+          legs=$(jq -c '[.[] | if .harness == "opencode" then . + {shard: 1}, . + {shard: 2} else . + {shard: 0} end]' <<<"$LEGS")
           echo "legs=$legs" >> "$GITHUB_OUTPUT"
 
   harness-admission:
     # The pinned agent against aimock, so a red run is the code's and not a model's (#884, #914).
     # One leg per pin.json, whose `tier` 2 leaves the job green on a red leg (`continue-on-error`).
-    name: Agent qualification (${{ matrix.harness }}, scripted model)
+    name: Agent qualification (${{ matrix.harness }}${{ matrix.shard != 0 && format(' {0}/2', matrix.shard) || '' }}, scripted model)
     needs: agent-legs
-    if: inputs.agents
+    # A matrix cannot be empty; `[]` is the selector's own word for no affected agent.
+    if: needs.agent-legs.outputs.legs != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     continue-on-error: ${{ matrix.tier == 2 }}
@@ -232,7 +521,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -240,19 +529,23 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build the packages the engine imports
-        run: pnpm --filter "@prismalens/contracts..." --filter "@prismalens/integrations..." --filter "@prismalens/engine..." build
+      - name: Restore the build from the caller's build job
+        if: inputs.ci
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo-cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
 
-      - name: Setup uv
-        if: matrix.harness == 'deepagents'
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: Build the packages the engine imports
+        run: pnpm turbo run build --filter=prismalens...
 
       - name: Install the pinned agent
         env:
           PIN: ${{ matrix.pin }}
           BINARY: ${{ matrix.binary }}
         run: |
-          # The pin installs from its committed lock, the same bytes everywhere (#1154); deepagents-code needs Python 3.14, which uv fetches.
+          # The pin installs from its committed lock, the same bytes everywhere (#1154).
           bin=$(node scripts/agent-locks.mjs install "$PIN")
           echo "$bin" >> "$GITHUB_PATH"
           PATH="$bin:$PATH" "$BINARY" --version
@@ -263,15 +556,21 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       - name: Run the admission (R1-R11) and the behaviour matrix against aimock, 3 times
+        env:
+          PL_MATRIX_SHARD: ${{ matrix.shard != 0 && format('{0}/2', matrix.shard) || '' }}
+          # The admission is not split, so the first half alone runs it.
+          ONLY: ${{ matrix.shard == 2 && '--only matrix' || '' }}
         run: |
           set -o pipefail
-          node scripts/admission-fake.mjs "${{ matrix.harness }}" "$GITHUB_WORKSPACE" --repeat 3 | tee admission.log
+          node scripts/admission-fake.mjs "${{ matrix.harness }}" "$GITHUB_WORKSPACE" --repeat 3 $ONLY | tee admission.log
 
       # Tool search (#848): the run above uses each agent's shipped setting; a PR labelled
       # `tool-search` also runs the other mode, so both costs and pass rates show.
       - name: The behaviour matrix with tool search in the other mode
         if: contains(github.event.pull_request.labels.*.name, 'tool-search')
         continue-on-error: true
+        env:
+          PL_MATRIX_SHARD: ${{ matrix.shard != 0 && format('{0}/2', matrix.shard) || '' }}
         run: |
           shipped=$(grep -E "^SEARCH (on|off)$" admission.log | head -1 | cut -d' ' -f2)
           export PL_TOOL_SEARCH=$([ "$shipped" = on ] && echo off || echo on)
@@ -290,7 +589,7 @@ jobs:
 
       # The negative run (#848): with no gateway the model calls no PrismaLens tool, so R8 must fail the gate.
       - name: Without the gateway, the admission must fail
-        if: matrix.harness == 'opencode'
+        if: matrix.harness == 'opencode' && matrix.shard == 1
         env:
           ADMISSION_NO_GATEWAY: "1"
         run: |
@@ -299,14 +598,15 @@ jobs:
             exit 1
           fi
 
-  # Every release already on npm upgrades through `pl upgrade` to this build's launcher, then switches
-  # to a nightly and back (#920, #717). The versions come from `npm view prismalens versions`, never a list.
-  upgrade-chain:
-    name: "Tarball: every published release upgrades to it"
-    needs: pack
-    if: inputs.full
+  # The PR proof specs in apps/web/e2e/sim (#1176), against a sim booted from this run's
+  # tarball with the fake code host. They read the sim at import, so the default projects skip them.
+  # The import scan under strace: no socket, no write off the machine, no file outside its roots,
+  # no child but a commit's git (#1239 (d) 5). Three broken builds prove the trace can fail.
+  import-scan-trace:
+    name: "Import scan: nothing leaves the machine (strace)"
+    if: inputs.scan
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -317,29 +617,51 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
 
-      # The chain script needs only the root package's own dependencies (cross-spawn, semver).
-      - name: Install the script's dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Restore the build from the caller's build job
+        if: inputs.ci
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          name: proofs-tarballs
-          path: tarballs
+          path: .turbo-cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
 
-      - name: Upgrade each published release to this tarball with pl upgrade
-        run: node scripts/packed-upgrade-chain.mjs tarballs
+      - name: Build the API
+        run: pnpm turbo run build --filter=prismalens...
 
-  # The PR proof specs in packages/frontend/e2e/sim (#1176), against a sim booted from this run's
-  # tarball with the fake code host. They read the sim at import, so the default projects skip them.
+      - name: Install strace
+        run: command -v strace || { sudo apt-get update -qq && sudo apt-get install -y -qq strace; }
+
+      - name: Scan and commit under strace
+        run: node scripts/import-scan-gate.mjs
+
+      - name: "Broken builds the gate must catch: connect, send, open"
+        run: |
+          for control in connect send open; do
+            node scripts/import-scan-gate.mjs --control "$control"
+          done
+
+      - name: Keep the traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: import-scan-traces
+          path: |
+            ${{ runner.temp }}/import-scan-*/*.strace
+            ${{ runner.temp }}/import-scan-*/api.log
+          retention-days: 7
+
   sim-specs:
     name: "Tarball: the sim's Playwright proof specs"
     needs: pack
-    if: inputs.full || inputs.code
+    if: ${{ !cancelled() && (needs.pack.result == 'success' || (needs.pack.result == 'skipped' && inputs.tarballs != '' && inputs.ref == '')) && inputs.sim }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -352,7 +674,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -371,18 +693,37 @@ jobs:
       - name: Build monorepo packages
         run: pnpm build
 
+      - name: Resolve the Playwright version
+        id: playwright
+        working-directory: apps/web
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Playwright's browsers
+        id: browsers
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
       # `pair` runs on Playwright's Chromium, the specs on Edge, which the runner image carries.
       - name: Install the browsers
-        working-directory: packages/frontend
+        working-directory: apps/web
+        env:
+          BROWSERS_CACHED: ${{ steps.browsers.outputs.cache-hit }}
         run: |
-          pnpm exec playwright install chromium
+          if [ "$BROWSERS_CACHED" != "true" ]; then
+            pnpm exec playwright install chromium
+          fi
+          if ! node -e "require('@playwright/test').chromium.launch().then((b) => b.close())"; then
+            pnpm exec playwright install-deps chromium
+          fi
           if ! node -e "require('@playwright/test').chromium.launch({ channel: 'msedge' }).then((b) => b.close())"; then
             pnpm exec playwright install msedge
           fi
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: proofs-tarballs
+          name: ${{ needs.pack.result == 'success' && 'proofs-tarballs' || inputs.tarballs }}
           path: tarballs
 
       - name: Bring up the sim on the packed tarball
@@ -392,7 +733,7 @@ jobs:
           PRISMALENS_TARBALL="$(ls "$GITHUB_WORKSPACE"/tarballs/prismalens-[0-9]*.tgz | head -1)" pnpm sim up --profile bare
 
       - name: Run the sim specs
-        working-directory: packages/frontend
+        working-directory: apps/web
         run: pnpm exec playwright test -c playwright.sim.config.ts
 
       - name: Take the sim down
@@ -405,7 +746,7 @@ jobs:
         with:
           name: sim-specs-results
           path: |
-            packages/frontend/test-results/
+            apps/web/test-results/
             .sim/logs/
           include-hidden-files: true
           retention-days: 7

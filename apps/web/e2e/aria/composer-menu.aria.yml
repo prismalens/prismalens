@@ -1,0 +1,17 @@
+- heading "Composer menu" [level=2]
+- listbox "Suggestions":
+  - group "PrismaLens":
+    - text: ""
+    - option "/compact Compact the conversation" [selected]
+    - option "/new Start a new thread"
+  - group "Codex":
+    - text: ""
+    - option "/review focus Review the current changes"
+    - option "/init Write an agents file (from the last run)"
+- text: "GitLab: No token for gitlab.example.com"
+- listbox "Suggestions"
+- text: No matches
+- listbox "Suggestions"
+- text: Searching
+- listbox "Suggestions"
+- text: "Search failed: Network error"

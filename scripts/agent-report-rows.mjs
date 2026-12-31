@@ -12,6 +12,35 @@ import { pathToFileURL } from "node:url";
 const NAME_OK = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 const ROW_OK = /^[A-Za-z0-9@/._ (),-]{1,120}$/;
 const PREFIX = "Agent probe failing: ";
+/** The probe job's nightly legs, and the checks each one runs. */
+export const OSES = ["ubuntu-latest", "windows-latest", "macos-latest"];
+const CHECKS = ["managed install", "protocol probe"];
+
+/** The line a check ends its rows with; without it, the report says the check did not finish. */
+export const finished = (check) => `finished\t${check}\n`;
+
+function unfinished(files) {
+	const texts = new Map(files);
+	return OSES.flatMap((os) => {
+		const name = `probe-failures-${os}.tsv`;
+		const lines = (texts.get(name) ?? "").split("\n");
+		return CHECKS.filter(
+			(check) => !lines.includes(finished(check).trimEnd()),
+		).map((check) => [
+			name,
+			`unfinished-check\t${check}\tdid not finish, so its results are missing`,
+		]);
+	});
+}
+
+/** An agent's output as a code span: Markdown in it would link, or notify whoever it names. */
+const inert = (detail) => {
+	const text = detail
+		.replace(/[\r\n]/g, " ")
+		.replaceAll("`", "'")
+		.trim();
+	return text ? `\`${text.slice(0, 500)}\`` : "no detail";
+};
 
 export function rowsToBatch(files, runUrl) {
 	const bodies = new Map();
@@ -21,14 +50,13 @@ export function rowsToBatch(files, runUrl) {
 			throw new Error("refusing OS name from the artifact");
 		for (const line of text.split("\n").filter(Boolean)) {
 			const [agent, what, detail = ""] = line.split("\t");
+			if (agent === "finished") continue;
 			if (!NAME_OK.test(agent) || !ROW_OK.test(what ?? ""))
 				throw new Error("refusing a row from the artifact");
 			const key = `${agent}@${os}`;
 			if (!bodies.has(key))
 				bodies.set(key, ["Failing rows in the last red run:", ""]);
-			bodies
-				.get(key)
-				.push(`- ${what}: ${detail.replace(/[\r\n]/g, " ").slice(0, 500)}`);
+			bodies.get(key).push(`- ${what}: ${inert(detail)}`);
 		}
 	}
 	return [...bodies].map(([key, lines]) => ({
@@ -74,7 +102,8 @@ export function buildBatch({ files, probeResult, runUrl, openTitles = [] }) {
 		throw new Error(
 			`a probe leg was ${probeResult} but no failing row reached the report`,
 		);
-	if (probeResult !== "success") return reds;
+	if (probeResult !== "success")
+		return [...reds, ...rowsToBatch(unfinished(files), runUrl)];
 	const current = new Set(reds.map((item) => item.title));
 	const closing = openTitles
 		.filter((title) => !current.has(title))

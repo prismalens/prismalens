@@ -1,0 +1,64 @@
+{
+	"description": "A scripted turn for the transcript journeys (e2e/journeys/transcript.spec.ts).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.85.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"repeat": {
+					"times": 60,
+					"steps": [
+						{
+							"say": "Survey line {{i}} holds.\n\n"
+						}
+					]
+				}
+			},
+			{
+				"tool": {
+					"id": "s0",
+					"title": "`make survey`",
+					"rawInput": {
+						"command": "make survey"
+					},
+					"output": "survey done"
+				}
+			},
+			{
+				"waitForRelease": true
+			},
+			{
+				"repeat": {
+					"times": 20,
+					"steps": [
+						{
+							"say": "Later note {{i}} arrived.\n\n"
+						}
+					]
+				}
+			},
+			{
+				"tool": {
+					"id": "s1",
+					"title": "`make release`",
+					"rawInput": {
+						"command": "make release"
+					},
+					"ask": true,
+					"effect": true,
+					"output": "released"
+				}
+			},
+			{
+				"say": "All done."
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "Noted: {{prompt}}."
+		}
+	]
+}

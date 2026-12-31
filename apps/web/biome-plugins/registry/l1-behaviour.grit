@@ -1,0 +1,7 @@
+// L1: a behaviour owner is registered only in its kind's *.behaviour.ts files, so the collector and the
+// generator see every one. biome.json scopes this plugin to everything else.
+language js
+
+`define.behaviour($def)` as $call where {
+	register_diagnostic(span=$call, message="[L1] A behaviour is defined only in a *.behaviour.ts file. Fix: move this call into a *.behaviour.ts beside its owner (`pnpm new behaviour <id> --rows a,b` writes one).", severity="warn")
+}

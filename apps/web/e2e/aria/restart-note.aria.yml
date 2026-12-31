@@ -1,0 +1,5 @@
+- text: Resumed automatically after a restart
+- log:
+  - list:
+    - listitem:
+      - button /Stopped at Nov 5, \d+ \d+:\d+, resumed at Nov 5, \d+ \d+:\d+ · Same session · Claude Code · Opus 5\.5 · resumed/

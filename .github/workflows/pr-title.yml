@@ -14,8 +14,10 @@
 # must run on each new push to stay green.
 name: Lint PR title
 
+# Not `pull_request_target`, which GitHub blocks on public repositories by default; reading a title
+# needs no secret.
 on:
-  pull_request_target:
+  pull_request:
     types:
       - opened
       - reopened

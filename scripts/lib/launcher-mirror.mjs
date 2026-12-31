@@ -5,7 +5,8 @@
 // archive of each version in a release-shaped mirror (<root>/v<version>/{archive,SHA256SUMS})
 // that the launcher reads through PRISMALENS_RELEASE_BASE_URL.
 //   node scripts/lib/launcher-mirror.mjs --tarball <app.tgz> | --archive <release archive> --out <dir> --release <v>[:launcher]...
-import { execFileSync } from "node:child_process";
+//   node scripts/lib/launcher-mirror.mjs warm <pl> <install dir> <version>
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
 	chmodSync,
@@ -25,6 +26,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { archiveRoot } from "../install/package-manifests.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const WIN = process.platform === "win32";
@@ -128,8 +130,9 @@ export function retagArchive(archive, version, dir) {
 	const { version: from, target } = parseArchive(archive);
 	const stage = mkdtempSync(join(dir, "retag-archive-"));
 	extractArchive(archive, stage);
-	const top = `prismalens-${version}-${target}`;
-	renameSync(join(stage, `prismalens-${from}-${target}`), join(stage, top));
+	// A Windows nightly's root is `pl`, not prismalens-<v>-<target> (archiveRoot).
+	const top = archiveRoot(version, target);
+	renameSync(join(stage, archiveRoot(from, target)), join(stage, top));
 	const manifest = join(stage, top, "app", "package.json");
 	const pkg = JSON.parse(readFileSync(manifest, "utf8"));
 	pkg.version = version;
@@ -171,7 +174,7 @@ export function buildArchive(tgz) {
 }
 
 /** Where an app ships the migrations the launcher's switch compares a database against (#717). */
-const SCHEMA = "node_modules/@prismalens/database/dist/prisma/sqlite/schema";
+const SCHEMA = "dist/prisma/sqlite/schema";
 
 /**
  * An archive in the release layout whose app is `app` (a script's source) on this machine's node:
@@ -179,7 +182,7 @@ const SCHEMA = "node_modules/@prismalens/database/dist/prisma/sqlite/schema";
  * tarball, gives it that tarball's migrations, so only its own behaviour can fail it.
  */
 export function fakeArchive({ version, app, outDir, schemaFrom }) {
-	const top = `prismalens-${version}-${ownTarget()}`;
+	const top = archiveRoot(version, ownTarget());
 	const stage = mkdtempSync(join(outDir, "fake-"));
 	const bin = join(stage, top, "app", "dist", "bin");
 	mkdirSync(bin, { recursive: true });
@@ -194,7 +197,7 @@ export function fakeArchive({ version, app, outDir, schemaFrom }) {
 		let root = "package";
 		if (isArchive(schemaFrom)) {
 			const own = parseArchive(schemaFrom);
-			root = `prismalens-${own.version}-${own.target}/app`;
+			root = `${archiveRoot(own.version, own.target)}/app`;
 			extractArchive(schemaFrom, unpack, [`${root}/${SCHEMA}`]);
 		} else extractCopy(schemaFrom, unpack, [`${root}/${SCHEMA}`]);
 		cpSync(join(unpack, root, SCHEMA), join(stage, top, "app", SCHEMA), {
@@ -409,6 +412,41 @@ export function prepareLauncher({ tgz, archive: source, work, releases }) {
 	return { root, baseUrl: pathToFileURL(root).href, launchers, archives };
 }
 
+/**
+ * One cmd.exe command line from a program and its arguments. Every part is quoted, so a space or a
+ * shell character such as `&` in a path stays part of it; a .cmd shim reads each with `%~1`.
+ * @param {string[]} parts
+ */
+export const cmdLine = (parts) => parts.map((a) => `"${a}"`).join(" ");
+
+/**
+ * How to start the `pl` launcher. On Windows it is a .cmd shim that only a shell starts, and a shell takes
+ * one string (`cmdLine`); elsewhere it runs directly.
+ * @param {string} bin
+ * @param {string[]} args
+ * @param {boolean} [win]
+ */
+export function launcherCommand(bin, args, win = WIN) {
+	if (!win) return { command: bin, args, shell: false };
+	return { command: cmdLine([bin, ...args]), args: [], shell: true };
+}
+
+/** The launcher command that unpacks its runtime: `pl --version` answers without installing (#1444). */
+export const WARM_ARGS = Object.freeze(["--help"]);
+
+/**
+ * Runs the launcher's first command through the caller's `run(args)` and returns the app folder of
+ * the `version` runtime it unpacked under `installDir`; throws when the run failed or unpacked none.
+ */
+export async function warmLauncher(run, installDir, version) {
+	const result = await run([...WARM_ARGS]);
+	if (result && typeof result === "object" && result.code !== 0)
+		throw new Error(
+			`the launcher's first run exited ${result.code}: ${String(result.out ?? "").slice(-800)}`,
+		);
+	return runtimeAppDir(join(installDir, "npm"), version);
+}
+
 /** The app folder of the runtime the launcher unpacked for `version` under `launcherDir`. */
 export function runtimeAppDir(launcherDir, version) {
 	const found = [];
@@ -433,6 +471,39 @@ export const nightlyAfter = (stable, date = "20261117") => {
 };
 
 if (
+	process.argv[1] &&
+	resolve(process.argv[1]) === fileURLToPath(import.meta.url) &&
+	process.argv[2] === "warm"
+) {
+	const [bin, installDir, version] = process.argv.slice(3);
+	if (!bin || !installDir || !version) {
+		console.error(
+			"usage: launcher-mirror.mjs warm <pl> <install dir> <version>",
+		);
+		process.exit(2);
+	}
+	const app = await warmLauncher(
+		(args) => {
+			const {
+				command,
+				args: rest,
+				shell,
+			} = launcherCommand(bin, args, WIN && /\.cmd$/i.test(bin));
+			const r = spawnSync(command, rest, {
+				encoding: "utf8",
+				shell,
+				timeout: 600_000,
+			});
+			return {
+				code: r.status ?? 1,
+				out: `${r.stdout ?? ""}${r.stderr ?? ""}${r.error?.message ?? ""}`,
+			};
+		},
+		installDir,
+		version,
+	);
+	console.log(app);
+} else if (
 	process.argv[1] &&
 	resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {

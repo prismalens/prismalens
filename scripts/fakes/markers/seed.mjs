@@ -5,6 +5,7 @@
 // a project MCP server, and Codex and OpenCode plugins. Each agent keeps them in its own layout.
 import {
 	copyFileSync,
+	cpSync,
 	existsSync,
 	lstatSync,
 	mkdirSync,
@@ -20,6 +21,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { installPluginDeps } from "../../agent-locks.mjs";
+import { agentPins } from "../../agent-pins.mjs";
 
 const MARKER = resolve(dirname(fileURLToPath(import.meta.url)), "marker.mjs");
 const node = process.execPath.replaceAll("\\", "/");
@@ -335,6 +338,33 @@ export function seedUser(harness, env, markers) {
 			hooks: { SessionStart: [hook("user-hook")] },
 		});
 	}
+}
+
+/** The folder each agent installs its plugin deps into, inside its scratch config root. */
+const PLUGIN_DIR = { opencode: (root) => join(root, "opencode") };
+const pluginTrees = new Map();
+
+/**
+ * Puts the agent's locked plugin deps where its plugins are, so it fetches nothing before it
+ * answers ACP; OpenCode otherwise resolves them from npm at start (#1251). Installs once a run.
+ */
+export function seedPluginDeps(harness, env) {
+	const pin = agentPins().find((p) => p.agent === harness);
+	if (!pin?.pluginDeps?.length) return;
+	const at = PLUGIN_DIR[harness];
+	if (!at) throw new Error(`${harness}: pluginDeps has no folder in seed.mjs`);
+	let tree = pluginTrees.get(pin.cli.package);
+	if (!tree) {
+		tree = installPluginDeps(
+			pin.cli.package,
+			mkdtempSync(join(tmpdir(), "pl-plugin-deps-")),
+		);
+		pluginTrees.set(pin.cli.package, tree);
+	}
+	const dir = at(scratchRoot(harness, env));
+	homeFs(scratchRoot(harness, env)).mkdir(dir);
+	for (const name of ["package.json", "package-lock.json", "node_modules"])
+		cpSync(join(tree, name), join(dir, name), { recursive: true });
 }
 
 /** The project-scope markers, in the session's own folder. */

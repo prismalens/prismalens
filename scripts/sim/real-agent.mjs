@@ -21,6 +21,7 @@ import {
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { ACTIVE, connect, events, sleep } from "../fakes/conditions/lib.mjs";
+import { threadPath } from "../lib/thread-paths.mjs";
 import { ROOT } from "./lib.mjs";
 
 const AGENTS = ["claude-code", "codex"];
@@ -120,9 +121,7 @@ export async function main(argv) {
 	const kase = opt(argv, "--case");
 	if (kase && kase !== "rewind") throw new Error(`no case ${kase}`);
 	const candidates = wanted ? [wanted] : AGENTS;
-	const built = existsSync(
-		join(ROOT, "packages/frontend/dist/client/index.html"),
-	);
+	const built = existsSync(join(ROOT, "apps/web/dist/client/index.html"));
 	const env = {
 		...process.env,
 		PRISMALENS_SIM_DIR: sim,
@@ -144,7 +143,7 @@ export async function main(argv) {
 	simCmd(["up", "--profile", "bare", "--mode", "built", "--real-agents"]);
 	const state = JSON.parse(readFileSync(join(sim, "state.json"), "utf8"));
 	try {
-		process.env.PRISMALENS_WORKSPACE_DIR = state.workspace;
+		process.env.PRISMALENS_HOME = state.workspace;
 		const { api } = await connect(state.url);
 		/** @type {Record<string, string>} */
 		const tried = {};
@@ -184,7 +183,7 @@ export async function main(argv) {
 			body: { source: repo },
 		});
 		const started = Date.now();
-		const { investigationId: id } = await api("/threads", {
+		const { threadId: id } = await api("/threads", {
 			method: "POST",
 			body: {
 				subject: { kind: "project", repositoryId: project.id },
@@ -200,14 +199,14 @@ export async function main(argv) {
 				const { asks } = await api("/threads/asks");
 				for (const { ask, ended } of asks)
 					if (!ended && ask.threadId === id && ask.kind === "permission") {
-						await api(`/investigations/${id}/asks/${ask.askId}`, {
+						await api(`${threadPath(id)}/asks/${ask.askId}`, {
 							method: "POST",
 							body: { askId: ask.askId, decision: "approve" },
 							ok: [404, 409],
 						});
 						approved++;
 					}
-				run = await api(`/investigations/${id}`);
+				run = await api(`${threadPath(id)}`);
 				if (!ACTIVE.includes(run.status)) return;
 				await sleep(2000);
 			}
@@ -245,24 +244,36 @@ export async function main(argv) {
 		};
 
 		const token = execSync(
-			"pnpm --silent --filter prismalens dev pair --operator",
+			"pnpm --silent --filter prismalens cli pair --operator",
 			{
 				cwd: ROOT,
 				windowsHide: true,
 				encoding: "utf8",
-				env: { ...process.env, PRISMALENS_WORKSPACE_DIR: state.workspace },
+				env: { ...process.env, PRISMALENS_HOME: state.workspace },
 			},
 		).match(/\/pair#([^\s#]+)/)?.[1];
-		const { chromium } = createRequire(
-			join(ROOT, "packages/frontend/package.json"),
-		)("@playwright/test");
+		const { chromium } = createRequire(join(ROOT, "apps/web/package.json"))(
+			"@playwright/test",
+		);
 		const browser = await chromium.launch();
 		try {
 			const page = await browser.newPage({
 				viewport: { width: 1440, height: 900 },
 			});
 			await page.goto(`${state.url}/pair#${token}`);
-			await page.waitForURL(/\/(new|incidents|threads)/, { timeout: 60_000 });
+			await page.waitForURL(/\/(new|threads|welcome)/, {
+				timeout: 60_000,
+			});
+			// Past first run's one-time screen (#1239); host-only, so sent from the page with its Origin.
+			const dismissed = await page.evaluate(() =>
+				fetch("/api/projects/import/dismiss", {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ dismissed: true }),
+				}).then((r) => r.status),
+			);
+			if (dismissed < 200 || dismissed > 299)
+				throw new Error(`first-run dismiss answered HTTP ${dismissed}`);
 			for (const [w, h] of [
 				[1440, 900],
 				[390, 844],
@@ -300,7 +311,7 @@ export async function main(argv) {
  * @param {string} id @param {string} agentId @param {() => Promise<void>} settle
  */
 async function rewindCase(api, id, agentId, settle) {
-	await api(`/investigations/${id}/messages`, {
+	await api(`${threadPath(id)}/messages`, {
 		method: "POST",
 		body: { text: FOLDED },
 	});
@@ -357,7 +368,7 @@ async function rewindCase(api, id, agentId, settle) {
 	const opened = tail.find((e) => e.kind === "session_opened");
 	const input = tail.find((e) => e.kind === "turn_input");
 	const body = input
-		? await api(`/investigations/${id}/turn-inputs/${input.inputId}`, {
+		? await api(`${threadPath(id)}/turn-inputs/${input.inputId}`, {
 				ok: [404],
 			})
 		: null;

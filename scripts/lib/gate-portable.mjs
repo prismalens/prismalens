@@ -9,12 +9,13 @@ import { existsSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 
 /** Checks that apply to one platform alone; the rest run everywhere. */
-const PLATFORM_ONLY = { rollback: ["linux"] };
+const PLATFORM_ONLY = { rollback: ["linux"], optout: ["linux"] };
 
 /** Why a platform-only check does not apply elsewhere, for the report line. */
 export const NOT_APPLICABLE = {
 	rollback:
-		"N/A: a trial upgrade and its rollback run under `pl service`, which is systemd-only",
+		"N/A: this check runs a trial upgrade and its rollback in a systemd-only sandbox",
+	optout: "N/A: this check uses a systemd-only sandbox",
 };
 
 /** @param {string[]} names @param {NodeJS.Platform} platform */
@@ -82,6 +83,29 @@ export function resolveOnPath(
 		}
 	}
 	return null;
+}
+
+/**
+ * cross-spawn 8 throws ERR_INVALID_ARG_VALUE, naming no path, when a command resolves to a file with
+ * ^ or % in its path on Windows. Returns an error naming the PATH entries that hold them, or null.
+ * @param {{ code?: unknown, message?: string }} err
+ * @param {string} command
+ * @param {NodeJS.ProcessEnv} env
+ */
+export function unsafePathError(
+	err,
+	command,
+	env,
+	platform = process.platform,
+) {
+	if (platform !== "win32" || err?.code !== "ERR_INVALID_ARG_VALUE")
+		return null;
+	const key = Object.keys(env).find((k) => k.toUpperCase() === "PATH");
+	const bad = (env[key] ?? "").split(";").filter((dir) => /[\^%]/.test(dir));
+	if (!bad.length) return null;
+	return new Error(
+		`${command} cannot start: ${err.message}. PATH has ${bad.join("; ")}; remove them or put ${command} on a path without ^ or %.`,
+	);
 }
 
 /**

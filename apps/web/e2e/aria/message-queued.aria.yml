@@ -1,0 +1,6 @@
+- text: "Delivery: queued"
+- log:
+  - list:
+    - listitem:
+      - text: /You, \d+:\d+ waits for the next pause/
+      - paragraph: Check whether the orders index still exists.

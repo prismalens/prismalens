@@ -8,6 +8,7 @@
 //   node scripts/fakes/conditions/host-restart.mjs --url <url>   (inside a `pnpm sim up` run)
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
+import { threadPath } from "../../lib/thread-paths.mjs";
 import { arg, connect, sleep, startThread, waitFor } from "./lib.mjs";
 import { REPO_ROOT, writeStamp } from "./stamp.mjs";
 
@@ -67,7 +68,7 @@ async function main() {
 	// Two Resume presses at once: one is taken, the other is refused.
 	const presses = await Promise.all(
 		[0, 1].map(() =>
-			api(`/investigations/${proof}/resume`, {
+			api(`${threadPath(proof)}/resume`, {
 				method: "POST",
 				body: {},
 				ok: [409],
@@ -81,7 +82,7 @@ async function main() {
 	const taken = presses.filter((p) => p === "taken").length;
 	const resumed = await until(api, proof, "working", 60_000);
 	// The proof thread has made its point; stop it so it does not read Working all night.
-	await api(`/investigations/${proof}/cancel`, {
+	await api(`${threadPath(proof)}/cancel`, {
 		method: "POST",
 		body: {},
 		ok: [404, 409],

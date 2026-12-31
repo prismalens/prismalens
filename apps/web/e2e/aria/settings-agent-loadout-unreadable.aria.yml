@@ -1,0 +1,14 @@
+- 'heading "Agent: What loads for an agent PrismaLens cannot read, after a changed setup" [level=2]'
+- paragraph:
+  - link "Last run had a different setup":
+    - /url: /threads/t-0
+- heading "Instructions" [level=3]
+- paragraph: Not readable for this agent
+- heading "Plugins" [level=3]
+- paragraph: Not readable for this agent
+- heading "Skills" [level=3]
+- paragraph: Not readable for this agent
+- heading "MCP servers" [level=3]
+- paragraph: Not readable for this agent
+- heading "Hooks" [level=3]
+- paragraph: Not readable for this agent

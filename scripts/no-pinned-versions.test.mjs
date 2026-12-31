@@ -3,6 +3,7 @@
 
 // A test that names a live pin's version breaks on the next bump (#966, #1071, #1204), so no
 // test on an agent path may: read the pin from its pin.json, or use a fixture version.
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -11,11 +12,11 @@ import { agentPins, ROOT } from "./agent-pins.mjs";
 
 /** Where a test's subject is an agent, its pins or its facts. */
 export const AGENT_TEST_DIRS = [
-	"packages/@prismalens/agent-host/src",
-	"packages/@prismalens/agent-adapters/src",
-	"packages/@prismalens/config/src/providers",
-	"packages/@prismalens/engine/scripts",
-	"packages/@prismalens/providers/src",
+	"packages/agent-host/src",
+	"packages/agent-adapters/src",
+	"packages/wire/src/config/providers",
+	"apps/runtime/scripts/engine",
+	"packages/wire/src/providers",
 	"scripts",
 ];
 const TEST = /\.(test|spec)\.(m?[jt]s|tsx)$/;
@@ -25,10 +26,7 @@ const SCRIPT_TEST = /^scripts\/(agent-|no-pinned-versions)/;
 /** Every version a bump moves: each CLI, adapter and tested version, and the adapters pnpm installs. */
 export function liveVersions(root = ROOT) {
 	const adapters = JSON.parse(
-		readFileSync(
-			join(root, "packages/@prismalens/agent-adapters/package.json"),
-			"utf8",
-		),
+		readFileSync(join(root, "packages/agent-adapters/package.json"), "utf8"),
 	).devDependencies;
 	const out = new Set();
 	for (const p of agentPins(root)) {
@@ -78,7 +76,7 @@ test("no agent test names a live pin's version (class T)", () => {
 		.map((f) => [f, readFileSync(join(ROOT, f), "utf8")]);
 	assert.deepEqual(
 		files.map(([f]) => f).filter((f) => f.endsWith("/acp-scenarios.test.ts")),
-		["packages/@prismalens/engine/scripts/acp-scenarios.test.ts"],
+		["apps/runtime/scripts/engine/acp-scenarios.test.ts"],
 	);
 	assert.deepEqual(pinnedLiterals(files, liveVersions()), []);
 });

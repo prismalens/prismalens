@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -8,6 +9,7 @@ import {
 	channelPackage,
 	factsFor,
 	keyless,
+	PIN_CONSTRAINTS,
 	PROBE_FILES,
 	plan,
 	run,
@@ -121,10 +123,25 @@ test("sign-in-needed counts as started only on a row the probe hands no key", ()
 		detail: null,
 	};
 	assert.deepEqual(
-		["opencode", "claude-code", "codex", "gemini", "deepagents"].filter(
-			keyless,
-		),
-		["opencode", "claude-code"],
+		[
+			"opencode",
+			"claude-code",
+			"codex",
+			"cursor",
+			"antigravity",
+			"copilot",
+			"grok",
+			"local",
+		].filter(keyless),
+		[
+			"opencode",
+			"claude-code",
+			"cursor",
+			"antigravity",
+			"copilot",
+			"grok",
+			"local",
+		],
 	);
 	assert.equal(
 		verdict({ ...base, outcome: "answers-acp" }, { keyless: false }).ok,
@@ -174,7 +191,7 @@ test("an agent that answers another protocol major is held, with the protocol li
 
 test("a probed fact the initialize answer contradicts turns an answering agent red, and says which", () => {
 	const answered = {
-		agentInfo: { name: "gemini", version: "0.60.0" },
+		agentInfo: { name: "copilot", version: "0.60.0" },
 		protocolVersion: 1,
 		modes: null,
 		detail: null,
@@ -183,7 +200,7 @@ test("a probed fact the initialize answer contradicts turns an answering agent r
 	};
 	assert.deepEqual(verdict(answered, { keyless: false, mismatches: [] }), {
 		ok: true,
-		text: "answers ACP (protocol 1, gemini 0.60.0; 0 modes); facts hold",
+		text: "answers ACP (protocol 1, copilot 0.60.0; 0 modes); facts hold",
 	});
 	assert.deepEqual(
 		verdict(answered, {
@@ -192,7 +209,7 @@ test("a probed fact the initialize answer contradicts turns an answering agent r
 		}),
 		{
 			ok: false,
-			text: "answers ACP (protocol 1, gemini 0.60.0; 0 modes); facts differ: images: registry true, agent false",
+			text: "answers ACP (protocol 1, copilot 0.60.0; 0 modes); facts differ: images: registry true, agent false",
 		},
 	);
 });
@@ -215,11 +232,8 @@ test("the next major is held to its own recorded differences, the pin and latest
 	assert.equal(factsFor({ facts: row.facts }, { next: true }), row.facts);
 });
 
-test("the deepagents profile names a default model, which deepagents-code 0.2.4 needs to start (#1035)", () => {
-	assert.match(
-		PROBE_FILES.deepagents["config.toml"],
-		/^\[models\]\ndefault = "[a-z]+:[^"]+"\n$/,
-	);
+test("built-in agents need no extra files in a probe profile", () => {
+	assert.deepEqual(PROBE_FILES, {});
 });
 
 test("native process arguments keep requirement operators literal on Windows", () => {
@@ -233,46 +247,23 @@ test("native process arguments keep requirement operators literal on Windows", (
 	);
 });
 
-test("a probe at the pinned Deep Agents version installs under the ACP cap its channel leaves off, whatever its label (#1204)", () => {
+test("no pin declares a constraint, so a probe installs only its channel's packages at the pinned version, whatever its label (#1204)", () => {
 	const channel = { uv: ["deepagents-code", "extra-pkg"] };
 	const pins = { "deepagents-code": "0.1.9" };
-	const args = (version, label) =>
-		uvInstallArgs({ channel, version, label }, "py", pins);
-	const capped = [
+	const args = (version, label, atPins = pins) =>
+		uvInstallArgs({ channel, version, label }, "py", atPins);
+	const plain = (version) => [
 		"pip",
 		"install",
 		"--quiet",
 		"--python",
 		"py",
-		"deepagents-code==0.1.9",
+		`deepagents-code==${version}`,
 		"extra-pkg",
-		"agent-client-protocol<1",
 	];
-	assert.deepEqual(args("0.1.9", "pin"), capped);
-	assert.deepEqual(args("0.1.9", "latest, pin"), capped);
-	assert.deepEqual(args("0.2.2", "latest"), [
-		"pip",
-		"install",
-		"--quiet",
-		"--python",
-		"py",
-		"deepagents-code==0.2.2",
-		"extra-pkg",
-	]);
-	assert.deepEqual(
-		uvInstallArgs(
-			{ channel, version: "0.2.2", label: "latest, pin" },
-			"py",
-			{},
-		),
-		[
-			"pip",
-			"install",
-			"--quiet",
-			"--python",
-			"py",
-			"deepagents-code==0.2.2",
-			"extra-pkg",
-		],
-	);
+	assert.deepEqual(PIN_CONSTRAINTS, {});
+	assert.deepEqual(args("0.1.9", "pin"), plain("0.1.9"));
+	assert.deepEqual(args("0.1.9", "latest, pin"), plain("0.1.9"));
+	assert.deepEqual(args("0.2.2", "latest"), plain("0.2.2"));
+	assert.deepEqual(args("0.2.2", "latest, pin", {}), plain("0.2.2"));
 });

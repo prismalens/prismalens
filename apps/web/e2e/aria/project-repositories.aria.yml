@@ -1,0 +1,17 @@
+- 'heading "Repositories: equal names, own commands, one gone, one ignored, a scan cut short" [level=2]'
+- heading "Repositories 3" [level=3]
+- button "Add folder"
+- paragraph: Repositories inside this folder are included automatically. A new thread opens the ones you opened last, or all of them the first time. In your own checkouts, the agent may ask before it opens the other folders.
+- text: shop/api /home/sam/code/northwind/shop/api
+- button "Commands (1 changed) for shop/api": Commands (1 changed)
+- button "Ignore shop/api in this project": Ignore
+- text: billing/api /home/sam/code/northwind/billing/api
+- button "Commands for billing/api": Commands
+- button "Ignore billing/api in this project": Ignore
+- text: mobile /home/sam/code/northwind/mobile Folder gone
+- button "Commands for mobile": Commands
+- button "Locate mobile": Locate
+- button "Remove mobile from this project": Remove
+- text: fork /home/sam/code/northwind/vendor/fork Ignored
+- button "Restore fork to this project": Restore
+- paragraph: Some folders could not be read, so this list may be short.

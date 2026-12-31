@@ -1,0 +1,19 @@
+// L13: a read hook's result goes through useRead and <Read> (lib/api/read.ts, kit/Read.tsx), which
+// keep loading and failed apart from empty (KIT1 class A). Syntactic only: it sees `data` destructured
+// from a use…() call and `data ?? …` or `….data ?? …`; a result renamed before either escapes it.
+language js
+
+or {
+	`const $pat = $hook($...)` as $a where {
+		$hook <: r"use[A-Z][A-Za-z0-9]*",
+		$pat <: r"(?s)\{\s*(?:\.\.\.)?data\b.*\}|(?s)\{.*[\s,]data\b.*\}",
+		register_diagnostic(span=$a, message="[L13] A read hook's data taken without its state. Fix: wrap the query in useRead (lib/api/read.ts) and render through <Read>, so loading and failed never show as empty; a real fallback carries a biome-ignore with its reason.", severity="warn")
+	},
+	`$x ?? $_` as $a where {
+		$x <: or {
+			`data`,
+			`$_.data`
+		},
+		register_diagnostic(span=$a, message="[L13] A read hook's data taken without its state. Fix: wrap the query in useRead (lib/api/read.ts) and render through <Read>, so loading and failed never show as empty; a real fallback carries a biome-ignore with its reason.", severity="warn")
+	}
+}

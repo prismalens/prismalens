@@ -2,14 +2,15 @@
 # decided by its plan (scripts/ci-plan.mjs); the proofs a PR does not need on every push, and the
 # live agent check, are in `proofs.yml` and `nightly.yml`.
 #
-# This is a pnpm + Turborepo monorepo (NestJS API + TanStack Start UI + a per-run
-# investigation child + shared @prismalens/* packages). The jobs mirror the commands a
+# This is a pnpm + Turborepo monorepo (Express API + React UI built with Vite + a per-run
+# thread child + shared @prismalens/* packages). The jobs mirror the commands a
 # contributor runs locally (see CONTRIBUTING.md).
 #
 # Task ordering (Prisma generate -> config build -> package builds -> typecheck)
 # is encoded in turbo.json via `dependsOn`, so `pnpm build`, `pnpm typecheck`,
 # and `pnpm test` each self-order from a clean checkout — no manual prerequisite
-# steps needed here. Lint (Biome) only reads source, so it needs neither.
+# steps needed here. The lint job also runs the
+# script tests, which read the built CLI, so it builds that first.
 #
 # Only the aggregating `CI gate` job below is wired as a REQUIRED status check —
 # see .github/workflows/README.md for the full list and who publishes each. It
@@ -29,14 +30,17 @@ on:
 permissions:
   contents: read
 
+# A newer push to main cancels the run it supersedes, as a newer PR push does (#1412).
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 # One build per run (#885): `build` saves turbo's cache under this run's SHA, and the
 # jobs that `need` it restore it, so their `pnpm build` is a replay, not a compile.
+# Each save carries the restored entries forward, so turbo evicts the oldest beyond the cap.
 env:
   TURBO_CACHE_DIR: ${{ github.workspace }}/.turbo-cache
+  TURBO_CACHE_MAX_SIZE: 50MB
 
 jobs:
   # What this run has to run (scripts/ci-plan.mjs, #1052, #1053). `CI gate` below lets exactly the
@@ -45,6 +49,7 @@ jobs:
     # `Plan (draft)` marks a draft run, which ci-plan.mjs never accepts as proof for a ready PR.
     name: ${{ github.event.pull_request.draft && 'Plan (draft)' || 'Plan this run' }}
     runs-on: ubuntu-latest
+    cache-mode: read
     timeout-minutes: 5
     permissions:
       contents: read
@@ -55,11 +60,27 @@ jobs:
       code: ${{ steps.plan.outputs.code }}
       e2e: ${{ steps.plan.outputs.e2e }}
       intake: ${{ steps.plan.outputs.intake }}
+      ship: ${{ steps.plan.outputs.ship }}
+      ownership: ${{ steps.plan.outputs.ownership }}
+      sim: ${{ steps.plan.outputs.sim }}
+      proofs: ${{ steps.plan.outputs.proofs }}
+      units: ${{ steps.plan.outputs.units }}
+      api: ${{ steps.plan.outputs.api }}
+      packages: ${{ steps.plan.outputs.packages }}
+      later_replay: ${{ steps.plan.outputs.later_replay }}
       full: ${{ steps.plan.outputs.full }}
       agents: ${{ steps.plan.outputs.agents }}
+      scan: ${{ steps.plan.outputs.scan }}
       installer: ${{ steps.plan.outputs.installer }}
+      e2e_linux: ${{ steps.plan.outputs.e2e_linux }}
+      e2e_bins: ${{ steps.plan.outputs.e2e_bins }}
+      e2e_selection: ${{ steps.plan.outputs.e2e_selection }}
+      draft_shards: ${{ steps.plan.outputs.draft_shards }}
+      draft_specs: ${{ steps.plan.outputs.draft_specs }}
       defer: ${{ steps.plan.outputs.defer }}
       draft: ${{ steps.plan.outputs.draft }}
+      reused: ${{ steps.plan.outputs.reused }}
+      base: ${{ steps.plan.outputs.base }}
       reason: ${{ steps.plan.outputs.reason }}
     steps:
       # Turbo reads the history to list the packages a PR changes; blobs come on demand.
@@ -70,19 +91,16 @@ jobs:
           persist-credentials: false
 
       - name: Setup pnpm
-        if: github.event_name == 'pull_request'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        if: github.event_name == 'pull_request'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
 
-      # Turbo is the root package's own dependency; the graph needs no other install.
+      # Turbo and dependency-cruiser are the root package's own dependencies; the graphs need no other install.
       - name: Install turbo
-        if: github.event_name == 'pull_request'
         run: pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo
 
       - name: Plan
@@ -101,6 +119,31 @@ jobs:
           ACTION: ${{ github.event.action }}
         run: node scripts/ci-plan.mjs
 
+  # A `reused` release PR stands on its base's push run, which is often still going when the PR is marked ready.
+  base-run:
+    name: Base run passed
+    needs: changes
+    if: needs.changes.outputs.reused == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts/ci-plan.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Wait for the base's push run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE: ${{ needs.changes.outputs.base }}
+        run: node scripts/ci-plan.mjs await-base "$BASE"
+
+  # The one job that writes caches; the others carry `cache-mode: read`, which takes no expression.
   build:
     name: Build & typecheck
     needs: changes
@@ -116,13 +159,28 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          # Only main saves the pnpm store; this job may write caches, so elsewhere it restores by hand.
+          cache: ${{ github.ref == 'refs/heads/main' && 'pnpm' || '' }}
 
+      - name: Where pnpm keeps its store
+        id: store
+        if: github.ref != 'refs/heads/main'
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore main's pnpm store
+        if: github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.store.outputs.path }}
+          key: node-cache-${{ runner.os }}-x64-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: node-cache-${{ runner.os }}-x64-pnpm-
+
+      # Install and build fail on a warning scripts/warnings/{install,build}.json do not name (#1372).
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: node scripts/warnings-gate.mjs install -- pnpm install --frozen-lockfile
 
       - name: Turbo cache (saved for the jobs that need this one)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -131,22 +189,86 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
 
-      - name: Build
-        run: pnpm build
-
-      - name: Typecheck
-        run: pnpm typecheck
+      # One turbo graph: the runtime typechecks beside its own build, and the generators run once.
+      - name: Build and typecheck
+        run: node scripts/warnings-gate.mjs build -- pnpm build typecheck
 
       # Manifest/exports sanity for the packages that publish to npm (R0.c).
       - name: publint (publishable packages)
         run: pnpm publint
 
-  # Node is .nvmrc's, the engines.node floor `pl doctor` enforces (#673 s6). macOS runs in `proofs.yml`.
-  test:
-    name: Unit tests (ubuntu-latest)
+      - name: Resolve the Playwright version
+        id: playwright
+        working-directory: apps/web
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      # One download per Playwright version; the browser jobs only restore it. `lookup-only` skips the
+      # transfer here when the entry exists.
+      - name: Playwright browsers (saved for the jobs that run them)
+        id: browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+          lookup-only: true
+
+      - name: Download Playwright's Chromium
+        if: steps.browsers.outputs.cache-hit != 'true'
+        run: pnpm --filter @prismalens/frontend exec playwright install chromium
+
+      # A home the published 0.5.11 release wrote itself, for the tests that must leave one untouched.
+      - name: 0.5.11 home fixture (saved for the jobs that read it)
+        id: legacy-home
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/legacy-home-0.5.11
+          key: legacy-home-0.5.11-${{ runner.os }}-x64
+          lookup-only: true
+
+      - name: Build the 0.5.11 home fixture
+        if: steps.legacy-home.outputs.cache-hit != 'true'
+        run: node scripts/install/legacy-home-from-release.mjs "$RUNNER_TEMP/legacy-home-0.5.11" --version 0.5.11 --cache "$RUNNER_TEMP/legacy-release"
+
+  # A run's turbo cache serves its own jobs and the next push's warm start, so older ones on the ref go.
+  # No repository code runs under `actions: write`; a fork's read-only token only warns.
+  prune-turbo-caches:
+    name: Drop superseded turbo caches
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Delete this ref's older turbo caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          # main keeps a few, because its runs overlap.
+          KEEP: ${{ github.ref == 'refs/heads/main' && 3 || 1 }}
+        run: |
+          gh cache list -R "$REPO" --ref "$REF" --key turbo- --sort created_at --order desc --limit 100 --json id --jq ".[$KEEP:] | .[].id" |
+            while read -r id; do
+              gh cache delete "$id" -R "$REPO" || echo "::warning::could not delete cache $id"
+            done
+
+  # Node is .nvmrc's, the engines.node floor `pl doctor` enforces (#673 s6). macOS runs in `proofs.yml`.
+  test:
+    name: Unit tests (ubuntu-latest, ${{ matrix.part }})
+    needs: [changes, build]
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.reused != 'true'
+    runs-on: ubuntu-latest
+    cache-mode: read
+    # Under coverage the replay took 13 to 18 minutes on five runs of one suite (#1867).
+    timeout-minutes: ${{ matrix.part == 'api-replay' && 30 || 20 }}
+    # The limits replay is the api's long pole, so it runs beside the rest, itself in two shards; `test-coverage` holds the floors.
+    # No api runner is taken when the plan says `api` is `false`; any other value takes all three.
+    strategy:
+      fail-fast: false
+      matrix:
+        include: >-
+          ${{ fromJSON(needs.changes.outputs.api == 'false' && '[{"part":"packages"}]' ||
+          '[{"part":"packages"},{"part":"api-1","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=1/2"},{"part":"api-2","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=2/2"},{"part":"api-replay","vitest":"test/scenarios/limits-replay.int.spec.ts"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -157,7 +279,118 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # launcher.test.ts launches the desktop entry the app writes through GLib, as a desktop does.
+      - name: Install gio
+        run: command -v gio || { sudo apt-get update -qq && sudo apt-get install -y -qq libglib2.0-bin; }
+
+      - name: Restore the build from the build job
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo-cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+
+      # From here the user's home, its data folders and OS temp are empty sentinel folders (fslayout1 §2.3).
+      # Short: Chrome's SingletonSocket under the run root's temp must fit a 108-byte Unix socket path.
+      - name: Point the home and temp at the sentinel
+        run: node scripts/home-sentinel.mjs env "$RUNNER_TEMP/hs" >> "$GITHUB_ENV"
+
+      # Coverage floors (#58): cli and database `test` already pass --coverage; the api's are
+      # held on the merged shards. Only the packages a change reaches run when the plan says `units` is `affected`.
+      # A test over 40% of its timeout here times out on a slower runner (#1085).
+      - name: Test with coverage thresholds
+        if: matrix.part == 'packages'
+        env:
+          VITEST_TIMEOUT_BUDGET: "0.4"
+          TURBO_SCM_BASE: HEAD^1
+          AFFECTED: ${{ needs.changes.outputs.units == 'affected' && '--affected' || '' }}
+          PACKAGES: ${{ needs.changes.outputs.packages }}
+          API: ${{ needs.changes.outputs.api }}
+        # A warning scripts/warnings/unit.json does not name fails the step (#1372).
+        run: |
+          if [ "$PACKAGES" = "false" ]; then
+            echo "no package is affected"; exit 0
+          fi
+          # Web tests read the API even though the web build is independent.
+          if [ -n "$AFFECTED" ] && [ "$API" = "true" ]; then
+            AFFECTED="--filter=...[$TURBO_SCM_BASE] --filter=@prismalens/frontend"
+          fi
+          node scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter='!prismalens' $AFFECTED
+
+      # tools/registry is not a workspace package, so turbo never reaches its tests.
+      - name: Test the registry kernel
+        if: matrix.part == 'packages'
+        run: pnpm test:registry
+
+      # The runtime's one node:test file; its `test` script runs it, the shards call vitest alone.
+      - name: Test the refusal gate
+        if: matrix.part == 'packages' && needs.changes.outputs.api != 'false'
+        run: node --test apps/runtime/scripts/engine/refusal-gate-check.test.mjs
+
+      - name: Test the api's shard
+        if: matrix.part != 'packages'
+        env:
+          VITEST_TIMEOUT_BUDGET: "0.4"
+          VITEST_SHARDED: "1"
+          PART: ${{ matrix.part }}
+          SELECT: ${{ matrix.vitest }}
+        run: |
+          pnpm turbo run build --filter=prismalens...
+          cd apps/runtime
+          set -o pipefail
+          pnpm exec vitest run --coverage $SELECT --outputFile.blob=".vitest/blob/$PART.json" \
+            --reporter=default --reporter=blob --reporter=../../scripts/lib/timeout-budget-reporter.mjs 2>&1 | tee unit-output.log
+
+      # A warning scripts/warnings/unit.json does not name fails the shard (#1372).
+      - name: The api shard's warnings
+        if: ${{ !cancelled() && matrix.part != 'packages' }}
+        run: |
+          if [ ! -f apps/runtime/unit-output.log ]; then echo "the api's shard did not run"; exit 0; fi
+          node scripts/warnings-gate.mjs unit --log apps/runtime/unit-output.log
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.part != 'packages' && needs.changes.outputs.draft != 'true'
+        with:
+          name: api-blob-${{ matrix.part }}
+          path: apps/runtime/.vitest/blob/
+          include-hidden-files: true
+          retention-days: 1
+
+      # Anything a test left outside its harness home fails here; a seeded escape in each root must too.
+      - name: Home sentinel
+        if: ${{ !cancelled() }}
+        run: node scripts/home-sentinel.mjs prove "$RUNNER_TEMP/hs"
+
+      # The PR's added lines no test runs, in the job summary and inline on the diff; never fails.
+      - name: Changed-line coverage
+        if: github.event_name == 'pull_request' && matrix.part == 'packages'
+        run: node scripts/changed-line-coverage.mjs HEAD^1
+
+  test-coverage:
+    name: Unit tests (api coverage floors)
+    needs: [changes, test]
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.draft != 'true' && needs.changes.outputs.reused != 'true' && needs.changes.outputs.api != 'false'
+    runs-on: ubuntu-latest
+    cache-mode: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -172,17 +405,23 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
 
-      # Coverage floors (#58) run here: cli and database `test` already pass --coverage,
-      # and the api's floor only evaluates under `test:cov`.
-      # A test over 40% of its timeout here times out on a slower runner (#1085).
-      - name: Test with coverage thresholds
-        env:
-          VITEST_TIMEOUT_BUDGET: "0.4"
-        run: |
-          pnpm turbo run test --filter='!@prismalens/api'
-          pnpm turbo run test:cov --filter=@prismalens/api
+      - run: pnpm turbo run build --filter=prismalens...
 
-      # The PR's added lines no test runs, in the job summary and inline on the diff; never fails.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: api-blob-*
+          path: apps/runtime/.vitest/blob
+          merge-multiple: true
+
+      - name: Merge the shards and check the floors
+        working-directory: apps/runtime
+        # Vitest merges whatever it finds, so a part that never arrived has to fail here.
+        run: |
+          for part in api-1 api-2 api-replay; do
+            [ -s ".vitest/blob/$part.json" ] || { echo "::error::no test report from $part" >&2; exit 1; }
+          done
+          pnpm exec vitest run --merge-reports --coverage
+
       - name: Changed-line coverage
         if: github.event_name == 'pull_request'
         run: node scripts/changed-line-coverage.mjs HEAD^1
@@ -190,11 +429,21 @@ jobs:
   # The api's tests with the clock 40 days ahead: a test written against today's date fails
   # here on its PR, not on the day it expires (#1085; the cron.spec 7-day bomb from #1088).
   test-later:
-    name: Unit tests, clock 40 days ahead (api)
+    name: Unit tests, clock 40 days ahead (${{ matrix.part }})
     needs: [changes, build]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.draft != 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.draft != 'true' && needs.changes.outputs.reused != 'true' && needs.changes.outputs.api != 'false'
     runs-on: ubuntu-latest
+    cache-mode: read
     timeout-minutes: 20
+    # The replay sets its own dates, so ahead of the clock it proves only the boot and the times the app does not
+    # fake. A PR that touches no schedule or clock code leaves it to main; any answer but `false` runs it.
+    strategy:
+      fail-fast: false
+      matrix:
+        include: >-
+          ${{ fromJSON(needs.changes.outputs.later_replay == 'false' &&
+          '[{"part":"api-1","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=1/2"},{"part":"api-2","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=2/2"}]' ||
+          '[{"part":"api-1","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=1/2"},{"part":"api-2","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=2/2"},{"part":"api-replay","vitest":"test/scenarios/limits-replay.int.spec.ts"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -202,7 +451,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -217,22 +466,44 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
 
-      - run: pnpm turbo run build --filter=@prismalens/api...
+      - run: pnpm turbo run build --filter=prismalens...
 
+      # A third-party feed can fail an Ubuntu-only install. The runner's Ubuntu mirror
+      # can also omit universe, so keep the archive fallback local to this step.
       - name: Install libfaketime
-        run: sudo apt-get install -y --no-install-recommends faketime
+        run: |
+          sources=$(mktemp -d)
+          trap 'rm -rf "$sources"' EXIT
+          cp "${APT_SOURCES_DIR:-/etc/apt/sources.list.d}/ubuntu.sources" "$sources/"
+          opts=(-o Dir::Etc::sourcelist=/dev/null -o "Dir::Etc::sourceparts=$sources")
+          has() { apt-cache "${opts[@]}" policy faketime | grep -q 'Candidate: [0-9]'; }
+          sudo apt-get "${opts[@]}" update -qq
+          if ! has; then
+            suite=$(lsb_release -cs)
+            echo "::warning::apt has no faketime candidate after update; adding archive.ubuntu.com $suite universe"
+            apt-cache "${opts[@]}" policy
+            echo "deb http://archive.ubuntu.com/ubuntu $suite universe" > "$sources/pl-universe.list"
+            sudo apt-get "${opts[@]}" update -qq
+            has || { echo "::error::faketime has no install candidate, even from archive.ubuntu.com $suite universe"; exit 1; }
+          fi
+          sudo apt-get "${opts[@]}" install -y --no-install-recommends faketime
 
       # Outside turbo, so no cached result of the real-clock run stands in for this one.
       - name: Test
-        working-directory: packages/api
+        working-directory: apps/runtime
         env:
           FAKETIME: "+40d"
           FAKETIME_DONT_FAKE_MONOTONIC: "1"
+          SELECT: ${{ matrix.vitest }}
         # A real browser has no coherent clock here: faked, it takes over 20 s to start; exempted
-        # (FAKETIME_SKIP_CMDS), it disagrees with the api and the scenario hangs. It runs on the real clock.
+        # (FAKETIME_SKIP_CMDS), it disagrees with the api and the scenario hangs. Every spec that
+        # launches one has "browser" in its name and runs on the real clock only. So do the unit
+        # project and the logger: they read real files' times and wait on worker threads.
         run: >-
           LD_PRELOAD="$(dpkg -L libfaketime | grep 'libfaketime.so.1$')"
-          pnpm exec vitest run --exclude test/scenarios/agent-browser.int.spec.ts
+          pnpm exec vitest run $SELECT --exclude 'src/host/logger/**' --project small --project medium
+          --exclude 'test/scenarios/*browser*.int.spec.ts'
+          --exclude 'src/host/browser/*.int.spec.ts'
 
   # Packed-artifact smoke (work-005 R0.d): pack the single published tarball
   # (prismalens — the @prismalens/* closure is bundled into it, issue #193) and
@@ -242,8 +513,9 @@ jobs:
   pack:
     name: Pack npm tarball
     needs: [build, changes]
-    if: needs.changes.outputs.draft != 'true'
+    if: needs.changes.outputs.ship == 'true'
     runs-on: ubuntu-latest
+    cache-mode: read
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -252,7 +524,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -267,10 +539,13 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
 
+      # A replay of the build job's cache; every pack step below reads this one output.
+      - name: Restore the built packages
+        run: pnpm build
+
       - name: Agent adapters tarball
         run: |
-          pnpm --filter @prismalens/agent-adapters build
-          node --test packages/@prismalens/agent-adapters/scripts/pack.test.mjs packages/@prismalens/agent-adapters/scripts/bundle.test.mjs
+          node --test packages/agent-adapters/scripts/{pack,bundle,release}.test.mjs
 
       - name: Pack tarball
         # `pnpm pack` cannot produce this artifact: it carries the first-party closure
@@ -278,16 +553,16 @@ jobs:
         # app the archives and the desktop app are built from; npm gets the launcher (#717).
         run: |
           mkdir -p /tmp/tarballs
-          node scripts/pack-cli.mjs --out /tmp/tarballs
+          node scripts/pack-cli.mjs --skip-build --out /tmp/tarballs
           ls -l /tmp/tarballs
 
-      # Path limit under the npm, installer and Scoop prefixes, size budget and licence texts
+      # Path limit under the npm, installer and Scoop prefixes, size report and licence texts
       # (#906); a second pack must give the same bytes; publint reads the packed manifests.
       - name: Gate the packed tarballs
         run: |
-          node packages/@prismalens/agent-adapters/scripts/pack.mjs
+          node packages/agent-adapters/scripts/pack.mjs
           node scripts/pack-launcher.mjs --out /tmp/launcher
-          node scripts/check-artifact.mjs /tmp/tarballs/prismalens-*.tgz /tmp/launcher/prismalens-*.tgz packages/@prismalens/agent-adapters/dist-pack/prismalens-agent-adapters-*.tgz
+          node scripts/check-artifact.mjs /tmp/tarballs/prismalens-*.tgz /tmp/launcher/prismalens-*.tgz packages/agent-adapters/dist-pack/prismalens-agent-adapters-*.tgz
           node scripts/pack-cli.mjs --skip-build --out /tmp/tarballs-2
           cmp /tmp/tarballs/prismalens-*.tgz /tmp/tarballs-2/prismalens-*.tgz
           pnpm publint:packed
@@ -306,8 +581,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # node:22 is gone: the published package declares `engines.node >=24`
-        # because @prismalens/api and @prismalens/database (both now INSIDE the
+        # node:22 is gone: the published package declares `engines.node` (>=24.15.0)
+        # because the runtime and the Prisma client (both INSIDE the
         # tarball) require it. `npm install --engine-strict` would refuse on 22,
         # which is the intended behaviour, not a cell worth running.
         image: ["node:24-slim"]
@@ -327,24 +602,18 @@ jobs:
         run: sh scripts/packed-smoke.sh tarballs
 
   packed-intake:
-    # Unit F on the 2026-09-13 gap study on #337 (#630), extended to the
-    # unattended gate (2026-09-17): does a real alert source reach an incident
-    # on the packed tarball, and does the app then investigate it on its own?
-    # `packed-smoke` proves the tarball boots; this proves a webhook delivery
-    # becomes an open incident, an investigation starts without a human and
-    # completes with a report citing real paths, and a resolution closes the
-    # incident. On PRs the harness is the scripted fake ACP agent installed as
-    # `opencode` (scripts/fakes/sessions/intake.json), so a red run means the
-    # code is wrong, not that a free model was slow or refused (#884). The
-    # repository under investigation is a small built-in fixture (#876).
-    # `PACKED_INTAKE_AGENT=live` runs the same script on the pinned OpenCode and
-    # the keyless model; `packed-intake-live` below runs it that way.
-    #
+    # The manual case and the automatic thread both check citations
+    # against a real repository. The sender also exercises resolution and refiring.
+    # The scripted agent keeps the required checks independent of a live model.
     # REQUIRED: in `ci-gate`'s `needs` (#920, operator ruling 2026-10-24).
-    name: "Tarball: alert to incident to report, unattended"
+    name: "Tarball: unattended run and home layout (${{ matrix.os }})"
     needs: [pack, changes]
     if: needs.changes.outputs.intake == 'true'
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -352,7 +621,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
 
@@ -361,24 +630,43 @@ jobs:
           name: npm-tarballs
           path: tarballs
 
-      - name: Prometheus webhook to incident, unattended investigation, and back to resolved
+      - name: Packed run and restart recovery
+        if: runner.os == 'Linux'
         env:
           PACKED_INTAKE_AGENT: fake
           PACKED_INTAKE_REPO: fixture
           PRISMALENS_HARNESS: opencode
         run: node scripts/packed-intake.mjs tarballs
 
-  packed-upgrade-smoke:
-    # An installed tarball upgrades a database that predates `investigation_turns` and
-    # claims each legacy pending job with the right intent (#673), on the fake ACP agent.
-    # The npm release chain (#920) runs in `proofs.yml`.
-    #
-    # REQUIRED: in `ci-gate`'s `needs` (#920).
-    name: "Tarball: upgrades an old database"
-    needs: [pack, changes]
-    if: needs.changes.outputs.intake == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+      - name: Isolate the packed layout proof
+        shell: bash
+        run: node scripts/home-sentinel.mjs env "$RUNNER_TEMP/layout" >> "$GITHUB_ENV"
+
+      - name: Check the installed home after a run and restart
+        env:
+          PACKED_INTAKE_AGENT: fake
+          PACKED_INTAKE_REPO: fixture
+          PRISMALENS_HARNESS: opencode
+          PRISMALENS_HOME: ${{ runner.temp }}/layout/app
+          CODEX_HOME: ${{ runner.temp }}/layout/codex
+          TURBO_CONFIG_DIR_PATH: ${{ runner.temp }}/layout/turbo
+          XDG_RUNTIME_DIR: ${{ runner.temp }}/layout/xdg-run
+        run: node scripts/packed-layout.mjs tarballs
+
+  # install.ps1 under Windows PowerShell 5.1, the shell `irm | iex` meets on a default box (#1224).
+  installer:
+    name: install.ps1 (Windows PowerShell 5.1, ${{ matrix.part }})
+    needs: changes
+    if: needs.changes.outputs.installer == 'true'
+    runs-on: windows-latest
+    cache-mode: read
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [scripts, pester]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -388,50 +676,56 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
 
-      # The chain script needs only the root package's own dependencies (cross-spawn, semver).
-      - name: Install the script's dependencies
+      - name: Install the script tests' dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: npm-tarballs
-          path: tarballs
+      - name: Point the home and temp at the sentinel
+        run: node scripts/home-sentinel.mjs env "$env:RUNNER_TEMP\home-sentinel" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
-      - name: Upgrade a populated database on the packed tarball
-        run: node scripts/packed-upgrade-smoke.mjs tarballs
+      # The release gate's shortcut and desktop-smoke steps are Windows-only tests, skipped in `lint`.
+      - name: Release workflow tests on Windows
+        if: matrix.part == 'scripts'
+        run: node scripts/run-root.mjs node --test --test-timeout=300000 scripts/release-workflows.test.mjs
 
-  # install.ps1 under Windows PowerShell 5.1, the shell `irm | iex` meets on a default box (#1224).
-  installer:
-    name: install.ps1 (Windows PowerShell 5.1)
-    needs: changes
-    if: needs.changes.outputs.installer == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      # cross-spawn 8 refuses a ^ or % in a path on Windows only (#1301); these guards need a real Windows run.
+      - name: Gate runner path guards on Windows
+        if: matrix.part == 'scripts'
+        run: node scripts/run-root.mjs node --test --test-timeout=300000 scripts/gate-side-checks.test.mjs scripts/lib/gate-portable.test.mjs
+
+      # The launcher's .cmd shim is started through cmd.exe only on Windows.
+      - name: Launcher mirror tests on Windows
+        if: matrix.part == 'scripts'
+        run: node scripts/run-root.mjs node --test --test-timeout=300000 scripts/lib/launcher-mirror.test.mjs scripts/lib/run-root.test.mjs scripts/journeys/targets/packed.test.mjs
 
       - name: Pester
+        if: matrix.part == 'pester'
         shell: powershell
         run: |
           "PowerShell $($PSVersionTable.PSVersion)"
-          Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -SkipPublisherCheck
-          Import-Module Pester -RequiredVersion 5.7.1
-          Invoke-Pester scripts/install -Output Detailed -CI
+          # Use the hosted image's Pester 5 instead of resolving it from PSGallery.
+          Import-Module -FullyQualifiedName @{ ModuleName = 'Pester'; ModuleVersion = '5.7.1'; MaximumVersion = '5.999' } -ErrorAction Stop
+          "Pester $((Get-Module Pester).Version)"
+          # OS temp inside one run root, removed after, as scripts/run-root.mjs does for node --test.
+          $root = Join-Path $env:TEMP "prismalens-test-$([guid]::NewGuid())"
+          New-Item -ItemType Directory -Path "$root\tmp" -Force | Out-Null
+          $env:TEMP = "$root\tmp"; $env:TMP = "$root\tmp"
+          try { Invoke-Pester scripts/install -Output Detailed -CI } finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
+
+      - name: Home sentinel
+        if: ${{ !cancelled() }}
+        run: node scripts/home-sentinel.mjs prove "$env:RUNNER_TEMP\home-sentinel"
 
   lint:
     name: Lint (Biome)
     needs: changes
-    if: needs.changes.outputs.skip != 'true'
+    if: needs.changes.outputs.skip != 'true' && needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
+    cache-mode: read
     timeout-minutes: 8
     permissions:
       contents: read
@@ -446,7 +740,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -465,12 +759,47 @@ jobs:
       # (`ui:check:static`), the gate on the lines a PR adds against its own base.
       - name: Static UI checks
         if: github.event_name == 'pull_request'
-        run: bash packages/frontend/scripts/ui-gates.sh "origin/${{ github.base_ref }}"
+        run: bash apps/web/scripts/ui-gates.sh "origin/${{ github.base_ref }}"
 
-      # These read scripts and workflows only, so a CI-only change is proven here without a build.
-      # Found by glob, so a new `*.test.mjs` runs without a line here.
+      - name: Restore the 0.5.11 home fixture
+        id: legacy-home
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/legacy-home-0.5.11
+          key: legacy-home-0.5.11-${{ runner.os }}-x64
+
+      # Build skips a docs- or CI-only change, so the fixture can be missing here; build it, unsaved.
+      - name: Build the 0.5.11 home fixture
+        if: steps.legacy-home.outputs.cache-hit != 'true'
+        run: node scripts/install/legacy-home-from-release.mjs "$RUNNER_TEMP/legacy-home-0.5.11" --version 0.5.11 --cache "$RUNNER_TEMP/legacy-release"
+
+      - name: Point the tests at the fixture
+        run: echo "PRISMALENS_LEGACY_HOME=$RUNNER_TEMP/legacy-home-0.5.11" >> "$GITHUB_ENV"
+
+      # Read only: what the build job saved for earlier commits replays unchanged packages.
+      - name: Restore the turbo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo-cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+
+      # Script tests also read the built compatibility schema and the built CLI.
+      - name: Agent facts name their pins
+        run: |
+          pnpm turbo run build --filter=prismalens...
+          node scripts/agent-facts.mjs check
+
+      # Short: Chrome's SingletonSocket under the run root's temp must fit a 108-byte Unix socket path.
+      - name: Point the home and temp at the sentinel
+        run: node scripts/home-sentinel.mjs env "$RUNNER_TEMP/hs" >> "$GITHUB_ENV"
+
       - name: Script tests
-        run: node --test --test-timeout=300000 'scripts/**/*.test.mjs'
+        run: node scripts/run-root.mjs node --test --test-timeout=300000 'scripts/**/*.test.mjs'
+
+      - name: Home sentinel
+        if: ${{ !cancelled() }}
+        run: node scripts/home-sentinel.mjs prove "$RUNNER_TEMP/hs"
 
   # Playwright (e2e-browser.yml, called here so `CI gate` can wait on it): only when the app or the UI changed.
   e2e:
@@ -482,19 +811,91 @@ jobs:
       contents: read
       issues: write
     uses: ./.github/workflows/e2e-browser.yml
+    cache-mode: read
+    # macOS journeys run nightly (#1412); a PR changing them dispatches e2e-browser.yml with `macos`.
+    # A ready PR runs the specs its change selects, or every spec (scripts/lib/e2e-areas.mjs); a push to main runs them all.
+    with:
+      linux: ${{ needs.changes.outputs.e2e_linux }}
+      area_bins: ${{ needs.changes.outputs.e2e_bins }}
+      selection: ${{ needs.changes.outputs.e2e_selection }}
+
+  # A draft's browser check: only the specs the PR changes. The whole suite runs once it is ready.
+  # The plan picks the runners (`draftE2e` in scripts/ci-plan.mjs); any answer but `[]` takes some.
+  e2e-changed:
+    name: E2E (changed specs, draft, ${{ matrix.shard }}/${{ strategy.job-total }})
+    needs: [build, changes]
+    if: needs.changes.outputs.draft == 'true' && needs.changes.outputs.code == 'true' && needs.changes.outputs.draft_shards != '[]'
+    runs-on: ubuntu-latest
+    cache-mode: read
+    timeout-minutes: 20
+    # A changed helper can select the whole suite, about 40 minutes on one runner.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.draft_shards || '[1,2,3,4]') }}
+    # The spec files by name: `--only-changed` also takes every spec importing a changed module, which
+    # for a shared UI module is most of the suite (#1410). A changed helper or fixture still needs it.
+    env:
+      SELECT: ${{ needs.changes.outputs.draft_specs || format('--only-changed=HEAD^1 --shard={0}/{1}', matrix.shard, strategy.job-total) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Restore the build from the build job
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo-cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+
+      - name: Run the changed specs
+        run: |
+          pnpm build
+          pnpm --filter @prismalens/frontend exec playwright install chromium
+          pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys $SELECT --pass-with-no-tests
+          pnpm --filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 $SELECT --pass-with-no-tests
+
+      - name: Run the changed basic journeys
+        env:
+          PRISMALENS_E2E_BUILT: "1"
+          PRISMALENS_SIM_PREBUILT: "1"
+          PRISMALENS_E2E_BASIC_ONLY: "1"
+        run: pnpm --filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 $SELECT --pass-with-no-tests
 
   # The proofs a release PR, or a change to what they read, needs on its own commit (proofs.yml, #1052).
   proofs:
     name: Proofs
-    needs: changes
-    if: needs.changes.outputs.draft != 'true' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.agents == 'true' || needs.changes.outputs.code == 'true')
+    # `pack` is awaited so the proofs take its tarball, from this run and commit, instead of packing again.
+    needs: [changes, pack]
+    # Called only when one of its jobs will run: a called workflow whose jobs all skip is no proof.
+    if: ${{ !cancelled() && needs.changes.outputs.proofs == 'true' }}
     permissions:
       contents: read
     uses: ./.github/workflows/proofs.yml
+    cache-mode: read
     with:
       full: ${{ needs.changes.outputs.full == 'true' }}
       agents: ${{ needs.changes.outputs.agents == 'true' }}
       code: ${{ needs.changes.outputs.code == 'true' }}
+      scan: ${{ needs.changes.outputs.scan == 'true' }}
+      ownership: ${{ needs.changes.outputs.ownership == 'true' }}
+      sim: ${{ needs.changes.outputs.sim == 'true' }}
+      ci: true
+      ownership_os: '["ubuntu-latest"]'
+      tarballs: ${{ needs.pack.result == 'success' && 'npm-tarballs' || '' }}
 
   # The single aggregating required status check. The branch ruleset requires
   # THIS context instead of enumerating every job above, so adding, renaming, or
@@ -514,21 +915,25 @@ jobs:
     timeout-minutes: 5
     needs:
       - changes
+      - base-run
       - build
       - test
+      - test-coverage
       - test-later
       - pack
       - packed-smoke
       - packed-intake
-      - packed-upgrade-smoke
       - installer
       - lint
       - e2e
+      - e2e-changed
       - proofs
     if: always()
     permissions:
       contents: read
       actions: read
+      # GitHub's annotation on a job no runner took names the shortage.
+      checks: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -551,18 +956,20 @@ jobs:
             exit 1
           fi
           # A job may be skipped only when `changes` says `false` for its tier (#1052, #1053); `lint` only on `skip`.
-          # `pack`, `packed-smoke`, `test-later` and `proofs` may also be skipped when it says `draft` is `true`.
           # An absent or other output allows no skip, and `changes` itself must succeed.
           bad=$(echo "$NEEDS_JSON" | jq -r '
             .changes.outputs as $p
-            | def tier: if . == "build" or . == "test" then $p.code
-                elif . == "pack" or . == "packed-smoke" then (if $p.code == "false" or $p.draft == "true" then "false" else "true" end)
-                elif . == "packed-intake" or . == "packed-upgrade-smoke" then $p.intake
+            | def tier: if $p.reused == "true" and (. == "test" or . == "test-later" or . == "test-coverage" or . == "lint") then "false"
+                elif . == "base-run" then (if $p.reused == "true" then "true" else "false" end)
+                elif . == "build" or . == "test" then $p.code
+                elif . == "e2e-changed" then (if $p.draft != "true" or $p.draft_shards == "[]" then "false" else $p.code end)
+                elif . == "pack" or . == "packed-smoke" then $p.ship
+                elif . == "packed-intake" then $p.intake
                 elif . == "e2e" then $p.e2e
                 elif . == "installer" then $p.installer
                 elif . == "lint" then (if $p.skip == "true" then "false" else "true" end)
-                elif . == "proofs" then (if $p.draft == "true" or ($p.full == "false" and $p.agents == "false" and $p.code == "false") then "false" else "true" end)
-                elif . == "test-later" then (if $p.code == "false" or $p.draft == "true" then "false" else "true" end)
+                elif . == "proofs" then $p.proofs
+                elif . == "test-later" or . == "test-coverage" then (if $p.code == "false" or $p.draft == "true" or $p.api == "false" then "false" else "true" end)
                 else "true" end;
             to_entries
             | map(select(.value.result != "success"
@@ -571,14 +978,23 @@ jobs:
                 | "\(.key)=\(.value.result)")
             | join(", ")')
           if [ -n "$bad" ]; then
-            echo "::error::CI gate is red — these jobs did not succeed: $bad"
-            # Say what kind of red each job is, so nobody reads a log for a runner shortage (#1052).
+            echo "CI gate is red — these jobs did not succeed: $bad"
+            # The report writes the one ::error, naming a runner shortage as one, not a failed check (#1052).
+            BAD="$bad" node scripts/ci-gate-report.mjs || echo "::error::CI gate is red — these jobs did not succeed: $bad (could not list the failed jobs)"
             if echo "$bad" | grep -q "=skipped"; then
               echo "A job shown as skipped did not run because a job it needs did not succeed, or the plan did not allow the skip."
             fi
-            node scripts/ci-gate-report.mjs || echo "(could not list the failed jobs)"
             exit 1
           fi
           reason=$(echo "$NEEDS_JSON" | jq -r '.changes.outputs.reason // empty')
           echo "All required jobs succeeded or were skipped by the plan${reason:+: $reason}"
           node scripts/ci-gate-report.mjs || true
+
+      # A job that failed on an earlier attempt of this run and passes now is not a pass (#1372).
+      - name: No job passed only on a rerun
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: node scripts/ci-gate-report.mjs reruns

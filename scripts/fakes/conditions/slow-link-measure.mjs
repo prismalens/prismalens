@@ -9,7 +9,7 @@
 // each page's calls while it loads, idles and watches another thread's agent work, on the slow
 // link and (`--direct`) without it; `--tabs` two tabs at once; `--pool` a fresh tab beside live ones.
 // `--stamp` writes the net.slow-link stamp, each metric per page, for `pnpm sim report`.
-//   PRISMALENS_WORKSPACE_DIR=<ws> node scripts/fakes/conditions/slow-link-measure.mjs --ui <slowUrl> --thread <id> [--width 1440] [--census 30 --runs 3 --direct <url> --tabs 2 --pool] [--stamp]
+//   PRISMALENS_HOME=<ws> node scripts/fakes/conditions/slow-link-measure.mjs --ui <slowUrl> --thread <id> [--width 1440] [--census 30 --runs 3 --direct <url> --tabs 2 --pool] [--stamp]
 import { execFileSync, execSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -17,7 +17,8 @@ import { join } from "node:path";
 import {
 	SLOW_LINK,
 	slowLink,
-} from "../../../packages/frontend/e2e/journeys/slow-link.ts";
+} from "../../../apps/web/e2e/journeys/slow-link.ts";
+import { threadPath } from "../../lib/thread-paths.mjs";
 import {
 	census,
 	hideable,
@@ -30,7 +31,7 @@ import { arg, connect, retry, startThread, stateDir } from "./lib.mjs";
 import { stampDir, writeStamp } from "./stamp.mjs";
 
 const require = createRequire(
-	new URL("../../../packages/frontend/package.json", import.meta.url),
+	new URL("../../../apps/web/package.json", import.meta.url),
 );
 const { chromium } = require("@playwright/test");
 
@@ -174,7 +175,7 @@ async function signIn(browser, base, viewport) {
 	const p0 = await pairing.newPage();
 	await p0.goto("/");
 	const pair = execSync(
-		"pnpm --silent --filter prismalens dev pair --operator",
+		"pnpm --silent --filter prismalens cli pair --operator",
 		{ encoding: "utf8", env: process.env },
 	);
 	const token = pair.match(/\/pair#([^\s#]+)/)?.[1];
@@ -188,7 +189,15 @@ async function signIn(browser, base, viewport) {
 		fetch("/api/settings/telemetry", {
 			method: "PUT",
 			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ noticed: true, dismissed: true }),
+			body: JSON.stringify({ choice: "off" }),
+		}),
+	);
+	// Past first run's one-time screen, which every app route redirects to (#1239).
+	await p0.evaluate(() =>
+		fetch("/api/projects/import/dismiss", {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ dismissed: true }),
 		}),
 	);
 	const state = await pairing.storageState();
@@ -209,7 +218,7 @@ async function runaway(base, title = "Census load") {
 		// A run that already ended answers 409; any other failure fails the probe, never a census.
 		stop: () =>
 			retry(() =>
-				api(`/investigations/${id}/cancel`, {
+				api(`${threadPath(id)}/cancel`, {
 					method: "POST",
 					body: {},
 					ok: [409],
@@ -221,7 +230,7 @@ async function runaway(base, title = "Census load") {
 /**
  * The idle window, then `runs` live windows while a runaway works, each with the list's lag.
  * `load` given: the views already watch that running thread (thread.live), so no idle window.
- * @param {{ page: import("@playwright/test").Page, cpu: import("../../../packages/frontend/e2e/journeys/slow-link.ts").SlowLinkHandle }[]} views
+ * @param {{ page: import("@playwright/test").Page, cpu: import("../../../apps/web/e2e/journeys/slow-link.ts").SlowLinkHandle }[]} views
  */
 async function liveCensus(base, views, given) {
 	const ms = censusS * 1000;

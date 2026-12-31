@@ -28,6 +28,8 @@ export function seedUser(
 	env: NodeJS.ProcessEnv,
 	markers: string,
 ): void;
+/** The agent's locked plugin deps in its scratch config folder, so it fetches none at start. */
+export function seedPluginDeps(harness: string, env: NodeJS.ProcessEnv): void;
 /** The project-scope markers, in the session's own folder. */
 export function seedProject(
 	harness: string,

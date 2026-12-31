@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
@@ -23,8 +24,8 @@
  *   1. `better-sqlite3` is a native addon. Whether its prebuilt binding
  *      resolves from a GLOBAL install on macOS-arm64 and windows-x64 is a
  *      per-platform question that a Linux container cannot answer.
- *   2. Nest's static SPA fallback (`ServeStaticModule` + the `exclude` list in
- *      `packages/api/src/app.module.ts`) is single-origin serving with no
+ *   2. The static SPA fallback (`serveWebPage` in
+ *      `apps/runtime/src/transport/http/app.ts`) is single-origin serving with no
  *      proxy. If that path-exclusion contract regresses, either the page 404s
  *      or the catch-all shadows `/api` — and a shadowed API looks like a
  *      working app right up until someone clicks something.
@@ -40,9 +41,9 @@
  *                    or ABI-mismatched `.node` reports itself instead of
  *                    surfacing as an unexplained boot failure 90s later.
  *   /health          200. Fails if the process never listens.
- *   route table      one route per major module answers its guard (401) rather than
- *                    the unregistered-path JSON 404. A module dropped from
- *                    `AppModule` boots and serves /health perfectly well; only its
+ *   route table      one route per major controller answers its guard (401) rather than
+ *                    the unregistered-path JSON 404. A controller dropped from
+ *                    `buildControllers` boots and serves /health perfectly well; only its
  *                    routes go missing, which is what this catches.
  *   static asset     `/` must be the SPA shell, and the first same-origin JS/CSS
  *                    it references must come back 200 with a NON-HTML
@@ -52,12 +53,12 @@
  *                    evidence that anything was served.
  *   /api not shadowed  `/api` is JSON service info, `/api/nonexistent` is a
  *                    JSON 404 (not the SPA shell), and an AUTHENTICATED
- *                    `GET /api/incidents` returns 200 after a real first-run
+ *                    `GET /api/thread-records` returns 200 after a real first-run
  *                    setup + sign-in. A catch-all that swallowed `/api` turns
  *                    all three into `200 text/html`.
  *   SPA deep route   a client-side path with no controller returns the shell,
  *                    i.e. the fallback is still doing its job.
- *   investigation    `pl up` refuses an investigation server-side on a machine
+ *   thread    `pl up` refuses a thread server-side on a machine
  *                    with no harness on PATH (#520), and forks nothing when it
  *                    does. Completing a run needs a real harness binary, which
  *                    the `harness-admission` CI job covers against OpenCode.
@@ -108,7 +109,8 @@ import { promisify } from "node:util";
 // The Part A assertion sequence, shared with scripts/packed-smoke.sh (#551).
 // Relative to this module's own URL, so it resolves whatever the cwd is — and
 // it is why this job's sparse-checkout list carries a second entry.
-import { assertRefusalGate } from "../packages/@prismalens/engine/scripts/refusal-gate-check.mjs";
+import { assertRefusalGate } from "../apps/runtime/scripts/engine/refusal-gate-check.mjs";
+import { resolveWindowsPowerShell } from "../apps/runtime/src/host/config/utils/windows-powershell.ts";
 import { retryableFetchError } from "./lib/app-boot-retry.mjs";
 
 const WIN = process.platform === "win32";
@@ -285,7 +287,7 @@ globalThis.fetch = async (url, init) => {
 // Strip every inherited PRISMALENS_* key before setting our own. The workspace
 // dir is the ONLY thing that keeps this run away from a developer's real
 // ~/.prismalens database, so an inherited PRISMALENS_DB_URL or a stray
-// PRISMALENS_WORKSPACE_DIR must not survive into the child.
+// PRISMALENS_HOME must not survive into the child.
 const env = Object.fromEntries(
 	Object.entries(process.env).filter(([k]) => !k.startsWith("PRISMALENS_")),
 );
@@ -293,7 +295,7 @@ Object.assign(env, {
 	CI: process.env.CI ?? "true",
 	// Keeps an exported `off`; otherwise a local run counts as internal (#1021).
 	PRISMALENS_TELEMETRY: process.env.PRISMALENS_TELEMETRY || "internal",
-	PRISMALENS_WORKSPACE_DIR: workspace,
+	PRISMALENS_HOME: workspace,
 	PRISMALENS_HOST: "127.0.0.1",
 	PRISMALENS_PORT: String(port),
 });
@@ -307,7 +309,7 @@ const logStream = createWriteStream(logPath);
 const child = spawn(process.execPath, [binJs, "up"], {
 	env,
 	stdio: ["ignore", "pipe", "pipe"],
-	// A new process group on POSIX so the forked investigation child can be
+	// A new process group on POSIX so the forked thread child can be
 	// reached by one signal. Windows has no equivalent; `taskkill /T` walks the
 	// parent/child table instead (see stopApp).
 	detached: !WIN,
@@ -366,7 +368,7 @@ async function processTable() {
 			// famously unreliable. `-join ' '` needs only single quotes, which pass
 			// through untouched.
 			({ stdout: out } = await execFileAsync(
-				"powershell.exe",
+				resolveWindowsPowerShell(),
 				[
 					"-NoProfile",
 					"-NonInteractive",
@@ -421,11 +423,11 @@ const isAlive = (pid) => {
 
 /**
  * Every pid ever seen under `pl up`. POLLED rather than read once at teardown:
- * the investigation child reaches its terminal verdict in a couple of seconds,
+ * the thread child reaches its terminal verdict in a couple of seconds,
  * so a single snapshot taken afterwards would find an empty set and leave the
  * orphan check unable to fail.
  *
- * Polling is confined to the fork phase, and starts only once the investigation
+ * Polling is confined to the fork phase, and starts only once the thread
  * has been requested. On Windows each PowerShell CIM query costs seconds, and a
  * sampler running through the HTTP section would be measuring the assertions'
  * own latency. Nothing forks before the fork phase, so sampling earlier would
@@ -561,15 +563,12 @@ if (!healthy) {
 }
 ok("/health 200");
 
-// Route paths are the product's published HTTP contract; the Nest log text this
-// used to count is not (PR #394). An unregistered path answers the JSON 404
-// asserted below, so a module missing from `AppModule` reports itself by name.
+// Route paths are the product's published HTTP contract; log text is not (PR #394). An
+// unregistered path answers the JSON 404 asserted below, so a controller missing from
+// `buildControllers` reports itself by name.
 const BOOT_ROUTES = [
-	"/api/incidents",
-	"/api/investigations",
-	"/api/alerts",
-	"/api/services",
-	"/api/events",
+	"/api/thread-records",
+	"/api/repositories",
 	"/api/integrations",
 ];
 const unregistered = [];
@@ -687,7 +686,7 @@ missing.status === 404 && missingType.includes("application/json")
 			`status ${missing.status}, content-type ${missingType} — the catch-all is answering under /api`,
 		);
 
-const deep = await fetch(`${base}/incidents/no-such-client-route`);
+const deep = await fetch(`${base}/threads/no-such-client-route`);
 const deepBody = await deep.text();
 deep.status === 200 && isHtml(deepBody)
 	? ok("SPA deep route falls back to the shell")
@@ -700,7 +699,7 @@ console.log("==> an authenticated /api call succeeds after pairing");
 const pairOut = await runShimAsync(shim, [
 	"pair",
 	"--start-runs",
-	"--workspace",
+	"--home",
 	workspace,
 ]);
 const pairToken = pairOut.match(/\/pair#([^\s#]+)/)?.[1] ?? "";
@@ -767,34 +766,35 @@ if (devices.status === 403) {
 	bad("GET /api/pairing/devices", `status ${devices.status}`);
 }
 
-const incidents = await fetch(`${base}/api/incidents`, { headers: { cookie } });
-const incidentsType = incidents.headers.get("content-type") ?? "";
-const incidentsBody = await incidents.text();
+const threads = await json("/api/thread-records?limit=1", {
+	headers: { cookie },
+});
+const page = await threads.json().catch(() => null);
 if (
-	incidents.status === 200 &&
-	incidentsType.includes("json") &&
-	!isHtml(incidentsBody)
+	threads.status === 200 &&
+	threads.headers.get("content-type")?.includes("json") &&
+	Array.isArray(page?.data) &&
+	page.data.length <= 1 &&
+	page.pagination?.limit === 1
 ) {
-	ok("authenticated GET /api/incidents 200 JSON");
+	ok("authenticated GET /api/thread-records 200 JSON with a thread page");
 } else {
 	bad(
-		"authenticated GET /api/incidents",
-		`status ${incidents.status}, content-type ${incidentsType}, body starts "${incidentsBody.slice(0, 80)}"`,
+		"authenticated GET /api/thread-records",
+		`status ${threads.status}, expected a thread page with limit 1`,
 	);
 }
 
 // ---------------------------------------------------------------------------
 // The refusal (Part A), the fork (Part B), and then a clean shutdown
 // ---------------------------------------------------------------------------
-// `pl up` refuses unrunnable investigations server-side (412, #520). Making a
+// `pl up` refuses unrunnable threads server-side (412, #520). Making a
 // run actually START needs a harness binary on PATH, and the refusal gate above
 // asserts the opposite (a runnable machine fails its clean-machine
 // precondition), so the two cannot share one `pl up`. The run path is covered
 // against real OpenCode by the `harness-admission` job instead.
 
-console.log(
-	"==> pl up refuses unrunnable investigation on a clean machine (#520)",
-);
+console.log("==> pl up refuses unrunnable thread on a clean machine (#520)");
 await assertRefusalGate({
 	json,
 	cookie,
@@ -803,18 +803,15 @@ await assertRefusalGate({
 	// package's own node_modules rather than the repo's, which is not present
 	// here at all. The assertion sequence over the verdict is shared (#551).
 	resolveExpected: async () => {
-		const { resolveHarnessSelection } = await import(
-			pathToFileURL(
-				join(
-					pkgDir,
-					"node_modules",
-					"@prismalens",
-					"config",
-					"dist",
-					"harness-selection.js",
-				),
-			)
-		);
+		// `workflow_dispatch` can install a version from before its config moved into the app.
+		const gate = [
+			"dist/src/host/config/harness-selection.js",
+			"node_modules/@prismalens/config/dist/harness-selection.js",
+		]
+			.map((file) => join(pkgDir, file))
+			.find((file) => existsSync(file));
+		if (!gate) die(`no harness-selection.js under ${pkgDir}`);
+		const { resolveHarnessSelection } = await import(pathToFileURL(gate));
 		return resolveHarnessSelection({
 			envHarness: process.env.PRISMALENS_HARNESS,
 		});
@@ -823,14 +820,14 @@ await assertRefusalGate({
 	getLogOffset,
 	ok,
 	bad,
-	incidentTitle: "cross-os app boot refusal probe",
+	prompt: "cross-os app boot refusal probe",
 	sample,
 });
 
 console.log("==> shutdown leaves nothing behind");
 await sample();
 const observed = [...seenDescendants];
-// One process, one database (0005 §1-2): nothing forks, so zero observed
+// One process, one database: nothing forks, so zero observed
 // descendants here is the correct outcome, not a precondition failure. The
 // orphan assertion below still runs unconditionally and still fails if any
 // descendant pid (a harness process, the only kind `pl up` can spawn) is still

@@ -1,0 +1,8 @@
+- 'heading "Composer''s agent setup: Not installed: the install command" [level=2]'
+- region "Set up OpenCode":
+  - status: OpenCode is not installed on this computer.
+  - button "Close setup"
+  - paragraph: Install it here or in a terminal, then check again.
+  - code: npm i -g opencode
+  - button "Copy command"
+  - button "Check again"

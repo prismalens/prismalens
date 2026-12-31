@@ -1,0 +1,6 @@
+- 'heading "Composer''s agent setup: no agent can run here" [level=2]'
+- region "Set up an agent":
+  - status: No coding agent can run here yet.
+  - button "Close setup"
+  - paragraph: Install an agent with PrismaLens or use one you already have.
+  - button "Set up an agent"

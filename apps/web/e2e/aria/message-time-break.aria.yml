@@ -1,0 +1,11 @@
+- text: "Two messages 2.5 h apart: a time break between"
+- log:
+  - list:
+    - listitem:
+      - text: /You, \d+:\d+, delivered at the next pause/
+      - paragraph: Check whether the orders index still exists.
+    - listitem:
+      - time: /Nov 5, \d+ \d+:\d+/
+    - listitem:
+      - text: /You, \d+:\d+, delivered at the next pause/
+      - paragraph: Any news on the index?

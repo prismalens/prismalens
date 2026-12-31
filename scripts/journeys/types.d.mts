@@ -10,7 +10,7 @@ export interface Target {
 	readonly baseUrl: string;
 	/** A scratch directory the journey builds fixtures in; removed by `cleanup()`. */
 	workDir: string;
-	/** A checkout to investigate instead of the built-in fixture repo. */
+	/** A checkout to run on instead of the built-in fixture repo. */
 	repo?: string;
 	/** The app's data directory, read only to explain a stalled run. */
 	workspace?: string;
@@ -22,19 +22,17 @@ export interface Target {
 		path: string,
 		init?: { method?: string; body?: unknown },
 	): Promise<T>;
-	/** POSTs an Alertmanager v4 webhook body with the webhook's bearer token. */
-	sendAlert(body: unknown): Promise<Response>;
 	/** Stops PrismaLens as a crash would and starts it again on the same data. */
 	restart(): Promise<void>;
-	/** Skips the wait a restart puts before a run resumes, where the target can. */
-	skipRecoveryDelay?(investigationId: string): Promise<void>;
+	/** Stops PrismaLens for good, keeping its data until `cleanup()`, where the target can. */
+	stop?(): Promise<void>;
 	cleanup(): Promise<void>;
 }
 
 export interface JourneyContext {
 	log(message: string): void;
 	/** The runs a journey started, so a failure or a recording can name them. */
-	investigations: string[];
+	threadRuns: string[];
 }
 
 export interface Journey {

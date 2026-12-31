@@ -2,6 +2,7 @@
 	"row": "http-500",
 	"kind": "negative",
 	"title": "HTTP 500",
+	"terminalFailure": ["codex"],
 	"run": {},
 	"expect": "fault",
 	"fixtures": [

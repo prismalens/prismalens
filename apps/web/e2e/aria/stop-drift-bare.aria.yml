@@ -1,0 +1,5 @@
+- text: drift-bare
+- list:
+  - listitem:
+    - img "Not known to PrismaLens"
+    - text: usage_snapshot, not known to PrismaLens

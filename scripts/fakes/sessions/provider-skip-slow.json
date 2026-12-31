@@ -1,0 +1,44 @@
+{
+	"description": "Turn 1 succeeds; a prompt holding PL-POISON is refused at the provider; the skip's prompt takes 4 s to answer, so a second message can queue behind it (#1334 L3-03).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.109.0"
+	},
+	"fork": true,
+	"turns": [
+		[
+			{
+				"say": "{{prompt}}"
+			}
+		]
+	],
+	"promptWhen": [
+		{
+			"match": "PL-POISON",
+			"steps": [
+				{
+					"error": {
+						"code": -32603,
+						"message": "Provider refused request (400): bad message"
+					}
+				}
+			]
+		},
+		{
+			"match": "Reply in one line that you are ready",
+			"steps": [
+				{
+					"delayMs": 4000
+				},
+				{
+					"say": "Ready after the skip."
+				}
+			]
+		}
+	],
+	"followUp": [
+		{
+			"say": "Ready: {{reply}}"
+		}
+	]
+}

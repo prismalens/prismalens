@@ -1,0 +1,64 @@
+{
+	"description": "One sub-agent whose words pass the 200 KB cap, so its record is cut (#1334).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.99.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"say": "Sending a helper.\n"
+			},
+			{
+				"subagent": {
+					"id": "sub-pool",
+					"title": "Pool",
+					"description": "Trace why the PL-TASK connection pool drains",
+					"steps": [
+						{
+							"say": "PL-STEP: the pool config caps at ten.\n"
+						},
+						{
+							"repeat": {
+								"times": 210,
+								"steps": [
+									{
+										"say": "The pool log repeats the same wait line. The pool log repeats the same wait line. The pool log repeats the same wait line. The pool log repeats the same wait line. The pool log repeats the same wait line. The pool log repeats the same wait line. The pool log repeats the same wait line. The pool log repeats the same wait line. The pool log repeats the same wait line. The pool log repeats the same wait line. The pool log repeats the same wait line. The pool log repeats the same wait line. The pool log repeats the same wait line. The pool log repeats the same wait line. The pool log repeats the same wait line. The pool log repeats the same wait line. The pool log repeats the same wait line. The pool log repeats the same wait line. The pool log repeats the same wait line. The pool log repeats the same wait line. The pool log repeats the same wait line. The pool log repeats the same wait line. The pool log repeats the same wait line. The pool log repeats the same wait line. The pool log re\n"
+									}
+								]
+							}
+						},
+						{
+							"tool": {
+								"id": "toolu_sub_01",
+								"title": "`grep -n PL-CALL pool.ts`",
+								"rawInput": {
+									"command": "grep -n PL-CALL pool.ts"
+								},
+								"output": "4: max: 10"
+							}
+						}
+					]
+				}
+			},
+			{
+				"tool": {
+					"id": "sub-pool",
+					"title": "Pool",
+					"rawInput": {
+						"description": "Pool"
+					},
+					"output": "PL-RESULT: a leaked transaction holds them"
+				}
+			},
+			{
+				"say": "The helper is back.\n"
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "Heard: {{prompt}}"
+		}
+	]
+}

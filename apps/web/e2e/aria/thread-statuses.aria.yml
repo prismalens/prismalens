@@ -1,0 +1,12 @@
+- 'heading "Thread statuses: word, shape and colour" [level=2]'
+- list:
+  - listitem: Approval needed
+  - listitem: Question
+  - listitem: Blocked
+  - listitem: Failed
+  - listitem: Interrupted
+  - listitem: Limited
+  - listitem: Working
+  - listitem: Waiting
+  - listitem: Stopped
+  - listitem: Done

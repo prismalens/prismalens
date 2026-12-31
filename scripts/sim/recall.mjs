@@ -10,7 +10,7 @@ import { execSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
-import { ROOT } from "./lib.mjs";
+import { ROOT, simClientEnv } from "./lib.mjs";
 
 const SIM = resolve(process.env.PRISMALENS_SIM_DIR ?? join(ROOT, ".sim"));
 
@@ -30,8 +30,6 @@ const SCREENS = [
 	"/settings?tab=general",
 	"/settings?tab=usage",
 	"/automation",
-	"/services",
-	"/events",
 	"{thread:0}",
 	"{thread:1}",
 	"{thread:2}",
@@ -193,12 +191,12 @@ async function make(/** @type {string[]} */ argv) {
 		(/** @type {{ links: string[] }} */ r) => r.links,
 	);
 	const token = execSync(
-		"pnpm --silent --filter prismalens dev pair --operator",
+		"pnpm --silent --filter prismalens cli pair --operator",
 		{
 			cwd: ROOT,
 			windowsHide: true,
 			encoding: "utf8",
-			env: { ...process.env, PRISMALENS_WORKSPACE_DIR: state.workspace },
+			env: { ...process.env, ...simClientEnv(state.workspace) },
 		},
 	).match(/\/pair#([^\s#]+)/)?.[1];
 	if (!token) throw new Error("the pair command printed no link");
@@ -208,9 +206,9 @@ async function make(/** @type {string[]} */ argv) {
 	/** @type {Map<number, string>} */
 	const planted = new Map(shots.map((s, i) => [s, plan[i]]));
 
-	const { chromium } = createRequire(
-		join(ROOT, "packages/frontend/package.json"),
-	)("@playwright/test");
+	const { chromium } = createRequire(join(ROOT, "apps/web/package.json"))(
+		"@playwright/test",
+	);
 	const browser = await chromium.launch();
 	const page = await browser.newPage({
 		viewport: { width: 1440, height: 900 },
@@ -219,7 +217,19 @@ async function make(/** @type {string[]} */ argv) {
 	const key = [];
 	try {
 		await page.goto(`${state.url}/pair#${token}`);
-		await page.waitForURL(/\/(new|incidents|threads)/, { timeout: 60_000 });
+		await page.waitForURL(/\/(new|threads|welcome)/, {
+			timeout: 60_000,
+		});
+		// Past first run's one-time screen (#1239); host-only, so sent from the page with its Origin.
+		const dismissed = await page.evaluate(() =>
+			fetch("/api/projects/import/dismiss", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ dismissed: true }),
+			}).then((r) => r.status),
+		);
+		if (dismissed < 200 || dismissed > 299)
+			throw new Error(`first-run dismiss answered HTTP ${dismissed}`);
 		for (const [i, screen] of SCREENS.entries()) {
 			const m = screen.match(/^\{thread:(\d)\}$/);
 			const url = m ? threads[Number(m[1])] : `${state.url}${screen}`;

@@ -1,0 +1,8 @@
+// React commits nothing until an `act` ends, so a wait inside one times out on any data
+// that arrives after it began. test/wait-for-ui.ts ends an `act` before each try.
+language js
+
+`act($callback)` as $call where {
+	$callback <: contains `vi.waitFor`,
+	register_diagnostic(span=$call, message="Wait with waitForUi from @/test/wait-for-ui: nothing renders while an act is open.")
+}

@@ -9,14 +9,15 @@
  *
  *   sync-models.mjs [--from api.json] [--date YYYY-MM-DD]
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { makerLetters } from "../packages/@prismalens/config/src/providers/model-makers.ts";
+import { makerLetters } from "../packages/wire/src/config/providers/model-makers.ts";
+import { writeJsonFormatted } from "./lib/write-json.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const DIR = join(ROOT, "packages/@prismalens/config/src/providers");
+const DIR = join(ROOT, "apps/runtime/src/host/config/providers");
 export const SOURCE = "https://models.dev/api.json";
 /** Older models drop out of the fallback list; an agent's own list still shows them. */
 const WINDOW_DAYS = 548;
@@ -42,15 +43,12 @@ export function build(api, sources, date) {
 				if (!usable(m)) continue;
 				if (Date.parse(m.release_date ?? date) < cutoff) continue;
 				const free = m.cost?.input === 0 && m.cost?.output === 0;
+				// Each fact is its own field: a deprecated free model is both legacy and training.
 				models.push({
 					id: src.prefixed ? `${provider}/${m.id}` : m.id,
 					name: m.name,
-					status:
-						m.status === "deprecated"
-							? "legacy"
-							: src.freeIsTraining && free
-								? "training"
-								: "current",
+					status: m.status === "deprecated" ? "legacy" : "current",
+					...(src.freeIsTraining && free ? { training: true } : {}),
 					maker: maker(m.canonical_model_id?.split("/")[0] ?? provider),
 				});
 			}
@@ -101,7 +99,7 @@ async function main() {
 			: null;
 		// An unchanged snapshot keeps its date, so the nightly opens no empty PR.
 		if (before && same(before, data)) data.updatedAt = before.updatedAt;
-		writeFileSync(path, `${JSON.stringify(data, null, "\t")}\n`);
+		writeJsonFormatted([[path, data]]);
 	}
 	const counts = Object.entries(out.catalogue.harnesses)
 		.map(([h, v]) => `${h} ${v.models.length}`)

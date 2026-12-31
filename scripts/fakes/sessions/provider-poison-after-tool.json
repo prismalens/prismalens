@@ -1,0 +1,44 @@
+{
+	"description": "Turn 1 succeeds; a prompt holding PL-POISON runs a command and then fails at the provider with -32603 (#1334 L3-03).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.109.0"
+	},
+	"fork": true,
+	"turns": [
+		[
+			{
+				"say": "{{prompt}}"
+			}
+		]
+	],
+	"promptWhen": [
+		{
+			"match": "PL-POISON",
+			"steps": [
+				{
+					"tool": {
+						"id": "toolu_ran",
+						"title": "`ls`",
+						"rawInput": {
+							"command": "ls"
+						},
+						"ask": false,
+						"output": "README.md"
+					}
+				},
+				{
+					"error": {
+						"code": -32603,
+						"message": "Provider refused request (400): bad message"
+					}
+				}
+			]
+		}
+	],
+	"followUp": [
+		{
+			"say": "Ready: {{reply}}"
+		}
+	]
+}

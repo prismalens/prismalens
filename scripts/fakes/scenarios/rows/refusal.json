@@ -3,7 +3,7 @@
 	"kind": "negative",
 	"title": "Refusal",
 	"run": {},
-	"expect": "fault",
+	"expect": "refused",
 	"fixtures": [
 		{
 			"match": {
@@ -26,7 +26,7 @@
 				"inConversation": "[row:refusal]"
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			},
 			"misbehavior": {
 				"faults": [

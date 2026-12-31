@@ -9,25 +9,35 @@ on:
       - "scripts/install/**"
       - "scripts/pack-cli.mjs"
       - "scripts/check-artifact.mjs"
-      - "scripts/artifact-budgets.json"
+      - "scripts/artifact-sizes.json"
       - "scripts/lib/**"
-      - "packages/@prismalens/agent-adapters/scripts/**"
+      - "packages/agent-adapters/scripts/**"
       # The archives ship every package's build and dependencies, so any of them can grow
       # the file count; a source-only PR once took main over budget unseen (#1269).
       - "package.json"
+      - "apps/runtime/**"
+      - "apps/web/**"
+      - "apps/desktop/licences/**"
       - "packages/**"
+      - "tools/registry/**"
+      - "!apps/**/*.test.*"
+      - "!apps/**/*.spec.*"
+      - "!apps/**/*.md"
       - "!packages/**/*.test.*"
       - "!packages/**/*.spec.*"
       - "!packages/**/*.md"
-      - "!packages/frontend/e2e/**"
+      - "!tools/**/*.test.*"
+      - "!tools/**/*.spec.*"
+      - "!tools/**/*.md"
+      - "!apps/web/e2e/**"
       - ".nvmrc"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - ".github/workflows/build-standalone-cli.yml"
   # release.yml calls this with the draft release's tag to attach the archives (#717).
-  # Nightly: the macOS, Windows and arm targets a PR no longer builds.
+  # Mondays and Thursdays: the macOS, Windows and arm targets a PR no longer builds; a release builds all five.
   schedule:
-    - cron: "31 4 * * *"
+    - cron: "31 4 * * 1,4"
   workflow_call:
     inputs:
       release-tag:
@@ -51,7 +61,7 @@ jobs:
   build:
     name: Build & smoke (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       # A PR builds linux-x64 only; every target runs nightly, on dispatch and in a release.
@@ -65,11 +75,34 @@ jobs:
         with:
           ref: ${{ inputs.release-tag }}
 
+      # A tag build is compared with the dispatching commit's reference sizes.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .release-tools
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/artifact-sizes.json
+          sparse-checkout-cone-mode: false
+
+      # A draft cut before the six-workspace move is rebuilt from its own tree, whose apps sit in packages/.
+      - name: Find the apps in the checked-out tree
+        run: |
+          if [ -f apps/runtime/package.json ]; then
+            runtime=apps/runtime library=@prismalens/wire
+          elif [ -f packages/cli/package.json ]; then
+            runtime=packages/cli library=@prismalens/api
+          else
+            echo "::error::neither apps/runtime nor packages/cli is in this tree"
+            exit 1
+          fi
+          { echo "RUNTIME_DIR=$runtime"; echo "BUNDLED_LIBRARY=$library"; } >> "$GITHUB_ENV"
+
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -82,7 +115,7 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
         run: |
-          node -e 'const fs = require("fs"); const f = "packages/cli/package.json"; const m = JSON.parse(fs.readFileSync(f, "utf8")); m.version = process.env.VERSION; fs.writeFileSync(f, JSON.stringify(m, null, "\t") + "\n")'
+          node -e 'const fs = require("fs"); const f = process.env.RUNTIME_DIR + "/package.json"; const m = JSON.parse(fs.readFileSync(f, "utf8")); m.version = process.env.VERSION; fs.writeFileSync(f, JSON.stringify(m, null, "\t") + "\n")'
 
       - name: Build workspace
         run: pnpm build
@@ -93,10 +126,10 @@ jobs:
       - name: Build standalone archive
         run: node scripts/build-standalone.mjs --out "$GITHUB_WORKSPACE/dist/standalone"
 
-      # Deepest path under the installer and Scoop prefixes (limit 220), size budget and
+      # Deepest path under the installer and Scoop prefixes (limit 220), size report and
       # licence texts (#906). It replaces #905's inline cap.
       - name: Gate the archive
-        run: node scripts/check-artifact.mjs dist/standalone/prismalens-*
+        run: node scripts/check-artifact.mjs dist/standalone/prismalens-* --sizes .release-tools/scripts/artifact-sizes.json
 
       - name: install.ps1 parses under Windows PowerShell 5.1 -File
         if: runner.os == 'Windows'
@@ -117,7 +150,8 @@ jobs:
           node -e '
             const bom = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
             if (bom.bomFormat !== "CycloneDX") throw new Error(`bomFormat is ${bom.bomFormat}`);
-            if (!bom.components?.some((c) => c.name === "@prismalens/api")) throw new Error("no @prismalens/api component");
+            const library = process.env.BUNDLED_LIBRARY;
+            if (!library || !bom.components?.some((c) => c.name === library)) throw new Error(`no ${library} component`);
             console.log(`${bom.components.length} components`);
           ' "$sbom"
 
@@ -129,7 +163,7 @@ jobs:
           tar -xzf "$archive" -C "$smoke_dir"
           pkg_dir=$(ls -d "$smoke_dir"/prismalens-* | head -1)
 
-          pkg_version=$(tar -xzOf packages/cli/dist-pack/*.tgz package/package.json | node -e "process.stdout.write(JSON.parse(require('fs').readFileSync(0, 'utf8')).version)")
+          pkg_version=$(tar -xzOf "$RUNTIME_DIR"/dist-pack/*.tgz package/package.json | node -e "process.stdout.write(JSON.parse(require('fs').readFileSync(0, 'utf8')).version)")
 
           CLEAN_PATH="/usr/bin:/bin:/usr/sbin:/sbin"
 
@@ -141,7 +175,7 @@ jobs:
 
           port=3941
           ws_dir=$(mktemp -d)
-          env -i HOME="$HOME" PATH="$CLEAN_PATH" CI=true "$pkg_dir/bin/pl" up --port "$port" --workspace "$ws_dir" &
+          env -i HOME="$HOME" PATH="$CLEAN_PATH" CI=true "$pkg_dir/bin/pl" up --port "$port" --home "$ws_dir" &
           up_pid=$!
 
           i=0
@@ -176,9 +210,13 @@ jobs:
           $archive = Get-ChildItem -Path "$env:GITHUB_WORKSPACE\dist\standalone\*.zip" | Select-Object -First 1
           $smokeDir = Join-Path ([System.IO.Path]::GetTempPath()) ("pl-smoke-" + [System.Guid]::NewGuid().ToString("N"))
           Expand-Archive -Path $archive.FullName -DestinationPath $smokeDir -Force
-          $pkgDir = Get-ChildItem -Path "$smokeDir\prismalens-*" -Directory | Select-Object -First 1
+          $roots = @(Get-ChildItem -LiteralPath $smokeDir -Directory | Where-Object {
+            ($_.Name -eq 'pl' -or $_.Name -like 'prismalens-*') -and (Test-Path -LiteralPath (Join-Path $_.FullName 'bin/pl.cmd'))
+          })
+          if ($roots.Count -ne 1) { throw "Expected one standalone archive root, found $($roots.Count)" }
+          $pkgDir = $roots[0].FullName
 
-          $tgz = Get-ChildItem -Path "$env:GITHUB_WORKSPACE\packages\cli\dist-pack\*.tgz" | Select-Object -First 1
+          $tgz = Get-ChildItem -Path "$env:GITHUB_WORKSPACE\$env:RUNTIME_DIR\dist-pack\*.tgz" | Select-Object -First 1
           $pkgJson = tar -xzOf $tgz.FullName package/package.json | ConvertFrom-Json
           $pkgVersion = $pkgJson.version
 
@@ -198,7 +236,7 @@ jobs:
           $port = 3941
           $wsDir = Join-Path ([System.IO.Path]::GetTempPath()) ("pl-ws-" + [System.Guid]::NewGuid().ToString("N"))
           $env:CI = "true"
-          $p = Start-Process -FilePath "$pkgDir\bin\pl.cmd" -ArgumentList "up", "--port", "$port", "--workspace", "$wsDir" -PassThru
+          $p = Start-Process -FilePath "$pkgDir\bin\pl.cmd" -ArgumentList "up", "--port", "$port", "--home", "$wsDir" -PassThru
 
           $healthy = $false
           $i = 0
@@ -225,64 +263,31 @@ jobs:
 
           Remove-Item -Path $smokeDir -Recurse -Force -ErrorAction SilentlyContinue
 
-      # Every stable release npm lists from 0.5.0 on, below this build; never a version kept in this file (#920).
-      # The installer, Homebrew and Scoop follow stable only; a nightly skips their checks.
-      # A release npm serves as the launcher has its archive on its GitHub release (#717).
-      - name: Build every published release since 0.5.0 as an archive, for the upgrade tests
-        if: "!contains(inputs.version, '-')"
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TARGET: ${{ matrix.target }}
-        run: |
-          set -eu
-          version=$(node -p "require('./packages/cli/package.json').version")
-          olds=$(node scripts/install/previous-releases.mjs "$version")
-          [ -n "$olds" ] || { echo "::error::no published release below $version"; exit 1; }
-          for old in $olds; do
-            if [ -n "$(npm view "prismalens@$old" prismalens.release.tag)" ]; then
-              gh release download "v$old" -R "$GITHUB_REPOSITORY" -p "prismalens-$old-$TARGET.*" -D "$GITHUB_WORKSPACE/dist/old/$old"
-              continue
-            fi
-            mkdir -p "$RUNNER_TEMP/old/$old"
-            npm pack "prismalens@$old" --pack-destination "$RUNNER_TEMP/old/$old"
-            node scripts/build-standalone.mjs --tarball "$RUNNER_TEMP/old/$old/prismalens-$old.tgz" --out "$GITHUB_WORKSPACE/dist/old/$old" --allow-missing-licences
-          done
-
-      - name: Installer end to end, upgrading from each release (Unix)
+      # 0.5.x is frozen and 0.6.0 refuses its workspaces, so no published release is an upgrade source here.
+      - name: Installer end to end, fresh install (Unix)
         if: runner.os != 'Windows' && !contains(inputs.version, '-')
         run: |
           set -eu
-          version=$(node -p "require('./packages/cli/package.json').version")
-          olds=$(ls "$GITHUB_WORKSPACE/dist/old")
-          [ -n "$olds" ] || { echo "::error::no old release archives were built"; exit 1; }
-          for old in $olds; do
-            echo "::group::upgrade from $old"
-            sh scripts/install/smoke-installer.sh "$GITHUB_WORKSPACE/dist/standalone" "$version" "$GITHUB_WORKSPACE/dist/old/$old" "$old"
-            echo "::endgroup::"
-          done
+          # smoke-installer.sh launches the installer's menu entry through GLib, as a desktop does.
+          if [ "$(uname -s)" = Linux ] && ! command -v gio >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq libglib2.0-bin; fi
+          version=$(node -p "require('./$RUNTIME_DIR/package.json').version")
+          sh scripts/install/smoke-installer.sh "$GITHUB_WORKSPACE/dist/standalone" "$version"
 
       # #724: from a running installer copy, POST /settings/update/install moves it to the next version.
       - name: Install and restart from the app (Unix)
         if: runner.os != 'Windows' && !contains(inputs.version, '-')
         run: |
           set -eu
-          version=$(node -p "require('./packages/cli/package.json').version")
+          version=$(node -p "require('./$RUNTIME_DIR/package.json').version")
           sh scripts/install/smoke-update-endpoint.sh "$GITHUB_WORKSPACE/dist/standalone" "$version"
 
-      - name: Installer end to end, upgrading from each release (Windows)
+      - name: Installer end to end, fresh install (Windows)
         if: runner.os == 'Windows' && !contains(inputs.version, '-')
         shell: pwsh
         run: |
-          $version = (Get-Content "$env:GITHUB_WORKSPACE\packages\cli\package.json" -Raw | ConvertFrom-Json).version
-          $olds = @((Get-ChildItem "$env:GITHUB_WORKSPACE\dist\old" -Directory -ErrorAction Stop).Name)
-          if ($olds.Count -eq 0) { "::error::no old release archives were built"; exit 1 }
-          foreach ($old in $olds) {
-            "::group::upgrade from $old"
-            & pwsh -NoProfile -File scripts/install/smoke-installer.ps1 -NewDir "$env:GITHUB_WORKSPACE\dist\standalone" -NewVersion $version -OldDir "$env:GITHUB_WORKSPACE\dist\old\$old" -OldVersion $old
-            $rc = $LASTEXITCODE
-            "::endgroup::"
-            if ($rc -ne 0) { exit $rc }
-          }
+          $version = (Get-Content "$env:GITHUB_WORKSPACE\$env:RUNTIME_DIR\package.json" -Raw | ConvertFrom-Json).version
+          & pwsh -NoProfile -File scripts/install/smoke-installer.ps1 -NewDir "$env:GITHUB_WORKSPACE\dist\standalone" -NewVersion $version
+          exit $LASTEXITCODE
 
       - name: Installer under Windows PowerShell 5.1, long paths off, 20-char username
         if: runner.os == 'Windows' && !contains(inputs.version, '-')
@@ -317,7 +322,7 @@ jobs:
           exit $rc
 
       - name: Smoke the Homebrew formula (macOS)
-        if: runner.os == 'macOS' && !contains(inputs.version, '-')
+        if: runner.os == 'macOS'
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
@@ -331,17 +336,19 @@ jobs:
           node scripts/install/package-manifests.mjs --version "$version" --sums "$dir/SHA256SUMS.brew" \
             --out "$RUNNER_TEMP/manifests" --base-url "http://127.0.0.1:8765" --allow-missing
           brew tap-new --no-git local/prismalens-test
-          cp "$RUNNER_TEMP/manifests/Formula/prismalens.rb" "$(brew --repository local/prismalens-test)/Formula/"
-          brew install local/prismalens-test/prismalens
+          cp "$RUNNER_TEMP/manifests/Formula/"*.rb "$(brew --repository local/prismalens-test)/Formula/"
+          package=prismalens
+          case "$version" in *-nightly.*) package=prismalens-nightly ;; esac
+          brew install "local/prismalens-test/$package"
           kill "$server"
           out=$("$(brew --prefix)/bin/pl" --version)
           [ "$out" = "$version" ] || { echo "Expected $version, got $out"; exit 1; }
-          brew test local/prismalens-test/prismalens
-          brew uninstall prismalens
+          brew test "local/prismalens-test/$package"
+          brew uninstall "$package"
           brew untap local/prismalens-test
 
       - name: Smoke the Scoop manifest (Windows)
-        if: runner.os == 'Windows' && !contains(inputs.version, '-')
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $dir = "$env:GITHUB_WORKSPACE\dist\standalone"
@@ -360,12 +367,13 @@ jobs:
           $was = (Get-ItemProperty $fs).LongPathsEnabled
           Set-ItemProperty $fs LongPathsEnabled 0
           try {
-            scoop install "$env:RUNNER_TEMP\manifests\bucket\prismalens.json"
+            $package = if ($version -like '*-nightly.*') { 'prismalens-nightly' } else { 'prismalens' }
+            scoop install "$env:RUNNER_TEMP\manifests\bucket\$package.json"
             if ($LASTEXITCODE -ne 0) { Write-Error "scoop install failed"; exit 1 }
             Stop-Process -Id $server.Id -Force
             $out = (pl --version).Trim()
             if ($out -ne $version) { Write-Error "Expected $version, got $out"; exit 1 }
-            scoop uninstall prismalens
+            scoop uninstall $package
           }
           finally { if ($null -ne $was) { Set-ItemProperty $fs LongPathsEnabled $was } }
 

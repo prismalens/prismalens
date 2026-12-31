@@ -1,0 +1,15 @@
+- 'heading "Context in the footer: each choice, and the meter per cache state" [level=2]'
+- text: "Keep: the agent can compact, not chosen"
+- button /Keep [\d,.]+[bkmBKM]+/
+- text: Compact first, near the agent's own compaction point
+- button /Compact [\d,.]+[bkmBKM]+/ [pressed]
+- text: "Summarize: no compact command, a fresh start instead"
+- button /Summarize [\d,.]+[bkmBKM]+/ [pressed]
+- text: "This agent can't compact: Keep, inert"
+- button /Keep [\d,.]+[bkmBKM]+/ [disabled]
+- text: "Window size not reported: no share on the ring"
+- button /Keep [\d,.]+[bkmBKM]+/
+- text: Meters for cache cold, cache unknown, then Compacting; a click opens each one's dialog
+- button /Context \d+ percent used/: /[\d,.]+[bkmBKM]+\/[\d,.]+[bkmBKM]+/
+- button /Context \d+ percent used/: /[\d,.]+[bkmBKM]+\/[\d,.]+[bkmBKM]+/
+- button /Context \d+ percent used/: /[\d,.]+[bkmBKM]+\/[\d,.]+[bkmBKM]+/

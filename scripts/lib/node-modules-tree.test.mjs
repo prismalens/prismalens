@@ -3,6 +3,7 @@
 
 // Tests the agent SDK checks in scripts/lib/node-modules-tree.mjs (#1269).
 
+import "./test-temp.mjs";
 import assert from "node:assert/strict";
 import {
 	existsSync,
@@ -30,14 +31,10 @@ function writePackage(dir, manifest, files = {}) {
 		writeFileSync(join(dir, name), body);
 }
 
-/** An installed app: its manifest names the SDK, engine sits under node_modules/@prismalens. */
+/** An installed app, whose manifest names the SDK. */
 function installedApp({ sdkSource }) {
 	const app = mkdtempSync(join(tmpdir(), "node-modules-tree-test-"));
 	writePackage(app, { name: "prismalens", dependencies: { [SDK]: "0.3.328" } });
-	writePackage(join(app, "node_modules", "@prismalens", "engine"), {
-		name: "@prismalens/engine",
-		type: "module",
-	});
 	if (sdkSource !== undefined)
 		writePackage(
 			join(app, "node_modules", ...SDK.split("/")),

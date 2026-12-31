@@ -1,0 +1,12 @@
+- 'heading "Schedules: paused by hand, and paused by PrismaLens with why" [level=2]'
+- list "Schedules":
+  - listitem:
+    - link "Nightly dependency check":
+      - /url: /schedules/p1
+    - text: Paused
+    - paragraph: /Every \d+ h · Paused · acme\/checkout/
+  - listitem:
+    - link "Nightly dependency check":
+      - /url: /schedules/p2
+    - text: Paused
+    - paragraph: "/Every \\d+ h · Paused: its repositories or notes changed · acme\\/checkout/"

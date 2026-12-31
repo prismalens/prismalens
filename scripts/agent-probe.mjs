@@ -30,6 +30,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { installLocked } from "./agent-locks.mjs";
 import { pythonConstraints, readPins } from "./agent-pins.mjs";
+import { finished } from "./agent-report-rows.mjs";
 
 const WINDOWS = process.platform === "win32";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -38,23 +39,10 @@ const PINS = readPins();
 /** Keys that get an agent past its own start-up key check; none ever reaches a model (#914). */
 const PROBE_ENV = {
 	codex: () => ({ CODEX_API_KEY: "probe-no-model" }),
-	gemini: () => ({ GEMINI_API_KEY: "probe-no-model" }),
-	// deepagents has no config-folder variable in the registry; its own empty profile instead.
-	deepagents: (home) => ({
-		OPENAI_API_KEY: "probe-no-model",
-		DEEPAGENTS_HOME: home,
-	}),
 };
 
-/**
- * Files a row needs in its empty profile to start. deepagents-code 0.2.4 stops at "No model
- * configured" without a default model; a placeholder is enough, nothing ever prompts (#1035).
- */
-export const PROBE_FILES = {
-	deepagents: {
-		"config.toml": '[models]\ndefault = "openai:probe-no-model"\n',
-	},
-};
+/** Files a row needs in its empty profile to start, by row id (#1035). */
+export const PROBE_FILES = {};
 
 /** A row the probe hands no key, so asking for a sign-in is how it answers when it works. */
 export const keyless = (id) => !PROBE_ENV[id];
@@ -69,12 +57,12 @@ export const run = (file, args, options = {}) =>
 
 async function loadBuilt(checkout, withAdapters) {
 	const load = (rel) => import(pathToFileURL(join(checkout, rel)).href);
-	const host = await load("packages/@prismalens/agent-host/dist/index.js");
+	const host = await load("packages/agent-host/dist/index.js");
 	const { HARNESS_REGISTRY } = await load(
-		"packages/@prismalens/config/dist/providers/harness.js",
+		"packages/wire/dist/config/providers/harness.js",
 	);
 	const adapters = withAdapters
-		? await load("packages/@prismalens/agent-adapters/dist/index.js")
+		? await load("packages/agent-adapters/dist/index.js")
 		: null;
 	return { host, registry: HARNESS_REGISTRY, adapters };
 }
@@ -195,6 +183,12 @@ function binScript(prefix, pkg, binary) {
 /** Installs the probe's CLI from its channel under `dir`; returns the bin folder and any adapter. */
 async function install(built, row, probe, dir) {
 	const { channel } = probe;
+	if (process.env.MANAGED_AGENT_BIN && !probe.label?.includes("latest"))
+		return {
+			bin: process.env.MANAGED_AGENT_BIN,
+			adapter:
+				row.adapterPackage && built.adapters.shippedAdapter(row.adapterPackage),
+		};
 	if (row.adapterPackage) {
 		let adapter;
 		if (probe.adapter === "shipped") {
@@ -327,12 +321,20 @@ async function probeOne(built, probe) {
 			env: plan.env,
 			...(plan.sessionMeta ? { sessionMeta: plan.sessionMeta } : {}),
 		});
+		const mismatches = result.raw?.initialize
+			? host.factMismatches(factsFor(row, probe), result.raw.initialize)
+			: [];
+		const incompatible =
+			result.raw?.initialize &&
+			(mismatches.length > 0 ||
+				(typeof result.protocolVersion === "number" &&
+					result.protocolVersion !== host.CLIENT_PROTOCOL_VERSION));
+		if (incompatible && process.env.GITHUB_OUTPUT)
+			appendFileSync(process.env.GITHUB_OUTPUT, "mismatch=true\n");
 		return verdict(result, {
 			keyless: keyless(row.id),
 			protocol: host.CLIENT_PROTOCOL_VERSION,
-			mismatches: result.raw?.initialize
-				? host.factMismatches(factsFor(row, probe), result.raw.initialize)
-				: [],
+			mismatches,
 		});
 	} finally {
 		try {
@@ -369,7 +371,10 @@ async function main() {
 			built: { type: "string" },
 		},
 	});
-	const built = await loadBuilt(values.built ?? ROOT, Boolean(values.all));
+	const built = await loadBuilt(
+		values.built ?? ROOT,
+		Boolean(values.all || process.env.MANAGED_AGENT_BIN),
+	);
 	if (values.agent) {
 		const row = built.registry[values.agent];
 		if (!row?.channel || !values.version) {
@@ -436,7 +441,10 @@ async function main() {
 	if (process.env.GITHUB_STEP_SUMMARY)
 		appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${table}\n`);
 	if (values.failures)
-		appendFileSync(values.failures, failed.map((f) => `${f}\n`).join(""));
+		appendFileSync(
+			values.failures,
+			failed.map((f) => `${f}\n`).join("") + finished("protocol probe"),
+		);
 	// An agent's grandchildren can outlive the kill and hold the event loop open.
 	process.exit(failed.length ? 1 : 0);
 }

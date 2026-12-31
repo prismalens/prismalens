@@ -1,0 +1,25 @@
+- heading "Thought, a folded group with a failure, retries" [level=2]
+- log:
+  - list:
+    - listitem:
+      - list:
+        - listitem:
+          - button "Running git log -n 5 -- db/"
+          - 'button /1 failed: psql: error: connection refused \(\d+\)\. Show it/'
+          - text: /5 steps done \d+[hmsp]+ [\d,.]+[bkmBKM]+/
+    - listitem: /Retry 3\/5 · Rate limited · tried \d+:\d+/
+- list:
+  - listitem:
+    - button "Read db/schema.sql"
+  - listitem:
+    - button /Failed Failed psql -c '\\d orders' exit 2 [\d,.]+[hmsp]+/:
+      - img "Failed"
+      - text: ""
+  - listitem:
+    - button "Searched orders_created_at"
+  - listitem:
+    - button "Running Running git log -n 5 -- db/":
+      - img "Running"
+      - text: ""
+- list:
+  - listitem: /Retry 4\/5 · went through at \d+:\d+/

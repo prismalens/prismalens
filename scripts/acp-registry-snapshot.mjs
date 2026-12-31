@@ -3,16 +3,16 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Writes packages/@prismalens/config/src/acp-registry.json from the public ACP registry,
- * at release time only: the app never fetches it and installs nothing (#848, ADR 0003 §4).
+ * Writes packages/wire/src/config/acp-registry.json from the public ACP registry,
+ * nightly into a rolling PR (agent-release-watch.yml).
  * Source: the agentclientprotocol/registry repository, served aggregated from REGISTRY_URL.
  *
  *   node scripts/acp-registry-snapshot.mjs [--from <registry.json>]
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { makerLetters } from "../packages/@prismalens/config/src/providers/model-makers.ts";
+import { makerLetters } from "../packages/wire/src/config/providers/model-makers.ts";
 import { writeJsonFormatted } from "./lib/write-json.mjs";
 
 export const REGISTRY_URL =
@@ -20,17 +20,17 @@ export const REGISTRY_URL =
 const DECISIONS = join(
 	dirname(fileURLToPath(import.meta.url)),
 	"..",
-	"packages/@prismalens/config/src/acp-mark-terms.json",
+	"packages/wire/src/config/acp-mark-terms.json",
 );
 const MARKS_OUT = join(
 	dirname(fileURLToPath(import.meta.url)),
 	"..",
-	"packages/@prismalens/config/src/acp-marks.json",
+	"packages/wire/src/config/acp-marks.json",
 );
 const OUT = join(
 	dirname(fileURLToPath(import.meta.url)),
 	"..",
-	"packages/@prismalens/config/src/acp-registry.json",
+	"packages/wire/src/config/acp-registry.json",
 );
 
 // Registry text is untrusted: a part outside these charsets drops its line (#848).
@@ -78,6 +78,56 @@ export function markOf(id, name, decisions) {
 	};
 }
 
+const ALNUM = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+const ANY_TILE = [...ALNUM].flatMap((a) => [...ALNUM].map((b) => a + b));
+
+/** Two-letter tiles for `name`, best first: its maker letters, other word pairs, then its own letters. */
+function tileCandidates(name) {
+	const words =
+		name.replace(/\(.*?\)/g, "").match(/[A-Z]+(?![a-z])|[A-Z]?[a-z0-9]+/g) ??
+		[];
+	const initials = words.map((w) => w.charAt(0).toUpperCase());
+	const chars = words.join("").toUpperCase();
+	const out = [makerLetters(name)];
+	for (let i = 0; i < initials.length; i++)
+		for (let j = i + 1; j < initials.length; j++)
+			out.push(initials[i] + initials[j]);
+	for (const c of chars.slice(1)) out.push((chars[0] ?? "?") + c);
+	for (let n = 2; n <= 9; n++) out.push((chars[0] ?? "?") + n);
+	return out;
+}
+
+/**
+ * Each agent's mark with a tile no other agent has (#1101). A decided `letters` claims first, then
+ * the tile `previous` bundled for that id, so a new registry entry never moves an existing tile.
+ */
+export function marksOf(agents, decisions, previous = {}) {
+	const ids = agents
+		.filter((a) => typeof a.id === "string" && typeof a.name === "string")
+		.sort((x, y) => x.id.localeCompare(y.id));
+	const marks = Object.fromEntries(
+		ids.map((a) => [a.id, markOf(a.id, a.name, decisions)]),
+	);
+	const taken = new Set();
+	const settle = (pick) => {
+		for (const a of ids) {
+			if (marks[a.id].settled) continue;
+			const letters = pick(a);
+			if (letters && !taken.has(letters)) {
+				taken.add(letters);
+				marks[a.id] = { ...marks[a.id], letters, settled: true };
+			}
+		}
+	};
+	settle((a) => decisions[a.id]?.letters);
+	settle((a) => previous[a.id]?.letters);
+	settle((a) => tileCandidates(a.name).find((l) => !taken.has(l)));
+	// A name's own candidates can run out (ten "AA (n)" agents); any free pair keeps tiles unique.
+	settle(() => ANY_TILE.find((l) => !taken.has(l)));
+	for (const id of Object.keys(marks)) delete marks[id].settled;
+	return marks;
+}
+
 /** `{ id, name, description, install }` per agent, by name. */
 export function snapshotOf(registry) {
 	if (!registry || !Array.isArray(registry.agents))
@@ -89,6 +139,12 @@ export function snapshotOf(registry) {
 			name: a.name,
 			description: typeof a.description === "string" ? a.description : "",
 			install: installOf(a.distribution),
+			...(["cursor", "antigravity-acp"].includes(a.id) && a.distribution?.binary
+				? {
+						version: a.version,
+						distribution: { binary: a.distribution.binary },
+					}
+				: {}),
 		}))
 		.filter((a) => a.install.length > 0)
 		.sort(
@@ -110,22 +166,10 @@ async function main() {
 	const decisions = JSON.parse(readFileSync(DECISIONS, "utf8"));
 	const entries = snapshotOf(registry);
 	// The marks sit apart from the entries so the app shell reads them without the registry's schema.
-	const marks = Object.fromEntries(
-		registry.agents
-			.filter((a) => typeof a.id === "string" && typeof a.name === "string")
-			.sort((x, y) => x.id.localeCompare(y.id))
-			.map((a) => [a.id, markOf(a.id, a.name, decisions)]),
-	);
-	const taken = new Map();
-	for (const [id, m] of Object.entries(marks)) {
-		if (!m.letters) continue;
-		// Two agents on one tile can't be told apart: give one `letters` in acp-mark-terms.json.
-		if (taken.has(m.letters))
-			throw new Error(
-				`${id} and ${taken.get(m.letters)} share the tile ${m.letters}`,
-			);
-		taken.set(m.letters, id);
-	}
+	const previous = existsSync(MARKS_OUT)
+		? JSON.parse(readFileSync(MARKS_OUT, "utf8"))
+		: {};
+	const marks = marksOf(registry.agents, decisions, previous);
 	writeJsonFormatted([
 		[OUT, entries],
 		[MARKS_OUT, marks],

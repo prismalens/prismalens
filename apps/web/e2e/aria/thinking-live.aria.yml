@@ -1,0 +1,8 @@
+- text: /Thinking for \d+[hmsp]+/
+- log:
+  - list:
+    - listitem:
+      - list:
+        - listitem:
+          - button "Thinking" [disabled]
+          - text: /\d+[hmsp]+/

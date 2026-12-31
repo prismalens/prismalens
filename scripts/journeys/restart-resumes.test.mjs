@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import "../lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { replayedCalls, restartResumes } from "./restart-resumes.mjs";
@@ -68,7 +69,6 @@ const cutRun = (
 	/** @type {any[]} */ resumedEvents,
 ) => {
 	let phase = "working";
-	let fingerprint = "";
 	const events = () =>
 		phase === "working"
 			? firstLook
@@ -81,40 +81,21 @@ const cutRun = (
 		repo: "/fixture",
 		workDir: "/work",
 		runTimeoutMs: 1_000,
-		sendAlert: async (/** @type {any} */ body) => {
-			fingerprint = body.alerts[0].fingerprint;
-			return new Response("{}", { status: 200 });
-		},
 		restart: async () => {
 			phase = "cut";
 		},
-		skipRecoveryDelay: async () => {
-			phase = "resumed";
-		},
 		api: async (/** @type {string} */ path) => {
-			if (path.startsWith("/services")) return { id: "svc" };
-			if (path.startsWith("/repositories")) return {};
-			if (path === "/incidents?limit=100")
+			if (path === "/threads") return { threadId: "run" };
+			if (path === "/restart") return { resumed: [{ threadId: "run" }] };
+			if (path.startsWith("/threads/run/events")) {
+				const page = events();
+				if (phase === "cut") phase = "resumed";
+				return { events: page, nextCursor: null };
+			}
+			if (path === "/threads/run")
 				return {
-					data: [
-						{ id: "inc", number: 1, alerts: [{ externalId: fingerprint }] },
-					],
-				};
-			if (path === "/investigations?limit=100")
-				return { data: [{ id: "run", incidentId: "inc" }] };
-			if (path === "/restart") return { resumed: [{ investigationId: "run" }] };
-			if (path.startsWith("/investigations/run/events"))
-				return { events: events(), nextCursor: null };
-			if (path === "/investigations/run")
-				return {
-					status:
-						phase === "working"
-							? "running"
-							: phase === "cut"
-								? "pending"
-								: "completed",
+					status: phase === "resumed" ? "completed" : "running",
 					acpSessionId: "session-1",
-					report: phase === "resumed" ? { cause: "x" } : null,
 				};
 			throw new Error(`unexpected call ${path}`);
 		},
@@ -122,20 +103,22 @@ const cutRun = (
 };
 
 const run = (/** @type {any} */ target) =>
-	restartResumes.run(target, { log() {}, investigations: [] });
+	restartResumes.run(target, { log() {}, threadRuns: [] });
 
-// B finished after the journey's first look and before the stop, so only a baseline read after the stop holds it.
+const answer = { kind: "agent_step", seq: 10, text: "Finished", toolCalls: [] };
+const done = { kind: "branch_done", seq: 11 };
 const firstLook = [step("A", 1), result("A", 2)];
 
-test("the journey passes when the resumed run makes a call it had not made before the stop", async () => {
-	await run(
-		cutRun(firstLook, baseline, [
-			...baseline,
-			restartNote,
-			step("C", 7),
-			result("C", 8),
-		]),
-	);
+test("the journey accepts a new call and answer already recorded on the first read after restart", async () => {
+	const finished = [
+		...baseline,
+		restartNote,
+		step("C", 7),
+		result("C", 8),
+		answer,
+		done,
+	];
+	await run(cutRun(firstLook, finished, finished));
 });
 
 test("the journey rejects a resumed run that repeats a call finished between its first look and the stop", async () => {
@@ -146,6 +129,8 @@ test("the journey rejects a resumed run that repeats a call finished between its
 				restartNote,
 				step("B", 7),
 				result("B", 8),
+				answer,
+				done,
 			]),
 		),
 		/replayed tool calls from before the stop/,
@@ -161,8 +146,57 @@ test("the journey rejects a replay that landed before its baseline read", async 
 				{ ...restartNote, seq: 7 },
 				step("C", 8),
 				result("C", 9),
+				answer,
+				done,
 			]),
 		),
 		/replayed tool calls from before the stop/,
+	);
+});
+
+test("the journey rejects a second answer or a missing answer after recovery", async () => {
+	await assert.rejects(
+		run(
+			cutRun(firstLook, baseline, [
+				...baseline,
+				restartNote,
+				answer,
+				done,
+				answer,
+				done,
+			]),
+		),
+		/one completed turn/,
+	);
+	await assert.rejects(
+		run(cutRun(firstLook, baseline, [...baseline, restartNote, done])),
+		/no answer/,
+	);
+});
+
+test("the journey rejects two answers within a turn or a rewritten event", async () => {
+	await assert.rejects(
+		run(
+			cutRun(firstLook, baseline, [
+				...baseline,
+				restartNote,
+				answer,
+				answer,
+				done,
+			]),
+		),
+		/duplicate answer/,
+	);
+	await assert.rejects(
+		run(
+			cutRun(firstLook, baseline, [
+				step("changed", 1),
+				...baseline.slice(1),
+				restartNote,
+				answer,
+				done,
+			]),
+		),
+		/deep-equal/,
 	);
 });

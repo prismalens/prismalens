@@ -6,8 +6,12 @@
 name: Agent releases (probe and pin bumps)
 
 on:
-  schedule:
-    - cron: "23 3 * * *" # 03:23 UTC daily, on the default branch
+  # Daily, once the night's Nightly run ends: GitHub starts this repo's crons hours late and together, so the
+  # scheduled fanouts run one after another instead of all at once beside the day's PRs.
+  workflow_run:
+    workflows: [Nightly]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       file-issues:
@@ -27,24 +31,31 @@ on:
     paths:
       - ".github/workflows/agent-release-watch.yml"
       - "scripts/agent-probe.mjs"
+      - "scripts/agent-install-as-product.mjs"
+      - "scripts/agent-compat.mjs"
       - "scripts/agent-pins.mjs"
       - "scripts/agent-bump.mjs"
       - ".github/workflows/agent-bump.yml"
       - "scripts/agent-locks.mjs"
       - "scripts/agent-locks/**"
-      - "packages/@prismalens/agent-host/src/registry/agents.ts"
-      - "packages/@prismalens/agent-host/src/registry/agents/**"
-      - "packages/@prismalens/agent-host/src/registry/row.ts"
-      - "packages/@prismalens/agent-host/src/registry/facts.ts"
-      - "scripts/agent-facts.mjs"
-      - "packages/@prismalens/agent-host/src/probe.ts"
-      - "packages/@prismalens/agent-host/src/launch.ts"
-      - "packages/@prismalens/agent-host/src/process.ts"
-      - "packages/@prismalens/config/src/providers/harness.ts"
-      - "packages/@prismalens/providers/src/agent/**"
-      - "packages/@prismalens/providers/src/agents.ts"
+      - "packages/agent-host/src/registry/agents.ts"
+      - "packages/agent-host/src/registry/agents/**"
+      - "packages/agent-host/src/registry/row.ts"
+      - "packages/agent-host/src/registry/facts.ts"
+      - "packages/agent-host/src/probe.ts"
+      - "packages/agent-host/src/launch.ts"
+      - "packages/agent-host/src/registry/opencode.ts"
+      - "apps/runtime/src/agents/engine/run/start-check.ts"
+      - "apps/runtime/scripts/engine/opencode-levels.ts"
+      - "packages/agent-host/src/process.ts"
+      - "packages/wire/src/config/providers/harness.ts"
+      - "packages/wire/src/providers/agent/**"
+      - "packages/wire/src/providers/agents.ts"
       - "scripts/sync-models.mjs"
-      - "packages/@prismalens/agent-adapters/**"
+      - "packages/agent-adapters/**"
+      - "apps/runtime/src/agents/harness/agent-install.service.ts"
+      - "apps/runtime/src/agents/harness/agent-artifact.ts"
+      - "apps/runtime/src/agents/harness/agent-channels.ts"
 
 permissions:
   contents: read
@@ -75,26 +86,41 @@ jobs:
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.0
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
 
-      # The deepagents row installs with uv, which fetches the Python 3.14 it needs.
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: Build the managed installer and its launch dependencies
+        run: pnpm exec turbo run build --filter="prismalens..."
 
-      - name: Build the registry, the agent host and the adapters PrismaLens ships
-        run: pnpm --filter "@prismalens/config..." --filter @prismalens/agent-adapters build
+      - name: Qualify every managed component at its newest release
+        shell: bash
+        env:
+          RESULTS: ${{ runner.temp }}/managed/probe-failures-${{ matrix.os }}.tsv
+          FAILURES: ${{ runner.temp }}/probe-failures-${{ matrix.os }}.tsv
+        run: |
+          mkdir -p "$RUNNER_TEMP/managed"
+          : > "$FAILURES"
+          node scripts/agent-install-as-product.mjs --all "$RESULTS" "$FAILURES"
+
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: managed-probes-${{ matrix.os }}
+          path: ${{ runner.temp }}/managed/probe-failures-${{ matrix.os }}.tsv
+          if-no-files-found: error
+          retention-days: 7
 
       # initialize and session/new only: the agents run unauthenticated and see no model.
       - name: Probe every row at its channel's latest release, and at its pin
+        if: ${{ !cancelled() }}
         shell: bash
         env:
           FAILURES: ${{ runner.temp }}/probe-failures-${{ matrix.os }}.tsv
         run: |
-          : > "$FAILURES"
           node scripts/agent-probe.mjs --all --failures "$FAILURES"
 
       # The OS is in the file name: one artifact downloads flat, with no folder named after it.
@@ -107,13 +133,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Each registry fact's `verifiedAt` against the pins: red when a pin moved past a fact nobody
-  # re-read. The pin-bump PR moves probed facts itself; source-read ones need a person (#1101).
-  facts:
-    name: agent facts not re-verified
-    if: github.event_name == 'pull_request'
+  # OpenCode 2.x has no channel pin: its oldest supported release and its newest each run every permission
+  # level against a scripted model, the bytes checked against the release's own digest.
+  opencode-levels:
+    name: OpenCode 2.x permission levels (${{ matrix.release }})
+    if: github.repository == 'prismalens/prismalens'
+    strategy:
+      fail-fast: false
+      matrix:
+        release: [tags/v2.6.7, latest]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -121,19 +151,34 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: pnpm install --frozen-lockfile --filter "@prismalens/config..." --filter "@prismalens/registry..."
-      - run: pnpm --filter "@prismalens/config..." build
-      - run: node scripts/agent-facts.mjs check
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec turbo run build --filter="prismalens..."
+      - name: Download the release and check its digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ matrix.release }}
+        run: |
+          gh api "repos/anomalyco/opencode/releases/$RELEASE" > "$RUNNER_TEMP/release.json"
+          asset() { jq -er ".assets[] | select(.name == \"opencode-linux-x64.tar.gz\") | .$1" "$RUNNER_TEMP/release.json"; }
+          mkdir "$RUNNER_TEMP/opencode"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/opencode.tar.gz" "$(asset browser_download_url)"
+          digest=$(asset digest)
+          echo "${digest#sha256:}  $RUNNER_TEMP/opencode.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/opencode.tar.gz" -C "$RUNNER_TEMP/opencode"
+      - name: Run every permission level
+        run: pnpm --filter prismalens exec tsx scripts/engine/opencode-levels.ts "$RUNNER_TEMP/opencode/opencode"
 
-  # The harness registry's models, makers and ACP agents with their marks (#1101): one rolling PR when they change.
+  # The harness registry's models, makers and ACP agents with their marks (#1101, #848): one rolling PR when they change.
+  # Started by hand, before a release: nearly every night changes something, and each PR costs a full CI run.
   models:
     name: Model catalogue
     if: >-
-      github.repository == 'prismalens/prismalens' && github.event_name != 'pull_request' &&
+      github.repository == 'prismalens/prismalens' && github.event_name == 'workflow_dispatch' &&
+      !inputs.dry-run && inputs.agent == '' &&
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -145,49 +190,82 @@ jobs:
           # A PR pushed with GITHUB_TOKEN starts no checks, and this PR exists to run them.
           token: ${{ secrets.RELEASE_PAT }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
       # The root's own dependencies: the snapshot writes its JSON through Biome.
       - run: pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo
       - run: node scripts/sync-models.mjs && node scripts/acp-registry-snapshot.mjs
-      - name: Open or update the catalogue PR
-        env:
-          GH_TOKEN: ${{ secrets.RELEASE_PAT }}
+      - name: Refresh the bundled compatibility fallback
         run: |
-          paths=(packages/@prismalens/config/src/providers/model-catalogue.json packages/@prismalens/config/src/providers/model-makers.json packages/@prismalens/config/src/acp-registry.json packages/@prismalens/config/src/acp-marks.json)
-          if git diff --quiet -- "${paths[@]}"; then echo "models.dev unchanged"; exit 0; fi
-          branch=chore/model-catalogue
-          git config user.name "github-actions[bot]"
-          git config user.email "41898729+github-actions[bot]@users.noreply.github.com"
-          git switch -c "$branch"
-          git commit -m "chore(config): model catalogue from models.dev" -- "${paths[@]}"
-          git push --force origin "$branch"
-          gh pr view "$branch" --json number >/dev/null 2>&1 || gh pr create --head "$branch" \
-            --title "chore(config): model catalogue from models.dev" \
-            --body "The nightly scripts/sync-models.mjs run: each harness's models and makers from models.dev changed (#1101)."
+          git fetch --depth=1 origin refs/heads/agent-compat
+          git show FETCH_HEAD:agent-compat.json > packages/wire/src/config/agent-compat.json
+      # The ACP registry snapshot rides here, not in the release path, so an upstream entry can't block a release.
+      - name: Open or update the catalogue PR
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        with:
+          token: ${{ secrets.RELEASE_PAT }}
+          branch: chore/model-catalogue
+          add-paths: |
+            packages/wire/src/config/providers/model-catalogue.json
+            packages/wire/src/config/providers/model-makers.json
+            packages/wire/src/config/acp-registry.json
+            packages/wire/src/config/acp-marks.json
+            packages/wire/src/config/agent-compat.json
+          commit-message: "chore(config): model catalogue and ACP registry"
+          committer: github-actions[bot] <41898729+github-actions[bot]@users.noreply.github.com>
+          author: github-actions[bot] <41898729+github-actions[bot]@users.noreply.github.com>
+          title: "chore(config): model catalogue and ACP registry"
+          body: "scripts/sync-models.mjs and scripts/acp-registry-snapshot.mjs, run before a release: models.dev or the public ACP registry changed (#1101, #848)."
+          delete-branch: true
 
-  # Files the issues from the probe's results alone: it checks out and runs nothing it was given.
   report:
     name: Report failing agents
-    needs: probe
+    needs: [probe, bump, opencode-levels]
     if: >-
       always() && github.repository == 'prismalens/prismalens' &&
-      (github.event_name == 'schedule' || inputs.file-issues)
+      (github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: read
+      contents: write
       issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: |
-            .github/actions
-            scripts
-          sparse-checkout-cone-mode: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm turbo run build --filter=prismalens...
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: agent-compat
+          path: compat-data
+          persist-credentials: ${{ !inputs.dry-run && github.ref == 'refs/heads/main' }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: managed-*
+          path: evidence
+      - name: Apply observed component results
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=("$GITHUB_WORKSPACE"/evidence/managed-probes-*/probe-failures-*.tsv "$GITHUB_WORKSPACE"/evidence/managed-leg-*/leg-*.json)
+          cd compat-data
+          node ../scripts/agent-compat.mjs apply "${files[@]}"
+          git diff -- agent-compat.json
+      - name: Push compatibility changes
+        if: ${{ !inputs.dry-run && github.ref == 'refs/heads/main' }}
+        working-directory: compat-data
+        run: |
+          git diff --quiet -- agent-compat.json && exit 0
+          git -c user.name=github-actions[bot] -c user.email=41898729+github-actions[bot]@users.noreply.github.com commit -m "chore: refresh managed agent compatibility" -- agent-compat.json
+          git push origin HEAD:agent-compat
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -199,6 +277,7 @@ jobs:
       # one closes it. Artifact fields are data: scripts/agent-report-rows.mjs allowlists them, and the
       # action passes them to gh as arguments, never through a shell.
       - name: Build one report per failing agent
+        if: ${{ !inputs.dry-run && (github.event_name == 'workflow_run' || inputs.file-issues) }}
         env:
           GH_TOKEN: ${{ github.token }}
           PROBE_RESULT: ${{ needs.probe.result }}
@@ -208,17 +287,30 @@ jobs:
           node scripts/agent-report-rows.mjs failures "$PROBE_RESULT" "$RUN_URL" > "$RUNNER_TEMP/batch.json"
 
       - uses: ./.github/actions/report-failure
+        if: ${{ !inputs.dry-run && (github.event_name == 'workflow_run' || inputs.file-issues) }}
         with:
           ok: "false"
           batch: ${{ runner.temp }}/batch.json
 
+      - uses: ./.github/actions/report-failure
+        if: ${{ !cancelled() && !inputs.dry-run && (github.event_name == 'workflow_run' || inputs.file-issues) }}
+        with:
+          title: "OpenCode 2.x permission levels failing"
+          labels: bug
+          ok: ${{ needs.opencode-levels.result == 'success' }}
+          body: |
+            A supported OpenCode 2.x release no longer holds a permission level: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            The job log names the release and the level. This issue closes itself on the next green run.
+
   # One bump per agent (#1082 P1): each runs its own candidate, conformance legs and publish gate,
   # so one agent's break holds only that agent.
+  # A dispatch from another branch runs every bump as a dry run, so a fix to the pipeline is proved before it merges.
   agents:
     name: Agents with a pin
     if: >-
-      github.repository == 'prismalens/prismalens' && github.event_name != 'pull_request' &&
-      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      github.repository == 'prismalens/prismalens' && (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -249,7 +341,7 @@ jobs:
       issues: write
     with:
       agent: ${{ matrix.agent }}
-      dry-run: ${{ inputs.dry-run == true }}
+      dry-run: ${{ inputs.dry-run == true || github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
     secrets:
       # A PR opened with GITHUB_TOKEN starts no checks, and the bump PR exists to run them.
       token: ${{ secrets.RELEASE_PAT }}

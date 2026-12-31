@@ -8,12 +8,11 @@
 # undeclared dependencies, broken bin/shebang wiring, ESM resolution against
 # the published layout, engines mismatches.
 #
-# Since #237 this is also the `pl up` gate: the tarball carries the NestJS API,
-# the forked investigation child and the built SPA, so the smoke boots the whole
+# Since #237 this is also the `pl up` gate: the tarball carries the API,
+# the forked thread child and the built SPA, so the smoke boots the whole
 # application from the INSTALLED package and drives it over HTTP. A boot log
-# without `[RouterExplorer] Mapped` lines means it did not boot — every HTTP
-# assertion below is worthless in that case, so the route count is asserted
-# FIRST and hard.
+# without the `PrismaLens API running` ready record means it never listened, so
+# that record is asserted FIRST and hard, before any HTTP assertion.
 #
 # Usage: packed-smoke.sh <dir-with-tarball>
 #   The dir must hold the app tarball from `node scripts/pack-cli.mjs`:
@@ -31,7 +30,7 @@ TARBALLS=$(cd "${1:?usage: packed-smoke.sh <dir-with-tarball>}" && pwd)
 # only reach the shared Part A module (#551) by absolute path. This is the second
 # entry in this job's sparse-checkout list in .github/workflows/ci.yml.
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
-REFUSAL_GATE_LIB="$SCRIPT_DIR/../packages/@prismalens/engine/scripts/refusal-gate-check.mjs"
+REFUSAL_GATE_LIB="$SCRIPT_DIR/../apps/runtime/scripts/engine/refusal-gate-check.mjs"
 [ -f "$REFUSAL_GATE_LIB" ] || {
 	echo "SMOKE FAIL: $REFUSAL_GATE_LIB is missing — widen the job's sparse-checkout" >&2
 	exit 1
@@ -65,8 +64,8 @@ node "$SCRIPT_DIR/lib/launcher-mirror.mjs" --tarball "$APP_TGZ" --out "$SCRATCH/
 RELEASE_JSON="$SCRATCH/release/mirror.json"
 CLI_TGZ=$(node -p "Object.values(require('$RELEASE_JSON').launchers)[0]")
 PRISMALENS_RELEASE_BASE_URL=$(node -p "require('$RELEASE_JSON').baseUrl")
-PRISMALENS_LAUNCHER_DIR="$SCRATCH/launcher-cache"
-export PRISMALENS_RELEASE_BASE_URL PRISMALENS_LAUNCHER_DIR
+PRISMALENS_INSTALL_DIR="$SCRATCH/launcher-cache"
+export PRISMALENS_RELEASE_BASE_URL PRISMALENS_INSTALL_DIR
 echo "    launcher $CLI_TGZ"
 echo "    mirror   $PRISMALENS_RELEASE_BASE_URL"
 
@@ -113,18 +112,18 @@ BIN="$SCRATCH/node_modules/.bin"
 
 echo "==> --version matches the packed package.json, through the archive the launcher unpacked"
 EXPECTED=$(node -p "require('$SCRATCH/node_modules/prismalens/package.json').version")
-GOT=$("$BIN/prismalens" --version) || fail "the launcher's first run failed"
+PKG=$(node "$SCRIPT_DIR/lib/launcher-mirror.mjs" warm "$BIN/prismalens" "$PRISMALENS_INSTALL_DIR" "$EXPECTED") || fail "the launcher's first run unpacked no runtime of $EXPECTED"
+GOT=$("$BIN/prismalens" --version) || fail "--version failed"
 [ "$GOT" = "$EXPECTED" ] || fail "--version printed '$GOT', package.json says '$EXPECTED'"
 echo "    $GOT"
 
 echo "==> the copied first-party closure survived into the runtime"
-# `pl up` resolves @prismalens/api from the archive's app; if it lost the closure,
+# `pl up` boots the archive's app, which imports these; if it lost the closure,
 # the launcher still runs and `pl up` fails at the first user's first command.
-PKG=$(node -e "import('$SCRIPT_DIR/lib/launcher-mirror.mjs').then((m) => console.log(m.runtimeAppDir(process.argv[1], process.argv[2])))" "$PRISMALENS_LAUNCHER_DIR" "$EXPECTED") || fail "no unpacked runtime of $EXPECTED"
-for p in api database engine config contracts logger auth integrations; do
+for p in wire agent-host agent-adapters; do
 	[ -d "$PKG/node_modules/@prismalens/$p" ] || fail "@prismalens/$p is missing from the installed package"
 done
-[ -f "$PKG/node_modules/@prismalens/api/public/index.html" ] || fail "the SPA is missing from the installed package"
+[ -f "$PKG/public/index.html" ] || fail "the SPA is missing from the installed package"
 # Installing must send nothing anywhere: @scarf/scarf reports installs from its postinstall (#637 O4).
 [ -z "$(find "$SCRATCH/node_modules" "$PKG" -type d -path '*/@scarf/scarf' -print -quit)" ] || fail "@scarf/scarf is in the install tree; it phones home on npm install"
 
@@ -153,14 +152,11 @@ echo "==> a machine with no agent is told it is not installed, never to run 'cla
 # rather than injected. The advice must name the gap the machine actually has.
 #
 # Loaded as a real .mjs INSIDE the packed install, not via createRequire:
-# @prismalens/config is "type": "module" and its ./harness-auth subpath declares
-# only an "import" condition, so the CJS loader cannot reach it
-# (ERR_PACKAGE_PATH_NOT_EXPORTED). Anchoring the file in $PKG keeps the bare
-# specifier resolving through the package's own exports map — the same door
-# the API process goes through — instead of deep-linking past it into dist/.
+# a file in $PKG may import `prismalens/…` by the package's own name, through its
+# exports map, instead of deep-linking past it into dist/.
 PROBE_MJS="$PKG/prismalens-smoke-verdicts.mjs"
 cat > "$PROBE_MJS" <<'VERDICTS'
-import { listHarnessStatus } from "@prismalens/config/harness-selection";
+import { listHarnessStatus } from "prismalens/host/config/harness-selection";
 
 for (const h of listHarnessStatus()) {
 	console.log(`${h.id}|${h.installed ? "installed" : "not-installed"}|${h.install}`);
@@ -191,7 +187,7 @@ mkdir -p "$UP_DIR"
 UP_LOG="$UP_DIR/up.log"
 PORT=${PRISMALENS_SMOKE_PORT:-3931}
 
-# `pl up` FORKS a child per investigation, and this smoke starts one. Killing
+# `pl up` FORKS a child per thread, and this smoke starts one. Killing
 # only the parent orphans it, which then holds the port and the scratch dir. So
 # run the whole thing in its own process group and kill the group.
 if command -v setsid >/dev/null 2>&1; then
@@ -204,7 +200,7 @@ fi
 # from opening a browser on the startup link it prints.
 CI="${CI:-true}" \
 PRISMALENS_TELEMETRY="${PRISMALENS_TELEMETRY:-internal}" \
-PRISMALENS_WORKSPACE_DIR="$UP_DIR/workspace" \
+PRISMALENS_HOME="$UP_DIR/workspace" \
 PRISMALENS_LOG_CONSOLE=verbose \
 PRISMALENS_HOST=127.0.0.1 \
 PRISMALENS_PORT="$PORT" \
@@ -229,29 +225,22 @@ while [ "$i" -lt 120 ]; do
 	sleep 1
 done
 
-# THE gate. #327 reported HTTP assertions for an artifact that never booted; the
-# route table is the only thing that distinguishes the two, so it is checked
-# before any probe and the boot log is dumped when it fails.
-# NB: match on `Mapped {` alone. Nest colourises, so ANSI escapes sit between
-# the `[RouterExplorer]` tag and the message and a combined pattern silently
-# counts zero — which is indistinguishable from "did not boot".
-# Nest's own start line, not a route count: #628 deleted routes and 95 fell under a floor of 100.
-ROUTES=$(grep -c "Mapped {" "$UP_LOG" 2>/dev/null) || ROUTES=0
-if [ "$ROUTES" -lt 1 ] || ! grep -q "Nest application successfully started" "$UP_LOG"; then
+# THE gate (#327): the ready record is written only once the server listens.
+if ! grep -q "PrismaLens API running" "$UP_LOG" 2>/dev/null; then
 	echo "----- boot log -----" >&2
 	tail -60 "$UP_LOG" >&2
-	fail "pl up mapped $ROUTES routes — it did not boot, so no HTTP assertion below means anything"
+	fail "pl up never logged 'PrismaLens API running' — it died or never listened, so no HTTP assertion below means anything"
 fi
-echo "    mapped routes: $ROUTES"
+echo "    ready: $(grep -m1 "PrismaLens API running" "$UP_LOG")"
 
 APP_LOG="$UP_DIR/workspace/logs/prismalens.1.log"
 # The file transport writes from a worker thread, so it may trail the console.
 i=0
-until grep -q "Mapped {" "$APP_LOG" 2>/dev/null || [ "$i" -ge 10 ]; do
+until grep -q "PrismaLens API running" "$APP_LOG" 2>/dev/null || [ "$i" -ge 10 ]; do
 	i=$((i + 1))
 	sleep 1
 done
-grep -q "Mapped {" "$APP_LOG" 2>/dev/null || fail "the API log file $APP_LOG is missing or has no route records"
+grep -q "PrismaLens API running" "$APP_LOG" 2>/dev/null || fail "the API log file $APP_LOG is missing or has no ready record"
 # Started under NODE_ENV=development above: pl up must run the packaged app as production anyway.
 grep -q '"environment":"production"' "$APP_LOG" || fail "pl up did not run as production under an inherited NODE_ENV=development"
 [ -L "$UP_DIR/workspace/logs/prismalens.log" ] && fail "a log symlink is back; it needs admin on Windows"
@@ -263,8 +252,11 @@ HTTP_PROBE_MJS="$PKG/prismalens-smoke-http-probe.mjs"
 cat > "$HTTP_PROBE_MJS" <<'PROBE'
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
-import { resolveHarnessSelection } from "@prismalens/config/harness-selection";
+import { resolveHarnessSelection } from "prismalens/host/config/harness-selection";
 
 const base = process.env.PRISMALENS_SMOKE_BASE;
 const bootLog = process.argv[2];
@@ -320,7 +312,7 @@ const json = (path, init) =>
 		: bad("/api", `status ${info.status}`);
 
 	// --- SPA deep route: a client-side path the API has no controller for ------
-	const deep = await fetch(base + "/incidents/does-not-exist-in-any-router");
+	const deep = await fetch(base + "/threads/does-not-exist-in-any-router");
 	const deepBody = await deep.text();
 	if (deep.status === 200 && /<!DOCTYPE html>/i.test(deepBody)) {
 		ok("SPA deep route 200 text/html", `${deepBody.length} bytes`);
@@ -337,14 +329,8 @@ const json = (path, init) =>
 		bad("/api/nonexistent", `status ${missing.status}, content-type ${missingType}`);
 	}
 
-	// --- docs and webhooks are excluded from the SPA fallback too --------------
-	const webhook = await json("/api/webhooks/generic", { method: "POST", body: "{}" });
-	webhook.status !== 200 || !/text\/html/.test(webhook.headers.get("content-type") ?? "")
-		? ok("/api/webhooks/generic reaches Nest", `status ${webhook.status}`)
-		: bad("/api/webhooks/generic", "the SPA fallback swallowed a webhook");
-
-	// --- pairing: pair a device instead of creating an owner ------------------
-	const pairOut = execFileSync(plBin, ["pair", "--start-runs", "--workspace", workspaceDir], {
+	// Pair a device before testing the operator session.
+	const pairOut = execFileSync(plBin, ["pair", "--start-runs", "--home", workspaceDir], {
 		encoding: "utf8",
 	});
 	const token = pairOut.match(/\/pair#([^\s#]+)/)?.[1] ?? "";
@@ -413,7 +399,7 @@ const json = (path, init) =>
 		bad("GET /api/pairing/devices", `status ${devices.status}`);
 	}
 
-	// --- the startup link: the host's own session (ADR 0004 §8) ---------------
+	// --- the startup link: the host's own session ---------------
 	// `pl up` prints it after /health answers, so it can trail the boot line.
 	let startupToken = "";
 	for (let i = 0; i < 60 && !startupToken; i++) {
@@ -441,18 +427,43 @@ const json = (path, init) =>
 		);
 	}
 
-	// --- an authenticated call, i.e. the global APP_GUARD is satisfiable -------
-	const incidents = await fetch(base + "/api/incidents", { headers: { cookie } });
-	incidents.status === 200
-		? ok("authenticated GET /api/incidents 200")
-		: bad("authenticated GET /api/incidents", `status ${incidents.status}`);
+	// Use the operator session so a live handler cannot pass through an auth refusal.
+	const unknown = [
+		["GET", "/api/no-such-route"],
+		["POST", "/api/no-such-route", {}],
+	];
+	for (const [method, path, body] of unknown) {
+		const res = await json(path, { method, headers: { cookie: hostCookie }, body: JSON.stringify(body) });
+		const expected = { statusCode: 404, message: "Cannot " + method + " " + path, error: "Not Found" };
+		if (res.status === 404 && res.headers.get("content-type")?.split(";")[0] === "application/json"
+			&& isDeepStrictEqual(await res.json(), expected)) {
+			ok(method + " " + path + " 404 JSON");
+		} else {
+			bad(method + " " + path, "expected JSON 404, status " + res.status);
+		}
+	}
+	const db = new DatabaseSync(join(workspaceDir, "data", "prismalens.db"), { readOnly: true });
+	try {
+		for (const table of ["threads", "jobs"]) {
+			const { n } = db.prepare("SELECT count(*) AS n FROM " + table).get();
+			if (n !== 0) bad(table, "expected no admission, found " + n);
+			else ok(table + " empty after unknown requests");
+		}
+	} finally {
+		db.close();
+	}
 
-	// --- unrunnable investigation refused server-side (#520) ------------------
+	const threads = await fetch(base + "/api/thread-records?limit=1", { headers: { cookie } });
+	threads.status === 200 && Array.isArray((await threads.json()).data)
+		? ok("authenticated GET /api/thread-records 200")
+		: bad("authenticated GET /api/thread-records", `status ${threads.status}`);
+
+	// --- unrunnable thread refused server-side (#520) ------------------
 	// Only the refusal: starting a run needs a harness binary on PATH, and this
 	// gate asserts the opposite (a runnable machine fails its clean-machine
 	// precondition), so both cannot share one `pl up`. The run path is covered
 	// against real OpenCode by the `harness-admission` CI job.
-	// The sequence itself lives in packages/@prismalens/engine/scripts/refusal-gate-check.mjs (#551);
+	// The sequence itself lives in apps/runtime/scripts/engine/refusal-gate-check.mjs (#551);
 	// what stays here is what is genuinely container-specific — a bare specifier
 	// that resolves through the installed package, and a log that is a file.
 	await assertRefusalGate({
@@ -476,7 +487,7 @@ const json = (path, init) =>
 		},
 		ok,
 		bad,
-		incidentTitle: "packed smoke refusal probe",
+		prompt: "packed smoke refusal probe",
 	});
 
 	if (failed > 0) process.exit(1);
@@ -494,15 +505,15 @@ rm -f "$HTTP_PROBE_MJS"
 
 echo "==> pl reset refuses while pl up runs on the workspace (walk f34)"
 set +e
-RESET_OUT=$("$BIN/pl" reset --yes --workspace "$UP_DIR/workspace" 2>&1)
+RESET_OUT=$("$BIN/pl" reset --yes --home "$UP_DIR/workspace" 2>&1)
 RESET_EXIT=$?
 set -e
 [ "$RESET_EXIT" -ne 0 ] || fail "pl reset --yes deleted a running workspace: $RESET_OUT"
 case "$RESET_OUT" in
-*"PrismaLens is running on this workspace"*) ;;
+*"PrismaLens is running on this home"*) ;;
 *) fail "pl reset failed without the running-workspace refusal: $RESET_OUT" ;;
 esac
-[ -f "$UP_DIR/workspace/prismalens.db" ] || fail "pl reset refused but the database is gone"
+[ -f "$UP_DIR/workspace/data/prismalens.db" ] || fail "pl reset refused but the database is gone"
 echo "    refused: $(echo "$RESET_OUT" | tail -1)"
 
 echo "==> SIGTERM with a browser's change stream open exits within 5 s (walk f20)"
@@ -512,7 +523,7 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 
 const [base, plBin, workspace, openedFile] = process.argv.slice(2);
-const pairOut = execFileSync(plBin, ["pair", "--start-runs", "--workspace", workspace], { encoding: "utf8" });
+const pairOut = execFileSync(plBin, ["pair", "--start-runs", "--home", workspace], { encoding: "utf8" });
 const token = pairOut.match(/\/pair#([^\s#]+)/)?.[1] ?? "";
 const redeem = await fetch(`${base}/api/pairing/redeem`, {
 	method: "POST",

@@ -1,0 +1,5 @@
+- text: "Usage limit, auto-resume on, nothing queued: Cancel auto-resume"
+- region "Usage limit reached":
+  - text: /Usage limit reached Resumes \d+:\d+/
+  - button "Retry now"
+  - button "Cancel auto-resume"

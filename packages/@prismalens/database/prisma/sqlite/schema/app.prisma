@@ -5,52 +5,15 @@
 // NOTE: SQLite does not support native enums. All enum fields are String types
 // with comments documenting valid values.
 //
-// ARCHITECTURE: Incident-Centric Event Management
-// ------------------------------------------------
-// This schema follows industry patterns (PagerDuty, Datadog, BigPanda) for
-// incident management, where multiple alerts are correlated into incidents.
-//
 // =============================================================================
 
 // =============================================================================
-// SERVICE CATALOG
+// PROJECTS
 // =============================================================================
 
-/// Service represents a monitored component (API, database, queue, etc.)
-/// A Service is a pure logical entity — source tracking lives in Repository and Deployment.
-model Service {
-  id           String  @id @default(uuid())
-  tenantId     String? // dormant multi-tenancy hedge (ADR-0011 §6) — cloud-only, no reads/writes in OSS core
-  name         String  @unique
-  displayName  String?
-  description  String?
-  type         String  @default("service") // service, database, queue, cache, gateway, external, infrastructure
-  tier         String  @default("tier_3") // tier_1, tier_2, tier_3, tier_4
-  team         String?
-  slackChannel String?
-  tags     String? // JSON array
-  metadata String? // JSON object
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  alerts       Alert[]
-  incidents    Incident[]
-  dependencies ServiceDependency[]  @relation("DependentService")
-  dependents   ServiceDependency[]  @relation("DependencyService")
-  integrations ServiceIntegration[]
-  changeEvents ChangeEvent[]
-  repositories ServiceRepository[]
-  schedules      Schedule[]
-  investigations Investigation[] @relation("ServiceRuns")
-
-  @@map("services")
-}
-
-/// Repository is the code a service names: a local folder, a git URL, or a repo a VCS connection discovered (ADR 0004 §2, #629)
 model Repository {
   id            String   @id @default(uuid())
-  tenantId      String?  // dormant multi-tenancy hedge (ADR-0011 §6) — cloud-only, no reads/writes in OSS core
+  tenantId      String?
   connectionId  String?              // null for a folder or URL the operator typed
   sourceKind    String   @default("url")   // "folder" | "url"
   fullName      String               // "org/repo"
@@ -69,184 +32,93 @@ model Repository {
   syncedAt      DateTime?
   iconKey       String?              // JSON of each logo tier found (host, repo file, owner, preview); "{}" when none (#1024)
   iconCheckedAt DateTime?
+  removedAt     DateTime?            // the person removed it: hidden with its threads and schedules, back on re-add
+  overrides     String?              // JSON ProjectOverride: an absent key follows the app's setting; workIn has its own column
+  settingsRevision Int   @default(0) // each change to its settings or members moves it; a stale editor is refused
+  missingAt     DateTime?            // its folder was not on disk when last looked for
+  lastRoots     String?              // JSON member ids: the repositories a person's last thread here opened
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
+  members       ProjectMember[]
   connection    Connection?         @relation(fields: [connectionId], references: [id], onDelete: Cascade)
-  services      ServiceRepository[]
-  threads       Investigation[]     @relation("ProjectThreads")
+  threads       Thread[]     @relation("ProjectThreads")
   schedules     Schedule[]
 
   @@unique([connectionId, fullName])
   @@map("repositories")
 }
 
-/// Junction table linking Services to Repositories (M:N with subPath for monorepos)
-model ServiceRepository {
-  id            String   @id @default(uuid())
-  serviceId     String
-  repositoryId  String
-  subPath       String?              // "packages/api" for monorepos
-  isPrimary     Boolean  @default(true)
-  createdAt     DateTime @default(now())
+/// A git repository of a project on this computer: its own folder, one found inside it, or one a person added.
+model ProjectMember {
+  id           String    @id @default(uuid())
+  repositoryId String
+  path         String    // its top folder, as the disk names it
+  gitDir       String    // the git directory its worktrees share: one repository joins a project once
+  destination  String    // its worktree's folder inside a thread's, with "/"; never changes
+  position     Int
+  added        Boolean   @default(false) // by a person, not a scan
+  ignored      Boolean   @default(false)
+  missingAt    DateTime?
+  overrides    String?   // JSON MemberOverride: an absent key follows the project
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
-  service       Service    @relation(fields: [serviceId], references: [id], onDelete: Cascade)
-  repository    Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  repository Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
 
-  @@unique([serviceId, repositoryId, subPath])
-  @@map("service_repositories")
+  @@unique([repositoryId, path])
+  @@unique([repositoryId, destination])
+  @@map("project_members")
 }
 
-/// Service dependency for topology-based correlation
-model ServiceDependency {
-  id             String   @id @default(uuid())
-  dependentId    String
-  dependencyId   String
-  dependencyType String   @default("runtime") // runtime, build, data
-  criticality    String   @default("required") // required, optional, degraded
-  createdAt      DateTime @default(now())
+/// One repository a thread opens, as it stood when the thread started. memberId has no foreign key:
+/// the thread keeps its repositories after the project's list changes.
+model ThreadRoot {
+  id          String   @id @default(uuid())
+  threadId    String
+  memberId    String
+  position    Int
+  name        String
+  path        String
+  gitDir      String
+  destination String
+  baseRef     String?  // the branch it starts from; null is the checkout's own HEAD
+  settings    String   // JSON ProjectValues at the start: teardown runs from here, never from the agent-writable worktree
+  skipped     String?  // JSON CheckoutSkipped: why it was not opened
+  failure     String?  // why it stopped the thread's last start
+  createdAt   DateTime @default(now())
 
-  dependent  Service @relation("DependentService", fields: [dependentId], references: [id], onDelete: Cascade)
-  dependency Service @relation("DependencyService", fields: [dependencyId], references: [id], onDelete: Cascade)
+  thread Thread @relation(fields: [threadId], references: [id], onDelete: Cascade)
 
-  @@unique([dependentId, dependencyId])
-  @@map("service_dependencies")
+  @@unique([threadId, position])
+  @@unique([threadId, memberId])
+  @@map("thread_roots")
 }
 
-// =============================================================================
-// EVENTS - RAW INCOMING SIGNALS
-// =============================================================================
+/// One repository each run of a schedule opens; never grows by itself.
+model ScheduleRoot {
+  id          String  @id @default(uuid())
+  scheduleId  String
+  memberId    String
+  position    Int
+  name        String
+  path        String
+  gitDir      String
+  destination String
+  baseRef     String?
 
-/// Raw event from monitoring systems (immutable)
-model Event {
-  id            String    @id @default(uuid())
-  tenantId      String?   // dormant multi-tenancy hedge (ADR-0011 §6) — cloud-only, no reads/writes in OSS core
-  source        String // prometheus, github, render, generic
-  sourceEventId String?
-  idempotencyKey String?  @unique
-  eventType     String // alert, deployment, commit
-  payload       String // Full raw JSON
-  receivedAt    DateTime  @default(now())
-  eventTime     DateTime?
-  processed     Boolean   @default(false)
-  alertId       String?
+  schedule Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
 
-  alert Alert? @relation(fields: [alertId], references: [id])
-
-  @@index([source, sourceEventId])
-  @@index([receivedAt])
-  @@index([processed])
-  @@map("events")
-}
-
-// =============================================================================
-// ALERTS - DEDUPLICATED, NORMALIZED SIGNALS
-// =============================================================================
-
-/// Deduplicated, normalized alert
-model Alert {
-  id              String    @id @default(uuid())
-  tenantId        String?   // dormant multi-tenancy hedge (ADR-0011 §6) — cloud-only, no reads/writes in OSS core
-  // Deliberately NOT unique: a refire outside the flap window opens a NEW
-  // episode row under the same key, so reads take the newest row (#231).
-  dedupKey        String // Hash for deduplication
-  fingerprint     String? // Content fingerprint for similarity
-  externalId      String?
-  title           String
-  description     String?
-  severity        String    @default("medium") // critical, high, medium, low, info
-  status          String    @default("triggered") // triggered, acknowledged, correlated, resolved, suppressed
-  source          String?
-  sourceUrl       String?
-  serviceId       String?
-  tags            String? // JSON array
-  labels          String? // JSON object
-  triggeredAt     DateTime  @default(now())
-  acknowledgedAt  DateTime?
-  resolvedAt      DateTime?
-  occurrenceCount Int       @default(1)
-  lastOccurrence  DateTime  @default(now())
-  rawPayload      String?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-
-  service    Service?  @relation(fields: [serviceId], references: [id], onDelete: SetNull)
-  members    AlertSourceAlert[]
-  incidentId String?
-  incident   Incident? @relation(fields: [incidentId], references: [id])
-  events     Event[]
-
-  @@index([status])
-  @@index([severity])
-  @@index([serviceId])
-  @@index([incidentId])
-  @@index([triggeredAt])
-  @@index([fingerprint])
-  @@index([dedupKey])
-  @@index([externalId])
-  @@map("alerts")
-}
-
-// =============================================================================
-// INCIDENTS - CORRELATED ALERTS (THE MAIN WORK UNIT)
-// =============================================================================
-
-/// Incident - correlated alerts representing a single business problem
-model Incident {
-  id                String    @id @default(uuid())
-  tenantId          String?   // dormant multi-tenancy hedge (ADR-0011 §6) — cloud-only, no reads/writes in OSS core
-  number            Int       @unique // Managed by application (no autoincrement in SQLite)
-  title             String
-  description       String?
-  severity          String    @default("medium") // critical, high, medium, low, info
-  status            String    @default("triggered") // triggered, investigating, identified, monitoring, resolved, closed
-  priority          String    @default("p3") // p1, p2, p3, p4, p5
-  serviceId         String?
-  assignedToId      String?
-  correlationReason String?
-  tags              String? // JSON array
-  customerImpact    String?
-  actualCause       String? // what the responder recorded as the real cause on close (#338)
-  actualCauseCategory String? // code, config, infrastructure, external, unknown
-  affectedSystems   String? // JSON array
-  triggeredAt       DateTime  @default(now())
-  acknowledgedAt    DateTime?
-  resolvedAt        DateTime?
-  alertCount        Int       @default(0)
-  timeToAcknowledge Int? // Seconds
-  timeToResolve     Int? // Seconds
-  reopenedAt        DateTime? // R1a d4: the operator's Reopen or a flap refire
-  reopenReason      String? // flap, operator
-  closedAt          DateTime? // the operator's Resolve; resolvedAt is when the alerts cleared
-  timeToClose       Int? // Seconds, first alert to the operator's Resolve
-  priorIncidentId   String? // the ended incident whose alert fired again as this one (R1a d5)
-  mergedIntoId      String? // the incident this one's alerts were merged into (#673 w37)
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
-
-  service        Service?        @relation(fields: [serviceId], references: [id], onDelete: SetNull)
-  assignedTo     User?           @relation("AssignedTo", fields: [assignedToId], references: [id])
-  alerts         Alert[]
-  investigations Investigation[]
-  timeline       TimelineEntry[]
-  attachments    Attachment[]
-
-  @@index([status])
-  @@index([severity])
-  @@index([priority])
-  @@index([serviceId])
-  @@index([triggeredAt])
-  @@index([priorIncidentId])
-  @@index([mergedIntoId])
-  @@map("incidents")
+  @@unique([scheduleId, position])
+  @@unique([scheduleId, memberId])
+  @@map("schedule_roots")
 }
 
 /// A file the operator attached for the agent (R4.3). The bytes live under
 /// <workspace>/attachments/<id>, outside every run's snapshot.
 model Attachment {
   id              String   @id @default(uuid())
-  incidentId      String? // null on a project, service or no-subject thread's file (#1020)
-  investigationId String? // the run whose message carried it, once one did
+  threadId String? // the run whose message carried it, once one did
   draftKey        String? // a thread's file before its run exists; the run claims it (#1020)
   name            String
   mimeType        String
@@ -254,24 +126,20 @@ model Attachment {
   sha256          String
   createdAt       DateTime @default(now())
 
-  incident Incident? @relation(fields: [incidentId], references: [id], onDelete: Cascade)
 
-  @@index([incidentId])
-  @@index([investigationId])
+  @@index([threadId])
   @@index([draftKey])
   @@map("attachments")
 }
 
 // =============================================================================
-// INVESTIGATION - AI WORKER ANALYSIS
+// THREAD
 // =============================================================================
 
-/// AI-driven investigation of an incident
-model Investigation {
+/// A thread: a conversation with an agent
+model Thread {
   id                String    @id @default(uuid())
-  tenantId          String?   // dormant multi-tenancy hedge (ADR-0011 §6) — cloud-only, no reads/writes in OSS core
-  incidentId        String? // null for a scheduled service check until a finding links it (#979)
-  serviceId         String? // a scheduled service check's subject (#979)
+  tenantId          String?
   repositoryId      String? // a project thread's subject (#1020)
   scheduleId        String?
   scheduleRevision  Int?
@@ -280,41 +148,43 @@ model Investigation {
   startedAt         DateTime?
   completedAt       DateTime?
   summary           String?
-  rootCause         String?
-  rootCauseCategory String? // code, config, infrastructure, external, unknown
-  report            String? // JSON: InvestigationReport
-  overlay           String? // JSON: reduce overlay (ADR-0016 §5c) — app-side post-report enrichment, computed BESIDE the canonical report
+  overlay           String?
   error             String?
   harnessThreadId   String?   @unique // Harness checkpoint thread ID for resume/replay
   harness           String? // the harness the run started with (#743)
   model             String? // the model id it was asked for, if any (#743)
   effort            String? // the effort it was asked for, if any (#673 w52)
+  fast              Boolean? // the agent's Fast mode as asked; null leaves it to the agent
   usage             String? // JSON RunUsage: the harness's last ACP usage_update; null when it sent none
   stopRequestedAt   DateTime? // the operator asked it to stop (#743)
+  stoppedBy         String? // JSON StoppedBy: the app or thread that stopped its last turn; null for the user
   acpSessionId      String? // the harness's own session id, set only when it can be loaded again (#747)
-  agentSessions     String? // JSON { [harness]: its own session and the last event it saw } (#1168)
+  agentSessions     String? // JSON { [instance key]: its own session and the last event it saw } (#1168)
+  agentInstance     String? // the isolated agent instance it runs under; null is the harness's external login (#1398)
   workspace         String? // JSON RunWorkspace (#747)
+  keptWorktrees     String? // JSON folders of its worktrees; PrismaLens takes out one it removes, so a missing one here was deleted outside it
   origin            String    @default("local")
   schemaVersion     Int       @default(1)
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
   // Trigger tracking
-  triggerType   String? // manual, auto_critical, auto_tier, alert_threshold, scheduled, re_trigger
+  triggerType   String? // manual or scheduled; an older version stored others, all started by PrismaLens
   triggerReason String?
 
-  // A run is a thread (#673): an investigation workflow, or a chat a message started
-  kind      String  @default("investigation") // investigation | chat
   agentMode String? // the agent's own ACP mode id PrismaLens set
-  title     String? // investigation: the brief's first line; chat: the message's first 120 chars
+  title     String? // the first message's opening words until it is named
   titleSetBy String? // agent | user; once user, the agent's thread_title leaves it (#1020)
-  helperPlace String? // alerts | services | schedules: the empty page a no-subject helper started on (#1020)
+  helperPlace String? // schedules: the empty page a no-subject helper started on (#1020)
   accessLevel String? // supervised | auto-edits | auto | full-access; null before #673 w21
 
   // A thread's turns (#673 w59): what the live turn owes, how the last message ended
-  liveTurn        String? // report | answer; null when nothing runs
+  liveTurn        String? // answer; null when nothing runs
   lastTurnOutcome String? // answered | stopped | error; null until a follow-up ends
   endReason       String? // interrupted | limited, on a failed run only; null otherwise
+  cutTurnId       String? // the turn an interruption cut, until Resume continues it (#1334 L3)
+  cutCause        String? // restart | agent_exit | sign_in | sleep
+  cutLogin        String? // JSON {harness?, agentInstance?}: the login a sign_in cut's follow-up switched to; null keeps the thread's
   preRun          String? // JSON PreRunSnapshot: what PrismaLens read before the run; its follow-ups read it again (#848)
   awaitingApprovalAt DateTime? // the agent waits on the operator's Approve or Deny (#673 w21)
   agentCommands   String? // JSON AgentCommand[]: the agent's last available_commands_update (#1024)
@@ -322,7 +192,9 @@ model Investigation {
   // The thread list (#1020): when the operator last opened it, and when they settled it
   lastVisitedAt DateTime?
   settledAt     DateTime?
+  reopenedAt    DateTime? // a person reopened it: its quiet days count from here when later than its activity
   teardownAt    DateTime? // when a settle's Undo window closes and its jobs end (#1024 surface F)
+  deleteAt      DateTime? // deleted by a person or agent: hidden now, removed once this Undo deadline passes (#1334 L16)
   autoPause     String? // JSON {reason: ceiling | loop_guard, prId?, since}: automatic updates held until a person acts
   unitsReleasedAt DateTime? // a person released the ceiling: units admitted before it stop counting (#1179)
   endedNote     String? // what a settle's teardown ended; the thread's next turn carries it once
@@ -337,25 +209,47 @@ model Investigation {
   eventsLost      Int @default(0) // events a run could not store this generation
   limitResetsAt  DateTime?
   autoResume     Boolean? // null: the "Resume after a usage limit" setting decides
+  autoSettle     String    @default("default") // `never`: quiet days never settle it (#1334 L2)
+  lastPersonMessageAt DateTime? // a person's own send; null reads the event record once (#1334 L10)
   agentPlan String? // JSON PlanEntry[]: the agent's latest ACP plan (#1024)
+  // Its queue holds: nothing waiting is handed over until Resume or the person's next message (#1334)
+  pausedAt    DateTime?
+  pausedBy    String? // JSON {kind, id?, name?}: who stopped it
+  pausedCause String? // stop | failed_run
+  pausedPass  String? // the thread or app whose own Stop still lets one message of its through
 
   // Threads that start threads (#1024 spec F): null on a thread no agent started
   parentId String?
   rootId   String? // the tree's root; set on the root too once it has a child
   role     String? // the role its parent gave it
   depth    Int     @default(0)
+  report     String?   // on_end: PrismaLens sends each finished turn's result to parentId | none; null before reports existed
+  reportedAt DateTime? // the last finished turn was looked at for its result; a new turn clears it
 
-  incident        Incident?            @relation(fields: [incidentId], references: [id], onDelete: Cascade)
-  service         Service?             @relation("ServiceRuns", fields: [serviceId], references: [id], onDelete: SetNull)
+  // The person's own arrangement of the list; `parentId` above never means a group
+  groupId        String?
+  listPosition   Float? // place in its group, or in the ungrouped list; null sorts by activity, above the placed
+  pinPosition    Float? // place in Pinned
+  placeActionId  String? // the action that last moved, placed or cleared it; its Undo compares this
+  settleActionId String? // the settle that last wrote settledAt; its Undo compares this
+  settledBy      String? // JSON SettledBy: what wrote settledAt; null when it is not known
+  settleEnds     String? // JSON SettleEnds: what that settle ends, then what it ended
+
+  toolClientId String? // the connected app that started it
+
+  group           ThreadGroup?         @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  toolClient      ToolClient?          @relation(fields: [toolClientId], references: [id], onDelete: SetNull)
+  toolClientEvents ToolClientEvent[]
   repository      Repository?          @relation("ProjectThreads", fields: [repositoryId], references: [id], onDelete: SetNull)
-  recommendations Recommendation[]
-  events          InvestigationEvent[]
+  events          ThreadEvent[]
   turnInputs      TurnInput[]
   wakes           ThreadWake[]
+  commands        ThreadCommand[]
   pullRequests    PullRequest[]
-  parent          Investigation?       @relation("ThreadTree", fields: [parentId], references: [id], onDelete: SetNull)
-  children        Investigation[]      @relation("ThreadTree")
+  parent          Thread?       @relation("ThreadTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children        Thread[]      @relation("ThreadTree")
   inbox           ThreadMessage[]
+  queueItems      QueueItem[]
   citations       MessageCitation[]    @relation("Cites")
   citedIn         MessageCitation[]    @relation("CitedIn")
   treeWaits       ThreadWait[]
@@ -370,63 +264,273 @@ model Investigation {
   prFeeds          PrFeed[]
   prSubscriptions  PrSubscription[]
   cronJobs         CronJob[]
+  cronFires        CronFire[]
   secretsRequested SecretRequested[]
   checkoutLeases  CheckoutLease[]
+  roots           ThreadRoot[]
 
   @@index([rootId])
   @@index([parentId])
-  @@index([incidentId])
+  @@index([deleteAt])
   @@index([scheduleId, createdAt])
-  @@index([serviceId])
   @@index([repositoryId, createdAt])
-  @@index([incidentId, createdAt])
   @@index([status])
-  @@map("investigations")
+  @@index([groupId, listPosition])
+  @@index([pinPosition])
+  @@index([toolClientId])
+  @@map("threads")
+}
+
+/// A named set of threads a person keeps together. It has no owner, agent or status, and nests to any depth.
+model ThreadGroup {
+  id            String   @id @default(uuid())
+  name          String
+  color         String?
+  icon          String?
+  position      Float // place among the groups on its level
+  parentGroupId String?
+  placeActionId      String? // the action that last moved it
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  parent  ThreadGroup?    @relation("GroupTree", fields: [parentGroupId], references: [id], onDelete: SetNull)
+  groups  ThreadGroup[]   @relation("GroupTree")
+  threads Thread[]
+
+  @@index([parentGroupId, position])
+  @@map("thread_groups")
+}
+
+/// An app outside PrismaLens the person connected, and what it may do. The row stays when the app
+/// is off or removed, so the threads it started keep its name.
+model ToolClient {
+  id          String    @id @default(uuid())
+  name        String    // the person's name for it
+  claimedName String    // what the app calls itself, cleaned; proves nothing
+  kind        String    // claude-code | codex | other
+  address     String    // local | https: the address it signed in through; its tokens work on no other
+  scope       String    // view | work
+  level       String    // the highest access level it may start or steer: supervised | auto-edits | auto | full-access
+  projects    String?   // JSON project ids; null is every project and threads without one
+  signInId    String?   @unique // random, new at each sign-in, never used twice; null when off
+  allowedAt   DateTime  // the latest Allow the app collected
+  lastUsedAt  DateTime?
+  offAt       DateTime?
+  offReason   String?   // disconnected | unused | token_reused | reset
+  removedAt   DateTime? // hidden from the list
+  createdAt   DateTime  @default(now())
+
+  threads  Thread[]
+  records  ToolClientRecord[]
+  requests ToolClientRequest[]
+  events   ToolClientEvent[]
+
+  @@map("tool_clients")
+}
+
+/// One stored record of the sign-in server: a registration, request, code or token.
+model ToolClientRecord {
+  address      String    // each address has a sign-in server of its own, and never sees the other's records
+  kind         String    // the sign-in library's name for the record
+  hash         String    // SHA-256 of its id; a code or token itself is stored nowhere
+  toolClientId String?   // null until someone allowed it
+  signInId     String?   // ends together with that sign-in
+  payload      String    // JSON, with every raw code and token left out
+  usedAt       DateTime? // set once; a second use ends the sign-in
+  expiresAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  toolClient ToolClient? @relation(fields: [toolClientId], references: [id], onDelete: Cascade)
+
+  @@id([address, kind, hash])
+  @@index([signInId])
+  @@index([toolClientId])
+  @@index([expiresAt])
+  @@map("tool_client_records")
+}
+
+/// One acting call from a connected app, written before it acts, so a retry returns the first result.
+model ToolClientRequest {
+  id           String    @id @default(uuid())
+  toolClientId String
+  signInId     String    // the sign-in it came with, checked again when a waiting message goes out
+  key          String    // the caller's own request id
+  tool         String
+  argsHash     String    // the same key with other arguments is refused
+  targetId     String?   // fixed before acting: a crash finds what was started by it
+  state        String    @default("running") // running | done
+  result       String?   // JSON: how far it got, then the answer
+  createdAt    DateTime  @default(now())
+  finishedAt   DateTime?
+
+  toolClient ToolClient @relation(fields: [toolClientId], references: [id], onDelete: Cascade)
+
+  @@unique([toolClientId, key])
+  @@index([finishedAt])
+  @@map("tool_client_requests")
+}
+
+/// What a connected app did, or was refused, for the person to read. Never holds a message's text.
+model ToolClientEvent {
+  id           String   @id @default(uuid())
+  toolClientId String
+  at           DateTime
+  by           String   // app | person | prismalens
+  what         String   // connected | disconnected | limits_changed | read | started | sent | stopped | organized | denied
+  threadId     String?
+  reason       String?  // a refusal's code, or why it went off
+  count        Int      @default(1)
+  mergeKey     String?  // equal reads and refusals of one hour are one row
+
+  toolClient ToolClient     @relation(fields: [toolClientId], references: [id], onDelete: Cascade)
+  thread     Thread? @relation(fields: [threadId], references: [id], onDelete: SetNull)
+
+  @@unique([toolClientId, mergeKey])
+  @@index([toolClientId, at])
+  @@index([threadId])
+  @@map("tool_client_events")
 }
 
 /// A time PrismaLens takes a thread up again (#1024): a usage limit's reset, idle
 /// compaction, or a wake an agent or a PR watch asked for. One pending row per (thread, kind).
 model ThreadWake {
   id              String    @id @default(uuid())
-  investigationId String
+  threadId String
   kind            String // limit | idle_compact | agent | pr_watch | pr_status | cron
   at              DateTime
   reason          String
   payload         String? // JSON, per kind
-  state           String    @default("pending") // pending | done | skipped | cancelled
+  state           String    @default("pending") // pending | queued (its message is a queue item) | done | skipped | cancelled
   attempts        Int       @default(1)
   createdAt       DateTime  @default(now())
   doneAt          DateTime?
+  stoppedAt       DateTime? // held by a Stop until Resume
 
-  investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  thread Thread @relation(fields: [threadId], references: [id], onDelete: Cascade)
 
   @@index([state, at])
-  @@index([investigationId, kind, state])
+  @@index([threadId, kind, state])
   @@map("thread_wakes")
+}
+
+/// A command an agent had PrismaLens run outside its turn (#1334 C6). Its output's end and
+/// exit code come from a file its wrapper writes, so a restart loses neither.
+model ThreadCommand {
+  id              String    @id @default(uuid())
+  threadId String   
+  actionId        String    @unique // the pending action that started it: a retry finds this row
+  command         String
+  reason          String
+  cwd             String
+  state           String    @default("running") // running | exited | stopped | unknown | failed
+  exitCode        Int?
+  signal          String?
+  output          String? // the end of stdout and stderr together
+  outputBytes     Int?
+  error           String?
+  startedAt       DateTime  @default(now())
+  endedAt         DateTime?
+
+  thread Thread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@index([threadId, startedAt])
+  @@index([state])
+  @@map("thread_commands")
+}
+
+/// One message to a thread, whoever sends it (#1334); its states and moves are the contract's `MESSAGE_MOVES`.
+model QueueItem {
+  /// The order. AUTOINCREMENT never gives a number again, also after deletes; a rebuild of this
+  /// table must carry its `sqlite_sequence` row over.
+  ordinal         Int       @id @default(autoincrement())
+  id              String    @unique
+  threadId String   
+  kind            String    @default("message") // message | question
+  senderKind      String // MessageOriginKind
+  senderId        String?
+  senderName      String?
+  text            String
+  label           String? // what a row says for a message no person typed
+  extras          String? // JSON: files, quotes, references and the agent choice that go with it
+  how             String    @default("after") // MessageHow
+  nowOrder        Int? // Send now: its place among those sent now, in the order they were asked
+  nowBy           String? // JSON MessageOrigin: who cut in
+  passesHold      Boolean   @default(false) // goes although the thread's line is held
+  editId          String? // the one open edit; its holder names it, and the line passes the item by
+  editDraft       String? // JSON: the words, files and quotes of that edit so far
+  editedAt        DateTime? // when a person last changed it
+  state           String    @default("waiting") // MessageState
+  reason          String? // WaitingReason, UnsureReason or NotSentReason
+  reasonSince     DateTime?
+  dueAt           DateTime? // not before then
+  requestKey      String?   @unique // the sender and its own key: a retry finds the first row
+  requestHash     String? // what was first asked under that key; a later edit leaves it
+  againOf         String? // the message this one sends again
+  wakeId          String?
+  threadMessageId String?
+  cronJobId       String?
+  occurrence      DateTime? // which due time of the job it is
+  createdAt       DateTime  @default(now())
+  endedAt         DateTime?
+
+  thread Thread  @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  attempts      QueueAttempt[]
+
+  @@index([threadId, state, ordinal])
+  @@index([state, dueAt])
+  @@index([wakeId])
+  @@index([threadMessageId])
+  @@unique([cronJobId, occurrence]) // one fire is one item
+  @@map("queue_items")
+}
+
+/// One hand-over of an item, written before the agent is called and tied to its turn (#1334).
+model QueueAttempt {
+  id           String    @id @default(uuid())
+  itemId       String
+  jobId        String
+  turnSeq      Int? // the turn's id in the transcript
+  handedOverAt DateTime
+  /// What this session could prove, kept so a later version never judges an old hand-over by its own abilities.
+  canProveRead    Boolean @default(false)
+  canShowProgress Boolean @default(false)
+  takenAt      DateTime? // the agent's program answered
+  wentOnAt     DateTime? // the agent took a further step since
+  readAt       DateTime?
+  commandRunAt DateTime?
+  turnEndedAt  DateTime?
+  endCause     String?
+  settledAt    DateTime?
+
+  item QueueItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([itemId])
+  @@index([jobId, turnEndedAt])
+  @@map("queue_attempts")
 }
 
 /// Where the operator has read a thread to (#1101 category 3): the highest commit ordinal
 /// shown in a visible tab. It only advances; a rerun's new generation starts it over.
 model ThreadRead {
-  investigationId String   @id
+  threadId String   @id
   generation      Int
   ordinal         Int
   readAt          DateTime
 
-  investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  thread Thread @relation(fields: [threadId], references: [id], onDelete: Cascade)
 
   @@map("thread_reads")
 }
 
 /// The status the attention feed last saw on a thread, and the operator's follow choice (#1101 category 4).
 model ThreadAttention {
-  investigationId String   @id
+  threadId String   @id
   lastStatus      String?
   turnEndedAt     DateTime? // the run's completedAt it last saw: a new one is a turn that ended between scans
   follow          String? // watch | mute; null follows the defaults
   updatedAt       DateTime @updatedAt
 
-  investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  thread Thread @relation(fields: [threadId], references: [id], onDelete: Cascade)
 
   @@map("thread_attention")
 }
@@ -434,7 +538,7 @@ model ThreadAttention {
 /// Something that happened to a thread (#1101 categories 3 and 4): Home's away view and the event list read these.
 model AttentionEvent {
   id              String    @id @default(uuid())
-  investigationId String
+  threadId String
   kind            String // needs_you | limited | blocked | failed | finished | started
   status          String? // the thread status it moved to
   detail          String? // the ask, the failure, the reset line or the trigger
@@ -446,10 +550,10 @@ model AttentionEvent {
   createdAt       DateTime  @default(now())
   readAt          DateTime?
 
-  investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  thread Thread @relation(fields: [threadId], references: [id], onDelete: Cascade)
 
   @@index([readAt, createdAt])
-  @@index([investigationId, createdAt])
+  @@index([threadId, createdAt])
   @@map("attention_events")
 }
 
@@ -457,7 +561,7 @@ model AttentionEvent {
 /// Only a URL on a configured repository is stored; state is read from its git host.
 model PullRequest {
   id              String    @id @default(uuid())
-  investigationId String
+  threadId String
   repositoryId    String? // the configured repository the URL matched
   host            String // github | gitlab | other
   repo            String // owner/repo, or GitLab's project path
@@ -476,11 +580,11 @@ model PullRequest {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  thread Thread @relation(fields: [threadId], references: [id], onDelete: Cascade)
   feed          PrFeed?
   subscriptions PrSubscription[]
 
-  @@unique([investigationId, url])
+  @@unique([threadId, url])
   @@index([repositoryId])
   @@map("pull_requests")
 }
@@ -489,170 +593,75 @@ model PullRequest {
 model CheckoutLease {
   canonicalPath   String        @id // the working tree's top level, as the disk names it
   generation      String        @default(uuid())
-  investigationId String
+  threadId String
   takenAt         DateTime      @default(now())
 
-  investigation   Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  thread   Thread @relation(fields: [threadId], references: [id], onDelete: Cascade)
 
-  @@index([investigationId])
+  @@index([threadId])
   @@map("checkout_leases")
 }
 
-/// Durable server-side canonical event record (ADR-0018 store.append) — one row per
+/// Durable server-side canonical event record (store.append) — one row per
 /// CanonicalEvent, the batched target that retired the worker store's no-op append.
-/// Keyed idempotently by (investigationId, branchId, seq): (branchId, seq) is the
-/// canonical stream's per-branch identity, so batch retries are no-ops. The
-/// branchId-less terminal `report` event is stored under the "__report__" sentinel.
-model InvestigationEvent {
+/// Keyed idempotently by (threadId, branchId, seq): (branchId, seq) is the
+/// canonical stream's per-branch identity, so batch retries are no-ops.
+model ThreadEvent {
   id              String   @id @default(uuid())
-  investigationId String
+  threadId String
   seq             Int // CanonicalEvent.seq (per-branch monotonic)
-  ordinal         Int      @default(0) // commit order, stamped by a trigger (migration 20261112100000_event_ordinal)
-  branchId        String // CanonicalEvent.branchId; "__report__" for the terminal report event
+  ordinal         Int      @default(0) // commit order, stamped by a trigger (migration 20261231000000_baseline_060)
+  branchId        String // CanonicalEvent.branchId
   event           String // JSON: the full CanonicalEvent
   foldedBy        String? // null = visible; a rewindId, or "undo:<rewindId>" (#1193)
   createdAt       DateTime @default(now())
 
-  investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  thread Thread @relation(fields: [threadId], references: [id], onDelete: Cascade)
 
-  @@unique([investigationId, branchId, seq])
-  @@index([investigationId, seq])
-  @@index([investigationId, ordinal])
-  @@index([investigationId, foldedBy])
-  @@map("investigation_events")
+  @@unique([threadId, branchId, seq])
+  @@index([threadId, seq])
+  @@index([threadId, ordinal])
+  @@index([threadId, foldedBy])
+  @@map("thread_events")
 }
 
 /// What PrismaLens sent the agent in one prompt, redacted (#1166); its `turn_input` event names it
 model TurnInput {
   id              String   @id
-  investigationId String
+  threadId String
   seq             Int // the turn_input event's seq
   attempt         Int
   parts           String // JSON TurnInputPart[]
   chars           Int
   createdAt       DateTime @default(now())
 
-  investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  thread Thread @relation(fields: [threadId], references: [id], onDelete: Cascade)
 
-  @@index([investigationId, seq])
+  @@index([threadId, seq])
   @@map("turn_inputs")
-}
-
-// =============================================================================
-// RECOMMENDATIONS - ACTIONABLE SOLUTIONS
-// =============================================================================
-
-/// Recommendation for resolving an incident
-model Recommendation {
-  id              String    @id @default(uuid())
-  investigationId String
-  title           String
-  description     String?
-  priority        String    @default("medium") // critical, high, medium, low
-  category        String? // code_fix, config_change, rollback, monitoring, investigation
-  urgency         String? // immediate, short_term, long_term
-  actionable      Boolean   @default(true)
-  estimatedEffort String? // minutes, hours, days
-  status          String    @default("pending") // pending, in_progress, completed, rejected, deferred
-  implementedAt   DateTime?
-  implementedBy   String?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-
-  investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
-
-  @@index([investigationId])
-  @@index([status])
-  @@index([priority])
-  @@map("recommendations")
-}
-
-// =============================================================================
-// TIMELINE - INCIDENT ACTIVITY LOG
-// =============================================================================
-
-/// Timeline entry for tracking incident activity
-model TimelineEntry {
-  id          String   @id @default(uuid())
-  incidentId  String
-  type        String // incident_created, alert_added, status_changed, etc.
-  title       String
-  description String?
-  metadata    String? // JSON
-  source      String   @default("system") // system, user, ai_worker
-  userId      String?
-  occurredAt  DateTime @default(now())
-
-  incident Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
-  user     User?    @relation(fields: [userId], references: [id])
-
-  @@index([incidentId])
-  @@index([occurredAt])
-  @@map("timeline_entries")
-}
-
-// =============================================================================
-// CHANGE TRACKING - FOR CHANGE CORRELATION (BigPanda Pattern)
-// =============================================================================
-// Change events track deployments, config changes, and other changes that
-// may correlate with incidents. 60-90% of incidents are change-related.
-// =============================================================================
-
-/// Change event for correlation with incidents
-/// Tracks deployments, commits, config changes that may cause incidents
-model ChangeEvent {
-  id          String   @id @default(uuid())
-  tenantId    String?  // dormant multi-tenancy hedge (ADR-0011 §6) — cloud-only, no reads/writes in OSS core
-  type        String // deployment, config, migration, commit, rollback
-  source      String // render, github, manual, argocd, etc.
-  timestamp   DateTime
-  serviceId   String?
-  description String?
-  metadata    String? // JSON: { version, environment, author, url, etc. }
-  dedupeKey   String?  @unique // git: "<host>/<repo>@<sha>#<serviceId>", so a re-read never doubles a commit (#811)
-
-  createdAt DateTime @default(now())
-
-  service Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
-
-  @@index([serviceId, timestamp])
-  @@index([timestamp])
-  @@index([type])
-  @@map("change_events")
-}
-
-// =============================================================================
-// SIMILAR INCIDENT TRACKING - FOR PATTERN MATCHING (BigPanda 30% Threshold)
-// =============================================================================
-// Track similarity between incidents for pattern detection and
-// providing resolution hints based on past incidents.
-// =============================================================================
-
-/// Incident similarity record for pattern matching
-/// Pre-calculated similarity scores for faster lookups
-model IncidentSimilarity {
-  id                String   @id @default(uuid())
-  incidentId        String // Current incident
-  similarIncidentId String // Similar past incident
-  similarityScore   Int // 0-100 (BigPanda uses 30% threshold)
-  matchFactors      String? // JSON: { titleMatch, serviceMatch, tagMatch, etc. }
-  calculatedAt      DateTime @default(now())
-
-  @@unique([incidentId, similarIncidentId])
-  @@index([incidentId])
-  @@index([similarIncidentId])
-  @@index([similarityScore])
-  @@map("incident_similarities")
 }
 
 // =============================================================================
 // SETTINGS - SYSTEM CONFIGURATION
 // =============================================================================
 
+/// An isolated agent instance (#1398); its home is `H/agents/instances/<id>/home`.
+/// A harness's external login has no row: its instance key is the harness id.
+model AgentInstance {
+  id        String   @id @default(cuid())
+  harness   String
+  label     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([harness])
+  @@map("agent_instances")
+}
+
 /// System settings and configuration
 model Setting {
   id          String   @id @default(uuid())
-  tenantId    String?  // dormant multi-tenancy hedge (ADR-0011 §6) — cloud-only, no reads/writes in OSS core
+  tenantId    String?
   key         String   @unique
   value       String // JSON
   type        String   @default("string") // string, number, boolean, json, encrypted
@@ -679,7 +688,7 @@ model ComposerDraft {
 }
 
 /// A PrismaLens tool's ask (#1024): held here, not by a run, so it outlives the turn
-/// that opened it and a restart. `status` open|closed; closing is a compare-and-set on it.
+/// that opened it; a restart closes it (#1365). `status` open|closed; closing is a compare-and-set on it.
 model ToolAsk {
   askId    String    @id
   threadId String
@@ -708,7 +717,7 @@ model ReferenceUse {
 // =============================================================================
 // INTEGRATIONS
 // =============================================================================
-// Integration models (Integration, Connection, ServiceIntegration, etc.)
+// Integration models (Integration, Connection)
 // are defined in integrations.prisma in the same schema directory.
 
 // =============================================================================
@@ -734,12 +743,13 @@ model ReferenceUse {
 /// LOCKED` claim driver is a later, faster implementation of the same contract.
 model Job {
   id              String @id @default(uuid())
-  tenantId        String? // dormant multi-tenancy hedge (ADR-0011 §6) — cloud-only, no reads/writes in OSS core
-  kind            String @default("investigation")
-  /// One live job per investigation — the dedupe key that replaced the queue's job id.
-  investigationId String @unique
-  incidentId      String?
-  payload         String // JSON: InvestigationJobData
+  tenantId        String?
+  kind            String @default("thread-run")
+  /// One live job per thread — the dedupe key that replaced the queue's job id.
+  threadId String @unique
+  payload         String // JSON: ThreadJobData
+  /// The message the run is at, once it is another than the one its payload starts.
+  root            String?
   /// 1 critical … 4 low. Ordering only — NOT a fairness key.
   priority        Int    @default(3)
   /// pending, running, succeeded, failed, cancelled
@@ -768,57 +778,27 @@ model Job {
   @@map("jobs")
 }
 
-/// One Alertmanager alert (one fingerprint) folded into an Alert row by dedup.
-/// `dedupKey` deliberately excludes the fingerprint, so several source alerts
-/// share one row; without this table only the first fingerprint survives and the
-/// others can never resolve themselves (#595).
-model AlertSourceAlert {
-  id            String    @id @default(uuid())
-  alertId       String
-  /// The SOURCE system's alert id (Alertmanager `fingerprint`), matching
-  /// `Alert.externalId`. Not `Alert.fingerprint`, which is our own similarity
-  /// hash — the two are unrelated despite the upstream name.
-  sourceAlertId String
-  firstSeenAt   DateTime  @default(now())
-  lastSeenAt    DateTime  @default(now())
-  resolvedAt    DateTime?
-  /// Last time a connected Alertmanager listed this fingerprint. Only a listed
-  /// alert can later be resolved by its absence from every list (#605).
-  lastPulledAt  DateTime?
-
-  alert Alert @relation(fields: [alertId], references: [id], onDelete: Cascade)
-
-  @@unique([alertId, sourceAlertId])
-  @@index([sourceAlertId])
-  @@index([alertId, resolvedAt])
-  @@map("alert_source_alerts")
-}
-
 /// Work the host runs on a schedule (#979). Only the host writes these.
 model Schedule {
   id             String  @id @default(uuid())
   name           String
-  kind           String  @default("service_check")
-  /// What it is about (#1020): a service, a project (repositoryId), or neither.
-  serviceId      String?
+  /// What it is about (#1020): a project (repositoryId), or neither.
   repositoryId   String?
-  runbook        String? // a runbook path in the service's repo
   brief          String
   recurrence     String // JSON Recurrence: cron in a time zone, or an elapsed interval
   harness        String
+  agentInstance  String? // null: the harness's external login, never "the current default" (#1398)
   model          String?
   effort         String?
-  accessLevel    String? // null: the level alert runs use
-  /// false: each run is a chat that owes an answer, not a report (#1020).
-  report         Boolean @default(true)
-  whenAsks       String  @default("decide") // decide | wait
+  fast           Boolean? // the agent's Fast mode; null leaves it to the agent
+  accessLevel    String? // null: the person's default in Settings
   /// JSON [{kind, identity}]: asks a person answered "Always allow" on, matched by identity hash (#1020).
   alwaysAllow    String?
   missedPolicy   String  @default("run_once") // run_once | skip
   catchUpMinutes Int     @default(360)
   enabled        Boolean @default(true)
   pausedReason   String?
-  /// sha256 of the service's repository bindings and notes at the last host save (adversary OBJ-003).
+  /// sha256 of the project's repository bindings at the last host save (adversary OBJ-003).
   bindingsHash   String
   nextRunAt      DateTime?
   lastEvaluatedAt DateTime?
@@ -827,9 +807,9 @@ model Schedule {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  service    Service?       @relation(fields: [serviceId], references: [id], onDelete: Cascade)
   repository Repository?    @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
   ticks      ScheduleTick[]
+  roots      ScheduleRoot[]
 
   @@index([enabled, nextRunAt])
   @@index([repositoryId])
@@ -847,7 +827,7 @@ model ScheduleTick {
   reason          String?
   missedCount     Int      @default(0)
   missedOverflow  Boolean  @default(false)
-  investigationId String?
+  threadId String?
   revision        Int
 
   schedule Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
@@ -884,13 +864,15 @@ model ThreadMessage {
   type        String // handoff | blocker | fact | question | reply | result
   text        String
   mode        String    @default("queue") // queue | steer
-  state       String    @default("queued") // queued | delivered | withdrawn
+  state       String    @default("queued") // queued | moved (it is a queue item) | delivered | withdrawn
   requestId   String // the sender's idempotency key; a result's is its child's end
+  stoppedBy   String? // a stop notice's JSON StoppedBy, as it was when the thread stopped
+  behindApps  String? // JSON ToolClient ids behind the words when they were sent; null in a row older than this
   createdAt   DateTime  @default(now())
   deliveredAt DateTime?
 
   // Gone with its receiver; a deleted sender's message still reaches a receiver that remains.
-  receiver Investigation @relation(fields: [toId], references: [id], onDelete: Cascade)
+  receiver Thread @relation(fields: [toId], references: [id], onDelete: Cascade)
 
   @@unique([fromId, requestId])
   @@index([toId, state])
@@ -907,8 +889,8 @@ model MessageCitation {
   sourceTurn     Int
   createdAt      DateTime @default(now())
 
-  thread       Investigation @relation("Cites", fields: [threadId], references: [id], onDelete: Cascade)
-  sourceThread Investigation @relation("CitedIn", fields: [sourceThreadId], references: [id], onDelete: Cascade)
+  thread       Thread @relation("Cites", fields: [threadId], references: [id], onDelete: Cascade)
+  sourceThread Thread @relation("CitedIn", fields: [sourceThreadId], references: [id], onDelete: Cascade)
 
   @@unique([threadId, sourceThreadId, sourceKey])
   @@index([sourceThreadId])
@@ -922,7 +904,7 @@ model ThreadWait {
   mode      String   @default("any") // any | all
   createdAt DateTime @default(now())
 
-  waiter Investigation @relation(fields: [waiterId], references: [id], onDelete: Cascade)
+  waiter Thread @relation(fields: [waiterId], references: [id], onDelete: Cascade)
 
   @@id([waiterId, targetId])
   @@map("thread_waits")
@@ -940,7 +922,7 @@ model Proposal {
   createdAt DateTime @default(now())
   decidedAt DateTime?
 
-  thread Investigation @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  thread Thread @relation(fields: [threadId], references: [id], onDelete: Cascade)
 
   @@index([threadId])
   @@map("proposals")
@@ -963,7 +945,7 @@ model PendingAction {
   executedAt  DateTime?
   deliveredAt DateTime?
 
-  caller Investigation @relation(fields: [callerId], references: [id], onDelete: Cascade)
+  caller Thread @relation(fields: [callerId], references: [id], onDelete: Cascade)
 
   @@unique([callerId, requestId])
   @@index([state])
@@ -977,7 +959,7 @@ model TreeAllowance {
   grantedAt DateTime @default(now())
   grantedBy String
 
-  root Investigation @relation(fields: [rootId], references: [id], onDelete: Cascade)
+  root Thread @relation(fields: [rootId], references: [id], onDelete: Cascade)
 
   @@map("tree_allowances")
 }
@@ -986,7 +968,7 @@ model TreeAllowance {
 /// whether the agent lets the host stop it. The steps stay in the event log.
 model SubagentSession {
   id              String    @id @default(uuid())
-  investigationId String
+  threadId String
   sessionId       String // the child's ACP session id
   parentSessionId String?
   title           String
@@ -996,9 +978,9 @@ model SubagentSession {
   startedAt       DateTime  @default(now())
   endedAt         DateTime?
 
-  investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  thread Thread @relation(fields: [threadId], references: [id], onDelete: Cascade)
 
-  @@unique([investigationId, sessionId])
+  @@unique([threadId, sessionId])
   @@map("subagent_sessions")
 }
 
@@ -1006,13 +988,13 @@ model SubagentSession {
 /// Retired by #1179: rows moved to pr_subscriptions; read only by the first poll's cursor translation (D20).
 model PrWatch {
   prId            String
-  investigationId String
+  threadId String
   until           String // checks_done | review | merged
   expiresAt       DateTime
 
-  investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  thread Thread @relation(fields: [threadId], references: [id], onDelete: Cascade)
 
-  @@id([prId, investigationId])
+  @@id([prId, threadId])
   @@index([expiresAt])
   @@map("pr_watches")
 }
@@ -1038,7 +1020,7 @@ model PrPoll {
 /// Retired by #1179: rows moved to pr_subscriptions; read only by the first poll's cursor translation (D20).
 model PrFeed {
   prId            String    @id
-  investigationId String
+  threadId String
   auto            Boolean // the PR is on the thread's own branch
   state           String    @default("watching") // watching | waiting | disconnected | expired | stopped
   reason          String?
@@ -1050,16 +1032,16 @@ model PrFeed {
   updatedAt       DateTime  @updatedAt
 
   pullRequest   PullRequest   @relation(fields: [prId], references: [id], onDelete: Cascade)
-  investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  thread Thread @relation(fields: [threadId], references: [id], onDelete: Cascade)
 
-  @@index([investigationId])
+  @@index([threadId])
   @@map("pr_feed")
 }
 
 /// A thread's subscription to one PR's events (#1179). One agent row per (thread, PR); user and auto apart.
 model PrSubscription {
   id              String    @id @default(uuid())
-  investigationId String
+  threadId String
   prId            String
   url             String // pull_requests.url: the poll's key
   createdBy       String // agent | user | auto
@@ -1076,14 +1058,15 @@ model PrSubscription {
   lastDeliveredAt DateTime?
   since           DateTime  @default(now())
   endedAt         DateTime?
+  stoppedAt       DateTime? // held by a Stop until Resume
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  investigation Investigation      @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  thread Thread      @relation(fields: [threadId], references: [id], onDelete: Cascade)
   pullRequest   PullRequest        @relation(fields: [prId], references: [id], onDelete: Cascade)
   members       PrDeliveryMember[]
 
-  @@index([investigationId])
+  @@index([threadId])
   @@index([url, state])
   @@index([prId])
   @@map("pr_subscriptions")
@@ -1092,7 +1075,7 @@ model PrSubscription {
 /// One event for one thread (#1179): recorded delivered once. `id` order is event order.
 model PrDelivery {
   id              Int       @id @default(autoincrement())
-  investigationId String
+  threadId String
   url             String
   dedupeKey       String
   kind            String // PrEventKind
@@ -1110,8 +1093,8 @@ model PrDelivery {
 
   members PrDeliveryMember[]
 
-  @@unique([investigationId, url, dedupeKey])
-  @@index([investigationId, state])
+  @@unique([threadId, url, dedupeKey])
+  @@index([threadId, state])
   @@index([wakeId])
   @@map("pr_deliveries")
 }
@@ -1136,7 +1119,7 @@ model PrOwnWrite {
   id              Int       @id @default(autoincrement())
   writeKey        String    @unique // #1131: sha256 of thread, turn, target and text
   url             String
-  investigationId String?
+  threadId String?
   by              String // agent | person
   account         String // the host login it posts as
   source          String // issue_comment | review_comment | review | note
@@ -1152,7 +1135,7 @@ model PrOwnWrite {
 /// A recurring prompt an agent set on its own thread (#1024 surface F, `cron_create`).
 model CronJob {
   id              String    @id @default(uuid())
-  investigationId String
+  threadId String
   name            String
   schedule        String // five-field cron, host local time
   prompt          String
@@ -1161,29 +1144,73 @@ model CronJob {
   expiresAt       DateTime?
   lastFiredAt     DateTime?
   pendingSince    DateTime? // a fire waits for the thread's next cron wake
+  createdBy       String    @default("agent") // agent | user
+  skipIfBusy      Boolean   @default(false)
+  pausedAt        DateTime? // the person's own pause
+  stoppedAt       DateTime? // a Stop's pause; only Resume clears it
   skipped         Int       @default(0)
   createdAt       DateTime  @default(now())
 
-  investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  thread Thread @relation(fields: [threadId], references: [id], onDelete: Cascade)
 
-  @@index([investigationId])
+  @@index([threadId])
   @@index([nextAt])
   @@map("cron_jobs")
 }
 
+/// What became of each cron fire: one row per due time, or per missed range. No relation to
+/// the job, so it outlives a one-shot; the last 100 per job are kept.
+model CronFire {
+  id              String   @id @default(uuid())
+  threadId String  
+  jobId           String
+  jobName         String
+  dueAt           DateTime
+  lastDueAt       DateTime
+  count           Int      @default(1)
+  outcome         String   @default("waiting") // CronFireOutcomeSchema
+  heldBy          String? // provider | stop
+  wakeId          String? // the cron wake that carried it
+  runNow          Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  thread Thread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, dueAt])
+  @@index([threadId, outcome])
+  @@map("cron_fires")
+}
+
 /// A secret a run asked the user for (#1024 spec B): the value is encrypted, never
-/// shown again, and reaches the run only as an environment variable.
+/// shown again, and reaches the run as an environment variable or a one-turn file.
 model SecretRequested {
   id              String    @id @default(uuid())
-  investigationId String
+  threadId String
   requestId       String    @unique // the ask's id
   name            String // the environment variable the agent is told
+  fileDelivery    Boolean   @default(false)
+  consumedAt      DateTime?
   valueEnc        String?
   createdAt       DateTime  @default(now())
   answeredAt      DateTime?
 
-  investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  thread Thread @relation(fields: [threadId], references: [id], onDelete: Cascade)
 
-  @@index([investigationId])
+  @@index([threadId])
   @@map("secrets_requested")
+}
+
+/// One action on many threads (#1334 L16): the set counted, then what applying it did to each.
+model ThreadBatch {
+  id        String    @id @default(uuid())
+  action    String // stop | settle | archive | delete
+  state     String    @default("counted") // counted | applied | undone
+  byThread  String? // the thread whose agent asked; null is a person
+  items     String // JSON ThreadBatchItem[]: the fixed set, with each thread's state before
+  at        DateTime? // when it was applied
+  undoUntil DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([createdAt])
+  @@map("thread_batches")
 }

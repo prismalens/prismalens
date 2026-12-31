@@ -1,0 +1,38 @@
+{
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.85.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"say": "INSTANCE_ENV={{env:CLAUDE_CONFIG_DIR}}|{{env:HARNESS_ENV}}:END"
+			},
+			{
+				"think": "The message names the API's latency. Start with recent changes."
+			},
+			{
+				"say": "Looking at **recent commits** first.\n\n"
+			},
+			{
+				"tool": {
+					"id": "toolu_01",
+					"title": "`git log --oneline -5`",
+					"rawInput": {
+						"command": "git log --oneline -5"
+					},
+					"output": "d37d888 Schema cleanup: drop unused books title index\n1a2b3c4 Bump flask"
+				}
+			},
+			{
+				"say": "Commit `d37d888` dropped an index the list query uses:\n\n- `GET /books` now scans the table\n- p99 rose right after the deploy\n"
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "On your question (*{{prompt}}*): the index drop is still the only change in the window."
+		}
+	],
+	"images": true
+}

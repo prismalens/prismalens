@@ -3,6 +3,7 @@
 
 // The launcher's runtime cache, pointer, network and signal handling, run as a real child
 // process against real archives in local mirrors (#717).
+import "../lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import fsModule, {
 	existsSync,
@@ -14,7 +15,7 @@ import fsModule, {
 	writeFileSync,
 } from "node:fs";
 import net from "node:net";
-import { join, sep } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { after, test } from "node:test";
 import tls from "node:tls";
@@ -47,6 +48,7 @@ import {
 	prune,
 	readPointer,
 	retryAfterMs,
+	skewMessage,
 	TARGETS,
 	tryLock,
 } from "./launcher.mjs";
@@ -60,7 +62,7 @@ function setup(version = "0.5.6") {
 	const dir = workdir();
 	const bin = installLauncher(join(dir, "pkg"), version);
 	const mirror = join(dir, "mirror");
-	const cache = join(dir, "cache");
+	const cache = join(dir, "install", "npm");
 	return { dir, bin, mirror, cache };
 }
 
@@ -68,7 +70,7 @@ test("first run downloads, verifies and runs; the next run needs no network", as
 	const { bin, mirror, cache } = setup();
 	const { url } = release(mirror, "0.5.6");
 	const env = {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_INSTALL: "standalone",
 	};
 	const first = await launch(bin, ["hello", "--exit", "7"], {
@@ -79,7 +81,7 @@ test("first run downloads, verifies and runs; the next run needs no network", as
 	const seen = lastJson(first.stdout);
 	assert.deepEqual(seen.argv, ["hello", "--exit", "7"]);
 	assert.equal(seen.version, "0.5.6");
-	assert.equal(seen.install, null);
+	assert.equal(seen.install, "npm");
 	assert.equal(seen.channel, "stable");
 	const offline = await launch(bin, ["--exit", "0"], {
 		...env,
@@ -93,7 +95,7 @@ test("a tampered archive is refused and nothing is cached or pointed at", async 
 	const { bin, mirror, cache } = setup();
 	const { url } = release(mirror, "0.5.6", { tamper: true });
 	const r = await launch(bin, [], {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: url,
 	});
 	assert.equal(r.status, 1);
@@ -110,7 +112,7 @@ test("stable -> nightly -> stable switches only after verifying, and runs what t
 	release(mirror, "0.5.6");
 	const { url } = release(mirror, "0.5.7-nightly.20261117.3");
 	const env = {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: url,
 	};
 	assert.equal(lastJson((await launch(bin, [], env)).stdout).version, "0.5.6");
@@ -144,7 +146,11 @@ test("stable -> nightly -> stable switches only after verifying, and runs what t
 		"a failed switch moved the pointer",
 	);
 
-	const back = await launch(bin, ["--launcher-switch", "stable"], env);
+	// Going back from the nightly to the older stable takes the opt-in (#1239).
+	const back = await launch(bin, ["--launcher-switch", "stable"], {
+		...env,
+		PRISMALENS_ALLOW_DOWNGRADE: "1",
+	});
 	assert.equal(back.status, 0, back.stderr);
 	assert.equal(lastJson((await launch(bin, [], env)).stdout).version, "0.5.6");
 	assert.equal(readPointer(cache, HOST).previous.channel, "nightly");
@@ -169,12 +175,22 @@ test("a switch to a runtime older than the workspace database is refused before 
 		migrations: ["20260901000000_init", "20261117000000_threads"],
 	});
 	const env = {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: url,
 	};
 	const workspace = join(dir, "ws");
-	mkdirSync(workspace);
-	database(join(workspace, "prismalens.db"), [
+	mkdirSync(join(workspace, "data"), { recursive: true });
+	writeFileSync(
+		join(workspace, "home.json"),
+		JSON.stringify({
+			format: 1,
+			instanceId: "00000000-0000-4000-8000-000000000001",
+			port: 3000,
+			createdBy: "0.6.0",
+			createdAt: "2026-01-01T00:00:00.000Z",
+		}),
+	);
+	database(join(workspace, "data", "prismalens.db"), [
 		"20260901000000_init",
 		"20261117000000_threads",
 	]);
@@ -185,7 +201,7 @@ test("a switch to a runtime older than the workspace database is refused before 
 			"nightly",
 			"--version",
 			"0.5.7-nightly.20261117.3",
-			"--workspace",
+			"--home",
 			workspace,
 		],
 		env,
@@ -193,26 +209,27 @@ test("a switch to a runtime older than the workspace database is refused before 
 	assert.equal(up.status, 0, up.stderr);
 	const down = await launch(
 		bin,
-		["--launcher-switch", "stable", "--workspace", workspace],
-		env,
+		["--launcher-switch", "stable", "--home", workspace],
+		// Past the older-version refusal, to the migration check.
+		{ ...env, PRISMALENS_ALLOW_DOWNGRADE: "1" },
 	);
 	assert.equal(down.status, 1);
 	assert.equal(
 		down.stderr.trim(),
-		`prismalens: ${join(workspace, "prismalens.db")} records a migration PrismaLens 0.5.6 does not ship (20261117000000_threads). Switching would leave pl up refusing to start ("migrations this build does not ship"). Nothing was changed: this copy stays on nightly 0.5.7-nightly.20261117.3. To go to 0.5.6 anyway, restore the prismalens.db.bak-* file made before those migrations, then switch again.`,
+		`prismalens: ${join(workspace, "data", "prismalens.db")} records a migration PrismaLens 0.5.6 does not ship (20261117000000_threads). Switching would leave pl up refusing to start ("migrations this build does not ship"). Nothing was changed: this copy stays on nightly 0.5.7-nightly.20261117.3. To go to 0.5.6 anyway, restore the backup in ${join(workspace, "data")}/backups made before those migrations, then switch again.`,
 	);
 	assert.equal(readPointer(cache, HOST).current.channel, "nightly");
 });
 
-test("cr-4602067336: under a newer launcher, a pruned nightly falls back to the previous stable it recorded and says so to the runtime", async () => {
+test("under a newer launcher too, a pruned nightly never falls back to the older stable it recorded", async () => {
 	const dir = workdir();
 	const mirror = join(dir, "mirror");
-	const cache = join(dir, "cache");
+	const cache = join(dir, "install", "npm");
 	release(mirror, "0.5.5");
 	release(mirror, "0.5.6");
 	const { url } = release(mirror, "0.5.7-nightly.20261117.3");
 	const env = {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: url,
 	};
 	// Launcher 0.5.5 runs its stable, then moves to a nightly, so the previous runtime is stable 0.5.5.
@@ -234,52 +251,13 @@ test("cr-4602067336: under a newer launcher, a pruned nightly falls back to the 
 		["--exit", "0"],
 		env,
 	);
-	assert.equal(r.status, 0, r.stderr);
-	// The runtime pl upgrade records: stable 0.5.5 under launcher 0.5.6.
-	const ran = lastJson(r.stdout);
-	assert.equal(ran.version, "0.5.5");
-	assert.equal(ran.channel, "stable");
-});
-
-test("a pointed-at nightly that was pruned from the server falls back to the recorded previous", async () => {
-	const { bin, mirror, cache } = setup();
-	release(mirror, "0.5.6");
-	const { url } = release(mirror, "0.5.7-nightly.20261117.3");
-	const env = {
-		PRISMALENS_LAUNCHER_DIR: cache,
-		PRISMALENS_RELEASE_BASE_URL: url,
-	};
-	assert.equal(
-		(
-			await launch(
-				bin,
-				[
-					"--launcher-switch",
-					"nightly",
-					"--version",
-					"0.5.7-nightly.20261117.3",
-				],
-				env,
-			)
-		).status,
-		0,
-	);
-	const pointer = readPointer(cache, HOST);
-	rmSync(join(cache, pointer.current.dir), { recursive: true });
-	rmSync(join(mirror, "v0.5.7-nightly.20261117.3"), { recursive: true });
-	const r = await launch(bin, ["--exit", "0"], env);
-	assert.equal(r.status, 0, r.stderr);
+	assert.equal(r.status, 1, r.stderr);
+	assert.equal(r.stdout, "");
 	assert.match(
 		r.stderr,
-		/nightly 0\.5\.7-nightly\.20261117\.3 is no longer on the release server \(nightlies are pruned\) and is not cached here\. Running stable 0\.5\.6, recorded as previous/,
+		/nightly 0\.5\.7-nightly\.20261117\.3 is no longer on the release server \(nightlies are pruned\) and is not cached here, so nothing was started\. Run prismalens --launcher-switch nightly/,
 	);
-	assert.doesNotMatch(r.stderr, /404|does not exist/);
-	assert.equal(lastJson(r.stdout).version, "0.5.6");
-	assert.equal(
-		readPointer(cache, HOST).current.channel,
-		"nightly",
-		"the fallback moved the pointer",
-	);
+	assert.deepEqual(readPointer(cache, HOST).current, pointer.current);
 });
 
 test("eight launchers starting on an empty cache download once and all run", async () => {
@@ -288,7 +266,7 @@ test("eight launchers starting on an empty cache download once and all run", asy
 	const srv = await httpsServer(serveDir(mirror));
 	servers.push(srv);
 	const env = {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: srv.url,
 		NODE_EXTRA_CA_CERTS: tlsCert().file,
 	};
@@ -306,7 +284,7 @@ test("a damaged cached runtime is moved aside, downloaded again once, and runs",
 	const { bin, mirror, cache } = setup();
 	const { url } = release(mirror, "0.5.6");
 	const env = {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: url,
 	};
 	assert.equal((await launch(bin, [], env)).status, 0);
@@ -456,7 +434,7 @@ test("a mirror URL must be https: or file:, and its credentials never reach the 
 	servers.push(srv);
 	const base = srv.url.replace("https://", "https://user:S3CRET-T0KEN@");
 	const env = {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		NODE_EXTRA_CA_CERTS: tlsCert().file,
 	};
 	const ok = await launch(bin, ["--exit", "0"], {
@@ -467,13 +445,13 @@ test("a mirror URL must be https: or file:, and its credentials never reach the 
 	assert.ok(auths.every((a) => a?.startsWith("Basic ")));
 	const bad = await launch(
 		bin,
-		["--launcher-switch", "nightly", "--version", "0.5.9-nightly.1.1"],
+		["--launcher-switch", "nightly", "--version", "0.5.9-nightly.20990101.1"],
 		{ ...env, PRISMALENS_RELEASE_BASE_URL: base },
 	);
 	assert.equal(bad.status, 1);
 	assert.match(
 		bad.stderr,
-		/https:\/\/127\.0\.0\.1:\d+\/v0\.5\.9-nightly\.1\.1\/SHA256SUMS does not exist/,
+		/https:\/\/127\.0\.0\.1:\d+\/v0\.5\.9-nightly\.20990101\.1\/SHA256SUMS does not exist/,
 	);
 	for (const r of [ok, bad]) assert.doesNotMatch(r.stdout + r.stderr, /S3CRET/);
 	const plain = await launch(bin, [], {
@@ -492,7 +470,7 @@ test("a redirect to plain http is refused, so an http hop cannot swap the archiv
 	);
 	servers.push(srv);
 	const r = await launch(bin, [], {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: srv.url,
 		NODE_EXTRA_CA_CERTS: tlsCert().file,
 	});
@@ -517,7 +495,7 @@ test("429 with Retry-After is waited out", async () => {
 	});
 	servers.push(srv);
 	const r = await launch(bin, ["--exit", "0"], {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: srv.url,
 		NODE_EXTRA_CA_CERTS: tlsCert().file,
 	});
@@ -555,7 +533,7 @@ test("downloads go through HTTPS_PROXY", async () => {
 	await new Promise((r) => proxy.listen(0, "127.0.0.1", r));
 	servers.push(proxy);
 	const r = await launch(bin, ["--exit", "0"], {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: srv.url.replace("127.0.0.1", "localhost"),
 		NODE_EXTRA_CA_CERTS: tlsCert().file,
 		HTTPS_PROXY: `http://127.0.0.1:${proxy.address().port}`,
@@ -600,7 +578,7 @@ test("npm's proxy, noproxy and cafile stand in when the environment sets none", 
 test("an unreachable github.com names the proxy and the mirror variable", async () => {
 	const { bin, cache } = setup();
 	const r = await launch(bin, [], {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		HTTPS_PROXY: "http://127.0.0.1:9",
 		PRISMALENS_LAUNCHER_TIMEOUT_SECONDS: "3",
 	});
@@ -610,7 +588,7 @@ test("an unreachable github.com names the proxy and the mirror variable", async 
 		/couldn't reach github\.com .*set HTTPS_PROXY.*set PRISMALENS_RELEASE_BASE_URL to a mirror of https:\/\/github\.com\/prismalens\/prismalens\/releases\/download; pl --launcher-help shows how/,
 	);
 	const help = await launch(bin, ["--launcher-help"], {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 	});
 	assert.match(
 		help.stdout,
@@ -628,7 +606,7 @@ test("signals reach the app exactly once, from the group or from the launcher al
 	const { dir, bin, mirror, cache } = setup();
 	const { url } = release(mirror, "0.5.6");
 	const env = {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: url,
 	};
 	assert.equal((await launch(bin, ["--exit", "0"], env)).status, 0);
@@ -696,7 +674,7 @@ test("a command that ends on its own still exits with the IPC channel open", asy
 	const { bin, mirror, cache } = setup();
 	const { url } = release(mirror, "0.5.6");
 	const r = await launch(bin, ["--exit", "3"], {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: url,
 	});
 	assert.equal(r.status, 3);
@@ -710,7 +688,7 @@ test("a pinned digest is the only one that installs: a release swapped with its 
 	const pinned = sha256(readFileSync(join(mirror, "v0.5.6", real.name)));
 	const bin = installLauncher(join(dir, "pkg"), "0.5.6", { [HOST]: pinned });
 	const env = {
-		PRISMALENS_LAUNCHER_DIR: join(dir, "cache"),
+		PRISMALENS_INSTALL_DIR: join(dir, "install"),
 		PRISMALENS_RELEASE_BASE_URL: real.url,
 	};
 	rmSync(join(mirror, "v0.5.6", "SHA256SUMS"));
@@ -720,7 +698,7 @@ test("a pinned digest is the only one that installs: a release swapped with its 
 	release(mirror, "0.5.6", { migrations: ["20260901000000_init", "swapped"] });
 	const swapped = await launch(bin, ["--exit", "0"], {
 		...env,
-		PRISMALENS_LAUNCHER_DIR: join(dir, "cache-2"),
+		PRISMALENS_INSTALL_DIR: join(dir, "install-2"),
 	});
 	assert.equal(swapped.status, 1);
 	assert.match(
@@ -736,7 +714,7 @@ test("a nightly whose release changed after it was verified is not reinstalled",
 	release(mirror, "0.5.6");
 	const { url } = release(mirror, "0.5.7-nightly.20261117.3");
 	const env = {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: url,
 	};
 	assert.equal(
@@ -781,7 +759,7 @@ test("a lock left by a dead launcher, or one with no pid, does not block the nex
 	const old = new Date(Date.now() - 120_000);
 	utimesSync(join(cache, `.lock-pointer-${HOST}`), old, old);
 	const r = await launch(bin, ["--exit", "0"], {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: url,
 		PRISMALENS_LAUNCHER_TIMEOUT_SECONDS: "20",
 	});
@@ -880,7 +858,7 @@ test("finding 6: a reused pid holds nothing once its owner's heartbeat stops", a
 	const old = new Date(Date.now() - 120_000);
 	utimesSync(join(lockDir, reused.token), old, old);
 	const r = await launch(bin, ["--exit", "0"], {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: url,
 		PRISMALENS_LAUNCHER_TIMEOUT_SECONDS: "20",
 	});
@@ -938,7 +916,7 @@ const fallbackSetup = (...migrationSets) => {
 		logs,
 		net,
 		want,
-		cache: join(dir, "cache"),
+		cache: join(dir, "install", "npm"),
 		archiveIn,
 	};
 };
@@ -1052,7 +1030,7 @@ async function brokenMirror(how) {
 		mirror,
 		github,
 		genuine: sha256(bytes),
-		cache: join(dir, "cache"),
+		cache: join(dir, "install", "npm"),
 		archive,
 	};
 }
@@ -1093,3 +1071,58 @@ test("a mirror that never answers is dropped after its idle timeout, not after t
 	assert.equal(logs.length, 1);
 	assert.match(logs[0], /^couldn't reach 127\.0\.0\.1:\d+ /);
 });
+
+test("retired migration histories explain that the database cannot upgrade", () => {
+	const file = "workspace/data/prismalens.db";
+	const want = { version: "0.6.0" };
+	const current = { channel: "nightly", version: "0.5.7" };
+	assert.equal(
+		skewMessage(file, want, ["20260803122809_init"], current),
+		`${file} was created by a PrismaLens version whose migration history was replaced before 0.6.0; it does not upgrade. Nothing was changed: this copy stays on nightly 0.5.7. To go to 0.6.0 anyway, move the file aside or point PRISMALENS_HOME at a different directory, then switch again.`,
+	);
+	assert.equal(
+		skewMessage(file, want, ["20260911192405_init"], undefined),
+		`${file} was created by a PrismaLens version whose migration history was replaced before 0.6.0; it does not upgrade. Nothing was changed: this copy stays on its current version. To go to 0.6.0 anyway, move the file aside or point PRISMALENS_HOME at a different directory, then switch again.`,
+	);
+});
+
+for (const init of ["20260911192405_init", "20261212000000_baseline_060"])
+	test(`a switch refuses ${init} without changing the pointer or database`, async () => {
+		const { dir, bin, mirror, cache } = setup();
+		const { url } = release(mirror, "0.5.6", {
+			migrations: ["20261001000000_init"],
+		});
+		const env = {
+			PRISMALENS_INSTALL_DIR: dirname(cache),
+			PRISMALENS_RELEASE_BASE_URL: url,
+		};
+		assert.equal((await launch(bin, ["--exit", "0"], env)).status, 0);
+		const pointer = readPointer(cache, HOST);
+		const workspace = join(dir, "ws");
+		mkdirSync(join(workspace, "data"), { recursive: true });
+		writeFileSync(
+			join(workspace, "home.json"),
+			JSON.stringify({
+				format: 1,
+				instanceId: "00000000-0000-4000-8000-000000000001",
+				port: 3000,
+				createdBy: "0.5.0",
+				createdAt: "2026-01-01T00:00:00.000Z",
+			}),
+		);
+		const file = join(workspace, "data", "prismalens.db");
+		database(file, [init]);
+		const before = readFileSync(file);
+		const result = await launch(
+			bin,
+			["--launcher-switch", "stable", "--home", workspace],
+			env,
+		);
+		assert.equal(result.status, 1);
+		assert.equal(
+			result.stderr.trim(),
+			`prismalens: ${file} was created by a PrismaLens version whose migration history was replaced before 0.5.6; it does not upgrade. Nothing was changed: this copy stays on stable 0.5.6. To go to 0.5.6 anyway, move the file aside or point PRISMALENS_HOME at a different directory, then switch again.`,
+		);
+		assert.deepEqual(readPointer(cache, HOST), pointer);
+		assert.deepEqual(readFileSync(file), before);
+	});

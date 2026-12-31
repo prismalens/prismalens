@@ -7,7 +7,7 @@
 import { openSync, readFileSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { join } from "node:path";
-import crossSpawn from "cross-spawn";
+import { spawn as crossSpawn } from "cross-spawn";
 import { killTree } from "./gate-portable.mjs";
 
 const WIN = process.platform === "win32";

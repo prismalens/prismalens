@@ -1,0 +1,54 @@
+{
+	"description": "A scripted turn for the transcript journeys (e2e/journeys/transcript.spec.ts).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.85.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"say": "Three commands.\n\n"
+			},
+			{
+				"tool": {
+					"id": "c1",
+					"title": "`printf '%s' \"$HOME\" --depth 2`",
+					"rawInput": {
+						"command": "printf '%s' \"$HOME\" --depth 2"
+					},
+					"output": "printed"
+				}
+			},
+			{
+				"tool": {
+					"id": "c2",
+					"title": "`make check`",
+					"rawInput": {
+						"command": "make check"
+					},
+					"fail": "queue is full\nexit code 2"
+				}
+			},
+			{
+				"update": {
+					"sessionUpdate": "tool_call",
+					"toolCallId": "c3",
+					"title": "`make watch`",
+					"kind": "execute",
+					"status": "in_progress",
+					"rawInput": {
+						"command": "make watch"
+					}
+				}
+			},
+			{
+				"waitForCancel": true
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "Noted: {{prompt}}."
+		}
+	]
+}

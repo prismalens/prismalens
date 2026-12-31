@@ -25,10 +25,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A failed candidate or leg holds only this agent, reported by `publish`; the run goes red only
+  # when `publish` cannot reach a verdict or report it.
   candidate:
     name: Candidate (${{ inputs.agent }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    continue-on-error: true
     permissions:
       contents: read
     outputs:
@@ -41,11 +44,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo
       - name: Pick the newest release past its soak
         id: pick
@@ -68,6 +71,7 @@ jobs:
           ADAPTER: ${{ steps.pick.outputs.adapter }}
         run: |
           set -e
+          exec 2> >(tee -a "$RUNNER_TEMP/candidate.err" >&2)
           node scripts/agent-bump.mjs apply --agent "$AGENT" ${CLI:+--cli "$CLI"} ${ADAPTER:+--adapter "$ADAPTER"}
           pkg=$(node scripts/agent-bump.mjs package --agent "$AGENT")
           [ -z "$CLI" ] || node scripts/agent-locks.mjs regen "$pkg"
@@ -75,17 +79,18 @@ jobs:
             node scripts/agent-adapter-sdk.mjs
             npx --yes "$(node -p "require('./package.json').packageManager")" install --lockfile-only --ignore-scripts
           fi
-      # The source-read facts the move leaves to re-read, and each moved package's cancel, session and sub-agent hunks.
-      - name: The facts the PR body asks a person to re-read
+      # Moves verifiedAt on source-read facts whose packages changed no watched line; lists the rest and each moved package's watched hunks.
+      - name: Re-verify the unchanged facts and list the ones to re-read
         if: steps.pick.outputs.found == 'true'
         env:
           AGENT: ${{ inputs.agent }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
+          exec 2> >(tee -a "$RUNNER_TEMP/candidate.err" >&2)
           node scripts/agent-bump.mjs moves --agent "$AGENT" --base HEAD > "$RUNNER_TEMP/moves.json"
-          pnpm install --frozen-lockfile --ignore-scripts --filter "@prismalens/config..."
-          pnpm --filter "@prismalens/config..." build
+          pnpm install --frozen-lockfile --ignore-scripts --filter "prismalens..."
+          pnpm turbo run build --filter=prismalens...
           : > "$RUNNER_TEMP/facts.md"
           MOVED="$RUNNER_TEMP/moves.json" node scripts/agent-facts.mjs sync --body "$RUNNER_TEMP/facts.md"
       - name: Keep the candidate as a patch, named by its digest
@@ -94,7 +99,7 @@ jobs:
         run: |
           git add -A
           git diff --cached --binary > "$RUNNER_TEMP/candidate.patch"
-          echo "digest=$(sha256sum "$RUNNER_TEMP/candidate.patch" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          echo "digest=$(sha256sum < "$RUNNER_TEMP/candidate.patch" | cut -c1-16)" >> "$GITHUB_OUTPUT"
           git diff --cached --stat
       - if: steps.pick.outputs.found == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -104,15 +109,26 @@ jobs:
             ${{ runner.temp }}/candidate.patch
             ${{ runner.temp }}/facts.md
           retention-days: 7
+      - name: Keep why the candidate could not be built
+        if: failure() && steps.pick.outputs.found == 'true'
+        run: |
+          { sed '/^node:internal/,$d' "$RUNNER_TEMP/candidate.err" 2>/dev/null | tail -n 15; } > "$RUNNER_TEMP/candidate-error.txt" || true
+      - if: failure() && steps.pick.outputs.found == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candidate-error-${{ inputs.agent }}
+          path: ${{ runner.temp }}/candidate-error.txt
+          retention-days: 7
 
   conformance:
     name: Conformance (${{ inputs.agent }}, ${{ matrix.os }})
     needs: candidate
-    if: needs.candidate.outputs.found == 'true'
+    if: needs.candidate.outputs.found == 'true' && needs.candidate.outputs.digest != ''
+    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     # Runs freshly published packages and their install scripts: read-only, no token.
@@ -132,17 +148,18 @@ jobs:
           DIGEST: ${{ needs.candidate.outputs.digest }}
         run: |
           patch="$RUNNER_TEMP/candidate/candidate.patch"
-          [ "$(sha256sum "$patch" | cut -c1-16)" = "$DIGEST" ] || { echo "::error::candidate digest differs"; exit 1; }
+          # From stdin: given a path holding a backslash, as on Windows, sha256sum prefixes its sum with one.
+          [ "$(sha256sum < "$patch" | cut -c1-16)" = "$DIGEST" ] || { echo "::error::candidate digest differs"; exit 1; }
           git apply --binary "$patch"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: pnpm install --frozen-lockfile
       - name: Build what the product launches the agent with
-        run: pnpm --filter "@prismalens/contracts..." --filter "@prismalens/integrations..." --filter "@prismalens/engine..." --filter "@prismalens/config..." --filter @prismalens/agent-adapters build
+        run: pnpm exec turbo run build --filter="prismalens..."
       - name: The pin's locks hold, and install into a path with a space
         shell: bash
         env:
@@ -151,23 +168,71 @@ jobs:
           node scripts/agent-locks.mjs check
           pkg=$(node scripts/agent-bump.mjs package --agent "$AGENT")
           node scripts/agent-locks.mjs install "$pkg" --into "$RUNNER_TEMP/dir with space"
-      # initialize and session/new through agent-host, held to the descriptor's probed facts.
-      - name: Zero-token probe at the candidate pin
+      - name: Install the candidate through the product
+        id: product
         shell: bash
         env:
           AGENT: ${{ inputs.agent }}
-        run: node scripts/agent-bump.mjs probe --agent "$AGENT"
+        run: node scripts/agent-install-as-product.mjs "$AGENT" --candidate
+      # initialize and session/new through agent-host, held to the descriptor's probed facts.
+      - name: Zero-token probe at the candidate pin
+        id: probe
+        shell: bash
+        env:
+          AGENT: ${{ inputs.agent }}
+        run: node scripts/agent-bump.mjs probe --agent "$AGENT" 2>&1 | tee "$RUNNER_TEMP/agent-probe.log"
       - name: Allow Codex's sandbox
         if: inputs.agent == 'codex' && runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # The admission (R1-R11, R11 killed mid-turn) and this agent's behaviour-matrix rows against aimock.
       - name: Admission and behaviour matrix against the scripted model
+        id: admission
+        shell: bash
         if: runner.os == 'Linux'
         env:
           AGENT: ${{ inputs.agent }}
         run: |
-          bin=$(node scripts/agent-locks.mjs install "$(node scripts/agent-bump.mjs package --agent "$AGENT")")
-          PATH="$bin:$PATH" node scripts/admission-fake.mjs "$AGENT" "$GITHUB_WORKSPACE" --repeat 3
+          PATH="$MANAGED_AGENT_BIN:$PATH" node scripts/admission-fake.mjs "$AGENT" "$GITHUB_WORKSPACE" --repeat 3 2>&1 | tee "$RUNNER_TEMP/agent-admission.log"
+      - name: Record the observed compatibility verdict
+        if: always() && (steps.product.outcome == 'failure' || steps.probe.outcome == 'failure' || steps.admission.outcome == 'failure' || steps.admission.outcome == 'success' || (runner.os != 'Linux' && steps.probe.outcome == 'success'))
+        shell: bash
+        env:
+          AGENT: ${{ inputs.agent }}
+          OS: ${{ matrix.os }}
+          PROBE: ${{ steps.probe.outcome }}
+          ADMISSION: ${{ steps.admission.outcome }}
+          PROBE_MISMATCH: ${{ steps.probe.outputs.mismatch }}
+          ADMISSION_MISMATCH: ${{ steps.admission.outputs.mismatch }}
+          CLI: ${{ needs.candidate.outputs.cli }}
+          ADAPTER: ${{ needs.candidate.outputs.adapter }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/ratings"
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from "node:fs";
+          import { join } from "node:path";
+          import { managedComponents } from "./packages/wire/dist/config/providers/harness.js";
+          import { agentPins } from "./scripts/agent-pins.mjs";
+          const { AGENT, OS, PROBE, ADMISSION, RUNNER_TEMP, CLI, ADAPTER } = process.env;
+          const pin = agentPins().find((item) => item.agent === AGENT);
+          const failed = PROBE === "failure" ? "probe" : ADMISSION === "failure" ? "admission" : null;
+          const mismatch = failed && process.env[failed.toUpperCase() + "_MISMATCH"] === "true";
+          const ok = mismatch ? false : !failed && PROBE === "success" ? true : null;
+          const lines = failed ? readFileSync(join(RUNNER_TEMP, "agent-" + failed + ".log"), "utf8").split(/\r?\n/) : [];
+          const note = lines.find((line) => /fail|error|timeout/i.test(line)) ?? lines.find(Boolean) ?? "";
+          for (const [component, version] of [[AGENT, CLI], [managedComponents[AGENT].adapter, ADAPTER]]) {
+            if (!version) continue;
+            writeFileSync(join(RUNNER_TEMP, "ratings", "leg-" + component + ".json"), JSON.stringify({
+              component, version, os: OS, tier: failed === "probe" ? 1 : pin.tier, ok, note,
+            }));
+          }
+          NODE
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: managed-leg-${{ matrix.os }}_${{ inputs.agent }}
+          path: ${{ runner.temp }}/ratings/leg-*.json
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Record this leg's result for the publish gate
         if: always()
         shell: bash
@@ -186,13 +251,21 @@ jobs:
   publish:
     name: Publish or hold (${{ inputs.agent }})
     needs: [candidate, conformance]
-    if: always() && needs.candidate.outputs.found == 'true'
+    if: always() && needs.candidate.outputs.found != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
       issues: write
     steps:
+      # `candidate` is continue-on-error, so a failed setup or pick reddens the run only here.
+      - name: Discovery reached a verdict
+        if: needs.candidate.outputs.found != 'true'
+        env:
+          AGENT: ${{ inputs.agent }}
+        run: |
+          echo "::error::${AGENT}: the candidate job gave no pick result, so there is no verdict; see its log"
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           token: ${{ secrets.token || github.token }}
@@ -224,9 +297,7 @@ jobs:
           git commit -qam "$title"
           git push --force origin "$branch"
           { node scripts/agent-bump.mjs body --agent "$AGENT"; cat "$RUNNER_TEMP/bump/facts.md"; } > "$RUNNER_TEMP/body.md"
-          gh pr view "$branch" --json number >/dev/null 2>&1 \
-            && gh pr edit "$branch" --title "$title" --body-file "$RUNNER_TEMP/body.md" \
-            || gh pr create --head "$branch" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          node scripts/agent-bump.mjs pr --branch "$branch" --title "$title" --body-file "$RUNNER_TEMP/body.md"
       - name: Report the held candidate on the pin-bump issue
         if: steps.gate.outputs.verdict == 'hold' && !inputs.dry-run
         env:
@@ -242,6 +313,8 @@ jobs:
       - name: Dry run
         if: inputs.dry-run
         env:
+          AGENT: ${{ inputs.agent }}
           VERDICT: ${{ steps.gate.outputs.verdict }}
+          WHY: ${{ steps.gate.outputs.why }}
         run: |
-          echo "Dry run: the candidate would ${VERDICT}." >> "$GITHUB_STEP_SUMMARY"
+          echo "Dry run: ${AGENT}'s candidate would ${VERDICT}${WHY:+ (${WHY})}." >> "$GITHUB_STEP_SUMMARY"

@@ -6,6 +6,7 @@
 import { execSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { threadPath } from "../../lib/thread-paths.mjs";
 import { loadSession } from "../fake-acp-agent.mjs";
 
 /** @param {string} name */
@@ -29,13 +30,14 @@ export function stateDir(/** @type {string} */ name) {
 /**
  * Pairs as the host's own browser does (`pl pair --operator`) and returns a JSON client.
  * @param {string} url
+ * @param {Record<string, string | undefined>} [env] names the server's workspace
  */
-export async function connect(url) {
-	if (!process.env.PRISMALENS_WORKSPACE_DIR)
-		throw new Error("Set PRISMALENS_WORKSPACE_DIR to the server's workspace.");
+export async function pairClient(url, env = process.env) {
+	if (!env.PRISMALENS_HOME)
+		throw new Error("Set PRISMALENS_HOME to the server's workspace.");
 	const out = execSync(
-		"pnpm --silent --filter prismalens dev pair --operator",
-		{ encoding: "utf8", env: process.env },
+		"pnpm --silent --filter prismalens cli pair --operator",
+		{ windowsHide: true, encoding: "utf8", env },
 	);
 	const token = out.match(/\/pair#([^\s#]+)/)?.[1];
 	if (!token) throw new Error(`No pairing link in:\n${out}`);
@@ -76,6 +78,12 @@ export async function connect(url) {
 			);
 		return text ? JSON.parse(text) : undefined;
 	};
+	return { api, cookie };
+}
+
+/** A paired client on a server ready to run the fake agents. @param {string} url */
+export async function connect(url) {
+	const { api, cookie } = await pairClient(url);
 	// The fake agents answer as Claude Code; a server with no agent chosen takes it.
 	await api("/settings/harness/check", {
 		method: "POST",
@@ -123,7 +131,7 @@ async function sent(url, init) {
  * @param {Record<string, unknown>} [subject]
  */
 export async function startThread(api, session, title, subject) {
-	const { investigationId: id } = await api("/threads", {
+	const { threadId: id } = await api("/threads", {
 		method: "POST",
 		body: {
 			subject: subject ?? { kind: "none" },
@@ -136,7 +144,7 @@ export async function startThread(api, session, title, subject) {
 	} catch (e) {
 		// The thread runs already: stop it, so a caller's failure leaves no load behind.
 		await retry(() =>
-			api(`/investigations/${id}/cancel`, {
+			api(`${threadPath(id)}/cancel`, {
 				method: "POST",
 				body: {},
 				ok: [409],
@@ -169,7 +177,7 @@ export async function retry(fn) {
 }
 
 /**
- * Polls `GET /investigations/:id` until `done(run)`; throws after `ms`.
+ * Polls `GET /threads/:id` until `done(run)`; throws after `ms`.
  * @param {(path: string) => Promise<any>} api
  * @param {string} id
  * @param {(run: any) => boolean} done
@@ -177,7 +185,7 @@ export async function retry(fn) {
 export async function waitFor(api, id, done, ms = 60_000, what = "the run") {
 	const until = Date.now() + ms;
 	while (Date.now() < until) {
-		const run = await api(`/investigations/${id}`);
+		const run = await api(`${threadPath(id)}`);
 		if (done(run)) return run;
 		await sleep(500);
 	}
@@ -194,7 +202,7 @@ export async function events(api, id) {
 	let cursor = null;
 	do {
 		const out = await api(
-			`/investigations/${id}/events?limit=200${cursor === null ? "" : `&cursor=${cursor}`}`,
+			`${threadPath(id)}/events?limit=200${cursor === null ? "" : `&cursor=${cursor}`}`,
 		);
 		if (Array.isArray(out)) return out;
 		all.push(...(out.events ?? out.data ?? []));

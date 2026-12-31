@@ -5,12 +5,28 @@
 	"linter": { "rules": { "preset": "none" } },
 	"plugins": [
 		{
+			"path": "./no-bare-program.grit",
+			"includes": ["**/fixtures/bare-program.ts"]
+		},
+		{
+			"path": "./no-bare-file-move.grit",
+			"includes": ["**/fixtures/bare-file-move.ts"]
+		},
+		{
 			"path": "./no-direct-clock.grit",
 			"includes": ["**/fixtures/direct-clock.ts"]
 		},
 		{
+			"path": "./no-direct-timers.grit",
+			"includes": ["**/fixtures/direct-timers.ts"]
+		},
+		{
 			"path": "./small-spec-no-child-process.grit",
 			"includes": ["**/fixtures/small-spec-child-process.ts"]
+		},
+		{
+			"path": "./no-sync-calls.grit",
+			"includes": ["**/fixtures/sync-calls.ts"]
 		}
 	]
 }

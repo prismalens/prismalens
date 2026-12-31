@@ -5,7 +5,7 @@
 // the threads it printed, and the sheet a person reads (#1101).
 import { execFileSync, execSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -45,9 +45,9 @@ export function registryGen() {
 	execFileSync(
 		process.execPath,
 		[
-			resolve(ROOT, "packages/@prismalens/registry/src/cli.ts"),
+			resolve(ROOT, "tools/registry/src/cli.ts"),
 			"--config",
-			resolve(ROOT, "packages/frontend/registry.config.json"),
+			resolve(ROOT, "apps/web/registry.config.json"),
 			"gen",
 		],
 		{ cwd: ROOT, stdio: "ignore", windowsHide: true },
@@ -188,4 +188,36 @@ export function readyTail(
 ) {
 	const text = `${tail}${chunk}`.replace(ANSI, "");
 	return { ready: want.test(text), tail: text.slice(-keep) };
+}
+
+/**
+ * What a command run from source needs to reach the sim's home: a packed sim's was made by an
+ * installed app, which a checkout opens only by name.
+ */
+export const simClientEnv = (/** @type {string} */ workspace) => ({
+	PRISMALENS_HOME: workspace,
+	PRISMALENS_OPEN_INSTALLED_HOME: workspace,
+});
+
+/**
+ * The env bootDev gives the API and Vite. The home is PRISMALENS_SIM_HOME (the e2e stacks' own
+ * folders), else `<sim>/workspace`; an exported PRISMALENS_HOME is the operator's, never the sim's.
+ * CODEX_HOME sits inside it, so Codex never reads the operator's sign-in.
+ */
+export function simDevEnv(
+	/** @type {NodeJS.ProcessEnv} */ env,
+	/** @type {string} */ sim,
+	/** @type {{ api: string, ui: string, url: string }} */ { api, ui, url },
+) {
+	const home = env.PRISMALENS_SIM_HOME || join(sim, "workspace");
+	return {
+		...env,
+		PRISMALENS_PORT: api,
+		PRISMALENS_FRONTEND_PORT: ui,
+		PRISMALENS_FRONTEND_URL: url,
+		PRISMALENS_CORS_ORIGIN: env.PRISMALENS_CORS_ORIGIN ?? url,
+		PRISMALENS_HOME: home,
+		// On Windows Codex finds the real profile whatever USERPROFILE says; its own home keeps the sign-in out.
+		CODEX_HOME: join(home, "codex"),
+	};
 }

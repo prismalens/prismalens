@@ -1,0 +1,8 @@
+- 'heading "Schedule page: the last run failed, and ran late after sleep" [level=2]'
+- status:
+  - strong: The last run failed.
+  - text: /The agent exited with code 1 The next run is still due Thu 5 Nov, \d+:\d+\./
+  - link "Open the run":
+    - /url: /threads/r6
+  - button "Run now"
+- status: /This computer was asleep at \d+:\d+\. PrismaLens ran the check once when it woke, at \d+:\d+\./

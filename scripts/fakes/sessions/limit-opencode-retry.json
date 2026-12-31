@@ -1,0 +1,52 @@
+{
+	"description": "OpenCode 1.x's used-up free tier: nothing over ACP, a session.status retry on its own server, and end_turn once cancelled.",
+	"commands": false,
+	"turns": [
+		[
+			{
+				"sessionStatus": {
+					"type": "busy"
+				}
+			},
+			{
+				"delayMs": 200
+			},
+			{
+				"sessionStatus": {
+					"type": "retry",
+					"attempt": 1,
+					"message": "Free usage exceeded, subscribe to Go",
+					"action": {
+						"reason": "free_tier_limit",
+						"provider": "opencode",
+						"title": "Free limit reached",
+						"message": "Subscribe to OpenCode Go to keep going.",
+						"label": "subscribe",
+						"link": "https://opencode.ai/go"
+					},
+					"retryInMs": 4363000
+				}
+			},
+			{
+				"waitForCancel": true,
+				"keepGoing": true
+			},
+			{
+				"update": {
+					"sessionUpdate": "usage_update",
+					"used": 0,
+					"size": 200000
+				}
+			},
+			{
+				"respond": {
+					"usage": {
+						"inputTokens": 0,
+						"outputTokens": 0,
+						"totalTokens": 0
+					}
+				}
+			}
+		]
+	]
+}

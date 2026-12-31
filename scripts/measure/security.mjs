@@ -19,59 +19,40 @@ import { join } from "node:path";
 import { record, root, sh } from "./lib.mjs";
 
 const STAMPS = join(root, "scripts/measure/stamps");
-const SURFACES = [
-	"packages/api/src",
-	"packages/@prismalens/auth",
-	"packages/@prismalens/engine/src",
-	"packages/@prismalens/agent-host/src",
-];
+const SURFACES = ["apps/runtime/src", "packages/agent-host/src"];
 
 // Each case runs the named tests and needs at least one to match and all to pass.
 const CASES = [
 	{
 		id: "pairing.expired",
-		pkg: "@prismalens/auth",
-		file: "src/pairing.test.ts",
+		file: "src/host/auth/pairing.test.ts",
 		name: "expired \\(now past expiresAt",
 	},
 	{
 		id: "pairing.reused",
-		pkg: "@prismalens/auth",
-		file: "src/pairing.test.ts",
+		file: "src/host/auth/pairing.test.ts",
 		name: "second redemption of the same link",
 	},
 	{
 		id: "login.revoked",
-		pkg: "@prismalens/auth",
-		file: "src/pairing.test.ts",
+		file: "src/host/auth/pairing.test.ts",
 		name: "authenticateDeviceToken returns reason revoked",
 	},
 	{
-		id: "webhook.bad-signature",
-		pkg: "@prismalens/api",
-		file: "src/security-attacks.spec.ts",
-		name: "attack: webhook",
-	},
-	{
 		id: "browser.local-url",
-		pkg: "@prismalens/api",
-		file: "src/security-attacks.spec.ts",
+		file: "src/bootstrap/security-attacks.spec.ts",
 		name: "attack: agent browser",
 	},
 	{
 		id: "workspace.path-escape",
-		pkg: "@prismalens/api",
-		file: "src/security-attacks.spec.ts",
+		file: "src/bootstrap/security-attacks.spec.ts",
 		name: "attack: agent asks",
 	},
 ];
 
 function runCase(c) {
 	const out = join(tmpdir(), `pl-attack-${c.id}.json`);
-	const dir = join(
-		root,
-		c.pkg === "@prismalens/api" ? "packages/api" : `packages/${c.pkg}`,
-	);
+	const dir = join(root, "apps/runtime");
 	rmSync(out, { force: true });
 	try {
 		sh(

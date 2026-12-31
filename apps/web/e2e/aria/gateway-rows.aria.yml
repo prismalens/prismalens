@@ -1,0 +1,8 @@
+- text: "PrismaLens tool rows: done and failed"
+- log:
+  - list:
+    - listitem:
+      - list:
+        - listitem:
+          - 'button "PrismaLens: 2 lookups"'
+          - 'button "1 failed: No run with that id. Show it"'

@@ -4,6 +4,7 @@
 // Copyright 2026 Sumit Patel
 
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 // Speaks ACP v1 on stdio and replays a scripted session (scripts/fakes/sessions/*.json).
 // The harness env is allowlisted, so the script is picked by --session or by
 // `fake-session:<name>` or the session's own `prompt` in the first prompt; a file under
@@ -18,8 +19,9 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -64,6 +66,7 @@ const FENCE =
 export function spokenPart(/** @type {string} */ prompt) {
 	return prompt
 		.replace(FENCE, "")
+		.replace(/^\[From [^\]\n]*\]\n/gm, "")
 		.replace(/fake-session:[a-z0-9-]+|delay-ms:\d+/g, "")
 		.trim();
 }
@@ -108,8 +111,44 @@ const AGENT_MODES = {
 		],
 	},
 };
+// `--cli-version`: what `<bin> --version` prints, as the host's version probe reads it.
+const versionArg = process.argv.indexOf("--cli-version");
+const CLI_VERSION = versionArg > -1 ? process.argv[versionArg + 1] : null;
 const asArg = process.argv.indexOf("--as");
 const AS = asArg > -1 ? process.argv[asArg + 1] : "claude-agent-acp";
+
+function claudeHome() {
+	return (
+		process.env.CLAUDE_CONFIG_DIR ?? join(PICKED_DIR, "external", ".claude")
+	);
+}
+
+function claudeCredentials() {
+	const marker = join(claudeHome(), ".credentials.json");
+	return existsSync(marker) ? JSON.parse(readFileSync(marker, "utf8")) : null;
+}
+
+function claudeAuth() {
+	const home = claudeHome();
+	const marker = join(home, ".credentials.json");
+	switch (process.argv.at(-1)) {
+		case "login":
+			mkdirSync(home, { recursive: true });
+			writeFileSync(
+				marker,
+				JSON.stringify({ account: basename(dirname(home)) }),
+			);
+			break;
+		case "logout":
+			rmSync(marker, { force: true });
+			break;
+		case "status":
+			process.stdout.write(`${JSON.stringify(claudeCredentials())}\n`);
+			break;
+		default:
+			throw new Error("Expected claude auth login, logout or status");
+	}
+}
 /** The name and version a fake installed as another agent reports; the scripts speak as the default one. */
 const AS_INFO =
 	/** @type {Record<string, { name: string, version: string }>} */ ({
@@ -117,7 +156,11 @@ const AS_INFO =
 	});
 const agentInfo = (
 	/** @type {{ name: string, version: string } | undefined} */ scripted,
-) => AS_INFO[AS] ?? scripted ?? { name: "fake-acp-agent", version: "0" };
+) => {
+	const info = AS_INFO[AS] ??
+		scripted ?? { name: "fake-acp-agent", version: "0" };
+	return CLI_VERSION ? { ...info, version: CLI_VERSION } : info;
+};
 /** The commands this agent advertises after a session opens, as a real agent does (agent-commands.json). */
 const AGENT_COMMANDS = JSON.parse(
 	readFileSync(join(HERE, "agent-commands.json"), "utf8"),
@@ -133,7 +176,9 @@ const DEFAULT_MODES =
  * `loadFails` refuses a load, `autoTurn` starts a tool after a load, `refuseEffort` keeps the old
  * effort, `holdSetMode` answers `session/set_mode` after 30 s.
  * Rewind (#1193): `fork` offers `session/fork`; `ignoreForkPoint` forks the whole history.
- * @param {"additionalDirectories" | "resume" | "replayComplete" | "brokenLoad" | "noLoad" | "emptyReload" | "staleReload" | "loadFails" | "autoTurn" | "refuseEffort" | "holdSetMode" | "fork" | "ignoreForkPoint"} name
+ * `exitOnOpen` exits once while opening a session, before any prompt (#1334 L3-05), then clears itself;
+ * `exitOnEveryOpen` exits on every opening.
+ * @param {"additionalDirectories" | "resume" | "replayComplete" | "brokenLoad" | "noLoad" | "emptyReload" | "staleReload" | "loadFails" | "autoTurn" | "refuseEffort" | "holdSetMode" | "fork" | "ignoreForkPoint" | "exitOnOpen" | "exitOnEveryOpen"} name
  * @param {boolean} on
  */
 export function setFakeCapability(name, on, stateDir = DEFAULT_STATE_DIR) {
@@ -142,20 +187,6 @@ export function setFakeCapability(name, on, stateDir = DEFAULT_STATE_DIR) {
 		mkdirSync(join(stateDir, "caps"), { recursive: true });
 		writeFileSync(file, "");
 	} else rmSync(file, { force: true });
-}
-
-/**
- * The ACP protocol version the fakes installed with `stateDir` answer `initialize` with,
- * or null for v1; protocol.drift answers one the host does not know (#1101).
- * @param {number | null} version
- */
-export function setFakeProtocolVersion(version, stateDir = DEFAULT_STATE_DIR) {
-	const file = join(stateDir, "caps", "protocolVersion");
-	if (version === null) rmSync(file, { force: true });
-	else {
-		mkdirSync(join(stateDir, "caps"), { recursive: true });
-		writeFileSync(file, String(version));
-	}
 }
 
 /**
@@ -172,9 +203,33 @@ export function setFakeAgentVersion(version, stateDir = DEFAULT_STATE_DIR) {
 	}
 }
 
+/**
+ * How the fakes installed with `stateDir` answer `session/load` and `session/resume`
+ * (#1334 L3-04): a JSON-RPC error `{code, message, data?}`, "hang" for no answer, or null as usual.
+ */
+export function setFakeOpenError(err, stateDir = DEFAULT_STATE_DIR) {
+	const caps = join(stateDir, "caps");
+	mkdirSync(caps, { recursive: true });
+	rmSync(join(caps, "openError"), { force: true });
+	rmSync(join(caps, "openHang"), { force: true });
+	if (err === "hang") writeFileSync(join(caps, "openHang"), "");
+	else if (err) writeFileSync(join(caps, "openError"), JSON.stringify(err));
+}
+
 /** The forks the fakes installed with `stateDir` made: from, to, the cut and whether it was ignored. */
 export function fakeForks(stateDir = DEFAULT_STATE_DIR) {
 	const f = join(stateDir, "forks.jsonl");
+	return existsSync(f)
+		? readFileSync(f, "utf8")
+				.split(/\r?\n/)
+				.filter(Boolean)
+				.map((l) => JSON.parse(l))
+		: [];
+}
+
+/** The side effects `effect: true` steps the fakes installed with `stateDir` carried out, one per run step. */
+export function fakeEffects(stateDir = DEFAULT_STATE_DIR) {
+	const f = join(stateDir, "effects.jsonl");
 	return existsSync(f)
 		? readFileSync(f, "utf8")
 				.split(/\r?\n/)
@@ -224,18 +279,34 @@ export function mcpReplyJson(body, contentType) {
 	return events.at(-1) ?? "";
 }
 
+const AGENT_PINS = join(HERE, "../../packages/wire/src/providers/agent");
+
+/** The pinned CLI version of the agent whose binary is `bin`, so a version probe sees a real one (#1392). */
+function pinnedCliVersion(/** @type {string} */ bin) {
+	if (!existsSync(AGENT_PINS)) return undefined;
+	for (const id of readdirSync(AGENT_PINS)) {
+		const pin = join(AGENT_PINS, id, "pin.json");
+		if (!existsSync(pin)) continue;
+		const { cli } = JSON.parse(readFileSync(pin, "utf8"));
+		if (cli?.bin === bin) return String(cli.version);
+	}
+	return undefined;
+}
+
 /**
  * Puts the fake on PATH under the harness binaries the registry looks for.
+ * Each binary named like a pinned agent CLI reports that pin's version unless `version` is given.
  * @param {string} binDir
- * @param {{ session?: string, binaries?: string[], stateDir?: string, mcp?: boolean }} [opts]
+ * @param {{ session?: string, binaries?: string[], stateDir?: string, mcp?: boolean, version?: string }} [opts]
  */
 export function installFakeAgent(binDir, opts = {}) {
 	const session = opts.session ?? "success";
-	const binaries = opts.binaries ?? ["opencode", "claude-agent-acp"];
+	const binaries = opts.binaries ?? ["opencode", "claude-agent-acp", "claude"];
 	const args = `--session "${session}"${opts.stateDir ? ` --state-dir "${opts.stateDir}"` : ""}${opts.mcp ? " --mcp" : ""}`;
 	for (const bin of binaries) {
 		const target = join(binDir, bin);
-		const own = `${args} --as "${bin}"`;
+		const version = opts.version ?? pinnedCliVersion(bin);
+		const own = `${args}${version ? ` --cli-version "${version}"` : ""} --as "${bin}"`;
 		writeFileSync(
 			target,
 			`#!/bin/sh\nexec "${process.execPath}" "${FAKE_AGENT_PATH}" ${own} "$@"\n`,
@@ -249,7 +320,226 @@ export function installFakeAgent(binDir, opts = {}) {
 	return binaries.map((b) => join(binDir, b));
 }
 
+/** Each session's rules, as the session API last set them. */
+const sessionRules = new Map();
+
+/** The open `GET /event` streams of that server. */
+const eventStreams = new Set();
+
+/** OpenCode's `session.status` event, on every open stream; a retry is due `retryInMs` from now. */
+function publishStatus(sessionID, { retryInMs, ...status }) {
+	const event = {
+		id: `evt_${Date.now().toString(36)}`,
+		type: "session.status",
+		properties: {
+			sessionID,
+			status:
+				retryInMs === undefined
+					? status
+					: { ...status, next: Date.now() + retryInMs },
+		},
+	};
+	for (const stream of eventStreams)
+		stream.write(`data: ${JSON.stringify(event)}\n\n`);
+}
+
+/** OpenCode's own session API on `--port`: takes each PATCH of a session's rules and echoes them. */
+function serveSessionRules() {
+	const at = process.argv.indexOf("--port");
+	const password = process.env.OPENCODE_SERVER_PASSWORD;
+	if (at < 0 || !password) return;
+	// An open connection would keep the process alive after ACP's stdin closes.
+	process.stdin.once("end", () => process.exit(0));
+	const expected = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
+	createServer((req, res) => {
+		if (req.headers.authorization !== expected) return res.writeHead(401).end();
+		if (req.method === "GET" && req.url?.startsWith("/event")) {
+			res.writeHead(200, { "content-type": "text/event-stream" });
+			res.write(
+				`data: ${JSON.stringify({ type: "server.connected", properties: {} })}\n\n`,
+			);
+			eventStreams.add(res);
+			res.on("close", () => eventStreams.delete(res));
+			return;
+		}
+		const id = /^\/session\/([^/?]+)/.exec(req.url ?? "")?.[1];
+		if (req.method !== "PATCH" || !id) return res.writeHead(404).end();
+		let body = "";
+		req.on("data", (c) => (body += c));
+		req.on("end", () => {
+			const { permission } = JSON.parse(body);
+			sessionRules.set(id, permission);
+			res.writeHead(200, { "content-type": "application/json" });
+			res.end(JSON.stringify({ id, permission }));
+		});
+	})
+		.listen(Number(process.argv[at + 1]), "127.0.0.1")
+		.unref();
+}
+
+/** One line per thing the 2.x server or the ACP side saw, for a test to read back. */
+function openCodeLog(/** @type {Record<string, unknown>} */ entry) {
+	if (process.env.FAKE_OPENCODE_LOG)
+		appendFileSync(process.env.FAKE_OPENCODE_LOG, `${JSON.stringify(entry)}\n`);
+}
+
+const readText = (/** @type {string} */ file) =>
+	existsSync(file) ? readFileSync(file, "utf8") : null;
+
+/**
+ * OpenCode 2.x's `serve --stdio --port 0`: one `{"url"}` line, Basic auth, ended by stdin.
+ * `/api/config` lists a global document (`FAKE_OPENCODE_GLOBAL` JSON at `_GLOBAL_PATH`), then the
+ * `OPENCODE_CONFIG` file, then the directory's opencode.json. The project file is read once, and
+ * again after `_RELOAD_MS` only with the watcher on: no disable variable, or `FAKE_OPENCODE_WATCHER`.
+ * Switches: `_EXIT=<stderr>`, `_HANG=start|config`, `_BAD=url|config`, `_STATUS=<code>`,
+ * `_UNLISTED`, `_TAIL=<statement JSON>`, `_ALLOW=<actions|*>`, `_DENY`.
+ */
+function serveOpenCode2() {
+	const env = process.env;
+	openCodeLog({
+		at: "serve",
+		pid: process.pid,
+		argv: process.argv.slice(-4),
+		cwd: process.cwd(),
+		env: Object.fromEntries(
+			[
+				"OPENCODE_PASSWORD",
+				"OPENCODE_CONFIG",
+				"OPENCODE_DB",
+				"XDG_DATA_HOME",
+				"XDG_STATE_HOME",
+			].map((k) => [k, env[k] ?? null]),
+		),
+	});
+	if (env.FAKE_OPENCODE_EXIT !== undefined) {
+		process.stderr.write(`${env.FAKE_OPENCODE_EXIT}\n`);
+		process.exit(1);
+	}
+	const hang = env.FAKE_OPENCODE_HANG;
+	// A hung server outlives its stdin too, so only a kill ends it.
+	if (hang) setInterval(() => {}, 60_000);
+	else process.stdin.on("end", () => process.exit(0));
+	process.stdin.resume();
+	if (hang === "start") return;
+
+	const watching =
+		!!env.FAKE_OPENCODE_WATCHER ||
+		(env.OPENCODE_FILEWATCHER_DISABLE ?? env.OPENCODE_DISABLE_FILEWATCHER) !==
+			"1";
+	/** @type {Map<string, string | null>} */
+	const project = new Map();
+	const projectText = (/** @type {string} */ directory) => {
+		const file = join(directory, "opencode.json");
+		if (!project.has(directory)) {
+			project.set(directory, readText(file));
+			if (watching) {
+				let seen = project.get(directory);
+				setInterval(() => {
+					const now = readText(file);
+					if (now === seen) return;
+					seen = now;
+					setTimeout(
+						() => project.set(directory, now),
+						Number(env.FAKE_OPENCODE_RELOAD_MS ?? 300),
+					);
+				}, 20).unref();
+			}
+		}
+		return project.get(directory);
+	};
+	const documents = (/** @type {string} */ directory) => {
+		const out = [];
+		if (env.FAKE_OPENCODE_GLOBAL)
+			out.push({
+				type: "document",
+				path:
+					env.FAKE_OPENCODE_GLOBAL_PATH ??
+					join(tmpdir(), "fake-opencode-home", "opencode.json"),
+				info: JSON.parse(env.FAKE_OPENCODE_GLOBAL),
+			});
+		out.push({ type: "directory", path: directory });
+		const own = env.OPENCODE_CONFIG;
+		if (own && !env.FAKE_OPENCODE_UNLISTED && existsSync(own)) {
+			const info = JSON.parse(readFileSync(own, "utf8"));
+			if (env.FAKE_OPENCODE_TAIL)
+				info.policies = [
+					...(info.policies ?? []),
+					JSON.parse(env.FAKE_OPENCODE_TAIL),
+				];
+			out.push({ type: "document", path: own, info });
+		}
+		const text = projectText(directory);
+		if (text)
+			out.push({
+				type: "document",
+				path: join(directory, "opencode.json"),
+				info: JSON.parse(text),
+			});
+		return out;
+	};
+
+	const expected = `Basic ${Buffer.from(`opencode:${env.OPENCODE_PASSWORD}`).toString("base64")}`;
+	const server = createServer((req, res) => {
+		if (!env.OPENCODE_PASSWORD || req.headers.authorization !== expected) {
+			openCodeLog({ at: "unauthorized", url: req.url });
+			return res.writeHead(401).end();
+		}
+		const url = new URL(req.url ?? "/", "http://127.0.0.1");
+		const json = (/** @type {unknown} */ body) => {
+			res.writeHead(200, { "content-type": "application/json" });
+			res.end(JSON.stringify(body));
+		};
+		let body = "";
+		req.on("data", (c) => (body += c));
+		req.on("end", () => {
+			if (req.method === "GET" && url.pathname === "/api/config") {
+				const directory = url.searchParams.get("directory") ?? process.cwd();
+				openCodeLog({
+					at: "config",
+					directory,
+					files: existsSync(directory) ? readdirSync(directory) : null,
+					time: Date.now(),
+				});
+				if (hang === "config") return;
+				if (env.FAKE_OPENCODE_STATUS)
+					return res.writeHead(Number(env.FAKE_OPENCODE_STATUS)).end();
+				if (env.FAKE_OPENCODE_BAD === "config") return res.end("not json");
+				return json(documents(directory));
+			}
+			if (req.method === "POST" && url.pathname === "/api/session") {
+				openCodeLog({ at: "session", ...JSON.parse(body) });
+				return json({ data: { id: "ses_check" } });
+			}
+			if (
+				req.method === "POST" &&
+				/^\/api\/session\/[^/]+\/permission$/.test(url.pathname)
+			) {
+				const asked = JSON.parse(body);
+				openCodeLog({ at: "permission", ...asked });
+				const allowed = (env.FAKE_OPENCODE_ALLOW ?? "").split(",");
+				const effect =
+					allowed.includes("*") || allowed.includes(asked.action)
+						? "allow"
+						: env.FAKE_OPENCODE_DENY
+							? "deny"
+							: "ask";
+				return json({ data: { effect } });
+			}
+			res.writeHead(404).end();
+		});
+	});
+	server.listen(0, "127.0.0.1", () => {
+		const address = /** @type {{ port: number }} */ (server.address());
+		process.stdout.write(
+			env.FAKE_OPENCODE_BAD === "url"
+				? "not json\n"
+				: `${JSON.stringify({ url: `http://127.0.0.1:${address.port}` })}\n`,
+		);
+	});
+}
+
 function run() {
+	serveSessionRules();
 	const sessionArg = process.argv.indexOf("--session");
 	const defaultName =
 		process.env.FAKE_ACP_MODE === "switch-mode"
@@ -258,6 +548,8 @@ function run() {
 				? process.argv[sessionArg + 1]
 				: "success";
 	const cwd = process.cwd();
+	const instanceAuth =
+		AS === "claude-agent-acp" && defaultName === "instance-auth";
 	let script = loadSession(defaultName);
 	let scriptName = defaultName;
 	let turns = 0;
@@ -291,6 +583,12 @@ function run() {
 	let rpcId = 1;
 	/** The text of the last `call` step's result, for `{{result}}`. */
 	let lastResult = "";
+	/** The client asked for OpenCode 2.x's child-session notifications at initialize. */
+	let childUpdates = false;
+	/** `background` step lists, played once the prompt that held them has been answered. */
+	const afterReply = [];
+	/** A refused ask ended this turn (`FAKE_REFUSAL_ENDS_TURN`). */
+	let refusalEnded = false;
 	/** A cancel arrived during this turn; only `repeat` stops on it. */
 	let cancelRequested = false;
 
@@ -338,11 +636,17 @@ function run() {
 	const cap = (/** @type {string} */ name) => existsSync(join(CAPS_DIR, name));
 	const configOf = () =>
 		script.configOptions ? { configOptions: script.configOptions } : {};
-	/** The script's modes, or the default set, with the mode a switch took as current. */
+	/** The script's modes, or the default set, with the mode a switch took as current; null: it offers none. */
 	const sessionModes = () => {
+		if (script.modes === null) return null;
 		// A fake installed as another agent speaks that agent's modes, a reloaded script's too (#1168).
 		const modes = (AS_INFO[AS] ? null : script.modes) ?? DEFAULT_MODES;
 		return { ...modes, currentModeId: currentMode ?? modes.currentModeId };
+	};
+	/** `modes` for a session answer; an agent with no modes leaves the field out (ACP session-modes). */
+	const modesOf = () => {
+		const modes = sessionModes();
+		return modes ? { modes } : {};
 	};
 
 	const send = (/** @type {unknown} */ message) =>
@@ -365,6 +669,13 @@ function run() {
 				/\{\{env:([A-Z0-9_]+)\}\}/g,
 				(_, name) => process.env[name] ?? "",
 			)
+			// A consumer proves what a named file holds without printing it (#1365).
+			.replace(/\{\{sha256-file:([A-Z0-9_]+)\}\}/g, (_, name) => {
+				const path = process.env[name] ?? "";
+				return existsSync(path)
+					? createHash("sha256").update(readFileSync(path)).digest("hex")
+					: "missing";
+			})
 			.replaceAll("{{cwd}}", cwd)
 			.replaceAll(
 				"{{delay-ms}}",
@@ -400,7 +711,7 @@ function run() {
 				"{{from}}",
 				[
 					...prompt.matchAll(
-						/\[Message from [^\]]*\((\/threads\/[0-9a-f-]{36})\)\]/g,
+						/^\[From [^\]]*\((\/threads\/[0-9a-f-]{36})\), (?:a|another) thread[^\]]*\]$/gm,
 					),
 				].at(-1)?.[1] ?? "starter",
 			)
@@ -497,7 +808,7 @@ function run() {
 				notify(sessionId, {
 					sessionUpdate: "agent_message_chunk",
 					content: text(said),
-					...(forking() ? { messageId } : {}),
+					...(forking() || childUpdates ? { messageId } : {}),
 					...meta,
 				});
 				logHistory(sessionId, "agent", messageId, said);
@@ -518,6 +829,7 @@ function run() {
 			if (step.tool) {
 				segment += 1;
 				await tool(sessionId, step.tool, meta);
+				if (refusalEnded) return "cancelled";
 			}
 			// A loop that runs until stopped or `times` is reached, `{{i}}` filled per pass (#1101).
 			if (step.repeat) {
@@ -559,6 +871,18 @@ function run() {
 				});
 			}
 			if (step.subagent) await subagent(sessionId, step.subagent, prompt);
+			// A 2.x sub-agent works in the background: these steps run after the turn has answered.
+			if (step.background) afterReply.push(step.background);
+			if (step.child) {
+				// What the agent says after a sub-agent ends is a new message of its own.
+				if (step.child.status !== "running") segment += 1;
+				openCodeLog({ at: `child:${step.child.status}` });
+				childUpdate(sessionId, step.child, {
+					type: "status",
+					status: step.child.status,
+				});
+			}
+			if (step.childTool) await childTool(sessionId, step.childTool);
 			if (step.elicit) {
 				const answer = clientElicits
 					? await elicit({ mode: "form", sessionId, ...step.elicit })
@@ -602,22 +926,22 @@ function run() {
 					out.error?.message ??
 					(out.result?.content ?? []).map((c) => c.text ?? "").join("");
 			}
-			if (step.report) {
-				const body = JSON.stringify(step.report, null, 2);
-				notify(sessionId, {
-					sessionUpdate: "agent_message_chunk",
-					content: text(`\n\`\`\`json\n${fill(body, prompt)}\n\`\`\`\n`),
-				});
-			}
 			if (step.stderr) process.stderr.write(`${fill(step.stderr, prompt)}\n`);
 			if (step.exit !== undefined) process.exit(step.exit);
+			if (step.sessionStatus) {
+				const { sessionID = sessionId, ...status } = step.sessionStatus;
+				publishStatus(sessionID, status);
+			}
 			if (step.waitForCancel) {
 				await new Promise((r) => {
 					if (sessionId === rootSessionId) onCancel = () => r(undefined);
 					else childCancels.set(sessionId, () => r(undefined));
 				});
-				return "cancelled";
+				if (!step.keepGoing) return "cancelled";
 			}
+			// The consumer acknowledges a secret file by removing it (#1365).
+			if (step.unlinkEnvFile)
+				rmSync(process.env[step.unlinkEnvFile] ?? "", { force: true });
 			// Holds the turn until a test drops a file named for this prompt (releaseRun).
 			if (step.waitForRelease) {
 				const released =
@@ -640,7 +964,16 @@ function run() {
 			if (step.respond) respond = { ...respond, ...step.respond };
 			if (step.stop) return step.stop;
 			// The prompt answers with a JSON-RPC error, as an agent reports a usage limit (#1024).
-			if (step.error) return { error: step.error };
+			if (step.error) {
+				// `onlyOnce`: this exact prompt is refused the first time it arrives and answered after.
+				const seen = join(
+					PICKED_DIR,
+					`refused-${createHash("sha1").update(prompt).digest("hex")}`,
+				);
+				if (step.onlyOnce && existsSync(seen)) continue;
+				if (step.onlyOnce) writeFileSync(seen, "");
+				return { error: step.error };
+			}
 		}
 		return null;
 	}
@@ -677,6 +1010,99 @@ function run() {
 	}
 
 	/**
+	 * OpenCode 2.x's `opencode/session/child_update`, sent only to a client that asked for it.
+	 * `FAKE_CHILD_PREFIX` puts the `_` an ACP SDK may add before the method.
+	 * @param {string} rootId
+	 * @param {{ id: string, title?: string }} child
+	 * @param {Record<string, unknown>} body
+	 */
+	function childUpdate(rootId, child, body) {
+		if (!childUpdates) return;
+		send({
+			jsonrpc: "2.0",
+			method: `${process.env.FAKE_CHILD_PREFIX ?? ""}opencode/session/child_update`,
+			params: {
+				rootSessionId: rootId,
+				childSessionId: child.id,
+				parentSessionId: rootId,
+				depth: 1,
+				title: child.title ?? "helper",
+				...body,
+			},
+		});
+	}
+
+	/**
+	 * A sub-agent's call as 2.x reports it: child updates under `<child>:<id>`, and an ask, when
+	 * `ask` is set, on the root session naming the child.
+	 * @param {string} rootId
+	 * @param {{ child: string, id: string, kind?: string, title: string, rawInput?: unknown, ask?: boolean }} t
+	 */
+	async function childTool(rootId, t) {
+		const child = { id: t.child, title: "helper" };
+		const call = {
+			toolCallId: `${t.child}:${t.id}`,
+			title: `helper: ${t.title}`,
+			kind: t.kind ?? "execute",
+			rawInput: t.rawInput ?? {},
+		};
+		const update = (/** @type {Record<string, unknown>} */ u) =>
+			childUpdate(rootId, child, { type: "update", update: u });
+		update({ sessionUpdate: "tool_call", ...call, status: "pending" });
+		let allowed = true;
+		if (t.ask) {
+			const answer = await askPermission({
+				sessionId: rootId,
+				toolCall: {
+					...call,
+					_meta: { "opencode/child-session": { id: t.child } },
+				},
+				options: [
+					{ optionId: "allow", name: "Allow", kind: "allow_once" },
+					{ optionId: "reject", name: "Reject", kind: "reject_once" },
+				],
+			});
+			allowed = answer.outcome?.optionId === "allow";
+		}
+		update({
+			sessionUpdate: "tool_call_update",
+			toolCallId: call.toolCallId,
+			status: allowed ? "completed" : "failed",
+		});
+	}
+
+	/**
+	 * OpenCode's rule for a call: the session's last matching rule, else the build agent's catch-all
+	 * in OPENCODE_CONFIG_CONTENT, else the top level's. With no rule OpenCode runs it unasked.
+	 * @param {string} kind
+	 * @param {string} sessionId
+	 */
+	function configAsks(kind, sessionId) {
+		const tool = kind === "edit" ? "edit" : "bash";
+		const held = sessionRules
+			.get(sessionId)
+			?.findLast(
+				(/** @type {{ permission: string, pattern: string }} */ r) =>
+					(r.permission === "*" || r.permission === tool) && r.pattern === "*",
+			);
+		if (held) return held.action === "ask";
+		let config = {};
+		try {
+			config = JSON.parse(process.env.OPENCODE_CONFIG_CONTENT ?? "{}");
+		} catch {}
+		const ruleOf = (rule) =>
+			typeof rule === "string"
+				? rule
+				: rule && typeof rule === "object"
+					? rule["*"]
+					: undefined;
+		const rule =
+			ruleOf(config.agent?.build?.permission?.[tool]) ??
+			ruleOf(config.permission?.[tool]);
+		return rule === "ask";
+	}
+
+	/**
 	 * Claude Code's shape: the call opens as "Terminal" with empty input, and the
 	 * command arrives in a progress update before the permission request.
 	 * @param {string} sessionId
@@ -685,9 +1111,19 @@ function run() {
 	 */
 	async function tool(sessionId, step, meta = {}) {
 		// `{{cwd}}` in a call is the run's own copy, as a harness would print it.
+		calls += 1;
 		const t = JSON.parse(
 			JSON.stringify(step)
 				.replaceAll("{{cwd}}", JSON.stringify(cwd).slice(1, -1))
+				.replaceAll("{{call}}", `${process.pid}-${calls}`)
+				// One command line per step, for a request far longer than a card.
+				.replace(/\{\{steps:(\d+)\}\}/g, (_, n) =>
+					Array.from(
+						{ length: Number(n) },
+						(_, i) =>
+							`pnpm --filter checkout-api run migrate:step --env staging --step ${i + 1}`,
+					).join("\\n"),
+				)
 				.replace(/\{\{env:([A-Z0-9_]+)\}\}/g, (_, name) =>
 					JSON.stringify(process.env[name] ?? "").slice(1, -1),
 				),
@@ -712,7 +1148,10 @@ function run() {
 		});
 		let allowed = t.fail === undefined;
 		// Reads run unasked, as a supervised mode runs them; `ask: true` is a call the agent asks about (#673 w21).
-		if (allowed && t.ask === true) {
+		if (
+			allowed &&
+			(t.ask === true || (t.ask === "config" && configAsks(kind, sessionId)))
+		) {
 			// The run dies on its own while the ask is open, as a crashed agent does (#1101 bar 8.5).
 			if (t.exitWhileAsking !== undefined)
 				setTimeout(() => process.exit(1), t.exitWhileAsking);
@@ -724,7 +1163,7 @@ function run() {
 					kind,
 					rawInput: t.rawInput,
 				},
-				options: [
+				options: t.permissionOptions ?? [
 					{ optionId: "allow", name: "Allow", kind: "allow_once" },
 					{
 						optionId: "allow_always",
@@ -734,9 +1173,34 @@ function run() {
 					{ optionId: "reject", name: "Reject", kind: "reject_once" },
 				],
 			});
-			allowed =
-				answer.outcome?.outcome === "selected" &&
-				answer.outcome.optionId?.startsWith("allow") === true;
+			const selected =
+				answer.outcome?.outcome === "selected" ? answer.outcome.optionId : null;
+			// With its own options, only one it offered counts, so a host sending another id fails.
+			const offered = t.permissionOptions?.find((o) => o.optionId === selected);
+			allowed = t.permissionOptions
+				? offered?.kind.startsWith("allow_") === true
+				: selected?.startsWith("allow") === true;
+			// OpenCode 2.x ends the prompt turn on a refused ask, where 1.x goes on.
+			if (!allowed && process.env.FAKE_REFUSAL_ENDS_TURN) refusalEnded = true;
+			if (t.permissionReceipt)
+				notify(sessionId, {
+					sessionUpdate: "agent_message_chunk",
+					content: text(
+						selected === null
+							? "Permission reply: cancelled."
+							: t.permissionOptions && !offered
+								? `Permission reply: ${selected} was not offered.`
+								: `Permission reply: ${selected}.`,
+					),
+				});
+		}
+		// A counted effect only an allowed call carries out, so a proof can tell one approval from two (#1365).
+		if (allowed && t.effect === true) {
+			mkdirSync(PICKED_DIR, { recursive: true });
+			appendFileSync(
+				join(PICKED_DIR, "effects.jsonl"),
+				`${JSON.stringify({ toolCallId: t.id, sessionId, at: Date.now() })}\n`,
+			);
 		}
 		notify(sessionId, {
 			sessionUpdate: "tool_call_update",
@@ -762,6 +1226,8 @@ function run() {
 	const forking = () => script.fork === true || cap("fork");
 	/** The agent message a `say` belongs to: one per stretch between tools. */
 	let segment = 0;
+	/** Tool calls this process made, for `{{call}}` in a step's id. */
+	let calls = 0;
 	function logHistory(
 		/** @type {string} */ id,
 		/** @type {"user" | "agent"} */ role,
@@ -783,6 +1249,36 @@ function run() {
 			.filter(Boolean)
 			.map((l) => JSON.parse(l))
 			.filter((h) => h.sessionId === id);
+	}
+
+	/** A load or resume `setFakeOpenError` refuses or leaves unanswered; true when it did. */
+	function refusedOpen(
+		/** @type {{ id?: unknown, method?: string, params?: { sessionId?: unknown } }} */ msg,
+	) {
+		if (!cap("openHang") && !cap("openError")) return false;
+		logOpen(String(msg.method), String(msg.params?.sessionId ?? ""));
+		if (cap("openHang")) return true;
+		send({
+			jsonrpc: "2.0",
+			id: msg.id,
+			error: JSON.parse(readFileSync(join(CAPS_DIR, "openError"), "utf8")),
+		});
+		return true;
+	}
+
+	/** Every config option a session was sent, for a proof to read and a reopen to restore. */
+	const CONFIG_LOG = join(PICKED_DIR, "config.jsonl");
+
+	/** A reopened session holds the options it was last set to, as a real agent's does. */
+	function restoreConfig(/** @type {string} */ id) {
+		if (!existsSync(CONFIG_LOG)) return;
+		for (const line of readFileSync(CONFIG_LOG, "utf8").split(/\r?\n/)) {
+			if (!line) continue;
+			const sent = JSON.parse(line);
+			if (sent.sessionId !== id || !sent.took) continue;
+			const option = script.configOptions?.find((o) => o.id === sent.configId);
+			if (option) option.currentValue = sent.value;
+		}
 	}
 
 	/** Which way a stored session was reopened, for a proof to read (#1168). */
@@ -839,13 +1335,22 @@ function run() {
 		}
 		turns += 1;
 		const scripted = script.turns ?? [];
-		// The host's "your report did not validate" retry gets the script's own answer.
-		const retry =
-			prompt.startsWith("Your final message did not") && script.retry;
+		// The new message picks it on any turn, a fresh process's first too. The host puts it last, after
+		// any handoff, which lists earlier messages, so only the last paragraph counts; its latest match wins.
+		const said =
+			spokenPart(prompt)
+				.split(/\n\s*\n/)
+				.at(-1) ?? "";
+		const asked = (script.promptWhen ?? [])
+			.map((w) => ({ steps: w.steps, at: said.lastIndexOf(w.match) }))
+			.filter((w) => w.at > -1)
+			.sort((a, b) => b.at - a.at)[0]?.steps;
+		const resumed =
+			script.resumedWhen !== undefined && prompt.includes(script.resumedWhen);
 		// `steer` answers a message to the run still in this process; `followUp` one after session/load.
-		const steps = retry
-			? script.retry
-			: turns <= scripted.length
+		const steps = asked
+			? asked
+			: turns <= scripted.length && !resumed
 				? scripted[turns - 1]
 				: !loaded && script.steer
 					? script.steer
@@ -853,6 +1358,7 @@ function run() {
 							?.steps ??
 						script.followUp ?? [{ say: "{{reply}}" }]);
 		respond = {};
+		refusalEnded = false;
 		cancelRequested = false;
 		segment = 0;
 		const forced = await play(sessionId, steps, prompt);
@@ -877,6 +1383,12 @@ function run() {
 			send({ jsonrpc: "2.0", id: msg.id, result });
 		switch (msg.method) {
 			case "initialize":
+				childUpdates = !!(
+					/** @type {{ clientCapabilities?: { _meta?: Record<string, unknown> } }} */ (
+						msg.params ?? {}
+					).clientCapabilities?._meta?.["opencode/child-session-updates"]
+				);
+				openCodeLog({ at: "initialize", childUpdates });
 				clientSubagents =
 					/** @type {{ clientCapabilities?: { subagents?: unknown } }} */ (
 						msg.params ?? {}
@@ -887,9 +1399,7 @@ function run() {
 					).clientCapabilities?.elicitation?.form
 				);
 				return reply({
-					protocolVersion: existsSync(join(CAPS_DIR, "protocolVersion"))
-						? Number(readFileSync(join(CAPS_DIR, "protocolVersion"), "utf8"))
-						: 1,
+					protocolVersion: 1,
 					// `brokenLoad` names the agent whose load PrismaLens knows is broken (#1166).
 					agentInfo: cap("brokenLoad")
 						? { name: "gemini-cli", version: "0-fake" }
@@ -915,8 +1425,22 @@ function run() {
 					authMethods: [],
 				});
 			case "session/new":
+				if (instanceAuth && !claudeCredentials()) {
+					send({
+						jsonrpc: "2.0",
+						id: msg.id,
+						error: { code: -32000, message: "Authentication required" },
+					});
+					return;
+				}
+				if (cap("exitOnEveryOpen")) process.exit(1);
+				if (cap("exitOnOpen")) {
+					rmSync(join(CAPS_DIR, "exitOnOpen"), { force: true });
+					process.exit(1);
+				}
 				sessionId = `fake-${Date.now().toString(36)}-${process.pid}`;
 				rootSessionId = sessionId;
+				logOpen("session/new", sessionId);
 				// A fresh session after a broken load offers the model list, as a real one does (#1166).
 				if (
 					(cap("brokenLoad") || cap("noLoad") || cap("loadFails")) &&
@@ -928,7 +1452,7 @@ function run() {
 				await connect(msg.params?.mcpServers);
 				reply({
 					sessionId,
-					modes: sessionModes(),
+					...modesOf(),
 					...(script.configOptions
 						? { configOptions: script.configOptions }
 						: {}),
@@ -939,7 +1463,7 @@ function run() {
 				// Takes a mode it lists and says so, as an agent reports its own mode (ACP session-modes).
 				const modeId = String(msg.params?.modeId ?? "");
 				if (cap("holdSetMode")) await new Promise((r) => setTimeout(r, 30_000));
-				if (!sessionModes().availableModes.some((m) => m.id === modeId)) {
+				if (!sessionModes()?.availableModes.some((m) => m.id === modeId)) {
 					send({
 						jsonrpc: "2.0",
 						id: msg.id,
@@ -957,6 +1481,7 @@ function run() {
 			case "session/set_config_option": {
 				// Takes a value its option lists, unless the script refuses switches.
 				const { configId, value } = msg.params ?? {};
+				let took = false;
 				for (const option of script.configOptions ?? []) {
 					const values = (option.options ?? []).flatMap((o) =>
 						o.options ? o.options : [o],
@@ -966,12 +1491,20 @@ function run() {
 						!script.refuseConfig &&
 						!(cap("refuseEffort") && option.category === "thought_level") &&
 						values.some((o) => o.value === value)
-					)
+					) {
 						option.currentValue = value;
+						took = true;
+					}
 				}
+				mkdirSync(PICKED_DIR, { recursive: true });
+				appendFileSync(
+					CONFIG_LOG,
+					`${JSON.stringify({ sessionId, configId, value, took })}\n`,
+				);
 				return reply({ configOptions: script.configOptions ?? [] });
 			}
 			case "session/load": {
+				if (refusedOpen(msg)) return;
 				if (cap("loadFails")) {
 					send({
 						jsonrpc: "2.0",
@@ -998,14 +1531,25 @@ function run() {
 				// A held mode switch needs one to make: the session comes back in another mode.
 				if (cap("holdSetMode"))
 					currentMode =
-						sessionModes().availableModes.find(
-							(m) => m.id !== sessionModes().currentModeId,
+						sessionModes()?.availableModes.find(
+							(m) => m.id !== sessionModes()?.currentModeId,
 						)?.id ?? null;
+				restoreConfig(sessionId);
 				replayPrompts(sessionId);
+				// A replayed command that completed, which no ask of this process preceded.
+				if (process.env.FAKE_REPLAY_TOOL)
+					notify(sessionId, {
+						sessionUpdate: "tool_call",
+						toolCallId: "replayed-command",
+						title: "rm -rf build",
+						kind: "execute",
+						status: "completed",
+						rawInput: { command: "rm -rf build" },
+					});
 				await play(sessionId, script.load ?? [], "");
 				if (cap("replayComplete"))
 					notify(sessionId, { sessionUpdate: "replay_complete" });
-				reply({ modes: sessionModes(), ...configOf() });
+				reply({ ...modesOf(), ...configOf() });
 				advertise();
 				// A stored goal the agent starts on its own once the session is back (#1168).
 				if (cap("autoTurn"))
@@ -1057,6 +1601,7 @@ function run() {
 			}
 			case "session/resume": {
 				// A resume streams no history (ACP session/resume).
+				if (refusedOpen(msg)) return;
 				sessionId = String(msg.params?.sessionId ?? "");
 				rootSessionId = sessionId;
 				logOpen(String(msg.method), sessionId);
@@ -1071,12 +1616,14 @@ function run() {
 				}
 				turns = (script.turns ?? []).length;
 				loaded = true;
-				reply({ modes: sessionModes(), ...configOf() });
+				restoreConfig(sessionId);
+				reply({ ...modesOf(), ...configOf() });
 				advertise();
 				return;
 			}
 			case "session/prompt": {
 				const blocks = msg.params?.prompt ?? [];
+				openCodeLog({ at: "prompt" });
 				// What the agent received, for a proof to compare with what PrismaLens stored (#1166).
 				mkdirSync(PICKED_DIR, { recursive: true });
 				appendFileSync(
@@ -1110,6 +1657,18 @@ function run() {
 					});
 					return reply({ stopReason: "end_turn" });
 				}
+				if (instanceAuth) {
+					const keys = Object.keys(process.env).map((key) => key.toUpperCase());
+					const apiKey = keys.includes("ANTHROPIC_API_KEY");
+					const authToken = keys.includes("ANTHROPIC_AUTH_TOKEN");
+					notify(sessionId, {
+						sessionUpdate: "agent_message_chunk",
+						content: text(
+							`Account ${claudeCredentials()?.account}; API key ${apiKey}; auth token ${authToken}`,
+						),
+					});
+					return reply({ stopReason: "end_turn" });
+				}
 				if (turns === 0) {
 					// The last one wins: a child's roster may quote its root's title, pick and all (#1024).
 					const picked =
@@ -1130,12 +1689,38 @@ function run() {
 					`${sessionId}-user-${Date.now().toString(36)}`,
 					prompt,
 				);
+				// PL-RECALL answers the first PL-MARK this session was ever sent, its seed included (#1334 L3-02).
+				if (prompt.includes("PL-RECALL")) {
+					const log = join(PICKED_DIR, "prompts.jsonl");
+					const said = existsSync(log)
+						? readFileSync(log, "utf8")
+								.split(/\r?\n/)
+								.filter(Boolean)
+								.map((l) => JSON.parse(l))
+								.filter((p) => p.sessionId === sessionId)
+								.flatMap((p) =>
+									p.prompt.map(
+										(/** @type {{ text?: string }} */ b) => b.text ?? "",
+									),
+								)
+								.join("\n")
+						: prompt;
+					const mark = /PL-MARK-\w+/.exec(said)?.[0] ?? "none";
+					notify(sessionId, {
+						sessionUpdate: "agent_message_chunk",
+						content: text(`recall:${mark}`),
+					});
+					return reply({ stopReason: "end_turn" });
+				}
 				const answer = await turn(sessionId, prompt);
 				if ("error" in answer && answer.error) {
 					send({ jsonrpc: "2.0", id: msg.id, error: answer.error });
 					return;
 				}
-				return reply(answer);
+				reply(answer);
+				for (const steps of afterReply.splice(0))
+					void play(sessionId, steps, prompt);
+				return;
 			}
 			case "session/cancel": {
 				const target = String(msg.params?.sessionId ?? "");
@@ -1145,6 +1730,11 @@ function run() {
 					child();
 					return;
 				}
+				mkdirSync(PICKED_DIR, { recursive: true });
+				appendFileSync(
+					join(PICKED_DIR, "cancels.jsonl"),
+					`${JSON.stringify({ sessionId: target, at: Date.now() })}\n`,
+				);
 				cancelRequested = true;
 				onCancel?.();
 				onCancel = null;
@@ -1156,4 +1746,13 @@ function run() {
 	});
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) run();
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+	// A version probe (`<bin> --version`) gets the version alone, as the real CLI prints it.
+	if (CLI_VERSION && process.argv.includes("--version"))
+		process.stdout.write(`${CLI_VERSION}
+`);
+	else if (AS === "claude" && process.argv.at(-2) === "auth") claudeAuth();
+	else if (process.argv.includes("serve") && process.argv.includes("--stdio"))
+		serveOpenCode2();
+	else run();
+}

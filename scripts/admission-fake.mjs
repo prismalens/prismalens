@@ -6,24 +6,28 @@
 // the admission (R1-R11) and the behaviour matrix, so a PR's verdict never depends on a live model (#884, #914).
 //   node scripts/admission-fake.mjs <agent> <cloneDir> [--repeat N] [--only admission|matrix] [--rows a,b] [--require] [--journal]
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	appendFileSync,
+	cpSync,
+	mkdirSync,
+	mkdtempSync,
+	writeFileSync,
+} from "node:fs";
+import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { installPluginDeps } from "./agent-locks.mjs";
+import { agentPins } from "./agent-pins.mjs";
 import {
 	agentTools,
 	SCRIPTED_KEY,
 	startScriptedModel,
 } from "./fakes/scripted-model.mjs";
+import { removeAgentDir } from "./lib/agent-dir.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-export const AGENTS = [
-	"opencode",
-	"claude-code",
-	"codex",
-	"gemini",
-	"deepagents",
-];
+export const AGENTS = ["opencode", "claude-code", "codex"];
 export const FAKE_MODEL = "fake/scripted";
 const KEYS = [
 	"ANTHROPIC_API_KEY",
@@ -42,16 +46,17 @@ const KEYS = [
  * @param {{ url: string, openaiBaseUrl: string }} model
  * @param {string} home
  * @param {string | null} [key]
+ * @param {string} [pluginTree] Installed from the agent's plugin lock once per invocation.
  * @returns {Record<string, string>}
  */
-export function agentEnv(harness, model, home, key = SCRIPTED_KEY) {
+export function agentEnv(harness, model, home, key = SCRIPTED_KEY, pluginTree) {
 	const withKey = (/** @type {string} */ name) => (key ? { [name]: key } : {});
 	if (harness === "claude-code")
 		return {
 			ANTHROPIC_BASE_URL: model.url,
 			...withKey("ANTHROPIC_API_KEY"),
 			CLAUDE_CONFIG_DIR: join(home, "claude"),
-			// MCP tools go in the request, not behind tool search, so the script sees pl_incident_get (#848).
+			// MCP tools go in the request, not behind tool search, so the script sees pl_run_status (#848).
 			ENABLE_TOOL_SEARCH: "false",
 			CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
 			CLAUDE_CODE_MAX_RETRIES: "1",
@@ -77,53 +82,10 @@ export function agentEnv(harness, model, home, key = SCRIPTED_KEY) {
 		);
 		return { CODEX_HOME: codexHome, ...withKey("OPENAI_API_KEY") };
 	}
-	if (harness === "gemini") {
-		const geminiHome = join(home, "gemini");
-		mkdirSync(join(geminiHome, ".gemini"), { recursive: true });
-		writeFileSync(
-			join(geminiHome, ".gemini", "settings.json"),
-			// A named model skips Gemini's model router, a side call per turn.
-			JSON.stringify({
-				security: { auth: { selectedType: "gemini-api-key" } },
-				model: { name: "gemini-2.5-flash" },
-				general: { maxAttempts: 2 },
-			}),
-		);
-		return {
-			GEMINI_CLI_HOME: geminiHome,
-			// Folder trust is on by default, and an untrusted folder loads no MCP server (the row's toolsHint).
-			GEMINI_CLI_TRUST_WORKSPACE: "true",
-			GOOGLE_GEMINI_BASE_URL: model.url,
-			...withKey("GEMINI_API_KEY"),
-		};
-	}
-	if (harness === "deepagents") {
-		const profile = join(home, "deepagents");
-		mkdirSync(profile, { recursive: true });
-		writeFileSync(
-			join(profile, "config.toml"),
-			[
-				"[models]",
-				'default = "openai:scripted"',
-				"",
-				"[models.providers.openai]",
-				`base_url = "${model.openaiBaseUrl}"`,
-				'api_key_env = "OPENAI_API_KEY"',
-				'models = ["scripted"]',
-				"",
-				"[retries]",
-				"max_retries = 1",
-				"",
-			].join("\n"),
-		);
-		return {
-			DEEPAGENTS_HOME: profile,
-			DEEPAGENTS_CODE_NO_UPDATE_CHECK: "1",
-			...withKey("OPENAI_API_KEY"),
-		};
-	}
 	const config = join(home, "config");
 	mkdirSync(join(config, "opencode"), { recursive: true });
+	if (pluginTree)
+		cpSync(pluginTree, join(config, "opencode"), { recursive: true });
 	writeFileSync(
 		join(config, "opencode", "opencode.json"),
 		JSON.stringify({
@@ -176,7 +138,7 @@ export function verdictOf(stdout) {
 			.map(([name]) => name),
 		r5: word("R5 resume"),
 		r6: word("R6 user model"),
-		r7: word("R7 resume after a failed report"),
+		r7: word("R7 resume after a failed turn"),
 		r8: word("R8 tool call, first turn"),
 		r9: word("R9 tool call, follow-up"),
 		r10: word("R10 resume streams no history"),
@@ -185,25 +147,21 @@ export function verdictOf(stdout) {
 }
 
 /**
- * Admission failures caused by an agent's own open bug. The run passes while the agent
- * fails exactly this way, and fails once it no longer does, so a fix upstream is noticed (#914).
- * @type {Record<string, { failedChecks: string[], r5: string, why: string }>}
+ * Admission failures caused by an agent's own open bug, seen up to version `through`. At or below
+ * it the run must fail exactly this way, so a fix is noticed (#914); past it, a pin bump may carry
+ * the fix, so a pass is accepted and the same failure asks for `through` to move.
+ * @type {Record<string, { failedChecks: string[], r5: string, why: string, through: string }>}
  */
-export const KNOWN_ADMISSION_FAILURES = {
-	gemini: {
-		failedChecks: ["cwdProved", "readAllowed"],
-		r5: "pass",
-		why: "shell output never reaches ACP clients (google-gemini/gemini-cli#29930)",
-	},
-};
+export const KNOWN_ADMISSION_FAILURES = {};
 
 /**
  * `null` when the admission's outcome is acceptable for this agent, else why not.
  * @param {string} harness
  * @param {ReturnType<typeof verdictOf>} v
  * @param {number} code
+ * @param {string} [version] the agent's pinned version; unset holds the known failure as current
  */
-export function admissionProblem(harness, v, code) {
+export function admissionProblem(harness, v, code, version) {
 	const known = KNOWN_ADMISSION_FAILURES[harness];
 	if (!known) return code === 0 ? null : "the admission failed";
 	const same =
@@ -211,6 +169,15 @@ export function admissionProblem(harness, v, code) {
 		v.failedChecks.join(",") === known.failedChecks.join(",") &&
 		v.r5 === known.r5 &&
 		[v.r8, v.r9, v.r10, v.r11].every((r) => r === "pass" || r === "n/a");
+	const past =
+		version !== undefined &&
+		createRequire(import.meta.url)("semver").gt(version, known.through);
+	if (past) {
+		if (code === 0) return null;
+		return same
+			? `the known failure (${known.why}) persists at ${version}, past ${known.through}; move its \`through\` in KNOWN_ADMISSION_FAILURES`
+			: "the admission failed";
+	}
 	if (same) return null;
 	return code === 0 || v.pass
 		? `the known failure is fixed (${known.why}); remove it from KNOWN_ADMISSION_FAILURES`
@@ -241,10 +208,10 @@ function engineScript(script, args, env, live = false) {
 	return new Promise((resolveRun) => {
 		const all = [
 			"--filter",
-			"@prismalens/engine",
+			"prismalens",
 			"exec",
 			"tsx",
-			`scripts/${script}`,
+			`scripts/engine/${script}`,
 			...args,
 		];
 		const options = { cwd: ROOT, env: { ...process.env, ...env } };
@@ -385,9 +352,14 @@ async function main() {
 	const lines = [];
 	let worst = 0;
 	try {
+		const pin = agentPins().find((p) => p.agent === args.harness);
+		// A timed-out row can interrupt OpenCode's background npm install and stall the next row's ACP updates.
+		const pluginTree = pin?.pluginDeps?.length
+			? installPluginDeps(pin.cli.package, join(home, "plugin-deps"))
+			: undefined;
 		if (args.admission) {
 			const model = await startModel();
-			const env = agentEnv(args.harness, model, home);
+			const env = agentEnv(args.harness, model, home, SCRIPTED_KEY, pluginTree);
 			// The admission writes its cwd probe into the one clone, so its runs take turns.
 			for (const run of runs) {
 				model.resetMatchCounts();
@@ -400,13 +372,31 @@ async function main() {
 				run.seen.push(seen());
 				const verdict = verdictOf(out.stdout);
 				run.parts.push(signature(verdict));
-				const problem = admissionProblem(args.harness, verdict, out.code);
+				const problem = admissionProblem(
+					args.harness,
+					verdict,
+					out.code,
+					pin?.cli.version,
+				);
 				if (out.code !== 0 && !problem)
 					console.log(
 						`known failure: ${KNOWN_ADMISSION_FAILURES[args.harness]?.why}`,
 					);
 				if (problem) {
 					run.failed = true;
+					// Only a completed, error-free exchange can establish a behaviour mismatch.
+					if (
+						process.env.GITHUB_OUTPUT &&
+						out.code === 1 &&
+						verdict.failedChecks.length > 0 &&
+						verdict.failedChecks.every((key) =>
+							["toolRan", "cwdProved", "readAllowed", "answerValid"].includes(
+								key,
+							),
+						) &&
+						run.seen[0].requests.length > 0
+					)
+						appendFileSync(process.env.GITHUB_OUTPUT, "mismatch=true\n");
 					console.log(problem);
 					console.log(out.stdout);
 					console.error(out.stderr.slice(-2000));
@@ -426,6 +416,7 @@ async function main() {
 					model,
 					mkdtempSync(join(runHome, "signed-out-")),
 					null,
+					pluginTree,
 				);
 				/** @type {Record<string, string | null>} */
 				const overrides = Object.fromEntries(KEYS.map((k) => [k, null]));
@@ -438,7 +429,8 @@ async function main() {
 						...(args.require ? ["--require"] : []),
 					],
 					{
-						...agentEnv(args.harness, model, runHome),
+						...agentEnv(args.harness, model, runHome, SCRIPTED_KEY, pluginTree),
+						PL_MATRIX_MODEL: model.url,
 						PL_MATRIX_SIGNED_OUT: JSON.stringify(overrides),
 						PL_MATRIX_WORKDIR: mkdtempSync(join(workdir, `run-${i + 1}-`)),
 					},
@@ -506,8 +498,8 @@ async function main() {
 		const served = models.reduce((n, m) => n + m.journal().length, 0);
 		console.log(`scripted model served ${served} requests`);
 		await Promise.all(models.map((m) => m.close()));
-		rmSync(home, { recursive: true, force: true });
-		rmSync(workdir, { recursive: true, force: true, maxRetries: 5 });
+		await removeAgentDir(home);
+		await removeAgentDir(workdir);
 	}
 	if (new Set(lines).size > 1) {
 		console.error("verdicts differ across runs");

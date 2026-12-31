@@ -10,6 +10,7 @@
 //                           [--no-checks] [--checks-sim <running sim dir>]
 // Then the bar checks (scripts/sim/bar-checks.mjs) write checks.md beside measures.md.
 import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
 	existsSync,
 	mkdirSync,
@@ -24,12 +25,12 @@ import {
 	factRules,
 	factTotal,
 	repeatsIn,
-} from "../../packages/frontend/scripts/fact-repeats.mjs";
+} from "../../apps/web/scripts/fact-repeats.mjs";
 import { buildForSim } from "../build-cache.mjs";
 import { freePort } from "../fakes/conditions/lib.mjs";
 import { ROOT, registryGen, runNode } from "./lib.mjs";
 
-const FRONTEND = join(ROOT, "packages/frontend");
+const FRONTEND = join(ROOT, "apps/web");
 const WIDTHS = "1440x900,390x844";
 const SPECS = [
 	"e2e/journeys/design-matrix.spec.ts",
@@ -132,7 +133,7 @@ async function runMatrix(
 	);
 }
 
-/** @typedef {{ contrast: { ratio: string, text: string }[], smallTargets: { name: string, w: number, h: number }[], clipped: string[], sideways: string[], consoleErrors: string[], axeOther: string[], firstContentMs?: number, longestTaskMs?: number, facts?: import("../../packages/frontend/scripts/fact-repeats.mjs").ShownFact[] }} Measure */
+/** @typedef {{ contrast: { ratio: string, text: string }[], smallTargets: { name: string, w: number, h: number }[], clipped: string[], sideways: string[], consoleErrors: string[], axeOther: string[], firstContentMs?: number, longestTaskMs?: number, facts?: import("../../apps/web/scripts/fact-repeats.mjs").ShownFact[] }} Measure */
 
 const cellText = (/** @type {string} */ t) =>
 	t.replace(/\|/g, "\\|").replace(/\s+/g, " ").slice(0, 80);
@@ -222,14 +223,18 @@ function writeMeasures(/** @type {string} */ out, stats) {
 			"Add the fact to the place in registry/closed/fact.ts, or stop showing it there.",
 			...undeclared.map((u) => `- ${u}`),
 		);
-	const kit = join(shots, "kit", "kit-axe.json");
-	if (existsSync(kit)) {
-		lines.push("", "## Design kit states (axe, per width)");
-		for (const [k, v] of Object.entries(JSON.parse(readFileSync(kit, "utf8"))))
+	const kit = join(shots, "kit");
+	const axeFiles = existsSync(kit)
+		? readdirSync(kit).filter((f) => /^kit-axe-.*\.json$/.test(f))
+		: [];
+	if (axeFiles.length) lines.push("", "## Design kit states (axe, per width)");
+	for (const f of axeFiles.sort())
+		for (const [k, v] of Object.entries(
+			JSON.parse(readFileSync(join(kit, f), "utf8")),
+		))
 			lines.push(
 				`- ${k}: ${/** @type {string[]} */ (v).join("; ") || "clean"}`,
 			);
-	}
 	const notes = join(shots, "notifications.json");
 	lines.push("", "## Notifications, the badge and the toast (category 4)");
 	if (existsSync(notes)) {
@@ -368,8 +373,11 @@ export async function main(argv) {
 	mkdirSync(out, { recursive: true });
 	let stats = null;
 	if (!argv.includes("--compare-only")) {
-		// A built sim serves packages/frontend/dist: rebuilding under it would break its pages.
-		const simState = join(ROOT, ".sim", "state.json");
+		// A built sim serves apps/web/dist: rebuilding under it would break its pages.
+		const simState = join(
+			resolve(process.env.PRISMALENS_SIM_DIR ?? join(ROOT, ".sim")),
+			"state.json",
+		);
 		const builtSim =
 			existsSync(simState) &&
 			JSON.parse(readFileSync(simState, "utf8")).mode === "built";
@@ -381,6 +389,14 @@ export async function main(argv) {
 			`shooting the matrix and the notification log into ${join(out, "shots")}`,
 		);
 		stats = await runMatrix(out, themes, timeoutMin);
+		// Which build the shots are of: its index.html names every hashed bundle.
+		const index = join(FRONTEND, "dist/client/index.html");
+		if (existsSync(index))
+			writeFileSync(
+				join(out, "frontend-build.sha256"),
+				`${createHash("sha256").update(readFileSync(index)).digest("hex")}
+`,
+			);
 	}
 	const rows = writeMeasures(out, stats);
 	if (!references)

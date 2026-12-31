@@ -38,7 +38,7 @@
 			"response": {
 				"toolCalls": [
 					{
-						"name": "$gw:pl_incident_get",
+						"name": "$gw:pl_run_status",
 						"arguments": {}
 					}
 				]
@@ -47,7 +47,7 @@
 		{
 			"match": {
 				"userMessage": "[row:shared-set-reaches-agent]",
-				"afterTool": "$gw:pl_incident_get"
+				"afterTool": "$gw:pl_run_status"
 			},
 			"response": {
 				"toolCalls": [
@@ -64,7 +64,7 @@
 				"afterTool": "$gw:shared_marker"
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			}
 		}
 	]

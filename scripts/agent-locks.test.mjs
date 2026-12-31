@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
 	cpSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -17,12 +19,14 @@ import { test } from "node:test";
 import {
 	checkLocks,
 	installLocked,
+	installPluginDeps,
 	LOCKS,
 	lockName,
 	lockProblems,
 	PIN_SOAK_DAYS,
 	PYTHON_PIN_CONSTRAINTS,
 	PYTHON_PINS,
+	pluginDepsManifest,
 	readPins,
 	resolvedAsOf,
 } from "./agent-locks.mjs";
@@ -49,8 +53,8 @@ const movePin = (root, pin, version) => {
 	writeFileSync(file, JSON.stringify(json));
 };
 
-const checkCli = (root) =>
-	spawnSync(process.execPath, [SCRIPT, "check", "--root", root], {
+const checkCli = (root, script = SCRIPT) =>
+	spawnSync(process.execPath, [script, "check", "--root", root], {
 		encoding: "utf8",
 	});
 
@@ -98,16 +102,32 @@ test("the check passes on a fixture whose pins did not move", () => {
 test("a moved Python pin fails the check on its requirements.lock", () => {
 	const root = fixtureRoot();
 	try {
-		movePin(root, "deepagents-code", "99.0.0");
-		const result = checkCli(root);
+		for (const file of [
+			"agent-locks.mjs",
+			"agent-pins.mjs",
+			"lib/write-json.mjs",
+		]) {
+			cpSync(join(REPO, "scripts", file), join(root, "scripts", file));
+		}
+		const file = join(root, pinFile("fixture-python"));
+		mkdirSync(join(file, ".."), { recursive: true });
+		writeFileSync(
+			file,
+			JSON.stringify({
+				cli: { package: "fixture-python", version: "1.0.0", channel: "pypi" },
+				with: ["fixture-extra"],
+			}),
+		);
+		const lock = join(root, "scripts/agent-locks/fixture-python");
+		mkdirSync(lock);
+		writeFileSync(join(lock, "requirements.lock"), "fixture-python==1.0.0\n");
+		movePin(root, "fixture-python", "99.0.0");
+		const result = checkCli(root, join(root, "scripts/agent-locks.mjs"));
 		assert.equal(result.status, 1);
 		assert.equal(
 			result.stderr,
-			[
-				`agent-locks/deepagents-code: requirements.lock has deepagents-code==${readPins()["deepagents-code"]}, the pin is 99.0.0`,
-				"Run `node scripts/agent-locks.mjs regen` and commit scripts/agent-locks.",
-				"",
-			].join("\n"),
+			"agent-locks/fixture-python: requirements.lock has fixture-python==1.0.0, the pin is 99.0.0\n" +
+				"Run `node scripts/agent-locks.mjs regen` and commit scripts/agent-locks.\n",
 		);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
@@ -117,11 +137,11 @@ test("a moved Python pin fails the check on its requirements.lock", () => {
 test("a pin with no lock folder, and a lock folder with no pin, are both stale", () => {
 	const root = fixtureRoot();
 	try {
-		rmSync(join(root, "scripts/agent-locks/gemini-cli"), { recursive: true });
+		rmSync(join(root, "scripts/agent-locks/opencode-ai"), { recursive: true });
 		mkdirSync(join(root, "scripts/agent-locks/retired-agent"));
 		const result = checkCli(root);
 		assert.equal(result.status, 1);
-		assert.match(result.stderr, /^agent-locks\/gemini-cli: no lock folder$/m);
+		assert.match(result.stderr, /^agent-locks\/opencode-ai: no lock folder$/m);
 		assert.match(
 			result.stderr,
 			/^agent-locks\/retired-agent: has no agent pin\.json$/m,
@@ -131,22 +151,28 @@ test("a pin with no lock folder, and a lock folder with no pin, are both stale",
 	}
 });
 
-test("a lock folder missing its files names each one", () => {
+test("a lock folder missing its files names each one", (t) => {
+	PYTHON_PINS["fixture-python"] = [];
+	t.after(() => delete PYTHON_PINS["fixture-python"]);
 	assert.deepEqual(lockProblems("opencode-ai", "1.0.0", {}), [
 		"package.json is missing",
 		"package-lock.json is missing",
+		"plugin-deps/package.json is missing",
+		"plugin-deps/package-lock.json is missing",
 	]);
-	assert.deepEqual(lockProblems("deepagents-code", "0.1.0", {}), [
+	assert.deepEqual(lockProblems("fixture-python", "0.1.0", {}), [
 		"requirements.lock is missing",
 	]);
 });
 
-test("a Python lock matches on the whole pinned name, not a package that ends with it", () => {
+test("a Python lock matches the whole pinned name", (t) => {
+	PYTHON_PINS["fixture-python"] = [];
+	t.after(() => delete PYTHON_PINS["fixture-python"]);
 	assert.deepEqual(
-		lockProblems("deepagents-code", "0.1.0", {
-			"requirements.lock": "not-deepagents-code==0.1.0 \\\n",
+		lockProblems("fixture-python", "0.1.0", {
+			"requirements.lock": "not-fixture-python==0.1.0 \\\n",
 		}),
-		["requirements.lock has deepagents-code==nothing, the pin is 0.1.0"],
+		["requirements.lock has fixture-python==nothing, the pin is 0.1.0"],
 	);
 });
 
@@ -175,6 +201,9 @@ test("installing a pin whose lock is stale throws instead of installing the old 
 					`agent-locks/opencode-ai: package.json wants opencode-ai@${locked}, the pin is 99.0.0`,
 					`agent-locks/opencode-ai: package-lock.json asks for opencode-ai@${locked}, the pin is 99.0.0`,
 					`agent-locks/opencode-ai: package-lock.json resolves opencode-ai to ${locked}, the pin is 99.0.0`,
+					`agent-locks/opencode-ai: plugin-deps/package.json wants @opencode-ai/plugin@${locked}, the pin is 99.0.0`,
+					`agent-locks/opencode-ai: plugin-deps/package-lock.json asks for @opencode-ai/plugin@${locked}, the pin is 99.0.0`,
+					`agent-locks/opencode-ai: plugin-deps/package-lock.json resolves @opencode-ai/plugin to ${locked}, the pin is 99.0.0`,
 				].join("; "),
 			},
 		);
@@ -183,19 +212,12 @@ test("installing a pin whose lock is stale throws instead of installing the old 
 	}
 });
 
-test("the Python extras the lock installs are the uv channel the install hint names", async () => {
-	const { channelOf } = await import(
-		"../packages/@prismalens/providers/src/agent/family.ts"
-	);
-	const pypi = agentPins().filter((p) => p.cli.channel === "pypi");
+test("no built-in agent needs a Python lock", () => {
 	assert.deepEqual(
-		pypi.map((p) => channelOf(p)),
-		pypi.map((p) => ({ uv: [p.cli.package, ...PYTHON_PINS[p.cli.package]] })),
+		agentPins().filter((p) => p.cli.channel === "pypi"),
+		[],
 	);
-	assert.deepEqual(
-		pypi.map((p) => p.agent),
-		["deepagents"],
-	);
+	assert.deepEqual(PYTHON_PINS, {});
 });
 
 test("every pinned install in a workflow comes from its lock, never from the registry", () => {
@@ -207,15 +229,52 @@ test("every pinned install in a workflow comes from its lock, never from the reg
 	}
 });
 
-test("a Python lock carries the pin's constraints the channel leaves uncapped", () => {
-	for (const [pin, constraints] of Object.entries(PYTHON_PIN_CONSTRAINTS)) {
-		const wants = readFileSync(
-			join(LOCKS, lockName(pin), "requirements.in"),
-			"utf8",
-		).split("\n");
-		for (const c of constraints) assert.ok(wants.includes(c), `${pin}: ${c}`);
+test("no pin declares a constraint, and each Python lock's requirements are exactly its pin and its with packages", () => {
+	assert.deepEqual(PYTHON_PIN_CONSTRAINTS, {});
+	for (const [pin, withPackages] of Object.entries(PYTHON_PINS)) {
+		const { cli } = agentPins().find((p) => p.cli.package === pin);
+		assert.deepEqual(
+			readFileSync(join(LOCKS, lockName(pin), "requirements.in"), "utf8")
+				.trimEnd()
+				.split("\n"),
+			[`${pin}==${cli.version}`, ...withPackages],
+		);
 	}
-	assert.deepEqual(PYTHON_PIN_CONSTRAINTS, {
-		"deepagents-code": ["agent-client-protocol<1"],
+});
+
+test("a plugin-deps lock resolving the plugin to another version than the pin is stale", () => {
+	const dir = join(LOCKS, "opencode-ai");
+	const read = (name) => readFileSync(join(dir, name), "utf8");
+	const version = readPins()["opencode-ai"];
+	const lock = JSON.parse(read("plugin-deps/package-lock.json"));
+	lock.packages["node_modules/@opencode-ai/plugin"].version = "1.0.0";
+	assert.deepEqual(
+		lockProblems("opencode-ai", version, {
+			"package.json": read("package.json"),
+			"package-lock.json": read("package-lock.json"),
+			"plugin-deps/package.json": read("plugin-deps/package.json"),
+			"plugin-deps/package-lock.json": JSON.stringify(lock),
+		}),
+		[
+			`plugin-deps/package-lock.json resolves @opencode-ai/plugin to 1.0.0, the pin is ${version}`,
+		],
+	);
+});
+
+test("the plugin-deps manifest asks for each declared plugin dep at the pin's version", () => {
+	const version = readPins()["opencode-ai"];
+	assert.deepEqual(pluginDepsManifest("opencode-ai", version), {
+		dependencies: { "@opencode-ai/plugin": version },
 	});
+	assert.deepEqual(pluginDepsManifest("@anthropic-ai/claude-code", "2.0.0"), {
+		dependencies: {},
+	});
+});
+
+test("installing plugin deps for a pin that declares none throws and writes nothing", () => {
+	const into = join(tmpdir(), `pl-plugin-deps-${process.pid}-${Date.now()}`);
+	assert.throws(() => installPluginDeps("@anthropic-ai/claude-code", into), {
+		message: "@anthropic-ai/claude-code declares no pluginDeps",
+	});
+	assert.equal(existsSync(into), false);
 });

@@ -3,6 +3,7 @@
 
 // Each runtime that downloads releases declares the default bases itself (shell, PowerShell and
 // node share no module); this holds them to one pair of strings.
+import "../lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -29,7 +30,7 @@ for (const [file, rel, expected] of [
 	["install.ps1", "./install.ps1", [MIRROR, GITHUB]],
 	[
 		"update-check.ts",
-		"../../packages/@prismalens/config/src/utils/update-check.ts",
+		"../../apps/runtime/src/host/config/utils/update-check.ts",
 		[GITHUB],
 	],
 	["release-complete.mjs", "../release-complete.mjs", [GITHUB]],

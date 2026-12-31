@@ -1,0 +1,9 @@
+- text: "What the agent got: exact, a second try, not recorded"
+- log:
+  - list:
+    - listitem:
+      - button /What the agent got · about \d+,\d+ tokens · exact/
+    - listitem:
+      - button /What the agent got · about \d+,\d+ tokens · exact · try 2/
+    - listitem:
+      - button "What the agent got · Not recorded"

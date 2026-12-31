@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import {
 	existsSync,
@@ -16,10 +17,7 @@ import { test } from "node:test";
 import { AGENTS_DIR, agentPins, ROOT, readPins } from "./agent-pins.mjs";
 
 const adapters = JSON.parse(
-	readFileSync(
-		join(ROOT, "packages/@prismalens/agent-adapters/package.json"),
-		"utf8",
-	),
+	readFileSync(join(ROOT, "packages/agent-adapters/package.json"), "utf8"),
 ).devDependencies;
 
 test("each pin.json's adapter is the version agent-adapters installs", () => {

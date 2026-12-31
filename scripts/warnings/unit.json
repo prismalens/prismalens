@@ -1,0 +1,250 @@
+{
+	"//": "WARN and ERROR lines the ubuntu unit-test steps may print (scripts/warnings-gate.mjs, #1372). Each names today's offenders; a new file or message fails.",
+	"allow": [
+		{
+			"match": "^pino: \\[ExceptionsHandler\\] job enqueue failed$",
+			"why": "provider-stops.int.spec makes a skip's job enqueue throw on purpose, to show its set-aside marker rolls back with the admission",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[ExceptionsHandler\\] the commit failed$",
+			"why": "thread-groups.live.int.spec and thread-groups.settle.int.spec fail a transaction before its commit on purpose, to show nothing is sent or kept",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[DispatchService\\] Could not settle run [0-9a-f-]{36} at boot: the disk went away$",
+			"why": "dispatch.service.int.spec fails boot's cut write on purpose, to show the next boot ends the run with its cut",
+			"ref": "#1334"
+		},
+		{
+			"match": "^console: src/(components/thread/ThreadPage\\.send\\.test\\.tsx|lib/thread-window/use-thread-window\\.test\\.tsx|components/thread/RewindDialog\\.test\\.tsx|components/settings/HarnessSettings\\.turnLimit\\.test\\.tsx|lib/api/hooks/use-thread-events\\.window\\.test\\.tsx|components/thread/transcript/nodes\\.rewind\\.test\\.tsx|components/settings/StagedCommand\\.test\\.tsx|components/thread/diff/TurnUndo\\.test\\.tsx|lib/api/hooks/use-settings-orpc\\.test\\.tsx|components/ui/toaster\\.test\\.tsx|lib/api/hooks/use-repositories-orpc\\.test\\.tsx|components/thread/diff/LazyTurnUndo\\.test\\.tsx|components/thread/use-rewind\\.test\\.tsx|lib/api/hooks/use-agent-setup-orpc\\.test\\.tsx|test/render\\.test\\.tsx|components/ui/toaster\\.retry\\.test\\.tsx|components/Sidebar\\.test\\.tsx|components/thread/diff/FileView\\.test\\.tsx|components/agent/AgentPicker\\.chip\\.test\\.tsx|components/thread/composer/use-composer-draft\\.save\\.test\\.tsx|components/settings/AgentDetail\\.test\\.tsx): (An update to .+ inside a test was not wrapped in act|A suspended resource finished loading inside a test|You called act\\(async)",
+			"why": "these frontend tests let a state update land after their last await",
+			"ref": "#1392"
+		},
+		{
+			"match": "^console: src/(components/projects/ProjectList\\.test\\.tsx|components/agent/AgentMark\\.test\\.tsx|components/run/RunTools\\.test\\.tsx|components/settings/usage\\.settings\\.test\\.ts|components/settings/agent-checks\\.test\\.tsx|components/usage/UsageLimitsPanel\\.test\\.tsx|hooks/use-row-keys\\.test\\.tsx|components/kit/Tabs\\.test\\.tsx|components/shared/RingTick\\.test\\.tsx|components/icons/brand-marks\\.test\\.tsx): The current testing environment is not configured to support act",
+			"why": "these frontend tests render without IS_REACT_ACT_ENVIRONMENT set",
+			"ref": "#1392"
+		},
+		{
+			"match": "^console: src/(components/Sidebar|hooks/keyboard-ownership)\\.test\\.tsx: The tag <search> is unrecognized in this browser",
+			"why": "the test DOM does not know the HTML search element; browsers do",
+			"ref": "#1392"
+		},
+		{
+			"match": "^console: src/components/usage/UsageReport\\.test\\.tsx: The width\\(-?\\d+\\) and height\\(-?\\d+\\) of chart should be greater than 0",
+			"why": "jsdom lays out no size, so the chart library warns",
+			"ref": "#1392"
+		},
+		{
+			"match": "^console: src/updates\\.test\\.ts: Stable desktop update check failed",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^console: src/launcher\\.test\\.ts: launcher: ",
+			"why": "the launcher spec checks what it prints to stderr",
+			"ref": "#1392"
+		},
+		{
+			"match": "^(turbo|console: \\S+): (WARNING  )?no output files found for task \\S+#test\\.",
+			"why": "`test` lists coverage/** as its outputs, and only cli, database and api write coverage",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[ThreadProcessor\\] Job failed: Couldn't open b: (it has no branch or commit (gone-branch|no-such-ref)|the disk refused)",
+			"why": "thread-roots.int.spec fails a start on purpose: a branch that does not exist, and a disk that refuses",
+			"ref": "#1671"
+		},
+		{
+			"match": "^pino: \\[ThreadProcessor\\] Job failed: no agent can run this thread$",
+			"why": "gateway.service.int.spec fails a run before its agent starts, to show the bearer is revoked",
+			"ref": "#1680"
+		},
+		{
+			"match": "^pino: Job failed: \\[",
+			"why": "the job-runner spec fails a job with a validation error",
+			"ref": "#1392"
+		},
+		{
+			"match": "^node: \\[DEP0190\\] DeprecationWarning: Passing args to a child process with shell option true",
+			"why": "a spec spawns a .cmd with shell: true; move it to cross-spawn",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[DispatchService\\] (Could not record the ended follow-up in the conversation: SQLITE_BUSY|Failed \\d+ thread\\(s\\) left running by a previous process|Denied the asks of \\d+ run\\(s\\) left waiting|\\S+ had \\d+ live runs; keeping the newest|Could not re-check recoveries left pending|Could not refuse recovery)",
+			"why": "the restart and recovery specs seed runs a previous process left behind",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[ThreadProcessor\\] Turn start snapshot failed: AbortError: This operation was aborted$",
+			"why": "a spec stops a turn while its start snapshot runs and the stop aborts it; seen once in a parallel run of the dispatch and threads specs on Windows, not reproduced in four reruns",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[DispatchService\\] Could not release \\d+ checkout lease\\(s\\); retrying in a minute$",
+			"why": "dispatch.service.int.spec fails boot's release on purpose, to stop during the retry",
+			"ref": "#1024"
+		},
+		{
+			"match": "^pino: \\[DispatchService\\] The agent of run \\S+ is not proven gone: (no-receipt|unreadable-receipt)$",
+			"why": "the restart and recovery specs seed runs with a session and no pid receipt",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[DraftsAfterSend\\] (Could not clear the sent draft \\S+: Error: db locked)",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[GitCredentialService\\] (The machine's git helper did not answer)",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[HarnessModelsService\\] (\\S+: model catalogue ignored, kept the bundled one)",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[HarnessService\\] (claude-code: ANTHROPIC_BASE_URL must be https|Agent variable \\S+ could not be decrypted|HARNESS_CHECKS unreadable, checks start empty|Starting anyway: OpenCode is not signed in)",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[ImpactService\\] (Impact chart for \\S+: )",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[ThreadRunsService\\] (Status write \"\\w+\" for thread \\S+ skipped|Follow-up end \"\\w+\" for thread \\S+ skipped|Result write for thread \\S+ skipped|Failed to write result for thread)",
+			"why": "the stale-write specs write to rows that are gone or stopped",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[PullRequestsService\\] (Could not read github\\.com \\S+: |Could not look up fix on github\\.com: )",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[RepoSourceService\\] (git \\S+: (no-credential|no-access|not-found|token-rejected|machine-rejected|other)|git a repository PrismaLens cannot show: other)",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[RunWorkspacesService\\] (Could not start (xdg-open|open) for )",
+			"why": "the opener spec runs where no folder opener exists",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[RunWorktree\\] (Kept |Could not (sweep|remove) the run folder |Could not list the threads' scratch folders )",
+			"why": "the cleanup specs leave changed, shared and foreign worktrees to be kept",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[RuntimeLifecycleService\\] (A wake handler failed: boom|Could not read the lifecycle record: SyntaxError)",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[SchedulesService\\] (Schedule \\S+ was not evaluated)",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[StreamRelayService\\] (Cleaning up idle buffer for thread )",
+			"why": "the idle-relay spec waits past the relay's idle limit",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[UpdateService\\] (Update to \\S+ failed: )",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[ThreadLifecycle\\] (A settle teardown pass failed|Teardown of \\S+ failed): PrismaClientKnownRequestError: Transaction API error: Unable to start a transaction in the given time\\.$",
+			"why": "a boot pass that met a busy database; the thread stays due and the next pass ends it",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[Gateway\\] (gateway: could not read the run's recorded findings)",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[ThreadProcessor\\] (Follow-up failed: |Skipped (folder|URL) \\S+: no snapshot in this test|Could not release the checkout lease of run|Could not record the thread's branches$|No handoff transcript in the folder: |No comparison recorded for \\S+: )",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[ThreadProcessor\\] Could not read the PrismaLens set$",
+			"why": "a run still reading the set when its spec's database closes gets Prisma's 'Transaction not found' (seen once, api-2); a teardown race",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[PendingActions\\] (pl_thread_start failed: disk full|Could not deliver action outcome )",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[PrismaThreadStore\\] (Durable event flush failed for |Durable event record for thread \\S+ dropped)",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[Rewind\\] ((Rewind|Undo) of \\S+ failed: disk full|Setting back \\S+ failed: disk full|Sending the edit of \\S+ failed: )",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[StartupLoggingSentinel\\] (startup complete)",
+			"why": "the logger's startup line is written at warn so a quiet console still shows it",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[ThreadTree\\] (Could not record a tree event on |Could not deliver message )",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[oRPC\\] (oRPC Error: )",
+			"why": "the oRPC specs make handlers throw",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[ToolClients\\] Every connected app must sign in again$",
+			"why": "a connected-apps spec breaks the stored sign-in keys on purpose, to show every app is asked to sign in again",
+			"ref": "#1837"
+		},
+		{
+			"match": "^pino: \\[OutsideAdmission\\] Could not cancel a queued turn$",
+			"why": "outside-thread-turns.int.spec refuses the write with a trigger, and fails a read, to show the turn stays queued and a later pass takes it back",
+			"ref": "#1837"
+		},
+		{
+			"match": "^pino: \\[OutsideApps\\] Another program holds the port outside apps use$",
+			"why": "the outside-apps specs hold the port on purpose",
+			"ref": "#1837"
+		},
+		{
+			"match": "^pino: \\[Previews\\] Preview connected-apps (is off: its switch can't be read|did not start or stop cleanly|did not start)$",
+			"why": "the previews and connected-apps specs drive these failure paths on purpose",
+			"ref": "#1837"
+		},
+		{
+			"match": "^pino: \\[ThreadProcessor\\] Job failed: Connected apps can't use Claude Code on ",
+			"why": "a spec starts an app's turn on a plan key whose terms forbid it, to show the run is refused",
+			"ref": "#1837"
+		},
+		{
+			"match": "^pino: \\[ThreadRunsService\\] Status write \"cancelled\" for thread \\S+ failed: PrismaLens is stopping$",
+			"why": "stop-drains-writes.int.spec stops PrismaLens while a run's agent ignores its Stop, to show the run's late cancelled write is refused and the next start records it",
+			"ref": "#1928"
+		},
+		{
+			"match": "^pino: \\[ThreadProcessor\\] Failed to persist cancelled status: PrismaLens is stopping$",
+			"why": "stop-drains-writes.int.spec stops PrismaLens while a run's agent ignores its Stop, to show the run's late cancelled write is refused and the next start records it",
+			"ref": "#1928"
+		}
+	]
+}

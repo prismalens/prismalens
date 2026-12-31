@@ -20,32 +20,6 @@ export const SCENARIOS_DIR = join(
 /** The only key aimock accepts; a run without it is a run that is not signed in. */
 export const SCRIPTED_KEY = "scripted";
 
-/** A report that validates against ModelReportSchema, with no evidence the host would downgrade. */
-export const SCRIPTED_REPORT = {
-	summary: "The scripted model found the entry point.",
-	rootCause: null,
-	rootCauseCategory: null,
-	hypotheses: [
-		{
-			statement: "The repository's main entry point is the package manifest.",
-			status: "supported",
-			evidence: [
-				{
-					observation: "The scripted model ran the step it was asked for.",
-					source: "scripted model",
-					direction: "supports",
-					status: "inferred",
-					toolCallId: null,
-				},
-			],
-		},
-	],
-	ruledOut: [],
-	coverage: { queried: ["shell"], notQueried: [] },
-	nextSteps: [],
-};
-const REPORT_TEXT = `Done.\n\n\`\`\`json\n${JSON.stringify(SCRIPTED_REPORT)}\n\`\`\`\n`;
-
 const readJson = (/** @type {string} */ file) =>
 	JSON.parse(readFileSync(join(SCENARIOS_DIR, file), "utf8"));
 
@@ -60,15 +34,13 @@ export function matrixRows() {
 		.map((f) => readJson(join("rows", f)));
 }
 
-/** `$gw:<tool>` names PrismaLens's own tool however the agent named it; `$incident_get` is the older spelling. */
+/** `$gw:<tool>` names PrismaLens's own tool however the agent named it. */
 const GW = "$gw:";
 /** @param {unknown} name */
 const gwName = (name) =>
-	name === "$incident_get"
-		? "pl_incident_get"
-		: typeof name === "string" && name.startsWith(GW)
-			? name.slice(GW.length)
-			: null;
+	typeof name === "string" && name.startsWith(GW)
+		? name.slice(GW.length)
+		: null;
 /** @param {string} tool */
 const endsWith = (tool) => new RegExp(`(^|[^a-z0-9])${tool}$`);
 /** PrismaLens's server is `prismalens` (`prismalens-<random>` before #1101); agents carry it in the name or a namespace. */
@@ -115,7 +87,7 @@ const textOf = (m) =>
 /**
  * One file entry with this agent's names in it: `$shell` and `$command` from the tool map,
  * `$ask` as the arguments that make the agent ask first,
- * `$report` as the report, `$incident_get` as whatever name the agent gave PrismaLens's tool.
+ * `$gw:<tool>` as whatever name the agent gave PrismaLens's tool.
  * @param {import("@copilotkit/aimock").FixtureFileEntry} entry
  * @param {import("./scripted-model.d.mts").AgentTools} tools
  * @param {boolean} mainLoop answer only the requests that offer the agent's shell tool
@@ -123,7 +95,6 @@ const textOf = (m) =>
  */
 export function resolveEntry(entry, tools, mainLoop) {
 	const raw = /** @type {any} */ (structuredClone(entry.response));
-	if (raw.content === "$report") raw.content = REPORT_TEXT;
 	for (const call of raw.toolCalls ?? []) {
 		if (call.name === "$shell") call.name = tools.shell;
 		const args = call.arguments;
@@ -215,6 +186,55 @@ export function resolveEntry(entry, tools, mainLoop) {
 	};
 }
 
+/** Reads an agent may list directly or only reach through `pl_tools_call`. */
+const READS = new Set([
+	"$gw:pl_thread_list",
+	"$gw:pl_run_status",
+	"$gw:pl_attachment_read",
+]);
+const VIA = "$gw:pl_tools_call";
+
+// The read a step answers and the read it calls each take either route on their own:
+// an agent can list one and not the other. Arguments and result checks stay the same.
+/**
+ * @param {import("@copilotkit/aimock").FixtureFileEntry} entry
+ * @returns {import("@copilotkit/aimock").FixtureFileEntry[]}
+ */
+function readVariants(entry) {
+	const match = /** @type {Record<string,unknown>} */ (entry.match);
+	const called = [
+		match.toolName,
+		...(entry.response.toolCalls ?? []).map((c) => c.name),
+	].find((n) => typeof n === "string" && READS.has(n));
+	const answersRead =
+		typeof match.afterTool === "string" && READS.has(match.afterTool);
+
+	const variants = [];
+	for (const viaCall of called ? [false, true] : [false])
+		for (const viaAnswer of answersRead ? [false, true] : [false]) {
+			const variant = structuredClone(entry);
+			const when = /** @type {Record<string,unknown>} */ (variant.match);
+			if (viaAnswer) when.afterTool = VIA;
+			if (called) {
+				const route = viaCall ? VIA : called;
+				// A step after a tool still needs the agent's shell, so its route is an extra offer.
+				if (match.afterTool && !match.toolName)
+					when.offers = [when.offers, route].flat().filter(Boolean);
+				else when.toolName = route;
+			}
+			for (const call of variant.response.toolCalls ?? []) {
+				if (!viaCall || call.name !== called) continue;
+				call.name = VIA;
+				call.arguments = {
+					name: called.slice(GW.length),
+					arguments: call.arguments,
+				};
+			}
+			variants.push(variant);
+		}
+	return variants;
+}
+
 /**
  * The fixtures one agent is served, in match order: the admission, every matrix row,
  * then the side requests (titles, classifiers, small-model calls) last.
@@ -224,15 +244,60 @@ export function fixturesFor(harness) {
 	const tools = agentTools()[harness];
 	if (!tools) throw new Error(`scripted-model: no tool map for ${harness}`);
 	const main = [
-		...readJson("admission.json").fixtures,
-		...matrixRows().flatMap((r) => r.fixtures),
+		...readJson("admission.json").fixtures.flatMap(readVariants),
+		...matrixRows().flatMap((r) =>
+			r.fixtures.some(
+				(entry) => entry.match?.toolName === "$gw:pl_tools_search",
+			)
+				? r.fixtures
+				: r.fixtures.flatMap(readVariants),
+		),
 		...readJson("fallback.json").fixtures,
 	].map((e) => resolveEntry(e, tools, true));
 	const side = readJson("side.json").fixtures.map(
 		(/** @type {import("@copilotkit/aimock").FixtureFileEntry} */ e) =>
 			resolveEntry(e, tools, false),
 	);
-	return [...main, ...side];
+	if (harness !== "codex") return [...main, ...side];
+	// On Windows the pinned adapter sends review requests under the main model
+	// name. Match the review envelope before nested user text can trigger a row.
+	const review = side.find(
+		(fixture) => fixture.match.model === "codex-auto-review",
+	);
+	if (!review) throw new Error("Missing scripted Codex review fixture");
+	return [
+		{
+			match: {
+				model: "scripted",
+				predicate: (
+					/** @type {import("@copilotkit/aimock").ChatCompletionRequest} */ req,
+				) => {
+					const names = new Set(req.tools?.map((t) => t.function.name));
+					if (
+						names.size !== 3 ||
+						!["exec_command", "write_stdin", "view_image"].every((name) =>
+							names.has(name),
+						)
+					)
+						return false;
+					const user = req.messages.filter((m) => m.role === "user").at(-1);
+					if (!user) return false;
+					const text = textOf(user);
+					return (
+						text.startsWith(
+							"The following is the Codex agent history whose request action you are assessing.",
+						) ||
+						text.startsWith(
+							"The following is the Codex agent history added since your last approval assessment.",
+						)
+					);
+				},
+			},
+			response: review.response,
+		},
+		...main,
+		...side,
+	];
 }
 
 /**

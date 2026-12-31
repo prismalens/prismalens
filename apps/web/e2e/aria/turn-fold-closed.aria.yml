@@ -1,0 +1,12 @@
+- text: Finished turn, folded
+- log:
+  - list:
+    - listitem:
+      - text: /You, \d+:\d+, delivered at the next pause/
+      - paragraph: Restore the index and run the tests.
+    - listitem:
+      - button /Worked for [\d,.]+[bkmBKM]+ \d+[hmsp]+/
+    - listitem:
+      - paragraph: /The index is back and all \d+ tests pass\./
+    - listitem:
+      - button "Copy"
