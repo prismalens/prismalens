@@ -175,12 +175,7 @@ function ProgramActions({
 		);
 	if (!copies) return <p role="status">Checking installed copies…</p>;
 	const fallback = agent.readiness?.fellBack === "managed-missing";
-	const managed =
-		source === "managed" ||
-		(!source &&
-			(fallback ||
-				agent.readiness?.binary?.source === "managed" ||
-				(!agent.readiness?.binary && !!copies.cli.active)));
+	const managed = source === "managed";
 	const ownAdapter =
 		!!adapterChoice || agent.readiness?.adapter?.source === "own";
 	function actions(target: Target, copy: Copy) {

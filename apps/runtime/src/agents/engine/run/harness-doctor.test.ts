@@ -747,6 +747,7 @@ describe("probeHarness of a managed Codex copy", () => {
 		const entry = join(dir, "codex.exe");
 		const launch = harnessLaunch(HARNESS_REGISTRY.codex, {
 			copies: { codex: { entry, version: "1.2.3", args: [], pathDirs: [] } },
+			source: "managed",
 			shippedAdapter: () => FAKE,
 		});
 		const asked: (string | undefined)[] = [];

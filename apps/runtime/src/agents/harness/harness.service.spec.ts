@@ -2003,7 +2003,14 @@ describe("HarnessService managed agent launch", () => {
 		compat: AgentCompat = { schema: 1, components: {} },
 		models = new HarnessModelsService(),
 	) {
-		const store: Record<string, { key: string; value: string; type: string }> = {};
+		// Each case starts with PrismaLens's copy chosen; a case about the choice sets it itself.
+		const store: Record<string, { key: string; value: string; type: string }> = {
+			HARNESS: {
+				key: "HARNESS",
+				value: JSON.stringify({ harness: "auto", agentSource: { opencode: "managed", codex: "managed" } }),
+				type: "json",
+			},
+		};
 		type Row = { value: string; type: string };
 		const prisma = {
 			agentInstance: {
@@ -2062,6 +2069,33 @@ describe("HarnessService managed agent launch", () => {
 		});
 		const kept = { agentSource: { codex: "managed" }, ownAdapter: { "claude-code": true } };
 		expect([cleared, await svc.getSettings()].map(({ agentSource, ownAdapter }) => ({ agentSource, ownAdapter }))).toStrictEqual([kept, kept]);
+	});
+
+	it("runs the person's own install while a copy is on disk, the copy once chosen, and the install again on the way back", async () => {
+		const svc = managedService();
+		const own = join(pathWith("my-opencode"), "my-opencode");
+		await svc.updateSettings({ agentSource: { opencode: null }, binaryPaths: { opencode: own } });
+		const runs = async () => {
+			const { launch } = await svc.runtimeFor("opencode");
+			return { source: launch?.source, command: launch?.command };
+		};
+		expect(await runs()).toStrictEqual({ source: "own", command: own });
+		await svc.updateSettings({ agentSource: { opencode: "managed" } });
+		expect(await runs()).toStrictEqual({ source: "managed", command: entry });
+		await svc.updateSettings({ agentSource: { opencode: "own" } });
+		expect(await runs()).toStrictEqual({ source: "own", command: own });
+	});
+
+	it("reads an agent with only an unchosen copy as not installed", async () => {
+		const svc = managedService();
+		await svc.updateSettings({ agentSource: { opencode: null } });
+		const row = (await svc.getStatus()).harnesses.find((h) => h.id === "opencode");
+		expect({ installed: row?.installed, binary: row?.readiness?.binary }).toStrictEqual({ installed: false, binary: undefined });
+		await svc.updateSettings({ agentSource: { opencode: "managed" } });
+		expect((await svc.getStatus()).harnesses.find((h) => h.id === "opencode")).toMatchObject({
+			installed: true,
+			readiness: { binary: { source: "managed", path: entry, version: "1.19.4" } },
+		});
 	});
 
 	it("launches the managed copy for the default sign-in and an isolated one, with a profile only when isolated", async () => {
