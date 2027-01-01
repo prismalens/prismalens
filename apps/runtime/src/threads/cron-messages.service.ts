@@ -84,10 +84,28 @@ export class CronMessagesService {
 			(j) => j.id === jobId,
 		)?.since;
 		const carried = new Date(since ?? 0);
+		// A fire learns its wake on the pass after it was sent; until then the wake names the job.
+		const wakeOf = (f: (typeof fires)[number]) =>
+			f.wakeId ??
+			(waits.has(f.outcome) && f.dueAt <= carried ? wake?.id : undefined);
+		const removed = new Set(
+			(
+				await this.prisma.queueItem.findMany({
+					where: { threadId, senderKind: "schedule", state: "taken_back" },
+					select: { id: true },
+				})
+			).map((i) => i.id),
+		);
+		// A Stop takes one back too, and cancels its wake: that fire still waits, for Continue.
+		for (const { id } of await this.prisma.threadWake.findMany({
+			where: { id: { in: [...removed] }, state: "cancelled" },
+			select: { id: true },
+		}))
+			removed.delete(id);
 		const held = fires.flatMap((f) => {
 			const open = waits.has(f.outcome);
-			// A fire learns its wake on the pass after it was sent; until then the wake names the job.
-			const id = f.wakeId ?? (open && f.dueAt <= carried ? wake?.id : null);
+			const id = wakeOf(f);
+			if (id && removed.has(id)) return [];
 			const at = id ? places.get(id) : undefined;
 			if (at === null || (at === undefined && !open)) return [];
 			return [{ ...f, at }];

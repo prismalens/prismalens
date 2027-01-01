@@ -117,8 +117,6 @@ export type AcpStreamItem =
 			/** The prompt was never sent: the agent had exited or the session was closed. */
 			unsent?: true;
 	  }
-	/** Something outside the agent changed (a message was queued): the turn's reader looks (#820). */
-	| { kind: "nudge" }
 	/** The run's gateway saw the agent call one of PrismaLens's tools (#848). */
 	| { kind: "harness_tool_call"; call: GatewayCall }
 	/** The agent published an HTML artifact through the gateway (#871). */
@@ -1980,11 +1978,6 @@ export class AcpSession {
 		>,
 	): void {
 		this.push(item);
-	}
-
-	/** Wake the turn's reader with a `nudge`, e.g. while the agent waits on an ask (#820). */
-	nudge(): void {
-		this.push({ kind: "nudge" });
 	}
 
 	private push(item: AcpStreamItem): void {

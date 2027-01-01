@@ -71,18 +71,20 @@ export async function pauseForStop(
 		where: { ...live, state: "pending", kind: { in: HELD_KINDS } },
 		select: { id: true, kind: true, payload: true },
 	});
-	const inLine = new Set(
+	const inLine = new Map(
 		(
 			await tx.queueItem.findMany({
-				where: { id: { in: wakes.map((w) => w.id) }, state: "waiting" },
-				select: { id: true },
+				where: { id: { in: wakes.map((w) => w.id) } },
+				select: { id: true, state: true },
 			})
-		).map((i) => i.id),
+		).map((i) => [i.id, i.state]),
 	);
 	for (const w of wakes) {
 		const sent = !!JSON.parse(w.payload ?? "{}").sentTo;
-		// The agent never had these. One its run took is settled when the turn ends.
-		if (inLine.has(w.id) || (isBuilt(w.kind) && !sent))
+		const at = inLine.get(w.id);
+		// The agent never had these. One its run took is settled when the turn ends, and one the
+		// person removed ends as removed: dropped here, Resume would send it again.
+		if (at === "waiting" || (!at && isBuilt(w.kind) && !sent))
 			await dropWake(tx, w.id, now);
 		else
 			await tx.threadWake.updateMany({

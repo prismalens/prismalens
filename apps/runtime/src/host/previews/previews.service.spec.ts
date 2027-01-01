@@ -198,7 +198,6 @@ describe("what a preview keeps running", () => {
 			"Preview beta is off: its switch can't be read",
 			"Preview choose-repositories is off: its switch can't be read",
 			"Preview connected-apps is off: its switch can't be read",
-			"Preview message-queue is off: its switch can't be read",
 			"Preview paired-hosts is off: its switch can't be read",
 			"Preview sideways-questions is off: its switch can't be read",
 		]);

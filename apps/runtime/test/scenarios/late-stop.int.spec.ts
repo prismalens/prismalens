@@ -67,6 +67,8 @@ async function start(session: string, key: string, harness = "opencode") {
 }
 const queue = (id: string, text: string) =>
 	pl.api(`${threadPath(id)}/messages`, { method: "POST", body: { text, mode: "queue" } });
+const now = (id: string, text: string) =>
+	pl.api(`${threadPath(id)}/messages`, { method: "POST", body: { text, mode: "now" } });
 
 /** What the page's Stop is shown for. */
 const shown = async (id: string) =>
@@ -110,11 +112,7 @@ const finished = (disposition: string) => ({
 	data: { disposition },
 });
 
-describe.each([true, false])("A late Stop, with the message queue on: %s", (on) => {
-	beforeAll(async () => {
-		await pl.api("/previews/message-queue", { method: "PUT", body: { on } });
-	});
-
+describe("A late Stop", () => {
 	it("leaves the next message running and the schedules on; that message's own Stop holds them", async () => {
 		const [first, next] = [word(), word()];
 		const id = await start("queue-held", first);
@@ -196,16 +194,14 @@ describe("The message a Stop names", () => {
 	});
 
 	it("is over when the next message starts before the Stop is written: that one runs, with no Stop on it", async () => {
-		await pl.api("/previews/message-queue", { method: "PUT", body: { on: false } });
 		const [first, next] = [word(), word()];
 		const id = await start("queue-held", first);
 		const before = await shown(id);
 		const { threadRuns } = pl.running();
 		const mark = threadRuns.markStopRequested.bind(threadRuns);
-		// The hold found an empty line, so a message sent now goes straight to the run.
+		// Send now goes past the hold the Stop just set.
 		vi.spyOn(threadRuns, "markStopRequested").mockImplementationOnce(async (...args) => {
-			await queue(id, `Then ${next}`);
-			release(first);
+			await now(id, `Then ${next}`);
 			await prompted(next);
 			return mark(...args);
 		});
@@ -280,7 +276,6 @@ describe("The message a Stop names", () => {
 
 describe("A wake that came due as the Stop was pressed", () => {
 	it("leaves nothing in the line for Continue to send", async () => {
-		await pl.api("/previews/message-queue", { method: "PUT", body: { on: true } });
 		const key = word();
 		const id = await start("queue-held", key);
 		const wake = await later(id, "2098-01-01T00:00:00Z");

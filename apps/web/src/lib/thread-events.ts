@@ -471,6 +471,23 @@ export interface PendingMessage {
 	at: string;
 	undelivered?: boolean;
 	attachments?: AttachmentView[];
+	/** The id it was sent under. */
+	sentAs?: string;
+	/** It waits in the thread's queue, so it is above the message box and not in the conversation. */
+	waits?: boolean;
+}
+
+/** A message waiting for the agent, as the list above the message box draws it. */
+export interface WaitingMessage {
+	key: string;
+	/** Absent until the server has saved it. */
+	messageId?: string;
+	/** Who sent it, when that isn't you. */
+	from?: string;
+	/** Another program or PrismaLens wrote it: withdrawn whole, never reworded. */
+	fixed?: boolean;
+	text: string;
+	attachments: AttachmentView[];
 }
 
 export interface TranscriptRun {
@@ -2291,56 +2308,6 @@ const withSenders = (m: SaidMessage) => {
 	const senders = appSenders(m);
 	return senders ? { senders } : {};
 };
-
-/** Messages waiting for the agent's next pause, recorded by the run or just sent (#820). */
-export function queuedMessages(
-	events: ReadonlyArray<CanonicalEvent>,
-	pending: ReadonlyArray<PendingMessage>,
-): {
-	key: string;
-	/** The server's id; absent until the API answers a just-sent message. */
-	messageId?: string;
-	/** Who sent it, when that isn't you. */
-	from?: string;
-	/** Another program's words: withdrawn whole, never reworded under its name. */
-	app?: boolean;
-	text: string;
-	attachments: AttachmentView[];
-}[] {
-	const open = new Map<
-		string,
-		Extract<CanonicalEvent, { kind: "message_queued" }>
-	>();
-	for (const e of events) {
-		if (e.kind === "message_queued") open.set(e.messageId, e);
-		else if (e.kind === "message_edited") {
-			const q = open.get(e.messageId);
-			if (q) open.set(e.messageId, withEditedText(q, e.text));
-		} else if (
-			e.kind === "message_withdrawn" ||
-			(e.kind === "operator_message" && e.messageId)
-		)
-			open.delete(e.messageId as string);
-	}
-	return [
-		...Array.from(open.values()).map((q) => ({
-			key: q.messageId,
-			messageId: q.messageId,
-			...(authorOf(q) === "you" ? {} : { from: senderName(q) }),
-			...(authorOf(q) === "app" ? { app: true } : {}),
-			text: q.text,
-			attachments: q.attachments ?? [],
-		})),
-		...unmatchedPending(events, pending)
-			.filter((m) => m.mode === "queue" && !m.undelivered)
-			.map((m) => ({
-				key: m.id,
-				...(m.messageId ? { messageId: m.messageId } : {}),
-				text: m.text,
-				attachments: m.attachments ?? [],
-			})),
-	];
-}
 
 /** The agent naming its thread through PrismaLens. */
 export function isRenameCall(name: string): boolean {

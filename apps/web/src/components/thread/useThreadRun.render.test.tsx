@@ -28,7 +28,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@tanstack/react-query")>()),
-	useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+	useQueryClient: () => ({ invalidateQueries: vi.fn(), getQueryData: vi.fn() }),
 	useMutationState: (o: { filters: { mutationKey: string[] } }) =>
 		h.succeeded[o.filters.mutationKey[0] ?? ""] ?? [],
 	useQuery: () => ({
@@ -49,6 +49,7 @@ vi.mock("@/lib/api/orpc-client", () => ({
 		threadRuns: {
 			get: { queryOptions: () => ({}) },
 			getStatus: { queryOptions: () => ({}) },
+			line: { queryKey: () => ["line"] },
 			// The hook reads answered asks to catch the page up after one (#1101).
 			answerAsk: { mutationKey: () => ["answerAsk"] },
 		},
@@ -68,6 +69,9 @@ vi.mock("@/lib/api/hooks/use-thread-events", () => ({
 			catchUp: h.catchUp,
 		};
 	},
+}));
+vi.mock("@/lib/api/hooks/use-thread-line", () => ({
+	useThreadLine: () => ({ data: undefined }),
 }));
 vi.mock("@/lib/api/hooks/use-thread-stream", () => ({
 	useThreadStream: () => ({

@@ -106,6 +106,25 @@ describe("RunDock queued messages", () => {
 			);
 		});
 
+	it("says the waiting messages couldn't be read, and Retry reads them again", async () => {
+		const retry = vi.fn();
+		await act(async () => {
+			root.render(
+				<RunDock
+					asks={[]}
+					queued={[]}
+					onRetryQueued={retry}
+					runId="run-1"
+					agent="Claude Code"
+				/>,
+			);
+		});
+		const row = container.querySelector('[role="alert"]');
+		expect(row?.textContent).toBe("Couldn't load the waiting messages.Retry");
+		act(() => row?.querySelector("button")?.click());
+		expect(retry).toHaveBeenCalledTimes(1);
+	});
+
 	// The kit registry is empty under vitest: the row's context is captured and its actions run directly.
 	const ctxOf = (n: number) => entriesSpy.mock.calls[n]?.[2] as QueuedCtx;
 

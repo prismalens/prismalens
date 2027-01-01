@@ -15,11 +15,9 @@ vi.setConfig({ testTimeout: 60_000 });
 
 const pl = new ScenarioApp({ mcp: true });
 const { thread, call } = threadKit(pl);
-const preview = (on: boolean) => pl.api("/previews/message-queue", { method: "PUT", body: { on } });
 
 beforeAll(async () => {
 	await pl.boot();
-	await preview(true);
 	const value = JSON.stringify({ agentsStartThreads: "allow", children: 20, perTree: 50, turnsPerDay: 10_000, pairPerDay: 1_000 });
 	await (await pl.prisma()).setting.upsert({ where: { key: "threads.tree" }, create: { key: "threads.tree", value }, update: { value } });
 }, 120_000);
@@ -229,32 +227,55 @@ describe("Continue", () => {
 });
 
 describe("Send now while a question is open", () => {
-	it("waits as the first and leaves the question; both go once it is answered and the turn ended", async () => {
-		const asked = word();
-		const id = await pl.startChat(`${asked} fake-session:ask`);
-		const events = async () => (await pl.api<{ events: { kind: string; askId?: string }[] }>(`${threadPath(id)}/events?limit=200`)).events;
+	it.each(["sent with Send now", "already waiting"])(
+		"a message %s ends the turn and its question and goes alone, before the one waiting first",
+		async (how) => {
+			const id = await pl.startChat(`${word()} fake-session:ask`);
+			const events = async () => (await pl.api<{ events: { kind: string; askId?: string }[] }>(`${threadPath(id)}/events?limit=200`)).events;
+			const ask = await eventually(
+				async () => (await events()).find((e) => e.kind === "permission_ask"),
+				(a) => Boolean(a),
+				"the question",
+				30_000,
+			);
+			const [plain, chosen] = [word(), word()];
+			await say(id, `plain ${plain}`);
+			if (how === "already waiting") {
+				await say(id, `chosen ${chosen}`);
+				expect(sent(plain, chosen)).toEqual([]);
+				await sendNow(id, `chosen ${chosen}`);
+			} else await say(id, `chosen ${chosen}`, "now");
+
+			await gets([plain, chosen], [[chosen], [plain]]);
+			expect((await events()).filter((e) => e.kind === "permission_answer")).toEqual([
+				expect.objectContaining({ askId: ask?.askId, outcome: "stopped" }),
+			]);
+		},
+	);
+});
+
+describe("a reason given with Decline", () => {
+	it("waits in the queue as the person's message, and goes as its own turn after this one", async () => {
+		const id = await pl.startChat(`${word()} fake-session:ask`);
 		const ask = await eventually(
-			async () => (await events()).find((e) => e.kind === "permission_ask"),
+			async () =>
+				(await pl.api<{ events: { kind: string; askId?: string }[] }>(`${threadPath(id)}/events?limit=200`)).events.find(
+					(e) => e.kind === "permission_ask",
+				),
 			(a) => Boolean(a),
 			"the question",
 			30_000,
 		);
-		const [plain, direct, pressed] = [word(), word(), word()];
-		await say(id, `plain ${plain}`);
-		await say(id, `pressed ${pressed}`);
+		const reason = word();
 
-		await say(id, `direct ${direct}`, "now");
-		await sendNow(id, `pressed ${pressed}`);
-		await quiet();
+		await pl.api(`${threadPath(id)}/asks/${ask?.askId}`, {
+			method: "POST",
+			body: { answer: { kind: "permission", decision: "deny", reason: `use pnpm ${reason}` } },
+		});
 
-		expect((await events()).filter((e) => e.kind === "ask_closed")).toEqual([]);
-		expect((await row(id)).status).toBe("running");
-		expect(sent(plain, direct, pressed)).toEqual([]);
-		expect(await waiting(id)).toEqual([`direct ${direct}`, `pressed ${pressed}`, `plain ${plain}`]);
-
-		await pl.api(`${threadPath(id)}/asks/${ask?.askId}`, { method: "POST", body: { decision: "approve" } });
-
-		await gets([plain, direct, pressed], [[direct], [pressed], [plain]]);
+		await gets([reason], [[reason]]);
+		const item = await (await pl.prisma()).queueItem.findFirstOrThrow({ where: { threadId: id } });
+		expect([item.text, item.senderKind]).toEqual([`use pnpm ${reason}`, "person"]);
 	});
 });
 

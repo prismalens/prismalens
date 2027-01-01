@@ -129,15 +129,11 @@ export class ThreadLifecycleService {
 	}
 
 	/** Continue, pressed on the hold set at `since` when the screen showed one. */
-	async continueThread(
+	continueThread(
 		id: string,
 		since?: string,
-	): Promise<{ resumed: number }> {
-		const lifted = await this.dispatch.continueLine(
-			id,
-			since ? new Date(since) : undefined,
-		);
-		return { resumed: lifted ? 1 : 0 };
+	): Promise<{ lifted: boolean; waited: boolean }> {
+		return this.dispatch.continueLine(id, since ? new Date(since) : undefined);
 	}
 
 	/** How long Settle waits for a stopped run to reach a terminal state. */

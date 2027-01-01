@@ -25,9 +25,6 @@ import type { ItemExtras, ItemOpening } from "./run-queue.js";
 
 export type QueueTx = Prisma.TransactionClient | PrismaService;
 
-/** The switch on Settings, Previews that sends new messages through the line. */
-export const QUEUE_PREVIEW = "message-queue";
-
 /** How long a taken-back message can still be put back. */
 export const UNDO_TAKE_BACK_MS = 8_000;
 const undoable = (endedAt: Date) =>
@@ -162,6 +159,34 @@ export async function holdLine(
 	});
 }
 
+async function unpause(
+	tx: QueueTx,
+	threadId: string,
+	only: Prisma.ThreadWhereInput = {},
+): Promise<boolean> {
+	const { count } = await tx.thread.updateMany({
+		where: { AND: [{ id: threadId, pausedAt: { not: null } }, only] },
+		data: {
+			pausedAt: null,
+			pausedBy: null,
+			pausedCause: null,
+			pausedPass: null,
+		},
+	});
+	return count > 0;
+}
+
+/** A person starts something new on a thread whose line is empty: a hold on nothing ends. */
+export async function endEmptyHold(
+	tx: QueueTx,
+	threadId: string,
+): Promise<void> {
+	const waits = await tx.queueItem.count({
+		where: { threadId, state: "waiting" },
+	});
+	if (!waits) await unpause(tx, threadId);
+}
+
 /**
  * Whether this sender's message is the one its own Stop lets through: the first it sends after it,
  * and only that one.
@@ -278,14 +303,12 @@ export class ThreadQueue {
 	}
 
 	/**
-	 * Whether a message sent to this thread now waits in its line: `on` is the preview's switch. Off, only a
-	 * line that still holds something, or a stopped one, takes more. A hold on an empty line stops everyone
-	 * but the person, whose message ends it.
+	 * Whether a message sent to this thread now waits in its line: one that works, or whose line holds
+	 * something, takes it. A hold on an empty line stops everyone but the person, whose message ends it.
 	 */
 	async takes(
 		tx: QueueTx,
 		threadId: string,
-		on: boolean,
 		sender: MessageOriginKind,
 	): Promise<boolean> {
 		if (await this.waits(threadId, tx)) return true;
@@ -294,10 +317,8 @@ export class ThreadQueue {
 			select: { status: true, pausedAt: true },
 		});
 		if (!row) return false;
-		const live = isWorkflowLive(row.status);
-		if (!live && row.pausedAt && sender !== "person") return true;
-		if (!on) return false;
-		if (live) return true;
+		if (isWorkflowLive(row.status)) return true;
+		if (row.pausedAt && sender !== "person") return true;
 		// The last run said it ended while its job still closes: nothing can start yet, so the message waits.
 		return !!(await tx.job.count({
 			where: { threadId: threadId, status: "running" },
@@ -867,7 +888,7 @@ export class ThreadQueue {
 		since?: Date,
 		tx: QueueTx = this.prisma,
 	): Promise<boolean> {
-		return this.unpause(tx, threadId, since ? { pausedAt: since } : {});
+		return unpause(tx, threadId, since ? { pausedAt: since } : {});
 	}
 
 	async pauseOf(
@@ -888,31 +909,9 @@ export class ThreadQueue {
 		};
 	}
 
-	/** A person starts a new turn on a thread whose line is empty: a hold on nothing ends. */
-	async endEmptyHold(tx: QueueTx, threadId: string): Promise<void> {
-		if (!(await this.waits(threadId, tx))) await this.unpause(tx, threadId);
-	}
-
 	/** The failed message runs again: a failure's own hold ends, a Stop's stays. */
 	async endFailedHold(tx: QueueTx, threadId: string): Promise<void> {
-		await this.unpause(tx, threadId, { pausedCause: "failed_run" });
-	}
-
-	private async unpause(
-		tx: QueueTx,
-		threadId: string,
-		only: Prisma.ThreadWhereInput = {},
-	): Promise<boolean> {
-		const { count } = await tx.thread.updateMany({
-			where: { AND: [{ id: threadId, pausedAt: { not: null } }, only] },
-			data: {
-				pausedAt: null,
-				pausedBy: null,
-				pausedCause: null,
-				pausedPass: null,
-			},
-		});
-		return count > 0;
+		await unpause(tx, threadId, { pausedCause: "failed_run" });
 	}
 
 	private async move(

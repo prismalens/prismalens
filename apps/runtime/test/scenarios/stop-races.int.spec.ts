@@ -26,7 +26,6 @@ let tree: ThreadTreeService;
 
 beforeAll(async () => {
 	await pl.boot({ pauseDispatch: true });
-	await pl.api("/previews/message-queue", { method: "PUT", body: { on: true } });
 	shared = await project("shared");
 	({ dispatch, threadFacts: facts, threadTree: tree } = pl.running());
 }, 120_000);

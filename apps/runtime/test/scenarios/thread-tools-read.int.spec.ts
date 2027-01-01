@@ -374,12 +374,8 @@ describe("pl_thread_read: messages, activity and pending", () => {
 				}),
 			},
 		});
-		const [taken, queued] = [randomUUID(), randomUUID()];
-		await events(asking, [
-			{ seq: 1, event: { kind: "message_queued", messageId: taken, text: "a" } },
-			{ seq: 2, event: { kind: "message_queued", messageId: queued, text: "b" } },
-			{ seq: 3, event: { kind: "operator_message", messageId: taken, text: "a", mode: "queue", delivered: true } },
-		]);
+		for (const [text, state] of [["a", "delivered"], ["b", "waiting"]] as const)
+			await db.queueItem.create({ data: { id: randomUUID(), threadId: asking, senderKind: "person", text, state } });
 		await db.threadMessage.create({
 			data: { rootId: reader, fromId: reader, toId: asking, type: "message", text: "c", state: "held", requestId: randomUUID() },
 		});

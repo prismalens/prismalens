@@ -13,6 +13,7 @@ import { Surface } from "@/components/kit/Surface";
 import { AskAnswers } from "@/components/shared/AskAnswers";
 import { AskFold } from "@/components/shared/AskFold";
 import { Hint } from "@/components/shared/Hint";
+import { Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { useAskKeys } from "@/hooks/use-ask-keys";
 import {
@@ -24,7 +25,7 @@ import { mcpTool, shortPath } from "@/lib/command-text";
 import { formatClock } from "@/lib/format-time";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { type AskRecord, askTitle, askWho } from "@/lib/run-asks";
-import type { AttachmentView } from "@/lib/thread-events";
+import type { WaitingMessage } from "@/lib/thread-events";
 import { cn } from "@/lib/utils";
 import { queuedCtx } from "./message.actions";
 import { isConflict } from "./useThreadRun";
@@ -45,6 +46,8 @@ const KEYS = { approve: "Alt+Y", decline: "Alt+N" };
 export function RunDock({
 	asks,
 	queued,
+	onRetryQueued,
+	onWithdrawn,
 	runId,
 	agent,
 	cwd,
@@ -58,14 +61,11 @@ export function RunDock({
 	accessLevel?: AccessLevel | null;
 	/** Asks still waiting, oldest first. */
 	asks: readonly AskRecord[];
-	queued: readonly {
-		key: string;
-		messageId?: string;
-		from?: string;
-		app?: boolean;
-		text: string;
-		attachments: AttachmentView[];
-	}[];
+	queued: readonly WaitingMessage[];
+	/** Reads the waiting messages again, set while they couldn't be read. */
+	onRetryQueued?: (() => void) | null;
+	/** Told once a message was withdrawn here. */
+	onWithdrawn?: (messageId: string) => void;
 	runId?: string;
 	agent: string;
 	cwd?: string | null;
@@ -92,26 +92,27 @@ export function RunDock({
 					accessLevel={accessLevel ?? null}
 				/>
 			)}
-			{queued.length > 0 && <QueuedList queued={queued} runId={runId} />}
+			{queued.length > 0 && (
+				<QueuedList queued={queued} onWithdrawn={onWithdrawn} runId={runId} />
+			)}
+			{onRetryQueued && (
+				<Problem
+					text="Couldn't load the waiting messages."
+					onRetry={onRetryQueued}
+				/>
+			)}
 		</>
 	);
 }
 
-type Queued = {
-	key: string;
-	messageId?: string;
-	from?: string;
-	app?: boolean;
-	text: string;
-	attachments: AttachmentView[];
-};
-
 /** Messages waiting for the agent's next pause, muted, each with Edit and Withdraw (#1024). */
 function QueuedList({
 	queued,
+	onWithdrawn,
 	runId,
 }: {
-	queued: readonly Queued[];
+	queued: readonly WaitingMessage[];
+	onWithdrawn?: (messageId: string) => void;
 	runId?: string;
 }) {
 	const edit = useEditQueuedMessage();
@@ -185,11 +186,14 @@ function QueuedList({
 						withdraw.mutate(
 							{ id: runId, messageId },
 							{
-								onSuccess: () => setGone((g) => new Set(g).add(m.key)),
+								onSuccess: () => {
+									setGone((g) => new Set(g).add(m.key));
+									onWithdrawn?.(messageId);
+								},
 								onError: fail,
 							},
 						),
-					m.app,
+					m.fixed,
 				);
 				return (
 					<Surface key={m.key} id="message.queued" ctx={ctx}>

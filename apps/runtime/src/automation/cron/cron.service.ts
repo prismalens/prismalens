@@ -36,6 +36,7 @@ import {
 	personSilent,
 } from "../../threads/person-clock.js";
 import { LIVE_SUB_STATES } from "../../threads/pr-subscriptions/ends.js";
+import { endEmptyHold } from "../../threads/queue/thread-queue.js";
 import { isSettled } from "../../threads/settled.js";
 import { ON_TIME_MS } from "../schedules/decide.js";
 import {
@@ -412,6 +413,8 @@ export class CronService {
 					where: { jobId, outcome: "held", heldBy: "stop" },
 					data: { outcome: "waiting", heldBy: null },
 				});
+				// A Stop's hold on an empty queue would keep this job's message from going.
+				await endEmptyHold(tx, threadId);
 			}
 			await tx.cronJob.update({
 				where: { id: jobId },

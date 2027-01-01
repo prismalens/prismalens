@@ -15,13 +15,11 @@ import { eventually, ScenarioApp } from "./support/scenario-app.js";
 vi.setConfig({ testTimeout: 60_000 });
 
 const pl = new ScenarioApp();
-const preview = (on: boolean) => pl.api("/previews/message-queue", { method: "PUT", body: { on } });
 const resumesAfterRestart = (on: boolean) =>
 	pl.api("/settings/harness", { method: "PATCH", body: { resumeAfterRestart: on } });
 
 beforeAll(async () => {
 	await pl.boot();
-	await preview(true);
 }, 120_000);
 
 afterAll(async () => {
@@ -174,19 +172,6 @@ describe("Undo of a withdrawn message", () => {
 
 		expect(res.status).toBe(403);
 		expect(await waiting(t.id)).toEqual([t.texts[0], t.texts[2]]);
-	});
-
-	it("isn't offered for a message only the run held", async () => {
-		await preview(false);
-		try {
-			const t = await held();
-			const a = word();
-			const messageId = await say(t.id, `first ${a}`);
-
-			expect(await withdraw(t.id, messageId)).toEqual({ state: "withdrawn" });
-		} finally {
-			await preview(true);
-		}
 	});
 });
 

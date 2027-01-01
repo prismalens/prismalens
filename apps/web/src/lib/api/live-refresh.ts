@@ -147,6 +147,7 @@ const IMMUTABLE: readonly unknown[][] = [orpc.threadRuns.getEvents.key()];
 const PER_THREAD: readonly unknown[][] = [
 	orpc.threadRuns.get.key(),
 	orpc.threadRuns.getStatus.key(),
+	orpc.threadRuns.line.key(),
 ];
 
 function mutable(query: Query): boolean {

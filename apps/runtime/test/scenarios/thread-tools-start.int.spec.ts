@@ -291,7 +291,7 @@ it("A run inside PrismaLens still starts and messages threads with its own field
 	expect(own.value).toMatchObject({ status: "started", access: "supervised" });
 	const child = await thread("Child", { repositoryId: shared, parentId: me, status: "running" });
 	const told = await call(me, "pl_thread_send", { to: child, text: "Hello.", requestId: "inside-send" });
-	expect(told.value).toMatchObject({ status: "queued", link: `/threads/${child}` });
+	expect(told.value).toMatchObject({ status: "delivered", link: `/threads/${child}` });
 	const started = await call(me, "pl_thread_start", { ...START });
 	expect(started.value).toMatchObject({ error: "invalid_input", message: expect.stringContaining("brief: ") });
 	const sent = await call(me, "pl_thread_send", { thread: me, text: "Hello.", requestId: KEY });

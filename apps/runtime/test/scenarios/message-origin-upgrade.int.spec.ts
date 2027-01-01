@@ -228,6 +228,8 @@ describe("Work stored before messages named their sender, after an upgrade", () 
 			data: { payload: JSON.stringify(job) },
 		});
 		await oldEvents(id, poison, envelope(poison));
+		// The queue wasn't stored then.
+		await (await pl.prisma()).queueItem.deleteMany({ where: { threadId: id } });
 		const before = promptsWith("upgrade-provider").length;
 		expect(before).toBe(1);
 

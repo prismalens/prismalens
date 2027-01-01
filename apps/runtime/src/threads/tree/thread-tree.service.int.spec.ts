@@ -624,12 +624,16 @@ describe("messages between sibling threads (#1101 cat 10, 2cc93e1ad)", () => {
 		expect(sent.filter((m) => m.id === f.root)).toHaveLength(2);
 	});
 
-	it("lets any sender steer a thread it can read: delivered now", async () => {
+	it("a steer stops a thread the sender didn't start only when the sender has full access; otherwise it waits in the queue", async () => {
 		const f = await family();
 		tree.canRead = async () => true;
 		live.add(f.db);
+		const origin = { kind: "thread", id: f.api, name: "api", link: `/threads/${f.api}` };
 		value(await tree.send(f.api, msg(`/threads/${f.db}`, "wrong table", "st1", "steer")));
-		expect(sent.at(-1)).toEqual({ id: f.db, text: "wrong table", origin: { kind: "thread", id: f.api, name: "api", link: `/threads/${f.api}` }, mode: "now" });
+		expect(sent.at(-1)).toEqual({ id: f.db, text: "wrong table", origin, mode: "queue" });
+		await prisma.thread.update({ where: { id: f.api }, data: { accessLevel: "full-access" } });
+		value(await tree.send(f.api, msg(`/threads/${f.db}`, "right table", "st2", "steer")));
+		expect(sent.at(-1)).toEqual({ id: f.db, text: "right table", origin, mode: "now" });
 	});
 
 	it("refuses a thread it cannot read, itself, and `starter` on a thread nobody started", async () => {

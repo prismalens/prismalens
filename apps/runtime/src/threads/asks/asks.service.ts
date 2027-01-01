@@ -193,7 +193,7 @@ export class AsksService implements AsksPort {
 					"The schedule changed. Answer this request once instead.",
 				);
 		}
-		const result = this.dispatch.answerAsk(threadId, askId, answer);
+		const result = await this.dispatch.answerAsk(threadId, askId, answer);
 		if (result === "invalid")
 			throw new AskInvalid("That answer does not fit the ask; it still waits.");
 		if (!result) throw new AskConflict("This ask is no longer waiting.");

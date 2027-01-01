@@ -7,38 +7,10 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-	createSteerChannel,
 	parseAgentCommands,
 	promptParts,
 	withAddendum,
 } from "./run-thread.js";
-
-describe("queued messages can be edited or withdrawn until claimed (#1024)", () => {
-	it("edits and withdraws a queued line; once claimed, a change returns null", () => {
-		const ch = createSteerChannel();
-		ch.send({ text: "first", origin: { kind: "person" } }, "queue", undefined, "m1");
-		ch.send({ text: "second", origin: { kind: "person" } }, "queue", undefined, "m2");
-		ch.port.queued?.();
-		expect(ch.change("m1", "first, edited")).toBe("edited");
-		expect(ch.change("m2", null)).toBe("withdrawn");
-		expect(ch.port.changes?.()).toEqual([
-			{ id: "m1", text: "first, edited" },
-			{ id: "m2", text: null },
-		]);
-		expect(ch.port.next()?.text).toBe("first, edited");
-		// Claimed: the race is lost, the caller answers 409.
-		expect(ch.change("m1", "too late")).toBeNull();
-		expect(ch.port.next()).toBeNull();
-	});
-
-	it("a line changed before it was recorded is recorded as it now stands, with no change event", () => {
-		const ch = createSteerChannel();
-		ch.send({ text: "draft", origin: { kind: "person" } }, "queue", undefined, "m1");
-		expect(ch.change("m1", "final")).toBe("edited");
-		expect(ch.port.changes?.()).toEqual([]);
-		expect(ch.port.queued?.().map((l) => l.text)).toEqual(["final"]);
-	});
-});
 
 describe("the agent's advertised commands (#1024)", () => {
 	it("maps available_commands_update, dropping what does not fit", () => {
