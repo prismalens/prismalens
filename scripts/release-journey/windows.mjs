@@ -4,7 +4,7 @@
 // Copyright 2026 Sumit Patel
 
 // The release journey on Windows: `irm | iex`, the Start menu shortcut, `-Uninstall`.
-// The steps are journey.mjs; how to run it: docs/contributing/release-journey.md.
+// The steps are journey.mjs; how to run it: docs/operations/release-journey.md.
 
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";

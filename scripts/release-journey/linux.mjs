@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 // The release journey on Linux (x64): the `.deb` or the `install.sh` command.
-// The steps are journey.mjs; how to run it: docs/contributing/release-journey.md.
+// The steps are journey.mjs; how to run it: docs/operations/release-journey.md.
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, openSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";

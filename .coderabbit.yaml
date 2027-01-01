@@ -57,7 +57,7 @@ reviews:
     - path: "apps/web/src/**"
       instructions: >-
         Repo invariant: ordered-evidence epistemics — no numeric confidence scores anywhere in UI copy.
-    # Tests are reviewed for what makes them catch a break, not for style (docs/contributing/testing.md).
+    # Tests are reviewed for what makes them catch a break, not for style (docs/operations/testing.md).
     - path: "**/*.{spec,test}.{ts,tsx,mjs}"
       instructions: >-
         Review this test only against the repo's test rules in AGENTS.md, and skip style, naming taste and

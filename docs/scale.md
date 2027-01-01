@@ -10,7 +10,7 @@ The shapes PrismaLens must survive. "Target" marks what the code does not do yet
 - **Channels**: stable releases and an opt-in nightly, as [VERSIONING.md](../VERSIONING.md#channels) and [RELEASING.md](../RELEASING.md#6-nightly) describe.
 - **Installs**: several on one machine today share one home and its database. Target: stable and nightly installs isolated from each other.
 - **People**: one per install, a local app on the user's own machine. Many agents per install, each a registry entry, and many integrations. Target: integrations signed in with OAuth; the shipped ones take API keys or URLs.
-- **Data**: one long-lived SQLite database per home that outlives upgrades, under the rules in [migrations.md](contributing/migrations.md).
+- **Data**: one long-lived SQLite database per home that outlives upgrades, under the rules in [migrations.md](operations/migrations.md).
 
 ## Library bar
 
@@ -22,4 +22,4 @@ Only for PrismaLens's own logic, or where no library fits; the PR says which.
 
 ## Compatibility
 
-PrismaLens is alpha ([VERSIONING.md](../VERSIONING.md)): a 0.x release may change behaviour. A database created before 0.6.0 is refused (`pre-release-database`, [migrations.md](contributing/migrations.md)). Target: upgrades are supported from 0.6.0 onward, and nothing before it gets a shim; compatibility with an older install is not a reason to keep handwritten code.
+PrismaLens is alpha ([VERSIONING.md](../VERSIONING.md)): a 0.x release may change behaviour. A database created before 0.6.0 is refused (`pre-release-database`, [migrations.md](operations/migrations.md)). Target: upgrades are supported from 0.6.0 onward, and nothing before it gets a shim; compatibility with an older install is not a reason to keep handwritten code.

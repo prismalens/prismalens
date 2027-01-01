@@ -1,6 +1,6 @@
 # Releasing
 
-What a release manager does, in order. The mechanics of the release run, artifact standards and publishing by hand are in [docs/contributing/release-pipeline.md](docs/contributing/release-pipeline.md).
+What a release manager does, in order. The mechanics of the release run, artifact standards and publishing by hand are in [docs/operations/release-pipeline.md](docs/operations/release-pipeline.md).
 
 ## 1. Milestones
 Milestones are versions, and exactly two are open: the current release and the next. When the current release PR merges:
@@ -36,7 +36,7 @@ What stays manual, because a runner cannot do it:
 - the desktop window, tray and notification;
 - Ctrl+C in a real terminal on Windows and macOS;
 - WSL2, Tailscale and the phone, when their files changed;
-- after publish, the advertised install and a signed-in agent run: [the release journey](docs/contributing/release-journey.md) does both, by workflow on macOS and Linux and by hand on Windows.
+- after publish, the advertised install and a signed-in agent run: [the release journey](docs/operations/release-journey.md) does both, by workflow on macOS and Linux and by hand on Windows.
 
 After publish, the release run installs the formula and manifest it pushed from the real Homebrew tap and Scoop bucket, and fails when `PACKAGE_MANAGERS_TOKEN` is unset. Run registry-mode `cross-os-smoke` on the released version, then the docs sweep for renamed or retired identifiers.
 

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 // The journey every OS runs, driving the installed app's own window over CDP. What differs per OS
-// (install, launcher, end, uninstall) is the platform object: docs/contributing/release-journey.md.
+// (install, launcher, end, uninstall) is the platform object: docs/operations/release-journey.md.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {

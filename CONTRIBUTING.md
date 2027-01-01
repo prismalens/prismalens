@@ -15,13 +15,13 @@ Node 24 (`.nvmrc`) and pnpm through `corepack enable`. The commands every change
 ## Making a change
 
 1. Branch off `main`; every change lands through a pull request.
-2. Ship tests with the change: [docs/contributing/testing.md](docs/contributing/testing.md).
+2. Ship tests with the change: [docs/operations/testing.md](docs/operations/testing.md).
 3. Run `pnpm typecheck && pnpm test` and `pnpm format-and-lint`. CI runs them too, on Linux, plus the checks named in [.github/workflows/README.md](.github/workflows/README.md). A local failure that the base branch shows too is not yours: name it in the PR's proof and let CI rule.
 4. Title the PR as a [Conventional Commit](https://www.conventionalcommits.org/); a required check enforces it. A single PR squash-merges, so its title becomes the commit on `main`. The body follows `.github/PULL_REQUEST_TEMPLATE.md`, including with `gh pr create --body`.
 5. Never commit secrets or private content. Fixtures and log excerpts are synthetic.
 6. A fix that touches turn snapshots or turn start passes the api suite three times before merge (`gh workflow run proofs.yml -f suite=api-repeat --ref <branch>`), and its PR says so.
 
-A schema change is a new migration: [docs/contributing/migrations.md](docs/contributing/migrations.md).
+A schema change is a new migration: [docs/operations/migrations.md](docs/operations/migrations.md).
 
 ### Closing issues
 
@@ -43,7 +43,7 @@ The PR body lists the before and after shots, every user-facing string added or 
 
 ## Releases and docs
 
-Releases, milestones and the phase-gate walk: [RELEASING.md](RELEASING.md); the pipeline behind them: [docs/contributing/release-pipeline.md](docs/contributing/release-pipeline.md). Product docs live on [docs.prismalens.io](https://docs.prismalens.io), built from `prismalens.io:docs/`; `AGENTS.md` → *Docs* says which changes need them.
+Releases, milestones and the phase-gate walk: [RELEASING.md](RELEASING.md); the pipeline behind them: [docs/operations/release-pipeline.md](docs/operations/release-pipeline.md). Product docs live on [docs.prismalens.io](https://docs.prismalens.io), built from `prismalens.io:docs/`; `AGENTS.md` → *Docs* says which changes need them.
 
 Every Markdown file here may name only paths and scripts that exist, and each doc listed in `scripts/docs-required.json` must be present (`node scripts/docs-check.mjs`).
 

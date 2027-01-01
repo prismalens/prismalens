@@ -4,7 +4,7 @@
 
 // `pnpm ci:local <job|file:job> [--shard N] [-- act args]`: runs one Linux CI job under act, in the image
 // .actrc pins. Defaults that made act match CI on #1377: host network, Playwright at 2 workers (act shows
-// the host's CPU count) and a Docker credential config of its own. docs/contributing/testing.md.
+// the host's CPU count) and a Docker credential config of its own. docs/operations/testing.md.
 import { spawn, spawnSync } from "node:child_process";
 import {
 	existsSync,
@@ -109,7 +109,7 @@ export function actVersionProblem(out) {
 	const found = out.trim().split(/\s+/).pop();
 	return found === ACT_VERSION
 		? null
-		: `act ${found} found, ${ACT_VERSION} is pinned; install it (docs/contributing/testing.md, Linux CI jobs locally)`;
+		: `act ${found} found, ${ACT_VERSION} is pinned; install it (docs/operations/testing.md, Linux CI jobs locally)`;
 }
 
 async function main() {
@@ -137,7 +137,7 @@ async function main() {
 	const act = env.ACT || (existsSync(local) ? local : "act");
 	const version = spawnSync(act, ["--version"], { encoding: "utf8" });
 	const problem = version.error
-		? `${act} not found; install act ${ACT_VERSION} (docs/contributing/testing.md, Linux CI jobs locally)`
+		? `${act} not found; install act ${ACT_VERSION} (docs/operations/testing.md, Linux CI jobs locally)`
 		: actVersionProblem(version.stdout);
 	if (problem) {
 		console.error(problem);

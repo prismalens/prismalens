@@ -6,7 +6,7 @@ import { defineConfig } from "vitest/config";
 import { stalledFiles } from "../../scripts/lib/stalled-files-reporter.mjs";
 
 /**
- * Coverage floors (docs/contributing/testing.md, #1206): a ratchet, never a target.
+ * Coverage floors (docs/operations/testing.md, #1206): a ratchet, never a target.
  * A per-file entry below guards a module that already has its tests; a new module needs none.
  */
 /**

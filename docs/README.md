@@ -24,6 +24,6 @@ What makes it PrismaLens, and what it is not, is at the top of [AGENTS.md](../AG
 ## Working on it
 
 - [Scale and standards](scale.md): what every choice is judged against.
-- [Registry](contributing/registry.md), [migrations](contributing/migrations.md), [testing](contributing/testing.md), [journeys](contributing/journeys.md) and [realism](contributing/realism.md).
+- [Registry](operations/registry.md), [migrations](operations/migrations.md), [testing](operations/testing.md), [journeys](operations/journeys.md) and [realism](operations/realism.md).
 - UI: [guidelines](../apps/web/design/GUIDELINES.md), [capabilities](../apps/web/design/CAPABILITIES.md) and [judging](../apps/web/design/JUDGE.md).
-- Releases: [RELEASING.md](../RELEASING.md), [VERSIONING.md](../VERSIONING.md) and the release pages under `contributing/`.
+- Releases: [RELEASING.md](../RELEASING.md), [VERSIONING.md](../VERSIONING.md) and the release pages under `operations/`.

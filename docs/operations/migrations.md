@@ -15,7 +15,7 @@ The app migrates its own SQLite database at boot, where there is no `pnpm`, `pri
 | Detect | the runner, on every start: shipped migrations minus the rows in `_prisma_migrations` | `pnpm db:init` prints what it will apply |
 | Apply and record | the runner, in one `BEGIN IMMEDIATE` transaction per migration, so nothing is half-applied | `pnpm exec prisma migrate status` agrees with it |
 
-The runner writes `_prisma_migrations` the way Prisma does, so the Prisma CLI can read a database it created. A migration folder's name counts toward the Windows path limit (`docs/contributing/release-pipeline.md`).
+The runner writes `_prisma_migrations` the way Prisma does, so the Prisma CLI can read a database it created. A migration folder's name counts toward the Windows path limit (`docs/operations/release-pipeline.md`).
 
 ## When the runner refuses
 
