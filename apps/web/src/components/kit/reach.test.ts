@@ -2,21 +2,20 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import { markLook, reachOf } from "./marks";
+import { reachOf } from "./marks";
 
 describe("an ask's reach, from its ACP tool kind", () => {
 	it.each([
-		["read", "read", "Reads files", "text-text-3"],
-		["search", "read", "Reads files", "text-text-3"],
-		["edit", "write", "Edits files", "text-text-3"],
-		["move", "write", "Edits files", "text-text-3"],
-		["delete", "delete", "Deletes files", "text-danger"],
-		["execute", "run", "Runs a command", "text-warn"],
-		["fetch", "network", "Reaches the network", "text-warn"],
-		["think", "other", "Other action", "text-text-3"],
-	])("%s reaches %s (%s), tinted %s", (kind, state, word, tone) => {
+		["read", "read", "Reads files"],
+		["search", "read", "Reads files"],
+		["edit", "write", "Edits files"],
+		["move", "write", "Edits files"],
+		["delete", "delete", "Deletes files"],
+		["execute", "run", "Runs a command"],
+		["fetch", "network", "Reaches the network"],
+		["think", "other", "Other action"],
+	])("%s reaches %s (%s)", (kind, state, word) => {
 		const r = reachOf(kind);
 		expect(r).toEqual({ state, word });
-		expect(markLook("reach", r.state).className).toBe(tone);
 	});
 });

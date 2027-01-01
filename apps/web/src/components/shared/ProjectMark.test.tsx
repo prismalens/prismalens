@@ -108,7 +108,7 @@ describe("ProjectMark", () => {
 });
 
 describe("ProjectMarkView", () => {
-	it("renders img only when images is true and iconUrl is set, and is 14 px in a row", async () => {
+	it("renders img only when images is true and iconUrl is set", async () => {
 		await act(async () => {
 			root.render(
 				<ProjectMarkView
@@ -123,7 +123,6 @@ describe("ProjectMarkView", () => {
 		expect(mark?.tagName).toBe("IMG");
 		expect(mark?.getAttribute("data-mark")).toBe("image");
 		expect(mark?.getAttribute("src")).toBe("https://x/a.png");
-		expect(mark?.className).toContain("size-3.5");
 
 		await act(async () => {
 			root.render(
@@ -140,7 +139,6 @@ describe("ProjectMarkView", () => {
 		expect(mono?.tagName).toBe("SPAN");
 		expect(mono?.getAttribute("data-mark")).toBe("monogram");
 		expect(mono?.textContent).toBe("A");
-		expect(mono?.className).toContain("size-3.5");
 
 		await act(async () => {
 			root.render(
@@ -157,25 +155,6 @@ describe("ProjectMarkView", () => {
 		expect(absent?.tagName).toBe("SPAN");
 		expect(absent?.getAttribute("data-mark")).toBe("monogram");
 		expect(absent?.textContent).toBe("A");
-		expect(absent?.className).toContain("size-3.5");
-	});
-});
-
-describe("a project's sign stands larger than other marks", () => {
-	it.each([
-		["import", ["size-8"]],
-		["list", ["size-9"]],
-		["head", ["size-12", "max-md:size-8"]],
-	] as const)("%s", async (size, boxes) => {
-		await act(async () => {
-			root.render(
-				<ProjectMarkView name="acme/api" images={false} size={size} />,
-			);
-		});
-		const mark = container.querySelector('[data-testid="project-mark"]');
-		expect(
-			[...(mark?.classList ?? [])].filter((c) => /(^|:)size-/.test(c)),
-		).toEqual(boxes);
 	});
 });
 

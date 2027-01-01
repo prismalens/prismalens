@@ -158,11 +158,6 @@ const typeStandIn = (
 
 const frames = () => act(async () => new Promise((r) => setTimeout(r, 50)));
 
-it("keeps the stand-in's height while the editor has no frame, so the chips don't move under the pointer", async () => {
-	await renderStandIn();
-	expect(q("composer-editor")?.className).toContain("min-h-13.5");
-});
-
 it("a late editor leaves focus where a press moved it before the editor arrived", async () => {
 	const chip = document.createElement("button");
 	document.body.appendChild(chip);

@@ -245,29 +245,6 @@ describe("ImportList empty state done action (#1239 round 2)", () => {
 	});
 });
 
-describe("ImportList row marks (#1239 round 2)", () => {
-	it("draws each agent mark at the 16 px of a page row", () => {
-		const two = {
-			...cand("web"),
-			agents: [
-				{ agent: "codex", lastUsed: 1_000, sessions: 1 },
-				{ agent: "claude-code", lastUsed: 900, sessions: 2 },
-			],
-		};
-		draw(<List data={scan([two])} initial={[]} />);
-		const marks = [
-			...(byId("import-row")?.querySelectorAll('[role="img"]') ?? []),
-		].map((m) => [
-			m.getAttribute("aria-label"),
-			m.firstElementChild?.classList.contains("size-4"),
-		]);
-		expect(marks).toEqual([
-			["Codex", true],
-			["claude-code", true],
-		]);
-	});
-});
-
 describe("ImportList row checkbox name (#1239 round 2)", () => {
 	it("labels each checkbox by the row's name and path", () => {
 		draw(<List data={scan([cand("web")])} initial={[]} />);

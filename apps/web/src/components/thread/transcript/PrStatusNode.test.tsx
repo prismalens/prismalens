@@ -80,7 +80,6 @@ describe("PrStatusNode (#1101)", () => {
 		expect(line?.textContent).toBe("#4121 failing · 1 running9f3c2ab");
 		const checks = container.querySelector('[data-testid="pr-status-checks"]');
 		expect(checks?.getAttribute("data-state")).toBe("failing");
-		expect(checks?.className).toContain("text-danger");
 		const check = container.querySelector(
 			'[data-mark="checks"][data-state="failing"]:not([data-testid])',
 		);

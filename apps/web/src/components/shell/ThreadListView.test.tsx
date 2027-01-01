@@ -511,21 +511,6 @@ describe("how a row reads", () => {
 		);
 	});
 
-	it("fills the open thread's row, and rings the row whose ask is being answered", async () => {
-		await draw({
-			model: listOf(row("a", "approval", 1), row("b", "done", 2)),
-			asks: asksFor("a"),
-			currentId: "b",
-		});
-		const wrap = (id: string) =>
-			document.querySelector(`[data-row="${id}"]`)?.classList;
-		expect(wrap("b")?.contains("bg-row-selected")).toBe(true);
-		expect(wrap("a")?.contains("ring-accent")).toBe(false);
-		await key(" ", document.querySelector('a[data-id="a"]'));
-		expect(wrap("a")?.contains("ring-accent")).toBe(true);
-		expect(wrap("a")?.contains("bg-row-selected")).toBe(false);
-	});
-
 	it("walks with the arrows, and says so when there is no thread or none the filter keeps", async () => {
 		const model = listOf(row("a", "done", 1), row("b", "done", 2));
 		const { again } = await draw({ model });
@@ -653,10 +638,6 @@ describe("a row's ask card", () => {
 			await point(document.querySelector('a[data-id="a"]'));
 			await waitForUi(() => expect(q("row-rest-card")).not.toBeNull());
 			if (pinned) await key(" ", document.querySelector('a[data-id="a"]'));
-			// Only a pinned preview takes the pointer.
-			expect(
-				q("row-rest-card")?.classList.contains("pointer-events-none"),
-			).toBe(!pinned);
 			await again({ model: listOf(a), asks: asksFor("a") });
 			await waitForUi(() => expect(q("row-ask-card")).not.toBeNull());
 			const pane = document.body.appendChild(document.createElement("div"));

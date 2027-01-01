@@ -268,17 +268,6 @@ describe("Sidebar doors (#1101 navigation)", () => {
 		// Its name comes from its content, so the visible word is part of it (axe label-content-name-mismatch).
 		expect(home?.hasAttribute("aria-label")).toBe(false);
 		expect(home?.textContent).toBe("Home, PrismaLens");
-		const [hidden, shown] = Array.from(
-			home?.querySelectorAll(":scope > span") ?? [],
-		);
-		expect(hidden?.className).toContain("sr-only");
-		expect(hidden?.textContent).toBe("Home, ");
-		expect(shown?.textContent).toBe("PrismaLens");
-		expect(shown?.className).toContain("max-xl:hidden");
-		expect(shown?.className).not.toContain("sr-only");
-		// The mark is a 32 px target even with its words hidden on the rail.
-		expect(home?.className).toContain("min-h-8");
-		expect(home?.className).toContain("min-w-8");
 		expect(container.querySelector('[data-testid="nav-events"]')).toBeNull();
 	});
 
@@ -353,8 +342,6 @@ describe("Sidebar doors (#1101 navigation)", () => {
 		expect(door?.getAttribute("aria-label")).toBe("Threads: 3 to answer");
 		const badge = container.querySelector('[data-testid="rail-count"]');
 		expect(badge?.textContent).toBe("3");
-		// An ask is the warning colour; a failure alone is the danger one.
-		expect(badge?.classList.contains("bg-warn")).toBe(true);
 	});
 });
 

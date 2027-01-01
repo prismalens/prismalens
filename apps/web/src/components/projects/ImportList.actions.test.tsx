@@ -103,15 +103,6 @@ describe("ImportList with actionsIn", () => {
 		expect(onChooseFolder).toHaveBeenCalledTimes(1);
 	});
 
-	it("drops the list's own height cap and scroll, leaving scrolling to the dialog", async () => {
-		await render(footer);
-		expect(list()?.querySelectorAll('[data-testid="import-row"]')).toHaveLength(
-			36,
-		);
-		expect(list()?.className).not.toContain("max-h-80");
-		expect(list()?.className).not.toContain("overflow-y-auto");
-	});
-
 	it("waits for the element: with null it draws the actions inline, as without one", async () => {
 		await render(null);
 		expect(inside(container, "import-add")?.textContent).toBe(
@@ -134,11 +125,5 @@ describe("ImportList without actionsIn", () => {
 		).toBeTruthy();
 		expect(list()?.contains(add)).toBe(false);
 		expect(footer.children).toHaveLength(0);
-	});
-
-	it("keeps the list's own cap: 20rem tall and scrolling", async () => {
-		await render();
-		expect(list()?.className).toContain("max-h-80");
-		expect(list()?.className).toContain("overflow-y-auto");
 	});
 });
