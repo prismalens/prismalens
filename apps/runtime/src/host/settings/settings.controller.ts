@@ -23,7 +23,6 @@ import { writes } from "../../transport/http/throttle.js";
 import { requireHostOwner } from "../access/host.js";
 import { isOwner, requireOwner } from "../access/owner.js";
 import { getAppDataDir } from "../config/index.js";
-import { Logger } from "../logger/index.js";
 import type { PreviewsService } from "../previews/previews.service.js";
 import type { TelemetryService } from "../telemetry/telemetry.service.js";
 import type { DiagnosticsService } from "./diagnostics.service.js";
@@ -77,17 +76,6 @@ export class SettingsController {
 				async ({ context }) => {
 					requireOwner(context.request, "Only the owner can run diagnostics.");
 					return this.diagnosticsService.run();
-				},
-			),
-			logMark: implement(settingsContract.about.logMark).handler(
-				async ({ input, context }) => {
-					requireOwner(context.request, "Only the owner can mark the log.");
-					Logger.mark(`Log mark ${input.mark}`);
-					if (!(await Logger.flush()))
-						throw new ORPCError("SERVICE_UNAVAILABLE", {
-							message: "The log file can't be written.",
-						});
-					return { written: true as const };
 				},
 			),
 			openFolder: implement(settingsContract.about.openFolder).handler(

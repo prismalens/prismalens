@@ -1,6 +1,6 @@
 # Testing
 
-The rules every test is held to are in `AGENTS.md` → *Invariants*; the checks on warnings, PATH and reruns in [realism.md](realism.md). This page is the how.
+The rules every test is held to are in `AGENTS.md` → *Invariants*; the checks on PATH and reruns in [realism.md](realism.md). This page is the how.
 
 ## When to write which test
 
