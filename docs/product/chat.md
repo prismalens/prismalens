@@ -6,12 +6,14 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 **A turn is watched as it happens.** Sending shows a "Thinking" row at once, until the first text or step. Tool steps appear in order as they happen, and a working thread shows one working mark. A finished turn folds to one line with the time worked and the files edited, and opens on a click. Stop ends the current turn and only that turn, and keeps the text written so far. The message box never changes size or takes the focus by itself.
 
-**An ask waits for its answer.** A permission ask shows a card with Approve and Decline. It stays until it is answered, however long that takes, survives a reload, and shows even when the person has scrolled up. Only the card declines it: a message typed while it is open waits in the line.
+**An image the agent sends shows where it was sent.** It appears inline in the reply, and is there again after a reload like the text around it.
+
+**An ask waits for its answer.** A permission ask shows a card with Approve and Decline. It stays until it is answered or the agent withdraws it, however long that takes, survives a reload, and shows even when the person has scrolled up. When the agent withdraws an ask, its card closes and the conversation says so. Only the card declines it: a message typed while it is open waits in the line.
 
 **Nothing is lost or shown twice.** Closing or killing the app loses no message. Reopening, reloading or reconnecting shows the full history as it was shown live, with nothing dropped and nothing repeated.
 
 **Wakes resume threads.** A wake is a scheduled resume: after a usage limit resets, or when a schedule fires. Where the person turns it on and the agent supports it, an idle thread is also woken to compact its conversation before the agent's prompt cache expires. Stop pauses them until Continue. A wake after a usage limit is help, in the sense of [faults](faults.md).
 
-**Restarts.** A turn cut off by a restart resumes on its own once its old agent process is gone, however long ago it was cut. PrismaLens adds a message to the conversation that says what happened and tells the agent to check what was already done before repeating anything. If the agent was waiting on an ask, the ask comes back instead. Every cut thread resumes at once. When the same turn is cut a second time, or the agent can't reopen its session, the turn is marked "didn't finish" with Continue. No setting turns this off.
+**Restarts.** A turn cut off by a restart resumes on its own once its old agent process is gone, however long ago it was cut. PrismaLens adds a message to the conversation that says what happened and tells the agent to check what was already done before repeating anything. If the agent was waiting on an ask, the ask comes back instead. Every cut thread resumes at once, except one the person settled or archived: that one is marked "didn't finish" with Continue and waits. When the same turn is cut a second time, or the agent can't reopen its session, the turn is marked "didn't finish" with Continue. No setting turns this off.
 
 **No limits nobody asked for.** Nothing caps the number of turns, the messages waiting in a line, how long a turn runs or how long an ask waits. Bounds that keep the app alive stay.
