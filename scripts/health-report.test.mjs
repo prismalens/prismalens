@@ -105,7 +105,7 @@ test("nightlyRows counts failed nights per job, most failures first", () => {
 	);
 });
 
-test("skippedTests finds skip, fixme and quarantine by file and line, and ignores other text", () => {
+test("skippedTests finds skip and fixme by file and line, and ignores other text", () => {
 	assert.deepEqual(
 		skippedTests([
 			{
@@ -114,31 +114,24 @@ test("skippedTests finds skip, fixme and quarantine by file and line, and ignore
 			},
 			{
 				file: "b.test.ts",
-				text: 'test("w @quarantine #12", () => {});\n// the skip( word\n',
+				text: 'test("w", () => {});\n// the skip( word\n',
 			},
 		]),
-		[
-			'a.spec.ts:2 test.skip("y", () => {});',
-			'a.spec.ts:3 it.fixme("z")',
-			'b.test.ts:1 test("w @quarantine #12", () => {});',
-		],
+		['a.spec.ts:2 test.skip("y", () => {});', 'a.spec.ts:3 it.fixme("z")'],
 	);
 });
 
-test("skippedTests ignores skip and quarantine text inside strings and comments", () => {
+test("skippedTests ignores skip text inside strings and comments", () => {
 	const text = [
 		"const FIXTURE = `",
 		'	test.skip("quoted", () => {});',
-		'	test("quoted @quarantine #1", () => {});',
 		"`;",
 		"// test.fixme() in a comment",
 		'const line = "it.skip(1)";',
 		'test.describe.skip("real", () => {});',
-		'test("tagged", { tag: "@quarantine" }, () => {});',
 	].join("\n");
 	assert.deepEqual(skippedTests([{ file: "c.spec.ts", text }]), [
-		'c.spec.ts:7 test.describe.skip("real", () => {});',
-		'c.spec.ts:8 test("tagged", { tag: "@quarantine" }, () => {});',
+		'c.spec.ts:6 test.describe.skip("real", () => {});',
 	]);
 });
 

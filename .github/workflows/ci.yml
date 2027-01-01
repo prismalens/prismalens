@@ -729,7 +729,6 @@ jobs:
     timeout-minutes: 8
     permissions:
       contents: read
-      issues: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -748,11 +747,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Biome reads source only — no build or Prisma generate required. `quarantine:check`, chained into
-      # `format-and-lint`, reads issue state through `gh`.
+      # Biome reads source only — no build or Prisma generate required.
       - name: Biome check (format + lint)
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: pnpm format-and-lint
 
       # With `format-and-lint` above (Biome and the stylesheet look rules) this is the static UI checks
@@ -806,10 +802,6 @@ jobs:
     name: E2E
     needs: [build, changes]
     if: needs.changes.outputs.e2e == 'true'
-    # `issues: write` is for the quarantine report step in e2e-browser.yml; a called workflow cannot exceed it.
-    permissions:
-      contents: read
-      issues: write
     uses: ./.github/workflows/e2e-browser.yml
     cache-mode: read
     # macOS journeys run nightly (#1412); a PR changing them dispatches e2e-browser.yml with `macos`.

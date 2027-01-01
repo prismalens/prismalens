@@ -96,10 +96,7 @@
 				"selection": "${{ needs.changes.outputs.e2e_selection }}"
 			},
 			"secrets": null,
-			"permissions": {
-				"contents": "read",
-				"issues": "write"
-			}
+			"permissions": null
 		},
 		"steps": []
 	},
@@ -195,10 +192,7 @@
 				"windows_specs": "e2e/journeys/restart-reopen.spec.ts"
 			},
 			"secrets": null,
-			"permissions": {
-				"contents": "read",
-				"issues": "write"
-			}
+			"permissions": null
 		},
 		"steps": []
 	},
@@ -214,10 +208,7 @@
 				"macos": "[1, 2]"
 			},
 			"secrets": null,
-			"permissions": {
-				"contents": "read",
-				"issues": "write"
-			}
+			"permissions": null
 		},
 		"steps": []
 	},
@@ -1280,30 +1271,6 @@
 				"env": null
 			},
 			{
-				"run": "pnpm --filter @prismalens/frontend test:e2e --project=chromium-quarantine --project=journeys-quarantine --output=test-results/quarantine --pass-with-no-tests --repeat-each=\"$E2E_REPEAT\" ${E2E_GREP:+\"--grep=$E2E_GREP\"} $E2E_FILTER",
-				"cwd": ".",
-				"env": {
-					"PLAYWRIGHT_JSON_OUTPUT_NAME": "${{ runner.temp }}/playwright-quarantine.json",
-					"PLAYWRIGHT_HTML_OUTPUT_DIR": "${{ github.workspace }}/apps/web/playwright-report-quarantine"
-				}
-			},
-			{
-				"run": "if [ -f \"$RUNNER_TEMP/playwright-quarantine.json\" ]; then\n  sh scripts/playwright-summary.sh \"$RUNNER_TEMP/playwright-quarantine.json\" \"Playwright E2E, quarantined (non-blocking)\" | tee -a \"$GITHUB_STEP_SUMMARY\" \"$RUNNER_TEMP/quarantine-summary.md\"\nfi",
-				"cwd": ".",
-				"env": null
-			},
-			{
-				"uses": "./.github/actions/report-failure",
-				"with": {
-					"title": "Quarantined e2e tests failing",
-					"labels": "bug",
-					"ok": "${{ steps.quarantine.outcome == 'success' }}",
-					"body": "The quarantined e2e run ended ${{ steps.quarantine.outcome }} without a summary: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
-					"body-file": "${{ runner.temp }}/quarantine-summary.md"
-				},
-				"env": null
-			},
-			{
 				"uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
 				"with": {
 					"name": "behaviour-e2e-${{ matrix.shard }}",
@@ -1325,7 +1292,7 @@
 				"uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
 				"with": {
 					"name": "playwright-report-${{ matrix.shard }}",
-					"path": "apps/web/playwright-report/\napps/web/playwright-report-reset/\napps/web/playwright-report-quarantine/\napps/web/test-results/\n",
+					"path": "apps/web/playwright-report/\napps/web/playwright-report-reset/\napps/web/test-results/\n",
 					"retention-days": 7
 				},
 				"env": null

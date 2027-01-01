@@ -251,7 +251,7 @@ function* named(/** @type {any} */ suite, /** @type {string[]} */ path = []) {
 /**
  * What a selected run did not run of what its plan promised, from Playwright's own listing and each runner's
  * reports: a runner that sent no report, or a listed test of a planned spec that no runner ran.
- * A spec whose every test is `@reset-data` or quarantined is not in the listing; the reset legs run it.
+ * A spec whose every test is `@reset-data` is not in the listing; the reset legs run it.
  * @param {{ listing: any, reports: Record<string, { main?: any, basic?: any }>, runners: Record<string, Runner> }} input
  * @returns {string[]}
  */

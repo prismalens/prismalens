@@ -76,10 +76,6 @@ jobs:
   windows-journeys:
     name: Windows journeys
     if: github.event_name == 'workflow_dispatch' || vars.NIGHTLY_ENABLED == 'true'
-    # `issues: write` matches the Linux leg's quarantine step; a called workflow cannot exceed it.
-    permissions:
-      contents: read
-      issues: write
     uses: ./.github/workflows/e2e-browser.yml
     with:
       ref: ${{ inputs.ref }}
@@ -91,9 +87,6 @@ jobs:
   macos-journeys:
     name: macOS journeys
     if: github.event_name == 'workflow_dispatch' || vars.NIGHTLY_ENABLED == 'true'
-    permissions:
-      contents: read
-      issues: write
     uses: ./.github/workflows/e2e-browser.yml
     with:
       ref: ${{ inputs.ref }}

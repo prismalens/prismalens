@@ -75,7 +75,6 @@ export function nightlyRows(runs) {
 }
 
 const TEST_NAMES = new Set(["test", "it", "describe"]);
-const QUARANTINE = /@quarantine\b/;
 
 /** The first name of `test.describe.each(rows)`-like callees. */
 const rootName = (/** @type {ts.Expression} */ e) => {
@@ -84,7 +83,7 @@ const rootName = (/** @type {ts.Expression} */ e) => {
 	return ts.isIdentifier(e) ? e.text : "";
 };
 
-/** The nodes of a test call that mark it skipped or quarantined. */
+/** The nodes of a test call that mark it skipped. */
 function skipMarks(
 	/** @type {ts.CallExpression} */ call,
 	/** @type {ts.SourceFile} */ source,
@@ -97,11 +96,6 @@ function skipMarks(
 		["skip", "fixme"].includes(callee.name.text)
 	)
 		marks.push(callee.name);
-	const [title, options] = call.arguments;
-	for (const arg of [title, options]) {
-		if (!arg || ts.isFunctionLike(arg)) continue;
-		if (QUARANTINE.test(arg.getText(source))) marks.push(arg);
-	}
 	return marks;
 }
 

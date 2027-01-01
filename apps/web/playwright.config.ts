@@ -170,7 +170,6 @@ const journeysDir = defineBddConfig({
 	outputDir: "e2e/.features-gen",
 });
 
-const QUARANTINE = /@quarantine/;
 // Scenarios that empty their stack (Settings, Reset data) never share one: the main run skips
 // them and e2e-browser.yml runs them on their own, one worker, in a separate job (#1154).
 const RESETS = /@reset-data/;
@@ -310,7 +309,7 @@ export default defineConfig({
 						/e2e[\\/]sim[\\/]/,
 						BASIC_JOURNEYS,
 					],
-					grepInvert: [QUARANTINE, RESETS],
+					grepInvert: RESETS,
 					dependencies: ["pair"],
 					use: {
 						...devices["Desktop Chrome"],
@@ -329,7 +328,6 @@ export default defineConfig({
 						BASIC_JOURNEYS,
 					],
 					grep: RESETS,
-					grepInvert: QUARANTINE,
 					dependencies: ["pair"],
 					use: { ...devices["Desktop Chrome"], storageState: PAIRED_STATE },
 				},
@@ -338,7 +336,7 @@ export default defineConfig({
 					// shards and on one Windows built-mode leg.
 					name: "basic-journeys",
 					testMatch: BASIC_JOURNEYS,
-					grepInvert: [QUARANTINE, RESETS],
+					grepInvert: RESETS,
 					dependencies: ["pair"],
 					use: {
 						...devices["Desktop Chrome"],
@@ -351,7 +349,7 @@ export default defineConfig({
 				{
 					name: "journeys",
 					testDir: journeysDir,
-					grepInvert: [QUARANTINE, RESETS],
+					grepInvert: RESETS,
 					dependencies: ["pair"],
 					use: {
 						...devices["Desktop Chrome"],
@@ -363,30 +361,6 @@ export default defineConfig({
 					name: "journeys-reset",
 					testDir: journeysDir,
 					grep: RESETS,
-					grepInvert: QUARANTINE,
-					dependencies: ["pair"],
-					use: { ...devices["Desktop Chrome"], storageState: PAIRED_STATE },
-				},
-				// `@quarantine` tests (rule in docs/operations/testing.md, "Flaky e2e tests"): the same
-				// stacks and specs, run by e2e-browser.yml in a step that cannot fail the job.
-				{
-					name: "chromium-quarantine",
-					testIgnore: [
-						/pl-up\//,
-						/\.features-gen\//,
-						/\.test\.ts$/,
-						/e2e[\\/]bar[\\/]/,
-						/e2e[\\/]sim[\\/]/,
-						BASIC_JOURNEYS,
-					],
-					grep: QUARANTINE,
-					dependencies: ["pair"],
-					use: { ...devices["Desktop Chrome"], storageState: PAIRED_STATE },
-				},
-				{
-					name: "journeys-quarantine",
-					testDir: journeysDir,
-					grep: QUARANTINE,
 					dependencies: ["pair"],
 					use: { ...devices["Desktop Chrome"], storageState: PAIRED_STATE },
 				},
