@@ -318,8 +318,8 @@ export class ProposalsService {
 							harness,
 							model: thread.model,
 							effort: thread.effort,
-							// An agent proposed it: Fast costs more, so only a person turns it on.
-							fast: null,
+							// An agent proposed it: a faster speed costs more, so only a person picks one.
+							speed: null,
 							accessLevel: null,
 							missedPolicy: "run_once",
 							catchUpMinutes: 60,

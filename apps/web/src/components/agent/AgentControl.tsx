@@ -39,8 +39,8 @@ import {
 	effortLabel,
 	effortLevels,
 	effortNow,
-	fastNow,
-	offersFast,
+	speedNow,
+	speedOption,
 } from "./run-choices";
 import { useModelFacts } from "./use-model-facts";
 
@@ -63,16 +63,16 @@ const levelClass = (l: AccessLevel) =>
 	l === "full-access" ? markLook("permission", l).className : undefined;
 
 /**
- * The message box's one control: the agent and model, the effort as a word, a bolt while Fast is
- * on and the permission as an icon. Each opens the same panel on its own part, and the panel keeps
+ * The message box's one control: the agent and model, the effort as a word, a bolt while the
+ * speed isn't the agent's first and the permission as an icon. Each opens the same panel on its own part, and the panel keeps
  * its rows and places for every agent. A pick applies at once and the panel stays open; Escape, a
  * press outside or the same button closes it.
  */
 export function AgentControl({
 	effort,
 	onEffort,
-	fast,
-	onFast,
+	speed,
+	onSpeed,
 	level,
 	onLevel,
 	lean,
@@ -83,9 +83,9 @@ export function AgentControl({
 }: ModelRailProps & {
 	effort: string | null;
 	onEffort: (id: string) => void;
-	/** Fast as picked; null leaves it to the agent. */
-	fast: boolean | null;
-	onFast: (on: boolean) => void;
+	/** The agent's own speed value as picked; null leaves it to the agent. */
+	speed: string | null;
+	onSpeed: (id: string) => void;
 	/** Null while it is still being read. */
 	level: AccessLevel | null;
 	onLevel: (level: AccessLevel) => void;
@@ -127,11 +127,11 @@ export function AgentControl({
 	const missing = !!effortAt && !levels.some((l) => l.id === effortAt.id);
 	const offeredEfforts = missing ? [...levels, effortAt] : levels;
 	const effortName = effortLabel(harness);
-	const isFast = fastNow(harness, fast, model.model);
+	const speeds = speedOption(harness, model.model);
+	const speedAt = speedNow(harness, speed, model.model);
 	const held = level && (levelHeld(harness, level)?.level ?? level);
 	const lowered = level && heldLine(harness, level);
 	const offered = levelsOffered(harness);
-	const noFast = offersFast(harness, model.model) === false;
 	const permission = held && markLook("permission", held);
 
 	const focusPart = (part: Section) => {
@@ -148,7 +148,7 @@ export function AgentControl({
 					);
 		(target ?? root).focus({ preventScroll: part === "model" });
 	};
-	/** The opener can be gone, as the speed's is once Standard is picked; the agent's never is. */
+	/** The opener can be gone, as the speed's is once the first one is picked; the agent's never is. */
 	const focusOpener = () =>
 		(buttons.current[at] ?? buttons.current.model)?.focus({
 			preventScroll: true,
@@ -289,9 +289,11 @@ export function AgentControl({
 					body: effortAt.name,
 				})}
 			{!lean &&
-				isFast &&
+				speeds &&
+				speedAt &&
+				speedAt !== speeds.choices[0] &&
 				button("speed", {
-					label: "Speed: Fast",
+					label: `${speeds.name}: ${speedAt.name}`,
 					testId: "speed-chip",
 					fact: "speed",
 					className: "min-w-6 px-1 text-text-3 max-sm:min-w-11",
@@ -398,22 +400,23 @@ export function AgentControl({
 							testId="effort-menu"
 						/>
 						<OptionGroup
-							label="Speed"
-							options={[
-								{ id: "standard", name: "Standard", testId: "speed-standard" },
-								{
-									id: "fast",
-									name: "Fast",
-									icon: Zap,
-									unavailable: noFast,
-									hint: noFast
-										? `${list.name} has no Fast`
-										: "Faster answers; uses your plan quicker",
-									testId: "speed-fast",
-								},
-							]}
-							value={isFast ? "fast" : "standard"}
-							onChange={(id) => onFast(id === "fast")}
+							label={speeds?.name ?? "Speed"}
+							options={(speeds?.choices ?? []).map((c, i) => ({
+								id: c.id,
+								name: c.name,
+								icon: i ? Zap : undefined,
+								hint: c.description ?? c.name,
+								testId: `speed-${c.id}`,
+							}))}
+							value={speedAt?.id ?? ""}
+							onChange={onSpeed}
+							instead={
+								speeds
+									? undefined
+									: speeds === null
+										? `${list.name} has no speed choice`
+										: `Set by ${harness?.label ?? "the agent"}`
+							}
 							testId="speed-menu"
 						/>
 						<OptionGroup

@@ -1007,7 +1007,7 @@ export class ThreadRunsController {
 								: {}),
 							...(model !== undefined ? { model } : {}),
 							...(input.effort !== undefined ? { effort: input.effort } : {}),
-							...(input.fast !== undefined ? { fast: input.fast } : {}),
+							...(input.speed !== undefined ? { speed: input.speed } : {}),
 							...(input.accessLevel ? { accessLevel: input.accessLevel } : {}),
 						};
 						const refused = (e: unknown) => {
@@ -1388,7 +1388,7 @@ export class ThreadRunsController {
 			agentInstance: thread.agentInstance ?? null,
 			model: thread.model ?? null,
 			effort: thread.effort ?? null,
-			fast: thread.fast ?? null,
+			speed: thread.speed ?? null,
 			usage: this.parseUsage(thread.usage),
 			stopRequestedAt: thread.stopRequestedAt?.toISOString() ?? null,
 			awaitingApprovalAt: thread.awaitingApprovalAt?.toISOString() ?? null,

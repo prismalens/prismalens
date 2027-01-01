@@ -307,7 +307,7 @@ const row = (over: Partial<ThreadRow> = {}) =>
 		harness: "codex",
 		model: "gpt-5",
 		effort: null,
-		fast: null,
+		speed: null,
 		accessLevel: "supervised",
 		repositoryId: PROJECT,
 		projectName: "acme/shop",
@@ -468,47 +468,47 @@ describe("ScheduleForm (#979)", () => {
 		expect(create.mock.calls.map(([s]) => s.accessLevel)).toEqual(["auto"]);
 	});
 
-	it("Duplicate keeps the source's Fast, and a schedule with no speed picked saves null", async () => {
-		await render({ copyOf: { ...source, fast: true } as Schedule });
+	it("Duplicate keeps the source's speed, and a schedule with no speed picked saves null", async () => {
+		await render({ copyOf: { ...source, speed: "fast" } as Schedule });
 		await send();
 		expect(create).toHaveBeenLastCalledWith(
-			expect.objectContaining({ harness: "claude-code", fast: true }),
+			expect.objectContaining({ harness: "claude-code", speed: "fast" }),
 		);
 		act(() => root.unmount());
 		root = createRoot(document.body.appendChild(document.createElement("div")));
 		await render({ copyOf: source });
 		await send();
 		expect(create).toHaveBeenLastCalledWith(
-			expect.objectContaining({ harness: "claude-code", fast: null }),
+			expect.objectContaining({ harness: "claude-code", speed: null }),
 		);
 	});
 
-	it("an edit and a copy keep a saved Fast while no agent status is in", async () => {
+	it("an edit and a copy keep a saved speed while no agent status is in", async () => {
 		agents = { harnesses: [], effective: undefined, model: "" };
-		const fast = { ...source, fast: true } as Schedule;
-		await render({ copyOf: fast });
+		const quick = { ...source, speed: "fast" } as Schedule;
+		await render({ copyOf: quick });
 		await send();
-		expect(create.mock.calls.map(([s]) => s.fast)).toEqual([true]);
+		expect(create.mock.calls.map(([s]) => s.speed)).toEqual(["fast"]);
 		act(() => root.unmount());
 		root = createRoot(document.body.appendChild(document.createElement("div")));
-		await render({ editing: fast });
+		await render({ editing: quick });
 		await save();
-		expect(update.mock.calls.map(([u]) => u.schedule.fast)).toEqual([true]);
+		expect(update.mock.calls.map(([u]) => u.schedule.speed)).toEqual(["fast"]);
 	});
 
-	it("an unrelated edit keeps a saved Fast on a model that has none now", async () => {
+	it("an unrelated edit keeps a saved speed on a model that has none now", async () => {
 		agents = {
 			...agents,
 			harnesses: [
 				{
 					...claude,
-					modelFacts: { opus: { efforts: null, fast: null } },
+					modelFacts: { opus: { efforts: null, speed: null } },
 				} as Agent,
 			],
 		};
-		await render({ editing: { ...source, fast: true } as Schedule });
+		await render({ editing: { ...source, speed: "fast" } as Schedule });
 		await save();
-		expect(update.mock.calls.map(([u]) => u.schedule.fast)).toEqual([true]);
+		expect(update.mock.calls.map(([u]) => u.schedule.speed)).toEqual(["fast"]);
 	});
 
 	it("Duplicate keeps the source's effort, catch-up window and subject", async () => {

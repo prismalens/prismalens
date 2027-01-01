@@ -815,6 +815,36 @@ export function offeredOptions(
 	);
 }
 
+/** The agent's `speed` option with its own choices; an on/off one reads as `false` and `true`. */
+export interface AcpOfferedSpeed {
+	id: string;
+	name: string;
+	value: string | null;
+	choices: { id: string; name: string; description?: string }[];
+	/** It is set with `true` or `false`, not with a choice's id. */
+	onOff: boolean;
+}
+
+export function offeredSpeed(
+	options: readonly AcpOfferedOption[],
+): AcpOfferedSpeed | null {
+	const option = options.find((o) => o.category === "speed");
+	if (!option) return null;
+	const { id, name } = option;
+	return option.type === "select"
+		? { id, name, value: option.value, choices: option.choices, onOff: false }
+		: {
+				id,
+				name,
+				value: String(option.value),
+				choices: [
+					{ id: "false", name: "Off" },
+					{ id: "true", name: "On" },
+				],
+				onOff: true,
+			};
+}
+
 /** The id of the `select` option in `category`; null when the harness offers none. */
 export function optionIdOf(
 	configOptions: NewSessionResponse["configOptions"] | unknown,
@@ -1523,25 +1553,9 @@ export class AcpSession {
 		return currentValueOf(answer.configOptions, configId);
 	}
 
-	/**
-	 * Whether an on/off option reads on; null when the session lists none by that id.
-	 * An agent may list one as a select of `on` and `off` instead of a boolean.
-	 */
-	switchedOn(configId: string): boolean | null {
-		const value = currentValueOf(this.options, configId);
-		return typeof value === "boolean"
-			? value
-			: value === "on" || value === "off"
-				? value === "on"
-				: null;
-	}
-
-	/** Turns an on/off option on or off, in the form it is listed; true once it reads as asked. */
-	async switchOption(configId: string, on: boolean): Promise<boolean> {
-		const now = currentValueOf(this.options, configId);
-		if (now === null) return false;
-		const value = typeof now === "boolean" ? on : on ? "on" : "off";
-		return (await this.setConfigOption(configId, value)) === value;
+	/** The speed option the session lists now; it can come and go with the model. */
+	get speed(): AcpOfferedSpeed | null {
+		return offeredSpeed(offeredOptions(this.options));
 	}
 
 	/** The agent's own permission modes, as it named them. */

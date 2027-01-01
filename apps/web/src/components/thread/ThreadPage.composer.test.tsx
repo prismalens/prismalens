@@ -65,6 +65,18 @@ const h = vi.hoisted(() => ({
 	accessLevels: {} as Record<string, string>,
 	/** More agents than the thread's own and Codex. */
 	agents: [] as object[],
+	/** What a check read of a model: no levels, and two speeds. */
+	facts: {
+		efforts: null,
+		speed: {
+			name: "Speed",
+			value: "off",
+			choices: [
+				{ id: "off", name: "Standard" },
+				{ id: "fast", name: "Fast" },
+			],
+		},
+	},
 	asks: new Map<string, ThreadAsks["asks"]>(),
 	status: undefined as ThreadStatusInfo | undefined,
 	openSubagent: null as null | ((sessionId: string) => void),
@@ -238,6 +250,7 @@ vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
 				installed: true,
 				models: { source: "harness", asOf: "", entries: [] },
 				checked: { outcome: "answers-acp" },
+				modelFacts: { "base-model": h.facts },
 			},
 			{
 				id: "codex",
@@ -245,6 +258,7 @@ vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
 				installed: true,
 				models: { source: "harness", asOf: "", entries: [] },
 				checked: { outcome: "answers-acp" },
+				modelFacts: { "gpt-x": h.facts },
 			},
 			...h.agents,
 		],
@@ -992,7 +1006,7 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 		},
 	);
 
-	it("on a finished thread sends a Fast pick as fast true", async () => {
+	it("on a finished thread sends the picked speed by the agent's own value", async () => {
 		finished();
 		await render();
 		await act(async () => q("agent-picker")?.click());
@@ -1016,7 +1030,7 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 			...options.to,
 			...options.fields,
 		} as Record<string, unknown>;
-		expect(sent).toEqual({ fast: true });
+		expect(sent).toEqual({ speed: "fast" });
 	});
 
 	it('while the run is active is locked and says "The agent is working. Change it when the turn ends."', async () => {
@@ -1074,7 +1088,7 @@ describe("a finished thread sent to another agent", () => {
 		expect(agent()).toBe("Model: Agent base-model");
 	});
 
-	it("keeps showing the new agent's picked Fast until the thread's row names that agent", async () => {
+	it("keeps showing the new agent's picked speed until the thread's row names that agent", async () => {
 		finished();
 		await render();
 		await act(async () => q("agent-picker")?.click());
@@ -1089,7 +1103,7 @@ describe("a finished thread sent to another agent", () => {
 		await act(async () => q("composer-send")?.click());
 		expect(sendMessage.mock.calls[0]?.[2].fields).toMatchObject({
 			harness: "codex",
-			fast: true,
+			speed: "fast",
 		});
 		expect(agent()).toBe("Model: Codex gpt-x");
 		expect(q("speed-chip")?.getAttribute("aria-label")).toBe("Speed: Fast");

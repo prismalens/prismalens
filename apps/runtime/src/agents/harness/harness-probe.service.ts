@@ -126,7 +126,6 @@ export class HarnessProbeService {
 					...(result.adapterPath ? { adapterPath: result.adapterPath } : {}),
 					companionVersion: result.companionVersion ?? null,
 					servedModel: result.servedModel ?? null,
-					...(result.fastModel ? { fastModel: result.fastModel } : {}),
 					effort,
 					modes: result.modes ?? null,
 					efforts: result.efforts ?? null,

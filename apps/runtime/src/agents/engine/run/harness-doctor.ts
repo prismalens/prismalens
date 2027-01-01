@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * The readiness check (#630, Unit D on #337): agent-host's `probeAgent` (#916) with the
- * run's own launch plan, and the words Settings shows. `initialize` + `session/new`, then one
- * model switch when the check names a model: no prompt turn, no model call. A pass means "answers ACP", never "ready": opencode needs
- * no provider for `session/new`, and claude-agent-acp checks credentials at turn start.
- */
 import {
 	mkdirSync,
 	mkdtempSync,
@@ -33,6 +27,13 @@ import {
 	spawnProgram,
 	versionOf,
 } from "@prismalens/agent-host";
+/**
+ * The readiness check (#630, Unit D on #337): agent-host's `probeAgent` (#916) with the
+ * run's own launch plan, and the words Settings shows. `initialize` + `session/new`, then one
+ * model switch when the check names a model: no prompt turn, no model call. A pass means "answers ACP", never "ready": opencode needs
+ * no provider for `session/new`, and claude-agent-acp checks credentials at turn start.
+ */
+import type { HarnessStatus } from "@prismalens/wire";
 import {
 	HARNESS_REGISTRY,
 	type HarnessDescriptor,
@@ -52,6 +53,7 @@ import {
 	offeredModels,
 	offeredModes,
 	offeredOptions,
+	offeredSpeed,
 	selectedModel,
 } from "../runner/acp-client.js";
 import { foundMcpNames } from "./agent-config.js";
@@ -103,8 +105,6 @@ export interface HarnessProbeResult {
 	modelsNote?: string;
 	/** What it reported as its current model, its effort option and whether it takes images (R4.2, R4.3). */
 	servedModel?: string | null;
-	/** The served model, when the agent's own config options list a Fast mode for it (#1180). */
-	fastModel?: string;
 	effort?: AcpOfferedEffort | null;
 	/** The agent's own permission modes and effort levels, by its names (#673 w21); null when it offered none. */
 	modes?: AcpOfferedMode[] | null;
@@ -217,19 +217,14 @@ export async function listProviders(
 	return stdout === null ? null : parseProviderList(stdout);
 }
 
-/** What one model offers: its own effort levels, and whether Fast is on (null: no Fast). */
+/** What one model offers: its own effort levels and speeds, each null where it lists none. */
 export function modelFactsOf(
 	options: readonly AcpOfferedOption[],
-	row: Pick<HarnessDescriptor, "fastModeOption">,
-): {
-	efforts: NonNullable<HarnessProbeResult["efforts"]> | null;
-	fast: boolean | null;
-} {
+): NonNullable<HarnessStatus["modelFacts"]>[string] {
 	const effort = options.find(
 		(o) => o.category === "thought_level" && o.type === "select",
 	);
-	const isOn = (o: AcpOfferedOption) => o.value === true || o.value === "on";
-	const fast = options.find((o) => o.id === row.fastModeOption);
+	const speed = offeredSpeed(options);
 	return {
 		efforts:
 			effort?.type === "select"
@@ -239,7 +234,11 @@ export function modelFactsOf(
 						default: id === effort.value,
 					}))
 				: null,
-		fast: fast ? isOn(fast) : null,
+		speed: speed && {
+			name: speed.name,
+			value: speed.value,
+			choices: speed.choices,
+		},
 	};
 }
 
@@ -449,7 +448,6 @@ export async function probeHarness(
 			| "companionBinary"
 			| "adapterPackage"
 			| "providerAuth"
-			| "fastModeOption"
 			| "modelWindow"
 			| "servedModels"
 		>;
@@ -563,7 +561,6 @@ export async function probeHarness(
 			};
 		}
 		const options = probed.raw.session.configOptions;
-		const fastModel = fastModelOf(options, descriptor);
 		const listed = offeredModels(options);
 		// The probe also reads the legacy `models` list, for an agent with no model option.
 		const legacy = listed.length ? null : probed.models;
@@ -648,10 +645,9 @@ export async function probeHarness(
 						},
 					}
 				: {}),
-			...(fastModel ? { fastModel } : {}),
 			effort,
 			modes: modes.length ? modes : null,
-			efforts: modelFactsOf(offeredOptions(options), descriptor).efforts,
+			efforts: modelFactsOf(offeredOptions(options)).efforts,
 			images:
 				probed.raw.initialize?.agentCapabilities?.promptCapabilities?.image ===
 				true,
@@ -687,16 +683,4 @@ export async function probeHarness(
 	} finally {
 		removeRunDir(runDir);
 	}
-}
-
-/** The current model when the session lists the option the agent's row names as its Fast mode (#1180). */
-export function fastModelOf(
-	options: unknown,
-	row: { fastModeOption?: string },
-): string | undefined {
-	if (!row.fastModeOption || !Array.isArray(options)) return undefined;
-	const listed = options.some(
-		(o: { id?: unknown } | null) => o?.id === row.fastModeOption,
-	);
-	return listed ? (selectedModel(options) ?? undefined) : undefined;
 }

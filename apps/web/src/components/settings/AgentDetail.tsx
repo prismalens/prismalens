@@ -654,7 +654,7 @@ export function ModelsSection({ agent }: { agent: HarnessStatus }) {
 					const favourite = isFavourite(favourites, id, m.id);
 					const labels = modelLabels(agent.id, m.id, {
 						custom: custom.find((c) => c.id === m.id),
-						fastModel: agent.checked?.fastModel,
+						speed: agent.modelFacts?.[m.id]?.speed?.name,
 					});
 					return (
 						<Row

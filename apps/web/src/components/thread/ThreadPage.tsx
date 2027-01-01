@@ -622,7 +622,7 @@ function ThreadView({ id }: { id: string }) {
 		harness?: HarnessId;
 		model?: string;
 		effort?: string | null;
-		fast?: boolean;
+		speed?: string | null;
 		/** The next turn's permission; it stays the thread's after the send. */
 		accessLevel?: AccessLevel;
 	}>({});
@@ -639,6 +639,7 @@ function ThreadView({ id }: { id: string }) {
 	// Another agent starts at its own effort and speed, not at the last one's.
 	const standing = nextChoice.harness ? null : (sentSwitch ?? inv);
 	const standingEffort = standing?.effort ?? null;
+	const standingSpeed = standing?.speed ?? null;
 	const nextSend = useMemo(
 		() => ({
 			...nextChoice,
@@ -646,10 +647,17 @@ function ThreadView({ id }: { id: string }) {
 				switchTo ?? boxHarness,
 				nextChoice.model ?? lastModel,
 				nextChoice,
-				standingEffort,
+				{ effort: standingEffort, speed: standingSpeed },
 			),
 		}),
-		[nextChoice, switchTo, boxHarness, lastModel, standingEffort],
+		[
+			nextChoice,
+			switchTo,
+			boxHarness,
+			lastModel,
+			standingEffort,
+			standingSpeed,
+		],
 	);
 	const previewing = !!switchTo && !run.isActive && !startsFresh;
 	const preview = useHandoffPreview(
@@ -752,7 +760,7 @@ function ThreadView({ id }: { id: string }) {
 					harness: nextChoice.harness,
 					model: nextChoice.model,
 					effort: nextSend.effort,
-					fast: nextSend.fast,
+					speed: nextSend.speed,
 				});
 			setNextChoice({});
 		},
@@ -1786,7 +1794,10 @@ function ThreadView({ id }: { id: string }) {
 								nextChoice.effort !== undefined
 									? nextChoice.effort
 									: standingEffort,
-							fast: nextChoice.fast ?? standing?.fast ?? null,
+							speed:
+								nextChoice.speed !== undefined
+									? nextChoice.speed
+									: standingSpeed,
 							// What the next send runs at.
 							accessLevel:
 								nextChoice.accessLevel ?? inv.accessLevel ?? "supervised",
@@ -1810,7 +1821,7 @@ function ThreadView({ id }: { id: string }) {
 								...c,
 								...(next.model !== undefined ? { model: next.model } : {}),
 								...(next.effort !== undefined ? { effort: next.effort } : {}),
-								...(typeof next.fast === "boolean" ? { fast: next.fast } : {}),
+								...(next.speed !== undefined ? { speed: next.speed } : {}),
 								...(next.accessLevel ? { accessLevel: next.accessLevel } : {}),
 							}));
 						}}

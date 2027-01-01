@@ -122,8 +122,8 @@ export const ScheduleInputSchema = /* @__PURE__ */ lazySchema(() =>
 		agentInstance: AgentInstanceIdSchema.nullable().optional(),
 		model: z.string().min(1).max(200).nullable(),
 		effort: z.string().min(1).max(64).nullable(),
-		/** The agent's Fast mode; null leaves it to the agent. */
-		fast: z.boolean().nullable().optional(),
+		/** The agent's own speed value; null leaves it to the agent. */
+		speed: z.string().min(1).max(64).nullable().optional(),
 		/** Null: a save keeps the level it had, else the one a thread on this login starts at now. */
 		accessLevel: AccessLevelSchema.nullable().default(null),
 		missedPolicy: MissedPolicySchema,

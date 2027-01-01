@@ -332,7 +332,7 @@ export class ThreadRunsService {
 			agentInstance?: string | null;
 			model?: string;
 			effort?: string;
-			fast?: boolean;
+			speed?: string;
 			acpSessionId?: string;
 			workspace?: string;
 			agentMode?: string;
@@ -372,7 +372,7 @@ export class ThreadRunsService {
 		}
 		if (facts?.model) updateData.model = facts.model;
 		if (facts?.effort) updateData.effort = facts.effort;
-		if (facts?.fast !== undefined) updateData.fast = facts.fast;
+		if (facts?.speed !== undefined) updateData.speed = facts.speed;
 		if (facts?.acpSessionId) updateData.acpSessionId = facts.acpSessionId;
 		if (facts?.workspace) updateData.workspace = facts.workspace;
 		if (facts?.agentMode) updateData.agentMode = facts.agentMode;

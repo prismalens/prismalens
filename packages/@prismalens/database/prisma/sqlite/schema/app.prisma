@@ -154,7 +154,7 @@ model Thread {
   harness           String? // the harness the run started with (#743)
   model             String? // the model id it was asked for, if any (#743)
   effort            String? // the effort it was asked for, if any (#673 w52)
-  fast              Boolean? // the agent's Fast mode as asked; null leaves it to the agent
+  speed             String? // the agent's own speed value as asked; null leaves it to the agent
   usage             String? // JSON RunUsage: the harness's last ACP usage_update; null when it sent none
   stopRequestedAt   DateTime? // the operator asked it to stop (#743)
   stoppedBy         String? // JSON StoppedBy: the app or thread that stopped its last turn; null for the user
@@ -817,7 +817,7 @@ model Schedule {
   agentInstance  String? // null: the harness's external login, never "the current default" (#1398)
   model          String?
   effort         String?
-  fast           Boolean? // the agent's Fast mode; null leaves it to the agent
+  speed          String? // the agent's own speed value; null leaves it to the agent
   accessLevel    String? // null: the person's default in Settings
   /// JSON [{kind, identity}]: asks a person answered "Always allow" on, matched by identity hash (#1020).
   alwaysAllow    String?

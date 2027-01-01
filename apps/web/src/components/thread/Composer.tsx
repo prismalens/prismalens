@@ -206,8 +206,8 @@ export interface ComposerChoice {
 	effort: string | null;
 	/** Null until it is known: the box names no level rather than one the send won't use. */
 	accessLevel: AccessLevel | null;
-	/** Fast as picked; null or absent leaves it to the agent. */
-	fast?: boolean | null;
+	/** The agent's own speed value as picked; null or absent leaves it to the agent. */
+	speed?: string | null;
 	/** The agent and model a thread recorded, named before the agent list loads. */
 	recorded?: { agent: string; model?: string | null };
 }
@@ -2299,8 +2299,8 @@ export function Composer({
 											onEffort={(effort) => onChoice({ effort })}
 											level={choice.accessLevel}
 											onLevel={(accessLevel) => onChoice({ accessLevel })}
-											fast={choice.fast ?? null}
-											onFast={(fast) => onChoice({ fast })}
+											speed={choice.speed ?? null}
+											onSpeed={(speed) => onChoice({ speed })}
 											lean={lean}
 											locked={lockedWhy}
 											permissionLocked={accessHint}

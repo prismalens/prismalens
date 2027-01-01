@@ -180,26 +180,28 @@ const LABEL_WORDS: Record<ModelLabel, string> = MARKS.modelCapability.words;
 
 /**
  * A model's labels from evidence only (#1180): a custom model's own, the agent's large-window
- * alias on its id, and Fast where the agent's own options listed a Fast mode for it. Nothing
+ * alias on its id, and the speed option the agent listed for it, by its own name. Nothing
  * is read from a missing effort selector.
  */
 export function modelLabels(
 	agentId: string,
 	modelId: string,
-	evidence: { custom?: CustomModel; fastModel?: string | null } = {},
+	evidence: { custom?: CustomModel; speed?: string } = {},
 ): ShownLabel[] {
-	const { custom, fastModel } = evidence;
+	const { custom, speed } = evidence;
 	const window = agentFacts(agentId)?.modelWindow;
 	const labels = new Set<ModelLabel>(custom?.labels ?? []);
 	const large = !!window && modelId.endsWith(window.alias);
 	if (large) labels.add("large-context");
-	if (fastModel && fastModel === modelId) labels.add("fast");
+	if (speed) labels.add("fast");
 	return MODEL_LABELS.filter((l) => labels.has(l)).map((label) => ({
 		label,
 		word:
 			label === "large-context" && large && window
 				? `${window.large} context`
-				: LABEL_WORDS[label],
+				: label === "fast" && speed
+					? speed
+					: LABEL_WORDS[label],
 	}));
 }
 

@@ -6,15 +6,24 @@ import { describe, expect, it } from "vitest";
 import {
 	effortLevels,
 	effortNow,
-	fastNow,
-	offersFast,
 	sentChoices,
+	speedNow,
+	speedOption,
 } from "./run-choices";
 
 const level = (id: string, name: string, isDefault = false) => ({
 	id,
 	name,
 	default: isDefault,
+});
+const SPEED = (value: string) => ({
+	name: "Speed",
+	value,
+	choices: [
+		{ id: "off", name: "Standard" },
+		{ id: "fast", name: "Fast" },
+		{ id: "ultrafast", name: "Ultrafast" },
+	],
 });
 const agent = {
 	id: "claude-code",
@@ -27,10 +36,10 @@ const agent = {
 				level("high", "High", true),
 				level("max", "Max"),
 			],
-			fast: false,
+			speed: SPEED("off"),
 		},
-		slow: { efforts: [level("high", "High", true)], fast: null },
-		quick: { efforts: [level("high", "High", true)], fast: true },
+		slow: { efforts: [level("high", "High", true)], speed: null },
+		quick: { efforts: [level("high", "High", true)], speed: SPEED("ultrafast") },
 	},
 } as unknown as HarnessStatus;
 
@@ -44,7 +53,7 @@ describe("the effort levels", () => {
 		];
 		const h = {
 			...agent,
-			modelFacts: { full: { efforts, fast: null } },
+			modelFacts: { full: { efforts, speed: null } },
 		} as unknown as HarnessStatus;
 		expect(effortLevels(h, "full")).toEqual(efforts);
 	});
@@ -61,7 +70,7 @@ describe("a model no check has read", () => {
 
 	it("keeps the thread's effort, and a send names none for it", () => {
 		expect(effortNow(h, "max", "unread")).toEqual(level("max", "max"));
-		expect(sentChoices(h, "unread", {}, "max")).toStrictEqual({});
+		expect(sentChoices(h, "unread", {}, { effort: "max", speed: "fast" })).toStrictEqual({});
 		expect(sentChoices(h, "unread", { effort: "max" })).toStrictEqual({
 			effort: "max",
 		});
@@ -80,9 +89,9 @@ describe("a model no check has read", () => {
 		});
 	});
 
-	it("keeps a picked Fast while the agent's own status is not in", () => {
-		expect(sentChoices(undefined, "unread", { fast: true })).toStrictEqual({
-			fast: true,
+	it("keeps a picked speed while the agent's own status is not in", () => {
+		expect(sentChoices(undefined, "unread", { speed: "fast" })).toStrictEqual({
+			speed: "fast",
 		});
 	});
 });
@@ -97,47 +106,48 @@ describe("the level in force", () => {
 	});
 });
 
-describe("Fast", () => {
-	it("is offered, not offered, or unknown until the model is read", () => {
-		expect([
-			offersFast(agent, "full"),
-			offersFast(agent, "slow"),
-			offersFast(agent, "unread"),
-		]).toEqual([true, false, null]);
+describe("the speed", () => {
+	it("is the model's option, null without one, and undefined until the model is read", () => {
+		expect(speedOption(agent, "full")).toEqual(SPEED("off"));
+		expect(speedOption(agent, "slow")).toBeNull();
+		expect(speedOption(agent, "unread")).toBeUndefined();
 	});
 
-	it("follows the pick, else the agent, and never runs on a model without it", () => {
+	it("in force is the pick by the agent's name, else the agent's own, and none on a model without it", () => {
 		expect([
-			fastNow(agent, true, "full"),
-			fastNow(agent, null, "quick"),
-			fastNow(agent, false, "quick"),
-			fastNow(agent, true, "slow"),
-		]).toEqual([true, true, false, false]);
+			speedNow(agent, "fast", "full")?.name,
+			speedNow(agent, null, "quick")?.name,
+			speedNow(agent, "gone", "quick")?.name,
+			speedNow(agent, "fast", "slow"),
+		]).toEqual(["Fast", "Ultrafast", "Ultrafast", undefined]);
 	});
 });
 
 describe("what a send names", () => {
 	it("is nothing when nothing was picked", () => {
 		expect(sentChoices(agent, "full", {})).toStrictEqual({});
-		expect(sentChoices(agent, "full", {}, "high")).toStrictEqual({});
+		expect(sentChoices(agent, "full", {}, { effort: "high", speed: "fast" })).toStrictEqual({});
 	});
 
-	it("is never a level or a Fast the model lacks", () => {
+	it("is never a level or a speed the model lacks", () => {
 		expect(
-			sentChoices(agent, "slow", { effort: "max", fast: true }),
-		).toStrictEqual({ effort: null, fast: false });
+			sentChoices(agent, "slow", { effort: "max", speed: "fast" }),
+		).toStrictEqual({ effort: null, speed: null });
 	});
 
-	it("names the model's own default when the standing level is one the model lacks", () => {
-		expect(sentChoices(agent, "slow", {}, "max")).toStrictEqual({
+	it("names the model's own default when a standing value is one the model lacks", () => {
+		expect(sentChoices(agent, "slow", {}, { effort: "max", speed: "fast" })).toStrictEqual({
 			effort: null,
+			speed: null,
 		});
 	});
 
 	it("names a picked speed, and no speed left to the agent", () => {
-		expect(sentChoices(agent, "full", { fast: true })).toStrictEqual({
-			fast: true,
+		expect(sentChoices(agent, "full", { speed: "fast" })).toStrictEqual({
+			speed: "fast",
 		});
-		expect(sentChoices(agent, "full", { fast: null })).toStrictEqual({});
+		expect(sentChoices(agent, "full", { speed: null })).toStrictEqual({
+			speed: null,
+		});
 	});
 });

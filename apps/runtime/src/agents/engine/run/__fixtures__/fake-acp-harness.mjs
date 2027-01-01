@@ -23,8 +23,8 @@
 // any of its availableModels and refuses anything else (FAKE_LEGACY_TAKES_ANY=1 takes any id);
 // FAKE_MODEL_EFFORTS=<JSON {model: [effort]}> gives each listed model its own thought_level list;
 // FAKE_BOOLEAN_OPTION=<id[=true],...> offers on/off options (off unless `=true`), only to a client that
-// declares clientCapabilities.session.configOptions.boolean; FAKE_SWITCH_OPTION=<id=on|off,...> offers
-// on/off selects; FAKE_EXTRA_OPTIONS=<JSON array> is appended as is;
+// declares clientCapabilities.session.configOptions.boolean; FAKE_SPEED_OPTION=<JSON option>
+// offers one speed option, which takes only a value it lists (a boolean one only true or false); FAKE_EXTRA_OPTIONS=<JSON array> is appended as is;
 // FAKE_MODEL_LANDS=<JSON {asked: landed}> makes a switch to one model end on another;
 // FAKE_REJECT_MODEL=<id> answers a switch to that model with an RPC error;
 // FAKE_MODEL_LISTS=<JSON {model: [id]}> is the model list offered once that model is selected;
@@ -263,11 +263,7 @@ const booleans = new Map(
 	pairs("FAKE_BOOLEAN_OPTION").map(([id, value]) => [id, value === "true"]),
 );
 let clientBooleans = false;
-const switches = pairs("FAKE_SWITCH_OPTION").map(([id, value]) => {
-	offered[id] = ["off", "on"];
-	current[id] = value;
-	return id;
-});
+const speed = JSON.parse(process.env.FAKE_SPEED_OPTION ?? "null");
 /** The current model's own effort list takes over, holding a value from that list. */
 const useModelEfforts = () => {
 	const own = modelEfforts[current.model];
@@ -356,13 +352,7 @@ const configOptions = () => [
 		type: "boolean",
 		currentValue,
 	})),
-	...switches.map((id) => ({
-		id,
-		name: id,
-		type: "select",
-		currentValue: current[id],
-		options: offered[id].map((v) => ({ value: v, name: v })),
-	})),
+	...(speed ? [speed] : []),
 	...JSON.parse(process.env.FAKE_EXTRA_OPTIONS ?? "[]"),
 ];
 let onCancel = null;
@@ -1094,6 +1084,14 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 				offered.model = modelLists[current.model] ?? offered.model;
 				useModelEfforts();
 			}
+		} else if (
+			configId === speed?.id &&
+			!process.env.FAKE_REFUSE_SET &&
+			(speed.type === "boolean"
+				? typeof value === "boolean"
+				: speed.options.some((o) => o.value === value))
+		) {
+			speed.currentValue = value;
 		} else if (booleans.has(configId) && clientBooleans)
 			booleans.set(configId, value);
 		send({

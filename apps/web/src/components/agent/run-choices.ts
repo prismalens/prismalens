@@ -2,10 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import type { HarnessStatus } from "@prismalens/wire";
-import {
-	HARNESS_REGISTRY,
-	type HarnessId,
-} from "@prismalens/wire/config/harness";
 
 export interface EffortLevel {
 	id: string;
@@ -77,46 +73,53 @@ export function effortNow(
 	);
 }
 
-/** Whether `model` has a Fast mode: null while no check has read it, or the agent. */
-export function offersFast(
+/** The model's speed option: null when it has none, undefined while no check has read it. */
+export const speedOption = (
 	h: HarnessStatus | undefined,
 	model: string | null | undefined,
-): boolean | null {
-	if (!h) return null;
-	if (!HARNESS_REGISTRY[h.id as HarnessId]?.fastModeOption) return false;
-	const facts = factsOfModel(h, model);
-	return facts ? facts.fast !== null : null;
-}
+) => factsOfModel(h, model)?.speed;
 
-/** Whether a run goes Fast: as picked, else as the agent has it; never on a model without it. */
-export function fastNow(
+/** The speed in force by the agent's own name: the picked one, else the one the model reads at. */
+export function speedNow(
 	h: HarnessStatus | undefined,
-	fast: boolean | null | undefined,
+	speed: string | null | undefined,
 	model: string | null | undefined,
-): boolean {
+) {
+	const option = speedOption(h, model);
 	return (
-		offersFast(h, model) !== false &&
-		(fast ?? factsOfModel(h, model)?.fast ?? false)
+		option?.choices.find((c) => c.id === speed) ??
+		option?.choices.find((c) => c.id === option.value)
 	);
 }
 
 /**
- * The picked effort and speed as a send names them. A level the model is known to lack goes as
- * null, its own default; so does `standing`, the level the run would take with nothing picked.
+ * The picked effort and speed as a send names them. A value the model is known to lack goes as
+ * null, its own default; so does a `standing` one, which the run would take with nothing picked.
  */
 export function sentChoices(
 	h: HarnessStatus | undefined,
 	model: string | null | undefined,
-	picked: { effort?: string | null; fast?: boolean | null },
-	standing?: string | null,
-): { effort?: string | null; fast?: boolean } {
-	const { fast, effort } = picked;
-	const asked = effort === undefined ? standing : effort;
-	const dropped = !!asked && lacks(h, model, asked);
+	picked: { effort?: string | null; speed?: string | null },
+	standing: { effort?: string | null; speed?: string | null } = {},
+): { effort?: string | null; speed?: string | null } {
+	const effort = picked.effort === undefined ? standing.effort : picked.effort;
+	const speed = picked.speed === undefined ? standing.speed : picked.speed;
+	const option = speedOption(h, model);
+	const noEffort = !!effort && lacks(h, model, effort);
+	const noSpeed =
+		!!speed &&
+		option !== undefined &&
+		!option?.choices.some((c) => c.id === speed);
 	return {
-		...(dropped ? { effort: null } : effort === undefined ? {} : { effort }),
-		...(fast === undefined || fast === null
-			? {}
-			: { fast: fast && offersFast(h, model) !== false }),
+		...(noEffort
+			? { effort: null }
+			: picked.effort === undefined
+				? {}
+				: { effort: picked.effort }),
+		...(noSpeed
+			? { speed: null }
+			: picked.speed === undefined
+				? {}
+				: { speed: picked.speed }),
 	};
 }

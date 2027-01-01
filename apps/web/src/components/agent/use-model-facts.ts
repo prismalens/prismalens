@@ -31,7 +31,7 @@ export function useModelFacts(
 		!!model &&
 		!!id &&
 		harness?.checked?.outcome === "answers-acp" &&
-		!!HARNESS_REGISTRY[id]?.fastModeOption &&
+		!!HARNESS_REGISTRY[id]?.probeIsolation &&
 		!read;
 	useEffect(() => {
 		const key = JSON.stringify([id, instance, model]);
