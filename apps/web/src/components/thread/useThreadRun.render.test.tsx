@@ -26,24 +26,28 @@ const h = vi.hoisted(() => ({
 	succeeded: {} as Record<string, number[]>,
 }));
 
-vi.mock("@tanstack/react-query", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@tanstack/react-query")>()),
-	useQueryClient: () => ({ invalidateQueries: vi.fn(), getQueryData: vi.fn() }),
-	useMutationState: (o: { filters: { mutationKey: string[] } }) =>
-		h.succeeded[o.filters.mutationKey[0] ?? ""] ?? [],
-	useQuery: () => ({
-		data: {
-			id: "inv",
-			status: h.status,
-			workspace: null,
-			rootRequestId: h.rootRequestId,
-		},
-		dataUpdatedAt: h.readAt,
-		isLoading: false,
-		isRefetching: false,
-		refetch: vi.fn(),
-	}),
-}));
+vi.mock("@tanstack/react-query", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@tanstack/react-query")>();
+	const client = new actual.QueryClient();
+	return {
+		...actual,
+		useQueryClient: () => client,
+		useMutationState: (o: { filters: { mutationKey: string[] } }) =>
+			h.succeeded[o.filters.mutationKey[0] ?? ""] ?? [],
+		useQuery: () => ({
+			data: {
+				id: "inv",
+				status: h.status,
+				workspace: null,
+				rootRequestId: h.rootRequestId,
+			},
+			dataUpdatedAt: h.readAt,
+			isLoading: false,
+			isRefetching: false,
+			refetch: vi.fn(),
+		}),
+	};
+});
 vi.mock("@/lib/api/orpc-client", () => ({
 	orpc: {
 		threadRuns: {
