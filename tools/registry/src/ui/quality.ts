@@ -712,6 +712,8 @@ const bullets = (
 		.join("\n");
 
 function evidenceText(e: NonNullable<KitInputs["evidence"]>): string {
+	if (!e.checks)
+		return "There are no bar checks: test every bar item yourself.";
 	const sep = e.dir.includes("\\") ? "\\" : "/";
 	return `Read the bar checks before you open the app: ${e.dir}${sep}checks.md`;
 }
@@ -773,9 +775,7 @@ export function judgePack(
 			members(m, "falseAlarm"),
 			(id) => `${id}:`,
 		),
-		[EVIDENCE_SLOT]: inputs.evidence?.checks
-			? evidenceText(inputs.evidence)
-			: "",
+		[EVIDENCE_SLOT]: inputs.evidence ? evidenceText(inputs.evidence) : "",
 		[RULES_SLOT]: bullets(
 			members(m, "judgeRule"),
 			(_, v) => `${cell(v.title)}.`,
