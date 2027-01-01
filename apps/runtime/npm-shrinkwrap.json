@@ -69,7 +69,7 @@
 				"shell-quote": "^1.12.0",
 				"smol-toml": "1.9.1",
 				"svix": "^2.11.2",
-				"tar": "8.2.3",
+				"tar": "8.2.4",
 				"undici": "8.14.1",
 				"unpdf": "3.1.0",
 				"web-push": "^4.0.0",
@@ -4312,9 +4312,9 @@
 			}
 		},
 		"node_modules/tar": {
-			"version": "8.2.3",
-			"resolved": "https://registry.npmjs.org/tar/-/tar-8.2.3.tgz",
-			"integrity": "sha512-we+Kl9CewW7UKfWyucbG0RaTM19pAroyV7nb1+/nW39rv04rj3Re08IAdsSACxGDbQLWbwTDuToWT0nWVJHBeQ==",
+			"version": "8.2.4",
+			"resolved": "https://registry.npmjs.org/tar/-/tar-8.2.4.tgz",
+			"integrity": "sha512-AuMVS/ogNu+hQOm99w0Xp5ploZmO7EbPxXEV7hwy3E5IWj5eRdoO8CaXRdHHhascsTVN7DcGrVTb/YWpOajjiw==",
 			"license": "BlueOak-1.0.0",
 			"engines": {
 				"node": ">=22"
