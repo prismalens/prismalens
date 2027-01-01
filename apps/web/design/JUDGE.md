@@ -1,11 +1,11 @@
 # Judging a UI change
 
-How a UI change is reviewed beyond `pnpm --filter @prismalens/frontend ui:check`. The checks catch what can be measured; this file covers what needs judgement, cheaply and the same way each time. `GUIDELINES.md` holds the rules; `CONTRIBUTING.md` (UI changes) says which review a PR needs. The bar's category list and the judging kit come from the bar issue (#1101): `pnpm registry render bar` prints the categories and `pnpm registry judge-pack` assembles a kit.
+How a UI change is reviewed beyond `pnpm --filter @prismalens/frontend ui:check:static`. The checks catch what can be measured; this file covers what needs judgement, cheaply and the same way each time. `GUIDELINES.md` holds the rules; `CONTRIBUTING.md` (UI changes) says which review a PR needs. The bar's category list and the judging kit come from the bar issue (#1101): `pnpm registry render bar` prints the categories and `pnpm registry judge-pack` assembles a kit.
 
 ## What a judge sees
 
-- Native-resolution screenshots from `pnpm --filter @prismalens/frontend ui:shots` (every screen and state at 1280, 768 and 390 px, dark and light). Crop, never shrink.
-- `measures.md`, written from the same run: axe AA contrast, targets under 24 px, clipped text, sideways scroll, console errors. Judges use these, never an estimate from pixels.
+- Native-resolution screenshots of every screen and state the change touches, at 1280, 768 and 390 px, dark and light. Crop, never shrink.
+- `checks.md` from `pnpm sim bar-checks`: the judges take its table as fact.
 - Reference screenshots and calibration anchors supplied with the kit. A judge scores the references first, blind; the app is never scored against an absent baseline.
 
 ## Rubric
@@ -37,7 +37,7 @@ Each criterion is five tests. Do every test in the running app, on every surface
    - b. Each total equals the parts shown beside it, or names the rest.
    - c. A count is the same on every surface, the browser tab's title included.
    - d. No fact about one item differs between surfaces; one may show fewer.
-   - e. Colour marks only state, and `measures.md` or a tool finds no contrast fault.
+   - e. Colour marks only state, and a contrast tool, never an estimate from pixels, finds no fault.
 5. **Every way in**
    - a. Right-click on one item lists the same actions on every surface that shows it.
    - b. Everything hover offers is reachable by keyboard.

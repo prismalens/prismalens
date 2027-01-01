@@ -99,6 +99,4 @@ Some specs run against a sim brought up with `pnpm sim up`, not a per-worker sta
 
 No test compares pixels. Screenshot runs are made on purpose and write to a gitignored directory, for a person or a judge to read:
 
-- `pnpm --filter @prismalens/frontend ui:shots` runs `journeys/design-matrix.spec.ts` against a production build, writing `design-shots/matrix/`. Set `UI_SHOTS_DEV=1` to shoot the Vite dev server.
-
-`ui:check` in `AGENTS.md` and `design/GUIDELINES.md` say when a UI change needs them.
+- `DESIGN_SHOTS=1 pnpm --filter @prismalens/frontend exec playwright test gallery-states` writes a PNG per gallery state to `design-shots/states/`.

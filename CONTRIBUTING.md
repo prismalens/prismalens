@@ -36,10 +36,10 @@ A stack is PRs based on each other's branches. Land it with **Create a merge com
 The look is held by checks first and review second; the rules are in [apps/web/design/GUIDELINES.md](apps/web/design/GUIDELINES.md).
 
 - Always: `pnpm --filter @prismalens/frontend ui:check:static`.
-- When a screen changes: `pnpm --filter @prismalens/frontend ui:check`, which renders every screen and state. It fails on an accessibility, clipping, reach or focus fault, an uncaught error, a fact shown twice, and a state listed in `apps/web/ui-budget.json` or a measurement that is missing; counts are reported.
+- When a screen changes, show it: a recording or screenshots in the PR.
 - A structural change (navigation, the composer, a whole screen) also gets the review in [JUDGE.md](apps/web/design/JUDGE.md).
 
-The PR body lists the before and after shots from `ui:shots`, any state added to or removed from `ui-budget.json`, every user-facing string added or changed, and whether [CAPABILITIES.md](apps/web/design/CAPABILITIES.md) changed.
+The PR body lists the before and after shots, every user-facing string added or changed, and whether [CAPABILITIES.md](apps/web/design/CAPABILITIES.md) changed.
 
 ## Releases and docs
 

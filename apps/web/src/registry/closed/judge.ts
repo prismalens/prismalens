@@ -80,7 +80,7 @@ export const falseAlarms = defineClosed(
 			said: ROUND1,
 		},
 		"phone-chips-scroll": {
-			text: "At 390 px the chip rows scroll sideways inside their own strip on purpose; the page itself must not scroll sideways (measures.md counts that).",
+			text: "At 390 px the chip rows scroll sideways inside their own strip on purpose; the page itself must not scroll sideways.",
 			said: ROUND1,
 		},
 		"browser-under-load": {

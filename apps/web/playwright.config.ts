@@ -50,7 +50,7 @@ const repoRoot = resolve(__dirname, "../..");
  *     pnpm --filter @prismalens/frontend exec playwright test
  */
 const PL_UP = process.env.PL_UP_E2E === "1";
-/** Against a production build the API serves (scripts/ui-shots.sh), not the Vite dev server. */
+/** Against a production build the API serves, not the Vite dev server. */
 const BUILT = process.env.PRISMALENS_E2E_BUILT === "1";
 // The Windows basic-journeys leg (e2e-browser.yml) after a full `pnpm build`: it reuses the built API
 // and skips the sim's profile seeds, since that spec makes its own fixtures.

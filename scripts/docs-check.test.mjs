@@ -87,19 +87,19 @@ test("a path that no longer exists fails; another repo's `repo:path` is skipped"
 	);
 });
 
-test("a pnpm script the root does not have fails: `pnpm ui:check` lives in the frontend", () => {
+test("a pnpm script the root does not have fails: `pnpm ui:check:static` lives in the frontend", () => {
 	const ctx = {
 		...real,
 		scriptExists: (_doc, pkg, s) =>
-			pkg === "@prismalens/frontend" && s === "ui:check",
+			pkg === "@prismalens/frontend" && s === "ui:check:static",
 	};
 	assert.deepEqual(
 		checkDoc(
 			"AGENTS.md",
-			"Run `pnpm ui:check`, or `pnpm --filter @prismalens/frontend ui:check`.\n",
+			"Run `pnpm ui:check:static`, or `pnpm --filter @prismalens/frontend ui:check:static`.\n",
 			ctx,
 		),
-		["AGENTS.md:1: names `pnpm ui:check`, which is not a script"],
+		["AGENTS.md:1: names `pnpm ui:check:static`, which is not a script"],
 	);
 });
 
@@ -232,14 +232,18 @@ test("in this repo, paths resolve from the root, the doc or a gitignored output"
 	);
 });
 
-test("in this repo, unfiltered `pnpm ui:check` resolves only inside the frontend", () => {
+test("in this repo, unfiltered `pnpm ui:check:static` resolves only inside the frontend", () => {
 	const root = dirname(import.meta.dirname);
 	const ctx = repoContext(root, gitFiles(root));
 	assert.deepEqual(
 		[
-			ctx.scriptExists("AGENTS.md", null, "ui:check"),
-			ctx.scriptExists("apps/web/design/GUIDELINES.md", null, "ui:check"),
-			ctx.scriptExists("AGENTS.md", "@prismalens/frontend", "ui:check"),
+			ctx.scriptExists("AGENTS.md", null, "ui:check:static"),
+			ctx.scriptExists(
+				"apps/web/design/GUIDELINES.md",
+				null,
+				"ui:check:static",
+			),
+			ctx.scriptExists("AGENTS.md", "@prismalens/frontend", "ui:check:static"),
 		],
 		[false, true, true],
 	);

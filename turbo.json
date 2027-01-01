@@ -21,10 +21,6 @@
 		"registry:gen": {
 			"cache": false
 		},
-		"ui:check": {
-			"cache": false,
-			"dependsOn": ["^build", "registry:gen"]
-		},
 		"build": {
 			"dependsOn": ["^build", "registry:gen"],
 			"outputs": [".next/**", "!.next/cache/**", "dist/**"]

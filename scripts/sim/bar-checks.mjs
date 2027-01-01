@@ -3,7 +3,7 @@
 
 // The bar checks (#1101 Scores, "Bar checks take the testing off the judges"): every checked
 // bar item run by e2e/bar on a sim with every condition, every static item by vitest on the
-// registry, both written into checks.md. `pnpm sim judge-evidence` runs it after the matrix.
+// registry, both written into checks.md.
 //   pnpm sim bar-checks [--out <dir>] [--sim <running sim dir>] [--only 1,7] [--fast]
 //                       [--timeout-min 90] [--report-only] [--no-build]
 import { execFileSync, spawn } from "node:child_process";
@@ -279,7 +279,6 @@ export async function main(argv) {
 			sim: opt(argv, "--sim"),
 			only: opt(argv, "--only"),
 			fast: argv.includes("--fast"),
-			// judge-evidence has built the frontend already; alone, the sim builds it.
 			build: !argv.includes("--no-build"),
 			timeoutMin: Number(opt(argv, "--timeout-min") ?? 90),
 		});

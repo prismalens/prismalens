@@ -384,7 +384,7 @@ const CITED: TranscriptItem[] = [
 
 const BREAKDOWN = contextBreakdown(EVENTS, { used: 164_000, size: 200_000 });
 
-/** One shot target: the design matrix screenshots each `data-kit-state` box. */
+/** One gallery state: each `data-kit-state` box. */
 function Stage({
 	id,
 	caption,

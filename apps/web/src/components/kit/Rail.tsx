@@ -70,7 +70,7 @@ export function Rail({
 	current?: string;
 	hits?: readonly string[];
 	onJump: (id: string) => void;
-	/** An item whose card shows with no pointer or keyboard on the rail (the design matrix). */
+	/** An item whose card shows with no pointer or keyboard on the rail (the design gallery). */
 	peek?: string;
 }) {
 	const at = Math.max(

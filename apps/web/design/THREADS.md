@@ -16,7 +16,7 @@ Adds to [GUIDELINES.md](GUIDELINES.md).
 - Only the sub-agent list under Agents changes length: seven rows at most, the last "N more".
 - The box lists sub-agents and no threads; the sidebar lists threads and no sub-agents.
 - Drag a label or its grip to reorder, or use Space and the arrows. Right-click chooses what shows, with Reset. It holds everywhere.
-- An empty block is left out; the rest keep one order: design matrix `boxBlocks` (rule 25).
+- An empty block is left out; the rest keep one order (rule 25).
 
 ## Panel
 - Closed until opened, and never a home for facts: there is no Details or Project tab. `+` offers every tab type. Each sub-agent, pull request, file and page opens as its own tab.

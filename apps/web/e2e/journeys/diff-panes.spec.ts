@@ -17,7 +17,7 @@ import { openFromList, panelTab, withMovableTabs } from "./panel-tabs";
 /**
  * The thread's diff surface and panes (#1101 categories 16 and 21), on a served thread with
  * two turns, an edit made outside them and an untracked file. With DESIGN_SHOTS set it also
- * writes the design-matrix states to DESIGN_SHOTS_DIR (default design-shots/matrix).
+ * writes the screenshots to DESIGN_SHOTS_DIR (default design-shots/matrix).
  */
 const ID = "d1ff0000-0000-4000-8000-000000000001";
 const CWD = "/tmp/worktrees/pl-d1ff0000";

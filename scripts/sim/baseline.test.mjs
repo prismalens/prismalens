@@ -58,14 +58,10 @@ function writeSimSide(
 	}
 }
 
-function writeEvidence(out, omit) {
+function writeChecks(out, omit) {
 	const ev = join(out, "evidence");
-	mkdirSync(join(ev, "compare"), { recursive: true });
-	if (omit !== "playwright.json")
-		writeFileSync(join(ev, "playwright.json"), "{}\n");
-	if (omit !== "measures.md") writeFileSync(join(ev, "measures.md"), "# m\n");
-	if (omit !== "checks.md") writeFileSync(join(ev, "checks.md"), "# c\n");
-	if (omit !== "png") writeFileSync(join(ev, "compare", "one.png"), "png");
+	mkdirSync(ev, { recursive: true });
+	if (!omit) writeFileSync(join(ev, "checks.md"), "# c\n");
 }
 
 function writeF1(out, omit) {
@@ -131,7 +127,7 @@ async function runBaseline(t, opt = {}) {
 				});
 				if (throwOn === "up") throw new Error("up exploded");
 			}
-			if (name === "judge-evidence") writeEvidence(out, opt.omitEvidence);
+			if (name === "bar-checks") writeChecks(out, opt.omitChecks);
 			if (name === "f1") {
 				writeF1(out, opt.omitF1);
 				if (throwOn === "f1") throw new Error("f1 exploded");
@@ -215,33 +211,12 @@ test("artifactOf verifies only a string build of at least 7 characters that sha 
 	assert.equal(numbered.build, 1234567);
 });
 
-test("evidenceOf is false and zero with no files, and true with playwright.json, measures.md, checks.md and a count of compare pngs", (t) => {
+test("evidenceOf says whether checks.md was written", (t) => {
 	const root = mkdtempSync(join(tmpdir(), "sim-evidence-"));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
-	const empty = join(root, "empty");
-	const full = join(root, "full");
-	mkdirSync(empty);
-	mkdirSync(join(full, "compare"), { recursive: true });
-	writeFileSync(join(full, "playwright.json"), "{}\n");
-	writeFileSync(join(full, "measures.md"), "# m\n");
-	writeFileSync(join(full, "checks.md"), "# c\n");
-	writeFileSync(join(full, "compare", "a.png"), "a");
-	writeFileSync(join(full, "compare", "b.png"), "b");
-	writeFileSync(join(full, "compare", "notes.txt"), "no");
-	assert.deepEqual(evidenceOf(empty), {
-		playwrightReport: false,
-		measures: false,
-		checks: false,
-		compareImages: 0,
-		frontendBuild: null,
-	});
-	assert.deepEqual(evidenceOf(full), {
-		playwrightReport: true,
-		measures: true,
-		checks: true,
-		compareImages: 2,
-		frontendBuild: null,
-	});
+	assert.deepEqual(evidenceOf(root), { checks: false });
+	writeFileSync(join(root, "checks.md"), "# c\n");
+	assert.deepEqual(evidenceOf(root), { checks: true });
 });
 
 test("main returns 2, calls nothing and writes no manifest when the tree is dirty and --allow-dirty is absent", async (t) => {
@@ -277,7 +252,7 @@ test("main returns 2, calls nothing and writes no manifest when --out exists and
 	assert.equal(readFileSync(join(run.out, "old.txt"), "utf8"), "keep\n");
 });
 
-test("main on a clean tree runs up, report, judge-evidence, f1 and down with the sim dir and commit in the environment, logs each step, writes an ok manifest for profile all and themes dark,light, and copies sheet, stamps and logs into out/sim", async (t) => {
+test("main on a clean tree runs up, report, bar-checks, f1 and down with the sim dir and commit in the environment, logs each step, writes an ok manifest for profile all, and copies sheet, stamps and logs into out/sim", async (t) => {
 	const run = await runBaseline(t);
 	const { simDir, out, manifest, calls } = run;
 	const up = ["up", "--profile", "all", "--rebuild"];
@@ -288,13 +263,11 @@ test("main on a clean tree runs up, report, judge-evidence, f1 and down with the
 		"--out",
 		join(out, "report"),
 	];
-	const judge = [
-		"judge-evidence",
+	const checks = [
+		"bar-checks",
 		"--out",
 		join(out, "evidence"),
-		"--themes",
-		"dark,light",
-		"--checks-sim",
+		"--sim",
 		simDir,
 	];
 	const f1 = ["f1", "--case", "all", "--out", join(out, "f1")];
@@ -302,11 +275,11 @@ test("main on a clean tree runs up, report, judge-evidence, f1 and down with the
 	assert.equal(run.code, 0);
 	assert.deepEqual(
 		calls.map((call) => call.args),
-		[up, report, judge, f1, down],
+		[up, report, checks, f1, down],
 	);
 	assert.deepEqual(
 		calls.map((call) => call.logPath),
-		["up", "report", "judge-evidence", "f1", "down"].map((name) =>
+		["up", "report", "bar-checks", "f1", "down"].map((name) =>
 			join(out, "logs", `${name}.log`),
 		),
 	);
@@ -332,7 +305,6 @@ test("main on a clean tree runs up, report, judge-evidence, f1 and down with the
 		node: process.version,
 		os: `${platform()} ${release()} ${arch()}`,
 		profile: "all",
-		themes: "dark,light",
 		ok: true,
 		complete: true,
 		problems: [],
@@ -344,13 +316,7 @@ test("main on a clean tree runs up, report, judge-evidence, f1 and down with the
 			verified: true,
 		},
 		stages: { staged: 2, failed: [] },
-		evidence: {
-			playwrightReport: true,
-			measures: true,
-			checks: true,
-			compareImages: 1,
-			frontendBuild: null,
-		},
+		evidence: { checks: true },
 		f1: [
 			{ case: "F1-H", result: "pass", cause: null },
 			{ case: "F1-F", result: "skipped", cause: "F1-F: L3" },
@@ -359,8 +325,7 @@ test("main on a clean tree runs up, report, judge-evidence, f1 and down with the
 			sim: "sim",
 			report: "report",
 			evidence: "evidence",
-			compare: "evidence/compare",
-			measures: "evidence/measures.md",
+			checks: "evidence/checks.md",
 			f1: "f1",
 			logs: "logs",
 		},
@@ -379,10 +344,10 @@ test("main on a clean tree runs up, report, judge-evidence, f1 and down with the
 			diagnostic: true,
 		},
 		{
-			name: "judge-evidence",
-			args: judge,
+			name: "bar-checks",
+			args: checks,
 			exit: 0,
-			log: "logs/judge-evidence.log",
+			log: "logs/bar-checks.log",
 		},
 		{ name: "f1", args: f1, exit: 0, log: "logs/f1.log" },
 		{ name: "down", args: down, exit: 0, log: "logs/down.log" },
@@ -401,28 +366,16 @@ test("main on a clean tree runs up, report, judge-evidence, f1 and down with the
 	);
 });
 
-test("main passes --profile and --themes through to up and judge-evidence and records them on the manifest", async (t) => {
-	const run = await runBaseline(t, {
-		argv: ["--profile", "api", "--themes", "dark"],
-	});
+test("main passes --profile through to up and records it on the manifest", async (t) => {
+	const run = await runBaseline(t, { argv: ["--profile", "api"] });
 	assert.equal(run.code, 0);
 	assert.deepEqual(run.calls[0].args, ["up", "--profile", "api", "--rebuild"]);
-	assert.deepEqual(run.calls[2].args, [
-		"judge-evidence",
-		"--out",
-		join(run.out, "evidence"),
-		"--themes",
-		"dark",
-		"--checks-sim",
-		run.simDir,
-	]);
 	assert.equal(run.manifest.profile, "api");
-	assert.equal(run.manifest.themes, "dark");
 });
 
-test("main --skip-judge skips judge-evidence and --skip-f1 skips f1, marks those steps skipped with exit 0, sets evidence null and complete false, and still returns 0", async (t) => {
+test("main --skip-checks skips bar-checks and --skip-f1 skips f1, marks those steps skipped with exit 0, sets evidence null and complete false, and still returns 0", async (t) => {
 	const run = await runBaseline(t, {
-		argv: ["--skip-judge", "--skip-f1"],
+		argv: ["--skip-checks", "--skip-f1"],
 	});
 	assert.equal(run.code, 0);
 	assert.deepEqual(
@@ -454,18 +407,16 @@ test("main --skip-judge skips judge-evidence and --skip-f1 skips f1, marks those
 			diagnostic: true,
 		},
 		{
-			name: "judge-evidence",
+			name: "bar-checks",
 			args: [
-				"judge-evidence",
+				"bar-checks",
 				"--out",
 				join(run.out, "evidence"),
-				"--themes",
-				"dark,light",
-				"--checks-sim",
+				"--sim",
 				run.simDir,
 			],
 			exit: 0,
-			log: "logs/judge-evidence.log",
+			log: "logs/bar-checks.log",
 			skipped: true,
 		},
 		{
@@ -487,20 +438,12 @@ test("main records null for each missing f1 stamp when up fails before f1 and wh
 	assert.deepEqual(skipped.manifest.f1, [null, null]);
 });
 
-test("main skips report and f1 when up exits non-zero, runs judge-evidence without --checks-sim, runs down, marks the run incomplete and returns 1", async (t) => {
+test("main skips report, bar-checks and f1 when up exits non-zero, runs down, marks the run incomplete and returns 1", async (t) => {
 	const run = await runBaseline(t, { exits: { up: 1 } });
 	assert.deepEqual(
 		run.calls.map((call) => call.args[0]),
-		["up", "judge-evidence", "down"],
+		["up", "down"],
 	);
-	assert.deepEqual(run.calls[1].args, [
-		"judge-evidence",
-		"--out",
-		join(run.out, "evidence"),
-		"--themes",
-		"dark,light",
-	]);
-	assert.equal(run.calls[1].args.includes("--checks-sim"), false);
 	assert.equal(run.code, 1);
 	assert.equal(run.manifest.ok, false);
 	assert.equal(run.manifest.complete, false);
@@ -519,13 +462,12 @@ test("main skips report and f1 when up exits non-zero, runs judge-evidence witho
 	assert.equal(run.manifest.steps[4].exit, 0);
 });
 
-test("main records a thrown up as exit 1, skips report and f1, runs judge-evidence without --checks-sim and still runs down", async (t) => {
+test("main records a thrown up as exit 1, skips report, bar-checks and f1 and still runs down", async (t) => {
 	const run = await runBaseline(t, { throwOn: "up" });
 	assert.deepEqual(
 		run.calls.map((call) => call.args[0]),
-		["up", "judge-evidence", "down"],
+		["up", "down"],
 	);
-	assert.equal(run.calls[1].args.includes("--checks-sim"), false);
 	assert.equal(run.code, 1);
 	assert.equal(run.manifest.ok, false);
 	// A thrown up is recorded as exit 1, so both up causes are entries.
@@ -543,7 +485,7 @@ test("main records a thrown f1 as exit 1 and still runs down", async (t) => {
 	const run = await runBaseline(t, { throwOn: "f1" });
 	assert.deepEqual(
 		run.calls.map((call) => call.args[0]),
-		["up", "report", "judge-evidence", "f1", "down"],
+		["up", "report", "bar-checks", "f1", "down"],
 	);
 	assert.equal(run.code, 1);
 	assert.equal(run.manifest.ok, false);
@@ -608,35 +550,11 @@ test("main returns 1 and ok false when a sheet row is not ok, and stages lists t
 	assert.deepEqual(run.manifest.stages, { staged: 2, failed: ["b"] });
 });
 
-test("main returns 1 and ok false when judge-evidence ran and playwright.json, measures.md, checks.md or a compare png is missing", async (t) => {
-	const missing = async (omit) => {
-		const run = await runBaseline(t, { omitEvidence: omit });
-		return {
-			code: run.code,
-			ok: run.manifest.ok,
-			problems: run.manifest.problems.length,
-		};
-	};
-	assert.deepEqual(await missing("playwright.json"), {
-		code: 1,
-		ok: false,
-		problems: 1,
-	});
-	assert.deepEqual(await missing("measures.md"), {
-		code: 1,
-		ok: false,
-		problems: 1,
-	});
-	assert.deepEqual(await missing("checks.md"), {
-		code: 1,
-		ok: false,
-		problems: 1,
-	});
-	assert.deepEqual(await missing("png"), {
-		code: 1,
-		ok: false,
-		problems: 1,
-	});
+test("main returns 1 and ok false when bar-checks ran and wrote no checks.md", async (t) => {
+	const run = await runBaseline(t, { omitChecks: true });
+	assert.equal(run.code, 1);
+	assert.equal(run.manifest.ok, false);
+	assert.deepEqual(run.manifest.problems, ["no checks.md"]);
 });
 
 test("main returns 1 and ok false when f1 ran and f1-h.json or f1-f.json is missing, with null for the missing stamp", async (t) => {

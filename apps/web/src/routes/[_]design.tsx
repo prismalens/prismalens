@@ -3,7 +3,7 @@
 
 /**
  * The state gallery (dev only): shared components in each state, from fixtures,
- * with no API or agent behind them. The design matrix shoots it; a new component
+ * with no API or agent behind them. The gallery specs walk it; a new component
  * shows its states here before it is wired to data (design/GUIDELINES.md).
  */
 import { createFileRoute, notFound } from "@tanstack/react-router";
@@ -37,7 +37,7 @@ import type { TranscriptItem } from "@/lib/thread-events";
 
 export const Route = createFileRoute("/_design")({
 	beforeLoad: () => {
-		// The design matrix builds with VITE_DESIGN_GALLERY=1 to shoot a production build.
+		// VITE_DESIGN_GALLERY=1 keeps it in a production build.
 		if (!import.meta.env.DEV && import.meta.env.VITE_DESIGN_GALLERY !== "1")
 			throw notFound();
 	},

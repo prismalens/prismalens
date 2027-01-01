@@ -5,8 +5,8 @@ import { defineClosed } from "@prismalens/wire/registry";
 
 /**
  * Where on a screen a fact can show. `match` is the CSS an element's nearest region answers
- * to, tried in this order; `facts` is what the region declares it shows. `pnpm sim
- * judge-evidence` reads both from the manifest (#1101, one fact one place).
+ * to, tried in this order; `facts` is what the region declares it shows (#1101,
+ * one fact one place).
  */
 export type FactPlace =
 	| "sidebar.row"

@@ -5,7 +5,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 /**
  * The bar checks (#1101 Scores): no web server of its own, it runs against the sim in
- * BAR_SIM_DIR that `pnpm sim judge-evidence` (or the caller) brought up with --profile all.
+ * BAR_SIM_DIR that `pnpm sim bar-checks` (or the caller) brought up with --profile all.
  * e2e/bar/bar.setup.ts pairs the browser once; one worker, since checks share that sim.
  */
 export default defineConfig({

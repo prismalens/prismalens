@@ -39,7 +39,7 @@ import { fixtureId } from "./gallery";
 
 const noop = () => undefined;
 
-/** One shot target: the design matrix screenshots each `data-kit-state` box. */
+/** One gallery state: each `data-kit-state` box. */
 function Stage({
 	id,
 	caption,
@@ -857,7 +857,7 @@ function Asides() {
 	);
 }
 
-/** The Wave 2 kit (pattern sheet, #1101), shot by the design matrix's kit test. */
+/** The Wave 2 kit (pattern sheet, #1101). */
 export const kitGallery: GallerySection[] = [
 	{ id: "kit-cards", title: "Kit: list cards", render: () => <Cards /> },
 	{ id: "kit-menus", title: "Kit: menus", render: () => <Menus /> },
