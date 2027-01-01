@@ -324,10 +324,10 @@ describe("the judge pack", () => {
 		]);
 		expect(pack({ evidence, noChecks: true })).toEqual([]);
 
-		// A folder with no checks.md gives a judge nothing to read.
+		// With no checks.md, the judges are told to test the bar items and pointed at no file.
 		const template = [{ name: "judge.md", text: `{{conditions}}${slots}<{{evidence}}>` }];
 		const filled = judgePack(m, "cp8", template, { ...kit, evidence, noChecks: true });
-		expect(filled.files[0]?.text.split("<")[1]).toBe(">");
+		expect(filled.files[0]?.text.split("<")[1]).toBe("There are no bar checks: test every bar item yourself.>");
 	});
 
 	it("refuses a template without the slot and one that names a condition outside it", () => {
