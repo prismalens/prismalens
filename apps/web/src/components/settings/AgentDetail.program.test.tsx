@@ -74,6 +74,7 @@ interface Component {
 let readiness: Partial<Readiness>;
 let program: { cli: Component; adapter: Component | null };
 let canEdit: boolean;
+let source: "own" | "managed" | undefined;
 
 const managed = (version = "1.19.6"): Partial<Readiness> => ({
 	binary: { source: "managed", version, path: "C:/pl/agents/bin/opencode" },
@@ -105,6 +106,7 @@ beforeEach(() => {
 	api.status.mockReturnValue({ jobs: [], offer: null });
 	api.about.mockReturnValue(about());
 	readiness = managed();
+	source = "managed";
 	program = {
 		cli: { active: "1.19.6", previous: "1.19.5", sizeOnDisk: 150_000_000 },
 		adapter: null,
@@ -195,6 +197,7 @@ async function show(): Promise<RenderedApp> {
 			"settings.harnesses.getSettings": () => ({
 				harness: "opencode",
 				canEditRuntime: canEdit,
+				...(source ? { agentSource: { opencode: source } } : {}),
 			}),
 			"settings.harnesses.updateSettings": ({ body }) => api.update(body),
 			"agents.managed.status": () => api.status(),
@@ -263,10 +266,18 @@ describe("AgentDetail Program section", () => {
 	it.each([
 		["managed", "Use mine", "own"],
 		["own", "Use PrismaLens's copy", "managed"],
+		["unset", "Use PrismaLens's copy", "managed"],
 	] as const)(
 		"from the %s source, %s saves agentSource %s",
 		async (from, label, to) => {
-			readiness = from === "managed" ? managed() : own();
+			// Unset, with no install of the person's own: the copy on disk is still only offered.
+			readiness =
+				from === "managed"
+					? managed()
+					: from === "own"
+						? own()
+						: { ...own(), binary: undefined };
+			source = from === "unset" ? undefined : from;
 			await show();
 			await press(button(label));
 			expect(api.update.mock.calls).toEqual([

@@ -3965,6 +3965,7 @@ describe("a managed Codex copy with helper directories", () => {
 		const entry = join(tmp("managed"), "codex.exe");
 		const launch = harnessLaunch(HARNESS_REGISTRY.codex, {
 			copies: { codex: { entry, version: "1.2.3", args: [], pathDirs: [helpers] } },
+			source: "managed",
 			shippedAdapter: () => script,
 		});
 		if (!launch) throw new Error("no launch selected");

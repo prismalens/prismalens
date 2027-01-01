@@ -29,6 +29,8 @@ async function install(component, version, reportFacts) {
 	const installer = new AgentInstallService({
 		home,
 		channels,
+		// An adapter is qualified with the agent CLI downloaded just before it.
+		launchSettings: async () => ({ source: "managed" }),
 		qualify: (staged) => qualifyAgent(staged, reportFacts),
 	});
 	await installer.install(component, version);

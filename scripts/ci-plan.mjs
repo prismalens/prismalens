@@ -277,7 +277,6 @@ const OUTSIDE = [
 		["code"],
 	],
 	[/^scripts\/system-tools\.json$/, ["code", "e2e"]],
-	[/^scripts\/check-real-mtimes(\.test)?\.mjs$/, []],
 	[/^scripts\/check-home-joins(\.test)?\.mjs$/, []],
 	// What the packed tarball, its proofs and the installers are made from.
 	[
