@@ -270,7 +270,13 @@ describe("AgentDetail Program section", () => {
 	] as const)(
 		"from the %s source, %s saves agentSource %s",
 		async (from, label, to) => {
-			readiness = from === "managed" ? managed() : own();
+			// Unset, with no install of the person's own: the copy on disk is still only offered.
+			readiness =
+				from === "managed"
+					? managed()
+					: from === "own"
+						? own()
+						: { ...own(), binary: undefined };
 			source = from === "unset" ? undefined : from;
 			await show();
 			await press(button(label));
