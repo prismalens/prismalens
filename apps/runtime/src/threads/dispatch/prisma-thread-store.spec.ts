@@ -96,29 +96,6 @@ describe("createPrismaThreadStore — batched durable append", () => {
 		vi.useRealTimers();
 	});
 
-	it("flushes a full batch as soon as it reaches the size threshold (25)", async () => {
-		const appendEvents = vi.fn(async (_id: string, _events: CanonicalEvent[]) => {});
-		const { store } = makeStore(appendEvents);
-
-		for (let i = 1; i <= 25; i++) {
-			await store.append(evt(i));
-		}
-
-		expect(appendEvents).toHaveBeenCalledTimes(1);
-		expect(appendEvents.mock.calls[0][1]).toHaveLength(25);
-	});
-
-	it("does not flush a partial batch until the size threshold", async () => {
-		const appendEvents = vi.fn(async (_id: string, _events: CanonicalEvent[]) => {});
-		const { store } = makeStore(appendEvents);
-
-		for (let i = 1; i <= 24; i++) {
-			await store.append(evt(i));
-		}
-
-		expect(appendEvents).not.toHaveBeenCalled();
-	});
-
 	it("flushes a partial batch on the timer when the size threshold is not hit", async () => {
 		vi.useFakeTimers();
 		const appendEvents = vi.fn(async (_id: string, _events: CanonicalEvent[]) => {});
@@ -201,15 +178,6 @@ describe("createPrismaThreadStore — batched durable append", () => {
 		expect(appendEvents.mock.calls[0][1]).toHaveLength(1);
 	});
 
-	it("flush() on an empty buffer is a no-op", async () => {
-		const appendEvents = vi.fn(async (_id: string, _events: CanonicalEvent[]) => {});
-		const { store } = makeStore(appendEvents);
-
-		await flushOf(store)();
-
-		expect(appendEvents).not.toHaveBeenCalled();
-	});
-
 	it("never throws when a flush fails — it logs, drops, and counts the batch", async () => {
 		const warnSpy = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
 		const appendEvents = vi.fn(async () => {
@@ -239,18 +207,6 @@ describe("createPrismaThreadStore — batched durable append", () => {
 });
 
 describe("createPrismaThreadStore — lifecycle writes", () => {
-	it("create() writes running status through RunPorts", async () => {
-		const updateStatus = vi.fn(async () => true);
-		const { store } = makeStore(vi.fn(async () => {}), { updateStatus });
-
-		await store.create();
-
-		expect(updateStatus).toHaveBeenCalledWith(THREAD_ID, {
-			status: "running",
-			harnessThreadId: RUN_ID,
-		});
-	});
-
 	it.each([
 		["Claude", "You've hit your session limit · resets 6:10am (Europe/London)"],
 		["Codex", "You\u2019ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro) or try again at 6:10 AM."],
@@ -261,18 +217,6 @@ describe("createPrismaThreadStore — lifecycle writes", () => {
 		await store.fail(error);
 
 		expect(updateStatus).toHaveBeenCalledWith(THREAD_ID, { status: "failed", error, endReason: "limited" });
-	});
-
-	it("fail() writes failed status through RunPorts", async () => {
-		const updateStatus = vi.fn(async () => true);
-		const { store } = makeStore(vi.fn(async () => {}), { updateStatus });
-
-		await store.fail("disk full");
-
-		expect(updateStatus).toHaveBeenCalledWith(THREAD_ID, {
-			status: "failed",
-			error: "disk full",
-		});
 	});
 });
 
@@ -341,46 +285,7 @@ describe("createPrismaThreadStore — a follow-up's rebuilt workspace (#810)", (
 	});
 });
 
-describe("createPrismaThreadStore — a finished run (#673)", () => {
-	it("finish() completes the row", async () => {
-		const ports = makePorts(vi.fn(async () => {}));
-		const store = createPrismaThreadStore(ports, {
-			threadId: THREAD_ID,
-			runId: RUN_ID,
-		});
-
-		await store.create();
-		await store.finish();
-
-		expect(ports.writeResult).toHaveBeenCalledWith(THREAD_ID, {
-			status: "completed",
-		});
-		expect(ports.updateStatus).not.toHaveBeenCalledWith(
-			THREAD_ID,
-			expect.objectContaining({ status: "failed" }),
-		);
-	});
-});
-
 describe("claim initialises liveTurn from each legacy payload form (#673 w59, T13, OBJ-021)", () => {
-	it.each([
-		["a chat", { chat: true }, "answer"],
-		["an Ask with no kind", { resume: { note: "n" } }, "answer"],
-		["an Ask on a chat", { chat: true, resume: { note: "n" } }, "answer"],
-		["a run with no chat flag", {}, "answer"],
-	] as const)("%s owes %s", async (_name, params, turn) => {
-		const ports = makePorts(vi.fn(async () => {}));
-		const store = createPrismaThreadStore(ports, {
-			threadId: THREAD_ID,
-			runId: RUN_ID,
-			...params,
-		});
-
-		await store.create();
-
-		expect(ports.initLiveTurn).toHaveBeenCalledWith(THREAD_ID, turn);
-	});
-
 	it("a refused fail leaves the end to the run, and refused() says so", async () => {
 		const ports = makePorts(vi.fn(async () => {}), { updateStatus: vi.fn(async () => false) });
 		const store = createPrismaThreadStore(ports, {

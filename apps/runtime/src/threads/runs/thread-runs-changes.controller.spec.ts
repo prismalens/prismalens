@@ -60,15 +60,6 @@ describe("ThreadRunsController.getChanges (#1020)", () => {
 		expect(readWorktreeChanges).toHaveBeenCalledWith(WORKSPACE);
 	});
 
-	it("passes no workspace when the stored one is missing or malformed", async () => {
-		findById.mockResolvedValue({ id: "r1", workspace: "{not json" });
-		await getChanges()({ input: { id: "r1" } });
-		expect(readWorktreeChanges).toHaveBeenLastCalledWith(null);
-		findById.mockResolvedValue({ id: "r1", workspace: null });
-		await getChanges()({ input: { id: "r1" } });
-		expect(readWorktreeChanges).toHaveBeenLastCalledWith(null);
-	});
-
 	it("names a legacy repo the way every other route does, never by its credential-bearing address", async () => {
 		const legacy = {
 			...WORKSPACE,

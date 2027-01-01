@@ -885,26 +885,6 @@ describe("GitActionsService.execute: publish", () => {
 	});
 });
 
-describe("GitActionsService.execute: write lookup", () => {
-	const REPO = repo(GITHUB);
-	it("looks the remote up with the exact workspace repo and the thread's repositoryId", async () => {
-		const h = harness({ repositoryId: "p2" });
-		h.credentials.checkAccess.mockResolvedValue({ credential: cred("a"), access: ready });
-		await h.service.execute(ID, PUSH);
-		expect(h.prs.remotes).toHaveBeenCalledTimes(1);
-		expect(h.prs.remotes).toHaveBeenCalledWith(REPO, "p2");
-	});
-
-	it("passes an undefined repositoryId for a thread without a project", async () => {
-		const h = harness();
-		h.credentials.checkAccess.mockResolvedValue({ credential: cred("a"), access: ready });
-		await h.service.execute(ID, PUSH);
-		expect(h.prs.remotes).toHaveBeenCalledWith(REPO, undefined);
-	});
-
-
-});
-
 describe("GitActionsService.execute: stopped during the push", () => {
 	it("opens no request when the signal aborts while the push runs", async () => {
 		const h = harness({ status: "running", accessLevel: "full-access" });

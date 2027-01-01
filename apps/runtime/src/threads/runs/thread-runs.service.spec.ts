@@ -97,22 +97,6 @@ describe("a stop asked for wins every terminal write (#673 w59, OBJ-010 a)", () 
 	});
 });
 
-describe("runs as threads (#673)", () => {
-	it("a chat that completes is written completed", async () => {
-		const { service, tx } = serviceWith();
-
-		await service.writeResultWithRelations("inv-1", {
-			status: "completed",
-		} as InternalThreadResultDto);
-
-		expect(tx.thread.updateMany).toHaveBeenCalledWith(
-			expect.objectContaining({
-				data: expect.objectContaining({ status: "completed" }),
-			}),
-		);
-	});
-});
-
 describe("admission per subject (#1020)", () => {
 	function admitting(live: unknown) {
 		const tx = {

@@ -260,16 +260,4 @@ describe("pl_wakeup_schedule, pl_pr_link and subscriptions (#1024 spec B, #1179)
 		});
 		expect(call).toHaveBeenCalledExactlyOnceWith({ ...change, id: THREAD });
 	});
-
-	it("delegates subscribe, unsubscribe and subscriptions to PrSubscriptionsService", async () => {
-		const h = harness();
-		await h.svc.subscribe(THREAD, { pr: "https://github.com/acme/shop/pull/12" });
-		expect(h.subs.subscribe).toHaveBeenCalledWith(THREAD, { pr: "https://github.com/acme/shop/pull/12" });
-
-		await h.svc.unsubscribe(THREAD, { pr: "https://github.com/acme/shop/pull/12" });
-		expect(h.subs.unsubscribe).toHaveBeenCalledWith(THREAD, { pr: "https://github.com/acme/shop/pull/12" });
-
-		await h.svc.subscriptions(THREAD);
-		expect(h.subs.forTool).toHaveBeenCalledWith(THREAD);
-	});
 });

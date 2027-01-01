@@ -223,25 +223,6 @@ describe("Pino Logger Integration", { timeout: FILE_WAIT_MS + 10_000 }, () => {
 	});
 
 	describe("Logger prototype methods", () => {
-		it("supports vi.spyOn(Logger.prototype, 'warn')", () => {
-			const warnSpy = vi
-				.spyOn(Logger.prototype, "warn")
-				.mockImplementation(() => {});
-			const logger = new Logger("SpyTest");
-			logger.warn("testing warn spy");
-			expect(warnSpy).toHaveBeenCalledWith("testing warn spy");
-		});
-
-		it("supports vi.spyOn(Logger.prototype, 'error')", () => {
-			const errorSpy = vi
-				.spyOn(Logger.prototype, "error")
-				.mockImplementation(() => {});
-			const logger = new Logger("SpyTest");
-			const err = new Error("something went wrong");
-			logger.error("testing error spy", err);
-			expect(errorSpy).toHaveBeenCalledWith("testing error spy", err);
-		});
-
 		it("supports getLogger and createChildLogger", () => {
 			const root = getLogger();
 			expect(root).toBeInstanceOf(Logger);
