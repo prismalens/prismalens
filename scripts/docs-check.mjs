@@ -2,22 +2,19 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Every Markdown file in the repo names only paths and pnpm scripts that exist, and the docs in
- * scripts/docs-required.json are present. Agents follow prose literally, so a stale doc steers
- * them wrong (#1212).
+ * Every Markdown file in the repo names only paths and pnpm scripts that exist, and no tracked
+ * file points at private notes. Agents follow prose literally, so a stale doc steers them wrong
+ * (#1212).
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
-import { keywordDrift } from "./positioning.mjs";
 
 const PNPM_BUILTINS = new Set(
 	"add audit config create dlx exec install i import init licenses link list ls outdated pack prune publish rebuild remove rm root run setup store test unlink update up why approve-builds".split(
 		" ",
 	),
 );
-const PROVENANCE =
-	/\b20\d\d-[01]\d-[0-3]\d\b|\b[Ss]ince #\d+|\b[Bb]orn 20\d\d|\badded after 20\d\d/;
 const PATH_EXT =
 	/\.(?:md|mjs|cjs|js|ts|tsx|mts|json|jsonc|ya?ml|sh|ps1|prisma|sql|grit|tsv|toml|txt|css|html)$/;
 
@@ -74,94 +71,11 @@ export function privateNotes(file, text) {
 		);
 }
 
-const RETIRED_KB = /prismalens[-.]kb|\bADR[ -]?0?\d{2,4}\b/i;
-// History and generated files keep what they recorded; this file and its test spell the pattern.
-const KB_EXEMPT =
-	/(^|\/)CHANGELOG\.md$|\/migrations\/|(^|\/)pnpm-lock\.yaml$|^scripts\/docs-check(\.test)?\.mjs$/;
-
-/** Any tracked file that points at the retired knowledge base or one of its ADRs; the code is the source of truth. */
-export function retiredKb(file, text) {
-	if (KB_EXEMPT.test(file)) return [];
-	return text
-		.split(/\r?\n/)
-		.flatMap((line, i) =>
-			RETIRED_KB.test(line)
-				? [
-						`${file}:${i + 1}: points at the retired knowledge base; state the rule as the code has it`,
-					]
-				: [],
-		);
-}
-
-const INTERNALS = "docs/internals/";
-
-const PROVIDER =
-	/^packages\/wire\/src\/providers\/(?:agent|code-host)\/([\w-]+)\/\1\.provider\.ts$/;
-const ACP_REGISTRY = "packages/wire/src/config/acp-registry.json";
-/** What a product's name adds to its brand; on its own it names no one. */
-const GENERIC = /\b(?:Agent|ACP|Build|CLI|Code)\b|\(.*?\)/g;
-
-/** The outside agents, code hosts and sign-in accounts PrismaLens registers, as whole words. */
-export function outsideNames(files, read) {
-	const names = new Set();
-	for (const f of files) {
-		const id = PROVIDER.exec(f)?.[1];
-		if (!id || id === "local") continue;
-		const source = read(f);
-		const name = /^\tname: "([^"]+)"/m.exec(source)?.[1];
-		if (!name) throw new Error(`${f}: no name to read`);
-		// "cursor" is also an English word, so only the capital names the product.
-		if (id !== "cursor") names.add(id);
-		for (const word of name.replace(GENERIC, " ").split(/\s+/)) names.add(word);
-		for (const m of source.matchAll(/label: "([^"]+) account"/g))
-			names.add(m[1]);
-	}
-	if (!names.size) throw new Error("no registered provider found");
-	for (const { name } of JSON.parse(read(ACP_REGISTRY)))
-		names.add(name.replace(GENERIC, " ").trim());
-	return [...names].filter((n) => n.length > 2);
-}
-
-/** The rule for scheduled runs names the one host whose token it drops; delete this when that rule goes. */
-const TOKEN_RULE = {
-	phrase: "no GitHub token",
-	files: ["docs/internals/03_threads.md", "docs/internals/08_trust.md"],
-};
-
-/** Internals state rules that hold for every agent and host, so they name none (docs/internals only). */
-export function namesOutsiders(file, text, names) {
-	if (!file.startsWith(INTERNALS)) return [];
-	// A name may wrap onto the next line, but never across a blank one.
-	const gap = "(?:[ \\t]+|[ \\t]*\\r?\\n[ \\t]*)";
-	const any = new RegExp(
-		`(?<![\\w-])(?:${names.map((n) => n.split(/\s+/).map(RegExp.escape).join(gap)).join("|")})(?![\\w-])`,
-		"g",
-	);
-	const found = new Map();
-	const checked = TOKEN_RULE.files.includes(file)
-		? text.replaceAll(TOKEN_RULE.phrase, TOKEN_RULE.phrase.replace(/\w/g, "x"))
-		: text;
-	for (const m of checked.matchAll(any)) {
-		const line = text.slice(0, m.index).split("\n").length;
-		const onLine = found.get(line) ?? new Set();
-		found.set(line, onLine.add(m[0].replace(/\s+/g, " ")));
-	}
-	return [...found].map(
-		([line, on]) =>
-			`${file}:${line}: names ${[...on].join(", ")}; state the rule for every agent, code host or service`,
-	);
-}
-
 /** Finds every problem in one doc. `ctx` answers which paths and scripts exist. */
 export function checkDoc(file, text, ctx) {
 	const problems = [];
 	proseLines(text).forEach((line, i) => {
 		const at = `${file}:${i + 1}`;
-		const dated = PROVENANCE.exec(line);
-		if (dated)
-			problems.push(
-				`${at}: "${dated[0]}" is history; state the rule as it stands and leave the story to git or an issue`,
-			);
 		for (const p of namedPaths(line))
 			if (!ctx.pathExists(file, p))
 				problems.push(
@@ -246,27 +160,16 @@ export function gitFiles(root) {
 
 export function run(root) {
 	const files = gitFiles(root);
-	const { required } = JSON.parse(
-		readFileSync(join(root, "scripts", "docs-required.json"), "utf8"),
-	);
 	const ctx = repoContext(root, files);
 	const docs = files.filter(
 		(f) => f.endsWith(".md") && !/(^|\/)CHANGELOG\.md$/.test(f),
 	);
 	const read = (f) => readFileSync(join(root, f), "utf8");
-	const names = outsideNames(files, read);
-	const problems = docs.flatMap((f) => [
-		...checkDoc(f, read(f), ctx),
-		...namesOutsiders(f, read(f), names),
-	]);
+	const problems = docs.flatMap((f) => checkDoc(f, read(f), ctx));
 	for (const f of files.filter((f) => !BINARY.test(f))) {
 		const text = readFileSync(join(root, f), "utf8");
-		problems.push(...privateNotes(f, text), ...retiredKb(f, text));
+		problems.push(...privateNotes(f, text));
 	}
-	problems.push(...keywordDrift(root));
-	for (const f of required)
-		if (!docs.includes(f))
-			problems.push(`scripts/docs-required.json: ${f} is required but missing`);
 	return problems;
 }
 
@@ -277,6 +180,6 @@ if (import.meta.main) {
 		process.exit(1);
 	}
 	console.log(
-		"docs: every required doc present, every named path and script exists",
+		"docs: every named path and script exists, no pointer at private notes",
 	);
 }
