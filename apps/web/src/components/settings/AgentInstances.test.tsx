@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentInstances } from "./AgentInstances";
 
 const removeSpy = vi.fn(async (_input: { id: string }) => ({}));
+const updateSpy = vi.fn(async (_input: Record<string, unknown>) => ({}));
 const mutationClient = new QueryClient();
 let mockInstances: AgentInstance[] = [];
 
@@ -18,6 +19,14 @@ vi.mock("@/lib/api/hooks", () => ({
 	useHarnesses: () => ({ data: { instances: mockInstances } }),
 	useCheckHarness: () =>
 		useMutation({ mutationFn: async () => ({}) }, mutationClient),
+	useHarnessSettings: () => ({ data: { canEditRuntime: true } }),
+	useUpdateAgentInstance: () =>
+		useMutation(
+			{
+				mutationFn: (input: Record<string, unknown>) => updateSpy(input),
+			},
+			mutationClient,
+		),
 	useRemoveAgentInstance: () =>
 		useMutation(
 			{ mutationFn: (input: { id: string }) => removeSpy(input) },
@@ -25,7 +34,13 @@ vi.mock("@/lib/api/hooks", () => ({
 		),
 }));
 
-const agent = { id: "claude-code", label: "Claude Code" } as HarnessStatus;
+const agent = {
+	id: "claude-code",
+	label: "Claude Code",
+	binary: "claude-agent-acp",
+	cliBinary: "claude",
+	configDir: { envKey: "CLAUDE_CONFIG_DIR", shownDefault: "~/.claude" },
+} as HarnessStatus;
 const work: AgentInstance = {
 	id: "clwork",
 	harness: "claude-code",
@@ -79,6 +94,8 @@ beforeEach(() => {
 	root = createRoot(container);
 	removeSpy.mockReset();
 	removeSpy.mockResolvedValue({});
+	updateSpy.mockReset();
+	updateSpy.mockResolvedValue({});
 	mutationClient.clear();
 });
 
@@ -94,7 +111,84 @@ afterEach(async () => {
 	}
 });
 
+const type = (id: string, text: string) =>
+	act(async () => {
+		const input = must(id) as HTMLInputElement;
+		Object.getOwnPropertyDescriptor(
+			HTMLInputElement.prototype,
+			"value",
+		)?.set?.call(input, text);
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+	});
+const leave = (id: string) =>
+	act(async () => {
+		must(id).dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+	});
+
+describe("an instance's own setup", () => {
+	it.each([
+		{ field: "name", typed: "Client", saved: { label: "Client" } },
+		{
+			field: "binary",
+			typed: "/bin/claude",
+			saved: { command: "/bin/claude" },
+		},
+		{ field: "folder", typed: "/work", saved: { configDir: "/work" } },
+		{
+			field: "args",
+			typed: '--add-dir "/a b"',
+			saved: { launchArgs: ["--add-dir", "/a b"] },
+		},
+	])("saves $field for that instance only", async ({ field, typed, saved }) => {
+		await draw([work, { ...work, id: "clhome", label: "Home" }]);
+		const input = `agent-instance-${field}-clhome-input`;
+		await type(input, typed);
+		await leave(input);
+		expect(updateSpy.mock.calls).toEqual([[{ id: "clhome", ...saved }]]);
+	});
+
+	it("shows what is set, and clears a field left empty", async () => {
+		await draw([{ ...work, command: "/bin/claude", envNames: ["TOKEN"] }]);
+		const input = "agent-instance-binary-clwork-input";
+		expect((must(input) as HTMLInputElement).value).toBe("/bin/claude");
+		expect(must("agent-instance-env-clwork-TOKEN").textContent).toContain(
+			"Key set",
+		);
+		await type(input, "");
+		await leave(input);
+		expect(updateSpy.mock.calls).toEqual([[{ id: "clwork", command: null }]]);
+	});
+
+	it("keeps the name when it is emptied, and says why", async () => {
+		await draw([work]);
+		await type("agent-instance-name-clwork-input", "");
+		await leave("agent-instance-name-clwork-input");
+		expect(must("agent-instance-name-clwork-error").textContent).toContain(
+			"needs a name",
+		);
+		expect(updateSpy.mock.calls).toEqual([]);
+	});
+
+	it("adds a variable to the instance", async () => {
+		await draw([work]);
+		await type("agent-instance-clwork-env-name", "TOKEN");
+		await type("agent-instance-clwork-env-value", "secret");
+		await click("agent-instance-clwork-env-add-button");
+		expect(updateSpy.mock.calls).toEqual([
+			[{ id: "clwork", env: { TOKEN: "secret" } }],
+		]);
+	});
+});
+
 describe("removing an added agent login", () => {
+	it("says a folder the person picked stays", async () => {
+		await draw([{ ...work, home: "/mine", configDir: "/mine" }]);
+		await click("agent-instance-remove-clwork");
+		const dialog = must("agent-instance-remove-confirm-clwork");
+		expect(dialog.textContent).toContain("Its folder stays: /mine");
+		expect(dialog.textContent).not.toContain("Delete");
+	});
+
 	it("opens no dialog until Remove is pressed", async () => {
 		await draw([work]);
 

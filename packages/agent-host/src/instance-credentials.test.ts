@@ -45,7 +45,7 @@ describe("isolated instance credentials", () => {
 		expect(env).toMatchObject({ ...config, XDG_DATA_HOME: join(instanceHome, "data") });
 	});
 
-	it("inherits Claude’s lowercase endpoint, strips credentials across environment layers, and sets the instance config directory", () => {
+	it("inherits Claude’s lowercase endpoint, keeps the credential stored for the instance, strips every other one, and sets the instance config directory", () => {
 		const env = planLaunch({
 			agent: "claude-code", level: "supervised", launch: { command: "claude-agent-acp", env: { CLAUDE_CODE_OAUTH_TOKEN: "launch" } },
 			cwd: "/w", runDir: "/run", instanceHome: "/instance home",
@@ -54,7 +54,8 @@ describe("isolated instance credentials", () => {
 			stored: { anthropic_api_key: "stored" }, overrides: { Claude_Code_Oauth_Refresh_Token: "override" },
 		}).env;
 		expect(env.anthropic_base_url).toBe("https://example.com");
-		expect(Object.keys(env).filter((key) => ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_REFRESH_TOKEN"].includes(key.toUpperCase()))).toEqual([]);
+		expect(Object.keys(env).filter((key) => ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_REFRESH_TOKEN"].includes(key.toUpperCase()))).toEqual(["anthropic_api_key"]);
+		expect(env.anthropic_api_key).toBe("stored");
 		expect(env.ANTHROPIC_CONFIG_DIR).toBe(join("/instance home", "anthropic"));
 	});
 

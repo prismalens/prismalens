@@ -1396,7 +1396,7 @@ function run() {
 		);
 	}
 
-	/** What the program was started with beyond its install's own flags, and the flags an adapter is handed. */
+	/** What the program was started with beyond its install's own flags, the flags an adapter is handed, and what an instance sets. */
 	function logStart(
 		/** @type {string} */ id,
 		/** @type {Record<string, any> | undefined} */ meta,
@@ -1408,6 +1408,15 @@ function run() {
 				as: AS,
 				args: process.argv.slice(asArg > -1 ? asArg + 2 : 2),
 				extraArgs: meta?.claudeCode?.options?.extraArgs ?? null,
+				env: Object.fromEntries(
+					[
+						"ANTHROPIC_API_KEY",
+						"CLAUDE_CODE_EXECUTABLE",
+						"CLAUDE_CONFIG_DIR",
+						"HARNESS_ENV",
+						"XDG_DATA_HOME",
+					].map((name) => [name, process.env[name] ?? null]),
+				),
 			})}
 `,
 		);

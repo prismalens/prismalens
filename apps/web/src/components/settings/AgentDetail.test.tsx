@@ -18,8 +18,9 @@ import type React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AgentDetail, parseArgs } from "./AgentDetail";
+import { AgentDetail } from "./AgentDetail";
 import { instanceState } from "./AgentInstances";
+import { parseArgs } from "./runtime-fields";
 
 const mutateSpy = vi.fn();
 let mockSaving = false;
@@ -101,6 +102,7 @@ const mockHarnesses: HarnessStatus[] = [
 
 vi.mock("@/lib/api/hooks", () => ({
 	useRemoveAgentInstance: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useUpdateAgentInstance: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useCreateAgentInstance: () => ({
 		mutateAsync: createInstanceSpy,
 		isPending: false,

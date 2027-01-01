@@ -2660,6 +2660,7 @@ export class DispatchService {
 					: agentSessionsOf(row.agentSessions)[key]?.model;
 		const selection = await this.harnessService.resolveSelection({
 			harness: plan.harness,
+			agentInstance: plan.agentInstance,
 			...(model !== undefined ? { model } : {}),
 		});
 		return {

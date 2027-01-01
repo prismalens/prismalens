@@ -3,7 +3,7 @@
 
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import {
 	hostNameReaches,
 	instanceSideEnv,
@@ -61,6 +61,7 @@ import {
 	type RunRuntimeNote,
 	type ThreadTitleSettings,
 	ThreadTitleSettingsSchema,
+	type UpdateAgentInstanceInput,
 	type UseDefault,
 } from "@prismalens/wire/schemas";
 import * as clock from "../../host/clock.js";
@@ -80,6 +81,7 @@ import {
 } from "../../host/config/harness-selection.js";
 import {
 	type HarnessSelection,
+	homePaths,
 	homeTree,
 	isWindowsMountPath,
 	isWsl,
@@ -103,6 +105,7 @@ import {
 	type AgentInstanceRow,
 	AgentInstanceService,
 	externalInstance,
+	type InstanceSetup,
 	type ResolvedInstance,
 } from "./agent-instance.service.js";
 import {
@@ -113,6 +116,7 @@ import {
 	checkRuntimeKey,
 	launchVerdict,
 	replacementNotice,
+	settingsFor,
 } from "./agent-readiness.js";
 import type { AgentUpdatesService } from "./agent-updates.service.js";
 import { useAgentProgram } from "./agent-use.js";
@@ -711,6 +715,25 @@ function refuseEnvName(id: HarnessId, name: string): string | null {
 	return null;
 }
 
+/** Why `name` can't be set for one instance: also what its own folder decides. */
+function refuseInstanceEnvName(id: HarnessId, name: string): string | null {
+	const { dirs } = HARNESS_REGISTRY[id].instanceCredentials ?? {};
+	return Object.keys(dirs ?? {}).includes(name.toUpperCase())
+		? `${name} follows this instance's own folder.`
+		: refuseEnvName(id, name);
+}
+
+/** A folder for one instance; another instance's own is refused, since removing that one deletes it. */
+function instanceFolder(raw: string): string {
+	const path = folderPath(raw);
+	const inside = relative(homePaths().agentInstance(""), path);
+	if (!isAbsolute(inside) && inside.split(/[\\/]/)[0] !== "..")
+		throw new HarnessSettingsError(
+			`${path} is where PrismaLens keeps its own instances. Pick another folder.`,
+		);
+	return path;
+}
+
 /** Starred models, deduplicated, each naming a harness this build knows. */
 function cleanFavourites(raw: unknown): FavouriteModel[] {
 	if (!Array.isArray(raw)) return [];
@@ -909,10 +932,7 @@ export class HarnessService {
 				...Object.keys(snapshot.accountStops ?? {}),
 			].some((key) => !HARNESS_IDS.includes(key as HarnessId));
 			const live = new Map(
-				(isolated ? await this.instances.list() : []).map((i) => [
-					i.id,
-					{ key: i.id, harness: i.harness, id: i.id, home: i.home },
-				]),
+				(isolated ? await this.instances.list() : []).map((i) => [i.id, i]),
 			);
 			const instOf = (key: string) =>
 				HARNESS_IDS.includes(key as HarnessId)
@@ -1149,7 +1169,7 @@ export class HarnessService {
 	): Promise<AgentRuntime> {
 		const inst = await this.instances.resolve({ harness: id, instance });
 		const row = HARNESS_REGISTRY[id];
-		const settings = await this.launchSettings();
+		const settings = settingsFor(inst, await this.launchSettings());
 		const reason = settings.unavailable?.[id];
 		if (reason) throw new HarnessSettingsError(reason);
 		const copy = selectedCopy(row, launchProbeOf(settings, id));
@@ -1238,10 +1258,11 @@ export class HarnessService {
 
 	private runtimeOf(
 		target: HarnessId | ResolvedInstance,
-		s: HarnessSettings,
+		shared: HarnessSettings,
 		stored: Partial<Record<HarnessId, Record<string, string>>>,
 	): AgentRuntime {
 		const inst = typeof target === "string" ? externalInstance(target) : target;
+		const s = settingsFor(inst, shared);
 		const id = inst.harness;
 		const row = HARNESS_REGISTRY[id];
 		const local = id === "local" ? s.localAgent : undefined;
@@ -2048,40 +2069,52 @@ export class HarnessService {
 		return settings;
 	}
 
+	/** `current` with the patched variables encrypted in, or a refusal. */
+	private patchedEnv(
+		current: Record<string, string> | undefined,
+		rows: Record<string, string | null>,
+		refuse: (name: string) => string | null,
+	): Record<string, string> {
+		const credentials = this.credentials;
+		if (!credentials)
+			throw new HarnessSettingsError("Agent variables can't be stored here.");
+		const next = { ...current };
+		for (const [name, value] of Object.entries(rows)) {
+			if (value === null) {
+				delete next[name];
+				continue;
+			}
+			const refused = refuse(name);
+			if (refused) throw new HarnessSettingsError(refused);
+			// An empty value would override a working host value; Remove is how to clear one (#911).
+			if (value === "")
+				throw new HarnessSettingsError(
+					`${name} needs a value. Remove clears it.`,
+				);
+			if (name === "ANTHROPIC_BASE_URL" && !isSafeGatewayUrl(value))
+				throw new HarnessSettingsError(
+					`ANTHROPIC_BASE_URL must be https unless it points at this machine: ${value}`,
+				);
+			next[name] = credentials.encryptToBase64(value);
+		}
+		if (Object.keys(next).length > MAX_ENV_NAMES)
+			throw new HarnessSettingsError("An agent takes at most 50 variables.");
+		return next;
+	}
+
 	/** Validates every name and value, then returns the stored JSON with the ciphertext; a refusal saves nothing. */
 	private async envValue(
 		patch: NonNullable<HarnessSettingsPatch["env"]>,
 	): Promise<string> {
-		const credentials = this.credentials;
-		if (!credentials)
-			throw new HarnessSettingsError("Agent variables can't be stored here.");
 		const stored = await this.readEnv();
 		for (const [id, rows] of Object.entries(patch) as [
 			HarnessId,
 			Record<string, string | null> | undefined,
 		][]) {
 			if (!rows) continue;
-			const next = { ...stored[id] };
-			for (const [name, value] of Object.entries(rows)) {
-				if (value === null) {
-					delete next[name];
-					continue;
-				}
-				const refused = refuseEnvName(id, name);
-				if (refused) throw new HarnessSettingsError(refused);
-				// An empty value would override a working host value; Remove is how to clear one (#911).
-				if (value === "")
-					throw new HarnessSettingsError(
-						`${name} needs a value. Remove clears it.`,
-					);
-				if (name === "ANTHROPIC_BASE_URL" && !isSafeGatewayUrl(value))
-					throw new HarnessSettingsError(
-						`ANTHROPIC_BASE_URL must be https unless it points at this machine: ${value}`,
-					);
-				next[name] = credentials.encryptToBase64(value);
-			}
-			if (Object.keys(next).length > MAX_ENV_NAMES)
-				throw new HarnessSettingsError("An agent takes at most 50 variables.");
+			const next = this.patchedEnv(stored[id], rows, (name) =>
+				refuseEnvName(id, name),
+			);
 			if (Object.keys(next).length) stored[id] = next;
 			else delete stored[id];
 		}
@@ -2093,10 +2126,21 @@ export class HarnessService {
 	 * A selection whose harness cannot take its model is not runnable (#639 rec 4).
 	 */
 	async resolveSelection(
-		requested: Pick<RunChoice, "harness" | "model"> = {},
+		requested: Pick<RunChoice, "harness" | "model" | "agentInstance"> = {},
 		opts: { personStarted?: boolean } = {},
 	): Promise<HarnessSelection> {
-		return this.selectionFor(await this.launchSettings(), requested, opts);
+		const settings = await this.launchSettings();
+		// An instance may run a program of its own while the agent's is not installed.
+		const inst = requested.agentInstance
+			? await this.instances.find(requested.agentInstance).catch(() => null)
+			: null;
+		return this.selectionFor(
+			inst && inst.harness === requested.harness
+				? settingsFor(inst, settings)
+				: settings,
+			requested,
+			opts,
+		);
 	}
 
 	private selectionFor(
@@ -2277,7 +2321,7 @@ export class HarnessService {
 					),
 				),
 			...instances.map((i) =>
-				this.refreshOnConfigEdit({ ...i, key: i.id }, settings),
+				this.refreshOnConfigEdit(i, settings, this.decryptRows(i.env)),
 			),
 		]);
 		if (epoch !== this.cacheEpoch) return this.getStatus();
@@ -2375,6 +2419,56 @@ export class HarnessService {
 		);
 	}
 
+	/** What one instance runs and is called, merged into what it had; `null` clears a field. */
+	updateInstance({
+		id,
+		...patch
+	}: UpdateAgentInstanceInput): Promise<AgentInstance> {
+		return this.settingsWrites(async () => {
+			const was = await this.instances.find(id);
+			const { harness } = was;
+			const merged = <T>(
+				next: T | null | undefined,
+				current: T | undefined,
+				clean: (raw: T) => T,
+			) =>
+				next === undefined ? current : next === null ? undefined : clean(next);
+			const setup: InstanceSetup = {
+				command: merged(patch.command, was.command, programPath),
+				configDir: merged(patch.configDir, was.configDir, instanceFolder),
+				launchArgs: merged(patch.launchArgs, was.launchArgs, (args) =>
+					userArgs(harness, args),
+				),
+				env: patch.env
+					? this.patchedEnv(was.env, patch.env, (name) =>
+							refuseInstanceEnvName(harness, name),
+						)
+					: was.env,
+			};
+			const now = await this.instances.update(
+				id,
+				patch.label ?? was.label,
+				setup,
+			);
+			const moved =
+				patch.configDir !== undefined ||
+				patch.launchArgs !== undefined ||
+				patch.env !== undefined;
+			if (moved) {
+				this.accountSince.set(id, clock.date());
+				this.models.dropStops((owner) => owner === id);
+			}
+			if (moved || patch.command !== undefined) {
+				this.models.forget(id);
+				this.dropInFlight(id);
+				void this.persistChecks();
+				if (checksInBackground(harness))
+					void this.checkOnce(now, { requireIsolation: true });
+			}
+			return this.instanceStatus(now, await this.launchSettings());
+		});
+	}
+
 	/** Removes an added login and drops its kept check, saved one included, so nothing answers for it afterwards. */
 	async removeInstance(id: string): Promise<void> {
 		await this.instances.remove(id);
@@ -2396,18 +2490,20 @@ export class HarnessService {
 			if (login === key) this.inFlight.delete(slot);
 	}
 
-	/** Its own sign-in and sign-out run in its home; the external login's saved rows never reach it (#1398). */
+	/** Its own sign-in and sign-out run in its home; the external login's variables and arguments never reach it (#1398). */
 	private instanceStatus(
 		i: AgentInstanceRow,
-		s: LaunchSettings,
+		shared: LaunchSettings,
 		catalogue = this.models.catalogue(),
 	): AgentInstance {
 		const row = HARNESS_REGISTRY[i.harness];
+		const s = settingsFor(i, shared);
+		const envNames = Object.keys(i.env ?? {}).sort();
+		const own = this.decryptRows(i.env);
+		const sets = (names: readonly string[] = []) =>
+			envNames.some((n) => names.includes(n.toUpperCase()));
 		const pair = agentPair(i.harness, s);
-		const checked = this.models.checked(
-			i.id,
-			checkRuntimeKey({ ...i, key: i.id }, s, {}, pair),
-		);
+		const checked = this.models.checked(i.id, checkRuntimeKey(i, s, {}, pair));
 		const versionRefusal = this.models.versionRefusal(i.harness, i.id);
 		const stops = this.accountStops(i.harness, i.id);
 		const models = this.models.offeredModels(i.harness, i.id, catalogue);
@@ -2443,21 +2539,28 @@ export class HarnessService {
 			harness: i.harness,
 			label: i.label,
 			home: i.home,
+			command: i.command ?? null,
+			configDir: i.configDir ?? null,
+			launchArgs: i.launchArgs ?? [],
+			envNames,
 			createdAt: i.createdAt.toISOString(),
 			...(models ? { models } : {}),
 			...(this.isChecking(i.id) ? { checking: true } : {}),
-			envModel: harnessEnvModel(i.harness, process.env),
-			localDefault: this.localDefaultOf(
-				i.harness,
-				row.configDir ? { [row.configDir.envKey]: i.home } : {},
-			),
+			envModel: harnessEnvModel(i.harness, { ...process.env, ...own }),
+			localDefault: this.localDefaultOf(i.harness, {
+				...(row.configDir ? { [row.configDir.envKey]: i.home } : {}),
+				...own,
+			}),
 			modelFacts: this.models.factsOf(i.id, i.harness),
 			checked,
 			readiness,
 			...(stops.length ? { accountStops: stops } : {}),
-			signIn: staged(row.signInArgs),
-			signOut: staged(row.signOutArgs),
-			endpoint: endpointOf(row.instanceCredentials?.endpoint),
+			// A stored value moves where it logs in, and stored values are never shown.
+			signIn: sets(row.loginEnvKeys) ? null : staged(row.signInArgs),
+			signOut: sets(row.loginEnvKeys) ? null : staged(row.signOutArgs),
+			endpoint: sets([row.instanceCredentials?.endpoint ?? ""])
+				? null
+				: endpointOf(row.instanceCredentials?.endpoint),
 			note: instanceNote(row, process.env, (name) =>
 				hostNameReaches(
 					prismalensLaunchPolicy({ strict: s.strictEnv === true }),
@@ -2487,12 +2590,12 @@ function configDirOf(
 	return inst.home ?? s.configDirs?.[inst.harness];
 }
 
-/** An isolated instance starts with no stored variables; the harness's rows are its external login's. */
+/** An instance's own variables; the harness's rows are its external login's. */
 function rowsOf(
 	stored: Partial<Record<HarnessId, Record<string, string>>>,
 	inst: ResolvedInstance,
 ): Record<string, string> | undefined {
-	return inst.id ? undefined : stored[inst.harness];
+	return inst.id ? inst.env : stored[inst.harness];
 }
 
 /** The agent CLI's own version from the last check: behind a shipped adapter, its companion's. */

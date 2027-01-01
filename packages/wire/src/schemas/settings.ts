@@ -748,7 +748,14 @@ export const AgentInstanceSchema = /* @__PURE__ */ lazySchema(() =>
 		id: AgentInstanceIdSchema,
 		harness: z.enum(HARNESS_IDS),
 		label: z.string(),
+		/** Where it keeps its sign-in: `configDir`, else the folder PrismaLens made for it. */
 		home: z.string(),
+		/** Its own program; null runs the one the agent runs. */
+		command: z.string().nullable().optional(),
+		configDir: z.string().nullable().optional(),
+		launchArgs: LaunchArgsSchema.optional(),
+		/** Names only: a value never goes back to a client. */
+		envNames: z.array(EnvNameSchema).optional(),
 		createdAt: z.string(),
 		/** Its own last check; null when never checked. */
 		checked: HarnessStatusSchema.shape.checked,
@@ -784,6 +791,21 @@ export const CreateAgentInstanceInputSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type CreateAgentInstanceInput = z.infer<
 	typeof CreateAgentInstanceInputSchema
+>;
+
+/** Absent keeps a field, `null` clears it; `env` merges per name. */
+export const UpdateAgentInstanceInputSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		id: AgentInstanceIdSchema,
+		label: AgentNameSchema.optional(),
+		command: PathSchema.nullable().optional(),
+		configDir: PathSchema.nullable().optional(),
+		launchArgs: LaunchArgsSchema.nullable().optional(),
+		env: z.record(EnvNameSchema, z.string().max(8192).nullable()).optional(),
+	}),
+);
+export type UpdateAgentInstanceInput = z.infer<
+	typeof UpdateAgentInstanceInputSchema
 >;
 
 export const HarnessesResponseSchema = /* @__PURE__ */ lazySchema(() =>
