@@ -16,4 +16,6 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 **Restarts.** A turn cut off by a restart resumes on its own once its old agent process is gone, however long ago it was cut. PrismaLens adds a message to the conversation that says what happened and tells the agent to check what was already done before repeating anything. If the agent was waiting on an ask, the ask comes back instead. Every cut thread resumes at once, except one the person settled or archived: that one is marked "didn't finish" with Continue and waits. When the same turn is cut a second time, or the agent can't reopen its session, the turn is marked "didn't finish" with Continue. No setting turns this off.
 
+**The agent's own copy of a conversation is left alone.** The agent keeps each conversation in its own store. PrismaLens closes the session when the agent process ends and never deletes it: deleting a thread removes it from PrismaLens only.
+
 **No limits nobody asked for.** Nothing caps the number of turns, the messages waiting in a line, how long a turn runs or how long an ask waits. Bounds that keep the app alive stay.

@@ -14,6 +14,8 @@ What this does for a person is in [agents and permissions](../product/agents-and
 
 **The environment is built in layers.** Every run starts from the user's environment minus PrismaLens's own secrets; see [trust](08_trust.md). `launch.ts` then layers stored values, the row's settings and the caller's overrides.
 
+**PrismaLens names itself when it connects.** The ACP `initialize` request carries the client's name and version, so an agent can tell which client it is talking to.
+
 **Options belong to a model.** An agent lists options only for the selected model, so a check switches, reads and switches back (some reuse the last session's model). Changes unconfirm them.
 
 ## Adding an agent
