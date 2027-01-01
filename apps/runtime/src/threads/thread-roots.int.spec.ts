@@ -555,6 +555,35 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		}
 	});
 
+	it("a worktree another thread works in stays when its own thread's turn ends, and the one nobody uses goes.", async () => {
+		const t = await workedThread("lender");
+		const p = await plainProject("borrower");
+		const other = await start(p.id, { workIn: "checkout", roots: [{ memberId: p.b.id }] });
+		await ended(other);
+		// The other thread now works in this one's folder, as a thread that chose an existing worktree does.
+		const was = JSON.parse((await row(other)).workspace ?? "null") as unknown;
+		const moved = JSON.parse(JSON.stringify(was), (_key, v) => (v === p.b.path ? t.b : v)) as unknown;
+		const prisma = await pl.prisma();
+		await prisma.thread.update({ where: { id: other }, data: { workspace: JSON.stringify(moved) } });
+		expect(await dirs(other)).toEqual([t.b]);
+		await pl.api("/settings/run-workspace", {
+			method: "PUT",
+			body: { ...DEFAULT_RUN_WORKSPACE_SETTINGS, retention: { kind: "always-remove" } },
+		});
+		try {
+			expect((await followUp(t.id)).status).toBe(202);
+			await eventually(
+				async () => ({ status: (await row(t.id)).status, a: existsSync(t.a) }),
+				(now) => now.status === "completed" && !now.a,
+				"the worktree nobody uses to be removed",
+				40_000,
+			);
+			expect(git(t.b, "status", "--porcelain")).toBe("");
+		} finally {
+			await pl.api("/settings/run-workspace", { method: "PUT", body: DEFAULT_RUN_WORKSPACE_SETTINGS });
+		}
+	});
+
 	it("a second worktree deleted while the first is being made again is reported, never made again.", async () => {
 		const t = await workedThread("two-gone");
 		rmSync(t.a, { recursive: true, force: true });

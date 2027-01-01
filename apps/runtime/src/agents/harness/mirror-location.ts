@@ -65,15 +65,15 @@ export async function registeringMirror<T>(work: () => Promise<T>): Promise<T> {
 }
 
 /** Mirrors sit at `<root>/<host>/<path...>/<name>-<hash>.git`, the path as deep as the URL's; a copy is never walked into. */
-function mirrorsUnder(root: string): string[] {
+async function mirrorsUnder(root: string): Promise<string[]> {
 	if (!lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) return [];
 	const out: string[] = [];
 	for (const entry of readdirSync(root, { withFileTypes: true })) {
 		if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
 		const dir = join(root, entry.name);
 		if (entry.name.endsWith(".git") && existsSync(join(dir, "HEAD"))) {
-			if (isManagedMirror(dir)) out.push(dir);
-		} else out.push(...mirrorsUnder(dir));
+			if (await isManagedMirror(dir)) out.push(dir);
+		} else out.push(...(await mirrorsUnder(dir)));
 	}
 	return out;
 }
@@ -85,7 +85,7 @@ export async function sweepUnusedMirrors(
 	const root = defaultMirrorRoot();
 	if (registering || mirrorRoot() !== root) return;
 	const epoch = registrationEpoch;
-	const mirrors = mirrorsUnder(root);
+	const mirrors = await mirrorsUnder(root);
 	if (!mirrors.length) return;
 	const keep = await referenced();
 	if (epoch !== registrationEpoch || mirrorRoot() !== root) return;
@@ -124,7 +124,7 @@ export async function sweepOldMirrors(signal?: AbortSignal): Promise<string[]> {
 		let left = false;
 		// The current folder may sit inside an old one; its copies are live, never swept.
 		const live = (m: string) => m === now || m.startsWith(now + sep);
-		for (const mirror of mirrorsUnder(root).filter((m) => !live(m))) {
+		for (const mirror of (await mirrorsUnder(root)).filter((m) => !live(m))) {
 			if (signal?.aborted) return [...past];
 			try {
 				// Drops entries whose worktree folder is gone; a live run's is locked and stays.

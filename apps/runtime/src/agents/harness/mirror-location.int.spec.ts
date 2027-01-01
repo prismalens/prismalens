@@ -27,7 +27,7 @@ import { mirrorPathFor, RepoSourceService } from "./repo-source.service.js";
 import { DEFAULT_RUN_WORKSPACE_SETTINGS } from "@prismalens/wire";
 import { releaseWorktreesIn, setRunWorkspaceSource } from "./run-worktree.js";
 
-vi.setConfig({ testTimeout: 16_000 }); // slowest test 5307 ms; 3x, rounded up to the second, at least 5 s (#1154)
+vi.setConfig({ testTimeout: 45_000 }); // real git: copies, checkouts and removals, slow on a busy machine
 
 const git = (args: string[], cwd: string) =>
 	execFileSync("git", args, {

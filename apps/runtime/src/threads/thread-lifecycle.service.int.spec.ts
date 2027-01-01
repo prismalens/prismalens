@@ -301,11 +301,8 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 		gitAhead("commit", "-q", "-m", "commit 2");
 
 		// 3. Clean pushed dir
-		mkdirSync(remoteDir, { recursive: true });
-		execFileSync("git", ["init", "--bare", "-q", remoteDir]);
-		const gitClean = initGitRepo(cleanDir);
-		gitClean("remote", "add", "origin", remoteDir);
-		gitClean("push", "-q", "-u", "origin", "main");
+		execFileSync("git", ["clone", "--bare", "-q", aheadDir, remoteDir]);
+		execFileSync("git", ["clone", "-q", remoteDir, cleanDir]);
 
 		// Assign workspace with dirty, ahead, and clean repos to parent
 		const multiWorkspace = {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -127,6 +127,8 @@ describe("ThreadLifecycleService seams (#1024 surface F)", () => {
 	it("Given an in-place thread, a missing worktree and a folder git cannot read, Then the preview keeps the in-place one as it is, lists no verdict for the missing one, and keeps the unreadable one because it could not read it", async () => {
 		const unreadable = mkdtempSync(join(tmpdir(), "pl-verdict-"));
 		dirs.push(unreadable);
+		writeFileSync(join(unreadable, ".git"), "gitdir: ./gone\n");
+		writeFileSync(join(unreadable, "notes.md"), "mine\n");
 		const ws = (layout: string, dir: string) =>
 			JSON.stringify({
 				layout,

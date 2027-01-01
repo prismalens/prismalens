@@ -83,6 +83,7 @@ import type { AgentRuntime } from "../../agents/harness/harness.service.js";
 import { displayNameFor } from "../../agents/harness/repo-source.service.js";
 import {
 	bindRun,
+	isRunBound,
 	mayHoldWork,
 	releaseWorktree,
 	releaseWorktreesIn,
@@ -284,10 +285,6 @@ export default async function runThreadJob(
 	);
 }
 
-/** The agent's turn ended by itself or by Stop: never a crash, a failed start or an error. */
-const endedByItself = (o: { error?: string | null; failureKind: string }) =>
-	o.failureKind === "cancelled" || !o.error;
-
 async function runJobInternal(
 	job: JobContext,
 	rawPayload: ThreadJobData,
@@ -298,7 +295,6 @@ async function runJobInternal(
 	if (unvalidated?.resume) return runFollowUp(rawPayload, io, ports);
 	const files = new TurnSecretFiles();
 	let releaseProgram: (() => void) | undefined;
-	let ended = false;
 	try {
 		const data = ThreadJobDataSchema.parse(rawPayload);
 		logger.info(`Processing job ${job.id} for thread ${data.threadId}`);
@@ -537,7 +533,6 @@ async function runJobInternal(
 			},
 			{ sink, store },
 		).finally(warmed);
-		ended = endedByItself(outcome);
 		await usage.flush();
 		await io.streamDone();
 
@@ -651,7 +646,6 @@ async function runJobInternal(
 				ports,
 				unvalidated.threadId,
 				isShutdown(io.signal),
-				ended,
 			);
 			forgetRoots(unvalidated.threadId);
 			if (gone)
@@ -911,7 +905,6 @@ async function runFollowUp(
 	let delivered: () => boolean = () => false;
 	let end: { outcome: TurnOutcome; sentence: string | null };
 	let preserveRecovery = false;
-	let ended = false;
 	let goneNow: string | null = null;
 	let seqStart = 0;
 	try {
@@ -1461,7 +1454,6 @@ async function runFollowUp(
 				store,
 			},
 		).finally(warmed);
-		ended = endedByItself(outcome);
 		await usage.flush();
 		await io.streamDone();
 		end =
@@ -1502,12 +1494,8 @@ async function runFollowUp(
 		activeTurns.delete(id);
 		ports.gateway?.revoke(id);
 		goneNow =
-			(await settleRun(
-				ports,
-				id,
-				isShutdown(io.signal) || preserveRecovery,
-				ended,
-			)) ?? goneNow;
+			(await settleRun(ports, id, isShutdown(io.signal) || preserveRecovery)) ??
+			goneNow;
 	}
 	// PrismaLens is closing: no end is written, so boot reads this turn as interrupted (#981).
 	if (isShutdown(io.signal)) return interruptedResult(data);
@@ -2109,16 +2097,20 @@ async function logAllBorrowed(
 	return seq;
 }
 
-/** `asked` is a turn's own end, where Always remove takes a changed workspace too; no other end does. */
-async function clearRunWorkspace(runId: string, asked = false): Promise<void> {
+/** `settled`: no turn of the thread is ending here, so one that has started since keeps everything. */
+async function clearRunWorkspace(
+	runId: string,
+	settled = false,
+): Promise<void> {
 	const runDir = runDirFor(runId);
 	for (const dir of [
 		runWorktreeDir(runId),
 		join(runDir, "repo"),
 		join(runDir, "repos"),
 	]) {
+		if (settled && isRunBound(runId)) return;
 		try {
-			await releaseWorktreesIn(dir, undefined, asked ? undefined : "keep-work");
+			await releaseWorktreesIn(dir, undefined, settled);
 		} catch (e) {
 			logger.warn(`Failed to release the worktrees in ${dir}`, e);
 		}
@@ -2126,6 +2118,7 @@ async function clearRunWorkspace(runId: string, asked = false): Promise<void> {
 	for (const rel of RUN_WORKSPACE) {
 		// repo and repos were released above, which removes what no rule or guard kept.
 		if (rel === "repo" || rel === "repos") continue;
+		if (settled && isRunBound(runId)) return;
 		try {
 			if (keptScratch(runDir, rel)) continue;
 			rmSync(join(runDir, rel), { recursive: true, force: true });
@@ -2133,6 +2126,7 @@ async function clearRunWorkspace(runId: string, asked = false): Promise<void> {
 			logger.warn(`Failed to remove the run's ${rel}`, e);
 		}
 	}
+	if (settled) return;
 	setups.delete(runId);
 	unbindRun(runId);
 }
@@ -2142,7 +2136,7 @@ async function clearRunWorkspace(runId: string, asked = false): Promise<void> {
  * guards decide what stays, and one that holds work stays, as the settle summary says.
  */
 export async function releaseSettledWorkspace(runId: string): Promise<void> {
-	await clearRunWorkspace(runId);
+	await clearRunWorkspace(runId, true);
 }
 
 /**
@@ -3025,7 +3019,7 @@ function releaseLate({
 	snap: { path: string; lock?: string };
 }): void {
 	if (!snap.lock) return;
-	releaseWorktreesIn(snap.path, snap.lock, "keep-work").catch((e) =>
+	releaseWorktreesIn(snap.path, snap.lock).catch((e) =>
 		logger.warn(`Could not release the late checkout ${snap.path}`, e),
 	);
 }
@@ -3232,7 +3226,6 @@ export async function settleRun(
 	>,
 	runId: string,
 	keepWorkspace: boolean,
-	asked = false,
 ): Promise<string | null> {
 	if (keepWorkspace) {
 		openedWorktrees.delete(runId);
@@ -3250,7 +3243,7 @@ export async function settleRun(
 		recordRunWarning();
 		logger.warn(RUN_WARNING);
 	});
-	await clearRunWorkspace(runId, asked);
+	await clearRunWorkspace(runId);
 	dropReceipt(runId, !(await freeLease(ports, runId)));
 	return gone.length ? goneReason(gone) : null;
 }

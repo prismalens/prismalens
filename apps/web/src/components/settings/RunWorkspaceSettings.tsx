@@ -18,7 +18,7 @@ import {
 	FIELDS,
 	FieldEditor,
 	HELP,
-	REASONS,
+	reasonWords,
 } from "@/components/run-workspace/WorkspaceFields";
 import { Mono } from "@/components/shared/Mono";
 import { MutationError } from "@/components/shared/MutationError";
@@ -260,7 +260,7 @@ function DiskGroup() {
 }
 
 function RemovalRow({ removal: r }: { removal: WorkspaceRemoval }) {
-	const reason = REASONS[r.reason] ?? r.reason;
+	const reason = reasonWords(r);
 	const teardown =
 		r.teardown && r.teardown.status !== "ok"
 			? ` Teardown ${r.teardown.status === "capped" ? "was cut off at 60 seconds" : "failed"}.`

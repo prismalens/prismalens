@@ -136,12 +136,17 @@ describe("retention at run end", () => {
 		expect(recorded.at(-1)).toMatchObject({ removed: false, reason: "keep-until-resolved" });
 	});
 
-	it("remove-unless-changed removes a clean workspace; ignored files never count", async () => {
-		const { dest } = await run("r1", initRepo());
-		writeFileSync(join(dest, "debug.log"), "noise");
+	it("remove-unless-changed removes a clean workspace, and keeps one with an ignored file the project does not have", async () => {
+		const repo = initRepo();
+		const { dest } = await run("r1", repo);
 		await end("r1");
 		expect(existsSync(dest)).toBe(false);
 		expect(recorded.at(-1)).toMatchObject({ runId: "r1", removed: true, reason: "unchanged" });
+		const second = await run("r2", repo);
+		writeFileSync(join(second.dest, "debug.log"), "noise");
+		await end("r2");
+		expect(readFileSync(join(second.dest, "debug.log"), "utf8")).toBe("noise");
+		expect(recorded.at(-1)).toMatchObject({ runId: "r2", removed: false, reason: "ignored-files" });
 	});
 
 	it("remove-unless-changed keeps an uncommitted edit, and lists it as kept", async () => {
@@ -151,14 +156,6 @@ describe("retention at run end", () => {
 		expect(existsSync(dest)).toBe(true);
 		expect(recorded.at(-1)).toMatchObject({ removed: false, reason: "changed" });
 		expect(keptWorkspaces("r1").map((w) => w.dir)).toEqual([dest]);
-	});
-
-	it("always-remove removes a changed workspace", async () => {
-		global = { ...global, retention: { kind: "always-remove" } };
-		const { dest } = await run("r1", initRepo());
-		writeFileSync(join(dest, "new.txt"), "x");
-		await end("r1");
-		expect(existsSync(dest)).toBe(false);
 	});
 
 	it("keep-days keeps it until the hourly sweep finds it expired", async () => {
@@ -530,7 +527,7 @@ describe.each(["worktree", "clone"] as const)("remove-unless-changed counts the 
 		const commit = commitIn(dest);
 		await end("r1");
 		expect(git(["rev-parse", "HEAD"], dest)).toBe(commit);
-		expect(recorded.at(-1)).toMatchObject({ removed: false, reason: "changed" });
+		expect(recorded.at(-1)).toMatchObject({ removed: false, reason: "unpushed" });
 	});
 
 	it("removes a clean one with no commit of its own", async () => {
@@ -538,16 +535,6 @@ describe.each(["worktree", "clone"] as const)("remove-unless-changed counts the 
 		await end("r1");
 		expect(existsSync(dest)).toBe(false);
 	});
-});
-
-it("remove-unless-changed removes a worktree whose commit stays on its branch in the person's repository", async () => {
-	global = { ...global, branch: "named" };
-	const repo = initRepo();
-	const { dest } = await run("r1", repo);
-	const commit = commitIn(dest);
-	await end("r1");
-	expect(existsSync(dest)).toBe(false);
-	expect(git(["rev-parse", "refs/heads/pl/r1"], repo.dir)).toBe(commit);
 });
 
 it.each([
@@ -567,19 +554,10 @@ it.each([
 	expect(git(["status", "--porcelain"], dest)).toBe("");
 	await end("r1");
 	expect(existsSync(join(dest, "a.txt"))).toBe(true);
-	expect(recorded.at(-1)).toMatchObject({ removed: false, reason: "changed" });
+	expect(recorded.at(-1)).toMatchObject({ removed: false, reason: "unpushed" });
 });
 
-describe("the choices that discard local commits", () => {
-	it("always-remove removes a workspace with a commit that exists nowhere else", async () => {
-		global = { ...global, retention: { kind: "always-remove" } };
-		const { dest } = await run("r1", initRepo());
-		commitIn(dest);
-		await end("r1");
-		expect(existsSync(dest)).toBe(false);
-		expect(recorded.at(-1)).toMatchObject({ removed: true, reason: "always-remove" });
-	});
-
+describe("the person's own Remove", () => {
 	it("Remove takes away a workspace with a commit that exists nowhere else", async () => {
 		global = { ...global, retention: { kind: "keep-until-resolved" } };
 		const { dest } = await run("r1", initRepo());
@@ -597,7 +575,7 @@ describe("rebuilding a workspace that is gone", () => {
 		const { dest } = await run("r1", repo);
 		const commit = commitIn(dest);
 		await end("r1");
-		expect(existsSync(dest)).toBe(false);
+		expect(await removeKeptWorkspace(dest)).toEqual({ removed: true, reason: "removed-by-user" });
 		expect(git(["rev-parse", "refs/heads/pl/r1"], repo.dir)).toBe(commit);
 
 		await run("r1", repo);

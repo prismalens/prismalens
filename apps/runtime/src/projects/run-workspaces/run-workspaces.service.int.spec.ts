@@ -59,6 +59,7 @@ describe("RunWorkspacesService.sweep", () => {
 			service: { findUnique: async () => null },
 			repository: { findMany: async () => [] },
 			threadRoot: { findMany: async () => [] },
+			checkoutLease: { findMany: async () => [] },
 			thread: {
 				updateMany: async () => ({ count: 0 }),
 				findMany: async ({ where }: { where: { status?: unknown } }) => {
@@ -120,6 +121,7 @@ describe("RunWorkspacesService.sweep", () => {
 			service: { findUnique: async () => null },
 			repository: { findMany: async () => [] },
 			threadRoot: { findMany: async () => [] },
+			checkoutLease: { findMany: async () => [] },
 			thread: {
 				updateMany: async () => ({ count: 0 }),
 				// Stored, and neither live nor interrupted: only the saved override can keep it.
@@ -166,6 +168,7 @@ describe("RunWorkspacesService: a folder kept only for loose files", () => {
 			},
 			repository: { findMany: async () => [] },
 			threadRoot: { findMany: async () => [] },
+			checkoutLease: { findMany: async () => [] },
 			thread: {
 				updateMany: async () => ({ count: 0 }),
 				findMany: async ({ where }: { where: { status?: unknown } }) =>
@@ -210,6 +213,7 @@ describe("RunWorkspacesService: the scratch folder of a thread with no repositor
 			},
 			repository: { findMany: async () => [] },
 			threadRoot: { findMany: async () => [] },
+			checkoutLease: { findMany: async () => [] },
 			thread: {
 				updateMany: async () => ({ count: 0 }),
 				findMany: async ({ where }: { where: { status?: { in: string[] } } }) =>
@@ -256,6 +260,7 @@ describe("RunWorkspacesService: a stop during a sweep", () => {
 			service: { findUnique: async () => null },
 			repository: { findMany: async () => [] },
 			threadRoot: { findMany: async () => [] },
+			checkoutLease: { findMany: async () => [] },
 			thread: {
 				updateMany: async () => ({ count: 0 }),
 				findMany: async () => [],
@@ -308,6 +313,7 @@ describe("RunWorkspacesService.record", () => {
 			service: { findUnique: async () => null },
 			repository: { findMany: async () => [] },
 			threadRoot: { findMany: async () => [] },
+			checkoutLease: { findMany: async () => [] },
 			thread: {
 				findMany: async () => [],
 				findUnique: async () => ({ ...thread, status: "completed", endReason: null }),

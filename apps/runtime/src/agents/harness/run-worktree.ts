@@ -13,7 +13,6 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import {
 	createWorkspace,
 	gitEnv,
-	hasLocalWork,
 	madeHere,
 	personEnv,
 	protectedBy,
@@ -23,9 +22,11 @@ import {
 	resumeWorkspace,
 	type SetupRun,
 	sweepWorkspaces,
+	type Work,
 	type WorkspaceInfo,
 	type WorkspaceOwner,
 	type WorkspacePolicy,
+	workIn,
 	workspaceInfo,
 } from "@prismalens/agent-host";
 import {
@@ -43,7 +44,7 @@ import { homeTree } from "../../host/config/index.js";
 import { Logger } from "../../host/logger/index.js";
 import { folderBytes } from "../../projects/run-workspaces/disk-usage.js";
 import { HANDOFF_TRANSCRIPT_PATH } from "../engine/index.js";
-import { stopThreadTerminals } from "./thread-scripts.js";
+import { hasThreadTerminal, stopThreadTerminals } from "./thread-scripts.js";
 
 const logger = new Logger("RunWorktree");
 
@@ -62,6 +63,8 @@ export interface RunWorkspaceSource {
 	rootSettings?(
 		runId: string,
 	): Promise<ReadonlyMap<string, RunWorkspaceOverride>>;
+	/** Whether a thread other than `runId` works in this folder of it, now or when it is next sent a message. */
+	usedByOther?(runId: string, dir: string): Promise<boolean>;
 	/** Resolves once every removal reported so far is stored. */
 	settled?(): Promise<void>;
 }
@@ -325,6 +328,27 @@ async function policyForDir(dir: string): Promise<WorkspacePolicy> {
 	return toPolicy({ ...settings, ...own });
 }
 
+const usedByOther = async (run: string, dir: string): Promise<boolean> =>
+	(await source.usedByOther?.(run, dir).catch(() => true)) ?? false;
+
+/**
+ * What the one removal decision (`keeps` in agent-host) asks of the app. A read that fails keeps the folder.
+ */
+const FACTS = {
+	inUse: async (dir: string): Promise<boolean> => {
+		const run = runIdOf(dir);
+		if (!run) return false;
+		return hasThreadTerminal(run) || usedByOther(run, dir);
+	},
+	isOurs: (path: string): boolean =>
+		basename(path) === dirname(HANDOFF_TRANSCRIPT_PATH) && isOwnHandoff(path),
+};
+
+/** What deleting this folder would lose, or null; the settle preview and every removal read the same answer. */
+export function workHeldIn(dir: string): Promise<Work | null> {
+	return workIn(dir, gitEnv(personEnv()), FACTS.isOurs);
+}
+
 /** The `pl-<run>` folder that holds `dir`. */
 function runDirOf(dir: string): string {
 	const roots = worktreeRoots();
@@ -343,6 +367,7 @@ function toRemoval(r: RemovalRecord, reason?: string): RecordedRemoval {
 		dir: r.dir,
 		removed: r.removed,
 		reason: reason ?? r.reason,
+		...(r.detail ? { detail: r.detail } : {}),
 		at: r.at,
 		teardown: r.teardown ?? null,
 		...(r.ran ? { ran: r.ran } : {}),
@@ -358,7 +383,7 @@ function report(records: RemovalRecord[], sweep: boolean): void {
 			r.reason !== "keep-days" &&
 			r.reason !== "keep-until-resolved"
 		)
-			logger.warn(`Kept the run workspace ${r.dir}: ${r.reason}`);
+			logger.warn(`Kept the run workspace ${r.dir}: ${r.detail ?? r.reason}`);
 	// A sweep repeats every kept workspace's standing hourly; only what changed or ran is worth a line.
 	const worth = records.filter(
 		(r) =>
@@ -440,18 +465,19 @@ const KEPT_WORDS: Partial<Record<RemovalRecord["reason"], string>> = {
 	shared: "other worktrees hang off it",
 	"nested-checkout": "a checkout inside it is set up",
 	"remove-failed": "it could not be deleted",
+	"in-use": "another thread or a terminal is using it",
+	unreadable: "git could not read it",
 };
 
 /**
- * Applies the workspace's retention rule at `dir`: removed unless a guard or the rule keeps it,
+ * Applies the workspace's retention rule at `dir`: removed unless the removal decision or the rule keeps it,
  * or, with `onlyLock`, a later attempt re-added it. `"if-clean"` removes an unfinished attempt's
- * leftover whatever the rule, but only while it holds no change; `"keep-work"` is for an end the
- * person did not ask for, where Always remove leaves work alone. True when it is gone.
+ * leftover whatever the rule; `"settled"` keeps one a turn has started in since. True when it is gone.
  */
 export function releaseWorktree(
 	dir: string,
 	onlyLock?: string,
-	unasked?: "if-clean" | "keep-work",
+	unasked?: "if-clean" | "settled",
 ): Promise<boolean> {
 	return whileRemoving(
 		dir,
@@ -462,14 +488,17 @@ export function releaseWorktree(
 async function release(
 	dir: string,
 	onlyLock?: string,
-	unasked?: "if-clean" | "keep-work",
+	unasked?: "if-clean" | "settled",
 ): Promise<RemovalRecord | undefined> {
 	const policy = await policyForDir(dir);
+	const run = runIdOf(dir);
 	const records = await releaseWorkspace({
 		...asWorkspace(dir),
+		...FACTS,
+		named: runDirOf(dir) === resolve(dir),
+		...(unasked === "settled" && run ? { isLive: () => runs.has(run) } : {}),
 		policy:
-			unasked === "if-clean" ||
-			(unasked && policy.retention.kind === "always-remove")
+			unasked === "if-clean"
 				? { ...policy, retention: { kind: "remove-unless-changed" } }
 				: policy,
 		...(onlyLock !== undefined ? { onlyLock } : {}),
@@ -486,11 +515,12 @@ async function release(
 export async function releaseWorktreesIn(
 	dir: string,
 	onlyLock?: string,
-	unasked?: "keep-work",
+	settled = false,
 ): Promise<void> {
+	const how = settled ? "settled" : undefined;
 	if (!existsSync(dir)) return;
 	let kept = false;
-	if (isWorkspace(dir)) kept = !(await releaseWorktree(dir, onlyLock, unasked));
+	if (isWorkspace(dir)) kept = !(await releaseWorktree(dir, onlyLock, how));
 	// Never followed: deleting through a link would take the target's checkouts.
 	else if (lstatSync(dir).isSymbolicLink()) kept = true;
 	else if (isPlainClone(dir)) kept = mustStay(dir) || (await keptClone(dir));
@@ -500,7 +530,7 @@ export async function releaseWorktreesIn(
 		for (const child of own) {
 			// Not ours: it keeps its place and so keeps the run folder.
 			if (madeHere(child, LOCK_PREFIX))
-				kept = !(await releaseWorktree(child, onlyLock, unasked)) || kept;
+				kept = !(await releaseWorktree(child, onlyLock, how)) || kept;
 			else logger.warn(`Kept ${child}: a worktree PrismaLens did not create`);
 		}
 		kept = (await clearClones(all.filter((d) => !own.includes(d)))) || kept;
@@ -597,11 +627,15 @@ function isPlainClone(dir: string): boolean {
 	}
 }
 
-/** Such a clone holding changes or commits of its own stays, as the default rule would keep it; any other goes. */
+/** Such a clone stays for what would keep any other folder; git that cannot say keeps it too. */
 async function keptClone(dir: string): Promise<boolean> {
-	if (!(await hasLocalWork(dir, gitEnv(personEnv())).catch(() => true)))
-		return false;
-	logger.warn(`Kept the earlier run's clone ${dir}: it holds changes`);
+	const work = await workHeldIn(dir).catch(
+		(): Work => ({ reason: "changed", detail: "git could not read it" }),
+	);
+	if (!work && !(await FACTS.inUse(dir))) return false;
+	logger.warn(
+		`Kept the earlier run's clone ${dir}: ${work?.detail ?? "it is in use"}`,
+	);
 	return true;
 }
 
@@ -637,6 +671,7 @@ async function sweepIn(
 		parentDir,
 		prefix,
 		lockPrefix: LOCK_PREFIX,
+		...FACTS,
 		policy: (project, id) =>
 			toPolicy({
 				...settingsFor(project),
@@ -870,7 +905,10 @@ export async function cleanOrphanWorktrees(
 					if (size === null || !stillOwned()) continue;
 					const result = await whileRemoving(
 						path,
-						removeOrphanWorktree(path, LOCK_PREFIX, inspectOnly, stillOwned),
+						removeOrphanWorktree(path, LOCK_PREFIX, inspectOnly, {
+							...FACTS,
+							stillOwned,
+						}),
 					);
 					if (!result) continue;
 					if (result.removed) bytes += size;
@@ -949,7 +987,7 @@ function removeLooseFolder(
 /** The user's own Remove on the run page: changes and all; the other guards still hold. */
 export async function removeKeptWorkspace(
 	dir: string,
-): Promise<{ removed: boolean; reason: string }> {
+): Promise<{ removed: boolean; reason: string; detail?: string }> {
 	const run = runIdOf(dir);
 	if (run && runs.has(run)) return { removed: false, reason: "live" };
 	if (run) stopThreadTerminals(run);
@@ -964,6 +1002,11 @@ export async function removeKeptWorkspace(
 		policyForDir(dir).then(async (policy) => {
 			const [record] = await releaseWorkspace({
 				...asWorkspace(dir),
+				...FACTS,
+				// Its terminals were told to stop just above; the delete itself waits for them.
+				inUse: async (at) => !!run && (await usedByOther(run, at)),
+				named: runDirOf(dir) === resolve(dir),
+				asked: true,
 				policy: { ...policy, retention: { kind: "always-remove" } },
 			});
 			if (!record) return null;

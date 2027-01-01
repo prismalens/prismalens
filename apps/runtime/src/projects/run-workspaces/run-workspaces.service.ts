@@ -31,6 +31,7 @@ import {
 } from "../../agents/harness/mirror-location.js";
 import { mirrorPathFor } from "../../agents/harness/repo-source.service.js";
 import {
+	borrowedPaths,
 	defaultWorktreeRoot,
 	isRunBound,
 	keptWorkspaces,
@@ -48,6 +49,7 @@ import { oneAtATime } from "../../host/turns.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { sameCheckout } from "../../threads/dispatch/checkout-lease.js";
 import type { EventBus } from "../../threads/dispatch/event-bus.js";
+import { canonical, overlaps } from "../../threads/dispatch/folder-lock.js";
 import { scriptRunBody } from "../../threads/dispatch/script-runs.js";
 import { recordBranches } from "../../threads/dispatch/thread-worktrees.js";
 import { readThreadContextSettings } from "../../threads/thread-context-settings.js";
@@ -170,9 +172,34 @@ export class RunWorkspacesService {
 							{},
 					]),
 				),
+			usedByOther: (runId, dir) => this.usedByOther(runId, dir),
 			settled: () => this.settled(),
 		});
 		return this.ready();
+	}
+
+	/**
+	 * Another thread works in `dir` of thread `runId`: it holds its lease, or was started there. Settled
+	 * or idle it still counts, since its next message needs the folder and PrismaLens never makes it again.
+	 */
+	private async usedByOther(runId: string, dir: string): Promise<boolean> {
+		// Leases and borrowed folders are kept as the disk names them.
+		const real = (await canonical(dir)) ?? dir;
+		const inside = (path: string) =>
+			overlaps(path, dir) || overlaps(path, real);
+		const leases = await this.prisma.checkoutLease.findMany({
+			where: { threadId: { not: runId } },
+			select: { canonicalPath: true },
+		});
+		if (leases.some((l) => inside(l.canonicalPath))) return true;
+		const named = await this.prisma.thread.findMany({
+			where: { id: { not: runId }, workspace: { contains: runId } },
+			select: { workspace: true },
+		});
+		return named.some(({ workspace }) => {
+			const ws = RunWorkspaceSchema.safeParse(parseJson(workspace ?? "")).data;
+			return !!ws && borrowedPaths(ws).some(inside);
+		});
 	}
 
 	async clean(mode: "automatic" | "manual" | "inspect") {
@@ -610,8 +637,9 @@ export class RunWorkspacesService {
 		history: WorkspaceRemoval[],
 		plain = false,
 	): KeptWorkspace {
+		const last = history.find((r) => r.dir === w.dir && !r.removed);
 		const reason =
-			history.find((r) => r.dir === w.dir && !r.removed)?.reason ??
+			last?.reason ??
 			(w.loose
 				? "changed"
 				: keptReason(
@@ -629,6 +657,7 @@ export class RunWorkspacesService {
 				plain && reason === "keep-until-resolved"
 					? "keep-until-removed"
 					: reason,
+			...(last?.detail ? { detail: last.detail } : {}),
 		};
 	}
 

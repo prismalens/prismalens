@@ -11,14 +11,11 @@ import {
 	existsSync,
 	lstatSync,
 	mkdirSync,
-	mkdtempSync,
 	readdirSync,
 	readFileSync,
 	realpathSync,
-	statSync,
 	writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import {
 	basename,
 	dirname,
@@ -44,6 +41,7 @@ import {
 	unblockedBranch,
 } from "./git.js";
 import {
+	commandFor,
 	type HookResult,
 	type HookStep,
 	type OsCommands,
@@ -51,7 +49,7 @@ import {
 	SETUP_SILENCE_MS,
 	TEARDOWN_CAP_MS,
 } from "./hooks.js";
-import { leftBehind } from "./left-behind.js";
+import { type Work, workWith } from "./work.js";
 
 export {
 	branchAt,
@@ -70,6 +68,60 @@ export {
 	SETUP_SILENCE_MS,
 	TEARDOWN_CAP_MS,
 } from "./hooks.js";
+
+export {
+	isManagedMirror,
+	MIRROR_CLONED,
+	MIRROR_TIPS,
+	mirrorHoldsWork,
+} from "./mirror.js";
+export type { Work } from "./work.js";
+
+/** One time a workspace's setup and scripts ran, in order; `id` tells it from the next time. */
+export interface SetupRun {
+	id: string;
+	results: HookResult[];
+}
+
+export interface Sidecar {
+	id: string;
+	project?: string;
+	method: "worktree" | "clone";
+	createdAt: string;
+	lock?: string;
+	/** When a turn's end kept it: the retention rule's clock, cleared while a turn runs. */
+	keptAt?: string;
+	/** Its setup ended, passed or failed; false until then. Absent from an earlier version's. */
+	ready?: boolean;
+	/** The first commit, which its source holds: commits after it may exist only here. */
+	start?: string;
+	/** What its setup did, outputs shortened. */
+	setup?: SetupRun;
+}
+
+export const sidecarPath = (dir: string) => `${dir}.workspace.json`;
+
+export function readSidecar(dir: string): Sidecar | null {
+	try {
+		return JSON.parse(readFileSync(sidecarPath(dir), "utf8")) as Sidecar;
+	} catch {
+		return null;
+	}
+}
+
+export function writeSidecar(dir: string, data: Sidecar): void {
+	// Renamed into place: a kill part way through never leaves half a file.
+	const temp = `${sidecarPath(dir)}.tmp`;
+	writeFileSync(temp, JSON.stringify(data, null, 2));
+	renameSync(temp, sidecarPath(dir));
+}
+
+/** What deleting the workspace `dir` would lose, or null; throws when git cannot say. */
+export const workIn = (
+	dir: string,
+	env: Record<string, string>,
+	isOurs?: (path: string) => boolean,
+): Promise<Work | null> => workWith(dir, env, readSidecar(dir), isOurs);
 
 export type Retention =
 	| { kind: "remove-unless-changed" }
@@ -129,12 +181,6 @@ export interface CreateWorkspaceInput extends WorkspaceOwner {
 	setupSilenceMs?: number;
 }
 
-/** One time a workspace's setup and scripts ran, in order; `id` tells it from the next time. */
-export interface SetupRun {
-	id: string;
-	results: HookResult[];
-}
-
 /** What the sidecar keeps of each output, for a thread that works in the folder later. */
 const KEPT_OUTPUT = 4_000;
 
@@ -151,22 +197,6 @@ export interface Workspace {
 	lock: string;
 }
 
-interface Sidecar {
-	id: string;
-	project?: string;
-	method: "worktree" | "clone";
-	createdAt: string;
-	lock?: string;
-	/** When a turn's end kept it: the retention rule's clock, cleared while a turn runs. */
-	keptAt?: string;
-	/** Its setup ended, passed or failed; false until then. Absent from an earlier version's. */
-	ready?: boolean;
-	/** The first commit, which its source holds: commits after it may exist only here. */
-	start?: string;
-	/** What its setup did, outputs shortened. */
-	setup?: SetupRun;
-}
-
 export const REMOVED_REASONS = [
 	"unchanged",
 	"always-remove",
@@ -177,6 +207,11 @@ export const REMOVED_REASONS = [
 ] as const;
 export const KEPT_REASONS = [
 	"changed",
+	"unpushed",
+	"ignored-files",
+	"unreadable",
+	"in-use",
+	"not-ours",
 	"keep-days",
 	"keep-until-resolved",
 	"live",
@@ -197,6 +232,8 @@ export interface RemovalRecord {
 	project?: string;
 	removed: boolean;
 	reason: RemovalReason;
+	/** What keeps it, when the reason alone does not say: "2 uncommitted files". */
+	detail?: string;
 	at: string;
 	/** The first command that did not end well, or the last one. */
 	teardown?: HookResult;
@@ -204,23 +241,6 @@ export interface RemovalRecord {
 	ran?: HookResult[];
 	/** The branch a removed folder was on; null is none, absent when it was not read. */
 	branch?: string | null;
-}
-
-const sidecarPath = (dir: string) => `${dir}.workspace.json`;
-
-function readSidecar(dir: string): Sidecar | null {
-	try {
-		return JSON.parse(readFileSync(sidecarPath(dir), "utf8")) as Sidecar;
-	} catch {
-		return null;
-	}
-}
-
-function writeSidecar(dir: string, data: Sidecar): void {
-	// Renamed into place: a kill part way through never leaves half a file.
-	const temp = `${sidecarPath(dir)}.tmp`;
-	writeFileSync(temp, JSON.stringify(data, null, 2));
-	renameSync(temp, sidecarPath(dir));
 }
 
 export function workspaceDir(owner: WorkspaceOwner, id: string): string {
@@ -254,123 +274,6 @@ async function oneAdminCallAtATime<T>(
 	} finally {
 		if (adminCalls.get(key) === settled) adminCalls.delete(key);
 	}
-}
-
-/** Uncommitted tracked changes or untracked non-ignored files; ignored files never count (#925). */
-export async function isChanged(
-	dir: string,
-	env: Record<string, string>,
-): Promise<boolean> {
-	// Without its own `.git`, git would answer for a repository around it.
-	if (!existsSync(join(dir, ".git"))) return readdirSync(dir).length > 0;
-	const admin = linkedGitDir(dir);
-	if (!existsSync(join(admin ?? join(dir, ".git"), "index")))
-		// Taken up since the kill, a missing or empty file may be the turn's own edit.
-		return readSidecar(dir)?.ready || changedBeforeIndex(dir, env);
-	const out = await git(["status", "--porcelain", "--untracked-files=all"], {
-		cwd: dir,
-		env,
-	});
-	return out.trim().length > 0;
-}
-
-/**
- * A checkout killed part way has no index yet, so git would call every file changed. Against the
- * commit's own, a file not yet written or still empty is the checkout's; any other difference counts.
- */
-async function changedBeforeIndex(
-	dir: string,
-	env: Record<string, string>,
-): Promise<boolean> {
-	if (readdirSync(dir).every((name) => name === ".git")) return false;
-	const scratch = mkdtempSync(join(tmpdir(), "prismalens-index-"));
-	try {
-		const opts = {
-			cwd: dir,
-			env: { ...env, GIT_INDEX_FILE: join(scratch, "index") },
-		};
-		await git(["read-tree", "HEAD"], opts);
-		const out = await git(
-			["status", "--porcelain", "-z", "--no-renames", "--untracked-files=all"],
-			opts,
-		);
-		return out
-			.split("\0")
-			.filter(Boolean)
-			.some((line) => {
-				const [code, path] = [line.slice(0, 2), line.slice(3)];
-				if (code === " D") return false;
-				return code !== " M" || statSync(join(dir, path)).size > 0;
-			});
-	} finally {
-		rmSync(scratch, { recursive: true, force: true });
-	}
-}
-
-const lines = async (args: string[], opts: Parameters<typeof git>[1]) =>
-	(await git(args, opts)).split(/\r?\n/).filter(Boolean);
-
-/** Changes, or a commit that removing `dir` would lose; throws when git cannot say. */
-export async function hasLocalWork(
-	dir: string,
-	env: Record<string, string>,
-	reason: RemovalReason = "unchanged",
-): Promise<boolean> {
-	if (await isChanged(dir, env)) return true;
-	if (!existsSync(join(dir, ".git"))) return false;
-	const opts = { cwd: dir, env };
-	const admin = linkedGitDir(dir);
-	const common = admin && commonDirOf(admin);
-	if (admin && !common) return true;
-	const lost = async (...revs: string[]) =>
-		(await git(["rev-list", "--max-count=1", ...revs], opts)).trim() !== "";
-	const side = readSidecar(dir);
-	// Nothing worked in a checkout whose setup never ended, so it left nothing behind.
-	const left = async (
-		saved: (rev: string) => Promise<boolean>,
-		start: string | null | undefined = side?.start,
-	) => side?.ready !== false && (await leftBehind(opts, start, saved));
-	if (!common) {
-		if (await gitOk(["rev-parse", "--verify", "--quiet", "refs/stash"], opts))
-			return true;
-		const source = ["--not", "--remotes", ...(side?.start ? [side.start] : [])];
-		return (
-			(await lost("HEAD", "--branches", ...source)) ||
-			(await left(async (rev) => !(await lost(rev, ...source))))
-		);
-	}
-	// Never the person's own repository, so a branch there saves nothing: the sweep deletes an unused copy whole.
-	if (isManagedMirror(common)) {
-		const stood = await lines(["reflog", "--format=%H", "HEAD"], opts);
-		const tips = await lines(
-			["for-each-ref", "--format=%(objectname)", "refs/heads"],
-			opts,
-		);
-		const own = tips.filter((t) => stood.includes(t));
-		if (!(await pushed(common, opts, ["HEAD", ...own]))) return true;
-		// Git logs no start in a bare repository; an earlier version neither asked it to nor recorded one.
-		return left((rev) => pushed(common, opts, [rev]), side?.start ?? null);
-	}
-	const anywhere = ["--not", "--branches", "--tags", "--remotes"];
-	if (await left(async (rev) => !(await lost(rev, ...anywhere)))) return true;
-	// At a turn's end the branch it stands on is enough: it stays in the person's repository.
-	if (reason === "unchanged") return lost("HEAD", ...anywhere);
-	// Run branches aren't independent copies, nor is the branch checked out here, whatever prefix named it.
-	const own = (
-		await git(["symbolic-ref", "--quiet", "--short", "HEAD"], opts).catch(
-			() => "",
-		)
-	).trim();
-	return lost(
-		"HEAD",
-		"--not",
-		...(own ? [`--exclude=${own}`] : []),
-		"--exclude=pl/*",
-		"--exclude=pl-*",
-		"--exclude=prismalens/*",
-		"--branches",
-		"--remotes",
-	);
 }
 
 function isInside(child: string, parent: string): boolean {
@@ -425,6 +328,19 @@ interface Judge {
 	owner: WorkspaceOwner;
 	env: Record<string, string>;
 	isLive?: (id: string) => boolean;
+	/** Another thread or a terminal works in it. */
+	inUse?: (dir: string) => boolean | Promise<boolean>;
+	/** The folder is this product's by its place and name, so no facts beside it are asked for. */
+	named?: boolean;
+	/** The person asked for this removal, so the work in it goes too. */
+	asked?: boolean;
+	/** A file this product wrote in the checkout. */
+	isOurs?: (path: string) => boolean;
+}
+
+interface Kept {
+	reason: RemovalReason;
+	detail?: string;
 }
 
 /** The guard that keeps `dir`, or null when nothing does. */
@@ -442,6 +358,37 @@ function guard(
 	if (isShared(dir)) return "shared";
 	if (hasNestedCheckout(dir)) return "nested-checkout";
 	return null;
+}
+
+/** Why `dir` may not be deleted now, or null: the one decision every removal takes, again right before it deletes. */
+async function keeps(
+	dir: string,
+	id: string,
+	side: Sidecar | null,
+	judge: Judge,
+): Promise<Kept | null> {
+	const blocked = guard(dir, id, side, judge);
+	if (blocked) return { reason: blocked };
+	if (!judge.named && !madeHere(dir, judge.owner.lockPrefix))
+		return { reason: "not-ours" };
+	if (await judge.inUse?.(dir)) return { reason: "in-use" };
+	if (judge.asked) return null;
+	return workIn(dir, judge.env, judge.isOurs).catch(() => ({
+		reason: "unreadable",
+	}));
+}
+
+/** Windows deletes what it can of a folder a process holds open, so a whole rename is tried first. */
+function heldOpen(dir: string): boolean {
+	if (process.platform !== "win32") return false;
+	const aside = `${dir}.${randomUUID().slice(0, 8)}`;
+	try {
+		renameSync(dir, aside);
+	} catch {
+		return true;
+	}
+	renameSync(aside, dir);
+	return false;
 }
 
 // A git killed mid-checkout can hold the directory for a moment on Windows (#937).
@@ -476,6 +423,7 @@ function record(
 	removed: boolean,
 	reason: RemovalReason,
 	ran: readonly HookResult[] = [],
+	detail?: string,
 ): RemovalRecord {
 	const teardown = ran.find((r) => r.status !== "ok") ?? ran.at(-1);
 	return {
@@ -484,20 +432,17 @@ function record(
 		...(side?.project ? { project: side.project } : {}),
 		removed,
 		reason,
+		...(detail ? { detail } : {}),
 		at: new Date().toISOString(),
 		...(teardown ? { teardown, ran: [...ran] } : {}),
 	};
 }
 
-/**
- * Removes `dir` for `reason` unless a guard keeps it. Teardown runs first, capped,
- * then the guards and, when `keepIfChanged`, the change check are run again.
- */
+/** Removes `dir` for `reason` unless something {@link keeps} it: asked before teardown, and again after it. */
 async function removeGuarded(
 	dir: string,
 	id: string,
 	reason: RemovalReason,
-	keepIfChanged: boolean,
 	policy: WorkspacePolicy,
 	judge: Judge,
 	teardownCapMs: number,
@@ -507,33 +452,29 @@ async function removeGuarded(
 		rmSync(sidecarPath(dir), { force: true });
 		return record(dir, id, side, true, "gone");
 	}
-	const blocked = guard(dir, id, side, judge);
-	if (blocked) return record(dir, id, side, false, blocked);
-	// A workspace already kept for its changes is re-checked before teardown, so a sweep never re-runs it.
-	if (
-		keepIfChanged &&
-		side?.keptAt &&
-		(await hasLocalWork(dir, judge.env, reason).catch(() => true))
-	)
-		return record(dir, id, side, false, "changed");
-	const teardown = await runHooks(
-		[policy.teardown ?? {}, ...(policy.scripts?.removed ?? [])],
-		{ cwd: dir, env: judge.env, capMs: teardownCapMs },
-	);
-	const after = guard(dir, id, side, judge);
-	if (after) return record(dir, id, side, false, after, teardown);
-	if (
-		keepIfChanged &&
-		(await hasLocalWork(dir, judge.env, reason).catch(() => true))
-	)
-		return record(dir, id, side, false, "changed", teardown);
+	const stays = (kept: Kept, ran?: HookResult[]) =>
+		record(dir, id, side, false, kept.reason, ran, kept.detail);
+	const steps = [policy.teardown ?? {}, ...(policy.scripts?.removed ?? [])];
+	// Before teardown, so a sweep never runs it again in a folder that stays.
+	const before = steps.some((step) => commandFor(step))
+		? await keeps(dir, id, side, judge)
+		: null;
+	if (before) return stays(before);
+	const teardown = await runHooks(steps, {
+		cwd: dir,
+		env: judge.env,
+		capMs: teardownCapMs,
+	});
 	const branch = await branchAt(dir);
+	const after = await keeps(dir, id, side, judge);
+	if (after) return stays(after, teardown);
 	// The awaits above leave a window for a follow-up to resume it; look once more right before removing.
 	const last = guard(dir, id, side, judge);
-	if (last) return record(dir, id, side, false, last, teardown);
+	if (last) return stays({ reason: last }, teardown);
+	if (heldOpen(dir)) return stays({ reason: "remove-failed" }, teardown);
 	await removeDir(dir, judge.env);
 	return existsSync(dir)
-		? record(dir, id, side, false, "remove-failed", teardown)
+		? stays({ reason: "remove-failed" }, teardown)
 		: {
 				...record(dir, id, side, true, reason, teardown),
 				...(branch !== undefined ? { branch } : {}),
@@ -900,6 +841,12 @@ export interface ReleaseInput extends WorkspaceOwner {
 	policy: WorkspacePolicy;
 	env?: Readonly<Record<string, string | undefined>>;
 	teardownCapMs?: number;
+	/** See {@link Judge}. */
+	inUse?: Judge["inUse"];
+	named?: boolean;
+	asked?: boolean;
+	isOurs?: Judge["isOurs"];
+	isLive?: () => boolean;
 	/** A late release: act only while the lock is still this attempt's `Workspace.lock` (#918). */
 	onlyLock?: string;
 }
@@ -943,7 +890,6 @@ async function evictOverCap(
 				e.dir,
 				e.id,
 				"over-cap",
-				true,
 				policyFor(e.id),
 				judge,
 				teardownCapMs,
@@ -955,26 +901,17 @@ async function evictOverCap(
 /** What a retention rule decides at run end: remove (and why), or keep (and why). */
 function atRunEnd(r: Retention): {
 	remove: RemovalReason | null;
-	keepIfChanged: boolean;
 	kept: RemovalReason;
 } {
 	switch (r.kind) {
 		case "always-remove":
-			return {
-				remove: "always-remove",
-				keepIfChanged: false,
-				kept: "always-remove",
-			};
+			return { remove: "always-remove", kept: "always-remove" };
 		case "remove-unless-changed":
-			return { remove: "unchanged", keepIfChanged: true, kept: "changed" };
+			return { remove: "unchanged", kept: "changed" };
 		case "keep-days":
-			return { remove: null, keepIfChanged: false, kept: "keep-days" };
+			return { remove: null, kept: "keep-days" };
 		case "keep-until-resolved":
-			return {
-				remove: null,
-				keepIfChanged: false,
-				kept: "keep-until-resolved",
-			};
+			return { remove: null, kept: "keep-until-resolved" };
 	}
 }
 
@@ -982,6 +919,7 @@ async function keep(
 	dir: string,
 	id: string,
 	reason: RemovalReason,
+	detail?: string,
 ): Promise<RemovalRecord> {
 	const side = readSidecar(dir);
 	if (side)
@@ -989,14 +927,22 @@ async function keep(
 			...side,
 			keptAt: side.keptAt ?? new Date().toISOString(),
 		});
-	return record(dir, id, side, false, reason);
+	return record(dir, id, side, false, reason, [], detail);
 }
 
-/** A run-end removal that a change or a failed delete stopped starts the kept clock, so the cap counts it. */
+/** Reasons a folder itself gives: a turn that takes it up again must take it as it is. */
+const ITS_OWN: readonly RemovalReason[] = [
+	"changed",
+	"unpushed",
+	"ignored-files",
+	"unreadable",
+	"remove-failed",
+];
+
+/** A run-end removal that the folder's work or a failed delete stopped starts the kept clock, so the cap counts it. */
 async function keptIfNotRemoved(r: RemovalRecord): Promise<RemovalRecord> {
-	if (r.removed || (r.reason !== "changed" && r.reason !== "remove-failed"))
-		return r;
-	const kept = await keep(r.dir, r.id, r.reason);
+	if (r.removed || !ITS_OWN.includes(r.reason)) return r;
+	const kept = await keep(r.dir, r.id, r.reason, r.detail);
 	return r.teardown ? { ...kept, teardown: r.teardown, ran: r.ran } : kept;
 }
 
@@ -1009,7 +955,15 @@ export async function releaseWorkspace(
 ): Promise<RemovalRecord[]> {
 	const dir = workspaceDir(input, input.id);
 	const env = gitEnv(input.env ?? personEnv());
-	const judge: Judge = { owner: input, env };
+	const judge: Judge = {
+		owner: input,
+		env,
+		named: input.named || input.prefix !== "",
+		...(input.inUse ? { inUse: input.inUse } : {}),
+		...(input.isLive ? { isLive: input.isLive } : {}),
+		...(input.asked ? { asked: true } : {}),
+		...(input.isOurs ? { isOurs: input.isOurs } : {}),
+	};
 	const cap = input.teardownCapMs ?? TEARDOWN_CAP_MS;
 	const side = readSidecar(dir);
 	if (!existsSync(dir)) {
@@ -1030,7 +984,6 @@ export async function releaseWorkspace(
 					dir,
 					input.id,
 					rule.remove,
-					rule.keepIfChanged,
 					input.policy,
 					judge,
 					cap,
@@ -1053,95 +1006,27 @@ export function madeHere(dir: string, lockPrefix: string): boolean {
 	}
 }
 
-export const MIRROR_TIPS = "prismalens-upstream-tips";
-
-export function isManagedMirror(dir: string): boolean {
-	try {
-		const config = readFileSync(join(dir, "config"), "utf8");
-		return (
-			existsSync(join(dir, "HEAD")) &&
-			/^\s*mirror\s*=\s*true\s*$/m.test(config) &&
-			/never-push(?:-use-pl-pr-create)?:\/\/prismalens/.test(config)
-		);
-	} catch {
-		return false;
-	}
-}
-
-/** Whether the remote has every commit of `revs`; one git call however many there are. */
-async function pushed(
-	common: string,
-	opts: Parameters<typeof git>[1],
-	revs = ["HEAD"],
-) {
-	const args = ["rev-list", "--max-count=1"];
-	if (!isManagedMirror(common))
-		return !(await git([...args, ...revs, "--not", "--remotes"], opts)).trim();
-	const file = join(common, MIRROR_TIPS);
-	if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) return false;
-	const tips = readFileSync(file, "utf8").split(/\r?\n/).filter(Boolean);
-	if (
-		!tips.length ||
-		tips.some((tip) => !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(tip))
-	)
-		return false;
-	const input = [...revs, ...tips.map((tip) => `^${tip}`), ""].join("\n");
-	return !(await git([...args, "--stdin"], { ...opts, input })).trim();
-}
-
-/** A copy's branches as its clone brought them, one `<sha> <ref>` a line. */
-export const MIRROR_CLONED = "prismalens-cloned-heads";
-
-/**
- * A stash, or a branch commit its remote does not have, in a copy about to be deleted. A branch
- * still as the clone brought it is the remote's, even after the remote deleted it. Throws when git cannot say.
- */
-export async function mirrorHoldsWork(
-	mirror: string,
-	signal?: AbortSignal,
-): Promise<boolean> {
-	const opts = {
-		cwd: mirror,
-		env: gitEnv(personEnv()),
-		...(signal ? { signal } : {}),
-	};
-	const refs = await lines(
-		[
-			"for-each-ref",
-			"--format=%(objectname) %(refname)",
-			"refs/stash",
-			"refs/heads",
-		],
-		opts,
-	);
-	const file = join(mirror, MIRROR_CLONED);
-	const cloned = new Set(
-		existsSync(file) ? readFileSync(file, "utf8").split(/\r?\n/) : [],
-	);
-	if (refs.some((ref) => ref.endsWith(" refs/stash"))) return true;
-	const own = refs
-		.filter((ref) => !cloned.has(ref))
-		.map((ref) => ref.slice(0, ref.indexOf(" ")));
-	return own.length > 0 && !(await pushed(mirror, opts, own));
-}
-
 export async function removeOrphanWorktree(
 	dir: string,
 	lockPrefix: string,
 	inspectOnly: boolean,
-	stillOwned: () => boolean = () => true,
-) {
+	opts: Pick<Judge, "inUse" | "isOurs"> & { stillOwned?: () => boolean } = {},
+): Promise<{ removed: boolean; clearable?: boolean; common: string } | null> {
+	const stillOwned = opts.stillOwned ?? (() => true);
 	const admin = linkedGitDir(dir);
 	const common = admin && commonDirOf(admin);
 	if (!common || !madeHere(dir, lockPrefix) || protectedBy(dir, lockPrefix))
 		return null;
 	const env = { ...gitEnv(personEnv()), GIT_OPTIONAL_LOCKS: "0" };
-	const opts = { cwd: dir, env };
-	if (await isChanged(dir, env)) return { removed: false, common };
-	const clearable = async () =>
-		(await pushed(common, opts)) && !(await hasLocalWork(dir, env));
+	const judge: Judge = {
+		owner: { parentDir: dirname(dir), prefix: "", lockPrefix },
+		env,
+		...opts,
+	};
+	const kept = () => keeps(dir, "", readSidecar(dir), judge);
 	if (inspectOnly)
-		return { removed: false, clearable: await clearable(), common };
+		return { removed: false, clearable: !(await kept()), common };
+	if (await kept()) return { removed: false, common };
 	return oneAdminCallAtATime(common, async () => {
 		if (
 			!stillOwned() ||
@@ -1149,7 +1034,7 @@ export async function removeOrphanWorktree(
 			!madeHere(dir, lockPrefix)
 		)
 			return null;
-		if (!(await clearable())) return { removed: false, common };
+		if (await kept()) return { removed: false, common };
 		if (!stillOwned()) return null;
 		const source = { cwd: common, env };
 		if (existsSync(join(admin, "locked")))
@@ -1189,6 +1074,8 @@ export interface SweepInput extends WorkspaceOwner {
 	isLive: (id: string) => boolean;
 	/** For `keep-until-resolved`. */
 	isResolved?: (id: string) => boolean;
+	inUse?: Judge["inUse"];
+	isOurs?: Judge["isOurs"];
 	env?: Readonly<Record<string, string | undefined>>;
 	now?: Date;
 	teardownCapMs?: number;
@@ -1203,7 +1090,14 @@ export async function sweepWorkspaces(
 	input: SweepInput,
 ): Promise<RemovalRecord[]> {
 	const env = gitEnv(input.env ?? personEnv());
-	const judge: Judge = { owner: input, env, isLive: input.isLive };
+	const judge: Judge = {
+		owner: input,
+		env,
+		isLive: input.isLive,
+		named: input.prefix !== "",
+		...(input.inUse ? { inUse: input.inUse } : {}),
+		...(input.isOurs ? { isOurs: input.isOurs } : {}),
+	};
 	const cap = input.teardownCapMs ?? TEARDOWN_CAP_MS;
 	const now = (input.now ?? new Date()).getTime();
 	const policyOf = (project: string | undefined, id?: string) =>
@@ -1252,7 +1146,7 @@ export async function sweepWorkspaces(
 				return keep(dir, id, rule.kept);
 			}
 			return keptIfNotRemoved(
-				await removeGuarded(dir, id, rule.remove, true, policy, judge, cap),
+				await removeGuarded(dir, id, rule.remove, policy, judge, cap),
 			);
 		}
 		const age = now - Date.parse(side.keptAt);
@@ -1268,7 +1162,7 @@ export async function sweepWorkspaces(
 					: r.kind === "always-remove"
 						? "always-remove"
 						: "unchanged";
-		return removeGuarded(dir, id, reason, true, policy, judge, cap);
+		return removeGuarded(dir, id, reason, policy, judge, cap);
 	}
 }
 
@@ -1350,7 +1244,7 @@ export async function resumeWorkspace(
 	if (
 		!found?.ready &&
 		!found?.keptAt &&
-		!(await hasLocalWork(dir, env, "resolved").catch(() => true))
+		!(await workIn(dir, env).catch((): Work => ({ reason: "changed" })))
 	)
 		return null;
 	// An earlier version never said whether a setup ended, so only a `false` of ours does.

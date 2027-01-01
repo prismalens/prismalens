@@ -9,7 +9,7 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { useState } from "react";
-import { REASONS } from "@/components/run-workspace/WorkspaceFields";
+import { reasonWords } from "@/components/run-workspace/WorkspaceFields";
 import { Confirm } from "@/components/shared/Confirm";
 import { Mono } from "@/components/shared/Mono";
 import { MutationError } from "@/components/shared/MutationError";
@@ -90,9 +90,7 @@ export function KeptWorkspaceRows({
 	const removeOrExplain = async (target: { runId: string; dir: string }) => {
 		const result = await remove.mutateAsync(target);
 		if (!result.removed)
-			throw new Error(
-				`Not removed: ${REASONS[result.reason] ?? result.reason}.`,
-			);
+			throw new Error(`Not removed: ${reasonWords(result)}.`);
 	};
 	return (
 		<>
@@ -111,7 +109,7 @@ export function KeptWorkspaceRows({
 						<span className="text-meta text-text-3">
 							{w.live
 								? "Its run is working in it"
-								: `${REASONS[w.reason] ?? w.reason}, since ${new Date(w.keptAt).toLocaleString()}`}
+								: `${reasonWords(w)}, since ${new Date(w.keptAt).toLocaleString()}`}
 						</span>
 					</div>
 					{w.bytes !== undefined && (
