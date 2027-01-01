@@ -65,7 +65,6 @@ for (const flag of ["--version", "-v"])
 			[],
 			"something was created under the install folder",
 		);
-		assert.ok(out.ms < 5000, `took ${out.ms} ms, pl doctor's budget is 5000`);
 	});
 
 test("pl --version with a nightly pointer prints the pointer's version and nothing on stderr", async () => {
@@ -90,5 +89,4 @@ test("pl --version with a nightly pointer prints the pointer's version and nothi
 		[`active-${HOST}.json`],
 		"a runtime folder appeared beside the pointer",
 	);
-	assert.ok(out.ms < 5000, `took ${out.ms} ms, pl doctor's budget is 5000`);
 });

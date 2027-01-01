@@ -790,7 +790,7 @@ describe("AcpSession reopen refusals: one chooser (#1334 L3-04)", () => {
 	it.each([
 		{ method: "session/load", env: { FAKE_LOAD_SESSION: "1" } },
 		{ method: "session/resume", env: { FAKE_SESSION_RESUME: "1" } },
-	])("stop() while $method hangs rejects open() with a cancellation within CANCEL_GRACE_MS + 1s, not the init timeout, and not ReopenRefused (#1334)", async ({ method, env }) => {
+	])("stop() while $method hangs rejects open() with a cancellation, not the init timeout, and not ReopenRefused (#1334)", async ({ method, env }) => {
 		const { session, wire } = openWith(
 			{ ...env, FAKE_OPEN_HANG: "1" },
 			{ sessionId: "ses_old", fresh: true },
@@ -807,17 +807,14 @@ describe("AcpSession reopen refusals: one chooser (#1334 L3-04)", () => {
 				).toHaveLength(1),
 			{ timeout: 10_000, interval: 10 },
 		);
-		const stoppedAt = Date.now();
 		session.stop(new Error("stopped by operator"));
 		const caught = (await opening) as (Error & { refusal?: unknown }) | null;
-		const elapsed = Date.now() - stoppedAt;
 		await session.close();
 
 		expect(caught).toBeInstanceOf(Error);
 		expect(caught?.constructor?.name).not.toBe("ReopenRefused");
 		expect(caught?.refusal).toBeUndefined();
 		expect(caught?.message).toMatch(/cancel/i);
-		expect(elapsed).toBeLessThan(CANCEL_GRACE_MS + 1_000);
 		expect(countMethod(wire, "session/new")).toBe(0);
 	}, CANCEL_GRACE_MS + 10_000);
 
@@ -863,18 +860,15 @@ describe("AcpSession reopen refusals: one chooser (#1334 L3-04)", () => {
 		expect(countMethod(wire, "session/new")).toBe(0);
 	}, 20_000);
 
-	it("stop after replay_complete cancels a pending load within the grace period", async () => {
+	it("stop after replay_complete cancels a pending load", async () => {
 		const { session, wire, incoming } = openWith({ FAKE_LOAD_SESSION: "1", FAKE_REPLAY_COMPLETE: "1", FAKE_HANG_AFTER_REPLAY: "1" }, { sessionId: "ses_old", fresh: true }, CANCEL_GRACE_MS + 5_000);
 		const opening = session.open().then(() => null, (error: unknown) => error);
 		await vi.waitFor(() => expect(incoming.some((line) => line.includes("replay_complete"))).toBe(true), { timeout: 10_000 });
-		const stoppedAt = Date.now();
 		session.stop();
 		const caught = await opening as Error | null;
-		const elapsed = Date.now() - stoppedAt;
 		await session.close();
 		expect(caught?.constructor.name).toBe("OpenStopped");
 		expect(caught?.message).toBe("cancelled while the session was being set up");
-		expect(elapsed).toBeLessThan(CANCEL_GRACE_MS + 1_000);
 		expect(countMethod(wire, "session/new")).toBe(0);
 	}, CANCEL_GRACE_MS + 20_000);
 

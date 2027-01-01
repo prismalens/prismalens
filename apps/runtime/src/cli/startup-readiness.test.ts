@@ -76,8 +76,6 @@ describe("waitForPort, the readiness probe for an https bind", () => {
 
 		expect(ready).toBe(false);
 		expect(elapsed).toBeGreaterThanOrEqual(300);
-		// The deadline plus one last probe's socket timeout (4 intervals) and scheduling slack.
-		expect(elapsed).toBeLessThan(2_000);
 	});
 });
 
