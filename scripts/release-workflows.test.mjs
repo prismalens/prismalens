@@ -886,7 +886,7 @@ test("an api leg runs its selection into its own blob", () => {
 	);
 	assert.deepEqual(calls, [
 		"turbo run build --filter=prismalens...",
-		`exec vitest run --coverage ${replay} --outputFile.blob=.vitest/blob/api-replay.json --reporter=default --reporter=blob --reporter=../../scripts/lib/timeout-budget-reporter.mjs`,
+		`exec vitest run --coverage ${replay} --outputFile.blob=.vitest/blob/api-replay.json --reporter=default --reporter=blob`,
 	]);
 	assert.equal(stdout, "");
 });

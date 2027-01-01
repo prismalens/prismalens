@@ -48,12 +48,10 @@
 			"dependsOn": ["^build", "registry:gen"]
 		},
 		"test": {
-			"env": ["VITEST_TIMEOUT_BUDGET"],
 			"dependsOn": ["^build", "registry:gen"],
 			"outputs": ["coverage/**", "*.xml"]
 		},
 		"test:cov": {
-			"env": ["VITEST_TIMEOUT_BUDGET"],
 			"dependsOn": ["^build"],
 			"outputs": ["coverage/**"]
 		},
@@ -79,7 +77,6 @@
 			"inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/registry/src/**"]
 		},
 		"@prismalens/wire#test": {
-			"env": ["VITEST_TIMEOUT_BUDGET"],
 			"dependsOn": ["^build", "registry:gen"],
 			"inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/registry/src/**"],
 			"outputs": ["coverage/**", "*.xml"]
@@ -103,7 +100,6 @@
 			]
 		},
 		"prismalens#test": {
-			"env": ["VITEST_TIMEOUT_BUDGET"],
 			"dependsOn": ["build", "^build", "db:generate"],
 			"outputs": ["coverage/**", "*.xml"]
 		},

@@ -273,7 +273,7 @@ const OUTSIDE = [
 		["full"],
 	],
 	[
-		/^scripts\/(lib\/timeout-budget-reporter|lib\/stalled-files-reporter|lib\/budget-verdict|changed-line-coverage)(\.test)?\.mjs$/,
+		/^scripts\/(lib\/stalled-files-reporter|lib\/budget-verdict|changed-line-coverage)(\.test)?\.mjs$/,
 		["code"],
 	],
 	[/^scripts\/system-tools\.json$/, ["code", "e2e"]],
