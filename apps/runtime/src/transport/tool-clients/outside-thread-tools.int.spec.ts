@@ -405,7 +405,8 @@ describe("a wait held open", () => {
 		expect(answered).toBe(false);
 		expect((await disconnect(app.rowId)).status).toBe(200);
 				expect(await held).toBe(401);
-	});
+	// Under the wait's 10 s re-check, so a Disconnect that leaves the call held fails.
+	}, 8_000);
 });
 
 describe("who started a thread", () => {

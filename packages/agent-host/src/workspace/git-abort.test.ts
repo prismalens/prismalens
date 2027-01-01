@@ -58,6 +58,8 @@ describe("git() abort rejects at once (#937)", () => {
 			expect((err as AgentHostError).code).toBe("git-failed");
 			expect((err as AgentHostError).message).toMatch(/^git status:/);
 		},
+		// Under the tree kill's 10 s bound, so a kill that does nothing fails.
+		8_000,
 	);
 
 	it("rejects an already-aborted signal with git-failed", async () => {
@@ -70,7 +72,8 @@ describe("git() abort rejects at once (#937)", () => {
 		expect(err).toMatchObject({ name: "AgentHostError", code: "git-failed" });
 		expect((err as AgentHostError).code).toBe("git-failed");
 		expect((err as AgentHostError).message).toMatch(/^git --version:/);
-	});
+	// Under the tree kill's 10 s bound, so a kill that does nothing fails.
+	}, 8_000);
 
 	// #937: execFile leaves stdin an open pipe, so hash-object --stdin blocks until the abort on every platform.
 	it("rejects when an abort fires on a git that is blocked reading stdin", async () => {
@@ -86,5 +89,6 @@ describe("git() abort rejects at once (#937)", () => {
 		expect(err).toMatchObject({ name: "AgentHostError", code: "git-failed" });
 		expect((err as AgentHostError).code).toBe("git-failed");
 		expect((err as AgentHostError).message).toMatch(/^git hash-object:/);
-	});
+	// Under the tree kill's 10 s bound, so a kill that does nothing fails.
+	}, 8_000);
 });

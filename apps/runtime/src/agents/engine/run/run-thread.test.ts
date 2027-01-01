@@ -172,7 +172,8 @@ describe("OpenCode's permission level as session rules", () => {
 		expect(events.filter((e) => e.kind === "error").map((e) => (e as { message?: string }).message)).toEqual([
 			"thread cancelled",
 		]);
-	}, 30_000);
+	// Under the stream's 10 s connect abort, so a Stop that misses it fails.
+	}, 9_000);
 });
 
 describe("runThread over a fake ACP harness", () => {

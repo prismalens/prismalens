@@ -460,8 +460,10 @@ describe("volume list fails closed (#1239 (b) 8)", () => {
 			real(process.execPath, ["-e", "setTimeout(() => {}, 20000)"], options, cb);
 		const spy = vi.spyOn(cp, "execFile").mockImplementation(fake as typeof cp.execFile);
 		try {
+			const started = Date.now();
 			const out = await listVolumes();
 			expect(out).toBe(null);
+			expect(Date.now() - started).toBeGreaterThanOrEqual(2_900);
 		} finally {
 			spy.mockRestore();
 		}
