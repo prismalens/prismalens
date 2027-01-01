@@ -14,24 +14,22 @@ A project is a folder the user added: usually a git repository, sometimes a plai
 
 **A project's settings sit over the app's.** Each value inherits alone, so an app change reaches every project without its own; an empty value is a choice. Only the owner edits them, because setup and teardown run on the host.
 
-**Repositories in a folder are found, not declared.** A bounded scan adds what it finds and never drops what it missed.
-
 **A project outlives its folder.** When the folder is gone, Locate keeps the project's id, threads and settings, and repairs its worktrees' links.
 
 **Plain folders.** Without git, a run works in place. Starting git waits until no run or lease is near it.
 
 **One project per folder on disk.** Paths resolve to the disk's own name, so two spellings of one folder are one project.
 
-**Import suggests repositories, not worktrees.** A linked worktree suggests its main checkout instead.
+**Import suggests git repositories, not worktrees or plain folders.** A linked worktree suggests its main checkout instead. A folder without git is never suggested; the person can still add one by hand.
 
 **URL projects share a mirror.** Each git URL gets one bare mirror under app data, and its threads branch from it.
-
-**A thread opens a project's repositories as one set.** The list is saved with the thread or schedule; a thread also keeps its commands, a schedule's run takes today's. Forks and children inherit it at its committed work; a Fix opens only its pull request's repository.
-
-**All of them open, or the thread does not start.** What the person leaves out is named in the thread and to the agent.
 
 **A deleted worktree is never rebuilt in silence.** Its uncommitted work is lost, so the person picks a new worktree or Stop. A drive that does not answer is not deleted.
 
 **Removing a project hides it.** Its threads and schedules hide too, nothing on disk is deleted, and adding it again restores all. Running threads must stop first.
+
+**A thread's worktree goes when the thread is settled or archived, if nothing would be lost.** Otherwise it stays, and the thread says why. When worktrees are removed is a setting, and this is its default.
+
+**A failed setup command doesn't stop the thread.** The thread starts, and the person and the agent are told which step failed.
 
 **Cleanup never loses work.** Uncommitted edits and commits that exist nowhere else go only when the person chose that.
