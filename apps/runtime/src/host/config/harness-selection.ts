@@ -183,11 +183,12 @@ export interface LaunchProbe {
 	isExecutable?: (path: string) => boolean;
 }
 
+/** PrismaLens's own copy, only once the person chose it; null when that copy is damaged. */
 export function selectedCopy(
 	row: Pick<HarnessDescriptor, "managed">,
 	probe: LaunchProbe,
 ) {
-	return row.managed && probe.source !== "own"
+	return row.managed && probe.source === "managed"
 		? probe.copies?.[row.managed.cli]
 		: undefined;
 }
@@ -215,8 +216,7 @@ export function harnessLaunch(
 		version: copy?.version ?? null,
 		adapter: null,
 	};
-	if (copy === null || (!copy && probe.source === "managed"))
-		launch.fellBack = "managed-missing";
+	if (!copy && probe.source === "managed") launch.fellBack = "managed-missing";
 	if (!row.adapterPackage || !row.companionBinary)
 		return binary || (row.binary && onPath(row.binary)) ? launch : null;
 

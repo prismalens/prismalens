@@ -473,9 +473,11 @@ describe("install", () => {
 		});
 	});
 
-	// harnessLaunch's order: the managed copy unless the source is own, then Binary path, then PATH.
+	// harnessLaunch's order: the managed copy once chosen, then Binary path, then PATH.
 	it.each([
-		["the active managed codex, ahead of the Binary path and PATH", "managed", true, true, "managed"],
+		["the chosen managed codex, ahead of the Binary path and PATH", "managed", true, true, "managed"],
+		["the Binary path when nothing was chosen, though a managed codex is active", undefined, true, true, "setting"],
+		["the codex on PATH when nothing was chosen, though a managed codex is active", undefined, false, true, "path"],
 		["the Binary path when the source is own, though a managed codex is active", "own", true, true, "setting"],
 		["the codex on PATH when the source is own, though a managed codex is active", "own", false, true, "path"],
 		["the Binary path, ahead of PATH, with no managed codex", "managed", true, false, "setting"],

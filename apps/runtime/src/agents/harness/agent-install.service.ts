@@ -666,7 +666,7 @@ export class AgentInstallService {
 		};
 	}
 
-	/** The companion `harnessLaunch` picks: managed copy unless the source is own, Binary path, PATH. */
+	/** The companion `harnessLaunch` picks: the managed copy when chosen, else Binary path, else PATH. */
 	private async companionOf(component: ComponentId) {
 		const found = Object.entries(HARNESS_REGISTRY).find(
 			([, item]) => item.managed?.adapter === component,
@@ -675,9 +675,9 @@ export class AgentInstallService {
 		if (!id || !row?.managed || !row.companionBinary) return undefined;
 		const launch = (await this.options.launchSettings?.(id as HarnessId)) ?? {};
 		const copy =
-			launch.source === "own"
-				? undefined
-				: (await this.launchCopies())[row.managed.cli];
+			launch.source === "managed"
+				? (await this.launchCopies())[row.managed.cli]
+				: undefined;
 		return (
 			copy?.entry ??
 			launch.binaryPath ??

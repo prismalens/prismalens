@@ -193,8 +193,7 @@ export function agentPair(id: HarnessId, settings: HarnessSettings) {
 		: !launch || (row.adapterPackage && !adapter)
 			? row.binary
 			: null;
-	const managedMissing =
-		!binary && !copy && (copy === null || probe.source === "managed");
+	const managedMissing = !binary && !copy && probe.source === "managed";
 	return {
 		binary,
 		adapter,
