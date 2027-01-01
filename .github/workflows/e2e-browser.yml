@@ -2,7 +2,7 @@ name: Playwright E2E
 
 # Called by ci.yml's `e2e` job, which `CI gate` waits on (#920) and which runs only when the plan
 # says the app or the UI changed (#1053). Dispatch runs it alone on a branch; its inputs pick legs,
-# specs and repeats, so a fix loop does not pay for the whole matrix (docs/contributing/testing.md).
+# specs and repeats, so a fix loop does not pay for the whole matrix (docs/operations/testing.md).
 on:
   workflow_call:
     inputs:
@@ -154,7 +154,7 @@ jobs:
           fi
 
       # Phone and tablet run nightly (e2e-browser-mobile.yml), not per PR. `@quarantine`
-      # tests are excluded here and run on `reset-2` (docs/contributing/testing.md, "Flaky e2e tests").
+      # tests are excluded here and run on `reset-2` (docs/operations/testing.md, "Flaky e2e tests").
       - name: Run Playwright E2E Tests
         if: ${{ !startsWith(matrix.shard, 'reset-') }}
         env:

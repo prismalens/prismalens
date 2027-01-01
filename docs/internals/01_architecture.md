@@ -19,10 +19,10 @@ PrismaLens is one local backend with several ways in. The backend owns the work:
 
 **Agents and code hosts are described, not coded in.** The backend works from what a provider says it can do. Adding an ACP agent, or another code host behind the same adapter shape, is a new description rather than new plumbing. Every host answers the same questions through `CodeHostAdapter`, whether it is reached by its API or by a command-line tool.
 
-**One registry for everything a user touches.** Anything a user can see, run, set or bind is declared once, and the UI, the backend and the agent tools read the same entry. `pnpm registry where <thing>` finds one; [registry.md](../contributing/registry.md) explains them.
+**One registry for everything a user touches.** Anything a user can see, run, set or bind is declared once, and the UI, the backend and the agent tools read the same entry. `pnpm registry where <thing>` finds one; [registry.md](../operations/registry.md) explains them.
 
 **Credentials from the machine.** The backend looks for sign-ins that already exist, such as CLI logins, git credential helpers and environment tokens, and asks the user only when none work.
 
-**Local and long-lived.** One person per install, no hosted service. The database outlives upgrades, so every schema change is a new migration ([migrations.md](../contributing/migrations.md)). The scale PrismaLens is built for is in [scale.md](../scale.md).
+**Local and long-lived.** One person per install, no hosted service. The database outlives upgrades, so every schema change is a new migration ([migrations.md](../operations/migrations.md)). The scale PrismaLens is built for is in [scale.md](../scale.md).
 
 **Nothing blocks the event loop.** One sync call stalls every request.

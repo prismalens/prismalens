@@ -1,5 +1,5 @@
 # Ratchet counts only fall, the owed-facts ledger only shrinks and a stored id's row
-# stays with its owner (docs/contributing/registry.md, docs/contributing/registry-facts.md).
+# stays with its owner (docs/operations/registry.md, docs/operations/registry-facts.md).
 name: Registry growth check
 
 on:

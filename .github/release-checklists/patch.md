@@ -12,7 +12,7 @@ Patch release {{VERSION}}: the per-release checklist. The walk is scoped to what
   - WSL2, Tailscale and the phone, when their files changed.
 - [ ] **`cross-os-smoke` in registry mode** (`.github/workflows/cli-smoke-cross-os.yml`) on the released {{VERSION}} artifact: the published package installs and runs on three OSes. Link the run.
 - [ ] **The release run's `Install from the real …` jobs green** (Homebrew tap, Scoop bucket).
-- [ ] **The release journey on {{VERSION}}** ([release-journey.md](https://github.com/prismalens/prismalens/blob/main/docs/contributing/release-journey.md)): `gh workflow run release-journey.yml -f version={{VERSION}}` green on macOS and Linux, and `node scripts/release-journey/windows.mjs --version {{VERSION}}` on Windows. Link the run and paste the Windows report.
+- [ ] **The release journey on {{VERSION}}** ([release-journey.md](https://github.com/prismalens/prismalens/blob/main/docs/operations/release-journey.md)): `gh workflow run release-journey.yml -f version={{VERSION}}` green on macOS and Linux, and `node scripts/release-journey/windows.mjs --version {{VERSION}}` on Windows. Link the run and paste the Windows report.
 - [ ] **Docs sweep** for every identifier this release renamed or retired (env vars, config keys, flags, model ids, package names).
 - [ ] **Walk findings** recorded in this issue, or in one linked `{{VERSION}} walk findings` issue.
 

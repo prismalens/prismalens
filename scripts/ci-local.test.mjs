@@ -145,7 +145,7 @@ test("actVersionProblem accepts only the pinned act", () => {
 	assert.equal(actVersionProblem("act version 0.2.98\n"), null);
 	assert.equal(
 		actVersionProblem("act version 0.2.80\n"),
-		"act 0.2.80 found, 0.2.98 is pinned; install it (docs/contributing/testing.md, Linux CI jobs locally)",
+		"act 0.2.80 found, 0.2.98 is pinned; install it (docs/operations/testing.md, Linux CI jobs locally)",
 	);
 });
 

@@ -142,7 +142,7 @@ function main() {
 	for (const b of bad) console.error(`${b.path}: ${b.change} after the freeze`);
 	if (bad.length) {
 		console.error(
-			`\n${bad.length} frozen migration file(s) changed. Installed databases recorded them; add a new migration instead (docs/contributing/migrations.md).`,
+			`\n${bad.length} frozen migration file(s) changed. Installed databases recorded them; add a new migration instead (docs/operations/migrations.md).`,
 		);
 		process.exitCode = 1;
 	}

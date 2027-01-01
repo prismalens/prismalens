@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-// Pure helpers of the release journey (docs/contributing/release-journey.md): no process, no network.
+// Pure helpers of the release journey (docs/operations/release-journey.md): no process, no network.
 
 /** The installer's receipt: `key=value` lines. */
 export function parseReceipt(text) {

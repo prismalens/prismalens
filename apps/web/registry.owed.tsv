@@ -1,5 +1,5 @@
 # Entries that predate the fact fields (data, words, why, tests): kind, id, fingerprint, fields owed.
-# A row covers an entry only while its fingerprint matches; rows only leave this file (docs/contributing/registry-facts.md).
+# A row covers an entry only while its fingerprint matches; rows only leave this file (docs/operations/registry-facts.md).
 block	diff.hunk	95302f4c288e	tests
 block	error.detail	27bf69902e88	tests
 block	fault.detail	e2dc4958ce9d	data,words,why,tests

@@ -1,4 +1,4 @@
-# The release journey on macOS and Linux (docs/contributing/release-journey.md): a published release
+# The release journey on macOS and Linux (docs/operations/release-journey.md): a published release
 # installed, driven in its own window, and uninstalled, with a real signed-in Claude Code. Run by
 # hand after a release; it spends the model's quota, so nothing triggers it on a push or a PR.
 name: Release journey

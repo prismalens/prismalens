@@ -2,7 +2,7 @@ name: Release
 on:
   push:
     branches: [main]
-  # Recovery: resume an existing draft release from its assets on (docs/contributing/release-pipeline.md, #717).
+  # Recovery: resume an existing draft release from its assets on (docs/operations/release-pipeline.md, #717).
   workflow_dispatch:
     inputs:
       tag:

@@ -51,7 +51,7 @@ It probes each agent row at its channel's latest release and at its pin on Linux
 
 - A red daily leg (or a dispatch with `file-issues`) opens or rewrites one issue per agent and OS titled `Agent probe failing: <agent> on <os>`.
 - The `bump` job calls `agent-bump.yml` once per agent. A release past its soak (default 3 days) that passes Linux, macOS and Windows moves `pin-bump/<agent>`'s pull request; else it is held on the issue `Agent pin bumps held`. `models` refreshes the catalogue.
-- Pins: each agent's `pin.json` (`scripts/agent-pins.mjs`), `@prismalens/agent-adapters`; locks: `docs/contributing/testing.md`.
+- Pins: each agent's `pin.json` (`scripts/agent-pins.mjs`), `@prismalens/agent-adapters`; locks: `docs/operations/testing.md`.
 
 ## Review is advisory; unresolved threads block
 
@@ -78,7 +78,7 @@ No workflow in this repo holds `statuses: write` or `checks: write`; keep it tha
 
 | Name | Used by | Without it |
 | --- | --- | --- |
-| `RELEASE_PAT` | `release.yml`, `agent-release-watch.yml`, `dependabot-app-lock.yml` (Dependabot secret) | PRs they open start no CI; `release.yml` falls back to `GITHUB_TOKEN` (`docs/contributing/release-pipeline.md`); a stale app lock stays red |
+| `RELEASE_PAT` | `release.yml`, `agent-release-watch.yml`, `dependabot-app-lock.yml` (Dependabot secret) | PRs they open start no CI; `release.yml` falls back to `GITHUB_TOKEN` (`docs/operations/release-pipeline.md`); a stale app lock stays red |
 | `PACKAGE_MANAGERS_TOKEN` | `release.yml` | the release run fails at the Homebrew and Scoop step |
 | `CLAUDE_CODE_OAUTH_TOKEN` | `claude.yml`, `claude-code-review.yml`, `release-journey.yml` | none can run |
 | `REVIEW_TELEMETRY_URL`, `REVIEW_TELEMETRY_TOKEN` | the review stubs, `pr-state.yml`, `review-findings-sweep.yml`, `telemetry-health.yml` | review telemetry is not reported |

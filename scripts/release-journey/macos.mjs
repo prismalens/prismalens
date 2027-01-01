@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 // The release journey on macOS (Apple silicon): the `.dmg` or the `install.sh` command.
-// The steps are journey.mjs; how to run it: docs/contributing/release-journey.md.
+// The steps are journey.mjs; how to run it: docs/operations/release-journey.md.
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";

@@ -233,7 +233,7 @@ export function headline(
 /**
  * The jobs that were red on an earlier attempt, a cancellation included, and pass now: green by
  * rerun, not by a fix (#1372). Only an attempt with infrastructure evidence (`infra`, by job id)
- * is spared. A quarantined test fails no job (docs/contributing/testing.md).
+ * is spared. A quarantined test fails no job (docs/operations/testing.md).
  */
 export function rerunToGreen(
 	/** @type {Job[]} */ earlier,

@@ -22,7 +22,7 @@ What this does for a person is in [agents and permissions](../product/agents-and
 
 ## Adding an agent
 
-An agent is a launch row, a descriptor with a matching id, its `pin.json`, and the registry columns that store an agent id. [registry.md](../contributing/registry.md) has the rules. Mode names in the UI come from the last check.
+An agent is a launch row, a descriptor with a matching id, its `pin.json`, and the registry columns that store an agent id. [registry.md](../operations/registry.md) has the rules. Mode names in the UI come from the last check.
 
 ## Names
 
