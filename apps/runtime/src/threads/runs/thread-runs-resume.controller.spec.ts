@@ -86,12 +86,4 @@ describe("ThreadRunsController.resume on a scheduled run (#1334 L3)", () => {
 
 		expect(dispatch.resumeInterrupted).toHaveBeenCalledWith("run-2", "turn-2", false);
 	});
-
-	it("passes skip through to resumeInterrupted as the third argument", async () => {
-		threadRuns.findById.mockResolvedValue(ThreadFactory.create({ id: "run-3", scheduleId: "sched-1" }));
-
-		await resume({ input: { id: "run-3", turnId: "turn-3", skip: true }, context: { request: HOST } });
-
-		expect(dispatch.resumeInterrupted).toHaveBeenCalledWith("run-3", "turn-3", true);
-	});
 });

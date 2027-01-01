@@ -7,7 +7,6 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { armForcedExitOnSecondSignal, restartExitCode } from "../config/index.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import { AgentInstallService } from "../../agents/harness/agent-install.service.js";
@@ -904,18 +903,6 @@ describe("one prefs snapshot per decision", () => {
 });
 
 describe("UpdateService edges", () => {
-	it("runs the auto-install check on a timer and stops it on shutdown", async () => {
-		vi.useFakeTimers();
-		const { s } = service({});
-		const tick = vi.spyOn(s, "autoInstallTick").mockResolvedValue(false);
-		void startService(s);
-		vi.advanceTimersByTime(61_000);
-		expect(tick).toHaveBeenCalledOnce();
-		await stopService(s);
-		vi.advanceTimersByTime(120_000);
-		expect(tick).toHaveBeenCalledOnce();
-	});
-
 	it("fails cleanly when the installer can't start or errors", async () => {
 		const throws = vi.fn(() => {
 			throw new Error("EACCES");

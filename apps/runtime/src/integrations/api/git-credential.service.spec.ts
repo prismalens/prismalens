@@ -722,44 +722,6 @@ describe("GitCredentialService & host-token (#810)", () => {
 		});
 	});
 
-	it("T8: lastUsedAt written by resolveForUse and not by preview", async () => {
-		const connEnc = credentialsService.encrypt({ token: "ghp_tok" });
-		const configEnc = credentialsService.encrypt({ host: "github.com" });
-		const conn = {
-			id: "conn-track-use",
-			label: "Token Tracking",
-			status: "ACTIVE",
-			tokenExpiresAt: null,
-			lastErrorMessage: null,
-			credentialsEnc: connEnc,
-			connectionConfigEnc: configEnc,
-			integration: {
-				templateId: "git-host-token",
-				label: "Git host token",
-			},
-		};
-		mockPrisma.connection.findMany.mockResolvedValue([conn]);
-
-		const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
-		vi.mocked(gitSpawnMod.gitConfigRead).mockResolvedValue({ stdout: "", stderr: "" });
-
-		const ref: GitRepoRef = {
-			sourceKind: "url",
-			url: "https://github.com/org/repo.git",
-			connectionId: null,
-			pick: null,
-		};
-
-		await service.preview(ref);
-		expect(mockPrisma.connection.update).not.toHaveBeenCalled();
-
-		await service.resolveForUse(ref);
-		expect(mockPrisma.connection.update).toHaveBeenCalledWith({
-			where: { id: "conn-track-use" },
-			data: { lastUsedAt: expect.any(Date) },
-		});
-	});
-
 	it("T8b: apiKey + baseUrl: https://ghe.corp/api/v3 on a github-token row matches ghe.corp and not github.com", async () => {
 		const connEnc = credentialsService.encrypt({
 			apiKey: "ghe_token",

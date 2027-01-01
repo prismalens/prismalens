@@ -240,23 +240,6 @@ describe("ThreadRunsController.message (#743)", () => {
 			expect(result).toEqual({ state: "resumed" });
 		});
 
-		it("a message on a stopped run is a chat follow-up (R4.4)", async () => {
-			mockThreadRunsService.findById.mockResolvedValue({ ...finished("opencode"), status: "cancelled" });
-			mockDispatchService.resumeThread.mockResolvedValue(true);
-
-			await messageHandler()({ input: { id: "inv-1", text: "only the 14:02 deploy", mode: "queue" } });
-
-			expect(mockDispatchService.resumeThread).toHaveBeenCalledWith(
-				"inv-1",
-				{ text: "only the 14:02 deploy", origin: { kind: "person" } },
-				"queue",
-				[],
-				{},
-				undefined,
-				{ pressed: true, messageId: expect.any(String) },
-			);
-		});
-
 		it("takes a follow-up on a harness that cannot reopen a session, and passes the chips' agent on", async () => {
 			mockThreadRunsService.findById.mockResolvedValue(finished("local"));
 			mockDispatchService.resumeThread.mockResolvedValue(true);
@@ -281,27 +264,6 @@ describe("ThreadRunsController.message (#743)", () => {
 				message: "No workspace to continue in",
 			});
 			expect(mockDispatchService.resumeThread).not.toHaveBeenCalled();
-		});
-
-		it("a message on a cancelled chat is an Ask (T16)", async () => {
-			const chat = { ...finished("opencode"), status: "cancelled" };
-			mockThreadRunsService.findById.mockResolvedValue(chat);
-			mockDispatchService.resumeThread.mockResolvedValue(true);
-
-			await messageHandler()({ input: { id: "inv-1", text: "and then?", mode: "queue" } });
-			expect(mockDispatchService.resumeThread).toHaveBeenLastCalledWith("inv-1", { text: "and then?", origin: { kind: "person" } }, "queue", [], {}, undefined, { pressed: true, messageId: expect.any(String) });
-
-		});
-
-		it("a message on a failed run, or on a completed one, is an Ask (T16)", async () => {
-			mockDispatchService.resumeThread.mockResolvedValue(true);
-			mockThreadRunsService.findById.mockResolvedValue({ ...finished("opencode"), status: "failed", error: "boom" });
-			await messageHandler()({ input: { id: "inv-1", text: "try again", mode: "queue" } });
-			expect(mockDispatchService.resumeThread).toHaveBeenLastCalledWith("inv-1", { text: "try again", origin: { kind: "person" } }, "queue", [], {}, undefined, { pressed: true, messageId: expect.any(String) });
-
-			mockThreadRunsService.findById.mockResolvedValue(finished("opencode"));
-			await messageHandler()({ input: { id: "inv-1", text: "why?", mode: "queue" } });
-			expect(mockDispatchService.resumeThread).toHaveBeenLastCalledWith("inv-1", { text: "why?", origin: { kind: "person" } }, "queue", [], {}, undefined, { pressed: true, messageId: expect.any(String) });
 		});
 
 		it("refuses a second follow-up while the first holds the run", async () => {

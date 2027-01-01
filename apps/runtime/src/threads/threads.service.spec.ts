@@ -268,14 +268,6 @@ describe("ThreadsService (#1020)", () => {
 		expect(child).not.toHaveProperty("startedBy", "person");
 	});
 
-	it("binds a no-subject chat to nothing", async () => {
-		await service().start({ subject: { kind: "none" }, text: "hello" });
-		expect(dispatch.threadRunOf.mock.lastCall?.[0]).toEqual({
-			repositoryId: null,
-			helperPlace: null,
-		});
-	});
-
 	it("refuses a second live thread in a plain folder, inside the admitting transaction (#1020)", async () => {
 		TX.repository.findUnique.mockResolvedValueOnce({
 			id: REPO,

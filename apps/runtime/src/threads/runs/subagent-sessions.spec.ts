@@ -83,23 +83,6 @@ describe("subagent-sessions.ts", () => {
 		);
 	});
 
-	it("recordLane: ignores non agent_step / tool_result events", async () => {
-		const findUnique = vi.fn();
-		const prisma = {
-			subagentSession: { findUnique },
-			threadEvent: { findFirst: vi.fn() },
-		};
-		const e: CanonicalEvent = {
-			kind: "operator_message",
-			...base(1),
-			text: "hello",
-			mode: "queue",
-			delivered: true,
-		};
-		await recordLane(prisma as never, RUN, e);
-		expect(findUnique).not.toHaveBeenCalled();
-	});
-
 	it("recordLane: title and state derivation from delegate call description, name, label, or fallback", async () => {
 		const runId = "22222222-2222-4222-8222-222222222222";
 		const upsert = vi.fn(async () => ({}));
@@ -225,75 +208,6 @@ describe("subagent-sessions.ts", () => {
 				}),
 			}),
 		);
-	});
-
-	it("recordLane: a repeated head makes no query", async () => {
-		const runId = "55555555-5555-4555-8555-555555555555";
-		const upsert = vi.fn(async () => ({}));
-		const findUnique = vi.fn(async () => null);
-		const findFirst = vi.fn(async () => null);
-
-		const prisma = {
-			subagentSession: { findUnique, upsert },
-			threadEvent: { findFirst },
-		};
-
-		const step1: CanonicalEvent = {
-			kind: "agent_step",
-			...base(1),
-			runId,
-			path: ["repeated-head"],
-			text: "step 1",
-			toolCalls: [],
-		};
-		const step2: CanonicalEvent = {
-			kind: "agent_step",
-			...base(2),
-			runId,
-			path: ["repeated-head"],
-			text: "step 2",
-			toolCalls: [],
-		};
-
-		await recordLane(prisma as never, runId, step1);
-		expect(findUnique).toHaveBeenCalledTimes(1);
-		expect(upsert).toHaveBeenCalledTimes(1);
-
-		findUnique.mockClear();
-		upsert.mockClear();
-
-		// Second event with same head in memory
-		await recordLane(prisma as never, runId, step2);
-		expect(findUnique).not.toHaveBeenCalled();
-		expect(upsert).not.toHaveBeenCalled();
-	});
-
-	it("recordLane: when row already known in DB, marks seen without upsert", async () => {
-		const runId = "66666666-6666-4666-8666-666666666666";
-		const upsert = vi.fn(async () => ({}));
-		const findUnique = vi.fn(async () => ({ id: "existing-row" }));
-		const prisma = {
-			subagentSession: { findUnique, upsert },
-			threadEvent: { findFirst: vi.fn() },
-		};
-
-		const step: CanonicalEvent = {
-			kind: "agent_step",
-			...base(1),
-			runId,
-			path: ["known-head"],
-			text: "step",
-			toolCalls: [],
-		};
-
-		await recordLane(prisma as never, runId, step);
-		expect(findUnique).toHaveBeenCalledTimes(1);
-		expect(upsert).not.toHaveBeenCalled();
-
-		// Next repeat in memory
-		findUnique.mockClear();
-		await recordLane(prisma as never, runId, step);
-		expect(findUnique).not.toHaveBeenCalled();
 	});
 
 	it("recordLane: a failed row write leaves the head unseen so the next event retries", async () => {

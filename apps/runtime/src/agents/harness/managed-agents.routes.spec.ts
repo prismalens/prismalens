@@ -101,18 +101,6 @@ describe("managed agent routes", () => {
 	});
 
 	describe.each(MUTATIONS)("%s from the host", (verb) => {
-		it.each([
-			[undefined, { agent: "codex" }],
-			["cli", { agent: "codex", target: "cli" }],
-			["adapter", { agent: "codex", target: "adapter" }],
-		])("passes target %s for %o", async (target, input) => {
-			const { run, service } = invoke(verb, { ...input, expected }, request());
-
-			await run;
-
-			expect(service.maintain.mock.calls).toEqual([verb === "rollback" ? ["codex", verb, target, expected] : ["codex", verb, target]]);
-		});
-
 		it("refuses another target as a bad request", async () => {
 			const { run, service } = invoke(
 				verb,

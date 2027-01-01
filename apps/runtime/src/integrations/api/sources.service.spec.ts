@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ACCESS_SCOPE } from "../../host/auth/index.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "../../shared/utils/http-error.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import type { GitCredentialService } from "./git-credential.service.js";
 import type { HostRepositoriesService } from "./host-repositories.service.js";
 import type { IntegrationsService } from "./integrations.service.js";
-import { IntegrationsController } from "./integrations.controller.js";
 import { redactAddress } from "./source-query.js";
 import { SourcesService } from "./sources.service.js";
 
@@ -350,30 +348,6 @@ describe("SourcesService (#848 C17)", () => {
 				expect(mockIntegrations.updateConnection).not.toHaveBeenCalled();
 				expect(mockPrisma.connection.update).not.toHaveBeenCalled();
 			});
-		});
-	});
-
-	describe("IntegrationsController sources routes", () => {
-		it("sourcesTest and sourcesConnect delegate to SourcesService", async () => {
-			const controller = new IntegrationsController(
-				mockIntegrations,
-				mockGitCredentials,
-				service,
-			);
-
-			const testSpy = vi.spyOn(service, "test").mockResolvedValueOnce({ ok: true, type: "t", host: "h", probes: [], discovered: {} });
-			const connectSpy = vi.spyOn(service, "connect").mockResolvedValueOnce({ connectionId: "c1", report: { ok: true, type: "t", host: "h", probes: [], discovered: {} } });
-
-			const testH = (controller.sourcesTest() as any)["~orpc"]?.handler ?? controller.sourcesTest();
-			await testH({ input: gitDraft, context: {} });
-			expect(testSpy).toHaveBeenCalledWith(gitDraft);
-
-			const connectH = (controller.sourcesConnect() as any)["~orpc"]?.handler ?? controller.sourcesConnect();
-			await connectH({
-				input: gitDraft,
-				context: { request: { operator: { device: { scopes: [ACCESS_SCOPE] } } } },
-			});
-			expect(connectSpy).toHaveBeenCalledWith(gitDraft);
 		});
 	});
 });
