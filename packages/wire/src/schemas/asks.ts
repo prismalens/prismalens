@@ -64,14 +64,17 @@ export type AskSource = z.infer<typeof AskSourceSchema>;
 /** ACP's permission option, as the agent offered it. */
 export const AskPermissionOptionSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		optionId: z.string().min(1).max(200),
-		name: z.string().max(200),
+		optionId: z.string().min(1),
+		/** Never capped: it says what a remembered choice will cover. */
+		name: z.string(),
 		kind: z.enum([
 			"allow_once",
 			"allow_always",
 			"reject_once",
 			"reject_always",
 		]),
+		/** Its place in the agent's list, which an answer sends: redaction can rewrite the id. */
+		at: z.number().int().min(0).optional(),
 	}),
 );
 export type AskPermissionOption = z.infer<typeof AskPermissionOptionSchema>;
@@ -92,17 +95,6 @@ export const ASK_WHYS = [
 ] as const;
 export type AskWhy = (typeof ASK_WHYS)[number];
 
-/** The exact command that "Always allow" on an agent's ask covers. */
-export const AskAllowanceSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		/** The command, its folder and its other input, as a hash. */
-		rule: z.string().min(1).max(200),
-		/** The command as a person reads it. */
-		label: z.string().min(1).max(200),
-	}),
-);
-export type AskAllowance = z.infer<typeof AskAllowanceSchema>;
-
 export const AskPermissionSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		toolKind: z.string().nullable(),
@@ -113,13 +105,12 @@ export const AskPermissionSchema = /* @__PURE__ */ lazySchema(() =>
 		command: z.string().optional(),
 		/** The agent's own reason for the call, when it gave one. */
 		says: z.string().max(500).optional(),
-		allow: AskAllowanceSchema.optional(),
 		/** The call's input as JSON when it names no command or path. */
 		input: z.string().optional(),
 		/** What Always allow will match, shown on its button. */
 		pattern: z.string().optional(),
 		/** Empty on legacy asks: the dock offers Allow once, Deny. */
-		options: z.array(AskPermissionOptionSchema).max(8),
+		options: z.array(AskPermissionOptionSchema),
 		toolCallId: z.string().optional(),
 		server: z.string().optional(),
 		/** A hash of what the call would do, for Always allow (#1020). */
@@ -232,6 +223,8 @@ export const AskAnswerSchema = /* @__PURE__ */ lazySchema(() =>
 			decision: z.enum(["approve", "deny"]),
 			/** `tree` only answers a `source.kind = "tool"` ask, and needs the host. */
 			scope: z.enum(["once", "always", "tree"]).optional(),
+			/** The chosen option's `at`. The agent gets that very option; it decides over `scope` and must fit `decision`. */
+			option: z.number().int().min(0).optional(),
 			/** Queued to the session as a message straight after the rejection. */
 			reason: z.string().trim().min(1).max(2000).optional(),
 		}),

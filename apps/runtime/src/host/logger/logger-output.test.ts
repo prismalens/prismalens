@@ -95,7 +95,6 @@ describe("Logger output", { timeout: FILE_WAIT_MS + 10_000 }, () => {
 			await Logger.flush();
 			await vi.waitFor(() => expect(said()).toHaveLength(1), FILE_WAIT_MS);
 			logger.info("after");
-			Logger.mark("after");
 			expect(await Logger.flush()).toBe(false);
 
 			expect(said()).toEqual([

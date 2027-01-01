@@ -118,15 +118,7 @@ const PACKED =
 const packedIf = (/** @type {string} */ cond) =>
 	"${{ !cancelled() && " + PACKED + " && " + cond + " }}";
 
-const READ_JOBS = [
-	"changes",
-	"test",
-	"test-later",
-	"pack",
-	"lint",
-	"e2e",
-	"proofs",
-];
+const READ_JOBS = ["changes", "test", "pack", "lint", "e2e", "proofs"];
 
 test("ci.yml's cache-reading jobs declare cache-mode: read and build declares no read cap", () => {
 	const { jobs } = ci();
@@ -219,10 +211,10 @@ const runs = (/** @type {string} */ job) =>
 		.join("\n")
 		.split("\n");
 
-test("build runs the build and the typecheck of every package as one turbo graph, under the build's warnings gate", () => {
+test("build runs the build and the typecheck of every package as one turbo graph", () => {
 	assert.deepEqual(
 		runs("build").filter((l) => /pnpm (build|typecheck|turbo)\b/.test(l)),
-		["node scripts/warnings-gate.mjs build -- pnpm build typecheck"],
+		["pnpm build typecheck"],
 	);
 	// pnpm appends the extra task to the script, so `build` has to end in turbo's task list.
 	const { scripts } = JSON.parse(

@@ -104,6 +104,8 @@ export interface PageFields
 		| "sendMessage"
 		| "asks"
 		| "queued"
+		| "retryQueued"
+		| "withdrawn"
 	> {
 	/** The open asks, before the ones this page was told wait no longer. */
 	listedAsks: PendingAsk[];
@@ -180,6 +182,8 @@ function usePageOf(
 		sendMessage: run.sendMessage,
 		asks: run.asks,
 		queued: run.queued,
+		retryQueued: run.retryQueued,
+		withdrawn: run.withdrawn,
 		listedAsks,
 		answeredHere,
 		decided,

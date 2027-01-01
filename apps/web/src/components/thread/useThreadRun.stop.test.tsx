@@ -73,6 +73,7 @@ async function open(events: unknown[], answers: (Error | null)[]) {
 		api: {
 			"threadRuns.get": thread,
 			"threadRuns.getStatus": { id: ID, status: "running" },
+			"threadRuns.line": { paused: null, messages: [] },
 			"threadRuns.cancel": ({ params, body }: ApiRequest) => {
 				asked.push({ ...params, ...(body as object) });
 				const answer = answers[asked.length - 1];

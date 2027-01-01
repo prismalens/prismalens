@@ -11,7 +11,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createProcessLauncher } from "../launch/process.js";
 import { AcpSession } from "../runner/acp-client.js";
 import { denyAllPolicy } from "./permission.js";
-import { createSteerChannel, type QueuePort, runThread, type SteerLine } from "./run-thread.js";
+import { type QueuePort, runThread, type SteerLine } from "./run-thread.js";
+import { lineQueue } from "./__fixtures__/line-queue.js";
 import { readJsonl } from "./__fixtures__/read-jsonl.js";
 
 type Options = Parameters<typeof runThread>[0];
@@ -163,15 +164,15 @@ describe("Send now while a helper outlives its turn", () => {
 
 it("a Send now that lands between two turns leaves its own message running", async () => {
 	const log = agentLog();
-	const steer = createSteerChannel();
+	const queue = lineQueue();
 	let sent = false;
 
 	const events = await run(log.path, {
-		steer: steer.port,
+		queue: queue.port,
 		onTurn: async (phase) => {
 			if (phase !== "end" || sent) return;
 			sent = true;
-			steer.send({ text: "beta", origin: person }, "now", undefined, B);
+			queue.sendNow({ id: B, text: "beta", origin: person });
 		},
 	});
 

@@ -15,8 +15,6 @@
 //   units   "affected": test affected packages plus the frontend when its tests read a changed API.
 //           `api` "false" then skips the api's shards, its floors and its clock-ahead run, and `packages` "false" the
 //           other packages' unit tests.
-//   later_replay "false": an ordinary PR that touches none of LATER_REPLAY; its clock-ahead run leaves out the limits
-//           replay, which every push to main, merge group, full run and `units=all` PR keeps.
 //   full    "true": a release PR, a change to the CLI itself, or a path the release proofs read; `proofs.yml` runs its OS and service proofs.
 //   agents  "true": run the agent qualification legs (`proofs.yml`).
 //   reused  "true": a release PR that changes only release metadata (manifests: their version); unit tests, the clock-ahead
@@ -146,7 +144,6 @@ export const WORKFLOW_JOBS = {
 			"prune-turbo-caches": [],
 			test: ["code"],
 			"test-coverage": ["code"],
-			"test-later": ["code"],
 			pack: ["ship"],
 			"packed-smoke": ["ship"],
 			"packed-intake": ["intake"],
@@ -279,16 +276,7 @@ const OUTSIDE = [
 		/^scripts\/(lib\/timeout-budget-reporter|lib\/stalled-files-reporter|lib\/budget-verdict|changed-line-coverage)(\.test)?\.mjs$/,
 		["code"],
 	],
-	// The warning gates (#1372): install, build and unit output in `build` and `test`, the app's log in e2e.
-	[
-		/^scripts\/(warnings-gate(\.test)?\.mjs|warnings\/(install|build|unit)\.json)$/,
-		["code"],
-	],
-	[/^scripts\/warnings\/e2e\.json$/, ["e2e"]],
-	[
-		/^scripts\/(lib\/warning-lines\.(mjs|d\.mts)|system-tools\.json)$/,
-		["code", "e2e"],
-	],
+	[/^scripts\/system-tools\.json$/, ["code", "e2e"]],
 	[/^scripts\/check-real-mtimes(\.test)?\.mjs$/, []],
 	[/^scripts\/check-home-joins(\.test)?\.mjs$/, []],
 	// What the packed tarball, its proofs and the installers are made from.
@@ -334,13 +322,6 @@ const OUTSIDE = [
 /** Data the app reads at run time; a PR of these alone installs nothing differently (#1408 ran 81 minutes of ownership proofs). */
 export const DATA = [
 	/^packages\/wire\/src\/config\/(acp-registry|providers\/[^/]+)\.json$/,
-];
-
-/** What the limits replay drives with a clock: schedules, wakes, PR polls, the clock's door, and the replay's own files. */
-const LATER_REPLAY = [
-	/^apps\/runtime\/src\/(automation|threads\/pr-subscriptions|threads\/code-hosts\/__fixtures__)\//,
-	/^apps\/runtime\/src\/(host\/clock|threads\/(thread-watches\.service|person-clock))\.ts$/,
-	/^apps\/runtime\/test\/scenarios\/(limits-replay\.int\.spec|support\/(replay|scenario-app|held-loops))\.ts$/,
 ];
 
 /** @param {string} file @returns {Tier[]} */
@@ -391,7 +372,7 @@ const directlyChangesCli = (/** @type {string[]} */ files) =>
  * }} PlanInput `affected` is turbo's list of changed packages and their dependents; `null` when turbo could not say.
  * `workflows` holds `workflowNeeds` for each changed workflow in WORKFLOW_JOBS.
  * `e2ePlan` is scripts/lib/e2e-areas.mjs's `planE2e` for the change; null when it could not be computed.
- * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, ship: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, ownership: boolean, sim: boolean, proofs: boolean, units: "all" | "affected", api: boolean, packages: boolean, laterReplay: boolean, e2eLinux: string, e2eBins: string, e2eSelection: string, e2eAreas: string, draftShards: string, draftSpecs: string, reason: string, defer?: boolean, draft?: boolean, reused?: boolean }} PlanResult
+ * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, ship: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, ownership: boolean, sim: boolean, proofs: boolean, units: "all" | "affected", api: boolean, packages: boolean, e2eLinux: string, e2eBins: string, e2eSelection: string, e2eAreas: string, draftShards: string, draftSpecs: string, reason: string, defer?: boolean, draft?: boolean, reused?: boolean }} PlanResult
  */
 
 /** What release-please writes (release-please-config.json), and nothing else. */
@@ -469,11 +450,6 @@ export function plan(input) {
 				result.agents),
 		api: result.units === "all" || affected.includes("prismalens"),
 		packages: result.units === "all" || affected.length > 0,
-		laterReplay:
-			!pr ||
-			result.units === "all" ||
-			INTEGRATION_HEAD.test(input.headRef ?? "") ||
-			input.files.some((f) => LATER_REPLAY.some((p) => p.test(f))),
 	};
 }
 
@@ -544,7 +520,7 @@ function e2eRunners(input, result) {
 /**
  * The plan's tiers before the draft cut and the derived `proofs` and `api`.
  * @param {PlanInput} input
- * @returns {Omit<PlanResult, "proofs" | "api" | "packages" | "laterReplay"> & { whole?: boolean }}
+ * @returns {Omit<PlanResult, "proofs" | "api" | "packages"> & { whole?: boolean }}
  */
 function planFull({
 	event,
@@ -974,7 +950,6 @@ async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 		`units=${result.units}`,
 		`api=${result.api}`,
 		`packages=${result.packages}`,
-		`later_replay=${result.laterReplay}`,
 		`full=${result.full}`,
 		`agents=${result.agents}`,
 		`scan=${result.scan}`,
@@ -997,7 +972,7 @@ async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 	if (env.GITHUB_STEP_SUMMARY)
 		appendFileSync(
 			env.GITHUB_STEP_SUMMARY,
-			`**CI plan:** ${result.reason} (code=${result.code}, e2e=${result.e2e}, intake=${result.intake}, ship=${result.ship}, full=${result.full}, agents=${result.agents}, scan=${result.scan}, installer=${result.installer}, ownership=${result.ownership}, sim=${result.sim}, proofs=${result.proofs}, units=${result.units}, api=${result.api}, later_replay=${result.laterReplay})\n\n**E2E runners:** ${result.e2eAreas}\n`,
+			`**CI plan:** ${result.reason} (code=${result.code}, e2e=${result.e2e}, intake=${result.intake}, ship=${result.ship}, full=${result.full}, agents=${result.agents}, scan=${result.scan}, installer=${result.installer}, ownership=${result.ownership}, sim=${result.sim}, proofs=${result.proofs}, units=${result.units}, api=${result.api})\n\n**E2E runners:** ${result.e2eAreas}\n`,
 		);
 }
 

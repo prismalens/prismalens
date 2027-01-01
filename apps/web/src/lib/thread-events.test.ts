@@ -4,7 +4,6 @@
 import { type CanonicalEvent, CanonicalEventSchema } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import {
-	queuedMessages,
 	deriveStreamView,
 	deriveTranscript,
 	latestAgentText,
@@ -695,44 +694,6 @@ describe("deriveTranscript: handoff record", () => {
 		const operatorItems = items.filter((i) => i.kind === "operator");
 		expect(operatorItems).toHaveLength(1);
 		expect(operatorItems[0]?.text).toBe("Operator says hello");
-	});
-});
-
-describe("queuedMessages folds edits and withdrawals (#1024)", () => {
-	const at = (seq: number) => ({
-		seq,
-		ts: `2026-11-11T10:00:0${seq}.000Z`,
-		branchId: "run",
-	});
-	const A = "11111111-1111-4111-8111-111111111111";
-	const B = "22222222-2222-4222-8222-222222222222";
-	const events = [
-		{ ...at(1), kind: "message_queued", messageId: A, text: "first" },
-		{ ...at(2), kind: "message_queued", messageId: B, text: "second" },
-		{ ...at(3), kind: "message_edited", messageId: A, text: "first, edited" },
-		{ ...at(4), kind: "message_withdrawn", messageId: B },
-	] as unknown as CanonicalEvent[];
-
-	it("shows an edited message's new text and drops a withdrawn one", () => {
-		expect(queuedMessages(events, [])).toEqual([
-			{ key: A, messageId: A, text: "first, edited", attachments: [] },
-		]);
-	});
-});
-
-describe("queuedMessages", () => {
-	it("names the server's id on a recorded line, and on a just-sent one only once the API answered", () => {
-		const queued = queuedMessages(
-			[],
-			[
-				{ id: "local-1", text: "no id yet", mode: "queue", at: "2026-11-11T10:00:00Z" },
-				{ id: "local-2", messageId: "srv-2", text: "has id", mode: "queue", at: "2026-11-11T10:00:01Z" },
-			],
-		);
-		expect(queued).toEqual([
-			{ key: "local-1", text: "no id yet", attachments: [] },
-			{ key: "local-2", messageId: "srv-2", text: "has id", attachments: [] },
-		]);
 	});
 });
 

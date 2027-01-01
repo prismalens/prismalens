@@ -24,9 +24,7 @@ import {
 	itemEventKey,
 	type TranscriptWindow,
 } from "@/components/thread/WindowedTranscript";
-import { useAllowances } from "@/lib/api/hooks/use-allowances-orpc";
 import type { useThreadStatuses } from "@/lib/api/hooks/use-threads-orpc";
-import { useRead } from "@/lib/api/read";
 import { useReadAdvance } from "@/lib/attention/use-attention";
 import { type FileAt, stepFile } from "@/lib/evidence-files";
 import { lazyPart } from "@/lib/lazy";
@@ -35,7 +33,6 @@ import {
 	type ReadingPlace,
 	threadView,
 } from "@/lib/reading-place";
-import { withAlways } from "@/lib/run-asks";
 import type { TranscriptItem } from "@/lib/thread-events";
 import { openNewThread, quoteOf, setItemJumper } from "./composer/quote";
 import type { FindView } from "./find/find-highlight";
@@ -155,15 +152,6 @@ export const LiveTranscript = memo(function LiveTranscript({
 		range,
 		goTo,
 	]);
-	const allowed = useRead("Always allowed", useAllowances());
-	const answeredAsks = useMemo(
-		() =>
-			withAlways(
-				run.asks,
-				allowed.status === "ready" ? allowed.data : undefined,
-			),
-		[run.asks, allowed],
-	);
 	const steps = useMemo(() => {
 		const fileOf = (s: RunStep) => stepFile(s, workspace);
 		return {
@@ -172,7 +160,7 @@ export const LiveTranscript = memo(function LiveTranscript({
 			onToggle: toggleStep,
 			highlight: jumps.highlight,
 			flagged: new Set<number>(),
-			asks: answeredAsks,
+			asks: run.asks,
 			fileOf,
 			onOpenFile: (s: RunStep) => {
 				const f = fileOf(s);
@@ -181,7 +169,7 @@ export const LiveTranscript = memo(function LiveTranscript({
 		};
 	}, [
 		run.steps,
-		answeredAsks,
+		run.asks,
 		jumps.highlight,
 		openSteps,
 		toggleStep,

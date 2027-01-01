@@ -135,7 +135,6 @@ const KEYS_BY_TOPIC: Record<LiveTopic, () => unknown[][]> = {
 	tools: () => [orpc.settings.agentSetup.sharedSet.key()],
 	hosts: () => [orpc.hosts.list.key()],
 	apps: () => [orpc.toolClients.key()],
-	allowances: () => [orpc.allowances.key()],
 };
 
 export const ALL_TOPICS = Object.keys(KEYS_BY_TOPIC) as LiveTopic[];
@@ -147,6 +146,7 @@ const IMMUTABLE: readonly unknown[][] = [orpc.threadRuns.getEvents.key()];
 const PER_THREAD: readonly unknown[][] = [
 	orpc.threadRuns.get.key(),
 	orpc.threadRuns.getStatus.key(),
+	orpc.threadRuns.line.key(),
 ];
 
 function mutable(query: Query): boolean {

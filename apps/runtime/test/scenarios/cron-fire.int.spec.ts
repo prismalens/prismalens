@@ -138,6 +138,10 @@ describe("Cron job fire scenario (#1024 surface F)", () => {
 });
 
 describe("A schedule's waiting message the person deletes", () => {
+	/** Past the seconds in which its removal can be undone. */
+	const undoOver = async (id: string) =>
+		(await pl.prisma()).queueItem.update({ where: { id }, data: { endedAt: new Date(Date.now() - 60_000) } });
+
 	it("ends that fire without sending it, and the schedule sends again at its next time", async () => {
 		const { CronService } = await import("../../src/automation/cron/cron.service.js");
 		const { SessionLifecycleService } = await import("../../src/automation/wakes/session-lifecycle.service.js");
@@ -173,11 +177,12 @@ describe("A schedule's waiting message the person deletes", () => {
 		await cron.tick(first);
 		await lifecycle.process(first);
 		const wake = await prisma.threadWake.findFirstOrThrow({ where: { threadId: id, kind: "cron" } });
-		// The run takes the message at once and records it after: the pass can end first.
-		const waiting = async () => (await events(id)).flatMap((e) => (e.kind === "message_queued" ? [e.messageId] : []));
+		const waiting = async () =>
+			(await pl.api<{ messages: { messageId: string }[] }>(`${threadPath(id)}/line`)).messages.map((m) => m.messageId);
 		expect(await eventually(waiting, (ids) => ids.length > 0, "the waiting message", 10_000)).toEqual([wake.id]);
 
-		expect(await pl.api(`${threadPath(id)}/messages/${wake.id}`, { method: "DELETE" })).toEqual({ state: "withdrawn" });
+		expect(await pl.api(`${threadPath(id)}/messages/${wake.id}`, { method: "DELETE" })).toMatchObject({ state: "withdrawn" });
+		await undoOver(wake.id);
 		await pl.api(`${threadPath(id)}/asks/${ask.askId}`, { method: "POST", body: { decision: "approve" } });
 		await ended(id);
 		await lifecycle.process(first);
@@ -230,8 +235,8 @@ describe("A schedule's waiting message the person deletes", () => {
 			return append(thread, batch);
 		});
 		onTestFinished(() => broken.mockRestore());
-		expect(await pl.api(`${threadPath(id)}/messages/${wake.id}`, { method: "DELETE" })).toEqual({ state: "withdrawn" });
-		await eventually(events, (es) => es.some((e) => e.kind === "message_withdrawn"), "the removal", 30_000);
+		expect(await pl.api(`${threadPath(id)}/messages/${wake.id}`, { method: "DELETE" })).toMatchObject({ state: "withdrawn" });
+		await undoOver(wake.id);
 		const causes = async () =>
 			(await events()).flatMap((e) => (e.kind === "message_inbound" && e.messageId === wake.id ? [e.cause] : []));
 		const approve = async () => {
@@ -244,7 +249,12 @@ describe("A schedule's waiting message the person deletes", () => {
 			);
 		};
 		const state = async () => (await prisma.threadWake.findUniqueOrThrow({ where: { id: wake.id } })).state;
-		return { id, at, prisma, cron, job, lifecycle, causes, state, approve, mend: () => broken.mockRestore() };
+		/** How the removed message stands, and how often the agent got it. */
+		const kept = async () => ({
+			state: (await prisma.queueItem.findUnique({ where: { id: wake.id } }))?.state,
+			said: (await events()).filter((e) => e.kind === "operator_message" && e.messageId === wake.id).length,
+		});
+		return { id, at, prisma, cron, job, lifecycle, causes, state, kept, approve, mend: () => broken.mockRestore() };
 	};
 
 	const saysRemoved = (t: Awaited<ReturnType<typeof removedOne>>) =>
@@ -261,17 +271,22 @@ describe("A schedule's waiting message the person deletes", () => {
 		await pl.resolve<InstanceType<typeof ThreadLifecycleService>>(ThreadLifecycleService)!.teardownDue(new Date(Date.parse(undoUntil) + 1));
 		await t.lifecycle.process(t.at);
 
-		expect([(await t.causes()).at(-1), await t.state()]).toEqual(["removed", "cancelled"]);
+		expect([(await t.causes()).at(-1), await t.state()]).toEqual(["removed", "skipped"]);
 	}, 90_000);
 
 	it("says it was removed when the thread is stopped right after", async () => {
 		const t = await removedOne();
 		await pl.api(`${threadPath(t.id)}/cancel`, { method: "POST" });
-		await saysRemoved(t);
-
-		// A Stop holds the schedule's wake; the removed one ends.
 		await t.lifecycle.process(t.at);
+		await saysRemoved(t);
 		expect(await t.state()).toBe("skipped");
+
+		// Continue brings back what the Stop held, never what the person removed.
+		await pl.api(`/threads/${t.id}/scheduled/resume`, { method: "POST" });
+		await t.cron.tick(t.at);
+		await t.lifecycle.process(t.at);
+		expect(await t.kept()).toEqual({ state: "taken_back", said: 0 });
+		expect(await t.prisma.threadWake.count({ where: { threadId: t.id, kind: "cron" } })).toBe(1);
 	}, 90_000);
 
 	it("is looked at again when its removal could not be recorded", async () => {
@@ -282,17 +297,6 @@ describe("A schedule's waiting message the person deletes", () => {
 		t.mend();
 		await t.lifecycle.process(t.at);
 		expect([(await t.causes()).at(-1), await t.state()]).toEqual(["removed", "skipped"]);
-	}, 90_000);
-
-	it("says it was removed once the turn ends when that could not be recorded and its wake is already over", async () => {
-		const t = await removedOne({ unrecorded: true });
-		expect(await t.causes()).not.toContain("removed");
-		await t.prisma.threadWake.updateMany({ where: { threadId: t.id, kind: "cron" }, data: { state: "cancelled" } });
-
-		t.mend();
-		await pl.api(`${threadPath(t.id)}/cancel`, { method: "POST" });
-
-		await saysRemoved(t);
 	}, 90_000);
 
 	it("doesn't cost the schedule its next time when that is the first pass after", async () => {

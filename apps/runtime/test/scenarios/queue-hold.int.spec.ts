@@ -13,13 +13,11 @@ import { eventually, ScenarioApp } from "./support/scenario-app.js";
 vi.setConfig({ testTimeout: 60_000 });
 
 const pl = new ScenarioApp();
-const preview = (on: boolean) => pl.api("/previews/message-queue", { method: "PUT", body: { on } });
 const resumesAfterRestart = (on: boolean) =>
 	pl.api("/settings/harness", { method: "PATCH", body: { resumeAfterRestart: on } });
 
 beforeAll(async () => {
 	await pl.boot();
-	await preview(true);
 }, 120_000);
 
 afterAll(async () => {

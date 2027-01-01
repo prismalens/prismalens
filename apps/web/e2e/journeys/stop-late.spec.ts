@@ -58,6 +58,9 @@ test("a Stop pressed as the next message starts leaves that message running, wit
 	await visit(page, threadPath(id));
 	const stop = page.getByTestId("composer-stop");
 	await expect(stop).toBeEnabled();
+	await expect(
+		page.getByTestId("composer-queued").filter({ hasText: second }),
+	).toBeVisible();
 
 	release(first);
 	await expect
@@ -70,7 +73,9 @@ test("a Stop pressed as the next message starts leaves that message running, wit
 	const next = page
 		.getByTestId("transcript-operator")
 		.filter({ hasText: second });
-	await expect(next).toContainText("waits for the next pause");
+	await expect(
+		page.getByTestId("composer-queued").filter({ hasText: second }),
+	).toBeVisible();
 
 	const answered = page.waitForResponse((r) =>
 		r.url().endsWith(`${api}/cancel`),

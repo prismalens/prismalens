@@ -342,33 +342,19 @@ export class ThreadReading {
 		);
 	}
 
-	/** Messages sent to a thread that its agent has not taken: from threads, and typed ones still queued. */
+	/** Messages sent to a thread that its agent has not taken: those in its queue, and threads' own not yet put there. */
 	private async waitingMessages(id: string): Promise<number> {
-		const [sent, record] = await Promise.all([
+		const [sent, queued] = await Promise.all([
 			this.prisma.threadMessage.findMany({
 				where: { toId: id, state: { in: ["queued", "held"] } },
 				select: { id: true },
 			}),
-			this.prisma.$queryRaw<
-				{ kind: string; id: string | null; delivers: string | null }[]
-			>`
-				SELECT json_extract(event, '$.kind') AS kind,
-					json_extract(event, '$.messageId') AS id,
-					json_extract(event, '$.delivers') AS delivers
-				FROM thread_events
-				WHERE threadId = ${id} AND foldedBy IS NULL
-					AND json_extract(event, '$.kind') IN ('message_queued', 'message_withdrawn', 'operator_message')
-				ORDER BY ordinal`,
+			this.prisma.queueItem.findMany({
+				where: { threadId: id, state: "waiting", kind: "message" },
+				select: { id: true },
+			}),
 		]);
-		const waiting = new Set(sent.map((m) => m.id));
-		for (const r of record) {
-			if (r.kind === "message_queued") {
-				if (r.id) waiting.add(r.id);
-			} else if (r.id) waiting.delete(r.id);
-			for (const d of r.delivers ? (JSON.parse(r.delivers) as string[]) : [])
-				waiting.delete(d);
-		}
-		return waiting.size;
+		return new Set([...sent, ...queued].map((m) => m.id)).size;
 	}
 
 	// ---------- messages and activity ----------

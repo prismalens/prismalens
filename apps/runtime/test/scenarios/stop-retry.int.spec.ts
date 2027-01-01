@@ -23,7 +23,6 @@ const { thread, set, call } = threadKit(pl);
 
 beforeAll(async () => {
 	await pl.boot();
-	await pl.api("/previews/message-queue", { method: "PUT", body: { on: true } });
 }, 120_000);
 
 afterAll(async () => {

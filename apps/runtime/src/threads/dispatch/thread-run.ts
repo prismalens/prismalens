@@ -69,7 +69,6 @@ import {
 	prismalensLaunchPolicy,
 	type QueuePort,
 	type RunThreadOptions,
-	type SteerPort,
 	scriptRunsNote,
 	type ThreadSink,
 	withSender,
@@ -203,7 +202,6 @@ export interface JobIo {
 	/** Told the agent the run resolved. */
 	startedOn?(agent: string): void;
 	signal: AbortSignal;
-	steer?: SteerPort;
 	/** The thread's stored queue; this run takes its next messages from it. */
 	queue?: QueuePort;
 	/** Answers the agent's asks; the operator's Approve or Deny (#673 w21). */
@@ -218,14 +216,12 @@ export interface JobIo {
 const notCancelled = (e: unknown) =>
 	`Failed to persist cancelled status: ${e instanceof Error ? e.message : String(e)}`;
 
-async function commandOptions(
+function commandOptions(
 	ports: RunPorts,
 	runId: string,
 	harness: HarnessId,
-): Promise<Pick<RunThreadOptions, "onCommands" | "allowances">> {
-	const allowances = await ports.allowances?.(runId);
+): Pick<RunThreadOptions, "onCommands"> {
 	return {
-		...(allowances ? { allowances } : {}),
 		...(ports.recordAgentCommands
 			? {
 					onCommands: (commands) => {
@@ -467,11 +463,7 @@ async function runJobInternal(
 				return null;
 			});
 		const usage = usageWriter(ports, runId);
-		const sender = turnSender(
-			{ origin: openingOrigin(data) },
-			io.steer,
-			io.queue,
-		);
+		const sender = turnSender({ origin: openingOrigin(data) }, io.queue);
 		const shared = await sharedOf(ports, selection.harness, workspace.cwd, {
 			id: runId,
 			gateway: gateway ?? null,
@@ -530,13 +522,12 @@ async function runJobInternal(
 				},
 				onUsage: usage.onUsage,
 				signal: io.signal,
-				...(sender.steer ? { steer: sender.steer } : {}),
 				...(sender.queue ? { queue: sender.queue } : {}),
 				...(data.fromQueue ? { opensFromQueue: true } : {}),
 				...(io.permission ? { permission: io.permission } : {}),
 				...io.asks,
 				...(io.subagents ? { subagents: io.subagents } : {}),
-				...(await commandOptions(ports, runId, harness)),
+				...commandOptions(ports, runId, harness),
 				...OPEN_ENDED,
 				attachmentsDir: runAttachmentsDir(runId),
 				transcriptFile: runTranscriptFile(runId),
@@ -1177,7 +1168,7 @@ async function runFollowUp(
 		// The new session's first usage lands after the old one is cleared (ruling 13).
 		let handedOff: Promise<void> = Promise.resolve();
 		const usage = usageWriter(ports, id, () => handedOff);
-		const sender = turnSender(said, io.steer, io.queue);
+		const sender = turnSender(said, io.queue);
 		const shared = await sharedOf(
 			ports,
 			harness,
@@ -1232,13 +1223,12 @@ async function runFollowUp(
 				},
 				onUsage: usage.onUsage,
 				signal: io.signal,
-				...(sender.steer ? { steer: sender.steer } : {}),
 				...(sender.queue ? { queue: sender.queue } : {}),
 				...(data.fromQueue ? { opensFromQueue: true } : {}),
 				...(io.permission ? { permission: io.permission } : {}),
 				...io.asks,
 				...(io.subagents ? { subagents: io.subagents } : {}),
-				...(await commandOptions(ports, id, harness)),
+				...commandOptions(ports, id, harness),
 				...OPEN_ENDED,
 				attachmentsDir: runAttachmentsDir(id),
 				transcriptFile: runTranscriptFile(id),

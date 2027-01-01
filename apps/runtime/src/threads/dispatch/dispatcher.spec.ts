@@ -101,7 +101,6 @@ function controllableRunner() {
 	const cancelled: string[] = [];
 	const killed: string[] = [];
 	const sinks = new Map<string, RunSink>();
-	const messages: string[] = [];
 	const asks: Array<{ to: string; askId: string; approve: boolean }> = [];
 
 
@@ -116,10 +115,6 @@ function controllableRunner() {
 		return {
 			done,
 			cancel: () => cancelled.push(j.id),
-			message: (said, mode) => {
-				messages.push(`${j.id} ${mode}:${said.text}`);
-				return mode === "now" ? "sent" : "queued";
-			},
 			answer: (askId, answer) => {
 				const approve =
 					answer.kind === "permission" && answer.decision === "approve";
@@ -134,7 +129,7 @@ function controllableRunner() {
 		};
 	};
 
-	return { runner, started, finish, cancelled, killed, sinks, messages, asks };
+	return { runner, started, finish, cancelled, killed, sinks, asks };
 }
 
 const OPTS = { concurrency: 2 };
@@ -342,19 +337,16 @@ describe("Dispatcher", () => {
 			await dispatcher.stop();
 		});
 
-		it("hands out a thread's own run, to cancel, message and answer (#743)", async () => {
-			const { runner, cancelled, messages, asks } = controllableRunner();
+		it("hands out a thread's own run, to cancel and answer (#743)", async () => {
+			const { runner, cancelled, asks } = controllableRunner();
 			store.pending = [job(1), job(2)];
 			const dispatcher = new Dispatcher(store, bus, runner, OPTS);
 			expect(dispatcher.run("inv-1")).toBeNull();
 
 			await dispatcher.tick();
-			const said = { text: "check the TTL", origin: { kind: "person" as const } };
-			expect(dispatcher.run("inv-1")?.message?.(said, "now")).toBe("sent");
 			expect(dispatcher.run("inv-2")?.answer?.("ask-1", { kind: "permission", decision: "approve" })).toEqual({ outcome: "approved" });
 			dispatcher.run("inv-2")?.cancel();
 
-			expect(messages).toEqual(["job-1 now:check the TTL"]);
 			expect(asks).toEqual([{ to: "job-2", askId: "ask-1", approve: true }]);
 			expect(cancelled).toEqual(["job-2"]);
 			await dispatcher.stop();
@@ -657,7 +649,6 @@ describe("Dispatcher", () => {
 				return {
 					done,
 					cancel: () => {},
-					message: () => "sent",
 					answer: () => ({ outcome: "approved" }),
 					kill: () => resolve({ outcome: "cancelled" }),
 					get working() {

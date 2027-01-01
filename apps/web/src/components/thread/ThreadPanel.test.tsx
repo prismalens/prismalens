@@ -16,6 +16,9 @@ const state = vi.hoisted(() => ({
 	opened: [] as unknown[],
 }));
 
+vi.mock("@/lib/api/hooks/use-thread-line", () => ({
+	useThreadLine: () => ({ data: undefined }),
+}));
 vi.mock("@/lib/api/orpc-client", () => ({
 	orpc: {
 		threadRuns: {

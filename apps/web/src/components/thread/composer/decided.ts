@@ -11,9 +11,7 @@ export interface AutoDecision {
 	title: string;
 	toolKind: string | null;
 	outcome: "approved" | "blocked";
-	why: "mode" | "rule" | "mode-kept" | "unattended";
-	/** The Always allow that answered, which Settings can open. */
-	allowanceId?: string;
+	why: "mode" | "mode-kept" | "unattended";
 }
 
 const DECIDED_READS = new Set(["read", "search"]);
@@ -41,8 +39,7 @@ export function decidedForYou(
 			out.push({
 				...base,
 				outcome: "approved",
-				why: e.allowanceId ? "rule" : "mode",
-				...(e.allowanceId ? { allowanceId: e.allowanceId } : {}),
+				why: "mode",
 			});
 		} else if (e.outcome === "mode_kept" || e.outcome === "unattended")
 			out.push({

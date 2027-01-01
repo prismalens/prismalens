@@ -17,12 +17,10 @@ import {
 	defaultAccessOf,
 	useAgentChoice,
 } from "@/components/agent/AgentPicker";
-import { ActionButton } from "@/components/kit/ActionButton";
 import { settingOf } from "@/components/kit/registry";
 import { Confirm } from "@/components/shared/Confirm";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
-import { Loading, Problem } from "@/components/shared/State";
 import {
 	agentNote,
 	asksLine,
@@ -31,12 +29,6 @@ import {
 	permissionLine,
 } from "@/lib/access-levels";
 import { useUpdateHarnessSettings } from "@/lib/api/hooks";
-import {
-	useAllowances,
-	useRemoveAllowance,
-	useSetAllowanceEverywhere,
-} from "@/lib/api/hooks/use-allowances-orpc";
-import { allowanceAnchor } from "@/lib/ask-lines";
 import { AxisSelect, LEVEL_OPTIONS } from "./HarnessSettings";
 
 /** The one level whose risk the row states and a second confirm guards. */
@@ -92,78 +84,7 @@ export function PermissionsSettings() {
 					</Pool>
 				)}
 			</SettingGroup>
-			<AlwaysAllowed />
 		</div>
-	);
-}
-
-/** What Always allow holds, each with a way to take it back. */
-function AlwaysAllowed() {
-	const allowed = useAllowances();
-	const remove = useRemoveAllowance();
-	const place = useSetAllowanceEverywhere();
-	const setting = settingOf("permissions.alwaysAllowed");
-	return (
-		<SettingGroup
-			title={setting.label}
-			description={setting.sentence}
-			testId={setting.anchor}
-		>
-			{allowed.isError ? (
-				<Problem
-					text="Couldn’t read the list."
-					onRetry={() => void allowed.refetch()}
-				/>
-			) : !allowed.data ? (
-				<Loading />
-			) : allowed.data.length === 0 ? (
-				<p className="text-body text-text-2">Nothing yet</p>
-			) : (
-				<Pool>
-					{allowed.data.map((a) => (
-						<SettingRow
-							key={a.id}
-							label={
-								<code className="font-mono text-mono [overflow-wrap:break-word]">
-									{a.label}
-								</code>
-							}
-							testId="permissions-always-row"
-							anchor={allowanceAnchor(a.id)}
-						>
-							<AxisSelect
-								value={a.everywhere ? "every" : "own"}
-								options={[
-									...(a.place.name === null
-										? []
-										: [{ value: "own" as const, label: a.place.name }]),
-									{ value: "every" as const, label: "Every project" },
-								]}
-								label={`Where it holds: ${a.label}`}
-								testId="permissions-always-place"
-								disabled={place.isPending}
-								onChange={(v) =>
-									place.mutate({ id: a.id, everywhere: v === "every" })
-								}
-							/>
-							<ActionButton
-								action="decision.undo"
-								ctx={{
-									title: a.label,
-									undo: () => remove.mutateAsync(a.id),
-									facts: {},
-								}}
-								variant="secondary"
-								aria-label={`Remove ${a.label}`}
-								data-testid="permissions-always-remove"
-							>
-								Remove
-							</ActionButton>
-						</SettingRow>
-					))}
-				</Pool>
-			)}
-		</SettingGroup>
 	);
 }
 

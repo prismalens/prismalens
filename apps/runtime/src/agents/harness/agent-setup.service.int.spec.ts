@@ -571,7 +571,7 @@ describe("a stored set this version can't read", () => {
 			(e: { name: string; code?: string; message: string }) => ({ name: e.name, code: e.code, message: e.message }),
 		);
 
-	// The corrupt fixture's one warning stays out of the test output; any other reaches the warnings gate.
+	// The corrupt fixture's one warning stays out of the test output.
 	const EXPECTED_WARNING = 'Unreadable PrismaLens set: [{"code":"invalid_type","path":[0,"hash"]}]';
 	let filtered: { mockRestore(): void };
 	beforeEach(() => {

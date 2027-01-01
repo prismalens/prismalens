@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 import type { CanonicalEvent } from "@prismalens/wire/schemas";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RESTART_NOTE } from "./handoff.js";
-import { createSteerChannel, runThread } from "./run-thread.js";
+import { runThread } from "./run-thread.js";
+import { lineQueue } from "./__fixtures__/line-queue.js";
 import { readJsonl } from "./__fixtures__/read-jsonl.js";
 
 type Options = Parameters<typeof runThread>[0];
@@ -66,45 +67,26 @@ const messages = (events: CanonicalEvent[]) =>
 	);
 
 describe("a message whose turn never went out", () => {
-	it("a queued line reads not delivered when Stop lands in its turn's start snapshot", async () => {
+	it("a queued message is reported to the queue as stopped and unsent, and never said, when Stop lands in its turn's start snapshot", async () => {
 		const stop = new AbortController();
-		const steer = createSteerChannel();
+		const queue = lineQueue();
 		let starts = 0;
 		const { events, prompts } = await run("resume", {
 			signal: stop.signal,
-			steer: steer.port,
+			queue: queue.port,
 			onTurn: async (phase) => {
 				if (phase !== "start") return;
 				starts++;
-				if (starts === 1) steer.send({ text: "second message", origin: { kind: "person" } }, "queue", undefined, LINE_ID);
+				if (starts === 1) queue.add({ id: LINE_ID, text: "second message", origin: { kind: "person" } });
 				else stop.abort();
 			},
 		});
 		expect(prompts).toHaveLength(1);
 		expect(messages(events)).toEqual([
 			{ text: "hello", id: undefined, delivered: true },
-			{ text: "second message", id: LINE_ID, delivered: false },
 		]);
+		expect(queue.ends).toEqual([[LINE_ID, "stopped", false]]);
 		expect(events.at(-1)).toMatchObject({ kind: "error", message: "thread cancelled" });
-	}, 30_000);
-
-	it("a queued line reads delivered once, with its receipt, when its turn went out", async () => {
-		const steer = createSteerChannel();
-		let sent = false;
-		const { events, prompts } = await run("resume", {
-			steer: steer.port,
-			onTurn: async (phase) => {
-				if (phase !== "start" || sent) return;
-				sent = true;
-				steer.send({ text: "second message", origin: { kind: "person" } }, "queue", undefined, LINE_ID);
-			},
-		});
-		expect(prompts).toHaveLength(2);
-		expect(messages(events)).toEqual([
-			{ text: "hello", id: undefined, delivered: true },
-			{ text: "second message", id: LINE_ID, delivered: true },
-		]);
-		expect(events.flatMap((e) => (e.kind === "message_received" ? [e.messageIds] : []))).toEqual([[LINE_ID]]);
 	}, 30_000);
 
 	it.each([
@@ -173,18 +155,18 @@ it("a retry of a resumed command's lead turn names the command", async () => {
 }, 30_000);
 
 it("a retry of a queued message's turn names that message, not the follow-up before it", async () => {
-	const steer = createSteerChannel();
+	const queue = lineQueue();
 	let queued = false;
 	const { events, prompts } = await run(
 		"resume",
 		{
-			steer: steer.port,
+			queue: queue.port,
 			sleep: async () => {},
 			resume: { sessionId: "ses_old", heads: [], text: "carry on", mode: "queue", messageId: COMMAND_ID },
 			onTurn: async (phase) => {
 				if (phase !== "start" || queued) return;
 				queued = true;
-				steer.send({ text: "second message", origin: { kind: "person" } }, "queue", undefined, LINE_ID);
+				queue.add({ id: LINE_ID, text: "second message", origin: { kind: "person" } });
 			},
 		},
 		{ FAKE_LOAD_SESSION: "1", FAKE_RATE_LIMIT_ON: "second message" },
