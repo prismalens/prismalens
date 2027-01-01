@@ -77,20 +77,22 @@ describe("Walk: a person picks an answer the agent offers to remember", () => {
 		const id = await start(project.id);
 		const first = await waitingAsk(id);
 		expect(first.permission?.options).toEqual([
-			{ optionId: "once", name: "Yes", kind: "allow_once" },
+			{ optionId: "once", name: "Yes", kind: "allow_once", at: 0 },
 			{
 				optionId: "always-cart",
 				name: "Yes, and don't ask again for pnpm test cart",
 				kind: "allow_always",
+				at: 1,
 			},
 			{
 				optionId: "always-pnpm",
 				name: "Yes, and don't ask again for pnpm commands in this project",
 				kind: "allow_always",
+				at: 2,
 			},
-			{ optionId: "reject", name: "No", kind: "reject_once" },
+			{ optionId: "reject", name: "No", kind: "reject_once", at: 3 },
 		]);
-		expect(await answer(id, first.askId, { decision: "approve", optionId: "always-pnpm" })).toEqual({
+		expect(await answer(id, first.askId, { decision: "approve", option: 2 })).toEqual({
 			outcome: "approved",
 		});
 		expect(await said(id, "The cart tests ran.")).toContain("Permission reply: always-pnpm.");
@@ -109,7 +111,7 @@ describe("Walk: a person picks an answer the agent offers to remember", () => {
 		const id = await start((await pl.projectWithRepo("not-offered")).id);
 		const ask = await waitingAsk(id);
 		const res = await pl.fetchAs("POST", `${threadPath(id)}/asks/${ask.askId}`, {
-			answer: { kind: "permission", decision: "approve", optionId: "always-everything" },
+			answer: { kind: "permission", decision: "approve", option: 4 },
 		});
 		expect([res.status, ((await res.json()) as { code: string }).code]).toEqual([400, "BAD_REQUEST"]);
 		expect((await waitingAsk(id)).askId).toBe(ask.askId);

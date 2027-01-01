@@ -101,7 +101,7 @@ export function AskAnswers({
 			</Hint>
 			{choices?.options.map((o) => (
 				<Button
-					key={o.optionId}
+					key={o.at}
 					variant="secondary"
 					size="sm"
 					disabled={busy}

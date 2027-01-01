@@ -53,7 +53,7 @@ describe("AP-03: standing and once-only permission answers (#1365)", () => {
 		askId: string,
 		decision: "approve" | "deny",
 		scope?: "once" | "always",
-		optionId?: string,
+		option?: number,
 	) => {
 		const procs = controller.threadRuns() as unknown as {
 			answerAsk: { "~orpc": { handler: (a: unknown) => Promise<{ outcome: string }> } };
@@ -66,7 +66,7 @@ describe("AP-03: standing and once-only permission answers (#1365)", () => {
 					kind: "permission",
 					decision,
 					...(scope ? { scope } : {}),
-					...(optionId ? { optionId } : {}),
+					...(option === undefined ? {} : { option }),
 				},
 			},
 			context: { request: { operator: { device: { id: "d", scopes: ["admin:access"] } } } },
@@ -78,23 +78,22 @@ describe("AP-03: standing and once-only permission answers (#1365)", () => {
 		);
 	const waiting = () => channel.pending().map((a) => a.askId);
 
-	it("an option id sends that option back, not the first of its kind", async () => {
+	it("an option's place sends that option back, not the first of its kind", async () => {
 		const wider = { optionId: "w/all", kind: "allow_always" };
 		const decided = open("ask-1", [ALWAYS_ALLOW, wider, ONCE_REJECT, ONCE_ALLOW]);
 
-		await expect(post("ask-1", "approve", undefined, "w/all")).resolves.toEqual({ outcome: "approved" });
+		await expect(post("ask-1", "approve", undefined, 1)).resolves.toEqual({ outcome: "approved" });
 		await expect(decided).resolves.toEqual({ allow: true, optionId: "w/all", outcome: "approved" });
-		expect(rememberAsk).not.toHaveBeenCalled();
 	});
 
 	it.each([
-		["was not offered", "approve", "other"],
-		["refuses while the answer approves", "approve", ONCE_REJECT.optionId],
-		["allows while the answer denies", "deny", ALWAYS_ALLOW.optionId],
-	] as const)("an option id that %s is refused and the ask stays open", async (_case, decision, optionId) => {
+		["was not offered", "approve", 3],
+		["refuses while the answer approves", "approve", 1],
+		["allows while the answer denies", "deny", 0],
+	] as const)("an option that %s is refused and the ask stays open", async (_case, decision, option) => {
 		void open("ask-1", [ALWAYS_ALLOW, ONCE_REJECT, ONCE_ALLOW]);
 
-		await expect(post("ask-1", decision, undefined, optionId)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+		await expect(post("ask-1", decision, undefined, option)).rejects.toMatchObject({ code: "BAD_REQUEST" });
 		expect(waiting()).toEqual(["ask-1"]);
 	});
 

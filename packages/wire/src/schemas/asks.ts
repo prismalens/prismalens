@@ -73,6 +73,8 @@ export const AskPermissionOptionSchema = /* @__PURE__ */ lazySchema(() =>
 			"reject_once",
 			"reject_always",
 		]),
+		/** Its place in the agent's list, which an answer sends: redaction can rewrite the id. */
+		at: z.number().int().min(0).optional(),
 	}),
 );
 export type AskPermissionOption = z.infer<typeof AskPermissionOptionSchema>;
@@ -221,8 +223,8 @@ export const AskAnswerSchema = /* @__PURE__ */ lazySchema(() =>
 			decision: z.enum(["approve", "deny"]),
 			/** `tree` only answers a `source.kind = "tool"` ask, and needs the host. */
 			scope: z.enum(["once", "always", "tree"]).optional(),
-			/** The agent's own option, sent back as it is; it decides over `scope` and must fit `decision`. */
-			optionId: z.string().min(1).optional(),
+			/** The chosen option's `at`. The agent gets that very option; it decides over `scope` and must fit `decision`. */
+			option: z.number().int().min(0).optional(),
 			/** Queued to the session as a message straight after the rejection. */
 			reason: z.string().trim().min(1).max(2000).optional(),
 		}),

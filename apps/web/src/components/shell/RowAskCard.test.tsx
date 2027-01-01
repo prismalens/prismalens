@@ -198,6 +198,7 @@ describe("the answers an agent will remember, in the sidebar card", () => {
 		optionId: "s",
 		name: "Yes, and don't ask again for npm",
 		kind: "allow_always",
+		at: 2,
 	};
 
 	it.each([

@@ -595,10 +595,8 @@ export function createAskChannel(
 			const entry = waiting.get(askId);
 			if (!entry || answer.kind !== "permission") return null;
 			const approve = answer.decision === "approve";
-			if (answer.optionId !== undefined) {
-				const chosen = entry.req.options.find(
-					(o) => o.optionId === answer.optionId,
-				);
+			if (answer.option !== undefined) {
+				const chosen = entry.req.options[answer.option];
 				if (!chosen?.kind?.startsWith(approve ? "allow_" : "reject_"))
 					return "invalid";
 				entry.settle(

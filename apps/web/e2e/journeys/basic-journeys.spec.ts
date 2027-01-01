@@ -239,7 +239,9 @@ async function answer(
 				: {
 						kind: "permission",
 						decision: "approve",
-						...(action === "allow" ? { scope: "once" } : { optionId: option }),
+						...(action === "allow"
+							? { scope: "once" }
+							: { option: expect.any(Number) }),
 					},
 	});
 	expect(res.status(), await res.text()).toBe(200);

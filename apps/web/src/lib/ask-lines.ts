@@ -59,7 +59,9 @@ const isAllow = (o: AskPermissionOption) => o.kind.startsWith("allow_");
 export function agentChoices(ask: PendingAsk): AskPermissionOption[] {
 	if (ask.source.kind === "tool") return [];
 	const kept = (kind: AskPermissionOption["kind"]) =>
-		ask.permission?.options.filter((o) => o.kind === kind) ?? [];
+		ask.permission?.options.filter(
+			(o) => o.kind === kind && o.at !== undefined,
+		) ?? [];
 	return [...kept("reject_always"), ...kept("allow_always")];
 }
 
@@ -67,7 +69,7 @@ export function agentChoices(ask: PendingAsk): AskPermissionOption[] {
 export const choose = (o: AskPermissionOption) => ({
 	kind: "permission" as const,
 	decision: isAllow(o) ? ("approve" as const) : ("deny" as const),
-	optionId: o.optionId,
+	option: o.at,
 });
 
 /**

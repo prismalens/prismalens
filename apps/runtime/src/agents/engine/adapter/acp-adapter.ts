@@ -725,12 +725,13 @@ export class AcpAdapter {
 				: null;
 		// From the request alone, as the run's policy sees it, so a remembered ask matches it (#1020).
 		const identity = askIdentity(toolCall);
-		// As the agent offered them, since an answer sends the id back; an unknown kind is dropped.
-		const offered = options.flatMap((o) => {
+		// As the agent offered them, each with its place in that list; an unknown kind is dropped.
+		const offered = options.flatMap((o, at) => {
 			const parsed = AskPermissionOptionSchema.safeParse({
 				optionId: o.optionId,
 				name: o.name?.trim() || o.optionId,
 				kind: o.kind,
+				at,
 			});
 			return parsed.success ? [parsed.data] : [];
 		});

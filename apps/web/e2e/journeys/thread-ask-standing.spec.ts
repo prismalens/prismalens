@@ -66,7 +66,7 @@ test.describe("a thread's own run waiting on a permission ask", () => {
 			answer: {
 				kind: "permission",
 				decision: "approve",
-				optionId: "allow_always",
+				option: 1,
 			},
 		});
 		expect({ status: response.status(), body: await response.json() }).toEqual({

@@ -260,6 +260,7 @@ const APPROVAL = ask({
 				optionId: "w",
 				name: "Yes, and don't ask again for kubectl rollout commands",
 				kind: "allow_always",
+				at: 1,
 			},
 			{ optionId: "d", name: "Deny", kind: "reject_once" },
 		],

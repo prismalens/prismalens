@@ -898,9 +898,9 @@ describe("the answers an agent will remember, in the dock card", () => {
 			"two yeses and a no are offered",
 			[yes, ...once, yesAll, no],
 			[
-				[no.name, "deny", "n-1"],
-				[yes.name, "approve", "s-1"],
-				[yesAll.name, "approve", "s-2"],
+				[no.name, "deny", 4],
+				[yes.name, "approve", 0],
+				[yesAll.name, "approve", 3],
 			],
 		],
 	])(
@@ -908,7 +908,11 @@ describe("the answers an agent will remember, in the dock card", () => {
 		async (_case, options, sent) => {
 			const ask = baseAsk({
 				kind: "permission",
-				permission: { toolKind: "execute", command: "npm test", options },
+				permission: {
+					toolKind: "execute",
+					command: "npm test",
+					options: options.map((o, at) => ({ ...o, at })),
+				},
 			} as Partial<PendingAsk>);
 			await act(async () => {
 				root.render(
@@ -928,10 +932,10 @@ describe("the answers an agent will remember, in the dock card", () => {
 			);
 			for (const choice of choices) await act(async () => choice.click());
 			expect(mockAnswerMutate.mock.calls.map((c) => c[0].answer)).toEqual(
-				sent.map(([, decision, optionId]) => ({
+				sent.map(([, decision, option]) => ({
 					kind: "permission",
 					decision,
-					optionId,
+					option,
 				})),
 			);
 		},
