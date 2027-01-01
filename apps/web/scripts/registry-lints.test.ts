@@ -165,12 +165,15 @@ function counts(lines: string[]): Record<string, number> {
 	return tally;
 }
 
+// Each case starts Biome through pnpm, which takes over a minute on a loaded machine.
+const LINT_MS = 300_000;
+
 describe("L10, L11 and L12", () => {
 	afterAll(removeFixtures);
 
 	it(
 		"counts each [L10], [L11] and [L12] line on the spellings that must fire, and none on img, dialog, status, a test getByRole(\"listbox\"), a kit file, a named mutate handler or import type from cmdk",
-		{ timeout: 60_000 },
+		{ timeout: LINT_MS },
 		() => {
 			removeFixtures();
 			writeFixtures();
@@ -214,7 +217,7 @@ const L13 = "[L13] A read hook's data taken without its state. Fix: wrap the que
 
 describe("L13 read data", () => {
 	afterAll(removeFixtures);
-	it("reports hook data destructuring and nullish data fallbacks, but excludes documented fallbacks, non-hooks, API files and tests", { timeout: 60_000 }, () => {
+	it("reports hook data destructuring and nullish data fallbacks, but excludes documented fallbacks, non-hooks, API files and tests", { timeout: LINT_MS }, () => {
 		removeFixtures();
 		mkdirSync(fixtureDir, { recursive: true });
 		const apiFile = join(src, "lib/api/lint-fixture-l13.ts");
@@ -250,7 +253,7 @@ const b = q.data ?? [];
 
 describe("one-confirm", () => {
 	afterAll(removeFixtures);
-	it("reports an import of the alert dialog and of its inner file, and stays quiet on the plain dialog and in shared/Confirm", { timeout: 60_000 }, () => {
+	it("reports an import of the alert dialog and of its inner file, and stays quiet on the plain dialog and in shared/Confirm", { timeout: LINT_MS }, () => {
 		removeFixtures();
 		mkdirSync(fixtureDir, { recursive: true });
 		const fire = (module: string) => `export { AlertDialog } from "@/components/ui/${module}";\n`;

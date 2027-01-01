@@ -38,8 +38,9 @@ async function setTree(agentsStartThreads: "ask" | "allow" | "never", pairPerDay
 	});
 }
 
+// A report a turn ended before reading is recorded `delivered: false` and sent again, so only the delivered ones count.
 const heard = async (id: string) =>
-	(await eventsOf(id)).flatMap((e) => (e.kind === "operator_message" && e.origin?.kind === "child" ? [e] : []));
+	(await eventsOf(id)).flatMap((e) => (e.kind === "operator_message" && e.delivered && e.origin?.kind === "child" ? [e] : []));
 
 /** Where each report to `id` is, so a timeout names the hop that lost it: the start, the send, the queue or the reopen. */
 async function reportsTo(id: string) {
