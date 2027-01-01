@@ -98,6 +98,25 @@ describe("SettingsService (#1066)", () => {
 		expect(fakeTx.attachment.deleteMany.mock.calls).toEqual([[{}]]);
 	});
 
+	it("resetData also deletes the own-write ledger, which no relation reaches (#1179)", async () => {
+		const del = () => ({ deleteMany: vi.fn(async () => ({ count: 0 })) });
+		const fakeTx = {
+			thread: { ...del(), count: vi.fn(async () => 0) },
+			job: { count: vi.fn(async () => 0) },
+			prDelivery: del(),
+			prOwnWrite: del(), threadBatch: del(),
+			attachment: del(),
+		};
+		const prisma = {
+			agentInstance: { findMany: vi.fn(async () => []) },
+			$transaction: vi.fn(
+				async (cb: (tx: typeof fakeTx) => Promise<unknown>) => cb(fakeTx),
+			),
+		} as unknown as PrismaService;
+		await new SettingsService(prisma).resetData();
+		expect(fakeTx.prOwnWrite.deleteMany).toHaveBeenCalledTimes(1);
+	});
+
 	it("resetData and factoryReset refuse while a cancelled run's job still runs, and delete nothing", async () => {
 		const del = () => ({ deleteMany: vi.fn(async () => ({ count: 0 })) });
 		const fakeTx = {
