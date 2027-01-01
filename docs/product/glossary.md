@@ -8,11 +8,11 @@ The words PrismaLens uses for its own concepts, in the code, the UI and reviews.
 
 **Ask**: a request from the agent that waits for the person, shown as a card with Approve and Decline.
 
-**Line**: the messages waiting to go to a thread, in the order they were sent.
+**Queue**: the messages waiting to go to a thread, in the order they were sent.
 
-**Fault**: something that stops a turn from going on. Its kind (retry, tell or help) says what PrismaLens does about it; see [faults](10_faults.md).
+**Fault**: something that stops a turn from going on. Its kind (retry, tell or help) says what PrismaLens does about it; see [faults](faults.md).
 
-**Sub-agent**: a helper an agent starts inside its own session. It belongs to that thread and isn't a thread itself; see [threads](03_threads.md).
+**Sub-agent**: a helper an agent starts inside its own session. It belongs to that thread and isn't a thread itself; see [threads](sub-agents.md).
 
 **Project**: one or more folders on your computer, or a git URL, that threads work in. Each folder may or may not be a git repository.
 

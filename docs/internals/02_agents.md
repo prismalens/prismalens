@@ -2,29 +2,23 @@
 
 An agent is a coding CLI the user already has. PrismaLens starts it as a child process and talks to it over ACP on stdio. A launch row says how to start it; a provider descriptor says what it is to the rest of the app.
 
+What this does for a person is in [agents and permissions](../product/agents-and-permissions.md). This page is how it is built.
+
 ## Where it lives
 
 - **Launch rows**: `packages/agent-host/src/registry/agents/`, one file per agent, plus permission levels in `registry/levels.ts` and isolation in `registry/isolation.ts`. `src/launch.ts` turns a row into a command, an environment and config files; `src/probe.ts` checks readiness.
 - **Descriptors**: `packages/wire/src/providers/agent/<id>/`. Name, sign-in methods, install and update hints, the facts the readiness check found, and a `pin.json` with tested versions. A descriptor names its launch row by id and imports nothing built, so the browser can read it.
-- **Adapters**: `packages/agent-adapters`. For an agent that doesn't speak ACP itself, PrismaLens ships a pinned adapter. The adapter runs the user's own installed CLI, never a bundled copy.
+- **Adapters**: `packages/agent-adapters`. For an agent that doesn't speak ACP itself, PrismaLens ships a pinned adapter. The adapter runs the agent program selected for the thread: the user's own install, or PrismaLens's copy where the user chose it. It never carries one inside itself.
 
 ## How it works
 
-**One vocabulary for permission.** Every agent gets the same four levels: Ask always, Auto-accept edits, Auto and Full access. Each launch row maps a level to the agent's own mode, with a fallback when the agent refuses it, or a config patch. An agent with no modes of its own has every permission request answered by PrismaLens; see [trust](08_trust.md) for what each level and the `Auto` reviewer allow.
-
 **The environment is built in layers.** Every run starts from the user's environment minus PrismaLens's own secrets; see [trust](08_trust.md). `launch.ts` then layers stored values, the row's settings and the caller's overrides.
 
-**Sign-ins carry their terms.** Each sign-in method records what its vendor's terms allow, with the quoted clause and a link. Before a run starts, the app checks those terms against who started it: a person, a schedule or something automatic. `pnpm agent:terms check` fails when a quoted clause has changed at the source.
+**PrismaLens names itself when it connects.** The ACP `initialize` request carries the client's name and version, so an agent can tell which client it is talking to.
 
-**Isolated instances sign in on their own.** An agent instance can get its own home folder, apart from the user's everyday setup. The row says which host variables never reach it and which versions isolation holds for; others are refused.
-
-**A health check starts the agent as a thread would.** It runs with the user's own setup and passes when the agent answers ACP. It never calls the model, so a pass doesn't prove a sign-in or that the provider is up.
-
-**An agent that can't run says why.** An agent that isn't installed can't be chosen. One that turns out not to be signed in when a turn starts shows a sign-in prompt, and one that fails to start shows one error row with the cause; either way the message is kept ([faults](10_faults.md)). Every supported agent gives the same conversation, and one that can't do a part of it, such as reopening a session, says so.
+**What PrismaLens must know about an agent and can't read from it lives in the agent's row.** Whether it retries by itself, sends a typed fault kind, has its own reviewer, takes a message while it works, and which mode each permission level maps to are typed fields of the row, beside its tested versions. No doc lists them per agent.
 
 **Options belong to a model.** An agent lists options only for the selected model, so a check switches, reads and switches back (some reuse the last session's model). Changes unconfirm them.
-
-**An agent copy PrismaLens installed changes only between runs.** Updates follow the vendor's newest release. The old copy stays for a rollback. An agent and its adapter change together when needed.
 
 ## Adding an agent
 

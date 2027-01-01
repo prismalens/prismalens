@@ -2,6 +2,8 @@
 
 PrismaLens runs the user's own agents on the user's own machine, with no sandbox of its own. What it guards is narrow: who can reach the backend, what an agent inherits when it starts, which agent requests wait for a person, what is stored encrypted, and what leaves the machine. [SECURITY.md](../../SECURITY.md) is the reporting policy; this page is how the code carries it.
 
+Permission levels are in [agents and permissions](../product/agents-and-permissions.md), and reaching a paired computer in [paired computers](../product/paired-computers.md).
+
 ## Where it lives
 
 - **Access**: `apps/runtime/src/host/auth/` and `apps/runtime/src/host/access/`, with request checks in `apps/runtime/src/transport/middlewares/`.
@@ -14,21 +16,11 @@ PrismaLens runs the user's own agents on the user's own machine, with no sandbox
 
 **No accounts; devices pair.** The host mints a one-time link and a device exchanges it for a token it keeps until revoked, and a key of its own. Reading takes the token; every route above `view` takes both. Only hashes of tokens are stored, and the link token travels in the URL fragment so it never reaches a server log. Home-wide settings and credentials belong to the host's own session.
 
-**A paired computer is reached through this one.** This is a preview, off until the owner turns it on. The owner pastes a link made on the other computer, and this one becomes its device, with the token and key stored encrypted. The page only ever talks to its own server, which passes a request on when this device could make it here and the other computer lets this one make it there. Pairing, the owner's routes and a third computer are never passed on, and a redirect is refused.
-
 **Every route is closed unless marked public.** `AuthGuard` denies by default; only pairing and health are open. A host-header allowlist stops DNS rebinding, and cross-site requests that change state are refused.
 
 **Secrets are encrypted at rest.** The key comes from the environment, a named file, or a file created on first run with owner-only permissions. A named key file that can't be read is an error, never a quiet new key. Saved tokens show a fingerprint, never their value.
 
 **An agent starts with the user's environment.** Every run inherits it, minus PrismaLens's own secrets, whoever or whatever started the thread. Text that someone other than the person wrote is fenced and marked as data, not instructions.
-
-**A permission level is a promise about what runs without asking.** The agent decides what it asks permission for; PrismaLens never adds an ask of its own, and can't stop what an agent doesn't ask about. A level picks the agent's own mode where it has one (see [agents](02_agents.md)) and answers the asks that arrive. Of the requests an agent sends: at Ask always, only reads pass without a card; at Auto-accept edits, file changes inside the thread's folders do too. At Auto, a reviewer passes what is safe and the rest waits for the person. At Full access, everything passes. The level comes from the thread, else its project, else the app's default, which is Full access.
-
-**Auto is the agent's own reviewer.** PrismaLens doesn't judge what is safe; the agent's reviewer does, and what it won't pass waits for the person. An agent without a reviewer that PrismaLens can select doesn't offer Auto. At Auto, the agent can open a pull request for a branch already pushed in a thread repository, through the tool or with an explicit head on the command line.
-
-**The agent's own settings apply underneath.** An allow or deny rule in the agent's own config files acts before PrismaLens hears of the action: what it allows runs at every level, and what it denies is refused at every level. PrismaLens neither writes those files nor copies their rules, and the thread says when they are in play. Levels don't cover code an agent loads from a repository and runs without asking, such as plugins, hooks and tool servers.
-
-**PrismaLens keeps every "Always allow" itself.** It never passes "allow always" to an agent, so nothing is written into the agent's settings. A rule covers one exact action, in this project or in all projects, and holds whichever agent asks. An ask is settled by the first of these that applies: a rule for the thread, for the project, for all projects, then the level. Every rule, including one a schedule holds, is listed in one place and can be removed there.
 
 **Agent writes are narrow.** The built-in tool opens pull requests through the backend.
 
