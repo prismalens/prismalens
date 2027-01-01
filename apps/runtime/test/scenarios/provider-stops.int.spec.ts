@@ -563,10 +563,10 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 	const said = (evs: Event[]) => evs as unknown as Message[];
 
 	/**
-	 * A thread whose first turn is held while B is queued and C is sent Now: the engine cancels the turn
-	 * and sends B and C as one prompt, the second of the job, and the provider refuses it.
+	 * A thread whose first turn is held while B is queued and C is sent Now: the turn is stopped for C,
+	 * the provider refuses C, and B waits behind it.
 	 */
-	async function refusedBatch(tag: string) {
+	async function refusedNow(tag: string) {
 		const mark = `PL-MARK-${tag}${Date.now()}`;
 		const hold = `hold-${randomUUID().slice(0, 8)}`;
 		const queued = `PL-B-queued-${tag}-${Date.now()}`;
@@ -583,7 +583,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		);
 		await pl.api(`${threadPath(id)}/messages`, { method: "POST", body: { text: queued, mode: "queue" } });
 		await pl.api(`${threadPath(id)}/messages`, { method: "POST", body: { text: now, mode: "now" } });
-		const cut = await eventually(() => row(id), (r) => settled(r), "the batched prompt to be refused", 25_000);
+		const cut = await eventually(() => row(id), (r) => settled(r), "the sent-now message to be refused", 25_000);
 		// A later prompt of the saved session is not held again.
 		releaseRun(hold, pl.fakeState);
 		return { id, mark, queued, now, cut };
@@ -617,39 +617,40 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		expect(again.cutTurnId).not.toBe(cut.cutTurnId);
 	}, 35_000);
 
-	it("Resume of a refused later prompt that carried queued B and Now C sends B and C joined by a blank line again, verbatim, in the same session, not the job's first message", async () => {
-		const { id, mark, queued, now, cut } = await refusedBatch("resume");
+	it("Resume of a refused message sent now sends that message again, verbatim, in the same session, and the one queued before it keeps waiting while it is refused", async () => {
+		const { id, mark, queued, now, cut } = await refusedNow("resume");
 		expect(cut.cutCause).toBe("provider");
-		expect(promptsWith(`${queued}\n\n${now}`)).toHaveLength(1);
+		expect(promptsWith(now)).toEqual([now]);
 
 		const res = await pl.fetchAs("POST", `${threadPath(id)}/resume`, { turnId: cut.cutTurnId });
 		expect(res.status).toBe(200);
 		const again = await eventually(() => row(id), (r) => settled(r, cut.cutTurnId), "the resent prompt to settle", 25_000);
 
 		expect(again.acpSessionId).toBe(cut.acpSessionId);
-		const resent = promptsWith(`${queued}\n\n${now}`);
-		expect(resent).toHaveLength(2);
-		expect(resent[1]).toBe(resent[0]);
-		expect(resent[1]).not.toContain("refused");
+		expect(promptsWith(now)).toEqual([now, now]);
+		expect(promptsWith(queued)).toEqual([]);
+		const line = await pl.api<{ messages: { text: string }[] }>(`${threadPath(id)}/line`);
+		expect(line.messages.map((m) => m.text)).toEqual([queued]);
 		expect(promptsWith(mark).filter((p) => !p.startsWith("You name threads."))).toHaveLength(1);
 	}, 45_000);
 
-	it("skip: true on a refused prompt that carried queued B and Now C sets aside from B, through the last event before the skip, and records one turn_set_aside with the cut turn", async () => {
-		const { id, queued, now, cut } = await refusedBatch("skip");
+	it("skip: true on a refused message sent now sets aside that message alone, through the last event before the skip, and the one queued before it then goes", async () => {
+		const { id, queued, now, cut } = await refusedNow("skip");
 		const before = said(await events(id));
-		const b = before.find((e) => e.kind === "operator_message" && e.delivered === true && e.text === queued);
 		const c = before.find((e) => e.kind === "operator_message" && e.delivered === true && e.text === now);
-		if (!b || !c) throw new Error("B and C were not both delivered");
-		expect(b.seq).toBeLessThan(c.seq);
+		if (!c) throw new Error("C was not delivered");
 
 		const res = await pl.fetchAs("POST", `${threadPath(id)}/resume`, { turnId: cut.cutTurnId, skip: true });
 		expect(res.status).toBe(200);
 		const skipped = await eventually(() => row(id), (r) => r.status === "completed" && r.liveTurn === null && r.cutTurnId === null, "the skip to complete", 25_000);
 
-		// The prompt after the skip leaves out B as well as C: the set-aside range starts at B.
-		const nextPrompts = sessionPrompts(skipped.acpSessionId ?? "");
-		expect(nextPrompts.length).toBeGreaterThan(0);
-		expect(nextPrompts.filter((p) => p.includes(queued))).toEqual([]);
+		const nextPrompts = await eventually(
+			async () => sessionPrompts(skipped.acpSessionId ?? ""),
+			(p) => p.some((x) => x.includes(queued)),
+			"the message queued before it to go",
+			25_000,
+		);
+		expect(nextPrompts.filter((p) => p.includes(queued))).toHaveLength(1);
 		expect(nextPrompts.filter((p) => p.includes(now))).toEqual([]);
 		expect(nextPrompts.some((p) => p.includes(SKIP_NOTE))).toBe(true);
 
@@ -658,7 +659,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		expect(asides).toHaveLength(1);
 		expect(asides[0]).toMatchObject({
 			kind: "turn_set_aside",
-			fromSeq: b.seq,
+			fromSeq: c.seq,
 			throughSeq: before.at(-1)?.seq,
 			turnId: cut.cutTurnId,
 		});
@@ -1461,7 +1462,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		}
 	}, 120_000);
 
-	it("a batch of three queued messages and a Now message, each valid alone with seven 8,000-character quotes, goes again whole after a refusal: every message with its own quote text (CodeRabbit review 6290763397)", async () => {
+	it("a refused message sent now with seven 8,000-character quotes goes again whole, each quote in order", async () => {
 		const hold = `hold-${randomUUID().slice(0, 8)}`;
 		const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
@@ -1473,37 +1474,21 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 			"the first turn to be held",
 			20_000,
 		);
-		const poison = `PL-POISON-D-now-cap-${Date.now()}`;
-		// The scripted agent refuses on the last paragraph, which here is the Now message's last quote.
-		const quoteText = (tag: string, i: number) => `${tag}${i}-${tag === "QD" && i === 6 ? poison : ""}`.padEnd(8000, "x");
-		const quotes = (tag: string) =>
-			Array.from({ length: 7 }, (_, i) => ({ source: { threadId: id, kind: "transcript" }, text: quoteText(tag, i) }));
-		const stamp = Date.now();
-		const texts = { QA: `A says look at the pods ${stamp}`, QB: `B says check the logs ${stamp}`, QC: `C says read the runbook ${stamp}`, QD: `D says go ahead ${stamp}` };
-		await send(id, { text: texts.QA, mode: "queue", quotes: quotes("QA") });
-		await send(id, { text: texts.QB, mode: "queue", quotes: quotes("QB") });
-		await send(id, { text: texts.QC, mode: "queue", quotes: quotes("QC") });
-		await send(id, { text: texts.QD, mode: "now", quotes: quotes("QD") });
-		const cut = await eventually(() => row(id), (r) => settled(r), "the batch to be refused", 30_000);
+		const poison = `PL-POISON-now-cap-${Date.now()}`;
+		// The scripted agent refuses on the last paragraph, which here is the last quote.
+		const quotes = Array.from({ length: 7 }, (_, i) => `Q${i}-${i === 6 ? poison : ""}`.padEnd(8000, "x"));
+		const text = `go ahead ${Date.now()}`;
+		await send(id, { text, mode: "now", quotes: quotes.map((q) => ({ source: { threadId: id, kind: "transcript" }, text: q })) });
+		const cut = await eventually(() => row(id), (r) => settled(r), "the message to be refused", 30_000);
 		releaseRun(hold, pl.fakeState);
 		expect(cut.cutCause).toBe("provider");
 
-		const res = await resume(id, cut.cutTurnId);
-		expect(res.status).toBe(200);
-		await eventually(async () => blocksWith(texts.QD), (p) => p.length === 2, "the whole batch to reach the agent again", 40_000);
-
-		const sent = blocksWith(texts.QD).map(textOf);
-		expect(sent[1]?.length).toBeGreaterThan(200_000);
-		const at = (needle: string) => sent[1]?.indexOf(needle) ?? -1;
-		// Each message's text, then all seven of its own quotes in full, then the next message.
-		const order = ["QA", "QB", "QC", "QD"].flatMap((tag) => [
-			texts[tag as keyof typeof texts],
-			...Array.from({ length: 7 }, (_, i) => quoteText(tag, i)),
-		]);
-		expect(order).toHaveLength(32);
-		expect(order.map(at).filter((n) => n < 0)).toEqual([]);
-		expect(order.map(at)).toEqual([...order.map(at)].sort((x, y) => x - y));
-		expect(sent[1]).not.toContain("refused");
+		expect((await resume(id, cut.cutTurnId)).status).toBe(200);
+		const sent = (await eventually(async () => blocksWith(text), (p) => p.length === 2, "the message to reach the agent again", 40_000)).map(textOf);
+		expect(sent[1]).toBe(sent[0]);
+		const at = [text, ...quotes].map((needle) => sent[1]?.indexOf(needle) ?? -1);
+		expect(at.filter((n) => n < 0)).toEqual([]);
+		expect(at).toEqual([...at].sort((x, y) => x - y));
 	}, 120_000);
 	// ----- r9: the rerun of a first message that the provider refuses again is cut again -----
 

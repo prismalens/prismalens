@@ -4,10 +4,9 @@
 import type {
 	CanonicalEvent,
 	PendingAsk,
-	ThreadState,
 } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
-import { overlayAsks, queueEvents } from "./overlay";
+import { overlayAsks } from "./overlay";
 
 const RUN_ID = "00000000-0000-0000-0000-000000000001";
 
@@ -86,45 +85,4 @@ describe("overlay", () => {
 			"Confirm restart?",
 		);
 	});
-
-	it("queueEvents maps {messageId, text, at} to message_queued events with that messageId, text and ts.", () => {
-		const queue: ThreadState["queue"] = [
-			{
-				messageId: "msg-1",
-				text: "queued text 1",
-				at: "2026-11-12T01:00:00Z",
-			},
-			{
-				messageId: "msg-2",
-				text: "queued text 2",
-				at: "2026-11-12T01:05:00Z",
-			},
-		];
-
-		const events = queueEvents(RUN_ID, queue);
-
-		expect(events).toEqual([
-			{
-				kind: "message_queued",
-				runId: RUN_ID,
-				branchId: "queue",
-				path: [],
-				seq: -1,
-				ts: "2026-11-12T01:00:00Z",
-				messageId: "msg-1",
-				text: "queued text 1",
-			},
-			{
-				kind: "message_queued",
-				runId: RUN_ID,
-				branchId: "queue",
-				path: [],
-				seq: -1,
-				ts: "2026-11-12T01:05:00Z",
-				messageId: "msg-2",
-				text: "queued text 2",
-			},
-		]);
-	});
-
 });

@@ -218,7 +218,9 @@ async function answer(
 	testInfo: TestInfo,
 ) {
 	const dock = await permissionDock(page, id, testInfo);
-	const button = dock.getByTestId(`ask-dock-${action}`);
+	const button = dock.getByTestId(
+		action === "always" ? "ask-dock-choice" : `ask-dock-${action}`,
+	);
 	await expect(button).toBeVisible();
 	const message = BASIC_JOURNEY.reply(option);
 	const previous = await storedReplyCount(page, id, message);
@@ -237,7 +239,9 @@ async function answer(
 				: {
 						kind: "permission",
 						decision: "approve",
-						scope: action === "allow" ? "once" : "always",
+						...(action === "allow"
+							? { scope: "once" }
+							: { option: expect.any(Number) }),
 					},
 	});
 	expect(res.status(), await res.text()).toBe(200);
@@ -451,18 +455,10 @@ for (const agentId of HARNESS_IDS) {
 
 				const always = agent.always;
 				if (always) {
-					await test.step("Always allow is kept by PrismaLens, so the agent gets its one-time option", async () => {
+					await test.step("The answer the agent will remember goes back as the agent's own option", async () => {
 						await send(page, BASIC_JOURNEY.prompts.always);
-						await answer(page, id, "always", agent.once, testInfo);
-						await page.reload();
-						await expect
-							.poll(() =>
-								storedReplyCount(page, id, BASIC_JOURNEY.reply(agent.once)),
-							)
-							.toBe(2);
-						expect(
-							await storedReplyCount(page, id, BASIC_JOURNEY.reply(always)),
-						).toBe(0);
+						await answer(page, id, "always", always, testInfo);
+						await readPermissionReply(page, always);
 					});
 				}
 
@@ -472,19 +468,6 @@ for (const agentId of HARNESS_IDS) {
 						`permissions-agent-${agentId}-select`,
 					);
 					await expect(setting).toHaveText("Ask always");
-					const named = page
-						.getByTestId("permissions-settings")
-						.getByText(COMMAND, { exact: true });
-					if (always) {
-						const kept = page.getByTestId("permissions-always-row");
-						await expect(kept).toHaveCount(1);
-						await expect(kept.getByText(COMMAND, { exact: true })).toHaveCount(
-							1,
-						);
-						await kept.getByTestId("permissions-always-remove").click();
-						await expect(kept).toHaveCount(0);
-					}
-					await expect(named).toHaveCount(0);
 					// Settings takes the whole window; the list is back on Home.
 					await page.getByRole("button", { name: "Back" }).click();
 					await rowOf(page, id).click();
@@ -492,7 +475,7 @@ for (const agentId of HARNESS_IDS) {
 					await expect(page.getByTestId("thread-page")).toBeVisible();
 				});
 				if (always) {
-					await test.step("Once Always allow is taken back, the same command asks again and can be denied", async () => {
+					await test.step("The same command asked again still waits for the person, who denies it", async () => {
 						await send(page, BASIC_JOURNEY.prompts.again);
 						await answer(page, id, "deny", agent.reject, testInfo);
 					});

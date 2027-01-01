@@ -293,7 +293,7 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 });
 
 describe("A report its receiver's turn ended without reading", () => {
-	it("Given a starter whose turn fails with a report queued, Then the starter is reopened and reads that report once", async () => {
+	it("Given a starter whose turn fails with a report queued, Then the report waits for the person, and Send now has the starter read it once", async () => {
 		await setTree("allow");
 		const hold = `unread-${randomUUID()}`;
 		const { threadId: starter } = await pl.api<{ threadId: string }>("/threads", {
@@ -316,16 +316,21 @@ describe("A report its receiver's turn ended without reading", () => {
 		const answer = await call("pl_thread_send", { to: "starter", text: "The queue is empty.", mode: "queue", requestId: "unread" });
 		expect(answer.isError).toBe(false);
 		const id = answer.value.messageId as string;
-		// The turn took it into its queue; it ends in an error before its next pause.
 		releaseRun(hold, pl.fakeState);
+		await eventually(() => pl.api<{ status: string }>(`/threads/${starter}`), (t) => t.status === "failed", "the starter's turn to fail", 30_000);
+		type Line = { paused?: { cause: string } | null; messages: { messageId: string }[] };
+		const line = await eventually(() => pl.api<Line>(`/threads/${starter}/line`), (l) => !!l.paused, "the failure to hold the queue", 10_000);
+		expect(line.messages.map((m) => m.messageId)).toEqual([id]);
 		const reads = async () =>
 			(await eventsOf(starter)).flatMap((e) =>
 				(e.kind === "operator_message" || e.kind === "message_received") && JSON.stringify(e).includes(id)
 					? [e.kind === "operator_message" ? `message delivered: ${e.delivered}` : "received"]
 					: [],
 			);
+		expect(await reads()).toEqual([]);
+		await pl.api(`/threads/${starter}/messages/${id}/now`, { method: "POST" });
 		await eventually(reads, (r) => r.includes("received"), "the starter's agent to receive the report", 30_000);
-		expect(await reads()).toEqual(["message delivered: false", "message delivered: true", "received"]);
+		expect(await reads()).toEqual(["message delivered: true", "received"]);
 		expect((await db.threadMessage.findUniqueOrThrow({ where: { id } })).state).toBe("delivered");
 	});
 });
@@ -420,15 +425,15 @@ describe("Two calls that arrive together at one below a cap", () => {
 		expect(job.chat.text.split("\n\n")[1]).toBe("Check the cache settings for this service.");
 	}
 
-	it("pair cap: of two sends at one below it, one is queued and the other is held", async () => {
+	it("pair cap: of two sends at one below it, one is delivered and the other is held", async () => {
 		await caps({ pairPerDay: 2 });
 		const { from, a, call } = await trio();
-		expect((await call("pl_thread_send", send(a, "pair-0"))).value.status).toBe("queued");
+		expect((await call("pl_thread_send", send(a, "pair-0"))).value.status).toBe("delivered");
 		const answers = await Promise.all([call("pl_thread_send", send(a, "pair-1")), call("pl_thread_send", send(a, "pair-2"))]);
-		expect(answers.map((x) => x.value.status).sort()).toEqual(["held", "queued"]);
+		expect(answers.map((x) => x.value.status).sort()).toEqual(["delivered", "held"]);
 		expect(answers.find((x) => x.value.status === "held")?.value.note).toMatch(/have sent each other 2 messages in 24 hours, the cap\./);
 		expect(await stored(from)).toEqual([
-			asStored(a, "pair-0", "queued"),
+			asStored(a, "pair-0", "delivered"),
 			asStored(a, "pair-1", answers[0]?.value.status as string),
 			asStored(a, "pair-2", answers[1]?.value.status as string),
 		]);
@@ -441,7 +446,7 @@ describe("Two calls that arrive together at one below a cap", () => {
 		const { admitted, refused } = split(answers);
 		expect(admitted).toHaveLength(1);
 		expect(refused.map((x) => x.value)).toEqual([dailyRefusal(limit)]);
-		expect(await stored(from)).toEqual([answers[0]?.isError ? asStored(b, "day-b", "queued") : asStored(a, "day-a", "queued")]);
+		expect(await stored(from)).toEqual([answers[0]?.isError ? asStored(b, "day-b", "delivered") : asStored(a, "day-a", "delivered")]);
 		expect(await usedToday()).toBe(limit);
 	});
 
@@ -483,7 +488,7 @@ describe("Two calls that arrive together at one below a cap", () => {
 		expect(refused.map((x) => x.value)).toEqual([dailyRefusal(limit)]);
 		// The start is held until the send has answered, so the send takes the last turn.
 		expect(answers[0]?.isError).toBe(true);
-		expect(await stored(from)).toEqual([asStored(a, "day-send", "queued")]);
+		expect(await stored(from)).toEqual([asStored(a, "day-send", "delivered")]);
 		// Only its two receivers: the refused start left no thread behind.
 		expect(await (await pl.prisma()).thread.count({ where: { parentId: from } })).toBe(2);
 		expect(await usedToday()).toBe(limit);
@@ -519,7 +524,7 @@ describe("Two calls that arrive together at one below a cap", () => {
 		}
 		const rows = await (await pl.prisma()).threadMessage.findMany({ where: { fromId: from } });
 		expect(rows).toHaveLength(1);
-		expect(await stored(from)).toEqual([asStored(a, "twice", "queued")]);
+		expect(await stored(from)).toEqual([asStored(a, "twice", "delivered")]);
 		expect(await usedToday()).toBe(limit);
 		expect(answers.map((x) => ({ isError: x.isError, messageId: x.value.messageId }))).toEqual([
 			{ isError: false, messageId: rows[0]?.id },

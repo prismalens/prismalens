@@ -15,7 +15,6 @@ export interface ThreadRunsControllerSeams {
 	harness?: object;
 	sessions?: object;
 	asks?: AsksService;
-	allowances?: Deps[12];
 }
 
 /** Asks answered straight through `dispatch`, with no row and no event log behind them. */
@@ -39,7 +38,6 @@ export function threadRunsController({
 	harness = { launchProbe: () => ({}) },
 	sessions = { sessionOf: async () => undefined },
 	asks = asksThrough(dispatch),
-	allowances,
 }: ThreadRunsControllerSeams): ThreadRunsController {
 	return new ThreadRunsController(
 		threadRuns as Deps[0],
@@ -57,6 +55,5 @@ export function threadRunsController({
 		undefined,
 		undefined,
 		undefined,
-		allowances,
 	);
 }

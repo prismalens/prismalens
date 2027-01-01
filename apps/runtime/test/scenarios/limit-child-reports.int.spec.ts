@@ -101,7 +101,7 @@ describe("Limited while a message waits (#1101 category 17 item 9)", () => {
 			await tree.tick();
 			const queued = async () =>
 				(await pl.prisma()).threadMessage.findMany({ where: { toId: id }, orderBy: { createdAt: "asc" } });
-			expect((await queued()).map((m) => [m.id, m.state])).toEqual(waiting.map((e) => [e.messageId, "queued"]));
+			expect((await queued()).map((m) => [m.id, m.state])).toEqual(waiting.map((e) => [e.messageId, "delivered"]));
 			expect(await pl.thread(id)).toMatchObject({ status: "failed", endReason: "limited" });
 			expect((await events(id)).filter((e) => e.kind === "resumed")).toHaveLength(0);
 			expect(await reports(id)).toEqual([]);
@@ -111,7 +111,7 @@ describe("Limited while a message waits (#1101 category 17 item 9)", () => {
 				await pl.stop();
 				await pl.boot();
 				expect(await pl.thread(id)).toMatchObject({ status: "failed", endReason: "limited" });
-				expect((await queued()).map((m) => m.state)).toEqual(["queued", "queued", "queued"]);
+				expect((await queued()).map((m) => m.state)).toEqual(["delivered", "delivered", "delivered"]);
 			}
 
 			const ses = await session(id);
@@ -124,15 +124,13 @@ describe("Limited while a message waits (#1101 category 17 item 9)", () => {
 			const all = await events(id);
 			expect(all.filter((e) => e.kind === "resumed")).toHaveLength(1);
 			expect(all.filter((e) => e.kind === "usage_limit")).toHaveLength(1);
-			// One resume line carries the three reports, oldest first; no report reaches the agent twice.
-			const lines = await reports(id);
-			expect(lines).toHaveLength(1);
-			expect(lines[0]?.filter((p) => p.origin.kind === "child").map((p) => p.origin.name)).toEqual([
-				"Check the database pool",
-				"Check the api retries",
-				"Check the cache",
+			// Each report is its own turn, oldest first; none reaches the agent twice.
+			const lines = await eventually(() => reports(id), (l) => l.length >= 3, "the three reports to be read", 60_000);
+			expect(lines.map((parts) => parts.map((p) => p.origin.name))).toEqual([
+				["Check the database pool"],
+				["Check the api retries"],
+				["Check the cache"],
 			]);
-			expect(lines[0]?.[0]).toEqual({ origin: { kind: "system" }, text: LIMIT_RESET_NOTE });
 			const delivered = (await inbound(id)).filter((e) => e.state === "delivered");
 			expect(delivered.map((e) => e.messageId)).toEqual(waiting.map((e) => e.messageId));
 			expect(delivered.map((e) => e.line)).toEqual(["Delivered", "Delivered", "Delivered"]);
@@ -141,7 +139,7 @@ describe("Limited while a message waits (#1101 category 17 item 9)", () => {
 			const liveTree = await treeService();
 			await liveTree.tick();
 			await liveTree.tick();
-			expect(await reports(id)).toHaveLength(1);
+			expect(await reports(id)).toHaveLength(3);
 		},
 		180_000,
 	);

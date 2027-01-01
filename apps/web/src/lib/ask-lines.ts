@@ -3,9 +3,9 @@
 
 /**
  * The words around an ask (#1101 category 8 items 2 and 6): the exact thing to
- * approve, the agent's reason, and what Always remembers. Agent text stays plain.
+ * approve, the agent's reason, and the answers it will remember. Agent text stays plain.
  */
-import type { PendingAsk } from "@prismalens/wire";
+import type { AskPermissionOption, PendingAsk } from "@prismalens/wire";
 import { relTime } from "@/components/kit/rel-time";
 import { shellLang } from "@/lib/highlight";
 
@@ -53,35 +53,24 @@ export function askHeading(ask: PendingAsk): string | null {
 	return ask.title;
 }
 
-/** Where a yes counts, as a line ends. */
-export const ALWAYS_PLACE = {
-	project: "in this project",
-	thread: "in this thread",
-	everywhere: "in every project",
-} as const;
+const isAllow = (o: AskPermissionOption) => o.kind.startsWith("allow_");
 
-/** Where Settings holds one Always allow; a link's hash lands on it. */
-export const allowanceAnchor = (id: string) => `allowance-${id}`;
-
-/**
- * What Always covers, in a few words; null when this ask offers no Always. PrismaLens holds an
- * agent's, or the agent does when it offers one PrismaLens cannot name.
- */
-export function alwaysCovers(
-	ask: PendingAsk,
-	inProject: boolean,
-): string | null {
-	const p = ask.permission;
-	if (!p || p.variant === "plan") return null;
-	if (ask.source.kind === "tool") {
-		if (!p.identity) return null;
-		return `${p.pattern ?? "This exact action"} in this thread`;
-	}
-	const offers = (kind: string) => p.options.some((o) => o.kind === kind);
-	if (p.allow && offers("allow_once"))
-		return `This exact command ${ALWAYS_PLACE[inProject ? "project" : "thread"]}`;
-	return offers("allow_always") ? "What the agent finds alike" : null;
+/** The answers the agent will remember, a refusal first so every yes stays on the right. */
+export function agentChoices(ask: PendingAsk): AskPermissionOption[] {
+	if (ask.source.kind === "tool") return [];
+	const kept = (kind: AskPermissionOption["kind"]) =>
+		ask.permission?.options.filter(
+			(o) => o.kind === kind && o.at !== undefined,
+		) ?? [];
+	return [...kept("reject_always"), ...kept("allow_always")];
 }
+
+/** The answer that sends one of the agent's own options back. */
+export const choose = (o: AskPermissionOption) => ({
+	kind: "permission" as const,
+	decision: isAllow(o) ? ("approve" as const) : ("deny" as const),
+	option: o.at,
+});
 
 /**
  * Whether a refusal carries its reason. A PrismaLens tool answers with it; an agent's own ask

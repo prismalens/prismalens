@@ -1598,10 +1598,12 @@ function ThreadView({ id }: { id: string }) {
 	const inComposer = new Set(openAsks.filter(docksHere).map((a) => a.askId));
 	const runAsks = asks.filter((a) => !inComposer.has(a.askId));
 	const askDock =
-		runAsks.length > 0 || run.queued.length > 0 ? (
+		runAsks.length > 0 || run.queued.length > 0 || run.retryQueued ? (
 			<RunDock
 				asks={runAsks}
 				queued={run.queued}
+				onRetryQueued={run.retryQueued}
+				onWithdrawn={run.withdrawn}
 				runId={inv.id}
 				agent={agentLabel}
 				cwd={workspace?.cwd}

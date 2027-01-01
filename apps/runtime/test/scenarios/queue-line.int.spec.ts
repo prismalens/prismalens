@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { threadPath } from "@prismalens/wire/thread-paths";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadKit } from "./support/thread-kit.js";
@@ -29,11 +29,6 @@ beforeAll(async () => {
 afterAll(async () => {
 	await pl.dispose();
 }, 120_000);
-
-const preview = (on: boolean) => pl.api("/previews/message-queue", { method: "PUT", body: { on } });
-beforeEach(async () => {
-	await preview(true);
-});
 
 /** Words that name one message; releasing one ends the turn that carries it. */
 const made: string[] = [];
@@ -113,91 +108,6 @@ async function agent(to: string, access = "full-access") {
 		return answer.value as { status: string; messageId: string; link: string; note?: string };
 	};
 }
-
-describe("switching the preview", () => {
-	it("on, with a message waiting the old way, sends it and then the new one, each once", async () => {
-		await preview(false);
-		const t = await held();
-		const [old, neu] = [word(), word()];
-		release(old, neu);
-		await say(t.id, `old ${old}`);
-		await preview(true);
-		await say(t.id, `new ${neu}`);
-
-		release(t.key);
-
-		await gets([old, neu], [[old], [neu]]);
-		await completes(t.id);
-		await quiet();
-		expect(sent(old, neu)).toEqual([[old], [neu]]);
-		expect(await waiting(t.id)).toEqual([]);
-	});
-
-	it("off, with stored messages waiting, sends them and then the new one, each once", async () => {
-		const t = await held();
-		const [a, b, c] = [word(), word(), word()];
-		await say(t.id, `first ${a}`);
-		await say(t.id, `second ${b}`);
-		await preview(false);
-		await say(t.id, `third ${c}`);
-		release(a, b, c);
-
-		release(t.key);
-
-		await gets([a, b, c], [[a], [b], [c]]);
-		await completes(t.id);
-		await quiet();
-		expect(sent(a, b, c)).toEqual([[a], [b], [c]]);
-		expect(await waiting(t.id)).toEqual([]);
-	});
-
-	it("off, leaves a stopped thread stopped with no turn until a person presses Continue", async () => {
-		const t = await held();
-		const [a, b] = [word(), word()];
-		await say(t.id, `first ${a}`);
-		await stop(t.id);
-		await eventually(() => statusOf(t.id), (s) => s === "cancelled", "the stop", 20_000);
-		await preview(false);
-		const tell = await agent(t.id);
-		await tell(`from the agent ${b}`);
-		await quiet();
-
-		expect(sent(a, b)).toEqual([]);
-		expect((await lineOf(t.id)).paused?.cause).toBe("stop");
-		expect(await waiting(t.id)).toEqual([`first ${a}`, `from the agent ${b}`]);
-		expect(await statusOf(t.id)).toBe("cancelled");
-
-		release(a, b);
-		await pl.api(`/threads/${t.id}/scheduled/resume`, { method: "POST", body: {} });
-
-		await gets([a, b], [[a], [b]]);
-		await completes(t.id);
-		expect((await lineOf(t.id)).paused).toBeNull();
-	});
-});
-
-describe("switching the preview off after a Stop with nothing waiting", () => {
-	it("keeps a thread's message waiting until a person presses Continue", async () => {
-		await preview(true);
-		const t = await held();
-		const b = word();
-		await stop(t.id);
-		await eventually(() => statusOf(t.id), (s) => s === "cancelled", "the stop", 20_000);
-		await preview(false);
-		const tell = await agent(t.id);
-		release(b);
-
-		await tell(`from the agent ${b}`);
-		await quiet();
-
-		expect(sent(b)).toEqual([]);
-		expect((await lineOf(t.id)).paused?.cause).toBe("stop");
-		expect(await waiting(t.id)).toEqual([`from the agent ${b}`]);
-		await pl.api(`/threads/${t.id}/scheduled/resume`, { method: "POST", body: {} });
-		await gets([b], [[b]]);
-		await completes(t.id);
-	});
-});
 
 describe("two messages at once to an idle thread", () => {
 	it.each([

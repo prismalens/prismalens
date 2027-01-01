@@ -42,12 +42,6 @@ describe("settings search, read from the registry", () => {
 		expect(searchSettings("   ")).toEqual([]);
 	});
 
-	it("finds what was always allowed", () => {
-		expect(searchSettings("always allow").map((r) => r.anchor)).toContain(
-			"permissions-always",
-		);
-	});
-
 	it("lists every registered setting, the moved sub-agent rows included, and the keys", () => {
 		const anchors = settingRows().map((r) => r.anchor);
 		expect(anchors).toContain("harness-subagents-stop-row");

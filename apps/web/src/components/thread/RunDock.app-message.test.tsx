@@ -2,10 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent, MessageOrigin } from "@prismalens/wire";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { queuedMessages } from "@/lib/thread-events";
+import type { WaitingMessage } from "@/lib/thread-events";
 import { renderWithApp } from "@/test/render";
 import { RunDock } from "./RunDock";
 
@@ -21,25 +20,16 @@ beforeEach(() => {
 	withdrawSpy.mockClear();
 });
 
-async function dock(origin: MessageOrigin) {
-	const event = {
-		kind: "message_queued",
-		runId: "run-1",
-		branchId: "main",
-		path: [],
-		seq: 1,
-		ts: "2026-11-12T00:00:01Z",
+async function dock(sender: Pick<WaitingMessage, "from" | "fixed">) {
+	const message = {
+		key: "srv-1",
 		messageId: "srv-1",
 		text: "check the pool",
-		origin,
-	} as unknown as CanonicalEvent;
+		attachments: [],
+		...sender,
+	};
 	const { container } = await renderWithApp(
-		<RunDock
-			asks={[]}
-			queued={queuedMessages([event], [])}
-			runId="run-1"
-			agent="Codex"
-		/>,
+		<RunDock asks={[]} queued={[message]} runId="run-1" agent="Codex" />,
 	);
 	const q = <T extends Element>(selector: string) => {
 		const found = container.querySelector<T & HTMLElement>(selector);
@@ -71,19 +61,19 @@ async function hintOf(button: HTMLElement) {
 const click = (el: HTMLElement) => act(async () => el.click());
 
 describe("a queued message", () => {
-	const app: MessageOrigin = { kind: "app", id: "app-1", name: "Claude Code" };
+	const app = { from: "Claude Code", fixed: true };
 
 	it("from an app shows the app's name before its words", async () => {
 		const d = await dock(app);
 		expect(d.row().textContent).toBe("Claude Code: check the pool");
 	});
 
-	it("from an app cannot be edited, because an app wrote it", async () => {
+	it("from an app cannot be edited, because the person did not write it", async () => {
 		const d = await dock(app);
 		expect(d.edit().getAttribute("aria-disabled")).toBe("true");
 		await act(async () => d.edit().focus());
 		expect(document.activeElement).toBe(d.edit());
-		expect(await hintOf(d.edit())).toBe("Edit: An app wrote this");
+		expect(await hintOf(d.edit())).toBe("Edit: Not your message");
 		await click(d.edit());
 		expect(d.field()).toBeNull();
 	});
@@ -97,7 +87,7 @@ describe("a queued message", () => {
 	});
 
 	it("of the person's own can still be edited", async () => {
-		const d = await dock({ kind: "person" });
+		const d = await dock({});
 		expect(d.edit().getAttribute("aria-disabled")).toBeNull();
 		expect(await hintOf(d.edit())).toBe("Edit");
 		await click(d.edit());

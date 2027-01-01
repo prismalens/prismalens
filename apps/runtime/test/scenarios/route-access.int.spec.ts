@@ -314,17 +314,6 @@ describe("a device paired to view and answer", () => {
 		expect([answered.status, JSON.parse(answered.text)]).toEqual([200, { outcome: "answered" }]);
 		expect(await asks()).toEqual([]);
 	});
-
-	it("reads what is always allowed and may change or end one, as it may answer the ask", async () => {
-		const gone = `/allowances/${randomUUID()}`;
-		const listed = await send(viewer, ["GET", "/allowances"]);
-		const moved = await send(viewer, ["PATCH", gone, { everywhere: true }]);
-		const removed = await send(viewer, ["DELETE", gone]);
-
-		expect([listed.status, listed.text]).toEqual([200, "[]"]);
-		expect([moved.status, moved.code]).toEqual([404, "NOT_FOUND"]);
-		expect([removed.status, removed.text]).toEqual([200, "[]"]);
-	});
 });
 
 describe("a device paired to operate", () => {

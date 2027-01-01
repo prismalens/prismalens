@@ -1225,7 +1225,6 @@ export class ThreadTreeService {
 
 	/** Whether this sender may stop the receiver's turn, as `pl_thread_stop` decides it without asking the user. */
 	private async mayCutIn(m: ThreadMessageRow): Promise<boolean> {
-		if (!(await this.dispatch.usesLine?.())) return true;
 		const started = await this.prisma.thread.count({
 			where: { id: m.toId, parentId: m.fromId, ...AGENT_ROLE },
 		});

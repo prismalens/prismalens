@@ -18,7 +18,6 @@ const WAITS = "Waits until you press Continue";
 
 beforeAll(async () => {
 	await pl.boot();
-	await pl.api("/previews/message-queue", { method: "PUT", body: { on: true } });
 }, 120_000);
 
 afterAll(async () => {

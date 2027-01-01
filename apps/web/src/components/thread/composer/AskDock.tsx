@@ -7,7 +7,6 @@ import type {
 	ElicitField,
 	PendingAsk,
 } from "@prismalens/wire";
-import { Link } from "@tanstack/react-router";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import {
 	type FormEvent,
@@ -55,10 +54,10 @@ import {
 } from "@/lib/ask-form";
 import { keep, readKept } from "@/lib/ask-kept";
 import {
-	allowanceAnchor,
-	alwaysCovers,
+	agentChoices,
 	askHeading,
 	askSubject,
+	choose,
 	declineLabel,
 	onceOffered,
 } from "@/lib/ask-lines";
@@ -81,7 +80,6 @@ export { type AutoDecision, decidedForYou, docksHere } from "./decided";
 
 const DECIDED_WHY: Record<AutoDecision["why"], string> = {
 	mode: "Approved without asking: the thread's mode or a rule allows it",
-	rule: "Approved without asking: you always allow it",
 	"mode-kept": "Blocked: the thread stays in its mode",
 	unattended: "Blocked: nobody was watching this run",
 };
@@ -171,23 +169,9 @@ export function DecidedList({
 									{d.toolKind && (
 										<Mark id="reach" state={reach.state} word={reach.word} />
 									)}
-									{d.allowanceId ? (
-										<Hint label="Open this rule in Settings">
-											<Link
-												to="/settings"
-												search={{ tab: "permissions" }}
-												hash={allowanceAnchor(d.allowanceId)}
-												className="min-w-0 flex-1 truncate rounded-sm font-mono text-accent outline-none focus-visible:ring-2 focus-visible:ring-accent"
-												data-testid="decided-rule"
-											>
-												{d.title}
-											</Link>
-										</Hint>
-									) : (
-										<span className="min-w-0 flex-1 truncate font-mono text-text-2">
-											{d.title}
-										</span>
-									)}
+									<span className="min-w-0 flex-1 truncate font-mono text-text-2">
+										{d.title}
+									</span>
 									<Hint label={formatDateTimeUtc(d.at)}>
 										<time
 											className="shrink-0 text-text-3 tabular-nums"
@@ -230,7 +214,6 @@ export function AskDock({
 	asks,
 	threadId,
 	agent,
-	project = null,
 	focusAskId,
 	ended = false,
 	onHost: onHostFixed,
@@ -240,8 +223,6 @@ export function AskDock({
 	asks: readonly PendingAsk[];
 	threadId: string;
 	agent: string;
-	/** The thread's project by name, where an always counts. */
-	project?: string | null;
 	/** `?ask=<id>`: the card a link or push landed on. */
 	focusAskId?: string | null;
 	/** A run PrismaLens started: only the host answers its asks. */
@@ -436,7 +417,6 @@ export function AskDock({
 						key={ask.askId}
 						ask={ask}
 						threadId={threadId}
-						project={project}
 						locked={!!refusal}
 						sideways={sideways}
 						corner={slides ? corner : undefined}
@@ -451,7 +431,6 @@ export function AskDock({
 function AskBody({
 	ask,
 	threadId,
-	project,
 	locked = false,
 	sideways,
 	corner,
@@ -459,7 +438,6 @@ function AskBody({
 }: {
 	ask: PendingAsk;
 	threadId: string;
-	project: string | null;
 	locked?: boolean;
 	/** Its questions one at a time; a preview. */
 	sideways: boolean;
@@ -479,7 +457,7 @@ function AskBody({
 		answer.mutate({ id: threadId, askId: ask.askId, answer: a });
 	let body: ReactNode = null;
 	if (ask.kind === "permission")
-		body = <Approval ask={ask} project={project} busy={busy} onAnswer={send} />;
+		body = <Approval ask={ask} busy={busy} onAnswer={send} />;
 	else if (ask.kind === "question" && ask.questions)
 		body = sideways ? (
 			<SidewaysQuestions
@@ -551,12 +529,10 @@ const KEYS = { approve: "Alt+Y", decline: "Alt+N" };
 
 function Approval({
 	ask,
-	project,
 	busy,
 	onAnswer,
 }: {
 	ask: PendingAsk;
-	project: string | null;
 	busy: boolean;
 	onAnswer: (a: AskAnswer) => void;
 }) {
@@ -571,7 +547,6 @@ function Approval({
 			? words(ask.askId)
 			: onAnswer({ kind: "permission", decision: "deny" });
 	useAskKeys(!busy, { approve: () => approve?.(), decline });
-	const covers = alwaysCovers(ask, !!project);
 	const variant = useDockVariant("ask");
 	return (
 		<div className="flex">
@@ -584,20 +559,11 @@ function Approval({
 					testId: "ask-dock-deny",
 					leads: !!words,
 				}}
-				always={
-					covers
-						? {
-								covers,
-								run: () =>
-									onAnswer({
-										kind: "permission",
-										decision: "approve",
-										scope: "always",
-									}),
-								testId: "ask-dock-always",
-							}
-						: undefined
-				}
+				choices={{
+					options: agentChoices(ask),
+					run: (o) => onAnswer(choose(o)),
+					testId: "ask-dock-choice",
+				}}
 				approve={approve && { variant, run: approve, testId: "ask-dock-allow" }}
 			/>
 		</div>

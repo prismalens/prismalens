@@ -101,8 +101,6 @@ export type AcpStreamItem =
 			outcome: PermissionAskOutcome;
 			why?: string;
 			warn?: string;
-			/** The standing allowance that answered it. */
-			allowanceId?: string;
 			/** The policy answered at once: no `permission_asked` came before it (#673 w21). */
 			sync?: boolean;
 	  }
@@ -117,8 +115,6 @@ export type AcpStreamItem =
 			/** The prompt was never sent: the agent had exited or the session was closed. */
 			unsent?: true;
 	  }
-	/** Something outside the agent changed (a message was queued): the turn's reader looks (#820). */
-	| { kind: "nudge" }
 	/** The run's gateway saw the agent call one of PrismaLens's tools (#848). */
 	| { kind: "harness_tool_call"; call: GatewayCall }
 	/** The agent published an HTML artifact through the gateway (#871). */
@@ -1982,11 +1978,6 @@ export class AcpSession {
 		this.push(item);
 	}
 
-	/** Wake the turn's reader with a `nudge`, e.g. while the agent waits on an ask (#820). */
-	nudge(): void {
-		this.push({ kind: "nudge" });
-	}
-
 	private push(item: AcpStreamItem): void {
 		Queue.offerUnsafe(this.items, item);
 		// The reader takes it now, not on the scheduler's next round.
@@ -2370,9 +2361,6 @@ export class AcpSession {
 							? { warn: decision.warn }
 							: {}
 						: { why: decision.why }),
-					...("allowanceId" in decision && decision.allowanceId
-						? { allowanceId: decision.allowanceId }
-						: {}),
 					...(sync ? { sync } : {}),
 				});
 			};

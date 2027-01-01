@@ -18,7 +18,6 @@ const pl = new ScenarioApp();
 
 beforeAll(async () => {
 	await pl.boot();
-	await pl.api("/previews/message-queue", { method: "PUT", body: { on: true } });
 }, 120_000);
 
 afterAll(async () => {
@@ -326,10 +325,7 @@ describe("the same id on another thread", () => {
 	});
 });
 
-describe("the same id again with the preview off", () => {
-	beforeAll(() => pl.api("/previews/message-queue", { method: "PUT", body: { on: false } }));
-	afterAll(() => pl.api("/previews/message-queue", { method: "PUT", body: { on: true } }));
-
+describe("the same id again, long after", () => {
 	/** The agent went on working: `count` more steps than the thread's record had. */
 	async function worked(id: string, count: number) {
 		const db = await pl.prisma();

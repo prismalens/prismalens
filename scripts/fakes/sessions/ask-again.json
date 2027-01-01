@@ -1,5 +1,5 @@
 {
-	"description": "One command asked twice by an agent that offers no standing yes, then the same tool on another argument (apps/runtime/test/scenarios/ask-always.int.spec.ts).",
+	"description": "One command an agent offers to remember in two widths, asked again on a follow-up (apps/runtime/test/scenarios/ask-always.int.spec.ts).",
 	"agent": {
 		"name": "claude-agent-acp",
 		"version": "0.85.1-fake"
@@ -18,8 +18,18 @@
 					"ask": true,
 					"permissionReceipt": true,
 					"permissionOptions": [
-						{ "optionId": "once", "name": "Allow once", "kind": "allow_once" },
-						{ "optionId": "reject", "name": "Reject", "kind": "reject_once" }
+						{ "optionId": "once", "name": "Yes", "kind": "allow_once" },
+						{
+							"optionId": "always-cart",
+							"name": "Yes, and don't ask again for pnpm test cart",
+							"kind": "allow_always"
+						},
+						{
+							"optionId": "always-pnpm",
+							"name": "Yes, and don't ask again for pnpm commands in this project",
+							"kind": "allow_always"
+						},
+						{ "optionId": "reject", "name": "No", "kind": "reject_once" }
 					],
 					"output": "4 passed"
 				}
@@ -43,19 +53,7 @@
 			}
 		},
 		{
-			"tool": {
-				"id": "checkout-{{call}}",
-				"title": "`pnpm test checkout`",
-				"kind": "execute",
-				"rawInput": {
-					"command": "pnpm test checkout"
-				},
-				"ask": true,
-				"output": "9 passed"
-			}
-		},
-		{
-			"say": "Both ran."
+			"say": "It ran again."
 		}
 	]
 }

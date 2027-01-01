@@ -304,7 +304,7 @@ describe("POST /threads/{id}/subagents/{sessionId}/continue", () => {
 		const job = await (await db()).job.findUnique({ where: { threadId: id } });
 		expect(["pending", "running"]).not.toContain(job?.status);
 		expect(await (await db()).threadMessage.count({ where: { toId: id } })).toBe(0);
-		expect((await eventsOf(id)).filter((e) => e.kind === "message_queued")).toEqual([]);
+		expect(await (await db()).queueItem.count({ where: { threadId: id } })).toBe(0);
 		expect(logged("prompts.jsonl")).toEqual(prompted);
 		expect(logged("opens.jsonl")).toEqual(opened);
 		expect((await shown(id)).resumable).toBe(true);

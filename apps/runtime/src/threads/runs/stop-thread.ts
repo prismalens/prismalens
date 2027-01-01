@@ -63,12 +63,14 @@ export async function stopThread(
 		{ holdJobs: true, ...(root === undefined ? {} : { root }) },
 	);
 	if (!held) return missed();
-	const ended = async (reason: string): Promise<Stopped> => ({
-		asked: false,
-		row: (await restore(reason))
+	const ended = async (reason: string): Promise<Stopped> => {
+		const row = (await restore(reason))
 			? null
-			: await cancelFirstRun(threadRuns, id, by),
-	});
+			: await cancelFirstRun(threadRuns, id, by);
+		// No run settles here, so a Send now pressed meanwhile starts from this.
+		await dispatch.wakeLine(id);
+		return { asked: false, row };
+	};
 	if (thread.status === "pending" && (await dispatch.cancelPendingJob(id))) {
 		if (by) await threadRuns.noteStopper(id, by);
 		const stopped = await ended(STOPPED_QUEUED);

@@ -34,7 +34,6 @@ import { conductRun } from "./conductor.js";
 import type { GatewayCall } from "./gateway.js";
 import {
 	buildRunFidelity,
-	createSteerChannel,
 	prepareRunEnv,
 	runThread,
 } from "./run-thread.js";
@@ -47,6 +46,7 @@ import {
 	type PermissionPolicy,
 } from "./permission.js";
 import { COMMAND_LEAD } from "./prompt.js";
+import { lineQueue } from "./__fixtures__/line-queue.js";
 import { readJsonl } from "./__fixtures__/read-jsonl.js";
 
 const autoApprovePolicy: PermissionPolicy = (req) => {
@@ -397,10 +397,7 @@ describe("runThread over a fake ACP harness", () => {
 		const { events, runDir } = await collect("steerable", {
 			effort: "high",
 			brief: "Focus on the cache layer.",
-			steer: (() => {
-				const queue = [{ text: "Check the 13:58 deploy first." }];
-				return { next: () => queue.shift() ?? null, onNow: () => () => {} };
-			})(),
+			queue: lineQueue([{ text: "Check the 13:58 deploy first.", origin: { kind: "person" } }]).port,
 			env: { ...process.env, FAKE_ACP_MODE: "steerable", FAKE_EFFORTS: "medium,high" },
 		});
 		expect(events.at(-1)?.kind).toBe("branch_done");
@@ -800,172 +797,6 @@ describe("runThread over a fake ACP harness", () => {
 		}
 	});
 
-	it("delivers a queued message when the turn ends and answers it before the run ends (#743)", async () => {
-		const queue = [{ text: "Check the 13:58 deploy first." }];
-		const { events } = await collect("steerable", {
-			brief: "Focus on the cache layer.",
-			steer: { next: () => queue.shift() ?? null, onNow: () => () => {} },
-		});
-		const said = events.flatMap((e) => (e.kind === "operator_message" ? [[e.text, e.mode, e.delivered]] : []));
-		expect(said).toEqual([
-			["Focus on the cache layer.", "queue", true],
-			["Check the 13:58 deploy first.", "queue", true],
-		]);
-		const kinds = events.map((e) => e.kind);
-		expect(kinds.indexOf("operator_message", 1)).toBeLessThan(kinds.indexOf("branch_done"));
-		const prose = events.map((e) => (e.kind === "agent_step" ? e.text : "")).join("\n");
-		expect(prose).toContain("Heard: Check the 13:58 deploy first.");
-		expect(events.at(-1)?.kind).toBe("branch_done");
-	});
-
-	it("sends a send-now message by cancelling the turn and prompting the same session (#743)", async () => {
-		let deliver: ((line: { text: string }) => void) | undefined;
-		const events: CanonicalEvent[] = [];
-		const o = opts("steerable", {
-			env: { ...process.env, FAKE_ACP_MODE: "steerable", FAKE_WAIT_CANCEL: "1" },
-			steer: {
-				next: () => null,
-				onNow: (d) => {
-					deliver = d;
-					return () => {
-						deliver = undefined;
-					};
-				},
-			},
-		});
-		for await (const ev of runThread(o)) {
-			events.push(ev);
-			if (ev.kind === "tool_result" && ev.result.toolCallId === "t2") deliver?.({ text: "Stop and look at the TTL." });
-		}
-		const said = events.flatMap((e) => (e.kind === "operator_message" ? [[e.text, e.mode, e.delivered]] : []));
-		expect(said).toEqual([
-			["", "queue", true],
-			["Stop and look at the TTL.", "now", true],
-		]);
-		expect(events.map((e) => (e.kind === "agent_step" ? e.text : "")).join("\n")).toContain("Heard: Stop and look at the TTL.");
-		expect(events.at(-1)?.kind).toBe("branch_done");
-		expect(deliver).toBeUndefined();
-	});
-
-	it("Send now carries a message queued before it, in order (#673 w33)", async () => {
-		let deliver: ((line: { text: string }) => void) | undefined;
-		const queue: { text: string }[] = [];
-		const events: CanonicalEvent[] = [];
-		const brief = "Investigate latency.";
-		const o = opts("steerable", {
-			brief,
-			env: { ...process.env, FAKE_ACP_MODE: "steerable", FAKE_WAIT_CANCEL: "1" },
-			steer: {
-				next: () => queue.shift() ?? null,
-				onNow: (d) => {
-					deliver = d;
-					return () => {
-						deliver = undefined;
-					};
-				},
-			},
-		});
-		for await (const ev of runThread(o)) {
-			events.push(ev);
-			if (ev.kind === "tool_result" && ev.result.toolCallId === "t2") {
-				queue.push({ text: "Queued first." });
-				deliver?.({ text: "Now second." });
-			}
-		}
-		const opMessages = events.filter((e) => e.kind === "operator_message");
-		const afterBrief = opMessages.slice(1).map((e) => [e.text, e.mode, e.delivered]);
-		expect(afterBrief).toEqual([
-			["Queued first.", "queue", true],
-			["Now second.", "now", true],
-		]);
-		const kinds = events.map((e) => e.kind);
-		const doneIdx = kinds.indexOf("branch_done");
-		expect(opMessages.slice(1).map((m) => events.indexOf(m) < doneIdx)).toEqual([true, true]);
-		const prose = events.map((e) => (e.kind === "agent_step" ? e.text : "")).join("\n");
-		expect(prose).toContain("Heard: Queued first.\n\nNow second.");
-		expect(queue).toHaveLength(0);
-		expect(deliver).toBeUndefined();
-	});
-
-	it("a failed command leaves the lines after it queued, not recorded as delivered", async () => {
-		let deliver: ((line: { text: string }) => void) | undefined;
-		const queue: { text: string; id?: string }[] = [];
-		const events: CanonicalEvent[] = [];
-		const o = opts("steerable", {
-			env: {
-				...process.env,
-				FAKE_ACP_MODE: "steerable",
-				FAKE_WAIT_CANCEL: "1",
-				FAKE_FAIL_ON: "/boom",
-			},
-			steer: {
-				next: () => queue.shift() ?? null,
-				onNow: (d) => {
-					deliver = d;
-					return () => {
-						deliver = undefined;
-					};
-				},
-			},
-		});
-		for await (const ev of runThread(o)) {
-			events.push(ev);
-			if (ev.kind === "tool_result" && ev.result.toolCallId === "t2") {
-				queue.push({ text: "/boom", id: "m1" }, { text: "after the command", id: "m2" });
-				deliver?.({ text: "Now last.", id: "m3" });
-			}
-		}
-		const said = events
-			.filter((e) => e.kind === "operator_message")
-			.map((e) => [e.text, e.mode, e.delivered]);
-		expect(said).toEqual([
-			["", "queue", true],
-			["/boom", "queue", true],
-			["after the command", "queue", false],
-			["Now last.", "now", false],
-		]);
-		expect(events.at(-1)?.kind).toBe("error");
-	});
-
-	it("a command whose lead turn fails is recorded as queued, not delivered", async () => {
-		let deliver: ((line: { text: string }) => void) | undefined;
-		const queue: { text: string; id?: string }[] = [];
-		const events: CanonicalEvent[] = [];
-		const o = opts("steerable", {
-			env: {
-				...process.env,
-				FAKE_ACP_MODE: "steerable",
-				FAKE_WAIT_CANCEL: "1",
-				FAKE_FAIL_ON: "plain note",
-			},
-			steer: {
-				next: () => queue.shift() ?? null,
-				onNow: (d) => {
-					deliver = d;
-					return () => {
-						deliver = undefined;
-					};
-				},
-			},
-		});
-		for await (const ev of runThread(o)) {
-			events.push(ev);
-			if (ev.kind === "tool_result" && ev.result.toolCallId === "t2") {
-				queue.push({ text: "plain note", id: "m1" }, { text: "/review", id: "m2" });
-				deliver?.({ text: "Now last.", id: "m3" });
-			}
-		}
-		const said = events
-			.filter((e) => e.kind === "operator_message")
-			.map((e) => [e.text, e.mode, e.delivered]);
-		expect(said).toEqual([
-			["", "queue", true],
-			["plain note", "queue", true],
-			["/review", "queue", false],
-			["Now last.", "now", false],
-		]);
-	});
-
 	it("engine: abort mid-turn ends with error thread cancelled, no report event, no parse (#673 w59, T19)", async () => {
 		const stop = new AbortController();
 		const events: CanonicalEvent[] = [];
@@ -987,53 +818,12 @@ describe("runThread over a fake ACP harness", () => {
 		expect(events.some((e) => e.kind === "branch_done")).toBe(false);
 	});
 
-	it("marks a message the stopped run never read as not delivered, and refuses later ones (#743)", async () => {
-		const stop = new AbortController();
-		const channel = createSteerChannel();
-		const events: CanonicalEvent[] = [];
-		setTimeout(() => {
-			expect(channel.send({ text: "Also check the TTL revert.", origin: { kind: "person" } }, "queue")).toBe("queued");
-			stop.abort();
-		}, 200);
-		for await (const ev of runThread(opts("silent", { signal: stop.signal, steer: channel.port }))) events.push(ev);
-		expect(events.filter((e) => e.kind === "operator_message").slice(1)).toEqual([
-			expect.objectContaining({ text: "Also check the TTL revert.", delivered: false }),
-		]);
-		expect(channel.send({ text: "too late", origin: { kind: "person" } }, "now")).toBeNull();
-	});
-
-	it("records a queued message while the turn waits, and gives the same id to its end (#820)", async () => {
-		const stop = new AbortController();
-		const channel = createSteerChannel();
-		const id = "0d4f6f0e-3c1e-4f7e-9a51-2b1f6d1e9c11";
-		const events: CanonicalEvent[] = [];
-		setTimeout(() => {
-			expect(channel.send({ text: "Also check the TTL revert.", origin: { kind: "person" } }, "queue", [], id)).toBe("queued");
-		}, 150);
-		const failsafe = setTimeout(() => stop.abort(), 5_000);
-		for await (const ev of runThread(opts("silent", { signal: stop.signal, steer: channel.port }))) {
-			events.push(ev);
-			if (ev.kind === "message_queued") stop.abort();
-		}
-		clearTimeout(failsafe);
-		const queued = events.findIndex((e) => e.kind === "message_queued");
-		const ended = events.findIndex((e) => e.kind === "operator_message" && e.messageId === id);
-		expect(events[queued]).toMatchObject({ messageId: id, text: "Also check the TTL revert." });
-		expect(events[ended]).toMatchObject({ messageId: id, delivered: false });
-		expect(queued).toBeLessThan(ended);
-	});
-
 	it("a stop that lands while the harness is still starting never sends the prompt (#743)", async () => {
 		const stop = new AbortController();
-		const channel = createSteerChannel();
-		setTimeout(() => {
-			channel.send({ text: "Also check the TTL revert.", origin: { kind: "person" } }, "queue");
-			stop.abort();
-		}, 50);
+		setTimeout(() => stop.abort(), 50);
 		const { events, runDir } = await collect("silent", {
 			env: { ...process.env, FAKE_ACP_MODE: "silent", FAKE_INIT_DELAY_MS: "400" },
 			signal: stop.signal,
-			steer: channel.port,
 		});
 		expect(events.at(-1)).toMatchObject({ kind: "error", message: "thread cancelled" });
 		expect(events.find((e) => e.kind === "operator_message")).toMatchObject({ delivered: false });
@@ -1863,6 +1653,27 @@ describe("the agent's own mode (#673 w21)", () => {
 		expect(permissionLine(runDir)).toBe("Permission: Auto (Accept Edits, the agent's own mode)");
 	});
 
+	it("sends the chosen option's own id back when a secret of the thread is part of it", async () => {
+		const o = opts("ok", {
+			harness: "claude-code",
+			accessLevel: "supervised",
+			secrets: ["once"],
+			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_PROFILE: "claude", FAKE_MODES: "" },
+		});
+		const channel = createAskChannel({ timeoutMs: 60_000 });
+		const offered: string[] = [];
+		const outcomes: unknown[] = [];
+		for await (const ev of runThread({ ...o, permission: channel.policy })) {
+			if (ev.kind === "permission_answer") outcomes.push(ev.outcome);
+			if (ev.kind !== "permission_ask") continue;
+			const yes = ev.options?.find((option) => option.kind === "allow_once");
+			offered.push(yes?.optionId ?? "none");
+			outcomes.push(channel.answer(ev.askId, { kind: "permission", decision: "approve", option: yes?.at }));
+		}
+		expect(offered).toEqual(["[redacted]", "[redacted]"]);
+		expect(outcomes).toEqual([{ outcome: "approved" }, "approved", { outcome: "approved" }, "approved"]);
+	});
+
 	describe("Auto asks who reviews (#673 w21)", () => {
 		const claudeEnv = { FAKE_ACP_MODE: "ok", FAKE_PROFILE: "claude", FAKE_MODES: "" };
 		const clamped = {
@@ -2635,22 +2446,15 @@ describe("a command turn (#1024)", () => {
 	});
 
 	it("keeps the set's instructions owed past a turn that ended cancelled, so the Send now prompt after it carries them (#1180 §3.3)", async () => {
-		let deliver: ((line: { text: string }) => void) | undefined;
+		const queue = lineQueue();
 		const o = opts("steerable", {
 			env: { ...process.env, FAKE_ACP_MODE: "steerable", FAKE_WAIT_CANCEL: "1" },
 			shared: set,
-			steer: {
-				next: () => null,
-				onNow: (d) => {
-					deliver = d;
-					return () => {
-						deliver = undefined;
-					};
-				},
-			},
+			queue: queue.port,
 		});
 		for await (const ev of runThread(o))
-			if (ev.kind === "tool_result" && ev.result.toolCallId === "t2") deliver?.({ text: "Stop and look at the TTL." });
+			if (ev.kind === "tool_result" && ev.result.toolCallId === "t2")
+				queue.sendNow({ text: "Stop and look at the TTL.", origin: { kind: "person" } });
 		const prompts = promptsSent(o.runDir);
 		expect(prompts.slice(0, 2).map((p) => [p[0]?.text, p.at(-1)?.text])).toEqual([
 			["Always cite the runbook.", prompts[0]?.at(-1)?.text],
@@ -4737,15 +4541,15 @@ describe("OpenCode 2.x holds the permission level", () => {
 		}, 30_000);
 
 		it("starts a Send-now's turn at once while waiting", async () => {
-			const channel = createSteerChannel();
+			const queue = lineQueue();
 			const t = two(
 				{ turns: [WAITING, [child("completed"), { say: "On it." }]] },
 				{},
-				{ steer: channel.port },
+				{ queue: queue.port },
 			);
 			const run = drive(t.o);
 			await waitingFor(t.o.cwd);
-			channel.send({ text: "Look at the logs instead.", origin: { kind: "person" } }, "now");
+			queue.sendNow({ text: "Look at the logs instead.", origin: { kind: "person" } });
 			const events = await run;
 			expect(t.prompts()).toHaveLength(2);
 			expect(JSON.stringify(t.prompts()[1])).toContain("Look at the logs instead.");
@@ -5132,11 +4936,11 @@ describe("OpenCode 2.x holds the permission level", () => {
 		}, 30_000);
 
 		it("sends the Send-now message, not the note", async () => {
-			const channel = createSteerChannel();
-			const t = two(open, {}, { permission: deny, steer: channel.port });
+			const queue = lineQueue();
+			const t = two(open, {}, { permission: deny, queue: queue.port });
 			const run = drive(t.o);
 			await waiting(t.o.cwd);
-			channel.send({ text: "Look at the logs instead.", origin: { kind: "person" } }, "now");
+			queue.sendNow({ text: "Look at the logs instead.", origin: { kind: "person" } });
 			const events = await run;
 			expect(errorsOf(events)).toEqual([]);
 			expect(t.prompts()).toHaveLength(2);

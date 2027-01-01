@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { AskPermissionOption } from "@prismalens/wire";
 import { KEYCAP } from "@/components/shared/glyph";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,7 @@ function HeldKey({ keys }: { keys?: string }) {
 export function AskAnswers({
 	busy,
 	approve,
+	choices,
 	always,
 	decline,
 	keys,
@@ -51,7 +53,13 @@ export function AskAnswers({
 		testId: string;
 		variant?: "primary" | "secondary";
 	};
-	/** Absent when no standing yes can be held. */
+	/** The answers the agent will remember, each as it worded it. */
+	choices?: {
+		options: readonly AskPermissionOption[];
+		run: (option: AskPermissionOption) => void;
+		testId: string;
+	};
+	/** Absent unless a schedule can hold this yes. */
 	always?: {
 		run: () => void;
 		testId: string;
@@ -91,6 +99,20 @@ export function AskAnswers({
 					<HeldKey keys={keys?.decline} />
 				</Button>
 			</Hint>
+			{choices?.options.map((o) => (
+				<Button
+					key={o.at}
+					variant="secondary"
+					size="sm"
+					disabled={busy}
+					onClick={() => choices.run(o)}
+					className="h-auto min-h-6 min-w-0 shrink py-0.5 text-left whitespace-normal [overflow-wrap:anywhere]"
+					data-small=""
+					data-testid={choices.testId}
+				>
+					{o.name}
+				</Button>
+			))}
 			{always && (
 				<Hint label={always.covers}>
 					<Button

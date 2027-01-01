@@ -556,6 +556,8 @@ export class SessionLifecycleService {
 		const settled =
 			row.settledAt !== null &&
 			row.settledAt >= (row.lastActivityAt ?? row.updatedAt);
+		if (await this.dispatch.removedFromLine(wake.id))
+			return this.endRemoved(wake);
 		// Inside a settle's Undo window nothing fires; the teardown ends it, or Undo keeps it.
 		if (settled && row.teardownAt) return;
 		if (wake.kind === "limit" || wake.kind === "idle_compact") {

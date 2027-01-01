@@ -467,20 +467,21 @@ describe("A cron job whose prompt is a slash command", () => {
 				"the command turn to be running",
 				STEP,
 			);
+			const waiting = async () =>
+				(await pl.api<{ messages: { text: string }[] }>(`${threadPath(id)}/line`)).messages.map((m) => m.text);
 			if (queued) {
 				await (await cron()).tick(new Date());
 				await eventually(
 					async () => {
 						await (await lifecycle()).process(new Date());
-						return eventsOf(id);
+						return waiting();
 					},
-					(all) => all.some((e) => e.kind === "message_queued"),
+					(texts) => texts.length > 0,
 					"the next job to be queued",
 					STEP,
 				);
 			}
-			const waiting = (await eventsOf(id)).filter((e) => e.kind === "message_queued");
-			expect(waiting.map((e) => e.text)).toEqual(["read the rates"].slice(0, Number(queued)));
+			expect(await waiting()).toEqual(["read the rates"].slice(0, Number(queued)));
 			await pl.api(`${threadPath(id)}/cancel`, { method: "POST" });
 
 			// A Stop holds the thread's schedules and drops the message of one that was waiting to be sent.
@@ -665,12 +666,11 @@ describe("Automated messages against what the person holds", () => {
 		await new Promise((r) => setTimeout(r, 2_000));
 		const events = await eventsOf(id);
 		expect(events.filter((e) => e.kind === "permission_answer")).toEqual([]);
-		expect(
-			events.flatMap((e) => (e.kind === "message_queued" ? [e.origin] : [])),
-		).toEqual([origin]);
+		const line = await pl.api<{ messages: { origin: unknown }[] }>(`${threadPath(id)}/line`);
+		expect(line.messages.map((m) => m.origin)).toEqual([expect.objectContaining(origin)]);
 		await approve(id, askId);
 		expect(await followUps(id, 1)).toEqual([
-			'[From the schedule "rates", not the user]\nsteer from a schedule',
+			'[From the schedule "rates", not the user. It was sent now, ahead of others]\nsteer from a schedule',
 		]);
 	});
 

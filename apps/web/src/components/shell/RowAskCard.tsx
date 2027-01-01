@@ -9,7 +9,7 @@ import { AskAnswers } from "@/components/shared/AskAnswers";
 import { AskCommand, AskHeading, AskWho } from "@/components/shared/AskCommand";
 import { Button } from "@/components/ui/button";
 import {
-	alwaysCovers,
+	agentChoices,
 	askSubject,
 	reasonHint,
 	waitedFor,
@@ -33,7 +33,6 @@ export function RowAsk({
 	now,
 	count,
 	openHref,
-	project = null,
 }: {
 	state: RowAskState;
 	ended: boolean;
@@ -41,15 +40,12 @@ export function RowAsk({
 	/** Asks this thread holds; the card shows the oldest. */
 	count: number;
 	openHref: () => void;
-	/** The thread's project by name, where an always counts. */
-	project?: string | null;
 }) {
 	const { ask } = state;
 	const [reason, setReason] = useState<string | null>(null);
 	const [typed, setTyped] = useState("");
 	if (!ask) return null;
 	const subject = askSubject(ask);
-	const covers = alwaysCovers(ask, !!project);
 	return (
 		<div
 			className="flex flex-col gap-2"
@@ -138,11 +134,11 @@ export function RowAsk({
 								testId: "row-ask-decline",
 							}}
 							approve={{ run: state.approve, testId: "row-ask-approve" }}
-							always={
-								covers
-									? { covers, run: state.always, testId: "row-ask-always" }
-									: undefined
-							}
+							choices={{
+								options: agentChoices(ask),
+								run: state.choose,
+								testId: "row-ask-choice",
+							}}
 						/>
 						<span aria-hidden className="basis-full" />
 						{/* A reason is one step away, never in a menu (#1101 cat 8 item 2). */}
