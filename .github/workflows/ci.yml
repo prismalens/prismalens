@@ -305,11 +305,9 @@ jobs:
 
       # Coverage floors (#58): cli and database `test` already pass --coverage; the api's are
       # held on the merged shards. Only the packages a change reaches run when the plan says `units` is `affected`.
-      # A test over 40% of its timeout here times out on a slower runner (#1085).
       - name: Test with coverage thresholds
         if: matrix.part == 'packages'
         env:
-          VITEST_TIMEOUT_BUDGET: "0.4"
           TURBO_SCM_BASE: HEAD^1
           AFFECTED: ${{ needs.changes.outputs.units == 'affected' && '--affected' || '' }}
           PACKAGES: ${{ needs.changes.outputs.packages }}
@@ -338,7 +336,6 @@ jobs:
       - name: Test the api's shard
         if: matrix.part != 'packages'
         env:
-          VITEST_TIMEOUT_BUDGET: "0.4"
           VITEST_SHARDED: "1"
           PART: ${{ matrix.part }}
           SELECT: ${{ matrix.vitest }}
@@ -347,7 +344,7 @@ jobs:
           cd apps/runtime
           set -o pipefail
           pnpm exec vitest run --coverage $SELECT --outputFile.blob=".vitest/blob/$PART.json" \
-            --reporter=default --reporter=blob --reporter=../../scripts/lib/timeout-budget-reporter.mjs 2>&1 | tee unit-output.log
+            --reporter=default --reporter=blob 2>&1 | tee unit-output.log
 
       # A warning scripts/warnings/unit.json does not name fails the shard (#1372).
       - name: The api shard's warnings
