@@ -691,17 +691,14 @@ describe("an edit of a waiting message", () => {
 		expect(await row(item.id)).toEqual(before);
 	});
 
-	it("is refused on a schedule's message", async () => {
+	it("is allowed on a schedule's message", async () => {
 		const t = await thread();
 		const item = await put(t, "nightly run", { sender: schedule });
-		const before = await row(item.id);
+		const editId = await open(t, item.id);
 
-		expect([await queue.openEdit(t, item.id, null), await queue.saveEdit(t, item.id, null, { text: "x" })]).toEqual([
-			"gone",
-			"gone",
-		]);
+		await edited(queue.saveEdit(t, item.id, editId, { text: "x" }));
 
-		expect(await row(item.id)).toEqual(before);
+		expect(await row(item.id)).toMatchObject({ text: "x", senderKind: "schedule", editId: null });
 	});
 
 	it("is allowed on a thread's message", async () => {
@@ -871,6 +868,18 @@ describe("new text for a message PrismaLens wrote", () => {
 			editedAt: null,
 			senderKind: "pr",
 		});
+	});
+
+	it("leaves the words a person gave it, and the ones they are writing", async () => {
+		const t = await thread();
+		const saved = await put(t, "one event", { sender: { kind: "pr", id: "w-3" } });
+		const open = await put(t, "one event", { sender: { kind: "pr", id: "w-4" } });
+		await queue.saveEdit(t, saved.id, null, { text: "only the first" });
+		await queue.openEdit(t, open.id, null);
+
+		expect([await queue.rewrite(t, saved.id, "two events"), await queue.rewrite(t, open.id, "two events")]).toEqual([false, false]);
+
+		expect([(await row(saved.id)).text, (await row(open.id)).text]).toEqual(["only the first", "one event"]);
 	});
 
 	it("is refused on a person's message, on another thread's and once the agent has it", async () => {

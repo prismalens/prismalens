@@ -30,6 +30,7 @@ import {
 	OpenEditSchema,
 	OpenThreadInputSchema,
 	OpenThreadSchema,
+	PlaceQueuedMessageSchema,
 	paginatedResponseSchema,
 	QueuedMessageChangeResultSchema,
 	RestartSummarySchema,
@@ -365,6 +366,22 @@ export const threadRunsContract = {
 		.meta({ access: "operate" })
 		.input(IdParamSchema.merge(WithdrawQueuedMessageSchema))
 		.output(z.object({ state: z.literal("next") }))
+		.errors({ ALREADY_DELIVERED }),
+
+	/**
+	 * Move a waiting message to another place in the queue
+	 * PUT /threads/:id/messages/:messageId/place
+	 */
+	placeMessage: oc
+		.route({
+			method: "PUT",
+			path: "/threads/{id}/messages/{messageId}/place",
+			summary: "Move a waiting message before another, or last",
+			tags: ["threadRuns"],
+		})
+		.meta({ access: "operate" })
+		.input(IdParamSchema.merge(PlaceQueuedMessageSchema))
+		.output(z.object({ state: z.literal("moved") }))
 		.errors({ ALREADY_DELIVERED }),
 
 	/**

@@ -3141,6 +3141,7 @@ export class DispatchService {
 		threadId: string,
 		messageId: string,
 		text: string | null,
+		editId: string | null = null,
 	): Promise<"edited" | "withdrawn" | "moved" | null> {
 		if (text === null) {
 			if (!(await this.queue?.takeBack(threadId, messageId))) return null;
@@ -3149,11 +3150,20 @@ export class DispatchService {
 			return "withdrawn";
 		}
 		const saved = await this.saveEdit(threadId, messageId, {
-			editId: null,
+			editId,
 			words: { text },
 		});
 		if (saved === "moved") return saved;
 		return saved === "saved" ? "edited" : null;
+	}
+
+	/** Moves a waiting message right before another, or last; false when either no longer waits its turn. */
+	async placeQueued(
+		id: string,
+		messageId: string,
+		before: string | null,
+	): Promise<boolean> {
+		return !!(await this.queue?.place(id, messageId, before));
 	}
 
 	/** PrismaLens's own waiting message gets new text, or with null goes; false once the agent has it. */

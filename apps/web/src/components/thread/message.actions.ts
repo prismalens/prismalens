@@ -3,7 +3,10 @@
 
 import { REWIND_BLOCK_WORDS, type RewindBlock } from "@prismalens/wire";
 import {
+	ChevronDown,
+	ChevronUp,
 	Copy,
+	CornerDownLeft,
 	GitFork,
 	Info,
 	MessageSquarePlus,
@@ -180,28 +183,69 @@ export function messageCtx(
 	};
 }
 
-/** A queued message: editable and withdrawable once the API has given it an id. */
+/** What a waiting message's actions may read; each but the move waits for the API to give it an id. */
+type QueuedFact =
+	| "claimable"
+	| "pending"
+	| "sendable"
+	| "beingEdited"
+	| "movable"
+	| "first"
+	| "last";
+
 export interface QueuedCtx {
+	sendNow: () => void;
+	up: () => void;
+	down: () => void;
 	edit: () => void;
 	withdraw: () => void;
-	facts: Facts<"claimable" | "pending" | "fixed">;
+	facts: Facts<QueuedFact>;
 }
 
 /** The queued object: the context its actions run with and the states they test. */
-export const queuedObject = defineObject<
-	QueuedCtx,
-	"claimable" | "pending" | "fixed"
->("queued");
+export const queuedObject = defineObject<QueuedCtx, QueuedFact>("queued");
 
 const queuedWait = (f: Facts<"claimable" | "pending">) =>
 	!f.is?.claimable ? "Not saved yet" : f.is?.pending ? "Working on it" : false;
+
+/** Stops the turn and sends this message at once; off once it was sent now. */
+export const queuedSendNow = defineAction({
+	id: "queued.sendNow",
+	label: "Send now",
+	icon: CornerDownLeft,
+	disabled: (f) =>
+		queuedWait(f) ||
+		(f.is?.beingEdited
+			? "Being edited"
+			: f.is?.sendable
+				? false
+				: "It goes next already"),
+	run: (c) => c.sendNow(),
+});
+
+export const queuedUp = defineAction({
+	id: "queued.up",
+	label: "Move up",
+	icon: ChevronUp,
+	when: (f) => !!f.is?.movable,
+	disabled: (f) => queuedWait(f) || (f.is?.first ? "First already" : false),
+	run: (c) => c.up(),
+});
+
+export const queuedDown = defineAction({
+	id: "queued.down",
+	label: "Move down",
+	icon: ChevronDown,
+	when: (f) => !!f.is?.movable,
+	disabled: (f) => queuedWait(f) || (f.is?.last ? "Last already" : false),
+	run: (c) => c.down(),
+});
 
 export const queuedEdit = defineAction({
 	id: "queued.edit",
 	label: "Edit",
 	icon: Pencil,
-	// An edit would keep the sender's name over the person's words.
-	disabled: (f) => (f.is?.fixed ? "Not your message" : queuedWait(f)),
+	disabled: queuedWait,
 	run: (c) => c.edit(),
 });
 
@@ -214,13 +258,43 @@ export const queuedWithdraw = defineAction({
 	run: (c) => c.withdraw(),
 });
 
-/** A queued message's context: `claimable` once it has a server id, `pending` while a change is in flight. */
-export function queuedCtx(
-	claimable: boolean,
-	pending: boolean,
-	edit: () => void,
-	withdraw: () => void,
-	fixed = false,
-): QueuedCtx {
-	return { edit, withdraw, facts: { is: { claimable, pending, fixed } } };
+/** A waiting message's context: `claimable` once it has a server id, `pending` while a change is in flight; `up` and `down` absent where it can't go further. */
+export function queuedCtx(q: {
+	claimable: boolean;
+	pending: boolean;
+	sendable: boolean;
+	beingEdited: boolean;
+	movable: boolean;
+	up?: () => void;
+	down?: () => void;
+	sendNow: () => void;
+	edit: () => void;
+	withdraw: () => void;
+}): QueuedCtx {
+	const {
+		claimable,
+		pending,
+		sendable,
+		beingEdited,
+		movable,
+		up,
+		down,
+		...act
+	} = q;
+	return {
+		...act,
+		up: () => up?.(),
+		down: () => down?.(),
+		facts: {
+			is: {
+				claimable,
+				pending,
+				sendable,
+				beingEdited,
+				movable,
+				first: !up,
+				last: !down,
+			},
+		},
+	};
 }

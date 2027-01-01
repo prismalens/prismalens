@@ -255,6 +255,8 @@ export interface ComposerProps {
 	locked?: boolean | string;
 	/** The branch a new thread starts from, above the box; a follow-up's is in the status box. */
 	branch?: string | null;
+	/** The messages waiting for the agent, right above the box. */
+	waitingList?: ReactNode;
 	/** The agent's asks, docked on the box. */
 	dock?: ReactNode;
 	/** A stop's strip, attached to the box's top edge (sheet §10). */
@@ -559,6 +561,7 @@ export function Composer({
 	onChoice,
 	locked,
 	branch,
+	waitingList,
 	dock,
 	strip,
 	nextSession: otherSession,
@@ -2185,6 +2188,7 @@ export function Composer({
 						{strip}
 					</div>
 				)}
+				{waitingList}
 				{/* The menu floats above the box at one width and never pushes the page (sheet §0.5, §5). */}
 				<div className="relative" ref={menuAnchor}>
 					{menuOpen &&

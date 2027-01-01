@@ -875,7 +875,7 @@ export const EditQueuedMessageSchema = /* @__PURE__ */ lazySchema(() =>
 		messageId: z.string().uuid(),
 		/** Empty only with files, as on a send. */
 		text: z.string().trim().max(MESSAGE_TEXT_MAX),
-		/** The open edit this saves; without one only the text changes, and an open edit refuses it. */
+		/** The open edit this saves; without one an open edit refuses it. With text alone, its files and quotes stay. */
 		editId: z.string().uuid().optional(),
 		attachments: AttachmentIdsSchema.optional(),
 		attachmentsAt: AttachmentPlacesSchema.optional(),
@@ -929,6 +929,13 @@ export const CancelEditSchema = /* @__PURE__ */ lazySchema(() =>
 export const WithdrawQueuedMessageSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		messageId: z.string().uuid(),
+	}),
+);
+
+export const PlaceQueuedMessageSchema = /* @__PURE__ */ lazySchema(() =>
+	WithdrawQueuedMessageSchema.extend({
+		/** The waiting message it goes right before; null puts it last. */
+		before: z.string().uuid().nullable(),
 	}),
 );
 

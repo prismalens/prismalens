@@ -261,24 +261,6 @@ export function useAnswerSecret() {
 	});
 }
 
-/** Change a queued message's text before the agent reads it (#1024). */
-export function useEditQueuedMessage() {
-	return useMutation(
-		orpc.threadRuns.editMessage.mutationOptions({
-			meta: { ownError: "The line under the queued message" },
-		}),
-	);
-}
-
-/** Take back a queued message before the agent reads it (#1024). */
-export function useWithdrawQueuedMessage() {
-	return useMutation(
-		orpc.threadRuns.withdrawMessage.mutationOptions({
-			meta: { ownError: "The line under the queued message" },
-		}),
-	);
-}
-
 /** `/compact`: the agent's own compaction on a paused thread (#1024). */
 export function useCompactThread(client: QueryClient) {
 	return useMutation(

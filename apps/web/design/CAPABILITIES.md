@@ -33,6 +33,7 @@ A UI change keeps every capability below reachable without a shortcut, at most t
 | Terminal, theme | Sidebar foot buttons | 1 |
 | Hide or show the sidebar | Sidebar head button; page header Show | 1 |
 | Open a thread | Select its row to open `/threads/$id` | 1 |
+| Edit, move, withdraw or send now a waiting message | The list above the message box, the message's row | 1 |
 | A thread's status | Thread page header Status | 1 |
 | What a thread is about: a schedule's runs, a project and its scripts | Thread page header Panel, the kind tab (Runs or Project); `?panel=kind` | 1 to 2 |
 | A thread's pull requests and checks | The details box's pull request row, or its chip in the header; `?panel=pull-requests` | 1 |

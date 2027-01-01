@@ -158,7 +158,7 @@ describe("a failed run with messages waiting", () => {
 		const t = await lined("queue-refused");
 		release(t.key);
 		await becomes(t.id, "failed");
-		await quiet();
+		await eventually(() => lineOf(t.id), (l) => l.paused !== null, "the failure to hold the line", 20_000);
 		return t;
 	}
 
@@ -234,11 +234,88 @@ describe("a restart", () => {
 	});
 });
 
+describe("a person's hand on the line", () => {
+	const place = (id: string, messageId: string, before: string | null) =>
+		answered("PUT", `${threadPath(id)}/messages/${messageId}/place`, { before });
+	const idsOf = async (id: string) => (await lineOf(id)).messages.map((m) => m.messageId);
+
+	it("moves a message up, down and last; the agent gets them in that order, and a later one after them", async () => {
+		const t = await lined();
+		const [c, d] = [word(), word()];
+		await say(t.id, `third ${c}`);
+		const [one, two, three] = (await idsOf(t.id)) as [string, string, string];
+
+		expect((await place(t.id, three, one))[0]).toBe(200);
+		expect(await idsOf(t.id)).toEqual([three, one, two]);
+		expect((await place(t.id, three, two))[0]).toBe(200);
+		expect(await idsOf(t.id)).toEqual([one, three, two]);
+		expect((await place(t.id, one, null))[0]).toBe(200);
+		expect(await idsOf(t.id)).toEqual([three, two, one]);
+		await say(t.id, `fourth ${d}`);
+
+		release(t.a, t.b, c, d, t.key);
+		await gets([t.a, t.b, c, d], [[c], [t.b], [t.a], [d]]);
+	});
+
+	it("keeps a moved message's place through a withdrawal and its undo", async () => {
+		const t = await lined();
+		await say(t.id, `third ${word()}`);
+		const [one, two, three] = (await idsOf(t.id)) as [string, string, string];
+		await place(t.id, three, one);
+
+		await pl.api(`${threadPath(t.id)}/messages/${three}`, { method: "DELETE" });
+		expect(await idsOf(t.id)).toEqual([one, two]);
+		await pl.api(`${threadPath(t.id)}/messages/${three}/restore`, { method: "POST", body: {} });
+
+		expect(await idsOf(t.id)).toEqual([three, one, two]);
+	});
+
+	it("an open edit holds its message while the next one goes, and saving the words lets it go too", async () => {
+		const t = await lined();
+		const now = word();
+		const [one] = (await idsOf(t.id)) as [string, string];
+		const { editId } = await pl.api<{ editId: string }>(`${threadPath(t.id)}/messages/${one}/edit`, {
+			method: "POST",
+			body: { replaces: null },
+		});
+
+		release(t.b, now, t.key);
+		await gets([t.a, t.b], [[t.b]]);
+		expect(await waiting(t.id)).toEqual([t.texts[0]]);
+		expect((await answered("PATCH", `${threadPath(t.id)}/messages/${one}`, { text: now, editId }))[0]).toBe(200);
+
+		await gets([t.a, t.b, now], [[t.b], [now]]);
+	});
+
+	it("refuses a move next to a message that no longer waits, and leaves the order", async () => {
+		const t = await lined();
+		const [one, two] = (await idsOf(t.id)) as [string, string];
+
+		expect((await place(t.id, two, randomUUID())).slice(0, 2)).toEqual([409, "ALREADY_DELIVERED"]);
+		expect(await idsOf(t.id)).toEqual([one, two]);
+	});
+
+	it.each(["schedule", "pr", "thread"] as const)("edits a message from another sender (%s), and the agent gets the new words", async (kind) => {
+		const t = await held();
+		const [old, now] = [word(), word()];
+		const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
+		const dispatch = pl.resolve<InstanceType<typeof DispatchService>>(DispatchService) as InstanceType<typeof DispatchService>;
+		await dispatch.sendMessage(t.id, { text: `old ${old}`, origin: { kind, id: "someone", name: "Someone" } }, "queue");
+		const [id] = (await idsOf(t.id)) as [string];
+
+		expect((await answered("PATCH", `${threadPath(t.id)}/messages/${id}`, { text: `new ${now}` }))[0]).toBe(200);
+		release(now, old, t.key);
+
+		await gets([old, now], [[now]]);
+	});
+});
+
 describe("a message already handed over", () => {
 	it.each([
 		{ act: "edit", method: "PATCH", tail: "", body: { text: "changed" } },
 		{ act: "withdraw", method: "DELETE", tail: "", body: undefined },
 		{ act: "Send now", method: "POST", tail: "/now", body: {} },
+		{ act: "a move", method: "PUT", tail: "/place", body: { before: null } },
 	])("refuses $act as ALREADY_DELIVERED", async ({ method, tail, body }) => {
 		const t = await held();
 		const a = word();
