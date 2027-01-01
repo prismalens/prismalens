@@ -36,7 +36,7 @@ A project is a folder the user added: usually a git repository, sometimes a plai
 
 **A message to a thread whose worktree has gone makes it again.** It starts at the thread's last commit, and setup runs again.
 
-**When worktrees are removed is a setting.** When the thread is settled, which is the default, or never until the person removes them.
+**Removing a settled thread's worktree is a helper setting.** It is on to begin with and acts when the thread is settled. The person can set a number of days to wait after settling, or turn it off and remove worktrees by hand.
 
 **A failed setup command doesn't stop the thread.** The thread starts, and the person and the agent are told which step failed.
 
