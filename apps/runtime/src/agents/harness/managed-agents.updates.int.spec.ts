@@ -253,6 +253,8 @@ function setup(
 		channels,
 		qualify,
 		ownVersions,
+		// Every agent here runs PrismaLens's copy, as after an install from Settings.
+		launchSettings: async () => ({ source: "managed" }),
 	});
 	const harness = { prepareManagedSelection: vi.fn() };
 	const service = new ManagedAgentsService(
