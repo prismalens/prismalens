@@ -6,7 +6,7 @@
 // description and the repo topics (they drifted apart once, see #1352). Edit the source, then:
 //   node scripts/positioning.mjs sync          writes apps/runtime/package.json keywords
 //   node scripts/positioning.mjs sync --repo   also sets the live description and topics (needs repo admin)
-//   node scripts/positioning.mjs check         fails on drift in the checkout (docs-check runs it)
+//   node scripts/positioning.mjs check         fails on drift in the checkout
 //   node scripts/positioning.mjs check --repo  also fails on drift in the live repo (health.yml runs it)
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
