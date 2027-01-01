@@ -19,7 +19,7 @@ The page for an optional feature says so in its first line.
 ## Core
 
 - [Chat](chat.md)
-- [The message line](message-line.md)
+- [The message queue](message-queue.md)
 - [Agents and permissions](agents-and-permissions.md)
 - [Projects and worktrees](projects-and-worktrees.md)
 - [Changes and pull requests](changes-and-pull-requests.md)

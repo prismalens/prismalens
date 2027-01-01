@@ -8,7 +8,7 @@ The words PrismaLens uses for its own concepts, in the code, the UI and reviews.
 
 **Ask**: a request from the agent that waits for the person, shown as a card with Approve and Decline.
 
-**Line**: the messages waiting to go to a thread, in the order they were sent.
+**Queue**: the messages waiting to go to a thread, in the order they were sent.
 
 **Fault**: something that stops a turn from going on. Its kind (retry, tell or help) says what PrismaLens does about it; see [faults](faults.md).
 

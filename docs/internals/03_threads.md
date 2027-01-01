@@ -1,6 +1,6 @@
 # Threads
 
-What this does for a person is in [chat](../product/chat.md), [the message line](../product/message-line.md), [the thread list](../product/thread-list.md), [sub-agents](../product/sub-agents.md) and [thread groups](../product/thread-groups.md). This page is how it is built.
+What this does for a person is in [chat](../product/chat.md), [the message queue](../product/message-queue.md), [the thread list](../product/thread-list.md), [sub-agents](../product/sub-agents.md) and [thread groups](../product/thread-groups.md). This page is how it is built.
 
 ## Where it lives
 

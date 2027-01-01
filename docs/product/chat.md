@@ -14,7 +14,7 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 **An image the agent sends shows where it was sent.** It appears inline in the reply, and is there again after a reload like the text around it.
 
-**An ask waits for its answer.** A permission ask shows a card with Approve and Decline. It stays until it is answered or the agent withdraws it, however long that takes, survives a reload, and shows even when the person has scrolled up. When the agent withdraws an ask, its card closes and the conversation says so. Only the card declines it: a message typed while it is open waits in the line.
+**An ask waits for its answer.** A permission ask shows a card with Approve and Decline. It stays until it is answered or the agent withdraws it, however long that takes, survives a reload, and shows even when the person has scrolled up. When the agent withdraws an ask, its card closes and the conversation says so. Only the card declines it: a message typed while it is open waits in the queue.
 
 **Nothing is lost or shown twice.** Closing or killing the app loses no message. Reopening, reloading or reconnecting shows the full history as it was shown live, with nothing dropped and nothing repeated.
 
@@ -26,4 +26,4 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 **The agent's own copy of a conversation is left alone.** The agent keeps each conversation in its own store. PrismaLens closes the session when the agent process ends and never deletes it: deleting a thread removes it from PrismaLens only.
 
-**No limits nobody asked for.** Nothing caps the number of turns, the messages waiting in a line, how long a turn runs or how long an ask waits. Bounds that keep the app alive stay.
+**No limits nobody asked for.** Nothing caps the number of turns, the messages waiting in a queue, how long a turn runs or how long an ask waits. Bounds that keep the app alive stay.
