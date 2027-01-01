@@ -549,7 +549,7 @@ describe("where the list takes focus once the scan lands", () => {
 		);
 	beforeEach(() => {
 		scrolls.mockClear();
-		// happy-dom cannot scroll; the real scroll is held by the design matrix's dialog-import-long shots.
+		// happy-dom cannot scroll.
 		Object.assign(Element.prototype, { scrollIntoView: scrolls });
 	});
 

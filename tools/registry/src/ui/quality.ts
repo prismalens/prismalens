@@ -581,7 +581,7 @@ export const KIT_SLOTS = {
 	since: "{{since}}",
 	falseAlarms: "{{falseAlarms}}",
 } as const;
-/** Optional: the shared evidence folder (`pnpm sim judge-evidence`). */
+/** Optional: the shared evidence folder (`pnpm sim bar-checks --out <dir>`). */
 export const EVIDENCE_SLOT = "{{evidence}}";
 /** Optional, for the organizer's sheet: the merge and stop rules. Judges are not told the target. */
 export const RULES_SLOT = "{{rules}}";
@@ -595,12 +595,10 @@ export interface KitInputs {
 	readonly calibration: { readonly file: string; readonly text: string } | null;
 	/** What changed since the last scoring, one "- " line each. */
 	readonly since: { readonly file: string; readonly text: string } | null;
-	/** `pnpm sim judge-evidence`'s folder: its measures file and comparison images. */
+	/** `pnpm sim bar-checks`'s folder. */
 	readonly evidence: {
 		readonly dir: string;
-		readonly measures: boolean;
-		readonly compare: readonly string[];
-		/** checks.md from `pnpm sim bar-checks`: the judges take its table as fact (#1101 Scores). */
+		/** checks.md: the judges take its table as fact (#1101 Scores). */
 		readonly checks?: boolean;
 	} | null;
 	/** `--no-checks`: pack without checks.md, and the judges test every bar item themselves. */
@@ -687,10 +685,6 @@ export function kitProblems(m: Manifest, inputs: KitInputs): string[] {
 		out.push(`${inputs.since.file} lists nothing: one '- ' line per change`);
 	if (!Object.keys(members(m, "falseAlarm")).length)
 		out.push("the registry lists no known false alarms: add a falseAlarm");
-	if (inputs.evidence && !inputs.evidence.measures)
-		out.push(
-			`${inputs.evidence.dir} has no measures.md: run pnpm sim judge-evidence`,
-		);
 	return out;
 }
 
@@ -718,13 +712,10 @@ const bullets = (
 		.join("\n");
 
 function evidenceText(e: NonNullable<KitInputs["evidence"]>): string {
+	if (!e.checks)
+		return "There are no bar checks: test every bar item yourself.";
 	const sep = e.dir.includes("\\") ? "\\" : "/";
-	return [
-		"Read these before you open the app; then walk only the interactions. Never estimate contrast from pixels: use measures.md.",
-		`- Shots at native resolution, 1440 and 390, through the slow link with the CPU slowed 4×: ${e.dir}${sep}shots (names carry screen-width-theme)`,
-		`- Measures (axe contrast, targets under 24 px, clipping, sideways scroll, console errors, first content, longest task) and the notification log: ${e.dir}${sep}measures.md`,
-		`- One comparison image per category, references on the left, PrismaLens on the right: ${e.compare.length ? e.compare.map((f) => `${e.dir}${sep}compare${sep}${f}`).join(", ") : "none written"}`,
-	].join("\n");
+	return `Read the bar checks before you open the app: ${e.dir}${sep}checks.md`;
 }
 
 /** The organizer's kit.md: the rules and every input the prompts were filled from. */
@@ -770,7 +761,7 @@ export function judgePack(
 	const problems = kitProblems(m, inputs);
 	if (!inputs.noChecks && !inputs.evidence?.checks)
 		problems.push(
-			`no checks.md in ${inputs.evidence?.dir ?? "the evidence folder (pass --evidence)"}: run \`pnpm sim judge-evidence\` (or \`pnpm sim bar-checks --out <evidence>\`), or pass --no-checks to have the judges test every bar item`,
+			`no checks.md in ${inputs.evidence?.dir ?? "the evidence folder (pass --evidence)"}: run \`pnpm sim bar-checks --out <evidence>\`, or pass --no-checks to have the judges test every bar item`,
 		);
 	const fill: Record<string, string> = {
 		[SLOT]: conditionGrid(m, cp),
@@ -802,7 +793,7 @@ export function judgePack(
 		}
 		if (t.text.includes(EVIDENCE_SLOT) && !inputs.evidence) {
 			problems.push(
-				`${t.name} carries ${EVIDENCE_SLOT}: pass --evidence <pnpm sim judge-evidence's folder>`,
+				`${t.name} carries ${EVIDENCE_SLOT}: pass --evidence <pnpm sim bar-checks' folder>`,
 			);
 			return [];
 		}

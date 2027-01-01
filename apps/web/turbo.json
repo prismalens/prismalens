@@ -17,9 +17,6 @@
 		},
 		"test:e2e": {
 			"dependsOn": ["^build", "registry:gen", "prismalens#build"]
-		},
-		"ui:check": {
-			"dependsOn": ["^build", "registry:gen", "prismalens#build"]
 		}
 	}
 }

@@ -127,10 +127,6 @@ export function readKit(opts: {
 		evidence: ev
 			? {
 					dir: ev,
-					measures: existsSync(join(ev, "measures.md")),
-					compare: existsSync(join(ev, "compare"))
-						? readdirSync(join(ev, "compare")).filter((f) => IMAGE.test(f))
-						: [],
 					checks: existsSync(join(ev, "checks.md")),
 				}
 			: null,

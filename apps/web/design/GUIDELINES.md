@@ -2,7 +2,7 @@
 
 The app's counterpart to the site's `design/GUIDELINES.md` in `prismalens/prismalens.io`. It inherits rules 8 to 15. Review: `JUDGE.md`.
 
-Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`, and `ui:check` when a screen changes: it runs the design matrix and names each fault, on any state. A state in `ui-budget.json` that was not shot, or not measured, also fails. Control counts and sizes are only reported.
+Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`.
 
 ## Judgement rules
 
@@ -38,13 +38,13 @@ Plugin headers cite these numbers.
 15. One spinner, `shared/Ring` (`shared/RingTick` when the work ends in a tick or a cross): `one-spinner.grit`.
 16. One page header, `shell/PageHeader`, or managing `settings/PageTop`: `one-page-header.grit`.
 17. Tool calls fold to one line per group: `Transcript.test.tsx`.
-18. Reduced motion shows the final state: design matrix frame `frames-live-reduced`.
-19. AA contrast, a visible focus ring, targets of 24 px, no sideways scroll at 390 px except a row marked `data-scroll-x`: design matrix. On touch a button draws 36 px in a 48 px tap area (`tapOverlaps`).
-20. From 768 px no window scrolls whole: not the document, not a dialog's box; a region inside scrolls (`DialogBody`). Design matrix `windowScroll`.
+18. Reduced motion shows the final state.
+19. AA contrast, a visible focus ring, targets of 24 px, no sideways scroll at 390 px except a row marked `data-scroll-x`. On touch a button draws 36 px in a 48 px tap area.
+20. From 768 px no window scrolls whole: not the document, not a dialog's box; a region inside scrolls (`DialogBody`).
 21. Only `shared/Confirm` imports the alert dialog: `one-confirm.grit`.
-22. The rows of a list share one height, whatever their state: design matrix `rowHeights`, reported only. A conversation, prose and card grids are not lists.
-23. Pointing at a row never moves, narrows or covers its title: design matrix `hoverShifts`.
-24. A state's mark has one colour on every page of a theme: design matrix `looks`.
+22. The rows of a list share one height, whatever their state. A conversation, prose and card grids are not lists.
+23. Pointing at a row never moves, narrows or covers its title.
+24. A state's mark has one colour on every page of a theme.
 25. Agent, project and code host marks: 14 px in list rows, menus and the message box; 16 in page rows; 20 in Settings lists and page titles (`size`, `shared/mark-size`). Larger: only a project's sign, in the project list and page title (`LARGE_SIGN`).
 26. No new raw button, key, input, alert, `<pre>`, title or spin: `scripts/shared-ui.ts`.
 
@@ -84,6 +84,6 @@ Use these, never a variant.
 
 ## Recipes
 
-- **A new trigger kind:** add it to `TriggerKind` and `TRIGGER_WORD` in `lib/trigger.ts`, plus a design-matrix state that shows it.
-- **A new page:** a route under `routes/_authenticated/`, `PageHeader`, and a design-matrix state at every width.
+- **A new trigger kind:** add it to `TriggerKind` and `TRIGGER_WORD` in `lib/trigger.ts`, plus a gallery state that shows it.
+- **A new page:** a route under `routes/_authenticated/`, `PageHeader`, and a look at it at every width.
 - **A new empty state:** `Blank` or `Empty`, and one action that fills it.

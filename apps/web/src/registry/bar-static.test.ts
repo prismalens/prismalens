@@ -10,7 +10,7 @@ import { SETTINGS_SECTIONS } from "@/components/settings/settings-sections";
 import { barItems } from "./closed/bar-item";
 
 // The bar items the registry proves without running the app (#1101 Scores, bar checks).
-// Each test's name starts with its item id: `pnpm sim judge-evidence` reads the ids from
+// Each test's name starts with its item id: `pnpm sim bar-checks` reads the ids from
 // vitest's json report into checks.md.
 
 const BAR_WORDS = [

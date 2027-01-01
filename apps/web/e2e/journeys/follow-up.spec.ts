@@ -120,7 +120,12 @@ test.describe("#752 — a follow-up on a finished chat", () => {
 			window.__liveStream.deliver(JSON.stringify({ type: "done" })),
 		);
 
-		await expect(original).toBeVisible();
+		// The transcript is windowed: a row out of view may be unmounted, so scroll up to it.
+		await page.getByTestId("transcript").hover();
+		await expect(async () => {
+			await page.mouse.wheel(0, -10_000);
+			await expect(original).toBeVisible({ timeout: 1_000 });
+		}).toPass();
 	});
 });
 

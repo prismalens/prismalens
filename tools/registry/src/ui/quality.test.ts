@@ -273,7 +273,7 @@ describe("the judge pack", () => {
 		references: { "02-composer": ["a.png"] },
 		calibration: { file: "calibration.json", text: '{"A": {"7": 8}}' },
 		since: { file: "since.md", text: "- the rail" },
-		evidence: { dir: "evidence", measures: true, compare: [], checks: true },
+		evidence: { dir: "evidence", checks: true },
 	};
 	const slots = "{{references}}{{calibration}}{{since}}{{falseAlarms}}";
 
@@ -318,11 +318,16 @@ describe("the judge pack", () => {
 	it("refuses evidence without checks.md unless --no-checks", () => {
 		const pack = (o: Partial<KitInputs>) =>
 			judgePack(m, "cp8", [{ name: "judge.md", text: `{{conditions}}${slots}` }], { ...kit, ...o }).problems;
-		const evidence = { dir: "ev", measures: true, compare: [] };
+		const evidence = { dir: "ev" };
 		expect(pack({ evidence })).toEqual([
-			"no checks.md in ev: run `pnpm sim judge-evidence` (or `pnpm sim bar-checks --out <evidence>`), or pass --no-checks to have the judges test every bar item",
+			"no checks.md in ev: run `pnpm sim bar-checks --out <evidence>`, or pass --no-checks to have the judges test every bar item",
 		]);
 		expect(pack({ evidence, noChecks: true })).toEqual([]);
+
+		// With no checks.md, the judges are told to test the bar items and pointed at no file.
+		const template = [{ name: "judge.md", text: `{{conditions}}${slots}<{{evidence}}>` }];
+		const filled = judgePack(m, "cp8", template, { ...kit, evidence, noChecks: true });
+		expect(filled.files[0]?.text.split("<")[1]).toBe("There are no bar checks: test every bar item yourself.>");
 	});
 
 	it("refuses a template without the slot and one that names a condition outside it", () => {

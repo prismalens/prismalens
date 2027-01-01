@@ -3,10 +3,10 @@
 
 // `pnpm sim baseline` (LOOK2-0a): today's sim walk as one repeatable run, stamped with the
 // commit it ran on. On a sim of its own: up with every condition (a freshly packed tarball),
-// the conditions report, the judge evidence, the F1 journeys, then down. manifest.json
+// the conditions report, the bar checks, the F1 journeys, then down. manifest.json
 // records each step, the artifact's verified build and what each step was checked to write.
-//   pnpm sim baseline [--out <dir>] [--profile all] [--themes dark,light]
-//                     [--skip-judge] [--skip-f1] [--allow-dirty]
+//   pnpm sim baseline [--out <dir>] [--profile all]
+//                     [--skip-checks] [--skip-f1] [--allow-dirty]
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -127,24 +127,10 @@ export function stagesOf(
 	};
 }
 
-/** The files judge-evidence must have written for its evidence to count. */
+/** Whether the bar checks wrote their table. */
 export function evidenceOf(/** @type {string} */ dir) {
-	const compare = join(dir, "compare");
-	return {
-		playwrightReport: existsSync(join(dir, "playwright.json")),
-		measures: existsSync(join(dir, "measures.md")),
-		checks: existsSync(join(dir, "checks.md")),
-		compareImages: existsSync(compare)
-			? readdirSync(compare).filter((f) => f.endsWith(".png")).length
-			: 0,
-		frontendBuild: existsSync(join(dir, FRONTEND_BUILD))
-			? readFileSync(join(dir, FRONTEND_BUILD), "utf8").trim()
-			: null,
-	};
+	return { checks: existsSync(join(dir, "checks.md")) };
 }
-
-/** judge-evidence writes the digest of the build its matrix shot here. */
-const FRONTEND_BUILD = "frontend-build.sha256";
 
 /** @param {string[]} argv @param {Partial<Deps>} [over] @returns {Promise<number>} */
 export async function main(argv, over = {}) {
@@ -166,7 +152,6 @@ export async function main(argv, over = {}) {
 	}
 	const started = deps.now();
 	const profile = opt(argv, "--profile") ?? "all";
-	const themes = opt(argv, "--themes") ?? "dark,light";
 	const out = resolve(
 		opt(argv, "--out") ??
 			join(
@@ -212,7 +197,7 @@ export async function main(argv, over = {}) {
 	};
 
 	const f1 = !has("--skip-f1");
-	const judge = !has("--skip-judge");
+	const checks = !has("--skip-checks");
 	/** @type {string | null} */
 	let run = null;
 	/** @type {ReturnType<typeof artifactOf> | null} */
@@ -239,16 +224,9 @@ export async function main(argv, over = {}) {
 			{ skip: !upOk, diagnostic: true },
 		);
 		await step(
-			"judge-evidence",
-			[
-				"judge-evidence",
-				"--out",
-				join(out, "evidence"),
-				"--themes",
-				themes,
-				...(upOk ? ["--checks-sim", deps.simDir] : []),
-			],
-			{ skip: !judge },
+			"bar-checks",
+			["bar-checks", "--out", join(out, "evidence"), "--sim", deps.simDir],
+			{ skip: !checks || !upOk },
 		);
 		await step("f1", ["f1", "--case", "all", "--out", join(out, "f1")], {
 			skip: !f1 || !upOk,
@@ -262,7 +240,7 @@ export async function main(argv, over = {}) {
 		}
 		await step("down", ["down"]);
 	}
-	const evidence = judge ? evidenceOf(join(out, "evidence")) : null;
+	const evidence = checks && upOk ? evidenceOf(join(out, "evidence")) : null;
 	// One entry per case, null where no stamp was written (skipped, or the sim never came up).
 	const f1Stamps = ["h", "f"].map((c) =>
 		readJson(join(out, "f1", `f1-${c}.json`)),
@@ -280,13 +258,7 @@ export async function main(argv, over = {}) {
 		);
 	if (stages?.failed.length)
 		problems.push(`stages failed: ${stages.failed.join(", ")}`);
-	if (evidence) {
-		if (!evidence.playwrightReport)
-			problems.push("no Playwright report from the matrix");
-		if (!evidence.measures) problems.push("no measures.md");
-		if (!evidence.checks) problems.push("no checks.md");
-		if (!evidence.compareImages) problems.push("no comparison images");
-	}
+	if (evidence && !evidence.checks) problems.push("no checks.md");
 	if (f1 && upOk)
 		for (const [i, s] of f1Stamps.entries())
 			if (!s) problems.push(`no F1-${i ? "F" : "H"} stamp`);
@@ -301,7 +273,6 @@ export async function main(argv, over = {}) {
 		node: process.version,
 		os: `${platform()} ${release()} ${arch()}`,
 		profile,
-		themes,
 		ok: problems.length === 0,
 		complete: steps.every((s) => !s.skipped),
 		problems,
@@ -316,8 +287,7 @@ export async function main(argv, over = {}) {
 			sim: "sim",
 			report: "report",
 			evidence: "evidence",
-			compare: "evidence/compare",
-			measures: "evidence/measures.md",
+			checks: "evidence/checks.md",
 			f1: "f1",
 			logs: "logs",
 		},

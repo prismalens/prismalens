@@ -9,7 +9,7 @@ export const attachmentChip = defineSurface({
 	label: "Attachment actions",
 	menus: {
 		context: ["chip.expand", "chip.open", "chip.copy", "-", "chip.remove"],
-		// The design matrix draws it; the chip itself shows only its icons.
+		// The chip itself shows only its icons.
 		more: ["chip.expand", "chip.open", "chip.copy", "-", "chip.remove"],
 	},
 	states: {

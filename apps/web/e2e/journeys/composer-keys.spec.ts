@@ -155,7 +155,7 @@ async function pickSam(page: Page) {
 }
 
 test.describe("Composer key list (#1101 category 7)", () => {
-	// The stack is shared with the design matrix: drop every draft a case left behind.
+	// The stack is shared between cases: drop every draft a case left behind.
 	test.afterEach(async ({ page }) => {
 		const scopes = await page.evaluate(() =>
 			Object.keys(window.localStorage)
