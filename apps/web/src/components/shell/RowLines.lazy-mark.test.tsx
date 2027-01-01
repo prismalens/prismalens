@@ -89,6 +89,8 @@ describe("RowProjectMark lazy badge", () => {
 		);
 
 		expect(host.querySelector('[data-testid="project-mark"]')).toBeNull();
+		const pending = host.querySelector('[data-testid="project-mark-pending"]');
+		expect(pending?.tagName).toBe("SPAN");
 		expect(host.querySelector('[data-testid="row-project-name"]')).toBeNull();
 
 		await act(async () => markFirstContent());
