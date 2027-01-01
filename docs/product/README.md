@@ -20,7 +20,7 @@ A page says in its first line when its feature is optional or experimental.
 
 **A setting is one of four things.** The app's own look and alerts: theme, font, shortcuts, notifications, updates. What a new thread starts at: its agent, model, effort, permission level, and worktree or checkout. Text only the person can supply: a path, a command, a name, an account. The switch of an optional or experimental feature.
 
-**Nothing else is a setting until PrismaLens's owner makes it one.** A count, a wait, or what happens after a step is one stated behaviour. Where the owner has made an exception, the page of its area names it.
+**Anything else starts as one stated behaviour with a good default.** That covers a count, a wait, or what happens after a step. Where one of these has become a setting, the page of its area names it.
 
 **Two things that look like settings are not.** How a list or panel is arranged, such as its order, grouping or width, is remembered where the person changes it. Which models, modes and options an agent offers are the agent's own.
 
