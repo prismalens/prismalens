@@ -8,7 +8,7 @@ What this does for a person is in [agents and permissions](../product/agents-and
 
 - **Launch rows**: `packages/agent-host/src/registry/agents/`, one file per agent, plus permission levels in `registry/levels.ts` and isolation in `registry/isolation.ts`. `src/launch.ts` turns a row into a command, an environment and config files; `src/probe.ts` checks readiness.
 - **Descriptors**: `packages/wire/src/providers/agent/<id>/`. Name, sign-in methods, install and update hints, the facts the readiness check found, and a `pin.json` with tested versions. A descriptor names its launch row by id and imports nothing built, so the browser can read it.
-- **Adapters**: `packages/agent-adapters`. For an agent that doesn't speak ACP itself, PrismaLens ships a pinned adapter. The adapter runs the user's own installed CLI, never a bundled copy.
+- **Adapters**: `packages/agent-adapters`. For an agent that doesn't speak ACP itself, PrismaLens ships a pinned adapter. The adapter runs the agent program selected for the thread: the user's own install, or PrismaLens's copy where the user chose it. It never carries one inside itself.
 
 ## How it works
 
