@@ -781,14 +781,16 @@ export class ThreadRunsController {
 					);
 					if (!hasMessage(input))
 						throw new ORPCError("BAD_REQUEST", { message: EMPTY_MESSAGE });
-					if (!input.editId && !input.now) {
-						// Without an open edit only the text changes, so files alone are no message.
+					const { attachments, quotes, references } = input;
+					if (!input.now && !attachments && !quotes && !references) {
+						// Only the text changes, so the files it has are no message on their own.
 						if (!input.text.trim())
 							throw new ORPCError("BAD_REQUEST", { message: EMPTY_MESSAGE });
 						const state = await this.dispatchService.changeQueued(
 							input.id,
 							input.messageId,
 							input.text,
+							input.editId,
 						);
 						if (!state) throw errors.ALREADY_DELIVERED();
 						if (state === "moved") throw errors.EDIT_MOVED();
@@ -933,6 +935,24 @@ export class ThreadRunsController {
 					);
 					if (!sent) throw errors.ALREADY_DELIVERED();
 					return { state: "next" as const };
+				},
+			),
+
+			// PUT /threads/:id/messages/:messageId/place - Move a waiting message.
+			placeMessage: implement(threadRunsContract.placeMessage).handler(
+				async ({ input, context, errors }) => {
+					requireOperate(context.request);
+					await this.queuedOwner(
+						input.id,
+						context?.request as Request | undefined,
+					);
+					const moved = await this.dispatchService.placeQueued(
+						input.id,
+						input.messageId,
+						input.before,
+					);
+					if (!moved) throw errors.ALREADY_DELIVERED();
+					return { state: "moved" as const };
 				},
 			),
 

@@ -52,6 +52,13 @@ test("messages sent to a working thread wait above the message box, once each, t
 		.getByRole("button", { name: "Withdraw" })
 		.click();
 	await expect(waiting(page)).toHaveText([third]);
+	await page.getByRole("button", { name: "Undo" }).click();
+	await expect(waiting(page)).toHaveText([second, third]);
+	await waiting(page)
+		.filter({ hasText: second })
+		.getByRole("button", { name: "Withdraw" })
+		.click();
+	await expect(waiting(page)).toHaveText([third]);
 
 	await page.getByTestId("composer-stop").click();
 	await waitForRun(page, id, (r) => r.status === "cancelled", "the Stop");
@@ -88,5 +95,85 @@ test("a message another tab queued shows here, and goes into the conversation on
 	await expect(
 		page.getByTestId("transcript-operator").filter({ hasText: second }),
 	).toHaveCount(1);
+	await expect(waiting(page)).toHaveCount(0);
+});
+
+test("a queue that couldn't be read says so, and Retry brings the waiting messages back", async ({
+	page,
+	unique,
+}) => {
+	const [first, second] = [unique("First"), unique("Second")];
+	const id = await startChat(
+		page,
+		`${first} fake-session:queue-held`,
+		"opencode",
+	);
+	await waitForRun(page, id, (r) => r.status === "running", "the first turn");
+	const sent = await page.request.post(`/api${threadPath(id)}/messages`, {
+		data: { text: second, mode: "queue" },
+	});
+	expect(sent.ok(), await sent.text()).toBe(true);
+	const line = (url: URL) => url.pathname === `/api${threadPath(id)}/line`;
+	await page.route(line, (route) => route.abort());
+	await visit(page, threadPath(id));
+	const failed = page
+		.getByRole("alert")
+		.filter({ hasText: "Couldn't load the waiting messages" });
+	await expect(failed).toBeVisible({ timeout: 30_000 });
+
+	await page.unroute(line);
+	await failed.getByRole("button", { name: "Retry" }).click();
+
+	await expect(waiting(page)).toHaveText([second]);
+	await expect(failed).toHaveCount(0);
+});
+
+test("waiting messages can be edited and reordered, and Send now stops the turn for one", async ({
+	page,
+	unique,
+	release,
+}) => {
+	const [first, second, third, other] = [
+		unique("First"),
+		unique("Second"),
+		unique("Third"),
+		unique("Other"),
+	];
+	const id = await startChat(
+		page,
+		`${first} fake-session:queue-held`,
+		"opencode",
+	);
+	await waitForRun(page, id, (r) => r.status === "running", "the first turn");
+	await visit(page, threadPath(id));
+	await send(page, second);
+	await send(page, third);
+	const act = (text: string, name: string) =>
+		waiting(page).filter({ hasText: text }).getByRole("button", { name });
+
+	await act(third, "Move up").click();
+	await expect(waiting(page)).toHaveText([third, second]);
+	await act(third, "Move down").click();
+	await expect(waiting(page)).toHaveText([second, third]);
+	await act(third, "Move up").click();
+	await expect(waiting(page)).toHaveText([third, second]);
+
+	await act(second, "Edit").click();
+	const field = page.getByRole("textbox", { name: "Waiting message" });
+	await expect(field).toHaveValue(second);
+	await field.fill(other);
+	await page.getByRole("button", { name: "Save" }).click();
+	await expect(waiting(page)).toHaveText([third, other]);
+	await page.reload();
+	await expect(waiting(page)).toHaveText([third, other]);
+
+	release(other);
+	await act(other, "Send now").click();
+	const said = (text: string) =>
+		page.getByTestId("transcript-operator").filter({ hasText: text });
+	await expect(said(other)).toHaveCount(1);
+	await expect(said(second)).toHaveCount(0);
+	release(third);
+	await expect(said(third)).toHaveCount(1);
 	await expect(waiting(page)).toHaveCount(0);
 });

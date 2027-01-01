@@ -1,0 +1,21 @@
+{
+	"description": "Asks to write a file, then holds its turn until released, so a test sees what waits after the answer (apps/runtime/test/scenarios/queue-rules.int.spec.ts).",
+	"agent": { "name": "opencode", "version": "1.18.30-fake" },
+	"turns": [
+		[
+			{
+				"tool": {
+					"id": "toolu_01",
+					"title": "Write pl-ask-probe.txt",
+					"kind": "edit",
+					"rawInput": { "file_path": "pl-ask-probe.txt", "content": "probe" },
+					"ask": true,
+					"output": "Wrote pl-ask-probe.txt"
+				}
+			},
+			{ "waitForRelease": true },
+			{ "say": "Done." }
+		]
+	],
+	"followUp": [{ "say": "Done again." }]
+}

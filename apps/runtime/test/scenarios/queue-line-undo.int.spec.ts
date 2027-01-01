@@ -63,6 +63,8 @@ const becomes = (id: string, status: string) =>
 
 type Line = { paused: { cause: string } | null; messages: { messageId: string; text: string }[] };
 const lineOf = (id: string) => pl.api<Line>(`${threadPath(id)}/line`);
+const heldByFailure = (id: string) =>
+	eventually(() => lineOf(id), (l) => l.paused?.cause === "failed_run", "the failure to hold the line", 20_000);
 const waiting = async (id: string) => (await lineOf(id)).messages.map((m) => m.text);
 const say = async (id: string, text: string) =>
 	(await pl.api<{ messageId: string }>(`${threadPath(id)}/messages`, { method: "POST", body: { text, mode: "queue" } }))
@@ -185,8 +187,7 @@ describe("lifting a pause", () => {
 		const t = await lined("queue-refused");
 		release(t.key);
 		await becomes(t.id, "failed");
-		await quiet();
-		expect((await lineOf(t.id)).paused?.cause).toBe("failed_run");
+		await heldByFailure(t.id);
 		const later = word();
 		release(t.a, t.b, t.c, later);
 
@@ -205,8 +206,7 @@ describe("lifting a pause", () => {
 		const t = await lined("queue-refused");
 		release(t.key);
 		await becomes(t.id, "failed");
-		await quiet();
-		expect((await lineOf(t.id)).paused?.cause).toBe("failed_run");
+		await heldByFailure(t.id);
 		const retry = word();
 		release(t.a, t.b, t.c, retry);
 

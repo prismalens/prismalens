@@ -484,8 +484,12 @@ export interface WaitingMessage {
 	messageId?: string;
 	/** Who sent it, when that isn't you. */
 	from?: string;
-	/** Another program or PrismaLens wrote it: withdrawn whole, never reworded. */
-	fixed?: boolean;
+	/** Send now can put it before the rest. */
+	sendable?: boolean;
+	/** The edit open on it, here or on another device; it doesn't go until that ends. */
+	editId?: string;
+	/** It waits its turn, so it can be moved. */
+	movable?: boolean;
 	text: string;
 	attachments: AttachmentView[];
 }

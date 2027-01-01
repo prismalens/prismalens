@@ -88,6 +88,7 @@ export const MESSAGE_ACTIONS = [
 	"edit",
 	"take_back",
 	"send_now",
+	"move",
 	"sooner",
 	"send_again",
 	"copy",

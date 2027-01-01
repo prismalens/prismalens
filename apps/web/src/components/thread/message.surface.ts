@@ -41,30 +41,44 @@ export const messageSurface = defineSurface({
 	],
 });
 
-/** A message waiting for the agent's next pause, in the dock: Edit and Withdraw as icons (`more`). */
+/** A message waiting for the agent, above the message box: its actions as icons (`more`). */
 export const queuedSurface = defineSurface({
 	id: "message.queued",
 	object: "queued",
 	label: "Queued message actions",
 	menus: {
-		context: ["queued.edit", "queued.withdraw"],
-		more: ["queued.edit", "queued.withdraw"],
+		context: [
+			"queued.sendNow",
+			"queued.up",
+			"queued.down",
+			"-",
+			"queued.edit",
+			"queued.withdraw",
+		],
+		more: [
+			"queued.sendNow",
+			"queued.up",
+			"queued.down",
+			"queued.edit",
+			"queued.withdraw",
+		],
 	},
 	states: { default: "composer-queued", phone: "composer-queued" },
 	marks: ["delivery"],
 	data: [
 		"threadRuns.editMessage",
 		"threadRuns.withdrawMessage",
-		"src/lib/api/hooks/use-thread-runs-orpc.ts#useEditQueuedMessage",
-		"src/lib/api/hooks/use-thread-runs-orpc.ts#useWithdrawQueuedMessage",
+		"threadRuns.sendMessageNow",
+		"threadRuns.placeMessage",
+		"src/lib/api/hooks/use-thread-line.ts#useQueuedChanges",
 	],
 	words: { marks: ["delivery"] },
 	why: {
-		line: "A message sent while the agent works waits for its next pause, shown muted under the box with Edit and Withdraw.",
+		line: "A message sent while the agent works waits above the box, where it can be sent now, moved, edited or withdrawn.",
 		issue: 1024,
 	},
 	tests: [
-		"src/components/thread/RunDock.test.tsx",
-		"e2e/journeys/thread-recovery.spec.ts",
+		"src/components/thread/WaitingList.test.tsx",
+		"e2e/journeys/message-queue.spec.ts",
 	],
 });

@@ -80,7 +80,7 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "get",
     "/threads/{id}/line",
-    "a29de128dea29d9d255fc690d3f0ce6119e4f27b97d2afdb57ae4fb6cf7609f0",
+    "1be8fcef905a00cd721a235af141a560557a0096c9adbfbd7166382573d9fe8a",
   ],
   [
     "post",
@@ -106,6 +106,11 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
     "post",
     "/threads/{id}/messages/{messageId}/now",
     "320934729cebe54a60e81d219ef28a38bba35de5c78b99b16ed8bd4e185df3b4",
+  ],
+  [
+    "put",
+    "/threads/{id}/messages/{messageId}/place",
+    "21862c880250285ad35d36b066a10e91be8db4df95518ba25265b2ed187e06e3",
   ],
   [
     "get",

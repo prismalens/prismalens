@@ -254,8 +254,9 @@ describe("Send now while a question is open", () => {
 });
 
 describe("a reason given with Decline", () => {
-	it("is stored in the queue as the person's message, and goes as a turn of its own", async () => {
-		const id = await pl.startChat(`${word()} fake-session:ask`);
+	it("waits in the queue as the person's message while the turn goes on, and goes as the next one", async () => {
+		const first = word();
+		const id = await pl.startChat(`${first} fake-session:queue-ask`);
 		const ask = await eventually(
 			async () =>
 				(await pl.api<{ events: { kind: string; askId?: string }[] }>(`${threadPath(id)}/events?limit=200`)).events.find(
@@ -272,9 +273,13 @@ describe("a reason given with Decline", () => {
 			body: { answer: { kind: "permission", decision: "deny", reason: `use pnpm ${reason}` } },
 		});
 
-		await gets([reason], [[reason]]);
-		const item = await (await pl.prisma()).queueItem.findFirstOrThrow({ where: { threadId: id } });
-		expect([item.text, item.senderKind]).toEqual([`use pnpm ${reason}`, "person"]);
+		await quiet();
+		const { messages } = await pl.api<{ messages: { text: string; origin: { kind: string } }[] }>(`${threadPath(id)}/line`);
+		expect(messages.map((m) => [m.text, m.origin.kind])).toEqual([[`use pnpm ${reason}`, "person"]]);
+		await gets([first, reason], [[first]]);
+
+		release(first);
+		await gets([first, reason], [[first], [reason]]);
 	});
 });
 
@@ -459,19 +464,5 @@ describe("editing a waiting message", () => {
 
 		await gets([t.a, t.b], [[t.b], [t.a]]);
 		expect(prompts().join("")).not.toContain("half written");
-	});
-
-	it.each(["schedule", "pr"] as const)("is refused for a %s's message", async (kind) => {
-		const t = await held();
-		const { ThreadQueue } = await import("../../src/threads/queue/thread-queue.js");
-		const queue = pl.resolve<InstanceType<typeof ThreadQueue>>(ThreadQueue) as InstanceType<typeof ThreadQueue>;
-		const { item } = await (await pl.prisma()).$transaction((tx) =>
-			queue.add(tx, { threadId: t.id, text: `job ${word()}`, sender: { kind } }),
-		);
-
-		expect(await answered("POST", `${threadPath(t.id)}/messages/${item.id}/edit`, { replaces: null })).toEqual([
-			409,
-			"ALREADY_DELIVERED",
-		]);
 	});
 });

@@ -30,7 +30,9 @@ const rowOf = (m: LineMessage): WaitingMessage => ({
 	key: m.messageId,
 	messageId: m.messageId,
 	...(m.origin.kind === "person" ? {} : { from: senderName(m) }),
-	...(m.can.includes("edit") ? {} : { fixed: true }),
+	sendable: m.can.includes("send_now"),
+	movable: m.can.includes("move"),
+	...(m.editId ? { editId: m.editId } : {}),
 	text: m.text,
 	attachments: m.attachments,
 });

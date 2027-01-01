@@ -6,32 +6,19 @@ import type { AccessLevel } from "@prismalens/wire/config/harness";
 import { FileText } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { CommandText } from "@/components/kit/CommandText";
-import { composing } from "@/components/kit/edges";
 import { Mark } from "@/components/kit/Mark";
-import { surfaceEntries } from "@/components/kit/registry";
-import { Surface } from "@/components/kit/Surface";
 import { AskAnswers } from "@/components/shared/AskAnswers";
 import { AskFold } from "@/components/shared/AskFold";
 import { Hint } from "@/components/shared/Hint";
-import { Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { useAskKeys } from "@/hooks/use-ask-keys";
-import {
-	useAnswerAsk,
-	useEditQueuedMessage,
-	useWithdrawQueuedMessage,
-} from "@/lib/api/hooks/use-thread-runs-orpc";
+import { useAnswerAsk } from "@/lib/api/hooks/use-thread-runs-orpc";
 import { mcpTool, shortPath } from "@/lib/command-text";
 import { formatClock } from "@/lib/format-time";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { type AskRecord, askTitle, askWho } from "@/lib/run-asks";
-import type { WaitingMessage } from "@/lib/thread-events";
 import { cn } from "@/lib/utils";
-import { queuedCtx } from "./message.actions";
 import { isConflict } from "./useThreadRun";
-
-const QUEUED_BTN =
-	"flex size-6 shrink-0 items-center justify-center rounded-control text-text-3 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-text-3";
 
 /** After the next ask takes the slot, a click or key this soon was meant for the last one (#820). */
 const SWAP_GUARD_MS = 600;
@@ -40,14 +27,10 @@ const KEYS = { approve: "Alt+Y", decline: "Alt+N" };
 
 /**
  * What waits on you, docked on the box (#820, #673 w5-43): the agent's ask
- * with Approve and Deny, then your messages waiting for its next pause. The
- * box adds the files going with your next message under them.
+ * with Approve and Deny. The box adds the files going with your next message under it.
  */
 export function RunDock({
 	asks,
-	queued,
-	onRetryQueued,
-	onWithdrawn,
 	runId,
 	agent,
 	cwd,
@@ -61,11 +44,6 @@ export function RunDock({
 	accessLevel?: AccessLevel | null;
 	/** Asks still waiting, oldest first. */
 	asks: readonly AskRecord[];
-	queued: readonly WaitingMessage[];
-	/** Reads the waiting messages again, set while they couldn't be read. */
-	onRetryQueued?: (() => void) | null;
-	/** Told once a message was withdrawn here. */
-	onWithdrawn?: (messageId: string) => void;
 	runId?: string;
 	agent: string;
 	cwd?: string | null;
@@ -92,169 +70,7 @@ export function RunDock({
 					accessLevel={accessLevel ?? null}
 				/>
 			)}
-			{queued.length > 0 && (
-				<QueuedList queued={queued} onWithdrawn={onWithdrawn} runId={runId} />
-			)}
-			{onRetryQueued && (
-				<Problem
-					text="Couldn't load the waiting messages."
-					onRetry={onRetryQueued}
-				/>
-			)}
 		</>
-	);
-}
-
-/** Messages waiting for the agent's next pause, muted, each with Edit and Withdraw (#1024). */
-function QueuedList({
-	queued,
-	onWithdrawn,
-	runId,
-}: {
-	queued: readonly WaitingMessage[];
-	onWithdrawn?: (messageId: string) => void;
-	runId?: string;
-}) {
-	const edit = useEditQueuedMessage();
-	const withdraw = useWithdrawQueuedMessage();
-	const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
-	const [edited, setEdited] = useState<Record<string, string>>({});
-	const [editing, setEditing] = useState<{ key: string; text: string } | null>(
-		null,
-	);
-	const [error, setError] = useState<string | null>(null);
-	const shown = queued.filter((m) => !gone.has(m.key));
-	if (!shown.length) return null;
-	const fail = (e: unknown) => setError(getErrorMessage(e));
-	return (
-		<ul className="flex flex-col gap-0.5" data-testid="dock-queued">
-			{shown.map((m, n) => {
-				const text = edited[m.key] ?? m.text;
-				const messageId = m.messageId;
-				if (editing?.key === m.key && runId && messageId)
-					return (
-						<li key={m.key}>
-							<form
-								className="flex items-center gap-2"
-								onSubmit={(e) => {
-									e.preventDefault();
-									const next = editing.text.trim();
-									if (!next) return;
-									edit.mutate(
-										{ id: runId, messageId, text: next },
-										{
-											onSuccess: () => {
-												setEdited((all) => ({ ...all, [m.key]: next }));
-												setEditing(null);
-											},
-											onError: fail,
-										},
-									);
-								}}
-							>
-								<input
-									// biome-ignore lint/a11y/noAutofocus: Edit opens the field to type in.
-									autoFocus
-									aria-label="Queued message"
-									className="h-8 min-w-0 flex-1 rounded-control bg-surface-4 px-2.5 text-body text-text-1 outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-									value={editing.text}
-									onChange={(e) =>
-										setEditing({ key: m.key, text: e.target.value })
-									}
-									onKeyDown={(e) =>
-										e.key === "Escape" && !composing(e) && setEditing(null)
-									}
-								/>
-								<Button
-									type="submit"
-									variant="secondary"
-									size="sm"
-									disabled={edit.isPending}
-								>
-									Save
-								</Button>
-							</form>
-						</li>
-					);
-				const ctx = queuedCtx(
-					!!runId && !!messageId,
-					withdraw.isPending || edit.isPending,
-					() => setEditing({ key: m.key, text }),
-					() =>
-						runId &&
-						messageId &&
-						withdraw.mutate(
-							{ id: runId, messageId },
-							{
-								onSuccess: () => {
-									setGone((g) => new Set(g).add(m.key));
-									onWithdrawn?.(messageId);
-								},
-								onError: fail,
-							},
-						),
-					m.fixed,
-				);
-				return (
-					<Surface key={m.key} id="message.queued" ctx={ctx}>
-						<li
-							className="flex min-h-7 min-w-0 items-center gap-2 text-meta"
-							data-testid="composer-queued"
-						>
-							<Mark
-								id="delivery"
-								state="queued"
-								word={`Queued ${n + 1} of ${shown.length}: waits for the agent's next pause`}
-							/>
-							<span dir="auto" className="min-w-0 flex-1 truncate text-text-2">
-								{m.from && <span className="text-text-3">{m.from}: </span>}
-								{text}
-							</span>
-							{m.attachments.length > 0 && (
-								<Hint
-									label={
-										m.attachments.length === 1
-											? "1 file"
-											: `${m.attachments.length} files`
-									}
-								>
-									<span className="inline-flex shrink-0 items-center gap-1 text-text-3 tabular-nums">
-										<FileText className="size-3" aria-hidden />
-										{m.attachments.length}
-									</span>
-								</Hint>
-							)}
-							{runId &&
-								surfaceEntries("message.queued", "more", ctx).map((e) =>
-									"separator" in e ? null : (
-										// Still hoverable and focusable when off, so it can say why.
-										<Hint
-											key={e.id}
-											label={e.why ? `${e.label}: ${e.why}` : e.label}
-										>
-											<button
-												type="button"
-												aria-label={e.label}
-												aria-disabled={!!e.disabled || undefined}
-												className={QUEUED_BTN}
-												data-testid={`queued-${e.id}`}
-												onClick={e.onSelect}
-											>
-												{e.icon && <e.icon className="size-3.5" aria-hidden />}
-											</button>
-										</Hint>
-									),
-								)}
-						</li>
-					</Surface>
-				);
-			})}
-			{error && (
-				<li className="text-meta text-danger" role="alert">
-					{error}
-				</li>
-			)}
-		</ul>
 	);
 }
 

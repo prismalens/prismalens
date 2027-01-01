@@ -170,6 +170,7 @@ import { useRewind } from "./use-rewind";
 import { useSentSwitch } from "./use-sent-switch";
 import { useSettled } from "./use-settled";
 import { failedTurnOf } from "./use-thread-items";
+import { WaitingList } from "./WaitingList";
 
 const GitOutcome = lazyPart(
 	() => import("./git/GitOutcome").then((m) => m.GitOutcome),
@@ -1598,12 +1599,9 @@ function ThreadView({ id }: { id: string }) {
 	const inComposer = new Set(openAsks.filter(docksHere).map((a) => a.askId));
 	const runAsks = asks.filter((a) => !inComposer.has(a.askId));
 	const askDock =
-		runAsks.length > 0 || run.queued.length > 0 || run.retryQueued ? (
+		runAsks.length > 0 ? (
 			<RunDock
 				asks={runAsks}
-				queued={run.queued}
-				onRetryQueued={run.retryQueued}
-				onWithdrawn={run.withdrawn}
 				runId={inv.id}
 				agent={agentLabel}
 				cwd={workspace?.cwd}
@@ -1872,6 +1870,15 @@ function ThreadView({ id }: { id: string }) {
 						nextSession={nextLine?.line ?? null}
 						nextSessionDetail={nextLine?.detail ?? null}
 						sharedEvents={run.restingEvents}
+						waitingList={
+							<WaitingList
+								key={inv.id}
+								threadId={inv.id}
+								messages={run.queued}
+								onRetry={run.retryQueued}
+								onWithdrawn={run.withdrawn}
+							/>
+						}
 						dock={dock}
 						strip={
 							settle.settled ? (

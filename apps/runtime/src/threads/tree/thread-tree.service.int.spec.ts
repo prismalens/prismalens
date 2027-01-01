@@ -624,7 +624,7 @@ describe("messages between sibling threads (#1101 cat 10, 2cc93e1ad)", () => {
 		expect(sent.filter((m) => m.id === f.root)).toHaveLength(2);
 	});
 
-	it("a steer to a thread the sender didn't start is sent now only when the sender has full access, and queued otherwise", async () => {
+	it("a steer to a thread the sender didn't start passes `now` when the sender has full access, and `queue` otherwise", async () => {
 		const f = await family();
 		tree.canRead = async () => true;
 		live.add(f.db);

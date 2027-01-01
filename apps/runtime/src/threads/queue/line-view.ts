@@ -7,21 +7,19 @@ import {
 	type LineMessage,
 	type MessageAction,
 	type MessageOrigin,
-	type MessageOriginKind,
 	type ThreadLine,
 	WAITING_REASONS,
 	type WaitingReason,
 } from "@prismalens/wire";
 import type { QueueItem } from "../../store/index.js";
 import { extrasOf, originOf } from "./run-queue.js";
-import { cutInByAgent, EDITABLE, type ThreadQueue } from "./thread-queue.js";
+import { cutInByAgent, type ThreadQueue } from "./thread-queue.js";
 
-/** A person edits what someone wrote; any waiting message is theirs to take back or send now. */
+/** Any waiting message is the person's to edit, take back or send now, and to move while it waits its turn. */
 const canOf = (item: QueueItem, held: boolean): MessageAction[] => [
-	...(EDITABLE.includes(item.senderKind as MessageOriginKind)
-		? (["edit"] as const)
-		: []),
+	"edit",
 	"take_back",
+	...(item.nowOrder === null ? (["move"] as const) : []),
 	...(item.editId === null &&
 	(item.nowOrder === null || cutInByAgent(item) || (held && !item.passesHold))
 		? (["send_now"] as const)

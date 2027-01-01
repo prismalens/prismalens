@@ -358,6 +358,7 @@ vi.mock("./aside", async (importOriginal) => {
 	};
 });
 vi.mock("./CarryLine", () => ({ CarryLine: () => null }));
+vi.mock("./WaitingList", () => ({ WaitingList: () => null }));
 
 vi.mock("@/lib/api/hooks/use-thread-tree-orpc", () => ({
 	useThreadLinks: () => ({

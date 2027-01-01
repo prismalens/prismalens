@@ -35,8 +35,8 @@ import type {
 	FindState,
 	ThreadFind,
 } from "@/components/thread/find/use-thread-find";
-import { RunDock } from "@/components/thread/RunDock";
 import { ContextMeter } from "@/components/thread/session/ContextMeter";
+import { WaitingList } from "@/components/thread/WaitingList";
 import type { GallerySection } from "./gallery";
 import { fixtureId } from "./gallery";
 
@@ -790,19 +790,28 @@ export const composerGallery: GallerySection[] = [
 		title: "Queue and steer while the agent works",
 		render: () => (
 			<div className="grid max-w-[760px] gap-3">
-				<RunDock
-					asks={[]}
-					runId={THREAD}
-					agent="Codex"
-					queued={[
+				<WaitingList
+					threadId={THREAD}
+					messages={[
 						{
 							key: "q1",
 							messageId: "m1",
 							text: "Also check the pool size on checkout-api",
 							attachments: [],
+							sendable: true,
+							movable: true,
 						},
 						{
 							key: "q2",
+							messageId: "m2",
+							from: "Check the api retries",
+							text: "Retries are capped at three.",
+							attachments: [],
+							sendable: true,
+							movable: true,
+						},
+						{
+							key: "q3",
 							text: "And attach the last deploy's diff",
 							attachments: [
 								{

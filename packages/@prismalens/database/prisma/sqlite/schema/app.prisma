@@ -454,6 +454,7 @@ model QueueItem {
   label           String? // what a row says for a message no person typed
   extras          String? // JSON: files, quotes, references and the agent choice that go with it
   how             String    @default("after") // MessageHow
+  place           Int? // where a person moved it among the ordinary ones, as the ordinal it stands in for
   nowOrder        Int? // Send now: its place among those sent now, in the order they were asked
   nowBy           String? // JSON MessageOrigin: who cut in
   passesHold      Boolean   @default(false) // goes although the thread's line is held

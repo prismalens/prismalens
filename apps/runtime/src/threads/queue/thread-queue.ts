@@ -73,7 +73,9 @@ export type HandOverCheck = (
 	item: QueueItem,
 ) => Promise<WaitingReason | null>;
 
-type Place = Pick<QueueItem, "nowOrder" | "nowBy" | "ordinal">;
+type Place = Pick<QueueItem, "nowOrder" | "nowBy" | "ordinal" | "place">;
+
+const placeOf = (i: Pick<Place, "ordinal" | "place">) => i.place ?? i.ordinal;
 
 /** Sent now by an agent, a connected app or PrismaLens, not by a person. */
 export const cutInByAgent = (
@@ -91,11 +93,11 @@ export const sentNowByPerson = (
 const rank = (i: Place): number =>
 	i.nowOrder === null ? 2 : cutInByAgent(i) ? 1 : 0;
 
-/** One line for every sender, in the order stored. Sent now goes before it, a person's first, each in the order asked. */
+/** One line for every sender, in the order stored or the one a person put them in. Sent now goes before it, a person's first, each in the order asked. */
 export const queueOrder = (a: Place, b: Place): number =>
 	rank(a) - rank(b) ||
 	(a.nowOrder ?? 0) - (b.nowOrder ?? 0) ||
-	a.ordinal - b.ordinal;
+	placeOf(a) - placeOf(b);
 
 /** The order the line goes in: an ordinary message goes between two agents' cut-ins, `lastCut` when one went last. */
 export function turnsOf<T extends Place>(line: T[], lastCut: boolean): T[] {
@@ -210,16 +212,12 @@ export async function usesPass(
 	return count > 0;
 }
 
-/** Whose messages a person can edit: people's and agents' words, never what PrismaLens wrote for a job. */
-export const EDITABLE: readonly MessageOriginKind[] = [
-	"person",
-	"thread",
-	"child",
-];
+/** Whose words a sender typed: PrismaLens writes none of these anew. */
+const TYPED: readonly MessageOriginKind[] = ["person", "thread", "child"];
 
 const NO_EDIT = { editId: null, editDraft: null } as const;
 
-/** `gone`: the agent has it, or it can't be edited. `moved`: another device edits it now. */
+/** `gone`: the agent has it, or it was removed. `moved`: another device edits it now. */
 export type EditRefusal = "gone" | "moved";
 
 /** What an edit changes: a message's text and what goes with it. */
@@ -753,12 +751,17 @@ export class ThreadQueue {
 		});
 	}
 
-	/** New text for a waiting message PrismaLens wrote itself, which nobody edits. */
+	/** New text for a waiting message PrismaLens wrote itself; a person's edit of it, saved or open, stands. */
 	async rewrite(threadId: string, id: string, text: string): Promise<boolean> {
 		return this.prisma.$transaction(async (tx) => {
 			const where = { id, threadId: threadId, state: "waiting" };
 			const item = await tx.queueItem.findFirst({ where });
-			if (!item || EDITABLE.includes(item.senderKind as MessageOriginKind))
+			if (
+				!item ||
+				item.editedAt ||
+				item.editId ||
+				TYPED.includes(item.senderKind as MessageOriginKind)
+			)
 				return false;
 			const { parts: _parts, ...extras } = JSON.parse(
 				item.extras ?? "{}",
@@ -783,11 +786,7 @@ export class ThreadQueue {
 	): Promise<QueueItem | EditRefusal> {
 		return this.prisma.$transaction(async (tx) => {
 			const item = await tx.queueItem.findUnique({ where: { id } });
-			if (
-				item?.threadId !== threadId ||
-				item.state !== "waiting" ||
-				!EDITABLE.includes(item.senderKind as MessageOriginKind)
-			)
+			if (item?.threadId !== threadId || item.state !== "waiting")
 				return "gone";
 			return item.editId === held ? change(tx, item) : "moved";
 		});
@@ -861,6 +860,38 @@ export class ThreadQueue {
 					...(!placed && byPerson ? { passesHold: true } : {}),
 				},
 			});
+			return true;
+		});
+	}
+
+	/**
+	 * Puts a waiting message right before another, or last. The ones that wait their turn deal out the
+	 * places they already have, so what is sent later still goes after them. False when either no
+	 * longer waits its turn.
+	 */
+	async place(
+		threadId: string,
+		id: string,
+		before: string | null,
+	): Promise<boolean> {
+		return this.prisma.$transaction(async (tx) => {
+			const line = (
+				await tx.queueItem.findMany({
+					where: { threadId, state: "waiting", nowOrder: null },
+				})
+			).sort(queueOrder);
+			const item = line.find((i) => i.id === id);
+			if (!item) return false;
+			const rest = line.filter((i) => i !== item);
+			const at = before ? rest.findIndex((i) => i.id === before) : rest.length;
+			if (at < 0) return false;
+			const places = line.map(placeOf);
+			for (const [n, i] of rest.toSpliced(at, 0, item).entries())
+				if (placeOf(i) !== places[n])
+					await tx.queueItem.update({
+						where: { id: i.id },
+						data: { place: places[n] },
+					});
 			return true;
 		});
 	}
