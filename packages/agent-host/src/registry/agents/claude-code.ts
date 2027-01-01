@@ -1,13 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { AgentHostError } from "../../errors.js";
 import type { AgentDescriptor } from "../agents.js";
 import {
 	claudeCleanIsolation,
 	claudeLeaveOut,
 	claudeProbeIsolation,
 } from "../isolation.js";
+import { flagMap } from "../launch-args.js";
 import { customBaseUrl, probed, SUBAGENTS_ON_STOP_DEFAULT } from "../row.js";
+
+/** Settings refuses arguments that can't be flags, so a bad one here came from elsewhere. */
+function extraArgs(args: readonly string[]) {
+	const flags = flagMap(args);
+	if (typeof flags === "string")
+		throw new AgentHostError("bad-launch-args", flags);
+	return flags;
+}
 
 export const claudeCode = {
 	id: "claude-code",
@@ -38,9 +48,15 @@ export const claudeCode = {
 				settingsDelivery: "argv",
 				// Auto refuses an action it cannot check; on, the adapter would ask about it.
 				askWhenAutoModeCannotCheck: false,
+				...(o?.launchArgs ? { extraArgs: extraArgs(o.launchArgs) } : {}),
 			},
 		},
 	}),
+	launchArgsVia: "sessionMeta",
+	refuseLaunchArgs: (args) => {
+		const flags = flagMap(args);
+		return typeof flags === "string" ? flags : null;
+	},
 	// For a CLI that reads them there (fact `serversOverStdin`); applied last, over an isolation layer.
 	serversOverStdinMeta: {
 		claudeCode: { options: { mcpServersDelivery: "initialize" } },

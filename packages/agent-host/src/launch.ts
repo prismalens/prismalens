@@ -43,6 +43,7 @@ import {
 	mergeIsolation,
 	resolveIsolation,
 } from "./registry/isolation.js";
+import { programWithArgs } from "./registry/launch-args.js";
 import { GATEWAY_RUN_FILE } from "./registry/row.js";
 
 export interface SubagentLimits {
@@ -184,6 +185,8 @@ export interface LaunchCommand {
 	env?: Readonly<Record<string, string>>;
 	shipped?: boolean;
 	companionPath?: string;
+	/** The user's own arguments for the agent's program; its row says how they reach one behind an adapter. */
+	userArgs?: readonly string[];
 }
 
 export interface PlanLaunchInput {
@@ -366,6 +369,8 @@ export interface LaunchPlan {
 	runEnv: AgentRunEnv;
 	/** Absolute path → content; `writeLaunchFiles` writes them. */
 	files: Record<string, string>;
+	/** As `files`, for what the agent's adapter runs. */
+	programs?: Record<string, string>;
 	/** Empty folders the run needs. */
 	dirs: string[];
 }
@@ -537,13 +542,28 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
 		Object.keys(input.runFile?.servers ?? {}).length
 			? input.runFile
 			: undefined;
+	const userArgs = input.launch.userArgs ?? [];
+	const argsVia = row.launchArgsVia ?? "argv";
+	const companion = input.launch.companionPath
+		? shimTarget(input.launch.companionPath)
+		: undefined;
+	if (userArgs.length && argsVia === "program" && !companion)
+		throw new AgentHostError(
+			"launch-args-need-program",
+			`${row.label} takes launch arguments only for a ${row.companionBinary} on this computer, and none was found.`,
+		);
+	const program =
+		userArgs.length && argsVia === "program" && companion
+			? programWithArgs(companion, userArgs)
+			: null;
+	const configDir = join(input.runDir, "config");
+	const programPath = program ? join(configDir, program.name) : companion;
 	const runEnv: AgentRunEnv = {
-		configDir: join(input.runDir, "config"),
+		configDir,
 		dataDir: join(input.runDir, "home"),
 		cwd: input.cwd,
-		...(input.launch.companionPath
-			? { companionPath: shimTarget(input.launch.companionPath) }
-			: {}),
+		...(programPath ? { companionPath: programPath } : {}),
+		...(program ? { userProgram: true } : {}),
 		...(input.launch.shipped ? { shipped: true } : {}),
 		...(input.gateway && row.gatewayDelivery ? { gateway: input.gateway } : {}),
 		...(runFile ? { runFileServers: runFile.servers } : {}),
@@ -717,12 +737,16 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
 		...(input.subagents?.onStop
 			? { subagentsOnStop: input.subagents.onStop }
 			: {}),
+		...(userArgs.length && argsVia === "sessionMeta"
+			? { launchArgs: userArgs }
+			: {}),
 	});
 	const built: LaunchPlan = {
 		agent: input.agent,
 		command: input.launch.command,
 		args: [
 			...(input.launch.args ?? []),
+			...(argsVia === "argv" ? userArgs : []),
 			...row.acpArgs(runEnv),
 			...(server ? server.row.args(server.port) : []),
 		],
@@ -748,6 +772,9 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
 		...(sessionMeta ? { sessionMeta } : {}),
 		runEnv,
 		files,
+		...(program && programPath
+			? { programs: { [programPath]: program.content } }
+			: {}),
 		dirs,
 	};
 	if (!input.isolation?.length) return built;
@@ -762,7 +789,7 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
 
 /** Creates the plan's folders and writes its files. */
 export function writeLaunchFiles(
-	plan: Pick<LaunchPlan, "files" | "dirs" | "runEnv">,
+	plan: Pick<LaunchPlan, "files" | "programs" | "dirs" | "runEnv">,
 ): void {
 	for (const dir of plan.dirs) mkdirSync(dir, { recursive: true });
 	// A run file can hold the gateway bearer: owner-only whatever the umask (#848).
@@ -772,5 +799,9 @@ export function writeLaunchFiles(
 		mkdirSync(dirname(path), { recursive: true });
 		writeFileSync(path, content, { mode: 0o600 });
 		chmodSync(path, 0o600);
+	}
+	for (const [path, content] of Object.entries(plan.programs ?? {})) {
+		writeFileSync(path, content, { mode: 0o700 });
+		chmodSync(path, 0o700);
 	}
 }

@@ -807,6 +807,7 @@ export function prepareRunEnv(
 			pathDirs: launch.pathDirs,
 			shipped: launch.shipped || launch.source === "managed",
 			...(companionPath ? { companionPath } : {}),
+			...(launch.userArgs ? { userArgs: launch.userArgs } : {}),
 		},
 		cwd: opts.cwd,
 		runDir: opts.runDir,
@@ -1392,6 +1393,7 @@ async function* sessionRun(
 			const onStop = opts.subagentLimits?.onStop;
 			const rowMeta = descriptor.sessionMeta?.({
 				...(onStop ? { subagentsOnStop: onStop } : {}),
+				...(launch.userArgs ? { launchArgs: launch.userArgs } : {}),
 			});
 			const merged = cleanMeta
 				? mergeConfigPatch(

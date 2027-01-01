@@ -517,7 +517,9 @@ export async function probeHarness(
 			...(opts.launchArgs ? { launchArgs: opts.launchArgs } : {}),
 		});
 		const { runEnv, launch } = prepared;
-		const rowMeta = descriptor.sessionMeta?.();
+		const rowMeta = descriptor.sessionMeta?.(
+			launch.userArgs ? { launchArgs: launch.userArgs } : {},
+		);
 		const {
 			env,
 			args,

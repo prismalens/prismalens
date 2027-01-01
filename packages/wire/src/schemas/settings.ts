@@ -467,11 +467,17 @@ const PathSchema = /* @__PURE__ */ lazySchema(() =>
 const ModelListSchema = /* @__PURE__ */ lazySchema(() =>
 	z.array(ModelIdSchema).max(500),
 );
+const LaunchArgsSchema = /* @__PURE__ */ lazySchema(() =>
+	z.array(z.string().max(1024)).max(32),
+);
+const AgentNameSchema = /* @__PURE__ */ lazySchema(() =>
+	z.string().trim().min(1).max(64),
+);
 /** The one local ACP agent: a command and its arguments, no shell (#907). */
 export const LocalAgentSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		command: PathSchema,
-		args: z.array(z.string().max(1024)).max(32),
+		args: LaunchArgsSchema,
 	}),
 );
 export type LocalAgent = z.infer<typeof LocalAgentSchema>;
@@ -574,6 +580,12 @@ export const HarnessSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 		ownAdapter: z.partialRecord(z.enum(HARNESS_IDS), z.boolean()).optional(),
 		/** The folder the agent's config-dir env var points at. */
 		configDirs: z.partialRecord(z.enum(HARNESS_IDS), PathSchema).optional(),
+		/** Passed to the agent's own program on every start. */
+		launchArgs: z
+			.partialRecord(z.enum(HARNESS_IDS), LaunchArgsSchema)
+			.optional(),
+		/** What the person calls an agent, in place of its own name. */
+		names: z.partialRecord(z.enum(HARNESS_IDS), AgentNameSchema).optional(),
 		localAgent: LocalAgentSchema.optional(),
 		/** Agents turned off: kept, but skipped for new runs (#1171). */
 		off: z.array(z.enum(HARNESS_IDS)).optional(),
@@ -661,6 +673,14 @@ export const UpdateHarnessSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 				.optional(),
 			configDirs: z
 				.partialRecord(z.enum(HARNESS_IDS), PathSchema.nullable())
+				.optional(),
+			/** Replaces that agent's arguments; `null` clears them. Host only. */
+			launchArgs: z
+				.partialRecord(z.enum(HARNESS_IDS), LaunchArgsSchema.nullable())
+				.optional(),
+			/** Merges per agent; `null` goes back to the agent's own name. */
+			names: z
+				.partialRecord(z.enum(HARNESS_IDS), AgentNameSchema.nullable())
 				.optional(),
 			/** Merges per agent and name; a `null` value removes the name. Host only. */
 			env: z
@@ -759,7 +779,7 @@ export type AgentInstance = z.infer<typeof AgentInstanceSchema>;
 export const CreateAgentInstanceInputSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		harness: z.enum(HARNESS_IDS),
-		label: z.string().trim().min(1).max(64),
+		label: AgentNameSchema,
 	}),
 );
 export type CreateAgentInstanceInput = z.infer<

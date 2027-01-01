@@ -205,6 +205,10 @@ export interface HarnessSettings {
 	binaryPaths?: Partial<Record<HarnessId, string>>;
 	/** The folder its config-dir env var points at, absolute. */
 	configDirs?: Partial<Record<HarnessId, string>>;
+	/** Passed to the agent's own program on every start. */
+	launchArgs?: Partial<Record<HarnessId, string[]>>;
+	/** What the person calls an agent. */
+	names?: Partial<Record<HarnessId, string>>;
 	localAgent?: LocalAgent;
 	/** Only pass named variables to the agent (#817); off by default. */
 	strictEnv?: boolean;
@@ -336,6 +340,8 @@ export interface HarnessSettingsPatch {
 	/** Runtime fields (#907): host only, each merged per agent; `null` clears. */
 	binaryPaths?: Partial<Record<HarnessId, string | null>>;
 	configDirs?: Partial<Record<HarnessId, string | null>>;
+	launchArgs?: Partial<Record<HarnessId, string[] | null>>;
+	names?: Partial<Record<HarnessId, string | null>>;
 	env?: Partial<Record<HarnessId, Record<string, string | null>>>;
 	localAgent?: LocalAgent | null;
 	strictEnv?: boolean;
@@ -374,6 +380,7 @@ const RUNTIME_FIELDS = [
 	"ownAdapter",
 	"binaryPaths",
 	"configDirs",
+	"launchArgs",
 	"env",
 	"localAgent",
 	"strictEnv",
@@ -570,6 +577,20 @@ function cleanLists(raw: unknown): Partial<Record<HarnessId, string[]>> {
 	return out;
 }
 
+/** Arguments per agent as written: an order and a repeat both mean something. */
+function cleanArgs(raw: unknown): Partial<Record<HarnessId, string[]>> {
+	if (!raw || typeof raw !== "object") return {};
+	return Object.fromEntries(
+		Object.entries(raw).filter(
+			([id, args]) =>
+				HARNESS_IDS.includes(id as HarnessId) &&
+				Array.isArray(args) &&
+				args.length > 0 &&
+				args.every((a) => typeof a === "string"),
+		),
+	);
+}
+
 /** Registry ids, deduplicated, in registry order. */
 function cleanIds(raw: unknown): HarnessId[] {
 	if (!Array.isArray(raw)) return [];
@@ -656,6 +677,17 @@ function programPath(raw: string): string {
 	return path;
 }
 
+/** Arguments the agent's program can be given, or a refusal. */
+function userArgs(id: HarnessId, args: string[]): string[] {
+	const row = HARNESS_REGISTRY[id];
+	const refused =
+		id === "local"
+			? `${row.label} takes its arguments with its command.`
+			: row.refuseLaunchArgs?.(args);
+	if (refused) throw new HarnessSettingsError(refused);
+	return args;
+}
+
 function folderPath(raw: string): string {
 	const path = expandHome(raw.trim());
 	let isDir = false;
@@ -696,7 +728,7 @@ function cleanFavourites(raw: unknown): FavouriteModel[] {
 }
 
 /** Merges per agent; null clears; each set value goes through `clean`, which may refuse. */
-function mergeRuntime<T extends string | boolean>(
+function mergeRuntime<T extends string | boolean | string[]>(
 	current: Partial<Record<HarnessId, T>> | undefined,
 	patch: Partial<Record<HarnessId, T | null>> | undefined,
 	clean: (id: HarnessId, raw: T) => T = (_, raw) => raw,
@@ -826,6 +858,7 @@ export class HarnessService {
 			agentSource: s.agentSource,
 			ownAdapter: s.ownAdapter,
 			...(s.binaryPaths ? { binaryPaths: s.binaryPaths } : {}),
+			...(s.launchArgs ? { launchArgs: s.launchArgs } : {}),
 			localAgent: s.localAgent ?? null,
 			isRunnable: (id) => !off.has(id) && this.checkPasses(id),
 			isSignedIn: (id) =>
@@ -1219,8 +1252,12 @@ export class HarnessService {
 		const binaryPath = inputs.binaryPath;
 		const configDir = row.configDir ? configDirOf(inst, s) : undefined;
 		const envNames = Object.keys(rows).sort();
-		const args = local?.args ?? [];
-		const set = !!binaryPath || !!configDir || envNames.length > 0;
+		const args = local?.args ?? s.launchArgs?.[id] ?? [];
+		const set =
+			!!binaryPath ||
+			!!configDir ||
+			envNames.length > 0 ||
+			!!s.launchArgs?.[id];
 		return {
 			...inputs,
 			subagentLimits: {
@@ -1720,6 +1757,8 @@ export class HarnessService {
 					),
 				),
 				...nonEmpty("configDirs", cleanModels(parsed.configDirs)),
+				...nonEmpty("launchArgs", cleanArgs(parsed.launchArgs)),
+				...nonEmpty("names", cleanModels(parsed.names)),
 				...(localAgent ? { localAgent } : {}),
 				...(parsed.strictEnv === true ? { strictEnv: true } : {}),
 				...(parsed.resumeAfterRestart === false
@@ -1804,6 +1843,11 @@ export class HarnessService {
 				return folderPath(raw);
 			},
 		);
+		const launchArgs = mergeRuntime(
+			current.launchArgs,
+			patch.launchArgs,
+			userArgs,
+		);
 		const localAgent =
 			patch.localAgent === undefined
 				? current.localAgent
@@ -1873,6 +1917,8 @@ export class HarnessService {
 				mergeRuntime(current.ownAdapter, patch.ownAdapter),
 			),
 			...nonEmpty("configDirs", configDirs),
+			...nonEmpty("launchArgs", cleanArgs(launchArgs)),
+			...nonEmpty("names", cleanModels({ ...current.names, ...patch.names })),
 			...(localAgent ? { localAgent } : {}),
 			...((patch.strictEnv ?? current.strictEnv) ? { strictEnv: true } : {}),
 			...((patch.resumeAfterRestart ?? current.resumeAfterRestart) === false
@@ -1948,6 +1994,7 @@ export class HarnessService {
 		] as HarnessId[];
 		const accountChanges = [
 			...Object.keys(patch.configDirs ?? {}),
+			...Object.keys(patch.launchArgs ?? {}),
 			...Object.keys(patch.env ?? {}),
 			...(patch.localAgent !== undefined ? ["local"] : []),
 		] as HarnessId[];
@@ -2258,6 +2305,7 @@ export class HarnessService {
 				return {
 					...(lines[i] ?? {}),
 					...h,
+					label: settings.names?.[h.id] ?? h.label,
 					...(this.isChecking(h.id) ? { checking: true } : {}),
 					readiness,
 					installed,

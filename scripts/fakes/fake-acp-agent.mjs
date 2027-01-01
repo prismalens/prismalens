@@ -1377,6 +1377,23 @@ function run() {
 		);
 	}
 
+	/** What the program was started with beyond its install's own flags, and the flags an adapter is handed. */
+	function logStart(
+		/** @type {string} */ id,
+		/** @type {Record<string, any> | undefined} */ meta,
+	) {
+		appendFileSync(
+			join(PICKED_DIR, "starts.jsonl"),
+			`${JSON.stringify({
+				sessionId: id,
+				as: AS,
+				args: process.argv.slice(asArg > -1 ? asArg + 2 : 2),
+				extraArgs: meta?.claudeCode?.options?.extraArgs ?? null,
+			})}
+`,
+		);
+	}
+
 	/** The prompts this session was sent, replayed as the user's messages, as an agent's load does (#1168). */
 	function replayPrompts(/** @type {string} */ id) {
 		if (cap("emptyReload")) return;
@@ -1531,6 +1548,7 @@ function run() {
 				sessionId = `fake-${Date.now().toString(36)}-${process.pid}`;
 				rootSessionId = sessionId;
 				logOpen("session/new", sessionId);
+				logStart(sessionId, msg.params?._meta);
 				// A fresh session after a broken load offers the model list, as a real one does (#1166).
 				if (
 					(cap("brokenLoad") || cap("noLoad") || cap("loadFails")) &&

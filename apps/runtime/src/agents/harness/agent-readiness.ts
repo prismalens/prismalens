@@ -41,6 +41,7 @@ import type { HarnessSettings as RuntimeSettings } from "./harness.service.js";
 type HarnessSettings = Pick<
 	RuntimeSettings,
 	| "binaryPaths"
+	| "launchArgs"
 	| "configDirs"
 	| "localAgent"
 	| "strictEnv"

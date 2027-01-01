@@ -13,11 +13,14 @@ export const codex = {
 	companionBinary: "codex",
 	adapterPackage: "@agentclientprotocol/codex-acp",
 	acpArgs: () => [],
-	acpEnv: ({ companionPath, shipped }) => ({
+	launchArgsVia: "program",
+	acpEnv: ({ companionPath, shipped, userProgram }) => ({
 		// codex-acp reads an env key only once the client picks its api-key method (#634).
 		DEFAULT_AUTH_REQUEST: JSON.stringify({ methodId: "api-key" }),
 		// The shipped adapter has no codex of its own; a PATH install keeps its bundled one (#818).
-		...(shipped && companionPath ? { CODEX_PATH: companionPath } : {}),
+		...((shipped || userProgram) && companionPath
+			? { CODEX_PATH: companionPath }
+			: {}),
 	}),
 	// codex-acp README: CODEX_API_KEY wins over OPENAI_API_KEY for the api-key method.
 	providerKeys: ["CODEX_API_KEY", "OPENAI_API_KEY"],
