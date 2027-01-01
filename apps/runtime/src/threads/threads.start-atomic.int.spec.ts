@@ -480,20 +480,46 @@ describe("Start: guards and context", () => {
 describe("Start: a borrowed checkout", () => {
 	const project = projectId;
 
-	it("a job insertion failure takes no lease and remembers no choice; the retry takes one", async () => {
-		const prisma = await pl.prisma();
+	it("a job insertion failure takes no lease; the retry takes one", async () => {
 		const repositoryId = await project();
 		const body = { subject: { kind: "project", repositoryId }, text: "Rename the helper", workIn: "checkout" };
 		await failJobInsert();
 		const failed = await send(body);
 		expect(failed.body).toMatchObject({ code: "INTERNAL_SERVER_ERROR", message: QUEUE_ERROR });
 		expect(await counts()).toEqual(EMPTY);
-		expect((await prisma.repository.findUniqueOrThrow({ where: { id: repositoryId } })).workIn).toBeNull();
 		await healJobInsert();
 		const retried = await send(body);
 		expect(retried.body).toMatchObject({ queued: true });
 		expect(await counts()).toMatchObject({ threads: 1, jobs: 1, leases: 1 });
-		expect((await prisma.repository.findUniqueOrThrow({ where: { id: repositoryId } })).workIn).toBe("checkout");
+	});
+
+	it.each([
+		{ saved: null, picked: "checkout", next: "worktree" },
+		{ saved: "checkout", picked: "worktree", next: "checkout" },
+		{ saved: "worktree", picked: "checkout", next: "worktree" },
+	])("picking $picked on a project saved as $saved applies to that thread only; the next one works in the $next", async ({
+		saved,
+		picked,
+		next,
+	}) => {
+		const prisma = await pl.prisma();
+		const repositoryId = await project();
+		await prisma.repository.update({ where: { id: repositoryId }, data: { workIn: saved } });
+		const settings = () => pl.api(`/repositories/${repositoryId}/settings`);
+		const before = await settings();
+		const started = async (over: Record<string, unknown>) => {
+			const { status, body } = await send({
+				subject: { kind: "project", repositoryId },
+				text: "Rename the helper",
+				...over,
+			});
+			expect(status).toBe(200);
+			const leases = await prisma.checkoutLease.count({ where: { threadId: body.threadId as string } });
+			return leases ? "checkout" : "worktree";
+		};
+		expect(await started({ workIn: picked })).toBe(picked);
+		expect(await settings()).toEqual(before);
+		expect(await started({})).toBe(next);
 	});
 });
 

@@ -52,7 +52,7 @@ export function worktreeNames(
 	);
 }
 
-/** The pick a thread starts with: the project's remembered choice, else Settings, else a new worktree. */
+/** The pick a thread starts with: the project's own choice, else Settings, else a new worktree. */
 export function defaultWorkspace(
 	base: RunBase | undefined,
 	fromSettings: WorkIn | undefined,
@@ -110,8 +110,7 @@ export function WorkspacePicker({
 			name: names.get(w.path) ?? w.path,
 			icon: FolderGit,
 			description: w.branch ? `${w.path} on ${w.branch}` : w.path,
-			// Only New worktree and My checkout are remembered for the project's next thread.
-			group: "Existing worktrees, this time only",
+			group: "Existing worktrees",
 			keywords: [w.path, ...(w.branch ? [w.branch] : [])],
 			testId: "workspace-existing",
 		})),

@@ -18,7 +18,7 @@ const base = (over: Partial<RunBase> = {}): RunBase => ({
 });
 
 describe("defaultWorkspace", () => {
-	it("takes the project's remembered choice over Settings", () => {
+	it("takes the project's saved choice over Settings", () => {
 		expect(defaultWorkspace(base({ workIn: "checkout" }), "worktree")).toEqual({
 			workIn: "checkout",
 		});

@@ -118,9 +118,6 @@ describe("A thread works in the user's own checkout (#1024)", () => {
 		expect(readFileSync(join(checkout, "pl-in-place.txt"), "utf8")).toBe(
 			"written in place\n",
 		);
-		const prisma = await pl.prisma();
-		const repo = await prisma.repository.findUniqueOrThrow({ where: { id: projectId } });
-		expect(repo.workIn).toBe("checkout");
 	}, SLOW_RUN_TEST_MS);
 
 	it("While it works, Then a second thread in the checkout is refused and a new worktree is not", async () => {

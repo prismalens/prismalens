@@ -42,7 +42,7 @@ import {
 import { orpc } from "@/lib/api/orpc-client";
 import { sizeWord } from "@/lib/evidence-files";
 
-/** The default the composer's workspace chip starts on; a project remembers its own last pick. */
+/** The default the composer's workspace chip starts on; a project's own setting comes before it. */
 function WorkInGroup() {
 	const settings = useThreadSettings();
 	const update = useUpdateThreadSettings("The line under the group");
