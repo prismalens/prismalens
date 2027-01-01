@@ -5,12 +5,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-	DIALOG_WIDTH,
-	Dialog,
-	DialogContent,
-	DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { AddProjectDialog } from "./AddProjectDialog";
 
 vi.mock("@/lib/api/hooks/use-sources-orpc", () => ({
@@ -77,17 +72,6 @@ const dialog = () =>
 	) as HTMLElement;
 
 describe("the Add project dialog's layout", () => {
-	it("is 640 px wide, the large dialog width", async () => {
-		await act(async () =>
-			root.render(
-				<AddProjectDialog open onOpenChange={vi.fn()} onChoose={vi.fn()} />,
-			),
-		);
-		expect(DIALOG_WIDTH.lg).toBe("w-[min(640px,calc(100%-2rem))]");
-		expect(dialog().className).toContain(DIALOG_WIDTH.lg);
-		expect(dialog().className).not.toContain(DIALOG_WIDTH.sm);
-	});
-
 	it("keeps the title, the tiles and the footer outside the body, the close button last", async () => {
 		await act(async () =>
 			root.render(

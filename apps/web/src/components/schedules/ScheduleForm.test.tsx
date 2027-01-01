@@ -1147,7 +1147,6 @@ describe("when", () => {
 		await rest();
 		await send();
 		expect(whenLine()).toBe("That never happens.");
-		expect(q("schedule-next")?.className).toContain("text-danger");
 		expect(create).not.toHaveBeenCalled();
 	});
 

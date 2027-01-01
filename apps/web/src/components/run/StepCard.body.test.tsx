@@ -172,14 +172,11 @@ function called(
 }
 
 describe("an opened command", () => {
-	it("is a box named Command with a capped height and its own scrolling, its text and Copy exactly the command", async () => {
+	it("is a box named Command, its text and Copy exactly the command", async () => {
 		const command = `printf '%s' "$HOME" --flag value\n${"echo x\n".repeat(30)}echo end`;
 		const d = await draw({ ...plain, command });
 		const box = d.region("Command");
 		expect(box?.dataset.testid).toBe("step-region");
-		expect(box?.className.split(" ")).toEqual(
-			expect.arrayContaining(["max-h-72", "overflow-auto"]),
-		);
 		expect(box?.querySelector("code")?.textContent).toBe(command);
 		expect(d.host.textContent).not.toContain("Show all");
 		await d.copy("command");

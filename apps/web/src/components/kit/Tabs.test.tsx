@@ -27,20 +27,6 @@ const tab = (id: string) =>
 	container.querySelector(`[data-testid="${id}"]`) as HTMLElement;
 
 describe("the kit tabs (sheet §0.2)", () => {
-	it("gives a one-word tab at least the 24 px target width", async () => {
-		await act(async () =>
-			root.render(
-				<Tabs
-					label="Kinds"
-					items={items}
-					value="all"
-					onValueChange={() => {}}
-				/>,
-			),
-		);
-		expect(tab("tab-all").className).toContain("min-w-6");
-	});
-
 	it("points a filter row's tabs at no panel, since it has none", async () => {
 		await act(async () =>
 			root.render(

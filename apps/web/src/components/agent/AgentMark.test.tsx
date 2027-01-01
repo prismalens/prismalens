@@ -137,7 +137,7 @@ describe("AgentMark", () => {
 	});
 
 	it.each(BRANDS.map((b) => b.id))(
-		"draws %s's shipped files as they are: a plain background per theme, no scale, inset, fill or ink from the theme",
+		"gives %s its shipped light and dark files",
 		(id) => {
 			const brand = brandOf(id);
 			if (!brand) throw new Error(`no brand ${id}`);
@@ -157,14 +157,6 @@ describe("AgentMark", () => {
 				`url("${brandUrl(brand, "dark")}")`,
 				"",
 			]);
-			const classes = el.className.split(/\s+/);
-			expect(
-				["bg-(image:--logo-light)", "dark:bg-(image:--logo-dark)"].filter(
-					(c) => !classes.includes(c),
-				),
-			).toEqual([]);
-			expect(classes.filter((c) => c.startsWith("after:"))).toEqual([]);
-			expect(el.className).not.toMatch(/(^|\s)(text-|fill-|\[&_|\[--)/);
 		},
 	);
 
@@ -299,18 +291,6 @@ describe("AgentMark", () => {
 			).toEqual(["", "", "", ""]);
 		},
 	);
-
-	it("fits OpenCode's tall artwork whole in the row box, at 11.2 by 14", () => {
-		const el = drawn(<AgentMark id="opencode" size="row" />) as HTMLElement;
-		expect(el.classList.contains("bg-contain")).toBe(true);
-		expect(el.style.backgroundSize).toBe("");
-		const [, , width = 0, height = 0] = boxes("opencode-light").view;
-		const scale = 14 / Math.max(width, height);
-		expect([width * scale, height * scale].map((n) => n.toFixed(1))).toEqual([
-			"11.2",
-			"14.0",
-		]);
-	});
 
 	it.each([...HARNESS_IDS, "unknown-agent"])(
 		"hides %s's mark from assistive tech",

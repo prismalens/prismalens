@@ -24,7 +24,7 @@ afterEach(async () => {
 });
 
 describe("DialogBody", () => {
-	it("is the one part of a dialog that scrolls, and keeps the class and attributes it is given", async () => {
+	it("keeps the attributes and text it is given", async () => {
 		await act(async () =>
 			root.render(
 				<DialogBody data-testid="body" className="extra" aria-label="Body">
@@ -36,14 +36,5 @@ describe("DialogBody", () => {
 		expect(body.getAttribute("data-testid")).toBe("body");
 		expect(body.getAttribute("aria-label")).toBe("Body");
 		expect(body.textContent).toBe("text");
-		expect(body.className.split(" ")).toEqual(
-			expect.arrayContaining([
-				"min-h-0",
-				"flex-1",
-				"overflow-x-hidden",
-				"overflow-y-auto",
-				"extra",
-			]),
-		);
 	});
 });

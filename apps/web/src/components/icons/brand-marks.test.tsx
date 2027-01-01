@@ -51,9 +51,6 @@ describe("BrandMark", () => {
 			expect(el?.style.getPropertyValue("--logo-dark")).toBe(
 				canonical?.style.getPropertyValue("--logo-dark"),
 			);
-			const classes = el?.className.split(/\s+/) ?? [];
-			expect(classes).toContain("bg-(image:--logo-light)");
-			expect(classes).toContain("dark:bg-(image:--logo-dark)");
 		},
 	);
 

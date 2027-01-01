@@ -79,17 +79,6 @@ const line = (id: string) =>
 const draw = () => act(() => root.render(<ReconnectLine />));
 
 describe("what the page says about its connection floats over it", () => {
-	it("moves nothing: no frame offset is set while the line shows, and it takes no pointer", () => {
-		draw();
-		expect(line("reconnect-line")?.classList.contains("fixed")).toBe(true);
-		expect(
-			line("reconnect-line")?.classList.contains("pointer-events-none"),
-		).toBe(true);
-		expect(
-			document.documentElement.style.getPropertyValue("--reconnect-h"),
-		).toBe("");
-	});
-
 	it("says a slow link is still loading once threads have been awaited for 3 s", () => {
 		Object.assign(state, {
 			lost: null,

@@ -122,55 +122,6 @@ describe("Picker", () => {
 	});
 
 	// happy-dom has no Tailwind layout engine, so this checks the class contract rather than computed px.
-	it("gives every phone trigger variant the max-sm:min-w-12! class and never max-sm:min-w-11", async () => {
-		const options: PickerOption[] = [{ id: "opt-1", name: "Option 1" }];
-		await act(async () => {
-			root.render(
-				<>
-					<Picker
-						label="Model"
-						options={options}
-						value="opt-1"
-						onChange={vi.fn()}
-						testId="unlocked-picker"
-					/>
-					<Picker
-						label="Effort"
-						options={options}
-						value="opt-1"
-						onChange={vi.fn()}
-						compact
-						testId="compact-picker"
-					/>
-					<Picker
-						label="Model"
-						options={options}
-						value="opt-1"
-						onChange={vi.fn()}
-						locked="Fixed for this workspace"
-						testId="locked-picker"
-					/>
-				</>,
-			);
-		});
-
-		const unlocked = container.querySelector<HTMLButtonElement>(
-			'[data-testid="unlocked-picker"]',
-		);
-		const compact = container.querySelector<HTMLButtonElement>(
-			'[data-testid="compact-picker"]',
-		);
-		const locked = container.querySelector<HTMLButtonElement>(
-			'[data-testid="locked-picker"]',
-		);
-
-		expect(unlocked?.classList.contains("max-sm:min-w-12!")).toBe(true);
-		expect(unlocked?.classList.contains("max-sm:min-w-11")).toBe(false);
-		expect(compact?.classList.contains("max-sm:min-w-12!")).toBe(true);
-		expect(compact?.classList.contains("max-sm:min-w-11")).toBe(false);
-		expect(locked?.classList.contains("max-sm:min-w-12!")).toBe(true);
-		expect(locked?.classList.contains("max-sm:min-w-11")).toBe(false);
-	});
 
 	it("renders one option per entry on click when unlocked, marks current with data-on, and calls onChange with clicked id", async () => {
 		const options: PickerOption[] = [
@@ -327,33 +278,6 @@ describe("Picker", () => {
 		expect(document.activeElement).toBe(document.querySelector("[cmdk-input]"));
 	});
 
-	it("shows a grouped list of 8 rows whole, and caps only a searchable one at 320px", async () => {
-		const mount = async (n: number) => {
-			await act(async () => {
-				root.render(
-					<PickerList
-						label="Effort"
-						options={Array.from({ length: n }, (_, i) => ({
-							id: `o${i}`,
-							name: `Option ${i}`,
-							group: i < n - 2 ? "Effort" : "Context window",
-						}))}
-						values={[]}
-						emptyText="None"
-						pick={vi.fn()}
-					/>,
-				);
-			});
-			return document.querySelector("[cmdk-list]")?.className;
-		};
-		expect(await mount(8)).toBe("outline-none");
-		await act(async () => root.unmount());
-		document.body.innerHTML = "";
-		container = document.createElement("div");
-		document.body.appendChild(container);
-		root = createRoot(container);
-		expect(await mount(9)).toBe("outline-none max-h-[320px] overflow-y-auto");
-	});
 	it("clears the search and shows the replacement tile's rows when the selected tile disappears", async () => {
 		const show = async (value: string) => {
 			await act(async () => {

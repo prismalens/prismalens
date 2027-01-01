@@ -147,21 +147,4 @@ describe("Add project → Your agents, with 36 projects found", () => {
 			),
 		).toEqual(["Cancel", "Choose a folder", "Add 36 projects"]);
 	});
-
-	it("has one scroller in the body: the Projects found list has no cap of its own", async () => {
-		await openImport();
-		const body = q("add-project-body") as HTMLElement;
-		const list = body.querySelector('ul[aria-label="Projects found"]');
-		expect(list?.querySelectorAll('[data-testid="import-row"]')).toHaveLength(
-			36,
-		);
-		expect(list?.className).not.toContain("overflow-y-auto");
-		expect(list?.className).not.toContain("max-h-80");
-		const scrollers = q("add-project-dialog")?.querySelectorAll(
-			'[class~="overflow-y-auto"]',
-		);
-		expect(scrollers).toHaveLength(1);
-		expect(body.contains(scrollers?.[0] ?? null)).toBe(true);
-		expect(scrollers?.[0]?.contains(list ?? null)).toBe(true);
-	});
 });

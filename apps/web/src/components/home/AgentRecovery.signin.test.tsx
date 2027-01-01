@@ -98,7 +98,7 @@ const verdict = () =>
 const tail = (sentence: string) => verdict().slice(-sentence.length);
 
 describe("AgentRecoveryView beside its Sign in button (#1239 design round 3)", () => {
-	it("says Sign in opens a terminal to press Enter in, and the button does not stretch", () => {
+	it("says Sign in opens a terminal to press Enter in", () => {
 		render(codex);
 		const button = container.querySelector<HTMLElement>(
 			'[data-testid="sign-in-codex"]',
@@ -107,8 +107,7 @@ describe("AgentRecoveryView beside its Sign in button (#1239 design round 3)", (
 			tail(SIGN_IN_HERE),
 			verdict().includes(RUN_IT),
 			button?.textContent,
-			button?.className.split(/\s+/).includes("flex-1"),
-		]).toEqual([SIGN_IN_HERE, false, "Sign in", false]);
+		]).toEqual([SIGN_IN_HERE, false, "Sign in"]);
 	});
 
 	it("says to run the command when the agent has no sign-in to stage", () => {

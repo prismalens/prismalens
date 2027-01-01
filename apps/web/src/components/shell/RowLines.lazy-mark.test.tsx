@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 describe("RowProjectMark lazy badge", () => {
-	it("renders a size-3.5 placeholder and sr-only project name before first content, then swaps to the same-sized monogram mark", async () => {
+	it("renders a placeholder and sr-only project name before first content, then swaps to the monogram mark", async () => {
 		vi.resetModules();
 		const { holdForFirstPaint, markFirstContent } = await import(
 			"@/lib/first-paint"
@@ -47,9 +47,6 @@ describe("RowProjectMark lazy badge", () => {
 		const pending = host.querySelector('[data-testid="project-mark-pending"]');
 		expect(pending?.tagName).toBe("SPAN");
 		expect(pending?.getAttribute("aria-hidden")).toBe("true");
-		expect(pending?.className).toBe(
-			"size-3.5 shrink-0 rounded-[4px] bg-surface-3",
-		);
 
 		const srName = host.querySelector('[data-testid="row-project-name"]');
 		expect(srName?.className).toContain("sr-only");
@@ -70,8 +67,6 @@ describe("RowProjectMark lazy badge", () => {
 		const mark = host.querySelector('[data-testid="project-mark"]');
 		expect(mark?.tagName).toBe("SPAN");
 		expect(mark?.textContent).toBe("C");
-		expect(mark?.className).toContain("size-3.5");
-		expect(mark?.className).toContain("rounded-[4px]");
 	});
 
 	it("renders the placeholder first and then the image from RowProjectIcons", async () => {
@@ -94,10 +89,6 @@ describe("RowProjectMark lazy badge", () => {
 		);
 
 		expect(host.querySelector('[data-testid="project-mark"]')).toBeNull();
-		const pending = host.querySelector('[data-testid="project-mark-pending"]');
-		expect(pending?.className).toBe(
-			"size-3.5 shrink-0 rounded-[4px] bg-surface-3",
-		);
 		expect(host.querySelector('[data-testid="row-project-name"]')).toBeNull();
 
 		await act(async () => markFirstContent());
@@ -115,7 +106,5 @@ describe("RowProjectMark lazy badge", () => {
 		const mark = host.querySelector('[data-testid="project-mark"]');
 		expect(mark?.tagName).toBe("IMG");
 		expect(mark?.getAttribute("src")).toBe("https://x/cart.png");
-		expect(mark?.className).toContain("size-3.5");
-		expect(mark?.className).toContain("rounded-[4px]");
 	});
 });

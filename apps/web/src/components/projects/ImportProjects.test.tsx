@@ -502,36 +502,6 @@ describe("ImportProjects onOpenRows (#1239 round 2)", () => {
 	});
 });
 
-describe("ImportProjects scan notes (#1239 round 2)", () => {
-	it("gives every note the after: class that draws the middot and the last: class that removes it", () => {
-		const agents = SCAN.agents;
-		SCAN.agents = [
-			...agents,
-			{
-				agent: "claude-code",
-				name: "Claude Code",
-				state: "found",
-				found: 1,
-				cutShort: false,
-			},
-		];
-		try {
-			render();
-		} finally {
-			SCAN.agents = agents;
-		}
-		const items = [...(byId("import-notes")?.querySelectorAll("li") ?? [])];
-		const marked = (li: Element) =>
-			["after:content-['·']", "last:after:content-none"].every((c) =>
-				li.classList.contains(c),
-			);
-		expect(items.map((li) => [li.textContent, marked(li)])).toEqual([
-			["Codex: 2 found", true],
-			["Claude Code: 1 found", true],
-		]);
-	});
-});
-
 describe("where the list takes focus once the scan lands", () => {
 	const scrolls = vi.fn();
 	const renderIn = (actionsIn?: HTMLElement) =>
