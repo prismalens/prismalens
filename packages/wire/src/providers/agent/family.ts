@@ -162,6 +162,11 @@ export interface AgentFacts {
 	reportsLimits?: true;
 	/** How PrismaLens reads its plan limits before any run, through its own CLI (#1180); absent, only runs report them. */
 	limitsBeforeRun?: "codex-app-server" | "claude-sdk";
+	/**
+	 * Its config options beyond mode, model, thinking level and speed, by option id: `show` only once
+	 * PrismaLens has a place for it. An option not listed here is hidden.
+	 */
+	otherOptions?: Readonly<Record<string, "show" | "hide">>;
 	/** The model PrismaLens asks for when the operator set none: the id the compatibility run passed on (#337 run e). */
 	defaultModel?: string;
 	/** With nothing picked, the first listed model whose id ends so, over the agent's own default. */

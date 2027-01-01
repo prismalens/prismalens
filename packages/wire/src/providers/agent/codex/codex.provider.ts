@@ -177,5 +177,6 @@ export const codex = defineAgent({
 		brew: { cask: "codex" },
 		updateLine:
 			"Download the latest release from github.com/openai/codex/releases",
+		otherOptions: { collaboration_mode: "hide" },
 	},
 });

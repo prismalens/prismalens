@@ -217,6 +217,18 @@ export async function listProviders(
 	return stdout === null ? null : parseProviderList(stdout);
 }
 
+const PLACED = new Set(["mode", "thought_level", "speed"]);
+
+/** The options PrismaLens has a place for: by category, else as the agent's row says. */
+export function placedOptions(
+	options: readonly AcpOfferedOption[],
+	row: Pick<HarnessDescriptor, "otherOptions">,
+): AcpOfferedOption[] {
+	return options.filter(
+		(o) => PLACED.has(o.category ?? "") || row.otherOptions?.[o.id] === "show",
+	);
+}
+
 /** What one model offers: its own effort levels and speeds, each null where it lists none. */
 export function modelFactsOf(
 	options: readonly AcpOfferedOption[],
@@ -449,6 +461,7 @@ export async function probeHarness(
 			| "adapterPackage"
 			| "providerAuth"
 			| "modelWindow"
+			| "otherOptions"
 			| "servedModels"
 		>;
 		budgets?: ProbeInput["budgets"];
@@ -593,7 +606,7 @@ export async function probeHarness(
 				descriptor.modelWindow,
 			);
 			modelOptions[model] = {
-				options: offeredOptions(configOptions),
+				options: placedOptions(offeredOptions(configOptions), descriptor),
 				...(contextWindows ? { contextWindows } : {}),
 			};
 		};

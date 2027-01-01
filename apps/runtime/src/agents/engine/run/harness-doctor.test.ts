@@ -813,14 +813,14 @@ describe("probeHarness reading one model's options", () => {
 	});
 
 	it("declares boolean config options in initialize and reports an on/off option with its boolean value", async () => {
-		const { result, wire } = await read("lab/a", { FAKE_MODELS: "lab/a", FAKE_BOOLEAN_OPTION: "fast" });
+		const { result, wire } = await read("lab/a", { FAKE_MODELS: "lab/a", FAKE_BOOLEAN_OPTION: "fast" }, { row: { otherOptions: { fast: "show" } } });
 		expect(wire[0]?.params.clientCapabilities).toHaveProperty("session.configOptions.boolean", {});
 		expect(result.modelOptions).toEqual({
 			"lab/a": { options: [{ id: "fast", name: "fast", type: "boolean", value: false }] },
 		});
 	});
 
-	it("flattens grouped choices, keeps mode and unknown categories, and leaves out the model option and unknown types", async () => {
+	it("flattens grouped choices, keeps mode and an option the row shows, and leaves out the model option and unknown types", async () => {
 		const extra = [
 			{
 				id: "region",
@@ -837,7 +837,7 @@ describe("probeHarness reading one model's options", () => {
 			{ id: "temperature", name: "Temperature", type: "slider", currentValue: 1 },
 			{ id: "mode", name: "Mode", category: "mode", type: "select", currentValue: "ask", options: [{ value: "ask", name: "Ask" }] },
 		];
-		const { result } = await read("lab/a", { FAKE_MODELS: "lab/a", FAKE_EXTRA_OPTIONS: JSON.stringify(extra) });
+		const { result } = await read("lab/a", { FAKE_MODELS: "lab/a", FAKE_EXTRA_OPTIONS: JSON.stringify(extra) }, { row: { otherOptions: { region: "show" } } });
 		expect(result.modelOptions).toEqual({
 			"lab/a": {
 				options: [
@@ -857,6 +857,19 @@ describe("probeHarness reading one model's options", () => {
 				],
 			},
 		});
+	});
+
+	it.each([
+		["the row hides", { region: "hide" }],
+		["the row doesn't list", undefined],
+	] as const)("leaves out an option %s", async (_, otherOptions) => {
+		const region = { id: "region", name: "Region", type: "select", currentValue: "eu", options: [{ value: "eu", name: "EU" }] };
+		const { result } = await read(
+			"lab/a",
+			{ ...TWO_MODELS, FAKE_EXTRA_OPTIONS: JSON.stringify([region]) },
+			{ row: { otherOptions } },
+		);
+		expect(result.modelOptions).toEqual({ "lab/a": { options: [A] } });
 	});
 
 	it("needs no switch when the asked model is the served one", async () => {
