@@ -219,10 +219,10 @@ const runs = (/** @type {string} */ job) =>
 		.join("\n")
 		.split("\n");
 
-test("build runs the build and the typecheck of every package as one turbo graph, under the build's warnings gate", () => {
+test("build runs the build and the typecheck of every package as one turbo graph", () => {
 	assert.deepEqual(
 		runs("build").filter((l) => /pnpm (build|typecheck|turbo)\b/.test(l)),
-		["node scripts/warnings-gate.mjs build -- pnpm build typecheck"],
+		["pnpm build typecheck"],
 	);
 	// pnpm appends the extra task to the script, so `build` has to end in turbo's task list.
 	const { scripts } = JSON.parse(

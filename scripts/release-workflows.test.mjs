@@ -836,10 +836,10 @@ test("the packages' unit tests are skipped only when the plan's `packages` is fa
 	const off = runWithPnpm(step, { PACKAGES: "false", AFFECTED: "--affected" });
 	assert.deepEqual(off.calls, [""]);
 	assert.equal(off.stdout, "no package is affected\n");
-	// Any other value reaches the gated turbo run, its last line.
+	// Any other value reaches the turbo run, its last line.
 	assert.equal(
 		step.run.trim().split("\n").at(-1),
-		"node scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter='!prismalens' $AFFECTED",
+		"pnpm turbo run test --filter='!prismalens' $AFFECTED",
 	);
 	assert.match(step.run, /^if \[ "\$PACKAGES" = "false" \]; then/);
 });
@@ -851,10 +851,9 @@ test("affected API runs include web tests once and leave full runs unfiltered by
 		runStep(
 			step,
 			{ API, AFFECTED, PACKAGES: "true", TURBO_SCM_BASE: "HEAD^1" },
-			{ node: 'echo "$*"' },
+			{ pnpm: 'echo "$*"' },
 		).stdout.trim();
-	const base =
-		"scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter=!prismalens";
+	const base = "turbo run test --filter=!prismalens";
 	assert.equal(
 		args("true", "--affected"),
 		`${base} --filter=...[HEAD^1] --filter=@prismalens/frontend`,

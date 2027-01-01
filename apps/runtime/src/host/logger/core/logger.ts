@@ -144,17 +144,6 @@ export class Logger {
 		currentServiceInfo = null;
 	}
 
-	/**
-	 * Writes `msg` to the log file as an info record at any configured level, in order with every
-	 * record before it: a sync point a reader can wait for, not a message (#1372).
-	 */
-	static mark(msg: string): void {
-		getRootPino();
-		fileTransportStream?.write?.(
-			`${JSON.stringify({ level: 30, time: Date.now(), msg })}\n`,
-		);
-	}
-
 	/** Waits for the log file to hold every record so far; false when there is no file to hold them. */
 	static flush(): Promise<boolean> {
 		const stream = fileTransportStream;
