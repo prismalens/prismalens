@@ -101,8 +101,6 @@ export type AcpStreamItem =
 			outcome: PermissionAskOutcome;
 			why?: string;
 			warn?: string;
-			/** The standing allowance that answered it. */
-			allowanceId?: string;
 			/** The policy answered at once: no `permission_asked` came before it (#673 w21). */
 			sync?: boolean;
 	  }
@@ -2363,9 +2361,6 @@ export class AcpSession {
 							? { warn: decision.warn }
 							: {}
 						: { why: decision.why }),
-					...("allowanceId" in decision && decision.allowanceId
-						? { allowanceId: decision.allowanceId }
-						: {}),
 					...(sync ? { sync } : {}),
 				});
 			};

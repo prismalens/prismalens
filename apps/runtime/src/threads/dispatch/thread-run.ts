@@ -216,14 +216,12 @@ export interface JobIo {
 const notCancelled = (e: unknown) =>
 	`Failed to persist cancelled status: ${e instanceof Error ? e.message : String(e)}`;
 
-async function commandOptions(
+function commandOptions(
 	ports: RunPorts,
 	runId: string,
 	harness: HarnessId,
-): Promise<Pick<RunThreadOptions, "onCommands" | "allowances">> {
-	const allowances = await ports.allowances?.(runId);
+): Pick<RunThreadOptions, "onCommands"> {
 	return {
-		...(allowances ? { allowances } : {}),
 		...(ports.recordAgentCommands
 			? {
 					onCommands: (commands) => {
@@ -529,7 +527,7 @@ async function runJobInternal(
 				...(io.permission ? { permission: io.permission } : {}),
 				...io.asks,
 				...(io.subagents ? { subagents: io.subagents } : {}),
-				...(await commandOptions(ports, runId, harness)),
+				...commandOptions(ports, runId, harness),
 				...OPEN_ENDED,
 				attachmentsDir: runAttachmentsDir(runId),
 				transcriptFile: runTranscriptFile(runId),
@@ -1230,7 +1228,7 @@ async function runFollowUp(
 				...(io.permission ? { permission: io.permission } : {}),
 				...io.asks,
 				...(io.subagents ? { subagents: io.subagents } : {}),
-				...(await commandOptions(ports, id, harness)),
+				...commandOptions(ports, id, harness),
 				...OPEN_ENDED,
 				attachmentsDir: runAttachmentsDir(id),
 				transcriptFile: runTranscriptFile(id),

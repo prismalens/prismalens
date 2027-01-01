@@ -651,7 +651,6 @@ const USES: Use[] = [
 			...agentApi(harness(), {
 				accessLevels: { "claude-code": "supervised" },
 			}),
-			"allowances.list": [],
 		},
 		route: UPDATE,
 		sends: { accessLevels: { "claude-code": "full-access" } },

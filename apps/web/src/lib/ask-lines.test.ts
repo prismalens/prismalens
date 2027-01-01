@@ -4,7 +4,6 @@
 import type { PendingAsk } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import {
-	alwaysCovers,
 	askSubject,
 	askHeading,
 	waitedFor,
@@ -95,43 +94,6 @@ describe("ask-lines (#1101 category 8)", () => {
 			permission: { command: "/tmp/a", options: [], toolKind: "delete" },
 		});
 		expect(askHeading(ask)).toBe("Delete");
-	});
-
-	// 3d891b694: an agent's ask offers Always only when the agent offered allow_always;
-	// PrismaLens's own tool asks still remember by identity.
-	it("alwaysCovers names what a standing yes to an agent's ask covers, and where", () => {
-		const once = { optionId: "a", name: "Allow", kind: "allow_once" as const };
-		const agentAsk = (permission: object) =>
-			makeAsk({ permission: { options: [once], toolKind: null, ...permission } });
-		const command = agentAsk({ allow: { rule: "h", label: "pnpm test" } });
-		expect(alwaysCovers(command, true)).toBe("This exact command in this project");
-		expect(alwaysCovers(command, false)).toBe("This exact command in this thread");
-	});
-
-	it("alwaysCovers offers nothing for a plan, or a yes nobody can hold", () => {
-		const once = { optionId: "a", name: "Allow", kind: "allow_once" as const };
-		const allow = { rule: "h", label: "git commit" };
-		expect(alwaysCovers(makeAsk(), true)).toBeNull();
-		expect(
-			alwaysCovers(makeAsk({ permission: { options: [once], toolKind: null, variant: "plan", allow } }), true),
-		).toBeNull();
-		expect(alwaysCovers(makeAsk({ permission: { options: [once], toolKind: null } }), true)).toBeNull();
-	});
-
-	it("alwaysCovers leaves an unnamed one to the agent that offers to hold it", () => {
-		const always = { optionId: "b", name: "Always", kind: "allow_always" as const };
-		expect(alwaysCovers(makeAsk({ permission: { options: [always], toolKind: null } }), true)).toBe(
-			"What the agent finds alike",
-		);
-	});
-
-	it("alwaysCovers names a PrismaLens tool's own rule", () => {
-		const source = { kind: "tool" as const, tool: "pl_cron_create", requestId: "r1" };
-		const permission = { identity: "id-123", options: [], toolKind: null };
-		expect(alwaysCovers(makeAsk({ source, permission: { ...permission, pattern: "git *" } }), true)).toBe(
-			"git * in this thread",
-		);
-		expect(alwaysCovers(makeAsk({ source, permission }), true)).toBe("This exact action in this thread");
 	});
 
 	// b03f1e07d: an ask's wait reads in the kit's one relative format.

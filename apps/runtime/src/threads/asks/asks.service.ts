@@ -305,6 +305,8 @@ export class AsksService implements AsksPort {
 			throw new AskForbidden(ASK_REFUSAL.toolAsk);
 		if (answer.kind !== "decline" && answer.kind !== ask.kind)
 			throw new AskInvalid(`This ask takes a ${ask.kind} answer.`);
+		if (answer.kind === "permission" && answer.option !== undefined)
+			throw new AskInvalid("An option answers an agent's own ask.");
 		if (await this.expireIfDue(row))
 			throw new AskConflict("This ask is no longer waiting.");
 		if (answer.kind === "question") {

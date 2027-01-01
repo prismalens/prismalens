@@ -189,19 +189,25 @@ describe("RowAsk, the ask card", () => {
 	});
 });
 
-describe("Always allow in the sidebar card", () => {
+describe("the answers an agent will remember, in the sidebar card", () => {
 	const once = [
 		{ optionId: "a", name: "Allow", kind: "allow_once" },
 		{ optionId: "r", name: "Reject", kind: "reject_once" },
 	];
-	const standing = { optionId: "s", name: "Always", kind: "allow_always" };
+	const standing = {
+		optionId: "s",
+		name: "Yes, and don't ask again for npm",
+		kind: "allow_always",
+		at: 2,
+	};
 
 	it.each([
-		["no allow_always", false, once],
-		["an allow_always", true, [...once, standing]],
+		["none", [], once],
+		["one", [standing], [...once, standing]],
 	])(
-		"with %s among the options, shows the button: %s",
+		"with %s offered, shows it as the agent worded it and sends that option",
 		async (_case, shown, options) => {
+			const choose = vi.fn();
 			await act(async () =>
 				root.render(
 					createElement(RowAsk, {
@@ -217,6 +223,7 @@ describe("Always allow in the sidebar card", () => {
 							busy: false,
 							onHost: true,
 							decline: vi.fn(),
+							choose,
 						} as unknown as RowAskState,
 						ended: false,
 						now: Date.parse("2026-11-12T12:00:00.000Z"),
@@ -228,10 +235,14 @@ describe("Always allow in the sidebar card", () => {
 			expect(
 				host.querySelector('[data-testid="row-ask-deny-reason"]'),
 			).not.toBeNull();
-			expect(
-				host.querySelector('[data-testid="row-ask-always"]') !== null,
-			).toBe(shown);
-			expect(host.textContent?.includes("Always")).toBe(shown);
+			const choices = [
+				...host.querySelectorAll<HTMLElement>('[data-testid="row-ask-choice"]'),
+			];
+			expect(choices.map((c) => c.textContent)).toEqual(
+				shown.map((o) => o.name),
+			);
+			for (const choice of choices) await act(async () => choice.click());
+			expect(choose.mock.calls).toEqual(shown.map((o) => [o]));
 		},
 	);
 });

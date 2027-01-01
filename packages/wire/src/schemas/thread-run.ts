@@ -9,7 +9,6 @@ import { AgentLoadoutReportSchema } from "./agent-setup.js";
 import {
 	ASK_CLOSED_OUTCOMES,
 	ASK_WHYS,
-	AskAllowanceSchema,
 	AskAnswerSchema,
 	AskPermissionOptionSchema,
 	AskSourceSchema,
@@ -1342,14 +1341,12 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			server: z.string().optional(),
 			/** A hash of what the call would do, for Always allow; absent when nothing stable names it (#1020). */
 			identity: z.string().optional(),
-			/** The answers the agent offered (ACP), so the dock offers Always only when it can (#1101 cat 8). */
-			options: z.array(AskPermissionOptionSchema).max(8).optional(),
+			/** The answers the agent offered (ACP), which the card shows as worded (#1101 cat 8). */
+			options: z.array(AskPermissionOptionSchema).optional(),
 			/** Why the run asked instead of answering by its level (#1193). */
 			why: z.enum(ASK_WHYS).optional(),
 			/** The agent's own reason for the call, when it gave one. */
 			says: z.string().max(500).optional(),
-			/** What Always allow would cover, when PrismaLens can name it. */
-			allow: AskAllowanceSchema.optional(),
 			/** Who asked: absent is the main agent; a sub-agent's ask names its session (#1025). */
 			source: AskSourceSchema.optional(),
 		}),
@@ -1377,8 +1374,6 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			...StreamBaseShape,
 			askId: z.string().uuid(),
 			outcome: z.enum(PERMISSION_ASK_OUTCOMES),
-			/** The standing allowance that answered it. */
-			allowanceId: z.string().optional(),
 			/** On an ask the level answered, which never showed a card: what it was. */
 			title: z.string().optional(),
 			toolKind: z.string().nullable().optional(),

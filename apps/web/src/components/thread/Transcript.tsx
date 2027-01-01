@@ -145,7 +145,6 @@ import { type ChangedFile, reviewTurn } from "@/lib/turn-review";
 import { type TurnSummary, turnSummary } from "@/lib/turn-summary";
 import { cn } from "@/lib/utils";
 import { stopReasons } from "@/registry/closed/stop-reason";
-import { AlwaysLine } from "./AlwaysLine";
 import { FailMark } from "./FailMark";
 import { FoldLine } from "./FoldLine";
 import { FoldProvider, useFold, useFoldState } from "./fold-state";
@@ -800,18 +799,6 @@ export const Transcript = memo(function Transcript({
 					/>
 				),
 			});
-		const always =
-			item.kind === "ask"
-				? steps?.asks?.find((a) => a.askId === item.askId)?.always
-				: undefined;
-		if (always) {
-			push(i, {
-				key: `always-${item.key}`,
-				at,
-				node: <AlwaysLine allowed={always} />,
-			});
-			return;
-		}
 		const shown = !turnHidden.has(i) && !runHidden.has(i);
 		if (shown && seg)
 			push(i, {

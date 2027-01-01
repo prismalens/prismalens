@@ -266,7 +266,7 @@ export default defineChecks([
 			for (const id of [
 				"row-ask-approve",
 				"row-ask-decline",
-				"row-ask-always",
+				"row-ask-choice",
 				"row-ask-deny-reason",
 			])
 				if (!(await card.getByTestId(id).isVisible()))
@@ -495,26 +495,22 @@ export default defineChecks([
 			const id = await askingThread(page, "ask", "test-8-6", made);
 			await open(`/threads/${id}`);
 			await expect(page.getByTestId("ask-dock-allow")).toBeVisible();
-			const covers = await page
-				.getByTestId("ask-dock-always")
-				.getAttribute("aria-description");
+			const words = await page.getByTestId("ask-dock-choice").textContent();
 
 			await open("/new");
 			const card = await openAskCard(page, getThreadRowWrap(page, id));
 			await expect(card.getByTestId("row-ask-approve")).toBeVisible();
-			const rowCovers = await card
-				.getByTestId("row-ask-always")
-				.getAttribute("aria-description");
+			const rowWords = await card.getByTestId("row-ask-choice").textContent();
 
 			const fails: string[] = [];
-			if (!covers || rowCovers !== covers)
+			if (!words || rowWords !== words)
 				fails.push(
-					`Always allow covers "${covers}" on the dock and "${rowCovers}" on the row`,
+					`the answer the agent remembers reads "${words}" on the dock and "${rowWords}" on the row`,
 				);
 
 			return verdict(
 				fails,
-				`dock and row both say Always allow covers "${covers}"`,
+				`dock and row both word the answer the agent remembers "${words}"`,
 			);
 		}),
 	},

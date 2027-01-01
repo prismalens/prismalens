@@ -1653,6 +1653,27 @@ describe("the agent's own mode (#673 w21)", () => {
 		expect(permissionLine(runDir)).toBe("Permission: Auto (Accept Edits, the agent's own mode)");
 	});
 
+	it("sends the chosen option's own id back when a secret of the thread is part of it", async () => {
+		const o = opts("ok", {
+			harness: "claude-code",
+			accessLevel: "supervised",
+			secrets: ["once"],
+			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_PROFILE: "claude", FAKE_MODES: "" },
+		});
+		const channel = createAskChannel({ timeoutMs: 60_000 });
+		const offered: string[] = [];
+		const outcomes: unknown[] = [];
+		for await (const ev of runThread({ ...o, permission: channel.policy })) {
+			if (ev.kind === "permission_answer") outcomes.push(ev.outcome);
+			if (ev.kind !== "permission_ask") continue;
+			const yes = ev.options?.find((option) => option.kind === "allow_once");
+			offered.push(yes?.optionId ?? "none");
+			outcomes.push(channel.answer(ev.askId, { kind: "permission", decision: "approve", option: yes?.at }));
+		}
+		expect(offered).toEqual(["[redacted]", "[redacted]"]);
+		expect(outcomes).toEqual([{ outcome: "approved" }, "approved", { outcome: "approved" }, "approved"]);
+	});
+
 	describe("Auto asks who reviews (#673 w21)", () => {
 		const claudeEnv = { FAKE_ACP_MODE: "ok", FAKE_PROFILE: "claude", FAKE_MODES: "" };
 		const clamped = {
