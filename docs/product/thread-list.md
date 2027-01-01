@@ -4,7 +4,7 @@
 
 **The list has fixed sections.** Pinned threads, then the rest, then Settled, folded. In the rest, threads that need the person come first, then the newest activity. A thread an agent or a schedule started is a row like any other. The list holds still while the person is in it, and offers to update.
 
-**Settling says the work is done.** The thread moves to Settled, its wakes and pull request watches end, and its worktree goes by [the rule for worktrees](projects-and-worktrees.md). Its schedules stay on, and any activity brings it back: a message, an ask, a schedule firing. When the person settles a thread that has a schedule, PrismaLens asks whether to stop the schedule too.
+**Settling says the work is done.** The thread moves to Settled, its wakes and pull request watches end, and its worktree goes by [the rule for worktrees](projects-and-worktrees.md). Its schedules stay on, and any activity brings it back: a message, an ask, a schedule firing. Settling asks nothing, whoever does it: the person, an agent or a helper. To stop the schedules too, archive the thread.
 
 **Helpers settle threads too.** A thread quiet for a set number of days is settled, and so is one whose pull request merged. Each is a [helper setting](README.md#settings), and the thread says which one settled it. A helper never stops a schedule and never archives.
 
