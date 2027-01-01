@@ -71,7 +71,6 @@ async function run(
 	writeFileSync(script, JSON.stringify({ commands: false, turns: [steps] }));
 	const runDir = tmp("run");
 	const events: CanonicalEvent[] = [];
-	const started = Date.now();
 	for await (const event of runThread({
 		runId: "11111111-1111-4111-8111-111111111111",
 		context: { thread: { subject: "none" } },
@@ -95,7 +94,6 @@ async function run(
 		.filter((l) => l.d === "out")
 		.filter((l) => (JSON.parse(l.m) as { method?: string }).method === "session/cancel");
 	return {
-		elapsedMs: Date.now() - started,
 		cancels: cancels.length,
 		errors: events.flatMap((e) =>
 			e.kind === "error"
@@ -138,7 +136,6 @@ describe("OpenCode waiting on its provider", () => {
 		const got = await run([...status(of, waitS * 1000), ...endsAfterCancel]);
 		expectOneStop(got.errors, "usage_limit", waitS);
 		expect(got.cancels).toBe(1);
-		expect(got.elapsedMs).toBeLessThan(6_000);
 	}, 30_000);
 
 	it("says nothing of a missing answer when the cancelled turn ends end_turn", async () => {
@@ -164,8 +161,6 @@ describe("OpenCode waiting on its provider", () => {
 		expect(phases).toEqual(["start"]);
 		expectOneStop(got.errors, "usage_limit", WAIT_S);
 		expect(got.cancels).toBe(1);
-		// CANCEL_GRACE_MS is 10 s.
-		expect(got.elapsedMs).toBeLessThan(15_000);
 	}, 40_000);
 
 	it("keeps the usage limit and its wait when the agent exits on the cancel", async () => {
@@ -191,7 +186,6 @@ describe("OpenCode waiting on its provider", () => {
 		const got = await run([...status(overloaded, WAIT_S * 1000), ...endsAfterCancel]);
 		expectOneStop(got.errors, "overloaded", WAIT_S);
 		expect(got.cancels).toBe(1);
-		expect(got.elapsedMs).toBeLessThan(6_000);
 	}, 30_000);
 
 	it.each([

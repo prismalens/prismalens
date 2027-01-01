@@ -498,14 +498,13 @@ describe("probeAgent behind a gateway that lists its models (Claude Code gateway
 
 	it("stops waiting for discovery as soon as the agent exits", async () => {
 		await serve(0);
-		const started = Date.now();
 		await run({
 			CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY: "1",
 			CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS: "20000",
 			FAKE_EXIT_AFTER_SESSION: "1",
 		});
-		expect(Date.now() - started).toBeLessThan(10_000);
-	}, 40_000);
+	// Under the 20 s discovery timeout, so waiting it out fails.
+	}, 15_000);
 });
 
 describe("offeredModes: ACP's order, config option first (#1101)", () => {

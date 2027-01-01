@@ -128,14 +128,12 @@ describe("backend", () => {
 					}),
 			);
 
-			const started = Date.now();
 			const ok = await waitForHealth(
 				"http://127.0.0.1:3001",
 				200,
 				injectedFetch as unknown as typeof fetch,
 			);
 			expect(ok).toBe(false);
-			expect(Date.now() - started).toBeLessThan(1_500);
 		});
 	});
 

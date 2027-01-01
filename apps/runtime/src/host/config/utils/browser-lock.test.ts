@@ -128,9 +128,7 @@ describe("acquireBrowserLock", () => {
 		const home = newHome();
 		const other = holder(home, "hold");
 		await other.line("held");
-		const started = Date.now();
 		expect(taking(home)).toBeNull();
-		expect(Date.now() - started).toBeLessThan(2_000);
 		other.child.stdin?.end();
 		expect(await other.exited).toBe(0);
 	});

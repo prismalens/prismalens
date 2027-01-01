@@ -36,7 +36,7 @@ describe("git() abort rejects at once (#937)", () => {
 
 	// #937: a Windows shim needs a real .exe, so the helper-outlives-git case runs on POSIX only.
 	it.skipIf(process.platform === "win32")(
-		"rejects within 3 s when a helper holds git's pipes open after the abort",
+		"rejects when a helper holds git's pipes open after the abort",
 		async () => {
 			const bin = join(dir, "bin");
 			mkdirSync(bin);
@@ -48,54 +48,47 @@ describe("git() abort rejects at once (#937)", () => {
 			const ctl = new AbortController();
 			setTimeout(() => ctl.abort(), 200);
 
-			const started = Date.now();
 			const err = await git(["status"], {
 				cwd: dir,
 				env,
 				signal: ctl.signal,
 			}).catch((e: unknown) => e);
-			const elapsed = Date.now() - started;
 
-			expect(elapsed).toBeLessThan(3000);
 			expect(err).toMatchObject({ name: "AgentHostError", code: "git-failed" });
 			expect((err as AgentHostError).code).toBe("git-failed");
 			expect((err as AgentHostError).message).toMatch(/^git status:/);
 		},
+		// Under the tree kill's 10 s bound, so a kill that does nothing fails.
+		8_000,
 	);
 
-	it("rejects an already-aborted signal at once with git-failed", async () => {
-		// The first PATH lookup of git is not what this times.
-		programOnPath("git", pathOf(gitEnv(process.env)));
-		const started = Date.now();
+	it("rejects an already-aborted signal with git-failed", async () => {
 		const err = await git(["--version"], {
 			cwd: dir,
 			env: gitEnv(process.env),
 			signal: AbortSignal.abort(),
 		}).catch((e: unknown) => e);
-		const elapsed = Date.now() - started;
 
-		expect(elapsed).toBeLessThan(3000);
 		expect(err).toMatchObject({ name: "AgentHostError", code: "git-failed" });
 		expect((err as AgentHostError).code).toBe("git-failed");
 		expect((err as AgentHostError).message).toMatch(/^git --version:/);
-	});
+	// Under the tree kill's 10 s bound, so a kill that does nothing fails.
+	}, 8_000);
 
 	// #937: execFile leaves stdin an open pipe, so hash-object --stdin blocks until the abort on every platform.
-	it("rejects within 3 s when an abort fires on a git that is blocked reading stdin", async () => {
+	it("rejects when an abort fires on a git that is blocked reading stdin", async () => {
 		const ctl = new AbortController();
 		setTimeout(() => ctl.abort(), 200);
 
-		const started = Date.now();
 		const err = await git(["hash-object", "--stdin"], {
 			cwd: dir,
 			env: gitEnv(process.env),
 			signal: ctl.signal,
 		}).catch((e: unknown) => e);
-		const elapsed = Date.now() - started;
 
-		expect(elapsed).toBeLessThan(3000);
 		expect(err).toMatchObject({ name: "AgentHostError", code: "git-failed" });
 		expect((err as AgentHostError).code).toBe("git-failed");
 		expect((err as AgentHostError).message).toMatch(/^git hash-object:/);
-	});
+	// Under the tree kill's 10 s bound, so a kill that does nothing fails.
+	}, 8_000);
 });

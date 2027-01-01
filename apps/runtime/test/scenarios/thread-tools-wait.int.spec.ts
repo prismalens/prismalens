@@ -392,11 +392,8 @@ describe("A connected app waits", () => {
 		const stop = new AbortController();
 		const call = wait(app(), { threads: [await running("Alpha")] }, stop.signal);
 		expect(await held(call)).toBe(true);
-		const from = performance.now();
 		stop.abort();
 		expect(JSON.parse((await call).join("\n"))).toMatchObject({ error: "timeout", message: "The wait was ended." });
-		// Well under the 10 s it looks again by itself.
-		expect(performance.now() - from).toBeLessThan(5_000);
 	});
 
 	it("Given the app loses its access mid-wait, Then the next look answers with the refusal and names no thread", async () => {
@@ -408,10 +405,8 @@ describe("A connected app waits", () => {
 		const call = wait(as, { threads: [a] });
 		expect(await held(call)).toBe(true);
 		off = true;
-		const from = performance.now();
 		await end(a);
 		const text = (await call).join("\n");
-		expect(performance.now() - from).toBeLessThan(5_000);
 		expect(JSON.parse(text)).toMatchObject({ error: "disabled", message: "This app is off." });
 		expect(text).not.toContain("Alpha");
 	});

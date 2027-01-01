@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, posix } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -106,15 +106,6 @@ const readManifest = (cfg: Config): Manifest => {
 /** The host that declares a kind: in a workspace, the one whose manifest lists it. */
 const hostOf = (cfg: Config, kind: string): Config =>
 	workspaceOf(cfg)?.hosts.find((h) => generate(h).manifest.kinds[kind]) ?? cfg;
-
-/** The host's folder in the repo and the way back to its top; the host itself outside a git checkout. */
-const placeOf = (root: string) => {
-	try {
-		return repoPaths(root);
-	} catch {
-		return { prefix: "", toRoot: "" };
-	}
-};
 
 /** Formats what `new` wrote, the way the pre-commit hook would. */
 function format(cfg: Config, files: readonly string[]) {

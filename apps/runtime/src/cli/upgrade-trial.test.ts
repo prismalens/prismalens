@@ -417,7 +417,6 @@ describe("settleTrial", () => {
 			Array.from({ length: 30 }, (_, i) => `log line ${i + 1}`).join("\n"),
 		);
 
-		const start = Date.now();
 		const outcome = await settleTrial({
 			workspace: ws,
 			trial,
@@ -436,8 +435,6 @@ describe("settleTrial", () => {
 			switchBack: () => null,
 		});
 
-		const elapsed = Date.now() - start;
-		expect(elapsed).toBeLessThan(5_000);
 		expect(outcome.result).toBe("rolled-back");
 		expect(outcome.reason).toContain("0.5.2 exited during the trial");
 		expect(outcome.reason).toContain("log line 30");

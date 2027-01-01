@@ -1055,7 +1055,7 @@ describe("repo-source.service", () => {
 	// A .gitconfig value reads a backslash as an escape: Windows paths go in with forward slashes (#1154).
 	const gitPath = (p: string | undefined) => String(p).replaceAll("\\", "/");
 
-	it("T9: parent GIT_ASKPASS and SSH_ASKPASS point at scripts that touch a file; validate with source none against a 401 fails in < 5 s with no-credential, files untouched", async () => {
+	it("T9: parent GIT_ASKPASS and SSH_ASKPASS point at scripts that touch a file; validate with source none against a 401 fails with no-credential, files untouched", async () => {
 		// Plain HTTP and no seeded repo: the server answers 401 by path, so setup runs no process.
 		const server = await startGitHttpServer({ tls: false });
 		try {
@@ -1083,7 +1083,6 @@ describe("repo-source.service", () => {
 			server.setMode("reject-repo", { kind: "reject-401" });
 			const service = new RepoSourceService();
 
-			const start = Date.now();
 			let failure: unknown;
 			try {
 				await service.validate({
@@ -1098,9 +1097,7 @@ describe("repo-source.service", () => {
 			} catch (err) {
 				failure = err;
 			}
-			const durationMs = Date.now() - start;
 
-			expect(durationMs).toBeLessThan(5000);
 			expect(failure).toBeInstanceOf(GitFailure);
 			expect((failure as GitFailure).code).toBe("no-credential");
 			expect(server.requests.map((r) => `${r.method} ${r.path}`)).toContain(

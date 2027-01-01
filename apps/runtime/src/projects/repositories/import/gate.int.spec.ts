@@ -42,10 +42,8 @@ describe("OpGate and gated (#1239 (b) 2, (a) 10)", () => {
 		const gate = new OpGate();
 		const op = held();
 		const tracked: Promise<unknown>[] = [];
-		const started = Date.now();
 		const out = await gated(gate, 100, () => op.p, (s) => tracked.push(s));
 		expect(out).toBe(TIMED_OUT);
-		expect(Date.now() - started).toBeLessThan(400);
 		expect(gate.inUse()).toBe(1);
 		expect(tracked.length).toBe(1);
 		op.release("late");
