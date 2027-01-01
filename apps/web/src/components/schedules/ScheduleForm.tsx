@@ -336,7 +336,7 @@ function Body(props: ScheduleFormProps) {
 			timesChanged: whenTouched,
 			harness: harness as HarnessId,
 			model: model || null,
-			effort: d.effort && (sent.effort ?? d.effort),
+			effort: sent.effort ?? null,
 			fast: sameSpeed && d.fast === first.fast ? d.fast : (sent.fast ?? null),
 			next,
 		});

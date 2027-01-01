@@ -60,6 +60,8 @@ export type HarnessSetting = z.infer<typeof HarnessSettingSchema>;
 export const EffortOptionSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string(),
+		/** The agent's own name for the option; absent on a check before. */
+		name: z.string().optional(),
 		values: z.array(z.string()),
 		default: z.string().nullable(),
 	}),

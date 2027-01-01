@@ -7,9 +7,9 @@ import { Picker } from "@/components/kit/Picker";
 import { useUpdateHarnessSettings } from "@/lib/api/hooks";
 import { AgentMark } from "./AgentMark";
 import { shortModel, useAgentChoice } from "./agent-choice";
-import { isAgentDefault, providerOf } from "./model-list";
+import { providerOf } from "./model-list";
 import { type ModelRailProps, useModelRail } from "./model-rail";
-import { effortLevels, effortNow } from "./run-choices";
+import { effortLabel, effortLevels, effortNow } from "./run-choices";
 
 export {
 	agentCurrentModel,
@@ -70,10 +70,7 @@ export function ModelChip({
 const effortNote = (
 	h: HarnessStatus | undefined,
 	l: { id: string; default: boolean },
-) =>
-	h && l.default && !isAgentDefault({ id: l.id })
-		? `${h.label}'s pick`
-		: undefined;
+) => (h && l.default ? `${h.label}'s pick` : undefined);
 
 /** Settings' effort picker, locked with its reason where the agent has no levels (#673). */
 export function EffortChip({
@@ -93,9 +90,9 @@ export function EffortChip({
 	if (!harness || !current)
 		return (
 			<Picker
-				label="Effort"
+				label={effortLabel(harness)}
 				fact="effort"
-				options={[{ id: "fixed", name: "Effort" }]}
+				options={[{ id: "fixed", name: effortLabel(harness) }]}
 				value="fixed"
 				onChange={() => undefined}
 				locked={`${harness?.label ?? "This agent"} sets its own effort`}
@@ -105,7 +102,7 @@ export function EffortChip({
 		);
 	return (
 		<Picker
-			label="Effort"
+			label={effortLabel(harness)}
 			fact="effort"
 			options={effortLevels(harness).map((l) => ({
 				id: l.id,

@@ -149,6 +149,27 @@ describe("a thread's Fast and effort", () => {
 		expect(next.row).toEqual({ effort: "high", fast: true });
 	});
 
+	it("drops an effort the model doesn't offer, so the next turn asks for none", async () => {
+		const first = await start({ effort: "high" });
+
+		const named = await turn(first.id, { text: "harder", effort: "ultra" });
+		expect(named.config).toEqual(["effort=ultra:false"]);
+		expect(named.sent).toEqual([]);
+		expect(named.row.effort).toBeNull();
+
+		const next = await turn(first.id, { text: "and now?" });
+		expect(next.config.filter((c) => c.startsWith("effort="))).toEqual([]);
+		expect(next.sent).toEqual([]);
+		expect(next.row.effort).toBeNull();
+	});
+
+	it("starts a thread on an effort the model doesn't offer, and keeps none", async () => {
+		const first = await start({ effort: "ultra" });
+		expect(first.config).toEqual(["effort=ultra:false"]);
+		expect(first.sent).toEqual([]);
+		expect(first.row.effort).toBeNull();
+	});
+
 	it("keeps the effort a follow-up names for the next one that names none", async () => {
 		const first = await start({ effort: "high" });
 

@@ -332,6 +332,7 @@ describe("offeredEffort (R4.2)", () => {
 				{ id: "model", type: "select", category: "model", currentValue: "m1", options: [] },
 				{
 					id: "reasoning_effort",
+					name: "Reasoning effort",
 					type: "select",
 					category: "thought_level",
 					currentValue: "medium",
@@ -340,6 +341,7 @@ describe("offeredEffort (R4.2)", () => {
 			]),
 		).toEqual({
 			id: "reasoning_effort",
+			name: "Reasoning effort",
 			values: ["low", "medium", "high"],
 			levels: [
 				{ id: "low", name: "low" },
@@ -371,6 +373,7 @@ describe("offeredEffort (R4.2)", () => {
 			]),
 		).toEqual({
 			id: "effort",
+			name: "effort",
 			values: ["low", "high", "max"],
 			levels: [
 				{ id: "low", name: "low" },

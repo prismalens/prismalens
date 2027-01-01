@@ -2129,6 +2129,8 @@ describe("harness tool call live events and summary (#848)", () => {
 			env: {
 				...process.env,
 				FAKE_ACP_MODE: "ok",
+				FAKE_EFFORTS: "medium,high",
+				FAKE_REFUSE_SET: "1",
 				FAKE_MCP_HTTP: "1",
 			},
 		});

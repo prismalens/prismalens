@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import {
 	effortLevels,
 	effortNow,
-	effortSlots,
 	fastNow,
 	offersFast,
 	sentChoices,
@@ -35,69 +34,19 @@ const agent = {
 	},
 } as unknown as HarnessStatus;
 
-describe("the effort places", () => {
-	it("are the same six, each with the model's own level or none", () => {
-		expect(
-			effortSlots(effortLevels(agent, "full")).map((s) => [
-				s.short,
-				s.level?.id,
-			]),
-		).toEqual([
-			["Low", "low"],
-			["Medium", undefined],
-			["High", "high"],
-			["Extra", undefined],
-			["Max", "max"],
-			["Ultra", undefined],
-		]);
-	});
-});
-
-describe("an agent's level with no place of its own", () => {
-	const names = (...ids: string[]) =>
-		effortSlots(ids.map((id) => level(id, id))).map((s) => s.name);
-
-	it("takes a missing level's place, on the side of the strip it was listed", () => {
-		expect(names("minimal", "low", "max")).toEqual([
-			"minimal",
-			"Low",
-			"Medium",
-			"High",
-			"Extra high",
-			"Max",
-		]);
-		expect(names("low", "max", "turbo")).toEqual([
-			"Low",
-			"Medium",
-			"High",
-			"Extra high",
-			"Max",
-			"turbo",
-		]);
-	});
-
-	it("is not a place for the default, which has its own button", () => {
-		expect(names("default", "low")).toEqual([
-			"Low",
-			"Medium",
-			"High",
-			"Extra high",
-			"Max",
-			"Ultra",
-		]);
-	});
-
-	it("does not move where a missing level steps to", () => {
+describe("the effort levels", () => {
+	it("are the agent's own, in its order and by its names", () => {
+		const efforts = [
+			level("default", "Recommended", true),
+			level("minimal", "Minimal"),
+			level("xhigh", "Xhigh"),
+			level("ultra", "Ultra"),
+		];
 		const h = {
 			...agent,
-			modelFacts: {
-				full: {
-					efforts: [level("minimal", "Minimal"), level("low", "Low"), level("max", "Max")],
-					fast: null,
-				},
-			},
+			modelFacts: { full: { efforts, fast: null } },
 		} as unknown as HarnessStatus;
-		expect(effortNow(h, "high", "full")?.id).toBe("low");
+		expect(effortLevels(h, "full")).toEqual(efforts);
 	});
 });
 
@@ -111,7 +60,7 @@ describe("a model no check has read", () => {
 	} as unknown as HarnessStatus;
 
 	it("keeps the thread's effort, and a send names none for it", () => {
-		expect(effortNow(h, "max", "unread")).toEqual(level("max", "Max"));
+		expect(effortNow(h, "max", "unread")).toEqual(level("max", "max"));
 		expect(sentChoices(h, "unread", {}, "max")).toStrictEqual({});
 		expect(sentChoices(h, "unread", { effort: "max" })).toStrictEqual({
 			effort: "max",
@@ -128,15 +77,10 @@ describe("a model no check has read", () => {
 describe("the level in force", () => {
 	it.each([
 		["a level the model has", "max", "max"],
-		["the nearest lower place for one it lacks", "xhigh", "high"],
-		["the lower place even with a higher one as near", "medium", "low"],
+		["its own default for one it lacks", "xhigh", "high"],
 		["its own level with none picked", null, "high"],
 	])("is %s", (_case, picked, now) => {
 		expect(effortNow(agent, picked, "full")?.id).toBe(now);
-	});
-
-	it("is the next one up where nothing lower exists", () => {
-		expect(effortNow(agent, "low", "slow")?.id).toBe("high");
 	});
 });
 
@@ -168,12 +112,12 @@ describe("what a send names", () => {
 	it("is never a level or a Fast the model lacks", () => {
 		expect(
 			sentChoices(agent, "slow", { effort: "max", fast: true }),
-		).toStrictEqual({ effort: "high", fast: false });
+		).toStrictEqual({ effort: null, fast: false });
 	});
 
-	it("names the stepped level when the standing one is one the model lacks", () => {
+	it("names the model's own default when the standing level is one the model lacks", () => {
 		expect(sentChoices(agent, "slow", {}, "max")).toStrictEqual({
-			effort: "high",
+			effort: null,
 		});
 	});
 

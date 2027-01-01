@@ -108,16 +108,4 @@ describe("OptionGroup", () => {
 		expect(host.querySelector("fieldset")).toBeNull();
 		expect(host.textContent).toBe("EffortSet by Nova");
 	});
-
-	it("resets from beside the label and leaves focus in the row", async () => {
-		const onReset = vi.fn();
-		await draw({ reset: { label: "Back to Nova's default", onReset } });
-		await act(async () =>
-			host
-				.querySelector<HTMLElement>('[aria-label="Back to Nova\'s default"]')!
-				.click(),
-		);
-		expect(onReset).toHaveBeenCalledOnce();
-		expect(focused()).toBe("High");
-	});
 });

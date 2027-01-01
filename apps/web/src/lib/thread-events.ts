@@ -445,6 +445,8 @@ export function sessionConfigLine(e: {
 			? "This model has no Fast, so it runs at standard speed"
 			: "The agent did not confirm Fast";
 	}
+	if (e.option === "effort" && e.offered === false)
+		return `This model has no ${e.value} effort, so it runs at its own default`;
 	const what = e.option === "model" ? `model ${e.value}` : `${e.value} effort`;
 	return e.accepted
 		? `The agent took ${what}`

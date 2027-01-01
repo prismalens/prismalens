@@ -101,7 +101,7 @@ async function run(
 	};
 }
 
-/** `fast` and `effort: "ultra"` as options the interface under test adds. */
+/** `fast` and `effort` as options the interface under test adds. */
 const asked = (choice: { fast?: boolean; effort?: string }) =>
 	choice as Partial<Parameters<typeof runThread>[0]>;
 
@@ -177,70 +177,42 @@ describe("a run's Fast choice", () => {
 
 const LEVELS = "medium,high,xhigh";
 
-describe("ultra effort", () => {
-	it("sets xhigh then switches ultracode on, recorded as one ultra effort", async () => {
-		const got = await run("claude-code", asked({ effort: "ultra" }), {
-			FAKE_EFFORTS: LEVELS,
-			FAKE_BOOLEAN_OPTION: "ultracode",
-		});
-		expect(got).toMatchObject({ errors: [], last: "branch_done" });
-		expect(got.sent).toEqual([
-			pick("reasoning_effort", "xhigh"),
-			on("ultracode", true),
-			"prompt",
-		]);
-		expect(got.effort).toEqual([{ value: "ultra", accepted: true }]);
-	});
-
-	it("ends the run, before any prompt, when the session offers no ultracode", async () => {
-		const got = await run("claude-code", asked({ effort: "ultra" }), {
-			FAKE_EFFORTS: LEVELS,
-		});
-		expect(got.errors).toEqual([
-			"Claude Code would not take ultra effort; it offered medium, high, xhigh",
-		]);
-		expect(got.effort).toEqual([{ value: "ultra", accepted: false }]);
-		expect(got.sent).not.toContain("prompt");
-	});
-
-	it("switches a standing ultracode off when the run asks for another effort", async () => {
+describe("a run's effort", () => {
+	it("sends the level alone, and never an option the agent lists beside it", async () => {
 		const got = await run("claude-code", asked({ effort: "high" }), {
 			FAKE_EFFORTS: LEVELS,
 			FAKE_BOOLEAN_OPTION: "ultracode=true",
-		});
-		expect(got).toMatchObject({ errors: [], last: "branch_done" });
-		expect(got.sent).toEqual([
-			pick("reasoning_effort", "high"),
-			on("ultracode", false),
-			"prompt",
-		]);
-		expect(got.effort).toEqual([{ value: "high", accepted: true }]);
-	});
-
-	it("leaves an ultracode that reads off alone", async () => {
-		const got = await run("claude-code", asked({ effort: "high" }), {
-			FAKE_EFFORTS: LEVELS,
-			FAKE_BOOLEAN_OPTION: "ultracode",
 		});
 		expect(got).toMatchObject({ errors: [], last: "branch_done" });
 		expect(got.sent).toEqual([pick("reasoning_effort", "high"), "prompt"]);
 		expect(got.effort).toEqual([{ value: "high", accepted: true }]);
 	});
 
-	it.each(["codex", "claude-code"] as const)("sends ultra as the effort value, and nothing else, to %s listing its own ultra", async (harness) => {
-		const got = await run(harness, asked({ effort: "ultra" }), {
-			FAKE_EFFORTS: "medium,xhigh,ultra",
-			FAKE_BOOLEAN_OPTION: "ultracode",
-		});
+	it.each([
+		["a level the model doesn't list", { FAKE_EFFORTS: LEVELS, FAKE_BOOLEAN_OPTION: "ultracode" }],
+		["a model that lists no levels", {}],
+	])("answers at the model's own default, and records the level as not offered, for %s", async (_, fake) => {
+		const got = await run("claude-code", asked({ effort: "ultra" }), fake);
 		expect(got).toMatchObject({ errors: [], last: "branch_done" });
-		expect(got.sent).toEqual([pick("reasoning_effort", "ultra"), "prompt"]);
-		expect(got.effort).toEqual([{ value: "ultra", accepted: true }]);
+		expect(got.sent).toEqual(["prompt"]);
+		expect(got.effort).toEqual([{ value: "ultra", accepted: false, offered: false }]);
+	});
+
+	it("ends the run, before any prompt, when the agent refuses a level it lists", async () => {
+		const got = await run("claude-code", asked({ effort: "high" }), {
+			FAKE_EFFORTS: LEVELS,
+			FAKE_REFUSE_SET: "1",
+		});
+		expect(got.errors).toEqual([
+			"Claude Code would not take high effort; it offered medium, high, xhigh",
+		]);
+		expect(got.effort).toEqual([{ value: "high", accepted: false }]);
+		expect(got.sent).not.toContain("prompt");
 	});
 });
 
 const CLAUDE_ROW = {
 	fastModeOption: "fast",
-	ultraOption: { id: "ultracode", effort: "xhigh" },
 };
 const effortOption = (values: string[], value: string): AcpOfferedOption => ({
 	id: "effort",
@@ -261,41 +233,21 @@ const level = (id: string, isDefault = false) => ({
 	name: id.toUpperCase(),
 	default: isDefault,
 });
-const ULTRA = { id: "ultra", name: "Ultra", default: false };
 
 describe("modelFactsOf", () => {
-	it("lists the efforts with the current one as default, adds ultra last and reads Fast on", () => {
+	it("lists the agent's own efforts with the current one as default, adds none and reads Fast on", () => {
 		const options = [
 			effortOption(["high", "xhigh"], "high"),
-			flag("ultracode", false),
+			flag("ultracode", true),
 			flag("fast", true),
 		];
 		expect(modelFactsOf(options, CLAUDE_ROW)).toEqual({
-			efforts: [level("high", true), level("xhigh"), ULTRA],
+			efforts: [level("high", true), level("xhigh")],
 			fast: true,
 		});
 	});
 
-	it("names Ultra as the one in force while its switch is on", () => {
-		const options = [effortOption(["high", "xhigh"], "xhigh"), flag("ultracode", true)];
-		expect(modelFactsOf(options, CLAUDE_ROW).efforts).toEqual([
-			level("high"),
-			level("xhigh"),
-			{ ...ULTRA, default: true },
-		]);
-	});
-
-	it.each([
-		["ultracode is not offered", ["high", "xhigh"], []],
-		["the list has no xhigh", ["medium", "high"], [flag("ultracode", false)]],
-	])("adds no ultra and reads Fast as not offered when %s", (_, values, more) => {
-		expect(modelFactsOf([effortOption(values, "high"), ...more], CLAUDE_ROW)).toEqual({
-			efforts: values.map((id) => level(id, id === "high")),
-			fast: null,
-		});
-	});
-
-	it("keeps an agent's own ultra once, under the agent's name, and reads an on/off select Fast as off", () => {
+	it("keeps an agent's own ultra under the agent's name, and reads an on/off select Fast as off", () => {
 		const fast: AcpOfferedOption = {
 			id: "fast-mode",
 			name: "Fast mode",

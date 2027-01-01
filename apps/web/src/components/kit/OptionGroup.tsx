@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type LucideIcon, RotateCcw } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useState } from "react";
 import { Hint } from "@/components/shared/Hint";
 import { cn } from "@/lib/utils";
@@ -43,7 +43,6 @@ export function OptionGroup({
 	onChange,
 	locked,
 	instead,
-	reset,
 	testId,
 }: {
 	label: string;
@@ -55,8 +54,6 @@ export function OptionGroup({
 	locked?: string;
 	/** A few words in the strip's place, when there is nothing to pick. */
 	instead?: string;
-	/** Back to a value with no place in the strip; a button beside the label, which moves nothing. */
-	reset?: { label: string; onReset: () => void };
 	testId?: string;
 }) {
 	const heading = useId();
@@ -89,25 +86,6 @@ export function OptionGroup({
 		<div className="grid gap-1" data-option-group={testId}>
 			<div className="flex h-4 items-center gap-0.5 px-1 text-meta text-text-3">
 				<span id={heading}>{label}</span>
-				{reset && !locked && (
-					<Hint label={reset.label} side="top">
-						<button
-							type="button"
-							aria-label={reset.label}
-							onClick={(e) => {
-								reset.onReset();
-								// The button goes with the pick; focus stays in its row.
-								e.currentTarget
-									.closest("[data-option-group]")
-									?.querySelector<HTMLElement>('[data-option][tabindex="0"]')
-									?.focus();
-							}}
-							className="inline-flex size-6 items-center justify-center rounded-control hover:text-text-1 max-sm:size-11"
-						>
-							<RotateCcw aria-hidden className="size-3 stroke-[1.75]" />
-						</button>
-					</Hint>
-				)}
 			</div>
 			{instead ? (
 				<p className="flex h-[30px] items-center justify-center rounded-surface bg-surface-3 px-2 text-meta text-text-2 max-sm:h-11">
@@ -155,7 +133,7 @@ export function OptionGroup({
 										className="size-3.5 shrink-0 stroke-[1.75]"
 									/>
 								)}
-								{o.name}
+								<span className="truncate">{o.name}</span>
 							</button>
 						);
 						return hint ? (
