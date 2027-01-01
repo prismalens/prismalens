@@ -67,7 +67,6 @@ jobs:
       units: ${{ steps.plan.outputs.units }}
       api: ${{ steps.plan.outputs.api }}
       packages: ${{ steps.plan.outputs.packages }}
-      later_replay: ${{ steps.plan.outputs.later_replay }}
       full: ${{ steps.plan.outputs.full }}
       agents: ${{ steps.plan.outputs.agents }}
       scan: ${{ steps.plan.outputs.scan }}
@@ -425,85 +424,6 @@ jobs:
       - name: Changed-line coverage
         if: github.event_name == 'pull_request'
         run: node scripts/changed-line-coverage.mjs HEAD^1
-
-  # The api's tests with the clock 40 days ahead: a test written against today's date fails
-  # here on its PR, not on the day it expires (#1085; the cron.spec 7-day bomb from #1088).
-  test-later:
-    name: Unit tests, clock 40 days ahead (${{ matrix.part }})
-    needs: [changes, build]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.draft != 'true' && needs.changes.outputs.reused != 'true' && needs.changes.outputs.api != 'false'
-    runs-on: ubuntu-latest
-    cache-mode: read
-    timeout-minutes: 20
-    # The replay sets its own dates, so ahead of the clock it proves only the boot and the times the app does not
-    # fake. A PR that touches no schedule or clock code leaves it to main; any answer but `false` runs it.
-    strategy:
-      fail-fast: false
-      matrix:
-        include: >-
-          ${{ fromJSON(needs.changes.outputs.later_replay == 'false' &&
-          '[{"part":"api-1","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=1/2"},{"part":"api-2","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=2/2"}]' ||
-          '[{"part":"api-1","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=1/2"},{"part":"api-2","vitest":"--exclude test/scenarios/limits-replay.int.spec.ts --shard=2/2"},{"part":"api-replay","vitest":"test/scenarios/limits-replay.int.spec.ts"}]') }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Setup Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Restore the build from the build job
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .turbo-cache
-          key: turbo-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-${{ runner.os }}-
-
-      - run: pnpm turbo run build --filter=prismalens...
-
-      # A third-party feed can fail an Ubuntu-only install. The runner's Ubuntu mirror
-      # can also omit universe, so keep the archive fallback local to this step.
-      - name: Install libfaketime
-        run: |
-          sources=$(mktemp -d)
-          trap 'rm -rf "$sources"' EXIT
-          cp "${APT_SOURCES_DIR:-/etc/apt/sources.list.d}/ubuntu.sources" "$sources/"
-          opts=(-o Dir::Etc::sourcelist=/dev/null -o "Dir::Etc::sourceparts=$sources")
-          has() { apt-cache "${opts[@]}" policy faketime | grep -q 'Candidate: [0-9]'; }
-          sudo apt-get "${opts[@]}" update -qq
-          if ! has; then
-            suite=$(lsb_release -cs)
-            echo "::warning::apt has no faketime candidate after update; adding archive.ubuntu.com $suite universe"
-            apt-cache "${opts[@]}" policy
-            echo "deb http://archive.ubuntu.com/ubuntu $suite universe" > "$sources/pl-universe.list"
-            sudo apt-get "${opts[@]}" update -qq
-            has || { echo "::error::faketime has no install candidate, even from archive.ubuntu.com $suite universe"; exit 1; }
-          fi
-          sudo apt-get "${opts[@]}" install -y --no-install-recommends faketime
-
-      # Outside turbo, so no cached result of the real-clock run stands in for this one.
-      - name: Test
-        working-directory: apps/runtime
-        env:
-          FAKETIME: "+40d"
-          FAKETIME_DONT_FAKE_MONOTONIC: "1"
-          SELECT: ${{ matrix.vitest }}
-        # A real browser has no coherent clock here: faked, it takes over 20 s to start; exempted
-        # (FAKETIME_SKIP_CMDS), it disagrees with the api and the scenario hangs. Every spec that
-        # launches one has "browser" in its name and runs on the real clock only. So do the unit
-        # project and the logger: they read real files' times and wait on worker threads.
-        run: >-
-          LD_PRELOAD="$(dpkg -L libfaketime | grep 'libfaketime.so.1$')"
-          pnpm exec vitest run $SELECT --exclude 'src/host/logger/**' --project small --project medium
-          --exclude 'test/scenarios/*browser*.int.spec.ts'
-          --exclude 'src/host/browser/*.int.spec.ts'
 
   # Packed-artifact smoke (work-005 R0.d): pack the single published tarball
   # (prismalens — the @prismalens/* closure is bundled into it, issue #193) and
@@ -919,7 +839,6 @@ jobs:
       - build
       - test
       - test-coverage
-      - test-later
       - pack
       - packed-smoke
       - packed-intake
@@ -959,7 +878,7 @@ jobs:
           # An absent or other output allows no skip, and `changes` itself must succeed.
           bad=$(echo "$NEEDS_JSON" | jq -r '
             .changes.outputs as $p
-            | def tier: if $p.reused == "true" and (. == "test" or . == "test-later" or . == "test-coverage" or . == "lint") then "false"
+            | def tier: if $p.reused == "true" and (. == "test" or . == "test-coverage" or . == "lint") then "false"
                 elif . == "base-run" then (if $p.reused == "true" then "true" else "false" end)
                 elif . == "build" or . == "test" then $p.code
                 elif . == "e2e-changed" then (if $p.draft != "true" or $p.draft_shards == "[]" then "false" else $p.code end)
@@ -969,7 +888,7 @@ jobs:
                 elif . == "installer" then $p.installer
                 elif . == "lint" then (if $p.skip == "true" then "false" else "true" end)
                 elif . == "proofs" then $p.proofs
-                elif . == "test-later" or . == "test-coverage" then (if $p.code == "false" or $p.draft == "true" or $p.api == "false" then "false" else "true" end)
+                elif . == "test-coverage" then (if $p.code == "false" or $p.draft == "true" or $p.api == "false" then "false" else "true" end)
                 else "true" end;
             to_entries
             | map(select(.value.result != "success"

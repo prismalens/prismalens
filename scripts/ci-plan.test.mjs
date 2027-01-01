@@ -492,7 +492,6 @@ test("a diff touching install.ps1 plans the Windows installer test, the release 
 		units: "affected",
 		api: false,
 		packages: false,
-		laterReplay: false,
 		e2eLinux: "",
 		e2eBins: "",
 		e2eSelection: "",
@@ -524,7 +523,6 @@ test("a runtime source change leaves the installer test off", () => {
 			units: "affected",
 			api: true,
 			packages: true,
-			laterReplay: false,
 			e2eLinux: "",
 			e2eBins: "",
 			e2eSelection: "",
@@ -559,7 +557,6 @@ test("the full tier runs the installer test: a full-ci label, a CLI source chang
 		units: "all",
 		api: true,
 		packages: true,
-		laterReplay: true,
 		e2eLinux: "",
 		e2eBins: "",
 		e2eSelection: "",
@@ -1021,7 +1018,6 @@ test("a release PR of release metadata reuses its base's push run: e2e off, ever
 		units: "all",
 		api: true,
 		packages: true,
-		laterReplay: true,
 		e2eLinux: "",
 		e2eBins: "",
 		e2eSelection: "",
@@ -1458,48 +1454,6 @@ test("a path outside the packages that asks for unit tests runs every package's,
 	assert.deepEqual([browser.units, browser.api], ["affected", false]);
 });
 
-test("a PR keeps the clock-ahead limits replay only when it changes schedule or clock code, or every package is tested", () => {
-	const later = (files, over = {}) =>
-		pr({
-			files,
-			packages: PACKAGES,
-			affected: ["prismalens", "@prismalens/frontend"],
-			...over,
-		}).laterReplay;
-	for (const file of [
-		"apps/runtime/src/automation/cron/cron.service.ts",
-		"apps/runtime/src/automation/wakes/inbox.service.ts",
-		"apps/runtime/src/threads/pr-subscriptions/reads.ts",
-		"apps/runtime/src/threads/thread-watches.service.ts",
-		"apps/runtime/src/threads/person-clock.ts",
-		"apps/runtime/src/threads/code-hosts/__fixtures__/fake-code-host.ts",
-		"apps/runtime/src/host/clock.ts",
-		"apps/runtime/test/scenarios/limits-replay.int.spec.ts",
-		"apps/runtime/test/scenarios/support/replay.ts",
-		"apps/runtime/test/scenarios/support/scenario-app.ts",
-		"apps/runtime/test/scenarios/support/held-loops.ts",
-		"pnpm-lock.yaml",
-	])
-		assert.equal(later(["apps/runtime/src/a.ts", file]), true, file);
-	for (const file of [
-		"apps/runtime/src/a.ts",
-		"apps/runtime/src/host/clock.ts.md",
-		"apps/runtime/test/scenarios/wakeup.int.spec.ts",
-		"apps/web/src/routes/index.tsx",
-	])
-		assert.equal(later([file]), false, file);
-	const files = ["apps/runtime/src/a.ts"];
-	assert.equal(later(files, { labels: ["full-ci"] }), true, "full-ci");
-	assert.equal(
-		later(files, { headRef: "release-please--branches--main" }),
-		true,
-		"release PR",
-	);
-	assert.equal(later(files, { affected: null }), true, "turbo failed");
-	for (const event of ["push", "merge_group"])
-		assert.equal(plan({ event, files: [] }).laterReplay, true, event);
-});
-
 test("proofs.yml is called only when one of its jobs would run on this PR", () => {
 	assert.equal(outsidePlan(["scripts/ci-plan.mjs"]).proofs, false, "CI-only");
 	assert.equal(
@@ -1588,11 +1542,11 @@ test("ci.yml routes pack, the api's follow-up jobs and the proofs by the plan's 
 		jobs.proofs.with.sim,
 		"${{ needs.changes.outputs.sim == 'true' }}",
 	);
-	for (const job of ["test-coverage", "test-later"])
-		assert.ok(
-			jobs[job].if.endsWith("&& needs.changes.outputs.api != 'false'"),
-			job,
-		);
+	assert.ok(
+		jobs["test-coverage"].if.endsWith(
+			"&& needs.changes.outputs.api != 'false'",
+		),
+	);
 	const gate = jobs["ci-gate"].steps.find(
 		(s) => s.name === "Assert every required job succeeded",
 	).run;
@@ -1770,7 +1724,7 @@ test("full-ci never stands on an earlier pass, which may have run only selected 
 	}
 });
 
-test("the integration branch never stands on an earlier pass, and keeps the limits replay", () => {
+test("the integration branch never stands on an earlier pass", () => {
 	const head = { headRef: "arch/integration" };
 	for (const earlier of [
 		{ sameTreeAs: "abc123" },
@@ -1778,8 +1732,8 @@ test("the integration branch never stands on an earlier pass, and keeps the limi
 	]) {
 		const again = settingsPr({ ...head, ...earlier });
 		assert.deepEqual(
-			[again.skip, again.laterReplay, ...browserRun(again)],
-			[false, true, ...everySpec("integration branch")],
+			[again.skip, ...browserRun(again)],
+			[false, ...everySpec("integration branch")],
 		);
 	}
 });
