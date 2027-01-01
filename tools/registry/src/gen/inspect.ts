@@ -21,9 +21,6 @@ export interface InspectedWord {
 export interface InspectedState {
 	readonly name: string;
 	readonly gallery: string;
-	/** The state's ARIA snapshot, repo-relative, and whether the snapshot spec has written it. */
-	readonly aria: string;
-	readonly ariaExists: boolean;
 }
 
 /** What `registry inspect` answers about one entry: enough to say what it shows, from where, and why. */
@@ -41,9 +38,6 @@ export interface Inspection {
 
 export interface InspectOptions {
 	readonly state?: string;
-	/** A gallery id's snapshot path, repo-relative, under the host that declares `kind`. */
-	readonly aria: (gallery: string, kind: string) => string;
-	readonly exists: (path: string) => boolean;
 }
 
 const asText = (v: Literal | undefined) => (typeof v === "string" ? v : null);
@@ -76,7 +70,7 @@ function whyOf(e: ManifestEntry): Inspection["why"] {
 export function inspect(
 	m: Manifest,
 	id: string,
-	opts: InspectOptions,
+	opts: InspectOptions = {},
 ): { found: Inspection[]; problems: string[] } {
 	const problems: string[] = [];
 	const found = Object.entries(m.entries).flatMap(([kind, entries]) =>
@@ -102,10 +96,7 @@ export function inspect(
 					id,
 					file: e.file,
 					label: asText(e.fields.label),
-					states: states.map((s) => {
-						const aria = opts.aria(s.gallery, kind);
-						return { ...s, aria, ariaExists: opts.exists(aria) };
-					}),
+					states,
 					data: stringsIn(e.fields.data),
 					words: wordsOf(m, kind, e),
 					why: whyOf(e),
@@ -120,7 +111,7 @@ export function inspect(
 
 const none = "(none)";
 
-/** The plain-text answer: why, data, words and tests, then each state with its snapshot. */
+/** The plain-text answer: why, data, words and tests, then each state. */
 export function inspectText(found: readonly Inspection[]): string {
 	return found
 		.map((f) =>
@@ -130,10 +121,7 @@ export function inspectText(found: readonly Inspection[]): string {
 				`  data: ${f.data.join(", ") || none}`,
 				`  words: ${f.words.map((w) => (w.word ? `${w.field} ${w.word} (${w.id})` : `${w.field} ${w.id}`)).join(", ") || none}`,
 				`  tests: ${f.tests.join(", ") || none}`,
-				...f.states.map(
-					(s) =>
-						`  state ${s.name}: gallery ${s.gallery}, aria ${s.ariaExists ? s.aria : `${s.aria} (not recorded)`}`,
-				),
+				...f.states.map((s) => `  state ${s.name}: gallery ${s.gallery}`),
 			].join("\n"),
 		)
 		.join("\n\n");

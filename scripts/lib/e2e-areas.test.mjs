@@ -245,7 +245,7 @@ test("on this repo, a PR changing the About settings runs the settings, core and
 	assert.ok(!("all" in selection), JSON.stringify(selection));
 	const { loadSpecs } = await import("./areas.mjs");
 	const tags = loadSpecs(ROOT);
-	const always = ["first-run", "project-thread", "gallery-aria"].map(
+	const always = ["first-run", "project-thread", "gallery-states"].map(
 		(n) => `${J}/${n}.spec.ts`,
 	);
 	const want = Object.keys(tags).filter(

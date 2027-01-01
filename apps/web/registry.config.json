@@ -4,7 +4,6 @@
 	"kinds": "src/registry/kinds",
 	"out": "src/registry",
 	"gallery": "src/design",
-	"aria": "e2e/aria",
 	"ratchet": "registry.ratchet.tsv",
 	"ratchetDirs": ["src", "e2e"],
 	"testLint": "biome-plugins/test-lint.json",

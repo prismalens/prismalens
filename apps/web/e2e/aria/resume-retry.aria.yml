@@ -1,5 +1,0 @@
-- text: "PrismaLens resumed: retry"
-- log:
-  - list:
-    - listitem:
-      - button "PrismaLens tried again"

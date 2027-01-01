@@ -1,7 +1,0 @@
-- 'heading "Over the message box: what goes on beside the conversation" [level=2]'
-- text: A watched pull request and a plan
-- button "1 watched. This thread may start again by itself"
-- button "Plan, 2 of 4 done"
-- text: "Nothing goes on: the room stays, empty None of its tools reached the agent"
-- button "Tools not connected. Reconnect": Tools not connected Reconnect
-- button "Plan, 2 of 4 done"

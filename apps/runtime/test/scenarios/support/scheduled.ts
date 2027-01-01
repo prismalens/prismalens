@@ -17,6 +17,9 @@ import type { SessionLifecycleService } from "../../../src/automation/wakes/sess
 import { onlyWhenAsked } from "./held-loops.js";
 import { eventually, type ScenarioApp } from "./scenario-app.js";
 
+/** Once a year, half a year from now: a beat hours or days ahead never reaches its next time. */
+export const FAR_YEARLY = `0 0 1 ${((new Date().getUTCMonth() + 6) % 12) + 1} *`;
+
 const STEP = 30_000;
 export const MINUTE = 60_000;
 export const DAY = 24 * 60 * MINUTE;

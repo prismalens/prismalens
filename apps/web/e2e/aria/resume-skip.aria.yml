@@ -1,5 +1,0 @@
-- text: "PrismaLens resumed: skip"
-- log:
-  - list:
-    - listitem:
-      - button "PrismaLens left out the refused message"

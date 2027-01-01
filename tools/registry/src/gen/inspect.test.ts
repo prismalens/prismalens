@@ -53,12 +53,9 @@ const manifest: Manifest = {
 	},
 };
 
-const aria = (gallery: string) => `packages/app/e2e/aria/${gallery}.aria.yml`;
-const has = (path: string) => path.includes("thread-statuses");
-
 describe("inspect", () => {
-	it("returns an entry's states with their ARIA paths, its data, its words resolved to their sets' words, why and tests", () => {
-		expect(inspect(manifest, "thread.row", { aria, exists: has })).toEqual({
+	it("returns an entry's states, its data, its words resolved to their sets' words, why and tests", () => {
+		expect(inspect(manifest, "thread.row")).toEqual({
 			problems: [],
 			found: [
 				{
@@ -67,9 +64,9 @@ describe("inspect", () => {
 					file: "src/shell/thread.surface.ts",
 					label: "Thread actions",
 					states: [
-						{ name: "default", gallery: "thread-menu", aria: "packages/app/e2e/aria/thread-menu.aria.yml", ariaExists: false },
-						{ name: "phone", gallery: "thread-list-started", aria: "packages/app/e2e/aria/thread-list-started.aria.yml", ariaExists: false },
-						{ name: "failed", gallery: "thread-statuses", aria: "packages/app/e2e/aria/thread-statuses.aria.yml", ariaExists: true },
+						{ name: "default", gallery: "thread-menu" },
+						{ name: "phone", gallery: "thread-list-started" },
+						{ name: "failed", gallery: "thread-statuses" },
 					],
 					data: ["threads.feed", "src/lib/thread-list.ts#threadList"],
 					words: [
@@ -86,24 +83,24 @@ describe("inspect", () => {
 	});
 
 	it("keeps only the asked state, and names the known ones when the state is not the entry's", () => {
-		const one = inspect(manifest, "thread.row", { state: "failed", aria, exists: has });
+		const one = inspect(manifest, "thread.row", { state: "failed" });
 		expect(one.found[0]?.states.map((s) => s.name)).toEqual(["failed"]);
-		expect(inspect(manifest, "thread.row", { state: "gone", aria, exists: has }).problems).toEqual([
+		expect(inspect(manifest, "thread.row", { state: "gone" }).problems).toEqual([
 			'surface "thread.row" has no state "gone"; it has default, phone, failed',
 		]);
 	});
 
 	it("reports an entry without the facts as empty, never as missing fields, and an unknown id as a problem", () => {
-		const bare = inspect(manifest, "bare.card", { aria, exists: has }).found[0];
+		const bare = inspect(manifest, "bare.card").found[0];
 		expect([bare?.data, bare?.words, bare?.why, bare?.tests]).toEqual([[], [], null, []]);
-		expect(inspect(manifest, "no.such", { aria, exists: has })).toEqual({
+		expect(inspect(manifest, "no.such")).toEqual({
 			found: [],
 			problems: ['no entry "no.such"; `registry ls` lists them'],
 		});
 	});
 
-	it("prints the entry for a reader in the order a question needs it: why, data, words, tests, then each state's snapshot", () => {
-		const r = inspect(manifest, "thread.row", { state: "failed", aria, exists: has });
+	it("prints the entry for a reader in the order a question needs it: why, data, words, tests, then each state", () => {
+		const r = inspect(manifest, "thread.row", { state: "failed" });
 		expect(inspectText(r.found)).toBe(
 			[
 				"surface thread.row: Thread actions (src/shell/thread.surface.ts)",
@@ -111,7 +108,7 @@ describe("inspect", () => {
 				"  data: threads.feed, src/lib/thread-list.ts#threadList",
 				"  words: status Failed (failed), status Done (done), marks Started by (startedBy), conditions threads.many",
 				"  tests: src/components/shell/ThreadTree.test.tsx",
-				"  state failed: gallery thread-statuses, aria packages/app/e2e/aria/thread-statuses.aria.yml",
+				"  state failed: gallery thread-statuses",
 			].join("\n"),
 		);
 	});

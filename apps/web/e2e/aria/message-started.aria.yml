@@ -1,6 +1,0 @@
-- text: "Delivery: started"
-- log:
-  - list:
-    - listitem:
-      - text: /You, \d+:\d+, sent/
-      - paragraph: Check whether the orders index still exists.

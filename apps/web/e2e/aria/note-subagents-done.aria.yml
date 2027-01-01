@@ -1,5 +1,0 @@
-- text: "PrismaLens wrote: subagents_done"
-- log:
-  - list:
-    - listitem:
-      - button "PrismaLens told the agent its sub-agents finished"

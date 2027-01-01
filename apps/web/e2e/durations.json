@@ -35,7 +35,7 @@
 		"apps/web/e2e/journeys/first-run.spec.ts": 11,
 		"apps/web/e2e/journeys/follow-up.spec.ts": 10,
 		"apps/web/e2e/journeys/full-screen-pages.spec.ts": 83,
-		"apps/web/e2e/journeys/gallery-aria.spec.ts": 214,
+		"apps/web/e2e/journeys/gallery-states.spec.ts": 214,
 		"apps/web/e2e/journeys/gallery-open.spec.ts": 155,
 		"apps/web/e2e/journeys/helper-thread-more.spec.ts": 40,
 		"apps/web/e2e/journeys/helper-thread.spec.ts": 10,

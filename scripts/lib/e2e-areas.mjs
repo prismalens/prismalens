@@ -282,8 +282,8 @@ const SMOKE = [
 	`${JOURNEYS}first-run.spec.ts`,
 	`${JOURNEYS}project-thread.spec.ts`,
 ];
-/** Every gallery state's words and roles, which any page or component can change. */
-const GALLERY = `${JOURNEYS}gallery-aria.spec.ts`;
+/** Every gallery state drawing, which any page or component can break. */
+const GALLERY = `${JOURNEYS}gallery-states.spec.ts`;
 /** GitHub lists no more of a PR's files than this. */
 const LISTED_MAX = 3000;
 /** A test that covers a registered behaviour row; `behaviour` in e2e-browser.yml needs every spec's report. */

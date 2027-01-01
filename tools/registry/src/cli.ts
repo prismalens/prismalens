@@ -43,8 +43,7 @@ export const USAGE = `usage: registry [--config <file>] <command>
   where "<thing>"               which kind it is, the file to create, an example and the guards
   ls [kind] [--surface <id>]    what exists
   inspect <id> [--state <s>] [--json]
-                                one entry: why, its data, its words, its tests, and each gallery state
-                                with its ARIA snapshot (the config's aria folder)
+                                one entry: why, its data, its words, its tests, and gallery states
   new <kind> <object.name> [--said "<quote>" --date <utc> --where <source>]
                                 scaffold an entry, a test stub and a gallery stub, then regenerate
   new behaviour <id> --rows <a,b,…>
@@ -265,16 +264,7 @@ export function main(argv: string[]): number {
 		const json = rest.includes("--json");
 		const id = rest.find((a) => !a.startsWith("--"));
 		if (!id) return fail([USAGE]);
-		const { toRoot } = placeOf(cfg.root);
-		const r = inspect(readManifest(cfg), id, {
-			state,
-			aria: (g, kind) => {
-				const host = hostOf(cfg, kind);
-				const { prefix } = placeOf(host.root);
-				return posix.join(prefix, host.aria ?? "e2e/aria", `${g}.aria.yml`);
-			},
-			exists: (p) => existsSync(join(cfg.root, toRoot, p)),
-		});
+		const r = inspect(readManifest(cfg), id, { state });
 		if (r.found.length && !r.problems.length)
 			console.log(
 				json ? JSON.stringify(r.found, null, 2) : inspectText(r.found),

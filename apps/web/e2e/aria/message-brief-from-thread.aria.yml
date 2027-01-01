@@ -1,8 +1,0 @@
-- text: A message another thread wrote, its name linked
-- log:
-  - list:
-    - listitem:
-      - text: /\d+:\d+, sent/
-      - link "Pool size review":
-        - /url: /threads/22222222-2222-4222-8222-222222222222
-      - paragraph: Check whether the orders index still exists.

@@ -31,7 +31,7 @@ export const design = define.area({
 	tests: [
 		"src/design/pseudo-loc.test.ts",
 		"e2e/journeys/design-matrix.spec.ts",
-		"e2e/journeys/gallery-aria.spec.ts",
+		"e2e/journeys/gallery-states.spec.ts",
 		"e2e/journeys/gallery-open.spec.ts",
 		"e2e/journeys/text-fit.spec.ts",
 	],

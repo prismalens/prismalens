@@ -10,7 +10,7 @@ import type { PrSubscriptionsService } from "../../src/threads/pr-subscriptions/
 import type { PullRequestsService } from "../../src/threads/pull-requests.service.js";
 import type { ThreadLifecycleService } from "../../src/threads/thread-lifecycle.service.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
-import { appModules, DAY, holdAppLoops, hour, midnight, MINUTE, record, scheduledKit, shape } from "./support/scheduled.js";
+import { appModules, DAY, FAR_YEARLY, holdAppLoops, hour, midnight, MINUTE, record, scheduledKit, shape } from "./support/scheduled.js";
 import { toolClient } from "./support/tool-client.js";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -311,7 +311,7 @@ describe.each([true, false])("What the running turn was about to be sent, with t
 
 	it("goes on by Resume alone, with no message sent first", async () => {
 		const { id } = await kit.held();
-		const job = await kit.job(id, "rates", { schedule: "0 0 1 1 *", nextAt: new Date(Date.now() - 1000) });
+		const job = await kit.job(id, "rates", { schedule: FAR_YEARLY, nextAt: new Date(Date.now() - 1000) });
 		await kit.tick(new Date());
 		await (await pl.sessions()).process(new Date());
 		await kit.stop(id);
@@ -353,7 +353,7 @@ describe("Resume brings back only what the Stop held", () => {
 
 	it("records the missed range once, delivers the one-shot, the waiting fire and the wake once, even for two clients at once", async () => {
 		const { id } = await kit.held();
-		const waiting = await kit.job(id, "waiting", { schedule: "0 0 1 1 *", nextAt: new Date(Date.now() - 1000) });
+		const waiting = await kit.job(id, "waiting", { schedule: FAR_YEARLY, nextAt: new Date(Date.now() - 1000) });
 		const waitingDue = waiting.nextAt as Date;
 		const daily = await kit.job(id, "daily", { schedule: "0 0 * * *", nextAt: midnight(1) });
 		const once = await kit.job(id, "once", { recurring: false, nextAt: hour(2) });
@@ -421,7 +421,7 @@ describe("Resume brings back only what the Stop held", () => {
 	it("switching one job on after a Stop brings back that job alone, with the fire that waited", async () => {
 		const { id, askId } = await kit.held();
 		const due = new Date(Date.now() - 1000);
-		const mine = await kit.job(id, "mine", { schedule: "0 0 1 1 *", nextAt: due });
+		const mine = await kit.job(id, "mine", { schedule: FAR_YEARLY, nextAt: due });
 		const other = await kit.job(id, "other", { nextAt: hour(1) });
 		const wake = await agentWake(id, hour(1));
 		await kit.tick(new Date());

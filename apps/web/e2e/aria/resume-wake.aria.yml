@@ -1,5 +1,0 @@
-- text: "PrismaLens resumed: wake"
-- log:
-  - list:
-    - listitem:
-      - button "PrismaLens woke the thread"

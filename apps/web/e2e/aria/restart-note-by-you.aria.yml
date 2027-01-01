@@ -1,5 +1,0 @@
-- text: Resumed by you after the agent exited
-- log:
-  - list:
-    - listitem:
-      - button /Stopped at Nov 5, \d+ \d+:\d+, resumed at Nov 5, \d+ \d+:\d+/

@@ -127,24 +127,23 @@ jobs:
         working-directory: apps/web
         run: pnpm exec playwright install --with-deps chromium
 
-      # One PNG per gallery state, the pictures beside `pnpm registry inspect`'s ARIA snapshots;
-      # never committed or gated: the e2e run gates the snapshots themselves.
+      # One PNG per gallery state; never committed or gated.
       - name: Shoot every gallery state
         working-directory: apps/web
         continue-on-error: true
         env:
           DESIGN_SHOTS: "1"
           DESIGN_SHOTS_DIR: ${{ runner.temp }}/shots
-        run: pnpm exec playwright test gallery-aria --project=chromium --workers=1 --reporter=list
+        run: pnpm exec playwright test gallery-states --project=chromium --workers=1 --reporter=list
 
-      # Every committed ARIA snapshot is one state: a set short of them is named partial and lists what is missing.
+      # The registry manifest names every state: a set short of them is named partial and lists what is missing.
       - name: Check the state set
         id: set
         if: ${{ !cancelled() }}
         working-directory: apps/web
         run: |
           mkdir -p "$RUNNER_TEMP/shots/states"
-          missing=$(comm -23 <(ls e2e/aria | sed -n 's/\.aria\.yml$//p' | sort) <(ls "$RUNNER_TEMP/shots/states" | sed -n 's/\.png$//p' | sort))
+          missing=$(comm -23 <(jq -r '.gallery[]' src/registry/registry.manifest.json | sort) <(ls "$RUNNER_TEMP/shots/states" | sed -n 's/\.png$//p' | sort))
           if [ -n "$missing" ]; then
             echo "$missing" > "$RUNNER_TEMP/shots/states/MISSING.txt"
             echo "::warning::$(echo "$missing" | wc -l) gallery states have no shot; the artifact is named partial"
