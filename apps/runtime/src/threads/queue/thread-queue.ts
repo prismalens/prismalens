@@ -83,6 +83,11 @@ export const cutInByAgent = (
 	!!item.nowBy &&
 	(JSON.parse(item.nowBy) as MessageOrigin).kind !== "person";
 
+/** A person's Send now that no Stop or failed run has held since. */
+export const sentNowByPerson = (
+	item: Pick<QueueItem, "nowOrder" | "nowBy" | "passesHold">,
+): boolean => item.passesHold && item.nowOrder !== null && !cutInByAgent(item);
+
 const rank = (i: Place): number =>
 	i.nowOrder === null ? 2 : cutInByAgent(i) ? 1 : 0;
 

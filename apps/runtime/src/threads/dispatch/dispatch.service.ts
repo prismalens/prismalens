@@ -113,6 +113,7 @@ import {
 	type EditRefusal,
 	endEmptyHold,
 	type ItemWords,
+	sentNowByPerson,
 	type ThreadQueue,
 	UNDO_TAKE_BACK_MS,
 } from "../queue/thread-queue.js";
@@ -2942,8 +2943,10 @@ export class DispatchService {
 				if (between) await this.finishThread(id);
 				return false;
 			}
+			// A Send now pressed while the last run still closed starts here, not at the press.
+			const pressed = !!by.person || (!by.failed && sentNowByPerson(first));
 			// Nobody is told more by starting a failed thread again: it waits for a person.
-			if ((row.status === "failed" || by.failed) && !by.person && !by.resumed) {
+			if ((row.status === "failed" || by.failed) && !pressed && !by.resumed) {
 				await queue.pause(id, { kind: "system" }, "failed_run");
 				return false;
 			}
@@ -2964,7 +2967,7 @@ export class DispatchService {
 					undefined,
 					{
 						fromQueue: first.id,
-						...(by.person || by.typed || by.resumed ? { pressed: true } : {}),
+						...(pressed || by.typed || by.resumed ? { pressed: true } : {}),
 						...(by.retry ? { retry: true } : {}),
 						...(opens?.fresh ? { fresh: true } : {}),
 						...(opens?.compact ? { compact: opens.compact } : {}),

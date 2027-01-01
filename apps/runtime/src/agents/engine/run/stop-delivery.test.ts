@@ -67,7 +67,7 @@ const messages = (events: CanonicalEvent[]) =>
 	);
 
 describe("a message whose turn never went out", () => {
-	it("a queued message goes back to the queue, unsaid, when Stop lands in its turn's start snapshot", async () => {
+	it("a queued message is reported to the queue as stopped and unsent, and never said, when Stop lands in its turn's start snapshot", async () => {
 		const stop = new AbortController();
 		const queue = lineQueue();
 		let starts = 0;

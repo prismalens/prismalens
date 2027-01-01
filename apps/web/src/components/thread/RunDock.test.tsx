@@ -106,7 +106,7 @@ describe("RunDock queued messages", () => {
 			);
 		});
 
-	it("says the waiting messages couldn't be read, and Retry reads them again", async () => {
+	it("says the waiting messages couldn't be read, and offers Retry", async () => {
 		const retry = vi.fn();
 		await act(async () => {
 			root.render(

@@ -17,7 +17,7 @@ What this does for a person is in [chat](../product/chat.md), [the message queue
 
 **The engine is a library.** It drives one turn and reports to a live stream that may drop events and a durable store that must not. The backend owns concurrency, retries and what happens between turns. The engine also fences untrusted text.
 
-**The queue is stored, and a run asks it for its next message.** A waiting message is a row, and each time it is handed to an agent is an attempt on that row, so a message handed over is never mistaken for one still waiting. Only one run of a thread takes from its queue: a turn's end and the next message's start are decided in one transaction, so a message that arrives as a run ends is sent once, by that run or by the next. A hold is on the thread, not on its messages.
+**The queue is stored, and a run asks it for its next message.** A waiting message is a row, and each time it is handed to an agent is an attempt on that row, so a message handed over is never mistaken for one still waiting. Only one run of a thread takes from its queue: it stores its turn's end before it claims the next message, and a claim is one transaction, so a message that arrives as a run ends is sent once, by that run or by the next. A hold is on the thread, not on its messages.
 
 ## Constraints
 

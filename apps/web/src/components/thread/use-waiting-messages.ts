@@ -18,6 +18,9 @@ import { useRead } from "@/lib/api/read";
 import { senderName } from "@/lib/sender";
 import type { PendingMessage, WaitingMessage } from "@/lib/thread-events";
 
+/** How soon a queue that couldn't be read is read again for a message just sent. */
+const READ_AGAIN_MS = 3_000;
+
 /** The record shows a message this soon after the agent is given it; one that never went is not kept longer. */
 const GOING_MS = 10_000;
 
@@ -54,7 +57,11 @@ export function useWaitingMessages(
 	const last = useRef({ threadId, listed: NONE });
 	const removed = useRef(new Set<string>());
 	const go = useCallback(
-		(rows: readonly WaitingMessage[]) => setGoing((g) => [...g, ...rows]),
+		(rows: readonly WaitingMessage[]) =>
+			setGoing((g) => [
+				...g,
+				...rows.filter((r) => !g.some((m) => m.key === r.key)),
+			]),
 		[],
 	);
 	useEffect(() => {
@@ -111,7 +118,14 @@ export function useWaitingMessages(
 			async (sent: PendingMessage) => {
 				if (!threadId || !sent.sentAs) return;
 				const key = orpc.threadRuns.line.queryKey({ input: { id: threadId } });
-				await client.invalidateQueries({ queryKey: key });
+				// Until a read succeeds, this page's own copy is the only sign of the message.
+				for (;;) {
+					await client.invalidateQueries({ queryKey: key });
+					const query = client.getQueryCache().find({ queryKey: key });
+					if (query?.state.status !== "error") break;
+					if (!query.getObserversCount()) return;
+					await new Promise((r) => setTimeout(r, READ_AGAIN_MS));
+				}
 				const now = client.getQueryData(key)?.messages ?? [];
 				if (!now.some((m) => m.messageId === sent.sentAs))
 					go([

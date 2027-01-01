@@ -240,11 +240,10 @@ describe("Send now while a question is open", () => {
 			);
 			const [plain, chosen] = [word(), word()];
 			await say(id, `plain ${plain}`);
-			if (how === "already waiting") {
-				await say(id, `chosen ${chosen}`);
-				expect(sent(plain, chosen)).toEqual([]);
-				await sendNow(id, `chosen ${chosen}`);
-			} else await say(id, `chosen ${chosen}`, "now");
+			const waits = how === "already waiting";
+			if (waits) await say(id, `chosen ${chosen}`);
+			expect(sent(plain, chosen)).toEqual([]);
+			await (waits ? sendNow(id, `chosen ${chosen}`) : say(id, `chosen ${chosen}`, "now"));
 
 			await gets([plain, chosen], [[chosen], [plain]]);
 			expect((await events()).filter((e) => e.kind === "permission_answer")).toEqual([
@@ -255,7 +254,7 @@ describe("Send now while a question is open", () => {
 });
 
 describe("a reason given with Decline", () => {
-	it("waits in the queue as the person's message, and goes as its own turn after this one", async () => {
+	it("is stored in the queue as the person's message, and goes as a turn of its own", async () => {
 		const id = await pl.startChat(`${word()} fake-session:ask`);
 		const ask = await eventually(
 			async () =>

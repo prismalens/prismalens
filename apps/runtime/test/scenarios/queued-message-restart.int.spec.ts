@@ -55,4 +55,40 @@ describe("Walk: a waiting message survives a restart and a Stop (#820)", () => {
 		expect(await said()).toEqual([true]);
 		expect(await waiting()).toEqual([]);
 	}, 60_000);
+
+	it("Given a stopped thread whose last run failed, When PrismaLens closes right after Send now is stored, Then the next start sends that message and the rest stay held", async () => {
+		const id = await pl.startChat("BooksListClosed fake-session:ask");
+		await eventually(
+			() => pl.api<Thread & { awaitingApprovalAt?: string | null }>(threadPath(id)),
+			(t) => Boolean(t.awaitingApprovalAt),
+			"the ask",
+			30_000,
+		);
+		const queue = async (text: string) =>
+			(await pl.api<{ messageId: string }>(`${threadPath(id)}/messages`, { method: "POST", body: { text, mode: "queue" } }))
+				.messageId;
+		const other = await queue("Then the index.");
+		const sent = await queue("Also check the pool size.");
+		await pl.api(`${threadPath(id)}/cancel`, { method: "POST" });
+		await pl.stopRecorded(id);
+
+		const db = await pl.prisma();
+		await db.thread.update({ where: { id }, data: { status: "failed", endReason: "interrupted" } });
+		await db.queueItem.update({
+			where: { id: sent },
+			data: { how: "interrupt", nowOrder: 1, nowBy: JSON.stringify({ kind: "person" }), passesHold: true },
+		});
+		await pl.stop();
+		await pl.boot();
+
+		const said = async () =>
+			(
+				await pl.api<{ events: { kind: string; messageId?: string }[] }>(`${threadPath(id)}/events`)
+			).events.flatMap((e) => (e.kind === "operator_message" && e.messageId ? [e.messageId] : []));
+		await eventually(said, (ids) => ids.includes(sent), "the message to go", 20_000);
+		const line = await pl.api<Line>(`${threadPath(id)}/line`);
+		expect(line.paused?.cause).toBe("stop");
+		expect(line.messages.map((m) => m.messageId)).toEqual([other]);
+		expect(await said()).not.toContain(other);
+	}, 60_000);
 });

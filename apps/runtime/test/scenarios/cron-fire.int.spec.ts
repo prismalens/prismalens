@@ -249,7 +249,12 @@ describe("A schedule's waiting message the person deletes", () => {
 			);
 		};
 		const state = async () => (await prisma.threadWake.findUniqueOrThrow({ where: { id: wake.id } })).state;
-		return { id, at, prisma, cron, job, lifecycle, causes, state, approve, mend: () => broken.mockRestore() };
+		/** How the removed message stands, and how often the agent got it. */
+		const kept = async () => ({
+			state: (await prisma.queueItem.findUnique({ where: { id: wake.id } }))?.state,
+			said: (await events()).filter((e) => e.kind === "operator_message" && e.messageId === wake.id).length,
+		});
+		return { id, at, prisma, cron, job, lifecycle, causes, state, kept, approve, mend: () => broken.mockRestore() };
 	};
 
 	const saysRemoved = (t: Awaited<ReturnType<typeof removedOne>>) =>
@@ -280,7 +285,7 @@ describe("A schedule's waiting message the person deletes", () => {
 		await pl.api(`/threads/${t.id}/scheduled/resume`, { method: "POST" });
 		await t.cron.tick(t.at);
 		await t.lifecycle.process(t.at);
-		expect((await pl.api<{ messages: unknown[] }>(`${threadPath(t.id)}/line`)).messages).toEqual([]);
+		expect(await t.kept()).toEqual({ state: "taken_back", said: 0 });
 		expect(await t.prisma.threadWake.count({ where: { threadId: t.id, kind: "cron" } })).toBe(1);
 	}, 90_000);
 

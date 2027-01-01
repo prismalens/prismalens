@@ -13,14 +13,15 @@ export function useThreadLine(threadId: string | null) {
 		// The server sends a page at a time; `after` is set while more wait.
 		queryFn: async ({ signal }) => {
 			const line = await orpc.threadRuns.line.call({ id }, { signal });
-			const messages = [...line.messages];
+			// By id: a page starts the line over when the message it goes on from has left.
+			const messages = new Map(line.messages.map((m) => [m.messageId, m]));
 			let { after } = line;
 			while (after) {
 				const next = await orpc.threadRuns.line.call({ id, after }, { signal });
-				messages.push(...next.messages);
+				for (const m of next.messages) messages.set(m.messageId, m);
 				after = next.after;
 			}
-			return { ...line, messages, after: undefined };
+			return { ...line, messages: [...messages.values()], after: undefined };
 		},
 		enabled: !!threadId,
 		refetchInterval: useLiveRefreshInterval(),
