@@ -247,6 +247,9 @@ export function forkPointOf(
 	const prompts = mine
 		.slice(0, at)
 		.filter((e) => e.kind === "operator_message" && e.delivered).length;
+	const edited = mine[at];
+	if (edited?.kind === "operator_message" && edited.midTurn)
+		return { point: null, why: "the agent took it in the middle of a turn" };
 	if (prompts === 0) return { point: null, why: "it is the first message" };
 	let last: CanonicalEvent | undefined;
 	for (let i = at - 1; i >= 0; i--) {

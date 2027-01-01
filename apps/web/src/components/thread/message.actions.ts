@@ -27,7 +27,8 @@ import { copyPending } from "@/lib/clipboard";
 const markdown = () => import("@/lib/markdown");
 
 /** What the message menu can tell about Edit before the server's preview (#1193). */
-type EditState = "editable" | "editRunning" | "editQueued" | "editViewOnly";
+type EditState =
+	"editable" | "editRunning" | "editQueued" | "editMidTurn" | "editViewOnly";
 type MessageState = "forkable" | "quotable" | "received" | EditState;
 
 /** A user's sent message: Edit opens it in place, or why it can't now. */
@@ -128,7 +129,9 @@ export const messageEdit = defineAction({
 				? REWIND_BLOCK_WORDS.running
 				: f.is?.editQueued
 					? REWIND_BLOCK_WORDS.queued
-					: false,
+					: f.is?.editMidTurn
+						? REWIND_BLOCK_WORDS["mid-turn"]
+						: false,
 	run: (c) => c.edit?.run(),
 });
 
@@ -176,6 +179,7 @@ export function messageCtx(
 					editable: !!edit,
 					editRunning: b === "running",
 					editQueued: b === "queued",
+					editMidTurn: b === "mid-turn",
 					editViewOnly: b === "view-only",
 				};
 			},
@@ -190,6 +194,7 @@ type QueuedFact =
 	| "sendable"
 	| "stranded"
 	| "beingEdited"
+	| "onItsWay"
 	| "movable"
 	| "first"
 	| "last";
@@ -208,6 +213,10 @@ export const queuedObject = defineObject<QueuedCtx, QueuedFact>("queued");
 
 const queuedWait = (f: Facts<"claimable" | "pending">) =>
 	!f.is?.claimable ? "Not saved yet" : f.is?.pending ? "Working on it" : false;
+
+const queuedChange = (f: Facts<"claimable" | "pending" | "onItsWay">) =>
+	queuedWait(f) ||
+	(f.is?.onItsWay ? "Too late, it's on its way to the agent" : false);
 
 /** Stops the turn and sends this message at once; off once it was sent now. */
 export const queuedSendNow = defineAction({
@@ -247,7 +256,7 @@ export const queuedEdit = defineAction({
 	id: "queued.edit",
 	label: "Edit",
 	icon: Pencil,
-	disabled: queuedWait,
+	disabled: queuedChange,
 	run: (c) => c.edit(),
 });
 
@@ -256,6 +265,6 @@ export const queuedWithdraw = defineAction({
 	label: "Withdraw",
 	icon: Undo2,
 	destructive: true,
-	disabled: queuedWait,
+	disabled: queuedChange,
 	run: (c) => c.withdraw(),
 });

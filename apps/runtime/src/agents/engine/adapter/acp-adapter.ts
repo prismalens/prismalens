@@ -570,6 +570,29 @@ export class AcpAdapter {
 		};
 	}
 
+	/** A message the agent was given while it worked: the turn stays the earlier message's. */
+	midTurnMessage(
+		line: {
+			text: string;
+			id?: string;
+			context?: MessageContextRefs;
+		} & SenderFields,
+		attachments?: AttachmentRef[],
+	): CanonicalEvent {
+		return {
+			kind: "operator_message",
+			...this.base(),
+			text: line.text,
+			mode: "queue",
+			delivered: true,
+			midTurn: true,
+			...senderFields(line),
+			...(attachments?.length ? { attachments } : {}),
+			...contextRefs(line.context),
+			...(line.id ? { messageId: line.id } : {}),
+		};
+	}
+
 	/** The message the current turn is for: a provider retry names it. */
 	turnIsFor(messageId: string | undefined): void {
 		this.turnLine = messageId;

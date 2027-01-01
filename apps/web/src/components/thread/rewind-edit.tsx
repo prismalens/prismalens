@@ -51,11 +51,14 @@ export function EditableMessage({
 	itemKey,
 	seq,
 	text,
+	midTurn,
 	children,
 }: {
 	itemKey: string;
 	seq: number | undefined;
 	text: string;
+	/** The agent took it while it worked: the turn has no point to go back to there. */
+	midTurn?: boolean;
 	children: (edit: MessageEdit | undefined) => ReactNode;
 }) {
 	const state = useContext(EditContext);
@@ -111,7 +114,7 @@ export function EditableMessage({
 	return (
 		<>
 			{children({
-				block: edit.block,
+				block: midTurn ? "mid-turn" : edit.block,
 				run: () => state.setEditing({ key: itemKey, text }),
 			})}
 		</>

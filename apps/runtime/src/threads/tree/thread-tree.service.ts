@@ -272,6 +272,7 @@ function rewindBlockFailure(block: RewindBlock | null): Failure | null {
 		"not-yours": "Pick a message the user sent; pass a larger `back`.",
 		running: "Stop it first with pl_thread_stop.",
 		queued: "Wait until its queued messages are sent, then call again.",
+		"mid-turn": "Pass a larger `back`.",
 	};
 	return fail("invalid_input", REWIND_BLOCK_WORDS[block], next[block]);
 }

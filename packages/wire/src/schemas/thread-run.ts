@@ -1101,6 +1101,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			text: z.string(),
 			mode: OperatorMessageModeSchema,
 			delivered: z.boolean(),
+			/** It reached the agent inside the turn of an earlier message, so it starts none. */
+			midTurn: z.literal(true).optional(),
 			/** Who sent it; absent before #1334 L12, when only the text's envelope said so (`originOf`). */
 			origin: MessageOriginSchema.optional(),
 			/** Set on a batch: each message it holds, with its own sender. */

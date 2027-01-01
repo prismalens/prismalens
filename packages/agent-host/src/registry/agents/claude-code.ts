@@ -65,6 +65,13 @@ export const claudeCode = {
 			verifiedAt: { cli: "2.1.329", adapter: "0.120.1" },
 			where: "src/v1/acp-agent.ts params._meta?.systemPrompt",
 		},
+		midTurn: {
+			value: { tells: "lifecycle" },
+			via: "source",
+			verifiedAt: { cli: "2.1.329", adapter: "0.120.1" },
+			where:
+				"dist/v1/acp-agent.js steer, command_lifecycle; dist/steering-priority.js",
+		},
 		subagentsOnStop: {
 			value: {
 				stop: true,

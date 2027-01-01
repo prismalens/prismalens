@@ -32,6 +32,8 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 		const controller = new AbortController();
 		/** Stops the run's turn for a Send now, once the run listens (#1334). */
 		let interrupt: ((turnId: number) => boolean) | null = null;
+		/** Tells the run that what waits has changed. */
+		let lineChanged: (() => void) | null = null;
 		let turnNow: number | null = null;
 		const again = payload.again ?? payload.resume?.messageId;
 		const queue = ports.queue?.({
@@ -41,6 +43,12 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 			...(again ? { again: { id: again, opens: !!payload.again } } : {}),
 			onTurn: (turnId) => {
 				turnNow = turnId;
+			},
+			onLine: (changed) => {
+				lineChanged = changed;
+				return () => {
+					lineChanged = null;
+				};
 			},
 			onInterrupt: (stop) => {
 				interrupt = stop;
@@ -153,6 +161,7 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 					(interrupt?.(turnId) ?? false);
 				return { turnId: turnNow, stopped, asking };
 			},
+			lineChanged: () => lineChanged?.(),
 			cancelSubagent: (sessionId) => stopSubagent?.(sessionId) ?? null,
 		};
 	};

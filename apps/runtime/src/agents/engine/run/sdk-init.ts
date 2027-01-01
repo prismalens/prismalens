@@ -16,6 +16,9 @@ export const CLAUDE_INIT_META = {
 	claudeCode: { emitRawSDKMessages: [{ type: "system", subtype: "init" }] },
 } as const;
 
+/** With {@link CLAUDE_INIT_META}'s own: what becomes of each message Claude Code was given. */
+export const CLAUDE_LIFECYCLE = { type: "command_lifecycle" } as const;
+
 const isRecord = (v: unknown): v is Record<string, unknown> =>
 	!!v && typeof v === "object" && !Array.isArray(v);
 

@@ -1437,6 +1437,13 @@ export class DispatchService {
 			),
 		);
 		await this.queue
+			?.backUnread()
+			.catch((e) =>
+				this.logger.warn(
+					`Could not put back messages the agent had not read: ${(e as Error).message}`,
+				),
+			);
+		await this.queue
 			?.dropStrayCuts()
 			.catch((e) =>
 				this.logger.warn(
@@ -2910,6 +2917,7 @@ export class DispatchService {
 	async wakeLine(id: string, by: LineCause = {}): Promise<boolean> {
 		const queue = this.queue;
 		if (!queue) return false;
+		this.dispatcher.run(id)?.lineChanged?.();
 		if (!(await queue.waits(id))) {
 			await this.endBetweenRuns(id);
 			return false;
@@ -3043,6 +3051,8 @@ export class DispatchService {
 				id: thread.id,
 				status: thread.status,
 				agent: thread.harness ? agentLabel(thread.harness) : "The agent",
+				takesMidTurn:
+					!!HARNESS_REGISTRY[thread.harness as HarnessId]?.facts?.midTurn,
 			},
 			!isWorkflowLive(thread.status) && (await this.providerStopped(thread.id)),
 			after,
@@ -4427,6 +4437,7 @@ export class DispatchService {
 			(e): e is Extract<CanonicalEvent, { kind: "operator_message" }> =>
 				e.kind === "operator_message" &&
 				e.delivered &&
+				!e.midTurn &&
 				e.seq > after &&
 				e.seq < input.seq,
 		);

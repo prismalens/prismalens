@@ -10,6 +10,7 @@ export function queuedCtx(q: {
 	sendable: boolean;
 	stranded: boolean;
 	beingEdited: boolean;
+	onItsWay: boolean;
 	movable: boolean;
 	up?: () => void;
 	down?: () => void;
@@ -23,6 +24,7 @@ export function queuedCtx(q: {
 		sendable,
 		stranded,
 		beingEdited,
+		onItsWay,
 		movable,
 		up,
 		down,
@@ -39,6 +41,7 @@ export function queuedCtx(q: {
 				sendable,
 				stranded,
 				beingEdited,
+				onItsWay,
 				movable,
 				first: !up,
 				last: !down,

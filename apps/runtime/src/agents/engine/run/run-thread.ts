@@ -99,6 +99,7 @@ import {
 	sessionOpening,
 } from "./handoff.js";
 import { leaveOutside } from "./leave-out.js";
+import { MidTurn, type MidTurnQueue } from "./mid-turn.js";
 import {
 	commandOf,
 	type OutgoingMessage,
@@ -146,6 +147,7 @@ import { userServerByOurName } from "./reserved-name.js";
 import { checkSandbox } from "./sandbox-check.js";
 import {
 	CLAUDE_INIT_META,
+	CLAUDE_LIFECYCLE,
 	CLAUDE_SDK_MESSAGE,
 	initItems,
 	initOf,
@@ -462,6 +464,8 @@ export interface QueuePort {
 	ended(ids: string[], end: QueueTurnEnd): Promise<void>;
 	/** `stop` ends that turn, and nothing when another one runs by then; true when it did. */
 	onInterrupt(stop: (turnId: number) => boolean): () => void;
+	/** For messages that reach an agent while it works; absent, each waits for a turn of its own. */
+	midTurn?: MidTurnQueue;
 }
 
 /** One operator message and the files that go with it (R4.3). */
@@ -880,17 +884,24 @@ const GATEWAY_CONFIRM_MS = 5_000;
 
 /**
  * The session `_meta`: the row's own, each system-prompt text appended, and, when the run
- * records what loads, Claude's request for its init message (#1180 §3.1).
+ * records what loads, Claude's request for its init message (#1180 §3.1) and for what becomes of
+ * each message it is given.
  */
 function sessionMetaOf(
 	row: Record<string, unknown> | undefined,
 	append: readonly string[],
 	askInit: boolean,
+	askLifecycle: boolean,
 ): Record<string, unknown> | undefined {
 	let meta = (row ?? {}) as Parameters<typeof mergeConfigPatch>[0];
 	if (append.length)
 		meta = { ...meta, systemPrompt: { append: append.join("\n\n") } };
-	if (askInit) meta = mergeConfigPatch(meta, CLAUDE_INIT_META);
+	const raw = [
+		...(askInit ? CLAUDE_INIT_META.claudeCode.emitRawSDKMessages : []),
+		...(askLifecycle ? [CLAUDE_LIFECYCLE] : []),
+	];
+	if (raw.length)
+		meta = mergeConfigPatch(meta, { claudeCode: { emitRawSDKMessages: raw } });
 	return Object.keys(meta).length ? meta : row;
 }
 
@@ -1338,6 +1349,8 @@ async function* sessionRun(
 		};
 		return neededAsk(state, call, opts.alwaysAllow) ? call : null;
 	};
+	/** Hands waiting messages to the agent while it works, once it says it can take them. */
+	let mid: MidTurn | null = null;
 	// The launcher's wall clock starts at spawn, in open().
 	let spawnedAt = Date.now();
 	const session = new AcpSession({
@@ -1397,6 +1410,8 @@ async function* sessionRun(
 					: merged,
 				inSystemPrompt && sharedText ? [sharedText] : [],
 				reportsInit && !!opts.shared,
+				!!opts.queue?.midTurn &&
+					descriptor.facts?.midTurn?.value.tells === "lifecycle",
 			);
 		}),
 		...authenticateOf(descriptor, env),
@@ -1417,21 +1432,19 @@ async function* sessionRun(
 				? { resume: { fork: opts.resume.fork, fresh: !!opts.resume.fresh } }
 				: {}),
 		...(mcpServers ? { mcpServers } : {}),
-		...(reportsInit && opts.shared
-			? {
-					onExtNotification: (method: string, params: unknown) => {
-						const init =
-							method === CLAUDE_SDK_MESSAGE && !loadout ? initOf(params) : null;
-						if (init && opts.shared)
-							loadout = {
-								profile: opts.shared.profile,
-								cwd: opts.cwd,
-								fingerprint: opts.shared.fingerprint,
-								items: initItems(init),
-							};
-					},
-				}
-			: {}),
+		onExtNotification: (method: string, params: unknown) => {
+			if (method !== CLAUDE_SDK_MESSAGE) return;
+			mid?.notified(params);
+			const init =
+				reportsInit && opts.shared && !loadout ? initOf(params) : null;
+			if (init && opts.shared)
+				loadout = {
+					profile: opts.shared.profile,
+					cwd: opts.cwd,
+					fingerprint: opts.shared.fingerprint,
+					items: initItems(init),
+				};
+		},
 		onDrift: (drift) => {
 			wire("in", JSON.stringify({ drift }));
 			opts.onHarnessDrift?.(
@@ -1488,6 +1501,7 @@ async function* sessionRun(
 			const due = loadoutDue();
 			if (due) yield due;
 			if (item.kind === "update") {
+				mid?.working();
 				const u = item.update;
 				// A sub-agent's words and state are its own: never the run's usage or mode (#1025).
 				const main = !item.sessionId && !parentToolUseOf(u._meta);
@@ -1503,6 +1517,7 @@ async function* sessionRun(
 						!!flattenAcpContent(chunk).trim() || hasNonTextContent(chunk);
 				}
 				if (main && u.sessionUpdate === "usage_update") {
+					mid?.usage();
 					const usage = parseUsageUpdate(u);
 					if (usage) {
 						lastUsed = usage.used;
@@ -1640,7 +1655,7 @@ async function* sessionRun(
 				if (item.sync) {
 					for (const flushed of adapter.flush()) yield flushed;
 				}
-				openAsks.delete(item.askId);
+				if (openAsks.delete(item.askId)) mid?.answered();
 				if (!item.allowed && REFUSALS.has(item.outcome))
 					lastRefusal = item.outcome;
 				yield adapter.permissionAnswer(
@@ -1655,6 +1670,7 @@ async function* sessionRun(
 				yield adapter.askOpened(elicitedAsk(item));
 			} else if (item.kind === "elicit_closed") {
 				openElicits.delete(item.askId);
+				mid?.answered();
 				yield adapter.askClosed(
 					item.askId,
 					item.closed.outcome,
@@ -1668,6 +1684,12 @@ async function* sessionRun(
 						item.call,
 						toolsTurn,
 					);
+			} else if (item.kind === "message_read") {
+				const line = await mid?.taken(item.messageId);
+				if (line) {
+					for (const flushed of adapter.flush()) yield flushed;
+					yield midTurnRow(line);
+				}
 			} else if (item.kind === "harness_artifact") {
 				if (!shownPages.has(item.artifact.id)) {
 					shownPages.add(item.artifact.id);
@@ -1717,6 +1739,17 @@ async function* sessionRun(
 		const line = (await opts.queue?.claim()) ?? null;
 		claimed = line?.id ?? null;
 		return line;
+	};
+	/** The messages this turn's agent read while it worked; its receipt names them too. */
+	let readMid: string[] = [];
+	const midTurnRow = (line: SteerLine): CanonicalEvent => {
+		if (line.id && UUID.test(line.id)) readMid.push(line.id);
+		return adapter.midTurnMessage(line, refsOf(line.attachments));
+	};
+	/** What the agent never read goes back to the queue, before anything says the turn is over. */
+	const endMidTurn = async function* (): AsyncGenerator<CanonicalEvent> {
+		const line = await mid?.end();
+		if (line) yield midTurnRow(line);
 	};
 	const turnEndOf = (end: TurnEnd, sent: boolean): QueueTurnEnd => ({
 		sent,
@@ -1832,6 +1865,7 @@ async function* sessionRun(
 	const unInterrupt = opts.queue?.onInterrupt((turnId) => {
 		if (working !== turnId) return false;
 		interrupted = true;
+		mid?.stop();
 		if (promptWent) session.cancel();
 		return true;
 	});
@@ -1888,6 +1922,25 @@ async function* sessionRun(
 	try {
 		spawnedAt = Date.now();
 		await session.open();
+		const midTurn = descriptor.facts?.midTurn?.value;
+		if (midTurn && opts.queue?.midTurn && session.takesSteering)
+			mid = new MidTurn({
+				queue: opts.queue.midTurn,
+				tells: midTurn.tells,
+				asking: () => openAsks.size + openElicits.size > 0,
+				parts: (line) =>
+					promptParts(
+						withAddendum(
+							withSender(markPlaces(line.text, line.attachments), line),
+							line.context,
+						),
+						line.attachments,
+						linkOpts(),
+					),
+				steer: (parts, timeoutMs) => session.steer(parts, timeoutMs),
+				onRead: (messageId) =>
+					session.inject({ kind: "message_read", messageId }),
+			});
 		if (session.sessionId) {
 			opts.onSession?.({
 				sessionId: session.sessionId,
@@ -2311,6 +2364,7 @@ async function* sessionRun(
 				yield* settleRows(false);
 			} finally {
 				working = null;
+				await mid?.end();
 				if (ids.length) {
 					if (claimed && ids.includes(claimed)) {
 						// The queue has it again, so nothing later writes it as not delivered.
@@ -2328,6 +2382,7 @@ async function* sessionRun(
 			command: boolean,
 		): AsyncGenerator<CanonicalEvent, TurnEnd> {
 			responded = false;
+			readMid = [];
 			const receipt = carried;
 			carried = [];
 			// A stop during startup found no turn to cancel; prompting now would wait out the prompt timeout.
@@ -2455,7 +2510,9 @@ async function* sessionRun(
 					yield note;
 				}
 				if (went) for (const e of input) yield e;
+				if (went && !command) mid?.begin(turnId);
 				const end = yield* consume(resumed(turn, await answer));
+				yield* endMidTurn();
 				// A stop other than cancelled is the receipt; claude-agent-acp's `cancelled` may mean the
 				// prompt never went in. A compact carries no missed context (#1168, #1179).
 				if ("stop" in end && end.stop !== "cancelled") {
@@ -2463,7 +2520,7 @@ async function* sessionRun(
 					// One receipt holds at most 50 ids, so a larger turn sends several; the first
 					// records the instructions the turn carried.
 					const shown = carriesShared ? sentRevision : undefined;
-					const ids = receipt.splice(0);
+					const ids = [...receipt.splice(0), ...readMid.splice(0)];
 					for (let i = 0; i < Math.max(ids.length, shown ? 1 : 0); i += 50)
 						yield adapter.messagesReceived(
 							ids.slice(i, i + 50),
@@ -2918,6 +2975,7 @@ async function* sessionRun(
 				})
 			: adapter.error(err instanceof Error ? err.message : String(err));
 	} finally {
+		mid?.close();
 		unInterrupt?.();
 		unCancel?.();
 		opts.signal?.removeEventListener("abort", onAbort);

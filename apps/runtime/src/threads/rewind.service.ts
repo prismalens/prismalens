@@ -224,6 +224,7 @@ export class RewindService {
 		const e = m.event;
 		if (e.kind !== "operator_message" || authorOf(e) !== "you" || e.via?.cause)
 			return "not-yours";
+		if (e.midTurn) return "mid-turn";
 		if (await this.running(t)) return "running";
 		if (queuedOf(rows).length || (await this.waits(t.id))) return "queued";
 		return null;

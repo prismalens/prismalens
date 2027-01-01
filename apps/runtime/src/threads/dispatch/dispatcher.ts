@@ -64,6 +64,8 @@ export interface RunningJob {
 	answer?(askId: string, answer: AskAnswer): AskResult | "invalid" | null;
 	/** Stop one sub-agent the agent granted cancel for (#1025); null once the run no longer listens. */
 	cancelSubagent?(sessionId: string): boolean | null;
+	/** What waits in the thread's queue has changed: an agent at work may take the next of it. */
+	lineChanged?(): void;
 	/** Ends that turn so a Send now goes next; nothing while another turn runs, or, unless `byPerson`, a question is open (#1334). */
 	interrupt?(
 		turnId: number | undefined,

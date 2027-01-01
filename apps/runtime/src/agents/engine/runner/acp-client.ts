@@ -15,6 +15,7 @@ import { RequestError } from "@agentclientprotocol/sdk/unstable";
 import {
 	acpVersionError,
 	CLIENT_PROTOCOL_VERSION,
+	steers,
 } from "@prismalens/agent-host";
 import type {
 	Artifact,
@@ -117,6 +118,8 @@ export type AcpStreamItem =
 	  }
 	/** The run's gateway saw the agent call one of PrismaLens's tools (#848). */
 	| { kind: "harness_tool_call"; call: GatewayCall }
+	/** The model was given a message that went in while the agent worked. */
+	| { kind: "message_read"; messageId: string }
 	/** The agent published an HTML artifact through the gateway (#871). */
 	| { kind: "harness_artifact"; artifact: Artifact }
 	/** The agent asked a question or for input through `elicitation/create` (#1024). */
@@ -1004,6 +1007,8 @@ export class AcpSession {
 	prelude = 0;
 	/** Why a return's own session was not reopened, when it started fresh instead (#1168). */
 	reopenFailed: string | null = null;
+	/** The agent takes `_session/steering`. */
+	takesSteering = false;
 	/** `initialize` advertised `_meta.authStatus`: the agent pushes its sign-in on `_auth/status_update`. */
 	pushesAuthStatus = false;
 	/** The `kind` of the last `_auth/status_update` (`"none"` is signed out); null before any. */
@@ -1220,6 +1225,7 @@ export class AcpSession {
 				init?.agentCapabilities?.sessionCapabilities?.resume != null;
 			this.takesImages =
 				init?.agentCapabilities?.promptCapabilities?.image === true;
+			this.takesSteering = steers(init ?? {});
 			this.pushesAuthStatus =
 				init?.agentCapabilities?._meta?.authStatus !== undefined;
 			this.takesDirectories =
@@ -1985,11 +1991,28 @@ export class AcpSession {
 		return this.released;
 	}
 
+	/** Gives the running turn a message. `promptRequired`: no turn could take it, and the agent keeps nothing. */
+	async steer(
+		prompt: PromptPart[],
+		timeoutMs: number,
+	): Promise<"injected" | "promptRequired"> {
+		const answer = (await this.request(
+			"_session/steering",
+			{
+				sessionId: this.currentSessionId,
+				prompt,
+				_meta: { steering: { idleBehavior: "promptRequired" } },
+			},
+			timeoutMs,
+		)) as { outcome?: unknown } | null;
+		return answer?.outcome === "injected" ? "injected" : "promptRequired";
+	}
+
 	/** Queue an item from outside the agent into the turn's stream, in arrival order (#848). */
 	inject(
 		item: Extract<
 			AcpStreamItem,
-			{ kind: "harness_tool_call" | "harness_artifact" }
+			{ kind: "harness_tool_call" | "harness_artifact" | "message_read" }
 		>,
 	): void {
 		this.push(item);

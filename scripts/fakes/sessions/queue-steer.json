@@ -1,0 +1,40 @@
+{
+	"description": "Turns that run a command until released, then make the model request that reads what was sent meanwhile. Needs the `steering` capability.",
+	"agent": { "name": "claude-agent-acp", "version": "0.120.1-fake" },
+	"turns": [
+		[
+			{
+				"update": {
+					"sessionUpdate": "tool_call",
+					"toolCallId": "toolu_run",
+					"title": "sleep",
+					"kind": "execute",
+					"status": "in_progress",
+					"rawInput": { "command": "sleep 30" }
+				}
+			},
+			{ "waitForRelease": true },
+			{
+				"update": {
+					"sessionUpdate": "tool_call_update",
+					"toolCallId": "toolu_run",
+					"status": "completed"
+				}
+			},
+			{ "readSteered": true },
+			{
+				"update": {
+					"sessionUpdate": "usage_update",
+					"used": 1000,
+					"size": 200000
+				}
+			},
+			{ "say": "Done." }
+		]
+	],
+	"followUp": [
+		{ "say": "Working on it." },
+		{ "waitForRelease": true },
+		{ "say": "Done again." }
+	]
+}

@@ -113,7 +113,13 @@ import {
 	refusedVerb,
 } from "@/lib/run-asks";
 import type { MessageSender } from "@/lib/sender";
-import { type RunFold, runFolds, type TurnFold, turnFolds } from "@/lib/spine";
+import {
+	type RunFold,
+	runFolds,
+	startsTurn,
+	type TurnFold,
+	turnFolds,
+} from "@/lib/spine";
 import { STOP_SOURCE_WORDS } from "@/lib/stop-causes";
 import { stoppedWords } from "@/lib/stopped-by";
 import type { TurnInputRef } from "@/lib/thread-events";
@@ -452,9 +458,7 @@ export const Transcript = memo(function Transcript({
 		[foldsOf, since],
 	);
 	const { turnStarts, turnKey, openedStep } = useMemo(() => {
-		const turnStarts = items.flatMap((it, i) =>
-			it.kind === "operator" && it.state !== "queued" ? [i] : [],
-		);
+		const turnStarts = items.flatMap((it, i) => (startsTurn(it) ? [i] : []));
 		const from = turnStarts.at(-1) ?? -1;
 		return {
 			turnStarts,
@@ -708,7 +712,7 @@ export const Transcript = memo(function Transcript({
 	let atEnd = true;
 	for (let i = items.length - 1; i >= 0; i--) {
 		const it = items[i];
-		if (it.kind === "operator" || it.kind === "end") atEnd = true;
+		if (startsTurn(it) || it.kind === "end") atEnd = true;
 		else if (it.kind === "prose" && it.text) {
 			if (atEnd && it.key !== liveProse) responseEnds.add(it.key);
 			atEnd = false;
@@ -1062,9 +1066,7 @@ function turnEnds(
 	live: boolean,
 ): Map<number, TurnEndData> {
 	const out = new Map<number, TurnEndData>();
-	const starts = items.flatMap((it, i) =>
-		it.kind === "operator" && it.state !== "queued" ? [i] : [],
-	);
+	const starts = items.flatMap((it, i) => (startsTurn(it) ? [i] : []));
 	for (let n = 0; n < starts.length; n++) {
 		const next = starts[n + 1];
 		if (next === undefined && live) continue;
@@ -1700,6 +1702,7 @@ const TranscriptRow = memo(function TranscriptRow({
 					itemKey={item.key}
 					seq={own ? item.seq : undefined}
 					text={item.text}
+					midTurn={!!item.midTurn}
 				>
 					{(edit) => (
 						<SentMessage

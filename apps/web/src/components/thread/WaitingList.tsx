@@ -209,6 +209,7 @@ export function WaitingList({
 							sendable: !!m.sendable,
 							stranded,
 							beingEdited: !!m.editId,
+							onItsWay: !!m.onItsWay,
 							up:
 								at > 0 ? moveTo(movable[at - 1]?.messageId ?? null) : undefined,
 							down:

@@ -560,6 +560,31 @@ function run() {
 	/** The session `session/new` or `session/load` opened; anything else is a sub-agent's. */
 	let rootSessionId = "";
 	let nextId = 1000;
+	/** Prompts being played: a steered message goes into one of them (`_session/steering`). */
+	let turning = 0;
+	/** Steered messages the model has not been given yet, by the id the CLI gives each. @type {string[]} */
+	const steered = [];
+	/** `_meta.claudeCode.emitRawSDKMessages`: which of the CLI's own messages the client asked for. @type {unknown} */
+	let rawAsked = false;
+	/** One of the CLI's own messages, forwarded as claude-agent-acp does when the session asked for its kind. */
+	const sdk = (/** @type {Record<string, unknown>} */ message) => {
+		const asked =
+			rawAsked === true ||
+			(Array.isArray(rawAsked) &&
+				rawAsked.some(
+					(a) =>
+						a.type === message.type &&
+						(a.subtype === undefined || a.subtype === message.subtype),
+				));
+		if (asked)
+			send({
+				jsonrpc: "2.0",
+				method: "_claude/sdkMessage",
+				params: { sessionId: rootSessionId, message },
+			});
+	};
+	const lifecycle = (/** @type {string} */ id, /** @type {string} */ state) =>
+		sdk({ type: "command_lifecycle", command_uuid: id, state });
 	/** @type {Map<number, (result: { outcome?: { outcome?: string, optionId?: string } }) => void>} */
 	const pending = new Map();
 	/** @type {(() => void) | null} */
@@ -842,6 +867,9 @@ function run() {
 					logHistory(sessionId, "agent", messageId, parts.join(""));
 			}
 			if (step.update) notify(sessionId, step.update);
+			// The next model request: it is given every message steered in so far.
+			if (step.readSteered)
+				for (const id of steered.splice(0)) lifecycle(id, "started");
 			// A file the agent writes in its cwd, as an edit tool would (#1024).
 			if (step.write)
 				writeFileSync(
@@ -1437,6 +1465,9 @@ function run() {
 				);
 				return reply({
 					protocolVersion: 1,
+					...(cap("steering")
+						? { _meta: { steering: { supported: true } } }
+						: {}),
 					// `brokenLoad` names the agent whose load PrismaLens knows is broken (#1166).
 					agentInfo: cap("brokenLoad")
 						? { name: "gemini-cli", version: "0-fake" }
@@ -1462,6 +1493,7 @@ function run() {
 					authMethods: [],
 				});
 			case "session/new":
+				rawAsked = msg.params?._meta?.claudeCode?.emitRawSDKMessages;
 				if (instanceAuth && !claudeCredentials()) {
 					send({
 						jsonrpc: "2.0",
@@ -1544,6 +1576,7 @@ function run() {
 				return reply({ configOptions: script.configOptions ?? [] });
 			}
 			case "session/load": {
+				rawAsked = msg.params?._meta?.claudeCode?.emitRawSDKMessages;
 				if (refusedOpen(msg)) return;
 				if (cap("loadFails")) {
 					send({
@@ -1603,6 +1636,7 @@ function run() {
 				return;
 			}
 			case "session/fork": {
+				rawAsked = msg.params?._meta?.claudeCode?.emitRawSDKMessages;
 				// Copies the history up to the agent message `_meta` names, as claude-agent-acp's
 				// fork does; `ignoreForkPoint` copies all of it, so the host's tail check must fail.
 				const from = String(msg.params?.sessionId ?? "");
@@ -1640,6 +1674,7 @@ function run() {
 				return reply({ sessionId: to });
 			}
 			case "session/resume": {
+				rawAsked = msg.params?._meta?.claudeCode?.emitRawSDKMessages;
 				// A resume streams no history (ACP session/resume).
 				if (refusedOpen(msg)) return;
 				sessionId = String(msg.params?.sessionId ?? "");
@@ -1752,7 +1787,10 @@ function run() {
 					});
 					return reply({ stopReason: "end_turn" });
 				}
-				const answer = await turn(sessionId, prompt);
+				turning += 1;
+				const answer = await turn(sessionId, prompt).finally(() => {
+					turning -= 1;
+				});
 				if ("error" in answer && answer.error) {
 					send({ jsonrpc: "2.0", id: msg.id, error: answer.error });
 					return;
@@ -1760,6 +1798,22 @@ function run() {
 				reply(answer);
 				for (const steps of afterReply.splice(0))
 					void play(sessionId, steps, prompt);
+				return;
+			}
+			// As claude-agent-acp answers it: read at the script's next `readSteered`, dropped by a cancel.
+			case "_session/steering": {
+				const blocks = msg.params?.prompt ?? [];
+				mkdirSync(PICKED_DIR, { recursive: true });
+				appendFileSync(
+					join(PICKED_DIR, "steers.jsonl"),
+					`${JSON.stringify({ sessionId: msg.params?.sessionId, at: Date.now(), prompt: blocks, meta: msg.params?._meta ?? null })}\n`,
+				);
+				if (!turning || cap("steerNoTurn"))
+					return reply({ outcome: "promptRequired" });
+				reply({ outcome: "injected" });
+				const id = `steer-${Date.now().toString(36)}-${nextId++}`;
+				lifecycle(id, "queued");
+				steered.push(id);
 				return;
 			}
 			case "session/cancel": {
@@ -1776,6 +1830,8 @@ function run() {
 					`${JSON.stringify({ sessionId: target, at: Date.now() })}\n`,
 				);
 				cancelRequested = true;
+				// Claude Code drops what the stopped turn had not read, and says so.
+				for (const id of steered.splice(0)) lifecycle(id, "cancelled");
 				onCancel?.();
 				onCancel = null;
 				return;

@@ -13,7 +13,11 @@ import {
 	type RunChoice,
 	type RunFailure,
 } from "@prismalens/wire";
-import type { QueuePort, SteerLine } from "../../agents/engine/index.js";
+import {
+	commandOf,
+	type QueuePort,
+	type SteerLine,
+} from "../../agents/engine/index.js";
 import type { QueueItem } from "../../store/index.js";
 import { isShutdown } from "../dispatch/run-abort.js";
 import { attachmentsDir } from "../runs/attachments.service.js";
@@ -133,6 +137,8 @@ export function runQueue(
 		/** The turn that starts, whoever's message it carries, and null once it ended. */
 		onTurn?: (turnId: number | null) => void;
 		onInterrupt: QueuePort["onInterrupt"];
+		/** What waits has changed. */
+		onLine?: (changed: () => void) => () => void;
 	},
 ): QueuePort {
 	const { threadId, jobId, again } = run;
@@ -205,5 +211,32 @@ export function runQueue(
 			);
 		},
 		onInterrupt: run.onInterrupt,
+		...(run.onLine
+			? {
+					midTurn: {
+						async claim(turnId: number) {
+							const item = await queue.claimMidTurn(
+								threadId,
+								{ jobId, turnSeq: turnId },
+								// A slash command runs only as a prompt of its own.
+								(i) => !commandOf({ text: i.text, origin: originOf(i) }),
+							);
+							if (!item) return null;
+							try {
+								return await lineOf(item, run.compose);
+							} catch (e) {
+								await queue.back(item.id);
+								throw e;
+							}
+						},
+						read: (id: string) => queue.read(id),
+						async back(id: string) {
+							// PrismaLens is closing: the next start gives back what the agent never read.
+							if (!isShutdown(run.signal)) await queue.back(id);
+						},
+						onChange: run.onLine,
+					},
+				}
+			: {}),
 	};
 }
