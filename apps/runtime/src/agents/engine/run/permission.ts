@@ -337,21 +337,20 @@ const isMcpCall = (a: ReviewedAction & { _meta?: unknown }): boolean => {
 };
 
 /**
- * The level's own verdict on an action: reads and searches run unless they name a credential
- * file; Ask always asks; Auto-accept edits allows file changes inside the folder; at Auto the agent's
- * own reviewer has passed what it would, so only opening a pull request is allowed; Full access allows.
+ * The level's own verdict on an action: Full access allows; below it reads and searches run unless
+ * they name a credential file; Ask always asks; Auto-accept edits allows file changes inside the folder;
+ * at Auto the agent's own reviewer has passed what it would, so only opening a pull request is allowed.
  */
 export function levelVerdict(
 	state: LevelState,
 	action: ReviewedAction & { _meta?: unknown },
 ): LevelVerdict {
 	const { kind } = action;
+	if (state.level === "full-access") return { verdict: "allow" };
 	const read = !!kind && READS.has(kind);
 	if (read && !namesCredential(action)) return { verdict: "allow" };
 	if (read) return { verdict: "ask", why: "credential" };
 	switch (state.level) {
-		case "full-access":
-			return { verdict: "allow" };
 		case "auto":
 			return !isMcpCall(action) &&
 				state.folder &&
