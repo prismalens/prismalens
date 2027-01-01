@@ -16,6 +16,8 @@ What this does for a person is in [agents and permissions](../product/agents-and
 
 **PrismaLens names itself when it connects.** The ACP `initialize` request carries the client's name and version, so an agent can tell which client it is talking to.
 
+**What PrismaLens must know about an agent and can't read from it lives in the agent's row.** Whether it retries by itself, sends a typed fault kind, has its own reviewer, takes a message while it works, and which mode each permission level maps to are typed fields of the row, beside its tested versions. No doc lists them per agent.
+
 **Options belong to a model.** An agent lists options only for the selected model, so a check switches, reads and switches back (some reuse the last session's model). Changes unconfirm them.
 
 ## Adding an agent

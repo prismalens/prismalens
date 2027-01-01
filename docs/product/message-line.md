@@ -8,4 +8,4 @@
 
 **A prompt that went out is never sent again by itself**, except by a retry or a resume that the conversation shows ([faults](faults.md)).
 
-**Every message says who sent it.** Only the sending code sets its typed origin. A header line tells the agent when the sender isn't the user; a lone or scheduled slash command runs bare; a batched one goes as headed text.
+**Every message says who sent it.** Only the sending code sets its typed origin. A header line tells the agent when the sender isn't the user, and the person's own message always goes without one, however long it waited; a lone or scheduled slash command runs bare; a batched one goes as headed text.
