@@ -16,6 +16,8 @@
 
 **Switching agent or model.** A message to a finished turn is a follow-up, and it can change the agent, model, effort or permission level. `follow-up-route.ts` picks how to continue: reopen the same agent's session, return to another agent's earlier session with what happened since, or hand off to a fresh one seeded with a summary. A handoff keeps the thread's permission level. A live turn takes messages but not a switch. The conversation notes a switch only when the agent, model or context changes, as a line divider.
 
+**A switch lands on settings that exist.** Switching to an agent the thread hasn't used takes the person's defaults for that agent, else the agent's own. Switching back to an agent the thread used before restores the model and options it last had in this thread. When a new model doesn't offer the option value in use, the model's own default applies; PrismaLens never guesses a nearest match.
+
 ## Permissions
 
 **One vocabulary for permission.** Every agent gets the same four levels: Ask always, Auto-accept edits, Auto and Full access. Each launch row maps a level to the agent's own mode, with a fallback when the agent refuses it, or a config patch. An agent with no modes of its own has every permission request answered by PrismaLens; see [trust](#permissions) for what each level and the `Auto` reviewer allow.
