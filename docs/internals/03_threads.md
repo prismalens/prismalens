@@ -6,6 +6,7 @@ What this does for a person is in [chat](../product/chat.md), [the message queue
 
 - **Runs and dispatch**: `apps/runtime/src/threads/dispatch/`. The dispatcher, admission and follow-ups, the in-process event bus and restart recovery.
 - **Threads**: `apps/runtime/src/threads/` for lifecycle, status and settling; `apps/runtime/src/threads/runs/` for the message, handoff and cancel routes and `follow-up-route.ts`.
+- **The queue**: `apps/runtime/src/threads/queue/`.
 - **Waiting and noticing**: `apps/runtime/src/automation/wakes/`, `apps/runtime/src/threads/attention/` and `apps/runtime/src/threads/tree/`.
 - **The engine**: `apps/runtime/src/agents/engine/`. Runs one turn over ACP and classifies how it ended.
 - **Events**: `CanonicalEventSchema` in `packages/wire/src/schemas/thread-run.ts`.
@@ -15,6 +16,8 @@ What this does for a person is in [chat](../product/chat.md), [the message queue
 **Runs live in the backend process.** The dispatcher starts them, as many at once as there is work unless the user sets a cap, and an in-process event bus carries events and cancels. When a cancel finds no listener, the caller writes the run's end state.
 
 **The engine is a library.** It drives one turn and reports to a live stream that may drop events and a durable store that must not. The backend owns concurrency, retries and what happens between turns. The engine also fences untrusted text.
+
+**The queue is stored, and a run asks it for its next message.** A waiting message is a row, and each time it is handed to an agent is an attempt on that row, so a message handed over is never mistaken for one still waiting. Only one run of a thread takes from its queue: it stores its turn's end before it claims the next message, and a claim is one transaction, so a message that arrives as a run ends is sent once, by that run or by the next. A hold is on the thread, not on its messages.
 
 ## Constraints
 

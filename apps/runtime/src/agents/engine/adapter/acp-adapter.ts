@@ -608,13 +608,6 @@ export class AcpAdapter {
 		};
 	}
 
-	/** A queued message changed (`text`) or was withdrawn (`null`) before it was claimed (#1024). */
-	messageChanged(messageId: string, text: string | null): CanonicalEvent {
-		return text === null
-			? { kind: "message_withdrawn", ...this.base(), messageId }
-			: { kind: "message_edited", ...this.base(), messageId, text };
-	}
-
 	/** Any ask the run now waits on (#1024). */
 	askOpened(ask: PendingAsk): CanonicalEvent {
 		return { kind: "ask_opened", ...this.base(), ask };

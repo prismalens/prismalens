@@ -77,9 +77,9 @@ export class ThreadsController {
 		since?: string,
 	): Promise<{ resumed: number }> {
 		const line = await this.lifecycle.continueThread(id, since);
-		if (since && !line.resumed) return line;
+		if (since && !line.lifted) return { resumed: 0 };
 		const jobs = await this.cronJobs.resumeStopped(id);
-		return { resumed: line.resumed + jobs.resumed };
+		return { resumed: Number(line.lifted && line.waited) + jobs.resumed };
 	}
 
 	routes() {

@@ -230,7 +230,7 @@ describe("event streams", () => {
 		// Startup announces the previews too, so the baseline is taken past that frame.
 		const epoch = current.split(".")[0];
 		const baseline = previewsCursor((await dataUntil(`/api/live/changes?after=${epoch}.0`, previewsFrame)).all);
-		const set = await send("/api/previews/message-queue", { method: "PUT", body: '{"on":true}' });
+		const set = await send("/api/previews/sideways-questions", { method: "PUT", body: '{"on":true}' });
 		expect(set.status).toBe(200);
 
 		const first = previewsCursor((await dataUntil(`/api/live/changes?after=${baseline}`, previewsFrame)).all);

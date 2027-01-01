@@ -265,8 +265,6 @@ export interface RunThreadOptions {
 	allowances?: () => ReturnType<Allowed["now"]>;
 	/** Whether the agent's own sandbox holds the run's mode here (#673 w51). */
 	sandboxCheck?: typeof checkSandbox;
-	/** Operator messages to the live session (#743). */
-	steer?: SteerPort;
 	/** The thread's stored queue: each message in it goes alone, in a turn of its own (#1334). */
 	queue?: QueuePort;
 	/** The run's first message is the queue's next one, picked right before the agent is called. */
@@ -454,22 +452,6 @@ export interface RunThreadOptions {
 	signal?: AbortSignal;
 }
 
-/**
- * How operator messages reach a live run. Queued messages are drained when the
- * agent's turn ends; a send-now message cancels the current turn first. ACP v1
- * has no mid-turn injection, so a turn boundary is the earliest pause (#743).
- */
-export interface SteerPort {
-	next(): SteerLine | null;
-	onNow(deliver: (line: SteerLine) => void): () => void;
-	/** Lines queued since the last call and not yet taken, to record as waiting (#820). */
-	queued?(): SteerLine[];
-	/** Told when a line is queued, so a turn waiting on an ask records it at once (#820). */
-	onQueued?(listener: () => void): () => void;
-	/** Queued lines edited (`text`) or withdrawn (`null`) since the last call (#1024). */
-	changes?(): { id: string; text: string | null }[];
-}
-
 /** How a turn ended for the messages it carried. `sent` false: this run never began to write the prompt. */
 export interface QueueTurnEnd {
 	sent: boolean;
@@ -527,107 +509,6 @@ export function parseAgentCommands(update: unknown): AgentCommand[] | null {
 		mapped.filter((c) => c.name && c.name.length <= 64),
 	);
 	return parsed.success ? parsed.data : null;
-}
-
-/**
- * The host side of a {@link SteerPort}: `send` answers null once the run has
- * stopped listening, so the caller can refuse instead of dropping the text.
- */
-export function createSteerChannel(): {
-	port: SteerPort;
-	send(
-		said: OutgoingMessage,
-		mode: OperatorMessageMode,
-		attachments?: JobAttachment[],
-		id?: string,
-		context?: JobMessageContext,
-	): "queued" | "sent" | null;
-	/**
-	 * Edit (`text`) or withdraw (`null`) a queued line before the run claims it (#1024);
-	 * null once it was claimed or never queued. Claiming is `next`, on the same tick.
-	 */
-	change(id: string, text: string | null): "edited" | "withdrawn" | null;
-	/** Stops taking messages and hands back those no turn read, for a run that ended before its agent listened. */
-	close(): SteerLine[];
-} {
-	const queue: SteerLine[] = [];
-	const unrecorded = new Set<SteerLine>();
-	const changed: { id: string; text: string | null }[] = [];
-	let deliverNow: ((line: SteerLine) => void) | null = null;
-	let onQueued: (() => void) | null = null;
-	let open = true;
-	return {
-		port: {
-			next: () => {
-				const line = queue.shift() ?? null;
-				if (line) unrecorded.delete(line);
-				return line;
-			},
-			onNow(deliver) {
-				deliverNow = deliver;
-				return () => {
-					deliverNow = null;
-					open = false;
-				};
-			},
-			queued: () => {
-				const lines = queue.filter((l) => unrecorded.has(l));
-				unrecorded.clear();
-				return lines;
-			},
-			onQueued(listener) {
-				onQueued = listener;
-				return () => {
-					onQueued = null;
-				};
-			},
-			changes: () => changed.splice(0),
-		},
-		change(id, text) {
-			const at = queue.findIndex((l) => l.id === id);
-			if (!open || at < 0) return null;
-			const line = queue[at] as SteerLine;
-			if (text === null) queue.splice(at, 1);
-			else {
-				line.text = text;
-				delete line.parts;
-			}
-			// A line not yet recorded as queued is recorded as it now stands, or not at all.
-			if (unrecorded.has(line)) {
-				if (text === null) unrecorded.delete(line);
-			} else {
-				changed.push({ id, text });
-				onQueued?.();
-			}
-			return text === null ? "withdrawn" : "edited";
-		},
-		close() {
-			open = false;
-			unrecorded.clear();
-			return queue.splice(0);
-		},
-		send({ text, origin, parts }, mode, attachments, id, context) {
-			if (!open) return null;
-			const line: SteerLine = {
-				text,
-				origin,
-				...(parts?.length ? { parts } : {}),
-				...(attachments?.length ? { attachments } : {}),
-				...(id ? { id } : {}),
-				...(context ? { context } : {}),
-			};
-			if (mode === "now" && deliverNow) {
-				deliverNow(line);
-				return "sent";
-			}
-			queue.push(line);
-			if (id) {
-				unrecorded.add(line);
-				onQueued?.();
-			}
-			return "queued";
-		},
-	};
 }
 
 export const CANCELLED_MESSAGE = "thread cancelled";
@@ -1807,8 +1688,6 @@ async function* sessionRun(
 					item.closed.outcome,
 					"answer" in item.closed ? item.closed.answer : undefined,
 				);
-			} else if (item.kind === "nudge") {
-				yield* recordQueued();
 			} else if (item.kind === "harness_tool_call") {
 				responded = true;
 				if (opts.gateway && shown(`call:${item.call.callId ?? item.call.at}`))
@@ -1842,7 +1721,6 @@ async function* sessionRun(
 		return { error: "harness stream ended without a stop reason" };
 	};
 
-	const sendNow: SteerLine[] = [];
 	/** How the last ask this turn was refused; a person's stop is not a refusal. */
 	let lastRefusal: string | null = null;
 	const openAsks = new Set<string>();
@@ -1881,20 +1759,6 @@ async function* sessionRun(
 		carried = carried.filter((id) => id !== claimed);
 		claimed = null;
 		await opts.queue?.ended(ids, turnEndOf(end, false));
-	};
-	const recordQueued = function* (): Generator<CanonicalEvent> {
-		for (const line of opts.steer?.queued?.() ?? [])
-			if (line.id)
-				yield adapter.messageQueued(
-					line.id,
-					line.text,
-					refsOf(line.attachments),
-					line.context,
-					undefined,
-					line,
-				);
-		for (const c of opts.steer?.changes?.() ?? [])
-			yield adapter.messageChanged(c.id, c.text);
 	};
 	const elicitedAsk = (
 		item: Extract<AcpStreamItem, { kind: "elicit_asked" }>,
@@ -1982,31 +1846,11 @@ async function* sessionRun(
 		for (const askId of openElicits)
 			yield adapter.askClosed(askId, abortOutcome(opts.signal));
 		openElicits.clear();
-		unsubscribe?.();
 		unInterrupt?.();
-		unQueued?.();
 		unCancel?.();
 		yield* adapter.endSubagents(!!opts.signal?.aborted);
 		if (tools) yield* toolsSummary();
-		for (const line of [...sendNow.splice(0), ...drain(opts.steer)])
-			yield adapter.operatorMessage(
-				line.text,
-				"queue",
-				false,
-				undefined,
-				refsOf(line.attachments),
-				undefined,
-				line.id,
-				undefined,
-				line.context,
-				undefined,
-				line,
-			);
 	};
-	const unsubscribe = opts.steer?.onNow((line) => {
-		sendNow.push(line);
-		session.cancel();
-	});
 	/** The turn the agent works on, or null between turns. */
 	let working: number | null = null;
 	/** Whether the turn under way sent its prompt. */
@@ -2019,7 +1863,6 @@ async function* sessionRun(
 		if (promptWent) session.cancel();
 		return true;
 	});
-	const unQueued = opts.steer?.onQueued?.(() => session.nudge());
 	const unCancel = opts.subagents?.onCancel((sessionId) =>
 		session.cancelSubagent(sessionId),
 	);
@@ -2506,8 +2349,6 @@ async function* sessionRun(
 			carried = [];
 			// A stop during startup found no turn to cancel; prompting now would wait out the prompt timeout.
 			if (opts.signal?.aborted) return { stop: "cancelled" };
-			// A line queued while the run started is recorded before the turn that may read it (#820).
-			yield* recordQueued();
 			if (turns++ > 0 && opts.effort && !(await sendEffort()))
 				opts.onPolicyWarning?.(`${label} did not keep ${opts.effort} effort`);
 			if (turns > 1 && fastTook && !(await sendFast()))
@@ -2663,8 +2504,7 @@ async function* sessionRun(
 					end.stop === "cancelled" &&
 					!end.forced &&
 					!opts.signal?.aborted &&
-					!interrupted &&
-					!sendNow.length
+					!interrupted
 				) {
 					yield* goOn(refusedNote(lastRefusal), "action_refused", end.usage);
 					continue;
@@ -2675,7 +2515,6 @@ async function* sessionRun(
 					end.stop === "end_turn" &&
 					!opts.signal?.aborted &&
 					!interrupted &&
-					!sendNow.length &&
 					session.awaitsSubagents
 				) {
 					const rest = yield* consume(session.followSubagents());
@@ -2842,74 +2681,39 @@ async function* sessionRun(
 			return r;
 		};
 
-		/** Lines sent together: one turn, or each command turn after the lines before it. */
-		const sayLines = async function* (
-			lines: SteerLine[],
-			nowLine: SteerLine | null,
+		/** The queue's next message, in a turn of its own. */
+		const sayLine = async function* (
+			line: SteerLine,
 		): AsyncGenerator<CanonicalEvent, TurnEnd> {
-			let r: TurnEnd = { stop: "end_turn" };
-			let held: SteerLine[] = [];
-			const record = (line: SteerLine) =>
-				adapter.operatorMessage(
-					line.text,
-					line === nowLine ? "now" : "queue",
-					false,
-					undefined,
-					refsOf(line.attachments),
-					undefined,
-					line.id,
-					undefined,
-					line.context,
-					undefined,
-					line,
-				);
-			let commandSent = false;
-			const flush = async function* (command: SteerLine | null) {
-				for (const l of held) sending(record(l));
-				const said = held.map((l) =>
-					withAddendum(
-						withSender(markPlaces(l.text, l.attachments), l),
-						l.context,
+			const files = line.attachments ?? [];
+			const went = () =>
+				sending(
+					adapter.operatorMessage(
+						line.text,
+						line.now ? "now" : "queue",
+						false,
+						undefined,
+						refsOf(files),
+						undefined,
+						line.id,
+						undefined,
+						line.context,
+						undefined,
+						line,
 					),
 				);
-				const files = [...held, ...(command ? [command] : [])].flatMap(
-					(l) => l.attachments ?? [],
+			try {
+				if (commandOf(line))
+					return yield* say(line, line.context, files, { beforeCommand: went });
+				went();
+				const said = withSender(markPlaces(line.text, files), line);
+				return yield* turn(
+					promptParts(withAddendum(said, line.context), files, linkOpts()),
 				);
-				held = [];
-				return command
-					? yield* say(command, command.context, files, {
-							before: said,
-							beforeCommand: () => {
-								commandSent = true;
-								sending(record(command));
-							},
-						})
-					: yield* turn(promptParts(said.join("\n\n"), files, linkOpts()));
-			};
-			for (const [at, line] of lines.entries()) {
-				if (!commandOf(line)) {
-					held.push(line);
-					continue;
-				}
-				commandSent = false;
-				// What a failed turn left unsent, the command included, stays queued for a later resume.
-				const unsent = function* (): Generator<CanonicalEvent> {
-					yield* settleRows(false);
-					if (!commandSent && line.id !== claimed) yield record(line);
-					for (const rest of lines.slice(at + 1)) yield record(rest);
-				};
-				try {
-					r = yield* flush(line);
-				} catch (e) {
-					yield* unsent();
-					throw e;
-				}
-				if (!("stop" in r) || r.stop === "cancelled") {
-					yield* unsent();
-					return r;
-				}
+			} finally {
+				// Before the claim is settled, so a message that goes back to the queue isn't said here.
+				yield* settleRows(false);
 			}
-			return held.length ? yield* flush(null) : r;
 		};
 
 		let outcome: TurnEnd;
@@ -3084,18 +2888,11 @@ async function* sessionRun(
 
 		await settleClaim(outcome);
 		while ("stop" in outcome && !opts.signal?.aborted) {
-			const now = sendNow.shift();
-			// Send now carries what was queued before it, in order, in one turn (#673 w33).
-			const held = now ? drain(opts.steer) : [opts.steer?.next() ?? null];
-			const lines = [...held, now ?? null].filter(
-				(l): l is SteerLine => l !== null,
-			);
 			// A run whose opening claim found nothing ends; what comes later opens the next one.
 			const dry = !!opts.opensFromQueue && !onlyCompacts && !queued;
-			const next = lines.length || dry ? null : await claimNext();
-			if (next) lines.push(next);
-			if (lines.length === 0) break;
-			outcome = yield* sayLines(lines, now ?? (next?.now ? next : null));
+			const next = dry ? null : await claimNext();
+			if (!next) break;
+			outcome = yield* sayLine(next);
 			await settleClaim(outcome);
 		}
 		yield* leftovers(false);
@@ -3138,9 +2935,7 @@ async function* sessionRun(
 				})
 			: adapter.error(err instanceof Error ? err.message : String(err));
 	} finally {
-		unsubscribe?.();
 		unInterrupt?.();
-		unQueued?.();
 		unCancel?.();
 		opts.signal?.removeEventListener("abort", onAbort);
 		rules?.close();
@@ -3164,12 +2959,6 @@ async function applyMode(
 	return took
 		? null
 		: `${run.label} did not offer mode "${run.target}"; run a check in Settings, Agent`;
-}
-
-function drain(steer: SteerPort | undefined): SteerLine[] {
-	const left: SteerLine[] = [];
-	for (let line = steer?.next(); line; line = steer?.next()) left.push(line);
-	return left;
 }
 
 type OperatorRow = Extract<CanonicalEvent, { kind: "operator_message" }>;

@@ -10,7 +10,6 @@ import {
 	type CanonicalEvent,
 	type PendingAsk,
 	pendingAsks,
-	type ThreadState,
 } from "@prismalens/wire";
 
 /** Whether an event ends its ask, for good: an ask id never opens twice. */
@@ -41,23 +40,4 @@ export function overlayAsks(
 		if (!closed.has(a.askId) && !out.some((b) => b.askId === a.askId))
 			out.push(a);
 	return out;
-}
-
-/** The queue as `message_queued` events, so `queuedMessages` reads it beside the delta. */
-export function queueEvents(
-	threadId: string,
-	queue: ThreadState["queue"],
-): CanonicalEvent[] {
-	return queue.map((q) => ({
-		kind: "message_queued" as const,
-		runId: threadId,
-		branchId: "queue",
-		path: [],
-		seq: -1,
-		ts: q.at,
-		messageId: q.messageId,
-		text: q.text,
-		...(q.origin ? { origin: q.origin } : {}),
-		...(q.parts ? { parts: q.parts } : {}),
-	}));
 }

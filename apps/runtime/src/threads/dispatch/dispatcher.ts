@@ -60,29 +60,19 @@ export interface RunningJob {
 	readonly done: Promise<RunOutcome>;
 	cancel(): void;
 	kill(): void;
-	/** Hand the run an operator message; null once it no longer listens. */
-	message?(
-		said: OutgoingMessage,
-		mode: "queue" | "now",
-		attachments?: JobAttachment[],
-		id?: string,
-		context?: JobMessageContext,
-	): MessageState;
 	/** The operator's answer to one of the run's asks (#673 w21, #1024); null when it no longer waits. */
 	answer?(askId: string, answer: AskAnswer): AskResult | "invalid" | null;
 	/** Stop one sub-agent the agent granted cancel for (#1025); null once the run no longer listens. */
 	cancelSubagent?(sessionId: string): boolean | null;
-	/** Ends that turn so a Send now goes next; nothing while a question is open or another turn runs (#1334). */
-	interrupt?(turnId: number | undefined): {
+	/** Ends that turn so a Send now goes next; nothing while another turn runs, or, unless `byPerson`, a question is open (#1334). */
+	interrupt?(
+		turnId: number | undefined,
+		byPerson?: boolean,
+	): {
 		turnId: number | null;
 		stopped: boolean;
 		asking: boolean;
 	};
-	/** Edit or withdraw a queued message before it is claimed (#1024). */
-	change?(
-		messageId: string,
-		text: string | null,
-	): "edited" | "withdrawn" | null;
 }
 
 export type JobRunner = (job: ClaimedJob, sink: RunSink) => RunningJob;

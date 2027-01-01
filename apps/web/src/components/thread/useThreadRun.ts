@@ -31,11 +31,11 @@ import {
 	type AttachmentView,
 	latestAgentText,
 	type PendingMessage,
-	queuedMessages,
 } from "@/lib/thread-events";
-import { overlayAsks, queueEvents } from "@/lib/thread-window/overlay";
+import { overlayAsks } from "@/lib/thread-window/overlay";
 import { useThreadWindow } from "@/lib/thread-window/use-thread-window";
 import { useShared } from "@/lib/use-shared";
+import { useWaitingMessages } from "./use-waiting-messages";
 
 export { useShared } from "@/lib/use-shared";
 
@@ -108,6 +108,7 @@ export function followUpState(
 	};
 }
 
+const NO_PENDING: PendingMessage[] = [];
 const END_CATCH_UP_RETRY_MS = 3000;
 
 export function useThreadRun(
@@ -334,6 +335,27 @@ export function useThreadRun(
 		[cancelMutate, id, root],
 	);
 
+	const pendingItems = pending.runId === id ? pending.items : NO_PENDING;
+	const { delta } = win;
+	const {
+		messages: queued,
+		retry: retryQueued,
+		settle,
+		withdrawn,
+	} = useWaitingMessages(
+		threadId,
+		useMemo(
+			() => (windowed ? [...events, ...delta] : events),
+			[windowed, events, delta],
+		),
+		pendingItems,
+		!streamFailed,
+	);
+	const saidItems = useMemo(
+		() => pendingItems.filter((p) => !p.waits),
+		[pendingItems],
+	);
+
 	const { mutateAsync: messageSend } = message;
 	/** The last send whose answer was lost: what it said, and the id it went under. */
 	const unanswered = useRef<{ content: string; messageId: string } | null>(
@@ -362,17 +384,6 @@ export function useThreadRun(
 			const attachments = (opts?.attachments ?? []).map((a, i) =>
 				places?.[i] === undefined ? a : { ...a, at: places[i] },
 			);
-			const local: PendingMessage = {
-				id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-				text,
-				mode,
-				at: new Date().toISOString(),
-				attachments,
-			};
-			// The follow-up can land before its send is answered, so it counts from here.
-			const from = lastSeqNow.current;
-			setUndeliverable(null);
-			setPending((p) => ({ runId: p.runId, items: [...p.items, local] }));
 			const { draftRev: _rev, ...said } = opts?.fields ?? {};
 			const content = JSON.stringify([
 				id,
@@ -389,6 +400,19 @@ export function useThreadRun(
 					: null;
 			unanswered.current = null;
 			const sentAs = lost?.messageId ?? randomId();
+			const local: PendingMessage = {
+				id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+				text,
+				mode,
+				at: new Date().toISOString(),
+				attachments,
+				sentAs,
+				waits: mode === "queue" && isActive,
+			};
+			// The follow-up can land before its send is answered, so it counts from here.
+			const from = lastSeqNow.current;
+			setUndeliverable(null);
+			setPending((p) => ({ runId: p.runId, items: [...p.items, local] }));
 			let result: Awaited<ReturnType<typeof messageSend>>;
 			try {
 				result = await messageSend({
@@ -410,7 +434,7 @@ export function useThreadRun(
 					setPending((p) => ({
 						runId: p.runId,
 						items: p.items.map((m) =>
-							m.id === local.id ? { ...m, undelivered: true } : m,
+							m.id === local.id ? { ...m, undelivered: true, waits: false } : m,
 						),
 					}));
 					setUndeliverable(text);
@@ -423,11 +447,24 @@ export function useThreadRun(
 				throw error;
 			}
 			const { messageId } = result;
-			if (messageId)
+			const waits = mode === "queue" && result.state === "queued";
+			if (waits) {
+				setPending((p) => ({
+					runId: p.runId,
+					items: p.items.map((m) => (m.id === local.id ? { ...m, waits } : m)),
+				}));
+				// Not awaited: the box takes the next message while the queue is read again.
+				void settle(local).then(() =>
+					setPending((p) => ({
+						runId: p.runId,
+						items: p.items.filter((m) => m.id !== local.id),
+					})),
+				);
+			} else if (messageId)
 				setPending((p) => ({
 					runId: p.runId,
 					items: p.items.map((m) =>
-						m.id === local.id ? { ...m, messageId } : m,
+						m.id === local.id ? { ...m, messageId, waits: false } : m,
 					),
 				}));
 			// The lost send may have reopened the run.
@@ -445,19 +482,11 @@ export function useThreadRun(
 			catchUp().catch(() => {});
 			return true;
 		},
-		[messageSend, id, queryClient, catchUp, refresh],
+		[messageSend, id, queryClient, catchUp, refresh, isActive, settle],
 	);
 
-	const pendingItems = pending.runId === id ? pending.items : [];
 	const winState = win.state;
 	const winDelta = win.delta;
-	const queued = useMemo(() => {
-		if (!isActive) return [];
-		if (!windowed) return queuedMessages(events, pendingItems);
-		// The server's open queue, then what this page saw since it opened.
-		const base = queueEvents(id, winState?.queue ?? []);
-		return queuedMessages([...base, ...events, ...winDelta], pendingItems);
-	}, [isActive, windowed, id, winState, winDelta, events, pendingItems]);
 	// A close the window read on a catch-up counts as much as one the stream delivered.
 	const winEvents = win.events;
 	const openAsks = useMemo(
@@ -520,10 +549,12 @@ export function useThreadRun(
 		isSending: message.isPending,
 		/** A follow-up the API took whose run has not been read again yet. */
 		resuming: resumed?.runId === id && resumed.readAt === query.dataUpdatedAt,
-		pending: pendingItems,
-		/** Messages waiting for the agent's next pause, across reloads (#820). */
+		pending: saidItems,
+		/** Messages waiting for the agent, as the thread's stored queue lists them. */
 		queued,
-		waiting: queued.length,
+		/** Reads the queue again, set while it couldn't be read. */
+		retryQueued,
+		withdrawn,
 		steps,
 		asks,
 		awaiting,

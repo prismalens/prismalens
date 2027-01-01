@@ -161,9 +161,8 @@ describe("A cron job's messages", () => {
 		const job = await kit.job(id, "removed", { nextAt: hour(1) });
 		await kit.tick(hour(1));
 		await (await pl.sessions()).process(hour(1));
-		// The run takes the message at once and records it after: the pass can end first.
 		const waiting = async () =>
-			(await kit.events(id)).flatMap((e) => (e.kind === "message_queued" && e.messageId ? [e.messageId] : []));
+			(await pl.api<{ messages: { messageId: string }[] }>(`${threadPath(id)}/line`)).messages.map((m) => m.messageId);
 		const queued = await eventually(waiting, (ids) => ids.length > 0, "the waiting message", 30_000);
 		expect(queued.length).toBe(1);
 		expect((await messages(id, job.id)).messages).toEqual([unsent(id, hour(1))]);

@@ -253,14 +253,7 @@ describe("Stop holds what the thread scheduled", () => {
 	});
 });
 
-describe.each([true, false])("What the running turn was about to be sent, with the message queue on: %s", (on) => {
-	beforeAll(async () => {
-		await pl.api("/previews/message-queue", { method: "PUT", body: { on } });
-	});
-	afterAll(async () => {
-		await pl.api("/previews/message-queue", { method: "PUT", body: { on: false } });
-	});
-
+describe("What the running turn was about to be sent", () => {
 	it("is dropped by the Stop, stays held past a due time and a Send, and Resume sends each once", async () => {
 		const { id } = await kit.held();
 		const due = new Date(Date.now() - 1000);

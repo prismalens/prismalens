@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { SteerPort } from "../../agents/engine/index.js";
 import { describe, expect, it, vi } from "vitest";
 import type { RunSink } from "./dispatcher.js";
 import { createInProcessRunner } from "./in-process-runner.js";
 import type { ClaimedJob } from "./job-store.js";
 import type { RunPorts } from "./run-ports.js";
-import { fromPerson } from "./message-origin.js";
 
 vi.mock("./thread-run.js", () => ({
 	default: vi.fn(),
@@ -123,52 +121,6 @@ describe("createInProcessRunner", () => {
 		});
 	});
 
-	it("records a message queued on a run that fails before its agent listens as not delivered, and refuses a later one", async () => {
-		const runThreadJob = (await import("./thread-run.js")).default;
-		let failRun = (_: Error) => {};
-		vi.mocked(runThreadJob).mockImplementation(
-			() =>
-				new Promise((_, reject) => {
-					failRun = reject;
-				}),
-		);
-		const appendEvents = vi.fn(async () => {});
-		const runner = createInProcessRunner({ ...ports, lastEventSeq: async () => 4, appendEvents } as unknown as RunPorts);
-		const running = runner(job({ threadId: "inv-1"}), sink());
-		expect(running.message?.(fromPerson("The pool is full."), "queue", [], "m-1")).toBe("queued");
-		failRun(new Error("no workspace"));
-		expect(await running.done).toEqual({ outcome: "failed", error: "no workspace" });
-		expect(appendEvents.mock.calls).toEqual([
-			["inv-1", [expect.objectContaining({ kind: "operator_message", seq: 5, text: "The pool is full.", delivered: false, messageId: "m-1" })]],
-		]);
-		expect(running.message?.(fromPerson("Late."), "queue", [], "m-2")).toBeNull();
-	});
-
-	it("records another thread's unread message with its sender and its batch's senders", async () => {
-		const runThreadJob = (await import("./thread-run.js")).default;
-		let failRun = (_: Error) => {};
-		vi.mocked(runThreadJob).mockImplementation(
-			() =>
-				new Promise((_, reject) => {
-					failRun = reject;
-				}),
-		);
-		const appendEvents = vi.fn(async () => {});
-		const runner = createInProcessRunner({ ...ports, lastEventSeq: async () => 4, appendEvents } as unknown as RunPorts);
-		const running = runner(job({ threadId: "inv-1"}), sink());
-		const origin = { kind: "child", id: "t2", name: "Check the db", link: "/threads/t2" } as const;
-		const parts = [
-			{ origin, text: "done" },
-			{ origin: { kind: "system" }, text: "note" },
-		] as const;
-		expect(running.message?.({ text: "done\n\nnote", origin, parts: [...parts] }, "queue", [], "m-1")).toBe("queued");
-		failRun(new Error("no workspace"));
-		await running.done;
-		expect(appendEvents.mock.calls).toEqual([
-			["inv-1", [expect.objectContaining({ kind: "operator_message", text: "done\n\nnote", origin, parts, delivered: false, messageId: "m-1" })]],
-		]);
-	});
-
 	it("cancel() and kill() both abort the run's signal", async () => {
 		const runThreadJob = (await import("./thread-run.js")).default;
 		let sawSignal: AbortSignal | undefined;
@@ -238,38 +190,6 @@ describe("createInProcessRunner", () => {
 
 		const outcome = await running.done;
 		expect(outcome).toEqual({ outcome: "succeeded" });
-	});
-
-	it("a refusal's reason goes to the agent as the next message, once, and a bare refusal sends none", async () => {
-		const runThreadJob = (await import("./thread-run.js")).default;
-		let steer: SteerPort | undefined;
-		const decisions: Promise<unknown>[] = [];
-		vi.mocked(runThreadJob).mockImplementation(async (_job, _data, io) => {
-			steer = io.steer;
-			for (const askId of ["ask-1", "ask-2"])
-				decisions.push(
-					Promise.resolve(
-						io.permission!(
-							{ options: [{ optionId: "no", kind: "reject_once" }] },
-							{ askId, signal: io.signal },
-						),
-					),
-				);
-			await Promise.all(decisions);
-			return { success: true, threadId: "inv-1" };
-		});
-		const markAwaitingApproval = vi.fn(async () => {});
-		const runner = createInProcessRunner({ markAwaitingApproval } as unknown as RunPorts);
-		const running = runner(job({ threadId: "inv-1"}), sink());
-		await vi.waitFor(() => expect(decisions).toHaveLength(2));
-
-		const deny = { kind: "permission", decision: "deny" } as const;
-		expect(running.answer?.("ask-1", deny)).toEqual({ outcome: "denied" });
-		expect(steer?.next()).toBeNull();
-		expect(running.answer?.("ask-2", { ...deny, reason: "use pnpm" })).toEqual({ outcome: "denied", reason: "use pnpm" });
-		expect(steer?.next()).toMatchObject({ text: "use pnpm", origin: { kind: "person" } });
-		expect(steer?.next()).toBeNull();
-		await running.done;
 	});
 
 	it("when the job ends the waiting ask resolves stopped", async () => {

@@ -1209,9 +1209,9 @@ describe("denyAsksLeftWaiting and answerAsk (#673 w21)", () => {
 		});
 	});
 
-	it("answerAsk returns null with no receiver", () => {
+	it("answerAsk returns null with no receiver", async () => {
 		const { service } = realDispatch();
-		expect(service.answerAsk("inv-unknown", "ask-1", {
+		expect(await service.answerAsk("inv-unknown", "ask-1", {
 				kind: "permission",
 				decision: "approve",
 			})).toBeNull();
