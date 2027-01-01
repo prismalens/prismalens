@@ -4,7 +4,7 @@
 
 **Sign-ins carry their terms.** Each sign-in method records what its vendor's terms allow, with the quoted clause and a link. Before a run starts, the app checks those terms against who started it: a person, a schedule or something automatic. `pnpm agent:terms check` fails when a quoted clause has changed at the source.
 
-**Isolated instances sign in on their own.** An agent instance can get its own home folder, apart from the user's everyday setup. The row says which host variables never reach it and which versions isolation holds for; others are refused.
+**An agent is set up the person's way, and can be set up more than once.** Each agent has its own command, config folder, launch arguments, environment variables and display name. The person can add another instance of the same agent with different ones, such as a second account, and each instance signs in on its own.
 
 **A health check starts the agent as a thread would.** It runs with the user's own setup and passes when the agent answers ACP. It never calls the model, so a pass doesn't prove a sign-in or that the provider is up.
 
@@ -24,4 +24,4 @@
 
 **The agent's own settings apply underneath.** An allow or deny rule in the agent's own config files acts before PrismaLens hears of the action: what it allows runs at every level, and what it denies is refused at every level. PrismaLens neither writes those files nor copies their rules, and the thread says when they are in play. Levels don't cover code an agent loads from a repository and runs without asking, such as plugins, hooks and tool servers.
 
-**PrismaLens keeps every "Always allow" itself.** It never passes "allow always" to an agent, so nothing is written into the agent's settings. A rule covers one exact action, in this project or in all projects, and holds whichever agent asks. An ask is settled by the first of these that applies: a rule for the thread, for the project, for all projects, then the level. Every rule, including one a schedule holds, is listed in one place and can be removed there.
+**The agent keeps every "Always allow".** When an agent offers to remember a choice, its button says what the choice will cover, and PrismaLens shows that button as the agent worded it. The agent stores the choice and stops asking. PrismaLens keeps no rules of its own. A remembered choice holds for that agent, also outside PrismaLens, and is removed in the agent's own settings.
