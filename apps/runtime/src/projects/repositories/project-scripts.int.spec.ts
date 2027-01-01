@@ -64,6 +64,27 @@ describe("editScripts", () => {
 		expect(settingsFor(id).scripts).toEqual({ "worktree-made": [step], "worktree-removed": [] });
 	});
 
+	it("keeps a saved script and values it can't read through every edit, and the project's settings name the script", async () => {
+		const odd = { id: randomUUID(), name: "deploy", command: 7 };
+		const good = { id: randomUUID(), ...made };
+		const id = await project({
+			metadata: JSON.stringify({ scripts: [odd, good] }),
+			overrides: JSON.stringify({ copyIn: ".env", teardown: 4 }),
+		});
+
+		const [listed] = await repositories().editScripts(id, { op: "add", name: "extra", command: "x" }).then((l) => l.slice(-1));
+		await repositories().editScripts(id, { op: "remove", scriptId: good.id });
+		await repositories().editScripts(id, { op: "remove", scriptId: "setup" });
+
+		const after = await row(id);
+		expect(JSON.parse(after.metadata ?? "")).toEqual({
+			scripts: [{ id: listed?.id, name: "extra", command: "x" }, odd],
+		});
+		expect(JSON.parse(after.overrides ?? "")).toEqual({ copyIn: ".env", teardown: 4, setup: {} });
+		const view = await pl.api<{ unreadable: string[]; unreadableScripts: string[] }>(`/repositories/${id}/settings`);
+		expect([[...view.unreadable].sort(), view.unreadableScripts]).toEqual([["copyIn", "teardown"], ["deploy"]]);
+	});
+
 	it("moves a script to the place PATCH names, 0 included, and the run path takes the new order", async () => {
 		const ids = [randomUUID(), randomUUID(), randomUUID()];
 		const id = await project({

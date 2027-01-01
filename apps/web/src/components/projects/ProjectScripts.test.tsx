@@ -70,6 +70,8 @@ interface Start {
 	canEdit?: boolean;
 	app?: Partial<ProjectValues>;
 	override?: ProjectSettings["override"];
+	unreadable?: ProjectSettings["unreadable"];
+	unreadableScripts?: string[];
 	missing?: boolean;
 	project?: Partial<Repository>;
 	terminal?: boolean;
@@ -105,6 +107,8 @@ async function scripts({
 	canEdit = true,
 	app = {},
 	override = {},
+	unreadable,
+	unreadableScripts,
 	missing = false,
 	project = {},
 	terminal = true,
@@ -125,6 +129,8 @@ async function scripts({
 					revision: 7,
 					app: { ...NONE, ...app },
 					override,
+					unreadable,
+					unreadableScripts,
 					effective: { ...NONE, ...app, ...override },
 					members: [{ id: MEMBER, relative: "api", path: "/work/shop/api" }],
 					missing,
@@ -393,6 +399,28 @@ it("says a script that runs by itself no longer does once removed", async () => 
 	expect(p.all("script-remove", document.body)[0]?.textContent).toContain(
 		"The project stops listing it and no longer runs it by itself.",
 	);
+});
+
+describe("a saved script that can't be read", () => {
+	it("is listed as not running, and a command of the project's own goes by resetting it", async () => {
+		const p = await scripts({
+			scripts: [],
+			override: { setup: {} },
+			unreadable: ["setup", "copyIn"],
+			unreadableScripts: ["Deploy"],
+		});
+		const why = "Can't be read, so it does not run";
+		expect(p.all("project-script-out").map((r) => r.textContent)).toEqual([
+			`Setup${why}Clear`,
+			`Deploy${why}`,
+		]);
+		await p.click(document.querySelector('button[aria-label="Clear Setup"]'));
+		await until(() =>
+			expect(p.server.patches).toEqual([
+				{ params: { id: ID }, body: { revision: 7, reset: ["setup"] } },
+			]),
+		);
+	});
 });
 
 describe("an app command this project leaves out", () => {

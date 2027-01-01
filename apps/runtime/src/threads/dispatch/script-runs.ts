@@ -9,10 +9,16 @@ import {
 	type CanonicalEvent,
 	SAVED_COMMAND_SCRIPTS,
 	type ScriptMoment,
+	type ScriptRunStatus,
 } from "@prismalens/wire";
 import { homeTree } from "../../host/config/index.js";
 
 type ScriptRun = Extract<CanonicalEvent, { kind: "script_run" }>;
+
+/** How a script ended, or that its saved command could not be read and so never ran. */
+export type ScriptResult = Omit<HookResult, "status"> & {
+	status: ScriptRunStatus;
+};
 
 const TAIL_LINES = 40;
 const TAIL_CHARS = 4_000;
@@ -23,7 +29,7 @@ export async function scriptRunBody(
 	moment: ScriptMoment,
 	batch: string,
 	index: number,
-	result: HookResult,
+	result: ScriptResult,
 	checkout?: string,
 ): Promise<
 	Omit<ScriptRun, "runId" | "branchId" | "path" | "seq" | "ts" | "label">

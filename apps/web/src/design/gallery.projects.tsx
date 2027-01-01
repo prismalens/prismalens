@@ -378,6 +378,28 @@ export const projectsGallery: GallerySection[] = [
 		),
 	},
 	{
+		id: "project-unreadable",
+		title: "Saved values and scripts that can't be read",
+		render: () => {
+			const unread: ProjectSettings = {
+				...settings,
+				override: { ...override, setup: {}, teardown: {} },
+				unreadable: ["setup", "teardown", "submodules", "workIn"],
+				unreadableScripts: ["Seed the database"],
+			};
+			return (
+				<div className={lane}>
+					<ScriptList
+						project={northwind}
+						scripts={SCRIPTS.slice(2, 3)}
+						settings={unread}
+					/>
+					<ProjectSettingsRows data={unread} kind="repo" />
+				</div>
+			);
+		},
+	},
+	{
 		id: "project-settings-read-only",
 		title: "New threads on a device that can't change them",
 		render: () => (

@@ -19,6 +19,7 @@ import {
 	join,
 	relative,
 	resolve,
+	sep,
 } from "node:path";
 import { type SetupRun, setupTrouble } from "@prismalens/agent-host";
 import {
@@ -33,6 +34,9 @@ import {
 	type RunWorkspace,
 	type RunWorkspaceRepo,
 	RunWorkspaceSchema,
+	SAVED_COMMAND_SCRIPTS,
+	type SavedCommandId,
+	type ScriptMoment,
 	type ThreadJobData,
 	ThreadJobDataSchema,
 	type ThreadRunContext,
@@ -152,7 +156,7 @@ import {
 import { forgetRoots, noteRoot } from "./root-progress.js";
 import { isShutdown } from "./run-abort.js";
 import type { RunPorts, RunRepo } from "./run-ports.js";
-import { scriptRunBody } from "./script-runs.js";
+import { type ScriptResult, scriptRunBody } from "./script-runs.js";
 import { TurnSecretFiles } from "./secret-files.js";
 import { turnSender } from "./turn-sender.js";
 import {
@@ -822,7 +826,7 @@ async function reopenWorkspace(
 	const existed = new Map(
 		recorded.repos.map((r) => [r.dir, existsSync(r.dir)]),
 	);
-	await bindRun(id, {
+	await bind(id, {
 		recorded: recorded.cwd,
 		project: data.thread?.name ?? null,
 		projectId: data.thread?.repositoryId ?? data.scheduled?.repositoryId,
@@ -1906,6 +1910,69 @@ type ScriptRun = Extract<CanonicalEvent, { kind: "script_run" }>;
 
 const setups = new Map<string, { name: string; run: SetupRun }[]>();
 
+/** The settings each run's checkouts are made with, until its log has said what could not be read. */
+const bound = new Map<string, Awaited<ReturnType<typeof bindRun>>>();
+
+async function bind(...args: Parameters<typeof bindRun>): Promise<void> {
+	bound.set(args[0], await bindRun(...args));
+}
+
+interface MomentRun {
+	name: string;
+	moment: ScriptMoment;
+	run: { id: string; results: ScriptResult[] };
+}
+
+const UNREAD: ScriptResult = {
+	status: "unreadable",
+	exitCode: null,
+	output: "",
+};
+
+/** The same each turn, so a command that can't be read is told once for a checkout. */
+const unreadId = (moment: ScriptMoment, checkout = "repo") =>
+	`unread-${moment}:${checkout}`.slice(0, 200);
+
+/** `ran`, with each saved command that can't be read told in its place, for the worktrees the run made. */
+function withUnread(
+	runId: string,
+	ran: MomentRun[],
+	ws: Pick<RunWorkspace, "repos"> | undefined,
+): MomentRun[] {
+	const binding = bound.get(runId);
+	bound.delete(runId);
+	if (!binding) return ran;
+	const out = [...ran];
+	const top = runWorktreeDir(runId);
+	for (const { name, dir } of ws?.repos ?? []) {
+		const at = relative(top, dir);
+		// A borrowed checkout is set up and removed by nobody here.
+		if (at.startsWith("..") || isAbsolute(at)) continue;
+		const { scripts } = {
+			...binding.settings,
+			...binding.roots.get(at.split(sep).join("/")),
+		};
+		const alone = (id: SavedCommandId): MomentRun => ({
+			name,
+			moment: SAVED_COMMAND_SCRIPTS[id].moment,
+			run: {
+				id: unreadId(SAVED_COMMAND_SCRIPTS[id].moment, name),
+				results: [UNREAD],
+			},
+		});
+		if (scripts?.unread?.includes("setup")) {
+			const i = out.findIndex((r) => r.name === name);
+			const made = out[i];
+			if (made) {
+				const results = [UNREAD, ...made.run.results];
+				out[i] = { ...made, run: { ...made.run, results } };
+			} else out.push(alone("setup"));
+		}
+		if (scripts?.unread?.includes("teardown")) out.push(alone("teardown"));
+	}
+	return out;
+}
+
 function noteSetup(runId: string, name: string, run: SetupRun): void {
 	setups.set(runId, [...(setups.get(runId) ?? []), { name, run }]);
 }
@@ -1917,7 +1984,7 @@ const cutShort = (output: string): SetupRun => ({
 });
 
 /**
- * What the worktree's scripts did, as `script_run` in the run's log (#925). Answers the seq the
+ * What the worktree's scripts did, and which saved command can't be read, as `script_run` in the run's log (#925). Answers the seq the
  * agent's events start at after them, so a poller's cursor never passes over one; null when nothing
  * new ran. A run already in the log, as a kept worktree tells it each turn, is not told again.
  */
@@ -1927,7 +1994,14 @@ export async function logWorkspaceSetup(
 	ports: RunPorts,
 	ws?: Pick<RunWorkspace, "repos" | "borrowed">,
 ): Promise<number | null> {
-	const ran = [...(setups.get(runId) ?? []), ...inPlaceTrouble(ws)];
+	const ran = withUnread(
+		runId,
+		[...(setups.get(runId) ?? []), ...inPlaceTrouble(ws)].map((r) => ({
+			...r,
+			moment: "worktree-made",
+		})),
+		ws,
+	);
 	setups.delete(runId);
 	if (!ran.length) return null;
 	// Past every setup seq even when storing them fails part way: the agent's events never reuse one.
@@ -1935,7 +2009,11 @@ export async function logWorkspaceSetup(
 	try {
 		const told = new Set(
 			(await ports.events(runId)).flatMap((e) =>
-				e.kind === "script_run" ? [e.batch] : [],
+				e.kind !== "script_run"
+					? []
+					: e.status === "unreadable"
+						? [e.batch, unreadId(e.moment, e.where)]
+						: [e.batch],
 			),
 		);
 		const fresh = ran.filter(({ run }) => !told.has(run.id));
@@ -1943,9 +2021,9 @@ export async function logWorkspaceSetup(
 		seq = (await ports.lastEventSeq(runId)) + 1;
 		const first = seq;
 		const bodies = await Promise.all(
-			fresh.flatMap(({ name, run }) =>
+			fresh.flatMap(({ name, moment, run }) =>
 				run.results.map((result, i) =>
-					scriptRunBody(runId, "worktree-made", run.id, i, result, name),
+					scriptRunBody(runId, moment, run.id, i, result, name),
 				),
 			),
 		);
@@ -2108,6 +2186,7 @@ async function clearRunWorkspace(
 	}
 	if (settled) return;
 	setups.delete(runId);
+	bound.delete(runId);
 	unbindRun(runId);
 }
 
@@ -2429,7 +2508,7 @@ export async function resolveWorkspace(
 							? "Ran without code: this schedule has no repository."
 							: "Ran without code: this run has no repository.",
 		);
-	await bindRun(runId, {
+	await bind(runId, {
 		project: data.thread?.name ?? data.scheduled?.projectName ?? null,
 		projectId: data.thread?.repositoryId ?? data.scheduled?.repositoryId,
 	});
@@ -2600,7 +2679,7 @@ async function openRoots(
 ): Promise<Workspace> {
 	const runId = data.threadId;
 	await ports.rootFailed?.(runId, null);
-	await bindRun(runId, {
+	await bind(runId, {
 		project: data.thread?.name ?? data.scheduled?.projectName ?? null,
 		projectId: data.thread?.repositoryId ?? data.scheduled?.repositoryId,
 	});

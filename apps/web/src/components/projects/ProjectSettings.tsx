@@ -94,6 +94,15 @@ const ABOUT: Record<FieldKey, [label: string, help: string]> = {
 		"Runs before a worktree is removed, for 60 seconds at most.",
 	],
 };
+/** A saved value that can't be read, and what applies instead. */
+function Unreadable({ instead }: { instead: string }) {
+	return (
+		<p className="text-meta text-danger" data-testid="setting-unreadable">
+			The saved value can't be read, so {instead}.
+		</p>
+	);
+}
+
 const OWNER_ONLY = "Only the owner can change these.";
 
 /** What a project's new threads start with; a plain folder has nothing to set. */
@@ -173,6 +182,7 @@ function MemberFieldRow({
 				testId: `member-setting-${field}`,
 				anchor: `member-setting-${field}-${member.id}`,
 				own: member.override[field] !== undefined,
+				unreadable: member.unreadable?.includes(field) && "the project's",
 				value: { ...data.effective, ...member.override },
 				base: data.effective,
 				save: (set, base, on) =>
@@ -188,7 +198,8 @@ function MemberFieldRow({
 function WorkInRow({ data }: { data: ProjectSettings }) {
 	const update = useUpdateProjectSettings(data.id);
 	const { id, revision } = data;
-	const own = data.override.workIn !== undefined;
+	const unreadable = data.unreadable?.includes("workIn");
+	const own = data.override.workIn !== undefined || !!unreadable;
 	return (
 		<SettingRow
 			className={PANEL_ROW}
@@ -201,7 +212,14 @@ function WorkInRow({ data }: { data: ProjectSettings }) {
 					? () => update.mutate({ id, revision, reset: ["workIn"] })
 					: undefined
 			}
-			below={update.error && <MutationError error={update.error} />}
+			below={
+				(unreadable || update.error) && (
+					<div className="grid gap-2">
+						{unreadable && <Unreadable instead="the app's is used" />}
+						<MutationError error={update.error} />
+					</div>
+				)
+			}
 		>
 			<Select
 				value={
@@ -239,6 +257,8 @@ interface FieldSource {
 	testId: string;
 	anchor?: string;
 	own: boolean;
+	/** Whose value applies because the saved one can't be read. */
+	unreadable?: string | false;
 	value: ProjectValues;
 	base: ProjectValues;
 	/** `base` is the revision the edit was made on; null sends the current one. */
@@ -264,6 +284,7 @@ function ProjectFieldRow({
 			from={{
 				testId: `project-setting-${field}`,
 				own: data.override[field] !== undefined,
+				unreadable: data.unreadable?.includes(field) && "the app's",
 				value: data.effective,
 				base: data.app,
 				save: (set, base, on) =>
@@ -296,7 +317,8 @@ function FieldRow({
 	from: FieldSource;
 }) {
 	const { canEdit, defaultLocation } = data;
-	const { own, pending, testId, value: saved, base } = from;
+	const { unreadable, pending, testId, value: saved, base } = from;
+	const own = from.own || !!unreadable;
 	const [label, help] = ABOUT[field];
 	// Null until something is typed, so a value changed elsewhere shows unless it would cover a draft.
 	const [draft, setDraft] = useState<Draft | null>(null);
@@ -411,8 +433,13 @@ function FieldRow({
 					: undefined
 			}
 			below={
-				(wide || from.error) && (
+				(wide || unreadable || from.error) && (
 					<div className="grid gap-2">
+						{unreadable && (
+							<Unreadable
+								instead={wide ? "no command runs" : `${unreadable} is used`}
+							/>
+						)}
 						{(field === "setup" || field === "teardown") && (
 							<fieldset
 								aria-label={label}

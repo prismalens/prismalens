@@ -418,6 +418,62 @@ const continueInNew = async (id: string) => {
 	return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 };
 
+describe("the settings a thread keeps for each repository", () => {
+	/** Once the turn has let go of the folder, which is after the thread ends. */
+	const removeTree = (id: string, dir: string) =>
+		eventually(
+			() => pl.api<{ removed: boolean }>(`/threads/${id}/workspaces/remove`, { method: "POST", body: { dir } }),
+			(r) => r.removed,
+			`${dir} to be removed`,
+			20_000,
+		);
+
+	it("a saved teardown that can't be read runs nothing, and the other repository's still runs", async () => {
+		const marker = (name: string) => join(pl.workspace, `torn-${name}`);
+		const touch = (name: string) => {
+			const command = `node -e "require('fs').writeFileSync(process.argv[1],'')" "${marker(name)}"`;
+			return { posix: command, windows: command };
+		};
+		const t = await workedThread("frozen-teardown");
+		const prisma = await pl.prisma();
+		for (const [root, teardown] of [[t.p.a, 7], [t.p.b, touch("own")]] as const) {
+			const where = { threadId: t.id, memberId: root.id };
+			const { settings } = await prisma.threadRoot.findFirstOrThrow({ where });
+			await prisma.threadRoot.updateMany({ where, data: { settings: JSON.stringify({ ...JSON.parse(settings), teardown }) } });
+		}
+		await pl.api("/settings/run-workspace", {
+			method: "PUT",
+			body: { ...DEFAULT_RUN_WORKSPACE_SETTINGS, teardown: touch("app") },
+		});
+		try {
+			await removeTree(t.id, t.a);
+			await removeTree(t.id, t.b);
+			expect([t.a, t.b, marker("app"), marker("own")].map((path) => existsSync(path))).toEqual([false, false, false, true]);
+		} finally {
+			await pl.api("/settings/run-workspace", { method: "PUT", body: DEFAULT_RUN_WORKSPACE_SETTINGS });
+		}
+	});
+
+	it("a command that can't be read at the start is told for each repository that takes it", async () => {
+		const p = await plainProject("frozen-unread");
+		const prisma = await pl.prisma();
+		const ofB = { where: { id: p.b.id }, data: { overrides: JSON.stringify({ setup: {}, teardown: 4 }) } };
+		await prisma.repository.update({
+			where: { id: p.id },
+			data: { overrides: JSON.stringify({ setup: 3 }), members: { update: ofB } },
+		});
+		const id = await start(p.id);
+		expect((await ended(id)).status).toBe("completed");
+		const told = (await prisma.threadEvent.findMany({ where: { threadId: id }, orderBy: { seq: "asc" } }))
+			.map((e) => JSON.parse(e.event) as { kind: string; name: string; where: string; status: string })
+			.filter((e) => e.kind === "script_run");
+		expect(told.map((e) => [e.name, e.where, e.status])).toEqual([
+			["Setup", "a", "unreadable"],
+			["Cleanup", "b", "unreadable"],
+		]);
+	});
+});
+
 /** Moves the thread's folders to a location nobody set up here, as on a drive that is not plugged in. */
 async function unplug(id: string, drive: string) {
 	const away = (dir: string) => dir.replace(drive, join(pl.workspace, "unplugged-drive"));
