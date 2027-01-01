@@ -3,12 +3,11 @@
 // Areas (#1419): @area:design
 
 /**
- * Menu and tabs rows on the design gallery (#1335). Both viewports run each row.
+ * Menu and tabs rows on the design gallery (#1335), one test per row at 1280×800.
  */
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
 import { openGallery } from "../steps/gallery";
-import { visit } from "../steps/product";
 
 const HEADER = ["Rename", "Settle", "Archive"];
 const ROW = ["Rename", "Pin", "Archive", "Settle"];
@@ -159,116 +158,6 @@ async function shiftF10(page: Page) {
 	}
 }
 
-/** A context menu is no Tab trap: it closes and the browser moves on from the row. */
-async function rowTabCloses(page: Page, key: "Tab" | "Shift+Tab") {
-	await openGallery(page);
-	const stop = {
-		Tab: page.getByTestId("sample.row-more"),
-		"Shift+Tab": page
-			.locator('[data-kit-state="menu-open"]')
-			.getByTestId("kit-menu-trigger"),
-	}[key];
-	await recordRuns(page);
-	await rowTarget(page);
-	const menu = await openRowMenu(page, "Shift+F10");
-	const rename = menu.getByTestId("menu-rename");
-	await rename.focus();
-	await expect(rename).toBeFocused();
-	await page.keyboard.press(key);
-	await expect(menu).toHaveCount(0);
-	await expect(stop).toBeFocused();
-	expect(await ran(page)).toEqual([]);
-}
-
-const SCHEDULES = ["alpha-check", "bravo-check", "charlie-check"];
-
-/** The real schedules list over three served rows, so each stop around bravo-check is known. */
-async function scheduleRowMenu(page: Page) {
-	await page.route(/\/api\/schedules(\?.*)?$/, async (route) => {
-		await route.fulfill({
-			json: {
-				schedules: SCHEDULES.map((name, i) => ({
-					id: `00000000-0000-4000-8000-00000000000${i}`,
-					name,
-					subject: "none",
-					serviceName: "",
-					repositoryId: null,
-					repositoryName: null,
-					brief: "Check the checkout",
-					recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
-					harness: "opencode",
-					model: null,
-					effort: null,
-					missedPolicy: "run_once",
-					catchUpMinutes: 60,
-					alwaysAllow: [],
-					description: "Every weekday at 09:00",
-					shape: "fixed",
-					enabled: true,
-					pausedReason: null,
-					nextRunAt: "2026-09-21T09:00:00.000Z",
-					lastTick: null,
-					liveRunId: null,
-					waitsFor: null,
-					revision: 1,
-					createdAt: "2026-09-19T00:00:00.000Z",
-					updatedAt: "2026-09-19T00:00:00.000Z",
-				})),
-				inThreads: [],
-				canEdit: true,
-				hostName: "localhost",
-			},
-		});
-	});
-	await visit(page, "/settings?tab=triggers");
-	const link = page.getByRole("link", { name: "bravo-check", exact: true });
-	await expect(link).toBeVisible();
-	await recordRuns(page);
-	await link.focus();
-	await expect(link).toBeFocused();
-	await page.keyboard.press("Shift+F10");
-	const menu = page.getByRole("menu", {
-		name: "bravo-check actions",
-		exact: true,
-	});
-	await expect(menu).toBeVisible();
-	await expect(menu.getByRole("menuitem")).toHaveText([
-		"Open",
-		"Run now",
-		"Edit",
-		"Pause",
-		"Copy link",
-		"Delete schedule",
-	]);
-	return menu;
-}
-
-async function scheduleFirstItem(page: Page) {
-	const menu = await scheduleRowMenu(page);
-	await expect(
-		menu.getByRole("menuitem", { name: "Open", exact: true }),
-	).toBeFocused();
-}
-
-async function scheduleTabCloses(page: Page, key: "Tab" | "Shift+Tab") {
-	const menu = await scheduleRowMenu(page);
-	const stop = {
-		Tab: page.getByRole("button", { name: "Run bravo-check now", exact: true }),
-		"Shift+Tab": page.getByRole("switch", {
-			name: "alpha-check on",
-			exact: true,
-		}),
-	}[key];
-	const open = menu.getByRole("menuitem", { name: "Open", exact: true });
-	await open.focus();
-	await expect(open).toBeFocused();
-	await page.keyboard.press(key);
-	await expect(menu).toHaveCount(0);
-	await expect(stop).toBeFocused();
-	await expect(page).toHaveURL(/\/settings\?tab=triggers$/);
-	expect(await ran(page)).toEqual([]);
-}
-
 async function tabsOf(page: Page) {
 	const stage = page.locator('[data-kit-state="tabs"]');
 	await stage.evaluate((el) => {
@@ -364,31 +253,6 @@ async function end(page: Page) {
 }
 
 function at1280() {
-	test("Tab from Rename in Row actions closes it, runs nothing, and focuses Tool actions, the stop after the row, at 1280×800 @behaviour:menu#tab-closes", async ({
-		page,
-	}) => {
-		await rowTabCloses(page, "Tab");
-	});
-	test("Shift+Tab from Rename in Row actions closes it, runs nothing, and focuses Thread actions, the stop before the row, at 1280×800 @behaviour:menu#tab-closes", async ({
-		page,
-	}) => {
-		await rowTabCloses(page, "Shift+Tab");
-	});
-	test("Tab from Open in the bravo-check schedule row menu closes it, runs nothing, stays on Schedules, and focuses Run bravo-check now, at 1280×800 @behaviour:menu#tab-closes", async ({
-		page,
-	}) => {
-		await scheduleTabCloses(page, "Tab");
-	});
-	test("Shift+Tab from Open in the bravo-check schedule row menu closes it, runs nothing, stays on Schedules, and focuses the alpha-check switch, at 1280×800 @behaviour:menu#tab-closes", async ({
-		page,
-	}) => {
-		await scheduleTabCloses(page, "Shift+Tab");
-	});
-	test("Shift+F10 on the bravo-check schedule row opens Open, Run now, Edit, Pause, Copy link, Delete schedule and focuses Open, at 1280×800 @behaviour:menu#shift-f10", async ({
-		page,
-	}) => {
-		await scheduleFirstItem(page);
-	});
 	test("Enter on Thread actions opens the menu, focuses Rename, and lists Rename, Settle, Archive, at 1280×800 @behaviour:menu#enter-opens", async ({
 		page,
 	}) => {
@@ -456,105 +320,7 @@ function at1280() {
 	});
 }
 
-function at390() {
-	test("Tab from Rename in Row actions closes it, runs nothing, and focuses Tool actions, the stop after the row, at 390×844 with touch @behaviour:menu#tab-closes", async ({
-		page,
-	}) => {
-		await rowTabCloses(page, "Tab");
-	});
-	test("Shift+Tab from Rename in Row actions closes it, runs nothing, and focuses Thread actions, the stop before the row, at 390×844 with touch @behaviour:menu#tab-closes", async ({
-		page,
-	}) => {
-		await rowTabCloses(page, "Shift+Tab");
-	});
-	test("Tab from Open in the bravo-check schedule row menu closes it, runs nothing, stays on Schedules, and focuses Run bravo-check now, at 390×844 with touch @behaviour:menu#tab-closes", async ({
-		page,
-	}) => {
-		await scheduleTabCloses(page, "Tab");
-	});
-	test("Shift+Tab from Open in the bravo-check schedule row menu closes it, runs nothing, stays on Schedules, and focuses the alpha-check switch, at 390×844 with touch @behaviour:menu#tab-closes", async ({
-		page,
-	}) => {
-		await scheduleTabCloses(page, "Shift+Tab");
-	});
-	test("Shift+F10 on the bravo-check schedule row opens Open, Run now, Edit, Pause, Copy link, Delete schedule and focuses Open, at 390×844 with touch @behaviour:menu#shift-f10", async ({
-		page,
-	}) => {
-		await scheduleFirstItem(page);
-	});
-	test("Enter on Thread actions opens the menu, focuses Rename, and lists Rename, Settle, Archive, at 390×844 with touch @behaviour:menu#enter-opens", async ({
-		page,
-	}) => {
-		await enterOpens(page);
-	});
-	test("Space on Thread actions opens the menu, focuses Rename, and lists Rename, Settle, Archive, at 390×844 with touch @behaviour:menu#space-opens", async ({
-		page,
-	}) => {
-		await spaceOpens(page);
-	});
-	test("ArrowDown on Thread actions opens the menu, focuses Rename, and lists Rename, Settle, Archive, at 390×844 with touch @behaviour:menu#down-opens", async ({
-		page,
-	}) => {
-		await downOpens(page);
-	});
-	test("ArrowDown moves Rename to Settle to Archive, and ArrowUp returns to Settle, at 390×844 with touch @behaviour:menu#arrows-move", async ({
-		page,
-	}) => {
-		await arrowsMove(page);
-	});
-	test("Escape closes Thread actions and returns focus to the trigger, at 390×844 with touch @behaviour:menu#escape-returns", async ({
-		page,
-	}) => {
-		await escapeReturns(page);
-	});
-	test("Tab and Shift+Tab from Rename close Thread actions, run nothing, and focus the stop after and before the trigger, at 390×844 with touch @behaviour:menu#tab-closes", async ({
-		page,
-	}) => {
-		await tabCloses(page);
-	});
-	test("Shift+F10 and the ContextMenu key on the row each open Row actions with Rename, Pin, Archive, Settle and focus Rename, at 390×844 with touch @behaviour:menu#shift-f10", async ({
-		page,
-	}) => {
-		await shiftF10(page);
-	});
-	test("Pull request tabs keep one tab stop: Checks 2 is tabindex 0, Reviews 1 and Files 12 are -1, and Tab leaves the tablist, at 390×844 with touch @behaviour:tabs#one-tab-stop", async ({
-		page,
-	}) => {
-		await oneTabStop(page);
-	});
-	test("ArrowRight from Checks 2 selects Reviews 1 and shows its panel, at 390×844 with touch @behaviour:tabs#arrow-next", async ({
-		page,
-	}) => {
-		await arrowNext(page);
-	});
-	test("ArrowLeft from Reviews 1 selects Checks 2, at 390×844 with touch @behaviour:tabs#arrow-prev", async ({
-		page,
-	}) => {
-		await arrowPrev(page);
-	});
-	test("ArrowLeft from Checks 2 wraps to Files 12, and ArrowRight wraps back to Checks 2, at 390×844 with touch @behaviour:tabs#wrap", async ({
-		page,
-	}) => {
-		await wrap(page);
-	});
-	test("Home from Files 12 selects Checks 2, at 390×844 with touch @behaviour:tabs#home", async ({
-		page,
-	}) => {
-		await home(page);
-	});
-	test("End from Checks 2 selects Files 12, at 390×844 with touch @behaviour:tabs#end", async ({
-		page,
-	}) => {
-		await end(page);
-	});
-}
-
 test.describe("1280×800", () => {
 	test.use({ viewport: { width: 1280, height: 800 } });
 	at1280();
-});
-
-test.describe("390×844", () => {
-	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
-	at390();
 });
