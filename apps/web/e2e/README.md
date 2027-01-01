@@ -19,19 +19,9 @@ Playwright, driving the real app against fake agents. CI runs it as `e2e-browser
 
 ## Writing a journey
 
-A journey is a Gherkin scenario in `e2e/features/`. Steps speak only in what a user sees and does. Use the product API to open a manual case and start its run. For historical alert data, use `storedAlertCase` from `steps/product.ts`. A walk finding is fixed together with the journey that would have caught it.
+A journey is a Gherkin scenario in `e2e/features/`. Steps speak only in what a user sees and does. When to write a test at all: `AGENTS.md` → *Invariants*.
 
-`e2e/features/live-updates.feature` is the smallest example. A case can stay idle until the operator acts:
-
-```ts
-const made = await storedAlertCase(page, {
-	name: unique("CheckoutSlow"),
-	service: QUIET,
-	quiet: true,
-});
-```
-
-Fixtures from `steps/fixtures.ts`: `unique` (alert names unique per scenario, so parallel scenarios never see each other's), `agents` (install or hide the fake agents for one scenario), `release` and `hold` (let a held run go on to its report).
+Fixtures from `steps/fixtures.ts`: `unique` (names unique per scenario, so parallel scenarios never see each other's), `agents` (install or hide the fake agents for one scenario), `release` and `hold` (let a held run go on to its report).
 
 Tags:
 - `@responsive` also runs the feature on the `Pixel 7` and `iPad (gen 7)` projects, nightly in `e2e-browser-mobile.yml`. Tag a feature whose layout matters on a phone.

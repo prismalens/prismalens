@@ -13,7 +13,7 @@ Test behaviour once its shape settles. The app changes weekly, so a test pins wh
 
 Each test file gets a home: `vitest.home.global.mts`. A test file under `scripts/` imports `scripts/lib/test-temp.mjs` first: its temp folder is then removed when it ends, and a leftover fails it. Run roots are OS-locked, so the next run removes a killed run's root (`scripts/lib/run-root.mjs`).
 
-A frontend unit test that reaches the API fails (`apps/web/src/test-setup.ts`): mock the hook or give the component the data it reads. Every PR touching `apps/web` ships or extends a spec covering its changed surface.
+A frontend unit test that reaches the API fails (`apps/web/src/test-setup.ts`): mock the hook or give the component the data it reads.
 
 ## Time and timeouts
 
@@ -27,7 +27,7 @@ An api `*.spec.ts` is small: fake clock, no database, process or socket (Biome f
 
 ## Journeys and scenarios
 
-[Core journeys](journeys.md) share steps across targets. Browser journeys (`apps/web/e2e/features/*.feature`) and API scenarios (`apps/runtime/test/scenarios/`) start runs through the product. Use a manual case with a stored alert for historical data. A walk finding is fixed together with the journey or scenario that would have caught it. How to write one, run the suite and read its reports: `apps/web/e2e/README.md`.
+[Core journeys](journeys.md) share steps across targets. Browser journeys (`apps/web/e2e/features/*.feature`) and API scenarios (`apps/runtime/test/scenarios/`) start runs through the product. A walk finding is fixed together with the journey or scenario that would have caught it. How to write one, run the suite and read its reports: `apps/web/e2e/README.md`.
 
 ## Flaky e2e tests
 
