@@ -51,8 +51,6 @@ It then runs in the non-blocking `chromium-quarantine` and `journeys-quarantine`
 gh workflow run e2e-browser.yml --ref <branch> -f linux='[1]' -f windows='[]' -f specs=e2e/thread-list -f repeat_each=10
 ```
 
-`pnpm ci:local <job|file:job> [--shard N] [-- act args]` runs a Linux job and its needs under act 0.2.98 in the image `.actrc` pins by digest. On Windows, run it from a clone inside a WSL distro with Docker. `scripts/ci-local.mjs` explains its defaults. act ignores `concurrency`, `timeout-minutes` and OIDC, so a pass here does not replace the hosted run.
-
 ## The agent loop
 
 A PR never waits on a live model, and nothing here spends money on one.

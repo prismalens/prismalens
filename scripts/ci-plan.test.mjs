@@ -1315,7 +1315,6 @@ test("a PR whose only change is a runs-on edit to ci.yml's unit tests builds and
 test("root files and scripts run the tiers whose jobs read them", () => {
 	/** @type {[string, string[]][]} */
 	const table = [
-		[".actrc", []],
 		[".github/positioning.json", []],
 		["release-please-config.json", []],
 		["tools/lint/no-direct-clock.grit", []],
