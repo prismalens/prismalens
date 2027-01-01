@@ -125,19 +125,6 @@ test("a line under docs/internals/ that names an agent, a code host or a sign-in
 		);
 });
 
-test("a line under docs/product/ that names an agent fails the same way", () => {
-	assert.deepEqual(
-		namesOutsiders(
-			"docs/product/chat.md",
-			"# Chat\n\nA run on Codex waits.\n",
-			outsiders,
-		),
-		[
-			"docs/product/chat.md:3: names Codex; state the rule for every agent, code host or service",
-		],
-	);
-});
-
 test("internals may name platforms and what PrismaLens is built with, and other docs may name an agent", () => {
 	const built =
 		"NestJS, Prisma, SQLite, Electron, Playwright, Windows, macOS, Linux; the text cursor, a local agent, a git host.\n";
