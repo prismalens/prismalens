@@ -773,7 +773,9 @@ export function judgePack(
 			members(m, "falseAlarm"),
 			(id) => `${id}:`,
 		),
-		[EVIDENCE_SLOT]: inputs.evidence ? evidenceText(inputs.evidence) : "",
+		[EVIDENCE_SLOT]: inputs.evidence?.checks
+			? evidenceText(inputs.evidence)
+			: "",
 		[RULES_SLOT]: bullets(
 			members(m, "judgeRule"),
 			(_, v) => `${cell(v.title)}.`,
