@@ -274,7 +274,7 @@ describe("Add agent tiles (#907)", () => {
 		expect(tileState(status({ checked: null }))).toBe("Ready");
 	});
 
-	it("offers Grok Build and not Cursor (legacy), whose terms bar automated use", async () => {
+	it("offers Grok Build and not Cursor (legacy), which Grok Build replaces", async () => {
 		await render();
 		expect(q("add-agent-tile-grok")?.textContent).toContain("Grok Build");
 		expect(q("add-agent-tile-grok-state")?.textContent).toBe("Sign-in needed");

@@ -580,7 +580,6 @@ for (const agentId of HARNESS_IDS) {
 				if (agentId === "codex" && host.id === "gitlab" && remote && path)
 					await test.step(`Known failure: ${STALE_REMOTE} until expiry`, () =>
 						assertStaleRemote(page, id, `${remote}/${path}`));
-				// A person's fork of an interactive-only agent is not automation (#1549).
 				if (agentId === "cursor" && host.id === "none")
 					await test.step("A person's fork of a Cursor thread runs on Cursor", async () => {
 						const text = "Fork the journey by hand";

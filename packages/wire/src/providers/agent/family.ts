@@ -9,13 +9,9 @@ import {
 	type SignInMethod,
 } from "../descriptor.ts";
 
-export {
-	type SignInEnv,
-	type SignInMethod,
-	TERMS_RUNS,
-	type Terms,
-	type TermsRuns,
-	type TermsSource,
+export type {
+	SignInEnv,
+	SignInMethod,
 } from "../descriptor.ts";
 
 /** agent-host's permission levels; config's derivation fails to type-check if they part. */
@@ -208,7 +204,7 @@ export interface AgentFacts {
 	commandSetByUser?: true;
 	/** Its row gained `loginEnvKeys` after release, so a stop saved before holds no login folder. */
 	loginEnvKeysAddedLater?: true;
-	legacy?: { successor: string; scheduleNotice: string };
+	legacy?: { successor: string };
 	/** Where its own config lives, so What loads reads it from disk (#1180 §3.1); absent, not readable. */
 	configLayout?: ConfigLayout;
 	/**
@@ -277,44 +273,6 @@ export function channelOf(pin: AgentPin): InstallChannel {
 	throw new Error(
 		`${pin.cli.package}: channel ${pin.cli.channel} is not npm or pypi`,
 	);
-}
-
-/**
- * Alibaba's Coding Plan key, in whichever agent's env carries it: the plan's own terms bar
- * non-interactive use in any tool, so it is its own sign-in path ahead of the agent's key.
- */
-export function codingPlan(
-	keys: readonly (string | Omit<SignInEnv, "prefix">)[],
-	baseUrl?: string,
-): SignInMethod {
-	return {
-		id: "coding-plan",
-		label: "Alibaba Coding Plan key (sk-sp-)",
-		steps: ["credentials"],
-		env: [
-			...keys.map((k) => ({
-				...(typeof k === "string" ? { name: k } : k),
-				prefix: "sk-sp-",
-			})),
-			...(baseUrl
-				? [
-						{
-							name: baseUrl,
-							prefix: "https://coding-intl.dashscope.aliyuncs.com",
-						},
-					]
-				: []),
-		],
-		terms: {
-			runs: "interactive-only",
-			source: {
-				url: "https://www.alibabacloud.com/help/en/model-studio/coding-plan",
-				clause:
-					"Using API calls for automated scripts, custom application backends, or any non-interactive batch call scenarios is prohibited.",
-				readOn: "2026-12-15",
-			},
-		},
-	};
 }
 
 /** The pin's `tested`, spread into the facts only when a compatibility run recorded one. */

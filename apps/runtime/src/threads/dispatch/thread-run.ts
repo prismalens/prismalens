@@ -47,9 +47,7 @@ import {
 	HARNESS_IDS,
 	HARNESS_REGISTRY,
 	type HarnessId,
-	harnessTermsGate,
 	type ModelSource,
-	type RunStarter,
 	reopens,
 	resolveAccess,
 	resolveHarnessModel,
@@ -137,7 +135,6 @@ import {
 	watchReceipt,
 } from "./harness-receipt.js";
 import {
-	appOf,
 	fromSystem,
 	jobMessage,
 	openingOrigin,
@@ -366,17 +363,6 @@ async function runJobInternal(
 			...(consent ? ([consent] as const) : []),
 		);
 		const secrets = await secretOptions(ports, data.threadId, runtime, files);
-		refuseByTerms(
-			selection.harness,
-			runtime,
-			secrets,
-			// A sign-in only a person may drive refuses an app's message too.
-			appOf(data)
-				? "app"
-				: data.thread?.byAgent && data.startedBy !== "person"
-					? "schedule"
-					: startedByOf(data),
-		);
 		// Off the run's path: a slow or failing title never delays it (#1101).
 		const firstText = data.chat?.text;
 		if (job.attempts <= 1 && !data.toolFree && firstText)
@@ -980,20 +966,6 @@ async function runFollowUp(
 			...(consent ? ([consent] as const) : []),
 		);
 		const secrets = await secretOptions(ports, id, runtime, files);
-		// A follow-up is a person's message; a run a restart recovers is its starter's.
-		refuseByTerms(
-			harness,
-			runtime,
-			secrets,
-			// A wake or an app is refused even on a person's thread: the terms ask for a person (#1549).
-			appOf(data)
-				? "app"
-				: resume.wakeId
-					? "schedule"
-					: resume.restart || said.origin.kind !== "person"
-						? startedByOf(data)
-						: "person",
-		);
 		if (!runtime.launch && !harnessLaunch(row, launchProbeOfRuntime(runtime)))
 			throw new Error(`${row.label} is no longer installed.`);
 		const { workspace, existed, moved } = inv.workspace
@@ -1676,21 +1648,6 @@ export function followUpModelSource(
 	return now.model === model ? now.source : "operator";
 }
 
-/** Throws, before the agent starts, when the sign-in the run's env (secrets included) uses bars this starter (#1252). */
-function refuseByTerms(
-	harness: HarnessId,
-	runtime: AgentRuntime,
-	secrets: Pick<RunThreadOptions, "env">,
-	startedBy: RunStarter,
-): void {
-	const gate = harnessTermsGate(
-		harness,
-		{ ...process.env, ...runtime.env, ...secrets.env },
-		startedBy,
-	);
-	if (gate) throw new Error(gate.refuse);
-}
-
 /** No turn clock, and an ask waits until it is answered or the run is stopped, whoever started the thread. */
 const OPEN_ENDED = { askTimeoutMs: null, questionTimeoutMs: null } as const;
 
@@ -1705,10 +1662,12 @@ function ratingConsent(data: ThreadJobData) {
 }
 
 /**
- * Who started the thread, for a vendor's terms and for consent only: it never changes what the
+ * Who started the thread, for consent only: it never changes what the
  * run may reach or ask. A job from before #1020 says it by `scheduled`.
  */
-export function startedByOf(data: ThreadJobData): RunStarter {
+export function startedByOf(
+	data: ThreadJobData,
+): NonNullable<ThreadJobData["startedBy"]> {
 	return data.startedBy ?? (data.scheduled ? "schedule" : "person");
 }
 

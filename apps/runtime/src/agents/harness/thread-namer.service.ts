@@ -6,11 +6,7 @@
  * a small model on the thread's own agent replaces the instant title once. Never awaited
  * by a run, and any failure keeps the instant title.
  */
-import {
-	automaticRunNotice,
-	HARNESS_IDS,
-	type HarnessId,
-} from "@prismalens/wire/config/harness";
+import { HARNESS_IDS, type HarnessId } from "@prismalens/wire/config/harness";
 import {
 	THREAD_TITLE_LENGTH,
 	type ThreadTitleSettings,
@@ -116,7 +112,6 @@ export class ThreadNamerService {
 		first: string,
 		force = false,
 	): Promise<NameOutcome> {
-		if (!force && automaticRunNotice(agent)) return "off";
 		if (this.inFlight.has(runId)) return "kept";
 		this.inFlight.add(runId);
 		let releaseProgram: (() => void) | undefined;

@@ -251,7 +251,7 @@ const OUTSIDE = [
 	[/^\.github\/workflows\//, []],
 	// Scripts whose tests run in `lint` and that only other workflows, the nightly or a person run.
 	[
-		/^scripts\/(admission-rows|admission-row|rehearsal-record|ci-plan|ci-gate-report|ci-local|ci-cache|nightly-version|workflow-pins|workflow-publishers|acp-registry-snapshot|sync-models|agent-facts|agent-report-rows|agent-terms|audit-verdict|health-report|mirror-plan|mirror-release|mutation-report|prune-nightlies|release-artifacts|release-complete|release-notes|report-failure|check-release-paths|dependabot-app-lock|no-pinned-versions|spdx-headers|docs-check|check-encoding|check-powershell|check-spawn-hidden|check-async-ratchet|positioning|install-hooks|setup-worktree|e2e-libs|cross-os-app-boot|packed-telemetry-check)(\.test)?\.mjs$/,
+		/^scripts\/(admission-rows|admission-row|rehearsal-record|ci-plan|ci-gate-report|ci-local|ci-cache|nightly-version|workflow-pins|workflow-publishers|acp-registry-snapshot|sync-models|agent-facts|agent-report-rows|audit-verdict|health-report|mirror-plan|mirror-release|mutation-report|prune-nightlies|release-artifacts|release-complete|release-notes|report-failure|check-release-paths|dependabot-app-lock|no-pinned-versions|spdx-headers|docs-check|check-encoding|check-powershell|check-spawn-hidden|check-async-ratchet|positioning|install-hooks|setup-worktree|e2e-libs|cross-os-app-boot|packed-telemetry-check)(\.test)?\.mjs$/,
 		[],
 	],
 	[

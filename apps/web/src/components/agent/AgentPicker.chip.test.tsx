@@ -114,7 +114,7 @@ const codexAgent = (extra: Partial<HarnessStatus> = {}) =>
 
 async function openChip(
 	harness: HarnessStatus,
-	props: { onPick?: () => void; scheduled?: boolean } = {},
+	props: { onPick?: () => void } = {},
 ) {
 	const host = document.createElement("div");
 	document.body.appendChild(host);
@@ -126,7 +126,6 @@ async function openChip(
 					harness={harness}
 					model=""
 					onPick={props.onPick ?? vi.fn()}
-					scheduled={props.scheduled}
 				/>
 			</TooltipProvider>,
 		),
@@ -291,26 +290,6 @@ describe("ModelChip", () => {
 		}
 	});
 
-	it("search on a schedule leaves out an interactive-only agent", async () => {
-		mockHarnesses = [
-			openAgent(),
-			agent("cursor", "Cursor (legacy)", [
-				entry("sonnet-cursor", "Sonnet Cursor"),
-			]),
-			claudeAgent(),
-		];
-		const close = await openChip(openAgent(), { scheduled: true });
-		try {
-			await type("sonnet");
-			expect(listed()).toEqual([
-				["OpenCode", "Sonnet 5.5", ["opencode"]],
-				["Claude Code", "Sonnet 5.5", ["claude-code"]],
-			]);
-		} finally {
-			await close();
-		}
-	});
-
 	it("keeps the first listing's name and training warning for duplicate model IDs when browsing and searching", async () => {
 		const h = agent("opencode", "OpenCode", [
 			{ ...entry("shared", "First"), training: true },
@@ -444,72 +423,6 @@ describe("ModelChip", () => {
 		} finally {
 			await act(async () => root.unmount());
 			mockSettings = { harness: "opencode", models: {} };
-			document.body.innerHTML = "";
-		}
-	});
-
-	it("on a schedule, a runnable Cursor (legacy) lists no model, says Interactive use only, and Starred keeps only OpenCode", async () => {
-		const cursor: HarnessStatus = {
-			...opencode,
-			id: "cursor",
-			label: "Cursor",
-			binary: "cursor-agent",
-			models: {
-				source: "harness",
-				asOf: "",
-				entries: [{ id: "cursor-fast", name: "Cursor Fast", status: null }],
-			},
-		};
-		mockHarnesses = [cursor, opencode];
-		mockSettings = {
-			harness: "opencode",
-			models: { cursor: "cursor-fast", opencode: GOOGLE_MODEL },
-		};
-		const onPick = vi.fn();
-		const host = document.createElement("div");
-		document.body.appendChild(host);
-		const root = createRoot(host);
-		try {
-			await act(async () =>
-				root.render(
-					<TooltipProvider>
-						<ModelChip harness={cursor} model="" onPick={onPick} scheduled />
-					</TooltipProvider>,
-				),
-			);
-			await act(async () =>
-				(
-					host.querySelector("[data-testid=agent-picker]") as HTMLButtonElement
-				).click(),
-			);
-			// The full explanation stays on the schedule form.
-			expect(
-				Array.from(document.body.querySelectorAll("*"))
-					.filter((el) => el.children.length === 0)
-					.map((el) => el.textContent),
-			).toContain("Interactive use only");
-			expect(document.body.textContent).not.toContain(
-				"terms don't allow automated use",
-			);
-			const rows = () =>
-				Array.from(
-					document.body.querySelectorAll("[data-testid=model-option]"),
-				).map((r) => r.textContent);
-			expect(rows()).not.toContain("Cursor Fast");
-			await act(async () =>
-				(
-					document.body.querySelector(
-						"[data-testid=rail-starred]",
-					) as HTMLButtonElement
-				).click(),
-			);
-			expect(rows()).toEqual(["Gemini 4 Neon"]);
-			expect(onPick).not.toHaveBeenCalled();
-		} finally {
-			await act(async () => root.unmount());
-			mockHarnesses = [opencode];
-			mockSettings = { harness: "opencode", models: {} };
-			host.remove();
 			document.body.innerHTML = "";
 		}
 	});

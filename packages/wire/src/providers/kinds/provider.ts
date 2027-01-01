@@ -3,7 +3,7 @@
 
 import { z } from "zod";
 import { defineKind } from "../../registry/index.ts";
-import { defineProvider, FAMILIES, TERMS_RUNS } from "../descriptor.ts";
+import { defineProvider, FAMILIES } from "../descriptor.ts";
 import {
 	aliasesFree,
 	entryPointsDeclared,
@@ -15,25 +15,6 @@ import {
 
 const text = z.string().trim().min(1);
 const zod = z.custom<z.ZodType>((v) => v instanceof z.ZodType, "a zod schema");
-const source = z
-	.object({
-		url: z.url({ protocol: /^https$/ }),
-		clause: text,
-		readOn: z.iso.date(),
-	})
-	.strict();
-const terms = z
-	.object({
-		runs: z.enum(TERMS_RUNS),
-		source,
-		against: z.optional(source),
-		usagePolicy: source.shape.url.optional(),
-		gaps: z.optional(z.array(text).min(1)),
-	})
-	.strict()
-	.refine((t) => t.runs !== "unknown" || !!t.gaps, {
-		message: "an unknown verdict names the pages it could not read in gaps",
-	});
 
 export const provider = defineKind({
 	name: "provider",
@@ -110,16 +91,11 @@ export const provider = defineKind({
 									z
 										.object({
 											name: text,
-											prefix: z.optional(text),
-											when: z.optional(
-												z.object({ name: text, is: text }).strict(),
-											),
 										})
 										.strict(),
 								),
 							),
 							acp: z.optional(text),
-							terms,
 						}),
 					),
 				),

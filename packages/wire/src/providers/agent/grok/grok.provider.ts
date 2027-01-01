@@ -30,24 +30,6 @@ export const grok = defineAgent({
 				label: "Grok account",
 				steps: ["terminal", "browser"],
 				acp: "grok.com",
-				terms: {
-					runs: "allowed",
-					source: {
-						url: "https://docs.grok.com/build/cli/headless-scripting",
-						clause:
-							"Use headless mode for scripts, bots, or other machine-friendly tasks.",
-						readOn: "2026-12-15",
-					},
-					against: {
-						url: "https://spacexsi.com/legal/acceptable-use-policy",
-						clause:
-							"Accessing the Services through unauthorized automated or non-human means, whether through a bot, script, or otherwise",
-						readOn: "2026-12-15",
-					},
-					gaps: [
-						"Which terms cover a grok.com login backed by an old Cursor plan is unconfirmed.",
-					],
-				},
 			},
 			{
 				id: "api-key",
@@ -55,15 +37,6 @@ export const grok = defineAgent({
 				steps: ["credentials"],
 				env: [{ name: "XAI_API_KEY" }],
 				acp: "xai.api_key",
-				terms: {
-					runs: "allowed",
-					source: {
-						url: "https://docs.grok.com/build/cli/headless-scripting",
-						clause:
-							"Use headless mode for scripts, bots, or other machine-friendly tasks.",
-						readOn: "2026-12-15",
-					},
-				},
 			},
 		],
 	},

@@ -2315,7 +2315,6 @@ export function Composer({
 									{tools}
 									{!agentless && (
 										<AgentControl
-											scheduled={scheduled}
 											harness={harness}
 											model={choice.model}
 											known={choice.recorded ?? "default"}

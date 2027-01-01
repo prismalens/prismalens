@@ -30,7 +30,6 @@ import {
 	bootWithAgent,
 	completed,
 	dispatching,
-	ended,
 	personsThread,
 	promptsWith,
 	row,
@@ -148,42 +147,16 @@ describe("a thread in a worktree", () => {
 	});
 });
 
-/** The vendor's own clause, as the refusal quotes it. */
-const BARRED = "any non-interactive batch call scenarios is prohibited";
-
-describe("a sign-in its vendor keeps to people", () => {
-	it("refuses an app's start before the agent gets it", async () => {
-		vi.stubEnv("ANTHROPIC_API_KEY", "sk-sp-not-a-key");
-		try {
-			const id = threadOf(await startAs(app, { text: "Start by the app" }));
-			const refused = await ended(id);
-			expect(refused.status).toBe("failed");
-			expect(refused.error).toMatch(/^Connected apps can't use Claude Code on /);
-			expect(refused.error).toContain(BARRED);
-			expect(promptsWith("Start by the app")).toEqual([]);
-		} finally {
-			vi.unstubAllEnvs();
-		}
-	});
-
-	it("refuses an app's message before the agent gets it, and still runs the person's in the same thread", async () => {
+describe("an app on a plan key", () => {
+	it("starts a thread and sends to a person's, and the agent gets both", async () => {
 		const id = await personsThread("Look at the plan key");
 		vi.stubEnv("ANTHROPIC_API_KEY", "sk-sp-not-a-key");
 		try {
+			await completed(threadOf(await startAs(app, { text: "Start by the app" })));
 			threadOf(await sendAs(app, id, { text: "By the app" }));
-			await ended(id);
-			expect(promptsWith("By the app")).toEqual([]);
-			const events = await prisma.threadEvent.findMany({
-				where: { threadId: id },
-			});
-			const refusals = events.filter((e) => e.event.includes(BARRED));
-			expect(refusals).toHaveLength(1);
-			expect(JSON.parse(refusals[0]?.event ?? "{}").message).toMatch(
-				/^Connected apps can't use Claude Code on /,
-			);
-			expect((await say(id, "By the person")).status).toBe(202);
 			await completed(id);
-			expect(promptsWith("By the person")).toEqual(["By the person"]);
+			expect(promptsWith("Start by the app")).toHaveLength(1);
+			expect(promptsWith("By the app")).toHaveLength(1);
 		} finally {
 			vi.unstubAllEnvs();
 		}
