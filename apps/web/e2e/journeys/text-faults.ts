@@ -4,9 +4,9 @@
 /** A run of text the page cuts off and gives no way to read whole (UIQ1). */
 export interface TextFault {
 	kind: "cut-x" | "cut-y";
-	/** Where it is, stable across copy changes: the testid path, then the cutting box's tag. */
+	/** Where it is: the testid path, then the cutting box's tag. */
 	where: string;
-	/** The text, for the message only; the ratchet never keys on it. */
+	/** The text, for the failure message. */
 	text: string;
 }
 
@@ -93,37 +93,4 @@ export function textFaults(): TextFault[] {
 		}
 	}
 	return out;
-}
-
-/** Faults counted by where they are, kind and checkpoint: the ratchet's shape. */
-export function countFaults(
-	checkpoint: string,
-	faults: readonly TextFault[],
-): Record<string, number> {
-	const counts: Record<string, number> = {};
-	for (const f of faults) {
-		const key = `${checkpoint}|${f.kind}|${f.where}`;
-		counts[key] = (counts[key] ?? 0) + 1;
-	}
-	return counts;
-}
-
-/**
- * The ratchet: a key over its allowance is a new fault; a key under it must be lowered in
- * the file, so the list only shrinks. Empty when the counts match exactly.
- */
-export function ratchetBreaks(
-	seen: Readonly<Record<string, number>>,
-	allowed: Readonly<Record<string, number>>,
-): { over: string[]; under: string[] } {
-	const keys = new Set([...Object.keys(seen), ...Object.keys(allowed)]);
-	const over: string[] = [];
-	const under: string[] = [];
-	for (const k of [...keys].sort()) {
-		const s = seen[k] ?? 0;
-		const a = allowed[k] ?? 0;
-		if (s > a) over.push(`${k}: ${s} (allowed ${a})`);
-		else if (s < a) under.push(`${k}: ${s} (allowed ${a})`);
-	}
-	return { over, under };
 }

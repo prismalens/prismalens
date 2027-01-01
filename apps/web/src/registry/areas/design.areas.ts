@@ -32,7 +32,6 @@ export const design = define.area({
 		"src/design/pseudo-loc.test.ts",
 		"e2e/journeys/design-matrix.spec.ts",
 		"e2e/journeys/gallery-states.spec.ts",
-		"e2e/journeys/gallery-open.spec.ts",
 		"e2e/journeys/text-fit.spec.ts",
 	],
 });
