@@ -439,7 +439,8 @@ Then(
 			["claude-code", []],
 			// Its fake lists no workspace-write mode, which that level needs.
 			["codex", ["Auto-accept edits"]],
-			["opencode", []],
+			// It has no reviewer PrismaLens can select.
+			["opencode", ["Auto"]],
 		] as const) {
 			await pickAgent(page, id);
 			await page.reload();
