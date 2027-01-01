@@ -14,6 +14,10 @@ A project is a folder the user added: usually a git repository, sometimes a plai
 
 **A project's settings sit over the app's.** Each value inherits alone, so an app change reaches every project without its own; an empty value is a choice. Only the owner edits them, because setup and teardown run on the host.
 
+**A value that can't be read falls back alone.** The project's other values stay as they are, a save never drops one the person didn't change, and the project's settings show which value can't be read. Where it is a setup or teardown command, no command runs in its place, and the thread says so.
+
+**A thread doesn't run without a folder it asked for.** When the project's folder or one of its repositories can't be opened, the turn doesn't start. The thread says which folder and why, and offers Retry; the message waits in the queue. Where the other repositories did open, the person may continue without the missing one. A thread with no project is not affected.
+
 **A project outlives its folder.** When the folder is gone, Locate keeps the project's id, threads and settings, and repairs its worktrees' links.
 
 **Plain folders.** Without git, a run works in place. Starting git waits until no run or lease is near it.
@@ -24,11 +28,15 @@ A project is a folder the user added: usually a git repository, sometimes a plai
 
 **URL projects share a mirror.** Each git URL gets one bare mirror under app data, and its threads branch from it.
 
-**A deleted worktree is never rebuilt in silence.** Its uncommitted work is lost, so the person picks a new worktree or Stop. A drive that does not answer is not deleted.
+**A worktree deleted outside PrismaLens is never rebuilt in silence.** Its uncommitted work is lost, so the person picks a new worktree or Stop. A drive that does not answer is not deleted.
 
 **Removing a project hides it.** Its threads and schedules hide too, nothing on disk is deleted, and adding it again restores all. Running threads must stop first.
 
-**A thread's worktree goes when the thread is settled or archived, if nothing would be lost.** Otherwise it stays, and the thread says why. When worktrees are removed is a setting, and this is its default.
+**A thread's worktree goes when the thread is settled or archived, if nothing would be lost.** Uncommitted edits, untracked files and commits that were never pushed keep it, and the thread says why. Of the files git ignores, installed packages and build output don't keep it; any other, such as a `.env` that differs from the project's own, does.
+
+**A message to a thread whose worktree has gone makes it again.** It starts at the thread's last commit, and setup runs again.
+
+**When worktrees are removed is a setting.** When the thread is settled, which is the default, or never until the person removes them.
 
 **A failed setup command doesn't stop the thread.** The thread starts, and the person and the agent are told which step failed.
 
