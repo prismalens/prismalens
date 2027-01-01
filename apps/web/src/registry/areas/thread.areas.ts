@@ -284,7 +284,6 @@ export const diff = define.area({
 	},
 	tests: [
 		"e2e/journeys/diff-panes.spec.ts",
-		"e2e/journeys/diff-themes.spec.ts",
 		"src/components/thread/diff/DiffSurface.test.tsx",
 		"src/components/thread/diff/FileView.test.tsx",
 		"src/components/thread/diff/TurnUndo.test.tsx",

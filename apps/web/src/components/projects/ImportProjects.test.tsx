@@ -503,7 +503,6 @@ describe("ImportProjects onOpenRows (#1239 round 2)", () => {
 });
 
 describe("ImportProjects scan notes (#1239 round 2)", () => {
-	// The drawn middots are read in e2e/journeys/import-list-look.spec.ts: jsdom has no ::after.
 	it("gives every note the after: class that draws the middot and the last: class that removes it", () => {
 		const agents = SCAN.agents;
 		SCAN.agents = [

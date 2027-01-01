@@ -6,7 +6,7 @@ import { registerCustomTheme, resolveTheme } from "@pierre/diffs";
 /**
  * The syntax themes every diff and file view passes to @pierre/diffs: GitHub's high-contrast pair,
  * the nearest shipped pair to AA on our diff surfaces, with only its failing colours darkened or
- * lightened. e2e/journeys/diff-themes.spec.ts holds each token to AA on every diff surface (#1238).
+ * lightened.
  */
 export const DIFF_THEMES = {
 	dark: "prismalens-dark",

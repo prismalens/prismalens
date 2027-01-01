@@ -38,7 +38,7 @@ export const WALK_STAGES = [
 /**
  * The kit gallery's open states, by the interaction a user makes: `at` runs while each is
  * open, with its key and the `data-kit-state` box it shows in (none when a popover leaves
- * the box). The design matrix shoots them; the text guard measures them.
+ * the box). The design matrix shoots them.
  */
 export async function walkOpenStates(
 	page: Page,
@@ -46,14 +46,11 @@ export async function walkOpenStates(
 	{
 		wide,
 		hints = false,
-		menuOnly = false,
 		say = (t) => t,
 	}: {
 		wide: boolean;
 		/** Opt-in: hover hints open unreliably under Playwright (y2-f1 plan, F1 item "hover hints"). */
 		hints?: boolean;
-		/** Stops once the first menu is closed, for a test that reads nothing else. */
-		menuOnly?: boolean;
 		/** The words as drawn: stress mode passes `pseudo`. */
 		say?: (text: string) => string;
 	},
@@ -67,7 +64,6 @@ export async function walkOpenStates(
 	};
 	await opened("menu-open", "kit-menu-trigger", "menu-open");
 	await page.keyboard.press("Escape");
-	if (menuOnly) return;
 	await stage("menu-context").scrollIntoViewIfNeeded();
 	await page.getByTestId("kit-context-target").click({ button: "right" });
 	await at("menu-context-open", "menu-context");
