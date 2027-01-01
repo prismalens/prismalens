@@ -27,20 +27,6 @@ An api `*.spec.ts` is small: fake clock, no database, process or socket (Biome f
 
 [Core journeys](journeys.md) share steps across targets. Browser journeys (`apps/web/e2e/features/*.feature`) and API scenarios (`apps/runtime/test/scenarios/`) start runs through the product. A walk finding is fixed together with the journey or scenario that would have caught it. How to write one, run the suite and read its reports: `apps/web/e2e/README.md`.
 
-## Flaky e2e tests
-
-A test that passes only on a retry is quarantined, not retried. Tag it `@quarantine` with its open `bug` issue's number on the same line as the tag, one issue per test:
-
-```gherkin
-  # Quarantined: #891 - the inbox's new-alert-row journey passes on its first attempt
-  @quarantine #891
-  Scenario: A new thread's row appears without a reload
-```
-
-It then runs in the non-blocking `chromium-quarantine` and `journeys-quarantine` projects, and the issue closes only when the tag comes off. On the default branch a failing one opens or updates the `Quarantined e2e tests failing` issue.
-
-`pnpm quarantine:check` runs in `pnpm format-and-lint` and reads issue state through `gh`. It fails when a tag names no open issue on its own line, when more than 5 tags exist, or when a named issue is 14 or more days old. Past the limit, fix or delete a test.
-
 ## One CI job, alone
 
 `e2e-browser.yml` takes dispatch inputs: legs, spec filters, a title regex and a repeat count. Each picked leg runs every filtered test:
