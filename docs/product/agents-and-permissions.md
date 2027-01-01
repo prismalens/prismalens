@@ -8,6 +8,8 @@
 
 **An agent that can't run says why.** An agent that isn't installed can't be chosen. One that turns out not to be signed in when a turn starts shows a sign-in prompt, and one that fails to start shows one error row with the cause; either way the message is kept ([faults](faults.md)). Every supported agent gives the same conversation, and one that can't do a part of it, such as reopening a session, says so.
 
+**The person's own install runs first.** PrismaLens runs the agent program already on the machine: the path the person set, else the one found on the PATH. PrismaLens's own copy of an agent runs only when the person chooses it. PrismaLens offers one when the agent isn't installed, and the person can switch to it or back at any time.
+
 **An agent copy PrismaLens installed changes only between runs.** Updates follow the vendor's newest release. The old copy stays for a rollback. An agent and its adapter change together when needed.
 
 **Switching agent or model.** A message to a finished turn is a follow-up, and it can change the agent, model, effort or permission level. `follow-up-route.ts` picks how to continue: reopen the same agent's session, return to another agent's earlier session with what happened since, or hand off to a fresh one seeded with a summary. A handoff keeps the thread's permission level. A live turn takes messages but not a switch. The conversation notes a switch only when the agent, model or context changes, as a line divider.
