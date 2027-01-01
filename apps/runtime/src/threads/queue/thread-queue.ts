@@ -248,7 +248,7 @@ export class ThreadQueue {
 	}
 
 	/**
-	 * Stores a message at the end of the queue, which never ends a hold. `replayed`: this request was
+	 * Stores a message at the end of the queue; a person's ends a hold. `replayed`: this request was
 	 * stored before, and nothing was done now.
 	 */
 	async add(
@@ -271,6 +271,8 @@ export class ThreadQueue {
 			}
 		}
 		const kind = item.kind ?? "message";
+		if (sender.kind === "person" && kind === "message")
+			await unpause(tx, item.threadId);
 		const passes =
 			(kind === "message" && (await usesPass(tx, item.threadId, sender))) ||
 			(item.how === "interrupt" && sender.kind === "person");
@@ -830,7 +832,7 @@ export class ThreadQueue {
 
 	/**
 	 * A waiting message goes past the line, once the turn it stops has ended: a person's choice for any
-	 * message, another sender's for its own. A person's also passes a hold, which stays on the rest.
+	 * message, another sender's for its own. A person's also ends a hold, so the rest follows it.
 	 * Pressed again, it keeps its place. One being edited is sent by saving it.
 	 */
 	async sendNow(
@@ -848,6 +850,7 @@ export class ThreadQueue {
 			)
 				return false;
 			const byPerson = by.kind === "person";
+			if (byPerson) await unpause(tx, threadId);
 			// A person's press on what an agent sent now, or on what a Stop held since, counts as a new one.
 			const placed =
 				item.nowOrder !== null &&
@@ -916,15 +919,6 @@ export class ThreadQueue {
 	): Promise<void> {
 		if (tx) return holdLine(tx, threadId, by, cause);
 		await this.prisma.$transaction((t) => holdLine(t, threadId, by, cause));
-	}
-
-	/** False when nothing was held, or not by the hold of `since`: a late press releases no newer Stop. */
-	async resume(
-		threadId: string,
-		since?: Date,
-		tx: QueueTx = this.prisma,
-	): Promise<boolean> {
-		return unpause(tx, threadId, since ? { pausedAt: since } : {});
 	}
 
 	async pauseOf(

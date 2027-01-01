@@ -638,7 +638,7 @@ const LEASE_RETRY_MS = 60_000;
 interface LineCause {
 	person?: boolean;
 	typed?: boolean;
-	resumed?: boolean;
+	sent?: boolean;
 	failed?: boolean;
 	/** They pressed Retry on a failed run, so the hold that failure put on the line ends. */
 	retry?: boolean;
@@ -649,7 +649,7 @@ const madeBy = (origin: MessageOrigin, mode: OperatorMessageMode): LineCause =>
 		? {}
 		: mode === "now"
 			? { person: true }
-			: { typed: true };
+			: { typed: true, sent: true };
 
 /** A provider's limit cut the last run and PrismaLens takes it up again by itself. */
 export const limitResumes = async (
@@ -2894,26 +2894,12 @@ export class DispatchService {
 		});
 	}
 
-	/**
-	 * Continue: lifts the hold, or only the one of `since`, and starts an idle thread's line.
-	 * `lifted` is false when that hold is gone; `waited` is whether it held any message.
-	 */
-	async continueLine(
-		id: string,
-		since?: Date,
-	): Promise<{ lifted: boolean; waited: boolean }> {
-		const waited = !!(await this.queue?.waits(id));
-		const lifted = !!(await this.queue?.resume(id, since));
-		if (lifted || !since) await this.wakeLine(id, { resumed: true });
-		return { lifted, waited };
-	}
-
 	/** Whether a provider stop holds the thread: only its own resume or a person starts it. */
 	providerStopped: (id: string) => Promise<boolean> = async () => false;
 
 	/**
 	 * Starts an idle thread whose line can go on. `person`: they sent a message now, which goes past a
-	 * provider stop. `typed`: they added one to the line. `resumed`: they pressed Continue, which goes past
+	 * provider stop. `typed`: they changed the line. `sent`: they sent a message into it, which goes past
 	 * a failed run. `failed`: its run just failed, so the line waits for a person.
 	 */
 	async wakeLine(id: string, by: LineCause = {}): Promise<boolean> {
@@ -2942,7 +2928,7 @@ export class DispatchService {
 			// A Send now pressed while the last run still closed starts here, not at the press.
 			const pressed = !!by.person || (!by.failed && sentNowByPerson(first));
 			// Nobody is told more by starting a failed thread again: it waits for a person.
-			if ((row.status === "failed" || by.failed) && !pressed && !by.resumed) {
+			if ((row.status === "failed" || by.failed) && !pressed && !by.sent) {
 				await queue.pause(id, { kind: "system" }, "failed_run");
 				return false;
 			}
@@ -2963,7 +2949,7 @@ export class DispatchService {
 					undefined,
 					{
 						fromQueue: first.id,
-						...(pressed || by.typed || by.resumed ? { pressed: true } : {}),
+						...(pressed || by.typed ? { pressed: true } : {}),
 						...(by.retry ? { retry: true } : {}),
 						...(opens?.fresh ? { fresh: true } : {}),
 						...(opens?.compact ? { compact: opens.compact } : {}),

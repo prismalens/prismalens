@@ -68,20 +68,6 @@ export class ThreadsController {
 		return service;
 	}
 
-	/**
-	 * Resume: the waiting messages go on and what Stop paused comes back. `since` names the hold on
-	 * screen; once another Stop took its place, neither happens.
-	 */
-	private async resumeStopped(
-		id: string,
-		since?: string,
-	): Promise<{ resumed: number }> {
-		const line = await this.lifecycle.continueThread(id, since);
-		if (since && !line.lifted) return { resumed: 0 };
-		const jobs = await this.cronJobs.resumeStopped(id);
-		return { resumed: Number(line.lifted && line.waited) + jobs.resumed };
-	}
-
 	routes() {
 		const refusedAs = (e: unknown) => {
 			if (e instanceof FollowUpRefused)
@@ -453,7 +439,7 @@ export class ThreadsController {
 			resumeScheduled: implement(threadsContract.resumeScheduled).handler(
 				({ input, context }) => {
 					requireOperate(context.request);
-					return this.resumeStopped(input.id, input.since);
+					return this.cronJobs.resumeStopped(input.id);
 				},
 			),
 

@@ -104,6 +104,7 @@ export interface PageFields
 		| "sendMessage"
 		| "asks"
 		| "queued"
+		| "queueHeld"
 		| "retryQueued"
 		| "withdrawn"
 	> {
@@ -182,6 +183,7 @@ function usePageOf(
 		sendMessage: run.sendMessage,
 		asks: run.asks,
 		queued: run.queued,
+		queueHeld: run.queueHeld,
 		retryQueued: run.retryQueued,
 		withdrawn: run.withdrawn,
 		listedAsks,

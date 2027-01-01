@@ -44,9 +44,9 @@ const message = (
 	...over,
 });
 
-async function list(messages: WaitingMessage[]) {
+async function list(messages: WaitingMessage[], held = false) {
 	const { container } = await renderWithApp(
-		<WaitingList threadId="t-1" messages={messages} />,
+		<WaitingList threadId="t-1" messages={messages} held={held} />,
 	);
 	const rows = () => [...container.querySelectorAll<HTMLElement>("li")];
 	return {
@@ -71,6 +71,15 @@ const type = (field: HTMLTextAreaElement | null, text: string) =>
 const click = (el: HTMLElement | null) => act(async () => el?.click());
 
 describe("the waiting messages", () => {
+	it("say they are on hold only while they are held", async () => {
+		const held = await list([message("a")], true);
+		expect(held.container.textContent).toContain("On hold");
+		const going = await list([message("a")]);
+		expect(going.container.textContent).not.toContain("On hold");
+		const none = await list([], true);
+		expect(none.container.textContent).toBe("");
+	});
+
 	it("name their sender when that isn't the person", async () => {
 		const d = await list([message("a", { from: "Claude Code" }), message("b")]);
 		expect(d.rows().map((r) => r.textContent)).toEqual([

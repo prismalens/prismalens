@@ -122,14 +122,6 @@ export class ThreadLifecycleService {
 		});
 	}
 
-	/** Continue, pressed on the hold set at `since` when the screen showed one. */
-	continueThread(
-		id: string,
-		since?: string,
-	): Promise<{ lifted: boolean; waited: boolean }> {
-		return this.dispatch.continueLine(id, since ? new Date(since) : undefined);
-	}
-
 	/** How long Settle waits for a stopped run to reach a terminal state. */
 	stopWaitMs = 10_000;
 

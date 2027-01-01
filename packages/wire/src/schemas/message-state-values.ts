@@ -208,8 +208,8 @@ export const WAITING_REASONS = {
 	preparing: passing(() => "Getting the folder ready"),
 	paused: held(
 		forReader(
-			"Waits until you press Continue",
-			"The thread is stopped until the user presses Continue",
+			"On hold until you press Send now or send a message",
+			"The thread is stopped until the user sends a message or presses Send now",
 		),
 	),
 	usage_limit: passing((f) =>

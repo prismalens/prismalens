@@ -318,17 +318,6 @@ describe("What the running turn was about to be sent", () => {
 });
 
 describe("Resume brings back only what the Stop held", () => {
-	it("pressed for a hold that is over, it brings back nothing", async () => {
-		const { id } = await kit.held();
-		const job = await kit.job(id, "rates");
-		await kit.stop(id);
-
-		const late = await kit.call("POST", `/threads/${id}/scheduled/resume`, { since: new Date(0).toISOString() });
-
-		expect(late).toEqual({ resumed: 0 });
-		expect((await kit.jobView(id, job.id))?.paused).toBe("stopped");
-	});
-
 	it("the stopped turn's end holds what was made since the Stop, unless Resume came first", async () => {
 		const prisma = await pl.prisma();
 		const { pauseForStop, turnEnded } = await import("../../src/automation/wakes/stop-pause.js");

@@ -625,6 +625,8 @@ export class CronService {
 				where: { threadId, outcome: "held", heldBy: "stop" },
 				data: { outcome: "waiting", heldBy: null },
 			});
+			// A Stop's hold on an empty queue would keep what comes back from going.
+			await endEmptyHold(tx, threadId);
 			return back + subs.count + wakes.count;
 		});
 		if (resumed) {

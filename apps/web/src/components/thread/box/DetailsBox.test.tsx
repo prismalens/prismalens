@@ -960,7 +960,7 @@ describe("a timed job on the thread", () => {
 		[
 			"a Stop holds says so and comes back with all it paused",
 			"stopped",
-			"Resume everything the stop paused on this thread",
+			"Resume the schedules the stop paused on this thread",
 			["threads.resumeScheduled", { id: "t1" }],
 		],
 	])("that %s", async (_case, paused, hint, sent) => {

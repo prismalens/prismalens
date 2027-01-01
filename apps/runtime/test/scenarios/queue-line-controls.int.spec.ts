@@ -67,7 +67,10 @@ const waiting = async (id: string) => (await lineOf(id)).messages.map((m) => m.t
 const say = (id: string, text: string) =>
 	pl.api<{ messageId: string }>(`${threadPath(id)}/messages`, { method: "POST", body: { text, mode: "queue" } });
 const stop = (id: string) => pl.api(`${threadPath(id)}/cancel`, { method: "POST" });
-const resume = (id: string) => pl.api(`/threads/${id}/scheduled/resume`, { method: "POST", body: {} });
+const sendNow = async (id: string, text: string) => {
+	const found = (await lineOf(id)).messages.find((m) => m.text === text);
+	await pl.api(`${threadPath(id)}/messages/${found?.messageId}/now`, { method: "POST", body: {} });
+};
 
 async function held(session = "queue-held") {
 	const key = word();
@@ -111,31 +114,39 @@ describe("Stop", () => {
 		expect(sent(t.a, t.b)).toEqual([]);
 	});
 
-	it("then Resume sends the line in order", async () => {
+	it("then Send now on a waiting message sends it, and the rest follow", async () => {
 		const t = await stopped();
 		release(t.a, t.b);
 
-		await resume(t.id);
+		await sendNow(t.id, t.texts[1] as string);
 
-		await gets([t.a, t.b], [[t.a], [t.b]]);
+		await gets([t.a, t.b], [[t.b], [t.a]]);
 		await becomes(t.id, "completed");
 		expect((await lineOf(t.id)).paused).toBeNull();
 	});
 
-	it("then a person's next message joins the bottom and starts nothing, until Continue", async () => {
+	it("then a person's next message starts the line again, in the order stored", async () => {
 		const t = await stopped();
 		const c = word();
 		release(t.a, t.b, c);
 
 		await say(t.id, `third ${c}`);
+
+		await gets([t.a, t.b, c], [[t.a], [t.b], [c]]);
+		await becomes(t.id, "completed");
+		expect((await lineOf(t.id)).paused).toBeNull();
+	});
+
+	it("then Continue on the thread's schedules leaves the line held", async () => {
+		const t = await stopped();
+		release(t.a, t.b);
+
+		await pl.api(`/threads/${t.id}/scheduled/resume`, { method: "POST", body: {} });
 		await quiet();
 
 		expect((await lineOf(t.id)).paused?.cause).toBe("stop");
-		expect(await waiting(t.id)).toEqual([...t.texts, `third ${c}`]);
-		expect(sent(t.a, t.b, c)).toEqual([]);
-		await resume(t.id);
-		await gets([t.a, t.b, c], [[t.a], [t.b], [c]]);
-		await becomes(t.id, "completed");
+		expect(await waiting(t.id)).toEqual(t.texts);
+		expect(sent(t.a, t.b)).toEqual([]);
 	});
 
 	it.each(["thread", "child"] as const)("then a message from another sender (%s) doesn't lift the pause", async (kind) => {
@@ -154,6 +165,12 @@ describe("Stop", () => {
 });
 
 describe("a failed run with messages waiting", () => {
+	const saidAndDone = (id: string) => {
+		const key = word();
+		release(key);
+		return say(id, `go on ${key}`);
+	};
+
 	async function failed() {
 		const t = await lined("queue-refused");
 		release(t.key);
@@ -170,11 +187,14 @@ describe("a failed run with messages waiting", () => {
 		expect(sent(t.a, t.b)).toEqual([]);
 	});
 
-	it("goes on with Resume", async () => {
+	it.each([
+		["Send now on one", (t: { id: string; texts: string[] }) => sendNow(t.id, t.texts[0] as string)],
+		["a person's new message", (t: { id: string }) => saidAndDone(t.id)],
+	])("goes on with %s", async (_name, act) => {
 		const t = await failed();
 		release(t.a, t.b);
 
-		await resume(t.id);
+		await act(t);
 
 		await gets([t.a, t.b], [[t.a], [t.b]]);
 		await becomes(t.id, "completed");

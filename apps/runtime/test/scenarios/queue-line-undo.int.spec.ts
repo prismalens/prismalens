@@ -183,7 +183,7 @@ const pressed = (id: string, text: string) =>
 const press = async (id: string, text: string) => expect((await pressed(id, text)).status).toBe(202);
 
 describe("lifting a pause", () => {
-	it("a person's new message after a failed run waits at the bottom, until Continue", async () => {
+	it("a person's new message after a failed run sends what waited, then itself", async () => {
 		const t = await lined("queue-refused");
 		release(t.key);
 		await becomes(t.id, "failed");
@@ -192,11 +192,7 @@ describe("lifting a pause", () => {
 		release(t.a, t.b, t.c, later);
 
 		await say(t.id, `later ${later}`);
-		await quiet();
 
-		expect(sent(t.a, t.b, t.c, later)).toEqual([]);
-		expect(await waiting(t.id)).toEqual([...t.texts, `later ${later}`]);
-		await pl.api(`/threads/${t.id}/scheduled/resume`, { method: "POST", body: {} });
 		await gets([t.a, t.b, t.c, later], [[t.a], [t.b], [t.c], [later]]);
 		await becomes(t.id, "completed");
 		expect((await lineOf(t.id)).paused).toBeNull();
@@ -215,28 +211,6 @@ describe("lifting a pause", () => {
 		await gets([t.a, t.b, t.c, retry], [[retry], [t.a], [t.b], [t.c]]);
 		await becomes(t.id, "completed");
 		expect((await lineOf(t.id)).paused).toBeNull();
-	});
-
-	it("Retry runs on a thread a person stopped, and the Stop stays a Stop", async () => {
-		const t = await lined("queue-refused-later");
-		await pl.api(`${threadPath(t.id)}/cancel`, { method: "POST" });
-		await becomes(t.id, "cancelled");
-		const broken = word();
-		await pl.api(`${threadPath(t.id)}/messages`, { method: "POST", body: { text: `Break this ${broken}`, mode: "now" } });
-		await becomes(t.id, "failed");
-		await quiet();
-		expect((await lineOf(t.id)).paused?.cause).toBe("stop");
-		const retry = word();
-		release(t.a, t.b, t.c, retry);
-
-		await press(t.id, `Try that again. ${retry}`);
-
-		await gets([retry], [[retry]]);
-		await becomes(t.id, "completed");
-		await quiet();
-		expect(sent(t.a, t.b, t.c)).toEqual([]);
-		expect(await waiting(t.id)).toEqual(t.texts);
-		expect((await lineOf(t.id)).paused?.cause).toBe("stop");
 	});
 
 	it("Retry on a running thread is refused with 409, and nothing is stored", async () => {

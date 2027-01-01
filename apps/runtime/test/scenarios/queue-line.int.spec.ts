@@ -345,7 +345,7 @@ describe("what a sending agent is told when its Send now stops nothing", () => {
 		const answer = await (await agent(t.id))(`now ${b}`, "steer");
 		await quiet();
 
-		expect(answer.note).toBe(`${answer.link} is stopped: your message waits in line until the user presses Continue.`);
+		expect(answer.note).toBe(`${answer.link} is stopped: your message waits in line until the user sends a message or presses Send now.`);
 		expect(sent(a, b)).toEqual([]);
 	});
 

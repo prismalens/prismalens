@@ -41,7 +41,7 @@ export const LINE_PAGE = 100;
 
 export const ThreadLineSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		/** Set while the line is held: only Continue lets it go on. What a person sends now passes it. */
+		/** Set while the line is held: a person's Send now or new message lets it go on. */
 		paused: z
 			.object({
 				by: MessageOriginSchema,

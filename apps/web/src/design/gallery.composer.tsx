@@ -786,6 +786,28 @@ export const composerGallery: GallerySection[] = [
 		),
 	},
 	{
+		id: "composer-queue-held",
+		title: "Waiting messages a Stop holds",
+		render: () => (
+			<div className="grid max-w-[760px] gap-3">
+				<WaitingList
+					threadId={THREAD}
+					held
+					messages={[
+						{
+							key: "q1",
+							messageId: "m1",
+							text: "Also check the pool size on checkout-api",
+							attachments: [],
+							sendable: true,
+							movable: true,
+						},
+					]}
+				/>
+			</div>
+		),
+	},
+	{
 		id: "composer-queued",
 		title: "Queue and steer while the agent works",
 		render: () => (

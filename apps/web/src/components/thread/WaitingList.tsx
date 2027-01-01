@@ -29,11 +29,14 @@ const takesFocus = (field: HTMLTextAreaElement | null) => field?.focus();
 export function WaitingList({
 	threadId,
 	messages,
+	held = false,
 	onRetry,
 	onWithdrawn,
 }: {
 	threadId: string;
 	messages: readonly WaitingMessage[];
+	/** None of them goes by itself until the person sends one. */
+	held?: boolean;
 	/** Reads them again, set while they couldn't be read. */
 	onRetry?: (() => void) | null;
 	/** Told as a message is withdrawn here. */
@@ -137,6 +140,11 @@ export function WaitingList({
 			data-testid="waiting-list"
 			ref={section}
 		>
+			{held && messages.length > 0 && (
+				<p className="px-3 pb-1 text-meta text-text-2">
+					On hold until you press Send now or send a message
+				</p>
+			)}
 			{messages.length > 0 && (
 				<ul className="raised flex max-h-44 flex-col gap-0.5 overflow-y-auto rounded-pool px-3 py-2">
 					{messages.map((m, n) => {

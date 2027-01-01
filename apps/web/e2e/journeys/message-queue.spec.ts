@@ -63,12 +63,61 @@ test("messages sent to a working thread wait above the message box, once each, t
 	await page.getByTestId("composer-stop").click();
 	await waitForRun(page, id, (r) => r.status === "cancelled", "the Stop");
 	await expect(waiting(page)).toHaveText([third]);
+	await expect(page.getByTestId("waiting-list")).toContainText("On hold");
 	await page.reload();
 	await expect(waiting(page)).toHaveText([third]);
+	await expect(page.getByTestId("waiting-list")).toContainText("On hold");
 	await expect(
 		page.getByTestId("transcript-operator").filter({ hasText: second }),
 	).toHaveCount(0);
 });
+
+for (const how of ["Send now", "a new message"] as const)
+	test(`after a Stop, ${how} sends the waiting messages on`, async ({
+		page,
+		unique,
+		release,
+	}) => {
+		const [first, second, third, fresh] = [
+			unique("First"),
+			unique("Second"),
+			unique("Third"),
+			unique("Fresh"),
+		];
+		const id = await startChat(
+			page,
+			`${first} fake-session:queue-held`,
+			"opencode",
+		);
+		await waitForRun(page, id, (r) => r.status === "running", "the first turn");
+		await visit(page, threadPath(id));
+		await send(page, second);
+		await send(page, third);
+		await page.getByTestId("composer-stop").click();
+		await waitForRun(page, id, (r) => r.status === "cancelled", "the Stop");
+		await expect(page.getByTestId("waiting-list")).toContainText("On hold");
+
+		for (const text of [second, third, fresh]) release(text);
+		if (how === "Send now")
+			await waiting(page)
+				.filter({ hasText: third })
+				.getByRole("button", { name: how })
+				.click();
+		else {
+			const input = page.getByTestId("composer-input");
+			await input.fill(fresh);
+			await input.press("Enter");
+		}
+
+		const said = page.getByTestId("transcript-operator");
+		await expect(said).toContainText(
+			how === "Send now"
+				? [first, third, second]
+				: [first, second, third, fresh],
+		);
+		await expect(waiting(page)).toHaveCount(0);
+		await expect(page.getByTestId("waiting-list")).toHaveCount(0);
+	});
 
 test("a message another tab queued shows here, and goes into the conversation once its turn starts", async ({
 	page,
