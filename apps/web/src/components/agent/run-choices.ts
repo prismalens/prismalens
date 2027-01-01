@@ -43,7 +43,7 @@ export function effortLevels(
 export const effortLabel = (h: HarnessStatus | undefined) =>
 	h?.checked?.effort?.name ?? "Effort";
 
-/** Whether `model` is known to lack the level; false while no check has read the model. */
+/** Whether `model` is known to lack the level; false until a check that the agent answered has read it. */
 const lacks = (
 	h: HarnessStatus | undefined,
 	model: string | null | undefined,
@@ -51,7 +51,8 @@ const lacks = (
 ) => {
 	const read =
 		factsOfModel(h, model) ??
-		(!model || model === h?.checked?.servedModel ? h?.checked : undefined);
+		(h?.checked?.outcome === "answers-acp" &&
+			(!model || model === h.checked.servedModel));
 	return !!read && !effortLevels(h, model).some((l) => l.id === effort);
 };
 

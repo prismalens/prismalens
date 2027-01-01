@@ -88,6 +88,7 @@ async function run(
 							value: e.value,
 							accepted: e.accepted,
 							...("offered" in e ? { offered: e.offered } : {}),
+							...("inForce" in e ? { inForce: e.inForce } : {}),
 						},
 					]
 				: [],
@@ -189,13 +190,19 @@ describe("a run's effort", () => {
 	});
 
 	it.each([
-		["a level the model doesn't list", { FAKE_EFFORTS: LEVELS, FAKE_BOOLEAN_OPTION: "ultracode" }],
-		["a model that lists no levels", {}],
-	])("answers at the model's own default, and records the level as not offered, for %s", async (_, fake) => {
+		[
+			"a level the model doesn't list",
+			{ FAKE_EFFORTS: LEVELS, FAKE_BOOLEAN_OPTION: "ultracode" },
+			{ inForce: "medium" },
+		],
+		["a model that lists no levels", {}, {}],
+	])("sends none, and records it as not offered beside the level in force, for %s", async (_, fake, now) => {
 		const got = await run("claude-code", asked({ effort: "ultra" }), fake);
 		expect(got).toMatchObject({ errors: [], last: "branch_done" });
 		expect(got.sent).toEqual(["prompt"]);
-		expect(got.effort).toEqual([{ value: "ultra", accepted: false, offered: false }]);
+		expect(got.effort).toEqual([
+			{ value: "ultra", accepted: false, offered: false, ...now },
+		]);
 	});
 
 	it("ends the run, before any prompt, when the agent refuses a level it lists", async () => {

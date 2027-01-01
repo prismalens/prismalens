@@ -2032,7 +2032,7 @@ async function* sessionRun(
 		if (session.servedModel && opts.modelSource !== "env") {
 			fidelity = { ...fidelity, servedModel: session.servedModel };
 		}
-		/** Null when the model in force doesn't list the level: nothing is sent and its own default stands. */
+		/** Null when the model in force doesn't list the level: nothing is sent and the session keeps its own. */
 		const sendEffort = async (): Promise<boolean | null> => {
 			if (!opts.effort || !session.effort?.values.includes(opts.effort))
 				return null;
@@ -2051,11 +2051,15 @@ async function* sessionRun(
 		};
 		if (opts.effort) {
 			const took = await sendEffort();
+			const now = session.effort;
 			yield adapter.sessionConfig(
 				"effort",
 				opts.effort,
 				took === true,
 				took !== null,
+				took === null
+					? { inForce: now?.levels.find((l) => l.id === now.default)?.name }
+					: {},
 			);
 			if (took === false) {
 				yield* leftovers();

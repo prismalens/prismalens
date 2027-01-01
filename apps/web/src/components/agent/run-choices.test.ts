@@ -67,6 +67,19 @@ describe("a model no check has read", () => {
 		});
 	});
 
+	it("keeps an effort while the agent's last check failed, and drops one a check that answered doesn't list", () => {
+		const after = (outcome: string, efforts: unknown) =>
+			sentChoices(
+				{ ...agent, checked: { outcome, servedModel: null, efforts } } as never,
+				null,
+				{ effort: "high" },
+			);
+		expect(after("failed-to-start", null)).toStrictEqual({ effort: "high" });
+		expect(after("answers-acp", [level("low", "Low", true)])).toStrictEqual({
+			effort: null,
+		});
+	});
+
 	it("keeps a picked Fast while the agent's own status is not in", () => {
 		expect(sentChoices(undefined, "unread", { fast: true })).toStrictEqual({
 			fast: true,
@@ -77,7 +90,7 @@ describe("a model no check has read", () => {
 describe("the level in force", () => {
 	it.each([
 		["a level the model has", "max", "max"],
-		["its own default for one it lacks", "xhigh", "high"],
+		["its own default for one it lacks", "medium", "high"],
 		["its own level with none picked", null, "high"],
 	])("is %s", (_case, picked, now) => {
 		expect(effortNow(agent, picked, "full")?.id).toBe(now);
