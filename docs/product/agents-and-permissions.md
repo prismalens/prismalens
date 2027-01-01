@@ -2,8 +2,6 @@
 
 ## Agents
 
-**Sign-ins carry their terms.** Each sign-in method records what its vendor's terms allow, with the quoted clause and a link. Before a run starts, the app checks those terms against who started it: a person, a schedule or something automatic. `pnpm agent:terms check` fails when a quoted clause has changed at the source.
-
 **An agent is set up the person's way, and can be set up more than once.** Each agent has its own command, config folder, launch arguments, environment variables and display name. The person can add another instance of the same agent with different ones, such as a second account, and each instance signs in on its own.
 
 **A health check starts the agent as a thread would.** It runs with the user's own setup and passes when the agent answers ACP. It never calls the model, so a pass doesn't prove a sign-in or that the provider is up.
@@ -19,6 +17,8 @@
 **One vocabulary for permission.** Every agent gets the same four levels: Ask always, Auto-accept edits, Auto and Full access. Each launch row maps a level to the agent's own mode, with a fallback when the agent refuses it, or a config patch. An agent with no modes of its own has every permission request answered by PrismaLens; see [trust](#permissions) for what each level and the `Auto` reviewer allow.
 
 **A permission level is a promise about what runs without asking.** The agent decides what it asks permission for; PrismaLens never adds an ask of its own, and can't stop what an agent doesn't ask about. A level picks the agent's own mode where it has one (see [agents](../internals/02_agents.md)) and answers the asks that arrive. Of the requests an agent sends: at Ask always, only reads pass without a card; at Auto-accept edits, file changes inside the thread's folders do too. At Auto, a reviewer passes what is safe and the rest waits for the person. At Full access, everything passes. The level comes from the thread, else its project, else the app's default, which is Full access.
+
+**The level shown is the mode the agent is really in, and only the person changes it.** The person changes it by picking a level, or by approving an agent's ask to switch. An agent that switches without asking is set back, and the thread says so. PrismaLens has no plan mode of its own and doesn't block an agent's: where an agent offers one, its ask to leave shows as a card like any other ask.
 
 **Auto is the agent's own reviewer.** PrismaLens doesn't judge what is safe; the agent's reviewer does, and what it won't pass waits for the person. An agent without a reviewer that PrismaLens can select doesn't offer Auto. At Auto, the agent can open a pull request for a branch already pushed in a thread repository, through the tool or with an explicit head on the command line.
 

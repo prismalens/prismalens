@@ -6,6 +6,8 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 **A turn is watched as it happens.** Sending shows a "Thinking" row at once, until the first text or step. Tool steps appear in order as they happen, and a working thread shows one working mark. A finished turn folds to one line with the time worked and the files edited, and opens on a click. Stop ends the current turn and only that turn, and keeps the text written so far. The message box never changes size or takes the focus by itself.
 
+**The agent's plan shows in the thread's details box.** Where an agent reports a plan for its work, as a checklist or a document, the details box shows it and keeps it current as steps start and finish.
+
 **An image the agent sends shows where it was sent.** It appears inline in the reply, and is there again after a reload like the text around it.
 
 **An ask waits for its answer.** A permission ask shows a card with Approve and Decline. It stays until it is answered or the agent withdraws it, however long that takes, survives a reload, and shows even when the person has scrolled up. When the agent withdraws an ask, its card closes and the conversation says so. Only the card declines it: a message typed while it is open waits in the line.
