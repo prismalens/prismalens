@@ -23,7 +23,12 @@ import { markLook, reachOf } from "@/components/kit/marks";
 import { OptionMark } from "@/components/kit/OptionMark";
 import { Surface } from "@/components/kit/Surface";
 import { AskAnswers } from "@/components/shared/AskAnswers";
-import { AskCommand, AskHeading, AskWho } from "@/components/shared/AskCommand";
+import {
+	AskChange,
+	AskCommand,
+	AskHeading,
+	AskWho,
+} from "@/components/shared/AskCommand";
 import { AskFold } from "@/components/shared/AskFold";
 import { Hint } from "@/components/shared/Hint";
 import { Kbd } from "@/components/shell/RowAsk";
@@ -391,6 +396,7 @@ export function AskDock({
 				</header>
 			)}
 			{heading && what}
+			<AskChange ask={ask} />
 			{inert ? (
 				<p className="text-meta text-text-2" data-testid="ask-dock-ended">
 					Ended with its run; nothing to answer

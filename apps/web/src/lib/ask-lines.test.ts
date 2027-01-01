@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
 	askSubject,
 	askHeading,
+	revealed,
 	waitedFor,
 } from "./ask-lines.js";
 
@@ -111,5 +112,21 @@ describe("ask-lines (#1101 category 8)", () => {
 
 		// 3 d (>= 24 h)
 		expect(waitedFor(new Date(now - 3 * 86400_000).toISOString(), now)).toBe("3d");
+	});
+});
+
+describe("what an approval reads", () => {
+	it("names every file an edit touches, and only the command of a command", () => {
+		const permission = { options: [], command: "a.ts", paths: ["a.ts", "b.ts"] };
+		expect(askSubject(makeAsk({ permission: { ...permission, toolKind: "edit" } }))).toBe("a.ts\nb.ts");
+		expect(askSubject(makeAsk({ permission: { ...permission, toolKind: "execute", command: "mv a.ts b.ts" } }))).toBe(
+			"mv a.ts b.ts",
+		);
+	});
+
+	it("spells out characters that hide or reorder text, and leaves the rest alone", () => {
+		expect(revealed("rm \u202Egpj.exe\u202C\u200B -rf")).toBe("rm [U+202E]gpj.exe[U+202C][U+200B] -rf");
+		const plain = "echo \"caf\u00e9 \u0634\u0643\u0631\u0627 \u{1F468}\u200D\u{1F469}\"\n\tls";
+		expect(revealed(plain)).toBe(plain);
 	});
 });

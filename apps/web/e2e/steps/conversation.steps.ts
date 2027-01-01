@@ -337,6 +337,15 @@ Then(
 );
 
 Then(
+	"the card shows the line {string} it adds",
+	async ({ page }, line: string) => {
+		await expect(
+			page.getByTestId("ask-dock").getByTestId("step-change"),
+		).toHaveText(`+${line}`);
+	},
+);
+
+Then(
 	/^(?:the )?(?:ask )?card names "(.+)"$/,
 	async ({ page }, name: string) => {
 		const card = page.getByTestId("ask-dock");

@@ -10,6 +10,7 @@ import {
 	useState,
 } from "react";
 import { Block } from "@/components/kit/Block";
+import { ChangeLines } from "@/components/kit/ChangeLines";
 import { commandPairs } from "@/components/kit/CommandText";
 import { drawable, PageFrame } from "@/components/run/ArtifactCard";
 import { artifactSourceBlock } from "@/components/run/artifact.blocks";
@@ -251,50 +252,11 @@ function Line({
 
 /** An edit's lines in the file's colours, marked by sign and tint. */
 export function ChangeView({ text, path }: { text: string; path?: string }) {
-	const lines = useMemo(() => text.split("\n"), [text]);
-	const code = useMemo(() => lines.map((l) => l.slice(1)).join("\n"), [lines]);
-	const paint = usePaint(code, { path }, useMode());
-	let at = 0;
-	// Drawn here, not in the block: it can redraw alone, and `at` counts once.
-	const body = (
-		<pre className={cn(PRE, "text-text-1")} data-testid="step-change">
-			{lines.map((line) => {
-				const from = at;
-				// An empty line can come without its leading space; `code` holds it as one all the same.
-				const to = from + Math.max(line.length - 1, 0);
-				at = to + 1;
-				const sign = line[0] ?? " ";
-				return (
-					<span
-						key={from}
-						className={cn(
-							"flex min-h-[1lh]",
-							sign === "+" && "bg-ok/10",
-							sign === "-" && "bg-danger/10",
-						)}
-					>
-						<span
-							className={cn(
-								"w-5 shrink-0 text-center",
-								sign === "+" && "text-ok",
-								sign === "-" && "text-danger",
-							)}
-						>
-							{sign}
-						</span>
-						<span className="min-w-0 flex-1">
-							{painted(code, paint, from, to)}
-						</span>
-					</span>
-				);
-			})}
-		</pre>
-	);
 	return (
 		<Block spec={toolChangeBlock} data={{ text }}>
 			{(chrome) => (
 				<Region chrome={chrome} name="Change" size={sizeOf(text)}>
-					{body}
+					<ChangeLines text={text} path={path} />
 				</Region>
 			)}
 		</Block>

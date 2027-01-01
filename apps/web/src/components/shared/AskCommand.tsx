@@ -4,12 +4,29 @@
 import type { PendingAsk } from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import { Bot } from "lucide-react";
+import { lazy, Suspense } from "react";
 import { CommandText } from "@/components/kit/CommandText";
 import { fact } from "@/components/kit/fact";
 import { AskFold } from "@/components/shared/AskFold";
-import { askHeading, askLang, askSubject } from "@/lib/ask-lines";
+import { askHeading, askLang, askSubject, revealed } from "@/lib/ask-lines";
 import { toolTitle } from "@/lib/tool-title";
 import { cn } from "@/lib/utils";
+
+// The diff library loads with the first edit to approve, not with the thread list.
+const AskEdits = lazy(() => import("./AskEdits"));
+
+/** What an edit would change, file by file; nothing for any other ask. */
+export function AskChange({ ask }: { ask: PendingAsk }) {
+	const edits = ask.permission?.edits;
+	if (!edits?.length) return null;
+	return (
+		<Suspense
+			fallback={<p className="text-meta text-text-3">Loading the change</p>}
+		>
+			<AskEdits key={ask.askId} edits={edits} />
+		</Suspense>
+	);
+}
 
 /** The exact command or path an approval is for, whole. */
 export function AskCommand({
@@ -24,8 +41,9 @@ export function AskCommand({
 	testId: string;
 	className?: string;
 }) {
-	const text = askSubject(ask)?.trim();
-	if (!text) return null;
+	const subject = askSubject(ask)?.trim();
+	if (!subject) return null;
+	const text = revealed(subject);
 	return (
 		<AskFold
 			key={ask.askId}
@@ -90,7 +108,7 @@ export function AskHeading({
 	testId: string;
 }) {
 	if (!text) return null;
-	const said = ask.permission?.says ? text : toolTitle(text);
+	const said = revealed(ask.permission?.says ? text : toolTitle(text));
 	return (
 		<AskFold
 			key={ask.askId}

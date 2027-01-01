@@ -6,7 +6,12 @@ import { fact } from "@/components/kit/fact";
 import { OptionMark } from "@/components/kit/OptionMark";
 import { Status } from "@/components/kit/Status";
 import { AskAnswers } from "@/components/shared/AskAnswers";
-import { AskCommand, AskHeading, AskWho } from "@/components/shared/AskCommand";
+import {
+	AskChange,
+	AskCommand,
+	AskHeading,
+	AskWho,
+} from "@/components/shared/AskCommand";
 import { Button } from "@/components/ui/button";
 import {
 	agentChoices,
@@ -88,6 +93,7 @@ export function RowAsk({
 					<AskCommand ask={ask} wide={34} testId="row-ask-subject" />
 				</div>
 			)}
+			<AskChange ask={ask} />
 			{ended ? (
 				<p className="text-meta text-text-2" data-testid="row-ask-ended">
 					Ended

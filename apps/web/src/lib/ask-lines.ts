@@ -16,8 +16,20 @@ export function askSubject(ask: PendingAsk): string | null {
 	const input = sent === "{}" ? undefined : sent;
 	// An agent's ask carries its input only when the command or path is not all of it.
 	if (input && ask.source.kind !== "tool") return input;
+	if (p?.paths?.length && p.toolKind !== "execute") return p.paths.join("\n");
 	return p?.command?.trim() || ask.detail?.trim() || input || null;
 }
+
+/** Characters that reorder or hide the text around them: direction marks, overrides and isolates, and blanks of no width. */
+const HIDDEN = /[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
+
+/** Text a person approves, with each character that would hide or reorder part of it spelled out. */
+export const revealed = (text: string) =>
+	text.replace(
+		HIDDEN,
+		(c) =>
+			`[U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}]`,
+	);
 
 /** An agent often titles an ask with its command in backticks: the command then stands alone. */
 export function titleIsCommand(ask: PendingAsk): boolean {

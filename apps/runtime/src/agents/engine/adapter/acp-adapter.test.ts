@@ -495,6 +495,52 @@ describe("a request's text on its ask", () => {
 	});
 });
 
+describe("an edit's ask", () => {
+	const askId = "77777777-7777-4777-8777-777777777777";
+	const ask = (adapter: AcpAdapter, call: object) => {
+		const event = adapter.permissionAsk(askId, call, null);
+		expect(CanonicalEventSchema.safeParse(event).success).toBe(true);
+		return event.kind === "permission_ask" ? { edits: event.edits, paths: event.paths } : event.kind;
+	};
+	const diff = { type: "diff", path: "/w/a.ts", oldText: "a = 1", newText: "a = 2" };
+	const change = { path: "/w/a.ts", old: "a = 1", new: "a = 2" };
+
+	it("carries the agent's diffs and every file it names", () => {
+		expect(
+			ask(new AcpAdapter(ctx), {
+				title: "Edit 2 files",
+				kind: "edit",
+				content: [diff, { type: "diff", path: "/w/new.ts", newText: "b" }, { type: "content", content: { type: "text", text: "x" } }],
+				locations: [{ path: "/w/a.ts" }, { path: "/w/moved.ts" }],
+			}),
+		).toEqual({
+			edits: [change, { path: "/w/new.ts", old: null, new: "b" }],
+			paths: ["/w/a.ts", "/w/new.ts", "/w/moved.ts"],
+		});
+	});
+
+	it("takes the diff from the announced call when the request has none", () => {
+		const adapter = new AcpAdapter(ctx);
+		adapter.normalize({ sessionUpdate: "tool_call", toolCallId: "e1", title: "Edit a.ts", kind: "edit", content: [diff] });
+		expect(ask(adapter, { toolCallId: "e1" })).toEqual({ edits: [change], paths: undefined });
+	});
+
+	it.each([
+		["a replacement", { file_path: "/w/a.ts", old_string: "a = 1", new_string: "a = 2" }, [change]],
+		["a whole file", { filePath: "/w/a.ts", content: "a = 2" }, [{ path: "/w/a.ts", old: null, new: "a = 2" }]],
+		["a read", { file_path: "/w/a.ts" }, undefined],
+	])("reads %s from the call's input", (_case, rawInput, edits) => {
+		expect(ask(new AcpAdapter(ctx), { title: "a.ts", kind: "edit", rawInput })).toEqual({ edits, paths: undefined });
+	});
+
+	it("hides a secret in the change", () => {
+		const adapter = new AcpAdapter({ ...ctx, outputSecrets: ["hunter2-secret"] });
+		const event = ask(adapter, { title: ".npmrc", rawInput: { path: ".npmrc", content: "token=hunter2-secret" } });
+		expect(JSON.stringify(event)).not.toContain("hunter2-secret");
+		expect(JSON.stringify(event)).toContain("token=");
+	});
+});
+
 describe("an ask's reason", () => {
 	const askId = "66666666-6666-4666-8666-666666666666";
 	const says = (context: typeof ctx, call: object) => {

@@ -1238,6 +1238,8 @@ function run() {
 					title: t.title,
 					kind,
 					rawInput: t.rawInput,
+					...(t.askContent ? { content: t.askContent } : {}),
+					...(t.locations ? { locations: t.locations } : {}),
 				},
 				options: t.permissionOptions ?? [
 					{ optionId: "allow", name: "Allow", kind: "allow_once" },

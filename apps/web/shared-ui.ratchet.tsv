@@ -9,6 +9,7 @@ src/components/attention/FollowButton.tsx	raw-button	1
 src/components/home/HomeComposer.tsx	raw-button	1
 src/components/kit/Aside.tsx	raw-button	3
 src/components/kit/Block.tsx	raw-button	3
+src/components/kit/ChangeLines.tsx	raw-pre	1
 src/components/kit/Clamp.tsx	raw-button	1
 src/components/kit/DetailsCard.tsx	raw-button	1
 src/components/kit/FoldArea.tsx	raw-button	1
@@ -34,7 +35,7 @@ src/components/run/ArtifactCard.tsx	raw-button	2
 src/components/run/StepCard.tsx	raw-button	2
 src/components/run/StepCard.tsx	raw-pre	1
 src/components/run/step-views.tsx	raw-button	2
-src/components/run/step-views.tsx	raw-pre	5
+src/components/run/step-views.tsx	raw-pre	4
 src/components/schedules/schedule-templates.tsx	raw-button	1
 src/components/settings/AcpRegistrySearch.tsx	raw-button	2
 src/components/settings/AddAgentDialog.tsx	raw-alert	1

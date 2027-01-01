@@ -135,6 +135,8 @@ interface ToolMeta {
 	name: string;
 	kind?: string;
 	rawInput?: unknown;
+	/** The change the agent announced with the call. */
+	content?: unknown;
 	/** Latest output an earlier update carried, cut to what a preview can show. */
 	output?: string;
 	/** The lane the call was made in, which a nested call sits under. */
@@ -721,6 +723,7 @@ export class AcpAdapter {
 					toolCallId?: string;
 					kind?: string;
 					rawInput?: unknown;
+					content?: { path?: string }[];
 					locations?: { path?: string }[];
 					_meta?: unknown;
 			  }
@@ -744,6 +747,25 @@ export class AcpAdapter {
 		// An MCP tool's arguments are what it does, whatever command or path one names (#820).
 		const shown = detail && !title.startsWith("mcp__") ? null : askInput(input);
 		const server = mcpServerOf(toolCall?._meta);
+		const ours = title.startsWith("mcp__") || server;
+		const edits = ours
+			? []
+			: askEdits(
+					diffsOf(toolCall?.content) ?? diffsOf(meta?.content),
+					input,
+				).map((e) => ({
+					path: e.path,
+					old: e.old === null ? null : this.cleanOutput(e.old),
+					new: this.cleanOutput(e.new),
+				}));
+		const paths = [
+			...new Set(
+				[
+					...edits.map((e) => e.path),
+					...(toolCall?.locations ?? []).map((l) => l.path),
+				].filter((p): p is string => !!p),
+			),
+		];
 		// Only beside a command or path: in an MCP call these fields are its arguments.
 		const says =
 			detail && !title.startsWith("mcp__") && !server
@@ -775,6 +797,8 @@ export class AcpAdapter {
 			...(clamped ? { clamped } : {}),
 			...(toolCall?.toolCallId ? { toolCallId: toolCall.toolCallId } : {}),
 			...(shown ? { input: shown } : {}),
+			...(edits.length ? { edits } : {}),
+			...(paths.length > 1 ? { paths } : {}),
 			...(server ? { server } : {}),
 			...(identity ? { identity } : {}),
 			...(offered.length ? { options: offered } : {}),
@@ -948,6 +972,7 @@ export class AcpAdapter {
 			name,
 			kind: u.kind,
 			rawInput: u.rawInput,
+			content: u.content,
 			path: this.lane.path,
 		});
 		this.retainOutput(toolCallId, u);
@@ -1308,6 +1333,44 @@ export function mcpServerOf(meta: unknown): string | null {
 		meta as { claudeCode?: { mcpServer?: { name?: unknown } } } | undefined
 	)?.claudeCode?.mcpServer?.name;
 	return typeof server === "string" && server.trim() ? server.trim() : null;
+}
+
+type Edit = { path: string; old: string | null; new: string };
+
+/** The file changes in a call's ACP content; null when it carries none. */
+function diffsOf(content: unknown): Edit[] | null {
+	if (!Array.isArray(content)) return null;
+	const found = content.flatMap((c: Record<string, unknown> | null) =>
+		c?.type === "diff" &&
+		typeof c.path === "string" &&
+		typeof c.newText === "string"
+			? [
+					{
+						path: c.path,
+						old: typeof c.oldText === "string" ? c.oldText : null,
+						new: c.newText,
+					},
+				]
+			: [],
+	);
+	return found.length ? found : null;
+}
+
+/** What an edit would change: the agent's own diffs, else the replacement or whole file its input names. */
+function askEdits(diffs: Edit[] | null, rawInput: unknown): Edit[] {
+	if (diffs) return diffs;
+	const input = toArgs(rawInput);
+	const path = [input.file_path, input.filePath, input.path].find(
+		(p): p is string => typeof p === "string" && p.length > 0,
+	);
+	if (!path) return [];
+	const old = input.old_string ?? input.oldString;
+	const next = input.new_string ?? input.newString;
+	if (typeof old === "string" && typeof next === "string")
+		return [{ path, old, new: next }];
+	return typeof input.content === "string"
+		? [{ path, old: null, new: input.content }]
+		: [];
 }
 
 /** The command an ask names, else the path; null when it names neither. */

@@ -43,6 +43,7 @@ Feature: Messages and permissions
       Given a thread waits for approval
       Then the transcript says "Asked for approval" where it was asked, and the card holds the answer
       And the card names "Write pl-ask-probe.txt"
+      And the card shows the line "probe" it adds
       When I click "Allow once"
       Then the card reads "You approved it"
       And the ask leaves the dock
