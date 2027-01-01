@@ -2148,7 +2148,11 @@ export class DispatchService {
 		const checkouts = await this.borrowedCheckouts(id, row.repositoryId);
 		if (!session.recreate) await this.requireWorktrees(id);
 		for (const path of checkouts) await this.freeCheckout(path);
-		const accessLevel = to.accessLevel ?? this.followUpLevel(row);
+		const threadLevel = this.followUpLevel(row);
+		const accessLevel =
+			to.accessLevel ?? (await this.levelAt(row, plan.harness, threadLevel));
+		const levelWas =
+			!to.accessLevel && accessLevel !== threadLevel ? threadLevel : undefined;
 		const restore = {
 			// A thread whose folder was made again is not failed any more.
 			...(session.recreate
@@ -2176,6 +2180,7 @@ export class DispatchService {
 				? {}
 				: { thread: held ?? (await this.threadRunOf(row)) }),
 			...(accessLevel ? { accessLevel } : {}),
+			...(levelWas ? { levelWas } : {}),
 			// A skip names the cut turn, so a second tab's skip reads as already resuming.
 			...(session.setAsideTurn
 				? {
@@ -2276,7 +2281,9 @@ export class DispatchService {
 						// A picked level is the thread's from this turn on; the run sets the mode it maps to.
 						...(to.accessLevel
 							? { accessLevel: to.accessLevel, agentMode: null }
-							: {}),
+							: levelWas
+								? { accessLevel, agentMode: null }
+								: {}),
 						// So are a picked effort and speed; a move to another session records its own.
 						...(plan.route === "load" && to.effort !== undefined
 							? { effort: to.effort }
@@ -2567,6 +2574,17 @@ export class DispatchService {
 	/** The run keeps the level it asked for; a row from before levels keeps the session's mode (#673 w21). */
 	followUpLevel(row: { accessLevel: string | null }): AccessLevel | undefined {
 		return AccessLevelSchema.safeParse(row.accessLevel).data;
+	}
+
+	/** The level the thread's next turn takes on `harness`: another agent may not offer the thread's own. */
+	async levelAt(
+		row: { harness: string | null; accessLevel: string | null },
+		harness: HarnessId,
+		own = this.followUpLevel(row),
+	): Promise<AccessLevel | undefined> {
+		return own && harness !== row.harness
+			? this.harnessService.levelOn(harness, own)
+			: own;
 	}
 
 	/** A restart cut the run off and no follow-up has run since, so the agent must be told. */

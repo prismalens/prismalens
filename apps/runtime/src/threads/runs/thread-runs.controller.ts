@@ -584,7 +584,7 @@ export class ThreadRunsController {
 						throw new ORPCError("CONFLICT", {
 							message: "Pick an agent to continue in.",
 						});
-					const level = this.dispatchService.followUpLevel(inv);
+					const level = await this.dispatchService.levelAt(inv, plan.harness);
 					const afterRestart = await this.dispatchService.afterRestart(
 						inv.id,
 						inv.endReason,

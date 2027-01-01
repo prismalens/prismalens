@@ -24,7 +24,7 @@ const mockDispatchService = {
 	sendMessage: vi.fn(),
 	resumeThread: vi.fn(),
 	planFollowUp: vi.fn(),
-	followUpLevel: vi.fn(),
+	levelAt: vi.fn(),
 	afterRestart: vi.fn(),
 	sentBefore: vi.fn(async () => null),
 	tookMessage: vi.fn(),
@@ -345,7 +345,7 @@ describe("ThreadRunsController.handoff (#849)", () => {
 			harness: "opencode",
 			preflight: { problem: "OpenCode is not signed in.", fix: "Sign in: opencode auth login." },
 		});
-		mockDispatchService.followUpLevel.mockReturnValue("auto-edits");
+		mockDispatchService.levelAt.mockResolvedValue("auto-edits");
 		mockDispatchService.afterRestart.mockResolvedValue(false);
 
 		const result = await handoffHandler()({ input: { id: "inv-1", harness: "opencode" } });

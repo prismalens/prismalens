@@ -377,6 +377,10 @@ export const SessionOpeningSchema = /* @__PURE__ */ lazySchema(() =>
 		sharedSet: z
 			.object({ revision: z.string(), servers: z.array(z.string()) })
 			.optional(),
+		/** The level the turn runs at, where the agent doesn't offer the one the thread had. */
+		level: z
+			.object({ was: AccessLevelSchema, is: AccessLevelSchema })
+			.optional(),
 	}),
 );
 export type SessionOpening = z.infer<typeof SessionOpeningSchema>;
@@ -2010,6 +2014,8 @@ export const ThreadJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 			origin: MessageOriginSchema.optional(),
 			/** The run's first message is the thread's next queued one, picked right before the agent is called (#1334). */
 			fromQueue: z.boolean().optional(),
+			/** The thread's level before a switch to an agent that doesn't offer it. */
+			levelWas: AccessLevelSchema.optional(),
 			/** With `fromQueue`: the queued message this run was started for. */
 			opensWith: z.string().uuid().optional(),
 			/** With `fromQueue`: the queued message a refused turn had, handed over again before the next one. */

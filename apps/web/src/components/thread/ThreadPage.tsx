@@ -1814,7 +1814,10 @@ function ThreadView({ id }: { id: string }) {
 									: standingSpeed,
 							// What the next send runs at.
 							accessLevel:
-								nextChoice.accessLevel ?? inv.accessLevel ?? "supervised",
+								nextChoice.accessLevel ??
+								(previewing ? preview.data?.accessLevel : null) ??
+								inv.accessLevel ??
+								"supervised",
 							// A picked level or agent leaves it at the next send.
 							ownMode:
 								nextChoice.accessLevel || nextChoice.harness

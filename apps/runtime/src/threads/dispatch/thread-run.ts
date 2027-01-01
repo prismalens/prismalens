@@ -1200,6 +1200,7 @@ async function runFollowUp(
 				...(effort ? { effort } : {}),
 				...(speed !== null ? { speed } : {}),
 				...(accessLevel ? { accessLevel } : {}),
+				...(data.levelWas ? { levelWas: data.levelWas } : {}),
 				// A plan mode outlives its turn; a level's own mode is set from the level.
 				...(!handoff &&
 				!returning &&

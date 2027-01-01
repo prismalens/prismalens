@@ -30,11 +30,13 @@ import {
 	instanceNote,
 	instanceVersionRefusal,
 	isSafeGatewayUrl,
+	levelInForce,
 	providerSignedOutLine,
 	providerSignIn,
 	refuseModel,
 	reservedEnvNames,
 	signInCommand,
+	supportedLevels,
 	UNREAD_ACCESS_LEVEL,
 	versionVsTested,
 } from "@prismalens/wire/config/harness";
@@ -1114,6 +1116,14 @@ export class HarnessService {
 		]);
 		const local = this.localDefaultOf(id, runtime.env);
 		return effectiveAccess(settings, id, local.permission).level;
+	}
+
+	/** The level a thread at `held` takes on `id`: its own where `id` offers it, else a new thread's, or the next narrower. */
+	async levelOn(id: HarnessId, held: AccessLevel): Promise<AccessLevel> {
+		const modes = this.models.checked(id)?.modes;
+		if (supportedLevels(id, modes).includes(held)) return held;
+		const fresh = await this.newThreadLevel(id);
+		return levelInForce(id, fresh, modes)?.level ?? held;
 	}
 
 	/**
