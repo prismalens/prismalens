@@ -606,9 +606,9 @@ describe("harnessLaunch of managed copies", () => {
 	it.each([
 		["opencode", "opencode"],
 		["grok", "grok"],
-	] as const)("starts the managed %s copy over the one on PATH", (id, bin) => {
+	] as const)("starts the managed %s copy over the one on PATH once it is chosen", (id, bin) => {
 		const managed = copy("9.1.0", `/m/${id}/${bin}`, [], ["--from-copy"]);
-		expect(harnessLaunch(HARNESS_REGISTRY[id], { isOnPath: onPath([bin]), copies: { [id]: managed } })).toEqual({
+		expect(harnessLaunch(HARNESS_REGISTRY[id], { isOnPath: onPath([bin]), source: "managed", copies: { [id]: managed } })).toEqual({
 			command: managed.entry,
 			args: ["--from-copy"],
 			env: {},
@@ -621,7 +621,7 @@ describe("harnessLaunch of managed copies", () => {
 
 	it("drives the managed Claude CLI with the shipped adapter and updates disabled", () => {
 		const cli = copy("2.1.0", "/m/claude/claude");
-		expect(harnessLaunch(claude, { isOnPath: onPath(["claude"]), shippedAdapter: bundled, copies: { "claude-code": cli } })).toEqual({
+		expect(harnessLaunch(claude, { isOnPath: onPath(["claude"]), shippedAdapter: bundled, source: "managed", copies: { "claude-code": cli } })).toEqual({
 			command: process.execPath,
 			args: ["/s/acp.js"],
 			env: { ...electronEnv, DISABLE_UPDATES: "1" },
@@ -635,7 +635,7 @@ describe("harnessLaunch of managed copies", () => {
 
 	it("returns the managed Codex helper folders as pathDirs, leaving PATH unset", () => {
 		const cli = copy("0.170.0", "/m/codex/codex", [resolve("/m/codex/path-a"), resolve("/m/codex/path-b")]);
-		expect(harnessLaunch(HARNESS_REGISTRY.codex, { isOnPath: onPath([]), shippedAdapter: bundled, copies: { codex: cli } })).toEqual({
+		expect(harnessLaunch(HARNESS_REGISTRY.codex, { isOnPath: onPath([]), shippedAdapter: bundled, source: "managed", copies: { codex: cli } })).toEqual({
 			command: process.execPath,
 			args: ["/s/acp.js"],
 			env: electronEnv,
@@ -677,8 +677,8 @@ describe("harnessLaunch of managed copies", () => {
 		});
 	});
 
-	it("uses the PATH install, not the managed copy, when the source is own", () => {
-		const probe = { source: "own" as const, copies: { opencode: copy("9.1.0", "/m/opencode/opencode") } };
+	it.each([["own"], [undefined]] as const)("uses the PATH install, not the managed copy, when the source is %s", (source) => {
+		const probe = { source, copies: { opencode: copy("9.1.0", "/m/opencode/opencode") } };
 		expect(harnessLaunch(opencode, { ...probe, isOnPath: onPath(["opencode"]) })).toEqual({
 			command: "opencode",
 			args: [],
@@ -692,7 +692,7 @@ describe("harnessLaunch of managed copies", () => {
 	});
 
 	it.each([
-		["damaged", { copies: { opencode: null } }],
+		["damaged", { source: "managed" as const, copies: { opencode: null } }],
 		["asked for but absent", { source: "managed" as const, copies: {} }],
 	])("falls back to PATH and says so when the managed copy is %s", (_name, probe) => {
 		expect(harnessLaunch(opencode, { ...probe, isOnPath: onPath(["opencode"]) })).toEqual({
