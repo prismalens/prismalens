@@ -85,21 +85,6 @@ export const settingsContract = {
 			.meta({ access: "owner", refusal: "Only the owner can run diagnostics." })
 			.output(DiagnosticsSchema),
 		/**
-		 * Write `mark` to the log file and answer once the file holds it: whatever was
-		 * logged before is on disk then. Host only (#1372).
-		 * POST /settings/about/log-mark
-		 */
-		logMark: oc
-			.route({
-				method: "POST",
-				path: "/settings/about/log-mark",
-				summary: "Write a mark to the log and wait until it is on disk",
-				tags: ["settings"],
-			})
-			.meta({ access: "owner", refusal: "Only the owner can mark the log." })
-			.input(z.object({ mark: z.string().regex(/^[\w-]{1,64}$/) }))
-			.output(z.object({ written: z.literal(true) })),
-		/**
 		 * Open this install's workspace folder in the host's file manager. Host only.
 		 * POST /settings/about/open-folder
 		 */
