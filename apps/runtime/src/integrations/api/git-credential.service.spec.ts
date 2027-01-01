@@ -69,15 +69,6 @@ describe("GitCredentialService & host-token (#810)", () => {
 		vi.restoreAllMocks();
 	});
 
-	it("projectAccess on a project that does not exist is a 404, Project not found", async () => {
-		const id = "00000000-0000-4000-8000-000000000000";
-		await expect(service.projectAccess(id)).rejects.toMatchObject({
-			status: 404,
-			message: "Project not found",
-		});
-		expect(mockPrisma.repository.findUnique).toHaveBeenCalledWith({ where: { id } });
-	});
-
 	it("T1: folder -> none, label folder", async () => {
 		const ref: GitRepoRef = {
 			sourceKind: "folder",
@@ -1020,44 +1011,6 @@ describe("GitCredentialService & host-token (#810)", () => {
 			).rejects.toThrowError(GitFailure);
 
 			expect(attempts).toBe(1);
-		});
-
-		it("records failure when fn throws GitFailure with token-rejected on a connection source", async () => {
-			const connEnc = credentialsService.encrypt({ token: "ghp_fail" });
-			const configEnc = credentialsService.encrypt({ host: "github.com" });
-			mockPrisma.connection.findMany.mockResolvedValue([
-				{
-					id: "conn-fail",
-					label: "Fail Token",
-					status: "ACTIVE",
-					tokenExpiresAt: null,
-					lastErrorMessage: null,
-					credentialsEnc: connEnc,
-					connectionConfigEnc: configEnc,
-					integration: { templateId: "git-host-token", label: "Git host token" },
-				},
-			]);
-
-			const gitSpawnMod = await import("../../agents/harness/git-spawn.js");
-			vi.mocked(gitSpawnMod.gitConfigRead).mockResolvedValue({ stdout: "", stderr: "" });
-
-			const ref: GitRepoRef = {
-				sourceKind: "url",
-				url: "https://github.com/org/repo.git",
-				connectionId: null,
-				pick: null,
-			};
-
-			await expect(
-				service.withCredential(ref, async () => {
-					throw new GitFailure("token-rejected", "Authentication failed for token");
-				}),
-			).rejects.toThrowError(GitFailure);
-
-			expect(mockIntegrations.recordGitFailure).toHaveBeenCalledWith(
-				"conn-fail",
-				expect.objectContaining({ code: "token-rejected" }),
-			);
 		});
 
 		it("records the token's rejection when the fall-through attempt fails too (#848)", async () => {

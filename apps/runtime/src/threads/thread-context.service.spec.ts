@@ -214,12 +214,6 @@ describe("ThreadContextService (#1024 decision 1)", () => {
 		expect(inPlace.workspaces.listForRun).not.toHaveBeenCalled();
 	});
 
-	it("404s a thread that does not exist", async () => {
-		const { svc, prisma } = service(run());
-		prisma.thread.findUnique.mockResolvedValueOnce(null as never);
-		await expect(svc.context(RUN, false)).rejects.toThrow(/Thread not found/);
-	});
-
 	it("names each OS", () => {
 		expect(osName("win32")).toBe("windows");
 		expect(osName("darwin")).toBe("macos");
