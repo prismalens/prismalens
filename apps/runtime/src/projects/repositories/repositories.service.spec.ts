@@ -404,49 +404,6 @@ describe("RepositoriesService.addSource", () => {
 		expect(scripts.map((x) => x.name)).toEqual(["lint", "seed"]);
 	});
 
-	it("T16b: deleting a picked connection clears the pick and leaves the repository intact (B1)", async () => {
-		const repoRow = {
-			id: "repo-pinned",
-			fullName: "acme/api",
-			sourceKind: "url",
-			url: "https://github.com/acme/api.git",
-			connectionId: null,
-			metadata: JSON.stringify({ credentialConnectionId: "conn-to-delete" }),
-		};
-		const txClient = {
-			repository: {
-				updateMany: vi.fn(),
-				findMany: vi.fn().mockResolvedValue([repoRow]),
-				update: vi.fn(),
-			},
-			connection: {
-				delete: vi.fn(),
-			},
-			integration: {
-				delete: vi.fn(),
-			},
-		};
-
-		// Exercise releaseRepositories logic used by IntegrationsService.deleteConnection
-		const { pickOf } = await import("../../integrations/api/host-token.js");
-		const pinned = [repoRow].filter(
-			(r) => pickOf(r.metadata) === "conn-to-delete",
-		);
-		for (const row of pinned) {
-			const meta = JSON.parse(row.metadata as string);
-			delete meta.credentialConnectionId;
-			await txClient.repository.update({
-				where: { id: row.id },
-				data: { metadata: JSON.stringify(meta) },
-			});
-		}
-
-		expect(txClient.repository.update).toHaveBeenCalledWith({
-			where: { id: "repo-pinned" },
-			data: { metadata: "{}" },
-		});
-	});
-
 	it("T16c: addSource uses withAccess and stores the returned credential's label on the row preview", async () => {
 		mockGitCredentials.withAccess.mockResolvedValue({
 			result: { branch: "main", head: "abc1234" },

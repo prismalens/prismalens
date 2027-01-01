@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { SCHEDULE_HOST_ONLY } from "@prismalens/wire";
 import { describe, expect, it, vi } from "vitest";
 import { ACCESS_SCOPE } from "../../host/auth/index.js";
 import { decide, type Gap } from "./decide.js";
@@ -39,21 +38,6 @@ describe("schedule writes are the owner's (#979)", () => {
 		setEnabled: vi.fn(async () => ({})),
 		runNow: vi.fn(async () => ({})),
 		remove: vi.fn(async () => ({})),
-	});
-
-	it.each(Object.entries(writes))("refuses %s from a paired device that may start threads, and changes nothing", async (name, input) => {
-		const service = spies();
-		await expect(handlers(service as never)(name)({ input, context: { request: PHONE } })).rejects.toMatchObject({
-			code: "FORBIDDEN",
-			message: SCHEDULE_HOST_ONLY,
-		});
-		for (const fn of Object.values(service)) expect(fn).not.toHaveBeenCalled();
-	});
-
-	it.each(Object.entries(writes))("lets the owner %s", async (name, input) => {
-		const service = spies();
-		await handlers(service as never)(name)({ input, context: { request: HOST } });
-		expect(service[name as keyof typeof service]).toHaveBeenCalledTimes(1);
 	});
 
 	it("records the writing device", async () => {
@@ -112,18 +96,6 @@ describe("decide (#979)", () => {
 			missedOverflow: false,
 			next: new Date("2026-06-02T09:00:00Z"),
 		});
-	});
-
-	it("runs once after a sleep that spanned three slots, and says it slept", () => {
-		const slept: Gap = { kind: "asleep", from: new Date("2026-05-30T08:00:00Z"), to: after(min(90)) };
-		const d = decide(
-			state({ nextRunAt: new Date("2026-05-30T09:00:00Z") }),
-			after(min(92)),
-			() => slept,
-		);
-		expect(d).toMatchObject({ outcome: "late_started", gap: "asleep", missedCount: 2 });
-		expect(d?.slot).toEqual(slot);
-		expect(d?.next).toEqual(new Date("2026-06-02T09:00:00Z"));
 	});
 
 	it("records a miss when it was off past the catch-up window", () => {

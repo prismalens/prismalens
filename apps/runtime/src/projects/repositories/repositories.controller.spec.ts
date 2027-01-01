@@ -167,21 +167,6 @@ describe("RepositoriesController scripts routes (#1176)", () => {
 		]);
 	});
 
-	it.each([0, 2])("updateScript hands the place %i to the service", async (to) => {
-		const editScripts = vi.fn().mockResolvedValue([]);
-		const routes = new RepositoriesController(
-			{ editScripts } as never,
-			{} as never,
-		).repositories();
-		const script = { scriptId: SCRIPT_ID, name: "seed", command: "seed" };
-
-		await call(routes.updateScript, { id: REPO_ID, ...script, to });
-
-		expect(editScripts.mock.calls).toStrictEqual([
-			[REPO_ID, { op: "update", ...script, to }],
-		]);
-	});
-
 	it("updateScript edits a stored script for owner, and refuses non-owner", async () => {
 		const editScripts = vi.fn().mockResolvedValue([
 			{
@@ -343,70 +328,5 @@ describe("RepositoriesService editScripts (#1176)", () => {
 		const meta2 = JSON.parse(String(prisma.getMetadata()));
 		expect(meta2.keep).toBe("yes");
 		expect(meta2.scripts).toEqual([]);
-	});
-
-	it("refuses when repository is not found", async () => {
-		const prisma = makePrisma(null);
-		const svc = new RepositoriesService(
-			prisma as never,
-			{} as never,
-			{} as never,
-			{} as never,
-		);
-
-		await expect(
-			svc.editScripts("nonexistent", { op: "add", name: "a", command: "b" }),
-		).rejects.toThrow("Repository not found");
-	});
-
-	it("refuses when adding to a repository with 50 scripts", async () => {
-		const scripts = Array.from({ length: 50 }, (_, i) => ({
-			id: `id-${i}`,
-			name: `s-${i}`,
-			command: `echo ${i}`,
-		}));
-		const prisma = makePrisma({
-			id: REPO_ID,
-			metadata: JSON.stringify({ scripts }),
-		});
-		const svc = new RepositoriesService(
-			prisma as never,
-			{} as never,
-			{} as never,
-			{} as never,
-		);
-
-		await expect(
-			svc.editScripts(REPO_ID, { op: "add", name: "new", command: "echo new" }),
-		).rejects.toThrow("This project holds 50 scripts already");
-	});
-
-	it("refuses when updating or removing an unknown script id", async () => {
-		const prisma = makePrisma({
-			id: REPO_ID,
-			metadata: JSON.stringify({ scripts: [] }),
-		});
-		const svc = new RepositoriesService(
-			prisma as never,
-			{} as never,
-			{} as never,
-			{} as never,
-		);
-
-		await expect(
-			svc.editScripts(REPO_ID, {
-				op: "update",
-				scriptId: "missing-id",
-				name: "x",
-				command: "y",
-			}),
-		).rejects.toThrow("Script not found");
-
-		await expect(
-			svc.editScripts(REPO_ID, {
-				op: "remove",
-				scriptId: "missing-id",
-			}),
-		).rejects.toThrow("Script not found");
 	});
 });

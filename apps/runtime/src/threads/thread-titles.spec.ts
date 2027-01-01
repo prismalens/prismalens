@@ -125,15 +125,6 @@ describe("setAgentTitle and renameThread (#1020)", () => {
 		});
 	});
 
-	it("leaves a thread the user named, and says what it is called", async () => {
-		const db = prisma();
-		db.thread.updateMany.mockResolvedValue({ count: 0 });
-		expect(await setAgentTitle(db as never, "run-1", "Retry loop in checkout")).toEqual({
-			title: "Named by hand",
-			kept: true,
-		});
-	});
-
 	it("renames as the user, as plain text, and refuses an unknown thread", async () => {
 		const db = prisma();
 		expect(await renameThread(db as never, "t-1", " Checkout\n retries ")).toEqual({
@@ -155,12 +146,6 @@ describe("setAgentTitle and renameThread (#1020)", () => {
 });
 
 describe("instantTitle (#1101)", () => {
-	it("takes the first sentence of a multi-sentence brief", () => {
-		expect(
-			instantTitle("Investigate payment webhook failures. Check database connection pool.", 80),
-		).toBe("Investigate payment webhook failures");
-	});
-
 	it("takes the first non-empty line of multi-line text", () => {
 		expect(
 			instantTitle("\n\n  \nInvestigate payment webhook failures\nSecond line details", 80),

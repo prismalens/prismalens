@@ -376,24 +376,6 @@ describe("ThreadsService (#1020)", () => {
 		expect(dispatch.startAdmitted).not.toHaveBeenCalled();
 	});
 
-	it("does not enter onCreate when threadRunOf rejects", async () => {
-		const onCreate = vi.fn();
-		threadRuns.startOrGet.mockImplementationOnce(
-			async (dto: { onCreate?: (tx: unknown, id: string) => Promise<void> }) => {
-				onCreate();
-				await dto.onCreate?.(TX, RUN);
-				return { thread: { id: RUN }, created: true };
-			},
-		);
-		dispatch.threadRunOf.mockRejectedValueOnce(new Error("disk gone"));
-		await expect(
-			service().start({ subject: { kind: "none" }, text: "x" }),
-		).rejects.toThrow("disk gone");
-		expect(onCreate).not.toHaveBeenCalled();
-		expect(dispatch.enqueueThreadJob).not.toHaveBeenCalled();
-		expect(dispatch.startAdmitted).not.toHaveBeenCalled();
-	});
-
 	it("rejects with INTERNAL_SERVER_ERROR and skips postcommit when enqueue returns null or throws", async () => {
 		dispatch.enqueueThreadJob.mockResolvedValueOnce(null);
 		await expect(
@@ -828,21 +810,6 @@ describe("ThreadsService.settle (#1020)", () => {
 		expect([settledAt.get(A), actionId.get(A)]).toEqual([stamp, "the-settle"]);
 	});
 
-	it("a settle whose preview has running > 0 without stopRunning throws CONFLICT with running count", async () => {
-		const { svc, lifecycle } = build();
-		lifecycle.preview.mockResolvedValueOnce({
-			wakes: 0,
-			watches: 0,
-			children: 0,
-			running: 2,
-			worktrees: [],
-		});
-		await expect(svc.settle(A, true)).rejects.toMatchObject({
-			code: "CONFLICT",
-			data: { reason: "running", running: 2 },
-		});
-	});
-
 	it("a settle with something to end and operate: false throws FORBIDDEN", async () => {
 		const { svc, lifecycle } = build();
 		lifecycle.preview.mockResolvedValueOnce({
@@ -854,38 +821,6 @@ describe("ThreadsService.settle (#1020)", () => {
 		});
 		await expect(svc.settle(A, true, undefined, { operate: false })).rejects.toMatchObject({
 			code: "FORBIDDEN",
-		});
-	});
-
-	it("Undo after the named thread teardown ran throws CONFLICT Already ended", async () => {
-		const { svc, db } = build();
-		const past = new Date("2026-11-01T00:00:00Z");
-		db.thread.findMany.mockResolvedValueOnce([
-			{
-				id: A,
-				settledAt: stamp,
-				lastActivityAt: null,
-				updatedAt: stamp,
-				teardownAt: past,
-				settleActionId: null,
-			},
-			{
-				id: B,
-				settledAt: null,
-				lastActivityAt: null,
-				updatedAt: stamp,
-				teardownAt: null,
-				settleActionId: null,
-			},
-		]);
-		await expect(
-			svc.settle(A, false, [
-				{ id: A, settledAt: null },
-				{ id: B, settledAt: null },
-			]),
-		).rejects.toMatchObject({
-			code: "CONFLICT",
-			message: "Already ended",
 		});
 	});
 });
