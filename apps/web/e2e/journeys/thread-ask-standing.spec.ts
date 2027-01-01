@@ -10,7 +10,7 @@ import { visit } from "../steps/product";
 
 /**
  * A chat thread (`POST /api/threads`, shown at /threads/:id) waits on the fake agent's
- * permission ask: the composer's Always allow answers it, and the sidebar row opens the
+ * permission ask: the composer's buttons answer it, and the sidebar row opens the
  * thread on a click while resting the pointer on it, or Space, opens the ask card.
  */
 
@@ -42,7 +42,7 @@ test.describe("a thread's own run waiting on a permission ask", () => {
 		await cancelThreads(page, made.splice(0));
 	});
 
-	test("Always allow in the composer ask answers it approved with a typed always scope and closes the ask", async ({
+	test("the agent's own remembering answer in the composer ask sends that option, approved, and closes the ask", async ({
 		page,
 		unique,
 	}) => {
@@ -50,9 +50,8 @@ test.describe("a thread's own run waiting on a permission ask", () => {
 		await visit(page, `/threads/${threadId}`);
 		const dock = page.getByTestId("ask-dock");
 		await expect(dock).toBeVisible({ timeout: 30_000 });
-		await expect(page.getByTestId("ask-dock-always")).toHaveText(
-			"Always allow",
-		);
+		const choice = dock.getByRole("button", { name: "Always allow" });
+		await expect(choice).toBeVisible();
 
 		const answered = page.waitForResponse(
 			(r) =>
@@ -61,10 +60,14 @@ test.describe("a thread's own run waiting on a permission ask", () => {
 					`/api${threadPath(threadId)}/asks/`,
 				),
 		);
-		await page.getByTestId("ask-dock-always").click();
+		await choice.click();
 		const response = await answered;
 		expect(response.request().postDataJSON()).toMatchObject({
-			answer: { kind: "permission", decision: "approve", scope: "always" },
+			answer: {
+				kind: "permission",
+				decision: "approve",
+				optionId: "allow_always",
+			},
 		});
 		expect({ status: response.status(), body: await response.json() }).toEqual({
 			status: 200,

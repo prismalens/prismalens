@@ -15,7 +15,6 @@ import {
  * the operator's Approve or Deny, and nobody answering denies it.
  */
 import * as clock from "../clock.js";
-import { type Standing, standingFor } from "./allowance.js";
 import {
 	fileChangeInside,
 	namesCredential,
@@ -53,8 +52,6 @@ export type PermissionDecision =
 			optionId: string;
 			outcome: "approved" | "allowed";
 			warn?: string;
-			/** The standing allowance that answered it. */
-			allowanceId?: string;
 	  }
 	| {
 			allow: false;
@@ -156,7 +153,6 @@ function allowed(
 	req: PermissionRequest,
 	ctx: AskContext,
 	card: PermissionPolicy,
-	allowanceId?: string,
 ): PermissionDecision | Promise<PermissionDecision> {
 	// Once-only first, so an approval never becomes a standing rule in the agent.
 	const allow = optionOf(req, "allow");
@@ -164,12 +160,7 @@ function allowed(
 		ctx.why = "no_allow_option";
 		return card(req, ctx);
 	}
-	return {
-		allow: true,
-		optionId: allow.optionId,
-		outcome: "allowed",
-		...(allowanceId ? { allowanceId } : {}),
-	};
+	return { allow: true, optionId: allow.optionId, outcome: "allowed" };
 }
 
 /** An ask a person answered "Always allow" on: its kind and the operation's identity. */
@@ -405,16 +396,10 @@ export function neededAsk(
 	);
 }
 
-/** What stands always allowed, read at each ask so one taken back stops counting at once. */
-export interface Allowed {
-	cwd: string;
-	now(): readonly Standing[];
-}
-
 /**
  * How the run answers an ask, in this order (#673 w21 ruling 2026-10-10): a request to
  * switch mode is refused at every level; PrismaLens's own read-only tools on the confirmed
- * gateway run; an operation a person always allowed runs; then {@link levelVerdict}.
+ * gateway run; an operation the schedule was told to allow runs; then {@link levelVerdict}.
  * A sync verdict never shows a card.
  */
 export function levelPolicy(
@@ -428,8 +413,6 @@ export function levelPolicy(
 		folder?: () => ThreadFolder;
 		/** Asks a person allowed always on this schedule; matched on kind and title exactly (#1020). */
 		remembered?: readonly RememberedAsk[];
-		/** What a person allowed always in this project or thread; a scheduled run counts too. */
-		allowed?: Allowed;
 	} = {},
 ): PermissionPolicy {
 	const card = channel.policy;
@@ -439,10 +422,6 @@ export function levelPolicy(
 		if (isGatewayToolCall(req, opts.gateway)) return allowed(req, ctx, card);
 		// Only the exact operation a person allowed; anything else goes on to the card below.
 		if (isRemembered(req, opts.remembered)) return allowed(req, ctx, card);
-		const standing = opts.allowed
-			? standingFor(req.toolCall, opts.allowed.cwd, opts.allowed.now())
-			: undefined;
-		if (standing) return allowed(req, ctx, card, standing.id);
 		const answer = levelVerdict(
 			{
 				level,
@@ -616,6 +595,27 @@ export function createAskChannel(
 			const entry = waiting.get(askId);
 			if (!entry || answer.kind !== "permission") return null;
 			const approve = answer.decision === "approve";
+			if (answer.optionId !== undefined) {
+				const chosen = entry.req.options.find(
+					(o) => o.optionId === answer.optionId,
+				);
+				if (!chosen?.kind?.startsWith(approve ? "allow_" : "reject_"))
+					return "invalid";
+				entry.settle(
+					approve
+						? { allow: true, optionId: chosen.optionId, outcome: "approved" }
+						: {
+								allow: false,
+								optionId: chosen.optionId,
+								outcome: "denied",
+								why: "you denied it",
+							},
+				);
+				return {
+					outcome: approve ? "approved" : "denied",
+					...(!approve && answer.reason ? { reason: answer.reason } : {}),
+				};
+			}
 			if (!approve && answer.scope === "always") {
 				const reject = entry.req.options.find(
 					(o) => o.kind === "reject_always",

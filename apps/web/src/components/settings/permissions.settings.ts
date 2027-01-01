@@ -29,14 +29,3 @@ export const permissionsDefaultPermissionPerAgent = define.setting({
 	store: { kind: "settings", key: "HARNESS", path: "accessLevels" },
 	sensitivity: "read",
 });
-
-export const permissionsAlwaysAllowed = define.setting({
-	id: "permissions.alwaysAllowed",
-	page: "permissions",
-	anchor: "permissions-always",
-	label: "Always allowed",
-	sentence:
-		"Commands you answered with Always allow, newest first. For anything else, the agent keeps what your answer covers.",
-	also: "permission approve remember rule allowlist command take back revoke",
-	nav: true,
-});

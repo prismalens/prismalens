@@ -11,13 +11,7 @@ import {
 	type PermissionOption,
 	type PermissionRequest,
 } from "../../agents/engine/index.js";
-import {
-	asksThrough,
-	threadRunsController,
-} from "../../../test/factories/thread-runs-controller.factory.js";
-import type { PrismaService } from "../../store/prisma/prisma.service.js";
-import { AllowancesService } from "../asks/allowances.service.js";
-import type { DispatchService } from "../dispatch/dispatch.service.js";
+import { threadRunsController } from "../../../test/factories/thread-runs-controller.factory.js";
 import type { ThreadRunsController } from "./thread-runs.controller.js";
 
 const CONFLICT_MESSAGE =
@@ -55,7 +49,12 @@ describe("AP-03: standing and once-only permission answers (#1365)", () => {
 
 	afterEach(() => channel.close());
 
-	const post = (askId: string, decision: "approve" | "deny", scope?: "once" | "always") => {
+	const post = (
+		askId: string,
+		decision: "approve" | "deny",
+		scope?: "once" | "always",
+		optionId?: string,
+	) => {
 		const procs = controller.threadRuns() as unknown as {
 			answerAsk: { "~orpc": { handler: (a: unknown) => Promise<{ outcome: string }> } };
 		};
@@ -63,7 +62,12 @@ describe("AP-03: standing and once-only permission answers (#1365)", () => {
 			input: {
 				id: "inv-1",
 				askId,
-				answer: { kind: "permission", decision, ...(scope ? { scope } : {}) },
+				answer: {
+					kind: "permission",
+					decision,
+					...(scope ? { scope } : {}),
+					...(optionId ? { optionId } : {}),
+				},
 			},
 			context: { request: { operator: { device: { id: "d", scopes: ["admin:access"] } } } },
 		});
@@ -73,6 +77,26 @@ describe("AP-03: standing and once-only permission answers (#1365)", () => {
 			channel.policy({ options }, { askId, signal: new AbortController().signal }),
 		);
 	const waiting = () => channel.pending().map((a) => a.askId);
+
+	it("an option id sends that option back, not the first of its kind", async () => {
+		const wider = { optionId: "w/all", kind: "allow_always" };
+		const decided = open("ask-1", [ALWAYS_ALLOW, wider, ONCE_REJECT, ONCE_ALLOW]);
+
+		await expect(post("ask-1", "approve", undefined, "w/all")).resolves.toEqual({ outcome: "approved" });
+		await expect(decided).resolves.toEqual({ allow: true, optionId: "w/all", outcome: "approved" });
+		expect(rememberAsk).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["was not offered", "approve", "other"],
+		["refuses while the answer approves", "approve", ONCE_REJECT.optionId],
+		["allows while the answer denies", "deny", ALWAYS_ALLOW.optionId],
+	] as const)("an option id that %s is refused and the ask stays open", async (_case, decision, optionId) => {
+		void open("ask-1", [ALWAYS_ALLOW, ONCE_REJECT, ONCE_ALLOW]);
+
+		await expect(post("ask-1", decision, undefined, optionId)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+		expect(waiting()).toEqual(["ask-1"]);
+	});
 
 	it("a typed deny with scope always sends the offered reject_always option ID", async () => {
 		const decided = open("ask-1", [ALWAYS_ALLOW, ONCE_REJECT, ALWAYS_REJECT, ONCE_ALLOW]);
@@ -177,146 +201,5 @@ describe("AP-03: standing and once-only permission answers (#1365)", () => {
 
 			expect(run.waiting).toEqual(["ask-1"]);
 		});
-	});
-});
-
-describe("what an Always allow keeps", () => {
-	const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-	const allow = { rule: "pnpm test", label: "pnpm test" };
-	const options = [ONCE_ALLOW, ONCE_REJECT];
-	const ASK_1 = "00000000-0000-4000-8000-000000000001";
-	const ASK_2 = "00000000-0000-4000-8000-000000000002";
-	const ASK_3 = "00000000-0000-4000-8000-000000000003";
-	let controller: ThreadRunsController;
-	let row: string | null;
-	let repositoryId: string | null;
-	let asked: { threadId: string; permission: object };
-	let delivered: boolean;
-	let told: AskAnswer[];
-
-	beforeEach(async () => {
-		row = null;
-		repositoryId = "repo-1";
-		asked = { threadId: "inv-1", permission: { allow, options } };
-		delivered = true;
-		told = [];
-		const dispatch = {
-			answerAsk: (_id: string, _askId: string, answer: AskAnswer) => {
-				told.push(answer);
-				return delivered && answer.kind === "permission"
-					? { outcome: answer.decision === "approve" ? "approved" : "denied" }
-					: null;
-			},
-		};
-		const prisma = {
-			thread: { findUnique: async () => ({ repositoryId }), findMany: async () => [] },
-			repository: { findMany: async () => [] },
-			setting: {
-				findUnique: async () => (row === null ? null : { value: row }),
-				upsert: async ({ update }: { update: { value: string } }) => {
-					row = update.value;
-				},
-			},
-		};
-		const asks = asksThrough(dispatch);
-		controller = threadRunsController({
-			threadRuns: {
-				findById: async () => ({
-					id: "inv-1",
-					scheduleId: null,
-					triggerType: "manual",
-				}),
-			},
-			dispatch,
-			asks,
-			allowances: new AllowancesService(
-				prisma as unknown as PrismaService,
-				dispatch as unknown as DispatchService,
-			),
-		});
-		vi.spyOn(asks, "get").mockImplementation(
-			async () => ({ ask: asked, closed: null }) as never,
-		);
-	});
-
-	const post = (
-		askId: string,
-		scope: "once" | "always",
-		decision: "approve" | "deny" = "approve",
-	) => {
-		const procs = controller.threadRuns() as unknown as {
-			answerAsk: { "~orpc": { handler: (a: unknown) => Promise<object> } };
-		};
-		return procs.answerAsk["~orpc"].handler({
-			input: {
-				id: "inv-1",
-				askId,
-				answer: { kind: "permission", decision, scope },
-			},
-			context: { request: { operator: { device: { id: "d", scopes: ["admin:access"] } } } },
-		});
-	};
-	const kept = () => (row === null ? [] : (JSON.parse(row) as Record<string, unknown>[]));
-	const rule = (kind: string, id: string | null, askId: string) => ({
-		...allow,
-		id: expect.stringMatching(UUID),
-		at: expect.any(String),
-		place: { kind, id },
-		everywhere: false,
-		askId,
-	});
-	/** As Settings or the conversation's line leaves it. */
-	const widen = () => {
-		row = JSON.stringify(kept().map((a) => ({ ...a, everywhere: true })));
-	};
-
-	it.each([
-		["project", "repo-1", "repo-1"],
-		["thread", null, "inv-1"],
-	])("keeps the rule for the %s of %s under its ask id and tells the agent yes once", async (kind, repository, placeId) => {
-		repositoryId = repository;
-		await expect(post(ASK_1, "always")).resolves.toStrictEqual({ outcome: "approved" });
-		expect(kept()).toEqual([rule(kind, placeId, ASK_1)]);
-		expect(told).toStrictEqual([{ kind: "permission", decision: "approve", scope: "once" }]);
-	});
-
-	it.each([
-		["held for the project", false],
-		["held everywhere", true],
-	])("changes nothing for a rule %s, even when that answer is refused", async (_case, everywhere) => {
-		await post(ASK_1, "always");
-		if (everywhere) widen();
-		const before = row;
-		await post(ASK_2, "always");
-		expect(row).toBe(before);
-		delivered = false;
-		await expect(post(ASK_3, "always")).rejects.toMatchObject({ code: "CONFLICT" });
-		expect(row).toBe(before);
-	});
-
-	it("leaves no rule when a new answer is refused", async () => {
-		delivered = false;
-		await expect(post(ASK_1, "always")).rejects.toMatchObject({
-			code: "CONFLICT",
-			message: CONFLICT_MESSAGE,
-		});
-		expect(row).toBe("[]");
-	});
-
-	it.each([
-		["a once-only approve", "approve", "approved"],
-		["a once-only deny", "deny", "denied"],
-	] as const)("keeps nothing after %s", async (_name, decision, outcome) => {
-		await expect(post(ASK_1, "once", decision)).resolves.toStrictEqual({ outcome });
-		expect(kept()).toEqual([]);
-	});
-
-	it.each([
-		["an ask with no rule PrismaLens can name", { threadId: "inv-1", permission: { options } }],
-		["another thread's ask", { threadId: "inv-2", permission: { allow, options } }],
-	])("keeps nothing for an always on %s", async (_name, ask) => {
-		asked = ask;
-		await expect(post(ASK_1, "always")).resolves.toStrictEqual({ outcome: "approved" });
-		expect(kept()).toEqual([]);
 	});
 });

@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AskAnswer, PendingAsk } from "@prismalens/wire";
+import type {
+	AskAnswer,
+	AskPermissionOption,
+	PendingAsk,
+} from "@prismalens/wire";
 import type { AccessLevel } from "@prismalens/wire/config/harness";
 import { useEffect, useState } from "react";
 import { KEYCAP } from "@/components/shared/glyph";
@@ -11,6 +15,7 @@ import {
 	useAnsweredHere,
 } from "@/lib/api/hooks/use-thread-runs-orpc";
 import { useAskError } from "@/lib/ask-errors";
+import { choose } from "@/lib/ask-lines";
 import { setAskPicks, useAskPicks } from "@/lib/ask-picks";
 import { cn } from "@/lib/utils";
 
@@ -51,9 +56,7 @@ export function useRowAsk(entry: RowAskEntry | undefined) {
 		approve: () =>
 			ask?.kind === "permission" &&
 			send({ kind: "permission", decision: "approve", scope: "once" }),
-		always: () =>
-			ask?.kind === "permission" &&
-			send({ kind: "permission", decision: "approve", scope: "always" }),
+		choose: (o: AskPermissionOption) => send(choose(o)),
 		decline: (reason?: string) =>
 			send(
 				ask?.kind === "permission"

@@ -4,7 +4,6 @@
 import type {
 	AgentLoadoutReport,
 	Artifact,
-	AskAllowance,
 	AskAnswer,
 	AskClosedOutcome,
 	AskWhy,
@@ -703,8 +702,6 @@ export class AcpAdapter {
 		sessionId?: string,
 		options: readonly PermissionOption[] = [],
 		why?: AskWhy,
-		/** What Always would cover. */
-		allow?: AskAllowance,
 	): CanonicalEvent {
 		const meta = toolCall?.toolCallId
 			? this.toolMeta.get(toolCall.toolCallId)
@@ -728,11 +725,11 @@ export class AcpAdapter {
 				: null;
 		// From the request alone, as the run's policy sees it, so a remembered ask matches it (#1020).
 		const identity = askIdentity(toolCall);
-		// What the agent offered, clipped to the record's bounds; an unknown kind is dropped.
-		const offered = options.slice(0, 8).flatMap((o) => {
+		// As the agent offered them, since an answer sends the id back; an unknown kind is dropped.
+		const offered = options.flatMap((o) => {
 			const parsed = AskPermissionOptionSchema.safeParse({
-				optionId: o.optionId.slice(0, 200),
-				name: (o.name ?? o.optionId).slice(0, 200),
+				optionId: o.optionId,
+				name: o.name?.trim() || o.optionId,
 				kind: o.kind,
 			});
 			return parsed.success ? [parsed.data] : [];
@@ -753,7 +750,6 @@ export class AcpAdapter {
 			...(offered.length ? { options: offered } : {}),
 			...(why ? { why } : {}),
 			...(says ? { says } : {}),
-			...(allow ? { allow } : {}),
 			...(sessionId ? { source: this.askSource(sessionId) } : {}),
 		};
 	}
@@ -822,8 +818,6 @@ export class AcpAdapter {
 		askId: string,
 		outcome: PermissionAskOutcome,
 		asked?: { title?: string; toolCallId?: string; kind?: string },
-		/** The standing allowance that answered. */
-		allowanceId?: string,
 	): CanonicalEvent {
 		const meta = asked?.toolCallId
 			? this.toolMeta.get(asked.toolCallId)
@@ -833,7 +827,6 @@ export class AcpAdapter {
 			...this.base(),
 			askId,
 			outcome,
-			...(allowanceId ? { allowanceId } : {}),
 			...(asked
 				? {
 						title: asked.title?.trim() || meta?.name || "A tool call",

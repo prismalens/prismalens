@@ -871,19 +871,41 @@ describe("decision.copy (#1101)", () => {
 	});
 });
 
-describe("Always allow in the dock card", () => {
+describe("the answers an agent will remember, in the dock card", () => {
 	const once = [
 		{ optionId: "a", name: "Allow", kind: "allow_once" },
 		{ optionId: "r", name: "Reject", kind: "reject_once" },
 	];
-	const standing = { optionId: "s", name: "Always", kind: "allow_always" };
+	const yes = {
+		optionId: "s-1",
+		name: "Yes, and don't ask again for npm commands",
+		kind: "allow_always",
+	};
+	const yesAll = {
+		optionId: "s-2",
+		name: "Yes to everything",
+		kind: "allow_always",
+	};
+	const no = {
+		optionId: "n-1",
+		name: "No, never run npm",
+		kind: "reject_always",
+	};
 
 	it.each([
-		["no allow_always", false, once],
-		["an allow_always", true, [...once, standing]],
+		["none is offered", once, []],
+		[
+			"two yeses and a no are offered",
+			[yes, ...once, yesAll, no],
+			[
+				[no.name, "deny", "n-1"],
+				[yes.name, "approve", "s-1"],
+				[yesAll.name, "approve", "s-2"],
+			],
+		],
 	])(
-		"with %s among the options, shows the button: %s",
-		async (_case, shown, options) => {
+		"when %s, each shows as the agent worded it and sends its own option",
+		async (_case, options, sent) => {
 			const ask = baseAsk({
 				kind: "permission",
 				permission: { toolKind: "execute", command: "npm test", options },
@@ -896,8 +918,22 @@ describe("Always allow in the dock card", () => {
 				);
 			});
 			expect(container.textContent).toContain("npm test");
-			expect(q("ask-dock-always") !== null).toBe(shown);
-			expect(container.textContent?.includes("Always allow")).toBe(shown);
+			const choices = [
+				...container.querySelectorAll<HTMLElement>(
+					'[data-testid="ask-dock-choice"]',
+				),
+			];
+			expect(choices.map((c) => c.textContent)).toEqual(
+				sent.map(([name]) => name),
+			);
+			for (const choice of choices) await act(async () => choice.click());
+			expect(mockAnswerMutate.mock.calls.map((c) => c[0].answer)).toEqual(
+				sent.map(([, decision, optionId]) => ({
+					kind: "permission",
+					decision,
+					optionId,
+				})),
+			);
 		},
 	);
 });
