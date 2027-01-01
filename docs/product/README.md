@@ -18,7 +18,7 @@ A page says in its first line when its feature is optional or experimental.
 
 ## Settings
 
-**A setting is one of five things.** The app's own look and alerts: theme, font, shortcuts, notifications, updates. What a new thread starts at: its agent, model, effort, permission level, and worktree or checkout. Text only the person can supply: a path, a command, a name, an account. The switch of an optional or experimental feature. A helper.
+**A setting is one of five things.** The app's own look and alerts: theme, font, how much detail a conversation shows, shortcuts, notifications, updates. What a new thread starts at: its agent, model, effort, permission level, and worktree or checkout. Text only the person can supply: a path, a command, a name, an account. The switch of an optional or experimental feature. A helper.
 
 **A helper setting does one of the app's own actions for the person.** It has a trigger, which is a length of time or an event; an action the person could do by hand, such as settling a thread or removing a worktree; and a switch, with a number where the trigger is a length of time. It never sends a message to an agent: that is a schedule. The thread shows what a helper did. A helper starts switched on only where a wrong guess costs nothing the person can't get back.
 
