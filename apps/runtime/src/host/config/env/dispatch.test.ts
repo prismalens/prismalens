@@ -17,10 +17,10 @@ describe("dispatch schema", () => {
 		expect(result.success).toBe(false);
 	});
 
-	it("rejects a concurrency above 100", () => {
+	it("takes any number a person sets", () => {
 		const result = dispatchSchema.safeParse({
-			PRISMALENS_DISPATCH_CONCURRENCY: "101",
+			PRISMALENS_DISPATCH_CONCURRENCY: "5000",
 		});
-		expect(result.success).toBe(false);
+		expect(result).toEqual({ success: true, data: { PRISMALENS_DISPATCH_CONCURRENCY: 5000 } });
 	});
 });

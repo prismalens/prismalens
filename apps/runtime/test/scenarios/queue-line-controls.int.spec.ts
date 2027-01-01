@@ -253,17 +253,21 @@ describe("a message already handed over", () => {
 		expect([status, code]).toEqual([409, "ALREADY_DELIVERED"]);
 	});
 
-	it("the 21st waiting message is refused in words", async () => {
+	it("any number of messages wait, and the line is read a page of 100 at a time", async () => {
 		const t = await held();
-		// Stored through the service: twenty requests in a row would meet the rate limit first.
+		// Stored through the service: a hundred requests in a row would meet the rate limit first.
 		const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
 		const dispatch = pl.resolve<InstanceType<typeof DispatchService>>(DispatchService) as InstanceType<typeof DispatchService>;
-		for (let n = 1; n <= 20; n++) await dispatch.sendMessage(t.id, { text: `number ${n}`, origin: { kind: "person" } }, "queue");
+		for (let n = 1; n <= 101; n++) await dispatch.sendMessage(t.id, { text: `number ${n}`, origin: { kind: "person" } }, "queue");
 
-		const [status, , message] = await answered("POST", `${threadPath(t.id)}/messages`, { text: "one more", mode: "queue" });
+		type Page = { messages: { text: string }[]; after?: string };
+		const first = await pl.api<Page>(`${threadPath(t.id)}/line`);
+		const second = await pl.api<Page>(`${threadPath(t.id)}/line?after=${first.after}`);
 
-		expect([status, message]).toEqual([409, "20 messages already wait in this thread"]);
-		expect(await waiting(t.id)).toHaveLength(20);
+		expect([...first.messages, ...second.messages].map((m) => m.text)).toEqual(
+			Array.from({ length: 101 }, (_, i) => `number ${i + 1}`),
+		);
+		expect([first.messages.length, second.messages.length, second.after]).toEqual([100, 1, undefined]);
 		await stop(t.id);
 	});
 });

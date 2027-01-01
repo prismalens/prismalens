@@ -14,7 +14,6 @@ import {
 	AskAnswerSchema,
 	answerRequiresHost,
 	PendingAskSchema,
-	questionTimeoutFrom,
 	toAskAnswer,
 	AskPermissionSchema,
 } from "./asks.js";
@@ -244,14 +243,6 @@ describe("boot recovery (#1024)", () => {
 	});
 });
 
-describe("the question wait setting (#1024)", () => {
-	it("reads minutes, caps a day, and ignores a value that is not a positive number or not JSON", () => {
-		expect(questionTimeoutFrom("45")).toBe(45 * 60_000);
-		expect(questionTimeoutFrom("100000")).toBe(24 * 60 * 60_000);
-		for (const raw of [undefined, "0", "-3", '"x"', "abc", "{"])
-			expect(questionTimeoutFrom(raw)).toBeUndefined();
-	});
-});
 
 describe("parseEventRows (#1024)", () => {
 	it("skips a corrupt or unknown row instead of throwing, so recovery goes on", () => {
