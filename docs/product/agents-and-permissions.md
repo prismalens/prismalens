@@ -26,6 +26,8 @@
 
 **What each level lets pass.** Of the requests an agent sends: at Ask always, only reads pass without a card; at Auto-accept edits, file changes inside the thread's folders do too. At Auto, a reviewer passes what is safe and the rest waits for the person. At Full access, everything passes.
 
+**Nothing but the level decides what an agent may do unasked.** An action such as merging a pull request passes or waits by the thread's level, like any other request. No action has a gate of its own.
+
 **Where the level comes from.** The level comes from the thread, else its project, else the app's default, which is Full access.
 
 **The level shown is the mode the agent is really in, and only the person changes it.** The person changes it by picking a level, or by approving an agent's ask to switch. An agent that switches without asking is set back, and the thread says so. PrismaLens has no plan mode of its own and doesn't block an agent's: where an agent offers one, its ask to leave shows as a card like any other ask.
