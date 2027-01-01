@@ -202,6 +202,17 @@ describe("turnFolds (#1020)", () => {
 		expect(turnFolds(items, false).map((f) => f.key)).toEqual(["fold-o1"]);
 	});
 
+	it("keeps one turn around a message the agent took while it worked", () => {
+		const items = [
+			op("o1", "2026-11-03T10:00:00Z"),
+			{ kind: "tools", key: "t1", at: "2026-11-03T10:00:06Z" },
+			{ ...op("mid", "2026-11-03T10:00:10Z"), midTurn: true },
+			{ kind: "tools", key: "t2", at: "2026-11-03T10:00:20Z" },
+			{ kind: "prose", key: "p1", text: "Done", at: "2026-11-03T10:00:30Z" },
+		];
+		expect(turnFolds(items, false).map((f) => [f.key, f.hidden, f.end])).toEqual([["fold-o1", [1, 3], 5]]);
+	});
+
 	it("says no time when the turn kept none", () => {
 		const [fold] = turnFolds([{ kind: "operator", key: "o", state: "started" }, { kind: "tools", key: "t" }], false);
 		expect(fold?.seconds).toBeNull();

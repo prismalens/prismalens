@@ -1517,7 +1517,8 @@ async function* sessionRun(
 						!!flattenAcpContent(chunk).trim() || hasNonTextContent(chunk);
 				}
 				if (main && u.sessionUpdate === "usage_update") {
-					mid?.usage();
+					const given = await mid?.usage();
+					if (given) yield* midTurnRow(given);
 					const usage = parseUsageUpdate(u);
 					if (usage) {
 						lastUsed = usage.used;
@@ -1686,10 +1687,7 @@ async function* sessionRun(
 					);
 			} else if (item.kind === "message_read") {
 				const line = await mid?.taken(item.messageId);
-				if (line) {
-					for (const flushed of adapter.flush()) yield flushed;
-					yield midTurnRow(line);
-				}
+				if (line) yield* midTurnRow(line);
 			} else if (item.kind === "harness_artifact") {
 				if (!shownPages.has(item.artifact.id)) {
 					shownPages.add(item.artifact.id);
@@ -1742,14 +1740,15 @@ async function* sessionRun(
 	};
 	/** The messages this turn's agent read while it worked; its receipt names them too. */
 	let readMid: string[] = [];
-	const midTurnRow = (line: SteerLine): CanonicalEvent => {
+	const midTurnRow = function* (line: SteerLine): Generator<CanonicalEvent> {
+		yield* adapter.flush();
 		if (line.id && UUID.test(line.id)) readMid.push(line.id);
-		return adapter.midTurnMessage(line, refsOf(line.attachments));
+		yield adapter.midTurnMessage(line, refsOf(line.attachments));
 	};
 	/** What the agent never read goes back to the queue, before anything says the turn is over. */
 	const endMidTurn = async function* (): AsyncGenerator<CanonicalEvent> {
 		const line = await mid?.end();
-		if (line) yield midTurnRow(line);
+		if (line) yield* midTurnRow(line);
 	};
 	const turnEndOf = (end: TurnEnd, sent: boolean): QueueTurnEnd => ({
 		sent,

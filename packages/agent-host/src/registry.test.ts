@@ -259,6 +259,9 @@ describe("agent facts (#1101)", () => {
 			"directories: registry false, agent true",
 		]);
 		expect(factMismatches(AGENT_REGISTRY.local.facts, init)).toEqual([]);
+		const codex = { ...init, agentCapabilities: { ...init.agentCapabilities, sessionCapabilities: { resume: {}, additionalDirectories: {} } } };
+		expect(factMismatches(AGENT_REGISTRY.codex.facts, codex)).toEqual(["midTurn: registry has it, agent offers no steering"]);
+		expect(factMismatches(AGENT_REGISTRY.codex.facts, { ...codex, _meta: { steering: { supported: true } } })).toEqual([]);
 	});
 
 	it("name each source-read fact read on other versions, and never a probed one", () => {

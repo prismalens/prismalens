@@ -104,12 +104,17 @@ export class MidTurn {
 		const told = lifecycleOf(params);
 		if (this.opts.tells !== "lifecycle" || !given || !told) return;
 		if (told.state === "queued") given.uuid ??= told.id;
-		else if (told.state === "started" && told.id === given.uuid) this.read();
+		else if (told.state === "started" && told.id === given.uuid) {
+			const id = this.read();
+			if (id) this.opts.onRead(id);
+		}
 	}
 
-	/** The agent reported a model request's usage. */
-	usage(): void {
-		if (this.opts.tells === "usage" && this.given?.taken) this.read();
+	/** The agent reported a model request's usage. Returns the message that request was given. */
+	async usage(): Promise<SteerLine | null> {
+		const id =
+			this.opts.tells === "usage" && this.given?.taken ? this.read() : null;
+		return id ? this.taken(id) : null;
 	}
 
 	/** The message just read, for its row. */
@@ -137,13 +142,13 @@ export class MidTurn {
 		return null;
 	}
 
-	private read(): void {
+	private read(): string | null {
 		const id = this.given?.line.id;
-		if (this.turnId === null || !this.given || !id) return;
+		if (this.turnId === null || !this.given || !id) return null;
 		this.readLines.set(id, this.given.line);
 		this.given = null;
-		this.opts.onRead(id);
 		this.pump();
+		return id;
 	}
 
 	private pump(): void {

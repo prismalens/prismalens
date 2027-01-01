@@ -103,6 +103,15 @@ const AGENT_MODES = {
 			{ id: "plan", name: "Plan" },
 		],
 	},
+	"codex-acp": {
+		currentModeId: "read-only",
+		availableModes: [
+			{ id: "read-only", name: "Ask for approval" },
+			{ id: "workspace-write", name: "Workspace access" },
+			{ id: "agent", name: "Approve for me" },
+			{ id: "agent-full-access", name: "Full access" },
+		],
+	},
 	opencode: {
 		currentModeId: "build",
 		availableModes: [

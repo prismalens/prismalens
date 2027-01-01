@@ -226,3 +226,42 @@ test("waiting messages can be edited and reordered, and Send now stops the turn 
 	await expect(said(third)).toHaveCount(1);
 	await expect(waiting(page)).toHaveCount(0);
 });
+
+test("a message sent while Claude Code works joins the turn under way, without stopping it", async ({
+	page,
+	unique,
+	release,
+	steering,
+}) => {
+	const [first, second] = [unique("First"), unique("Second")];
+	steering();
+	const id = await startChat(
+		page,
+		`${first} fake-session:queue-steer`,
+		"claude-code",
+	);
+	await waitForRun(page, id, (r) => r.status === "running", "the first turn");
+	await visit(page, threadPath(id));
+	await send(page, second);
+	const row = waiting(page).filter({ hasText: second });
+	await expect(row.getByRole("button", { name: "Withdraw" })).toHaveAttribute(
+		"aria-disabled",
+		"true",
+	);
+	await expect(row.getByRole("button", { name: "Edit" })).toHaveAttribute(
+		"aria-disabled",
+		"true",
+	);
+
+	release(first);
+	await waitForRun(page, id, (r) => r.status === "completed", "the turn");
+	await expect(waiting(page)).toHaveCount(0);
+	await expect(
+		page.getByTestId("transcript-operator").filter({ hasText: second }),
+	).toHaveCount(1);
+	await expect(page.getByTestId("transcript")).toContainText("Done.");
+	await page.reload();
+	await expect(
+		page.getByTestId("transcript-operator").filter({ hasText: second }),
+	).toHaveCount(1);
+});

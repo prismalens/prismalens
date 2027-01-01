@@ -3,12 +3,12 @@
 
 /** A waiting message that reaches an agent at work, without stopping its turn. */
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readFileSync } from "node:fs";
+import { delimiter, join } from "node:path";
 import type { ThreadLine } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { releaseRun, setFakeCapability } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { installFakeAgent, releaseRun, setFakeCapability } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -18,11 +18,16 @@ const steering = (on: boolean) => setFakeCapability("steering", on, pl.fakeState
 
 beforeAll(async () => {
 	steering(true);
+	const bin = join(pl.fakeState, "codex-bin");
+	mkdirSync(bin, { recursive: true });
+	installFakeAgent(bin, { binaries: ["codex-acp", "codex"], stateDir: pl.fakeState });
+	vi.stubEnv("PATH", `${bin}${delimiter}${process.env.PATH}`);
 	await pl.boot();
 }, 120_000);
 
 afterAll(async () => {
 	await pl.dispose();
+	vi.unstubAllEnvs();
 }, 120_000);
 
 const made: string[] = [];

@@ -51,6 +51,64 @@ const attempts = (itemId: string) => prisma.queueAttempt.findMany({ where: { ite
 const ended = (jobId: string, turnSeq: number, cause: string) =>
 	prisma.$transaction((tx) => queue.turnEnded(tx, { jobId, turnSeq }, cause as Parameters<ThreadQueue["turnEnded"]>[2]));
 
+describe("a message handed over inside a turn", () => {
+	const inTurn = (threadId: string) => queue.claimMidTurn(threadId, { jobId: "job-1", turnSeq: 1 }, () => true);
+	/** A turn of "own" that was given "extra" while it worked. */
+	async function working() {
+		const t = await thread();
+		const own = await put(t, "own");
+		const extra = await put(t, "extra");
+		await claim(t);
+		expect((await inTurn(t))?.id).toBe(extra.id);
+		return { t, own, extra };
+	}
+
+	it("leaves the turn to the message that started it, for a recovery and a usage limit's resume", async () => {
+		const { t, own, extra } = await working();
+		expect((await queue.lastHandOver("job-1", NOW))?.item.id).toBe(own.id);
+
+		await queue.read(extra.id);
+		await ended("job-1", 1, LIMIT_CUT);
+
+		expect((await queue.cutByLimit(t))?.id).toBe(own.id);
+		expect(await queue.unread(t)).toEqual([]);
+		expect((await attempts(extra.id)).map((a) => [a.endCause, a.turnEndedAt])).toEqual([["done", NOW]]);
+	});
+
+	it("waits again in its old place after a restart when it was not read, and stays handed over when it was", async () => {
+		const { t, extra } = await working();
+		await put(t, "later");
+		await queue.backUnread();
+		expect(await texts(t)).toEqual(["extra", "later"]);
+
+		await inTurn(t);
+		await queue.read(extra.id);
+		await queue.backUnread();
+		expect(await texts(t)).toEqual(["later"]);
+	});
+
+	it("is never one sent now, and nothing behind that one goes first", async () => {
+		const t = await thread();
+		await put(t, "own");
+		await claim(t);
+		await put(t, "now", { how: "interrupt" });
+		await put(t, "behind");
+
+		expect(await inTurn(t)).toBeNull();
+		expect(await texts(t)).toEqual(["now", "behind"]);
+	});
+
+	it("does not go while the line is held", async () => {
+		const t = await thread();
+		await put(t, "own");
+		await claim(t);
+		await put(t, "waits");
+		await queue.pause(t, person, "stop");
+
+		expect(await inTurn(t)).toBeNull();
+	});
+});
+
 describe("order", () => {
 	it("keeps a schedule's, a person's and a thread's messages in the order stored, at one instant and with the clock set back", async () => {
 		const t = await thread();
