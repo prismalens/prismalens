@@ -16,8 +16,6 @@ One page per area, each saying what a person can rely on. How an area is built i
 
 **A setting is the person's choice about how a feature behaves.** Any feature may have settings. A setting is taken from the thread, else the project, else the app default.
 
-**Where two sensible people would want a behaviour to differ, it is a setting with a default, not a fixed rule.** When to clean up, what is selected to begin with and what happens after a step fails are settings. What protects the person's work or their trust is never one.
-
 A page says in its first line when its feature is optional or experimental.
 
 ## Core
