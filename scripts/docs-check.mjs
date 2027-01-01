@@ -93,7 +93,8 @@ export function retiredKb(file, text) {
 		);
 }
 
-const INTERNALS = "docs/internals/";
+/** The pages that state what PrismaLens does and how it is built. */
+const STATED = ["docs/product/", "docs/internals/"];
 
 const PROVIDER =
 	/^packages\/wire\/src\/providers\/(?:agent|code-host)\/([\w-]+)\/\1\.provider\.ts$/;
@@ -128,9 +129,9 @@ const TOKEN_RULE = {
 	files: ["docs/internals/03_threads.md", "docs/internals/08_trust.md"],
 };
 
-/** Internals state rules that hold for every agent and host, so they name none (docs/internals only). */
+/** Those pages state rules that hold for every agent and host, so they name none. */
 export function namesOutsiders(file, text, names) {
-	if (!file.startsWith(INTERNALS)) return [];
+	if (!STATED.some((dir) => file.startsWith(dir))) return [];
 	// A name may wrap onto the next line, but never across a blank one.
 	const gap = "(?:[ \\t]+|[ \\t]*\\r?\\n[ \\t]*)";
 	const any = new RegExp(

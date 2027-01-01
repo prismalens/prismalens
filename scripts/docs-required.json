@@ -16,6 +16,8 @@
 		"VERSIONING.md",
 		"docs/README.md",
 		"docs/internals/10_faults.md",
+		"docs/product/README.md",
+		"docs/product/faults.md",
 		"docs/contributing/journeys.md",
 		"docs/contributing/migrations.md",
 		"docs/contributing/previews.md",
