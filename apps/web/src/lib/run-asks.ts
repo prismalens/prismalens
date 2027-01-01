@@ -49,7 +49,7 @@ export const ASK_END: Record<Exclude<AskState, "waiting">, string> = {
 	restarted: "Denied: PrismaLens restarted",
 	ended: "Not answered before the run ended",
 	allowed: "Allowed by the run's permission level",
-	mode_kept: "Refused: the run keeps its mode",
+	mode_kept: "Undone: the agent switched mode without asking",
 	unattended: "Refused: nobody was watching this run",
 };
 

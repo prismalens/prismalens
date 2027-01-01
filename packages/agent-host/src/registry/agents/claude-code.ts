@@ -24,12 +24,11 @@ export const claudeCode = {
 			? { CLAUDE_CODE_AUTO_MODE_SERVER: "0" }
 			: {}),
 	}),
-	// The user's settings plus the repo's own (#817); without the plan-mode tools it cannot leave the run's mode (#673 w7-4).
+	// The user's settings plus the repo's own (#817).
 	sessionMeta: (o) => ({
 		claudeCode: {
 			options: {
 				settingSources: ["user", "project", "local"],
-				disallowedTools: ["EnterPlanMode", "ExitPlanMode"],
 				// Off, a cancel's interrupt stops background sub-agents too (fact `subagentsOnStop`).
 				perTaskStopAffordance:
 					(o?.subagentsOnStop ?? SUBAGENTS_ON_STOP_DEFAULT) === "finish",

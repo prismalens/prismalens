@@ -410,7 +410,9 @@ export interface RunThreadOptions {
 	seqStart?: number;
 	/** The harness's session id once it is open, and whether it can be loaded again. */
 	onSession?: (s: { sessionId: string; loadSession: boolean }) => void;
-	/** A level the agent doesn't offer, or refused: the mode it is in instead, and that mode's level. */
+	/** The mode the last turn ended in by the person's approval, where no level sets it, such as a plan mode. */
+	keptMode?: string;
+	/** An approved switch, or a level the agent doesn't offer or refused: the mode it is now in, and its level where one sets it. */
 	onMode?: (s: {
 		mode: string | null;
 		level: AccessLevel | null;
@@ -1471,14 +1473,25 @@ async function* sessionRun(
 	let lastQuota: string | null = null;
 	let compacting = false;
 	let autoCompactFrom: number | undefined;
-	/** The run's mode once set; the agent may not leave it (#673 w7-4). */
+	/** The run's mode once set; the agent leaves it only when the person approves its ask (#673 w7-4). */
 	let heldMode: string | null = null;
+	/** The person approved a switch this turn, and the agent has not reported its new mode yet. */
+	let switching = false;
 	let lastCall: { title?: string; toolCallId?: string } | null = null;
 	/** Update kinds unknown to the SDK already shown once this run. */
 	const unknownSeen = new Set<string>();
 	/** A mode the agent would not leave: refused once, not again on every update. */
 	let stuckIn: string | null = null;
-	/** Asks the agent back into the run's mode and shows the refusal; the run goes on either way. */
+	/** Takes the mode an approved switch led to; a mode no level sets keeps the level in force. */
+	const takeMode = async (mode: string): Promise<void> => {
+		heldMode = mode;
+		stuckIn = null;
+		switching = false;
+		const ran = ranLevel(opts.harness, answerLevel, mode) ?? null;
+		if (ran) answerLevel = ran;
+		await opts.onMode?.({ mode, level: ran });
+	};
+	/** Asks the agent back into the run's mode and says so; the run goes on either way. */
 	const holdMode = async function* (
 		held: string,
 	): AsyncGenerator<CanonicalEvent> {
@@ -1487,11 +1500,19 @@ async function* sessionRun(
 		const back = (await session.setMode(held)) && session.currentMode === held;
 		stuckIn = back ? null : left;
 		wire("in", JSON.stringify({ modeHeld: held, left, back }));
-		yield adapter.permissionAnswer(newAskId(), "mode_kept", {
-			title: lastCall?.title ?? `Switch to ${left}`,
-			...(lastCall?.toolCallId ? { toolCallId: lastCall.toolCallId } : {}),
-			kind: "switch_mode",
-		});
+		yield adapter.permissionAnswer(
+			newAskId(),
+			"mode_kept",
+			{
+				title: lastCall?.title ?? `Switch to ${left}`,
+				...(lastCall?.toolCallId ? { toolCallId: lastCall.toolCallId } : {}),
+				kind: "switch_mode",
+			},
+			{
+				to: session.offeredModes.find((m) => m.id === left)?.name ?? `${left}`,
+				back,
+			},
+		);
 	};
 	const consume = async function* (
 		items: AsyncGenerator<AcpStreamItem>,
@@ -1617,8 +1638,11 @@ async function* sessionRun(
 						u.sessionUpdate === "config_option_update") &&
 					session.currentMode !== heldMode &&
 					session.currentMode !== stuckIn
-				)
-					yield* holdMode(heldMode);
+				) {
+					if (switching && session.currentMode)
+						await takeMode(session.currentMode);
+					else yield* holdMode(heldMode);
+				}
 			} else if (item.kind === "permission_asked") {
 				openAsks.add(item.askId);
 				for (const flushed of adapter.flush()) yield flushed;
@@ -1657,6 +1681,12 @@ async function* sessionRun(
 					for (const flushed of adapter.flush()) yield flushed;
 				}
 				if (openAsks.delete(item.askId)) mid?.answered();
+				if (
+					item.allowed &&
+					item.request.toolCall?.kind === "switch_mode" &&
+					!item.request.sessionId
+				)
+					switching = true;
 				if (!item.allowed && REFUSALS.has(item.outcome))
 					lastRefusal = item.outcome;
 				yield adapter.permissionAnswer(
@@ -1694,6 +1724,7 @@ async function* sessionRun(
 					yield adapter.artifactPublished(item.artifact);
 				}
 			} else if (item.kind === "done") {
+				switching = false;
 				for (const flushed of adapter.flush()) yield flushed;
 				return {
 					stop: item.stopReason,
@@ -1967,9 +1998,17 @@ async function* sessionRun(
 			!keepMode &&
 			!(opts.resume?.sessionId && session.offeredModes.length === 0)
 		) {
-			const set = opts.agentMode
-				? await applyMode(session, { label, target: opts.agentMode })
-				: await applyLevel(session, label, opts.harness, level);
+			const kept =
+				!!opts.keptMode &&
+				!!opts.resume?.sessionId &&
+				session.reopen !== "fresh" &&
+				(await session.setMode(opts.keptMode)) &&
+				session.currentMode === opts.keptMode;
+			const set = kept
+				? null
+				: opts.agentMode
+					? await applyMode(session, { label, target: opts.agentMode })
+					: await applyLevel(session, label, opts.harness, level);
 			if (typeof set === "string") {
 				yield* leftovers();
 				yield adapter.error(set);

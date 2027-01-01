@@ -1400,6 +1400,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			/** On an ask the level answered, which never showed a card: what it was. */
 			title: z.string().optional(),
 			toolKind: z.string().nullable().optional(),
+			/** On `mode_kept`: the mode the agent went to without asking, and whether it went back. */
+			switched: z.object({ to: z.string(), back: z.boolean() }).optional(),
 		}),
 		z.object({
 			/** The session was compacted: by its agent's command, a fresh summary, or the agent itself (#1024). */

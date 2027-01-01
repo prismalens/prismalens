@@ -19,6 +19,7 @@ import {
 	permissionLine,
 	levelModeId,
 	sandboxLine,
+	ownModeOf,
 } from "./access-levels";
 
 const mockHarness = (
@@ -284,5 +285,16 @@ describe("levelRowLine, levelModeId, and levelSandbox", () => {
 		});
 		expect(levelSandbox(h, "supervised")?.state).toBe("enforced");
 		expect(levelSandbox(undefined, "supervised")).toBeUndefined();
+	});
+});
+
+describe("ownModeOf", () => {
+	it.each([
+		["a plan mode", { harness: "claude-code", agentMode: "plan", agentModeName: "Plan" }, "Plan"],
+		["a mode its check never named", { harness: "claude-code", agentMode: "plan", agentModeName: null }, "plan"],
+		["a level's own mode", { harness: "claude-code", agentMode: "auto", agentModeName: "Auto" }, null],
+		["no recorded mode", { harness: "claude-code", agentMode: null }, null],
+	])("names %s", (_case, thread, name) => {
+		expect(ownModeOf(thread)).toBe(name);
 	});
 });

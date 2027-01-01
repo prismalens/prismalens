@@ -679,6 +679,11 @@ function run() {
 		const modes = (AS_INFO[AS] ? null : script.modes) ?? DEFAULT_MODES;
 		return { ...modes, currentModeId: currentMode ?? modes.currentModeId };
 	};
+	/** A tool step's `modes` maps an answer to the mode it leads to; `mode` is one it takes unasked. */
+	const selectedMode = (
+		/** @type {{ modes?: Record<string, string>, mode?: string }} */ t,
+		/** @type {string | null} */ chosen,
+	) => t.mode ?? (chosen ? t.modes?.[chosen] : undefined);
 	/** `modes` for a session answer; an agent with no modes leaves the field out (ACP session-modes). */
 	const modesOf = () => {
 		const modes = sessionModes();
@@ -737,6 +742,7 @@ function run() {
 				[...prompt.matchAll(/pr-ref:(\S+)/g)].at(-1)?.[1] ?? "",
 			)
 			.replaceAll("{{result}}", lastResult)
+			.replaceAll("{{mode}}", String(sessionModes()?.currentModeId))
 			// The first thread link the prompt names, for a session that acts on that thread (#1193).
 			.replaceAll(
 				"{{thread}}",
@@ -1223,6 +1229,8 @@ function run() {
 			...meta,
 		});
 		let allowed = t.fail === undefined;
+		/** @type {string | null} */
+		let chosen = null;
 		// Reads run unasked, as a supervised mode runs them; `ask: true` is a call the agent asks about (#673 w21).
 		if (
 			allowed &&
@@ -1253,6 +1261,7 @@ function run() {
 			});
 			const selected =
 				answer.outcome?.outcome === "selected" ? answer.outcome.optionId : null;
+			chosen = selected;
 			// With its own options, only one it offered counts, so a host sending another id fails.
 			const offered = t.permissionOptions?.find((o) => o.optionId === selected);
 			allowed = t.permissionOptions
@@ -1271,6 +1280,15 @@ function run() {
 								: `Permission reply: ${selected}.`,
 					),
 				});
+		}
+		// The mode each of its answers leads to, which the agent reports itself (ACP session-modes).
+		const led = allowed && selectedMode(t, chosen);
+		if (led) {
+			currentMode = led;
+			notify(sessionId, {
+				sessionUpdate: "current_mode_update",
+				currentModeId: led,
+			});
 		}
 		// A counted effect only an allowed call carries out, so a proof can tell one approval from two (#1365).
 		if (allowed && t.effect === true) {

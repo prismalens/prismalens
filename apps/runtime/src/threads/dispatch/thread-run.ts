@@ -51,6 +51,7 @@ import {
 	HARNESS_IDS,
 	HARNESS_REGISTRY,
 	type HarnessId,
+	levelOfAgentMode,
 	type ModelSource,
 	reopens,
 	resolveAccess,
@@ -770,7 +771,7 @@ function contextOf(raw: string | null | undefined): number | undefined {
 	}
 }
 
-/** The composer shows the level the agent is really at. */
+/** The composer shows the level the agent is really at, and a later turn starts in the mode the person approved. */
 async function keepMode(
 	ports: RunPorts,
 	id: string,
@@ -1192,6 +1193,14 @@ async function runFollowUp(
 				...(effort ? { effort } : {}),
 				...(speed !== null ? { speed } : {}),
 				...(accessLevel ? { accessLevel } : {}),
+				// A plan mode outlives its turn; a level's own mode is set from the level.
+				...(!handoff &&
+				!returning &&
+				inv.agentMode &&
+				!levelOfAgentMode(harness, inv.agentMode)
+					? { keptMode: inv.agentMode }
+					: {}),
+				onMode: (to) => keepMode(ports, id, to),
 				onSpawn: (pid) => keepReceipt(runDir, pid),
 				...runOptionsOf(runtime),
 				...secrets,
@@ -1229,7 +1238,6 @@ async function runFollowUp(
 				...(io.subagents ? { subagents: io.subagents } : {}),
 				...commandOptions(ports, id, harness),
 				...OPEN_ENDED,
-				onMode: (to) => keepMode(ports, id, to),
 				attachmentsDir: runAttachmentsDir(id),
 				transcriptFile: runTranscriptFile(id),
 				...(seed || sessionId || fork

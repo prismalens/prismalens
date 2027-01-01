@@ -796,6 +796,7 @@ export class DispatchService {
 							usage: thread.usage ?? null,
 							agentSessions: thread.agentSessions ?? null,
 							accessLevel: thread.accessLevel ?? null,
+							agentMode: thread.agentMode ?? null,
 							startedAt: thread.startedAt ?? null,
 						}
 					: null;
@@ -829,6 +830,7 @@ export class DispatchService {
 					return {
 						harness: to.harness,
 						agentInstance: to.agentInstance ?? null,
+						agentMode: null,
 						model: to.model,
 						effort: to.effort,
 						speed: to.speed ?? null,
@@ -843,6 +845,7 @@ export class DispatchService {
 						? {
 								harness,
 								agentInstance: instance ?? null,
+								agentMode: null,
 								model: own.model,
 								effort: own.effort,
 								speed: own.speed ?? null,

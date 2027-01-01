@@ -12,7 +12,7 @@ import { lazySchema } from "../lazy-schema.js";
 /**
  * How a legacy permission ask ended (#673 w21): the operator answered, nobody
  * did in time, the run stopped, or PrismaLens restarted; or the run's level
- * answered it: `allowed`, or an agent's own mode switch refused (`mode_kept`).
+ * answered it: `allowed`, or an agent's switch to another mode without asking undone (`mode_kept`).
  */
 export const PERMISSION_ASK_OUTCOMES = [
 	"approved",
@@ -82,7 +82,7 @@ export type AskPermissionOption = z.infer<typeof AskPermissionOptionSchema>;
 /**
  * Why the run showed a permission ask instead of answering it: its level asks first, the level
  * asks before commands and other non-edits, Auto's review left it to the person, an older version held or refused a scheduled run's,
- * a read names a credential file, or the agent offered no way to allow it (#1193).
+ * a read names a credential file, the agent offered no way to allow it (#1193), or it asks to switch mode.
  */
 export const ASK_WHYS = [
 	"level",
@@ -92,6 +92,7 @@ export const ASK_WHYS = [
 	"unattended",
 	"no_allow_option",
 	"credential",
+	"mode_switch",
 ] as const;
 export type AskWhy = (typeof ASK_WHYS)[number];
 

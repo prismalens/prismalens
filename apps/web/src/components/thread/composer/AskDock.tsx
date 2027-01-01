@@ -79,7 +79,7 @@ export { type AutoDecision, decidedForYou, docksHere } from "./decided";
 
 const DECIDED_WHY: Record<AutoDecision["why"], string> = {
 	mode: "Approved without asking: the thread's mode or a rule allows it",
-	"mode-kept": "Blocked: the thread stays in its mode",
+	"mode-kept": "Undone: the agent switched mode without asking",
 	unattended: "Blocked: nobody was watching this run",
 };
 

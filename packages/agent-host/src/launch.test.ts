@@ -646,7 +646,6 @@ describe("planLaunch isolation (#1180 R1, §3.4)", () => {
 			claudeCode: {
 				options: {
 					settingSources: ["user", "project", "local"],
-					disallowedTools: ["EnterPlanMode", "ExitPlanMode"],
 					perTaskStopAffordance: false,
 					mcpServersDelivery: "argv",
 					settingsDelivery: "argv",
@@ -731,7 +730,6 @@ describe("planLaunch isolation (#1180 R1, §3.4)", () => {
 			claudeCode: {
 				options: {
 					settingSources: ["project", "local"],
-					disallowedTools: ["EnterPlanMode", "ExitPlanMode"],
 					perTaskStopAffordance: false,
 					mcpServersDelivery: "argv",
 					settingsDelivery: "argv",

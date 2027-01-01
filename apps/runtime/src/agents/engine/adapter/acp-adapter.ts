@@ -875,6 +875,7 @@ export class AcpAdapter {
 		askId: string,
 		outcome: PermissionAskOutcome,
 		asked?: { title?: string; toolCallId?: string; kind?: string },
+		switched?: { to: string; back: boolean },
 	): CanonicalEvent {
 		const meta = asked?.toolCallId
 			? this.toolMeta.get(asked.toolCallId)
@@ -890,6 +891,7 @@ export class AcpAdapter {
 						toolKind: asked.kind ?? meta?.kind ?? null,
 					}
 				: {}),
+			...(switched ? { switched } : {}),
 		};
 	}
 

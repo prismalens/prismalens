@@ -70,9 +70,10 @@ Feature: Messages and permissions
       Then the decision is "approved" for "Write pl-ask-probe.txt"
       And the thread completes
 
-    Scenario: An agent's mode-switch request is refused
+    Scenario: An agent's mode-switch request waits for you
       Given a thread requests a mode switch
-      Then the decision is "blocked" for "Enter Plan Mode"
+      When I click "Allow once"
+      Then the permission control names the mode "Plan"
       And the thread completes
 
 

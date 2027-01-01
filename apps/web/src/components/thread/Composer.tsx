@@ -209,6 +209,8 @@ export interface ComposerChoice {
 	accessLevel: AccessLevel | null;
 	/** The agent's own speed value as picked; null or absent leaves it to the agent. */
 	speed?: string | null;
+	/** The agent's own mode the thread is in, where no level sets it. */
+	ownMode?: string | null;
 	/** The agent and model a thread recorded, named before the agent list loads. */
 	recorded?: { agent: string; model?: string | null };
 	/** The agents this thread ran: each one's models open on the one it last had here. */
@@ -2305,6 +2307,7 @@ export function Composer({
 											onLevel={(accessLevel) => onChoice({ accessLevel })}
 											speed={choice.speed ?? null}
 											onSpeed={(speed) => onChoice({ speed })}
+											ownMode={choice.ownMode}
 											lean={lean}
 											locked={lockedWhy}
 											permissionLocked={accessHint}

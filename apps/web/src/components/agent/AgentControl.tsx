@@ -76,6 +76,7 @@ export function AgentControl({
 	onSpeed,
 	level,
 	onLevel,
+	ownMode,
 	lean,
 	locked,
 	permissionLocked,
@@ -90,6 +91,8 @@ export function AgentControl({
 	/** Null while it is still being read. */
 	level: AccessLevel | null;
 	onLevel: (level: AccessLevel) => void;
+	/** The agent's own mode the thread is in, where no level sets it, such as a plan mode. */
+	ownMode?: string | null;
 	/** The agent and model alone: an empty page's quick question. */
 	lean?: boolean;
 	/** Why nothing here can change now; the control still shows what is in force. */
@@ -301,7 +304,7 @@ export function AgentControl({
 				})}
 			{!lean &&
 				button("access", {
-					label: `Permission: ${held ? ACCESS_LEVEL_LABEL[held] : "Loading"}${lowered ? ` · ${lowered}` : ""}`,
+					label: `Permission: ${held ? ACCESS_LEVEL_LABEL[held] : "Loading"}${lowered ? ` · ${lowered}` : ""}${ownMode ? ` · ${ownMode}, the agent's own mode` : ""}`,
 					testId: "access-chip",
 					fact: "access",
 					className: "min-w-7 max-sm:min-w-11",
