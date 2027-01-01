@@ -16,7 +16,7 @@ import { useQueuedChanges } from "@/lib/api/hooks/use-thread-line";
 import { getErrorMessage } from "@/lib/get-error-message";
 import type { WaitingMessage } from "@/lib/thread-events";
 import { toast } from "@/lib/toast";
-import { queuedCtx } from "./message.actions";
+import { queuedCtx } from "./queued-ctx";
 
 // On touch the tap areas would overlap, so the row's ⋯ has these instead.
 const ROW_BTN =

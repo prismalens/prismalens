@@ -88,7 +88,6 @@ src/components/thread/SubagentPane.tsx	L12	1
 src/components/thread/ThreadPage.tsx	L7	1
 src/components/thread/Transcript.tsx	L7	1
 src/components/thread/Transcript.tsx	biome-ignore	1
-src/components/thread/WaitingList.tsx	L7	1
 src/components/thread/WindowedTranscript.tsx	L5	1
 src/components/thread/WindowedTranscript.tsx	biome-ignore	1
 src/components/thread/WorktreeDiff.tsx	biome-ignore	1
