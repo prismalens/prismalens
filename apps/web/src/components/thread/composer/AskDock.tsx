@@ -58,7 +58,6 @@ import {
 	askHeading,
 	askSubject,
 	choose,
-	declineLabel,
 	onceOffered,
 } from "@/lib/ask-lines";
 import { setAskPicks, useAskPicks } from "@/lib/ask-picks";
@@ -68,12 +67,7 @@ import { getErrorMessage } from "@/lib/get-error-message";
 import { takesKeys } from "@/lib/takes-keys";
 import { cn } from "@/lib/utils";
 import type { AutoDecision } from "./decided";
-import {
-	useAskWaiting,
-	useDeclineWithWords,
-	useDockVariant,
-	useOwnAnswer,
-} from "./dock-lead";
+import { useAskWaiting, useDockVariant, useOwnAnswer } from "./dock-lead";
 import { SidewaysQuestions } from "./SidewaysQuestions";
 
 export { type AutoDecision, decidedForYou, docksHere } from "./decided";
@@ -540,12 +534,7 @@ function Approval({
 	const approve = onceOffered(ask)
 		? () => onAnswer({ kind: "permission", decision: "approve", scope: "once" })
 		: undefined;
-	const withWords = useDeclineWithWords();
-	const words = busy ? null : withWords;
-	const decline = () =>
-		words
-			? words(ask.askId)
-			: onAnswer({ kind: "permission", decision: "deny" });
+	const decline = () => onAnswer({ kind: "permission", decision: "deny" });
 	useAskKeys(!busy, { approve: () => approve?.(), decline });
 	const variant = useDockVariant("ask");
 	return (
@@ -554,10 +543,9 @@ function Approval({
 				busy={busy}
 				keys={KEYS}
 				decline={{
-					label: plan ? "Keep planning" : declineLabel(!!words),
+					label: plan ? "Keep planning" : "Decline",
 					run: decline,
 					testId: "ask-dock-deny",
-					leads: !!words,
 				}}
 				choices={{
 					options: agentChoices(ask),
