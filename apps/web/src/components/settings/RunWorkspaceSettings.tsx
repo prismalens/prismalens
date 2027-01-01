@@ -268,6 +268,7 @@ function RemovalRow({ removal: r }: { removal: WorkspaceRemoval }) {
 	return (
 		<Row
 			label={<Mono className="truncate">{r.dir}</Mono>}
+			wholeMeta
 			meta={`${r.removed ? "Removed" : "Kept"}: ${reason}.${teardown} ${new Date(r.at).toLocaleString()}`}
 		/>
 	);

@@ -387,7 +387,12 @@ function heldOpen(dir: string): boolean {
 	} catch {
 		return true;
 	}
-	renameSync(aside, dir);
+	try {
+		renameSync(aside, dir);
+	} catch {
+		// Opened in between: it was to be deleted, and under this name nothing would find it again.
+		rmSync(aside, { recursive: true, force: true, ...REMOVE_RETRIES });
+	}
 	return false;
 }
 

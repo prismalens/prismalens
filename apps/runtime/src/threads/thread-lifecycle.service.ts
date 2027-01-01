@@ -11,7 +11,7 @@ import {
 	type SettlePreview,
 	type WorktreeVerdict,
 } from "@prismalens/wire";
-import { workHeldIn } from "../agents/harness/run-worktree.js";
+import { usedAfterSettle, workHeldIn } from "../agents/harness/run-worktree.js";
 import { stopThreadScripts } from "../agents/harness/thread-scripts.js";
 import { OPEN_FIRES } from "../automation/wakes/stop-pause.js";
 import * as clock from "../host/clock.js";
@@ -481,6 +481,8 @@ async function dirVerdict(
 	dir: string,
 ): Promise<Pick<WorktreeVerdict, "action" | "reason">> {
 	try {
+		const used = await usedAfterSettle(dir);
+		if (used) return { action: "keep", reason: used };
 		const work = await workHeldIn(dir);
 		return work
 			? { action: "keep", reason: work.detail ?? "It holds changes" }

@@ -6,6 +6,7 @@ import {
 	access,
 	lstat,
 	mkdtemp,
+	open,
 	readdir,
 	readFile,
 	readlink,
@@ -255,6 +256,27 @@ async function isMadeAgain(path: string, isFolder: boolean): Promise<boolean> {
 	);
 }
 
+const CHUNK = 1024 * 1024;
+
+/** Two files of one size, a piece at a time: an ignored database can be larger than memory. */
+async function sameBytes(a: string, b: string): Promise<boolean> {
+	const files = [await open(a), await open(b)] as const;
+	try {
+		const [x, y] = [Buffer.alloc(CHUNK), Buffer.alloc(CHUNK)];
+		for (let at = 0; ; ) {
+			const [n, m] = [
+				(await files[0].read(x, 0, CHUNK, at)).bytesRead,
+				(await files[1].read(y, 0, CHUNK, at)).bytesRead,
+			];
+			if (n !== m || !x.subarray(0, n).equals(y.subarray(0, m))) return false;
+			if (!n) return true;
+			at += n;
+		}
+	} finally {
+		await Promise.all(files.map((file) => file.close()));
+	}
+}
+
 /** Past this many files in an ignored folder the answer is not worth the reading: it stays. */
 const COMPARE_MAX = 5_000;
 
@@ -294,7 +316,7 @@ async function firstOwn(
 	return info.isFile() &&
 		other?.isFile() &&
 		other.size === info.size &&
-		(await readFile(path)).equals(await readFile(theirs))
+		(await sameBytes(path, theirs))
 		? null
 		: rel;
 }

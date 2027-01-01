@@ -6,7 +6,7 @@ import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { DEFAULT_RUN_WORKSPACE_SETTINGS, type RunWorkspaceSettings } from "@prismalens/wire";
 import {
 	addRunWorktree,
@@ -34,7 +34,8 @@ const put = (dir: string, file: string, content: string) => {
 const commit = (dir: string, file: string) => {
 	put(dir, file, "mine\n");
 	git(dir, "add", file);
-	git(dir, "commit", "-q", "-m", file);
+	// Named after its worktree: the same commit in two of them would be one commit, pushed or not.
+	git(dir, "commit", "-q", "-m", `${file} in ${basename(dir)}`);
 };
 
 /** What PrismaLens leaves in a worktree when the thread goes to another agent. */
@@ -156,8 +157,8 @@ async function keptSince(days: number) {
 	}
 }
 
-/** `says: false` is a path no one is waiting on: it logs what it kept and records only what it removed. */
-const PATHS: { path: string; remove: () => Promise<unknown>; says?: false }[] = [
+/** A path no one is waiting on logs what it kept, and records only what it removed; for a deleted thread, nothing. */
+const PATHS: { path: string; remove: () => Promise<unknown>; says?: "removed" | "nothing" }[] = [
 	{
 		path: "a turn's end under Remove unless changed",
 		remove: async () => {
@@ -183,7 +184,7 @@ const PATHS: { path: string; remove: () => Promise<unknown>; says?: false }[] = 
 	},
 	{
 		path: "the sweep after a crash",
-		says: false,
+		says: "removed",
 		remove: async () => {
 			rule({ kind: "always-remove" });
 			for (const id of all) unbindRun(id);
@@ -192,16 +193,17 @@ const PATHS: { path: string; remove: () => Promise<unknown>; says?: false }[] = 
 	},
 	{
 		path: "the sweep once the days to keep it have passed",
-		says: false,
+		says: "removed",
 		remove: async () => {
 			rule({ kind: "keep-days", days: 2 });
 			await keptSince(3);
+			recorded.clear();
 			await sweepRunWorkspaces();
 		},
 	},
 	{
 		path: "a start that failed",
-		says: false,
+		says: "removed",
 		remove: async () => {
 			rule({ kind: "keep-until-resolved" });
 			for (const id of all) await releaseWorktree(runWorktreeDir(id), undefined, "if-clean");
@@ -210,10 +212,11 @@ const PATHS: { path: string; remove: () => Promise<unknown>; says?: false }[] = 
 	},
 	{
 		path: "the cleaning of worktrees whose thread was deleted",
-		says: false,
+		says: "nothing",
 		remove: async () => {
 			rule({ kind: "keep-until-resolved" });
 			for (const id of all) await end(id);
+			recorded.clear();
 			const now = Date.now();
 			const old = new Date(now - 25 * 3_600_000);
 			for (const id of all) utimesSync(runWorktreeDir(id), old, old);
@@ -236,8 +239,12 @@ describe("a worktree that holds work outlives every removal", () => {
 			untracked: readFileSync(join(runWorktreeDir("untracked"), "notes/plan.md"), "utf8"),
 			env: readFileSync(join(runWorktreeDir("changed-env"), ".env"), "utf8"),
 			commit: git(runWorktreeDir("unpushed"), "log", "-1", "--format=%s"),
-		}).toEqual({ edit: "mine\n", untracked: "mine\n", env: "KEY=mine\n", commit: "b.txt" });
-		if (says === false) return;
+		}).toEqual({ edit: "mine\n", untracked: "mine\n", env: "KEY=mine\n", commit: "b.txt in pl-unpushed" });
+		if (says) {
+			const removed = says === "nothing" ? [] : all.filter((id) => WORK[id]?.keeps === null);
+			expect([...recorded].map(([id, r]) => [id, r.removed]).sort()).toEqual(removed.sort().map((id) => [id, true]));
+			return;
+		}
 		expect(Object.fromEntries(all.map((id) => [id, recorded.get(id)?.removed ? null : recorded.get(id)?.why]))).toEqual(
 			Object.fromEntries(all.map((id) => [id, WORK[id]?.keeps])),
 		);

@@ -106,7 +106,7 @@ export function KeptWorkspaceRows({
 							</span>
 						)}
 						<Mono className="block truncate">{w.dir}</Mono>
-						<span className="text-meta text-text-3">
+						<span className="text-meta text-text-3 wrap-anywhere">
 							{w.live
 								? "Its run is working in it"
 								: `${reasonWords(w)}, since ${new Date(w.keptAt).toLocaleString()}`}

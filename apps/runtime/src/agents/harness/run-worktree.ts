@@ -44,7 +44,11 @@ import { homeTree } from "../../host/config/index.js";
 import { Logger } from "../../host/logger/index.js";
 import { folderBytes } from "../../projects/run-workspaces/disk-usage.js";
 import { HANDOFF_TRANSCRIPT_PATH } from "../engine/index.js";
-import { hasThreadTerminal, stopThreadTerminals } from "./thread-scripts.js";
+import {
+	hasOwnShell,
+	hasThreadTerminal,
+	stopThreadTerminals,
+} from "./thread-scripts.js";
 
 const logger = new Logger("RunWorktree");
 
@@ -343,6 +347,14 @@ const FACTS = {
 	isOurs: (path: string): boolean =>
 		basename(path) === dirname(HANDOFF_TRANSCRIPT_PATH) && isOwnHandoff(path),
 };
+
+/** What will still use this thread's folder once the thread is settled, in words, or null. */
+export async function usedAfterSettle(dir: string): Promise<string | null> {
+	const run = runIdOf(dir);
+	if (!run) return null;
+	if (hasOwnShell(run)) return "A terminal is open in it";
+	return (await usedByOther(run, dir)) ? "Another thread is using it" : null;
+}
 
 /** What deleting this folder would lose, or null; the settle preview and every removal read the same answer. */
 export function workHeldIn(dir: string): Promise<Work | null> {

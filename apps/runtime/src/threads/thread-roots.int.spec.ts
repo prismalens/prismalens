@@ -10,6 +10,7 @@ import { DEFAULT_RUN_WORKSPACE_SETTINGS, type ThreadRoots } from "@prismalens/wi
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { installAppClock } from "../../test/scenarios/support/app-clock.js";
 import { eventually, ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
+import { onThreadTerminal } from "../agents/harness/thread-scripts.js";
 
 vi.setConfig({ testTimeout: 60_000 }); // real runs; 3x the slowest (#1154)
 
@@ -566,6 +567,20 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		const prisma = await pl.prisma();
 		await prisma.thread.update({ where: { id: other }, data: { workspace: JSON.stringify(moved) } });
 		expect(await dirs(other)).toEqual([t.b]);
+		const settling = async () =>
+			((await pl.api(`/threads/${t.id}/settle-preview`)) as { worktrees: { dir: string; action: string; reason?: string }[] }).worktrees.map(
+				(w) => [w.dir, w.action, w.reason],
+			);
+		expect(await settling()).toEqual([
+			[t.a, "remove", undefined],
+			[t.b, "keep", "Another thread is using it"],
+		]);
+		const closed = onThreadTerminal(t.id, { script: false, stop: () => {} });
+		expect(await settling()).toEqual([
+			[t.a, "keep", "A terminal is open in it"],
+			[t.b, "keep", "A terminal is open in it"],
+		]);
+		closed();
 		await pl.api("/settings/run-workspace", {
 			method: "PUT",
 			body: { ...DEFAULT_RUN_WORKSPACE_SETTINGS, retention: { kind: "always-remove" } },
