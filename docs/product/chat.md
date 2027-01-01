@@ -2,7 +2,11 @@
 
 A thread is a conversation with one agent at a time. The user sends a message, the agent works through a turn, and the thread rests until the next message, a scheduled wake or a watched event. Every turn is recorded as a stream of canonical events, and the app derives the rest from it.
 
-**A reply is shown while it is written, and stored once.** The agent's text and thinking become one event only at a tool call, an ask or the turn's end, and an event is never sent or stored twice. So what is still being written travels beside the events as a text frame: the lane's whole text so far, released at Markdown block boundaries and scrubbed like an event; a trailing piece that could be the start of a secret is held back. A frame is never stored. The relay keeps only the latest per lane for a reader who joins late, and the page shows it in the place of the event that will carry it, until that event arrives. The ports for this text travel in the run's async context rather than through the run loop: the text is transient and belongs to one run, and the loop's interface stays about what is stored.
+**A reply is shown while it is written, and stored once.** The agent's text and thinking become one event only at a tool call, an ask or the turn's end, and an event is never sent or stored twice.
+
+**Text still being written travels beside the events, as a text frame.** A frame is the lane's whole text so far, released at Markdown block boundaries and scrubbed like an event; a trailing piece that could be the start of a secret is held back. A frame is never stored. The relay keeps only the latest per lane for a reader who joins late, and the page shows it in the place of the event that will carry it, until that event arrives.
+
+**The ports for this text travel in the run's async context rather than through the run loop.** The text is transient and belongs to one run, and the loop's interface stays about what is stored.
 
 **A turn is watched as it happens.** Sending shows a "Thinking" row at once, until the first text or step. Tool steps appear in order as they happen, and a working thread shows one working mark. A finished turn folds to one line with the time worked and the files edited, and opens on a click. Stop ends the current turn and only that turn, and keeps the text written so far. The message box never changes size or takes the focus by itself.
 
@@ -16,7 +20,9 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 **Wakes resume threads.** A wake is a scheduled resume: after a usage limit resets, or when a schedule fires. Where the person turns it on and the agent supports it, an idle thread is also woken to compact its conversation before the agent's prompt cache expires. Stop pauses them until Continue. A wake after a usage limit is help, in the sense of [faults](faults.md).
 
-**Restarts.** A turn cut off by a restart resumes on its own once its old agent process is gone, however long ago it was cut. PrismaLens adds a message to the conversation that says what happened and tells the agent to check what was already done before repeating anything. If the agent was waiting on an ask, the ask comes back instead. Every cut thread resumes at once, except one the person settled or archived: that one is marked "didn't finish" with Continue and waits. When the same turn is cut three times in a row without progress, or the agent can't reopen its session, the turn is marked "didn't finish" with Continue; [faults](faults.md) has the rule. No setting turns this off.
+**Restarts.** A turn cut off by a restart resumes on its own once its old agent process is gone, however long ago it was cut. PrismaLens adds a message to the conversation that says what happened and tells the agent to check what was already done before repeating anything. If the agent was waiting on an ask, the ask comes back instead. No setting turns this off.
+
+**Not every cut thread resumes.** Every cut thread resumes at once, except one the person settled or archived: that one is marked "didn't finish" with Continue and waits. When the same turn is cut three times in a row without progress, or the agent can't reopen its session, the turn is marked "didn't finish" with Continue; [faults](faults.md) has the rule.
 
 **The agent's own copy of a conversation is left alone.** The agent keeps each conversation in its own store. PrismaLens closes the session when the agent process ends and never deletes it: deleting a thread removes it from PrismaLens only.
 

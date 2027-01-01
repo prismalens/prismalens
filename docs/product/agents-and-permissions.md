@@ -20,7 +20,11 @@
 
 **One vocabulary for permission.** Every agent gets the same four levels: Ask always, Auto-accept edits, Auto and Full access. Each launch row maps a level to the agent's own mode, with a fallback when the agent refuses it, or a config patch. An agent with no modes of its own has every permission request answered by PrismaLens; see [trust](#permissions) for what each level and the `Auto` reviewer allow.
 
-**A permission level is a promise about what runs without asking.** The agent decides what it asks permission for; PrismaLens never adds an ask of its own, and can't stop what an agent doesn't ask about. A level picks the agent's own mode where it has one (see [agents](../internals/02_agents.md)) and answers the asks that arrive. Of the requests an agent sends: at Ask always, only reads pass without a card; at Auto-accept edits, file changes inside the thread's folders do too. At Auto, a reviewer passes what is safe and the rest waits for the person. At Full access, everything passes. The level comes from the thread, else its project, else the app's default, which is Full access.
+**A permission level is a promise about what runs without asking.** The agent decides what it asks permission for; PrismaLens never adds an ask of its own, and can't stop what an agent doesn't ask about. A level picks the agent's own mode where it has one (see [agents](../internals/02_agents.md)) and answers the asks that arrive.
+
+**What each level lets pass.** Of the requests an agent sends: at Ask always, only reads pass without a card; at Auto-accept edits, file changes inside the thread's folders do too. At Auto, a reviewer passes what is safe and the rest waits for the person. At Full access, everything passes.
+
+**Where the level comes from.** The level comes from the thread, else its project, else the app's default, which is Full access.
 
 **The level shown is the mode the agent is really in, and only the person changes it.** The person changes it by picking a level, or by approving an agent's ask to switch. An agent that switches without asking is set back, and the thread says so. PrismaLens has no plan mode of its own and doesn't block an agent's: where an agent offers one, its ask to leave shows as a card like any other ask.
 

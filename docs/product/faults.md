@@ -12,7 +12,9 @@ Things go wrong around a turn: a provider is overloaded, a sign-in has lapsed, t
 
 **The agent says when a sign-in is needed.** PrismaLens asks the agent whether it is signed in before it starts a session, listens for the agent reporting that a sign-in has lapsed, and takes the agent's sign-in-required error to mean that. It shows the account the agent reports using. The wording of an error is read only for an agent listed as sending none of these.
 
-**A cut turn is resumed, whatever cut it.** A turn is cut when the app restarts or the agent process dies under it. Either way it is help: PrismaLens resumes the turn, up to three times in a row, the wait doubling each time. The count starts over once the turn makes progress, so a long turn isn't ended by unrelated cuts hours apart, and a turn that brings the app or the agent down every time it runs stops after three. Then it is Tell. An agent process that dies while idle shows nothing and starts again with the next message. An agent that won't start at all is Tell at once. The error row shows the exit code and the agent's last lines.
+**A cut turn is resumed, whatever cut it.** A turn is cut when the app restarts or the agent process dies under it. Either way it is help: PrismaLens resumes the turn, up to three times in a row, the wait doubling each time. The count starts over once the turn makes progress, so a long turn isn't ended by unrelated cuts hours apart, and a turn that brings the app or the agent down every time it runs stops after three. Then it is Tell.
+
+**An agent process that dies while idle shows nothing.** It starts again with the next message. An agent that won't start at all is Tell at once. The error row shows the exit code and the agent's last lines.
 
 **Help is never a surprise.** While it waits, the thread says what it is waiting for and what it will do then. What it does appears in the conversation as a message. Where it waits, the person can cancel it before it happens. Apart from a cut turn, it acts once for a cause: when the fault comes back on a turn that help already took up, it becomes Tell.
 
