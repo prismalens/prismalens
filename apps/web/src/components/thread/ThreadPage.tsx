@@ -351,7 +351,12 @@ function ThreadView({ id }: { id: string }) {
 	const jumps = useRef<TranscriptJumps | null>(null);
 	const openingRead = useOpeningRead(id);
 	const rewind = useRewind();
-	const { harnesses, instances, effective } = useAgentChoice();
+	const {
+		harnesses,
+		instances,
+		effective,
+		efforts: defaultEfforts,
+	} = useAgentChoice();
 	const resume = useResumeThread("inline");
 	const [resumeError, setResumeError] = useState<string | null>(null);
 	const [settling, setSettling] = useState(false);
@@ -636,8 +641,13 @@ function ThreadView({ id }: { id: string }) {
 		!!inv && run.ended && !run.resumable && inv.endReason !== "interrupted";
 	// Another agent picked: the preview says what its new session gets, or why it can't (#1166).
 	const switchTo = harnesses.find((h) => h.id === nextChoice.harness);
-	// Another agent starts at its own effort and speed, not at the last one's.
-	const standing = nextChoice.harness ? null : (sentSwitch ?? inv);
+	// An agent used here before comes back to what it last had; a new one starts on the person's defaults.
+	const usedBefore = startsFresh ? undefined : inv?.sessions;
+	const standing = !nextChoice.harness
+		? (sentSwitch ?? inv)
+		: (usedBefore?.find(
+				(s) => s.harness === nextChoice.harness && !s.agentInstance,
+			) ?? { effort: defaultEfforts[nextChoice.harness], speed: null });
 	const standingEffort = standing?.effort ?? null;
 	const standingSpeed = standing?.speed ?? null;
 	const nextSend = useMemo(
@@ -759,8 +769,9 @@ function ThreadView({ id }: { id: string }) {
 				setSentSwitch({
 					harness: nextChoice.harness,
 					model: nextChoice.model,
-					effort: nextSend.effort,
-					speed: nextSend.speed,
+					effort:
+						nextSend.effort === undefined ? standingEffort : nextSend.effort,
+					speed: nextSend.speed === undefined ? standingSpeed : nextSend.speed,
 				});
 			setNextChoice({});
 		},
@@ -769,6 +780,8 @@ function ThreadView({ id }: { id: string }) {
 			sendMessage,
 			nextChoice,
 			nextSend,
+			standingEffort,
+			standingSpeed,
 			startsFresh,
 			fork,
 			navigate,
@@ -1789,6 +1802,7 @@ function ThreadView({ id }: { id: string }) {
 							...(inv.harness && !sentSwitch
 								? { recorded: { agent: inv.harness, model: inv.model } }
 								: {}),
+							...(usedBefore ? { usedBefore } : {}),
 							model: nextChoice.model ?? lastModel ?? "",
 							effort:
 								nextChoice.effort !== undefined

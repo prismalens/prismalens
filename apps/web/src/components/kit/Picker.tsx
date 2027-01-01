@@ -49,6 +49,8 @@ export interface PickerRail {
 	items: PickerRailItem[];
 	/** Prepare a cross-tile search only while the person is typing. */
 	search?: () => (query: string) => PickerOption[];
+	/** The row the shown tile opens on, in place of its first. */
+	start?: string;
 	value: string;
 	onChange: (id: string) => void;
 }

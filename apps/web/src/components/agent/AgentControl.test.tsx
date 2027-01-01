@@ -304,6 +304,37 @@ describe("the dialog", () => {
 		expect(checked("effort-menu")).toEqual(["max"]);
 	});
 
+	it("opens another agent's models on the one it last had in this thread, and Enter picks it", async () => {
+		h.harnesses = [
+			claude,
+			{
+				...codex,
+				models: {
+					...codex.models,
+					entries: [
+						{ id: "sol", name: "Sol", status: null },
+						{ id: "luna", name: "Luna", status: null },
+					],
+				},
+			} as HarnessStatus,
+		];
+		const calls = await draw({
+			usedBefore: [{ harness: "codex", model: "luna" }],
+		});
+		await press("agent-picker");
+		await press("rail-codex");
+		const search = document.querySelector<HTMLElement>("[cmdk-input]")!;
+		await act(async () => {
+			search.focus();
+			search.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+			);
+		});
+		expect(
+			calls.onPick.mock.calls.map(([to, model]) => [to.id, model]),
+		).toEqual([["codex", "luna"]]);
+	});
+
 	it("stays open on a pick", async () => {
 		const calls = await draw();
 		await press("effort-chip");

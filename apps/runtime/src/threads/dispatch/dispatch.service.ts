@@ -2648,15 +2648,13 @@ export class DispatchService {
 		const plan = followUpRoute(row, to.harness, to);
 		if (!plan) return null;
 		const key = sessionKey(plan.harness, plan.agentInstance);
-		// A return is checked on the model its own session ran, so an agent switched Off is refused too.
+		// An agent the thread used before is checked on the model it last ran here.
 		const model =
 			to.model !== undefined
 				? to.model
 				: key === rowKey(row)
 					? row.model
-					: plan.route === "return"
-						? (agentSessionsOf(row.agentSessions)[key]?.model ?? null)
-						: undefined;
+					: agentSessionsOf(row.agentSessions)[key]?.model;
 		const selection = await this.harnessService.resolveSelection({
 			harness: plan.harness,
 			...(model !== undefined ? { model } : {}),

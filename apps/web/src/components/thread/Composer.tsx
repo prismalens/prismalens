@@ -55,6 +55,7 @@ import {
 	useState,
 } from "react";
 import { AgentControl } from "@/components/agent/AgentControl";
+import type { ModelRailProps } from "@/components/agent/model-rail";
 import {
 	PromptInput,
 	PromptInputBody,
@@ -210,6 +211,8 @@ export interface ComposerChoice {
 	speed?: string | null;
 	/** The agent and model a thread recorded, named before the agent list loads. */
 	recorded?: { agent: string; model?: string | null };
+	/** The agents this thread ran: each one's models open on the one it last had here. */
+	usedBefore?: ModelRailProps["usedBefore"];
 }
 
 /** A page's own `/` action; the menu also holds app commands and the agent's advertised ones (#1024). */
@@ -2292,6 +2295,7 @@ export function Composer({
 											harness={harness}
 											model={choice.model}
 											known={choice.recorded ?? "default"}
+											usedBefore={choice.usedBefore}
 											onPick={(h, m) =>
 												onChoice({ harnessId: h.id as HarnessId, model: m })
 											}

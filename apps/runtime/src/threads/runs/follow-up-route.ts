@@ -188,6 +188,9 @@ export function sessionsOf(inv: {
 	seenSeq: number | null;
 	current: boolean;
 	returnable: boolean;
+	model: string | null;
+	effort: string | null;
+	speed: string | null;
 }> {
 	const current = inv.harness
 		? sessionKey(inv.harness as HarnessId, inv.agentInstance)
@@ -198,6 +201,9 @@ export function sessionsOf(inv: {
 		seenSeq: e.seenSeq,
 		current: key === current,
 		returnable: returnable(e, e.harness, {}) === true,
+		model: e.model,
+		effort: e.effort,
+		speed: e.speed ?? null,
 	}));
 }
 

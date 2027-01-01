@@ -158,7 +158,14 @@ export function PickerList({
 		...(actions ?? []).map((o) => [actionValue(o), o] as const),
 	]);
 	const order = [...rows.keys()];
-	const active = rows.has(highlighted) ? highlighted : (order[0] ?? "");
+	const startAt = drawn.find((o) => !query && o.id === rail?.start);
+	const start = startAt && rowValue(startAt);
+	const active = rows.has(highlighted)
+		? highlighted
+		: (start ?? order[0] ?? "");
+	useEffect(() => {
+		if (start) revealRow(root.current, start);
+	}, [start]);
 	const activeRow = drawn.find((o) => rowValue(o) === active);
 	const control = liftable(activeRow?.trailing) ? activeRow.trailing : null;
 	const toList = () => focusHome(root.current);
