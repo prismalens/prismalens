@@ -4,17 +4,29 @@ One page per area, each saying what a person can rely on. How an area is built i
 
 ## Core and optional
 
-**A feature is core or optional.** Core is what a thread needs to do its job. It is always present. An optional feature stands apart: with it off, everything core works unchanged.
+**A feature is core or optional.** Core is what a thread needs to do its job. An optional feature stands apart: with it off, everything core works unchanged.
 
 **Core never depends on an optional feature.** An optional feature may use core.
 
-**An optional feature is experimental until PrismaLens's owner says keep or drop.** While experimental it is off until the person turns it on. Kept, it is settled: it leaves the experiments list and keeps a setting to turn it off. Dropped, its code is deleted.
+**A feature is experimental until PrismaLens's owner says it is settled.** That holds for core and optional features alike. While experimental it is off until the person turns it on, its behaviour may still change, and everything settled works without it.
 
-**A change to how a core feature behaves is tried on a preview build before it merges.** A fix merges when its checks pass.
+**Settled, a core feature is always present and has no switch, and an optional feature keeps a setting to turn it off.** An experimental core feature can only become settled: it is needed, so the question is when it is good enough, not whether to keep it. An experimental optional feature is kept or dropped. Dropped, its code is deleted.
 
-**A setting is the person's choice about how a feature behaves.** Any feature may have settings. A setting is taken from the thread, else the project, else the app default.
+**A change to how a settled core feature behaves is tried on a preview build before it merges.** A fix merges when its checks pass.
 
-The page for an optional feature says so in its first line.
+A page says in its first line when its feature is optional or experimental.
+
+## Settings
+
+**A setting is one of four things.** The app's own look and alerts: theme, font, shortcuts, notifications, updates. What a new thread starts at: its agent, model, effort, permission level, and worktree or checkout. Text only the person can supply: a path, a command, a name, an account. The switch of an optional or experimental feature.
+
+**Anything else starts as one stated behaviour with a good default.** That covers a count, a wait, or what happens after a step. Where one of these has become a setting, the page of its area names it.
+
+**Two things that look like settings are not.** How a list or panel is arranged, such as its order, grouping or width, is remembered where the person changes it. Which models, modes and options an agent offers are the agent's own.
+
+**A setting's value is the nearest one set.** The project's, else this computer's, else the one for all computers, else the built-in default. A level where nothing is set lets the next one through. The app's look belongs to the device showing it, and an agent's setup to that agent; neither has a project value.
+
+**A thread has controls, not settings.** A new thread starts at the values above. Changing a control changes that thread and nothing else: a default changes only when the person sets one.
 
 ## Core
 
@@ -22,6 +34,7 @@ The page for an optional feature says so in its first line.
 - [The message queue](message-queue.md)
 - [Agents and permissions](agents-and-permissions.md)
 - [Projects and worktrees](projects-and-worktrees.md)
+- [Several repositories in one thread](several-repositories.md), experimental
 - [Changes and pull requests](changes-and-pull-requests.md)
 - [The thread list](thread-list.md)
 - [Sub-agents](sub-agents.md)

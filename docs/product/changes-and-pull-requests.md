@@ -2,7 +2,15 @@
 
 Git actions and pull request work run in the backend. Commit, push, opening a pull request and marking it ready are backend operations; the UI calls all of them, and where an agent has a matching `pl_*` tool (currently `pl_pr_create`), it calls the same operation. Each code host sits behind one adapter shape, and credentials come from what the machine already has.
 
-**One entry, two callers.** `GitActionsService.execute` takes the action and who asked. The UI calls it as the user; the agent calls it through its `pl_pr_create` tool. An agent may only open a pull request, and only while its turn is running. A user action waits while a turn runs, and threads that share a checkout are admitted one at a time.
+**One entry, two callers.** `GitActionsService.execute` takes the action and who asked. The UI calls it as the user; the agent calls it through its `pl_pr_create` tool. A user action waits while a turn runs, and threads that share a checkout are admitted one at a time.
+
+**The agent may do what the person's buttons do.** Commit, push, open a pull request, mark it ready and merge: each passes or waits by the thread's [permission level](agents-and-permissions.md), and by nothing else.
+
+**The agent writes the commit message.** That holds when the person presses Commit too: PrismaLens asks the thread's agent for the message.
+
+**A linked pull request is followed for as long as it is open.** No count and no length of time ends it.
+
+**GitHub, GitLab and Bitbucket work alike.** What this page says holds on all three.
 
 **Credentials from the machine.** For each repository the backend tries, in order: a token pinned to it, saved tokens for the host, environment tokens, the host's CLI login (`gh`, `glab`, `twg`), git's own credential helper or SSH, then anonymous. The first that verifies and can read wins. A pinned token that has expired fails loudly; two saved tokens for one host with no pin is refused as ambiguous rather than guessed.
 
