@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ThreadLifecycleService } from "../../src/threads/thread-lifecycle.service.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 import {
+	FAR_YEARLY,
 	appModules,
 	DAY,
 	holdAppLoops,
@@ -63,7 +64,7 @@ describe("settling a thread with schedules", () => {
 	it("keeps them switched as they were and drops only the message that waited, its next time standing", async () => {
 		const id = await kit.finished();
 		const due = new Date(Date.now() - 1000);
-		const waiting = await kit.job(id, "waiting", { schedule: "0 0 1 1 *", nextAt: due });
+		const waiting = await kit.job(id, "waiting", { schedule: FAR_YEARLY, nextAt: due });
 		const pausedAt = new Date(Date.now() - DAY);
 		const paused = await kit.job(id, "paused", { pausedAt });
 		await kit.tick(new Date());
@@ -84,7 +85,7 @@ describe("settling a thread with schedules", () => {
 		const id = await kit.finished();
 		const job = await kit.job(id, "goes on", { nextAt: hour(2) });
 		const s = await settle(id);
-		const inside = await kit.job(id, "due inside", { schedule: "0 0 1 1 *", nextAt: new Date(Date.now() - 1000) });
+		const inside = await kit.job(id, "due inside", { schedule: FAR_YEARLY, nextAt: new Date(Date.now() - 1000) });
 		expect(Date.now()).toBeLessThan(s.deadline);
 		await kit.tick(new Date(s.deadline - 1));
 		expect((await kit.jobRow(inside.id)).lastFiredAt).toBeNull();
@@ -128,7 +129,7 @@ describe("settling a thread with schedules", () => {
 
 	it("keeps a Stop's hold: the job does not fire until resumed", async () => {
 		const id = await kit.finished();
-		const job = await kit.job(id, "stopped", { schedule: "0 0 1 1 *", stoppedAt: new Date(), nextAt: hour(1) });
+		const job = await kit.job(id, "stopped", { schedule: FAR_YEARLY, stoppedAt: new Date(), nextAt: hour(1) });
 
 		await (await settle(id)).end();
 		await kit.beat(id, hour(3));
