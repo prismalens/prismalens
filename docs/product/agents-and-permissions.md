@@ -4,6 +4,8 @@
 
 **An agent is set up the person's way, and can be set up more than once.** Each agent has its own command, config folder, launch arguments, environment variables and display name. The person can add another instance of the same agent with different ones, such as a second account, and each instance signs in on its own.
 
+**An agent's options keep the agent's own names and choices.** Model, thinking level and speed each have one control, in the same place for every agent. PrismaLens finds them by the category the agent gives the option, and never renames, merges or invents a choice. Any other option an agent lists shows only once PrismaLens has a place for it. The value of every option shown is saved with the thread and applied again when the thread resumes. The permission level is the exception: it is the same four levels on every agent.
+
 **A health check starts the agent as a thread would.** It runs with the user's own setup and passes when the agent answers ACP. It never calls the model, so a pass doesn't prove a sign-in or that the provider is up.
 
 **An agent that can't run says why.** An agent that isn't installed can't be chosen. One that turns out not to be signed in when a turn starts shows a sign-in prompt, and one that fails to start shows one error row with the cause; either way the message is kept ([faults](faults.md)). Every supported agent gives the same conversation, and one that can't do a part of it, such as reopening a session, says so.
