@@ -404,11 +404,16 @@ describe("the dialog", () => {
 				"auto",
 				"plan",
 			]),
+			["Ask always", "Auto-accept edits", "Auto", "Full access"],
 		],
-		["OpenCode", make("opencode", "OpenCode", facts, ["build", "plan"])],
+		[
+			"OpenCode",
+			make("opencode", "OpenCode", facts, ["build", "plan"]),
+			["Ask always", "Auto-accept edits", "Full access"],
+		],
 	])(
-		"offers every level on %s, whose levels share a mode, and names the one picked",
-		async (_label, harness) => {
+		"offers the levels %s has, and names the one picked",
+		async (_label, harness, has) => {
 			function Held() {
 				const [level, setLevel] = useState<Props["level"]>("full-access");
 				return (
@@ -433,18 +438,24 @@ describe("the dialog", () => {
 				),
 			);
 			await press("access-chip");
-			expect(off("access-menu")).toEqual([]);
+			const every = [
+				["supervised", "Ask always"],
+				["auto-edits", "Auto-accept edits"],
+				["auto", "Auto"],
+				["full-access", "Full access"],
+			] as const;
+			const offered = every.filter(([, name]) => has.includes(name));
+			expect(off("access-menu")).toEqual(
+				every.map(([, name]) => name).filter((name) => !has.includes(name)),
+			);
 			const shown: unknown[] = [];
-			for (const id of ["supervised", "auto-edits", "auto", "full-access"]) {
+			for (const [id] of offered) {
 				await act(async () => q(`access-level-${id}`)!.click());
 				shown.push([label("access-chip"), checked("access-menu")]);
 			}
-			expect(shown).toEqual([
-				["Permission: Ask always", ["Ask always"]],
-				["Permission: Auto-accept edits", ["Auto-accept edits"]],
-				["Permission: Auto", ["Auto"]],
-				["Permission: Full access", ["Full access"]],
-			]);
+			expect(shown).toEqual(
+				offered.map(([, name]) => [`Permission: ${name}`, [name]]),
+			);
 		},
 	);
 

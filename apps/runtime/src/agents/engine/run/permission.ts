@@ -20,9 +20,8 @@ import {
 	namesCredential,
 	opensPullRequest,
 	type ReviewedAction,
-	reviewedByRules,
 	type ThreadFolder,
-} from "./auto-review.js";
+} from "./thread-actions.js";
 
 export interface PermissionOption {
 	optionId: string;
@@ -316,16 +315,10 @@ export function isGatewayToolCall(
 	);
 }
 
-/** Who reviews an ask at Auto: the agent, before it asks, or PrismaLens's rules. */
-export type AutoReviewer =
-	{ by: "agent" } | { by: "rules"; folder: ThreadFolder };
-
 /** What {@link levelVerdict} answers from. */
 export interface LevelState {
 	level: AccessLevel;
-	/** Null when none can act; Auto then asks. */
-	reviewer: AutoReviewer | null;
-	/** The run's workspace and chosen folders; without it Auto-accept edits asks. */
+	/** The run's workspace and chosen folders; without it Auto-accept edits and Auto ask. */
 	folder?: ThreadFolder;
 }
 
@@ -345,7 +338,8 @@ const isMcpCall = (a: ReviewedAction & { _meta?: unknown }): boolean => {
 
 /**
  * The level's own verdict on an action: reads and searches run unless they name a credential
- * file; Ask always asks; Auto-accept edits allows file changes inside the folder; Auto allows what its reviewer passes and opening a pull request; Full access allows.
+ * file; Ask always asks; Auto-accept edits allows file changes inside the folder; at Auto the agent's
+ * own reviewer has passed what it would, so only opening a pull request is allowed; Full access allows.
  */
 export function levelVerdict(
 	state: LevelState,
@@ -355,17 +349,13 @@ export function levelVerdict(
 	const read = !!kind && READS.has(kind);
 	if (read && !namesCredential(action)) return { verdict: "allow" };
 	if (read) return { verdict: "ask", why: "credential" };
-	const folder =
-		state.reviewer?.by === "rules" ? state.reviewer.folder : state.folder;
 	switch (state.level) {
 		case "full-access":
 			return { verdict: "allow" };
 		case "auto":
-			// What the agent's own reviewer still asks, it left to the person, except opening a pull request.
 			return !isMcpCall(action) &&
-				((state.reviewer?.by === "rules" &&
-					reviewedByRules(action, state.reviewer.folder)) ||
-					(folder && opensPullRequest(action, folder)))
+				state.folder &&
+				opensPullRequest(action, state.folder)
 				? { verdict: "allow" }
 				: { verdict: "ask", why: "auto_passed_on" };
 		case "auto-edits":
@@ -407,9 +397,7 @@ export function levelPolicy(
 	channel: { policy: PermissionPolicy },
 	opts: {
 		gateway?: GatewayAsks;
-		/** Who reviews at Auto now, read at each ask: the session can reach another mode than asked. */
-		reviewer?: () => AutoReviewer;
-		/** The workspace and chosen folders Auto-accept edits may change, read at each ask. */
+		/** The workspace and chosen folders, read at each ask. */
 		folder?: () => ThreadFolder;
 		/** Asks a person allowed always on this schedule; matched on kind and title exactly (#1020). */
 		remembered?: readonly RememberedAsk[];
@@ -425,7 +413,6 @@ export function levelPolicy(
 		const answer = levelVerdict(
 			{
 				level,
-				reviewer: opts.reviewer?.() ?? null,
 				...(opts.folder ? { folder: opts.folder() } : {}),
 			},
 			req.toolCall ?? {},

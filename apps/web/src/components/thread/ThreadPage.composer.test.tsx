@@ -941,7 +941,9 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 					["auto", "Auto"],
 					["full-access", "Full access"],
 				] as const
-			).map(([level, name]) => [agent, level, name, modes] as const),
+			)
+				.filter(([level]) => agent !== "opencode" || level !== "auto")
+				.map(([level, name]) => [agent, level, name, modes] as const),
 		),
 	)(
 		"on a finished %s thread sends a pick of %s and reads %s",

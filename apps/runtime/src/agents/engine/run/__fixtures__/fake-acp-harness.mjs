@@ -668,13 +668,20 @@ async function turn(sessionId, promptText) {
 		notify(sessionId, {
 			sessionUpdate: "tool_call_update",
 			toolCallId: "t1",
-			status: a.outcome?.optionId === "once" ? "completed" : "failed",
+			status: ["once", "always"].includes(a.outcome?.optionId)
+				? "completed"
+				: "failed",
 			content: [
 				{
 					type: "content",
 					content: {
 						type: "text",
-						text: a.outcome?.optionId === "once" ? cwd : "denied",
+						text:
+							a.outcome?.optionId === "once"
+								? cwd
+								: a.outcome?.optionId === "always"
+									? "pwd is remembered"
+									: "denied",
 					},
 				},
 			],

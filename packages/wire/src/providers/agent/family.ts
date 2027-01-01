@@ -61,7 +61,7 @@ export function hostLines(about: string): Lines {
 		"auto-edits": () =>
 			`${about}; PrismaLens approves the reads and file changes it asks about and asks you about the rest.`,
 		auto: () =>
-			`${about}; PrismaLens's rules review what it asks and leave the rest to you.`,
+			`${about}; it has no reviewer PrismaLens can select, so Auto is not offered.`,
 		"full-access": () => `${about}; PrismaLens approves whatever it asks.`,
 	};
 }

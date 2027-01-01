@@ -88,7 +88,6 @@ import {
 } from "../runner/acp-client.js";
 import { OpenStopped, ReopenRefused } from "../runner/reopen-refusal.js";
 import { inTime } from "../wait.js";
-import type { ThreadFolder } from "./auto-review.js";
 import type { ElicitationAsk } from "./elicitation.js";
 import { ATTACHED_IMAGE_GUARD, renderAttachment } from "./fence.js";
 import { type GatewayEntry, gatewayOffer } from "./gateway.js";
@@ -107,7 +106,6 @@ import {
 	withSender,
 } from "./origin.js";
 import {
-	type AutoReviewer,
 	abortOutcome,
 	askWindow,
 	denyAllPolicy,
@@ -155,6 +153,7 @@ import {
 import { permissionServer, SessionRules } from "./session-rules.js";
 import type { RunShared } from "./shared-set.js";
 import { checkStart, type StartRefusal } from "./start-check.js";
+import type { ThreadFolder } from "./thread-actions.js";
 import { ownRepos, sessionFolder, threadFolder } from "./thread-folder.js";
 
 const authenticateOf = (
@@ -1113,9 +1112,11 @@ async function* sessionRun(
 		// A refusal some rule classified after all (a rejected key) keeps that stop's route.
 		return adapter.error(message, failure, undefined, !failure && end.refused);
 	};
-	const level = opts.toolFree
+	const askedLevel: AccessLevel = opts.toolFree
 		? "supervised"
 		: (opts.accessLevel ?? UNREAD_ACCESS_LEVEL);
+	// What the agent can never hold, Auto without a reviewer, is lowered before its rules are written.
+	const level = levelInForce(opts.harness, askedLevel)?.level ?? askedLevel;
 	const access = resolveAccess(opts.harness, level);
 	// A follow-up on a run from before permission levels keeps the session's mode and shows every ask (#673 w21).
 	// A level the registry sets in launch config lives outside the session: a launch without it asks nothing (#1334).
@@ -1136,7 +1137,6 @@ async function* sessionRun(
 			at,
 			{ policy: opts.permission ?? denyAllPolicy },
 			{
-				reviewer: autoReviewer,
 				folder: (): ThreadFolder =>
 					sessionFolder(opts, session.takesDirectories),
 				...(opts.gateway ? { gateway: opts.gateway } : {}),
@@ -1310,20 +1310,6 @@ async function* sessionRun(
 				: null,
 		regroupsLinks: !!descriptor.facts?.regroupsLinks?.value,
 	});
-	// Auto can fall back to a mode with no reviewer, so this reads the mode the session is in.
-	const autoReviewer = (): AutoReviewer => {
-		const own = HARNESS_REGISTRY[opts.harness]?.autoReviewer;
-		return own && session.currentMode === own.mode
-			? { by: "agent" }
-			: {
-					by: "rules",
-					folder: threadFolder(
-						opts.cwd,
-						(session.takesDirectories && opts.roots?.cwd) || opts.cwd,
-						ownRepos(opts.roots),
-					),
-				};
-	};
 	/** The calls this run asked about, and what each open one said it does. */
 	const askedCalls = new Set<string>();
 	const openCalls = new Map<
@@ -1347,7 +1333,6 @@ async function* sessionRun(
 		if (u.status === "failed" || askedCalls.has(id)) return null;
 		const state: LevelState = {
 			level: answerLevel,
-			reviewer: autoReviewer(),
 			folder: sessionFolder(opts, session.takesDirectories),
 		};
 		return neededAsk(state, call, opts.alwaysAllow) ? call : null;
@@ -1926,26 +1911,17 @@ async function* sessionRun(
 			!keepMode &&
 			!(opts.resume?.sessionId && session.offeredModes.length === 0)
 		) {
-			// A level the agent does not offer runs as the nearest narrower one it does, never wider.
-			const held = opts.agentMode
-				? null
-				: levelInForce(opts.harness, level, session.offeredModes);
-			const runs = held?.lowered
-				? resolveAccess(opts.harness, held.level)
-				: access;
-			const refused = await applyMode(session, {
-				label,
-				target: opts.agentMode ?? runs.mode ?? null,
-				fallback: opts.agentMode ? undefined : runs.fallbackMode,
-			});
-			if (refused) {
+			const set = opts.agentMode
+				? await applyMode(session, { label, target: opts.agentMode })
+				: await applyLevel(session, label, opts.harness, level);
+			if (typeof set === "string") {
 				yield* leftovers();
-				yield adapter.error(refused);
+				yield adapter.error(set);
 				return;
 			}
-			if (held?.lowered) {
-				answerLevel = held.level;
-				ranAt = held.level;
+			if (set) {
+				answerLevel = set.level;
+				ranAt = set.level;
 			}
 		}
 		const refusal = await started;
@@ -1993,7 +1969,7 @@ async function* sessionRun(
 			...fidelity,
 			mode: ranMode,
 			fidelity: modeFidelity(sandbox[ranMode]),
-			...(keepMode ? {} : { access: level }),
+			...(keepMode ? {} : { access: askedLevel }),
 			...(ran ? { ranAccess: ran } : {}),
 		};
 		const noNetwork = fidelity.fidelity === "enforced";
@@ -2190,7 +2166,7 @@ async function* sessionRun(
 						...(via ?? {
 							harness: opts.harness,
 							model: opening.model,
-							accessLevel: keepMode ? null : level,
+							accessLevel: keepMode ? null : askedLevel,
 						}),
 						session: opening,
 					}
@@ -2406,7 +2382,7 @@ async function* sessionRun(
 								{
 									harness: opts.harness,
 									model: opening.model,
-									accessLevel: keepMode ? null : level,
+									accessLevel: keepMode ? null : askedLevel,
 									cause: noted,
 								},
 								undefined,
@@ -2797,7 +2773,7 @@ async function* sessionRun(
 			const seed = (said: string) =>
 				buildChatPrompt(opts.context, `${handoff}\n\n${said}`, {
 					noNetwork,
-					level,
+					level: answerLevel,
 					modeName,
 				});
 			carrying = !!missed;
@@ -2863,7 +2839,7 @@ async function* sessionRun(
 				wrap: (said) =>
 					buildChatPrompt(opts.context, said, {
 						noNetwork,
-						level,
+						level: answerLevel,
 						modeName,
 						tools: toolsLine,
 					}),
@@ -2935,7 +2911,7 @@ async function* sessionRun(
  */
 async function applyMode(
 	session: AcpSession,
-	run: { label: string; target: string | null; fallback: string | undefined },
+	run: { label: string; target: string | null; fallback?: string },
 ): Promise<string | null> {
 	if (!run.target) return null;
 	const took =
@@ -2944,6 +2920,33 @@ async function applyMode(
 	return took
 		? null
 		: `${run.label} did not offer mode "${run.target}"; run a check in Settings, Agent`;
+}
+
+/**
+ * Puts the session at `level`, or at the nearest narrower one the agent offers, never a wider one.
+ * Auto holds only in the reviewer's own mode, so an agent that refuses it or ends up in another steps down.
+ */
+async function applyLevel(
+	session: AcpSession,
+	label: string,
+	harness: HarnessId,
+	level: AccessLevel,
+): Promise<{ level: AccessLevel } | string> {
+	const held = (at: AccessLevel) =>
+		levelInForce(harness, at, session.offeredModes)?.level;
+	const at = held(level) ?? level;
+	const { mode, fallbackMode } = resolveAccess(harness, at);
+	const refused = await applyMode(session, {
+		label,
+		target: mode ?? null,
+		fallback: fallbackMode,
+	});
+	const reviewer = HARNESS_REGISTRY[harness]?.autoReviewer?.mode;
+	if (at === "auto" && (refused || session.currentMode !== reviewer)) {
+		const below = held("auto-edits");
+		if (below) return applyLevel(session, label, harness, below);
+	}
+	return refused ?? { level: at };
 }
 
 type OperatorRow = Extract<CanonicalEvent, { kind: "operator_message" }>;

@@ -105,6 +105,8 @@ function runsAs(
 ): Omit<LevelInForce, "asked" | "lowered"> | null {
 	const row = AGENT_REGISTRY[agent];
 	const facts = row.levels[level];
+	// Auto is the agent's own reviewer: without one to select, nothing stands in for it.
+	if (level === "auto" && !row.autoReviewer) return null;
 	const own = { level, enforcement: facts.enforcement };
 	if (!offered?.length || !facts.mode) return own;
 	const has = (id?: string) => !!id && offered.some((m) => m.id === id);

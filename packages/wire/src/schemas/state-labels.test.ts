@@ -42,7 +42,7 @@ describe("permission labels and word guard (#673 w21 ruling 2026-10-10)", () => 
 		expect(ACCESS_LEVEL_LINE).toEqual({
 			supervised: "Reads and searches run; every other action the agent asks about waits for you.",
 			"auto-edits": "Reads and file changes are approved and logged; every other ask waits for you.",
-			auto: "The agent's reviewer or PrismaLens's rules pass routine actions; the rest waits for you.",
+			auto: "The agent's own reviewer passes what it finds safe; the rest waits for you.",
 			"full-access": "Every ask is approved and logged; the agent can do anything your user can.",
 		});
 	});

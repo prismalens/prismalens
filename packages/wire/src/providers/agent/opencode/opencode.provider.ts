@@ -165,7 +165,7 @@ export const opencode = defineAgent({
 			"auto-edits": () =>
 				"The level decides what runs and overrides OpenCode's own permission rules: edits run, and every other tool but reads asks.",
 			auto: () =>
-				"The level decides what runs and overrides OpenCode's own permission rules; PrismaLens's rules review what it asks and leave the rest to you.",
+				"OpenCode has no reviewer PrismaLens can select, so Auto is not offered.",
 			"full-access": () =>
 				"The level decides what runs and overrides OpenCode's own permission rules: everything runs, even what your own rules deny.",
 		},
