@@ -125,6 +125,9 @@ async function open(over: Partial<Server> = {}, kind: ProjectKind = "repo") {
 					const next = { ...server.override, ...b.set };
 					for (const k of b.reset ?? []) delete next[k];
 					server.override = next;
+					server.unreadable = server.unreadable?.filter(
+						(k) => !b.reset?.includes(k),
+					);
 					server.revision++;
 					return view(server);
 				},
@@ -357,14 +360,14 @@ describe("changing a project's settings", () => {
 
 	it("says which saved values can't be read, and Reset clears one", async () => {
 		const p = await open({ unreadable: ["branchPrefix", "workIn"] });
-		const rows = [
-			...document.querySelectorAll('[data-testid="setting-unreadable"]'),
-		].map((n) =>
-			n
-				.closest('[data-testid^="project-setting-"]')
-				?.getAttribute("data-testid"),
-		);
-		expect(rows).toEqual([
+		const rows = () =>
+			[...document.querySelectorAll('[data-testid="setting-unreadable"]')].map(
+				(n) =>
+					n
+						.closest('[data-testid^="project-setting-"]')
+						?.getAttribute("data-testid"),
+			);
+		expect(rows()).toEqual([
 			"project-setting-workIn",
 			"project-setting-branchPrefix",
 		]);
@@ -379,6 +382,7 @@ describe("changing a project's settings", () => {
 		expect(p.server.patches).toStrictEqual([
 			{ revision: 3, reset: ["branchPrefix"] },
 		]);
+		expect(rows()).toEqual(["project-setting-workIn"]);
 	});
 
 	it('saves "Work in" as picked, with that key only', async () => {

@@ -73,12 +73,13 @@ describe("editScripts", () => {
 		});
 
 		const [listed] = await repositories().editScripts(id, { op: "add", name: "extra", command: "x" }).then((l) => l.slice(-1));
+		await repositories().editScripts(id, { op: "update", scriptId: listed?.id as string, name: "extra", command: "y" });
 		await repositories().editScripts(id, { op: "remove", scriptId: good.id });
 		await repositories().editScripts(id, { op: "remove", scriptId: "setup" });
 
 		const after = await row(id);
 		expect(JSON.parse(after.metadata ?? "")).toEqual({
-			scripts: [{ id: listed?.id, name: "extra", command: "x" }, odd],
+			scripts: [{ id: listed?.id, name: "extra", command: "y" }, odd],
 		});
 		expect(JSON.parse(after.overrides ?? "")).toEqual({ copyIn: ".env", teardown: 4, setup: {} });
 		const view = await pl.api<{ unreadable: string[]; unreadableScripts: string[] }>(`/repositories/${id}/settings`);

@@ -278,7 +278,7 @@ describe("a project whose saved commands can't be read", () => {
 				["Cleanup", "worktree-removed", "unreadable"],
 			]);
 			expect(await promptHolding("UNREAD-WORDS")).toContain(
-				`${NOTE}\n- "Setup" can't be read in the project's settings, so it does not run.\n- "seed" finished.`,
+				`${NOTE}\n- "Setup" can't be read in the project's settings, so it does not run.\n- "seed" finished.\n- "Cleanup" can't be read in the project's settings, so it does not run.`,
 			);
 			const { workspaces } = await pl.api<{ workspaces: { dir: string }[] }>(`${threadPath(id)}/workspaces`);
 			const dir = workspaces[0]?.dir as string;

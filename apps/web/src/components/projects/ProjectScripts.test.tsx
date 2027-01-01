@@ -138,11 +138,14 @@ async function scripts({
 				},
 				"projectSettings.update": ({ params, body }: ApiRequest) => {
 					server.patches.push({ params, body });
+					const { reset = [] } = body as { reset?: string[] };
 					return {
 						id: ID,
 						revision: 8,
 						app: { ...NONE, ...app },
 						override: {},
+						unreadable: unreadable?.filter((k) => !reset.includes(k)),
+						unreadableScripts,
 						effective: { ...NONE, ...app },
 						members: [],
 						missing,
@@ -418,6 +421,11 @@ describe("a saved script that can't be read", () => {
 		await until(() =>
 			expect(p.server.patches).toEqual([
 				{ params: { id: ID }, body: { revision: 7, reset: ["setup"] } },
+			]),
+		);
+		await until(() =>
+			expect(p.all("project-script-out").map((r) => r.textContent)).toEqual([
+				`Deploy${why}`,
 			]),
 		);
 	});

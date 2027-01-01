@@ -347,7 +347,7 @@ function OutRow({
 			<CommandSign aria-hidden className="mx-0.5 size-4 shrink-0 text-text-3" />
 			<span className="flex min-w-0 flex-1 gap-x-3 gap-y-0.5 max-md:flex-col md:items-center">
 				<span className="flex min-w-0 flex-col gap-0.5 md:flex-1">
-					<span className="text-body text-text-3">{name}</span>
+					<span className="break-words text-body text-text-3">{name}</span>
 					<span
 						className={cn("text-meta", bad ? "text-danger" : "text-text-3")}
 					>

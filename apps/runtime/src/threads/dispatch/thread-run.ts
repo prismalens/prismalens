@@ -1984,9 +1984,9 @@ const cutShort = (output: string): SetupRun => ({
 });
 
 /**
- * What the worktree's scripts did, and which saved command can't be read, as `script_run` in the run's log (#925). Answers the seq the
- * agent's events start at after them, so a poller's cursor never passes over one; null when nothing
- * new ran. A run already in the log, as a kept worktree tells it each turn, is not told again.
+ * What the worktree's scripts did, and which saved command can't be read, as `script_run` in the
+ * run's log (#925). Answers the seq the agent's events start at after them, so a poller's cursor
+ * never passes over one; null when nothing new ran. A run already in the log, as a kept worktree tells it each turn, is not told again.
  */
 export async function logWorkspaceSetup(
 	runId: string,
@@ -2062,7 +2062,10 @@ function inPlaceTrouble(
 	});
 }
 
-/** The scripts' results `seen` does not cover, for the agent's next message: each checkout's last run. */
+/**
+ * The scripts' results `seen` does not cover, for the agent's next message: each checkout's last
+ * run, then each cleanup command that can't be read.
+ */
 async function scriptsNote(
 	ports: RunPorts,
 	runId: string,
@@ -2071,13 +2074,15 @@ async function scriptsNote(
 	const runs = (await ports.events(runId)).filter(
 		(e): e is ScriptRun =>
 			e.kind === "script_run" &&
-			e.moment === "worktree-made" &&
+			(e.moment === "worktree-made" || e.status === "unreadable") &&
 			(seen === null || e.seq > seen),
 	);
-	const last = new Map(runs.map((r) => [r.where ?? "", r.batch]));
-	return scriptRunsNote(
-		runs.filter((r) => last.get(r.where ?? "") === r.batch),
-	);
+	const made = runs.filter((r) => r.moment === "worktree-made");
+	const last = new Map(made.map((r) => [r.where ?? "", r.batch]));
+	return scriptRunsNote([
+		...made.filter((r) => last.get(r.where ?? "") === r.batch),
+		...runs.filter((r) => r.moment !== "worktree-made"),
+	]);
 }
 
 /**

@@ -175,9 +175,15 @@ export type RunWorkspaceOverride = z.infer<typeof OverrideShape>;
 export const RunWorkspaceOverrideSchema = /* @__PURE__ */ lazySchema(() =>
 	z.unknown().transform((stored): RunWorkspaceOverride => {
 		const { values, unreadable } = readEach(OverrideShape.shape, stored);
-		const commands = unreadable.includes("scripts")
-			? (["setup", "teardown"] as const)
-			: unreadable.filter(isSavedCommand);
+		// An unreadable list may have named a command left empty here; one that still reads, runs.
+		const commands = (["setup", "teardown"] as const).filter(
+			(id) =>
+				unreadable.includes(id) ||
+				(unreadable.includes("scripts") &&
+					values[id] &&
+					!values[id].posix &&
+					!values[id].windows),
+		);
 		if (!commands.length) return values;
 		const { unread = [], ...scripts } = values.scripts ?? {
 			"worktree-made": [],
