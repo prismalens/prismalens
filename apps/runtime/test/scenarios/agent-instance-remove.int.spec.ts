@@ -47,7 +47,12 @@ async function login(label: string) {
 	writeFileSync(join(made.home, "sign-in"), label);
 	return { id: made.id, folder, home: made.home };
 }
-const remove = (id: string) => pl.fetchAs("POST", "/agents/instances/remove", { id });
+async function remove(id: string, tries = 3): Promise<Response> {
+	const response = await pl.fetchAs("POST", "/agents/instances/remove", { id });
+	if (tries <= 1 || response.status !== 429) return response;
+	await new Promise((r) => setTimeout(r, 1_100));
+	return remove(id, tries - 1);
+}
 const listed = async () => (await pl.api<{ instances: { id: string }[] }>("/settings/harnesses")).instances.map((i) => i.id);
 async function schedule(name: string, agentInstance: string, enabled = true) {
 	const prisma = await pl.prisma();
