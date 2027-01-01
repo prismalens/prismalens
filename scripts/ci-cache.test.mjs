@@ -118,15 +118,7 @@ const PACKED =
 const packedIf = (/** @type {string} */ cond) =>
 	"${{ !cancelled() && " + PACKED + " && " + cond + " }}";
 
-const READ_JOBS = [
-	"changes",
-	"test",
-	"test-later",
-	"pack",
-	"lint",
-	"e2e",
-	"proofs",
-];
+const READ_JOBS = ["changes", "test", "pack", "lint", "e2e", "proofs"];
 
 test("ci.yml's cache-reading jobs declare cache-mode: read and build declares no read cap", () => {
 	const { jobs } = ci();

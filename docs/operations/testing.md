@@ -19,7 +19,7 @@ A frontend unit test that reaches the API fails (`apps/web/src/test-setup.ts`): 
 
 On CI, an api or frontend test that spends over 40% of its timeout fails (`VITEST_TIMEOUT_BUDGET`, read by `scripts/lib/timeout-budget-reporter.mjs`; each turbo test task passes the variable through).
 
-`test-later` in `ci.yml` runs the api's tests with the clock 40 days ahead (libfaketime). It skips browser specs (no coherent clock) and, on most PRs, the limits replay. A test written against today's date fails on its PR: use fake timers or a measured timeout.
+`nightly.yml` runs the api's tests with the clock 40 days ahead (libfaketime), skipping browser specs (no coherent clock). A test written against today's date fails there: use fake timers.
 
 API code reads time and signals through `apps/runtime/src/host/clock.ts` and `apps/runtime/src/threads/dispatch/process-signals.ts`; Biome forbids direct calls.
 

@@ -567,14 +567,10 @@ test("the lint job may read the issues its quarantine check looks up (#1154)", (
 	});
 });
 
-test("draft code changes run install ownership on Linux, leave macOS and Windows to the nightly, and skip packing and clock-ahead tests", () => {
+test("draft code changes run install ownership on Linux, leave macOS and Windows to the nightly, and skip packing", () => {
 	const { jobs } = workflow("ci.yml");
 	// A draft plan turns `ship` off (ci-plan.test.mjs), which skips `pack`.
 	assert.equal(jobs.pack.if, "needs.changes.outputs.ship == 'true'");
-	assert.match(
-		jobs["test-later"].if,
-		/needs\.changes\.outputs\.draft != 'true'/,
-	);
 	assert.deepEqual(jobs.pack.needs, ["build", "changes"]);
 	const proofs = workflow("proofs.yml").jobs;
 	assert.equal(
@@ -636,7 +632,7 @@ const DRAFT_RESULTS = {
 	changes: "success",
 	build: "success",
 	test: "success",
-	"test-later": "skipped",
+	"test-coverage": "skipped",
 	pack: "skipped",
 	"packed-smoke": "skipped",
 	"packed-intake": "skipped",
@@ -671,7 +667,7 @@ test("CI gate accepts the draft tier's skips only when the plan says draft", () 
 	for (const draftOutput of ["false", "", undefined]) {
 		const ready = runGate(DRAFT_RESULTS, { ...DRAFT_PLAN, draft: draftOutput });
 		assert.equal(ready.status, 1, ready.out);
-		assert.match(ready.out, /did not succeed: test-later=skipped\n/);
+		assert.match(ready.out, /did not succeed: test-coverage=skipped\n/);
 	}
 });
 
@@ -691,7 +687,7 @@ test("CI gate stays red for a code draft whose lint, build, unit tests or owners
 test("CI gate accepts a skipped installer test only when the plan says `installer` is false", () => {
 	const results = {
 		...DRAFT_RESULTS,
-		"test-later": "success",
+		"test-coverage": "success",
 		pack: "success",
 		"packed-smoke": "success",
 		proofs: "success",
@@ -715,7 +711,6 @@ test("CI gate accepts a reused release PR's skips of unit tests and lint only wh
 		build: "success",
 		test: "skipped",
 		"test-coverage": "skipped",
-		"test-later": "skipped",
 		pack: "success",
 		"packed-smoke": "success",
 		"packed-intake": "success",
@@ -747,7 +742,7 @@ test("CI gate accepts a reused release PR's skips of unit tests and lint only wh
 		assert.equal(r.status, 1, r.out);
 		assert.match(
 			r.out,
-			/did not succeed: test=skipped, test-coverage=skipped, test-later=skipped, lint=skipped\n/,
+			/did not succeed: test=skipped, test-coverage=skipped, lint=skipped\n/,
 		);
 	}
 	const packed = runGate(
@@ -758,11 +753,10 @@ test("CI gate accepts a reused release PR's skips of unit tests and lint only wh
 	assert.match(packed.out, /did not succeed: pack=skipped\n/);
 });
 
-test("CI gate accepts skipped api floors, clock-ahead run and proofs only when the plan says `api` and `proofs` are false", () => {
+test("CI gate accepts skipped api floors and proofs only when the plan says `api` and `proofs` are false", () => {
 	const results = {
 		...DRAFT_RESULTS,
 		"test-coverage": "skipped",
-		"test-later": "skipped",
 		proofs: "skipped",
 	};
 	const plan = { ...DRAFT_PLAN, draft: "false", api: "false", proofs: "false" };
@@ -771,10 +765,7 @@ test("CI gate accepts skipped api floors, clock-ahead run and proofs only when t
 	for (const value of ["true", "", undefined]) {
 		const api = runGate(results, { ...plan, api: value });
 		assert.equal(api.status, 1, api.out);
-		assert.match(
-			api.out,
-			/did not succeed: test-later=skipped, test-coverage=skipped\n/,
-		);
+		assert.match(api.out, /did not succeed: test-coverage=skipped\n/);
 		const proofs = runGate(results, { ...plan, proofs: value });
 		assert.equal(proofs.status, 1, proofs.out);
 		assert.match(proofs.out, /did not succeed: proofs=skipped\n/);
@@ -924,7 +915,7 @@ test("the api's floors are checked only once every api part's report is there", 
 		);
 });
 
-test("the limits replay runs in its own leg, ahead of the clock too unless the plan's `later_replay` is false, and the api's other legs exclude it", () => {
+test("the limits replay runs in its own leg, and the api's other legs exclude it", () => {
 	const { jobs } = workflow("ci.yml");
 	const replay = "test/scenarios/limits-replay.int.spec.ts";
 	const legs = {
@@ -936,24 +927,44 @@ test("the limits replay runs in its own leg, ahead of the clock too unless the p
 		{ part: "packages" },
 		...Object.entries(legs).map(([part, vitest]) => ({ part, vitest })),
 	]);
-	const all = Object.entries(legs).map(([part, vitest]) => ({ part, vitest }));
-	for (const value of ["true", "", undefined])
-		assert.deepEqual(
-			legsOf("test-later", "later_replay", value),
-			all,
-			String(value),
-		);
+});
+
+test("the nightly runs the api's legs, the limits replay included, with the clock ahead, and a red one keeps the issue open", () => {
+	const { jobs } = workflow("nightly.yml");
+	const later = jobs["clock-ahead"];
+	assert.equal(later.if, jobs.proofs.if);
 	assert.deepEqual(
-		legsOf("test-later", "later_replay", "false"),
-		all.filter((l) => l.part !== "api-replay"),
+		later.strategy.matrix.include,
+		testLegs("true").filter((l) => l.part !== "packages"),
 	);
-	assert.equal(
-		jobs.changes.outputs.later_replay,
-		"${{ steps.plan.outputs.later_replay }}",
-	);
-	const later = jobs["test-later"].steps.find((s) => s.name === "Test");
-	assert.equal(later.env.SELECT, "${{ matrix.vitest }}");
-	assert.match(later.run, /vitest run \$SELECT --exclude /);
+	const step = later.steps.find((s) => s.name === "Test");
+	assert.equal(step.env.FAKETIME, "+40d");
+	assert.equal(step.env.SELECT, "${{ matrix.vitest }}");
+	assert.match(step.run, /vitest run \$SELECT --exclude /);
+	assert.ok(jobs.report.needs.includes("clock-ahead"));
+	const night = jobs.report.steps.find((s) => s.id === "night");
+	assert.equal(night.env.CLOCK, "${{ needs.clock-ahead.result }}");
+	const dir = mkdtempSync(join(tmpdir(), "pl-report-"));
+	const run = (clock) =>
+		runStep(
+			night,
+			{
+				PROOFS: "success",
+				WINDOWS: "success",
+				CLOCK: clock,
+				PUBLISH: "skipped",
+				LIVE: "success success success",
+				RUNNER_TEMP: dir,
+				REPO: "prismalens/prismalens",
+				RUN_URL: "u",
+				RUN_ID: "1",
+			},
+			{ gh: "true" },
+		).out;
+	assert.match(run("failure"), /^ok=false$/m);
+	assert.match(run("cancelled"), /^ok=false$/m);
+	assert.match(run("success"), /^ok=true$/m);
+	assert.match(run("failure"), /the clock-ahead tests `failure`/);
 });
 
 test("a draft takes the browser runners the plan names, and four when it names none", () => {
@@ -1243,6 +1254,7 @@ const nightly = (event, { publish, inputs = {}, ref } = {}) =>
 	);
 
 const NIGHT_PROOFS = [
+	"clock-ahead",
 	"harness-admission-live",
 	"live-pack",
 	"macos-journeys",
@@ -1261,6 +1273,7 @@ const NIGHT_PUBLICATION = [
 	"publish",
 ];
 const DISPATCH_PROOFS = [
+	"clock-ahead",
 	"macos-journeys",
 	"proofs",
 	"report",
@@ -3964,7 +3977,7 @@ function faketimeStep({ mirror, archive }) {
 			"fi",
 		].join("\n"),
 	);
-	const step = stepOf("ci.yml", "test-later", "Install libfaketime");
+	const step = stepOf("nightly.yml", "clock-ahead", "Install libfaketime");
 	const r = spawnSync(
 		"bash",
 		["-e", "-c", `PATH="$(cd "$STUBS" && pwd):$PATH"\n${step.run}`],

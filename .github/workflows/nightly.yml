@@ -101,6 +101,77 @@ jobs:
       windows: "[]"
       macos: "[1, 2]"
 
+  # The api's tests with the clock 40 days ahead: a test written against today's date fails
+  # here before the day it expires (#1085).
+  clock-ahead:
+    name: Unit tests, clock 40 days ahead (${{ matrix.part }})
+    if: github.event_name == 'workflow_dispatch' || vars.NIGHTLY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: api-1, vitest: "--exclude test/scenarios/limits-replay.int.spec.ts --shard=1/2" }
+          - { part: api-2, vitest: "--exclude test/scenarios/limits-replay.int.spec.ts --shard=2/2" }
+          - { part: api-replay, vitest: "test/scenarios/limits-replay.int.spec.ts" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - run: pnpm turbo run build --filter=prismalens...
+
+      # A third-party feed can fail an Ubuntu-only install. The runner's Ubuntu mirror
+      # can also omit universe, so keep the archive fallback local to this step.
+      - name: Install libfaketime
+        run: |
+          sources=$(mktemp -d)
+          trap 'rm -rf "$sources"' EXIT
+          cp "${APT_SOURCES_DIR:-/etc/apt/sources.list.d}/ubuntu.sources" "$sources/"
+          opts=(-o Dir::Etc::sourcelist=/dev/null -o "Dir::Etc::sourceparts=$sources")
+          has() { apt-cache "${opts[@]}" policy faketime | grep -q 'Candidate: [0-9]'; }
+          sudo apt-get "${opts[@]}" update -qq
+          if ! has; then
+            suite=$(lsb_release -cs)
+            echo "::warning::apt has no faketime candidate after update; adding archive.ubuntu.com $suite universe"
+            apt-cache "${opts[@]}" policy
+            echo "deb http://archive.ubuntu.com/ubuntu $suite universe" > "$sources/pl-universe.list"
+            sudo apt-get "${opts[@]}" update -qq
+            has || { echo "::error::faketime has no install candidate, even from archive.ubuntu.com $suite universe"; exit 1; }
+          fi
+          sudo apt-get "${opts[@]}" install -y --no-install-recommends faketime
+
+      # Outside turbo, so no cached result of the real-clock run stands in for this one.
+      - name: Test
+        working-directory: apps/runtime
+        env:
+          FAKETIME: "+40d"
+          FAKETIME_DONT_FAKE_MONOTONIC: "1"
+          SELECT: ${{ matrix.vitest }}
+        # A real browser has no coherent clock here: faked, it takes over 20 s to start; exempted
+        # (FAKETIME_SKIP_CMDS), it disagrees with the api and the scenario hangs. Every spec that
+        # launches one has "browser" in its name and runs on the real clock only. So do the unit
+        # project and the logger: they read real files' times and wait on worker threads.
+        run: >-
+          LD_PRELOAD="$(dpkg -L libfaketime | grep 'libfaketime.so.1$')"
+          pnpm exec vitest run $SELECT --exclude 'src/host/logger/**' --project small --project medium
+          --exclude 'test/scenarios/*browser*.int.spec.ts'
+          --exclude 'src/host/browser/*.int.spec.ts'
+
   # Main's head as `<next patch>-nightly.<date>.<run>` (#1024): a draft prerelease gets the standalone archives and
   # SHA256SUMS, then publishes. npm carries stable launchers only; they switch to a nightly in the app (#717).
   # Off until NIGHTLY_PUBLISH is "true", for a dispatch with `publish` too (RELEASING.md).
@@ -544,7 +615,7 @@ jobs:
   # and a green night closes it. A cancelled or skipped `proofs`, or a failed `publish`, counts as red.
   report:
     name: Nightly tracking issue
-    needs: [proofs, windows-journeys, macos-journeys, nightly-draft, nightly-standalone, nightly-desktop, nightly-sums, candidate-admission, publish, nightly-package-managers, live-pack, packed-intake-live, harness-admission-live]
+    needs: [proofs, clock-ahead, windows-journeys, macos-journeys, nightly-draft, nightly-standalone, nightly-desktop, nightly-sums, candidate-admission, publish, nightly-package-managers, live-pack, packed-intake-live, harness-admission-live]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -596,6 +667,7 @@ jobs:
           PROOFS: ${{ needs.proofs.result }}
           WINDOWS: ${{ needs.windows-journeys.result }}
           MACOS: ${{ needs.macos-journeys.result }}
+          CLOCK: ${{ needs.clock-ahead.result }}
           PUBLISH: ${{ steps.publication.outputs.result }}
           LIVE: ${{ needs.live-pack.result }} ${{ needs.packed-intake-live.result }} ${{ needs.harness-admission-live.result }}
         run: |
@@ -605,12 +677,13 @@ jobs:
           ok=false
           if [ "$PROOFS" = success ] && [ "$WINDOWS" = success ] && [ "$PUBLISH" != failure ] && [ "$PUBLISH" != cancelled ] && [ "$live_red" = false ]; then ok=true; fi
           case "${MACOS:-}" in failure | cancelled) ok=false ;; esac
+          case "${CLOCK:-}" in failure | cancelled) ok=false ;; esac
           failed=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --paginate --jq '.jobs[] | select(.conclusion != null and .conclusion != "success" and .conclusion != "skipped" and .name != "Nightly tracking issue") | "- \(.name): \(.conclusion) \(.html_url)"')
           bt='`'
           {
             echo "ok=$ok"
             echo "body<<NIGHTLY_BODY_EOF"
-            echo "The nightly proofs ended $bt$PROOFS$bt, the Windows journeys $bt$WINDOWS$bt, the macOS journeys $bt${MACOS:-}$bt, its publish $bt$PUBLISH$bt and the live checks $bt$LIVE$bt: $RUN_URL"
+            echo "The nightly proofs ended $bt$PROOFS$bt, the Windows journeys $bt$WINDOWS$bt, the macOS journeys $bt${MACOS:-}$bt, the clock-ahead tests $bt${CLOCK:-}$bt, its publish $bt$PUBLISH$bt and the live checks $bt$LIVE$bt: $RUN_URL"
             echo
             echo "Red jobs:"
             echo "${failed:-- none listed; the run was cancelled or a job never started}"
