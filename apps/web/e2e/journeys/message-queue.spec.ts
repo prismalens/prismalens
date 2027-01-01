@@ -153,6 +153,10 @@ test("waiting messages can be edited and reordered, and Send now stops the turn 
 
 	await act(third, "Move up").click();
 	await expect(waiting(page)).toHaveText([third, second]);
+	await act(third, "Move down").click();
+	await expect(waiting(page)).toHaveText([second, third]);
+	await act(third, "Move up").click();
+	await expect(waiting(page)).toHaveText([third, second]);
 
 	await act(second, "Edit").click();
 	const field = page.getByRole("textbox", { name: "Waiting message" });

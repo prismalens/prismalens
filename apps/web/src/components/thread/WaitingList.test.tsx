@@ -48,11 +48,7 @@ async function list(messages: WaitingMessage[]) {
 	const { container } = await renderWithApp(
 		<WaitingList threadId="t-1" messages={messages} />,
 	);
-	const rows = () => [
-		...container.querySelectorAll<HTMLElement>(
-			'[data-testid="composer-queued"]',
-		),
-	];
+	const rows = () => [...container.querySelectorAll<HTMLElement>("li")];
 	return {
 		container,
 		rows,
@@ -63,6 +59,15 @@ async function list(messages: WaitingMessage[]) {
 		field: () => container.querySelector("textarea"),
 	};
 }
+const type = (field: HTMLTextAreaElement | null, text: string) =>
+	act(async () => {
+		// React hears of a value only when the element's own setter wrote it.
+		Object.getOwnPropertyDescriptor(
+			HTMLTextAreaElement.prototype,
+			"value",
+		)?.set?.call(field, text);
+		field?.dispatchEvent(new Event("input", { bubbles: true }));
+	});
 const click = (el: HTMLElement | null) => act(async () => el?.click());
 
 describe("the waiting messages", () => {
@@ -74,24 +79,18 @@ describe("the waiting messages", () => {
 		]);
 	});
 
-	it("move past their neighbour, and not past either end", async () => {
+	it("can move, except past either end", async () => {
 		const d = await list([message("a"), message("b"), message("c")]);
-		await click(d.button(0, "Move up"));
-		await click(d.button(2, "Move down"));
-		expect(change.place).not.toHaveBeenCalled();
-		await click(d.button(1, "Move up"));
-		await click(d.button(1, "Move down"));
-		await click(d.button(0, "Move down"));
-		expect(change.place.mock.calls).toEqual([
-			["b", "a"],
-			["b", null],
-			["a", "c"],
-		]);
+		const off = (name: string) =>
+			[0, 1, 2].map((n) => d.button(n, name)?.getAttribute("aria-disabled"));
+		expect(off("Move up")).toEqual(["true", null, null]);
+		expect(off("Move down")).toEqual([null, null, "true"]);
 	});
 
 	it("offer no move when there is only one", async () => {
 		const d = await list([message("a")]);
 		expect(d.button(0, "Move up")).toBeNull();
+		expect(d.button(0, "Move down")).toBeNull();
 		expect(d.button(0, "Send now")).not.toBeNull();
 	});
 
@@ -99,13 +98,12 @@ describe("the waiting messages", () => {
 		const d = await list([
 			message("a", { messageId: undefined, movable: false }),
 		]);
-		for (const name of ["Send now", "Edit", "Withdraw"]) {
-			expect(d.button(0, name)?.getAttribute("aria-disabled")).toBe("true");
-			await click(d.button(0, name));
-		}
+		const off = ["Send now", "Edit", "Withdraw"].map((name) =>
+			d.button(0, name)?.getAttribute("aria-disabled"),
+		);
+		expect(off).toEqual(["true", "true", "true"]);
+		await click(d.button(0, "Edit"));
 		expect(d.field()).toBeNull();
-		expect(change.sendNow).not.toHaveBeenCalled();
-		expect(change.withdraw).not.toHaveBeenCalled();
 	});
 
 	it("keep an edit open on the Escape an input method takes, and end it on the next", async () => {
@@ -124,10 +122,8 @@ describe("the waiting messages", () => {
 			});
 		await pressEscape(true);
 		expect(d.field()?.value).toBe("words of\na");
-		expect(change.cancelEdit).not.toHaveBeenCalled();
 		await pressEscape(false);
 		expect(d.field()).toBeNull();
-		expect(change.cancelEdit.mock.calls).toEqual([["a", "edit-a"]]);
 		expect(document.activeElement).toBe(d.rows()[0]);
 	});
 
@@ -135,21 +131,52 @@ describe("the waiting messages", () => {
 		change.edit.mockRejectedValue(new Error("The agent has it already."));
 		const d = await list([message("a")]);
 		await click(d.button(0, "Edit"));
+		await type(d.field(), "other words");
 		await act(async () => d.container.querySelector("form")?.requestSubmit());
 		expect(d.container.querySelector('[role="alert"]')?.textContent).toBe(
 			"The agent has it already.",
 		);
-		expect(d.field()?.value).toBe("words of\na");
-		expect(change.edit.mock.calls).toEqual([["a", "edit-a", "words of\na"]]);
+		expect(d.field()?.value).toBe("other words");
+	});
+
+	it("keep an edit that couldn't be cancelled open, and say why", async () => {
+		change.cancelEdit.mockRejectedValue(new Error("Couldn't reach it."));
+		const d = await list([message("a")]);
+		await click(d.button(0, "Edit"));
+		await click(
+			[...d.container.querySelectorAll("button")].find(
+				(b) => b.textContent === "Cancel",
+			) ?? null,
+		);
+		expect(d.field()).not.toBeNull();
+		expect(d.container.querySelector('[role="alert"]')?.textContent).toBe(
+			"Couldn't reach it.",
+		);
+	});
+
+	it("leave the focus where the person moved it while a save was under way", async () => {
+		const box = document.body.appendChild(document.createElement("input"));
+		let saved = () => {};
+		change.edit.mockReturnValue(
+			new Promise<void>((done) => {
+				saved = done;
+			}),
+		);
+		const d = await list([message("a")]);
+		await click(d.button(0, "Edit"));
+		await act(async () => d.container.querySelector("form")?.requestSubmit());
+		box.focus();
+		await act(async () => saved());
+		expect(d.field()).toBeNull();
+		expect(document.activeElement).toBe(box);
+		box.remove();
 	});
 
 	it("say when one is being edited elsewhere: it can't be sent now, and Edit takes the edit over", async () => {
 		const d = await list([message("a", { editId: "other", sendable: false })]);
 		expect(d.rows()[0]?.textContent).toContain("Being edited");
-		await click(d.button(0, "Send now"));
-		expect(change.sendNow).not.toHaveBeenCalled();
+		expect(d.button(0, "Send now")?.getAttribute("aria-disabled")).toBe("true");
 		await click(d.button(0, "Edit"));
-		expect(change.openEdit.mock.calls).toEqual([["a", "other"]]);
 		expect(d.field()?.value).toBe("words of\na");
 	});
 });

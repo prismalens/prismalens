@@ -54,18 +54,28 @@ export function WaitingList({
 					.cancelEdit(editing.messageId, editing.editId)
 					.catch(() => {})
 		: null;
+	const here = useRef(false);
 	// An edit left open here would hold its message for good.
-	useEffect(() => () => leave.current?.(), []);
-	// The form or the row that held the focus goes: the focus stays in the list.
+	useEffect(() => {
+		here.current = true;
+		return () => {
+			here.current = false;
+			leave.current?.();
+		};
+	}, []);
+	const section = useRef<HTMLElement>(null);
+	// The form or the row that held the focus goes: the focus stays in the list, unless the person moved it.
 	const rows = useRef(new Map<string, HTMLLIElement>());
 	const focusOn = useRef<string | null>(null);
 	useEffect(() => {
 		const row = focusOn.current && rows.current.get(focusOn.current);
 		if (!row) return;
 		focusOn.current = null;
-		row.focus();
+		const at = document.activeElement;
+		if (!at || at === document.body || section.current?.contains(at))
+			row.focus();
 	});
-	if (!messages.length && !onRetry) return null;
+	if (!messages.length && !onRetry && !error) return null;
 	const run = async (act: () => Promise<unknown>) => {
 		setBusy(true);
 		setError(null);
@@ -91,32 +101,41 @@ export function WaitingList({
 	const withdraw = async (messageId: string) => {
 		onWithdrawn?.(messageId);
 		const at = messages.findIndex((m) => m.messageId === messageId);
+		const asked = Date.now();
 		const { undoMs } = await change.withdraw(messageId);
 		focusOn.current = (messages[at + 1] ?? messages[at - 1])?.messageId ?? null;
-		if (!undoMs) return;
+		if (undoMs) offerUndo(messageId, asked + undoMs);
+	};
+	/** Undo, for as long as the server still takes it. */
+	const offerUndo = (messageId: string, until: number) => {
+		const duration = until - Date.now();
+		if (duration <= 0) return;
 		const said = toast({
 			title: "Message withdrawn",
-			duration: undoMs,
+			duration,
 			action: {
 				label: "Undo",
-				onClick: () => {
+				onClick: async () => {
 					said.dismiss();
-					void run(() => change.restore(messageId));
+					if (!(await run(() => change.restore(messageId))))
+						offerUndo(messageId, until);
 				},
 			},
 		});
 	};
-	const cancel = () => {
-		focusOn.current = editing?.messageId ?? null;
-		leave.current?.();
+	const cancel = async () => {
+		if (!editing || busy) return;
+		const { messageId, editId } = editing;
+		if (!(await run(() => change.cancelEdit(messageId, editId)))) return;
+		focusOn.current = messageId;
 		setEditing(null);
-		setError(null);
 	};
 	return (
 		<section
 			aria-label="Waiting messages"
 			className="mb-1"
 			data-testid="waiting-list"
+			ref={section}
 		>
 			{messages.length > 0 && (
 				<ul className="raised flex max-h-44 flex-col gap-0.5 overflow-y-auto rounded-pool px-3 py-2">
@@ -141,7 +160,7 @@ export function WaitingList({
 												setEditing({ ...editing, text: e.target.value })
 											}
 											onKeyDown={(e) => {
-												if (e.key === "Escape") cancel();
+												if (e.key === "Escape") void cancel();
 												if (e.key === "Enter" && !e.shiftKey) {
 													e.preventDefault();
 													void save();
@@ -160,7 +179,8 @@ export function WaitingList({
 											type="button"
 											variant="text"
 											size="sm"
-											onClick={cancel}
+											disabled={busy}
+											onClick={() => void cancel()}
 										>
 											Cancel
 										</Button>
@@ -191,6 +211,8 @@ export function WaitingList({
 										messageId,
 										m.editId ?? null,
 									);
+									if (!here.current)
+										return change.cancelEdit(messageId, editId);
 									// One message at a time: another left open here waits on as it was.
 									leave.current?.();
 									setEditing({ messageId, editId, text });

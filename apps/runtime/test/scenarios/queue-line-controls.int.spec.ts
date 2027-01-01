@@ -289,10 +289,13 @@ describe("a person's hand on the line", () => {
 
 	it("refuses a move next to a message that no longer waits, and leaves the order", async () => {
 		const t = await lined();
-		const [one, two] = (await idsOf(t.id)) as [string, string];
+		await say(t.id, `third ${word()}`);
+		const [gone, two, three] = (await idsOf(t.id)) as [string, string, string];
+		release(t.key);
+		await gets([t.a], [[t.a]]);
 
-		expect((await place(t.id, two, randomUUID())).slice(0, 2)).toEqual([409, "ALREADY_DELIVERED"]);
-		expect(await idsOf(t.id)).toEqual([one, two]);
+		expect((await place(t.id, three, gone)).slice(0, 2)).toEqual([409, "ALREADY_DELIVERED"]);
+		expect(await idsOf(t.id)).toEqual([two, three]);
 	});
 
 	it.each(["schedule", "pr", "thread"] as const)("edits a message from another sender (%s), and the agent gets the new words", async (kind) => {
