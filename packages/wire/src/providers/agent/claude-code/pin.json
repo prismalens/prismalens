@@ -7,11 +7,11 @@
 	},
 	"adapter": {
 		"package": "@agentclientprotocol/claude-agent-acp",
-		"version": "0.109.0"
+		"version": "0.120.1"
 	},
 	"tested": {
-		"version": "0.109.0",
-		"date": "2026-11-23",
+		"version": "0.120.1",
+		"date": "2026-12-31",
 		"companion": "2.1.329"
 	},
 	"tier": 1

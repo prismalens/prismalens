@@ -4215,8 +4215,8 @@ describe("Claude Code's tool servers over stdin", () => {
 		return file;
 	};
 	const claudeRow = () => {
-		const { facts, sessionMeta } = HARNESS_REGISTRY["claude-code"];
-		return { ...opts("ok").descriptor, companionBinary: "claude", facts, sessionMeta };
+		const { facts, sessionMeta, serversOverStdinMeta } = HARNESS_REGISTRY["claude-code"];
+		return { ...opts("ok").descriptor, companionBinary: "claude", facts, sessionMeta, serversOverStdinMeta };
 	};
 	const shared = {
 		servers: [{ name: "pl-docs", command: "/bin/docs", args: [], env: [{ name: "TOKEN", value: "tok-0123456789abcdef" }] }],
@@ -4275,19 +4275,21 @@ describe("Claude Code's tool servers over stdin", () => {
 		["a beta of the first version", "echo 2.1.326-beta.1"],
 		["a version nobody can read", "echo hello"],
 		["a version check that fails", "exit 1"],
-	])("%s opens its session without the option", async (_name, line) => {
+	])("%s gets them, and its settings, on the command line", async (_name, line) => {
 		const got = await run({ binaryPath: claude(line) });
 		expect(got.last).toBe("branch_done");
 		expect(got.servers).toEqual(["pl-docs"]);
 		expect(got.options?.settingSources).toEqual(["user", "project", "local"]);
-		expect(got.options).not.toHaveProperty("mcpServersDelivery");
+		expect(got.options?.mcpServersDelivery).toBe("argv");
+		expect(got.options?.settingsDelivery).toBe("argv");
+		expect(got.options?.askWhenAutoModeCannotCheck).toBe(false);
 	});
 
 	it("the managed copy goes by its recorded version", async () => {
 		expect((await run(managed("2.1.329"))).options?.mcpServersDelivery).toBe("initialize");
 		const old = await run(managed("2.1.325"));
 		expect(old.servers).toEqual(["pl-docs"]);
-		expect(old.options).not.toHaveProperty("mcpServersDelivery");
+		expect(old.options?.mcpServersDelivery).toBe("argv");
 	});
 
 	it("a reopened session and a clean profile get them over stdin too", async () => {
@@ -4304,10 +4306,10 @@ describe("Claude Code's tool servers over stdin", () => {
 		expect(clean.options?.settingSources).toEqual(["project", "local"]);
 	});
 
-	it("an agent whose row has no such fact gets no option, whatever its version", async () => {
+	it("an agent whose row has no such fact keeps them on the command line, whatever its version", async () => {
 		const got = await run({ ...managed("2.1.329"), descriptor: { ...claudeRow(), facts: HARNESS_REGISTRY.codex.facts } });
 		expect(got.servers).toEqual(["pl-docs"]);
-		expect(got.options).not.toHaveProperty("mcpServersDelivery");
+		expect(got.options?.mcpServersDelivery).toBe("argv");
 	});
 });
 

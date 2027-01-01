@@ -402,7 +402,7 @@ describe("the Claude Agent SDK pin (#1180)", () => {
 					dependencies: Record<string, string>;
 				}
 			).dependencies["@anthropic-ai/claude-agent-sdk"];
-		expect(pin("../../../../package.json")).toBe("0.3.328");
-		expect(pin("../../../../../../packages/agent-adapters/package.json")).toBe("0.3.328");
+		expect(pin("../../../../package.json")).toBe("0.3.355");
+		expect(pin("../../../../../../packages/agent-adapters/package.json")).toBe("0.3.355");
 	});
 });

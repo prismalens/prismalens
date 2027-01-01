@@ -144,6 +144,9 @@ describe("registry facts", () => {
 					settingSources: ["user", "project", "local"],
 					disallowedTools: ["EnterPlanMode", "ExitPlanMode"],
 					perTaskStopAffordance: false,
+					mcpServersDelivery: "argv",
+					settingsDelivery: "argv",
+					askWhenAutoModeCannotCheck: false,
 				},
 			},
 		});
@@ -152,8 +155,8 @@ describe("registry facts", () => {
 		).toMatchObject({ claudeCode: { options: { perTaskStopAffordance: true } } });
 		expect(AGENT_REGISTRY["claude-code"].facts?.serversOverStdin?.value).toEqual({ since: "2.1.326" });
 		expect(
-			AGENT_REGISTRY["claude-code"].sessionMeta?.({ serversOverStdin: true }),
-		).toMatchObject({ claudeCode: { options: { mcpServersDelivery: "initialize" } } });
+			AGENT_REGISTRY["claude-code"].serversOverStdinMeta,
+		).toEqual({ claudeCode: { options: { mcpServersDelivery: "initialize" } } });
 		const opencodeArgs = AGENT_REGISTRY.opencode.acpArgs({ configDir: "c", dataDir: "d", cwd: "w" });
 		expect(opencodeArgs).toEqual(["acp"]);
 		expect(opencodeArgs).not.toContain("--pure");

@@ -127,6 +127,24 @@ describe("classifyFailure", () => {
 });
 
 describe("errorFacts", () => {
+	it("a Claude quota error (-32003) is a usage limit with the reset time its data names", () => {
+		// claude-agent-acp 0.120.1 `quota-status.js` exceededError: the limit's words, no "Internal error" prefix.
+		const text = "You've hit your weekly limit · resets 6pm (Europe/London)";
+		const data = {
+			poolId: "plan",
+			meterId: "seven_day",
+			resetsAt: "2027-01-08T18:00:00Z",
+			errorKind: "rate_limit",
+			rateLimit: { status: "rejected", rateLimitType: "seven_day" },
+		};
+		expect(classifyFailure(text, errorFacts(text, data, -32003))).toEqual({
+			mode: "usage_limit",
+			code: "rate_limit",
+			window: "weekly",
+			retryAt: "2027-01-08T18:00:00.000Z",
+		});
+	});
+
 	it("Gemini puts the HTTP status in the JSON-RPC code", () => {
 		expect(errorFacts("Rate limit exceeded", undefined, 429)).toEqual({
 			status: 429,
