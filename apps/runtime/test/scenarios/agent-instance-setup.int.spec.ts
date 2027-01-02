@@ -124,6 +124,17 @@ it("goes back to the agent's program and PrismaLens's folder when a field is cle
 	expect(back.env).toMatchObject({ HARNESS_ENV: null, XDG_DATA_HOME: join(home, "data") });
 });
 
+/** One pair for every refusal below, which change neither: the route takes few new instances a minute. */
+let pair: Promise<{ other: AgentInstance; id: string }> | undefined;
+const keptPair = () => {
+	pair ??= (async () => {
+		const other = await add("claude-code", "Other");
+		mkdirSync(other.home, { recursive: true });
+		return { other, id: (await add("claude-code", "Kept")).id };
+	})();
+	return pair;
+};
+
 it.each([
 	{ field: "a program that isn't there", body: () => ({ command: join(pl.workspace, "nope") }), says: "No program at" },
 	{ field: "another instance's folder", body: (other: AgentInstance) => ({ configDir: join(other.home, "..") }), says: "Pick another folder" },
@@ -139,9 +150,7 @@ it.each([
 	{ field: "a folder's variable", body: () => ({ env: { CLAUDE_CONFIG_DIR: "/x" } }), says: "Config directory" },
 	{ field: "a folder the instance decides", body: () => ({ env: { ANTHROPIC_CONFIG_DIR: "/x" } }), says: "own folder" },
 ])("refuses $field and keeps what the instance had", async ({ body, says }) => {
-	const other = await add("claude-code", "Other");
-	mkdirSync(other.home, { recursive: true });
-	const { id } = await add("claude-code", "Kept");
+	const { other, id } = await keptPair();
 	const before = await shown(id);
 	const refused = await change(id, { label: "Changed", ...body(other) });
 	expect({ status: refused.status, message: ((await refused.json()) as { message: string }).message }).toEqual({
