@@ -6,7 +6,6 @@ import type { ImportCandidate, ProjectImportScan } from "@prismalens/wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { ImportList } from "./ImportProjects";
 
 (
@@ -61,20 +60,18 @@ afterEach(async () => {
 const render = (actionsIn?: HTMLElement | null, picked: Set<string> = PICKED) =>
 	act(async () =>
 		root.render(
-			<TooltipProvider>
-				<ImportList
-					data={DATA}
-					picked={picked}
-					setPicked={vi.fn()}
-					filter=""
-					setFilter={vi.fn()}
-					pending={false}
-					error={null}
-					onAdd={onAdd}
-					onChooseFolder={onChooseFolder}
-					actionsIn={actionsIn}
-				/>
-			</TooltipProvider>,
+			<ImportList
+				data={DATA}
+				picked={picked}
+				setPicked={vi.fn()}
+				filter=""
+				setFilter={vi.fn()}
+				pending={false}
+				error={null}
+				onAdd={onAdd}
+				onChooseFolder={onChooseFolder}
+				actionsIn={actionsIn}
+			/>,
 		),
 	);
 const list = () =>

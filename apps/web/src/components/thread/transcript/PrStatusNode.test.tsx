@@ -6,7 +6,6 @@ import type { CanonicalEvent } from "@prismalens/wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { PrStatusNode } from "./PrStatusNode";
 
 const navigate = vi.fn();
@@ -49,11 +48,9 @@ const base = {
 const render = async (over: Record<string, unknown>) => {
 	await act(async () => {
 		root.render(
-			<TooltipProvider>
-				<PrStatusNode
-					event={{ ...base, ...over } as unknown as CanonicalEvent}
-				/>
-			</TooltipProvider>,
+			<PrStatusNode
+				event={{ ...base, ...over } as unknown as CanonicalEvent}
+			/>,
 		);
 	});
 	return container.querySelector<HTMLButtonElement>(

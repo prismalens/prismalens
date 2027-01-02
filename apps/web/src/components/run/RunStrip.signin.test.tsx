@@ -7,7 +7,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { RunStrip } from "./RunStrip";
 
 let availability: TerminalAvailability | undefined = {
@@ -26,9 +25,7 @@ vi.mock("@/components/run/RunDot", () => ({ RunDot: () => null }));
 
 const queryClient = new QueryClient();
 const Providers = ({ children }: { children: ReactNode }) => (
-	<QueryClientProvider client={queryClient}>
-		<TooltipProvider>{children}</TooltipProvider>
-	</QueryClientProvider>
+	<QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
 );
 
 let container: HTMLDivElement;

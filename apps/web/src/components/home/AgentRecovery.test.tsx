@@ -6,7 +6,6 @@ import type { HarnessStatus } from "@prismalens/wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { AgentRecoveryView } from "./AgentRecovery";
 
 const base = {
@@ -66,17 +65,15 @@ afterEach(() => {
 const render = (agent: HarnessStatus, ready: boolean) =>
 	act(() =>
 		root.render(
-			<TooltipProvider>
-				<AgentRecoveryView
-					agent={agent}
-					ready={ready}
-					checking={false}
-					onCheck={() => {
-						checks += 1;
-					}}
-					onClose={() => undefined}
-				/>
-			</TooltipProvider>,
+			<AgentRecoveryView
+				agent={agent}
+				ready={ready}
+				checking={false}
+				onCheck={() => {
+					checks += 1;
+				}}
+				onClose={() => undefined}
+			/>,
 		),
 	);
 const byId = (id: string) =>

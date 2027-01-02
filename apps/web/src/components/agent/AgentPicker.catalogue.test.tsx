@@ -6,7 +6,6 @@ import type { HarnessStatus } from "@prismalens/wire";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { ModelChip } from "./AgentPicker";
 
 // OpenCode before it has reported its own list: the server falls back to the bundled catalogue.
@@ -68,11 +67,7 @@ async function openPickerRows() {
 	const root = createRoot(host);
 	cleanup = async () => act(async () => root.unmount());
 	await act(async () =>
-		root.render(
-			<TooltipProvider>
-				<ModelChip harness={opencode} model="" onPick={vi.fn()} />
-			</TooltipProvider>,
-		),
+		root.render(<ModelChip harness={opencode} model="" onPick={vi.fn()} />),
 	);
 	const trigger = host.querySelector<HTMLButtonElement>(
 		"[data-testid=agent-picker]",

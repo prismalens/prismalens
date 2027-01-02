@@ -5,7 +5,6 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/lib/providers/theme-provider";
 import type { RunStep } from "@/lib/run-steps";
 import type { TranscriptItem } from "@/lib/thread-events";
@@ -57,20 +56,18 @@ it("loads the rest of the cut call only, never of the whole one beside it", asyn
 	await act(async () =>
 		root.render(
 			<ThemeProvider>
-				<TooltipProvider>
-					<WorkRow
-						foldKey="work-rest"
-						hasSteps
-						items={items}
-						agent="Agent"
-						live={false}
-						group={{ own: [step(1), step(2)], asks: [] }}
-						open={new Set([1, 2])}
-						flagged={new Set()}
-						highlight={null}
-						fullOf={fullOf}
-					/>
-				</TooltipProvider>
+				<WorkRow
+					foldKey="work-rest"
+					hasSteps
+					items={items}
+					agent="Agent"
+					live={false}
+					group={{ own: [step(1), step(2)], asks: [] }}
+					open={new Set([1, 2])}
+					flagged={new Set()}
+					highlight={null}
+					fullOf={fullOf}
+				/>
 			</ThemeProvider>,
 		),
 	);

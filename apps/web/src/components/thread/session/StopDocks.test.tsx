@@ -11,7 +11,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { reconnectNow } from "@/lib/api/live-refresh";
 import { formatClock } from "@/lib/format-time";
 import { threadLogin } from "@/lib/thread-login";
@@ -90,9 +89,7 @@ vi.mock("@/lib/api/live-refresh", async (importOriginal) => {
 
 const queryClient = new QueryClient();
 const Providers = ({ children }: { children: ReactNode }) => (
-	<QueryClientProvider client={queryClient}>
-		<TooltipProvider>{children}</TooltipProvider>
-	</QueryClientProvider>
+	<QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
 );
 
 let container: HTMLDivElement;
@@ -163,7 +160,6 @@ describe("InterruptedDock", () => {
 		},
 	);
 
-	// 14d81ef5f moves the reason into a hint, so the dock renders inside TooltipProvider.
 	// adab5e11c: the dock is the page's one restart notice, so it carries what may not have finished.
 	it("shows Interrupted by restart with what may not have finished, and Resume calls onResume", async () => {
 		const onResume = vi.fn();
@@ -196,7 +192,6 @@ describe("InterruptedDock", () => {
 		expect(onResume).toHaveBeenCalledTimes(1);
 	});
 
-	// 14d81ef5f moves the reason into a hint, so the dock renders inside TooltipProvider.
 	// adab5e11c: the reason reads on the dock, not only in its hint.
 	it("shows Not resumed with its reason when notResumed is provided", async () => {
 		const reason = "Resume after a restart is off in Settings.";
@@ -367,7 +362,6 @@ describe("SignInButton then (#1334)", () => {
 });
 
 describe("ConnectionDock", () => {
-	// 14d81ef5f moves the reason into a hint, so the dock renders inside TooltipProvider.
 	it("with fixedAsOf shows Reconnecting, As of time and its Retry now button", async () => {
 		const fixedAsOf = Date.parse("2026-11-12T15:30:00.000Z");
 		await act(async () =>
@@ -981,8 +975,7 @@ describe("Sign in on the thread's own login (#1334 L6)", () => {
 	);
 });
 
-const draw = (node: React.ReactNode) =>
-	act(async () => root.render(<TooltipProvider>{node}</TooltipProvider>));
+const draw = (node: React.ReactNode) => act(async () => root.render(node));
 const actionsOf = (dock: string) =>
 	Array.from(
 		container.querySelectorAll<HTMLButtonElement>(

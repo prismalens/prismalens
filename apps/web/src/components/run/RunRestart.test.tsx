@@ -8,7 +8,6 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Transcript } from "@/components/thread/Transcript";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { sendFeedbackTo } from "@/lib/feedback";
 import { formatClock, formatDayClock } from "@/lib/format-time";
 import { resumeFailed } from "@/lib/restart";
@@ -19,8 +18,7 @@ const toast = vi.fn();
 import { RunStrip } from "./RunStrip";
 
 /** The header's run reads its hints through the app's tooltip provider. */
-const renderIn = (node: ReactNode) =>
-	root.render(<TooltipProvider>{node}</TooltipProvider>);
+const renderIn = (node: ReactNode) => root.render(node);
 
 vi.mock("@tanstack/react-router", () => ({
 	Link: ({ children }: { children: React.ReactNode }) => <>{children}</>,

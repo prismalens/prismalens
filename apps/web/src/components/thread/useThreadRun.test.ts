@@ -6,7 +6,6 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { deriveTranscript, pinnedTo } from "@/lib/thread-events";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { Transcript } from "./Transcript";
 import { followUpState, mergeRunEvents } from "./useThreadRun";
 
@@ -80,7 +79,7 @@ describe("the follow-up divider (#747)", () => {
 		);
 		expect(items.map((i) => i.kind)).toEqual(["prose", "divider", "operator"]);
 		const html = renderToStaticMarkup(
-			createElement(TooltipProvider, null, createElement(Transcript, { items, agent: "OpenCode" })),
+			createElement(Transcript, { items, agent: "OpenCode" }),
 		);
 		expect(html).not.toContain('data-testid="transcript-divider"');
 		const meta = /data-testid="message-meta">(.*?)<\/span><p/.exec(html)?.[1] ?? "";

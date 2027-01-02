@@ -5,7 +5,6 @@
 import { act, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import type { RunStep } from "@/lib/run-steps";
 import type { TranscriptItem } from "@/lib/thread-events";
 import { FoldProvider, useFoldState } from "./fold-state";
@@ -60,30 +59,28 @@ it("leaves out only the thoughts inside the steps it folds away", () => {
 	const root = createRoot(host);
 	act(() =>
 		root.render(
-			<TooltipProvider>
-				<Line
-					foldKey="work-long"
-					hasSteps
-					items={[
-						thought(0, 1),
-						tools(1, 15),
-						thought(16, 2),
-						tools(17, 40),
-						thought(41, 3),
-					]}
-					agent="Agent"
-					live={false}
-					group={{
-						own: Array.from({ length: 40 }, (_, i) => step(i + 1)).filter(
-							(s) => s.n !== 16,
-						),
-						asks: [],
-					}}
-					open={new Set()}
-					flagged={new Set()}
-					highlight={null}
-				/>
-			</TooltipProvider>,
+			<Line
+				foldKey="work-long"
+				hasSteps
+				items={[
+					thought(0, 1),
+					tools(1, 15),
+					thought(16, 2),
+					tools(17, 40),
+					thought(41, 3),
+				]}
+				agent="Agent"
+				live={false}
+				group={{
+					own: Array.from({ length: 40 }, (_, i) => step(i + 1)).filter(
+						(s) => s.n !== 16,
+					),
+					asks: [],
+				}}
+				open={new Set()}
+				flagged={new Set()}
+				highlight={null}
+			/>,
 		),
 	);
 	act(() =>

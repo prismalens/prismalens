@@ -5,7 +5,6 @@
 import { act, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import type { TranscriptItem } from "@/lib/thread-events";
 import { FoldProvider, useFoldState } from "./fold-state";
 import { WorkRow } from "./WorkRow";
@@ -34,18 +33,16 @@ it("names a line of PrismaLens calls by what they were, and its failed mark open
 	const root = createRoot(host);
 	act(() =>
 		root.render(
-			<TooltipProvider>
-				<Line
-					foldKey="work-start"
-					hasSteps
-					items={[call("a", false), call("b", true)]}
-					agent="Agent"
-					live={false}
-					open={new Set()}
-					flagged={new Set()}
-					highlight={null}
-				/>
-			</TooltipProvider>,
+			<Line
+				foldKey="work-start"
+				hasSteps
+				items={[call("a", false), call("b", true)]}
+				agent="Agent"
+				live={false}
+				open={new Set()}
+				flagged={new Set()}
+				highlight={null}
+			/>,
 		),
 	);
 	expect(

@@ -5,7 +5,6 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import type { AskRecord } from "@/lib/run-asks";
 import type { RunStep } from "@/lib/run-steps";
 import { StepCard } from "./StepCard";
@@ -46,9 +45,7 @@ it("reads a call with no result and a denied ask as Denied by you, not Running",
 	const root = createRoot(host);
 	act(() =>
 		root.render(
-			<TooltipProvider>
-				<StepCard step={step} open={false} onToggle={() => {}} ask={ask} />
-			</TooltipProvider>,
+			<StepCard step={step} open={false} onToggle={() => {}} ask={ask} />,
 		),
 	);
 	expect(host.querySelector('[data-testid="step-verb"]')?.textContent).toBe(

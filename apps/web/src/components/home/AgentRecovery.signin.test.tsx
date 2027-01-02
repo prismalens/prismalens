@@ -7,7 +7,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { AgentRecoveryView } from "./AgentRecovery";
 
 // A host terminal is open, so Sign in stages the login there.
@@ -80,15 +79,13 @@ const render = (agent: HarnessStatus) =>
 	act(() =>
 		root.render(
 			<QueryClientProvider client={new QueryClient()}>
-				<TooltipProvider>
-					<AgentRecoveryView
-						agent={agent}
-						ready={false}
-						checking={false}
-						onCheck={() => undefined}
-						onClose={() => undefined}
-					/>
-				</TooltipProvider>
+				<AgentRecoveryView
+					agent={agent}
+					ready={false}
+					checking={false}
+					onCheck={() => undefined}
+					onClose={() => undefined}
+				/>
 			</QueryClientProvider>,
 		),
 	);

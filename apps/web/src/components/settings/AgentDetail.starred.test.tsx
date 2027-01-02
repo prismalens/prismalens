@@ -5,7 +5,6 @@
 import type { HarnessStatus } from "@prismalens/wire";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
 import { ModelsSection } from "./AgentDetail";
@@ -39,22 +38,17 @@ describe("Models with a starred model the agent has not listed", () => {
 			models: { opencode: STARRED },
 		};
 		const sent: unknown[] = [];
-		const app = await renderWithApp(
-			<TooltipProvider>
-				<ModelsSection agent={agent} />
-			</TooltipProvider>,
-			{
-				api: {
-					"settings.harnesses.getHarnesses": { harnesses: [agent] },
-					"settings.harnesses.getSettings": () => settings,
-					"settings.harnesses.updateSettings": ({ body }) => {
-						sent.push(body);
-						settings = { ...settings, models: {} };
-						return settings;
-					},
+		const app = await renderWithApp(<ModelsSection agent={agent} />, {
+			api: {
+				"settings.harnesses.getHarnesses": { harnesses: [agent] },
+				"settings.harnesses.getSettings": () => settings,
+				"settings.harnesses.updateSettings": ({ body }) => {
+					sent.push(body);
+					settings = { ...settings, models: {} };
+					return settings;
 				},
 			},
-		);
+		});
 		const stars = () =>
 			Array.from(
 				app.container.querySelectorAll<HTMLButtonElement>(

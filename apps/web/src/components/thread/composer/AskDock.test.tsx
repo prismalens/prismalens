@@ -14,7 +14,6 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { AskDock, DecidedList, decidedForYou } from "./AskDock";
 import { decisionCopy } from "./decided.actions";
 
@@ -92,25 +91,21 @@ describe("an approval for an edit", () => {
 		const ask = command("e", "2026-11-11T10:00:00.000Z");
 		await act(async () => {
 			root.render(
-				<TooltipProvider>
-					<AskDock
-						asks={[
-							{
-								...ask,
-								permission: {
-									toolKind: "edit",
-									command: "src/pool.ts",
-									options: [
-										{ optionId: "a", name: "Allow", kind: "allow_once" },
-									],
-									...permission,
-								},
+				<AskDock
+					asks={[
+						{
+							...ask,
+							permission: {
+								toolKind: "edit",
+								command: "src/pool.ts",
+								options: [{ optionId: "a", name: "Allow", kind: "allow_once" }],
+								...permission,
 							},
-						]}
-						threadId={THREAD}
-						agent="Agent"
-					/>
-				</TooltipProvider>,
+						},
+					]}
+					threadId={THREAD}
+					agent="Agent"
+				/>,
 			);
 		});
 		await act(async () => {
@@ -172,13 +167,11 @@ describe("AskDock (#1024)", () => {
 	it("stays up on the Escape an input method takes, and hides on the next", async () => {
 		await act(async () => {
 			root.render(
-				<TooltipProvider>
-					<AskDock
-						asks={[command("ask-ime", "2026-11-11T10:00:00.000Z")]}
-						threadId={THREAD}
-						agent="Claude Code"
-					/>
-				</TooltipProvider>,
+				<AskDock
+					asks={[command("ask-ime", "2026-11-11T10:00:00.000Z")]}
+					threadId={THREAD}
+					agent="Claude Code"
+				/>,
 			);
 		});
 		const pressEscape = (isComposing: boolean) =>
@@ -200,7 +193,6 @@ describe("AskDock (#1024)", () => {
 		);
 	});
 
-	// adaaf52a6 moves the ask reason into a hint, so AskDock renders inside TooltipProvider.
 	it("question single-choice click answers with the chosen option", async () => {
 		const ask = baseAsk({
 			askId: "ask-env",
@@ -220,9 +212,7 @@ describe("AskDock (#1024)", () => {
 
 		await act(async () => {
 			root.render(
-				<TooltipProvider>
-					<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />
-				</TooltipProvider>,
+				<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />,
 			);
 		});
 
@@ -244,7 +234,6 @@ describe("AskDock (#1024)", () => {
 		});
 	});
 
-	// adaaf52a6 moves the ask reason into a hint, so AskDock renders inside TooltipProvider.
 	it("key 2 picks the second option", async () => {
 		const ask = baseAsk({
 			askId: "ask-key",
@@ -264,9 +253,7 @@ describe("AskDock (#1024)", () => {
 
 		await act(async () => {
 			root.render(
-				<TooltipProvider>
-					<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />
-				</TooltipProvider>,
+				<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />,
 			);
 		});
 
@@ -288,7 +275,6 @@ describe("AskDock (#1024)", () => {
 		});
 	});
 
-	// adaaf52a6 moves the ask reason into a hint, so AskDock renders inside TooltipProvider.
 	it("approval Approve sends approve decision with scope once", async () => {
 		const ask = baseAsk({
 			askId: "ask-approval",
@@ -301,9 +287,7 @@ describe("AskDock (#1024)", () => {
 
 		await act(async () => {
 			root.render(
-				<TooltipProvider>
-					<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />
-				</TooltipProvider>,
+				<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />,
 			);
 		});
 
@@ -324,7 +308,6 @@ describe("AskDock (#1024)", () => {
 		});
 	});
 
-	// adaaf52a6 moves the ask reason into a hint, so AskDock renders inside TooltipProvider.
 	it("plan Keep planning sends deny decision", async () => {
 		const ask = baseAsk({
 			askId: "ask-plan",
@@ -339,9 +322,7 @@ describe("AskDock (#1024)", () => {
 
 		await act(async () => {
 			root.render(
-				<TooltipProvider>
-					<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />
-				</TooltipProvider>,
+				<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />,
 			);
 		});
 
@@ -361,7 +342,6 @@ describe("AskDock (#1024)", () => {
 		});
 	});
 
-	// adaaf52a6 moves the ask reason into a hint, so AskDock renders inside TooltipProvider.
 	it("input form answers with input kind and values", async () => {
 		const ask = baseAsk({
 			askId: "ask-input",
@@ -378,9 +358,7 @@ describe("AskDock (#1024)", () => {
 
 		await act(async () => {
 			root.render(
-				<TooltipProvider>
-					<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />
-				</TooltipProvider>,
+				<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />,
 			);
 		});
 
@@ -428,9 +406,7 @@ describe("AskDock (#1024)", () => {
 	const dock = async (...asks: PendingAsk[]) => {
 		await act(async () => {
 			root.render(
-				<TooltipProvider>
-					<AskDock asks={asks} threadId={THREAD} agent="Claude Code" />
-				</TooltipProvider>,
+				<AskDock asks={asks} threadId={THREAD} agent="Claude Code" />,
 			);
 		});
 	};
@@ -637,7 +613,6 @@ describe("AskDock (#1024)", () => {
 		]);
 	});
 
-	// adaaf52a6 moves the ask reason into a hint, so AskDock renders inside TooltipProvider.
 	it("secret calls useAnswerSecret with value and never calls useAnswerAsk", async () => {
 		const ask = baseAsk({
 			askId: "ask-secret-id",
@@ -652,9 +627,7 @@ describe("AskDock (#1024)", () => {
 
 		await act(async () => {
 			root.render(
-				<TooltipProvider>
-					<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />
-				</TooltipProvider>,
+				<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />,
 			);
 		});
 
@@ -687,7 +660,6 @@ describe("AskDock (#1024)", () => {
 		expect(mockAnswerMutate).not.toHaveBeenCalled();
 	});
 
-	// adaaf52a6 moves the ask reason into a hint, so AskDock renders inside TooltipProvider.
 	it("requiresHost: true says who can approve and why, and keeps Allow and Deny in view but disabled", async () => {
 		const ask = baseAsk({
 			askId: "ask-host",
@@ -704,9 +676,7 @@ describe("AskDock (#1024)", () => {
 
 		await act(async () => {
 			root.render(
-				<TooltipProvider>
-					<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />
-				</TooltipProvider>,
+				<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />,
 			);
 		});
 
@@ -726,7 +696,6 @@ describe("AskDock (#1024)", () => {
 		).toBe(true);
 	});
 
-	// adaaf52a6 moves the ask reason into a hint, so AskDock renders inside TooltipProvider.
 	it("requiresHost: true on the host's own session shows the Approve and Decline buttons, no host notice", async () => {
 		mockOnHost = true;
 		const ask = baseAsk({
@@ -744,9 +713,7 @@ describe("AskDock (#1024)", () => {
 
 		await act(async () => {
 			root.render(
-				<TooltipProvider>
-					<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />
-				</TooltipProvider>,
+				<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />,
 			);
 		});
 
@@ -776,13 +743,11 @@ describe("AskDock (#1024)", () => {
 		// Pass them scrambled
 		await act(async () => {
 			root.render(
-				<TooltipProvider>
-					<AskDock
-						asks={[ask3, ask1, ask2]}
-						threadId={THREAD}
-						agent="Claude Code"
-					/>
-				</TooltipProvider>,
+				<AskDock
+					asks={[ask3, ask1, ask2]}
+					threadId={THREAD}
+					agent="Claude Code"
+				/>,
 			);
 		});
 
@@ -790,7 +755,6 @@ describe("AskDock (#1024)", () => {
 		expect(q("ask-dock-title").textContent).toBe("First Oldest");
 	});
 
-	// adaaf52a6 moves the ask reason into a hint, so AskDock renders inside TooltipProvider.
 	it("Escape hides the card without calling any mutate", async () => {
 		const ask = baseAsk({
 			askId: "ask-esc",
@@ -798,9 +762,7 @@ describe("AskDock (#1024)", () => {
 
 		await act(async () => {
 			root.render(
-				<TooltipProvider>
-					<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />
-				</TooltipProvider>,
+				<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />,
 			);
 		});
 
@@ -928,11 +890,7 @@ describe("Decided for you (#1101)", () => {
 
 	it("folds to approved and blocked counts, and opens to one row per call", async () => {
 		await act(async () => {
-			root.render(
-				<TooltipProvider>
-					<DecidedList decided={decidedForYou(events)} />
-				</TooltipProvider>,
-			);
+			root.render(<DecidedList decided={decidedForYou(events)} />);
 		});
 		expect(q("decided-approved").textContent).toBe("1");
 		expect(q("decided-blocked").textContent).toBe("2");
@@ -961,11 +919,7 @@ describe("Decided for you (#1101)", () => {
 
 	it("draws nothing when no call was decided for you", async () => {
 		await act(async () => {
-			root.render(
-				<TooltipProvider>
-					<DecidedList decided={[]} />
-				</TooltipProvider>,
-			);
+			root.render(<DecidedList decided={[]} />);
 		});
 		expect(q("decided")).toBeNull();
 	});
@@ -1026,9 +980,7 @@ describe("the answers an agent will remember, in the dock card", () => {
 			} as Partial<PendingAsk>);
 			await act(async () => {
 				root.render(
-					<TooltipProvider>
-						<AskDock asks={[ask]} threadId={THREAD} agent="OpenCode" />
-					</TooltipProvider>,
+					<AskDock asks={[ask]} threadId={THREAD} agent="OpenCode" />,
 				);
 			});
 			expect(container.textContent).toContain("npm test");

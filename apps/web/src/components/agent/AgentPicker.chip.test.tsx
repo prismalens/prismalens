@@ -6,7 +6,6 @@ import type { HarnessStatus } from "@prismalens/wire";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { ModelChip } from "./AgentPicker";
 
 const h = vi.hoisted(() => ({ check: vi.fn() }));
@@ -121,13 +120,7 @@ async function openChip(
 	const root = createRoot(host);
 	await act(async () =>
 		root.render(
-			<TooltipProvider>
-				<ModelChip
-					harness={harness}
-					model=""
-					onPick={props.onPick ?? vi.fn()}
-				/>
-			</TooltipProvider>,
+			<ModelChip harness={harness} model="" onPick={props.onPick ?? vi.fn()} />,
 		),
 	);
 	await act(async () =>
@@ -325,9 +318,7 @@ describe("ModelChip", () => {
 		try {
 			await act(async () =>
 				root.render(
-					<TooltipProvider>
-						<ModelChip harness={opencode} model="old-model" onPick={vi.fn()} />
-					</TooltipProvider>,
+					<ModelChip harness={opencode} model="old-model" onPick={vi.fn()} />,
 				),
 			);
 			await act(async () =>
@@ -395,9 +386,7 @@ describe("ModelChip", () => {
 		try {
 			await act(async () =>
 				root.render(
-					<TooltipProvider>
-						<ModelChip harness={opencode} model="gw-a" onPick={vi.fn()} />
-					</TooltipProvider>,
+					<ModelChip harness={opencode} model="gw-a" onPick={vi.fn()} />,
 				),
 			);
 			const chip = host.querySelector(
@@ -435,11 +424,7 @@ describe("ModelChip", () => {
 			document.body.appendChild(host);
 			const root = createRoot(host);
 			await act(async () =>
-				root.render(
-					<TooltipProvider>
-						<ModelChip harness={isolated} model="" onPick={vi.fn()} />
-					</TooltipProvider>,
-				),
+				root.render(<ModelChip harness={isolated} model="" onPick={vi.fn()} />),
 			);
 			await act(async () =>
 				(

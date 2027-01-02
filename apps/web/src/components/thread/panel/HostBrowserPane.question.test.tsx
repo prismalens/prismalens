@@ -6,7 +6,6 @@ import type { BrowserTab, PendingAsk } from "@prismalens/wire";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { AskDock } from "../composer/AskDock";
 import { LiveView } from "./HostBrowserPane";
 
@@ -63,7 +62,7 @@ it("a digit in the focused browser frame reaches the page without answering an o
 	try {
 		await act(async () =>
 			root.render(
-				<TooltipProvider>
+				<>
 					<AskDock asks={[ask]} threadId="th-1" agent="Claude Code" />
 					<LiveView
 						tab={tab}
@@ -76,7 +75,7 @@ it("a digit in the focused browser frame reaches the page without answering an o
 						onControl={vi.fn()}
 						onInput={input}
 					/>
-				</TooltipProvider>,
+				</>,
 			),
 		);
 		const frame = container.querySelector<HTMLElement>(

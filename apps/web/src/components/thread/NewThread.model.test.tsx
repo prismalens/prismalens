@@ -5,7 +5,6 @@
 import type { HarnessStatus, RunBase } from "@prismalens/wire";
 import { act, type ReactNode } from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
 import { loadEditorKit } from "./composer/editor/load-kit";
@@ -59,13 +58,11 @@ const sendFirstMessage = async (runBase?: RunBase) => {
 	localStorage.clear();
 	const sent: { model?: string; workIn?: string; text?: string }[] = [];
 	const app = await renderWithApp(
-		<TooltipProvider>
-			<NewThread
-				subject={{ kind: "project", repositoryId: "r1" }}
-				branch="main"
-				runBase={runBase}
-			/>
-		</TooltipProvider>,
+		<NewThread
+			subject={{ kind: "project", repositoryId: "r1" }}
+			branch="main"
+			runBase={runBase}
+		/>,
 		{
 			api: {
 				"settings.harnesses.getHarnesses": {

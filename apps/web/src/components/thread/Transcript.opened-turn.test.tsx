@@ -7,7 +7,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/lib/providers/theme-provider";
 import { deriveSteps } from "@/lib/run-steps";
 import { deriveTranscript, type TranscriptItem } from "@/lib/thread-events";
@@ -52,9 +51,7 @@ const draw = (ui: ReactNode) =>
 	act(async () =>
 		root.render(
 			<QueryClientProvider client={new QueryClient()}>
-				<ThemeProvider>
-					<TooltipProvider>{ui}</TooltipProvider>
-				</ThemeProvider>
+				<ThemeProvider>{ui}</ThemeProvider>
 			</QueryClientProvider>,
 		),
 	);

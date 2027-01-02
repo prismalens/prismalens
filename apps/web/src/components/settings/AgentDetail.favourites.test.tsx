@@ -5,7 +5,6 @@
 import type { HarnessStatus } from "@prismalens/wire";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { renderWithApp } from "@/test/render";
 import { ModelsSection } from "./AgentDetail";
 
@@ -29,26 +28,21 @@ describe("Models favourites (#1180)", () => {
 		let settings = { harness: "auto", favourites: [] as unknown[] };
 		let reads = 0;
 		const sent: unknown[] = [];
-		const app = await renderWithApp(
-			<TooltipProvider>
-				<ModelsSection agent={agent} />
-			</TooltipProvider>,
-			{
-				api: {
-					"settings.harnesses.getHarnesses": { harnesses: [agent] },
-					"settings.harnesses.getSettings": () => {
-						reads += 1;
-						if (reads === 2) throw new Error("offline");
-						return settings;
-					},
-					"settings.harnesses.updateSettings": ({ body }) => {
-						sent.push(body);
-						settings = { ...settings, ...(body as object) };
-						return settings;
-					},
+		const app = await renderWithApp(<ModelsSection agent={agent} />, {
+			api: {
+				"settings.harnesses.getHarnesses": { harnesses: [agent] },
+				"settings.harnesses.getSettings": () => {
+					reads += 1;
+					if (reads === 2) throw new Error("offline");
+					return settings;
+				},
+				"settings.harnesses.updateSettings": ({ body }) => {
+					sent.push(body);
+					settings = { ...settings, ...(body as object) };
+					return settings;
 				},
 			},
-		);
+		});
 		const heart = (name: string) =>
 			app.container.querySelector<HTMLButtonElement>(
 				`[aria-label="Favourite ${name}"]`,

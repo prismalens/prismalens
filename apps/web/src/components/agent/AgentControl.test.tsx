@@ -15,7 +15,6 @@ import {
 	vi,
 } from "vitest";
 import { pickerList } from "@/components/kit/Picker";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { waitForUi } from "@/test/wait-for-ui";
 import { AgentControl } from "./AgentControl";
 
@@ -128,17 +127,15 @@ const draw = async (over: Partial<Props> = {}) => {
 	};
 	await act(async () =>
 		root.render(
-			<TooltipProvider>
-				<AgentControl
-					harness={claude}
-					model="nova"
-					effort="high"
-					speed={null}
-					level="supervised"
-					{...calls}
-					{...over}
-				/>
-			</TooltipProvider>,
+			<AgentControl
+				harness={claude}
+				model="nova"
+				effort="high"
+				speed={null}
+				level="supervised"
+				{...calls}
+				{...over}
+			/>,
 		),
 	);
 	return calls;
@@ -258,19 +255,17 @@ describe("the dialog", () => {
 		function Held() {
 			const [speed, setSpeed] = useState<string | null>("fast");
 			return (
-				<TooltipProvider>
-					<AgentControl
-						harness={claude}
-						model="nova"
-						effort="high"
-						speed={speed}
-						level="supervised"
-						onPick={vi.fn()}
-						onEffort={vi.fn()}
-						onSpeed={setSpeed}
-						onLevel={vi.fn()}
-					/>
-				</TooltipProvider>
+				<AgentControl
+					harness={claude}
+					model="nova"
+					effort="high"
+					speed={speed}
+					level="supervised"
+					onPick={vi.fn()}
+					onEffort={vi.fn()}
+					onSpeed={setSpeed}
+					onLevel={vi.fn()}
+				/>
 			);
 		}
 		await act(async () => root.render(<Held />));
@@ -482,13 +477,7 @@ describe("the dialog", () => {
 					/>
 				);
 			}
-			await act(async () =>
-				root.render(
-					<TooltipProvider>
-						<Held />
-					</TooltipProvider>,
-				),
-			);
+			await act(async () => root.render(<Held />));
 			await press("access-chip");
 			const every = [
 				["supervised", "Ask always"],

@@ -5,7 +5,6 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { autoResumeBody, LimitDock } from "./LimitDock";
 import type { ThreadLimit } from "./session-words";
 
@@ -24,8 +23,7 @@ beforeEach(() => {
 	document.body.appendChild(container);
 	const inner = createRoot(container);
 	root = {
-		render: (node: React.ReactNode) =>
-			inner.render(<TooltipProvider>{node}</TooltipProvider>),
+		render: (node: React.ReactNode) => inner.render(node),
 		unmount: () => inner.unmount(),
 	} as Root;
 });

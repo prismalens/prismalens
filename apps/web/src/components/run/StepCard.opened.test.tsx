@@ -6,7 +6,6 @@ import type { CanonicalEvent } from "@prismalens/wire";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/lib/providers/theme-provider";
 import type { AskRecord } from "@/lib/run-asks";
 import { deriveSteps, type RunStep } from "@/lib/run-steps";
@@ -33,9 +32,7 @@ function draw(step: RunStep, open: boolean, ask?: AskRecord) {
 	act(() =>
 		root.render(
 			<ThemeProvider>
-				<TooltipProvider>
-					<StepCard step={step} open={open} onToggle={() => {}} ask={ask} />
-				</TooltipProvider>
+				<StepCard step={step} open={open} onToggle={() => {}} ask={ask} />
 			</ThemeProvider>,
 		),
 	);

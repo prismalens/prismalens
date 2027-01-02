@@ -7,7 +7,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { AgentRecovery } from "./AgentRecovery";
 
 // A host terminal is open, so Sign in stages the login there.
@@ -116,9 +115,7 @@ describe("AgentRecovery's Check again (#1239 (e) Done when 2)", () => {
 		act(() =>
 			root.render(
 				<QueryClientProvider client={new QueryClient()}>
-					<TooltipProvider>
-						<AgentRecovery agentId="codex" onClose={() => undefined} />
-					</TooltipProvider>
+					<AgentRecovery agentId="codex" onClose={() => undefined} />
 				</QueryClientProvider>,
 			),
 		);

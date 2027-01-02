@@ -6,7 +6,6 @@ import type { CanonicalEvent } from "@prismalens/wire";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import type { ReadingPlace } from "@/lib/reading-place";
 import { deriveTranscript, type TranscriptItem } from "@/lib/thread-events";
 import { Transcript } from "./Transcript";
@@ -80,30 +79,28 @@ async function draw(
 ) {
 	await act(async () =>
 		root.render(
-			<TooltipProvider>
-				<Transcript
-					items={items}
-					agent="Agent"
-					runId={runId}
-					foldTurns={{ live: false }}
-					window={{
-						hasBefore: false,
-						hasAfter: false,
-						edges: { before: "idle", after: "idle" },
-						onBefore: () => {},
-						onAfter: () => {},
-						folded: new Map(),
-						onUnfold: async () => {},
-						target: null,
-						messages: 1,
-						onToTail: () => {},
-						connection: "idle",
-						unsaved: 0,
-						lost: 0,
-						...place,
-					}}
-				/>
-			</TooltipProvider>,
+			<Transcript
+				items={items}
+				agent="Agent"
+				runId={runId}
+				foldTurns={{ live: false }}
+				window={{
+					hasBefore: false,
+					hasAfter: false,
+					edges: { before: "idle", after: "idle" },
+					onBefore: () => {},
+					onAfter: () => {},
+					folded: new Map(),
+					onUnfold: async () => {},
+					target: null,
+					messages: 1,
+					onToTail: () => {},
+					connection: "idle",
+					unsaved: 0,
+					lost: 0,
+					...place,
+				}}
+			/>,
 		),
 	);
 	await frames();

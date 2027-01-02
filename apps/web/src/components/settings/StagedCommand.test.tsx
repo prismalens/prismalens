@@ -10,7 +10,6 @@ import {
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { StagedCommand } from "./StagedCommand";
 
 const { stage, checkHarness } = vi.hoisted(() => ({
@@ -60,16 +59,14 @@ async function render() {
 	await act(async () =>
 		root.render(
 			<QueryClientProvider client={client}>
-				<TooltipProvider>
-					<Status />
-					<StagedCommand
-						agents={["claude-code", "codex"]}
-						command="npm i -g example"
-						label="Update all"
-						testId="update"
-						copyToo
-					/>
-				</TooltipProvider>
+				<Status />
+				<StagedCommand
+					agents={["claude-code", "codex"]}
+					command="npm i -g example"
+					label="Update all"
+					testId="update"
+					copyToo
+				/>
 			</QueryClientProvider>,
 		),
 	);
