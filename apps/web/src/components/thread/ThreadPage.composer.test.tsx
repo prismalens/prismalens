@@ -38,12 +38,7 @@ import {
 	settleEditor,
 	typeIn,
 } from "./composer/editor/test-helpers";
-import {
-	type QuoteChip,
-	quoteOf,
-	sendQuote,
-	sendReference,
-} from "./composer/quote";
+import { type QuoteChip, quoteOf, sendQuote } from "./composer/quote";
 import { useShownTabs } from "./panel/open-tab";
 import type { ThreadPanelProps } from "./panel/ThreadPanel";
 import { useDetailsCard } from "./panel/use-details-card";
@@ -693,39 +688,65 @@ describe("typing while an ask is on the page", () => {
 	};
 	const box = () => q("composer-input")?.textContent;
 
-	it("declines a waiting ask with the words, and sends no message", async () => {
-		waits();
-		await render();
-		await type("use pnpm");
+	it.each([
+		["an agent's ask", undefined],
+		[
+			"a PrismaLens tool's ask",
+			{ kind: "tool", tool: "pl_pr_finish", requestId: "merge-1" } as const,
+		],
+	])(
+		"words typed while %s waits go as a message, and the ask stays open",
+		async (_name, source) => {
+			waits(source ? { source } : {});
+			docked();
+			await render();
+			await type("use pnpm");
 
-		expect(h.answer.mock.calls).toEqual([
-			[
+			expect(h.answer).not.toHaveBeenCalled();
+			expect(sendMessage.mock.calls.map((c) => c.slice(0, 2))).toEqual([
+				["use pnpm", "queue"],
+			]);
+			expect(box()).toBe("");
+			expect(q("ask-dock-deny")?.textContent).toBe("Decline");
+		},
+	);
+
+	it.each([
+		["its button", () => q("ask-dock-deny")?.click()],
+		[
+			"Alt+N",
+			() =>
+				window.dispatchEvent(
+					new KeyboardEvent("keydown", {
+						code: "KeyN",
+						altKey: true,
+						bubbles: true,
+					}),
+				),
+		],
+	])(
+		"Decline by %s declines alone, and the draft stays in the box",
+		async (_how, press) => {
+			waits();
+			docked();
+			await render();
+			await write("use pnpm");
+			expect(q("ask-dock-deny")?.textContent).toBe("Decline");
+			await act(async () => {
+				press();
+			});
+
+			expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
 				{
 					id: "inv-1",
 					askId: ASK,
-					answer: { kind: "permission", decision: "deny", reason: "use pnpm" },
+					answer: { kind: "permission", decision: "deny" },
 				},
-			],
-		]);
-		expect(sendMessage).not.toHaveBeenCalled();
-	});
-
-	it("declines an ask that arrived past the window while the reader is scrolled up", async () => {
-		waits();
-		// The window's rows, and so its ask records, stop above the ask.
-		Object.assign(invState, { asks: [] });
-		await render();
-		await type("use pnpm");
-
-		expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
-			{
-				id: "inv-1",
-				askId: ASK,
-				answer: { kind: "permission", decision: "deny", reason: "use pnpm" },
-			},
-		]);
-		expect(sendMessage).not.toHaveBeenCalled();
-	});
+			]);
+			expect(sendMessage).not.toHaveBeenCalled();
+			expect(box()).toBe("use pnpm");
+		},
+	);
 
 	it("sends a message while a question waits, which takes no decline", async () => {
 		waits({ kind: "question" });
@@ -747,28 +768,6 @@ describe("typing while an ask is on the page", () => {
 		expect(box()).toBe("");
 	});
 
-	it("declines a PrismaLens action with the words after its run has ended", async () => {
-		finished();
-		waits({
-			source: { kind: "tool", tool: "pl_pr_finish", requestId: "merge-1" },
-		});
-		await render();
-		await type("wait for the review");
-
-		expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
-			{
-				id: "inv-1",
-				askId: ASK,
-				answer: {
-					kind: "permission",
-					decision: "deny",
-					reason: "wait for the review",
-				},
-			},
-		]);
-		expect(sendMessage).not.toHaveBeenCalled();
-	});
-
 	it("sends a message when only the host may answer the ask", async () => {
 		h.onHost = false;
 		waits({ requiresHost: true });
@@ -777,26 +776,6 @@ describe("typing while an ask is on the page", () => {
 
 		expect(h.answer).not.toHaveBeenCalled();
 		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["carry on"]);
-	});
-
-	it("sends the words as a message when the ask was already settled, takes its card away, and never asks it again", async () => {
-		h.answer.mockRejectedValue({ code: "CONFLICT" });
-		waits();
-		await render();
-		expect(q("run-dock")).not.toBeNull();
-		await type("use pnpm");
-
-		expect(h.answer).toHaveBeenCalledTimes(1);
-		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["use pnpm"]);
-		expect(box()).toBe("");
-		expect(q("run-dock")).toBeNull();
-
-		await type("and lint");
-		expect(h.answer).toHaveBeenCalledTimes(1);
-		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual([
-			"use pnpm",
-			"and lint",
-		]);
 	});
 
 	/** The card itself above the box, over the ask the page holds. */
@@ -814,191 +793,6 @@ describe("typing while an ask is on the page", () => {
 		if (!field) throw new Error("no composer input");
 		await typeIn(field, text);
 	};
-	const declined = (reason?: string) => ({
-		id: "inv-1",
-		askId: ASK,
-		answer: { kind: "permission", decision: "deny", reason },
-	});
-
-	it("the card's Decline takes the words in the box with it, and empties the box", async () => {
-		waits();
-		docked();
-		await render();
-		expect(q("ask-dock-deny")?.textContent).toBe("Decline");
-		await write("use pnpm");
-		expect(q("ask-dock-deny")?.textContent).toBe("Decline with reason");
-		await act(async () => q("ask-dock-deny")?.click());
-
-		expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
-			declined("use pnpm"),
-		]);
-		expect(sendMessage).not.toHaveBeenCalled();
-		expect(box()).toBe("");
-	});
-
-	it("Alt+N takes the words with it too, and a PrismaLens tool hears them as the reason", async () => {
-		waits({
-			source: { kind: "tool", tool: "pl_pr_finish", requestId: "merge-1" },
-		});
-		docked();
-		await render();
-		await write("wait for the review");
-		expect(q("ask-dock-deny")?.textContent).toBe("Decline with reason");
-		await act(async () => {
-			window.dispatchEvent(
-				new KeyboardEvent("keydown", {
-					code: "KeyN",
-					altKey: true,
-					bubbles: true,
-				}),
-			);
-		});
-
-		expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
-			declined("wait for the review"),
-		]);
-		expect(box()).toBe("");
-	});
-
-	it("keeps the words when the card's Decline does not go through", async () => {
-		h.answer.mockRejectedValue(new Error("offline"));
-		waits();
-		docked();
-		await render();
-		await write("use pnpm");
-		await act(async () => q("ask-dock-deny")?.click());
-
-		expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
-			declined("use pnpm"),
-		]);
-		expect(box()).toBe("use pnpm");
-	});
-
-	it("words with a quote go as a message, so the quote is not lost", async () => {
-		waits();
-		await render();
-		const chip = quoteOf("a line of the answer", {
-			threadId: "00000000-0000-4000-8000-000000000001",
-			kind: "transcript",
-		});
-		if (!chip) throw new Error("no quote");
-		await act(async () => {
-			expect(sendQuote("inv-1", chip)).toBe(true);
-		});
-		await act(async () => {
-			getEditor(q("composer-input") as HTMLElement).commands.focus("end");
-			getEditor(q("composer-input") as HTMLElement).commands.insertContent(
-				"why this?",
-			);
-		});
-		await act(async () => q("composer-send")?.click());
-
-		expect(h.answer).not.toHaveBeenCalled();
-		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["why this?"]);
-		expect(sendMessage.mock.calls[0]?.[2]).toMatchObject({
-			fields: { quotes: [chip.quote] },
-		});
-	});
-
-	it.each([
-		[
-			"a reference",
-			() =>
-				sendReference("inv-1", {
-					kind: "pull_request",
-					id: "128",
-					label: "#128",
-				}),
-		],
-		[
-			"a file still loading",
-			() =>
-				getEditor(q("composer-input") as HTMLElement).commands.insertContent({
-					type: "chip",
-					attrs: {
-						chip: "file",
-						key: "f1",
-						name: "trace.log",
-						type: "text/plain",
-						size: 12,
-					},
-				}),
-		],
-	])(
-		"words beside %s are no reason: Decline goes alone and the draft stays",
-		async (_what, add) => {
-			waits();
-			docked();
-			await render();
-			await write("use pnpm");
-			await act(async () => {
-				expect(add()).toBe(true);
-			});
-			const draft = () =>
-				getEditor(q("composer-input") as HTMLElement).getJSON();
-			const before = draft();
-			expect(JSON.stringify(before)).toContain('"type":"chip"');
-			expect(q("ask-dock-words")).toBeNull();
-			await act(async () => q("ask-dock-deny")?.click());
-
-			expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
-				{
-					id: "inv-1",
-					askId: ASK,
-					answer: { kind: "permission", decision: "deny" },
-				},
-			]);
-			expect(draft()).toEqual(before);
-		},
-	);
-
-	it("a command in the box is no reason: Decline goes alone and the command stays", async () => {
-		waits();
-		docked();
-		await render();
-		await write("/btw what is left");
-		expect(q("ask-dock-words")).toBeNull();
-		await act(async () => q("ask-dock-deny")?.click());
-
-		expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
-			{
-				id: "inv-1",
-				askId: ASK,
-				answer: { kind: "permission", decision: "deny" },
-			},
-		]);
-		expect(box()).toBe("/btw what is left");
-	});
-
-	it.each([
-		["an agent's ask", undefined, "Type to decline and send a message"],
-		[
-			"a PrismaLens tool's ask",
-			{ kind: "tool", tool: "pl_pr_finish", requestId: "merge-1" } as const,
-			"Type to decline with a reason",
-		],
-	])(
-		"the empty box says what typing does to %s",
-		async (_name, source, hint) => {
-			waits(source ? { source } : {});
-			await render();
-			expect(
-				q("composer-input")
-					?.querySelector("[data-placeholder]")
-					?.getAttribute("data-placeholder"),
-			).toBe(hint);
-		},
-	);
-
-	it("keeps the words in the box when the decline failed for another reason", async () => {
-		h.answer.mockRejectedValue(new Error("offline"));
-		waits();
-		await render();
-		await type("use pnpm");
-
-		expect(sendMessage).not.toHaveBeenCalled();
-		expect(box()).toBe("use pnpm");
-	});
 });
 
 describe("a draft the server refuses", () => {

@@ -372,13 +372,13 @@ export default defineChecks([
 		run: tracked(async ({ page, open }, made) => {
 			const fails: string[] = [];
 
-			// Escape hides the ask without answering; the box says typing declines with feedback.
+			// Escape hides the ask without answering; the box takes a message as ever.
 			const hideId = await askingThread(page, "ask", "test-8-4h", made);
 			await open(`/threads/${hideId}`);
 			const dock = page.getByTestId("ask-dock");
 			await expect(dock).toBeVisible();
 			const hint = await placeholder(page);
-			if (hint !== "Type to decline and send a message")
+			if (hint !== "Message the agent")
 				fails.push(`composer placeholder was "${hint}"`);
 			await dock.getByTestId("ask-dock-allow").focus();
 			await page.keyboard.press("Escape");
@@ -403,7 +403,7 @@ export default defineChecks([
 			await page.keyboard.press("Alt+y");
 			await expect(page.getByTestId("ask-dock")).toHaveCount(0);
 
-			// Another declines, and what was typed goes with it as feedback.
+			// Another declines, and the draft stays in the box.
 			const noId = await askingThread(page, "ask", "test-8-4n", made);
 			await open(`/threads/${noId}`);
 			await expect(page.getByTestId("ask-dock")).toBeVisible();
@@ -412,13 +412,11 @@ export default defineChecks([
 			await box.pressSequentially("too risky, use a temp dir");
 			await page.keyboard.press("Alt+n");
 			await expect(page.getByTestId("ask-dock")).toHaveCount(0);
-			await expect(
-				page.getByText("too risky, use a temp dir").first(),
-			).toBeVisible();
+			await expect(box).toHaveText("too risky, use a temp dir");
 
 			return verdict(
 				fails,
-				`Alt+Y approved and Alt+N declined with the typed feedback shown in the thread; Escape hid the ask while it stayed waiting; placeholder "${hint}"`,
+				`Alt+Y approved and Alt+N declined and left the draft in the box; Escape hid the ask while it stayed waiting; placeholder "${hint}"`,
 			);
 		}),
 	},

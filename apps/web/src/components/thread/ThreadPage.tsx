@@ -56,7 +56,6 @@ import type {
 } from "@/components/shell/thread.actions";
 import { docksHere } from "@/components/thread/composer/decided";
 import { unseenLabel } from "@/components/thread/unseen.surface";
-import { isConflict } from "@/components/thread/useThreadRun";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listenKeys } from "@/hooks/use-global-shortcuts";
@@ -69,7 +68,6 @@ import { useRepository } from "@/lib/api/hooks/use-repositories-orpc";
 import { useThreadContext } from "@/lib/api/hooks/use-thread-context-orpc";
 import { usePanelPullRequests } from "@/lib/api/hooks/use-thread-pull-requests";
 import {
-	useAnswerAsk,
 	useHandoffPreview,
 	useResumeThread,
 } from "@/lib/api/hooks/use-thread-runs-orpc";
@@ -86,8 +84,6 @@ import {
 } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { useAppCommand } from "@/lib/app-commands";
-import { declineHint } from "@/lib/ask-lines";
-import { askRefusal } from "@/lib/ask-refusal";
 import { uploadThreadAttachment } from "@/lib/attachments";
 import { useOpeningRead } from "@/lib/attention/use-attention";
 import { onCompose } from "@/lib/compose";
@@ -503,15 +499,7 @@ function ThreadView({ id }: { id: string }) {
 		},
 		[sendMessage, setSentSwitch],
 	);
-	/** Asks the API said wait no longer (409): neither their card nor the message box offers them again. */
-	const [settledAsks, setSettledAsks] = useState<ReadonlySet<string>>(
-		new Set(),
-	);
-	const { listedAsks, answeredHere } = run;
-	const openAsks = useMemo(
-		() => listedAsks.filter((a) => !settledAsks.has(a.askId)),
-		[listedAsks, settledAsks],
-	);
+	const { listedAsks: openAsks, answeredHere } = run;
 	const feedRow = useFeedRow(id);
 	// Opening the thread marks it seen, and again when its run ends (#1101 cat 2.2, 22.2).
 	// By the route's id: on a slow link the run may load after the person has left.
@@ -545,8 +533,6 @@ function ThreadView({ id }: { id: string }) {
 				heading.current?.focus();
 		});
 	};
-	const declineAsk = useAnswerAsk();
-	const { managesPairing: onHost } = useOperator();
 	const wasSheet = useRef(false);
 	useEffect(() => {
 		const closed = wasSheet.current && !panelOpen;
@@ -1567,33 +1553,6 @@ function ThreadView({ id }: { id: string }) {
 			: "ready";
 	// Open asks come from the ask record: one outlives the run that opened it (#1024).
 	const asks = openAsksOf(run.asks, openAsks);
-	// Typed words decline an ask only while this device can answer it; otherwise they are a message.
-	// From the open asks, not the window's records, which stop where a scrolled-up reader left them.
-	const declinable = openAsks.find(
-		(a) =>
-			a.kind === "permission" &&
-			(run.isActive || a.source.kind === "tool") &&
-			!askRefusal(a, onHost),
-	);
-	const declineWith = (askId: string, env: SendEnvelope, now = false) =>
-		declineAsk
-			.mutateAsync({
-				id: inv.id,
-				askId,
-				answer: {
-					kind: "permission",
-					decision: "deny",
-					reason: env.text.trim(),
-				},
-			})
-			.then(
-				() => "sent" as const,
-				(e) => {
-					if (!isConflict(e)) throw e;
-					setSettledAsks((s) => new Set(s).add(askId));
-					return onSend(env, now);
-				},
-			);
 	const agentLabel = harness?.label ?? "The agent";
 	// The composer's ask dock answers the asks that carry the agent's options; this one the rest.
 	const inComposer = new Set(openAsks.filter(docksHere).map((a) => a.askId));
@@ -1793,17 +1752,8 @@ function ThreadView({ id }: { id: string }) {
 									keepsFiles: true,
 								});
 							}
-							// Typing while an ask waits declines it with your words as the reason (#1101 cat 8 item 4).
-							if (
-								declinable &&
-								env.text.trim() &&
-								!env.attachments.length &&
-								!env.quotes.length
-							)
-								return declineWith(declinable.askId, env, now);
 							return onSend(env, now);
 						}}
-						onDeclineAsk={declineWith}
 						scope={`thread:${inv.id}`}
 						recallable={recallable}
 						onStop={() => run.stop()}
@@ -1818,12 +1768,10 @@ function ThreadView({ id }: { id: string }) {
 						}}
 						resuming={resume.isPending}
 						placeholder={
-							declinable
-								? declineHint(declinable)
-								: run.isActive
-									? "Message the agent"
-									: // A send that forks says so on its button; the box always reads Reply.
-										"Reply"
+							run.isActive
+								? "Message the agent"
+								: // A send that forks says so on its button; the box always reads Reply.
+									"Reply"
 						}
 						sendLabel={startsFresh ? "Send to a new thread" : undefined}
 						choice={{

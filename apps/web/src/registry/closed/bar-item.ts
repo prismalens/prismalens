@@ -557,7 +557,7 @@ export const barItems = defineClosed(
 		"8.4": {
 			category: "8",
 			mark: "checked",
-			text: "Keys: one key approves the focused ask and one declines. Escape hides the ask without answering. Typing while an ask is open sends feedback with the decline, and the placeholder says so.",
+			text: "Keys: one key approves the focused ask and one declines. Escape hides the ask without answering. A message typed while an ask is open waits in the queue, and only the card declines.",
 		},
 		"8.5": {
 			category: "8",

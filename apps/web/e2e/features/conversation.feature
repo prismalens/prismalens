@@ -57,6 +57,13 @@ Feature: Messages and permissions
       And the ask leaves the dock
       And the thread completes
 
+    Scenario: A message typed while an ask waits is sent once the ask is answered
+      Given a thread waits for approval
+      When I send a message while the ask is open
+      Then the message waits, and the ask still holds its answer
+      When I click "Allow once"
+      Then the message goes into the conversation and is answered
+
     Scenario: Auto-accept edits approves the write
       Given a thread asks to edit at "Auto-accept edits"
       Then the decision is "approved" for "Write pl-ask-probe.txt"

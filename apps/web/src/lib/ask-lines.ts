@@ -78,16 +78,6 @@ export const choose = (o: AskPermissionOption) => ({
  */
 const takesReason = (ask: PendingAsk) => ask.source.kind === "tool";
 
-/** What typing in the empty box does while this ask waits. */
-export const declineHint = (ask: PendingAsk) =>
-	takesReason(ask)
-		? "Type to decline with a reason"
-		: "Type to decline and send a message";
-
-/** Decline's own name, which says when the words in the box go with it. */
-export const declineLabel = (words: boolean) =>
-	words ? "Decline with reason" : "Decline";
-
 /** The hint in a reason field of its own. */
 export const reasonHint = (ask: PendingAsk) =>
 	takesReason(ask) ? "Reason" : "Goes as the next message";

@@ -231,11 +231,6 @@ export interface ComposerProps {
 		envelope: SendEnvelope,
 		now: boolean,
 	) => Promise<ComposerReply> | ComposerReply;
-	/** Declines a docked ask with this envelope's words; the box clears as after a send. */
-	onDeclineAsk?: (
-		askId: string,
-		envelope: SendEnvelope,
-	) => Promise<ComposerReply>;
 	/** Merged into every envelope this box sends. */
 	extras?: EnvelopeExtras;
 	/** The page's footer slot, under the box. */
@@ -547,7 +542,6 @@ const NO_EVENTS: readonly SharedRevisionEvent[] = [];
 export function Composer({
 	state,
 	onSend,
-	onDeclineAsk,
 	extras,
 	footer,
 	usageRing = false,
@@ -1592,7 +1586,7 @@ export function Composer({
 
 	// The warning the person chose to run past: another agent's, or a changed one, asks again.
 	const accepted = useRef<string | null>(null);
-	const submit = async (now: boolean, acceptRating = false, to = onSend) => {
+	const submit = async (now: boolean, acceptRating = false) => {
 		if (answering) {
 			const app = /^\/([\w:.-]+)(?:\s+([\s\S]*))?$/.exec(parts.text);
 			if (app && runApp(app[1] as string, (app[2] ?? "").trim())) return;
@@ -1690,7 +1684,7 @@ export function Composer({
 		};
 		try {
 			const fields = await draft.sendFields();
-			const reply = await to(
+			const reply = await onSend(
 				{
 					...envelopeOf(
 						sentText,
@@ -1760,21 +1754,6 @@ export function Composer({
 		setQueued(null);
 		if (kept) void submit(queued.now);
 	});
-
-	// Only what a plain send would take as text: a command, a file still loading, a quote or a reference is not a reason.
-	const declineWithWords =
-		onDeclineAsk &&
-		canSend &&
-		hasText &&
-		!command &&
-		!rating?.broken &&
-		!parts.files.length &&
-		!parts.quotes.length &&
-		!parts.references.length &&
-		!/^\/[\w:.-]+(\s|$)/.test(parts.text)
-			? (askId: string) =>
-					void submit(false, false, (env) => onDeclineAsk(askId, env))
-			: null;
 
 	useEffect(() => {
 		if (sendRef)
@@ -2132,12 +2111,7 @@ export function Composer({
 				: "Images: not checked yet. Other files attach.";
 	const docked = !!dock;
 	return (
-		<DockLeadProvider
-			lead={lead}
-			setAskWaiting={setAskWaiting}
-			setOwn={setOwn}
-			declineWithWords={declineWithWords}
-		>
+		<DockLeadProvider lead={lead} setAskWaiting={setAskWaiting} setOwn={setOwn}>
 			<div
 				ref={root}
 				className="flex flex-col gap-1"

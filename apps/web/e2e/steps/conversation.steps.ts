@@ -375,6 +375,47 @@ Then(
 	},
 );
 
+const TYPED = "Use a temp folder instead";
+
+When("I send a message while the ask is open", async ({ page }) => {
+	await expect(page.getByTestId("ask-dock-deny")).toBeVisible();
+	const input = page.getByTestId("composer-input");
+	await input.fill(TYPED);
+	await input.press("Enter");
+});
+
+Then(
+	"the message waits, and the ask still holds its answer",
+	async ({ page }) => {
+		await expect(page.getByTestId("composer-queued")).toHaveText([TYPED]);
+		await page.reload();
+		await expect(page.getByTestId("composer-queued")).toHaveText([TYPED]);
+		await expect(page.getByTestId("ask-dock-deny")).toBeEnabled();
+		await expect(
+			page.getByTestId("transcript-operator").filter({ hasText: TYPED }),
+		).toHaveCount(0);
+	},
+);
+
+Then(
+	"the message goes into the conversation and is answered",
+	async ({ page }) => {
+		await expect(
+			page.getByTestId("transcript-operator").filter({ hasText: TYPED }),
+		).toHaveCount(1);
+		await expect(
+			page.getByTestId("transcript-operator").filter({ hasText: TYPED }),
+		).toHaveAttribute("data-state", "answered");
+		await expect(
+			page
+				.getByTestId("transcript-prose")
+				.filter({ hasText: `On your question (${TYPED})` }),
+		).toBeVisible();
+		await expect(page.getByTestId("composer-queued")).toHaveCount(0);
+		await waitForChat(page, threadPath(chat(page).id), "completed");
+	},
+);
+
 Then("the ask leaves the dock", async ({ page }) => {
 	await expect(page.getByTestId("ask-dock")).toHaveCount(0);
 });

@@ -13,7 +13,7 @@ import {
 /** The one control in the composer's dock that is primary: the ask's answer, or Send. */
 export type DockLead = "ask" | "send";
 
-/** An ask leads while the box is empty; typed text answers it, so then Send leads (#1345). */
+/** An ask leads while the box is empty; typed text is a message, so then Send leads (#1345). */
 export function dockLead(askWaiting: boolean, typed: boolean): DockLead {
 	return askWaiting && !typed ? "ask" : "send";
 }
@@ -39,8 +39,6 @@ interface DockLeadState {
 	lead: DockLead;
 	setOwn?: (own: OwnAnswer | null) => void;
 	setAskWaiting: (waiting: boolean) => void;
-	/** Declines an ask with the words in the box; null when the box holds none it can take. */
-	declineWithWords?: ((askId: string) => void) | null;
 }
 
 const DockLeadContext = createContext<DockLeadState | null>(null);
@@ -49,22 +47,11 @@ export function DockLeadProvider({
 	lead,
 	setAskWaiting,
 	setOwn,
-	declineWithWords,
 	children,
 }: DockLeadState & { children: ReactNode }) {
-	const latest = useRef(declineWithWords);
-	latest.current = declineWithWords;
-	const words = !!declineWithWords;
 	const value = useMemo(
-		() => ({
-			lead,
-			setAskWaiting,
-			setOwn,
-			declineWithWords: words
-				? (askId: string) => latest.current?.(askId)
-				: null,
-		}),
-		[lead, setAskWaiting, setOwn, words],
+		() => ({ lead, setAskWaiting, setOwn }),
+		[lead, setAskWaiting, setOwn],
 	);
 	return (
 		<DockLeadContext.Provider value={value}>
@@ -77,11 +64,6 @@ export function DockLeadProvider({
 export function useDockVariant(role: DockLead): "primary" | "secondary" {
 	const state = useContext(DockLeadContext);
 	return state ? leadVariant(state.lead, role) : "primary";
-}
-
-/** Set while the box holds words a Decline takes with it. */
-export function useDeclineWithWords(): ((askId: string) => void) | null {
-	return useContext(DockLeadContext)?.declineWithWords ?? null;
 }
 
 /** The card on screen offers the box its question's own answer, or none. */

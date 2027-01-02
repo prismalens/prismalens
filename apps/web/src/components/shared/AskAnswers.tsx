@@ -70,8 +70,6 @@ export function AskAnswers({
 		label: string;
 		run: () => void;
 		testId: string;
-		/** It takes the words in the box with it, so it leads. */
-		leads?: boolean;
 	};
 	keys?: AnswerKeys;
 	className?: string;
@@ -86,7 +84,7 @@ export function AskAnswers({
 		>
 			<Hint label={decline.label} keys={keys?.decline.split("+")} when={!!keys}>
 				<Button
-					variant={decline.leads ? "primary" : "secondary"}
+					variant="secondary"
 					size="sm"
 					disabled={busy}
 					onClick={decline.run}
