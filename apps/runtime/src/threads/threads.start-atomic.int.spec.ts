@@ -514,12 +514,12 @@ describe("Start: a borrowed checkout", () => {
 				...over,
 			});
 			expect(status).toBe(200);
-			const leases = await prisma.checkoutLease.count({ where: { threadId: body.threadId as string } });
-			return leases ? "checkout" : "worktree";
+			return prisma.checkoutLease.count({ where: { threadId: body.threadId as string } });
 		};
-		expect(await started({ workIn: picked })).toBe(picked);
+		const leases = { checkout: 1, worktree: 0 } as Record<string, number>;
+		expect(await started({ workIn: picked })).toBe(leases[picked]);
 		expect(await settings()).toEqual(before);
-		expect(await started({})).toBe(next);
+		expect(await started({})).toBe(leases[next]);
 	});
 });
 

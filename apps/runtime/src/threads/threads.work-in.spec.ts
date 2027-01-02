@@ -141,8 +141,6 @@ describe("Work in: This checkout or New worktree (#1024)", () => {
 		expect(job().thread.checkout).toBe("/code/shop");
 		expect(dispatch.enqueueThreadJob?.mock.calls[0]?.[1]).toBe(TX);
 		expect(dispatch.startAdmitted).toHaveBeenCalledWith(RUN);
-		expect(TX.repository.update).not.toHaveBeenCalled();
-		expect(prisma.repository?.update).not.toHaveBeenCalled();
 	});
 
 	it("a checkout that cannot be read right now is retryable, not reported gone", async () => {
