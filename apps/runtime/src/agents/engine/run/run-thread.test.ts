@@ -2543,7 +2543,7 @@ describe("in-turn provider retry (#1101)", () => {
 		const prompts = promptsSent(runDir);
 		expect(prompts).toHaveLength(2);
 
-		expect(sleep.mock.calls).toEqual([[1000, undefined]]);
+		expect(sleep.mock.calls.map(([ms]) => ms)).toEqual([1000]);
 	});
 
 	it("the retried turn's usage counts both attempts from the turn's starting cost", async () => {

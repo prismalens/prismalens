@@ -126,12 +126,7 @@ import {
 	type NewerRun,
 	newerRunNote,
 } from "./prompt.js";
-import {
-	classifyFailure,
-	PROVIDER_RETRY_NOTE,
-	retriesInTurn,
-	retryDelayMs,
-} from "./provider-failure.js";
+import { classifyFailure } from "./provider-failure.js";
 import {
 	injectedSecrets,
 	keptSchemaValue,
@@ -167,6 +162,19 @@ const authenticateOf = (
 };
 
 import { turnInputOf } from "./turn-input.js";
+import {
+	AUTH_REQUIRED,
+	afterAnswer,
+	afterSubagents,
+	queueTurnEnd,
+	type RetriedStop,
+	receipts,
+	received,
+	retryPrompt,
+	runEnd,
+	type TurnEnd,
+	type TurnStep,
+} from "./turn-steps.js";
 import { parseUsageUpdate, quotaOf } from "./usage.js";
 
 /** What a fresh session is given in place of a session the agent cannot reload (#942). */
@@ -1789,19 +1797,13 @@ async function* sessionRun(
 		const line = await mid?.end();
 		if (line) yield* midTurnRow(line);
 	};
-	const turnEndOf = (end: TurnEnd, sent: boolean): QueueTurnEnd => ({
-		sent,
-		outcome:
-			"error" in end ? "failed" : end.stop === "cancelled" ? "stopped" : "done",
-		...("error" in end && end.failure ? { failure: end.failure } : {}),
-	});
 	/** A claimed message no turn carried after all goes back. */
 	const settleClaim = async (end: TurnEnd): Promise<void> => {
 		if (!claimed) return;
 		const ids = [claimed];
 		carried = carried.filter((id) => id !== claimed);
 		claimed = null;
-		await opts.queue?.ended(ids, turnEndOf(end, false));
+		await opts.queue?.ended(ids, queueTurnEnd(end, false));
 	};
 	const elicitedAsk = (
 		item: Extract<AcpStreamItem, { kind: "elicit_asked" }>,
@@ -1900,9 +1902,12 @@ async function* sessionRun(
 	let promptWent = false;
 	/** The turn under way was interrupted: nothing more is sent in it. */
 	let interrupted = false;
+	/** Ends a wait of the turn under way when it is interrupted. */
+	let cut = new AbortController();
 	const unInterrupt = opts.queue?.onInterrupt((turnId) => {
 		if (working !== turnId) return false;
 		interrupted = true;
+		cut.abort();
 		mid?.stop();
 		if (promptWent) session.cancel();
 		return true;
@@ -2414,6 +2419,7 @@ async function* sessionRun(
 			const ids = [...carried];
 			promptWent = false;
 			interrupted = false;
+			cut = new AbortController();
 			let end: TurnEnd = { error: "the turn did not end" };
 			try {
 				end = yield* runTurn(parts, command);
@@ -2429,7 +2435,7 @@ async function* sessionRun(
 						claimed = null;
 					}
 				}
-				await opts.queue?.ended(ids, turnEndOf(end, promptWent));
+				await opts.queue?.ended(ids, queueTurnEnd(end, promptWent));
 			}
 			return end;
 		};
@@ -2477,7 +2483,7 @@ async function* sessionRun(
 			let snapshotId = turnId;
 			// A short provider wait is sat out here and the message sent again, up to five tries (#1101).
 			let attempt = 1;
-			let retried: "rate_limited" | "overloaded" | undefined;
+			let retried: RetriedStop | undefined;
 			let said = parts;
 			let sent = said;
 			/** Why PrismaLens itself wrote what goes out next, until it went out. */
@@ -2569,106 +2575,85 @@ async function* sessionRun(
 				if (went && !command) mid?.begin(turnId);
 				const end = yield* consume(resumed(turn, await answer));
 				yield* endMidTurn();
-				// A stop other than cancelled is the receipt; claude-agent-acp's `cancelled` may mean the
-				// prompt never went in. A compact carries no missed context (#1168, #1179).
-				if ("stop" in end && end.stop !== "cancelled") {
+				// A compact carries no missed context (#1168, #1179).
+				if (received(end)) {
 					if (carriesShared) sharedTextOwed = false;
-					// One receipt holds at most 50 ids, so a larger turn sends several; the first
-					// records the instructions the turn carried.
-					const shown = carriesShared ? sentRevision : undefined;
 					const ids = [...receipt.splice(0), ...readMid.splice(0)];
-					for (let i = 0; i < Math.max(ids.length, shown ? 1 : 0); i += 50)
-						yield adapter.messagesReceived(
-							ids.slice(i, i + 50),
-							i === 0 ? shown : undefined,
-						);
+					for (const r of receipts(
+						ids,
+						carriesShared ? sentRevision : undefined,
+					))
+						yield adapter.messagesReceived(r.ids, r.instructions);
 					if (!compacting && (!owed || carrying)) {
 						owed = false;
 						if (session.sessionId) await delivered(session.sessionId, sent);
 					}
 				}
-				// A turn that already failed keeps its own cause; the agent exiting also ends the stream.
-				if (levelFailed && ("stop" in end || levelFailed === ranWithoutAsk))
-					return yield* ended(
-						{ error: (levelFailed as Error).message },
-						"stop" in end && !end.forced,
-					);
-				if (
-					refusalEndsTurn &&
-					lastRefusal &&
-					"stop" in end &&
-					end.stop === "cancelled" &&
-					!end.forced &&
-					!opts.signal?.aborted &&
-					!interrupted
-				) {
-					yield* goOn(refusedNote(lastRefusal), "action_refused", end.usage);
-					continue;
-				}
-				// Closing the agent now would end its sub-agents and lose what they found.
-				if (
-					"stop" in end &&
-					end.stop === "end_turn" &&
-					!opts.signal?.aborted &&
-					!interrupted &&
-					session.awaitsSubagents
-				) {
+				const failed = levelFailed as Error | null;
+				let step: TurnStep = afterAnswer({
+					end,
+					attempt,
+					...(retried ? { retried } : {}),
+					command,
+					responded,
+					stopped: !!opts.signal?.aborted,
+					interrupted,
+					levelFailed: failed
+						? { message: failed.message, unasked: failed === ranWithoutAsk }
+						: null,
+					refusal: refusalEndsTurn ? lastRefusal : null,
+					awaitsSubagents: session.awaitsSubagents,
+					keyed,
+				});
+				if (step.step === "follow_subagents") {
+					// Closing the agent now would end its sub-agents and lose what they found.
 					const rest = yield* consume(session.followSubagents());
-					if (levelFailed)
-						return yield* ended({ error: (levelFailed as Error).message });
-					if (!("stop" in rest) || rest.stop === "cancelled")
-						return yield* ended(rest);
-					yield* goOn(SUBAGENTS_DONE_NOTE, "subagents_done", end.usage);
-					continue;
+					step = afterSubagents(
+						rest,
+						(levelFailed as Error | null)?.message ?? null,
+						step.spent,
+					);
 				}
-				if ("stop" in end) {
-					if (
-						end.stop === "end_turn" &&
-						!command &&
-						!opts.signal?.aborted &&
-						!responded
-					)
-						return yield* ended({
-							error: "The agent stopped without an answer",
-						});
-					// A cancelled try says nothing about the provider: it is not recorded as gone through.
-					if (attempt > 1 && retried && end.stop !== "cancelled")
+				if (step.step === "end") {
+					if (step.cameThrough)
 						yield adapter.providerRetry(
-							retried,
+							step.cameThrough,
 							attempt,
 							PROVIDER_RETRY_ATTEMPTS,
 							opts.now?.() ?? new Date(),
 							"succeeded",
 						);
-					const usage = turnUsage(end.usage, costBefore, lastCost, lastModel);
-					if (usage) yield adapter.turnUsage(usage);
-					return yield* ended(end);
+					if (step.books) {
+						const usage = turnUsage(
+							step.books.reported,
+							costBefore,
+							lastCost,
+							lastModel,
+						);
+						if (usage) yield adapter.turnUsage(usage);
+					}
+					return yield* ended(step.end, step.safeToWrite);
 				}
-				// Claude Code and Codex answer a provider 401 with ACP's auth-required: with a key set, the key was rejected.
-				if (!end.failure && keyed && AUTH_REQUIRED.test(end.error))
-					end.failure = { mode: "key_rejected" };
-				if (!end.failure) return yield* ended(end, false);
-				const failure: RunFailure = { ...end.failure, attempt };
-				const next = attempt + 1;
-				if (opts.signal?.aborted || !retriesInTurn(failure, next))
-					return yield* ended({ ...end, failure });
-				const wait = retryDelayMs(failure, next);
-				retried = failure.mode as "rate_limited" | "overloaded";
+				if (step.step === "go_on") {
+					yield* goOn(step.text, step.cause, step.spent);
+					continue;
+				}
+				retried = step.stop;
 				yield adapter.providerRetry(
 					retried,
-					next,
+					step.attempt,
 					PROVIDER_RETRY_ATTEMPTS,
-					new Date((opts.now?.() ?? new Date()).getTime() + wait),
+					new Date((opts.now?.() ?? new Date()).getTime() + step.waitMs),
 				);
-				await (opts.sleep ?? abortableSleep)(wait, opts.signal);
-				if (opts.signal?.aborted) return yield* ended({ stop: "cancelled" });
-				attempt = next;
-				// A command turn is its own only text block; a note before it would break it.
-				const retryCommand =
-					said[0]?.type === "text" && said[0].text.trimStart().startsWith("/");
-				sent = retryCommand
-					? said
-					: [{ type: "text", text: PROVIDER_RETRY_NOTE }, ...said];
+				// A Stop or a Send now ends the wait: neither waits out the provider.
+				await (opts.sleep ?? abortableSleep)(
+					step.waitMs,
+					opts.signal ? AbortSignal.any([opts.signal, cut.signal]) : cut.signal,
+				);
+				if (opts.signal?.aborted || interrupted)
+					return yield* ended({ stop: "cancelled" });
+				attempt = step.attempt;
+				sent = retryPrompt(said);
 			}
 		};
 
@@ -2993,20 +2978,17 @@ async function* sessionRun(
 		}
 		yield* leftovers(false);
 
-		if ("error" in outcome) {
-			yield* toolsSummary();
-			yield opts.signal?.aborted
-				? adapter.error(CANCELLED_MESSAGE)
-				: stopError(outcome, label);
-			return;
-		}
-		if (opts.signal?.aborted || outcome.stop === "cancelled") {
-			yield* toolsSummary();
-			yield adapter.error(CANCELLED_MESSAGE);
-			return;
-		}
+		const stoppedBefore = !!opts.signal?.aborted;
 		yield* toolsSummary();
-		yield adapter.branchDone(mapStopReason(outcome.stop));
+		const over = runEnd(outcome, {
+			beforeSummary: stoppedBefore,
+			duringSummary: !stoppedBefore && !!opts.signal?.aborted,
+		});
+		yield over.end === "done"
+			? adapter.branchDone(mapStopReason(over.stop))
+			: over.end === "failed"
+				? stopError(over.turn, label)
+				: adapter.error(CANCELLED_MESSAGE);
 	} catch (err) {
 		yield* leftovers();
 		await settleClaim({ error: String(err) });
@@ -3087,31 +3069,12 @@ async function applyLevel(
 
 type OperatorRow = Extract<CanonicalEvent, { kind: "operator_message" }>;
 
-/** How a turn ended: its stop reason and reported usage, or its error and the provider stop it was. */
-type TurnEnd =
-	| { stop: string; forced?: true; usage?: TurnUsage }
-	| { error: string; failure?: RunFailure; refused?: true; forced?: true };
-
 /** Refusals an agent should go on without; a stop, a restart or a kept mode is none. */
 const REFUSALS: ReadonlySet<string> = new Set([
 	"denied",
 	"unattended",
 	"timed_out",
 ]);
-
-/** Sent when a refused ask ended the agent's turn, so it goes on without the action. */
-const refusedNote = (outcome: string): string =>
-	`[PrismaLens] That action was refused: ${
-		outcome === "denied"
-			? "the person said no"
-			: outcome === "timed_out"
-				? "nobody answered in time"
-				: "nobody is watching this run"
-	}. It did not run. Go on without it.`;
-
-/** Sent once background sub-agents ended after the agent's turn did. */
-const SUBAGENTS_DONE_NOTE =
-	"[PrismaLens] Your sub-agents have finished. Go on with their results.";
 
 /** Why the run did not start at its level, and what the person can do. */
 const startRefused = (
@@ -3122,8 +3085,6 @@ const startRefused = (
 	refusal.reason === "lifted"
 		? `${label}: your own ${label} settings let tools run without asking ("${refusal.rule}" in ${refusal.file}), so ${ACCESS_LEVEL_LABEL[level]} can't hold. Change that rule, or run this thread at Full access.`
 		: `${label}: PrismaLens couldn't confirm that ${label} asks before it acts, so nothing was started (${refusal.detail}). Try again.`;
-
-const AUTH_REQUIRED = /authentication required|auth_required/i;
 
 /** A refused reopen's failure; with a key set, auth-required means the key was rejected, as on a prompt. */
 function reopenFailure(
