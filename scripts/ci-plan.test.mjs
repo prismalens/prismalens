@@ -1272,7 +1272,7 @@ test("proofs.yml is called only when one of its jobs would run on this PR", () =
 	assert.equal(pr({ files: ["README.md"] }).proofs, false, "docs");
 });
 
-test("a push and a merge group run the ownership proof, the sim specs, the tarball and every package's unit tests", () => {
+test("a push and a merge group run the sim specs, the tarball and every package's unit tests", () => {
 	for (const event of ["push", "merge_group"]) {
 		const p = plan({ event, files: [] });
 		assert.deepEqual(on(p), ["code", "e2e", "intake", "ship", "sim"]);

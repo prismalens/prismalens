@@ -30,7 +30,7 @@ const SCRIPT = fileURLToPath(new URL("./check-artifact.mjs", import.meta.url));
 const MIGRATION =
 	"node_modules/@prismalens/database/dist/prisma/sqlite/schema/20261007135949_investigation_kind_agent_mode/migration.sql";
 
-test("the runtime model of the standalone archive measures the path under the launcher's runtime folder", () => {
+test("the runtime model of the standalone archive measures the path under the versioned runtime folder, without the top dir", () => {
 	const top = "prismalens-0.5.3-win32-x64";
 	const models = pathModels(
 		{ kind: "standalone", key: "win32-x64", version: "0.5.3", top },

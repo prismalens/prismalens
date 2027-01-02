@@ -63,7 +63,7 @@ export function pathModels({ kind, name, version, top }, entries) {
 				]);
 			}
 		} else {
-			// The launcher unpacks without the top dir (#905).
+			// No top dir (#905). The launcher's own folder name is longer than this one.
 			models.push([
 				"runtime",
 				`${HOME}\\AppData\\Local\\prismalens\\runtime\\${version}\\`,

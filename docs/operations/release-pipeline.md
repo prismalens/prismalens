@@ -57,7 +57,7 @@ Artifact bytes, file counts and desktop unpacked size are printed with their cha
 
 ### The Windows path limit
 
-The limit is 260 - 40 = **220** characters for a 20-character username, on every Windows prefix an artifact lands under: the npm global prefix and the launcher's runtime folder. The deepest path is a migration folder name in the database package (#335), so a longer name fails the PR that adds it once the headroom is spent.
+The limit is 260 - 40 = **220** characters for a 20-character username, on every Windows prefix an artifact lands under: the npm global prefix and `prismalens\runtime\<version>\`. The launcher's own folder name is longer than that, so its real margin is smaller. The deepest path is a migration folder name in the database package (#335), so a longer name fails the PR that adds it once the headroom is spent.
 
 ## Publishing the packages by hand
 
