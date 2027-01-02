@@ -8,13 +8,18 @@
  */
 import { randomUUID } from "node:crypto";
 import { threadPath } from "@prismalens/wire/thread-paths";
-import { executeTool } from "../../src/integrations/harness/index.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DispatchService } from "../../src/threads/dispatch/dispatch.service.js";
-import type { ThreadRunsService } from "../../src/threads/runs/thread-runs.service.js";
 import type { ThreadCaller } from "../../src/threads/tools/caller.js";
-import type { ThreadTools } from "../../src/threads/tools/thread-tools.service.js";
-import type { ThreadTreeService } from "../../src/threads/tree/thread-tree.service.js";
+import {
+	callAsApp,
+	clearThreadWaits,
+	interceptSentMessages,
+	readWaitTargets,
+	runThreadTick,
+	sentMessagesSpy,
+	spyOnReopen,
+	storeThreadWaits,
+} from "./support/helpers-threads.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 import { short, threadKit } from "./support/thread-kit.js";
 
@@ -25,30 +30,18 @@ const { events, project, thread, set, call } = threadKit(pl);
 const DAY = 24 * 60 * 60_000;
 
 let shared: string;
-let dispatch: DispatchService;
-let threadRuns: ThreadRunsService;
-let tree: ThreadTreeService;
-let tools: ThreadTools;
 /** What each thread was sent, in order. */
 let sent: { to: string; text: string }[] = [];
 
 beforeAll(async () => {
 	await pl.boot({ pauseDispatch: true });
 	shared = await project("shared");
-	const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
-	const { ThreadRunsService } = await import("../../src/threads/runs/thread-runs.service.js");
-	const { ThreadTreeService } = await import("../../src/threads/tree/thread-tree.service.js");
-	const { ThreadTools } = await import("../../src/threads/tools/thread-tools.service.js");
-	dispatch = pl.resolve<DispatchService>(DispatchService) as DispatchService;
-	threadRuns = pl.resolve<ThreadRunsService>(ThreadRunsService) as ThreadRunsService;
-	tree = pl.resolve<ThreadTreeService>(ThreadTreeService) as ThreadTreeService;
-	tools = pl.resolve<ThreadTools>(ThreadTools) as ThreadTools;
 }, 120_000);
 
 beforeEach(async () => {
-	await (await pl.prisma()).threadWait.deleteMany();
+	await clearThreadWaits(pl);
 	sent = [];
-	vi.spyOn(dispatch, "sendMessage").mockImplementation(async (to, said) => {
+	await interceptSentMessages(pl, async (to, said) => {
 		sent.push({ to, text: said.text });
 		return "queued";
 	});
@@ -66,12 +59,11 @@ const running = (title: string, data: Record<string, unknown> = {}) =>
 	thread(title, { repositoryId: shared, status: "running", ...data });
 /** One whole pass of the thread tick after now: one already under way may have passed the waits. */
 const tick = async () => {
-	await tree.tick();
-	await tree.tick();
+	await runThreadTick(pl);
+	await runThreadTick(pl);
 };
 const toWaiter = (id: string) => sent.filter((s) => s.to === id).map((s) => s.text);
-const waits = async (waiterId: string) =>
-	(await (await pl.prisma()).threadWait.findMany({ where: { waiterId } })).map((w) => w.targetId);
+const waits = (waiterId: string) => readWaitTargets(pl, waiterId);
 const end = (id: string, status = "completed") =>
 	set(id, { status, completedAt: new Date(), lastActivityAt: new Date() });
 
@@ -152,9 +144,7 @@ describe("A thread waits", () => {
 			const me = await running("Waiter");
 			const other = await running("Other", { lastActivityAt: new Date(Date.now() - minutes * MIN) });
 			await events(other, record.map((event, seq) => ({ seq, event })));
-			await (await pl.prisma()).threadWait.create({
-				data: { waiterId: me, targetId: other, createdAt: new Date(Date.now() - 60 * MIN) },
-			});
+			await storeThreadWaits(pl, [{ waiterId: me, targetId: other, createdAt: new Date(Date.now() - 60 * MIN) }]);
 			await tick();
 			return { me, other, told: toWaiter(me) };
 		}
@@ -251,8 +241,8 @@ describe("A thread waits", () => {
 	});
 
 	it("Given a waiter whose turn has ended, When the thread ends, Then the waiter is reopened with the message", async () => {
-		vi.mocked(dispatch.sendMessage).mockResolvedValue(null);
-		const resume = vi.spyOn(dispatch, "resumeThread").mockResolvedValue(true);
+		(await sentMessagesSpy(pl)).mockResolvedValue(null);
+		const resume = await spyOnReopen(pl);
 		const me = await running("Waiter");
 		const other = await running("Other");
 		await call(me, "pl_thread_wait", { threads: [other] });
@@ -270,11 +260,12 @@ describe("A thread waits", () => {
 		const other = await running("Other");
 		await call(me, "pl_thread_wait", { threads: [other] });
 		await end(other);
-		const real = vi.mocked(dispatch.sendMessage).getMockImplementation();
-		vi.mocked(dispatch.sendMessage).mockResolvedValue(null);
+		const sends = await sentMessagesSpy(pl);
+		const real = sends.getMockImplementation();
+		sends.mockResolvedValue(null);
 		await tick();
 		expect(await waits(me)).toEqual([other]);
-		vi.mocked(dispatch.sendMessage).mockImplementation(real as never);
+		sends.mockImplementation(real as never);
 		await tick();
 		await tick();
 		expect(toWaiter(me)).toHaveLength(1);
@@ -306,12 +297,10 @@ describe("A thread waits", () => {
 	it("Given a wait seven days old, Then it is dropped without a message; one a minute younger is kept", async () => {
 		const me = await running("Waiter");
 		const [old, young] = [await running("Old"), await running("Young")];
-		await (await pl.prisma()).threadWait.createMany({
-			data: [
+		await storeThreadWaits(pl, [
 				{ waiterId: me, targetId: old, createdAt: new Date(Date.now() - 7 * DAY) },
 				{ waiterId: me, targetId: young, createdAt: new Date(Date.now() - 7 * DAY + 60_000) },
-			],
-		});
+			]);
 		await set(old, { title: "Old, renamed" });
 		await tick();
 		expect(await waits(me)).toEqual([young]);
@@ -338,8 +327,7 @@ describe("A connected app waits", () => {
 		...over,
 	});
 	const wait = (as: ThreadCaller, args: Record<string, unknown>, signal = new AbortController().signal) => {
-		const tool = tools.outside(as).find((t) => t.name === "pl_thread_wait");
-		return executeTool(tool as never, args, { runId: "", signal }).then((r) => r.output.split("\n").slice(1));
+		return callAsApp(pl, as, "pl_thread_wait", args, signal).then((r) => r.output.split("\n").slice(1));
 	};
 	const cursorOf = (lines: string[]) =>
 		lines.find((l) => l.startsWith("Call again with `cursor`"))?.match(/"([^"]+)"/)?.[1] as string;

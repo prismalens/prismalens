@@ -8,12 +8,20 @@
  */
 import { randomUUID } from "node:crypto";
 import { threadPath } from "@prismalens/wire/thread-paths";
-import { executeTool, isFailure } from "../../src/integrations/harness/index.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { DispatchService } from "../../src/threads/dispatch/dispatch.service.js";
-import type { PendingActionsService } from "../../src/threads/tree/pending-actions.service.js";
 import type { ThreadCaller } from "../../src/threads/tools/caller.js";
-import type { ThreadTools } from "../../src/threads/tools/thread-tools.service.js";
+import {
+	callAsApp,
+	executeAction,
+	failNextActionCancel,
+	isToolFailure,
+	markActionExecuting,
+	readPendingActions,
+	readStoredAsk,
+	readThreadStatus,
+	runsHearStops,
+	storeRunningTurn,
+} from "./support/helpers-threads.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { short, threadKit } from "./support/thread-kit.js";
 
@@ -23,19 +31,10 @@ const pl = new ScenarioApp();
 const { project, thread, set, call } = threadKit(pl);
 
 let shared: string;
-let dispatch: DispatchService;
-let actions: PendingActionsService;
-let tools: ThreadTools;
 
 beforeAll(async () => {
 	await pl.boot({ pauseDispatch: true });
 	shared = await project("shared");
-	const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
-	const { PendingActionsService } = await import("../../src/threads/tree/pending-actions.service.js");
-	const { ThreadTools } = await import("../../src/threads/tools/thread-tools.service.js");
-	dispatch = pl.resolve<DispatchService>(DispatchService) as DispatchService;
-	actions = pl.resolve<PendingActionsService>(PendingActionsService) as PendingActionsService;
-	tools = pl.resolve<ThreadTools>(ThreadTools) as ThreadTools;
 }, 120_000);
 
 afterEach(() => {
@@ -53,22 +52,15 @@ async function running(title: string, data: Record<string, unknown> = {}): Promi
 	return id;
 }
 async function turn(id: string, turnId: string): Promise<void> {
-	const payload = JSON.stringify({ threadId: id, turn: { id: turnId } });
-	await (await pl.prisma()).job.upsert({
-		where: { threadId: id },
-		create: { threadId: id, payload, status: "running", claimedAt: new Date() },
-		update: { payload },
-	});
+	await storeRunningTurn(pl, id, turnId);
 }
 const caller = (accessLevel = "supervised") => running("Caller", { accessLevel });
-const statusOf = async (id: string) =>
-	(await (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } })).status;
+const statusOf = (id: string) => readThreadStatus(pl, id);
 const stop = (from: string, args: Record<string, unknown>) =>
 	call(from, "pl_thread_stop", { requestId: `stop-${randomUUID()}`, ...args });
 const lineOf = (text: string, id: string) =>
 	text.split("\n").find((l) => l.includes(short(id)));
-const cards = async (callerId: string) =>
-	(await pl.prisma()).pendingAction.findMany({ where: { callerId }, orderBy: { createdAt: "asc" } });
+const cards = (callerId: string) => readPendingActions(pl, callerId);
 
 async function answer(callerId: string, askId: string | null, decision: "approve" | "deny") {
 	await pl.api(`${threadPath(callerId)}/asks/${askId}`, {
@@ -106,7 +98,7 @@ describe("A thread stops the ones it started", () => {
 	it("Given one whose run hears the stop, Then it is stopped when its turn ends in time and `stopping` when it doesn't", async () => {
 		const me = await caller();
 		const [quick, slow] = [await running("Quick", { parentId: me }), await running("Slow", { parentId: me })];
-		vi.spyOn(dispatch, "requestCancel").mockImplementation((id) => {
+		await runsHearStops(pl, (id) => {
 			if (id === quick) setTimeout(() => void set(quick, { status: "cancelled" }), 300);
 			return true;
 		});
@@ -216,7 +208,7 @@ describe("A thread stops one it did not start", () => {
 		expect(await Promise.all([a, b, mine].map(statusOf))).toEqual(["running", "running", "running"]);
 		const [row, ...more] = await cards(me);
 		expect(more).toEqual([]);
-		const asked = (await (await pl.prisma()).toolAsk.findUniqueOrThrow({ where: { askId: row?.askId as string } })).ask;
+		const asked = await readStoredAsk(pl, row?.askId as string);
 		expect(JSON.parse(asked)).toMatchObject({
 			title: "Stop 3 threads",
 			detail: `They repeat this work.\n"Alpha" /threads/${a}\n"Beta" /threads/${b}\nAnd 1 this thread started.`,
@@ -260,10 +252,10 @@ describe("A thread stops one it did not start", () => {
 		await stop(me, { threads: [a, b] });
 		const [row] = await cards(me);
 		await set(a, { status: "cancelled" });
-		await (await pl.prisma()).pendingAction.update({ where: { id: row?.id }, data: { state: "executing" } });
-		const out = await actions.execute(row?.id as string);
-		expect(isFailure(out)).toBe(false);
-		const text = isFailure(out) ? "" : String(out.value);
+		await markActionExecuting(pl, row?.id as string);
+		const out = await executeAction(pl, row?.id as string);
+		expect(isToolFailure(out)).toBe(false);
+		const text = isToolFailure(out) ? "" : String(out.value);
 		expect(text.split("\n")[0]).toBe("1 stopped, 1 skipped.");
 		expect(lineOf(text, a)).toMatch(/ · not running$/);
 		expect(await statusOf(b)).toBe("cancelled");
@@ -283,7 +275,7 @@ describe("A stop asked again", () => {
 		const me = await caller();
 		const child = await running("Child", { parentId: me });
 		const args = { threads: [child], requestId: "stop-failed-half-way" };
-		vi.spyOn(actions, "cancelFor").mockRejectedValueOnce(new Error("disk full"));
+		await failNextActionCancel(pl, new Error("disk full"));
 		expect((await stop(me, args)).value).toMatchObject({ error: "internal" });
 		await set(child, { status: "running" });
 		await turn(child, "turn-next");
@@ -323,10 +315,7 @@ describe("A connected app stops threads", () => {
 		};
 	}
 	async function outside(as: ThreadCaller, args: Record<string, unknown>) {
-		const tool = tools.outside(as).find((t) => t.name === "pl_thread_stop");
-		return (
-			await executeTool(tool as never, { requestId: "outside-stop", ...args }, { runId: "", signal: new AbortController().signal })
-		).output;
+		return (await callAsApp(pl, as, "pl_thread_stop", { requestId: "outside-stop", ...args })).output;
 	}
 
 	it("Given one it started and one it didn't, Then below Full access only its own is stopped and the other names where the user can", async () => {

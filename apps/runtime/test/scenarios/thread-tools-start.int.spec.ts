@@ -6,10 +6,12 @@
  * the app is told for each of the door's answers. The door itself is faked; real SQLite behind it.
  */
 import type { ToolOutcome } from "../../src/integrations/harness/index.js";
-import { executeTool } from "../../src/integrations/harness/index.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { NotAdmitted, ThreadCaller } from "../../src/threads/tools/caller.js";
-import type { ThreadTools } from "../../src/threads/tools/thread-tools.service.js";
+import {
+	callAsApp,
+	storeTreeSettings,
+} from "./support/helpers-threads.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 import { short, threadKit } from "./support/thread-kit.js";
 
@@ -23,13 +25,10 @@ const LINK = (id: string) => `http://localhost:3000/threads/${id}`;
 const KEY = "request-1";
 
 let shared: string;
-let tools: ThreadTools;
 
 beforeAll(async () => {
 	await pl.boot({ pauseDispatch: true });
 	shared = await project("shared");
-	const { ThreadTools } = await import("../../src/threads/tools/thread-tools.service.js");
-	tools = pl.resolve<ThreadTools>(ThreadTools) as ThreadTools;
 }, 120_000);
 
 afterAll(async () => {
@@ -55,8 +54,7 @@ function app(over: Partial<ThreadCaller> = {}): ThreadCaller {
 	};
 }
 async function outside(as: ThreadCaller, name: string, args: Record<string, unknown>) {
-	const tool = tools.outside(as).find((t) => t.name === name);
-	const got = await executeTool(tool as never, args, { runId: "", signal: new AbortController().signal });
+	const got = await callAsApp(pl, as, name, args);
 	const text = got.output.split("\n").slice(1).join("\n");
 	return { text, failure: got.isError ? JSON.parse(text) : null };
 }
@@ -284,9 +282,7 @@ describe("What an app hears of a turn that was cut", () => {
 
 it("A run inside PrismaLens still starts and messages threads with its own fields, not the app's", async () => {
 	const me = await thread("Caller", { repositoryId: shared, status: "running" });
-	await (await pl.prisma()).setting.create({
-		data: { key: "threads.tree", value: JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 10, pairPerDay: 20 }) },
-	});
+	await storeTreeSettings(pl, { agentsStartThreads: "allow", children: 4, perTree: 10, pairPerDay: 20 });
 	const own = await call(me, "pl_thread_start", { brief: "Fix the retry loop in the checkout.", title: START.title, requestId: "inside-start" });
 	expect(own.value).toMatchObject({ status: "started", access: "supervised" });
 	const child = await thread("Child", { repositoryId: shared, parentId: me, status: "running" });

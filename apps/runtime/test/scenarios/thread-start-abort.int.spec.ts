@@ -8,9 +8,17 @@ import { pathToFileURL } from "node:url";
 import { HARNESS_IDS } from "@prismalens/wire/config/harness";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { installFakeAgent } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import type { HarnessService } from "../../src/agents/harness/harness.service.js";
-import type { ReferencesService } from "../../src/threads/references/references.service.js";
-import type { ThreadsService } from "../../src/threads/threads.service.js";
+import {
+	COUNT_ACP_SPAWNS,
+	afterNextEnqueue,
+	onNextCompose,
+	readHarnessStatus,
+	readThreadAndJobCounts,
+	spyOnReadiness,
+	spyOnThreadStart,
+	startThreadDirectly,
+	wrapNextThreadStart,
+} from "./support/helpers-threads.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -22,16 +30,6 @@ afterAll(async () => {
 	await pl.dispose();
 });
 
-// Loaded after boot: the config must be read once the scenario workspace is set.
-async function service<T>(load: () => Promise<Record<string, unknown>>, name: string): Promise<T> {
-	const found = pl.resolve<T>((await load())[name]);
-	if (!found) throw new Error(`${name} is not provided`);
-	return found;
-}
-const harnessService = () => service<HarnessService>(() => import("../../src/agents/harness/harness.service.js"), "HarnessService");
-const threadsService = () => service<ThreadsService>(() => import("../../src/threads/threads.service.js"), "ThreadsService");
-const referencesService = () => service<ReferencesService>(() => import("../../src/threads/references/references.service.js"), "ReferencesService");
-
 /** A fake OpenCode whose every ACP launch is logged to `spawns.log` and held while `gate` exists. */
 function gatedAgent(name: string, version: string) {
 	const bin = join(pl.workspace, name);
@@ -39,7 +37,7 @@ function gatedAgent(name: string, version: string) {
 	const [path] = installFakeAgent(bin, { binaries: ["opencode"], version });
 	const binaryPath = process.platform === "win32" ? `${path}.cmd` : (path as string);
 	const counter = join(bin, "count-acp-spawns.mjs");
-	copyFileSync(new URL("../../src/agents/harness/__fixtures__/count-acp-spawns.mjs", import.meta.url), counter);
+	copyFileSync(COUNT_ACP_SPAWNS, counter);
 	const script = readFileSync(binaryPath, "utf8");
 	const entry = `"${process.execPath}" `;
 	if (!script.includes(entry)) throw new Error("Fake OpenCode entry point is missing");
@@ -53,10 +51,7 @@ function gatedAgent(name: string, version: string) {
 	};
 }
 
-async function counts() {
-	const db = await pl.prisma();
-	return { threadRuns: await db.thread.count(), jobs: await db.job.count() };
-}
+const counts = () => readThreadAndJobCounts(pl);
 
 /** Point opencode at a new, gated binary: the settings write starts a probe that ensureReady will join, held at the gate. */
 async function heldProbe(name: string, version: string) {
@@ -80,9 +75,8 @@ it("POST /threads aborted while ensureReady waits on the probe creates no thread
 	try {
 		const before = await counts();
 		const abort = new AbortController();
-		const harness = await harnessService();
-		const ready = vi.spyOn(harness, "ensureReady");
-		const start = vi.spyOn(await threadsService(), "start");
+		const ready = await spyOnReadiness(pl);
+		const start = await spyOnThreadStart(pl);
 		const request = pl.fetchAs("POST", "/threads", body("abort during readiness"), abort.signal);
 		const outcome = request.then(
 			(res) => ({ aborted: false as const, status: res.status }),
@@ -99,7 +93,7 @@ it("POST /threads aborted while ensureReady waits on the probe creates no thread
 		await expect(start.mock.results[0]?.value).rejects.toBe(signal?.reason);
 		expect(await counts()).toEqual(before);
 		expect(agent.spawns()).toBe(1);
-		await vi.waitFor(async () => expect((await harness.getStatus()).harnesses.find(({ id }) => id === "opencode")?.checked).toMatchObject({ outcome: "answers-acp", version: "1.19.7" }), 10_000);
+		await vi.waitFor(async () => expect((await readHarnessStatus(pl)).harnesses.find(({ id }) => id === "opencode")?.checked).toMatchObject({ outcome: "answers-acp", version: "1.19.7" }), 10_000);
 	} finally {
 		agent.release();
 		vi.restoreAllMocks();
@@ -107,21 +101,15 @@ it("POST /threads aborted while ensureReady waits on the probe creates no thread
 });
 
 it("ThreadsService.start refuses with an abort and writes nothing when the signal fires between readiness and creation", async () => {
-	const threads = await threadsService();
-	const references = await referencesService();
-	const before = await counts();
+		const before = await counts();
 	const abort = new AbortController();
 	// compose runs right after the readiness answer and before the thread is written.
-	const compose = vi.spyOn(references, "compose").mockImplementationOnce(async () => {
+	const compose = await onNextCompose(pl, async () => {
 		abort.abort();
 		return undefined;
 	});
 	try {
-		const start = threads.start(
-			body("abort after readiness"),
-			undefined,
-			abort.signal,
-		);
+		const start = startThreadDirectly(pl, body("abort after readiness"), abort.signal);
 		await expect(start).rejects.toMatchObject({ name: "AbortError" });
 		expect(compose).toHaveBeenCalledTimes(1);
 		expect(await counts()).toEqual(before);
@@ -131,14 +119,9 @@ it("ThreadsService.start refuses with an abort and writes nothing when the signa
 });
 
 it("ThreadsService.start with an already aborted signal never probes or writes", async () => {
-	const threads = await threadsService();
 	const before = await counts();
-	const ready = vi.spyOn(await harnessService(), "ensureReady");
-	const start = threads.start(
-		body("already aborted"),
-		undefined,
-		AbortSignal.abort(),
-	);
+	const ready = await spyOnReadiness(pl);
+	const start = startThreadDirectly(pl, body("already aborted"), AbortSignal.abort());
 	await expect(start).rejects.toMatchObject({ name: "AbortError" });
 	expect(ready).not.toHaveBeenCalled();
 	ready.mockRestore();
@@ -148,21 +131,12 @@ it("ThreadsService.start with an already aborted signal never probes or writes",
 it("ThreadsService.start aborted inside the transaction after the job is enqueued rejects with the abort reason and writes nothing", async () => {
 	const agent = await heldProbe("abort-after-enqueue", "1.19.6");
 	agent.release();
-	const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
-	const dispatch = pl.resolve<InstanceType<typeof DispatchService>>(DispatchService);
-	if (!dispatch) throw new Error("DispatchService is not provided");
-	const threads = await threadsService();
-	const before = await counts();
+		const before = await counts();
 	const abort = new AbortController();
 	const reason = new Error("cancelled after enqueue");
-	const real = dispatch.enqueueThreadJob.bind(dispatch);
-	const enqueue = vi.spyOn(dispatch, "enqueueThreadJob").mockImplementationOnce(async (data, tx) => {
-		const jobId = await real(data, tx);
-		abort.abort(reason);
-		return jobId;
-	});
+	const enqueue = await afterNextEnqueue(pl, () => abort.abort(reason));
 	try {
-		await expect(threads.start(body("abort after enqueue"), undefined, abort.signal)).rejects.toBe(reason);
+		await expect(startThreadDirectly(pl, body("abort after enqueue"), abort.signal)).rejects.toBe(reason);
 		expect(enqueue).toHaveBeenCalledTimes(1);
 		expect(await counts()).toEqual(before);
 	} finally {
@@ -173,14 +147,12 @@ it("ThreadsService.start aborted inside the transaction after the job is enqueue
 it("POST /threads retried with the same attemptId after its admitted response was lost returns the same thread and job and writes nothing more", async () => {
 	const agent = await heldProbe("retry-lost-response", "1.19.7");
 	agent.release();
-	const threads = await threadsService();
 	const before = await counts();
 	const input = { ...body("retry after lost response"), attemptId: randomUUID() };
 	const abort = new AbortController();
-	const real = threads.start.bind(threads);
-	let admitted: { threadId: string; jobId: string } | undefined;
+	let admitted: { threadId: string; jobId: string | null } | undefined;
 	// The answer is held until the server has seen the cancel, so the client can never receive it.
-	const start = vi.spyOn(threads, "start").mockImplementationOnce(async (...args) => {
+	const start = await wrapNextThreadStart(pl, async (real, ...args) => {
 		const result = await real(...args);
 		admitted = { threadId: result.threadId, jobId: result.jobId };
 		abort.abort();

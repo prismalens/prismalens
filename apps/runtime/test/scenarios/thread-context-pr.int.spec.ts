@@ -12,7 +12,11 @@ import type {
 	ThreadPullRequests,
 } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { hostFixture } from "../../src/threads/__fixtures__/fake-host.js";
+import {
+	codeHostFixture,
+	readPullRequestRows,
+	readThreadEvents,
+} from "./support/helpers-threads.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/wire/thread-paths";
 
@@ -27,6 +31,7 @@ let thread = "";
 
 /** The git host's API answers from recordings; every other request goes out as usual. */
 const realFetch = globalThis.fetch;
+const hostFixture = await codeHostFixture();
 const routes: Record<string, unknown> = {
 	[`${GH}/pulls/14927`]: hostFixture("github-pull"),
 	[`${GH}/pulls/14927/reviews?per_page=100&page=1`]: hostFixture("github-reviews"),
@@ -83,16 +88,10 @@ afterAll(async () => {
 describe("Thread context and pull requests (#1024, surface D)", () => {
 	it("Given the agent named a PR, When the run ends, Then it is linked but the host was not called", async () => {
 		expect(hostCalls).toEqual([]);
-		const prisma = await pl.prisma();
-		const rows = await prisma.pullRequest.findMany({ where: { threadId: thread } });
+		const rows = await readPullRequestRows(pl, thread);
 		// The PR on an unknown repository is never stored.
 		expect(rows.map((r) => [r.url, r.source])).toEqual([[PR_URL, "agent"]]);
-		const events = (
-			await prisma.threadEvent.findMany({
-				where: { threadId: thread },
-				orderBy: { seq: "asc" },
-			})
-		).map((e) => JSON.parse(e.event) as CanonicalEvent);
+		const events: CanonicalEvent[] = await readThreadEvents(pl, thread);
 		const kinds = events.map((e) => e.kind);
 		expect(kinds).toContain("plan");
 		expect(kinds).toContain("thought");

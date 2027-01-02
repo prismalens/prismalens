@@ -9,6 +9,16 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+	leaseThreadTools,
+	storeOpenQuestion,
+	storePlainFolder,
+	storePullRequest,
+	storeQueueItem,
+	storeThreadMessage,
+	storeThreads,
+	storeTreeSettings,
+} from "./support/helpers-threads.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 import { short, threadKit } from "./support/thread-kit.js";
 
@@ -218,9 +228,7 @@ describe("pl_thread_read: who may read", () => {
 	it("Given another project's thread that messaged this one, Then it can be read", async () => {
 		const linked = await thread("Linked chat", { repositoryId: await project("linked") });
 		await steps(linked, [{ seq: 1, text: "A shared answer." }]);
-		await (await pl.prisma()).threadMessage.create({
-			data: { rootId: linked, fromId: linked, toId: reader, type: "message", text: "hi", requestId: randomUUID() },
-		});
+		await storeThreadMessage(pl, { rootId: linked, fromId: linked, toId: reader, type: "message", text: "hi", requestId: randomUUID() });
 		expect(bodyOf((await read(linked)).text)).toBe("A shared answer.");
 	});
 
@@ -353,32 +361,12 @@ describe("pl_thread_read: messages, activity and pending", () => {
 
 	it("Given an open question and messages not taken yet, Then pending gives both and the link the user answers at", async () => {
 		const asking = await inShared("Asking chat");
-		const db = await pl.prisma();
 		const openedAt = new Date("2026-12-01T10:00:00Z");
 		const askId = randomUUID();
-		await db.toolAsk.create({
-			data: {
-				askId,
-				threadId: asking,
-				status: "open",
-				openedAt,
-				ask: JSON.stringify({
-					askId,
-					threadId: asking,
-					kind: "question",
-					title: "Which pool?",
-					openedAt: openedAt.toISOString(),
-					source: { kind: "tool", tool: "pl_ask_user", requestId: "q-1" },
-					requiresHost: false,
-					questions: [{ id: "q", prompt: "Which pool?", multiSelect: false, allowOther: false, options: [{ id: "a", label: "Primary" }, { id: "b", label: "Replica" }] }],
-				}),
-			},
-		});
+		await storeOpenQuestion(pl, asking, askId, openedAt);
 		for (const [text, state] of [["a", "delivered"], ["b", "waiting"]] as const)
-			await db.queueItem.create({ data: { id: randomUUID(), threadId: asking, senderKind: "person", text, state } });
-		await db.threadMessage.create({
-			data: { rootId: reader, fromId: reader, toId: asking, type: "message", text: "c", state: "held", requestId: randomUUID() },
-		});
+			await storeQueueItem(pl, { id: randomUUID(), threadId: asking, senderKind: "person", text, state });
+		await storeThreadMessage(pl, { rootId: reader, fromId: reader, toId: asking, type: "message", text: "c", state: "held", requestId: randomUUID() });
 		const out = await read(asking, { view: "pending" });
 		expect(out.text.split("\n")[0]).toContain("question since 2026-12-01T10:00Z ");
 		expect(out.text.split("\n").slice(1)).toEqual([
@@ -411,8 +399,7 @@ describe("pl_thread_read: changes", () => {
 
 	it("Given a linked pull request, Then its state, checks and review are given as last stored", async () => {
 		const done = await inShared("PR chat");
-		await (await pl.prisma()).pullRequest.create({
-			data: {
+		await storePullRequest(pl, {
 				threadId: done,
 				host: "github",
 				repo: "acme/cart",
@@ -422,8 +409,7 @@ describe("pl_thread_read: changes", () => {
 				state: "open",
 				review: "approved",
 				source: "branch",
-			},
-		});
+			});
 		expect(bodyOf((await read(done, { view: "changes" })).text)).toContain(
 			"PR #7 open, checks none, review approved: Fix totals https://github.com/acme/cart/pull/7",
 		);
@@ -487,9 +473,7 @@ describe("pl_thread_list", () => {
 	it("Given more threads than one listing looks at, Then it says only the newest were looked at", async () => {
 		const own = await project("list-many");
 		const caller = await thread("Caller", { repositoryId: own, status: "running" });
-		await (await pl.prisma()).thread.createMany({
-			data: Array.from({ length: 1_001 }, (_, i) => ({ repositoryId: own, title: `Build ${i}`, status: "completed" })),
-		});
+		await storeThreads(pl, Array.from({ length: 1_001 }, (_, i) => ({ repositoryId: own, title: `Build ${i}`, status: "completed" })));
 		const out = await call(caller, "pl_thread_list", { limit: 1 });
 		expect(out.text.split("\n")[0]).toMatch(/^1000 threads; /);
 		expect(out.text).toContain("Only the 1000 threads with the newest activity were looked at.");
@@ -535,9 +519,7 @@ describe("pl_thread_list", () => {
 describe("pl_catalog", () => {
 	it("Given a project thread, Then it names its own project and no other, the agents, the levels up to its own, and the room left", async () => {
 		const own = await project("catalog");
-		await (await pl.prisma()).setting.create({
-			data: { key: "threads.tree", value: JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 1000, pairPerDay: 20 }) },
-		});
+		await storeTreeSettings(pl, { agentsStartThreads: "allow", children: 4, perTree: 1000, pairPerDay: 20 });
 		const caller = await thread("Caller", { repositoryId: own, status: "running", accessLevel: "auto-edits" });
 		await thread("Started", { repositoryId: own, parentId: caller, status: "running" });
 		const out = await call(caller, "pl_catalog");
@@ -583,7 +565,7 @@ describe("The thread tools are there in every kind of thread", () => {
 			const dir = join(pl.workspace, `plain-${randomUUID().slice(0, 6)}`);
 			mkdirSync(dir);
 			writeFileSync(join(dir, "notes.txt"), "hi\n");
-			return { repositoryId: (await (await pl.prisma()).repository.create({ data: { sourceKind: "folder", fullName: "notes", url: dir, plain: true } })).id };
+			return { repositoryId: await storePlainFolder(pl, dir) };
 		}],
 	];
 
@@ -596,9 +578,8 @@ describe("The thread tools are there in every kind of thread", () => {
 		),
 	)("Given a thread with %s run by %s, Then each tool is listed or found by search, and answers", async (_kind, agent, data) => {
 		const id = await thread("Any thread", { status: "running", harness: agent, ...(await data()) });
-		const g = await pl.gateway();
 		{
-			const lease = await g.lease(id, "prismalens-any", agent);
+			const lease = await leaseThreadTools(pl, id, "prismalens-any", agent);
 			const send = async (method: string, params: object) => {
 				const res = await fetch(lease?.url as string, {
 					method: "POST",

@@ -3,13 +3,11 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-	createPairingLink,
-	DEVICE_SCOPES,
-	prismaPairingStore,
-} from "../../src/host/auth/index.js";
 import type { RunWorkspace } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+	createDevicePairingToken,
+} from "./support/helpers-threads.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 90_000 });
@@ -19,14 +17,11 @@ let device = "";
 
 beforeAll(async () => {
 	await pl.boot();
-	const link = await createPairingLink(prismaPairingStore(await pl.prisma()), {
-		label: "phone",
-		scopes: DEVICE_SCOPES,
-	});
+	const token = await createDevicePairingToken(pl, "phone");
 	const res = await fetch(`${pl.url}/api/pairing/redeem`, {
 		method: "POST",
 		headers: { "content-type": "application/json", origin: pl.url },
-		body: JSON.stringify({ token: link.token, name: "phone" }),
+		body: JSON.stringify({ token, name: "phone" }),
 	});
 	const cookie = res.headers
 		.getSetCookie()
