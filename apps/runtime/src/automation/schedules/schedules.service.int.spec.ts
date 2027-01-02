@@ -1094,6 +1094,8 @@ describe("SchedulesService (#979)", () => {
 		]);
 		const threads = await prisma.thread.findMany({ where: { scheduleId: created.id } });
 		expect(threads.map((t) => t.harness)).toEqual(["cursor", "cursor"]);
+		const jobs = (await prisma.job.findMany()).map((j) => JSON.parse(j.payload));
+		expect(jobs.map((j) => [j.threadId, j.harness]).sort()).toEqual(threads.map((t) => [t.id, "cursor"]).sort());
 	});
 
 	it("records a miss past the catch-up window, and starts the next time though the agent is not ready", async () => {
