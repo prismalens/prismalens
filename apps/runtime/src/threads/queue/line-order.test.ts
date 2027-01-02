@@ -188,7 +188,7 @@ describe("a message sent to a thread", () => {
 		closing: false,
 	};
 
-	it("starts a run on an idle thread with an empty line", () => {
+	it("does not wait in line on an idle thread with an empty line", () => {
 		expect(joinsLine(idle)).toBe(false);
 	});
 
@@ -204,7 +204,7 @@ describe("a message sent to a thread", () => {
 		expect(joinsLine({ ...idle, held: true, sender: "thread" })).toBe(true);
 	});
 
-	it("ends the hold on an empty line when the person sent it", () => {
+	it("does not wait on a held, empty line when the person sent it", () => {
 		expect(joinsLine({ ...idle, held: true })).toBe(false);
 	});
 

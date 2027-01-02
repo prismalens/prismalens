@@ -54,7 +54,7 @@ describe("what a run says first", () => {
 		expect(from({ resumes: true })).toBe("follow_up");
 	});
 
-	it("is the queue's next message when the run opens from the queue", () => {
+	it("is a follow-up when the run opens from the queue and a message was claimed", () => {
 		expect(from({ resumes: true, opensFromQueue: true, queued: true })).toBe(
 			"follow_up",
 		);
