@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { startTransition, useEffect, useState } from "react";
-import { relTime } from "@/components/kit/rel-time";
+import { relTime } from "@/lib/rel-time";
 
 /**
  * The current time, ticking. Null on the first render, so anything derived from "now" (an age,

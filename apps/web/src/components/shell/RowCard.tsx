@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import * as P from "@radix-ui/react-popover";
 import type { ReactNode, RefObject } from "react";
 import { FAMILY_CLASS, SURFACE } from "@/components/kit/Popover";
+import {
+	Popover,
+	PopoverAnchor,
+	PopoverPortal,
+	PopoverRawContent,
+} from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
 /** Between the row and its card, and between the card and the screen's edge. */
@@ -46,17 +51,17 @@ export function RowCard({
 }) {
 	const row = side === "bottom" && anchor.current?.getBoundingClientRect();
 	return (
-		<P.Root
+		<Popover
 			open
 			onOpenChange={(open) => {
 				if (!open) onClose();
 			}}
 		>
-			<P.Anchor
+			<PopoverAnchor
 				virtualRef={anchor as RefObject<{ getBoundingClientRect(): DOMRect }>}
 			/>
-			<P.Portal>
-				<P.Content
+			<PopoverPortal>
+				<PopoverRawContent
 					side={side}
 					align="start"
 					sideOffset={GAP}
@@ -90,8 +95,8 @@ export function RowCard({
 					{...hold}
 				>
 					{children}
-				</P.Content>
-			</P.Portal>
-		</P.Root>
+				</PopoverRawContent>
+			</PopoverPortal>
+		</Popover>
 	);
 }

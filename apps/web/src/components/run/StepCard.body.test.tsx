@@ -14,13 +14,13 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { DIFF_THEMES } from "@/lib/diff-themes";
 import { shellLang } from "@/lib/highlight";
 import { ThemeProvider } from "@/lib/providers/theme-provider";
 import type { AskRecord } from "@/lib/run-asks";
+import { deriveSteps, type RunStep } from "@/lib/run-steps";
 import * as cleaner from "@/lib/static-page";
-import { deriveSteps, type RunStep } from "./run-steps";
 import { StepCard } from "./StepCard";
 import { ChangeView } from "./step-views";
 

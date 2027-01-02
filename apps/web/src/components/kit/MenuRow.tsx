@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { Check } from "lucide-react";
+import { isMac, keyText, type MenuItemEntry } from "@/lib/actions/menu-entries";
 import { cn } from "@/lib/utils";
-import { isMac, keyText, type MenuItemEntry } from "./menu-entries";
 
 /** A binding as `aria-keyshortcuts` names it. */
 export const ariaKeys = (keys?: string) =>

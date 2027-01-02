@@ -9,11 +9,7 @@ import {
 	Trash2,
 	UserRoundCog,
 } from "lucide-react";
-import {
-	defineAction,
-	defineObject,
-	type Facts,
-} from "@/components/kit/actions";
+import { defineAction, defineObject, type Facts } from "@/lib/actions/actions";
 
 type AgentFacts =
 	| "canUpdate"

@@ -14,7 +14,6 @@ import { useEffect, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { useAgentName } from "@/components/agent/agent-names";
 import { fact } from "@/components/kit/fact";
-import { markLook } from "@/components/kit/marks";
 import { Time } from "@/components/kit/Time";
 import { Hint } from "@/components/shared/Hint";
 import { Empty } from "@/components/shared/State";
@@ -25,6 +24,7 @@ import {
 	useUsageLimits,
 } from "@/lib/api/hooks/use-usage-orpc";
 import { formatClock } from "@/lib/format-time";
+import { markLook } from "@/lib/marks";
 import { cn } from "@/lib/utils";
 import {
 	agentGap,

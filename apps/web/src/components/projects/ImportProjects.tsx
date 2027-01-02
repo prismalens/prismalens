@@ -18,6 +18,7 @@ import {
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AgentMark } from "@/components/agent/AgentMark";
+import type { ImportedAgent } from "@/components/agent/import-agent";
 import { Text } from "@/components/kit/Text";
 import { Time } from "@/components/kit/Time";
 import { Hint } from "@/components/shared/Hint";
@@ -33,7 +34,6 @@ import {
 	useScanImport,
 } from "@/lib/api/hooks/use-project-import";
 import { getErrorMessage } from "@/lib/get-error-message";
-import type { ImportedAgent } from "@/lib/import-agent";
 import { cn } from "@/lib/utils";
 import { HostLogo } from "./ProjectParts";
 

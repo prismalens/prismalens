@@ -2,11 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { Check, MonitorSmartphone } from "lucide-react";
-import {
-	defineAction,
-	defineObject,
-	type Facts,
-} from "@/components/kit/actions";
+import { defineAction, defineObject, type Facts } from "@/lib/actions/actions";
 
 /** A composer draft another device changed: which copy to keep. */
 export interface DraftCtx {

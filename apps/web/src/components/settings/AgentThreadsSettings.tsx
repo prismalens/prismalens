@@ -6,7 +6,6 @@ import {
 	THREAD_TREE_DEFAULTS,
 	type ThreadTreeSettings,
 } from "@prismalens/wire";
-import { settingOf } from "@/components/kit/registry";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import {
@@ -17,6 +16,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { useOperator } from "@/hooks/use-operator";
+import { settingOf } from "@/lib/actions/registry";
 import {
 	useTreeSettings,
 	useUpdateTreeSettings,

@@ -398,7 +398,7 @@
 			"includes": [
 				"apps/web/src/**/*.tsx",
 				"apps/web/src/**/*.ts",
-				"!apps/web/src/components/kit/signs.ts",
+				"!apps/web/src/lib/signs.ts",
 				"!apps/web/src/components/settings/source-words.tsx",
 				"!apps/web/src/components/thread/panel/HostBrowserPane.tsx"
 			]

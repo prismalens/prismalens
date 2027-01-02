@@ -14,8 +14,8 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { useAgentChoice } from "@/components/agent/agent-choice";
+import { DefaultAgent, StartedByMark } from "@/components/agent/MarkBadges";
 import { fact } from "@/components/kit/fact";
-import { DefaultAgent, StartedByMark } from "@/components/kit/MarkBadges";
 import { Text } from "@/components/kit/Text";
 import { Hint } from "@/components/shared/Hint";
 import {

@@ -8,11 +8,11 @@ import {
 } from "@prismalens/wire";
 import type { HarnessId } from "@prismalens/wire/config/harness";
 import { ModelChip, useAgentChoice } from "@/components/agent/AgentPicker";
-import { settingOf } from "@/components/kit/registry";
 import { AdvancedFold } from "@/components/shared/AdvancedFold";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { Switch } from "@/components/ui/switch";
+import { settingOf } from "@/lib/actions/registry";
 import { useHarnessSettings, useUpdateHarnessSettings } from "@/lib/api/hooks";
 import {
 	AutoRow,

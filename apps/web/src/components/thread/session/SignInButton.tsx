@@ -2,9 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import type { ReactElement } from "react";
+import { CommandChip } from "@/components/kit/command-chip";
 import { KitPopover } from "@/components/kit/Popover";
 import { useCanStage, useRecheck } from "@/components/settings/StagedCommand";
-import { CommandChip } from "@/components/ui/command-chip";
 import { useLayoutPrefs } from "@/hooks/use-layout-prefs";
 import { terminalStore } from "@/lib/terminal/store";
 import { useTerminalAvailability } from "@/lib/terminal/use-terminal-availability";

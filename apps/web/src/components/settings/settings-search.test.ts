@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { allSettings } from "@/components/kit/registry";
+import { allSettings } from "@/lib/actions/registry";
 import { SETTINGS_SECTIONS } from "./settings-sections";
 import { searchSettings, settingRows } from "./settings-search";
 

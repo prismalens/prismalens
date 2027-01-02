@@ -9,7 +9,7 @@ import {
 	isEmptyDoc,
 	textDoc,
 } from "@prismalens/wire";
-import type { QuoteChip } from "./quote";
+import type { QuoteChip } from "@/lib/quote";
 
 /** What a page adds to a message box: text after what it holds, or the start of an aside. */
 export type OutsideAdd =

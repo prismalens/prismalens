@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { defineSurface } from "@/components/kit/actions";
+import { defineSurface } from "@/lib/actions/actions";
 
 /** A transcript message: right-click holds every copy, Quote and Ask in a new thread; the quiet response row (`more`) is Copy and Fork (sheet §2). */
 export const messageSurface = defineSurface({

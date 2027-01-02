@@ -11,10 +11,10 @@ import {
 	X,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { composing } from "@/components/kit/edges";
 import { Menu } from "@/components/kit/Menu";
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
+import { composing } from "@/lib/edges";
 import { cn } from "@/lib/utils";
 import type { FindView } from "./find-highlight";
 import { type ThreadFind, useThreadFind } from "./use-thread-find";

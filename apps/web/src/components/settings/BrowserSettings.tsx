@@ -3,7 +3,6 @@
 
 import { useState } from "react";
 import { Read } from "@/components/kit/Read";
-import { settingOf } from "@/components/kit/registry";
 import { Confirm } from "@/components/shared/Confirm";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
@@ -17,6 +16,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useOperator } from "@/hooks/use-operator";
+import { settingOf } from "@/lib/actions/registry";
 import {
 	useBrowserSettings,
 	useClearBrowser,

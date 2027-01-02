@@ -19,9 +19,9 @@ import {
 	type WaitingOn,
 } from "@prismalens/wire";
 import { useSyncExternalStore } from "react";
-import type { MarkState } from "@/components/kit/marks";
-import { relTime, spanWord } from "@/components/kit/rel-time";
+import type { MarkState } from "@/lib/marks";
 import { stopMode, stopRowWords } from "@/lib/provider-stop";
+import { relTime, spanWord } from "@/lib/rel-time";
 import { stopCause } from "@/lib/stop-causes";
 import { threadFailureLine } from "./failure-words";
 import { stoppedWords } from "./stopped-by";

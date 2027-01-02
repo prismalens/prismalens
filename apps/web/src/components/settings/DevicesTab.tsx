@@ -4,7 +4,6 @@
 import type { PairedDevice } from "@prismalens/wire";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { settingOf } from "@/components/kit/registry";
 import { Confirm } from "@/components/shared/Confirm";
 import { CopyButton } from "@/components/shared/CopyButton";
 import { Hint } from "@/components/shared/Hint";
@@ -18,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { useOperator } from "@/hooks/use-operator";
+import { settingOf } from "@/lib/actions/registry";
 import { orpc } from "@/lib/api/orpc-client";
 import { guessDeviceName, namesBrowser } from "@/lib/device-name";
 import { formatClock, formatDate } from "@/lib/format-time";

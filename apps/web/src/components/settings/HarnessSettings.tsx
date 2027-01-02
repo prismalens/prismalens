@@ -46,7 +46,6 @@ export { testedHint, versionText };
 
 const HOST_ONLY = "Only the computer running PrismaLens can change this.";
 
-import { settingOf } from "@/components/kit/registry";
 import { Surface } from "@/components/kit/Surface";
 import { AdvancedFold } from "@/components/shared/AdvancedFold";
 import { Hint } from "@/components/shared/Hint";
@@ -63,6 +62,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { settingOf } from "@/lib/actions/registry";
 import { agentFacts, hasSavedLegacySetup } from "@/lib/agent-facts";
 import {
 	useCheckHarness,

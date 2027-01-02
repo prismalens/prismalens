@@ -3,7 +3,7 @@
 
 import type { RunWorkspace } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
-import type { RunStep } from "@/components/run/run-steps";
+import type { RunStep } from "@/lib/run-steps";
 import {
 	locate,
 	sizeWord,

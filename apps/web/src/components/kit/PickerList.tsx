@@ -24,7 +24,6 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { caretAt, composing, plainKey } from "@/components/kit/edges";
 import {
 	OptionIcon,
 	type PickerOption,
@@ -37,6 +36,7 @@ import { Hint } from "@/components/shared/Hint";
 import { MARK_SIZE } from "@/components/shared/mark-size";
 import { CommandParts, revealRow, rowForKey } from "@/components/ui/command";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { caretAt, composing, plainKey } from "@/lib/edges";
 import { cn } from "@/lib/utils";
 
 /** Past this many rows the picker gets a search field. */

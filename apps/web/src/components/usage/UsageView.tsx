@@ -12,7 +12,6 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { useAgentName } from "@/components/agent/agent-names";
 import { fact } from "@/components/kit/fact";
-import { MARKS } from "@/components/kit/marks";
 import { Picker } from "@/components/kit/Picker";
 import { TabPanel, Tabs } from "@/components/kit/Tabs";
 import { Hint } from "@/components/shared/Hint";
@@ -24,6 +23,7 @@ import {
 	useUsageLimits,
 	useUsageSummary,
 } from "@/lib/api/hooks/use-usage-orpc";
+import { MARKS } from "@/lib/marks";
 import { PriceOverrides } from "./PriceOverrides";
 import {
 	AgentGap,

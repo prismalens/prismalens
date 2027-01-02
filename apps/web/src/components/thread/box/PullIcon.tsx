@@ -3,9 +3,9 @@
 
 import type { PullRequest } from "@prismalens/wire";
 import type { LucideIcon } from "lucide-react";
-import { MARK_TONE_CLASS, MARKS } from "@/components/kit/marks";
 import { Ring } from "@/components/shared/Ring";
 import { Swap } from "@/components/shared/Stay";
+import { MARK_TONE_CLASS, MARKS } from "@/lib/marks";
 import { cn } from "@/lib/utils";
 
 type Shown = Pick<PullRequest, "tone" | "checks">;

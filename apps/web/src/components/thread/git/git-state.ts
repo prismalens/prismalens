@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { GitState } from "@prismalens/wire";
-import { markLook } from "@/components/kit/marks";
+import { markLook } from "@/lib/marks";
 
 const OP_WORD: Record<
 	NonNullable<Extract<GitState, { state: "conflict" }>["op"]>,

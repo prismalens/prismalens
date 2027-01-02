@@ -8,7 +8,7 @@ import {
 	type ThreadRow,
 } from "@prismalens/wire";
 import { defineClosed } from "@prismalens/wire/registry";
-import type { ActionId } from "@/components/kit/actions";
+import type { ActionId } from "@/lib/actions/actions";
 
 type PauseReason = NonNullable<ThreadRow["paused"]>["reason"];
 

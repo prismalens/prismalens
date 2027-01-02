@@ -11,19 +11,19 @@ import { Status } from "@/components/kit/Status";
 import { primeAside } from "@/components/thread/aside-bus";
 import { docksHere } from "@/components/thread/composer/decided";
 import { lazyQuoteIn } from "@/components/thread/composer/QuoteInPart";
-import {
-	openNewThread,
-	type QuoteChip,
-	sendQuote,
-	setNewThreadNavigator,
-	setThreadOpener,
-} from "@/components/thread/composer/quote";
 import { useQuoteTarget } from "@/components/thread/composer/quote-target";
 import { usePreview } from "@/lib/api/hooks/use-previews-orpc";
 import { useAnswerAsk, useThread } from "@/lib/api/hooks/use-thread-runs-orpc";
 import { askSubject } from "@/lib/ask-lines";
 import { askPicks } from "@/lib/ask-picks";
 import { lazyPart } from "@/lib/lazy";
+import {
+	openNewThread,
+	type QuoteChip,
+	sendQuote,
+	setNewThreadNavigator,
+	setThreadOpener,
+} from "@/lib/quote";
 import { DOCK_ORDER, type LaneSlots, type SlotContext } from "./types";
 
 // The ask dock and the quote popover load when drawn (#1101 category 12).

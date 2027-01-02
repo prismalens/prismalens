@@ -7,8 +7,8 @@ import { replaceEqualDeep } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { deriveSteps, type RunStep } from "@/components/run/run-steps";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { deriveSteps, type RunStep } from "@/lib/run-steps";
 import {
 	deriveTranscript,
 	shareItems,

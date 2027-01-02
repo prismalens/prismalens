@@ -3,7 +3,7 @@
 
 import { Search, X } from "lucide-react";
 import { type KeyboardEvent, useRef } from "react";
-import { composing } from "@/components/kit/edges";
+import { composing } from "@/lib/edges";
 import { setListSearch, useListSearch } from "@/lib/list-search";
 
 const firstRow = () =>

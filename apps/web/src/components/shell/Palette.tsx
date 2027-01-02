@@ -24,21 +24,8 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
-import {
-	admissionVersion,
-	subscribeAdmission,
-} from "@/components/kit/admission";
-import { composing } from "@/components/kit/edges";
 import { fact } from "@/components/kit/fact";
 import { keyText, type MenuEntry } from "@/components/kit/Menu";
-import { markLook } from "@/components/kit/marks";
-import { liveRow } from "@/components/kit/menu-entries";
-import {
-	activeEntries,
-	activeSurface,
-	surfaceById,
-	surfaceEntries,
-} from "@/components/kit/registry";
 import { statusWord } from "@/components/kit/Status";
 import { Tabs } from "@/components/kit/Tabs";
 import { ProjectMark } from "@/components/shared/ProjectMark";
@@ -55,6 +42,14 @@ import {
 } from "@/components/ui/command";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { useNow } from "@/hooks/use-now";
+import { admissionVersion, subscribeAdmission } from "@/lib/actions/admission";
+import { liveRow } from "@/lib/actions/menu-entries";
+import {
+	activeEntries,
+	activeSurface,
+	surfaceById,
+	surfaceEntries,
+} from "@/lib/actions/registry";
 import { useRepositories } from "@/lib/api/hooks";
 import {
 	useSettleThread,
@@ -63,7 +58,9 @@ import {
 } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { appFacts } from "@/lib/app-commands";
+import { composing } from "@/lib/edges";
 import { notice } from "@/lib/feedback";
+import { markLook } from "@/lib/marks";
 import { goCaps, PLACES } from "@/lib/places";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { rowContext, rowLine, threadLink } from "@/lib/thread-rows";

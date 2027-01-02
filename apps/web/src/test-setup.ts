@@ -8,12 +8,12 @@ import "@/components/kit/MenuImpl";
 import "@/components/kit/PopoverImpl";
 import "@/components/kit/SurfaceMenus";
 import { afterAll, afterEach, beforeAll } from "vitest";
-import * as registry from "@/components/kit/registry";
 import { primeRegistry } from "@/components/kit/registry-load";
 import { primeHintTip } from "@/components/shared/Hint";
 import * as hintTip from "@/components/shared/HintTip";
 import { alertDialogImpl } from "@/components/ui/alert-dialog";
 import { dialogImpl } from "@/components/ui/dialog";
+import * as registry from "@/lib/actions/registry";
 import { primeMarkdown } from "@/lib/markdown-render";
 import * as markdown from "@/lib/markdown-render-impl";
 

@@ -8,8 +8,8 @@ import { AgentMark as AgentGlyph } from "@/components/agent/AgentMark";
 import { useAgentChoice } from "@/components/agent/agent-choice";
 import { GLYPH } from "@/components/shared/glyph";
 import { Hint } from "@/components/shared/Hint";
+import { inRows, MARKS, markLook } from "@/lib/marks";
 import { cn } from "@/lib/utils";
-import { inRows, MARKS, markLook } from "./marks";
 
 /**
  * The closed set of metadata marks (pattern sheet §0.7, #1101): agent, branch, change

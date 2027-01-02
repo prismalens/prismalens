@@ -5,7 +5,7 @@
 
 import { X } from "lucide-react";
 import { type KeyboardEvent, useState } from "react";
-import { composing } from "@/components/kit/edges";
+import { composing } from "@/lib/edges";
 import { cn } from "@/lib/utils";
 
 export interface TagInputProps {

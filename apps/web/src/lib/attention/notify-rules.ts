@@ -14,13 +14,13 @@ import {
 	HOST_STOPS,
 	threadNoticeBody,
 } from "@prismalens/wire";
-import { MARKS } from "@/components/kit/marks";
-import { statusWord } from "@/components/kit/Status";
 import { failureLine, failureWords } from "@/lib/failure-words";
 import { formatClock } from "@/lib/format-time";
 import { plainError } from "@/lib/get-error-message";
 import { plainExcerpt } from "@/lib/inbound-rows";
+import { MARKS } from "@/lib/marks";
 import { stopRowWords } from "@/lib/provider-stop";
+import { statusWord } from "@/lib/status-defs";
 import { stopCause } from "@/lib/stop-causes";
 
 export {

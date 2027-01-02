@@ -82,4 +82,6 @@ function Button({
 	);
 }
 
-export { Button, buttonVariants };
+const SlotRoot = Slot.Root;
+
+export { Button, buttonVariants, SlotRoot as Slot };

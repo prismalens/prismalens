@@ -4,7 +4,6 @@
 import type { ThreadContextSettings } from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import { Read } from "@/components/kit/Read";
-import { settingOf } from "@/components/kit/registry";
 import { MutationError } from "@/components/shared/MutationError";
 import { Pool } from "@/components/shared/Row";
 import {
@@ -21,6 +20,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useOperator } from "@/hooks/use-operator";
+import { settingOf } from "@/lib/actions/registry";
 import {
 	useGitHosts,
 	useSetHostImages,

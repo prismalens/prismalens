@@ -19,8 +19,8 @@ import {
 } from "@/components/ui/dialog";
 import { useThreadFeed } from "@/lib/api/hooks/use-threads-orpc";
 import { notice } from "@/lib/feedback";
+import { holdForThread, openThreadAt, type QuoteChip } from "@/lib/quote";
 import { cn } from "@/lib/utils";
-import { holdForThread, openThreadAt, type QuoteChip } from "./quote";
 
 export interface PickableThread {
 	id: string;

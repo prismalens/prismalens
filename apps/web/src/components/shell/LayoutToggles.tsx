@@ -87,7 +87,7 @@ function useKeys(action: string): string[] | undefined {
 		let live = true;
 		let off = () => {};
 		void Promise.all([
-			import("@/components/kit/menu-entries"),
+			import("@/lib/actions/menu-entries"),
 			import("@/lib/shortcuts"),
 		]).then(
 			([m, s]) => {

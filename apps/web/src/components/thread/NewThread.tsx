@@ -63,15 +63,15 @@ import {
 	uploadEach,
 } from "@/lib/composer-send";
 import { rememberSubject } from "@/lib/last-subject";
-import { randomId } from "@/lib/random-id";
-import { useTerminalPlace } from "@/lib/terminal/store";
-import { CarryLine } from "./CarryLine";
-import { Composer, type ComposerProps, type SlashCommand } from "./Composer";
 import {
 	dropSeedChips,
 	type NewThreadSeed,
 	peekNewThreadSeed,
-} from "./composer/quote";
+} from "@/lib/quote";
+import { randomId } from "@/lib/random-id";
+import { useTerminalPlace } from "@/lib/terminal/store";
+import { CarryLine } from "./CarryLine";
+import { Composer, type ComposerProps, type SlashCommand } from "./Composer";
 import { openedBySend } from "./thread-landing";
 
 /** The draft scope a new thread's box keeps its text under (#1024). */

@@ -5,7 +5,6 @@ import type { AgentInstance, HarnessStatus } from "@prismalens/wire";
 import type { HarnessId } from "@prismalens/wire/config/harness";
 import { useState } from "react";
 import { ActionButton, useActionForm } from "@/components/kit/ActionButton";
-import { dispatchAction } from "@/components/kit/registry";
 import { AdvancedFold } from "@/components/shared/AdvancedFold";
 import { Confirm } from "@/components/shared/Confirm";
 import { Mono } from "@/components/shared/Mono";
@@ -13,6 +12,7 @@ import { Pool, Row } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { dispatchAction } from "@/lib/actions/registry";
 import { agentFacts } from "@/lib/agent-facts";
 import {
 	useCheckHarness,

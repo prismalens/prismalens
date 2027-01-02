@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 import { beforeEach, describe, expect, it } from "vitest";
-import { appearanceMovableTabs } from "@/components/settings/appearance.settings";
+import { appearanceMovableTabs } from "@/lib/appearance.settings";
 import { MOVABLE_TABS_KEY, movableTabs } from "./movable-tabs";
 
 beforeEach(() => localStorage.clear());

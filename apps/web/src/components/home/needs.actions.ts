@@ -10,13 +10,9 @@ import {
 	RotateCw,
 	Wrench,
 } from "lucide-react";
-import {
-	defineAction,
-	defineObject,
-	type Facts,
-} from "@/components/kit/actions";
-import { PlaySign } from "@/components/kit/signs";
+import { defineAction, defineObject, type Facts } from "@/lib/actions/actions";
 import { copyText } from "@/lib/clipboard";
+import { PlaySign } from "@/lib/signs";
 
 /**
  * A thread that needs you: each status names its one fix by id (`fix` in kit `STATUS_DEFS`),

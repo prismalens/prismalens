@@ -14,13 +14,13 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { loadEditorKit } from "./composer/editor/load-kit";
-import { getEditor, settleEditor } from "./composer/editor/test-helpers";
 import {
 	type NewThreadSeed,
 	peekNewThreadSeed,
 	seedNewThread,
-} from "./composer/quote";
+} from "@/lib/quote";
+import { loadEditorKit } from "./composer/editor/load-kit";
+import { getEditor, settleEditor } from "./composer/editor/test-helpers";
 import { NewThread } from "./NewThread";
 
 const startThread = vi.fn(async () => ({ threadId: "t1" }));

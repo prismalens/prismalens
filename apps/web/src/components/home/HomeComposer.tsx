@@ -20,16 +20,14 @@ import {
 } from "@/components/agent/AgentPicker";
 import { forLogin, providerState } from "@/components/agent/agent-choice";
 import { agentReadiness } from "@/components/agent/agent-readiness";
-import { markLook } from "@/components/kit/marks";
+import type { ImportedAgent } from "@/components/agent/import-agent";
 import { Picker, type PickerOption } from "@/components/kit/Picker";
-import { NoProjectSign } from "@/components/kit/signs";
 import { AddProjectFlow } from "@/components/projects/AddProjectFlow";
 import { ProjectsProblem } from "@/components/projects/ProjectsProblem";
 import type { SchedulePrefill } from "@/components/schedules/ScheduleForm";
 import { Hint } from "@/components/shared/Hint";
 import { ProjectMark } from "@/components/shared/ProjectMark";
 import { RestartNotice } from "@/components/shell/RestartNotice";
-import { peekNewThreadSeed } from "@/components/thread/composer/quote";
 import { NewThread } from "@/components/thread/NewThread";
 import { useAllRepositories, useCheckHarness } from "@/lib/api/hooks";
 import { useProjectSettings } from "@/lib/api/hooks/use-project-settings-orpc";
@@ -39,7 +37,6 @@ import {
 } from "@/lib/api/hooks/use-repositories-orpc";
 import { useSchedules } from "@/lib/api/hooks/use-schedules-orpc";
 import { notice } from "@/lib/feedback";
-import type { ImportedAgent } from "@/lib/import-agent";
 import {
 	lastSubject,
 	onlyProject,
@@ -47,6 +44,9 @@ import {
 	subjectMenu,
 } from "@/lib/last-subject";
 import { lazyPart } from "@/lib/lazy";
+import { markLook } from "@/lib/marks";
+import { peekNewThreadSeed } from "@/lib/quote";
+import { NoProjectSign } from "@/lib/signs";
 import { cn } from "@/lib/utils";
 import { AgentRecovery } from "./AgentRecovery";
 import { useImportHandOff } from "./use-import-handoff";

@@ -3,11 +3,11 @@
 
 import type { GitState } from "@prismalens/wire";
 import { forwardRef } from "react";
-import { markLook } from "@/components/kit/marks";
-import { surfaceEntries } from "@/components/kit/registry";
 import { Strip, StripAction } from "@/components/kit/Strip";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
 import { Hint } from "@/components/shared/Hint";
+import { surfaceEntries } from "@/lib/actions/registry";
+import { markLook } from "@/lib/marks";
 import { cn } from "@/lib/utils";
 import { gitLine, gitWord } from "./git-state";
 import type { GitStateCtx } from "./git-state.actions";

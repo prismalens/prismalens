@@ -28,11 +28,7 @@ import {
 	Settings2,
 	SquareArrowOutUpRight,
 } from "lucide-react";
-import {
-	defineAction,
-	defineObject,
-	type Facts,
-} from "@/components/kit/actions";
+import { defineAction, defineObject, type Facts } from "@/lib/actions/actions";
 
 /** A thread, from a sidebar row, its page header or a palette result. */
 export interface ThreadCtx {

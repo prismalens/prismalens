@@ -7,7 +7,6 @@ import { Link, useLocation } from "@tanstack/react-router";
 import { ExternalLink, FolderOpen } from "lucide-react";
 import { useEffect } from "react";
 import { ActionButton } from "@/components/kit/ActionButton";
-import { settingOf } from "@/components/kit/registry";
 import { Text } from "@/components/kit/Text";
 import { CopyButton } from "@/components/shared/CopyButton";
 import { Mono } from "@/components/shared/Mono";
@@ -24,6 +23,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { useOperator } from "@/hooks/use-operator";
+import { settingOf } from "@/lib/actions/registry";
 import { useAgentUpdates } from "@/lib/api/hooks/use-managed-agents";
 import { orpc } from "@/lib/api/orpc-client";
 import { formatDateTime } from "@/lib/format-time";

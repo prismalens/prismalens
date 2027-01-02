@@ -15,10 +15,10 @@ import {
 	RotateCcw,
 	Trash2,
 } from "lucide-react";
-import { defineAction } from "@/components/kit/actions";
-import { PlaySign, TerminalSign } from "@/components/kit/signs";
+import { defineAction } from "@/lib/actions/actions";
 import { copyText } from "@/lib/clipboard";
 import { compose } from "@/lib/compose";
+import { PlaySign, TerminalSign } from "@/lib/signs";
 import type { DetailsCtx } from "../panel/details.actions";
 import { type BoxBlockId, boxBlock } from "./box-blocks";
 

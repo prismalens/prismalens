@@ -3,7 +3,7 @@
 
 import { FOLD_CLASSES, type FoldClass } from "@prismalens/wire";
 import { defineKind } from "@prismalens/wire/registry";
-import type { MarkId } from "@/components/kit/marks";
+import type { MarkId } from "@/lib/marks";
 import { defineBlock } from "../defines";
 import { galleryStates, labelled, renderedThroughBlock } from "../guards";
 import { fn, plainId, states, text, z } from "./schema";

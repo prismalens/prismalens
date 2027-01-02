@@ -8,7 +8,6 @@ import { MessageSquarePlus } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { ActionButton } from "@/components/kit/ActionButton";
 import { Surface } from "@/components/kit/Surface";
-import { deriveSteps } from "@/components/run/run-steps";
 import { MutationError } from "@/components/shared/MutationError";
 import { Empty, Loading, Problem } from "@/components/shared/State";
 import {
@@ -23,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { useSubagentEvents } from "@/lib/api/hooks/use-subagent-events";
 import { useContinueSubagent } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
+import { deriveSteps } from "@/lib/run-steps";
 import {
 	SUBAGENT_WORD,
 	type SubagentView,

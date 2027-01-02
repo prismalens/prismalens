@@ -4,7 +4,6 @@
 import { FileText } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Mark } from "@/components/kit/Mark";
-import { surfaceEntries } from "@/components/kit/registry";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
 import { Hint } from "@/components/shared/Hint";
 import { MutationError } from "@/components/shared/MutationError";
@@ -12,6 +11,7 @@ import { Press } from "@/components/shared/Press";
 import { Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { surfaceEntries } from "@/lib/actions/registry";
 import { useQueuedChanges } from "@/lib/api/hooks/use-thread-line";
 import { getErrorMessage } from "@/lib/get-error-message";
 import type { WaitingMessage } from "@/lib/thread-events";

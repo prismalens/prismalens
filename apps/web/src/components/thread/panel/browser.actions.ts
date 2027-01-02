@@ -2,11 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { Bot, ExternalLink, Hand, Link2, RotateCw, X } from "lucide-react";
-import {
-	defineAction,
-	defineObject,
-	type Facts,
-} from "@/components/kit/actions";
+import { defineAction, defineObject, type Facts } from "@/lib/actions/actions";
 import { copyText } from "@/lib/clipboard";
 
 type BrowserState = "hasUrl" | "agent";

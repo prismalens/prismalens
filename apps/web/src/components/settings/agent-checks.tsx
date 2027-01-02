@@ -11,12 +11,12 @@ import {
 	type HarnessId,
 } from "@prismalens/wire/config/harness";
 import type { HarnessStatus } from "@prismalens/wire/schemas";
-import { runAction, settingOf } from "@/components/kit/registry";
 import { Surface } from "@/components/kit/Surface";
 import { Time } from "@/components/kit/Time";
 import { SettingRow } from "@/components/shared/SettingRow";
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/use-now";
+import { runAction, settingOf } from "@/lib/actions/registry";
 import {
 	useCheckAllHarnesses,
 	useHarnessSettings,

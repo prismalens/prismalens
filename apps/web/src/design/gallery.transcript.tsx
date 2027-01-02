@@ -11,7 +11,6 @@ import {
 } from "@prismalens/wire";
 import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
 import { ArtifactCard } from "@/components/run/ArtifactCard";
-import type { RunStep } from "@/components/run/run-steps";
 import { StepCard } from "@/components/run/StepCard";
 import { CitedInLine } from "@/components/thread/composer/citations";
 import { SubagentNode } from "@/components/thread/SubagentNode";
@@ -35,6 +34,7 @@ import { agentFacts } from "@/lib/agent-facts";
 import { contextBreakdown } from "@/lib/context-breakdown";
 import { handoffRecord } from "@/lib/handoff-line";
 import type { InboundRow } from "@/lib/inbound-rows";
+import type { RunStep } from "@/lib/run-steps";
 import { sessionLine } from "@/lib/session-boundary";
 import { stoppedWords } from "@/lib/stopped-by";
 import type { SubagentView } from "@/lib/subagents";

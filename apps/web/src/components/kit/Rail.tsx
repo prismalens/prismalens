@@ -9,7 +9,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { type MarkState, markFill, markLook } from "@/components/kit/marks";
+import { type MarkState, markFill, markLook } from "@/lib/marks";
 import { cn } from "@/lib/utils";
 
 /** A break in the thread, one of the `break` mark's states; drawn as its own dash in its tone. */

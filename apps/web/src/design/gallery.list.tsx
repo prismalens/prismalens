@@ -11,8 +11,8 @@ import type {
 import { THREAD_STATUSES } from "@prismalens/wire";
 import { FolderGit2 } from "lucide-react";
 import type { ComponentProps } from "react";
+import { StartedByMark, startedByLabel } from "@/components/agent/MarkBadges";
 import { fact } from "@/components/kit/fact";
-import { StartedByMark, startedByLabel } from "@/components/kit/MarkBadges";
 import { statusWord } from "@/components/kit/Status";
 import { SurfaceMore } from "@/components/kit/Surface";
 import type { RowAskEntry } from "@/components/shell/RowAsk";

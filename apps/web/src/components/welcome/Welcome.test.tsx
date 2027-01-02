@@ -11,6 +11,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ImportedAgent } from "@/components/agent/import-agent";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { orpc } from "@/lib/api/orpc-client";
 import { sendFeedbackTo } from "@/lib/feedback";
@@ -20,7 +21,6 @@ import {
 	holdForFirstPaint,
 } from "@/lib/first-paint";
 import type { FolderPick } from "@/lib/folder-picker";
-import type { ImportedAgent } from "@/lib/import-agent";
 import { listedNames, WELCOME_TITLE, Welcome, WelcomeFrame } from "./Welcome";
 
 /** Every call the screen makes on its way out, in order. */

@@ -15,7 +15,7 @@ import {
 } from "@ui-sdk/react/command";
 import { Search } from "lucide-react";
 import * as React from "react";
-import { composing } from "@/components/kit/edges";
+import { composing } from "@/lib/edges";
 import { cn } from "@/lib/utils";
 
 type Keys = React.KeyboardEventHandler<HTMLDivElement>;

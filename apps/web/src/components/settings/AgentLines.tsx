@@ -4,8 +4,8 @@
 import { type HarnessStatus, runnableCommand } from "@prismalens/wire";
 import { useQueryClient } from "@tanstack/react-query";
 import { useContext } from "react";
-import { RunInTerminalSent } from "@/components/terminal/RunInTerminal";
-import { CommandChip } from "@/components/ui/command-chip";
+import { CommandChip } from "@/components/kit/command-chip";
+import { RunInTerminalSent } from "@/components/shared/RunInTerminal";
 import { terminalStore, useTerminalState } from "@/lib/terminal/store";
 import { useTerminalAvailability } from "@/lib/terminal/use-terminal-availability";
 import type { AgentCtx } from "./agent.actions";

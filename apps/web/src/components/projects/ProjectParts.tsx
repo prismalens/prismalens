@@ -13,7 +13,6 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { BrandMark } from "@/components/icons/brand-marks";
-import { MARK_TONE_CLASS, MARKS } from "@/components/kit/marks";
 import { pickerList } from "@/components/kit/Picker";
 import { KitPopover } from "@/components/kit/Popover";
 import { Status } from "@/components/kit/Status";
@@ -22,6 +21,7 @@ import { Hint } from "@/components/shared/Hint";
 import type { MarkSize } from "@/components/shared/mark-size";
 import { Press } from "@/components/shared/Press";
 import { Stay, Swap } from "@/components/shared/Stay";
+import { MARK_TONE_CLASS, MARKS } from "@/lib/marks";
 import { cn } from "@/lib/utils";
 
 export const SMALL =

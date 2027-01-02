@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { useNeedsCtx } from "@/components/home/use-needs-ctx";
-import type { ActionId } from "@/components/kit/actions";
-import { entryOf } from "@/components/kit/registry";
+import type { ActionId } from "@/lib/actions/actions";
+import { entryOf } from "@/lib/actions/registry";
 import type { ListNode } from "@/lib/thread-list";
 
 /** What puts a stopped thread right: the same registered action, label and icon wherever it stands. */

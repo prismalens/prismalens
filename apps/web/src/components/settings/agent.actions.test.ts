@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it, vi } from "vitest";
-import { runAction } from "@/components/kit/registry";
+import { runAction } from "@/lib/actions/registry";
 
 describe("agent.actions.ts", () => {
 	it("agent.checkAll, run through the registry, runs the list's Check all, and not while checking or with nothing to check", () => {

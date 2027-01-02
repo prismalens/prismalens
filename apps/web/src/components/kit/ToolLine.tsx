@@ -3,7 +3,7 @@
 
 import { ChevronRight, type LucideIcon, Wrench, X } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
-import { logTailBlock, toolOutputBlock } from "@/components/run/step.blocks";
+import { logTailBlock, toolOutputBlock } from "@/components/kit/step.blocks";
 import { Ring } from "@/components/shared/Ring";
 import { cn } from "@/lib/utils";
 import { Block } from "./Block";

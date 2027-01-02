@@ -22,7 +22,7 @@ async function paint(
 ): Promise<Paint[] | null> {
 	const [diffs, { DIFF_THEMES }] = await Promise.all([
 		import("@pierre/diffs"),
-		import("@/components/thread/diff/diff-themes"),
+		import("@/lib/diff-themes"),
 	]);
 	const lang =
 		from.lang ?? diffs.getFiletypeFromFileName(from.path ?? "") ?? "text";
