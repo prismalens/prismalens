@@ -11,7 +11,7 @@ import type {
 	ThreadScheduled,
 } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
-import { expect } from "vitest";
+import { beforeEach, expect } from "vitest";
 import type { CronService } from "../../../src/automation/cron/cron.service.js";
 import type { SessionLifecycleService } from "../../../src/automation/wakes/session-lifecycle.service.js";
 import { onlyWhenAsked } from "./held-loops.js";
@@ -56,9 +56,12 @@ export async function holdAppLoops(): Promise<void> {
 	onlyWhenAsked(m.ThreadLifecycleService.prototype, "tick");
 }
 
+/** When the test began: `hour(1)` stays the same time in a test that runs past the hour. */
+let began: Date | null = null;
+
 /** The top of the local hour, `n` hours from this one. */
 export function hour(n: number): Date {
-	const d = new Date();
+	const d = new Date(began ?? Date.now());
 	d.setMinutes(0, 0, 0);
 	d.setHours(d.getHours() + n);
 	return d;
@@ -66,13 +69,16 @@ export function hour(n: number): Date {
 
 /** Local midnight, `n` days from today. */
 export function midnight(n: number): Date {
-	const d = new Date();
+	const d = new Date(began ?? Date.now());
 	d.setHours(0, 0, 0, 0);
 	d.setDate(d.getDate() + n);
 	return d;
 }
 
 export function scheduledKit(pl: ScenarioApp) {
+	beforeEach(() => {
+		began = new Date();
+	});
 	const db = () => pl.prisma();
 
 	/** A request that waits out the contract's shared 10/s throttle. */
