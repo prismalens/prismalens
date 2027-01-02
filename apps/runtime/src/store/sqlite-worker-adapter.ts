@@ -37,7 +37,7 @@ export type SqliteCallObserver = (
 ) => void;
 const observers = new Set<SqliteCallObserver>();
 
-/** Reports every round trip to the runtime worker, so a stalled request can name its database wait. */
+/** Reports every round trip on a writing connection, so a stalled request can name its database wait. */
 export function observeSqliteCalls(observer: SqliteCallObserver): () => void {
 	observers.add(observer);
 	return () => observers.delete(observer);
@@ -54,7 +54,11 @@ class SqliteConnection {
 	readonly ran = new Map<number, number | undefined>();
 	private failure: Error | undefined;
 
-	constructor(options: SqliteOptions) {
+	constructor(
+		options: SqliteOptions,
+		/** Whether its round trips are reported to `observeSqliteCalls`. */
+		private readonly observed: boolean,
+	) {
 		const file = import.meta.url.endsWith(".ts")
 			? "./sqlite-worker.ts"
 			: "./sqlite-worker.js";
@@ -75,12 +79,17 @@ class SqliteConnection {
 				);
 			} else request.resolve(reply.value);
 		});
+		// Worded as the worker words a connection it closed itself: the same refusal, read the same way.
+		const stopped = (why: string) =>
+			this.fail(
+				new Error(
+					`The SQLite connection was closed because its worker stopped: ${why}`,
+				),
+			);
 		this.worker.on("error", (error) =>
-			this.fail(error instanceof Error ? error : new Error(String(error))),
+			stopped(error instanceof Error ? error.message : String(error)),
 		);
-		this.worker.on("exit", (code) =>
-			this.fail(new Error(`SQLite worker exited (${code})`)),
-		);
+		this.worker.on("exit", (code) => stopped(`exit code ${code}`));
 	}
 
 	private fail(error: Error): void {
@@ -102,8 +111,9 @@ class SqliteConnection {
 				detail.ranMs = this.ran.get(id);
 				this.ran.delete(id);
 			}
-			for (const observer of observers)
-				observer(command.kind, waited, ahead, detail);
+			if (this.observed)
+				for (const observer of observers)
+					observer(command.kind, waited, ahead, detail);
 		};
 		const value = await new Promise<unknown>((resolve, reject) => {
 			this.worker.ref();
@@ -128,10 +138,14 @@ export class SqliteWorkerAdapter implements SqlDriverAdapterFactory {
 	readonly provider = "sqlite";
 	readonly adapterName = "@prisma/adapter-better-sqlite3";
 
-	constructor(private readonly options: SqliteOptions) {}
+	/** `observed` false keeps a connection out of `observeSqliteCalls`, which reports the writing one. */
+	constructor(
+		private readonly options: SqliteOptions,
+		private readonly observed = true,
+	) {}
 
 	async connect(): Promise<SqlDriverAdapter> {
-		const connection = new SqliteConnection(this.options);
+		const connection = new SqliteConnection(this.options, this.observed);
 		let info: ConnectionInfo | undefined;
 		try {
 			info = await connection.call({ kind: "connect" });

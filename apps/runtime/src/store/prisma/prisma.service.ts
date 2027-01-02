@@ -6,6 +6,7 @@ import { between } from "../../host/lifetime.js";
 import { Logger } from "../../host/logger/index.js";
 import { liveChanges } from "../../transport/live/live-changes.js";
 import { type Prisma, prisma, refuseConnections } from "../index.js";
+import { LIST_READS, SHOWN } from "../shown.js";
 
 /** Every write is noted for the live change stream after it succeeds, a transaction's after it commits (walk f27). */
 /** Query hooks add no members, so both extended clients keep the plain client's type: a transaction's `tx` is `Prisma.TransactionClient`. */
@@ -21,29 +22,6 @@ const all = prisma.$extends({
 	},
 }) as unknown as typeof prisma;
 
-const READS = new Set([
-	"findMany",
-	"findFirst",
-	"findFirstOrThrow",
-	"count",
-	"aggregate",
-	"groupBy",
-]);
-const SHOWN_THREAD = {
-	NOT: { repository: { is: { removedAt: { not: null } } } },
-};
-const BY_THREAD = { thread: { is: SHOWN_THREAD } };
-/** What a removed project hides: the project, its threads and schedules, and what would start their turns. */
-const SHOWN: Record<string, object> = {
-	Repository: { removedAt: null },
-	Thread: SHOWN_THREAD,
-	Schedule: SHOWN_THREAD,
-	ThreadWake: BY_THREAD,
-	CronJob: BY_THREAD,
-	PrSubscription: BY_THREAD,
-	AttentionEvent: BY_THREAD,
-};
-
 /**
  * Lists and lookups by filter never see a removed project's rows; a lookup by id still does.
  * `PrismaService.withRemoved` reads them, for removing and adding a project back.
@@ -53,7 +31,7 @@ const db = all.$extends({
 		$allModels: {
 			async $allOperations({ model, operation, args, query }) {
 				const shown = SHOWN[model];
-				if (!shown || !READS.has(operation)) return query(args);
+				if (!shown || !LIST_READS.has(operation)) return query(args);
 				const where = (args as { where?: object }).where;
 				return query({
 					...args,

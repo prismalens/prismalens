@@ -1,0 +1,14 @@
+// A database query is built only in a *.store.ts file, so every query an area owns is in one place
+// and nothing else can reach a client. Applied to every file that is not a store.
+language js
+
+or {
+	JsModuleSource() as $from where {
+		$from <: r"[\x22'](?:[^\x22']*/)?store/(?:query|internal/[\w./-]+?|sqlite-[\w.-]+?)(?:\.[jt]s)?[\x22']",
+		register_diagnostic(span=$from, message="Only a *.store.ts file builds a query. Import the store's functions and run them with Database, or fromStore from Promise code (docs/operations/backend.md, Stores and transactions).", severity="error")
+	},
+	JsImportCallExpression() as $call where {
+		$call <: r"[\s\S]*[\x22'](?:[^\x22']*/)?store/(?:query|internal/[\w./-]+?|sqlite-[\w.-]+?)(?:\.[jt]s)?[\x22'][\s\S]*",
+		register_diagnostic(span=$call, message="Only a *.store.ts file builds a query. Import the store's functions and run them with Database, or fromStore from Promise code (docs/operations/backend.md, Stores and transactions).", severity="error")
+	}
+}

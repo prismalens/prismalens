@@ -32,21 +32,27 @@ import { Accepted } from "../../host/accepted.js";
 import * as clock from "../../host/clock.js";
 import { deleteRunData, getAppDataDir } from "../../host/config/index.js";
 import { Logger } from "../../host/logger/index.js";
-import { owePush, pushOwedBy } from "../../host/push/push-outbox.js";
+import { owePush } from "../../host/push/push-outbox.js";
 import {
 	ResetInProgressError,
 	type SettingsService,
 } from "../../host/settings/settings.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
-import { Prisma, type Thread } from "../../store/index.js";
+import { fromStore } from "../../store/bridge.js";
+import { databaseErrorOf } from "../../store/errors.js";
+import type { Prisma, Thread } from "../../store/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { type JobDelegate, PrismaJobStore } from "../dispatch/job-store.js";
 import { recordChangesBase } from "../dispatch/thread-worktrees.js";
 import { instantTitle } from "../thread-titles.js";
+import { ThreadGone, Threads } from "../threads.store.js";
 import type { InternalThreadResultDto } from "./dto/index.js";
+import { appendBatch, clearRecord, isSigned, sign } from "./event-append.js";
 import { runScope, sharesAdmission } from "./run-scope.js";
-import { isStopEnd, stoppedByOf } from "./stopped-by.js";
-import { recordLane, recordSubagent } from "./subagent-sessions.js";
+import { subagentFacts } from "./subagent-rows.js";
+import { SubagentSessions } from "./subagent-sessions.store.js";
+import { ThreadEvents } from "./thread-events.store.js";
+import { TurnInputs } from "./turn-inputs.store.js";
 
 export type { Thread };
 
@@ -454,13 +460,8 @@ export class ThreadRunsService {
 
 	/** The end of a stopped turn, naming the app or thread that stopped it; any other event as it is. */
 	async signed(id: string, event: CanonicalEvent): Promise<CanonicalEvent> {
-		if (event.kind !== "error" || !isStopEnd(event.message)) return event;
-		const row = await this.prisma.thread.findUnique({
-			where: { id },
-			select: { stoppedBy: true },
-		});
-		const stoppedBy = stoppedByOf(row?.stoppedBy);
-		return stoppedBy ? { ...event, stoppedBy } : event;
+		if (!isSigned(event)) return event;
+		return sign(event, await fromStore.read(Threads.stopper(id)));
 	}
 
 	/** `Run #N` as the sidebar counts it: every thread in its scope, oldest first. */
@@ -636,18 +637,12 @@ export class ThreadRunsService {
 	}
 
 	/**
-	 * Append a batch of canonical events to the durable record
-	 * (`store.append`). Idempotent: each row is keyed on
-	 * `(threadId, branchId, seq)`, so a duplicate from a batch retry is a
-	 * no-op (P2002 swallowed), not an error.
-	 *
-	 * Insert strategy — SQLite's `createMany` has no `skipDuplicates` (the generated
-	 * client omits it), so a per-row insert that swallows the unique violation is
-	 * the idempotency path. Batches are small (≤25).
+	 * Appends a batch of canonical events to the durable record as one commit: all of it is
+	 * stored, or none of it and the call rejects. A row is keyed on `(threadId, branchId, seq)`,
+	 * so a batch sent again stores nothing twice and counts what it already held as duplicates.
+	 * `onStored` hears each event of a stored batch.
 	 *
 	 * Once PrismaLens is stopping, only an append made inside one already under way is taken.
-	 *
-	 * @returns how many rows were newly inserted vs skipped as duplicates.
 	 */
 	appendEvents(
 		threadId: string,
@@ -662,85 +657,38 @@ export class ThreadRunsService {
 		events: CanonicalEvent[],
 		onStored?: (event: CanonicalEvent) => void,
 	): Promise<{ inserted: number; duplicates: number }> {
-		const stored: CanonicalEvent[] = [];
-		let inserted = 0;
-		let duplicates = 0;
-		try {
-			await this.insertEach(threadId, events, stored, (n) => {
-				inserted += n.inserted;
-				duplicates += n.duplicates;
-				onStored?.(n.event);
+		if (!events.length) return { inserted: 0, duplicates: 0 };
+		const at = clock.date();
+		// The slow part of keeping sub-agent rows, read here where it holds up no write.
+		const subagents = await fromStore.read(subagentFacts(threadId, events));
+		const { stored, duplicates } = await fromStore
+			.transaction(appendBatch(threadId, events, at, subagents))
+			.catch((error: unknown) => {
+				if (error instanceof ThreadGone || databaseErrorOf(error)) throw error;
+				// The record must not lose events to a row derived from them: they are stored without it.
+				this.logger.error(
+					`Sub-agent rows of thread ${threadId} were not brought up to date`,
+					error,
+				);
+				return fromStore.transaction(appendBatch(threadId, events, at));
 			});
+		try {
+			for (const event of events) onStored?.(event);
 		} finally {
-			// Rows committed before a throw still reach the streams, the idle clock and the
-			// listeners: a retry sees them as duplicates and would never deliver them (#1176).
-			if (inserted > 0) {
+			// Also when a hook threw: a batch sent again holds these already and would never tell of them.
+			if (stored.length) {
 				this.notifyCommit(threadId);
-				// Stored, not derived, so a resume can read the thread's idle time cheaply (#1024).
-				await this.prisma.thread
-					.updateMany({
-						where: { id: threadId },
-						data: { lastActivityAt: clock.date() },
-					})
-					.catch(() => undefined);
-			}
-			if (stored.length)
 				for (const fn of this.appended)
-					await fn(threadId, stored).catch((e: unknown) =>
-						this.logger.warn(
-							`Reading stored events of ${threadId} failed: ${e instanceof Error ? e.message : String(e)}`,
-						),
-					);
-		}
-		return { inserted, duplicates };
-	}
-
-	private async insertEach(
-		threadId: string,
-		events: CanonicalEvent[],
-		stored: CanonicalEvent[],
-		count: (n: {
-			inserted: number;
-			duplicates: number;
-			event: CanonicalEvent;
-		}) => void,
-	): Promise<void> {
-		for (const raw of events) {
-			const event = await this.signed(threadId, raw);
-			const { branchId } = event;
-			const data = {
-				threadId,
-				seq: event.seq,
-				branchId,
-				// Stored as JSON text (sqlite String / pg JSONB) and re-parsed on
-				// read.
-				event: JSON.stringify(event),
-			};
-			const owed = pushOwedBy(threadId, event);
-			try {
-				if (owed)
-					await this.prisma.$transaction(async (tx) => {
-						await owePush(tx, owed);
-						await tx.threadEvent.create({ data });
-					});
-				else await this.prisma.threadEvent.create({ data });
-				count({ inserted: 1, duplicates: 0, event: raw });
-				stored.push(event);
-			} catch (error) {
-				if (
-					!(
-						error instanceof Prisma.PrismaClientKnownRequestError &&
-						error.code === "P2002"
-					)
-				)
-					throw error;
-				count({ inserted: 0, duplicates: 1, event: raw });
+					await Promise.resolve()
+						.then(() => fn(threadId, stored))
+						.catch((e: unknown) =>
+							this.logger.warn(
+								`Reading stored events of ${threadId} failed: ${e instanceof Error ? e.message : String(e)}`,
+							),
+						);
 			}
-			// Also on a duplicate: the store retries a batch whose projection write failed (#1176).
-			if (event.kind === "subagent")
-				await recordSubagent(this.prisma, threadId, event);
-			else await recordLane(this.prisma, threadId, event);
 		}
+		return { inserted: stored.length, duplicates };
 	}
 
 	/** Every parked PR delivery of the thread goes out again, with its same id (#1179 D21). */
@@ -769,15 +717,7 @@ export class ThreadRunsService {
 		threadId: string,
 		sessionId: string,
 	): Promise<{ events: CanonicalEvent[]; capped: boolean }> {
-		const rows = await this.prisma.threadEvent.findMany({
-			where: {
-				foldedBy: null,
-				threadId,
-				event: { contains: JSON.stringify(sessionId) },
-			},
-			orderBy: { seq: "asc" },
-			select: { event: true },
-		});
+		const rows = await fromStore.read(ThreadEvents.naming(threadId, sessionId));
 		const events: CanonicalEvent[] = [];
 		for (const r of rows) {
 			const parsed = CanonicalEventSchema.safeParse(
@@ -797,19 +737,12 @@ export class ThreadRunsService {
 		threadId: string,
 		sessionId: string,
 	): Promise<{ result: string | null; cut: boolean }> {
-		const rows = await this.prisma.threadEvent.findMany({
-			where: {
-				foldedBy: null,
-				threadId,
-				event: { contains: JSON.stringify(sessionId) },
-				OR: [
-					{ event: { contains: '"kind":"tool_result"' } },
-					{ event: { contains: '"textCapped":true' } },
-				],
-			},
-			orderBy: { seq: "asc" },
-			select: { event: true },
-		});
+		const rows = await fromStore.read(
+			ThreadEvents.naming(threadId, sessionId, [
+				'"kind":"tool_result"',
+				'"textCapped":true',
+			]),
+		);
 		let result: string | null = null;
 		let cut = false;
 		for (const r of rows) {
@@ -828,18 +761,13 @@ export class ThreadRunsService {
 
 	/** One sub-agent the run's agent started, as its events last left it (#1025). */
 	subagent(threadId: string, sessionId: string) {
-		return this.prisma.subagentSession.findUnique({
-			where: { threadId_sessionId: { threadId, sessionId } },
-		});
+		return fromStore.read(SubagentSessions.one(threadId, sessionId));
 	}
 
 	/** The highest stored event `seq`, -1 when none; a follow-up numbers after it (#747). */
 	async lastEventSeq(threadId: string): Promise<number> {
-		const { _max } = await this.prisma.threadEvent.aggregate({
-			where: { threadId },
-			_max: { seq: true },
-		});
-		return _max.seq ?? -1;
+		// On the writing connection, behind the appends ahead of it: its callers number their next event from it.
+		return fromStore.transaction(ThreadEvents.lastSeq(threadId));
 	}
 
 	/**
@@ -856,19 +784,7 @@ export class ThreadRunsService {
 	 * @returns how many rows were deleted.
 	 */
 	async clearEvents(threadId: string): Promise<number> {
-		// A new generation in the same transaction: a reader holding the old attempt's keys reopens (#1101).
-		const [{ count }] = await this.prisma.$transaction([
-			this.prisma.threadEvent.deleteMany({ where: { threadId } }),
-			this.prisma.turnInput.deleteMany({ where: { threadId } }),
-			// Keys restart at the reset, so a kept citation would name whatever the rerun writes there (#1195).
-			this.prisma.messageCitation.deleteMany({
-				where: { sourceThreadId: threadId },
-			}),
-			this.prisma.thread.updateMany({
-				where: { id: threadId },
-				data: { eventGeneration: { increment: 1 }, eventsLost: 0 },
-			}),
-		]);
+		const count = await fromStore.transaction(clearRecord(threadId));
 		this.notifyCommit(threadId, "reset");
 		if (count > 0) {
 			this.logger.info(
@@ -880,16 +796,15 @@ export class ThreadRunsService {
 
 	/** What one prompt sent the agent, redacted by the engine (#1166). */
 	async recordTurnInput(threadId: string, input: TurnInput): Promise<void> {
-		await this.prisma.turnInput.create({
-			data: {
+		await fromStore.transaction(
+			TurnInputs.record(threadId, {
 				id: input.id,
-				threadId,
 				seq: input.seq,
 				attempt: input.attempt,
 				chars: input.chars,
 				parts: JSON.stringify(input.parts),
-			},
-		});
+			}),
+		);
 	}
 
 	/** One stored prompt body; null when none was recorded. */
@@ -897,9 +812,7 @@ export class ThreadRunsService {
 		threadId: string,
 		inputId: string,
 	): Promise<TurnInput | null> {
-		const row = await this.prisma.turnInput.findFirst({
-			where: { id: inputId, threadId },
-		});
+		const row = await fromStore.read(TurnInputs.one(threadId, inputId));
 		if (!row) return null;
 		const parts = TurnInputPartSchema.array().safeParse(JSON.parse(row.parts));
 		return {
@@ -913,10 +826,7 @@ export class ThreadRunsService {
 
 	/** Events a run could not store; the window and the stream report the record incomplete. */
 	async recordLostEvents(threadId: string, count: number): Promise<void> {
-		await this.prisma.thread.updateMany({
-			where: { id: threadId },
-			data: { eventsLost: { increment: count } },
-		});
+		await fromStore.transaction(Threads.lostEvents(threadId, count));
 		this.notifyCommit(threadId);
 	}
 
@@ -980,20 +890,10 @@ export class ThreadRunsService {
 		limit: number,
 		kinds?: readonly CanonicalEvent["kind"][],
 	): Promise<{ events: CanonicalEvent[]; nextCursor: number | null }> {
-		const ofKind = kinds
-			? { OR: kinds.map((k) => ({ event: { contains: `"kind":"${k}"` } })) }
-			: {};
-		const rows = await this.prisma.threadEvent.findMany({
-			where: {
-				foldedBy: null,
-				threadId,
-				...ofKind,
-				...(cursor !== undefined ? { seq: { gt: cursor } } : {}),
-			},
-			orderBy: [{ seq: "asc" }, { branchId: "asc" }],
+		const rows = await fromStore.read(
 			// One extra row detects whether the page's final seq group is complete.
-			take: limit + 1,
-		});
+			ThreadEvents.page(threadId, { after: cursor, take: limit + 1, kinds }),
+		);
 
 		let page = rows;
 		let nextCursor: number | null = null;
@@ -1003,15 +903,9 @@ export class ThreadRunsService {
 			if (page.length === 0) {
 				// The whole fetch is one seq group wider than the limit: return the
 				// entire group rather than looping forever on the same cursor.
-				page = await this.prisma.threadEvent.findMany({
-					where: {
-						foldedBy: null,
-						threadId,
-						seq: overflowSeq,
-						...ofKind,
-					},
-					orderBy: [{ branchId: "asc" }],
-				});
+				page = await fromStore.read(
+					ThreadEvents.at(threadId, overflowSeq, kinds),
+				);
 			}
 			nextCursor = page[page.length - 1]?.seq ?? null;
 		}

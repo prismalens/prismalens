@@ -25,5 +25,6 @@ What makes it PrismaLens, and what it is not, is at the top of [AGENTS.md](../AG
 
 - [Scale and standards](scale.md): what every choice is judged against.
 - [Registry](operations/registry.md), [migrations](operations/migrations.md), [testing](operations/testing.md), [journeys](operations/journeys.md) and [realism](operations/realism.md).
+- [Backend](operations/backend.md): stores and transactions.
 - UI: [guidelines](../apps/web/design/GUIDELINES.md), [capabilities](../apps/web/design/CAPABILITIES.md) and [judging](../apps/web/design/JUDGE.md).
 - Releases: [RELEASING.md](../RELEASING.md), [VERSIONING.md](../VERSIONING.md) and the release pages under `operations/`.

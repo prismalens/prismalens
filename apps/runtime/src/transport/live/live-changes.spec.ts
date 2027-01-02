@@ -155,6 +155,36 @@ describe("LiveChanges (walk f27)", () => {
 		controller.abort();
 		await reader;
 	});
+	it("sends at once a write that work a transaction started makes after the transaction ended", async () => {
+		vi.useFakeTimers();
+		try {
+			const live = new LiveChanges(10);
+			const seen: string[][] = [];
+			const controller = new AbortController();
+			const reader = (async () => {
+				for await (const change of live.subscribe(controller.signal)) {
+					if ("topics" in change) seen.push(change.topics);
+				}
+			})();
+			let ended = () => {};
+			let later: Promise<void> = Promise.resolve();
+			await live.afterCommit(async () => {
+				later = new Promise<void>((resolve) => {
+					ended = resolve;
+				}).then(() => live.noteWrite("Schedule", "update"));
+			});
+
+			ended();
+			await later;
+			await vi.advanceTimersByTimeAsync(20);
+			controller.abort();
+			await reader;
+
+			expect(seen).toEqual([["schedules"]]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
 });
 
 describe("Thread classification (#1181)", () => {
@@ -259,6 +289,32 @@ describe("ThreadEvent create classification (#1181)", () => {
 		]);
 		expect(change?.topics).toEqual(["threads"]);
 		expect(change?.scope).toEqual(["inv-1"]);
+	});
+
+	it("notes each row of events stored in one statement as that thread's activity, a lone row given as an object too", async () => {
+		const row = (threadId: string, text: string, createdAt: string) => ({
+			threadId,
+			branchId: "run",
+			event: JSON.stringify({ kind: "agent_step", text }),
+			createdAt,
+		});
+		const live = new LiveChanges(10, 20, 10_000, 20);
+		const change = await firstChange(live, () => {
+			live.noteWrite("ThreadEvent", "createMany", {
+				data: [
+					row("many-1", "first", "2026-11-18T00:00:01.000Z"),
+					row("many-2", "second", "2026-11-18T00:00:02.000Z"),
+				],
+			});
+			live.noteWrite("ThreadEvent", "createMany", {
+				data: row("many-3", "alone", "2026-11-18T00:00:03.000Z"),
+			});
+		});
+		expect(change?.activity).toEqual([
+			{ id: "many-1", at: "2026-11-18T00:00:01.000Z", text: "first" },
+			{ id: "many-2", at: "2026-11-18T00:00:02.000Z", text: "second" },
+			{ id: "many-3", at: "2026-11-18T00:00:03.000Z", text: "alone" },
+		]);
 	});
 
 	it("two agent events in one batch arriving newer first then older keeps newer at and newer text, or older text when newer has none", async () => {

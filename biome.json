@@ -294,6 +294,21 @@
 			]
 		},
 		{
+			"path": "./tools/lint/store-queries-in-stores.grit",
+			"includes": [
+				"apps/runtime/src/**/*.ts",
+				"apps/runtime/scripts/**/*.ts",
+				"!apps/runtime/src/store/**",
+				"!apps/runtime/src/**/*.store.ts",
+				"!**/*.spec.ts",
+				"!**/*.test.ts"
+			]
+		},
+		{
+			"path": "./tools/lint/store-no-client.grit",
+			"includes": ["apps/runtime/src/**/*.store.ts"]
+		},
+		{
 			"path": "./tools/lint/no-sync-calls.grit",
 			"includes": [
 				"apps/runtime/src/**/*.ts",

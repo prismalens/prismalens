@@ -128,7 +128,10 @@ export function mergeChanges(a: LiveChange, b: LiveChange): LiveChange {
  */
 export class LiveChanges {
 	private readonly emitter = new EventEmitter();
-	private readonly transaction = new AsyncLocalStorage<Write[]>();
+	private readonly transaction = new AsyncLocalStorage<{
+		writes: Write[];
+		open: boolean;
+	}>();
 	private readonly batches = new Map<number, Pending>();
 	private readonly edges = new Map<string, Edge>();
 	private readonly ring: LiveChange[] = [];
@@ -157,11 +160,24 @@ export class LiveChanges {
 		args?: unknown,
 		result?: unknown,
 	): void {
-		const deferred = this.transaction.getStore();
-		if (deferred && model) {
-			deferred.push([model, operation, args, result]);
-			return;
-		}
+		const held = this.transaction.getStore();
+		// Only while it is open: work it started that outlives it writes on its own.
+		if (held?.open && model) held.writes.push([model, operation, args, result]);
+		else this.noteCommitted(model, operation, args, result);
+	}
+
+	/** Whether a transaction run by `afterCommit` is open around the caller. */
+	held(): boolean {
+		return this.transaction.getStore()?.open === true;
+	}
+
+	/** Notes a write that is already durable, whatever transaction is open around the caller. */
+	noteCommitted(
+		model: string | undefined,
+		operation: string,
+		args?: unknown,
+		result?: unknown,
+	): void {
 		if (!WRITE_OPERATIONS.has(operation)) return;
 		const topic = model ? TOPIC_BY_MODEL[model] : undefined;
 		if (!topic) {
@@ -169,7 +185,12 @@ export class LiveChanges {
 			this.topicVersion++;
 			return;
 		}
-		if (model === "ThreadEvent") this.noteEvent(operation, args, result);
+		if (model === "ThreadEvent" && operation === "createMany") {
+			// A batch stored in one statement: each row written is one event's activity.
+			const data = field(args, "data");
+			const rows = Array.isArray(data) ? data : data ? [data] : [];
+			for (const row of rows) this.noteEvent("create", undefined, row);
+		} else if (model === "ThreadEvent") this.noteEvent(operation, args, result);
 		else if (model === "Thread") this.noteThread(operation, args, result);
 		else this.noteTopic(topic);
 	}
@@ -191,9 +212,14 @@ export class LiveChanges {
 	 * rollback sends nothing, so a browser never refetches before the rows exist.
 	 */
 	async afterCommit<T>(run: () => Promise<T>): Promise<T> {
-		const writes: Write[] = [];
-		const result = await this.transaction.run(writes, run);
-		for (const w of writes) this.noteWrite(...w);
+		const held = { writes: [] as Write[], open: true };
+		let result: T;
+		try {
+			result = await this.transaction.run(held, run);
+		} finally {
+			held.open = false;
+		}
+		for (const w of held.writes) this.noteCommitted(...w);
 		return result;
 	}
 
