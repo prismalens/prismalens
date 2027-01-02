@@ -555,14 +555,56 @@ function declaresTest(callee: ts.Expression): boolean {
 	);
 }
 
+const STORIES = /\.stories\.tsx$/;
+
+/** The `name` of each exported story that has a `play`: a story without one draws a state and tests nothing. */
+function storyNames(sf: ts.SourceFile): string[] {
+	return sf.statements.flatMap((st) => {
+		if (
+			!ts.isVariableStatement(st) ||
+			!st.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+		)
+			return [];
+		return st.declarationList.declarations.flatMap((d) => {
+			let init = d.initializer;
+			while (
+				init &&
+				(ts.isSatisfiesExpression(init) || ts.isAsExpression(init))
+			)
+				init = init.expression;
+			if (!init || !ts.isObjectLiteralExpression(init)) return [];
+			const named = (key: string) =>
+				init.properties.find(
+					(p) => p.name && ts.isIdentifier(p.name) && p.name.text === key,
+				);
+			const name = named("name");
+			const title =
+				name && ts.isPropertyAssignment(name) ? name.initializer : undefined;
+			return named("play") &&
+				title &&
+				(ts.isStringLiteral(title) || ts.isNoSubstitutionTemplateLiteral(title))
+				? [title.text]
+				: [];
+		});
+	});
+}
+
 /**
- * `@behaviour:<id>#<row>` tags, read only from the literal title of a test declaration,
- * so a tag in a comment, a describe title or any other string never counts as a case.
+ * `@behaviour:<id>#<row>` tags, read only from the literal title of a test declaration, or in a
+ * stories file from the `name` of a story with a `play`, so a tag in a comment, a describe title
+ * or any other string never counts as a case.
  */
 export function readBehaviourTags(file: string, text: string): string[] {
 	if (!text.includes("@behaviour:")) return [];
 	const sf = parse(file, text);
 	const tags = new Set<string>();
+	const take = (title: string) => {
+		for (const m of title.matchAll(BEHAVIOUR_TAG)) tags.add(`${m[1]}#${m[2]}`);
+	};
+	if (STORIES.test(file)) {
+		for (const name of storyNames(sf)) take(name);
+		return [...tags].sort();
+	}
 	const visit = (n: ts.Node) => {
 		if (ts.isCallExpression(n) && declaresTest(n.expression)) {
 			const title = n.arguments[0];
@@ -570,8 +612,7 @@ export function readBehaviourTags(file: string, text: string): string[] {
 				title &&
 				(ts.isStringLiteral(title) || ts.isNoSubstitutionTemplateLiteral(title))
 			)
-				for (const m of title.text.matchAll(BEHAVIOUR_TAG))
-					tags.add(`${m[1]}#${m[2]}`);
+				take(title.text);
 		}
 		ts.forEachChild(n, visit);
 	};

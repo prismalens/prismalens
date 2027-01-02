@@ -18,6 +18,13 @@
 			"@/*": ["./src/*"]
 		}
 	},
-	"include": ["**/*.ts", "**/*.tsx", "src/routeTree.gen.ts", "**/*.css"],
+	"include": [
+		"**/*.ts",
+		"**/*.tsx",
+		".storybook/*.ts",
+		".storybook/*.tsx",
+		"src/routeTree.gen.ts",
+		"**/*.css"
+	],
 	"exclude": ["node_modules"]
 }

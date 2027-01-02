@@ -36,7 +36,7 @@ A stack is PRs based on each other's branches. Land it with **Create a merge com
 The look is held by checks first and review second; the rules are in [apps/web/design/GUIDELINES.md](apps/web/design/GUIDELINES.md).
 
 - Imports go downward: `components/ui` imports nothing above it, `components/kit`, `shared` and `icons` import no feature folder, no component imports `routes`, and `lib` and `hooks` import no component.
-- Only `components/ui` and `components/kit` import `@radix-ui/*`, `radix-ui` or `@ui-sdk/*`.
+- Only `components/ui` imports a behaviour library: [basic parts](apps/web/design/GUIDELINES.md#basic-parts).
 - A folder listed in [view-folders.cjs](apps/web/view-folders.cjs) takes its data as input: no `lib/api`, oRPC, TanStack Query or store imports. `pnpm format-and-lint` checks these three rules from [import-rules.cjs](apps/web/import-rules.cjs).
 - Always: `pnpm --filter @prismalens/frontend ui:check:static`.
 - When a screen changes, show it: a recording or screenshots in the PR.

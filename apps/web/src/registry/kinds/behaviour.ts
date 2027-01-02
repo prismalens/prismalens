@@ -18,11 +18,11 @@ export interface BehaviourSpec {
 	owner: { module: string; export: string };
 	/** The standards its rows restate: an APG page, a GUIDELINES anchor. */
 	standard: readonly string[];
-	/** Each row has a test whose title carries `@behaviour:<id>#<row>`. */
+	/** Each row has a test whose title, or a story with a `play` whose name, carries `@behaviour:<id>#<row>`. */
 	rows: readonly string[];
 	/** The syntactic lint that catches the spelling that recurred, e.g. "L10". */
 	lint?: string;
-	/** Gallery ids that draw it; a composite needs `default` and `phone`. */
+	/** Gallery ids that draw it; a composite needs `default` and `phone`, or stories beside its owner. */
 	states?: { readonly default: string; readonly phone: string } & Readonly<
 		Record<string, string>
 	>;
