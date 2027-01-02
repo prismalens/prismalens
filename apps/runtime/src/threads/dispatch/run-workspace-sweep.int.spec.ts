@@ -81,8 +81,11 @@ describe("sweepRunWorkspaces (#743)", () => {
 		setRunWorkspaceSource({ global: () => settings, override: () => undefined, locations: () => [], record: () => {} });
 		try {
 			const repo = join(dir, "repo");
+			// A commit's own maintenance runs on after it, and would still write here as the folder is deleted.
 			const git = (args: string[], cwd: string) =>
-				execFileSync("git", ["-c", "user.email=t@t.local", "-c", "user.name=T", ...args], { cwd }).toString().trim();
+				execFileSync("git", ["-c", "maintenance.auto=false", "-c", "user.email=t@t.local", "-c", "user.name=T", ...args], { cwd })
+					.toString()
+					.trim();
 			git(["init", "-q", "-b", "main", repo], dir);
 			git(["commit", "-q", "--allow-empty", "-m", "init"], repo);
 			await bindRun(id, {});
