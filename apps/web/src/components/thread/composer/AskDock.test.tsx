@@ -897,6 +897,24 @@ describe("Decided for you (#1101)", () => {
 		]);
 	});
 
+	it("leaves out a switch the agent would not undo", () => {
+		const switched = (id: string, back: boolean) => ({
+			...answer(
+				id,
+				"mode_kept",
+				"switch_mode",
+				"Switch to plan",
+				"2026-11-12T10:03:00.000Z",
+			),
+			switched: { to: "Plan", back },
+		});
+		expect(
+			decidedForYou([switched("s1", true), switched("s2", false)]).map(
+				(d) => d.key,
+			),
+		).toEqual(["s1"]);
+	});
+
 	it("leaves out PrismaLens's housekeeping, and keeps what it did for the person", () => {
 		const allowed = (id: string, title: string) =>
 			answer(id, "allowed", "other", title, "2026-11-12T10:05:00.000Z");

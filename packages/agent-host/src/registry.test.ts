@@ -136,13 +136,12 @@ describe("agent rows", () => {
 });
 
 describe("registry facts", () => {
-	it("keep today's rulings: Claude loads user, project and local settings, no plan-mode tools", () => {
+	it("keep today's rulings: Claude loads user, project and local settings", () => {
 		// cea3a5938: a stopped turn's background sub-agents stop too unless the user picked "finish".
 		expect(AGENT_REGISTRY["claude-code"].sessionMeta?.()).toEqual({
 			claudeCode: {
 				options: {
 					settingSources: ["user", "project", "local"],
-					disallowedTools: ["EnterPlanMode", "ExitPlanMode"],
 					perTaskStopAffordance: false,
 					mcpServersDelivery: "argv",
 					settingsDelivery: "argv",

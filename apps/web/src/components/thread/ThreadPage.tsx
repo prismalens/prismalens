@@ -62,7 +62,7 @@ import { listenKeys } from "@/hooks/use-global-shortcuts";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { useOperator } from "@/hooks/use-operator";
 import { usePageTitle } from "@/hooks/use-page-title";
-import { knownAccessLevel } from "@/lib/access-levels";
+import { knownAccessLevel, ownModeOf } from "@/lib/access-levels";
 import { browserLinks } from "@/lib/api/hooks/use-browser-orpc";
 import { useRepository } from "@/lib/api/hooks/use-repositories-orpc";
 import { useThreadContext } from "@/lib/api/hooks/use-thread-context-orpc";
@@ -1815,6 +1815,11 @@ function ThreadView({ id }: { id: string }) {
 							// What the next send runs at.
 							accessLevel:
 								nextChoice.accessLevel ?? inv.accessLevel ?? "supervised",
+							// A picked level or agent leaves it at the next send.
+							ownMode:
+								nextChoice.accessLevel || nextChoice.harness
+									? null
+									: ownModeOf(inv),
 						}}
 						onChoice={(next) => {
 							// Another agent takes the thread over at the next send; its own model, its own effort.

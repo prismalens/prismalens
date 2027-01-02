@@ -7,20 +7,91 @@
 		[
 			{
 				"tool": {
-					"id": "toolu_switch",
+					"id": "toolu_enter",
 					"title": "Enter Plan Mode",
 					"kind": "switch_mode",
 					"rawInput": {},
-					"ask": true
+					"ask": true,
+					"permissionOptions": [
+						{
+							"optionId": "yes",
+							"name": "Yes, enter plan mode",
+							"kind": "allow_once"
+						},
+						{
+							"optionId": "no",
+							"name": "No, start implementing now",
+							"kind": "reject_once"
+						}
+					],
+					"modes": {
+						"yes": "plan"
+					}
 				}
 			},
 			{
-				"say": "Mode switch was refused, proceeding with thread.\n\n"
-			},
-			{
-				"say": "Answer ready after refused mode switch.\n\nCommit d37d888 dropped ix_books_owner_lower_title, so GET /books scans the table.\n"
+				"say": "First turn in {{mode}}.\n"
 			}
 		]
+	],
+	"followUpWhen": [
+		{
+			"match": "Go on",
+			"steps": [
+				{
+					"say": "Second turn starts in {{mode}}.\n"
+				},
+				{
+					"tool": {
+						"id": "toolu_leave",
+						"title": "Ready to code?",
+						"kind": "switch_mode",
+						"rawInput": {
+							"plan": "1. Read the handler.\n2. Add the index."
+						},
+						"ask": true,
+						"permissionOptions": [
+							{
+								"optionId": "plan-auto",
+								"name": "Yes, and use auto mode",
+								"kind": "allow_always"
+							},
+							{
+								"optionId": "plan-bypass",
+								"name": "Yes, and bypass permissions",
+								"kind": "allow_always"
+							},
+							{
+								"optionId": "plan-manual",
+								"name": "Yes, manually approve edits",
+								"kind": "allow_once"
+							},
+							{
+								"optionId": "plan-no",
+								"name": "No, keep planning",
+								"kind": "reject_once"
+							}
+						],
+						"modes": {
+							"plan-auto": "auto",
+							"plan-bypass": "bypassPermissions",
+							"plan-manual": "default"
+						}
+					}
+				},
+				{
+					"say": "Second turn ends in {{mode}}.\n"
+				}
+			]
+		},
+		{
+			"match": "And now",
+			"steps": [
+				{
+					"say": "Third turn in {{mode}}.\n"
+				}
+			]
+		}
 	],
 	"images": true
 }

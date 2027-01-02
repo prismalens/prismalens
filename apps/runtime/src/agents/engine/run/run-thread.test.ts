@@ -1735,28 +1735,7 @@ describe("the agent's own mode (#673 w21)", () => {
 		});
 	});
 
-	it("refuses the agent's own switch_mode ask at Full access as mode_kept, and the run goes on to complete (#673 w21)", async () => {
-		const { events } = await collect("switch-mode", {
-			harness: "claude-code",
-			accessLevel: "full-access",
-			env: {
-				...process.env,
-				FAKE_ACP_MODE: "switch-mode",
-				FAKE_PROFILE: "claude",
-				FAKE_MODES: "",
-			},
-		});
-		const kept = events.find((e) => e.kind === "permission_answer");
-		expect(kept).toMatchObject({
-			kind: "permission_answer",
-			outcome: "mode_kept",
-			title: "Enter Plan Mode",
-			toolKind: "switch_mode",
-		});
-		expect(events.at(-1)?.kind).toBe("branch_done");
-	});
-
-	it("Given Ask always, When the agent enters plan mode with no ask, Then the run puts it back and shows the refusal (#673 w7-4)", async () => {
+	it("Given Ask always, When the agent enters plan mode with no ask, Then the run puts it back and says so (#673 w7-4)", async () => {
 		const env = {
 			...process.env,
 			FAKE_ACP_MODE: "enter-plan",
@@ -1778,6 +1757,7 @@ describe("the agent's own mode (#673 w21)", () => {
 			outcome: "mode_kept",
 			title: "EnterPlanMode",
 			toolKind: "switch_mode",
+			switched: { to: "Plan", back: true },
 		});
 		expect(events.at(-1)?.kind).toBe("branch_done");
 		expect(permissionLine(runDir)).toBe("Permission: Ask always (Manual, the agent's own mode)");
@@ -1788,12 +1768,12 @@ describe("the agent's own mode (#673 w21)", () => {
 			permission: autoApprovePolicy,
 			env: { ...env, FAKE_REFUSE_MODES: "default" },
 		});
-		// An agent that will not go back gets one refusal row, and the run still completes.
+		// An agent that will not go back is named once, and the run still completes.
 		expect(
 			stuck.events.filter(
 				(e) => e.kind === "permission_answer" && e.outcome === "mode_kept",
 			),
-		).toMatchObject([{ title: "EnterPlanMode" }]);
+		).toMatchObject([{ title: "EnterPlanMode", switched: { to: "Plan", back: false } }]);
 		expect(stuck.events.at(-1)?.kind).toBe("branch_done");
 	});
 
@@ -1881,7 +1861,6 @@ describe("the agent's own mode (#673 w21)", () => {
 		expect(options.settingSources).toEqual(["project", "local"]);
 		expect(options.strictMcpConfig).toBe(true);
 		expect(options.settings).toEqual({ disableAllHooks: true, enabledPlugins: {} });
-		expect(options.disallowedTools).toEqual(["EnterPlanMode", "ExitPlanMode"]);
 	});
 
 	it("session/new does not carry systemPrompt when kind is chat or descriptor lacks claude-meta (#817)", async () => {
@@ -5174,7 +5153,6 @@ describe("the person's own entries for PrismaLens's outside address", () => {
 		const options = await sent({}, { CLAUDE_CONFIG_DIR: configured().CLAUDE_CONFIG_DIR });
 		expect(options?.settings?.deniedMcpServers).toEqual([{ serverUrl: URL }]);
 		expect(options?.settingSources).toEqual(["user", "project", "local"]);
-		expect(options?.disallowedTools).toEqual(["EnterPlanMode", "ExitPlanMode"]);
 	});
 
 	it("a run with roots reads the project config of the roots' folder", async () => {

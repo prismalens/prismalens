@@ -444,6 +444,14 @@ Given("a thread requests a mode switch", async ({ page, unique }) => {
 	await openConversation(page);
 });
 Then(
+	"the permission control names the mode {string}",
+	async ({ page }, mode: string) => {
+		await expect(page.getByTestId("access-chip")).toHaveAccessibleName(
+			new RegExp(`${mode}, the agent's own mode`),
+		);
+	},
+);
+Then(
 	"the decision is {string} for {string}",
 	async ({ page }, outcome: string, title: string) => {
 		await page.getByTestId("decided-toggle").click();

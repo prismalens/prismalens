@@ -172,7 +172,7 @@ const RULE_DENIAL =
 
 /** The run's permission level in the brief (#673 w21). */
 function accessLine(level: AccessLevel, modeName: string): string {
-	return `Permission: ${ACCESS_LEVEL_LABEL[level]} (${modeName}, the agent's own mode). Stay in this mode; a mode switch is refused. ${RULE_DENIAL}`;
+	return `Permission: ${ACCESS_LEVEL_LABEL[level]} (${modeName}, the agent's own mode). A switch to another mode is the user's to approve; one made without asking is undone. ${RULE_DENIAL}`;
 }
 
 export interface ThreadPromptOptions {

@@ -482,46 +482,18 @@ describe("levelPolicy", () => {
 		"full-access",
 	] as const;
 
-	describe("switch_mode rejection", () => {
-		for (const level of levels) {
-			it(`rejects switch_mode (first shape) at ${level} with mode_kept`, () => {
-				const channel = createAskChannel({ timeoutMs: 5000 });
-				const policy = levelPolicy(level, channel);
-				const verdict = policy(claudeSwitchReq, ctx);
-				expect(verdict).toEqual({
-					allow: false,
-					optionId: "no",
-					outcome: "mode_kept",
-					why: "the run stays in its mode",
-				});
-			});
-
-			it(`rejects switch_mode (second shape) at ${level} with mode_kept`, () => {
-				const channel = createAskChannel({ timeoutMs: 5000 });
-				const policy = levelPolicy(level, channel);
-				const verdict = policy(codexSwitchReq, ctx);
-				expect(verdict).toEqual({
-					allow: false,
-					optionId: "no",
-					outcome: "mode_kept",
-					why: "the run stays in its mode",
-				});
-			});
-		}
-
-		it("never approves switch_mode even at full-access", () => {
-			const channel = createAskChannel({ timeoutMs: 5000 });
-			const policy = levelPolicy("full-access", channel);
-			const claudeVerdict = policy(claudeSwitchReq, ctx);
-			expect(claudeVerdict).toHaveProperty("allow", false);
-			expect(claudeVerdict).not.toHaveProperty("outcome", "allowed");
-			expect(claudeVerdict).not.toHaveProperty("outcome", "approved");
-
-			const codexVerdict = policy(codexSwitchReq, ctx);
-			expect(codexVerdict).toHaveProperty("allow", false);
-			expect(codexVerdict).not.toHaveProperty("outcome", "allowed");
-			expect(codexVerdict).not.toHaveProperty("outcome", "approved");
-		});
+	it.each(
+		levels.flatMap((level) => [
+			{ level, agent: "Claude Code", req: claudeSwitchReq, pick: { option: 0 }, optionId: "auto" },
+			{ level, agent: "Codex", req: codexSwitchReq, pick: {}, optionId: "yes" },
+		]),
+	)("a mode switch by $agent waits for the person at $level and sends the option they pick", async ({ level, req, pick, optionId }) => {
+		const channel = createAskChannel({ timeoutMs: 5000 });
+		const asked: AskContext = { ...ctx };
+		const verdict = levelPolicy(level, channel)(req, asked);
+		expect([channel.pending().map((p) => p.askId), asked.why]).toEqual([["ask1"], "mode_switch"]);
+		channel.answer("ask1", { ...APPROVE, ...pick });
+		expect(await verdict).toEqual({ allow: true, optionId, outcome: "approved" });
 	});
 
 	describe("tool kinds order and verdicts", () => {
@@ -647,18 +619,6 @@ describe("levelPolicy", () => {
 			expect(await verdict).toEqual({ allow: true, optionId: "allow_1", outcome: "approved" });
 		});
 	});
-
-	it.each(["supervised", "auto-edits", "auto", "full-access"] as const)("a mode switch is refused at %s and never reaches the person", (level) => {
-		const channelPolicy = vi.fn();
-		expect(levelPolicy(level, { policy: channelPolicy })(claudeSwitchReq, ctx)).toEqual({
-			allow: false,
-			optionId: "no",
-			outcome: "mode_kept",
-			why: "the run stays in its mode",
-		});
-		expect(channelPolicy).not.toHaveBeenCalled();
-	});
-
 });
 
 describe("levelVerdict at Auto", () => {
@@ -1030,7 +990,7 @@ describe("asks a person allowed always on a schedule (#1020 R33, CP4 OBJ-011)", 
 		const policy = levelPolicy("supervised", channel, { remembered: [...remembered, ...edits] });
 		expect(policy(ask("execute", { command: "git push origin main --force", cwd: "/w" }), ctx)).toMatchObject({ allow: false, why: "card" });
 		expect(policy(ask("edit", { file_path: "/w/b.ts" }), ctx)).toMatchObject({ allow: false, why: "card" });
-		expect(policy(ask("switch_mode", { command: "npm test", cwd: "/w" }), ctx)).toMatchObject({ allow: false, outcome: "mode_kept" });
+		expect(policy(ask("switch_mode", { command: "npm test", cwd: "/w" }), ctx)).toMatchObject({ allow: false, why: "card" });
 	});
 
 	it("an ask that is not the remembered operation still waits for a person", async () => {

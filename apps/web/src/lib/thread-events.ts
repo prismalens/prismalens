@@ -1070,10 +1070,13 @@ function levelLine(
 			outcome,
 			text: `Refused, nobody was there to approve: ${title}`,
 		};
+	const { switched } = event;
 	return {
 		kind: "level",
 		outcome,
-		text: `Mode switch refused: ${title}`,
+		text: switched
+			? `The agent switched to ${switched.to} without asking and ${switched.back ? "was set back" : "would not go back"}.`
+			: `Mode switch refused: ${title}`,
 	};
 }
 

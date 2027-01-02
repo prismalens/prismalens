@@ -387,7 +387,7 @@ export function neededAsk(
 
 /**
  * How the run answers an ask, in this order (#673 w21 ruling 2026-10-10): a request to
- * switch mode is refused at every level; PrismaLens's own read-only tools on the confirmed
+ * switch mode waits for the person at every level; PrismaLens's own read-only tools on the confirmed
  * gateway run; an operation the schedule was told to allow runs; then {@link levelVerdict}.
  * A sync verdict never shows a card.
  */
@@ -404,8 +404,11 @@ export function levelPolicy(
 ): PermissionPolicy {
 	const card = channel.policy;
 	return (req, ctx) => {
-		if (req.toolCall?.kind === "switch_mode")
-			return deny(req, "mode_kept", "the run stays in its mode");
+		// Only a person changes the level, and a mode is one.
+		if (req.toolCall?.kind === "switch_mode") {
+			ctx.why = "mode_switch";
+			return card(req, ctx);
+		}
 		if (isGatewayToolCall(req, opts.gateway)) return allowed(req, ctx, card);
 		// Only the exact operation a person allowed; anything else goes on to the card below.
 		if (isRemembered(req, opts.remembered)) return allowed(req, ctx, card);

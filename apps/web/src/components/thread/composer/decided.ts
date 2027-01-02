@@ -33,6 +33,8 @@ export function decidedForYou(
 			title: e.title ?? "A tool call",
 			toolKind,
 		};
+		// It would not go back, so nothing was decided: the transcript says so.
+		if (e.switched?.back === false) continue;
 		if (e.outcome === "allowed") {
 			if (toolKind && DECIDED_READS.has(toolKind)) continue;
 			if (isQuietCall(base.title)) continue;

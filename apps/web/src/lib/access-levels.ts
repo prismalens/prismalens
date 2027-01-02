@@ -17,6 +17,7 @@ import {
 	type HarnessId,
 	type LevelInForce,
 	levelInForce,
+	levelOfAgentMode,
 	NO_MODE_KEY,
 	resolveAccess,
 	supportedLevels,
@@ -56,6 +57,19 @@ const harnessId = (h: HarnessStatus): HarnessId => h.id as HarnessId;
 /** The agent mode a run at `level` asks for; `agent-default` where none. */
 export function levelModeId(h: HarnessStatus, level: AccessLevel): string {
 	return resolveAccess(harnessId(h), level).mode ?? NO_MODE_KEY;
+}
+
+/** The name of the agent's own mode a thread is in, where no level sets that mode; null otherwise. */
+export function ownModeOf(t: {
+	harness?: string | null;
+	agentMode?: string | null;
+	agentModeName?: string | null;
+}): string | null {
+	const agent = t.harness as HarnessId | undefined;
+	if (!agent || !HARNESS_REGISTRY[agent] || !t.agentMode) return null;
+	return levelOfAgentMode(agent, t.agentMode)
+		? null
+		: (t.agentModeName ?? t.agentMode);
 }
 
 /** The sandbox check for the mode a run at `level` runs. */
