@@ -68,13 +68,20 @@ function Combobox({
 				defaultValue={defaultValue}
 				onValueChange={(next) => onValueChange?.(next)}
 				query={query}
-				onQueryChange={setQuery}
+				// Only typing writes the search: the library also puts the chosen label there on closing.
+				onQueryChange={(next, details) => {
+					if (details.reason === "input-change") setQuery(next);
+				}}
 				onOpenChange={(open, details) => {
 					onOpenChange?.(open);
 					// Each opening starts from the whole list, not from the last search.
 					if (open) setQuery("");
 					// The search field goes with the popup, and focus with it unless it is put back.
 					else if (!LEFT.has(details.reason)) button?.focus();
+				}}
+				// Cleared once closed too: an opening the parent starts never comes through here.
+				onOpenChangeComplete={(open) => {
+					if (!open) setQuery("");
 				}}
 			>
 				{children}

@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import { expect, fn, screen, waitFor } from "storybook/test";
 import { focused, input, inView, keydown } from "@/test/story";
 import { Button } from "./button";
@@ -37,6 +38,8 @@ interface Props {
 	disabled?: boolean;
 	/** Rows of filler after Sol. */
 	more?: number;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
 function ModelPicker({
@@ -44,12 +47,16 @@ function ModelPicker({
 	chosen = "sonnet",
 	disabled,
 	more = 0,
+	open,
+	onOpenChange,
 }: Props) {
 	return (
 		<Combobox
 			defaultValue={chosen || null}
 			onValueChange={onValueChange}
 			disabled={disabled}
+			open={open}
+			onOpenChange={onOpenChange}
 		>
 			<ComboboxTrigger
 				aria-label="Model"
@@ -161,6 +168,23 @@ function InDialog(props: Props) {
 
 export const InADialog: Story = { render: (args) => <InDialog {...args} /> };
 
+/** A combobox its parent opens, as a shortcut would: the open state is the parent's. */
+function OpenedByCode(props: Props) {
+	const [open, setOpen] = useState(false);
+	return (
+		<div className="flex items-center gap-2">
+			<Button variant="text" onClick={() => setOpen(true)}>
+				Change model
+			</Button>
+			<ModelPicker {...props} open={open} onOpenChange={setOpen} />
+		</div>
+	);
+}
+
+export const OpenedByItsOpenProp: Story = {
+	render: (args) => <OpenedByCode {...args} />,
+};
+
 function InScroller(props: Props) {
 	return (
 		<div
@@ -192,8 +216,11 @@ export const Named: Story = {
 			"aria-activedescendant",
 			option("Sonnet").id,
 		);
-		await expect(option("Sonnet")).toHaveAttribute("aria-selected", "true");
-		await expect(option("Opus")).toHaveAttribute("aria-selected", "false");
+		await expect(
+			screen
+				.getAllByRole("option", { selected: true })
+				.map((each) => each.textContent),
+		).toEqual(["Sonnet"]);
 		await expect(
 			screen.getByRole("group", { name: "Careful" }),
 		).toContainElement(option("Sonnet"));
@@ -424,6 +451,23 @@ export const StartsFresh: Story = {
 		await closed();
 		await user.press("{Enter}");
 		await expect(await search()).toHaveValue("");
+		await expect(shown()).toEqual(["Haiku", "Flash", "Sonnet", "Opus", "Sol"]);
+	},
+};
+
+export const ByCodeStartsFresh: Story = {
+	name: "Opened by its open prop after a search, it starts with focus in an empty search field and the whole list @behaviour:ui-combobox#opened-by-code",
+	render: (args) => <OpenedByCode {...args} />,
+	play: async () => {
+		const { user } = await open();
+		await user.press("op");
+		await expect(shown()).toEqual(["Opus"]);
+		await user.press("{Escape}");
+		await closed();
+		await user.click(screen.getByRole("button", { name: "Change model" }));
+		const field = await search();
+		await expect(focused()).toBe(field);
+		await expect(field).toHaveValue("");
 		await expect(shown()).toEqual(["Haiku", "Flash", "Sonnet", "Opus", "Sol"]);
 	},
 };
