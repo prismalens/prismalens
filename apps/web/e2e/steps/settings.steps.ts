@@ -382,7 +382,6 @@ const optionsOf = (page: Page, menu: string) =>
 					.map(name),
 			};
 		});
-const EFFORTS = ["Low", "Medium", "High", "Extra high", "Max", "Ultra"];
 const LEVELS = ["Ask always", "Auto-accept edits", "Auto", "Full access"];
 
 Then(
@@ -393,8 +392,8 @@ Then(
 		await effort.click();
 		await expect(page.getByTestId("effort-menu")).toBeVisible();
 		expect(await optionsOf(page, "effort-menu")).toEqual({
-			all: EFFORTS,
-			off: EFFORTS.filter((e) => !offered.split(", ").includes(e)),
+			all: offered.split(", "),
+			off: [],
 			pressed: [level],
 		});
 		await page.keyboard.press("Escape");
