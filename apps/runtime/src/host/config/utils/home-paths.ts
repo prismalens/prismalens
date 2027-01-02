@@ -4,8 +4,7 @@
 /**
  * Where PrismaLens keeps everything it owns: the home `H` (PRISMALENS_HOME, data and state)
  * and the install root `I` (PRISMALENS_INSTALL_DIR, script and npm runtimes). The launcher
- * and both install scripts carry copies of this precedence;
- * `scripts/install/home-roots.json` pins every copy to it.
+ * carries a copy of this precedence; `scripts/install/home-roots.json` pins both to it.
  */
 
 import { createHash } from "node:crypto";

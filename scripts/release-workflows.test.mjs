@@ -55,22 +55,6 @@ test("scheduled and manual publishing nightlies share a queued workflow group", 
 	});
 });
 
-test("stable and nightly package publishers share a queue that keeps pending jobs", () => {
-	const queue = {
-		group: "package-managers",
-		"cancel-in-progress": false,
-		queue: "max",
-	};
-	assert.deepEqual(
-		workflow("release.yml").jobs["package-managers"].concurrency,
-		queue,
-	);
-	assert.deepEqual(
-		workflow("nightly.yml").jobs["nightly-package-managers"].concurrency,
-		queue,
-	);
-});
-
 /** Runs one step's script with `env` and stub commands; returns its GITHUB_OUTPUT and stdout. */
 function runStep(step, env, stubs = {}, cwd = undefined) {
 	const dir = mkdtempSync(join(tmpdir(), "pl-step-"));
@@ -547,41 +531,6 @@ test("the rerun workflow watches the Nightly and the cross-OS smoke as it watche
 	);
 });
 
-test("draft code changes run install ownership on Linux, leave macOS and Windows to the nightly, and skip packing", () => {
-	const { jobs } = workflow("ci.yml");
-	// A draft plan turns `ship` off (ci-plan.test.mjs), which skips `pack`.
-	assert.equal(jobs.pack.if, "needs.changes.outputs.ship == 'true'");
-	assert.deepEqual(jobs.pack.needs, ["build", "changes"]);
-	const proofs = workflow("proofs.yml").jobs;
-	assert.equal(
-		proofs.pack.if,
-		"(inputs.full || inputs.sim || (inputs.code && !inputs.ci) || inputs.suite == 'launchd-update') && !github.event.pull_request.draft && (inputs.tarballs == '' || inputs.ref != '')",
-	);
-	assert.equal(proofs["update-ownership"].if, "inputs.ownership");
-	assert.equal(
-		proofs["update-ownership"].strategy.matrix.os,
-		"${{ fromJSON(inputs.ownership_os) }}",
-	);
-	const { inputs } = workflow("proofs.yml").on.workflow_call;
-	assert.deepEqual(JSON.parse(inputs.ownership_os.default), [
-		"ubuntu-latest",
-		"macos-latest",
-		"windows-latest",
-	]);
-	assert.equal(jobs.proofs.with.ownership_os, '["ubuntu-latest"]');
-	assert.equal(
-		Object.hasOwn(workflow("nightly.yml").jobs.proofs.with, "ownership_os"),
-		false,
-	);
-	assert.equal(jobs.build.if, "needs.changes.outputs.code == 'true'");
-	assert.equal(
-		jobs.lint.if,
-		"needs.changes.outputs.skip != 'true' && needs.changes.outputs.reused != 'true'",
-	);
-	for (const id of ["test", "build", "lint"])
-		assert.doesNotMatch(String(jobs[id].if), /draft/, id);
-});
-
 /** Runs the `CI gate` assertion over a `needs` object and returns its exit status and what it printed. */
 function runGate(results, outputs) {
 	const step = workflow("ci.yml").jobs["ci-gate"].steps.find(
@@ -618,7 +567,6 @@ const DRAFT_RESULTS = {
 	"packed-intake": "skipped",
 	lint: "success",
 	e2e: "skipped",
-	installer: "skipped",
 	proofs: "success",
 };
 const DRAFT_PLAN = {
@@ -629,8 +577,6 @@ const DRAFT_PLAN = {
 	ship: "false",
 	full: "false",
 	agents: "false",
-	installer: "false",
-	ownership: "true",
 	sim: "false",
 	proofs: "true",
 	api: "true",
@@ -651,7 +597,7 @@ test("CI gate accepts the draft tier's skips only when the plan says draft", () 
 	}
 });
 
-test("CI gate stays red for a code draft whose lint, build, unit tests or ownership proofs did not run", () => {
+test("CI gate stays red for a code draft whose lint, build, unit tests or proofs did not run", () => {
 	for (const job of ["lint", "build", "test", "proofs"]) {
 		const r = runGate({ ...DRAFT_RESULTS, [job]: "skipped" }, DRAFT_PLAN);
 		assert.equal(r.status, 1, job);
@@ -664,27 +610,6 @@ test("CI gate stays red for a code draft whose lint, build, unit tests or owners
 	assert.equal(e2e.status, 1);
 });
 
-test("CI gate accepts a skipped installer test only when the plan says `installer` is false", () => {
-	const results = {
-		...DRAFT_RESULTS,
-		"test-coverage": "success",
-		pack: "success",
-		"packed-smoke": "success",
-		proofs: "success",
-	};
-	const plan = { ...DRAFT_PLAN, draft: "false" };
-	const off = runGate(results, plan);
-	assert.equal(off.status, 0, off.out);
-	for (const installer of ["true", "", undefined]) {
-		const r = runGate(results, { ...plan, installer });
-		assert.equal(r.status, 1, r.out);
-		assert.match(r.out, /did not succeed: installer=skipped\n/);
-	}
-	const failed = runGate({ ...results, installer: "failure" }, plan);
-	assert.equal(failed.status, 1, failed.out);
-	assert.match(failed.out, /did not succeed: installer=failure\n/);
-});
-
 test("CI gate accepts a reused release PR's skips of unit tests and lint only when the plan says reused", () => {
 	const results = {
 		changes: "success",
@@ -694,7 +619,6 @@ test("CI gate accepts a reused release PR's skips of unit tests and lint only wh
 		pack: "success",
 		"packed-smoke": "success",
 		"packed-intake": "success",
-		installer: "success",
 		lint: "skipped",
 		e2e: "skipped",
 		proofs: "success",
@@ -708,8 +632,6 @@ test("CI gate accepts a reused release PR's skips of unit tests and lint only wh
 		full: "true",
 		agents: "true",
 		scan: "true",
-		installer: "true",
-		ownership: "true",
 		sim: "true",
 		proofs: "true",
 		api: "true",
@@ -1096,87 +1018,31 @@ const ran = (results) =>
 		.sort();
 
 const EVERY_RELEASE_JOB = [
-	"candidate-admission",
 	"desktop",
 	"draft",
 	"inventory",
 	"launcher",
-	"mirror",
-	"mirror-notes",
 	"npm",
-	"package-managers",
 	"publish-release",
 	"release-please",
 	"release-side-checks",
 	"standalone",
 	"sums",
 	"upgrade-chain",
-	"verify-install",
-	"windows-draft-install",
 ];
 
-test("the dispatch takes a required tag and a boolean dry-run that is off by default", () => {
+test("the dispatch takes one required input, the tag", () => {
 	const { inputs } = workflow("release.yml").on.workflow_dispatch;
-	assert.deepEqual(Object.keys(inputs), [
-		"tag",
-		"dry-run",
-		"rehearsal",
-		"version",
-		"rehearsal-fault",
-	]);
+	assert.deepEqual(Object.keys(inputs), ["tag"]);
 	assert.equal(inputs.tag.required, true);
-	assert.deepEqual(
-		[inputs["dry-run"].type, inputs["dry-run"].required],
-		["boolean", false],
-	);
-	assert.equal(inputs["dry-run"].default, false);
 });
 
-test("a release push and a dispatch without dry-run run every release job, the Windows gate included", () => {
+test("a release push and a dispatch run every release job", () => {
 	assert.deepEqual(ran(simulate({ event: "push" })), EVERY_RELEASE_JOB);
 	assert.deepEqual(
-		ran(simulate({ event: "workflow_dispatch", inputs: { "dry-run": false } })),
+		ran(simulate({ event: "workflow_dispatch" })),
 		EVERY_RELEASE_JOB,
 	);
-});
-
-test("a dry run runs the Windows gate and nothing that builds, publishes or edits the release", () => {
-	const results = simulate({
-		event: "workflow_dispatch",
-		inputs: { "dry-run": true },
-	});
-	assert.deepEqual(ran(results), [
-		"draft",
-		"release-please",
-		"windows-draft-install",
-	]);
-	const { jobs } = workflow("release.yml");
-	const mutations = ran(results).flatMap((id) =>
-		(jobs[id].steps ?? [])
-			.filter((step) => !step.if || !step.if.includes("inputs.rehearsal"))
-			.map((step) => step.run ?? "")
-			.filter((r) =>
-				/gh release (create|edit|upload|delete)|pack-launcher\.mjs --publish|git push/.test(
-					r,
-				),
-			),
-	);
-	assert.deepEqual(mutations, []);
-});
-
-test("a dry run runs draft and the Windows gate with RELEASE_ENABLED unset or false", () => {
-	for (const enabled of ["", "false"])
-		assert.deepEqual(
-			ran(
-				simulate({
-					event: "workflow_dispatch",
-					inputs: { "dry-run": true },
-					enabled,
-				}),
-			),
-			["draft", "release-please", "windows-draft-install"],
-			`RELEASE_ENABLED=${enabled}`,
-		);
 });
 
 test("a push and a dispatch without dry-run run no release job while RELEASE_ENABLED is unset or false", () => {
@@ -1198,22 +1064,6 @@ test("a push and a dispatch without dry-run run no release job while RELEASE_ENA
 			`dispatch, RELEASE_ENABLED=${enabled}`,
 		);
 	}
-});
-
-test("a dry run whose draft job fails does not run the Windows gate, with or without RELEASE_ENABLED", () => {
-	for (const enabled of ["", "true"])
-		assert.deepEqual(
-			ran(
-				simulate({
-					event: "workflow_dispatch",
-					inputs: { "dry-run": true },
-					enabled,
-					ends: { draft: "failure" },
-				}),
-			),
-			["draft", "release-please"],
-			`RELEASE_ENABLED=${enabled}`,
-		);
 });
 
 // The 0.5 publishing hold (#1400): NIGHTLY_PUBLISH parks drafting on both triggers, and every job
@@ -1244,10 +1094,8 @@ const NIGHT_PROOFS = [
 	"windows-journeys",
 ];
 const NIGHT_PUBLICATION = [
-	"candidate-admission",
 	"nightly-desktop",
 	"nightly-draft",
-	"nightly-package-managers",
 	"nightly-sums",
 	"nightly-standalone",
 	"publish",
@@ -1324,86 +1172,15 @@ test("exactly the jobs that publish a release or a package declare the publish e
 			.map(([id, job]) => `${file}:${id}=${JSON.stringify(job.environment)}`),
 	);
 	assert.deepEqual(declared.sort(), [
-		'nightly.yml:nightly-package-managers="publish"',
 		'nightly.yml:publish="publish"',
 		'release.yml:npm="publish"',
-		'release.yml:package-managers="publish"',
 		'release.yml:publish-release="publish"',
 	]);
 });
 
-test("a failed Windows gate leaves publish-release, mirror, mirror-notes, npm, package-managers and verify-install skipped", () => {
-	const results = simulate({
-		event: "push",
-		ends: { "windows-draft-install": "failure" },
-	});
-	assert.deepEqual(
-		Object.keys(results)
-			.filter((id) => results[id] === "skipped")
-			.sort(),
-		[
-			"mirror",
-			"mirror-notes",
-			"mirror-rehearsal",
-			"npm",
-			"package-managers",
-			"publish-release",
-			"verify-install",
-		],
-	);
-});
-
-test("a failed sums job skips both the Windows gate and publish-release on a real release", () => {
+test("a failed sums job skips publish-release", () => {
 	const results = simulate({ event: "push", ends: { sums: "failure" } });
-	assert.deepEqual(
-		[results["windows-draft-install"], results["publish-release"]],
-		["skipped", "skipped"],
-	);
-});
-
-test("mirror-notes waits on mirror, so a failed mirror leaves the notes on their GitHub links", () => {
-	const results = simulate({ event: "push", ends: { mirror: "failure" } });
-	assert.equal(results["mirror-notes"], "skipped");
-	assert.deepEqual(workflow("release.yml").jobs["mirror-notes"].needs, [
-		"draft",
-		"publish-release",
-		"mirror",
-	]);
-});
-
-test("the Windows gate is a bounded windows-latest job after sums whose steps cannot be skipped or forgiven", () => {
-	const { jobs } = workflow("release.yml");
-	const gate = jobs["windows-draft-install"];
-	assert.equal(gate["runs-on"], "windows-latest");
-	assert.equal(gate["timeout-minutes"], 20);
-	assert.deepEqual(gate.needs, ["draft", "sums"]);
-	assert.deepEqual(jobs["publish-release"].needs, [
-		"draft",
-		"sums",
-		"inventory",
-		"upgrade-chain",
-		"release-side-checks",
-		"windows-draft-install",
-		"candidate-admission",
-	]);
-	assert.deepEqual(
-		[gate, ...gate.steps].filter((s) => "continue-on-error" in s),
-		[],
-	);
-	assert.deepEqual(
-		gate.steps
-			.filter((s) => "if" in s)
-			.map((s) => [s.uses.split("@")[0], s.if]),
-		[["actions/upload-artifact", "always()"]],
-	);
-});
-
-test("the Windows gate checks out the dispatching commit on a dry run and the release tag otherwise", () => {
-	const gate = workflow("release.yml").jobs["windows-draft-install"];
-	assert.equal(
-		gate.steps[0].with.ref,
-		"${{ github.event_name == 'workflow_dispatch' && inputs.dry-run && github.sha || needs.draft.outputs.tag }}",
-	);
+	assert.equal(results["publish-release"], "skipped");
 });
 
 test("the workflow publisher allow-list matches, and the Windows gate is not a publishing job", () => {
@@ -1415,694 +1192,10 @@ test("the workflow publisher allow-list matches, and the Windows gate is not a p
 	);
 });
 
-function spawnPowerShell(exe, args, env = {}) {
-	const cache = mkdtempSync(join(tmpdir(), "pl-pwsh-cache-"));
-	try {
-		// Concurrent pwsh starts can corrupt a shared startup profile (PowerShell/PowerShell#26528).
-		return spawnSync(exe, args, {
-			encoding: "utf8",
-			env: { ...process.env, ...env, XDG_CACHE_HOME: cache },
-		});
-	} finally {
-		rmSync(cache, { recursive: true, force: true });
-	}
-}
-
-const POWERSHELL = ["pwsh", "powershell"].find(
-	(exe) =>
-		spawnPowerShell(exe, [
-			"-NoProfile",
-			"-NonInteractive",
-			"-Command",
-			"exit 0",
-		]).status === 0,
-);
-const needsPowerShell = {
-	skip: POWERSHELL ? false : "no pwsh or powershell on PATH to run the step",
-};
-
-const needsWindowsShortcut = {
-	skip:
-		process.platform === "win32" && POWERSHELL
-			? false
-			: "a .lnk shortcut needs Windows (WScript.Shell) and PowerShell",
-};
-
-const gateStep = (name) =>
-	workflow("release.yml").jobs["windows-draft-install"].steps.find(
-		(s) => s.name === name,
-	);
-
-/** Runs one gate step's script after `stubs`; a throw is reported as `THREW: <message>`. */
-function runPwsh(step, env, stubs) {
-	const dir = mkdtempSync(join(tmpdir(), "pl-pwsh-"));
-	const body = join(dir, "step.ps1");
-	const main = join(dir, "main.ps1");
-	writeFileSync(body, `\ufeff${step.run}`);
-	writeFileSync(
-		main,
-		`\ufeff${stubs}\ntry { . '${body}' } catch { [Console]::Out.WriteLine("THREW: $($_.Exception.Message)"); exit 1 }\nexit 0\n`,
-	);
-	const r = spawnPowerShell(
-		POWERSHELL,
-		[
-			"-NoProfile",
-			"-NonInteractive",
-			"-ExecutionPolicy",
-			"Bypass",
-			"-File",
-			main,
-		],
-		env,
-	);
-	return {
-		status: r.status,
-		lines: r.stdout.split(/\r?\n/).filter(Boolean),
-		stderr: r.stderr,
-	};
-}
-
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
-/** Runs the staging step with a gh that copies `files` into the download directory. */
-function stageDraft({ files = {}, sumsSha256 = "", ghExit = "0" } = {}) {
-	const temp = mkdtempSync(join(tmpdir(), "pl-stage-"));
-	const fixture = join(temp, "fixture");
-	mkdirSync(fixture);
-	for (const [name, data] of Object.entries(files))
-		writeFileSync(join(fixture, name), data);
-	const envFile = join(temp, "env");
-	const r = runPwsh(
-		gateStep("Stage the draft release's exact assets"),
-		{
-			RUNNER_TEMP: temp,
-			GITHUB_ENV: envFile,
-			GITHUB_REPOSITORY: "prismalens/prismalens",
-			TAG: "v0.5.7",
-			VERSION: "0.5.7",
-			SUMS_SHA256: sumsSha256,
-			FIXTURE: fixture,
-			GH_EXIT: ghExit,
-		},
-		'function gh { [Console]::Out.WriteLine("GH " + ($args -join " ")); Copy-Item -Path (Join-Path $env:FIXTURE "*") -Destination $args[4]; $global:LASTEXITCODE = [int]$env:GH_EXIT }',
-	);
-	const root = join(temp, "draft-stage");
-	return {
-		...r,
-		root,
-		stageDir: existsSync(envFile)
-			? readFileSync(envFile, "utf8").replace(/^﻿/, "").trim()
-			: null,
-	};
-}
-
-const STAGED = {
-	"install.ps1": "installer",
-	"prismalens-0.5.7-win32-x64.zip": "archive",
-};
-// One text-mode line, and one binary-mode line with an upper-case digest.
-const STAGED_SUMS = `${sha256("installer")}  install.ps1\n${sha256("archive").toUpperCase()} *prismalens-0.5.7-win32-x64.zip\n`;
-const withSums = (files) => ({ ...files, SHA256SUMS: STAGED_SUMS });
-
-test(
-	"the gate stages every asset of the tagged release under v<version> and fails when the download does",
-	needsPowerShell,
-	() => {
-		const files = {
-			"install.ps1": "installer",
-			"prismalens-0.5.7-win32-x64.zip": "archive",
-		};
-		const ok = stageDraft({ files });
-		assert.equal(ok.status, 0, ok.stderr);
-		assert.equal(
-			ok.lines[0],
-			`GH release download v0.5.7 -D ${join(ok.root, "v0.5.7")} --repo prismalens/prismalens`,
-		);
-		assert.equal(ok.stageDir, `STAGE_DIR=${ok.root}`);
-		const stageDir = ok.stageDir.slice("STAGE_DIR=".length);
-		assert.deepEqual(
-			Object.keys(files).map((name) =>
-				readFileSync(join(stageDir, "v0.5.7", name), "utf8"),
-			),
-			Object.values(files),
-		);
-		const bad = stageDraft({ files, ghExit: "1" });
-		assert.equal(bad.status, 1, bad.stderr);
-		assert.equal(
-			bad.lines.at(-1),
-			"THREW: gh release download failed with exit 1",
-		);
-		assert.equal(bad.stageDir, null);
-	},
-);
-
-test("the gate's staging step takes the expected SHA256SUMS digest from the sums job", () => {
-	assert.equal(
-		gateStep("Stage the draft release's exact assets").env.SUMS_SHA256,
-		"${{ needs.sums.outputs.sums-sha256 }}",
-	);
-});
-
-test(
-	"the gate accepts staged assets that match SHA256SUMS, checked against the sums job's digest or without one",
-	needsPowerShell,
-	() => {
-		for (const sumsSha256 of [sha256(STAGED_SUMS), ""]) {
-			const r = stageDraft({ files: withSums(STAGED), sumsSha256 });
-			assert.equal(r.status, 0, `${r.lines.join("\n")}\n${r.stderr}`);
-			assert.equal(r.stageDir, `STAGE_DIR=${r.root}`);
-		}
-	},
-);
-
-test(
-	"the gate fails when the staged SHA256SUMS is not the one the sums job hashed",
-	needsPowerShell,
-	() => {
-		const expected = sha256("another SHA256SUMS");
-		const r = stageDraft({ files: withSums(STAGED), sumsSha256: expected });
-		assert.equal(r.status, 1, r.stderr);
-		assert.equal(
-			r.lines.at(-1),
-			`THREW: staged SHA256SUMS digest ${sha256(STAGED_SUMS)} != expected ${expected}`,
-		);
-		assert.equal(r.stageDir, null);
-	},
-);
-
-test(
-	"the gate fails when the sums job published a digest and no SHA256SUMS was staged",
-	needsPowerShell,
-	() => {
-		const r = stageDraft({ files: STAGED, sumsSha256: sha256(STAGED_SUMS) });
-		assert.equal(r.status, 1, r.stderr);
-		assert.equal(
-			r.lines.at(-1),
-			"THREW: missing SHA256SUMS in staged draft assets",
-		);
-		assert.equal(r.stageDir, null);
-	},
-);
-
-test(
-	"the gate fails on a staged asset whose hash differs from its SHA256SUMS line, with or without the sums digest",
-	needsPowerShell,
-	() => {
-		const files = withSums({
-			...STAGED,
-			"prismalens-0.5.7-win32-x64.zip": "tampered",
-		});
-		for (const sumsSha256 of [sha256(STAGED_SUMS), ""]) {
-			const r = stageDraft({ files, sumsSha256 });
-			assert.equal(r.status, 1, r.stderr);
-			assert.equal(
-				r.lines.at(-1),
-				`THREW: staged asset prismalens-0.5.7-win32-x64.zip hash ${sha256("tampered")} != ${sha256("archive").toUpperCase()}`,
-			);
-			assert.equal(r.stageDir, null);
-		}
-	},
-);
-
-test(
-	"the gate fails when an asset listed in SHA256SUMS was not staged, with or without the sums digest",
-	needsPowerShell,
-	() => {
-		const files = withSums({ "install.ps1": "installer" });
-		for (const sumsSha256 of [sha256(STAGED_SUMS), ""]) {
-			const r = stageDraft({ files, sumsSha256 });
-			assert.equal(r.status, 1, r.stderr);
-			assert.equal(
-				r.lines.at(-1),
-				"THREW: missing staged asset listed in SHA256SUMS: prismalens-0.5.7-win32-x64.zip",
-			);
-			assert.equal(r.stageDir, null);
-		}
-	},
-);
-
-test(
-	"the gate fails when no install.ps1 was staged under v<version>, with the sums digest or on a dry run without one",
-	needsPowerShell,
-	() => {
-		const archive = { "prismalens-0.5.7-win32-x64.zip": "archive" };
-		for (const [files, sumsSha256] of [
-			[{ ...archive }, ""],
-			[withSums(archive), ""],
-			[withSums(archive), sha256(STAGED_SUMS)],
-		]) {
-			const r = stageDraft({ files, sumsSha256 });
-			assert.equal(r.status, 1, r.stderr);
-			assert.equal(
-				r.lines.at(-1),
-				"THREW: missing staged install.ps1 in v0.5.7",
-			);
-			assert.equal(r.stageDir, null);
-		}
-	},
-);
-
-const RUN_INSTALL = "Run install.ps1 against the staged draft assets";
-
-/** An install.ps1 that says which copy ran and with what, then exits `exit` when it is not 0. */
-const fakeInstaller = (copy, exit = 0) =>
-	`param([string]$Version, [switch]$NoModifyPath)\n[Console]::Out.WriteLine("INSTALL ${copy} version=$Version nomodify=$NoModifyPath base=$env:PRISMALENS_RELEASE_BASE_URL pinned=$env:PRISMALENS_VERSION desktop=$env:PRISMALENS_DESKTOP")\n${exit ? `exit ${exit}\n` : ""}`;
-
-/** Runs the install step with a staged and a checked-out install.ps1; a `null` one is absent. */
-function runInstall({
-	dryRun,
-	staged = fakeInstaller("staged"),
-	checkout = fakeInstaller("checkout"),
-}) {
-	const temp = mkdtempSync(join(tmpdir(), "pl-install-"));
-	const stage = join(temp, "draft-stage");
-	const stagedPath = join(stage, "v0.5.7", "install.ps1");
-	for (const [path, script] of [
-		[stagedPath, staged],
-		[join(temp, "scripts", "install", "install.ps1"), checkout],
-	]) {
-		mkdirSync(dirname(path), { recursive: true });
-		if (script !== null) writeFileSync(path, script);
-	}
-	const localAppData = join(temp, "local");
-	const r = runPwsh(
-		gateStep(RUN_INSTALL),
-		{
-			DRY_RUN: dryRun,
-			GITHUB_WORKSPACE: temp,
-			GITHUB_ENV: join(temp, "env"),
-			LOCALAPPDATA: localAppData,
-			STAGE_DIR: stage,
-			VERSION: "0.5.7",
-		},
-		"",
-	);
-	return {
-		...r,
-		stagedPath,
-		ranLine: (copy) =>
-			`INSTALL ${copy} version=0.5.7 nomodify=True base=file:///${stage.replaceAll("\\", "/")} pinned=0.5.7 desktop=1`,
-		noWrapper: `THREW: missing installed CLI wrapper at ${join(localAppData, "prismalens", "bin", "pl.cmd")}`,
-	};
-}
-
-test("the gate's install step is told whether the run is a dry run", () => {
-	assert.equal(
-		gateStep(RUN_INSTALL).env.DRY_RUN,
-		"${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}",
-	);
-});
-
-test(
-	"a real release runs the staged install.ps1 on the staged assets at the pinned version and fails when no CLI was installed",
-	needsPowerShell,
-	() => {
-		for (const dryRun of ["false", ""]) {
-			const r = runInstall({ dryRun });
-			assert.equal(r.status, 1, r.stderr);
-			assert.deepEqual(r.lines, [r.ranLine("staged"), r.noWrapper]);
-		}
-	},
-);
-
-test(
-	"a real release fails when the staged install.ps1 exits non-zero, though the checkout's would succeed",
-	needsPowerShell,
-	() => {
-		const r = runInstall({
-			dryRun: "false",
-			staged: fakeInstaller("staged", 4),
-		});
-		assert.equal(r.status, 1, r.stderr);
-		assert.deepEqual(r.lines, [
-			r.ranLine("staged"),
-			"THREW: install.ps1 exited with 4",
-		]);
-	},
-);
-
-test(
-	"a dry run runs the checkout's install.ps1 and not the staged one",
-	needsPowerShell,
-	() => {
-		const r = runInstall({
-			dryRun: "true",
-			staged: fakeInstaller("staged", 4),
-		});
-		assert.equal(r.status, 1, r.stderr);
-		assert.deepEqual(r.lines, [r.ranLine("checkout"), r.noWrapper]);
-	},
-);
-
-test(
-	"the install step fails without a staged install.ps1, on a real release and on a dry run, and runs no installer",
-	needsPowerShell,
-	() => {
-		for (const dryRun of ["false", "true"]) {
-			const r = runInstall({ dryRun, staged: null });
-			assert.equal(r.status, 1, r.stderr);
-			assert.deepEqual(r.lines, [
-				`THREW: missing staged install.ps1 at ${r.stagedPath}`,
-			]);
-		}
-	},
-);
-
-// An install.ps1 that installs a pl.cmd printing $PL_PRINTS, the desktop exe, and a Start menu
-// shortcut to it ("exe"), to another file ("other") or none ("none").
-const SHORTCUT_INSTALLER = [
-	"param([string]$Version, [switch]$NoModifyPath)",
-	'$bin = Join-Path $env:LOCALAPPDATA "prismalens\\bin"',
-	'$desktop = Join-Path $env:LOCALAPPDATA "prismalens\\desktop\\$Version"',
-	"New-Item -ItemType Directory -Force -Path $bin, $desktop, $env:PROGRAMS_DIR | Out-Null",
-	'Set-Content -LiteralPath (Join-Path $bin "pl.cmd") -Value "@echo $env:PL_PRINTS" -Encoding ascii',
-	'Set-Content -LiteralPath (Join-Path $desktop "PrismaLens.exe") -Value "app"',
-	'Set-Content -LiteralPath $env:OTHER_EXE -Value "other"',
-	'if ($env:LNK_KIND -ne "none") {',
-	"  $s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $env:PROGRAMS_DIR 'PrismaLens.lnk'))",
-	'  $s.TargetPath = if ($env:LNK_KIND -eq "exe") { Join-Path $desktop "PrismaLens.exe" } else { $env:OTHER_EXE }',
-	"  $s.Save()",
-	"}",
-	"",
-].join("\n");
-
-/** Runs the install step with SHORTCUT_INSTALLER, its Start menu redirected to a scratch folder. */
-function installWithShortcut({ prints = "0.5.7", lnk = "exe" } = {}) {
-	// The long path, as the shortcut reports its target.
-	const temp = realpathSync.native(mkdtempSync(join(tmpdir(), "pl-lnk-")));
-	const stage = join(temp, "draft-stage");
-	mkdirSync(join(stage, "v0.5.7"), { recursive: true });
-	writeFileSync(join(stage, "v0.5.7", "install.ps1"), SHORTCUT_INSTALLER);
-	const localAppData = join(temp, "local");
-	const programs = join(temp, "programs");
-	const githubEnv = join(temp, "env");
-	const r = runPwsh(
-		gateStep(RUN_INSTALL),
-		{
-			DRY_RUN: "false",
-			GITHUB_WORKSPACE: temp,
-			GITHUB_ENV: githubEnv,
-			LOCALAPPDATA: localAppData,
-			STAGE_DIR: stage,
-			VERSION: "0.5.7",
-			PL_PRINTS: prints,
-			LNK_KIND: lnk,
-			PROGRAMS_DIR: programs,
-			OTHER_EXE: join(temp, "Other.exe"),
-		},
-		[
-			"function Join-Path { param($Path, $ChildPath)",
-			'  if ($Path -eq [Environment]::GetFolderPath("Programs")) { $Path = $env:PROGRAMS_DIR }',
-			"  Microsoft.PowerShell.Management\\Join-Path -Path $Path -ChildPath $ChildPath",
-			"}",
-		].join("\n"),
-	);
-	return {
-		...r,
-		lnk: join(programs, "PrismaLens.lnk"),
-		exe: join(localAppData, "prismalens", "desktop", "0.5.7", "PrismaLens.exe"),
-		other: join(temp, "Other.exe"),
-		githubEnv: existsSync(githubEnv)
-			? readFileSync(githubEnv, "utf8").replace(/^﻿/, "").trim()
-			: null,
-	};
-}
-
-test(
-	"the gate's install step passes on the pinned version and a Start menu shortcut to the installed exe, and exports SHORTCUT",
-	needsWindowsShortcut,
-	() => {
-		const r = installWithShortcut();
-		assert.equal(r.status, 0, `${r.lines.join("\n")}\n${r.stderr}`);
-		assert.deepEqual(r.lines, []);
-		assert.equal(r.githubEnv, `SHORTCUT=${r.lnk}`);
-	},
-);
-
-test(
-	"the gate's install step throws on a wrong version, a missing shortcut and a shortcut to another executable",
-	needsWindowsShortcut,
-	() => {
-		const wrongVersion = installWithShortcut({ prints: "0.5.6" });
-		const noShortcut = installWithShortcut({ lnk: "none" });
-		const otherTarget = installWithShortcut({ lnk: "other" });
-		assert.deepEqual(
-			[wrongVersion, noShortcut, otherTarget].map((r) => [
-				r.status,
-				r.lines,
-				r.githubEnv,
-			]),
-			[
-				[1, ["THREW: pl --version printed '0.5.6', expected '0.5.7'"], null],
-				[
-					1,
-					[
-						`THREW: missing Start menu shortcut at ${noShortcut.lnk} (desktop app was not installed)`,
-					],
-					null,
-				],
-				[
-					1,
-					[
-						`THREW: shortcut target '${otherTarget.other}' does not point to '${otherTarget.exe}'`,
-					],
-					null,
-				],
-			],
-		);
-	},
-);
-
-// A batch file stands in for the app: it records how it was started, takes the workspace lock as
-// the app does, then writes, lingers and exits as told, releasing the lock unless KEEP_LOCK.
-const FAKE_APP = [
-	"@echo off",
-	'>"%APP_LOG%" echo smoke=%PRISMALENS_DESKTOP_SMOKE% launcher=%PRISMALENS_DESKTOP_SMOKE_LAUNCHER% telemetry=%PRISMALENS_TELEMETRY% workspace=%PRISMALENS_HOME% cwd=%CD%',
-	'mkdir "%PRISMALENS_HOME%" 2>nul',
-	'>"%PRISMALENS_HOME%\\prismalens.lock" echo held',
-	'if exist "%PRISMALENS_HOME%\\prismalens.lock" >>"%APP_LOG%" echo lock taken',
-	'if defined PNG_SOURCE copy /y "%PNG_SOURCE%" "%PRISMALENS_DESKTOP_SMOKE%" >nul',
-	'>"%APP_READY%" echo ready',
-	'for /l %%i in (1,1,%LINGER%) do if not exist "%APP_STOP%" ping -n 2 127.0.0.1 >nul',
-	'if not defined KEEP_LOCK del "%PRISMALENS_HOME%\\prismalens.lock"',
-	"exit %APP_EXIT%",
-	"",
-].join("\r\n");
-
-// Holds Start-Process until the app has done its writes, so a no-op Start-Sleep cannot outrun it.
-const WAIT_FOR_APP = [
-	"function Start-Sleep { }",
-	"function Start-Process {",
-	"  param($FilePath, $WorkingDirectory, [switch]$PassThru)",
-	"  $p = Microsoft.PowerShell.Management\\Start-Process @PSBoundParameters",
-	"  while (-not (Test-Path $env:APP_READY) -and -not $p.HasExited) { Microsoft.PowerShell.Utility\\Start-Sleep -Milliseconds 50 }",
-	'  if ($env:HANG) { [Console]::Out.WriteLine("PID $($p.Id)"); $p | Add-Member -Force -MemberType ScriptMethod -Name WaitForExit -Value { param($ms) [Console]::Out.WriteLine("WAIT $ms"); $false } }',
-	"  $p",
-	"}",
-].join("\n");
-
-/**
- * Runs the desktop step against a real shortcut to the fake app. `png` is the screenshot's
- * size (-1: none); `shortcut` is "app", "dangling" (target absent) or "absent" (no .lnk).
- */
-function openApp({
-	png = 10001,
-	exit = 0,
-	keepsLock = false,
-	linger = false,
-	hang = false,
-	leftover,
-	shortcut = "app",
-	stubs = "",
-} = {}) {
-	// The long path, as the shortcut and `%CD%` report it.
-	const temp = realpathSync.native(mkdtempSync(join(tmpdir(), "pl-smoke-")));
-	const appDir = join(temp, "app");
-	mkdirSync(appDir);
-	const app = join(temp, "PrismaLens.cmd");
-	if (shortcut === "app") writeFileSync(app, FAKE_APP);
-	const source = join(temp, "source.png");
-	if (png >= 0) writeFileSync(source, Buffer.alloc(png));
-	const localAppData = join(temp, "local");
-	const log = join(temp, "app.log");
-	const stop = join(temp, "stop");
-	const r = runPwsh(
-		gateStep("Open the installed desktop app and assert its window comes up"),
-		{
-			GITHUB_WORKSPACE: temp,
-			RUNNER_TEMP: temp,
-			LOCALAPPDATA: localAppData,
-			SHORTCUT: join(temp, "PrismaLens.lnk"),
-			SHORTCUT_KIND: shortcut,
-			APP: app,
-			APP_DIR: appDir,
-			APP_LOG: log,
-			APP_READY: join(temp, "ready"),
-			APP_STOP: stop,
-			APP_EXIT: String(exit),
-			PNG_SOURCE: png >= 0 ? source : "",
-			KEEP_LOCK: keepsLock ? "1" : "",
-			LINGER: linger ? "60" : "0",
-			HANG: hang ? "1" : "",
-			LEFTOVER: leftover ? leftover(localAppData) : "",
-		},
-		[
-			'if ($env:SHORTCUT_KIND -ne "absent") {',
-			"  $s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:SHORTCUT)",
-			"  $s.TargetPath = $env:APP; $s.WorkingDirectory = $env:APP_DIR; $s.Save()",
-			"}",
-			"function Get-Process { param($Name) if ($Name -eq 'PrismaLens' -and $env:LEFTOVER) { [pscustomobject]@{ Path = $env:LEFTOVER } } }",
-			stubs,
-		].join("\n"),
-	);
-	writeFileSync(stop, "");
-	return {
-		...r,
-		app,
-		appDir,
-		png: join(temp, "draft-desktop-smoke.png"),
-		workspace: join(temp, "draft-desktop-ws"),
-		started: existsSync(log) ? readFileSync(log, "utf8").trim() : null,
-	};
-}
-
-const passLine = (r) =>
-	`ok: desktop app rendered ${r.png} (10001 bytes), exited 0, and released ${join(r.workspace, "prismalens.lock")}`;
-
-test(
-	"the gate launches the shortcut's target in its working directory in smoke mode and passes on a screenshot over 10000 bytes, exit 0 and a released lock",
-	needsWindowsShortcut,
-	() => {
-		const r = openApp();
-		assert.equal(r.status, 0, `${r.lines.join("\n")}\n${r.stderr}`);
-		assert.equal(
-			r.started,
-			`smoke=${r.png} launcher=1 telemetry=off workspace=${r.workspace} cwd=${r.appDir}\r\nlock taken`,
-		);
-		assert.deepEqual(r.lines, [passLine(r)]);
-		assert.equal(existsSync(join(r.workspace, "prismalens.lock")), false);
-	},
-);
-
-test(
-	"the gate fails when the shortcut's target does not exist",
-	needsWindowsShortcut,
-	() => {
-		const r = openApp({ shortcut: "dangling" });
-		assert.equal(r.status, 1, r.stderr);
-		assert.deepEqual(r.lines, [`THREW: shortcut target missing: ${r.app}`]);
-	},
-);
-
-test(
-	"the gate fails when the shortcut has no target",
-	needsWindowsShortcut,
-	() => {
-		const r = openApp({ shortcut: "absent" });
-		assert.equal(r.status, 1, r.stderr);
-		assert.deepEqual(r.lines, ["THREW: shortcut target missing: "]);
-	},
-);
-
-test(
-	"the gate fails when the app exits before writing a screenshot",
-	needsWindowsShortcut,
-	() => {
-		const r = openApp({ png: -1, exit: 3 });
-		assert.equal(r.status, 1, r.stderr);
-		assert.deepEqual(r.lines, [
-			"THREW: desktop app exited prematurely (code 3) before rendering screenshot",
-		]);
-	},
-);
-
-test(
-	"the gate fails when a running app writes no screenshot",
-	needsWindowsShortcut,
-	() => {
-		const r = openApp({ png: -1, linger: true, stubs: WAIT_FOR_APP });
-		assert.equal(r.status, 1, r.stderr);
-		assert.deepEqual(r.lines, [
-			"THREW: desktop app did not render a smoke screenshot within 180s",
-		]);
-	},
-);
-
-test(
-	"the gate fails on a screenshot of 10000 bytes",
-	needsWindowsShortcut,
-	() => {
-		const r = openApp({ png: 10000, linger: true, stubs: WAIT_FOR_APP });
-		assert.equal(r.status, 1, r.stderr);
-		assert.deepEqual(r.lines, [
-			"THREW: desktop screenshot is too small (10000 bytes); window may be blank",
-		]);
-	},
-);
-
-test(
-	"the gate fails when the app has not exited 30s after its screenshot",
-	needsWindowsShortcut,
-	() => {
-		const r = openApp({ linger: true, hang: true, stubs: WAIT_FOR_APP });
-		assert.equal(r.status, 1, r.stderr);
-		const pid = /^PID (\d+)$/.exec(r.lines[0])?.[1];
-		assert.deepEqual(r.lines, [
-			`PID ${pid}`,
-			"WAIT 30000",
-			`THREW: desktop app process (pid ${pid}) did not exit within 30s`,
-		]);
-	},
-);
-
-test(
-	"the gate fails on a non-zero exit even with a screenshot over 10000 bytes and the lock released",
-	needsWindowsShortcut,
-	() => {
-		const r = openApp({ exit: 7 });
-		assert.equal(r.status, 1, r.stderr);
-		assert.deepEqual(r.lines, [
-			"THREW: desktop app exited with non-zero code 7",
-		]);
-	},
-);
-
-test(
-	"the gate fails when the app keeps prismalens.lock after exiting 0",
-	needsWindowsShortcut,
-	() => {
-		const r = openApp({ keepsLock: true, stubs: WAIT_FOR_APP });
-		assert.equal(r.status, 1, r.stderr);
-		assert.deepEqual(r.lines, [
-			`THREW: desktop app did not exit cleanly; ${join(r.workspace, "prismalens.lock")} still exists`,
-		]);
-	},
-);
-
-test(
-	"the gate fails when a PrismaLens process from the desktop install is still running, and ignores one from elsewhere",
-	needsWindowsShortcut,
-	() => {
-		const installed = openApp({
-			leftover: (local) =>
-				join(local, "prismalens", "desktop", "0.5.7", "PrismaLens.exe"),
-			stubs: WAIT_FOR_APP,
-		});
-		assert.equal(installed.status, 1, installed.stderr);
-		assert.deepEqual(installed.lines, [
-			"THREW: desktop app process is still running after 30s",
-		]);
-		const other = openApp({
-			leftover: (local) => join(local, "elsewhere", "PrismaLens.exe"),
-			stubs: WAIT_FOR_APP,
-		});
-		assert.equal(other.status, 0, other.stderr);
-		assert.deepEqual(other.lines, [passLine(other)]);
-	},
-);
-
 /** Runs the draft step with a gh that answers `isDraft` for the release and no current latest. */
-function resolveDraft(dryRun, isDraft) {
+function resolveDraft(isDraft) {
 	const step = workflow("release.yml").jobs.draft.steps.find(
 		(s) => s.id === "r",
 	);
@@ -2119,7 +1212,6 @@ function resolveDraft(dryRun, isDraft) {
 		env: {
 			...process.env,
 			TAG: "v0.5.6",
-			DRY_RUN: dryRun,
 			GH_TOKEN: "x",
 			GITHUB_OUTPUT: output,
 			GITHUB_REPOSITORY: "prismalens/prismalens",
@@ -2129,28 +1221,18 @@ function resolveDraft(dryRun, isDraft) {
 	return [r.status, readFileSync(output, "utf8"), r.stdout.split("\n")[0]];
 }
 
-test("draft refuses a published release unless dry-run is true, and resolves it on a dry run", () => {
-	const step = workflow("release.yml").jobs.draft.steps.find(
-		(s) => s.id === "r",
-	);
-	assert.equal(
-		step.env.DRY_RUN,
-		"${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}",
-	);
-	const refused = [1, "", "::error::v0.5.6 is not a draft release"];
-	const resolved = [
-		0,
-		"tag=v0.5.6\nversion=0.5.6\nlatest=true\n",
-		"v0.5.6: version 0.5.6, current latest none, becomes latest: true",
-	];
+test("draft refuses a published release and resolves a draft one", () => {
 	assert.deepEqual(
+		[resolveDraft("false"), resolveDraft(""), resolveDraft("true")],
 		[
-			resolveDraft("false", "false"),
-			resolveDraft("", "false"),
-			resolveDraft("true", "false"),
-			resolveDraft("false", "true"),
+			[1, "", "::error::v0.5.6 is not a draft release"],
+			[1, "", "::error::v0.5.6 is not a draft release"],
+			[
+				0,
+				"tag=v0.5.6\nversion=0.5.6\nlatest=true\n",
+				"v0.5.6: version 0.5.6, current latest none, becomes latest: true",
+			],
 		],
-		[refused, refused, resolved, resolved],
 	);
 });
 
@@ -2217,7 +1299,7 @@ test("sums publishes the SHA-256 of the SHA256SUMS it wrote as the sums-sha256 o
 	mkdirSync(join(box.dir, "assets"));
 	const files = {
 		"PrismaLens-Windows-X64-unsigned.zip": "desktop",
-		"install.sh": "installer",
+		"latest.yml": "installer",
 		"prismalens-0.5.7-win32-x64.zip": "archive",
 	};
 	for (const [name, data] of Object.entries(files))
@@ -2286,262 +1368,11 @@ while [ $# -gt 0 ]; do
   shift
 done`;
 
-/**
- * Runs the mirror-notes step for v0.5.7 over `releases`, with a gh that stores edited notes
- * verbatim and a mirror that holds the `mirrored` versions. `fail` names, space-separated, the gh
- * reads that print their answer and exit 7: "list", "assets" or "body" for every release, or
- * "assets:<tag>" or "body:<tag>" for one; `status` is the step's expected exit status.
- */
-function mirrorNotes(releases, mirrored, fail = "", status = fail ? 7 : 0) {
-	const box = ghSandbox(`${GH_JQ}
-fails() { for f in $FAIL; do [ "$f" != "$1" ] || return 0; done; return 1; }
-echo "$verb $tag" >> calls
-case "$verb" in
-list) echo "$all" > list-args; jq -r "$q" list.json | tr -d '\\r'; ! fails list || exit 7 ;;
-view) jq -r "$q" "$tag.json" | tr -d '\\r'
-  case "$all" in *"--json assets"*) kind=assets ;; *) kind=body ;; esac
-  ! fails "$kind" && ! fails "$kind:$tag" || exit 7 ;;
-edit) echo "$tag" >> edits; jq --rawfile b "$file" '.body = $b' "$tag.json" > next.json && mv next.json "$tag.json" ;;
-*) exit 1 ;;
-esac`);
-	mkdirSync(join(box.dir, "scripts"));
-	for (const file of ["release-notes.mjs", "release-artifacts.mjs"])
-		copyFileSync(
-			new URL(`./${file}`, import.meta.url),
-			join(box.dir, "scripts", file),
-		);
-	const save = (name, value) =>
-		writeFileSync(join(box.dir, name), JSON.stringify(value));
-	save(
-		"list.json",
-		releases.map((release) => ({
-			tagName: release.tag,
-			isDraft: Boolean(release.draft),
-			isPrerelease: Boolean(release.prerelease),
-		})),
-	);
-	for (const { tag, body } of releases)
-		save(`${tag}.json`, {
-			body,
-			assets: attached(tag.slice(1)).map((name) => ({ name })),
-		});
-	const up = mirrored.map(
-		(v) => `https://downloads.prismalens.io/v${v}/SHA256SUMS`,
-	);
-	writeFileSync(
-		join(box.dir, "fetch.mjs"),
-		`globalThis.fetch = async (url) => ({ ok: ${JSON.stringify(up)}.includes(String(url)) });\n`,
-	);
-	const r = box.run(
-		stepNamed("mirror-notes", "Update release notes to use mirrored URLs"),
-		{
-			TAG: "v0.5.7",
-			VERSION: "0.5.7",
-			FAIL: fail,
-			NODE_OPTIONS: `--import=${pathToFileURL(join(box.dir, "fetch.mjs")).href}`,
-		},
-	);
-	assert.equal(r.status, status, r.stderr);
-	const bodyOf = (tag) =>
-		JSON.parse(readFileSync(join(box.dir, `${tag}.json`), "utf8")).body;
-	return {
-		bodies: Object.fromEntries(releases.map((x) => [x.tag, bodyOf(x.tag)])),
-		edits: box.log("edits"),
-		calls: box.log("calls"),
-		listArgs: box.log("list-args"),
-		errors: `${r.stdout}${r.stderr}`
-			.split("\n")
-			.filter((line) => line.startsWith("::error::")),
-	};
-}
-
-test("mirror-notes moves the formatted notes to downloads.prismalens.io once the mirror answers", () => {
-	const r = mirrorNotes([{ tag: "v0.5.7", body: notes(false) }], ["0.5.7"]);
-	assert.deepEqual(r.bodies, { "v0.5.7": notes(true) });
-	assert.deepEqual(r.edits, ["v0.5.7"]);
-});
-
-test("mirror-notes does not edit a release whose saved notes already match, with GitHub links or mirrored ones", () => {
-	const outcome = (mirrored) => {
-		const r = mirrorNotes(
-			[{ tag: "v0.5.7", body: notes(mirrored) }],
-			mirrored ? ["0.5.7"] : [],
-		);
-		return { bodies: r.bodies, edits: r.edits };
-	};
-	assert.deepEqual(
-		[outcome(false), outcome(true)],
-		[
-			{ bodies: { "v0.5.7": notes(false) }, edits: [] },
-			{ bodies: { "v0.5.7": notes(true) }, edits: [] },
-		],
-	);
-});
-
-test("mirror-notes does not edit a release whose matching notes were saved without a final newline", () => {
-	const body = notes(false).replace(/\n$/, "");
-	const r = mirrorNotes([{ tag: "v0.5.7", body }], []);
-	assert.deepEqual(r.bodies, { "v0.5.7": body });
-	assert.deepEqual(r.edits, []);
-});
-
-test("mirror-notes restores GitHub links on a published release the mirror pruned, keeps a mirrored one's notes, and skips drafts, prereleases and notes without mirror links", () => {
-	const others = [
-		{ tag: "v0.5.4", body: rawNotes("0.5.4") },
-		{ tag: "v0.5.3", body: notes(true, "0.5.3"), draft: true },
-		{ tag: "v0.5.2", body: notes(true, "0.5.2"), prerelease: true },
-	];
-	const r = mirrorNotes(
-		[
-			{ tag: "v0.5.7", body: notes(false) },
-			{ tag: "v0.5.6", body: notes(true, "0.5.6") },
-			{ tag: "v0.5.5", body: notes(true, "0.5.5") },
-			...others,
-		],
-		["0.5.7", "0.5.5"],
-	);
-	assert.deepEqual(r.bodies, {
-		"v0.5.7": notes(true),
-		"v0.5.6": notes(false, "0.5.6"),
-		"v0.5.5": notes(true, "0.5.5"),
-		...Object.fromEntries(others.map((x) => [x.tag, x.body])),
-	});
-	assert.deepEqual(r.listArgs, [
-		"release list --limit 20 --json tagName,isDraft,isPrerelease --repo prismalens/prismalens --jq .[] | select((.isDraft | not) and (.isPrerelease | not)) | .tagName",
-	]);
-	// An unchanged v0.5.5 being edited again is the no-op tests' subject.
-	assert.deepEqual(
-		r.edits.filter((tag) => tag !== "v0.5.5"),
-		["v0.5.7", "v0.5.6"],
-	);
-	assert.deepEqual(
-		r.calls.filter((call) => /v0\.5\.[23]$/.test(call)),
-		[],
-	);
-});
-
-test("mirror-notes exits with gh's status and edits no notes when reading a release's assets fails", () => {
-	const body = notes(false);
-	const r = mirrorNotes([{ tag: "v0.5.7", body }], ["0.5.7"], "assets");
-	assert.deepEqual(r.bodies, { "v0.5.7": body });
-	assert.deepEqual(r.edits, []);
-	assert.deepEqual(r.calls, ["view v0.5.7", "view v0.5.7"]);
-});
-
-test("mirror-notes exits with gh's status and edits no older release when listing releases fails", () => {
-	// The tagged release is already current; v0.5.6 would be edited if the listing were trusted.
-	const r = mirrorNotes(
-		[
-			{ tag: "v0.5.7", body: notes(false) },
-			{ tag: "v0.5.6", body: notes(true, "0.5.6") },
-		],
-		[],
-		"list",
-	);
-	assert.deepEqual(r.bodies, {
-		"v0.5.7": notes(false),
-		"v0.5.6": notes(true, "0.5.6"),
-	});
-	assert.deepEqual(r.edits, []);
-	assert.deepEqual(r.calls, ["view v0.5.7", "view v0.5.7", "list --limit"]);
-});
-
-test("mirror-notes refreshes every later older release when reading one's notes fails, then exits 1 naming it", () => {
-	const r = mirrorNotes(
-		[
-			{ tag: "v0.5.7", body: notes(false) },
-			{ tag: "v0.5.6", body: notes(true, "0.5.6") },
-			{ tag: "v0.5.5", body: notes(true, "0.5.5") },
-		],
-		["0.5.7"],
-		"body:v0.5.6",
-		1,
-	);
-	assert.deepEqual(r.bodies, {
-		"v0.5.7": notes(true),
-		"v0.5.6": notes(true, "0.5.6"),
-		"v0.5.5": notes(false, "0.5.5"),
-	});
-	assert.deepEqual(r.edits, ["v0.5.7", "v0.5.5"]);
-	assert.deepEqual(r.errors, [
-		"::error::could not refresh release notes links for: v0.5.6",
-	]);
-});
-
-test("mirror-notes refreshes every later older release when one's assets read and another's notes read fail, edits neither, then exits 1 naming both", () => {
-	const r = mirrorNotes(
-		[
-			{ tag: "v0.5.7", body: notes(false) },
-			{ tag: "v0.5.6", body: notes(true, "0.5.6") },
-			{ tag: "v0.5.5", body: notes(true, "0.5.5") },
-			{ tag: "v0.5.4", body: notes(true, "0.5.4") },
-		],
-		["0.5.7"],
-		"assets:v0.5.6 body:v0.5.5",
-		1,
-	);
-	assert.deepEqual(r.bodies, {
-		"v0.5.7": notes(true),
-		"v0.5.6": notes(true, "0.5.6"),
-		"v0.5.5": notes(true, "0.5.5"),
-		"v0.5.4": notes(false, "0.5.4"),
-	});
-	assert.deepEqual(r.edits, ["v0.5.7", "v0.5.4"]);
-	assert.deepEqual(r.errors, [
-		"::error::could not refresh release notes links for: v0.5.6 v0.5.5",
-	]);
-});
-
-test("mirror-notes checks out the dispatching commit's .nvmrc, release-notes.mjs and the release-artifacts.mjs it imports only", () => {
-	assert.deepEqual(workflow("release.yml").jobs["mirror-notes"].steps[0].with, {
-		ref: "${{ github.sha }}",
-		"persist-credentials": false,
-		"sparse-checkout":
-			".nvmrc\nscripts/release-notes.mjs\nscripts/release-artifacts.mjs\n",
-		"sparse-checkout-cone-mode": false,
-	});
-});
-
-// A non-cone sparse checkout holds only the listed paths.
-test("mirror-notes' sparse checkout holds every file its steps read", () => {
-	const { steps } = workflow("release.yml").jobs["mirror-notes"];
-	const checkedOut = String(steps[0].with["sparse-checkout"])
-		.trim()
-		.split("\n");
-	const direct = steps.flatMap((s) => [
-		...(s.with?.["node-version-file"] ? [s.with["node-version-file"]] : []),
-		...[...String(s.run ?? "").matchAll(/\bnode (scripts\/\S+)/g)].map(
-			(m) => m[1],
-		),
-	]);
-	// A script's own relative imports are read too.
-	const imported = direct
-		.filter((file) => file.endsWith(".mjs"))
-		.flatMap((file) =>
-			[
-				...readFileSync(
-					new URL(`../${file}`, import.meta.url),
-					"utf8",
-				).matchAll(/from "\.\/([^"]+\.mjs)"/g),
-			].map((m) => `scripts/${m[1]}`),
-		);
-	const read = [...direct, ...imported];
-	assert.deepEqual(read, [
-		".nvmrc",
-		"scripts/release-notes.mjs",
-		"scripts/release-artifacts.mjs",
-	]);
-	assert.deepEqual(
-		read.filter((file) => !checkedOut.includes(file)),
-		[],
-	);
-});
-
 const DRAFT_ASSETS = {
-	"install.sh": "installer",
+	"latest.yml": "installer",
 	"prismalens-0.5.7-win32-x64.zip": "archive",
 };
-const DRAFT_SUMS = `${sha256("installer")}  install.sh\n${sha256("archive")} *prismalens-0.5.7-win32-x64.zip\n`;
+const DRAFT_SUMS = `${sha256("installer")}  latest.yml\n${sha256("archive")} *prismalens-0.5.7-win32-x64.zip\n`;
 const liveAssets = (files) =>
 	Object.entries(files).map(([name, data]) => ({
 		name,
@@ -2671,7 +1502,7 @@ test("publish-release fails when the live SHA256SUMS has another digest, no dige
 
 test("publish-release fails when a live draft asset was tampered with, has no digest or is gone", () => {
 	const name = "prismalens-0.5.7-win32-x64.zip";
-	const intact = liveAssets({ "install.sh": "installer" });
+	const intact = liveAssets({ "latest.yml": "installer" });
 	for (const live of [
 		liveAssets({ ...DRAFT_ASSETS, [name]: "tampered" }),
 		[...intact, { name, digest: null }],
@@ -2703,12 +1534,11 @@ const toolsInto = (
 		copyFileSync(join(from, file), join(box.dir, "scripts", file));
 };
 
-test("the inventory job runs after draft and sums on a real release only, reads the tagged revision's tools, and changes nothing on the release", () => {
+test("the inventory job runs after draft and sums reads the tagged revision's tools, and changes nothing on the release", () => {
 	const { inventory } = workflow("release.yml").jobs;
 	assert.deepEqual(
 		[
 			inventory.needs,
-			inventory.if,
 			inventory.permissions,
 			inventory.steps[0].with,
 			runs(inventory).filter((r) =>
@@ -2717,7 +1547,6 @@ test("the inventory job runs after draft and sums on a real release only, reads 
 		],
 		[
 			["draft", "sums"],
-			"github.event_name != 'workflow_dispatch' || !inputs.dry-run",
 			{ contents: "write" },
 			{
 				ref: "${{ needs.draft.outputs.tag }}",
@@ -2731,23 +1560,12 @@ test("the inventory job runs after draft and sums on a real release only, reads 
 	);
 });
 
-test("a failed inventory leaves publish-release and everything after it skipped, while a dry run does not run it", () => {
+test("a failed inventory leaves publish-release and npm skipped", () => {
 	const failed = simulate({ event: "push", ends: { inventory: "failure" } });
 	assert.deepEqual(
-		[
-			failed.inventory,
-			failed["publish-release"],
-			failed.mirror,
-			failed.npm,
-			failed["verify-install"],
-		],
-		["failure", "skipped", "skipped", "skipped", "skipped"],
+		[failed.inventory, failed["publish-release"], failed.npm],
+		["failure", "skipped", "skipped"],
 	);
-	const dry = simulate({
-		event: "workflow_dispatch",
-		inputs: { "dry-run": true },
-	});
-	assert.equal(dry.inventory, "skipped");
 });
 
 test("publish-release still verifies the live SHA256SUMS digest against the sums job's attested output before anything else", () => {
@@ -2852,14 +1670,14 @@ for (const [label, step, version, channel] of [
 	test(`${label} fails on a retried SHA256SUMS carrying an old index, naming the file whose hash is stale`, () => {
 		const r = inventory(step(), version, channel, ({ draft, names, sums }) => {
 			const stale = sums(names);
-			writeFileSync(join(draft, "install.sh"), "install.sh, rebuilt");
+			writeFileSync(join(draft, `prismalens-${version}.cdx.json`), "rebuilt");
 			// The retry hashed the file as it was before it was rebuilt.
 			writeFileSync(join(draft, "SHA256SUMS"), stale);
 		});
 		assert.equal(r.status, 1);
 		assert.equal(
 			r.out.includes(
-				"::error::install-sh: install.sh does not match SHA256SUMS",
+				`::error::sbom: prismalens-${version}.cdx.json does not match SHA256SUMS`,
 			),
 			true,
 			r.out,
@@ -2868,7 +1686,7 @@ for (const [label, step, version, channel] of [
 
 	test(`${label} fails on an asset replaced together with a matching new SHA256SUMS, as the attested digest no longer matches`, () => {
 		const r = inventory(step(), version, channel, ({ draft, names, sums }) => {
-			writeFileSync(join(draft, "install.sh"), "replaced");
+			writeFileSync(join(draft, `prismalens-${version}.cdx.json`), "replaced");
 			writeFileSync(join(draft, "SHA256SUMS"), sums(names));
 		});
 		assert.equal(r.status, 1);
@@ -2907,7 +1725,7 @@ test("sums downloads each payload name the matrix lists, by name and not by patt
 	);
 });
 
-test("nightly-sums downloads each nightly payload name by name, including the zips, and never the manifest", () => {
+test("nightly-sums downloads each nightly payload name by name, and never the manifest", () => {
 	const calls = downloadPayload(
 		stepOf("nightly.yml", "nightly-sums", "Download the payload"),
 		{
@@ -2923,14 +1741,6 @@ test("nightly-sums downloads each nightly payload name by name, including the zi
 				(n) =>
 					`release download v0.5.8-nightly.20261202 -p ${n} -D assets -R prismalens/prismalens`,
 			),
-	);
-	assert.deepEqual(
-		calls.filter((c) => c.includes("unsigned.zip")).map((c) => c.split(" ")[4]),
-		[
-			"PrismaLens-Windows-X64-unsigned.zip",
-			"PrismaLens-macOS-ARM64-unsigned.zip",
-			"PrismaLens-Linux-X64-unsigned.zip",
-		],
 	);
 });
 
@@ -3017,7 +1827,7 @@ test("the nightly builds the desktop stage on the nightly channel with its versi
 				channel: "nightly",
 			},
 			["nightly-draft", "nightly-standalone", "nightly-desktop"],
-			["nightly-draft", "nightly-sums", "candidate-admission"],
+			["nightly-draft", "nightly-sums"],
 			true,
 			true,
 		],
@@ -3085,7 +1895,7 @@ test("the nightly's note step carries the label module's wording, appends it onc
 	);
 });
 
-test("build-desktop-app takes a channel defaulting to release and a version defaulting to none, and a change to the matrix rebuilds it on a PR and on main", () => {
+test("build-desktop-app takes a channel defaulting to release and a version defaulting to none, and a change to the matrix rebuilds it on main", () => {
 	const wf = workflow("build-desktop-app.yml");
 	const call = wf.on.workflow_call.inputs;
 	assert.deepEqual(
@@ -3093,10 +1903,9 @@ test("build-desktop-app takes a channel defaulting to release and a version defa
 			call.channel.default,
 			call.version.default,
 			call["release-tag"].required,
-			wf.on.pull_request.paths.includes("scripts/release-artifacts.mjs"),
 			wf.on.push.paths.includes("scripts/release-artifacts.mjs"),
 		],
-		["release", "", true, true, true],
+		["release", "", true, true],
 	);
 });
 
@@ -3105,7 +1914,7 @@ function attach(files, env, legacy = false) {
 	const step = stepOf(
 		"build-desktop-app.yml",
 		"attach",
-		"Upload the unsigned apps and installers",
+		"Upload the unsigned installers",
 	);
 	const box = ghSandbox(`echo "$*" >> calls`);
 	toolsInto(box);
@@ -3139,7 +1948,7 @@ const uploadOf = (tag, names) =>
 test("desktop draft attachment accepts the legacy artifact contract without updater files", () => {
 	const version = "0.5.11";
 	const names = desktopOf(version, "release").filter(
-		(name) => !/\.(?:AppImage|yml)$/.test(name),
+		(name) => !/\.yml$/.test(name),
 	);
 	const r = attach(
 		names,
@@ -3188,10 +1997,10 @@ test("the native build follows the tagged artifact list and requires signing for
 		return [result.status, box.log("builds")];
 	};
 	const legacy = "prismalens-app_0.5.11_amd64-unsigned.deb";
-	const current = `${legacy}\nPrismaLens-Linux-x64.AppImage\nlatest-linux.yml`;
+	const current = `${legacy}\nlatest-linux.yml`;
 	assert.deepEqual(run(legacy, ""), [0, ["native"]]);
 	assert.deepEqual(run(current, ""), [1, []]);
-	assert.deepEqual(run(current, "test-key"), [0, ["native", "appimage"]]);
+	assert.deepEqual(run(current, "test-key"), [0, ["native"]]);
 });
 
 test("the attach step uploads only the matrix's desktop names for a release, leaving screenshots and strays behind", () => {
@@ -3203,10 +2012,10 @@ test("the attach step uploads only the matrix's desktop names for a release, lea
 	});
 	assert.equal(r.status, 0, r.out);
 	assert.deepEqual(r.calls, [uploadOf("v0.5.8", names)]);
-	assert.equal(names.length, 10);
+	assert.equal(names.length, 6);
 });
 
-test("the attach step uploads a nightly's installers and portable zips under the nightly's tag", () => {
+test("the attach step uploads a nightly's installers under the nightly's tag", () => {
 	const v = "0.5.8-nightly.20261202";
 	const names = desktopOf(v, "nightly");
 	const r = attach(names, {
@@ -3216,7 +2025,7 @@ test("the attach step uploads a nightly's installers and portable zips under the
 	});
 	assert.equal(r.status, 0, r.out);
 	assert.deepEqual(r.calls, [uploadOf(`v${v}`, names)]);
-	assert.equal(names.length, 10);
+	assert.equal(names.length, 6);
 });
 
 test("the attach step fails naming the file the build did not make, and uploads nothing", () => {
@@ -3236,25 +2045,19 @@ test("the attach step fails naming the file the build did not make, and uploads 
 	assert.deepEqual(r.calls, []);
 });
 
-test("the inventory requires all 20 release assets by name, including SHA256SUMS", () => {
+test("the inventory requires every release assets by name, including SHA256SUMS", () => {
 	assert.deepEqual(attachedNames("0.5.8", "release"), [
 		"prismalens-0.5.8-darwin-arm64.tar.gz",
 		"prismalens-0.5.8-darwin-x64.tar.gz",
 		"prismalens-0.5.8-linux-arm64.tar.gz",
 		"prismalens-0.5.8-linux-x64.tar.gz",
 		"prismalens-0.5.8-win32-x64.zip",
-		"PrismaLens-Windows-X64-unsigned.zip",
-		"PrismaLens-macOS-ARM64-unsigned.zip",
-		"PrismaLens-Linux-X64-unsigned.zip",
 		"PrismaLens-Setup-0.5.8-win-x64-unsigned.exe",
 		"PrismaLens-0.5.8-mac-arm64-unsigned.dmg",
 		"prismalens-app_0.5.8_amd64-unsigned.deb",
-		"PrismaLens-Linux-x64.AppImage",
 		"latest.yml",
 		"latest-linux.yml",
 		"latest-mac.yml",
-		"install.sh",
-		"install.ps1",
 		"prismalens-0.5.8.cdx.json",
 		"release-artifacts.json",
 		"SHA256SUMS",
@@ -3264,7 +2067,7 @@ test("the inventory requires all 20 release assets by name, including SHA256SUMS
 		"0.5.8",
 		"release",
 		({ draft }) =>
-			renameSync(join(draft, "install.ps1"), join(draft, "stray.bin")),
+			renameSync(join(draft, "latest.yml"), join(draft, "stray.bin")),
 	);
 	assert.equal(r.status, 1, r.out);
 	assert.deepEqual(
@@ -3272,77 +2075,12 @@ test("the inventory requires all 20 release assets by name, including SHA256SUMS
 			r.out.includes(
 				"::error::the draft's assets are not exactly the release set (< expected, > attached)",
 			),
-			r.out.includes("< install.ps1"),
+			r.out.includes("< latest.yml"),
 			r.out.includes("> stray.bin"),
 		],
 		[true, true, true],
 		r.out,
 	);
-});
-
-/** A revision's scripts folder whose artifact list lacks the AppImage and the release update metadata. */
-function olderToolsDir() {
-	const here = fileURLToPath(new URL(".", import.meta.url));
-	const dir = mkdtempSync(join(tmpdir(), "pl-older-tools-"));
-	let list = readFileSync(join(here, "release-artifacts.mjs"), "utf8");
-	for (const cut of [
-		/\n\t\{\n\t\tid: "appimage-linux-x64",[\s\S]*?\n\t\},/,
-		/\n\tupdateMetadata\("win32", "release", \(\) => "latest\.yml"\),/,
-		/\n\tupdateMetadata\("linux", "release", \(\) => "latest-linux\.yml"\),/,
-		/\n\tupdateMetadata\("darwin", "release", \(\) => "latest-mac\.yml"\),/,
-	]) {
-		assert.match(list, cut, `release-artifacts.mjs no longer has ${cut}`);
-		list = list.replace(cut, "");
-	}
-	writeFileSync(join(dir, "release-artifacts.mjs"), list);
-	copyFileSync(
-		join(here, "release-complete.mjs"),
-		join(dir, "release-complete.mjs"),
-	);
-	return dir;
-}
-
-test("release.yml's inventory passes on a draft holding exactly the tagged revision's older release set, as its tools come from the tag", () => {
-	const older = olderToolsDir();
-	const revisions = {
-		"${{ needs.draft.outputs.tag }}": older,
-		"${{ github.sha }}": fileURLToPath(new URL(".", import.meta.url)),
-	};
-	const { ref } = workflow("release.yml").jobs.inventory.steps[0].with;
-	assert.ok(revisions[ref], `inventory checks out an unmodelled ref ${ref}`);
-	const names = [
-		"prismalens-0.5.11-darwin-arm64.tar.gz",
-		"prismalens-0.5.11-darwin-x64.tar.gz",
-		"prismalens-0.5.11-linux-arm64.tar.gz",
-		"prismalens-0.5.11-linux-x64.tar.gz",
-		"prismalens-0.5.11-win32-x64.zip",
-		"PrismaLens-Windows-X64-unsigned.zip",
-		"PrismaLens-macOS-ARM64-unsigned.zip",
-		"PrismaLens-Linux-X64-unsigned.zip",
-		"PrismaLens-Setup-0.5.11-win-x64-unsigned.exe",
-		"PrismaLens-0.5.11-mac-arm64-unsigned.dmg",
-		"prismalens-app_0.5.11_amd64-unsigned.deb",
-		"install.sh",
-		"install.ps1",
-		"prismalens-0.5.11.cdx.json",
-		"release-artifacts.json",
-	];
-	try {
-		const r = inventory(
-			stepOf("release.yml", "inventory", INVENTORY),
-			"0.5.11",
-			"release",
-			() => {},
-			{ tools: revisions[ref], names },
-		);
-		assert.deepEqual(
-			[r.status, r.out.includes("::error::")],
-			[0, false],
-			r.out,
-		);
-	} finally {
-		rmSync(older, { recursive: true, force: true });
-	}
 });
 
 // A tag's budgets can't be changed after it is cut, so a build from one is judged by the
@@ -3402,39 +2140,6 @@ test("the standalone build checks out the dispatching commit's budgets under .re
 	);
 });
 
-test("the standalone build runs each installer smoke once, as a fresh install of this build, with no older release", () => {
-	const steps = workflow("build-standalone-cli.yml").jobs.build.steps;
-	assert.deepEqual(
-		steps.filter((s) => /dist[/\\]old|previous-releases/.test(s.run ?? "")),
-		[],
-	);
-	const unix = steps.find(
-		(s) => s.name === "Installer end to end, fresh install (Unix)",
-	);
-	const { stdout } = runStep(
-		unix,
-		{ GITHUB_WORKSPACE: "/ws", RUNTIME_DIR: "apps/runtime" },
-		{ uname: "echo Darwin", node: "echo 0.6.0", sh: "printf '%s\\n' \"$@\"" },
-	);
-	assert.deepEqual(stdout.trim().split("\n"), [
-		"scripts/install/smoke-installer.sh",
-		"/ws/dist/standalone",
-		"0.6.0",
-	]);
-	const windows = steps.find(
-		(s) => s.name === "Installer end to end, fresh install (Windows)",
-	);
-	assert.equal(
-		windows.if,
-		"runner.os == 'Windows' && !contains(inputs.version, '-')",
-	);
-	assert.match(
-		windows.run,
-		/& pwsh -NoProfile -File scripts\/install\/smoke-installer\.ps1 -NewDir "\$env:GITHUB_WORKSPACE\\dist\\standalone" -NewVersion \$version\n/,
-	);
-	assert.doesNotMatch(windows.run, /-OldDir|-OldVersion/);
-});
-
 // An existing draft's tag holds no stock-Linux wrapper, so that comes from the dispatching commit too.
 test("the desktop build checks out the dispatching commit's budgets and stock-Linux smoke wrapper under .release-tools, unconditionally, after the tag and before the gate, then the pinned alpha client under .alpha only after the gate on an untagged, non-signing-verification run", () => {
 	const [tag, tools] = TAG_THEN_TOOLS_CHECKOUT;
@@ -3452,7 +2157,7 @@ test("the desktop build checks out the dispatching commit's budgets and stock-Li
 		},
 		{
 			beforeGate: false,
-			if: "inputs.release-tag == '' && !inputs.verify-release-signing",
+			if: "inputs.release-tag == '' && !inputs.verify-release-signing && runner.os != 'Linux'",
 			with: {
 				ref: "0090753eef32a90015e9eda6e992090ab7c0c94b",
 				path: ".alpha",
@@ -3657,28 +2362,6 @@ test("the SBOM must hold the first-party library its layout bundles, and no othe
 	);
 });
 
-test("the AppArmor job runs its smoke from whichever folder the tag keeps the desktop app in", () => {
-	const step = stepOf(
-		"build-desktop-app.yml",
-		"apparmor",
-		"Install, load the printed profile, reinstall and open the app from its menu entry (xvfb)",
-	);
-	const script = (dirs) =>
-		runStep(
-			step,
-			{ GITHUB_WORKSPACE: "/work" },
-			{ "xvfb-run": 'echo "$3"' },
-			checkedOut("build-desktop-app.yml", dirs).tree,
-		).stdout.trim();
-	assert.deepEqual(
-		[script(BEFORE_MOVE), script(AFTER_MOVE)],
-		[
-			"packages/desktop/scripts/smoke-apparmor.sh",
-			"apps/desktop/scripts/smoke-apparmor.sh",
-		],
-	);
-});
-
 /** Whether a PR changing only `path` starts the workflow: its last matching `paths` pattern decides. */
 const startsOn = (file, path) =>
 	workflow(file).on.pull_request.paths.reduce(
@@ -3724,18 +2407,6 @@ test("a PR builds the archives when it changes shipped source, and not for its t
 	);
 });
 
-test("a PR builds the desktop app when any workspace's dependencies change", () => {
-	const manifests = [
-		"apps/runtime/package.json",
-		"apps/web/package.json",
-		"packages/wire/package.json",
-	];
-	assert.deepEqual(
-		manifests.filter((p) => startsOn("build-desktop-app.yml", p)),
-		manifests,
-	);
-});
-
 test("no step in either build workflow reads the tag checkout's artifact-sizes.json, by path or by check-artifact.mjs's default", () => {
 	const readers = Object.keys(BUDGET_GATES).flatMap((file) =>
 		Object.entries(workflow(file).jobs).flatMap(([job, { steps = [] }]) =>
@@ -3752,61 +2423,6 @@ test("no step in either build workflow reads the tag checkout's artifact-sizes.j
 		),
 	);
 	assert.deepEqual(readers, []);
-});
-
-/** Runs the zip-stamp step on a zip holding `entries`, on a runner whose image has no `unzip`. */
-function zipStamp(entries) {
-	const dir = mkdtempSync(join(tmpdir(), "pl-zipstamp-"));
-	const zip = join(dir, "app.zip");
-	const made = spawnSync(
-		"python",
-		[
-			"-c",
-			"import json,sys,zipfile\nz=zipfile.ZipFile(sys.argv[1],'w')\nfor n,b in json.loads(sys.argv[2]).items(): z.writestr(n,b)\nz.close()",
-			zip,
-			JSON.stringify(entries),
-		],
-		{ encoding: "utf8" },
-	);
-	assert.equal(made.status, 0, made.stderr);
-	const bin = join(dir, "bin");
-	mkdirSync(bin);
-	writeFileSync(
-		join(bin, "unzip"),
-		'#!/usr/bin/env bash\necho "unzip: command not found" >&2\nexit 127\n',
-	);
-	chmodSync(join(bin, "unzip"), 0o755);
-	const step = stepOf(
-		"build-desktop-app.yml",
-		"build",
-		"The zip's app is stamped zip",
-	);
-	const r = spawnSync(
-		"bash",
-		["-e", "-c", `PATH="$(cd "$STEP_STUBS" && pwd):$PATH"\n${step.run}`],
-		{
-			cwd: dir,
-			encoding: "utf8",
-			env: { ...process.env, ZIP: "app.zip", STEP_STUBS: bin },
-		},
-	);
-	return { status: r.status, stdout: r.stdout.trim() };
-}
-
-test("the zip-stamp step reads resources/app-owner.json with no unzip on the runner: ok for zip, an error for another stamp or none", () => {
-	const top = "PrismaLens-win32-x64/resources";
-	assert.deepEqual(
-		[
-			zipStamp({ [`${top}/app-owner.json`]: '{"kind":"zip"}' }),
-			zipStamp({ [`${top}/app-owner.json`]: '{"kind":"nsis"}' }),
-			zipStamp({ [`${top}/app.asar`]: "x" }),
-		],
-		[
-			{ status: 0, stdout: 'ok: {"kind":"zip"}' },
-			{ status: 1, stdout: `::error::the zip's stamp is '{"kind":"nsis"}'` },
-			{ status: 1, stdout: "::error::no resources/app-owner.json in app.zip" },
-		],
-	);
 });
 
 /** The Lint job's facts step, run in a checkout holding one opencode pin and a fact verified on `verifiedAt`. */
@@ -4133,556 +2749,6 @@ test("the desktop build restores @electron/get's default cache, which electron-b
 	);
 });
 
-const WRITE_JOBS = {
-	"nightly.yml": ["publish", "nightly-package-managers"],
-	"release.yml": [
-		"publish-release",
-		"npm",
-		"package-managers",
-		"mirror",
-		"mirror-rehearsal",
-	],
-};
-
-test("rehearsal recorders have complementary real steps and artifact uploads, and mirror jobs have complementary conditions", () => {
-	const cases = [
-		["nightly.yml", "publish", "promote", "Publish the prerelease"],
-		[
-			"nightly.yml",
-			"publish",
-			"public-check",
-			"The published prerelease is complete to a stranger",
-		],
-		[
-			"nightly.yml",
-			"publish",
-			"prune",
-			"Keep the newest 10 nightly prereleases",
-		],
-		[
-			"nightly.yml",
-			"nightly-package-managers",
-			"managers-push",
-			"Publish nightly manifests from the verified release checksums",
-		],
-		["release.yml", "publish-release", "promote", null],
-		["release.yml", "npm", "npm-publish", null],
-		[
-			"release.yml",
-			"package-managers",
-			"managers-push",
-			"Write and push the formula and manifest",
-		],
-	];
-	const pairs = cases.map(([file, job, id, name]) => {
-		const steps = workflow(file).jobs[job].steps;
-		const record = steps.findIndex((s) => s.name === `Rehearsal: record ${id}`);
-		const real = name
-			? steps.find((s) => s.name === name)
-			: steps.find((s) =>
-					id === "promote"
-						? (s.run ?? "").startsWith('gh release edit "$TAG" --draft=false')
-						: (s.run ?? "").includes("pack-launcher.mjs --publish"),
-				);
-		return [
-			file,
-			job,
-			id,
-			steps[record]?.if ===
-				`startsWith(needs.${file === "nightly.yml" ? "nightly-draft" : "draft"}.outputs.tag, 'rehearsal-')` &&
-				real?.if === `!${steps[record].if}`,
-			steps[record]?.run.includes("rehearsal-record.mjs record"),
-			steps[record + 1]?.with?.name === `rehearsal-${id}`,
-		];
-	});
-	assert.deepEqual(
-		pairs,
-		cases.map(([file, job, id]) => [file, job, id, true, true, true]),
-	);
-	const { mirror, "mirror-rehearsal": rehearsal } =
-		workflow("release.yml").jobs;
-	assert.deepEqual(mirror.needs, rehearsal.needs);
-	assert.equal(
-		rehearsal.if,
-		"startsWith(needs.draft.outputs.tag, 'rehearsal-')",
-	);
-	assert.equal(mirror.if, "!startsWith(needs.draft.outputs.tag, 'rehearsal-')");
-	assert.deepEqual(
-		rehearsal.steps
-			.filter((s) => s.name?.startsWith("Rehearsal: record "))
-			.map((s) => s.name),
-		["Rehearsal: record mirror", "Rehearsal: record mirror-notes"],
-	);
-});
-
-test("all publication jobs require candidate admission directly or through publish-release", () => {
-	const observed = Object.entries(WRITE_JOBS).flatMap(([file, ids]) => {
-		const jobs = workflow(file).jobs;
-		return ids.map((id) => [
-			file,
-			id,
-			jobs[id].needs.includes("candidate-admission"),
-			(jobs[id].if ?? "").includes(
-				"needs.candidate-admission.outputs.reason == 'admitted'",
-			) ||
-				((jobs[id].needs ?? []).includes("publish-release") &&
-					jobs["publish-release"].if.includes(
-						"needs.candidate-admission.outputs.reason == 'admitted'",
-					)),
-		]);
-	});
-	assert.deepEqual(
-		observed,
-		Object.entries(WRITE_JOBS).flatMap(([file, ids]) =>
-			ids.map((id) => [file, id, true, true]),
-		),
-	);
-});
-
-test("publication write steps are guarded for real tags or explicitly listed rehearsal artifacts", () => {
-	const exceptions = new Set([
-		"nightly.yml:publish:rehearsal-promote",
-		"nightly.yml:publish:rehearsal-public-check",
-		"nightly.yml:publish:rehearsal-prune",
-		"nightly.yml:nightly-package-managers:rehearsal-managers-push",
-		"release.yml:publish-release:rehearsal-promote",
-		"release.yml:npm:rehearsal-npm-publish",
-		"release.yml:package-managers:rehearsal-managers-push",
-		"release.yml:mirror-rehearsal:rehearsal-mirror",
-		"release.yml:mirror-rehearsal:rehearsal-mirror-notes",
-	]);
-	const bad = Object.entries(WRITE_JOBS).flatMap(([file, ids]) =>
-		ids.flatMap((id) =>
-			(workflow(file).jobs[id].steps ?? [])
-				.filter(
-					(s) =>
-						/gh release (edit|upload)|--publish|git(?: -C [^\s]+)? push|upload-artifact|mirror-release/.test(
-							`${s.run ?? ""} ${s.uses ?? ""}`,
-						) &&
-						!s.name?.startsWith("Rehearsal: record ") &&
-						!(s.if ?? "").includes("!startsWith(") &&
-						!exceptions.has(`${file}:${id}:${s.with?.name}`),
-				)
-				.map((s) => `${file}:${id}:${s.name ?? s.uses ?? s.run}`),
-		),
-	);
-	assert.deepEqual(bad, []);
-});
-
-test("admission verdict does not reference needs.plan", () => {
-	const verdict = workflow("candidate-admission.yml").jobs.verdict;
-	assert.doesNotMatch(JSON.stringify(verdict), /needs\.plan/);
-	const changed = structuredClone(verdict);
-	changed.env.PLAN = "${{ needs.plan.outputs.matrix }}";
-	assert.throws(
-		() => assert.doesNotMatch(JSON.stringify(changed), /needs\.plan/),
-		{ code: "ERR_ASSERTION" },
-	);
-});
-
-test("nightly and release call candidate admission with the same keys", () => {
-	const keys = (file) =>
-		Object.keys(workflow(file).jobs["candidate-admission"].with).sort();
-	assert.deepEqual(keys("nightly.yml"), keys("release.yml"));
-});
-
-test("nightly admission and package managers use the same package manager variable", () => {
-	const jobs = workflow("nightly.yml").jobs;
-	assert.equal(
-		jobs["candidate-admission"].with.enabled,
-		"${{ vars.NIGHTLY_PACKAGE_MANAGERS == 'true' && 'nightly-package-managers' || '' }}",
-	);
-	assert.match(
-		jobs["nightly-package-managers"].if,
-		/vars\.NIGHTLY_PACKAGE_MANAGERS == 'true'/,
-	);
-});
-
-test("rehearsal dispatches on any ref run admission and scheduled nights pass no rehearsal fault", () => {
-	const results = simulate({
-		file: "nightly.yml",
-		event: "workflow_dispatch",
-		ref: "refs/heads/feature",
-		inputs: { rehearsal: true },
-		vars: {},
-	});
-	assert.deepEqual(
-		[results["nightly-draft"], results["candidate-admission"]],
-		["success", "success"],
-	);
-	const fault = workflow("nightly.yml").jobs["candidate-admission"].with.fault;
-	assert.equal(
-		fault,
-		"${{ inputs.rehearsal && inputs.rehearsal-fault || 'none' }}",
-	);
-	assert.equal((false && "digest-mismatch") || "none", "none");
-});
-
-test("a non-admitted candidate skips all public release and nightly jobs", () => {
-	const release = simulate({ event: "push", reason: "missing-row" });
-	const night = simulate({
-		file: "nightly.yml",
-		event: "schedule",
-		reason: "digest-mismatch",
-		vars: {
-			NIGHTLY_ENABLED: "true",
-			NIGHTLY_PUBLISH: "true",
-			NIGHTLY_PACKAGE_MANAGERS: "true",
-		},
-	});
-	assert.deepEqual(
-		[
-			release["publish-release"],
-			release.npm,
-			release["package-managers"],
-			release.mirror,
-			release["mirror-rehearsal"],
-			release["mirror-notes"],
-			night.publish,
-			night["nightly-package-managers"],
-		],
-		Array(8).fill("skipped"),
-	);
-});
-
-test("candidate admission calls carry the channel, draft tag, checksums and rehearsal fault", () => {
-	const nightly = workflow("nightly.yml").jobs;
-	const release = workflow("release.yml").jobs;
-	assert.deepEqual(
-		[
-			nightly["candidate-admission"].needs,
-			release["candidate-admission"].needs,
-		],
-		[
-			["nightly-draft", "nightly-sums"],
-			["draft", "sums", "launcher"],
-		],
-	);
-	assert.deepEqual(
-		[nightly["candidate-admission"].uses, release["candidate-admission"].uses],
-		[
-			"./.github/workflows/candidate-admission.yml",
-			"./.github/workflows/candidate-admission.yml",
-		],
-	);
-	assert.deepEqual(
-		[
-			nightly["candidate-admission"].with.channel,
-			nightly["candidate-admission"].with.tag,
-			release["candidate-admission"].with.channel,
-			release["candidate-admission"].with.enabled,
-			release["candidate-admission"].with["launcher-artifact"],
-			release["candidate-admission"].if,
-		],
-		[
-			"nightly",
-			"${{ needs.nightly-draft.outputs.tag }}",
-			"release",
-			"npm package-managers",
-			"release-launcher",
-			"github.event_name != 'workflow_dispatch' || !inputs.dry-run",
-		],
-	);
-	assert.deepEqual(
-		[
-			nightly.report.needs.includes("candidate-admission"),
-			nightly.report.steps
-				.find((s) => s.id === "publication")
-				.env.STAGES.includes("needs.candidate-admission.result"),
-		],
-		[true, true],
-	);
-});
-
-test("both dispatches expose rehearsal inputs and validate them before drafting", () => {
-	const night = workflow("nightly.yml");
-	const release = workflow("release.yml");
-	const shape = (inputs) => [
-		inputs.rehearsal.type,
-		inputs.rehearsal.default,
-		inputs.version.type,
-		inputs["rehearsal-fault"].type,
-		inputs["rehearsal-fault"].default,
-		inputs["rehearsal-fault"].options,
-	];
-	assert.deepEqual(
-		[
-			shape(night.on.workflow_dispatch.inputs),
-			shape(release.on.workflow_dispatch.inputs),
-		],
-		Array(2).fill([
-			"boolean",
-			false,
-			"string",
-			"choice",
-			"none",
-			["none", "missing-row", "digest-mismatch"],
-		]),
-	);
-	assert.equal(night.on.workflow_dispatch.inputs.tag.type, "string");
-	assert.match(
-		night.jobs["nightly-draft"].steps.find(
-			(s) => s.name === "Check the rehearsal inputs",
-		).run,
-		/rehearsal-record\.mjs check/,
-	);
-	assert.match(
-		release.jobs.draft.steps.find(
-			(s) => s.name === "Check the rehearsal inputs",
-		).run,
-		/rehearsal-record\.mjs check/,
-	);
-	assert.equal(
-		release.jobs.draft.steps.find(
-			(s) => s.name === "Draft the rehearsal release",
-		).if,
-		"inputs.rehearsal",
-	);
-});
-
-function rehearsalWriteOrder(steps) {
-	const check = steps.findIndex((s) =>
-		(s.run ?? "").includes("rehearsal-record.mjs check"),
-	);
-	const write = steps.findIndex((s) =>
-		/gh release (create|edit|upload)|git (?:[^\n]* )?(?:push|tag)|gh api [^\n]*git\/refs[^\n]*-f ref=/.test(
-			s.run ?? "",
-		),
-	);
-	return [check >= 0, write >= 0, check < write];
-}
-test("rehearsal validation precedes the first tag or release write in both draft jobs", () => {
-	const observed = [
-		["nightly.yml", "nightly-draft"],
-		["release.yml", "draft"],
-	].map(([file, job]) => rehearsalWriteOrder(workflow(file).jobs[job].steps));
-	assert.deepEqual(observed, [
-		[true, true, true],
-		[true, true, true],
-	]);
-});
-test("rehearsal write ordering detects an API tag created before validation", () => {
-	const steps = [...workflow("nightly.yml").jobs["nightly-draft"].steps];
-	const tagIndex = steps.findIndex((s) => (s.run ?? "").includes("/git/refs"));
-	assert.notEqual(tagIndex, -1);
-	const [tagStep] = steps.splice(tagIndex, 1);
-	const checkIndex = steps.findIndex((s) =>
-		(s.run ?? "").includes("rehearsal-record.mjs check"),
-	);
-	assert.notEqual(checkIndex, -1);
-	steps.splice(checkIndex, 0, tagStep);
-	assert.deepEqual(rehearsalWriteOrder(steps), [true, true, false]);
-	assert.throws(
-		() => assert.deepEqual(rehearsalWriteOrder(steps), [true, true, true]),
-		{ code: "ERR_ASSERTION" },
-	);
-});
-test("mirror recorder uploads use the exact files written by their recorders", () => {
-	const steps = workflow("release.yml").jobs["mirror-rehearsal"].steps;
-	assert.deepEqual(
-		["mirror", "mirror-notes"].map((id) => {
-			const index = steps.findIndex(
-				(s) => s.name === `Rehearsal: record ${id}`,
-			);
-			return [
-				(steps[index]?.run ?? "").includes(
-					`--out "$RUNNER_TEMP/rehearsal/${id}.json"`,
-				),
-				steps[index + 1]?.with?.path,
-			];
-		}),
-		[
-			[true, "${{ runner.temp }}/rehearsal/mirror.json"],
-			[true, "${{ runner.temp }}/rehearsal/mirror-notes.json"],
-		],
-	);
-});
-test("both admission callers pass their exact sums and fault expressions", () => {
-	assert.deepEqual(
-		["nightly.yml", "release.yml"].map((file) => {
-			const args = workflow(file).jobs["candidate-admission"].with;
-			return [args["sums-sha256"], args.fault];
-		}),
-		[
-			[
-				"${{ needs.nightly-sums.outputs.sums-sha256 }}",
-				"${{ inputs.rehearsal && inputs.rehearsal-fault || 'none' }}",
-			],
-			[
-				"${{ needs.sums.outputs.sums-sha256 }}",
-				"${{ inputs.rehearsal && inputs.rehearsal-fault || 'none' }}",
-			],
-		],
-	);
-});
-test("candidate admission stages shared inputs once and rows use read-only staged artifacts", () => {
-	const jobs = workflow("candidate-admission.yml").jobs;
-	const stage = jobs.stage ?? {};
-	const row = jobs.row;
-	const stageText = JSON.stringify(stage);
-	const rowText = JSON.stringify(row);
-	assert.deepEqual(
-		[stage.needs, stage.permissions, row.needs, row.permissions],
-		["plan", { contents: "write" }, ["plan", "stage"], { contents: "read" }],
-	);
-	assert.match(stageText, /gh release download/);
-	assert.match(stageText, /SHA256SUMS/);
-	assert.match(stageText, /artifacts/);
-	assert.match(stageText, /gh api/);
-	assert.equal(
-		stage.steps.some(
-			(s) =>
-				s.uses?.startsWith("actions/upload-artifact@") &&
-				s.with?.name === "admission-stage",
-		),
-		true,
-	);
-	assert.equal(
-		row.steps.some(
-			(s) =>
-				s.uses?.startsWith("actions/download-artifact@") &&
-				s.with?.name === "admission-stage",
-		),
-		true,
-	);
-	assert.doesNotMatch(rowText, /gh release download|gh api/);
-	assert.equal(
-		row.steps.find((s) => s.uses?.startsWith("actions/upload-artifact@"))?.with
-			?.overwrite,
-		true,
-	);
-});
-function admissionNotes(notes, viewStatus = 0) {
-	const box = ghSandbox(`
-printf '<%s>' "$@" >> "$CALLS"
-printf '\\n' >> "$CALLS"
-case "$1 $2" in
-  'release view') printf '%s' "$NOTES"; exit "$VIEW_STATUS" ;;
-  'release edit') cat "$5" > "$EDITED" ;;
-esac
-`);
-	const bin = join(box.dir, "bin");
-	writeFileSync(
-		join(bin, "node"),
-		'#!/usr/bin/env bash\nprintf "{}\\n" > admission.json\nprintf "%s\\n" "$REASON"\n',
-	);
-	writeFileSync(join(bin, "jq"), "#!/usr/bin/env bash\nexit 0\n");
-	chmodSync(join(bin, "node"), 0o755);
-	chmodSync(join(bin, "jq"), 0o755);
-	const env = {
-		TAG: "v1.2.3",
-		CHANNEL: "release",
-		VERSION: "1.2.3",
-		ENABLED: "",
-		SUMS_SHA256: "sums",
-		RUN_URL: "https://example.test/actions/runs/42",
-		REASON: "admitted",
-		NOTES: notes,
-		VIEW_STATUS: String(viewStatus),
-		CALLS: join(box.dir, "calls"),
-		EDITED: join(box.dir, "edited"),
-		GITHUB_OUTPUT: join(box.dir, "output"),
-		GITHUB_STEP_SUMMARY: join(box.dir, "summary"),
-		STEP_STUBS: bin,
-	};
-	const step = workflow("candidate-admission.yml").jobs.verdict.steps.find(
-		(s) => s.id === "verdict",
-	);
-	const result = box.run(
-		{ run: `PATH="$(cd "$STEP_STUBS" && pwd):$PATH"\n${step.run}` },
-		env,
-	);
-	const edited = existsSync(env.EDITED)
-		? readFileSync(env.EDITED, "utf8")
-		: null;
-	const expected = `Admission: ${env.REASON}, sha256:${createHash("sha256").update("{}\n").digest("hex")}, ${env.RUN_URL}`;
-	return {
-		result,
-		calls: box.log("calls"),
-		edited,
-		expected,
-		sums: `${box.dir.replaceAll("\\", "/")}/runner/sums`,
-	};
-}
-
-test("a failed release notes read exits nonzero without editing the release", () => {
-	const { result, calls, sums } = admissionNotes("partial notes", 1);
-	assert.equal(result.status, 1);
-	assert.deepEqual(calls, [
-		`<release><download><v1.2.3><-p><SHA256SUMS><-D><${sums}><--clobber><--repo><prismalens/prismalens>`,
-		"<api><--paginate><repos/prismalens/prismalens/releases?per_page=100><--jq><.[] | {tag: .tag_name, isPrerelease: .prerelease, isDraft: .draft, assets: [.assets[].name]}>",
-		"<release><view><v1.2.3><--json><body><--jq><.body><--repo><prismalens/prismalens>",
-	]);
-});
-
-test("an admission-only note is replaced with the new admission line", () => {
-	const { result, edited, expected } = admissionNotes("Admission: old");
-	assert.equal(result.status, 0, result.stderr);
-	assert.equal(edited, `${expected}\n`);
-});
-
-test("an admission line between notes is replaced after the remaining notes", () => {
-	const { result, edited, expected } = admissionNotes(
-		"line one\nAdmission: old\nline two",
-	);
-	assert.equal(result.status, 0, result.stderr);
-	assert.equal(edited, `line one\nline two\n${expected}\n`);
-});
-
-test("release-list API calls paginate and verdict reads notes successfully before editing", () => {
-	const jobs = workflow("candidate-admission.yml").jobs;
-	const runs = Object.values(jobs).flatMap((job) =>
-		(job.steps ?? []).map((step) => step.run ?? ""),
-	);
-	const calls = runs.flatMap((run) =>
-		run
-			.split(/\n/)
-			.filter((line) => /gh api .*\/releases/.test(line))
-			.map(
-				(line) =>
-					line + run.slice(run.indexOf(line) + line.length).split("\n")[1],
-			),
-	);
-	assert.equal(calls.length > 0, true);
-	assert.deepEqual(
-		calls.map((call) => call.includes("--paginate")),
-		calls.map(() => true),
-	);
-	const run =
-		jobs.verdict.steps
-			.map((s) => s.run ?? "")
-			.find((s) => s.includes("gh release view")) ?? "";
-	assert.match(run, /set -[a-z]*e/);
-	assert.equal(
-		run.indexOf("gh release view") < run.indexOf("gh release edit"),
-		true,
-	);
-	assert.doesNotMatch(
-		run.split("\n").find((line) => line.includes("gh release view")) ?? "",
-		/\|\| true/,
-	);
-	assert.doesNotMatch(
-		run.split("\n").find((line) => line.includes("gh release view")) ?? "",
-		/\|\s*grep/,
-	);
-});
-
-test("launcher packs rehearsal drafts only in the rehearsal tag arm", () => {
-	const step = stepOf(
-		"release.yml",
-		"launcher",
-		"Pack the launcher pinned to those digests",
-	);
-	assert.deepEqual(
-		[step.env.TAG, step.env.VERSION, step.run.trim()],
-		[
-			"${{ needs.draft.outputs.tag }}",
-			"${{ needs.draft.outputs.version }}",
-			'case "$TAG" in\nrehearsal-*) node scripts/pack-launcher.mjs --assets assets --out launcher --version "$VERSION" --rehearsal ;;\n*) node scripts/pack-launcher.mjs --assets assets --out launcher ;;\nesac',
-		],
-	);
-});
-
 test("every shell script in the repository parses", () => {
 	const scripts = spawnSync("git", ["ls-files", "*.sh"], { encoding: "utf8" })
 		.stdout.trim()
@@ -4694,37 +2760,6 @@ test("every shell script in the repository parses", () => {
 		{ encoding: "utf8" },
 	);
 	assert.equal(stdout, "", stderr);
-});
-
-test("stock Ubuntu requires an AppImage only when the tagged desktop contract lists one", () => {
-	const source = readFileSync(
-		new URL("../apps/desktop/scripts/smoke-stock-linux.sh", import.meta.url),
-		"utf8",
-	);
-	// Exercise the launch logic without changing the host's AppArmor settings.
-	const launch = source.slice(source.indexOf("unset APPIMAGE_EXTRACT_AND_RUN"));
-	const smoke = (contract) =>
-		runStep(
-			{
-				run: `export RUNNER_TEMP="$(dirname "$GITHUB_OUTPUT")" GITHUB_STEP_SUMMARY="$GITHUB_OUTPUT"
-export TMPDIR="$RUNNER_TEMP"
-printf '%s\\n' "$CONTRACT" > "$RUNNER_TEMP/desktop-linux.txt"
-installer="$RUNNER_TEMP/app.deb"
-capture="$RUNNER_TEMP/capture.png"
-set -u
-(
-${launch}
-)`,
-			},
-			{ CONTRACT: contract, DESKTOP_DIR: "packages/desktop" },
-			{
-				node: '[ "$1" = packages/desktop/scripts/smoke-native.mjs ] || exit 1',
-			},
-		).out;
-	const deb =
-		"Ubuntu restricted user namespaces — DEB: PASS (installed, rendered, quit and uninstalled)\n";
-	assert.equal(smoke("app.deb"), deb);
-	assert.throws(() => smoke("app.deb\napp.AppImage"), /expected one AppImage/);
 });
 
 test("the desktop build smokes the native installer on stock Ubuntu before anything relaxes its protections, and Windows and macOS keep smoke-native.mjs", () => {
@@ -4759,10 +2794,7 @@ test("the desktop build smokes the native installer on stock Ubuntu before anyth
 		launch,
 		/^\s*sudo sysctl -w kernel\.apparmor_restrict_unprivileged_userns=1\s*$/m,
 	);
-	assert.match(
-		launch,
-		/^\s*unset(?=.*\bAPPIMAGE_EXTRACT_AND_RUN\b)(?=.*\bAPPIMAGE_EXTRACT_AND_RUN_GO\b)(?=.*\bELECTRON_DISABLE_SANDBOX\b)/m,
-	);
+	assert.match(launch, /^\s*unset\b.*\bELECTRON_DISABLE_SANDBOX\b/m);
 	const earlierRuns = steps.slice(0, at).map((entry) => entry.run ?? "");
 	assert.doesNotMatch([...earlierRuns, launch].join("\n"), restrictionOff);
 	assert.doesNotMatch(launch, bypass);

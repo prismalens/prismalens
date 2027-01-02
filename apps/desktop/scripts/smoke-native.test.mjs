@@ -162,7 +162,6 @@ const hostedOnly =
 	"Windows desktop proofs require a GitHub-hosted runner; scratch APPDATA does not isolate Start menu shortcuts";
 const proofs = [
 	["smoke-native.mjs", (dir) => [join(dir, "PrismaLens.exe"), "o.png"]],
-	["smoke-installed.mjs", (dir) => [join(dir, "PrismaLens.zip"), "o.png"]],
 	["smoke-update.mjs", () => []],
 	["smoke-desktop.mjs", (dir) => [join(dir, "o.png")]],
 ];

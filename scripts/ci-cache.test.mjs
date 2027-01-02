@@ -327,7 +327,6 @@ for (const [file, jobId] of RESTORERS) {
 test("a proofs job that builds from source for ci.yml restores that run's build first, and the nightly builds its own", () => {
 	const { jobs } = workflow("proofs.yml");
 	for (const [id, build] of [
-		["update-ownership", "pnpm build"],
 		["harness-admission", "pnpm turbo run build --filter=prismalens..."],
 		["import-scan-trace", "pnpm turbo run build --filter=prismalens..."],
 	]) {
@@ -422,9 +421,7 @@ test("a ci.yml run, PR or main, leaves macos-tests and macOS/Windows gate-side-c
 		code: "${{ needs.changes.outputs.code == 'true' }}",
 		ci: true,
 		scan: "${{ needs.changes.outputs.scan == 'true' }}",
-		ownership: "${{ needs.changes.outputs.ownership == 'true' }}",
 		sim: "${{ needs.changes.outputs.sim == 'true' }}",
-		ownership_os: '["ubuntu-latest"]',
 		tarballs: "${{ needs.pack.result == 'success' && 'npm-tarballs' || '' }}",
 	});
 
@@ -580,7 +577,7 @@ test("proofs.yml runs windows-tests beside macos-tests nightly with the api alon
 	assert.equal(night["nightly-draft"].needs, "proofs");
 	assert.match(
 		night["nightly-draft"].if,
-		/^needs\.proofs\.result == 'success' && \(/,
+		/^needs\.proofs\.result == 'success' && /,
 	);
 	assert.equal(
 		workflow("e2e-browser.yml").jobs["e2e-macos"].strategy["max-parallel"],

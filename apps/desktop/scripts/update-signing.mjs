@@ -20,7 +20,6 @@ export function trustKeys(privateKeys) {
 	return privateKeys.map(derivePublicKeyPem);
 }
 
-// AppImage regenerates app-update.yml after afterPack, so both writers need the same keys.
 export default function beforePack({ packager }) {
 	const keys = JSON.parse(process.env.PRISMALENS_UPDATE_PUBLIC_KEYS);
 	const { publish } = packager.config;

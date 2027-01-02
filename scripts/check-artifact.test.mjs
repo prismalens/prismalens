@@ -30,49 +30,25 @@ const SCRIPT = fileURLToPath(new URL("./check-artifact.mjs", import.meta.url));
 const MIGRATION =
 	"node_modules/@prismalens/database/dist/prisma/sqlite/schema/20261007135949_investigation_kind_agent_mode/migration.sql";
 
-test("the Scoop model of the standalone archive puts the deepest migration 212 of 220 characters deep", () => {
+test("the runtime model of the standalone archive measures the path under the launcher's runtime folder", () => {
 	const top = "prismalens-0.5.3-win32-x64";
 	const models = pathModels(
 		{ kind: "standalone", key: "win32-x64", version: "0.5.3", top },
 		[`${top}/app/${MIGRATION}`, `${top}/bin/pl.cmd`],
 	);
-	const scoop = models.find((m) => m.model === "scoop");
-	assert.equal(
-		scoop.prefix,
-		"C:\\Users\\uuuuuuuuuuuuuuuuuuuu\\scoop\\apps\\prismalens\\0.5.3\\_tmp\\",
-	);
-	assert.equal(scoop.prefix.length, 63);
-	assert.equal(scoop.entry.length, 149);
-	assert.equal(scoop.length, 212);
-	const installer = models.find((m) => m.model === "installer");
-	assert.equal(installer.entry, `app\\${MIGRATION.split("/").join("\\")}`);
-	assert.equal(
-		installer.length,
-		installer.prefix.length + installer.entry.length,
-	);
-});
-
-test("the compact nightly archive root fits the Windows path budget for Scoop", () => {
-	const version = "0.5.6-nightly.20261121.27";
-	const top = "pl";
-	const models = pathModels(
-		{ kind: "standalone", key: "win32-x64", version, top },
-		[`${top}/app/${MIGRATION}`],
-	);
 	assert.deepEqual(
-		models.map(({ model, length }) => [model, length]),
-		[
-			["installer", 211],
-			["scoop", 216],
-		],
+		models.map(({ model, entry }) => [model, entry]),
+		[["runtime", `app\\${MIGRATION.split("/").join("\\")}`]],
 	);
+	const [runtime] = models;
 	assert.equal(
-		models[1].prefix,
-		"C:\\Users\\uuuuuuuuuuuuuuuuuuuu\\scoop\\apps\\prismalens-nightly\\0.5.6-nightly.20261121.27\\_tmp\\",
+		runtime.prefix,
+		"C:\\Users\\uuuuuuuuuuuuuuuuuuuu\\AppData\\Local\\prismalens\\runtime\\0.5.3\\",
 	);
+	assert.equal(runtime.length, runtime.prefix.length + runtime.entry.length);
 });
 
-test("a nightly archive's installer path over the limit still fails the gate", () => {
+test("a nightly archive's runtime path over the limit still fails the gate", () => {
 	const version = "0.5.6-nightly.20261121.27";
 	const top = `prismalens-${version}-linux-x64`;
 	const models = pathModels(
@@ -81,10 +57,10 @@ test("a nightly archive's installer path over the limit still fails the gate", (
 	);
 	assert.deepEqual(
 		models.map(({ model }) => model),
-		["installer"],
+		["runtime"],
 	);
-	const [installer] = models;
-	assert.ok(installer.length > LIMIT, `installer ${installer.length}`);
+	const [runtime] = models;
+	assert.ok(runtime.length > LIMIT, `runtime ${runtime.length}`);
 });
 
 test("an npm tarball named prismalens is also measured as the archive it becomes", () => {
@@ -94,9 +70,8 @@ test("an npm tarball named prismalens is also measured as the archive it becomes
 	);
 	assert.deepEqual(
 		models.map((m) => m.model),
-		["npm-global", "installer", "scoop"],
+		["npm-global", "runtime"],
 	);
-	assert.equal(models[2].length, 212);
 	const other = pathModels(
 		{
 			kind: "npm",

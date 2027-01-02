@@ -26,7 +26,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { archiveRoot } from "../install/package-manifests.mjs";
+import { archiveRoot } from "./archive-names.mjs";
 import { deviceHeaders } from "./device-headers.mjs";
 import {
 	archiveFile,

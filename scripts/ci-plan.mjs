@@ -8,8 +8,6 @@
 //   e2e     "false": neither the frontend nor the api, nor anything they depend on, changed.
 //   intake  "false": nothing the packed tarball (the `prismalens` package) is built from changed.
 //   ship    "false": nothing `pack` and `packed-smoke` pack or boot changed.
-//   ownership "false": nothing the install-ownership proof installs changed: the desktop app's closure, the CLI, the installers;
-//           or the PR changes only data the app reads (DATA), such as the model catalogue.
 //   sim     "false": nothing the sim's proof specs drive changed: the tarball's closure, the UI, the sim.
 //   proofs  "false": no `proofs.yml` job would run, so it is not called.
 //   units   "affected": test affected packages plus the frontend when its tests read a changed API.
@@ -21,8 +19,7 @@
 //           run, e2e and lint do not repeat, the shipping proofs still run, and `Base run passed` waits for the base's push run.
 //   defer   "true": a draft release PR; nothing runs and `CI gate` stays red until it is marked ready.
 //   scan    "true": the import scan or its history readers changed; `proofs.yml` runs its strace gate (#1239).
-//   installer "true": `full` is on (any `scripts/install/` change turns it on), or a push or merge group; the Windows installer test runs.
-//   draft   "true": a draft PR runs the fast tier only (lint, build, ubuntu unit tests, ownership); every other tier is off.
+//   draft   "true": a draft PR runs the fast tier only (lint, build, ubuntu unit tests); every other tier is off.
 //           The `changes` job is then named `Plan (draft)`, and no later run accepts a draft run as proof (`countsAsProof`).
 // Package paths are decided by turbo's graph (`turbo ls --affected`: the changed packages and their dependents).
 // A path outside every package is looked up in OUTSIDE; one it does not name turns every tier on. A workflow in
@@ -38,22 +35,11 @@ import { appendFileSync, existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { checkEncoding } from "./check-encoding.mjs";
 
-/** @typedef {"code" | "e2e" | "intake" | "ship" | "full" | "agents" | "scan" | "installer" | "ownership" | "sim"} Tier */
+/** @typedef {"code" | "e2e" | "intake" | "ship" | "full" | "agents" | "scan" | "sim"} Tier */
 /** @type {Tier[]} */
-const ALL = [
-	"code",
-	"e2e",
-	"intake",
-	"ship",
-	"full",
-	"agents",
-	"scan",
-	"installer",
-	"ownership",
-	"sim",
-];
+const ALL = ["code", "e2e", "intake", "ship", "full", "agents", "scan", "sim"];
 /** @type {Tier[]} */
-const PROOF_TIERS = ["full", "agents", "scan", "ownership", "sim"];
+const PROOF_TIERS = ["full", "agents", "scan", "sim"];
 
 /** Root-level Markdown and issue templates: nothing a build, a test or the tarball reads. */
 const DOCS = [
@@ -65,14 +51,13 @@ const DOCS = [
 /**
  * The packages whose change (or whose dependency's change, for turbo lists dependents too) requires a tier.
  * `code` is any package; `full` is the CLI's own sources (`directlyChangesCli`).
- * @type {Record<"e2e" | "intake" | "ship" | "sim" | "ownership" | "agents", string[]>}
+ * @type {Record<"e2e" | "intake" | "ship" | "sim" | "agents", string[]>}
  */
 export const TIER_PACKAGES = {
 	e2e: ["@prismalens/frontend", "prismalens"],
 	intake: ["prismalens"],
 	ship: ["prismalens", "@prismalens/frontend", "@prismalens/agent-adapters"],
 	sim: ["prismalens", "@prismalens/frontend"],
-	ownership: ["@prismalens/desktop"],
 	agents: ["@prismalens/agent-host", "@prismalens/agent-adapters"],
 };
 
@@ -109,19 +94,6 @@ const QUALIFICATION_INPUTS = [
 /** The runtime holds the engine; an opt-in qualifies a change to it. */
 const ENGINE = /^apps\/runtime\/src\/agents\/engine\//;
 
-/** What the install-ownership proof exercises; the desktop app depends on the whole runtime. */
-const OWNERSHIP_INPUTS = [
-	/^apps\/desktop\//,
-	// Its own files; then what was the CLI, database and config packages.
-	/^apps\/runtime\/(bin\/|[^/]+(?<!\.md)$)/,
-	/^apps\/runtime\/(src\/store|scripts\/db)\//,
-	/^packages\/(agent-host|agent-adapters)\//,
-	// The desktop's start and update code: what it imports, spawns and hands an update to.
-	/^apps\/runtime\/src\/(cli|bootstrap|host\/(config|auth))\//,
-	/^apps\/runtime\/src\/host\/settings\/update[^/]*\.ts$/,
-	/^packages\/wire\/(src\/(providers|config|registry)\/|[^/]+(?<!\.md)$)/,
-];
-
 /** The files the import scan's strace gate proves (#1239 (d) 5): the scan, the readers it runs, the gate. */
 export const SCAN_PATHS = [
 	/^apps\/runtime\/src\/projects\/repositories\/import\//,
@@ -147,7 +119,6 @@ export const WORKFLOW_JOBS = {
 			pack: ["ship"],
 			"packed-smoke": ["ship"],
 			"packed-intake": ["intake"],
-			installer: ["installer"],
 			lint: [],
 			e2e: ["e2e"],
 			"e2e-changed": ["code"],
@@ -164,7 +135,6 @@ export const WORKFLOW_JOBS = {
 			"windows-tests": [],
 			"api-repeat": [],
 			"launchd-update": [],
-			"update-ownership": ["ownership"],
 			"packed-service": ["full"],
 			"gate-side-checks": ["full"],
 			"agent-legs": ["agents"],
@@ -231,7 +201,7 @@ const OUTSIDE = [
 	[/\.md$/, []],
 	[/^docs\//, []],
 	[
-		/^\.github\/(ISSUE_TEMPLATE\/|assets\/|release-checklists\/|CODEOWNERS$|dependabot\.yml$|claude-review\.yml$|positioning\.json$)/,
+		/^\.github\/(ISSUE_TEMPLATE\/|assets\/|CODEOWNERS$|dependabot\.yml$|claude-review\.yml$|positioning\.json$)/,
 		[],
 	],
 	[
@@ -251,15 +221,10 @@ const OUTSIDE = [
 	[/^\.github\/workflows\//, []],
 	// Scripts whose tests run in `lint` and that only other workflows, the nightly or a person run.
 	[
-		/^scripts\/(admission-rows|admission-row|rehearsal-record|ci-plan|ci-gate-report|ci-local|ci-cache|nightly-version|workflow-pins|workflow-publishers|acp-registry-snapshot|sync-models|agent-facts|agent-report-rows|audit-verdict|health-report|mirror-plan|mirror-release|mutation-report|prune-nightlies|release-artifacts|release-complete|release-notes|report-failure|check-release-paths|dependabot-app-lock|no-pinned-versions|spdx-headers|docs-check|check-encoding|check-powershell|check-spawn-hidden|check-async-ratchet|positioning|install-hooks|setup-worktree|e2e-libs|cross-os-app-boot|packed-telemetry-check)(\.test)?\.mjs$/,
+		/^scripts\/(ci-plan|ci-gate-report|ci-local|ci-cache|nightly-version|workflow-pins|workflow-publishers|acp-registry-snapshot|sync-models|agent-facts|agent-report-rows|audit-verdict|health-report|mutation-report|prune-nightlies|release-artifacts|release-complete|release-notes|report-failure|check-release-paths|dependabot-app-lock|no-pinned-versions|spdx-headers|docs-check|check-encoding|check-powershell|check-spawn-hidden|check-async-ratchet|positioning|install-hooks|setup-worktree|e2e-libs|cross-os-app-boot|packed-telemetry-check|release-workflows)(\.test)?\.mjs$/,
 		[],
 	],
-	[
-		/^scripts\/(workflow-publishers\.json$|cross-os-smoke\.sh$|measure\/|release-journey\/)/,
-		[],
-	],
-	// The Windows installer job runs the release workflow tests.
-	[/^scripts\/release-workflows\.test\.mjs$/, ["installer"]],
+	[/^scripts\/(workflow-publishers\.json$|cross-os-smoke\.sh$|measure\/)/, []],
 	[
 		/^scripts\/(agent-probe|agent-locks|agent-pins|agent-bump|agent-adapter-sdk|admission-fake)(\.test)?\.(mjs|d\.mts)$/,
 		["agents"],
@@ -278,7 +243,7 @@ const OUTSIDE = [
 	],
 	[/^scripts\/system-tools\.json$/, ["code", "e2e"]],
 	[/^scripts\/check-home-joins(\.test)?\.mjs$/, []],
-	// What the packed tarball, its proofs and the installers are made from.
+	// What the packed tarball and its proofs are made from.
 	[
 		/^scripts\/(check-artifact(\.test)?\.mjs|artifact-sizes\.json|packed-smoke\.sh)$/,
 		["ship"],
@@ -287,22 +252,12 @@ const OUTSIDE = [
 		/^scripts\/(packed-intake|packed-layout|lib\/home-layout(\.test)?)\.mjs$/,
 		["intake"],
 	],
-	[
-		/^scripts\/(install-ownership-proof|lib\/install-proof-github)\.mjs$/,
-		["ownership"],
-	],
-	[/^scripts\/build-standalone\.mjs$/, ["full", "ownership"]],
-	[
-		/^scripts\/lib\/node-modules-tree(\.test)?\.mjs$/,
-		["ship", "full", "ownership"],
-	],
-	[/^scripts\/pack-launcher\.mjs$/, ["ship", "full", "ownership"]],
-	[
-		/^scripts\/pack-cli(\.test)?\.mjs$/,
-		["ship", "intake", "full", "ownership", "sim"],
-	],
-	[/^scripts\/launcher\//, ["ship", "intake", "full", "ownership"]],
-	[/^scripts\/install\//, ["ship", "full", "installer", "ownership"]],
+	[/^scripts\/build-standalone\.mjs$/, ["full"]],
+	[/^scripts\/lib\/node-modules-tree(\.test)?\.mjs$/, ["ship", "full"]],
+	[/^scripts\/pack-launcher\.mjs$/, ["ship", "full"]],
+	[/^scripts\/pack-cli(\.test)?\.mjs$/, ["ship", "intake", "full", "sim"]],
+	[/^scripts\/launcher\//, ["ship", "intake", "full"]],
+	[/^scripts\/install\//, ["ship", "full"]],
 	[/^scripts\/(e2e-selected(\.test)?\.mjs|playwright-summary\.sh)$/, ["e2e"]],
 	// The area planner and the areas queries: they shape the browser runners.
 	[
@@ -314,13 +269,8 @@ const OUTSIDE = [
 	// What every package builds from.
 	[
 		/^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|tsconfig\.base\.json|patches\/.*)$/,
-		["code", "e2e", "intake", "ship", "ownership", "sim"],
+		["code", "e2e", "intake", "ship", "sim"],
 	],
-];
-
-/** Data the app reads at run time; a PR of these alone installs nothing differently (#1408 ran 81 minutes of ownership proofs). */
-export const DATA = [
-	/^packages\/wire\/src\/config\/(acp-registry|providers\/[^/]+)\.json$/,
 ];
 
 /** @param {string} file @returns {Tier[]} */
@@ -371,7 +321,7 @@ const directlyChangesCli = (/** @type {string[]} */ files) =>
  * }} PlanInput `affected` is turbo's list of changed packages and their dependents; `null` when turbo could not say.
  * `workflows` holds `workflowNeeds` for each changed workflow in WORKFLOW_JOBS.
  * `e2ePlan` is scripts/lib/e2e-areas.mjs's `planE2e` for the change; null when it could not be computed.
- * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, ship: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, ownership: boolean, sim: boolean, proofs: boolean, units: "all" | "affected", api: boolean, packages: boolean, e2eLinux: string, e2eBins: string, e2eSelection: string, e2eAreas: string, draftShards: string, draftSpecs: string, reason: string, defer?: boolean, draft?: boolean, reused?: boolean }} PlanResult
+ * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, ship: boolean, full: boolean, agents: boolean, scan: boolean, sim: boolean, proofs: boolean, units: "all" | "affected", api: boolean, packages: boolean, e2eLinux: string, e2eBins: string, e2eSelection: string, e2eAreas: string, draftShards: string, draftSpecs: string, reason: string, defer?: boolean, draft?: boolean, reused?: boolean }} PlanResult
  */
 
 /** What release-please writes (release-please-config.json), and nothing else. */
@@ -417,7 +367,7 @@ export function plan(input) {
 	const { whole, ...tiers } = planFull(input);
 	let result = tiers;
 	const pr = input.event === "pull_request";
-	// A draft keeps `code` and `ownership` as computed and drops the tiers that cost a runner each; ready_for_review plans the rest.
+	// A draft keeps `code` as computed and drops the tiers that cost a runner each; ready_for_review plans the rest.
 	if (input.draft && pr && !result.skip)
 		result = {
 			...result,
@@ -427,7 +377,6 @@ export function plan(input) {
 			full: false,
 			agents: false,
 			scan: false,
-			installer: false,
 			sim: false,
 			draft: true,
 			reason: DRAFT_REASON,
@@ -441,12 +390,7 @@ export function plan(input) {
 			: { draftShards: "", draftSpecs: "" }),
 		proofs:
 			!result.skip &&
-			(!pr ||
-				result.ownership ||
-				result.sim ||
-				result.full ||
-				result.scan ||
-				result.agents),
+			(!pr || result.sim || result.full || result.scan || result.agents),
 		api: result.units === "all" || affected.includes("prismalens"),
 		packages: result.units === "all" || affected.length > 0,
 	};
@@ -544,8 +488,6 @@ function planFull({
 			full: set.has("full"),
 			agents: set.has("agents"),
 			scan: set.has("scan"),
-			installer: set.has("installer"),
-			ownership: set.has("ownership"),
 			sim: set.has("sim"),
 		};
 	};
@@ -634,11 +576,6 @@ function planFull({
 	for (const [tier, names] of Object.entries(TIER_PACKAGES))
 		if (names.some((p) => affected.includes(p)))
 			need.add(/** @type {Tier} */ (tier));
-	if (
-		!fromOutside.has("ownership") &&
-		!files.some((f) => OWNERSHIP_INPUTS.some((p) => p.test(f)))
-	)
-		need.delete("ownership");
 	if (files.some((f) => ENGINE.test(f))) need.add("agents");
 	// A graph hit alone waits for an opt-in. Explicit proof inputs still qualify beside source changes.
 	if (
@@ -655,13 +592,10 @@ function planFull({
 		)
 	)
 		need.add("agents");
-	if (files.every((f) => DATA.some((p) => p.test(f)))) need.delete("ownership");
 	if (directlyChangesCli(files)) {
 		need.add("full");
-		need.add("ownership");
 	}
 	if (files.some((f) => SCAN_PATHS.some((p) => p.test(f)))) need.add("scan");
-	if (need.has("full")) need.add("installer");
 	// The intake runs on what `pack` packs, and e2e and `pack` on the build.
 	if (need.has("intake")) need.add("ship");
 	if (need.has("e2e") || need.has("ship")) need.add("code");
@@ -943,7 +877,6 @@ async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 		`e2e=${result.e2e}`,
 		`intake=${result.intake}`,
 		`ship=${result.ship}`,
-		`ownership=${result.ownership}`,
 		`sim=${result.sim}`,
 		`proofs=${result.proofs}`,
 		`units=${result.units}`,
@@ -952,7 +885,6 @@ async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 		`full=${result.full}`,
 		`agents=${result.agents}`,
 		`scan=${result.scan}`,
-		`installer=${result.installer}`,
 		`e2e_linux=${result.e2eLinux}`,
 		`e2e_bins=${result.e2eBins}`,
 		`e2e_selection=${result.e2eSelection}`,
@@ -971,7 +903,7 @@ async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 	if (env.GITHUB_STEP_SUMMARY)
 		appendFileSync(
 			env.GITHUB_STEP_SUMMARY,
-			`**CI plan:** ${result.reason} (code=${result.code}, e2e=${result.e2e}, intake=${result.intake}, ship=${result.ship}, full=${result.full}, agents=${result.agents}, scan=${result.scan}, installer=${result.installer}, ownership=${result.ownership}, sim=${result.sim}, proofs=${result.proofs}, units=${result.units}, api=${result.api})\n\n**E2E runners:** ${result.e2eAreas}\n`,
+			`**CI plan:** ${result.reason} (code=${result.code}, e2e=${result.e2e}, intake=${result.intake}, ship=${result.ship}, full=${result.full}, agents=${result.agents}, scan=${result.scan}, sim=${result.sim}, proofs=${result.proofs}, units=${result.units}, api=${result.api})\n\n**E2E runners:** ${result.e2eAreas}\n`,
 		);
 }
 

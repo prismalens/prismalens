@@ -6,16 +6,13 @@
 // one version line, an OS install table, at most 8 user-facing highlights, and the
 // full changelog collapsed inside <details> (#1238).
 //   node scripts/release-notes.mjs --version <v> [--body-file <in.md>] [--out <out.md>]
-//     [--date <YYYY-MM-DD>] [--mirrored | --check-mirror | --base-url <url>] [--assets-dir <dir>]
+//     [--date <YYYY-MM-DD>] [--base-url <url>] [--assets-dir <dir>]
 
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import {
-	HOMEBREW_NOTE,
-	INSTALL_COMMANDS,
-	isPrimary,
 	payload,
 	SMART_APP_CONTROL_NOTE,
 	UNSIGNED_NOTES,
@@ -23,7 +20,6 @@ import {
 
 export const GITHUB_DOWNLOAD_BASE =
 	"https://github.com/prismalens/prismalens/releases/download";
-export const MIRROR_DOWNLOAD_BASE = "https://downloads.prismalens.io";
 export const MAX_HIGHLIGHTS = 8;
 
 const USER_FACING_SCOPES = new Set([
@@ -205,31 +201,12 @@ const channelOf = (version) =>
 	/-nightly\./.test(version) ? "nightly" : "release";
 
 const OSES = [
-	{
-		os: "win32",
-		label: "Windows",
-		installer: "x64 installer",
-		command: INSTALL_COMMANDS.win32,
-	},
-	{
-		os: "darwin",
-		label: "macOS",
-		installer: "Apple silicon",
-		command: INSTALL_COMMANDS.unix,
-	},
-	{
-		os: "linux",
-		label: "Linux",
-		installer: "Debian/Ubuntu x64",
-		command: INSTALL_COMMANDS.unix,
-	},
+	{ os: "win32", label: "Windows", installer: "x64 installer" },
+	{ os: "darwin", label: "macOS", installer: "Apple silicon" },
+	{ os: "linux", label: "Linux", installer: "Debian/Ubuntu x64" },
 ];
 
-/**
- * The per-OS Install table: the primary row of scripts/release-artifacts.mjs leads its OS, the install
- * command follows; without one the command leads. Installers always link GitHub: the mirror keeps
- * them for its newest release only, so an older release's mirror link would break (#1239).
- */
+/** The per-OS Install table: each OS's installer from scripts/release-artifacts.mjs. */
 export function buildInstallTable({
 	version,
 	baseUrl,
@@ -237,42 +214,20 @@ export function buildInstallTable({
 	channel = channelOf(version),
 }) {
 	const link = (asset, label) => linkOrDash(baseUrl, asset, assets, label);
-	const nativeBase = `${GITHUB_DOWNLOAD_BASE}/v${version}`;
 	const rows = payload(version, channel);
-	const cliLinks = (os) =>
-		rows
-			.filter((p) => p.row.kind === "cli-archive" && p.row.os === os)
-			.map((p) => link(p.name, p.row.arch))
-			.filter((s) => s !== "—")
-			.join(" · ") || "—";
-	const zipLink = (os) => {
-		const zip = rows.find((p) => p.row.kind === "app-zip" && p.row.os === os);
-		return zip ? link(zip.name, `${zip.row.arch} zip`) : "—";
-	};
 	const notes = [];
-	const lines = [
-		"### Install",
-		"",
-		"| OS | Download | Or | CLI | App zip |",
-		"|---|---|---|---|---|",
-	];
-	for (const { os, label, installer, command } of OSES) {
-		const cmd = `\`${command.replace(/\|/g, "\\|")}\``;
+	const lines = ["### Install", "", "| OS | Installer |", "|---|---|"];
+	for (const { os, label, installer } of OSES) {
 		const native = rows.find(
 			(p) => p.row.kind === "installer" && p.row.os === os,
 		);
 		const present = native && (!assets || assets.has(native.name));
-		const nativeLink = present
-			? `[${installer}](${nativeBase}/${native.name})`
-			: "—";
-		const lead = present && isPrimary(native.row, channel);
 		lines.push(
-			`| ${label} | ${lead ? nativeLink : cmd} | ${lead ? cmd : nativeLink} | ${cliLinks(os)} | ${zipLink(os)} |`,
+			`| ${label} | ${present ? link(native.name, installer) : "—"} |`,
 		);
 		if (present && !native.row.signed && UNSIGNED_NOTES[os])
 			notes.push(`- ${label}: ${UNSIGNED_NOTES[os]}`);
 		if (present && os === "win32") notes.push(`- ${SMART_APP_CONTROL_NOTE}`);
-		if (present && os === "darwin") notes.push(`- ${HOMEBREW_NOTE}`);
 	}
 	const sums = link("SHA256SUMS", "SHA256SUMS");
 	lines.push(
@@ -288,7 +243,6 @@ export function formatReleaseNotes({
 	version,
 	date,
 	body,
-	mirrored = false,
 	baseUrl,
 	assets = null,
 	maxHighlights = MAX_HIGHLIGHTS,
@@ -302,8 +256,7 @@ export function formatReleaseNotes({
 		parsed.date ||
 		new Date().toISOString().slice(0, 10);
 	const resolvedBase = (
-		baseUrl ||
-		`${mirrored ? MIRROR_DOWNLOAD_BASE : GITHUB_DOWNLOAD_BASE}/v${cleanVersion}`
+		baseUrl || `${GITHUB_DOWNLOAD_BASE}/v${cleanVersion}`
 	).replace(/\/+$/, "");
 
 	const counts =
@@ -347,20 +300,7 @@ export function formatReleaseNotes({
 	};
 }
 
-export async function isMirrored(version, fetchImpl = fetch) {
-	const cleanVersion = version.replace(/^v/, "");
-	try {
-		const res = await fetchImpl(
-			`${MIRROR_DOWNLOAD_BASE}/v${cleanVersion}/SHA256SUMS`,
-			{ method: "HEAD", signal: AbortSignal.timeout(10_000) },
-		);
-		return res.ok;
-	} catch {
-		return false;
-	}
-}
-
-async function main() {
+function main() {
 	const { values } = parseArgs({
 		options: {
 			version: { type: "string" },
@@ -368,22 +308,17 @@ async function main() {
 			"body-file": { type: "string" },
 			out: { type: "string" },
 			"base-url": { type: "string" },
-			mirrored: { type: "boolean", default: false },
-			"check-mirror": { type: "boolean", default: false },
 			"assets-dir": { type: "string" },
 		},
 	});
 	if (!values.version) {
 		throw new Error(
-			"usage: release-notes.mjs --version <v> [--body-file <in.md>] [--out <out.md>] [--date <YYYY-MM-DD>] [--mirrored | --check-mirror | --base-url <url>] [--assets-dir <dir>]",
+			"usage: release-notes.mjs --version <v> [--body-file <in.md>] [--out <out.md>] [--date <YYYY-MM-DD>] [--base-url <url>] [--assets-dir <dir>]",
 		);
 	}
 	const body = values["body-file"]
 		? readFileSync(values["body-file"], "utf8")
 		: readFileSync(0, "utf8");
-	const mirrored =
-		values.mirrored ||
-		(values["check-mirror"] ? await isMirrored(values.version) : false);
 	const assets = values["assets-dir"]
 		? new Set(readdirSync(values["assets-dir"]))
 		: null;
@@ -391,7 +326,6 @@ async function main() {
 		version: values.version,
 		date: values.date,
 		body,
-		mirrored,
 		baseUrl: values["base-url"],
 		assets,
 	});
@@ -406,8 +340,10 @@ if (
 	process.argv[1] &&
 	resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-	main().catch((err) => {
+	try {
+		main();
+	} catch (err) {
 		console.error(`release-notes: ${err.message}`);
 		process.exit(1);
-	});
+	}
 }
