@@ -77,14 +77,16 @@ async function removeAfter(...args: string[]) {
 }
 
 describe("RunWorkspacesService removal of a kept worktree", () => {
-	it("stores the branch the agent switched to as lastBranch and leaves branch", async () => {
+	it("stores the branch the agent switched to, and the commit, and leaves branch", async () => {
 		const { recorded, repos } = await removeAfter("switch", "-q", "-c", "pl/walk5-notes");
-		expect(repos).toEqual([{ ...recorded, lastBranch: "pl/walk5-notes" }]);
+		expect(repos).toEqual([
+			{ ...recorded, lastBranch: "pl/walk5-notes", recovered: { head: recorded.head, branch: "pl/walk5-notes" } },
+		]);
 	});
 
-	it("stores a null lastBranch for a detached worktree and leaves branch", async () => {
+	it("stores the commit and no last branch for a detached worktree, and leaves branch", async () => {
 		const { recorded, repos } = await removeAfter("switch", "-q", "--detach");
-		expect(repos).toEqual([{ ...recorded, lastBranch: null }]);
+		expect(repos).toEqual([{ ...recorded, lastBranch: null, recovered: { head: recorded.head, branch: null } }]);
 	});
 
 	it("names the branch in the stored removal record", async () => {

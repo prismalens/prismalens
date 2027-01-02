@@ -4,7 +4,7 @@
 /** Threads on a plain project of two repositories, through the API with real git and the fake agent. */
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_RUN_WORKSPACE_SETTINGS, type ThreadRoots } from "@prismalens/wire";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -413,6 +413,8 @@ async function workedThread(name: string, set: { location?: string } = {}) {
 	await pl.api(`/repositories/${p.id}/settings`, { method: "PATCH", body: { revision, set } });
 	const id = await start(p.id);
 	expect((await ended(id)).status).toBe("completed");
+	// Until then the turn still has the folders, and Windows refuses to delete one. A held removal keeps its job open.
+	if (!removal.held) await jobEnded(id);
 	const [a, b] = (await dirs(id)) as [string, string];
 	return { p, id, a, b };
 }
@@ -435,16 +437,16 @@ const continueInNew = async (id: string) => {
 	return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 };
 
-describe("the settings a thread keeps for each repository", () => {
-	/** Once the turn has let go of the folder, which is after the thread ends. */
-	const removeTree = (id: string, dir: string) =>
-		eventually(
-			() => pl.api<{ removed: boolean }>(`/threads/${id}/workspaces/remove`, { method: "POST", body: { dir } }),
-			(r) => r.removed,
-			`${dir} to be removed`,
-			20_000,
-		);
+/** Once the turn has let go of the folder, which is after the thread ends. */
+const removeTree = (id: string, dir: string) =>
+	eventually(
+		() => pl.api<{ removed: boolean }>(`/threads/${id}/workspaces/remove`, { method: "POST", body: { dir } }),
+		(r) => r.removed,
+		`${dir} to be removed`,
+		20_000,
+	);
 
+describe("the settings a thread keeps for each repository", () => {
 	it("a saved teardown that can't be read runs nothing, and the other repository's still runs", async () => {
 		const marker = (name: string) => join(pl.workspace, `torn-${name}`);
 		const touch = (name: string) => {
@@ -592,6 +594,59 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 			await pl.api("/settings/run-workspace", { method: "PUT", body: DEFAULT_RUN_WORKSPACE_SETTINGS });
 		}
 	});
+
+	it.each(["has ended", "is still going"])(
+		"a message once the removal %s makes the worktrees again at their last commits, each kept branch too, and setup runs again.",
+		async (when) => {
+			const marker = join(pl.workspace, `set-up-${when.length}`);
+			const command = `node -e "require('fs').appendFileSync(process.argv[1],'x')" "${marker}"`;
+			await pl.api("/settings/run-workspace", {
+				method: "PUT",
+				body: { ...DEFAULT_RUN_WORKSPACE_SETTINGS, setup: { posix: command, windows: command } },
+			});
+			let reported = () => {};
+			try {
+				const t = await workedThread(`again-${when.length}`);
+				expect(readFileSync(marker, "utf8")).toBe("xx");
+				git(t.a, "commit", "-q", "--allow-empty", "-m", "later");
+				const at = (dir: string) => [git(dir, "rev-parse", "HEAD"), git(dir, "branch", "--show-current")];
+				const [a, b] = [at(t.a), at(t.b)];
+				expect(a[0]).not.toBe(git(t.p.a.path, "rev-parse", "main"));
+				if (when === "is still going")
+					removal.held = new Promise((done) => {
+						reported = done;
+					});
+				await (await pl.prisma()).thread.update({ where: { id: t.id }, data: { title: "Another name by now" } });
+				const removed = Promise.all([t.a, t.b].map((dir) => removeTree(t.id, dir)));
+				await eventually(
+					async () => [t.a, t.b].filter((dir) => existsSync(dir)),
+					(left) => !left.length,
+					"both worktrees to be removed",
+					20_000,
+				);
+				const sending = followUp(t.id);
+				if (when === "is still going") await Promise.race([sending, new Promise((r) => setTimeout(r, 2_000))]);
+				reported();
+				await removed;
+				expect((await sending).status).toBe(202);
+				const done = await ended(t.id);
+				expect({ status: done.status, endReason: done.endReason, error: done.error }).toEqual({
+					status: "completed",
+					endReason: null,
+					error: null,
+				});
+				expect(at(t.a)).toEqual(a);
+				// Nothing was committed on the other one's branch, so that went too: its new one has the name of now.
+				expect(at(t.b)).toEqual([b[0], expect.stringMatching(/^pl\/another-name-by-now-/)]);
+				expect(readFileSync(marker, "utf8")).toBe("xxxx");
+			} finally {
+				reported();
+				removal.held = null;
+				await pl.api("/settings/run-workspace", { method: "PUT", body: DEFAULT_RUN_WORKSPACE_SETTINGS });
+			}
+		},
+		90_000,
+	);
 
 	it("one repository PrismaLens cleaned up does not hide another deleted outside it.", async () => {
 		const settings = (retention: string) =>
