@@ -81,13 +81,14 @@ async function removeAfter(...args: string[]) {
 		data: { workspace: JSON.stringify({ layout: "single", cwd: dir, repos: [recorded] }) },
 	});
 	git(dir, ...args);
+	const last = git(dir, "rev-parse", "HEAD");
 	expect(existsSync(dir)).toBe(true);
 
 	expect((await removeKeptWorkspace(dir)).removed).toBe(true);
 	await removalsStored();
 
 	const row = await prisma.thread.findUniqueOrThrow({ where: { id } });
-	return { recorded, repos: JSON.parse(row.workspace as string).repos, dir };
+	return { recorded, repos: JSON.parse(row.workspace as string).repos, dir, last };
 }
 
 describe("RunWorkspacesService removal of a kept worktree", () => {
@@ -105,9 +106,9 @@ describe("RunWorkspacesService removal of a kept worktree", () => {
 
 	it("stores the commit alone when git did not say which branch it was on", async () => {
 		slow.branch = true;
-		const { recorded, repos } = await removeAfter("commit", "-q", "--allow-empty", "-m", "later");
-		expect(repos).toEqual([{ ...recorded, recovered: { head: expect.stringMatching(/^[0-9a-f]{40}$/), branch: null } }]);
-		expect(repos[0].recovered.head).not.toBe(recorded.head);
+		const { recorded, repos, last } = await removeAfter("commit", "-q", "--allow-empty", "-m", "later");
+		expect(last).not.toBe(recorded.head);
+		expect(repos).toEqual([{ ...recorded, recovered: { head: last, branch: null } }]);
 	});
 
 	it("names the branch in the stored removal record", async () => {
