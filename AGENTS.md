@@ -53,7 +53,7 @@ Easy to break and expensive to undo.
 - Comments, test names, commits and PR text explain current behaviour to a reader who was not in the conversation. Cite a public issue when the story is long; never a review round, a chat or a board card.
 - A comment carries one non-obvious constraint in three lines or fewer.
 - Name other products only where a doc identifies an integration, such as the supported agents.
-- Docs say each rule once. `node scripts/docs-check.mjs` holds every Markdown file to paths and scripts that exist, and keeps the required docs present.
+- Docs say each rule once. `node scripts/docs-check.mjs` holds every Markdown file to paths and scripts that exist, and every tracked file to not pointing at private notes.
 
 ## UI changes
 A change under `apps/web` follows [GUIDELINES.md](apps/web/design/GUIDELINES.md) and [CONTRIBUTING.md → UI changes](CONTRIBUTING.md#ui-changes).

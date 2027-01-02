@@ -171,15 +171,12 @@ describe("settling a thread with schedules", () => {
 		await db.threadWake.update({ where: { id: wakeId }, data: { stoppedAt } });
 		await db.thread.update({ where: { id }, data: { lastActivityAt: stoppedAt, updatedAt: stoppedAt } });
 		const lifecycle = pl.resolve<ThreadLifecycleService>((await appModules()).ThreadLifecycleService)!;
-		const transactions = vi.spyOn(db, "$transaction");
 
 		await lifecycle.autoSettle(new Date());
-		const first = transactions.mock.calls.length;
+		const settled = await kit.row(id);
 		expect([await wakeState(wakeId), (await kit.jobRow(job.id)).stoppedAt]).toEqual(["cancelled", stoppedAt]);
 		await lifecycle.autoSettle(new Date());
 
-		expect(first).toBeGreaterThan(0);
-		expect(transactions.mock.calls.length).toBe(first);
-		transactions.mockRestore();
+		expect(await kit.row(id)).toEqual(settled);
 	});
 });

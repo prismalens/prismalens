@@ -255,7 +255,7 @@ const OUTSIDE = [
 		[],
 	],
 	[
-		/^scripts\/((workflow-publishers|docs-required)\.json$|cross-os-smoke\.sh$|measure\/|release-journey\/)/,
+		/^scripts\/(workflow-publishers\.json$|cross-os-smoke\.sh$|measure\/|release-journey\/)/,
 		[],
 	],
 	// The Windows installer job runs the release workflow tests.

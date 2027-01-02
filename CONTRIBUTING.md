@@ -45,7 +45,7 @@ The PR body lists the before and after shots, every user-facing string added or 
 
 Releases, milestones and the phase-gate walk: [RELEASING.md](RELEASING.md); the pipeline behind them: [docs/operations/release-pipeline.md](docs/operations/release-pipeline.md). Product docs live on [docs.prismalens.io](https://docs.prismalens.io), built from `prismalens.io:docs/`; `AGENTS.md` → *Docs* says which changes need them.
 
-Every Markdown file here may name only paths and scripts that exist, and each doc listed in `scripts/docs-required.json` must be present (`node scripts/docs-check.mjs`).
+Every Markdown file here may name only paths and scripts that exist, and no tracked file may point at private notes (`node scripts/docs-check.mjs`).
 
 ## License
 
