@@ -8,11 +8,11 @@ A project is a folder the user added: usually a git repository, sometimes a plai
 
 **Changes compares with a base branch.** That is the branch the person picks, else the one the worktree was cut from, else the default. It starts at the last commit the thread shares with that branch, so moving onto a newer base never shows other people's work as the thread's. The pick stays with the thread.
 
-**Branch names are always valid.** They are `pl/<...>` or the set prefix, through a slug.
+**Each worktree has a named branch of its own.** The name is `pl/<...>` or the set prefix, through a slug, and is always valid. A branch the thread never committed to goes with its worktree.
 
 **Borrowing the user's checkout.** PrismaLens itself only reads it, with writes refused in code. One live run holds a checkout at a time, through a lease. A thread never switches between the two.
 
-**A project's settings sit over the app's.** Each value inherits alone, so an app change reaches every project without its own; an empty value is a choice. Only the owner edits them, because setup and teardown run on the host.
+**A project's settings sit over the app's.** They are where worktrees go, the branch prefix, the setup and teardown commands, the files copied into a new worktree, and how submodules are checked out. Each value inherits alone, so an app change reaches every project without its own; an empty value is a choice. Only the owner edits them, because setup and teardown run on the host.
 
 **A value that can't be read falls back alone.** The project's other values stay as they are, a save never drops one the person didn't change, and the project's settings show which value can't be read. Where it is a setup or teardown command, no command runs in its place, and the thread says so.
 
@@ -36,7 +36,7 @@ A project is a folder the user added: usually a git repository, sometimes a plai
 
 **A message to a thread whose worktree has gone makes it again.** It starts at the thread's last commit, and setup runs again.
 
-**When worktrees are removed is a setting.** When the thread is settled, which is the default, or never until the person removes them.
+**Removing a settled thread's worktree is a helper setting.** It is on to begin with and acts when the thread is settled. The person can set a number of days to wait after settling, or turn it off and remove worktrees by hand.
 
 **A failed setup command doesn't stop the thread.** The thread starts, and the person and the agent are told which step failed.
 

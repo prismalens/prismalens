@@ -18,7 +18,15 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 **Nothing is lost or shown twice.** Closing or killing the app loses no message. Reopening, reloading or reconnecting shows the full history as it was shown live, with nothing dropped and nothing repeated.
 
-**Wakes resume threads.** A wake is a scheduled resume: after a usage limit resets, or when a schedule fires. Where the person turns it on and the agent supports it, an idle thread is also woken to compact its conversation before the agent's prompt cache expires. Stop pauses them until Continue. A wake after a usage limit is help, in the sense of [faults](faults.md).
+**Wakes resume threads.** A wake is a scheduled resume: after a usage limit resets, or when a schedule fires. Resuming after a usage limit is a [helper setting](README.md#settings), on to begin with. Compacting an idle conversation before the agent's prompt cache expires is another, off to begin with, for agents that support it. Stop pauses them until Continue. A wake after a usage limit is help, in the sense of [faults](faults.md).
+
+**A message to a conversation left idle for long is sent like any other.** PrismaLens doesn't ask first.
+
+**Editing a sent message goes back to it.** The file changes made after that message are undone, and the conversation continues from the edited message. The agent's session is taken back to that point where the agent can do it; where it can't, a fresh session is given the earlier conversation.
+
+**PrismaLens writes a thread's title.** It starts as the opening of the first message, then a small model names the thread once. Writing titles is a helper setting, on to begin with; the person picks the model and can give it instructions. The agent can rename the thread, and the person's own rename is never replaced.
+
+**The computer stays awake while a thread works.** That is a helper setting, on to begin with.
 
 **Restarts.** A turn cut off by a restart resumes on its own once its old agent process is gone, however long ago it was cut. PrismaLens adds a message to the conversation that says what happened and tells the agent to check what was already done before repeating anything. If the agent was waiting on an ask, the ask comes back instead. No setting turns this off.
 

@@ -10,6 +10,8 @@ Git actions and pull request work run in the backend. Commit, push, opening a pu
 
 **A linked pull request is followed for as long as it is open.** No count and no length of time ends it.
 
+**Two choices here are settings.** Whether a pull request opens as a draft, for the app and for a project; and whether logos and avatars are fetched from the code host. Running failed checks again is a [helper setting](README.md#settings), off to begin with.
+
 **GitHub, GitLab and Bitbucket work alike.** What this page says holds on all three.
 
 **Credentials from the machine.** For each repository the backend tries, in order: a token pinned to it, saved tokens for the host, environment tokens, the host's CLI login (`gh`, `glab`, `twg`), git's own credential helper or SSH, then anonymous. The first that verifies and can read wins. A pinned token that has expired fails loudly; two saved tokens for one host with no pin is refused as ambiguous rather than guessed.
