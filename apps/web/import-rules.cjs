@@ -24,14 +24,14 @@ module.exports = {
 	forbidden: [
 		rule(
 			"ui-imports-nothing-above",
-			"components/ui is the lowest layer: import from components/ui, components/icons, lib or hooks. Move a piece ui needs down into one of them.",
+			"components/ui is the lowest layer: import from components/ui, lib or hooks. Move a piece ui needs down into one of them.",
 			{ path: `${C}ui/` },
-			{ path: C, pathNot: `${C}(ui|icons)/` },
+			{ path: C, pathNot: `${C}ui/` },
 		),
 		rule(
 			"kit-and-shared-import-no-feature",
-			"components/kit and components/shared may not import a feature folder or routes: import from components/ui, kit or shared. Move a piece they need down into one of them.",
-			{ path: `${C}(kit|shared)/` },
+			"components/kit, shared and icons may not import a feature folder or routes: import from components/ui, kit or shared. Move a piece they need down into one of them.",
+			{ path: `${C}(kit|shared|icons)/` },
 			{ path: `${C}|${SRC}routes/`, pathNot: `${C}(ui|icons|kit|shared)/` },
 		),
 		rule(
@@ -67,7 +67,7 @@ module.exports = {
 						"A folder listed in apps/web/view-folders.cjs takes data as input: fetch in a container outside it and pass the data in.",
 						{ path: VIEW_FOLDERS.map((f) => `^apps/web/${f}/`) },
 						{
-							path: `${SRC}lib/api/|${SRC}lib/([^/]*-)?store\\.|(^|node_modules/)(@tanstack/(react-query|query-core)|@orpc/)`,
+							path: `${SRC}lib/api/|${SRC}.*(/|-)store\\.tsx?$|(^|node_modules/)(@tanstack/(react-query|query-core)|@orpc/)`,
 						},
 					),
 				]),
