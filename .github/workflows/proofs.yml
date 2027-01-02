@@ -106,8 +106,8 @@ jobs:
     name: Unit tests (macos-latest)
     if: inputs.suite == 'macos-tests' || ((inputs.full || inputs.code) && !inputs.ci)
     runs-on: macos-latest
-    # The suite took 32 to 40 minutes on Apple Silicon and has grown since; a tight limit cuts it off mid-run (#1085).
-    timeout-minutes: 60
+    # The suite took 51 minutes on Apple Silicon; a tight limit cuts it off mid-run (#1085).
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

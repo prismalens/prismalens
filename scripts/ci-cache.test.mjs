@@ -486,7 +486,7 @@ test("proofs.yml runs windows-tests beside macos-tests nightly with the api alon
 	assert.deepEqual(jobs["api-repeat"].strategy.matrix.run, [1, 2, 3]);
 	assert.equal(Object.hasOwn(proofs.on.workflow_call.inputs, "suite"), false);
 	assert.equal(win["timeout-minutes"], 60);
-	assert.equal(jobs["macos-tests"]["timeout-minutes"], 60);
+	assert.equal(jobs["macos-tests"]["timeout-minutes"], 70);
 	assert.equal(jobs["macos-tests"]["runs-on"], "macos-latest");
 	assert.equal(
 		workflow("e2e-browser.yml").jobs["e2e-macos"]["runs-on"],
