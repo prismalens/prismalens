@@ -6,7 +6,11 @@ import type * as React from "react";
 // What every part in this folder shares. A part's props are the app's own: its element's DOM
 // props and the extras it names, never the behaviour library's types.
 
-/** `render` draws a part as another element, which takes the part's props: `<MenuTrigger render={<Button />}>`. */
+/**
+ * `render` draws a part as another element: `<MenuTrigger render={<Button />}>`. The part hands
+ * that element its props (ref, handlers, `aria-*`, `data-*`), and the element must put them all
+ * on one DOM element, as `Button` does. A part takes `render` only where its props say so.
+ */
 export interface Rendered {
 	render?: React.ReactElement;
 }

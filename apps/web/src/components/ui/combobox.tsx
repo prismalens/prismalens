@@ -30,7 +30,16 @@ import { ROW, ROW_SEARCH } from "./row";
 const Opener = React.createContext<{
 	button: HTMLButtonElement | null;
 	setButton: (button: HTMLButtonElement | null) => void;
-}>({ button: null, setButton: () => {} });
+	/** The last close was one in which focus already went where the person sent it. */
+	left: React.RefObject<boolean>;
+	/** The id `ComboboxValue` carries, which the button's name ends with. */
+	valueId: string;
+}>({
+	button: null,
+	setButton: () => {},
+	left: { current: false },
+	valueId: "",
+});
 
 /** The closes in which focus already went where the person sent it. */
 const LEFT = new Set(["focus-out", "outside-press", "window-blur"]);
@@ -57,7 +66,12 @@ function Combobox({
 }: ComboboxProps) {
 	const [button, setButton] = React.useState<HTMLButtonElement | null>(null);
 	const [query, setQuery] = React.useState("");
-	const opener = React.useMemo(() => ({ button, setButton }), [button]);
+	const left = React.useRef(false);
+	const valueId = React.useId();
+	const opener = React.useMemo(
+		() => ({ button, setButton, left, valueId }),
+		[button, valueId],
+	);
 	return (
 		<Opener value={opener}>
 			<SdkCombobox<string, false>
@@ -68,16 +82,19 @@ function Combobox({
 				defaultValue={defaultValue}
 				onValueChange={(next) => onValueChange?.(next)}
 				query={query}
-				// Only typing writes the search: the library also puts the chosen label there on closing.
+				// Only typing writes the search: the library also asks to put the chosen label there on closing.
 				onQueryChange={(next, details) => {
 					if (details.reason === "input-change") setQuery(next);
+					else details.cancel();
 				}}
 				onOpenChange={(open, details) => {
 					onOpenChange?.(open);
+					left.current = !open && LEFT.has(details.reason);
+					if (!open) return;
 					// Each opening starts from the whole list, not from the last search.
-					if (open) setQuery("");
-					// The search field goes with the popup, and focus with it unless it is put back.
-					else if (!LEFT.has(details.reason)) button?.focus();
+					setQuery("");
+					// A click opens it before the button has focus, and the library returns focus to what had it.
+					button?.focus({ preventScroll: true });
 				}}
 				// Cleared once closed too: an opening the parent starts never comes through here.
 				onOpenChangeComplete={(open) => {
@@ -90,17 +107,63 @@ function Combobox({
 	);
 }
 
-/** The button that shows the choice and opens the list. */
-function ComboboxTrigger(
-	props: Omit<React.ComponentProps<"button">, "ref"> & Rendered,
-) {
-	const { setButton } = React.use(Opener);
-	return <SdkTrigger aria-haspopup="listbox" {...props} ref={setButton} />;
+/**
+ * The button that shows the choice and opens the list. Name the field with `aria-label` or
+ * `aria-labelledby`: the button's name is that, then the choice it shows ("Model Sonnet").
+ */
+function ComboboxTrigger({
+	ref,
+	...props
+}: React.ComponentProps<"button"> & Rendered) {
+	const { setButton, valueId } = React.use(Opener);
+	const own = React.useId();
+	const id = props.id ?? own;
+	// A button that names itself in `aria-labelledby` contributes its `aria-label`.
+	const field = props["aria-labelledby"] ?? (props["aria-label"] && id);
+	return (
+		<SdkTrigger
+			aria-haspopup="listbox"
+			{...props}
+			id={id}
+			aria-labelledby={field ? `${field} ${valueId}` : undefined}
+			ref={(button: HTMLButtonElement | null) => {
+				setButton(button);
+				if (typeof ref === "function") return ref(button);
+				if (ref) ref.current = button;
+			}}
+		/>
+	);
 }
 
 /** The chosen option's label, or `placeholder` while nothing is chosen. */
 function ComboboxValue({ placeholder }: { placeholder: string }) {
-	return <SdkValue>{(state) => state.label || placeholder}</SdkValue>;
+	const { valueId } = React.use(Opener);
+	return (
+		<span id={valueId}>
+			<SdkValue>{(state) => state.label || placeholder}</SdkValue>
+		</span>
+	);
+}
+
+/**
+ * The popup's element. The search field goes with the popup, so once the popup has closed focus
+ * is put on the button: not when a close is asked for, which a parent that holds `open` can decline.
+ */
+function Popup({
+	open,
+	...props
+}: React.ComponentProps<"div"> & { open: boolean }) {
+	const { button, left } = React.use(Opener);
+	const home = React.useRef(button);
+	home.current = button;
+	React.useEffect(() => {
+		if (!open) return;
+		return () => {
+			if (!left.current) home.current?.focus({ preventScroll: true });
+			left.current = false;
+		};
+	}, [open, left]);
+	return <div {...props} />;
 }
 
 /**
@@ -126,8 +189,9 @@ function ComboboxContent({
 				className,
 			)}
 			render={(given, s) => (
-				<div
+				<Popup
 					{...given}
+					open={s.open}
 					data-float="pop"
 					data-behaviour="ui-combobox"
 					data-state={floatState(s.open)}

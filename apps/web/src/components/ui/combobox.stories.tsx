@@ -120,7 +120,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const trigger = () => screen.getByRole("button", { name: "Model" });
+const trigger = () => screen.getByRole("button", { name: /^Model/ });
 const search = () => screen.findByRole("combobox", { name: "Search models" });
 const option = (name: string) => screen.getByRole("option", { name });
 /** The options on screen, in order. */
@@ -132,12 +132,14 @@ const highlighted = (field: HTMLElement) =>
 const closed = () =>
 	waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
 
-/** Opens the combobox with a key on its button. */
+/** Opens the combobox with a key on its button, and waits until the popup has drawn. */
 async function open(key = "{Enter}") {
 	const user = await input();
 	trigger().focus();
 	await user.press(key);
-	return { user, field: await search() };
+	const field = await search();
+	await waitFor(() => expect(field).toBeVisible());
+	return { user, field };
 }
 
 export const Default: Story = {};
@@ -185,6 +187,26 @@ export const OpenedByItsOpenProp: Story = {
 	render: (args) => <OpenedByCode {...args} />,
 };
 
+/** A parent that opens the list when asked, declines every close, and closes it itself on a choice. */
+function ClosedByParent(props: Props) {
+	const [open, setOpen] = useState(false);
+	return (
+		<ModelPicker
+			{...props}
+			open={open}
+			onOpenChange={(next) => next && setOpen(true)}
+			onValueChange={(value) => {
+				props.onValueChange(value);
+				setOpen(false);
+			}}
+		/>
+	);
+}
+
+export const ClosedByItsParent: Story = {
+	render: (args) => <ClosedByParent {...args} />,
+};
+
 function InScroller(props: Props) {
 	return (
 		<div
@@ -203,8 +225,9 @@ export const InScrolledContainer: Story = {
 };
 
 export const Named: Story = {
-	name: "The button says it opens a list and whether it is open, the search field points at the list and at the highlighted option, and only the chosen option says it is selected @behaviour:ui-combobox#named",
+	name: "The button is named by its label and its choice, says it opens a list and whether it is open, the search field points at the list and at the highlighted option, and only the chosen option says it is selected @behaviour:ui-combobox#named",
 	play: async () => {
+		await expect(trigger()).toHaveAccessibleName("Model Sonnet");
 		await expect(trigger()).toHaveAttribute("aria-haspopup", "listbox");
 		await expect(trigger()).toHaveAttribute("aria-expanded", "false");
 		await expect(trigger()).toHaveTextContent("Sonnet");
@@ -289,18 +312,20 @@ export const ArrowsWrap: Story = {
 };
 
 export const CaretKeys: Story = {
-	name: "Home and End move the caret in the search text and leave the highlight where it is @behaviour:ui-combobox#caret-keys",
+	name: "Home and End move the caret in the search text and leave the highlight on the second match, where ArrowDown put it @behaviour:ui-combobox#caret-keys",
 	play: async () => {
 		const { user, field } = await open();
 		const text = field as HTMLInputElement;
 		await user.press("so");
-		await expect(highlighted(field)).toBe(option("Sonnet"));
+		await expect(shown()).toEqual(["Sonnet", "Sol"]);
+		await user.press("{ArrowDown}");
+		await expect(highlighted(field)).toBe(option("Sol"));
 		await user.press("{Home}");
 		await expect(text.selectionStart).toBe(0);
-		await expect(highlighted(field)).toBe(option("Sonnet"));
+		await expect(highlighted(field)).toBe(option("Sol"));
 		await user.press("{End}");
 		await expect(text.selectionStart).toBe(2);
-		await expect(highlighted(field)).toBe(option("Sonnet"));
+		await expect(highlighted(field)).toBe(option("Sol"));
 	},
 };
 
@@ -335,7 +360,7 @@ export const NoMatch: Story = {
 };
 
 export const Picks: Story = {
-	name: "Enter on the highlighted option and a click on an option each choose it once, close the list, show its label on the button and return focus to the button @behaviour:ui-combobox#picks",
+	name: "Enter on the highlighted option and a click on an option each choose it once, close the list, put its label on the button and in the button's name, and return focus to the button @behaviour:ui-combobox#picks",
 	play: async ({ args }) => {
 		const { user } = await open();
 		await user.press("{ArrowDown}");
@@ -344,6 +369,7 @@ export const Picks: Story = {
 		await expect(args.onValueChange).toHaveBeenCalledTimes(1);
 		await expect(args.onValueChange).toHaveBeenLastCalledWith("opus");
 		await expect(trigger()).toHaveTextContent("Opus");
+		await expect(trigger()).toHaveAccessibleName("Model Opus");
 		await expect(focused()).toBe(trigger());
 		await user.click(trigger());
 		await search();
@@ -352,6 +378,7 @@ export const Picks: Story = {
 		await expect(args.onValueChange).toHaveBeenCalledTimes(2);
 		await expect(args.onValueChange).toHaveBeenLastCalledWith("haiku");
 		await expect(trigger()).toHaveTextContent("Haiku");
+		await expect(trigger()).toHaveAccessibleName("Model Haiku");
 		await expect(focused()).toBe(trigger());
 	},
 };
@@ -413,7 +440,7 @@ export const TabCloses: Story = {
 };
 
 export const OutsidePress: Story = {
-	name: "A press outside closes the list and still presses and focuses what it hit, and a press on plain text returns focus to the button @behaviour:ui-combobox#outside-press",
+	name: "A press outside closes the list and still presses and focuses what it hit, and a press on plain text returns focus to the button, whether a key or a click opened the list @behaviour:ui-combobox#outside-press",
 	play: async ({ args }) => {
 		const { user } = await open();
 		const after = screen.getByRole("button", { name: "After" });
@@ -422,6 +449,20 @@ export const OutsidePress: Story = {
 		await expect(args.onAfter).toHaveBeenCalledTimes(1);
 		await expect(focused()).toBe(after);
 		await open();
+		await user.click(screen.getByText("Plain text"));
+		await closed();
+		await waitFor(() => expect(focused()).toBe(trigger()));
+		// Opened by a click, with focus somewhere else on the page before it.
+		await user.click(screen.getByRole("button", { name: "Before" }));
+		await user.click(trigger());
+		await search();
+		await user.click(after);
+		await closed();
+		await expect(args.onAfter).toHaveBeenCalledTimes(2);
+		await expect(focused()).toBe(after);
+		await user.click(screen.getByRole("button", { name: "Before" }));
+		await user.click(trigger());
+		await search();
 		await user.click(screen.getByText("Plain text"));
 		await closed();
 		await waitFor(() => expect(focused()).toBe(trigger()));
@@ -469,6 +510,22 @@ export const ByCodeStartsFresh: Story = {
 		await expect(focused()).toBe(field);
 		await expect(field).toHaveValue("");
 		await expect(shown()).toEqual(["Haiku", "Flash", "Sonnet", "Opus", "Sol"]);
+	},
+};
+
+export const KeptOpen: Story = {
+	name: "While its parent keeps it open, Escape leaves the list open with focus in the search field, and once the parent closes it focus is on the button @behaviour:ui-combobox#kept-open",
+	render: (args) => <ClosedByParent {...args} />,
+	play: async ({ args }) => {
+		const { user, field } = await open();
+		await user.press("{Escape}");
+		await expect(await search()).toBe(field);
+		await expect(focused()).toBe(field);
+		await user.press("{ArrowDown}{Enter}");
+		await closed();
+		await expect(args.onValueChange).toHaveBeenCalledTimes(1);
+		await expect(args.onValueChange).toHaveBeenLastCalledWith("opus");
+		await expect(focused()).toBe(trigger());
 	},
 };
 

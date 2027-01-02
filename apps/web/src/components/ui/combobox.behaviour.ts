@@ -29,6 +29,7 @@ export const uiCombobox = define.behaviour({
 		"button-closes",
 		"starts-fresh",
 		"opened-by-code",
+		"kept-open",
 		"long",
 		"in-scroller",
 		"in-dialog",

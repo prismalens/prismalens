@@ -53,8 +53,8 @@ function MenuTrigger(props: React.ComponentProps<"button"> & Rendered) {
 }
 
 /**
- * An area whose menu opens at the pointer on a right-click or a long press, and on Shift+F10 or
- * the Menu key while focus is inside. `render` draws it as the row itself.
+ * An area whose menu opens at the pointer on a right-click, and on Shift+F10 or the Menu key
+ * while focus is inside. `render` draws it as the row itself.
  */
 function MenuContextTrigger(props: React.ComponentProps<"div"> & Rendered) {
 	return <SdkContextTrigger {...props} />;
@@ -89,8 +89,9 @@ function MenuContent({
 	);
 }
 
-interface ItemProps extends Omit<React.ComponentProps<"div">, "onSelect"> {
-	/** Runs the action, by Enter, Space or a click. */
+interface ItemProps
+	extends Omit<React.ComponentProps<"div">, "onSelect" | "onClick"> {
+	/** Runs the action, by Enter, Space or a click. It is the one way in: an item takes no `onClick`. */
 	onSelect?: () => void;
 	/** `false` leaves the menu open after the action. */
 	closeOnSelect?: boolean;
