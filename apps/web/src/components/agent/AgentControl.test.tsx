@@ -285,8 +285,9 @@ describe("the dialog", () => {
 			effort: "max",
 		});
 		await press("effort-chip");
-		expect(off("effort-menu")).toEqual(["Medium", "Extra high", "Ultra"]);
-		expect(checked("effort-menu")).toEqual(["Max"]);
+		expect(names("effort-menu")).toEqual(["Low", "High", "max"]);
+		expect(off("effort-menu")).toEqual([]);
+		expect(checked("effort-menu")).toEqual(["max"]);
 	});
 
 	it("stays open on a pick", async () => {
@@ -357,31 +358,11 @@ describe("the dialog", () => {
 		expect(document.activeElement).toBe(q("agent-picker"));
 	});
 
-	it("has six efforts, two speeds and four permissions, with what is missing disabled in place", async () => {
+	it("has the agent's own efforts by its names, two speeds and four permissions", async () => {
 		await draw();
 		await press("agent-picker");
-		expect(names("effort-menu")).toEqual([
-			"Low",
-			"Medium",
-			"High",
-			"Extra high",
-			"Max",
-			"Ultra",
-		]);
-		expect(radios("effort-menu").map((r) => r.textContent)).toEqual([
-			"Low",
-			"Medium",
-			"High",
-			"Extra",
-			"Max",
-			"Ultra",
-		]);
-		expect(off("effort-menu")).toEqual([
-			"Medium",
-			"Extra high",
-			"Max",
-			"Ultra",
-		]);
+		expect(names("effort-menu")).toEqual(["Default", "Low", "High"]);
+		expect(off("effort-menu")).toEqual([]);
 		expect(names("speed-menu")).toEqual(["Standard", "Fast"]);
 		expect(off("speed-menu")).toEqual([]);
 		expect(names("access-menu")).toEqual([
@@ -491,27 +472,36 @@ describe("the dialog", () => {
 		expect(off("speed-menu")).toEqual([]);
 	});
 
-	it("reads Default with no level checked for Claude Code's own default", async () => {
-		await draw({ effort: null });
+	it("marks the agent's own default until a level is picked, and picks it back by its name", async () => {
+		const calls = await draw({ effort: null });
 		expect(q("effort-chip")?.textContent).toBe("Default");
 		await press("effort-chip");
-		expect(checked("effort-menu")).toEqual([]);
-		expect(
-			document.querySelector('[aria-label="Back to Claude Code\'s default"]'),
-		).toBeNull();
+		expect(checked("effort-menu")).toEqual(["Default"]);
+		const at = names("effort-menu").indexOf("Default");
+		await act(async () => radios("effort-menu")[at]!.click());
+		expect(calls.onEffort.mock.calls).toEqual([["default"]]);
 	});
 
-	it("returns to the default from beside the label once a level is picked", async () => {
-		const calls = await draw();
-		await press("effort-chip");
-		await act(async () =>
-			document
-				.querySelector<HTMLElement>(
-					'[aria-label="Back to Claude Code\'s default"]',
-				)!
-				.click(),
-		);
-		expect(calls.onEffort.mock.calls).toEqual([["default"]]);
+	it("calls the option what the agent calls it", async () => {
+		const named = codex as unknown as { checked: object };
+		await draw({
+			harness: {
+				...named,
+				checked: {
+					...named.checked,
+					effort: {
+						id: "reasoning_effort",
+						name: "Reasoning effort",
+						values: ["high"],
+						default: "high",
+					},
+				},
+				modelFacts: {
+					nova: { efforts: [level("high", "High", true)], fast: null },
+				},
+			} as unknown as HarnessStatus,
+		});
+		expect(label("effort-chip")).toBe("Reasoning effort: High");
 	});
 
 	it("never reorders the agent rail for the agent chosen", async () => {

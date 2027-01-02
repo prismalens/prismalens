@@ -436,6 +436,7 @@ export function sessionConfigLine(e: {
 	value: string;
 	accepted: boolean;
 	offered?: false;
+	inForce?: string;
 }): string {
 	if (e.option === "speed") {
 		if (e.value !== "fast")
@@ -445,6 +446,10 @@ export function sessionConfigLine(e: {
 			? "This model has no Fast, so it runs at standard speed"
 			: "The agent did not confirm Fast";
 	}
+	if (e.option === "effort" && e.offered === false)
+		return e.inForce
+			? `This model has no ${e.value} effort, so it runs at ${e.inForce}`
+			: `This model has no ${e.value} effort, so none was set`;
 	const what = e.option === "model" ? `model ${e.value}` : `${e.value} effort`;
 	return e.accepted
 		? `The agent took ${what}`

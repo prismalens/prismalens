@@ -100,6 +100,7 @@ export class HarnessProbeService {
 		const effort = result.effort
 			? {
 					id: result.effort.id,
+					name: result.effort.name,
 					values: result.effort.values,
 					default: result.effort.default,
 				}

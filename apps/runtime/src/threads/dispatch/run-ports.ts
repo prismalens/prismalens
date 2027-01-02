@@ -154,7 +154,7 @@ export interface RunPorts {
 	recordAccepted?(
 		id: string,
 		harness: HarnessId,
-		accepted: { model?: string; effort?: string; fast?: boolean },
+		accepted: { model?: string; effort?: string | null; fast?: boolean },
 		instance?: string | null,
 	): Promise<void>;
 	/** `sessionId` answered a prompt (#1168): `harness` has seen up to `seq`, while that session is still its own. */

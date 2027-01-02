@@ -6,7 +6,6 @@ import {
 	HARNESS_REGISTRY,
 	type HarnessId,
 } from "@prismalens/wire/config/harness";
-import { isAgentDefault } from "./model-list";
 
 export interface EffortLevel {
 	id: string;
@@ -23,87 +22,43 @@ export function factsOfModel(
 	return id ? h?.modelFacts?.[id] : undefined;
 }
 
-/**
- * The effort levels of `model`, else of the agent's own, by the agent's names with its current one
- * marked. A `default` pseudo-level names no level, so it reads "Default" (#1020).
- */
+/** The effort levels of `model`, else of the agent's own, by the agent's names with its current one marked. */
 export function effortLevels(
 	h: HarnessStatus | undefined,
 	model?: string | null,
 ): EffortLevel[] {
-	const named = (l: EffortLevel) =>
-		h && isAgentDefault(l) ? { ...l, name: "Default" } : l;
 	const facts = factsOfModel(h, model);
-	if (facts) return (facts.efforts ?? []).map(named);
+	if (facts) return facts.efforts ?? [];
 	const listed = h?.checked?.efforts;
-	if (listed?.length) return listed.map(named);
+	if (listed?.length) return listed;
 	const offered = h?.checked?.effort;
-	if (!offered) return [];
-	return offered.values.map((v) =>
-		named({
-			id: v,
-			name: v.charAt(0).toUpperCase() + v.slice(1).replace(/_/g, " "),
-			default: v === offered.default,
-		}),
-	);
-}
-
-/** The six places every agent's effort strip has, lowest first; `short` is what fits one. */
-const EFFORT_SLOTS = [
-	{ id: "low", short: "Low", name: "Low" },
-	{ id: "medium", short: "Medium", name: "Medium" },
-	{ id: "high", short: "High", name: "High" },
-	{ id: "xhigh", short: "Extra", name: "Extra high" },
-	{ id: "max", short: "Max", name: "Max" },
-	{ id: "ultra", short: "Ultra", name: "Ultra" },
-] as const;
-
-const plain = (s: string) => s.toLowerCase().replace(/[^a-z]/g, "");
-/** An agent's level in its place, by id and then by name; -1 for one with no place, such as "minimal". */
-const slotOf = (l: { id: string; name: string }) =>
-	EFFORT_SLOTS.findIndex((s) =>
-		[plain(l.id), plain(l.name)].some((w) => w === s.id || w === plain(s.name)),
-	);
-
-const placesOf = (levels: readonly EffortLevel[]) =>
-	EFFORT_SLOTS.map((slot, at) => ({
-		...slot,
-		level: levels.find((l) => slotOf(l) === at),
+	return (offered?.values ?? []).map((v) => ({
+		id: v,
+		name: v,
+		default: v === offered?.default,
 	}));
-
-/**
- * Each place with the agent's own level for it; one the model lacks has none. A level with no place,
- * such as "minimal", takes a missing one's room, on the side it was listed. An agent whose levels fit
- * no place shows its first six by its own names.
- */
-export function effortSlots(levels: readonly EffortLevel[]) {
-	const ownPlace = (level: EffortLevel) => ({
-		id: level.id,
-		short: level.name,
-		name: level.name,
-		level,
-	});
-	const first = levels.findIndex((l) => slotOf(l) >= 0);
-	if (levels.length && first < 0)
-		return levels.slice(0, EFFORT_SLOTS.length).map(ownPlace);
-	const extra = (l: EffortLevel) => slotOf(l) < 0 && !isAgentDefault(l);
-	const slots = [
-		...levels.slice(0, Math.max(first, 0)).filter(extra).map(ownPlace),
-		...placesOf(levels),
-		...levels.slice(Math.max(first, 0)).filter(extra).map(ownPlace),
-	];
-	while (slots.length > EFFORT_SLOTS.length) {
-		const empty = slots.findLastIndex((s) => !s.level);
-		if (empty < 0) break;
-		slots.splice(empty, 1);
-	}
-	return slots;
 }
 
+/** What the agent calls its effort option. */
+export const effortLabel = (h: HarnessStatus | undefined) =>
+	h?.checked?.effort?.name ?? "Effort";
+
+/** Whether `model` is known to lack the level; false until a check that the agent answered has read it. */
+const lacks = (
+	h: HarnessStatus | undefined,
+	model: string | null | undefined,
+	effort: string,
+) => {
+	const read =
+		factsOfModel(h, model) ??
+		(h?.checked?.outcome === "answers-acp" &&
+			(!model || model === h.checked.servedModel));
+	return !!read && !effortLevels(h, model).some((l) => l.id === effort);
+};
+
 /**
- * The level in force: the picked one; on a model without it, the nearest below, else the nearest
- * above; with none picked the agent's own, else its first. A model no check has read keeps the one
- * asked for: the agent's own levels are another model's.
+ * The level in force: the picked one, else the model's own default. A model no check has read
+ * keeps the one asked for: the agent's own levels are another model's.
  */
 export function effortNow(
 	h: HarnessStatus | undefined,
@@ -112,22 +67,13 @@ export function effortNow(
 ): EffortLevel | undefined {
 	const levels = effortLevels(h, model);
 	const own = levels.find((l) => l.default) ?? levels[0];
-	if (!effort) return own;
-	const exact = levels.find((l) => l.id === effort || l.name === effort);
-	if (exact) return exact;
-	const at = slotOf({ id: effort, name: effort });
-	if (model && model !== h?.checked?.servedModel && !factsOfModel(h, model))
-		return {
-			id: effort,
-			name: EFFORT_SLOTS[at]?.name ?? effort,
-			default: false,
-		};
-	if (at < 0) return own;
-	const placed = placesOf(levels);
+	if (!effort || lacks(h, model, effort)) return own;
 	return (
-		placed.slice(0, at).findLast((s) => s.level)?.level ??
-		placed.slice(at).find((s) => s.level)?.level ??
-		own
+		levels.find((l) => l.id === effort) ?? {
+			id: effort,
+			name: effort,
+			default: false,
+		}
 	);
 }
 
@@ -155,9 +101,8 @@ export function fastNow(
 }
 
 /**
- * The picked effort and speed as a send names them: what the control shows, so a level the model
- * lacks never reaches a run that would refuse it. Nothing picked stays unnamed, unless `standing`,
- * the level the run would take then, is one the model lacks.
+ * The picked effort and speed as a send names them. A level the model is known to lack goes as
+ * null, its own default; so does `standing`, the level the run would take with nothing picked.
  */
 export function sentChoices(
 	h: HarnessStatus | undefined,
@@ -165,16 +110,11 @@ export function sentChoices(
 	picked: { effort?: string | null; fast?: boolean | null },
 	standing?: string | null,
 ): { effort?: string | null; fast?: boolean } {
-	const { fast } = picked;
-	const held = standing ? effortNow(h, standing, model)?.id : undefined;
-	const effort =
-		picked.effort === undefined && held && held !== standing
-			? held
-			: picked.effort;
+	const { fast, effort } = picked;
+	const asked = effort === undefined ? standing : effort;
+	const dropped = !!asked && lacks(h, model, asked);
 	return {
-		...(effort === undefined
-			? {}
-			: { effort: effort && (effortNow(h, effort, model)?.id ?? effort) }),
+		...(dropped ? { effort: null } : effort === undefined ? {} : { effort }),
 		...(fast === undefined || fast === null
 			? {}
 			: { fast: fast && offersFast(h, model) !== false }),

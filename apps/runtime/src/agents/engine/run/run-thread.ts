@@ -85,7 +85,6 @@ import {
 	isKnownUpdate,
 	type PromptPart,
 	type ReopenPath,
-	ULTRA,
 } from "../runner/acp-client.js";
 import { OpenStopped, ReopenRefused } from "../runner/reopen-refusal.js";
 import { inTime } from "../wait.js";
@@ -201,7 +200,6 @@ export interface RunThreadOptions {
 				| "gatewayDelivery"
 				| "facts"
 				| "fastModeOption"
-				| "ultraOption"
 			>
 		>;
 	cwd: string;
@@ -2034,24 +2032,14 @@ async function* sessionRun(
 		if (session.servedModel && opts.modelSource !== "env") {
 			fidelity = { ...fidelity, servedModel: session.servedModel };
 		}
-		const effortId = opts.effort ? (session.effort?.id ?? null) : null;
-		const ultra = descriptor.ultraOption;
-		// Ultra is the agent's own level where it lists one, else its option beside the row's level.
-		const viaUltra =
-			opts.effort === ULTRA && !session.effort?.values.includes(ULTRA)
-				? ultra
-				: undefined;
-		const ownEffort = viaUltra?.effort ?? opts.effort;
-		const sendEffort = async (): Promise<boolean> => {
-			if (!ownEffort) return true;
-			if (!effortId || (viaUltra && session.switchedOn(viaUltra.id) === null))
-				return false;
-			if ((await session.setConfigOption(effortId, ownEffort)) !== ownEffort)
-				return false;
-			// Any other level turns a standing Ultra off, or the level shown is not what runs.
-			if (ultra && (viaUltra || session.switchedOn(ultra.id)))
-				return session.switchOption(ultra.id, !!viaUltra);
-			return true;
+		/** Null when the model in force doesn't list the level: nothing is sent and the session keeps its own. */
+		const sendEffort = async (): Promise<boolean | null> => {
+			if (!opts.effort || !session.effort?.values.includes(opts.effort))
+				return null;
+			return (
+				(await session.setConfigOption(session.effort.id, opts.effort)) ===
+				opts.effort
+			);
 		};
 		const fastId = descriptor.fastModeOption;
 		/** Null when there is nothing to say: none asked, or standard speed on a model with no Fast. */
@@ -2062,16 +2050,25 @@ async function* sessionRun(
 			return now === opts.fast || session.switchOption(fastId, opts.fast);
 		};
 		if (opts.effort) {
-			const ok = await sendEffort();
-			yield adapter.sessionConfig("effort", opts.effort, ok);
-			if (!ok) {
+			const took = await sendEffort();
+			const now = session.effort;
+			yield adapter.sessionConfig(
+				"effort",
+				opts.effort,
+				took === true,
+				took !== null,
+				took === null
+					? { inForce: now?.levels.find((l) => l.id === now.default)?.name }
+					: {},
+			);
+			if (took === false) {
 				yield* leftovers();
 				yield adapter.error(
 					`${label} would not take ${opts.effort} effort; it offered ${session.effort?.values.join(", ") || "none"}`,
 				);
 				return;
 			}
-			fidelity = { ...fidelity, effort: opts.effort };
+			if (took) fidelity = { ...fidelity, effort: opts.effort };
 		}
 		// A model with no Fast still answers, so the refusal is a line and never ends the run.
 		const hasFast = !!fastId && session.switchedOn(fastId) !== null;
@@ -2337,7 +2334,7 @@ async function* sessionRun(
 			carried = [];
 			// A stop during startup found no turn to cancel; prompting now would wait out the prompt timeout.
 			if (opts.signal?.aborted) return { stop: "cancelled" };
-			if (turns++ > 0 && opts.effort && !(await sendEffort()))
+			if (turns++ > 0 && (await sendEffort()) === false)
 				opts.onPolicyWarning?.(`${label} did not keep ${opts.effort} effort`);
 			if (turns > 1 && fastTook && !(await sendFast()))
 				opts.onPolicyWarning?.(`${label} did not keep its speed`);

@@ -408,6 +408,7 @@ async function runJobInternal(
 		mkdirSync(runDir, { recursive: true });
 		mkdirSync(dataRunDirFor(runId), { recursive: true });
 		const sink: ThreadSink = async (event) => {
+			await dropUnoffered(ports, runId, selection.harness, instance, event);
 			await io.emit(event);
 		};
 		const store = createPrismaThreadStore(ports, {
@@ -775,6 +776,25 @@ function keepSession(
 	ports
 		.recordSession(id, s.sessionId)
 		.catch((e) => logger.warn("Failed to keep the harness session id", e));
+}
+
+/** A level the model doesn't list leaves the thread, so its next turn runs at the model's default too. */
+async function dropUnoffered(
+	ports: RunPorts,
+	id: string,
+	harness: HarnessId,
+	instance: string | null,
+	event: CanonicalEvent,
+): Promise<void> {
+	if (
+		event.kind !== "session_config" ||
+		event.option !== "effort" ||
+		event.offered !== false
+	)
+		return;
+	await ports
+		.recordAccepted?.(id, harness, { effort: null }, instance)
+		.catch((e) => logger.warn("Failed to clear the thread's effort", e));
 }
 
 /** The workspace a finished run recorded, taken up again, and what changed about it since. */
@@ -1379,6 +1399,7 @@ async function runFollowUp(
 			},
 			{
 				sink: async (event) => {
+					await dropUnoffered(ports, id, harness, instance, event);
 					// The model the session opened on is the thread's model from now on (#1166).
 					if (
 						event.kind === "session_opened" ||

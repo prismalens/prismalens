@@ -34,12 +34,11 @@ import { cn } from "@/lib/utils";
 import { AgentStateMark } from "./AgentStateMark";
 import { type LoginHarness, shortModel } from "./agent-choice";
 import { agentNeeds } from "./agent-readiness";
-import { isAgentDefault } from "./model-list";
 import { type ModelRailProps, useModelRail } from "./model-rail";
 import {
+	effortLabel,
 	effortLevels,
 	effortNow,
-	effortSlots,
 	fastNow,
 	offersFast,
 } from "./run-choices";
@@ -126,9 +125,8 @@ export function AgentControl({
 	const effortAt = effortNow(harness, effort, model.model);
 	// A model no check has read shows the agent's levels; the one in force can be missing from them.
 	const missing = !!effortAt && !levels.some((l) => l.id === effortAt.id);
-	const slots = effortSlots(missing ? [...levels, effortAt] : levels);
-	// A "Default" level names no level, so it has no place in the strip.
-	const ownEffort = levels.find(isAgentDefault);
+	const offeredEfforts = missing ? [...levels, effortAt] : levels;
+	const effortName = effortLabel(harness);
 	const isFast = fastNow(harness, fast, model.model);
 	const held = level && (levelHeld(harness, level)?.level ?? level);
 	const lowered = level && heldLine(harness, level);
@@ -284,7 +282,7 @@ export function AgentControl({
 			{!lean &&
 				effortAt &&
 				button("effort", {
-					label: `Effort: ${effortAt.name}`,
+					label: `${effortName}: ${effortAt.name}`,
 					testId: "effort-chip",
 					fact: "effort",
 					className: "whitespace-nowrap text-text-3",
@@ -383,39 +381,19 @@ export function AgentControl({
 				{!lean && (
 					<div className="relative -mx-1 mt-1 grid gap-2 p-2 before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-hairline">
 						<OptionGroup
-							label="Effort"
-							options={slots.map((s) => ({
-								id: s.id,
-								name: s.short,
-								fullName: s.name,
-								hint: !s.level
-									? `${list.name} has no ${s.name}`
-									: s.level.name === s.short
-										? undefined
-										: s.level.name,
-								unavailable: !s.level,
+							label={effortName}
+							options={offeredEfforts.map((l) => ({
+								id: l.id,
+								name: l.name,
+								hint: l.name,
 								testId: "effort-option",
 							}))}
-							value={
-								slots.find((s) => s.level && s.level.id === effortAt?.id)?.id ??
-								""
-							}
-							onChange={(id) => {
-								const to = slots.find((s) => s.id === id)?.level;
-								if (to) onEffort(to.id);
-							}}
+							value={effortAt?.id ?? ""}
+							onChange={onEffort}
 							instead={
-								levels.length
+								offeredEfforts.length
 									? undefined
 									: `Set by ${harness?.label ?? "the agent"}`
-							}
-							reset={
-								ownEffort && effortAt?.id !== ownEffort.id
-									? {
-											label: `Back to ${harness?.label ?? "the agent"}'s default`,
-											onReset: () => onEffort(ownEffort.id),
-										}
-									: undefined
 							}
 							testId="effort-menu"
 						/>

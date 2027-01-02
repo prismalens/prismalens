@@ -139,6 +139,6 @@ describe("the composer's effort chip (COMP1)", () => {
 		await render("codex", "Codex", {
 			effort: { values: ["low", "high"], default: "low" },
 		});
-		expect(chip()?.getAttribute("aria-label")).toBe("Effort: Low");
+		expect(chip()?.getAttribute("aria-label")).toBe("Effort: low");
 	});
 });

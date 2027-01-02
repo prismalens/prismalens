@@ -53,7 +53,6 @@ import {
 	offeredModes,
 	offeredOptions,
 	selectedModel,
-	ULTRA,
 } from "../runner/acp-client.js";
 import { foundMcpNames } from "./agent-config.js";
 import { prepareRunEnv } from "./run-thread.js";
@@ -218,10 +217,10 @@ export async function listProviders(
 	return stdout === null ? null : parseProviderList(stdout);
 }
 
-/** What one model offers: its effort levels, Ultra included, and whether Fast is on (null: no Fast). */
+/** What one model offers: its own effort levels, and whether Fast is on (null: no Fast). */
 export function modelFactsOf(
 	options: readonly AcpOfferedOption[],
-	row: Pick<HarnessDescriptor, "fastModeOption" | "ultraOption">,
+	row: Pick<HarnessDescriptor, "fastModeOption">,
 ): {
 	efforts: NonNullable<HarnessProbeResult["efforts"]> | null;
 	fast: boolean | null;
@@ -229,29 +228,17 @@ export function modelFactsOf(
 	const effort = options.find(
 		(o) => o.category === "thought_level" && o.type === "select",
 	);
-	const own =
-		effort?.type === "select"
-			? effort.choices.map(({ id, name }) => ({
-					id,
-					name,
-					default: id === effort.value,
-				}))
-			: null;
-	const ultra = row.ultraOption;
-	const has = (id: string) => !!own?.some((l) => l.id === id);
 	const isOn = (o: AcpOfferedOption) => o.value === true || o.value === "on";
-	const flag = ultra && options.find((o) => o.id === ultra.id);
-	const adds = !!ultra && !!flag && has(ultra.effort) && !has(ULTRA);
-	const inUltra = !!flag && isOn(flag);
 	const fast = options.find((o) => o.id === row.fastModeOption);
 	return {
 		efforts:
-			own && adds
-				? [
-						...own.map((l) => (inUltra ? { ...l, default: false } : l)),
-						{ id: ULTRA, name: "Ultra", default: inUltra },
-					]
-				: own,
+			effort?.type === "select"
+				? effort.choices.map(({ id, name }) => ({
+						id,
+						name,
+						default: id === effort.value,
+					}))
+				: null,
 		fast: fast ? isOn(fast) : null,
 	};
 }
@@ -463,7 +450,6 @@ export async function probeHarness(
 			| "adapterPackage"
 			| "providerAuth"
 			| "fastModeOption"
-			| "ultraOption"
 			| "modelWindow"
 			| "servedModels"
 		>;

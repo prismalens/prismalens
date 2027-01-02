@@ -692,12 +692,11 @@ export function selectedModel(
 	return null;
 }
 
-/** The effort level above an agent's own; its row's `ultraOption` says how one without it gets there. */
-export const ULTRA = "ultra";
-
 /** The effort a harness offers as a `thought_level` select option (R4.2). */
 export interface AcpOfferedEffort {
 	id: string;
+	/** The option's own name. */
+	name: string;
 	values: string[];
 	/** Each value with the agent's own name for it. */
 	levels: { id: string; name: string }[];
@@ -733,6 +732,10 @@ export function offeredEffort(
 		if (typeof option.id !== "string" || levels.length === 0) continue;
 		return {
 			id: option.id,
+			name:
+				typeof option.name === "string" && option.name
+					? option.name
+					: option.id,
 			values: levels.map((l) => l.id),
 			levels,
 			default:

@@ -839,6 +839,7 @@ describe("probeHarness reading one model's options", () => {
 		]);
 		expect(result.effort).toEqual({
 			id: "reasoning_effort",
+			name: "Effort",
 			values: ["low", "high"],
 			default: "low",
 			levels: [
@@ -915,6 +916,7 @@ describe("probeHarness reading one model's options", () => {
 		expect([result.outcome, result.servedModel]).toEqual(["answers-acp", "lab/a"]);
 		expect(result.effort).toEqual({
 			id: "reasoning_effort",
+			name: "Effort",
 			values: ["low", "high"],
 			default: "low",
 			levels: [
