@@ -5,7 +5,15 @@
 import type { CanonicalEvent, PendingAsk } from "@prismalens/wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AskDock, DecidedList, decidedForYou } from "./AskDock";
 import { decisionCopy } from "./decided.actions";
@@ -75,6 +83,90 @@ const command = (askId: string, openedAt: string) =>
 			options: [{ optionId: "a", name: "Allow", kind: "allow_once" }],
 		},
 	});
+
+describe("an approval for an edit", () => {
+	// The first load of the diff view can outlast one test on a busy machine.
+	beforeAll(() => import("@/components/shared/AskEdits"), 60_000);
+
+	const shown = async (permission: Partial<PendingAsk["permission"]>) => {
+		const ask = command("e", "2026-11-11T10:00:00.000Z");
+		await act(async () => {
+			root.render(
+				<TooltipProvider>
+					<AskDock
+						asks={[
+							{
+								...ask,
+								permission: {
+									toolKind: "edit",
+									command: "src/pool.ts",
+									options: [
+										{ optionId: "a", name: "Allow", kind: "allow_once" },
+									],
+									...permission,
+								},
+							},
+						]}
+						threadId={THREAD}
+						agent="Agent"
+					/>
+				</TooltipProvider>,
+			);
+		});
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		return q("ask-dock");
+	};
+	const lines = () =>
+		[...container.querySelectorAll('[data-testid="step-change"] > span')].map(
+			(l) => l.textContent,
+		);
+
+	it("shows each line it removes and adds, and counts a long unchanged stretch", async () => {
+		const same = Array.from({ length: 20 }, (_, i) => `line ${i}`);
+		await shown({
+			edits: [
+				{
+					path: "src/pool.ts",
+					old: [...same, "max: 10"].join("\n"),
+					new: [...same, "max: 40"].join("\n"),
+				},
+			],
+		});
+		expect(lines()).toEqual([
+			" 17 unchanged lines",
+			" line 17",
+			" line 18",
+			" line 19",
+			"-max: 10",
+			"+max: 40",
+		]);
+	});
+
+	it.each([
+		["adds", "a", "a\n", "+"],
+		["removes", "a\n", "a", "-"],
+	])("shows a line break it %s at the end", async (_does, old, now, sign) => {
+		await shown({ edits: [{ path: "src/pool.ts", old, new: now }] });
+		expect(lines()).toEqual([" a", `${sign}[line break at the end]`]);
+	});
+
+	it("names every file it touches, and spells out a hidden direction character", async () => {
+		const card = await shown({
+			paths: ["src/pool.ts", "src/\u202Est.loop"],
+			edits: [
+				{ path: "src/pool.ts", old: "a", new: "b" },
+				{ path: "src/\u202Est.loop", old: null, new: "x\u202Ey" },
+			],
+		});
+		expect(q("ask-dock-subject")?.textContent).toBe(
+			"src/pool.ts\nsrc/[U+202E]st.loop",
+		);
+		expect(lines()).toEqual(["-a", "+b", "+x[U+202E]y"]);
+		expect(card?.textContent).not.toContain("\u202E");
+	});
+});
 
 describe("AskDock (#1024)", () => {
 	it("stays up on the Escape an input method takes, and hides on the next", async () => {

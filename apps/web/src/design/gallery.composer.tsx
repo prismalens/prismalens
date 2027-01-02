@@ -268,6 +268,26 @@ const APPROVAL = ask({
 		says: "Restart the API so it takes the new pool size",
 	},
 });
+const EDIT = ask({
+	kind: "permission",
+	title: "Edit src/db/pool.ts",
+	detail: "src/db/pool.ts",
+	permission: {
+		toolKind: "edit",
+		command: "src/db/pool.ts",
+		options: [
+			{ optionId: "a", name: "Allow", kind: "allow_once" },
+			{ optionId: "d", name: "Deny", kind: "reject_once" },
+		],
+		edits: [
+			{
+				path: "src/db/pool.ts",
+				old: "export const pool = createPool({\n\tmax: 10,\n\tidleTimeoutMillis: 30_000,\n});\n",
+				new: "export const pool = createPool({\n\tmax: 40,\n\tidleTimeoutMillis: 30_000,\n\tconnectionTimeoutMillis: 2_000,\n});\n",
+			},
+		],
+	},
+});
 /** Raw MCP tool ids the agent names its asks by: the dock reads them as words (#1105). */
 const MCP_OTHER = ask({
 	kind: "permission",
@@ -990,6 +1010,7 @@ export const composerGallery: GallerySection[] = [
 				{[
 					QUESTION,
 					APPROVAL,
+					EDIT,
 					MCP_OTHER,
 					MCP_OURS,
 					PLAN,

@@ -41,6 +41,8 @@ function legacyAsk(
 			...(e.says ? { says: e.says } : {}),
 			...(e.detail ? { command: e.detail } : {}),
 			...(e.input ? { input: e.input } : {}),
+			...(e.edits ? { edits: e.edits } : {}),
+			...(e.paths ? { paths: e.paths } : {}),
 			options: e.options ?? [],
 			...(e.toolCallId ? { toolCallId: e.toolCallId } : {}),
 			...(e.server ? { server: e.server } : {}),

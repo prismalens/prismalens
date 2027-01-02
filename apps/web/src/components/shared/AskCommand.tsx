@@ -1,15 +1,54 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { PendingAsk } from "@prismalens/wire";
+import type { AskEdit, PendingAsk } from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import { Bot } from "lucide-react";
+import { type ComponentType, useCallback, useEffect, useState } from "react";
 import { CommandText } from "@/components/kit/CommandText";
 import { fact } from "@/components/kit/fact";
 import { AskFold } from "@/components/shared/AskFold";
-import { askHeading, askLang, askSubject } from "@/lib/ask-lines";
+import { Problem } from "@/components/shared/State";
+import { askHeading, askLang, askSubject, revealed } from "@/lib/ask-lines";
 import { toolTitle } from "@/lib/tool-title";
 import { cn } from "@/lib/utils";
+
+type Edits = ComponentType<{ edits: readonly AskEdit[] }>;
+// The diff library loads with the first edit to approve, not with the thread list.
+let loaded: Edits | null = null;
+
+/** What an edit would change, file by file; nothing for any other ask. */
+export function AskChange({ ask }: { ask: PendingAsk }) {
+	const edits = ask.permission?.edits;
+	return edits?.length ? <LoadedEdits key={ask.askId} edits={edits} /> : null;
+}
+
+/** A view that can't load says so in its place: the rest of the card still takes the answer. */
+function LoadedEdits({ edits }: { edits: readonly AskEdit[] }) {
+	const [state, setState] = useState<"loading" | "ready" | "failed">(
+		loaded ? "ready" : "loading",
+	);
+	const load = useCallback(async () => {
+		setState("loading");
+		try {
+			loaded = (await import("./AskEdits")).default;
+			setState("ready");
+		} catch {
+			setState("failed");
+		}
+	}, []);
+	useEffect(() => {
+		if (!loaded) void load();
+	}, [load]);
+	if (state === "failed")
+		return <Problem text="Couldn't load the change." onRetry={load} />;
+	const View = loaded;
+	return View ? (
+		<View edits={edits} />
+	) : (
+		<p className="text-meta text-text-3">Loading the change</p>
+	);
+}
 
 /** The exact command or path an approval is for, whole. */
 export function AskCommand({
@@ -24,8 +63,9 @@ export function AskCommand({
 	testId: string;
 	className?: string;
 }) {
-	const text = askSubject(ask)?.trim();
-	if (!text) return null;
+	const subject = askSubject(ask)?.trim();
+	if (!subject) return null;
+	const text = revealed(subject);
 	return (
 		<AskFold
 			key={ask.askId}
@@ -90,7 +130,7 @@ export function AskHeading({
 	testId: string;
 }) {
 	if (!text) return null;
-	const said = ask.permission?.says ? text : toolTitle(text);
+	const said = revealed(ask.permission?.says ? text : toolTitle(text));
 	return (
 		<AskFold
 			key={ask.askId}

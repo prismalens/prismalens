@@ -10,6 +10,7 @@ import {
 	ASK_CLOSED_OUTCOMES,
 	ASK_WHYS,
 	AskAnswerSchema,
+	AskEditSchema,
 	AskPermissionOptionSchema,
 	AskSourceSchema,
 	PERMISSION_ASK_OUTCOMES,
@@ -1355,6 +1356,10 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			toolCallId: z.string().optional(),
 			/** The call's input as JSON when it names no command or path, e.g. an MCP tool (#820). */
 			input: z.string().optional(),
+			/** The change an edit would make, file by file. */
+			edits: z.array(AskEditSchema).optional(),
+			/** Every file the call touches, when `detail` does not name them all. */
+			paths: z.array(z.string()).optional(),
 			/** The MCP server the tool comes from, when the agent says (#820). */
 			server: z.string().optional(),
 			/** A hash of what the call would do, for Always allow; absent when nothing stable names it (#1020). */

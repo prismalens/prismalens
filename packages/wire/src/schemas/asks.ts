@@ -95,6 +95,16 @@ export const ASK_WHYS = [
 ] as const;
 export type AskWhy = (typeof ASK_WHYS)[number];
 
+/** One file an ask would change: what is replaced, null for a new file, and what comes in its place. */
+export const AskEditSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		path: z.string(),
+		old: z.string().nullable(),
+		new: z.string(),
+	}),
+);
+export type AskEdit = z.infer<typeof AskEditSchema>;
+
 export const AskPermissionSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		toolKind: z.string().nullable(),
@@ -107,6 +117,10 @@ export const AskPermissionSchema = /* @__PURE__ */ lazySchema(() =>
 		says: z.string().max(500).optional(),
 		/** The call's input as JSON when it names no command or path. */
 		input: z.string().optional(),
+		/** The change an edit would make, never capped: the person approves what they read. */
+		edits: z.array(AskEditSchema).optional(),
+		/** Every file the call touches, when `command` does not name them all. */
+		paths: z.array(z.string()).optional(),
 		/** What Always allow will match, shown on its button. */
 		pattern: z.string().optional(),
 		/** Empty on legacy asks: the dock offers Allow once, Deny. */

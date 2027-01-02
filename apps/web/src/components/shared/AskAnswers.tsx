@@ -6,6 +6,7 @@ import { KEYCAP } from "@/components/shared/glyph";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
 import { useHeldKey } from "@/hooks/use-held-key";
+import { revealed } from "@/lib/ask-lines";
 import { cn } from "@/lib/utils";
 
 /** The keys that answer from where the person is, as `aria-keyshortcuts` writes them. */
@@ -108,7 +109,7 @@ export function AskAnswers({
 					data-small=""
 					data-testid={choices.testId}
 				>
-					{o.name}
+					{revealed(o.name)}
 				</Button>
 			))}
 			{always && (
