@@ -472,7 +472,7 @@ test("proofs.yml runs windows-tests beside macos-tests nightly with the api alon
 	assert.deepEqual(proofs.on.workflow_dispatch.inputs.suite, {
 		description: proofs.on.workflow_dispatch.inputs.suite.description,
 		type: "choice",
-		options: ["windows-tests", "macos-tests", "api-repeat", "launchd-update"],
+		options: ["windows-tests", "macos-tests", "api-repeat"],
 		default: "windows-tests",
 		required: true,
 	});
@@ -480,13 +480,9 @@ test("proofs.yml runs windows-tests beside macos-tests nightly with the api alon
 		Object.entries(jobs)
 			.filter(([, job]) => JSON.stringify(job).includes("inputs.suite"))
 			.map(([name]) => name),
-		["pack", "macos-tests", "windows-tests", "api-repeat", "launchd-update"],
+		["macos-tests", "windows-tests", "api-repeat"],
 	);
 	assert.equal(jobs["api-repeat"].if, "inputs.suite == 'api-repeat'");
-	assert.equal(
-		jobs["launchd-update"].if,
-		"${{ !cancelled() && needs.pack.result == 'success' && (inputs.suite == 'launchd-update' || (inputs.full && !inputs.ci)) }}",
-	);
 	assert.deepEqual(jobs["api-repeat"].strategy.matrix.run, [1, 2, 3]);
 	assert.equal(Object.hasOwn(proofs.on.workflow_call.inputs, "suite"), false);
 	assert.equal(win["timeout-minutes"], 60);

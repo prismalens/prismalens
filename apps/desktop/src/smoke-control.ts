@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * The packaged app driven by a proof (scripts/proofs/connect.mjs): with
+ * The packaged app driven by a smoke script: with
  * PRISMALENS_DESKTOP_SMOKE_CONTROL=<dir> it appends what happens to <dir>/events.jsonl
  * and runs what <dir>/commands.jsonl asks, so a headless run can answer dialogs and
  * click notifications. Parsing is pure; the file loop is `startSmokeControl`.
