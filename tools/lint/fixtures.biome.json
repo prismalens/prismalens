@@ -27,6 +27,14 @@
 		{
 			"path": "./no-sync-calls.grit",
 			"includes": ["**/fixtures/sync-calls.ts"]
+		},
+		{
+			"path": "./store-queries-in-stores.grit",
+			"includes": ["**/fixtures/store-query-outside.ts"]
+		},
+		{
+			"path": "./store-no-client.grit",
+			"includes": ["**/fixtures/store-client-inside.ts"]
 		}
 	]
 }

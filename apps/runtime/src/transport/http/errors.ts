@@ -5,6 +5,7 @@ import { STATUS_CODES } from "node:http";
 import type { ErrorRequestHandler, RequestHandler } from "express";
 import { Logger } from "../../host/logger/index.js";
 import { HttpError } from "../../shared/utils/http-error.js";
+import { databaseErrorOf } from "../../store/errors.js";
 
 const logger = new Logger({ context: "ExceptionsHandler" });
 
@@ -38,9 +39,20 @@ function requestFault(error: unknown): HttpError | null {
 	});
 }
 
+/** The database is closed, after a transaction it could not end or because PrismaLens is stopping: the request may be sent again. */
+function databaseFault(error: unknown): HttpError | null {
+	if (databaseErrorOf(error)?.reason !== "unavailable") return null;
+	return new HttpError(503, {
+		statusCode: 503,
+		message:
+			"PrismaLens cannot reach its database just now. Try again in a moment.",
+	});
+}
+
 export const answerError: ErrorRequestHandler = (error, _req, res, _next) => {
-	const fault = requestFault(error);
-	if (!fault) {
+	const requested = requestFault(error);
+	const fault = requested ?? databaseFault(error);
+	if (!requested) {
 		const thrown = error instanceof Error ? error : new Error(String(error));
 		logger.error(thrown.message, thrown);
 	}

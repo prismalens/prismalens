@@ -169,7 +169,12 @@ export class LiveChanges {
 			this.topicVersion++;
 			return;
 		}
-		if (model === "ThreadEvent") this.noteEvent(operation, args, result);
+		if (model === "ThreadEvent" && operation === "createMany") {
+			// A batch stored in one statement: each row written is one event's activity.
+			const rows = field(args, "data");
+			for (const row of Array.isArray(rows) ? rows : [])
+				this.noteEvent("create", undefined, row);
+		} else if (model === "ThreadEvent") this.noteEvent(operation, args, result);
 		else if (model === "Thread") this.noteThread(operation, args, result);
 		else this.noteTopic(topic);
 	}

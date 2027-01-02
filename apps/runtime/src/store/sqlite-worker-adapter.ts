@@ -53,6 +53,8 @@ class SqliteConnection {
 	/** A statement's run time from its reply, read once by the call that sent it. */
 	readonly ran = new Map<number, number | undefined>();
 	private failure: Error | undefined;
+	/** Set once the worker says its connection is closed for good. */
+	lost: Error | undefined;
 
 	constructor(options: SqliteOptions) {
 		const file = import.meta.url.endsWith(".ts")
@@ -68,6 +70,7 @@ class SqliteConnection {
 			this.pending.delete(reply.id);
 			if (!this.pending.size) this.worker.unref();
 			if ("error" in reply) {
+				if (reply.error.lost) this.lost ??= new Error(reply.error.lost);
 				request.reject(
 					reply.error.driver
 						? new DriverAdapterError(reply.error.driver)
@@ -89,7 +92,17 @@ class SqliteConnection {
 		this.pending.clear();
 	}
 
-	async call<T>(command: Command, extra: SqliteCallDetail = {}): Promise<T> {
+	/** Calls sent and not yet answered. */
+	get waiting(): number {
+		return this.pending.size;
+	}
+
+	/** `observed` false keeps a reader's connect and dispose out of what observers count. */
+	async call<T>(
+		command: Command,
+		extra: SqliteCallDetail = {},
+		observed = true,
+	): Promise<T> {
 		if (this.failure) throw this.failure;
 		const id = ++this.requestId;
 		const ahead = this.pending.size;
@@ -102,8 +115,9 @@ class SqliteConnection {
 				detail.ranMs = this.ran.get(id);
 				this.ran.delete(id);
 			}
-			for (const observer of observers)
-				observer(command.kind, waited, ahead, detail);
+			if (observed)
+				for (const observer of observers)
+					observer(command.kind, waited, ahead, detail);
 		};
 		const value = await new Promise<unknown>((resolve, reject) => {
 			this.worker.ref();
@@ -124,6 +138,9 @@ class SqliteConnection {
 	}
 }
 
+/** What Prisma writes for a read. Anything else outside a transaction stays on the writing connection. */
+const READ = /^\s*SELECT\b/i;
+
 export class SqliteWorkerAdapter implements SqlDriverAdapterFactory {
 	readonly provider = "sqlite";
 	readonly adapterName = "@prisma/adapter-better-sqlite3";
@@ -139,6 +156,45 @@ export class SqliteWorkerAdapter implements SqlDriverAdapterFactory {
 			await connection.terminate();
 			throw error;
 		}
+		// After the writer: it creates the file and puts it in WAL mode, which lets a reader read beside a write.
+		const readers = Array.from(
+			{ length: this.options.readonly ? 0 : (this.options.readers ?? 0) },
+			() =>
+				new SqliteConnection({
+					...this.options,
+					readonly: true,
+					fileMustExist: true,
+					readers: 0,
+				}),
+		);
+		const closeReaders = () =>
+			Promise.all(
+				readers.map((reader) =>
+					reader
+						.call({ kind: "dispose" }, {}, false)
+						.catch(() => {})
+						.then(() => reader.terminate()),
+				),
+			);
+		try {
+			await Promise.all(
+				readers.map((reader) => reader.call({ kind: "connect" }, {}, false)),
+			);
+		} catch (error) {
+			await closeReaders();
+			await connection.call({ kind: "dispose" }).catch(() => {});
+			await connection.terminate();
+			throw error;
+		}
+		/** The connection a statement outside a transaction runs on: the idlest reader for a read. */
+		const free = (query: SqlQuery): SqliteConnection => {
+			if (!readers.length || !READ.test(query.sql)) return connection;
+			// A lost writer refuses every call until a reconnect; its readers refuse with it.
+			if (connection.lost) throw connection.lost;
+			return readers.reduce((idlest, reader) =>
+				reader.waiting < idlest.waiting ? reader : idlest,
+			);
+		};
 		const queryable = (
 			transaction?: number,
 			held?: { statements: number; firstSql?: string },
@@ -151,9 +207,10 @@ export class SqliteWorkerAdapter implements SqlDriverAdapterFactory {
 			return {
 				provider: "sqlite" as const,
 				adapterName: this.adapterName,
-				queryRaw: (query: SqlQuery) => {
+				queryRaw: async (query: SqlQuery) => {
 					seen(query);
-					return connection.call<SqlResultSet>({
+					const on = transaction === undefined ? free(query) : connection;
+					return on.call<SqlResultSet>({
 						kind: "queryRaw",
 						query,
 						transaction,
@@ -206,6 +263,8 @@ export class SqliteWorkerAdapter implements SqlDriverAdapterFactory {
 				};
 			},
 			dispose: async () => {
+				// Readers first: only a connection that can write removes the write-ahead log as the last to close.
+				await closeReaders();
 				try {
 					await connection.call({ kind: "dispose" });
 				} finally {

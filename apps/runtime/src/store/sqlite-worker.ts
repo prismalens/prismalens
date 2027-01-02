@@ -225,6 +225,7 @@ port.on("message", async (request: Request) => {
 			error: {
 				message: error instanceof Error ? error.message : String(error),
 				...(error instanceof DriverAdapterError ? { driver: error.cause } : {}),
+				...(lost ? { lost: lost.message } : {}),
 			},
 			...timing,
 		};

@@ -89,3 +89,22 @@ it("no-bare-program flags a program started by bare name, on either side of a co
 		"bare-program.ts:9",
 	]);
 });
+
+it("store-queries-in-stores flags the query primitives and the store's internals outside a store, not Database, the bridge or a store's own functions", () => {
+	expect(flagged().filter((f) => f.startsWith("store-query-outside.ts"))).toEqual([
+		"store-query-outside.ts:2",
+		"store-query-outside.ts:3",
+		"store-query-outside.ts:4",
+	]);
+});
+
+it("store-no-client flags a client, Database, the bridge and PrismaService imported into a store, not a type or the query primitives", () => {
+	expect(flagged().filter((f) => f.startsWith("store-client-inside.ts"))).toEqual([
+		"store-client-inside.ts:2",
+		"store-client-inside.ts:3",
+		"store-client-inside.ts:4",
+		"store-client-inside.ts:5",
+		"store-client-inside.ts:6",
+		"store-client-inside.ts:7",
+	]);
+});

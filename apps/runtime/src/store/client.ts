@@ -36,6 +36,8 @@ const adapter = new RuntimeAdapter({
 	readonly: config.PRISMALENS_DB_SQLITE_READONLY,
 	fileMustExist: config.PRISMALENS_DB_SQLITE_FILE_MUST_EXIST,
 	timeout: config.PRISMALENS_DB_SQLITE_TIMEOUT,
+	// Two, so one long read (a search through a thread's events) does not hold up the lists.
+	readers: 2,
 });
 
 export const prisma =

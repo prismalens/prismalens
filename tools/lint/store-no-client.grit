@@ -1,0 +1,9 @@
+// A store says what to run and never runs it: from the database's own modules it takes types only.
+// Applied to *.store.ts files.
+language js
+
+JsImport() as $i where {
+	$i <: r"[\s\S]*store/(?:index|client|bridge|database|prisma/[\w./-]+?|generated/[\w./-]+?)(?:\.js)?\x22;?",
+	$i <: not r"import\s+type\b[\s\S]*",
+	register_diagnostic(span=$i, message="A store returns database work and never runs it: it imports only types from the Prisma client, and neither Database, the bridge nor PrismaService (docs/operations/backend.md, Stores and transactions).", severity="error")
+}

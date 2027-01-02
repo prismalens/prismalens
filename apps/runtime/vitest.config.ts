@@ -217,7 +217,7 @@ export default defineConfig({
 				"src/transport/gateway/tools/thread-tree.ts": NEW_CODE_THRESHOLD,
 				"src/transport/gateway/tools/propose.ts": NEW_CODE_THRESHOLD,
 				"src/threads/runs/tool-asks.service.ts": NEW_CODE_THRESHOLD,
-				"src/threads/runs/subagent-sessions.ts": NEW_CODE_THRESHOLD,
+				"src/threads/runs/subagent-sessions.store.ts": NEW_CODE_THRESHOLD,
 				"src/transport/gateway/tools/asks.ts": NEW_CODE_THRESHOLD,
 				"src/threads/references/work-items.provider.ts": NEW_CODE_THRESHOLD,
 				"src/transport/gateway/tools/watches.ts": NEW_CODE_THRESHOLD,

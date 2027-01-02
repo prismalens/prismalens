@@ -12,6 +12,11 @@ export interface SqliteOptions {
 	readonly: boolean;
 	fileMustExist: boolean;
 	timeout: number;
+	/**
+	 * Read-only connections beside the one that writes, each in its own worker: a SELECT outside a
+	 * transaction runs on one, so it never waits for a write. None by default.
+	 */
+	readers?: number;
 }
 
 export type Command =
@@ -35,6 +40,11 @@ export type Reply =
 	| { id: number; value: unknown; ran?: number }
 	| {
 			id: number;
-			error: { message: string; driver?: DriverAdapterError["cause"] };
+			error: {
+				message: string;
+				driver?: DriverAdapterError["cause"];
+				/** Why the connection is closed for good: a transaction on it could not be ended. */
+				lost?: string;
+			};
 			ran?: number;
 	  };
