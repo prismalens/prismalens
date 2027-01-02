@@ -224,7 +224,7 @@ function loginInputs(
 				return [name, override ?? process.env[name] ?? null];
 			});
 	return {
-		hostRoute: inst.id ? null : harnessAuthPath(id, process.env)?.method.id,
+		hostRoute: inst.id ? null : harnessAuthPath(id, process.env)?.id,
 		configDir: inst.home ?? settings.configDirs?.[id] ?? null,
 		// A stop saved before the row named a login folder holds none, so none set hashes as none.
 		loginDirs:
@@ -330,7 +330,7 @@ export function agentReadiness(input: {
 	stops?: readonly AccountStop[];
 }): AgentReadiness {
 	const { id, checked, model, missing } = input;
-	const method = harnessAuthPath(id, input.env)?.method;
+	const method = harnessAuthPath(id, input.env);
 	const shared =
 		!!method &&
 		!method.env &&

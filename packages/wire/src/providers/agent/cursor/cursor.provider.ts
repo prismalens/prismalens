@@ -6,16 +6,6 @@ import { defineAgent, hostLines } from "../family.ts";
 // Its agent, plan and ask modes are its own, not levels; PrismaLens answers its asks.
 const lines = hostLines("Cursor (legacy)'s modes are not permission levels");
 
-const cursorTerms = {
-	runs: "interactive-only",
-	source: {
-		url: "https://cursor.com/acceptable-use-policy",
-		clause:
-			"Accessing the Service through automated or non-human means, whether through a bot, script, or otherwise",
-		readOn: "2026-12-15",
-	},
-} as const;
-
 export const cursor = defineAgent({
 	id: "agent.cursor",
 	family: "agent",
@@ -24,11 +14,6 @@ export const cursor = defineAgent({
 	order: 42,
 	launch: "cursor",
 	skips: [
-		{
-			case: "unattended",
-			reason:
-				"Cursor's acceptable use policy restricts every sign-in to interactive runs",
-		},
 		{
 			case: "install",
 			reason: "Cursor ships its CLI from its own installer, not npm or PyPI",
@@ -46,23 +31,17 @@ export const cursor = defineAgent({
 				id: "login",
 				label: "Cursor account",
 				steps: ["terminal", "browser"],
-				terms: cursorTerms,
 			},
 			{
 				id: "api-key",
 				label: "CURSOR_API_KEY or CURSOR_AUTH_TOKEN",
 				steps: ["credentials"],
 				env: [{ name: "CURSOR_API_KEY" }, { name: "CURSOR_AUTH_TOKEN" }],
-				terms: cursorTerms,
 			},
 		],
 	},
 	facts: {
-		legacy: {
-			successor: "grok",
-			scheduleNotice:
-				"Cursor's terms don't allow automated use. Grok Build does.",
-		},
+		legacy: { successor: "grok" },
 		managed: {
 			channel: { kind: "acp-registry", id: "cursor" },
 			versionFormat: "calendar",

@@ -16,18 +16,13 @@ import {
 
 import {
 	type AgentFacts,
-	type AuthPath,
 	agents,
-	authPathOf,
 	type CatalogueSource,
 	type CheckedModes,
 	type AccessLevel as DescribedLevel,
 	type Lines,
-	type RunStarter,
-	runsUnder,
 	type SignInMethod,
-	type TermsGate,
-	termsGate,
+	signInOf,
 } from "../../providers/agents.js";
 import CATALOGUE_SOURCES from "./catalogue-sources.json" with { type: "json" };
 import { modelProvider, providerName } from "./model-makers.js";
@@ -63,7 +58,6 @@ export {
 } from "@prismalens/agent-host/registry";
 
 export {
-	type AuthPath,
 	type CatalogueSource,
 	type CheckedModes,
 	type ConfigLayout,
@@ -71,13 +65,7 @@ export {
 	installCommand,
 	type LayoutKey,
 	type LayoutPath,
-	type RunStarter,
-	runsUnder,
 	type SignInMethod,
-	TERMS_RUNS,
-	type TermsGate,
-	type TermsRuns,
-	type TermsSource,
 } from "../../providers/agents.js";
 
 export const HARNESS_IDS = AGENT_IDS;
@@ -134,7 +122,7 @@ type ProductFacts = Omit<AgentFacts, "lines"> & {
 	/** A lettered tile, only where the agent has no published logo (#1101). */
 	mark?: AgentMarkFact;
 	brand?: string;
-	/** Its sign-in methods with their vendor's terms (#1252). */
+	/** Its sign-in methods. */
 	signIn: { methods: readonly SignInMethod[] };
 };
 
@@ -383,7 +371,7 @@ export function hostAccountKey(
 	env: Readonly<Record<string, string | undefined>>,
 ): string | null {
 	const row = HARNESS_REGISTRY[harness];
-	const signsIn = harnessAuthPath(harness, env)?.method.env;
+	const signsIn = harnessAuthPath(harness, env)?.env;
 	const bills = !row.providerAuth
 		? (name: string) => !!signsIn?.some((e) => e.name === name)
 		: provider
@@ -458,39 +446,11 @@ export function providerSignedOutLine(
 	return `${HARNESS_REGISTRY[harness].label} is not signed in to ${named}. Sign in with its own CLI, then retry.`;
 }
 
-export function automaticRunNotice(id: HarnessId): string | undefined {
-	const row = HARNESS_REGISTRY[id];
-	const methods = row?.signIn.methods;
-	if (
-		!methods?.length ||
-		methods.some((m) => runsUnder(m.terms.runs, "schedule"))
-	)
-		return;
-	return (
-		row.legacy?.scheduleNotice ?? row.label + " doesn't allow automated use."
-	);
-}
-
-/** The sign-in path a run of `harness` takes on `env`, counting the ACP method its row sends (#1252). */
+/** The sign-in a run of `harness` uses on `env`, counting the ACP method its row sends. */
 export function harnessAuthPath(
 	harness: HarnessId,
 	env: Readonly<Record<string, string | undefined>>,
-): AuthPath | null {
+): SignInMethod | null {
 	const row = HARNESS_REGISTRY[harness];
-	return authPathOf(row.signIn, env, authenticateMethod(row, env)?.methodId);
-}
-
-/** Refuse, warn or pass a run of `harness` on `env` by its sign-in path's terms (#1252). */
-export function harnessTermsGate(
-	harness: HarnessId,
-	env: Readonly<Record<string, string | undefined>>,
-	startedBy: RunStarter,
-): TermsGate {
-	const row = HARNESS_REGISTRY[harness];
-	return termsGate(
-		{ name: row.label, auth: row.signIn },
-		env,
-		startedBy,
-		authenticateMethod(row, env)?.methodId,
-	);
+	return signInOf(row.signIn, env, authenticateMethod(row, env)?.methodId);
 }

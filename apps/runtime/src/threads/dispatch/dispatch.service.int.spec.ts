@@ -442,7 +442,7 @@ describe("DispatchService.resumeThread (#747, #673 w59)", () => {
 		expect(JSON.parse(rearmed.payload)).toMatchObject({ accessLevel: "auto" });
 	});
 
-	it("keeps a scheduled run marked as one on follow-up, for its sign-in's vendor terms; a person's stays a person's (#1020 R41)", async () => {
+	it("keeps a scheduled run marked as one on follow-up; a person's stays a person's (#1020 R41)", async () => {
 		const { service } = realDispatch();
 		const ran = await thread({ triggerType: "scheduled", accessLevel: "auto", agentMode: "build" });
 		await service.resumeThread(ran.id, fromPerson("and now?"), "queue");

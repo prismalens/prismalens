@@ -8,11 +8,7 @@ import {
 	type Schedule,
 	type ThreadStartSubject,
 } from "@prismalens/wire";
-import {
-	type AccessLevel,
-	automaticRunNotice,
-	type HarnessId,
-} from "@prismalens/wire/config/harness";
+import type { AccessLevel, HarnessId } from "@prismalens/wire/config/harness";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import {
@@ -243,8 +239,6 @@ function Body(props: ScheduleFormProps) {
 		(agents.unread ||
 			(fallback.from === "prismalens" &&
 				!!agent?.localDefault?.permission?.unread));
-	const barred =
-		d.to === "new" && harness ? automaticRunNotice(harness) : undefined;
 
 	const recurrence = useMemo<RecurrenceInput | null>(() => {
 		if (d.when.preset === "weekly" && !d.when.days.length) return null;
@@ -283,10 +277,9 @@ function Body(props: ScheduleFormProps) {
 
 	const text = d.message.trim();
 	const boxFault =
-		barred ??
-		(text.length > CRON_PROMPT_MAX
+		text.length > CRON_PROMPT_MAX
 			? `The message is ${text.length} characters long. It can have ${CRON_PROMPT_MAX}.`
-			: null);
+			: null;
 	const threadFault =
 		d.to === "thread" && !d.threadId ? "Pick the thread to send it to." : null;
 	const missing = [
@@ -354,7 +347,7 @@ function Body(props: ScheduleFormProps) {
 			title={editing || editingThread ? "Edit schedule" : "New schedule"}
 			submitLabel={editing || editingThread ? "Save" : "Create schedule"}
 			// The save stores the default, so it waits until the box can show it.
-			submitDisabled={!!barred || (unpicked && agents.isLoading)}
+			submitDisabled={unpicked && agents.isLoading}
 			dirty={dirty}
 			onSubmit={save}
 			testId="schedule-form"

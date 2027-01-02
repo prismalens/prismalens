@@ -1983,7 +1983,7 @@ export const ThreadJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 			pressedTurn: z.string().optional(),
 			/** A side question (#1101 sheet §2): no PrismaLens tools, the strictest level, every ask refused. */
 			toolFree: z.boolean().optional(),
-			/** Who started the thread (#1020), for vendors' terms and who a message is from; never what the run may do. */
+			/** Who started the thread (#1020), for consent and who a message is from; never what the run may do. */
 			startedBy: z.enum(["person", "schedule"]).optional(),
 			...RunChoiceSchema.shape,
 			/** Files that go with the brief, as the host stored them (R4.3). */

@@ -2,10 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { FavouriteModel, HarnessStatus } from "@prismalens/wire";
-import {
-	automaticRunNotice,
-	type HarnessId,
-} from "@prismalens/wire/config/harness";
+import type { HarnessId } from "@prismalens/wire/config/harness";
 import { RefreshCw, Star } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { PickerOption, PickerRail } from "@/components/kit/Picker";
@@ -49,8 +46,6 @@ const STARRED = "starred";
 const NO_FAVOURITES: readonly FavouriteModel[] = [];
 
 export interface ModelRailProps {
-	/** An agent that only answers a person lists no model here. */
-	scheduled?: boolean;
 	harness: LoginHarness | undefined;
 	model: string;
 	/** Named while the agent list loads: a thread's recorded agent and model, or the default's last name. */
@@ -70,7 +65,6 @@ export function useModelRail({
 	onPick,
 	emptyName,
 	known,
-	scheduled,
 }: ModelRailProps) {
 	const prefs = useAgentChoice();
 	const favourites = useHarnessSettings().data?.favourites ?? NO_FAVOURITES;
@@ -86,7 +80,7 @@ export function useModelRail({
 	const { harnesses, models, isLoading } = prefs;
 	// The rows rebuild only when what they show changes: every agent's models, with marks,
 	// took over 100 ms on a slowed CPU at each data arrival (#1101 cat 1.8).
-	const { onList, options, shownId, unavailable, search } = useMemo(() => {
+	const { onList, options, shownId, search } = useMemo(() => {
 		// Only agents that can run, plus the one this box is on, so a choice never vanishes (#907); never an Off one (#1171).
 		// PRISMALENS_HARNESS decides the agent here; the server refuses any other.
 		const pin =
@@ -153,8 +147,6 @@ export function useModelRail({
 			trailing: star(r),
 			testId: "model-option",
 		});
-		const allowed = (h: HarnessStatus) =>
-			!(scheduled && automaticRunNotice(h.id as HarnessId));
 		const rowsFor = (h: HarnessStatus) =>
 			agentRows(
 				h,
@@ -163,7 +155,7 @@ export function useModelRail({
 				favourites,
 			);
 		const search = () => {
-			const rows = onList.filter(allowed).flatMap((h) => {
+			const rows = onList.flatMap((h) => {
 				if (modelState(h) !== "list") return [];
 				const hidden = new Set(prefs.hiddenModels[h.id as HarnessId]);
 				return rowsFor(h)
@@ -181,7 +173,7 @@ export function useModelRail({
 		};
 		const starredRows = starredOf(harnesses, models).flatMap((f) => {
 			const h = onList.find((x) => x.id === f.harness);
-			return h && allowed(h)
+			return h
 				? [
 						option(
 							{
@@ -214,59 +206,53 @@ export function useModelRail({
 				? unreadyReason(h)
 				: null;
 		};
-		const unavailable =
-			scheduled && shown
-				? automaticRunNotice(shown.id as HarnessId)
-				: undefined;
-		const options: PickerOption[] = unavailable
-			? []
-			: !shown
-				? starredRows
-				: ((h: LoginHarness): PickerOption[] => {
-						const state = modelState(h);
-						const why = listFailed(h);
-						if (
-							why ||
-							state === "pending" ||
-							(state === "list" && needsModelList(h))
-						)
-							return [
-								...(state === "list" ? rowsFor(h) : []).map((r) =>
-									option(r, r.provider ?? h.label),
-								),
-								{
-									id: `check::${h.id}`,
-									name: check.isPending
-										? "Checking"
-										: why
-											? "Last try failed. Retry"
-											: "List its models",
-									...(why && !check.isPending
-										? { warn: true, description: why }
-										: { icon: RefreshCw }),
-									run: () =>
-										check.mutate({
-											id: h.id as HarnessId,
-											...(h.agentInstance
-												? { agentInstance: h.agentInstance }
-												: {}),
-										}),
-									testId: "model-pending",
-								},
-							];
-						if (state === "own")
-							return [
-								{
-									id: pickId(h, ""),
-									name: "Its own model",
-									mark: <AgentMark id={h.id} size="row" />,
-								},
-							];
-						// Under the shown agent, rows sit under who serves them (#673 w7).
-						return rowsFor(h).map((r) =>
-							option(r, r.favourite ? "Favourites" : (r.provider ?? h.label)),
-						);
-					})(shown);
+		const options: PickerOption[] = !shown
+			? starredRows
+			: ((h: LoginHarness): PickerOption[] => {
+					const state = modelState(h);
+					const why = listFailed(h);
+					if (
+						why ||
+						state === "pending" ||
+						(state === "list" && needsModelList(h))
+					)
+						return [
+							...(state === "list" ? rowsFor(h) : []).map((r) =>
+								option(r, r.provider ?? h.label),
+							),
+							{
+								id: `check::${h.id}`,
+								name: check.isPending
+									? "Checking"
+									: why
+										? "Last try failed. Retry"
+										: "List its models",
+								...(why && !check.isPending
+									? { warn: true, description: why }
+									: { icon: RefreshCw }),
+								run: () =>
+									check.mutate({
+										id: h.id as HarnessId,
+										...(h.agentInstance
+											? { agentInstance: h.agentInstance }
+											: {}),
+									}),
+								testId: "model-pending",
+							},
+						];
+					if (state === "own")
+						return [
+							{
+								id: pickId(h, ""),
+								name: "Its own model",
+								mark: <AgentMark id={h.id} size="row" />,
+							},
+						];
+					// Under the shown agent, rows sit under who serves them (#673 w7).
+					return rowsFor(h).map((r) =>
+						option(r, r.favourite ? "Favourites" : (r.provider ?? h.label)),
+					);
+				})(shown);
 		if (prefs.failed)
 			options.unshift({
 				id: "reload",
@@ -279,11 +265,9 @@ export function useModelRail({
 			onList,
 			options,
 			search,
-			unavailable,
 			shownId: shown?.id ?? STARRED,
 		};
 	}, [
-		scheduled,
 		prefs,
 		harness,
 		model,
@@ -372,11 +356,7 @@ export function useModelRail({
 		reset: () => {
 			setTile(harness?.id ?? STARRED);
 		},
-		emptyText: unavailable
-			? "Interactive use only"
-			: shownId === STARRED
-				? "No starred models"
-				: "No match",
+		emptyText: shownId === STARRED ? "No starred models" : "No match",
 		value: harness && !unset ? pickId(harness, current || "") : "",
 		pick: (id: string) => {
 			const [hid, ...rest] = id.split("::");

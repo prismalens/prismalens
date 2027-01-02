@@ -599,24 +599,6 @@ describe("a schedule is a saved composer (#1020)", () => {
 		);
 	});
 
-	it("never saves a copied schedule that uses Cursor (legacy), and says its terms bar automated use", async () => {
-		const cursor: Agent = { id: "cursor", label: "Cursor" };
-		agents = {
-			harnesses: [claude, cursor],
-			effective: claude,
-			model: "sonnet",
-		};
-		await render({
-			copyOf: { ...source, harness: "cursor", model: null } as Schedule,
-		});
-		expect(chip()).toBe("cursor:");
-		await send();
-		expect(create).not.toHaveBeenCalled();
-		expect(document.body.textContent).toContain(
-			"Cursor's terms don't allow automated use. Grok Build does.",
-		);
-	});
-
 	it("shows Couldn't load every project. with Retry when the project list has a partial failure", async () => {
 		const retry = vi.fn();
 		reposFailure = { error: new Error("page 2 failed"), partial: true, retry };
@@ -1224,23 +1206,6 @@ describe("what is missing and the message", () => {
 		expect(boxFault()).toBe("");
 		await send();
 		expect(create).toHaveBeenCalledTimes(1);
-	});
-
-	it("disables Create with the reason for an agent barred from automatic runs, new threads only", async () => {
-		agents = {
-			harnesses: [{ id: "cursor", label: "Cursor" }],
-			effective: { id: "cursor", label: "Cursor" },
-			model: "",
-		};
-		await render({ prefill: brief });
-		const submit = () => q("schedule-form-submit") as HTMLButtonElement;
-		expect(submit().disabled).toBe(true);
-		expect(boxFault()).toBe(
-			"Cursor's terms don't allow automated use. Grok Build does.",
-		);
-		await click("schedule-choice-thread");
-		expect(submit().disabled).toBe(false);
-		expect(boxFault()).toBe("");
 	});
 
 	it("fills the name from the first line until one is typed, and uses the line for an emptied one", async () => {

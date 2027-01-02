@@ -19,10 +19,7 @@ import {
 	type ThreadSchedule,
 	type TickOutcome,
 } from "@prismalens/wire";
-import {
-	automaticRunNotice,
-	type HarnessId,
-} from "@prismalens/wire/config/harness";
+import type { HarnessId } from "@prismalens/wire/config/harness";
 import { missingInstance } from "../../agents/harness/agent-instance.service.js";
 import {
 	type HarnessService,
@@ -211,16 +208,7 @@ export class SchedulesService {
 			},
 		);
 		if (!decision) return;
-		let outcome: TickOutcome = decision.outcome;
-		let reason: string | null = decision.gap;
-		if (STARTING.has(outcome)) {
-			const notice = automaticRunNotice(s.harness as HarnessId);
-			if (notice) {
-				outcome = "skipped_agent_not_ready";
-				reason = notice;
-			}
-		}
-		await this.admit(s, now, { ...decision, outcome, reason }, "tick");
+		await this.admit(s, now, { ...decision, reason: decision.gap }, "tick");
 	}
 
 	/**
@@ -956,8 +944,6 @@ export class SchedulesService {
 		return this.serial(async () => {
 			const s = await this.prisma.schedule.findUnique({ where: { id } });
 			if (!s) throw new ScheduleError("NOT_FOUND", "No such schedule.");
-			const notice = automaticRunNotice(s.harness as HarnessId);
-			if (notice) throw new ScheduleError("PRECONDITION_FAILED", notice);
 			const slot = now;
 			const tick = await this.oneRunPerInstant(() =>
 				this.admit(
@@ -1063,8 +1049,6 @@ export class SchedulesService {
 		revision: number,
 		alwaysAllow: string | null,
 	) {
-		const notice = automaticRunNotice(input.harness);
-		if (notice) throw new ScheduleError("BAD_REQUEST", notice);
 		if (input.agentInstance)
 			await this.harness
 				.resolveInstance(input.harness, input.agentInstance)
