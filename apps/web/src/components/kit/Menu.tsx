@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+"use no memo"; // The React Compiler's output changes what this file shows.
+
 import * as Slot from "@radix-ui/react-slot";
 import {
 	type KeyboardEvent,

@@ -4,6 +4,8 @@
 /**
  * Project and no-subject threads (#1020).
  */
+"use no memo"; // The React Compiler's output changes what this file shows.
+
 import type {
 	ThreadAsks,
 	ThreadFeed,

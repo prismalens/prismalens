@@ -7,6 +7,8 @@
  * passed only to it. Runtime fields are the host's alone (decision 11).
  */
 
+"use no memo"; // The React Compiler's output changes what this file shows.
+
 import {
 	type CustomModel,
 	customModelsOf,

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+"use no memo"; // The React Compiler's output changes what this file shows.
+
 import { useState } from "react";
 import { Read } from "@/components/kit/Read";
 import { Confirm } from "@/components/shared/Confirm";

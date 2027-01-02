@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+"use no memo"; // The React Compiler's output changes what this file shows.
+
 import type { CronJob, ThreadContext } from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import { CalendarClock } from "lucide-react";
