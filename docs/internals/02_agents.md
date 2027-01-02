@@ -18,7 +18,7 @@ What this does for a person is in [agents and permissions](../product/agents-and
 
 **What PrismaLens must know about an agent and can't read from it lives in the agent's row.** Whether it retries by itself, sends a typed fault kind, has its own reviewer, takes a message while it works, and which mode each permission level maps to are typed fields of the row, beside its tested versions. No doc lists them per agent.
 
-**Options belong to a model.** An agent lists options only for the selected model, so a check switches, reads and switches back (some reuse the last session's model). Changes unconfirm them.
+**Options belong to a model.** An agent lists options only for the selected model, so a check switches, reads and switches back (some reuse the last session's model). Changes unconfirm them. Mode, model, thinking level and speed are found by the category the agent gives them. Any other option is hidden unless the agent's descriptor says to show it (`otherOptions`).
 
 ## Adding an agent
 

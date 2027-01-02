@@ -168,6 +168,7 @@ export const claudeCode = defineAgent({
 		updateArgs: ["update"],
 		reportsLimits: true,
 		limitsBeforeRun: "claude-sdk",
+		otherOptions: { agent: "hide", ultracode: "hide" },
 		routingEnvKeys: [
 			"ANTHROPIC_BASE_URL",
 			"CLAUDE_CODE_USE_BEDROCK",
