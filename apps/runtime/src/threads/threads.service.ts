@@ -359,14 +359,11 @@ export class ThreadsService {
 			if (!project || project.removedAt)
 				throw new ORPCError("NOT_FOUND", { message: "Project not found" });
 
-			const workIn = tree
-				? "worktree"
-				: await this.workInFor(project, input.workIn);
-			opened = await this.rootsFor(project, input, workIn, tree);
+			opened = await this.rootsFor(project, input, tree);
 			if (!tree && !opened)
 				checkout = input.worktree
 					? await this.worktreeFor(project, input.worktree)
-					: await this.checkoutFor(project, workIn, input.workIn);
+					: await this.checkoutFor(project, input.workIn);
 		} else if (input.workIn === "checkout" || input.worktree)
 			throw new ORPCError("BAD_REQUEST", { message: NOT_A_CHECKOUT });
 		const files = input.attachments ?? [];
@@ -625,9 +622,8 @@ export class ThreadsService {
 
 	/** The repositories a thread on this project opens as a set; null when it is the project's one. */
 	private async rootsFor(
-		repo: { id: string },
+		repo: { id: string; workIn: string | null },
 		input: StartThreadInput,
-		workIn: WorkIn,
 		tree: TreePlacement | undefined,
 	): Promise<OpenedRoots | null> {
 		if (input.worktree) return null;
@@ -680,6 +676,7 @@ export class ThreadsService {
 			});
 		}
 		const checkouts = new Map<string, string>();
+		const workIn = tree ? "worktree" : await this.workInFor(repo, input.workIn);
 		if (workIn === "checkout")
 			for (const r of roots) {
 				if (r.skipped) continue;
@@ -744,14 +741,15 @@ export class ThreadsService {
 			sourceKind: string;
 			plain: boolean;
 			url: string;
+			workIn: string | null;
 		},
-		workIn: WorkIn,
 		asked: WorkIn | undefined,
 	): Promise<string | null> {
 		const local = repo.sourceKind === "folder" && !repo.plain;
 		if (asked === "checkout" && !local)
 			throw new ORPCError("BAD_REQUEST", { message: NOT_A_CHECKOUT });
-		if (!local || workIn !== "checkout") return null;
+		if (!local || (await this.workInFor(repo, asked)) !== "checkout")
+			return null;
 		const root = await checkoutRoot(repo.url).catch((e: unknown) => {
 			if (e instanceof CheckoutUnreadable)
 				throw new ORPCError("SERVICE_UNAVAILABLE", { message: e.message });
