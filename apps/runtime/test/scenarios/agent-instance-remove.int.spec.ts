@@ -6,21 +6,22 @@ import { dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { ScenarioApp } from "./support/scenario-app.js";
+import {
+	countJobs,
+	dropAgentInstanceRow,
+	finishWake,
+	holdFolderOpen,
+	seedJob,
+	seedSchedule,
+	seedThread,
+	seedWake,
+} from "./support/helpers-projects.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
 /** The one folder whose delete fails, as a file held open does on Windows. */
 const held = vi.hoisted(() => ({ folder: null as string | null }));
-vi.mock("../../src/host/config/held-files.js", async (original) => {
-	const real = await original<typeof import("../../src/host/config/held-files.js")>();
-	return {
-		...real,
-		rmSync: (...args: Parameters<typeof real.rmSync>) => {
-			if (held.folder !== null && resolve(String(args[0])) === held.folder) throw new Error("EPERM: held open");
-			return real.rmSync(...args);
-		},
-	};
-});
+await holdFolderOpen(held);
 const pl = new ScenarioApp();
 beforeAll(async () => { await pl.boot({ pauseDispatch: true }); }, 60_000);
 afterAll(async () => { await pl.dispose(); });
@@ -55,14 +56,12 @@ async function remove(id: string, tries = 3): Promise<Response> {
 }
 const listed = async () => (await pl.api<{ instances: { id: string }[] }>("/settings/harnesses")).instances.map((i) => i.id);
 async function schedule(name: string, agentInstance: string, enabled = true) {
-	const prisma = await pl.prisma();
-	return prisma.schedule.create({
-		data: { name, brief: "Look.", recurrence: JSON.stringify({ type: "cron", expr: "0 9 * * *", timezone: "UTC" }), harness: "claude-code", agentInstance, bindingsHash: "h", enabled },
+	return seedSchedule(pl, {
+		 name, brief: "Look.", recurrence: JSON.stringify({ type: "cron", expr: "0 9 * * *", timezone: "UTC" }), harness: "claude-code", agentInstance, bindingsHash: "h", enabled,
 	});
 }
 async function thread(title: string, agentInstance: string, status: string) {
-	const prisma = await pl.prisma();
-	return prisma.thread.create({ data: { status, title, harness: "claude-code", agentInstance } });
+	return seedThread(pl, { status, title, harness: "claude-code", agentInstance });
 }
 
 it("refuses with CONFLICT while a pending run names the login, and keeps its row and folder", async () => {
@@ -96,12 +95,11 @@ it("refuses while a paused schedule is bound to the login", async () => {
 it("refuses while a finished thread has a pending wake, and removes once the wake is done", async () => {
 	const a = await login("Busy session");
 	const t = await thread("Parked session", a.id, "completed");
-	const prisma = await pl.prisma();
-	const wake = await prisma.threadWake.create({ data: { threadId: t.id, kind: "agent", at: FAR, reason: "later" } });
+	const wake = await seedWake(pl, { threadId: t.id, kind: "agent", at: FAR, reason: "later" });
 	const response = await remove(a.id);
 	expect(response.status).toBe(409);
 	expect(await response.json()).toMatchObject({ message: inUse("Busy session", "live session “Parked session”") });
-	await prisma.threadWake.update({ where: { id: wake.id }, data: { state: "done" } });
+	await finishWake(pl, wake.id);
 	expect((await remove(a.id)).status).toBe(200);
 	expect(await listed()).not.toContain(a.id);
 });
@@ -111,8 +109,7 @@ it("names every user, in run, schedule, session order, and says 'them'", async (
 	await thread("R", a.id, "running");
 	await schedule("S", a.id);
 	const t = await thread("L", a.id, "completed");
-	const prisma = await pl.prisma();
-	await prisma.threadWake.create({ data: { threadId: t.id, kind: "agent", at: FAR, reason: "later" } });
+	await seedWake(pl, { threadId: t.id, kind: "agent", at: FAR, reason: "later" });
 	const response = await remove(a.id);
 	expect(response.status).toBe(409);
 	expect(await response.json()).toMatchObject({ message: inUse("Busy all", "run “R”, schedule “S”, live session “L”", true) });
@@ -148,8 +145,7 @@ it("answers a second remove with the does-not-exist message once row and folder 
 
 it("a retry with the row gone deletes the folder a failed delete left behind", async () => {
 	const a = await login("Leftover");
-	const prisma = await pl.prisma();
-	await prisma.agentInstance.delete({ where: { id: a.id } });
+	await dropAgentInstanceRow(pl, a.id);
 	expect(existsSync(a.folder)).toBe(true);
 	expect((await remove(a.id)).status).toBe(200);
 	expect(existsSync(a.folder)).toBe(false);
@@ -165,12 +161,11 @@ it("a run starting at the same moment as a remove leaves one winner and no live 
 			pl.fetchAs("POST", "/threads", { subject: { kind: "none" }, text: "go", harness: "claude-code", agentInstance: a.id }),
 			remove(a.id),
 		]);
-		const prisma = await pl.prisma();
 		seen.push({
 			outcome: `${start.status}/${gone_.status}`,
 			rowThere: (await listed()).includes(a.id),
 			// Dispatch is paused, so an admitted start is a queued job with no thread row yet.
-			live: await prisma.job.count({ where: { payload: { contains: a.id }, status: { in: ["pending", "running"] } } }),
+			live: await countJobs(pl, { payload: { contains: a.id }, status: { in: ["pending", "running"] } }),
 		});
 	}
 	// Either the thread started and the remove was refused, or the remove won and the start was refused.
@@ -206,16 +201,14 @@ it("keeps the login while its folder cannot be deleted, and removes both once it
 /** An accepted follow-up: the thread row still names `from`, its job payload switches to `to`. */
 async function followUp(title: string, from: string, to: string, status: string) {
 	const t = await thread(title, from, status === "succeeded" ? "completed" : status);
-	const prisma = await pl.prisma();
-	await prisma.job.create({
-		data: {
+	await seedJob(pl, {
+		
 			threadId: t.id,
 			status,
 			payload: JSON.stringify({
 				threadId: t.id,
 				resume: { text: "carry on", mode: "queue", restore: { status: "completed", completedAt: null, error: null }, to: { harness: "claude-code", agentInstance: to } },
 			}),
-		},
 	});
 }
 

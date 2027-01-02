@@ -6,11 +6,23 @@
  * the host allowlist and the cross-site check out, so this file runs the real entry point.
  */
 import { createServer } from "node:net";
-import { createPairingLink, DEVICE_SCOPES, OPERATOR_SCOPES, prismaPairingStore } from "../../src/host/auth/index.js";
 import type { Runtime } from "../../src/bootstrap/services.js";
-import { prisma as database } from "../../src/store/index.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { Reply, Running, Side } from "../../src/transport/tool-clients/__fixtures__/outside-apps.js";
+import { type DeviceHeaders, redeem } from "./support/device.js";
 import {
+	authNames,
+	closeAppsClient,
+	outsideAppsFixtures,
+	pairingLinkInStore,
+	readAppSettingRow,
+	readConnectedAppRows,
+	readNewestConnectedApp,
+	startAsMainDoes,
+} from "./support/helpers-projects.js";
+
+const { DEVICE_SCOPES, OPERATOR_SCOPES } = await authNames();
+const {
 	Browser,
 	connectDatabase,
 	exchange,
@@ -18,16 +30,11 @@ import {
 	local,
 	mcp,
 	openSignIn,
-	prisma,
 	register,
-	type Reply,
-	type Running,
 	send,
-	type Side,
 	storePorts,
 	storeSwitch,
-} from "../../src/transport/tool-clients/__fixtures__/outside-apps.js";
-import { type DeviceHeaders, redeem } from "./support/device.js";
+} = await outsideAppsFixtures();
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -49,7 +56,7 @@ const anyPort = () =>
 const origin = () => `http://localhost:${port}`;
 
 async function pair(scopes: readonly string[]): Promise<DeviceHeaders> {
-	const link = await createPairingLink(prismaPairingStore(prisma), { label: "test", scopes: scopes as never });
+	const link = await pairingLinkInStore("test", scopes);
 	return redeem(origin(), link.token, "test");
 }
 
@@ -61,8 +68,7 @@ beforeAll(async () => {
 	do port = await anyPort();
 	while (port >= 3000 && port < 3100);
 	process.env.PRISMALENS_PORT = String(port);
-	const { startup } = await import("../../src/bootstrap/main.js");
-	app = await startup;
+	app = await startAsMainDoes();
 	here = local(
 		{ service: app.services.outsideApps, pagePort: port, pageOrigin: origin() } as Running,
 		ports,
@@ -73,7 +79,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
 	await app?.close();
-	await prisma.$disconnect();
+	await closeAppsClient();
 });
 
 function route(method: string, path: string, body: unknown, headers: Record<string, string>): Promise<Reply> {
@@ -87,11 +93,7 @@ function route(method: string, path: string, body: unknown, headers: Record<stri
 /** The owner's own page, as the browser sends it. */
 const mine = () => ({ ...owner, origin: origin(), "sec-fetch-site": "same-origin" });
 
-const stored = async () => ({
-	clients: await prisma.toolClient.findMany({ orderBy: { id: "asc" } }),
-	records: (await database.toolClientRecord.findMany({})).map((r) => `${r.kind} ${r.hash} ${r.payload}`).sort(),
-	events: await prisma.toolClientEvent.findMany({ orderBy: { id: "asc" } }),
-});
+const stored = () => readConnectedAppRows();
 
 const LIMITS = { scope: "work", level: "auto", projects: null };
 
@@ -112,7 +114,7 @@ async function connect() {
 	const code = new URL(done.headers.location as string).searchParams.get("code") as string;
 	const token = await exchange(here, { ...r, code });
 	if (token.status !== 200) throw new Error(`token: ${token.text}`);
-	const row = await prisma.toolClient.findFirstOrThrow({ orderBy: { allowedAt: "desc" } });
+	const row = await readNewestConnectedApp();
 	return { ...r, rowId: row.id, access: token.json.access_token as string };
 }
 
@@ -182,7 +184,7 @@ describe("the owner's device cookie", () => {
 			"https://box.example.test",
 		);
 		const stored = JSON.parse(
-			(await prisma.setting.findUniqueOrThrow({ where: { key: "toolClients.ports" } })).value,
+			(await readAppSettingRow("toolClients.ports")).value,
 		) as { local: number; https: number };
 		const [name, value] = owner.cookie.split("=") as [string, string];
 		const leaked: string[] = [];

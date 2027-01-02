@@ -9,6 +9,10 @@ import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import {
+	countJobs,
+	readThreadRow,
+} from "./support/helpers-projects.js";
 
 vi.setConfig({ testTimeout: 90_000 });
 
@@ -38,7 +42,7 @@ const ended = async (id: string) => {
 	);
 	// A message sent while the run's job still closes waits in the line, and is not checked yet.
 	await eventually(
-		async () => (await pl.prisma()).job.count({ where: { threadId: id, status: "running" } }),
+		async () => countJobs(pl, { threadId: id, status: "running" }),
 		(open) => open === 0,
 		`the job of ${id} to close`,
 		60_000,
@@ -83,7 +87,7 @@ describe("a thread started in an existing worktree", () => {
 	}, 90_000);
 
 	it("works in place there, its first prompt run in that folder", async () => {
-		const row = await (await pl.prisma()).thread.findUniqueOrThrow({ where: { id: thread.id } });
+		const row = await readThreadRow(pl, thread.id);
 		const ws = JSON.parse(row.workspace ?? "{}") as { layout: string; cwd: string; borrowed?: { path: string; branch: string } };
 
 		expect([row.status, ws.layout, ws.cwd, ws.borrowed?.path, ws.borrowed?.branch]).toEqual([

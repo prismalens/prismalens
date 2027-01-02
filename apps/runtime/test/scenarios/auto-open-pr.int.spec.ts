@@ -22,25 +22,21 @@ import type { CanonicalEvent, PendingAsk } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeEffects, setFakeCapability } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import { hostFixture } from "../../src/threads/__fixtures__/fake-host.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import {
+	countCheckoutLeases,
+	failAgentModeSave,
+	fakeRemotePushes,
+	githubFixtures,
+	pendingAsks,
+} from "./support/helpers-projects.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
 /** Each push that reached the remote. */
 const pushed = vi.hoisted(() => [] as { url: string; branch: string; sha: string }[]);
-vi.mock("../../src/threads/git-host-write.js", async (actual) => ({
-	...(await actual<typeof import("../../src/threads/git-host-write.js")>()),
-	fetchBranch: async () => sha,
-	pushHead: async (_cwd: string, url: string, branch: string, sha: string) => {
-		pushed.push({ url, branch, sha });
-		return branch;
-	},
-}));
-vi.mock("../../src/integrations/api/git-access.js", async (actual) => ({
-	...(await actual<typeof import("../../src/integrations/api/git-access.js")>()),
-	gitReach: async () => true,
-}));
+fakeRemotePushes(pushed, () => sha);
+const hostFixture = await githubFixtures();
 
 const pl = new ScenarioApp({ mcp: true });
 const checkout = join(pl.workspace, "shop");
@@ -116,9 +112,8 @@ async function settled(id: string) {
 		"the turn to end",
 		20_000,
 	);
-	const prisma = await pl.prisma();
 	await eventually(
-		() => prisma.checkoutLease.count({ where: { threadId: id } }),
+		() => countCheckoutLeases(pl, id),
 		(n) => n === 0,
 		"the checkout to be free",
 		20_000,
@@ -167,8 +162,7 @@ const call = (tool: string, args: unknown) => [{ call: { tool, arguments: args }
 
 /** The one card the thread waits on; it is denied, so the thread can end. */
 async function denyTheCard(id: string): Promise<PendingAsk> {
-	const asks = await pl.asks();
-	const [card] = await eventually(() => asks.pending(id), (a) => a.length === 1, "one approval", 20_000);
+	const [card] = await eventually(() => pendingAsks(pl, id), (a) => a.length === 1, "one approval", 20_000);
 	await pl.api(`${threadPath(id)}/asks/${card?.askId}`, { method: "POST", body: { decision: "deny" } });
 	await settled(id);
 	return card as PendingAsk;
@@ -278,10 +272,7 @@ it("when the agent refuses its reviewer's mode, the thread shows Auto-accept edi
 
 it("when the lower level can't be saved, the run stops before the agent is asked anything", async () => {
 	setFakeCapability("refuseAuto", true, pl.fakeState);
-	const { thread } = await pl.prisma();
-	const write = thread.updateMany.bind(thread);
-	const failing = vi.spyOn(thread, "updateMany").mockImplementation(((args: { data: { agentMode?: string } }) =>
-		args.data.agentMode === "acceptEdits" ? Promise.reject(new Error("disk full")) : write(args as never)) as never);
+	const failing = await failAgentModeSave(pl, "acceptEdits", new Error("disk full"));
 	try {
 		const id = await start("claude-code", "auto", call("pl_pr_create", OPEN));
 		await settled(id);

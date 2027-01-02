@@ -15,9 +15,15 @@ import { join, resolve } from "node:path";
 import { DEVICE_KEY_HEADER } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
-import { createPairingLink, DEVICE_SCOPES, OPERATOR_SCOPES, prismaPairingStore, READ_SCOPE } from "../../src/host/auth/index.js";
-import { LAUNCHER_STOP_MESSAGE } from "../../src/host/config/index.js";
-import { prisma } from "../../src/store/index.js";
+import {
+	authNames,
+	closeStore,
+	launcherStopMessage,
+	pairingLinkInStore,
+} from "./support/helpers-projects.js";
+
+const { DEVICE_SCOPES, OPERATOR_SCOPES, READ_SCOPE } = await authNames();
+const LAUNCHER_STOP_MESSAGE = await launcherStopMessage();
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -56,7 +62,7 @@ async function freePort(): Promise<number> {
 }
 
 async function pair(scopes: readonly string[]): Promise<Device> {
-	const link = await createPairingLink(prismaPairingStore(prisma), { label: "parity", scopes });
+	const link = await pairingLinkInStore("parity", scopes);
 	const res = await fetch(`${base}/api/pairing/redeem`, {
 		method: "POST",
 		headers: { "content-type": "application/json", origin: base },
@@ -134,7 +140,7 @@ beforeAll(async () => {
 afterAll(async () => {
 	if (child?.pid && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
 	await exited;
-	await prisma.$disconnect();
+	await closeStore();
 	rmSync(site, { recursive: true, force: true, maxRetries: 10 });
 });
 

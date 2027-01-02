@@ -9,24 +9,27 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { LAUNCHER_STOP_MESSAGE } from "../../src/host/config/index.js";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import {
-	type Answered,
-	queuedTurn,
-	threadOf,
-} from "../../src/transport/tool-clients/__fixtures__/admission.js";
-import {
-	connectDatabase,
-	freePair,
-	LIMITS,
-	prisma,
-	storePorts,
-} from "../../src/transport/tool-clients/__fixtures__/outside-apps.js";
-import { pl } from "../../src/transport/tool-clients/__fixtures__/owner.js";
-import { ToolClientsService } from "../../src/transport/tool-clients/tool-clients.service.js";
+import type { Answered } from "../../src/transport/tool-clients/__fixtures__/admission.js";
 import { completed, promptsWith } from "./support/outside-turns.js";
 import { eventually } from "./support/scenario-app.js";
+import {
+	admissionFixtures,
+	closeAppsClient,
+	connectAppInStore,
+	launcherStopMessage,
+	outsideAppsFixtures,
+	ownerFixtures,
+	seedAppSetting,
+} from "./support/helpers-projects.js";
+
+const {
+	queuedTurn,
+	threadOf,
+} = await admissionFixtures();
+const { pl } = await ownerFixtures();
+const { connectDatabase, freePair, LIMITS, storePorts } = await outsideAppsFixtures();
+const LAUNCHER_STOP_MESSAGE = await launcherStopMessage();
 
 vi.setConfig({ testTimeout: 240_000 });
 
@@ -48,14 +51,10 @@ beforeAll(async () => {
 		ownAdapter: { "claude-code": true },
 		threadTitles: { enabled: false },
 	});
-	await prisma.setting.create({
-		data: { key: "HARNESS", value, type: "json", category: "ai" },
-	});
+	await seedAppSetting({ key: "HARNESS", value, type: "json", category: "ai" });
 	// On before the first start, whose boot records which sign-ins ended: with no record, the next
 	// start signs every app out and cancels what it queued.
-	await prisma.setting.create({
-		data: { key: "preview.connected-apps", value: "true", type: "boolean", category: "previews" },
-	});
+	await seedAppSetting({ key: "preview.connected-apps", value: "true", type: "boolean", category: "previews" });
 }, 60_000);
 
 afterAll(async () => {
@@ -67,7 +66,7 @@ afterAll(async () => {
 		await exited;
 		clearTimeout(force);
 	}
-	await prisma.$disconnect();
+	await closeAppsClient();
 	await pl.dispose();
 }, 60_000);
 
@@ -129,7 +128,7 @@ it("reach the agent exactly once after the next start, and the same requests mad
 	const [start, send] = [randomUUID(), randomUUID()];
 	const first = await launch();
 	// After the first start: it ends every sign-in from before its own record of ended ones.
-	const { id } = await new ToolClientsService(prisma).connect({
+	const { id } = await connectAppInStore({
 		id: null,
 		claimedName: "Helper",
 		kind: "other",

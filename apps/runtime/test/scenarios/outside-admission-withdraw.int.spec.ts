@@ -5,24 +5,7 @@
 // First, and bare so it stays first: it names the workspace before anything reads the config.
 import "./support/scenario-app.js";
 import { randomUUID } from "node:crypto";
-import { prisma as database } from "../../src/store/index.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { isSettled } from "../../src/threads/settled.js";
-import {
-	caller,
-	queuedTurn,
-	restingThread,
-	sendAs,
-	startAs,
-	threadOf,
-} from "../../src/transport/tool-clients/__fixtures__/admission.js";
-import { prisma, storeSwitch } from "../../src/transport/tool-clients/__fixtures__/outside-apps.js";
-import {
-	closeOwnerApp,
-	disconnect,
-	pl,
-	turn,
-} from "../../src/transport/tool-clients/__fixtures__/owner.js";
 import {
 	bootWithAgent,
 	dispatching,
@@ -32,13 +15,36 @@ import {
 	row,
 	threadView,
 } from "./support/outside-turns.js";
+import {
+	admissionFixtures,
+	allowWrites,
+	changeAppThread,
+	outsideAppsFixtures,
+	ownerFixtures,
+	readAppThreadEvents,
+	readAppThreadJob,
+	refuseWrite,
+	settledReader,
+} from "./support/helpers-projects.js";
+
+const {
+	caller,
+	queuedTurn,
+	restingThread,
+	sendAs,
+	startAs,
+	threadOf,
+} = await admissionFixtures();
+const { closeOwnerApp, disconnect, pl, turn } = await ownerFixtures();
+const { storeSwitch } = await outsideAppsFixtures();
+const isSettled = await settledReader();
 
 vi.setConfig({ testTimeout: 90_000 });
 
 beforeAll(bootWithAgent, 90_000);
 afterAll(closeOwnerApp);
 afterEach(async () => {
-	await database.$executeRawUnsafe("DROP TRIGGER IF EXISTS refuse_write");
+	await allowWrites();
 	await dispatching(true);
 });
 
@@ -46,20 +52,12 @@ const ENDED_NOTE =
 	"Settling ended 1 cron job (nightly check). Re-arm what you still need.";
 const GONE = "The app that asked for this was disconnected.";
 
-/** The database refuses this write, as a full disk would, until the trigger is dropped. */
-const refuseWrite = (on: string, when: string) =>
-	database.$executeRawUnsafe(
-		`CREATE TRIGGER refuse_write BEFORE ${on} WHEN ${when} BEGIN SELECT RAISE(ABORT, 'write refused'); END`,
-	);
-
 /** A settled thread whose last turn a restart had cut, with the note its settling left. */
 async function cutAndSettled() {
 	const id = await restingThread();
 	const cutTurnId = randomUUID();
 	const at = new Date();
-	await prisma.thread.update({
-		where: { id },
-		data: {
+	await changeAppThread(id, {
 			status: "failed",
 			endReason: "interrupted",
 			error: "Not resumed: Resume after a restart is off in Settings.",
@@ -70,7 +68,6 @@ async function cutAndSettled() {
 			updatedAt: at,
 			// Far off, so the settling's own teardown never runs here.
 			teardownAt: new Date("2099-01-01T00:00:00.000Z"),
-		},
 	});
 	return { id, cutTurnId };
 }
@@ -90,17 +87,11 @@ async function standing(id: string) {
 /** Every row a cancel writes, whole. */
 const stored = async (id: string) => ({
 	thread: await row(id),
-	job: await prisma.job.findUnique({ where: { threadId: id } }),
+	job: await readAppThreadJob(id),
 	lines: await linesOf(id),
 });
 
-const linesOf = async (id: string) =>
-	(
-		await prisma.threadEvent.findMany({
-			where: { threadId: id },
-			orderBy: { seq: "asc" },
-		})
-	).map((e) => JSON.parse(e.event) as Record<string, unknown>);
+const linesOf = (id: string) => readAppThreadEvents(id);
 
 describe("Disconnect when the database refuses a write of taking one message back", () => {
 	it.each([
@@ -165,7 +156,7 @@ describe("Disconnect when the database refuses a write of taking one message bac
 		await takenBack(first);
 		await takenBack(last);
 
-		await database.$executeRawUnsafe("DROP TRIGGER refuse_write");
+		await allowWrites();
 		await restart({ pauseDispatch: false });
 		await ended(broken);
 		await takenBack(broken);
