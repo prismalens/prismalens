@@ -16,6 +16,5 @@
 			"agent.gemini",
 			"agent.deepagents"
 		]
-	},
-	"movedFrom": "packages/@prismalens/providers"
+	}
 }

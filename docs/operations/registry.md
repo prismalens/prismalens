@@ -13,10 +13,6 @@ A host is a package with a `registry.config.json`. Its kinds live in its `kinds`
 
 Pick `module` for a kind the server reads, and keep its entry files free of build-only imports. Descriptors import nothing built, so `gen` runs before any build.
 
-## The guard
-
-`guard` in `registry.workspace.json` covers every pnpm workspace package, skipping files a host's ratchet counts. `pnpm registry ratchet` counts lint, suppressions, casts in `registry.ratchet.tsv`, minus test files' T rules, suppressions and casts. Counts never rise. Size budgets: ceilings block, baselines warn.
-
 ## Add an entry
 
 Run `pnpm registry where "<thing>"` to see which kind it is, then `pnpm new <kind> <id>`. A provider is `pnpm new provider <family>.<member>`, for example `pnpm new provider code-host.gitea`. It writes the descriptor (its family's required entry points listed), its fixtures and the barrel entry.

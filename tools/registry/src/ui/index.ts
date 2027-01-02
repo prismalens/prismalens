@@ -12,7 +12,6 @@ export {
 	g1,
 	g2,
 	g3,
-	g4Facts,
 	g5,
 	g6,
 	judgePack,

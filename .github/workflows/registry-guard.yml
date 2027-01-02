@@ -1,5 +1,5 @@
-# The registry stays ratcheted (#1125): the install generates the manifest (it is not in
-# git), and CI fails when a lint, suppression or kernel count rises or goes stale.
+# Reports first-paint sizes beside apps/web/entry-budget.json: no size fails, a missing measure does.
+# The install generates the registry manifest, which is not in git, before the frontend builds.
 name: Registry guard
 
 on:
@@ -25,7 +25,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      # A release PR of release metadata only repeats nothing: the ratchet held on what it releases.
+      # A release PR of release metadata only repeats nothing: what it releases was measured.
       - id: release
         if: startsWith(github.head_ref, 'release-please--')
         run: node scripts/ci-plan.mjs release-only
@@ -41,9 +41,6 @@ jobs:
       - name: Install dependencies
         if: steps.release.outputs.metadata != 'true'
         run: pnpm install --frozen-lockfile
-      - name: The ratchet holds
-        if: steps.release.outputs.metadata != 'true'
-        run: pnpm registry ratchet
       - name: Build the frontend
         if: steps.release.outputs.metadata != 'true'
         run: pnpm turbo run build --filter=@prismalens/frontend

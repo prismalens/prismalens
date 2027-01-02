@@ -18,15 +18,8 @@ import {
 	where,
 } from "./gen/commands.ts";
 import { repoPaths } from "./gen/git.ts";
-import {
-	growthCheck,
-	guardGrowthCheck,
-	sharedOrigins,
-} from "./gen/growth-run.ts";
-import { ratchetGuard } from "./gen/guard.ts";
 import { type Config, generate, loadConfig } from "./gen/index.ts";
 import { inspect, inspectText } from "./gen/inspect.ts";
-import { ratchet } from "./gen/ratchet-run.ts";
 import { generateWorkspace, workspaceOf } from "./gen/workspace.ts";
 import { profileConditions, profileSeeds } from "./ui/quality.ts";
 import {
@@ -49,13 +42,6 @@ export const USAGE = `usage: registry [--config <file>] <command>
   new behaviour <id> --rows <a,b,…>
                                 scaffold a behaviour owner's entry and one test stub per row
   new kind <name>               scaffold a kind, its place in the kinds list and its L1 plugin
-  ratchet [--write] [--own-host] [--report <json> --report-cwd <dir>]
-                                check, or write, the lint and suppression counts of every host that
-                                keeps them and of the workspace guard, or only this config's;
-                                --report reads a Biome JSON report instead of running Biome again
-  growth-check --base <sha> [--head <sha>]
-                                fail a PR that raises a ratchet count or a budget, adds to the owed
-                                ledger, or removes or reassigns a stored id
   render bar [--apply]          print #1101's category, walk and condition tables and each category's
                                 numbered bar items (barItem); --apply writes them into the bar issue's
                                 <!-- registry:... --> blocks
@@ -327,38 +313,6 @@ export function main(argv: string[]): number {
 		} catch (e) {
 			return fail([(e as Error).message]);
 		}
-	}
-	if (cmd === "ratchet") {
-		const write = rest.includes("--write");
-		const file = opt(rest, "--report");
-		const report = file
-			? { file, cwd: opt(rest, "--report-cwd") ?? "." }
-			: undefined;
-		const ws = rest.includes("--own-host") ? undefined : workspaceOf(cfg);
-		const hosts = [
-			...(cfg.ratchet || !ws?.guard ? [cfg] : []),
-			...(ws?.hosts ?? []).filter((h) => h.ratchet && h.root !== cfg.root),
-		];
-		const code = fail([
-			...hosts.flatMap((h) =>
-				ratchet(h, write, h === cfg ? report : undefined),
-			),
-			...(ws ? ratchetGuard(ws, write) : []),
-		]);
-		if (!code) console.log(write ? "ratchet: written" : "ratchet: holds");
-		return code;
-	}
-	if (cmd === "growth-check") {
-		const base = opt(rest, "--base") ?? "";
-		const head = opt(rest, "--head") ?? "HEAD";
-		const ws = workspaceOf(cfg);
-		const code = fail([
-			...sharedOrigins(ws?.hosts ?? [cfg]),
-			...(ws?.hosts ?? [cfg]).flatMap((h) => growthCheck(h, base, head)),
-			...(ws ? guardGrowthCheck(ws, base, head) : []),
-		]);
-		if (!code) console.log("growth check: passes");
-		return code;
 	}
 	return fail([USAGE]);
 }

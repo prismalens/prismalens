@@ -58,20 +58,13 @@ export interface Manifest {
 	readonly closed?: Readonly<Record<string, ManifestClosed>>;
 	/** Tests that declare coverage with `@cond:`, `@walk:` and `@surface:` tags. */
 	readonly cases?: readonly ManifestCase[];
-	/** While true, a condition's `ci: { debt: "climb" }` counts as covered (and is ratcheted). */
+	/** While true, a condition's `ci: { debt: "climb" }` counts as covered. */
 	readonly climb?: boolean;
 	/** Object kinds declared with defineObject: their name and the export the types come from. */
 	readonly objects?: readonly {
 		readonly name: string;
 		readonly file: string;
 		readonly export: string;
-	}[];
-	/** Counts of forbidden patterns per file, which the ratchet holds. */
-	readonly forbidden?: readonly {
-		readonly file: string;
-		readonly rule: string;
-		readonly count: number;
-		readonly fix: string;
 	}[];
 }
 

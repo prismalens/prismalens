@@ -2,25 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 // Lying-tests lens (plan §4). Counting only.
-//   lint        hits of T1 (bare assertion), T2 (expect in if/loop/mock), T3 (early return) from the ratchet
 //   zero-match  vitest configs that pass with no tests, and Playwright invocations that do
 //   mutation    the Stryker score per package from reports/mutation/mutation.json, when a report exists
 //   thresholds  tagged cases (@cond:) that retype a threshold instead of importing it from the registry
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { root, sh } from "./lib.mjs";
-
-function lint() {
-	const tsv = readFileSync(join(root, "apps/web/registry.ratchet.tsv"), "utf8");
-	const sum = { T1: 0, T2: 0, T3: 0 };
-	for (const l of tsv.split("\n")) {
-		const [, rule, n] = l.split("\t");
-		if (rule in sum) sum[rule] += Number(n);
-	}
-	console.log(
-		`tests.lint T1 ${sum.T1} T2 ${sum.T2} T3 ${sum.T3} (rows: apps/web/registry.ratchet.tsv; refresh with pnpm registry ratchet --write)`,
-	);
-}
 
 function zeroMatch() {
 	const files = sh("git", [
@@ -93,10 +80,10 @@ function thresholds() {
 }
 
 const cmd = process.argv[2];
-const run = { lint, "zero-match": zeroMatch, mutation, thresholds }[cmd];
+const run = { "zero-match": zeroMatch, mutation, thresholds }[cmd];
 if (!run) {
 	console.error(
-		"usage: node scripts/measure/test-rules.mjs lint|zero-match|mutation|thresholds",
+		"usage: node scripts/measure/test-rules.mjs zero-match|mutation|thresholds",
 	);
 	process.exit(2);
 }

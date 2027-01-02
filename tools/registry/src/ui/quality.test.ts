@@ -10,7 +10,6 @@ import {
 	g1,
 	g2,
 	g3,
-	g4Facts,
 	g5,
 	g6,
 	judgePack,
@@ -174,26 +173,6 @@ describe("G2, G3, G5 and G6", () => {
 	it("G6: an active condition with no stage fails; a parked one may wait", () => {
 		const m = base([cond("a.nostage", { stage: undefined }), cond("b.parked", { stage: undefined, status: "parked" })]);
 		expect(g6(m)).toEqual(['condition "a.nostage" is active with no stage: pnpm sim cannot put the app into it']);
-	});
-});
-
-describe("G4, the counts that may only fall", () => {
-	it("counts debt cells, waivers, parked and uncased conditions, and cases naming no condition", () => {
-		const m = base(
-			[
-				cond("a.debt", {}),
-				cond("b.parked", { status: "parked" }),
-				cond("c.waived", { waivers: [{ surface: "chip", reason: "r", until: "2026-12-01" }, { surface: "header", reason: "r", until: "2026-12-01" }] }),
-			],
-			{ cases: [{ file: "e2e/x.spec.ts", conditions: ["gone.id"], walks: [], surfaces: [] }] },
-		);
-		expect(Array.from(g4Facts(m, "2026-11-13"))).toEqual([
-			["c.conditions.ts\tG4-debt", 2],
-			["c.conditions.ts\tG4-waiver", 2],
-			["c.conditions.ts\tG4-uncased", 2],
-			["c.conditions.ts\tG4-parked", 1],
-			["e2e/x.spec.ts\tG4-orphan-case", 1],
-		]);
 	});
 });
 

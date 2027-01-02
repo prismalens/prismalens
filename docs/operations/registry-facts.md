@@ -10,5 +10,3 @@ Surface, area and block entries say what they show and why, so `pnpm registry in
 A surface can also list its [parts](surface-parts.md).
 
 `apps/web/e2e/journeys/gallery-states.spec.ts` gates in CI that every gallery state draws, and fails on a status word that `apps/web/src/registry/status-words.ts` does not list.
-
-Entries older than the fields are listed in `apps/web/registry.owed.tsv` by fingerprint. A row covers its entry only until the entry changes; then it owes all four. Rows only leave the file: `pnpm registry growth-check`, which the Registry growth check workflow runs on every PR, fails a new row, a new owed field or a changed fingerprint.

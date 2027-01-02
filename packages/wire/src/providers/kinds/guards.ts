@@ -134,10 +134,10 @@ function journeyRoot(entries: readonly { file: string }[]): string | null {
 	for (let dir = pkg; dir !== dirname(dir); dir = dirname(dir)) {
 		const ws = join(dir, "registry.workspace.json");
 		if (!existsSync(ws)) continue;
-		const host = (
-			JSON.parse(readFileSync(ws, "utf8")) as { ids?: { host?: string } }
-		).ids?.host;
-		const own = host !== undefined && resolve(dir, dirname(host)) === pkg;
+		const { hosts = [] } = JSON.parse(readFileSync(ws, "utf8")) as {
+			hosts?: string[];
+		};
+		const own = hosts.some((h) => resolve(dir, dirname(h)) === pkg);
 		return own &&
 			entries.length > 0 &&
 			entries.every((e) => existsSync(join(pkg, e.file)))

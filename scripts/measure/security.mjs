@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 // Security lens (conditions-and-lenses plan §4). Counting only; nothing here blocks.
-//   attacks            simulated attacks, passing / total        (rows: measure/security attacks-failing)
-//   audit              high+critical advisories from pnpm audit  (rows: measure/security audit-high)
+//   attacks            simulated attacks, passing / total
+//   audit              high+critical advisories from pnpm audit
 //   stamp <cp> <n> <o> record the checkpoint's adversary review: n findings, o open cheap+serious+reachable
 //   stale              commits touching security surfaces since the last stamp
 import {
@@ -16,7 +16,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { record, root, sh } from "./lib.mjs";
+import { root, sh } from "./lib.mjs";
 
 const STAMPS = join(root, "scripts/measure/stamps");
 const SURFACES = ["apps/runtime/src", "packages/agent-host/src"];
@@ -91,7 +91,6 @@ function attacks() {
 	console.log(
 		`security.attacks ${results.length - failing}/${results.length} (failing ${failing})`,
 	);
-	record("security", "attacks-failing", failing);
 	return failing;
 }
 
@@ -112,7 +111,6 @@ function audit() {
 	const v = JSON.parse(json.slice(start)).metadata?.vulnerabilities ?? {};
 	const n = (v.high ?? 0) + (v.critical ?? 0);
 	console.log(`security.audit ${n} high+critical (${JSON.stringify(v)})`);
-	record("security", "audit-high", n);
 	return n;
 }
 
@@ -128,7 +126,6 @@ function stamp(cp, findings, open) {
 		`${JSON.stringify({ checkpoint: cp, commit, date: new Date().toISOString(), findings: Number(findings), openCheapSeriousReachable: Number(open) }, null, "\t")}\n`,
 	);
 	console.log(`security.stamp ${cp} at ${commit.slice(0, 9)}`);
-	record("security", "review-open", Number(open));
 }
 
 function stale() {
@@ -153,7 +150,6 @@ function stale() {
 	console.log(
 		`security.stale ${n} commits on security surfaces since ${last ? `${last.checkpoint} (${last.commit.slice(0, 9)})` : "the start (no stamp yet)"}`,
 	);
-	record("security", "review-stale-commits", n);
 	return n;
 }
 
@@ -161,7 +157,7 @@ const [cmd, ...rest] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const run = { attacks, audit, stamp: () => stamp(...rest), stale }[cmd];
 if (!run) {
 	console.error(
-		"usage: node scripts/measure/security.mjs attacks|audit|stamp <cp> <findings> <open>|stale [--allow-raise]",
+		"usage: node scripts/measure/security.mjs attacks|audit|stamp <cp> <findings> <open>|stale",
 	);
 	process.exit(2);
 }

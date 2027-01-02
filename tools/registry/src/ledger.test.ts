@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import { appendLedger, ledgerDiff, ledgerProblems, parseLedger } from "./ledger.ts";
+import { appendLedger, ledgerProblems, parseLedger } from "./ledger.ts";
 import type { ManifestEntry } from "../../../packages/wire/src/registry/manifest.ts";
 
 const entry = (id: string, stored: unknown[], aliases: string[] = []): ManifestEntry => ({
@@ -125,20 +125,6 @@ describe("appendLedger", () => {
 		const claim = { column: "PullRequest.host", value: "github" };
 		const twice = entry("code-host.github", [claim, claim]);
 		expect(appendLedger("# h\n", [twice], "stored")).toBe("# h\nPullRequest.host\tgithub\tcode-host.github\n");
-	});
-});
-
-describe("ledgerDiff", () => {
-	it("names a removed row and a moved owner, and nothing for an appended row", () => {
-		const head = [
-			"Integration.templateId\tgit-host-token\tcode-host.gitlab\thost=github.com",
-			"Integration.templateId\tgit-host-token\tcode-host.gitlab\thost=gitlab.com",
-			"Run.harness\tclaude-code\tagent.claude-code",
-		].join("\n");
-		expect(ledgerDiff(LEDGER, head)).toEqual([
-			"ledger row Integration.templateId=git-host-token (host=github.com) moved from code-host.github to code-host.gitlab",
-			"ledger row PullRequest.host=github (code-host.github) was removed",
-		]);
 	});
 });
 
