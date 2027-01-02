@@ -378,47 +378,50 @@ async function keeps(
 	}));
 }
 
-/** Windows deletes what it can of a folder a process holds open, so a whole rename is tried first. */
-function heldOpen(dir: string): boolean {
-	if (process.platform !== "win32") return false;
-	const aside = `${dir}.${randomUUID().slice(0, 8)}`;
-	try {
-		renameSync(dir, aside);
-	} catch {
-		return true;
-	}
-	try {
-		renameSync(aside, dir);
-	} catch {
-		// Opened in between: it was to be deleted, and under this name nothing would find it again.
-		rmSync(aside, { recursive: true, force: true, ...REMOVE_RETRIES });
-	}
-	return false;
-}
-
 // A git killed mid-checkout can hold the directory for a moment on Windows (#937).
 const REMOVE_RETRIES = { maxRetries: 10, retryDelay: 200 } as const;
 
+/**
+ * Where `dir` is deleted from, or null when a process holds it open. Windows deletes what it can of
+ * such a folder, so there it is renamed first: that works for the whole of it or not at all.
+ */
+function putAside(dir: string): string | null {
+	if (process.platform !== "win32" || !existsSync(dir)) return dir;
+	const aside = `${dir}.${randomUUID().slice(0, 8)}`;
+	try {
+		renameSync(dir, aside);
+		return aside;
+	} catch {
+		return null;
+	}
+}
+
+/** Deletes the folder and git's entry for it; false when a process holds it open, and then nothing is deleted. */
 async function removeDir(
 	dir: string,
 	env: Record<string, string>,
-): Promise<void> {
+): Promise<boolean> {
+	// Read before the folder goes: its `.git` file is what names them.
 	const admin = linkedGitDir(dir);
 	const common = admin ? commonDirOf(admin) : null;
-	if (admin && common && existsSync(common)) {
-		// Run from the common dir: Windows refuses to delete a directory that is git's cwd.
-		const opts = { cwd: common, env };
-		await oneAdminCallAtATime(common, async () => {
-			if (existsSync(join(admin, "locked")))
-				await gitOk(["worktree", "unlock", dir], opts);
-			await gitOk(["worktree", "remove", "--force", "--force", dir], opts);
-		});
-		await rm(dir, { recursive: true, force: true, ...REMOVE_RETRIES });
-		await oneAdminCallAtATime(common, () => gitOk(["worktree", "prune"], opts));
-	} else {
-		await rm(dir, { recursive: true, force: true, ...REMOVE_RETRIES });
+	const at = putAside(dir);
+	if (!at) return false;
+	try {
+		await rm(at, { recursive: true, force: true, ...REMOVE_RETRIES });
+	} catch (error) {
+		// Under the other name nothing would find what is left of it.
+		if (at !== dir) renameSync(at, dir);
+		throw error;
 	}
+	if (admin && common && existsSync(common))
+		await oneAdminCallAtATime(common, async () => {
+			// Prune leaves a locked entry.
+			rmSync(join(admin, "locked"), { force: true });
+			// Run from the common dir: Windows refuses to delete a directory that is git's cwd.
+			await gitOk(["worktree", "prune"], { cwd: common, env });
+		});
 	rmSync(sidecarPath(dir), { force: true });
+	return true;
 }
 
 function record(
@@ -476,14 +479,12 @@ async function removeGuarded(
 	// The awaits above leave a window for a follow-up to resume it; look once more right before removing.
 	const last = guard(dir, id, side, judge);
 	if (last) return stays({ reason: last }, teardown);
-	if (heldOpen(dir)) return stays({ reason: "remove-failed" }, teardown);
-	await removeDir(dir, judge.env);
-	return existsSync(dir)
-		? stays({ reason: "remove-failed" }, teardown)
-		: {
-				...record(dir, id, side, true, reason, teardown),
-				...(branch !== undefined ? { branch } : {}),
-			};
+	if (!(await removeDir(dir, judge.env)))
+		return stays({ reason: "remove-failed" }, teardown);
+	return {
+		...record(dir, id, side, true, reason, teardown),
+		...(branch !== undefined ? { branch } : {}),
+	};
 }
 
 function unsafeCopy(rel: string): AgentHostError {
@@ -735,7 +736,11 @@ export async function createWorkspace(
 		});
 		return workspace;
 	} catch (err) {
-		await removeDir(dir, env).catch(() => {});
+		// A git killed mid-checkout may hold it longer than the rename waits; nobody works in it yet.
+		try {
+			if (!(await removeDir(dir, env)))
+				await rm(dir, { recursive: true, force: true, ...REMOVE_RETRIES });
+		} catch {}
 		if (source.kind === "local" && method === "worktree")
 			await dropRegistration(source.repo, dir, env, input.lockPrefix).catch(
 				() => {},

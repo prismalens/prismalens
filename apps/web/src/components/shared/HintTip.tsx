@@ -58,7 +58,7 @@ export function HintTip({
 					data-testid="hint"
 				>
 					<span className="flex items-center gap-2">
-						<span className="min-w-0">{label}</span>
+						<span className="min-w-0 wrap-anywhere">{label}</span>
 						{keys?.map((k) => (
 							<kbd
 								key={k}

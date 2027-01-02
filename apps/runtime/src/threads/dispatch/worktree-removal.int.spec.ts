@@ -240,13 +240,9 @@ describe("a worktree that holds work outlives every removal", () => {
 			env: readFileSync(join(runWorktreeDir("changed-env"), ".env"), "utf8"),
 			commit: git(runWorktreeDir("unpushed"), "log", "-1", "--format=%s"),
 		}).toEqual({ edit: "mine\n", untracked: "mine\n", env: "KEY=mine\n", commit: "b.txt in pl-unpushed" });
-		if (says) {
-			const removed = says === "nothing" ? [] : all.filter((id) => WORK[id]?.keeps === null);
-			expect([...recorded].map(([id, r]) => [id, r.removed]).sort()).toEqual(removed.sort().map((id) => [id, true]));
-			return;
-		}
-		expect(Object.fromEntries(all.map((id) => [id, recorded.get(id)?.removed ? null : recorded.get(id)?.why]))).toEqual(
-			Object.fromEntries(all.map((id) => [id, WORK[id]?.keeps])),
+		const told = says === "nothing" ? [] : all.filter((id) => !says || WORK[id]?.keeps === null);
+		expect(Object.fromEntries([...recorded].map(([id, r]) => [id, r.removed ? null : r.why]))).toEqual(
+			Object.fromEntries(told.map((id) => [id, WORK[id]?.keeps])),
 		);
 	});
 
