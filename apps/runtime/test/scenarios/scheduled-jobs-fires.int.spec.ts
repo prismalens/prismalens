@@ -4,6 +4,9 @@
 /** One record, one outcome, for every time a cron job comes due. */
 import type { CronFirePage } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+	seedCronFires,
+} from "./support/helpers-schedules.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { DAY, holdAppLoops, hour, MINUTE, record, scheduledKit, shape } from "./support/scheduled.js";
 
@@ -164,8 +167,9 @@ describe("Fire history", () => {
 	async function old(threadId: string, job: { id: string; name: string }, count: number) {
 		const base = Date.now() - 30 * DAY;
 		const at = (i: number) => new Date(base + i * MINUTE);
-		await (await pl.prisma()).cronFire.createMany({
-			data: Array.from({ length: count }, (_, i) => ({
+		await seedCronFires(
+			pl,
+			Array.from({ length: count }, (_, i) => ({
 				threadId,
 				jobId: job.id,
 				jobName: job.name,
@@ -174,7 +178,7 @@ describe("Fire history", () => {
 				createdAt: at(i),
 				outcome: "delivered",
 			})),
-		});
+		);
 		return Array.from({ length: count }, (_, i) => at(i).toISOString());
 	}
 

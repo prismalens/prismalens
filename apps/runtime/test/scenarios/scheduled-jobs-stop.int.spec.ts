@@ -6,11 +6,31 @@ import { randomUUID } from "node:crypto";
 import { defaultSpec, type ThreadFeed } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { PrSubscriptionsService } from "../../src/threads/pr-subscriptions/pr-subscriptions.service.js";
-import type { PullRequestsService } from "../../src/threads/pull-requests.service.js";
-import type { ThreadLifecycleService } from "../../src/threads/thread-lifecycle.service.js";
+import {
+	backdateCronStops,
+	endStoppedTurn,
+	forceCronJob,
+	forceThread,
+	forceWake,
+	forgetCachedRemotes,
+	holdSchedulesForStop,
+	readCronJobRowsByName,
+	readPrSubscription,
+	readWake,
+	readWakes,
+	refuseSubscriptionHolds,
+	runLifecyclePass,
+	runPullRequestPass,
+	runWakePass,
+	seedPrPoll,
+	seedPrSubscription,
+	seedPullRequest,
+	seedRepository,
+	seedThread,
+	seedWake,
+} from "./support/helpers-schedules.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
-import { appModules, DAY, FAR_YEARLY, holdAppLoops, hour, midnight, MINUTE, record, scheduledKit, shape } from "./support/scheduled.js";
+import { DAY, FAR_YEARLY, holdAppLoops, hour, midnight, MINUTE, record, scheduledKit, shape } from "./support/scheduled.js";
 import { toolClient } from "./support/tool-client.js";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -60,9 +80,7 @@ beforeAll(async () => {
 	}) as typeof fetch);
 	await pl.boot();
 	await pl.api("/settings/harness", { method: "PATCH", body: { harness: "claude-code" } });
-	await (await pl.prisma()).repository.create({
-		data: { id: "repo-shop", fullName: "acme/shop", sourceKind: "url", url: "https://github.com/acme/shop.git" },
-	});
+	await seedRepository(pl, { id: "repo-shop", fullName: "acme/shop", sourceKind: "url", url: "https://github.com/acme/shop.git" });
 }, 90_000);
 
 afterAll(async () => {
@@ -72,50 +90,40 @@ afterAll(async () => {
 
 let prNumber = 100;
 async function subscription(threadId: string, over: Record<string, unknown> = {}) {
-	const prisma = await pl.prisma();
 	const number = ++prNumber;
-	const pr = await prisma.pullRequest.create({
-		data: {
-			threadId: threadId,
-			repositoryId: "repo-shop",
-			host: "github",
-			url: `https://github.com/acme/shop/pull/${number}`,
-			repo: "acme/shop",
-			number,
-			title: "Fix bug",
-			source: "branch",
-			state: "open",
-			headSha: `c${number}`,
-		},
+	const pr = await seedPullRequest(pl, {
+		threadId: threadId,
+		repositoryId: "repo-shop",
+		host: "github",
+		url: `https://github.com/acme/shop/pull/${number}`,
+		repo: "acme/shop",
+		number,
+		title: "Fix bug",
+		source: "branch",
+		state: "open",
+		headSha: `c${number}`,
 	});
-	const sub = await prisma.prSubscription.create({
-		data: {
-			threadId: threadId,
-			prId: pr.id,
-			url: pr.url,
-			createdBy: "user",
-			state: "active",
-			spec: JSON.stringify(defaultSpec("user")),
-			since: new Date(Date.now() - 10_000),
-			...over,
-		},
+	const sub = await seedPrSubscription(pl, {
+		threadId: threadId,
+		prId: pr.id,
+		url: pr.url,
+		createdBy: "user",
+		state: "active",
+		spec: JSON.stringify(defaultSpec("user")),
+		since: new Date(Date.now() - 10_000),
+		...over,
 	});
-	await prisma.prPoll.create({
-		data: { url: pr.url, nextPollAt: new Date(), cursor: JSON.stringify({ v: 1, parts: ["checks", "threads"] }) },
-	});
-	pl.resolve<PullRequestsService>((await appModules()).PullRequestsService)!.forgetRemotes();
+	await seedPrPoll(pl, { url: pr.url, nextPollAt: new Date(), cursor: JSON.stringify({ v: 1, parts: ["checks", "threads"] }) });
+	await forgetCachedRemotes(pl);
 	return { sub, pr };
 }
-const prPass = async (now: Date) =>
-	pl.resolve<PrSubscriptionsService>((await appModules()).PrSubscriptionsService)!.tick(now);
+const prPass = (now: Date) => runPullRequestPass(pl, now);
 
 async function agentWake(threadId: string, at: Date, over: Record<string, unknown> = {}) {
-	return (await pl.prisma()).threadWake.create({
-		data: { threadId: threadId, kind: "agent", at, reason: "check revision 42", payload: "{}", ...over },
-	});
+	return seedWake(pl, { threadId: threadId, kind: "agent", at, reason: "check revision 42", payload: "{}", ...over });
 }
-const wakeRow = async (id: string) => (await pl.prisma()).threadWake.findUniqueOrThrow({ where: { id } });
-const subRow = async (id: string) => (await pl.prisma()).prSubscription.findUniqueOrThrow({ where: { id } });
+const wakeRow = async (id: string) => (await readWake(pl, id))!;
+const subRow = (id: string) => readPrSubscription(pl, id);
 
 const within = (at: Date | null, from: number, to: number) =>
 	at !== null && at.getTime() >= from && at.getTime() <= to;
@@ -134,7 +142,7 @@ async function seeded(threadId: string) {
 
 async function assertStopped(s: Awaited<ReturnType<typeof seeded>>, from: number) {
 	const to = Date.now();
-	const names = await (await pl.prisma()).cronJob.findMany({ where: { id: { in: [s.live.id, s.paused.id] } }, orderBy: { name: "asc" } });
+	const names = await readCronJobRowsByName(pl, { ids: [s.live.id, s.paused.id] });
 	expect(names.map((j) => j.name)).toEqual(["live", "paused"]);
 	const live = await kit.jobRow(s.live.id);
 	const paused = await kit.jobRow(s.paused.id);
@@ -168,7 +176,7 @@ describe("Stop holds what the thread scheduled", () => {
 		const { id } = await kit.held();
 		const caller = await kit.finished();
 		// Linked threads can read each other.
-		await (await pl.prisma()).thread.update({ where: { id }, data: { parentId: caller, rootId: caller, depth: 1 } });
+		await forceThread(pl, id, { parentId: caller, rootId: caller, depth: 1 });
 		const s = await seeded(id);
 		const from = Date.now();
 
@@ -182,7 +190,6 @@ describe("Stop holds what the thread scheduled", () => {
 	it("a Stop whose hold cannot be written fails and leaves every schedule as it was; the next one holds them", async () => {
 		const { id } = await kit.held();
 		const s = await seeded(id);
-		const { prisma } = await import("../../src/store/index.js");
 		const rows = async () => [
 			await kit.jobRow(s.live.id),
 			await kit.jobRow(s.paused.id),
@@ -190,15 +197,13 @@ describe("Stop holds what the thread scheduled", () => {
 			await wakeRow(s.wake.id),
 		];
 		const before = await rows();
-		await prisma.$executeRawUnsafe(
-			"CREATE TRIGGER refuse_hold BEFORE UPDATE OF stoppedAt ON pr_subscriptions BEGIN SELECT RAISE(ABORT, 'write refused'); END",
-		);
+		const allowHolds = await refuseSubscriptionHolds();
 		try {
 			const refused = await kit.send("POST", `${threadPath(id)}/cancel`, {});
 			expect(refused.status).toBe(500);
 			expect(await rows()).toEqual(before);
 		} finally {
-			await prisma.$executeRawUnsafe("DROP TRIGGER refuse_hold");
+			await allowHolds();
 		}
 
 		const from = Date.now();
@@ -248,7 +253,7 @@ describe("Stop holds what the thread scheduled", () => {
 
 		const { pr } = await subscription(id);
 		await prPass(new Date());
-		const prWakes = await (await pl.prisma()).threadWake.findMany({ where: { threadId: id, kind: "pr_status" } });
+		const prWakes = await readWakes(pl, id, { kind: "pr_status" });
 		expect(prWakes.map((w) => (JSON.parse(w.payload ?? "{}") as { prEvents: { prId: string }[] }).prEvents.map((e) => e.prId))).toEqual([[pr.id]]);
 	});
 });
@@ -260,7 +265,7 @@ describe("What the running turn was about to be sent", () => {
 		const job = await kit.job(id, "rates", { nextAt: due });
 		const wake = await agentWake(id, due);
 		await kit.tick(new Date());
-		await (await pl.sessions()).process(new Date());
+		await runWakePass(pl, new Date());
 		const rows = async () =>
 			(await kit.events(id)).flatMap((e) => (e.kind === "message_inbound" ? [[e.source, e.state, e.cause]] : []));
 		expect((await rows()).sort()).toEqual([
@@ -306,7 +311,7 @@ describe("What the running turn was about to be sent", () => {
 		const { id } = await kit.held();
 		const job = await kit.job(id, "rates", { schedule: FAR_YEARLY, nextAt: new Date(Date.now() - 1000) });
 		await kit.tick(new Date());
-		await (await pl.sessions()).process(new Date());
+		await runWakePass(pl, new Date());
 		await kit.stop(id);
 
 		await kit.resume(id);
@@ -319,14 +324,12 @@ describe("What the running turn was about to be sent", () => {
 
 describe("Resume brings back only what the Stop held", () => {
 	it("the stopped turn's end holds what was made since the Stop, unless Resume came first", async () => {
-		const prisma = await pl.prisma();
-		const { pauseForStop, turnEnded } = await import("../../src/automation/wakes/stop-pause.js");
 		const held = async (resumed: boolean) => {
 			const id = await kit.finished();
-			await prisma.$transaction((tx) => pauseForStop(tx, id));
+			await holdSchedulesForStop(pl, id);
 			const job = await kit.job(id, "made while stopping");
 			if (resumed) await kit.resume(id);
-			await turnEnded(prisma, id, true);
+			await endStoppedTurn(pl, id);
 			return (await kit.jobRow(job.id)).stoppedAt !== null;
 		};
 
@@ -348,12 +351,11 @@ describe("Resume brings back only what the Stop held", () => {
 		]);
 
 		// Two days pass under the Stop.
-		const prisma = await pl.prisma();
 		const onceDue = new Date(Date.now() - MINUTE);
-		await prisma.cronJob.updateMany({ where: { threadId: id }, data: { stoppedAt: new Date(midnight(-2).getTime() - MINUTE) } });
-		await prisma.cronJob.update({ where: { id: daily.id }, data: { nextAt: midnight(-2) } });
-		await prisma.cronJob.update({ where: { id: once.id }, data: { nextAt: onceDue } });
-		await prisma.threadWake.update({ where: { id: wake.id }, data: { at: onceDue } });
+		await backdateCronStops(pl, id, new Date(midnight(-2).getTime() - MINUTE));
+		await forceCronJob(pl, daily.id, { nextAt: midnight(-2) });
+		await forceCronJob(pl, once.id, { nextAt: onceDue });
+		await forceWake(pl, wake.id, { at: onceDue });
 
 		const answers = await Promise.all([kit.resume(id), kit.resume(id)]);
 		expect(answers[0].resumed + answers[1].resumed).toBe(5);
@@ -439,10 +441,7 @@ describe("Resume brings back only what the Stop held", () => {
 		const id = await kit.finished();
 		const job = await kit.job(id, "daily", { schedule: "0 0 * * *", nextAt: midnight(1) });
 		await kit.call("PATCH", `/threads/${id}/cron/${job.id}`, { paused: true });
-		await (await pl.prisma()).cronJob.update({
-			where: { id: job.id },
-			data: { pausedAt: new Date(midnight(-2).getTime() - MINUTE), nextAt: midnight(-2) },
-		});
+		await forceCronJob(pl, job.id, { pausedAt: new Date(midnight(-2).getTime() - MINUTE), nextAt: midnight(-2) });
 
 		const view = await kit.call<{ paused: string | null; next: string }>("PATCH", `/threads/${id}/cron/${job.id}`, { paused: false });
 		await kit.beat(id);
@@ -457,13 +456,10 @@ describe("Resume brings back only what the Stop held", () => {
 
 describe("Held items are not outstanding work", () => {
 	it("threads with only paused or stopped jobs, wakes or subscriptions auto-settle, and settling keeps the jobs switched as they were", async () => {
-		const prisma = await pl.prisma();
 		const at = new Date(Date.now() - 8 * DAY);
 		const quiet = async (title: string) =>
 			(
-				await prisma.thread.create({
-					data: { id: randomUUID(), status: "completed", harness: "claude-code", title, lastTurnOutcome: "answered", createdAt: at, lastActivityAt: at, updatedAt: at, lastVisitedAt: new Date() },
-				})
+				await seedThread(pl, { id: randomUUID(), status: "completed", harness: "claude-code", title, lastTurnOutcome: "answered", createdAt: at, lastActivityAt: at, updatedAt: at, lastVisitedAt: new Date() })
 			).id;
 		const stoppedAt = new Date(Date.now() - DAY);
 		const paused = await quiet("paused job");
@@ -486,11 +482,11 @@ describe("Held items are not outstanding work", () => {
 			"stopped subscription": "settled",
 		});
 
-		await pl.resolve<ThreadLifecycleService>((await appModules()).ThreadLifecycleService)!.tick(new Date());
+		await runLifecyclePass(pl, new Date());
 
 		// The pass ran on the thread: the wake it held is ended.
 		expect((await wakeRow(ender.id)).state).toBe("cancelled");
-		const jobs = await prisma.cronJob.findMany({ where: { threadId: { in: [paused, stopped] } }, orderBy: { name: "asc" } });
+		const jobs = await readCronJobRowsByName(pl, { threadIds: [paused, stopped] });
 		expect(jobs.map((j) => [j.name, j.pausedAt, j.stoppedAt])).toEqual([
 			["p", stoppedAt, null],
 			["s", null, stoppedAt],

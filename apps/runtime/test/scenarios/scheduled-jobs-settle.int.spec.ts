@@ -8,11 +8,18 @@ import {
 	type ThreadStatusInfo,
 } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { ThreadLifecycleService } from "../../src/threads/thread-lifecycle.service.js";
+import {
+	forceThread,
+	forceWake,
+	purgeCronJob,
+	readWake,
+	runQuietSettlePass,
+	runTeardownPass,
+	seedWake,
+} from "./support/helpers-schedules.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 import {
 	FAR_YEARLY,
-	appModules,
 	DAY,
 	holdAppLoops,
 	hour,
@@ -42,10 +49,9 @@ async function settle(id: string) {
 	const { undoUntil } = await kit.call<SettleResponse>("POST", `/threads/${id}/settle`, { settled: true });
 	if (!undoUntil) throw new Error("Settle must return an Undo deadline");
 	const deadline = Date.parse(undoUntil);
-	const lifecycle = pl.resolve<ThreadLifecycleService>((await appModules()).ThreadLifecycleService)!;
 	return {
 		deadline,
-		end: () => lifecycle.teardownDue(new Date(deadline + 1)),
+		end: () => runTeardownPass(pl, new Date(deadline + 1)),
 	};
 }
 
@@ -53,12 +59,9 @@ const status = async (id: string) =>
 	(await kit.call<{ statuses: Record<string, ThreadStatusInfo> }>("POST", "/threads/statuses", { ids: [id] }))
 		.statuses[id];
 
-const wake = async (id: string, at: Date) =>
-	(await kit.db()).threadWake.create({
-		data: { threadId: id, kind: "agent", at, reason: "check revision 42", payload: "{}" },
-	});
-const wakeState = async (wakeId: string) =>
-	(await (await kit.db()).threadWake.findUniqueOrThrow({ where: { id: wakeId } })).state;
+const wake = (id: string, at: Date) =>
+	seedWake(pl, { threadId: id, kind: "agent", at, reason: "check revision 42", payload: "{}" });
+const wakeState = async (wakeId: string) => (await readWake(pl, wakeId))?.state;
 
 describe("settling a thread with schedules", () => {
 	it("keeps them switched as they were and drops only the message that waited, its next time standing", async () => {
@@ -90,7 +93,7 @@ describe("settling a thread with schedules", () => {
 		await kit.tick(new Date(s.deadline - 1));
 		expect((await kit.jobRow(inside.id)).lastFiredAt).toBeNull();
 		expect(await kit.prompts(id)).toEqual([]);
-		await (await kit.db()).cronJob.delete({ where: { id: inside.id } });
+		await purgeCronJob(pl, inside.id);
 
 		await s.end();
 		expect((await status(id))?.settled).toBeDefined();
@@ -164,18 +167,16 @@ describe("settling a thread with schedules", () => {
 
 	it("the quiet pass keeps a held schedule and, with nothing left to end, leaves the thread alone from then on", async () => {
 		const id = await kit.finished();
-		const db = await kit.db();
 		const stoppedAt = new Date(Date.now() - 9 * DAY);
 		const job = await kit.job(id, "held", { stoppedAt });
 		const { id: wakeId } = await wake(id, hour(1));
-		await db.threadWake.update({ where: { id: wakeId }, data: { stoppedAt } });
-		await db.thread.update({ where: { id }, data: { lastActivityAt: stoppedAt, updatedAt: stoppedAt } });
-		const lifecycle = pl.resolve<ThreadLifecycleService>((await appModules()).ThreadLifecycleService)!;
+		await forceWake(pl, wakeId, { stoppedAt });
+		await forceThread(pl, id, { lastActivityAt: stoppedAt, updatedAt: stoppedAt });
 
-		await lifecycle.autoSettle(new Date());
+		await runQuietSettlePass(pl, new Date());
 		const settled = await kit.row(id);
 		expect([await wakeState(wakeId), (await kit.jobRow(job.id)).stoppedAt]).toEqual(["cancelled", stoppedAt]);
-		await lifecycle.autoSettle(new Date());
+		await runQuietSettlePass(pl, new Date());
 
 		expect(await kit.row(id)).toEqual(settled);
 	});

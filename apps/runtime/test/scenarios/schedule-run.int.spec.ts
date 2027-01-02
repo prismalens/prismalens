@@ -9,6 +9,13 @@ import type { Schedule, ScheduleDetail, ScheduleInput, ScheduleTick } from "@pri
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun, setFakeCapability } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import {
+	evaluateSchedules,
+	readScheduleNextRun,
+	readScheduleThreads,
+	readThreadRow,
+	setScheduleNextRun,
+} from "./support/helpers-schedules.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { holdAppLoops } from "./support/scheduled.js";
 
@@ -69,9 +76,8 @@ const GAVE_UP = {
 };
 
 async function due(id: string, at: Date): Promise<void> {
-	await (await pl.prisma()).schedule.update({ where: { id }, data: { nextRunAt: at } });
-	const { SchedulesService } = await import("../../src/automation/schedules/schedules.service.js");
-	await pl.resolve<InstanceType<typeof SchedulesService>>(SchedulesService)!.evaluate(at);
+	await setScheduleNextRun(pl, id, at);
+	await evaluateSchedules(pl, at);
 }
 
 describe("A schedule whose agent cannot open a session", () => {
@@ -120,8 +126,7 @@ describe("A schedule whose agent never got the message", () => {
 			["started", id],
 			["started", id],
 		]);
-		const prisma = await pl.prisma();
-		const threads = await prisma.thread.findMany({ where: { scheduleId: schedule.id }, select: { id: true } });
+		const threads = await readScheduleThreads(pl, schedule.id);
 		expect(threads).toEqual([{ id }]);
 		const { events } = await pl.api<{ events: { kind: string; text?: string; delivered?: boolean }[] }>(
 			`${threadPath(id)}/events?limit=200`,
@@ -162,22 +167,20 @@ describe("A schedule on a folder without git", () => {
 		const at = new Date();
 		await due(schedule.id, at);
 		expect((await detail(schedule.id)).ticks).toEqual([]);
-		const prisma = await pl.prisma();
-		expect((await prisma.schedule.findUniqueOrThrow({ where: { id: schedule.id } })).nextRunAt).toEqual(at);
+		expect(await readScheduleNextRun(pl, schedule.id)).toEqual(at);
 		await expect(pl.api(`/schedules/${schedule.id}/run`, { method: "POST" })).rejects.toThrow(
 			/409.*A thread is already working in this folder\./,
 		);
 
 		releaseRun(hold, pl.fakeState);
 		await ended(person.threadId);
-		const { SchedulesService } = await import("../../src/automation/schedules/schedules.service.js");
-		await pl.resolve<InstanceType<typeof SchedulesService>>(SchedulesService)!.evaluate(at);
+		await evaluateSchedules(pl, at);
 
 		const [tick] = (await detail(schedule.id)).ticks;
 		expect([tick?.outcome, tick?.scheduledFor]).toEqual(["started", at.toISOString()]);
 		const id = tick?.run?.id as string;
 		expect((await ended(id)).status).toBe("completed");
-		const row = await prisma.thread.findUniqueOrThrow({ where: { id } });
+		const row = await readThreadRow(pl, id);
 		expect(JSON.parse(row.workspace ?? "{}")).toMatchObject({ layout: "folder", cwd: realpathSync(folder) });
 	});
 });

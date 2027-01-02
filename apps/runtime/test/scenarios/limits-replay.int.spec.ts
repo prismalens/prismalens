@@ -13,10 +13,19 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { HostEvent } from "../../src/threads/code-hosts/__fixtures__/fake-code-host.js";
 import {
-	FakeCodeHost,
-	type HostEvent,
-} from "../../src/threads/code-hosts/__fixtures__/fake-code-host.js";
+	agentCreatesCron,
+	agentSchedulesWakeup,
+	countAutoPauses,
+	countWakesByState,
+	fakeCodeHost,
+	readCronJobRows,
+	readPrDeliveries,
+	readStoredOperatorMessages,
+	readThreadRow,
+	readWakes,
+} from "./support/helpers-schedules.js";
 import { Replay, type ReplayAction } from "./support/replay.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/wire/thread-paths";
@@ -24,7 +33,7 @@ import { threadPath } from "@prismalens/wire/thread-paths";
 vi.setConfig({ testTimeout: 7_900_000 }); // 3x the slowest, 2,635 s on a busy Windows laptop (#1154)
 
 const pl = new ScenarioApp();
-const host = new FakeCodeHost();
+const host = await fakeCodeHost();
 const MIN = 60_000;
 const SLOT = 30 * MIN;
 const DAY = 24 * 60 * MIN;
@@ -99,12 +108,6 @@ afterAll(async () => {
 
 describe("the reference schedule set over 13 days (#1334 L10)", () => {
 	it("is never paused or refused while the person writes weekly, and delivers every fire, wake and PR update once", async () => {
-		// Imported here: app code read before `ScenarioApp` would open the real workspace.
-		const { CronService } = await import("../../src/automation/cron/cron.service.js");
-		const { ThreadWatchesService } = await import("../../src/threads/thread-watches.service.js");
-		const prisma = await pl.prisma();
-		const cron = pl.resolve<InstanceType<typeof CronService>>(CronService)!;
-		const watches = pl.resolve<InstanceType<typeof ThreadWatchesService>>(ThreadWatchesService)!;
 		const replay = new Replay(pl, host, START);
 		const began = performance.now();
 
@@ -152,7 +155,7 @@ describe("the reference schedule set over 13 days (#1334 L10)", () => {
 
 		const refusals: unknown[] = [];
 		for (const [schedule, prompt] of CRONS) {
-			const made = await cron.create(id, { schedule, prompt, recurring: true });
+			const made = await agentCreatesCron(pl, id, { schedule, prompt, recurring: true });
 			if ("error" in made) refusals.push(made);
 		}
 		expect(refusals).toEqual([]);
@@ -168,7 +171,7 @@ describe("the reference schedule set over 13 days (#1334 L10)", () => {
 				actions.push({
 					at: START + (slot + 1) * SLOT,
 					run: async () => {
-						const answer = await watches.wakeup(id, 5400, `re-time ${++retimes}`);
+						const answer = await agentSchedulesWakeup(pl, id, 5400, `re-time ${++retimes}`);
 						if ("error" in answer) refusals.push(answer);
 						else wakeTimes.push({
 							actual: answer.at,
@@ -188,11 +191,7 @@ describe("the reference schedule set over 13 days (#1334 L10)", () => {
 		await replay.until(END, actions, threads);
 
 		const seconds = Math.round((performance.now() - began) / 1000);
-		const states = await prisma.threadWake.groupBy({
-			by: ["kind", "state"],
-			where: { threadId: id },
-			_count: true,
-		});
+		const states = await countWakesByState(pl, id);
 		const count = (kind: string, state: string) =>
 			states.find((s) => s.kind === kind && s.state === state)?._count ?? 0;
 		console.log(
@@ -202,21 +201,14 @@ describe("the reference schedule set over 13 days (#1334 L10)", () => {
 		expect(refusals).toEqual([]);
 		expect(wakeTimes.map(({ actual }) => actual)).toEqual(wakeTimes.map(({ expected }) => expected));
 		expect([retimes, host.applied.length]).toEqual([ONE_SHOTS, 564]);
-		const row = await prisma.thread.findUniqueOrThrow({ where: { id } });
+		const row = await readThreadRow(pl, id);
 		expect(row.autoPause).toBeNull();
 		expect(
-			await prisma.threadEvent.count({
-				where: { threadId: id, event: { contains: '"kind":"auto_paused"' } },
-			}),
+			await countAutoPauses(pl, id),
 		).toBe(0);
 
 		// Each cron's fires reached the agent, one per matching minute.
-		const said = (
-			await prisma.threadEvent.findMany({
-				where: { threadId: id, event: { contains: '"kind":"operator_message"' } },
-				select: { event: true },
-			})
-		).flatMap((e) => partsOf(JSON.parse(e.event)));
+		const said = (await readStoredOperatorMessages(pl, id)).flatMap((e) => partsOf(e));
 		const fired = (prompt: string) =>
 			said.filter((p) => p.origin.kind === "schedule" && p.origin.name === prompt && p.text === prompt).length;
 		expect(CRONS.map(([, prompt]) => fired(prompt))).toEqual([
@@ -225,7 +217,7 @@ describe("the reference schedule set over 13 days (#1334 L10)", () => {
 			fires((t) => t.getMinutes() === 0 && t.getHours() % 5 === 0),
 		]);
 		expect([count("cron", "pending"), count("cron", "skipped")]).toEqual([0, 0]);
-		const jobs = await prisma.cronJob.findMany({ where: { threadId: id }, orderBy: { createdAt: "asc" } });
+		const jobs = await readCronJobRows(pl, id);
 		expect(jobs.map((j) => [j.prompt, j.skipped])).toEqual(CRONS.map(([, prompt]) => [prompt, 0]));
 
 		// Every one-shot was accepted; a re-time replaces the pending one, and the last one fired.
@@ -234,17 +226,11 @@ describe("the reference schedule set over 13 days (#1334 L10)", () => {
 			0,
 			0,
 		]);
-		const last = await prisma.threadWake.findFirstOrThrow({
-			where: { threadId: id, kind: "agent", reason: { endsWith: `re-time ${ONE_SHOTS}` } },
-		});
-		expect(last.state).toBe("done");
+		const [last] = await readWakes(pl, id, { kind: "agent", reason: { endsWith: `re-time ${ONE_SHOTS}` } });
+		expect(last?.state).toBe("done");
 
 		// Every PR update the host made was delivered once, and nothing is left waiting.
-		const deliveries = await prisma.prDelivery.findMany({
-			where: { threadId: id },
-			select: { dedupeKey: true, state: true },
-			orderBy: { dedupeKey: "asc" },
-		});
+		const deliveries = await readPrDeliveries(pl, id);
 		const prefix = { comment: "ic", review_comment: "rc", review: "rv" } as Record<string, string>;
 		expect(deliveries).toEqual(
 			host.applied

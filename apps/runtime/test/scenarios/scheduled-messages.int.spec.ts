@@ -5,6 +5,11 @@
 import type { CanonicalEvent, ScheduleMessagePage } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+	forceThread,
+	purgeThread,
+	runWakePass,
+} from "./support/helpers-schedules.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { holdAppLoops, hour, scheduledKit } from "./support/scheduled.js";
 
@@ -160,7 +165,7 @@ describe("A cron job's messages", () => {
 		const { id, askId } = await kit.held();
 		const job = await kit.job(id, "removed", { nextAt: hour(1) });
 		await kit.tick(hour(1));
-		await (await pl.sessions()).process(hour(1));
+		await runWakePass(pl, hour(1));
 		const waiting = async () =>
 			(await pl.api<{ messages: { messageId: string }[] }>(`${threadPath(id)}/line`)).messages.map((m) => m.messageId);
 		const queued = await eventually(waiting, (ids) => ids.length > 0, "the waiting message", 30_000);
@@ -255,11 +260,10 @@ describe("A schedule's messages", () => {
 			runs.push(tick.run.id);
 		}
 		const [first, deleting, deleted, last] = runs as [string, string, string, string];
-		const prisma = await pl.prisma();
-		await prisma.thread.update({ where: { id: first }, data: { title: "Renamed since" } });
-		await prisma.thread.update({ where: { id: last }, data: { title: "Newest run" } });
-		await prisma.thread.update({ where: { id: deleting }, data: { deleteAt: new Date(Date.now() + 60_000) } });
-		await prisma.thread.delete({ where: { id: deleted } });
+		await forceThread(pl, first, { title: "Renamed since" });
+		await forceThread(pl, last, { title: "Newest run" });
+		await forceThread(pl, deleting, { deleteAt: new Date(Date.now() + 60_000) });
+		await purgeThread(pl, deleted);
 		const entry = async (id: string, title: string) => ({
 			threadId: id,
 			title,

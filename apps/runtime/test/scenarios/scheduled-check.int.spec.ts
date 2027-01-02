@@ -3,6 +3,10 @@
 
 import type { Schedule, ScheduleDetail, ScheduleInput, ScheduleTick } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+	readRunJob,
+	readThreadRow,
+} from "./support/helpers-schedules.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 53_000 }); // slowest test 17601 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -66,13 +70,12 @@ describe("Walk #979: scheduled checks run end to end", () => {
 		const thread = await pl.thread(runId);
 		expect(thread.triggerType).toBe("scheduled");
 
-		const { prisma } = await import("../../src/store/index.js");
-		const job = await prisma.job.findUnique({ where: { threadId: runId } });
+		const job = await readRunJob(pl, runId);
 		expect(job).not.toBeNull();
 		const payload = JSON.parse(job!.payload);
 		expect(payload.startedBy).toBe("schedule");
 
-		const row = await prisma.thread.findUniqueOrThrow({ where: { id: runId } });
+		const row = await readThreadRow(pl, runId);
 		expect(row.overlay).toBeNull();
 	}, 60_000);
 

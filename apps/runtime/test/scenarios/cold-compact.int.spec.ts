@@ -2,6 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+	forceThread,
+} from "./support/helpers-schedules.js";
 import { eventually, type Thread, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/wire/thread-paths";
 
@@ -36,11 +39,7 @@ describe("A long-idle session picks up cheaply (#1024)", () => {
 		const done = await eventually(() => pl.thread(id), idle, "the run to finish", 30_000);
 		expect(done.status).toBe("completed");
 
-		const prisma = await pl.prisma();
-		await prisma.thread.update({
-			where: { id },
-			data: { lastActivityAt: new Date(Date.now() - 3 * 60 * 60_000) },
-		});
+		await forceThread(pl, id, { lastActivityAt: new Date(Date.now() - 3 * 60 * 60_000) });
 		const t = await thread(id);
 		expect(t.session).toMatchObject({ cache: "unknown", contextTokens: 142_000, compaction: "none", compactCommand: "compact" });
 	}, 60_000);

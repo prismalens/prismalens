@@ -4,6 +4,11 @@
 /** When a thread's schedule sends: a zone, an interval or one time, and what a missed time does. */
 import type { CronJob, RecurrenceInput } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+	overrideThreadSettings,
+	readCronJobRows,
+	seedThread,
+} from "./support/helpers-schedules.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 import { DAY, holdAppLoops, hour, MINUTE, record, scheduledKit, shape } from "./support/scheduled.js";
 
@@ -24,9 +29,7 @@ afterAll(async () => {
 });
 
 async function idle(): Promise<string> {
-	const made = await (await pl.prisma()).thread.create({
-		data: { status: "completed", harness: "claude-code", title: "times", lastTurnOutcome: "answered" },
-	});
+	const made = await seedThread(pl, { status: "completed", harness: "claude-code", title: "times", lastTurnOutcome: "answered" });
 	return made.id;
 }
 
@@ -138,7 +141,7 @@ describe("Creating and editing over HTTP", () => {
 			expect(res.status).toBe(400);
 			expect(((await res.json()) as { message: string }).message).toBe(message);
 		}
-		expect(await (await pl.prisma()).cronJob.findMany({ where: { threadId: id } })).toEqual([before]);
+		expect(await readCronJobRows(pl, id)).toEqual([before]);
 	});
 });
 
@@ -152,9 +155,7 @@ describe("A one-time job made to repeat", () => {
 	};
 
 	it("ends after the `expiresDays` term when it is the agent's, and never when it is a person's", async () => {
-		const { setting } = await pl.prisma();
-		const value = JSON.stringify({ settleAfterDays: 7, cron: { expiresDays: 10 } });
-		await setting.upsert({ where: { key: "threads.list" }, create: { key: "threads.list", value }, update: { value } });
+		const restore = await overrideThreadSettings(pl, JSON.stringify({ settleAfterDays: 7, cron: { expiresDays: 10 } }));
 		try {
 			const agents = await made("agent");
 			const ends = Date.parse(agents.view.expires ?? "");
@@ -165,7 +166,7 @@ describe("A one-time job made to repeat", () => {
 			const persons = await made("user");
 			expect([persons.view.recurring, persons.view.expires]).toEqual([true, null]);
 		} finally {
-			await setting.delete({ where: { key: "threads.list" } });
+			await restore();
 		}
 	});
 });

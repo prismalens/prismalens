@@ -2,6 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+	crashAfterWakeAdmission,
+	runWakePass,
+} from "./support/helpers-schedules.js";
 import { eventually, type Thread, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/wire/thread-paths";
 
@@ -55,7 +59,7 @@ describe("A usage limit becomes a scheduled resume (#1024)", () => {
 		// The wake outlives a restart: a new process reads it from the table.
 		await pl.stop();
 		await pl.boot();
-		await (await pl.sessions()).process(new Date(reset.getTime() + 3 * 60_000));
+		await runWakePass(pl, new Date(reset.getTime() + 3 * 60_000));
 
 		await eventually(
 			() => pl.thread(limited.id),
@@ -88,10 +92,9 @@ describe("A usage limit becomes a scheduled resume (#1024)", () => {
 			30_000,
 		);
 		const reset = new Date(2099, 0, 1, 15, 45, 0);
-		const sessions = await pl.sessions();
-		await sessions.process(new Date(reset.getTime() + 3 * 60_000));
+		await runWakePass(pl, new Date(reset.getTime() + 3 * 60_000));
 		// A second pass right after finds the wake already consumed by the admission.
-		await sessions.process(new Date(reset.getTime() + 4 * 60_000));
+		await runWakePass(pl, new Date(reset.getTime() + 4 * 60_000));
 		await eventually(
 			async () => events(done.id),
 			(all) => JSON.stringify(all).includes("Picked up after the reset"),
@@ -113,16 +116,12 @@ describe("A usage limit becomes a scheduled resume (#1024)", () => {
 		const limited = await runOf("limit-codex", "BooksSlowTwice");
 		expect(limited).toMatchObject({ status: "failed", endReason: "limited" });
 		const reset = new Date(2099, 0, 1, 15, 45, 0);
-		const sessions = await pl.sessions();
-		const wakes = (sessions as unknown as { wakes: { finish: (...a: unknown[]) => Promise<boolean> } }).wakes;
 		// A crash right after the admission: nothing after it runs, neither the wake's end nor the run's settle hook.
-		const crash = vi.spyOn(wakes, "finish").mockRejectedValue(new Error("crashed after admission"));
-		const unsettled = vi.spyOn(sessions, "onSettled").mockResolvedValue();
-		await sessions.process(new Date(reset.getTime() + 3 * 60_000)).catch(() => {});
+		const recover = await crashAfterWakeAdmission(pl);
+		await runWakePass(pl, new Date(reset.getTime() + 3 * 60_000)).catch(() => {});
 		await eventually(() => pl.thread(limited.id), (i) => i.status === "completed", "the resumed run", 30_000);
-		crash.mockRestore();
-		unsettled.mockRestore();
-		await sessions.process(new Date(reset.getTime() + 60 * 60_000));
+		recover();
+		await runWakePass(pl, new Date(reset.getTime() + 60 * 60_000));
 		expect((await pl.thread(limited.id)).status).toBe("completed");
 		const sent = (await events(limited.id)).filter((e) => e.kind === "operator_message").map((e) => e.text);
 		expect(sent).toEqual(["BooksSlowTwice fake-session:limit-codex", `${NOTE}\n\nBooksSlowTwice fake-session:limit-codex`]);
@@ -134,7 +133,7 @@ describe("A usage limit becomes a scheduled resume (#1024)", () => {
 		const first = await session(limited.id);
 		expect(first.limit).toMatchObject({ resetsAt: null, attempts: 1 });
 		const at = Date.parse(first.limit?.nextAttemptAt as string);
-		await (await pl.sessions()).process(new Date(at + 60_000));
+		await runWakePass(pl, new Date(at + 60_000));
 		// The row is already failed from the first stop; only the gave-up limit marks the resumed turn's end.
 		await eventually(
 			async () => (await session(limited.id)).limit?.gaveUp,
@@ -161,8 +160,7 @@ describe("A usage limit becomes a scheduled resume (#1024)", () => {
 		expect(first.limit).toMatchObject({ resetsAt: null, attempts: 1, autoResume: true });
 		await pl.api(`${threadPath(limited.id)}/auto-resume`, { method: "PUT", body: { on: false } });
 		const at = Date.parse(first.limit?.nextAttemptAt as string);
-		const sessions = await pl.sessions();
-		await sessions.process(new Date(at + 60_000));
+		await runWakePass(pl, new Date(at + 60_000));
 		expect((await pl.thread(limited.id)).status).toBe("failed");
 		expect((await session(limited.id)).limit).toMatchObject({ autoResume: false });
 		expect((await session(limited.id)).limit?.nextAttemptAt).toBeUndefined();
@@ -171,7 +169,7 @@ describe("A usage limit becomes a scheduled resume (#1024)", () => {
 			method: "PUT",
 			body: { on: true, message: "Then check the cache hit rate." },
 		});
-		await sessions.process(new Date(at + 60_000));
+		await runWakePass(pl, new Date(at + 60_000));
 		await eventually(
 			() => pl.thread(limited.id),
 			(i) => i.status === "completed",
