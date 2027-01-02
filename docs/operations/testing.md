@@ -17,7 +17,7 @@ A frontend unit test that reaches the API fails (`apps/web/src/test-setup.ts`): 
 
 ## The Effect checker
 
-`pnpm typecheck` runs `apps/runtime` and `packages/agent-host` through `@effect/tsgo`, set up in `tsconfig.effect.json`. Rules about how Effect code is written are errors everywhere. Rules against reaching outside directly (Node built-in imports, `process.env`, `Date`, timers, `fetch`, console, randomness) are errors only in the folders of `THE LIST` in that file.
+`pnpm typecheck` runs `apps/runtime` and `packages/agent-host` through `@effect/tsgo`, set up in `tsconfig.effect.json`. Rules about how Effect code is written are errors everywhere. Rules against reaching outside directly (Node built-in imports, `process.env`, `Date`, timers, `fetch`, console, randomness) are errors only in the folders of `THE LIST` in that file, except that arming a timer is also an error across the runtime's source, outside the areas the file's overrides turn it off for.
 
 To add a folder, convert it, add its glob to `THE LIST` (it must end in `/**/*.ts`: a glob ending in `/**` matches nothing) and run `pnpm typecheck`.
 

@@ -91,6 +91,11 @@
 						"options": { "diagnosticSeverity": { "globalTimers": "off" } }
 					},
 					{
+						// The engine's specs are held to the app clock too.
+						"include": ["apps/runtime/src/agents/engine/**/*.spec.ts"],
+						"options": { "diagnosticSeverity": { "globalTimers": "error" } }
+					},
+					{
 						// THE LIST: folders that reach nothing outside directly. Add a folder once it is converted.
 						"include": [
 							"apps/runtime/src/bootstrap/wiring/**/*.ts",

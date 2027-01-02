@@ -51,8 +51,10 @@ it("the Effect checker refuses outside access in a listed folder, and a bare tim
 			"src/host/previews/probe.ts": both,
 			"src/bootstrap/probe.ts": both,
 			"src/cli/probe.ts": both,
+			"src/agents/engine/probe.spec.ts": both,
 		}),
 	).toEqual([
+		"src/agents/engine/probe.spec.ts globalTimers",
 		"src/bootstrap/probe.ts globalTimers",
 		"src/host/previews/probe.ts globalConsole",
 		"src/host/previews/probe.ts globalTimers",
