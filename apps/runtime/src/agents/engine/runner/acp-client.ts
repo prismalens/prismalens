@@ -2072,7 +2072,9 @@ export class AcpSession {
 	private fail(message: string): void {
 		if (this.exitMessage) return;
 		this.exitMessage = message;
-		Deferred.doneUnsafe(this.over, Effect.fail(new AcpSessionError(message)));
+		// An exit or a dead wire reaches the caller as a plain Error, not as a class of its own.
+		// @effect-diagnostics-next-line globalErrorInEffectFailure:off
+		Deferred.doneUnsafe(this.over, Effect.fail(new Error(message)));
 		// An agent that exits on the cancel still ends the turn as the stop that cancelled it.
 		this.push({
 			kind: "error",
