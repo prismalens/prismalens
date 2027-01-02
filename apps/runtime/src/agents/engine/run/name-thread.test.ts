@@ -96,6 +96,27 @@ describe("nameThread (#1171)", () => {
 		expect(mocks.configs[0]?.env.ENABLE_CLAUDEAI_MCP_SERVERS).toBe("false");
 	});
 
+	it("passes the person's launch arguments to Claude Code, hooks still off", async () => {
+		mocks.setConfigOption.mockResolvedValue(null);
+		await nameThread("claude-code", {
+			prompt: "p",
+			model: "m",
+			probeIsolation: claudeProbeIsolation,
+			launch: { ...launch, userArgs: ["--add-dir", "/a b", "--verbose"] },
+		}).catch(() => undefined);
+		expect(mocks.configs.map((c) => c.sessionMeta)).toEqual([
+			{
+				claudeCode: {
+					options: expect.objectContaining({
+						extraArgs: { "add-dir": "/a b", verbose: null },
+						settings: { disableAllHooks: true },
+						strictMcpConfig: true,
+					}),
+				},
+			},
+		]);
+	});
+
 	it("on Codex, whose switches do not hold through a turn, starts nothing and throws (#1180 R1)", async () => {
 		await expect(
 			nameThread("codex", { prompt: "p", probeIsolation: codexProbeIsolation }),

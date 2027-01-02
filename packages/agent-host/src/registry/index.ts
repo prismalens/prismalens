@@ -14,6 +14,7 @@ export * from "./agents.js";
 export * from "./facts.js";
 export * from "./history.js";
 export * from "./isolation.js";
+export { claudeFlags } from "./launch-args.js";
 export * from "./levels.js";
 export { opencodeSessionRules } from "./opencode.js";
 

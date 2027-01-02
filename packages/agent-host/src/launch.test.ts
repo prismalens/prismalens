@@ -1011,7 +1011,7 @@ describe("the user's launch arguments", () => {
 	});
 
 	it("start Codex's own program ahead of what its adapter asks for, each exactly as written", () => {
-		const root = mkdtempSync(join(tmpdir(), "launch args "));
+		const root = mkdtempSync(join(tmpdir(), "launch args José "));
 		dirs.push(root);
 		const windows = process.platform === "win32";
 		const echo = join(root, "echo.cjs");
@@ -1020,11 +1020,11 @@ describe("the user's launch arguments", () => {
 		writeFileSync(
 			codex,
 			windows
-				? `@"${process.execPath}" "${echo}" %*\r\n`
+				? `@"${process.execPath}" "%~dp0echo.cjs" %*\r\n`
 				: `#!/bin/sh\nexec "${process.execPath}" "${echo}" "$@"\n`,
 			{ mode: 0o755 },
 		);
-		const mine = ["-c", 'model="a b"', "%PATH%", "a&b|c", "it's $HOME", "back\\", "^(x)!"];
+		const mine = ["-c", 'model="a b"', "%PATH%", "a&b|c", "it's $HOME", "back\\", "^(x)!", "名前 é"];
 		const p = plan({
 			agent: "codex",
 			runDir: join(root, "run"),
@@ -1034,9 +1034,15 @@ describe("the user's launch arguments", () => {
 		const program = p.env.CODEX_PATH as string;
 		expect(program).not.toBe(codex);
 		const said = windows
-			? spawnSync(`"${program}" app-server`, { shell: true, encoding: "utf8" })
+			? spawnSync(`"${program}" app-server`, { shell: true, encoding: "utf8", env: { ...process.env, ...p.env } })
 			: spawnSync(program, ["app-server"], { encoding: "utf8" });
 		expect(JSON.parse(said.stdout)).toEqual([...mine, "app-server"]);
+	});
+
+	it.each(["a\nb", "a\r\nb"])("refuses %j for Codex, as a line break would end its command", (arg) => {
+		expect(AGENT_REGISTRY.codex.refuseLaunchArgs?.(["-c", arg])).toBe(
+			"An argument can't hold a line break.",
+		);
 	});
 
 	it("are refused for a Codex that has no program of its own here", () => {

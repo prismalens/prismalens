@@ -4,10 +4,12 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { act, createElement, Fragment } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, createElement, Fragment, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppKeys } from "@/hooks/app-keys";
+import { orpc } from "@/lib/api/orpc-client";
 import { Sidebar } from "./Sidebar";
 
 (
@@ -98,7 +100,7 @@ vi.mock("@/components/shell/SearchHost", () => ({
 }));
 
 let container: HTMLDivElement;
-let root: Root;
+let root: { render(ui: ReactNode): void; unmount(): void };
 
 beforeEach(() => {
 	about.data = undefined;
@@ -111,7 +113,21 @@ beforeEach(() => {
 	state.toggleSidebar = vi.fn();
 	container = document.createElement("div");
 	document.body.appendChild(container);
-	root = createRoot(container);
+	const queryClient = new QueryClient({
+		defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY } },
+	});
+	queryClient.setQueryData(
+		orpc.settings.harnesses.getSettings.queryOptions({ input: {} }).queryKey,
+		{ harness: "auto" },
+	);
+	const mounted = createRoot(container);
+	root = {
+		render: (ui) =>
+			mounted.render(
+				createElement(QueryClientProvider, { client: queryClient }, ui),
+			),
+		unmount: () => mounted.unmount(),
+	};
 });
 
 afterEach(async () => {

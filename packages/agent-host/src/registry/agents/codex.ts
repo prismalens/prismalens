@@ -4,6 +4,7 @@
 import type { AgentDescriptor } from "../agents.js";
 import { codexServedModels } from "../codex-models.js";
 import { codexLeaveOut, codexProbeIsolation } from "../isolation.js";
+import { lineBreakIn } from "../launch-args.js";
 import { probed } from "../row.js";
 
 export const codex = {
@@ -14,6 +15,7 @@ export const codex = {
 	adapterPackage: "@agentclientprotocol/codex-acp",
 	acpArgs: () => [],
 	launchArgsVia: "program",
+	refuseLaunchArgs: lineBreakIn,
 	acpEnv: ({ companionPath, shipped, userProgram }) => ({
 		// codex-acp reads an env key only once the client picks its api-key method (#634).
 		DEFAULT_AUTH_REQUEST: JSON.stringify({ methodId: "api-key" }),

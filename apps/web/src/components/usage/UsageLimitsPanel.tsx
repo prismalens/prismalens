@@ -12,6 +12,7 @@ import { Link } from "@tanstack/react-router";
 import { RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
+import { useAgentName } from "@/components/agent/agent-names";
 import { fact } from "@/components/kit/fact";
 import { markLook } from "@/components/kit/marks";
 import { Time } from "@/components/kit/Time";
@@ -27,7 +28,6 @@ import { formatClock } from "@/lib/format-time";
 import { cn } from "@/lib/utils";
 import {
 	agentGap,
-	agentName,
 	formatResetAt,
 	formatUntil,
 	paceElapsed,
@@ -477,6 +477,7 @@ export function UsageLimitsPanel({
 	onRefresh,
 	reading = [],
 }: LimitsPanelProps) {
+	const agentName = useAgentName();
 	const rows = agentsWithLimits(limits, waiting);
 	return (
 		<div className="grid min-w-0 gap-4" data-testid="usage-limits">

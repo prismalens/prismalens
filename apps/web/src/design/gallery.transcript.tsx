@@ -31,7 +31,7 @@ import {
 	ThreadsStoppedCard,
 } from "@/components/thread/transcript/ThreadCards";
 import { RemoteFoldToggle } from "@/components/thread/WindowedTranscript";
-import { agentName } from "@/components/usage/usage-math";
+import { agentFacts } from "@/lib/agent-facts";
 import { contextBreakdown } from "@/lib/context-breakdown";
 import { handoffRecord } from "@/lib/handoff-line";
 import type { InboundRow } from "@/lib/inbound-rows";
@@ -685,7 +685,7 @@ const UNFINISHED = step(50, {
 });
 
 const NAMES = {
-	agent: agentName,
+	agent: (id: string) => agentFacts(id)?.label ?? id,
 	model: (id: string) => ({ opus: "Opus 5.5", "gpt-6.2": "GPT-6.2" })[id] ?? id,
 };
 

@@ -4,6 +4,7 @@
 import type { ModelPrice } from "@prismalens/wire";
 import { useId, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
+import { useAgentName } from "@/components/agent/agent-names";
 import { fact } from "@/components/kit/fact";
 import { Picker } from "@/components/kit/Picker";
 import { settingOf } from "@/components/kit/registry";
@@ -17,7 +18,7 @@ import {
 	useUsagePrices,
 } from "@/lib/api/hooks/use-usage-orpc";
 import { getErrorMessage } from "@/lib/get-error-message";
-import { agentName, modelName } from "./usage-math";
+import { modelName } from "./usage-math";
 
 /** The words a price's route reads as: `Any route` when it names no provider. */
 export const routeWord = (provider: string | null) => provider ?? "Any route";
@@ -57,6 +58,7 @@ export function PriceForm({
 	onCancel: () => void;
 	saving?: boolean;
 }) {
+	const agentName = useAgentName();
 	const uid = useId();
 	const [agent, setAgent] = useState(initial?.agent ?? agents[0] ?? "");
 	const [model, setModel] = useState(initial?.model ?? "");
@@ -230,6 +232,7 @@ export function useAddPrice() {
 
 /** Settings → Usage → Prices: API prices for models whose agent reports no cost (#1180). */
 export function PriceOverrides({ agents }: { agents: readonly string[] }) {
+	const agentName = useAgentName();
 	const s = settingOf("usage.prices");
 	const { prices, add, remove, blocked, failed, saveError, retry } =
 		useAddPrice();

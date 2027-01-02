@@ -31,7 +31,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { parse, quote } from "shell-quote";
+import { parse } from "shell-quote";
 import { AgentMark } from "@/components/agent/AgentMark";
 import {
 	agentCurrentModel,
@@ -928,6 +928,14 @@ function PathField({
 	);
 }
 
+/** Arguments as `parseArgs` reads them back; single quotes mean the same in both its modes. */
+export const formatArgs = (args: readonly string[]) =>
+	args
+		.map((a) =>
+			/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replaceAll("'", `'"'"'`)}'`,
+		)
+		.join(" ");
+
 /** Arguments as one line, parsed with shell-quote; an operator or glob is refused. */
 export function parseArgs(text: string): string[] | string {
 	// `$NAME` stays as written: nothing here expands it, and no shell runs later.
@@ -1000,7 +1008,7 @@ export function RuntimeFields({ id }: { id: HarnessId }) {
 				<PathField
 					label="Arguments"
 					description="Passed to the command as written; no shell runs them."
-					value={local ? quote(local.args) : ""}
+					value={local ? formatArgs(local.args) : ""}
 					placeholder="--acp"
 					testId="runtime-args"
 					onSave={(v, done) => {
@@ -1059,7 +1067,7 @@ export function RuntimeFields({ id }: { id: HarnessId }) {
 			<PathField
 				label="Launch arguments"
 				description={`Passed to ${binary} as written; no shell runs them.`}
-				value={quote(settings?.launchArgs?.[id] ?? [])}
+				value={formatArgs(settings?.launchArgs?.[id] ?? [])}
 				testId="runtime-launch-args"
 				onSave={(v, done) => {
 					const args = parseArgs(v ?? "");

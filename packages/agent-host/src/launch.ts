@@ -622,6 +622,7 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
 	if (instance?.dirs && input.instanceHome)
 		for (const [key, rel] of Object.entries(instance.dirs))
 			env[key] = join(input.instanceHome, rel);
+	Object.assign(env, program?.env);
 
 	const dirs = [runEnv.configDir, runEnv.dataDir];
 	// Only a row that reads the variable, or a user who stored it, is held to it; the host's value is inherited by every row.

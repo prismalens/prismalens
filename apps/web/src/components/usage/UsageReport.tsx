@@ -4,6 +4,7 @@
 import type { UsageBucket, UsageModel, UsageSummary } from "@prismalens/wire";
 import { CircleSlash } from "lucide-react";
 import { useState } from "react";
+import { useAgentName } from "@/components/agent/agent-names";
 import { fact } from "@/components/kit/fact";
 import { Hint } from "@/components/shared/Hint";
 import { Segmented } from "@/components/shared/Segmented";
@@ -19,7 +20,6 @@ import {
 import { ModelCard } from "./ModelCard";
 import { UsageChart, type UsageMeasure } from "./UsageChart";
 import {
-	agentName,
 	bucketLabel,
 	countOf,
 	formatCost,
@@ -155,6 +155,7 @@ function BreakdownTable({
 	by: Breakdown;
 	onOpenModel: (model: UsageModel) => void;
 }) {
+	const agentName = useAgentName();
 	const head = "text-right";
 	const days = summary.days.filter((d) => d.turns > 0).reverse();
 	return (

@@ -36,7 +36,7 @@ async function startOn(harness: string) {
 	return starts.map((l) => JSON.parse(l)).find((s) => s.sessionId === thread.acpSessionId);
 }
 
-it("starts each agent's program with the launch arguments the person set for it", async () => {
+it("starts Claude Code and OpenCode with the launch arguments the person set for each", async () => {
 	const saved = await save({
 		launchArgs: {
 			"claude-code": ["--add-dir", "/a b", "--verbose"],
