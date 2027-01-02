@@ -2621,7 +2621,7 @@ async function* sessionRun(
 						);
 					if (step.books) {
 						const usage = turnUsage(
-							"stop" in step.end ? step.end.usage : undefined,
+							step.books.reported,
 							costBefore,
 							lastCost,
 							lastModel,
@@ -2971,11 +2971,10 @@ async function* sessionRun(
 
 		const stoppedBefore = !!opts.signal?.aborted;
 		yield* toolsSummary();
-		// A failed turn still takes a Stop that lands while the tools' summary is written.
-		const over = runEnd(
-			outcome,
-			"error" in outcome ? !!opts.signal?.aborted : stoppedBefore,
-		);
+		const over = runEnd(outcome, {
+			beforeSummary: stoppedBefore,
+			duringSummary: !stoppedBefore && !!opts.signal?.aborted,
+		});
 		yield over.end === "done"
 			? adapter.branchDone(mapStopReason(over.stop))
 			: over.end === "failed"

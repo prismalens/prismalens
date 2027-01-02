@@ -180,6 +180,36 @@ it("a retry of a queued message's turn names that message, not the follow-up bef
 	]);
 }, 30_000);
 
+it("a retried message's turn writes its wait, then the answer, its receipt and that the retry came through, and the run's end last", async () => {
+	const queue = lineQueue();
+	let queued = false;
+	const { events } = await run(
+		"resume",
+		{
+			queue: queue.port,
+			sleep: async () => {},
+			resume: { sessionId: "ses_old", heads: [], text: "carry on", mode: "queue", messageId: COMMAND_ID },
+			onTurn: async (phase) => {
+				if (phase !== "start" || queued) return;
+				queued = true;
+				queue.add({ id: LINE_ID, text: "second message", origin: { kind: "person" } });
+			},
+		},
+		{ FAKE_LOAD_SESSION: "1", FAKE_RATE_LIMIT_ON: "second message" },
+	);
+	const kinds = events.map((e) => (e.kind === "provider_retry" ? `provider_retry ${e.phase}` : e.kind));
+	expect(kinds.slice(kinds.lastIndexOf("operator_message"))).toEqual([
+		"operator_message",
+		"turn_input",
+		"provider_retry waiting",
+		"turn_input",
+		"agent_step",
+		"message_received",
+		"provider_retry succeeded",
+		"branch_done",
+	]);
+}, 30_000);
+
 describe("Stop while the agent starts", () => {
 	it.each([
 		["session/new", "ok", { FAKE_SESSION_DELAY_MS: "60000" }],

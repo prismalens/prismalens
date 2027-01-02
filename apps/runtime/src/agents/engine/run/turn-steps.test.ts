@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { PROVIDER_RETRY_ATTEMPTS } from "@prismalens/wire/schemas";
 import { describe, expect, it } from "vitest";
 import { PROVIDER_RETRY_NOTE } from "./provider-failure.js";
 import {
@@ -41,7 +42,7 @@ describe("a turn the agent answered", () => {
 			step: "end",
 			end,
 			safeToWrite: true,
-			books: true,
+			books: { reported: { inputTokens: 12 } },
 		});
 	});
 
@@ -50,7 +51,7 @@ describe("a turn the agent answered", () => {
 			step: "end",
 			end: { error: "The agent stopped without an answer" },
 			safeToWrite: true,
-			books: false,
+			books: null,
 		});
 	});
 
@@ -62,7 +63,7 @@ describe("a turn the agent answered", () => {
 			step: "end",
 			end: { stop: "end_turn" },
 			safeToWrite: true,
-			books: true,
+			books: {},
 		});
 	});
 
@@ -72,7 +73,7 @@ describe("a turn the agent answered", () => {
 			step: "end",
 			end,
 			safeToWrite: false,
-			books: true,
+			books: {},
 		});
 	});
 });
@@ -81,7 +82,6 @@ describe("a provider stop that clears by itself in seconds", () => {
 	it("is waited out 30 s and the message sent again as try 2", () => {
 		expect(afterAnswer(answered({ end: rateLimited }))).toEqual({
 			step: "retry",
-			failure: { mode: "rate_limited", attempt: 1 },
 			attempt: 2,
 			waitMs: 30_000,
 			stop: "rate_limited",
@@ -95,7 +95,6 @@ describe("a provider stop that clears by itself in seconds", () => {
 		};
 		expect(afterAnswer(answered({ end, attempt: 2 }))).toEqual({
 			step: "retry",
-			failure: { mode: "overloaded", retryAfterSeconds: 12, attempt: 2 },
 			attempt: 3,
 			waitMs: 12_000,
 			stop: "overloaded",
@@ -110,23 +109,64 @@ describe("a provider stop that clears by itself in seconds", () => {
 				failure: { mode: "rate_limited", attempt: 3 },
 			},
 			safeToWrite: true,
-			books: false,
+			books: null,
 		});
 	});
 
-	it("ends the turn with the stop after try 5", () => {
+	it("waits a minute when the provider asked for one, and ends the turn when it asked for more", () => {
+		const asked = (retryAfterSeconds: number): TurnEnd => ({
+			error: "overloaded",
+			failure: { mode: "overloaded", retryAfterSeconds },
+		});
+		expect(afterAnswer(answered({ end: asked(60) }))).toEqual({
+			step: "retry",
+			attempt: 2,
+			waitMs: 60_000,
+			stop: "overloaded",
+		});
+		expect(afterAnswer(answered({ end: asked(61) }))).toEqual({
+			step: "end",
+			end: {
+				error: "overloaded",
+				failure: { mode: "overloaded", retryAfterSeconds: 61, attempt: 1 },
+			},
+			safeToWrite: true,
+			books: null,
+		});
+	});
+
+	it("ends the turn with the stop after the last try", () => {
 		const end: TurnEnd = {
 			error: "overloaded",
 			failure: { mode: "overloaded", retryAfterSeconds: 1 },
 		};
-		expect(afterAnswer(answered({ end, attempt: 5 }))).toEqual({
+		expect(
+			afterAnswer(answered({ end, attempt: PROVIDER_RETRY_ATTEMPTS })),
+		).toEqual({
 			step: "end",
 			end: {
 				error: "overloaded",
-				failure: { mode: "overloaded", retryAfterSeconds: 1, attempt: 5 },
+				failure: {
+					mode: "overloaded",
+					retryAfterSeconds: 1,
+					attempt: PROVIDER_RETRY_ATTEMPTS,
+				},
 			},
 			safeToWrite: true,
-			books: false,
+			books: null,
+		});
+	});
+
+	it("keeps the provider's own classification over auth-required words on a key", () => {
+		const end: TurnEnd = {
+			error: "Authentication required",
+			failure: { mode: "rate_limited" },
+		};
+		expect(afterAnswer(answered({ end, keyed: true }))).toEqual({
+			step: "retry",
+			attempt: 2,
+			waitMs: 30_000,
+			stop: "rate_limited",
 		});
 	});
 
@@ -138,19 +178,20 @@ describe("a provider stop that clears by itself in seconds", () => {
 				failure: { mode: "rate_limited", attempt: 1 },
 			},
 			safeToWrite: true,
-			books: false,
+			books: null,
 		});
 	});
 
-	it("is recorded as gone through when the retried message is answered", () => {
-		expect(
-			afterAnswer(answered({ attempt: 2, retried: "rate_limited" })),
-		).toEqual({
+	it.each([
+		"rate_limited",
+		"overloaded",
+	] as const)("is recorded as gone through when the message retried after %s is answered", (retried) => {
+		expect(afterAnswer(answered({ attempt: 2, retried }))).toEqual({
 			step: "end",
 			end: { stop: "end_turn" },
 			safeToWrite: true,
-			books: true,
-			cameThrough: "rate_limited",
+			books: {},
+			cameThrough: retried,
 		});
 	});
 
@@ -158,16 +199,22 @@ describe("a provider stop that clears by itself in seconds", () => {
 		const end: TurnEnd = { stop: "cancelled" };
 		expect(
 			afterAnswer(answered({ end, attempt: 2, retried: "overloaded" })),
-		).toEqual({ step: "end", end, safeToWrite: true, books: true });
+		).toEqual({ step: "end", end, safeToWrite: true, books: {} });
 	});
 
-	it("sends the message again behind a note, and a command alone", () => {
-		expect(retryPrompt([{ type: "text", text: "fix the test" }])).toEqual([
-			{ type: "text", text: PROVIDER_RETRY_NOTE },
-			{ type: "text", text: "fix the test" },
-		]);
+	it("sends a command again alone, and a message with its files behind the note", () => {
 		expect(retryPrompt([{ type: "text", text: " /compact" }])).toEqual([
 			{ type: "text", text: " /compact" },
+		]);
+		const file = {
+			type: "resource_link" as const,
+			uri: "file:///notes.md",
+			name: "notes.md",
+		};
+		expect(retryPrompt([{ type: "text", text: "read this" }, file])).toEqual([
+			{ type: "text", text: PROVIDER_RETRY_NOTE },
+			{ type: "text", text: "read this" },
+			file,
 		]);
 	});
 });
@@ -182,7 +229,7 @@ describe("a fault only the person can clear", () => {
 			step: "end",
 			end: { error: "402", failure: { mode: "out_of_credit", attempt: 1 } },
 			safeToWrite: true,
-			books: false,
+			books: null,
 		});
 	});
 
@@ -195,7 +242,25 @@ describe("a fault only the person can clear", () => {
 				failure: { mode: "key_rejected", attempt: 1 },
 			},
 			safeToWrite: true,
-			books: false,
+			books: null,
+		});
+	});
+
+	it("takes no end snapshot when the agent was ended by force", () => {
+		const end: TurnEnd = {
+			error: "402",
+			failure: { mode: "out_of_credit" },
+			forced: true,
+		};
+		expect(afterAnswer(answered({ end }))).toEqual({
+			step: "end",
+			end: {
+				error: "402",
+				failure: { mode: "out_of_credit", attempt: 1 },
+				forced: true,
+			},
+			safeToWrite: false,
+			books: null,
 		});
 	});
 
@@ -205,7 +270,7 @@ describe("a fault only the person can clear", () => {
 			step: "end",
 			end,
 			safeToWrite: false,
-			books: false,
+			books: null,
 		});
 	});
 });
@@ -234,8 +299,15 @@ describe("an ask refused in an agent whose refusal ends its turn", () => {
 			step: "end",
 			end,
 			safeToWrite: true,
-			books: true,
+			books: { reported: { inputTokens: 3 } },
 		});
+	});
+
+	it("ends with no end snapshot when the agent was ended by force", () => {
+		const forced: TurnEnd = { stop: "cancelled", forced: true };
+		expect(
+			afterAnswer(answered({ end: forced, refusal: "denied" })),
+		).toEqual({ step: "end", end: forced, safeToWrite: false, books: {} });
 	});
 });
 
@@ -248,14 +320,15 @@ describe("a turn that ends while its sub-agents work", () => {
 		});
 	});
 
-	it("ends instead when the run was stopped", () => {
-		expect(
-			afterAnswer(answered({ awaitsSubagents: true, stopped: true })),
-		).toEqual({
+	it.each([
+		{ name: "the run was stopped", over: { stopped: true } },
+		{ name: "a Send now ended the turn", over: { interrupted: true } },
+	])("ends instead when $name", ({ over }) => {
+		expect(afterAnswer(answered({ awaitsSubagents: true, ...over }))).toEqual({
 			step: "end",
 			end: { stop: "end_turn" },
 			safeToWrite: true,
-			books: true,
+			books: {},
 		});
 	});
 
@@ -277,12 +350,13 @@ describe("a turn that ends while its sub-agents work", () => {
 			rest: { error: "harness exited early", forced: true },
 			safeToWrite: false,
 		},
+		{ name: "an error", rest: { error: "boom" }, safeToWrite: true },
 	])("ends the turn on $name while they work", ({ rest, safeToWrite }) => {
 		expect(afterSubagents(rest, null, undefined)).toEqual({
 			step: "end",
 			end: rest,
 			safeToWrite,
-			books: false,
+			books: null,
 		});
 	});
 
@@ -293,7 +367,7 @@ describe("a turn that ends while its sub-agents work", () => {
 			step: "end",
 			end: { error: "Codex lost its rules" },
 			safeToWrite: true,
-			books: false,
+			books: null,
 		});
 	});
 });
@@ -306,7 +380,7 @@ describe("a run whose permission level no longer holds", () => {
 			step: "end",
 			end: { error: "Codex ran it without asking" },
 			safeToWrite: true,
-			books: false,
+			books: null,
 		});
 	});
 
@@ -316,7 +390,7 @@ describe("a run whose permission level no longer holds", () => {
 			step: "end",
 			end,
 			safeToWrite: false,
-			books: false,
+			books: null,
 		});
 		expect(
 			afterAnswer(
@@ -326,14 +400,13 @@ describe("a run whose permission level no longer holds", () => {
 			step: "end",
 			end: { error: "Codex ran it without asking" },
 			safeToWrite: false,
-			books: false,
+			books: null,
 		});
 	});
 });
 
 describe("the agent's receipt of a prompt", () => {
 	it("is any stop but cancelled", () => {
-		expect(received({ stop: "end_turn" })).toBe(true);
 		expect(received({ stop: "max_tokens" })).toBe(true);
 		expect(received({ stop: "cancelled" })).toBe(false);
 		expect(received({ error: "boom" })).toBe(false);
@@ -346,6 +419,10 @@ describe("the agent's receipt of a prompt", () => {
 			{ ids: ids.slice(50, 100) },
 			{ ids: ids.slice(100) },
 		]);
+	});
+
+	it("names the messages alone when the turn carried no instructions", () => {
+		expect(receipts(["m1"], undefined)).toEqual([{ ids: ["m1"] }]);
 	});
 
 	it("is one receipt for instructions alone, and none for nothing", () => {
@@ -373,25 +450,43 @@ describe("what a turn's end means for the queued messages it carried", () => {
 });
 
 describe("how a run ends", () => {
+	const none = { beforeSummary: false, duringSummary: false };
+	const before = { beforeSummary: true, duringSummary: false };
+	const during = { beforeSummary: false, duringSummary: true };
+
 	it("is done with its last turn's stop", () => {
-		expect(runEnd({ stop: "max_tokens" }, false)).toEqual({
+		expect(runEnd({ stop: "max_tokens" }, none)).toEqual({
 			end: "done",
 			stop: "max_tokens",
 		});
 	});
 
 	it("fails with its last turn's error", () => {
-		expect(runEnd(rateLimited, false)).toEqual({
+		expect(runEnd(rateLimited, none)).toEqual({
 			end: "failed",
 			turn: rateLimited,
 		});
 	});
 
-	it.each<{ name: string; last: TurnEnd; stopped: boolean }>([
-		{ name: "a cancelled turn", last: { stop: "cancelled" }, stopped: false },
-		{ name: "a Stop after an answer", last: { stop: "end_turn" }, stopped: true },
-		{ name: "a Stop after an error", last: rateLimited, stopped: true },
-	])("is cancelled by $name", ({ last, stopped }) => {
-		expect(runEnd(last, stopped)).toEqual({ end: "cancelled" });
+	it("is cancelled by a cancelled turn", () => {
+		expect(runEnd({ stop: "cancelled" }, none)).toEqual({ end: "cancelled" });
+	});
+
+	it.each<{ name: string; last: TurnEnd }>([
+		{ name: "an answer", last: { stop: "end_turn" } },
+		{ name: "an error", last: rateLimited },
+	])("is cancelled by a Stop before the tools' summary, after $name", ({ last }) => {
+		expect(runEnd(last, before)).toEqual({ end: "cancelled" });
+	});
+
+	it("is cancelled by a Stop during the tools' summary after a failed turn", () => {
+		expect(runEnd(rateLimited, during)).toEqual({ end: "cancelled" });
+	});
+
+	it("stays done when a Stop lands during the tools' summary after an answer", () => {
+		expect(runEnd({ stop: "end_turn" }, during)).toEqual({
+			end: "done",
+			stop: "end_turn",
+		});
 	});
 });

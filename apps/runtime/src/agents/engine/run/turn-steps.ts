@@ -48,13 +48,14 @@ export interface Answered {
 }
 
 export type TurnStep =
-	/** The turn is over. `books`: its usage is recorded; `cameThrough`: the retried stop it got past. */
+	/** The turn is over. `cameThrough`: the retried stop it got past. */
 	| {
 			step: "end";
 			end: TurnEnd;
 			/** False while the agent may still be writing: no end snapshot is taken. */
 			safeToWrite: boolean;
-			books: boolean;
+			/** The usage this turn is booked with, as the agent reported it; null when it is not booked. */
+			books: { reported?: TurnUsage } | null;
 			cameThrough?: RetriedStop;
 	  }
 	/** The same turn goes on with a message of PrismaLens's own. */
@@ -64,7 +65,6 @@ export type TurnStep =
 	/** The provider stop is waited out and the message sent again as try `attempt`. */
 	| {
 			step: "retry";
-			failure: RunFailure;
 			attempt: number;
 			waitMs: number;
 			stop: RetriedStop;
@@ -97,7 +97,7 @@ export function afterAnswer(a: Answered): TurnStep {
 			step: "end",
 			end: { error: a.levelFailed.message },
 			safeToWrite: "stop" in end && !end.forced,
-			books: false,
+			books: null,
 		};
 	if ("stop" in end) {
 		const goesOn = !a.stopped && !a.interrupted;
@@ -118,7 +118,7 @@ export function afterAnswer(a: Answered): TurnStep {
 				step: "end",
 				end: { error: NO_ANSWER },
 				safeToWrite: true,
-				books: false,
+				books: null,
 			};
 		// A cancelled try says nothing about the provider: it is not recorded as gone through.
 		const cameThrough =
@@ -127,7 +127,7 @@ export function afterAnswer(a: Answered): TurnStep {
 			step: "end",
 			end,
 			safeToWrite: !end.forced,
-			books: true,
+			books: end.usage ? { reported: end.usage } : {},
 			...(cameThrough ? { cameThrough } : {}),
 		};
 	}
@@ -138,7 +138,7 @@ export function afterAnswer(a: Answered): TurnStep {
 			? { mode: "key_rejected" }
 			: undefined);
 	// An unclassified error may leave the agent still writing.
-	if (!stop) return { step: "end", end, safeToWrite: false, books: false };
+	if (!stop) return { step: "end", end, safeToWrite: false, books: null };
 	const failure: RunFailure = { ...stop, attempt: a.attempt };
 	const next = a.attempt + 1;
 	if (a.stopped || !retriesInTurn(failure, next))
@@ -146,11 +146,10 @@ export function afterAnswer(a: Answered): TurnStep {
 			step: "end",
 			end: { ...end, failure },
 			safeToWrite: !end.forced,
-			books: false,
+			books: null,
 		};
 	return {
 		step: "retry",
-		failure,
 		attempt: next,
 		waitMs: retryDelayMs(failure, next),
 		stop: failure.mode as RetriedStop,
@@ -168,10 +167,10 @@ export function afterSubagents(
 			step: "end",
 			end: { error: levelFailed },
 			safeToWrite: true,
-			books: false,
+			books: null,
 		};
 	if (!("stop" in rest) || rest.stop === "cancelled")
-		return { step: "end", end: rest, safeToWrite: !rest.forced, books: false };
+		return { step: "end", end: rest, safeToWrite: !rest.forced, books: null };
 	return {
 		step: "go_on",
 		text: SUBAGENTS_DONE_NOTE,
@@ -231,9 +230,17 @@ export type RunEnd =
 	| { end: "cancelled" }
 	| { end: "done"; stop: string };
 
-/** How the run ends, from its last turn: a Stop wins over whatever that turn said. */
-export function runEnd(last: TurnEnd, stopped: boolean): RunEnd {
-	if (stopped) return { end: "cancelled" };
+/**
+ * How the run ends, from its last turn. A Stop before the tools' summary wins over whatever that
+ * turn said; one that lands while the summary is written still ends a failed turn as cancelled,
+ * and leaves a turn the agent ended as it was.
+ */
+export function runEnd(
+	last: TurnEnd,
+	stopped: { beforeSummary: boolean; duringSummary: boolean },
+): RunEnd {
+	if (stopped.beforeSummary || ("error" in last && stopped.duringSummary))
+		return { end: "cancelled" };
 	if ("error" in last) return { end: "failed", turn: last };
 	if (last.stop === "cancelled") return { end: "cancelled" };
 	return { end: "done", stop: last.stop };
