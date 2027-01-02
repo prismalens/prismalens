@@ -416,14 +416,17 @@ async function workedThread(name: string, set: { location?: string } = {}) {
 	const [a, b] = (await dirs(id)) as [string, string];
 	return { p, id, a, b };
 }
-/** Stops the loop once the thread's job has ended, which is after the thread does: cut in between, it never ends. */
-async function stopLoopAfter(id: string) {
-	await eventually(
+/** Waits for the thread's job, which ends after the thread does: a message sent in between only queues behind it. */
+const jobEnded = async (id: string) =>
+	eventually(
 		async () => (await pl.prisma()).job.findFirstOrThrow({ where: { threadId: id } }),
 		(job) => job.status !== "running",
 		`the job of thread ${id} to end`,
 		20_000,
 	);
+/** Stops the loop once the thread's job has ended: cut before that, it never ends. */
+async function stopLoopAfter(id: string) {
+	await jobEnded(id);
 	await (await loop()).stop();
 }
 const followUp = (id: string) => pl.fetchAs("POST", `/threads/${id}/messages`, { text: "And the other one?" });
@@ -695,6 +698,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		expect((await continueInNew(t.id)).status).toBe(200);
 		expect((await ended(t.id)).status).toBe("completed");
 		expect(git(t.b, "rev-parse", "HEAD")).toBe(head);
+		await jobEnded(t.id);
 
 		// What PrismaLens's own clean-up leaves: no folder, no registration, not on the kept list.
 		git(t.p.b.path, "worktree", "remove", "--force", "--force", t.b);
