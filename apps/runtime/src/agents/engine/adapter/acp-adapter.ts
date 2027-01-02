@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { isDeepStrictEqual } from "node:util";
 import type {
 	AgentLoadoutReport,
 	Artifact,
@@ -798,7 +799,7 @@ export class AcpAdapter {
 			...(toolCall?.toolCallId ? { toolCallId: toolCall.toolCallId } : {}),
 			...(shown ? { input: shown } : {}),
 			...(edits.length ? { edits } : {}),
-			...(paths.length > 1 ? { paths } : {}),
+			...(paths.length > 1 || (paths.length && !detail) ? { paths } : {}),
 			...(server ? { server } : {}),
 			...(identity ? { identity } : {}),
 			...(offered.length ? { options: offered } : {}),
@@ -1067,6 +1068,10 @@ export class AcpAdapter {
 		if (!meta) return false;
 		const had = Object.keys(toArgs(meta.rawInput)).length;
 		const now = Object.keys(toArgs(u.rawInput)).length;
+		// The diff an ask falls back on must be this call's latest: another input makes an older one stale.
+		if (u.content) meta.content = u.content;
+		else if (now > 0 && !isDeepStrictEqual(u.rawInput, meta.rawInput))
+			meta.content = undefined;
 		if (now > 0) meta.rawInput = u.rawInput;
 		const title = typeof u.title === "string" ? u.title.trim() : "";
 		const renamed = !!title && title !== meta.name;

@@ -133,6 +133,14 @@ describe("an approval for an edit", () => {
 		]);
 	});
 
+	it.each([
+		["adds", "a", "a\n", "+"],
+		["removes", "a\n", "a", "-"],
+	])("shows a line break it %s at the end", async (_does, old, now, sign) => {
+		await shown({ edits: [{ path: "src/pool.ts", old, new: now }] });
+		expect(lines()).toEqual([" a", `${sign}[line break at the end]`]);
+	});
+
 	it("names every file it touches, and spells out a hidden direction character", async () => {
 		const card = await shown({
 			paths: ["src/pool.ts", "src/\u202Est.loop"],

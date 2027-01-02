@@ -1,30 +1,52 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { PendingAsk } from "@prismalens/wire";
+import type { AskEdit, PendingAsk } from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import { Bot } from "lucide-react";
-import { lazy, Suspense } from "react";
+import { type ComponentType, useCallback, useEffect, useState } from "react";
 import { CommandText } from "@/components/kit/CommandText";
 import { fact } from "@/components/kit/fact";
 import { AskFold } from "@/components/shared/AskFold";
+import { Problem } from "@/components/shared/State";
 import { askHeading, askLang, askSubject, revealed } from "@/lib/ask-lines";
 import { toolTitle } from "@/lib/tool-title";
 import { cn } from "@/lib/utils";
 
+type Edits = ComponentType<{ edits: readonly AskEdit[] }>;
 // The diff library loads with the first edit to approve, not with the thread list.
-const AskEdits = lazy(() => import("./AskEdits"));
+let loaded: Edits | null = null;
 
 /** What an edit would change, file by file; nothing for any other ask. */
 export function AskChange({ ask }: { ask: PendingAsk }) {
 	const edits = ask.permission?.edits;
-	if (!edits?.length) return null;
-	return (
-		<Suspense
-			fallback={<p className="text-meta text-text-3">Loading the change</p>}
-		>
-			<AskEdits key={ask.askId} edits={edits} />
-		</Suspense>
+	return edits?.length ? <LoadedEdits key={ask.askId} edits={edits} /> : null;
+}
+
+/** A view that can't load says so in its place: the rest of the card still takes the answer. */
+function LoadedEdits({ edits }: { edits: readonly AskEdit[] }) {
+	const [state, setState] = useState<"loading" | "ready" | "failed">(
+		loaded ? "ready" : "loading",
+	);
+	const load = useCallback(async () => {
+		setState("loading");
+		try {
+			loaded = (await import("./AskEdits")).default;
+			setState("ready");
+		} catch {
+			setState("failed");
+		}
+	}, []);
+	useEffect(() => {
+		if (!loaded) void load();
+	}, [load]);
+	if (state === "failed")
+		return <Problem text="Couldn't load the change." onRetry={load} />;
+	const View = loaded;
+	return View ? (
+		<View edits={edits} />
+	) : (
+		<p className="text-meta text-text-3">Loading the change</p>
 	);
 }
 

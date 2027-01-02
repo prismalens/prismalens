@@ -1354,7 +1354,7 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			input: z.string().optional(),
 			/** The change an edit would make, file by file. */
 			edits: z.array(AskEditSchema).optional(),
-			/** Every file the call touches, when it is more than the one `detail` names. */
+			/** Every file the call touches, when `detail` does not name them all. */
 			paths: z.array(z.string()).optional(),
 			/** The MCP server the tool comes from, when the agent says (#820). */
 			server: z.string().optional(),

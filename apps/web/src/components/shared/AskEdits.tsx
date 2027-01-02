@@ -29,33 +29,43 @@ export function changedLines(edit: AskEdit): string {
 		i = end;
 		if (i < lines.length) out.push(lines[i++] ?? "");
 	}
-	return out.join("\n");
+	return [...out, ...lastBreak(edit)].join("\n");
+}
+
+/** A line break added or removed at the very end, which no line of the change shows. */
+function lastBreak({ old, new: now }: AskEdit): string[] {
+	if (!old || !now || old.endsWith("\n") === now.endsWith("\n")) return [];
+	return [`${old.endsWith("\n") ? "-" : "+"}[line break at the end]`];
 }
 
 /** What an approval would change in each file, as added and removed lines. */
 export default function AskEdits({ edits }: { edits: readonly AskEdit[] }) {
 	return (
-		<div className="flex min-w-0 flex-col gap-1.5" data-testid="ask-change">
+		// One scroll for all the files, so the buttons under it stay in view.
+		<section
+			aria-label={`Change to ${[...new Set(edits.map((e) => e.path))].join(", ")}`}
+			className="flex max-h-[25dvh] min-w-0 flex-col gap-1.5 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-accent"
+			data-testid="ask-change"
+		>
 			{edits.map((edit, i) => {
-				const text = revealed(changedLines(edit));
+				// One file can change in two places, and the list never reorders.
+				const nth = edits.slice(0, i).filter((e) => e.path === edit.path);
 				return (
-					// biome-ignore lint/suspicious/noArrayIndexKey: one file can change in two places, and the list never reorders.
-					<div key={i} className="min-w-0">
+					<div key={`${nth.length}:${edit.path}`} className="min-w-0">
 						{edits.length > 1 && (
 							<p className="font-mono text-meta text-text-2 [overflow-wrap:anywhere]">
 								{revealed(edit.path)}
 							</p>
 						)}
-						{/* It scrolls in place, so the buttons under it stay in view. */}
-						<section
-							aria-label={`Change to ${edit.path}`}
-							className="max-h-[25dvh] min-w-0 overflow-y-auto rounded-control bg-surface-3 py-1.5 pr-2.5 outline-none focus-visible:ring-2 focus-visible:ring-accent"
-						>
-							<ChangeLines text={text} path={edit.path} />
-						</section>
+						<div className="min-w-0 rounded-control bg-surface-3 py-1.5 pr-2.5">
+							<ChangeLines
+								text={revealed(changedLines(edit))}
+								path={edit.path}
+							/>
+						</div>
 					</div>
 				);
 			})}
-		</div>
+		</section>
 	);
 }

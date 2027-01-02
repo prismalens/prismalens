@@ -522,7 +522,17 @@ describe("an edit's ask", () => {
 	it("takes the diff from the announced call when the request has none", () => {
 		const adapter = new AcpAdapter(ctx);
 		adapter.normalize({ sessionUpdate: "tool_call", toolCallId: "e1", title: "Edit a.ts", kind: "edit", content: [diff] });
-		expect(ask(adapter, { toolCallId: "e1" })).toEqual({ edits: [change], paths: undefined });
+		expect(ask(adapter, { toolCallId: "e1" })).toEqual({ edits: [change], paths: ["/w/a.ts"] });
+	});
+
+	it.each([
+		["the diff the update brings", { content: [{ ...diff, newText: "a = 3" }] }],
+		["the new input, over the diff announced before it", { rawInput: { path: "/w/a.ts", old_string: "a = 1", new_string: "a = 3" } }],
+	])("after the announced call changes, takes %s", (_case, update) => {
+		const adapter = new AcpAdapter(ctx);
+		adapter.normalize({ sessionUpdate: "tool_call", toolCallId: "e2", title: "Edit file", kind: "edit", content: [diff] });
+		adapter.normalize({ sessionUpdate: "tool_call_update", toolCallId: "e2", ...update });
+		expect(ask(adapter, { toolCallId: "e2" })).toMatchObject({ edits: [{ path: "/w/a.ts", old: "a = 1", new: "a = 3" }] });
 	});
 
 	it.each([

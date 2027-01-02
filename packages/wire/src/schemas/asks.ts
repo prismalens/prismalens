@@ -119,7 +119,7 @@ export const AskPermissionSchema = /* @__PURE__ */ lazySchema(() =>
 		input: z.string().optional(),
 		/** The change an edit would make, never capped: the person approves what they read. */
 		edits: z.array(AskEditSchema).optional(),
-		/** Every file the call touches, when it is more than the one `command` names. */
+		/** Every file the call touches, when `command` does not name them all. */
 		paths: z.array(z.string()).optional(),
 		/** What Always allow will match, shown on its button. */
 		pattern: z.string().optional(),
