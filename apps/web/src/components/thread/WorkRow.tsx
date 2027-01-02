@@ -20,7 +20,6 @@ import { Surface } from "@/components/kit/Surface";
 import { Text } from "@/components/kit/Text";
 import { TOOL_LINE, ToolLineChevron } from "@/components/kit/ToolLine";
 import { PlMark } from "@/components/run/PlMark";
-import type { RunStep } from "@/components/run/run-steps";
 import { failLine, StepCard, stepWords } from "@/components/run/StepCard";
 import { Ring } from "@/components/shared/Ring";
 import { clockNow, subscribeClock, useSecondClock } from "@/hooks/use-clock";
@@ -31,6 +30,7 @@ import { plLabel, plSummary } from "@/lib/pl-tools";
 import { useRenderProbe } from "@/lib/render-probe";
 import { type AskRecord, refusedVerb } from "@/lib/run-asks";
 import { STALE_AFTER_S } from "@/lib/run-staleness";
+import type { RunStep } from "@/lib/run-steps";
 import { NODE_ICON } from "@/lib/spine";
 import { seconds, type TranscriptItem } from "@/lib/thread-events";
 import {

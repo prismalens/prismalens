@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 import { beforeEach, describe, expect, it } from "vitest";
-import { appearanceTemporaryTabs } from "@/components/settings/appearance.settings";
+import { appearanceTemporaryTabs } from "@/lib/appearance.settings";
 import { TEMPORARY_TABS_KEY, temporaryTabs } from "./glances";
 
 beforeEach(() => localStorage.clear());

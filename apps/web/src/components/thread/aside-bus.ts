@@ -4,7 +4,7 @@
 // The aside's bus, apart from its renderer, so a menu can prime an aside without loading markdown.
 
 import type { Quote } from "@prismalens/wire";
-import type { QuoteChip } from "./composer/quote";
+import type { QuoteChip } from "@/lib/quote";
 
 export type Listener = (question: string, quotes: Quote[]) => void;
 /** The open page's overlay, per thread; `AsideHost` adds itself. */

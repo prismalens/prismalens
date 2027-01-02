@@ -8,7 +8,36 @@ import {
 	WORKFLOW_STATUS_PHASE,
 	type WorkflowStatus,
 } from "@prismalens/wire";
-import type { StateTone } from "@/components/shared/StateWord";
+
+/** One meaning set per hue (look ruling §1.2); this file picks them. */
+export type StateTone =
+	| "danger"
+	| "warn"
+	| "ok"
+	| "live"
+	| "accent"
+	| "neutral"
+	| "quiet"
+	| "sev-high"
+	| "sev-low"
+	/** @deprecated danger; the last look PR removes the old names. */
+	| "critical"
+	/** @deprecated sev-high */
+	| "high"
+	/** @deprecated warn */
+	| "medium"
+	/** @deprecated sev-low */
+	| "low"
+	/** @deprecated quiet */
+	| "info"
+	/** @deprecated warn */
+	| "stale"
+	/** @deprecated live */
+	| "active"
+	/** @deprecated ok */
+	| "done"
+	/** @deprecated danger */
+	| "failed";
 
 /**
  * The only place a state becomes a colour (look ruling §1.3). The meaning of

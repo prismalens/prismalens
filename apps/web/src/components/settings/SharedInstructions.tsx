@@ -5,7 +5,6 @@
 import type { SharedSet } from "@prismalens/wire";
 import { useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
-import { settingOf } from "@/components/kit/registry";
 import { MutationError } from "@/components/shared/MutationError";
 import { Pool, Row } from "@/components/shared/Row";
 import { SettingGroup } from "@/components/shared/SettingRow";
@@ -13,6 +12,7 @@ import { Loading, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { settingOf } from "@/lib/actions/registry";
 import { useHarnesses } from "@/lib/api/hooks";
 import {
 	useSharedSet,

@@ -14,7 +14,7 @@ import {
 	siZedindustries,
 } from "simple-icons";
 import { brandOf } from "@/assets/brands";
-import { Logo } from "@/components/agent/AgentMark";
+import { Logo } from "@/components/shared/Logo";
 
 /** simple-icons: CC0 paths, trademarks of their owners, shown only to name the app. Null paints in the text color. */
 const PATHS: Partial<

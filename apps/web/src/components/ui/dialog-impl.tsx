@@ -4,8 +4,8 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import * as React from "react";
-import { composing } from "@/components/kit/edges";
 import { useHeightLock } from "@/hooks/use-height-lock";
+import { composing } from "@/lib/edges";
 import { matches } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 

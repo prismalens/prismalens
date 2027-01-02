@@ -7,14 +7,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
+import { CommandChip } from "@/components/kit/command-chip";
 import { Text } from "@/components/kit/Text";
 import { FormDialog } from "@/components/shared/FormDialog";
 import { InlineCode } from "@/components/shared/InlineCode";
 import { Mono } from "@/components/shared/Mono";
 import { MutationError } from "@/components/shared/MutationError";
-import { RunInTerminalSent } from "@/components/terminal/RunInTerminal";
+import { RunInTerminalSent } from "@/components/shared/RunInTerminal";
 import { Button } from "@/components/ui/button";
-import { CommandChip } from "@/components/ui/command-chip";
 import { Input } from "@/components/ui/input";
 import {
 	Select,

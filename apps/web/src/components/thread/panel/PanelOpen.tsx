@@ -2,10 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import { Plus } from "lucide-react";
-import type { ActionId } from "@/components/kit/actions";
-import type { RowDress } from "@/components/kit/menu-entries";
 import { Surface, SurfaceList, SurfaceMore } from "@/components/kit/Surface";
 import type { AppCtx } from "@/components/shell/app.actions";
+import type { ActionId } from "@/lib/actions/actions";
+import type { RowDress } from "@/lib/actions/menu-entries";
 import { confirmed } from "@/lib/feedback";
 
 /** One type the panel can open. */

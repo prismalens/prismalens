@@ -6,7 +6,7 @@ import type {
 	CanonicalEvent,
 	PermissionAskOutcome,
 } from "@prismalens/wire";
-import type { RunStep } from "@/components/run/run-steps";
+import type { RunStep } from "@/lib/run-steps";
 import { mcpTool, shortPath } from "./command-text";
 
 /** An ask's standing: waiting on you, how it ended, or `ended` when the run ended first (#673 w21). */

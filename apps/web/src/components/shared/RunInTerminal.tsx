@@ -3,9 +3,9 @@
 
 import { runnableCommand } from "@prismalens/wire";
 import { createContext, useContext } from "react";
-import { TerminalSign } from "@/components/kit/signs";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
+import { TerminalSign } from "@/lib/signs";
 import { terminalStore, useTerminalState } from "@/lib/terminal/store";
 import { useTerminalAvailability } from "@/lib/terminal/use-terminal-availability";
 

@@ -23,6 +23,7 @@ import {
 } from "vitest";
 import { ratingNotice } from "@/lib/agent-rating";
 import type { SendEnvelope } from "@/lib/composer-send";
+import { sendQuote } from "@/lib/quote";
 import { waitForUi } from "@/test/wait-for-ui";
 import { Composer, type ComposerProps } from "./Composer";
 import { QUEUE_HINT, STEER_HINT } from "./composer/chips";
@@ -34,7 +35,6 @@ import {
 	pasteInto,
 	settleEditor,
 } from "./composer/editor/test-helpers";
-import { sendQuote } from "./composer/quote";
 
 vi.mock("@/components/agent/AgentControl", () => ({
 	AgentControl: (p: {

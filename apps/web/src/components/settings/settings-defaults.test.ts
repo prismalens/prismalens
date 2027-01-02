@@ -11,7 +11,7 @@ import {
 	THREAD_TREE_DEFAULTS,
 } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
-import { allSettings } from "@/components/kit/registry";
+import { allSettings } from "@/lib/actions/registry";
 
 const at = (root: unknown, path: string): unknown =>
 	path

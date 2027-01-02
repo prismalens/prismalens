@@ -12,7 +12,6 @@ import {
 	useEffect,
 	useState,
 } from "react";
-import { markLook } from "@/components/kit/marks";
 import {
 	refusedWords,
 	revertKey,
@@ -24,6 +23,7 @@ import type { RewindTarget } from "@/components/thread/use-rewind";
 import { Button } from "@/components/ui/button";
 import { orpc } from "@/lib/api/orpc-client";
 import { notice } from "@/lib/feedback";
+import { markLook } from "@/lib/marks";
 import { senderName } from "@/lib/sender";
 import {
 	loadThreadSchemas,

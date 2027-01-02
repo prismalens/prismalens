@@ -3,9 +3,9 @@
 
 import { type RunWorkspace, threadFolders } from "@prismalens/wire";
 import { useDeferredValue, useMemo, useRef, useState } from "react";
-import { intoResults } from "@/components/kit/edges";
 import { Empty, Loading, Problem } from "@/components/shared/State";
 import { Input } from "@/components/ui/input";
+import { intoResults } from "@/lib/edges";
 import type { FileAt } from "@/lib/evidence-files";
 import { lazyPart } from "@/lib/lazy";
 import { Behind } from "./Behind";

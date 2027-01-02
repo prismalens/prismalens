@@ -6,9 +6,9 @@ import type { CanonicalEvent } from "@prismalens/wire";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { deriveSteps } from "@/components/run/run-steps";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { deriveAsks } from "@/lib/run-asks";
+import { deriveSteps } from "@/lib/run-steps";
 import { deriveTranscript } from "@/lib/thread-events";
 import { Transcript } from "./Transcript";
 

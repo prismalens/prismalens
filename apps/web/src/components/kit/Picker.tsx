@@ -58,7 +58,7 @@ export interface PickerRail {
 /** The list and its search load when a picker first opens (#1101 category 12). */
 export const pickerList = lazyModule(() => import("./PickerList"));
 
-export { composing } from "./edges";
+export { composing } from "@/lib/edges";
 
 /**
  * A composer picker (model, effort, permission): a quiet trigger and a

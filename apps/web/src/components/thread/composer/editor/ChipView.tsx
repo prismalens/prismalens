@@ -6,7 +6,6 @@ import { closeHistory } from "@tiptap/pm/history";
 import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import { UnfoldVertical, X } from "lucide-react";
 import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
-import { runAction } from "@/components/kit/registry";
 import { Surface } from "@/components/kit/Surface";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
@@ -15,10 +14,11 @@ import {
 	PopoverAnchor,
 	PopoverContent,
 } from "@/components/ui/popover";
+import { runAction } from "@/lib/actions/registry";
 import { sizeWord } from "@/lib/evidence-files";
+import { showQuoteSource } from "@/lib/quote";
 import { bindingOf } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
-import { showQuoteSource } from "../quote";
 import type { ChipCtx } from "./chip.actions";
 import { chipView } from "./chip-kinds";
 import { chipAttrs, DISCRETE } from "./extensions";

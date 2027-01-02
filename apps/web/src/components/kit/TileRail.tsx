@@ -8,7 +8,7 @@ import {
 	useEffect,
 } from "react";
 import { Hint } from "@/components/shared/Hint";
-import { plainKey } from "./edges";
+import { plainKey } from "@/lib/edges";
 
 export interface Tile {
 	id: string;

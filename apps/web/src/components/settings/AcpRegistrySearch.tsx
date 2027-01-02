@@ -10,7 +10,7 @@ import {
 import { CircleDashed, Search } from "lucide-react";
 import { useId, useState } from "react";
 import { acpOwners, RegistryMark } from "@/components/agent/AgentMark";
-import { CommandChip } from "@/components/ui/command-chip";
+import { CommandChip } from "@/components/kit/command-chip";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 

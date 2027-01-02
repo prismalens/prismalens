@@ -7,11 +7,7 @@ import {
 	PanelRightOpen,
 	RotateCw,
 } from "lucide-react";
-import {
-	defineAction,
-	defineObject,
-	type Facts,
-} from "@/components/kit/actions";
+import { defineAction, defineObject, type Facts } from "@/lib/actions/actions";
 import { copyText } from "@/lib/clipboard";
 
 /** A sub-agent's node in the transcript, whose click is Open, or its pane. */

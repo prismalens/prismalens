@@ -12,13 +12,13 @@ import type {
 	SourceDraft,
 	TemplateField,
 } from "@prismalens/wire/schemas";
-import * as RadioGroupPrimitive from "@radix-ui/react-radio-group";
 import { Check, ExternalLink } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { FormDialog } from "@/components/shared/FormDialog";
 import { MutationError } from "@/components/shared/MutationError";
 import { RingTick } from "@/components/shared/RingTick";
 import { Input } from "@/components/ui/input";
+import { RadioCard, RadioCards } from "@/components/ui/radio-group";
 import {
 	useConnectSource,
 	useTestSource,
@@ -371,14 +371,14 @@ export function SourceConnectDialog({
 		>
 			{step === 0 && (
 				<div>
-					<RadioGroupPrimitive.Root
+					<RadioCards
 						value={kindId}
 						onValueChange={setKindId}
 						aria-label="Git host"
 						className="grid gap-2 sm:grid-cols-2"
 					>
 						{SOURCE_KINDS.map((k) => (
-							<RadioGroupPrimitive.Item
+							<RadioCard
 								key={k.id}
 								value={k.id}
 								className="flex min-h-14 items-center gap-3 rounded-pool bg-surface-1 px-3 py-2.5 text-left transition-colors duration-(--dur-instant) hover:bg-surface-3 data-[state=checked]:bg-accent/8 data-[state=checked]:outline-2 data-[state=checked]:-outline-offset-2 data-[state=checked]:outline-accent"
@@ -391,9 +391,9 @@ export function SourceConnectDialog({
 										{k.description}
 									</small>
 								</span>
-							</RadioGroupPrimitive.Item>
+							</RadioCard>
 						))}
-					</RadioGroupPrimitive.Root>
+					</RadioCards>
 					<p className="mt-4 text-meta text-text-3">
 						You paste the credential. PrismaLens stores it encrypted on this
 						machine and never shows it again.

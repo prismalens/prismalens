@@ -11,11 +11,7 @@ import {
 	Paperclip,
 	Undo2,
 } from "lucide-react";
-import {
-	defineAction,
-	defineObject,
-	type Facts,
-} from "@/components/kit/actions";
+import { defineAction, defineObject, type Facts } from "@/lib/actions/actions";
 
 /** One changed file in the diff pane. Revert asks first, as its button does. */
 export interface DiffFileCtx {

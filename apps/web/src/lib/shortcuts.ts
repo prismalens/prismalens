@@ -6,19 +6,15 @@ import {
 	matchKeybindingPress,
 	parseKeybinding,
 } from "tinykeys";
-import type {
-	ActionId,
-	ShortcutGroup,
-	SurfaceId,
-} from "@/components/kit/actions";
-import { pageSurface } from "@/components/kit/active-surface";
+import type { ActionId, ShortcutGroup, SurfaceId } from "@/lib/actions/actions";
+import { pageSurface } from "@/lib/actions/active-surface";
 import {
 	activeSurface,
 	allActions,
 	runAction,
 	setActionKeys,
 	surfaceById,
-} from "@/components/kit/registry";
+} from "@/lib/actions/registry";
 import { composePage, holdComposeText } from "@/lib/compose-pending";
 import { PLACES } from "./places";
 import { takesKeys } from "./takes-keys";
@@ -423,7 +419,7 @@ setActionKeys((id) => {
 	return (s && bindingOf(s.id)) || undefined;
 });
 
-export { setPageSurface } from "@/components/kit/active-surface";
+export { setPageSurface } from "@/lib/actions/active-surface";
 
 const typing = takesKeys;
 

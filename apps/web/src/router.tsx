@@ -4,9 +4,9 @@
 import { ORPCError } from "@orpc/client";
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
-import { setActionRefresh } from "@/components/kit/admission";
 import { RouteFault } from "@/components/shell/Fault";
 import { operatorQueryOptions } from "@/hooks/use-operator";
+import { setActionRefresh } from "@/lib/actions/admission";
 import { hasConnected } from "@/lib/api/live-refresh";
 import { ConnectionError } from "@/lib/api/orpc-client";
 import { holdForFirstPaint, landingPage } from "@/lib/first-paint";

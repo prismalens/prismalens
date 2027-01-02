@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import * as P from "@radix-ui/react-popover";
 import type { RefObject } from "react";
-import { claimEscape } from "@/components/kit/edges";
+import {
+	Popover,
+	PopoverAnchor,
+	PopoverPortal,
+	PopoverRawContent,
+} from "@/components/ui/popover";
+import { claimEscape } from "@/lib/edges";
 
 /**
  * A hint's floating half, loaded when a hint first shows (#1101 category 12): placed at its
@@ -29,18 +34,18 @@ export function HintTip({
 	onEscape: () => void;
 }) {
 	return (
-		<P.Root
+		<Popover
 			open
 			modal={false}
 			onOpenChange={(open) => {
 				if (!open) onClose();
 			}}
 		>
-			<P.Anchor
+			<PopoverAnchor
 				virtualRef={anchor as RefObject<{ getBoundingClientRect(): DOMRect }>}
 			/>
-			<P.Portal>
-				<P.Content
+			<PopoverPortal>
+				<PopoverRawContent
 					id={id}
 					role="tooltip"
 					side={side}
@@ -74,8 +79,8 @@ export function HintTip({
 							{meta}
 						</span>
 					)}
-				</P.Content>
-			</P.Portal>
-		</P.Root>
+				</PopoverRawContent>
+			</PopoverPortal>
+		</Popover>
 	);
 }

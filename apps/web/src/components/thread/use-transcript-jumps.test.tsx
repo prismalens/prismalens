@@ -4,7 +4,7 @@
 
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
-import type { RunStep } from "@/components/run/run-steps";
+import type { RunStep } from "@/lib/run-steps";
 import type { ThreadWindow } from "@/lib/thread-window/use-thread-window";
 import { renderHookWithApp } from "@/test/render";
 import { useTranscriptJumps } from "./use-transcript-jumps";

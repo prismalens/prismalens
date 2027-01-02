@@ -2,11 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { BrushCleaning, Download, Link2, RotateCcw, X } from "lucide-react";
-import {
-	defineAction,
-	defineObject,
-	type Facts,
-} from "@/components/kit/actions";
+import { defineAction, defineObject, type Facts } from "@/lib/actions/actions";
 import { copyText } from "@/lib/clipboard";
 
 /** One row on a Settings page. */

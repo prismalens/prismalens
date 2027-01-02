@@ -15,11 +15,7 @@ import {
 	SquareArrowOutUpRight,
 	Wrench,
 } from "lucide-react";
-import {
-	defineAction,
-	defineObject,
-	type Facts,
-} from "@/components/kit/actions";
+import { defineAction, defineObject, type Facts } from "@/lib/actions/actions";
 import { copyText } from "@/lib/clipboard";
 
 /** The thread's change request in its header chip. */
@@ -40,7 +36,7 @@ export interface PrCtx {
 type PrFact =
 	"hasUrl" | "refreshable" | "failing" | "own" | "comments" | "watchable";
 
-declare module "@/components/kit/actions" {
+declare module "@/lib/actions/actions" {
 	interface IntegrationCapabilities {
 		/** The host's adapter runs a check or job again (`PullRequest.can`). */
 		rerunCheck: true;

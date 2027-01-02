@@ -10,7 +10,7 @@ import {
 	Globe,
 	Layers,
 } from "lucide-react";
-import { TerminalSign } from "@/components/kit/signs";
+import { TerminalSign } from "@/lib/signs";
 import { define } from "@/registry/define";
 import { PANEL_PLACES } from "./panel-places";
 

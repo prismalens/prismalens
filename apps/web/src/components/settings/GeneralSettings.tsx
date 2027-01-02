@@ -3,7 +3,6 @@
 
 import type { ThreadContextSettings } from "@prismalens/wire";
 import { useCallback, useEffect, useState } from "react";
-import { settingOf } from "@/components/kit/registry";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { Button } from "@/components/ui/button";
@@ -17,6 +16,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { type SidebarRest, useLayoutPrefs } from "@/hooks/use-layout-prefs";
 import { useOperator } from "@/hooks/use-operator";
+import { settingOf } from "@/lib/actions/registry";
 import {
 	useEditors,
 	useThreadContextSettings,

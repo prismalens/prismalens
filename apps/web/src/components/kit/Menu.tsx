@@ -17,9 +17,13 @@ import {
 	useState,
 } from "react";
 import { listenKeys } from "@/hooks/use-global-shortcuts";
+import {
+	isMenuKey,
+	type MenuEntry,
+	selectedWithin,
+} from "@/lib/actions/menu-entries";
 import { lazyPart, useAfterFirstContent } from "@/lib/lazy";
 import type { MenuProps } from "./MenuImpl";
-import { isMenuKey, type MenuEntry, selectedWithin } from "./menu-entries";
 
 export {
 	commandEntries,
@@ -27,7 +31,7 @@ export {
 	keyText,
 	type MenuEntry,
 	orderEntries,
-} from "./menu-entries";
+} from "@/lib/actions/menu-entries";
 
 // A menu's trigger draws on the first frame; its Radix half loads after the page's first
 // content, or at once when pressed (#1101 category 12).

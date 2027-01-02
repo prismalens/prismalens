@@ -2,11 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { Copy, Search, Square } from "lucide-react";
-import {
-	defineAction,
-	defineObject,
-	type Facts,
-} from "@/components/kit/actions";
+import { defineAction, defineObject, type Facts } from "@/lib/actions/actions";
 
 /** The gallery's sample object: a tool call with a command, shown in `menu-object`. */
 export interface SampleCtx {

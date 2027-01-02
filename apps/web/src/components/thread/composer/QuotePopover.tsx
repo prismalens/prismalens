@@ -5,16 +5,16 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { isMenuKey } from "@/components/kit/Menu";
 import { ContextMenuAt } from "@/components/kit/MenuImpl";
-import { surfaceEntries } from "@/components/kit/registry";
 import { Button } from "@/components/ui/button";
 import { listenKeys } from "@/hooks/use-global-shortcuts";
-import { matches } from "@/lib/shortcuts";
+import { surfaceEntries } from "@/lib/actions/registry";
 import {
 	type QuoteChip,
 	quoteOf,
 	selectionKey,
 	selectionSource,
-} from "./quote";
+} from "@/lib/quote";
+import { matches } from "@/lib/shortcuts";
 import { selectionCtx } from "./quote-target";
 
 interface Selected {

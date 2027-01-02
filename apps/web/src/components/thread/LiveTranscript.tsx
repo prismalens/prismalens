@@ -13,7 +13,6 @@ import {
 	useRef,
 	useState,
 } from "react";
-import type { RunStep } from "@/components/run/run-steps";
 import { Loading, Problem } from "@/components/shared/State";
 import { Transcript } from "@/components/thread/Transcript";
 import {
@@ -28,13 +27,14 @@ import type { useThreadStatuses } from "@/lib/api/hooks/use-threads-orpc";
 import { useReadAdvance } from "@/lib/attention/use-attention";
 import { type FileAt, stepFile } from "@/lib/evidence-files";
 import { lazyPart } from "@/lib/lazy";
+import { openNewThread, quoteOf, setItemJumper } from "@/lib/quote";
 import {
 	keepThreadView,
 	type ReadingPlace,
 	threadView,
 } from "@/lib/reading-place";
+import type { RunStep } from "@/lib/run-steps";
 import type { TranscriptItem } from "@/lib/thread-events";
-import { openNewThread, quoteOf, setItemJumper } from "./composer/quote";
 import type { FindView } from "./find/find-highlight";
 import { useLiveThread } from "./live-thread";
 import { useKeptPlace } from "./thread-landing";

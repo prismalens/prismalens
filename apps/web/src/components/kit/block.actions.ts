@@ -2,12 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { Copy, MessageSquareQuote } from "lucide-react";
-import {
-	defineAction,
-	defineObject,
-	type Facts,
-} from "@/components/kit/actions";
-import { TerminalSign } from "@/components/kit/signs";
+import { defineAction, defineObject, type Facts } from "@/lib/actions/actions";
+import { TerminalSign } from "@/lib/signs";
 
 /**
  * A special block on screen, built by the kit `Block` from its `defineBlock`

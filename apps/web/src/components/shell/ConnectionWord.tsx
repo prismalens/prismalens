@@ -3,7 +3,6 @@
 
 import { useEffect, useState } from "react";
 import { Pressed } from "@/components/kit/Menu";
-import { markLook } from "@/components/kit/marks";
 import { useNow } from "@/hooks/use-now";
 import { useStreamStatus } from "@/lib/api/live-refresh";
 import {
@@ -12,6 +11,7 @@ import {
 } from "@/lib/connection-word";
 import { onFirstContent } from "@/lib/first-paint";
 import { lazyPart, whenIdle } from "@/lib/lazy";
+import { markLook } from "@/lib/marks";
 import { cn } from "@/lib/utils";
 
 // The word's popover loads when pressed (#1101 category 12).

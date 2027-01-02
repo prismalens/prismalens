@@ -5,7 +5,7 @@ import type { ThreadRow } from "@prismalens/wire";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { useAgentName } from "@/components/agent/agent-names";
 import { fact } from "@/components/kit/fact";
-import { markLook } from "@/components/kit/marks";
+import { markLook } from "@/lib/marks";
 import { cn } from "@/lib/utils";
 
 /** The PR badge's name, and how many more the thread has (#1020). */

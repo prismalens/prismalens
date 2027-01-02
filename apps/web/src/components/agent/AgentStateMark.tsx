@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { Bot } from "lucide-react";
-import { markLook } from "@/components/kit/marks";
 import { MARK_SIZE } from "@/components/shared/mark-size";
+import { markLook } from "@/lib/marks";
 import { cn } from "@/lib/utils";
 import { AgentMark } from "./AgentMark";
 

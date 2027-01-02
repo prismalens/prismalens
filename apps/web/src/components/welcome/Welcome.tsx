@@ -4,6 +4,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Navigate, useNavigate, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import type { ImportedAgent } from "@/components/agent/import-agent";
 import { useImportHandOff } from "@/components/home/use-import-handoff";
 import { PrismaLensMark } from "@/components/icons/prismalens-mark";
 import { AddProjectFlow } from "@/components/projects/AddProjectFlow";
@@ -28,7 +29,6 @@ import {
 } from "@/lib/first-run";
 import { useFolderPicker } from "@/lib/folder-picker";
 import { getErrorMessage } from "@/lib/get-error-message";
-import type { ImportedAgent } from "@/lib/import-agent";
 
 /** `next`: where a redirected load was going. `skip`: leave at once (the desktop window was closed). */
 export interface WelcomeSearch {

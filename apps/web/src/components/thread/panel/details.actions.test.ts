@@ -3,7 +3,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import type { MenuEntry } from "@/components/kit/Menu";
-import { entryOf, runAction } from "@/components/kit/registry";
+import { entryOf, runAction } from "@/lib/actions/registry";
 import type { DetailsCtx } from "./details.actions";
 import "./details.actions";
 import "../box/details.surface";

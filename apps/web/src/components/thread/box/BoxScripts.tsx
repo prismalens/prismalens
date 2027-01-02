@@ -3,10 +3,10 @@
 
 import { useState } from "react";
 import { Surface } from "@/components/kit/Surface";
-import { TerminalSign } from "@/components/kit/signs";
 import { Arrive } from "@/components/shared/Stay";
 import { lazyPart } from "@/lib/lazy";
 import type { StoredScript } from "@/lib/script-moments";
+import { TerminalSign } from "@/lib/signs";
 import type { TerminalStore } from "@/lib/terminal/store";
 import type { DetailsCtx } from "../panel/details.actions";
 import { ScriptPlay, useScript } from "../ScriptPlay";

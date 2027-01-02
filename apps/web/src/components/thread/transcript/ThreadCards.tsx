@@ -13,13 +13,13 @@ import type {
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { markLook } from "@/components/kit/marks";
 import { Status } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
 import { TOOL_LINE } from "@/components/kit/ToolLine";
 import { useCancelThread } from "@/lib/api/hooks/use-thread-runs-orpc";
 import { useThreadLinks } from "@/lib/api/hooks/use-thread-tree-orpc";
 import { formatClock } from "@/lib/format-time";
+import { markLook } from "@/lib/marks";
 import { cn } from "@/lib/utils";
 import { stopReasons } from "@/registry/closed/stop-reason";
 import { Stopper } from "./Author";

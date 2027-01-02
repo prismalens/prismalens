@@ -7,7 +7,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { AskRecord } from "@/lib/run-asks";
-import type { RunStep } from "./run-steps";
+import type { RunStep } from "@/lib/run-steps";
 import { StepCard } from "./StepCard";
 
 vi.mock("@/lib/terminal/use-terminal-availability", () => ({

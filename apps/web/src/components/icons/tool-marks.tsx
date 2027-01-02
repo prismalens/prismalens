@@ -13,7 +13,7 @@ import {
 	siTerraform,
 	siYarn,
 } from "simple-icons";
-import { CommandSign } from "@/components/kit/signs";
+import { CommandSign } from "@/lib/signs";
 import { cn } from "@/lib/utils";
 
 /** By a command's first word. simple-icons: CC0 paths, trademarks of their owners, shown only to name the tool. */

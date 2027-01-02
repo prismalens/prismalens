@@ -16,11 +16,7 @@ import {
 	Type,
 	Undo2,
 } from "lucide-react";
-import {
-	defineAction,
-	defineObject,
-	type Facts,
-} from "@/components/kit/actions";
+import { defineAction, defineObject, type Facts } from "@/lib/actions/actions";
 import { copyPending } from "@/lib/clipboard";
 
 /** The markdown pipeline loads on the first copy, not at startup (#1125, kernel plan §5). */

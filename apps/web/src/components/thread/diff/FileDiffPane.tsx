@@ -33,16 +33,16 @@ import { Surface, SurfaceMore } from "@/components/kit/Surface";
 import { CODE_STYLE, POOL } from "@/components/run/code-view";
 import { Hint } from "@/components/shared/Hint";
 import { Empty, Loading, Problem } from "@/components/shared/State";
-import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";
 import { diffHunkBlock } from "@/components/thread/diff/file.blocks";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { orpc } from "@/lib/api/orpc-client";
 import { copyPath, copyText } from "@/lib/clipboard";
+import { DIFF_THEMES } from "@/lib/diff-themes";
 import { notice } from "@/lib/feedback";
 import { openInEditor } from "@/lib/open-on-host";
 import { useTheme } from "@/lib/providers/theme-provider";
-import { quoteOf, sendQuote, sendReference } from "../composer/quote";
+import { quoteOf, sendQuote, sendReference } from "@/lib/quote";
 import {
 	cwdPath,
 	diffLineAt,

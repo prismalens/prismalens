@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { Copy, Eye, EyeOff, ListChecks } from "lucide-react";
-import { defineAction } from "@/components/kit/actions";
+import { defineAction } from "@/lib/actions/actions";
 import { copyText } from "@/lib/clipboard";
 
 export const overShowWatches = defineAction({

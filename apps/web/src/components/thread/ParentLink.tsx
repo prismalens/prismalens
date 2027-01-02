@@ -3,10 +3,10 @@
 
 import type { StartedByVia } from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
-import { startedByLabel } from "@/components/kit/MarkBadges";
-import { MARKS } from "@/components/kit/marks";
+import { startedByLabel } from "@/components/agent/MarkBadges";
 import { Hint } from "@/components/shared/Hint";
 import { useThreadLinks } from "@/lib/api/hooks/use-thread-tree-orpc";
+import { MARKS } from "@/lib/marks";
 
 /** The header's started-by mark: a click opens the thread that started this one (#1101 cat 10). */
 export function ParentLink({ threadId }: { threadId: string }) {

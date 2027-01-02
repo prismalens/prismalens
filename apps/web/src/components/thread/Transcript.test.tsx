@@ -5,10 +5,10 @@
 import type { CanonicalEvent } from "@prismalens/wire";
 import { act, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { deriveSteps } from "@/components/run/run-steps";
 import { formatClock, formatElapsed } from "@/lib/format-time";
 import { ThemeProvider } from "@/lib/providers/theme-provider";
 import { type AskRecord, deriveAsks } from "@/lib/run-asks";
+import { deriveSteps } from "@/lib/run-steps";
 import { deriveTranscript, type TranscriptItem } from "@/lib/thread-events";
 import { type ApiMap, type RenderedApp, renderWithApp } from "@/test/render";
 import { Transcript } from "./Transcript";

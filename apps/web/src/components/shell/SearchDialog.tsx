@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { X } from "lucide-react";
+import { useRef, useState } from "react";
+import { Palette } from "@/components/shell/Palette";
+import { SEARCH_PANEL, type SearchProps } from "@/components/shell/SearchHost";
 import {
 	DialogBackdrop,
 	DialogClose,
 	DialogContent,
 	DialogTitle,
 	Dialog as SdkDialog,
-} from "@ui-sdk/react/dialog";
-import { X } from "lucide-react";
-import { useRef, useState } from "react";
-import { Palette } from "@/components/shell/Palette";
-import { SEARCH_PANEL, type SearchProps } from "@/components/shell/SearchHost";
+} from "@/components/ui/sdk-dialog";
 
 /** Search's window: the SDK's dialog around the palette, loaded on the first Ctrl K. */
 export function SearchDialog({

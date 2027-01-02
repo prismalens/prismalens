@@ -42,4 +42,8 @@ const RadioGroupItem = React.forwardRef<
 });
 RadioGroupItem.displayName = RadioGroupPrimitive.Item.displayName;
 
-export { RadioGroup, RadioGroupItem };
+/** For a set of choices drawn as cards, without the dot. */
+const RadioCards = RadioGroupPrimitive.Root;
+const RadioCard = RadioGroupPrimitive.Item;
+
+export { RadioCard, RadioCards, RadioGroup, RadioGroupItem };

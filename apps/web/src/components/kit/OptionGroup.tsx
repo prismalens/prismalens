@@ -4,8 +4,8 @@
 import type { LucideIcon } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useState } from "react";
 import { Hint } from "@/components/shared/Hint";
+import { plainKey } from "@/lib/edges";
 import { cn } from "@/lib/utils";
-import { plainKey } from "./edges";
 
 export interface GroupOption {
 	id: string;

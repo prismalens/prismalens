@@ -2,11 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { PanelRight, SendHorizontal } from "lucide-react";
-import {
-	defineAction,
-	defineObject,
-	type Facts,
-} from "@/components/kit/actions";
+import { defineAction, defineObject, type Facts } from "@/lib/actions/actions";
 
 /** An incoming message's row: a PR watch, a wake, a schedule or another thread. */
 export interface InboundCtx {

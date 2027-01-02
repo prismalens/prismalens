@@ -12,7 +12,7 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { Hint } from "@/components/shared/Hint";
-import { RunInTerminal } from "@/components/terminal/RunInTerminal";
+import { RunInTerminal } from "@/components/shared/RunInTerminal";
 import { copyText } from "@/lib/clipboard";
 import { terminalStore, useTerminalState } from "@/lib/terminal/store";
 import { cn } from "@/lib/utils";

@@ -4,8 +4,8 @@
 /** A sidebar row's project mark, and the wait before its card opens under a resting pointer. */
 import type { ProjectSign, ThreadRow } from "@prismalens/wire";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { markLook } from "@/components/kit/marks";
 import { lazyPart } from "@/lib/lazy";
+import { markLook } from "@/lib/marks";
 
 /**
  * The badge's code loads after first content; its stand-in is the row mark's own box,

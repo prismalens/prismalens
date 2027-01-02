@@ -8,7 +8,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SendEnvelope } from "@/lib/composer-send";
-import { seedNewThread } from "./composer/quote";
+import { seedNewThread } from "@/lib/quote";
 import { NewThread } from "./NewThread";
 
 const h = vi.hoisted(() => ({

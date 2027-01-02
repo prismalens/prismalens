@@ -6,8 +6,8 @@
  * approve, the agent's reason, and the answers it will remember. Agent text stays plain.
  */
 import type { AskPermissionOption, PendingAsk } from "@prismalens/wire";
-import { relTime } from "@/components/kit/rel-time";
 import { shellLang } from "@/lib/highlight";
+import { relTime } from "@/lib/rel-time";
 
 /** The exact command, path or input an approval is for; null when the ask names none. */
 export function askSubject(ask: PendingAsk): string | null {

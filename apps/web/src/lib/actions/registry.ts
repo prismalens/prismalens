@@ -17,8 +17,7 @@ import type {
 } from "./actions";
 import { activeSurface } from "./active-surface";
 import { admit, isPending, type Outcome, refreshReads } from "./admission";
-import type { MenuEntry } from "./Menu";
-import type { MenuItemEntry, RowDress } from "./menu-entries";
+import type { MenuEntry, MenuItemEntry, RowDress } from "./menu-entries";
 import { contextIds } from "./surface-menus";
 
 /** The kernel's one collector over every kind's files; built on first use, since a module still loading in an import cycle has no exports yet. */

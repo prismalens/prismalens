@@ -5,7 +5,7 @@ import type { PlanEntry, ThreadLinks } from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import { Check, Circle, CircleDot } from "lucide-react";
 import type { ReactNode } from "react";
-import { StartedByMark } from "@/components/kit/MarkBadges";
+import { StartedByMark } from "@/components/agent/MarkBadges";
 import { Status } from "@/components/kit/Status";
 import { GLYPH, GLYPH_COL } from "@/components/shared/glyph";
 import { Hint } from "@/components/shared/Hint";

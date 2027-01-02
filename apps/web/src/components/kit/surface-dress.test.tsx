@@ -5,11 +5,11 @@
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { AppCtx } from "@/components/shell/app.actions";
+import { orderEntries } from "@/lib/actions/menu-entries";
+import { surfaceEntries } from "@/lib/actions/registry";
 import { useAppCommand } from "@/lib/app-commands";
 import { renderWithApp } from "@/test/render";
 import { ariaKeys } from "./MenuRow";
-import { orderEntries } from "./menu-entries";
-import { surfaceEntries } from "./registry";
 import { SurfaceList, SurfaceMore } from "./Surface";
 
 const ALL: AppCtx = {

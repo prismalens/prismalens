@@ -104,10 +104,7 @@ const frontendActions = () =>
 	);
 
 test("ActionDef declares an optional executor of exactly app | agent", () => {
-	const src = parse(
-		"actions.ts",
-		read("apps/web/src/components/kit/actions.ts"),
-	);
+	const src = parse("actions.ts", read("apps/web/src/lib/actions/actions.ts"));
 	let member;
 	walk(src, (n) => {
 		if (ts.isInterfaceDeclaration(n) && n.name.text === "ActionDef")

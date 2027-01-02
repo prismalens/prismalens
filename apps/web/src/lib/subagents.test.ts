@@ -3,7 +3,7 @@
 
 import type { CanonicalEvent } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
-import { deriveSteps } from "@/components/run/run-steps";
+import { deriveSteps } from "@/lib/run-steps";
 import { deriveTranscript, latestAgentText } from "./thread-events";
 import { deriveAsks } from "./run-asks";
 import { deriveSubagents, subagentEvents } from "./subagents";

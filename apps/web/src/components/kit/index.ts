@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** The Wave 2 design kit: one component per job (pattern sheet, #1101). */
-export { Aside, type AsideEntry } from "./Aside";
 export {
 	type ActionCtx,
 	type ActionDef,
@@ -12,21 +10,31 @@ export {
 	type SurfaceCtx,
 	type SurfaceDef,
 	type SurfaceId,
-} from "./actions";
+} from "@/lib/actions/actions";
+export {
+	activeEntries,
+	activeSurface,
+	allActions,
+	allSurfaces,
+	onActiveSurface,
+	runAction,
+	setActionKeys,
+} from "@/lib/actions/registry";
+export {
+	MARKS,
+	type MarkId,
+	markLook,
+	type Reach,
+	reachOf,
+} from "@/lib/marks";
+export { relTime, spanWord } from "@/lib/rel-time";
+/** The Wave 2 design kit: one component per job (pattern sheet, #1101). */
+export { Aside, type AsideEntry } from "./Aside";
 export { DetailsDock } from "./DetailsDock";
 export { dockFor } from "./details";
 export { Help } from "./Help";
 export { ListCard, ListGrid } from "./ListCard";
 export { Mark } from "./Mark";
-export {
-	AgentBadge,
-	BranchMark,
-	middleCut,
-	PrMark,
-	RiskMark,
-	StartedByMark,
-	startedByLabel,
-} from "./MarkBadges";
 export {
 	ContextMenu,
 	commandEntries,
@@ -35,13 +43,6 @@ export {
 	type MenuEntry,
 	orderEntries,
 } from "./Menu";
-export {
-	MARKS,
-	type MarkId,
-	markLook,
-	type Reach,
-	reachOf,
-} from "./marks";
 export { Picker, type PickerOption } from "./Picker";
 export {
 	KitPopover,
@@ -56,17 +57,6 @@ export {
 	type RailTurnState,
 	railWindow,
 } from "./Rail";
-export { ResponseActions } from "./ResponseActions";
-export {
-	activeEntries,
-	activeSurface,
-	allActions,
-	allSurfaces,
-	onActiveSurface,
-	runAction,
-	setActionKeys,
-} from "./registry";
-export { relTime, spanWord } from "./rel-time";
 export {
 	Status,
 	type StatusKind,

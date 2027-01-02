@@ -44,7 +44,6 @@ import {
 } from "@/components/agent/model-list";
 import { fact } from "@/components/kit/fact";
 import { Mark } from "@/components/kit/Mark";
-import { settingOf } from "@/components/kit/registry";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
 import { Confirm } from "@/components/shared/Confirm";
 import { Hint } from "@/components/shared/Hint";
@@ -58,6 +57,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { AgentLimitsRow } from "@/components/usage/UsageLimitsPanel";
+import { settingOf } from "@/lib/actions/registry";
 import { agentFacts, hasSavedLegacySetup } from "@/lib/agent-facts";
 import {
 	useCheckHarness,

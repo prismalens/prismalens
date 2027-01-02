@@ -26,6 +26,7 @@ import { runAppCommand } from "@/lib/app-commands";
 import { compose } from "@/lib/compose";
 import type { SendInterceptor } from "@/lib/composer-send";
 import { formatClock } from "@/lib/format-time";
+import { type QuoteChip, quoteOf, sendQuote } from "@/lib/quote";
 import { terminalStore } from "@/lib/terminal/store";
 import { setTranscriptView } from "@/lib/transcript-view";
 import { waitForUi } from "@/test/wait-for-ui";
@@ -38,7 +39,6 @@ import {
 	settleEditor,
 	typeIn,
 } from "./composer/editor/test-helpers";
-import { type QuoteChip, quoteOf, sendQuote } from "./composer/quote";
 import { useShownTabs } from "./panel/open-tab";
 import type { ThreadPanelProps } from "./panel/ThreadPanel";
 import { useDetailsCard } from "./panel/use-details-card";

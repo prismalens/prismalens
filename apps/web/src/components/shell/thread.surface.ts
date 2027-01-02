@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { defineSurface } from "@/components/kit/actions";
+import { defineSurface } from "@/lib/actions/actions";
 
 /** A sidebar row: ⋯ on hover or focus, and right-click, with the same rows (sheet §1). */
 export const threadRow = defineSurface({

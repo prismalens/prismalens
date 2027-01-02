@@ -3,8 +3,8 @@
 
 import type { ThreadRow } from "@prismalens/wire";
 import type { QueryClient } from "@tanstack/react-query";
-import { runOnTarget } from "@/components/kit/registry";
 import { userMovedThreads } from "@/hooks/use-list-hold";
+import { runOnTarget } from "@/lib/actions/registry";
 import { threadMenuMutations } from "@/lib/api/hooks/use-threads-orpc";
 import { failedWith, resolved } from "@/lib/feedback";
 

@@ -3,7 +3,7 @@
 
 import { PERSON_SETTING_KEYS } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
-import { allSettings } from "@/components/kit/registry";
+import { allSettings } from "@/lib/actions/registry";
 import { PANEL_WIDTH_KEY } from "@/lib/person-settings";
 import { appearancePanelWidth } from "./appearance.settings";
 

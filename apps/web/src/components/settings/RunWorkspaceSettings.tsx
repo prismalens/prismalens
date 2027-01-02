@@ -11,7 +11,6 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { settingOf } from "@/components/kit/registry";
 import { BrowseButton } from "@/components/projects/AddProjectDialog";
 import { KeptWorkspaceRows } from "@/components/run/KeptWorkspaces";
 import {
@@ -35,6 +34,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import { settingOf } from "@/lib/actions/registry";
 import {
 	useThreadSettings,
 	useUpdateThreadSettings,

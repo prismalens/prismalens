@@ -15,7 +15,6 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { deriveSteps } from "@/components/run/run-steps";
 import { useThreadEventsHistory } from "@/lib/api/hooks/use-thread-events";
 import {
 	threadRunKeys,
@@ -27,6 +26,7 @@ import { orpc } from "@/lib/api/orpc-client";
 import type { MessageFields } from "@/lib/composer-send";
 import { randomId } from "@/lib/random-id";
 import { deriveAsks } from "@/lib/run-asks";
+import { deriveSteps } from "@/lib/run-steps";
 import {
 	type AttachmentView,
 	latestAgentText,

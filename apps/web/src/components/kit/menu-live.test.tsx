@@ -5,10 +5,10 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { resetAdmission } from "@/lib/actions/admission";
+import { entryOf, runAction } from "@/lib/actions/registry";
 import type { PrCtx } from "../thread/panel/pr.actions";
-import { resetAdmission } from "./admission";
 import { Menu } from "./Menu";
-import { entryOf, runAction } from "./registry";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
