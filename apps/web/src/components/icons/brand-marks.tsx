@@ -4,7 +4,7 @@
 import { CODE_HOSTS, memberOf } from "@prismalens/wire/config/code-hosts";
 import { siBitbucket, siGitlab, siPrometheus, siRender } from "simple-icons";
 import { brandOf } from "@/assets/brands";
-import { Logo } from "@/components/agent/AgentMark";
+import { Logo } from "@/components/shared/Logo";
 import { MARK_SIZE, type MarkSize } from "@/components/shared/mark-size";
 import { cn } from "@/lib/utils";
 

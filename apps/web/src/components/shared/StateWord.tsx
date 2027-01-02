@@ -2,37 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
+import type { StateTone } from "@/lib/state-tone";
 import { cn } from "@/lib/utils";
 
-/** One meaning set per hue (look ruling §1.2); lib/state-tone.ts picks them. */
-export type StateTone =
-	| "danger"
-	| "warn"
-	| "ok"
-	| "live"
-	| "accent"
-	| "neutral"
-	| "quiet"
-	| "sev-high"
-	| "sev-low"
-	/** @deprecated danger; the last look PR removes the old names. */
-	| "critical"
-	/** @deprecated sev-high */
-	| "high"
-	/** @deprecated warn */
-	| "medium"
-	/** @deprecated sev-low */
-	| "low"
-	/** @deprecated quiet */
-	| "info"
-	/** @deprecated warn */
-	| "stale"
-	/** @deprecated live */
-	| "active"
-	/** @deprecated ok */
-	| "done"
-	/** @deprecated danger */
-	| "failed";
+export type { StateTone };
 
 const toneVar: Record<StateTone, string> = {
 	danger: "var(--danger)",

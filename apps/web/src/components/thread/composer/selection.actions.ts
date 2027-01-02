@@ -8,13 +8,9 @@ import {
 	MessagesSquare,
 	Quote,
 } from "lucide-react";
-import {
-	defineAction,
-	defineObject,
-	type Facts,
-} from "@/components/kit/actions";
+import { defineAction, defineObject, type Facts } from "@/lib/actions/actions";
 import { copyPending } from "@/lib/clipboard";
-import type { QuoteChip } from "./quote";
+import type { QuoteChip } from "@/lib/quote";
 
 /** Text selected in a transcript or a tool's output. */
 export interface SelectionCtx {

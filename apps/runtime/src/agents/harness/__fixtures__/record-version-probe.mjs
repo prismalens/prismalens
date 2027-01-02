@@ -44,4 +44,8 @@ if (process.argv.includes("--version")) {
 	} else {
 		record();
 	}
+} else if (existsSync(join(dir, "pause-session"))) {
+	writeFileSync(join(dir, "session-held"), "");
+	while (!existsSync(join(dir, "release-session")))
+		await new Promise((resolve) => setTimeout(resolve, 50));
 }

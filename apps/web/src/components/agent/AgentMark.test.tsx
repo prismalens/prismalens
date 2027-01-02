@@ -10,8 +10,9 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
 import { BRANDS, brandOf, brandUrl } from "@/assets/brands";
+import { Logo } from "@/components/shared/Logo";
 import type { MarkSize } from "@/components/shared/mark-size";
-import { AgentMark, Logo, RegistryMark } from "./AgentMark";
+import { AgentMark, RegistryMark } from "./AgentMark";
 
 function render(node: React.ReactNode) {
 	const host = document.createElement("div");

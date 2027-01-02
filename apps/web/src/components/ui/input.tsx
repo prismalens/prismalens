@@ -3,7 +3,7 @@
 
 import * as React from "react";
 
-import { composing } from "@/components/kit/edges";
+import { composing } from "@/lib/edges";
 import { cn } from "@/lib/utils";
 
 const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(

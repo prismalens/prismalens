@@ -10,11 +10,7 @@ import {
 	GitMerge,
 	RefreshCw,
 } from "lucide-react";
-import {
-	defineAction,
-	defineObject,
-	type Facts,
-} from "@/components/kit/actions";
+import { defineAction, defineObject, type Facts } from "@/lib/actions/actions";
 
 /** A thread's git state on its header chip and the details card: each state's next steps. */
 export interface GitStateCtx {

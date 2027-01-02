@@ -48,7 +48,11 @@ let capturedProps: {
 		effort?: string | null;
 	}) => void;
 	locked?: boolean;
-	choice?: { model: string; effort: string | null };
+	choice?: {
+		model: string;
+		effort: string | null;
+		accessLevel: string | null;
+	};
 	blockedReason?: string | null;
 	placeholder?: string;
 	sendLabel?: string;
@@ -89,7 +93,11 @@ vi.mock("./Composer", () => ({
 			effort?: string | null;
 		}) => void;
 		locked?: boolean;
-		choice?: { model: string; effort: string | null };
+		choice?: {
+			model: string;
+			effort: string | null;
+			accessLevel: string | null;
+		};
 		blockedReason?: string | null;
 		placeholder?: string;
 		sendLabel?: string;
@@ -206,6 +214,11 @@ vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
 				checked: { outcome: "answers-acp" },
 			},
 			{ id: "codex", label: "Codex", checked: { outcome: "answers-acp" } },
+			{
+				id: "opencode",
+				label: "OpenCode",
+				checked: { outcome: "answers-acp" },
+			},
 		],
 		effective: undefined,
 		model: "base-model",
@@ -631,6 +644,30 @@ describe("ThreadPage send handling (#1024)", () => {
 			});
 			expect(capturedProps.locked).toBe(true);
 		});
+
+		it.each([
+			["auto", null],
+			["auto-edits", "auto-edits"],
+		])(
+			"with no answer from the handoff preview, a move of a thread at %s to OpenCode shows %s",
+			async (held, shown) => {
+				const before = invState.thread.accessLevel;
+				invState.isActive = false;
+				invState.thread.accessLevel = held;
+				try {
+					await act(async () => {
+						root.render(<ThreadPage id="inv-1" />);
+					});
+					expect(capturedProps.choice?.accessLevel).toBe(held);
+					await act(async () =>
+						capturedProps.onChoice?.({ harnessId: "opencode" }),
+					);
+					expect(capturedProps.choice?.accessLevel).toBe(shown);
+				} finally {
+					invState.thread.accessLevel = before;
+				}
+			},
+		);
 
 		it("sends a picked model and effort with the next follow-up only, then the run's own again", async () => {
 			invState.isActive = false;

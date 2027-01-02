@@ -8,8 +8,8 @@ import { TOOL_LINE, ToolLineChevron } from "@/components/kit/ToolLine";
 import { CODE_STYLE, POOL } from "@/components/run/code-view";
 import { Hint } from "@/components/shared/Hint";
 import { Empty, Loading, Problem } from "@/components/shared/State";
-import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";
 import { usePrFiles } from "@/lib/api/hooks/use-fix-thread";
+import { DIFF_THEMES } from "@/lib/diff-themes";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { cn } from "@/lib/utils";
 

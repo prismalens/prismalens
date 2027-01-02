@@ -2,7 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import { ORPCError } from "@orpc/server";
-import { type SharedSet, settingsContract } from "@prismalens/wire";
+import {
+	RUNTIME_HOST_ONLY,
+	type SharedSet,
+	settingsContract,
+} from "@prismalens/wire";
 import type { HarnessId } from "@prismalens/wire/config/harness";
 import {
 	AgentSetupError,
@@ -313,6 +317,18 @@ export class SettingsController {
 						input.harness as HarnessId,
 						input.label,
 					);
+				} catch (error) {
+					if (error instanceof HarnessSettingsError)
+						throw new ORPCError(error.code, { message: error.message });
+					throw error;
+				}
+			}),
+			updateInstance: implement(
+				settingsContract.harnesses.updateInstance,
+			).handler(async ({ input, context }) => {
+				requireOwner(context.request, RUNTIME_HOST_ONLY);
+				try {
+					return await this.harnessService.updateInstance(input);
 				} catch (error) {
 					if (error instanceof HarnessSettingsError)
 						throw new ORPCError(error.code, { message: error.message });

@@ -5,7 +5,6 @@ import {
 	HARNESS_REGISTRY,
 	type HarnessDescriptor,
 } from "@prismalens/wire/config/harness";
-import { settingOf } from "@/components/kit/registry";
 import { SettingRow } from "@/components/shared/SettingRow";
 import {
 	Select,
@@ -15,6 +14,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { settingOf } from "@/lib/actions/registry";
 import { useHarnessSettings, useUpdateHarnessSettings } from "@/lib/api/hooks";
 
 export type ColdResume = "ask" | "compact" | "send";

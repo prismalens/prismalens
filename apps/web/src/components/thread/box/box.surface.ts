@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { defineSurface } from "@/components/kit/actions";
+import { defineSurface } from "@/lib/actions/actions";
 
 /** One section of the details box: what its own row does, then the way to move and hide it without a mouse. */
 export const threadBox = defineSurface({

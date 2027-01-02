@@ -4,6 +4,7 @@
 		"outDir": "./dist",
 		"rootDir": "./src",
 		"resolveJsonModule": true,
+		"types": ["node"],
 		"allowImportingTsExtensions": true,
 		"rewriteRelativeImportExtensions": true
 	},

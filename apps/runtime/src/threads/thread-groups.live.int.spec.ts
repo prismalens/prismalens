@@ -93,7 +93,8 @@ async function rollNextTransactionBack() {
 	const prisma = await pl.prisma();
 	const real = prisma.$transaction.bind(prisma) as (...args: unknown[]) => Promise<unknown>;
 	let armed = true;
-	return vi.spyOn(prisma, "$transaction", "get").mockReturnValue(((...args: unknown[]) => {
+	const target: { $transaction: unknown } = prisma;
+	return vi.spyOn(target, "$transaction", "get").mockReturnValue(((...args: unknown[]) => {
 		const [run, ...rest] = args;
 		if (!armed || typeof run !== "function") return real(...args);
 		armed = false;

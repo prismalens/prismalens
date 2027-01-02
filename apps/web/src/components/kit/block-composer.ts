@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	quoteOf,
-	sendQuote,
-	sendReference,
-} from "@/components/thread/composer/quote";
 import { notice } from "@/lib/feedback";
+import { quoteOf, sendQuote, sendReference } from "@/lib/quote";
 import { blockSourceView } from "./block-sources";
 import type { BlockSource } from "./blocks";
 

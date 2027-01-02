@@ -4,6 +4,7 @@
 import type { AccessLevel } from "@prismalens/wire/config/harness";
 import type { QueryKey } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
+import type { MarkId } from "@/lib/marks";
 import type {
 	ActionObjects as GeneratedActionObjects,
 	ObjectContexts as GeneratedObjectContexts,
@@ -11,7 +12,6 @@ import type {
 	SurfaceObjects as GeneratedSurfaceObjects,
 } from "@/registry/registry.gen";
 import type { Concurrency, RunIo } from "./admission";
-import type { MarkId } from "./marks";
 import type { MenuEntry } from "./menu-entries";
 
 export { defineObject } from "@prismalens/wire/registry";

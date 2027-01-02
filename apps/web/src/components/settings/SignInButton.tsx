@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { HarnessStatus } from "@prismalens/wire";
-import { CommandChip } from "@/components/ui/command-chip";
+import { CommandChip } from "@/components/kit/command-chip";
 import { signInCommand } from "@/lib/failure-words";
 import { cn } from "@/lib/utils";
 import { StagedCommand } from "./StagedCommand";

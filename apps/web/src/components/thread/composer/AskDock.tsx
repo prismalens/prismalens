@@ -16,10 +16,8 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { composing } from "@/components/kit/edges";
 import { fact } from "@/components/kit/fact";
 import { Mark } from "@/components/kit/Mark";
-import { markLook, reachOf } from "@/components/kit/marks";
 import { OptionMark } from "@/components/kit/OptionMark";
 import { Surface } from "@/components/kit/Surface";
 import { AskAnswers } from "@/components/shared/AskAnswers";
@@ -67,8 +65,10 @@ import {
 } from "@/lib/ask-lines";
 import { setAskPicks, useAskPicks } from "@/lib/ask-picks";
 import { askRefusal } from "@/lib/ask-refusal";
+import { composing } from "@/lib/edges";
 import { formatClock, formatDateTimeUtc } from "@/lib/format-time";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { markLook, reachOf } from "@/lib/marks";
 import { takesKeys } from "@/lib/takes-keys";
 import { cn } from "@/lib/utils";
 import type { AutoDecision } from "./decided";

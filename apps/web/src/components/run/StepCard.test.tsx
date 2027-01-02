@@ -8,8 +8,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/lib/providers/theme-provider";
+import { deriveSteps, type RunStep } from "@/lib/run-steps";
 import { terminalStore } from "@/lib/terminal/store";
-import { deriveSteps, type RunStep } from "./run-steps";
 import { StepCard } from "./StepCard";
 
 let availability: TerminalAvailability | undefined;

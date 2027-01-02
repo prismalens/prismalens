@@ -831,6 +831,7 @@ export class DispatchService {
 						harness: to.harness,
 						agentInstance: to.agentInstance ?? null,
 						agentMode: null,
+						...(to.accessLevel ? { accessLevel: to.accessLevel } : {}),
 						model: to.model,
 						effort: to.effort,
 						speed: to.speed ?? null,
@@ -838,7 +839,7 @@ export class DispatchService {
 						usage: null,
 					};
 				}),
-			recordReturn: (id, harness, instance) =>
+			recordReturn: (id, harness, instance, accessLevel) =>
 				this.editSessions(id, (sessions) => {
 					const own = sessions[sessionKey(harness, instance)];
 					return own
@@ -846,6 +847,7 @@ export class DispatchService {
 								harness,
 								agentInstance: instance ?? null,
 								agentMode: null,
+								...(accessLevel ? { accessLevel } : {}),
 								model: own.model,
 								effort: own.effort,
 								speed: own.speed ?? null,
@@ -2148,7 +2150,11 @@ export class DispatchService {
 		const checkouts = await this.borrowedCheckouts(id, row.repositoryId);
 		if (!session.recreate) await this.requireWorktrees(id);
 		for (const path of checkouts) await this.freeCheckout(path);
-		const accessLevel = to.accessLevel ?? this.followUpLevel(row);
+		const threadLevel = this.followUpLevel(row);
+		const accessLevel =
+			to.accessLevel ?? (await this.levelAt(row, plan, threadLevel));
+		const levelWas =
+			!to.accessLevel && accessLevel !== threadLevel ? threadLevel : undefined;
 		const restore = {
 			// A thread whose folder was made again is not failed any more.
 			...(session.recreate
@@ -2176,6 +2182,7 @@ export class DispatchService {
 				? {}
 				: { thread: held ?? (await this.threadRunOf(row)) }),
 			...(accessLevel ? { accessLevel } : {}),
+			...(levelWas ? { levelWas } : {}),
 			// A skip names the cut turn, so a second tab's skip reads as already resuming.
 			...(session.setAsideTurn
 				? {
@@ -2569,6 +2576,17 @@ export class DispatchService {
 		return AccessLevelSchema.safeParse(row.accessLevel).data;
 	}
 
+	/** The level the thread's next turn takes on `to`: another agent may not offer the thread's own. */
+	async levelAt(
+		row: { harness: string | null; accessLevel: string | null },
+		to: { harness: HarnessId; agentInstance?: string | null },
+		own = this.followUpLevel(row),
+	): Promise<AccessLevel | undefined> {
+		return own && to.harness !== row.harness
+			? this.harnessService.levelOn(to.harness, own, to.agentInstance)
+			: own;
+	}
+
 	/** A restart cut the run off and no follow-up has run since, so the agent must be told. */
 	async afterRestart(id: string, endReason: string | null): Promise<boolean> {
 		if (endReason !== "interrupted") return false;
@@ -2601,6 +2619,7 @@ export class DispatchService {
 			effort?: string | null;
 			speed?: string | null;
 			acpSessionId?: string | null;
+			accessLevel?: AccessLevel;
 			usage?: null;
 		} | null,
 	): Promise<void> {
@@ -2660,6 +2679,7 @@ export class DispatchService {
 					: agentSessionsOf(row.agentSessions)[key]?.model;
 		const selection = await this.harnessService.resolveSelection({
 			harness: plan.harness,
+			agentInstance: plan.agentInstance,
 			...(model !== undefined ? { model } : {}),
 		});
 		return {

@@ -37,6 +37,7 @@ import { getAppDataDir } from "../../host/config/index.js";
 import { Logger } from "../../host/logger/index.js";
 import { modelFactsOf } from "../engine/index.js";
 import { configStamp } from "./agent-config.js";
+import type { ResolvedInstance } from "./agent-instance.service.js";
 
 export const OPERATOR_CATALOGUE_FILE = "model-catalogue.json";
 
@@ -433,8 +434,13 @@ export class HarnessModelsService {
 		);
 	}
 
-	versionRefusal(harness: HarnessId, instance: string): string | null {
-		const newest = [this.checked(instance), this.checked(harness)]
+	/** An instance with its own program is judged by its own check; one on the agent's program by either's newest. */
+	versionRefusal({
+		key,
+		harness,
+		command,
+	}: Pick<ResolvedInstance, "key" | "harness" | "command">): string | null {
+		const newest = [this.checked(key), command ? null : this.checked(harness)]
 			.filter((check) => !!check?.version)
 			.sort(
 				(left, right) =>

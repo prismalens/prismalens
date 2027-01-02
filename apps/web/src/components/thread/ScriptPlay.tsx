@@ -3,11 +3,11 @@
 
 import type { ProjectScript } from "@prismalens/wire";
 import { useSyncExternalStore } from "react";
-import { PlaySign } from "@/components/kit/signs";
 import { Hint } from "@/components/shared/Hint";
 import { Press } from "@/components/shared/Press";
 import { Ring } from "@/components/shared/Ring";
 import { Swap } from "@/components/shared/Stay";
+import { PlaySign } from "@/lib/signs";
 import { scriptKey, type TerminalStore } from "@/lib/terminal/store";
 import { cn } from "@/lib/utils";
 import { SMALL } from "./box/BoxRow";

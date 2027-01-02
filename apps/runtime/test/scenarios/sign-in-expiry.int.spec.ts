@@ -8,8 +8,12 @@ import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun, setFakeOpenError } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import type { DispatchService } from "../../src/threads/dispatch/dispatch.service.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import {
+	changeThreadRow,
+	gateAdmissions,
+	readThreadRow,
+} from "./support/helpers-projects.js";
 
 vi.setConfig({ testTimeout: 40_000 });
 
@@ -50,7 +54,7 @@ async function events(id: string): Promise<Event[]> {
 }
 
 async function row(id: string) {
-	return (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
+	return readThreadRow(pl, id);
 }
 
 const settled = (r: { status: string; liveTurn: unknown; cutTurnId: string | null }) =>
@@ -200,20 +204,16 @@ describe("A sign-in that expires mid-turn keeps the turn (#1334 L6)", () => {
 		const { id, sessionId, cut } = await cutFollowUp("sign-in-lapse", text);
 		const before = sessionPrompts(sessionId).length;
 
-		const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
-		const dispatch = pl.resolve<DispatchService>(DispatchService)!;
-		const admit = dispatch.withAdmission.bind(dispatch);
 		let release!: () => void;
 		const start = new Promise<void>((resolve) => { release = resolve; });
 		let arrivals = 0;
-		const admission = vi.spyOn(dispatch, "withAdmission").mockImplementation(async (thread, work) => {
+		const admission = await gateAdmissions(pl, async (thread) => {
 			if (thread === id) {
 				arrivals++;
 				if (arrivals === 1) await vi.waitUntil(() => arrivals >= 2, { timeout: 10_000 });
 				else if (arrivals === 2) await vi.waitUntil(() => arrivals >= 3, { timeout: 10_000 });
 				else if (arrivals === 3) await start;
 			}
-			return admit(thread, work);
 		});
 		try {
 			const resume = () => pl.fetchAs("POST", `${threadPath(id)}/resume`, { turnId: cut.cutTurnId });
@@ -315,7 +315,7 @@ describe("A sign-in that expires mid-turn keeps the turn (#1334 L6)", () => {
 		await pl.api(`${threadPath(first.id)}/messages`, { method: "POST", body: { text } });
 		const cut = await eventually(() => row(first.id), (r) => settled(r), "the reopen to be refused", 25_000);
 		expect(cut.cutCause).toBe("sign_in");
-		await (await pl.prisma()).thread.update({ where: { id: first.id }, data: { eventsLost: 3 } });
+		await changeThreadRow(pl, first.id, { eventsLost: 3 });
 
 		setFakeOpenError(null, pl.fakeState);
 		const res = await pl.fetchAs("POST", `${threadPath(first.id)}/resume`, { turnId: cut.cutTurnId });

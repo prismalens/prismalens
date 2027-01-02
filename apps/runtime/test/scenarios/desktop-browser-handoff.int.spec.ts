@@ -11,6 +11,13 @@ import type { DesktopChannel } from "../../src/host/browser/desktop-browser.js";
 import type { BrowserToolCall } from "../../src/transport/gateway/tools/browser.js";
 import { DesktopPeer } from "./support/desktop-peer.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import {
+	closeHostEngine,
+	holdDesktopTabWait,
+	holdTimers,
+	threadBrowser,
+	useDesktopChannel,
+} from "./support/helpers-projects.js";
 
 vi.setConfig({ testTimeout: 20_000 }); // slowest test 1320 ms; a cold streamed engine start can take its 20 s limit
 
@@ -22,17 +29,7 @@ const pl = new ScenarioApp();
 const peer = new DesktopPeer();
 
 const wire = vi.hoisted(() => ({ channel: undefined as DesktopChannel | undefined }));
-vi.mock(import("../../src/host/browser/desktop-browser.js"), async (original) => {
-	const real = await original();
-	return {
-		...real,
-		DesktopBrowser: class extends real.DesktopBrowser {
-			constructor() {
-				super(wire.channel);
-			}
-		},
-	};
-});
+useDesktopChannel(wire);
 
 /** Counts every press that reaches the page; the button is off until a test turns it on. */
 const PAGE = `<!doctype html><title>Handoff</title><button disabled>Go</button>
@@ -58,8 +55,7 @@ beforeAll(async () => {
 	await peer.start();
 	wire.channel = peer;
 	await pl.boot();
-	const { BrowserHostService } = await import("../../src/host/browser/browser-host.service.js");
-	host = pl.resolve<BrowserHostService>(BrowserHostService) as BrowserHostService;
+	host = await threadBrowser(pl);
 }, 255_000); // the engine's three tries, then the 120 s boot
 
 afterAll(async () => {
@@ -260,8 +256,7 @@ describe("The host's own engine closing (#1411)", () => {
 		await open(id);
 		peer.setWindow(true);
 		await heard();
-		const engine = (host as unknown as { engine: { context: { close(): Promise<void> } } | null }).engine;
-		await engine?.context.close();
+		await closeHostEngine(host);
 		await heard();
 		expect(host.threadTabs(id).map((t) => t.id)).toStrictEqual([tab]);
 	});
@@ -293,17 +288,8 @@ describe("A desktop window that cannot hold a tab (#1411)", () => {
 	});
 
 	it("Given a window that never attaches the tab, When 10 s pass, Then the tab is closed there and opens streamed", async () => {
-		const clock = await import("../../src/host/clock.js");
 		const armed: Array<() => void> = [];
-		// Only the tab's own wait: other work in the app, such as a git read, arms 10 s timers on this clock too.
-		const forTab = () => new Error().stack?.includes("desktop-browser.ts");
-		clock.useTimers({
-			setTimeout: ((fn: () => void, ms?: number) =>
-				ms === 10_000 && forTab() ? armed.push(fn) : setTimeout(fn, ms)) as typeof setTimeout,
-			clearTimeout,
-			setInterval,
-			clearInterval,
-		});
+		await holdDesktopTabWait(armed);
 		peer.attaches = false;
 		const asked = peer.heard.length;
 		try {
@@ -317,7 +303,7 @@ describe("A desktop window that cannot hold a tab (#1411)", () => {
 			expect(slot).toBe(undefined);
 			expect(host.threadTabs("never-attaches")).toMatchObject([{ id: tab, url: `${base}/`, ownSignIns: true }]);
 		} finally {
-			clock.useTimers(null);
+			await holdTimers(null);
 			peer.attaches = true;
 		}
 	});
@@ -376,15 +362,8 @@ describe("Clear signs out of both browsers (#1411)", () => {
 	});
 
 	it("Given a clear that timed out, When its late answer arrives during the next clear, Then the next clear keeps its own answer", async () => {
-		const clock = await import("../../src/host/clock.js");
 		const timeouts: Array<() => void> = [];
-		clock.useTimers({
-			setTimeout: ((fn: () => void, ms?: number) =>
-				ms === 15_000 ? timeouts.push(fn) : setTimeout(fn, ms)) as typeof setTimeout,
-			clearTimeout,
-			setInterval,
-			clearInterval,
-		});
+		await holdTimers(15_000, timeouts);
 		const held: Array<() => void> = [];
 		peer.heldClears = held;
 		try {
@@ -400,7 +379,7 @@ describe("Clear signs out of both browsers (#1411)", () => {
 			held[1]?.();
 			expect(await second).toStrictEqual({ desktop: false, web: true });
 		} finally {
-			clock.useTimers(null);
+			await holdTimers(null);
 			peer.heldClears = null;
 			peer.clears = true;
 		}

@@ -537,7 +537,8 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 		const prisma = await pl.prisma();
 		const real = prisma.$transaction.bind(prisma) as (...args: unknown[]) => Promise<unknown>;
 		let armed = true;
-		return vi.spyOn(prisma, "$transaction", "get").mockReturnValue(((...args: unknown[]) => {
+		const target: { $transaction: unknown } = prisma;
+		return vi.spyOn(target, "$transaction", "get").mockReturnValue(((...args: unknown[]) => {
 			if (!armed) return real(...args);
 			armed = false;
 			return real(...args).then(async (result) => {

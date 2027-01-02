@@ -7,14 +7,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
+import { CommandChip } from "@/components/kit/command-chip";
 import { Text } from "@/components/kit/Text";
 import { FormDialog } from "@/components/shared/FormDialog";
 import { InlineCode } from "@/components/shared/InlineCode";
 import { Mono } from "@/components/shared/Mono";
 import { MutationError } from "@/components/shared/MutationError";
-import { RunInTerminalSent } from "@/components/terminal/RunInTerminal";
+import { RunInTerminalSent } from "@/components/shared/RunInTerminal";
 import { Button } from "@/components/ui/button";
-import { CommandChip } from "@/components/ui/command-chip";
 import { Input } from "@/components/ui/input";
 import {
 	Select,
@@ -34,15 +34,10 @@ import { useManagedInstall } from "@/lib/api/hooks/use-managed-agents";
 import { failedCheckLabel } from "@/lib/failure-words";
 import { cn } from "@/lib/utils";
 import { AcpRegistrySearch } from "./AcpRegistrySearch";
-import {
-	agentState,
-	EnvironmentRows,
-	errorText,
-	parseArgs,
-	RuntimeFields,
-} from "./AgentDetail";
+import { agentState, EnvironmentRows, RuntimeFields } from "./AgentDetail";
 import { apiKeyVars, EnvVarNotes } from "./agent-env";
 import { installText } from "./install-text";
+import { errorText, parseArgs } from "./runtime-fields";
 import { SignInButton } from "./SignInButton";
 import { StepList } from "./SourceConnectDialog";
 import { useAbout } from "./use-about";

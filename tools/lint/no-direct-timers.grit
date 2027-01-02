@@ -1,28 +1,16 @@
-// The app arms every timer through the engine's clock door, so a test that fakes the app's
-// timers leaves library timers (Prisma's transaction timeout) real (#1334). Engine and API.
+// The app clears every timer through the engine's clock door: a direct clear cannot clear a timer a
+// test's app clock armed (#1334). Arming one is the Effect checker's rule (tsconfig.effect.json).
 language js
 
 or {
-	`setTimeout($...)` as $c where {
-		register_diagnostic(span=$c, message="Arm the timer through clock.setTimeout (engine src/clock.ts, API core/clock.ts); a direct one escapes a test's app clock.", severity="error")
-	},
 	`clearTimeout($...)` as $c where {
 		register_diagnostic(span=$c, message="Clear the timer through clock.clearTimeout; a direct clear cannot clear a timer the app clock armed.", severity="error")
-	},
-	`setInterval($...)` as $c where {
-		register_diagnostic(span=$c, message="Arm the interval through clock.setInterval; a direct one escapes a test's app clock.", severity="error")
 	},
 	`clearInterval($...)` as $c where {
 		register_diagnostic(span=$c, message="Clear the interval through clock.clearInterval; a direct clear cannot clear one the app clock armed.", severity="error")
 	},
-	`globalThis.setTimeout($...)` as $c where {
-		register_diagnostic(span=$c, message="Arm the timer through clock.setTimeout; a direct one escapes a test's app clock.", severity="error")
-	},
 	`globalThis.clearTimeout($...)` as $c where {
 		register_diagnostic(span=$c, message="Clear the timer through clock.clearTimeout; a direct clear cannot clear a timer the app clock armed.", severity="error")
-	},
-	`globalThis.setInterval($...)` as $c where {
-		register_diagnostic(span=$c, message="Arm the interval through clock.setInterval; a direct one escapes a test's app clock.", severity="error")
 	},
 	`globalThis.clearInterval($...)` as $c where {
 		register_diagnostic(span=$c, message="Clear the interval through clock.clearInterval; a direct clear cannot clear one the app clock armed.", severity="error")

@@ -8,6 +8,7 @@ import { liveChanges } from "../../transport/live/live-changes.js";
 import { type Prisma, prisma, refuseConnections } from "../index.js";
 
 /** Every write is noted for the live change stream after it succeeds, a transaction's after it commits (walk f27). */
+/** Query hooks add no members, so both extended clients keep the plain client's type: a transaction's `tx` is `Prisma.TransactionClient`. */
 const all = prisma.$extends({
 	query: {
 		$allModels: {
@@ -18,7 +19,7 @@ const all = prisma.$extends({
 			},
 		},
 	},
-});
+}) as unknown as typeof prisma;
 
 const READS = new Set([
 	"findMany",
@@ -61,7 +62,7 @@ const db = all.$extends({
 			},
 		},
 	},
-}) as unknown as typeof all; // same API; a second extension's type is too deep for tsc
+}) as unknown as typeof prisma; // a second extension's type is too deep for tsc
 
 const afterCommit = <T extends (...args: never[]) => unknown>(bound: T): T => {
 	const run = bound as unknown as (...args: unknown[]) => Promise<unknown>;

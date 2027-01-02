@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { defineSurface } from "@/components/kit/actions";
+import { defineSurface } from "@/lib/actions/actions";
 
 /** Stop is listed first on purpose: the kit draws it last, behind a separator. */
 export const sampleRow = defineSurface({

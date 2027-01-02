@@ -6,8 +6,8 @@ import { type RefObject, useRef, useState } from "react";
 import { Hint } from "@/components/shared/Hint";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { titleRowHeight } from "@/lib/desktop";
+import { escapedHere, plainKey } from "@/lib/edges";
 import { cn } from "@/lib/utils";
-import { escapedHere, plainKey } from "./edges";
 import { type Handoff, useHandoff } from "./Menu";
 import { FAMILY_CLASS, type KitPopoverProps, SURFACE } from "./Popover";
 

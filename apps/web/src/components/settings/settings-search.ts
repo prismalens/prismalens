@@ -3,7 +3,7 @@
 
 import type { Preview } from "@prismalens/wire";
 import type { PreviewId } from "@prismalens/wire/config/previews";
-import { allSettings, settingOf } from "@/components/kit/registry";
+import { allSettings, settingOf } from "@/lib/actions/registry";
 import { previewIsOn } from "@/lib/api/hooks/use-previews-orpc";
 import { desktopBridge } from "@/lib/desktop";
 import { shortcuts } from "@/lib/shortcuts";

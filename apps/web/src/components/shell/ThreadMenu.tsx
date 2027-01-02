@@ -13,14 +13,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { MoreHorizontal } from "lucide-react";
 import { type ReactElement, useEffect, useRef, useState } from "react";
-import { setPageSurface } from "@/components/kit/active-surface";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
 import { FormDialog } from "@/components/shared/FormDialog";
 import { primeAside } from "@/components/thread/aside-bus";
-import { openNewThread } from "@/components/thread/composer/quote";
 import { Input } from "@/components/ui/input";
 import { archivedNow, userMovedThreads } from "@/hooks/use-list-hold";
 import { useOperator } from "@/hooks/use-operator";
+import { setPageSurface } from "@/lib/actions/active-surface";
 import {
 	threadMenuMutations,
 	useRenameThread,
@@ -31,6 +30,7 @@ import { getErrorMessage } from "@/lib/get-error-message";
 import { lazyPart } from "@/lib/lazy";
 import { openRow } from "@/lib/open-row";
 import { PROJECT_SETTINGS_ANCHOR } from "@/lib/project-source";
+import { openNewThread } from "@/lib/quote";
 import { senderName } from "@/lib/sender";
 import { settleEndsLine } from "@/lib/settle-holds";
 import { threadLink } from "@/lib/thread-rows";

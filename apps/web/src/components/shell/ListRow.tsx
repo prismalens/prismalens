@@ -19,11 +19,9 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { StartedByMark } from "@/components/agent/MarkBadges";
 import { fact } from "@/components/kit/fact";
-import { StartedByMark } from "@/components/kit/MarkBadges";
-import { relTime } from "@/components/kit/rel-time";
 import { statusWord } from "@/components/kit/Status";
-import { NoProjectSign } from "@/components/kit/signs";
 import { Hint } from "@/components/shared/Hint";
 import { MARK_SIZE } from "@/components/shared/mark-size";
 import { Problem } from "@/components/shared/State";
@@ -42,6 +40,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { lazyPart } from "@/lib/lazy";
+import { relTime } from "@/lib/rel-time";
+import { NoProjectSign } from "@/lib/signs";
 import type { ListNode } from "@/lib/thread-list";
 import { threadLink } from "@/lib/thread-rows";
 import {

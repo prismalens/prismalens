@@ -6,9 +6,9 @@ import { MessageResponse } from "@/components/ai/message";
 import { Block } from "@/components/kit/Block";
 import { BlockThread } from "@/components/kit/blocks";
 import { SurfaceMore } from "@/components/kit/Surface";
+import { commandBlock, logTailBlock } from "@/components/kit/step.blocks";
 import { ToolLine } from "@/components/kit/ToolLine";
 import { ArtifactCard } from "@/components/run/ArtifactCard";
-import { commandBlock, logTailBlock } from "@/components/run/step.blocks";
 import { errorDetailBlock } from "@/components/thread/transcript.blocks";
 
 const TABLE_MD = [
@@ -23,6 +23,7 @@ const LONG_DIFF_MD = [
 	"```",
 ].join("\n");
 
+import { CommandChip } from "@/components/kit/command-chip";
 import {
 	diffHunkBlock,
 	fileExcerptBlock,
@@ -38,7 +39,6 @@ import {
 	RewindRowsProvider,
 	rewindNodes,
 } from "@/components/thread/transcript/nodes.rewind";
-import { CommandChip } from "@/components/ui/command-chip";
 import type { GallerySection } from "./gallery";
 import { fixtureId } from "./gallery";
 

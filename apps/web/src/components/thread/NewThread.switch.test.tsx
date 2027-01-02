@@ -8,8 +8,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pickerList } from "@/components/kit/Picker";
+import { seedNewThread } from "@/lib/quote";
 import type { ComposerProps, SlashCommand } from "./Composer";
-import { seedNewThread } from "./composer/quote";
 import { NewThread } from "./NewThread";
 
 let instances: AgentInstance[] = [];

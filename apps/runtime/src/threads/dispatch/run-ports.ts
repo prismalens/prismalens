@@ -143,6 +143,8 @@ export interface RunPorts {
 			effort: string | null;
 			speed?: string | null;
 			acpSessionId: string | null;
+			/** The level it runs at, where the agent doesn't offer the thread's. */
+			accessLevel?: AccessLevel;
 		},
 	): Promise<void>;
 	/**
@@ -153,6 +155,7 @@ export interface RunPorts {
 		id: string,
 		harness: HarnessId,
 		instance?: string | null,
+		accessLevel?: AccessLevel,
 	): Promise<void>;
 	/** What a return's agent accepted (#1168): the thread's and its own session's from now on. */
 	recordAccepted?(

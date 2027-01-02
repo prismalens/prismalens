@@ -624,7 +624,7 @@ ${"b".repeat(1999)}…
 			const row = await find(a);
 			await rerun(src, "Second attempt");
 			return row;
-		}) as typeof find);
+		}) as never);
 		const r = await tool()(reader, { threadId: src, key: "main:0" });
 		spy.mockRestore();
 		expect(r.isError).toBe(true);

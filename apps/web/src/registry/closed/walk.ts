@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { defineClosed } from "@prismalens/wire/registry";
-import type { SurfaceId } from "@/components/kit/actions";
+import type { SurfaceId } from "@/lib/actions/actions";
 import type { CategoryId } from "./category";
 
 interface Walk {

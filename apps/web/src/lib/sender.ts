@@ -7,7 +7,7 @@ import {
 	partsOf,
 	type SaidMessage,
 } from "@prismalens/wire";
-import { markLook } from "@/components/kit/marks";
+import { markLook } from "@/lib/marks";
 
 /** Who sent a message, as a row says it: "You", a thread or job by name, or PrismaLens. */
 export function senderName(m: SaidMessage): string {

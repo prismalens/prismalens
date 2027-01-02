@@ -34,4 +34,15 @@ const PopoverContent = React.forwardRef<
 ));
 PopoverContent.displayName = PopoverPrimitive.Content.displayName;
 
-export { Popover, PopoverAnchor, PopoverContent, PopoverTrigger };
+/** For a popover that draws its own panel. */
+const PopoverPortal = PopoverPrimitive.Portal;
+const PopoverRawContent = PopoverPrimitive.Content;
+
+export {
+	Popover,
+	PopoverAnchor,
+	PopoverContent,
+	PopoverPortal,
+	PopoverRawContent,
+	PopoverTrigger,
+};

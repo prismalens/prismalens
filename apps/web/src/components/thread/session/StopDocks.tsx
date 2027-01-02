@@ -10,11 +10,11 @@ import { interruptedAt, interruptedLabel } from "@prismalens/wire";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
-import { actionById } from "@/components/kit/registry";
 import { Status } from "@/components/kit/Status";
 import { Strip, StripAction } from "@/components/kit/Strip";
 import { MutationError } from "@/components/shared/MutationError";
 import { useNow } from "@/hooks/use-now";
+import { actionById } from "@/lib/actions/registry";
 import { agentFacts } from "@/lib/agent-facts";
 import { useRunScheduleNow } from "@/lib/api/hooks/use-schedules-orpc";
 import {

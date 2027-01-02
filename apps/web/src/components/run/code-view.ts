@@ -3,7 +3,7 @@
 
 import DiffsWorker from "@pierre/diffs/worker/worker.js?worker";
 import type { CSSProperties } from "react";
-import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";
+import { DIFF_THEMES } from "@/lib/diff-themes";
 
 /** What every `@pierre/diffs` view of code shares: its workers, theme and type. */
 export const POOL = {

@@ -3,11 +3,7 @@
 
 import type { QueryKey } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
-import {
-	defineAction,
-	defineObject,
-	type Facts,
-} from "@/components/kit/actions";
+import { defineAction, defineObject, type Facts } from "@/lib/actions/actions";
 
 /** A saved connection's Test button: it writes the connection's status and last error. */
 export interface ConnectionTestCtx {

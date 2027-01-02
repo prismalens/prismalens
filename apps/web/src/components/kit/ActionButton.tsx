@@ -7,20 +7,20 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { Button } from "@/components/ui/button";
-import type { ActionCtx, ActionId } from "./actions";
+import type { ActionCtx, ActionId } from "@/lib/actions/actions";
 import {
 	admissionVersion,
 	isPending,
 	keptStep,
 	type Outcome,
 	subscribeAdmission,
-} from "./admission";
+} from "@/lib/actions/admission";
 import {
 	actionKey,
 	actionPending,
 	dispatchAction,
 	runAction,
-} from "./registry";
+} from "@/lib/actions/registry";
 
 /** True while this action runs on this target, from any entry point; re-renders when it settles. */
 export function useActionPending<Id extends ActionId>(

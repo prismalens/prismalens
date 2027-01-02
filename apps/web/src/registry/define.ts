@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { Define } from "@prismalens/wire/registry";
-import { defineAction, defineSurface } from "@/components/kit/actions";
+import { defineAction, defineSurface } from "@/lib/actions/actions";
 import {
 	defineArea,
 	defineBehaviour,

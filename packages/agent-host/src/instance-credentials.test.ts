@@ -45,7 +45,7 @@ describe("isolated instance credentials", () => {
 		expect(env).toMatchObject({ ...config, XDG_DATA_HOME: join(instanceHome, "data") });
 	});
 
-	it("inherits Claude’s lowercase endpoint, strips credentials across environment layers, and sets the instance config directory", () => {
+	it("inherits Claude’s lowercase endpoint, keeps the credential stored for the instance, strips every other one, and sets the instance config directory", () => {
 		const env = planLaunch({
 			agent: "claude-code", level: "supervised", launch: { command: "claude-agent-acp", env: { CLAUDE_CODE_OAUTH_TOKEN: "launch" } },
 			cwd: "/w", runDir: "/run", instanceHome: "/instance home",
@@ -54,7 +54,8 @@ describe("isolated instance credentials", () => {
 			stored: { anthropic_api_key: "stored" }, overrides: { Claude_Code_Oauth_Refresh_Token: "override" },
 		}).env;
 		expect(env.anthropic_base_url).toBe("https://example.com");
-		expect(Object.keys(env).filter((key) => ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_REFRESH_TOKEN"].includes(key.toUpperCase()))).toEqual([]);
+		expect(Object.keys(env).filter((key) => ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_REFRESH_TOKEN"].includes(key.toUpperCase()))).toEqual(["anthropic_api_key"]);
+		expect(env.anthropic_api_key).toBe("stored");
 		expect(env.ANTHROPIC_CONFIG_DIR).toBe(join("/instance home", "anthropic"));
 	});
 
@@ -80,6 +81,26 @@ describe("isolated instance credentials", () => {
 		expect(env.openai_base_url).toBe("https://example.com");
 		expect(Object.keys(env).filter((key) => ["OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "DEFAULT_AUTH_REQUEST"].includes(key.toUpperCase()))).toEqual([]);
 		expect(env.OpenAI_Access_Token).toBe("other");
+	});
+
+	it.each([
+		{ stored: "OPENAI_API_KEY", request: JSON.stringify({ methodId: "api-key" }) },
+		{ stored: "CODEX_API_KEY", request: JSON.stringify({ methodId: "api-key" }) },
+		{ stored: "CODEX_ACCESS_TOKEN", request: undefined },
+	])("asks Codex to sign in with an API key only when the instance stores one ($stored)", ({ stored, request }) => {
+		const env = planLaunch({
+			agent: "codex", level: "supervised",
+			cwd: "/w", runDir: "/run", instanceHome: "/instance",
+			policy: { userSetup: "inherit", refuseEnvPrefixes: [], floor: { mode: "allowlist" } },
+			hostEnv: { OPENAI_API_KEY: "host", CODEX_API_KEY: "host" },
+			stored: { [stored]: "its-own" },
+			launch: { command: "codex-acp" },
+		}).env;
+		const names = ["OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "DEFAULT_AUTH_REQUEST"];
+		expect(Object.fromEntries(names.filter((n) => env[n] !== undefined).map((n) => [n, env[n]]))).toEqual({
+			[stored]: "its-own",
+			...(request ? { DEFAULT_AUTH_REQUEST: request } : {}),
+		});
 	});
 
 	it.each([

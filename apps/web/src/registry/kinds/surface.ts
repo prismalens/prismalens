@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { defineKind } from "@prismalens/wire/registry";
-import { defineSurface } from "@/components/kit/actions";
+import { defineSurface } from "@/lib/actions/actions";
 import { galleryStates, labelled, rendered } from "../guards";
 import { plainId, states, text, z } from "./schema";
 

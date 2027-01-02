@@ -6,7 +6,7 @@ import { WORKTREE_MAX_FILES, type WorktreeRepoChanges } from "@prismalens/wire";
 import { useMemo, useState } from "react";
 import { CODE_STYLE, POOL } from "@/components/run/code-view";
 import { Empty, Loading, Problem } from "@/components/shared/State";
-import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";
+import { DIFF_THEMES } from "@/lib/diff-themes";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { changeNote, splitPatch } from "@/lib/run-panel";
 import { cn } from "@/lib/utils";

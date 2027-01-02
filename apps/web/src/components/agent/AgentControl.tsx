@@ -17,7 +17,6 @@ import {
 	useState,
 } from "react";
 import { type FactId, fact as factAttr } from "@/components/kit/fact";
-import { markLook } from "@/components/kit/marks";
 import { OptionGroup } from "@/components/kit/OptionGroup";
 import { type PickerOption, pickerList } from "@/components/kit/Picker";
 import { KitPopover } from "@/components/kit/Popover";
@@ -30,6 +29,7 @@ import {
 	levelLine,
 	levelsOffered,
 } from "@/lib/access-levels";
+import { markLook } from "@/lib/marks";
 import { cn } from "@/lib/utils";
 import { AgentStateMark } from "./AgentStateMark";
 import { type LoginHarness, shortModel } from "./agent-choice";

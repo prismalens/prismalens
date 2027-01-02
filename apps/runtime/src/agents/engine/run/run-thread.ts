@@ -412,6 +412,8 @@ export interface RunThreadOptions {
 	onSession?: (s: { sessionId: string; loadSession: boolean }) => void;
 	/** The mode the last turn ended in by the person's approval, where no level sets it, such as a plan mode. */
 	keptMode?: string;
+	/** The thread's level before this turn's switch to an agent that doesn't offer it. */
+	levelWas?: AccessLevel;
 	/** An approved switch, or a level or kept mode the agent doesn't offer or refused: the mode it is now in, and its level where one sets it. */
 	onMode?: (s: {
 		mode: string | null;
@@ -2027,7 +2029,10 @@ async function* sessionRun(
 		}
 		// Stored before the prompt, or the run stops: PrismaLens's own tools ask by the stored level.
 		const leftKept = !!opts.keptMode && session.currentMode !== opts.keptMode;
-		if (!keepMode && (answerLevel !== askedLevel || leftKept)) {
+		if (
+			!keepMode &&
+			(answerLevel !== askedLevel || leftKept || opts.levelWas)
+		) {
 			try {
 				await opts.onMode?.({ mode: session.currentMode, level: answerLevel });
 			} catch (error) {
@@ -2227,6 +2232,9 @@ async function* sessionRun(
 			cause: opts.sessionCause ?? (opts.resume ? "follow_up" : "first"),
 			harness: opts.harness,
 			model: session.servedModel ?? opts.model ?? null,
+			...(!keepMode && answerLevel !== (opts.levelWas ?? askedLevel)
+				? { level: { was: opts.levelWas ?? askedLevel, is: answerLevel } }
+				: {}),
 		};
 		// The run's first message carries the opening; a run that sends none first, or compacts first, draws it here.
 		const carrier = (opts.resume ? !opts.resume.compact : true)

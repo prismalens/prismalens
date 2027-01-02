@@ -13,14 +13,18 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
+import { admissionVersion, subscribeAdmission } from "@/lib/actions/admission";
+import {
+	liveRow,
+	type MenuEntry,
+	orderEntries,
+} from "@/lib/actions/menu-entries";
 import { titleRowHeight } from "@/lib/desktop";
+import { escapedHere, plainKey } from "@/lib/edges";
 import { openedFrom } from "@/lib/return-focus";
 import { cn } from "@/lib/utils";
-import { admissionVersion, subscribeAdmission } from "./admission";
-import { escapedHere, plainKey } from "./edges";
 import { type Handoff, type Press, useHandoff } from "./Menu";
 import { ariaKeys, MenuRow } from "./MenuRow";
-import { liveRow, type MenuEntry, orderEntries } from "./menu-entries";
 import { FAMILY_CLASS, SURFACE } from "./Popover";
 import { ROW } from "./row";
 

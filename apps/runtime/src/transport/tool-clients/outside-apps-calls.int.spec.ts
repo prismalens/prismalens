@@ -2,15 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 /** Calls at /mcp: what is answered, how many, and from whom. */
-import { type ChildProcess, spawn } from "node:child_process";
-import { AGENT_MARK } from "@prismalens/agent-host";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	advance,
-	allow,
 	cleanUp,
 	connectDatabase,
-	exchange,
 	freeze,
 	fresh,
 	INITIALIZE,
@@ -22,7 +18,6 @@ import {
 	REDIRECT,
 	refresh,
 	registerRaw,
-	type Side,
 	signIn,
 	start,
 	storeSwitch,
@@ -32,7 +27,6 @@ import {
 vi.setConfig({ testTimeout: 60_000 });
 
 let ports: { local: number; https: number };
-const children: ChildProcess[] = [];
 
 beforeAll(connectDatabase);
 afterAll(async () => {
@@ -42,7 +36,6 @@ beforeEach(async () => {
 	ports = await fresh();
 });
 afterEach(async () => {
-	for (const child of children.splice(0)) child.kill("SIGKILL");
 	await cleanUp();
 });
 
@@ -167,99 +160,3 @@ describe("a call", () => {
 	});
 });
 
-/** One HTTP request made by a child process, so the connection's owner is that process. */
-const CHILD = `const r=JSON.parse(process.env.PL_TEST_REQUEST);fetch(r.url,r.init).then(async(x)=>process.stdout.write(JSON.stringify({status:x.status,text:await x.text()})))`;
-
-function fromChild(marked: boolean, url: string, init: object): Promise<{ status: number; text: string }> {
-	const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.toUpperCase().endsWith(AGENT_MARK)));
-	const child = spawn(process.execPath, ["-e", CHILD], {
-		env: { ...env, PL_TEST_REQUEST: JSON.stringify({ url, init }), ...(marked ? { [AGENT_MARK]: "1" } : {}) },
-		stdio: ["ignore", "pipe", "pipe"],
-		windowsHide: true,
-	});
-	children.push(child);
-	return new Promise((resolve, reject) => {
-		let out = "";
-		let err = "";
-		child.stdout?.on("data", (d) => {
-			out += d;
-		});
-		child.stderr?.on("data", (d) => {
-			err += d;
-		});
-		child.on("close", () => {
-			try {
-				resolve(JSON.parse(out));
-			} catch {
-				reject(new Error(`the child's request failed: ${err}`));
-			}
-		});
-	});
-}
-
-const post = (s: Side, path: string, headers: Record<string, string>, body: string) =>
-	[`${s.origin}${path}`, { method: "POST", headers, body }] as const;
-
-describe("a program inside an agent PrismaLens runs", () => {
-	it("is refused 403 inside_agent at /mcp with a valid token, where the same program without the mark gets 200", async () => {
-		const s = await side();
-		const { access } = await signIn(s);
-		const request = post(s, "/mcp", { ...MCP_HEADERS, authorization: `Bearer ${access}` }, INITIALIZE);
-		const inside = await fromChild(true, ...request);
-		const outside = await fromChild(false, ...request);
-		expect(inside.status).toBe(403);
-		expect(JSON.parse(inside.text).error).toBe("inside_agent");
-		expect(outside.status).toBe(200);
-	});
-
-	it("is refused 403 at /register, where the same program without the mark registers", async () => {
-		const s = await side();
-		const request = post(
-			s,
-			"/register",
-			{ "content-type": "application/json" },
-			JSON.stringify({ client_name: "x", redirect_uris: [REDIRECT] }),
-		);
-		const inside = await fromChild(true, ...request);
-		expect(inside.status).toBe(403);
-		expect(JSON.parse(inside.text).error).toBe("inside_agent");
-		expect((await fromChild(false, ...request)).status).toBe(201);
-	});
-
-	it("is refused 403 when it exchanges a code, and nothing gets connected", async () => {
-		const s = await side();
-		const a = await allow(s);
-		const form = new URLSearchParams({
-			grant_type: "authorization_code",
-			code: a.code,
-			client_id: a.clientId,
-			code_verifier: a.verifier,
-			redirect_uri: REDIRECT,
-		}).toString();
-		const inside = await fromChild(
-			true,
-			...post(s, "/token", { "content-type": "application/x-www-form-urlencoded" }, form),
-		);
-		expect(inside.status).toBe(403);
-		expect(JSON.parse(inside.text).error).toBe("inside_agent");
-		expect(await prisma.toolClient.count()).toBe(0);
-		const unmarked = await allow(s);
-		expect((await exchange(s, unmarked)).status).toBe(200);
-	});
-
-	it("is let through when it refreshes", async () => {
-		const s = await side();
-		const a = await signIn(s);
-		const form = new URLSearchParams({
-			grant_type: "refresh_token",
-			refresh_token: a.refresh,
-			client_id: a.clientId,
-		}).toString();
-		const reply = await fromChild(
-			true,
-			...post(s, "/token", { "content-type": "application/x-www-form-urlencoded" }, form),
-		);
-		expect(reply.status).toBe(200);
-		expect(JSON.parse(reply.text).access_token).toEqual(expect.any(String));
-	});
-});

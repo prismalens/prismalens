@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { defineKind } from "@prismalens/wire/registry";
-import { defineAction } from "@/components/kit/actions";
+import { defineAction } from "@/lib/actions/actions";
 import { labelled, reachable } from "../guards";
 import { dottedId, fn, icon, text, z } from "./schema";
 
@@ -72,7 +72,7 @@ export const action = defineKind({
 });`,
 		object: {
 			imports: [
-				'import { defineObject, type Facts } from "@/components/kit/actions";',
+				'import { defineObject, type Facts } from "@/lib/actions/actions";',
 			],
 			entry: `/** What a {{object}}'s actions run with: replace with what they need. */
 export interface {{Object}}Ctx {

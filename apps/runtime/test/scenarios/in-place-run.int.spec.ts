@@ -16,6 +16,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/wire/thread-paths";
+import {
+	countCheckoutLeases,
+	readThreadRow,
+	recordCheckoutGit,
+	restoreCheckoutGit,
+} from "./support/helpers-projects.js";
 
 vi.setConfig({ testTimeout: 28_000 }); // slowest test 9289 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -80,21 +86,11 @@ beforeAll(async () => {
 		body: { source: checkout },
 	});
 	projectId = project.id;
-	const { NO_FSMONITOR, setCheckoutGit } = await import(
-		"../../src/threads/dispatch/checkout-lease.js"
-	);
-	const { spawnGit } = await import("../../src/agents/harness/git-spawn.js");
-	setCheckoutGit((args, opts) => {
-		seen.push(args.slice(NO_FSMONITOR.length));
-		return spawnGit(args, opts);
-	});
+	await recordCheckoutGit(seen);
 }, 60_000);
 
 afterAll(async () => {
-	const { setCheckoutGit } = await import(
-		"../../src/threads/dispatch/checkout-lease.js"
-	);
-	setCheckoutGit(null);
+	await restoreCheckoutGit();
 	await pl.dispose();
 });
 
@@ -138,24 +134,20 @@ describe("A thread works in the user's own checkout (#1024)", () => {
 			},
 		});
 		await settled(other.threadId);
-		const prisma = await pl.prisma();
-		const row = await prisma.thread.findUniqueOrThrow({
-			where: { id: other.threadId },
-		});
+		const row = await readThreadRow(pl, other.threadId);
 		expect(JSON.parse(row.workspace ?? "{}").layout).toBe("single");
 	}, SLOW_RUN_TEST_MS);
 
 	it("When the run finishes, Then its workspace, the borrowed event and its changes name the checkout, and nothing in it was reset", async () => {
 		releaseRun(HOLD, pl.fakeState);
 		expect((await settled(threadId)).status).toBe("completed");
-		const prisma = await pl.prisma();
-		const row = await prisma.thread.findUniqueOrThrow({ where: { id: threadId } });
+		const row = await readThreadRow(pl, threadId);
 		const ws = JSON.parse(row.workspace ?? "{}");
 		expect(ws.layout).toBe("in_place");
 		// Its agent has exited, so the run's end gives the checkout back: settleRun frees the lease
 		// after the status reads completed, and an admission in between frees it itself (#1154).
 		await eventually(
-			() => prisma.checkoutLease.count({ where: { threadId: threadId } }),
+			() => countCheckoutLeases(pl, threadId),
 			(n) => n === 0,
 			"the run's checkout lease to go",
 			LEASE_GONE_MS,

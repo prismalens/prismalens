@@ -2,11 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { Copy, PanelTopOpen, UnfoldVertical, X } from "lucide-react";
-import {
-	defineAction,
-	defineObject,
-	type Facts,
-} from "@/components/kit/actions";
+import { defineAction, defineObject, type Facts } from "@/lib/actions/actions";
 import { copyText } from "@/lib/clipboard";
 
 /** A chip in the composer's text: a file, paste, quote, reference or command. */

@@ -3,7 +3,7 @@
 
 import type { GitState } from "@prismalens/wire";
 import { Mark } from "@/components/kit/Mark";
-import { markLook } from "@/components/kit/marks";
+import { markLook } from "@/lib/marks";
 import { cn } from "@/lib/utils";
 import { gitLine, gitWord } from "./git-state";
 

@@ -16,7 +16,7 @@ Node 24 (`.nvmrc`) and pnpm through `corepack enable`. The commands every change
 
 1. Branch off `main`; every change lands through a pull request.
 2. Ship tests with the change: [docs/operations/testing.md](docs/operations/testing.md).
-3. Run `pnpm typecheck && pnpm test` and `pnpm format-and-lint`. CI runs them too, on Linux, plus the checks named in [.github/workflows/README.md](.github/workflows/README.md). A local failure that the base branch shows too is not yours: name it in the PR's proof and let CI rule.
+3. `pnpm typecheck` is TypeScript 7 over every package plus the [Effect checker](docs/operations/testing.md#the-effect-checker) over the runtime and agent-host. Run `pnpm typecheck && pnpm test` and `pnpm format-and-lint`. CI runs them too, on Linux, plus the checks named in [.github/workflows/README.md](.github/workflows/README.md). A local failure that the base branch shows too is not yours: name it in the PR's proof and let CI rule.
 4. Title the PR as a [Conventional Commit](https://www.conventionalcommits.org/); a required check enforces it. A single PR squash-merges, so its title becomes the commit on `main`. The body follows `.github/PULL_REQUEST_TEMPLATE.md`, including with `gh pr create --body`.
 5. Never commit secrets or private content. Fixtures and log excerpts are synthetic.
 6. A fix that touches turn snapshots or turn start passes the api suite three times before merge (`gh workflow run proofs.yml -f suite=api-repeat --ref <branch>`), and its PR says so.
@@ -35,6 +35,9 @@ A stack is PRs based on each other's branches. Land it with **Create a merge com
 
 The look is held by checks first and review second; the rules are in [apps/web/design/GUIDELINES.md](apps/web/design/GUIDELINES.md).
 
+- Imports go downward: `components/ui` imports nothing above it, `components/kit`, `shared` and `icons` import no feature folder, no component imports `routes`, and `lib` and `hooks` import no component.
+- Only `components/ui` and `components/kit` import `@radix-ui/*`, `radix-ui` or `@ui-sdk/*`.
+- A folder listed in [view-folders.cjs](apps/web/view-folders.cjs) takes its data as input: no `lib/api`, oRPC, TanStack Query or store imports. `pnpm format-and-lint` checks these three rules from [import-rules.cjs](apps/web/import-rules.cjs).
 - Always: `pnpm --filter @prismalens/frontend ui:check:static`.
 - When a screen changes, show it: a recording or screenshots in the PR.
 - A structural change (navigation, the composer, a whole screen) also gets the review in [JUDGE.md](apps/web/design/JUDGE.md).

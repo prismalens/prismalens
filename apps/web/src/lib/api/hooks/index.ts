@@ -37,6 +37,7 @@ export {
 	useRemoveAgentInstance,
 	useResetData,
 	useThreadReadiness,
+	useUpdateAgentInstance,
 	useUpdateHarnessSettings,
 } from "./use-settings-orpc";
 // Setup hooks

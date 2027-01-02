@@ -11,7 +11,7 @@ import {
 	type TurnDid,
 	turnDid,
 } from "@prismalens/wire";
-import type { RunStep } from "@/components/run/run-steps";
+import type { RunStep } from "@/lib/run-steps";
 import { foldClassOf } from "./fold";
 import { plSummary } from "./pl-tools";
 import { startsTurn, workedLabel } from "./spine";

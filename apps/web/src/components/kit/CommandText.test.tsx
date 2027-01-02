@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 import { beforeAll, expect, it } from "vitest";
-import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";
+import { DIFF_THEMES } from "@/lib/diff-themes";
 import { renderWithApp, renderWithAppSync } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
 import { CommandText } from "./CommandText";

@@ -9,7 +9,7 @@ import type {
 	SharedServerPreview,
 	SharedSource,
 } from "@prismalens/wire";
-import { parseArgs } from "./AgentDetail";
+import { parseArgs } from "./runtime-fields";
 
 export interface AgentChoice {
 	id: string;

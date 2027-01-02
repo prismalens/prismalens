@@ -3,7 +3,7 @@
 
 /** A schedule's run through the real dispatch: an agent that is not ready, and a folder without git. */
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Schedule, ScheduleDetail, ScheduleInput, ScheduleTick } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
@@ -181,6 +181,6 @@ describe("A schedule on a folder without git", () => {
 		const id = tick?.run?.id as string;
 		expect((await ended(id)).status).toBe("completed");
 		const row = await readThreadRow(pl, id);
-		expect(JSON.parse(row.workspace ?? "{}")).toMatchObject({ layout: "folder", cwd: folder });
+		expect(JSON.parse(row.workspace ?? "{}")).toMatchObject({ layout: "folder", cwd: realpathSync(folder) });
 	});
 });

@@ -13,8 +13,8 @@ import { RunDock } from "./RunDock";
 const mutateSpy = vi.fn();
 const entriesSpy = vi.fn((..._args: unknown[]) => []);
 
-vi.mock("@/components/kit/registry", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/kit/registry")>()),
+vi.mock("@/lib/actions/registry", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/actions/registry")>()),
 	surfaceEntries: (...args: unknown[]) => entriesSpy(...args),
 }));
 let answerError: { code: string } | null = null;

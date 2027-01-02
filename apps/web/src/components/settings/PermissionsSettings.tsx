@@ -17,7 +17,6 @@ import {
 	defaultAccessOf,
 	useAgentChoice,
 } from "@/components/agent/AgentPicker";
-import { settingOf } from "@/components/kit/registry";
 import { Confirm } from "@/components/shared/Confirm";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
@@ -28,6 +27,7 @@ import {
 	levelsOffered,
 	permissionLine,
 } from "@/lib/access-levels";
+import { settingOf } from "@/lib/actions/registry";
 import { useUpdateHarnessSettings } from "@/lib/api/hooks";
 import { AxisSelect, LEVEL_OPTIONS } from "./HarnessSettings";
 

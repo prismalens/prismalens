@@ -85,7 +85,7 @@ const ports = () =>
 			credential: MACHINE_CREDENTIAL.display,
 		}),
 		lastEventSeq: async () => 0,
-		signed: async (_id, event) => event,
+		signed: async (_id: string, event: unknown) => event,
 		appendEvents: async (_id: string, added: unknown[]) => void log.push(...added),
 		events: async () => log,
 	}) as unknown as RunPorts;

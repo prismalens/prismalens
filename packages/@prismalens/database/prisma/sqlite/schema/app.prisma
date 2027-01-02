@@ -672,12 +672,18 @@ model TurnInput {
 // SETTINGS - SYSTEM CONFIGURATION
 // =============================================================================
 
-/// An isolated agent instance (#1398); its home is `H/agents/instances/<id>/home`.
+/// An isolated agent instance (#1398); its home is `configDir`, else `H/agents/instances/<id>/home`.
 /// A harness's external login has no row: its instance key is the harness id.
 model AgentInstance {
   id        String   @id @default(cuid())
   harness   String
   label     String
+  /// Its own program, absolute; null runs the one the agent runs.
+  command   String?
+  /// The folder the person picked, absolute; PrismaLens never deletes it.
+  configDir String?
+  launchArgs String? // JSON string[]
+  env       String? // JSON { [NAME]: base64 ciphertext }
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

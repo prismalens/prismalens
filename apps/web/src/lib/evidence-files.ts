@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { type RunWorkspace, threadFileAt } from "@prismalens/wire";
-import type { RunStep } from "@/components/run/run-steps";
+import type { RunStep } from "@/lib/run-steps";
 
 /** A file in one of the thread's folders, and the lines a citation points at. */
 export interface FileAt {

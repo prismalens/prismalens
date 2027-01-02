@@ -5,9 +5,9 @@ import {
 	HARNESS_REGISTRY,
 	makerLetters,
 } from "@prismalens/wire/config/harness";
-import type { CSSProperties } from "react";
-import { type Brand, brandOf, brandUrl, octiconUrl } from "@/assets/brands";
+import { brandOf, octiconUrl } from "@/assets/brands";
 import { type FactId, fact as factAttr } from "@/components/kit/fact";
+import { Logo } from "@/components/shared/Logo";
 import {
 	AGENT_LETTERS,
 	MARK_SIZE,
@@ -87,41 +87,6 @@ export function RegistryMark({
 	if (owner) return <AgentMark id={owner} size={size} />;
 	return (
 		<Tile letters={mark ?? "?"} size={size} testId="registry-lettermark" />
-	);
-}
-
-export function Logo({
-	integration,
-	brand,
-	size,
-	fact,
-}: {
-	integration?: boolean;
-	brand: Brand;
-	size: MarkSize;
-	/** The fact it shows on the screen (`registry/closed/fact.ts`), for an agent's own mark. */
-	fact?: FactId;
-}) {
-	// The shipped file is the background as it is; the theme only picks which of the owner's files.
-	const style = {
-		"--logo-light": `url("${brandUrl(brand, "light")}")`,
-		"--logo-dark": `url("${brandUrl(brand, "dark")}")`,
-		backgroundSize: brand.backgroundSize,
-	} as CSSProperties;
-	return (
-		<span
-			aria-hidden
-			data-testid={integration ? undefined : "agent-logo"}
-			data-brand-mark={integration ? brand.id : undefined}
-			data-brand={brand.id}
-			data-clear-space={brand.clearSpace}
-			{...factAttr(fact)}
-			style={style}
-			className={cn(
-				"inline-block shrink-0 bg-contain bg-center bg-no-repeat bg-(image:--logo-light) dark:bg-(image:--logo-dark)",
-				MARK_SIZE[size],
-			)}
-		/>
 	);
 }
 

@@ -8,10 +8,10 @@ import {
 	openFolderRow,
 } from "@/components/kit/folder-opener";
 import { Menu } from "@/components/kit/Menu";
-import { surfaceEntries } from "@/components/kit/registry";
 import type { ProjectFolderCtx } from "@/components/projects/project.actions";
 import { Hint } from "@/components/shared/Hint";
 import { Press } from "@/components/shared/Press";
+import { surfaceEntries } from "@/lib/actions/registry";
 import { cn } from "@/lib/utils";
 
 const SPLIT =

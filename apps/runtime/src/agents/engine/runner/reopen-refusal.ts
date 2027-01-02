@@ -18,11 +18,19 @@ export type ReopenRefusal = {
 };
 
 /** A request the agent never answered within its window. */
-export class AcpTimeoutError extends Error {}
+export class AcpTimeoutError extends Error {
+	get _tag() {
+		return "AcpTimeoutError" as const;
+	}
+}
 
 /** A load or resume the agent refused for any reason but a missing session. */
 /** A Stop while the session was still reopening: a cancellation, never a refusal. */
-export class OpenStopped extends Error {}
+export class OpenStopped extends Error {
+	get _tag() {
+		return "OpenStopped" as const;
+	}
+}
 
 export class ReopenRefused extends Error {
 	constructor(readonly refusal: ReopenRefusal) {

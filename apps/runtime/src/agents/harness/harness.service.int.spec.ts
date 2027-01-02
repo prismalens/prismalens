@@ -240,6 +240,30 @@ it("uses a newer external OpenCode check to refuse an instance until a newer sup
 	}
 }, 90_000);
 
+it("keeps the check of an instance's new program when a check of its old one ends after it", async () => {
+	const { instance, install, listed, bin, binaryPath } = await openCodeInstance("OpenCode replaced", "1.19.7");
+	recordVersionProbe(bin, binaryPath);
+	const otherBin = join(instance.home, "other-bin");
+	mkdirSync(otherBin);
+	const [other] = installFakeAgent(otherBin, { binaries: ["opencode"], version: "1.19.8" });
+	writeFileSync(join(bin, "pause-session"), "");
+	const old = service.ensureReady("opencode", null, instance.id);
+	try {
+		await vi.waitFor(() => expect(existsSync(join(bin, "session-held"))).toBe(true), 20_000);
+		await service.updateInstance({ id: instance.id, command: `${other}${process.platform === "win32" ? ".cmd" : ""}` });
+		await vi.waitFor(async () => expect((await listed())?.checked?.version).toBe("1.19.8"), 20_000);
+	} finally {
+		writeFileSync(join(bin, "release-session"), "");
+	}
+	expect(await old).toEqual({ ready: true });
+	expect((await listed())?.checked?.version).toBe("1.19.8");
+
+	// The agent's own program is out of the tested range; the instance doesn't run it.
+	install("1.18.5");
+	expect(await service.check("opencode")).toMatchObject({ outcome: "answers-acp", version: "1.18.5" });
+	expect(await listed()).toMatchObject({ checked: { version: "1.19.8" }, versionRefusal: null, readiness: { state: "login-unread" } });
+}, 90_000);
+
 it("refuses an in-place OpenCode upgrade even with a fresh supported instance check", async () => {
 	const { instance, install } = await openCodeInstance("OpenCode in-place upgrade", "1.19.7");
 	expect(await service.ensureReady("opencode", null)).toEqual({ ready: true });

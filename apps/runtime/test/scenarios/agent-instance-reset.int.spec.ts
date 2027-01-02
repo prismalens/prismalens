@@ -3,9 +3,11 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { homePaths } from "../../src/host/config/index.js";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { ScenarioApp } from "./support/scenario-app.js";
+import {
+	agentInstanceFolder,
+} from "./support/helpers-projects.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 const pl = new ScenarioApp();
@@ -28,7 +30,7 @@ it("factory reset removes instances and their homes while preserving external co
 });
 
 it("factory reset removes an instance folder without a database row", async () => {
-	const folder = homePaths().agentInstance(`c${"z".repeat(24)}`);
+	const folder = await agentInstanceFolder(`c${"z".repeat(24)}`);
 	mkdirSync(folder, { recursive: true });
 	writeFileSync(join(folder, "sentinel"), "orphan");
 	expect((await pl.api<{ instances: unknown[] }>("/settings/harnesses")).instances).toEqual([]);

@@ -19,8 +19,8 @@ import {
 	modelProvider,
 	providerName,
 } from "@prismalens/wire/config/harness";
-import { MARKS } from "@/components/kit/marks";
 import { agentFacts } from "@/lib/agent-facts";
+import { MARKS } from "@/lib/marks";
 
 /** The agent's own "default" entry; it names no model of its own, so no row shows it. */
 export function isAgentDefault(e: {

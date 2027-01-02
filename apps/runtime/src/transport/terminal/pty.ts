@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
-import { AGENT_MARK, personEnv } from "@prismalens/agent-host";
+import { personEnv } from "@prismalens/agent-host";
 import { PRISMALENS_OWN_SECRETS } from "../../agents/engine/index.js";
 import { resolveWindowsPowerShell } from "../../host/config/index.js";
 
@@ -111,7 +111,7 @@ export function scriptArgs(
 	return [...shell.args, ...rc, "-c", command];
 }
 
-/** The person's own environment minus PrismaLens's secrets and the agent mark. */
+/** The person's own environment minus PrismaLens's secrets. */
 export function shellEnv(
 	env: NodeJS.ProcessEnv = process.env,
 ): Record<string, string> {
@@ -122,8 +122,6 @@ export function shellEnv(
 			continue;
 		if ((PRISMALENS_OWN_SECRETS.names as readonly string[]).includes(key))
 			continue;
-		// An agent may have started this app; the person's own terminal is still not an agent.
-		if (key.toUpperCase() === AGENT_MARK) continue;
 		out[key] = value;
 	}
 	out.TERM = "xterm-256color";

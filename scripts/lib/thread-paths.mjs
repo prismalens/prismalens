@@ -7,7 +7,11 @@
 /** The thread-record collection: `GET` lists, `POST` creates. */
 export const THREAD_RECORDS_PATH = "/thread-records";
 
-/** One thread's record routes; callers append `/status`, `/events`, `/stream` and the rest. */
+/**
+ * One thread's record routes; callers append `/status`, `/events`, `/stream` and the rest.
+ *
+ * @param {string} id
+ */
 export function threadPath(id) {
 	return `/threads/${id}`;
 }

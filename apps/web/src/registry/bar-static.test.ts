@@ -3,7 +3,7 @@
 
 import { PL_SERVER_NAME, PL_TOOLS } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
-import { allSettings, surfaceById } from "@/components/kit/registry";
+import { allSettings, surfaceById } from "@/lib/actions/registry";
 import { STATUS_DEFS } from "@/components/kit/Status";
 import { stopCause } from "@/lib/stop-causes";
 import { SETTINGS_SECTIONS } from "@/components/settings/settings-sections";

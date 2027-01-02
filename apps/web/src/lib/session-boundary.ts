@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { SessionOpening } from "@prismalens/wire";
+import { ACCESS_LEVEL_LABEL, type SessionOpening } from "@prismalens/wire";
 
 export interface SessionNames {
 	agent: (id: string) => string;
@@ -91,11 +91,30 @@ export function sessionLine(
 	return parts.join(" · ");
 }
 
+/** The level a turn took because its agent doesn't offer the thread's own; null when it kept it. */
+const levelWords = (o: SessionOpening, names: SessionNames): string | null =>
+	o.level
+		? `Permission is now ${ACCESS_LEVEL_LABEL[o.level.is]}, as ${names.agent(o.harness)} doesn't offer ${ACCESS_LEVEL_LABEL[o.level.was]} here`
+		: null;
+
 /**
  * What the conversation says of an opening, or null when nothing unusual happened: a first
  * start or a reopened session stays quiet. `before` is the thread's opening before this one.
  */
 export function sessionNotice(
+	o: SessionOpening,
+	names: SessionNames,
+	before: SessionOpening | null,
+	code?: string | null,
+): string | null {
+	return (
+		[openingWords(o, names, before, code), levelWords(o, names)]
+			.filter(Boolean)
+			.join(" · ") || null
+	);
+}
+
+function openingWords(
 	o: SessionOpening,
 	names: SessionNames,
 	before: SessionOpening | null,

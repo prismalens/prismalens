@@ -49,13 +49,10 @@ import { Block } from "@/components/kit/Block";
 import { Clamp, estimateLines } from "@/components/kit/Clamp";
 import { FoldArea } from "@/components/kit/FoldArea";
 import { Mark } from "@/components/kit/Mark";
-import { MARKS, markLook } from "@/components/kit/marks";
-import { ResponseActions } from "@/components/kit/ResponseActionsPart";
 import { Status, type StatusKind } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
 import { TOOL_LINE, ToolLineChevron, WRAPS } from "@/components/kit/ToolLine";
 import { ArtifactCard } from "@/components/run/ArtifactCard";
-import type { RunStep } from "@/components/run/run-steps";
 import { failLine } from "@/components/run/StepCard";
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
@@ -70,6 +67,7 @@ import {
 	type MessageEdit,
 	messageCtx,
 } from "@/components/thread/message.actions";
+import { ResponseActions } from "@/components/thread/ResponseActionsPart";
 import {
 	EditableMessage,
 	EditProvider,
@@ -102,6 +100,7 @@ import { formatClock, formatElapsed } from "@/lib/format-time";
 import { plainExcerpt } from "@/lib/inbound-rows";
 import { whenIdle } from "@/lib/lazy";
 import { linkCandidates, linkify, targetsByText } from "@/lib/link-candidates";
+import { MARKS, markLook } from "@/lib/marks";
 import { plLabel } from "@/lib/pl-tools";
 import { useRenderProbe } from "@/lib/render-probe";
 import { type RestartVia, restartDivider, restartSent } from "@/lib/restart";
@@ -112,6 +111,7 @@ import {
 	askWho,
 	refusedVerb,
 } from "@/lib/run-asks";
+import type { RunStep } from "@/lib/run-steps";
 import type { MessageSender } from "@/lib/sender";
 import {
 	type RunFold,
@@ -176,7 +176,7 @@ import {
 	WorkRow,
 } from "./WorkRow";
 
-export { unfence } from "@/components/run/run-steps";
+export { unfence } from "@/lib/run-steps";
 
 const ENTER =
 	"motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200";

@@ -17,7 +17,10 @@ import { z } from "zod";
 import { accountStopsOf } from "../agents/harness/account-stops.js";
 import { AgentChannels } from "../agents/harness/agent-channels.js";
 import { readLaunchCopies } from "../agents/harness/agent-install.service.js";
-import type { ResolvedInstance } from "../agents/harness/agent-instance.service.js";
+import {
+	instanceOf,
+	type ResolvedInstance,
+} from "../agents/harness/agent-instance.service.js";
 import {
 	accountKey,
 	agentPair,
@@ -25,6 +28,7 @@ import {
 	checkInputs,
 	checkRuntimeKey,
 	replacementNotice,
+	settingsFor,
 } from "../agents/harness/agent-readiness.js";
 import {
 	ChecksSnapshotSchema,
@@ -157,16 +161,11 @@ export async function agentDoctor(): Promise<string[]> {
 			{ key: id, harness: id, id: null, home: null },
 		]),
 	);
-	for (const i of data?.instances ?? []) {
-		const harness = HARNESS_IDS.find((id) => id === i.harness);
-		if (harness && AgentInstanceIdSchema.safeParse(i.id).success)
-			logins.set(i.id, {
-				key: i.id,
-				harness,
-				id: i.id,
-				home: join(paths.agentInstance(i.id), "home"),
-			});
-	}
+	const instances = (data?.instances ?? [])
+		.filter((i) => AgentInstanceIdSchema.safeParse(i.id).success)
+		.map(instanceOf)
+		.filter((i) => i !== null);
+	for (const i of instances) logins.set(i.id, i);
 	models.restore(
 		{ v: 1, agents: {}, accountStops: data?.checks?.accountStops },
 		() => null,
@@ -199,24 +198,16 @@ export async function agentDoctor(): Promise<string[]> {
 		const targets: (ResolvedInstance & { label: string })[] = [
 			{ key: id, harness: id, id: null, home: null, label: row.label },
 		];
-		for (const instance of data?.instances ?? []) {
-			if (
-				instance.harness !== id ||
-				!AgentInstanceIdSchema.safeParse(instance.id).success
-			)
-				continue;
-			targets.push({
-				key: instance.id,
-				harness: id,
-				id: instance.id,
-				home: join(paths.agentInstance(instance.id), "home"),
-				label: `${row.label} · ${instance.label}`,
-			});
-		}
+		for (const instance of instances)
+			if (instance.harness === id)
+				targets.push({
+					...instance,
+					label: `${row.label} · ${instance.label}`,
+				});
 		for (const inst of targets) {
 			const manualCheck = `${inst.label}: Check in Settings → Agents.`;
 			try {
-				const pair = agentPair(id, settings);
+				const pair = agentPair(id, settingsFor(inst, settings));
 				const key = checkRuntimeKey(inst, settings, stored, pair);
 				const entry = data?.checks?.agents[inst.key];
 				if (entry)
@@ -231,7 +222,7 @@ export async function agentDoctor(): Promise<string[]> {
 				const runtime = checkInputs(
 					inst,
 					settings,
-					inst.id || pair.missing ? {} : decrypted(stored[id]),
+					pair.missing ? {} : decrypted(inst.id ? inst.env : stored[id]),
 				);
 				if (needsCheck) {
 					await probe.check(
@@ -251,9 +242,7 @@ export async function agentDoctor(): Promise<string[]> {
 				);
 				const model =
 					settings.models?.[id] ?? models.runModel(id, inst.key, stops);
-				const versionRefusal = inst.id
-					? models.versionRefusal(id, inst.id)
-					: null;
+				const versionRefusal = inst.id ? models.versionRefusal(inst) : null;
 				const verdict = agentReadiness({
 					launch: runtime.launch,
 					managedMissing: pair.managedMissing,

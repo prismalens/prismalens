@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import { reachOf } from "./marks";
+import { reachOf } from "@/lib/marks";
 
 describe("an ask's reach, from its ACP tool kind", () => {
 	it.each([

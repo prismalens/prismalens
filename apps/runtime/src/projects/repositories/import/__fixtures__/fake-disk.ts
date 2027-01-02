@@ -49,7 +49,7 @@ export class FakeDisk {
 		return this.os === "win32" ? n.toLowerCase() : n;
 	}
 
-	private put(p: string, node: Node) {
+	private put(p: string, node: Node): this {
 		const full = this.P.resolve(p);
 		const parent = this.P.dirname(full);
 		if (parent !== full && !this.nodes.has(this.key(parent))) this.dir(parent);

@@ -3,11 +3,11 @@
 
 import type { CanonicalEvent } from "@prismalens/wire";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { RunStep } from "@/components/run/run-steps";
 import {
 	itemEventKey,
 	type TranscriptWindow,
 } from "@/components/thread/WindowedTranscript";
+import type { RunStep } from "@/lib/run-steps";
 import type { TranscriptItem } from "@/lib/thread-events";
 import type { ThreadWindow } from "@/lib/thread-window/use-thread-window";
 

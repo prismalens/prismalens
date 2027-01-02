@@ -3,6 +3,7 @@
 
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
 
 /** Settings rows nobody needs on day one, folded the same way on every page. */
 export function AdvancedFold({
@@ -10,14 +11,16 @@ export function AdvancedFold({
 	children,
 	testId,
 	label = "Advanced",
+	className,
 }: {
 	description?: ReactNode;
 	children: ReactNode;
 	testId?: string;
 	label?: string;
+	className?: string;
 }) {
 	return (
-		<details className="group mt-8" data-testid={testId}>
+		<details className={cn("group mt-8", className)} data-testid={testId}>
 			<summary className="flex cursor-pointer list-none items-center gap-1.5 text-body font-medium text-text-2 hover:text-text-1">
 				<ChevronRight
 					aria-hidden

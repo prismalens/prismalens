@@ -6,6 +6,14 @@ import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/wire/thread-paths";
+import {
+	changeScheduleRow,
+	countJobs,
+	countThreads,
+	findThreadRow,
+	readThreadJob,
+	readThreadRow,
+} from "./support/helpers-projects.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 const pl = new ScenarioApp();
@@ -87,18 +95,17 @@ it("run-now on a schedule bound to a gone instance makes a thread that fails wit
 	const schedule = await pl.api<{ id: string }>("/schedules", { method: "POST", body: {
 		name: "Check", brief: "Check service", recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" }, harness: "claude-code", model: null, effort: null, missedPolicy: "run_once", catchUpMinutes: 60, repositoryId: project.id, accessLevel: null, report: true,
 	} });
-	const prisma = await pl.prisma();
-	await prisma.schedule.update({ where: { id: schedule.id }, data: { agentInstance: id } });
-	const before = await prisma.thread.count();
+	await changeScheduleRow(pl, schedule.id, { agentInstance: id });
+	const before = await countThreads(pl);
 	const opens = join(pl.fakeState, "opens.jsonl");
 	const opened = existsSync(opens) ? readFileSync(opens, "utf8") : "";
 	const tick = await pl.api<{ run?: { id: string } | null }>(`/schedules/${schedule.id}/run`, { method: "POST" });
 	if (!tick.run) throw new Error(`no run: ${JSON.stringify(tick)}`);
 	const runId = tick.run.id;
-	const run = await eventually(() => prisma.thread.findUniqueOrThrow({ where: { id: runId } }), (r) => !["pending", "running"].includes(r.status) && r.liveTurn === null, "the run to end", 20_000);
+	const run = await eventually(() => readThreadRow(pl, runId), (r) => !["pending", "running"].includes(r.status) && r.liveTurn === null, "the run to end", 20_000);
 	expect(run.status).toBe("failed");
 	expect(run.error).toBe(`Agent instance ${id} does not exist. Choose another agent in Settings → Agents.`);
-	expect(await prisma.thread.count()).toBe(before + 1);
+	expect(await countThreads(pl)).toBe(before + 1);
 	const events = await pl.api<{ events: { kind: string; text?: string }[] }>(`${threadPath(runId)}/events?limit=200`);
 	expect(events.events.flatMap((e) => (e.kind === "operator_message" ? [e.text] : []))).toEqual([expect.stringContaining("Check service")]);
 	await pl.tick();
@@ -118,12 +125,11 @@ it("a schedule keeps its instance when the default agent changes", async () => {
 	const detail = await eventually(() => pl.api<{ ticks: Array<{ outcome: string; run: { id: string; status: string } | null }> }>(`/schedules/${schedule.id}`), (d) => d.ticks.some((t) => t.outcome === "run_now" && t.run?.status === "completed"), "scheduled run", 30_000);
 	const run = detail.ticks.find((t) => t.outcome === "run_now")?.run;
 	if (!run) throw new Error("scheduled run missing");
-	const prisma = await pl.prisma();
-	const thread = await prisma.thread.findUnique({ where: { id: run.id } });
+	const thread = await findThreadRow(pl, run.id);
 	expect(thread?.agentInstance).toBe(instance.id);
 	const response = await pl.api<{ agentInstance?: string | null }>(`${threadPath(run.id)}`);
 	expect(response.agentInstance).toBe(instance.id);
-	const job = await prisma.job.findUnique({ where: { threadId: run.id } });
+	const job = await readThreadJob(pl, run.id);
 	if (!job) throw new Error("scheduled job missing");
 	expect(JSON.parse(job.payload)).toMatchObject({ agentInstance: instance.id });
 }, 60_000);
@@ -133,8 +139,7 @@ it("a follow-up without a harness refuses an unknown instance without changing t
 	const started = await pl.api<{ threadId: string }>("/threads", { method: "POST", body: { subject: { kind: "none" }, text: "Initial turn", harness: "claude-code" } });
 	await eventually(() => pl.api<{ status: string; agentInstance: string | null }>(`${threadPath(started.threadId)}`), (run) => run.status === "completed", "initial turn", 20_000);
 	// The completion status precedes the job's last update to the thread.
-	const prisma = await pl.prisma();
-	await eventually(() => prisma.job.count({ where: { threadId: started.threadId, status: { in: ["pending", "running"] } } }), (count) => count === 0, "initial job settled", 20_000);
+	await eventually(() => countJobs(pl, { threadId: started.threadId, status: { in: ["pending", "running"] } }), (count) => count === 0, "initial job settled", 20_000);
 	const before = await pl.api(threadPath(started.threadId));
 	const opens = join(pl.fakeState, "opens.jsonl");
 	const opened = existsSync(opens) ? readFileSync(opens, "utf8") : "";

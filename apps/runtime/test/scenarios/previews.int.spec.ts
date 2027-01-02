@@ -5,13 +5,22 @@
  * One preview no build lists, through the real app: its route, its agent tool and what it
  * keeps running follow the switch a person moves in Settings, Previews.
  */
-import { createPairingLink, DEVICE_SCOPES, prismaPairingStore } from "../../src/host/auth/index.js";
 import type { Preview } from "@prismalens/wire";
-import { Logger } from "../../src/host/logger/index.js";
 import { PL_TOOLS } from "@prismalens/wire/schemas";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { redeem } from "./support/device.js";
 import { ScenarioApp } from "./support/scenario-app.js";
+import {
+	authNames,
+	captureErrorLog,
+	changeSettingValue,
+	followPreview,
+	gateAttentionRoutes,
+	leaseRunGateway,
+	pairingLink,
+} from "./support/helpers-projects.js";
+
+const { DEVICE_SCOPES } = await authNames();
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -26,7 +35,7 @@ const listed = async () => own(await pl.api<Preview[]>("/previews"));
 const turn = async (on: boolean) =>
 	own(await pl.api<Preview[]>(`/previews/${ID}`, { method: "PUT", body: { on } }));
 const store = async (value: string) =>
-	(await pl.prisma()).setting.update({ where: { key: `preview.${ID}` }, data: { value } });
+	changeSettingValue(pl, `preview.${ID}`, value);
 
 async function answer(path: string) {
 	const res = await pl.fetchRaw(path);
@@ -39,10 +48,7 @@ const UNKNOWN = "Unknown tool: pl_attachments_list";
 
 /** A run's gateway, asked the way its agent asks. */
 async function agent(runId: string) {
-	const lease = await (await pl.gateway()).lease(runId, "prismalens-preview", undefined, {
-		subject: "none",
-	});
-	if (!lease) throw new Error("no gateway lease");
+	const lease = await leaseRunGateway(pl, runId);
 	const rpc = async (method: string, params: object) => {
 		const res = await fetch(lease.url, {
 			method: "POST",
@@ -80,17 +86,13 @@ beforeAll(async () => {
 			leaves: { tracks: "#1", when: "never" },
 		},
 	]);
-	const { AttentionController } = await import("../../src/threads/attention/attention.controller.js");
-	AttentionController.http.preview = ID;
+	await gateAttentionRoutes(ID);
 	TOOL.preview = ID;
-	const { PreviewsService } = await import("../../src/host/previews/previews.service.js");
 	await pl.boot();
-	const service = pl.resolve<InstanceType<typeof PreviewsService>>(PreviewsService);
-	service?.follow(ID, {
+	await followPreview(pl, ID, {
 		start: () => void work.push("start"),
 		stop: () => void work.push("stop"),
 	});
-	await service?.reconcile();
 }, 120_000);
 
 afterAll(async () => {
@@ -132,7 +134,7 @@ describe("a preview, from off to on and back", () => {
 	it("is off, and says why, when its switch can't be read", async () => {
 		await turn(true);
 		await store("maybe");
-		const logged = vi.spyOn(Logger.prototype, "error").mockImplementation(() => {});
+		const logged = await captureErrorLog();
 		expect((await listed()).map((p) => [p.on, p.problem])).toEqual([[false, "unreadable"]]);
 		expect(await answer("/attention/prefs")).toEqual(HIDDEN);
 		const line = ["Preview test-only is off: its switch can't be read", new Error("its stored value is not true or false")];
@@ -144,10 +146,7 @@ describe("a preview, from off to on and back", () => {
 
 	it("refuses a paired device that is not the owner, and leaves the switch as it was", async () => {
 		await turn(false);
-		const link = await createPairingLink(prismaPairingStore(await pl.prisma()), {
-			label: "phone",
-			scopes: DEVICE_SCOPES,
-		});
+		const link = await pairingLink(pl, "phone", DEVICE_SCOPES);
 		const device = await redeem(pl.url, link.token, "phone");
 		const res = await fetch(`${pl.url}/api/previews/${ID}`, {
 			method: "PUT",

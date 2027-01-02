@@ -52,14 +52,14 @@ describe("behaviour guards", () => {
 				ctx([
 					entry("menu", {
 						owner: {
-							module: "src/components/kit/admission.ts",
+							module: "src/lib/actions/admission.ts",
 							export: "Missing",
 						},
 					}),
 				]),
 			),
 		).toEqual([
-			'behaviour "menu" owner src/components/kit/admission.ts does not export Missing',
+			'behaviour "menu" owner src/lib/actions/admission.ts does not export Missing',
 		]);
 		expect(
 			owned.check(

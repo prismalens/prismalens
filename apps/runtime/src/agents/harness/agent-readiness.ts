@@ -51,12 +51,38 @@ type HarnessSettings = Pick<
 
 export type StoredRows = Partial<Record<HarnessId, Record<string, string>>>;
 
+/** Settings as `inst` runs under them: its own program and launch arguments, never the external login's arguments. */
+export function settingsFor<S extends HarnessSettings>(
+	inst: ResolvedInstance,
+	settings: S,
+): S {
+	if (!inst.id) return settings;
+	const { [inst.harness]: _, ...launchArgs } = settings.launchArgs ?? {};
+	return {
+		...settings,
+		launchArgs: {
+			...launchArgs,
+			...(inst.launchArgs ? { [inst.harness]: inst.launchArgs } : {}),
+		},
+		...(inst.command
+			? {
+					binaryPaths: {
+						...settings.binaryPaths,
+						[inst.harness]: inst.command,
+					},
+					agentSource: { ...settings.agentSource, [inst.harness]: "own" },
+				}
+			: {}),
+	};
+}
+
 export function checkInputs(
 	inst: ResolvedInstance,
-	settings: HarnessSettings,
+	shared: HarnessSettings,
 	rows: Record<string, string>,
 ) {
 	const id = inst.harness;
+	const settings = settingsFor(inst, shared);
 	const row = HARNESS_REGISTRY[id];
 	const configDir = row.configDir
 		? (inst.home ?? settings.configDirs?.[id])
@@ -211,7 +237,7 @@ function loginInputs(
 ) {
 	const id = inst.harness;
 	const row = HARNESS_REGISTRY[id];
-	const env = Object.entries(inst.id ? {} : (stored[id] ?? {})).sort(
+	const env = Object.entries((inst.id ? inst.env : stored[id]) ?? {}).sort(
 		([left], [right]) => left.localeCompare(right),
 	);
 	const loginDirs = inst.id
@@ -251,11 +277,12 @@ export function accountKey(
 
 export function checkRuntimeKey(
 	inst: ResolvedInstance,
-	settings: HarnessSettings,
+	shared: HarnessSettings,
 	stored: StoredRows,
-	pair = agentPair(inst.harness, settings),
+	pair = agentPair(inst.harness, settingsFor(inst, shared)),
 ) {
 	const id = inst.harness;
+	const settings = settingsFor(inst, shared);
 	const row = HARNESS_REGISTRY[id];
 	const { copies, ...probe } = launchProbeOf(settings, id);
 	const { hostRoute, ...login } = loginInputs(inst, settings, stored);

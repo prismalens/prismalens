@@ -7,22 +7,6 @@ import "./support/scenario-app.js";
 import { randomUUID } from "node:crypto";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { clearReceipt } from "../../src/threads/dispatch/harness-receipt.js";
-import { runDirFor } from "../../src/threads/dispatch/thread-run.js";
-import {
-	caller,
-	everything,
-	queuedTurn,
-	sendAs,
-	startAs,
-	threadOf,
-} from "../../src/transport/tool-clients/__fixtures__/admission.js";
-import { prisma } from "../../src/transport/tool-clients/__fixtures__/outside-apps.js";
-import {
-	closeOwnerApp,
-	disconnect,
-	pl,
-} from "../../src/transport/tool-clients/__fixtures__/owner.js";
 import {
 	bootWithAgent,
 	completed,
@@ -34,6 +18,23 @@ import {
 	say,
 	threadView,
 } from "./support/outside-turns.js";
+import {
+	admissionFixtures,
+	agentProcessRecords,
+	appJobDueNow,
+	ownerFixtures,
+} from "./support/helpers-projects.js";
+
+const {
+	caller,
+	everything,
+	queuedTurn,
+	sendAs,
+	startAs,
+	threadOf,
+} = await admissionFixtures();
+const { closeOwnerApp, disconnect, pl } = await ownerFixtures();
+const { clearReceipt, runDirFor } = await agentProcessRecords();
 
 vi.setConfig({ testTimeout: 90_000 });
 
@@ -95,10 +96,7 @@ describe("a turn the agent had taken when PrismaLens went down", () => {
 			expect(left.error).toContain("the agent may already have acted on it");
 		}
 		expect((await row(persons)).status).toBe("pending");
-		await prisma.job.updateMany({
-			where: { threadId: persons, status: "pending" },
-			data: { runAt: new Date() },
-		});
+		await appJobDueNow(persons);
 		await dispatching(true);
 		await pl.tick();
 		await completed(persons);

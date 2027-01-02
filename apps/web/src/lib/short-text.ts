@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { relTime } from "@/components/kit/rel-time";
+import { relTime } from "@/lib/rel-time";
 /** The first clause of the agent's latest sentence, for a one-line headline. */
 export function firstClause(text: string): string {
 	const line = text.trim().split("\n")[0] ?? "";
