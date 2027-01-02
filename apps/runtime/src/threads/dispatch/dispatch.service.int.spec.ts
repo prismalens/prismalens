@@ -179,6 +179,7 @@ function realDispatch(
 			effectiveChoice: vi.fn(async () => ({ accessLevel: "supervised" })),
 			resolveInstance: vi.fn(async () => ({})),
 			resumeAfterRestart: vi.fn(async () => true),
+			levelOn: vi.fn(async (_id: string, held: string) => held),
 		} as never,
 		{} as never,
 		prisma,

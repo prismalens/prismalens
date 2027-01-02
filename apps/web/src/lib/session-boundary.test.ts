@@ -72,6 +72,14 @@ describe("sessionLine (#1166)", () => {
 });
 
 describe("sessionNotice: what the conversation says of an opening", () => {
+	const level = { was: "auto", is: "full-access" } as const;
+	it.each([
+		["a handoff", open({ how: "handoff", harness: "opencode", model: null, from: "claude-code", carried: "1 message", level }), /Full access.*OpenCode.*Auto/],
+		["a reopened session", open({ how: "load", cause: "follow_up", level: { was: "auto", is: "auto-edits" } }), /Auto-accept edits.*Claude Code.*Auto\b/],
+	])("names the level %s took in place of the thread's", (_case, opening, words) => {
+		expect(sessionNotice(opening, names, null)).toMatch(words);
+	});
+
 	const earlier = open({ how: "resume", cause: "follow_up", model: "sonnet" });
 
 	it("says nothing of a first start, which has no earlier opening", () => {
