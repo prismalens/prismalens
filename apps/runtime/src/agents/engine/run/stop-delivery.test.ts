@@ -18,6 +18,7 @@ type Options = Parameters<typeof runThread>[0];
 const FAKE = join(dirname(fileURLToPath(import.meta.url)), "__fixtures__", "fake-acp-harness.mjs");
 const LINE_ID = "22222222-2222-4222-8222-222222222222";
 const COMMAND_ID = "33333333-3333-4333-8333-333333333333";
+const NOW_ID = "44444444-4444-4444-8444-444444444444";
 
 const dirs: string[] = [];
 const tmp = (name: string) => {
@@ -208,6 +209,45 @@ it("a retried message's turn writes its wait, then the answer, its receipt and t
 		"provider_retry succeeded",
 		"branch_done",
 	]);
+}, 30_000);
+
+it("a Send now during a provider retry's wait ends the wait, and the message it cut is not sent again", async () => {
+	const queue = lineQueue();
+	let queued = false;
+	const waits: { ended: "by the Send now" | "by the clock" }[] = [];
+	const { events, prompts } = await run(
+		"resume",
+		{
+			queue: queue.port,
+			sleep: async (_ms, signal) => {
+				queue.sendNow({ id: NOW_ID, text: "now this", origin: { kind: "person" } });
+				const ended = await new Promise<"by the Send now" | "by the clock">((resolve) => {
+					if (signal?.aborted) return resolve("by the Send now");
+					signal?.addEventListener("abort", () => resolve("by the Send now"), { once: true });
+					setTimeout(() => resolve("by the clock"), 1_000);
+				});
+				waits.push({ ended });
+			},
+			resume: { sessionId: "ses_old", heads: [], text: "carry on", mode: "queue", messageId: COMMAND_ID },
+			onTurn: async (phase) => {
+				if (phase !== "start" || queued) return;
+				queued = true;
+				queue.add({ id: LINE_ID, text: "second message", origin: { kind: "person" } });
+			},
+		},
+		{ FAKE_LOAD_SESSION: "1", FAKE_RATE_LIMIT_ON: "second message" },
+	);
+	expect(waits).toEqual([{ ended: "by the Send now" }]);
+	expect(prompts.filter((p) => p.includes("second message"))).toHaveLength(1);
+	expect(prompts.filter((p) => p.includes("now this"))).toHaveLength(1);
+	expect(queue.ends).toEqual([
+		[COMMAND_ID, "done", true],
+		[LINE_ID, "stopped", true],
+		[NOW_ID, "done", true],
+	]);
+	expect(
+		events.flatMap((e) => (e.kind === "provider_retry" ? [{ phase: e.phase, id: e.messageId }] : [])),
+	).toEqual([{ phase: "waiting", id: LINE_ID }]);
 }, 30_000);
 
 describe("Stop while the agent starts", () => {

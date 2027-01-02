@@ -148,6 +148,14 @@ export function afterAnswer(a: Answered): TurnStep {
 			safeToWrite: !end.forced,
 			books: null,
 		};
+	// A Send now ended the turn: its message goes next, and this one is not sent again.
+	if (a.interrupted)
+		return {
+			step: "end",
+			end: { stop: "cancelled" },
+			safeToWrite: !end.forced,
+			books: null,
+		};
 	return {
 		step: "retry",
 		attempt: next,

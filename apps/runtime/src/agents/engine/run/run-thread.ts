@@ -1902,9 +1902,12 @@ async function* sessionRun(
 	let promptWent = false;
 	/** The turn under way was interrupted: nothing more is sent in it. */
 	let interrupted = false;
+	/** Ends a wait of the turn under way when it is interrupted. */
+	let cut = new AbortController();
 	const unInterrupt = opts.queue?.onInterrupt((turnId) => {
 		if (working !== turnId) return false;
 		interrupted = true;
+		cut.abort();
 		mid?.stop();
 		if (promptWent) session.cancel();
 		return true;
@@ -2416,6 +2419,7 @@ async function* sessionRun(
 			const ids = [...carried];
 			promptWent = false;
 			interrupted = false;
+			cut = new AbortController();
 			let end: TurnEnd = { error: "the turn did not end" };
 			try {
 				end = yield* runTurn(parts, command);
@@ -2641,8 +2645,13 @@ async function* sessionRun(
 					PROVIDER_RETRY_ATTEMPTS,
 					new Date((opts.now?.() ?? new Date()).getTime() + step.waitMs),
 				);
-				await (opts.sleep ?? abortableSleep)(step.waitMs, opts.signal);
-				if (opts.signal?.aborted) return yield* ended({ stop: "cancelled" });
+				// A Stop or a Send now ends the wait: neither waits out the provider.
+				await (opts.sleep ?? abortableSleep)(
+					step.waitMs,
+					opts.signal ? AbortSignal.any([opts.signal, cut.signal]) : cut.signal,
+				);
+				if (opts.signal?.aborted || interrupted)
+					return yield* ended({ stop: "cancelled" });
 				attempt = step.attempt;
 				sent = retryPrompt(said);
 			}

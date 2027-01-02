@@ -182,6 +182,31 @@ describe("a provider stop that clears by itself in seconds", () => {
 		});
 	});
 
+	it("is not waited out once a Send now ended the turn: the turn ends as cancelled", () => {
+		expect(
+			afterAnswer(answered({ end: rateLimited, interrupted: true })),
+		).toEqual({
+			step: "end",
+			end: { stop: "cancelled" },
+			safeToWrite: true,
+			books: null,
+		});
+	});
+
+	it("still ends with the stop after a Send now when it would not be retried", () => {
+		expect(
+			afterAnswer(answered({ end: rateLimited, attempt: 3, interrupted: true })),
+		).toEqual({
+			step: "end",
+			end: {
+				error: "429 Too Many Requests",
+				failure: { mode: "rate_limited", attempt: 3 },
+			},
+			safeToWrite: true,
+			books: null,
+		});
+	});
+
 	it.each([
 		"rate_limited",
 		"overloaded",
