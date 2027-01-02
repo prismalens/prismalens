@@ -1,0 +1,39 @@
+{
+	"turns": [
+		[
+			{
+				"waitForRelease": true
+			},
+			{
+				"repeat": {
+					"times": 40,
+					"steps": [
+						{
+							"chunks": {
+								"everyMs": 100,
+								"parts": [
+									"[c{{i}}.1@{{now}}] The list query ",
+									"[c{{i}}.2@{{now}}] scans the table ",
+									"[c{{i}}.3@{{now}}] since the index ",
+									"[c{{i}}.4@{{now}}] was dropped; ",
+									"[c{{i}}.5@{{now}}] reading on.\n"
+								]
+							}
+						},
+						{
+							"tool": {
+								"id": "toolu_load_{{i}}",
+								"title": "`git log -1 --skip={{i}}`",
+								"kind": "read",
+								"rawInput": {
+									"command": "git log -1 --skip={{i}}"
+								},
+								"output": "[r{{i}}@{{now}}] d37d888 Schema cleanup"
+							}
+						}
+					]
+				}
+			}
+		]
+	]
+}

@@ -691,8 +691,11 @@ function run() {
 		return modes ? { modes } : {};
 	};
 
+	// `{{now}}` is the moment a message leaves, so a load run can time its arrival.
 	const send = (/** @type {unknown} */ message) =>
-		process.stdout.write(`${JSON.stringify(message)}\n`);
+		process.stdout.write(
+			`${JSON.stringify(message).replaceAll("{{now}}", String(Date.now()))}\n`,
+		);
 	const notify = (
 		/** @type {string} */ sessionId,
 		/** @type {unknown} */ update,

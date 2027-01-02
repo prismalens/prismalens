@@ -119,6 +119,9 @@ AGENTS.local.md
 .stryker-tmp/
 reports/mutation/
 
+# Numbers the load scenario writes
+apps/runtime/reports/load/
+
 # Condition stamps a simulator writes (#1101)
 .stamps/
 
