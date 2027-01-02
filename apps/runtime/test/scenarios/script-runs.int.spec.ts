@@ -8,6 +8,14 @@ import { join } from "node:path";
 import { type CanonicalEvent, DEFAULT_RUN_WORKSPACE_SETTINGS } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+	corruptProjectCommands,
+	readLastEventStoredAt,
+	readStoredSettingHolding,
+	readThreadEvents,
+	readThreadHarness,
+	readThreadRow,
+} from "./support/helpers-schedules.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -15,11 +23,8 @@ vi.setConfig({ testTimeout: 120_000 });
 // The app has no setting for how long a silent script is given, so it is shortened where the worktree is made.
 vi.mock("@prismalens/agent-host", async (importOriginal) => {
 	const real = await importOriginal<typeof import("@prismalens/agent-host")>();
-	return {
-		...real,
-		createWorkspace: (input: Parameters<typeof real.createWorkspace>[0]) =>
-			real.createWorkspace({ setupSilenceMs: 8_000, ...input }),
-	};
+	const { withScriptSilence } = await import("./support/helpers-schedules.js");
+	return withScriptSilence(real, 8_000);
 });
 
 const pl = new ScenarioApp();
@@ -62,10 +67,7 @@ afterAll(async () => {
 	await pl.dispose();
 });
 
-const events = async (id: string) =>
-	(await (await pl.prisma()).threadEvent.findMany({ where: { threadId: id }, orderBy: { seq: "asc" } })).map(
-		(r) => JSON.parse(r.event) as CanonicalEvent,
-	);
+const events = (id: string) => readThreadEvents(pl, id);
 const runs = async (id: string) => (await events(id)).filter((e): e is ScriptRun => e.kind === "script_run");
 
 /** The text of every prompt the fake agent took that holds `marker`'s thread words. */
@@ -172,7 +174,7 @@ describe("a thread whose new worktree has a failing script", () => {
 	});
 
 	it("tells another agent on the same thread", async () => {
-		const { harness } = await (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
+		const harness = await readThreadHarness(pl, id);
 		const other = harness === "opencode" ? "claude-code" : "opencode";
 
 		await say(id, "THIRD-WORDS", { harness: other });
@@ -184,10 +186,9 @@ describe("a thread whose new worktree has a failing script", () => {
 
 	it("logs what ran before the worktree's removal without moving the thread's activity, keeping only one result in the history", async () => {
 		await pl.api(`${threadPath(id)}/settle`, { method: "POST", body: { settled: true } });
-		const db = await pl.prisma();
-		const row = () => db.thread.findUniqueOrThrow({ where: { id } });
+		const row = () => readThreadRow(pl, id);
 		const before = await row();
-		const last = (await db.threadEvent.findFirstOrThrow({ where: { threadId: id }, orderBy: { seq: "desc" } })).createdAt;
+		const last = await readLastEventStoredAt(pl, id);
 		const { workspaces } = await pl.api<{ workspaces: { dir: string }[] }>(`${threadPath(id)}/workspaces`);
 		const dir = workspaces[0]?.dir as string;
 
@@ -200,11 +201,11 @@ describe("a thread whose new worktree has a failing script", () => {
 		);
 		expect(removed.map((e) => [e.name, e.status, e.exitCode, e.output])).toEqual([["clean", "failed", 4, "CLEAN-OUT"]]);
 		expect(existsSync(dir)).toBe(false);
-		const stored = (await db.threadEvent.findFirstOrThrow({ where: { threadId: id }, orderBy: { seq: "desc" } })).createdAt;
+		const stored = await readLastEventStoredAt(pl, id);
 		expect(stored).toEqual(last);
 		const after = await row();
 		expect([after.settledAt, after.lastActivityAt]).toEqual([before.settledAt, before.lastActivityAt]);
-		const history = JSON.parse((await db.setting.findMany({ where: { value: { contains: dir.split(/[\\/]/).at(-1) as string } } }))[0]?.value ?? "[]") as Record<string, unknown>[];
+		const history = JSON.parse((await readStoredSettingHolding(pl, dir.split(/[\\/]/).at(-1) as string))?.value ?? "[]") as Record<string, unknown>[];
 		const gone = history.filter((r) => r.removed);
 		expect(gone.map((r) => [(r.teardown as { name: string }).name, (r.teardown as { exitCode: number }).exitCode])).toEqual([["clean", 4]]);
 		expect(history.filter((r) => "ran" in r)).toEqual([]);
@@ -262,10 +263,7 @@ describe("a project whose saved commands can't be read", () => {
 		});
 		try {
 			const repo = await projectWith("unread-commands", [{ name: "seed", command: script("seed-ok", "0") }]);
-			await (await pl.prisma()).repository.update({
-				where: { id: repo },
-				data: { overrides: JSON.stringify({ setup: { posix: 1, windows: 1 }, teardown: 2 }) },
-			});
+			await corruptProjectCommands(pl, repo, JSON.stringify({ setup: { posix: 1, windows: 1 }, teardown: 2 }));
 			const { revision } = await pl.api<{ revision: number }>(`/repositories/${repo}/settings`);
 			await pl.api(`/repositories/${repo}/settings`, { method: "PATCH", body: { revision, set: { branchPrefix: "me" } } });
 
@@ -311,7 +309,7 @@ describe("a second thread working in place in the worktree another thread made",
 		(await pl.api<{ workspaces: { dir: string }[] }>(`${threadPath(id)}/workspaces`)).workspaces[0]?.dir as string;
 
 	const layoutOf = async (id: string) =>
-		JSON.parse((await (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } })).workspace ?? "{}").layout as string;
+		JSON.parse((await readThreadRow(pl, id)).workspace ?? "{}").layout as string;
 
 	it("is told in its first message of the script that failed there, and its log has the row", async () => {
 		const repo = await projectWith("shared-broken", [{ name: "seed", command: script("seed", "process.exit(2)") }]);

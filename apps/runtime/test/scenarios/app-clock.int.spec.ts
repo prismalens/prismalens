@@ -3,7 +3,11 @@
 
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import * as appClock from "../../src/host/clock.js";
+import {
+	appTimers,
+	readStoredSetting,
+	writeSettingInTransaction,
+} from "./support/helpers-schedules.js";
 import { type AppClock, installAppClock } from "./support/app-clock.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 
@@ -13,9 +17,11 @@ const MINUTE = 60_000;
 
 const pl = new ScenarioApp();
 let fake: AppClock;
+let appClock: Awaited<ReturnType<typeof appTimers>>;
 
 beforeAll(async () => {
 	await pl.boot();
+	appClock = await appTimers();
 	fake = installAppClock();
 }, 60_000);
 
@@ -40,25 +46,23 @@ describe("The app clock helper fakes the app's timers and nothing else (#1334)",
 	});
 
 	it("Given a Prisma transaction waiting on a 10-minute jump of the app clock, When the jump happens mid-transaction, Then it commits and the row is readable", async () => {
-		const prisma = await pl.prisma();
 		const key = `app-clock-${randomUUID()}`;
 		let armed!: () => void;
 		const isArmed = new Promise<void>((r) => {
 			armed = r;
 		});
 
-		const written = prisma.$transaction(async (tx) => {
+		const written = writeSettingInTransaction(pl, key, JSON.stringify("kept"), async () => {
 			const jump = new Promise<void>((resolve) => appClock.setTimeout(resolve, 10 * MINUTE));
 			armed();
 			await jump;
-			return tx.setting.create({ data: { key, value: JSON.stringify("kept") } });
 		});
 		await isArmed;
 		await fake.tick(10 * MINUTE);
 
 		const row = await written;
 		expect(row.key).toBe(key);
-		const read = await prisma.setting.findUnique({ where: { key } });
+		const read = await readStoredSetting(pl, key);
 		expect(read?.value).toBe(JSON.stringify("kept"));
 	});
 });

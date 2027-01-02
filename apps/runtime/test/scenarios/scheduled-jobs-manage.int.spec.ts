@@ -2,9 +2,22 @@
 // Copyright 2026 Sumit Patel
 
 /** The person manages a thread's scheduled items over HTTP. */
-import { createPairingLink, prismaPairingStore, READ_SCOPE } from "../../src/host/auth/index.js";
 import { type CronFire, type CronJob, defaultSpec } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+	countCronJobs,
+	createPairingToken,
+	forceCronJob,
+	forceThread,
+	forceWake,
+	overrideThreadSettings,
+	readCronJobRows,
+	seedPrSubscription,
+	seedPullRequest,
+	seedThread,
+	seedWake,
+	viewOnlyRefusal,
+} from "./support/helpers-schedules.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 import { DAY, holdAppLoops, hour, record, scheduledKit, shape } from "./support/scheduled.js";
 import { toolClient } from "./support/tool-client.js";
@@ -30,23 +43,17 @@ const refusal = async (res: Response) => {
 };
 
 async function idle(): Promise<string> {
-	const made = await (await pl.prisma()).thread.create({
-		data: { status: "completed", harness: "claude-code", title: "managed", lastTurnOutcome: "answered" },
-	});
+	const made = await seedThread(pl, { status: "completed", harness: "claude-code", title: "managed", lastTurnOutcome: "answered" });
 	return made.id;
 }
 
 /** Runs `work` with the jobs-per-thread limit at `jobs`. */
 async function withLimit(jobs: number, work: () => Promise<void>) {
-	const { setting } = await pl.prisma();
-	const before = await setting.findUnique({ where: { key: "threads.list" } });
-	const value = JSON.stringify({ settleAfterDays: 7, cron: { jobs } });
-	await setting.upsert({ where: { key: "threads.list" }, create: { key: "threads.list", value }, update: { value } });
+	const restore = await overrideThreadSettings(pl, JSON.stringify({ settleAfterDays: 7, cron: { jobs } }));
 	try {
 		await work();
 	} finally {
-		if (before) await setting.update({ where: { key: "threads.list" }, data: { value: before.value } });
-		else await setting.delete({ where: { key: "threads.list" } });
+		await restore();
 	}
 }
 
@@ -97,7 +104,7 @@ describe("PATCH a job", () => {
 describe("POST a job", () => {
 	it("is the user's own, and works after 7 silent days though the agent's tool is still refused", async () => {
 		const id = await idle();
-		await (await pl.prisma()).thread.update({ where: { id }, data: { lastPersonMessageAt: new Date(Date.now() - 8 * DAY) } });
+		await forceThread(pl, id, { lastPersonMessageAt: new Date(Date.now() - 8 * DAY) });
 
 		const made = await kit.call<CronJob>("POST", `/threads/${id}/cron`, create);
 
@@ -115,7 +122,7 @@ describe("POST a job", () => {
 		const res = await kit.send("POST", `/threads/${id}/cron`, create);
 
 		expect(res.status).toBe(409);
-		expect(await (await pl.prisma()).cronJob.count({ where: { threadId: id } })).toBe(0);
+		expect(await countCronJobs(pl, id)).toBe(0);
 	});
 
 	it("refuses past the limit with 409 and the limit's message, while Run now still works there", async () => {
@@ -193,21 +200,14 @@ describe("A schedule that was deleted", () => {
 
 describe("GET scheduled", () => {
 	it("lists timed items soonest first, then pull requests, then paused ones, and counts what Resume brings back", async () => {
-		const prisma = await pl.prisma();
 		const id = await idle();
 		const late = await kit.job(id, "late", { nextAt: hour(3) });
 		const mid = await kit.job(id, "mid", { nextAt: hour(2) });
 		const paused = await kit.job(id, "paused", { nextAt: hour(1), pausedAt: new Date() });
-		const wake = await prisma.threadWake.create({
-			data: { threadId: id, kind: "agent", at: hour(1), reason: "look again", payload: "{}" },
-		});
+		const wake = await seedWake(pl, { threadId: id, kind: "agent", at: hour(1), reason: "look again", payload: "{}" });
 		const url = "https://github.com/acme/shop/pull/1";
-		const pr = await prisma.pullRequest.create({
-			data: { threadId: id, host: "github", url, repo: "acme/shop", number: 1, title: "t", source: "branch", state: "open", headSha: "c1" },
-		});
-		const sub = await prisma.prSubscription.create({
-			data: { threadId: id, prId: pr.id, url, createdBy: "user", state: "active", spec: JSON.stringify(defaultSpec("user")), since: new Date() },
-		});
+		const pr = await seedPullRequest(pl, { threadId: id, host: "github", url, repo: "acme/shop", number: 1, title: "t", source: "branch", state: "open", headSha: "c1" });
+		const sub = await seedPrSubscription(pl, { threadId: id, prId: pr.id, url, createdBy: "user", state: "active", spec: JSON.stringify(defaultSpec("user")), since: new Date() });
 		const label = (i: Awaited<ReturnType<typeof kit.scheduled>>["items"][number]) =>
 			i.type === "cron" ? i.job.id : i.type === "wake" ? i.id : i.subscriptionId;
 
@@ -218,8 +218,8 @@ describe("GET scheduled", () => {
 		expect(all.stopped).toBe(0);
 
 		const stoppedAt = new Date();
-		await prisma.cronJob.update({ where: { id: mid.id }, data: { stoppedAt } });
-		await prisma.threadWake.update({ where: { id: wake.id }, data: { stoppedAt } });
+		await forceCronJob(pl, mid.id, { stoppedAt });
+		await forceWake(pl, wake.id, { stoppedAt });
 		const after = await kit.scheduled(id);
 		expect(after.items.map(label).slice(0, 2)).toEqual([late.id, sub.id]);
 		expect(after.items.map(label).slice(2).sort()).toEqual([wake.id, mid.id, paused.id].sort());
@@ -235,7 +235,7 @@ describe("A view-only device", () => {
 		["delete", "DELETE", "/cron/JOB", undefined],
 		["resume", "POST", "/scheduled/resume", {}],
 	])("cannot %s", async (_what, method, path, body) => {
-		const link = await createPairingLink(prismaPairingStore(await pl.prisma()), { label: "viewer", scopes: [READ_SCOPE] });
+		const link = await createPairingToken(pl, "viewer", "viewer");
 		const paired = await fetch(`${pl.url}/api/pairing/redeem`, {
 			method: "POST",
 			headers: { "content-type": "application/json", origin: pl.url },
@@ -252,8 +252,8 @@ describe("A view-only device", () => {
 			...(body === undefined ? {} : { body: JSON.stringify(body) }),
 		});
 
-		const { VIEW_ONLY } = await import("../../src/host/access/owner.js");
+		const { VIEW_ONLY } = await viewOnlyRefusal();
 		expect(await refusal(res)).toEqual({ status: 403, code: "FORBIDDEN", message: VIEW_ONLY });
-		expect(await (await pl.prisma()).cronJob.findMany({ where: { threadId: id } })).toEqual([before]);
+		expect(await readCronJobRows(pl, id)).toEqual([before]);
 	});
 });

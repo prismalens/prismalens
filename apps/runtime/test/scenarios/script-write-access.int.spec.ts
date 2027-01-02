@@ -3,8 +3,12 @@
 
 /** Only a person writes a project's scripts: not a paired device, not an agent's run token, not an agent tool. */
 import { randomUUID } from "node:crypto";
-import { createPairingLink, DEVICE_SCOPES, prismaPairingStore } from "../../src/host/auth/index.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+	createPairingToken,
+	leaseAgentTools,
+	readStoredProject,
+} from "./support/helpers-schedules.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -26,7 +30,7 @@ beforeAll(async () => {
 		body: { name: "install", command: "pnpm i", ...made },
 	});
 	script = scripts[0]?.id as string;
-	const link = await createPairingLink(prismaPairingStore(await pl.prisma()), { label: "phone", scopes: DEVICE_SCOPES });
+	const link = await createPairingToken(pl, "phone", "device");
 	const res = await fetch(`${pl.url}/api/pairing/redeem`, {
 		method: "POST",
 		headers: { "content-type": "application/json", origin: pl.url },
@@ -34,9 +38,7 @@ beforeAll(async () => {
 	});
 	operator = res.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."))?.split(";")[0] as string;
 	const thread = await pl.startChat("hold");
-	const leased = await (await pl.gateway()).lease(thread, "prismalens-access", undefined, { subject: "none", attended: true });
-	if (!leased) throw new Error("no gateway lease");
-	lease = leased;
+	lease = await leaseAgentTools(pl, thread);
 }, 120_000);
 
 afterAll(async () => {
@@ -61,7 +63,7 @@ const writes = (): [name: string, method: string, path: string, body: unknown, r
 };
 
 const stored = async () => {
-	const row = await (await pl.prisma()).repository.findUniqueOrThrow({ where: { id: project } });
+	const row = await readStoredProject(pl, project);
 	return [row.metadata, row.overrides, row.settingsRevision];
 };
 

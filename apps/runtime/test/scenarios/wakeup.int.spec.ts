@@ -3,7 +3,15 @@
 
 import type { CanonicalEvent } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { ThreadLifecycleService } from "../../src/threads/thread-lifecycle.service.js";
+import {
+	forceThread,
+	forceWake,
+	readWake,
+	readWakes,
+	runTeardownPass,
+	runWakePass,
+	seedWake,
+} from "./support/helpers-schedules.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/wire/thread-paths";
 
@@ -30,12 +38,11 @@ describe("Walk: the agent wakes its own thread later (#1024 spec B)", () => {
 
 		const scheduled = (await events(runId)).find((e) => e.kind === "wake_scheduled");
 		expect(scheduled).toMatchObject({ wakeKind: "agent", reason: "Check the rollout of revision 42" });
-		const db = await pl.prisma();
-		const [wake] = await db.threadWake.findMany({ where: { threadId: runId, kind: "agent", state: "pending" } });
+		const [wake] = await readWakes(pl, runId, { kind: "agent", state: "pending" });
 		expect(wake?.at.getTime()).toBeGreaterThan(Date.now() + 9 * 60_000);
 		// Its time comes: the lifecycle pass takes the thread up again.
-		await db.threadWake.update({ where: { id: wake?.id ?? "" }, data: { at: new Date(Date.now() - 1000) } });
-		await (await pl.sessions()).process();
+		await forceWake(pl, wake?.id ?? "", { at: new Date(Date.now() - 1000) });
+		await runWakePass(pl);
 		await pl.tick();
 		const said = await eventually(
 			async () => (await events(runId)).flatMap((e) => (e.kind === "agent_step" ? [e.text] : [])).join(""),
@@ -51,8 +58,7 @@ describe("Walk: the agent wakes its own thread later (#1024 spec B)", () => {
 	it("Given a thread with its agent's wake pending, When the user settles it, Then the wake waits out Undo's window and is then cancelled; a wake left on a settled thread is cancelled too, and one a Stop holds stays pending", async () => {
 		const runId = await pl.startChat("SettledSlow fake-session:wakeup");
 		await eventually(async () => (await pl.thread(runId)).status, (s) => s === "completed", "the first turn ends", 60_000);
-		const db = await pl.prisma();
-		const pending = () => db.threadWake.findMany({ where: { threadId: runId, kind: "agent", state: "pending" } });
+		const pending = () => readWakes(pl, runId, { kind: "agent", state: "pending" });
 		expect(await pending()).toHaveLength(1);
 
 		const settled = (await pl.api(`/threads/${runId}/settle`, { method: "POST", body: { settled: true } })) as {
@@ -60,10 +66,7 @@ describe("Walk: the agent wakes its own thread later (#1024 spec B)", () => {
 		};
 		// Inside Undo's window the wake stays; the teardown after it ends it (#1024 surface F).
 		expect(await pending()).toHaveLength(1);
-		const { ThreadLifecycleService: Lifecycle } = await import("../../src/threads/thread-lifecycle.service.js");
-		const lifecycle = pl.resolve<ThreadLifecycleService>(Lifecycle);
-		if (!lifecycle) throw new Error("no lifecycle service");
-		await lifecycle.teardownDue(new Date(Date.parse(settled.undoUntil) + 1));
+		await runTeardownPass(pl, new Date(Date.parse(settled.undoUntil) + 1));
 		expect(await pending()).toEqual([]);
 
 		// A wake that slipped past is ended at fire time on a settled thread, and kept for Resume on a stopped one.
@@ -71,17 +74,12 @@ describe("Walk: the agent wakes its own thread later (#1024 spec B)", () => {
 			["completed", null, "cancelled"],
 			["cancelled", new Date(), "pending"],
 		] as const) {
-			await db.thread.update({
-				where: { id: runId },
-				data: { status, ...(stoppedAt ? { settledAt: null } : {}) },
-			});
-			const wake = await db.threadWake.create({
-				data: { threadId: runId, kind: "agent", at: new Date(Date.now() - 1000), reason: "stale", payload: "{}", stoppedAt },
-			});
+			await forceThread(pl, runId, { status, ...(stoppedAt ? { settledAt: null } : {}) });
+			const wake = await seedWake(pl, { threadId: runId, kind: "agent", at: new Date(Date.now() - 1000), reason: "stale", payload: "{}", stoppedAt });
 			const before = (await events(runId)).length;
-			await (await pl.sessions()).process();
+			await runWakePass(pl);
 			await pl.tick();
-			expect((await db.threadWake.findUnique({ where: { id: wake.id } }))?.state).toBe(state);
+			expect((await readWake(pl, wake.id))?.state).toBe(state);
 			expect((await events(runId)).slice(before).some((e) => e.kind === "operator_message")).toBe(false);
 		}
 	}, 180_000);
@@ -99,11 +97,8 @@ describe("Walk: the agent wakes its own thread later (#1024 spec B)", () => {
 			60_000,
 		);
 		await eventually(async () => (await pl.thread(runId)).status, (s) => s === "completed", "the follow-up ends", 60_000);
-		const db = await pl.prisma();
-		const wake = await db.threadWake.create({
-			data: { threadId: runId, kind: "agent", at: new Date(Date.now() - 1000), reason: "Check after the reopen", payload: "{}" },
-		});
-		await (await pl.sessions()).process();
+		const wake = await seedWake(pl, { threadId: runId, kind: "agent", at: new Date(Date.now() - 1000), reason: "Check after the reopen", payload: "{}" });
+		await runWakePass(pl);
 		await pl.tick();
 		await eventually(
 			async () => (await events(runId)).some((e) => e.kind === "agent_step" && e.text.includes("Heard: Check after the reopen")),
@@ -111,6 +106,6 @@ describe("Walk: the agent wakes its own thread later (#1024 spec B)", () => {
 			"the wake takes the reopened thread up",
 			60_000,
 		);
-		expect((await db.threadWake.findUnique({ where: { id: wake.id } }))?.state).not.toBe("cancelled");
+		expect((await readWake(pl, wake.id))?.state).not.toBe("cancelled");
 	}, 180_000);
 });

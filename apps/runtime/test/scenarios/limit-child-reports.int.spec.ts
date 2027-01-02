@@ -3,7 +3,11 @@
 
 import { partsOf } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { LIMIT_RESET_NOTE } from "../../src/automation/wakes/session.js";
+import {
+	readThreadInbox,
+	runThreadTreePass,
+	runWakePass,
+} from "./support/helpers-schedules.js";
 import { eventually, type Thread, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/wire/thread-paths";
 
@@ -37,13 +41,6 @@ const waitForStop = (id: string, timeoutMs: number) =>
 	eventually(() => pl.thread(id), finished, "the run to stop", timeoutMs);
 const events = async (id: string) =>
 	(await pl.api<{ events: Event[] }>(`${threadPath(id)}/events?limit=200`)).events;
-/** Imported once the app runs: its module reads the config, which must see the scenario workspace first. */
-async function treeService() {
-	const { ThreadTreeService } = await import("../../src/threads/tree/thread-tree.service.js");
-	const service = pl.resolve<InstanceType<typeof ThreadTreeService>>(ThreadTreeService);
-	if (!service) throw new Error("ThreadTreeService did not resolve");
-	return service;
-}
 const session = async (id: string) =>
 	(await pl.api<{ session: Session }>(`${threadPath(id)}`)).session;
 
@@ -96,11 +93,9 @@ describe("Limited while a message waits (#1101 category 17 item 9)", () => {
 			expect([...arrived].sort((a, b) => a - b)).toEqual(arrived);
 
 			// Delivery passes that would reopen an idle thread leave a Limited one as it is.
-			const tree = await treeService();
-			await tree.tick();
-			await tree.tick();
-			const queued = async () =>
-				(await pl.prisma()).threadMessage.findMany({ where: { toId: id }, orderBy: { createdAt: "asc" } });
+			await runThreadTreePass(pl);
+			await runThreadTreePass(pl);
+			const queued = () => readThreadInbox(pl, id);
 			expect((await queued()).map((m) => [m.id, m.state])).toEqual(waiting.map((e) => [e.messageId, "delivered"]));
 			expect(await pl.thread(id)).toMatchObject({ status: "failed", endReason: "limited" });
 			expect((await events(id)).filter((e) => e.kind === "resumed")).toHaveLength(0);
@@ -116,9 +111,8 @@ describe("Limited while a message waits (#1101 category 17 item 9)", () => {
 
 			const ses = await session(id);
 			const resumeAt = new Date(Date.parse(ses.limit?.nextAttemptAt as string) + 60_000);
-			const sessions = await pl.sessions();
-			await sessions.process(resumeAt);
-			await sessions.process(resumeAt);
+			await runWakePass(pl, resumeAt);
+			await runWakePass(pl, resumeAt);
 			await eventually(() => pl.thread(id), (i) => i.status === "completed", "the resumed starter to finish", 60_000);
 
 			const all = await events(id);
@@ -136,9 +130,8 @@ describe("Limited while a message waits (#1101 category 17 item 9)", () => {
 			expect(delivered.map((e) => e.line)).toEqual(["Delivered", "Delivered", "Delivered"]);
 			expect((await queued()).map((m) => m.state)).toEqual(["delivered", "delivered", "delivered"]);
 			// Later passes deliver nothing again.
-			const liveTree = await treeService();
-			await liveTree.tick();
-			await liveTree.tick();
+			await runThreadTreePass(pl);
+			await runThreadTreePass(pl);
 			expect(await reports(id)).toHaveLength(3);
 		},
 		180_000,

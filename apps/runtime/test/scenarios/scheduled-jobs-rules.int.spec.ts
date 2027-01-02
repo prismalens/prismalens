@@ -3,6 +3,9 @@
 
 /** How long a thread's schedule lasts. */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+	forceCronJob,
+} from "./support/helpers-schedules.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 import {
 	DAY,
@@ -57,7 +60,7 @@ async function agentJob(threadId: string, name: string) {
 	return job;
 }
 const endsAt = async (jobId: string, expiresAt: Date, over: Record<string, unknown> = {}) =>
-	(await kit.db()).cronJob.update({ where: { id: jobId }, data: { expiresAt, ...over } });
+	forceCronJob(pl, jobId, { expiresAt, ...over });
 
 describe("how long a schedule lasts", () => {
 	it("a person's job answers expires null and still fires after 31 days", async () => {
