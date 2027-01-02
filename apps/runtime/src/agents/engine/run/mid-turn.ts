@@ -5,6 +5,24 @@ import * as clock from "../clock.js";
 import { AcpRpcError, type PromptPart } from "../runner/acp-client.js";
 import type { SteerLine } from "./run-thread.js";
 import { lifecycleOf } from "./sdk-init.js";
+import {
+	afterGive,
+	afterSign,
+	afterTurn,
+	atWork,
+	begun,
+	gaveUp,
+	giving,
+	kept,
+	mayGive,
+	NOT_STEERING,
+	recalled,
+	type Steering,
+	type SteerStep,
+	stopped,
+	stored,
+	type Tells,
+} from "./steering.js";
 
 /** An agent answers this at once; one that doesn't may still have taken the message. */
 const STEER_TIMEOUT_MS = 30_000;
@@ -36,16 +54,6 @@ export interface MidTurnQueue {
 	listen(listener: LineListener): () => void;
 }
 
-interface Given {
-	line: SteerLine;
-	/** The agent said it holds the message: unread until it says otherwise. */
-	held: boolean;
-	/** Claude Code's own id for it. */
-	uuid?: string;
-	/** A Send now wants it back; `read` when the agent read it since. */
-	recalled?: "unread" | "read";
-}
-
 /** Resolves `promise` once the turn under way ends or is stopped. */
 function turnOver(): { promise: Promise<void>; resolve: () => void } {
 	let resolve = () => {};
@@ -60,13 +68,10 @@ function turnOver(): { promise: Promise<void>; resolve: () => void } {
  * end finds unread goes back to the queue; what the agent never told of stays handed over.
  */
 export class MidTurn {
-	private turnId: number | null = null;
-	/** The agent works on the prompt: before its first sign it may hold no turn to put a message in. */
-	private atWork = false;
-	/** The one message the agent has and has not read. */
-	private given: Given | null = null;
-	/** Read, and not yet stored as read. */
-	private readonly readLines = new Map<string, SteerLine>();
+	private state: Steering = NOT_STEERING;
+	/** The message the agent has, and those read and not yet stored as read. */
+	private readonly lines = new Map<string, SteerLine>();
+	private gives = 0;
 	private pumping: Promise<void> | null = null;
 	private again = false;
 	private over = turnOver();
@@ -76,7 +81,7 @@ export class MidTurn {
 	constructor(
 		private readonly opts: {
 			queue: MidTurnQueue;
-			tells: "lifecycle" | "usage";
+			tells: Tells;
 			/** A question is open: what is sent then waits for its answer. */
 			asking: () => boolean;
 			parts: (line: SteerLine) => PromptPart[];
@@ -90,8 +95,15 @@ export class MidTurn {
 	) {
 		this.unlisten = opts.queue.listen({
 			changed: () => this.pump(),
-			recall: (id) => this.recall(id),
-			keep: (id) => this.keep(id),
+			recall: (id) => {
+				const { next, free } = recalled(this.state, id);
+				this.state = next;
+				return free;
+			},
+			keep: (id) => {
+				const read = this.take(kept(this.state, id));
+				if (read) this.opts.onRead(read);
+			},
 		});
 	}
 
@@ -102,21 +114,21 @@ export class MidTurn {
 
 	/** The prompt of this turn went out. */
 	begin(turnId: number): void {
-		this.turnId = turnId;
-		this.atWork = false;
+		this.state = begun(this.state, turnId);
 		this.over = turnOver();
 	}
 
 	/** The agent did something. */
 	working(): void {
-		if (this.turnId === null || this.atWork) return;
-		this.atWork = true;
+		const next = atWork(this.state);
+		if (!next) return;
+		this.state = next;
 		this.pump();
 	}
 
 	/** The turn is being stopped: nothing more goes in, and nothing read from here on is acted on. */
 	stop(): void {
-		this.turnId = null;
+		this.state = stopped(this.state);
 		this.over.resolve();
 	}
 
@@ -127,31 +139,34 @@ export class MidTurn {
 
 	/** One of Claude Code's own messages. */
 	notified(params: unknown): void {
-		const { given } = this;
 		const told = lifecycleOf(params);
-		if (this.opts.tells !== "lifecycle" || !given || !told) return;
-		if (told.state === "queued" && !given.uuid) {
-			given.uuid = told.id;
-			this.holds(given);
-		} else if (told.state === "started" && told.id === given.uuid) {
-			const id = this.read();
-			if (id) this.opts.onRead(id);
-		}
+		if (told?.state !== "queued" && told?.state !== "started") return;
+		const read = this.take(
+			afterSign(this.state, this.opts.tells, {
+				lifecycle: told.state,
+				uuid: told.id,
+			}),
+		);
+		if (read) this.opts.onRead(read);
 	}
 
 	/** The agent reported a model request's usage. Returns the message that request was given. */
 	async usage(): Promise<SteerLine | null> {
-		const id =
-			this.opts.tells === "usage" && this.given?.held ? this.read() : null;
-		return id ? this.taken(id) : null;
+		const read = this.take(
+			afterSign(this.state, this.opts.tells, { usage: true }),
+		);
+		return read ? this.taken(read) : null;
 	}
 
 	/** The message just read, for its row. */
 	async taken(messageId: string): Promise<SteerLine | null> {
-		const line = this.readLines.get(messageId) ?? null;
+		const line =
+			(this.state.read.includes(messageId) && this.lines.get(messageId)) ||
+			null;
 		if (line) {
 			await this.opts.queue.read(messageId);
-			this.readLines.delete(messageId);
+			this.state = stored(this.state, messageId);
+			this.lines.delete(messageId);
 		}
 		return line;
 	}
@@ -161,52 +176,29 @@ export class MidTurn {
 		this.stop();
 		await this.pumping;
 		await this.stored;
-		const { given } = this;
-		this.given = null;
-		if (!given?.line.id) return null;
-		if (!given.held) {
-			await this.opts.queue.read(given.line.id);
-			return given.line;
+		const { next, back, mayHaveRead } = afterTurn(this.state);
+		this.state = next;
+		if (mayHaveRead) {
+			const line = this.lines.get(mayHaveRead) ?? null;
+			this.lines.delete(mayHaveRead);
+			await this.opts.queue.read(mayHaveRead);
+			return line;
 		}
-		await this.opts.queue.back(given.line.id);
+		if (back) {
+			this.lines.delete(back);
+			await this.opts.queue.back(back);
+		}
 		return null;
 	}
 
-	private recall(id: string): boolean {
-		if (this.readLines.has(id)) return false;
-		if (this.given?.line.id !== id) return true;
-		if (!this.given.held) return false;
-		this.given.recalled ??= "unread";
-		return true;
-	}
-
-	private keep(id: string): void {
-		const { given } = this;
-		if (given?.line.id !== id || !given.recalled) return;
-		const { recalled } = given;
-		given.recalled = undefined;
-		if (recalled === "read" && this.read()) this.opts.onRead(id);
-	}
-
-	private holds(given: Given): void {
-		const { id } = given.line;
-		if (given.held || !id) return;
-		given.held = true;
+	/** Takes a step: stores what the agent now holds, and hands over the next message once one was read. */
+	private take(step: SteerStep): string | null {
+		this.state = step.next;
 		// Unstored, a restart counts it as given.
-		this.stored = this.opts.queue.took(id).catch(() => {});
-	}
-
-	private read(): string | null {
-		const id = this.given?.line.id;
-		if (this.turnId === null || !this.given || !id) return null;
-		if (this.given.recalled) {
-			this.given.recalled = "read";
-			return null;
-		}
-		this.readLines.set(id, this.given.line);
-		this.given = null;
-		this.pump();
-		return id;
+		if (step.took)
+			this.stored = this.opts.queue.took(step.took).catch(() => {});
+		if (step.read) this.pump();
+		return step.read ?? null;
 	}
 
 	private pump(): void {
@@ -219,11 +211,10 @@ export class MidTurn {
 	private async run(): Promise<void> {
 		while (this.again) {
 			this.again = false;
-			const { turnId } = this;
-			if (turnId === null || !this.atWork || this.given || this.opts.asking())
-				continue;
+			const { turn } = this.state;
+			if (turn === null || !mayGive(this.state, this.opts.asking())) continue;
 			const line = await this.opts.queue.claim().catch(() => null);
-			if (line?.id) await this.give(line, line.id, turnId);
+			if (line?.id) await this.give(line, line.id, turn);
 		}
 	}
 
@@ -238,16 +229,17 @@ export class MidTurn {
 		} catch {
 			// An unreadable file fails its own turn, which says so.
 		}
-		if (parts && this.turnId === turnId)
+		if (parts && this.state.turn === turnId)
 			await this.opts.queue.giving(id, turnId).catch(() => {
 				parts = null;
 			});
-		if (!parts || this.turnId !== turnId) {
-			if (this.turnId === turnId) this.turnId = null;
+		if (!parts || this.state.turn !== turnId) {
+			this.state = gaveUp(this.state, turnId);
 			return this.opts.queue.back(id);
 		}
-		const given: Given = { line, held: false };
-		this.given = given;
+		const gave = { nth: ++this.gives, turn: turnId };
+		this.lines.set(id, line);
+		this.state = giving(this.state, id, gave.nth);
 		const answer = await Promise.race([
 			this.opts.steer(parts, STEER_TIMEOUT_MS).catch((e: unknown) =>
 				// Only the agent's own refusal says it has nothing.
@@ -257,13 +249,11 @@ export class MidTurn {
 				.then(() => clock.sleep(LAST_ANSWER_MS))
 				.then(() => null),
 		]);
-		if (this.given !== given || given.held || answer === null) return;
-		if (answer === "injected") {
-			if (this.opts.tells === "usage") this.holds(given);
-			return;
+		const step = afterGive(this.state, gave, this.opts.tells, answer);
+		this.take(step);
+		if (step.back) {
+			this.lines.delete(step.back);
+			await this.opts.queue.back(step.back);
 		}
-		this.given = null;
-		if (this.turnId === turnId) this.turnId = null;
-		await this.opts.queue.back(id);
 	}
 }
