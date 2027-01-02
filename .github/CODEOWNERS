@@ -5,7 +5,7 @@
 # Default owner for everything in the repo.
 * @Sumit1993
 
-# The registry kernel, its guards, lint plugins and ratchet (#1125).
+# The registry kernel, its guards and lint plugins (#1125).
 /tools/registry/ @Sumit1993
 /packages/wire/src/registry/ @Sumit1993
 /apps/web/src/registry/kinds/ @Sumit1993
@@ -14,13 +14,9 @@
 /apps/web/src/registry/registry.guards.test.ts @Sumit1993
 /apps/web/biome-plugins/registry/ @Sumit1993
 /apps/web/registry.config.json @Sumit1993
-/apps/web/registry.ratchet.tsv @Sumit1993
 /apps/web/entry-budget.json @Sumit1993
 /biome.json @Sumit1993
 /registry.workspace.json @Sumit1993
-/registry.lint.json @Sumit1993
-/registry.ratchet.tsv @Sumit1993
-/apps/web/biome-plugins/test-lint.json @Sumit1993
 /.github/workflows/registry-guard.yml @Sumit1993
 
 # What npm serves (#717): the launcher, its pack and publish guard, and the archive build it downloads.

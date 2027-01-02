@@ -5,12 +5,7 @@ import { FOLD_CLASSES, type FoldClass } from "@prismalens/wire";
 import { defineKind } from "@prismalens/wire/registry";
 import type { MarkId } from "@/components/kit/marks";
 import { defineBlock } from "../defines";
-import {
-	FACT_GUARDS,
-	galleryStates,
-	labelled,
-	renderedThroughBlock,
-} from "../guards";
+import { galleryStates, labelled, renderedThroughBlock } from "../guards";
 import {
 	facts,
 	fn,
@@ -93,7 +88,7 @@ export const block = defineKind({
 		"words.marks": "mark",
 		"words.conditions": "condition",
 	},
-	guards: [labelled, galleryStates, renderedThroughBlock, ...FACT_GUARDS],
+	guards: [labelled, galleryStates, renderedThroughBlock],
 	uses: { components: ["Block"], prop: "spec" },
 	define: defineBlock,
 	keywords: [

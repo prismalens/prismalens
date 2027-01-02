@@ -25,7 +25,6 @@ import {
 import {
 	readCaseTags,
 	readClosed,
-	readForbidden,
 	readObjects,
 } from "./extract.ts";
 
@@ -312,7 +311,7 @@ describe("generate, with closed sets and cases", () => {
 	});
 });
 
-describe("block uses, forbidden patterns and object declarations", () => {
+describe("block uses and object declarations", () => {
 	const block: KindSource = {
 		name: "block",
 		file: "k.ts",
@@ -334,30 +333,6 @@ describe("block uses, forbidden patterns and object declarations", () => {
 		]);
 	});
 
-	it("counts forbidden calls and components, and skips allowed files and suffixes", () => {
-		const forbid = [
-			{
-				rule: "copy-handrolled",
-				fix: "use a block",
-				calls: ["copyText", "navigator.clipboard.writeText"],
-				components: ["CopyButton"],
-				allow: ["src/lib/clipboard.ts", "*.actions.ts"],
-			},
-		];
-		const src = "export const V = () => <><CopyButton /><button onClick={() => copyText(a)} /><b onClick={() => navigator.clipboard.writeText(b)} /></>;";
-		expect(readForbidden("src/x.tsx", src, forbid)).toEqual([{ rule: "copy-handrolled", count: 3 }]);
-		expect(readForbidden("src/lib/clipboard.ts", src, forbid)).toEqual([]);
-		expect(readForbidden("src/t.actions.ts", src, forbid)).toEqual([]);
-		expect(readForbidden("src/y.tsx", "export const y = 1;", forbid)).toEqual([]);
-	});
-
-	it("counts a text pattern no call names, outside its homes", () => {
-		const forbid = [{ rule: "time-handmade", fix: "use relTime", patterns: ["toLocale(?:Time|Date)String\\(", "\\}(?:s|m|h|d) ago"], allow: ["src/kit/rel-time.ts"] }];
-		const src = "const a = d.toLocaleTimeString(); const b = `${n}m ago`; const c = d.toLocaleDateString();";
-		expect(readForbidden("src/x.ts", src, forbid)).toEqual([{ rule: "time-handmade", count: 3 }]);
-		expect(readForbidden("src/kit/rel-time.ts", src, forbid)).toEqual([]);
-	});
-
 	it("reads exported object declarations and names the ones it cannot read", () => {
 		const problems: string[] = [];
 		const src = `export const threadObject = defineObject<ThreadCtx, ThreadState>("thread");
@@ -373,7 +348,7 @@ export const dyn = defineObject<A>(NAME);`;
 	});
 });
 
-describe("generate, with id maps, objects, block uses and forbids", () => {
+describe("generate, with id maps, objects and block uses", () => {
 	let root = "";
 	afterEach(() => {
 		if (root) rmSync(root, { recursive: true, force: true });
@@ -383,7 +358,7 @@ describe("generate, with id maps, objects, block uses and forbids", () => {
 		writeFileSync(join(root, f), text);
 	};
 
-	it("writes the id → object map, the object interfaces, the resolved uses and the forbidden counts", () => {
+	it("writes the id → object map, the object interfaces and the resolved uses", () => {
 		root = mkdtempSync(join(tmpdir(), "registry-gen-"));
 		put(
 			"src/registry/kinds/widget.ts",
@@ -398,23 +373,11 @@ describe("generate, with id maps, objects, block uses and forbids", () => {
 export const rowWidget = define.widget({ id: "thread.row", label: "Row" });
 export const diffWidget = define.widget({ id: "diff.file", object: "diffFile", label: "File" });`,
 		);
-		put("src/a/view.tsx", "export const V = () => <><Widget spec={rowWidget} /><Widget spec={localThing} /><CopyButton /></>;");
-		const { manifest, problems } = generate(
-			{
-				root,
-				src: "src",
-				kinds: "src/registry/kinds",
-				out: "src/registry",
-				gallery: "src/design",
-				forbid: [{ rule: "copy-handrolled", fix: "use a block", components: ["CopyButton"] }],
-			},
-		);
+		put("src/a/view.tsx", "export const V = () => <><Widget spec={rowWidget} /><Widget spec={localThing} /></>;");
+		const { manifest, problems } = generate({ root, src: "src", kinds: "src/registry/kinds", out: "src/registry", gallery: "src/design" });
 		expect(problems).toEqual([]);
 		expect(manifest.uses.widget).toEqual([{ id: "thread.row", file: "src/a/view.tsx" }]);
 		expect(manifest.objects).toEqual([{ name: "thread", file: "src/a/thread.widgets.ts", export: "threadObject" }]);
-		expect(manifest.forbidden).toEqual([
-			{ file: "src/a/view.tsx", rule: "copy-handrolled", count: 1, fix: "use a block" },
-		]);
 		const types = readFileSync(join(root, "src/registry/registry.gen.ts"), "utf8");
 		expect(types).toContain('export interface WidgetObjects {\n\t"diff.file": "diffFile";\n\t"thread.row": "thread";\n}');
 		expect(types).toContain('\t"thread": CtxOf<(typeof import("../a/thread.widgets"))["threadObject"]>;');
@@ -440,38 +403,5 @@ describe("generate, with a kind only the checks read", () => {
 		const types = readFileSync(join(root, "src/registry/registry.gen.ts"), "utf8");
 		expect(types).toContain('export const entryModules = import.meta.glob<Record<string, unknown>>(\n\t[\n\t\t"../**/*.widgets.ts",\n\t],\n\t{ eager: true },\n);');
 		expect(types).toContain('export const checkModules = import.meta.glob<Record<string, unknown>>(\n\t[\n\t\t"../**/*.notes.ts",\n\t],\n);');
-	});
-});
-
-describe("a forbid rule that reads a family's ids", () => {
-	const ids = new Map([["agent", ["codex", "copilot", "local", "cursor"]]]);
-	const forbid = [{ rule: "id-handmade", fix: "f", ids: "agent", generic: ["local", "cursor"] }];
-	const count = (src: string) =>
-		readForbidden("src/x.ts", src, forbid, ids)[0]?.count ?? 0;
-
-	it.each([
-		["an array element", 'const a = ["codex"];', 1],
-		["each element of a multi-line list", 'const a = [\n\t"codex", // one\n\t`copilot`,\n] as const;', 2],
-		["a cast element", 'const a = ["codex" as const];', 1],
-		["an enum value", 'enum A { C = "codex" }', 1],
-		["a bare and a quoted object key", 'const a = { codex: 1, "copilot": 2 };', 2],
-		["a shorthand key", "const a = { codex };", 1],
-		["a case label", 'switch (h) { case "codex": break; }', 1],
-		["a comparison, either side", 'if (h === "codex" || "copilot" !== h) {}', 2],
-		["a comment", "// codex and copilot\n", 0],
-		["a call argument", 'run("codex", "copilot");', 0],
-		["a type union", 'type A = "codex" | "copilot";', 0],
-		["a value under another key", 'const a = { harness: "codex" };', 0],
-		["`local` alone as a key", "const a = { local: 1 };", 0],
-		["`local` alone in a list", 'const a = ["local", "remote"];', 0],
-		["`local` compared with a mode", 'if (mode === "local") {}', 0],
-		["`local` beside another member", 'const a = ["codex", "local"];', 2],
-		["`local` compared with an id", 'if (harnessId === "local") {}', 1],
-		["a page `cursor` key", "const a = { cursor: next, limit: 50 };", 0],
-		["a page `cursor` in a list of fields", 'const a = ["cursor", "pending"];', 0],
-		["`cursor` beside another member", 'const a = { cursor: 1, codex: 2 };', 2],
-		["`cursor` compared with an id", 'if (agentId === "cursor") {}', 1],
-	])("counts %s", (_what, src, n) => {
-		expect(count(src)).toBe(n);
 	});
 });

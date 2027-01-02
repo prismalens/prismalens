@@ -3,13 +3,7 @@
 
 import { defineKind } from "@prismalens/wire/registry";
 import { defineArea } from "../defines";
-import {
-	areaCases,
-	areaParents,
-	areaRoots,
-	FACT_GUARDS,
-	labelled,
-} from "../guards";
+import { areaCases, areaParents, areaRoots, labelled } from "../guards";
 import { facts, type ScreenFacts, text, z } from "./schema";
 
 /**
@@ -62,7 +56,7 @@ export const area = defineKind({
 		"words.marks": "mark",
 		"words.conditions": "condition",
 	},
-	guards: [labelled, areaParents, areaRoots, areaCases, ...FACT_GUARDS],
+	guards: [labelled, areaParents, areaRoots, areaCases],
 	runtime: false,
 	define: defineArea,
 	scaffold: {

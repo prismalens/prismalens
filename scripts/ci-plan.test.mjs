@@ -1320,7 +1320,7 @@ test("root files and scripts run the tiers whose jobs read them", () => {
 		["scripts/health-report.mjs", []],
 		[".github/workflows/nightly.yml", []],
 		["scripts/release-workflows.test.mjs", ["installer"]],
-		["registry.ratchet.tsv", ["code"]],
+		["registry.workspace.json", ["code"]],
 		["scripts/changed-line-coverage.mjs", ["code"]],
 		["scripts/install-ownership-proof.mjs", ["ownership"]],
 		["scripts/lib/install-proof-github.mjs", ["ownership"]],
@@ -1445,7 +1445,7 @@ test("a change that builds but reaches no package, such as an installer script, 
 });
 
 test("a path outside the packages that asks for unit tests runs every package's, with the api's", () => {
-	for (const file of ["pnpm-lock.yaml", "registry.ratchet.tsv", ".nvmrc"]) {
+	for (const file of ["pnpm-lock.yaml", "registry.workspace.json", ".nvmrc"]) {
 		const p = planFor([file]);
 		assert.deepEqual([p.units, p.api], ["all", true], file);
 	}

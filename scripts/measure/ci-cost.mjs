@@ -3,11 +3,11 @@
 
 // CI cost lens (plan §4). Counting only.
 //   cost [N]   per workflow, the median over the last N (default 3) completed runs of the summed job
-//              minutes, each job rounded up. The budget is the ratchet row measure/ci-minutes <workflow>.
+//              minutes, each job rounded up.
 //   fakes      CI uses fake agents only: provider secrets or real-agent keys in workflows and e2e.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { record, root, sh } from "./lib.mjs";
+import { root, sh } from "./lib.mjs";
 
 const gh = (args) => JSON.parse(sh("gh", args));
 const repo = "prismalens/prismalens";
@@ -19,7 +19,6 @@ function cost(n) {
 		"--jq",
 		'{w: [.workflows[] | select(.state=="active") | {id, path}]}',
 	]).w;
-	let over = 0;
 	for (const w of flows) {
 		const runs = gh([
 			"api",
@@ -47,9 +46,7 @@ function cost(n) {
 		console.log(
 			`ci.minutes ${name} median ${median} over ${mins.length} runs (${runs.map((r) => r.event).join(",")})`,
 		);
-		if (!record("ci-minutes", name, median)) over++;
 	}
-	console.log(`ci.minutes workflows over budget: ${over}`);
 }
 
 const NAMES =
@@ -99,15 +96,12 @@ function fakes() {
 	);
 	for (const h of hits) console.log(h);
 	console.log(`ci.real-agent-refs ${hits.length}`);
-	record("ci", "real-agent-refs", hits.length);
 }
 
 const [cmd, arg] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 if (cmd === "cost") cost(Number(arg) || 3);
 else if (cmd === "fakes") fakes();
 else {
-	console.error(
-		"usage: node scripts/measure/ci-cost.mjs cost [N]|fakes [--allow-raise]",
-	);
+	console.error("usage: node scripts/measure/ci-cost.mjs cost [N]|fakes");
 	process.exit(2);
 }

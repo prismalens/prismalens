@@ -13,21 +13,17 @@ import type {
 import { appendLedger, ledgerProblems, parseLedger } from "../ledger.ts";
 import {
 	EXPORT,
-	type Forbid,
 	type KindSource,
 	readBehaviourTags,
 	readCaseTags,
 	readClosed,
 	readEntries,
-	readForbidden,
 	readGallery,
 	readKinds,
 	readObjects,
 	readUses,
 } from "./extract.ts";
-import { familyIds } from "./ids.ts";
 import { scanModules } from "./modules.ts";
-import { workspaceOf } from "./workspace.ts";
 
 export {
 	type KindSource,
@@ -50,17 +46,6 @@ export interface Config {
 	/** A module host's entry field that splits its barrel into one `registry.<value>.gen.ts` per value, so a reader imports only its own. */
 	readonly barrelBy?: string;
 	readonly gallery?: string;
-	/** The ratchet TSV, and the dirs whose text rules it counts. */
-	readonly ratchet?: string;
-	readonly ratchetDirs?: readonly string[];
-	/** A Biome config dir for a second lint pass over files the main config excludes (test files). */
-	readonly testLint?: string;
-	/** Repo-relative JSON budgets that ratchet: a number may only fall. */
-	readonly budgets?: readonly string[];
-	/** The repo-relative folder this host moved from: a data file the base lacks is read from there. */
-	readonly movedFrom?: string;
-	/** A host-relative ledger of entries that owe facts: its rows may only lose fields or leave. */
-	readonly owed?: string;
 	/** Where the registry's L1 plugins live, and the gallery file `new` adds section stubs to. */
 	readonly plugins?: string;
 	readonly newGallery?: string;
@@ -72,8 +57,6 @@ export interface Config {
 	readonly climb?: boolean;
 	/** The bar issue `render` writes and `judge-pack` checks. */
 	readonly bar?: { readonly issue: number; readonly repo: string };
-	/** Patterns no component may use outside an allowlist; counted into the ratchet. */
-	readonly forbid?: readonly Forbid[];
 	/** The workspace this host belongs to: the CLI then reads and checks every host in it. */
 	readonly workspace?: string;
 	/** The stored-id ledger (`ledger.ts`): its file, and the kind and field whose claims it holds. */
@@ -152,16 +135,7 @@ export function buildManifest(cfg: Config): {
 		...(k.uses?.calls ?? []).map((c) => `${c}(`),
 	]);
 	const objects: { name: string; file: string; export: string }[] = [];
-	const forbidden: {
-		file: string;
-		rule: string;
-		count: number;
-		fix: string;
-	}[] = [];
-	const fixOf = new Map((cfg.forbid ?? []).map((f) => [f.rule, f.fix]));
 	const gallery = new Set<string>();
-	const families = familyIds(workspaceOf(cfg), cfg.forbid ?? []);
-	problems.push(...families.problems);
 	const aliases = kinds.flatMap((k) => k.aliases.map((a) => `|${a}`)).join("");
 	const calls = new RegExp(String.raw`\b(?:define\.\w+${aliases})\s*[<(]`);
 	for (const f of all) {
@@ -171,13 +145,6 @@ export function buildManifest(cfg: Config): {
 				entries[kind]?.push(entry);
 		if (kinds.some((k) => f.endsWith(k.suffix)))
 			objects.push(...readObjects(f, text, problems));
-		for (const { rule, count } of readForbidden(
-			f,
-			text,
-			cfg.forbid ?? [],
-			families.ids,
-		))
-			forbidden.push({ file: f, rule, count, fix: fixOf.get(rule) ?? "" });
 		if (cfg.gallery && f.startsWith(`${cfg.gallery}/`))
 			for (const id of readGallery(f, text)) gallery.add(id);
 		if (hints.some((h) => text.includes(h)))
@@ -223,7 +190,6 @@ export function buildManifest(cfg: Config): {
 		...(objects.length
 			? { objects: objects.sort((a, b) => (a.name < b.name ? -1 : 1)) }
 			: {}),
-		...(cfg.forbid ? { forbidden } : {}),
 	};
 	return { manifest, kinds, problems };
 }
@@ -239,33 +205,17 @@ function buildModuleManifest(cfg: Config): {
 		(f) => !kindFiles.includes(f),
 	);
 	const scanned = scanModules(cfg.root, kindFiles, entryFiles);
-	const fixOf = new Map((cfg.forbid ?? []).map((f) => [f.rule, f.fix]));
-	const families = familyIds(workspaceOf(cfg), cfg.forbid ?? []);
-	const forbidden = entryFiles.flatMap((f) =>
-		readForbidden(
-			f,
-			readFileSync(join(cfg.root, f), "utf8"),
-			cfg.forbid ?? [],
-			families.ids,
-		).map(({ rule, count }) => ({
-			file: f,
-			rule,
-			count,
-			fix: fixOf.get(rule) ?? "",
-		})),
-	);
 	const manifest: Manifest = {
 		version: 1,
 		kinds: sortKeys(scanned.kinds),
 		entries: sortKeys(scanned.entries),
 		gallery: [],
 		uses: {},
-		...(cfg.forbid ? { forbidden } : {}),
 	};
 	return {
 		manifest,
 		kinds: [],
-		problems: [...scanned.problems, ...families.problems],
+		problems: [...scanned.problems],
 	};
 }
 

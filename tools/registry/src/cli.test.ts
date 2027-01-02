@@ -210,41 +210,6 @@ describe("profile", () => {
 	});
 });
 
-describe("ratchet", () => {
-	it("holds when the ratchet is fresh-written, returning 0 and printing 'ratchet: holds'", () => {
-		// ratchet-run spawns biome; pass a pre-written JSON report to skip the spawn.
-		const reportFile = "biome-report.json";
-		// The report parser looks for {"summary" in the text; zero diagnostics is valid.
-		put(reportFile, '{"summary":{},"diagnostics":[]}');
-
-		const ratchetPath = "ratchet.tsv";
-		writeFileSync(
-			cfgFile,
-			JSON.stringify({
-				src: "src",
-				kinds: "src/registry/kinds",
-				out: "src/registry",
-				gallery: "src/design",
-				ratchet: ratchetPath,
-				ratchetDirs: ["src"],
-			}),
-		);
-
-		// Write the current counts using the pre-written report; that always succeeds.
-		const log1 = vi.spyOn(console, "log").mockReturnValue(undefined);
-		const code1 = main(["--config", cfgFile, "ratchet", "--write", "--report", reportFile, "--report-cwd", "."]);
-		expect(code1).toBe(0);
-		expect(log1).toHaveBeenCalledWith("ratchet: written");
-		vi.restoreAllMocks();
-
-		// A second read against the just-written file must hold.
-		const log2 = vi.spyOn(console, "log").mockReturnValue(undefined);
-		const code2 = main(["--config", cfgFile, "ratchet", "--report", reportFile, "--report-cwd", "."]);
-		expect(code2).toBe(0);
-		expect(log2).toHaveBeenCalledWith("ratchet: holds");
-	});
-});
-
 describe("unknown command and missing argument", () => {
 	it("prints usage to stderr and returns 1 for an unknown command", () => {
 		const err = vi.spyOn(console, "error").mockReturnValue(undefined);
@@ -454,38 +419,5 @@ describe("a host that names its workspace", () => {
 		expect(log.mock.calls).toEqual([
 			["widget\t1\t.widgets.ts\ngadget\t1\t.gadgets.ts"],
 		]);
-	});
-});
-
-describe("growth-check", { timeout: 30_000 }, () => {
-	const commitAll = (rel: string, text: string) => {
-		put(rel, text);
-		git(["add", "-A"], { cwd: root });
-		git(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", rel], { cwd: root });
-		return git(["rev-parse", "HEAD"], { cwd: root }).trim();
-	};
-	const setup = () => {
-		writeFileSync(
-			cfgFile,
-			JSON.stringify({
-				src: "src",
-				kinds: "src/registry/kinds",
-				out: "src/registry",
-				gallery: "src/design",
-			}),
-		);
-		git(["init", "-q"], { cwd: root });
-		const base = commitAll("README.md", "one\n");
-		const head = commitAll("src/registry/kinds/extra.ts", "export {};\n");
-		return { base, head };
-	};
-
-	it("passes a PR that adds a kind", () => {
-		const { base, head } = setup();
-		const log = vi.spyOn(console, "log").mockImplementation(() => {});
-		expect(
-			main(["--config", cfgFile, "growth-check", "--base", base, "--head", head]),
-		).toBe(0);
-		expect(log).toHaveBeenCalledWith("growth check: passes");
 	});
 });

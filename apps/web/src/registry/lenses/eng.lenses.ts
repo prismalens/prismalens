@@ -39,7 +39,7 @@ export const engCiCost = define.lens({
 		script: "scripts/measure/ci-cost.mjs",
 		measure:
 			"median job minutes per workflow over the last 3 runs, and CI using fake agents only",
-		budget: "ratchet rows measure/ci-minutes: they only fall",
+		budget: "none stored: the median minutes it prints",
 	},
 	rubric:
 		"Per-PR CI runs only the cells the diff touches, nightly runs the rest, and CI spends no real tokens: fake agents only.",
@@ -57,9 +57,8 @@ export const engLyingTests = define.lens({
 	conditions: [],
 	check: {
 		script: "scripts/measure/test-rules.mjs",
-		measure:
-			"hits of the three test rules (bare assertion, expect inside a branch or mock, early return), tests that match nothing, mutation score, and retyped thresholds",
-		budget: "ratchet rows tests.lint and measure/*: they only fall",
+		measure: "tests that match nothing, mutation score, and retyped thresholds",
+		budget: "none stored: the counts it prints",
 	},
 	rubric:
 		"A test asserts every claim in its name, the exact value the behaviour produces, and fails when it cannot set up its condition. A passing run with no tests matched is a failure.",

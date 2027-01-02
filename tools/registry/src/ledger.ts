@@ -131,16 +131,3 @@ export function appendLedger(
 	const base = text || LEDGER_HEADER;
 	return add.length ? `${base.replace(/\n*$/, "\n")}${add.join("\n")}\n` : base;
 }
-
-/** Base to head: a removed row or a changed owner, which saved data would lose. */
-export function ledgerDiff(baseText: string, headText: string): string[] {
-	const head = new Map(parseLedger(headText).rows.map((r) => [keyOf(r), r]));
-	return parseLedger(baseText).rows.flatMap((r) => {
-		const now = head.get(keyOf(r));
-		const what = `${r.column}=${r.value}${r.where ? ` (${r.where})` : ""}`;
-		if (!now) return [`ledger row ${what} (${r.owner}) was removed`];
-		if (now.owner !== r.owner)
-			return [`ledger row ${what} moved from ${r.owner} to ${now.owner}`];
-		return [];
-	});
-}

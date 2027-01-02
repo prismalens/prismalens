@@ -11,7 +11,7 @@ import type {
  * The quality registry over the manifest: conditions (atomic, simulated states
  * with a measure), lenses (holistic angles that group conditions or name a
  * check), and the closed simulator, category and walk sets (#1101). Everything
- * here reads the manifest only, so the guards, the ratchet and the CLI agree.
+ * here reads the manifest only, so the guards and the CLI agree.
  */
 
 type Fields = ManifestEntry["fields"];
@@ -319,32 +319,6 @@ export function g5(m: Manifest, kind: "condition" | "lens"): string[] {
 			);
 	}
 	return out;
-}
-
-/** G4: the counts that may only fall, as ratchet facts keyed `file<TAB>rule`. */
-export function g4Facts(m: Manifest, today: string): Map<string, number> {
-	const facts = new Map<string, number>();
-	const bump = (file: string, rule: string) => {
-		const k = `${file}\t${rule}`;
-		facts.set(k, (facts.get(k) ?? 0) + 1);
-	};
-	const all = conditions(m);
-	const fileOf = new Map(all.map((c) => [c.id, c.file]));
-	for (const cell of matrix(m, today)) {
-		const file = fileOf.get(cell.condition) ?? "";
-		if (cell.state === "debt") bump(file, "G4-debt");
-		if (cell.state === "waiver") bump(file, "G4-waiver");
-	}
-	const cased = new Set((m.cases ?? []).flatMap((k) => k.conditions));
-	for (const c of all) {
-		if (c.status === "parked") bump(c.file, "G4-parked");
-		if (c.status === "active" && !cased.has(c.id)) bump(c.file, "G4-uncased");
-	}
-	const ids = new Set(all.map((c) => c.id));
-	for (const k of m.cases ?? [])
-		for (const id of k.conditions)
-			if (!ids.has(id)) bump(k.file, "G4-orphan-case");
-	return facts;
 }
 
 const cell = (v: Literal | undefined): string =>

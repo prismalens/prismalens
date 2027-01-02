@@ -3,14 +3,7 @@
 
 import { defineKind } from "@prismalens/wire/registry";
 import { defineSurface } from "@/components/kit/actions";
-import {
-	FACT_GUARDS,
-	galleryStates,
-	labelled,
-	owedRows,
-	partsAnswered,
-	rendered,
-} from "../guards";
+import { galleryStates, labelled, partsAnswered, rendered } from "../guards";
 import { facts, parts, plainId, states, text, z } from "./schema";
 
 const menu = z.optional(z.array(z.string()));
@@ -40,14 +33,7 @@ export const surface = defineKind({
 		"words.marks": "mark",
 		"words.conditions": "condition",
 	},
-	guards: [
-		labelled,
-		galleryStates,
-		partsAnswered,
-		rendered,
-		...FACT_GUARDS,
-		owedRows,
-	],
+	guards: [labelled, galleryStates, partsAnswered, rendered],
 	define: defineSurface,
 	aliases: ["defineSurface"],
 	index: "SurfaceObjects",

@@ -10,14 +10,40 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import ts from "typescript";
-import {
-	formatTsv,
-	parseTsv,
-} from "../../../packages/wire/src/registry/ratchet.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SELF = "scripts/shared-ui.ts";
 const STORE = "shared-ui.ratchet.tsv";
+const HEADER =
+	"# file\trule\tcount (only lowered; a rise is fixed in the code)";
+
+/** The stored counts: one sorted `file<TAB>kind<TAB>count` line each, so parallel fixes don't collide. */
+export function parseStore(text: string): {
+	facts: Map<string, number>;
+	problems: string[];
+} {
+	const facts = new Map<string, number>();
+	const problems: string[] = [];
+	const lines = text.split(/\r?\n/).filter((l) => l && !l.startsWith("#"));
+	for (const line of lines) {
+		const [file, kind, count, ...rest] = line.split("\t");
+		const n = Number(count);
+		if (!file || !kind || rest.length || !Number.isInteger(n) || n <= 0) {
+			problems.push(`${STORE}: not "file<TAB>kind<TAB>count>0": ${line}`);
+			continue;
+		}
+		const key = `${file}\t${kind}`;
+		if (facts.has(key)) problems.push(`${STORE} lists ${file} ${kind} twice`);
+		facts.set(key, n);
+	}
+	const sorted = [...lines].sort();
+	if (lines.some((l, i) => l !== sorted[i]))
+		problems.push(`${STORE} lines are not sorted`);
+	return { facts, problems };
+}
+
+const formatStore = (rows: ReadonlyMap<string, number>) =>
+	`${[HEADER, ...[...rows].map(([k, n]) => `${k}\t${n}`).sort()].join("\n")}\n`;
 
 /** What is counted, and what to use instead. */
 export const KINDS = {
@@ -202,7 +228,7 @@ function baseOf(ref: string): Base {
 		has.includes(f) ? git("show", `${at}:./${f}`) : "";
 	const script = show(SELF);
 	return {
-		rows: parseTsv(show(STORE)).facts,
+		rows: parseStore(show(STORE)).facts,
 		known: new Set(
 			Object.keys(KINDS).filter((k) => script.includes(`"${k}": {`)),
 		),
@@ -221,9 +247,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
 	if (args.write)
 		writeFileSync(
 			store,
-			formatTsv(new Map([...actual].map(([k, l]) => [k, l.length]))),
+			formatStore(new Map([...actual].map(([k, l]) => [k, l.length]))),
 		);
-	const { facts: stored, problems } = parseTsv(readFileSync(store, "utf8"));
+	const { facts: stored, problems } = parseStore(readFileSync(store, "utf8"));
 	const { errors, fell } = judge({ stored, actual, base: baseOf(args.base) });
 	const all = [...problems, ...errors];
 	const write = "pnpm --filter @prismalens/frontend lint:shared --write";

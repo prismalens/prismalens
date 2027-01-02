@@ -239,8 +239,8 @@ const OUTSIDE = [
 		[],
 	],
 	[/^(\.githooks|\.claude|tools\/lint)\//, []],
-	// The registry's workspace config and ratchet: the registry's and the UI's unit tests read them.
-	[/^registry\.(lint\.json|ratchet\.tsv|workspace\.json)$/, ["code"]],
+	// The registry's workspace config: the registry's and the UI's unit tests read it.
+	[/^registry\.workspace\.json$/, ["code"]],
 	// ci.yml and proofs.yml are diffed job by job (WORKFLOW_JOBS); these two rules are the fallback.
 	[/^\.github\/workflows\/ci\.yml$/, ALL],
 	[/^\.github\/workflows\/proofs\.yml$/, PROOF_TIERS],
