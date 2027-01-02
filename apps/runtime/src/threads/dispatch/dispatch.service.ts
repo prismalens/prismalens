@@ -167,6 +167,13 @@ import {
 	turnIdOf,
 } from "./job-store.js";
 import {
+	type LineWait,
+	sentAgain,
+	storesMessage,
+	waitsFirstInLine,
+	waitsFor,
+} from "./line-send.js";
+import {
 	afterRefusedStart,
 	type LineCause,
 	lineIdle,
@@ -668,8 +675,6 @@ type ThreadMessageListener = (
 ) => Promise<void>;
 
 /** `turn`: the one that runs, or earlier messages. `cut_in`: a turn another agent's Send now started. */
-export type LineWait = "paused" | "question" | "cut_in" | "turn";
-
 export class DispatchService {
 	private readonly logger = new Logger(DispatchService.name);
 	private readonly store: PrismaJobStore;
@@ -2768,10 +2773,7 @@ export class DispatchService {
 				? await tx.queueItem.findUnique({ where: { id: with_.id } })
 				: null;
 			// Sent again by a sender that lost track of it: the line still has it.
-			if (held)
-				return held.state === "waiting" || held.state === "handed_over"
-					? held
-					: null;
+			if (held) return sentAgain(held.state) === "has" ? held : null;
 			// A wake's message has the wake's id; a Stop may have held or ended the wake since it came due.
 			if (
 				with_.id &&
@@ -2783,9 +2785,14 @@ export class DispatchService {
 				}))
 			)
 				throw new FollowUpRefused("The wake was cancelled or held.");
+			const takes = await queue.takes(tx, id, origin.kind);
 			if (
-				!(await queue.takes(tx, id, origin.kind)) &&
-				!(mode === "queue" && (await limitResumes(tx, id)))
+				!storesMessage({
+					takes,
+					mode,
+					limitResumes:
+						!takes && mode === "queue" && (await limitResumes(tx, id)),
+				})
 			)
 				return null;
 			const { item } = await queue.add(tx, {
@@ -2820,11 +2827,11 @@ export class DispatchService {
 	): Promise<boolean> {
 		const queue = this.queue as ThreadQueue;
 		const byPerson = by.kind === "person";
-		if (
-			!byPerson &&
-			((await queue.pauseOf(id)) || (await queue.inAgentCutIn(id, this.prisma)))
-		)
-			return false;
+		// A person's Send now asks neither: it always stops the turn.
+		const held = !byPerson && !!(await queue.pauseOf(id));
+		const inAgentCutIn =
+			!byPerson && !held && (await queue.inAgentCutIn(id, this.prisma));
+		if (waitsFirstInLine({ byPerson, held, inAgentCutIn })) return false;
 		const until = clock.now() + NEXT_TURN_MS;
 		let target = turnId ?? null;
 		// Asked between two turns: the one that starts may have been picked before this message was stored.
@@ -2873,12 +2880,17 @@ export class DispatchService {
 		const item = await queue?.item(itemId);
 		if (!queue || item?.state !== "waiting") return null;
 		const id = item.threadId;
-		if (await queue.pauseOf(id)) return "paused";
-		if (item.nowOrder === null) return "turn";
-		if (this.askTurn(id)?.asking) return "question";
-		if (!(await queue.inAgentCutIn(id, this.prisma))) return "turn";
-		// The turn found may be this message's own, begun since it was read.
-		return (await queue.item(itemId))?.state === "waiting" ? "cut_in" : null;
+		const held = !!(await queue.pauseOf(id));
+		const asking = !!this.askTurn(id)?.asking;
+		const inAgentCutIn = await queue.inAgentCutIn(id, this.prisma);
+		return waitsFor({
+			held,
+			sentNow: item.nowOrder !== null,
+			asking,
+			inAgentCutIn,
+			// Read last: the turn found may be this message's own, begun since it was read.
+			stillWaits: (await queue.item(itemId))?.state === "waiting",
+		});
 	}
 
 	/** Whether a message just sent waits in line, rather than opening the run that starts now. */
