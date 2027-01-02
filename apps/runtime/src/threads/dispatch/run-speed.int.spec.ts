@@ -57,7 +57,7 @@ afterAll(async () => {
 	await pl.dispose();
 });
 
-type ThreadRow = Thread & { liveTurn?: string | null };
+type ThreadRow = Thread & { model?: string | null; liveTurn?: string | null };
 
 const eventsOf = async (id: string) =>
 	(await pl.api<{ events: CanonicalEvent[] }>(`${threadPath(id)}/events?limit=200`)).events;
@@ -116,6 +116,7 @@ async function turn(id: string | null, body: Record<string, unknown>) {
 	return {
 		id: threadId,
 		sessionId: done.thread.acpSessionId as string,
+		model: done.thread.model,
 		row: { effort: row.effort, speed: row.speed },
 		config: done.events.flatMap((e) =>
 			e.kind === "session_config" ? [`${e.option}=${e.value}:${e.accepted}`] : [],
@@ -235,5 +236,47 @@ describe("a thread's speed and effort", () => {
 		const next = await turn(first.id, { text: "your turn", harness: "opencode" });
 		expect(next.config.filter((c) => c.startsWith("speed="))).toEqual([]);
 		expect(next.sent).toEqual([]);
+	});
+
+	it("starts an agent the thread hasn't used at the person's default effort", async () => {
+		const setDefault = (effort: string | null) =>
+			pl.api("/settings/harness", {
+				method: "PATCH",
+				body: { harness: "claude-code", efforts: { opencode: effort } },
+			});
+		await setDefault("low");
+		try {
+			const first = await start({ effort: "high", speed: "fast" });
+			const next = await turn(first.id, { text: "your turn", harness: "opencode" });
+			expect(next.sent).toEqual(["effort=low"]);
+			expect(next.row).toEqual({ effort: "low", speed: null });
+		} finally {
+			await setDefault(null);
+		}
+	});
+
+	it.each([
+		{ session: "its own session", fresh: false },
+		{ session: "a new session", fresh: true },
+	])("switches back in $session to what the agent last had in the thread", async ({ fresh }) => {
+		const first = await start({ model: "claude-opus-5-5", effort: "high", speed: "fast" });
+		const away = await turn(first.id, {
+			text: "your turn",
+			harness: "opencode",
+			effort: "low",
+			speed: "ultrafast",
+		});
+		expect(away.row).toEqual({ effort: "low", speed: "ultrafast" });
+		agentHolds(first.sessionId, "fast", "off");
+
+		const back = await turn(first.id, {
+			text: "and back",
+			harness: "claude-code",
+			...(fresh ? { fresh } : {}),
+		});
+		expect(back.sessionId === first.sessionId).toBe(!fresh);
+		expect(back.model).toBe("claude-opus-5-5");
+		expect(back.sent).toEqual(["effort=high", "fast=fast"]);
+		expect(back.row).toEqual({ effort: "high", speed: "fast" });
 	});
 });

@@ -579,6 +579,10 @@ export const ThreadRecordSchema = /* @__PURE__ */ lazySchema(() =>
 					seenSeq: z.number().int().nullable(),
 					current: z.boolean(),
 					returnable: z.boolean(),
+					/** What it last ran with here, which a switch back restores; null is the agent's own. */
+					model: z.string().nullable(),
+					effort: z.string().nullable(),
+					speed: z.string().nullable(),
 				}),
 			)
 			.optional(),

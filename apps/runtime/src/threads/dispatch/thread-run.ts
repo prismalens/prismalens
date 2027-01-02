@@ -1030,6 +1030,8 @@ async function runFollowUp(
 		delivered = base.delivered;
 		const store = base;
 		const asked = resume.to?.model !== undefined ? resume.to.model : undefined;
+		// What the agent last had in this thread; an agent new to it has none, and takes the person's defaults.
+		const had = switched ? entry : inv;
 		const pick = handoff
 			? await ports.resolveHarness({
 					...consent,
@@ -1037,13 +1039,13 @@ async function runFollowUp(
 					...(instance ? { agentInstance: instance } : {}),
 					...(asked !== undefined
 						? { model: asked }
-						: !switched
-							? { model: inv.model }
+						: had
+							? { model: had.model }
 							: {}),
 					...(resume.to?.effort !== undefined
 						? { effort: resume.to.effort }
-						: !switched
-							? { effort: inv.effort ?? null }
+						: had
+							? { effort: had.effort ?? null }
 							: {}),
 				})
 			: null;
@@ -1086,15 +1088,8 @@ async function runFollowUp(
 				: resume.to?.effort !== undefined
 					? resume.to.effort
 					: (inv.effort ?? null);
-		// Another agent's new session starts at its own speed; the thread's was the last agent's.
 		const speed =
-			(resume.to?.speed !== undefined
-				? resume.to.speed
-				: returning
-					? entry?.speed
-					: switched
-						? null
-						: inv.speed) ?? null;
+			(resume.to?.speed !== undefined ? resume.to.speed : had?.speed) ?? null;
 		const modelBefore = back ? (entry?.model ?? null) : inv.model;
 		const modelSource = pick
 			? pick.modelSource

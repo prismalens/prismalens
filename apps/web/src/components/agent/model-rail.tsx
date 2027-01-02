@@ -50,10 +50,20 @@ export interface ModelRailProps {
 	model: string;
 	/** Named while the agent list loads: a thread's recorded agent and model, or the default's last name. */
 	known?: { agent: string; model?: string | null } | "default";
+	/** What each agent last ran in this thread: its models open on that one. */
+	usedBefore?: readonly {
+		harness: string;
+		agentInstance?: string | null;
+		model: string | null;
+	}[];
 	onPick: (harness: HarnessStatus, model: string) => void;
 	/** What the control reads while no model is picked, such as "None". No row is ticked then. */
 	emptyName?: string;
 }
+
+/** The model an agent's own login last ran in this thread. */
+const lastRan = (usedBefore: ModelRailProps["usedBefore"], id: string) =>
+	usedBefore?.find((u) => u.harness === id && !u.agentInstance)?.model;
 
 /**
  * The agent and model list (#673 w7): a rail of Starred, each agent that can run and Add
@@ -65,6 +75,7 @@ export function useModelRail({
 	onPick,
 	emptyName,
 	known,
+	usedBefore,
 }: ModelRailProps) {
 	const prefs = useAgentChoice();
 	const favourites = useHarnessSettings().data?.favourites ?? NO_FAVOURITES;
@@ -151,7 +162,9 @@ export function useModelRail({
 			agentRows(
 				h,
 				prefs,
-				harness?.id === h.id ? model : (models[h.id as HarnessId] ?? ""),
+				harness?.id === h.id
+					? model
+					: (lastRan(usedBefore, h.id) ?? models[h.id as HarnessId] ?? ""),
 				favourites,
 			);
 		const search = () => {
@@ -281,6 +294,7 @@ export function useModelRail({
 		harnesses,
 		tile,
 		favourites,
+		usedBefore,
 	]);
 	// With none picked, the row ticked is the one the chip names: what the agent runs, else its first (#907).
 	const unset = !model && !!emptyName;
@@ -312,9 +326,11 @@ export function useModelRail({
 		harness?.agentInstance,
 	]);
 	const markId = harness?.id ?? early?.agent;
+	const last = shownId !== harness?.id && lastRan(usedBefore, shownId);
 	const rail: PickerRail = {
 		label: "Agents",
 		search,
+		start: last ? `${shownId}::${last}` : undefined,
 		value: shownId,
 		onChange: setTile,
 		items: [
