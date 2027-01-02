@@ -118,9 +118,12 @@ describe("thread context settings", () => {
 		const c = new ThreadContextSettingsController(db as never);
 		// The editor scan stats every PATH entry on disk; this test asserts the route, not the machine.
 		vi.stubEnv("PATH", "");
-		const editors = (await call(c.editors().list, undefined)) as { editors: unknown[] };
+		const { editors } = (await call(c.editors().list, undefined)) as { editors: { id: string }[] };
 		vi.unstubAllEnvs();
-		expect(editors.editors).toEqual([]);
+		// macOS has Terminal whatever PATH says, and iTerm where a person installed it.
+		expect(editors.map((e) => e.id).filter((id) => id !== "iterm2")).toEqual(
+			process.platform === "darwin" ? ["macos-terminal"] : [],
+		);
 		const routes = c.threadContext();
 		const next = {
 			prStatus: false,
