@@ -62,7 +62,7 @@ export const codex = {
 	loginEnvKeys: ["CODEX_HOME"],
 	modelConfigFiles: ["{configDir}/config.toml"],
 	instanceHome: "configDir",
-	// codex-rs/login auth manager and workload identity; without DEFAULT_AUTH_REQUEST the adapter uses the home's own login.
+	// codex-rs/login auth manager and workload identity; without DEFAULT_AUTH_REQUEST the adapter uses the home's own login, with it a stored key.
 	instanceCredentials: {
 		unset: [
 			"CODEX_API_KEY",
@@ -77,6 +77,7 @@ export const codex = {
 			"SPIFFE_ENDPOINT_SOCKET",
 			"DEFAULT_AUTH_REQUEST",
 		],
+		keyRequest: "DEFAULT_AUTH_REQUEST",
 		endpoint: "OPENAI_BASE_URL",
 	},
 	// codex-acp takes Codex's `agents.max_depth` / `max_threads` through CODEX_CONFIG, not `-c` (README, Runtime options).

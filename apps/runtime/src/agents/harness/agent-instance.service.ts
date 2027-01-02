@@ -24,20 +24,59 @@ export interface InstanceRef {
  * The one instance a launch, check, session and binding use (#1398). `key` keys per-instance
  * state: an isolated instance's id, else the harness id, which is its external login's.
  */
-export interface ResolvedInstance {
+export interface ResolvedInstance extends InstanceSetup {
 	key: string;
 	harness: HarnessId;
 	id: string | null;
-	/** `H/agents/instances/<id>/home`; null for the external login, which keeps the user's own. */
+	/** Its own folder; null for the external login, which keeps the user's own. */
 	home: string | null;
 }
 
-export interface AgentInstanceRow {
+/** What the person set for one instance alone; absent is not set. */
+export interface InstanceSetup {
+	command?: string;
+	/** The folder they picked, in place of the one PrismaLens makes. */
+	configDir?: string;
+	launchArgs?: string[];
+	/** Each value a base64 ciphertext. */
+	env?: Record<string, string>;
+}
+
+export interface AgentInstanceRow extends ResolvedInstance {
 	id: string;
-	harness: HarnessId;
 	label: string;
 	home: string;
 	createdAt: Date;
+}
+
+type StoredInstance = {
+	id: string;
+	harness: string;
+	label: string;
+	command: string | null;
+	configDir: string | null;
+	launchArgs: string | null;
+	env: string | null;
+	createdAt: Date;
+};
+
+/** A stored row as a launch reads it; null for an agent this build doesn't know. */
+export function instanceOf(row: StoredInstance): AgentInstanceRow | null {
+	if (!Object.hasOwn(HARNESS_REGISTRY, row.harness)) return null;
+	return {
+		key: row.id,
+		id: row.id,
+		harness: row.harness as HarnessId,
+		label: row.label,
+		home: row.configDir ?? ownHomeOf(row.id),
+		...(row.command ? { command: row.command } : {}),
+		...(row.configDir ? { configDir: row.configDir } : {}),
+		...(row.launchArgs
+			? { launchArgs: JSON.parse(row.launchArgs) as string[] }
+			: {}),
+		...(row.env ? { env: JSON.parse(row.env) as Record<string, string> } : {}),
+		createdAt: row.createdAt,
+	};
 }
 
 export function externalInstance(harness: HarnessId): ResolvedInstance {
@@ -55,17 +94,14 @@ export class AgentInstanceService {
 	/** An explicit id that is missing or of another harness is refused, never replaced by Auto (#1398). */
 	async resolve(ref: InstanceRef): Promise<ResolvedInstance> {
 		if (!ref.instance) return externalInstance(ref.harness);
-		const row = await this.prisma.agentInstance.findUnique({
-			where: { id: ref.instance },
-		});
-		if (!row) throw gone(ref.instance);
+		const row = await this.find(ref.instance);
 		if (row.harness !== ref.harness)
 			throw new HarnessSettingsError(
 				`Agent instance ${ref.instance} is not a ${HARNESS_REGISTRY[ref.harness].label} instance.`,
 			);
-		const resolved = this.resolved(row.id, ref.harness);
+		if (row.configDir) return row;
 		// The vendor CLI may not create its own config folder.
-		await mkdir(resolved.home as string, { recursive: true, mode: 0o700 });
+		await mkdir(row.home, { recursive: true, mode: 0o700 });
 		// A reset that deleted the row while the folder was being made already swept: undo the folder.
 		if (
 			!(await this.prisma.agentInstance.findUnique({ where: { id: row.id } }))
@@ -73,24 +109,46 @@ export class AgentInstanceService {
 			removeInstanceDir(row.id);
 			throw gone(row.id);
 		}
-		return resolved;
+		return row;
+	}
+
+	async find(id: string): Promise<AgentInstanceRow> {
+		const row = await this.prisma.agentInstance.findUnique({ where: { id } });
+		const found = row && instanceOf(row);
+		if (!found) throw gone(id);
+		return found;
+	}
+
+	/** Saves `setup` whole: what it leaves out is no longer set. */
+	async update(
+		id: string,
+		label: string,
+		setup: InstanceSetup,
+	): Promise<AgentInstanceRow> {
+		const { count } = await this.prisma.agentInstance.updateMany({
+			where: { id },
+			data: {
+				label,
+				command: setup.command ?? null,
+				configDir: setup.configDir ?? null,
+				launchArgs: setup.launchArgs?.length
+					? JSON.stringify(setup.launchArgs)
+					: null,
+				env:
+					setup.env && Object.keys(setup.env).length
+						? JSON.stringify(setup.env)
+						: null,
+			},
+		});
+		if (!count) throw gone(id);
+		return this.find(id);
 	}
 
 	async list(): Promise<AgentInstanceRow[]> {
 		const rows = await this.prisma.agentInstance.findMany({
 			orderBy: { createdAt: "asc" },
 		});
-		return rows
-			.filter((r): r is typeof r & { harness: HarnessId } =>
-				Object.hasOwn(HARNESS_REGISTRY, r.harness),
-			)
-			.map((r) => ({
-				id: r.id,
-				harness: r.harness,
-				label: r.label,
-				home: homeOf(r.id),
-				createdAt: r.createdAt,
-			}));
+		return rows.map(instanceOf).filter((r) => r !== null);
 	}
 
 	async create(harness: HarnessId, label: string): Promise<AgentInstanceRow> {
@@ -101,17 +159,11 @@ export class AgentInstanceService {
 		const row = await this.prisma.agentInstance.create({
 			data: { harness, label },
 		});
-		return {
-			id: row.id,
-			harness,
-			label: row.label,
-			home: homeOf(row.id),
-			createdAt: row.createdAt,
-		};
+		return this.find(row.id);
 	}
 
 	/**
-	 * Deletes an added login's row and folder in one transaction: a run, schedule, wake or queued
+	 * Deletes an added login's row and the folder PrismaLens made for it in one transaction: a run, schedule, wake or queued
 	 * follow-up committed first refuses it, and a folder that cannot be deleted keeps the row.
 	 * With no row, a retry only deletes a folder left without one.
 	 */
@@ -175,10 +227,6 @@ export class AgentInstanceService {
 		if (removed) return;
 		if (!existsSync(dir)) throw gone(id);
 		deleteFolder(id, dir, "");
-	}
-
-	private resolved(id: string, harness: HarnessId): ResolvedInstance {
-		return { key: id, harness, id, home: homeOf(id) };
 	}
 }
 
@@ -257,6 +305,6 @@ function gone(id: string): HarnessSettingsError {
 }
 
 /** Only ever called with an id read back from the database, never a request's string. */
-function homeOf(id: string): string {
+function ownHomeOf(id: string): string {
 	return join(homePaths().agentInstance(id), "home");
 }

@@ -32,6 +32,7 @@ import {
 	ResetDataInputSchema,
 	ShortcutRemapsSchema,
 	TelemetrySettingsSchema,
+	UpdateAgentInstanceInputSchema,
 	UpdateHarnessSettingsSchema,
 	UpdateInstallStatusSchema,
 	UpdatePrefsSchema,
@@ -350,6 +351,22 @@ export const settingsContract = {
 			})
 			.meta({ access: "owner" })
 			.input(CreateAgentInstanceInputSchema)
+			.output(AgentInstanceSchema),
+
+		/**
+		 * Change what one instance runs and is called; what the body leaves out stays
+		 * PATCH /settings/agent-instances/{id}
+		 */
+		updateInstance: oc
+			.route({
+				method: "PATCH",
+				path: "/settings/agent-instances/{id}",
+				summary:
+					"Change an agent instance's name, command, folder, launch arguments or variables",
+				tags: ["settings"],
+			})
+			.meta({ access: "owner" })
+			.input(UpdateAgentInstanceInputSchema)
 			.output(AgentInstanceSchema),
 	},
 

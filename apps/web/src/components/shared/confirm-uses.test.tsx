@@ -764,6 +764,7 @@ const USES: Use[] = [
 		file: "components/settings/AgentInstances.tsx",
 		mount: () => <AgentInstances agent={harness() as never} />,
 		api: {
+			"settings.harnesses.getSettings": { harness: "auto" },
 			"settings.harnesses.getHarnesses": {
 				harnesses: [harness()],
 				instances: [
@@ -784,6 +785,35 @@ const USES: Use[] = [
 		route: "agents.instances.remove",
 		sends: { id: "cwork00000000000000000001" },
 		opener: () => buttonNamed("Remove"),
+	},
+	{
+		name: "settings/AgentInstances variable",
+		file: "components/settings/AgentInstances.tsx",
+		mount: () => <AgentInstances agent={harness() as never} />,
+		api: {
+			"settings.harnesses.getSettings": { harness: "auto" },
+			"settings.harnesses.getHarnesses": {
+				harnesses: [harness()],
+				instances: [
+					{
+						id: "cwork00000000000000000001",
+						harness: "claude-code",
+						label: "Work",
+						envNames: ["TOKEN"],
+						home: "/instances/cwork00000000000000000001/home",
+						localDefault: { permission: null },
+						endpoint: null,
+						createdAt: "2026-01-01T00:00:00Z",
+						checked: null,
+					},
+				],
+				selection: { harness: "claude-code" },
+			},
+		},
+		route: "settings.harnesses.updateInstance",
+		sends: { id: "cwork00000000000000000001", env: { TOKEN: null } },
+		opener: () =>
+			document.querySelector<HTMLElement>('[aria-label="Remove TOKEN"]'),
 	},
 	{
 		name: "schedules/ScheduleDialogs delete, on the schedule's page",

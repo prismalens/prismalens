@@ -34,15 +34,10 @@ import { useManagedInstall } from "@/lib/api/hooks/use-managed-agents";
 import { failedCheckLabel } from "@/lib/failure-words";
 import { cn } from "@/lib/utils";
 import { AcpRegistrySearch } from "./AcpRegistrySearch";
-import {
-	agentState,
-	EnvironmentRows,
-	errorText,
-	parseArgs,
-	RuntimeFields,
-} from "./AgentDetail";
+import { agentState, EnvironmentRows, RuntimeFields } from "./AgentDetail";
 import { apiKeyVars, EnvVarNotes } from "./agent-env";
 import { installText } from "./install-text";
+import { errorText, parseArgs } from "./runtime-fields";
 import { SignInButton } from "./SignInButton";
 import { StepList } from "./SourceConnectDialog";
 import { useAbout } from "./use-about";

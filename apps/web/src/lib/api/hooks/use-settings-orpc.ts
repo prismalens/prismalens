@@ -130,6 +130,18 @@ export function useCreateAgentInstance() {
 	});
 }
 
+/** Change what one instance runs and is called (`PATCH /settings/agent-instances/{id}`). */
+export function useUpdateAgentInstance() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		...orpc.settings.harnesses.updateInstance.mutationOptions({
+			meta: { ownError: "The field or the Remove dialog shows it" },
+		}),
+		onSuccess: () =>
+			queryClient.invalidateQueries({ queryKey: harnessKeys.status() }),
+	});
+}
+
 /** Remove an added login (`POST /agents/instances/remove`): its row, sign-in and history. */
 export function useRemoveAgentInstance() {
 	const queryClient = useQueryClient();

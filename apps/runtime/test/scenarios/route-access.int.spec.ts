@@ -122,6 +122,7 @@ const groups: Record<string, () => Call[]> = {
 		["POST", "/settings/harness/check", { id: "opencode" }],
 		["POST", "/settings/harness/check-all", {}],
 		["POST", "/settings/agent-instances", { harness: "opencode", label: "second" }],
+		["PATCH", "/settings/agent-instances/cabcdefghijklmnopqrstuvwx", { command: "/bin/sh" }],
 		["POST", "/agents/updates/list", {}],
 	],
 	"app settings": () => [
