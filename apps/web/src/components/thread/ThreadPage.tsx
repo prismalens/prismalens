@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+"use no memo"; // Compiled, a listed permission is not shown or dropped as the transcript catches up.
+
 import type { GitCommand, GitResult } from "@prismalens/wire";
 import {
 	FIRST_MESSAGE_LOST,

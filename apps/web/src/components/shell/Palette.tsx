@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+"use no memo"; // Compiled, a row stays disabled after its run settles, and cron words stay raw.
+
 import { lastPlainLine, type ThreadRow } from "@prismalens/wire";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";

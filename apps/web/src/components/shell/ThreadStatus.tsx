@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+"use no memo"; // Cron words load late and are read from outside React: compiled, the raw expression can stay.
+
 import type {
 	ThreadRow,
 	ThreadStatus,

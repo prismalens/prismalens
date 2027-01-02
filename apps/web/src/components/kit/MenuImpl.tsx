@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+"use no memo"; // Compiled, a menu kept open does not redraw a hidden or reset section, or a settled row.
+
 import * as DM from "@radix-ui/react-dropdown-menu";
 import { ChevronRight } from "lucide-react";
 import {

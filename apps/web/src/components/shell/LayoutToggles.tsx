@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+"use no memo"; // Compiled, key hints that load after first paint never show.
+
 import { PanelBottom, PanelRight } from "lucide-react";
 import {
 	useEffect,

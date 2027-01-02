@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+"use no memo"; // Compiled, where links open is offered wrongly between desktop app and browser.
+
 import { useState } from "react";
 import { Read } from "@/components/kit/Read";
 import { Confirm } from "@/components/shared/Confirm";

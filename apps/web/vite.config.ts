@@ -2,9 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import { fileURLToPath } from "node:url";
+import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
-import viteReact from "@vitejs/plugin-react";
+import viteReact, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { firstPaintChunks } from "./chunk-plan.ts";
 import { chunkRetry } from "./chunk-retry.ts";
@@ -118,6 +119,8 @@ export default defineConfig({
 		}),
 		htmlFirstFrame(),
 		viteReact(),
+		// The React Compiler memoises components and hooks; "use no memo" at the top of a file opts it out.
+		babel({ presets: [reactCompilerPreset()] }),
 		tailwindcss(),
 		firstPaintReport(fileURLToPath(new URL("./dist", import.meta.url))),
 		thirdPartyNotices({ generated: ["tailwindcss", "tailwindcss-animate"] }),

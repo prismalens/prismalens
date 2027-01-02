@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+"use no memo"; // Action state is read from outside React: compiled, a running control can stay idle or disabled.
+
 import { useNeedsCtx } from "@/components/home/use-needs-ctx";
 import type { ActionId } from "@/lib/actions/actions";
 import { entryOf } from "@/lib/actions/registry";

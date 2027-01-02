@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+"use no memo"; // Action state is read from outside React: compiled, a running control can stay idle or disabled.
+
 import { FileText } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Mark } from "@/components/kit/Mark";

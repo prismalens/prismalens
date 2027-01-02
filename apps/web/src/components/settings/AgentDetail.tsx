@@ -7,6 +7,8 @@
  * passed only to it. Runtime fields are the host's alone (decision 11).
  */
 
+"use no memo"; // Compiled, Remove from list shows for agents it cannot remove.
+
 import {
 	type CustomModel,
 	customModelsOf,

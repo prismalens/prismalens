@@ -4,6 +4,8 @@
 /**
  * Project and no-subject threads (#1020).
  */
+"use no memo"; // Compiled, an open thread's row and Show more's count miss feed cache changes.
+
 import type {
 	ThreadAsks,
 	ThreadFeed,

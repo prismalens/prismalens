@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+"use no memo"; // Action state is read from outside React: compiled, a running control can stay idle or disabled.
+
 import { ChevronDown, Folder } from "lucide-react";
 import { AppMark } from "@/components/icons/app-marks";
 import {
