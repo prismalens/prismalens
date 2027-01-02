@@ -240,7 +240,7 @@ describe("an ask refused in an agent whose refusal ends its turn", () => {
 });
 
 describe("a turn that ends while its sub-agents work", () => {
-	it("follows them before anything else is sent", () => {
+	it("follows them", () => {
 		const end: TurnEnd = { stop: "end_turn", usage: { outputTokens: 9 } };
 		expect(afterAnswer(answered({ end, awaitsSubagents: true }))).toEqual({
 			step: "follow_subagents",
@@ -301,7 +301,7 @@ describe("a turn that ends while its sub-agents work", () => {
 describe("a run whose permission level no longer holds", () => {
 	const levelFailed = { message: "Codex ran it without asking", unasked: false };
 
-	it("fails the turn with that cause, whatever the agent then said", () => {
+	it("fails an answered turn with that cause", () => {
 		expect(afterAnswer(answered({ levelFailed }))).toEqual({
 			step: "end",
 			end: { error: "Codex ran it without asking" },
