@@ -13,6 +13,8 @@ export interface Input {
 	clickDisabled: (el: Element) => Promise<void>;
 	rightClick: (el: Element) => Promise<void>;
 	hover: (el: Element) => Promise<void>;
+	/** Turns the wheel down by `y` pixels with the pointer over the element's middle. */
+	wheel: (el: Element, y: number) => Promise<void>;
 }
 
 /**
@@ -21,9 +23,10 @@ export interface Input {
  * driver is attached, they are simulated: watch a play there, trust it only from the test run.
  */
 export async function input(): Promise<Input> {
+	// Under the test run the driver is required: a failed import fails the story, never simulates.
 	const real = (globalThis as { __vitest_browser__?: boolean })
 		.__vitest_browser__
-		? await import("vitest/browser").catch(() => null)
+		? await import("vitest/browser")
 		: null;
 	if (real) {
 		const user = real.userEvent.setup();
@@ -33,6 +36,7 @@ export async function input(): Promise<Input> {
 			clickDisabled: (el) => user.click(el, { force: true }),
 			rightClick: (el) => user.click(el, { button: "right" }),
 			hover: (el) => user.hover(el),
+			wheel: (el, y) => user.wheel(el, { delta: { y } }),
 		};
 	}
 	const user = simulated.setup();
@@ -57,6 +61,9 @@ export async function input(): Promise<Input> {
 			await user.pointer({ keys: "[MouseRight]", target: el });
 		},
 		hover: (el) => user.hover(el),
+		wheel: async (el, y) => {
+			el.dispatchEvent(new WheelEvent("wheel", { deltaY: y, bubbles: true }));
+		},
 	};
 }
 

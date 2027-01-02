@@ -26,9 +26,17 @@ type Props = React.ComponentProps<typeof Dialog> & {
 	/** Focus opens on Cancel, in place of the first control. */
 	opensOnCancel?: boolean;
 	lines?: number;
+	/** Before was pressed. */
+	onBefore?: () => void;
+	/** The page is taller than the window, so it can scroll. */
+	tall?: boolean;
 };
 
-function RenameDialog({ opensOnCancel, lines = 0, ...props }: Props) {
+function RenameDialog({
+	opensOnCancel,
+	lines = 0,
+	...props
+}: Omit<Props, "onBefore" | "tall">) {
 	const cancel = useRef<HTMLButtonElement>(null);
 	return (
 		<Dialog {...props}>
@@ -61,12 +69,16 @@ function RenameDialog({ opensOnCancel, lines = 0, ...props }: Props) {
 }
 
 /** The dialog between two page controls, so a test can see focus and presses stay off them. */
-function Page(props: Props) {
+function Page({ onBefore, tall, ...props }: Props) {
 	return (
-		<div className="flex items-center gap-2">
-			<Button variant="text">Before</Button>
-			<RenameDialog {...props} />
-			<Button variant="text">After</Button>
+		<div className={tall ? "h-[200vh]" : undefined}>
+			<div className="flex items-center gap-2">
+				<Button variant="text" onClick={onBefore}>
+					Before
+				</Button>
+				<RenameDialog {...props} />
+				<Button variant="text">After</Button>
+			</div>
 		</div>
 	);
 }
@@ -341,25 +353,29 @@ export const CloseReturns: Story = {
 };
 
 export const PageInert: Story = {
-	name: "While open, a control behind the dialog takes no focus and no press, and the page does not scroll @behaviour:ui-dialog#page-inert",
-	play: async () => {
+	name: "While open, a control behind the dialog takes no focus and no press, and the wheel that scrolled the page no longer does @behaviour:ui-dialog#page-inert",
+	args: { tall: true, onBefore: fn() },
+	play: async ({ args }) => {
+		const user = await input();
 		const before = screen.getByRole("button", { name: "Before" });
-		await expect(getComputedStyle(document.documentElement).overflow).toBe(
-			"visible",
-		);
-		const { user, box } = await open();
+		await user.wheel(before, 200);
+		await waitFor(() => expect(window.scrollY).toBe(200));
+		window.scrollTo(0, 0);
+		const { box } = await open();
 		const name = within(box).getByRole("textbox");
 		before.focus();
 		await expect(focused()).toBe(name);
 		await expect(inView(before)).toBe(false);
-		await expect(getComputedStyle(document.documentElement).overflow).toBe(
-			"hidden",
-		);
-		await user.press("{Escape}");
+		await user.wheel(box, 200);
+		await new Promise(requestAnimationFrame);
+		await new Promise(requestAnimationFrame);
+		await expect(window.scrollY).toBe(0);
+		// The press lands on the scrim over the button, which closes the dialog.
+		await user.clickDisabled(before);
 		await gone();
-		await expect(getComputedStyle(document.documentElement).overflow).toBe(
-			"visible",
-		);
+		await expect(args.onBefore).toHaveBeenCalledTimes(0);
+		await user.wheel(before, 200);
+		await waitFor(() => expect(window.scrollY).toBe(200));
 	},
 };
 
@@ -414,7 +430,7 @@ export const NestedEscape: Story = {
 };
 
 export const BodyScrolls: Story = {
-	name: "With long content only the body scrolls, and the title and the buttons stay in view @behaviour:ui-dialog#body-scrolls",
+	name: "With long content only the body scrolls, and the title, Cancel, Rename and Close stay in view @behaviour:ui-dialog#body-scrolls",
 	args: { lines: 60 },
 	play: async () => {
 		const { box } = await open();
@@ -430,7 +446,9 @@ export const BodyScrolls: Story = {
 		await expect(
 			inView(within(box).getByRole("heading", { name: "Rename thread" })),
 		).toBe(true);
+		await expect(inView(inside(box, "Cancel"))).toBe(true);
 		await expect(inView(inside(box, "Rename"))).toBe(true);
+		await expect(inView(inside(box, "Close"))).toBe(true);
 	},
 };
 

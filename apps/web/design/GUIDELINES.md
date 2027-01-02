@@ -84,7 +84,7 @@ Use these, never a variant.
 
 ## Basic parts
 
-A basic part (dialog, menu, combobox) lives in `src/components/ui/`. Only that folder imports a behaviour library (`@ui-sdk/*`, `@radix-ui/*`, `radix-ui`, Base UI); everything else imports the part. `import-rules.cjs` fails any other import; `library-outside-ui.cjs` lists the files still to move, and only shrinks.
+A basic part (dialog, menu, combobox) lives in `src/components/ui/`. Only that folder imports a behaviour library (`@ui-sdk/*`, `@radix-ui/*`, `radix-ui`, Base UI); everything else imports the part. `import-rules.cjs` fails any other import, with one exception it names: `lib/toast.ts` may `import type` the toast queue's types; `library-outside-ui.cjs` lists the files still to move, and only shrinks.
 
 A part is three files: `<part>.tsx`, `<part>.stories.tsx` and `<part>.behaviour.ts`.
 
@@ -92,14 +92,14 @@ A part is three files: `<part>.tsx`, `<part>.stories.tsx` and `<part>.behaviour.
 | :- | :- |
 | Exports | Named, one per element of its ARIA pattern (`Dialog`, `DialogTrigger`, `DialogContent`), composed by the caller |
 | Look | Its own, from tokens and the `data-float` kinds. `className` is layout only; a variant is a typed prop (`size`, `danger`) |
-| Another element | `render`: `<MenuTrigger render={<Button />}>` |
+| Another element | `render`, where the part's props include it: `<MenuTrigger render={<Button />}>`. The element gets the part's props and ref and puts them all on one DOM element |
 | Test ids, `aria-*` | Passed on to the element with the role. A part keeps the test ids of the one it replaces |
 | Props | Its element's DOM props and the extras it names (`src/components/ui/part.ts`), never the library's types, so the library can change under it |
 | Never | Fetches, reads a store, knows a route or a shortcut, or imports above `ui/` |
 
 Its keyboard and focus table is the `rows` of its `ui-<part>` behaviour: `pnpm registry brief ui-dialog`. Each row is one story. The story's `name` states the row and ends in `@behaviour:ui-<part>#<row>`; its `play` tests the row with the browser's own keys (`input()` in `src/test/story.ts`) and asserts which element has focus, what is chosen and what is in the document. A story without a `play` draws a state: default, long content, disabled items, nested, in a scrolled container.
 
-A table covers how the part opens, its name and ARIA, where focus goes on opening and on each way of closing, its arrows, Home, End and typing, disabled items, use inside a dialog, long content and a scrolled container.
+A table covers how the part opens, its name and ARIA, where focus goes on opening and on each way of closing, its arrows, Home, End and typing, disabled items, use inside a dialog, long content and a scrolled container. Where focus lands depends on how the part was opened, so a row about focus or closing is tried after a key opened the part and after a click did.
 
 `pnpm --filter @prismalens/frontend test:stories` runs every story in Chromium; `pnpm --filter @prismalens/frontend storybook` shows them.
 

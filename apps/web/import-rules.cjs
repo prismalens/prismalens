@@ -15,7 +15,7 @@ const TESTS =
 const LIBRARY =
 	"(^|node_modules/)(@radix-ui/|radix-ui(/|$)|@ui-sdk/|@base-ui/|@base-ui-components/)";
 const IMPORTS_LIBRARY =
-	/from\s+"(@radix-ui\/|radix-ui["/]|@ui-sdk\/|@base-ui\/|@base-ui-components\/)/;
+	/(from\s+|import\(\s*|require\(\s*)["'](@radix-ui\/|radix-ui["'/]|@ui-sdk\/|@base-ui\/|@base-ui-components\/)/;
 // A listed file that stopped importing a library has moved onto a part: its entry must go.
 for (const file of LIBRARY_OUTSIDE_UI) {
 	const at = join(__dirname, file);
