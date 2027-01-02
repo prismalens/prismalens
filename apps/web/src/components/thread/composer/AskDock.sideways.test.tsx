@@ -6,7 +6,6 @@ import type { PendingAsk } from "@prismalens/wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { AskDock } from "./AskDock";
 import { DockLeadProvider } from "./dock-lead";
 
@@ -121,12 +120,10 @@ describe("several questions, one at a time", () => {
 	const dock = (...asks: PendingAsk[]) =>
 		act(async () =>
 			root.render(
-				<TooltipProvider>
-					<DockLeadProvider lead="ask" setAskWaiting={() => {}}>
-						<AskDock asks={asks} threadId={THREAD} agent="Claude Code" />
-						<input data-testid="composer-editor" />
-					</DockLeadProvider>
-				</TooltipProvider>,
+				<DockLeadProvider lead="ask" setAskWaiting={() => {}}>
+					<AskDock asks={asks} threadId={THREAD} agent="Claude Code" />
+					<input data-testid="composer-editor" />
+				</DockLeadProvider>,
 			),
 		);
 	/** Past the moment in which a press was meant for the question before. */
@@ -474,30 +471,28 @@ describe("with the preview off", () => {
 	it("stacks the questions, each with its own field, and keeps nothing in the browser", async () => {
 		await act(async () =>
 			root.render(
-				<TooltipProvider>
-					<AskDock
-						asks={[
-							{
-								askId: "stacked",
-								threadId: THREAD,
-								kind: "question",
-								requiresHost: false,
-								source: { kind: "agent" },
-								title: "Before the deploy",
-								openedAt: "2026-11-11T10:00:00.000Z",
-								questions: ["Env", "When"].map((prompt) => ({
-									id: prompt.toLowerCase(),
-									prompt,
-									multiSelect: false,
-									allowOther: true,
-									options: [{ id: `${prompt}-a`, label: "A" }],
-								})),
-							},
-						]}
-						threadId={THREAD}
-						agent="Claude Code"
-					/>
-				</TooltipProvider>,
+				<AskDock
+					asks={[
+						{
+							askId: "stacked",
+							threadId: THREAD,
+							kind: "question",
+							requiresHost: false,
+							source: { kind: "agent" },
+							title: "Before the deploy",
+							openedAt: "2026-11-11T10:00:00.000Z",
+							questions: ["Env", "When"].map((prompt) => ({
+								id: prompt.toLowerCase(),
+								prompt,
+								multiSelect: false,
+								allowOther: true,
+								options: [{ id: `${prompt}-a`, label: "A" }],
+							})),
+						},
+					]}
+					threadId={THREAD}
+					agent="Claude Code"
+				/>,
 			),
 		);
 		expect(q("ask-dock-track")).toBeNull();

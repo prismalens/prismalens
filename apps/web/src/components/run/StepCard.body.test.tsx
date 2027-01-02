@@ -14,7 +14,6 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { DIFF_THEMES } from "@/lib/diff-themes";
 import { shellLang } from "@/lib/highlight";
 import { ThemeProvider } from "@/lib/providers/theme-provider";
@@ -87,15 +86,13 @@ function mount(step: RunStep, open = true, rest?: Rest, ask?: AskRecord) {
 		act(async () =>
 			root.render(
 				<ThemeProvider>
-					<TooltipProvider>
-						<StepCard
-							step={next}
-							open={isOpen}
-							onToggle={() => {}}
-							rest={load}
-							ask={ask}
-						/>
-					</TooltipProvider>
+					<StepCard
+						step={next}
+						open={isOpen}
+						onToggle={() => {}}
+						rest={load}
+						ask={ask}
+					/>
 				</ThemeProvider>,
 			),
 		);
@@ -345,9 +342,7 @@ describe("an opened file step", () => {
 		await act(async () =>
 			root.render(
 				<ThemeProvider>
-					<TooltipProvider>
-						<ChangeView text={" a\n\n+const x = 1;\n+done"} />
-					</TooltipProvider>
+					<ChangeView text={" a\n\n+const x = 1;\n+done"} />
 				</ThemeProvider>,
 			),
 		);

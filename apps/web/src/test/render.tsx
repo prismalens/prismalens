@@ -7,7 +7,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -226,9 +225,7 @@ function mountApp({ api = {}, queryClient }: RenderOptions): RenderedApp {
 	document.body.appendChild(container);
 	const root: Root = createRoot(container);
 	const wrap = (node: ReactNode) => (
-		<QueryClientProvider client={client}>
-			<TooltipProvider>{node}</TooltipProvider>
-		</QueryClientProvider>
+		<QueryClientProvider client={client}>{node}</QueryClientProvider>
 	);
 	let gone = false;
 	const app: RenderedApp = {

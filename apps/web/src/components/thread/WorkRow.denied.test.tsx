@@ -5,7 +5,6 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import type { AskRecord } from "@/lib/run-asks";
 import type { RunStep } from "@/lib/run-steps";
 import type { TranscriptItem } from "@/lib/thread-events";
@@ -59,22 +58,20 @@ it("counts one step done and says the other was denied by you in a live turn", (
 	const root = createRoot(host);
 	act(() =>
 		root.render(
-			<TooltipProvider>
-				<WorkRow
-					foldKey="work-start"
-					hasSteps
-					items={items}
-					agent="Agent"
-					live
-					group={{
-						own: [step(1, true), step(2, null)],
-						asks: [undefined, denied],
-					}}
-					open={new Set()}
-					flagged={new Set()}
-					highlight={null}
-				/>
-			</TooltipProvider>,
+			<WorkRow
+				foldKey="work-start"
+				hasSteps
+				items={items}
+				agent="Agent"
+				live
+				group={{
+					own: [step(1, true), step(2, null)],
+					asks: [undefined, denied],
+				}}
+				open={new Set()}
+				flagged={new Set()}
+				highlight={null}
+			/>,
 		),
 	);
 	const words = Array.from(host.querySelectorAll("span"), (s) => s.textContent);

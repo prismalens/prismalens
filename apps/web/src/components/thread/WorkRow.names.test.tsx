@@ -5,7 +5,6 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import type { RunStep } from "@/lib/run-steps";
 import type { TranscriptItem } from "@/lib/thread-events";
 import { WorkRow } from "./WorkRow";
@@ -51,19 +50,17 @@ it("names the first two of eight edited files on a work line and counts the rest
 	const root = createRoot(host);
 	act(() =>
 		root.render(
-			<TooltipProvider>
-				<WorkRow
-					foldKey="work-start"
-					hasSteps
-					items={items}
-					agent="Agent"
-					live={false}
-					group={{ own, asks: [] }}
-					open={new Set()}
-					flagged={new Set()}
-					highlight={null}
-				/>
-			</TooltipProvider>,
+			<WorkRow
+				foldKey="work-start"
+				hasSteps
+				items={items}
+				agent="Agent"
+				live={false}
+				group={{ own, asks: [] }}
+				open={new Set()}
+				flagged={new Set()}
+				highlight={null}
+			/>,
 		),
 	);
 	const words = Array.from(host.querySelectorAll("span"), (s) => s.textContent);

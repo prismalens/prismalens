@@ -6,7 +6,6 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FolderOpener } from "@/components/kit/folder-opener";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { OpenFolder } from "./OpenFolder";
 
 (
@@ -44,11 +43,7 @@ const opener = (over: Partial<FolderOpener> = {}): FolderOpener => ({
 
 const render = (folder: FolderOpener, of?: string) =>
 	act(async () => {
-		root.render(
-			<TooltipProvider>
-				<OpenFolder folder={folder} {...(of ? { of } : {})} />
-			</TooltipProvider>,
-		);
+		root.render(<OpenFolder folder={folder} {...(of ? { of } : {})} />);
 	});
 
 const byId = (id: string) =>

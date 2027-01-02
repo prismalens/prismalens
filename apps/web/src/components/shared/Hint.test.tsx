@@ -5,7 +5,6 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { Hint } from "./Hint";
 
 (
@@ -28,11 +27,9 @@ describe("Hint (#1020)", () => {
 	const render = (open: boolean) =>
 		act(() =>
 			root.render(
-				<TooltipProvider>
-					<Hint label="Files" open={open}>
-						<span>icon</span>
-					</Hint>
-				</TooltipProvider>,
+				<Hint label="Files" open={open}>
+					<span>icon</span>
+				</Hint>,
 			),
 		);
 
@@ -56,11 +53,9 @@ describe("Hint on Escape (#1020)", () => {
 		const root = createRoot(host);
 		act(() =>
 			root.render(
-				<TooltipProvider delayDuration={0}>
-					<Hint label="Files" open>
-						<button type="button">icon</button>
-					</Hint>
-				</TooltipProvider>,
+				<Hint label="Files" open>
+					<button type="button">icon</button>
+				</Hint>,
 			),
 		);
 		const button = host.querySelector("button") as HTMLButtonElement;
@@ -95,11 +90,9 @@ describe("Hint on Escape (#1020)", () => {
 		const root = createRoot(host);
 		act(() =>
 			root.render(
-				<TooltipProvider>
-					<Hint label="Files" open>
-						<button type="button">icon</button>
-					</Hint>
-				</TooltipProvider>,
+				<Hint label="Files" open>
+					<button type="button">icon</button>
+				</Hint>,
 			),
 		);
 		expect(document.querySelector('[data-testid="hint"]')).not.toBeNull();
@@ -121,11 +114,9 @@ describe("Hint on pointer leave (#1020)", () => {
 		const root = createRoot(host);
 		act(() =>
 			root.render(
-				<TooltipProvider>
-					<Hint label="Files" open>
-						<button type="button">icon</button>
-					</Hint>
-				</TooltipProvider>,
+				<Hint label="Files" open>
+					<button type="button">icon</button>
+				</Hint>,
 			),
 		);
 		const trigger = host.querySelector("button") as HTMLButtonElement;
@@ -149,11 +140,9 @@ describe("Hint on scroll (#1193)", () => {
 		const root = createRoot(host);
 		act(() =>
 			root.render(
-				<TooltipProvider>
-					<Hint label="Files">
-						<button type="button">icon</button>
-					</Hint>
-				</TooltipProvider>,
+				<Hint label="Files">
+					<button type="button">icon</button>
+				</Hint>,
 			),
 		);
 		const button = host.querySelector("button") as HTMLButtonElement;

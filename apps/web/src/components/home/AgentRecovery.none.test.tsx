@@ -7,7 +7,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { AgentRecovery } from "./AgentRecovery";
 
 /** The one agent Add agent lists, signed in and answering: picking it hands it back. */
@@ -117,7 +116,7 @@ const draw = (node: ReactNode) =>
 	act(() =>
 		root.render(
 			<QueryClientProvider client={new QueryClient()}>
-				<TooltipProvider>{node}</TooltipProvider>
+				{node}
 			</QueryClientProvider>,
 		),
 	);

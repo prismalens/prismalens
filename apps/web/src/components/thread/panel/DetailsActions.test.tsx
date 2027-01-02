@@ -5,7 +5,6 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { DetailsFolder } from "./DetailsActions";
 import type { DetailsCtx } from "./details.actions";
 import "./details.actions";
@@ -50,11 +49,7 @@ describe("the folder opener", () => {
 		});
 
 		await act(async () => {
-			root.render(
-				<TooltipProvider>
-					<DetailsFolder ctx={ctx} />
-				</TooltipProvider>,
-			);
+			root.render(<DetailsFolder ctx={ctx} />);
 		});
 
 		expect(
@@ -70,11 +65,7 @@ describe("the folder opener", () => {
 		});
 
 		await act(async () => {
-			root.render(
-				<TooltipProvider>
-					<DetailsFolder ctx={ctx} />
-				</TooltipProvider>,
-			);
+			root.render(<DetailsFolder ctx={ctx} />);
 		});
 
 		const folderBtn = container.querySelector<HTMLButtonElement>(

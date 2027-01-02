@@ -10,7 +10,6 @@ import type {
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import {
 	agentLineText,
 	ImportFailed,
@@ -37,8 +36,7 @@ afterEach(() => {
 	container.remove();
 });
 
-const draw = (node: React.ReactNode) =>
-	act(() => root.render(<TooltipProvider>{node}</TooltipProvider>));
+const draw = (node: React.ReactNode) => act(() => root.render(node));
 const byId = (id: string) =>
 	container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const click = (id: string) => act(() => byId(id)?.click());

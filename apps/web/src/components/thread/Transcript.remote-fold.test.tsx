@@ -6,7 +6,6 @@ import type { FoldedTurn } from "@prismalens/wire";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import type { TranscriptItem } from "@/lib/thread-events";
 import { Transcript } from "./Transcript";
 import type { TranscriptWindow } from "./WindowedTranscript";
@@ -92,14 +91,12 @@ afterEach(unmount);
 const draw = (runId: string, onUnfold: (key: string) => Promise<void>) =>
 	act(async () => {
 		root.render(
-			<TooltipProvider>
-				<Transcript
-					items={items}
-					agent="Claude Code"
-					runId={runId}
-					window={windowWith(onUnfold)}
-				/>
-			</TooltipProvider>,
+			<Transcript
+				items={items}
+				agent="Claude Code"
+				runId={runId}
+				window={windowWith(onUnfold)}
+			/>,
 		);
 	});
 

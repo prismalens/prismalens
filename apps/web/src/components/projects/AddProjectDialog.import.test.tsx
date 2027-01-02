@@ -6,7 +6,6 @@ import type { ImportCandidate, ProjectImportScan } from "@prismalens/wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { AddProjectDialog } from "./AddProjectDialog";
 
 const candidate = (i: number): ImportCandidate => ({
@@ -108,14 +107,12 @@ const q = (id: string) =>
 const openImport = async () => {
 	await act(async () =>
 		root.render(
-			<TooltipProvider>
-				<AddProjectDialog
-					open
-					onOpenChange={vi.fn()}
-					onChoose={vi.fn()}
-					onImported={vi.fn()}
-				/>
-			</TooltipProvider>,
+			<AddProjectDialog
+				open
+				onOpenChange={vi.fn()}
+				onChoose={vi.fn()}
+				onImported={vi.fn()}
+			/>,
 		),
 	);
 	await act(async () => {

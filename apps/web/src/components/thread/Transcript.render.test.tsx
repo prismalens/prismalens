@@ -7,7 +7,6 @@ import { replaceEqualDeep } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { deriveSteps, type RunStep } from "@/lib/run-steps";
 import {
 	deriveTranscript,
@@ -55,7 +54,7 @@ beforeEach(() => {
 	// The app root provides tooltips; the response row's hints need one here too.
 	const inner = createRoot(container);
 	root = {
-		render: (node) => inner.render(<TooltipProvider>{node}</TooltipProvider>),
+		render: (node) => inner.render(node),
 		unmount: () => inner.unmount(),
 	} as Root;
 	window.__renderProbe?.reset();

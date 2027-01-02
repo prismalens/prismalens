@@ -5,7 +5,6 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThreadTitleOptions } from "./ModelsSettings";
 
 const h = vi.hoisted(() => ({ entries: [] as object[] }));
@@ -50,13 +49,7 @@ async function modelChip(entries: object[]) {
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	const root = createRoot(host);
-	await act(async () =>
-		root.render(
-			<TooltipProvider>
-				<ThreadTitleOptions />
-			</TooltipProvider>,
-		),
-	);
+	await act(async () => root.render(<ThreadTitleOptions />));
 	const chip = host.querySelector(
 		"[data-testid=agent-picker]",
 	) as HTMLButtonElement;

@@ -5,7 +5,6 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { formatClock } from "@/lib/format-time";
 import type { AskRecord } from "@/lib/run-asks";
 import { RunDock } from "./RunDock";

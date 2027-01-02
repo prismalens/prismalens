@@ -6,7 +6,6 @@ import type { ProjectImportResult, ProjectImportScan } from "@prismalens/wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { type ImportDone, ImportProjects } from "./ImportProjects";
 
 type Opts<T> = { onSuccess?: (data: T) => void };
@@ -148,17 +147,15 @@ afterEach(() => {
 const render = (tick = 0) =>
 	act(() =>
 		root.render(
-			<TooltipProvider>
-				<ImportProjects
-					key={0}
-					autoStart
-					onDone={(d) => done.push(d)}
-					onChooseFolder={() => {
-						chose += 1;
-					}}
-					head={() => <span data-tick={tick} />}
-				/>
-			</TooltipProvider>,
+			<ImportProjects
+				key={0}
+				autoStart
+				onDone={(d) => done.push(d)}
+				onChooseFolder={() => {
+					chose += 1;
+				}}
+				head={() => <span data-tick={tick} />}
+			/>,
 		),
 	);
 
@@ -435,17 +432,15 @@ describe("ImportProjects focus (#1239 round 2)", () => {
 		const draw = () =>
 			act(() =>
 				root.render(
-					<TooltipProvider>
-						<ImportProjects
-							onDone={(d) => done.push(d)}
-							onChooseFolder={() => undefined}
-							head={(start) => (
-								<button type="button" data-testid="look" onClick={start}>
-									Look for projects
-								</button>
-							)}
-						/>
-					</TooltipProvider>,
+					<ImportProjects
+						onDone={(d) => done.push(d)}
+						onChooseFolder={() => undefined}
+						head={(start) => (
+							<button type="button" data-testid="look" onClick={start}>
+								Look for projects
+							</button>
+						)}
+					/>,
 				),
 			);
 		draw();
@@ -467,17 +462,15 @@ describe("ImportProjects onOpenRows (#1239 round 2)", () => {
 	const drawWith = (rows: (number | null)[]) =>
 		act(() =>
 			root.render(
-				<TooltipProvider>
-					<ImportProjects
-						autoStart
-						onDone={(d) => done.push(d)}
-						onChooseFolder={() => {}}
-						onOpenRows={(n) => {
-							rows.push(n);
-						}}
-						head={() => null}
-					/>
-				</TooltipProvider>,
+				<ImportProjects
+					autoStart
+					onDone={(d) => done.push(d)}
+					onChooseFolder={() => {}}
+					onOpenRows={(n) => {
+						rows.push(n);
+					}}
+					head={() => null}
+				/>,
 			),
 		);
 
@@ -507,14 +500,12 @@ describe("where the list takes focus once the scan lands", () => {
 	const renderIn = (actionsIn?: HTMLElement) =>
 		act(() =>
 			root.render(
-				<TooltipProvider>
-					<ImportProjects
-						autoStart
-						onDone={(d) => done.push(d)}
-						onChooseFolder={() => {}}
-						actionsIn={actionsIn}
-					/>
-				</TooltipProvider>,
+				<ImportProjects
+					autoStart
+					onDone={(d) => done.push(d)}
+					onChooseFolder={() => {}}
+					actionsIn={actionsIn}
+				/>,
 			),
 		);
 	beforeEach(() => {

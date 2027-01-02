@@ -6,7 +6,6 @@ import { HARNESS_DATA_NOTE, type TerminalAvailability } from "@prismalens/wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/lib/providers/theme-provider";
 import { deriveSteps, type RunStep } from "@/lib/run-steps";
 import { terminalStore } from "@/lib/terminal/store";
@@ -30,12 +29,7 @@ beforeEach(() => {
 	// The app root provides tooltips; the step's terminal icon has a hint.
 	const inner = createRoot(container);
 	root = {
-		render: (node) =>
-			inner.render(
-				<ThemeProvider>
-					<TooltipProvider>{node}</TooltipProvider>
-				</ThemeProvider>,
-			),
+		render: (node) => inner.render(<ThemeProvider>{node}</ThemeProvider>),
 		unmount: () => inner.unmount(),
 	} as Root;
 });

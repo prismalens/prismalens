@@ -12,7 +12,6 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ImportedAgent } from "@/components/agent/import-agent";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { orpc } from "@/lib/api/orpc-client";
 import { sendFeedbackTo } from "@/lib/feedback";
 import {
@@ -240,9 +239,7 @@ async function renderWelcome() {
 	await act(async () => {
 		root.render(
 			<QueryClientProvider client={queryClient}>
-				<TooltipProvider>
-					<Welcome />
-				</TooltipProvider>
+				<Welcome />
 			</QueryClientProvider>,
 		);
 		for (let i = 0; i < 5; i++) await Promise.resolve();
@@ -399,9 +396,7 @@ describe("Welcome: every way out records leaving, dismisses, then lands on /new"
 		await act(async () => {
 			root.render(
 				<QueryClientProvider client={queryClient}>
-					<TooltipProvider>
-						<Welcome />
-					</TooltipProvider>
+					<Welcome />
 				</QueryClientProvider>,
 			);
 			for (let i = 0; i < 5; i++) await Promise.resolve();
@@ -533,9 +528,7 @@ describe("Welcome: the mount (#1239 (e))", () => {
 		await act(async () => {
 			root.render(
 				<QueryClientProvider client={queryClient}>
-					<TooltipProvider>
-						<Welcome />
-					</TooltipProvider>
+					<Welcome />
 				</QueryClientProvider>,
 			);
 			for (let i = 0; i < 5; i++) await Promise.resolve();

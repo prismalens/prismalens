@@ -6,7 +6,6 @@ import type { CanonicalEvent } from "@prismalens/wire";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { deriveAsks } from "@/lib/run-asks";
 import { deriveSteps } from "@/lib/run-steps";
 import { deriveTranscript } from "@/lib/thread-events";
@@ -85,24 +84,22 @@ it.each([
 		const steps = deriveSteps(all, { ended: true });
 		await act(async () =>
 			root.render(
-				<TooltipProvider>
-					<Transcript
-						runId={`asked-${outcome}`}
-						items={deriveTranscript(all, {
-							run: { id: "run-1", status: "completed", live: false },
-						})}
-						agent="Agent"
-						foldTurns={{ live: false }}
-						steps={{
-							all: steps,
-							open: new Set(),
-							onToggle: () => {},
-							highlight: null,
-							flagged: new Set(),
-							asks: deriveAsks(all, steps, { live: false }),
-						}}
-					/>
-				</TooltipProvider>,
+				<Transcript
+					runId={`asked-${outcome}`}
+					items={deriveTranscript(all, {
+						run: { id: "run-1", status: "completed", live: false },
+					})}
+					agent="Agent"
+					foldTurns={{ live: false }}
+					steps={{
+						all: steps,
+						open: new Set(),
+						onToggle: () => {},
+						highlight: null,
+						flagged: new Set(),
+						asks: deriveAsks(all, steps, { live: false }),
+					}}
+				/>,
 			),
 		);
 		const marks = () =>

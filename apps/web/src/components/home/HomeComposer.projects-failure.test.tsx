@@ -18,7 +18,6 @@ import {
 	getEditor,
 	settleEditor,
 } from "@/components/thread/composer/editor/test-helpers";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import type { RepositoriesFailure } from "@/lib/api/hooks/use-repositories-orpc";
 import { HomeComposer } from "./HomeComposer";
 
@@ -149,11 +148,7 @@ afterEach(async () => {
 describe("HomeComposer when the first project page fails (COMP1)", () => {
 	it("with a project picked in the URL, does not hold Send, hides workspace-reserve, and shows Projects did not load. with Retry", async () => {
 		await act(async () =>
-			root.render(
-				<TooltipProvider>
-					<HomeComposer search={{ project: "r1" }} />
-				</TooltipProvider>,
-			),
+			root.render(<HomeComposer search={{ project: "r1" }} />),
 		);
 		await settleEditor();
 

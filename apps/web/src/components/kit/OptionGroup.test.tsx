@@ -5,7 +5,6 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { OptionGroup } from "./OptionGroup";
 
 (
@@ -28,25 +27,23 @@ const draw = async (over: Partial<Parameters<typeof OptionGroup>[0]> = {}) => {
 	const onChange = vi.fn();
 	await act(async () =>
 		root.render(
-			<TooltipProvider>
-				<OptionGroup
-					label="Effort"
-					testId="strip"
-					options={[
-						{ id: "a", name: "Low" },
-						{
-							id: "b",
-							name: "Medium",
-							unavailable: true,
-							hint: "Nova has no Medium",
-						},
-						{ id: "c", name: "High" },
-					]}
-					value="c"
-					onChange={onChange}
-					{...over}
-				/>
-			</TooltipProvider>,
+			<OptionGroup
+				label="Effort"
+				testId="strip"
+				options={[
+					{ id: "a", name: "Low" },
+					{
+						id: "b",
+						name: "Medium",
+						unavailable: true,
+						hint: "Nova has no Medium",
+					},
+					{ id: "c", name: "High" },
+				]}
+				value="c"
+				onChange={onChange}
+				{...over}
+			/>,
 		),
 	);
 	return onChange;

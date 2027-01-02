@@ -5,7 +5,6 @@
 import type { UsageBucket, UsageSummary } from "@prismalens/wire";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { renderWithApp } from "@/test/render";
 import { sizedBoxes } from "@/test/sized-boxes";
 import { UsageReport } from "./UsageReport";
@@ -60,9 +59,9 @@ const summary = (
 });
 
 const view = (s: UsageSummary, measure: "tokens" | "cost" = "tokens") => (
-	<TooltipProvider>
+	<>
 		<UsageReport summary={s} measure={measure} />
-	</TooltipProvider>
+	</>
 );
 const card = () =>
 	document.body.querySelector('[data-testid="usage-model-card"]');
