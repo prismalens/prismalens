@@ -776,9 +776,7 @@ async function keepMode(
 	id: string,
 	to: { mode: string | null; level: AccessLevel | null },
 ): Promise<void> {
-	await ports
-		.recordMode?.(id, to)
-		.catch((e) => logger.warn("Failed to keep the agent's mode", e));
+	await ports.recordMode?.(id, to);
 }
 
 /** Only a session the harness can load again is worth keeping (#747). */

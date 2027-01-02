@@ -1929,9 +1929,18 @@ async function* sessionRun(
 				ranAt = set.level;
 			}
 		}
-		// Stored before the prompt: PrismaLens's own tools ask by the stored level.
-		if (!keepMode && answerLevel !== askedLevel)
-			await opts.onMode?.({ mode: session.currentMode, level: answerLevel });
+		// Stored before the prompt, or the run stops: PrismaLens's own tools ask by the stored level.
+		if (!keepMode && answerLevel !== askedLevel) {
+			try {
+				await opts.onMode?.({ mode: session.currentMode, level: answerLevel });
+			} catch (error) {
+				yield* leftovers();
+				yield adapter.error(
+					`PrismaLens could not save this thread's permission level: ${(error as Error).message}`,
+				);
+				return;
+			}
+		}
 		const refusal = await started;
 		if (refusal) {
 			yield* leftovers();

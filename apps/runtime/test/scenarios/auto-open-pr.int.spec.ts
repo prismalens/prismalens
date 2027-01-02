@@ -276,6 +276,28 @@ it("when the agent refuses its reviewer's mode, the thread shows Auto-accept edi
 	}
 });
 
+it("when the lower level can't be saved, the run stops before the agent is asked anything", async () => {
+	setFakeCapability("refuseAuto", true, pl.fakeState);
+	const { thread } = await pl.prisma();
+	const write = thread.updateMany.bind(thread);
+	const failing = vi.spyOn(thread, "updateMany").mockImplementation(((args: { data: { agentMode?: string } }) =>
+		args.data.agentMode === "acceptEdits" ? Promise.reject(new Error("disk full")) : write(args as never)) as never);
+	try {
+		const id = await start("claude-code", "auto", call("pl_pr_create", OPEN));
+		await settled(id);
+
+		expect(await pl.api(threadPath(id))).toMatchObject({
+			status: "failed",
+			error: "PrismaLens could not save this thread's permission level: disk full",
+		});
+		expect(await said(id)).toBe("");
+		nothingReachedOut();
+	} finally {
+		failing.mockRestore();
+		setFakeCapability("refuseAuto", false, pl.fakeState);
+	}
+});
+
 const WHY = { supervised: "level", "auto-edits": "not_an_edit", auto: "auto_passed_on" } as const;
 
 it.each<[Level, string]>([
