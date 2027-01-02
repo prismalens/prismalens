@@ -7,6 +7,7 @@ import {
 	effortLevels,
 	effortNow,
 	sentChoices,
+	speedLine,
 	speedNow,
 	speedOption,
 } from "./run-choices";
@@ -120,6 +121,26 @@ describe("the speed", () => {
 			speedNow(agent, "gone", "quick")?.name,
 			speedNow(agent, "fast", "slow"),
 		]).toEqual(["Fast", "Ultrafast", "Ultrafast", undefined]);
+	});
+
+	it("is named while it isn't the agent's first, and on a model no check has read", () => {
+		expect([
+			speedLine(agent, "fast", "full"),
+			speedLine(agent, null, "full"),
+			speedLine(agent, "fast", "slow"),
+			speedLine(agent, "fast", "unread"),
+			speedLine(agent, "off", "unread"),
+			speedLine(agent, null, "unread"),
+			speedLine(undefined, "fast", "unread"),
+		]).toEqual([
+			"Speed: Fast",
+			undefined,
+			undefined,
+			"Speed: Fast",
+			undefined,
+			undefined,
+			"Speed: fast",
+		]);
 	});
 });
 

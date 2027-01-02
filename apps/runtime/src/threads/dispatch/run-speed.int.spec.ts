@@ -215,6 +215,19 @@ describe("a thread's speed and effort", () => {
 		expect(next.sent).toEqual([]);
 	});
 
+	it("starts a new session at the agent's own speed when a switch back leaves the speed to it", async () => {
+		const first = await start({ speed: "fast" });
+		await turn(first.id, { text: "your turn", harness: "opencode" });
+
+		const back = await turn(first.id, { text: "back", harness: "claude-code", speed: null });
+		expect(back.sessionId).not.toBe(first.sessionId);
+		expect(back.row.speed).toBeNull();
+
+		const next = await turn(first.id, { text: "and now?" });
+		expect(next.config.filter((c) => c.startsWith("speed="))).toEqual([]);
+		expect(next.row.speed).toBeNull();
+	});
+
 	it("hands off to another agent at its own speed when the follow-up names none", async () => {
 		const first = await start({ speed: "fast" });
 		expect(first.config).toEqual(["speed=fast:true"]);

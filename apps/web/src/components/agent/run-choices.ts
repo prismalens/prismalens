@@ -93,6 +93,33 @@ export function speedNow(
 }
 
 /**
+ * The line for a speed other than the agent's first, else undefined. On a model no check has read,
+ * a stored speed still applies, so it reads by another model's names for it, else by its value.
+ */
+export function speedLine(
+	h: HarnessStatus | undefined,
+	speed: string | null | undefined,
+	model: string | null | undefined,
+): string | undefined {
+	const read = speedOption(h, model);
+	const option =
+		read === undefined && speed
+			? Object.values(h?.modelFacts ?? {})
+					.map((f) => f.speed)
+					.find((o) => o?.choices.some((c) => c.id === speed))
+			: read;
+	if (!option)
+		return read === undefined && speed ? `Speed: ${speed}` : undefined;
+	const at =
+		read === undefined
+			? option.choices.find((c) => c.id === speed)
+			: speedNow(h, speed, model);
+	return at && at !== option.choices[0]
+		? `${option.name}: ${at.name}`
+		: undefined;
+}
+
+/**
  * The picked effort and speed as a send names them. A value the model is known to lack goes as
  * null, its own default; so does a `standing` one, which the run would take with nothing picked.
  */

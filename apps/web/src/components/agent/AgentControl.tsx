@@ -39,6 +39,7 @@ import {
 	effortLabel,
 	effortLevels,
 	effortNow,
+	speedLine,
 	speedNow,
 	speedOption,
 } from "./run-choices";
@@ -129,6 +130,7 @@ export function AgentControl({
 	const effortName = effortLabel(harness);
 	const speeds = speedOption(harness, model.model);
 	const speedAt = speedNow(harness, speed, model.model);
+	const speedShown = speedLine(harness, speed, model.model);
 	const held = level && (levelHeld(harness, level)?.level ?? level);
 	const lowered = level && heldLine(harness, level);
 	const offered = levelsOffered(harness);
@@ -289,11 +291,9 @@ export function AgentControl({
 					body: effortAt.name,
 				})}
 			{!lean &&
-				speeds &&
-				speedAt &&
-				speedAt !== speeds.choices[0] &&
+				speedShown &&
 				button("speed", {
-					label: `${speeds.name}: ${speedAt.name}`,
+					label: speedShown,
 					testId: "speed-chip",
 					fact: "speed",
 					className: "min-w-6 px-1 text-text-3 max-sm:min-w-11",
