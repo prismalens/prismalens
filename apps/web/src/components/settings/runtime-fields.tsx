@@ -53,7 +53,8 @@ export function PathField({
 			onError: (e) => setError(errorText(e)),
 			onSuccess: () => {
 				setError(null);
-				setDraft(null);
+				// Text typed since the save began is still unsaved.
+				setDraft((now) => (now === draft ? null : now));
 			},
 		});
 	};
@@ -134,6 +135,7 @@ export function AddVariable({
 	prefix?: string;
 }) {
 	const [value, setValue] = useState("");
+	const [adding, setAdding] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	// Not a form: Add agent shows these rows inside its own form.
 	const add = (e: SyntheticEvent) => {
@@ -144,15 +146,19 @@ export function AddVariable({
 			return;
 		}
 		if (!value) return;
+		// Held until the answer, which clears both fields.
+		setAdding(true);
 		// The promise, not `mutate`'s callbacks: a removal meanwhile drops those.
-		void onAdd(key, value).then(
-			() => {
-				setError(null);
-				onName("");
-				setValue("");
-			},
-			(err) => setError(errorText(err)),
-		);
+		void onAdd(key, value)
+			.then(
+				() => {
+					setError(null);
+					onName("");
+					setValue("");
+				},
+				(err) => setError(errorText(err)),
+			)
+			.finally(() => setAdding(false));
 	};
 	return (
 		<Row
@@ -170,6 +176,7 @@ export function AddVariable({
 				>
 					<Input
 						value={name}
+						readOnly={adding}
 						onChange={(e) => onName(e.target.value)}
 						placeholder="NAME"
 						aria-label="Variable name"
@@ -182,6 +189,7 @@ export function AddVariable({
 						type="password"
 						autoComplete="off"
 						value={value}
+						readOnly={adding}
 						onChange={(e) => setValue(e.target.value)}
 						placeholder="value"
 						aria-label="Variable value"

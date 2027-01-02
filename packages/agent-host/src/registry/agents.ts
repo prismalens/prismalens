@@ -229,6 +229,8 @@ export interface AgentDescriptor {
 	 */
 	instanceCredentials?: {
 		unset: readonly string[];
+		/** A name in `unset` the agent needs to use a provider key, kept when the launch stores one. */
+		keyRequest?: string;
 		dirs?: Readonly<Record<string, string>>;
 		endpoint?: string;
 		/** The card's line on what the instance keeps of the user's setup. */

@@ -84,6 +84,26 @@ describe("isolated instance credentials", () => {
 	});
 
 	it.each([
+		{ stored: "OPENAI_API_KEY", request: JSON.stringify({ methodId: "api-key" }) },
+		{ stored: "CODEX_API_KEY", request: JSON.stringify({ methodId: "api-key" }) },
+		{ stored: "CODEX_ACCESS_TOKEN", request: undefined },
+	])("asks Codex to sign in with an API key only when the instance stores one ($stored)", ({ stored, request }) => {
+		const env = planLaunch({
+			agent: "codex", level: "supervised",
+			cwd: "/w", runDir: "/run", instanceHome: "/instance",
+			policy: { userSetup: "inherit", refuseEnvPrefixes: [], floor: { mode: "allowlist" } },
+			hostEnv: { OPENAI_API_KEY: "host", CODEX_API_KEY: "host" },
+			stored: { [stored]: "its-own" },
+			launch: { command: "codex-acp" },
+		}).env;
+		const names = ["OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "DEFAULT_AUTH_REQUEST"];
+		expect(Object.fromEntries(names.filter((n) => env[n] !== undefined).map((n) => [n, env[n]]))).toEqual({
+			[stored]: "its-own",
+			...(request ? { DEFAULT_AUTH_REQUEST: request } : {}),
+		});
+	});
+
+	it.each([
 		{ agent: "claude-code", name: "ANTHROPIC_BASE_URL", command: "claude-agent-acp" },
 		{ agent: "codex", name: "OPENAI_BASE_URL", command: "codex-acp" },
 	] as const)("inherits the exact host $name for an isolated $agent launch", ({ agent, name, command }) => {

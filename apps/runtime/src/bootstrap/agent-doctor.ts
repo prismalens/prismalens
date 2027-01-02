@@ -242,9 +242,7 @@ export async function agentDoctor(): Promise<string[]> {
 				);
 				const model =
 					settings.models?.[id] ?? models.runModel(id, inst.key, stops);
-				const versionRefusal = inst.id
-					? models.versionRefusal(id, inst.id)
-					: null;
+				const versionRefusal = inst.id ? models.versionRefusal(inst) : null;
 				const verdict = agentReadiness({
 					launch: runtime.launch,
 					managedMissing: pair.managedMissing,

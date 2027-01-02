@@ -618,7 +618,13 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
 		if (envValue(env, key) === undefined) env[key] = value;
 
 	// A credential stored for this launch is its own; only the host's are foreign.
-	const given = refusal(Object.keys(stored));
+	const given = refusal([
+		...Object.keys(stored),
+		...(instance?.keyRequest &&
+		row.providerKeys.some((key) => envValue(stored, key))
+			? [instance.keyRequest]
+			: []),
+	]);
 	for (const key of Object.keys(env))
 		if (refused(key) || (foreign(key) && !given(key))) delete env[key];
 	if (instance?.dirs && input.instanceHome)

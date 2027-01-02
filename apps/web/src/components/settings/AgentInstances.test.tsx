@@ -180,6 +180,57 @@ describe("an instance's own setup", () => {
 	});
 });
 
+describe("typing while a save is on its way", () => {
+	const held = () => {
+		let answer = () => {};
+		updateSpy.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					answer = () => resolve({});
+				}),
+		);
+		return () => act(async () => answer());
+	};
+
+	it("keeps a name changed after the save began, and saves it next", async () => {
+		const answer = held();
+		await draw([work]);
+		const input = "agent-instance-name-clwork-input";
+		await type(input, "Client");
+		await leave(input);
+		await type(input, "Client A");
+		await answer();
+		expect((must(input) as HTMLInputElement).value).toBe("Client A");
+		await leave(input);
+		expect(updateSpy.mock.calls).toEqual([
+			[{ id: "clwork", label: "Client" }],
+			[{ id: "clwork", label: "Client A" }],
+		]);
+	});
+
+	it("takes no new variable until the one being added is saved", async () => {
+		const answer = held();
+		await draw([work]);
+		const fields = () =>
+			["name", "value"].map((f) => {
+				const el = must(`agent-instance-clwork-env-${f}`) as HTMLInputElement;
+				return { value: el.value, readOnly: el.readOnly };
+			});
+		await type("agent-instance-clwork-env-name", "TOKEN");
+		await type("agent-instance-clwork-env-value", "secret");
+		await click("agent-instance-clwork-env-add-button");
+		expect(fields()).toEqual([
+			{ value: "TOKEN", readOnly: true },
+			{ value: "secret", readOnly: true },
+		]);
+		await answer();
+		expect(fields()).toEqual([
+			{ value: "", readOnly: false },
+			{ value: "", readOnly: false },
+		]);
+	});
+});
+
 describe("removing an added agent login", () => {
 	it("says a folder the person picked stays", async () => {
 		await draw([{ ...work, home: "/mine", configDir: "/mine" }]);

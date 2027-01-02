@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AgentInstance, HarnessesResponse } from "@prismalens/wire";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
@@ -82,8 +82,9 @@ it("runs an instance with its own program, folder, launch arguments and variable
 		envNames: ["ANTHROPIC_API_KEY", "HARNESS_ENV"],
 	});
 
-	expect(await startOn("claude-code", id)).toMatchObject({
-		extraArgs: { "add-dir": "/a b" },
+	const work = await startOn("claude-code", id);
+	expect(work.extraArgs).toEqual({ "add-dir": "/a b" });
+	expect(work).toMatchObject({
 		env: {
 			ANTHROPIC_API_KEY: "work-key",
 			CLAUDE_CODE_EXECUTABLE: command,
@@ -102,13 +103,17 @@ it("runs an instance with its own program, folder, launch arguments and variable
 it("goes back to the agent's program and PrismaLens's folder when a field is cleared, and keeps the fields left out", async () => {
 	const command = program("other-opencode", "opencode");
 	const { id, home } = await add("opencode", "Side");
-	await change(id, { command, launchArgs: ["--log-level", "DEBUG"], env: { HARNESS_ENV: "side" } });
+	const configDir = join(pl.workspace, "side-data");
+	mkdirSync(configDir);
+	await change(id, { command, configDir, launchArgs: ["--log-level", "DEBUG"], env: { HARNESS_ENV: "side" } });
 	const own = await startOn("opencode", id, join(pl.workspace, "other-opencode-state"));
 	expect(own.args.slice(0, 3)).toEqual(["--log-level", "DEBUG", "acp"]);
-	expect(own.env).toMatchObject({ HARNESS_ENV: "side", XDG_DATA_HOME: join(home, "data") });
+	expect(own.env).toMatchObject({ HARNESS_ENV: "side", XDG_DATA_HOME: join(configDir, "data") });
 
-	await change(id, { command: null, env: { HARNESS_ENV: null } });
+	await change(id, { command: null, configDir: null, env: { HARNESS_ENV: null } });
 	expect(await shown(id)).toMatchObject({
+		home,
+		configDir: null,
 		label: "Side",
 		command: null,
 		launchArgs: ["--log-level", "DEBUG"],
@@ -116,12 +121,21 @@ it("goes back to the agent's program and PrismaLens's folder when a field is cle
 	});
 	const back = await startOn("opencode", id);
 	expect(back.args.slice(0, 3)).toEqual(["--log-level", "DEBUG", "acp"]);
-	expect(back.env).toMatchObject({ HARNESS_ENV: null });
+	expect(back.env).toMatchObject({ HARNESS_ENV: null, XDG_DATA_HOME: join(home, "data") });
 });
 
 it.each([
 	{ field: "a program that isn't there", body: () => ({ command: join(pl.workspace, "nope") }), says: "No program at" },
 	{ field: "another instance's folder", body: (other: AgentInstance) => ({ configDir: join(other.home, "..") }), says: "Pick another folder" },
+	{
+		field: "a link to another instance's folder",
+		body: (other: AgentInstance) => {
+			const link = join(pl.workspace, "linked-config");
+			symlinkSync(other.home, link, "junction");
+			return { configDir: link };
+		},
+		says: "Pick another folder",
+	},
 	{ field: "a folder's variable", body: () => ({ env: { CLAUDE_CONFIG_DIR: "/x" } }), says: "Config directory" },
 	{ field: "a folder the instance decides", body: () => ({ env: { ANTHROPIC_CONFIG_DIR: "/x" } }), says: "own folder" },
 ])("refuses $field and keeps what the instance had", async ({ body, says }) => {

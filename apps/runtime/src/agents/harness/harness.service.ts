@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { statSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative } from "node:path";
 import {
@@ -723,10 +723,22 @@ function refuseInstanceEnvName(id: HarnessId, name: string): string | null {
 		: refuseEnvName(id, name);
 }
 
-/** A folder for one instance; another instance's own is refused, since removing that one deletes it. */
+/** Where `path` leads through links; itself when it doesn't exist. */
+function realFolder(path: string): string {
+	try {
+		return realpathSync.native(path);
+	} catch {
+		return path;
+	}
+}
+
+/** A folder for one instance; another instance's own is refused, even through a link, since removing that one deletes it. */
 function instanceFolder(raw: string): string {
 	const path = folderPath(raw);
-	const inside = relative(homePaths().agentInstance(""), path);
+	const inside = relative(
+		realFolder(homePaths().agentInstance("")),
+		realFolder(path),
+	);
 	if (!isAbsolute(inside) && inside.split(/[\\/]/)[0] !== "..")
 		throw new HarnessSettingsError(
 			`${path} is where PrismaLens keeps its own instances. Pick another folder.`,
@@ -809,6 +821,8 @@ export class HarnessService {
 	private readonly started = new Map<string, number>();
 	/** Removed logins: a check already running for one never publishes. Ids are never reused. */
 	private readonly removed = new Set<string>();
+	/** An instance as its last edit left it, so a check begun before the edit is read as the old setup's. */
+	private readonly edited = new Map<string, ResolvedInstance>();
 	/** HARNESS_CHECKS writes, one at a time; each writes the maps as they are then. */
 	private readonly persisting = oneAtATime();
 	private readonly settingsWrites = oneAtATime();
@@ -914,7 +928,7 @@ export class HarnessService {
 			.lastStored,
 	): string {
 		const inst = typeof target === "string" ? externalInstance(target) : target;
-		return checkRuntimeKey(inst, s, stored);
+		return checkRuntimeKey(this.edited.get(inst.key) ?? inst, s, stored);
 	}
 
 	/** Loads HARNESS_CHECKS; an unreadable row is logged once and the checks start empty. */
@@ -1197,7 +1211,7 @@ export class HarnessService {
 				));
 			const refusal = live
 				? instanceVersionRefusal(row, live)
-				: this.models.versionRefusal(id, inst.id);
+				: this.models.versionRefusal(inst);
 			if (refusal) throw new HarnessSettingsError(refusal);
 		}
 		const stored = await this.readEnv();
@@ -1499,7 +1513,7 @@ export class HarnessService {
 	}
 
 	/** The runtime and its key from one settings and env read, so a probe is keyed by what it ran (#1171). */
-	private async probeInputs(inst: ResolvedInstance) {
+	private async probeInputs(target: ResolvedInstance) {
 		let settings: LaunchSettings;
 		let stored: typeof this.lastStored;
 		let epoch: number;
@@ -1508,6 +1522,7 @@ export class HarnessService {
 			settings = await this.launchSettings();
 			stored = await this.readEnv();
 		} while (epoch !== this.cacheEpoch);
+		const inst = this.edited.get(target.key) ?? target;
 		const reason = settings.unavailable?.[inst.harness];
 		if (reason) throw new HarnessSettingsError(reason);
 		const key = this.runtimeKey(inst, settings, stored);
@@ -1634,6 +1649,13 @@ export class HarnessService {
 					seq,
 					opts.requireIsolation ? "isolated" : "readiness",
 				);
+				// Edited while the check ran: its answer is the old setup's, so the new one is checked.
+				if (
+					this.edited.has(inst.key) &&
+					inputs.guard.current() !== null &&
+					inputs.guard.current() !== inputs.guard.key
+				)
+					return this.checkOnce(inst, opts);
 				return this.models.checked(inst.key, this.runtimeKey(inst)) ?? null;
 			} finally {
 				release();
@@ -2450,6 +2472,7 @@ export class HarnessService {
 				patch.label ?? was.label,
 				setup,
 			);
+			this.edited.set(id, now);
 			const moved =
 				patch.configDir !== undefined ||
 				patch.launchArgs !== undefined ||
@@ -2473,6 +2496,7 @@ export class HarnessService {
 	async removeInstance(id: string): Promise<void> {
 		await this.instances.remove(id);
 		this.removed.add(id);
+		this.edited.delete(id);
 		this.models.drop(id);
 		this.dropInFlight(id);
 		await this.persistChecks();
@@ -2504,7 +2528,7 @@ export class HarnessService {
 			envNames.some((n) => names.includes(n.toUpperCase()));
 		const pair = agentPair(i.harness, s);
 		const checked = this.models.checked(i.id, checkRuntimeKey(i, s, {}, pair));
-		const versionRefusal = this.models.versionRefusal(i.harness, i.id);
+		const versionRefusal = this.models.versionRefusal(i);
 		const stops = this.accountStops(i.harness, i.id);
 		const models = this.models.offeredModels(i.harness, i.id, catalogue);
 		const readiness = agentReadiness({
