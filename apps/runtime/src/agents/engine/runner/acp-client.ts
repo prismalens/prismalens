@@ -507,6 +507,16 @@ function jsonRpcErrorData(
 /** JSON-RPC's invalid params: how an agent refuses a config value it does not offer. */
 const INVALID_PARAMS = -32602;
 
+/**
+ * A session failure that only its message tells apart. `_tag` sits on the prototype, so it types the
+ * Effect error channel and changes nothing an error prints or serialises; `name` stays "Error".
+ */
+export class AcpSessionError extends Error {
+	get _tag() {
+		return "AcpSessionError" as const;
+	}
+}
+
 /** A JSON-RPC error answer from the harness, keeping its code (-32000 is ACP's auth_required). */
 export class AcpRpcError extends Error {
 	constructor(
@@ -527,6 +537,9 @@ export class AcpVersionRefused extends Error {
 		readonly version?: string,
 	) {
 		super(message);
+	}
+	get _tag() {
+		return "AcpVersionRefused" as const;
 	}
 }
 
@@ -1268,7 +1281,7 @@ export class AcpSession {
 			const started = Date.now();
 			if (config.resume?.fork) {
 				if (config.resume.sessionId)
-					throw new Error("a fork never reopens a saved session");
+					throw new AcpSessionError("a fork never reopens a saved session");
 				if (yield* this.openFork(init, params, config.resume.fork)) return;
 			} else if (config.resume) {
 				const path = reopenPath(
@@ -1280,7 +1293,7 @@ export class AcpSession {
 				const name = `${this.agent.name ?? config.command} ${this.agent.version ?? ""}`;
 				if (!path) {
 					const broken = this.agent.name && BROKEN_LOAD[this.agent.name];
-					throw new Error(
+					throw new AcpSessionError(
 						broken
 							? `${name} cannot reopen a session: its session/load answers before the history (${broken})`
 							: `${name} does not support session/load or session/resume`,
@@ -1339,7 +1352,7 @@ export class AcpSession {
 				config.initTimeoutMs ?? DEFAULT_INIT_TIMEOUT_MS,
 			)) as Partial<NewSessionResponse> | null;
 			if (!session?.sessionId)
-				throw new Error("ACP session/new returned no sessionId");
+				throw new AcpSessionError("ACP session/new returned no sessionId");
 			if (this.reopen === "fresh") this.reopenMs = Date.now() - started;
 			this.currentSessionId = session.sessionId;
 			this.legacy = legacyModels(session);
@@ -2000,7 +2013,7 @@ export class AcpSession {
 		this.closed = true;
 		Deferred.doneUnsafe(
 			this.over,
-			Effect.fail(new Error("ACP session closing")),
+			Effect.fail(new AcpSessionError("ACP session closing")),
 		);
 		Deferred.doneUnsafe(this.closeAsked, Effect.void);
 		return this.released;
@@ -2059,7 +2072,7 @@ export class AcpSession {
 	private fail(message: string): void {
 		if (this.exitMessage) return;
 		this.exitMessage = message;
-		Deferred.doneUnsafe(this.over, Effect.fail(new Error(message)));
+		Deferred.doneUnsafe(this.over, Effect.fail(new AcpSessionError(message)));
 		// An agent that exits on the cancel still ends the turn as the stop that cancelled it.
 		this.push({
 			kind: "error",
@@ -2132,7 +2145,9 @@ export class AcpSession {
 	}
 
 	private duringSetup<T>(work: T | Promise<T>): Effect.Effect<T, Error> {
+		// The rejection passes through as it is: the handlers above match on its own class.
 		return this.untilOver(
+			// @effect-diagnostics-next-line globalErrorInEffectCatch:off
 			Effect.tryPromise({
 				try: () => Promise.resolve(work),
 				catch: (e) => e as Error,

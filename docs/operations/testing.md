@@ -15,13 +15,19 @@ Each test file gets a home: `vitest.home.global.mts`. A test file under `scripts
 
 A frontend unit test that reaches the API fails (`apps/web/src/test-setup.ts`): mock the hook or give the component the data it reads.
 
+## The Effect checker
+
+`pnpm typecheck` runs `apps/runtime` and `packages/agent-host` through `@effect/tsgo`, set up in `tsconfig.effect.json`. Rules about how Effect code is written are errors everywhere. Rules against reaching outside directly (Node built-in imports, `process.env`, `Date`, timers, `fetch`, console, randomness) are errors only in the folders of `THE LIST` in that file.
+
+To add a folder, convert it, add its glob to `THE LIST` (it must end in `/**/*.ts`: a glob ending in `/**` matches nothing) and run `pnpm typecheck`.
+
 ## Time and timeouts
 
 macOS unit tests and journeys run on Apple Silicon, which the desktop app ships for. Intel Macs get the standalone archive only, built and smoke-tested by `build-standalone-cli.yml`.
 
 `nightly.yml` runs the api's tests with the clock 40 days ahead (libfaketime), skipping browser specs (no coherent clock). A test written against today's date fails there: use fake timers.
 
-API code reads time and signals through `apps/runtime/src/host/clock.ts` and `apps/runtime/src/threads/dispatch/process-signals.ts`; Biome forbids direct calls.
+API code reads time and signals through `apps/runtime/src/host/clock.ts` and `apps/runtime/src/threads/dispatch/process-signals.ts`. Biome forbids direct reads, clears and signals; the Effect checker forbids arming a timer directly.
 
 An api `*.spec.ts` is small: fake clock, no database, process or socket (Biome forbids `child_process`), 1 s a test. A `*.int.spec.ts` is medium: real SQLite, git and timers, a timeout 3x its slowest test, at least 5 s.
 

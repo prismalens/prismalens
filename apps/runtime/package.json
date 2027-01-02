@@ -38,7 +38,7 @@
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.build.json && node scripts/db/copy-migrations.mjs",
-		"typecheck": "tsc --noEmit && tsc -p ../../scripts/journeys/tsconfig.json",
+		"typecheck": "effect-tsgo tsc --noEmit && tsc -p ../../scripts/journeys/tsconfig.json",
 		"dev": "node node_modules/dotenv-cli/cli.js -e dev-defaults.env --no-expand -- cross-env NODE_ENV=development tsx watch --clear-screen=false src/bootstrap/main.ts",
 		"cli": "tsx bin/prismalens.ts",
 		"test": "vitest run && node --test scripts/engine/refusal-gate-check.test.mjs",

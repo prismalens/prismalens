@@ -24,7 +24,7 @@ PrismaLens is a local app for talking to the coding agents a person already uses
 
 ```bash
 pnpm setup:worktree             # a fresh checkout or worktree: install, Prisma, registry, cached build
-pnpm typecheck && pnpm test      # run both before calling a change done
+pnpm typecheck && pnpm test      # run both before calling a change done; typecheck includes the Effect checker
 pnpm format-and-lint             # Biome, then the frontend look gates
 pnpm --filter @prismalens/frontend test:e2e   # Playwright; --workers=1 on a small machine
 pnpm db:init && pnpm dev         # local API + UI

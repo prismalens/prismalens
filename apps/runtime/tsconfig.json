@@ -1,4 +1,5 @@
 {
+	"extends": "../../tsconfig.effect.json",
 	"compilerOptions": {
 		"rootDir": "../..",
 		"types": ["node"],

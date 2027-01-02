@@ -54,7 +54,7 @@
 		"dev": "tsc --watch",
 		"test": "vitest run",
 		"clean": "rm -rf dist && rm -rf node_modules",
-		"typecheck": "tsc --noEmit"
+		"typecheck": "effect-tsgo tsc --noEmit"
 	},
 	"dependencies": {
 		"@agentclientprotocol/sdk": "2.15.0",

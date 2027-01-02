@@ -1,0 +1,131 @@
+// The Effect checker (@effect/tsgo) for apps/runtime and packages/agent-host; `pnpm typecheck` fails on it.
+// How to add a folder: docs/operations/testing.md, "The Effect checker".
+{
+	"compilerOptions": {
+		"plugins": [
+			{
+				"name": "@effect/language-service",
+				"includeSuggestionsInTsc": false,
+				// How Effect code is written: an error everywhere.
+				"diagnosticSeverity": {
+					"anyUnknownInErrorContext": "error",
+					"classSelfMismatch": "error",
+					"duplicatePackage": "error",
+					"effectFnImplicitAny": "error",
+					"emptySchemaStructInTool": "error",
+					"errorPayloadShadowsName": "error",
+					"experimentalApiUsage": "error",
+					"floatingEffect": "error",
+					"floatingEffectInVitest": "error",
+					"genericEffectServices": "error",
+					"missingEffectContext": "error",
+					"missingEffectError": "error",
+					"missingLayerContext": "error",
+					"missingReturnYieldStar": "error",
+					"missingStarInYieldEffectGen": "error",
+					"nonObjectEffectServiceType": "error",
+					"obsoleteMatchImport": "error",
+					"obsoleteSchemaImport": "error",
+					"outdatedApi": "error",
+					"overriddenSchemaConstructor": "error",
+					"promiseInEffectSuccess": "error",
+					"schemaClassMissingBrand": "error",
+					"schemaClassObjectLiteral": "error",
+					"schemaLiteralNonFinite": "error",
+					"schemaOpaqueInstanceMember": "error",
+					"unsafeEffectTypeAssertion": "error",
+					"unstableApiUsage": "error",
+					"catchUnfailableEffect": "error",
+					"effectFnIife": "error",
+					"effectGenUsesAdapter": "error",
+					"effectInFailure": "error",
+					"effectInVoidSuccess": "error",
+					"effectTryWithoutCatch": "error",
+					"globalErrorInEffectCatch": "error",
+					"globalErrorInEffectFailure": "error",
+					"layerMergeAllWithDependencies": "error",
+					"lazyEffect": "error",
+					"lazyPromiseInEffectSync": "error",
+					"leakingRequirements": "error",
+					"multipleEffectProvide": "error",
+					"preferUnsafeConstructor": "error",
+					"returnEffectInGen": "error",
+					"runEffectInsideEffect": "error",
+					"schemaSyncInEffect": "error",
+					"scopeInLayerEffect": "error",
+					"strictEffectProvide": "error",
+					"tryCatchInEffectGen": "error",
+					"unknownInEffectCatch": "error",
+					"abortControllerInEffect": "error",
+					"cryptoRandomUUIDInEffect": "error",
+					"globalConsoleInEffect": "error",
+					"globalFetchInEffect": "error",
+					"globalJsonInEffect": "error",
+					"globalRandomInEffect": "error",
+					"globalTimersInEffect": "error",
+					"processEnvInEffect": "error",
+					"promiseAllInEffect": "error",
+					"promiseRaceInEffect": "error"
+				},
+				"overrides": [
+					{
+						// The app clock is the runtime's door to timers (clock.setTimeout, or Effect.sleep): arming
+						// one directly escapes a test's clock. Date, clearTimeout and process.kill: tools/lint/.
+						"include": ["apps/runtime/src/**/*.ts"],
+						"options": { "diagnosticSeverity": { "globalTimers": "error" } }
+					},
+					{
+						// Where the app clock does not reach yet.
+						"include": [
+							"apps/runtime/src/cli/**/*.ts",
+							"apps/runtime/src/host/config/**/*.ts",
+							"apps/runtime/src/host/auth/**/*.ts",
+							"apps/runtime/src/host/logger/**/*.ts",
+							"apps/runtime/src/store/*.ts",
+							"apps/runtime/src/store/__fixtures__/**/*.ts",
+							"apps/runtime/src/store/migrator/**/*.ts",
+							"apps/runtime/src/integrations/engine/**/*.ts",
+							"apps/runtime/src/integrations/harness/**/*.ts",
+							"apps/runtime/src/**/*.spec.ts"
+						],
+						"options": { "diagnosticSeverity": { "globalTimers": "off" } }
+					},
+					{
+						// THE LIST: folders that reach nothing outside directly. Add a folder once it is converted.
+						"include": [
+							"apps/runtime/src/bootstrap/wiring/**/*.ts",
+							"apps/runtime/src/host/logger/integrations/**/*.ts",
+							"apps/runtime/src/host/previews/**/*.ts",
+							"apps/runtime/src/host/setup/**/*.ts",
+							"apps/runtime/src/integrations/api/crypto/**/*.ts",
+							"apps/runtime/src/integrations/api/dto/**/*.ts",
+							"apps/runtime/src/integrations/providers/**/*.ts",
+							"apps/runtime/src/integrations/templates/**/*.ts",
+							"apps/runtime/src/shared/constants/**/*.ts",
+							"apps/runtime/src/shared/enums/**/*.ts",
+							"apps/runtime/src/store/prisma/**/*.ts",
+							"apps/runtime/src/threads/runs/dto/**/*.ts",
+							"apps/runtime/src/transport/gateway/tools/**/*.ts",
+							"apps/runtime/src/transport/health/**/*.ts",
+							"packages/agent-host/src/registry/agents/**/*.ts",
+							"packages/agent-host/src/registry/history/**/*.ts"
+						],
+						"options": {
+							"diagnosticSeverity": {
+								"nodeBuiltinImport": "error",
+								"processEnv": "error",
+								"globalDate": "error",
+								"globalDateInEffect": "error",
+								"globalTimers": "error",
+								"globalFetch": "error",
+								"globalConsole": "error",
+								"globalRandom": "error",
+								"cryptoRandomUUID": "error"
+							}
+						}
+					}
+				]
+			}
+		]
+	}
+}
