@@ -412,7 +412,7 @@ export interface RunThreadOptions {
 	onSession?: (s: { sessionId: string; loadSession: boolean }) => void;
 	/** The mode the last turn ended in by the person's approval, where no level sets it, such as a plan mode. */
 	keptMode?: string;
-	/** An approved switch, or a level the agent doesn't offer or refused: the mode it is now in, and its level where one sets it. */
+	/** An approved switch, or a level or kept mode the agent doesn't offer or refused: the mode it is now in, and its level where one sets it. */
 	onMode?: (s: {
 		mode: string | null;
 		level: AccessLevel | null;
@@ -1635,13 +1635,17 @@ async function* sessionRun(
 					heldMode &&
 					!item.sessionId &&
 					(u.sessionUpdate === "current_mode_update" ||
-						u.sessionUpdate === "config_option_update") &&
-					session.currentMode !== heldMode &&
-					session.currentMode !== stuckIn
+						u.sessionUpdate === "config_option_update")
 				) {
-					if (switching && session.currentMode)
-						await takeMode(session.currentMode);
-					else yield* holdMode(heldMode);
+					// The approval covers the mode this report names, not one the agent took after it.
+					const to = switching ? session.reportedMode(u) : null;
+					if (to && to !== heldMode) await takeMode(to);
+					else if (
+						!switching &&
+						session.currentMode !== heldMode &&
+						session.currentMode !== stuckIn
+					)
+						yield* holdMode(heldMode);
 				}
 			} else if (item.kind === "permission_asked") {
 				openAsks.add(item.askId);
@@ -2020,7 +2024,8 @@ async function* sessionRun(
 			}
 		}
 		// Stored before the prompt, or the run stops: PrismaLens's own tools ask by the stored level.
-		if (!keepMode && answerLevel !== askedLevel) {
+		const leftKept = !!opts.keptMode && session.currentMode !== opts.keptMode;
+		if (!keepMode && (answerLevel !== askedLevel || leftKept)) {
 			try {
 				await opts.onMode?.({ mode: session.currentMode, level: answerLevel });
 			} catch (error) {

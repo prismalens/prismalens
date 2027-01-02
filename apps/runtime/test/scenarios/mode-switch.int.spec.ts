@@ -4,6 +4,7 @@
 import type { CanonicalEvent, PendingAsk } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { setFakeCapability } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 90_000 });
@@ -20,12 +21,13 @@ afterAll(async () => {
 
 type Level = { accessLevel: string | null; agentMode: string | null };
 
+let repos = 0;
 const start = async (session: string, accessLevel: string) =>
 	(
 		await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: {
-				subject: { kind: "project", repositoryId: (await pl.projectWithRepo(`${session}-${accessLevel}`)).id },
+				subject: { kind: "project", repositoryId: (await pl.projectWithRepo(`${session}-${++repos}`)).id },
 				text: `fake-session:${session} Plan the change`,
 				harness: "claude-code",
 				accessLevel,
@@ -111,6 +113,37 @@ describe("Walk: an agent asks to switch its mode", () => {
 			accessLevel: "auto",
 			agentMode: "auto",
 		});
+	});
+
+	it("Given it refuses the approved mode at the next message, Then the thread shows the mode it fell back to", async () => {
+		const id = await start("switch-mode", "supervised");
+		await answer(id, (await waitingAsk(id)).askId, { decision: "approve" });
+		expect((await shownAfter(id, "First turn in plan.")).agentMode).toBe("plan");
+
+		setFakeCapability("refusePlan", true, pl.fakeState);
+		try {
+			await send(id, "And now");
+			expect(await shownAfter(id, "Third turn in default.")).toEqual({
+				accessLevel: "supervised",
+				agentMode: "default",
+			});
+		} finally {
+			setFakeCapability("refusePlan", false, pl.fakeState);
+		}
+	});
+
+	it("Given an approved switch, When the agent at once takes another mode unasked, Then it goes back to the approved one", async () => {
+		const id = await start("switch-twice", "supervised");
+		await answer(id, (await waitingAsk(id)).askId, { decision: "approve" });
+		expect(await shownAfter(id, "Turn in plan.")).toEqual({
+			accessLevel: "supervised",
+			agentMode: "plan",
+		});
+		expect(
+			(await events(id)).flatMap((e) =>
+				e.kind === "permission_answer" && e.outcome === "mode_kept" ? [e.switched] : [],
+			),
+		).toEqual([{ to: "Bypass Permissions", back: true }]);
 	});
 
 	it("Given Full access, When the person declines, Then the agent keeps its mode and the thread its level", async () => {

@@ -1,0 +1,50 @@
+{
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.85.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"tool": {
+					"id": "toolu_enter",
+					"title": "Enter Plan Mode",
+					"kind": "switch_mode",
+					"rawInput": {},
+					"ask": true,
+					"permissionOptions": [
+						{
+							"optionId": "yes",
+							"name": "Yes, enter plan mode",
+							"kind": "allow_once"
+						},
+						{
+							"optionId": "no",
+							"name": "No, start implementing now",
+							"kind": "reject_once"
+						}
+					],
+					"modes": {
+						"yes": "plan"
+					}
+				}
+			},
+			{
+				"tool": {
+					"id": "toolu_next",
+					"title": "Skip permissions",
+					"kind": "other",
+					"rawInput": {},
+					"mode": "bypassPermissions"
+				}
+			},
+			{
+				"delayMs": 300
+			},
+			{
+				"say": "Turn in {{mode}}.\n"
+			}
+		]
+	],
+	"images": true
+}

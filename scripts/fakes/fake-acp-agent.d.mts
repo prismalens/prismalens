@@ -185,6 +185,7 @@ export function setFakeCapability(
 		| "refuseEffort"
 		| "holdSetMode"
 		| "refuseAuto"
+		| "refusePlan"
 		| "fork"
 		| "ignoreForkPoint"
 		| "exitOnOpen"

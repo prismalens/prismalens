@@ -1574,6 +1574,21 @@ export class AcpSession {
 		return this.modes.current;
 	}
 
+	/** The mode this update names; null when it reports none for the session. A later one can already be current. */
+	reportedMode(update: AcpUpdate): string | null {
+		const u = update as unknown as Record<string, unknown>;
+		const { configId } = this.modes;
+		if (u.sessionUpdate === "current_mode_update")
+			return !configId && typeof u.currentModeId === "string"
+				? u.currentModeId
+				: null;
+		if (u.sessionUpdate !== "config_option_update" || !configId) return null;
+		const next = offeredModes({
+			configOptions: u.configOptions as NewSessionResponse["configOptions"],
+		});
+		return next.configId === configId ? next.current : null;
+	}
+
 	/**
 	 * Ask for the agent's own mode (#673 w21): `session/set_config_option` when the
 	 * mode is a config option, else `session/set_mode`. False when the harness never
@@ -2195,7 +2210,7 @@ export class AcpSession {
 				return;
 			}
 			if (update && typeof update === "object") {
-				const u = update as Record<string, unknown>;
+				const u = update as unknown as Record<string, unknown>;
 				this.drift("session/update", "sessionUpdate", u.sessionUpdate);
 				if (
 					u.sessionUpdate === "tool_call" ||

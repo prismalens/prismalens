@@ -138,6 +138,7 @@ export function AgentControl({
 	const lowered = level && heldLine(harness, level);
 	const offered = levelsOffered(harness);
 	const permission = held && markLook("permission", held);
+	const accessLabel = `Permission: ${held ? ACCESS_LEVEL_LABEL[held] : "Loading"}${lowered ? ` · ${lowered}` : ""}${ownMode ? ` · ${ownMode}, the agent's own mode` : ""}`;
 
 	const focusPart = (part: Section) => {
 		const root = panel.current;
@@ -304,7 +305,7 @@ export function AgentControl({
 				})}
 			{!lean &&
 				button("access", {
-					label: `Permission: ${held ? ACCESS_LEVEL_LABEL[held] : "Loading"}${lowered ? ` · ${lowered}` : ""}${ownMode ? ` · ${ownMode}, the agent's own mode` : ""}`,
+					label: accessLabel,
 					testId: "access-chip",
 					fact: "access",
 					className: "min-w-7 max-sm:min-w-11",
@@ -324,7 +325,11 @@ export function AgentControl({
 	return (
 		<>
 			{locked ? (
-				<Hint label={locked} side={side} open={told}>
+				<Hint
+					label={ownMode ? `${accessLabel}. ${locked}` : locked}
+					side={side}
+					open={told}
+				>
 					{control}
 				</Hint>
 			) : (

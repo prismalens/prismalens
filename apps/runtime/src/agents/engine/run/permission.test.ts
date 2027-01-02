@@ -482,18 +482,18 @@ describe("levelPolicy", () => {
 		"full-access",
 	] as const;
 
-	it.each(levels)("a mode switch waits for the person at %s and sends the option they pick", async (level) => {
-		for (const [req, option, optionId] of [
-			[claudeSwitchReq, 0, "auto"],
-			[codexSwitchReq, undefined, "yes"],
-		] as const) {
-			const channel = createAskChannel({ timeoutMs: 5000 });
-			const asked: AskContext = { ...ctx };
-			const verdict = levelPolicy(level, channel)(req, asked);
-			expect([channel.pending().map((p) => p.askId), asked.why]).toEqual([["ask1"], "mode_switch"]);
-			channel.answer("ask1", { ...APPROVE, ...(option === undefined ? {} : { option }) });
-			expect(await verdict).toEqual({ allow: true, optionId, outcome: "approved" });
-		}
+	it.each(
+		levels.flatMap((level) => [
+			{ level, agent: "Claude Code", req: claudeSwitchReq, pick: { option: 0 }, optionId: "auto" },
+			{ level, agent: "Codex", req: codexSwitchReq, pick: {}, optionId: "yes" },
+		]),
+	)("a mode switch by $agent waits for the person at $level and sends the option they pick", async ({ level, req, pick, optionId }) => {
+		const channel = createAskChannel({ timeoutMs: 5000 });
+		const asked: AskContext = { ...ctx };
+		const verdict = levelPolicy(level, channel)(req, asked);
+		expect([channel.pending().map((p) => p.askId), asked.why]).toEqual([["ask1"], "mode_switch"]);
+		channel.answer("ask1", { ...APPROVE, ...pick });
+		expect(await verdict).toEqual({ allow: true, optionId, outcome: "approved" });
 	});
 
 	describe("tool kinds order and verdicts", () => {

@@ -230,6 +230,14 @@ describe("the closed control", () => {
 		expect(dialog()).toBeNull();
 		expect(q("access-chip")?.getAttribute("aria-disabled")).toBe("true");
 	});
+
+	it("says the agent's own mode on a tap while locked", async () => {
+		await draw({ locked: "The agent is working", ownMode: "Plan" });
+		await press("access-chip");
+		const said = document.querySelector('[role="tooltip"]')?.textContent;
+		expect(said).toContain("The agent is working");
+		expect(said).toContain("Plan, the agent's own mode");
+	});
 });
 
 describe("the dialog", () => {
