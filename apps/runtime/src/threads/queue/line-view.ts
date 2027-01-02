@@ -12,8 +12,9 @@ import {
 	type WaitingReason,
 } from "@prismalens/wire";
 import type { QueueItem } from "../../store/index.js";
+import { cutInByAgent } from "./line-order.js";
 import { extrasOf, joinsTurn, originOf } from "./run-queue.js";
-import { cutInByAgent, type ThreadQueue } from "./thread-queue.js";
+import type { ThreadQueue } from "./thread-queue.js";
 
 /** Any waiting message is the person's to edit, take back or send now, and to move while it waits its turn. */
 const canOf = (item: QueueItem, held: boolean): MessageAction[] => {

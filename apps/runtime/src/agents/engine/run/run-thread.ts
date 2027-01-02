@@ -120,12 +120,7 @@ import {
 	type RememberedAsk,
 	toolFreePolicy,
 } from "./permission.js";
-import {
-	buildChatPrompt,
-	COMMAND_LEAD,
-	type NewerRun,
-	newerRunNote,
-} from "./prompt.js";
+import { buildChatPrompt, type NewerRun, newerRunNote } from "./prompt.js";
 import { classifyFailure } from "./provider-failure.js";
 import {
 	injectedSecrets,
@@ -139,6 +134,13 @@ import {
 	secretForms,
 } from "./redact.js";
 import { userServerByOurName } from "./reserved-name.js";
+import {
+	claimsNext,
+	messagePrompts,
+	onlyCompacts,
+	runOpening,
+	settledRows,
+} from "./run-plan.js";
 import { checkSandbox } from "./sandbox-check.js";
 import {
 	CLAUDE_INIT_META,
@@ -1769,11 +1771,9 @@ async function* sessionRun(
 	const settleRows = function* (sent: boolean): Generator<CanonicalEvent> {
 		const rows = unsentRows;
 		unsentRows = [];
-		for (const row of rows) {
-			// The queue has it again: it isn't said until it goes.
-			if (!sent && row.messageId && row.messageId === claimed) continue;
+		for (const row of settledRows(rows, sent, claimed)) {
 			if (sent) adapter.turnIsFor(row.messageId);
-			yield { ...row, delivered: sent };
+			yield row;
 		}
 	};
 	// Ids of the delivered lines the next turn carries; its non-cancelled stop is their receipt (#1179).
@@ -2674,49 +2674,32 @@ async function* sessionRun(
 				beforeCommand?: () => void;
 			} = {},
 		): AsyncGenerator<CanonicalEvent, TurnEnd> {
-			const before = frame.before ?? [];
-			const after = frame.after ?? [];
 			const wrap = frame.wrap ?? ((m: string) => m);
-			const command = commandOf(said);
-			if (!command)
+			const prompts = messagePrompts({
+				command: commandOf(said),
+				body: withAddendum(
+					withSender(markPlaces(said.text, attachments), said),
+					context,
+				),
+				...(context?.addendum ? { addendum: context.addendum } : {}),
+				before: frame.before ?? [],
+				after: frame.after ?? [],
+				framed: !!frame.wrap,
+				files: !!attachments?.length,
+				instructionsOwed: sharedTextOwed,
+			});
+			if (prompts.as === "message")
 				return yield* turn(
-					promptParts(
-						wrap(
-							[
-								...before,
-								withAddendum(
-									withSender(markPlaces(said.text, attachments), said),
-									context,
-								),
-								...after,
-							].join("\n\n"),
-						),
-						attachments,
-						linkOpts(),
-					),
+					promptParts(wrap(prompts.text), attachments, linkOpts()),
 				);
-			const extra = [
-				...(context?.addendum ? [context.addendum] : []),
-				...after,
-			];
-			if (
-				frame.wrap ||
-				before.length ||
-				extra.length ||
-				attachments?.length ||
-				sharedTextOwed
-			) {
+			if (prompts.lead !== null) {
 				const lead = yield* turn(
-					promptParts(
-						wrap([...before, COMMAND_LEAD, ...extra].join("\n\n")),
-						attachments,
-						linkOpts(),
-					),
+					promptParts(wrap(prompts.lead), attachments, linkOpts()),
 				);
 				if (!("stop" in lead) || lead.stop === "cancelled") return lead;
 			}
 			frame.beforeCommand?.();
-			return yield* turn([{ type: "text", text: command }], true);
+			return yield* turn([{ type: "text", text: prompts.command }], true);
 		};
 
 		/** The agent's own compact command as a turn, between two boundary events (#1024). */
@@ -2821,16 +2804,20 @@ async function* sessionRun(
 		const compacted = opts.resume?.compact
 			? yield* compactTurn(opts.resume.compact)
 			: null;
-		const onlyCompacts =
-			!!compacted && ("error" in compacted || !!opts.resume?.compact?.only);
+		const compactOnly = onlyCompacts(compacted, !!opts.resume?.compact?.only);
 		const queued =
-			opts.opensFromQueue && !onlyCompacts ? await claimNext() : null;
-		if (compacted && onlyCompacts) {
+			opts.opensFromQueue && !compactOnly ? await claimNext() : null;
+		const firstMove = runOpening({
+			resumes: !!opts.resume,
+			opensFromQueue: !!opts.opensFromQueue,
+			onlyCompacts: compactOnly,
+			queued: !!queued,
+		});
+		if (firstMove === "compacted" && compacted) {
 			outcome = compacted;
-		} else if (opts.opensFromQueue && !queued) {
-			// Taken back, paused or held since the run was asked for: nothing to say.
+		} else if (firstMove === "nothing") {
 			outcome = { stop: "end_turn" };
-		} else if (opts.resume) {
+		} else if (firstMove === "follow_up" && opts.resume) {
 			const resume = queued
 				? {
 						...opts.resume,
@@ -2968,10 +2955,8 @@ async function* sessionRun(
 		}
 
 		await settleClaim(outcome);
-		while ("stop" in outcome && !opts.signal?.aborted) {
-			// A run whose opening claim found nothing ends; what comes later opens the next one.
-			const dry = !!opts.opensFromQueue && !onlyCompacts && !queued;
-			const next = dry ? null : await claimNext();
+		while (claimsNext(outcome, !!opts.signal?.aborted, firstMove)) {
+			const next = await claimNext();
 			if (!next) break;
 			outcome = yield* sayLine(next);
 			await settleClaim(outcome);

@@ -100,6 +100,7 @@ import type { Prisma, QueueItem, Thread } from "../../store/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import type { GatewayService } from "../../transport/gateway/gateway.service.js";
 import { ASK_EVENTS } from "../asks/ask-events.js";
+import { sentNowByPerson } from "../queue/line-order.js";
 import { lineView } from "../queue/line-view.js";
 import {
 	extrasOf,
@@ -115,7 +116,6 @@ import {
 	endEmptyHold,
 	type ItemWords,
 	type QueueTx,
-	sentNowByPerson,
 	type ThreadQueue,
 	UNDO_TAKE_BACK_MS,
 } from "../queue/thread-queue.js";
@@ -138,7 +138,6 @@ import { endWarmSummaries } from "../runs/worktree-scopes.js";
 import { endedNote } from "../settled.js";
 import {
 	busyReason,
-	CHECKOUT_BUSY,
 	CheckoutUnreadable,
 	isCheckoutOf,
 	releaseIfGone,
@@ -165,9 +164,23 @@ import {
 	PrismaJobStore,
 	runsNow,
 	SCHEDULED_KIND,
-	STILL_FINISHING,
 	turnIdOf,
 } from "./job-store.js";
+import {
+	type LineWait,
+	sentAgain,
+	storesMessage,
+	waitsFirstInLine,
+	waitsFor,
+} from "./line-send.js";
+import {
+	afterRefusedStart,
+	type LineCause,
+	lineIdle,
+	lineStart,
+	opensWith,
+	waitsForProvider,
+} from "./line-wake.js";
 import {
 	appOf,
 	batchOf,
@@ -636,16 +649,6 @@ export function isCustomModel(
 
 const LEASE_RETRY_MS = 60_000;
 
-/** What let a thread's line go on. */
-interface LineCause {
-	person?: boolean;
-	typed?: boolean;
-	sent?: boolean;
-	failed?: boolean;
-	/** They pressed Retry on a failed run, so the hold that failure put on the line ends. */
-	retry?: boolean;
-}
-
 const madeBy = (origin: MessageOrigin, mode: OperatorMessageMode): LineCause =>
 	origin.kind !== "person"
 		? {}
@@ -672,8 +675,6 @@ type ThreadMessageListener = (
 ) => Promise<void>;
 
 /** `turn`: the one that runs, or earlier messages. `cut_in`: a turn another agent's Send now started. */
-export type LineWait = "paused" | "question" | "cut_in" | "turn";
-
 export class DispatchService {
 	private readonly logger = new Logger(DispatchService.name);
 	private readonly store: PrismaJobStore;
@@ -2772,10 +2773,7 @@ export class DispatchService {
 				? await tx.queueItem.findUnique({ where: { id: with_.id } })
 				: null;
 			// Sent again by a sender that lost track of it: the line still has it.
-			if (held)
-				return held.state === "waiting" || held.state === "handed_over"
-					? held
-					: null;
+			if (held) return sentAgain(held.state) === "has" ? held : null;
 			// A wake's message has the wake's id; a Stop may have held or ended the wake since it came due.
 			if (
 				with_.id &&
@@ -2787,9 +2785,14 @@ export class DispatchService {
 				}))
 			)
 				throw new FollowUpRefused("The wake was cancelled or held.");
+			const takes = await queue.takes(tx, id, origin.kind);
 			if (
-				!(await queue.takes(tx, id, origin.kind)) &&
-				!(mode === "queue" && (await limitResumes(tx, id)))
+				!storesMessage({
+					takes,
+					mode,
+					limitResumes:
+						!takes && mode === "queue" && (await limitResumes(tx, id)),
+				})
 			)
 				return null;
 			const { item } = await queue.add(tx, {
@@ -2824,11 +2827,11 @@ export class DispatchService {
 	): Promise<boolean> {
 		const queue = this.queue as ThreadQueue;
 		const byPerson = by.kind === "person";
-		if (
-			!byPerson &&
-			((await queue.pauseOf(id)) || (await queue.inAgentCutIn(id, this.prisma)))
-		)
-			return false;
+		// A person's Send now asks neither: it always stops the turn.
+		const held = !byPerson && !!(await queue.pauseOf(id));
+		const inAgentCutIn =
+			!byPerson && !held && (await queue.inAgentCutIn(id, this.prisma));
+		if (waitsFirstInLine({ byPerson, held, inAgentCutIn })) return false;
 		const until = clock.now() + NEXT_TURN_MS;
 		let target = turnId ?? null;
 		// Asked between two turns: the one that starts may have been picked before this message was stored.
@@ -2877,12 +2880,17 @@ export class DispatchService {
 		const item = await queue?.item(itemId);
 		if (!queue || item?.state !== "waiting") return null;
 		const id = item.threadId;
-		if (await queue.pauseOf(id)) return "paused";
-		if (item.nowOrder === null) return "turn";
-		if (this.askTurn(id)?.asking) return "question";
-		if (!(await queue.inAgentCutIn(id, this.prisma))) return "turn";
-		// The turn found may be this message's own, begun since it was read.
-		return (await queue.item(itemId))?.state === "waiting" ? "cut_in" : null;
+		const held = !!(await queue.pauseOf(id));
+		const asking = !!this.askTurn(id)?.asking;
+		const inAgentCutIn = await queue.inAgentCutIn(id, this.prisma);
+		return waitsFor({
+			held,
+			sentNow: item.nowOrder !== null,
+			asking,
+			inAgentCutIn,
+			// Read last: the turn found may be this message's own, begun since it was read.
+			stillWaits: (await queue.item(itemId))?.state === "waiting",
+		});
 	}
 
 	/** Whether a message just sent waits in line, rather than opening the run that starts now. */
@@ -2987,13 +2995,17 @@ export class DispatchService {
 			});
 			if (!row) return false;
 			const between = row.status === "pending" && (await this.jobEnded(id));
-			if (!between && !isWorkflowTerminal(row.status)) return false;
+			if (!lineIdle(row.status, between)) return false;
 			// Stored, so the send still counts at a later beat when the folder was busy at first.
-			const released = by.sent || (await queue.sentSinceEnd(id));
+			const released = !!by.sent || (await queue.sentSinceEnd(id));
+			const stopped = !by.person && (await this.providerStopped(id));
 			if (
-				!by.person &&
-				(await this.providerStopped(id)) &&
-				!(released && !(await limitResumes(this.prisma, id)))
+				waitsForProvider({
+					person: !!by.person,
+					stopped,
+					released,
+					resumes: stopped && released && (await limitResumes(this.prisma, id)),
+				})
 			)
 				return false;
 			const first = await this.prisma.$transaction((tx) =>
@@ -3003,20 +3015,21 @@ export class DispatchService {
 				if (between) await this.finishThread(id);
 				return false;
 			}
-			// A Send now pressed while the last run still closed starts here, not at the press.
-			const pressed = !!by.person || (!by.failed && sentNowByPerson(first));
-			// Nobody is told more by starting a failed thread again: it waits for a person.
-			if ((row.status === "failed" || by.failed) && !pressed && !released) {
+			const go = lineStart({
+				status: row.status,
+				by,
+				released,
+				sentNowByPerson: sentNowByPerson(first),
+			});
+			if (!go.start) {
 				await queue.pause(id, { kind: "system" }, "failed_run");
 				return false;
 			}
-			const line = await queue.waiting(id);
-			const picked = line
-				.map((i) => extrasOf(i).opens)
-				.filter((o) => o !== undefined)
-				.at(-1);
-			// What was picked with Retry is newer than what the messages behind it were sent with.
-			const opens = (by.retry && extrasOf(first).opens) || picked;
+			const opens = opensWith({
+				retry: go.retry,
+				first: extrasOf(first).opens,
+				waiting: (await queue.waiting(id)).map((i) => extrasOf(i).opens),
+			});
 			try {
 				return await this.admitHeld(
 					id,
@@ -3027,8 +3040,8 @@ export class DispatchService {
 					undefined,
 					{
 						fromQueue: first.id,
-						...(pressed || by.typed || released ? { pressed: true } : {}),
-						...(by.retry ? { retry: true } : {}),
+						...(go.pressed ? { pressed: true } : {}),
+						...(go.retry ? { retry: true } : {}),
 						...(opens?.fresh ? { fresh: true } : {}),
 						...(opens?.compact ? { compact: opens.compact } : {}),
 					},
@@ -3036,11 +3049,10 @@ export class DispatchService {
 			} catch (e) {
 				if (!(e instanceof FollowUpRefused)) throw e;
 				this.logger.warn(`The line of ${id} waits: ${e.message}`);
-				// These clear by themselves; anything else needs a person.
-				if ([FOLDER_BUSY, CHECKOUT_BUSY, STILL_FINISHING].includes(e.message))
-					return false;
+				const left = afterRefusedStart(e.message, between);
+				if (left === "wait") return false;
 				await queue.pause(id, { kind: "system" }, "failed_run");
-				if (between)
+				if (left === "hold_and_fail")
 					await this.threadRunsService.updateStatusInternal(
 						id,
 						"failed",

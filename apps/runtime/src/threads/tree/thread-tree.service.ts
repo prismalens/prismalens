@@ -49,11 +49,9 @@ import type {
 } from "../../store/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { committedHeads } from "../committed-heads.js";
-import type {
-	DispatchService,
-	LineWait,
-} from "../dispatch/dispatch.service.js";
+import type { DispatchService } from "../dispatch/dispatch.service.js";
 import { rootOf } from "../dispatch/job-store.js";
+import type { LineWait } from "../dispatch/line-send.js";
 import { fromSystem } from "../dispatch/message-origin.js";
 import type { PromptNote } from "../queue/run-queue.js";
 import type { RewindService } from "../rewind.service.js";
