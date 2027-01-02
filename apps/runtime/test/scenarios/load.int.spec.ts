@@ -35,11 +35,26 @@ const SIZES = {
 const SIZE = process.env.PRISMALENS_LOAD === "full" ? "full" : "small";
 const { working, threads, deadlineMs } = SIZES[SIZE];
 const PROJECTS = 5;
-/** What `sessions/load.json` emits per turn: 40 passes of 5 text chunks and one tool result. */
-const EMITTED = Array.from({ length: 40 }, (_, pass) => [
-	...[1, 2, 3, 4, 5].map((part) => `c${pass + 1}.${part}`),
-	`r${pass + 1}`,
-]).flat();
+/** One pass of `sessions/load.json`: five text chunks, then a tool call with its result. */
+const PASSES = Array.from({ length: 40 }, (_, i) => {
+	const chunks = [1, 2, 3, 4, 5].map((part) => `c${i + 1}.${part}`);
+	return { chunks, result: `r${i + 1}`, call: `toolu_load_${i + 1}` };
+});
+const EMITTED = PASSES.flatMap((p) => [...p.chunks, p.result]);
+/** A turn's whole stored record, each event as its kind, stamps and tool call. */
+const RECORD = [
+	"session_opened",
+	"operator_message",
+	"turn_input",
+	...PASSES.flatMap((p) => [
+		`agent_step ${p.chunks.join(" ")} ${p.call}`,
+		`agent_step ${p.call}`,
+		`tool_result ${p.result} ${p.call}`,
+	]),
+	"message_received",
+	"harness_tools",
+	"branch_done",
+];
 const STAMP = /\[([cr][\d.]+)@(\d{13})\]/g;
 const GO = "load-go";
 
@@ -57,7 +72,10 @@ let output = "";
 const outcome = {
 	statuses: [] as string[],
 	stored: [] as string[][],
-	storedSeqsRise: [] as boolean[],
+	storedSeqs: [] as number[][],
+	streamed: [] as string[][],
+	streamsDone: [] as boolean[],
+	lostOnStream: 0,
 	databaseTimeouts: [] as string[],
 };
 
@@ -131,7 +149,7 @@ async function follow(
 	id: string,
 	opened: () => void,
 	signal: AbortSignal,
-): Promise<void> {
+): Promise<boolean> {
 	let cursor = "";
 	let counted = false;
 	while (!signal.aborted) {
@@ -158,16 +176,17 @@ async function follow(
 					}
 					if (frame.startsWith("event: done") || frame.includes("\nevent: done")) {
 						lostOnStream += Number(/"lost":(\d+)/.exec(frame)?.[1] ?? 0);
-						return;
+						return true;
 					}
 				}
 			}
 		} catch {
-			if (signal.aborted) return;
+			if (signal.aborted) break;
 		}
 		reconnects++;
 		await sleep(1_000);
 	}
+	return false;
 }
 
 async function storedEvents(id: string): Promise<CanonicalEvent[]> {
@@ -184,13 +203,23 @@ async function storedEvents(id: string): Promise<CanonicalEvent[]> {
 	return events;
 }
 
-/** Warnings and errors the API logged, to its files and to its output. */
-const logged = () => [
-	...readdirSync(LOGS)
+/** Warnings and errors from the log files; the process's output repeats them, so it isn't counted. */
+const logged = () =>
+	readdirSync(LOGS)
 		.flatMap((file) => readFileSync(join(LOGS, file), "utf8").split("\n"))
-		.filter((line) => /"level":(40|50|60|"warn"|"error"|"fatal")/.test(line)),
-	...output.split("\n").filter(Boolean),
-];
+		.filter((line) => /"level":(40|50|60|"warn"|"error"|"fatal")/.test(line));
+
+/** A stored event as `RECORD` writes it. */
+function signature(event: CanonicalEvent): string {
+	const stamps = [...JSON.stringify(event).matchAll(STAMP)].map(([, m]) => m);
+	const calls =
+		event.kind === "agent_step"
+			? event.toolCalls.map((call) => call.toolCallId)
+			: event.kind === "tool_result"
+				? [(event.result as { toolCallId: string }).toolCallId]
+				: [];
+	return [event.kind, ...stamps, ...calls].join(" ");
+}
 const DB_TIMEOUT =
 	/SQLITE_BUSY|database is locked|P1008|P2024|P2028|P2034|Transaction API error|Operation has timed out/;
 const RETRIED_WRITE = /Durable event flush failed/;
@@ -261,7 +290,7 @@ async function run(): Promise<void> {
 			await sleep(500);
 		}
 	})();
-	await Promise.all(streams);
+	const streamsDone = await Promise.all(streams);
 	let statuses: string[] = [];
 	do {
 		statuses = await Promise.all(ids.map(async (id) => (await pl.thread(id)).status));
@@ -279,12 +308,13 @@ async function run(): Promise<void> {
 
 	const lines = logged();
 	outcome.statuses = statuses;
-	outcome.stored = records.map((events) =>
-		[...JSON.stringify(events).matchAll(STAMP)].map(([, mark]) => mark as string),
+	outcome.stored = records.map((events) => events.map(signature));
+	outcome.storedSeqs = records.map((events) => events.map((e) => e.seq));
+	outcome.streamed = ids.map((id) =>
+		EMITTED.filter((mark) => latencies.has(`${id} ${mark}`)),
 	);
-	outcome.storedSeqsRise = records.map((events) =>
-		events.every((e, i) => i === 0 || e.seq > (events[i - 1]?.seq as number)),
-	);
+	outcome.streamsDone = streamsDone;
+	outcome.lostOnStream = lostOnStream;
 	outcome.databaseTimeouts = lines.filter((line) => DB_TIMEOUT.test(line));
 
 	const arrival = [...latencies.values()].sort((a, b) => a - b);
@@ -297,7 +327,7 @@ async function run(): Promise<void> {
 		"messages refused": refused.length,
 		"turns completed": statuses.filter((s) => s === "completed").length,
 		"stamps emitted": working * EMITTED.length,
-		"stamps stored": outcome.stored.flat().length,
+		"stamps stored": [...JSON.stringify(records).matchAll(STAMP)].length,
 		"stamps seen on the stream": latencies.size,
 		"events stored": records.flat().length,
 		"emit to stream, median ms": percentile(arrival, 0.5),
@@ -332,7 +362,7 @@ async function run(): Promise<void> {
 	mkdirSync("reports/load", { recursive: true });
 	writeFileSync(
 		`reports/load/${SIZE}.json`,
-		`${JSON.stringify({ size: SIZE, machine, results: table, statuses, warnings: lines.slice(0, 200) }, null, "\t")}\n`,
+		`${JSON.stringify({ size: SIZE, machine, results: table, statuses, warnings: lines.slice(0, 200), output: output.slice(-20_000) }, null, "\t")}\n`,
 	);
 }
 
@@ -349,8 +379,16 @@ describe(`${working} threads working at once over ${threads}`, () => {
 	});
 
 	it("stores every emitted event once and in order", () => {
-		expect(outcome.stored).toEqual(Array(working).fill(EMITTED));
-		expect(outcome.storedSeqsRise).toEqual(Array(working).fill(true));
+		expect(outcome.stored).toEqual(Array(working).fill(RECORD));
+		expect(outcome.storedSeqs).toEqual(
+			Array(working).fill([...RECORD.keys()]),
+		);
+	});
+
+	it("delivers every emitted event on its thread's stream, to its end", () => {
+		expect(outcome.streamed).toEqual(Array(working).fill(EMITTED));
+		expect(outcome.streamsDone).toEqual(Array(working).fill(true));
+		expect(outcome.lostOnStream).toBe(0);
 	});
 
 	it("times out no database call", () => {
