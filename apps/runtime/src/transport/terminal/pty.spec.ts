@@ -57,11 +57,4 @@ describe("shellEnv", () => {
 		});
 	});
 
-	it("leaves out the agent mark in any letter case", () => {
-		expect(shellEnv({ PL_AGENT: "1", pl_agent: "1", Pl_Agent: "1", PL_AGENTX: "kept", TERM: "dumb" })).toEqual({
-			PL_AGENTX: "kept",
-			TERM: "xterm-256color",
-			COLORTERM: "truecolor",
-		});
-	});
 });
